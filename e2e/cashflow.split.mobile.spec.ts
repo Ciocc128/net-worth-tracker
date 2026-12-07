@@ -34,6 +34,14 @@ test.describe('Cashflow › Divisione (phone)', () => {
     expect(Math.round(box!.height)).toBeGreaterThanOrEqual(TOUCH_FLOOR);
   });
 
+  test('the period picker is centred under the title, as on Tracciamento', async ({ page }) => {
+    // 2026-12-07, Todoist «selettore del periodo in cashflow su mobile deve essere al centro»: it
+    // sat at the left edge, under a centred tab bar.
+    const picker = (await page.getByRole('combobox', { name: /Periodo selezionato/ }).boundingBox())!;
+    const main = (await page.locator('main').boundingBox())!;
+    expect(Math.abs(picker.x + picker.width / 2 - (main.x + main.width / 2))).toBeLessThan(2);
+  });
+
   test('the month arrows inside the picker are thumb-sized too', async ({ page }) => {
     await page.getByRole('combobox', { name: /Periodo selezionato/ }).click();
 

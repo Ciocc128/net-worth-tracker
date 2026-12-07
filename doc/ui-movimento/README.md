@@ -37,6 +37,8 @@
 
 > **UM5b in corso (2026-11-22)**: fatti N9 (un conto non ripete il nome e ha la Quantità «–», `describeRowIdentity`), N16 (in Dividendi vuoto la testata non ripete i due pulsanti, resta quello del tile), N17 (lo sfondo della fascia a tutta larghezza, il suo contenuto su `max-w-[1920px]`; da misurare a 2560) e N6 su Versamenti e Target per classe (`max-w-[720px]` centrato, scelta di Giorgio del 22/11/2026; Movimenti si misura sul Mac e si tocca solo oltre 720 px). N10 (una serie, anche a rate, è UNA voce di Spese maggiori col totale del periodo, `rankTopExpenses`), N11 (riempimento delle aree al 45%, bordo 1,5 px, solo opacità) e N13 (la regola «per ruolo» in DESIGN.md → The Selector-By-Role Rule, scelta (b); l’audit non ha trovato codice da cambiare) fatti.
 
+> **Revisione di N6 su Movimenti (2026-12-07)**: il feed di Cashflow › Tracciamento › Movimenti torna alla larghezza del tile (tolto il `max-w-[720px]` centrato): Giorgio, card «Ripristinare larghezza lista movimenti in cashflow», «non può essere meno larga del tile che la costituisce». Versamenti e Target per classe restano a 720 px.
+
 > **UM5a implementata il 2026-11-22** (N5, N7, N8; la PR è in bozza): in Accumulo «Registra» è pieno solo sulla prima riga da fare (le in ritardo prima) e
 > «Applica» e «Ricalcola» sono secondari; la frase del Piano oltre tre operazioni dice il conteggio, i totali (da 4 a 9) e l'ordine maggiore
 > (`describeLargePlan`; da 10 solo conteggio e maggiore, scelta di Giorgio del 22/11/2026, dove il dossier non distingueva 4–9 da ≥10);
