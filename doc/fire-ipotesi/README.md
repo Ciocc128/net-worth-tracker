@@ -3471,7 +3471,8 @@ posto di 2.200 € e 600 € nominali alla decorrenza.
 formula sola, niente seconda strada), RN7 in `calculateCoastFireNetRealAnnualPension` e nei testi di § 23.7, RN6 e RN9. **Prima di toccare RN7 serve la risposta a PA-3 (D-FC5)**: senza, fermarsi e chiedere nel thread. Test da riscrivere: `fireService`, `coastStages` (CO2), `fireBaseLedger`, `whatIfService`,
 `datedFlows`, `datedFlowsEngines`, `goalFire`, `monteCarloService` dove citano cifre della camminata. Guide:
 `fire.md`, `fire-coast.md`, `fire-what-if.md`, `fire-monte-carlo.md`. CLAUDE.md: una riga «Latest». Sul Mac, dopo:
-`test:e2e` delle spec FIRE e il giro guidato sul mirror (numero FIRE prima e dopo, con il piano vero).
+`test:e2e` delle spec FIRE (**fatto il 2026-12-07** su main ae6e8835: 39 test di FIRE, Coast e Traguardi verdi) e il giro guidato sul
+mirror (numero FIRE prima e dopo, con il piano vero; **non fatto**).
 
 ### 23.11 Punti aperti
 
