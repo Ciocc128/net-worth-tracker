@@ -194,7 +194,13 @@ export function ExpenseSplitTab({ familyMembers, availableYears, active }: Expen
       : surface === 'loading'
         ? { kind: 'loading' }
         : undefined;
-  const axis = <PeriodPicker value={period} onChange={setPeriod} availableYears={availableYears} className="max-w-[190px] shrink-0" />;
+  // Centred on a phone like Tracciamento's axis (one symmetry for the tab bar, the picker and the
+  // strip under it); from `tablet:` it sits at the start, as there.
+  const axis = (
+    <div className="flex justify-center tablet:justify-start">
+      <PeriodPicker value={period} onChange={setPeriod} availableYears={availableYears} className="max-w-[190px] shrink-0" />
+    </div>
+  );
 
   // The same row in both returns below: the picker is the same element while its period is read.
   const periodRows = (

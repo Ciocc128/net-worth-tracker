@@ -44,7 +44,7 @@ export function SplitTabSkeleton() {
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-6 pt-1">
-        <VerdictSkeleton className="flex-1" axis={<Skeleton className="h-11 w-[190px] rounded-md" />} />
+        <VerdictSkeleton className="flex-1" axis={<div className="flex justify-center tablet:justify-start"><Skeleton className="h-11 w-[190px] rounded-md" /></div>} />
         <Skeleton className="hidden h-9 w-[190px] shrink-0 rounded-md desktop:block" />
       </div>
       <TileGridSkeleton verdict={false} cells={SPLIT_SKELETON_CELLS} />
