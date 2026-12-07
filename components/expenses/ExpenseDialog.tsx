@@ -72,6 +72,7 @@ import { CategoryManagementDialog } from '@/components/expenses/CategoryManageme
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -632,18 +633,16 @@ function ExpenseFormBody({
             control={control}
             name="date"
             render={({ field }) => (
-              <Input
+              <DateField
                 id="date"
-                type="date"
+                aria-invalid={!!errors.date}
                 value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                onChange={(e) => {
-                  const dateString = e.target.value;
-                  if (dateString) {
-                    const date = new Date(dateString + 'T00:00:00');
-                    if (!Number.isNaN(date.getTime())) field.onChange(date);
-                  }
+                onChange={(iso) => {
+                  if (!iso) return;
+                  const date = new Date(iso + 'T00:00:00');
+                  if (!Number.isNaN(date.getTime())) field.onChange(date);
                 }}
-                className={errors.date ? 'border-destructive' : ''}
+                onBlur={field.onBlur}
               />
             )}
           />
@@ -1137,17 +1136,15 @@ function ExpenseFormBody({
                         control={control}
                         name="installmentStartDate"
                         render={({ field }) => (
-                          <Input
+                          <DateField
                             id="installmentStartDate"
-                            type="date"
                             value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                            onChange={(e) => {
-                              const dateString = e.target.value;
-                              if (dateString) {
-                                const date = new Date(dateString + 'T00:00:00');
-                                if (!Number.isNaN(date.getTime())) field.onChange(date);
-                              }
+                            onChange={(iso) => {
+                              if (!iso) return;
+                              const date = new Date(iso + 'T00:00:00');
+                              if (!Number.isNaN(date.getTime())) field.onChange(date);
                             }}
+                            onBlur={field.onBlur}
                           />
                         )}
                       />
@@ -1201,17 +1198,15 @@ function ExpenseFormBody({
                           control={control}
                           name="installmentStartDate"
                           render={({ field }) => (
-                            <Input
+                            <DateField
                               id="installmentStartDateManual"
-                              type="date"
                               value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                              onChange={(e) => {
-                                const dateString = e.target.value;
-                                if (dateString) {
-                                  const date = new Date(dateString + 'T00:00:00');
-                                  if (!Number.isNaN(date.getTime())) field.onChange(date);
-                                }
+                              onChange={(iso) => {
+                                if (!iso) return;
+                                const date = new Date(iso + 'T00:00:00');
+                                if (!Number.isNaN(date.getTime())) field.onChange(date);
                               }}
+                              onBlur={field.onBlur}
                             />
                           )}
                         />

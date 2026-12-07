@@ -13,6 +13,7 @@
 
 import Link from 'next/link';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -147,12 +148,13 @@ export function InvestimentiTab({ slice, onChange, cashSubCategories, riskFreeEs
                   Se lo lasci vuoto, il rendimento parte dal primo versamento registrato.
                 </p>
               </div>
-              <Input
+              <DateField
                 id="pensionReturnStartMonth"
-                type="month"
+                mode="month"
                 value={pensionReturnStartMonth}
-                onChange={(e) => onChange({ pensionReturnStartMonth: e.target.value })}
-                className={cn('w-40 shrink-0', INTERACTIVE_CONTROL_CLASS)}
+                onChange={(iso) => onChange({ pensionReturnStartMonth: iso })}
+                containerClassName="w-40 shrink-0"
+                className={INTERACTIVE_CONTROL_CLASS}
               />
             </div>
           </div>

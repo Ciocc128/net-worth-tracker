@@ -36,7 +36,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { Timestamp } from 'firebase/firestore';
-import { useForm, useFieldArray, useWatch, type Control, type FieldErrors, type UseFormSetValue } from 'react-hook-form';
+import { Controller, useForm, useFieldArray, useWatch, type Control, type FieldErrors, type UseFormSetValue } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
@@ -91,6 +91,7 @@ import {
 } from '@/lib/utils/dialogNarrative';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -2265,11 +2266,20 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="openingDate">Data di acquisto *</Label>
-                      <Input
-                        id="openingDate"
-                        type="date"
-                        max={todayIso}
-                        {...register('openingDate')}
+                      <Controller
+                        control={control}
+                        name="openingDate"
+                        render={({ field }) => (
+                          <DateField
+                            ref={field.ref}
+                            id="openingDate"
+                            name={field.name}
+                            max={todayIso}
+                            value={field.value ?? ''}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                          />
+                        )}
                       />
                     </div>
                     <div className="space-y-2">
@@ -2327,10 +2337,19 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
 
               <div className="space-y-2">
                 <Label htmlFor="pensionUnlockDate">Data di sblocco</Label>
-                <Input
-                  id="pensionUnlockDate"
-                  type="date"
-                  {...register('pensionUnlockDate')}
+                <Controller
+                  control={control}
+                  name="pensionUnlockDate"
+                  render={({ field }) => (
+                    <DateField
+                      ref={field.ref}
+                      id="pensionUnlockDate"
+                      name={field.name}
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                    />
+                  )}
                 />
                 <p className="text-xs text-muted-foreground">Da quando il capitale è accessibile (uso FIRE).</p>
               </div>
@@ -2840,10 +2859,19 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="bondIssueDate">Data di emissione</Label>
-                      <Input
-                        id="bondIssueDate"
-                        type="date"
-                        {...register('bondIssueDate')}
+                      <Controller
+                        control={control}
+                        name="bondIssueDate"
+                        render={({ field }) => (
+                          <DateField
+                            ref={field.ref}
+                            id="bondIssueDate"
+                            name={field.name}
+                            value={field.value ?? ''}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                          />
+                        )}
                       />
                       {errors.bondIssueDate && (
                         <p className="text-sm text-destructive">{errors.bondIssueDate.message}</p>
@@ -2852,10 +2880,19 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="bondMaturityDate">Data di rimborso</Label>
-                      <Input
-                        id="bondMaturityDate"
-                        type="date"
-                        {...register('bondMaturityDate')}
+                      <Controller
+                        control={control}
+                        name="bondMaturityDate"
+                        render={({ field }) => (
+                          <DateField
+                            ref={field.ref}
+                            id="bondMaturityDate"
+                            name={field.name}
+                            value={field.value ?? ''}
+                            onChange={field.onChange}
+                            onBlur={field.onBlur}
+                          />
+                        )}
                       />
                       {errors.bondMaturityDate && (
                         <p className="text-sm text-destructive">{errors.bondMaturityDate.message}</p>

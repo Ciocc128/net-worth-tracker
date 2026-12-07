@@ -27,7 +27,7 @@
 
 import type { AssetTransactionMutationResult } from '@/lib/services/assetTransactionService';
 import { useEffect, useId, useMemo, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -69,6 +69,7 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -618,12 +619,21 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
         {!isBaseline && (
           <div className="space-y-2">
             <Label htmlFor="trade-date">Data</Label>
-            <Input
-              id="trade-date"
-              type="date"
-              min={minDateIso}
-              max={todayIso}
-              {...register('date')}
+            <Controller
+              control={control}
+              name="date"
+              render={({ field }) => (
+                <DateField
+                  ref={field.ref}
+                  id="trade-date"
+                  name={field.name}
+                  min={minDateIso}
+                  max={todayIso}
+                  value={field.value ?? ''}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                />
+              )}
             />
             {ownBaseline && (
               <p className="text-xs text-muted-foreground">

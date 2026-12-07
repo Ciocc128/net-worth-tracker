@@ -17,6 +17,7 @@ import {
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -257,12 +258,7 @@ export function GoalFormDialog({
           {/* Target date */}
           <div className="space-y-1">
             <Label htmlFor="goalDate">Data del traguardo (opzionale)</Label>
-            <Input
-              id="goalDate"
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-            />
+            <DateField id="goalDate" value={targetDate} onChange={setTargetDate} />
           </div>
 
           {/* Monthly contribution */}

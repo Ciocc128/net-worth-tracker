@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { describeModalStatus, type ModalStatus } from '@/lib/utils/dialogNarrative';
 
 interface CustomDateRangeDialogProps {
@@ -103,23 +103,13 @@ export function CustomDateRangeDialog({
           <Label htmlFor="start-date" className="text-xs text-muted-foreground">
             Data di inizio *
           </Label>
-          <Input
-            id="start-date"
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-          />
+          <DateField id="start-date" value={startDate} onChange={setStartDate} />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="end-date" className="text-xs text-muted-foreground">
             Data di fine *
           </Label>
-          <Input
-            id="end-date"
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
+          <DateField id="end-date" value={endDate} onChange={setEndDate} />
         </div>
       </div>
     </ResponsiveModal>
