@@ -8,11 +8,15 @@ export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** The reading line at the head of the dialog. */
-export function describeDeletion(name: string, ledgerCount: number, quantity: number): string {
+/**
+ * The reading line at the head of the dialog. `quantity` is null for a hand-valued asset
+ * (`hasMarketPrice` false): a pension fund, a property or an account stores its VALUE in euro there,
+ * so 12.000 € read as «12000 quote» (2026-12-07). Strumenti shows «—» for the same rows.
+ */
+export function describeDeletion(name: string, ledgerCount: number, quantity: number | null): string {
   const parts: string[] = [];
   if (ledgerCount > 0) parts.push(plural(ledgerCount, 'operazione', 'operazioni'));
-  if (quantity > 0) parts.push(plural(quantity, 'quota', 'quote'));
+  if (quantity !== null && quantity > 0) parts.push(plural(quantity, 'quota', 'quote'));
   const inside = parts.length > 0 ? ` (${parts.join(', ')})` : '';
   return `Elimini ${name}${inside}. Ecco dove è usato.`;
 }

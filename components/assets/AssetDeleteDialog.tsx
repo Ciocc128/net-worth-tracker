@@ -20,6 +20,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { useAssetUsage, useDeleteAsset } from '@/lib/hooks/useAssets';
 import { AssetInUseError } from '@/lib/services/assetService';
+import { hasMarketPrice } from '@/lib/utils/assetPricing';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import type { LedgerChoice, UsageLine } from '@/lib/utils/assetUsage';
 import {
@@ -52,7 +53,7 @@ function Lines({ lines, tone }: { lines: UsageLine[]; tone: 'stop' | 'clean' | '
         <li key={`${line.code}-${index}`} className="flex flex-wrap gap-x-2">
           <span>{line.sentence}</span>
           {line.href && (
-            <Link href={line.href} className="text-primary underline underline-offset-2">
+            <Link href={line.href} className="inline-flex min-h-11 items-center text-primary underline underline-offset-2 desktop:min-h-0">
               Apri {line.area}
             </Link>
           )}
@@ -115,6 +116,8 @@ export function AssetDeleteDialog({ asset, ownerId, onClose, onDeleted, onRegist
   const pensionCount = usage?.pensionContributions ?? 0;
   const ledgerCount = usage?.ledger.count ?? 0;
   const failed = usageQuery.isError;
+  // A hand-valued asset keeps its euro value in `quantity`: it has no shares to count.
+  const shares = usage && asset && hasMarketPrice(asset.type, asset.subCategory) ? usage.asset.quantity : null;
 
   return (
     <ResponsiveModal
@@ -128,7 +131,7 @@ export function AssetDeleteDialog({ asset, ownerId, onClose, onDeleted, onRegist
           ? failed
             ? { narrative: [{ text: 'Non riesco a leggere dove è usato: non elimino alla cieca. Riprova tra poco.' }], tone: 'negative' }
             : usage
-              ? { narrative: [{ text: describeDeletion(usage.asset.name, ledgerCount, usage.asset.quantity) }], tone: 'neutral' }
+              ? { narrative: [{ text: describeDeletion(usage.asset.name, ledgerCount, shares) }], tone: 'neutral' }
               : { narrative: [{ text: 'Leggo dove è usato…' }], tone: 'neutral' }
           : null
       }
@@ -174,7 +177,7 @@ export function AssetDeleteDialog({ asset, ownerId, onClose, onDeleted, onRegist
                 <div className="space-y-1 text-[13px] text-foreground">
                   <p>{SHARES_LEAVE_WARNING}</p>
                   {onRegisterSale && asset && (
-                    <Button type="button" variant="link" className="h-auto p-0 text-[13px]" onClick={() => onRegisterSale(asset)}>
+                    <Button type="button" variant="link" className="h-auto min-h-11 p-0 text-[13px] desktop:min-h-0" onClick={() => onRegisterSale(asset)}>
                       Registra prima la vendita
                     </Button>
                   )}
@@ -185,18 +188,14 @@ export function AssetDeleteDialog({ asset, ownerId, onClose, onDeleted, onRegist
                 onValueChange={(value) => asset && setPicked({ assetId: asset.id, value: value as LedgerChoice })}
                 className="gap-2"
               >
-                <div className="flex items-start gap-2">
-                  <RadioGroupItem value="keep" id="ledger-keep" className="mt-0.5" />
-                  <Label htmlFor="ledger-keep" className="text-[13px] font-normal leading-snug">
-                    {describeKeepLedger(ledgerCount, pensionCount)}
-                  </Label>
-                </div>
-                <div className="flex items-start gap-2">
-                  <RadioGroupItem value="delete" id="ledger-delete" className="mt-0.5" />
-                  <Label htmlFor="ledger-delete" className="text-[13px] font-normal leading-snug">
-                    {describeDeleteLedger(ledgerCount, pensionCount)}
-                  </Label>
-                </div>
+                {(['keep', 'delete'] as const).map((value) => (
+                  <div key={value} className="flex items-center gap-2 desktop:items-start">
+                    <RadioGroupItem value={value} id={`ledger-${value}`} className="desktop:mt-0.5" />
+                    <Label htmlFor={`ledger-${value}`} className="min-h-11 flex-1 text-[13px] font-normal leading-snug desktop:min-h-0">
+                      {(value === 'keep' ? describeKeepLedger : describeDeleteLedger)(ledgerCount, pensionCount)}
+                    </Label>
+                  </div>
+                ))}
               </RadioGroup>
             </Section>
           )}

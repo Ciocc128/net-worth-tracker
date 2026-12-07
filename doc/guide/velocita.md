@@ -69,6 +69,10 @@ stati verificati nell'analizzatore: il dubbio sul tree-shaking di `radix-ui` res
 
 ### Registro dei tetti alzati
 
+**2026-12-07, giro Mac su main ae6e8835 (dopo #254)**: 17 voci su 17 sotto il tetto, nessun rialzo. `/dashboard/assets` è
+**al tetto**: 757,9 KB gz su main, 758,0 su 758 con le correzioni della finestra di eliminazione dello stesso giorno. La prossima
+aggiunta a Patrimonio alleggerisce qualcosa o alza il tetto.
+
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
 | 2026-11-27 | quindici route (fork) | `/dashboard/traguardi` 800 → 822 (821.2, misura reale della rotta nuova) · `/` 539 → 545 · allocation 669 → 676 · analisi 691 → 695 · assets 755 → 758 · assistant 712 → 716 · cashflow 799 → 800 · hall-of-fame 640 → 643 · history 801 → 805 · pension 694 → 698 · performance 679 → 683 · settings 668 → 674 · /login 487 → 492 · /register 488 → 493 · `/dashboard/fire-simulations` 879 → 863 (862.5, scende) | giro Mac dopo RU10, RU11, ES1, ES2 | Deriva dei merge dal 2026-11-22; misura `perf:build` sul Mac (main c0cfdb13). **`/dashboard` NON sale**: ES2 («Verso il FIRE») l'aveva portata da 641.0 a 707.6 perché `page.tsx` importava lo skeleton dal modulo del tile e così il motore FIRE finiva nel chunk iniziale; lo skeleton ora è in `VersoIlFireTileSkeleton.tsx` e la route misura 642.6 (tetto 644 invariato). **Da confermare dal proprietario.** |

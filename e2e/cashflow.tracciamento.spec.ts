@@ -444,6 +444,12 @@ test('Movimenti sits beside the categories and only its list scrolls (R5)', asyn
   expect(e.y + e.height).toBeLessThanOrEqual(s.y + 1);
   expect(m.y).toBeLessThan(1000);
 
+  // The feed is as wide as the tile that holds it (2026-12-07, Giorgio: «non può essere meno larga del
+  // tile»): a row runs from the tile's padding to its padding, less the row's own 8px each side. Tile
+  // ≈ 810 at 1440, 2 × 20 of padding + 2 × 8 → a row ≈ 754; the 720px cap of UM5 left it at 704.
+  const row = (await movimenti.getByRole('button', { name: /Alimentari/ }).filter({ visible: true }).first().boundingBox())!;
+  expect(row.width).toBeGreaterThan(m.width - 80);
+
   // The tabs run Tracciamento · Budget …, Dividendi last.
   const tabs = await page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab').allInnerTexts();
   expect(tabs[0]).toContain('Tracciamento');

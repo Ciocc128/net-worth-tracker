@@ -316,7 +316,9 @@ Valori inventati e tondi (WORKFLOW.md regola 7).
 14. Nessun «Modifica target» in testata né dopo la griglia; la matita di Per classe porta a `?tab=strategia#target`.
 15. A 1440 Esposizione e Previdenza sono righe chiuse di 52 px; aperte mostrano il tile di oggi; nessuna richiesta dei profili
     prima dell'apertura (spec di rete).
-16. Accumulo non contiene Portafoglio modello né Criteri; `allocazione-accumulo` @768 ha `tilesAboveFold` ≥ 3 nel census.
+16. Accumulo non contiene Portafoglio modello né Criteri; `allocazione-accumulo` @768 resta dentro la sua voce di
+    `perf/mobile-budget.json` (oggi `tilesAboveFold` 1). **Riscritto il 2026-12-07 (Giorgio)**: il criterio chiedeva ≥ 3, che la
+    lista degli acquisti non può dare; il 2026-11-25 la lista è stata preferita alla prova a tre colonne, che dava 2. Chiuso.
 
 **Impostazioni e prestazioni**
 17. Impostazioni non ha la scheda Allocazione; `?tab=allocazione` porta a Strategia (`replace`).

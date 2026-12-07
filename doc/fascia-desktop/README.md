@@ -249,3 +249,7 @@ runner in the project's `fascia-desktop/r2/`.
   from 960 with a mouse too; the page's composition below 1440/1280 stays the compact one (D-FD17).
 - Seen in the cloud (Chromium, census seed, production build): 1440 in Lime Frost light and dark, Graphite dark, the
   upstream default; the transitions recorded (group, page, inner tab). The Mac round as above.
+- **Mac round (2026-12-07, main ae6e8835)**: `test:e2e` complete, desktop and tablet included (376 green, 1 skipped by design),
+  `perf:budget` and `mobile:budget` green. Looked at 1280 × 800 in Lime Frost (Patrimonio in dark; Panoramica, Cashflow, Allocazione,
+  FIRE and Impostazioni in light): the groups, «Assistente AI» with its name, the tabs, the fact and the actions fit without overlapping.
+  Not looked at: the neutral themes.

@@ -180,7 +180,9 @@ impostazioni salvate altrove nel frattempo non spariscono.
 
 `AssetDeleteDialog`, un `ResponsiveModal` (`sm`, a foglio su telefono, DESIGN → The Modal-Is-A-Tile Rule). Ordine delle parti,
 ognuna presente solo se serve:
-1. **Lettura** (una frase, generata): «Elimini Fondo ETF Mondo (3 operazioni, 0 quote). Ecco dove è usato.»
+1. **Lettura** (una frase, generata): «Elimini Fondo ETF Mondo (3 operazioni, 20 quote). Ecco dove è usato.» Le quote si
+   tacciono a 0 e per ciò che si valuta a mano (`hasMarketPrice` falso: fondo pensione, immobile, conto), dove la quantità è il
+   valore in euro (2026-12-07).
 2. **Ti ferma** (se c'è): righe con il rimando; il pulsante di conferma è assente e c'è «Chiudi».
 3. **Il registro** (se ci sono operazioni): le due voci di § 4.3.
 4. **Lo tolgo io**: un elenco, una riga per riferimento («Limite 60% nei Criteri del modello», «30% del traguardo Casa»).
@@ -333,3 +335,10 @@ Pagina con i quattro stati (blocco, libero, quote in mano, oggi): https://claude
 piani, modello.
 
 **Proposta** — la finestra «Elimina Fondo ETF Mondo?», con le parti di § 4.6.
+
+## 11. Giro sul Mac (2026-12-07)
+
+`perf:budget` e `mobile:budget` verdi, `test:e2e` completo verde su main ae6e8835. La finestra guardata a 1440, 1280 e 390 sul fixture
+`census@example.com`. Due difetti trovati e corretti: un fondo pensione da 12.000 € diceva «12000 quote»; sotto `desktop:` i link
+(20 px) e le due voci del registro (18–36 px) non arrivavano ai 44 px. Li tengono `__tests__/assetUsageNarrative.test.ts` ed
+`e2e/assets.delete.mobile.spec.ts`.

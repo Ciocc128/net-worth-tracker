@@ -98,6 +98,8 @@
 
 ## 🐛 Bug Fixes
 
+- **Patrimonio — Elimina** — Fixed the confirmation of a pension fund, a property or an account, which read its value in euro as a number of shares («12000 quote»); on a phone the choices and the links of the same window are now easy to tap.
+
 - Allocazione › Accumulo: in a group of equivalent instruments the target step now shows the figures (today's share, target, amount and shares to buy) on the instrument that buys, at its own price — it used to show them on the first of the list; the Calendario names the asset classes instead of printing their internal keys and its row buttons are 44px on touch.
 
 - Panoramica: when the month's income so far is a sliver of its expenses the verdict says «Finora le spese superano le entrate di 1482 €» instead of a savings rate of −1926%.
