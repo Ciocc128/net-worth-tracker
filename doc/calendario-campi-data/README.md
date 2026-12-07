@@ -93,7 +93,7 @@ mese: frecce sull'anno, griglia 3×4, «Questo mese».
 - Dentro un `ResponsiveModal` il popover è un livello Radix annidato: un clic nel calendario non chiude la finestra.
 
 ## 7. Peso (D-CD6)
-`react-day-picker` e `date-fns` sono già dipendenze (il `PeriodPicker`). Il corpo del calendario è un chunk lazy
+`react-day-picker` e `date-fns` sono già dipendenze (il `PeriodPicker`). Il volto con il mouse (`date-field-desktop.tsx`: campo, icona, Popover) e il corpo del calendario sono due chunk lazy: il primo parte appena una pagina con un campo data si carica su un dispositivo con il mouse (al suo posto, per un istante, il valore in sola lettura), il secondo
 (`next/dynamic`) caricato alla prima apertura: il primo caricamento di una route porta solo il guscio del campo. La
 misura gzip va presa sul Mac (`perf:build` + `perf:budget`).
 
