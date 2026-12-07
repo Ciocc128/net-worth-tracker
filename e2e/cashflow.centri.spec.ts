@@ -287,6 +287,8 @@ test.describe('Centri di Costo — collegare e scollegare', () => {
     await expect(form.getByRole('heading', { name: 'Modifica spesa', exact: true })).toBeVisible();
     // The center's reader used to hand raw Firestore Timestamps to a form that formats a Date:
     // it threw «Invalid time value» on this very field (found by this test, 2026-09-18).
-    await expect(form.locator('input[type="date"]')).toHaveValue(`${year}-01-15`);
+    // At 1440 with a mouse the field is the app's DateField: it shows the Italian day
+    // (doc/calendario-campi-data/README.md, D-CD1).
+    await expect(form.locator('#date')).toHaveValue(`15/01/${year}`);
   });
 });

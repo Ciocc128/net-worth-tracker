@@ -35,6 +35,7 @@ import { useAssets } from '@/lib/hooks/useAssets';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchableCombobox } from '@/components/ui/searchable-combobox';
@@ -521,18 +522,17 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
               control={control}
               name="exDate"
               render={({ field }) => (
-                <Input
+                <DateField
                   id="exDate"
                   className={FIELD_CLASS}
-              type="date"
-                  value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                  onChange={(e) => {
-                    const dateString = e.target.value;
-                    if (!dateString) return;
-                    const date = new Date(dateString + 'T00:00:00');
-                    if (!isNaN(date.getTime())) field.onChange(date);
-                  }}
                   aria-invalid={!!errors.exDate}
+                  value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
+                  onChange={(iso) => {
+                    if (!iso) return;
+                    const date = new Date(iso + 'T00:00:00');
+                    if (!Number.isNaN(date.getTime())) field.onChange(date);
+                  }}
+                  onBlur={field.onBlur}
                 />
               )}
             />
@@ -545,18 +545,17 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
               control={control}
               name="paymentDate"
               render={({ field }) => (
-                <Input
+                <DateField
                   id="paymentDate"
                   className={FIELD_CLASS}
-              type="date"
-                  value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                  onChange={(e) => {
-                    const dateString = e.target.value;
-                    if (!dateString) return;
-                    const date = new Date(dateString + 'T00:00:00');
-                    if (!isNaN(date.getTime())) field.onChange(date);
-                  }}
                   aria-invalid={!!errors.paymentDate}
+                  value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
+                  onChange={(iso) => {
+                    if (!iso) return;
+                    const date = new Date(iso + 'T00:00:00');
+                    if (!Number.isNaN(date.getTime())) field.onChange(date);
+                  }}
+                  onBlur={field.onBlur}
                 />
               )}
             />

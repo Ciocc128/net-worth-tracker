@@ -45,6 +45,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSections';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -395,15 +396,14 @@ export function FirePlanBlock() {
                           <Label htmlFor={`coast-pension-date-${pension.id}`} className="text-[11px] text-muted-foreground">
                             Decorrenza
                           </Label>
-                          <Input
+                          <DateField
                             id={`coast-pension-date-${pension.id}`}
-                            type="date"
                             value={pension.startDate}
                             // Italian wall-clock today: toISOString() proposes yesterday from 22:00 CET (AGENTS → *Firebase Dates and Timezone*).
                             min={getItalyDateIso()}
-                            onChange={(event) => updatePension(pension.id, 'startDate', event.target.value)}
+                            onChange={(iso) => updatePension(pension.id, 'startDate', iso)}
                             className={CONTROL_CLASS}
-                                  />
+                          />
                         </div>
                         <div className="col-span-2 flex justify-end desktop:col-span-1 desktop:pt-5">
                           <Button

@@ -22,7 +22,7 @@
  */
 
 import { useEffect, useEffectEvent, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from 'sonner';
@@ -34,6 +34,7 @@ import type { ContributionSource } from '@/types/pension';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -368,13 +369,22 @@ export function PensionContributionDialog({ open, onClose, defaultAssetId, onRec
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="pc-date">Data</Label>
-              <Input
-                id="pc-date"
-                type="date"
-                disabled={isDemo}
-                aria-invalid={!!errors.date}
-                aria-describedby={errors.date ? 'pc-date-error' : 'pc-date-hint'}
-                {...register('date')}
+              <Controller
+                control={control}
+                name="date"
+                render={({ field }) => (
+                  <DateField
+                    ref={field.ref}
+                    id="pc-date"
+                    name={field.name}
+                    disabled={isDemo}
+                    aria-invalid={!!errors.date}
+                    aria-describedby={errors.date ? 'pc-date-error' : 'pc-date-hint'}
+                    value={field.value ?? ''}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                  />
+                )}
               />
               {errors.date && (
                 <p id="pc-date-error" role="alert" className="text-sm text-destructive">
