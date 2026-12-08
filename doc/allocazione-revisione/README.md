@@ -5,8 +5,8 @@
 > review), con l'aggiornamento del 9 dicembre (D-SE1) e il «Piano di allineamento» (passi 0–6).
 >
 > **Stato: specifica scritta il 2026-12-09 su main `6050046`.** Decisioni D-RA1–D-RA6 e D-SE1 **prese** da Giorgio
-> (8–9 dicembre, § 8). D-RA7 è assorbita da D-SE1. Le scelte di dettaglio D-AR1–D-AR8 sono **proposte**, da confermare
-> (§ 8.2). D-RA8 (Esposizione) è **fuori** da questo dossier: è aperta e ha un thread di ricerca suo (§ 9).
+> (8–9 dicembre, § 8). D-RA7 è assorbita da D-SE1. Le scelte di dettaglio D-AR1–D-AR8
+> sono **prese** da Giorgio il 2026-12-09 («Confermo tutte», § 8.2). D-RA8 (Esposizione) è **fuori** da questo dossier: è aperta e ha un thread di ricerca suo (§ 9).
 > La regola dei selettori in DESIGN.md (The Selector-By-Role Rule) è già riscritta in questo ramo; il codice la segue dal
 > passo AR3.
 
@@ -369,7 +369,7 @@ andare in parallelo dopo AR4, ma toccano entrambe `page.tsx`: in sequenza.
 | D-RA7 | Assorbita da D-SE1 (la fonte dei target è una pillola `sm`). | `AsideToggle` per la fonte: la regola per ruolo spariva con D-SE1. |
 | D-SE1 | **A2**: una scelta fra 2 e 5 voci è `SegmentedPill` ovunque; nei tile e nei dialoghi la taglia `sm` (11 px, 28 px col mouse, 44 px al tocco); più di 5 voci un `Select`; gli interruttori che si sommano restano; i pulsanti solo per le azioni. | B, tenere la regola del «dove» con `AsideToggle` come gruppo unito: due forme per lo stesso gesto. C, pillola anche per gli interruttori: «Andamento» e «Raggruppa per classe» si sommano a qualunque vista, non si sostituiscono. A1, una taglia sola: la pillola da 14 px nello slot da 10 px dell'aside del tile pesa come l'asse della pagina. |
 
-### 8.2 Proposte dalla spec, da confermare
+### 8.2 Scelte di dettaglio della spec (prese da Giorgio il 2026-12-09)
 
 | ID | Proposta | Alternative scartate e motivo |
 |---|---|---|
