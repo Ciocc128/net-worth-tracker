@@ -189,6 +189,26 @@ Gli ID RF/RNF sono quelli dell'AFU; dove questa ATE li precisa, vale la precisaz
 | D-BP15 | Le cifre reali dell'AFU e delle fixture **non entrano nel dossier**: esempi e criteri di accettazione usano cifre inventate. | Copiare l'AFU così com'è | Repository pubblico; WORKFLOW.md regola 7. |
 | D-BP16 | Residenza e addizionali di un anno sono **dati dell'utente**: l'app non ha tabelle di regioni e comuni. Un anno senza residenza dà la proiezione senza addizionali, con l'avviso «Indica la residenza al 1° gennaio». | Tabelle MEF delle aliquote | Le aliquote cambiano per comune ogni anno; un'aliquota sbagliata nascosta è peggio di un campo vuoto. |
 
+### 3.3 Lo schizzo della pagina (BP5, 08/12/2026)
+
+Pagina degli schizzi: <https://claude.ai/artifact/PjQsQij2pH1dfSKKm8so3Z> (due temi, 1440 e 390, cifre del motore sui 9 scenari
+sintetici). Giorgio ha scelto l'08/12/2026 tutte le opzioni consigliate (D-BP17…D-BP21), ha chiesto il Sankey (D-BP22) e le
+metriche in più, tranne quelle legate al resto dell'app (D-BP23…D-BP26). Confermate da Giorgio l'08/12/2026, con l'HICP della BCE al posto del FOI per D-BP27.
+
+| ID | Decisione | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BP17 | **Cedolini: «il registro».** Verdetto · striscia di 4 celle · Esploso a tutta larghezza · Dove va il lordo (D-BP22) · Cascata del mese (5 col.) · Cumulati (4) · Aliquote (3) · Netto mese per mese (6) · Benefit (3) · Straordinari (3) · La RAL negli anni (12, D-BP26). Sotto `desktop:` l'Esploso è LA tile aperta, il resto righe chiuse con la risposta. | B «il mese in primo piano» (la cascata come protagonista) | La pagina serve a confrontare i mesi; il mese singolo è un tocco sulla riga. |
+| D-BP18 | **Esploso: un mese per riga** (E1), colonne Lordo · Ult. detraz. · INPS · Cassa e altre · IRPEF lorda · Detrazioni · IRPEF netta · **Addizionali** · Una tantum · Netto · Incassato; riga Totale; riga «dicembre (stima)» in corsivo. A 390 tre colonne (Lordo con l'ulteriore, Trattenute, Netto incassato). La colonna Addizionali si aggiunge all'elenco del § 11.3: senza, il netto della riga non torna. | E2 una voce per riga (mesi in colonna) | Sta in un telefono senza scorrere di lato. |
+| D-BP19 | **Anno fiscale: prima il conguaglio.** Verdetto · striscia (Saldo di dicembre, Netto di dicembre, Reddito proiettato, Su 100 € in più) · Conguaglio (8 col.) + Reddito (4) · Implicito contro proiezione (8) + Marginale (4) · Addizionali (12, una cella per mese dell'anno dopo) · riga chiusa Parametri. Sotto `desktop:` il Conguaglio è LA tile aperta. | B prima il reddito (grafico come protagonista) | Il verdetto parla del conguaglio; la tile sotto lo dimostra. |
+| D-BP20 | **Revisione: PDF accanto ai campi** (largo 1180 a 1440): a sinistra la pagina del PDF con il riquadro del campo selezionato (`fieldSources`), a destra le quadrature come chip Q1…Q9 in cima e i campi per sezione; un campo corretto a mano dice «corretto a mano · letto X». Testata con «‹ 2 di 9 ›». Piede: «Salta questo file» · «Annulla» · «Salva» (pieno). A 390 una pillola centrata «Campi · PDF». | B prima le quadrature (finestra stretta, PDF su richiesta) | Il riquadro sul PDF è ciò che rende verificabile l'estrazione (RF-03). |
+| D-BP21 | **Parole e segni.** (a) Nel conguaglio i segni sono dal punto di vista dell'utente: «a tuo favore» in `--positive` con «+», «da pagare» nell'inchiostro con «−», mai il rosso; il motore resta «+ = trattenuta» (§ 9.6, Esito BP4), la UI inverte. (b) Ogni cifra stimata ha il bordo tratteggiato o l'etichetta «stima»; le cifre lette dal cedolino sono piene. (c) I verdetti: «A novembre ti sono arrivati X; da marzo Y netti su Z lordi (W%).» e «A dicembre il conguaglio ti rimborserà / tratterrà circa X, soprattutto per {causa principale}.» (d) Incapienza: un avviso (ambra in Lime Frost, neutro in Graphite) con l'importo addebitato, non un errore. (e) Il solo bottone pieno della pagina è «Carica cedolino», nella fascia. | Segni del motore a schermo | «−1.216,57» per un rimborso si legge al contrario. |
+| D-BP22 | **«Dove va il lordo»**, Sankey nella scheda Cedolini sotto l'Esploso (12 col.). A sinistra «Lordo in busta» (retribuzione + ulteriore detrazione) e, come fonte separata, «Benefit dell'azienda» (fondo pensione e cassa sanitaria dell'azienda, buoni pasto); a destra Netto incassato · IRPEF · Imposte del piano azionario · Addizionali · Contributi INPS · Cassa sanitaria (tua quota) · i tre benefit, ognuno con la quota sul lordo in busta. Colori per significato: `--flow-in` ciò che arriva, inchiostro le imposte, un blu i contributi, grigio i benefit. Pillola centrata «Da inizio anno · Con dicembre (stima)»; con dicembre si aggiungono tredicesima, conguaglio e IRPEF di dicembre dal motore (§ 9.5). Sotto 640 px una barra a quote con le righe, come il Flusso di Analisi. La somma dei rami di destra = lordo in busta al centesimo (test). | Sankey nell'Anno fiscale; un solo nodo di sinistra con i benefit dentro | È la storia dei soldi dell'anno già pagati; i benefit non passano dalla busta. |
+| D-BP23 | **«Da sempre»**: la tile Cumulati prende una pillola «Quest'anno · Da sempre». Da sempre, su tutti i cedolini caricati e tutti i datori: contributi INPS versati dal lavoratore (Σ `inps.M.contributions`), TFR maturato (Σ `tfr.month`) diviso fra fondo (Σ `tfr.monthToFund`) e azienda o Tesoreria (Σ `tfr.monthToTreasury`), IRPEF pagata (IRPEF netta + imposte una tantum + conguagli), addizionali pagate. Il TFR è quello stampato, senza rivalutazione. | Una scheda «Negli anni» | Una pillola non aggiunge una scheda; RF-22 chiede già il confronto fra anni. |
+| D-BP24 | **Contributi dell'azienda e costo azienda fuori dalla v1** (Giorgio, 08/12/2026: «costo azienda non mi interessa ai fini dell'app»). Il cedolino Intesa non li stampa comunque; nessuna riga li nomina. | Stimarli con un'aliquota scritta dall'utente; una riga «non sono sul cedolino» | Fuori dallo scopo dell'app. |
+| D-BP25 | **«Aliquote»** sostituisce la tile Cuneo: aliquota media effettiva = (INPS + IRPEF dovuta + addizionali dell'anno) / lordo dell'anno (Σ `inps.M.taxable` + tredicesima stimata), contro la marginale effettiva (100 − `keptPer100`), sulla stessa barra «su 100 € di lordo»; più il netto su lordo da inizio anno. **Netto mese per mese** prende la pillola «Incassato · Ordinario»: ordinario = netto senza tredicesima, voci `oneOff`, imposte del piano azionario, righe C e conguaglio (il netto che il mese avrebbe avuto). | Due tile separate per media e marginale | Media e marginale si capiscono solo l'una accanto all'altra. |
+| D-BP26 | **«La RAL negli anni»** (nuova, dal secondo anno con cedolini): RAL dell'anno = `monthlySalary` dell'ultimo cedolino dell'anno × mensilità (parametro del contratto, default 13, in `payslipSettings.employers[].monthlyPayments`); barre per anno, crescita nominale e reale anno su anno. Con un anno solo la tile non compare. | RAL = Σ lordo pagato | Il lordo pagato dipende dai mesi lavorati e dagli arretrati; la RAL di contratto no. |
+| D-BP27 | **Inflazione per la crescita reale: HICP Italia dall'ECB Data Portal** (dataset `ICP`, variazione media annua), letta dal cron serale come le ancore di mercato (`marketAnchorsService`) e salvata in `ecb-rate-cache/hicp-italy` (anno → %, data di lettura); la pagina legge solo Firestore (RNF-02). La chiave esatta della serie si verifica in BP7 (l'08/12/2026 l'API rispondeva 503 dal cloud). Un anno senza valore: la crescita reale dice «inflazione {anno} non ancora pubblicata». | FOI senza tabacchi (ISTAT) scritto nel codice ogni gennaio | Scelta di Giorgio l'08/12/2026: automatica, senza un aggiornamento a mano; il cron legge già la BCE. |
+
 ---
 
 ## 4. Fonti normative e parametri 2026
@@ -738,13 +758,15 @@ pubblicata), approvato da Giorgio: questa sezione dice **che cosa** mostra ogni 
 | Tile | Contenuto |
 | --- | --- |
 | Verdetto | «A novembre ti sono arrivati X €; da gennaio Y € netti su Z € lordi (W%).» + avvisi (RF-27) |
-| Esploso (RF-20) | Una riga per mese + totale + riga «Dicembre (stima)»: lordo, ulteriore detrazione, INPS, cassa e altre, IRPEF lorda, detrazioni, IRPEF netta, imposte una tantum, netto, entrate fuori busta (v1: nessuna, colonna vuota con «—»), incassato. Click sulla riga → il cedolino (revisione in sola lettura, «Modifica», «Elimina», «Apri PDF») |
+| Esploso (RF-20) | Una riga per mese + totale + riga «Dicembre (stima)»: lordo, ulteriore detrazione, INPS, cassa e altre, IRPEF lorda, detrazioni, IRPEF netta, addizionali (D-BP18), imposte una tantum, netto, entrate fuori busta (v1: nessuna, colonna vuota con «—»), incassato. Click sulla riga → il cedolino (revisione in sola lettura, «Modifica», «Elimina», «Apri PDF») |
 | Cascata (RF-21) | Mese scelto: lordo → contributi → IRPEF netta → addizionali → altre trattenute → netto |
-| Cumulati (RF-22) | INPS, IRPEF, addizionali, netto, straordinari da inizio anno; con più anni, confronto alla stessa data |
-| Cuneo (RF-23) | % netto/lordo, aliquota media IRPEF, aliquota marginale effettiva (§ 9.8) |
+| Dove va il lordo (D-BP22) | Sankey del lordo in busta e dei benefit dell'azienda verso netto, imposte, contributi e benefit; pillola «Da inizio anno · Con dicembre (stima)»; sotto 640 px barra a quote |
+| Cumulati (RF-22, D-BP23) | INPS, IRPEF, addizionali, netto, straordinari da inizio anno; con più anni, confronto alla stessa data; pillola «Quest'anno · Da sempre» |
+| Aliquote (RF-23, D-BP25) | Aliquota media effettiva contro marginale effettiva (§ 9.8) su una barra «su 100 € di lordo», % netto/lordo |
 | Benefit (RF-24) | Fondo pensione azienda, cassa sanitaria azienda, buoni pasto (quantità × valore), premi polizza; «retribuzione totale» = netto + benefit |
 | Straordinari (RF-25) | Ore e importi per mese, pagati e in banca ore |
-| Andamento (RF-26) | Netto mensile, detrazioni mensili |
+| Netto mese per mese (RF-26, D-BP25) | Netto mensile con la pillola «Incassato · Ordinario», detrazioni mensili |
+| La RAL negli anni (D-BP26, D-BP27) | Dal secondo anno: RAL per anno, crescita nominale e reale |
 
 Avvisi (RF-27): mese mancante (Q8), quadratura fallita, voce `unclassified`, voce attesa assente (`expectedLines`).
 
@@ -939,6 +961,11 @@ negativi e quattro decimali); il generatore è deterministico (due esecuzioni, b
 Pagina pubblicata con le due schede a 1440 e a 390, temi Lime Frost e Graphite, sui 9 scenari sintetici; mostra anche la
 finestra di revisione. Giorgio sceglie; le scelte entrano qui come D-BP17+ e nel § 11.
 
+**Esito BP5 (08/12/2026).** Pagina degli schizzi <https://claude.ai/artifact/PjQsQij2pH1dfSKKm8so3Z>; scelte e proposte
+nel § 3.3 (D-BP17…D-BP27). BP6 e BP7 seguono quel disegno: ordine delle tile, parole e segni di D-BP21. I calcoli nuovi di
+D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario, RAL e crescita reale) sono funzioni pure in
+`lib/payslips/summary/` con test Vitest a cifre fatte a mano, in BP7.
+
 ### BP6 · Pagina, caricamento, revisione, inserimento manuale
 
 - Rotta, voce di menu, area della vista, scheda Cedolini con il solo Esploso e il verdetto; dialog di caricamento e
@@ -951,7 +978,7 @@ finestra di revisione. Giorgio sceglie; le scelte entrano qui come D-BP17+ e nel
 ### BP7 · Dashboard storica e Anno fiscale
 
 - Le tile del § 11.3 e del § 11.4, la riga Parametri con residenza, correzioni e mappatura.
-- **Accettazione**: Vitest sulle funzioni di riepilogo che alimentano le tile (cascata, cumulati, cuneo, benefit) con gli
+- **Accettazione**: Vitest sulle funzioni di riepilogo che alimentano le tile (cascata, cumulati e «Da sempre», aliquote, netto ordinario, benefit, rami del Sankey che sommano al lordo in busta al centesimo, RAL e crescita reale) con gli
   scenari; Playwright: con i 9 scenari caricati la scheda Anno fiscale mostra il saldo di dicembre calcolato da `settlement`
   sugli stessi dati; senza residenza compare l'avviso; scrivere una residenza fa comparire le rate. `perf:budget`,
   `mobile:census`/`mobile:budget` per la pagina (Mac), giudizio visivo a 1440 e 390.
@@ -990,5 +1017,6 @@ finestra di revisione. Giorgio sceglie; le scelte entrano qui come D-BP17+ e nel
 | PA1 | Addizionale regionale: base, residenza di riferimento e rate da verificare su D.Lgs. 446/1997 art. 50 | Ricerca di gennaio 2027 (card ricorrente) |
 | PA2 | Parametri 2027 sul nuovo testo unico (D.Lgs. 117/2026): articoli e formule; `formulaSet` nuovo se cambiano | Ricerca di gennaio 2027 |
 | PA3 | Cedolino di dicembre: tredicesima, righe C, conteggio dei mesi per la tredicesima | BP9 |
-| PA4 | Layout e parole della pagina | BP5 (schizzo) |
+| PA4 | ~~Layout e parole della pagina~~ chiuso da D-BP17…D-BP21 | BP5 (08/12/2026) |
+| PA6 | Chiave della serie HICP Italia nell'API BCE e scrittura in `ecb-rate-cache` (D-BP27) | BP7 |
 | PA5 | Contributo del dipendente al fondo: `voluntary` o una natura nuova in Previdenza | Spec dell'integrazione Previdenza |
