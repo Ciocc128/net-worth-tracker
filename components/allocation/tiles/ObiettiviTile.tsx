@@ -20,6 +20,7 @@ import { buildIdealAllocationInput, describeIdealComposition, listIdealObjective
 import {
   describeConflictReading,
   OBJECTIVES_ACTION_EDIT,
+  OBJECTIVES_ACTION_ENABLE,
   OBJECTIVES_OFF_READING,
   OBJECTIVES_TILE_CALCULATED_ON,
   OBJECTIVES_TILE_PLAN_ASIDE,
@@ -124,8 +125,8 @@ export function ObiettiviTile({ idealAllocation, targetLeverageRatio, snapshot, 
         </ul>
       )}
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
-        <Button ref={editRef ?? fallbackRef} variant="outline" className={TILE_ACTION_CLASS} disabled={disabled || isDemo || !idealAllocation} onClick={onEdit}>
-          {OBJECTIVES_ACTION_EDIT}
+        <Button ref={editRef ?? fallbackRef} variant="outline" className={TILE_ACTION_CLASS} disabled={disabled || isDemo} onClick={onEdit}>
+          {enabled ? OBJECTIVES_ACTION_EDIT : OBJECTIVES_ACTION_ENABLE}
         </Button>
       </div>
     </Tile>

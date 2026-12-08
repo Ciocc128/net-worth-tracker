@@ -393,3 +393,18 @@ export function selectClosedPlans(plans: AccumulationPlan[] | undefined): Accumu
     .filter((plan) => plan.status === 'completed' || plan.status === 'cancelled')
     .sort((a, b) => (b.closedAt?.getTime() ?? 0) - (a.closedAt?.getTime() ?? 0));
 }
+
+const DRIFT_GRID_STEPS = [1, 2, 5, 10, 20, 25, 50] as const;
+const MAX_DRIFT_GRID_LINES = 6;
+
+/** The smallest step of 1, 2, 5, 10, 20, 25, 50 that draws at most six grid lines over lo…hi (AR1). */
+export function driftGridStep(lo: number, hi: number): number {
+  const span = hi - lo;
+  for (const step of DRIFT_GRID_STEPS) {
+    if (Math.floor(span / step) + 1 <= MAX_DRIFT_GRID_LINES) return step;
+  }
+  // Beyond 250 points: keep doubling the last step until it fits.
+  let step: number = DRIFT_GRID_STEPS[DRIFT_GRID_STEPS.length - 1];
+  while (Math.floor(span / step) + 1 > MAX_DRIFT_GRID_LINES) step *= 2;
+  return step;
+}

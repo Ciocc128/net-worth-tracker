@@ -56,6 +56,12 @@ describe('month labels', () => {
     expect(trajectoryPointLabel('baseline')).toBe('Oggi');
     expect(trajectoryPointLabel('2026-12')).toBe('dic 2026');
   });
+
+  it('names the baseline of a started plan after its start month (AR1)', () => {
+    // Plan started in October 2026: the baseline is that month's start, not «Oggi».
+    expect(trajectoryPointLabel('baseline', '2026-10')).toBe('ott 2026 · avvio');
+    expect(trajectoryPointLabel('2026-12', '2026-10')).toBe('dic 2026');
+  });
 });
 
 describe('signed figures', () => {

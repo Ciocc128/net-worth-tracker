@@ -408,7 +408,7 @@ export function StrategiaTab({
         <div className="sticky bottom-4 z-20 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
           <section
             aria-label="Target non salvati"
-            className="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-border bg-card px-4 py-3 shadow-lg desktop:ml-0"
+            className="mx-auto flex max-w-[720px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-border bg-card px-4 py-3 shadow-lg"
           >
             <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground">
               <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', problem ? 'bg-destructive' : 'bg-primary')} aria-hidden="true" />

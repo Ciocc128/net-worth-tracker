@@ -51,9 +51,13 @@ export function monthLabelLong(month: MonthKey, withYear = true): string {
   return withYear ? `${name} ${year}` : name;
 }
 
-/** «Oggi» for a trajectory's baseline point (index 0 of an active plan), else the short label. */
-export function trajectoryPointLabel(point: MonthKey | 'baseline'): string {
-  return point === 'baseline' ? 'Oggi' : monthLabelShort(point);
+/**
+ * A trajectory point's short label. The baseline (index 0 of an active plan) is «Oggi» only where the
+ * plan really starts today (a draft); with the plan's `startMonth` it is «ott 2026 · avvio» (AR1).
+ */
+export function trajectoryPointLabel(point: MonthKey | 'baseline', startMonth?: MonthKey): string {
+  if (point !== 'baseline') return monthLabelShort(point);
+  return startMonth ? `${monthLabelShort(startMonth)} · avvio` : 'Oggi';
 }
 
 function capitalize(text: string): string {
