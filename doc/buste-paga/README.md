@@ -909,6 +909,31 @@ negativi e quattro decimali); il generatore è deterministico (due esecuzioni, b
   fisso; proiezione con aumento a metà finestra usa solo i mesi dal cambio; due datori nell'anno → la proiezione risponde
   `multipleEmployers` (D-BP12); R < 20.000 → avviso (D-BP13).
 
+**Esito BP4 (08/12/2026, per chi implementa BP5 e oltre).**
+
+- Moduli in `lib/payslips/tax/`: `years/2026.ts`, `params.ts` (`resolveTaxYear`, `daysInYear`), `formulas.ts`, `impliedIncome.ts`,
+  `projection.ts` (`projectAnnualIncome`, tipo `TaxPayslip` = `PayslipData` + `employerId` + `sequence`), `settlement.ts`
+  (`estimateSettlement`, `decemberComparison`), `settlementBreakdown.ts`, `surtaxes.ts`, `marginalRate.ts`. Test in
+  `__tests__/payslipTax.test.ts` (E1–E8 e le accettazioni di BP4). `TaxYearNumbers`, `TaxYearParams` e `TaxYearOverrides` (parziale
+  profondo: una correzione annidata si fonde campo per campo, un array si sostituisce intero) stanno in `types/payslip.ts`.
+- **Arrotondamento**: `netTaxDue` arrotonda al centesimo l'IRPEF lorda e ciascuna detrazione rapportata, poi sottrae le cifre
+  arrotondate (E1 dà 4.751,60 solo così: senza arrotondare i pezzi verrebbe 4.751,61). Le funzioni `…Raw` non arrotondano e servono
+  alla curva marginale (E8).
+- **Segno della scomposizione (§ 9.6)**: ogni voce è il suo **contributo** a `pureSettlement` (positivo = trattenuta a dicembre),
+  altrimenti le quattro non sommano. La causa 1 di E6 vale quindi **−340,00** (340 trattenuti in eccesso, tornano col conguaglio): il
+  § 9.6 scriveva la formula col segno opposto, il suo «Negativo = rimborso» e la somma vincolano questo.
+- **Mesi restanti nel conguaglio (§ 9.5)**: i mesi fra l'ultimo cedolino e dicembre si trattengono come l'ultimo mese ordinario:
+  IRPEF lorda M per mese, detrazioni (art. 13 + ulteriore, che è una competenza) **per giorno** × giorni di calendario restanti, la
+  stessa proiezione della causa 2. `pureSettlement = dovuta − sostenuta − trattenute ordinarie dei mesi restanti`,
+  `december = pureSettlement + IRPEF ordinaria di dicembre`; con l'ultimo cedolino a novembre `december = dovuta − sostenuta` (E5).
+  Così il residuo «Arrotondamenti e altro» è solo arrotondamento su cedolini coerenti (test: < 1 € su 50 casi generati).
+- `THIRTEENTH_MIN_DAYS = 15` è una costante di `projection.ts` (opzione `thirteenthMinDays`), non un campo dell'anno: è una
+  convenzione di CCNL da confermare con BP9, non una norma. Una tredicesima già pagata nell'anno (voce `thirteenth`) non si somma di
+  nuovo. A dicembre (`remaining = 0`) `estimateSettlement` risponde `null`: vale `decemberComparison`.
+- `invertEmployment` scarta anche la soluzione **senza** +65 € che cade fra 25.000 e 35.000 € (lì il +65 è dovuto).
+- Q7 legge l'intervallo dall'anno del cedolino (`inpsRateRangeFor`, `checks.inpsRateRange`); `DEFAULT_INPS_RATE_RANGE` non c'è più.
+  La sua «fonte» in `2026.ts` dice che è una convenzione dell'app, non una norma.
+
 ### BP5 · Schizzo della pagina (Opus, breve)
 
 Pagina pubblicata con le due schede a 1440 e a 390, temi Lime Frost e Graphite, sui 9 scenari sintetici; mostra anche la
