@@ -845,6 +845,22 @@ Gli step con UI chiudono con `perf:build` + `perf:budget` sul Mac (WORKFLOW.md r
 `assignColumn` su tutti gli importi delle voci dà la colonna dello scenario; `parseItalianAmount` (tabella di 12 casi,
 negativi e quattro decimali); il generatore è deterministico (due esecuzioni, byte uguali); test privacy (§ 12).
 
+**Esito BP1 (08/12/2026, per chi implementa BP2).**
+
+- Layout: `intesa-layout.json` ha etichette, ancore delle colonne delle voci e 79 `fields` (`inps.M.taxable`, `fiscal.A.grossTax`,
+  `totals.netPay`, …) con bordo destro e y; 41 sono `derived: true` (nessun importo osservato nei 9 PDF reali: bordo destro
+  preso dall'intestazione, da confermare con il primo cedolino che li valorizza). Nei PDF reali gli importi stanno 0–5 pt a
+  sinistra del bordo destro dell'intestazione; `scripts/payslips/extractLayout.mts` rifiuta un importo reale che non cade su
+  nessun campo.
+- `pdfjs-dist` 6 non ha più `isEvalSupported`: non c'è un percorso eval da spegnere, l'opzione non esiste.
+- `PayslipData.tfr` ha un campo in più, `year` («TFR A.C.», maturato nell'anno): le colonne della riga TFR sono dieci, § 5 ne elencava nove.
+- La riga `A` delle addizionali non esiste nel layout osservato: `surtaxes` ha solo la riga `M`.
+- **Q9 e `equityPlanTaxable`**: nei PDF reali l'imponibile della riga M **non** include l'assegnazione del piano azionario (923D), la riga A sì
+  (A = precedente + M + 923D). Q9, come scritta in § 7, somma le figurative con `taxable: true` e `equityPlanTaxable` lo è: BP2 deve
+  escluderla da Q9 (e dall'imponibile ordinario, D-BP4), altrimenti Q9 è rossa a luglio. Gli scenari sintetici sono costruiti così.
+- Le fixture generate (`__tests__/fixtures/payslips/generated/`) sono nel repository, e un test fallisce se non coincidono con quanto
+  scrive `npx tsx scripts/payslips/generateFixtures.mts`.
+
 ### BP2 · Template Intesa, registro, quadrature, categorie
 
 - `lib/payslips/templates/{index,intesaSanpaolo,intesaSanpaoloCodes}.ts`, `checks.ts`, `categories.ts`, `manualEntry.ts`,

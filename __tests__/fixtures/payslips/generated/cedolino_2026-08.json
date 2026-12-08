@@ -1,0 +1,154 @@
+{
+ "period": "2026-08",
+ "valueDate": "2026-08-27",
+ "hireDate": "2026-03-01",
+ "qualification": "3A 2L",
+ "ccnl": "CREDITO X000",
+ "contractType": "Contr. Tempo Ind.",
+ "monthlySalary": 2500,
+ "ibanLast4": "0000",
+ "lines": [
+  {
+   "code": "0RLM",
+   "description": "Retribuzione Effettiva",
+   "category": "baseSalary",
+   "oneOff": false,
+   "flags": [
+    "P",
+    "F"
+   ],
+   "quantity": 30,
+   "unitAmount": 83.3333,
+   "amount": 2500,
+   "column": "earning"
+  },
+  {
+   "code": "/4W7",
+   "description": "Ult.detraz",
+   "category": "furtherDeduction",
+   "oneOff": false,
+   "amount": 40,
+   "column": "earning"
+  },
+  {
+   "code": "2500",
+   "description": "Tickets Consegnati",
+   "category": "mealVouchers",
+   "oneOff": false,
+   "referenceMonth": "07/26",
+   "quantity": 15,
+   "unitAmount": 8
+  },
+  {
+   "code": "2501",
+   "description": "Tickets Consegnati",
+   "category": "mealVouchers",
+   "oneOff": false,
+   "referenceMonth": "07/26",
+   "quantity": 5,
+   "unitAmount": 5
+  },
+  {
+   "code": "9564",
+   "description": "Rett. incap. mese prec.",
+   "category": "informative",
+   "oneOff": false,
+   "column": "figurative",
+   "amount": 682.83
+  },
+  {
+   "code": "91D4",
+   "description": "Progr. Ctr. FPC esenti",
+   "category": "informative",
+   "oneOff": false,
+   "amount": 625,
+   "column": "figurative"
+  },
+  {
+   "code": "91D6",
+   "description": "Progr.Ctr.Cas.San.esenti",
+   "category": "informative",
+   "oneOff": false,
+   "amount": 450,
+   "column": "figurative"
+  },
+  {
+   "code": "9PA2",
+   "description": "% FPC Az su Imp TFR",
+   "category": "informative",
+   "oneOff": false,
+   "unitAmount": 6
+  }
+ ],
+ "linesTotals": {
+  "deductions": 0,
+  "earnings": 2540
+ },
+ "inps": {
+  "M": {
+   "taxable": 2500,
+   "contributions": 229.75,
+   "ivs1pct": 25
+  },
+  "A": {
+   "taxable": 15000,
+   "contributions": 1378.5
+  }
+ },
+ "healthFund": {
+  "taxable": 2500,
+  "employer": 75,
+  "employee": 25
+ },
+ "pensionFund": {
+  "taxable": 2500,
+  "employer": 125,
+  "exemptTotal": 625
+ },
+ "fiscal": {
+  "M": {
+   "taxable": 2245.25,
+   "grossTax": 516.41,
+   "totalDeductions": 103.33,
+   "netTax": 413.08
+  },
+  "A": {
+   "taxable": 18471.5,
+   "grossTax": 5598.46,
+   "totalDeductions": 613.32,
+   "netTax": 4985.14
+  }
+ },
+ "surtaxes": {
+  "M": {
+   "regionalPrev": 40,
+   "municipalPrev": 15
+  }
+ },
+ "deductions": {
+  "M": {
+   "days": 31,
+   "employment": 103.33
+  },
+  "A": {
+   "days": 184,
+   "employment": 613.32
+  }
+ },
+ "tfr": {
+  "taxable": 2500,
+  "month": 185.19,
+  "monthToTreasury": 185.19,
+  "year": 1111.14,
+  "yearToTreasury": 1111.14
+ },
+ "totals": {
+  "socialSecurity": 229.75,
+  "fundsAndHealth": 25,
+  "fiscal": 468.08,
+  "deductions": 722.83,
+  "earnings": 2540,
+  "netPay": 1817.17,
+  "netIncapacity": 0
+ }
+}
