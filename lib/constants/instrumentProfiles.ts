@@ -100,8 +100,8 @@ export const INSTRUMENT_PROFILES: Record<string, CuratedInstrumentEntry> = {
     issuer: 'WisdomTree',
     // NO whole-instrument currency override. An earlier cut asserted USD 100% by reading Yahoo's
     // top-8 holdings (all US megacaps) as "the sleeve is American"; WisdomTree's factsheet
-    // disproves it — the equity sleeve holds 6.1% Japan, 8.7% eurozone, 3.0% UK, 3.0% Canada and
-    // 2.6% Switzerland. A top-10 by SECURITY is not a country breakdown. The currency mix is now
+    // disproves it — the equity sleeve holds 6.1% Japan, 7.9% eurozone, 3.4% UK, 3.0% Canada and
+    // 2.5% Switzerland. A top-10 by SECURITY is not a country breakdown. The currency mix is now
     // derived from the equity sleeve's countries (`profileResolver.resolveCurrency`), which is the
     // right answer for the CAPITAL: the equity sleeve genuinely buys foreign shares in foreign
     // currencies. The BOND sleeve stays out of it for the opposite reason — unfunded futures carry
@@ -111,7 +111,9 @@ export const INSTRUMENT_PROFILES: Record<string, CuratedInstrumentEntry> = {
     // Approximation left standing: the ~10% cash collateral (USD/EUR/GBP/JPY per the factsheet)
     // is treated as following the equity mix rather than being split out.
     legIndexIds: { equity: 'wt-global-efficient-core', bonds: 'ntsg-bond-sleeve' },
-    asOf: '2026-07-31',
+    // This date wins over the index rows' own (`profileResolver.resolveAsOf`): move it together with
+    // `wt-global-efficient-core`, or the tile keeps printing the old one.
+    asOf: '2026-10-30',
     sourceUrl:
       'https://www.wisdomtree.com/se/products/equities/wisdomtree-global-efficient-core-ucits-etf---usd-acc',
   },
@@ -215,29 +217,29 @@ export const INDEX_PROFILES: Record<string, CuratedIndexProfile> = {
     sourceUrl: 'https://www.msci.com/indexes/index/990300',
   },
   // NTSG's EQUITY sleeve, from WisdomTree's own monthly factsheet ("Top 10 Countries" — "Primi 10
-  // Paesi" in the Italian edition; all data as of 31/08/2026). The ten disclosed weights sum to
-  // 94.23%; the remainder is carried as an explicit OTHER row rather than being spread across the
+  // Paesi" in the Italian edition; all data as of 30/10/2026). The ten disclosed weights sum to
+  // 94.42%; the remainder is carried as an explicit OTHER row rather than being spread across the
   // named ten, which would overstate every one of them. Note this DISPROVES the "8-for-8 US
   // megacap ⇒ all-USD" reading of Yahoo's top holdings: a top-10 by SECURITY is US-heavy while the
-  // fund still holds 6.1% Japan, 8.3% eurozone, 3.3% UK, 3.1% Canada and 2.5% Switzerland. The
+  // fund still holds 6.1% Japan, 7.9% eurozone, 3.4% UK, 3.0% Canada and 2.5% Switzerland. The
   // BOND sleeve is deliberately NOT here — see the 'ntsg-bond-sleeve' entry.
   'wt-global-efficient-core': {
     indexId: 'wt-global-efficient-core',
     label: 'WisdomTree Global Efficient Core — azionario',
     countries: [
-      { code: 'US', label: 'Stati Uniti', weight: 0.6943 },
-      { code: 'JP', label: 'Giappone', weight: 0.0614 },
-      { code: 'GB', label: 'Regno Unito', weight: 0.033 },
-      { code: 'FR', label: 'Francia', weight: 0.0313 },
-      { code: 'CA', label: 'Canada', weight: 0.0307 },
-      { code: 'DE', label: 'Germania', weight: 0.0255 },
-      { code: 'CH', label: 'Svizzera', weight: 0.0248 },
-      { code: 'AU', label: 'Australia', weight: 0.0152 },
-      { code: 'ES', label: 'Spagna', weight: 0.0141 },
+      { code: 'US', label: 'Stati Uniti', weight: 0.7001 },
+      { code: 'JP', label: 'Giappone', weight: 0.061 },
+      { code: 'GB', label: 'Regno Unito', weight: 0.0341 },
+      { code: 'CA', label: 'Canada', weight: 0.0301 },
+      { code: 'FR', label: 'Francia', weight: 0.0297 },
+      { code: 'DE', label: 'Germania', weight: 0.0248 },
+      { code: 'CH', label: 'Svizzera', weight: 0.0245 },
+      { code: 'AU', label: 'Australia', weight: 0.0153 },
+      { code: 'ES', label: 'Spagna', weight: 0.0126 },
       { code: 'NL', label: 'Paesi Bassi', weight: 0.012 },
-      { code: 'OTHER', label: 'Altri paesi', weight: 0.0577 },
+      { code: 'OTHER', label: 'Altri paesi', weight: 0.0558 },
     ],
-    asOf: '2026-08-31',
+    asOf: '2026-10-30',
     sourceUrl:
       'https://www.wisdomtree.com/se/products/equities/wisdomtree-global-efficient-core-ucits-etf---usd-acc',
   },
@@ -251,8 +253,8 @@ export const INDEX_PROFILES: Record<string, CuratedIndexProfile> = {
   // rule applied here — the four markets are weighted by their relative market capitalisation —
   // is the fund owner's reading of the index methodology, and it is implemented by taking the
   // FOUR matching weights from this fund's own equity sleeve and renormalising them pro quota:
-  //   US 69.43 · JP 6.14 · GB 3.30 · DE 2.55  (sum 81.42, 31/08/2026)
-  //   →  85.27% · 7.54% · 4.05% · 3.13%
+  //   US 70.01 · JP 6.10 · GB 3.41 · DE 2.48  (sum 82.00, 30/10/2026)
+  //   →  85.38% · 7.44% · 4.16% · 3.02%
   // Two caveats to re-examine if the numbers ever look wrong: a GOVERNMENT-BOND basket weighted
   // by EQUITY capitalisation is unusual (sovereign baskets are normally weighted by debt
   // outstanding or by duration, which would raise Japan's share considerably), and these weights
@@ -263,12 +265,12 @@ export const INDEX_PROFILES: Record<string, CuratedIndexProfile> = {
     indexId: 'ntsg-bond-sleeve',
     label: 'WisdomTree Global Efficient Core — obbligazionario',
     countries: [
-      { code: 'US', label: 'Stati Uniti', weight: 0.8527 },
-      { code: 'JP', label: 'Giappone', weight: 0.0754 },
-      { code: 'GB', label: 'Regno Unito', weight: 0.0405 },
-      { code: 'DE', label: 'Germania', weight: 0.0313 },
+      { code: 'US', label: 'Stati Uniti', weight: 0.8538 },
+      { code: 'JP', label: 'Giappone', weight: 0.0744 },
+      { code: 'GB', label: 'Regno Unito', weight: 0.0416 },
+      { code: 'DE', label: 'Germania', weight: 0.0302 },
     ],
-    asOf: '2026-08-31',
+    asOf: '2026-10-30',
     sourceUrl:
       'https://www.wisdomtree.com/se/products/equities/wisdomtree-global-efficient-core-ucits-etf---usd-acc',
   },
@@ -276,108 +278,107 @@ export const INDEX_PROFILES: Record<string, CuratedIndexProfile> = {
   // MSCI and FTSE Russell publish country weights for the index itself, which is both the more
   // primary source and the more stable one: several ETFs can track one index, and a provider's
   // factsheet does not depend on which issuer's website happens to be scriptable this month. All
-  // four are dated AUG 31, 2026 and download unauthenticated (see DOWNLOAD_REGISTRY in
+  // four are dated NOV 30, 2026 and download unauthenticated (see DOWNLOAD_REGISTRY in
   // scripts/exposureRefresh.mts). MSCI publishes a top-5 plus "Other"; that residual is carried
   // as an explicit OTHER row, never spread across the named countries.
   'msci-world-ex-usa': {
     indexId: 'msci-world-ex-usa',
     label: 'MSCI World ex USA',
     countries: [
-      { code: 'JP', label: 'Giappone', weight: 0.2073 },
-      { code: 'GB', label: 'Regno Unito', weight: 0.1267 },
-      { code: 'CA', label: 'Canada', weight: 0.1241 },
-      { code: 'FR', label: 'Francia', weight: 0.0846 },
-      { code: 'CH', label: 'Svizzera', weight: 0.0809 },
-      { code: 'OTHER', label: 'Altri paesi', weight: 0.3764 },
+      { code: 'JP', label: 'Giappone', weight: 0.2089 },
+      { code: 'GB', label: 'Regno Unito', weight: 0.1296 },
+      { code: 'CA', label: 'Canada', weight: 0.126 },
+      { code: 'CH', label: 'Svizzera', weight: 0.0871 },
+      { code: 'FR', label: 'Francia', weight: 0.0842 },
+      { code: 'OTHER', label: 'Altri paesi', weight: 0.3642 },
     ],
-    asOf: '2026-08-31',
+    asOf: '2026-11-30',
     sourceUrl: 'https://www.msci.com/documents/10199/255599/msci-world-ex-usa-index.pdf',
   },
   'msci-em-imi': {
     indexId: 'msci-em-imi',
     label: 'MSCI Emerging Markets IMI',
     countries: [
-      { code: 'TW', label: 'Taiwan', weight: 0.2744 },
-      { code: 'KR', label: 'Corea del Sud', weight: 0.2011 },
-      { code: 'CN', label: 'Cina', weight: 0.1916 },
-      { code: 'IN', label: 'India', weight: 0.1247 },
-      { code: 'BR', label: 'Brasile', weight: 0.0385 },
-      { code: 'OTHER', label: 'Altri paesi', weight: 0.1696 },
+      { code: 'TW', label: 'Taiwan', weight: 0.2673 },
+      { code: 'CN', label: 'Cina', weight: 0.1891 },
+      { code: 'KR', label: 'Corea del Sud', weight: 0.1773 },
+      { code: 'IN', label: 'India', weight: 0.1514 },
+      { code: 'BR', label: 'Brasile', weight: 0.0404 },
+      { code: 'OTHER', label: 'Altri paesi', weight: 0.1746 },
     ],
-    asOf: '2026-08-31',
+    asOf: '2026-11-30',
     sourceUrl: 'https://www.msci.com/documents/10199/255599/msci-emerging-markets-imi-usd-net-since-2007.pdf',
   },
   'msci-world-momentum': {
     indexId: 'msci-world-momentum',
     label: 'MSCI World Momentum',
     countries: [
-      { code: 'US', label: 'Stati Uniti', weight: 0.5608 },
-      { code: 'JP', label: 'Giappone', weight: 0.1152 },
-      { code: 'CA', label: 'Canada', weight: 0.0709 },
-      { code: 'GB', label: 'Regno Unito', weight: 0.0533 },
-      { code: 'NL', label: 'Paesi Bassi', weight: 0.0316 },
-      { code: 'OTHER', label: 'Altri paesi', weight: 0.1683 },
+      { code: 'US', label: 'Stati Uniti', weight: 0.5886 },
+      { code: 'JP', label: 'Giappone', weight: 0.1104 },
+      { code: 'CA', label: 'Canada', weight: 0.079 },
+      { code: 'GB', label: 'Regno Unito', weight: 0.0401 },
+      { code: 'CH', label: 'Svizzera', weight: 0.0334 },
+      { code: 'OTHER', label: 'Altri paesi', weight: 0.1486 },
     ],
-    asOf: '2026-08-31',
+    asOf: '2026-11-30',
     sourceUrl: 'https://www.msci.com/documents/10199/255599/msci-world-momentum-index-usd-net.pdf',
   },
-  // Dimensional's own factsheet, "TOP COUNTRIES" (five rows, 87.18%); remainder as OTHER. The
-  // factsheet is QUARTERLY — these are the figures "as of 30 June 2026" (re-read on 2026-09-30:
-  // still the latest; the September quarter lands in October), hence an `asOf` older than the rows
-  // around it. An earlier cut stamped it 2026-07-31 alongside the monthly ones.
+  // Dimensional's own factsheet, "TOP COUNTRIES" (five rows, 87.45%); remainder as OTHER. The
+  // factsheet is QUARTERLY — these are the figures "as of 30 September 2026", hence an `asOf` older
+  // than the rows around it.
   'dimensional-global-core': {
     indexId: 'dimensional-global-core',
     label: 'Dimensional Global Core Equity',
     countries: [
-      { code: 'US', label: 'Stati Uniti', weight: 0.7145 },
-      { code: 'JP', label: 'Giappone', weight: 0.0641 },
-      { code: 'CA', label: 'Canada', weight: 0.0364 },
-      { code: 'GB', label: 'Regno Unito', weight: 0.0349 },
-      { code: 'CH', label: 'Svizzera', weight: 0.0219 },
-      { code: 'OTHER', label: 'Altri paesi', weight: 0.1282 },
+      { code: 'US', label: 'Stati Uniti', weight: 0.7117 },
+      { code: 'JP', label: 'Giappone', weight: 0.0682 },
+      { code: 'CA', label: 'Canada', weight: 0.0375 },
+      { code: 'GB', label: 'Regno Unito', weight: 0.0361 },
+      { code: 'CH', label: 'Svizzera', weight: 0.021 },
+      { code: 'OTHER', label: 'Altri paesi', weight: 0.1255 },
     ],
-    asOf: '2026-06-30',
+    asOf: '2026-09-30',
     sourceUrl: 'https://www.dimensional.com/gb-en/funds/ie000eggfvg6/global-core-equity-ucits-etf-acc',
   },
-  // Avantis/American Century factsheet, country table (five rows, 88.95%); remainder as OTHER.
+  // Avantis/American Century factsheet, country table (five rows, 89.10%); remainder as OTHER.
   'global-small-cap-value': {
     indexId: 'global-small-cap-value',
     label: 'Global Small Cap Value',
     countries: [
-      { code: 'US', label: 'Stati Uniti', weight: 0.6785 },
-      { code: 'JP', label: 'Giappone', weight: 0.1059 },
-      { code: 'CA', label: 'Canada', weight: 0.0377 },
-      { code: 'GB', label: 'Regno Unito', weight: 0.0372 },
-      { code: 'AU', label: 'Australia', weight: 0.0302 },
-      { code: 'OTHER', label: 'Altri paesi', weight: 0.1105 },
+      { code: 'US', label: 'Stati Uniti', weight: 0.693 },
+      { code: 'JP', label: 'Giappone', weight: 0.1 },
+      { code: 'GB', label: 'Regno Unito', weight: 0.0358 },
+      { code: 'CA', label: 'Canada', weight: 0.034 },
+      { code: 'AU', label: 'Australia', weight: 0.0282 },
+      { code: 'OTHER', label: 'Altri paesi', weight: 0.109 },
     ],
-    asOf: '2026-08-31',
+    asOf: '2026-11-30',
     sourceUrl: 'https://res.americancentury.com/docs/avantis-global-small-cap-value-ucits-etf-fact-sheet.pdf',
   },
   // FTSE Russell publishes the FULL country table (48 markets), not a top-5 plus "Other" the way
-  // MSCI does. Kept to the twelve heaviest (91.49%) with the tail as OTHER: past the twelfth every
-  // market is under 1.2% and would never surface in a six-row tile, while the file stays readable.
+  // MSCI does. Kept to the twelve heaviest (91.88%) with the tail as OTHER: past the twelfth every
+  // market is under 1.1% and would never surface in a six-row tile, while the file stays readable.
   // The July cut had no United Kingdom row (FTSE labels it «UK»; 3.20% in August, the fourth
   // market): it sat inside OTHER, with the Netherlands as twelfth. Fixed 2026-09-30.
   'ftse-all-world': {
     indexId: 'ftse-all-world',
     label: 'FTSE All-World',
     countries: [
-      { code: 'US', label: 'Stati Uniti', weight: 0.6171 },
-      { code: 'JP', label: 'Giappone', weight: 0.0598 },
-      { code: 'TW', label: 'Taiwan', weight: 0.033 },
-      { code: 'GB', label: 'Regno Unito', weight: 0.032 },
-      { code: 'CA', label: 'Canada', weight: 0.03 },
-      { code: 'CN', label: 'Cina', weight: 0.0274 },
-      { code: 'KR', label: 'Corea del Sud', weight: 0.025 },
-      { code: 'FR', label: 'Francia', weight: 0.0199 },
-      { code: 'CH', label: 'Svizzera', weight: 0.0198 },
-      { code: 'DE', label: 'Germania', weight: 0.019 },
-      { code: 'AU', label: 'Australia', weight: 0.0161 },
-      { code: 'IN', label: 'India', weight: 0.0158 },
-      { code: 'OTHER', label: 'Altri paesi', weight: 0.0851 },
+      { code: 'US', label: 'Stati Uniti', weight: 0.6273 },
+      { code: 'JP', label: 'Giappone', weight: 0.0589 },
+      { code: 'GB', label: 'Regno Unito', weight: 0.0318 },
+      { code: 'TW', label: 'Taiwan', weight: 0.0311 },
+      { code: 'CA', label: 'Canada', weight: 0.0303 },
+      { code: 'CN', label: 'Cina', weight: 0.0259 },
+      { code: 'CH', label: 'Svizzera', weight: 0.021 },
+      { code: 'KR', label: 'Corea del Sud', weight: 0.0209 },
+      { code: 'FR', label: 'Francia', weight: 0.0196 },
+      { code: 'IN', label: 'India', weight: 0.0182 },
+      { code: 'DE', label: 'Germania', weight: 0.0181 },
+      { code: 'AU', label: 'Australia', weight: 0.0157 },
+      { code: 'OTHER', label: 'Altri paesi', weight: 0.0812 },
     ],
-    asOf: '2026-08-31',
+    asOf: '2026-11-30',
     sourceUrl: 'https://research.ftserussell.com/Analytics/Factsheets/Home/DownloadSingleIssue?issueName=AWORLDS',
   },
 };
