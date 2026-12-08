@@ -14,12 +14,15 @@ import { useDeletePayslip, useUpdatePayslip, useUpdatePayslipSettings } from '@/
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
 import { applyFieldEdit, classifyCode, findPrevious, recomputeChecks } from '@/lib/payslips/intake/review';
+import { applyReprocess, currentParserTag, defaultAccepted, diffReprocess, needsReprocess, type ReprocessDiff } from '@/lib/payslips/intake/reprocess';
+import { rereadPayslip } from '@/lib/payslips/intake/reread';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import { getPayslipFile } from '@/lib/services/payslipService';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
 import { guarded } from '@/lib/utils/guarded';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
+import { PayslipReprocessPanel } from './PayslipReprocessPanel';
 
 interface PayslipDetailDialogProps {
   open: boolean;
@@ -50,6 +53,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [classified, setClassified] = useState<Record<string, PayslipCategoryId>>({});
+  const [reprocess, setReprocess] = useState<{ diffs: ReprocessDiff[]; accepted: Record<string, boolean>; fresh: Awaited<ReturnType<typeof rereadPayslip>> & { ok: true } } | null>(null);
   const settingsMutation = useUpdatePayslipSettings(uid);
   const updateMutation = useUpdatePayslip(uid);
   const deleteMutation = useDeletePayslip(uid);
@@ -77,6 +81,51 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }, (e) => {
       win?.close();
+      setError(describeWriteError(e));
+    }, () => setBusy(false));
+  };
+
+  const startReprocess = async () => {
+    const fileId = base.fileId;
+    if (!fileId) return;
+    setBusy(true);
+    setError(null);
+    await guarded(async () => {
+      const file = await getPayslipFile(fileId);
+      if (!file) throw new Error('missing');
+      const read = await rereadPayslip(file.bytes.toUint8Array(), base.parser, base.employerId, settings);
+      if (!read.ok) {
+        setError(read.message);
+        return;
+      }
+      const diffs = diffReprocess(base, read.result.data);
+      setReprocess({ diffs, accepted: defaultAccepted(diffs), fresh: read });
+    }, (e) => {
+      console.error('Error re-reading payslip:', e);
+      setError(describeWriteError(e));
+    }, () => setBusy(false));
+  };
+
+  const confirmReprocess = async () => {
+    if (!reprocess) return;
+    setBusy(true);
+    setError(null);
+    await guarded(async () => {
+      const { fresh } = reprocess;
+      const { patch } = applyReprocess({
+        saved: base,
+        fresh: fresh.result.data,
+        freshSources: fresh.result.sources,
+        freshParser: fresh.parser,
+        diffs: reprocess.diffs,
+        accepted: reprocess.accepted,
+        all: saved,
+      });
+      await updateMutation.mutateAsync({ id: base.id, patch });
+      toast.success('Cedolino rielaborato');
+      setReprocess(null);
+    }, (e) => {
+      console.error('Error reprocessing payslip:', e);
       setError(describeWriteError(e));
     }, () => setBusy(false));
   };
@@ -124,9 +173,11 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
 
   const reading = error
     ? { narrative: [{ text: error }], tone: 'negative' as const }
+    : reprocess
+      ? 'Ecco cosa cambia con il nuovo modello. Nulla è scritto finché non confermi.'
     : editing
       ? 'Correggi i campi: ogni modifica porta il segno «corretto a mano» e conserva il valore letto.'
-      : `Salvato con ${base.parser === 'manual' ? 'inserimento a mano' : `il modello ${base.parser.split('@')[0]}`}. Le cifre mostrate sono quelle del cedolino.`;
+      : `Salvato con ${base.parser === 'manual' ? 'inserimento a mano' : `il modello ${base.parser}`}. Le cifre mostrate sono quelle del cedolino.${needsReprocess(base) ? ` Il modello di oggi è ${currentParserTag(base.parser)}: «Rielabora» rilegge il PDF e ti mostra le differenze.` : ''}`;
 
   return (
     <ResponsiveModal
@@ -139,13 +190,28 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
       width="lg"
       footer={
         <>
-          {!editing && <DeleteButton onConfirm={remove} disabled={isDemo || busy} />}
-          {!editing && base.fileId && (
+          {reprocess ? (
+            <>
+              <Button type="button" variant="outline" onClick={() => setReprocess(null)} disabled={busy}>
+                Annulla
+              </Button>
+              <Button type="button" onClick={confirmReprocess} disabled={busy || isDemo}>
+                Applica la rielaborazione
+              </Button>
+            </>
+          ) : null}
+          {!editing && !reprocess && <DeleteButton onConfirm={remove} disabled={isDemo || busy} />}
+          {!editing && !reprocess && needsReprocess(base) && (
+            <Button type="button" variant="outline" onClick={startReprocess} disabled={busy || isDemo}>
+              Rielabora
+            </Button>
+          )}
+          {!editing && !reprocess && base.fileId && (
             <Button type="button" variant="outline" onClick={openPdf} disabled={busy}>
               Apri PDF
             </Button>
           )}
-          {editing ? (
+          {reprocess ? null : editing ? (
             <>
               <Button type="button" variant="outline" onClick={() => setEdited(null)} disabled={busy}>
                 Annulla modifiche
@@ -169,6 +235,15 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
           ))}
         </div>
       )}
+      {reprocess ? (
+        <PayslipReprocessPanel
+          diffs={reprocess.diffs}
+          accepted={reprocess.accepted}
+          onToggle={(path, value) => setReprocess((r) => (r ? { ...r, accepted: { ...r.accepted, [path]: value } } : r))}
+          fromTag={base.parser}
+          toTag={reprocess.fresh.parser}
+        />
+      ) : (
       <PayslipFieldsPanel
         draft={shown}
         checks={checks}
@@ -180,6 +255,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
           setEdited((d) => classifyCode(d ?? base, code, category, PAYSLIP_CATEGORIES[category].oneOff) as Payslip);
         }}
       />
+      )}
     </ResponsiveModal>
   );
 }

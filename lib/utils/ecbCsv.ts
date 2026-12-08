@@ -62,3 +62,32 @@ export function parseEcbLastObservation(csv: string): EcbObservation | null {
   }
   return last;
 }
+
+export interface EcbSeriesRow {
+  period: string;
+  value: number;
+  /** `OBS_STATUS` (`A` final, `E` estimate); empty when the column is absent or blank. */
+  status: string;
+}
+
+/** Every observation of a csvdata body with a finite value, in the order of the file. Empty when the header lacks the columns. */
+export function parseEcbSeries(csv: string): EcbSeriesRow[] {
+  const lines = csv.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length < 2) return [];
+  const header = splitCsvLine(lines[0]);
+  const periodIndex = header.indexOf('TIME_PERIOD');
+  const valueIndex = header.indexOf('OBS_VALUE');
+  const statusIndex = header.indexOf('OBS_STATUS');
+  if (periodIndex < 0 || valueIndex < 0) return [];
+  const rows: EcbSeriesRow[] = [];
+  for (const line of lines.slice(1)) {
+    const fields = splitCsvLine(line);
+    const period = fields[periodIndex];
+    const raw = fields[valueIndex];
+    if (!period || raw === undefined || raw.trim() === '') continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) continue;
+    rows.push({ period, value, status: statusIndex >= 0 ? (fields[statusIndex] ?? '').trim() : '' });
+  }
+  return rows;
+}
