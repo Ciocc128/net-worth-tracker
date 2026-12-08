@@ -1,0 +1,934 @@
+# Buste paga: caricare il cedolino, verificarlo e prevedere il conguaglio
+
+> **Per chi implementa (agente).** Questo dossier è la specifica tecnica vincolante (ATE) della feature «Buste paga».
+> Le decisioni (§ 3) sono **prese**: non riaprirle, non aggiungere funzionalità non scritte qui. Dove il dossier e il
+> codice sembrano in contrasto, fermati e chiedi al proprietario. Ogni step del § 13 è una sessione di Claude Code (Sonnet
+> 5.5), un branch, una PR in bozza.
+>
+> Base di codice letta: `main` `e6466c0` (08/12/2026). Se `main` è avanzato, verifica che i simboli citati esistano ancora.
+> Lingua: conversazione in italiano; codice, identificatori e commenti in inglese; testo UI in italiano (AGENTS.md).
+>
+> **Fonti di questo dossier.** L'AFU di Giorgio (`AFU-buste-paga.md`, v1.0, 08/12/2026) e le fixture reali anonimizzate
+> sono nella Library del progetto, `buste-paga/fixture-reali-NON-COMMITTARE/feature_buste_paga.zip`. **Il repository è
+> pubblico**: qui l'AFU è riassunta con le cifre reali sostituite da cifre inventate (D-BP15), e le fixture reali non
+> entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
+>
+> **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»). D-BP8…D-BP16 sono
+> scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
+
+---
+
+## 0. Letture obbligatorie prima di scrivere codice
+
+1. `WORKFLOW.md` § 1 (regole di sessione; per i thread cloud la regola 6) e la regola 7 (cifre inventate e tonde).
+2. `AGENTS.md`, stub di: *Dialog*, *Settings — the FIVE places* (qui **non** si toccano le impostazioni: vedi D-BP7),
+   *Server Layer*.
+3. `doc/guide/shell.md` (navigazione, `navGroups`, la vista Essenziale), `doc/guide/stati.md`, `doc/guide/dialog.md`.
+4. `doc/sicurezza/S3-regole.md` (suite `npm run test:rules`) e `doc/backup/README.md` § 4 (il registro delle collezioni).
+5. `doc/guide/velocita.md` (budget per pagina: la pagina nuova ha la sua voce).
+6. `DESIGN.md`: The Tile Rule, The Absence-Has-Three-Names Rule, The Modal-Is-A-Tile Rule, The Comma Rule, The
+   Adjust-Where-You-Look Rule.
+
+---
+
+## 1. AFU in sintesi
+
+### 1.1 Obiettivo
+
+Oggi i cedolini sono PDF scaricati ogni mese. Leggerli richiede competenza fiscale e il confronto fra mesi è manuale.
+L'analisi fatta a mano nel 2026 ha mostrato tre cose: il netto cambia per cause poco visibili (detrazioni calcolate su una
+stima del reddito annuo, eventi una tantum come un piano azionario, contributi che partono a metà anno); il conguaglio di
+dicembre si prevede con buona precisione; l'aliquota marginale effettiva tra 32.000 e 40.000 € è molto più alta di quella
+percepita.
+
+La feature:
+
+1. carica il PDF del cedolino ed estrae tutti i dati, voce per voce, **senza servizi esterni**;
+2. verifica i dati con le quadrature prima del salvataggio;
+3. mostra lo storico (contributi, IRPEF, addizionali, netto, straordinari, benefit fuori busta, cumulati dell'anno);
+4. prevede la chiusura dell'anno fiscale: reddito reale, reddito «visto» dal sistema paghe, conguaglio di dicembre,
+   addizionali dell'anno dopo, aliquota marginale effettiva.
+
+### 1.2 Perimetro
+
+**In v1**: caricamento PDF; riconoscimento del template del datore ed estrazione deterministica (solo template Intesa
+Sanpaolo); inserimento manuale come riserva, con lo stesso modello; revisione, quadrature, salvataggio di dati e PDF;
+normalizzazione delle voci (codice → categoria); dashboard storica; motore fiscale per anno e previsioni; rielaborazione
+quando il parser cambia versione.
+
+**Fuori v1** (roadmap, § 14): netto → Cashflow; contributi e TFR → Previdenza; RAL → `FamilyMember.grossAnnualIncome`;
+simulatore «e se»; piano azionario → registro operazioni; Sell to Cover e 730 → entrate; Certificazione Unica e 730;
+template di altri datori; estrazione via LLM (**esclusa per scelta**, AFU D1).
+
+### 1.3 Decisioni dell'AFU (chiuse)
+
+| ID | Decisione |
+| --- | --- |
+| D1 | Estrazione **solo con parser a template**, uno per datore/layout. Nessuna chiamata a LLM o servizi esterni. |
+| D2 | Il **PDF originale si conserva**, collegato ai dati estratti. |
+| D3 | Si salvano **tutte le voci**, con codice originale e categoria normalizzata. |
+| D4 | Scope v1 = storico/dashboard + motore fiscale/previsioni. Le integrazioni vengono dopo. |
+| D5 | Un datore non supportato si gestisce con l'**inserimento manuale guidato**. Nessun parser euristico generico. |
+
+### 1.4 Glossario
+
+| Termine | Significato |
+| --- | --- |
+| Competenze | Importi a favore del dipendente (stipendio, ulteriore detrazione pagata, straordinari pagati…) |
+| Trattenute | Importi sottratti (contributi, imposte su piani azionari, fondi…) |
+| Figurativo | Importo solo informativo, né pagato né trattenuto (progressivi esenti, premi polizza, straordinari in banca ore, valore imponibile di azioni) |
+| M / A / C | Righe del cedolino: Mensile, Annuale (progressivo da inizio anno), Conguaglio |
+| Imponibile IRPEF | Base imponibile del mese: competenze imponibili − contributi deducibili + figurativi imponibili |
+| Ulteriore detrazione | L. 207/2024 art. 1 c. 6 (reddito 20.000–40.000 €). Nel cedolino Intesa è pagata come **competenza** (codice `/4W7`), non sottratta in «Tot. Detr.» |
+| Incapienza | Trattenute > competenze: netto a pagare 0 e la differenza in `NETTO INC. MC`, addebitata sul conto |
+| Reddito implicito | Reddito annuo che il sistema paghe sta usando per le detrazioni, ricavato invertendo le formule (§ 9.3) |
+| Conguaglio | Ricalcolo annuale di imposta e detrazioni, di solito a dicembre |
+
+### 1.5 Casi d'uso
+
+| # | Chi | Fa | Ottiene |
+| --- | --- | --- | --- |
+| CU1 | Dipendente Intesa | Carica il PDF del mese | Dati estratti, quadrature verdi, revisione, salvataggio |
+| CU2 | Dipendente Intesa | Carica nove PDF insieme | Una revisione per file, in ordine di periodo; duplicati fermati |
+| CU3 | Dipendente di un altro datore | Carica il PDF | «Template non supportato», inserimento manuale dei campi minimi, PDF salvato |
+| CU4 | Chiunque | Corregge un campo in revisione | Il campo resta «corretto a mano» e una rielaborazione non lo sovrascrive senza conferma |
+| CU5 | Chiunque | Apre «Anno fiscale» a novembre | Reddito proiettato, reddito implicito, saldo atteso a dicembre e sue cause, addizionali dell'anno dopo |
+| CU6 | Chiunque | Il parser passa a una versione nuova | «Rielabora»: differenze vecchio/nuovo prima di sovrascrivere |
+| CU7 | Chiunque | Cancella un cedolino | Spariscono PDF, dati e voci; i derivati si ricalcolano |
+
+### 1.6 Flusso utente
+
+1. **Caricamento**: pagina «Buste paga» → «Carica cedolino» → uno o più PDF.
+2. **Riconoscimento** per file: template, periodo, duplicati (stesso datore e periodo, oppure stesso hash).
+3. **Estrazione** secondo il template (§ 6).
+4. **Revisione**: PDF affiancato, campi modificabili, esito delle quadrature (OK / avviso / errore).
+5. **Conferma**: salvataggio di dati, PDF, versione del parser, esito dei controlli; i derivati si ricalcolano.
+6. **Template non riconosciuto**: messaggio, inserimento manuale (campi minimi § 6.6), PDF comunque salvato.
+
+### 1.7 Requisiti
+
+Gli ID RF/RNF sono quelli dell'AFU; dove questa ATE li precisa, vale la precisazione indicata.
+
+| ID | Requisito | Dove |
+| --- | --- | --- |
+| RF-01 | PDF testuali; colonne figurativo/trattenute/competenze distinte **solo** dalla posizione orizzontale | § 6.3, D-BP3 |
+| RF-02 | Numeri italiani (`2.500,00`, `-100,00`) | § 6.2 |
+| RF-03 | Ogni campo conserva la sorgente (sezione/riga/colonna e riquadro) | § 5, § 6 |
+| RF-04 | Riconoscimento del template per impronta | § 6.4 |
+| RF-05 | Mappatura codici per datore, modificabile; codici nuovi in «Da classificare» | § 8 |
+| RF-06 | Categorie normalizzate | § 8.1 |
+| RF-07 | Flag una tantum per voce, default dalla categoria | § 8.1 |
+| RF-08 | Parametri fiscali per anno, correggibili senza toccare il codice | § 9.1, D-BP7 |
+| RF-09 | Residenza al 1° gennaio di ogni anno con aliquote delle addizionali | § 9.7, D-BP7 |
+| RF-10 | Reddito annuo stimato = progressivo + mesi restanti × ordinario + tredicesima | § 9.4, D-BP4 |
+| RF-11 | Proiezione aggiornata a ogni cedolino, con storico | § 9.4, D-BP9 |
+| RF-12 | Reddito implicito dalle detrazioni | § 9.3 |
+| RF-13 | Grafico reddito implicito contro proiezione, soglie 28/32/35/40k, messaggio sovra/sottostima | § 11.4 |
+| RF-14 | Stima del conguaglio di dicembre e del netto di dicembre | § 9.5 |
+| RF-15 | Scomposizione del conguaglio per causa | § 9.6 |
+| RF-16 | A dicembre: stima contro reale | § 9.5 |
+| RF-17 | Addizionali dell'anno dopo e piano delle rate | § 9.7 |
+| RF-18 | «Su 100 € lordi in più te ne restano X» | § 9.8 |
+| RF-19 | Grafico dell'aliquota marginale effettiva 20–50k | § 11.4 |
+| RF-20…27 | Dashboard storica: esploso, cascata, cumulati, cuneo, benefit, straordinari, andamento, avvisi | § 11.3 |
+| RNF-01 | Accesso solo al proprietario | § 10.3, D-BP6 |
+| RNF-02 | Nessun dato verso servizi esterni | D-BP1 |
+| RNF-03 | IBAN mascherato | D-BP6: si salvano solo le ultime 4 cifre |
+| RNF-04 | Cancellazione completa | § 10.4 |
+| RNF-05 | Audit: versione parser, hash, quadrature, campi corretti a mano | § 5 |
+
+---
+
+## 2. Che cosa c'è già nel fork (letto il 08/12/2026)
+
+- **Nessun Firebase Storage**: solo Firestore. Regole per utente con `isAllowedUser()`, `isOwner(uid)`, `canAccess(ownerUid)`
+  (`firestore.rules`); ogni collezione nuova passa da lì. Suite `npm run test:rules` (`vitest.rules.config.ts`).
+- **Backup F03**: `scripts/lib/backup/registry.ts` elenca ogni collezione; `__tests__/backupRegistry.test.ts` fallisce se
+  una collezione nominata nelle regole o nel codice manca. Il serializzatore conserva i `Bytes`.
+- **`pdfjs-dist` 6** è in devDependencies (`scripts/exposureRefresh.mts` lo usa in Node con la build `legacy`). Prova del
+  08/12 sulle fixture reali: ogni parola esce come item con `transform[4]` (x), `transform[5]` (y), `width`; gli importi
+  sono **allineati a destra** sul bordo destro dell'intestazione della loro colonna (scarto 0–5 pt), e il carattere è a
+  passo fisso (4,8 pt per carattere: Courier 8 pt).
+- **`FamilyMember`** (`types/assets.ts`): `id`, `name`, `grossAnnualIncome` (RAL), dati di adesione al fondo. Nessun
+  campo di residenza.
+- **Previdenza**: `pensionContributions` con `source: 'tfr' | 'voluntary' | 'employer'`, `amount`, `date`, `taxYear`
+  (`types/pension.ts`). Il fondo è un `Asset` di tipo `pensionFund` con `pensionFundDetails.familyMemberId`.
+- **Cashflow**: `laborIncomeCategoryIds` (categorie di reddito da lavoro), `Expense.personalMemberId` (Divisione).
+- **Navigazione**: `lib/constants/navigation.ts` (`navGroups`, gruppo «Entrate e spese»); aree della vista
+  `lib/constants/viewAreas.ts` (`VIEW_AREA_IDS`, Essenziale/Completa).
+- **Modelli di formato**: `doc/pac-ate.md`, `doc/weight-optimizer-ate.md`, `doc/cancellazione-strumenti/README.md`.
+
+---
+
+## 3. Decisioni
+
+### 3.1 Prese da Giorgio l'08/12/2026 (punti aperti dell'AFU § 12)
+
+| ID | Decisione | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BP0 | **Fixture sintetiche nel repository, reali solo fuori.** Nel repo: uno scheletro del layout Intesa (etichette e posizioni, **nessun importo né dato della testata**), scenari con cifre inventate e tonde, i PDF sintetici generati da quegli scenari (pdf-lib, Courier 8 pt, stesse coordinate) e i JSON attesi. I PDF reali anonimizzati stanno nella Library e, sul Mac, in `.private/fixture_buste_paga/` (ignorata da git); una suite Vitest li legge solo se la cartella esiste. | Committare le fixture anonimizzate con una deroga alla regola 7; rendere privato il repository | Il fork è **pubblico** (`gh api repos/Ciocc128/net-worth-tracker` → `visibility: public`) e un fork di un repo pubblico non si rende privato. Le fixture anonime conservano stipendio mese per mese, datore, qualifica e data di assunzione: insieme identificano la persona. Escludere un percorso dal deploy Vercel non serve: il problema è la visibilità su GitHub. |
+| D-BP1 | **Parsing nel browser con `pdfjs-dist`** (build `legacy` in Node per i test). Il PDF non lascia il dispositivo finché non si conferma. | Route server su Vercel; altre librerie (pdf2json, unpdf) | Nessun costo di funzione, nessun transito di dati sensibili dal server, stesso codice nei test. La libreria è già nel progetto. |
+| D-BP2 | **Due strati e un registro statico.** `extractPdfText(bytes)` è l'unico modulo che importa pdfjs; ogni template è un modulo puro con `detect` (0..1) e `parse` (cedolino + sorgenti + problemi). Il registro è un array in codice; sul cedolino si salva `parser: '<id>@<versione>'`. | Template dichiarativi in JSON; caricamento dinamico di plugin | Un datore nuovo è un file nuovo e un test; un linguaggio di template non vale per un solo datore. |
+| D-BP3 | **Colonne dalle intestazioni trovate nel testo, per bordo destro**, con tolleranza: fuori tolleranza il campo va in revisione con un avviso. | Soglie fisse per template; centro più vicino (prototipo) | Regge a piccoli spostamenti; il bordo destro di un numero allineato a destra non dipende dalla sua lunghezza, il centro sì. |
+| D-BP4 | **Imponibile ordinario = media delle ultime 3 mensilità ordinarie**, con la finestra che riparte quando cambia la retribuzione mensile in testata. «Ordinario» = imponibile IRPEF M meno le voci imponibili una tantum. | Ultimo mese ordinario; media semplice degli ultimi 3 mesi | Smussa ticket, straordinari, ferie; un aumento entra dal mese stesso. |
+| D-BP5 | **Ulteriore detrazione rapportata al periodo di lavoro**, come parametro dell'anno (`further.prorated: true`), non esposto in UI. | Interruttore dell'utente | La norma è esplicita (§ 4): «rapportata al periodo di lavoro». |
+| D-BP6 | **PDF in Firestore come `Bytes`**, un documento per PDF nella collezione `payslipFiles`, letto solo quando si apre il PDF. Nessuna cifratura applicativa. **Vede i cedolini solo chi li ha caricati** (`isOwner`, non `canAccess`). **IBAN: solo le ultime 4 cifre.** | Cloud Storage for Firebase; IndexedDB sul dispositivo; cifratura applicativa; `canAccess` come il resto dell'app; IBAN completo | Storage richiede il piano Blaze dal 3/2/2026 (§ 4); Firestore ha già regole per utente e backup F03. Con l'accesso Google non c'è un segreto da cui ricavare una chiave. Il cedolino è un dato della persona, non dell'account condiviso. Il PDF resta la fonte completa dell'IBAN. |
+| D-BP7 | **Parametri fiscali: default nel codice per anno, con la fonte di ogni valore; correzioni per anno salvate solo se l'utente le scrive.** Le formule restano in codice. Un anno senza file usa l'ultimo disponibile con un avviso. Ogni gennaio un thread «ricerca» scrive il file dell'anno nuovo. Residenza, aliquote delle addizionali e mappatura dei codici in un documento della feature (`payslipSettings/{uid}`), modificato dalla pagina Buste paga, **non** in Impostazioni. | Solo codice; solo documento modificabile; residenza in Impostazioni | RF-08 chiede correzioni senza deploy; i default hanno test con valori fatti a mano. Il documento delle impostazioni ha cinque posti da tenere allineati; si regola dove si guarda. |
+
+### 3.2 Scelte di dettaglio di questa ATE
+
+| ID | Decisione | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BP8 | Le voci stanno **dentro** il documento del cedolino (array `lines`, ≤ 80). | Sottocollezione `lines` | Un cedolino si legge sempre intero; una lettura invece di 30; la cancellazione è un documento. |
+| D-BP9 | Proiezioni, reddito implicito, conguaglio e cumulati **si ricalcolano in lettura** dai cedolini salvati, con i parametri di oggi. Lo «storico della proiezione» (RF-11) è la proiezione ricalcolata con i soli cedolini fino a ciascun mese. Nessun documento `TaxProjection`. | Salvare una fotografia per cedolino | ≤ 13 cedolini l'anno: il calcolo costa microsecondi; nessun derivato da tenere allineato a cancellazioni e correzioni (RNF-04). Con un parametro corretto, tutta la storia si rilegge coerente. |
+| D-BP10 | Importi salvati in euro con due decimali (`number`), **confronti e somme in centesimi interi** (`toCents`). | Centesimi interi nel documento | Come il resto dell'app; le quadrature non soffrono di errori di virgola mobile. |
+| D-BP11 | Pagina `/dashboard/buste-paga` nel gruppo «Entrate e spese», area della vista **`bustePaga`** («Buste paga»): fuori dalla vista Essenziale, dentro la Completa. | Una scheda di Cashflow; una voce sempre visibile | È una pagina con due schede proprie; chi non ha un cedolino da dipendente non la vede nella vista Essenziale. |
+| D-BP12 | La proiezione dell'anno (§ 9.4–9.8) gira solo quando i cedolini dell'anno sono di **un solo datore**; con due datori la pagina mostra lo storico e dice che la proiezione non copre il cambio di lavoro. | Sommare più datori | Due sostituti d'imposta fanno due conguagli separati; la stima di dicembre di uno non dipende dall'altro. Da riprendere con il 730 (roadmap). |
+| D-BP13 | Fuori v1 il trattamento integrativo e la somma esente di L. 207/2024 c. 4 (redditi ≤ 20.000 €), le detrazioni per familiari e gli oneri. Sotto 20.000 € di reddito proiettato la pagina avvisa che la stima non li considera. | Implementarli ora | Non servono al caso d'uso; ogni regola in più è un parametro annuale da verificare. |
+| D-BP14 | Un secondo cedolino dello stesso datore e periodo si accetta solo come **aggiuntivo**, dopo una conferma esplicita (`sequence: 2`); stesso hash = sempre rifiutato. | Rifiutare sempre; sovrascrivere | Alcuni datori emettono un cedolino aggiuntivo (arretrati, tredicesima separata). Lo storico somma per periodo. |
+| D-BP15 | Le cifre reali dell'AFU e delle fixture **non entrano nel dossier**: esempi e criteri di accettazione usano cifre inventate. | Copiare l'AFU così com'è | Repository pubblico; WORKFLOW.md regola 7. |
+| D-BP16 | Residenza e addizionali di un anno sono **dati dell'utente**: l'app non ha tabelle di regioni e comuni. Un anno senza residenza dà la proiezione senza addizionali, con l'avviso «Indica la residenza al 1° gennaio». | Tabelle MEF delle aliquote | Le aliquote cambiano per comune ogni anno; un'aliquota sbagliata nascosta è peggio di un campo vuoto. |
+
+---
+
+## 4. Fonti normative e parametri 2026
+
+Testi letti su Normattiva l'08/12/2026, versione vigente nel 2026 (parametro `!vig=2026-06-30`). Le fonti vanno citate nel
+file dei parametri accanto a ogni valore.
+
+| Parametro (2026) | Valore | Fonte |
+| --- | --- | --- |
+| Scaglioni IRPEF | 23% fino a 28.000 €; **33%** oltre 28.000 e fino a 50.000 €; 43% oltre | TUIR (D.P.R. 917/1986) art. 11 c. 1, testo in vigore dall'1/1/2026 al 31/12/2026 — `urn:nir:presidente.repubblica:decreto:1986-12-22;917~art11` |
+| Detrazione lavoro dipendente | Rapportata al periodo di lavoro: ≤ 15.000 € → 1.955 € (minimo 690 €; 1.380 € se tempo determinato); 15.000–28.000 € → 1.910 + 1.190 × (28.000 − R) / 13.000; 28.000–50.000 € → 1.910 × (50.000 − R) / 22.000; oltre → 0 | TUIR art. 13 c. 1 — `…;917~art13` |
+| Maggiorazione | +65 € se 25.000 < R ≤ 35.000 € | TUIR art. 13 c. 1.1 |
+| Arrotondamento dei rapporti | I rapporti dei commi 1, 3, 4 e 5 «si assumono nelle prime quattro cifre decimali» (troncamento) | TUIR art. 13 c. 6 |
+| Ulteriore detrazione | Dall'imposta lorda, **rapportata al periodo di lavoro**: 20.000–32.000 € → 1.000 €; 32.000–40.000 € → 1.000 × (40.000 − R) / 8.000; oltre → 0 | L. 207/2024 art. 1 c. 6 (vigente nel 2026) — `urn:nir:stato:legge:2024-12-30;207~art1` |
+| Somma esente ≤ 20.000 € | 7,1% / 5,3% / 4,8% del reddito di lavoro dipendente | L. 207/2024 art. 1 c. 4–5 — **fuori v1** (D-BP13) |
+| Buoni pasto elettronici | Esenti fino a 10 € al giorno (4 € cartacei) | TUIR art. 51 c. 2 lett. c) |
+| Cassa sanitaria | Contributi esenti fino a 3.615,20 € l'anno | TUIR art. 51 c. 2 lett. a) |
+| Addizionale comunale | Base = reddito complessivo al netto degli oneri deducibili; dovuta solo se è dovuta l'IRPEF netta; comune del domicilio fiscale al 1° gennaio; **acconto 30%** dell'addizionale calcolata sul reddito dell'anno precedente con aliquota e soglia di quell'anno; acconto trattenuto in **massimo 9 rate da marzo**; saldo in **massimo 11 rate** dal periodo di paga dopo il conguaglio; la soglia di esenzione è un limite sotto cui non si paga, sopra si paga sull'intero reddito | D.Lgs. 360/1998 art. 1 c. 3-bis, 4, 5 — `urn:nir:stato:decreto.legislativo:1998-09-28;360~art1`; D.L. 138/2011 art. 1 c. 11 (soglia) |
+| Addizionale regionale | Aliquote (anche per scaglioni) inserite dall'utente | **Da verificare** nella ricerca di gennaio: base, residenza di riferimento e rate (D.Lgs. 446/1997 art. 50). Fino ad allora vale l'ipotesi dell'AFU: domicilio al 1° gennaio, saldo in 11 rate, nessun acconto |
+| Cloud Storage for Firebase | Piano Blaze obbligatorio anche per il bucket predefinito dal 3/2/2026 | FAQ Firebase, <https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024> |
+
+**Attenzione per il 2027.** Su Normattiva, L. 207/2024 art. 1 c. 6 risulta **abrogato dal D.Lgs. 19 giugno 2026, n. 117**
+(nuovo «Testo unico delle disposizioni legislative in materia di imposte sui redditi», GU n. 152 del 03/07/2026), con il testo
+in vigore dall'1/1/2027. Il file dei parametri 2027 va scritto leggendo il nuovo testo unico: numeri di articolo e forse
+formule cambiano. Per questo le **formule** hanno una versione (`formulaSet`) e il file di un anno dice quale usa (§ 9.1).
+
+---
+
+## 5. Tipi — `types/payslip.ts`
+
+```ts
+export type PayslipColumn = 'figurative' | 'deduction' | 'earning'; // FIGURATIVO, TRATTENUTE, COMPETENZE
+export type PayslipRowKind = 'M' | 'A' | 'C';
+
+/** Where a value came from on the page (RF-03). Absent for manual entries. */
+export interface FieldSource {
+  page: number;              // 1-based
+  x: number; y: number;      // PDF user space, bottom-left origin, right edge for amounts
+  width: number; height: number;
+  section: string;           // e.g. 'voci', 'inps', 'fiscale', 'detrazioni', 'totali'
+  row?: string;              // e.g. 'M', 'A', a voce code
+  column?: string;           // the header the value was matched to
+}
+
+export interface PayslipLine {
+  code: string;              // '0RLM', '/4W7', …
+  description: string;
+  referenceMonth?: string;   // 'MM/AA' as printed
+  flags?: string[];          // 'P', 'F' as printed
+  quantity?: number;
+  unitAmount?: number;
+  amount?: number;           // signed as printed; absent for quantity-only lines (tickets)
+  column?: PayslipColumn;    // absent when amount is absent
+  category: PayslipCategoryId;   // § 8.1, 'unclassified' until mapped
+  oneOff: boolean;           // RF-07, default from the category
+  source?: FieldSource;
+}
+
+export interface MacRow<T> { M?: T; A?: T; C?: T }
+
+export interface PayslipData {
+  // header (§ 6.5)
+  period: string;            // 'YYYY-MM'
+  issueDate?: string;        // ISO date
+  valueDate?: string;        // ISO date («Data valuta»)
+  hireDate?: string;
+  contractEndDate?: string;
+  qualification?: string;    // QUAL CONTR / QUAL ECO as printed
+  ccnl?: string;
+  contractType?: string;
+  partTime?: boolean;
+  monthlySalary?: number;    // «RETRIBUZIONE MENSILE»
+  ibanLast4?: string;        // D-BP6: never the whole IBAN
+  // sections (§ 6.6)
+  lines: PayslipLine[];
+  linesTotals: { deductions: number; earnings: number };
+  inps: MacRow<{ taxable: number; contributions: number; ivs1pct?: number }>;
+  pensionFund?: { taxable?: number; employer?: number; employee?: number; extra?: number;
+                  exemptTotal?: number; subjectTotal?: number };
+  healthFund?: { taxable?: number; employer?: number; employee?: number; percent?: number };
+  fiscal: MacRow<{ taxable: number; deductionsTaxable?: number; separateTaxable?: number;
+                   grossTax: number; totalDeductions: number; netTax: number }>;
+  surtaxes: MacRow<{ regionalPrev?: number; regionalCurr?: number; municipalPrev?: number;
+                     municipalCurr?: number; municipalAdvance?: number }>;
+  deductions: MacRow<{ days: number; employment: number; spouse?: number; children?: number;
+                       charges?: number; notEnjoyed?: number }>;
+  tfr?: { taxable?: number; month?: number; monthToFund?: number; monthToTreasury?: number;
+          yearToFund?: number; yearToTreasury?: number; rate?: number; gross?: number; net?: number };
+  totals: { socialSecurity: number; fundsAndHealth: number; fiscal: number;
+            deductions: number; earnings: number; netPay: number; netIncapacity: number };
+}
+
+export type CheckId = 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'Q6' | 'Q7' | 'Q8' | 'Q9';
+export interface CheckResult { id: CheckId; severity: 'error' | 'warning'; ok: boolean;
+  expected?: number; actual?: number; message: string }   // message in Italian, from payslipNarrative
+
+export interface Payslip extends PayslipData {
+  id: string;
+  userId: string;            // the uploader's uid (D-BP6) — NOT the account ownerId
+  accountId: string;         // ownerId of the account, for the future integrations
+  familyMemberId?: string;   // FamilyMember this payslip belongs to (optional in v1)
+  employerId: string;        // key in payslipSettings.employers
+  sequence: number;          // 1, or 2+ for a supplementary payslip of the same period (D-BP14)
+  parser: string;            // 'intesa-sanpaolo@1' | 'manual'
+  fileId?: string;           // payslipFiles doc id
+  fileHash?: string;         // sha-256 hex of the PDF bytes
+  fieldSources: Record<string, FieldSource>;   // key = dotted path, e.g. 'fiscal.M.grossTax'
+  manualEdits: Record<string, { extracted: number | string | null; value: number | string | null; at: Date }>;
+  checks: CheckResult[];
+  createdAt: Date;
+  updatedAt: Date;
+  // Reserved for the integrations of § 14, never written in v1:
+  // linkedExpenseId?: string; linkedPensionContributionIds?: string[];
+}
+```
+
+`PayslipFile`: `{ id, userId, payslipId, bytes: Bytes, size, hash, contentType: 'application/pdf', createdAt }`.
+
+`PayslipSettings` (`payslipSettings/{uid}`):
+
+```ts
+interface PayslipSettings {
+  userId: string;
+  employers: { id: string; name: string; taxCode?: string; templateId?: string }[];
+  codeMappings: Record<string /* employerId */, Record<string /* code */, { category: PayslipCategoryId; oneOff?: boolean }>>;
+  residenceByYear: Record<string /* 'YYYY' */, ResidenceYear>;
+  taxOverrides?: Record<string /* 'YYYY' */, Partial<TaxYearNumbers>>;   // D-BP7: only what the user typed
+  expectedLines?: Record<string /* employerId */, { code: string; months?: number[] }[]>; // RF-27
+}
+interface ResidenceYear {
+  region: string; municipality: string;                 // free text, D-BP16
+  regionalBrackets: { upTo: number | null; rate: number }[];   // progressive, rate in %
+  municipalRate: number;                                 // %
+  municipalExemptionThreshold?: number;                  // € — below it nothing is due
+}
+```
+
+---
+
+## 6. Estrazione
+
+### 6.1 Strato PDF — `lib/payslips/pdfText.ts`
+
+Unico modulo che importa `pdfjs-dist`. Nel browser: `import('pdfjs-dist')` **dinamico**, worker da
+`pdfjs-dist/build/pdf.worker.min.mjs` con `new URL(..., import.meta.url)`; in Node (test, script) la build `legacy`. Stesse
+opzioni in entrambi: `isEvalSupported: false`, `disableFontFace: true`, `useSystemFonts: false`; niente rete
+(`standardFontDataUrl` non serve per estrarre testo: l'avviso in console è atteso e va silenziato con `verbosity: 0`).
+
+```ts
+export interface PdfTextItem { str: string; x: number; y: number; width: number; height: number; right: number }
+export interface PdfPage { number: number; width: number; height: number; items: PdfTextItem[] }
+export async function extractPdfText(bytes: Uint8Array): Promise<PdfPage[]>;
+```
+
+Gli item vuoti si scartano; `right = x + width`; coordinate arrotondate al decimo di punto. Un PDF senza testo (scansione)
+dà pagine senza item: il chiamante lo tratta come «template non supportato» con il motivo «il PDF non contiene testo».
+
+### 6.2 Numeri — `lib/payslips/italianNumber.ts`
+
+`parseItalianAmount('2.500,00') → 2500`, `('-100,00') → -100`, `('83,3333') → 83.3333`; regex `^-?\d{1,3}(\.\d{3})*,\d+$`
+oppure `^-?\d+,\d+$`. `toCents(n) = Math.round(n * 100)`. Una stringa che non combacia ritorna `null`, mai `NaN`.
+
+### 6.3 Colonne (D-BP3) — `lib/payslips/columns.ts`
+
+```ts
+export interface ColumnAnchor { key: string; right: number }
+export function anchorsFromHeaders(items: PdfTextItem[], headers: Record<string, string>, y: number, tolY = 2): ColumnAnchor[];
+export function assignColumn(item: PdfTextItem, anchors: ColumnAnchor[], tolerance = 20):
+  { key: string; distance: number } | null;
+```
+
+`assignColumn` sceglie l'ancora con `|item.right − anchor.right|` minimo; se il minimo supera `tolerance` ritorna `null`
+(il chiamante registra un problema «importo fuori colonna» e mette il campo in revisione). Con le fixture il margine è
+ampio: le colonne distano 67 pt e lo scarto osservato è ≤ 5 pt.
+
+### 6.4 Contratto e registro (D-BP2) — `lib/payslips/templates/`
+
+```ts
+export interface ParseIssue { severity: 'error' | 'warning'; field?: string; message: string }
+export interface ParseResult { data: PayslipData; sources: Record<string, FieldSource>; issues: ParseIssue[];
+                               employer: { name: string; taxCode?: string } }
+export interface PayslipTemplate {
+  id: string;          // 'intesa-sanpaolo'
+  version: number;     // bump on any change that can alter an extracted value
+  label: string;       // 'Intesa Sanpaolo'
+  detect(pages: PdfPage[]): number;    // 0..1
+  parse(pages: PdfPage[]): ParseResult;
+}
+export const PAYSLIP_TEMPLATES: readonly PayslipTemplate[] = [intesaSanpaolo];
+export const DETECT_THRESHOLD = 0.8;
+export function pickTemplate(pages: PdfPage[]):
+  { template: PayslipTemplate; score: number } | { template: null; reason: 'none' | 'tie' | 'no-text' };
+export const parserTag = (t: PayslipTemplate) => `${t.id}@${t.version}`;
+```
+
+Nessun template importa pdfjs, Firebase o React: sono funzioni pure su `PdfPage[]`.
+
+### 6.5 Template Intesa Sanpaolo — `lib/payslips/templates/intesaSanpaolo.ts`
+
+**Impronta (`detect`)**, un quinto di punteggio ciascuno: testo `INTESA SANPAOLO SpA`; codice fiscale aziendale
+`00799960158` (pubblico); `COD.` + `VOCI RETRIBUTIVE`; `Contributi INPS`; `FONDI DI PREVIDENZA COMPLEMENTARE`; `TFR` +
+`Imp.TFR`. Servono ≥ 4 su 5 (0,8).
+
+**Righe.** Gli item si raggruppano per riga con `|y − y₀| ≤ 2` pt. Le sezioni si trovano dalle etichette, mai da numeri di
+riga.
+
+| Sezione | Ancora | Contenuto | Colonne |
+| --- | --- | --- | --- |
+| Testata | riga dopo `CODICE FISCALE … PERIODO` | periodo `MM/AAAA`, date `gg.mm.aaaa`, qualifiche | per intestazione, come § 6.3 ma per bordo sinistro (testo allineato a sinistra) |
+| Retribuzione | `RETRIBUZIONE MENSILE` | `monthlySalary` | primo importo della riga |
+| Voci | righe fra l'intestazione `COD. VOCI RETRIBUTIVE … COMPETENZE` e la riga `TOTALI` | una `PayslipLine` per riga: primo item = codice; `MM/AA` = mese di riferimento; `X` = flag; importi per colonna | `Q.TA'`, `IMP.UNIT.`, `FIGURATIVO`, `TRATTENUTE`, `COMPETENZE` (§ 6.3) |
+| Totali voci | riga `TOTALI` | `linesTotals`; una colonna vuota vale 0 (primo mese: solo competenze) | `TRATTENUTE`, `COMPETENZE` |
+| INPS | righe `V M`, `I A`, `D C` sotto `Contributi INPS` | imponibile, contributi, `Ctr IVS 1%` | intestazioni `Imponibile`, `Contributi`, `Ctr IVS 1%` della stessa sezione |
+| Fondo pensione | riga `P M` sotto `Imp. Fdo 1` | imponibile, c/azienda, c/dipendente, aggiuntivi; riga `M` sotto `Imp. Fdo 2` per `Tot ctr es.`/`Tot ctr sog.` | intestazioni della sezione |
+| Cassa sanitaria | riga `SAN M` e riga `%` | imponibile, c/az., c/dip., percentuale | intestazioni `Imponibile`, `Contr.Az.`, `Contr.Dip.` |
+| Fiscale | righe `M`, `F A`, `I C` sotto `Imp. IRPEF` | imponibile, imp. detrazioni, tass. separata, IRPEF lorda, tot. detrazioni, IRPEF netta | intestazioni `Imp. IRPEF`, `Imp.Det.`, `Imp.Tas.Sep`, `Irpef Lorda`, `Tot. Detr.`, `IRPEF Netta` |
+| Addizionali | riga `A M` (e A/C se presenti) sotto `Add.Reg.AP` | regionale AP/AC, comunale AP/AC, acconto | intestazioni della sezione |
+| Detrazioni | righe `M`, `A`, `C` sotto `Giorni … Lav. Dip.` | giorni, lavoro dipendente, coniuge, figli, oneri, non godute | intestazioni della sezione |
+| TFR | riga sotto `TFR Imp.TFR` | i dieci campi del TFR | intestazioni della riga `TFR …` (bordo destro) |
+| Colonna destra | etichette `TOT. TRATT. PREVIDENZIALI`, `TOT. TRATT. FPC/ASS.SAN.`, `TOT. TRATT. FISCALI`, `TOT. TRATT.`/`TOT. COMP.`, `NETTO INC. MC`, `NETTO A PAGARE`, `IBAN`, `Data valuta` | `totals`, `ibanLast4`, `valueDate` | primo valore sotto l'etichetta, nella stessa fascia orizzontale |
+
+Regole:
+
+- Una sezione assente (primo mese: fondo e cassa non attivi) lascia il campo `undefined`, non zero, e non è un problema.
+- Riga A assente: `A` resta `undefined`; Q6 tratta il mese come primo del datore.
+- Un importo non assegnabile a una colonna (§ 6.3) è un problema `warning` sul campo; un campo obbligatorio mancante
+  (periodo, totali, netto, fiscale M) è un `error`.
+- L'IBAN letto si riduce subito alle ultime 4 cifre; la stringa intera non esce dal modulo.
+- Il cedolino di **dicembre** (tredicesima, righe C) non è ancora osservato: le righe C si leggono con le stesse regole
+  delle M; la versione del template sale quando arriva il primo esempio (§ 13, BP9).
+
+### 6.6 Inserimento manuale (D5) — `lib/payslips/manualEntry.ts`
+
+Campi minimi: periodo, datore, totale competenze, contributi INPS M, imponibile IRPEF M, IRPEF lorda M, detrazione lavoro
+dipendente M, ulteriore detrazione del mese, IRPEF netta M, addizionali trattenute M, netto (e incapienza). Le voci sono
+facoltative. `buildManualPayslip(form) → PayslipData` con `parser: 'manual'`, `fieldSources` vuoto. Le quadrature che
+richiedono dati assenti risultano «non verificabile» (ok: true, messaggio che lo dice), mai rosse.
+
+---
+
+## 7. Quadrature — `lib/payslips/checks.ts`
+
+Tolleranza ±0,02 € (2 centesimi) salvo dove indicato; tutto in centesimi (D-BP10). `runChecks(current, previous?) → CheckResult[]`,
+dove `previous` è l'ultimo cedolino salvato dello stesso datore prima del periodo.
+
+| ID | Controllo | Gravità |
+| --- | --- | --- |
+| Q1 | Σ voci in colonna competenze = `linesTotals.earnings` = `totals.earnings` | Errore |
+| Q2 | Σ voci in colonna trattenute + `totals.socialSecurity` + `totals.fundsAndHealth` + `totals.fiscal` = `totals.deductions`. `totals.fiscal` = IRPEF netta M + addizionali M | Errore |
+| Q3 | `totals.earnings − totals.deductions = netPay − netIncapacity` | Errore |
+| Q4 | `fiscal.M.grossTax − fiscal.M.totalDeductions = fiscal.M.netTax` | Errore |
+| Q5 | `fiscal.M.totalDeductions` = Σ detrazioni M (lavoro dipendente + coniuge + figli + oneri) | Errore |
+| Q6 | Per imponibile IRPEF, IRPEF lorda, detrazioni, contributi INPS, giorni: A(mese) = A(precedente) + M(mese). Per l'IRPEF lorda si aggiungono le voci di categoria `equityPlanTax` del mese; per l'imponibile IRPEF le voci figurative di categoria `equityPlanTaxable`. Primo mese del datore: A = M | Avviso (mesi mancanti o voci extra) |
+| Q7 | `inps.M.contributions / inps.M.taxable` fra 9,0% e 9,5% (parametro `checks.inpsRateRange`) | Avviso |
+| Q8 | Periodo = periodo precedente + 1 mese; un buco elenca i mesi mancanti | Avviso |
+| Q9 | `fiscal.M.taxable` ≈ Σ competenze imponibili − `inps.M.contributions` − `healthFund.employee` + Σ figurative imponibili del mese (categorie con `taxable: true`, § 8.1), tolleranza ±1 € | Avviso |
+
+Un cedolino con un errore si può salvare solo dopo una conferma esplicita («Salva comunque»); l'esito resta in `checks`.
+
+---
+
+## 8. Normalizzazione delle voci — `lib/payslips/categories.ts`
+
+### 8.1 Categorie
+
+```ts
+export const PAYSLIP_CATEGORIES = {
+  baseSalary:        { label: 'Stipendio base',               taxable: true,  oneOff: false },
+  thirteenth:        { label: 'Tredicesima',                  taxable: true,  oneOff: false },
+  overtimePaid:      { label: 'Straordinari pagati',          taxable: true,  oneOff: false },
+  overtimeBank:      { label: 'Straordinari in banca ore',    taxable: false, oneOff: false },
+  leave:             { label: 'Ferie, permessi, festività',   taxable: true,  oneOff: false },
+  bonus:             { label: 'Premi e una tantum',           taxable: true,  oneOff: true  },
+  equityPlanTaxable: { label: 'Piano azionario: imponibile',  taxable: true,  oneOff: true  },
+  equityPlanExempt:  { label: 'Piano azionario: esente',      taxable: false, oneOff: true  },
+  equityPlanTax:     { label: 'Piano azionario: imposte',     taxable: false, oneOff: true  },
+  furtherDeduction:  { label: 'Ulteriore detrazione',         taxable: false, oneOff: false },
+  socialSecurity:    { label: 'Contributi INPS',              taxable: false, oneOff: false },
+  pensionFund:       { label: 'Fondo pensione',               taxable: false, oneOff: false },
+  healthFund:        { label: 'Cassa sanitaria',              taxable: false, oneOff: false },
+  mealVouchers:      { label: 'Buoni pasto',                  taxable: false, oneOff: false },
+  taxableBenefit:    { label: 'Benefit imponibili',           taxable: true,  oneOff: false },
+  reimbursement:     { label: 'Rimborsi',                     taxable: false, oneOff: false },
+  arrears:           { label: 'Arretrati',                    taxable: true,  oneOff: true  },
+  form730:           { label: 'Rimborsi o trattenute 730',    taxable: false, oneOff: true  },
+  otherDeduction:    { label: 'Altre trattenute',             taxable: false, oneOff: false },
+  informative:       { label: 'Informativo',                  taxable: false, oneOff: false },
+  unclassified:      { label: 'Da classificare',              taxable: false, oneOff: false },
+} as const;
+```
+
+`taxable` vale per competenze e figurativi ai fini di Q9 e dell'imponibile ordinario (D-BP4). L'elenco si estende con
+un nuovo id, mai rinominando quelli esistenti (sono salvati).
+
+### 8.2 Mappa iniziale Intesa — `lib/payslips/templates/intesaSanpaoloCodes.ts`
+
+| Codice | Descrizione | Colonna | Categoria |
+| --- | --- | --- | --- |
+| 0RLM | Retribuzione Effettiva | competenze | `baseSalary` |
+| /4W7 | Ult.detraz | competenze | `furtherDeduction` |
+| 2500, 2501 | Tickets Consegnati | (solo quantità) | `mealVouchers` |
+| 4PA0 | Premio pol.inf.extra prof | figurativo | `taxableBenefit` |
+| 4CLT | Long Term Care | figurativo | `healthFund` |
+| 4CD6 | Fondo Protez. c/dipend. | trattenute | `otherDeduction` |
+| 4110 | Straord Vers In Banca Ore | figurativo | `overtimeBank` |
+| 91D4 | Progr. Ctr. FPC esenti | figurativo | `informative` |
+| 91D6 | Progr.Ctr.Cas.San.esenti | figurativo | `informative` |
+| 9PA2 | % FPC Az su Imp TFR | (percentuale) | `informative` |
+| 9260 | Tratt. Imposte Lecoip MP | trattenute | `equityPlanTax` |
+| 923D | Assog. Lecoip MP | figurativo | `equityPlanTaxable` |
+| 9252 | Quota Free Share Esente | figurativo | `equityPlanExempt` |
+| 9564 | Rett. incap. mese prec. | figurativo | `informative` |
+
+`resolveCategory(employerId, code, settings)`: prima `settings.codeMappings[employerId][code]`, poi la mappa del template,
+poi `unclassified`. `oneOff` della voce: quello della mappatura se scritto, altrimenti quello della categoria.
+
+---
+
+## 9. Motore fiscale — `lib/payslips/tax/`
+
+Tutto puro e testato; nessun import di Firebase o React. Importi in euro, arrotondati al centesimo **solo** alla fine di
+ciascuna grandezza mostrata.
+
+### 9.1 Parametri per anno (D-BP7)
+
+`lib/payslips/tax/years/2026.ts` esporta un `TaxYearParams`:
+
+```ts
+interface TaxYearNumbers {
+  irpefBrackets: { upTo: number | null; rate: number }[];          // 2026: 28000/23, 50000/33, null/43
+  employment: { base15k: number; floor: number; floorFixedTerm: number;   // 1955, 690, 1380
+                mid: { base: number; extra: number; top: number; span: number };   // 1910, 1190, 28000, 13000
+                high: { base: number; top: number; span: number };                 // 1910, 50000, 22000
+                bonus: { amount: number; from: number; to: number } };              // 65, 25000, 35000
+  further: { full: number; from: number; fullUpTo: number; zeroAt: number; prorated: boolean }; // 1000, 20000, 32000, 40000, true
+  mealVoucherExempt: { electronic: number; paper: number };       // 10, 4
+  municipalAdvanceRate: number;                                   // 0.30
+  installments: { balanceMax: number; advanceMax: number; advanceFromMonth: number }; // 11, 9, 3
+  checks: { inpsRateRange: [number, number] };                    // [0.090, 0.095]
+}
+interface TaxYearParams extends TaxYearNumbers {
+  year: number;
+  formulaSet: 'tuir-2025';          // the formulas of § 9.2; a new law = a new set, never an edited one
+  verifiedOn: string;               // '2026-12-08'
+  sources: Record<string, string>;  // field path → Normattiva URN with !vig
+}
+```
+
+`resolveTaxYear(year, overrides?) → { params, fallbackFrom?: number }`: l'anno chiesto, oppure l'ultimo anno disponibile
+con `fallbackFrom` valorizzato (la UI dice «Parametri {anno} non ancora verificati: uso quelli del {fallbackFrom}»); poi le
+correzioni dell'utente fuse campo per campo. Un test fallisce se un campo numerico non ha la sua voce in `sources`.
+
+### 9.2 Formule (`formulaSet: 'tuir-2025'`) — `formulas.ts`
+
+- `grossTax(R)`: somma per scaglioni.
+- `employmentDeductionAnnual(R)`: art. 13 c. 1 con i rapporti **troncati a quattro decimali** (`trunc4`, c. 6) e il +65 €
+  del c. 1.1; il minimo di 690 € (1.380 € a tempo determinato) solo nella fascia ≤ 15.000 €.
+- `furtherDeductionAnnual(R)`: L. 207/2024 c. 6; il rapporto **non** si tronca (la regola del c. 6 dell'art. 13 vale per
+  i commi di quell'articolo).
+- `prorate(x, days, daysInYear)`: `x × days / daysInYear` (365 o 366).
+- `netTaxDue(R, days) = max(0, grossTax(R) − prorate(employment) − prorate(further))`.
+
+### 9.3 Reddito implicito (RF-12) — `impliedIncome.ts`
+
+Per ogni cedolino con giorni M > 0:
+
+- `annualEmployment = deductions.M.employment × daysInYear / deductions.M.days`;
+- `annualFurther = Σ voci furtherDeduction del mese × daysInYear / deductions.M.days`.
+
+`invertEmployment(a)` prova le tre fasce e le due varianti (con e senza +65 €) e tiene le soluzioni che cadono **dentro**
+la fascia (e dentro 25.000–35.000 € se usa il +65): fascia 28–50k `R = 50.000 − 22.000 × (a − b)/1.910`; fascia 15–28k
+`R = 28.000 − 13.000 × (a − b − 1.910)/1.190`, con `b ∈ {0, 65}`. Ignora il troncamento (errore ≤ 2,20 €).
+`invertFurther(u)`: `u ≥ 1.000 − 0,5` → intervallo `(20.000, 32.000]`; `0 < u < 1.000` → `R = 40.000 − 8.000 × u/1.000`;
+`u = 0` → «≥ 40.000 o ≤ 20.000».
+
+`impliedIncome(payslip) → { fromEmployment: number[]; fromFurther: number | [number, number] | null; value: number | null;
+consistent: boolean }`: `value` = la soluzione dell'art. 13 compatibile con l'ulteriore detrazione (scarto ≤ 50 €, o dentro
+l'intervallo); `consistent = false` se nessuna lo è. Sulle fixture reali lo scarto fra le due stime è sotto 20 €.
+
+### 9.4 Proiezione del reddito annuo (RF-10, D-BP4) — `projection.ts`
+
+Input: i cedolini dell'anno di un datore, in ordine, fino al mese `k` (per lo storico, RF-11, si chiama con ogni `k`).
+
+1. `progressive` = `fiscal.A.taxable` dell'ultimo cedolino; se manca, Σ `fiscal.M.taxable` + Σ figurative
+   `equityPlanTaxable` dei mesi.
+2. `ordinaryMonth(p) = fiscal.M.taxable − Σ voci del mese con `oneOff` e `taxable`` (le figurative una tantum che non
+   stanno nella M non si tolgono: Q6 lo sa già).
+3. Finestra: gli ultimi 3 cedolini **dopo** l'ultimo cambio di `monthlySalary` (incluso il mese del cambio); se la finestra
+   ha meno di 3 mesi si usa quel che c'è. `ordinary` = media della finestra. La UI elenca i mesi usati.
+4. `remaining` = mesi di calendario dopo l'ultimo cedolino fino a dicembre incluso.
+5. `monthsWorked` = mesi dell'anno dalla data di assunzione (o da gennaio) a dicembre, contando un mese se i giorni lavorati
+   sono ≥ 15 (parametro `thirteenthMinDays: 15`, convenzione di CCNL: **da confermare col cedolino di dicembre**).
+6. `inpsRate` = `inps.M.contributions / inps.M.taxable` dell'ultimo cedolino della finestra.
+7. `thirteenthNet = monthlySalary × monthsWorked / 12 × (1 − inpsRate)`.
+8. `R = progressive + remaining × ordinary + thirteenthNet`.
+9. `daysWorked = deductions.A.days` (o Σ giorni M) + giorni di calendario dei mesi restanti.
+
+Esito: `{ R, progressive, ordinary, window: string[], remaining, thirteenthNet, daysWorked }`.
+
+### 9.5 Conguaglio di dicembre (RF-14, RF-16) — `settlement.ts`
+
+Con `R` e `daysWorked` della § 9.4, sull'ultimo cedolino `k`:
+
+- `due = netTaxDue(R, daysWorked)`;
+- `borne` = `fiscal.A.netTax` di `k` − Σ voci `furtherDeduction` dell'anno fino a `k` (l'ulteriore detrazione è pagata come
+  competenza: riduce l'imposta effettivamente sostenuta);
+- `december = due − borne` (positivo = trattenuta a dicembre, negativo = rimborso). Comprende l'IRPEF ordinaria di
+  dicembre e il conguaglio; `ordinaryDecemberTax` = IRPEF netta M dell'ultimo mese ordinario, `pureSettlement = december − ordinaryDecemberTax`;
+- `decemberNet = monthlySalary + thirteenthGross − INPS(stipendio + tredicesima) − fondi e cassa dell'ultimo mese − december − addizionali rata di dicembre`,
+  con le rate di dicembre lette dall'ultimo cedolino (stessi importi).
+
+A dicembre (RF-16): se esiste il cedolino 12 dell'anno, la stima mostrata è quella calcolata con i cedolini fino a
+novembre (D-BP9) e il reale è `fiscal.M.netTax + fiscal.C.netTax − ulteriore pagata a dicembre`; la differenza si
+evidenzia.
+
+### 9.6 Scomposizione del conguaglio (RF-15) — `settlementBreakdown.ts`
+
+Tre cause più un residuo, che **sommano al centesimo** a `pureSettlement`:
+
+1. **Imposte una tantum**: Σ voci `equityPlanTax` dell'anno − (`grossTax(R) − grossTax(R − Σ equityPlanTaxable)`).
+   Negativo = il datore ha trattenuto più del costo marginale reale → rimborso.
+2. **Detrazioni**: (detrazioni ricevute proiettate) − (detrazioni dovute), dove ricevute proiettate = `deductions.A.employment`
+   + Σ ulteriore pagata + (detrazione M + ulteriore M dell'ultimo mese) × giorni restanti / giorni dell'ultimo mese;
+   dovute = `prorate(employment(R)) + prorate(further(R))`. Positivo = il sistema paghe ha dato troppo (reddito
+   sottostimato).
+3. **Anno incompleto e scaglioni**: `grossTax(R − Σ equityPlanTaxable)` − (IRPEF lorda A senza le imposte una tantum + IRPEF
+   lorda M dell'ultimo mese ordinario × mesi restanti).
+4. **Residuo** = `pureSettlement − (1 + 2 + 3)`, mostrato come «Arrotondamenti e altro». Se supera 50 € la UI lo dice
+   («la stima non spiega X €»).
+
+Il test vincola la somma (proprietà), e un caso fatto a mano vincola la causa 1 (§ 12, E6).
+
+### 9.7 Addizionali dell'anno dopo (RF-17) — `surtaxes.ts`
+
+Con `res = residenceByYear[anno]` (D-BP16; assente → nessuna stima e avviso):
+
+- `regional = Σ scaglioni progressivi su R` se `due > 0`, altrimenti 0;
+- `municipal = R × municipalRate` se `due > 0` e `R > municipalExemptionThreshold` (sopra la soglia si paga
+  sull'intero reddito), altrimenti 0;
+- `municipalAdvancePaid` = Σ `surtaxes.M.municipalAdvance` dei cedolini dell'anno;
+- `municipalBalance = municipal − municipalAdvancePaid`;
+- `nextAdvance = municipal × municipalAdvanceRate` (aliquota e soglia dell'anno in corso, D.Lgs. 360/1998 c. 4);
+- **rate dell'anno dopo**: saldo regionale + saldo comunale in `balanceMax` rate da gennaio a novembre; acconto in
+  `advanceMax` rate da marzo a novembre. Le rate sono importi al centesimo, l'ultima assorbe il resto
+  (`splitInstallments(total, n)`).
+- **Primo anno di lavoro**: nessuna addizionale trattenuta nell'anno, `municipalAdvancePaid = 0`; lo dice il testo.
+
+### 9.8 Aliquota marginale effettiva (RF-18, RF-19) — `marginalRate.ts`
+
+`keptPer100(R, ctx)` con `Δ = 1.000 €` lordi e risultato diviso per 10 (un Δ di 100 € risente troppo del troncamento a
+quattro decimali):
+
+- `ΔINPS = Δ × inpsRate`; `ΔR = Δ − ΔINPS`;
+- `ΔIRPEF = netTaxDue(R + ΔR, d) − netTaxDue(R, d)` con `d = daysInYear` (curva annuale piena);
+- `Δadd = surtaxTotal(R + ΔR) − surtaxTotal(R)` (0 senza residenza);
+- `kept = (Δ − ΔINPS − ΔIRPEF − Δadd) / 10`.
+
+La scomposizione mostrata: contributi, IRPEF marginale (`grossTax`), detrazione art. 13 persa, ulteriore persa,
+addizionali. `marginalCurve(from = 20000, to = 50000, step = 250)` per il grafico.
+
+---
+
+## 10. Persistenza
+
+### 10.1 Collezioni
+
+| Collezione | Documento | Proprietà |
+| --- | --- | --- |
+| `payslips` | un cedolino (§ 5), id automatico | `userId` = uid di chi carica |
+| `payslipFiles` | il PDF come `Bytes` (D-BP6), id automatico | `userId`; dimensione massima **900.000 byte** (il limite del documento è 1 MiB) |
+| `payslipSettings` | `{uid}` (§ 5) | id = uid |
+
+### 10.2 Service — `lib/services/payslipService.ts`
+
+Client SDK, come `accumulationPlanService`:
+
+- `listPayslips(uid, year?)`, `getPayslip(id)`, `getPayslipFile(fileId)` (solo all'apertura del PDF);
+- `findDuplicates(uid, employerId, period, hash)` → `{ sameHash?: Payslip; samePeriod: Payslip[] }`;
+- `savePayslip(draft, file)` in **un batch**: `payslipFiles` + `payslips` (+ `payslipSettings` se il datore è nuovo);
+- `updatePayslip(id, patch)` (rielaborazione e correzioni; `manualEdits` aggiornato);
+- `deletePayslip(id)` in un batch: cedolino + file (RNF-04);
+- `getPayslipSettings(uid)`, `updatePayslipSettings(uid, patch)` (merge dei soli campi cambiati).
+
+Hash: `crypto.subtle.digest('SHA-256', bytes)` → esadecimale. Query key React Query `['payslips', uid, year]`,
+`['payslipSettings', uid]`; invalidazione su ogni scrittura. **Mai** nella cache persistita (`doc/guide/cache-persistita.md`):
+le chiavi `payslips*` vanno nella lista di esclusione, perché IndexedDB conterrebbe i dati del cedolino in chiaro anche dopo
+l'uscita.
+
+### 10.3 Regole Firestore (D-BP6) — da pubblicare a mano
+
+```
+// Buste paga (doc/buste-paga/README.md D-BP6): SOLO chi ha caricato, mai il co-titolare (niente canAccess).
+match /payslips/{id} {
+  allow read: if isOwner(resource.data.userId);
+  allow create: if isOwner(request.resource.data.userId);
+  allow update: if isOwner(resource.data.userId) && request.resource.data.userId == resource.data.userId;
+  allow delete: if isOwner(resource.data.userId);
+}
+match /payslipFiles/{id} {
+  allow read, delete: if isOwner(resource.data.userId);
+  allow create: if isOwner(request.resource.data.userId)
+                && request.resource.data.bytes is bytes
+                && request.resource.data.bytes.size() <= 900000;
+  allow update: if false;   // a file never changes: a new upload is a new document
+}
+match /payslipSettings/{uid} {
+  allow read, delete: if isOwner(uid);
+  allow create, update: if isOwner(uid) && request.resource.data.userId == uid;
+}
+```
+
+### 10.4 Cancellazione e backup
+
+- Cancellare un cedolino toglie anche il suo file; i derivati non sono salvati (D-BP9), quindi nulla da ricalcolare.
+- `scripts/lib/backup/registry.ts`: `payslips` e `payslipFiles` (`userField`), `payslipSettings` (`docId`).
+- `account:remove` (se esiste lo script) deve cancellare le tre collezioni.
+
+---
+
+## 11. Interfaccia
+
+### 11.1 Dove vive (D-BP11)
+
+`app/dashboard/buste-paga/page.tsx`, voce «Buste paga» (icona `Receipt` di lucide) nel gruppo «Entrate e spese» di
+`navGroups`, dopo «Analisi spese»; area della vista `bustePaga` in `VIEW_AREA_IDS` (`label: 'Buste paga'`,
+`help: 'Aggiunge Buste paga al menu: cedolini e anno fiscale'`), fuori dalla vista Essenziale. Due schede (`PageTabBar`,
+`?tab=`): **Cedolini** (default) e **Anno fiscale**. Un verdetto di pagina (`PageVerdict`) generato da regole.
+
+**Prima di scrivere la UI** (step BP5) serve uno schizzo della pagina a 1440 e a 390 (WORKFLOW.md regola 8, pagina
+pubblicata), approvato da Giorgio: questa sezione dice **che cosa** mostra ogni tile, lo schizzo decide **come**.
+
+### 11.2 Caricamento e revisione
+
+- «Carica cedolino» (il solo bottone pieno della pagina) apre un file picker multiplo (`accept="application/pdf"`).
+- Per ogni file, in ordine di periodo: estrazione → `pickTemplate` → duplicati → dialog **Revisione** (`ResponsiveModal`,
+  largo): a sinistra il PDF (pdfjs render della pagina 1 in un `<canvas>`, con il riquadro del campo selezionato
+  evidenziato da `fieldSources`); a destra i campi raggruppati per sezione, modificabili, con l'esito delle quadrature in
+  cima (verde / ambra / rosso secondo il tema; Graphite senza ambra, DESIGN). Un campo modificato porta un segno «corretto a
+  mano». «Salva» / «Salva comunque» (con errori) / «Salta questo file».
+- Template non riconosciuto → la stessa finestra in modalità manuale (§ 6.6) con il motivo in testa.
+- Duplicato per hash → rifiutato con il link al cedolino esistente; stesso periodo → scelta «Sostituisci» (cancella il
+  vecchio e salva il nuovo) o «Aggiungi come cedolino aggiuntivo» (D-BP14).
+- Voci nuove `unclassified` → in revisione un selettore di categoria per codice; la scelta scrive `codeMappings`.
+
+### 11.3 Scheda Cedolini (RF-20…RF-27)
+
+| Tile | Contenuto |
+| --- | --- |
+| Verdetto | «A novembre ti sono arrivati X €; da gennaio Y € netti su Z € lordi (W%).» + avvisi (RF-27) |
+| Esploso (RF-20) | Una riga per mese + totale + riga «Dicembre (stima)»: lordo, ulteriore detrazione, INPS, cassa e altre, IRPEF lorda, detrazioni, IRPEF netta, imposte una tantum, netto, entrate fuori busta (v1: nessuna, colonna vuota con «—»), incassato. Click sulla riga → il cedolino (revisione in sola lettura, «Modifica», «Elimina», «Apri PDF») |
+| Cascata (RF-21) | Mese scelto: lordo → contributi → IRPEF netta → addizionali → altre trattenute → netto |
+| Cumulati (RF-22) | INPS, IRPEF, addizionali, netto, straordinari da inizio anno; con più anni, confronto alla stessa data |
+| Cuneo (RF-23) | % netto/lordo, aliquota media IRPEF, aliquota marginale effettiva (§ 9.8) |
+| Benefit (RF-24) | Fondo pensione azienda, cassa sanitaria azienda, buoni pasto (quantità × valore), premi polizza; «retribuzione totale» = netto + benefit |
+| Straordinari (RF-25) | Ore e importi per mese, pagati e in banca ore |
+| Andamento (RF-26) | Netto mensile, detrazioni mensili |
+
+Avvisi (RF-27): mese mancante (Q8), quadratura fallita, voce `unclassified`, voce attesa assente (`expectedLines`).
+
+### 11.4 Scheda Anno fiscale (RF-10…RF-19)
+
+| Tile | Contenuto |
+| --- | --- |
+| Verdetto | «A dicembre il conguaglio ti tratterrà circa X €» o «ti rimborserà circa X €», con la causa principale |
+| Reddito | Reddito proiettato (con i mesi usati per l'ordinario), reddito implicito, il messaggio di RF-13 («Il sistema paghe sta **sovrastimando** il tuo reddito di X €: ricevi meno detrazioni, le recuperi a dicembre» o il contrario) |
+| Reddito implicito contro proiezione (RF-13) | Grafico per mese, soglie 28/32/35/40k come linee tratteggiate |
+| Conguaglio (RF-14, RF-15) | Dovuto, già sostenuto, saldo; scomposizione in cause che somma al centesimo; netto di dicembre stimato; a dicembre «stima contro reale» (RF-16) |
+| Addizionali (RF-17) | Regionale e comunale dell'anno, piano delle rate dell'anno dopo; senza residenza: «Indica la residenza al 1° gennaio» con il bottone che apre «Parametri» |
+| Marginale (RF-18, RF-19) | «Su 100 € lordi in più te ne restano X €» con la scomposizione; curva 20–50k con il punto di oggi |
+| Parametri | Riga chiusa: parametri dell'anno con le fonti (link Normattiva), correzioni dell'utente distinte dai default (DESIGN: stimato contro corretto), residenza e addizionali per anno, mappatura dei codici |
+
+---
+
+## 12. Criteri di accettazione (cifre inventate e tonde)
+
+Valori calcolati a mano dai parametri 2026 del § 4. Ogni test riporta i passaggi nel commento sopra l'asserzione
+(WORKFLOW.md regola 9).
+
+**E1 — imposta 2026, R = 30.000 €, 306 giorni (1 marzo – 31 dicembre).**
+IRPEF lorda = 28.000 × 23% + 2.000 × 33% = 6.440 + 660 = **7.100,00**. Art. 13: (50.000 − 30.000)/22.000 = 0,909090… →
+troncato 0,9090 → 1.910 × 0,9090 = 1.736,19; +65 (25–35k) = 1.801,19 annui → × 306/365 = **1.510,04**. Ulteriore: 1.000
+(20–32k) × 306/365 = **838,36**. IRPEF netta dovuta = 7.100,00 − 1.510,04 − 838,36 = **4.751,60**.
+
+**E2 — R = 36.000 €, anno intero.** Lorda = 6.440 + 8.000 × 33% = **9.080,00**. Art. 13: 14.000/22.000 = 0,636363… →
+0,6363 → **1.215,33** (niente +65: R > 35.000). Ulteriore: 1.000 × 4.000/8.000 = **500,00**. Netta = **7.364,67**.
+
+**E3 — reddito implicito.** Cedolino di 30 giorni con detrazione lavoro dipendente 99,89 € e ulteriore 41,10 €.
+99,89 × 365/30 = 1.215,33 → fascia 28–50k senza +65: R = 50.000 − 22.000 × 1.215,33/1.910 = **36.001,45** (la fascia con
++65 dà 36.750 > 35.000: scartata). 41,10 × 365/30 = 500,05 → R = 40.000 − 8.000 × 0,50005 = **35.999,60**. Scarto 1,85 € ≤
+50 €: `consistent = true`, `value` = 36.001,45.
+
+**E4 — proiezione.** Ultimo cedolino settembre: `fiscal.A.taxable` = 16.000,00; finestra luglio–settembre con imponibile
+ordinario 2.250,00 ciascuno; mesi restanti 3 (ott–dic); `monthlySalary` 2.500,00; assunzione 1 marzo → 10 mesi lavorati;
+INPS 9,19%. Tredicesima netta = 2.500 × 10/12 × (1 − 0,0919) = 2.083,333… × 0,9081 = **1.891,88**. R = 16.000 + 3 × 2.250 +
+1.891,88 = **24.641,88**.
+
+**E5 — saldo di dicembre.** Con E1 (dovuta 4.751,60): `fiscal.A.netTax` a novembre 4.600,00 e ulteriore pagata
+nell'anno 760,00 → sostenuta 3.840,00 → dicembre **+911,60** (trattenuta).
+
+**E6 — causa «imposte una tantum».** R = 30.000 di cui 2.000 di piano azionario imponibile; imposte del piano trattenute
+1.000,00. Costo marginale: grossTax(30.000) − grossTax(28.000) = 7.100 − 6.440 = 660,00. Causa 1 = 1.000 − 660 = **+340,00**
+trattenuti in eccesso (tornano col conguaglio).
+
+**E7 — addizionali.** R = 30.000, IRPEF netta dovuta > 0, regione inventata con aliquota unica 1,50%, comune 0,80% con
+soglia 10.000 €, primo anno (acconto pagato 0). Regionale = **450,00**; comunale = **240,00**; saldo comunale = 240,00;
+acconto dell'anno dopo = 240 × 30% = **72,00** in 9 rate marzo–novembre di **8,00**; saldo dell'anno dopo
+450 + 240 = 690,00 in 11 rate gennaio–novembre: 10 × **62,73** + **62,70**.
+
+**E8 — marginale.** R = 36.000, INPS 9,19%, addizionali di E7 (2,30% complessivo), Δ = 1.000: contributi 9,19; IRPEF
+lorda 29,97; detrazione art. 13 persa 7,89; ulteriore persa 11,35; addizionali 2,09 (per 100 €). **Restano 39,51 €**
+(tolleranza ±0,01).
+
+**Parser.** Sui 9 scenari sintetici (§ 13, BP1) l'estrazione coincide **campo per campo** con i JSON attesi; Q1–Q5 verdi
+ovunque, Q6 verde dal secondo mese, Q9 verde. Sui PDF reali (suite privata, Mac) l'estrazione coincide con
+`expected/*.json` della Library e tutte le quadrature passano.
+
+**Privacy.** Nessun file sotto `__tests__/`, `e2e/`, `scripts/` contiene il codice fiscale delle fixture, l'IBAN, la
+matricola o un importo dei JSON reali: un test (`payslipFixturesPrivacy.test.ts`) cerca un elenco di stringhe proibite
+letto da `.private/forbidden.txt` quando la cartella esiste, e in ogni caso le cifre di `RETRIBUZIONE MENSILE` dei PDF reali
+non devono comparire nel repository.
+
+---
+
+## 13. Step di implementazione (Sonnet 5.5, un thread e una PR in bozza ciascuno)
+
+Ogni step: branch dal `main` del fork, `npx tsc --noEmit`, lint mirato, Vitest dei file toccati; la CI esegue il resto.
+Gli step con UI chiudono con `perf:build` + `perf:budget` sul Mac (WORKFLOW.md regola 10). In ordine:
+
+### BP1 · Fondamenta: tipi, strato PDF, fixture sintetiche
+
+- `types/payslip.ts` (§ 5); `lib/payslips/pdfText.ts`, `italianNumber.ts`, `columns.ts` (§ 6.1–6.3).
+- `scripts/payslips/extractLayout.mts` (gira **una volta**, sul Mac o nel cloud con lo zip della Library in una cartella
+  temporanea): dal PDF reale anonimizzato di novembre produce `__tests__/fixtures/payslips/intesa-layout.json` con le sole
+  etichette (posizione, testo) e le «caselle» degli importi (bordo destro, y, sezione, riga, colonna). **Esclusi**: ogni
+  valore di testata (CF, nomi, date, IBAN, matricola, posizioni INPS/INAIL, C.I.D., codice a barre) e ogni importo.
+- `scripts/payslips/generateFixtures.mts` + `__tests__/fixtures/payslips/scenarios.ts`: 9 scenari sintetici (marzo–
+  novembre di un anno), cifre inventate e tonde (stipendio 2.500,00, INPS 9,19%, cassa 25,00…), coerenti con Q1–Q9 per
+  costruzione, che riproducono le particolarità della tabella sotto. Escono `cedolino_YYYY-MM.pdf` (pdf-lib,
+  devDependency nuova, `StandardFonts.Courier` 8 pt, importi allineati a destra sulla casella) e `cedolino_YYYY-MM.json`
+  atteso. Testata con dati inventati (`RSSMRA80A01H501U`, «MARIO ROSSI», IBAN `IT00X…`).
+- `.gitignore`: `/.private/`. Suite privata `__tests__/payslipsPrivate.test.ts` con `describe.skipIf(!existsSync('.private/fixture_buste_paga'))`.
+
+| Scenario | Deve riprodurre |
+| --- | --- |
+| 03 | primo mese: niente fondo né cassa, riga A = M, figurativo negativo (`4CLT`), TFR a Tesoreria con lordo/netto |
+| 04 | cassa sanitaria doppia (due mesi), `4CD6` in trattenute, ticket riferiti a due mesi prima |
+| 05 | mese di 31 giorni |
+| 07 | incapienza (netto 0, `NETTO INC. MC` > 0), piano azionario: `9260` trattenuta, `923D` e `9252` figurativi; IRPEF lorda A cresce di M + `9260` |
+| 08 | `9564` rettifica incapienza (figurativo) |
+| 10 | `4110` straordinario in banca ore (quantità × unitario, figurativo) |
+| tutti | ticket `2500`/`2501` solo quantità, `9PA2` solo unitario, `91D4`/`91D6` progressivi |
+
+**Accettazione**: `extractPdfText` sui 9 PDF sintetici restituisce gli importi nelle caselle con bordo destro entro 0,5 pt;
+`assignColumn` su tutti gli importi delle voci dà la colonna dello scenario; `parseItalianAmount` (tabella di 12 casi,
+negativi e quattro decimali); il generatore è deterministico (due esecuzioni, byte uguali); test privacy (§ 12).
+
+### BP2 · Template Intesa, registro, quadrature, categorie
+
+- `lib/payslips/templates/{index,intesaSanpaolo,intesaSanpaoloCodes}.ts`, `checks.ts`, `categories.ts`, `manualEntry.ts`,
+  `lib/payslips/payslipNarrative.ts` (tutte le parole: messaggi delle quadrature, motivi dei problemi).
+- **Accettazione**: i 9 scenari → `PayslipData` uguale al JSON atteso (deep equal, importi al centesimo); `detect` ≥ 0,8 su
+  tutti e < 0,3 su un PDF sintetico di un altro «datore» inventato; `pickTemplate` con due template finti a pari punteggio →
+  `tie`; Q1–Q9 sugli scenari come § 12; per ogni Q un caso rosso costruito alterando di 1,00 € un campo dello scenario;
+  importo spostato di 30 pt → `warning` «importo fuori colonna»; sezione fondo assente a marzo → `undefined`, nessun
+  problema; IBAN ridotto alle ultime 4 cifre (nessuna stringa IBAN intera nell'output); suite privata verde sul Mac.
+
+### BP3 · Persistenza, regole, backup
+
+- `lib/services/payslipService.ts`, query key e hook (`lib/hooks/usePayslips.ts`), esclusione dalla cache persistita,
+  regole § 10.3, `scripts/lib/backup/registry.ts`, test delle regole in `__tests__/rules/payslips.rules.test.ts`.
+- **Accettazione** (`npm run test:rules`): il proprietario legge/scrive i suoi; un membro dell'account condiviso (`canAccess`
+  vero) **non** legge i cedolini del proprietario; un utente non ammesso è rifiutato; `payslipFiles` oltre 900.000 byte
+  rifiutato; `update` di un file rifiutato; `userId` immutabile. Vitest: `savePayslip` scrive file e cedolino nello stesso
+  batch (fake), `deletePayslip` li toglie entrambi; `findDuplicates` per hash e per periodo; `backupRegistry.test.ts`
+  verde. **Pubblicare le regole a mano** dopo il merge (nota nella PR).
+
+### BP4 · Motore fiscale
+
+- `lib/payslips/tax/{years/2026,params,formulas,impliedIncome,projection,settlement,settlementBreakdown,surtaxes,marginalRate}.ts`.
+- **Accettazione**: E1–E8 al centesimo; ogni campo numerico di `2026.ts` ha la sua fonte; `resolveTaxYear(2027)` →
+  parametri 2026 con `fallbackFrom: 2026`; una correzione utente (es. secondo scaglione 35%) cambia E2 in 9.240,00 di
+  lorda; scomposizione: proprietà «le quattro voci sommano a `pureSettlement` al centesimo» su 50 casi generati con seme
+  fisso; proiezione con aumento a metà finestra usa solo i mesi dal cambio; due datori nell'anno → la proiezione risponde
+  `multipleEmployers` (D-BP12); R < 20.000 → avviso (D-BP13).
+
+### BP5 · Schizzo della pagina (Opus, breve)
+
+Pagina pubblicata con le due schede a 1440 e a 390, temi Lime Frost e Graphite, sui 9 scenari sintetici; mostra anche la
+finestra di revisione. Giorgio sceglie; le scelte entrano qui come D-BP17+ e nel § 11.
+
+### BP6 · Pagina, caricamento, revisione, inserimento manuale
+
+- Rotta, voce di menu, area della vista, scheda Cedolini con il solo Esploso e il verdetto; dialog di caricamento e
+  revisione (§ 11.2), manuale, duplicati, classificazione dei codici, rielaborazione **non** ancora.
+- **Accettazione**: Playwright sugli emulatori (`e2e/buste-paga.spec.ts`): caricare i PDF sintetici 03 e 04 → due righe
+  nell'Esploso con i netti degli scenari; ricaricare 04 → «già caricato»; correggere un campo → segno «corretto a mano»;
+  un PDF di un altro datore inventato → modalità manuale; nessuna richiesta di rete oltre Firebase durante l'estrazione
+  (`page.on('request')`). `perf:budget` con la voce nuova della pagina (Mac).
+
+### BP7 · Dashboard storica e Anno fiscale
+
+- Le tile del § 11.3 e del § 11.4, la riga Parametri con residenza, correzioni e mappatura.
+- **Accettazione**: Vitest sulle funzioni di riepilogo che alimentano le tile (cascata, cumulati, cuneo, benefit) con gli
+  scenari; Playwright: con i 9 scenari caricati la scheda Anno fiscale mostra il saldo di dicembre calcolato da `settlement`
+  sugli stessi dati; senza residenza compare l'avviso; scrivere una residenza fa comparire le rate. `perf:budget`,
+  `mobile:census`/`mobile:budget` per la pagina (Mac), giudizio visivo a 1440 e 390.
+
+### BP8 · Rielaborazione
+
+- «Rielabora» quando `parser` salvato ≠ `parserTag` corrente: rilegge il PDF, mostra le differenze campo per campo,
+  esclude i campi in `manualEdits` salvo conferma per campo.
+- **Accettazione**: un cedolino salvato con `intesa-sanpaolo@0` e un campo corretto a mano → la rielaborazione propone le
+  differenze tranne quel campo; confermando, `parser` diventa `@1` e `manualEdits` resta.
+
+### BP9 · Dicembre (quando c'è il primo cedolino di dicembre)
+
+- Aggiungere il cedolino di dicembre alle fixture private e uno scenario sintetico 12 con tredicesima e righe C; adeguare il
+  template (versione +1), il confronto stima contro reale (RF-16), verificare `thirteenthMinDays`.
+
+---
+
+## 14. Roadmap dopo la v1 (il modello non le preclude)
+
+1. **Cashflow**: il netto (o il netto + entrate fuori busta) diventa un'entrata di una categoria di `laborIncomeCategoryIds`
+   sul conto di accredito, collegata con `linkedExpenseId`; la data è `valueDate`.
+2. **Previdenza**: contributo azienda → `PensionContribution.source = 'employer'`, TFR al fondo → `'tfr'`, contributo del
+   dipendente → da decidere nella sua spec; `taxYear` = anno del periodo; il fondo si trova da
+   `pensionFundDetails.familyMemberId = payslip.familyMemberId`; rispetta `includePensionContributionsInCashflow`.
+3. **RAL**: proposta di aggiornare `FamilyMember.grossAnnualIncome` dal reddito proiettato.
+4. Piano azionario → registro operazioni; Sell to Cover e 730 → entrate; arretrati con tassazione separata.
+5. Simulatore «e se»; Certificazione Unica e 730; altri template (nuovo file in `templates/`, stesso contratto).
+
+---
+
+## 15. Punti aperti
+
+| # | Punto | Quando si chiude |
+| --- | --- | --- |
+| PA1 | Addizionale regionale: base, residenza di riferimento e rate da verificare su D.Lgs. 446/1997 art. 50 | Ricerca di gennaio 2027 (card ricorrente) |
+| PA2 | Parametri 2027 sul nuovo testo unico (D.Lgs. 117/2026): articoli e formule; `formulaSet` nuovo se cambiano | Ricerca di gennaio 2027 |
+| PA3 | Cedolino di dicembre: tredicesima, righe C, conteggio dei mesi per la tredicesima | BP9 |
+| PA4 | Layout e parole della pagina | BP5 (schizzo) |
+| PA5 | Contributo del dipendente al fondo: `voluntary` o una natura nuova in Previdenza | Spec dell'integrazione Previdenza |
