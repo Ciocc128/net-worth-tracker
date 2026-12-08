@@ -891,6 +891,15 @@ negativi e quattro decimali); il generatore è deterministico (due esecuzioni, b
   batch (fake), `deletePayslip` li toglie entrambi; `findDuplicates` per hash e per periodo; `backupRegistry.test.ts`
   verde. **Pubblicare le regole a mano** dopo il merge (nota nella PR).
 
+**Esito BP3 (08/12/2026, per chi implementa BP4 e oltre).**
+
+- `lib/services/payslipService.ts` (client SDK, solo filtri di uguaglianza: nessun indice; ordine e filtro per anno in memoria) e `lib/hooks/usePayslips.ts`. `uid` è quello di chi è collegato (`useAuth().user.uid`), mai l'`ownerId` dell'account.
+- `savePayslip(uid, draft, upload?, employer?)`: file + cedolino (+ datore nuovo in `payslipSettings`) in **un batch**; senza `upload` (inserimento manuale) scrive solo il cedolino. Un PDF sopra 900.000 byte è rifiutato prima di scrivere, con un messaggio per l'utente («salva senza il PDF»). `findDuplicates` fa due query (hash; datore + periodo) e restituisce i duplicati per periodo ordinati per `sequence`. `updatePayslipSettings` scrive solo i campi passati (`mergeFields`).
+- **Esclusione dalla cache persistita**: le chiavi `payslips`/`payslipSettings` (`queryKeys.payslips`, `queryKeys.payslipSettings`) **non sono** in `PERSISTED_QUERY_PREFIXES`, quindi non raggiungono mai IndexedDB (allowlist); lo tiene `persistCache.test.ts`. Chi aggiunge una chiave nuova non deve metterla sotto un prefisso persistito.
+- Regole in `firestore.rules` come § 10.3; suite `__tests__/rules/payslips.rules.ts` (il pattern di `vitest.rules.config.ts` è `*.rules.ts`, non `*.rules.test.ts`): proprietario sì, membro delegato (`canAccess` vero) no, estraneo no, utente non ammesso no, file > 900.000 byte no, `update` di un file no, `userId` immutabile, `payslipSettings` non occupabile da un altro uid.
+- Registro del backup: `payslips` e `payslipFiles` (`userField`), `payslipSettings` (`docId`); il serializzatore tipato già conserva i `Bytes`. Non esiste uno script `account:remove` di questo ramo da aggiornare: se arriva, deve cancellare le tre collezioni.
+- **Da pubblicare a mano** le regole (nota nella PR).
+
 ### BP4 · Motore fiscale
 
 - `lib/payslips/tax/{years/2026,params,formulas,impliedIncome,projection,settlement,settlementBreakdown,surtaxes,marginalRate}.ts`.

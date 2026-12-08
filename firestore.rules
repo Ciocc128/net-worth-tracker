@@ -172,6 +172,25 @@ service cloud.firestore {
       allow delete: if canAccess(resource.data.userId);
     }
 
+    // Buste paga (doc/buste-paga/README.md D-BP6): SOLO chi ha caricato, mai il co-titolare (niente canAccess).
+    match /payslips/{id} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isOwner(request.resource.data.userId);
+      allow update: if isOwner(resource.data.userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isOwner(resource.data.userId);
+    }
+    match /payslipFiles/{id} {
+      allow read, delete: if isOwner(resource.data.userId);
+      allow create: if isOwner(request.resource.data.userId)
+                    && request.resource.data.bytes is bytes
+                    && request.resource.data.bytes.size() <= 900000;
+      allow update: if false;   // un file non cambia mai: un nuovo caricamento è un nuovo documento
+    }
+    match /payslipSettings/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && request.resource.data.userId == uid;
+    }
+
     // Collezione modelPortfolios - portafoglio modello del PAC (doc id = ownerUid)
     // Un documento per account, scritto dal client SDK: stessa forma di accumulationPlans.
     match /modelPortfolios/{ownerId} {
