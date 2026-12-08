@@ -48,6 +48,9 @@
  * 2026-10-10); nor the ledger baselines and the trade meta, which the first visit to Patrimonio
  * writes (the census's warm-up lap opens every route once before measuring).
  *
+ * Buste paga has the nine synthetic payslips of `__tests__/fixtures/payslips/scenarios.ts` since
+ * 2026-12-08 (the day the page got its budget entry).
+ *
  * Every proper noun is a decoy from the `centri` and `split` fixtures (Fenicottero, Ornitorinco,
  * Ghiandaia, Nibbio…): the data is invented, nothing of a real account belongs here.
  *
@@ -59,6 +62,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { allowUser } from './lib/allowUser';
 import { rebuildExpenseTotalsFor } from './lib/rebuildExpenseTotals';
+import { buildScenarios } from '../__tests__/fixtures/payslips/scenarios';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   console.error(
@@ -80,8 +84,8 @@ const now = new Date();
 
 // The same lists `scripts/mirrorProdAccount.mts` clears for its account, plus the two per-user
 // documents only this fixture can have left behind.
-const USER_COLLECTIONS = ['assets', 'expenses', 'expenseCategories', 'monthly-snapshots', 'assetTransactions', 'pensionContributions', 'dividends', 'costCenters', 'goals', 'assistantThreads', 'accumulationPlans'];
-const PER_USER_DOCS = ['users', 'modelPortfolios', 'assetAllocationTargets', 'assetTransactionsMeta', 'budgets', 'hall-of-fame', 'performance-cache', 'dashboardOverviewSummaries', 'goalBasedInvesting', 'userPreferences'];
+const USER_COLLECTIONS = ['assets', 'expenses', 'expenseCategories', 'monthly-snapshots', 'assetTransactions', 'pensionContributions', 'dividends', 'costCenters', 'goals', 'assistantThreads', 'accumulationPlans', 'payslips'];
+const PER_USER_DOCS = ['users', 'modelPortfolios', 'assetAllocationTargets', 'assetTransactionsMeta', 'budgets', 'hall-of-fame', 'performance-cache', 'dashboardOverviewSummaries', 'goalBasedInvesting', 'userPreferences', 'payslipSettings'];
 
 // ── The calendar of the run ─────────────────────────────────────────────────────────────────────
 
@@ -588,6 +592,40 @@ async function seedAccumulo(): Promise<void> {
   console.info('  ✓ 1 model portfolio and 1 active plan (installment 3 of 12 open)');
 }
 
+// ── Buste paga ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The nine synthetic payslips of the repo (invented figures, March–November 2026), as a review
+ * with no correction would save them, minus the PDF. Fixed months, not relative to the run: the
+ * figures are worked out on that tax year and the page reads the payslips, not the calendar.
+ */
+async function seedPayslips(): Promise<void> {
+  const batch = db.batch();
+  for (const { period, expected } of buildScenarios()) {
+    batch.set(db.collection('payslips').doc(`census-payslip-${period}`), {
+      ...expected,
+      userId: UID,
+      accountId: UID,
+      employerId: 'census-employer',
+      sequence: 1,
+      parser: 'intesa-sanpaolo@1',
+      fieldSources: {},
+      manualEdits: {},
+      checks: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  batch.set(db.collection('payslipSettings').doc(UID), {
+    userId: UID,
+    employers: [{ id: 'census-employer', name: 'Ornitorinco Spa', templateId: 'intesa-sanpaolo' }],
+    codeMappings: {},
+    residenceByYear: {},
+  });
+  await batch.commit();
+  console.info('  ✓ 9 synthetic payslips');
+}
+
 console.info(`Seeding the census fixture for ${UID} on ${PROJECT_ID}…`);
 await seedAccount();
 await removeEverything();
@@ -602,5 +640,6 @@ await seedCoupon();
 await seedPensionContributions();
 await seedGoals();
 await seedAccumulo();
+await seedPayslips();
 console.info('Done.');
 process.exit(0);

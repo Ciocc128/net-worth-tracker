@@ -237,6 +237,11 @@ qui, la più recente in cima. Le eccezioni ammesse sono queste e nessun'altra: L
 prima riga chiusa resta sotto la pill (DESIGN.md → The First-Screen Rule), la pill di `PageTabBar` portata a 44 px
 (2026-10-10), la deriva del giorno o della macchina provata sul codice di develop dello stesso giorno.
 
+- **`2026-12-08, voce nuova: …`** (giro Mac di BP8, #266; **da confermare dal proprietario**), `buste-paga` a 390 · 768 · 1024, il misurato fa da
+  tetto: `screens` 2,36 · 1,51 · 2,01; tessere 1/0 · 3/2 · 1/0; cifre 9/5 · 10/5 · 9/5; `riga` `false` ai tre viewport perché LA tessera
+  (l'Esploso) è una tabella senza una curva da cedere; `overflowX` `false`. Lo stesso giorno il fixture guadagna i nove cedolini sintetici
+  di `__tests__/fixtures/payslips/scenarios.ts` (`seedCensusE2E.mts`); le altre superfici restano dentro il loro budget.
+
 - **`2026-11-05, D-AS30: …`** (cifre in Geist Sans tabulare; proprietario: «solo le 4 voci del font» sulla card), quattro voci contro `main`, il misurato sul Mac fa da tetto: FIRE › Proiezione a 390 `figuresAboveFold` 20 → 22 e `figuresOutsideVerdict` 8 → 11; FIRE › Obiettivi a 390 `tilesFullyAboveFold` 3 → 2 e `screens` 1,39 → 1,41; FIRE › Coast a 1024 `figuresOutsideVerdict` 15 → 17; Cashflow › Divisione a 1024 `screens` 1,12 → 1,13. Ragione: la Geist Sans tabulare (+0,05em) è più larga della mono e cambia a-capo e conteggio delle cifre. Le altre voci rosse della stessa corsa erano già rosse sul parent e non si toccano qui.
 
 - **`2026-10-18, tappa C: …`** (mobile light, tappa C «Proiezione e le righe del fork»; proprietario: «Allarga» sulla card), quattro voci contro HEAD: Dopo il FIRE `figuresAboveFold`/`figuresOutsideVerdict` a 390 10/2 → 12/4, a 768 12/5 → 14/7, a 1024 13/5 → 17/9, Calcolatore a 1024 16/12 → 17/13. Dopo il FIRE ha una terza cella nella striscia, «Spesa al 90%» (D-CU17), e Spesa sostenibile come ultima riga chiusa che stampa la sua risposta (DESIGN.md → The Closed-Row Rule); il Calcolatore a 1024 stampa la risposta «servono +X» di Età obiettivo. Il criterio «≤ 5» a 390 vale per il verdetto composto: Dopo il FIRE resta a 4. Le strette della Proiezione (fire-proiezione migliora) si fanno con `--tighten` sul Mac.

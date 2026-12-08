@@ -17,6 +17,7 @@ import type { Payslip } from '@/types/payslip';
 import { toCents } from '../italianNumber';
 import type { SettlementEstimate } from '../tax/settlement';
 import { explodePayslip } from './exploded';
+import { netShareOf } from './netShare';
 
 export type FlowBranchId =
   | 'collected'
@@ -48,6 +49,8 @@ export interface GrossFlow {
   /** Everything the employer put beside the payslip. */
   benefitsTotal: number;
   branches: FlowBranch[];
+  /** Ordinary net over ordinary gross of the payslips read (`netShare.ts`, D-BP28): the page's one «netto su lordo»; null with the estimated December in. */
+  netShare: number | null;
   /** Months counted; `withDecember` says the estimated December is in. */
   months: number;
   withDecember: boolean;
@@ -181,6 +184,7 @@ export function buildGrossFlow(payslips: readonly Payslip[], year: number, decem
     gross: gross / 100,
     benefitsTotal: (total.mealVouchers + total.pensionEmployer + total.healthEmployer) / 100,
     branches: branches.filter((b) => b.kind === 'benefit' || toCents(b.amount) !== 0 || b.id === 'collected'),
+    netShare: december ? null : netShareOf(inYear).share,
     months,
     withDecember: !!december,
   };

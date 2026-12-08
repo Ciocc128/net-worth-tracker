@@ -34,3 +34,7 @@ Dossier: `doc/buste-paga/README.md` (§ 11.1–11.4, D-BP17–D-BP27, Esito BP6 
 - Un campo corretto a mano (`manualEdits`) compare solo se il lettore ora legge diverso da come leggeva (`extracted`), parte non spuntato; confermato prende la nuova lettura e perde il segno, altrimenti resta e il segno mostra la lettura di oggi. Applicare riscrive dati, `fieldSources`, `parser`, `manualEdits` e `checks` con un solo `updatePayslip`.
 - Cron serale: fase `hicp-italy` (`hicpItalyService`, serie `HICP/A.IT.N.000000.4D0.AVR` dal 2019, una volta ogni 20 ore, un errore lascia il documento com'è). Un anno entra solo con `OBS_STATUS`.
 - E2E: `e2e/buste-paga.rielabora.spec.ts` (porta il cedolino a `@0` e a una IRPEF lorda sbagliata con la porta REST dell'emulatore).
+
+## Netto su lordo (D-BP28)
+- Una sola formula, `lib/payslips/summary/netShare.ts` (`netShareOf`): netto ordinario (incassato + imposta del piano + riga C − competenze una tantum e tredicesima) su lordo della busta (con l'ulteriore detrazione, senza una tantum). La striscia di Cedolini («Netto su lordo»), «Aliquote» (`netOverGross`) e la riga sotto «Dove va il lordo» (`GrossFlow.netShare`, assente con «Con dicembre (stima)») citano la stessa cifra; la frase del verdetto non ha percentuale. Il ramo «Netto incassato» del Sankey è la quota dell'incassato e può differire nei mesi con una tantum.
+- Cifre di riferimento sui nove scenari: 16.333,51 / 22.860,00 = 71,45% (`__tests__/payslipNetShare.test.ts`).

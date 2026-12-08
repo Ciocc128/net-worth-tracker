@@ -60,6 +60,8 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(flow).toContainText(/22\.?860,00/);
   // The employer's benefits: 1.000,00 + 675,00 + 1.305,00 = 2.980,00 (the left node of the second source).
   await expect(flow).toContainText(/2\.?980,00/);
+  // D-BP28, one «netto su lordo»: 16.333,51 ordinary net over 22.860,00 = 71,45% → 71,5%, in the Sankey, the strip and Aliquote.
+  await expect(page.getByTestId('gross-flow-net-share')).toContainText('71,5%');
   // «Con dicembre (stima)»: the pill appears (an estimate exists) and the figure grows by December's gross.
   await page.getByRole('radio', { name: 'Con dicembre (stima)' }).click();
   await expect(flow).toContainText(/27\.?443,33|27443,33/); // 22.860,00 + 2.500,00 + 2.083,33

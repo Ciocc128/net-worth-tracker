@@ -7,6 +7,7 @@
 import type { Payslip, PayslipSettings } from '@/types/payslip';
 import { toCents } from '../italianNumber';
 import { MONTH_NAMES } from '../payslipNarrative';
+import { netShareOf } from './netShare';
 import { explodePayslip } from './exploded';
 import { mealVouchersCents } from './grossFlow';
 import type { FiscalYearModel } from './fiscalYear';
@@ -127,7 +128,7 @@ export interface Rates {
   average: number;
   /** 100 − what is kept of 100 € more, in percent. */
   marginal: number;
-  /** Collected net over the gross in the payslip, from the start of the year. */
+  /** Ordinary net over ordinary gross, from the start of the year (`netShare.ts`, D-BP28). */
   netOverGross: number | null;
   grossYear: number;
 }
@@ -148,12 +149,11 @@ export function buildRates(payslips: readonly Payslip[], year: number, fiscal: F
   const paidSurtaxes = sumCents(list.map((p) => explodePayslip(p).surtaxes));
   const surtaxCents = surtaxes.status === 'ok' ? toCents(surtaxes.regional + surtaxes.municipal) : paidSurtaxes;
   const average = ((inpsCents + irpefCents + surtaxCents) / grossCents) * 100;
-  const ytd = cumulate(list);
-  const ytdGross = sumCents(list.map((p) => explodePayslip(p).gross + explodePayslip(p).further));
+  const netShare = netShareOf(list).share;
   return {
     average,
     marginal: 100 - kept.kept,
-    netOverGross: ytdGross > 0 ? (toCents(ytd.collected) / ytdGross) * 100 : null,
+    netOverGross: netShare,
     grossYear: grossCents / 100,
   };
 }
