@@ -105,10 +105,10 @@
    "netTax": 416.41
   },
   "A": {
-   "taxable": 25207.25,
-   "grossTax": 7147.69,
+   "taxable": 25197.25,
+   "grossTax": 7145.39,
    "totalDeductions": 916.65,
-   "netTax": 6231.04
+   "netTax": 6228.74
   }
  },
  "surtaxes": {

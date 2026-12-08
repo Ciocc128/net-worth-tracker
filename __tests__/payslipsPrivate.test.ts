@@ -30,3 +30,74 @@ describe.skipIf(!existsSync(DIR))('real payslips match the layout skeleton', () 
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// BP2: the template against the real payslips, field by field with `expected/*.json` of the Library, and every check.
+// The expected files use the prototype's Italian keys; nothing from them is copied into the repository.
+// ---------------------------------------------------------------------------------------------------------------
+import { intesaSanpaolo } from '@/lib/payslips/templates/intesaSanpaolo';
+import { pickTemplate } from '@/lib/payslips/templates';
+import { runChecks } from '@/lib/payslips/checks';
+import type { PayslipData } from '@/types/payslip';
+
+const EXPECTED_DIR = path.resolve(__dirname, '../.private/fixture_buste_paga/expected');
+const COLUMN: Record<string, string> = { competenza: 'earning', trattenuta: 'deduction', figurativo: 'figurative' };
+const iso = (s: string) => s.split('.').reverse().join('-');
+
+describe.skipIf(!existsSync(DIR) || !existsSync(EXPECTED_DIR))('the Intesa template on the real payslips', () => {
+  const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.pdf')).sort() : [];
+  const parsed: PayslipData[] = [];
+
+  it.each(files)('%s equals expected/*.json', async (file) => {
+    const pages = await extractPdfText(new Uint8Array(readFileSync(path.join(DIR, file))));
+    expect(pickTemplate(pages).template?.id).toBe('intesa-sanpaolo');
+    const { data, issues } = intesaSanpaolo.parse(pages);
+    expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
+    const exp = JSON.parse(readFileSync(path.join(EXPECTED_DIR, file.replace('.pdf', '.json')), 'utf8'));
+    parsed.push(data);
+
+    expect(data.period).toBe(exp.periodo.split('/').reverse().join('-'));
+    expect(data.valueDate).toBe(iso(exp.data_valuta));
+    expect(data.lines.map((l) => l.code)).toEqual(exp.voci.map((v: { codice: string }) => v.codice));
+    exp.voci.forEach((v: Record<string, unknown>, i: number) => {
+      const l = data.lines[i];
+      expect(l.description, `${v.codice} description`).toBe(v.descrizione);
+      expect(l.referenceMonth, `${v.codice} month`).toBe(v.mese_rif);
+      expect(l.quantity, `${v.codice} quantity`).toBe(v.quantita);
+      expect(l.unitAmount, `${v.codice} unit`).toBe(v.importo_unitario);
+      expect(l.amount, `${v.codice} amount`).toBe(v.importo);
+      expect(l.column, `${v.codice} column`).toBe(v.colonna ? COLUMN[v.colonna as string] : undefined);
+    });
+    expect(data.linesTotals).toEqual({ deductions: exp.totale_voci.trattenute, earnings: exp.totale_voci.competenze });
+    for (const r of ['M', 'A'] as const) {
+      expect(data.inps[r]).toMatchObject({ taxable: exp.inps[r].imponibile, contributions: exp.inps[r].contributi });
+      expect(data.fiscal[r]).toEqual({
+        taxable: exp.fiscale[r].imponibile,
+        grossTax: exp.fiscale[r].irpef_lorda,
+        totalDeductions: exp.fiscale[r].detrazioni,
+        netTax: exp.fiscale[r].irpef_netta,
+      });
+      expect(data.deductions[r]).toMatchObject({ days: exp.detrazioni[r].giorni, employment: exp.detrazioni[r].lavoro_dipendente });
+    }
+    expect(data.pensionFund?.taxable).toBe(exp.fondo_pensione?.imponibile);
+    expect(data.pensionFund?.employer).toBe(exp.fondo_pensione?.contributo_azienda);
+    expect(data.healthFund?.taxable).toBe(exp.cassa_sanitaria?.imponibile);
+    expect(data.healthFund?.employee).toBe(exp.cassa_sanitaria?.contributo_dipendente);
+    expect(data.totals.socialSecurity).toBe(exp.tot_tratt_previdenziali);
+    expect(data.totals.fundsAndHealth).toBe(exp.tot_tratt_fpc_ass_san);
+    expect(data.totals.deductions).toBe(exp.totale_trattenute);
+    expect(data.totals.earnings).toBe(exp.totale_competenze);
+    expect(data.totals.netPay).toBe(exp.netto_a_pagare);
+    expect(data.totals.netIncapacity).toBe(exp.netto_incapienza_mc);
+    if (data.ibanLast4 !== undefined) expect(data.ibanLast4).toMatch(/^[A-Z0-9]{4}$/); // none when nothing is paid out
+  });
+
+  it('every check passes on every month, chained', () => {
+    const sorted = [...parsed].sort((a, b) => a.period.localeCompare(b.period));
+    expect(sorted.length).toBe(files.length);
+    sorted.forEach((d, i) => {
+      const failed = runChecks(d, sorted[i - 1]).filter((r) => !r.ok);
+      expect(failed, `${d.period}: ${failed.map((f) => f.id + ' ' + f.message).join(' | ')}`).toEqual([]);
+    });
+  });
+});

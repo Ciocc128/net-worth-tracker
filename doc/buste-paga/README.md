@@ -871,6 +871,16 @@ negativi e quattro decimali); il generatore è deterministico (due esecuzioni, b
   importo spostato di 30 pt → `warning` «importo fuori colonna»; sezione fondo assente a marzo → `undefined`, nessun
   problema; IBAN ridotto alle ultime 4 cifre (nessuna stringa IBAN intera nell'output); suite privata verde sul Mac.
 
+**Esito BP2 (08/12/2026, per chi implementa BP3 e oltre).**
+
+- Il template legge i campi dal layout in `lib/payslips/templates/intesaSanpaoloLayout.ts` (copia del `fields` di `intesa-layout.json`, tenuta uguale da un test): righe per linea di base, importo assegnato alla colonna dal bordo destro più vicino (tolleranza 20 pt, D-BP3), fuori tolleranza `warning` «importo fuori colonna». Un foglio traslato in verticale si riallinea sull'etichetta `RETRIBUZIONE MENSILE`.
+- `detect` ha **sei** impronte (il § 6.5 ne elencava sei ma parlava di «un quinto»): 5 su 6 = 0,83 passa, 4 su 6 no. Il PDF sintetico non ha il codice fiscale aziendale, quindi sta a 5/6.
+- Le voci non mappate danno un `warning` «voce non classificata»; `resolveCategory(employerId, code, settings, mappa)` è pronta per la mappatura dell'utente (BP3/BP6). Il template, puro, usa solo la mappa di Intesa.
+- **Q9 e le trattenute di fondo**: sul cedolino reale di aprile `4CD6` (10 € in colonna trattenute) abbassa l'imponibile del mese. Q9 sottrae quindi le voci in colonna trattenute di categoria `pensionFund` o `healthFund`, e `4CD6` passa da `otherDeduction` (§ 8.2) a `pensionFund`; lo scenario sintetico di aprile è stato corretto di conseguenza. `4CLT` è `healthFund` come nel § 8.2 (lo scenario di marzo lo aveva `informative`).
+- `manualEntry`: `buildManualPayslip` deriva `totals.deductions`; con `runChecks(…, { manual: true })` Q1, Q2, Q3 e Q9 sono «non verificabili», mai rosse. L'ulteriore detrazione del mese è una voce `ULTD` in colonna competenze.
+- Le quadrature leggono `inpsRateRange` da `DEFAULT_INPS_RATE_RANGE` (9,0–9,5%): diventa un parametro d'anno con il motore (BP4).
+- Suite privata: i 9 cedolini reali coincidono con `expected/*.json` campo per campo e Q1–Q9 passano concatenate. A luglio (netto 0) il PDF reale non ha l'IBAN: `ibanLast4` resta `undefined`.
+
 ### BP3 · Persistenza, regole, backup
 
 - `lib/services/payslipService.ts`, query key e hook (`lib/hooks/usePayslips.ts`), esclusione dalla cache persistita,

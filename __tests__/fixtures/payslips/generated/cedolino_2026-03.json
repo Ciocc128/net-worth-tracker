@@ -51,7 +51,7 @@
   {
    "code": "4CLT",
    "description": "Long Term Care",
-   "category": "informative",
+   "category": "healthFund",
    "oneOff": false,
    "amount": -100,
    "column": "figurative"

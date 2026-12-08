@@ -51,7 +51,7 @@
   {
    "code": "4CD6",
    "description": "Fondo Protez.",
-   "category": "otherDeduction",
+   "category": "pensionFund",
    "oneOff": false,
    "amount": 10,
    "column": "deduction"
@@ -107,16 +107,16 @@
  },
  "fiscal": {
   "M": {
-   "taxable": 2220.25,
-   "grossTax": 510.66,
+   "taxable": 2210.25,
+   "grossTax": 508.36,
    "totalDeductions": 100,
-   "netTax": 410.66
+   "netTax": 408.36
   },
   "A": {
-   "taxable": 4490.5,
-   "grossTax": 1032.82,
+   "taxable": 4480.5,
+   "grossTax": 1030.52,
    "totalDeductions": 203.33,
-   "netTax": 829.49
+   "netTax": 827.19
   }
  },
  "surtaxes": {
@@ -145,10 +145,10 @@
  "totals": {
   "socialSecurity": 229.75,
   "fundsAndHealth": 50,
-  "fiscal": 465.66,
-  "deductions": 755.41,
+  "fiscal": 463.36,
+  "deductions": 753.11,
   "earnings": 2540,
-  "netPay": 1784.59,
+  "netPay": 1786.89,
   "netIncapacity": 0
  }
 }
