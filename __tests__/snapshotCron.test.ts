@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   verifyExpenseTotals: vi.fn(),
   refreshEcbRatesIfStale: vi.fn(),
   refreshMarketAnchorsIfStale: vi.fn(),
+  refreshHicpItalyIfStale: vi.fn(),
   evaluateActiveGoals: vi.fn(),
   captureBudgetHistory: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock('@/lib/services/hallOfFameService.server', () => ({ updateHallOfFame: mo
 vi.mock('@/lib/server/expenseTotals', () => ({ verifyExpenseTotals: mocks.verifyExpenseTotals }));
 vi.mock('@/lib/server/ecbRatesService', () => ({ refreshEcbRatesIfStale: mocks.refreshEcbRatesIfStale }));
 vi.mock('@/lib/server/marketAnchorsService', () => ({ refreshMarketAnchorsIfStale: mocks.refreshMarketAnchorsIfStale }));
+vi.mock('@/lib/server/hicpItalyService', () => ({ refreshHicpItalyIfStale: mocks.refreshHicpItalyIfStale }));
 vi.mock('@/lib/server/assistant/goalEvaluationService', () => ({ evaluateActiveGoals: mocks.evaluateActiveGoals }));
 vi.mock('@/lib/server/budgetHistoryService', () => ({ captureBudgetHistory: mocks.captureBudgetHistory }));
 
@@ -62,6 +64,7 @@ beforeEach(() => {
   mocks.verifyExpenseTotals.mockResolvedValue({ report: { changed: [], mismatched: [], missingYears: [] } });
   mocks.refreshEcbRatesIfStale.mockResolvedValue(undefined);
   mocks.refreshMarketAnchorsIfStale.mockResolvedValue(false);
+  mocks.refreshHicpItalyIfStale.mockResolvedValue(false);
   mocks.evaluateActiveGoals.mockResolvedValue({ skippedReason: 'no-goals' });
   mocks.captureBudgetHistory.mockResolvedValue({ captured: 2, skipped: 0, errors: 0 });
 });
@@ -75,6 +78,7 @@ describe('CS6 — the snapshot cron', () => {
       ['owner-1', 'cron'],
       ['owner-2', 'cron'],
     ]);
+    expect(mocks.refreshHicpItalyIfStale).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
