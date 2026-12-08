@@ -4,6 +4,7 @@ import { updateHallOfFame } from '@/lib/services/hallOfFameService.server';
 import { verifyExpenseTotals, type VerifyResult } from '@/lib/server/expenseTotals';
 import { refreshEcbRatesIfStale } from '@/lib/server/ecbRatesService';
 import { refreshMarketAnchorsIfStale } from '@/lib/server/marketAnchorsService';
+import { refreshHicpItalyIfStale } from '@/lib/server/hicpItalyService';
 import { evaluateActiveGoals } from '@/lib/server/assistant/goalEvaluationService';
 import { captureBudgetHistory } from '@/lib/server/budgetHistoryService';
 import { createPortfolioSnapshot } from '@/lib/server/portfolioSnapshot';
@@ -114,6 +115,11 @@ export async function GET(request: NextRequest) {
     // The Monte Carlo market's ECB anchors (Q3): €STR, AAA 10y, SPF.
     await run.phase('market-anchors', async () => {
       await refreshMarketAnchorsIfStale();
+    });
+
+    // HICP Italy, annual average (Buste paga, D-BP27): the RAL tile's real growth.
+    await run.phase('hicp-italy', async () => {
+      await refreshHicpItalyIfStale();
     });
 
     // The assistant's structured goals, re-evaluated every day after the snapshot of the month: what
