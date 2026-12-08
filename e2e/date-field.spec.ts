@@ -28,6 +28,8 @@ test('the expense date is typed in Italian and picked on the app calendar', asyn
 
   // D-CD1: a text field, not the browser's date input, showing today as gg/mm/aaaa.
   await expect(field).toHaveAttribute('type', 'text');
+  // The mouse face is a lazy chunk (D-CD6): its read-only placeholder hands over to the real field.
+  await expect(field).not.toHaveAttribute('readonly');
   await expect(field).toHaveValue(todayItalian());
 
   // A click opens the calendar under the field; the week starts on Monday (D-CD4).
