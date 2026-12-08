@@ -155,7 +155,8 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     const v = buildFiscalVerdict(model);
     expect(v.headline).toBe('A dicembre il conguaglio ti rimborserà circa 1385 €.');
     const text = v.sentence.map((s) => s.text).join('');
-    expect(text).toContain('soprattutto per le imposte del piano azionario');
+    expect(text).toContain('Soprattutto per le imposte del piano azionario');
+    expect(text).toContain('Stima sui cedolini fino a novembre 2026');
   });
 
   it('the payroll system overestimates the income: implied ≈ 36.100 (November: the further deduction reads 36.106,67) against 29.334 projected', () => {

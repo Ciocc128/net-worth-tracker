@@ -1,0 +1,395 @@
+'use client';
+
+/**
+ * The Anno fiscale tab (doc/buste-paga/README.md § 11.4, D-BP19): the verdict says what December will do, the Conguaglio tile
+ * (THE tile) shows why, in causes that add up to the saldo to the cent. From the person's side (D-BP21): «a tuo favore» in
+ * `--positive` with a «+», «da pagare» in the ink with a «−», never the red; every estimated figure carries «stima» or a
+ * dashed edge. Below `desktop:` the Conguaglio is the open tile and the rest are closed rows with their answer; Parametri is a
+ * closed row at every width.
+ */
+import { useMemo, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { PageRest } from '@/components/ui/page-rest';
+import { PageVerdict } from '@/components/ui/page-verdict';
+import { TILE_CELL_CLASS, TILE_ROW_CELL_CLASS, Tile } from '@/components/ui/tile';
+import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSections';
+import { eur, periodLabel } from '@/lib/payslips/payslipNarrative';
+import {
+  buildFiscalStrip,
+  buildFiscalVerdict,
+  describeIncomeGap,
+  formatFavour,
+  monthShort,
+  type FiscalYearModel,
+  type SettlementCause,
+} from '@/lib/payslips/summary/fiscalYear';
+import { cn } from '@/lib/utils';
+import { REST_CELL_CLASS } from '@/lib/utils/tabletComposition';
+import type { Payslip, PayslipSettings } from '@/types/payslip';
+import { PayslipParameters } from './PayslipParameters';
+
+const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const n2 = (n: number) => nf.format(n);
+const GRID = 'grid grid-cols-1 gap-3 desktop:grid-cols-12';
+
+const SECTIONS: readonly SectionSpec[] = [
+  { id: 'bustepaga-reddito', eyebrow: 'Reddito' },
+  { id: 'bustepaga-implicito', eyebrow: 'Reddito implicito contro proiezione' },
+  { id: 'bustepaga-marginale', eyebrow: 'Marginale' },
+  { id: 'bustepaga-addizionali', eyebrow: 'Addizionali dell’anno dopo' },
+  { id: 'bustepaga-parametri', eyebrow: 'Parametri' },
+];
+const ROWS_AT_DESKTOP = ['bustepaga-parametri'] as const;
+
+const Stima = () => <span className="ml-1.5 rounded border border-dashed border-muted-foreground px-1 align-[2px] text-[11px] font-medium text-muted-foreground">stima</span>;
+
+interface Props {
+  model: FiscalYearModel;
+  year: number;
+  payslips: readonly Payslip[];
+  settings: PayslipSettings | null | undefined;
+  uid: string;
+  isDemo: boolean;
+}
+
+export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props) {
+  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: SECTIONS, rowsAtDesktop: ROWS_AT_DESKTOP });
+  const verdict = useMemo(() => buildFiscalVerdict(model), [model]);
+  const strip = useMemo(() => buildFiscalStrip(model), [model]);
+  const [openResidence, setOpenResidence] = useState(0);
+
+  const askResidence = () => {
+    sections.reveal('bustepaga-parametri');
+    sections.collapse('bustepaga-parametri')?.onOpenChange(true);
+    setOpenResidence((n) => n + 1);
+  };
+
+  const notices: string[] = [];
+  if (model.status === 'ok') {
+    if (model.fallbackFrom !== undefined) notices.push(`Parametri ${year} non ancora verificati: uso quelli del ${model.fallbackFrom}.`);
+    if (model.projection.lowIncome) notices.push('Sotto i 20.000 € la stima lascia fuori il trattamento integrativo e la somma esente: il conguaglio può essere diverso.');
+    if (model.breakdown?.unexplained) notices.push(`La stima non spiega ${eur(Math.abs(model.breakdown.residual))} del conguaglio.`);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="pt-1">
+        <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" />
+      </div>
+
+      {strip.length > 0 && (
+        <ul aria-label="Le cifre del verdetto" className="m-0 grid max-w-[920px] list-none grid-cols-4 divide-x divide-border rounded-2xl border border-border bg-card p-0 max-md:grid-cols-2 max-md:divide-x-0">
+          {strip.map((cell, i) => (
+            <li key={cell.label} className={cn('px-4 py-3', i % 2 === 1 && 'max-md:border-l max-md:border-border', i >= 2 && 'max-md:border-t max-md:border-border')}>
+              <p className="text-[11px] text-muted-foreground">
+                {cell.label}
+                {cell.estimated && <Stima />}
+              </p>
+              <p className={cn('text-[20px] font-semibold tabular-nums max-md:text-[17px]', cell.favour && 'text-positive')}>
+                <span className={cell.estimated ? 'border-b border-dashed border-muted-foreground' : undefined}>{cell.value}</span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {notices.length > 0 && (
+        <ul aria-label="Avvisi sull’anno fiscale" className="m-0 max-w-[920px] list-none space-y-2 p-0">
+          {notices.map((text) => (
+            <li key={text} className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning px-3 py-2 text-[13px] text-warning-foreground">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {model.status === 'ok' && model.estimate && (
+        <div className={GRID}>
+          <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-8')}>
+            <CongaglioTile model={model} />
+          </div>
+          <PageRest sections={sections} className={REST_CELL_CLASS} />
+
+          <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
+            <Tile eyebrow="Reddito" aside={<Stima />} asideWhenClosed={describeGapShort(model)} collapse={sections.collapse('bustepaga-reddito')}>
+              <RedditoBody model={model} />
+            </Tile>
+          </div>
+          <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
+            <Tile eyebrow="Reddito implicito contro proiezione" aside="per mese" asideWhenClosed="per mese" collapse={sections.collapse('bustepaga-implicito')}>
+              <ImpliedChart model={model} />
+            </Tile>
+          </div>
+          <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
+            <Tile eyebrow="Marginale" aside="su 100 € in più" asideWhenClosed={`${n2(model.kept.kept)} su 100`} collapse={sections.collapse('bustepaga-marginale')}>
+              <MarginalBody model={model} />
+            </Tile>
+          </div>
+          <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12')}>
+            <Tile eyebrow="Addizionali dell’anno dopo" aside={model.surtaxes.status === 'ok' ? <Stima /> : undefined} asideWhenClosed={model.surtaxes.status === 'ok' ? 'rate stimate' : 'serve la residenza'} collapse={sections.collapse('bustepaga-addizionali')}>
+              <SurtaxBody model={model} year={year} onAskResidence={askResidence} />
+            </Tile>
+          </div>
+        </div>
+      )}
+
+      {model.status === 'ok' && !model.estimate && (
+        <p className="max-w-[920px] text-[14px] text-muted-foreground">Con il cedolino di dicembre non resta niente da stimare: il confronto fra stima e reale è nel verdetto.</p>
+      )}
+
+      {model.status === 'ok' && (
+        <div className={cn(TILE_ROW_CELL_CLASS)}>
+          <Tile
+            eyebrow="Parametri"
+            aside={`${year}`}
+            asideWhenClosed={model.fallbackFrom !== undefined ? `del ${model.fallbackFrom}` : model.userCorrected ? 'con correzioni tue' : 'verificati'}
+            collapse={sections.collapse('bustepaga-parametri')}
+          >
+            <PayslipParameters key={openResidence} uid={uid} year={year} settings={settings} employerId={model.projection.employerId} isDemo={isDemo} focusResidence={openResidence > 0} />
+          </Tile>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const describeGapShort = (model: Extract<FiscalYearModel, { status: 'ok' }>) =>
+  model.incomeGap === null ? 'proiettato' : model.incomeGap < -100 ? 'sovrastimato' : model.incomeGap > 100 ? 'sottostimato' : 'coincide';
+
+// ─────────────────────────────── Conguaglio ───────────────────────────────
+
+function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'ok' }> }) {
+  const { estimate, causes, comparison } = model;
+  if (!estimate) return null;
+  const maxAbs = Math.max(...causes.map((c) => Math.abs(c.favour)), Math.abs(estimate.december), 1);
+  const favourSaldo = -estimate.december;
+  return (
+    <Tile eyebrow="Conguaglio di dicembre" aside={<Stima />} className="w-full">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 text-[11.5px] text-muted-foreground max-md:hidden">
+        <span />
+        <span className="grid w-[260px] grid-cols-2">
+          <span className="pr-2 text-right">a tuo favore</span>
+          <span className="pl-2">da pagare</span>
+        </span>
+      </div>
+      <ul className="m-0 list-none p-0" data-testid="settlement-causes">
+        {causes.map((c) => (
+          <CauseRow key={c.id} cause={c} maxAbs={maxAbs} />
+        ))}
+        <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2 text-[16px] font-semibold" data-testid="settlement-saldo">
+          <span>
+            Saldo di dicembre <Stima />
+          </span>
+          <span className={cn('tabular-nums', favourSaldo > 0 && 'text-positive')}>{formatFavour(favourSaldo)}</span>
+        </li>
+      </ul>
+      <p className="mb-2 text-[12px] text-muted-foreground">+ a tuo favore, − da pagare. Il saldo comprende l’IRPEF ordinaria di dicembre.</p>
+      <div className="text-[13.5px]">
+        <Line label={`IRPEF dovuta sull’anno (${n2(estimate.due.grossTax)} − ${n2(estimate.due.employment)} − ${n2(estimate.due.further)})`} value={eur(estimate.due.net)} />
+        <Line label="Già sostenuta fino all’ultimo cedolino" value={eur(estimate.borne)} />
+        <Line label="Netto di dicembre (stipendio e tredicesima, meno trattenute, più il saldo)" value={eur(estimate.decemberNet)} estimated />
+      </div>
+      {comparison && (
+        <p className="mt-2 rounded-xl border border-border px-3 py-2 text-[13px]" data-testid="settlement-comparison">
+          Stima contro reale: avevo stimato {formatFavour(-comparison.estimate)}, a dicembre è stato {formatFavour(-comparison.actual)} (differenza {eur(Math.abs(comparison.difference))}).
+        </p>
+      )}
+    </Tile>
+  );
+}
+
+function CauseRow({ cause, maxAbs }: { cause: SettlementCause; maxAbs: number }) {
+  const width = `${(Math.abs(cause.favour) / maxAbs) * 100}%`;
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border py-2">
+      <div className="min-w-0">
+        <p className="text-[13.5px]">{cause.label}</p>
+        {cause.hint && <p className="text-[12px] text-muted-foreground">{cause.hint}</p>}
+      </div>
+      <div className="flex items-center gap-3">
+        <span className={cn('whitespace-nowrap text-right text-[13.5px] font-semibold tabular-nums', cause.favour > 0 && 'text-positive')}>{formatFavour(cause.favour)}</span>
+        <span className="grid h-3.5 w-[260px] grid-cols-2 max-md:hidden" aria-hidden="true">
+          <span className="flex justify-end border-r border-foreground">
+            {cause.favour > 0 && <span className="h-3.5 rounded-l bg-positive" style={{ width }} />}
+          </span>
+          <span>{cause.favour < 0 && <span className="block h-3.5 rounded-r bg-muted-foreground/60" style={{ width }} />}</span>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function Line({ label, value, estimated }: { label: string; value: string; estimated?: boolean }) {
+  return (
+    <div className="flex justify-between gap-3 border-b border-border py-1.5 last:border-b-0">
+      <span>{label}</span>
+      <span className={cn('whitespace-nowrap tabular-nums', estimated && 'border-b border-dashed border-muted-foreground')}>{value}</span>
+    </div>
+  );
+}
+
+// ─────────────────────────────── Reddito ───────────────────────────────
+
+function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok' }> }) {
+  const { projection } = model;
+  const gap = describeIncomeGap(model);
+  return (
+    <div className="text-[13.5px]">
+      <Line label="Reddito proiettato" value={eur(projection.R)} estimated />
+      <p className="py-1.5 text-[12.5px] text-muted-foreground">
+        Imponibile fino a {periodLabel(projection.lastPeriod)} {eur(projection.progressive)} + {projection.remaining} {projection.remaining === 1 ? 'mese' : 'mesi'} a {eur(projection.ordinary)} (media di {projection.window.map(monthShort).join(', ')}) + tredicesima netta {eur(projection.thirteenthNet)}.
+      </p>
+      {model.impliedNow !== null && <Line label="Reddito visto dal sistema paghe" value={`circa ${Math.round(model.impliedNow / 100) * 100}\u00a0€`} />}
+      {gap && <p className="mt-2 text-[14px]" data-testid="income-gap">{gap}</p>}
+    </div>
+  );
+}
+
+// ─────────────────────────────── Implicito contro proiezione ───────────────────────────────
+
+function ImpliedChart({ model }: { model: Extract<FiscalYearModel, { status: 'ok' }> }) {
+  const pts = model.implied;
+  const W = 800;
+  const H = 240;
+  const l = 48;
+  const r = W - 56;
+  const values = [...pts.flatMap((p) => [p.implied, p.projected]).filter((v): v is number => v !== null), ...model.thresholds];
+  const lo = Math.floor((Math.min(...values) - 1000) / 1000) * 1000;
+  const hi = Math.ceil((Math.max(...values) + 1000) / 1000) * 1000;
+  const y = (v: number) => 10 + (H - 36) * ((hi - v) / (hi - lo || 1));
+  const x = (i: number) => (pts.length === 1 ? (l + r) / 2 : l + ((r - l) * i) / (pts.length - 1));
+  const line = (pick: (p: (typeof pts)[number]) => number | null) =>
+    pts
+      .map((p, i) => ({ v: pick(p), i }))
+      .filter((q): q is { v: number; i: number } => q.v !== null)
+      .map((q) => `${x(q.i)},${y(q.v)}`)
+      .join(' ');
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Reddito implicito nelle detrazioni di ogni mese, contro il reddito proiettato con i cedolini fino a quel mese">
+        {model.thresholds.map((t) => (
+          <g key={t}>
+            <line x1={l} x2={r} y1={y(t)} y2={y(t)} stroke="var(--muted-foreground)" strokeDasharray="4 4" opacity={0.55} />
+            <text x={r + 6} y={y(t) + 4} fontSize={11} fill="var(--muted-foreground)">
+              {t / 1000}k
+            </text>
+          </g>
+        ))}
+        <polyline fill="none" stroke="var(--foreground)" strokeWidth={2.5} opacity={0.8} points={line((p) => p.implied)} />
+        <polyline fill="none" stroke="var(--chart-1)" strokeWidth={2.5} points={line((p) => p.projected)} />
+        {pts.map((p, i) => (
+          <text key={p.period} x={x(i)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--muted-foreground)">
+            {monthShort(p.period)}
+          </text>
+        ))}
+      </svg>
+      <ul className="m-0 mt-1 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[12px] text-muted-foreground">
+        <li className="flex items-center gap-1.5">
+          <span className="inline-block h-[3px] w-3.5 rounded" style={{ background: 'var(--chart-1)' }} aria-hidden="true" />
+          reddito proiettato coi cedolini fino a quel mese
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="inline-block h-[3px] w-3.5 rounded" style={{ background: 'var(--foreground)', opacity: 0.8 }} aria-hidden="true" />
+          reddito implicito nelle detrazioni del mese
+        </li>
+        <li>linee tratteggiate: le soglie delle detrazioni</li>
+      </ul>
+      {pts.some((p) => p.implied !== null && !p.consistent) && (
+        <p className="mt-1 text-[12px] text-muted-foreground">In alcuni mesi le due detrazioni non danno lo stesso reddito: il grafico usa quella dell’ulteriore detrazione.</p>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────── Marginale ───────────────────────────────
+
+function MarginalBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok' }> }) {
+  const { kept, curve } = model;
+  const W = 380;
+  const H = 150;
+  const R0 = curve[0]?.R ?? 20000;
+  const R1 = curve[curve.length - 1]?.R ?? 50000;
+  const hi = Math.ceil(Math.max(...curve.map((c) => c.kept), kept.kept) / 10) * 10 + 10;
+  const lo = Math.floor(Math.min(...curve.map((c) => c.kept), kept.kept) / 10) * 10 - 10;
+  const x = (R: number) => 8 + ((W - 16) * (R - R0)) / (R1 - R0 || 1);
+  const y = (v: number) => 8 + (H - 30) * ((hi - v) / (hi - lo || 1));
+  const d = curve.map((c, i) => `${i === 0 ? 'M' : 'L'}${x(c.R)},${y(c.kept)}`).join(' ');
+  const here = Math.min(Math.max(kept.R, R0), R1);
+  return (
+    <div className="text-[13.5px]">
+      <p className="text-[26px] font-semibold tabular-nums">{eur(kept.kept)}</p>
+      <p className="mb-1 text-[12.5px] text-muted-foreground">ti restano su 100 € lordi in più</p>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Quanto resta di 100 euro in più, per reddito da 20.000 a 50.000 euro">
+        <path d={d} fill="none" stroke="var(--chart-1)" strokeWidth={2.2} />
+        <circle cx={x(here)} cy={y(kept.kept)} r={5} fill="var(--foreground)" />
+        <text x={x(here)} y={y(kept.kept) - 10} textAnchor="middle" fontSize={11} fill="var(--foreground)">
+          oggi
+        </text>
+        {[20000, 30000, 40000, 50000].map((k) => (
+          <text key={k} x={x(k)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--muted-foreground)">
+            {k / 1000}k
+          </text>
+        ))}
+      </svg>
+      <Line label="Contributi" value={n2(kept.contributions)} />
+      <Line label="IRPEF lorda marginale" value={n2(kept.irpefGross)} />
+      <Line label="Detrazione art. 13 persa" value={n2(kept.employmentLost)} />
+      <Line label="Ulteriore detrazione persa" value={n2(kept.furtherLost)} />
+      <Line label="Addizionali" value={n2(kept.surtaxes)} />
+    </div>
+  );
+}
+
+// ─────────────────────────────── Addizionali ───────────────────────────────
+
+function SurtaxBody({ model, year, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; year: number; onAskResidence(): void }) {
+  const s = model.surtaxes;
+  if (s.status === 'noResidence') {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[13.5px]" data-testid="surtax-no-residence">
+        <p className="m-0">Indica la residenza al 1° gennaio {year}: le rate delle addizionali dell’anno dopo si stimano con le aliquote del tuo comune e della tua regione.</p>
+        <Button type="button" variant="outline" size="sm" onClick={onAskResidence}>
+          Indica la residenza
+        </Button>
+      </div>
+    );
+  }
+  const months = Array.from({ length: 12 }, (_, i) => `${year + 1}-${String(i + 1).padStart(2, '0')}`);
+  const amountAt = (period: string) =>
+    [...s.balanceInstallments, ...s.advanceInstallments].filter((r) => r.period === period).reduce((sum, r) => sum + Math.round(r.amount * 100), 0) / 100;
+  return (
+    <div className="text-[13.5px]" data-testid="surtax-plan">
+      <div className="mb-3 flex flex-wrap gap-x-8 gap-y-2">
+        <Fig label={`Regionale ${year}${model.residence ? ` · ${model.residence.region}` : ''}`} value={eur(s.regional)} />
+        <Fig label={`Comunale ${year}${model.residence ? ` · ${model.residence.municipality}` : ''}`} value={eur(s.municipal)} />
+        <Fig label={`Acconto comunale ${year + 1}`} value={eur(s.nextAdvance)} />
+      </div>
+      <ul className="m-0 grid list-none grid-cols-3 gap-1.5 p-0 sm:grid-cols-6 desktop:grid-cols-12">
+        {months.map((p) => {
+          const a = amountAt(p);
+          return (
+            <li key={p} className={cn('rounded-xl border border-border px-2 py-1.5 text-center', a === 0 && 'opacity-45')}>
+              <span className="block text-[11.5px] text-muted-foreground">{monthShort(p)} {year + 1}</span>
+              <span className="block font-semibold tabular-nums">{a === 0 ? '—' : n2(a)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-[12px] text-muted-foreground">
+        Saldo in {s.balanceInstallments.length} rate da gennaio, acconto in {s.advanceInstallments.length} rate da marzo.
+        {s.firstYear ? ` Primo anno di lavoro: nessun acconto trattenuto nel ${year}.` : ''}
+      </p>
+    </div>
+  );
+}
+
+const Fig = ({ label, value }: { label: string; value: string }) => (
+  <div>
+    <p className="text-[12.5px] text-muted-foreground">{label}</p>
+    <p className="text-[22px] font-semibold tabular-nums">
+      <span className="border-b border-dashed border-muted-foreground">{value}</span>
+    </p>
+  </div>
+);

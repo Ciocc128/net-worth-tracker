@@ -1,0 +1,268 @@
+'use client';
+
+/**
+ * «Parametri» of Anno fiscale (doc/buste-paga/README.md § 11.4, D-BP7, D-BP16): the tax year's numbers with the source of each
+ * one, the user's corrections told apart from the defaults, the residence at 1 January with the surtax rates, and the mapping
+ * of the payslip codes. Everything is written to `payslipSettings/{uid}`, never to Impostazioni (D-BP7).
+ */
+import { useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
+import { parseAmountInput } from '@/lib/payslips/intake/review';
+import { resolveYearParams } from '@/lib/payslips/summary/fiscalYear';
+import { useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
+import type { PayslipCategoryId, PayslipSettings, ResidenceYear, TaxBracket } from '@/types/payslip';
+
+const SOURCE_LABELS: Record<string, string> = {
+  irpefBrackets: 'Scaglioni IRPEF',
+  employment: 'Detrazione per lavoro dipendente',
+  further: 'Ulteriore detrazione',
+  mealVoucherExempt: 'Buoni pasto esenti',
+  municipalAdvanceRate: 'Acconto addizionale comunale',
+  installments: 'Rate delle addizionali',
+  checks: 'Controlli',
+};
+const labelOf = (path: string) => SOURCE_LABELS[path] ?? SOURCE_LABELS[path.split('.')[0]] ?? path;
+
+interface BracketDraft {
+  upTo: string;
+  rate: string;
+}
+interface ResidenceDraft {
+  region: string;
+  municipality: string;
+  regionalBrackets: BracketDraft[];
+  municipalRate: string;
+  threshold: string;
+}
+
+const EMPTY_DRAFT: ResidenceDraft = { region: '', municipality: '', regionalBrackets: [{ upTo: '', rate: '' }], municipalRate: '', threshold: '' };
+
+const toDraft = (r?: ResidenceYear): ResidenceDraft =>
+  r
+    ? {
+        region: r.region,
+        municipality: r.municipality,
+        regionalBrackets: r.regionalBrackets.map((b) => ({ upTo: b.upTo === null ? '' : String(b.upTo).replace('.', ','), rate: String(b.rate).replace('.', ',') })),
+        municipalRate: String(r.municipalRate).replace('.', ','),
+        threshold: r.municipalExemptionThreshold === undefined ? '' : String(r.municipalExemptionThreshold).replace('.', ','),
+      }
+    : EMPTY_DRAFT;
+
+/** Null when something is not a number (the form says which). */
+export function residenceFromDraft(d: ResidenceDraft): { value?: ResidenceYear; error?: string } {
+  if (!d.region.trim() || !d.municipality.trim()) return { error: 'Scrivi la regione e il comune di residenza al 1° gennaio.' };
+  const brackets: TaxBracket[] = [];
+  for (const b of d.regionalBrackets) {
+    const rate = parseAmountInput(b.rate);
+    if (rate === null || rate < 0 || rate > 100) return { error: 'Le aliquote regionali sono percentuali, per esempio 1,23.' };
+    const upTo = b.upTo.trim() === '' ? null : parseAmountInput(b.upTo);
+    if (b.upTo.trim() !== '' && (upTo === null || upTo <= 0)) return { error: 'Il limite di uno scaglione è un importo in euro, oppure vuoto per l’ultimo.' };
+    brackets.push({ upTo, rate });
+  }
+  if (brackets.length === 0) return { error: 'Serve almeno uno scaglione regionale.' };
+  const finite = brackets.slice(0, -1);
+  if (finite.some((b) => b.upTo === null) || brackets[brackets.length - 1].upTo !== null) {
+    return { error: 'L’ultimo scaglione non ha limite, gli altri sì.' };
+  }
+  const municipalRate = parseAmountInput(d.municipalRate);
+  if (municipalRate === null || municipalRate < 0 || municipalRate > 100) return { error: 'L’aliquota comunale è una percentuale, per esempio 0,8.' };
+  const threshold = d.threshold.trim() === '' ? undefined : parseAmountInput(d.threshold);
+  if (d.threshold.trim() !== '' && threshold === null) return { error: 'La soglia di esenzione è un importo in euro, oppure vuota.' };
+  return {
+    value: {
+      region: d.region.trim(),
+      municipality: d.municipality.trim(),
+      regionalBrackets: brackets,
+      municipalRate,
+      ...(threshold !== undefined && threshold !== null ? { municipalExemptionThreshold: threshold } : {}),
+    },
+  };
+}
+
+interface Props {
+  uid: string;
+  year: number;
+  settings: PayslipSettings | null | undefined;
+  employerId?: string;
+  isDemo: boolean;
+  /** The residence form starts open (the «Indica la residenza» button of the Addizionali tile). */
+  focusResidence?: boolean;
+}
+
+export function PayslipParameters({ uid, year, settings, employerId, isDemo, focusResidence }: Props) {
+  const update = useUpdatePayslipSettings(uid);
+  const { params, fallbackFrom, userCorrected } = resolveYearParams(year, settings ?? undefined);
+  const saved = settings?.residenceByYear?.[String(year)];
+  const [draft, setDraft] = useState<ResidenceDraft>(() => toDraft(saved));
+  const [error, setError] = useState<string | null>(null);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const mappings = employerId ? (settings?.codeMappings?.[employerId] ?? {}) : {};
+  const overrides = settings?.taxOverrides?.[String(year)];
+
+  const setBracket = (i: number, patch: Partial<BracketDraft>) =>
+    setDraft((d) => ({ ...d, regionalBrackets: d.regionalBrackets.map((b, k) => (k === i ? { ...b, ...patch } : b)) }));
+
+  const saveResidence = async () => {
+    const { value, error: message } = residenceFromDraft(draft);
+    if (!value) {
+      setError(message ?? 'Controlla i campi.');
+      return;
+    }
+    setError(null);
+    const residenceByYear = { ...(settings?.residenceByYear ?? {}) };
+    residenceByYear[String(year)] = value;
+    await update.mutateAsync({ residenceByYear });
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 2500);
+  };
+
+  const restoreDefaults = async () => {
+    const next = { ...(settings?.taxOverrides ?? {}) };
+    delete next[String(year)];
+    await update.mutateAsync({ taxOverrides: next });
+  };
+
+  const changeMapping = async (code: string, category: PayslipCategoryId) => {
+    if (!employerId) return;
+    const forEmployer = { ...(settings?.codeMappings?.[employerId] ?? {}) };
+    forEmployer[code] = { ...(mappings[code] ?? {}), category };
+    const codeMappings = { ...(settings?.codeMappings ?? {}) };
+    codeMappings[employerId] = forEmployer;
+    await update.mutateAsync({ codeMappings });
+  };
+
+  const sources = Object.entries(params.sources);
+
+  return (
+    <div className="space-y-6 text-[13.5px]" data-testid="payslip-parameters" id="payslip-residence">
+      <section aria-label={`Parametri ${year}`}>
+        <h4 className="mb-1 text-[13px] font-semibold">Parametri {year}</h4>
+        <p className="text-muted-foreground">
+          {fallbackFrom !== undefined
+            ? `Parametri ${year} non ancora verificati: uso quelli del ${fallbackFrom}.`
+            : `Verificati il ${params.verifiedOn.split('-').reverse().join('/')}, formule «${params.formulaSet}».`}{' '}
+          {userCorrected ? 'Alcuni valori sono stati corretti da te.' : 'Nessuna correzione tua.'}
+        </p>
+        {userCorrected && !isDemo && (
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void restoreDefaults()} disabled={update.isPending}>
+            Ripristina i valori di default
+          </Button>
+        )}
+        {overrides && (
+          <p className="mt-1 text-muted-foreground" data-testid="payslip-overrides">
+            Corretti da te: {Object.keys(overrides).map((k) => labelOf(k)).join(', ')}.
+          </p>
+        )}
+        <details className="mt-2">
+          <summary className="cursor-pointer underline-offset-2 hover:underline">Le fonti, voce per voce ({sources.length})</summary>
+          <ul className="mt-2 list-none space-y-1 p-0">
+            {sources.map(([path, source]) => {
+              const [url, note] = source.split(' — ');
+              return (
+                <li key={path} className="flex items-start justify-between gap-3 border-b border-border py-1 last:border-b-0">
+                  <span>
+                    {labelOf(path)} <span className="text-muted-foreground">· {path}{note ? ` · ${note}` : ''}</span>
+                  </span>
+                  <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 underline-offset-2 hover:underline">
+                    Normattiva <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      </section>
+
+      <section aria-label={`Residenza al 1° gennaio ${year}`}>
+        <h4 className="mb-1 text-[13px] font-semibold">Residenza al 1° gennaio {year}</h4>
+        <p className="mb-2 text-muted-foreground">Le addizionali dell’anno dopo si stimano con le aliquote che scrivi qui: nessuna aliquota è scritta nel codice.</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="res-region">Regione</Label>
+            <Input id="res-region" value={draft.region} onChange={(e) => setDraft({ ...draft, region: e.target.value })} autoFocus={focusResidence} />
+          </div>
+          <div>
+            <Label htmlFor="res-municipality">Comune</Label>
+            <Input id="res-municipality" value={draft.municipality} onChange={(e) => setDraft({ ...draft, municipality: e.target.value })} />
+          </div>
+        </div>
+        <p className="mb-1 mt-3 text-[12.5px] text-muted-foreground">Scaglioni dell’addizionale regionale (aliquota in %, limite in €; l’ultimo senza limite)</p>
+        {draft.regionalBrackets.map((b, i) => (
+          <div key={i} className="mb-2 flex items-end gap-2">
+            <div className="flex-1">
+              <Label htmlFor={`res-rate-${i}`}>Aliquota %</Label>
+              <Input id={`res-rate-${i}`} inputMode="decimal" value={b.rate} onChange={(e) => setBracket(i, { rate: e.target.value })} />
+            </div>
+            <div className="flex-1">
+              <Label htmlFor={`res-upto-${i}`}>Fino a €</Label>
+              <Input id={`res-upto-${i}`} inputMode="decimal" value={b.upTo} placeholder="senza limite" onChange={(e) => setBracket(i, { upTo: e.target.value })} />
+            </div>
+            {draft.regionalBrackets.length > 1 && (
+              <Button type="button" variant="outline" size="sm" aria-label={`Togli lo scaglione ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, regionalBrackets: d.regionalBrackets.filter((_, k) => k !== i) }))}>
+                Togli
+              </Button>
+            )}
+          </div>
+        ))}
+        <Button type="button" variant="outline" size="sm" onClick={() => setDraft((d) => ({ ...d, regionalBrackets: [...d.regionalBrackets, { upTo: '', rate: '' }] }))}>
+          Aggiungi uno scaglione
+        </Button>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="res-municipal">Aliquota comunale %</Label>
+            <Input id="res-municipal" inputMode="decimal" value={draft.municipalRate} onChange={(e) => setDraft({ ...draft, municipalRate: e.target.value })} />
+          </div>
+          <div>
+            <Label htmlFor="res-threshold">Soglia di esenzione comunale €</Label>
+            <Input id="res-threshold" inputMode="decimal" value={draft.threshold} placeholder="nessuna" onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="mt-2 text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="mt-3 flex items-center gap-3">
+          <Button type="button" variant="outline" disabled={isDemo || update.isPending} onClick={() => void saveResidence()}>
+            Salva la residenza
+          </Button>
+          <span role="status" className="text-muted-foreground">
+            {savedFlash ? 'Salvata' : ''}
+          </span>
+        </div>
+      </section>
+
+      <section aria-label="Mappatura dei codici">
+        <h4 className="mb-1 text-[13px] font-semibold">Codici delle voci</h4>
+        {Object.keys(mappings).length === 0 ? (
+          <p className="text-muted-foreground">Nessun codice è stato classificato da te: quelli del modello Intesa si applicano da soli.</p>
+        ) : (
+          <ul className="m-0 list-none space-y-1 p-0">
+            {Object.entries(mappings).map(([code, m]) => (
+              <li key={code} className="flex items-center justify-between gap-3 border-b border-border py-1 last:border-b-0">
+                <span className="tabular-nums">{code}</span>
+                <select
+                  aria-label={`Categoria del codice ${code}`}
+                  value={m.category}
+                  disabled={isDemo || update.isPending}
+                  onChange={(e) => void changeMapping(code, e.target.value as PayslipCategoryId)}
+                  className="h-9 rounded-md border border-input bg-background px-2 text-[13px]"
+                >
+                  {Object.entries(PAYSLIP_CATEGORIES).map(([id, def]) => (
+                    <option key={id} value={id}>
+                      {def.label}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

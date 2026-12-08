@@ -985,6 +985,8 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
   sugli stessi dati; senza residenza compare l'avviso; scrivere una residenza fa comparire le rate. `perf:budget`,
   `mobile:census`/`mobile:budget` per la pagina (Mac), giudizio visivo a 1440 e 390.
 
+**Esito BP7 (08/12/2026).** Guida: `doc/guide/buste-paga.md` § BP7. Fatto: scheda Anno fiscale (verdetto, striscia, Conguaglio con le cause che sommano al saldo, Reddito, Implicito contro proiezione, Marginale, Addizionali con le rate, riga Parametri con residenza, fonti, correzioni da ripristinare e mappatura dei codici), «Dove va il lordo» (Sankey e barra a quote), Cascata, Cumulati con «Da sempre», Aliquote, Netto «Incassato · Ordinario», Benefit, Straordinari, La RAL negli anni; funzioni pure con 27 Vitest a cifre fatte a mano; e2e `e2e/buste-paga.anno-fiscale.spec.ts` verde nel cloud. **Non fatto**: la scrittura di `hicp-italy` nel cron serale (PA6: la chiave non è verificata, la RAL legge il documento e dice «non ancora pubblicata» se manca); l'editor delle correzioni numeriche di `taxOverrides`. Resta alla Mac: `perf:build`/`perf:budget` con la voce della pagina (`perf/budget.json`), `mobile:census`/`mobile:budget` (voce in `perf/mobile-budget.json`: `mobileSurfaces.test.ts` è rosso finché manca), giudizio visivo a 1440 e 390 nei due temi, e la composizione tablet (la pagina usa la griglia semplice, non lo «stage» in orizzontale).
+
 ### BP8 · Rielaborazione
 
 - «Rielabora» quando `parser` salvato ≠ `parserTag` corrente: rilegge il PDF, mostra le differenze campo per campo,
@@ -1020,5 +1022,5 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
 | PA2 | Parametri 2027 sul nuovo testo unico (D.Lgs. 117/2026): articoli e formule; `formulaSet` nuovo se cambiano | Ricerca di gennaio 2027 |
 | PA3 | Cedolino di dicembre: tredicesima, righe C, conteggio dei mesi per la tredicesima | BP9 |
 | PA4 | ~~Layout e parole della pagina~~ chiuso da D-BP17…D-BP21 | BP5 (08/12/2026) |
-| PA6 | Chiave della serie HICP Italia nell'API BCE e scrittura in `ecb-rate-cache` (D-BP27) | BP7 |
+| PA6 | Chiave della serie HICP Italia nell'API BCE e scrittura in `ecb-rate-cache/hicp-italy` (D-BP27). BP7 ha fatto la lettura e la tile; la scrittura del cron aspetta la chiave. Il 08/12/2026: dal cloud la BCE risponde 503; dal Mac `ICP/M.IT.N.000000.4.AVR` e `ICP/A.IT.N.000000.4.ANR` rispondono 404 (serie inesistenti), `ICP/M.IT.N.000000.4.ANR` (variazione annua mensile, da mediare sull'anno) ha risposto 503 senza conferma | Un thread con la BCE raggiungibile |
 | PA5 | Contributo del dipendente al fondo: `voluntary` o una natura nuova in Previdenza | Spec dell'integrazione Previdenza |

@@ -13,7 +13,7 @@
 import type { Payslip, PayslipSettings, ResidenceYear, TaxYearParams } from '@/types/payslip';
 import type { PageVerdictModel } from '@/lib/utils/narrative';
 import { toCents } from '../italianNumber';
-import { eur, MONTH_NAMES } from '../payslipNarrative';
+import { eur, MONTH_NAMES, periodLabel } from '../payslipNarrative';
 import { impliedIncome } from '../tax/impliedIncome';
 import { keptPer100, marginalCurve, type KeptPer100 } from '../tax/marginalRate';
 import { resolveTaxYear } from '../tax/params';
@@ -176,7 +176,10 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
     residence,
     kept,
     curve,
-    thresholds: [params.further.from, params.further.fullUpTo, params.employment.bonus.to, params.further.zeroAt].filter(
+    thresholds: [params.further.from, params.irpefBrackets[0]?.upTo ?? params.further.from, params.further.fullUpTo, params.employment.bonus.to, params.further.zeroAt]
+      .filter((v): v is number => v !== null)
+      .sort((a, b) => a - b)
+      .filter(
       (v, i, all) => all.indexOf(v) === i,
     ),
   };
@@ -241,14 +244,14 @@ export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
   const approx = wholeEuro(round5(saldo));
   const main = mainCause(causes);
   const sameDirection = main && Math.sign(main.engine) === Math.sign(saldo) && Math.abs(main.engine) >= 1;
-  const reason = sameDirection ? `, soprattutto per ${CAUSE_TEXT[main.id as keyof typeof CAUSE_TEXT].main}` : '';
+  const why = sameDirection
+    ? `Soprattutto per ${CAUSE_TEXT[main.id as keyof typeof CAUSE_TEXT].main}.`
+    : 'Nessuna causa pesa più delle altre.';
   return {
     headline: `A dicembre il conguaglio ti ${verb} circa ${approx}.`,
     tone: 'neutral',
     sentence: [
-      { text: `A dicembre il conguaglio ti ${verb} circa ` },
-      { text: approx, mono: true },
-      { text: `${reason}.`, binding: true },
+      { text: `${why} Stima sui cedolini fino a ${periodLabel(model.projection.lastPeriod)}, con i parametri ${model.params.year} verificati il ${model.params.verifiedOn.split('-').reverse().join('/')}.`, binding: true },
     ],
   };
 }
