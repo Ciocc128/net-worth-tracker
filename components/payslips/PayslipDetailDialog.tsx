@@ -1,0 +1,187 @@
+'use client';
+
+/**
+ * A saved payslip (doc/buste-paga/README.md § 11.3: a row of the Esploso opens it): the same quadrature and fields as the
+ * review window, read-only, with «Apri PDF» (the file is read only now, D-BP6), «Modifica» and «Elimina» (two clicks, in
+ * the footer). A month with a supplementary payslip lists both.
+ */
+import { useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
+import { ResponsiveModal } from '@/components/ui/responsive-modal';
+import { useDeletePayslip, useUpdatePayslip, useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
+import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
+import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
+import { applyFieldEdit, classifyCode, findPrevious, recomputeChecks } from '@/lib/payslips/intake/review';
+import { periodLabel } from '@/lib/payslips/payslipNarrative';
+import { getPayslipFile } from '@/lib/services/payslipService';
+import { describeWriteError } from '@/lib/utils/dialogNarrative';
+import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
+import { PayslipFieldsPanel } from './PayslipFieldsPanel';
+
+interface PayslipDetailDialogProps {
+  open: boolean;
+  /** The payslips of the month (more than one with a supplementary one). */
+  payslips: readonly Payslip[];
+  saved: readonly Payslip[];
+  settings: PayslipSettings | null | undefined;
+  uid: string;
+  isDemo: boolean;
+  onClose(): void;
+  onExitComplete?(): void;
+}
+
+function DeleteButton({ onConfirm, disabled }: { onConfirm(): Promise<unknown>; disabled: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const { armed, onClick, onBlur } = useArmedDelete(ref, onConfirm);
+  return (
+    <Button ref={ref} type="button" variant="outline" disabled={disabled} onClick={onClick} onBlur={onBlur} className={armed ? 'border-destructive text-destructive' : undefined}>
+      {armed ? 'Conferma: elimina' : 'Elimina'}
+    </Button>
+  );
+}
+
+export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDemo, onClose, onExitComplete }: PayslipDetailDialogProps) {
+  const [index, setIndex] = useState(0);
+  const base = payslips[Math.min(index, payslips.length - 1)];
+  const [edited, setEdited] = useState<Payslip | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [classified, setClassified] = useState<Record<string, PayslipCategoryId>>({});
+  const settingsMutation = useUpdatePayslipSettings(uid);
+  const updateMutation = useUpdatePayslip(uid);
+  const deleteMutation = useDeletePayslip(uid);
+
+  const editing = edited !== null;
+  const shown = edited ?? base;
+  const previous = useMemo(() => (shown ? findPrevious(saved, shown.employerId, shown.period) : undefined), [saved, shown]);
+  const checks = useMemo(() => (edited ? recomputeChecks(edited, previous, edited.parser === 'manual') : (base?.checks ?? [])), [edited, previous, base]);
+
+  if (!base) return null;
+
+  const openPdf = async () => {
+    if (!base.fileId) return;
+    setBusy(true);
+    // The window opens on the click, before the read: a pop-up opened after an await is blocked.
+    const win = window.open('', '_blank');
+    try {
+      const file = await getPayslipFile(base.fileId);
+      if (!file) throw new Error('missing');
+      const blob = new Blob([file.bytes.toUint8Array() as BlobPart], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      if (win) win.location.href = url;
+      else window.open(url, '_blank');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      win?.close();
+      setError(describeWriteError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async () => {
+    if (!edited) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { id, userId: _u, createdAt: _c, updatedAt: _t, ...patch } = edited;
+      void _u; void _c; void _t;
+      await updateMutation.mutateAsync({ id, patch: { ...patch, checks } });
+      const codes = Object.entries(classified);
+      if (codes.length > 0) {
+        const existing = settings?.codeMappings ?? {};
+        await settingsMutation.mutateAsync({
+          codeMappings: {
+            ...existing,
+            [edited.employerId]: {
+              ...(existing[edited.employerId] ?? {}),
+              ...Object.fromEntries(codes.map(([code, category]) => [code, { category, oneOff: PAYSLIP_CATEGORIES[category].oneOff }])),
+            },
+          },
+        });
+        setClassified({});
+      }
+      toast.success('Modifiche salvate');
+      setEdited(null);
+    } catch (e) {
+      console.error('Error updating payslip:', e);
+      setError(describeWriteError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    try {
+      await deleteMutation.mutateAsync(base.id);
+      toast.success(`Cedolino di ${periodLabel(base.period)} eliminato`);
+      onClose();
+    } catch (e) {
+      console.error('Error deleting payslip:', e);
+      setError(describeWriteError(e));
+    }
+  };
+
+  const reading = error
+    ? { narrative: [{ text: error }], tone: 'negative' as const }
+    : editing
+      ? 'Correggi i campi: ogni modifica porta il segno «corretto a mano» e conserva il valore letto.'
+      : `Salvato con ${base.parser === 'manual' ? 'inserimento a mano' : `il modello ${base.parser.split('@')[0]}`}. Le cifre mostrate sono quelle del cedolino.`;
+
+  return (
+    <ResponsiveModal
+      open={open}
+      onClose={onClose}
+      onExitComplete={onExitComplete}
+      eyebrow={payslips.length > 1 ? `Cedolino · ${index + 1} di ${payslips.length}` : 'Cedolino'}
+      title={`Cedolino di ${periodLabel(base.period)}`}
+      reading={reading}
+      width="lg"
+      footer={
+        <>
+          {!editing && <DeleteButton onConfirm={remove} disabled={isDemo || busy} />}
+          {!editing && base.fileId && (
+            <Button type="button" variant="outline" onClick={openPdf} disabled={busy}>
+              Apri PDF
+            </Button>
+          )}
+          {editing ? (
+            <>
+              <Button type="button" variant="outline" onClick={() => setEdited(null)} disabled={busy}>
+                Annulla modifiche
+              </Button>
+              <Button type="button" onClick={save} disabled={busy || isDemo}>
+                Salva modifiche
+              </Button>
+            </>
+          ) : (
+            <Button type="button" variant="outline" onClick={() => setEdited(base)} disabled={isDemo}>
+              Modifica
+            </Button>
+          )}
+        </>
+      }
+    >
+      {payslips.length > 1 && (
+        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Cedolini del mese">
+          {payslips.map((p, i) => (
+            <Chip key={p.id} label={`Cedolino ${p.sequence}`} active={i === index} onClick={() => { setIndex(i); setEdited(null); }} />
+          ))}
+        </div>
+      )}
+      <PayslipFieldsPanel
+        draft={shown}
+        checks={checks}
+        editable={editing}
+        onEdit={(path, value) => setEdited((d) => (d ? (applyFieldEdit(d, path, value) as Payslip) : d))}
+        onClassify={(code: string, category: PayslipCategoryId) => {
+          // Classifying a code opens the edit: the lines of THIS payslip change, the mapping is written on save.
+          setClassified((c) => ({ ...c, [code]: category }));
+          setEdited((d) => classifyCode(d ?? base, code, category, PAYSLIP_CATEGORIES[category].oneOff) as Payslip);
+        }}
+      />
+    </ResponsiveModal>
+  );
+}

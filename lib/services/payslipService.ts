@@ -135,6 +135,13 @@ export async function findDuplicates(
   };
 }
 
+/** The payslip saved from this very file, if any (the first thing checked on an upload: «già caricato»). */
+export async function findPayslipByHash(uid: string, hash: string): Promise<Payslip | undefined> {
+  const snap = await getDocs(query(collection(db, PAYSLIPS_COLLECTION), where('userId', '==', uid), where('fileHash', '==', hash)));
+  const hit = snap.docs[0];
+  return hit ? toPayslip(hit.id, hit.data()) : undefined;
+}
+
 export async function getPayslipSettings(uid: string): Promise<PayslipSettings | null> {
   const snap = await getDoc(doc(db, PAYSLIP_SETTINGS_COLLECTION, uid));
   return snap.exists() ? (snap.data() as PayslipSettings) : null;

@@ -43,10 +43,13 @@ export function useSavePayslip(uid: string) {
   return useMutation({
     mutationFn: ({ draft, upload, employer }: { draft: PayslipDraft; upload?: PayslipUpload; employer?: NewEmployer }) =>
       savePayslip(uid, draft, upload, employer),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) });
-    },
+    // Awaited: the next file of an upload batch is checked against the payslips saved so far (Q6, Q8), so the list
+    // must be fresh when `mutateAsync` resolves.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
+      ]),
   });
 }
 
