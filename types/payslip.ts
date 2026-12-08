@@ -176,8 +176,47 @@ export interface PayslipFile {
   createdAt: Date;
 }
 
-/** Numbers of one tax year (§ 9.1). Defined with the engine in BP4; here only so `PayslipSettings` can name it. */
-export type TaxYearNumbers = Record<string, unknown>;
+/** A progressive bracket: `upTo` null = no upper bound; `rate` in percent. */
+export interface TaxBracket {
+  upTo: number | null;
+  rate: number;
+}
+
+/** Numbers of one tax year (doc/buste-paga/README.md § 9.1). The formulas that read them live in code (`formulaSet`). */
+export interface TaxYearNumbers {
+  irpefBrackets: TaxBracket[];
+  /** TUIR art. 13 c. 1 and c. 1.1. */
+  employment: {
+    base15k: number;
+    floor: number;
+    floorFixedTerm: number;
+    mid: { base: number; extra: number; top: number; span: number };
+    high: { base: number; top: number; span: number };
+    bonus: { amount: number; from: number; to: number };
+  };
+  /** L. 207/2024 art. 1 c. 6. `from` is exclusive: at or below it nothing is due. */
+  further: { full: number; from: number; fullUpTo: number; zeroAt: number; prorated: boolean };
+  mealVoucherExempt: { electronic: number; paper: number };
+  municipalAdvanceRate: number;
+  installments: { balanceMax: number; advanceMax: number; advanceFromMonth: number };
+  checks: { inpsRateRange: [number, number] };
+}
+
+export type TaxFormulaSet = 'tuir-2025';
+
+export interface TaxYearParams extends TaxYearNumbers {
+  year: number;
+  /** The formulas of § 9.2; a new law is a new set, never an edited one. */
+  formulaSet: TaxFormulaSet;
+  verifiedOn: string;
+  /** Field path → source (Normattiva URN with `!vig`). Arrays are one path (e.g. `irpefBrackets`). */
+  sources: Record<string, string>;
+}
+
+type DeepPartial<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
+
+/** What the user typed for a year (D-BP7): any subset, field by field; an array is replaced whole. */
+export type TaxYearOverrides = DeepPartial<TaxYearNumbers>;
 
 /** `payslipSettings/{uid}` (D-BP7): where the feature keeps what Impostazioni does not. */
 export interface PayslipSettings {
@@ -185,7 +224,7 @@ export interface PayslipSettings {
   employers: { id: string; name: string; taxCode?: string; templateId?: string }[];
   codeMappings: Record<string /* employerId */, Record<string /* code */, { category: PayslipCategoryId; oneOff?: boolean }>>;
   residenceByYear: Record<string /* 'YYYY' */, ResidenceYear>;
-  taxOverrides?: Record<string /* 'YYYY' */, Partial<TaxYearNumbers>>; // D-BP7: only what the user typed
+  taxOverrides?: Record<string /* 'YYYY' */, TaxYearOverrides>; // D-BP7: only what the user typed
   expectedLines?: Record<string /* employerId */, { code: string; months?: number[] }[]>; // RF-27
 }
 

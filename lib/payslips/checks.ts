@@ -8,13 +8,16 @@
 import type { CheckId, CheckResult, PayslipData } from '@/types/payslip';
 import { PAYSLIP_CATEGORIES } from './categories';
 import { toCents } from './italianNumber';
+import { resolveTaxYear } from './tax/params';
 import { checkMessages, MONTH_NAMES, type CheckFacts } from './payslipNarrative';
 
 const TOL = 2; // cents
 const Q9_TOL = 100; // cents, ±1 €
 
-/** § 7 Q7; becomes a tax-year parameter (`checks.inpsRateRange`) with the engine of BP4. */
-export const DEFAULT_INPS_RATE_RANGE: [number, number] = [0.09, 0.095];
+/** § 7 Q7: the range of the payslip's year (`checks.inpsRateRange`, § 9.1), unless the caller passes one. */
+export function inpsRateRangeFor(period: string): [number, number] {
+  return resolveTaxYear(Number(period.slice(0, 4))).params.checks.inpsRateRange;
+}
 
 export interface RunChecksOptions {
   /** A manual entry has no lines: Q1–Q3 cannot be verified. */
@@ -108,7 +111,7 @@ export function runChecks(current: PayslipData, previous?: PayslipData, options:
 
   // Q7 — INPS rate
   const im = current.inps.M;
-  const [lo, hi] = options.inpsRateRange ?? DEFAULT_INPS_RATE_RANGE;
+  const [lo, hi] = options.inpsRateRange ?? inpsRateRangeFor(current.period);
   if (!im || im.taxable <= 0) out.push(unverifiable('Q7'));
   else {
     const rate = im.contributions / im.taxable;
