@@ -95,8 +95,10 @@ describe('synthetic scenarios: consistent with Q1–Q9 by construction (checked 
     expect(toCents(d.totals.earnings) - toCents(d.totals.deductions)).toBe(toCents(d.totals.netPay) - toCents(d.totals.netIncapacity));
     // Q4: gross − deductions = net, month and year to date.
     for (const r of ['M', 'A'] as const) expect(toCents(d.fiscal[r]!.grossTax) - toCents(d.fiscal[r]!.totalDeductions)).toBe(toCents(d.fiscal[r]!.netTax));
-    // Q9: month taxable = salary − INPS − the employee's health fund.
-    expect(toCents(d.fiscal.M!.taxable)).toBe(toCents(2500) - toCents(d.inps.M!.contributions) - toCents(d.healthFund?.employee ?? 0));
+    // Q9: month taxable = salary − INPS − the employee's health fund − a fund contribution withheld on a line (April:
+    // 2.500,00 − 229,75 − 50,00 − 10,00 = 2.210,25, as the real April payslip does with 4CD6).
+    const fundLine = d.lines.filter((l) => l.column === 'deduction' && l.category === 'pensionFund').reduce((n, l) => n + toCents(l.amount ?? 0), 0);
+    expect(toCents(d.fiscal.M!.taxable)).toBe(toCents(2500) - toCents(d.inps.M!.contributions) - toCents(d.healthFund?.employee ?? 0) - fundLine);
     // INPS rate inside 9,0–9,5% (Q7).
     const rate = d.inps.M!.contributions / d.inps.M!.taxable;
     expect(rate).toBeGreaterThan(0.09);

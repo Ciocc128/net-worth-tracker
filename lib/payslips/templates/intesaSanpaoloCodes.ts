@@ -1,0 +1,20 @@
+/** Initial code map of the Intesa Sanpaolo payslip (doc/buste-paga/README.md § 8.2). The user's mapping wins over it. */
+import type { CodeMapping } from '../categories';
+
+export const INTESA_CODES: Record<string, CodeMapping> = {
+  '0RLM': { category: 'baseSalary' }, // Retribuzione Effettiva
+  '/4W7': { category: 'furtherDeduction' }, // Ult.detraz
+  '2500': { category: 'mealVouchers' }, // Tickets Consegnati (quantity only)
+  '2501': { category: 'mealVouchers' },
+  '4PA0': { category: 'taxableBenefit' }, // Premio pol.inf.extra prof
+  '4CLT': { category: 'healthFund' }, // Long Term Care
+  '4CD6': { category: 'pensionFund' }, // Fondo Protez. c/dipend.: an employee contribution, deducted from the taxable (the real April payslip)
+  '4110': { category: 'overtimeBank' }, // Straord Vers In Banca Ore
+  '91D4': { category: 'informative' }, // Progr. Ctr. FPC esenti
+  '91D6': { category: 'informative' }, // Progr.Ctr.Cas.San.esenti
+  '9PA2': { category: 'informative' }, // % FPC Az su Imp TFR
+  '9260': { category: 'equityPlanTax' }, // Tratt. Imposte Lecoip MP
+  '923D': { category: 'equityPlanTaxable' }, // Assog. Lecoip MP
+  '9252': { category: 'equityPlanExempt' }, // Quota Free Share Esente
+  '9564': { category: 'informative' }, // Rett. incap. mese prec.
+};

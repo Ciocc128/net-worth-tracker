@@ -8,7 +8,8 @@
  *   Q3  earnings − deductions = netPay − netIncapacity
  *   Q4  gross tax − deductions = net tax (monthly row and year-to-date row)
  *   Q6  year-to-date = previous + month (+ the equity plan's tax on the gross tax, + its taxable on the taxable)
- *   Q9  month taxable = salary − INPS − the employee's health fund (the plan's taxable stays out of the month's row)
+ *   Q9  month taxable = salary − INPS − the employee's health fund − an employee fund contribution withheld on a line (4CD6)
+ *       (the plan's taxable stays out of the month's row)
  *
  * Hand-worked reference for March (see scenarios.test.ts): INPS 9,19% of 2.500,00 = 229,75; taxable 2.500,00 − 229,75
  * = 2.270,25 (no health fund in the first month); gross 23% = 522,16 (522,1575 rounded); employment deduction 31/30 of
@@ -71,8 +72,8 @@ function plans(): MonthPlan[] {
       fundEmployer: month === 3 ? 0 : 125,
       extraLines: [],
     };
-    if (month === 3) p.extraLines.push(line('4CLT', 'Long Term Care', 'informative', { amount: -100, column: 'figurative' }));
-    if (month === 4) p.extraLines.push(line('4CD6', 'Fondo Protez.', 'otherDeduction', { amount: 10, column: 'deduction' }));
+    if (month === 3) p.extraLines.push(line('4CLT', 'Long Term Care', 'healthFund', { amount: -100, column: 'figurative' }));
+    if (month === 4) p.extraLines.push(line('4CD6', 'Fondo Protez.', 'pensionFund', { amount: 10, column: 'deduction' }));
     if (month === 7) {
       p.equityTax = 2500;
       p.equityTaxable = 5000;
@@ -105,7 +106,9 @@ export function buildScenarios(): PayslipScenario[] {
 
     // --- month figures, in cents ---
     const inpsM = Math.round((c(salary) * 919) / 10000); // 9,19%
-    const taxableM = c(salary) - inpsM - c(p.healthEmployee);
+    // an employee contribution to a fund withheld in the deduction column (4CD6) comes off the taxable too
+    const fundDeduction = p.extraLines.filter((l) => l.column === 'deduction' && l.category === 'pensionFund').reduce((n, l) => n + c(l.amount ?? 0), 0);
+    const taxableM = c(salary) - inpsM - c(p.healthEmployee) - fundDeduction;
     const grossM = Math.round((taxableM * 23) / 100);
     const employmentM = Math.round((10000 * days) / 30);
     const netTaxM = grossM - employmentM;
