@@ -24,6 +24,7 @@ vi.mock('@/lib/services/hallOfFameService.server', () => ({ updateHallOfFame: mo
 vi.mock('@/lib/server/expenseTotals', () => ({ verifyExpenseTotals: mocks.verifyExpenseTotals }));
 vi.mock('@/lib/server/ecbRatesService', () => ({ refreshEcbRatesIfStale: mocks.refreshEcbRatesIfStale }));
 vi.mock('@/lib/server/marketAnchorsService', () => ({ refreshMarketAnchorsIfStale: mocks.refreshMarketAnchorsIfStale }));
+vi.mock('@/lib/server/hicpItalyService', () => ({ refreshHicpItalyIfStale: vi.fn(async () => false) }));
 vi.mock('@/lib/server/assistant/goalEvaluationService', () => ({ evaluateActiveGoals: mocks.evaluateActiveGoals }));
 vi.mock('@/lib/server/budgetHistoryService', () => ({ captureBudgetHistory: mocks.captureBudgetHistory }));
 
