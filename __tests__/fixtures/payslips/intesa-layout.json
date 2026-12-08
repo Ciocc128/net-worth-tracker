@@ -1,0 +1,1505 @@
+{
+ "source": "intesa-sanpaolo",
+ "note": "Skeleton of the layout: labels and boxes only. No amount, no header value (doc/buste-paga/README.md D-BP0).",
+ "page": {
+  "width": 595,
+  "height": 842
+ },
+ "font": {
+  "name": "Courier",
+  "size": 8,
+  "charWidth": 4.8
+ },
+ "labels": [
+  {
+   "str": "INTESA SANPAOLO SpA",
+   "x": 13.9,
+   "y": 812.9
+  },
+  {
+   "str": "Sede",
+   "x": 268.3,
+   "y": 812.9
+  },
+  {
+   "str": "Legale",
+   "x": 292.3,
+   "y": 812.9
+  },
+  {
+   "str": "PAG",
+   "x": 570.7,
+   "y": 812.9
+  },
+  {
+   "str": "Codice Fiscale",
+   "x": 13.9,
+   "y": 805.1
+  },
+  {
+   "str": "CODICE FISCALE",
+   "x": 13.9,
+   "y": 789.5
+  },
+  {
+   "str": "POS.INPS",
+   "x": 95.4,
+   "y": 789.5
+  },
+  {
+   "str": "DATA",
+   "x": 172.3,
+   "y": 789.5
+  },
+  {
+   "str": "ASS.SOC",
+   "x": 196.3,
+   "y": 789.5
+  },
+  {
+   "str": "DATA ASS.GR.",
+   "x": 234.7,
+   "y": 789.5
+  },
+  {
+   "str": "DATA",
+   "x": 297.1,
+   "y": 789.5
+  },
+  {
+   "str": "CESS",
+   "x": 321.1,
+   "y": 789.5
+  },
+  {
+   "str": "NR.",
+   "x": 354.7,
+   "y": 789.5
+  },
+  {
+   "str": "DATA PR.SC",
+   "x": 373.9,
+   "y": 789.5
+  },
+  {
+   "str": "QUAL",
+   "x": 431.5,
+   "y": 789.5
+  },
+  {
+   "str": "CONTR",
+   "x": 455.5,
+   "y": 789.5
+  },
+  {
+   "str": "QUAL ECO",
+   "x": 493.9,
+   "y": 789.5
+  },
+  {
+   "str": "PERIODO",
+   "x": 551.4,
+   "y": 789.5
+  },
+  {
+   "str": "C.I.D.",
+   "x": 297.1,
+   "y": 734.9
+  },
+  {
+   "str": "NUMERO",
+   "x": 297.1,
+   "y": 727.1
+  },
+  {
+   "str": "MATRICOLA:",
+   "x": 330.7,
+   "y": 727.1
+  },
+  {
+   "str": "C.C.N.L.",
+   "x": 297.1,
+   "y": 703.7
+  },
+  {
+   "str": "POS",
+   "x": 479.5,
+   "y": 703.7
+  },
+  {
+   "str": "INAIL-COD RISCHIO",
+   "x": 498.7,
+   "y": 703.7
+  },
+  {
+   "str": "A.N.F.TAB.",
+   "x": 287.5,
+   "y": 680.3
+  },
+  {
+   "str": "A.N.F.NR. A.N.F.REDD.NUCLEO",
+   "x": 340.3,
+   "y": 680.3
+  },
+  {
+   "str": "IMPONIBILE INAIL",
+   "x": 479.5,
+   "y": 680.3
+  },
+  {
+   "str": "FPC",
+   "x": 325.9,
+   "y": 656.9
+  },
+  {
+   "str": "PART",
+   "x": 354.7,
+   "y": 656.9
+  },
+  {
+   "str": "TIME",
+   "x": 378.7,
+   "y": 656.9
+  },
+  {
+   "str": "MASSIMALE IVS",
+   "x": 407.5,
+   "y": 656.9
+  },
+  {
+   "str": "TIPO",
+   "x": 479.5,
+   "y": 656.9
+  },
+  {
+   "str": "CONTRATTO",
+   "x": 503.5,
+   "y": 656.9
+  },
+  {
+   "str": "RETRIBUZIONE MENSILE",
+   "x": 13.9,
+   "y": 649.1
+  },
+  {
+   "str": "COD.",
+   "x": 9.1,
+   "y": 633.5
+  },
+  {
+   "str": "VOCI RETRIBUTIVE",
+   "x": 37.9,
+   "y": 633.5
+  },
+  {
+   "str": "MM/AA P",
+   "x": 239.5,
+   "y": 633.5
+  },
+  {
+   "str": "F",
+   "x": 277.9,
+   "y": 633.5
+  },
+  {
+   "str": "Q.TA'",
+   "x": 292.3,
+   "y": 633.5
+  },
+  {
+   "str": "IMP.UNIT.",
+   "x": 335.5,
+   "y": 633.5
+  },
+  {
+   "str": "FIGURATIVO",
+   "x": 393.1,
+   "y": 633.5
+  },
+  {
+   "str": "TRATTENUTE",
+   "x": 460.3,
+   "y": 633.5
+  },
+  {
+   "str": "COMPETENZE",
+   "x": 527.5,
+   "y": 633.5
+  },
+  {
+   "str": "TOTALI",
+   "x": 369.1,
+   "y": 313.7
+  },
+  {
+   "str": "P",
+   "x": 13.9,
+   "y": 298.1
+  },
+  {
+   "str": "Contributi",
+   "x": 85.8,
+   "y": 298.1
+  },
+  {
+   "str": "INPS",
+   "x": 138.7,
+   "y": 298.1
+  },
+  {
+   "str": "Contributi CPDEL",
+   "x": 229.9,
+   "y": 298.1
+  },
+  {
+   "str": "Contr.",
+   "x": 340.3,
+   "y": 298.1
+  },
+  {
+   "str": "Cassa Credito",
+   "x": 373.9,
+   "y": 298.1
+  },
+  {
+   "str": "TOT.",
+   "x": 460.3,
+   "y": 298.1
+  },
+  {
+   "str": "TRATT.",
+   "x": 484.3,
+   "y": 298.1
+  },
+  {
+   "str": "TOT.",
+   "x": 527.5,
+   "y": 298.1
+  },
+  {
+   "str": "RIMB.",
+   "x": 551.5,
+   "y": 298.1
+  },
+  {
+   "str": "R",
+   "x": 13.9,
+   "y": 290.3
+  },
+  {
+   "str": "PREVIDENZIALI PREVIDENZIALI",
+   "x": 455.5,
+   "y": 290.3
+  },
+  {
+   "str": "E",
+   "x": 13.9,
+   "y": 282.5
+  },
+  {
+   "str": "Imponibile",
+   "x": 42.7,
+   "y": 282.5
+  },
+  {
+   "str": "Contributi",
+   "x": 100.2,
+   "y": 282.5
+  },
+  {
+   "str": "Ctr",
+   "x": 157.9,
+   "y": 282.5
+  },
+  {
+   "str": "IVS",
+   "x": 177.1,
+   "y": 282.5
+  },
+  {
+   "str": "1%",
+   "x": 196.3,
+   "y": 282.5
+  },
+  {
+   "str": "Imponibile",
+   "x": 215.5,
+   "y": 282.5
+  },
+  {
+   "str": "Contributi",
+   "x": 273.1,
+   "y": 282.5
+  },
+  {
+   "str": "Imponibile",
+   "x": 330.7,
+   "y": 282.5
+  },
+  {
+   "str": "Contributi",
+   "x": 388.3,
+   "y": 282.5
+  },
+  {
+   "str": "V",
+   "x": 13.9,
+   "y": 274.7
+  },
+  {
+   "str": "M",
+   "x": 28.3,
+   "y": 274.7
+  },
+  {
+   "str": "I",
+   "x": 13.9,
+   "y": 266.9
+  },
+  {
+   "str": "A",
+   "x": 28.3,
+   "y": 266.9
+  },
+  {
+   "str": "TOT.",
+   "x": 460.3,
+   "y": 266.9
+  },
+  {
+   "str": "TRATT.",
+   "x": 484.3,
+   "y": 266.9
+  },
+  {
+   "str": "TOT. RIMB.",
+   "x": 527.5,
+   "y": 266.9
+  },
+  {
+   "str": "D",
+   "x": 13.9,
+   "y": 259.1
+  },
+  {
+   "str": "C",
+   "x": 28.3,
+   "y": 259.1
+  },
+  {
+   "str": "FPC/ASS.SAN.",
+   "x": 455.5,
+   "y": 259.1
+  },
+  {
+   "str": "FPC/ASS.SAN.",
+   "x": 522.7,
+   "y": 259.1
+  },
+  {
+   "str": "FONDI DI",
+   "x": 100.2,
+   "y": 243.5
+  },
+  {
+   "str": "PREVIDENZA",
+   "x": 143.5,
+   "y": 243.5
+  },
+  {
+   "str": "COMPLEMENTARE",
+   "x": 196.3,
+   "y": 243.5
+  },
+  {
+   "str": "/ ASSISTENZA",
+   "x": 263.5,
+   "y": 243.5
+  },
+  {
+   "str": "SANITARIA",
+   "x": 325.9,
+   "y": 243.5
+  },
+  {
+   "str": "TOT.",
+   "x": 460.3,
+   "y": 235.7
+  },
+  {
+   "str": "TRATT.",
+   "x": 484.3,
+   "y": 235.7
+  },
+  {
+   "str": "TOT. RIMB.",
+   "x": 527.4,
+   "y": 235.7
+  },
+  {
+   "str": "F",
+   "x": 13.9,
+   "y": 227.9
+  },
+  {
+   "str": "Imp.",
+   "x": 42.7,
+   "y": 227.9
+  },
+  {
+   "str": "Fdo 1",
+   "x": 66.6,
+   "y": 227.9
+  },
+  {
+   "str": "C/Az Fdo",
+   "x": 100.2,
+   "y": 227.9
+  },
+  {
+   "str": "C/dip",
+   "x": 157.9,
+   "y": 227.9
+  },
+  {
+   "str": "Fdo",
+   "x": 186.7,
+   "y": 227.9
+  },
+  {
+   "str": "Imp.Ag.Fdo1",
+   "x": 215.5,
+   "y": 227.9
+  },
+  {
+   "str": "Ctr agg.Az",
+   "x": 273.1,
+   "y": 227.9
+  },
+  {
+   "str": "Ult.",
+   "x": 330.7,
+   "y": 227.9
+  },
+  {
+   "str": "c/Az",
+   "x": 354.7,
+   "y": 227.9
+  },
+  {
+   "str": "Ctr",
+   "x": 388.3,
+   "y": 227.9
+  },
+  {
+   "str": "Str",
+   "x": 407.5,
+   "y": 227.9
+  },
+  {
+   "str": "Az",
+   "x": 426.7,
+   "y": 227.9
+  },
+  {
+   "str": "FISCALI",
+   "x": 469.9,
+   "y": 227.9
+  },
+  {
+   "str": "FISCALI",
+   "x": 532.3,
+   "y": 227.9
+  },
+  {
+   "str": "P",
+   "x": 13.9,
+   "y": 220.1
+  },
+  {
+   "str": "M",
+   "x": 28.3,
+   "y": 220.1
+  },
+  {
+   "str": "C",
+   "x": 13.9,
+   "y": 212.3
+  },
+  {
+   "str": "Imp.",
+   "x": 42.7,
+   "y": 212.3
+  },
+  {
+   "str": "Fdo 2",
+   "x": 66.6,
+   "y": 212.3
+  },
+  {
+   "str": "C/Az Fdo",
+   "x": 100.2,
+   "y": 212.3
+  },
+  {
+   "str": "C/dip",
+   "x": 157.9,
+   "y": 212.3
+  },
+  {
+   "str": "Fdo",
+   "x": 186.7,
+   "y": 212.3
+  },
+  {
+   "str": "Tot ctr",
+   "x": 330.7,
+   "y": 212.3
+  },
+  {
+   "str": "es.",
+   "x": 369.1,
+   "y": 212.3
+  },
+  {
+   "str": "Tot",
+   "x": 388.3,
+   "y": 212.3
+  },
+  {
+   "str": "ctr",
+   "x": 407.5,
+   "y": 212.3
+  },
+  {
+   "str": "sog.",
+   "x": 426.7,
+   "y": 212.3
+  },
+  {
+   "str": "M",
+   "x": 28.3,
+   "y": 204.5
+  },
+  {
+   "str": "TOT. TRATT.",
+   "x": 460.3,
+   "y": 204.5
+  },
+  {
+   "str": "TOT. COMP.",
+   "x": 527.4,
+   "y": 204.5
+  },
+  {
+   "str": "ASS",
+   "x": 9.1,
+   "y": 188.9
+  },
+  {
+   "str": "Imponibile",
+   "x": 42.7,
+   "y": 188.9
+  },
+  {
+   "str": "Contr.Az.",
+   "x": 100.2,
+   "y": 188.9
+  },
+  {
+   "str": "Contr.Dip.",
+   "x": 157.9,
+   "y": 188.9
+  },
+  {
+   "str": "Fam",
+   "x": 215.5,
+   "y": 188.9
+  },
+  {
+   "str": "a",
+   "x": 234.7,
+   "y": 188.9
+  },
+  {
+   "str": "car.",
+   "x": 244.3,
+   "y": 188.9
+  },
+  {
+   "str": "Fam no",
+   "x": 273.1,
+   "y": 188.9
+  },
+  {
+   "str": "car.",
+   "x": 306.7,
+   "y": 188.9
+  },
+  {
+   "str": "Conviventi",
+   "x": 330.7,
+   "y": 188.9
+  },
+  {
+   "str": "Decurtazioni",
+   "x": 388.3,
+   "y": 188.9
+  },
+  {
+   "str": "SAN",
+   "x": 9.1,
+   "y": 181.1
+  },
+  {
+   "str": "M",
+   "x": 28.3,
+   "y": 181.1
+  },
+  {
+   "str": "%",
+   "x": 28.3,
+   "y": 173.3
+  },
+  {
+   "str": "NETTO",
+   "x": 455.5,
+   "y": 165.5
+  },
+  {
+   "str": "INC.",
+   "x": 484.3,
+   "y": 165.5
+  },
+  {
+   "str": "MP NETTO INC. MC",
+   "x": 508.3,
+   "y": 165.5
+  },
+  {
+   "str": "Imp.",
+   "x": 42.7,
+   "y": 157.7
+  },
+  {
+   "str": "IRPEF",
+   "x": 66.6,
+   "y": 157.7
+  },
+  {
+   "str": "Imp.Det.",
+   "x": 100.2,
+   "y": 157.7
+  },
+  {
+   "str": "Imp.Irp.Pr.",
+   "x": 157.9,
+   "y": 157.7
+  },
+  {
+   "str": "Imp.Tas.Sep Irpef",
+   "x": 215.5,
+   "y": 157.7
+  },
+  {
+   "str": "Lorda",
+   "x": 301.9,
+   "y": 157.7
+  },
+  {
+   "str": "Tot.",
+   "x": 330.7,
+   "y": 157.7
+  },
+  {
+   "str": "Detr.",
+   "x": 354.7,
+   "y": 157.7
+  },
+  {
+   "str": "IRPEF Netta",
+   "x": 388.3,
+   "y": 157.7
+  },
+  {
+   "str": "M",
+   "x": 28.3,
+   "y": 149.9
+  },
+  {
+   "str": "F",
+   "x": 13.9,
+   "y": 142.1
+  },
+  {
+   "str": "A",
+   "x": 28.3,
+   "y": 142.1
+  },
+  {
+   "str": "I",
+   "x": 13.9,
+   "y": 134.3
+  },
+  {
+   "str": "C",
+   "x": 28.3,
+   "y": 134.3
+  },
+  {
+   "str": "NETTO A PAGARE",
+   "x": 489.1,
+   "y": 134.3
+  },
+  {
+   "str": "S",
+   "x": 13.9,
+   "y": 126.5
+  },
+  {
+   "str": "C",
+   "x": 13.9,
+   "y": 118.7
+  },
+  {
+   "str": "Add.Reg.AP",
+   "x": 42.7,
+   "y": 118.7
+  },
+  {
+   "str": "Add.Reg.AC",
+   "x": 100.2,
+   "y": 118.7
+  },
+  {
+   "str": "Add.Com.AP",
+   "x": 157.9,
+   "y": 118.7
+  },
+  {
+   "str": "Add.Com.AC",
+   "x": 215.5,
+   "y": 118.7
+  },
+  {
+   "str": "Add.Com.Acc",
+   "x": 273.1,
+   "y": 118.7
+  },
+  {
+   "str": "A",
+   "x": 13.9,
+   "y": 110.9
+  },
+  {
+   "str": "M",
+   "x": 28.3,
+   "y": 110.9
+  },
+  {
+   "str": "L",
+   "x": 13.9,
+   "y": 103.1
+  },
+  {
+   "str": "IBAN",
+   "x": 508.3,
+   "y": 103.1
+  },
+  {
+   "str": "E",
+   "x": 13.9,
+   "y": 95.3
+  },
+  {
+   "str": "Giorni",
+   "x": 42.7,
+   "y": 95.3
+  },
+  {
+   "str": "Lav. Dip.",
+   "x": 100.2,
+   "y": 95.3
+  },
+  {
+   "str": "Coniuge",
+   "x": 157.9,
+   "y": 95.3
+  },
+  {
+   "str": "Figli/Altri",
+   "x": 215.5,
+   "y": 95.3
+  },
+  {
+   "str": "Fam. Num.se",
+   "x": 273.1,
+   "y": 95.3
+  },
+  {
+   "str": "Detr.",
+   "x": 330.7,
+   "y": 95.3
+  },
+  {
+   "str": "Oneri",
+   "x": 359.5,
+   "y": 95.3
+  },
+  {
+   "str": "Non",
+   "x": 388.3,
+   "y": 95.3
+  },
+  {
+   "str": "Godute",
+   "x": 407.5,
+   "y": 95.3
+  },
+  {
+   "str": "M",
+   "x": 28.3,
+   "y": 87.5
+  },
+  {
+   "str": "A",
+   "x": 28.3,
+   "y": 79.7
+  },
+  {
+   "str": "Data",
+   "x": 484.3,
+   "y": 79.7
+  },
+  {
+   "str": "valuta",
+   "x": 508.3,
+   "y": 79.7
+  },
+  {
+   "str": "C",
+   "x": 28.3,
+   "y": 71.9
+  },
+  {
+   "str": "TFR",
+   "x": 9.1,
+   "y": 56.3
+  },
+  {
+   "str": "Imp.TFR",
+   "x": 28.3,
+   "y": 56.3
+  },
+  {
+   "str": "TFR M.C.",
+   "x": 81,
+   "y": 56.3
+  },
+  {
+   "str": "TFR",
+   "x": 133.8,
+   "y": 56.3
+  },
+  {
+   "str": "FPC",
+   "x": 153.1,
+   "y": 56.3
+  },
+  {
+   "str": "MC",
+   "x": 172.3,
+   "y": 56.3
+  },
+  {
+   "str": "TFR",
+   "x": 191.5,
+   "y": 56.3
+  },
+  {
+   "str": "TES.",
+   "x": 210.7,
+   "y": 56.3
+  },
+  {
+   "str": "MC",
+   "x": 234.7,
+   "y": 56.3
+  },
+  {
+   "str": "TFR",
+   "x": 249.1,
+   "y": 56.3
+  },
+  {
+   "str": "A.C.",
+   "x": 268.3,
+   "y": 56.3
+  },
+  {
+   "str": "TFR",
+   "x": 306.7,
+   "y": 56.3
+  },
+  {
+   "str": "FPC",
+   "x": 325.9,
+   "y": 56.3
+  },
+  {
+   "str": "AC",
+   "x": 345.1,
+   "y": 56.3
+  },
+  {
+   "str": "TFR",
+   "x": 364.3,
+   "y": 56.3
+  },
+  {
+   "str": "TES.",
+   "x": 383.5,
+   "y": 56.3
+  },
+  {
+   "str": "AC ALIQ.",
+   "x": 407.5,
+   "y": 56.3
+  },
+  {
+   "str": "TFR",
+   "x": 455.5,
+   "y": 56.3
+  },
+  {
+   "str": "Lordo",
+   "x": 474.7,
+   "y": 56.3
+  },
+  {
+   "str": "TFR Netto",
+   "x": 522.7,
+   "y": 56.3
+  },
+  {
+   "str": "M",
+   "x": 9.1,
+   "y": 32.9
+  },
+  {
+   "str": "=",
+   "x": 18.7,
+   "y": 32.9
+  },
+  {
+   "str": "Mensile",
+   "x": 28.3,
+   "y": 32.9
+  },
+  {
+   "str": "A = Annuale",
+   "x": 71.4,
+   "y": 32.9
+  },
+  {
+   "str": "C",
+   "x": 133.8,
+   "y": 32.9
+  },
+  {
+   "str": "=",
+   "x": 143.5,
+   "y": 32.9
+  },
+  {
+   "str": "Conguaglio",
+   "x": 153.1,
+   "y": 32.9
+  }
+ ],
+ "voci": {
+  "headerY": 633.5,
+  "firstRowY": 617.9,
+  "rowPitch": 7.8,
+  "totalsY": 313.7,
+  "codeX": 9.1,
+  "descriptionX": 37.9,
+  "columns": {
+   "quantity": 321.1,
+   "unitAmount": 378.7,
+   "figurative": 441.1,
+   "deduction": 513.1,
+   "earning": 580.2
+  },
+  "headerRights": {
+   "quantity": 316.3,
+   "unitAmount": 378.7,
+   "figurative": 441.1,
+   "deduction": 508.3,
+   "earning": 575.5
+  },
+  "referenceMonthX": 239.5,
+  "flagXs": [
+   268.3,
+   277.9
+  ]
+ },
+ "headerBoxes": [
+  {
+   "id": "period",
+   "x": 551.4,
+   "y": 781.7,
+   "label": "PERIODO"
+  },
+  {
+   "id": "hireDate",
+   "x": 172.3,
+   "y": 781.7,
+   "label": "DATA"
+  },
+  {
+   "id": "groupDate",
+   "x": 234.7,
+   "y": 781.7,
+   "label": "DATA ASS.GR."
+  },
+  {
+   "id": "qualificationContract",
+   "x": 431.5,
+   "y": 781.7,
+   "label": "QUAL"
+  },
+  {
+   "id": "qualificationEconomic",
+   "x": 493.9,
+   "y": 781.7,
+   "label": "QUAL ECO"
+  },
+  {
+   "id": "contractType",
+   "x": 479.5,
+   "y": 649.1,
+   "label": "TIPO CONTRATTO"
+  },
+  {
+   "id": "ccnl",
+   "x": 297.1,
+   "y": 695.9,
+   "label": "C.C.N.L."
+  },
+  {
+   "id": "iban",
+   "x": 455.4,
+   "y": 94.9,
+   "label": "IBAN"
+  },
+  {
+   "id": "valueDate",
+   "x": 489.1,
+   "y": 71.9,
+   "label": "Data valuta"
+  }
+ ],
+ "salaryBox": {
+  "id": "monthlySalary",
+  "y": 649.1,
+  "right": 277.9
+ },
+ "fields": {
+  "inps.M.taxable": {
+   "right": 90.6,
+   "y": 274.7,
+   "derived": false
+  },
+  "inps.M.contributions": {
+   "right": 148.2,
+   "y": 274.7,
+   "derived": false
+  },
+  "inps.M.ivs1pct": {
+   "right": 201.1,
+   "y": 274.7,
+   "derived": true
+  },
+  "fiscal.M.taxable": {
+   "right": 90.6,
+   "y": 149.9,
+   "derived": false
+  },
+  "fiscal.M.deductionsTaxable": {
+   "right": 133.8,
+   "y": 149.9,
+   "derived": true
+  },
+  "fiscal.M.separateTaxable": {
+   "right": 292.3,
+   "y": 149.9,
+   "derived": true
+  },
+  "fiscal.M.grossTax": {
+   "right": 321.1,
+   "y": 149.9,
+   "derived": false
+  },
+  "fiscal.M.totalDeductions": {
+   "right": 378.7,
+   "y": 149.9,
+   "derived": false
+  },
+  "fiscal.M.netTax": {
+   "right": 436.3,
+   "y": 149.9,
+   "derived": false
+  },
+  "deductions.M.days": {
+   "right": 90.6,
+   "y": 87.5,
+   "derived": false
+  },
+  "deductions.M.employment": {
+   "right": 148.2,
+   "y": 87.5,
+   "derived": false
+  },
+  "deductions.M.spouse": {
+   "right": 191.5,
+   "y": 87.5,
+   "derived": true
+  },
+  "deductions.M.children": {
+   "right": 263.5,
+   "y": 87.5,
+   "derived": true
+  },
+  "deductions.M.charges": {
+   "right": 383.5,
+   "y": 87.5,
+   "derived": true
+  },
+  "deductions.M.notEnjoyed": {
+   "right": 436.3,
+   "y": 87.5,
+   "derived": true
+  },
+  "inps.A.taxable": {
+   "right": 90.6,
+   "y": 266.9,
+   "derived": false
+  },
+  "inps.A.contributions": {
+   "right": 148.2,
+   "y": 266.9,
+   "derived": false
+  },
+  "inps.A.ivs1pct": {
+   "right": 201.1,
+   "y": 266.9,
+   "derived": true
+  },
+  "fiscal.A.taxable": {
+   "right": 90.6,
+   "y": 142.1,
+   "derived": false
+  },
+  "fiscal.A.deductionsTaxable": {
+   "right": 133.8,
+   "y": 142.1,
+   "derived": true
+  },
+  "fiscal.A.separateTaxable": {
+   "right": 292.3,
+   "y": 142.1,
+   "derived": true
+  },
+  "fiscal.A.grossTax": {
+   "right": 321.1,
+   "y": 142.1,
+   "derived": false
+  },
+  "fiscal.A.totalDeductions": {
+   "right": 378.7,
+   "y": 142.1,
+   "derived": false
+  },
+  "fiscal.A.netTax": {
+   "right": 436.3,
+   "y": 142.1,
+   "derived": false
+  },
+  "deductions.A.days": {
+   "right": 90.6,
+   "y": 79.7,
+   "derived": false
+  },
+  "deductions.A.employment": {
+   "right": 148.2,
+   "y": 79.7,
+   "derived": false
+  },
+  "deductions.A.spouse": {
+   "right": 191.5,
+   "y": 79.7,
+   "derived": true
+  },
+  "deductions.A.children": {
+   "right": 263.5,
+   "y": 79.7,
+   "derived": true
+  },
+  "deductions.A.charges": {
+   "right": 383.5,
+   "y": 79.7,
+   "derived": true
+  },
+  "deductions.A.notEnjoyed": {
+   "right": 436.3,
+   "y": 79.7,
+   "derived": true
+  },
+  "inps.C.taxable": {
+   "right": 90.6,
+   "y": 259.1,
+   "derived": true
+  },
+  "inps.C.contributions": {
+   "right": 148.2,
+   "y": 259.1,
+   "derived": true
+  },
+  "inps.C.ivs1pct": {
+   "right": 201.1,
+   "y": 259.1,
+   "derived": true
+  },
+  "fiscal.C.taxable": {
+   "right": 90.6,
+   "y": 134.3,
+   "derived": true
+  },
+  "fiscal.C.deductionsTaxable": {
+   "right": 133.8,
+   "y": 134.3,
+   "derived": true
+  },
+  "fiscal.C.separateTaxable": {
+   "right": 292.3,
+   "y": 134.3,
+   "derived": true
+  },
+  "fiscal.C.grossTax": {
+   "right": 321.1,
+   "y": 134.3,
+   "derived": true
+  },
+  "fiscal.C.totalDeductions": {
+   "right": 378.7,
+   "y": 134.3,
+   "derived": true
+  },
+  "fiscal.C.netTax": {
+   "right": 436.3,
+   "y": 134.3,
+   "derived": true
+  },
+  "deductions.C.days": {
+   "right": 90.6,
+   "y": 71.9,
+   "derived": true
+  },
+  "deductions.C.employment": {
+   "right": 148.2,
+   "y": 71.9,
+   "derived": true
+  },
+  "deductions.C.spouse": {
+   "right": 191.5,
+   "y": 71.9,
+   "derived": true
+  },
+  "deductions.C.children": {
+   "right": 263.5,
+   "y": 71.9,
+   "derived": true
+  },
+  "deductions.C.charges": {
+   "right": 383.5,
+   "y": 71.9,
+   "derived": true
+  },
+  "deductions.C.notEnjoyed": {
+   "right": 436.3,
+   "y": 71.9,
+   "derived": true
+  },
+  "surtaxes.M.regionalPrev": {
+   "right": 85.9,
+   "y": 110.9,
+   "derived": true
+  },
+  "surtaxes.M.regionalCurr": {
+   "right": 143.4,
+   "y": 110.9,
+   "derived": true
+  },
+  "surtaxes.M.municipalPrev": {
+   "right": 201.1,
+   "y": 110.9,
+   "derived": true
+  },
+  "surtaxes.M.municipalCurr": {
+   "right": 258.7,
+   "y": 110.9,
+   "derived": true
+  },
+  "surtaxes.M.municipalAdvance": {
+   "right": 321.1,
+   "y": 110.9,
+   "derived": true
+  },
+  "pensionFund.taxable": {
+   "right": 90.6,
+   "y": 220.1,
+   "derived": false
+  },
+  "pensionFund.employer": {
+   "right": 143.4,
+   "y": 220.1,
+   "derived": false
+  },
+  "pensionFund.employee": {
+   "right": 205.9,
+   "y": 220.1,
+   "derived": true
+  },
+  "pensionFund.extra": {
+   "right": 316.3,
+   "y": 220.1,
+   "derived": true
+  },
+  "pensionFund.exemptTotal": {
+   "right": 378.7,
+   "y": 204.5,
+   "derived": false
+  },
+  "pensionFund.subjectTotal": {
+   "right": 441.1,
+   "y": 204.5,
+   "derived": true
+  },
+  "healthFund.taxable": {
+   "right": 90.6,
+   "y": 181.1,
+   "derived": false
+  },
+  "healthFund.employer": {
+   "right": 143.4,
+   "y": 181.1,
+   "derived": false
+  },
+  "healthFund.employee": {
+   "right": 201.1,
+   "y": 181.1,
+   "derived": false
+  },
+  "healthFund.percent": {
+   "right": 201.1,
+   "y": 173.3,
+   "derived": false
+  },
+  "tfr.taxable": {
+   "right": 71.5,
+   "y": 48.5,
+   "derived": false
+  },
+  "tfr.month": {
+   "right": 124.2,
+   "y": 48.5,
+   "derived": false
+  },
+  "tfr.monthToFund": {
+   "right": 181.9,
+   "y": 48.5,
+   "derived": false
+  },
+  "tfr.monthToTreasury": {
+   "right": 244.3,
+   "y": 48.5,
+   "derived": true
+  },
+  "tfr.year": {
+   "right": 297.1,
+   "y": 48.5,
+   "derived": false
+  },
+  "tfr.yearToFund": {
+   "right": 354.7,
+   "y": 48.5,
+   "derived": false
+  },
+  "tfr.yearToTreasury": {
+   "right": 402.7,
+   "y": 48.5,
+   "derived": true
+  },
+  "tfr.rate": {
+   "right": 445.9,
+   "y": 48.5,
+   "derived": false
+  },
+  "tfr.gross": {
+   "right": 513.1,
+   "y": 48.5,
+   "derived": false
+  },
+  "tfr.net": {
+   "right": 580.2,
+   "y": 48.5,
+   "derived": false
+  },
+  "totals.socialSecurity": {
+   "right": 513.1,
+   "y": 282.5,
+   "derived": false
+  },
+  "totals.fundsAndHealth": {
+   "right": 513.1,
+   "y": 251.3,
+   "derived": false
+  },
+  "totals.fiscal": {
+   "right": 513.1,
+   "y": 220.1,
+   "derived": false
+  },
+  "totals.deductions": {
+   "right": 513.1,
+   "y": 188.9,
+   "derived": false
+  },
+  "totals.earnings": {
+   "right": 580.2,
+   "y": 188.9,
+   "derived": false
+  },
+  "totals.netIncapacity": {
+   "right": 580.3,
+   "y": 157.7,
+   "derived": false
+  },
+  "totals.netPay": {
+   "right": 546.7,
+   "y": 118.7,
+   "derived": false
+  },
+  "linesTotals.deductions": {
+   "right": 513.1,
+   "y": 313.7,
+   "derived": true
+  },
+  "linesTotals.earnings": {
+   "right": 580.3,
+   "y": 313.7,
+   "derived": true
+  }
+ }
+}

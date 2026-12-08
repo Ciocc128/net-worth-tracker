@@ -1,0 +1,130 @@
+{
+ "period": "2026-03",
+ "valueDate": "2026-03-27",
+ "hireDate": "2026-03-01",
+ "qualification": "3A 2L",
+ "ccnl": "CREDITO X000",
+ "contractType": "Contr. Tempo Ind.",
+ "monthlySalary": 2500,
+ "ibanLast4": "0000",
+ "lines": [
+  {
+   "code": "0RLM",
+   "description": "Retribuzione Effettiva",
+   "category": "baseSalary",
+   "oneOff": false,
+   "flags": [
+    "P",
+    "F"
+   ],
+   "quantity": 30,
+   "unitAmount": 83.3333,
+   "amount": 2500,
+   "column": "earning"
+  },
+  {
+   "code": "/4W7",
+   "description": "Ult.detraz",
+   "category": "furtherDeduction",
+   "oneOff": false,
+   "amount": 40,
+   "column": "earning"
+  },
+  {
+   "code": "2500",
+   "description": "Tickets Consegnati",
+   "category": "mealVouchers",
+   "oneOff": false,
+   "referenceMonth": "02/26",
+   "quantity": 15,
+   "unitAmount": 8
+  },
+  {
+   "code": "2501",
+   "description": "Tickets Consegnati",
+   "category": "mealVouchers",
+   "oneOff": false,
+   "referenceMonth": "02/26",
+   "quantity": 5,
+   "unitAmount": 5
+  },
+  {
+   "code": "4CLT",
+   "description": "Long Term Care",
+   "category": "informative",
+   "oneOff": false,
+   "amount": -100,
+   "column": "figurative"
+  },
+  {
+   "code": "9PA2",
+   "description": "% FPC Az su Imp TFR",
+   "category": "informative",
+   "oneOff": false,
+   "unitAmount": 6
+  }
+ ],
+ "linesTotals": {
+  "deductions": 0,
+  "earnings": 2540
+ },
+ "inps": {
+  "M": {
+   "taxable": 2500,
+   "contributions": 229.75,
+   "ivs1pct": 25
+  },
+  "A": {
+   "taxable": 2500,
+   "contributions": 229.75
+  }
+ },
+ "fiscal": {
+  "M": {
+   "taxable": 2270.25,
+   "grossTax": 522.16,
+   "totalDeductions": 103.33,
+   "netTax": 418.83
+  },
+  "A": {
+   "taxable": 2270.25,
+   "grossTax": 522.16,
+   "totalDeductions": 103.33,
+   "netTax": 418.83
+  }
+ },
+ "surtaxes": {
+  "M": {
+   "regionalPrev": 40,
+   "municipalPrev": 15
+  }
+ },
+ "deductions": {
+  "M": {
+   "days": 31,
+   "employment": 103.33
+  },
+  "A": {
+   "days": 31,
+   "employment": 103.33
+  }
+ },
+ "tfr": {
+  "taxable": 2500,
+  "month": 185.19,
+  "monthToTreasury": 185.19,
+  "year": 185.19,
+  "yearToTreasury": 185.19,
+  "gross": 185.19,
+  "net": 170
+ },
+ "totals": {
+  "socialSecurity": 229.75,
+  "fundsAndHealth": 0,
+  "fiscal": 473.83,
+  "deductions": 703.58,
+  "earnings": 2540,
+  "netPay": 1836.42,
+  "netIncapacity": 0
+ }
+}
