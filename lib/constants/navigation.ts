@@ -11,6 +11,7 @@ import {
   Target,
   PiggyBank,
   Bot,
+  Receipt,
 } from 'lucide-react';
 
 export type NavItem = {
@@ -45,6 +46,8 @@ export const navGroups: NavGroup[] = [
     items: [
       cashflow,
       { name: 'Analisi spese', href: '/dashboard/analisi', icon: BarChart3 },
+      // The Buste paga page (D-BP11): a view area of its own, off in Essenziale.
+      { name: 'Buste paga', href: '/dashboard/buste-paga', icon: Receipt },
     ],
   },
   {

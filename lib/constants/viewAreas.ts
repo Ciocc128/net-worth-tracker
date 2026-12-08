@@ -9,7 +9,7 @@
  * DESIGN.md → The Door-Not-Room Rule: an area hides doors; it never changes what a tile shows or what a figure counts.
  */
 
-export const VIEW_AREA_IDS = ['allocazione', 'accumulo', 'rendimenti', 'fire', 'simulazioni', 'dividendi', 'previdenza'] as const;
+export const VIEW_AREA_IDS = ['allocazione', 'accumulo', 'rendimenti', 'fire', 'simulazioni', 'dividendi', 'previdenza', 'bustePaga'] as const;
 
 export type ViewAreaId = (typeof VIEW_AREA_IDS)[number];
 
@@ -39,6 +39,7 @@ export const VIEW_AREAS: readonly ViewAreaDef[] = [
   { id: 'simulazioni', label: 'Simulazioni', help: 'Aggiunge a FIRE Coast FIRE, Dopo il FIRE e Proiezione, e la scheda Avanzate alle Impostazioni', requires: 'fire' },
   { id: 'dividendi', label: 'Dividendi', help: 'Aggiunge la scheda Dividendi a Cashflow' },
   { id: 'previdenza', label: 'Previdenza', help: 'Aggiunge Previdenza al menu' },
+  { id: 'bustePaga', label: 'Buste paga', help: 'Aggiunge Buste paga al menu: cedolini e anno fiscale' },
 ];
 
 export const VIEW_AREA_BY_ID: Readonly<Record<ViewAreaId, ViewAreaDef>> = Object.fromEntries(
@@ -68,6 +69,7 @@ export const VIEW_ROUTES: readonly ViewRoute[] = [
     defaultTab: 'quando',
   },
   { href: '/dashboard/pension', area: 'previdenza' },
+  { href: '/dashboard/buste-paga', area: 'bustePaga' },
   { href: '/dashboard/cashflow', tabs: { dividends: 'dividendi' }, defaultTab: 'tracking' },
   { href: '/dashboard/settings', tabs: { avanzate: 'simulazioni' }, defaultTab: 'account' },
 ];

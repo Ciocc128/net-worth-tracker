@@ -1,0 +1,114 @@
+/**
+ * The words of the Cedolini tab (doc/buste-paga/README.md § 11.3, D-BP21): the verdict, the three cells under it and the
+ * notices (RF-27). Pure: amounts come in EUROS from `buildExplodedYear`, never recomputed here.
+ */
+import type { PageVerdictModel } from '@/lib/utils/narrative';
+import type { Payslip } from '@/types/payslip';
+import { PAYSLIP_CATEGORIES } from '../categories';
+import { eur, MONTH_NAMES, periodLabel } from '../payslipNarrative';
+import type { ExplodedRow, ExplodedTotals } from './exploded';
+
+const monthName = (period: string) => MONTH_NAMES[Number(period.slice(5, 7)) - 1] ?? period;
+const pct1 = (n: number) => `${n.toFixed(1).replace('.', ',')}%`;
+
+export const EMPTY_VERDICT: PageVerdictModel = {
+  headline: 'Nessun cedolino caricato.',
+  tone: 'neutral',
+  sentence: [
+    {
+      text: 'Carica un PDF: lo leggo sul tuo dispositivo, ti mostro che cosa è stato trattenuto mese per mese e controllo che i conti tornino.',
+    },
+  ],
+};
+
+/**
+ * «A novembre ti sono arrivati X; da marzo Y netti su Z lordi (W%).» The gross is the Lordo column (the retribuzione,
+ * without the further deduction): the same figure the table's total shows.
+ */
+export function buildCedoliniVerdict(rows: readonly ExplodedRow[], totals: ExplodedTotals): PageVerdictModel {
+  if (rows.length === 0) return EMPTY_VERDICT;
+  const last = rows[rows.length - 1];
+  const first = rows[0];
+  const share = totals.gross > 0 ? (totals.collected / totals.gross) * 100 : null;
+  const since = rows.length === 1 ? `Nel mese` : `Da ${monthName(first.period)}`;
+  return {
+    headline: `A ${monthName(last.period)} ti sono arrivati ${eur(last.collected)}.`,
+    tone: 'neutral',
+    sentence: [
+      { text: `${since} ` },
+      { text: eur(totals.collected), mono: true },
+      { text: ' netti su ' },
+      { text: eur(totals.gross), mono: true },
+      { text: ` lordi${share === null ? '' : ` (${pct1(share)})`}.`, binding: true },
+    ],
+  };
+}
+
+export interface CedoliniStripCell {
+  label: string;
+  value: string;
+}
+
+export function buildCedoliniStrip(rows: readonly ExplodedRow[], totals: ExplodedTotals): CedoliniStripCell[] {
+  if (rows.length === 0) return [];
+  const last = rows[rows.length - 1];
+  return [
+    { label: `Netto di ${monthName(last.period)}`, value: eur(last.collected) },
+    { label: `Netto da ${monthName(rows[0].period)}`, value: eur(totals.collected) },
+    { label: 'Netto su lordo', value: totals.gross > 0 ? pct1((totals.collected / totals.gross) * 100) : '—' },
+  ];
+}
+
+export interface PayslipNotice {
+  id: string;
+  text: string;
+}
+
+const listIt = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`);
+
+/** The notices of RF-27 that BP6 can say: a missing month, an incapacity, a failed check, a line without a category. */
+export function buildPayslipNotices(payslips: readonly Payslip[]): PayslipNotice[] {
+  const notices: PayslipNotice[] = [];
+
+  const byEmployerYear = new Map<string, Payslip[]>();
+  for (const p of payslips) {
+    const key = `${p.employerId}|${p.period.slice(0, 4)}`;
+    (byEmployerYear.get(key) ?? byEmployerYear.set(key, []).get(key)!).push(p);
+  }
+  for (const [key, list] of byEmployerYear) {
+    const months = new Set(list.map((p) => Number(p.period.slice(5, 7))));
+    const lo = Math.min(...months);
+    const hi = Math.max(...months);
+    const missing: string[] = [];
+    for (let m = lo; m <= hi; m++) if (!months.has(m)) missing.push(MONTH_NAMES[m - 1]);
+    if (missing.length > 0) notices.push({ id: `missing:${key}`, text: `Mancano i cedolini di ${listIt(missing)}.` });
+  }
+
+  for (const p of payslips) {
+    const label = MONTH_NAMES[Number(p.period.slice(5, 7)) - 1];
+    const cap = label.charAt(0).toUpperCase() + label.slice(1);
+    if (p.totals.netIncapacity > 0) {
+      notices.push({
+        id: `incapacity:${p.id}`,
+        text: `${cap}: le trattenute hanno superato le competenze; il netto è ${eur(p.totals.netPay)} e ${eur(p.totals.netIncapacity)} sono stati addebitati sul conto.`,
+      });
+    }
+    const failed = p.checks.filter((c) => !c.ok);
+    if (failed.length > 0) {
+      notices.push({
+        id: `checks:${p.id}`,
+        text: `${cap}: ${failed.length === 1 ? 'una quadratura non torna' : `${failed.length} quadrature non tornano`} (${failed.map((c) => c.id).join(', ')}). Apri il cedolino per vedere quali.`,
+      });
+    }
+    const unclassified = p.lines.filter((l) => l.category === 'unclassified').map((l) => l.code);
+    if (unclassified.length > 0) {
+      notices.push({
+        id: `unclassified:${p.id}`,
+        text: `${cap}: ${unclassified.length === 1 ? 'la voce' : 'le voci'} ${listIt([...new Set(unclassified)])} ${unclassified.length === 1 ? 'non è classificata' : 'non sono classificate'}. Apri il cedolino per scegliere ${unclassified.length === 1 ? 'la categoria' : 'le categorie'}.`,
+      });
+    }
+  }
+  return notices;
+}
+
+export { periodLabel, PAYSLIP_CATEGORIES };

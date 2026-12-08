@@ -70,3 +70,36 @@ export async function extractPdfText(bytes: Uint8Array): Promise<PdfPage[]> {
     await task.destroy();
   }
 }
+
+export interface RenderedPage {
+  /** Canvas pixels per PDF point: a source box (PDF user space) multiplies by it. */
+  scale: number;
+  /** The page's height in PDF points, to turn the bottom-left origin of a box into a top-left one. */
+  pageHeight: number;
+  pageCount: number;
+}
+
+/**
+ * Paints one page into `canvas`, `cssWidth` CSS pixels wide (review window, D-BP20). The only other use of pdfjs: it
+ * lives here so this module stays its one door. The canvas is drawn at the device's pixel ratio and sized by CSS.
+ */
+export async function renderPdfPage(bytes: Uint8Array, pageNumber: number, canvas: HTMLCanvasElement, cssWidth: number): Promise<RenderedPage> {
+  const { getDocument } = await loadPdfJs();
+  const task = getDocument({ data: new Uint8Array(bytes), disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, verbosity: 0 });
+  const doc = await task.promise;
+  try {
+    const page = await doc.getPage(Math.min(Math.max(1, pageNumber), doc.numPages));
+    const base = page.getViewport({ scale: 1 });
+    const scale = cssWidth / base.width;
+    const ratio = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const viewport = page.getViewport({ scale: scale * ratio });
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    canvas.style.width = `${cssWidth}px`;
+    canvas.style.height = `${Math.floor(base.height * scale)}px`;
+    await page.render({ canvas, viewport }).promise;
+    return { scale, pageHeight: base.height, pageCount: doc.numPages };
+  } finally {
+    await task.destroy();
+  }
+}

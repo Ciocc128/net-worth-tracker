@@ -5,7 +5,7 @@ describe('navGroups — the one source of the menu groups (RU1)', () => {
   it('orders the groups by object: Panoramica loose, then four labelled groups', () => {
     expect(navGroups.map((g) => [g.label, g.items.map((i) => i.name)])).toEqual([
       [null, ['Panoramica']],
-      ['Entrate e spese', ['Cashflow', 'Analisi spese']],
+      ['Entrate e spese', ['Cashflow', 'Analisi spese', 'Buste paga']],
       ['Investimenti', ['Patrimonio', 'Allocazione', 'Rendimenti']],
       ['Futuro', ['FIRE', 'Traguardi', 'Previdenza']],
       ['Storia', ['Storico', 'Hall of Fame']],

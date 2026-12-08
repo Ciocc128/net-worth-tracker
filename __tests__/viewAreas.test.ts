@@ -91,8 +91,8 @@ describe('resolveNavGroups (acceptance 2)', () => {
     const groups = resolveNavGroups(COMPLETA, { goalsEnabled: true });
     expect(names(groups)).toEqual(names(navGroups));
     expect(groups.flatMap((g) => g.items.map((i) => i.href))).toEqual(navGroups.flatMap((g) => g.items.map((i) => i.href)));
-    // 11 grouped entries + Assistente + Impostazioni = 13.
-    expect(countMenuEntries(groups, true)).toBe(13);
+    // 12 grouped entries + Assistente + Impostazioni = 14.
+    expect(countMenuEntries(groups, true)).toBe(14);
   });
 
   it('Completa with the goals off hides Traguardi alone, unless the reader is on its page', () => {
