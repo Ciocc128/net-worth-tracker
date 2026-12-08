@@ -37,6 +37,23 @@ async function loadPdfJs(): Promise<PdfJs> {
   return lib;
 }
 
+type PdfJsPage = Awaited<ReturnType<Awaited<ReturnType<PdfJs['getDocument']>['promise']>['getPage']>>;
+type PdfJsTextContent = Awaited<ReturnType<PdfJsPage['getTextContent']>>;
+
+/**
+ * The page's text items, through a reader. NOT `page.getTextContent()`: it loops `for await` over a ReadableStream, which
+ * Safari 26.3 cannot do (no `Symbol.asyncIterator` on streams), in the `legacy` build too.
+ */
+async function readTextItems(page: PdfJsPage): Promise<PdfJsTextContent['items']> {
+  const reader = (page.streamTextContent() as ReadableStream<PdfJsTextContent>).getReader();
+  const items: PdfJsTextContent['items'] = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return items;
+    for (const item of value.items) items.push(item);
+  }
+}
+
 /** Positioned words of every page. A PDF with no text layer (a scan) gives pages with no items. */
 export async function extractPdfText(bytes: Uint8Array): Promise<PdfPage[]> {
   const { getDocument } = await loadPdfJs();
@@ -55,9 +72,8 @@ export async function extractPdfText(bytes: Uint8Array): Promise<PdfPage[]> {
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
       const items: PdfTextItem[] = [];
-      for (const it of content.items) {
+      for (const it of await readTextItems(page)) {
         if (!('str' in it) || it.str.trim() === '') continue;
         const x = round1(it.transform[4]);
         const width = round1(it.width);

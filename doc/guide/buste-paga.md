@@ -15,6 +15,7 @@ Dossier: `doc/buste-paga/README.md` (§ 11.1–11.4, D-BP17–D-BP27, Esito BP6 
 ## Punti delicati
 - I cedolini sono privati di chi li carica (`useAuth().user.uid`, non `ownerId`), mai nella cache persistita.
 - pdfjs: un canvas non regge due render insieme e distruggere il documento subito dopo il render lo svuota → `renderPdfPage` restituisce un `destroy()` chiamato dal cleanup, un canvas nuovo per ogni effetto.
+- pdfjs e Safari: il testo si legge con `page.streamTextContent().getReader()` (`readTextItems` in `pdfText.ts`), mai con `page.getTextContent()`, che fa `for await` su uno stream: Safari 26.3 non lo sa fare, il PDF si disegnava e ogni cedolino finiva nei campi a mano (08/12/2026). Il WebKit di Playwright (26.5) lo sa fare e non lo mostra: il Vitest e l'e2e tolgono `Symbol.asyncIterator` agli stream.
 - `useSavePayslip` attende le invalidazioni: il file successivo di una coda vede `saved` fresco (altrimenti falso Q6).
 - Nessuna richiesta di rete oltre Firebase durante l'estrazione (lo verifica l'e2e).
 - Il Chromium del cloud stampa «1836,42» senza il punto delle migliaia.

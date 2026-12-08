@@ -42,6 +42,10 @@ async function deleteAll(page: Page): Promise<void> {
 test.describe.configure({ mode: 'serial' });
 
 test('Buste paga: carica, rivedi, duplicato, correzione, manuale, elimina', async ({ page }) => {
+  // The owner's Safari (26.3) cannot `for await` over a stream, this Chromium can: take it away, so the spec reads the
+  // PDFs as Safari does (doc/guide/buste-paga.md § Punti delicati).
+  await page.addInitScript(() => Reflect.deleteProperty(ReadableStream.prototype, Symbol.asyncIterator));
+
   const foreign: string[] = [];
   page.on('request', (req) => {
     const url = new URL(req.url());
