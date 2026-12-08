@@ -41,6 +41,10 @@
       "path": "/dashboard/analisi",
       "target": true
     },
+    "buste-paga": {
+      "path": "/dashboard/buste-paga",
+      "target": true
+    },
     "rendimenti": {
       "path": "/dashboard/performance",
       "target": true
@@ -362,6 +366,38 @@
         "firstClosedRowAbovePill": true,
         "overflowX": false,
         "raisedBy": "2026-11-21, deriva a 1024 orizzontale dall'ultima revisione (05/11), già rossa prima della fascia desktop; il misurato fa da tetto, causa non bisecata; da confermare dal proprietario (screens 1.14 → 1.2) · Prima: 2026-10-16: figuresAboveFold 8 → 11, figuresOutsideVerdict 5 → 8 — lo stage in orizzontale: ogni riga chiusa dell'indice stampa la sua risposta (DESIGN.md → The Closed-Row Rule), una cifra che il censimento conta sopra la piega; 2026-10-14: LA tessera (Periodo) non sta più intera sopra la piega — l'asse sotto il titolo, la striscia, lo scope e «Il perché» (la composizione vale fino a 1439); le colonne a 1024 le ha decise la composizione tablet del 2026-10-16"
+      }
+    },
+    "buste-paga": {
+      "390": {
+        "screens": 2.36,
+        "tilesAboveFold": 1,
+        "tilesFullyAboveFold": 0,
+        "figuresAboveFold": 9,
+        "figuresOutsideVerdict": 5,
+        "firstClosedRowAbovePill": false,
+        "overflowX": false,
+        "raisedBy": "2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
+      },
+      "768": {
+        "screens": 1.51,
+        "tilesAboveFold": 3,
+        "tilesFullyAboveFold": 2,
+        "figuresAboveFold": 10,
+        "figuresOutsideVerdict": 5,
+        "firstClosedRowAbovePill": false,
+        "overflowX": false,
+        "raisedBy": "2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
+      },
+      "1024": {
+        "screens": 2.01,
+        "tilesAboveFold": 1,
+        "tilesFullyAboveFold": 0,
+        "figuresAboveFold": 9,
+        "figuresOutsideVerdict": 5,
+        "firstClosedRowAbovePill": false,
+        "overflowX": false,
+        "raisedBy": "2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
       }
     },
     "rendimenti": {
