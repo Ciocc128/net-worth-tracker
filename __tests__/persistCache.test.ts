@@ -145,6 +145,15 @@ describe('every key builder under a persisted prefix', () => {
   });
 });
 
+describe('payslips (doc/buste-paga/README.md § 10.2)', () => {
+  it('never reach IndexedDB: their keys are not persistable', () => {
+    expect(isPersistableQuery(queryKeys.payslips.all(OWNER), DEMO)).toBe(false);
+    expect(isPersistableQuery(queryKeys.payslips.byYear(OWNER, 2026), DEMO)).toBe(false);
+    expect(isPersistableQuery(queryKeys.payslips.byYear(OWNER, 'all'), DEMO)).toBe(false);
+    expect(isPersistableQuery(queryKeys.payslipSettings.byUser(OWNER), DEMO)).toBe(false);
+  });
+});
+
 describe('resolvePersistedOwner', () => {
   it('should read the owner right after the prefix, one or two segments long', () => {
     expect(resolvePersistedOwner(queryKeys.assets.all(OWNER))).toBe(OWNER);

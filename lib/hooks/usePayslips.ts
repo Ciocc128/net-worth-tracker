@@ -1,0 +1,76 @@
+'use client';
+
+/**
+ * React Query hooks for the Buste paga collections (doc/buste-paga/README.md § 10.2).
+ *
+ * `uid` is the SIGNED-IN user's (`useAuth().user.uid`), never the account's `ownerId`: a payslip belongs to
+ * who uploaded it (D-BP6). The keys are NOT in `PERSISTED_QUERY_PREFIXES`, so none of this reaches IndexedDB.
+ * Every write invalidates the whole `['payslips', uid]` prefix.
+ */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/lib/query/queryKeys';
+import {
+  deletePayslip,
+  getPayslipSettings,
+  listPayslips,
+  savePayslip,
+  updatePayslip,
+  updatePayslipSettings,
+  type NewEmployer,
+  type PayslipDraft,
+  type PayslipUpload,
+} from '@/lib/services/payslipService';
+import type { Payslip, PayslipSettings } from '@/types/payslip';
+
+export function usePayslips(uid: string | undefined, year?: number) {
+  return useQuery({
+    queryKey: queryKeys.payslips.byYear(uid || '', year ?? 'all'),
+    queryFn: () => listPayslips(uid!, year),
+    enabled: !!uid,
+  });
+}
+
+export function usePayslipSettings(uid: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.payslipSettings.byUser(uid || ''),
+    queryFn: () => getPayslipSettings(uid!),
+    enabled: !!uid,
+  });
+}
+
+export function useSavePayslip(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ draft, upload, employer }: { draft: PayslipDraft; upload?: PayslipUpload; employer?: NewEmployer }) =>
+      savePayslip(uid, draft, upload, employer),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) });
+    },
+  });
+}
+
+export function useUpdatePayslip(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Partial<Omit<Payslip, 'id' | 'userId' | 'createdAt' | 'updatedAt'>> }) =>
+      updatePayslip(id, patch),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
+  });
+}
+
+export function useDeletePayslip(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deletePayslip(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
+  });
+}
+
+export function useUpdatePayslipSettings(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: Partial<Omit<PayslipSettings, 'userId'>>) => updatePayslipSettings(uid, patch),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
+  });
+}

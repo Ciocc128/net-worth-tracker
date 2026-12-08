@@ -143,6 +143,16 @@ export const queryKeys = {
     all: (userId: string) => ['accumulation-plans', userId] as const,
   },
 
+  // Buste paga (doc/buste-paga/README.md § 10.2): the uploader's own data, NEVER persisted (absent from
+  // `PERSISTED_QUERY_PREFIXES`, held by `persistCache.test.ts`).
+  payslips: {
+    all: (uid: string) => ['payslips', uid] as const,
+    byYear: (uid: string, year: number | 'all') => ['payslips', uid, year] as const,
+  },
+  payslipSettings: {
+    byUser: (uid: string) => ['payslipSettings', uid] as const,
+  },
+
   // Model portfolio (PAC / Accumulo) — one document per account, `modelPortfolios/{ownerId}`.
   modelPortfolio: {
     byOwner: (userId: string) => ['model-portfolio', userId] as const,
