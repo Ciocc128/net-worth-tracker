@@ -2,7 +2,7 @@
 
 /**
  * StrategiaTab — Allocazione's third tab (RU8, doc/allocazione-strategia/README.md § 5.3, D-ST3):
- * where the weights are SET, numbered as the strip above it.
+ * where the weights are SET, named as the strip above it.
  *
  *   1  Target per classe (12)                              id="target"
  *   2  Portafoglio modello (7) | Criteri del modello (5)   id="portafoglio-modello"
@@ -339,8 +339,8 @@ export function StrategiaTab({
                 I pesi per strumento vengono dal{' '}
                 <a href={`#${STRATEGIA_ANCHORS.model}`} className={TILE_FOOTER_ACTION_CLASS}>
                   portafoglio modello
-                </a>{' '}
-                (2).
+                </a>
+                .
               </p>
               {!fromGoals && (
                 <Button variant="outline" size="sm" className="h-11 gap-1.5 desktop:h-8" onClick={handleRestoreDefaults} disabled={isDemo}>

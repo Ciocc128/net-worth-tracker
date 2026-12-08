@@ -213,16 +213,16 @@ shared cache the client never reads holds nothing of the user's — stays there.
 ## Strategia e la catena dei pesi (RU8, 2026-11-23)
 
 Dossier `doc/allocazione-strategia/README.md` (D-ST1–D-ST9). The page has THREE tabs: Bilanciamento · Strategia ·
-Accumulo (`ALLOCATION_TAB_IDS` in `lib/utils/allocationChain.ts`; `?tab=strategia`, Compass icon). Strategia is where the
+Accumulo (order since AR2, D-RA1; `ALLOCATION_TAB_IDS` in `lib/utils/allocationChain.ts`; `?tab=strategia`, Compass icon). Strategia is where the
 weights are DECIDED; Bilanciamento reads them, Accumulo spends them.
 
 - **The chain of the weights** (`AllocazioneChain`, under the tabs on all three): Target per classe → Portafoglio
   modello → Piano di accumulo → Rata del mese. `buildAllocationChain` writes every word and figure (the component only
   draws), each cell a `<Link>` to where that step is changed (`STRATEGIA_TARGET_HREF`, `STRATEGIA_MODEL_HREF`,
-  `ACCUMULO_HREF`); its accessible name is the whole sentence («Passo 1, target per classe: 60, 30, 10, a mano. Apri
-  Strategia»). The tab's cells are tinted (`current`), `aria-current="page"` only on a link that lands on the open tab
+  `ACCUMULO_HREF`); its accessible name is the whole sentence («Target per classe: 60, 30, 10, a mano. Apri
+  Strategia»; no step numbers since AR2, D-RA2: a cell is two lines, title + arrow over figure + detail, ~64px at 1440). The tab's cells are tinted (`current`), `aria-current="page"` only on a link that lands on the open tab
   (`linksHere`). An unread document is «non letto», never «da creare». Cell 1 reads the SAVED effective targets (goals,
-  formula or by hand), not the draft. Below `desktop:` four 44px cells (number + `compactFigure`), between the tab bar
+  formula or by hand), not the draft. Below `desktop:` four 44px cells (`compactFigure` only, centred, never truncated: the list «60·30·10» up to 9 characters, else «N classi»), between the tab bar
   and the verdict. It does not animate on a tab change.
 - **The targets' draft belongs to the PAGE** (`useTargetsDraft` over the pure `lib/utils/targetsDraft.ts`, the slice
   and its validation moved from `settingsDraft`): a trip to Bilanciamento and back keeps it, the Strategia tab wears

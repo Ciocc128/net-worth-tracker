@@ -1,6 +1,6 @@
 /**
  * The chain of the weights — the strip under Allocazione's tabs (RU8, doc/allocazione-strategia/README.md
- * § 5.2, D-ST2): `1 Target per classe → 2 Portafoglio modello → 3 Piano di accumulo → 4 Rata del mese`,
+ * § 5.2, D-ST2): `Target per classe → Portafoglio modello → Piano di accumulo → Rata del mese`,
  * each cell with its state in one figure and the link to where it is changed.
  *
  * Words and figures are born here, from what the page already read (the effective targets, the model
@@ -19,11 +19,11 @@ import { monthLabelLong, monthLabelShort } from '@/lib/utils/accumulationNarrati
 import { findOpenInstallment, isPlanDone } from '@/lib/utils/accumuloSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 
-export type AllocationTabId = 'bilanciamento' | 'accumulo' | 'strategia';
+export type AllocationTabId = 'bilanciamento' | 'strategia' | 'accumulo';
 
-export const ALLOCATION_TAB_IDS: readonly AllocationTabId[] = ['bilanciamento', 'accumulo', 'strategia'];
+export const ALLOCATION_TAB_IDS: readonly AllocationTabId[] = ['bilanciamento', 'strategia', 'accumulo'];
 
-/** Anchors of the Strategia blocks, numbered as the strip (`id` of the block's wrapper). */
+/** Anchors of the Strategia blocks, named as the strip (`id` of the block's wrapper). */
 export const STRATEGIA_ANCHORS = { target: 'target', model: 'portafoglio-modello' } as const;
 
 export const STRATEGIA_TARGET_HREF = `/dashboard/allocation?tab=strategia#${STRATEGIA_ANCHORS.target}`;
@@ -59,7 +59,7 @@ export interface ChainCell {
   current: boolean;
   /** The link lands on the tab already open (`aria-current="page"`). */
   linksHere: boolean;
-  /** The whole sentence a reader hears: «Passo 1, target per classe: 60, 30, 10, a mano. Apri Strategia». */
+  /** The whole sentence a reader hears: «Target per classe: 60, 30, 10, a mano. Apri Strategia». */
   ariaLabel: string;
 }
 
@@ -144,7 +144,9 @@ export function buildTargetsCell(input: ChainTargetsInput): CellBody {
   const total = classes.reduce((sum, entry) => sum + entry.pct, 0);
   const figure =
     classes.length === 0 ? 'nessun target' : classes.length > 4 ? `${classes.length} classi` : classes.map((entry) => digits(entry.pct)).join(' · ');
-  const compactFigure = classes.length === 0 ? '—' : classes.length > 4 ? `${classes.length} cl.` : classes.map((entry) => digits(entry.pct)).join('·');
+  // The compact figure is never truncated (AR2): the list «60·30·10» up to 9 characters, else «N classi».
+  const compactList = classes.map((entry) => digits(entry.pct)).join('·');
+  const compactFigure = classes.length === 0 ? '—' : compactList.length <= 9 ? compactList : `${classes.length} classi`;
   const spokenFigure = classes.length > 0 && classes.length <= 4 ? classes.map((entry) => digits(entry.pct)).join(', ') : undefined;
 
   // The total decides before the source: a plan that does not reach 100% is the thing to fix.
@@ -223,6 +225,6 @@ export function buildAllocationChain(input: AllocationChainInput): ChainCell[] {
     href,
     current: current.includes(step),
     linksHere: tab === input.activeTab,
-    ariaLabel: `Passo ${step}, ${body.title.charAt(0).toLowerCase()}${body.title.slice(1)}: ${body.spokenFigure ?? body.figure}, ${body.detail}. Apri ${DESTINATION[tab]}`,
+    ariaLabel: `${body.title}: ${body.spokenFigure ?? body.figure}, ${body.detail}. Apri ${DESTINATION[tab]}`,
   }));
 }

@@ -9,7 +9,7 @@
  * Figures are invented and round (WORKFLOW.md rule 7).
  */
 import { describe, expect, it } from 'vitest';
-import { buildAllocationChain, buildInstallmentCell, buildModelCell, buildPlanCell, buildTargetsCell } from '@/lib/utils/allocationChain';
+import { ALLOCATION_TAB_IDS, buildAllocationChain, buildInstallmentCell, buildModelCell, buildPlanCell, buildTargetsCell } from '@/lib/utils/allocationChain';
 import type { AssetAllocationTarget } from '@/types/assets';
 import type { AccumulationPlan, InstallmentLine } from '@/types/accumulationPlan';
 
@@ -59,6 +59,16 @@ describe('cell 1 · Target per classe (criterion 1)', () => {
   it('counts beyond four classes', () => {
     const five = { equity: target(40), bonds: target(20), commodity: target(15), crypto: target(15), carry: target(10) };
     expect(buildTargetsCell({ targets: five, source: 'formula', saved: true })).toMatchObject({ figure: '5 classi', detail: 'formula per età' });
+  });
+
+  it('keeps the compact figure whole: the list up to 9 characters, else «N classi» (AR2, criterion 7)', () => {
+    const five = { equity: target(40), bonds: target(20), commodity: target(15), crypto: target(15), carry: target(10) };
+    expect(buildTargetsCell({ targets: five, source: 'manual', saved: true }).compactFigure).toBe('5 classi');
+    // 40·30·20·10 is 11 characters: it would be cut on a 390 cell, so it becomes «4 classi».
+    const four = { equity: target(40), bonds: target(30), commodity: target(20), crypto: target(10) };
+    expect(buildTargetsCell({ targets: four, source: 'manual', saved: true }).compactFigure).toBe('4 classi');
+    // 60·30·10 is 8 characters and stays a list.
+    expect(buildTargetsCell({ targets: SIXTY_THIRTY_TEN, source: 'manual', saved: true }).compactFigure).toBe('60·30·10');
   });
 
   it('flags a total that does not reach 100, and the defaults never saved', () => {
@@ -156,11 +166,16 @@ describe('buildAllocationChain (criterion 5)', () => {
     expect(onStrategia.filter((cell) => cell.linksHere).map((cell) => cell.step)).toEqual([1, 2]);
   });
 
+  it('orders the tabs Bilanciamento · Strategia · Accumulo and prints no step number (AR2, criteria 5–6)', () => {
+    expect([...ALLOCATION_TAB_IDS]).toEqual(['bilanciamento', 'strategia', 'accumulo']);
+    for (const cell of buildAllocationChain({ ...input, activeTab: 'accumulo' })) expect(cell.ariaLabel).not.toMatch(/passo/i);
+  });
+
   it('gives every link a name that says the whole step', () => {
     const [first, second, third] = buildAllocationChain({ ...input, activeTab: 'bilanciamento' });
-    expect(first.ariaLabel).toBe('Passo 1, target per classe: 60, 30, 10, a mano. Apri Strategia');
+    expect(first.ariaLabel).toBe('Target per classe: 60, 30, 10, a mano. Apri Strategia');
     expect(first.href).toBe('/dashboard/allocation?tab=strategia#target');
     expect(second.href).toBe('/dashboard/allocation?tab=strategia#portafoglio-modello');
-    expect(third.ariaLabel).toBe('Passo 3, piano di accumulo: nessun piano, si crea in Accumulo. Apri Accumulo');
+    expect(third.ariaLabel).toBe('Piano di accumulo: nessun piano, si crea in Accumulo. Apri Accumulo');
   });
 });

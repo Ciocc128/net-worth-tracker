@@ -89,6 +89,16 @@ test('a 390px la riga di copertura nomina la base e main non scorre di lato', as
  * «Con vendite mirate» visto rosso con «Differenza» mostrata di nuovo sul telefono. Copre SOLO lo
  * stato «nessun piano» (le righe di una rata richiedono un piano attivo, che nessun fixture semina).
  */
+test('AR2: a 390px nessuna cella della catena è troncata e nessun numero di passo', async ({ page }) => {
+  await openAllocazione(page);
+  const chain = page.getByRole('navigation', { name: 'La catena dei pesi' });
+  await expect(chain).not.toContainText(/passo/i);
+  const clipped = await chain.locator('a').evaluateAll((cells) =>
+    cells.flatMap((cell) => Array.from(cell.querySelectorAll<HTMLElement>('span')).filter((el) => el.scrollWidth > el.clientWidth + 1).map(() => cell.textContent)),
+  );
+  expect(clipped).toEqual([]);
+});
+
 test('«Crea piano» dell’Accumulo è un bersaglio di almeno 44px sul telefono', async ({ page }) => {
   await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
   await expect(page.getByRole('region', { name: 'Verdetto sul piano di accumulo' })).toBeVisible({ timeout: 60_000 });
@@ -218,7 +228,7 @@ test.describe('Allocazione, composta per un telefono', () => {
     for (let i = 0; i < 4; i++) {
       const box = (await links.nth(i).boundingBox())!;
       expect(box.height, `cella ${i + 1}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
-      await expect(links.nth(i)).toHaveAccessibleName(new RegExp(`^Passo ${i + 1}, .*\\. Apri (Strategia|Accumulo)$`));
+      await expect(links.nth(i)).toHaveAccessibleName(new RegExp(`^(Target per classe|Portafoglio modello|Piano di accumulo|Rata (di|del) .+): .*\\. Apri (Strategia|Accumulo)$`));
     }
     const order = await page.evaluate(() => {
       const nav = document.querySelector('nav[aria-label="La catena dei pesi"]')!;
