@@ -276,6 +276,10 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
     const bar = page.getByRole('region', { name: 'Target non salvati' });
     await expect(bar).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Salva i target' })).toBeVisible();
+    // AR1: la barra è centrata nella pagina (centro della barra = centro di <main> ± 1 px).
+    const barBox = await bar.boundingBox();
+    const mainBox = await page.locator('#page-main').boundingBox();
+    expect(Math.abs(barBox!.x + barBox!.width / 2 - (mainBox!.x + mainBox!.width / 2))).toBeLessThanOrEqual(1);
     // Passare a Bilanciamento e tornare non perde la bozza: la bozza è della pagina.
     await page.getByRole('tab', { name: /Bilanciamento/ }).click();
     await page.getByRole('tab', { name: /Strategia/ }).click();
@@ -283,6 +287,12 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
     await page.getByRole('region', { name: 'Target non salvati' }).getByRole('button', { name: 'Annulla' }).click();
     await expect(page.locator('section[aria-label="Target per classe"]').getByRole('spinbutton', { name: 'Target Criptovalute' })).toHaveValue(before);
     await expect(page.getByRole('region', { name: 'Target non salvati' })).toHaveCount(0);
+  });
+
+  test('AR1: il bottone dei criteri è attivo anche senza criteri salvati', async ({ page }) => {
+    await openStrategia(page);
+    const tile = page.locator('section[aria-label="Criteri del modello"]');
+    await expect(tile.getByRole('button', { name: /^(Accendi|Modifica) i criteri$/ })).toBeEnabled();
   });
 
   test('«Salva i target» con un totale sotto 100 non scrive e dice dove', async ({ page }) => {

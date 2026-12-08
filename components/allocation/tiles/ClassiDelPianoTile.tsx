@@ -62,7 +62,7 @@ export function ClassiDelPianoTile({ plan, trajectory, currentIndex, band, colla
   return (
     <Tile eyebrow={ACCUMULO_CLASSES_TILE_EYEBROW} aside={ACCUMULO_CLASSES_TILE_ASIDE} asideWhenClosed={asideWhenClosed} collapse={collapse}>
       {trajectory.length > 1 && (
-        <ClassDriftChart className="mt-3" points={trajectory} band={band} height={180} selectedIndex={selectedIndex} onSelect={setPicked} />
+        <ClassDriftChart className="mt-3" points={trajectory} band={band} startMonth={plan.startMonth} height={180} selectedIndex={selectedIndex} onSelect={setPicked} />
       )}
 
       {classStrip.length > 0 && (

@@ -349,6 +349,7 @@ export const OBJECTIVES_TILE_PLAN_ASIDE = 'target · raggiunto dal piano';
 export const OBJECTIVES_TILE_PLAN_NOTE = 'A fine piano, ai prezzi di oggi: le barre sono quanto raggiunge il PAC aperto.';
 export const OBJECTIVES_DIALOG_TITLE = 'Criteri del modello';
 export const OBJECTIVES_ACTION_EDIT = 'Modifica i criteri';
+export const OBJECTIVES_ACTION_ENABLE = 'Accendi i criteri';
 export const OBJECTIVES_ACTION_TRY = 'Prova';
 export const OBJECTIVES_ACTION_SAVE = 'Salva i criteri';
 export const OBJECTIVES_ACTION_CANCEL = 'Annulla';

@@ -157,7 +157,7 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
       open={open}
       onClose={onClose}
       width="xl"
-      eyebrow="Accumulo"
+      eyebrow="Strategia"
       title={OBJECTIVES_DIALOG_TITLE}
       reading={OBJECTIVES_DIALOG_READING}
       returnFocusTo={returnFocusTo}

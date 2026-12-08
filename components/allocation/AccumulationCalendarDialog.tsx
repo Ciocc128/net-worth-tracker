@@ -137,7 +137,7 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
             {writeError}
           </p>
         )}
-        <ClassDriftChart points={trajectory} band={band} height={180} />
+        <ClassDriftChart points={trajectory} band={band} startMonth={plan.startMonth} height={180} />
 
         <ul className="divide-y divide-border" aria-label={ACCUMULO_CALENDAR_TITLE}>
           {plan.installments.map((installment) => {

@@ -17,6 +17,7 @@
  */
 import { useMemo } from 'react';
 import type { AssetClass } from '@/types/assets';
+import type { MonthKey } from '@/types/accumulationPlan';
 import type { ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import { ASSET_CLASS_CHART_INDEX, ASSET_CLASS_LABELS, bandForTarget, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import { useChartColors } from '@/lib/hooks/useChartColors';
@@ -27,12 +28,14 @@ import {
   describeDriftReading,
   trajectoryPointLabel,
 } from '@/lib/utils/accumulationNarrative';
-import { stepTrajectoryCursor } from '@/lib/utils/accumuloSummary';
+import { driftGridStep, stepTrajectoryCursor } from '@/lib/utils/accumuloSummary';
 import { cn } from '@/lib/utils';
 
 interface ClassDriftChartProps {
   points: ClassTrajectoryPoint[];
   band: RebalanceBand;
+  /** The plan's first month: the baseline point reads «ott 2026 · avvio»; absent (a draft) it reads «Oggi». */
+  startMonth?: MonthKey;
   /** Minimum height of the plot; the tile's flex column lets it stretch past it. */
   height?: number;
   className?: string;
@@ -71,7 +74,7 @@ function driftExtent(drifts: number[], bandPp: number): { lo: number; hi: number
   };
 }
 
-export function ClassDriftChart({ points, band, height = 160, className, selectedIndex, onSelect }: ClassDriftChartProps) {
+export function ClassDriftChart({ points, band, startMonth, height = 160, className, selectedIndex, onSelect }: ClassDriftChartProps) {
   const chartColors = useChartColors();
   const colorOf = (assetClass: AssetClass): string => {
     const idx = ASSET_CLASS_CHART_INDEX[assetClass] ?? 0;
@@ -120,7 +123,7 @@ export function ClassDriftChart({ points, band, height = 160, className, selecte
   const { lo, hi } = driftExtent(allDrifts, bandPp);
   const sx = (i: number) => PAD_L + (points.length > 1 ? ((VIEW_W - PAD_L - PAD_R) * i) / (points.length - 1) : (VIEW_W - PAD_L - PAD_R) / 2);
   const sy = (v: number) => PAD_T + ((viewH - PAD_T - PAD_B) * (hi - v)) / (hi - lo);
-  const gridStep = hi - lo > 12 ? 4 : 2;
+  const gridStep = driftGridStep(lo, hi);
   const gridValues: number[] = [];
   for (let g = Math.ceil(lo / gridStep) * gridStep; g <= hi; g += gridStep) gridValues.push(g);
 
@@ -217,7 +220,7 @@ export function ClassDriftChart({ points, band, height = 160, className, selecte
             fontSize={10}
             fill="var(--muted-foreground)"
           >
-            {trajectoryPointLabel(points[i].month)}
+            {trajectoryPointLabel(points[i].month, startMonth)}
           </text>
         ))}
         {showToday && (
