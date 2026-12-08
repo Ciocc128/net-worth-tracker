@@ -1033,13 +1033,22 @@ A compact, text-only chip for contextual financial actions (buy / sell / hold si
 
 ### The Selector-By-Role Rule
 
-One gesture, three forms, each by what it chooses (UM5b N13, 22/11/2026; the audit of that day found the code already following it):
+The form follows what the control DOES, not where it sits (D-SE1, 2026-12-09, `doc/allocazione-revisione/README.md` § 5.3; it replaces the version of UM5b N13, 22/11/2026, which split one gesture into a pill and an `AsideToggle` by place). **In force from task AR3**: until AR3 lands the code still carries `AsideToggle`.
 
-- **The page's period or axis → `SegmentedPill`**, beside the verdict (Panoramica, Rendimenti, Dividendi, Analisi, Storico). It picks a value the whole page reads.
-- **A tile's own view, cut or mode → `AsideToggle`** in the tile's aside (Composizione's cut, Allocazione's band and plan mode, Esposizione's view, Flusso's grouping). A 14px pill in the 10px aside slot reads as a second control register.
-- **More than about five options → `Select`** (the years of Storico).
+| What the control does | Form |
+|---|---|
+| Picks one of 2–5, the page's axis (beside the verdict) | `SegmentedPill`, default size |
+| Picks one of 2–5, inside a tile or a dialog | `SegmentedPill size="sm"` |
+| Picks one of more than five | `Select` (the years of Storico) |
+| Turns on or off something that ADDS to any view | an icon toggle in the tile (Strumenti's «Andamento», «Raggruppa per classe»), a `Switch` in a form |
+| Does something | a button; one filled per page |
 
-A new selector picks its form by what it chooses, never by what is at hand. A tile's own time window (e.g. «Finestra temporale» of Andamento risparmio) is a tile's choice, so an `AsideToggle`.
+- **The hierarchy is the size, not the shape.** The page's axis keeps the 14px pill; a tile's or a dialog's choice takes `size="sm"`: 11px text, 28px painted with a mouse (`(hover: hover) and (pointer: fine)`) with a 32px hit box through a pseudo-element (the dense floor, AGENTS.md § Accessibility), 44px on touch. Same container, same `bg-segment-active` segment, same 400/35 spring.
+- **A pill that picks a value is `semantics="radio"`** (`radiogroup`/`radio`/`aria-checked`); `tabs` only where it shows a panel with `aria-controls`. One Tab stop, on the chosen option; the arrows select.
+- **An option list never wraps**: past the tile's width it scrolls inside the pill. If five options do not fit at 390, shorten the labels («A mano · Formula · Traguardi»), do not change the form.
+- **Declared exceptions**: a list of choices with sentence-long labels or controls inside (`RadioGroup`: the delete dialog's ledger, the PDF's period); colour swatches (themes, cost centres); the What If's icon cards; seed buttons, actions that fill fields and show which seed fills them («Usa i target · Importa il portafoglio di oggi», «Numero FIRE»); multiple choice (Budget's alert thresholds); navigation (`PageTabBar`, the bottom pill, the band).
+
+A new selector picks its form by what it does, never by what is at hand.
 
 ### Segmented Pill Control
 
@@ -1061,7 +1070,7 @@ Used in `PageTabBar` for pages with multiple named sections (Cashflow, Settings,
 
 #### Variant B — Text tabs (period / filter selection)
 
-Used for compact period selectors where labels ARE the identifier and no icons exist. (Rendimenti's YTD / 1A / 3A / 5A / MAX strip was this variant until 2026-08-25; its axis is now a `SegmentedPill` beside the verdict, like Dividendi's, with «Periodo personalizzato» as a header action and a chip — never a slot — while active. Allocazione's band strip and its Ribilancia | Versa | Preleva switch were this variant too until 2026-08-25; both became `AsideToggle`s in their tiles' asides, the band with its custom `pp` field beside it.)
+Used for compact period selectors where labels ARE the identifier and no icons exist. (Rendimenti's YTD / 1A / 3A / 5A / MAX strip was this variant until 2026-08-25; its axis is now a `SegmentedPill` beside the verdict, like Dividendi's, with «Periodo personalizzato» as a header action and a chip — never a slot — while active. Allocazione's band strip and its Ribilancia | Versa | Preleva switch were this variant too until 2026-08-25; both became `AsideToggle`s in their tiles' asides, the band with its custom `pp` field beside it, and from AR3 they are `SegmentedPill size="sm"` — The Selector-By-Role Rule.)
 
 - All options always show their label (already ≤3–4 chars — no overflow risk).
 - Uses underline `motion.div` indicator instead of background pill — appropriate for horizontal period strips.
