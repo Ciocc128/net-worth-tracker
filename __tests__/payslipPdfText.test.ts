@@ -59,6 +59,23 @@ describe('extractPdfText on the synthetic payslips', () => {
     expect(bytes.byteLength).toBe(before);
   });
 
+  // Safari up to 26.3 has no `ReadableStream[Symbol.asyncIterator]`: pdfjs opened and painted the payslip, then its
+  // `getTextContent()` (`for await` over a stream) threw, and every upload fell back to the manual fields (2026-12-08).
+  it('reads the text in an engine whose streams are not async-iterable (Safari 26.3)', async () => {
+    const { bytes } = await renderPayslipPdf(scenarios[0].expected);
+    const withIterator = await extractPdfText(bytes);
+    const proto = ReadableStream.prototype;
+    const saved = Object.getOwnPropertyDescriptor(proto, Symbol.asyncIterator)!;
+    Reflect.deleteProperty(proto, Symbol.asyncIterator);
+    try {
+      const pages = await extractPdfText(bytes);
+      expect(pages[0].items.length).toBeGreaterThan(30);
+      expect(pages).toEqual(withIterator);
+    } finally {
+      Object.defineProperty(proto, Symbol.asyncIterator, saved);
+    }
+  });
+
   it('a PDF with no text layer gives pages with no items (the caller says «il PDF non contiene testo»)', async () => {
     const { PDFDocument } = await import('pdf-lib');
     const doc = await PDFDocument.create();
