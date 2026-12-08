@@ -199,7 +199,8 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   );
 
   const pdfPane = showPdf ? (
-    <div className={!wide && pane !== 'pdf' ? 'hidden' : 'block'}>
+    // Sticky: a long field list scrolls under the focus, the page must stay where the reader is looking.
+    <div className={!wide && pane !== 'pdf' ? 'hidden' : 'sticky top-0 self-start'}>
       <PdfPagePreview bytes={bytes} source={selected && draft ? draft.fieldSources[selected] : undefined} width={wide ? 500 : 340} />
     </div>
   ) : null;

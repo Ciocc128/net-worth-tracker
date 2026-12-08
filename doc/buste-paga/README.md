@@ -975,6 +975,8 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
   un PDF di un altro datore inventato → modalità manuale; nessuna richiesta di rete oltre Firebase durante l'estrazione
   (`page.on('request')`). `perf:budget` con la voce nuova della pagina (Mac).
 
+**Esito BP6 (08/12/2026).** Guida: `doc/guide/buste-paga.md`. Fatto: rotta, menu, area `bustePaga`, Cedolini (verdetto, celle, avvisi, Esploso), caricamento a coda, revisione con PDF accanto, manuale, duplicati (Sostituisci / aggiuntivo), classificazione dei codici, dettaglio; e2e `e2e/buste-paga.spec.ts` verde nel cloud. Per BP7: `buildExplodedYear`, `buildCedoliniVerdict` e `buildPayslipNotices` sono in `lib/payslips/summary/`; «Lordo» del verdetto è la sola retribuzione; il caricamento di più file ordina per periodo. Resta alla Mac: `perf:build`/`perf:budget` con la voce della pagina (manca in `perf/budget.json`), `mobile:budget`, giudizio visivo.
+
 ### BP7 · Dashboard storica e Anno fiscale
 
 - Le tile del § 11.3 e del § 11.4, la riga Parametri con residenza, correzioni e mappatura.

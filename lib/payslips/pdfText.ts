@@ -77,6 +77,8 @@ export interface RenderedPage {
   /** The page's height in PDF points, to turn the bottom-left origin of a box into a top-left one. */
   pageHeight: number;
   pageCount: number;
+  /** Releases the document. Call it when the canvas goes away: destroying it earlier clears what was painted. */
+  destroy(): Promise<void>;
 }
 
 /**
@@ -86,8 +88,8 @@ export interface RenderedPage {
 export async function renderPdfPage(bytes: Uint8Array, pageNumber: number, canvas: HTMLCanvasElement, cssWidth: number): Promise<RenderedPage> {
   const { getDocument } = await loadPdfJs();
   const task = getDocument({ data: new Uint8Array(bytes), disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, verbosity: 0 });
-  const doc = await task.promise;
   try {
+    const doc = await task.promise;
     const page = await doc.getPage(Math.min(Math.max(1, pageNumber), doc.numPages));
     const base = page.getViewport({ scale: 1 });
     const scale = cssWidth / base.width;
@@ -97,9 +99,10 @@ export async function renderPdfPage(bytes: Uint8Array, pageNumber: number, canva
     canvas.height = Math.floor(viewport.height);
     canvas.style.width = `${cssWidth}px`;
     canvas.style.height = `${Math.floor(base.height * scale)}px`;
-    await page.render({ canvas, viewport }).promise;
-    return { scale, pageHeight: base.height, pageCount: doc.numPages };
-  } finally {
+    await page.render({ canvas, viewport, background: 'rgb(255,255,255)' }).promise;
+    return { scale, pageHeight: base.height, pageCount: doc.numPages, destroy: () => task.destroy() };
+  } catch (e) {
     await task.destroy();
+    throw e;
   }
 }

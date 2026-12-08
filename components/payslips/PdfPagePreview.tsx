@@ -16,19 +16,34 @@ interface PdfPagePreviewProps {
 }
 
 export function PdfPagePreview({ bytes, source, width = 520 }: PdfPagePreviewProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState<RenderedPage | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    let handle: RenderedPage | null = null;
+    const host = hostRef.current;
+    if (!host) return;
+    // A canvas of its own per run: pdfjs refuses two renders on one canvas, and a re-run (Strict Mode, a width change)
+    // starts before the previous one is released.
+    const canvas = document.createElement('canvas');
+    canvas.dataset.testid = 'payslip-pdf-canvas';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Pagina 1 del cedolino');
     renderPdfPage(bytes, 1, canvas, width)
-      .then((r) => !cancelled && setRendered(r))
+      .then((r) => {
+        if (cancelled) void r.destroy();
+        else {
+          handle = r;
+          host.replaceChildren(canvas);
+          setRendered(r);
+        }
+      })
       .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
+      void handle?.destroy();
     };
   }, [bytes, width]);
 
@@ -45,7 +60,7 @@ export function PdfPagePreview({ bytes, source, width = 520 }: PdfPagePreviewPro
   return (
     <div className="min-w-0">
       <div className="relative inline-block max-w-full overflow-hidden rounded-md border border-border bg-white" style={{ width }}>
-        <canvas ref={canvasRef} data-testid="payslip-pdf-canvas" aria-label="Pagina 1 del cedolino" role="img" />
+        <div ref={hostRef} style={{ minHeight: Math.round(width * 1.414) }} />
         {box && (
           <div
             data-testid="payslip-pdf-highlight"
