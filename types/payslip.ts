@@ -221,7 +221,7 @@ export type TaxYearOverrides = DeepPartial<TaxYearNumbers>;
 /** `payslipSettings/{uid}` (D-BP7): where the feature keeps what Impostazioni does not. */
 export interface PayslipSettings {
   userId: string;
-  employers: { id: string; name: string; taxCode?: string; templateId?: string }[];
+  employers: { id: string; name: string; taxCode?: string; templateId?: string; monthlyPayments?: number /* D-BP26: 13 by default */ }[];
   codeMappings: Record<string /* employerId */, Record<string /* code */, { category: PayslipCategoryId; oneOff?: boolean }>>;
   residenceByYear: Record<string /* 'YYYY' */, ResidenceYear>;
   taxOverrides?: Record<string /* 'YYYY' */, TaxYearOverrides>; // D-BP7: only what the user typed

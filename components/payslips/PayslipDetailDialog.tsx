@@ -18,6 +18,7 @@ import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import { getPayslipFile } from '@/lib/services/payslipService';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
+import { guarded } from '@/lib/utils/guarded';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
 
 interface PayslipDetailDialogProps {
@@ -61,31 +62,30 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   if (!base) return null;
 
   const openPdf = async () => {
-    if (!base.fileId) return;
+    const fileId = base.fileId;
+    if (!fileId) return;
     setBusy(true);
     // The window opens on the click, before the read: a pop-up opened after an await is blocked.
     const win = window.open('', '_blank');
-    try {
-      const file = await getPayslipFile(base.fileId);
+    await guarded(async () => {
+      const file = await getPayslipFile(fileId);
       if (!file) throw new Error('missing');
       const blob = new Blob([file.bytes.toUint8Array() as BlobPart], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       if (win) win.location.href = url;
       else window.open(url, '_blank');
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
+    }, (e) => {
       win?.close();
       setError(describeWriteError(e));
-    } finally {
-      setBusy(false);
-    }
+    }, () => setBusy(false));
   };
 
   const save = async () => {
     if (!edited) return;
     setBusy(true);
     setError(null);
-    try {
+    await guarded(async () => {
       const { id, userId: _u, createdAt: _c, updatedAt: _t, ...patch } = edited;
       void _u; void _c; void _t;
       await updateMutation.mutateAsync({ id, patch: { ...patch, checks } });
@@ -105,23 +105,21 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
       }
       toast.success('Modifiche salvate');
       setEdited(null);
-    } catch (e) {
+    }, (e) => {
       console.error('Error updating payslip:', e);
       setError(describeWriteError(e));
-    } finally {
-      setBusy(false);
-    }
+    }, () => setBusy(false));
   };
 
   const remove = async () => {
-    try {
+    await guarded(async () => {
       await deleteMutation.mutateAsync(base.id);
       toast.success(`Cedolino di ${periodLabel(base.period)} eliminato`);
       onClose();
-    } catch (e) {
+    }, (e) => {
       console.error('Error deleting payslip:', e);
       setError(describeWriteError(e));
-    }
+    });
   };
 
   const reading = error

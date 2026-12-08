@@ -1,0 +1,324 @@
+/**
+ * The history tiles of the Cedolini tab (doc/buste-paga/README.md § 11.3, D-BP22…D-BP26): cascade of a month, cumulative
+ * figures («Quest'anno» and «Da sempre»), the rates, the net of each month («Incassato» and «Ordinario»), the benefits, the
+ * overtime and the RAL over the years. Pure, in euros, summed in cents; every figure is derived from the saved payslips
+ * (D-BP9) and from the Esploso's columns, never stored.
+ */
+import type { Payslip, PayslipSettings } from '@/types/payslip';
+import { toCents } from '../italianNumber';
+import { MONTH_NAMES } from '../payslipNarrative';
+import { explodePayslip } from './exploded';
+import { mealVouchersCents } from './grossFlow';
+import type { FiscalYearModel } from './fiscalYear';
+
+const eurosOf = (cents: number) => cents / 100;
+const inYear = (payslips: readonly Payslip[], year: number) => payslips.filter((p) => p.period.startsWith(`${year}-`));
+const sumCents = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+
+// ───────────────────────────── Cascata (RF-21) ─────────────────────────────
+
+export interface CascadeStep {
+  id: 'gross' | 'inps' | 'funds' | 'irpef' | 'surtaxes' | 'oneOff' | 'net';
+  label: string;
+  /** Euros; the deductions are negative. */
+  amount: number;
+  total: boolean;
+}
+
+/** The month's payslips summed (a supplementary one counts in its month): gross → INPS → … → net collected. */
+export function buildCascade(payslips: readonly Payslip[], period: string): CascadeStep[] {
+  const list = payslips.filter((p) => p.period === period);
+  if (list.length === 0) return [];
+  const sum = (pick: (e: ReturnType<typeof explodePayslip>) => number) => sumCents(list.map((p) => pick(explodePayslip(p))));
+  const steps: CascadeStep[] = [
+    { id: 'gross', label: 'Lordo', amount: eurosOf(sum((e) => e.gross + e.further)), total: true },
+    { id: 'inps', label: 'INPS', amount: -eurosOf(sum((e) => e.inps)), total: false },
+    { id: 'funds', label: 'Cassa e altre', amount: -eurosOf(sum((e) => e.fundsAndOther)), total: false },
+    { id: 'irpef', label: 'IRPEF', amount: -eurosOf(sum((e) => e.netTax)), total: false },
+    { id: 'surtaxes', label: 'Addizionali', amount: -eurosOf(sum((e) => e.surtaxes)), total: false },
+    { id: 'oneOff', label: 'Piano azionario', amount: -eurosOf(sum((e) => e.oneOff)), total: false },
+    { id: 'net', label: 'Incassato', amount: eurosOf(sum((e) => e.collected)), total: true },
+  ];
+  return steps.filter((s) => s.total || toCents(s.amount) !== 0);
+}
+
+// ───────────────────────────── Cumulati (RF-22, D-BP23) ─────────────────────────────
+
+export interface Cumulative {
+  months: number;
+  /** INPS paid by the worker. */
+  inps: number;
+  /** IRPEF netta + the plan's withheld tax + the settlements of row C. */
+  irpef: number;
+  surtaxes: number;
+  collected: number;
+  overtimePaid: number;
+  overtimeBankHours: number;
+  /** D-BP23, «Da sempre»: the TFR as printed, without revaluation. */
+  tfr: { accrued: number; toFund: number; toTreasury: number };
+}
+
+const IRPEF_C = (p: Payslip) => toCents(p.fiscal.C?.netTax ?? 0);
+
+function cumulate(list: readonly Payslip[]): Cumulative {
+  let inps = 0;
+  let irpef = 0;
+  let surtaxes = 0;
+  let collected = 0;
+  let overtimePaid = 0;
+  let bankHours = 0;
+  let tfrMonth = 0;
+  let tfrFund = 0;
+  let tfrTreasury = 0;
+  for (const p of list) {
+    const e = explodePayslip(p);
+    inps += e.inps;
+    irpef += e.netTax + e.oneOff + IRPEF_C(p);
+    surtaxes += e.surtaxes;
+    collected += e.collected;
+    for (const l of p.lines) {
+      if (l.category === 'overtimePaid' && l.amount !== undefined) overtimePaid += toCents(l.amount);
+      if (l.category === 'overtimeBank') bankHours += l.quantity ?? 0;
+    }
+    tfrMonth += toCents(p.tfr?.month ?? 0);
+    tfrFund += toCents(p.tfr?.monthToFund ?? 0);
+    tfrTreasury += toCents(p.tfr?.monthToTreasury ?? 0);
+  }
+  return {
+    months: new Set(list.map((p) => p.period)).size,
+    inps: eurosOf(inps),
+    irpef: eurosOf(irpef),
+    surtaxes: eurosOf(surtaxes),
+    collected: eurosOf(collected),
+    overtimePaid: eurosOf(overtimePaid),
+    overtimeBankHours: bankHours,
+    tfr: { accrued: eurosOf(tfrMonth), toFund: eurosOf(tfrFund), toTreasury: eurosOf(tfrTreasury) },
+  };
+}
+
+export interface CumulativeView {
+  scope: 'year' | 'always';
+  current: Cumulative;
+  /** «Quest'anno» only: the previous year up to the same month (RF-22), when there is one. */
+  previous: Cumulative | null;
+  /** First and last period counted. */
+  from: string;
+  to: string;
+}
+
+export function buildCumulative(payslips: readonly Payslip[], year: number, scope: 'year' | 'always'): CumulativeView | null {
+  if (payslips.length === 0) return null;
+  if (scope === 'always') {
+    const periods = payslips.map((p) => p.period).sort();
+    return { scope, current: cumulate(payslips), previous: null, from: periods[0], to: periods[periods.length - 1] };
+  }
+  const list = inYear(payslips, year);
+  if (list.length === 0) return null;
+  const periods = list.map((p) => p.period).sort();
+  const lastMonth = periods[periods.length - 1].slice(5, 7);
+  const prev = inYear(payslips, year - 1).filter((p) => p.period.slice(5, 7) <= lastMonth);
+  return { scope, current: cumulate(list), previous: prev.length > 0 ? cumulate(prev) : null, from: periods[0], to: periods[periods.length - 1] };
+}
+
+// ───────────────────────────── Aliquote (RF-23, D-BP25) ─────────────────────────────
+
+export interface Rates {
+  /** (INPS + IRPEF due + surtaxes of the year) / gross of the year, in percent. */
+  average: number;
+  /** 100 − what is kept of 100 € more, in percent. */
+  marginal: number;
+  /** Collected net over the gross in the payslip, from the start of the year. */
+  netOverGross: number | null;
+  grossYear: number;
+}
+
+/**
+ * D-BP25. The gross of the year is Σ `inps.M.taxable` plus the estimated December (salary + thirteenth); INPS the same way;
+ * IRPEF the net tax due of the projection; surtaxes the estimated ones (with the residence) or else what the payslips paid.
+ */
+export function buildRates(payslips: readonly Payslip[], year: number, fiscal: FiscalYearModel): Rates | null {
+  if (fiscal.status !== 'ok') return null;
+  const list = inYear(payslips, year);
+  const { estimate, projection, kept, surtaxes } = fiscal;
+  const decemberGross = estimate ? toCents(projection.monthlySalary + estimate.thirteenthGross) : 0;
+  const grossCents = sumCents(list.map((p) => toCents(p.inps.M?.taxable ?? 0))) + decemberGross;
+  if (grossCents <= 0) return null;
+  const inpsCents = sumCents(list.map((p) => toCents(p.inps.M?.contributions ?? 0))) + Math.round(decemberGross * projection.inpsRate);
+  const irpefCents = estimate ? toCents(estimate.due.net) : sumCents(list.map((p) => toCents(p.fiscal.M?.netTax ?? 0)));
+  const paidSurtaxes = sumCents(list.map((p) => explodePayslip(p).surtaxes));
+  const surtaxCents = surtaxes.status === 'ok' ? toCents(surtaxes.regional + surtaxes.municipal) : paidSurtaxes;
+  const average = ((inpsCents + irpefCents + surtaxCents) / grossCents) * 100;
+  const ytd = cumulate(list);
+  const ytdGross = sumCents(list.map((p) => explodePayslip(p).gross + explodePayslip(p).further));
+  return {
+    average,
+    marginal: 100 - kept.kept,
+    netOverGross: ytdGross > 0 ? (toCents(ytd.collected) / ytdGross) * 100 : null,
+    grossYear: grossCents / 100,
+  };
+}
+
+// ───────────────────────────── Netto mese per mese (RF-26, D-BP25) ─────────────────────────────
+
+export interface NetMonth {
+  period: string;
+  collected: number;
+  /** The net the month would have had: without the thirteenth, the one-offs, the plan's taxes and the settlements. */
+  ordinary: number;
+}
+
+export function buildNetByMonth(payslips: readonly Payslip[], year: number): NetMonth[] {
+  const byPeriod = new Map<string, Payslip[]>();
+  for (const p of inYear(payslips, year)) (byPeriod.get(p.period) ?? byPeriod.set(p.period, []).get(p.period)!).push(p);
+  return [...byPeriod.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([period, list]) => {
+      let collected = 0;
+      let ordinary = 0;
+      for (const p of list) {
+        const e = explodePayslip(p);
+        const oneOffEarnings = sumCents(
+          p.lines
+            .filter((l) => l.column === 'earning' && l.amount !== undefined && (l.oneOff || l.category === 'thirteenth'))
+            .map((l) => toCents(l.amount ?? 0)),
+        );
+        collected += e.collected;
+        // Row C is a settlement withheld (+) or refunded (−): taking it back gives the month's own net.
+        ordinary += e.collected + e.oneOff + IRPEF_C(p) - oneOffEarnings;
+      }
+      return { period, collected: eurosOf(collected), ordinary: eurosOf(ordinary) };
+    });
+}
+
+// ───────────────────────────── Benefit (RF-24) ─────────────────────────────
+
+export interface Benefits {
+  pensionEmployer: number;
+  healthEmployer: number;
+  mealVouchers: number;
+  /** «180 × 8,00 + 45 × 5,00». */
+  mealDetail: string;
+  total: number;
+  /** «Retribuzione totale» = net collected + benefits. */
+  totalCompensation: number;
+}
+
+export function buildBenefits(payslips: readonly Payslip[], year: number): Benefits | null {
+  const list = inYear(payslips, year);
+  if (list.length === 0) return null;
+  const fund = sumCents(list.map((p) => toCents(p.pensionFund?.employer ?? 0)));
+  const health = sumCents(list.map((p) => toCents(p.healthFund?.employer ?? 0)));
+  const meals = sumCents(list.map(mealVouchersCents));
+  const byUnit = new Map<number, number>();
+  for (const p of list) {
+    for (const l of p.lines) {
+      if (l.category === 'mealVouchers' && l.quantity !== undefined && l.unitAmount !== undefined) {
+        byUnit.set(l.unitAmount, (byUnit.get(l.unitAmount) ?? 0) + l.quantity);
+      }
+    }
+  }
+  const fmt = (n: number) => n.toFixed(2).replace('.', ',');
+  const mealDetail = [...byUnit.entries()].sort((a, b) => b[0] - a[0]).map(([u, q]) => `${q} × ${fmt(u)}`).join(' + ');
+  const total = fund + health + meals;
+  const collected = cumulate(list).collected;
+  return {
+    pensionEmployer: eurosOf(fund),
+    healthEmployer: eurosOf(health),
+    mealVouchers: eurosOf(meals),
+    mealDetail,
+    total: eurosOf(total),
+    totalCompensation: eurosOf(toCents(collected) + total),
+  };
+}
+
+// ───────────────────────────── Straordinari (RF-25) ─────────────────────────────
+
+export interface OvertimeMonth {
+  period: string;
+  paidHours: number;
+  paidAmount: number;
+  bankHours: number;
+  bankAmount: number;
+}
+
+export function buildOvertime(payslips: readonly Payslip[], year: number): OvertimeMonth[] {
+  const out = new Map<string, OvertimeMonth>();
+  for (const p of inYear(payslips, year)) {
+    const row = out.get(p.period) ?? { period: p.period, paidHours: 0, paidAmount: 0, bankHours: 0, bankAmount: 0 };
+    for (const l of p.lines) {
+      if (l.category === 'overtimePaid') {
+        row.paidHours += l.quantity ?? 0;
+        row.paidAmount += l.amount ?? 0;
+      } else if (l.category === 'overtimeBank') {
+        row.bankHours += l.quantity ?? 0;
+        row.bankAmount += l.amount ?? 0;
+      }
+    }
+    out.set(p.period, row);
+  }
+  return [...out.values()]
+    .filter((r) => r.paidHours || r.paidAmount || r.bankHours || r.bankAmount)
+    .map((r) => ({ ...r, paidAmount: Math.round(r.paidAmount * 100) / 100, bankAmount: Math.round(r.bankAmount * 100) / 100 }))
+    .sort((a, b) => a.period.localeCompare(b.period));
+}
+
+// ───────────────────────────── La RAL negli anni (D-BP26, D-BP27) ─────────────────────────────
+
+/** `ecb-rate-cache/hicp-italy` as the evening cron writes it (D-BP27): year → annual average inflation in percent. */
+export interface HicpItaly {
+  years: Record<string, number>;
+  fetchedAt?: string;
+}
+
+export interface RalYear {
+  year: number;
+  /** `monthlySalary` of the year's last payslip × the contract's monthly payments. */
+  ral: number;
+  monthlySalary: number;
+  payments: number;
+  /** Year on year, in percent; null for the first year. */
+  nominalGrowth: number | null;
+  /** (1 + nominal) / (1 + inflation of that year) − 1; null without the inflation figure. */
+  realGrowth: number | null;
+  /** The year whose inflation is missing, for «inflazione {anno} non ancora pubblicata». */
+  missingInflation: number | null;
+  inflation: number | null;
+}
+
+export const DEFAULT_MONTHLY_PAYMENTS = 13;
+
+/** Null with fewer than two years (D-BP26: the tile does not appear). */
+export function buildRalByYear(
+  payslips: readonly Payslip[],
+  settings: Pick<PayslipSettings, 'employers'> | undefined,
+  hicp: HicpItaly | null | undefined,
+): RalYear[] | null {
+  const years = [...new Set(payslips.map((p) => Number(p.period.slice(0, 4))))].sort((a, b) => a - b);
+  if (years.length < 2) return null;
+  const out: RalYear[] = [];
+  for (const year of years) {
+    const list = inYear(payslips, year).filter((p) => p.monthlySalary !== undefined);
+    if (list.length === 0) continue;
+    const last = [...list].sort((a, b) => a.period.localeCompare(b.period) || a.sequence - b.sequence).pop()!;
+    const payments = settings?.employers?.find((e) => e.id === last.employerId)?.monthlyPayments ?? DEFAULT_MONTHLY_PAYMENTS;
+    const monthlySalary = last.monthlySalary ?? 0;
+    const ral = Math.round(monthlySalary * payments * 100) / 100;
+    const prev = out[out.length - 1];
+    const nominalGrowth = prev && prev.ral > 0 ? (ral / prev.ral - 1) * 100 : null;
+    // The step into `year` is read against the inflation of `year` (the average over the year, published after it ends).
+    const inflation = prev ? hicp?.years?.[String(year)] ?? null : null;
+    out.push({
+      year,
+      ral,
+      monthlySalary,
+      payments,
+      nominalGrowth,
+      realGrowth: nominalGrowth !== null && inflation !== null ? ((1 + nominalGrowth / 100) / (1 + inflation / 100) - 1) * 100 : null,
+      missingInflation: nominalGrowth !== null && inflation === null ? year : null,
+      inflation,
+    });
+  }
+  return out.length >= 2 ? out : null;
+}
+
+export const monthName = (period: string) => MONTH_NAMES[Number(period.slice(5, 7)) - 1] ?? period;

@@ -7,6 +7,7 @@
  *
  * Mounted with `key` per file (the guide's reset rule): the state below is born with the file.
  */
+import { guarded } from '@/lib/utils/guarded';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -124,7 +125,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     if (!current) return;
     setPhase('saving');
     setError(null);
-    try {
+    await guarded(async () => {
       const toSave: PayslipDraft = { ...current, sequence: dup.sequence };
       if (dup.replaceId) await deleteMutation.mutateAsync(dup.replaceId);
       const upload = bytes && prepared.hash && !tooBig ? { bytes, hash: prepared.hash } : undefined;
@@ -151,11 +152,11 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
       const [, m] = toSave.period.split('-');
       toast.success(`Cedolino di ${MONTH_NAMES[Number(m) - 1]} ${toSave.period.slice(0, 4)} salvato`);
       onSaved();
-    } catch (e) {
+    }, (e) => {
       console.error('Error saving payslip:', e);
       setError(describeWriteError(e));
       setPhase('idle');
-    }
+    });
   };
 
   const showPdf = bytes !== undefined;

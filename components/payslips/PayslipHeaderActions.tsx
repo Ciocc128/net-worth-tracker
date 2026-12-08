@@ -18,6 +18,7 @@ import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import { findPayslipByHash } from '@/lib/services/payslipService';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { guarded } from '@/lib/utils/guarded';
 import { PayslipReviewDialog, type ReviewInput } from './PayslipReviewDialog';
 
 const ACTION_CLASS = 'h-10 desktop:h-8';
@@ -53,16 +54,20 @@ export function PayslipHeaderActions() {
     setReading(true);
     const items: PreparedUpload[] = [];
     const seen = new Set<string>();
-    try {
+    await guarded(async () => {
       for (const file of Array.from(files)) {
-        let prepared: PreparedUpload;
-        try {
-          prepared = await prepareUpload(file);
-        } catch (e) {
-          console.error('Error reading payslip file:', e);
-          toast.error(`${file.name}: non riesco a leggere il file.`);
-          continue;
-        }
+        const box: { value: PreparedUpload | null } = { value: null };
+        await guarded(
+          async () => {
+            box.value = await prepareUpload(file);
+          },
+          (e) => {
+            console.error('Error reading payslip file:', e);
+            toast.error(`${file.name}: non riesco a leggere il file.`);
+          },
+        );
+        const prepared = box.value;
+        if (!prepared) continue;
         const existing = seen.has(prepared.hash) ? undefined : await findPayslipByHash(uid, prepared.hash);
         if (seen.has(prepared.hash) || existing) {
           toast.info(`${file.name}: già caricato${existing ? ` (cedolino di ${periodLabel(existing.period)})` : ''}.`);
@@ -71,10 +76,10 @@ export function PayslipHeaderActions() {
         seen.add(prepared.hash);
         items.push(prepared);
       }
-    } finally {
+    }, (e) => console.error('Error reading payslips:', e), () => {
       setReading(false);
       if (inputRef.current) inputRef.current.value = '';
-    }
+    });
     if (items.length === 0) return;
     setQueue(orderByPeriod(items).map((prepared, i) => ({ key: `${prepared.hash}-${i}`, prepared })));
     setIndex(0);

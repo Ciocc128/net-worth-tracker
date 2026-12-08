@@ -64,7 +64,7 @@ export function ExplodedTable({ rows, totals, onOpen }: ExplodedTableProps) {
                 key={row.period}
                 data-row={row.period}
                 onClick={() => onOpen(row)}
-                className="cursor-pointer border-b border-border last:border-b-0 hover:bg-muted/50"
+                className="cursor-pointer border-b border-border last:border-b-0 hover:bg-muted/40"
               >
                 <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>
                   <button type="button" className="rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Apri il cedolino di ${periodLabel(row.period)}`}>

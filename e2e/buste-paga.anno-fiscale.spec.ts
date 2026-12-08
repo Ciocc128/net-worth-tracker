@@ -1,0 +1,113 @@
+/**
+ * Buste paga, BP7 (doc/buste-paga/README.md § 13): Anno fiscale and the history tiles on the nine synthetic scenarios
+ * (March–November 2026, invented figures). One serial test: it uploads the nine PDFs through the review window, then
+ * pins down what the tiles say and deletes what it saved.
+ *
+ * What it pins down (the engine's results on these nine payslips, worked out in `__tests__/payslipSummaries.test.ts`):
+ *   - Anno fiscale: the saldo of December is a refund of 1385,32 € computed by `settlement` on the same data, the
+ *     causes add up to it, and without a residence the surtax tile asks for it;
+ *   - writing a residence makes the installments appear (regional 1,50%, municipal 0,80% over 10.000 €: 440,02 + 234,68);
+ *   - Cedolini: the gross flow adds up (22860,00 in the payslips), the benefits are 2980,00, the net «Ordinario» of July
+ *     is 1817,17 against −682,83 collected.
+ * The browser may print thousands with or without the dot, so the regexes allow both.
+ */
+import { test, expect, type Page } from '@playwright/test';
+import path from 'node:path';
+
+const MONTHS = ['03', '04', '05', '06', '07', '08', '09', '10', '11'];
+const PDF = (month: string) => path.resolve(__dirname, `../__tests__/fixtures/payslips/generated/cedolino_2026-${month}.pdf`);
+
+async function deleteAll(page: Page): Promise<void> {
+  for (;;) {
+    const first = page.locator('[data-testid="esploso-wide"] tr[data-row]').first();
+    if ((await first.count()) === 0) break;
+    await first.getByRole('button', { name: /Apri il cedolino/ }).click();
+    const d = page.getByRole('dialog');
+    await d.getByRole('button', { name: 'Elimina', exact: true }).click();
+    await d.getByRole('button', { name: /Conferma: elimina/ }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+  }
+}
+
+
+test.describe.configure({ mode: 'serial' });
+
+test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ page, request }) => {
+  test.setTimeout(240_000);
+  // The residence of an earlier run would hide the «Indica la residenza» step: the settings document is the feature's own,
+  // and the emulator's REST door (owner token) deletes it.
+  await request.delete('http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents/payslipSettings/test-user-1', {
+    headers: { Authorization: 'Bearer owner' },
+  });
+  await page.goto('/dashboard/buste-paga');
+  await expect(page.getByRole('heading', { name: /Nessun cedolino caricato|ti sono arrivati/ })).toBeVisible({ timeout: 30_000 });
+  await deleteAll(page);
+
+  // ── the nine PDFs, saved one after the other ─────────────────────────────────────────────────────────────
+  await page.getByTestId('payslip-file-input').first().setInputFiles(MONTHS.map(PDF));
+  const dialog = page.getByRole('dialog');
+  for (let i = 1; i <= MONTHS.length; i++) {
+    await expect(dialog.getByText(`Cedolino · ${i} di ${MONTHS.length}`)).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole('button', { name: /^Salva( comunque)?$/ }).click();
+  }
+  await expect(dialog).toBeHidden({ timeout: 60_000 });
+  await expect(page.locator('[data-testid="esploso-wide"] tr[data-row]')).toHaveCount(9, { timeout: 30_000 });
+
+  // ── Cedolini: the new tiles ───────────────────────────────────────────────────────────────────────────────
+  const flow = page.getByTestId('gross-flow');
+  await expect(flow).toBeVisible();
+  // The gross in the payslip: 9 × 2.540,00; the Sankey names it on the left.
+  await expect(flow).toContainText(/22\.?860,00/);
+  // The employer's benefits: 1.000,00 + 675,00 + 1.305,00 = 2.980,00 (the left node of the second source).
+  await expect(flow).toContainText(/2\.?980,00/);
+  // «Con dicembre (stima)»: the pill appears (an estimate exists) and the figure grows by December's gross.
+  await page.getByRole('radio', { name: 'Con dicembre (stima)' }).click();
+  await expect(flow).toContainText(/27\.?443,33|27443,33/); // 22.860,00 + 2.500,00 + 2.083,33
+  await page.getByRole('radio', { name: 'Da inizio anno' }).click();
+  // Netto mese per mese, «Ordinario»: July is −682,83 collected and 1817,17 ordinary.
+  const net = page.getByRole('region', { name: 'Netto mese per mese' });
+  await expect(net).toContainText('lug');
+  await net.getByRole('radio', { name: 'Incassato' }).click();
+  await expect(net).toContainText('-683');
+  await net.getByRole('radio', { name: 'Ordinario' }).click();
+  await expect(net).not.toContainText('-683');
+  // Benefit: the total compensation is the net collected plus the benefits.
+  await expect(page.getByRole('region', { name: 'Benefit fuori busta' })).toContainText(/16\.?813,51/);
+
+  // ── Anno fiscale ──────────────────────────────────────────────────────────────────────────────────────────
+  await page.getByRole('tab', { name: 'Anno fiscale' }).first().click();
+  await expect(page).toHaveURL(/tab=anno/);
+  await expect(page.getByRole('heading', { name: /A dicembre il conguaglio ti rimborserà circa 1\.?385/ })).toBeVisible({ timeout: 30_000 });
+  const saldo = page.getByTestId('settlement-saldo');
+  await expect(saldo).toContainText(/\+1\.?385,32/);
+  // The causes add up to the saldo: the three of the engine, the residual and December's ordinary tax.
+  const causes = page.getByTestId('settlement-causes');
+  await expect(causes).toContainText(/\+1\.?216,57/); // plan taxes withheld above their cost: in the person's favour
+  await expect(causes).toContainText(/\+975,60/);
+  await expect(causes).toContainText(/−435,11/); // to pay: ink, with the minus sign
+  await expect(page.getByTestId('income-gap')).toContainText(/sovrastimando il tuo reddito/);
+
+  // No residence: the surtax tile asks for it; writing it makes the installments appear.
+  await expect(page.getByTestId('surtax-no-residence')).toBeVisible();
+  await page.getByRole('button', { name: 'Indica la residenza' }).click();
+  const params = page.getByTestId('payslip-parameters');
+  await expect(params).toBeVisible();
+  await params.getByLabel('Regione').fill('Regione X');
+  await params.getByLabel('Comune').fill('Comune Y');
+  await params.getByLabel('Aliquota %').first().fill('1,5');
+  await params.getByLabel('Aliquota comunale %').fill('0,8');
+  await params.getByLabel('Soglia di esenzione comunale €').fill('10000');
+  await params.getByRole('button', { name: 'Salva la residenza' }).click();
+  await expect(params.getByRole('status')).toHaveText('Salvata', { timeout: 30_000 });
+  const plan = page.getByTestId('surtax-plan');
+  await expect(plan).toBeVisible({ timeout: 30_000 });
+  // 29.334,375 × 1,5% = 440,02 · × 0,8% = 234,68 · acconto 234,68 × 30% = 70,40
+  await expect(plan).toContainText(/440,02/);
+  await expect(plan).toContainText(/234,68/);
+  await expect(plan).toContainText(/70,40/);
+
+  // ── cleanup: payslips and the residence ──────────────────────────────────────────────────────────────────
+  await page.goto('/dashboard/buste-paga');
+  await expect(page.locator('[data-testid="esploso-wide"] tr[data-row]').first()).toBeVisible({ timeout: 30_000 });
+  await deleteAll(page);
+});

@@ -20,6 +20,7 @@ import {
   type PayslipDraft,
   type PayslipUpload,
 } from '@/lib/services/payslipService';
+import { getHicpItaly } from '@/lib/services/hicpReadService';
 import type { Payslip, PayslipSettings } from '@/types/payslip';
 
 export function usePayslips(uid: string | undefined, year?: number) {
@@ -75,5 +76,15 @@ export function useUpdatePayslipSettings(uid: string) {
   return useMutation({
     mutationFn: (patch: Partial<Omit<PayslipSettings, 'userId'>>) => updatePayslipSettings(uid, patch),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
+  });
+}
+
+/** The annual HICP of Italy for the RAL's real growth (D-BP27): a global document, not the person's data. */
+export function useHicpItaly(enabled: boolean) {
+  return useQuery({
+    queryKey: ['hicp-italy'],
+    queryFn: getHicpItaly,
+    enabled,
+    staleTime: 24 * 60 * 60 * 1000,
   });
 }

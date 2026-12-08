@@ -53,8 +53,9 @@ describe('folder row', () => {
     expect(bandPages(money, '/dashboard/analisi')).toEqual([
       { href: '/dashboard/cashflow', name: 'Cashflow' },
       { href: '/dashboard/analisi', name: 'Analisi spese' },
+      { href: '/dashboard/buste-paga', name: 'Buste paga' },
     ]);
-    // The same two tabs from Cashflow: the name never changes with the page you are on.
+    // The same tabs from Cashflow: the name never changes with the page you are on.
     expect(bandPages(findOpenFolder(folders, '/dashboard/cashflow'), '/dashboard/cashflow')).toEqual(bandPages(money, '/dashboard/analisi'));
   });
 
