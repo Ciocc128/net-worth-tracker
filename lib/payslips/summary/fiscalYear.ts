@@ -1,0 +1,292 @@
+/**
+ * The Anno fiscale tab, as numbers and words (doc/buste-paga/README.md § 11.4, D-BP19, D-BP21). Pure: it composes the tax
+ * engine of BP4 over the saved payslips of a year and says nothing the engine did not compute.
+ *
+ * SIGNS. The engine says «+ = withheld» (§ 9.6). The screen says it from the person's side (D-BP21 a): `favour` is the
+ * engine's value with the sign turned, so a refund and a cause that lowers the tax are POSITIVE («a tuo favore», `--positive`,
+ * with a «+»), and what is owed is negative («da pagare», the ink). The red is never used.
+ *
+ * DECEMBER. The «saldo di dicembre» is `estimate.december` (§ 9.5): the ordinary IRPEF of December PLUS the settlement.
+ * The three causes of § 9.6 sum to the settlement alone, so the table adds the ordinary month as its own row and the rows
+ * add up to the saldo to the cent (`rows` are whole cents under the hood).
+ */
+import type { Payslip, PayslipSettings, ResidenceYear, TaxYearParams } from '@/types/payslip';
+import type { PageVerdictModel } from '@/lib/utils/narrative';
+import { toCents } from '../italianNumber';
+import { eur, MONTH_NAMES } from '../payslipNarrative';
+import { impliedIncome } from '../tax/impliedIncome';
+import { keptPer100, marginalCurve, type KeptPer100 } from '../tax/marginalRate';
+import { resolveTaxYear } from '../tax/params';
+import { projectAnnualIncome, sortPayslips, type IncomeProjection, type TaxPayslip } from '../tax/projection';
+import { actualDecemberSettlement, decemberComparison, estimateSettlement, type DecemberComparison, type SettlementEstimate } from '../tax/settlement';
+import { breakdownSettlement, type SettlementBreakdown } from '../tax/settlementBreakdown';
+import { estimateSurtaxes, type SurtaxResult } from '../tax/surtaxes';
+
+export type CauseId = 'oneOffTaxes' | 'deductions' | 'partialYear' | 'residual' | 'ordinaryMonth';
+
+export interface SettlementCause {
+  id: CauseId;
+  label: string;
+  hint: string;
+  /** The engine's contribution to what is withheld (+ = withheld). */
+  engine: number;
+  /** From the person's side (D-BP21 a): + = a tuo favore. */
+  favour: number;
+}
+
+export interface ImpliedPoint {
+  period: string;
+  /**
+   * The income the payroll system assumed (RF-12). When the two deductions agree it is the art. 13 solution compatible with
+   * the further deduction; when they do not (`consistent: false`) it is the further deduction's own reading, or art. 13's.
+   * Null without days.
+   */
+  implied: number | null;
+  consistent: boolean;
+  /** The projection made with the payslips up to that month (RF-11). */
+  projected: number | null;
+}
+
+export type FiscalYearModel =
+  | { status: 'empty' }
+  | { status: 'multipleEmployers'; employerIds: string[] }
+  | {
+      status: 'ok';
+      year: number;
+      params: TaxYearParams;
+      /** Set when the year has no parameter file: the year whose numbers were used. */
+      fallbackFrom?: number;
+      userCorrected: boolean;
+      projection: IncomeProjection;
+      /** Null when the last payslip is December's: nothing is left to estimate. */
+      estimate: SettlementEstimate | null;
+      breakdown: SettlementBreakdown | null;
+      causes: SettlementCause[];
+      comparison: DecemberComparison | null;
+      implied: ImpliedPoint[];
+      impliedNow: number | null;
+      /** projected − implied: negative = the payroll system OVERestimates the income (§ 11.4, RF-13). */
+      incomeGap: number | null;
+      surtaxes: SurtaxResult;
+      residence?: ResidenceYear;
+      kept: KeptPer100;
+      curve: KeptPer100[];
+      /** The thresholds of the two deductions, for the chart's dashed lines. */
+      thresholds: number[];
+    };
+
+const CAUSE_TEXT: Record<Exclude<CauseId, 'residual' | 'ordinaryMonth'>, { label: string; main: string; hint: string }> = {
+  oneOffTaxes: {
+    label: 'Imposte una tantum',
+    main: 'le imposte del piano azionario',
+    hint: 'il piano azionario è stato tassato più del suo costo reale',
+  },
+  deductions: {
+    label: 'Detrazioni',
+    main: 'le detrazioni',
+    hint: 'le detrazioni ricevute contro quelle dovute sul reddito dell’anno',
+  },
+  partialYear: {
+    label: 'Anno incompleto e scaglioni',
+    main: 'l’anno incompleto e gli scaglioni',
+    hint: 'l’imposta annua contro quella dei mesi trattenuti',
+  },
+};
+
+/** The engine's tax payslips: every payslip carries its employer and its sequence. */
+const asTax = (p: Payslip): TaxPayslip => p;
+
+/** The settings' overrides for a year, merged by `resolveTaxYear`. */
+export function resolveYearParams(year: number, settings?: Pick<PayslipSettings, 'taxOverrides'>) {
+  const overrides = settings?.taxOverrides?.[String(year)];
+  const resolved = resolveTaxYear(year, overrides);
+  return { ...resolved, userCorrected: !!overrides && Object.keys(overrides).length > 0 };
+}
+
+/** Rows of the settlement table, in cents (so the sum is exact), then returned as euros. */
+export function buildCauses(estimate: SettlementEstimate, breakdown: SettlementBreakdown): SettlementCause[] {
+  const make = (id: CauseId, label: string, hint: string, euros: number): SettlementCause => {
+    const cents = toCents(euros);
+    return { id, label, hint, engine: cents / 100, favour: -cents / 100 };
+  };
+  const rows: SettlementCause[] = [
+    make('oneOffTaxes', CAUSE_TEXT.oneOffTaxes.label, CAUSE_TEXT.oneOffTaxes.hint, breakdown.oneOffTaxes),
+    make('deductions', CAUSE_TEXT.deductions.label, CAUSE_TEXT.deductions.hint, breakdown.deductions),
+    make('partialYear', CAUSE_TEXT.partialYear.label, CAUSE_TEXT.partialYear.hint, breakdown.partialYear),
+    make('residual', 'Arrotondamenti e altro', breakdown.unexplained ? 'la stima non spiega questa parte' : '', breakdown.residual),
+    make('ordinaryMonth', 'IRPEF ordinaria di dicembre', 'come in un mese normale', estimate.ordinaryMonthTax),
+  ];
+  return rows;
+}
+
+export function buildFiscalYear(payslips: readonly Payslip[], year: number, settings?: PayslipSettings): FiscalYearModel {
+  const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`));
+  if (inYear.length === 0) return { status: 'empty' };
+  const taxSlips = sortPayslips(inYear.map(asTax));
+  const hasDecember = taxSlips.some((p) => p.period === `${year}-12`);
+
+  // D-BP9: with December in hand the estimate shown is the one made with the payslips up to November.
+  const projectionResult = projectAnnualIncome(taxSlips, year, hasDecember ? { upTo: `${year}-11` } : {});
+  if (projectionResult.status === 'empty') return { status: 'empty' };
+  if (projectionResult.status === 'multipleEmployers') {
+    return { status: 'multipleEmployers', employerIds: projectionResult.employerIds };
+  }
+  const projection = projectionResult;
+  const { params, fallbackFrom, userCorrected } = resolveYearParams(year, settings);
+  const residence = settings?.residenceByYear?.[String(year)];
+
+  const estimate = estimateSettlement(taxSlips, projection, params);
+  const breakdown = estimate ? breakdownSettlement(taxSlips, projection, estimate, params) : null;
+  const causes = estimate && breakdown ? buildCauses(estimate, breakdown) : [];
+  const comparison = hasDecember ? decemberComparison(taxSlips, year, params) : null;
+
+  // RF-11, RF-12, RF-13: month by month, what the payroll assumed against what the payslips so far project.
+  const mainSlips = taxSlips.filter((p) => (p.sequence ?? 1) === 1);
+  const implied: ImpliedPoint[] = mainSlips.map((p) => {
+    const im = impliedIncome(p, params);
+    const proj = projectAnnualIncome(taxSlips, year, { upTo: p.period });
+    const fallback = typeof im?.fromFurther === 'number' ? im.fromFurther : (im?.fromEmployment[0] ?? null);
+    return { period: p.period, implied: im?.value ?? fallback, consistent: !!im?.consistent, projected: proj.status === 'ok' ? proj.R : null };
+  });
+  const lastImplied = [...implied].reverse().find((x) => x.implied !== null)?.implied ?? null;
+  const incomeGap = lastImplied === null ? null : projection.R - lastImplied;
+
+  const due = estimate?.due.net ?? 0;
+  const paidAdvance = inYear.reduce((s, p) => s + toCents(p.surtaxes.M?.municipalAdvance ?? 0), 0) / 100;
+  const surtaxes = estimateSurtaxes(projection.R, due, residence, paidAdvance, params);
+  const ctx = { inpsRate: projection.inpsRate, residence };
+  const kept = keptPer100(projection.R, params, ctx);
+  const curve = marginalCurve(params, ctx);
+
+  return {
+    status: 'ok',
+    year,
+    params,
+    fallbackFrom,
+    userCorrected,
+    projection,
+    estimate,
+    breakdown,
+    causes,
+    comparison,
+    implied,
+    impliedNow: lastImplied,
+    incomeGap,
+    surtaxes,
+    residence,
+    kept,
+    curve,
+    thresholds: [params.further.from, params.further.fullUpTo, params.employment.bonus.to, params.further.zeroAt].filter(
+      (v, i, all) => all.indexOf(v) === i,
+    ),
+  };
+}
+
+/** The cause that weighs most (largest absolute engine value among the three of § 9.6). */
+export function mainCause(causes: readonly SettlementCause[]): SettlementCause | null {
+  const three = causes.filter((c) => c.id === 'oneOffTaxes' || c.id === 'deductions' || c.id === 'partialYear');
+  if (three.length === 0) return null;
+  return three.reduce((best, c) => (Math.abs(c.engine) > Math.abs(best.engine) ? c : best));
+}
+
+/** «+1.385,32 €» for a favour, «−911,60 €» for what is owed, from the person's side. */
+export function formatFavour(favour: number): string {
+  const abs = eur(Math.abs(favour));
+  if (toCents(favour) === 0) return abs;
+  return `${favour > 0 ? '+' : '−'}${abs}`;
+}
+
+const round5 = (n: number) => Math.round(n / 5) * 5;
+/** Whole euros, no cents: «1385 €» (an approximation never shows cents). */
+const wholeEuro = (n: number) => `${Math.round(Math.abs(n))}\u00a0€`.replace(/\B(?=(\d{3})+(?!\d))/g, '');
+const round100 = (n: number) => Math.round(n / 100) * 100;
+
+/**
+ * D-BP21 c: «A dicembre il conguaglio ti rimborserà / tratterrà circa X, soprattutto per {causa}.»
+ * The cause is named only when the settlement is moved by it in the same direction as the saldo.
+ */
+export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
+  if (model.status === 'empty') {
+    return {
+      headline: 'Nessun cedolino per questo anno.',
+      tone: 'neutral',
+      sentence: [{ text: 'Carica i cedolini dell’anno: da questi il conguaglio di dicembre si può stimare.' }],
+    };
+  }
+  if (model.status === 'multipleEmployers') {
+    return {
+      headline: 'Più datori di lavoro nello stesso anno.',
+      tone: 'neutral',
+      sentence: [{ text: 'La stima del conguaglio vale per un solo datore: con due, il reddito si somma e non lo calcolo.' }],
+    };
+  }
+  const { estimate, causes, comparison, year } = model;
+  if (!estimate) {
+    const actual = comparison?.actual;
+    return {
+      headline: `Il cedolino di dicembre ${year} c’è già.`,
+      tone: 'neutral',
+      sentence: [
+        {
+          text:
+            actual === undefined
+              ? 'Non resta niente da stimare per quest’anno.'
+              : `A dicembre ${actual < 0 ? 'ti hanno rimborsato' : 'ti hanno trattenuto'} ${eur(Math.abs(actual))} fra IRPEF e conguaglio.`,
+        },
+      ],
+    };
+  }
+  const saldo = estimate.december;
+  const verb = saldo < 0 ? 'rimborserà' : 'tratterrà';
+  const approx = wholeEuro(round5(saldo));
+  const main = mainCause(causes);
+  const sameDirection = main && Math.sign(main.engine) === Math.sign(saldo) && Math.abs(main.engine) >= 1;
+  const reason = sameDirection ? `, soprattutto per ${CAUSE_TEXT[main.id as keyof typeof CAUSE_TEXT].main}` : '';
+  return {
+    headline: `A dicembre il conguaglio ti ${verb} circa ${approx}.`,
+    tone: 'neutral',
+    sentence: [
+      { text: `A dicembre il conguaglio ti ${verb} circa ` },
+      { text: approx, mono: true },
+      { text: `${reason}.`, binding: true },
+    ],
+  };
+}
+
+export interface FiscalStripCell {
+  label: string;
+  value: string;
+  estimated: boolean;
+  /** `--positive` for a figure in the person's favour. */
+  favour?: boolean;
+}
+
+export function buildFiscalStrip(model: FiscalYearModel): FiscalStripCell[] {
+  if (model.status !== 'ok') return [];
+  const { estimate, projection, kept } = model;
+  const cells: FiscalStripCell[] = [];
+  if (estimate) {
+    const favour = -estimate.december;
+    cells.push({ label: 'Saldo di dicembre', value: formatFavour(favour), estimated: true, favour: favour > 0 });
+    cells.push({ label: 'Netto di dicembre', value: eur(estimate.decemberNet), estimated: true });
+  }
+  cells.push({ label: 'Reddito proiettato', value: eur(projection.R), estimated: true });
+  cells.push({ label: 'Su 100 € lordi in più', value: eur(kept.kept), estimated: false });
+  return cells;
+}
+
+/** RF-13: the sentence under the Reddito tile. Null without an implied income. */
+export function describeIncomeGap(model: FiscalYearModel): string | null {
+  if (model.status !== 'ok' || model.incomeGap === null || model.impliedNow === null) return null;
+  const gap = model.incomeGap;
+  if (Math.abs(gap) < 100) return 'Il sistema paghe e il tuo reddito proiettato coincidono: le detrazioni sono quelle giuste.';
+  const x = wholeEuro(round100(gap));
+  return gap < 0
+    ? `Il sistema paghe sta sovrastimando il tuo reddito di circa ${x}: ricevi meno detrazioni, le recuperi a dicembre.`
+    : `Il sistema paghe sta sottostimando il tuo reddito di circa ${x}: ricevi più detrazioni di quelle dovute, le restituisci a dicembre.`;
+}
+
+export const actualDecemberOf = (slips: readonly Payslip[]) =>
+  slips.filter((p) => p.period.endsWith('-12')).reduce((s, p) => s + actualDecemberSettlement(p), 0);
+
+export const monthShort = (period: string) => MONTH_NAMES[Number(period.slice(5, 7)) - 1]?.slice(0, 3) ?? period;
