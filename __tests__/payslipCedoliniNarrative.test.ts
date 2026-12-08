@@ -3,6 +3,7 @@
  * earnings − deductions (Q3); the share is collected ÷ gross, the gross being the retribuzione only (nine × 2.500,00 =
  * 22.500,00, the Lordo column's total).
  */
+import { netShareOf } from '@/lib/payslips/summary/netShare';
 import { describe, expect, it } from 'vitest';
 import { buildExplodedYear } from '@/lib/payslips/summary/exploded';
 import { buildCedoliniStrip, buildCedoliniVerdict, buildPayslipNotices, EMPTY_VERDICT } from '@/lib/payslips/summary/cedoliniNarrative';
@@ -35,20 +36,19 @@ describe('Cedolini verdict', () => {
     const text = narrativeToText(v.sentence);
     expect(text.startsWith('Da marzo ')).toBe(true);
     expect(text).toContain('netti su');
-    // 22.500,00 lordi: nine retribuzioni of 2.500,00
+    // 22.500,00 lordi: nine retribuzioni of 2.500,00; the share is the strip's, not the sentence's (D-BP28)
     expect(text).toMatch(/22\.?500,00/);
-    const share = ((totals.collected / 22500) * 100).toFixed(1).replace('.', ',');
-    expect(text).toContain(`(${share}%)`);
+    expect(text).not.toContain('%');
     expect(last.collected).toBeGreaterThan(0);
   });
 
   it('is the empty sentence with no payslip', () => {
     expect(buildCedoliniVerdict([], totals)).toBe(EMPTY_VERDICT);
-    expect(buildCedoliniStrip([], totals)).toEqual([]);
+    expect(buildCedoliniStrip([], totals, netShareOf([]))).toEqual([]);
   });
 
   it('has three cells, the first on the last month', () => {
-    const cells = buildCedoliniStrip(rows, totals);
+    const cells = buildCedoliniStrip(rows, totals, netShareOf(payslips));
     expect(cells.map((c) => c.label)).toEqual(['Netto di novembre', 'Netto da marzo', 'Netto su lordo']);
   });
 });

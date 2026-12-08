@@ -103,6 +103,12 @@ export function GrossFlowTile({ flow }: Props) {
         )}
       </div>
 
+      {flow.netShare !== null && (
+        <p className="mt-2 text-[12px] text-muted-foreground" data-testid="gross-flow-net-share">
+          Netto ordinario su lordo ordinario: {pct(flow.netShare)} (senza una tantum e conguagli).
+        </p>
+      )}
+
       <ul className="mt-2 hidden flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted-foreground sm:flex" aria-label="Legenda">
         {(
           [

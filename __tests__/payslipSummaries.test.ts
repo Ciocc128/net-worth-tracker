@@ -267,8 +267,10 @@ describe('buildRates (D-BP25), buildBenefits, buildOvertime', () => {
     const sur = model.surtaxes.status === 'ok' ? model.surtaxes.regional + model.surtaxes.municipal : 0;
     expect(rates.average).toBeCloseTo(((inps + irpef + sur) / 27083.33) * 100, 1);
     expect(rates.marginal).toBeCloseTo(100 - model.kept.kept, 6);
-    // net over gross, from March: 13.833,51 / 22.860,00 = 60,51%
-    expect(rates.netOverGross).toBeCloseTo(60.514, 3);
+    // D-BP28, ordinary net over ordinary gross, from March: collected 13.833,51 + the plan's tax of July 2.500,00 taken back
+    // (the July payslip collected −682,83: 1.817,17 − 2.500,00) = 16.333,51, over 9 × (2.500,00 + 40,00 further deduction)
+    // = 22.860,00 → 71,450%.
+    expect(rates.netOverGross).toBeCloseTo(71.45, 2);
   });
 
   it('benefits: 1.000,00 + 675,00 + 1.305,00 = 2.980,00; total compensation = net 13.833,51 + 2.980,00', () => {

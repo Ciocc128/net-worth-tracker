@@ -12,6 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useHicpItaly, usePayslips, usePayslipSettings } from '@/lib/hooks/usePayslips';
 import { buildExplodedYear, payslipYears, type ExplodedRow } from '@/lib/payslips/summary/exploded';
+import { netShareOf } from '@/lib/payslips/summary/netShare';
 import { buildCedoliniStrip, buildCedoliniVerdict, buildPayslipNotices } from '@/lib/payslips/summary/cedoliniNarrative';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import { ErrorNotice } from '@/components/ui/error-notice';
@@ -66,7 +67,8 @@ export function PayslipsCedolini() {
     [payslips, year],
   );
   const verdict = useMemo(() => buildCedoliniVerdict(rows, totals), [rows, totals]);
-  const strip = useMemo(() => buildCedoliniStrip(rows, totals), [rows, totals]);
+  const yearPayslips = useMemo(() => payslips.filter((p) => year !== undefined && p.period.startsWith(`${year}-`)), [payslips, year]);
+  const strip = useMemo(() => buildCedoliniStrip(rows, totals, netShareOf(yearPayslips)), [rows, totals, yearPayslips]);
   const notices = useMemo(() => buildPayslipNotices(payslips.filter((p) => year === undefined || p.period.startsWith(`${year}-`))), [payslips, year]);
 
   const fiscal = useMemo(() => (year === undefined ? ({ status: 'empty' } as const) : buildFiscalYear(payslips, year, settings ?? undefined)), [payslips, year, settings]);

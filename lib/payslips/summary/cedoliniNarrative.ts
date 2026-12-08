@@ -2,6 +2,7 @@
  * The words of the Cedolini tab (doc/buste-paga/README.md § 11.3, D-BP21): the verdict, the three cells under it and the
  * notices (RF-27). Pure: amounts come in EUROS from `buildExplodedYear`, never recomputed here.
  */
+import type { NetShare } from './netShare';
 import type { PageVerdictModel } from '@/lib/utils/narrative';
 import type { Payslip } from '@/types/payslip';
 import { PAYSLIP_CATEGORIES } from '../categories';
@@ -22,14 +23,14 @@ export const EMPTY_VERDICT: PageVerdictModel = {
 };
 
 /**
- * «A novembre ti sono arrivati X; da marzo Y netti su Z lordi (W%).» The gross is the Lordo column (the retribuzione,
- * without the further deduction): the same figure the table's total shows.
+ * «A novembre ti sono arrivati X; da marzo Y netti su Z lordi.» The gross is the Lordo column (the retribuzione,
+ * without the further deduction): the same figure the table's total shows. The share of net over gross is NOT in the
+ * sentence (its base differs from these two totals): it is the strip's and «Aliquote»'s, one definition (`netShare.ts`).
  */
 export function buildCedoliniVerdict(rows: readonly ExplodedRow[], totals: ExplodedTotals): PageVerdictModel {
   if (rows.length === 0) return EMPTY_VERDICT;
   const last = rows[rows.length - 1];
   const first = rows[0];
-  const share = totals.gross > 0 ? (totals.collected / totals.gross) * 100 : null;
   const since = rows.length === 1 ? `Nel mese` : `Da ${monthName(first.period)}`;
   return {
     headline: `A ${monthName(last.period)} ti sono arrivati ${eur(last.collected)}.`,
@@ -39,7 +40,7 @@ export function buildCedoliniVerdict(rows: readonly ExplodedRow[], totals: Explo
       { text: eur(totals.collected), mono: true },
       { text: ' netti su ' },
       { text: eur(totals.gross), mono: true },
-      { text: ` lordi${share === null ? '' : ` (${pct1(share)})`}.`, binding: true },
+      { text: ' lordi.', binding: true },
     ],
   };
 }
@@ -49,13 +50,13 @@ export interface CedoliniStripCell {
   value: string;
 }
 
-export function buildCedoliniStrip(rows: readonly ExplodedRow[], totals: ExplodedTotals): CedoliniStripCell[] {
+export function buildCedoliniStrip(rows: readonly ExplodedRow[], totals: ExplodedTotals, netShare: NetShare): CedoliniStripCell[] {
   if (rows.length === 0) return [];
   const last = rows[rows.length - 1];
   return [
     { label: `Netto di ${monthName(last.period)}`, value: eur(last.collected) },
     { label: `Netto da ${monthName(rows[0].period)}`, value: eur(totals.collected) },
-    { label: 'Netto su lordo', value: totals.gross > 0 ? pct1((totals.collected / totals.gross) * 100) : '—' },
+    { label: 'Netto su lordo', value: netShare.share === null ? '—' : pct1(netShare.share) },
   ];
 }
 
