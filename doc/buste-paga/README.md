@@ -1254,3 +1254,18 @@ IRPEF 3.368,74, netto su lordo 72,59%, righe −892,63 / −1.299,54 / +806,85 /
 contro `estimate.december`, e2e `e2e/buste-paga*.spec.ts` verdi nel cloud. Suite privata: i valori della revisione su
 lordo, IRPEF e conguaglio vanno ricontrollati sul Mac (`.private/`). Resta alla Mac: giudizio visivo a 1440 e 390
 dell'Esploso e del Conguaglio, `perf:build`/`perf:budget`.
+
+**Esito BP11 (09/12/2026).** Guida: `doc/guide/buste-paga.md` § «BP11 — Il piano azionario come fonte». Fatto: R2 con
+`Payslip.offPayslip[]` (tipo `sellToCoverRefund`: importo, data, `soldSharesOutsideAssigned` per PA10), scritto dal blocco
+«Piano azionario e fuori busta» del dettaglio con il suo «Salva il rimborso» e mai da «Rielabora»; `equityPlanOf`
+(`lib/payslips/summary/equityPlan.ts`) per assegnato, imposte, rimborso e azioni tenute; colonna «Fuori busta» nell'Esploso
+(Incassato la comprende), passo «+ Fuori busta» nella Cascata, Cumulati e «Incassato» del netto mese per mese con il rimborso,
+netto ordinario e netto su lordo senza; «Dove va il lordo» con le fonti retribuzione · piano · (rimborso a sé) · benefit, il
+ramo «Netto dello stipendio» = incassato in busta + imposte del piano. Una scelta di dettaglio: un rimborso che supera
+assegnato − imposte non rende negative le azioni tenute, l'eccesso è una fonte «Rimborso» e il dettaglio lo segnala. Sui nove
+scenari senza rimborso: piano 5.500,00 → imposte 2.500,00 + azioni tenute 3.000,00; netto dello stipendio 16.333,51 (72,59%
+del lordo, la cifra del netto su lordo). Con un rimborso inventato di 2.400,00 a luglio: azioni tenute 600,00, incassato di
+luglio 1.717,17. Test: `__tests__/payslipEquityPlan.test.ts`, e2e `e2e/buste-paga*.spec.ts` verdi nel cloud. «Retribuzione
+totale» dei Benefit conta l'incassato con il rimborso: la ridefinisce BP12 (R4: netto dello stipendio + benefit, con il
+valore netto del piano). Resta al Mac: suite privata con il rimborso reale, giudizio visivo a 1440 e 390 del Sankey a tre
+fonti e del blocco nel dettaglio, `perf:build`/`perf:budget`.
