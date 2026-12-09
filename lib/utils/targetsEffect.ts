@@ -20,21 +20,8 @@ import {
   type RebalanceMethod,
 } from '@/lib/utils/allocationUtils';
 import type { TargetProblem } from '@/lib/utils/allocationTargetValidation';
+import { omitUntargetedClasses } from '@/lib/utils/targetsDraft';
 import { summarizeUntargeted, type UntargetedWealth } from '@/lib/utils/allocazioneSummary';
-
-/**
- * The targets Bilanciamento would read: a class at 0% (and not a fixed-euro cash reserve) is a class the
- * targets do not NAME, so it is left out of the comparison — its wealth is «senza target» (AR5), neither
- * sold nor bought. `composeTargets` writes all the classes, 0% ones included, hence the draft is read here.
- */
-export function omitUntargetedClasses(targets: AssetAllocationTarget): AssetAllocationTarget {
-  const named: AssetAllocationTarget = {};
-  for (const [assetClass, target] of Object.entries(targets)) {
-    const keepsReserve = assetClass === 'cash' && target.useFixedAmount && (target.fixedAmount ?? 0) > 0;
-    if ((target.targetPercentage ?? 0) > 0 || keepsReserve) named[assetClass as AssetClass] = target;
-  }
-  return named;
-}
 
 /** A model class this many points (or more) away from the draft's target is a gap worth a line. */
 export const MODEL_GAP_PP = 1;
