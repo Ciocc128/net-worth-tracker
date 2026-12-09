@@ -37,6 +37,8 @@ export const STORED_DATED_FLOWS: DatedFlow[] = [
 ];
 
 /** Gli scaglioni IRPEF di Impostazioni › Avanzate (RP8). */
+/** AR4: a rule no default produces (the default is 5/25, selling and buying). */
+export const STORED_REBALANCE_RULE = { band: { type: 'fixed', pp: 5 }, method: 'contributionsOnly' } as const;
 export const STORED_TAX_BRACKETS = [{ id: 'b1', upTo: 28_000, rate: 23 }, { id: 'b2', upTo: null, rate: 43 }];
 
 /** Ogni valore è scelto per essere DIVERSO dal default, così un campo perso si vede. */
@@ -56,6 +58,7 @@ export const STORED_SETTINGS = {
   expenseSplitEnabled: true,
   spendingRolesEnabled: true,
   idealAllocation: STORED_IDEAL_ALLOCATION,
+  rebalanceRule: STORED_REBALANCE_RULE,
   monteCarloMarket: STORED_MONTE_CARLO_MARKET,
   coastFireTaxBrackets: STORED_TAX_BRACKETS,
   dividendCashAssetId: 'cash-1',
@@ -89,6 +92,7 @@ export const FULL_PAGE_SETTINGS: AssetAllocationSettings = {
   fireCashToInvestPct: 35,
   fireDatedFlows: STORED_DATED_FLOWS,
   idealAllocation: STORED_IDEAL_ALLOCATION,
+  rebalanceRule: STORED_REBALANCE_RULE,
   targets: {
     equity: {
       targetPercentage: 55.5,

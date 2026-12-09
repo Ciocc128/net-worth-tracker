@@ -439,6 +439,8 @@ export function composeSettingsDocument(
     // The optimizer's objectives are not this page's (edited in Allocazione › Strategia): what the
     // document holds NOW goes back, never the copy this page loaded.
     idealAllocation: current?.idealAllocation,
+    // The rebalance rule is Strategia's too (AR4): what the document holds NOW goes back.
+    rebalanceRule: current?.rebalanceRule,
     ...(marketPayload ? { monteCarloMarket: marketPayload } : {}),
     // The IRPEF brackets: written only when the tab holds edits to them, like the market.
     ...(taxBracketsPayload ? { coastFireTaxBrackets: taxBracketsPayload } : {}),

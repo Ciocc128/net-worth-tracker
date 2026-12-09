@@ -1211,6 +1211,7 @@ describe('generateEmailHtml', () => {
           leverageRatio: 1,
           hasLeveragedExposure: false,
           fromGoals: false,
+          band: { type: 'rule525' },
           classes,
           offTarget: [classes[1]],
           subCategories: [],
@@ -1226,6 +1227,35 @@ describe('generateEmailHtml', () => {
     expect(html).toContain('fuori dalla regola 5/25');
     // The verdict names the class out of band in the Allocazione page's words.
     expect(textOf(html)).toContain('Le obbligazioni pesano 6,0 pp meno del target, fuori dalla regola 5/25.');
+  });
+
+  // AR4 (D-RA3): the footer names the band the classes were measured on — the account's saved rule.
+  it.each([
+    [{ type: 'rule525' as const }, 'banda 5/25'],
+    [{ type: 'fixed' as const, pp: 2 }, 'banda ±2%'],
+    [{ type: 'fixed' as const, pp: 5 }, 'banda ±5%'],
+  ])('writes the band of the rebalance rule in the Allocazione footer (%j)', (band, words) => {
+    const empty = { count: 0, total: 0, holdings: [], rows: [] };
+    const html = generateEmailHtml(
+      makeMonthlyData({
+        allocation: {
+          marketValue: 100000,
+          leverageRatio: 1,
+          hasLeveragedExposure: false,
+          fromGoals: false,
+          band,
+          classes: [
+            { assetClass: 'equity', label: 'Azioni', currentPercentage: 70, targetPercentage: 70, differencePp: 0, differenceValue: 0, currentValue: 70000, action: 'OK' as const, dormant: false },
+          ],
+          offTarget: [],
+          subCategories: [],
+          frozen: empty,
+          excluded: empty,
+          unmatched: [],
+        },
+      }),
+    );
+    expect(textOf(html)).toContain(words);
   });
 
   it('states the savings rate and what net savings means', () => {

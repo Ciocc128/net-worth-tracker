@@ -54,6 +54,8 @@ interface BilanciamentoTileProps {
   liftedFigures?: readonly BilanciamentoLiftedBlock[];
   band: RebalanceBand;
   onBandChange: (band: RebalanceBand) => void;
+  /** The band of the saved rule (AR4): the line under the pill says whether the pill is it or a trial. */
+  ruleBand: RebalanceBand;
   /** `BalanceScore.score`, 0-100. */
   score: number;
   /** Share of the allocated total that sits in the wrong class, and the euro it amounts to. */
@@ -104,6 +106,7 @@ export function BilanciamentoTile({
   liftedFigures = [],
   band,
   onBandChange,
+  ruleBand,
   score,
   misallocationPct,
   misallocationValue,
@@ -135,7 +138,7 @@ export function BilanciamentoTile({
   return (
     <Tile
       eyebrow="Bilanciamento"
-      aside={<BandToggle band={band} onChange={onBandChange} />}
+      aside={<BandToggle band={band} onChange={onBandChange} ruleBand={ruleBand} />}
       reading={reading}
       className={className}
       ariaLabel="Bilanciamento dell'allocazione"

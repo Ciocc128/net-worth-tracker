@@ -93,8 +93,70 @@ export const ASSET_CLASS_LABELS: Record<string, string> = {
  */
 export type RebalanceBand = { type: 'fixed'; pp: number } | { type: 'rule525' };
 
-/** Default band: ±2 p.p. — matches the threshold baked into `compareAllocations`. */
+/**
+ * The ±2 p.p. threshold baked into `compareAllocations`. It is no longer any surface's starting
+ * band (AR4, D-RA4: the starting band is the saved rule, 5/25 for who never chose); it stays as the
+ * classification `compareAllocations` itself returns before a band is applied.
+ */
 export const DEFAULT_REBALANCE_BAND: RebalanceBand = { type: 'fixed', pp: 2 };
+
+/** How a drift is cured: sell and buy (Ribilancia), or only with the next money (Versa). */
+export type RebalanceMethod = 'trade' | 'contributionsOnly';
+
+/**
+ * The ONE rebalance rule of the account (AR4, D-RA3): the band that says «fuori banda» and how the
+ * reader cures it. Saved in `assetAllocationTargets/{uid}.rebalanceRule` from Allocazione › Strategia;
+ * read by Bilanciamento, Accumulo, the model, the monthly email and the PDF.
+ */
+export interface RebalanceRule {
+  band: RebalanceBand;
+  method: RebalanceMethod;
+}
+
+/** What an account that never chose has (D-RA4): 5/25, sell and buy. */
+export const DEFAULT_REBALANCE_RULE: RebalanceRule = { band: { type: 'rule525' }, method: 'trade' };
+
+/** The fixed band's range in the rule: below it nothing is ever «in linea», above it nothing is out. */
+export const MIN_RULE_BAND_PP = 0.5;
+export const MAX_RULE_BAND_PP = 50;
+
+/** A well-formed rule, or `null` (unknown type, pp outside 0,5–50 or not a number, unknown method). */
+function parseRebalanceRule(value: unknown): RebalanceRule | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { band, method } = value as { band?: unknown; method?: unknown };
+  if (method !== 'trade' && method !== 'contributionsOnly') return null;
+  if (typeof band !== 'object' || band === null) return null;
+  const { type, pp } = band as { type?: unknown; pp?: unknown };
+  if (type === 'rule525') return { band: { type: 'rule525' }, method };
+  if (type === 'fixed' && typeof pp === 'number' && Number.isFinite(pp) && pp >= MIN_RULE_BAND_PP && pp <= MAX_RULE_BAND_PP) {
+    return { band: { type: 'fixed', pp }, method };
+  }
+  return null;
+}
+
+/**
+ * The rule in force: the saved one, or the default when none was saved or the saved value is not
+ * valid. THE one reader — every surface goes through it (AR4).
+ */
+export function resolveRebalanceRule(settings: { rebalanceRule?: unknown } | null | undefined): RebalanceRule {
+  return parseRebalanceRule(settings?.rebalanceRule) ?? DEFAULT_REBALANCE_RULE;
+}
+
+/** The rule as «Salva i target» writes it: a fixed band clamped to 0,5–50 (the draft may hold a half-typed value). */
+export function normalizeRebalanceRule(rule: RebalanceRule): RebalanceRule {
+  if (rule.band.type === 'rule525') return rule;
+  const pp = Math.min(MAX_RULE_BAND_PP, Math.max(MIN_RULE_BAND_PP, rule.band.pp));
+  return { ...rule, band: { type: 'fixed', pp } };
+}
+
+export function rebalanceBandsEqual(a: RebalanceBand, b: RebalanceBand): boolean {
+  if (a.type !== b.type) return false;
+  return a.type === 'rule525' || (b.type === 'fixed' && a.pp === b.pp);
+}
+
+export function rebalanceRulesEqual(a: RebalanceRule, b: RebalanceRule): boolean {
+  return a.method === b.method && rebalanceBandsEqual(a.band, b.band);
+}
 
 /**
  * Resolve the band, in percentage points, that applies to a single row given its

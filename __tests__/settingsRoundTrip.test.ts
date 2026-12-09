@@ -42,6 +42,7 @@ import type { AssetAllocationSettings, AssetAllocationTarget } from '@/types/ass
 import {
   STORED_DATED_FLOWS,
   STORED_IDEAL_ALLOCATION,
+  STORED_REBALANCE_RULE,
   STORED_MONTE_CARLO_MARKET,
   STORED_SETTINGS,
 } from './fixtures/storedSettings';
@@ -127,6 +128,12 @@ describe('getSettings — lettura', () => {
     expect(settings?.fireEmergencyFund).toBe(24_000);
     expect(settings?.fireCashToInvestPct).toBe(35);
     expect(settings?.fireDatedFlows).toEqual(STORED_DATED_FLOWS);
+  });
+
+  it('AR4: returns the rebalance rule instead of dropping it', async () => {
+    const settings = await getSettings('user-1');
+
+    expect(settings?.rebalanceRule).toEqual(STORED_REBALANCE_RULE);
   });
 
   it('returns idealAllocation instead of dropping it', async () => {
@@ -217,6 +224,7 @@ describe('setSettings — scrittura, ramo con targets (setDoc senza merge)', () 
     ['dividendIncomeCategoryId', 'cat-1'],
     ['dividendIncomeSubCategoryId', 'sub-1'],
     ['idealAllocation', STORED_IDEAL_ALLOCATION],
+    ['rebalanceRule', STORED_REBALANCE_RULE],
     ['monteCarloMarket', STORED_MONTE_CARLO_MARKET],
     ['dividendCashAssetId', 'cash-1'],
     ['transferFeeCategoryId', 'cat-fee'],
@@ -246,6 +254,7 @@ describe('setSettings — scrittura, ramo con targets (setDoc senza merge)', () 
     ['dividendIncomeCategoryId', 'cat-1'],
     ['dividendIncomeSubCategoryId', 'sub-1'],
     ['idealAllocation', STORED_IDEAL_ALLOCATION],
+    ['rebalanceRule', STORED_REBALANCE_RULE],
     ['monteCarloMarket', STORED_MONTE_CARLO_MARKET],
     ['dividendCashAssetId', 'cash-1'],
     ['transferFeeCategoryId', 'cat-fee'],
@@ -440,7 +449,7 @@ describe('setSettings — scrittura, ramo senza targets (merge: true)', () => {
 
   // Lo stesso per gli altri quattro campi svuotabili: qui si scrive con merge, quindi omettere
   // la chiave lascerebbe il valore vecchio — serve un deleteField() esplicito (2026-08-29).
-  it.each(['userAge', 'riskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
+  it.each(['userAge', 'riskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'rebalanceRule', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
     'uses deleteField to clear %s, since omitting the key would keep it',
     async (field) => {
       await setSettings('user-1', { [field]: undefined } as unknown as AssetAllocationSettings);
@@ -449,7 +458,7 @@ describe('setSettings — scrittura, ramo senza targets (merge: true)', () => {
     }
   );
 
-  it.each(['userAge', 'riskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
+  it.each(['userAge', 'riskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'rebalanceRule', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
     'does not touch %s when the key is absent from the update',
     async (field) => {
       await setSettings('user-1', { costCentersEnabled: true } as AssetAllocationSettings);
@@ -588,5 +597,43 @@ describe('M1 — a stale Impostazioni «Salva» keeps the targets saved in Strat
 
     expect((stored.targets as Record<string, { targetPercentage: number }>).equity.targetPercentage).toBe(70);
     expect(stored.monthlyEmailEnabled).toBe(true);
+  });
+
+  // AR4 (criterion 17): the rebalance rule is Strategia's. A stale Impostazioni «Salva» carries it through
+  // from the document read just before, and a «Salva i target» that does not touch it keeps it too.
+  it('a rule saved in Strategia survives a stale Impostazioni «Salva» and a later targets-only save', async () => {
+    let stored: Doc = { ...STORED_SETTINGS, rebalanceRule: undefined, targets: { equity: { targetPercentage: 60 }, bonds: { targetPercentage: 40 } } };
+    delete stored.rebalanceRule;
+    vi.mocked(getDoc).mockImplementation(async () => ({ exists: () => true, data: () => stored }) as never);
+    vi.mocked(setDoc).mockImplementation(async (_ref, data, options) => {
+      stored = (options as { merge?: boolean } | undefined)?.merge ? mergeInto(stored, data as Doc) : (data as Doc);
+    });
+
+    const staleSlices = sliceSettings(stored as unknown as AssetAllocationSettings);
+
+    // Strategia saves the targets together with ±5% / only new money.
+    await setSettings('user-1', {
+      targets: { equity: { targetPercentage: 60 }, bonds: { targetPercentage: 40 } } as unknown as AssetAllocationTarget,
+      autoCalculateEquityBonds: false,
+      goalDrivenAllocationEnabled: false,
+      rebalanceRule: STORED_REBALANCE_RULE,
+    } as AssetAllocationSettings);
+    expect(stored.rebalanceRule).toEqual(STORED_REBALANCE_RULE);
+
+    // The stale page (opened before the rule existed) saves an edit.
+    const edited = { ...staleSlices, account: { ...staleSlices.account, monthlyEmailEnabled: true } };
+    const result = composeSettingsDocument(edited, stored as unknown as AssetAllocationSettings, { saved: staleSlices, effectiveGoldSubCategory: null });
+    if (!result.ok) throw new Error('compose refused');
+    await setSettings('user-1', result.document);
+    expect(stored.rebalanceRule).toEqual(STORED_REBALANCE_RULE);
+
+    // A targets-only save (the rule unchanged, so absent from the write) keeps it as well.
+    await setSettings('user-1', {
+      targets: { equity: { targetPercentage: 70 }, bonds: { targetPercentage: 30 } } as unknown as AssetAllocationTarget,
+      autoCalculateEquityBonds: false,
+      goalDrivenAllocationEnabled: false,
+    } as AssetAllocationSettings);
+    expect(stored.rebalanceRule).toEqual(STORED_REBALANCE_RULE);
+    expect((stored.targets as Record<string, { targetPercentage: number }>).equity.targetPercentage).toBe(70);
   });
 });

@@ -50,7 +50,7 @@ import {
 } from './assetService';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { computeUnrealizedGain } from '@/lib/utils/patrimonioSummary';
-import { ASSET_CLASS_SEQUENCE } from '@/lib/utils/allocationUtils';
+import { applyRebalanceBand, ASSET_CLASS_SEQUENCE, resolveRebalanceRule, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { EXPENSE_TYPE_LABELS, type ExpenseType } from '@/types/expenses';
 import {
@@ -101,7 +101,9 @@ export async function fetchPDFData(
 
     // Allocation: uses existing assets + targets
     if (sections.allocation) {
-      data.allocation = prepareAllocationData(context.assets, context.allocationTargets);
+      // The account's rebalance rule decides what is «da ribilanciare» here too (AR4, D-AR2).
+      const { band } = resolveRebalanceRule(await getSettings(userId));
+      data.allocation = prepareAllocationData(context.assets, context.allocationTargets, band);
     }
 
     // History: uses existing snapshots
@@ -238,12 +240,14 @@ function preparePortfolioData(assets: Asset[]): PortfolioData {
  * Prepare allocation data comparing current vs target
  * Uses compareAllocations() to ensure consistency with allocation page
  */
-function prepareAllocationData(
+export function prepareAllocationData(
   assets: Asset[],
-  targets: AssetAllocationTarget
+  targets: AssetAllocationTarget,
+  band: RebalanceBand
 ): AllocationData {
-  // Use compareAllocations() which handles all complex logic including fixed cash
-  const comparisonResult = compareAllocations(assets, targets);
+  // compareAllocations() handles all the complex logic including fixed cash; the band is the account's
+  // rebalance rule (AR4), not the ±2 baked into the comparison.
+  const comparisonResult = applyRebalanceBand(compareAllocations(assets, targets), band);
   const totalValue = comparisonResult.totalValue;
 
   if (totalValue === 0) {

@@ -24,9 +24,10 @@ export type AllocationTabId = 'bilanciamento' | 'strategia' | 'accumulo';
 export const ALLOCATION_TAB_IDS: readonly AllocationTabId[] = ['bilanciamento', 'strategia', 'accumulo'];
 
 /** Anchors of the Strategia blocks, named as the strip (`id` of the block's wrapper). */
-export const STRATEGIA_ANCHORS = { target: 'target', model: 'portafoglio-modello' } as const;
+export const STRATEGIA_ANCHORS = { target: 'target', model: 'portafoglio-modello', rule: 'regola' } as const;
 
 export const STRATEGIA_TARGET_HREF = `/dashboard/allocation?tab=strategia#${STRATEGIA_ANCHORS.target}`;
+export const STRATEGIA_RULE_HREF = `/dashboard/allocation?tab=strategia#${STRATEGIA_ANCHORS.rule}`;
 export const STRATEGIA_MODEL_HREF = `/dashboard/allocation?tab=strategia#${STRATEGIA_ANCHORS.model}`;
 export const ACCUMULO_HREF = '/dashboard/allocation?tab=accumulo';
 

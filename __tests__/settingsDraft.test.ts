@@ -72,7 +72,7 @@ const WRITTEN_KEYS = [
   'fireEmergencyFund', 'goalBasedInvestingEnabled',
   'idealAllocation', 'includePrimaryResidenceInFIRE', 'laborIncomeCategoryIds', 'monthlyEmailEnabled',
   'monthlyEmailRecipients', 'pensionReturnStartMonth', 'performanceExcludesCash', 'performanceIncludesExcludedAssets',
-  'performanceIncludesPensionFunds', 'plannedAnnualExpenses', 'quarterlyEmailEnabled', 'riskFreeRate',
+  'performanceIncludesPensionFunds', 'plannedAnnualExpenses', 'quarterlyEmailEnabled', 'rebalanceRule', 'riskFreeRate',
   'semiAnnualEmailEnabled', 'spendingRolesEnabled', 'stampDutyEnabled', 'stampDutyRate',
   'transferFeeCategoryId', 'transferFeeSubCategoryId', 'weeklyBudgetEmailEnabled', 'withdrawalRate',
   'yearlyEmailEnabled',
