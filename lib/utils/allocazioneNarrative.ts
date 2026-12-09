@@ -26,6 +26,9 @@ import { articleForPercent, atThePercent } from '@/lib/utils/patrimonioNarrative
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
 import type { OrphanedTarget, RebalanceBand, RebalanceMove, RebalanceRule } from '@/lib/utils/allocationUtils';
 import type { InstrumentTrade } from '@/lib/utils/leverageAwareAllocationUtils';
+import type { TargetProblem } from '@/lib/utils/allocationTargetValidation';
+import type { TargetsEffect, TargetsEffectModelGap, TargetsEffectRow } from '@/lib/utils/targetsEffect';
+import { describeTargetProblem } from '@/lib/utils/settingsNarrative';
 import {
   ALLOCAZIONE_SECTION_IDS,
   isNothingOutOfPosition,
@@ -1100,4 +1103,69 @@ export function describeAllocazioneClosedAnswers(input: AllocazioneClosedAnswers
     [ALLOCAZIONE_SECTION_IDS.esposizione]: null,
     [ALLOCAZIONE_SECTION_IDS.previdenza]: previdenzaAnswer(input.pension),
   };
+}
+
+// ─── Effetto dei target (AR6, doc/allocazione-revisione/README.md § 5.5) ─────────────────────────
+
+/** The id of the closed row below `desktop:` (`useMobileSections`, memory `mobile-sections:allocation:strategia`). */
+export const STRATEGIA_EFFECT_SECTION_ID = 'strategia-effetto';
+
+/** «20.000 € di azioni» / «20.000 € di azioni e 5.000 € di oro»: one amount per class. */
+function movedClauses(rows: TargetsEffectRow[]): NarrativeSegment[] {
+  const out: NarrativeSegment[] = [];
+  rows.forEach((row, i) => {
+    if (i > 0) out.push(prose(i === rows.length - 1 ? ' e ' : ', '));
+    out.push(amount(row.amount), prose(` di ${row.label.toLowerCase()}`));
+  });
+  return out;
+}
+
+/**
+ * The tile's reading: what Bilanciamento would do with the DRAFT's targets under the DRAFT's band.
+ * «Con questi target, con la regola 5/25, Bilanciamento venderebbe 20.000 € di azioni e comprerebbe
+ * 20.000 € di obbligazioni.» / «… non muoverebbe nulla.» A sale and a purchase of 0 € are not a move.
+ */
+export function describeTargetsEffect(effect: TargetsEffect, band: RebalanceBand): Narrative {
+  const sells = effect.rows.filter((row) => row.action === 'VENDI' && row.amount > 0.5);
+  const buys = effect.rows.filter((row) => row.action === 'COMPRA' && row.amount > 0.5);
+  const head = [prose(`Con questi target, con la regola `), figure(describeBand(band)), prose(', Bilanciamento ')];
+  if (sells.length === 0 && buys.length === 0) return [...head, prose('non muoverebbe nulla.')];
+  const out: Narrative = [...head];
+  if (sells.length > 0) out.push(prose('venderebbe '), ...movedClauses(sells));
+  if (sells.length > 0 && buys.length > 0) out.push(prose(' e '));
+  if (buys.length > 0) out.push(prose('comprerebbe '), ...movedClauses(buys));
+  out.push(prose('.'));
+  return out;
+}
+
+/** The draft cannot be measured: the problem, then when the effect comes back (D-RA5). */
+export function describeTargetsEffectProblem(problem: TargetProblem): Narrative {
+  if (problem.kind === 'total-below-100') {
+    return [prose('Il totale è '), figure(formatPercentage(problem.total, 0)), prose(": l'effetto si calcola quando arriva a "), figure('100'), prose('.')];
+  }
+  return [...describeTargetProblem(problem), prose(" L'effetto si calcola quando è a posto.")];
+}
+
+/** «Il portafoglio modello pesa Azioni 60%, 10 punti sopra il nuovo target: ricalcolalo dopo il salvataggio.» */
+export function describeModelGap(gap: TargetsEffectModelGap): Narrative {
+  const diff = Math.abs(gap.modelPct - gap.targetPct);
+  const direction = gap.modelPct > gap.targetPct ? 'sopra' : 'sotto';
+  return [
+    prose(`Il portafoglio modello pesa ${gap.label} `),
+    figure(formatPercentage(gap.modelPct, 0)),
+    prose(', '),
+    figure(formatPercentage(diff, 0).replace('%', '')),
+    prose(` ${diff === 1 ? 'punto' : 'punti'} ${direction} il nuovo target: ricalcolalo dopo il salvataggio.`),
+  ];
+}
+
+/** The closed row's answer: «compri 20.000 € · vendi 20.000 €» / «niente da muovere»; null on a draft with a problem. */
+export function describeTargetsEffectAnswer(effect: TargetsEffect | null): Narrative | null {
+  if (!effect) return null;
+  if (effect.bought < 0.5 && effect.sold < 0.5) return [prose('niente da muovere')];
+  const parts: Narrative = [];
+  if (effect.bought >= 0.5) parts.push(prose('compri'), amount(effect.bought));
+  if (effect.bought >= 0.5 && effect.sold >= 0.5) parts.push(prose('·'));
+  if (effect.sold >= 0.5) parts.push(prose('vendi'), amount(effect.sold));
+  return parts;
 }
