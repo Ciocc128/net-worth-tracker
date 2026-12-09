@@ -15,7 +15,7 @@ import type { PageVerdictModel } from '@/lib/utils/narrative';
 import { toCents } from '../italianNumber';
 import { eur, MONTH_NAMES, periodLabel } from '../payslipNarrative';
 import { impliedIncome } from '../tax/impliedIncome';
-import { keptPer100, marginalCurve, type KeptPer100 } from '../tax/marginalRate';
+import { keptPer100, marginalCurve, marginalJumps, type KeptPer100, type MarginalJump } from '../tax/marginalRate';
 import { resolveTaxYear } from '../tax/params';
 import { projectAnnualIncome, sortPayslips, type IncomeProjection, type TaxPayslip } from '../tax/projection';
 import { actualDecemberSettlement, decemberComparison, estimateSettlement, type DecemberComparison, type SettlementEstimate } from '../tax/settlement';
@@ -71,6 +71,8 @@ export type FiscalYearModel =
       residence?: ResidenceYear;
       kept: KeptPer100;
       curve: KeptPer100[];
+      /** The curve's jumps (§ 16.4 R5): drawn as points, never as a slope. */
+      jumps: MarginalJump[];
       /** The thresholds of the two deductions, for the chart's dashed lines. */
       thresholds: number[];
     };
@@ -123,6 +125,17 @@ export function buildCauses(breakdown: SettlementBreakdown): SettlementCause[] {
   return hasPlan ? rows : rows.filter((r) => r.id !== 'equityPlan');
 }
 
+/**
+ * The worker's share of the health fund as a fraction of the pay (§ 16.4 R5), from the last payslip of the year that prints
+ * it as a percent (`healthFund.percent`, «1,10» → 0.011). 0 when no payslip prints it: a fixed share is not a marginal cost.
+ */
+export function healthRateOf(slips: readonly Pick<Payslip, 'period' | 'healthFund'>[]): number {
+  const withPercent = [...slips].filter((p) => typeof p.healthFund?.percent === 'number' && (p.healthFund.percent ?? 0) > 0);
+  if (withPercent.length === 0) return 0;
+  withPercent.sort((a, b) => a.period.localeCompare(b.period));
+  return (withPercent[withPercent.length - 1].healthFund?.percent ?? 0) / 100;
+}
+
 export function buildFiscalYear(payslips: readonly Payslip[], year: number, settings?: PayslipSettings): FiscalYearModel {
   const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`));
   if (inYear.length === 0) return { status: 'empty' };
@@ -158,9 +171,10 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
   const due = estimate?.due.net ?? 0;
   const paidAdvance = inYear.reduce((s, p) => s + toCents(p.surtaxes.M?.municipalAdvance ?? 0), 0) / 100;
   const surtaxes = estimateSurtaxes(projection.R, due, residence, paidAdvance, params);
-  const ctx = { inpsRate: projection.inpsRate, residence };
+  const ctx = { inpsRate: projection.inpsRate, healthRate: healthRateOf(taxSlips), residence };
   const kept = keptPer100(projection.R, params, ctx);
   const curve = marginalCurve(params, ctx);
+  const jumps = marginalJumps(params, ctx);
 
   return {
     status: 'ok',
@@ -180,6 +194,7 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
     residence,
     kept,
     curve,
+    jumps,
     thresholds: [params.further.from, params.irpefBrackets[0]?.upTo ?? params.further.from, params.further.fullUpTo, params.employment.bonus.to, params.further.zeroAt]
       .filter((v): v is number => v !== null)
       .sort((a, b) => a - b)
@@ -297,3 +312,25 @@ export const actualDecemberOf = (slips: readonly Payslip[]) =>
   slips.filter((p) => p.period.endsWith('-12')).reduce((s, p) => s + actualDecemberSettlement(p), 0);
 
 export const monthShort = (period: string) => MONTH_NAMES[Number(period.slice(5, 7)) - 1]?.slice(0, 3) ?? period;
+
+const JUMP_TEXT: Record<MarginalJump['cause'], string> = {
+  furtherIn: 'entra l’ulteriore detrazione',
+  bonusIn: 'entra la maggiorazione di 65 € dell’art. 13',
+  bonusOut: 'esce la maggiorazione di 65 € dell’art. 13',
+  municipalThreshold: 'superi la soglia di esenzione comunale',
+};
+
+/** «+1.000 €», «−65 €»: a jump's amount, whole euros when it has no cents. */
+export function formatJump(kept: number): string {
+  const sign = kept > 0 ? '+' : '−';
+  const abs = Math.abs(kept);
+  const text = Number.isInteger(Math.round(abs * 100) / 100)
+    ? new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' }).format(abs)
+    : new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(abs);
+  return `${sign}${text} €`;
+}
+
+/** «oltre 25.000 €: +65 € (entra la maggiorazione di 65 € dell’art. 13)» — one jump of the Marginale, in words. */
+export function describeJump(j: MarginalJump): string {
+  return `oltre ${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' }).format(j.R)} €: ${formatJump(j.kept)} (${JUMP_TEXT[j.cause]})`;
+}

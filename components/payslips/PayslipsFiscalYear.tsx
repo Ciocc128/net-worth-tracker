@@ -19,7 +19,9 @@ import {
   buildFiscalStrip,
   buildFiscalVerdict,
   describeIncomeGap,
+  describeJump,
   formatFavour,
+  formatJump,
   monthShort,
   type FiscalYearModel,
   type SettlementCause,
@@ -124,7 +126,7 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
             <Tile eyebrow="Marginale" aside="su 100 € in più" asideWhenClosed={`${n2(model.kept.kept)} su 100`} collapse={sections.collapse('bustepaga-marginale')}>
-              <MarginalBody model={model} />
+              <MarginalBody model={model} onAskResidence={askResidence} />
             </Tile>
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12')}>
@@ -305,39 +307,87 @@ function ImpliedChart({ model }: { model: Extract<FiscalYearModel, { status: 'ok
 
 // ─────────────────────────────── Marginale ───────────────────────────────
 
-function MarginalBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok' }> }) {
-  const { kept, curve } = model;
+function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; onAskResidence(): void }) {
+  const { kept, curve, jumps } = model;
+  // § 16.4 R5 (D-BP34): the curve is the SLOPE; the jumps are points with their amount, never a peak of the line.
   const W = 380;
-  const H = 150;
+  const H = 168;
+  const L = 30; // room for the vertical axis
+  const T = 18; // room for the labels of the jumps above the line
+  const B = 22; // room for the income ticks
   const R0 = curve[0]?.R ?? 20000;
   const R1 = curve[curve.length - 1]?.R ?? 50000;
-  const hi = Math.ceil(Math.max(...curve.map((c) => c.kept), kept.kept) / 10) * 10 + 10;
-  const lo = Math.floor(Math.min(...curve.map((c) => c.kept), kept.kept) / 10) * 10 - 10;
-  const x = (R: number) => 8 + ((W - 16) * (R - R0)) / (R1 - R0 || 1);
-  const y = (v: number) => 8 + (H - 30) * ((hi - v) / (hi - lo || 1));
-  const d = curve.map((c, i) => `${i === 0 ? 'M' : 'L'}${x(c.R)},${y(c.kept)}`).join(' ');
+  const hi = Math.min(100, Math.ceil(Math.max(...curve.map((c) => c.kept), kept.kept) / 10) * 10 + 10);
+  const lo = Math.max(0, Math.floor(Math.min(...curve.map((c) => c.kept), kept.kept) / 10) * 10 - 10);
+  const x = (R: number) => L + ((W - L - 8) * (R - R0)) / (R1 - R0 || 1);
+  const y = (v: number) => T + (H - T - B) * ((hi - v) / (hi - lo || 1));
+  const d = curve.map((c, i) => `${i === 0 ? 'M' : 'L'}${x(c.R).toFixed(1)},${y(c.kept).toFixed(1)}`).join(' ');
   const here = Math.min(Math.max(kept.R, R0), R1);
+  const at = (R: number) => curve.reduce((best, c) => (Math.abs(c.R - R) < Math.abs(best.R - R) ? c : best), curve[0]);
+  const yTicks = Array.from({ length: Math.floor((hi - lo) / 10) + 1 }, (_, i) => lo + i * 10);
+  const contributionsLabel = kept.health > 0 ? 'Contributi (INPS e cassa sanitaria)' : 'Contributi';
   return (
-    <div className="text-[13.5px]">
+    <div className="text-[13.5px]" data-testid="marginal">
       <p className="text-[26px] font-semibold tabular-nums">{eur(kept.kept)}</p>
       <p className="mb-1 text-[12.5px] text-muted-foreground">ti restano su 100 € lordi in più</p>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Quanto resta di 100 euro in più, per reddito da 20.000 a 50.000 euro">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Quanto resta di 100 euro in più, per reddito da 20.000 a 50.000 euro, fra ${lo} e ${hi} euro${jumps.length ? `; salti: ${jumps.map(describeJump).join('; ')}` : ''}`}>
+        {yTicks.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - 8} y1={y(v)} y2={y(v)} stroke="var(--border)" strokeWidth={1} />
+            <text x={L - 5} y={y(v) + 4} textAnchor="end" fontSize={10.5} fill="var(--muted-foreground)" className="tabular-nums">
+              {v}
+            </text>
+          </g>
+        ))}
+        <line x1={L} x2={L} y1={T} y2={H - B} stroke="var(--muted-foreground)" strokeWidth={1} />
+        <text x={L - 5} y={10} textAnchor="end" fontSize={10.5} fill="var(--muted-foreground)">
+          €
+        </text>
         <path d={d} fill="none" stroke="var(--chart-1)" strokeWidth={2.2} />
+        {jumps.map((j) => {
+          const cx = x(j.R);
+          const cy = y(at(j.R).kept);
+          const up = j.kept > 0;
+          const anchor = cx < L + 24 ? 'start' : cx > W - 40 ? 'end' : 'middle';
+          return (
+            <g key={`${j.cause}-${j.R}`} data-testid="marginal-jump">
+              <circle cx={cx} cy={cy} r={4} fill="var(--background)" stroke="var(--foreground)" strokeWidth={1.6} />
+              <text x={cx} y={up ? cy - 8 : cy + 15} textAnchor={anchor} fontSize={10.5} fill="var(--foreground)" className="tabular-nums">
+                {formatJump(j.kept)}
+              </text>
+            </g>
+          );
+        })}
         <circle cx={x(here)} cy={y(kept.kept)} r={5} fill="var(--foreground)" />
-        <text x={x(here)} y={y(kept.kept) - 10} textAnchor="middle" fontSize={11} fill="var(--foreground)">
+        <text x={x(here)} y={y(kept.kept) + 17} textAnchor="middle" fontSize={11} fill="var(--foreground)">
           oggi
         </text>
         {[20000, 30000, 40000, 50000].map((k) => (
-          <text key={k} x={x(k)} y={H - 6} textAnchor="middle" fontSize={11} fill="var(--muted-foreground)">
+          <text key={k} x={x(k)} y={H - 6} textAnchor={k === R0 ? 'start' : k === R1 ? 'end' : 'middle'} fontSize={11} fill="var(--muted-foreground)">
             {k / 1000}k
           </text>
         ))}
       </svg>
-      <Line label="Contributi" value={n2(kept.contributions)} />
+      {jumps.length > 0 && (
+        <p className="mb-2 mt-1 text-[12px] text-muted-foreground" data-testid="marginal-jumps">
+          I punti sono salti: superata la soglia, ti restano quei soldi in più o in meno una volta sola.{' '}
+          {jumps.map(describeJump).join('; ')}.
+        </p>
+      )}
+      <Line label={contributionsLabel} value={n2(kept.contributions)} />
       <Line label="IRPEF lorda marginale" value={n2(kept.irpefGross)} />
       <Line label="Detrazione art. 13 persa" value={n2(kept.employmentLost)} />
       <Line label="Ulteriore detrazione persa" value={n2(kept.furtherLost)} />
-      <Line label="Addizionali" value={n2(kept.surtaxes)} />
+      {kept.surtaxes === null ? (
+        <div className="flex items-center justify-between gap-3 py-1.5" data-testid="marginal-surtax-missing">
+          <span>Addizionali</span>
+          <button type="button" onClick={onAskResidence} className="text-right text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
+            non calcolate: indica la residenza
+          </button>
+        </div>
+      ) : (
+        <Line label="Addizionali" value={n2(kept.surtaxes)} />
+      )}
     </div>
   );
 }

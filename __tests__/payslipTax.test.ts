@@ -28,7 +28,8 @@ import { decemberComparison, estimateSettlement } from '@/lib/payslips/tax/settl
 import { breakdownSettlement } from '@/lib/payslips/tax/settlementBreakdown';
 import { toCents } from '@/lib/payslips/italianNumber';
 import { estimateSurtaxes, splitInstallments } from '@/lib/payslips/tax/surtaxes';
-import { keptPer100, marginalCurve } from '@/lib/payslips/tax/marginalRate';
+import { keptPer100, marginalCurve, marginalJumps } from '@/lib/payslips/tax/marginalRate';
+import { describeJump, formatJump, healthRateOf } from '@/lib/payslips/summary/fiscalYear';
 
 const P = TAX_YEAR_2026;
 
@@ -587,8 +588,88 @@ describe('marginal rate (§ 9.8)', () => {
     expect(round2(k.irpefGross)).toBe(29.97);
     expect(round2(k.employmentLost)).toBe(7.89);
     expect(round2(k.furtherLost)).toBe(11.35);
-    expect(round2(k.surtaxes)).toBe(2.09);
+    expect(round2(k.surtaxes ?? NaN)).toBe(2.09);
     expect(Math.abs(k.kept - 39.51)).toBeLessThanOrEqual(0.01);
+  });
+
+  it('E11 — the worker’s health-fund share counts as a contribution: 39,04 € kept of 100 (§ 16.4 R5)', () => {
+    // Δ = 1.000: INPS 91,90 + cassa 1,10% 11,00 = 102,90 → 10,29 per 100; ΔR = 897,10; R1 = 36.897,10
+    // gross: 897,10 × 33% = 296,04 → 29,60
+    // art. 13: 1.910 × trunc4(14.000/22.000 = 0,636363) = 1.910 × 0,6363 = 1.215,33;
+    //          1.910 × trunc4(13.102,9/22.000 = 0,595586) = 1.910 × 0,5955 = 1.137,41; lost 77,93 → 7,79
+    // further: 1.000 × 4.000/8.000 = 500; 1.000 × 3.102,9/8.000 = 387,86; lost 112,14 → 11,21
+    // surtaxes: 897,10 × 2,30% = 20,63 → 2,06
+    // kept: (1.000 − 102,90 − 296,04 − 77,93 − 112,14 − 20,63)/10 = 39,04 (39,036 unrounded)
+    const k = keptPer100(36000, P, { inpsRate: 0.0919, healthRate: 0.011, residence: RESIDENCE });
+    expect(round2(k.contributions)).toBe(10.29);
+    expect(round2(k.inps)).toBe(9.19);
+    expect(round2(k.health)).toBe(1.1);
+    expect(round2(k.irpefGross)).toBe(29.6);
+    expect(round2(k.employmentLost)).toBe(7.79);
+    expect(round2(k.furtherLost)).toBe(11.21);
+    expect(round2(k.surtaxes ?? NaN)).toBe(2.06);
+    expect(Math.abs(k.kept - 39.04)).toBeLessThanOrEqual(0.01);
+  });
+
+  it('without a residence the surtaxes are «non calcolate» (null), never 0', () => {
+    const k = keptPer100(36000, P, { inpsRate: 0.0919 });
+    expect(k.surtaxes).toBeNull();
+    // kept = 39,51 of E8 + the 2,09 of surtaxes it no longer counts = 41,60
+    expect(Math.abs(k.kept - 41.6)).toBeLessThanOrEqual(0.01);
+  });
+
+  it('E12 — the jumps of 2026 are points: +1.000 at 20.000, +65 at 25.000, −65 at 35.000; the curve stays in 0–100', () => {
+    // L. 207/2024 c. 6: the further deduction goes from 0 to 1.000 € «oltre 20.000» → 1.000 € more in the pocket, once.
+    // Art. 13 c. 1.1: +65 € «oltre 25.000 e fino a 35.000» → +65 entering, −65 leaving.
+    const ctx = { inpsRate: 0.0919 };
+    expect(marginalJumps(P, ctx).map((j) => [j.R, j.cause, j.kept])).toEqual([
+      [20000, 'furtherIn', 1000],
+      [25000, 'bonusIn', 65],
+      [35000, 'bonusOut', -65],
+    ]);
+    const c = marginalCurve(P, ctx);
+    for (const point of c) {
+      expect(point.kept).toBeLessThanOrEqual(100);
+      expect(point.kept).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('a window that crosses a threshold reads the slope, not the jump (no false peak)', () => {
+    // 20.000–28.000 with no residence: 23% bracket, art. 13 mid band (−1.190/13.000 per €), further flat at 1.000 €.
+    // kept = 100 − 9,19 − 90,81% × (23% + 9,15%) ≈ 61,61 at 20.000 (window over 20.000), at 21.000 (none) and at
+    // 24.500 (window over 25.000) alike; BP7's Δ would have read 161,61 at 20.000 and 68,1 at 24.500.
+    const ctx = { inpsRate: 0.0919 };
+    const plain = keptPer100(21000, P, ctx).kept;
+    expect(Math.abs(plain - 61.61)).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(keptPer100(20000, P, ctx).kept - plain)).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(keptPer100(24500, P, ctx).kept - plain)).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(keptPer100(34600, P, ctx).kept - keptPer100(33500, P, ctx).kept)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('the municipal exemption threshold is a jump of the whole municipal surtax', () => {
+    // threshold 30.000, 0,8%: past it the municipal surtax is due on everything, 30.000 × 0,8% = 240 € → −240.
+    const res: ResidenceYear = { ...RESIDENCE, municipalExemptionThreshold: 30000 };
+    const j = marginalJumps(P, { inpsRate: 0.0919, residence: res }).find((x) => x.cause === 'municipalThreshold');
+    expect(j?.kept).toBe(-240);
+  });
+
+  it('the jumps in words', () => {
+    expect(formatJump(1000)).toBe('+1.000 €');
+    expect(formatJump(-65)).toBe('−65 €');
+    expect(formatJump(-12.5)).toBe('−12,50 €');
+    expect(describeJump({ R: 25000, cause: 'bonusIn', kept: 65 })).toBe('oltre 25.000 €: +65 € (entra la maggiorazione di 65 € dell’art. 13)');
+  });
+
+  it('the health-fund rate comes from the last payslip that prints it as a percent', () => {
+    expect(healthRateOf([])).toBe(0);
+    expect(healthRateOf([{ period: '2026-03', healthFund: { employee: 25 } }])).toBe(0);
+    expect(
+      healthRateOf([
+        { period: '2026-05', healthFund: { percent: 1.1 } },
+        { period: '2026-03', healthFund: { percent: 0.9 } },
+        { period: '2026-06', healthFund: { employee: 25 } },
+      ]),
+    ).toBeCloseTo(0.011, 10);
   });
 
   it('the curve runs 20–50k by 250 €', () => {
