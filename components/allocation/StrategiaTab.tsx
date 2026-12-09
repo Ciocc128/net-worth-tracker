@@ -4,13 +4,12 @@
  * StrategiaTab — Allocazione's third tab (RU8, doc/allocazione-strategia/README.md § 5.3, D-ST3):
  * where the weights are SET, named as the strip above it.
  *
- *   1  Target per classe (12)                              id="target"
- *   2  Regola di ribilanciamento (12, AR4)                 id="regola"
- *   3  Portafoglio modello (7) | Criteri del modello (5)   id="portafoglio-modello"
+ *   1  Target per classe (7) | Regola (5, AR4) over Effetto dei target (5, AR6)   id="target" | id="regola"
+ *   2  Portafoglio modello (7) | Criteri del modello (5)                           id="portafoglio-modello"
  *
  * No verdict: a surface of settings (The Declaration-Tile Rule); the strip is its summary. Below
  * `desktop:` one column with no composition (every tile is a form), two columns from `tablet:` for
- * block 2 only.
+ * block 2 only; «Effetto dei target» is a closed row there (`useMobileSections`, AR6).
  *
  * Block 1 replaces the three tiles Impostazioni › Allocazione had (total, formula, list): the source
  * pill in the aside (A mano · Formula per età · Dai traguardi, D-ST4), ONE reading, the total, the
@@ -32,7 +31,21 @@ import { RotateCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Asset, AssetAllocationTarget, AssetClass, IdealAllocationSettings } from '@/types/assets';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
-import { ASSET_CLASS_LABELS, DEFAULT_REBALANCE_RULE, rebalanceRulesEqual } from '@/lib/utils/allocationUtils';
+import {
+  ASSET_CLASS_LABELS,
+  buildHoldings,
+  DEFAULT_REBALANCE_RULE,
+  normalizeRebalanceRule,
+  partitionByAllocationRole,
+  rebalanceRulesEqual,
+  sumTradableByClass,
+} from '@/lib/utils/allocationUtils';
+import { compareAllocations } from '@/lib/utils/allocationComparison';
+import { calculateAssetValue } from '@/lib/services/assetService';
+import { buildTargetsEffect } from '@/lib/utils/targetsEffect';
+import { describeTargetsEffectAnswer, STRATEGIA_EFFECT_SECTION_ID } from '@/lib/utils/allocazioneNarrative';
+import { useMobileSections } from '@/lib/hooks/useMobileSections';
+import { RowAnswers } from '@/components/ui/row-answers';
 import { DEFAULT_IDEAL_ALLOCATION } from '@/lib/utils/weightOptimizer';
 import { isTargetTotalValid } from '@/lib/utils/allocationTargetValidation';
 import { formatNumber } from '@/lib/services/chartService';
@@ -40,6 +53,7 @@ import type { RiskFreeResolution } from '@/lib/utils/riskFreeRate';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { describeRiskFreeOrigin, describeStrategiaTargets, describeTargetProblem } from '@/lib/utils/settingsNarrative';
 import {
+  composeTargets,
   findSliceTargetProblem,
   resolveFormulaSplit,
   resolveTargetSource,
@@ -57,7 +71,7 @@ import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
-import { Tile, TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS } from '@/components/ui/tile';
+import { Tile, TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { SAVED_BUTTON_CLASS, SaveButtonContent } from '@/components/ui/save-button-content';
@@ -65,8 +79,12 @@ import { pctLabel } from '@/components/settings/tabs/shared';
 import { AllocationClassEditor } from '@/components/allocation/strategia/AllocationClassEditor';
 import { PortafoglioModelloTile } from '@/components/allocation/tiles/PortafoglioModelloTile';
 import { RegolaTile } from '@/components/allocation/tiles/RegolaTile';
+import { EffettoTile } from '@/components/allocation/tiles/EffettoTile';
 import { ObiettiviTile } from '@/components/allocation/tiles/ObiettiviTile';
 import { ObiettiviDialog } from '@/components/allocation/ObiettiviDialog';
+
+/** Below `desktop:` «Effetto dei target» is the page's one closed row. A module constant (see `useMobileSections`). */
+const STRATEGIA_SECTIONS = [{ id: STRATEGIA_EFFECT_SECTION_ID, eyebrow: 'Effetto dei target' }] as const;
 
 const SOURCE_LABELS: Record<TargetSource, string> = {
   manual: 'A mano',
@@ -130,6 +148,7 @@ export function StrategiaTab({
   const { plan, currentIndex } = useOpenAccumuloPlan(ownerId);
   const modelQuery = useModelPortfolio(ownerId);
   const model = modelQuery.data ?? null;
+  const sections = useMobileSections({ route: 'allocation', tab: 'strategia', sections: STRATEGIA_SECTIONS });
   const liveCriteriaPlan = plan && plan.status === 'active' && !isPlanDone(plan, currentIndex) ? plan : null;
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
@@ -189,6 +208,30 @@ export function StrategiaTab({
   const formulaSplit = resolveFormulaSplit(slice);
   // The rule «Salva i target» would refuse: the manual tree is written under «Dai traguardi» too.
   const problem = findSliceTargetProblem(slice);
+  // «Effetto dei target» (AR6): what Bilanciamento would do with the DRAFT, measured with the same
+  // functions on the draft's targets and band; recomputed on every keystroke, writes nothing.
+  const draftTargets = useMemo(() => goalTargets ?? composeTargets(slice), [goalTargets, slice]);
+  const effectProblem = fromGoals ? null : problem;
+  const inAllocation = useMemo(() => {
+    const { tradable, frozen } = partitionByAllocationRole(allAssets);
+    return [...tradable, ...frozen];
+  }, [allAssets]);
+  const tradableByClass = useMemo(() => sumTradableByClass(buildHoldings(inAllocation, calculateAssetValue)), [inAllocation]);
+  const effectBand = useMemo(() => normalizeRebalanceRule(slice.rebalanceRule).band, [slice.rebalanceRule]);
+  const effect = useMemo(
+    () =>
+      buildTargetsEffect({
+        inAllocation,
+        draftTargets,
+        band: effectBand,
+        model,
+        compare: compareAllocations,
+        tradableByClass,
+        problem: effectProblem,
+      }),
+    [inAllocation, draftTargets, effectBand, model, tradableByClass, effectProblem],
+  );
+  const effectRowAnswers = useMemo(() => ({ [STRATEGIA_EFFECT_SECTION_ID]: describeTargetsEffectAnswer('problem' in effect ? null : effect) }), [effect]);
   const classesWithTarget = TARGET_CLASS_ORDER.filter((assetClass) => (classes[assetClass]?.targetPercentage ?? 0) > 0).length;
   const reading = describeStrategiaTargets({
     source,
@@ -230,8 +273,11 @@ export function StrategiaTab({
 
   return (
     <div className="mt-4 flex flex-col gap-3">
-      {/* 1 · Target per classe */}
-      <div id={STRATEGIA_ANCHORS.target} className={cn(TILE_CELL_CLASS, 'scroll-mt-4')}>
+      <RowAnswers value={effectRowAnswers}>
+      {/* 1 · Target per classe (7) | Regola di ribilanciamento + Effetto dei target (5): one column below
+          `desktop:`, in the DOM's order (AR6, D-RA5, D-AR7). */}
+      <div className="grid grid-cols-1 gap-3 desktop:grid-cols-12">
+      <div id={STRATEGIA_ANCHORS.target} className={cn(TILE_CELL_CLASS, 'scroll-mt-4 desktop:col-span-7 desktop:self-start')}>
         <Tile
           eyebrow="Target per classe"
           aside={
@@ -269,7 +315,7 @@ export function StrategiaTab({
             {cashUseFixedAmount && !fromGoals && <span className="pb-0.5 text-[11px] text-muted-foreground">esclusa liquidità fissa</span>}
           </div>
           {!isValidTotal && (
-            <div className="mt-2 flex max-w-[720px] items-center justify-between gap-4 py-1">
+            <div className="mt-2 flex items-center justify-between gap-4 py-1">
               <span className="text-[13px] text-destructive">Residuo da allocare</span>
               <span className="font-mono text-[13px] font-semibold tabular-nums text-destructive">{pctLabel(Math.abs(100 - total))}</span>
             </div>
@@ -277,7 +323,7 @@ export function StrategiaTab({
 
           {/* The formula's two inputs: declared here, typed where they live. */}
           {source === 'formula' && (
-            <div className="mx-auto mt-3 flex w-full max-w-[720px] flex-col divide-y divide-border border-y border-border">
+            <div className="mt-3 flex w-full flex-col divide-y divide-border border-y border-border">
               <div className="flex items-center justify-between gap-4 py-3">
                 <div className="min-w-0">
                   <p className="text-[13px] font-medium text-foreground">Età</p>
@@ -307,7 +353,7 @@ export function StrategiaTab({
             </div>
           )}
 
-          <div className="mx-auto mt-1 flex w-full max-w-[720px] flex-col divide-y divide-border">
+          <div className="mt-1 flex w-full flex-col divide-y divide-border">
             {goalTargets
               ? TARGET_CLASS_ORDER.filter((assetClass) => (goalTargets[assetClass]?.targetPercentage ?? 0) > 0).map((assetClass) => (
                   <GoalClassRow key={assetClass} assetClass={assetClass} percentage={goalTargets[assetClass]?.targetPercentage ?? 0} />
@@ -373,18 +419,23 @@ export function StrategiaTab({
         </Tile>
       </div>
 
-      {/* 2 · Regola di ribilanciamento — in the targets' draft: «Salva i target» writes it (AR4, D-AR8).
-          Until AR6 a row of its own under Target per classe; AR6 moves it to the right column. */}
-      <div id={STRATEGIA_ANCHORS.rule} className={cn(TILE_CELL_CLASS, 'scroll-mt-4')}>
-        <RegolaTile
-          rule={slice.rebalanceRule}
-          onChange={(rebalanceRule) => dispatch({ type: 'set', patch: { rebalanceRule } })}
-          isDefault={ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE)}
-          disabled={isDemo}
-        />
+      {/* Regola — in the targets' draft: «Salva i target» writes it (AR4, D-AR8) — over Effetto dei target. */}
+      <div className="flex flex-col gap-3 desktop:col-span-5 desktop:self-start">
+        <div id={STRATEGIA_ANCHORS.rule} className={cn(TILE_CELL_CLASS, 'scroll-mt-4')}>
+          <RegolaTile
+            rule={slice.rebalanceRule}
+            onChange={(rebalanceRule) => dispatch({ type: 'set', patch: { rebalanceRule } })}
+            isDefault={ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE)}
+            disabled={isDemo}
+          />
+        </div>
+        <div className={sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS}>
+          <EffettoTile effect={effect} band={effectBand} collapse={sections.collapse(STRATEGIA_EFFECT_SECTION_ID)} />
+        </div>
+      </div>
       </div>
 
-      {/* 3 · Portafoglio modello | Criteri del modello — moved from Accumulo as they were (D-ST3). */}
+      {/* 2 · Portafoglio modello | Criteri del modello — moved from Accumulo as they were (D-ST3). */}
       <div id={STRATEGIA_ANCHORS.model} className="grid scroll-mt-4 grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-12">
         <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-7 desktop:self-start')}>
           <PortafoglioModelloTile
@@ -415,6 +466,7 @@ export function StrategiaTab({
           />
         </div>
       </div>
+      </RowAnswers>
 
       {/* The save state of the targets, where the thumb and the eye are: sticky at the bottom of
           `<main>` while the draft differs from the saved document (and the moment after «Salvato»),

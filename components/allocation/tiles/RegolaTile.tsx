@@ -33,7 +33,7 @@ interface RegolaTileProps {
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-2 py-3 tablet:flex-row tablet:items-center tablet:justify-between tablet:gap-4">
+    <div className="flex flex-col gap-2 py-3">
       <p className="text-[13px] font-medium text-foreground">{label}</p>
       <div className="min-w-0">{children}</div>
     </div>
@@ -43,7 +43,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function RegolaTile({ rule, onChange, isDefault, disabled = false }: RegolaTileProps) {
   return (
     <Tile eyebrow="Regola di ribilanciamento" reading={describeRebalanceRule(rule, isDefault)}>
-      <div className="mx-auto mt-1 flex w-full max-w-[720px] flex-col divide-y divide-border">
+      <div className="mt-1 flex w-full flex-col divide-y divide-border">
         <Row label="Soglia">
           {/* `disabled` (demo): the picker has no disabled prop, so the fieldset greys and blocks it. */}
           <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
@@ -68,9 +68,9 @@ export function RegolaTile({ rule, onChange, isDefault, disabled = false }: Rego
           />
         </Row>
       </div>
-      <p className="sr-only" role="status" aria-live="polite">
+      <div className="sr-only" role="status" aria-live="polite">
         <NarrativeText segments={describeRebalanceRule(rule, isDefault)} />
-      </p>
+      </div>
     </Tile>
   );
 }
