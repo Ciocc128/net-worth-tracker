@@ -13,7 +13,8 @@
 > pubblico**: qui l'AFU è riassunta con le cifre reali sostituite da cifre inventate (D-BP15), e le fixture reali non
 > entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
 >
-> **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»). D-BP8…D-BP16 sono
+> **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»); D-BP29…D-BP39 (§ 16)
+> il 09/12/2026. D-BP8…D-BP16 sono
 > scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
 
 ---
@@ -187,7 +188,7 @@ Gli ID RF/RNF sono quelli dell'AFU; dove questa ATE li precisa, vale la precisaz
 | D-BP13 | Fuori v1 il trattamento integrativo e la somma esente di L. 207/2024 c. 4 (redditi ≤ 20.000 €), le detrazioni per familiari e gli oneri. Sotto 20.000 € di reddito proiettato la pagina avvisa che la stima non li considera. | Implementarli ora | Non servono al caso d'uso; ogni regola in più è un parametro annuale da verificare. |
 | D-BP14 | Un secondo cedolino dello stesso datore e periodo si accetta solo come **aggiuntivo**, dopo una conferma esplicita (`sequence: 2`); stesso hash = sempre rifiutato. | Rifiutare sempre; sovrascrivere | Alcuni datori emettono un cedolino aggiuntivo (arretrati, tredicesima separata). Lo storico somma per periodo. |
 | D-BP15 | Le cifre reali dell'AFU e delle fixture **non entrano nel dossier**: esempi e criteri di accettazione usano cifre inventate. | Copiare l'AFU così com'è | Repository pubblico; WORKFLOW.md regola 7. |
-| D-BP16 | Residenza e addizionali di un anno sono **dati dell'utente**: l'app non ha tabelle di regioni e comuni. Un anno senza residenza dà la proiezione senza addizionali, con l'avviso «Indica la residenza al 1° gennaio». | Tabelle MEF delle aliquote | Le aliquote cambiano per comune ogni anno; un'aliquota sbagliata nascosta è peggio di un campo vuoto. |
+| D-BP16 | ~~Superata da D-BP36 (09/12/2026).~~ Residenza e addizionali di un anno sono **dati dell'utente**: l'app non ha tabelle di regioni e comuni. Un anno senza residenza dà la proiezione senza addizionali, con l'avviso «Indica la residenza al 1° gennaio». | Tabelle MEF delle aliquote | Le aliquote cambiano per comune ogni anno; un'aliquota sbagliata nascosta è peggio di un campo vuoto. |
 
 ### 3.3 Lo schizzo della pagina (BP5, 08/12/2026)
 
@@ -1027,3 +1028,215 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
 | PA4 | ~~Layout e parole della pagina~~ chiuso da D-BP17…D-BP21 | BP5 (08/12/2026) |
 | PA6 | ~~Chiave della serie HICP Italia~~ chiuso in BP8: `HICP/A.IT.N.000000.4D0.AVR` (ricerca dell'08/12/2026, `/mnt/project-files/buste-paga/inflazione-hicp.md`); il cron serale la scrive (fase `hicp-italy`). Il dato 2026 compare dal ~19/01/2027 | BP8 (08/12/2026) |
 | PA5 | Contributo del dipendente al fondo: `voluntary` o una natura nuova in Previdenza | Spec dell'integrazione Previdenza |
+| PA7 | Ritenuta della tredicesima nel cedolino di dicembre (DPR 600/1973 art. 23 c. 2): con gli scaglioni del mese insieme allo stipendio o a parte. Serve solo alla riga facoltativa «con il calcolo mensile» di D-BP31 | BP10, sulla norma (Normattiva dal Mac) e con BP9 |
+| PA8 | Aliquota dell'acconto comunale: quella dell'anno N+1 se deliberata in tempo, altrimenti quella dell'anno N (D.Lgs. 360/1998 art. 1 c. 4, da rileggere). Oggi il motore usa sempre l'anno N; per le 5 città, senza delibere 2027, il risultato è lo stesso | BP14 |
+| PA9 | Segno e natura della voce `4CLT Long Term Care` (figurativa negativa nel primo mese): finché non è chiarita non entra nei benefit | Giorgio, dall'ufficio del personale |
+| PA10 | Le azioni vendute con il Sell to Cover sono comprese nel valore assegnato (`923D`)? D-BP32 assume di sì (è il meccanismo del Sell to Cover); un interruttore sull'evento copre il caso opposto | Giorgio, sul deposito titoli |
+
+---
+
+## 16. Revisione sui dati reali (09/12/2026): BP10–BP16
+
+> Giorgio ha rivisto la feature sui suoi cedolini reali. L'estrazione è corretta al centesimo e la stima di dicembre torna
+> con un calcolo indipendente; i problemi sono di **convenzioni, etichette e completezza** (A1–A7), più un requisito nuovo
+> (B, addizionali di default per 5 città) e un sistema da progettare (C, aggiornamento delle aliquote). Le cifre reali della
+> revisione stanno nel thread e nella suite privata (`.private/`, D-BP0); qui solo cifre inventate o aliquote pubbliche.
+>
+> **Stato**: D-BP29…D-BP39 **prese da Giorgio il 09/12/2026** («ok con tutte le proposte, anche la consigliata di C»).
+> Gli step BP10–BP16 partono uno alla volta, in ordine.
+
+### 16.1 Obiettivo
+
+Una sola convenzione per l'IRPEF in tutta la pagina, il piano azionario come evento intero (non solo come costo), i benefit
+completi, un'aliquota marginale che si legge e non mostra salti finti, le addizionali calcolate senza che l'utente debba
+copiare le aliquote, e un modo di sapere quando un'aliquota cambia.
+
+### 16.2 Perimetro
+
+**Incluso**: A1–A7 della revisione; addizionali di default per Bari, Milano, Padova, Torino, Roma e le loro regioni; la
+scelta della residenza da elenco; la progettazione (non l'implementazione) dell'aggiornamento delle aliquote.
+
+**Escluso**: le detrazioni regionali per carichi di famiglia e l'aliquota agevolata per disabili (Piemonte, Veneto); i comuni
+oltre i 5 (restano «altro comune», a mano) finché D-BP39 non decide; il registro operazioni per le azioni del piano (roadmap
+§ 14.4).
+
+### 16.3 Casi d'uso
+
+| # | Chi | Fa | Ottiene |
+| --- | --- | --- | --- |
+| CU8 | Dipendente con ulteriore detrazione pagata come competenza | Apre Cedolini | Lordo = sola retribuzione; IRPEF = IRPEF netta − ulteriore, uguale in Esploso, Sankey, Cumulati e Anno fiscale |
+| CU9 | Dipendente con un piano azionario | Indica il rimborso del Sell to Cover sul cedolino del mese | Incassato del mese comprensivo del rimborso; nel Sankey il piano è una fonte a sé (imposte, contanti, azioni tenute) |
+| CU10 | Chiunque | Sceglie una delle 5 città come residenza al 1° gennaio | Regionale e comunale calcolate con le aliquote del dataset, con la fonte, la data e lo stato («verificato» / «presunto») |
+| CU11 | Primo anno di lavoro | Guarda le addizionali dell'anno | «Nessuna trattenuta: primo anno di lavoro», non uno zero senza spiegazione |
+| CU12 | Chiunque | Legge la marginale | «Su 100 € in più ne restano X» con contributi, cassa sanitaria e addizionali; curva con l'asse e i salti segnati come punti |
+
+### 16.4 Regole di calcolo
+
+**R1 — Lordo e IRPEF (A1).** Lordo = sola retribuzione (competenze meno l'ulteriore detrazione). IRPEF effettiva del mese =
+IRPEF netta M − ulteriore detrazione del mese. L'incassato non cambia. Vale per Esploso, «Dove va il lordo» (le due viste),
+Cascata, Cumulati, Aliquote e Anno fiscale. Sostituisce la parte di D-BP22 e D-BP28 che metteva l'ulteriore nel lordo.
+
+**R2 — Il piano azionario come fonte (A2, D-BP32).** Il cedolino del mese del piano porta: valore imponibile assegnato
+(`equityPlanTaxable`), quota esente (`9252`, figurativa), imposte trattenute (`equityPlanTax`); l'utente aggiunge il rimborso
+del Sell to Cover (importo e data). Allora:
+- *netto dello stipendio* = incassato + imposte del piano (le imposte del piano le paga il piano, non lo stipendio);
+- *piano* = assegnato (imponibile + esente) → imposte del piano + contanti (rimborso) + azioni tenute (il resto);
+- *incassato del mese* = netto dello stipendio − imposte del piano + rimborso (colonna «Entrate fuori busta» dell'Esploso,
+  RF-20).
+Con l'interruttore «le azioni vendute non sono nel valore assegnato» (PA10) il rimborso diventa una fonte a sé e le azioni
+tenute = assegnato − imposte.
+
+**R3 — Costo fiscale del piano (A2, A4, D-BP31).** Costo del piano = `netTaxDue(R) − netTaxDue(R − imponibile del piano)`:
+l'IRPEF in più per scaglioni **e** le detrazioni perse perché il piano alza il reddito. È la stessa logica della marginale
+(R5), che conta le detrazioni perse. La scomposizione del conguaglio diventa:
+1. *Piano azionario* = imposte trattenute − costo del piano;
+2. *Detrazioni recuperate* = detrazioni ricevute proiettate − detrazioni dovute sul reddito **senza** il piano;
+3. *IRPEF di dicembre e tredicesima* = (cause 3 + IRPEF ordinaria di dicembre del § 9.6), una riga sola;
+4. *Arrotondamenti e altro*.
+La somma resta `estimate.december` al centesimo (la dimostrazione: i termini delle detrazioni senza il piano si elidono).
+«Anno incompleto e scaglioni» sparisce come riga: mescolava un effetto a favore (anno incompleto) e uno contro (tredicesima).
+
+**R4 — Benefit (A3).** Benefit = contributo azienda al fondo pensione, quota azienda del fondo sanitario integrativo, buoni
+pasto, premi polizza figurativi imponibili (`4PA0`), **TFR maturato** (come riga a sé, «stipendio differito»), **valore
+netto del piano** (assegnato − imposte). Nella stima di dicembre il contributo azienda e il TFR crescono anche sulla
+tredicesima, con l'aliquota osservata (`pensionFund.employer / pensionFund.taxable` dell'ultimo cedolino). «Retribuzione
+totale» = netto dello stipendio + benefit.
+
+**R5 — Marginale (A5).** Contributi = INPS + la quota del lavoratore al fondo sanitario se è in percentuale della
+retribuzione (`healthFund.percent`), entrambi deducibili: `ΔR = Δ × (1 − inps − salute)`. Addizionali solo con la
+residenza; senza, la voce dice «non calcolate: indica la residenza», mai 0,00. La curva:
+- parte da 20.000 € (sotto, la somma esente del c. 4 è fuori v1, D-BP13);
+- è una **pendenza** calcolata su una finestra che non scavalca alcuna soglia nota;
+- i **salti** sono punti a parte, con l'importo: le soglie dell'art. 13 c. 1.1 (+65 € oltre 25.000, −65 € oltre 35.000),
+  l'ingresso dell'ulteriore detrazione a 20.000 (+1.000 €, sul bordo della curva), la soglia di esenzione comunale, le regole
+  speciali regionali (Lazio a 28.000). A 32.000 e 40.000 l'ulteriore cambia pendenza ma non salta. Il «picco a 20.000» di oggi è il salto di 1.000 € dell'ulteriore detrazione spalmato su una
+  finestra di 1.000 €: non è un errore del calcolo, è un errore della rappresentazione.
+
+**R6 — Aliquota media e netto su lordo (A6).** Media = (INPS + IRPEF dovuta + addizionali) / (lordo della retribuzione +
+imponibile del piano), con dicembre stimato; la quota esente del piano resta fuori dal denominatore (non è reddito
+imponibile). Netto su lordo = netto dello stipendio / lordo della retribuzione (D-BP28 con R1 e R2): con il piano fuori
+dallo stipendio coincide con il «netto ordinario» nei mesi senza una tantum, e l'etichetta dice «dello stipendio».
+
+**R7 — Addizionali di default (B).** Dataset per anno d'imposta: regioni (scaglioni, regole speciali tipizzate, detrazioni a
+fascia) e comuni (aliquota unica o scaglioni, soglia di esenzione), ognuno con fonte, data di raccolta, delibera, stato
+`verified | presumed | toVerify`. Regole: anno di competenza e domicilio al 1° gennaio N; saldo in 11 rate gennaio–novembre
+N+1; acconto comunale 30% in 9 rate marzo–novembre (aliquota: PA8); primo anno di lavoro = nessuna trattenuta nell'anno N,
+mostrata come tale; soglia di esenzione = soglia, non franchigia (sopra si paga su tutto, anche con gli scaglioni);
+scaglioni progressivi salvo regola speciale. Regole speciali in v1, solo quelle che servono:
+`flatBelow { upTo, rate }` (Lazio: fino a 28.000 € l'1,73% su tutto il reddito) e `deduction { from, to, amount }` (Lazio:
+60 € fra 28.001 e 30.000 €).
+
+### 16.5 Fonti verificate il 09/12/2026 (browser del Mac; il cloud non raggiunge i siti)
+
+| Voce | Esito | Fonte |
+| --- | --- | --- |
+| Piemonte 2026–2027 | **Confermato**: 1,62% fino a 15.000; 2,68% 15–28.000; 3,31% 28–50.000; 3,33% oltre. Il conflitto sulla fascia 15–28k si chiude sul 2,68% | regione.piemonte.it, scheda «Addizionale regionale all'IRPEF», anni d'imposta 2026 e 2027 |
+| Lazio 2026 | **Confermato**: tabella generale 1,73 / 3,33 / 3,33 / 3,33; reddito fino a 28.000 € → 1,73% su tutto; fra 28.001 e 30.000 € detrazione di **60 €** (l'anno, non al mese come in un comunicato del Consiglio) | regione.lazio.it, «Addizionale-regionale-2026.pdf» (L.R. 20/2025 art. 2 c. 2–3) |
+| Roma 2026 | **Presunto**: il MEF non ha dati 2026; vale l'ultima delibera, 0,9% con esenzione fino a 14.000 € (delibera 186 del 19/12/2024). Il taglio annunciato non è deliberato e, se arriva ora, riguarda con ogni probabilità il 2027 (quindi al più l'acconto, PA8) | finanze.gov.it, ricerca per comune H501 |
+| Veneto 2026 | **Confermato**: 1,23% su tutti gli scaglioni (0,90% agevolato per disabili, fuori v1) | regione.veneto.it, «Determinazione dell'addizionale», aggiornata il 12/08/2026 |
+| Bari, Milano, Torino, Padova | Coincidono con l'elenco MEF 2025; per il 2026 solo Padova ha una delibera pubblicata, le altre sono «0*» | finanze.gov.it, elenco generale CSV 2025 e 2026 |
+
+Un fatto utile per C: il MEF pubblica **un CSV per anno con tutti i comuni** (≈7.900 righe, aggiornato ogni giorno). Prima del
+20 dicembre un comune senza delibera ha `0*`; dopo il 20 dicembre il MEF riporta d'ufficio l'aliquota dell'anno precedente
+(per Bari e Roma la conferma 2025 è datata 20/12/2025). Le fasce sono testo libero («Applicabile a scaglione di reddito fino a
+euro 28.000,00») e `FLAG_NUOVA = 0` segna i «casi specifici», come Torino e Padova 2025. Per le regioni non c'è un elenco
+nazionale leggibile da una macchina: 21 siti e PDF diversi.
+
+### 16.6 Decisioni (prese da Giorgio il 09/12/2026)
+
+| ID | Proposta | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BP29 | **R1**: lordo = sola retribuzione, IRPEF = netta − ulteriore, ovunque. Supera D-BP22 (il «lordo in busta» con l'ulteriore) e il denominatore di D-BP28 | Tenere l'ulteriore nel lordo (la convenzione del cedolino Intesa) | Fiscalmente l'ulteriore è una detrazione dall'imposta lorda (L. 207/2024 c. 6); oggi la pagina la tratta in tre modi |
+| D-BP30 | **Il piano azionario è una fonte a sé** (R2): le sue imposte escono dallo stipendio; il rimborso del Sell to Cover si scrive a mano sul cedolino del mese (`Payslip.offPayslip[]`, mai toccato da Rielabora) | Un nodo «Piano azionario» che somma azioni e rimborso dentro il lordo; il rimborso come entrata di Cashflow | Così il netto su lordo dello stipendio è uno solo (A6 si risolve da sé) e il piano non sembra una perdita |
+| D-BP31 | **Costo del piano con le detrazioni perse** (R3) e scomposizione in quattro righe | Costo = solo IRPEF lorda in più (la proposta della revisione, A4: il piano «costa» meno e le detrazioni recuperano di più) | È la stessa definizione della marginale (A5). Le due versioni danno lo stesso saldo e la stessa riga «dicembre e tredicesima»: cambia solo quanto del conguaglio si attribuisce al piano |
+| D-BP32 | Le azioni vendute con il Sell to Cover sono comprese nel valore assegnato; un interruttore sull'evento per il caso opposto (PA10) | Sommare sempre azioni e rimborso | È il meccanismo del Sell to Cover; sommarli conterebbe due volte le azioni vendute |
+| D-BP33 | **Benefit completi** (R4); «Fondo sanitario integrativo – quota azienda» con il cedolino da cui viene e la quota del lavoratore letta da `healthFund.percent`; `4CLT` fuori finché PA9 non è chiuso | Mostrare `4CLT` con il segno stampato | Un benefit con il segno sbagliato è peggio di uno assente |
+| D-BP34 | **Marginale come pendenza + salti** (R5), da 20.000 €, con l'asse verticale | Tenere Δ = 1.000 € e solo smussare | Il Δ fisso trasforma ogni salto in un falso picco di 1.000 € di larghezza |
+| D-BP35 | **Media con il piano al numeratore e al denominatore** (R6); «Netto su lordo dello stipendio» | Mostrare due netti su lordo | Con D-BP30 i due coincidono; una base unica per media e netto |
+| D-BP36 | **Addizionali di default nel codice** (`lib/payslips/tax/surtaxes/2026.ts`, come i parametri IRPEF di D-BP7), la residenza salvata come **riferimento** (`{ preset: 'A662' }`) o come aliquote a mano (`{ manual: {...} }`). Supera D-BP16 | Copiare le aliquote del preset nel documento dell'utente | Un riferimento segue gli aggiornamenti del dataset (C); una copia li perde senza dirlo |
+| D-BP37 | **Primo anno di lavoro** come dato della residenza dell'anno (`firstYearOfWork`), proposto dall'app quando l'anno N non ha addizionali trattenute e non c'è un cedolino dell'anno N−1 | Dedurlo dall'acconto comunale a 0 (oggi) | L'acconto a 0 ha altre cause (comune senza addizionale, reddito sotto soglia) |
+| D-BP38 | **Completezza AFU (A7)**: riga «dicembre (stima)» e totale anno nell'Esploso; un segno di stato delle quadrature sulla riga dell'Esploso (nel dettaglio le chip ci sono già); `expectedLines` con codice **o descrizione** e mesi, avviso «voce attesa assente»; valori sulle barre della Cascata | Solo l'avviso generico di mese mancante | Il caso reale (festività non pagata) non lascia una voce da confrontare: serve dire che cosa ci si aspetta |
+
+### 16.7 C — Aggiornamento delle aliquote: alternative
+
+Requisiti di Giorgio: dataset versionato con fonte e stato; controllo periodico; modifica **proposta, non applicata**;
+ricalcolo e avviso quando cambia un'aliquota già usata; «aliquote aggiornate al gg/mm/aaaa» e badge «presunto».
+
+**Dove vive il dataset**
+
+| | C1 · file nel repository (consigliata) | C2 · documento Firestore modificabile dall'interfaccia | C3 · file + correzioni in Firestore |
+| --- | --- | --- | --- |
+| Come | `surtaxes/{anno}.ts` come i parametri IRPEF; un aggiornamento è una PR | `surtax-rates/{anno}`, scritto da un amministratore | Il file è la base, Firestore tiene le correzioni approvate |
+| Pro | Storia, revisione e test gratis (git); un test vincola i valori; pubblico non è un problema (dati pubblici) | Nessun deploy; il job può scrivere le proposte nello stesso posto | Aggiornamento senza deploy, base versionata |
+| Contro | Un aggiornamento richiede un merge e un deploy (minuti, da main) | Un ruolo «amministratore» che l'app non ha; regole, backup e versioni da costruire | Due fonti da tenere allineate; il caso raro (una delibera in corsa) non vale la complessità |
+
+**Come gira il controllo**
+
+| | K1 · GitHub Action mensile che apre una PR (consigliata) | K2 · cron serale di Vercel | K3 · controllo assistito (card Todoist ricorrente + thread) |
+| --- | --- | --- | --- |
+| Come | Il 1° del mese (e il 21 dicembre) scarica il CSV MEF degli anni N e N+1, confronta i comuni del dataset e apre una PR con le differenze e lo stato; per le regioni confronta l'impronta delle 5 pagine ufficiali e apre una **issue** «la pagina della Regione X è cambiata: rileggi» | Una fase del cron serale scrive le proposte in Firestore | Come per l'Esposizione (D-RA8): un promemoria e un thread che legge le fonti |
+| Pro | Deterministico, gratis su un repository pubblico; l'approvazione è il merge che Giorgio fa già; un cambio di formato del CSV (intestazioni diverse) apre una issue invece di una PR sbagliata | Il cron esiste già (HICP, ancore BCE) | Zero codice; un umano legge anche le regole speciali |
+| Contro | Le regioni restano un controllo umano (solo il «qualcosa è cambiato»); va abilitato «Allow GitHub Actions to create pull requests» nelle impostazioni del repository | Serve C2 o C3 per scrivere; un'approvazione dall'interfaccia da costruire; il server legge un sito esterno ogni sera per un dato che cambia una volta l'anno | Dipende dalla memoria; le delibere di fine anno (20 dicembre) cadono nelle feste |
+
+**Copertura**
+
+| | V1 · le 5 città + «altro comune» a mano (consigliata ora) | V2 · i comuni di residenza degli utenti | V3 · tutti i comuni |
+| --- | --- | --- | --- |
+| Pro | Il dataset resta piccolo e ogni riga è verificata | Copre chi usa l'app | L'utente sceglie il suo comune da un elenco; il CSV MEF li ha già tutti |
+| Contro | Un amico fuori dalle 5 città scrive le aliquote | L'Action non vede Firestore (servirebbe la chiave Admin nella CI): la lista va tenuta a mano, e dice dove vivono gli utenti in un repository pubblico | 7.900 comuni: i «casi specifici» (`FLAG_NUOVA = 0`) e le fasce in testo libero vanno lette a mano o restano «da verificare»; un file di ≈300 KB da caricare solo in Parametri |
+
+**Ricalcolo e avviso (con qualunque scelta)**: per D-BP9 tutto si ricalcola già in lettura. Per dire «le addizionali passano da
+X a Y» la pagina ricorda la versione del dataset e il totale che ha mostrato (`payslipSettings.surtaxSeen[anno] = { version,
+total }`); con una versione nuova e un totale diverso mostra l'avviso una volta, e «Ho visto» aggiorna il ricordo. Il badge
+«presunto» e la data vengono dal dataset.
+
+**D-BP39 (presa da Giorgio il 09/12/2026)**: **C1 + K1 + V1** — dataset nel repository, GitHub Action mensile (e il 21
+dicembre) che apre una PR per i comuni e una issue per le regioni, copertura delle 5 città più «altro comune» a mano. V3 (tutti
+i comuni, dallo stesso CSV, con i casi specifici marcati «da verificare») è il passo successivo quando entrano gli amici.
+Scartate: C2/C3 (un ruolo amministratore e una seconda fonte da tenere allineata), K2 (il cron serale per un dato annuale,
+e un'approvazione dall'interfaccia da costruire), K3 (dipende dalla memoria, le delibere cadono nelle feste), V2 (l'Action
+non vede Firestore, e la lista direbbe dove vivono gli utenti in un repository pubblico).
+
+### 16.8 Criteri di accettazione (cifre inventate o aliquote pubbliche)
+
+**E9 — lordo e IRPEF (R1).** Un mese: competenze 2.580,00 di cui ulteriore detrazione 80,00; IRPEF netta M 450,00. Lordo
+**2.500,00**; IRPEF effettiva **370,00**; l'incassato non cambia. Sankey: la somma dei rami = 2.500,00 al centesimo.
+
+**E10 — costo del piano (R3).** Anno intero, R = 30.000 € di cui 2.000 di piano imponibile, imposte del piano trattenute
+1.000,00. `netTaxDue(30.000)` = 7.100,00 − 1.801,19 − 1.000,00 = 4.298,81; `netTaxDue(28.000)` = 6.440,00 − 1.975,00 (1.910
++ 65) − 1.000,00 = 3.465,00. Costo del piano **833,81** (contro 660,00 della sola IRPEF lorda di E6); riga «Piano azionario»
+= 1.000,00 − 833,81 = **+166,19 a tuo favore**. Le quattro righe sommano al saldo al centesimo (test di proprietà sui 50 casi
+generati di BP4).
+
+**E11 — marginale con la cassa sanitaria (R5).** R = 36.000, INPS 9,19%, cassa 1,10%, addizionali di E7: contributi
+**10,29**; IRPEF lorda 29,60; art. 13 persa 7,79; ulteriore persa 11,21; addizionali 2,06. **Restano 39,04 €** (±0,01).
+
+**E12 — salti (R5).** Con i parametri 2026 la curva elenca un salto di **−65 €** a 35.000 € e di **+65 €** a 25.000 €, e
+nessun punto della curva supera 100 € né scende sotto 0.
+
+**E13 — addizionali a scaglioni (R7, aliquote pubbliche).** R = 40.000 €, Torino-Piemonte 2026: regionale 15.000 × 1,62% +
+13.000 × 2,68% + 12.000 × 3,31% = 243,00 + 348,40 + 397,20 = **988,60**; comunale (soglia 11.790 superata, progressiva)
+28.000 × 0,8% + 12.000 × 1,1% = **356,00**; acconto 30% = **106,80** in 9 rate: 8 × 11,87 + **11,84**; saldo 1.344,60 in 11
+rate: 10 × 122,24 + **122,20**.
+
+**E14 — Lazio (R7).** R = 27.000: **467,10** (1,73% su tutto). R = 29.000: 15.000 × 1,73% + 14.000 × 3,33% − 60 = 259,50 +
+466,20 − 60,00 = **665,70**. R = 31.000: 259,50 + 532,80 = **792,30** (nessuna detrazione).
+
+**E15 — primo anno.** Residenza 2026 con `firstYearOfWork: true`: nell'Esploso la colonna Addizionali dice «primo anno»;
+le rate del 2027 si calcolano lo stesso.
+
+**Suite privata (Mac).** Sui cedolini reali di Giorgio: i valori attesi della revisione (lordo, IRPEF pagata, incassato,
+Sankey con e senza dicembre, addizionali con la sua residenza) in `__tests__/payslipsPrivate.test.ts`, letti da
+`.private/fixture_buste_paga/review-2026-12.json` (fuori da git).
+
+### 16.9 Step (uno alla volta: toccano gli stessi file)
+
+| Step | Contenuto | Dipende da |
+| --- | --- | --- |
+| BP10 | R1 + R3 + R6: convenzione del lordo, scomposizione in quattro righe, media e netto su lordo; tutte le tile che li citano | D-BP29, D-BP31, D-BP35 |
+| BP11 | R2: il piano come fonte; `offPayslip[]` nel dettaglio del cedolino; colonna «Entrate fuori busta»; Sankey con tre fonti | BP10, D-BP30, D-BP32 |
+| BP12 | R4: benefit completi, nomi, tredicesima nella stima | BP11, D-BP33 |
+| BP13 | R5: marginale con cassa sanitaria, pendenza e salti, asse, «non calcolate» | D-BP34 |
+| BP14 | R7: dataset 2026 delle 5 città, regole speciali, residenza da elenco, primo anno, «aggiornate al» e «presunto» | D-BP36, D-BP37 |
+| BP15 | A7: dicembre nell'Esploso, stato quadrature, voci attese, valori sulla cascata | D-BP38 |
+| BP16 | C secondo D-BP39 | BP14, D-BP39 |
