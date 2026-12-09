@@ -671,6 +671,10 @@ quattro decimali):
 La scomposizione mostrata: contributi, IRPEF marginale (`grossTax`), detrazione art. 13 persa, ulteriore persa,
 addizionali. `marginalCurve(from = 20000, to = 50000, step = 250)` per il grafico.
 
+Dal BP13 (§ 16.4 R5, D-BP34): i contributi comprendono la quota del lavoratore alla cassa sanitaria in percentuale
+(`ΔR = Δ × (1 − inps − cassa)`); dalla differenza si tolgono i salti le cui soglie cadono nella finestra, che diventano
+`marginalJumps` (punti a parte con l'importo); le addizionali senza residenza sono `null`, non 0.
+
 ---
 
 ## 10. Persistenza
@@ -1282,3 +1286,13 @@ tile una riga «Con dicembre (stima)». `4CLT` resta fuori (PA9). Sui nove scena
 `payslipEquityPlan.test.ts`; e2e `e2e/buste-paga*.spec.ts` verdi nel cloud. Resta al Mac: suite privata con TFR, fondo
 sanitario e benefit reali, giudizio visivo della tile e del Sankey a 1440 e 390, `perf:build`/`perf:budget`, `mobile:budget`
 (la riga chiusa ha il nome nuovo).
+
+**Esito BP13 (09/12/2026).** Guida: `doc/guide/buste-paga.md` § «BP13 — La marginale come pendenza e salti». Fatto: R5 in
+`marginalRate.ts` (contributi = INPS + cassa sanitaria in percentuale da `healthFund.percent`, `healthRateOf`; la pendenza su
+Δ = 1.000 € con i salti tolti dalla finestra; `marginalJumps` per l'ulteriore detrazione a 20.000, la maggiorazione dell'art. 13
+a 25.000 e 35.000 e la soglia comunale; addizionali `null` senza residenza) e la tile «Marginale» con l'asse verticale, i salti
+come punti etichettati e in parole, «non calcolate: indica la residenza» che apre Parametri. La regola del Lazio a 28.000
+aspetta il dataset di BP14. Sui nove scenari senza residenza: 50,87 € su 100, salti +1.000 / +65 / −65. Test: E11 (39,04 €)
+ed E12 in `payslipTax.test.ts`, la pendenza a cavallo di 20.000, 25.000 e 35.000 uguale a quella senza soglia, il salto
+comunale; e2e `e2e/buste-paga*.spec.ts` verdi nel cloud. Resta al Mac: suite privata (la marginale con la cassa e la residenza
+reali), giudizio visivo della tile a 1440 e 390, `perf:build`/`perf:budget`.

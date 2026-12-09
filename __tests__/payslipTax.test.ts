@@ -654,10 +654,10 @@ describe('marginal rate (§ 9.8)', () => {
   });
 
   it('the jumps in words', () => {
-    expect(formatJump(1000)).toBe('+1.000 €');
-    expect(formatJump(-65)).toBe('−65 €');
-    expect(formatJump(-12.5)).toBe('−12,50 €');
-    expect(describeJump({ R: 25000, cause: 'bonusIn', kept: 65 })).toBe('oltre 25.000 €: +65 € (entra la maggiorazione di 65 € dell’art. 13)');
+    expect(formatJump(1000)).toBe('+1.000\u00a0€');
+    expect(formatJump(-65)).toBe('−65\u00a0€');
+    expect(formatJump(-12.5)).toBe('−12,50\u00a0€');
+    expect(describeJump({ R: 25000, cause: 'bonusIn', kept: 65 })).toBe('oltre 25.000\u00a0€: +65\u00a0€ (entra la maggiorazione di 65 € dell’art. 13)');
   });
 
   it('the health-fund rate comes from the last payslip that prints it as a percent', () => {

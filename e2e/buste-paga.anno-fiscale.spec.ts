@@ -120,9 +120,17 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(causes).not.toContainText('Anno incompleto');
   await expect(page.getByTestId('income-gap')).toContainText(/sovrastimando il tuo reddito/);
 
+  // BP13 (§ 16.4 R5, D-BP34): the Marginale lists the jumps of 2026 as points, and without a residence the surtaxes are
+  // «non calcolate», never 0,00.
+  const marginal = page.getByTestId('marginal');
+  await expect(marginal.getByTestId('marginal-jump')).toHaveCount(3);
+  await expect(marginal.getByTestId('marginal-jumps')).toContainText(/Oltre 20\.?000\s€: \+1\.?000\s€/);
+  await expect(marginal.getByTestId('marginal-jumps')).toContainText(/Oltre 35\.?000\s€: −65\s€/);
+  await expect(marginal.getByTestId('marginal-surtax-missing')).toContainText('non calcolate: indica la residenza');
+
   // No residence: the surtax tile asks for it; writing it makes the installments appear.
   await expect(page.getByTestId('surtax-no-residence')).toBeVisible();
-  await page.getByRole('button', { name: 'Indica la residenza' }).click();
+  await page.getByTestId('surtax-no-residence').getByRole('button', { name: 'Indica la residenza' }).click();
   const params = page.getByTestId('payslip-parameters');
   await expect(params).toBeVisible();
   await params.getByLabel('Regione').fill('Regione X');
@@ -138,6 +146,8 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(plan).toContainText(/440,02/);
   await expect(plan).toContainText(/234,68/);
   await expect(plan).toContainText(/70,40/);
+  // With the residence the Marginale counts the surtaxes: 1,5% + 0,8% of what is left after INPS → no «non calcolate».
+  await expect(marginal.getByTestId('marginal-surtax-missing')).toHaveCount(0);
 
   // ── cleanup: payslips and the residence ──────────────────────────────────────────────────────────────────
   await page.goto('/dashboard/buste-paga');

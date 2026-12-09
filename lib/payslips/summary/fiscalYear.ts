@@ -327,10 +327,11 @@ export function formatJump(kept: number): string {
   const text = Number.isInteger(Math.round(abs * 100) / 100)
     ? new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' }).format(abs)
     : new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(abs);
-  return `${sign}${text} €`;
+  return `${sign}${text}\u00a0€`;
 }
 
 /** «oltre 25.000 €: +65 € (entra la maggiorazione di 65 € dell’art. 13)» — one jump of the Marginale, in words. */
 export function describeJump(j: MarginalJump): string {
-  return `oltre ${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' }).format(j.R)} €: ${formatJump(j.kept)} (${JUMP_TEXT[j.cause]})`;
+  return `oltre ${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' })
+    .format(j.R)}\u00a0€: ${formatJump(j.kept)} (${JUMP_TEXT[j.cause]})`;
 }

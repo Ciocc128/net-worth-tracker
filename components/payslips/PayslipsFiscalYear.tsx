@@ -344,15 +344,12 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
           €
         </text>
         <path d={d} fill="none" stroke="var(--chart-1)" strokeWidth={2.2} />
-        {jumps.map((j) => {
-          const cx = x(j.R);
-          const cy = y(at(j.R).kept);
-          const up = j.kept > 0;
+        {placeJumpLabels(jumps.map((j) => ({ j, cx: x(j.R), cy: y(at(j.R).kept) }))).map(({ j, cx, cy, up }) => {
           const anchor = cx < L + 24 ? 'start' : cx > W - 40 ? 'end' : 'middle';
           return (
             <g key={`${j.cause}-${j.R}`} data-testid="marginal-jump">
               <circle cx={cx} cy={cy} r={4} fill="var(--background)" stroke="var(--foreground)" strokeWidth={1.6} />
-              <text x={cx} y={up ? cy - 8 : cy + 15} textAnchor={anchor} fontSize={10.5} fill="var(--foreground)" className="tabular-nums">
+              <text x={anchor === 'start' ? cx - 3 : cx} y={up ? cy - 8 : cy + 15} textAnchor={anchor} fontSize={10.5} fill="var(--foreground)" className="tabular-nums">
                 {formatJump(j.kept)}
               </text>
             </g>
@@ -369,15 +366,19 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
         ))}
       </svg>
       {jumps.length > 0 && (
-        <p className="mb-2 mt-1 text-[12px] text-muted-foreground" data-testid="marginal-jumps">
-          I punti sono salti: superata la soglia, ti restano quei soldi in più o in meno una volta sola.{' '}
-          {jumps.map(describeJump).join('; ')}.
-        </p>
+        <div className="mb-2 mt-1 text-[12px] text-muted-foreground" data-testid="marginal-jumps">
+          <p className="m-0">I punti sono salti: superata la soglia, ti restano quei soldi in più o in meno una volta sola.</p>
+          <ul className="m-0 list-none p-0">
+            {jumps.map((j) => (
+              <li key={`${j.cause}-${j.R}`}>{capitalize(describeJump(j))}</li>
+            ))}
+          </ul>
+        </div>
       )}
-      <Line label={contributionsLabel} value={n2(kept.contributions)} />
-      <Line label="IRPEF lorda marginale" value={n2(kept.irpefGross)} />
-      <Line label="Detrazione art. 13 persa" value={n2(kept.employmentLost)} />
-      <Line label="Ulteriore detrazione persa" value={n2(kept.furtherLost)} />
+      <Line label={contributionsLabel} value={n2z(kept.contributions)} />
+      <Line label="IRPEF lorda marginale" value={n2z(kept.irpefGross)} />
+      <Line label="Detrazione art. 13 persa" value={n2z(kept.employmentLost)} />
+      <Line label="Ulteriore detrazione persa" value={n2z(kept.furtherLost)} />
       {kept.surtaxes === null ? (
         <div className="flex items-center justify-between gap-3 py-1.5" data-testid="marginal-surtax-missing">
           <span>Addizionali</span>
@@ -386,10 +387,28 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
           </button>
         </div>
       ) : (
-        <Line label="Addizionali" value={n2(kept.surtaxes)} />
+        <Line label="Addizionali" value={n2z(kept.surtaxes)} />
       )}
     </div>
   );
+}
+
+/** 0,00 for a float residue (never «−0,00»). */
+const n2z = (v: number) => n2(Math.abs(v) < 0.005 ? 0 : v);
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/**
+ * Where each jump's label goes: above for a gain, below for a loss, flipped when it would overlap the previous label on the
+ * same side (the tile is four columns wide at 1440, and 20.000 and 25.000 sit ≈ 60 units apart).
+ */
+function placeJumpLabels<T extends { j: { kept: number }; cx: number; cy: number }>(items: T[]): (T & { up: boolean })[] {
+  const lastX: Record<'up' | 'down', number> = { up: -Infinity, down: -Infinity };
+  return items.map((it) => {
+    let up = it.j.kept > 0;
+    if (it.cx - lastX[up ? 'up' : 'down'] < 64) up = !up;
+    lastX[up ? 'up' : 'down'] = it.cx;
+    return { ...it, up };
+  });
 }
 
 // ─────────────────────────────── Addizionali ───────────────────────────────
