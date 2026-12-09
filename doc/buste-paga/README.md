@@ -1065,7 +1065,7 @@ oltre i 5 (restano «altro comune», a mano) finché D-BP39 non decide; il regis
 | --- | --- | --- | --- |
 | CU8 | Dipendente con ulteriore detrazione pagata come competenza | Apre Cedolini | Lordo = sola retribuzione; IRPEF = IRPEF netta − ulteriore, uguale in Esploso, Sankey, Cumulati e Anno fiscale |
 | CU9 | Dipendente con un piano azionario | Indica il rimborso del Sell to Cover sul cedolino del mese | Incassato del mese comprensivo del rimborso; nel Sankey il piano è una fonte a sé (imposte, contanti, azioni tenute) |
-| CU10 | Chiunque | Sceglie «Bari» come residenza al 1° gennaio | Regionale e comunale calcolate con le aliquote del dataset, con la fonte, la data e lo stato («verificato» / «presunto») |
+| CU10 | Chiunque | Sceglie una delle 5 città come residenza al 1° gennaio | Regionale e comunale calcolate con le aliquote del dataset, con la fonte, la data e lo stato («verificato» / «presunto») |
 | CU11 | Primo anno di lavoro | Guarda le addizionali dell'anno | «Nessuna trattenuta: primo anno di lavoro», non uno zero senza spiegazione |
 | CU12 | Chiunque | Legge la marginale | «Su 100 € in più ne restano X» con contributi, cassa sanitaria e addizionali; curva con l'asse e i salti segnati come punti |
 
@@ -1221,7 +1221,7 @@ rate: 10 × 122,24 + **122,20**.
 le rate del 2027 si calcolano lo stesso.
 
 **Suite privata (Mac).** Sui cedolini reali di Giorgio: i valori attesi della revisione (lordo, IRPEF pagata, incassato,
-Sankey con e senza dicembre, addizionali con residenza Bari) in `__tests__/payslipsPrivate.test.ts`, letti da
+Sankey con e senza dicembre, addizionali con la sua residenza) in `__tests__/payslipsPrivate.test.ts`, letti da
 `.private/fixture_buste_paga/review-2026-12.json` (fuori da git).
 
 ### 16.9 Step (uno alla volta: toccano gli stessi file)
