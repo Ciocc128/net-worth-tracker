@@ -58,8 +58,8 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(flow).toBeVisible();
   // The gross, the retribuzione alone (D-BP29): 9 × 2.500,00; the Sankey names it on the left.
   await expect(flow).toContainText(/22\.?500,00/);
-  // The employer's benefits: 1.000,00 + 675,00 + 1.305,00 = 2.980,00 (the left node of the second source).
-  await expect(flow).toContainText(/2\.?980,00/);
+  // The employer's benefits (R4): 1.000,00 + 675,00 + 1.305,00 + TFR 9 × 185,19 = 4.646,71 (the left node of the last source).
+  await expect(flow).toContainText(/4\.?646,71/);
   // D-BP28 with D-BP29, one «netto su lordo dello stipendio»: 16.333,51 over 22.500,00 = 72,59% → 72,6%.
   await expect(page.getByTestId('gross-flow-net-share')).toContainText('72,6%');
   // «Con dicembre (stima)»: the pill appears (an estimate exists) and the figure grows by December's gross.
@@ -73,8 +73,13 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(net).toContainText('-683');
   await net.getByRole('radio', { name: 'Ordinario' }).click();
   await expect(net).not.toContainText('-683');
-  // Benefit: the total compensation is the net collected plus the benefits.
-  await expect(page.getByRole('region', { name: 'Benefit fuori busta' })).toContainText(/16\.?813,51/);
+  // Benefit (R4): the salary's net 16.333,51 + benefits 7.646,71 (with the TFR 1.666,71 and the plan's net 3.000,00).
+  const benefits = page.getByRole('region', { name: 'Benefit dell’azienda' });
+  await expect(benefits).toContainText(/1\.?666,71/);
+  await expect(benefits).toContainText(/3\.?000,00/);
+  await expect(benefits).toContainText(/23\.?980,22/);
+  // With the estimated December the fund and the TFR grow on the thirteenth: 7.646,71 + 229,17 + 75 + 145 + 339,51.
+  await expect(benefits).toContainText(/8\.?435,39/);
 
   // ── BP11 (D-BP30): the Sell to Cover refund typed on July ─────────────────────────────────────────────────────
   // The July plan: 923D 5.000,00 + 9252 500,00 = 5.500,00 assigned, 9260 2.500,00 of taxes → 3.000,00 of shares kept.

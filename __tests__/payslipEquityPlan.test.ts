@@ -97,7 +97,7 @@ describe('the Sankey with three sources (R2)', () => {
     expect(flow.sources.map((s) => [s.id, s.amount])).toEqual([
       ['salary', 2500],
       ['plan', 5500],
-      ['benefits', 345], // pension fund 125,00 + health fund 75,00 + meal vouchers 15 × 8 + 5 × 5 = 145,00
+      ['benefits', 530.19], // pension fund 125,00 + health fund 75,00 + meal vouchers 15 × 8 + 5 × 5 = 145,00 + TFR 2.500 / 13,5 = 185,19 (R4)
     ]);
     // Shares of the plan's branches are of the assigned value: 2.400,00 / 5.500,00 = 43,64%.
     expect(flow.branches.find((b) => b.id === 'planCash')!.share).toBeCloseTo(43.636, 3);
@@ -109,7 +109,7 @@ describe('the Sankey with three sources (R2)', () => {
       ['salary', 2500],
       ['plan', 5500],
       ['refund', 2400],
-      ['benefits', 345],
+      ['benefits', 530.19],
     ]);
     expect(sourceBranches(flow, 'plan').map((b) => b.id)).toEqual(['planTaxes', 'planShares']);
   });

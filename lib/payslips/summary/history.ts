@@ -9,7 +9,7 @@ import { toCents } from '../italianNumber';
 import { MONTH_NAMES } from '../payslipNarrative';
 import { netShareOf } from './netShare';
 import { explodePayslip } from './exploded';
-import { mealVouchersCents } from './grossFlow';
+import { buildGrossFlow, type December, type FlowBranchId, type GrossFlow } from './grossFlow';
 import type { FiscalYearModel } from './fiscalYear';
 
 const eurosOf = (cents: number) => cents / 100;
@@ -206,25 +206,68 @@ export function buildNetByMonth(payslips: readonly Payslip[], year: number): Net
     });
 }
 
-// ───────────────────────────── Benefit (RF-24) ─────────────────────────────
+// ───────────────────────────── Benefit (RF-24, § 16.4 R4, D-BP33) ─────────────────────────────
 
-export interface Benefits {
+export interface BenefitsFigures {
   pensionEmployer: number;
   healthEmployer: number;
   mealVouchers: number;
-  /** «180 × 8,00 + 45 × 5,00». */
-  mealDetail: string;
+  /** Taxable policy premiums (`taxableBenefit`, figurative: 4PA0 on Intesa). */
+  policyPremiums: number;
+  /** The TFR accrued (Σ `tfr.month`), «stipendio differito». */
+  tfr: number;
+  /** The equity plan's net value: assigned − its taxes (shares kept + the Sell to Cover cash). */
+  planNet: number;
   total: number;
-  /** «Retribuzione totale» = net collected + benefits. */
+  /** The salary's net: collected on the payslip + the plan's taxes (§ 16.4 R2), the Sankey's «Netto dello stipendio». */
+  salaryNet: number;
+  /** «Retribuzione totale» = the salary's net + the benefits. */
   totalCompensation: number;
 }
 
-export function buildBenefits(payslips: readonly Payslip[], year: number): Benefits | null {
+export interface Benefits extends BenefitsFigures {
+  /** «180 × 8,00 + 45 × 5,00». */
+  mealDetail: string;
+  /** Periods whose payslip carries the employer's health fund share, with the amount: «da quale cedolino viene». */
+  healthEmployerFrom: { period: string; amount: number }[];
+  /** The worker's share of the health fund as a percent of the pay, from the last payslip that prints it. */
+  healthEmployeePercent: number | null;
+  /** The same figures with the estimated December in (the thirteenth included), when the engine has an estimate. */
+  withDecember: BenefitsFigures | null;
+}
+
+function benefitsFigures(flow: GrossFlow): BenefitsFigures {
+  const cents = (id: FlowBranchId) => toCents(flow.branches.find((b) => b.id === id)?.amount ?? 0);
+  const planNet = cents('planCash') + cents('planShares') + cents('refundCash');
+  const pensionEmployer = cents('pensionEmployer');
+  const healthEmployer = cents('healthEmployer');
+  const mealVouchers = cents('mealVouchers');
+  const policyPremiums = cents('policyPremiums');
+  const tfr = cents('tfr');
+  const total = pensionEmployer + healthEmployer + mealVouchers + policyPremiums + tfr + planNet;
+  const salaryNet = cents('salaryNet');
+  return {
+    pensionEmployer: eurosOf(pensionEmployer),
+    healthEmployer: eurosOf(healthEmployer),
+    mealVouchers: eurosOf(mealVouchers),
+    policyPremiums: eurosOf(policyPremiums),
+    tfr: eurosOf(tfr),
+    planNet: eurosOf(planNet),
+    total: eurosOf(total),
+    salaryNet: eurosOf(salaryNet),
+    totalCompensation: eurosOf(salaryNet + total),
+  };
+}
+
+/**
+ * The benefits of the year (§ 16.4 R4): the employer's pension contribution, the health fund's employer share, the meal
+ * vouchers, the taxable policy premiums, the TFR accrued and the plan's net value. Every figure is a branch of «Dove va il
+ * lordo» (`buildGrossFlow`), so the tile and the Sankey cannot disagree; `4CLT` stays out (PA9: it is a `healthFund` line,
+ * never read here). With `december`, the same figures with the estimated December (the thirteenth's fund and TFR in).
+ */
+export function buildBenefits(payslips: readonly Payslip[], year: number, december?: December): Benefits | null {
   const list = inYear(payslips, year);
   if (list.length === 0) return null;
-  const fund = sumCents(list.map((p) => toCents(p.pensionFund?.employer ?? 0)));
-  const health = sumCents(list.map((p) => toCents(p.healthFund?.employer ?? 0)));
-  const meals = sumCents(list.map(mealVouchersCents));
   const byUnit = new Map<number, number>();
   for (const p of list) {
     for (const l of p.lines) {
@@ -235,16 +278,27 @@ export function buildBenefits(payslips: readonly Payslip[], year: number): Benef
   }
   const fmt = (n: number) => n.toFixed(2).replace('.', ',');
   const mealDetail = [...byUnit.entries()].sort((a, b) => b[0] - a[0]).map(([u, q]) => `${q} × ${fmt(u)}`).join(' + ');
-  const total = fund + health + meals;
-  const collected = cumulate(list).collected;
+  const sorted = [...list].sort((a, b) => a.period.localeCompare(b.period) || a.sequence - b.sequence);
+  const healthEmployerFrom = sorted
+    .filter((p) => toCents(p.healthFund?.employer ?? 0) !== 0)
+    .map((p) => ({ period: p.period, amount: p.healthFund?.employer ?? 0 }));
+  const withPercent = sorted.filter((p) => p.healthFund?.percent !== undefined);
   return {
-    pensionEmployer: eurosOf(fund),
-    healthEmployer: eurosOf(health),
-    mealVouchers: eurosOf(meals),
+    ...benefitsFigures(buildGrossFlow(list, year)),
     mealDetail,
-    total: eurosOf(total),
-    totalCompensation: eurosOf(toCents(collected) + total),
+    healthEmployerFrom,
+    healthEmployeePercent: withPercent.length ? (withPercent[withPercent.length - 1].healthFund?.percent ?? null) : null,
+    withDecember: december ? benefitsFigures(buildGrossFlow(list, year, december)) : null,
   };
+}
+
+/** «dal cedolino di aprile», «dai cedolini di aprile e maggio», «da 8 cedolini, da aprile a novembre». */
+export function describeHealthEmployerFrom(from: readonly { period: string }[]): string | null {
+  if (from.length === 0) return null;
+  const names = from.map((f) => monthName(f.period));
+  if (from.length === 1) return `dal cedolino di ${names[0]}`;
+  if (from.length <= 3) return `dai cedolini di ${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+  return `da ${from.length} cedolini, da ${names[0]} a ${names[names.length - 1]}`;
 }
 
 // ───────────────────────────── Straordinari (RF-25) ─────────────────────────────

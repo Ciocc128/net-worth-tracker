@@ -1269,3 +1269,16 @@ luglio 1.717,17. Test: `__tests__/payslipEquityPlan.test.ts`, e2e `e2e/buste-pag
 totale» dei Benefit conta l'incassato con il rimborso: la ridefinisce BP12 (R4: netto dello stipendio + benefit, con il
 valore netto del piano). Resta al Mac: suite privata con il rimborso reale, giudizio visivo a 1440 e 390 del Sankey a tre
 fonti e del blocco nel dettaglio, `perf:build`/`perf:budget`.
+
+**Esito BP12 (09/12/2026).** Guida: `doc/guide/buste-paga.md` § «BP12 — Benefit completi». Fatto: R4 con i benefit come rami
+di «Dove va il lordo» (`grossFlow.ts`: `policyPremiums` dalle voci `taxableBenefit` figurative, `tfr` da `tfr.month`), la
+tile «Benefit dell'azienda» (`buildBenefits` legge gli stessi rami e aggiunge il valore netto del piano, che nel Sankey resta
+fonte a sé), «Retribuzione totale» = netto dello stipendio + benefit, la quota azienda del fondo sanitario con i cedolini da cui
+viene e la quota del lavoratore da `healthFund.percent`, nel Sankey «Fondo sanitario integrativo – tua quota / quota azienda»;
+nella stima di dicembre contributo azienda e TFR all'aliquota osservata sull'ultimo cedolino × (stipendio + tredicesima), nella
+tile una riga «Con dicembre (stima)». `4CLT` resta fuori (PA9). Sui nove scenari: benefit 7.646,71 (TFR 1.666,71, piano
+3.000,00), retribuzione totale 23.980,22, con dicembre benefit 8.435,39 (fondo +229,17, TFR +339,51). Test: Vitest in
+`payslipSummaries.test.ts` (anche un `4PA0` inventato da 120,00 aggiunto nel test, fixture e PDF invariati) e
+`payslipEquityPlan.test.ts`; e2e `e2e/buste-paga*.spec.ts` verdi nel cloud. Resta al Mac: suite privata con TFR, fondo
+sanitario e benefit reali, giudizio visivo della tile e del Sankey a 1440 e 390, `perf:build`/`perf:budget`, `mobile:budget`
+(la riga chiusa ha il nome nuovo).
