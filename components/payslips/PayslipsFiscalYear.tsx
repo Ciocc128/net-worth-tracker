@@ -185,7 +185,7 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
           <span className={cn('tabular-nums', favourSaldo > 0 && 'text-positive')}>{formatFavour(favourSaldo)}</span>
         </li>
       </ul>
-      <p className="mb-2 text-[12px] text-muted-foreground">+ a tuo favore, − da pagare. Il saldo comprende l’IRPEF ordinaria di dicembre.</p>
+      <p className="mb-2 text-[12px] text-muted-foreground">+ a tuo favore, − da pagare. Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.</p>
       <div className="text-[13.5px]">
         <Line label={`IRPEF dovuta sull’anno (${n2(estimate.due.grossTax)} − ${n2(estimate.due.employment)} − ${n2(estimate.due.further)})`} value={eur(estimate.due.net)} />
         <Line label="Già sostenuta fino all’ultimo cedolino" value={eur(estimate.borne)} />

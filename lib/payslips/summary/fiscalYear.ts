@@ -7,8 +7,8 @@
  * with a «+»), and what is owed is negative («da pagare», the ink). The red is never used.
  *
  * DECEMBER. The «saldo di dicembre» is `estimate.december` (§ 9.5): the ordinary IRPEF of December PLUS the settlement.
- * The three causes of § 9.6 sum to the settlement alone, so the table adds the ordinary month as its own row and the rows
- * add up to the saldo to the cent (`rows` are whole cents under the hood).
+ * The four rows of § 16.4 R3 (D-BP31) add up to it to the cent: the equity plan, the deductions recovered, December and the
+ * thirteenth (which carries December's ordinary IRPEF), rounding and the rest (`rows` are whole cents under the hood).
  */
 import type { Payslip, PayslipSettings, ResidenceYear, TaxYearParams } from '@/types/payslip';
 import type { PageVerdictModel } from '@/lib/utils/narrative';
@@ -22,7 +22,7 @@ import { actualDecemberSettlement, decemberComparison, estimateSettlement, type 
 import { breakdownSettlement, type SettlementBreakdown } from '../tax/settlementBreakdown';
 import { estimateSurtaxes, type SurtaxResult } from '../tax/surtaxes';
 
-export type CauseId = 'oneOffTaxes' | 'deductions' | 'partialYear' | 'residual' | 'ordinaryMonth';
+export type CauseId = 'equityPlan' | 'deductions' | 'decemberAndThirteenth' | 'residual';
 
 export interface SettlementCause {
   id: CauseId;
@@ -75,21 +75,21 @@ export type FiscalYearModel =
       thresholds: number[];
     };
 
-const CAUSE_TEXT: Record<Exclude<CauseId, 'residual' | 'ordinaryMonth'>, { label: string; main: string; hint: string }> = {
-  oneOffTaxes: {
-    label: 'Imposte una tantum',
-    main: 'le imposte del piano azionario',
-    hint: 'il piano azionario è stato tassato più del suo costo reale',
+const CAUSE_TEXT: Record<Exclude<CauseId, 'residual'>, { label: string; main: string; hint: string }> = {
+  equityPlan: {
+    label: 'Piano azionario',
+    main: 'il piano azionario',
+    hint: 'le imposte trattenute sul piano contro il suo costo reale, detrazioni perse comprese',
   },
   deductions: {
-    label: 'Detrazioni',
+    label: 'Detrazioni recuperate',
     main: 'le detrazioni',
-    hint: 'le detrazioni ricevute contro quelle dovute sul reddito dell’anno',
+    hint: 'le detrazioni ricevute contro quelle dovute sul reddito senza il piano',
   },
-  partialYear: {
-    label: 'Anno incompleto e scaglioni',
-    main: 'l’anno incompleto e gli scaglioni',
-    hint: 'l’imposta annua contro quella dei mesi trattenuti',
+  decemberAndThirteenth: {
+    label: 'IRPEF di dicembre e tredicesima',
+    main: 'l’IRPEF di dicembre e della tredicesima',
+    hint: 'l’IRPEF del mese e la tredicesima, a scaglioni sull’anno intero',
   },
 };
 
@@ -104,19 +104,23 @@ export function resolveYearParams(year: number, settings?: Pick<PayslipSettings,
 }
 
 /** Rows of the settlement table, in cents (so the sum is exact), then returned as euros. */
-export function buildCauses(estimate: SettlementEstimate, breakdown: SettlementBreakdown): SettlementCause[] {
+export function buildCauses(breakdown: SettlementBreakdown): SettlementCause[] {
   const make = (id: CauseId, label: string, hint: string, euros: number): SettlementCause => {
     const cents = toCents(euros);
     return { id, label, hint, engine: cents / 100, favour: -cents / 100 };
   };
+  const hasPlan = toCents(breakdown.planTax) !== 0 || toCents(breakdown.planCost) !== 0;
+  const planHint = hasPlan
+    ? `trattenuti ${eur(breakdown.planTax)} sul piano, che costa ${eur(breakdown.planCost)} con le detrazioni perse`
+    : CAUSE_TEXT.equityPlan.hint;
   const rows: SettlementCause[] = [
-    make('oneOffTaxes', CAUSE_TEXT.oneOffTaxes.label, CAUSE_TEXT.oneOffTaxes.hint, breakdown.oneOffTaxes),
+    make('equityPlan', CAUSE_TEXT.equityPlan.label, planHint, breakdown.equityPlan),
     make('deductions', CAUSE_TEXT.deductions.label, CAUSE_TEXT.deductions.hint, breakdown.deductions),
-    make('partialYear', CAUSE_TEXT.partialYear.label, CAUSE_TEXT.partialYear.hint, breakdown.partialYear),
+    make('decemberAndThirteenth', CAUSE_TEXT.decemberAndThirteenth.label, CAUSE_TEXT.decemberAndThirteenth.hint, breakdown.decemberAndThirteenth),
     make('residual', 'Arrotondamenti e altro', breakdown.unexplained ? 'la stima non spiega questa parte' : '', breakdown.residual),
-    make('ordinaryMonth', 'IRPEF ordinaria di dicembre', 'come in un mese normale', estimate.ordinaryMonthTax),
   ];
-  return rows;
+  // Without a plan its row is 0,00 by construction: it says nothing.
+  return hasPlan ? rows : rows.filter((r) => r.id !== 'equityPlan');
 }
 
 export function buildFiscalYear(payslips: readonly Payslip[], year: number, settings?: PayslipSettings): FiscalYearModel {
@@ -137,7 +141,7 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
 
   const estimate = estimateSettlement(taxSlips, projection, params);
   const breakdown = estimate ? breakdownSettlement(taxSlips, projection, estimate, params) : null;
-  const causes = estimate && breakdown ? buildCauses(estimate, breakdown) : [];
+  const causes = breakdown ? buildCauses(breakdown) : [];
   const comparison = hasDecember ? decemberComparison(taxSlips, year, params) : null;
 
   // RF-11, RF-12, RF-13: month by month, what the payroll assumed against what the payslips so far project.
@@ -185,9 +189,9 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
   };
 }
 
-/** The cause that weighs most (largest absolute engine value among the three of § 9.6). */
+/** The cause that weighs most (largest absolute engine value among the first three rows of § 16.4 R3). */
 export function mainCause(causes: readonly SettlementCause[]): SettlementCause | null {
-  const three = causes.filter((c) => c.id === 'oneOffTaxes' || c.id === 'deductions' || c.id === 'partialYear');
+  const three = causes.filter((c) => c.id !== 'residual');
   if (three.length === 0) return null;
   return three.reduce((best, c) => (Math.abs(c.engine) > Math.abs(best.engine) ? c : best));
 }

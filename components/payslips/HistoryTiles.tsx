@@ -167,9 +167,10 @@ export function RatesTile({ rates, collapse }: WithCollapse & { rates: Rates }) 
         <div className="absolute -inset-y-1 border-l-2 border-dashed border-primary" style={{ left: `${Math.min(100, rates.marginal)}%` }} />
       </div>
       <p className="text-[12px] text-muted-foreground">
-        Pieno: la media (INPS, IRPEF dovuta e addizionali sul lordo dell’anno, {eur(rates.grossYear)} con la tredicesima). Tratteggio: la marginale, sui prossimi 100 €.
+        Pieno: la media (INPS, IRPEF dovuta e addizionali sul lordo dell’anno, {eur(rates.grossYear)} con la tredicesima
+        {rates.planTaxable > 0 ? ` e ${eur(rates.planTaxable)} di piano azionario imponibile` : ''}). Tratteggio: la marginale, sui prossimi 100 €.
       </p>
-      {rates.netOverGross !== null && <Row label="Netto su lordo, da inizio anno" value={pct1(rates.netOverGross)} />}
+      {rates.netOverGross !== null && <Row label="Netto su lordo dello stipendio, da inizio anno" value={pct1(rates.netOverGross)} />}
     </Tile>
   );
 }

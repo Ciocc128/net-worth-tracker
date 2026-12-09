@@ -7,6 +7,9 @@
  *   - every month: earnings 2.540,00 (retribuzione 2.500,00 + ulteriore detrazione 40,00), INPS 229,75, addizionali 55,00;
  *   - IRPEF netta by month: 418,83 · 408,36 · 413,08 · 416,41 · 413,08 · 413,08 · 416,41 · 413,08 · 416,41 (Σ 3.728,74 =
  *     the A row of November, 6.228,74, minus the plan's tax 2.500,00 withheld in July);
+ *   - ONE gross and ONE IRPEF (D-BP29): the page's Lordo is the retribuzione, 9 × 2.500,00 = 22.500,00, and its IRPEF is
+ *     the netta minus the ulteriore, 3.728,74 − 9 × 40,00 = 3.368,74;
+ *   - the plan (July): taxable 5.000,00 (923D), tax withheld 2.500,00 (9260);
  *   - «cassa e altre»: 60,00 in April (health 50 + pension fund 10), 25,00 (health) in each of the other six months from May,
  *     none in March: Σ 235,00, of which health 50 + 7 × 25 = 225,00 and other 10,00;
  *   - the employer put beside the payslips: pension fund 8 × 125 = 1.000,00, health fund 150 + 7 × 75 = 675,00, meal
@@ -25,6 +28,7 @@ import {
   buildRates,
 } from '@/lib/payslips/summary/history';
 import { toCents } from '@/lib/payslips/italianNumber';
+import { eur } from '@/lib/payslips/payslipNarrative';
 import { buildScenarios } from './fixtures/payslips/scenarios';
 import type { Payslip, PayslipSettings } from '@/types/payslip';
 
@@ -66,17 +70,17 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
   const flow = buildGrossFlow(slips(), 2026);
   const by = (id: string) => flow.branches.find((b) => b.id === id)?.amount;
 
-  it('the branches on the right add up to the gross in the payslip to the cent', () => {
-    // Gross in the payslip: 9 × 2.540,00 = 22.860,00.
-    expect(flow.gross).toBe(22860);
+  it('the branches on the right add up to the gross to the cent', () => {
+    // Gross: the retribuzione, 9 × 2.500,00 = 22.500,00 (the ulteriore detrazione lowers the IRPEF, D-BP29).
+    expect(flow.gross).toBe(22500);
     const sum = payslipBranches(flow).reduce((s, b) => s + toCents(b.amount), 0);
-    expect(sum).toBe(2286000);
+    expect(sum).toBe(2250000);
   });
 
   it('every branch is the hand-worked figure', () => {
     // Collected: 1.836,42 + 1.786,89 + 1.817,17 + 1.813,84 + (−682,83 in July) + 1.817,17 + 1.813,84 + 1.817,17 + 1.813,84.
     expect(by('collected')).toBe(13833.51);
-    expect(by('irpef')).toBe(3728.74); // the nine netta, see the header
+    expect(by('irpef')).toBe(3368.74); // the nine netta minus the nine ulteriore: 3.728,74 − 360,00
     expect(by('planTaxes')).toBe(2500);
     expect(by('surtaxes')).toBe(495); // 9 × (40 + 15)
     expect(by('inps')).toBe(2067.75); // 9 × 229,75
@@ -95,8 +99,8 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     expect(benefits.every((b) => b.share === null)).toBe(true);
   });
 
-  it('the share is on the gross in the payslip: the net is 13.833,51 / 22.860,00 = 60,51%', () => {
-    expect(flow.branches.find((b) => b.id === 'collected')!.share).toBeCloseTo(60.514, 3);
+  it('the share is on the gross: the net is 13.833,51 / 22.500,00 = 61,48%', () => {
+    expect(flow.branches.find((b) => b.id === 'collected')!.share).toBeCloseTo(61.482, 3);
   });
 
   it('with the estimated December the branches still add up to the cent, and the net matches the engine within a cent', () => {
@@ -111,7 +115,7 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     const sum = payslipBranches(withDec).reduce((s, b) => s + toCents(b.amount), 0);
     expect(sum).toBe(toCents(withDec.gross));
     // December adds salary 2.500,00 + the thirteenth 2.500,00 × 10/12 = 2.083,33 to the gross.
-    expect(withDec.gross).toBeCloseTo(22860 + 2500 + 2083.33, 2);
+    expect(withDec.gross).toBeCloseTo(22500 + 2500 + 2083.33, 2);
     // Net of December from the branches = the whole-year net minus the nine months' = engine's decemberNet.
     const decemberNet = withDec.branches.find((b) => b.id === 'collected')!.amount - 13833.51;
     expect(decemberNet).toBeCloseTo(model.estimate.decemberNet, 1);
@@ -130,32 +134,41 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     expect(model.estimate!.december).toBeCloseTo(-1385.32, 2);
   });
 
-  it('the causes of the table add up to the saldo of December to the cent', () => {
-    // −1.216,57 (plan taxes) − 975,60 (deductions) + 435,11 (incomplete year) + 0,00 (residual) + 371,74 (ordinary December)
-    // = −1.385,32.
+  it('the four rows of the table add up to the saldo of December to the cent (D-BP31)', () => {
+    // R = 29.334,38, T = 5.000,00 (the plan), 306 days. netTaxDue(R) = 6.880,34 − 1.558,56 − 838,36 = 4.483,42;
+    // netTaxDue(R − T = 24.334,38) = 5.596,91 − 1.882,50 − 838,36 = 2.876,05
+    //   (5.596,91 = 24.334,375 × 23%; art. 13 = (1.910 + 1.190 × trunc4(3.665,625 / 13.000 = 0,2819)) × 306/365 = 1.882,50).
+    // 1. Piano azionario: (4.483,42 − 2.876,05) − 2.500,00 = 1.607,37 − 2.500,00 = −892,63
+    //    (the gross tax alone said −1.216,57: the plan also cost 1.882,50 − 1.558,56 = 323,94 of art. 13).
+    // 2. Detrazioni recuperate: −975,60 measured on R (BP4) − 323,94 = −1.299,54 (measured on R − T).
+    // 3. IRPEF di dicembre e tredicesima: 435,11 (incomplete year and brackets, BP4) + 371,74 (December's ordinary) = 806,85.
+    // 4. Residual 0,00. Sum: −892,63 − 1.299,54 + 806,85 = −1.385,32 = the saldo.
     const byId = Object.fromEntries(model.causes.map((c) => [c.id, c.engine]));
-    expect(byId.oneOffTaxes).toBe(-1216.57);
-    expect(byId.deductions).toBe(-975.6);
-    expect(byId.partialYear).toBe(435.11);
+    expect(model.causes.map((c) => c.id)).toEqual(['equityPlan', 'deductions', 'decemberAndThirteenth', 'residual']);
+    expect(byId.equityPlan).toBe(-892.63);
+    expect(byId.deductions).toBe(-1299.54);
+    expect(byId.decemberAndThirteenth).toBe(806.85);
+    expect(byId.residual).toBe(0);
     const sum = model.causes.reduce((s, c) => s + toCents(c.engine), 0);
     expect(sum).toBe(toCents(model.estimate!.december));
   });
 
   it('the signs read from the person’s side: a refund and what lowers the tax are «a tuo favore»', () => {
-    const plan = model.causes.find((c) => c.id === 'oneOffTaxes')!;
-    expect(plan.favour).toBe(1216.57);
-    expect(formatFavour(plan.favour)).toBe('+1216,57 €');
+    const plan = model.causes.find((c) => c.id === 'equityPlan')!;
+    expect(plan.favour).toBe(892.63);
+    expect(formatFavour(plan.favour)).toBe('+892,63 €');
+    expect(plan.hint).toBe(`trattenuti ${eur(2500)} sul piano, che costa ${eur(1607.37)} con le detrazioni perse`);
     expect(formatFavour(-911.6)).toBe('−911,60 €');
-    const incomplete = model.causes.find((c) => c.id === 'partialYear')!;
-    expect(incomplete.favour).toBe(-435.11); // to pay: negative, never red
+    const december = model.causes.find((c) => c.id === 'decemberAndThirteenth')!;
+    expect(december.favour).toBe(-806.85); // to pay: negative, never red
   });
 
   it('the verdict says refund or withholding and names the heaviest cause that goes the same way', () => {
-    expect(mainCause(model.causes)?.id).toBe('oneOffTaxes');
+    expect(mainCause(model.causes)?.id).toBe('deductions'); // |−1.299,54| is the largest of the three
     const v = buildFiscalVerdict(model);
     expect(v.headline).toBe('A dicembre il conguaglio ti rimborserà circa 1385 €.');
     const text = v.sentence.map((s) => s.text).join('');
-    expect(text).toContain('Soprattutto per le imposte del piano azionario');
+    expect(text).toContain('Soprattutto per le detrazioni');
     expect(text).toContain('Stima sui cedolini fino a novembre 2026');
   });
 
@@ -203,13 +216,14 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
 describe('buildCascade, buildNetByMonth', () => {
   const all = slips();
   it('July: the plan’s tax takes the month under zero and the steps add up', () => {
-    // 2.540,00 − 229,75 (INPS) − 25,00 (cassa) − 413,08 (IRPEF) − 55,00 (addizionali) − 2.500,00 (piano) = −682,83.
+    // 2.500,00 − 229,75 (INPS) − 25,00 (cassa) − 373,08 (IRPEF: 413,08 − 40,00) − 55,00 (addizionali) − 2.500,00 (piano)
+    // = −682,83.
     const steps = buildCascade(all, '2026-07');
     expect(steps.map((s) => [s.id, s.amount])).toEqual([
-      ['gross', 2540],
+      ['gross', 2500],
       ['inps', -229.75],
       ['funds', -25],
-      ['irpef', -413.08],
+      ['irpef', -373.08],
       ['surtaxes', -55],
       ['oneOff', -2500],
       ['net', -682.83],
@@ -227,10 +241,10 @@ describe('buildCascade, buildNetByMonth', () => {
 });
 
 describe('buildCumulative (D-BP23)', () => {
-  it('«Quest’anno»: INPS 2.067,75, IRPEF 3.728,74 + the plan’s 2.500,00, addizionali 495,00, 2 hours in the bank', () => {
+  it('«Quest’anno»: INPS 2.067,75, IRPEF 3.368,74 + the plan’s 2.500,00, addizionali 495,00, 2 hours in the bank', () => {
     const v = buildCumulative(slips(), 2026, 'year')!;
     expect(v.current.inps).toBe(2067.75);
-    expect(v.current.irpef).toBe(6228.74);
+    expect(v.current.irpef).toBe(5868.74); // 3.728,74 − 360,00 of ulteriore + 2.500,00
     expect(v.current.surtaxes).toBe(495);
     expect(v.current.collected).toBe(13833.51);
     expect(v.current.overtimeBankHours).toBe(2);
@@ -247,7 +261,7 @@ describe('buildCumulative (D-BP23)', () => {
     const v = buildCumulative([...slips(2025), ...slips(2026)], 2026, 'always')!;
     expect(v.current.inps).toBe(4135.5); // 2 × 2.067,75
     expect(v.current.tfr).toEqual({ accrued: 3333.42, toFund: 0, toTreasury: 3333.42 });
-    expect(v.current.irpef).toBe(12457.48); // 2 × 6.228,74
+    expect(v.current.irpef).toBe(11737.48); // 2 × 5.868,74
     expect(v.from).toBe('2025-03');
     expect(v.to).toBe('2026-11');
   });
@@ -259,18 +273,16 @@ describe('buildRates (D-BP25), buildBenefits, buildOvertime', () => {
     const model = buildFiscalYear(all, 2026, settings(true));
     const rates = buildRates(all, 2026, model)!;
     if (model.status !== 'ok') throw new Error('ok');
-    // Gross of the year = 9 × 2.500,00 + December (2.500,00 + 2.083,33) = 27.083,33 (the sketch says so too).
-    expect(rates.grossYear).toBeCloseTo(27083.33, 2);
-    // INPS = 27.083,33 × 9,19% = 2.488,96; IRPEF due and the surtaxes of the engine; average = their sum over the gross.
-    const inps = 27083.33 * 0.0919;
-    const irpef = model.estimate!.due.net;
-    const sur = model.surtaxes.status === 'ok' ? model.surtaxes.regional + model.surtaxes.municipal : 0;
-    expect(rates.average).toBeCloseTo(((inps + irpef + sur) / 27083.33) * 100, 1);
+    // D-BP35: gross of the year = 9 × 2.500,00 + December (2.500,00 + 2.083,33) + the plan's taxable 5.000,00 = 32.083,33.
+    expect(rates.grossYear).toBeCloseTo(32083.33, 2);
+    expect(rates.planTaxable).toBe(5000);
+    // INPS = 2.067,75 + 4.583,33 × 9,19% (421,21) = 2.488,96; IRPEF due on R (the plan inside), 4.483,42; surtaxes of the
+    // engine 440,02 + 234,68. Average = (2.488,96 + 4.483,42 + 440,02 + 234,68) / 32.083,33 = 7.647,08 / 32.083,33 = 23,835%.
+    expect(rates.average).toBeCloseTo(23.835, 2);
     expect(rates.marginal).toBeCloseTo(100 - model.kept.kept, 6);
-    // D-BP28, ordinary net over ordinary gross, from March: collected 13.833,51 + the plan's tax of July 2.500,00 taken back
-    // (the July payslip collected −682,83: 1.817,17 − 2.500,00) = 16.333,51, over 9 × (2.500,00 + 40,00 further deduction)
-    // = 22.860,00 → 71,450%.
-    expect(rates.netOverGross).toBeCloseTo(71.45, 2);
+    // «Netto su lordo dello stipendio» (D-BP28 with D-BP29): collected 13.833,51 + the plan's tax of July 2.500,00 taken
+    // back = 16.333,51, over the retribuzione 9 × 2.500,00 = 22.500,00 → 72,593%.
+    expect(rates.netOverGross).toBeCloseTo(72.593, 2);
   });
 
   it('benefits: 1.000,00 + 675,00 + 1.305,00 = 2.980,00; total compensation = net 13.833,51 + 2.980,00', () => {

@@ -1,6 +1,7 @@
 /**
- * «Netto su lordo», the page's ONE definition (doc/buste-paga/README.md D-BP28). Figures from the nine invented scenarios,
- * worked out by hand below.
+ * «Netto su lordo dello stipendio», the page's ONE definition (doc/buste-paga/README.md D-BP28 with D-BP29, D-BP35): the
+ * denominator is the retribuzione WITHOUT the further deduction (a deduction from the tax, not pay); the numerator is the
+ * salary's net, which contains it. Figures from the nine invented scenarios, worked out by hand below.
  */
 import { describe, expect, it } from 'vitest';
 import { netShareOf } from '@/lib/payslips/summary/netShare';
@@ -26,20 +27,22 @@ const slips = (): Payslip[] =>
   }));
 
 describe('netShareOf (D-BP28)', () => {
-  it('takes back the plan’s tax and counts the further deduction on both sides', () => {
-    // July alone: collected −682,83, plan tax 2.500,00 taken back → 1.817,17 ordinary, over 2.500,00 + 40,00 = 2.540,00.
+  it('takes back the plan’s tax; the further deduction is in the net, not in the gross', () => {
+    // July alone: collected −682,83, plan tax 2.500,00 taken back → 1.817,17 ordinary, over the retribuzione 2.500,00
+    // (the 40,00 of ulteriore detrazione are not gross): 1.817,17 / 2.500,00 = 72,6868%.
     const july = slips().find((p) => p.period === '2026-07')!;
     const one = netShareOf([july]);
     expect(one.net).toBe(1817.17);
-    expect(one.gross).toBe(2540);
-    expect(one.share).toBeCloseTo((1817.17 / 2540) * 100, 6); // 71,54%
+    expect(one.gross).toBe(2500);
+    expect(one.share).toBeCloseTo(72.6868, 4);
   });
 
-  it('is 16.333,51 over 22.860,00 for the nine months: 71,450%', () => {
+  it('is 16.333,51 over 22.500,00 for the nine months: 72,593%', () => {
+    // 9 × 2.500,00 = 22.500,00; 16.333,51 / 22.500,00 = 0,725934 → 72,593%.
     const all = netShareOf(slips());
     expect(all.net).toBe(16333.51);
-    expect(all.gross).toBe(22860);
-    expect(all.share).toBeCloseTo(71.45, 2);
+    expect(all.gross).toBe(22500);
+    expect(all.share).toBeCloseTo(72.593, 3);
   });
 
   it('is the same figure as the ordinary net of «Netto mese per mese»', () => {
@@ -52,7 +55,7 @@ describe('netShareOf (D-BP28)', () => {
     const flow = buildGrossFlow(june, 2026);
     const collected = flow.branches.find((b) => b.id === 'collected')!;
     expect(flow.netShare).toBeCloseTo(collected.share!, 6);
-    expect(buildGrossFlow(slips(), 2026).netShare).toBeCloseTo(71.45, 2);
+    expect(buildGrossFlow(slips(), 2026).netShare).toBeCloseTo(72.593, 3);
   });
 
   it('is null with no payslip and with the estimated December in the Sankey', () => {

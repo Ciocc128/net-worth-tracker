@@ -49,7 +49,8 @@ describe('Cedolini verdict', () => {
 
   it('has three cells, the first on the last month', () => {
     const cells = buildCedoliniStrip(rows, totals, netShareOf(payslips));
-    expect(cells.map((c) => c.label)).toEqual(['Netto di novembre', 'Netto da marzo', 'Netto su lordo']);
+    expect(cells.map((c) => c.label)).toEqual(['Netto di novembre', 'Netto da marzo', 'Netto su lordo dello stipendio']);
+    expect(cells[2].value).toBe('72,6%'); // 16.333,51 / 22.500,00, D-BP28 with D-BP29
   });
 });
 
