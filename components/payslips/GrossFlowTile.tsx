@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, D-BP22): the Sankey of the gross in the payslip and, as a separate
+ * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, D-BP22, D-BP29): the Sankey of the gross (the retribuzione) and, as a separate
  * source, the employer's benefits. From 640 px a plain SVG (two columns, no library: the shape is fixed); below it a share
  * bar and rows, as the Flusso of Analisi does. Colours by meaning: `--flow-in` what arrives, the ink the taxes, a blue the
  * contributions, grey the benefits (the same tokens in both fork themes).
@@ -42,7 +42,7 @@ export function GrossFlowTile({ flow }: Props) {
         viewBox={`0 0 ${W} ${draw.height}`}
         className="hidden w-full sm:block"
         role="img"
-        aria-label={`Dove va il lordo: ${eur(flow.gross)} in busta e ${eur(flow.benefitsTotal)} di benefit dell’azienda`}
+        aria-label={`Dove va il lordo: ${eur(flow.gross)} di retribuzione e ${eur(flow.benefitsTotal)} di benefit dell’azienda`}
       >
         {draw.ribbons.map((r) => (
           <path key={r.id} d={r.d} fill={COLOR[r.kind]} opacity={r.kind === 'benefit' ? 0.18 : 0.22} />
@@ -87,7 +87,7 @@ export function GrossFlowTile({ flow }: Props) {
             <Row key={b.id} branch={b} />
           ))}
           <li className="flex justify-between gap-3 border-t border-border py-1.5 text-[13.5px] font-semibold">
-            <span>Lordo in busta</span>
+            <span>Lordo</span>
             <span className="tabular-nums">{eur(flow.gross)}</span>
           </li>
         </ul>
@@ -105,7 +105,7 @@ export function GrossFlowTile({ flow }: Props) {
 
       {flow.netShare !== null && (
         <p className="mt-2 text-[12px] text-muted-foreground" data-testid="gross-flow-net-share">
-          Netto ordinario su lordo ordinario: {pct(flow.netShare)} (senza una tantum e conguagli).
+          Netto su lordo dello stipendio: {pct(flow.netShare)} (senza una tantum e conguagli).
         </p>
       )}
 
@@ -167,7 +167,7 @@ function layout(flow: GrossFlow) {
   let y = 0;
   const payslipTotal = right.filter((b) => b.kind !== 'benefit').reduce((s, b) => s + b.amount, 0);
   const benefitTotal = right.filter((b) => b.kind === 'benefit').reduce((s, b) => s + b.amount, 0);
-  left.push({ label: 'Lordo in busta', amount: payslipTotal, note: 'retribuzione e ulteriore detrazione', y, h: payslipTotal * k, off: 0, benefit: false });
+  left.push({ label: 'Lordo', amount: payslipTotal, note: 'la retribuzione', y, h: payslipTotal * k, off: 0, benefit: false });
   const nPayslip = right.filter((b) => b.kind !== 'benefit').length;
   y += payslipTotal * k + GAP * Math.max(0, nPayslip);
   if (benefitTotal > 0) {

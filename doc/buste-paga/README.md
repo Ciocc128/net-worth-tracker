@@ -1240,3 +1240,17 @@ Sankey con e senza dicembre, addizionali con la sua residenza) in `__tests__/pay
 | BP14 | R7: dataset 2026 delle 5 città, regole speciali, residenza da elenco, primo anno, «aggiornate al» e «presunto» | D-BP36, D-BP37 |
 | BP15 | A7: dicembre nell'Esploso, stato quadrature, voci attese, valori sulla cascata | D-BP38 |
 | BP16 | C secondo D-BP39 | BP14, D-BP39 |
+
+**Esito BP10 (09/12/2026).** Guida: `doc/guide/buste-paga.md` § «Un lordo e una IRPEF», § Netto su lordo dello stipendio,
+§ Aliquota media. Fatto: R1 in `explodePayslip` (Lordo = sola retribuzione, `deductions` con l'ulteriore, `netTax` =
+IRPEF netta − ulteriore; addizionali dall'IRPEF netta stampata), che è la fonte di Esploso (colonna «Ult. detraz.» tolta,
+«IRPEF netta» → «IRPEF»), Sankey (nodo «Lordo · la retribuzione»), Cascata, Cumulati e Aliquote; R3 in
+`breakdownSettlement` (`equityPlan`, `deductions`, `decemberAndThirteenth`, `residual`, più `planCost` e `planTax` per la
+nota della riga) con le quattro righe che sommano a `estimate.december`; la riga del piano sparisce senza piano; il
+verdetto nomina la più pesante delle prime tre; R6 in `buildRates` (piano al denominatore, `planTaxable`) e `netShareOf`
+(denominatore senza ulteriore), etichetta «Netto su lordo dello stipendio». Sui nove scenari sintetici: Lordo 22.500,00,
+IRPEF 3.368,74, netto su lordo 72,59%, righe −892,63 / −1.299,54 / +806,85 / 0,00 (in segno motore) = −1.385,32, media
+23,835% su 32.083,33. Test: E9 (`payslipExploded.test.ts`), E10 (`payslipTax.test.ts`), proprietà sui 50 casi generati
+contro `estimate.december`, e2e `e2e/buste-paga*.spec.ts` verdi nel cloud. Suite privata: i valori della revisione su
+lordo, IRPEF e conguaglio vanno ricontrollati sul Mac (`.private/`). Resta alla Mac: giudizio visivo a 1440 e 390
+dell'Esploso e del Conguaglio, `perf:build`/`perf:budget`.

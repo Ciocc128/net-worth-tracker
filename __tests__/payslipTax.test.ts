@@ -26,6 +26,7 @@ import {
 } from '@/lib/payslips/tax/projection';
 import { decemberComparison, estimateSettlement } from '@/lib/payslips/tax/settlement';
 import { breakdownSettlement } from '@/lib/payslips/tax/settlementBreakdown';
+import { toCents } from '@/lib/payslips/italianNumber';
 import { estimateSurtaxes, splitInstallments } from '@/lib/payslips/tax/surtaxes';
 import { keptPer100, marginalCurve } from '@/lib/payslips/tax/marginalRate';
 
@@ -420,11 +421,9 @@ describe('settlement (§ 9.5)', () => {
 
 // ── breakdown ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-describe('settlement breakdown (§ 9.6)', () => {
-  it('E6 — one-off taxes: 340,00 withheld in excess, returned with the settlement', () => {
-    // marginal cost: grossTax(30.000) − grossTax(28.000) = 7.100 − 6.440 = 660,00; withheld 1.000,00
-    // contribution to the settlement = 660 − 1.000 = −340,00 (refund)
-    const nov = slip({
+describe('settlement breakdown (§ 9.6 as rewritten by § 16.4 R3, D-BP31)', () => {
+  const e10 = () =>
+    slip({
       period: '2026-11',
       M: { taxable: 2250, grossTax: 600, netTax: 420, employment: 180, days: 30 },
       A: { grossTax: 8000, netTax: 6000, employment: 1400 },
@@ -433,13 +432,38 @@ describe('settlement breakdown (§ 9.6)', () => {
         line('9260', 'equityPlanTax', 1000, 'deduction', true),
       ],
     });
-    const proj = projection({});
+
+  it('E10 — the plan costs 833,81 with the lost deductions: +166,19 in your favour', () => {
+    // Whole year, R = 30.000 of which 2.000 of plan taxable, plan tax withheld 1.000,00.
+    // netTaxDue(30.000) = 7.100,00 − 1.801,19 − 1.000,00 = 4.298,81
+    //   (gross 28.000 × 23% + 2.000 × 33%; art. 13: 1.910 × trunc4(20.000 / 22.000 = 0,9090) = 1.736,19, + 65 = 1.801,19;
+    //    ulteriore 1.000 in the full band 20.000–32.000)
+    // netTaxDue(28.000) = 6.440,00 − 1.975,00 (1.910 + 1.190 × 0 + 65) − 1.000,00 = 3.465,00
+    // cost = 4.298,81 − 3.465,00 = 833,81 (the gross tax alone would say 660,00, E6);
+    // contribution to the saldo = 833,81 − 1.000,00 = −166,19, i.e. +166,19 a tuo favore.
+    const nov = e10();
+    const proj = projection({ daysWorked: 365 });
     const e = estimateSettlement([nov], proj, P)!;
+    expect(e.due.net).toBe(4298.81);
     const b = breakdownSettlement([nov], proj, e, P);
-    expect(b.oneOffTaxes).toBe(-340);
+    expect(b.planCost).toBe(833.81);
+    expect(b.planTax).toBe(1000);
+    expect(b.equityPlan).toBe(-166.19);
   });
 
-  it('the four items add up to the pure settlement to the cent (50 seeded cases)', () => {
+  it('E10 — the deductions recovered are measured on the income WITHOUT the plan', () => {
+    // Received: art. 13 of A 1.400,00 + no further paid + (180,00 + 0) / 30 × 31 remaining days = 1.586,00.
+    // Due without the plan (R − T = 28.000, 365 days): 1.975,00 + 1.000,00 = 2.975,00 → −1.389,00 (recovered in your favour).
+    const nov = e10();
+    const proj = projection({ daysWorked: 365 });
+    const e = estimateSettlement([nov], proj, P)!;
+    const b = breakdownSettlement([nov], proj, e, P);
+    expect(b.deductions).toBe(-1389);
+    // and the four rows are December's saldo to the cent
+    expect(toCents(b.equityPlan) + toCents(b.deductions) + toCents(b.decemberAndThirteenth) + toCents(b.residual)).toBe(toCents(e.december));
+  });
+
+  it('the four rows add up to December’s saldo to the cent (50 seeded cases)', () => {
     let seed = 20261208;
     const rnd = () => {
       // mulberry32
@@ -498,7 +522,9 @@ describe('settlement breakdown (§ 9.6)', () => {
       const b = breakdownSettlement(slips, proj, e, P);
       const toC = (x: number) => Math.round(x * 100);
       residuals.push(b.residual);
-      expect(toC(b.oneOffTaxes) + toC(b.deductions) + toC(b.partialYear) + toC(b.residual)).toBe(toC(e.pureSettlement));
+      expect(toC(b.equityPlan) + toC(b.deductions) + toC(b.decemberAndThirteenth) + toC(b.residual)).toBe(toC(e.december));
+      // the plan's row is its cost with the lost deductions minus its tax: zero without a plan
+      if (equity === 0) expect(b.equityPlan).toBe(0);
     }
     // the generated payslips are coherent (A = Σ M, one ordinary month): the residual is only rounding
     expect(Math.max(...residuals.map(Math.abs))).toBeLessThan(1);

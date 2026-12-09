@@ -1,11 +1,12 @@
 /**
- * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, D-BP22): where every euro of the gross in the payslip went, and,
+ * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, D-BP22, D-BP29): where every euro of the gross went, and,
  * as a separate source, what the employer put beside the payslip (pension fund, health fund, meal vouchers).
  *
- * The branches on the right add up to the gross in the payslip TO THE CENT (a test holds it): every branch is derived from
- * the Esploso's own columns (`explodePayslip`), and the two that cannot be read directly are split out of one residual, so
- * nothing can drift:
- *   gross in payslip = collected + IRPEF + plan taxes + surtaxes + INPS + health fund (yours) + other deductions.
+ * The gross is the retribuzione alone and the IRPEF the effective one (net tax − further deduction, D-BP29), the same
+ * columns as the Esploso. The branches on the right add up to the gross TO THE CENT (a test holds it): every branch is
+ * derived from the Esploso's own columns (`explodePayslip`), and the two that cannot be read directly are split out of one
+ * residual, so nothing can drift:
+ *   gross = collected + IRPEF + plan taxes + surtaxes + INPS + health fund (yours) + other deductions.
  * The employer's benefits are NOT part of that sum: they never pass through the payslip.
  *
  * «Con dicembre (stima)» adds December from the engine (§ 9.5): salary and the thirteenth, INPS on both, the funds of the
@@ -39,17 +40,17 @@ export interface FlowBranch {
   kind: FlowKind;
   /** Euros. Can be negative only when the period's collected net is (an account debited more than it earned). */
   amount: number;
-  /** Share of the gross in the payslip, in percent; null for a benefit (it is not part of it). */
+  /** Share of the gross, in percent; null for a benefit (it is not part of it). */
   share: number | null;
 }
 
 export interface GrossFlow {
-  /** Gross in the payslip: the retribuzione plus the further deduction (a competenza of its own). */
+  /** The retribuzione: the Esploso's Lordo, without the further deduction (D-BP29). */
   gross: number;
   /** Everything the employer put beside the payslip. */
   benefitsTotal: number;
   branches: FlowBranch[];
-  /** Ordinary net over ordinary gross of the payslips read (`netShare.ts`, D-BP28): the page's one «netto su lordo»; null with the estimated December in. */
+  /** «Netto su lordo dello stipendio» of the payslips read (`netShare.ts`, D-BP28): the page's one figure; null with the estimated December in. */
   netShare: number | null;
   /** Months counted; `withDecember` says the estimated December is in. */
   months: number;
@@ -82,13 +83,12 @@ const employerHealthCents = (p: Payslip) => toCents(p.healthFund?.employer ?? 0)
 /** One payslip's branches in cents. The residual of the funds is split without ever going below zero. */
 function flowOfPayslip(p: Payslip) {
   const e = explodePayslip(p);
-  const grossInPayslip = e.gross + e.further;
   const fundsAndOther = Math.max(0, e.fundsAndOther);
   const healthYours = Math.min(fundsAndOther, Math.max(0, toCents(p.healthFund?.employee ?? 0)));
   // A negative residual (never seen) is kept in «altre trattenute» so that the sum still holds.
   const other = e.fundsAndOther - healthYours;
   return {
-    gross: grossInPayslip,
+    gross: e.gross,
     collected: e.collected,
     irpef: e.netTax,
     planTaxes: e.oneOff,

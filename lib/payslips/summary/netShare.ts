@@ -1,12 +1,12 @@
 /**
- * «Netto su lordo»: ONE definition for the whole page (doc/buste-paga/README.md D-BP28, decided by Giorgio on 08/12/2026) —
- * of 100 € of gross, how many reach the account in an ordinary month.
- *   numerator   the net collected WITH the further deduction (it is money received) and WITHOUT the settlements and the
- *               one-offs (row C, the equity plan's withheld tax, the thirteenth and the one-off earnings): the month's own net
- *               (`buildNetByMonth`'s «ordinary»);
- *   denominator the gross of the payslip WITH the further deduction (the same money) and WITHOUT the one-off earnings; never
- *               the employer's benefits, which pass beside the payslip.
- * The verdict, the strip, «Aliquote» and «Dove va il lordo» all quote this figure.
+ * «Netto su lordo dello stipendio»: ONE definition for the whole page (doc/buste-paga/README.md D-BP28, with D-BP29 and
+ * D-BP35 of 09/12/2026) — of 100 € of retribuzione, how many reach the account in an ordinary month.
+ *   numerator   the salary's net: what was collected (the further deduction is in it: it lowers the IRPEF) WITHOUT the
+ *               settlements and the one-offs (row C, the equity plan's withheld tax — the plan pays it, not the salary —,
+ *               the thirteenth and the one-off earnings): the month's own net (`buildNetByMonth`'s «ordinary»);
+ *   denominator the retribuzione: the Esploso's Lordo, WITHOUT the further deduction (D-BP29: it is a deduction from the
+ *               tax, not pay) and without the one-off earnings; never the employer's benefits, which pass beside the payslip.
+ * The strip, «Aliquote» and «Dove va il lordo» all quote this figure.
  */
 import type { Payslip } from '@/types/payslip';
 import { toCents } from '../italianNumber';
@@ -34,7 +34,7 @@ export function ordinaryNetCents(p: Payslip): number {
 
 export function ordinaryGrossCents(p: Payslip): number {
   const e = explodePayslip(p);
-  return e.gross + e.further - oneOffEarningsCents(p);
+  return e.gross - oneOffEarningsCents(p);
 }
 
 export function netShareOf(list: readonly Payslip[]): NetShare {

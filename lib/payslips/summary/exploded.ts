@@ -1,13 +1,20 @@
 /**
  * The «Esploso» of the Cedolini tab (doc/buste-paga/README.md § 11.3, D-BP18): one row per month, the payslip taken apart
- * so that the row ADDS UP — Lordo + Ult. detraz. − INPS − Cassa e altre − IRPEF netta − Addizionali − Una tantum = Incassato.
+ * so that the row ADDS UP — Lordo − INPS − Cassa e altre − IRPEF − Addizionali − Una tantum = Incassato.
+ *
+ * ONE gross and ONE IRPEF (D-BP29, § 16.4 R1): the further deduction of L. 207/2024 is a deduction from the tax, even
+ * though Intesa pays it as an earning (/4W7). So the gross is the retribuzione alone and the IRPEF is the net tax of row M
+ * MINUS the further deduction of the month; the collected net does not change.
  *
  * Everything is whole cents (D-BP10). The columns are derived from the saved payslip, never stored (D-BP9):
- *   - `gross`      the earnings lines minus the further deduction (a competenza of its own),
- *   - `further`    the `furtherDeduction` earnings line (/4W7 on Intesa),
+ *   - `gross`      the earnings lines minus the further deduction: the retribuzione,
+ *   - `further`    the `furtherDeduction` earnings line (/4W7 on Intesa), kept for the detail; inside `deductions`,
  *   - `inps`       `totals.socialSecurity`,
- *   - `netTax`     `fiscal.M.netTax`,
- *   - `surtaxes`   `totals.fiscal − fiscal.M.netTax` (the fiscal total is IRPEF netta + addizionali, Q2),
+ *   - `grossTax`   `fiscal.M.grossTax`,
+ *   - `deductions` `fiscal.M.totalDeductions` + `further` (art. 13 and the further deduction),
+ *   - `netTax`     the effective IRPEF: `fiscal.M.netTax − further` (can be negative in a month with almost no tax),
+ *   - `surtaxes`   `totals.fiscal − fiscal.M.netTax` (the fiscal total is IRPEF netta + addizionali, Q2: the printed
+ *                  net tax, before the further deduction),
  *   - `oneOff`     the deduction lines of category `equityPlanTax` (the plan's withheld tax),
  *   - `fundsAndOther` the rest of `totals.deductions` (funds, health, other deductions): a residual, so the row
  *                  cannot drift from the printed totals,
@@ -61,7 +68,7 @@ export function explodePayslip(p: Payslip): Record<Field, number> {
   const t = p.totals;
   const further = sumLines(p, (l) => l.column === 'earning' && l.category === 'furtherDeduction');
   const earnings = toCents(t.earnings);
-  const netTax = toCents(p.fiscal.M?.netTax ?? 0);
+  const printedNetTax = toCents(p.fiscal.M?.netTax ?? 0);
   const fiscalTotal = toCents(t.fiscal);
   const inps = toCents(t.socialSecurity);
   const oneOff = sumLines(p, (l) => l.column === 'deduction' && l.category === 'equityPlanTax');
@@ -72,9 +79,9 @@ export function explodePayslip(p: Payslip): Record<Field, number> {
     inps,
     fundsAndOther: deductions - inps - fiscalTotal - oneOff,
     grossTax: toCents(p.fiscal.M?.grossTax ?? 0),
-    deductions: toCents(p.fiscal.M?.totalDeductions ?? 0),
-    netTax,
-    surtaxes: fiscalTotal - netTax,
+    deductions: toCents(p.fiscal.M?.totalDeductions ?? 0) + further,
+    netTax: printedNetTax - further,
+    surtaxes: fiscalTotal - printedNetTax,
     oneOff,
     net: toCents(t.netPay),
     collected: toCents(t.netPay) - toCents(t.netIncapacity),

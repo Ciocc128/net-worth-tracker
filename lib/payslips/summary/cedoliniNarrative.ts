@@ -25,7 +25,7 @@ export const EMPTY_VERDICT: PageVerdictModel = {
 /**
  * «A novembre ti sono arrivati X; da marzo Y netti su Z lordi.» The gross is the Lordo column (the retribuzione,
  * without the further deduction): the same figure the table's total shows. The share of net over gross is NOT in the
- * sentence (its base differs from these two totals): it is the strip's and «Aliquote»'s, one definition (`netShare.ts`).
+ * sentence (its base differs from these two totals): it is the strip's and «Aliquote»'s, one definition (`netShare.ts`, «netto su lordo dello stipendio»).
  */
 export function buildCedoliniVerdict(rows: readonly ExplodedRow[], totals: ExplodedTotals): PageVerdictModel {
   if (rows.length === 0) return EMPTY_VERDICT;
@@ -56,7 +56,7 @@ export function buildCedoliniStrip(rows: readonly ExplodedRow[], totals: Explode
   return [
     { label: `Netto di ${monthName(last.period)}`, value: eur(last.collected) },
     { label: `Netto da ${monthName(rows[0].period)}`, value: eur(totals.collected) },
-    { label: 'Netto su lordo', value: netShare.share === null ? '—' : pct1(netShare.share) },
+    { label: 'Netto su lordo dello stipendio', value: netShare.share === null ? '—' : pct1(netShare.share) },
   ];
 }
 

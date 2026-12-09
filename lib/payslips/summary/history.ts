@@ -32,7 +32,7 @@ export function buildCascade(payslips: readonly Payslip[], period: string): Casc
   if (list.length === 0) return [];
   const sum = (pick: (e: ReturnType<typeof explodePayslip>) => number) => sumCents(list.map((p) => pick(explodePayslip(p))));
   const steps: CascadeStep[] = [
-    { id: 'gross', label: 'Lordo', amount: eurosOf(sum((e) => e.gross + e.further)), total: true },
+    { id: 'gross', label: 'Lordo', amount: eurosOf(sum((e) => e.gross)), total: true },
     { id: 'inps', label: 'INPS', amount: -eurosOf(sum((e) => e.inps)), total: false },
     { id: 'funds', label: 'Cassa e altre', amount: -eurosOf(sum((e) => e.fundsAndOther)), total: false },
     { id: 'irpef', label: 'IRPEF', amount: -eurosOf(sum((e) => e.netTax)), total: false },
@@ -49,7 +49,7 @@ export interface Cumulative {
   months: number;
   /** INPS paid by the worker. */
   inps: number;
-  /** IRPEF netta + the plan's withheld tax + the settlements of row C. */
+  /** The effective IRPEF (net tax − further deduction, D-BP29) + the plan's withheld tax + the settlements of row C. */
   irpef: number;
   surtaxes: number;
   collected: number;
@@ -124,29 +124,42 @@ export function buildCumulative(payslips: readonly Payslip[], year: number, scop
 // ───────────────────────────── Aliquote (RF-23, D-BP25) ─────────────────────────────
 
 export interface Rates {
-  /** (INPS + IRPEF due + surtaxes of the year) / gross of the year, in percent. */
+  /** (INPS + IRPEF due + surtaxes of the year) / (gross of the year + the equity plan's taxable), in percent (D-BP35). */
   average: number;
   /** 100 − what is kept of 100 € more, in percent. */
   marginal: number;
-  /** Ordinary net over ordinary gross, from the start of the year (`netShare.ts`, D-BP28). */
+  /** «Netto su lordo dello stipendio», from the start of the year (`netShare.ts`, D-BP28 with D-BP29). */
   netOverGross: number | null;
+  /** The denominator of `average`: the retribuzione of the year (with the estimated December) plus the plan's taxable. */
   grossYear: number;
+  /** The equity plan's taxable inside `grossYear` (0 without a plan). */
+  planTaxable: number;
 }
 
 /**
- * D-BP25. The gross of the year is Σ `inps.M.taxable` plus the estimated December (salary + thirteenth); INPS the same way;
- * IRPEF the net tax due of the projection; surtaxes the estimated ones (with the residence) or else what the payslips paid.
+ * D-BP25 with D-BP35 (§ 16.4 R6). The gross of the year is the Esploso's Lordo (the retribuzione, without the further
+ * deduction: D-BP29) plus the estimated December (salary + thirteenth) plus the equity plan's taxable amount: the IRPEF due
+ * on the projected income already taxes the plan, so the plan sits on both sides. The plan's exempt share stays out (it is
+ * not taxable income). INPS is what the payslips withheld plus December at the observed rate; IRPEF the net tax due of the
+ * projection (after both deductions); surtaxes the estimated ones (with the residence) or else what the payslips paid.
  */
 export function buildRates(payslips: readonly Payslip[], year: number, fiscal: FiscalYearModel): Rates | null {
   if (fiscal.status !== 'ok') return null;
   const list = inYear(payslips, year);
   const { estimate, projection, kept, surtaxes } = fiscal;
+  const exploded = list.map(explodePayslip);
   const decemberGross = estimate ? toCents(projection.monthlySalary + estimate.thirteenthGross) : 0;
-  const grossCents = sumCents(list.map((p) => toCents(p.inps.M?.taxable ?? 0))) + decemberGross;
+  const planTaxable = sumCents(
+    list.flatMap((p) => p.lines.filter((l) => l.category === 'equityPlanTaxable' && l.amount !== undefined).map((l) => toCents(l.amount ?? 0))),
+  );
+  const grossCents = sumCents(exploded.map((e) => e.gross)) + decemberGross + planTaxable;
   if (grossCents <= 0) return null;
-  const inpsCents = sumCents(list.map((p) => toCents(p.inps.M?.contributions ?? 0))) + Math.round(decemberGross * projection.inpsRate);
-  const irpefCents = estimate ? toCents(estimate.due.net) : sumCents(list.map((p) => toCents(p.fiscal.M?.netTax ?? 0)));
-  const paidSurtaxes = sumCents(list.map((p) => explodePayslip(p).surtaxes));
+  const inpsCents = sumCents(exploded.map((e) => e.inps)) + Math.round(decemberGross * projection.inpsRate);
+  // Without an estimate (never with December in hand: the estimate is the one up to November) the IRPEF the payslips bore.
+  const irpefCents = estimate
+    ? toCents(estimate.due.net)
+    : sumCents(list.map((p, i) => exploded[i].netTax + exploded[i].oneOff + IRPEF_C(p)));
+  const paidSurtaxes = sumCents(exploded.map((e) => e.surtaxes));
   const surtaxCents = surtaxes.status === 'ok' ? toCents(surtaxes.regional + surtaxes.municipal) : paidSurtaxes;
   const average = ((inpsCents + irpefCents + surtaxCents) / grossCents) * 100;
   const netShare = netShareOf(list).share;
@@ -155,6 +168,7 @@ export function buildRates(payslips: readonly Payslip[], year: number, fiscal: F
     marginal: 100 - kept.kept,
     netOverGross: netShare,
     grossYear: grossCents / 100,
+    planTaxable: planTaxable / 100,
   };
 }
 
