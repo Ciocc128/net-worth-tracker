@@ -42,7 +42,7 @@ const loaded = (document: AssetAllocationSettings | null = FULL_PAGE_SETTINGS): 
   targetsDraftReducer(createTargetsDraft(), { type: 'reset', document, fallbackTargets: DEFAULT_TARGETS });
 
 function writeOf(draft: TargetsDraft) {
-  const result = composeTargetsWrite(draft.slice);
+  const result = composeTargetsWrite(draft.slice, draft.saved);
   if (!result.ok) throw new Error(`refused: ${result.problem.kind}`);
   return result;
 }
@@ -54,7 +54,7 @@ describe('sliceTargets ∘ composeTargetsWrite — the identity', () => {
     expect(write.targets).toEqual(FULL_PAGE_SETTINGS.targets);
     expect(write.autoCalculateEquityBonds).toBe(false);
     expect(write.goalDrivenAllocationEnabled).toBe(true);
-    // The age is FIRE › Il mio piano's, the rate Impostazioni's: read here, never written.
+    // The age is FIRE › Il mio piano's, the rate Impostazioni's: read here, never written; the rebalance rule only when it changed (AR4).
     expect(Object.keys(write).sort()).toEqual(['autoCalculateEquityBonds', 'goalDrivenAllocationEnabled', 'targets']);
   });
 

@@ -17,13 +17,26 @@
  */
 
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import { Input } from '@/components/ui/input';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
+import { describeBandTrial } from '@/lib/utils/allocazioneNarrative';
+import { STRATEGIA_RULE_HREF } from '@/lib/utils/allocationChain';
+import { TILE_FOOTER_ACTION_CLASS } from '@/components/ui/tile';
 
 interface BandToggleProps {
   band: RebalanceBand;
   onChange: (band: RebalanceBand) => void;
+  /**
+   * The account's saved rule band (AR4). Given: a line under the pill says whether the pill shows
+   * the rule («La tua regola · cambiala in Strategia») or a session trial («Prova · la tua regola è
+   * 5/25 · cambiala in Strategia»). Absent (the rule's own editor in Strategia): no line.
+   */
+  ruleBand?: RebalanceBand;
+  /** Distinct per mount point, so two pills never share a motion identity. */
+  layoutId?: string;
+  ariaLabel?: string;
 }
 
 type BandOptionKey = '2' | '5' | 'rule525' | 'custom';
@@ -47,7 +60,7 @@ function activeKey(band: RebalanceBand): BandOptionKey {
   return 'custom';
 }
 
-export function BandToggle({ band, onChange }: BandToggleProps) {
+export function BandToggle({ band, onChange, ruleBand, layoutId = 'rebalance-band', ariaLabel = 'Soglia di ribilanciamento' }: BandToggleProps) {
   const customFieldId = useId();
   const selected = activeKey(band);
   // Remembered so «Personalizza» restores the last custom value instead of resetting to 3.
@@ -80,9 +93,11 @@ export function BandToggle({ band, onChange }: BandToggleProps) {
     onChange({ type: 'fixed', pp: clamped });
   };
 
+  const trial = ruleBand ? describeBandTrial({ band, ruleBand }) : null;
   return (
+    <div className="flex flex-col gap-1.5">
     <div className="flex flex-wrap items-center gap-2">
-      <SegmentedPill size="sm" semantics="radio" layoutId="rebalance-band" options={BAND_OPTIONS} value={selected} onChange={handleSelect} ariaLabel="Soglia di ribilanciamento" />
+      <SegmentedPill size="sm" semantics="radio" layoutId={layoutId} options={BAND_OPTIONS} value={selected} onChange={handleSelect} ariaLabel={ariaLabel} />
       {selected === 'custom' && (
         // A naked number box with «pp» beside it told the eye nothing; the `aria-label` covered
         // only a screen reader. The visible label says what the figure is, and 32px is the
@@ -105,6 +120,15 @@ export function BandToggle({ band, onChange }: BandToggleProps) {
           />
           <span className="text-[11px] text-muted-foreground">pp</span>
         </div>
+      )}
+    </div>
+      {trial && (
+        <p className="text-[11px] leading-[1.4] text-muted-foreground">
+          {trial.text} ·{' '}
+          <Link href={STRATEGIA_RULE_HREF} className={TILE_FOOTER_ACTION_CLASS}>
+            cambiala in Strategia
+          </Link>
+        </p>
       )}
     </div>
   );

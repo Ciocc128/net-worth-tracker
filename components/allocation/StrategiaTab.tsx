@@ -5,7 +5,8 @@
  * where the weights are SET, named as the strip above it.
  *
  *   1  Target per classe (12)                              id="target"
- *   2  Portafoglio modello (7) | Criteri del modello (5)   id="portafoglio-modello"
+ *   2  Regola di ribilanciamento (12, AR4)                 id="regola"
+ *   3  Portafoglio modello (7) | Criteri del modello (5)   id="portafoglio-modello"
  *
  * No verdict: a surface of settings (The Declaration-Tile Rule); the strip is its summary. Below
  * `desktop:` one column with no composition (every tile is a form), two columns from `tablet:` for
@@ -31,7 +32,7 @@ import { RotateCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Asset, AssetAllocationTarget, AssetClass, IdealAllocationSettings } from '@/types/assets';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
-import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
+import { ASSET_CLASS_LABELS, DEFAULT_REBALANCE_RULE, rebalanceRulesEqual } from '@/lib/utils/allocationUtils';
 import { DEFAULT_IDEAL_ALLOCATION } from '@/lib/utils/weightOptimizer';
 import { isTargetTotalValid } from '@/lib/utils/allocationTargetValidation';
 import { formatNumber } from '@/lib/services/chartService';
@@ -63,6 +64,7 @@ import { SAVED_BUTTON_CLASS, SaveButtonContent } from '@/components/ui/save-butt
 import { pctLabel } from '@/components/settings/tabs/shared';
 import { AllocationClassEditor } from '@/components/allocation/strategia/AllocationClassEditor';
 import { PortafoglioModelloTile } from '@/components/allocation/tiles/PortafoglioModelloTile';
+import { RegolaTile } from '@/components/allocation/tiles/RegolaTile';
 import { ObiettiviTile } from '@/components/allocation/tiles/ObiettiviTile';
 import { ObiettiviDialog } from '@/components/allocation/ObiettiviDialog';
 
@@ -101,6 +103,8 @@ export interface StrategiaTabProps {
   goalPreview: StrategiaGoalPreview | null;
   /** The ECB estimate of the risk-free rate, for the formula row's words. */
   riskFreeEstimate: RiskFreeResolution;
+  /** Nothing valid saved as the rebalance rule: the draft shows the default, and says so (AR4, D-RA4). */
+  ruleIsDefault: boolean;
 }
 
 export function StrategiaTab({
@@ -115,6 +119,7 @@ export function StrategiaTab({
   goalsEnabled,
   goalPreview,
   riskFreeEstimate,
+  ruleIsDefault,
 }: StrategiaTabProps) {
   const isDemo = useDemoMode();
   const { draft, dispatch, dirty, saving, justSaved, save, revert, restoreDefaults } = controller;
@@ -149,7 +154,7 @@ export function StrategiaTab({
   // is already there, this does it when the tab mounts (the chunk arrives after the navigation).
   useEffect(() => {
     const anchor = window.location.hash.slice(1);
-    if (anchor !== STRATEGIA_ANCHORS.target && anchor !== STRATEGIA_ANCHORS.model) return;
+    if (anchor !== STRATEGIA_ANCHORS.target && anchor !== STRATEGIA_ANCHORS.model && anchor !== STRATEGIA_ANCHORS.rule) return;
     const frame = window.requestAnimationFrame(() => {
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       document.getElementById(anchor)?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
@@ -368,7 +373,18 @@ export function StrategiaTab({
         </Tile>
       </div>
 
-      {/* 2 · Portafoglio modello | Criteri del modello — moved from Accumulo as they were (D-ST3). */}
+      {/* 2 · Regola di ribilanciamento — in the targets' draft: «Salva i target» writes it (AR4, D-AR8).
+          Until AR6 a row of its own under Target per classe; AR6 moves it to the right column. */}
+      <div id={STRATEGIA_ANCHORS.rule} className={cn(TILE_CELL_CLASS, 'scroll-mt-4')}>
+        <RegolaTile
+          rule={slice.rebalanceRule}
+          onChange={(rebalanceRule) => dispatch({ type: 'set', patch: { rebalanceRule } })}
+          isDefault={ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE)}
+          disabled={isDemo}
+        />
+      </div>
+
+      {/* 3 · Portafoglio modello | Criteri del modello — moved from Accumulo as they were (D-ST3). */}
       <div id={STRATEGIA_ANCHORS.model} className="grid scroll-mt-4 grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-12">
         <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-7 desktop:self-start')}>
           <PortafoglioModelloTile

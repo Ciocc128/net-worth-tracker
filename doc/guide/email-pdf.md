@@ -137,8 +137,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
     the period's sales is the Driver's own part (`summarizePeriodSales`' estimate); the headline still follows the
     Panoramica's `resolveDeclineCause` / `resolveTaxedGrowth` on it, and the sale is told by `describeSales`.
   - **Allocation**: `assetsAtSnapshot` (the period-end `byAsset` with TODAY's roles, composition, leverage — roles are not
-    historicised, owner's call) → `compareAllocations` → `applyRebalanceBand` with the **5/25 rule** (`EMAIL_REBALANCE_BAND`,
-    owner's call for the email — the page's band is a session control, default ±2) → Allocazione's `summarizeClassGaps` /
+    historicised, owner's call) → `compareAllocations` → `applyRebalanceBand` with the account's **saved rebalance rule** (AR4, D-RA3:
+    `resolveRebalanceRule(settings).band`, 5/25 for who never chose; the PDF reads it too, D-AR2) → Allocazione's `summarizeClassGaps` /
     `activeClassGaps` / `offTargetGaps`, orphaned sub-targets stripped. The effective targets come from
     `resolveEffectiveTargets`, the page's own resolution (goal-driven, manual or default). A new «Allocazione» tile follows
     Composizione (which stays on the whole net worth — another question); the verdict names a class only when it leaves
@@ -308,8 +308,9 @@ PDF half seen from inside the section, this is the recipe for both surfaces.
   and leverage are not historicised, so an asset re-roled since then is measured with its new role, and a snapshot row
   whose asset was deleted is left out and declared («Fuori dal calcolo…»). An email of agosto regenerated in ottobre gives
   the same figures; the Allocazione page shows TODAY's values (69,6% against the email's 69,4% on the real account).
-- **The email's band is 5/25, the page's is whatever the session picked** (default ±2): the same class can be «in linea» in
-  the email and COMPRA on the page. Owner's call; the tile's footer names the band.
+- **The email's band is the saved rule's; the page's pill is a session trial** (AR4): with the pill left on the rule the
+  email and the page agree, and the tile's footer names the band («banda 5/25», «banda ±2%»). A trial on Bilanciamento
+  is the only way for the page to differ.
 - **A pension fund before its start month is «altre variazioni»**: with `pensionReturnStartMonth` = 2026-08 the ten
   contributions of the real account (2.177 €, all effective in August) are not attributed in August and the fund's
   growth lands in «altre» — the Driver's rule, the same on Storico (market +762 € where a start month ≤ July gives

@@ -59,7 +59,7 @@ import { printChartHexForAssetClass, PRINT_COLORS } from '@/lib/constants/printT
 import { cachedFormatCurrencyEUR, formatNumberIt, formatPercentageIt } from '@/lib/utils/formatters';
 import { getItalyDate } from '@/lib/utils/dateHelpers';
 import { AssetAllocationSettings } from '@/types/assets';
-import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
+import { ASSET_CLASS_LABELS, resolveRebalanceRule } from '@/lib/utils/allocationUtils';
 import { getDefaultAssistantPreferences } from '@/lib/server/assistant/webSearchPolicy';
 import { getAssistantMemoryDocument } from '@/lib/server/assistant/store';
 import {
@@ -97,9 +97,8 @@ import type { Asset } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { GrowthDrivers } from '@/lib/utils/growthDrivers';
 import { buildDriverLedger } from '@/lib/utils/storicoNarrative';
-import { describeBalanceFooter, describeClasses, formatLeverage } from '@/lib/utils/allocazioneNarrative';
+import { describeBalanceFooter, describeBand, describeClasses, formatLeverage } from '@/lib/utils/allocazioneNarrative';
 import {
-  EMAIL_REBALANCE_BAND,
   MAX_TRADE_INSTRUMENTS,
   measureEmailDrivers,
   resolveEmailPeriodReturn,
@@ -1134,6 +1133,8 @@ export async function getSettingsAdmin(
     performanceExcludesCash: data.performanceExcludesCash,
     riskFreeRate: data.riskFreeRate,
     dividendIncomeCategoryId: data.dividendIncomeCategoryId,
+    // The allocation tile's band (AR4): read through `resolveRebalanceRule`, never raw.
+    rebalanceRule: data.rebalanceRule,
   } as AssetAllocationSettings;
 }
 
@@ -1624,7 +1625,7 @@ async function buildEmailPortfolio(input: {
         goalData: goalsRead.status === 'fulfilled' ? goalsRead.value : null,
         assets,
       });
-      allocation = summarizeEmailAllocation({ assets, snapshot: current, targets, fromGoals });
+      allocation = summarizeEmailAllocation({ assets, snapshot: current, targets, fromGoals, band: resolveRebalanceRule(settings).band });
     } catch (error) {
       console.error(`[emailPortfolio] Allocation failed for user ${userId}:`, error);
     }
@@ -2134,7 +2135,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
     const leverage = allocation.hasLeveragedExposure ? ` Leva ${formatLeverage(allocation.leverageRatio)}: le quote sono esposizioni sul capitale investito.` : '';
     const footer: Narrative = [
       ...(describeBalanceFooter({ frozen: allocation.frozen, excluded: allocation.excluded, netWorth: data.currentNetWorth }) ?? []),
-      { text: `${allocation.frozen.count + allocation.excluded.count > 0 ? ' ' : ''}Valori di fine periodo, ruoli di oggi; target ${allocation.fromGoals ? 'derivati dagli obiettivi' : 'di Impostazioni'}, banda 5/25.${leverage}` },
+      { text: `${allocation.frozen.count + allocation.excluded.count > 0 ? ' ' : ''}Valori di fine periodo, ruoli di oggi; target ${allocation.fromGoals ? 'derivati dagli obiettivi' : 'di Impostazioni'}, banda ${describeBand(allocation.band)}.${leverage}` },
       ...(allocation.unmatched.length > 0
         ? [{ text: ` Fuori dal calcolo ${allocation.unmatched.length === 1 ? 'uno strumento non più presente' : `${allocation.unmatched.length} strumenti non più presenti`} (${formatEur(allocation.unmatched.reduce((sum, row) => sum + row.totalValue, 0))}).` }]
         : []),
@@ -2143,7 +2144,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
       emailTile({
         eyebrow: 'Allocazione',
         scope: `${formatEur(allocation.marketValue)} allocati`,
-        reading: describeClasses(allocation.classes, EMAIL_REBALANCE_BAND) ?? undefined,
+        reading: describeClasses(allocation.classes, allocation.band) ?? undefined,
         body: emailRankedRows(allocationRows(allocation)),
         footer,
       }),

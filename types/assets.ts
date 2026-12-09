@@ -1,6 +1,7 @@
 import type { PensionFundDetails } from './pension';
 import type { MonteCarloClass } from '@/lib/constants/monteCarloClasses';
 import type { DatedFlowsInput } from '@/lib/utils/datedFlows';
+import type { RebalanceRule } from '@/lib/utils/allocationUtils';
 
 // AssetType: Granular classification used in UI (stock, ETF, bond, crypto, etc.)
 // AssetClass: Broad financial categories for allocation analysis (equity, bonds, etc.)
@@ -448,6 +449,9 @@ export interface AssetAllocationSettings {
   // read by the weight optimizer (lib/utils/weightOptimizer.ts) to propose market weights for the
   // PAC's Target step. See doc/weight-optimizer-ate.md §7.
   idealAllocation?: IdealAllocationSettings;
+  // The ONE rebalance rule (AR4, D-RA3): band + how to cure a drift, saved from Allocazione › Strategia.
+  // Absent = DEFAULT_REBALANCE_RULE (5/25, sell and buy); read ONLY through `resolveRebalanceRule`.
+  rebalanceRule?: RebalanceRule;
   userAge?: number;
   riskFreeRate?: number;
   withdrawalRate?: number; // Safe withdrawal rate for FIRE calculations (e.g., 4.0 for 4%)

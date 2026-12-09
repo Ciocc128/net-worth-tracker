@@ -29,6 +29,7 @@ import {
   type ClassTargetDraft,
   type TargetProblem,
 } from '@/lib/utils/allocationTargetValidation';
+import { normalizeRebalanceRule, rebalanceRulesEqual, resolveRebalanceRule, type RebalanceRule } from '@/lib/utils/allocationUtils';
 import { calculateFormulaEquityPercentage, resolveAutoEquityBondsSplit } from '@/lib/utils/equityBondsAutoTargets';
 
 // ─── Identifiers ──────────────────────────────────────────────────────────────────────────
@@ -98,6 +99,12 @@ export interface TargetsSlice {
   goalDrivenAllocationEnabled: boolean;
   cashUseFixedAmount: boolean;
   cashFixedAmount: number;
+  /**
+   * The rebalance rule as the draft holds it (AR4, D-RA3): ALWAYS a resolved rule — the saved one, or
+   * the default for an account that never chose. «Salva i target» writes it only when it differs from
+   * the saved side, so saving the targets never turns «never chose» into a chosen 5/25.
+   */
+  rebalanceRule: RebalanceRule;
   classes: Record<AssetClass, AssetClassDraft>;
 }
 
@@ -248,6 +255,7 @@ export function sliceTargets(document: AssetAllocationSettings | null, fallbackT
     goalDrivenAllocationEnabled: data.goalDrivenAllocationEnabled ?? false,
     cashUseFixedAmount: cashTarget?.useFixedAmount || false,
     cashFixedAmount: cashTarget?.fixedAmount || 0,
+    rebalanceRule: resolveRebalanceRule(data),
     classes: targetsToClassDrafts(targets),
   });
 }
@@ -306,14 +314,19 @@ export function composeTargets(slice: TargetsSlice): AssetAllocationTarget {
 }
 
 /** What «Salva i target» hands to `setSettings`: the targets and the two source fields, nothing else. */
-export type TargetsWrite = Required<Pick<AssetAllocationSettings, 'targets' | 'autoCalculateEquityBonds' | 'goalDrivenAllocationEnabled'>>;
+export type TargetsWrite = Required<Pick<AssetAllocationSettings, 'targets' | 'autoCalculateEquityBonds' | 'goalDrivenAllocationEnabled'>> &
+  Pick<AssetAllocationSettings, 'rebalanceRule'>;
 
 export type TargetsComposeResult =
   | { ok: true; write: TargetsWrite; cleaned: TargetsSlice }
   | { ok: false; problem: TargetProblem; cleaned: TargetsSlice };
 
-/** The write of «Salva i target» — or the first broken rule. Never the age nor the rate (owned elsewhere). */
-export function composeTargetsWrite(slice: TargetsSlice): TargetsComposeResult {
+/**
+ * The write of «Salva i target» — or the first broken rule. Never the age nor the rate (owned elsewhere).
+ * The rebalance rule goes along only when it differs from `saved` (D-AR8: with the same button, and
+ * never alone — a broken target tree refuses the whole write, the rule included).
+ */
+export function composeTargetsWrite(slice: TargetsSlice, saved?: TargetsSlice): TargetsComposeResult {
   const cleaned = cleanTargetsSlice(slice);
   const problem = findTargetProblem(sumClassTargets(cleaned), toClassTargetDrafts(cleaned));
   if (problem) return { ok: false, problem, cleaned };
@@ -325,6 +338,9 @@ export function composeTargetsWrite(slice: TargetsSlice): TargetsComposeResult {
       // Stored explicitly so «A mano» survives a reload (derived from age + rate it could not be chosen).
       autoCalculateEquityBonds: cleaned.autoCalculate,
       goalDrivenAllocationEnabled: cleaned.goalDrivenAllocationEnabled,
+      ...(!saved || !rebalanceRulesEqual(normalizeRebalanceRule(cleaned.rebalanceRule), normalizeRebalanceRule(saved.rebalanceRule))
+        ? { rebalanceRule: normalizeRebalanceRule(cleaned.rebalanceRule) }
+        : {}),
     },
   };
 }
@@ -341,6 +357,7 @@ function snapshotTargets(slice: TargetsSlice): string {
     goalDrivenAllocationEnabled: slice.goalDrivenAllocationEnabled,
     cashUseFixedAmount: slice.cashUseFixedAmount,
     cashFixedAmount: roundToTwoDecimals(slice.cashFixedAmount),
+    rebalanceRule: normalizeRebalanceRule(slice.rebalanceRule),
     classes: TARGET_CLASS_ORDER.map((assetClass) => {
       const draft = slice.classes[assetClass];
       return {
@@ -427,7 +444,7 @@ export interface TargetsDraft {
 export type TargetsDraftAction =
   | { type: 'reset'; document: AssetAllocationSettings | null; fallbackTargets: AssetAllocationTarget }
   | { type: 'saved'; cleaned: TargetsSlice }
-  | { type: 'set'; patch: Partial<Pick<TargetsSlice, 'cashUseFixedAmount' | 'cashFixedAmount'>> }
+  | { type: 'set'; patch: Partial<Pick<TargetsSlice, 'cashUseFixedAmount' | 'cashFixedAmount' | 'rebalanceRule'>> }
   | { type: 'setSource'; source: TargetSource }
   | { type: 'setClass'; assetClass: AssetClass; patch: Partial<AssetClassDraft> }
   | { type: 'replace'; slice: TargetsSlice }

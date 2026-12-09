@@ -75,7 +75,7 @@ export function useTargetsDraft({ ownerId, document, documentUpdatedAt, riskFree
   /** «Salva i target»: `false` when a rule refused it (the problem is revealed) or the write failed. */
   const save = async (): Promise<boolean> => {
     if (!ownerId) return false;
-    const composed = composeTargetsWrite(draft.slice);
+    const composed = composeTargetsWrite(draft.slice, draft.saved);
     if (!composed.ok) {
       reveal(composed.problem, composed.cleaned);
       return false;

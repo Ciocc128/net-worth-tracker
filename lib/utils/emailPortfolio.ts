@@ -6,7 +6,7 @@
  * Nothing here computes a rule of its own — every figure is a page's function, composed:
  *
  *   - allocation: `assetsAtSnapshot` (the period-end `byAsset`, today's roles) → `compareAllocations`
- *     → `applyRebalanceBand` with the 5/25 rule (owner's call for the email) → the Per classe
+ *     → `applyRebalanceBand` with the account's saved rule (AR4, D-RA3: 5/25 for who never chose) → the Per classe
  *     summaries of Allocazione (`summarizeClassGaps`, `activeClassGaps`, `offTargetGaps`), with the
  *     orphaned sub-targets stripped like the page does;
  *   - class moves: Storico's Driver per instrument (`measureAssets`) grouped by the Panoramica's
@@ -85,9 +85,6 @@ export function measureEmailDrivers(chain: MonthlySnapshot[], context: GrowthDri
 
 // ─── Allocation ───────────────────────────────────────────────────────────────
 
-/** The email's band: the 5/25 rule (owner, 2026-09-28), not the page's session default of ±2. */
-export const EMAIL_REBALANCE_BAND: RebalanceBand = { type: 'rule525' };
-
 export interface EmailSubCategoryGap {
   assetClass: string;
   subCategory: string;
@@ -105,7 +102,9 @@ export interface EmailAllocationSummary {
   leverageRatio: number;
   hasLeveragedExposure: boolean;
   fromGoals: boolean;
-  /** Every class with money or a target, in the app-wide order, on the 5/25 band. */
+  /** The band the classes are called off target by: the account's rebalance rule. */
+  band: RebalanceBand;
+  /** Every class with money or a target, in the app-wide order, on `band`. */
   classes: ClassGap[];
   /** The classes the band calls off target, farthest in points first. */
   offTarget: ClassGap[];
@@ -126,10 +125,12 @@ export function summarizeEmailAllocation(input: {
   snapshot: Pick<MonthlySnapshot, 'byAsset'>;
   targets: AssetAllocationTarget;
   fromGoals: boolean;
+  /** The band of the account's rebalance rule (`resolveRebalanceRule(settings).band`). */
+  band: RebalanceBand;
 }): EmailAllocationSummary | null {
   if (!((input.snapshot.byAsset?.length ?? 0) > 0)) return null;
   const { assets, unmatched } = assetsAtSnapshot(input.assets, input.snapshot.byAsset);
-  const allocation = applyRebalanceBand(compareAllocations(assets, input.targets), EMAIL_REBALANCE_BAND);
+  const allocation = applyRebalanceBand(compareAllocations(assets, input.targets), input.band);
   if (allocation.marketValue <= 0) return null;
 
   const { frozen, excluded } = partitionByAllocationRole(assets);
@@ -162,6 +163,7 @@ export function summarizeEmailAllocation(input: {
     leverageRatio: allocation.leverageRatio,
     hasLeveragedExposure: allocation.hasLeveragedExposure,
     fromGoals: input.fromGoals,
+    band: input.band,
     classes,
     offTarget: offTargetGaps(classes),
     subCategories,

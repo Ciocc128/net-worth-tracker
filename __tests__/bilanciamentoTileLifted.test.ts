@@ -51,6 +51,7 @@ const render = (overrides: Partial<TileProps>) =>
     createElement(BilanciamentoTile, {
       reading: [{ text: 'Su 245.000 € allocati il 3,5% è fuori posizione.' }],
       band: DEFAULT_REBALANCE_BAND,
+      ruleBand: DEFAULT_REBALANCE_BAND,
       onBandChange: () => {},
       score: 96.5,
       misallocationPct: 3.47,

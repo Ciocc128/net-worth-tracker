@@ -24,7 +24,7 @@ import type { RowAnswerMap } from '@/components/ui/row-answers';
 import { formatPercentageIt as formatPercentage } from '@/lib/utils/formatters';
 import { articleForPercent, atThePercent } from '@/lib/utils/patrimonioNarrative';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
-import type { OrphanedTarget, RebalanceBand, RebalanceMove } from '@/lib/utils/allocationUtils';
+import type { OrphanedTarget, RebalanceBand, RebalanceMove, RebalanceRule } from '@/lib/utils/allocationUtils';
 import type { InstrumentTrade } from '@/lib/utils/leverageAwareAllocationUtils';
 import {
   ALLOCAZIONE_SECTION_IDS,
@@ -365,6 +365,36 @@ export function describeBalance(input: BalanceInput): Narrative {
       ? [prose('nessuna classe è fuori target')]
       : [prose(input.offTargetCount === 1 ? 'è ' : 'sono '), figure(String(input.offTargetCount)), prose(input.offTargetCount === 1 ? ' classe su ' : ' classi su '), figure(String(input.classCount)), prose(' fuori target')];
   return [...head, prose(`; ${bandClause(input.band)} `), ...count, prose('.')];
+}
+
+/**
+ * The rebalance rule in words (AR4, D-RA3) — the reading of the «Regola di ribilanciamento» tile.
+ * «5/25: una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più
+ * stretto. Ribilanci vendendo e comprando.» A fixed band names its points, whatever the target.
+ * `isDefault` (nothing saved yet) adds «(predefinita)»: the default is named as a default, never
+ * printed like a choice the reader made.
+ */
+export function describeRebalanceRule(rule: RebalanceRule, isDefault = false): Narrative {
+  const mark = isDefault ? ' (predefinita)' : '';
+  const how =
+    rule.method === 'trade'
+      ? ' Ribilanci vendendo e comprando.'
+      : ' Ribilanci solo con i nuovi versamenti: nessuna vendita.';
+  if (rule.band.type === 'rule525') {
+    return [figure('5/25'), prose(`${mark}: una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto.${how}`)];
+  }
+  return [figure(describeBand(rule.band)), prose(`${mark}: una classe è fuori quando si sposta di più di `), points(rule.band.pp), prose(`, qualunque sia il suo target.${how}`)];
+}
+
+/**
+ * The line under the band pill in Bilanciamento (AR4): the pill is a TRIAL for the session while the
+ * rule is the account's — said in one 11px line so a different band never passes for the saved one.
+ */
+export function describeBandTrial(input: { band: RebalanceBand; ruleBand: RebalanceBand }): { isRule: boolean; text: string } {
+  const same = input.band.type === input.ruleBand.type && (input.band.type === 'rule525' || (input.ruleBand.type === 'fixed' && input.band.pp === input.ruleBand.pp));
+  return same
+    ? { isRule: true, text: 'La tua regola' }
+    : { isRule: false, text: `Prova · la tua regola è ${describeBand(input.ruleBand)}` };
 }
 
 /**

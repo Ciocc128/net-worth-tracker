@@ -173,6 +173,7 @@ export async function getSettings(
       performanceExcludesCash: data.performanceExcludesCash,
       pensionReturnStartMonth: data.pensionReturnStartMonth,
       idealAllocation: data.idealAllocation,
+      rebalanceRule: data.rebalanceRule,
       targets: data.targets as AssetAllocationTarget,
     };
   } catch (error) {
@@ -455,6 +456,15 @@ export async function setSettings(
           delete docData.idealAllocation;
         }
       }
+      // The rebalance rule (AR4): this branch rebuilds the document from the one just read, so an absent
+      // key keeps the stored rule; an explicit undefined removes it (back to the default).
+      if ('rebalanceRule' in settings) {
+        if (settings.rebalanceRule !== undefined) {
+          docData.rebalanceRule = settings.rebalanceRule;
+        } else {
+          delete docData.rebalanceRule;
+        }
+      }
 
       // The Monte Carlo market assumptions (Impostazioni › Avanzate): same shape as idealAllocation
       // above — this branch writes WITHOUT merge, so a caller that omits the key must not have it dropped.
@@ -666,6 +676,11 @@ export async function setSettings(
           settings.idealAllocation !== undefined
             ? serializeIdealAllocation(settings.idealAllocation)
             : deleteField();
+      }
+
+      // The rebalance rule (AR4): this branch merges, so clearing needs an explicit deleteField().
+      if ('rebalanceRule' in settings) {
+        docData.rebalanceRule = settings.rebalanceRule !== undefined ? settings.rebalanceRule : deleteField();
       }
 
       // Same shape as idealAllocation above — this branch merges, so omitting the key would leave a

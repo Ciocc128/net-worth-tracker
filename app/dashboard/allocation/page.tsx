@@ -113,7 +113,9 @@ import {
   sumTradableByClass,
   findOrphanedTargets,
   stripOrphanedSubTargets,
-  DEFAULT_REBALANCE_BAND,
+  DEFAULT_REBALANCE_RULE,
+  rebalanceBandsEqual,
+  resolveRebalanceRule,
   type AllocatableHolding,
   type RebalanceBand,
 } from '@/lib/utils/allocationUtils';
@@ -307,8 +309,17 @@ export default function AllocationPage() {
 
   // The page's one control: the drift tolerance that decides COMPRA/VENDI/OK. Session-only; the
   // default matches the server's ±2 p.p. so the first render equals the persisted classification.
-  const [band, setBand] = useState<RebalanceBand>(DEFAULT_REBALANCE_BAND);
-  const [planMode, setPlanMode] = useState<PlanMode>('rebalance');
+  // AR4 (D-RA3): the account's SAVED rule (5/25 for who never chose) is where Bilanciamento starts; the
+  // pill is a trial for the session — `bandTrial` is `null` while the pill shows the rule. Accumulo and
+  // the model read the rule's band, never the trial (D-AR1).
+  const rebalanceRule = useMemo(() => resolveRebalanceRule(settings), [settings]);
+  const [bandTrial, setBandTrial] = useState<RebalanceBand | null>(null);
+  const band: RebalanceBand = bandTrial ?? rebalanceRule.band;
+  const setBand = (next: RebalanceBand) => setBandTrial(rebalanceBandsEqual(next, rebalanceRule.band) ? null : next);
+  // The Piano opens on Versa when the rule cures with new money only; the switch stays free.
+  const [planModeChoice, setPlanModeChoice] = useState<PlanMode | null>(null);
+  const planMode: PlanMode = planModeChoice ?? (rebalanceRule.method === 'contributionsOnly' ? 'contribute' : 'rebalance');
+  const setPlanMode = (next: PlanMode) => setPlanModeChoice(next);
   const [amountInput, setAmountInput] = useState(DEFAULT_PLAN_AMOUNT_INPUT);
   const handleTabChange = (value: string) => {
     const next = getInitialTab(value);
@@ -726,6 +737,7 @@ export default function AllocationPage() {
             })}
             band={band}
             onBandChange={setBand}
+            ruleBand={rebalanceRule.band}
             score={balanceScore.score}
             misallocationPct={balanceScore.misallocationPct}
             misallocationValue={(balanceScore.misallocationPct / 100) * bandedAllocation.notionalValue}
@@ -842,7 +854,7 @@ export default function AllocationPage() {
                 ownerId={ownerId}
                 allAssets={allAssets}
                 targets={targets}
-                band={band}
+                band={rebalanceRule.band}
                 targetLeverageRatio={targetLeverageRatio}
                 idealAllocation={idealAllocation}
                 onAssetsChanged={retryLoad}
@@ -864,7 +876,7 @@ export default function AllocationPage() {
                 ownerId={ownerId}
                 allAssets={allAssets}
                 targets={targets}
-                band={band}
+                band={rebalanceRule.band}
                 targetLeverageRatio={targetLeverageRatio}
                 idealAllocation={idealAllocation}
                 onAssetsChanged={retryLoad}
@@ -872,6 +884,7 @@ export default function AllocationPage() {
                 goalsEnabled={!!settings?.goalBasedInvestingEnabled}
                 goalPreview={goalPreview}
                 riskFreeEstimate={riskFreeEstimate}
+                ruleIsDefault={rebalanceRule === DEFAULT_REBALANCE_RULE}
               />
             )}
           </TabsContent>
