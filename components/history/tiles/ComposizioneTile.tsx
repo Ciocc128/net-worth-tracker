@@ -27,7 +27,7 @@ import { useChartMotion } from '@/lib/hooks/useChartMotion';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_FOOTER_ACTION_CLASS, type TileCollapse } from '@/components/ui/tile';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { CHART_TICK_STYLE } from '@/components/cashflow/costCenterStyles';
 import { useChartColors } from '@/lib/hooks/useChartColors';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
@@ -216,7 +216,7 @@ export function ComposizioneTile({ assetClassHistory, liquidityHistory, hasPensi
   const reading = useMemo(() => describeComposition(series, cut), [series, cut]);
   const aside = (
     <div className="flex items-center gap-2">
-      <AsideToggle options={COMPOSITION_CUTS} value={cut} onChange={setCut} ariaLabel="Taglio della composizione" />
+      <SegmentedPill size="sm" semantics="radio" layoutId="composition-cut" options={COMPOSITION_CUTS} value={cut} onChange={setCut} ariaLabel="Taglio della composizione" />
       {showsPensionBand && (
         <Popover>
           <PopoverTrigger

@@ -192,7 +192,7 @@
   `results.simulations[].failureYear` (kept in full, read by no screen until then) into `failureYearBins` through `binYears`
   (`lib/utils/yearHistogram.ts`, the binning shared with the Calcolatore's Distribuzione), the median failure year's bin as the reference,
   shares of ALL simulations like the final-value bins'; `describeEsaurimento` dates first, last and median. The view exists only while
-  something fails: with `failureCount === 0` the aside stays the plain window label and the tab forces «Valori finali». The `AsideToggle`
+  something fails: with `failureCount === 0` the aside stays the plain window label and the tab forces «Valori finali». The `SegmentedPill size="sm"` (ex `AsideToggle`)
   is «Vista della distribuzione»; the tile's `aria-label` stays «Distribuzione dei valori finali» in both views (the locator every spec
   would use). The footer of «Valori finali» now closes on «scenario base», which the aside carried before the toggle took its place.
 - **No figure on the page wears a sign token** — a probability is not a gain, a projected value not a loss; the headline's tone

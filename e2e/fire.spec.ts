@@ -89,15 +89,15 @@ test('the Ventaglio | Distribuzione toggle swaps the projection inside the Tragu
   const scenariChart = page.locator('[role="img"][aria-label*="proiezione scenari"]');
   const fanChart = page.locator('[role="img"][aria-label*="Ventaglio Monte Carlo"]');
   const distributionChart = page.locator('[role="img"][aria-label*="Distribuzione dell\'anno FIRE"]');
-  const toggle = page.getByRole('group', { name: 'Vista della proiezione' });
+  const toggle = page.getByRole('radiogroup', { name: 'Vista della proiezione' });
 
   // The three curves are in the Scenari tile, never in the Traguardo (FEAT FIRE, 2026-10-05).
   await expect(scenariTile.locator('[role="img"][aria-label*="proiezione scenari"]')).toBeVisible({ timeout: 15_000 });
   await expect(traguardo.locator('[role="img"][aria-label*="proiezione scenari"]')).toHaveCount(0);
-  await expect(toggle.getByRole('button', { name: 'Scenari' })).toHaveCount(0);
+  await expect(toggle.getByRole('radio', { name: 'Scenari' })).toHaveCount(0);
 
   // Default view: the Ventaglio.
-  await expect(toggle.getByRole('button', { name: 'Ventaglio' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle.getByRole('radio', { name: 'Ventaglio' })).toHaveAttribute('aria-checked', 'true');
   await expect(fanChart).toBeVisible({ timeout: 15_000 });
   await expect(distributionChart).toHaveCount(0);
 
@@ -107,8 +107,8 @@ test('the Ventaglio | Distribuzione toggle swaps the projection inside the Tragu
 
   // Switch to Distribuzione: the histogram of the FIRE year, its three percentile years as KPIs,
   // the reading that names the median against the base, and the method behind «Come si calcola».
-  await toggle.getByRole('button', { name: 'Distribuzione' }).click();
-  await expect(toggle.getByRole('button', { name: 'Distribuzione' })).toHaveAttribute('aria-pressed', 'true');
+  await toggle.getByRole('radio', { name: 'Distribuzione' }).click();
+  await expect(toggle.getByRole('radio', { name: 'Distribuzione' })).toHaveAttribute('aria-checked', 'true');
   await expect(distributionChart).toBeVisible({ timeout: 15_000 });
   await expect(fanChart).toHaveCount(0);
   await expect(traguardo.getByText('Mediana', { exact: true })).toBeVisible();
@@ -116,7 +116,7 @@ test('the Ventaglio | Distribuzione toggle swaps the projection inside the Tragu
   await expect(traguardo.getByRole('button', { name: "Come si calcola: Distribuzione dell'anno FIRE" })).toBeVisible();
 
   // And back; the Scenari tile never moved.
-  await toggle.getByRole('button', { name: 'Ventaglio' }).click();
+  await toggle.getByRole('radio', { name: 'Ventaglio' }).click();
   await expect(fanChart).toBeVisible({ timeout: 15_000 });
   await expect(distributionChart).toHaveCount(0);
   await expect(scenariChart).toHaveCount(1);

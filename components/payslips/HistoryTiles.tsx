@@ -106,7 +106,7 @@ export function CumulativeTile({
     <Tile
       eyebrow="Cumulati"
       aside={
-        <SegmentedPill
+        <SegmentedPill size="sm"
           options={[
             { value: 'year', label: `Quest’anno` },
             { value: 'always', label: 'Da sempre' },
@@ -190,7 +190,7 @@ export function NetByMonthTile({ months, collapse }: WithCollapse & { months: Ne
     <Tile
       eyebrow="Netto mese per mese"
       aside={
-        <SegmentedPill
+        <SegmentedPill size="sm"
           options={[
             { value: 'collected', label: 'Incassato' },
             { value: 'ordinary', label: 'Ordinario' },

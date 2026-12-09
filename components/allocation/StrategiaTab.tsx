@@ -230,7 +230,7 @@ export function StrategiaTab({
         <Tile
           eyebrow="Target per classe"
           aside={
-            <SegmentedPill
+            <SegmentedPill size="sm"
               options={sourceOptions}
               value={source}
               onChange={(next) => dispatch({ type: 'setSource', source: next })}
@@ -238,7 +238,6 @@ export function StrategiaTab({
               ariaLabel="Da dove vengono i target"
               semantics="radio"
               disabled={isDemo}
-              optionClassName="h-11 desktop:h-8"
             />
           }
           reading={reading}

@@ -91,7 +91,7 @@ test('una lista di controlli dello stesso tipo è UNO stop di Tab, non N', async
 
   // Aperta, le tre viste dell'Esposizione sono UNO stop dopo il suo bottone.
   await page.locator('#alloc-esposizione-trigger').click();
-  await expect(page.getByRole('group', { name: "Vista dell'esposizione" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('radiogroup', { name: "Vista dell'esposizione" })).toBeVisible({ timeout: 30_000 });
   const opened = await tabWalk(page, 12);
   expect(opened.filter((stop) => /Titoli|Settori|Emittenti/.test(stop)), "le viste dell'Esposizione devono essere uno stop solo").toHaveLength(1);
 });
@@ -99,19 +99,19 @@ test('una lista di controlli dello stesso tipo è UNO stop di Tab, non N', async
 test('le frecce muovono dentro un gruppo, e il Tab successivo lo lascia', async ({ page }) => {
   await openAllocazione(page);
 
-  const band = page.getByRole('group', { name: 'Soglia di ribilanciamento' });
-  await band.getByRole('button', { name: '±2%', exact: true }).focus();
+  const band = page.getByRole('radiogroup', { name: 'Soglia di ribilanciamento' });
+  await band.getByRole('radio', { name: '±2%', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(band.getByRole('button', { name: '±5%', exact: true })).toBeFocused();
+  await expect(band.getByRole('radio', { name: '±5%', exact: true })).toBeFocused();
   await page.keyboard.press('End');
-  await expect(band.getByRole('button', { name: 'Personalizza', exact: true })).toBeFocused();
+  await expect(band.getByRole('radio', { name: 'Personalizza', exact: true })).toBeFocused();
   await page.keyboard.press('Home');
-  await expect(band.getByRole('button', { name: '±2%', exact: true })).toBeFocused();
+  await expect(band.getByRole('radio', { name: '±2%', exact: true })).toBeFocused();
 
   // Uscire dal gruppo costa un Tab, non quattro.
   await page.keyboard.press('Tab');
-  await expect(band.getByRole('button', { name: '±5%', exact: true })).not.toBeFocused();
-  await expect(band.getByRole('button', { name: '5/25', exact: true })).not.toBeFocused();
+  await expect(band.getByRole('radio', { name: '±5%', exact: true })).not.toBeFocused();
+  await expect(band.getByRole('radio', { name: '5/25', exact: true })).not.toBeFocused();
 });
 
 test('la riga di Per classe annuncia le sue cifre, non solo il nome della classe', async ({ page }) => {

@@ -85,7 +85,7 @@ test('il tab Calcolatore FIRE non scorre in orizzontale a 390px, righe e disclos
   }
 
   // Anche il Ventaglio, quando l'allocazione lo consente: 1000 percorsi Recharts nella tessera.
-  const ventaglio = page.getByRole('button', { name: 'Ventaglio' });
+  const ventaglio = page.getByRole('radio', { name: 'Ventaglio' });
   if ((await ventaglio.count()) > 0) {
     await ventaglio.click();
     await expect(page.locator('[role="img"][aria-label*="Ventaglio Monte Carlo"]')).toBeVisible({ timeout: 15_000 });
@@ -93,7 +93,7 @@ test('il tab Calcolatore FIRE non scorre in orizzontale a 390px, righe e disclos
 
   // E la Distribuzione (2026-09-24): tre KPI, l'istogramma SVG e due frasi lunghe in una tessera
   // a colonna singola — è la vista con più testo, quindi quella da misurare.
-  const distribuzione = page.getByRole('button', { name: 'Distribuzione' });
+  const distribuzione = page.getByRole('radio', { name: 'Distribuzione' });
   if ((await distribuzione.count()) > 0) {
     await distribuzione.click();
     await expect(page.locator('[role="img"][aria-label*="Distribuzione dell\'anno FIRE"]')).toBeVisible({ timeout: 15_000 });

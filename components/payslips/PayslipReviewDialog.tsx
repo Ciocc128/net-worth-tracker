@@ -234,7 +234,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     >
       {showPdf && !wide && (
         <div className="mb-3 flex justify-center">
-          <SegmentedPill
+          <SegmentedPill size="sm"
             options={[
               { value: 'campi', label: 'Campi' },
               { value: 'pdf', label: 'PDF' },
@@ -244,7 +244,6 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
             layoutId="payslip-review-pane"
             ariaLabel="Che cosa vedere"
             semantics="radio"
-            optionClassName="max-desktop:min-h-11"
           />
         </div>
       )}

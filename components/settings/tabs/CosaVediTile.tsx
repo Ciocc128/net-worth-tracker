@@ -36,7 +36,7 @@ export function CosaVediTile() {
     <div className={cn(TILE_CELL_CLASS, 'tablet:col-span-2 desktop:col-span-12')}>
       <Tile eyebrow="Cosa vedi">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-view-choice="">
-          <SegmentedPill<PillValue>
+          <SegmentedPill<PillValue> size="sm"
             options={PRESET_OPTIONS}
             value={pillValue}
             onChange={(next) => {
@@ -46,7 +46,6 @@ export function CosaVediTile() {
             layoutId="view-preset"
             ariaLabel="Vista"
             semantics="radio"
-            optionClassName="max-desktop:min-h-11"
           />
           {personalized && (
             <span data-view-personalized="" className="text-[13px] text-muted-foreground">

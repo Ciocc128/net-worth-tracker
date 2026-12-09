@@ -146,10 +146,10 @@ test.describe('Flusso by 50/30/20 role at 390', () => {
     await openRow(page, 'analisi-flusso');
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
     await flusso.scrollIntoViewIfNeeded();
-    // The view switch is the AsideToggle: one named group, the pressed option its only Tab stop.
-    const grouping = flusso.getByRole('group', { name: 'Raggruppa il flusso' });
-    await expect(grouping.getByRole('button', { name: 'Per ruolo' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(grouping.getByRole('button', { name: 'Per tipo' })).toHaveAttribute('tabindex', '-1');
+    // The view switch is the SegmentedPill: one named radiogroup, the pressed option its only Tab stop.
+    const grouping = flusso.getByRole('radiogroup', { name: 'Raggruppa il flusso' });
+    await expect(grouping.getByRole('radio', { name: 'Per ruolo' })).toHaveAttribute('aria-checked', 'true');
+    await expect(grouping.getByRole('radio', { name: 'Per tipo' })).toHaveAttribute('tabindex', '-1');
 
     // The legend carries the figures, on the reading's own base (the 2000 that came in), in the
     // order the reading names them.
@@ -183,7 +183,7 @@ test.describe('Flusso by 50/30/20 role at 390', () => {
   test('«Per tipo» swaps the 50/30/20 bar for the bar of the spending by type, still no Sankey', async ({ page }) => {
     await openRow(page, 'analisi-flusso');
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
-    await flusso.getByRole('button', { name: 'Per tipo' }).click();
+    await flusso.getByRole('radio', { name: 'Per tipo' }).click();
     await expect(flusso.getByRole('list', { name: 'Quote del flusso' }).getByRole('listitem')).toHaveText([/^Variabili\s*51%$/, /^Fisse\s*49%$/]);
     await expect(flusso.getByRole('img', { name: 'Quote delle spese per tipo' })).toBeVisible();
     await expect(flusso.getByRole('img', { name: SANKEY_NAME })).toHaveCount(0);

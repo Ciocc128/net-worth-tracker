@@ -278,7 +278,7 @@ export function AssetAssignmentDialog({
                       className="w-32 font-mono tabular-nums"
                       aria-describedby="assignSplit"
                     />
-                    <SegmentedPill
+                    <SegmentedPill size="sm"
                       options={MODE_OPTIONS}
                       value={mode}
                       onChange={switchMode}

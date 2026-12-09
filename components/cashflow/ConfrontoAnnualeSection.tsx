@@ -29,7 +29,7 @@ import { formatPercentage } from '@/lib/services/chartService';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { getItalyDate, getItalyYear, toDate } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES } from '@/lib/constants/months';
-import { AsideToggle } from '@/components/cashflow/analisi/AsideToggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
 import { lazyComponent } from '@/components/ui/lazy-component';
@@ -259,7 +259,7 @@ export function ConfrontoAnnualeSection({
             ))}
           </SelectContent>
         </Select>
-        <AsideToggle
+        <SegmentedPill size="sm" semantics="radio" layoutId="confronto-view"
           ariaLabel="Vista confronto"
           value={viewMode}
           onChange={setViewMode}

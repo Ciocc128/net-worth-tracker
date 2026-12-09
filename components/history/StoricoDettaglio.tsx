@@ -31,7 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tile, TILE_CELL_CLASS, TILE_EYEBROW_CLASS } from '@/components/ui/tile';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
 import { SeriesLegend } from '@/components/ui/series-legend';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { CHART_TICK_STYLE } from '@/components/cashflow/costCenterStyles';
 import LaborMetricsChart from '@/components/dashboard/LaborMetricsChart';
 
@@ -92,7 +92,7 @@ function YearlyVariationTile({ rows, currentYear }: { rows: YearlyVariationRow[]
   const format = (value: number) => (unit === 'pct' ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatPercentage(Math.abs(value), 1)}` : signed(value));
 
   return (
-    <Tile eyebrow="Variazione anno su anno" aside={<AsideToggle options={YOY_UNITS} value={unit} onChange={setUnit} ariaLabel="Unità della variazione" />} reading={reading}>
+    <Tile eyebrow="Variazione anno su anno" aside={<SegmentedPill size="sm" semantics="radio" layoutId="yoy-unit" options={YOY_UNITS} value={unit} onChange={setUnit} ariaLabel="Unità della variazione" />} reading={reading}>
       {rows.length === 0 ? (
         <p className="mt-3 text-[13px] leading-[1.45] text-muted-foreground">Nessuno storico disponibile.</p>
       ) : (

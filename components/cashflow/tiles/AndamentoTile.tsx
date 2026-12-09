@@ -56,7 +56,7 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asid
       className={className}
     >
       <div className="mt-3">
-        <SegmentedPill
+        <SegmentedPill size="sm"
           options={trend.comparisons.map((comparison) => ({
             value: comparison.id,
             label: comparison.label,
@@ -68,7 +68,6 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asid
           layoutId="andamento-confronto"
           ariaLabel="Confronta con"
           semantics="radio"
-          optionClassName="max-desktop:min-h-11 max-desktop:py-2 text-[13px]"
         />
       </div>
 

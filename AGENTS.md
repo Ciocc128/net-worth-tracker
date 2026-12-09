@@ -805,8 +805,8 @@ file used to carry.
   screen and 44×44 to the finger through a `before:absolute before:-inset-x-1 before:-inset-y-3` pseudo-element
   (2026-10-08); `boundingBox()` cannot see it, so a spec proves it by `elementFromPoint` (`e2e/fire.spec.ts`).
   **Actions hidden with `opacity-0` are unreachable on keyboard AND invisible on touch**: gate them behind
-  `[@media(pointer:fine)]:`. **`desktop:h-7` is 28px — never a target**: copy `h-11 → desktop:h-8` (`AsideToggle` since
-  2026-09-20; four Previdenza sites shipped 28px until 2026-09-13). A 1440px tablet in landscape reads the desktop
+  `[@media(pointer:fine)]:`. **`desktop:h-7` is 28px — never a target**: copy `h-11 → desktop:h-8`, or use `SegmentedPill size="sm"` for a
+  choice among 2–5 (28px painted with a mouse, 32px hit box through a `before:` pseudo-element, 44px on touch; AR3, 2026-12-09, D-AR3; four Previdenza sites shipped 28px until 2026-09-13). A 1440px tablet in landscape reads the desktop
   layout by touch (doc/guide/shell.md § Per-page blind spots).
 - **A non-interactive element with `onClick` needs `role="button"`, `tabIndex={0}`, `aria-label`, Enter/Space and a
   focus ring — better, a native `<button>`. But an `aria-label` on a `role="button"` REPLACES its contents**
@@ -1012,7 +1012,7 @@ file used to carry.
 - **A green check never seen red asserts nothing** — the check's own arithmetic included. **When a falsification stays
   GREEN, the test is the bug** — one of five, each met here: another line holds the property (name it in the test, or it
   is deleted as dead code — 2026-09-21: the re-cap of `splitFromSurplus`, `estimateSaleTax`'s floor, the explicit
-  `tabIndex` beside `AsideToggle`'s `itemProps`); a test added beside others is proven by a falsification that turns
+  `tabIndex` beside the retired `AsideToggle`'s `itemProps`); a test added beside others is proven by a falsification that turns
   ONLY it red (2026-09-28, `__tests__/exposureEngine.test.ts`); the ASSERTION is the inert one — suspect its anchor
   (2026-09-21, the monthly email: `toContain('1400')` matched the caption, not the `<td align="right">` cell); the
   fixture makes a branch unreachable (`allocateByShare`'s rounding correction cannot fire on two shares); the test PINS
