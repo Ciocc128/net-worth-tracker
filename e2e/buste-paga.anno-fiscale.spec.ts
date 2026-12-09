@@ -56,15 +56,15 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   // ── Cedolini: the new tiles ───────────────────────────────────────────────────────────────────────────────
   const flow = page.getByTestId('gross-flow');
   await expect(flow).toBeVisible();
-  // The gross in the payslip: 9 × 2.540,00; the Sankey names it on the left.
-  await expect(flow).toContainText(/22\.?860,00/);
+  // The gross, the retribuzione alone (D-BP29): 9 × 2.500,00; the Sankey names it on the left.
+  await expect(flow).toContainText(/22\.?500,00/);
   // The employer's benefits: 1.000,00 + 675,00 + 1.305,00 = 2.980,00 (the left node of the second source).
   await expect(flow).toContainText(/2\.?980,00/);
-  // D-BP28, one «netto su lordo»: 16.333,51 ordinary net over 22.860,00 = 71,45% → 71,5%, in the Sankey, the strip and Aliquote.
-  await expect(page.getByTestId('gross-flow-net-share')).toContainText('71,5%');
+  // D-BP28 with D-BP29, one «netto su lordo dello stipendio»: 16.333,51 over 22.500,00 = 72,59% → 72,6%.
+  await expect(page.getByTestId('gross-flow-net-share')).toContainText('72,6%');
   // «Con dicembre (stima)»: the pill appears (an estimate exists) and the figure grows by December's gross.
   await page.getByRole('radio', { name: 'Con dicembre (stima)' }).click();
-  await expect(flow).toContainText(/27\.?443,33|27443,33/); // 22.860,00 + 2.500,00 + 2.083,33
+  await expect(flow).toContainText(/27\.?083,33|27083,33/); // 22.500,00 + 2.500,00 + 2.083,33
   await page.getByRole('radio', { name: 'Da inizio anno' }).click();
   // Netto mese per mese, «Ordinario»: July is −682,83 collected and 1817,17 ordinary.
   const net = page.getByRole('region', { name: 'Netto mese per mese' });
@@ -82,11 +82,13 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(page.getByRole('heading', { name: /A dicembre il conguaglio ti rimborserà circa 1\.?385/ })).toBeVisible({ timeout: 30_000 });
   const saldo = page.getByTestId('settlement-saldo');
   await expect(saldo).toContainText(/\+1\.?385,32/);
-  // The causes add up to the saldo: the three of the engine, the residual and December's ordinary tax.
+  // The four rows add up to the saldo (D-BP31): plan, deductions recovered, December and the thirteenth, the residual.
   const causes = page.getByTestId('settlement-causes');
-  await expect(causes).toContainText(/\+1\.?216,57/); // plan taxes withheld above their cost: in the person's favour
-  await expect(causes).toContainText(/\+975,60/);
-  await expect(causes).toContainText(/−435,11/); // to pay: ink, with the minus sign
+  await expect(causes).toContainText('Piano azionario');
+  await expect(causes).toContainText(/\+892,63/); // plan taxes withheld above its cost with the lost deductions
+  await expect(causes).toContainText(/\+1\.?299,54/);
+  await expect(causes).toContainText(/−806,85/); // to pay: ink, with the minus sign
+  await expect(causes).not.toContainText('Anno incompleto');
   await expect(page.getByTestId('income-gap')).toContainText(/sovrastimando il tuo reddito/);
 
   // No residence: the surtax tile asks for it; writing it makes the installments appear.
