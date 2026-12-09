@@ -13,7 +13,8 @@
 > pubblico**: qui l'AFU è riassunta con le cifre reali sostituite da cifre inventate (D-BP15), e le fixture reali non
 > entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
 >
-> **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»). D-BP8…D-BP16 sono
+> **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»); D-BP29…D-BP39 (§ 16)
+> il 09/12/2026. D-BP8…D-BP16 sono
 > scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
 
 ---
@@ -187,7 +188,7 @@ Gli ID RF/RNF sono quelli dell'AFU; dove questa ATE li precisa, vale la precisaz
 | D-BP13 | Fuori v1 il trattamento integrativo e la somma esente di L. 207/2024 c. 4 (redditi ≤ 20.000 €), le detrazioni per familiari e gli oneri. Sotto 20.000 € di reddito proiettato la pagina avvisa che la stima non li considera. | Implementarli ora | Non servono al caso d'uso; ogni regola in più è un parametro annuale da verificare. |
 | D-BP14 | Un secondo cedolino dello stesso datore e periodo si accetta solo come **aggiuntivo**, dopo una conferma esplicita (`sequence: 2`); stesso hash = sempre rifiutato. | Rifiutare sempre; sovrascrivere | Alcuni datori emettono un cedolino aggiuntivo (arretrati, tredicesima separata). Lo storico somma per periodo. |
 | D-BP15 | Le cifre reali dell'AFU e delle fixture **non entrano nel dossier**: esempi e criteri di accettazione usano cifre inventate. | Copiare l'AFU così com'è | Repository pubblico; WORKFLOW.md regola 7. |
-| D-BP16 | Residenza e addizionali di un anno sono **dati dell'utente**: l'app non ha tabelle di regioni e comuni. Un anno senza residenza dà la proiezione senza addizionali, con l'avviso «Indica la residenza al 1° gennaio». | Tabelle MEF delle aliquote | Le aliquote cambiano per comune ogni anno; un'aliquota sbagliata nascosta è peggio di un campo vuoto. |
+| D-BP16 | ~~Superata da D-BP36 (09/12/2026).~~ Residenza e addizionali di un anno sono **dati dell'utente**: l'app non ha tabelle di regioni e comuni. Un anno senza residenza dà la proiezione senza addizionali, con l'avviso «Indica la residenza al 1° gennaio». | Tabelle MEF delle aliquote | Le aliquote cambiano per comune ogni anno; un'aliquota sbagliata nascosta è peggio di un campo vuoto. |
 
 ### 3.3 Lo schizzo della pagina (BP5, 08/12/2026)
 
@@ -1041,8 +1042,8 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
 > (B, addizionali di default per 5 città) e un sistema da progettare (C, aggiornamento delle aliquote). Le cifre reali della
 > revisione stanno nel thread e nella suite privata (`.private/`, D-BP0); qui solo cifre inventate o aliquote pubbliche.
 >
-> **Stato**: D-BP29…D-BP38 sono **proposte**, da confermare con Giorgio; le alternative di C (D-BP39) aspettano la sua
-> scelta. BP10–BP15 non partono prima della conferma.
+> **Stato**: D-BP29…D-BP39 **prese da Giorgio il 09/12/2026** («ok con tutte le proposte, anche la consigliata di C»).
+> Gli step BP10–BP16 partono uno alla volta, in ordine.
 
 ### 16.1 Obiettivo
 
@@ -1141,7 +1142,7 @@ Un fatto utile per C: il MEF pubblica **un CSV per anno con tutti i comuni** (�
 euro 28.000,00») e `FLAG_NUOVA = 0` segna i «casi specifici», come Torino e Padova 2025. Per le regioni non c'è un elenco
 nazionale leggibile da una macchina: 21 siti e PDF diversi.
 
-### 16.6 Decisioni proposte (da confermare)
+### 16.6 Decisioni (prese da Giorgio il 09/12/2026)
 
 | ID | Proposta | Alternative scartate | Motivo |
 | --- | --- | --- | --- |
@@ -1189,8 +1190,12 @@ X a Y» la pagina ricorda la versione del dataset e il totale che ha mostrato (`
 total }`); con una versione nuova e un totale diverso mostra l'avviso una volta, e «Ho visto» aggiorna il ricordo. Il badge
 «presunto» e la data vengono dal dataset.
 
-**D-BP39 (da decidere)**: consigliata **C1 + K1 + V1**, con V3 come passo successivo quando entrano gli amici (il file dei
-comuni generato dallo stesso CSV, con i casi specifici marcati «da verificare»).
+**D-BP39 (presa da Giorgio il 09/12/2026)**: **C1 + K1 + V1** — dataset nel repository, GitHub Action mensile (e il 21
+dicembre) che apre una PR per i comuni e una issue per le regioni, copertura delle 5 città più «altro comune» a mano. V3 (tutti
+i comuni, dallo stesso CSV, con i casi specifici marcati «da verificare») è il passo successivo quando entrano gli amici.
+Scartate: C2/C3 (un ruolo amministratore e una seconda fonte da tenere allineata), K2 (il cron serale per un dato annuale,
+e un'approvazione dall'interfaccia da costruire), K3 (dipende dalla memoria, le delibere cadono nelle feste), V2 (l'Action
+non vede Firestore, e la lista direbbe dove vivono gli utenti in un repository pubblico).
 
 ### 16.8 Criteri di accettazione (cifre inventate o aliquote pubbliche)
 
