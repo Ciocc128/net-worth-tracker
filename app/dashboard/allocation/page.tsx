@@ -135,7 +135,7 @@ import {
   summarizeClassGaps,
   summarizeHoldings,
   summarizeNextMoney,
-  untargetedClassLabels,
+  summarizeUntargeted,
   type PlanInputs,
   type PlanMode,
 } from '@/lib/utils/allocazioneSummary';
@@ -151,6 +151,7 @@ import {
   describePension,
   describePensionAside,
   describePlan,
+  rebalanceFundedByUntargeted,
   describePlanFooter,
   describePacOverlap,
 } from '@/lib/utils/allocazioneNarrative';
@@ -517,8 +518,8 @@ export default function AllocationPage() {
   // Without leverage a negative Σdrift is wealth in classes the targets do not name (a house held
   // with no `realestate` target), not «esposizione sotto il target di leva»: read it as what it is.
   const untargeted = useMemo(() => {
-    if (!bandedAllocation || !balanceScore || leverageInPlay || balanceScore.leverageGapPp >= -0.5) return null;
-    return { pct: -balanceScore.leverageGapPp, labels: untargetedClassLabels(holdings, bandedAllocation.byAssetClass) };
+    if (!bandedAllocation || !balanceScore) return null;
+    return summarizeUntargeted(holdings, bandedAllocation.byAssetClass, bandedAllocation.marketValue, { leverageInPlay });
   }, [bandedAllocation, balanceScore, leverageInPlay, holdings]);
   // The exposure gap as the reading gets it: the score's only while leverage is in play.
   const leverageGapPp = leverageInPlay && balanceScore ? balanceScore.leverageGapPp : 0;
@@ -745,6 +746,7 @@ export default function AllocationPage() {
             classCount={classCount}
             offTargetLabels={offTarget.map((gap) => gap.label)}
             leverage={leverageReading}
+            untargeted={untargeted}
             composition={composition}
             footer={describeBalanceFooter({
               frozen: frozenGroup,
@@ -779,9 +781,10 @@ export default function AllocationPage() {
             onModeChange={setPlanMode}
             amountInput={amountInput}
             onAmountInputChange={setAmountInput}
-            reading={describePlan(planView, band, saleTax)}
+            reading={describePlan(planView, band, saleTax, undefined, untargeted)}
             view={planView}
             footer={describePlanFooter(planMode, !!leverageInputs, saleTax?.tax !== null && saleTax?.tax !== undefined)}
+            untargetedAction={rebalanceFundedByUntargeted(planView, untargeted) ? { strategiaHref: STRATEGIA_TARGET_HREF } : null}
             pacNote={pacNote ? { reading: pacNote, onOpenAccumulo: () => handleTabChange('accumulo') } : null}
           />
         </div>
