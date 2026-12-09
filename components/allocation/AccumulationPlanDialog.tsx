@@ -26,7 +26,7 @@ import type {
   PlanDisposal,
   PlanPosition,
 } from '@/types/accumulationPlan';
-import { ACTION_CHIP_FILL_PCT, ASSET_CLASS_CHART_INDEX, ASSET_CLASS_LABELS, resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
+import { ASSET_CLASS_CHART_INDEX, ASSET_CLASS_LABELS, resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import {
   addMonths,
   applyWeightsToPositions,
@@ -59,7 +59,6 @@ import { comparePlanToModel, MODEL_NO_TRADABLE_INSTRUMENTS, planPositionsToModel
 import { useCreateDraftPlan, useUpdateDraftPlan, useActivatePlan, useRevisePlan } from '@/lib/hooks/useAccumulationPlan';
 import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { useAnnualCashflow } from '@/lib/hooks/useAnnualCashflow';
-import { useActionColors } from '@/lib/hooks/useActionColors';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useChartColors } from '@/lib/hooks/useChartColors';
 import { CHART_COLORS } from '@/lib/constants/colors';
@@ -994,7 +993,7 @@ export function AccumulationPlanDialog({
           <div className="min-w-0 space-y-4">
             <div>
               <p className="mb-1.5 text-xs font-medium text-muted-foreground">{ACCUMULO_STEP2_FROM_LABEL}</p>
-              <SegmentedPill
+              <SegmentedPill size="sm"
                 options={[
                   ...(planBase ? [{ value: 'plan' as const, label: ACCUMULO_STEP2_FROM_PLAN }] : []),
                   ...(model ? [{ value: 'model' as const, label: ACCUMULO_STEP2_FROM_MODEL }] : []),
@@ -1006,7 +1005,6 @@ export function AccumulationPlanDialog({
                 layoutId="accumulo-step2-from"
                 ariaLabel={OPTIMIZER_STEP2_ARIA_LABEL}
                 semantics="radio"
-                optionClassName="min-h-11 desktop:min-h-0"
               />
               {weightsFrom && <p className="mt-1.5 text-[12px] text-muted-foreground">{ACCUMULO_STEP2_FROM_HINT[weightsFrom]}</p>}
             </div>
@@ -1643,26 +1641,26 @@ function SaleMonthSelect({
   );
 }
 
-/** «Tieni | Vendi» — a two-state switch with its own heading in the column (RP8), never a link that renames itself. */
+/**
+ * «Tieni | Vendi» — a two-state choice with its own heading in the column (RP8), never a link that renames
+ * itself. A `SegmentedPill size="sm"` since AR3 (D-AR6): the pill has ONE active colour in the whole app, the
+ * action colours stay on the COMPRA/VENDI chips.
+ */
 function KeepSellToggle({ sell, disabled, onKeep, onSell }: { sell: boolean; disabled?: boolean; onKeep: () => void; onSell: () => void }) {
-  const actionColors = useActionColors();
-  const base = 'min-h-11 min-w-14 rounded-md border px-2 text-[12px] font-medium desktop:min-h-7 disabled:opacity-50';
-  const idle = 'border-transparent text-muted-foreground';
-  // The active choice wears the Allocazione colours: Tieni = COMPRA's, Vendi = VENDI's.
-  const active = (color: string) => ({
-    color,
-    backgroundColor: `color-mix(in srgb, ${color} ${ACTION_CHIP_FILL_PCT}%, transparent)`,
-    borderColor: `color-mix(in srgb, ${color} 34%, transparent)`,
-  });
   return (
-    <div role="group" aria-label={ACCUMULO_STEP2_COL_KEEP_OR_SELL} className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
-      <button type="button" aria-pressed={!sell} disabled={disabled} className={`${base} ${!sell ? '' : idle}`} style={!sell ? active(actionColors.COMPRA) : undefined} onClick={onKeep}>
-        {ACCUMULO_STEP2_TOGGLE_IN_PLAN}
-      </button>
-      <button type="button" aria-pressed={sell} disabled={disabled} className={`${base} ${sell ? '' : idle}`} style={sell ? active(actionColors.VENDI) : undefined} onClick={onSell}>
-        {ACCUMULO_STEP2_TOGGLE_SELL}
-      </button>
-    </div>
+    <SegmentedPill
+      size="sm"
+      semantics="radio"
+      layoutId="accumulo-keep-sell"
+      ariaLabel={ACCUMULO_STEP2_COL_KEEP_OR_SELL}
+      disabled={disabled}
+      value={sell ? 'sell' : 'keep'}
+      onChange={(next) => (next === 'sell' ? onSell() : onKeep())}
+      options={[
+        { value: 'keep', label: ACCUMULO_STEP2_TOGGLE_IN_PLAN },
+        { value: 'sell', label: ACCUMULO_STEP2_TOGGLE_SELL },
+      ]}
+    />
   );
 }
 

@@ -4,7 +4,7 @@
  * TAPPE — «e a 10, 20, 30, 40, 50 anni?»: one row per milestone that fits the run (plus the
  * chosen horizon), the 10th, the median and the 90th percentile in today's euros, the median's
  * nominal figure in small print, and the probability of the threshold. The scenario is the tile's
- * scope (`AsideToggle`); the default is Base, the verdict's.
+ * scope (the `SegmentedPill size="sm"`); the default is Base, the verdict's.
  */
 
 import type { Narrative } from '@/lib/utils/narrative';
@@ -14,7 +14,7 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 
 const SCOPE_OPTIONS = [
   { value: 'bear' as const, label: 'Bear' },
@@ -43,7 +43,7 @@ export function TappeTile({ reading, rows, scenario, onScenarioChange, horizon, 
   return (
     <Tile
       eyebrow="Tappe"
-      aside={<AsideToggle options={SCOPE_OPTIONS} value={scenario} onChange={onScenarioChange} ariaLabel="Scenario delle tappe" />}
+      aside={<SegmentedPill size="sm" semantics="radio" layoutId="tappe-scenario" options={SCOPE_OPTIONS} value={scenario} onChange={onScenarioChange} ariaLabel="Scenario delle tappe" />}
       reading={reading}
       ariaLabel="Valore del portafoglio per tappa"
       className={className}

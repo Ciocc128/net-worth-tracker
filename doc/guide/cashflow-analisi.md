@@ -180,7 +180,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   (`buildTypeFlowBreakdown`, called in `FlussoTile`, not in AnalisiTab). The builders and the chart have no phone
   variant any more (the old top-N cut and its «solo le voci principali» note were deleted with the last caller).
 - **Flusso has two views once `spendingRolesEnabled` is on — «Per ruolo» (the default) and «Per tipo»** (today's view,
-  unchanged): an `AsideToggle` named «Raggruppa il flusso» (a group of `aria-pressed` buttons, ONE Tab stop on the
+  unchanged): a `SegmentedPill size="sm"` named «Raggruppa il flusso» (a `radiogroup` of `radio`s since AR3, ONE Tab stop on the
   pressed option, 44px below `desktop:`), hidden inside a drill, beside the «Sottocategorie» toggle — two Tab stops in
   the aside, one on a phone. The roles view is the same classic Sankey: Entrate (+ «Coperto dal patrimonio») → Budget →
   Necessità / Desideri / Da classificare / Risparmi → categorie (`buildSpendingRolesFlowData`, subcategory layer too,

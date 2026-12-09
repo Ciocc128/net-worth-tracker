@@ -11,7 +11,7 @@ import type { MonteCarloClass } from '@/lib/constants/monteCarloClasses';
 import { MONTE_CARLO_CLASSES, MONTE_CARLO_CLASS_LABELS } from '@/lib/constants/monteCarloClasses';
 import { describeAllocationTotal, describeWeightsSource, resolveAllocationTotalState, type WeightsOrigin } from '@/lib/utils/monteCarloNarrative';
 import { cn } from '@/lib/utils';
-import { ASIDE_TOGGLE_OFF_CLASS, ASIDE_TOGGLE_ON_CLASS } from '@/components/ui/aside-toggle';
+import { SEED_OFF_CLASS, SEED_ON_CLASS } from '@/components/ui/seed-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
@@ -34,7 +34,7 @@ interface WeightsFieldsProps {
 }
 
 /**
- * The two seeds wear the pressed-toggle states of `AsideToggle` (Strumenti, Confronto): the active source is FILLED,
+ * The two seeds wear the pressed-toggle states of `seed-button.ts` (Strumenti, Confronto): the active source is FILLED,
  * never `disabled` — a disabled button fades and read as «off» exactly when it was the one in use (owner, 2026-10-05).
  * They stay two buttons, not a toggle group: after an edit the weights are «edited» and neither is pressed.
  */
@@ -59,12 +59,12 @@ export function WeightsFields({ weights, onWeightsChange, allocationSum, weights
       <NarrativeText segments={describeWeightsSource({ origin: weightsOrigin, leverage, hasTargets })} className="mt-1 text-[11px] leading-[1.4] text-muted-foreground" figureClassName="font-medium" />
       <div className="mt-2 flex flex-wrap gap-2">
         {onUseTargets && (
-          <button type="button" className={cn(SEED_CLASS, weightsOrigin === 'targets' ? ASIDE_TOGGLE_ON_CLASS : ASIDE_TOGGLE_OFF_CLASS)} onClick={onUseTargets} aria-pressed={weightsOrigin === 'targets'}>
+          <button type="button" className={cn(SEED_CLASS, weightsOrigin === 'targets' ? SEED_ON_CLASS : SEED_OFF_CLASS)} onClick={onUseTargets} aria-pressed={weightsOrigin === 'targets'}>
             Usa i target
           </button>
         )}
         {onImportHoldings && (
-          <button type="button" className={cn(SEED_CLASS, weightsOrigin === 'holdings' ? ASIDE_TOGGLE_ON_CLASS : ASIDE_TOGGLE_OFF_CLASS)} onClick={onImportHoldings} aria-pressed={weightsOrigin === 'holdings'}>
+          <button type="button" className={cn(SEED_CLASS, weightsOrigin === 'holdings' ? SEED_ON_CLASS : SEED_OFF_CLASS)} onClick={onImportHoldings} aria-pressed={weightsOrigin === 'holdings'}>
             Importa il portafoglio di oggi
           </button>
         )}

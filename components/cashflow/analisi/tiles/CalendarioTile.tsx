@@ -310,14 +310,13 @@ export function CalendarioTile({ calendar, filter, onFilterChange, reading, toda
       className={className}
     >
       <div className="mt-3">
-        <SegmentedPill
+        <SegmentedPill size="sm"
           options={FILTER_OPTIONS}
           value={filter}
           onChange={onFilterChange}
           layoutId="calendario-filtro"
           ariaLabel="Quali spese contare"
           semantics="radio"
-          optionClassName="max-desktop:min-h-11 max-desktop:py-2 text-[13px]"
         />
       </div>
 

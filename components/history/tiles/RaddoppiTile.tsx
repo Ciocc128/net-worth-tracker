@@ -22,7 +22,7 @@ import { formatDurationLong, formatDurationShort, formatPeriodMonthShort } from 
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 
 const MODE_OPTIONS: ReadonlyArray<{ value: DoublingMode; label: string }> = [
   { value: 'geometric', label: 'Geometrico' },
@@ -133,7 +133,7 @@ export function RaddoppiTile({ reading, summary, mode, onModeChange, projection,
       eyebrow="Raddoppi"
       collapse={collapse}
       asideWhenClosed={asideWhenClosed}
-      aside={<AsideToggle options={MODE_OPTIONS} value={mode} onChange={onModeChange} ariaLabel="Lettura dei raddoppi" />}
+      aside={<SegmentedPill size="sm" semantics="radio" layoutId="doubling-mode" options={MODE_OPTIONS} value={mode} onChange={onModeChange} ariaLabel="Lettura dei raddoppi" />}
       reading={reading}
       className={className}
       ariaLabel="Raddoppi del patrimonio"

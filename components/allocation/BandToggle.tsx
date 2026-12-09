@@ -4,8 +4,8 @@
  * BandToggle — the rebalance band as a tile aside: ±2% | ±5% | 5/25 | Personalizza.
  *
  * WHY this form: the band is the lever that reclassifies every COMPRA/VENDI/OK on the page, but
- * it is a scope, not a question — so it sits in the Bilanciamento tile's aside in the AsideToggle
- * register (11px outline buttons, `aria-pressed`, 44px tall below `desktop:`) instead of the
+ * it is a scope, not a question — so it sits in the Bilanciamento tile's aside as a
+ * `SegmentedPill size="sm"` (11px, 28px painted with a mouse, 44px on touch; AR3) instead of the
  * labelled panel with a help popover that `RebalanceBandControl` was. What the band drives is now
  * said in words by the reading under it («entro la soglia del ±2% sono 2 classi su 5 fuori
  * target»), so the panel's explanatory copy became redundant the moment the tile got a reading.
@@ -18,7 +18,7 @@
 
 import { useId, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 
 interface BandToggleProps {
@@ -82,7 +82,7 @@ export function BandToggle({ band, onChange }: BandToggleProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <AsideToggle options={BAND_OPTIONS} value={selected} onChange={handleSelect} ariaLabel="Soglia di ribilanciamento" />
+      <SegmentedPill size="sm" semantics="radio" layoutId="rebalance-band" options={BAND_OPTIONS} value={selected} onChange={handleSelect} ariaLabel="Soglia di ribilanciamento" />
       {selected === 'custom' && (
         // A naked number box with «pp» beside it told the eye nothing; the `aria-label` covered
         // only a screen reader. The visible label says what the figure is, and 32px is the

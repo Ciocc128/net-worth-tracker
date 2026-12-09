@@ -24,7 +24,7 @@ import { type Expense } from '@/types/expenses';
 import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
 import { lazyComponent } from '@/components/ui/lazy-component';
-import { AsideToggle } from '@/components/cashflow/analisi/AsideToggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import {
   buildTimeBuckets,
   buildCategoryTimeSeries,
@@ -148,7 +148,7 @@ export function AndamentoStoricoSection({
         aside={
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span>andamento storico {granularityLabel}</span>
-            <AsideToggle
+            <SegmentedPill size="sm" semantics="radio" layoutId="andamento-granularity"
               options={[
                 { value: 'month', label: 'Mese' },
                 { value: 'year', label: 'Anno' },
@@ -177,7 +177,7 @@ export function AndamentoStoricoSection({
         aside={
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span>andamento storico {granularityLabel} · prime 6 categorie</span>
-            <AsideToggle
+            <SegmentedPill size="sm" semantics="radio" layoutId="andamento-category-type"
               options={[
                 { value: 'expenses', label: 'Uscite' },
                 { value: 'income', label: 'Entrate' },
@@ -208,7 +208,7 @@ export function AndamentoStoricoSection({
             <span>
               {typeView === 'percent' ? 'composizione' : 'andamento storico'} {granularityLabel} · fisse / variabili / debiti
             </span>
-            <AsideToggle
+            <SegmentedPill size="sm" semantics="radio" layoutId="andamento-type-view"
               options={[
                 { value: 'absolute', label: '€' },
                 { value: 'percent', label: '%' },

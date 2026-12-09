@@ -1319,7 +1319,7 @@ function ExpenseFormBody({
                     control={control}
                     name="recurringFrequency"
                     render={({ field }) => (
-                      <SegmentedPill
+                      <SegmentedPill size="sm"
                         options={RECURRENCE_FREQUENCY_OPTIONS}
                         value={field.value ?? DEFAULT_RECURRENCE_FREQUENCY}
                         onChange={(next) => {

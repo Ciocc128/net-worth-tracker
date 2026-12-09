@@ -85,7 +85,7 @@ test.describe('Esposizione a cinque viste (solo fork)', () => {
     // Default view: Titoli (holdings).
     await expect(tile.getByText('Mock Company SA', { exact: true })).toBeVisible();
 
-    const toggle = tile.getByRole('group', { name: "Vista dell'esposizione" });
+    const toggle = tile.getByRole('radiogroup', { name: "Vista dell'esposizione" });
     const views: Array<[string, string]> = [
       ['Settori', 'Tecnologia Fittizia'],
       ['Paesi', 'Paese Immaginario'],
@@ -93,14 +93,14 @@ test.describe('Esposizione a cinque viste (solo fork)', () => {
       ['Emittenti', 'Emittente Fittizio'],
     ];
     for (const [button, label] of views) {
-      await toggle.getByRole('button', { name: button, exact: true }).click();
+      await toggle.getByRole('radio', { name: button, exact: true }).click();
       // The tile's own reading sentence also names the top entry ("il primo settore è …"), so the
       // row's label span needs `exact: true` to stay a single match.
       await expect(tile.getByText(label, { exact: true })).toBeVisible();
     }
 
     // Back to Titoli, then open the drill-down: the row's single source must appear.
-    await toggle.getByRole('button', { name: 'Titoli', exact: true }).click();
+    await toggle.getByRole('radio', { name: 'Titoli', exact: true }).click();
     await expect(tile.getByText('Mock Company SA', { exact: true })).toBeVisible();
     await tile.getByRole('button', { name: /Mock Company SA/ }).click();
     await expect(tile.getByText('Mock ETF Holdings', { exact: true })).toBeVisible();

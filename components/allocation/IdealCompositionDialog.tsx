@@ -420,7 +420,7 @@ export function IdealCompositionDialog({
         </div>
 
         <div>
-          <SegmentedPill
+          <SegmentedPill size="sm"
             options={MODE_OPTIONS}
             value={effectiveMode}
             onChange={(next) => {

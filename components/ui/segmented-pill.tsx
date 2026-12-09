@@ -52,7 +52,18 @@ interface SegmentedPillProps<T extends string> {
   semantics?: 'tabs' | 'radio';
   /** Extra classes on every option — e.g. a 44px height below `desktop:` for a pill on a phone. */
   optionClassName?: string;
+  /**
+   * `md` (default) is the page axis, next to the verdict. `sm` is the pill inside a tile or a dialog
+   * (DESIGN → The Selector-By-Role Rule, D-SE1/D-AR3): 11px label; with a mouse the segment PAINTS 28px
+   * and a pseudo-element extends the target to 32px (the dense-list floor of AGENTS.md → Accessibility,
+   * 28px is never a target); on touch it is 44px. Colours, spring and keyboard are `md`'s.
+   */
+  size?: 'md' | 'sm';
 }
+
+/** Hover + fine pointer: the one media query that tells a mouse from a finger at any width (AGENTS → Accessibility). */
+const SM_OPTION_CLASS =
+  'h-11 px-3 py-0 text-[11px] [@media(hover:hover)_and_(pointer:fine)]:h-7 [@media(hover:hover)_and_(pointer:fine)]:px-2.5 [@media(hover:hover)_and_(pointer:fine)]:before:absolute [@media(hover:hover)_and_(pointer:fine)]:before:inset-x-0 [@media(hover:hover)_and_(pointer:fine)]:before:-inset-y-0.5 [@media(hover:hover)_and_(pointer:fine)]:before:content-[\'\']';
 
 export function SegmentedPill<T extends string>({
   options,
@@ -64,6 +75,7 @@ export function SegmentedPill<T extends string>({
   disabled,
   semantics = 'tabs',
   optionClassName,
+  size = 'md',
 }: SegmentedPillProps<T>) {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   // Framer's `layoutId` is page-global: two mounted pills sharing one (Analisi renders its period
@@ -145,7 +157,8 @@ export function SegmentedPill<T extends string>({
             }}
             onKeyDown={(e) => handleKeyDown(e, index)}
             className={cn(
-              'relative shrink-0 whitespace-nowrap px-3 py-1.5 text-sm font-medium rounded-full transition-colors',
+              'relative shrink-0 whitespace-nowrap font-medium rounded-full transition-colors',
+              size === 'sm' ? SM_OPTION_CLASS : 'px-3 py-1.5 text-sm',
               // The inactive label is the foreground at 70%, not `text-muted-foreground`: that
               // token is tuned against `--background`, and on the pill's `bg-muted` surface it
               // measured 4,34:1 in light (below AA) on the Panoramica's period pill, 2026-09-13.

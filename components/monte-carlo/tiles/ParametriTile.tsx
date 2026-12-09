@@ -135,7 +135,7 @@ export function ParametriTile({
           <div>
             <p className="text-[13px] font-medium text-foreground">Quando smetto</p>
             {start.options && (
-              <SegmentedPill options={start.options} value={start.mode} onChange={start.onModeChange} layoutId="mc-start-mode" ariaLabel="Quando smetto" semantics="radio" className="mt-1.5" optionClassName="min-h-11 desktop:min-h-0" />
+              <SegmentedPill size="sm" options={start.options} value={start.mode} onChange={start.onModeChange} layoutId="mc-start-mode" ariaLabel="Quando smetto" semantics="radio" className="mt-1.5" />
             )}
             <NarrativeText segments={start.note} className="mt-2 text-[11px] leading-[1.4] text-muted-foreground" figureClassName="font-medium" />
           </div>

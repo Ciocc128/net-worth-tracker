@@ -170,6 +170,7 @@ export function PayslipsCedolini() {
                 aside={
                   december ? (
                     <SegmentedPill
+                      size="sm"
                       options={[
                         { value: 'ytd', label: 'Da inizio anno' },
                         { value: 'withDecember', label: 'Con dicembre (stima)' },

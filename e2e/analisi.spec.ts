@@ -300,12 +300,12 @@ test.describe('Flusso by 50/30/20 role', () => {
     await gotoAnalisi(page);
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
 
-    // The view switch is the tile-aside AsideToggle: a named group, ONE Tab stop on the pressed option.
-    const grouping = flusso.getByRole('group', { name: 'Raggruppa il flusso' });
-    await expect(grouping.getByRole('button', { name: 'Per ruolo' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(grouping.getByRole('button', { name: 'Per tipo' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(grouping.getByRole('button', { name: 'Per ruolo' })).toHaveAttribute('tabindex', '0');
-    await expect(grouping.getByRole('button', { name: 'Per tipo' })).toHaveAttribute('tabindex', '-1');
+    // The view switch is the tile-aside SegmentedPill: a named radiogroup, ONE Tab stop on the pressed option.
+    const grouping = flusso.getByRole('radiogroup', { name: 'Raggruppa il flusso' });
+    await expect(grouping.getByRole('radio', { name: 'Per ruolo' })).toHaveAttribute('aria-checked', 'true');
+    await expect(grouping.getByRole('radio', { name: 'Per tipo' })).toHaveAttribute('aria-checked', 'false');
+    await expect(grouping.getByRole('radio', { name: 'Per ruolo' })).toHaveAttribute('tabindex', '0');
+    await expect(grouping.getByRole('radio', { name: 'Per tipo' })).toHaveAttribute('tabindex', '-1');
     // Current year: income 2000; Condominio 300 a need, Elettricità 80 a want, Alimentari 400
     // unclassified; Risparmi is the 1220 surplus (no row classified as a saving, so no «di cui»
     // clause). Shares of the 2000 that came in, in the order the Sankey draws the roles.
@@ -325,8 +325,8 @@ test.describe('Flusso by 50/30/20 role', () => {
     await gotoAnalisi(page);
     const flusso = page.getByRole('region', { name: 'Flusso', exact: true });
 
-    await flusso.getByRole('button', { name: 'Per tipo' }).click();
-    await expect(flusso.getByRole('button', { name: 'Per tipo' })).toHaveAttribute('aria-pressed', 'true');
+    await flusso.getByRole('radio', { name: 'Per tipo' }).click();
+    await expect(flusso.getByRole('radio', { name: 'Per tipo' })).toHaveAttribute('aria-checked', 'true');
     await expect(flusso).not.toContainText('50/30/20');
     const chart = flusso.getByRole('img');
     await expect(chart.locator('text').filter({ hasText: /^Spese Fisse$/ })).toHaveCount(1);

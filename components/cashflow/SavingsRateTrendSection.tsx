@@ -14,7 +14,7 @@
 
 import { useMemo, useState } from 'react';
 import { Expense } from '@/types/expenses';
-import { AsideToggle } from '@/components/cashflow/analisi/AsideToggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
 import { lazyComponent } from '@/components/ui/lazy-component';
@@ -168,7 +168,7 @@ export function SavingsRateTrendSection({
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span>tasso di risparmio mensile · {subtitle}</span>
           {!isScoped && (
-            <AsideToggle ariaLabel="Finestra temporale" value={range} onChange={setRange} options={RANGE_OPTIONS} />
+            <SegmentedPill size="sm" semantics="radio" layoutId="savings-range" ariaLabel="Finestra temporale" value={range} onChange={setRange} options={RANGE_OPTIONS} />
           )}
         </div>
       }

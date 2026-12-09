@@ -192,7 +192,7 @@ export function OptimizerPanel({
       </div>
 
       <div>
-        <SegmentedPill
+        <SegmentedPill size="sm"
           options={MODE_OPTIONS}
           value={mode}
           onChange={setMode}

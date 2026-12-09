@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils';
 import type { FireCapital } from '@/lib/utils/fireCapital';
 import { describeCapitalBreakdown } from '@/lib/utils/fireAssumptionsNarrative';
 import { Button } from '@/components/ui/button';
-import { ASIDE_TOGGLE_OFF_CLASS, ASIDE_TOGGLE_ON_CLASS } from '@/components/ui/aside-toggle';
+import { SEED_OFF_CLASS, SEED_ON_CLASS } from '@/components/ui/seed-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
@@ -84,7 +84,7 @@ interface ParametriTileProps {
 }
 
 const CONTROL_CLASS = 'mt-1 h-9 font-mono tabular-nums transition-[border-color,background-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-primary/25 motion-reduce:transition-none';
-/** The seed's size is `WeightsFields`' (AsideToggle's pressed look, the 44px touch floor, 32px on a pointer). */
+/** The seed's size is `WeightsFields`' (the seed's pressed look, the 44px touch floor, 32px on a pointer). */
 const SEED_CLASS = 'h-11 rounded-md border px-3 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring desktop:h-8 desktop:px-2.5';
 const HINT_CLASS = 'mt-1 text-[11px] leading-[1.4] text-muted-foreground';
 const MARKET_SETTINGS_HREF = '/dashboard/settings?tab=avanzate';
@@ -187,7 +187,7 @@ export function ParametriTile({
               />
               {fireThresholdPlaceholder !== null && (
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" className={cn(SEED_CLASS, thresholdIsFire ? ASIDE_TOGGLE_ON_CLASS : ASIDE_TOGGLE_OFF_CLASS)} onClick={onUseFireThreshold} aria-pressed={thresholdIsFire}>
+                  <button type="button" className={cn(SEED_CLASS, thresholdIsFire ? SEED_ON_CLASS : SEED_OFF_CLASS)} onClick={onUseFireThreshold} aria-pressed={thresholdIsFire}>
                     Numero FIRE
                   </button>
                 </div>

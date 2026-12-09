@@ -648,12 +648,12 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
 
   const viewSwitch = (
     <SegmentedPill
+      size="sm"
       options={VIEW_OPTIONS}
       value={viewMode}
       onChange={setViewMode}
       layoutId="dividendi-view-switch"
       ariaLabel="Vista dei pagamenti"
-      optionClassName={PILL_OPTION_CLASS}
       className="w-fit"
     />
   );

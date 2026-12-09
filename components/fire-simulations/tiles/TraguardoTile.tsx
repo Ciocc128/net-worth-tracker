@@ -5,7 +5,7 @@
  * progress as a chip and a 3px track under it, then the projection filling the tile's free
  * height in one of two views — the Monte Carlo Ventaglio (the default since 2026-10-05) or
  * the Distribuzione of the FIRE year across the fan's paths (2026-09-24) — switched by the aside
- * (`AsideToggle`: a view switch is the tile's scope, not the page's axis).
+ * (the `SegmentedPill size="sm"`: a view switch is the tile's scope, not the page's axis).
  *
  * WHY the number and not the year is the hero: the year is the verdict's headline already, and the
  * progress is its first clause; the FIRE number is the one figure the page names nowhere else at
@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils';
 import { formatPercentage } from '@/lib/services/chartService';
 import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { NarrativeSegments, NarrativeText } from '@/components/ui/narrative-text';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
 import { resolveHeroValueClass } from '@/components/dashboard/overview/PatrimonioTile';
 import { SettledCurrencyValue, SettledPercentageValue } from '@/components/fire-simulations/SettledValue';
@@ -66,7 +66,7 @@ export function TraguardoTile({ reading, target, caption, view, onViewChange, fa
   return (
     <Tile
       eyebrow="Verso il FIRE"
-      aside={fanAvailable ? <AsideToggle options={VIEW_OPTIONS} value={view} onChange={onViewChange} ariaLabel="Vista della proiezione" /> : undefined}
+      aside={fanAvailable ? <SegmentedPill size="sm" semantics="radio" layoutId="traguardo-view" options={VIEW_OPTIONS} value={view} onChange={onViewChange} ariaLabel="Vista della proiezione" /> : undefined}
       reading={reading}
       ariaLabel="Verso il FIRE"
       className={className}

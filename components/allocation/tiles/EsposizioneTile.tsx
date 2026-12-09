@@ -17,7 +17,7 @@
  *
  * Five tabs stay one list with a view switch because the question is one — what am I really
  * exposed to — and each cut is an answer to it, not a tile of its own (the One-Tile-One-Question
- * Rule). Three views (Titoli/Settori/Paesi) measure NOTIONAL — leverage counts, `AsideToggle`'s
+ * Rule). Three views (Titoli/Settori/Paesi) measure NOTIONAL — leverage counts, the view switch's
  * base label says so via the coverage line; two (Emittenti/Valute) measure MARKET VALUE — leverage
  * does not multiply a currency or a counterparty exposure. The drill-down is a single block under
  * the list rather than a panel inside each row: one row was ever open at a time in the old card
@@ -43,7 +43,7 @@ import { formatPercentage } from '@/lib/services/chartService';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { RankedRows, type RankedRow } from '@/components/ui/ranked-rows';
 
 interface EsposizioneTileProps {
@@ -62,8 +62,8 @@ interface EsposizioneTileProps {
 /** Rows the tile ranks; the rest folds into the residual so the shares still add up. */
 const VISIBLE_ROWS = 6;
 
-// Short labels because `AsideToggle` has no overflow: five options already wrap onto a second
-// line under `desktop:` (~92px taller) — see AGENTS.md → Allocazione — Esposizione.
+// Short labels because five options in a `SegmentedPill size="sm"` must fit at 390 without
+// scrolling (the pill scrolls inside itself past the tile's width) — see AGENTS.md → Allocazione — Esposizione.
 const VIEW_OPTIONS: ReadonlyArray<{ value: ExposureViewKey; label: string }> = [
   { value: 'holdings', label: 'Titoli' },
   { value: 'sectors', label: 'Settori' },
@@ -198,7 +198,7 @@ export function EsposizioneTile({ userId, enabled = true, collapse, asideWhenClo
     setActiveKey((current) => (current === row.key ? null : row.key));
   };
 
-  const aside = !isEmpty && <AsideToggle options={VIEW_OPTIONS} value={view} onChange={handleViewChange} ariaLabel="Vista dell'esposizione" />;
+  const aside = !isEmpty && <SegmentedPill size="sm" semantics="radio" layoutId="exposure-view" options={VIEW_OPTIONS} value={view} onChange={handleViewChange} ariaLabel="Vista dell'esposizione" />;
 
   return (
     <Tile eyebrow="Esposizione" aside={aside} asideWhenClosed={asideWhenClosed} reading={reading} className={className} ariaLabel="Esposizione del portafoglio" collapse={collapse}>

@@ -33,7 +33,7 @@ import { useActionColors } from '@/lib/hooks/useActionColors';
 import { Input } from '@/components/ui/input';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
-import { AsideToggle, type AsideToggleOption } from '@/components/ui/aside-toggle';
+import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
 import { ActionChip } from '@/components/allocation/ActionChip';
 import { PlanRow } from '@/components/allocation/PlanRow';
 
@@ -56,7 +56,7 @@ interface PianoTileProps {
   asideWhenClosed?: string;
 }
 
-const MODE_OPTIONS: ReadonlyArray<AsideToggleOption<PlanMode>> = [
+const MODE_OPTIONS: ReadonlyArray<SegmentedPillOption<PlanMode>> = [
   { value: 'rebalance', label: 'Ribilancia' },
   { value: 'contribute', label: 'Versa' },
   { value: 'withdraw', label: 'Preleva' },
@@ -213,7 +213,7 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
   return (
     <Tile
       eyebrow="Ordini"
-      aside={<AsideToggle options={MODE_OPTIONS} value={mode} onChange={onModeChange} ariaLabel="Tipo di piano" />}
+      aside={<SegmentedPill size="sm" semantics="radio" layoutId="plan-mode" options={MODE_OPTIONS} value={mode} onChange={onModeChange} ariaLabel="Tipo di piano" />}
       asideWhenClosed={asideWhenClosed}
       collapse={collapse}
       reading={reading}

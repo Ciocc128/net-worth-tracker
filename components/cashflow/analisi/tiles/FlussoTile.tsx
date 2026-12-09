@@ -33,7 +33,7 @@ import { narrativeToText } from '@/lib/utils/narrative';
 import { cn } from '@/lib/utils';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { ANALISI_CLOSED_ASIDES } from '@/lib/utils/analisiNarrative';
-import { AsideToggle } from '@/components/ui/aside-toggle';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { DrillBreadcrumb } from '@/components/ui/drill-breadcrumb';
 import { Skeleton } from '@/components/ui/skeleton';
 import { lazyComponent } from '@/components/ui/lazy-component';
@@ -118,7 +118,7 @@ if (typeof window !== 'undefined' && window.matchMedia(SANKEY_DRAWN_QUERY).match
 type FlowMode = 'types' | 'roles';
 
 // Parallel names that say what the flow is grouped by, one always pressed: the tile-aside view
-// switch (AsideToggle — one Tab stop, the selected option; 44px below desktop:).
+// switch (`SegmentedPill size="sm"` — one Tab stop, the selected option; 44px on touch).
 const FLOW_MODE_OPTIONS: ReadonlyArray<{ value: FlowMode; label: string }> = [
   { value: 'roles', label: 'Per ruolo' },
   { value: 'types', label: 'Per tipo' },
@@ -295,7 +295,7 @@ export function FlussoTile({ expenses, isMobile, reading, flow, spendingRoles, s
             </span>
           )}
           {spendingRoles && !drill && (
-            <AsideToggle options={FLOW_MODE_OPTIONS} value={mode} onChange={handleModeChange} ariaLabel="Raggruppa il flusso" />
+            <SegmentedPill size="sm" semantics="radio" layoutId="flusso-mode" options={FLOW_MODE_OPTIONS} value={mode} onChange={handleModeChange} ariaLabel="Raggruppa il flusso" />
           )}
           {!drill && !isMobile && (
             <button

@@ -47,6 +47,7 @@ import { costBasisPerUnitEur, isEurNative, unitPriceEur } from '@/lib/utils/cost
 import { getMetricValueColor } from '@/lib/utils/metricColors';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { cn } from '@/lib/utils';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 
 // The restyle of 2026-08-22 touches presentation only: every figure in the numeric face on the
 // type ramp (22px hero, 13px rows), sign and warning colours through the theme tokens, no
@@ -196,26 +197,19 @@ export function TaxCalculatorModal({ open, onClose, asset }: TaxCalculatorModalP
           {/* Input mode */}
           <div className="space-y-2">
             <Label>Modalità di calcolo</Label>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant={inputMode === 'quantity' ? 'default' : 'outline'}
-                className="flex-1"
-                onClick={() => setInputMode('quantity')}
-                aria-pressed={inputMode === 'quantity'}
-              >
-                Per quantità
-              </Button>
-              <Button
-                type="button"
-                variant={inputMode === 'targetValue' ? 'default' : 'outline'}
-                className="flex-1"
-                onClick={() => setInputMode('targetValue')}
-                aria-pressed={inputMode === 'targetValue'}
-              >
-                Per valore target
-              </Button>
-            </div>
+            <SegmentedPill
+              size="sm"
+              semantics="radio"
+              layoutId="tax-calculator-input-mode"
+              ariaLabel="Modalità di calcolo"
+              value={inputMode}
+              onChange={setInputMode}
+              options={[
+                { value: 'quantity', label: 'Per quantità' },
+                { value: 'targetValue', label: 'Per valore target' },
+              ]}
+              className="w-full [&>button]:flex-1"
+            />
           </div>
 
           {/* Inputs */}

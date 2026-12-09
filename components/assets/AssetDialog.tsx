@@ -868,7 +868,7 @@ function OwnerSharesRows({
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-muted-foreground">Forma delle quote</span>
-        <SegmentedPill
+        <SegmentedPill size="sm"
           options={[{ value: 'percent', label: '%' }, { value: 'units', label: unitWord }] as const}
           value={mode}
           onChange={switchMode}
