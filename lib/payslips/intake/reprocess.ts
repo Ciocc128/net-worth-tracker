@@ -73,7 +73,7 @@ function leaves(obj: unknown, prefix = '', out: Map<string, Scalar> = new Map())
 
 const SKIPPED_FIELDS = new Set(['period']);
 
-const BOOKKEEPING = ['id', 'userId', 'accountId', 'employerId', 'sequence', 'fileId', 'fileHash', 'createdAt', 'updatedAt', 'parser', 'fieldSources', 'manualEdits', 'checks', 'familyMemberId'] as const;
+const BOOKKEEPING = ['id', 'userId', 'accountId', 'employerId', 'sequence', 'fileId', 'fileHash', 'createdAt', 'updatedAt', 'parser', 'fieldSources', 'manualEdits', 'checks', 'familyMemberId', 'offPayslip'] as const;
 
 /** The payslip's data without what the app keeps about it. */
 function dataOf(p: Payslip): PayslipData {

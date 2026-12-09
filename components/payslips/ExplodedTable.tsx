@@ -2,7 +2,8 @@
 
 /**
  * The Esploso (doc/buste-paga/README.md § 11.3, D-BP18): one month per row, the columns that make the row add up, a Totale
- * row. From `md` the ten columns; below it three (Lordo, Trattenute, Netto incassato) so the table fits a phone without
+ * row. From `md` the eleven columns («Fuori busta» is the Sell to Cover refund typed on the payslip, D-BP30: Incassato
+ * includes it); below it three (Lordo, Trattenute, Netto incassato) so the table fits a phone without
  * scrolling sideways. A row opens the payslip. ONE gross and ONE IRPEF (D-BP29): the further deduction is inside
  * «Detrazioni» and lowers «IRPEF», it is not a column of its own.
  */
@@ -27,6 +28,7 @@ const COLUMNS: { head: string; pick: (r: ExplodedTotals) => string }[] = [
   { head: 'Addizionali', pick: (r) => dash(r.surtaxes) },
   { head: 'Una tantum', pick: (r) => dash(r.oneOff) },
   { head: 'Netto', pick: (r) => n2(r.net) },
+  { head: 'Fuori busta', pick: (r) => dash(r.offPayslip) },
   { head: 'Incassato', pick: (r) => n2(r.collected) },
 ];
 
@@ -36,14 +38,17 @@ interface ExplodedTableProps {
   onOpen(row: ExplodedRow): void;
 }
 
-/** What the phone's three columns say: the gross, what was withheld, what arrived. */
-const phoneWithheld = (r: ExplodedTotals) => Math.round((r.gross - r.collected) * 100) / 100;
+/**
+ * What the phone's three columns say: the gross, what was withheld, what arrived. The refund beside the payslip
+ * (`offPayslip`) is not a withholding: it is taken back out, so a month with a refund reads Lordo − Trattenute + rimborso.
+ */
+const phoneWithheld = (r: ExplodedTotals) => Math.round((r.gross - r.collected + r.offPayslip) * 100) / 100;
 
 export function ExplodedTable({ rows, totals, onOpen }: ExplodedTableProps) {
   return (
     <>
       <div className="mt-3 hidden overflow-x-auto md:block" data-testid="esploso-wide">
-        <table className="w-full min-w-[880px] border-collapse">
+        <table className="w-full min-w-[960px] border-collapse">
           <caption className="sr-only">Esploso dei cedolini, un mese per riga</caption>
           <thead>
             <tr className="border-b border-border">
@@ -124,7 +129,7 @@ export function ExplodedTable({ rows, totals, onOpen }: ExplodedTableProps) {
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">Un tocco sulla riga apre il cedolino. L’ulteriore detrazione è fra le detrazioni: abbassa l’IRPEF.</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">Un tocco sulla riga apre il cedolino. L’ulteriore detrazione è fra le detrazioni: abbassa l’IRPEF. «Fuori busta» è il rimborso del piano azionario che hai indicato sul cedolino: l’incassato lo comprende.</p>
     </>
   );
 }

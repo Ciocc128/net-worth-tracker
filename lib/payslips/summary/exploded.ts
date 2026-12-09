@@ -18,12 +18,16 @@
  *   - `oneOff`     the deduction lines of category `equityPlanTax` (the plan's withheld tax),
  *   - `fundsAndOther` the rest of `totals.deductions` (funds, health, other deductions): a residual, so the row
  *                  cannot drift from the printed totals,
- *   - `collected`  `netPay − netIncapacity` = earnings − deductions (Q3): negative when the account was debited,
- *   - `net`        the printed `netPay`.
+ *   - `net`        the printed `netPay`,
+ *   - `offPayslip` what reached the person beside the payslip (`Payslip.offPayslip`, D-BP30): the Sell to Cover refund,
+ *   - `collected`  `netPay − netIncapacity` = earnings − deductions (Q3), PLUS `offPayslip` (§ 16.4 R2: the month's
+ *                  collected includes the refund); negative when the account was debited.
+ * So the row adds up as Lordo − INPS − Cassa e altre − IRPEF − Addizionali − Una tantum + Fuori busta = Incassato.
  * Two payslips of one period (a supplementary one, D-BP14) are SUMMED into the month.
  */
 import type { Payslip } from '@/types/payslip';
 import { toCents } from '../italianNumber';
+import { offPayslipCents } from './equityPlan';
 
 export interface ExplodedRow {
   period: string; // 'YYYY-MM'
@@ -39,6 +43,7 @@ export interface ExplodedRow {
   surtaxes: number;
   oneOff: number;
   net: number;
+  offPayslip: number;
   collected: number;
 }
 
@@ -55,6 +60,7 @@ const FIELDS = [
   'surtaxes',
   'oneOff',
   'net',
+  'offPayslip',
   'collected',
 ] as const;
 
@@ -73,6 +79,7 @@ export function explodePayslip(p: Payslip): Record<Field, number> {
   const inps = toCents(t.socialSecurity);
   const oneOff = sumLines(p, (l) => l.column === 'deduction' && l.category === 'equityPlanTax');
   const deductions = toCents(t.deductions);
+  const offPayslip = offPayslipCents(p);
   return {
     gross: earnings - further,
     further,
@@ -84,7 +91,8 @@ export function explodePayslip(p: Payslip): Record<Field, number> {
     surtaxes: fiscalTotal - printedNetTax,
     oneOff,
     net: toCents(t.netPay),
-    collected: toCents(t.netPay) - toCents(t.netIncapacity),
+    offPayslip,
+    collected: toCents(t.netPay) - toCents(t.netIncapacity) + offPayslip,
   };
 }
 

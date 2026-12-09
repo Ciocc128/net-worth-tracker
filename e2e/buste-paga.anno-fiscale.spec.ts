@@ -76,6 +76,30 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   // Benefit: the total compensation is the net collected plus the benefits.
   await expect(page.getByRole('region', { name: 'Benefit fuori busta' })).toContainText(/16\.?813,51/);
 
+  // ── BP11 (D-BP30): the Sell to Cover refund typed on July ─────────────────────────────────────────────────────
+  // The July plan: 923D 5.000,00 + 9252 500,00 = 5.500,00 assigned, 9260 2.500,00 of taxes → 3.000,00 of shares kept.
+  await page.locator('[data-testid="esploso-wide"] tr[data-row="2026-07"]').getByRole('button', { name: /Apri il cedolino/ }).click();
+  const julyDialog = page.getByRole('dialog');
+  const planPanel = julyDialog.getByTestId('equity-plan-panel');
+  await expect(planPanel.getByTestId('equity-plan-assigned')).toHaveText(/5\.?500,00/);
+  await expect(planPanel.getByTestId('equity-plan-kept')).toHaveText(/3\.?000,00/);
+  await planPanel.getByLabel('Rimborso Sell to Cover').fill('2400');
+  // 5.500,00 − 2.500,00 − 2.400,00 = 600,00, while typing.
+  await expect(planPanel.getByTestId('equity-plan-kept')).toHaveText(/600,00/);
+  await planPanel.getByRole('button', { name: 'Salva il rimborso' }).click();
+  await expect(page.getByText('Rimborso salvato')).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The Esploso: «Fuori busta» 2.400,00 and Incassato −682,83 + 2.400,00 = 1.717,17.
+  const julyRow = page.locator('[data-testid="esploso-wide"] tr[data-row="2026-07"]');
+  await expect(julyRow).toContainText(/2\.?400,00/);
+  await expect(julyRow).toContainText(/1\.?717,17/);
+  // The Sankey: the plan is a source of its own, 5.500,00 → taxes 2.500,00, cash 2.400,00, shares 600,00.
+  await expect(flow).toContainText('Piano azionario');
+  await expect(flow).toContainText(/5\.?500,00/);
+  await expect(flow).toContainText('Azioni tenute');
+  await expect(flow).toContainText('Contanti dal Sell to Cover');
+
   // ── Anno fiscale ──────────────────────────────────────────────────────────────────────────────────────────
   await page.getByRole('tab', { name: 'Anno fiscale' }).first().click();
   await expect(page).toHaveURL(/tab=anno/);

@@ -29,7 +29,8 @@ export function oneOffEarningsCents(p: Payslip): number {
 /** The ordinary net of one payslip in cents: what it collected, taking back the settlement and the plan's tax, less the one-off earnings. */
 export function ordinaryNetCents(p: Payslip): number {
   const e = explodePayslip(p);
-  return e.collected + e.oneOff + toCents(p.fiscal.C?.netTax ?? 0) - oneOffEarningsCents(p);
+  // The Sell to Cover refund (`offPayslip`) is the plan's cash, not the salary's: it comes off too.
+  return e.collected - e.offPayslip + e.oneOff + toCents(p.fiscal.C?.netTax ?? 0) - oneOffEarningsCents(p);
 }
 
 export function ordinaryGrossCents(p: Payslip): number {
