@@ -23,6 +23,7 @@
  */
 
 import { useId } from 'react';
+import Link from 'next/link';
 import type { Narrative } from '@/lib/utils/narrative';
 import type { AllocationAction, RebalanceMove } from '@/lib/utils/allocationUtils';
 import { MIN_VISIBLE_AMOUNT, type PlanMode, type PlanView } from '@/lib/utils/allocazioneSummary';
@@ -49,6 +50,8 @@ interface PianoTileProps {
   view: PlanView;
   /** `describePlanFooter(mode, leveraged)` */
   footer: string;
+  /** AR5 (D-RA6): set when the Ribilancia reading says its purchases come from classes without a target: the line that points the two ways out. */
+  untargetedAction?: { strategiaHref: string } | null;
   /** AL17: with an active accumulation plan, what it does this month and that this Piano ignores it. */
   pacNote?: { reading: Narrative; onOpenAccumulo: () => void } | null;
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. The mode toggle, a control, opens the panel's first row. */
@@ -207,7 +210,7 @@ function FlowBody({
 
 // ─── Tile ─────────────────────────────────────────────────────────────────────
 
-export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, collapse, asideWhenClosed }: PianoTileProps) {
+export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, untargetedAction, collapse, asideWhenClosed }: PianoTileProps) {
   const actionColors = useActionColors();
 
   return (
@@ -218,6 +221,19 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
       collapse={collapse}
       reading={reading}
     >
+      {mode === 'rebalance' && untargetedAction && (
+        <p className="mt-2 text-[13px] leading-[1.45] text-foreground">
+          Dai un target a quelle classi in{' '}
+          <Link href={untargetedAction.strategiaHref} className={TILE_FOOTER_ACTION_CLASS}>
+            Strategia
+          </Link>
+          , o usa{' '}
+          <button type="button" onClick={() => onModeChange('contribute')} className={TILE_FOOTER_ACTION_CLASS}>
+            Versa
+          </button>{' '}
+          con la cifra che hai.
+        </p>
+      )}
       {/* AL17 (D-AL4): the three engines ignore the accumulation plan; the line above the moves says so. */}
       {pacNote && (
         <div className="mt-3 rounded-[10px] bg-muted px-3 py-2.5 text-[12px] leading-[1.5] text-foreground">

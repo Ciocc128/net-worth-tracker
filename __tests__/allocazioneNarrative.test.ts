@@ -37,6 +37,7 @@ import {
   describePension,
   describePensionAside,
   describePlan,
+  rebalanceFundedByUntargeted,
   describePlanFooter,
   formatLeverage,
   type AllocazioneVerdictInput,
@@ -362,6 +363,45 @@ describe('describePlan', () => {
     expect(plain(describePlan(view, band))).toBe(
       'Per rientrare nella soglia: quattro operazioni, vendi 5000 € e compra 5000 € in totale; la maggiore: vendi 3000 € di azioni.',
     );
+  });
+
+  // AR5 (D-RA6). Worked by hand on the dossier's fixture: buys 100000 (equity) + 70000 (bonds) = 170000, no sale →
+  // «servono 170000 €»; with a 20000 sale the sales cover 20000 and the other 170000 − 20000 = 150000 come from the classes left out.
+  describe('AR5: where a rebalance finds its money when classes have no target', () => {
+    const untargeted = { value: 170000, pct: 85, labels: ['Immobili', 'Liquidità'] };
+    const buys = [
+      move({ action: 'COMPRA', amount: 100000, requestedAmount: 100000 }),
+      move({ assetClass: 'bonds', label: 'Obbligazioni', action: 'COMPRA', amount: 70000, requestedAmount: 70000 }),
+    ];
+    const viewOf = (moves: RebalanceMove[]): PlanView => ({ mode: 'rebalance', moves, trades: null, resultingLeverageRatio: null });
+
+    it('names the source of the purchases when nothing is sold', () => {
+      expect(plain(describePlan(viewOf(buys), band, null, undefined, untargeted))).toBe(
+        'Per rientrare nella soglia: compra 100.000 € di azioni e 70.000 € di obbligazioni, due operazioni, senza vendere nulla: servono 170.000 € che oggi stanno in classi senza target (Immobili, Liquidità).',
+      );
+      expect(rebalanceFundedByUntargeted(viewOf(buys), untargeted)).toBe(true);
+    });
+
+    it('says what the sales cover and where the rest sits', () => {
+      const moves = [move({ assetClass: 'crypto', label: 'Crypto', amount: 20000, requestedAmount: 20000 }), ...buys];
+      expect(plain(describePlan(viewOf(moves), band, null, undefined, untargeted))).toBe(
+        'Per rientrare nella soglia: vendi 20.000 € di criptovalute e compra 100.000 € di azioni e 70.000 € di obbligazioni, tre operazioni; le vendite ne coprono 20.000 €, gli altri 150.000 € oggi stanno in classi senza target (Immobili, Liquidità).',
+      );
+    });
+
+    it('with more than three operations adds the sentence after the largest order', () => {
+      const moves = [...buys, move({ assetClass: 'cash', label: 'Liquidità', action: 'COMPRA', amount: 1000, requestedAmount: 1000 }), move({ assetClass: 'commodity', label: 'Materie Prime', action: 'COMPRA', amount: 1000, requestedAmount: 1000 })];
+      expect(plain(describePlan(viewOf(moves), band, null, undefined, untargeted))).toMatch(/la maggiore: compra 100.000 € di azioni\. Servono 172.000 € che oggi stanno in classi senza target \(Immobili, Liquidità\)\.$/);
+    });
+
+    it('is invariant without untargeted wealth, when purchases do not exceed sales, or when the plan has no moves', () => {
+      expect(plain(describePlan(viewOf(buys), band))).toBe('Per rientrare nella soglia: compra 100.000 € di azioni e 70.000 € di obbligazioni, due operazioni.');
+      expect(plain(describePlan(viewOf(buys), band, null, undefined, null))).toBe(plain(describePlan(viewOf(buys), band)));
+      const balanced = [move({ amount: 5000, requestedAmount: 5000 }), move({ assetClass: 'bonds', label: 'Obbligazioni', action: 'COMPRA', amount: 5000, requestedAmount: 5000 })];
+      expect(plain(describePlan(viewOf(balanced), band, null, undefined, untargeted))).toBe(plain(describePlan(viewOf(balanced), band)));
+      expect(rebalanceFundedByUntargeted(viewOf(balanced), untargeted)).toBe(false);
+      expect(rebalanceFundedByUntargeted(viewOf(buys), null)).toBe(false);
+    });
   });
 
   it('from ten operations keeps only the count and the largest order', () => {

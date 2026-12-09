@@ -40,6 +40,7 @@ import {
   type PlanMode,
   type PlanView,
   type SaleTaxEstimate,
+  type UntargetedWealth,
 } from '@/lib/utils/allocazioneSummary';
 
 // ─── Formatting helpers ───────────────────────────────────────────────────────
@@ -447,6 +448,40 @@ function countPlanOperations(moves: RebalanceMove[]): number {
   return moves.filter(isPlanOperation).length;
 }
 
+/**
+ * AR5 (D-RA6): where the money of a rebalance's purchases comes from when the targets leave a class
+ * out — «servono 170.000 € che oggi stanno in classi senza target (Immobili, Liquidità)», or, with
+ * sales, «le vendite ne coprono 20.000 €, gli altri 150.000 € oggi stanno in classi senza target (…)».
+ * `null` when purchases do not exceed sales by at least 1 € or nothing is untargeted.
+ */
+function untargetedSourceClause(
+  sold: number,
+  bought: number,
+  untargeted: UntargetedWealth | null | undefined,
+  style: 'inline' | 'sentence',
+): Narrative | null {
+  if (!untargeted || bought - sold < 1) return null;
+  const names = untargeted.labels.length > 0 ? ` (${untargeted.labels.join(', ')})` : '';
+  const where = ` oggi stanno in classi senza target${names}`;
+  if (sold < 1) {
+    return style === 'inline'
+      ? [prose(': servono '), amount(bought), prose(` che${where}`)]
+      : [prose('Servono '), amount(bought), prose(` che${where}`)];
+  }
+  return style === 'inline'
+    ? [prose('; le vendite ne coprono '), amount(sold), prose(', gli altri '), amount(bought - sold), prose(where)]
+    : [prose('Le vendite ne coprono '), amount(sold), prose(', gli altri '), amount(bought - sold), prose(where)];
+}
+
+/** True when a Ribilancia's reading carries the «senza target» clause — the Piano then adds its line of ways out (AR5). */
+export function rebalanceFundedByUntargeted(view: PlanView, untargeted: UntargetedWealth | null | undefined): boolean {
+  if (!untargeted || view.mode !== 'rebalance' || view.trades) return false;
+  const ops = view.moves.filter(isPlanOperation);
+  const sold = ops.filter((m) => m.action === 'VENDI').reduce((sum, m) => sum + m.amount, 0);
+  const bought = ops.filter((m) => m.action === 'COMPRA').reduce((sum, m) => sum + m.amount, 0);
+  return bought - sold >= 1;
+}
+
 /** UM5a N8: from this many operations the reading stops listing them. */
 const PLAN_LIST_MAX_OPERATIONS = 3;
 /** From this many it also stops saying the totals and keeps the count and the largest. */
@@ -464,7 +499,7 @@ interface PlanOrder {
  * 12.000 € in totale; la maggiore: vendi 5000 € di azioni» from 4 to 9 operations, «10 operazioni; la
  * maggiore: …» from 10, never the list. A tie keeps the first order.
  */
-function describeLargePlan(orders: PlanOrder[]): Narrative {
+function describeLargePlan(orders: PlanOrder[], untargeted?: UntargetedWealth | null): Narrative {
   const sold = orders.filter((o) => o.action === 'vendi').reduce((sum, o) => sum + Math.abs(o.amount), 0);
   const bought = orders.filter((o) => o.action === 'compra').reduce((sum, o) => sum + Math.abs(o.amount), 0);
   const largest = orders.reduce((best, o) => (Math.abs(o.amount) > Math.abs(best.amount) ? o : best), orders[0]);
@@ -477,10 +512,12 @@ function describeLargePlan(orders: PlanOrder[]): Narrative {
     sentence.push(prose(', '), ...joinList(totals), prose(' in totale'));
   }
   sentence.push(prose(`; la maggiore: ${largest.action} `), amount(largest.amount), prose(` di ${largest.object}`), prose('.'));
+  const source = untargetedSourceClause(sold, bought, untargeted, 'sentence');
+  if (source) sentence.push(prose(' '), ...source, prose('.'));
   return sentence;
 }
 
-function describeMoves(moves: RebalanceMove[], band: RebalanceBand): Narrative {
+function describeMoves(moves: RebalanceMove[], band: RebalanceBand, untargeted?: UntargetedWealth | null): Narrative {
   if (moves.length === 0) return [prose(`Tutto in linea: nessuna operazione necessaria ${bandClause(band)}.`)];
 
   const sells = moves.filter((move) => move.action === 'VENDI');
@@ -493,6 +530,7 @@ function describeMoves(moves: RebalanceMove[], band: RebalanceBand): Narrative {
         action: move.action === 'VENDI' ? 'vendi' : 'compra',
         amount: move.amount,
       })),
+      untargeted,
     );
   }
   let sold = 0;
@@ -522,6 +560,12 @@ function describeMoves(moves: RebalanceMove[], band: RebalanceBand): Narrative {
     sentence.push(prose('compra '), ...joinList(buyItems));
   }
   if (operations > 0) sentence.push(...operationsCount(operations, Math.abs(sold - bought) < 1));
+  // «senza vendere nulla» belongs to a plan that sells nothing: the clause then says where the buys come from.
+  const source = untargetedSourceClause(sold, bought, untargeted, 'inline');
+  if (source) {
+    if (sold < 1) sentence.push(prose(', senza vendere nulla'));
+    sentence.push(...source);
+  }
   sentence.push(prose('.'));
   return sentence;
 }
@@ -586,6 +630,7 @@ export function describePlan(
   band: RebalanceBand,
   saleTax: SaleTaxEstimate | null = null,
   labels: Record<string, string> = DEFAULT_LABELS,
+  untargeted: UntargetedWealth | null = null,
 ): Narrative {
   const byLabel = subjectsByLabel(labels);
   const subjectFor = (node: { key: string; label: string }) => byLabel.get(node.label) ?? classSubject(LABELS_TO_KEYS[node.key] ?? node.key, node.label);
@@ -596,7 +641,7 @@ export function describePlan(
   };
 
   if (view.mode === 'rebalance') {
-    return withTax(view.trades ? describeTrades(view.trades, view.resultingLeverageRatio) : describeMoves(view.moves, band));
+    return withTax(view.trades ? describeTrades(view.trades, view.resultingLeverageRatio) : describeMoves(view.moves, band, untargeted));
   }
 
   if (view.mode === 'contribute') {

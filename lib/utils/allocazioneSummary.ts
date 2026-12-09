@@ -253,6 +253,37 @@ export function untargetedClassLabels(
     .map((key) => labels[key] ?? key);
 }
 
+/** What the page reads as «patrimonio senza target» (AR5, D-RA6): euro, share of the allocated total, the classes' names. */
+export interface UntargetedWealth {
+  value: number;
+  pct: number;
+  labels: string[];
+}
+
+/** Under this share of the allocated total the page says nothing about untargeted wealth. */
+export const UNTARGETED_FLOOR_PCT = 0.5;
+
+/**
+ * The wealth held in classes the targets do not name, as ONE figure for the Bilanciamento tile's
+ * third KPI, the verdict and the Piano's reading (AR5, D-RA6). `null` under 0,5% of `marketValue`
+ * and whenever leverage is in play (there a negative Σdrift is read as an exposure gap, not as this).
+ * Without leverage `pct` equals `−leverageGapPp` of the balance score.
+ */
+export function summarizeUntargeted(
+  holdings: AllocatableHolding[],
+  byAssetClass: Record<string, AllocationData>,
+  marketValue: number,
+  options: { leverageInPlay?: boolean; labels?: Record<string, string> } = {},
+): UntargetedWealth | null {
+  if (options.leverageInPlay || !(marketValue > 0)) return null;
+  const value = holdings
+    .filter((holding) => holding.value > 0 && !(holding.assetClass in byAssetClass))
+    .reduce((sum, holding) => sum + holding.value, 0);
+  const pct = (value / marketValue) * 100;
+  if (pct < UNTARGETED_FLOOR_PCT) return null;
+  return { value, pct, labels: untargetedClassLabels(holdings, byAssetClass, options.labels) };
+}
+
 // ─── Bilanciamento: current vs target ─────────────────────────────────────────
 
 export interface CompositionSegment {

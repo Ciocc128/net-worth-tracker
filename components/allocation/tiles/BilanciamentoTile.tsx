@@ -24,6 +24,7 @@ import type { Narrative } from '@/lib/utils/narrative';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import { BILANCIAMENTO_MISALLOCATION_BLOCK, buildCompositionLegend, type CompositionPair, type CompositionSegment } from '@/lib/utils/allocazioneSummary';
 import { formatLeverage } from '@/lib/utils/allocazioneNarrative';
+import type { UntargetedWealth } from '@/lib/utils/allocazioneSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { formatPercentage } from '@/lib/services/chartService';
 import { useChartColors } from '@/lib/hooks/useChartColors';
@@ -66,6 +67,8 @@ interface BilanciamentoTileProps {
   offTargetLabels: string[];
   /** The third KPI, only when the portfolio or its target is leveraged. */
   leverage: { current: number; target: number } | null;
+  /** AR5 (D-RA6): the third KPI of a portfolio with no leverage but wealth in classes the targets leave out. */
+  untargeted?: UntargetedWealth | null;
   /** `buildCompositionPair(...)`. */
   composition: CompositionPair;
   /** `describeBalanceFooter(...)`; null when nothing is frozen or excluded. */
@@ -114,6 +117,7 @@ export function BilanciamentoTile({
   classCount,
   offTargetLabels,
   leverage,
+  untargeted = null,
   composition,
   footer,
   className,
@@ -162,6 +166,13 @@ export function BilanciamentoTile({
             }
             caption={offTargetLabels.length > 0 ? offTargetLabels.join(', ') : 'nessuna'}
           />
+          {untargeted && !leverage && (
+            <Kpi
+              label="Senza target"
+              value={formatPercentage(untargeted.pct, 0)}
+              caption={[cachedFormatCurrencyEUR(untargeted.value, true), ...(untargeted.labels.length > 0 ? [untargeted.labels.join(', ')] : [])].join(' · ')}
+            />
+          )}
           {leverage && <Kpi label="Leva" value={formatLeverage(leverage.current)} caption={`target ${formatLeverage(leverage.target)}`} />}
         </div>
       </div>

@@ -31,6 +31,7 @@ import {
   summarizeHoldings,
   summarizeNextMoney,
   untargetedClassLabels,
+  summarizeUntargeted,
   ALLOCAZIONE_SECTION_IDS,
   BILANCIAMENTO_MISALLOCATION_BLOCK,
   MIN_VISIBLE_AMOUNT,
@@ -38,7 +39,7 @@ import {
   resolveAllocazioneSections,
 } from '@/lib/utils/allocazioneSummary';
 import { buildAllocazioneVerdict, describeBalance } from '@/lib/utils/allocazioneNarrative';
-import { DEFAULT_REBALANCE_BAND } from '@/lib/utils/allocationUtils';
+import { computeBalanceScore, DEFAULT_REBALANCE_BAND } from '@/lib/utils/allocationUtils';
 import { formatStripFigure, liftedBlocks, validateStrip, type StripFigure } from '@/lib/utils/verdictStrip';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
@@ -580,6 +581,51 @@ describe('untargetedClassLabels', () => {
     const held = [holding({ assetClass: 'realestate', value: 250000 }), holding({ assetClass: 'cash', value: 8000 }), holding({ assetClass: 'equity', value: 100 }), holding({ assetClass: 'carry', value: 0 })];
     expect(untargetedClassLabels(held, BY_CLASS)).toEqual(['Immobili']);
     expect(untargetedClassLabels(held, { equity: BY_CLASS.equity })).toEqual(['Immobili', 'Liquidità']);
+  });
+});
+
+describe('summarizeUntargeted (AR5, D-RA6)', () => {
+  // Worked by hand — allocated 200000 = equity 20000 + bonds 10000 + realestate 120000 + cash 50000; targets
+  // equity 60 / bonds 40 and nothing else. Today: equity 10%, bonds 5% → drifts −50 and −35, Σ = −85.
+  // Untargeted = 120000 + 50000 = 170000 → 170000 / 200000 = 85%. Misallocation = (85 − 85) / 2 = 0, score = 100 − 0 − 85 = 15.
+  const TOTAL = 200000;
+  const targeted = (currentValue: number, targetPercentage: number): AllocationData => {
+    const currentPercentage = (currentValue / TOTAL) * 100;
+    return {
+      currentPercentage,
+      currentValue,
+      targetPercentage,
+      targetValue: (targetPercentage / 100) * TOTAL,
+      difference: currentPercentage - targetPercentage,
+      differenceValue: currentValue - (targetPercentage / 100) * TOTAL,
+      action: 'COMPRA',
+    };
+  };
+  const byClass = { equity: targeted(20000, 60), bonds: targeted(10000, 40) };
+  const held = [
+    holding({ id: 'e', assetClass: 'equity', value: 20000 }),
+    holding({ id: 'b', assetClass: 'bonds', value: 10000 }),
+    holding({ id: 'r', assetClass: 'realestate', value: 120000 }),
+    holding({ id: 'c', assetClass: 'cash', value: 50000 }),
+  ];
+
+  it('sums the classes the targets leave out, as a share of the allocated total, named in app order', () => {
+    expect(summarizeUntargeted(held, byClass, TOTAL)).toEqual({ value: 170000, pct: 85, labels: ['Immobili', 'Liquidità'] });
+  });
+
+  it('agrees with the balance score: pct = −leverageGapPp, misallocation 0, score 15', () => {
+    const score = computeBalanceScore(byClass);
+    expect(score.leverageGapPp).toBeCloseTo(-85, 9);
+    expect(score.misallocationPct).toBeCloseTo(0, 9);
+    expect(score.score).toBe(15);
+    expect(summarizeUntargeted(held, byClass, TOTAL)?.pct).toBeCloseTo(-score.leverageGapPp, 9);
+  });
+
+  it('is null when every class has a target, under half a percent, or when leverage is in play', () => {
+    expect(summarizeUntargeted(held, { ...byClass, realestate: targeted(120000, 0), cash: targeted(50000, 0) }, TOTAL)).toBeNull();
+    // 800 / 200000 = 0,4%: under the floor.
+    expect(summarizeUntargeted([...held.slice(0, 2), holding({ id: 'r', assetClass: 'realestate', value: 800 })], byClass, TOTAL)).toBeNull();
+    expect(summarizeUntargeted(held, byClass, TOTAL, { leverageInPlay: true })).toBeNull();
   });
 });
 

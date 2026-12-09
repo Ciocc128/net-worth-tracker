@@ -8,6 +8,7 @@
 > (8–9 dicembre, § 8). D-RA7 è assorbita da D-SE1. Le scelte di dettaglio D-AR1–D-AR8
 > sono **prese** da Giorgio il 2026-12-09 («Confermo tutte», § 8.2). D-RA8 (Esposizione) è **fuori** da questo dossier: è aperta e ha un thread di ricerca suo (§ 9).
 > **AR4 implementata il 2026-12-09** (branch `claude/project-thread-dvj2c5`, PR in bozza): § 5.2, criteri 13–17; vedi `doc/guide/allocazione.md` § AR4. Misure sul Mac ancora da fare.
+> **AR5 implementata il 2026-12-09** (branch `claude/project-thread-okz5t8`, PR in bozza): § 5.4, criteri 18–20; vedi `doc/guide/allocazione.md` § AR5. Misure sul Mac ancora da fare.
 > La regola dei selettori in DESIGN.md (The Selector-By-Role Rule) è già riscritta in questo ramo; il codice la segue dal
 > passo AR3.
 
