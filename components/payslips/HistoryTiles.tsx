@@ -54,7 +54,8 @@ export function CascadeTile({
   const bars = steps.map((s, idx) => {
     const h = sc(s.amount);
     const before = idx === 0 ? 0 : levels[idx - 1];
-    const y = s.total ? (s.amount >= 0 ? bot - h : bot) : bot - sc(before);
+    // A deduction hangs from the level before it; an addition (the Sell to Cover refund, D-BP30) sits on top of it.
+    const y = s.total ? (s.amount >= 0 ? bot - h : bot) : bot - sc(Math.max(before, before + s.amount));
     return { ...s, x: idx * bw, y, h: Math.max(h, 2) };
   });
   return (
@@ -81,7 +82,7 @@ export function CascadeTile({
       </svg>
       <div className="mt-1">
         {steps.map((s) => (
-          <Row key={s.id} label={s.label} value={s.total ? n2(s.amount) : n2(s.amount)} />
+          <Row key={s.id} label={s.label} value={!s.total && s.amount > 0 ? `+${n2(s.amount)}` : n2(s.amount)} />
         ))}
       </div>
     </Tile>

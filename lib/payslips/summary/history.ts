@@ -19,7 +19,7 @@ const sumCents = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 // ───────────────────────────── Cascata (RF-21) ─────────────────────────────
 
 export interface CascadeStep {
-  id: 'gross' | 'inps' | 'funds' | 'irpef' | 'surtaxes' | 'oneOff' | 'net';
+  id: 'gross' | 'inps' | 'funds' | 'irpef' | 'surtaxes' | 'oneOff' | 'offPayslip' | 'net';
   label: string;
   /** Euros; the deductions are negative. */
   amount: number;
@@ -38,6 +38,8 @@ export function buildCascade(payslips: readonly Payslip[], period: string): Casc
     { id: 'irpef', label: 'IRPEF', amount: -eurosOf(sum((e) => e.netTax)), total: false },
     { id: 'surtaxes', label: 'Addizionali', amount: -eurosOf(sum((e) => e.surtaxes)), total: false },
     { id: 'oneOff', label: 'Piano azionario', amount: -eurosOf(sum((e) => e.oneOff)), total: false },
+    // D-BP30: the Sell to Cover refund reaches the account beside the payslip; it is part of the month's collected.
+    { id: 'offPayslip', label: 'Fuori busta', amount: eurosOf(sum((e) => e.offPayslip)), total: false },
     { id: 'net', label: 'Incassato', amount: eurosOf(sum((e) => e.collected)), total: true },
   ];
   return steps.filter((s) => s.total || toCents(s.amount) !== 0);
@@ -198,7 +200,7 @@ export function buildNetByMonth(payslips: readonly Payslip[], year: number): Net
         );
         collected += e.collected;
         // Row C is a settlement withheld (+) or refunded (−): taking it back gives the month's own net.
-        ordinary += e.collected + e.oneOff + IRPEF_C(p) - oneOffEarnings;
+        ordinary += e.collected - e.offPayslip + e.oneOff + IRPEF_C(p) - oneOffEarnings;
       }
       return { period, collected: eurosOf(collected), ordinary: eurosOf(ordinary) };
     });

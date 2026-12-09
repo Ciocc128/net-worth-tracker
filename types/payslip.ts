@@ -158,10 +158,29 @@ export interface Payslip extends PayslipData {
   fieldSources: Record<string, FieldSource>; // key = dotted path, e.g. 'fiscal.M.grossTax'
   manualEdits: Record<string, { extracted: number | string | null; value: number | string | null; at: Date }>;
   checks: CheckResult[];
+  /**
+   * What reached the person beside the payslip, typed by hand on the payslip of the month (D-BP30, § 16.4 R2): today only the
+   * Sell to Cover refund of an equity plan. Never read from the PDF, never touched by «Rielabora». Absent = none.
+   */
+  offPayslip?: OffPayslipEntry[];
   createdAt: Date;
   updatedAt: Date;
   // Reserved for the integrations of § 14, never written in v1:
   // linkedExpenseId?: string; linkedPensionContributionIds?: string[];
+}
+
+/** One entry of `Payslip.offPayslip`. Amounts in euros, two decimals. */
+export interface OffPayslipEntry {
+  kind: 'sellToCoverRefund';
+  /** The cash the plan paid back after selling shares to cover its taxes. */
+  amount: number;
+  /** ISO date of the credit, as the person typed it. */
+  date?: string;
+  /**
+   * PA10, D-BP32: true when the shares sold by the Sell to Cover are NOT inside the assigned value (`923D` + `9252`). Then the
+   * refund is a source of its own and the shares kept are assigned − taxes. Absent = false: the sold shares are inside.
+   */
+  soldSharesOutsideAssigned?: boolean;
 }
 
 /** `payslipFiles/{id}`: one document per PDF, read only when the PDF is opened (D-BP6). */

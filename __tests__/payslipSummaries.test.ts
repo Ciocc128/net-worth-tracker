@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildFiscalStrip, buildFiscalVerdict, buildFiscalYear, describeIncomeGap, formatFavour, mainCause } from '@/lib/payslips/summary/fiscalYear';
-import { benefitBranches, buildGrossFlow, payslipBranches, type December } from '@/lib/payslips/summary/grossFlow';
+import { benefitBranches, buildGrossFlow, payslipBranches, sourceBranches, type December } from '@/lib/payslips/summary/grossFlow';
 import {
   buildBenefits,
   buildCascade,
@@ -78,10 +78,10 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
   });
 
   it('every branch is the hand-worked figure', () => {
-    // Collected: 1.836,42 + 1.786,89 + 1.817,17 + 1.813,84 + (−682,83 in July) + 1.817,17 + 1.813,84 + 1.817,17 + 1.813,84.
-    expect(by('collected')).toBe(13833.51);
+    // Collected: 1.836,42 + 1.786,89 + 1.817,17 + 1.813,84 + (−682,83 in July) + 1.817,17 + 1.813,84 + 1.817,17 + 1.813,84
+    // = 13.833,51. The salary's net takes back the plan's taxes (the plan pays them, D-BP30): 13.833,51 + 2.500,00.
+    expect(by('salaryNet')).toBe(16333.51);
     expect(by('irpef')).toBe(3368.74); // the nine netta minus the nine ulteriore: 3.728,74 − 360,00
-    expect(by('planTaxes')).toBe(2500);
     expect(by('surtaxes')).toBe(495); // 9 × (40 + 15)
     expect(by('inps')).toBe(2067.75); // 9 × 229,75
     expect(by('healthYours')).toBe(225); // 50 + 7 × 25
@@ -99,8 +99,22 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     expect(benefits.every((b) => b.share === null)).toBe(true);
   });
 
-  it('the share is on the gross: the net is 13.833,51 / 22.500,00 = 61,48%', () => {
-    expect(flow.branches.find((b) => b.id === 'collected')!.share).toBeCloseTo(61.482, 3);
+  it('the share is on the gross: the salary’s net is 16.333,51 / 22.500,00 = 72,59%, the page’s netto su lordo', () => {
+    expect(flow.branches.find((b) => b.id === 'salaryNet')!.share).toBeCloseTo(72.593, 3);
+    expect(flow.netShare).toBeCloseTo(72.593, 3);
+  });
+
+  it('the plan is a source of its own (D-BP30): assigned 5.500,00 = taxes 2.500,00 + shares kept 3.000,00, no refund typed', () => {
+    // July: 923D 5.000,00 + 9252 500,00 = 5.500,00 assigned; 9260 2.500,00 withheld; no Sell to Cover refund on the payslip.
+    expect(flow.sources.map((s) => [s.id, s.amount])).toEqual([
+      ['salary', 22500],
+      ['plan', 5500],
+      ['benefits', 2980],
+    ]);
+    expect(sourceBranches(flow, 'plan').map((b) => [b.id, b.amount])).toEqual([
+      ['planTaxes', 2500],
+      ['planShares', 3000],
+    ]);
   });
 
   it('with the estimated December the branches still add up to the cent, and the net matches the engine within a cent', () => {
@@ -117,7 +131,7 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     // December adds salary 2.500,00 + the thirteenth 2.500,00 × 10/12 = 2.083,33 to the gross.
     expect(withDec.gross).toBeCloseTo(22500 + 2500 + 2083.33, 2);
     // Net of December from the branches = the whole-year net minus the nine months' = engine's decemberNet.
-    const decemberNet = withDec.branches.find((b) => b.id === 'collected')!.amount - 13833.51;
+    const decemberNet = withDec.branches.find((b) => b.id === 'salaryNet')!.amount - 16333.51;
     expect(decemberNet).toBeCloseTo(model.estimate.decemberNet, 1);
   });
 });

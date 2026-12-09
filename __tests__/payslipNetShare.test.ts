@@ -50,10 +50,10 @@ describe('netShareOf (D-BP28)', () => {
     expect(sum).toBe(1633351);
   });
 
-  it('is the Sankey’s figure and equals its collected branch where nothing is one-off (a month without the plan)', () => {
+  it('is the Sankey’s figure and equals its salary-net branch where nothing is one-off (a month without the plan)', () => {
     const june = slips().filter((p) => p.period === '2026-06');
     const flow = buildGrossFlow(june, 2026);
-    const collected = flow.branches.find((b) => b.id === 'collected')!;
+    const collected = flow.branches.find((b) => b.id === 'salaryNet')!;
     expect(flow.netShare).toBeCloseTo(collected.share!, 6);
     expect(buildGrossFlow(slips(), 2026).netShare).toBeCloseTo(72.593, 3);
   });

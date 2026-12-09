@@ -1,47 +1,65 @@
 /**
- * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, D-BP22, D-BP29): where every euro of the gross went, and,
- * as a separate source, what the employer put beside the payslip (pension fund, health fund, meal vouchers).
- *
- * The gross is the retribuzione alone and the IRPEF the effective one (net tax − further deduction, D-BP29), the same
- * columns as the Esploso. The branches on the right add up to the gross TO THE CENT (a test holds it): every branch is
- * derived from the Esploso's own columns (`explodePayslip`), and the two that cannot be read directly are split out of one
- * residual, so nothing can drift:
- *   gross = collected + IRPEF + plan taxes + surtaxes + INPS + health fund (yours) + other deductions.
- * The employer's benefits are NOT part of that sum: they never pass through the payslip.
+ * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, D-BP22, D-BP29, D-BP30): where every euro went, from up to FOUR
+ * sources on the left, each adding up to the cent on its own (a test holds it):
+ *   1. the gross (the retribuzione, the Esploso's Lordo, D-BP29) → the salary's net + IRPEF + surtaxes + INPS + health fund
+ *      (yours) + other deductions. The salary's net is what the payslip paid PLUS the equity plan's taxes: the plan pays its
+ *      own taxes, not the salary (§ 16.4 R2);
+ *   2. the equity plan (assigned = taxable + exempt) → its taxes + cash (the Sell to Cover refund) + shares kept;
+ *   3. the Sell to Cover refund as a source of its own, only when the sold shares are NOT inside the assigned value (PA10,
+ *      D-BP32), or for the part of a refund that exceeds assigned − taxes (a typing error the dialog points out);
+ *   4. what the employer put beside the payslip (pension fund, health fund, meal vouchers).
+ * Every branch of source 1 is derived from the Esploso's own columns (`explodePayslip`), and the two that cannot be read
+ * directly are split out of one residual, so nothing can drift:
+ *   gross = (collected − refund + plan taxes) + IRPEF + surtaxes + INPS + health fund (yours) + other deductions.
  *
  * «Con dicembre (stima)» adds December from the engine (§ 9.5): salary and the thirteenth, INPS on both, the funds of the
  * last month, the IRPEF of December with the settlement (`estimate.december`) and the surtax installments of the last payslip.
  * The net of December is the RESIDUAL of those, in cents, so the sum holds; it differs from `estimate.decemberNet` by at most
- * a cent of rounding.
+ * a cent of rounding. December has no plan.
  */
 import type { Payslip } from '@/types/payslip';
 import { toCents } from '../italianNumber';
 import type { SettlementEstimate } from '../tax/settlement';
+import { equityPlanOf } from './equityPlan';
 import { explodePayslip } from './exploded';
 import { netShareOf } from './netShare';
 
+export type FlowSourceId = 'salary' | 'plan' | 'refund' | 'benefits';
+
 export type FlowBranchId =
-  | 'collected'
+  | 'salaryNet'
   | 'irpef'
-  | 'planTaxes'
   | 'surtaxes'
   | 'inps'
   | 'healthYours'
   | 'otherDeductions'
+  | 'planTaxes'
+  | 'planCash'
+  | 'planShares'
+  | 'refundCash'
   | 'mealVouchers'
   | 'pensionEmployer'
   | 'healthEmployer';
 
-export type FlowKind = 'in' | 'tax' | 'contribution' | 'benefit';
+export type FlowKind = 'in' | 'shares' | 'tax' | 'contribution' | 'benefit';
 
 export interface FlowBranch {
   id: FlowBranchId;
+  source: FlowSourceId;
   label: string;
   kind: FlowKind;
   /** Euros. Can be negative only when the period's collected net is (an account debited more than it earned). */
   amount: number;
-  /** Share of the gross, in percent; null for a benefit (it is not part of it). */
+  /** Share of the gross for the salary's branches, of the assigned value for the plan's, in percent; null otherwise. */
   share: number | null;
+}
+
+export interface FlowSource {
+  id: FlowSourceId;
+  label: string;
+  note: string;
+  /** Euros: the sum of its branches, to the cent. */
+  amount: number;
 }
 
 export interface GrossFlow {
@@ -49,6 +67,8 @@ export interface GrossFlow {
   gross: number;
   /** Everything the employer put beside the payslip. */
   benefitsTotal: number;
+  /** The sources with something in them, in the order of the left column; the salary always. */
+  sources: FlowSource[];
   branches: FlowBranch[];
   /** «Netto su lordo dello stipendio» of the payslips read (`netShare.ts`, D-BP28): the page's one figure; null with the estimated December in. */
   netShare: number | null;
@@ -57,17 +77,27 @@ export interface GrossFlow {
   withDecember: boolean;
 }
 
-const LABELS: Record<FlowBranchId, { label: string; kind: FlowKind }> = {
-  collected: { label: 'Netto incassato', kind: 'in' },
-  irpef: { label: 'IRPEF', kind: 'tax' },
-  planTaxes: { label: 'Imposte del piano azionario', kind: 'tax' },
-  surtaxes: { label: 'Addizionali', kind: 'tax' },
-  inps: { label: 'Contributi INPS', kind: 'contribution' },
-  healthYours: { label: 'Cassa sanitaria (tua quota)', kind: 'contribution' },
-  otherDeductions: { label: 'Altre trattenute', kind: 'contribution' },
-  mealVouchers: { label: 'Buoni pasto', kind: 'benefit' },
-  pensionEmployer: { label: 'Fondo pensione (azienda)', kind: 'benefit' },
-  healthEmployer: { label: 'Cassa sanitaria (azienda)', kind: 'benefit' },
+const BRANCHES: Record<FlowBranchId, { label: string; kind: FlowKind; source: FlowSourceId }> = {
+  salaryNet: { label: 'Netto dello stipendio', kind: 'in', source: 'salary' },
+  irpef: { label: 'IRPEF', kind: 'tax', source: 'salary' },
+  surtaxes: { label: 'Addizionali', kind: 'tax', source: 'salary' },
+  inps: { label: 'Contributi INPS', kind: 'contribution', source: 'salary' },
+  healthYours: { label: 'Cassa sanitaria (tua quota)', kind: 'contribution', source: 'salary' },
+  otherDeductions: { label: 'Altre trattenute', kind: 'contribution', source: 'salary' },
+  planTaxes: { label: 'Imposte del piano', kind: 'tax', source: 'plan' },
+  planCash: { label: 'Contanti dal Sell to Cover', kind: 'in', source: 'plan' },
+  planShares: { label: 'Azioni tenute', kind: 'shares', source: 'plan' },
+  refundCash: { label: 'Rimborso Sell to Cover', kind: 'in', source: 'refund' },
+  mealVouchers: { label: 'Buoni pasto', kind: 'benefit', source: 'benefits' },
+  pensionEmployer: { label: 'Fondo pensione (azienda)', kind: 'benefit', source: 'benefits' },
+  healthEmployer: { label: 'Cassa sanitaria (azienda)', kind: 'benefit', source: 'benefits' },
+};
+
+const SOURCES: Record<FlowSourceId, { label: string; note: string }> = {
+  salary: { label: 'Lordo', note: 'la retribuzione' },
+  plan: { label: 'Piano azionario', note: 'il valore assegnato' },
+  refund: { label: 'Rimborso', note: 'fuori dal valore assegnato' },
+  benefits: { label: 'Benefit dell’azienda', note: 'fuori dalla busta' },
 };
 
 /** Meal vouchers of a payslip: quantity × unit amount of the `mealVouchers` lines (they carry no amount). */
@@ -83,19 +113,26 @@ const employerHealthCents = (p: Payslip) => toCents(p.healthFund?.employer ?? 0)
 /** One payslip's branches in cents. The residual of the funds is split without ever going below zero. */
 function flowOfPayslip(p: Payslip) {
   const e = explodePayslip(p);
+  const plan = equityPlanOf(p);
   const fundsAndOther = Math.max(0, e.fundsAndOther);
   const healthYours = Math.min(fundsAndOther, Math.max(0, toCents(p.healthFund?.employee ?? 0)));
   // A negative residual (never seen) is kept in «altre trattenute» so that the sum still holds.
   const other = e.fundsAndOther - healthYours;
+  // A refund larger than assigned − taxes cannot come out of the plan: the excess is shown as a source of its own.
+  const insideRefund = plan.refund - plan.separateRefund - plan.overRefund;
   return {
     gross: e.gross,
-    collected: e.collected,
+    salaryNet: e.collected - e.offPayslip + e.oneOff,
     irpef: e.netTax,
-    planTaxes: e.oneOff,
     surtaxes: e.surtaxes,
     inps: e.inps,
     healthYours,
     otherDeductions: other,
+    // The plan's taxes as the Esploso withholds them (`oneOff` = the `equityPlanTax` deduction lines).
+    planTaxes: e.oneOff,
+    planCash: insideRefund,
+    planShares: plan.kept,
+    refundCash: plan.separateRefund + plan.overRefund,
     mealVouchers: mealVouchersCents(p),
     pensionEmployer: employerFundCents(p),
     healthEmployer: employerHealthCents(p),
@@ -106,13 +143,16 @@ type Cents = ReturnType<typeof flowOfPayslip>;
 
 const ZERO: Cents = {
   gross: 0,
-  collected: 0,
+  salaryNet: 0,
   irpef: 0,
-  planTaxes: 0,
   surtaxes: 0,
   inps: 0,
   healthYours: 0,
   otherDeductions: 0,
+  planTaxes: 0,
+  planCash: 0,
+  planShares: 0,
+  refundCash: 0,
   mealVouchers: 0,
   pensionEmployer: 0,
   healthEmployer: 0,
@@ -120,7 +160,7 @@ const ZERO: Cents = {
 
 const add = (a: Cents, b: Cents): Cents => Object.fromEntries((Object.keys(a) as (keyof Cents)[]).map((k) => [k, a[k] + b[k]])) as Cents;
 
-/** December as the engine sees it, in cents; null when there is nothing left to estimate. */
+/** December as the engine sees it, in cents. */
 export function estimatedDecemberFlow(last: Payslip, estimate: SettlementEstimate, inpsRate: number, monthlySalary: number): Cents {
   const gross = toCents(monthlySalary + estimate.thirteenthGross);
   const inps = Math.round(gross * inpsRate);
@@ -131,12 +171,12 @@ export function estimatedDecemberFlow(last: Payslip, estimate: SettlementEstimat
     s ? (s.regionalPrev ?? 0) + (s.regionalCurr ?? 0) + (s.municipalPrev ?? 0) + (s.municipalCurr ?? 0) + (s.municipalAdvance ?? 0) : 0,
   );
   const irpef = toCents(estimate.december);
-  const collected = gross - inps - funds - irpef - surtaxes;
+  const salaryNet = gross - inps - funds - irpef - surtaxes;
   return {
+    ...ZERO,
     gross,
-    collected,
+    salaryNet,
     irpef,
-    planTaxes: 0,
     surtaxes,
     inps,
     healthYours,
@@ -154,6 +194,22 @@ export interface December {
   monthlySalary: number;
 }
 
+const ORDER: FlowBranchId[] = [
+  'salaryNet',
+  'irpef',
+  'surtaxes',
+  'inps',
+  'healthYours',
+  'otherDeductions',
+  'planTaxes',
+  'planCash',
+  'planShares',
+  'refundCash',
+  'mealVouchers',
+  'pensionEmployer',
+  'healthEmployer',
+];
+
 export function buildGrossFlow(payslips: readonly Payslip[], year: number, december?: December): GrossFlow {
   const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`));
   let total = inYear.reduce((acc, p) => add(acc, flowOfPayslip(p)), ZERO);
@@ -161,35 +217,44 @@ export function buildGrossFlow(payslips: readonly Payslip[], year: number, decem
   if (december) {
     total = add(total, estimatedDecemberFlow(december.last, december.estimate, december.inpsRate, december.monthlySalary));
   }
-  const gross = total.gross;
-  const make = (id: FlowBranchId, cents: number): FlowBranch => ({
-    id,
-    ...LABELS[id],
-    amount: cents / 100,
-    share: LABELS[id].kind === 'benefit' ? null : gross > 0 ? (cents / gross) * 100 : null,
+  const sourceCents: Record<FlowSourceId, number> = { salary: 0, plan: 0, refund: 0, benefits: 0 };
+  for (const id of ORDER) sourceCents[BRANCHES[id].source] += total[id];
+  const hasPlan = total.planTaxes !== 0 || total.planCash !== 0 || total.planShares !== 0;
+  const shareBase = (source: FlowSourceId) => (source === 'salary' ? total.gross : source === 'plan' ? sourceCents.plan : 0);
+  const branches: FlowBranch[] = ORDER.map((id) => {
+    const meta = BRANCHES[id];
+    const cents = total[id];
+    const base = shareBase(meta.source);
+    return {
+      id,
+      ...meta,
+      // Without a plan the salary's net is simply what arrived: the label says so.
+      label: id === 'salaryNet' && !hasPlan ? 'Netto incassato' : meta.label,
+      amount: cents / 100,
+      share: base > 0 ? (cents / base) * 100 : null,
+    };
+  }).filter((b) => {
+    if (b.source === 'benefits') return true;
+    if (b.id === 'salaryNet') return true;
+    if (b.source === 'plan') return hasPlan && (b.id !== 'planCash' || toCents(b.amount) !== 0);
+    return toCents(b.amount) !== 0;
   });
-  const branches: FlowBranch[] = [
-    make('collected', total.collected),
-    make('irpef', total.irpef),
-    make('planTaxes', total.planTaxes),
-    make('surtaxes', total.surtaxes),
-    make('inps', total.inps),
-    make('healthYours', total.healthYours),
-    make('otherDeductions', total.otherDeductions),
-    make('mealVouchers', total.mealVouchers),
-    make('pensionEmployer', total.pensionEmployer),
-    make('healthEmployer', total.healthEmployer),
-  ];
+  const sources: FlowSource[] = (['salary', 'plan', 'refund', 'benefits'] as const)
+    .filter((id) => id === 'salary' || (id === 'plan' ? hasPlan : sourceCents[id] !== 0))
+    .map((id) => ({ id, ...SOURCES[id], amount: sourceCents[id] / 100 }));
   return {
-    gross: gross / 100,
-    benefitsTotal: (total.mealVouchers + total.pensionEmployer + total.healthEmployer) / 100,
-    branches: branches.filter((b) => b.kind === 'benefit' || toCents(b.amount) !== 0 || b.id === 'collected'),
+    gross: total.gross / 100,
+    benefitsTotal: sourceCents.benefits / 100,
+    sources,
+    branches,
     netShare: december ? null : netShareOf(inYear).share,
     months,
     withDecember: !!december,
   };
 }
 
-/** The branches that must add up to the gross (everything but the benefits). */
-export const payslipBranches = (flow: GrossFlow) => flow.branches.filter((b) => b.kind !== 'benefit');
-export const benefitBranches = (flow: GrossFlow) => flow.branches.filter((b) => b.kind === 'benefit');
+/** The branches of one source (the salary's add up to the gross). */
+export const sourceBranches = (flow: GrossFlow, source: FlowSourceId) => flow.branches.filter((b) => b.source === source);
+/** The branches that must add up to the gross (the salary's). */
+export const payslipBranches = (flow: GrossFlow) => sourceBranches(flow, 'salary');
+export const benefitBranches = (flow: GrossFlow) => sourceBranches(flow, 'benefits');
