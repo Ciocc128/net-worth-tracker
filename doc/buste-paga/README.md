@@ -1033,7 +1033,7 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
 | PA6 | ~~Chiave della serie HICP Italia~~ chiuso in BP8: `HICP/A.IT.N.000000.4D0.AVR` (ricerca dell'08/12/2026, `/mnt/project-files/buste-paga/inflazione-hicp.md`); il cron serale la scrive (fase `hicp-italy`). Il dato 2026 compare dal ~19/01/2027 | BP8 (08/12/2026) |
 | PA5 | Contributo del dipendente al fondo: `voluntary` o una natura nuova in Previdenza | Spec dell'integrazione Previdenza |
 | PA7 | Ritenuta della tredicesima nel cedolino di dicembre (DPR 600/1973 art. 23 c. 2): con gli scaglioni del mese insieme allo stipendio o a parte. Serve solo alla riga facoltativa «con il calcolo mensile» di D-BP31 | BP10, sulla norma (Normattiva dal Mac) e con BP9 |
-| PA8 | Aliquota dell'acconto comunale: quella dell'anno N+1 se deliberata in tempo, altrimenti quella dell'anno N (D.Lgs. 360/1998 art. 1 c. 4, da rileggere). Oggi il motore usa sempre l'anno N; per le 5 città, senza delibere 2027, il risultato è lo stesso | BP14 |
+| PA8 | **Chiuso con BP14** (09/12/2026, art. 1 c. 4 riletto su Normattiva): l'acconto del N+1 usa aliquota e soglia «vigenti nell'anno precedente», cioè di N, per il comune del domicilio al 1° gennaio N+1 (la clausola sulle delibere pubblicate in tempo non è più nel testo vigente) | BP14 |
 | PA9 | Segno e natura della voce `4CLT Long Term Care` (figurativa negativa nel primo mese): finché non è chiarita non entra nei benefit | Giorgio, dall'ufficio del personale |
 | PA10 | Le azioni vendute con il Sell to Cover sono comprese nel valore assegnato (`923D`)? D-BP32 assume di sì (è il meccanismo del Sell to Cover); un interruttore sull'evento copre il caso opposto | Giorgio, sul deposito titoli |
 
@@ -1296,3 +1296,18 @@ aspetta il dataset di BP14. Sui nove scenari senza residenza: 50,87 € su 100, 
 ed E12 in `payslipTax.test.ts`, la pendenza a cavallo di 20.000, 25.000 e 35.000 uguale a quella senza soglia, il salto
 comunale; e2e `e2e/buste-paga*.spec.ts` verdi nel cloud. Resta al Mac: suite privata (la marginale con la cassa e la residenza
 reali), giudizio visivo della tile a 1440 e 390, `perf:build`/`perf:budget`.
+
+**Esito BP14 (09/12/2026).** Guida: `doc/guide/buste-paga.md` § «BP14 — Addizionali di default e residenza da elenco».
+Fatto: R7 con il dataset 2026 in `lib/payslips/tax/surtaxes/2026.ts` (il JSON di Giorgio corretto con il § 16.5: Piemonte e
+Veneto verificati sulle pagine delle Regioni, Lazio con `flatBelow` e `deduction`, Roma con la fonte MEF H501; Puglia e
+Lombardia riletti il 09/12 sulle pagine ufficiali e confermati; Bari, Milano, Torino, Roma «presunti», Padova verificato);
+il motore (`surtaxes/index.ts`) con la comunale a scaglioni, la soglia che resta soglia, le regole regionali e l'acconto
+secondo l'art. 1 c. 4 (PA8 chiuso: aliquota e soglia di N, comune al 1° gennaio N+1); la residenza come riferimento o a mano
+(D-BP36, la forma salvata prima si legge come manuale), l'elenco in Parametri con aliquote in parole, fonti, «Aliquote
+aggiornate al» e il badge «presunto», ripetuti nella tile Addizionali; il primo anno di lavoro come dato della residenza,
+proposto da `suggestFirstYearOfWork`, «primo anno» nell'Esploso (D-BP37); i salti regionali nella marginale (Lazio −148,19 a
+28.000, che comprende 0,19 € dell'art. 13 troncato, e −60 a 30.000). Test: `__tests__/payslipSurtaxes.test.ts` (E13, E14,
+E15 e i casi del § 16.5), `payslipTax.test.ts` adattato, suite Vitest completa verde (8.716 test), e2e `e2e/buste-paga*.spec.ts`
+verdi nel cloud. Suite privata: un blocco `surtaxes` in `.private/fixture_buste_paga/review-2026-12.json` (residenza, reddito,
+attesi) letto da `payslipsPrivate.test.ts`. Resta al Mac: compilare quel blocco e far girare la suite privata, giudizio visivo
+di Parametri e della tile Addizionali a 1440 e 390, `perf:build`/`perf:budget`.

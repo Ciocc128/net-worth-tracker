@@ -128,24 +128,41 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(marginal.getByTestId('marginal-jumps')).toContainText(/Oltre 35\.?000\s€: −65\s€/);
   await expect(marginal.getByTestId('marginal-surtax-missing')).toContainText('non calcolate: indica la residenza');
 
-  // No residence: the surtax tile asks for it; writing it makes the installments appear.
+  // BP14 — no residence: the surtax tile asks for it (D-BP36): a dataset municipality from the list, saved by reference.
   await expect(page.getByTestId('surtax-no-residence')).toBeVisible();
   await page.getByTestId('surtax-no-residence').getByRole('button', { name: 'Indica la residenza' }).click();
   const params = page.getByTestId('payslip-parameters');
   await expect(params).toBeVisible();
-  await params.getByLabel('Regione').fill('Regione X');
-  await params.getByLabel('Comune').fill('Comune Y');
-  await params.getByLabel('Aliquota %').first().fill('1,5');
-  await params.getByLabel('Aliquota comunale %').fill('0,8');
-  await params.getByLabel('Soglia di esenzione comunale €').fill('10000');
+  await params.getByLabel('Comune di residenza').selectOption('L219');
+  const preset = params.getByTestId('surtax-preset');
+  await expect(preset).toContainText('Torino · Piemonte');
+  await expect(preset).toContainText('2,68% fino a 28.000');
+  await expect(preset.getByTestId('surtax-presumed')).toHaveText('presunto');
+  await expect(preset).toContainText('Aliquote aggiornate al 09/12/2026');
   await params.getByRole('button', { name: 'Salva la residenza' }).click();
   await expect(params.getByRole('status')).toHaveText('Salvata', { timeout: 30_000 });
   const plan = page.getByTestId('surtax-plan');
   await expect(plan).toBeVisible({ timeout: 30_000 });
+  // R = 29.334,375. Piemonte: 15.000 × 1,62% + 13.000 × 2,68% + 1.334,375 × 3,31% = 243,00 + 348,40 + 44,17 = 635,57.
+  // Torino (above 11.790, progressive on all): 28.000 × 0,8% + 1.334,375 × 1,1% = 224,00 + 14,68 = 238,68; acconto × 30% = 71,60.
+  await expect(plan).toContainText(/635,57/);
+  await expect(plan).toContainText(/238,68/);
+  await expect(plan).toContainText(/71,60/);
+  await expect(plan.getByTestId('surtax-source')).toContainText('presunto');
+
+  // «Altro comune»: the rates typed by hand, as before BP14.
+  await params.getByLabel('Comune di residenza').selectOption('manual');
+  await params.getByLabel('Regione').fill('Regione X');
+  await params.getByLabel('Nome del comune').fill('Comune Y');
+  await params.getByLabel('Aliquota %').first().fill('1,5');
+  await params.getByLabel('Aliquota comunale %').fill('0,8');
+  await params.getByLabel('Soglia di esenzione comunale €').fill('10000');
+  await params.getByRole('button', { name: 'Salva la residenza' }).click();
   // 29.334,375 × 1,5% = 440,02 · × 0,8% = 234,68 · acconto 234,68 × 30% = 70,40
-  await expect(plan).toContainText(/440,02/);
+  await expect(plan).toContainText(/440,02/, { timeout: 30_000 });
   await expect(plan).toContainText(/234,68/);
   await expect(plan).toContainText(/70,40/);
+  await expect(plan).toContainText('Aliquote scritte da te');
   // With the residence the Marginale counts the surtaxes: 1,5% + 0,8% of what is left after INPS → no «non calcolate».
   await expect(marginal.getByTestId('marginal-surtax-missing')).toHaveCount(0);
 

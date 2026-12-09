@@ -208,7 +208,7 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
         <p className="mb-2 text-muted-foreground">
           Le addizionali del {year} vanno alla regione e al comune del domicilio fiscale al 1° gennaio {year}, e si trattengono nel {year + 1}.
         </p>
-        <Label htmlFor="res-choice">Comune</Label>
+        <Label htmlFor="res-choice">Comune di residenza</Label>
         <select
           id="res-choice"
           value={choice}
@@ -270,7 +270,7 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
               <Input id="res-region" value={draft.region} onChange={(e) => setDraft({ ...draft, region: e.target.value })} />
             </div>
             <div>
-              <Label htmlFor="res-municipality">Comune</Label>
+              <Label htmlFor="res-municipality">Nome del comune</Label>
               <Input id="res-municipality" value={draft.municipality} onChange={(e) => setDraft({ ...draft, municipality: e.target.value })} />
             </div>
           </div>
