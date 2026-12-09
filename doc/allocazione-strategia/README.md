@@ -338,3 +338,5 @@ Valori inventati e tondi (WORKFLOW.md regola 7).
 - **Il budget mobile**: `allocazione-strategia` è in `perf/mobile-budget.json` con `target: false`; le sue voci ai
   tre viewport vengono dalla prima misura (vedi il `raisedBy`), da ripetere sul Mac.
 
+
+- **D-ST1 superata da D-RA1 (AR2, 2026-12-09)**: l'ordine delle schede è Bilanciamento · Strategia · Accumulo e la catena non porta numeri (`doc/allocazione-revisione/README.md` § 5.1).

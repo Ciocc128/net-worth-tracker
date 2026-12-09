@@ -195,8 +195,8 @@ const SKELETON_CELLS: TileSkeletonCell[] = [
 
 const ALLOCATION_TABS: TabDef[] = [
   { value: 'bilanciamento', label: 'Bilanciamento', icon: Scale },
-  { value: 'accumulo', label: 'Accumulo', icon: TrendingUp },
   { value: 'strategia', label: 'Strategia', icon: Compass },
+  { value: 'accumulo', label: 'Accumulo', icon: TrendingUp },
 ];
 
 function getInitialTab(param: string | null): AllocationTabId {

@@ -78,7 +78,7 @@ test('una lista di controlli dello stesso tipo è UNO stop di Tab, non N', async
   // quattro link, uno stop ciascuno.
   const bandStops = walk.filter((stop) => /±2%|±5%|5\/25|Personalizza/.test(stop));
   const planStops = walk.filter((stop) => /Ribilancia|Versa|Preleva/.test(stop));
-  const chainStops = walk.filter((stop) => /^A:Passo \d/.test(stop));
+  const chainStops = walk.filter((stop) => /^A:(Target per classe|Portafoglio modello|Piano di accumulo|Rata (di|del) .+):/.test(stop));
   expect(bandStops, 'la banda deve essere uno stop solo').toHaveLength(1);
   expect(planStops, 'i modi del Piano devono essere uno stop solo').toHaveLength(1);
   expect(chainStops, 'le quattro celle della catena').toHaveLength(4);
@@ -247,15 +247,25 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
     await expect(chain.getByRole('link')).toHaveCount(4);
     // Su Bilanciamento nessun link porta alla scheda aperta.
     await expect(chain.locator('a[aria-current="page"]')).toHaveCount(0);
-    await expect(chain.getByRole('link', { name: /^Passo 1, target per classe: .*Apri Strategia$/ })).toBeVisible();
+    await expect(chain.getByRole('link', { name: /^Target per classe: .*Apri Strategia$/ })).toBeVisible();
 
-    await chain.getByRole('link', { name: /^Passo 1/ }).click();
+    await chain.getByRole('link', { name: /^Target per classe/ }).click();
     await expect(page).toHaveURL(/tab=strategia#target$/);
     await expect(page.locator('section[aria-label="Target per classe"]')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('navigation', { name: 'La catena dei pesi' }).locator('a[aria-current="page"]')).toHaveCount(2);
 
-    await page.getByRole('navigation', { name: 'La catena dei pesi' }).getByRole('link', { name: /^Passo 3/ }).click();
+    await page.getByRole('navigation', { name: 'La catena dei pesi' }).getByRole('link', { name: /^Piano di accumulo/ }).click();
     await expect(page.getByRole('region', { name: 'Verdetto sul piano di accumulo' })).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('AR2: schede Bilanciamento · Strategia · Accumulo, catena senza numeri e bassa', async ({ page }) => {
+    await openAllocazione(page);
+    const tabs = page.getByRole('tab');
+    await expect(tabs.filter({ hasText: /^(Bilanciamento|Strategia|Accumulo)$/ })).toHaveText(['Bilanciamento', 'Strategia', 'Accumulo']);
+    const chain = page.getByRole('navigation', { name: 'La catena dei pesi' });
+    await expect(chain).not.toContainText(/passo/i);
+    const height = await chain.locator('li').first().evaluate((el) => el.getBoundingClientRect().height);
+    expect(height).toBeLessThanOrEqual(68);
   });
 
   test('Bilanciamento non ha più «Modifica target»: la matita di Per classe porta a Strategia', async ({ page }) => {
