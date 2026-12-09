@@ -14,7 +14,7 @@
  *
  * SURTAXES. Only with the residence: without it they are `null` («non calcolate»), never 0.
  */
-import type { ResidenceYear, TaxYearParams } from '@/types/payslip';
+import type { TaxYearParams } from '@/types/payslip';
 import {
   employmentDeductionRaw,
   furtherDeductionRaw,
@@ -24,7 +24,7 @@ import {
   type DeductionOptions,
 } from './formulas';
 import { daysInYear } from './params';
-import { surtaxTotalRaw } from './surtaxes';
+import { hasMunicipalSurtax, surtaxTotalRaw, type ResolvedResidence } from './surtaxes';
 
 const DELTA = 1000;
 /** How far past a threshold the right-hand value is read (the jumps happen at «reddito oltre»). */
@@ -34,7 +34,7 @@ export interface MarginalContext {
   inpsRate: number;
   /** The worker's share of the health fund as a fraction of the pay (1,10% → 0.011); 0 or absent when not a percent. */
   healthRate?: number;
-  residence?: ResidenceYear;
+  residence?: ResolvedResidence;
   deduction?: DeductionOptions;
 }
 
@@ -53,7 +53,16 @@ export interface KeptPer100 {
   kept: number;
 }
 
-export type JumpCause = 'furtherIn' | 'bonusIn' | 'bonusOut' | 'municipalThreshold';
+export type JumpCause =
+  | 'furtherIn'
+  | 'bonusIn'
+  | 'bonusOut'
+  | 'municipalThreshold'
+  /** A regional `flatBelow` rule ends (Lazio at 28.000 €: the brackets apply to the whole income). */
+  | 'regionalFlatEnd'
+  /** A regional `deduction` starts or ends (Lazio: 60 € between 28.001 and 30.000 €). */
+  | 'regionalDeductionIn'
+  | 'regionalDeductionOut';
 
 /** A jump of the curve: crossing `R`, what is kept changes by `kept` euros once (+ = more in the pocket). */
 export interface MarginalJump {
@@ -87,16 +96,32 @@ const minus = (a: Parts, b: Parts): Parts => ({
   netTax: a.netTax - b.netTax,
 });
 
-/** The known thresholds of the year and the residence, each with its cause. */
+/**
+ * The known thresholds of the year and the residence, each with its cause. One per income: two causes at the same income
+ * (Lazio: the flat rate ends where the deduction starts) are ONE jump, named after the first.
+ */
 function thresholdsOf(params: TaxYearParams, ctx: MarginalContext): { R: number; cause: JumpCause }[] {
   const out: { R: number; cause: JumpCause }[] = [
     { R: params.further.from, cause: 'furtherIn' },
     { R: params.employment.bonus.from, cause: 'bonusIn' },
     { R: params.employment.bonus.to, cause: 'bonusOut' },
   ];
-  const t = ctx.residence?.municipalExemptionThreshold;
-  if (ctx.residence && t !== undefined && t > 0 && ctx.residence.municipalRate > 0) out.push({ R: t, cause: 'municipalThreshold' });
-  return out.sort((a, b) => a.R - b.R);
+  const rates = ctx.residence?.rates;
+  if (rates) {
+    const t = rates.municipalExemptionThreshold;
+    if (t !== undefined && t > 0 && hasMunicipalSurtax(rates)) out.push({ R: t, cause: 'municipalThreshold' });
+    for (const r of rates.regionalRules ?? []) {
+      if (r.kind === 'flatBelow') out.push({ R: r.upTo, cause: 'regionalFlatEnd' });
+      else {
+        out.push({ R: r.from, cause: 'regionalDeductionIn' });
+        out.push({ R: r.to, cause: 'regionalDeductionOut' });
+      }
+    }
+  }
+  const seen = new Set<number>();
+  return out
+    .filter((th) => (seen.has(th.R) ? false : (seen.add(th.R), true)))
+    .sort((a, b) => a.R - b.R);
 }
 
 /** The jump of each component at `t`: right-hand value (just past `t`) minus the value at `t`. */

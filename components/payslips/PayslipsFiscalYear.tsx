@@ -26,6 +26,7 @@ import {
   type FiscalYearModel,
   type SettlementCause,
 } from '@/lib/payslips/summary/fiscalYear';
+import { isoToItalian } from '@/lib/payslips/summary/surtaxText';
 import { cn } from '@/lib/utils';
 import { REST_CELL_CLASS } from '@/lib/utils/tabletComposition';
 import type { Payslip, PayslipSettings } from '@/types/payslip';
@@ -149,7 +150,7 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
             asideWhenClosed={model.fallbackFrom !== undefined ? `del ${model.fallbackFrom}` : model.userCorrected ? 'con correzioni tue' : 'verificati'}
             collapse={sections.collapse('bustepaga-parametri')}
           >
-            <PayslipParameters key={openResidence} uid={uid} year={year} settings={settings} employerId={model.projection.employerId} isDemo={isDemo} focusResidence={openResidence > 0} />
+            <PayslipParameters key={openResidence} uid={uid} year={year} settings={settings} employerId={model.projection.employerId} isDemo={isDemo} focusResidence={openResidence > 0} firstYearSuggested={model.firstYearSuggested} />
           </Tile>
         </div>
       )}
@@ -447,10 +448,32 @@ function SurtaxBody({ model, year, onAskResidence }: { model: Extract<FiscalYear
         })}
       </ul>
       <p className="mt-2 text-[12px] text-muted-foreground">
-        Saldo in {s.balanceInstallments.length} rate da gennaio, acconto in {s.advanceInstallments.length} rate da marzo.
-        {s.firstYear ? ` Primo anno di lavoro: nessun acconto trattenuto nel ${year}.` : ''}
+        Saldo in {s.balanceInstallments.length} rate da gennaio, acconto in {s.advanceInstallments.length} rate da marzo
+        {s.advanceMunicipality ? ` (al comune di ${s.advanceMunicipality}, la tua residenza al 1° gennaio ${year + 1})` : ''}.
+        {s.firstYear ? ` Primo anno di lavoro: nel ${year} non si trattengono addizionali né acconto, quelle del ${year} si pagano nel ${year + 1}.` : ''}
       </p>
+      <SurtaxSourceLine residence={model.residence} />
     </div>
+  );
+}
+
+/** Where the rates come from: a dataset row (its date and «presunto») or the user's own figures. */
+function SurtaxSourceLine({ residence }: { residence: Extract<FiscalYearModel, { status: 'ok' }>['residence'] }) {
+  if (!residence) return null;
+  if (!residence.preset) return <p className="mt-1 text-[12px] text-muted-foreground">Aliquote scritte da te in Parametri.</p>;
+  const p = residence.preset;
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground" data-testid="surtax-source">
+      <span>
+        Aliquote aggiornate al {isoToItalian(p.updatedOn)}
+        {p.fallbackFrom !== undefined ? `, quelle del ${p.fallbackFrom}` : ''}.
+      </span>
+      {p.presumed && (
+        <span className="rounded-full border border-warning-border bg-warning px-2 py-0.5 text-[11.5px] text-warning-foreground" title="Il comune non ha ancora una delibera per l’anno: vale l’ultima.">
+          presunto
+        </span>
+      )}
+    </p>
   );
 }
 

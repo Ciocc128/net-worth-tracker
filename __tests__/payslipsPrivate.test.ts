@@ -9,6 +9,9 @@ import { describe, expect, it } from 'vitest';
 import layout from './fixtures/payslips/intesa-layout.json';
 import { extractPdfText } from '@/lib/payslips/pdfText';
 import { parseItalianAmount } from '@/lib/payslips/italianNumber';
+import { resolveTaxYear } from '@/lib/payslips/tax/params';
+import { estimateSurtaxes, resolveResidence } from '@/lib/payslips/tax/surtaxes';
+import type { ResidenceYear } from '@/types/payslip';
 
 const DIR = path.resolve(__dirname, '../.private/fixture_buste_paga/pdf');
 
@@ -99,5 +102,38 @@ describe.skipIf(!existsSync(DIR) || !existsSync(EXPECTED_DIR))('the Intesa templ
       const failed = runChecks(d, sorted[i - 1]).filter((r) => !r.ok);
       expect(failed, `${d.period}: ${failed.map((f) => f.id + ' ' + f.message).join(' | ')}`).toEqual([]);
     });
+  });
+});
+
+// ── BP14: the surtaxes with the owner's residence (D-BP0: the city and the income stay in `.private/`) ─────────────────
+//
+// `.private/fixture_buste_paga/review-2026-12.json` may carry a `surtaxes` block, filled by hand on the Mac from the CU of
+// the year and the payslips of the next one:
+//   { "year": 2026, "residence": { "preset": "<cadastral code>" } | { "manual": {...} }, "R": <income>, "netTaxDue": <IRPEF>,
+//     "advancePaid": <Σ municipal advance withheld>, "expected": { "regional": …, "municipal": …, "nextAdvance": … } }
+const REVIEW = path.resolve(__dirname, '../.private/fixture_buste_paga/review-2026-12.json');
+const surtaxCase = existsSync(REVIEW)
+  ? (JSON.parse(readFileSync(REVIEW, 'utf8')) as {
+      surtaxes?: {
+        year: number;
+        residence: ResidenceYear;
+        R: number;
+        netTaxDue: number;
+        advancePaid?: number;
+        expected: { regional: number; municipal: number; nextAdvance: number };
+      };
+    }).surtaxes
+  : undefined;
+
+describe.skipIf(!surtaxCase)('BP14 — the surtaxes with the real residence', () => {
+  it('regional, municipal and the advance match the expected figures to the cent', () => {
+    const c = surtaxCase!;
+    const res = resolveResidence(c.residence, c.year);
+    expect(res, 'the residence resolves (a known preset code or manual rates)').toBeDefined();
+    const r = estimateSurtaxes(c.R, c.netTaxDue, res, c.advancePaid ?? 0, resolveTaxYear(c.year).params);
+    if (r.status !== 'ok') throw new Error(r.status);
+    expect(r.regional).toBe(c.expected.regional);
+    expect(r.municipal).toBe(c.expected.municipal);
+    expect(r.nextAdvance).toBe(c.expected.nextAdvance);
   });
 });

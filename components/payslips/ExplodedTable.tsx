@@ -18,14 +18,15 @@ const dash = (n: number) => (n === 0 ? '—' : n2(n));
 const HEAD_CLASS = 'whitespace-nowrap px-2 py-1.5 text-right text-[11px] font-medium text-muted-foreground first:text-left';
 const CELL_CLASS = 'whitespace-nowrap px-2 py-2 text-right text-[13px] tabular-nums first:text-left';
 
-const COLUMNS: { head: string; pick: (r: ExplodedTotals) => string }[] = [
+const COLUMNS: { head: string; pick: (r: ExplodedTotals, firstYear: boolean) => string }[] = [
   { head: 'Lordo', pick: (r) => n2(r.gross) },
   { head: 'INPS', pick: (r) => n2(r.inps) },
   { head: 'Cassa e altre', pick: (r) => dash(r.fundsAndOther) },
   { head: 'IRPEF lorda', pick: (r) => n2(r.grossTax) },
   { head: 'Detrazioni', pick: (r) => n2(r.deductions) },
   { head: 'IRPEF', pick: (r) => n2(r.netTax) },
-  { head: 'Addizionali', pick: (r) => dash(r.surtaxes) },
+  // D-BP37: in the first year of work nothing is withheld, and the cell says why instead of a bare dash.
+  { head: 'Addizionali', pick: (r, firstYear) => (firstYear && r.surtaxes === 0 ? 'primo anno' : dash(r.surtaxes)) },
   { head: 'Una tantum', pick: (r) => dash(r.oneOff) },
   { head: 'Netto', pick: (r) => n2(r.net) },
   { head: 'Fuori busta', pick: (r) => dash(r.offPayslip) },
@@ -36,6 +37,8 @@ interface ExplodedTableProps {
   rows: readonly ExplodedRow[];
   totals: ExplodedTotals;
   onOpen(row: ExplodedRow): void;
+  /** The residence of the year says it is the first year of work (D-BP37). */
+  firstYearOfWork?: boolean;
 }
 
 /**
@@ -44,7 +47,7 @@ interface ExplodedTableProps {
  */
 const phoneWithheld = (r: ExplodedTotals) => Math.round((r.gross - r.collected + r.offPayslip) * 100) / 100;
 
-export function ExplodedTable({ rows, totals, onOpen }: ExplodedTableProps) {
+export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false }: ExplodedTableProps) {
   return (
     <>
       <div className="mt-3 hidden overflow-x-auto md:block" data-testid="esploso-wide">
@@ -77,7 +80,7 @@ export function ExplodedTable({ rows, totals, onOpen }: ExplodedTableProps) {
                 </th>
                 {COLUMNS.map((c) => (
                   <td key={c.head} className={cn(CELL_CLASS, c.head === 'Netto' && 'font-semibold')}>
-                    {c.pick(row)}
+                    {c.pick(row, firstYearOfWork)}
                   </td>
                 ))}
               </tr>
@@ -88,7 +91,7 @@ export function ExplodedTable({ rows, totals, onOpen }: ExplodedTableProps) {
               </th>
               {COLUMNS.map((c) => (
                 <td key={c.head} className={CELL_CLASS}>
-                  {c.pick(totals)}
+                  {c.pick(totals, firstYearOfWork)}
                 </td>
               ))}
             </tr>

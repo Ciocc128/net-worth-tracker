@@ -247,10 +247,43 @@ export interface PayslipSettings {
   expectedLines?: Record<string /* employerId */, { code: string; months?: number[] }[]>; // RF-27
 }
 
-export interface ResidenceYear {
+/** The rates typed by hand for a municipality outside the dataset («Altro comune»), and the shape saved before BP14. */
+export interface ManualResidence {
   region: string;
-  municipality: string; // free text, D-BP16
+  municipality: string; // free text
   regionalBrackets: { upTo: number | null; rate: number }[]; // progressive, rate in %
   municipalRate: number; // %
-  municipalExemptionThreshold?: number; // € — below it nothing is due
+  municipalExemptionThreshold?: number; // € — at or below it nothing is due; above it, due on the whole income
+}
+
+/**
+ * The residence at 1 January of a year (D-BP36, D-BP37; doc/buste-paga/README.md § 16.4 R7). A dataset municipality is saved
+ * as a REFERENCE (its cadastral code, `{ preset: 'L219' }`), so it follows the dataset's updates; another one as the rates the
+ * user typed. A document saved before BP14 has the bare `ManualResidence` shape and is read as `{ manual }`
+ * (`resolveResidence`): no migration. `firstYearOfWork`: in that year no surtax and no advance is withheld (nothing was due
+ * the year before), and the page says so instead of a bare zero.
+ */
+export type ResidenceYear =
+  | { preset: string; firstYearOfWork?: boolean }
+  | { manual: ManualResidence; firstYearOfWork?: boolean }
+  | (ManualResidence & { firstYearOfWork?: boolean });
+
+/** Status of a dataset row: read on the official source for that year, carried from an earlier year, or not yet read. */
+export type SurtaxDataStatus = 'verified' | 'presumed' | 'toVerify';
+
+/** A typed regional rule that replaces or corrects the progressive brackets (§ 16.4 R7). */
+export type RegionalSpecialRule =
+  /** Income ≤ `upTo`: `rate` % on the whole income instead of the brackets (Lazio: 1,73% up to 28.000 €). */
+  | { kind: 'flatBelow'; upTo: number; rate: number }
+  /** `from` < income ≤ `to`: `amount` € off the regional surtax of the year (Lazio: 60 € between 28.001 and 30.000 €). */
+  | { kind: 'deduction'; from: number; to: number; amount: number };
+
+/** The rates the engine reads, whatever their origin. */
+export interface SurtaxRates {
+  regionalBrackets: { upTo: number | null; rate: number }[];
+  regionalRules?: RegionalSpecialRule[];
+  /** A single municipal rate in %, or progressive `municipalBrackets`: one of the two. */
+  municipalRate?: number;
+  municipalBrackets?: { upTo: number | null; rate: number }[];
+  municipalExemptionThreshold?: number;
 }
