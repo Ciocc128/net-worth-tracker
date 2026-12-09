@@ -23,6 +23,9 @@ import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/paysli
 import { guarded } from '@/lib/utils/guarded';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
 import { PayslipReprocessPanel } from './PayslipReprocessPanel';
+import { EquityPlanPanel } from './EquityPlanPanel';
+import { hasEquityPlan } from '@/lib/payslips/summary/equityPlan';
+import type { OffPayslipEntry } from '@/types/payslip';
 
 interface PayslipDetailDialogProps {
   open: boolean;
@@ -160,6 +163,18 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
     }, () => setBusy(false));
   };
 
+  // D-BP30: the refund is written on its own (a whole field), never through «Modifica»: no `manualEdits`, no checks rerun.
+  const saveOffPayslip = async (next: OffPayslipEntry[]) => {
+    setError(null);
+    await guarded(async () => {
+      await updateMutation.mutateAsync({ id: base.id, patch: { offPayslip: next } });
+      toast.success(next.length > 0 ? 'Rimborso salvato' : 'Rimborso tolto');
+    }, (e) => {
+      console.error('Error saving off-payslip entry:', e);
+      setError(describeWriteError(e));
+    });
+  };
+
   const remove = async () => {
     await guarded(async () => {
       await deleteMutation.mutateAsync(base.id);
@@ -255,6 +270,10 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
           setEdited((d) => classifyCode(d ?? base, code, category, PAYSLIP_CATEGORIES[category].oneOff) as Payslip);
         }}
       />
+      )}
+      {!editing && !reprocess && hasEquityPlan(base) && (
+        // Keyed on the payslip and its saved refund, so a save or a switch of payslip re-reads the fields.
+        <EquityPlanPanel key={`${base.id}:${JSON.stringify(base.offPayslip ?? [])}`} payslip={base} disabled={isDemo} onSave={saveOffPayslip} />
       )}
     </ResponsiveModal>
   );

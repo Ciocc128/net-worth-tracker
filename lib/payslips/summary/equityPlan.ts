@@ -87,3 +87,19 @@ export function sumEquityPlans(list: readonly Payslip[]): EquityPlanCents {
     zero,
   );
 }
+
+/**
+ * The payslip's `offPayslip` with the Sell to Cover refund replaced (or removed with an amount of 0 or none). Other kinds,
+ * when there are any, stay as they are. Returns `[]` rather than undefined so that the write clears a removed refund.
+ */
+export function withSellToCoverRefund(
+  current: readonly OffPayslipEntry[] | undefined,
+  refund: { amount: number | null; date?: string; soldSharesOutsideAssigned?: boolean },
+): OffPayslipEntry[] {
+  const others = (current ?? []).filter((e) => e.kind !== 'sellToCoverRefund');
+  if (refund.amount === null || toCents(refund.amount) === 0) return others;
+  const entry: OffPayslipEntry = { kind: 'sellToCoverRefund', amount: toCents(refund.amount) / 100 };
+  if (refund.date) entry.date = refund.date;
+  if (refund.soldSharesOutsideAssigned) entry.soldSharesOutsideAssigned = true;
+  return [...others, entry];
+}
