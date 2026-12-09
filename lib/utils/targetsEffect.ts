@@ -14,10 +14,27 @@ import {
   applyRebalanceBand,
   ASSET_CLASS_LABELS,
   buildRebalancePlan,
+  type AllocatableHolding,
   type AllocationAction,
   type RebalanceBand,
+  type RebalanceMethod,
 } from '@/lib/utils/allocationUtils';
 import type { TargetProblem } from '@/lib/utils/allocationTargetValidation';
+import { summarizeUntargeted, type UntargetedWealth } from '@/lib/utils/allocazioneSummary';
+
+/**
+ * The targets Bilanciamento would read: a class at 0% (and not a fixed-euro cash reserve) is a class the
+ * targets do not NAME, so it is left out of the comparison — its wealth is «senza target» (AR5), neither
+ * sold nor bought. `composeTargets` writes all the classes, 0% ones included, hence the draft is read here.
+ */
+export function omitUntargetedClasses(targets: AssetAllocationTarget): AssetAllocationTarget {
+  const named: AssetAllocationTarget = {};
+  for (const [assetClass, target] of Object.entries(targets)) {
+    const keepsReserve = assetClass === 'cash' && target.useFixedAmount && (target.fixedAmount ?? 0) > 0;
+    if ((target.targetPercentage ?? 0) > 0 || keepsReserve) named[assetClass as AssetClass] = target;
+  }
+  return named;
+}
 
 /** A model class this many points (or more) away from the draft's target is a gap worth a line. */
 export const MODEL_GAP_PP = 1;
@@ -46,6 +63,10 @@ export interface TargetsEffect {
   /** Σ of the VENDI amounts. */
   sold: number;
   modelGaps: TargetsEffectModelGap[];
+  /** The saved rule's method: with `contributionsOnly` nothing is sold (`sold` is 0) and `bought` is what the new money would buy. */
+  method: RebalanceMethod;
+  /** Wealth in classes the draft gives no target to (AR5's reading, as Bilanciamento says it); `null` under 0,5% or with leverage. */
+  untargeted: UntargetedWealth | null;
 }
 
 export type TargetsEffectResult = TargetsEffect | { problem: TargetProblem };
@@ -63,6 +84,10 @@ export interface BuildTargetsEffectInput {
   compare: (assets: Asset[], targets: AssetAllocationTarget) => AllocationResult;
   /** What can actually be sold per class (`sumTradableByClass`); absent = everything. */
   tradableByClass?: Record<string, number> | null;
+  /** The draft's rule method; absent = `trade`. */
+  method?: RebalanceMethod;
+  /** The in-allocation positions (`buildHoldings`), for the «senza target» figure; absent = no figure. */
+  holdings?: AllocatableHolding[];
   /** The draft's problem (`findSliceTargetProblem`): the effect is computed only on a valid draft. */
   problem?: TargetProblem | null;
 }
@@ -82,20 +107,25 @@ export function modelWeightByClass(model: Pick<ModelPortfolio, 'weights'>, asset
 export function buildTargetsEffect(input: BuildTargetsEffectInput): TargetsEffectResult {
   if (input.problem) return { problem: input.problem };
 
-  const banded = applyRebalanceBand(input.compare(input.inAllocation, input.draftTargets), input.band);
+  const method = input.method ?? 'trade';
+  const banded = applyRebalanceBand(input.compare(input.inAllocation, omitUntargetedClasses(input.draftTargets)), input.band);
   const moves = buildRebalancePlan(banded.byAssetClass, input.tradableByClass ?? null);
   const moveOf = new Map(moves.map((move) => [move.assetClass, move]));
 
+  // «Solo nuovi versamenti»: nothing is sold, so a class over target reads OK and only the purchases remain.
   const rows: TargetsEffectRow[] = Object.entries(banded.byAssetClass)
     .filter(([, data]) => data.currentPercentage > 0 || data.targetPercentage > 0)
-    .map(([assetClass, data]) => ({
-      assetClass,
-      label: ASSET_CLASS_LABELS[assetClass] ?? assetClass,
-      currentPct: data.currentPercentage,
-      targetPct: data.targetPercentage,
-      action: data.action,
-      amount: moveOf.get(assetClass)?.amount ?? 0,
-    }))
+    .map(([assetClass, data]) => {
+      const noSale = method === 'contributionsOnly' && data.action === 'VENDI';
+      return {
+        assetClass,
+        label: ASSET_CLASS_LABELS[assetClass] ?? assetClass,
+        currentPct: data.currentPercentage,
+        targetPct: data.targetPercentage,
+        action: noSale ? ('OK' as const) : data.action,
+        amount: noSale ? 0 : (moveOf.get(assetClass)?.amount ?? 0),
+      };
+    })
     .sort((a, b) => b.amount - a.amount || b.targetPct - a.targetPct);
 
   const bought = rows.filter((row) => row.action === 'COMPRA').reduce((sum, row) => sum + row.amount, 0);
@@ -113,5 +143,9 @@ export function buildTargetsEffect(input: BuildTargetsEffectInput): TargetsEffec
     modelGaps.sort((a, b) => Math.abs(b.modelPct - b.targetPct) - Math.abs(a.modelPct - a.targetPct));
   }
 
-  return { rows, bought, sold, modelGaps };
+  const untargeted = input.holdings
+    ? summarizeUntargeted(input.holdings, banded.byAssetClass, banded.marketValue, { leverageInPlay: banded.hasLeveragedExposure })
+    : null;
+
+  return { rows, bought, sold, modelGaps, method, untargeted };
 }
