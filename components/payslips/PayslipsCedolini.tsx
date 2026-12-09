@@ -42,7 +42,7 @@ const SECTIONS: readonly SectionSpec[] = [
   { id: 'bustepaga-cumulati', eyebrow: 'Cumulati' },
   { id: 'bustepaga-aliquote', eyebrow: 'Aliquote' },
   { id: 'bustepaga-netto', eyebrow: 'Netto mese per mese' },
-  { id: 'bustepaga-benefit', eyebrow: 'Benefit fuori busta' },
+  { id: 'bustepaga-benefit', eyebrow: 'Benefit dell’azienda' },
   { id: 'bustepaga-straordinari', eyebrow: 'Straordinari' },
   { id: 'bustepaga-ral', eyebrow: 'La RAL negli anni' },
 ];
@@ -86,7 +86,7 @@ export function PayslipsCedolini() {
   const alwaysView = useMemo(() => (year === undefined ? null : buildCumulative(payslips, year, 'always')), [payslips, year]);
   const rates = useMemo(() => (year === undefined ? null : buildRates(payslips, year, fiscal)), [payslips, year, fiscal]);
   const netMonths = useMemo(() => (year === undefined ? [] : buildNetByMonth(payslips, year)), [payslips, year]);
-  const benefits = useMemo(() => (year === undefined ? null : buildBenefits(payslips, year)), [payslips, year]);
+  const benefits = useMemo(() => (year === undefined ? null : buildBenefits(payslips, year, december)), [payslips, year, december]);
   const overtime = useMemo(() => (year === undefined ? [] : buildOvertime(payslips, year)), [payslips, year]);
   const { data: hicp } = useHicpItaly(years.length > 1);
   const ral = useMemo(() => buildRalByYear(payslips, settings ?? undefined, hicp), [payslips, settings, hicp]);

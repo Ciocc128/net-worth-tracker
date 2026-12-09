@@ -7,13 +7,18 @@
  *   2. the equity plan (assigned = taxable + exempt) → its taxes + cash (the Sell to Cover refund) + shares kept;
  *   3. the Sell to Cover refund as a source of its own, only when the sold shares are NOT inside the assigned value (PA10,
  *      D-BP32), or for the part of a refund that exceeds assigned − taxes (a typing error the dialog points out);
- *   4. what the employer put beside the payslip (pension fund, health fund, meal vouchers).
+ *   4. what the employer put beside the payslip (§ 16.4 R4, D-BP33): pension fund, health fund, meal vouchers, the taxable
+ *      policy premiums (`taxableBenefit`, figurative: 4PA0 on Intesa) and the TFR accrued in the month («stipendio
+ *      differito»). The plan's net value is a benefit too, but here it is already source 2: never counted twice.
  * Every branch of source 1 is derived from the Esploso's own columns (`explodePayslip`), and the two that cannot be read
  * directly are split out of one residual, so nothing can drift:
  *   gross = (collected − refund + plan taxes) + IRPEF + surtaxes + INPS + health fund (yours) + other deductions.
  *
  * «Con dicembre (stima)» adds December from the engine (§ 9.5): salary and the thirteenth, INPS on both, the funds of the
  * last month, the IRPEF of December with the settlement (`estimate.december`) and the surtax installments of the last payslip.
+ * The employer's pension contribution and the TFR grow on the thirteenth too (R4): each is the rate observed on the last
+ * payslip (`pensionFund.employer / pensionFund.taxable`, `tfr.month / tfr.taxable`) × (salary + thirteenth); a payslip
+ * without the base keeps the last month's figure. Health fund and meal vouchers are the last month's; no policy premium.
  * The net of December is the RESIDUAL of those, in cents, so the sum holds; it differs from `estimate.decemberNet` by at most
  * a cent of rounding. December has no plan.
  */
@@ -39,7 +44,9 @@ export type FlowBranchId =
   | 'refundCash'
   | 'mealVouchers'
   | 'pensionEmployer'
-  | 'healthEmployer';
+  | 'healthEmployer'
+  | 'policyPremiums'
+  | 'tfr';
 
 export type FlowKind = 'in' | 'shares' | 'tax' | 'contribution' | 'benefit';
 
@@ -82,7 +89,7 @@ const BRANCHES: Record<FlowBranchId, { label: string; kind: FlowKind; source: Fl
   irpef: { label: 'IRPEF', kind: 'tax', source: 'salary' },
   surtaxes: { label: 'Addizionali', kind: 'tax', source: 'salary' },
   inps: { label: 'Contributi INPS', kind: 'contribution', source: 'salary' },
-  healthYours: { label: 'Cassa sanitaria (tua quota)', kind: 'contribution', source: 'salary' },
+  healthYours: { label: 'Fondo sanitario integrativo – tua quota', kind: 'contribution', source: 'salary' },
   otherDeductions: { label: 'Altre trattenute', kind: 'contribution', source: 'salary' },
   planTaxes: { label: 'Imposte del piano', kind: 'tax', source: 'plan' },
   planCash: { label: 'Contanti dal Sell to Cover', kind: 'in', source: 'plan' },
@@ -90,7 +97,9 @@ const BRANCHES: Record<FlowBranchId, { label: string; kind: FlowKind; source: Fl
   refundCash: { label: 'Rimborso Sell to Cover', kind: 'in', source: 'refund' },
   mealVouchers: { label: 'Buoni pasto', kind: 'benefit', source: 'benefits' },
   pensionEmployer: { label: 'Fondo pensione (azienda)', kind: 'benefit', source: 'benefits' },
-  healthEmployer: { label: 'Cassa sanitaria (azienda)', kind: 'benefit', source: 'benefits' },
+  healthEmployer: { label: 'Fondo sanitario integrativo – quota azienda', kind: 'benefit', source: 'benefits' },
+  policyPremiums: { label: 'Premi polizza', kind: 'benefit', source: 'benefits' },
+  tfr: { label: 'TFR maturato', kind: 'benefit', source: 'benefits' },
 };
 
 const SOURCES: Record<FlowSourceId, { label: string; note: string }> = {
@@ -109,6 +118,26 @@ export function mealVouchersCents(p: Payslip): number {
 
 const employerFundCents = (p: Payslip) => toCents(p.pensionFund?.employer ?? 0);
 const employerHealthCents = (p: Payslip) => toCents(p.healthFund?.employer ?? 0);
+const tfrCents = (p: Payslip) => toCents(p.tfr?.month ?? 0);
+
+/** Taxable policy premiums paid by the employer (`taxableBenefit`, figurative column: never inside the gross). */
+export function policyPremiumsCents(p: Payslip): number {
+  return p.lines
+    .filter((l) => l.category === 'taxableBenefit' && l.column === 'figurative' && l.amount !== undefined)
+    .reduce((s, l) => s + toCents(l.amount ?? 0), 0);
+}
+
+/**
+ * A figure of the last payslip carried onto December's base (salary + thirteenth) at the rate observed on that payslip:
+ * `amount / base × decemberBase`. Without a base to observe the rate on, the last month's amount as it is.
+ */
+function onDecemberBase(amount: number | undefined, base: number | undefined, decemberBaseCents: number): number {
+  const a = toCents(amount ?? 0);
+  const b = toCents(base ?? 0);
+  if (a === 0) return 0;
+  if (b <= 0) return a;
+  return Math.round((a * decemberBaseCents) / b);
+}
 
 /** One payslip's branches in cents. The residual of the funds is split without ever going below zero. */
 function flowOfPayslip(p: Payslip) {
@@ -136,6 +165,8 @@ function flowOfPayslip(p: Payslip) {
     mealVouchers: mealVouchersCents(p),
     pensionEmployer: employerFundCents(p),
     healthEmployer: employerHealthCents(p),
+    policyPremiums: policyPremiumsCents(p),
+    tfr: tfrCents(p),
   };
 }
 
@@ -156,6 +187,8 @@ const ZERO: Cents = {
   mealVouchers: 0,
   pensionEmployer: 0,
   healthEmployer: 0,
+  policyPremiums: 0,
+  tfr: 0,
 };
 
 const add = (a: Cents, b: Cents): Cents => Object.fromEntries((Object.keys(a) as (keyof Cents)[]).map((k) => [k, a[k] + b[k]])) as Cents;
@@ -182,8 +215,9 @@ export function estimatedDecemberFlow(last: Payslip, estimate: SettlementEstimat
     healthYours,
     otherDeductions: funds - healthYours,
     mealVouchers: mealVouchersCents(last),
-    pensionEmployer: employerFundCents(last),
+    pensionEmployer: onDecemberBase(last.pensionFund?.employer, last.pensionFund?.taxable, gross),
     healthEmployer: employerHealthCents(last),
+    tfr: onDecemberBase(last.tfr?.month, last.tfr?.taxable, gross),
   };
 }
 
@@ -208,6 +242,8 @@ const ORDER: FlowBranchId[] = [
   'mealVouchers',
   'pensionEmployer',
   'healthEmployer',
+  'policyPremiums',
+  'tfr',
 ];
 
 export function buildGrossFlow(payslips: readonly Payslip[], year: number, december?: December): GrossFlow {
@@ -234,7 +270,8 @@ export function buildGrossFlow(payslips: readonly Payslip[], year: number, decem
       share: base > 0 ? (cents / base) * 100 : null,
     };
   }).filter((b) => {
-    if (b.source === 'benefits') return true;
+    // The three benefits of D-BP22 always show; the policy premiums and the TFR only when there are any.
+    if (b.source === 'benefits') return b.id === 'policyPremiums' || b.id === 'tfr' ? toCents(b.amount) !== 0 : true;
     if (b.id === 'salaryNet') return true;
     if (b.source === 'plan') return hasPlan && (b.id !== 'planCash' || toCents(b.amount) !== 0);
     return toCents(b.amount) !== 0;

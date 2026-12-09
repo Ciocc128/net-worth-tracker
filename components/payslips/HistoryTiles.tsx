@@ -12,7 +12,7 @@ import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { eur, periodLabel } from '@/lib/payslips/payslipNarrative';
 import type { CascadeStep, Benefits, CumulativeView, NetMonth, OvertimeMonth, Rates, RalYear } from '@/lib/payslips/summary/history';
-import { monthName } from '@/lib/payslips/summary/history';
+import { describeHealthEmployerFrom, monthName } from '@/lib/payslips/summary/history';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number) => nf.format(n);
@@ -233,16 +233,38 @@ export function NetByMonthTile({ months, collapse }: WithCollapse & { months: Ne
 // ─────────────────────────────── Benefit ───────────────────────────────
 
 export function BenefitsTile({ benefits, collapse }: WithCollapse & { benefits: Benefits }) {
+  const healthFrom = describeHealthEmployerFrom(benefits.healthEmployerFrom);
+  const healthNote = [
+    healthFrom,
+    benefits.healthEmployeePercent !== null ? `tua quota ${benefits.healthEmployeePercent.toFixed(2).replace('.', ',')}% della retribuzione` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const dec = benefits.withDecember;
   return (
-    <Tile eyebrow="Benefit fuori busta" aside="dell’azienda" asideWhenClosed={eur(benefits.total)} collapse={collapse}>
+    <Tile eyebrow="Benefit dell’azienda" asideWhenClosed={eur(benefits.total)} collapse={collapse}>
       <Row label="Fondo pensione (azienda)" value={n2(benefits.pensionEmployer)} />
-      <Row label="Cassa sanitaria (azienda)" value={n2(benefits.healthEmployer)} />
+      <Row label="Fondo sanitario integrativo – quota azienda" value={n2(benefits.healthEmployer)} />
+      {healthNote && <p className="-mt-0.5 pb-1 pl-3 text-[12px] text-muted-foreground">{healthNote}</p>}
       <Row label={`Buoni pasto${benefits.mealDetail ? `, ${benefits.mealDetail}` : ''}`} value={n2(benefits.mealVouchers)} />
+      {benefits.policyPremiums !== 0 && <Row label="Premi polizza" value={n2(benefits.policyPremiums)} />}
+      {benefits.tfr !== 0 && <Row label="TFR maturato · stipendio differito" value={n2(benefits.tfr)} />}
+      {benefits.planNet !== 0 && <Row label="Piano azionario, al netto delle imposte" value={n2(benefits.planNet)} />}
+      <div className="mt-1 flex justify-between gap-3 border-t border-border pt-2 text-[13.5px]">
+        <span>Benefit</span>
+        <span className="tabular-nums">{n2(benefits.total)}</span>
+      </div>
+      <Row label="Netto dello stipendio" value={n2(benefits.salaryNet)} />
       <div className="mt-1 flex justify-between gap-3 border-t border-border pt-2 text-[14px] font-semibold">
         <span>Retribuzione totale</span>
         <span className="tabular-nums">{n2(benefits.totalCompensation)}</span>
       </div>
-      <p className="mt-1 text-[12px] text-muted-foreground">Netto incassato dell’anno più i benefit.</p>
+      <p className="mt-1 text-[12px] text-muted-foreground">Netto dello stipendio più i benefit.</p>
+      {dec && (
+        <p className="mt-1 text-[12px] text-muted-foreground">
+          Con dicembre (stima), tredicesima compresa: benefit {eur(dec.total)}, retribuzione totale {eur(dec.totalCompensation)}.
+        </p>
+      )}
     </Tile>
   );
 }

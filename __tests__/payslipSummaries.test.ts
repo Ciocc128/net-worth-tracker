@@ -20,6 +20,7 @@ import { buildFiscalStrip, buildFiscalVerdict, buildFiscalYear, describeIncomeGa
 import { benefitBranches, buildGrossFlow, payslipBranches, sourceBranches, type December } from '@/lib/payslips/summary/grossFlow';
 import {
   buildBenefits,
+  describeHealthEmployerFrom,
   buildCascade,
   buildCumulative,
   buildNetByMonth,
@@ -88,14 +89,16 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     expect(by('otherDeductions')).toBe(10); // the pension fund's 4CD6 of April
   });
 
-  it('the employer’s benefits are a separate source and not part of the sum', () => {
+  it('the employer’s benefits are a separate source and not part of the sum, the TFR among them (R4)', () => {
     const benefits = benefitBranches(flow);
+    // TFR: 9 × round(2.500,00 / 13,5) = 9 × 185,19 = 1.666,71. No policy premium in the scenarios: no branch.
     expect(benefits.map((b) => [b.id, b.amount])).toEqual([
       ['mealVouchers', 1305],
       ['pensionEmployer', 1000],
       ['healthEmployer', 675],
+      ['tfr', 1666.71],
     ]);
-    expect(flow.benefitsTotal).toBe(2980);
+    expect(flow.benefitsTotal).toBe(4646.71);
     expect(benefits.every((b) => b.share === null)).toBe(true);
   });
 
@@ -109,7 +112,7 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     expect(flow.sources.map((s) => [s.id, s.amount])).toEqual([
       ['salary', 22500],
       ['plan', 5500],
-      ['benefits', 2980],
+      ['benefits', 4646.71],
     ]);
     expect(sourceBranches(flow, 'plan').map((b) => [b.id, b.amount])).toEqual([
       ['planTaxes', 2500],
@@ -133,6 +136,38 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     // Net of December from the branches = the whole-year net minus the nine months' = engine's decemberNet.
     const decemberNet = withDec.branches.find((b) => b.id === 'salaryNet')!.amount - 16333.51;
     expect(decemberNet).toBeCloseTo(model.estimate.decemberNet, 1);
+  });
+
+  it('with the estimated December the fund and the TFR grow on the thirteenth at the rates of the last payslip (R4)', () => {
+    const all = slips();
+    const model = buildFiscalYear(all, 2026, settings(true));
+    if (model.status !== 'ok' || !model.estimate) throw new Error('expected an estimate');
+    const december: December = { last: all[all.length - 1], estimate: model.estimate, inpsRate: model.projection.inpsRate, monthlySalary: model.projection.monthlySalary };
+    const withDec = buildGrossFlow(all, 2026, december);
+    const by = (id: string) => withDec.branches.find((b) => b.id === id)!.amount;
+    // December's base = 2.500,00 + 2.083,33 = 4.583,33. Fund: 125,00 / 2.500,00 = 5% → 229,17 (229,1665).
+    expect(by('pensionEmployer')).toBeCloseTo(1000 + 229.17, 2);
+    // TFR: 185,19 / 2.500,00 × 4.583,33 = 339,514… → 339,51.
+    expect(by('tfr')).toBeCloseTo(1666.71 + 339.51, 2);
+    // Health fund and meal vouchers: the last month's, 75,00 and 145,00.
+    expect(by('healthEmployer')).toBeCloseTo(675 + 75, 2);
+    expect(by('mealVouchers')).toBeCloseTo(1305 + 145, 2);
+  });
+
+  it('the policy premiums (taxableBenefit, figurative) are a benefit; 4CLT (healthFund) never is (PA9)', () => {
+    const all = slips();
+    const withPremium = all.map((p) =>
+      p.period === '2026-05'
+        ? { ...p, lines: [...p.lines, { code: '4PA0', description: 'Premio polizza', category: 'taxableBenefit' as const, oneOff: false, amount: 120, column: 'figurative' as const }] }
+        : p,
+    );
+    const f = buildGrossFlow(withPremium, 2026);
+    expect(f.branches.find((b) => b.id === 'policyPremiums')!.amount).toBe(120);
+    expect(f.benefitsTotal).toBe(4766.71);
+    // The salary's branches do not move: the premium is figurative, never in the gross.
+    expect(f.gross).toBe(22500);
+    // March carries 4CLT −100,00 as a healthFund line: the health fund's employer share stays 675,00.
+    expect(f.branches.find((b) => b.id === 'healthEmployer')!.amount).toBe(675);
   });
 });
 
@@ -299,14 +334,51 @@ describe('buildRates (D-BP25), buildBenefits, buildOvertime', () => {
     expect(rates.netOverGross).toBeCloseTo(72.593, 2);
   });
 
-  it('benefits: 1.000,00 + 675,00 + 1.305,00 = 2.980,00; total compensation = net 13.833,51 + 2.980,00', () => {
+  it('benefits (R4): 1.000,00 + 675,00 + 1.305,00 + TFR 1.666,71 + plan 3.000,00 = 7.646,71; total = salary net 16.333,51 + 7.646,71', () => {
     const b = buildBenefits(slips(), 2026)!;
     expect(b.pensionEmployer).toBe(1000);
     expect(b.healthEmployer).toBe(675);
     expect(b.mealVouchers).toBe(1305);
     expect(b.mealDetail).toBe('135 × 8,00 + 45 × 5,00'); // 9 months × 15 tickets at 8 and × 5 at 5
-    expect(b.total).toBe(2980);
-    expect(b.totalCompensation).toBe(16813.51);
+    expect(b.policyPremiums).toBe(0);
+    expect(b.tfr).toBe(1666.71); // 9 × 185,19
+    expect(b.planNet).toBe(3000); // assigned 5.500,00 − taxes 2.500,00, no refund typed
+    expect(b.total).toBe(7646.71);
+    // The salary's net: collected 13.833,51 + the plan's taxes 2.500,00 (R2), never the collected alone.
+    expect(b.salaryNet).toBe(16333.51);
+    expect(b.totalCompensation).toBe(23980.22);
+    expect(b.withDecember).toBeNull();
+    // The health fund's employer share comes from April (150,00, two months) and the seven months after it.
+    expect(b.healthEmployerFrom[0]).toEqual({ period: '2026-04', amount: 150 });
+    expect(b.healthEmployerFrom).toHaveLength(8);
+    expect(describeHealthEmployerFrom(b.healthEmployerFrom)).toBe('da 8 cedolini, da aprile a novembre');
+    expect(describeHealthEmployerFrom(b.healthEmployerFrom.slice(0, 1))).toBe('dal cedolino di aprile');
+    expect(describeHealthEmployerFrom(b.healthEmployerFrom.slice(0, 2))).toBe('dai cedolini di aprile e maggio');
+    expect(b.healthEmployeePercent).toBeNull();
+  });
+
+  it('a refund typed on July moves from the shares to the cash: the plan\'s net value and the total do not change', () => {
+    const all = slips().map((p) => (p.period === '2026-07' ? { ...p, offPayslip: [{ kind: 'sellToCoverRefund' as const, amount: 2400 }] } : p));
+    const b = buildBenefits(all, 2026)!;
+    expect(b.planNet).toBe(3000); // cash 2.400,00 + shares kept 600,00
+    expect(b.salaryNet).toBe(16333.51); // the refund is the plan's, not the salary's
+    expect(b.totalCompensation).toBe(23980.22);
+  });
+
+  it('with the estimated December: + fund 229,17 + health 75,00 + vouchers 145,00 + TFR 339,51, and December\'s net', () => {
+    const all = slips();
+    const model = buildFiscalYear(all, 2026, settings(true));
+    if (model.status !== 'ok' || !model.estimate) throw new Error('expected an estimate');
+    const december: December = { last: all[all.length - 1], estimate: model.estimate, inpsRate: model.projection.inpsRate, monthlySalary: model.projection.monthlySalary };
+    const b = buildBenefits(all, 2026, december)!;
+    // 7.646,71 + 229,17 + 75,00 + 145,00 + 339,51 = 8.435,39.
+    expect(b.withDecember!.total).toBe(8435.39);
+    // The total compensation is the Sankey's salary net with December + the benefits with December.
+    const flow = buildGrossFlow(all, 2026, december);
+    const salaryNet = flow.branches.find((x) => x.id === 'salaryNet')!.amount;
+    expect(b.withDecember!.totalCompensation).toBeCloseTo(salaryNet + 8435.39, 2);
+    // The year-to-date figures do not move.
+    expect(b.total).toBe(7646.71);
   });
 
   it('overtime: only October, 2 hours in the bank worth 34,29', () => {
