@@ -18,6 +18,7 @@ import {
   applyTargetSource,
   cleanTargetsSlice,
   composeTargetsWrite,
+  omitUntargetedClasses,
   createTargetsDraft,
   isTargetsDirty,
   resolveFormulaSplit,
@@ -234,5 +235,25 @@ describe('revealTargetProblem — where «Salva i target» takes the reader', ()
     const consumed = targetsDraftReducer(focused, { type: 'focusConsumed' });
     expect(consumed.pendingFocus).toBeNull();
     expect(targetsDraftReducer(consumed, { type: 'focusConsumed' })).toBe(consumed);
+  });
+});
+
+describe('composeTargetsWrite — a class at 0% is not written (D-AR9)', () => {
+  it('writes only the named classes: Azioni 60 + Obbligazioni 40, no Immobili/Liquidità key', () => {
+    // 60 + 40 = 100; every other class sits at 0% with no sub-category rows: «senza target», not a target of 0.
+    const { slice } = loaded(null);
+    const result = composeTargetsWrite(slice);
+    if (!result.ok) throw new Error(`refused: ${result.problem.kind}`);
+    expect(Object.keys(result.write.targets).sort()).toEqual(['bonds', 'equity']);
+  });
+
+  it('keeps a 0% class that has sub-category rows enabled, and a fixed-euro cash reserve', () => {
+    const kept = omitUntargetedClasses({
+      equity: { targetPercentage: 100 },
+      crypto: { targetPercentage: 0, subCategoryConfig: { enabled: true, categories: ['Bitcoin'] } },
+      cash: { targetPercentage: 0, useFixedAmount: true, fixedAmount: 5_000 },
+      carry: { targetPercentage: 0, subCategoryConfig: { enabled: false, categories: [] } },
+    });
+    expect(Object.keys(kept).sort()).toEqual(['cash', 'crypto', 'equity']);
   });
 });

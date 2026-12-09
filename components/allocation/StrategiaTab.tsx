@@ -216,20 +216,24 @@ export function StrategiaTab({
     const { tradable, frozen } = partitionByAllocationRole(allAssets);
     return [...tradable, ...frozen];
   }, [allAssets]);
-  const tradableByClass = useMemo(() => sumTradableByClass(buildHoldings(inAllocation, calculateAssetValue)), [inAllocation]);
   const effectBand = useMemo(() => normalizeRebalanceRule(slice.rebalanceRule).band, [slice.rebalanceRule]);
+  const effectMethod = useMemo(() => normalizeRebalanceRule(slice.rebalanceRule).method, [slice.rebalanceRule]);
+  const effectHoldings = useMemo(() => buildHoldings(inAllocation, calculateAssetValue), [inAllocation]);
+  const tradableByClass = useMemo(() => sumTradableByClass(effectHoldings), [effectHoldings]);
   const effect = useMemo(
     () =>
       buildTargetsEffect({
         inAllocation,
         draftTargets,
         band: effectBand,
+        method: effectMethod,
+        holdings: effectHoldings,
         model,
         compare: compareAllocations,
         tradableByClass,
         problem: effectProblem,
       }),
-    [inAllocation, draftTargets, effectBand, model, tradableByClass, effectProblem],
+    [inAllocation, draftTargets, effectBand, effectMethod, effectHoldings, model, tradableByClass, effectProblem],
   );
   const effectRowAnswers = useMemo(() => ({ [STRATEGIA_EFFECT_SECTION_ID]: describeTargetsEffectAnswer('problem' in effect ? null : effect) }), [effect]);
   const classesWithTarget = TARGET_CLASS_ORDER.filter((assetClass) => (classes[assetClass]?.targetPercentage ?? 0) > 0).length;

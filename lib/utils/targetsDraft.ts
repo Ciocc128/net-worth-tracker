@@ -278,6 +278,21 @@ export function cleanTargetsSlice(slice: TargetsSlice): TargetsSlice {
   return changed ? { ...slice, classes } : slice;
 }
 
+/**
+ * The targets Bilanciamento would read: a class at 0% (and not a fixed-euro cash reserve) is a class the
+ * targets do not NAME, so it is left out of the comparison — its wealth is «senza target» (AR5), neither
+ * sold nor bought. «Salva i target» writes through this same function (D-AR9), so the document Bilanciamento reads
+ * after the save is the one the Effetto measured; a class with sub-category rows enabled is kept.
+ */
+export function omitUntargetedClasses(targets: AssetAllocationTarget): AssetAllocationTarget {
+  const named: AssetAllocationTarget = {};
+  for (const [assetClass, target] of Object.entries(targets)) {
+    const keepsReserve = assetClass === 'cash' && target.useFixedAmount && (target.fixedAmount ?? 0) > 0;
+    if ((target.targetPercentage ?? 0) > 0 || keepsReserve || target.subCategoryConfig?.enabled) named[assetClass as AssetClass] = target;
+  }
+  return named;
+}
+
 /** The targets map from the (cleaned) slice — both saved shapes, as the Impostazioni form wrote them. */
 export function composeTargets(slice: TargetsSlice): AssetAllocationTarget {
   const targets: AssetAllocationTarget = {};
@@ -334,7 +349,8 @@ export function composeTargetsWrite(slice: TargetsSlice, saved?: TargetsSlice): 
     ok: true,
     cleaned,
     write: {
-      targets: composeTargets(cleaned),
+      // A class at 0% is «senza target», not a target of 0: it is not written, so Bilanciamento reads what the Effetto showed (D-AR9).
+      targets: omitUntargetedClasses(composeTargets(cleaned)),
       // Stored explicitly so «A mano» survives a reload (derived from age + rate it could not be chosen).
       autoCalculateEquityBonds: cleaned.autoCalculate,
       goalDrivenAllocationEnabled: cleaned.goalDrivenAllocationEnabled,

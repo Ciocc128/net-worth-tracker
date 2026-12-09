@@ -1128,13 +1128,27 @@ function movedClauses(rows: TargetsEffectRow[]): NarrativeSegment[] {
 export function describeTargetsEffect(effect: TargetsEffect, band: RebalanceBand): Narrative {
   const sells = effect.rows.filter((row) => row.action === 'VENDI' && row.amount > 0.5);
   const buys = effect.rows.filter((row) => row.action === 'COMPRA' && row.amount > 0.5);
-  const head = [prose(`Con questi target, con la regola `), figure(describeBand(band)), prose(', Bilanciamento ')];
-  if (sells.length === 0 && buys.length === 0) return [...head, prose('non muoverebbe nulla.')];
+  const contributionsOnly = effect.method === 'contributionsOnly';
+  const head = [
+    prose(`Con questi target, con la regola `),
+    figure(describeBand(band)),
+    prose(contributionsOnly ? ' e solo nuovi versamenti, ' : ', Bilanciamento '),
+  ];
   const out: Narrative = [...head];
-  if (sells.length > 0) out.push(prose('venderebbe '), ...movedClauses(sells));
-  if (sells.length > 0 && buys.length > 0) out.push(prose(' e '));
-  if (buys.length > 0) out.push(prose('comprerebbe '), ...movedClauses(buys));
-  out.push(prose('.'));
+  if (sells.length === 0 && buys.length === 0) {
+    out.push(prose(contributionsOnly ? 'Bilanciamento non chiederebbe nuovi versamenti.' : 'non muoverebbe nulla.'));
+  } else if (contributionsOnly) {
+    out.push(prose('Bilanciamento userebbe i nuovi versamenti per comprare '), ...movedClauses(buys), prose(', senza vendere nulla.'));
+  } else {
+    if (sells.length > 0) out.push(prose('venderebbe '), ...movedClauses(sells));
+    if (sells.length > 0 && buys.length > 0) out.push(prose(' e '));
+    if (buys.length > 0) out.push(prose('comprerebbe '), ...movedClauses(buys));
+    out.push(prose('.'));
+  }
+  // The same clause Bilanciamento closes its plan with (AR5): wealth in classes the draft does not name stays where it is.
+  if (effect.untargeted) {
+    out.push(prose(' '), amount(effect.untargeted.value), prose(` restano in classi senza target${effect.untargeted.labels.length > 0 ? ` (${effect.untargeted.labels.join(', ')})` : ''}.`));
+  }
   return out;
 }
 

@@ -16,6 +16,8 @@ vi.mock('@/lib/firebase/config', () => ({ db: {}, auth: {} }));
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import { compareAllocations } from '@/lib/utils/allocationComparison';
 import { findSliceTargetProblem, sliceTargets, composeTargets } from '@/lib/utils/targetsDraft';
+import { buildHoldings } from '@/lib/utils/allocationUtils';
+import { calculateAssetValue } from '@/lib/services/assetService';
 import { buildTargetsEffect, modelWeightByClass } from '@/lib/utils/targetsEffect';
 import { describeModelGap, describeTargetsEffect, describeTargetsEffectAnswer, describeTargetsEffectProblem } from '@/lib/utils/allocazioneNarrative';
 import { DEFAULT_REBALANCE_RULE } from '@/lib/utils/allocationUtils';
@@ -113,5 +115,59 @@ describe('buildTargetsEffect', () => {
     let calls = 0;
     buildTargetsEffect({ inAllocation: ASSETS, draftTargets: targets(70, 30), band, model: null, compare: (a, t) => { calls += 1; return compareAllocations(a, t); } });
     expect(calls).toBe(1);
+  });
+
+  // Allineamento a Bilanciamento (fix post-AR6, D-AR9). Fixture del dossier § 5.4, cifre tonde: 200.000 € =
+  // Azioni 20.000 + Obbligazioni 10.000 + Immobili 120.000 + Liquidità 50.000, tutto negoziabile; la bozza scrive
+  // TUTTE le classi (Immobili e Liquidità allo 0%), com'è `composeTargets`; target 60/40.
+  describe('classi senza target e modo della regola', () => {
+    const WIDE = [asset('azioni', 'equity', 20_000), asset('obblig', 'bonds', 10_000), asset('casa', 'realestate', 120_000), asset('conto', 'cash', 50_000)];
+    const draft: AssetAllocationTarget = {
+      equity: { targetPercentage: 60 },
+      bonds: { targetPercentage: 40 },
+      realestate: { targetPercentage: 0 },
+      cash: { targetPercentage: 0 },
+    };
+    const wide = (method?: 'trade' | 'contributionsOnly') => {
+      const result = buildTargetsEffect({
+        inAllocation: WIDE,
+        draftTargets: draft,
+        band,
+        method,
+        holdings: buildHoldings(WIDE, calculateAssetValue),
+        model: null,
+        compare: compareAllocations,
+        tradableByClass: { equity: 20_000, bonds: 10_000, realestate: 120_000, cash: 50_000 },
+      });
+      if ('problem' in result) throw new Error('unexpected problem');
+      return result;
+    };
+
+    it('Immobili e Liquidità a 0% non si vendono: restano «senza target», come in Bilanciamento', () => {
+      const effect = wide();
+      // Azioni 10% contro 60 → compra (60% − 10%) × 200.000 = 100.000; Obbligazioni 5% contro 40 → 70.000.
+      expect(effect.sold).toBe(0);
+      expect(effect.bought).toBe(170_000);
+      expect(effect.rows.map((row) => row.assetClass).sort()).toEqual(['bonds', 'equity']);
+      // Senza target: 120.000 + 50.000 = 170.000 € = 85% di 200.000.
+      expect(effect.untargeted).toMatchObject({ value: 170_000, pct: 85 });
+      expect(narrativeToText(describeTargetsEffect(effect, band)).replace(/\u00a0/g, ' ')).toBe(
+        'Con questi target, con la regola 5/25, Bilanciamento comprerebbe 100.000 € di azioni e 70.000 € di obbligazioni. 170.000 € restano in classi senza target (Immobili, Liquidità).',
+      );
+    });
+
+    it('«solo nuovi versamenti»: nessuna vendita, solo gli acquisti', () => {
+      // 100.000 + 50.000 su 100.000: Azioni 70% → 50%, Obbligazioni 30% → 50% (fixture di base).
+      const effect = run(targets(50, 50));
+      expect(effect.sold).toBe(20_000);
+      const only = buildTargetsEffect({ inAllocation: ASSETS, draftTargets: targets(50, 50), band, method: 'contributionsOnly', model: null, compare: compareAllocations, tradableByClass: { equity: 70_000, bonds: 30_000 } });
+      if ('problem' in only) throw new Error('unexpected problem');
+      expect(only.sold).toBe(0);
+      expect(only.bought).toBe(20_000);
+      expect(only.rows.find((row) => row.assetClass === 'equity')).toMatchObject({ action: 'OK', amount: 0 });
+      expect(narrativeToText(describeTargetsEffect(only, band)).replace(/\u00a0/g, ' ')).toBe(
+        'Con questi target, con la regola 5/25 e solo nuovi versamenti, Bilanciamento userebbe i nuovi versamenti per comprare 20.000 € di obbligazioni, senza vendere nulla.',
+      );
+    });
   });
 });
