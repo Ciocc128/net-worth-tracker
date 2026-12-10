@@ -22,6 +22,7 @@ import { resolveTaxYear } from '../tax/params';
 import { projectAnnualIncome, sortPayslips, type IncomeProjection, type TaxPayslip } from '../tax/projection';
 import { actualDecemberSettlement, decemberComparison, estimateSettlement, type DecemberComparison, type SettlementEstimate } from '../tax/settlement';
 import { breakdownSettlement, type SettlementBreakdown } from '../tax/settlementBreakdown';
+import { surtaxesNextYearTotal } from './answers';
 import { estimateSurtaxes, resolveResidence, type ResolvedResidence, type SurtaxResult } from '../tax/surtaxes';
 
 export type CauseId = 'equityPlan' | 'deductions' | 'decemberAndThirteenth' | 'residual';
@@ -357,6 +358,52 @@ export function describeIncomeGap(model: FiscalYearModel): string | null {
   return gap < 0
     ? `Il sistema paghe sta sovrastimando il tuo reddito di circa ${x}: ricevi meno detrazioni, le recuperi a dicembre.`
     : `Il sistema paghe sta sottostimando il tuo reddito di circa ${x}: ricevi più detrazioni di quelle dovute, le restituisci a dicembre.`;
+}
+
+/**
+ * AF3 (D-BU8): the gap as a signed amount from the system's side, «+6.800 € di troppo» (it sees more income than the projection)
+ * or «−1.200 € di meno». Null without a gap worth saying (< 100 €) or without an implied income.
+ */
+export function describeIncomeScarto(model: FiscalYearModel): string | null {
+  if (model.status !== 'ok' || model.incomeGap === null || model.impliedNow === null || Math.abs(model.incomeGap) < 100) return null;
+  const amount = wholeEuro(Math.abs(round100(model.incomeGap)));
+  return model.incomeGap < 0 ? `+${amount} di troppo` : `−${amount} di meno`;
+}
+
+/**
+ * AF3: the sentence that ties the gap to the Conguaglio's row «Detrazioni recuperate» (the same figure the row prints).
+ * Null when the payroll system's income is unknown.
+ */
+export function describeIncomeBridge(model: FiscalYearModel): string | null {
+  if (model.status !== 'ok' || model.incomeGap === null || model.impliedNow === null) return null;
+  if (Math.abs(model.incomeGap) < 100) return 'Il sistema paghe e il tuo reddito proiettato coincidono: le detrazioni sono quelle giuste.';
+  const row = model.causes.find((c) => c.id === 'deductions');
+  const where = row ? `, ${formatFavour(row.favour)} nella riga Detrazioni recuperate` : '';
+  return model.incomeGap < 0
+    ? `Per questo ricevi meno detrazioni: le recuperi a dicembre${where}.`
+    : `Per questo ricevi più detrazioni di quelle dovute: le restituisci a dicembre${where}.`;
+}
+
+/** The five thresholds of the Reddito chart with the name of what happens there (AF3); the values are `model.thresholds`. */
+export function incomeThresholdLabels(params: Pick<TaxYearParams, 'employment'>): string[] {
+  return ['entra l’ulteriore', 'l’art. 13 cala più in fretta', 'l’ulteriore cala', `esce il +${params.employment.bonus.amount} €`, 'ulteriore a zero'];
+}
+
+/**
+ * AF5: the Addizionali tile's sentence, «Nel 2027 ti tratterranno 824,58 €: le addizionali del 2026 in 11 rate da gennaio e
+ * l’acconto comunale in 9 rate da marzo.» Null without a residence.
+ */
+export function describeSurtaxPlan(surtaxes: SurtaxResult, year: number): string | null {
+  if (surtaxes.status !== 'ok') return null;
+  const total = surtaxesNextYearTotal(surtaxes);
+  const monthOf = (period: string | undefined) => MONTH_NAMES[Number(period?.slice(5, 7)) - 1];
+  const parts: string[] = [];
+  const bal = surtaxes.balanceInstallments;
+  const adv = surtaxes.advanceInstallments;
+  if (bal.length > 0) parts.push(`le addizionali del ${year} in ${bal.length} ${bal.length === 1 ? 'rata' : 'rate'} da ${monthOf(bal[0].period)}`);
+  if (adv.length > 0) parts.push(`l’acconto comunale in ${adv.length} ${adv.length === 1 ? 'rata' : 'rate'} da ${monthOf(adv[0].period)}`);
+  if (parts.length === 0 || total === null) return `Nel ${year + 1} non ti trattengono addizionali.`;
+  return `Nel ${year + 1} ti tratterranno ${eur(total)}: ${parts.join(' e ')}.`;
 }
 
 export const actualDecemberOf = (slips: readonly Payslip[]) =>

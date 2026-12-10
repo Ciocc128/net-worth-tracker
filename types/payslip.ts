@@ -221,6 +221,12 @@ export interface TaxYearNumbers {
   checks: { inpsRateRange: [number, number] };
 }
 
+/**
+ * A parameter's source (D-BU14): the law's name (what the page shows as the link's text), its Normattiva address and what the
+ * article says about this number; or the app's own convention (a quadrature), which is not a norm and never reaches the screen.
+ */
+export type TaxSource = { law: string; url: string; note: string } | { convention: string };
+
 export type TaxFormulaSet = 'tuir-2025';
 
 export interface TaxYearParams extends TaxYearNumbers {
@@ -229,7 +235,7 @@ export interface TaxYearParams extends TaxYearNumbers {
   formulaSet: TaxFormulaSet;
   verifiedOn: string;
   /** Field path → source (Normattiva URN with `!vig`). Arrays are one path (e.g. `irpefBrackets`). */
-  sources: Record<string, string>;
+  sources: Record<string, TaxSource>;
 }
 
 type DeepPartial<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;

@@ -45,10 +45,12 @@ describe('K1 (DF1): a source shown as a link is a link', () => {
     expect(links.every((l) => l.url.startsWith('https://'))).toBe(true);
     expect(links.some((l) => l.path === 'checks.inpsRateRange')).toBe(false);
     // the file still carries the convention for the tests and for the doc: only the screen leaves it out
-    expect(params.sources['checks.inpsRateRange']).toMatch(/^Convenzione dell’app/);
+    expect(params.sources['checks.inpsRateRange']).toEqual({ convention: expect.stringMatching(/^Convenzione dell’app/) });
   });
-  it('splits «url — note» and drops what is not a URL', () => {
-    expect(linkableSources({ a: 'https://x.test/a — c. 1', b: 'una frase — con trattino' })).toEqual([{ path: 'a', url: 'https://x.test/a', note: 'c. 1' }]);
+  it('keeps the structured sources with an https address and drops the conventions and the rest', () => {
+    expect(linkableSources({ a: { law: 'Legge X, c. 1', url: 'https://x.test/a', note: 'un euro' }, b: { convention: 'una frase' }, c: { law: 'Legge Y', url: 'ftp://y.test', note: '' } })).toEqual([
+      { path: 'a', law: 'Legge X, c. 1', url: 'https://x.test/a', note: 'un euro' },
+    ]);
   });
 });
 

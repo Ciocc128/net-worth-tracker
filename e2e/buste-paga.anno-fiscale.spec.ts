@@ -127,7 +127,19 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(causes).toContainText(/\+1\.?299,54/);
   await expect(causes).toContainText(/−806,85/); // to pay: ink, with the minus sign
   await expect(causes).not.toContainText('Anno incompleto');
-  await expect(page.getByTestId('income-gap')).toContainText(/sovrastimando il tuo reddito/);
+  // BU2 (D-BU8): Reddito and the implied income are ONE tile, the gap tied to the Conguaglio's row of the deductions.
+  await expect(page.getByTestId('income-gap')).toContainText(/Per questo ricevi meno detrazioni: le recuperi a dicembre, \+1\.?299,54\s€ nella riga Detrazioni recuperate/);
+  await expect(page.getByTestId('income-tile')).toContainText(/Proiettato\s*29\.?334\s€/);
+  await expect(page.getByTestId('income-tile')).toContainText(/Visto dal sistema paghe\s*circa 36\.?100\s€/);
+  await expect(page.getByTestId('income-tile')).toContainText(/\+6\.?800\s€ di troppo/);
+  await expect(page.getByText('Reddito implicito contro proiezione')).toHaveCount(0);
+  // BU2 (D-BU1): no «Parametri» tile any more, the sources are «Fonti e calcolo» on the tiles that use the law (D-BU2): three now, the fourth (Addizionali) with the residence.
+  await expect(page.getByText('Parametri', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Fonti e calcolo:/ })).toHaveCount(3);
+  // BU2 (D-BU9): the money first, Conguaglio 8 + Addizionali 4, then Reddito 8 + Marginale 4 (same top edge, 1440).
+  const top = async (testId: string | RegExp) => (await page.getByRole('region', { name: testId }).first().boundingBox())?.y ?? -1;
+  expect(Math.abs((await top('Conguaglio di dicembre')) - (await top(/Addizionali dell’anno dopo/)))).toBeLessThan(4);
+  expect(Math.abs((await top(/Reddito: come ti vede/)) - (await top('Marginale')))).toBeLessThan(4);
 
   // BP13 (§ 16.4 R5, D-BP34): the Marginale lists the jumps of 2026 as points, and without a residence the surtaxes are
   // «non calcolate», never 0,00.
@@ -135,27 +147,27 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(marginal.getByTestId('marginal-jump')).toHaveCount(3);
   // BU1 (AF4): the jumps in words sit behind «Come si calcola», and the rows end in what goes away of 100 €.
   await expect(marginal.getByTestId('marginal-gone')).toContainText('Vanno via');
-  await marginal.getByRole('button', { name: 'Come si calcola: La marginale' }).click();
+  await marginal.getByRole('button', { name: 'Fonti e calcolo: La marginale' }).click();
   await expect(page.getByTestId('marginal-jumps')).toContainText(/Oltre 20\.?000\s€: \+1\.?000\s€/);
   await expect(page.getByTestId('marginal-jumps')).toContainText(/Oltre 35\.?000\s€: −65\s€/);
   await page.keyboard.press('Escape');
   await expect(marginal.getByTestId('marginal-surtax-missing')).toContainText('non calcolate: indica la residenza');
 
-  // BP14 — no residence: the surtax tile asks for it (D-BP36): a dataset municipality from the list, saved by reference.
+  // BP14 — no residence: the surtax tile asks for it (D-BP36). BU2 (U4): the button opens ONE dialog «Residenza al 1° gennaio 2026».
   await expect(page.getByTestId('surtax-no-residence')).toBeVisible();
   await page.getByTestId('surtax-no-residence').getByRole('button', { name: 'Indica la residenza' }).click();
-  const params = page.getByTestId('payslip-parameters');
-  await expect(params).toBeVisible();
-  // BU1 (U10): the municipality is a searchable combobox («tor» finds Torino).
-  await params.getByLabel('Comune di residenza').fill('tor');
+  const residence = page.getByRole('dialog', { name: 'Residenza al 1° gennaio 2026' });
+  await expect(residence).toBeVisible();
+  // A dataset municipality from the list, saved by reference; BU1 (U10): the combobox («tor» finds Torino).
+  await residence.getByLabel('Comune di residenza').fill('tor');
   await page.getByRole('button', { name: /^Torino/ }).click();
-  const preset = params.getByTestId('surtax-preset');
+  const preset = residence.getByTestId('surtax-preset');
   await expect(preset).toContainText('Torino · Piemonte');
   await expect(preset).toContainText('2,68% fino a 28.000');
   await expect(preset.getByTestId('surtax-presumed')).toHaveText('presunto');
   await expect(preset).toContainText('Aliquote aggiornate al 09/12/2026');
-  await params.getByRole('button', { name: 'Salva la residenza' }).click();
-  await expect(params.getByRole('status')).toHaveText('Salvata', { timeout: 30_000 });
+  await residence.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(residence).toHaveCount(0, { timeout: 30_000 });
   const plan = page.getByTestId('surtax-plan');
   await expect(plan).toBeVisible({ timeout: 30_000 });
   // R = 29.334,375. Piemonte: 15.000 × 1,62% + 13.000 × 2,68% + 1.334,375 × 3,31% = 243,00 + 348,40 + 44,17 = 635,57.
@@ -164,26 +176,57 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(plan).toContainText(/238,68/);
   await expect(plan).toContainText(/71,60/);
   await expect(plan.getByTestId('surtax-source')).toContainText('presunto');
+  await expect(page.getByRole('button', { name: /^Fonti e calcolo:/ })).toHaveCount(4);
 
-  // «Altro comune»: the rates typed by hand, as before BP14.
-  await params.getByLabel('Comune di residenza').click();
+  // «Altro comune»: the pencil of the tile reopens the dialog, the rates typed by hand, as before BP14.
+  await page.getByRole('button', { name: 'Cambia la residenza al 1° gennaio 2026' }).click();
+  await expect(residence).toBeVisible();
+  await residence.getByLabel('Comune di residenza').click();
   await page.getByRole('button', { name: 'Altro comune: scrivo le aliquote' }).click();
-  await params.getByLabel('Regione').fill('Regione X');
-  await params.getByLabel('Nome del comune').fill('Comune Y');
-  await params.getByLabel('Aliquota %').first().fill('1,5');
-  await params.getByLabel('Aliquota comunale %').fill('0,8');
-  await params.getByLabel('Soglia di esenzione comunale €').fill('10000');
-  await params.getByRole('button', { name: 'Salva la residenza' }).click();
-  // 29.334,375 × 1,5% = 440,02 · × 0,8% = 234,68 · acconto 234,68 × 30% = 70,40
+  await residence.getByLabel('Regione').fill('Regione X');
+  await residence.getByLabel('Nome del comune').fill('Comune Y');
+  await residence.getByLabel('Aliquota %').first().fill('1,5');
+  await residence.getByLabel('Aliquota comunale %').fill('0,8');
+  await residence.getByLabel('Soglia di esenzione comunale €').fill('10000');
+  await residence.getByRole('button', { name: 'Salva', exact: true }).click();
+  // 29.334,375 × 1,5% = 440,02 · × 0,8% = 234,68 · acconto 234,68 × 30% = 70,40; the year after: 440,02 + 234,68 + 70,40 = 745,10
   await expect(plan).toContainText(/440,02/, { timeout: 30_000 });
   await expect(plan).toContainText(/234,68/);
   await expect(plan).toContainText(/70,40/);
-  await expect(plan).toContainText('Aliquote scritte da te');
+  await expect(page.getByTestId('surtax-sentence')).toContainText(/Nel 2027 ti tratterranno 745,10\s€: le addizionali del 2026 in 11 rate da gennaio e l’acconto comunale in 9 rate da marzo\./);
+  await expect(plan.getByTestId('surtax-source')).toContainText('Aliquote scritte da te');
   // With the residence the Marginale counts the surtaxes: 1,5% + 0,8% of what is left after INPS → no «non calcolate».
   await expect(marginal.getByTestId('marginal-surtax-missing')).toHaveCount(0);
+
+  // BU2 (U4, K12): the gear of the header opens «Impostazioni delle buste paga»: ONE draft, ONE «Salva».
+  const SETTINGS_DOC = 'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents/payslipSettings/test-user-1';
+  const AUTH = { Authorization: 'Bearer owner' };
+  const read = async () => JSON.stringify(await (await request.get(SETTINGS_DOC, { headers: AUTH })).json());
+  await page.getByRole('button', { name: 'Impostazioni delle buste paga' }).click();
+  const settings = page.getByRole('dialog', { name: 'Impostazioni delle buste paga' });
+  await expect(settings).toBeVisible();
+  await expect(settings.getByRole('button', { name: 'Salva', exact: true })).toBeDisabled(); // nothing changed yet
+  await expect(settings).toContainText('Comune Y · Regione X'); // the residences, read-only
+  // Cancel: nothing written.
+  const before = await read();
+  await settings.getByRole('radio', { name: '14' }).click();
+  await settings.getByRole('button', { name: 'Annulla' }).click();
+  await expect(settings).toHaveCount(0);
+  expect(await read()).toBe(before);
+  // Save: the payments and an expected line in one go.
+  await page.getByRole('button', { name: 'Impostazioni delle buste paga' }).click();
+  await settings.getByRole('radio', { name: '14' }).click();
+  await settings.getByLabel('Descrizione contiene').fill('festività');
+  await settings.getByRole('button', { name: 'Aggiungi voce attesa' }).click();
+  await settings.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(settings).toHaveCount(0, { timeout: 30_000 });
+  await expect.poll(read, { timeout: 30_000 }).toMatch(/"monthlyPayments":\{"integerValue":"14"\}/);
+  expect(await read()).toContain('festività');
 
   // ── cleanup: payslips and the residence ──────────────────────────────────────────────────────────────────
   await page.goto('/dashboard/buste-paga');
   await expect(page.locator('[data-testid="esploso-wide"] tr[data-row]').first()).toBeVisible({ timeout: 30_000 });
   await deleteAll(page);
+  // The expected line typed in the settings would raise a notice in the other specs: the feature's own document goes too.
+  await request.delete(SETTINGS_DOC, { headers: AUTH });
 });
