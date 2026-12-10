@@ -1317,9 +1317,13 @@ export function describePensioniStatali(pensionCount: number, incompleteCount: n
   return head;
 }
 
-/** «4 scaglioni, l'ultimo senza tetto: modificali se la normativa cambia.» */
-export function describeScaglioni(bracketCount: number): Narrative {
-  return [figure(String(bracketCount)), prose(bracketCount === 1 ? " scaglione, senza tetto: modificalo se la normativa cambia." : " scaglioni, l'ultimo senza tetto: modificali se la normativa cambia.")];
+/**
+ * The Scaglioni tile's reading (R3, D-BU3): by default the law's brackets of the tax year, read from the file Buste paga
+ * uses; a correction says so and says the FIRE no longer follows the law.
+ */
+export function describeScaglioni(bracketCount: number, mode: { override: boolean; year: number }): Narrative {
+  if (!mode.override) return [prose('Quelli di legge per il '), figure(String(mode.year)), prose(', gli stessi delle Buste paga: il FIRE li segue da solo quando cambiano.')];
+  return [figure(String(bracketCount)), prose(bracketCount === 1 ? ' scaglione corretto da te: il FIRE non segue più la legge.' : ' scaglioni corretti da te: il FIRE non segue più la legge.')];
 }
 
 export const PENSION_MODEL_READING: Narrative = [prose('Dal lordo nominale che indichi al netto reale che abbatte il fabbisogno, in quattro passi.')];

@@ -52,6 +52,7 @@ import {
   toTaxBracketDrafts,
   type CoastFireTaxBracketDraft,
 } from '@/lib/utils/coastFireView';
+import { isCoastFireTaxBracketsOverride, isLawCoastFireTaxBrackets } from '@/lib/services/fireService';
 import { changedPairs, correctUpperTriangle } from '@/lib/utils/correlationMatrix';
 import {
   collectCommoditySubCategories,
@@ -195,7 +196,10 @@ export interface AvanzateSlice {
   marketMigration: { keptCount: number; bearBullDropped: boolean } | null;
   /** The inflation an old document was written with (shown while the conversion is pending). */
   marketLegacyInflation: number | undefined;
+  /** The brackets the draft shows: the law's while `taxBracketsOverride` is off, the reader's reform while it is on. */
   taxBrackets: CoastFireTaxBracketDraft[];
+  /** «Simula una riforma» (R3, D-BU3): the saved list is a correction of the law, not the law itself. */
+  taxBracketsOverride: boolean;
   /** UI only — never written, never part of the dirty check. */
   correlationCorrections: CorrelationCorrections;
 }
@@ -314,6 +318,7 @@ export function sliceSettings(document: AssetAllocationSettings | null): Setting
           data.monteCarloScenarios?.base?.inflationRate
         : undefined,
     taxBrackets: toTaxBracketDrafts(data.coastFireTaxBrackets),
+    taxBracketsOverride: isCoastFireTaxBracketsOverride(data.coastFireTaxBrackets),
     correlationCorrections: {},
   };
 
@@ -362,9 +367,9 @@ export function composeSettingsDocument(
   // Avanzate: the market only when it holds an edit (or a legacy document to convert), the
   // brackets only when they were edited — a «Salva» from another tab never writes either.
   const saved = context?.saved ?? slices;
-  const { market, taxBrackets } = slices.avanzate;
+  const { market } = slices.avanzate;
   const marketPending = isMarketPending(slices.avanzate, saved.avanzate);
-  const taxBracketsDirty = isTaxBracketsDirty(taxBrackets, saved.avanzate.taxBrackets);
+  const taxBracketsDirty = isTaxBracketsDirty(slices.avanzate, saved.avanzate);
 
   let marketPayload: ReturnType<typeof toMonteCarloMarketSettings> | undefined;
   let correctedCorrelations: number[] | undefined;
@@ -388,7 +393,10 @@ export function composeSettingsDocument(
       market.leverageSpread
     );
   }
-  const taxBracketsPayload = taxBracketsDirty ? parseTaxBracketDrafts(taxBrackets) : undefined;
+  // A correction is written as the list; the law (no correction, or one typed back to the law) removes the field (`null`).
+  const taxBracketsPayload = taxBracketsDirty
+    ? taxBracketsCorrection(slices.avanzate) ?? null
+    : undefined;
 
   const { account, funzioni, cashflow, investimenti } = slices;
   // Switching the goals off switches the goal-driven targets off with them (what the Preferenze
@@ -443,7 +451,7 @@ export function composeSettingsDocument(
     rebalanceRule: current?.rebalanceRule,
     ...(marketPayload ? { monteCarloMarket: marketPayload } : {}),
     // The IRPEF brackets: written only when the tab holds edits to them, like the market.
-    ...(taxBracketsPayload ? { coastFireTaxBrackets: taxBracketsPayload } : {}),
+    ...(taxBracketsPayload !== undefined ? { coastFireTaxBrackets: taxBracketsPayload } : {}),
   };
 
   let avanzate: AvanzateSlice | null = null;
@@ -483,8 +491,21 @@ function marketSnapshotKey(draft: MonteCarloMarketDraft): string {
   });
 }
 
-function isTaxBracketsDirty(draft: CoastFireTaxBracketDraft[], saved: CoastFireTaxBracketDraft[]): boolean {
-  return buildTaxBracketSnapshotKey(parseTaxBracketDrafts(draft)) !== buildTaxBracketSnapshotKey(parseTaxBracketDrafts(saved));
+/** The reform the slice holds, or null when it holds none: the switch is off, or the typed list IS the law (R3). */
+function taxBracketsCorrection(slice: AvanzateSlice) {
+  if (!slice.taxBracketsOverride) return null;
+  const parsed = parseTaxBracketDrafts(slice.taxBrackets);
+  return isLawCoastFireTaxBrackets(parsed) ? null : parsed;
+}
+
+/** Dirty-state key of the brackets: «la legge» is one state whatever the draft's ids hold; a reform is its list. */
+function taxBracketsKey(slice: AvanzateSlice): string {
+  const correction = taxBracketsCorrection(slice);
+  return correction ? buildTaxBracketSnapshotKey(correction) : 'law';
+}
+
+function isTaxBracketsDirty(draft: AvanzateSlice, saved: AvanzateSlice): boolean {
+  return taxBracketsKey(draft) !== taxBracketsKey(saved);
 }
 
 /** The market differs from the saved one: the reader typed something (a value typed back to the default is clean again). */
@@ -561,7 +582,7 @@ function snapshotSlice(tab: WritableTabId, slices: SettingsSlices): string {
     case 'avanzate':
       return JSON.stringify({
         market: marketSnapshotKey(slices.avanzate.market),
-        taxBrackets: buildTaxBracketSnapshotKey(parseTaxBracketDrafts(slices.avanzate.taxBrackets)),
+        taxBrackets: taxBracketsKey(slices.avanzate),
       });
   }
 }

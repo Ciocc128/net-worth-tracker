@@ -246,6 +246,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   holds, and on the base seed it drops the allocation sub-targets (the seed's shape is not the page's), so restoring the
   two fee fields alone left `e2e/allocation.spec.ts` with no class row to open (seen red in the full run, 2026-09-25).
 
+## Scaglioni IRPEF (R3, 2026-12-10)
+Avanzate › «Scaglioni IRPEF» non è più una copia: i default sono gli scaglioni dell'anno fiscale in `lib/payslips/tax/years/` (gli stessi delle Buste paga, con la fonte). `coastFireTaxBrackets` salvato è una correzione solo se diverso da ogni legge con un file; «Simula una riforma» / «Torna alla legge» (`taxBracketsOverride` nella slice, `null` alla scrittura = campo tolto). Dossier: `doc/buste-paga/README.md` § 17, Esito R3.
+
 ## Composizione mobile
 
 No composition, by design: a configuration page has no verdict and no question to answer first (DESIGN.md → The Declaration-Tile Rule), and every tile is a form the reader came to edit — a closed row would hide the control they came for. Below `desktop:` each tab keeps its grid in one column, two from `tablet:`; no strip, no closed row, no `mobile-sections:` key. `mobile:census` measures it as `target: false` (`perf/mobile-budget.json`), its screens a ceiling and not a goal.

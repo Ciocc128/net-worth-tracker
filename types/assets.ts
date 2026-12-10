@@ -442,7 +442,11 @@ export interface FamilyMember {
  * REPLACED (the re-read-and-write branch), absent = a merge of the fields given (RU8: Impostazioni
  * writes no targets, Allocazione › Strategia writes them).
  */
-export type AssetAllocationSettingsWrite = Omit<AssetAllocationSettings, 'targets'> & { targets?: AssetAllocationTarget };
+export type AssetAllocationSettingsWrite = Omit<AssetAllocationSettings, 'targets' | 'coastFireTaxBrackets'> & {
+  targets?: AssetAllocationTarget;
+  /** `null` = back to the law (R3, D-BU3): the saved correction is removed from the document. */
+  coastFireTaxBrackets?: CoastFireTaxBracket[] | null;
+};
 
 export interface AssetAllocationSettings {
   // The owner's ideal-allocation objectives (Impostazioni → Allocazione → "Allocazione ideale"),
@@ -462,7 +466,7 @@ export interface AssetAllocationSettings {
   coastFireRetirementAge?: number; // Target age at which Coast FIRE should mature into the full FIRE number
   coastFireCustomExpenses?: number; // User-defined annual retirement expenses for Coast FIRE; undefined = derive from last complete year
   coastFirePensions?: CoastFirePensionInput[]; // Optional state-pension inputs used only by the Coast FIRE tab
-  coastFireTaxBrackets?: CoastFireTaxBracket[]; // Progressive IRPEF brackets used to estimate state-pension net income
+  coastFireTaxBrackets?: CoastFireTaxBracket[]; // A CORRECTION of the law's IRPEF brackets (a reform the reader simulates); absent = the law (lib/payslips/tax/years)
   includePrimaryResidenceInFIRE?: boolean; // If true, include primary residences in FIRE calculations; if false, exclude them (FIRE standard)
   dividendIncomeCategoryId?: string; // Category ID for automatic dividend income entries
   dividendIncomeSubCategoryId?: string; // Subcategory ID for automatic dividend income entries
