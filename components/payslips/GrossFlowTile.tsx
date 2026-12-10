@@ -18,7 +18,7 @@ import { useChartColors } from '@/lib/hooks/useChartColors';
 import { useCssColorTokens } from '@/lib/hooks/useCssColorTokens';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
 import { eur } from '@/lib/payslips/payslipNarrative';
-import { payslipBranches, sourceBranches, type FlowBranch, type FlowKind, type FlowSourceId, type GrossFlow } from '@/lib/payslips/summary/grossFlow';
+import { payslipBranches, sourceBranches, type FlowBranch, type FlowBranchId, type FlowKind, type FlowSourceId, type GrossFlow } from '@/lib/payslips/summary/grossFlow';
 import { FLUSSO_SANKEY_MIN_CELL, resolveThinHeight } from '@/lib/utils/cashflowSankey';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 
@@ -52,6 +52,13 @@ const SOURCE_VAR: Record<FlowSourceId, string> = {
 /** The three tokens the Sankey needs as hex (nivo interpolates neither `oklch()` nor `lab()`). */
 const TOKENS = { flowIn: '--flow-in', foreground: '--foreground', muted: '--muted-foreground' } as const;
 const TOKEN_FALLBACKS = { flowIn: '#2e9e5b', foreground: '#262626', muted: '#737373' } as const;
+
+/** The chart's labels sit in a 170px margin (as Analisi's): the two longest names are shortened there, in full in the rows. */
+const CHART_LABEL: Partial<Record<FlowBranchId, string>> = {
+  healthYours: 'Fondo sanitario · tu',
+  healthEmployer: 'Fondo sanitario · azienda',
+  pensionEmployer: 'Fondo pensione · azienda',
+};
 
 /** The sentence over a source's rows on a phone. */
 const PHONE_INTRO: Record<Exclude<FlowSourceId, 'salary'>, (amount: number) => string> = {
@@ -120,7 +127,7 @@ function GrossFlowSankey({ flow }: Props) {
     const sources = flow.sources.filter((src) => branches.some((b) => b.source === src.id));
     const nodes = [
       ...sources.map((src) => ({ id: `s:${src.id}`, label: src.label, nodeColor: sourceHex[src.id] })),
-      ...branches.map((b) => ({ id: `b:${b.id}`, label: b.label, nodeColor: kindHex[b.kind] })),
+      ...branches.map((b) => ({ id: `b:${b.id}`, label: CHART_LABEL[b.id] ?? b.label, nodeColor: kindHex[b.kind] })),
     ];
     const links = branches.map((b) => ({ source: `s:${b.source}`, target: `b:${b.id}`, value: b.amount }));
     // The share of a node is on its source: the gross for the salary, the assigned value for the plan, the total of the benefits.

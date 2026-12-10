@@ -127,7 +127,7 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(planPanel).not.toContainText('Azioni tenute');
   // PA-K1: the estimate rows, one «stima» chip, the cost 1.607,37 = IRPEF 1.283,43 + lost deductions 323,94, 1.216,57 back in December.
   await expect(planPanel.getByTestId('equity-plan-cost-real')).toContainText(/1\.?607,37/);
-  await expect(planPanel.getByTestId('equity-plan-cost-real')).toContainText(/IRPEF 1\.?283,43 \+ detrazioni perse 323,94/);
+  await expect(planPanel.getByTestId('equity-plan-cost-real')).toContainText(/IRPEF 1\.?283,43\s€\s\+ detrazioni perse 323,94/);
   await expect(planPanel.getByTestId('equity-plan-returned')).toHaveText(/\+1\.?216,57/);
   await expect(planPanel.getByText('stima', { exact: true })).toHaveCount(1);
   await planPanel.getByLabel('Rimborso Sell to Cover').fill('2400');
