@@ -1,0 +1,103 @@
+# Aggiornamento delle addizionali comunali preimpostate (BP16, D-BP39 K1, D-BP40; doc/buste-paga/README.md § 19).
+# Due volte l'anno, dopo i due momenti in cui l'elenco del MEF si muove davvero (22 dicembre: il MEF riporta d'ufficio le
+# aliquote dell'anno precedente; 10 aprile: dopo i mesi di gennaio-marzo, in cui arriva più della metà delle delibere), e a
+# mano da Actions > «Addizionali: aggiorna dal MEF» > Run workflow. Il job NON modifica main: apre una PR, che si rilegge e
+# si unisce a mano. Le regioni restano un controllo umano (21 siti diversi, nessun elenco leggibile da una macchina).
+#
+# Richiede, una volta, Settings > Actions > General > Workflow permissions: «Read and write permissions» e
+# «Allow GitHub Actions to create and approve pull requests».
+name: Addizionali, aggiorna dal MEF
+
+on:
+  schedule:
+    - cron: '30 6 22 12 *'
+    - cron: '30 6 10 4 *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: surtaxes-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      # 0 = nothing to do or files rewritten, 2 = something for a person (see the report), 1 = the lists could not be read
+      # (the step then fails and GitHub mails the owner).
+      - name: Legge gli elenchi del MEF
+        id: mef
+        run: |
+          set +e
+          npm run surtaxes:update -- --report "$RUNNER_TEMP/report.md"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" = "1" ]; then exit 1; fi
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- lib/payslips/tax/surtaxes; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+
+      # The pull request opened with GITHUB_TOKEN does not start CI (GitHub's rule against loops): the checks the CI runs on
+      # the files that changed run here, and their outcome goes in the body.
+      - name: Controlli sui file cambiati
+        id: checks
+        if: steps.mef.outputs.changed == 'true'
+        run: |
+          set +e
+          npx tsc --noEmit && npx vitest run __tests__/payslipSurtaxes.test.ts __tests__/payslipSurtaxesMef.test.ts __tests__/payslipTax.test.ts
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+        env:
+          TZ: Europe/Rome
+
+      - name: Apre la PR
+        if: steps.mef.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS: ${{ steps.checks.outputs.code }}
+        run: |
+          today=$(TZ=Europe/Rome date +%F)
+          branch="automation/addizionali-$today"
+          if [ -n "$(gh pr list --state open --search 'head:automation/addizionali-' --json number --jq '.[0].number')" ]; then
+            echo "Una PR di aggiornamento è già aperta: nessuna nuova PR." >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add lib/payslips/tax/surtaxes
+          git commit -m "chore(buste-paga): aggiorna le addizionali comunali dal MEF ($today)"
+          git push -u origin "$branch"
+          {
+            cat "$RUNNER_TEMP/report.md"
+            echo
+            if [ "$CHECKS" = "0" ]; then echo "Controlli eseguiti dal job: tipi e test delle addizionali **verdi**."; else echo "⚠ Controlli eseguiti dal job: **tipi o test rossi**, guarda il log del run prima di unire."; fi
+            echo
+            echo "La CI non parte da sola su questa PR (la regola di GitHub per i token delle Actions): per farla partire, chiudila e riaprila."
+            echo "Le note scritte a mano (campo \`note\`) sono rimaste: rileggile. Le regioni non sono toccate."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$branch" --title "Addizionali comunali: aggiornamento dal MEF ($today)" --body-file "$RUNNER_TEMP/body.md"
+
+      # A year of the MEF with rates and no file here, a row that cannot be read, a changed format: an issue, once.
+      - name: Apre una issue per quello che resta a mano
+        if: steps.mef.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Addizionali: servono mani (lettura del MEF)"
+          if [ -z "$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number')" ]; then
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/report.md"
+          else
+            echo "Issue già aperta: non ne apro un'altra." >> "$GITHUB_STEP_SUMMARY"
+          fi
