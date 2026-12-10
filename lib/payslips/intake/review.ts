@@ -20,7 +20,7 @@ export interface ReviewField {
 export const REVIEW_SECTIONS = [
   { id: 'testata', label: 'Testata' },
   { id: 'inps', label: 'INPS, riga M' },
-  { id: 'fiscale', label: 'Fiscale, riga M' },
+  { id: 'fiscale', label: 'Fiscale, riga M (come stampata)' },
   { id: 'detrazioni', label: 'Detrazioni, riga M' },
   { id: 'addizionali', label: 'Addizionali, riga M' },
   { id: 'totali', label: 'Totali' },

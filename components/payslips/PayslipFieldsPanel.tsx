@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -21,6 +22,7 @@ import {
   type ReviewField,
 } from '@/lib/payslips/intake/review';
 import { getPath } from '@/lib/payslips/intake/review';
+import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import type { ParseIssue } from '@/lib/payslips/templates';
 import type { CheckResult, PayslipCategoryId, PayslipData, Payslip } from '@/types/payslip';
 
@@ -57,13 +59,6 @@ function FieldRow({ field, draft, editable, onEdit, onSelect }: { field: ReviewF
   const id = `pf-${field.path.replace(/\./g, '-')}`;
 
   const commit = (raw: string) => {
-    if (field.kind === 'period') {
-      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) {
-        setInvalid(false);
-        onEdit(field.path, raw);
-      } else setInvalid(true);
-      return;
-    }
     const n = parseAmountInput(raw, field.kind);
     if (n === null) {
       setInvalid(true);
@@ -83,13 +78,23 @@ function FieldRow({ field, draft, editable, onEdit, onSelect }: { field: ReviewF
           </span>
         )}
       </Label>
-      {editable ? (
+      {editable && field.kind === 'period' ? (
+        // U9: the period is a month field («07/2026» with a mouse, the native month wheel on touch), never a typed AAAA-MM.
+        <DateField
+          id={id}
+          mode="month"
+          value={typeof value === 'string' ? value : ''}
+          onChange={(iso) => iso && onEdit(field.path, iso)}
+          onBlur={() => onSelect?.(null)}
+          className={cn('h-9 text-right tabular-nums max-md:h-11', state.corrected && 'border-foreground')}
+          containerClassName="w-full"
+        />
+      ) : editable ? (
         <Input
           id={id}
-          inputMode={field.kind === 'period' ? 'numeric' : 'decimal'}
+          inputMode="decimal"
           value={shown}
           aria-invalid={invalid || undefined}
-          placeholder={field.kind === 'period' ? 'AAAA-MM' : undefined}
           className={cn('h-9 text-right tabular-nums max-md:h-11', state.corrected && 'border-foreground')}
           onFocus={() => onSelect?.(field.path)}
           onChange={(e) => {
@@ -110,10 +115,27 @@ function FieldRow({ field, draft, editable, onEdit, onSelect }: { field: ReviewF
           onFocus={() => onSelect?.(field.path)}
           onBlur={() => onSelect?.(null)}
         >
-          {shown || '—'}
+          {field.kind === 'period' && typeof value === 'string' && value ? periodLabel(value) : shown || '—'}
         </button>
       )}
     </div>
+  );
+}
+
+function CheckChip({ check: c }: { check: CheckResult }) {
+  return (
+    <li
+      data-check={c.id}
+      data-ok={c.ok}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px]',
+        c.ok ? 'border-border' : c.severity === 'error' ? 'border-destructive text-destructive' : 'border-warning-border bg-warning text-warning-foreground',
+      )}
+    >
+      <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', c.ok ? 'bg-positive' : c.severity === 'error' ? 'bg-destructive' : 'bg-warning-foreground')} />
+      {c.id}
+      <span className="sr-only">{c.ok ? ' torna' : ' non torna'}</span>
+    </li>
   );
 }
 
@@ -130,26 +152,16 @@ export function PayslipFieldsPanel({ draft, checks, issues = [], editable, compa
         <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[13px] font-semibold">
           <span>Quadrature</span>
           <span className="text-[12px] font-normal text-muted-foreground">
-            {failed.length === 0 ? `${okCount} su ${checks.length} tornano` : `${failed.length} su ${checks.length} non tornano`}
+            {failed.length === 0 ? `${checks.length} controlli su ${checks.length} tornano` : `${failed.length} su ${checks.length} non tornano`}
           </span>
         </div>
-        <ul className="flex flex-wrap gap-1.5">
-          {checks.map((c) => (
-            <li
-              key={c.id}
-              data-check={c.id}
-              data-ok={c.ok}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px]',
-                c.ok ? 'border-border' : c.severity === 'error' ? 'border-destructive text-destructive' : 'border-warning-border bg-warning text-warning-foreground',
-              )}
-            >
-              <span aria-hidden="true" className={cn('h-1.5 w-1.5 rounded-full', c.ok ? 'bg-positive' : c.severity === 'error' ? 'bg-destructive' : 'bg-warning-foreground')} />
-              {c.id}
-              <span className="sr-only">{c.ok ? ' torna' : ' non torna'}</span>
-            </li>
-          ))}
-        </ul>
+        {failed.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5">
+            {failed.map((c) => (
+              <CheckChip key={c.id} check={c} />
+            ))}
+          </ul>
+        )}
         {failed.length > 0 && (
           <ul className="mt-2 space-y-1 text-[12px]" role="list">
             {failed.map((c) => (
@@ -158,6 +170,21 @@ export function PayslipFieldsPanel({ draft, checks, issues = [], editable, compa
               </li>
             ))}
           </ul>
+        )}
+        {okCount > 0 && (
+          // The ones that hold are one line with the detail on request (U9): chips only for what does not hold.
+          <details className="mt-1.5 text-[12px] text-muted-foreground">
+            <summary className="inline-flex min-h-8 cursor-pointer items-center max-md:min-h-11">
+              {failed.length === 0 ? 'Quali controlli' : `Gli altri ${okCount} tornano`}
+            </summary>
+            <ul className="mt-1 flex flex-wrap gap-1.5">
+              {checks
+                .filter((c) => c.ok)
+                .map((c) => (
+                  <CheckChip key={c.id} check={c} />
+                ))}
+            </ul>
+          </details>
         )}
         {unreadable.length > 0 && (
           <ul className="mt-2 space-y-1 text-[12px] text-warning-foreground">
@@ -174,6 +201,11 @@ export function PayslipFieldsPanel({ draft, checks, issues = [], editable, compa
         return (
           <section key={section.id} aria-label={section.label} className="mt-4">
             <h4 className="mb-0.5 text-[13px] font-semibold">{section.label}</h4>
+            {section.id === 'fiscale' && (
+              <p className="mb-1 text-[12px] text-muted-foreground">
+                Il cedolino stampa l’ulteriore detrazione fra le competenze: nell’Esploso è fra le detrazioni e abbassa l’IRPEF.
+              </p>
+            )}
             {inSection.map((f) => (
               <FieldRow key={f.path} field={f} draft={draft} editable={editable} onEdit={onEdit} onSelect={onSelect} />
             ))}
