@@ -14,15 +14,21 @@ import { PageRest } from '@/components/ui/page-rest';
 import { PageVerdict } from '@/components/ui/page-verdict';
 import { TILE_CELL_CLASS, TILE_ROW_CELL_CLASS, Tile } from '@/components/ui/tile';
 import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSections';
-import { eur, periodLabel } from '@/lib/payslips/payslipNarrative';
+import { eur, periodLabel, wholeEuro } from '@/lib/payslips/payslipNarrative';
+import { VerdictStrip } from '@/components/ui/verdict-strip';
+import { TileMethodNote } from '@/components/ui/tile-method-note';
+import { answerIncome, answerMarginal, answerSurtaxes } from '@/lib/payslips/summary/answers';
 import {
-  buildFiscalStrip,
   buildFiscalVerdict,
   describeIncomeGap,
   describeJump,
+  describeSettlementAccount,
+  FISCAL_STRIP_SECTIONS,
   formatFavour,
   formatJump,
+  goneOfHundred,
   monthShort,
+  selectFiscalStrip,
   type FiscalYearModel,
   type SettlementCause,
 } from '@/lib/payslips/summary/fiscalYear';
@@ -59,13 +65,20 @@ interface Props {
 export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props) {
   const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: SECTIONS, rowsAtDesktop: ROWS_AT_DESKTOP });
   const verdict = useMemo(() => buildFiscalVerdict(model), [model]);
-  const strip = useMemo(() => buildFiscalStrip(model), [model]);
+  const strip = useMemo(() => selectFiscalStrip(model), [model]);
   const [openResidence, setOpenResidence] = useState(0);
 
   const askResidence = () => {
     sections.reveal('bustepaga-parametri');
     sections.collapse('bustepaga-parametri')?.onOpenChange(true);
     setOpenResidence((n) => n + 1);
+  };
+
+  // A cell of the strip opens a row, or scrolls to THE tile (the Conguaglio, never a closed row).
+  const openFromStrip = (id: string) => {
+    if (id !== FISCAL_STRIP_SECTIONS.settlement && id !== FISCAL_STRIP_SECTIONS.decemberNet) return sections.reveal(id);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   };
 
   const notices: string[] = [];
@@ -78,24 +91,8 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
   return (
     <div className="space-y-4">
       <div className="pt-1">
-        <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" />
+        <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [FISCAL_STRIP_SECTIONS.settlement]: 'il conguaglio', [FISCAL_STRIP_SECTIONS.decemberNet]: 'il netto di dicembre' }} />} />
       </div>
-
-      {strip.length > 0 && (
-        <ul aria-label="Le cifre del verdetto" className="m-0 grid max-w-[920px] list-none grid-cols-4 divide-x divide-border rounded-2xl border border-border bg-card p-0 max-md:grid-cols-2 max-md:divide-x-0">
-          {strip.map((cell, i) => (
-            <li key={cell.label} className={cn('px-4 py-3', i % 2 === 1 && 'max-md:border-l max-md:border-border', i >= 2 && 'max-md:border-t max-md:border-border')}>
-              <p className="text-[11px] text-muted-foreground">
-                {cell.label}
-                {cell.estimated && <Stima />}
-              </p>
-              <p className={cn('text-[20px] font-semibold tabular-nums max-md:text-[17px]', cell.favour && 'text-positive')}>
-                <span className={cell.estimated ? 'border-b border-dashed border-muted-foreground' : undefined}>{cell.value}</span>
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {notices.length > 0 && (
         <ul aria-label="Avvisi sull’anno fiscale" className="m-0 max-w-[920px] list-none space-y-2 p-0">
@@ -110,13 +107,13 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
 
       {model.status === 'ok' && model.estimate && (
         <div className={GRID}>
-          <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-8')}>
+          <div id={FISCAL_STRIP_SECTIONS.settlement} className={cn(TILE_CELL_CLASS, 'scroll-mt-24 desktop:col-span-8')}>
             <CongaglioTile model={model} />
           </div>
           <PageRest sections={sections} className={REST_CELL_CLASS} />
 
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
-            <Tile eyebrow="Reddito" aside={<Stima />} asideWhenClosed={describeGapShort(model)} collapse={sections.collapse('bustepaga-reddito')}>
+            <Tile eyebrow="Reddito" aside={<Stima />} asideWhenClosed={answerIncome(model.impliedNow, model.projection.R)} collapse={sections.collapse('bustepaga-reddito')}>
               <RedditoBody model={model} />
             </Tile>
           </div>
@@ -126,12 +123,12 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
             </Tile>
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
-            <Tile eyebrow="Marginale" aside="su 100 € in più" asideWhenClosed={`${n2(model.kept.kept)} su 100`} collapse={sections.collapse('bustepaga-marginale')}>
+            <Tile eyebrow="Marginale" aside={<>su 100 € in più <Stima /></>} asideWhenClosed={answerMarginal(model.kept.kept)} collapse={sections.collapse('bustepaga-marginale')}>
               <MarginalBody model={model} onAskResidence={askResidence} />
             </Tile>
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12')}>
-            <Tile eyebrow="Addizionali dell’anno dopo" aside={model.surtaxes.status === 'ok' ? <Stima /> : undefined} asideWhenClosed={model.surtaxes.status === 'ok' ? 'rate stimate' : 'serve la residenza'} collapse={sections.collapse('bustepaga-addizionali')}>
+            <Tile eyebrow="Addizionali dell’anno dopo" aside={model.surtaxes.status === 'ok' ? <Stima /> : undefined} asideWhenClosed={answerSurtaxes(model.surtaxes, year)} collapse={sections.collapse('bustepaga-addizionali')}>
               <SurtaxBody model={model} year={year} onAskResidence={askResidence} />
             </Tile>
           </div>
@@ -158,9 +155,6 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
   );
 }
 
-const describeGapShort = (model: Extract<FiscalYearModel, { status: 'ok' }>) =>
-  model.incomeGap === null ? 'proiettato' : model.incomeGap < -100 ? 'sovrastimato' : model.incomeGap > 100 ? 'sottostimato' : 'coincide';
-
 // ─────────────────────────────── Conguaglio ───────────────────────────────
 
 function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'ok' }> }) {
@@ -168,6 +162,8 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
   if (!estimate) return null;
   const maxAbs = Math.max(...causes.map((c) => Math.abs(c.favour)), Math.abs(estimate.december), 1);
   const favourSaldo = -estimate.december;
+  const sentences = describeSettlementAccount(model);
+  const verifiedOn = model.params.verifiedOn.split('-').reverse().join('/');
   return (
     <Tile eyebrow="Conguaglio di dicembre" aside={<Stima />} className="w-full">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 text-[11.5px] text-muted-foreground max-md:hidden">
@@ -182,23 +178,30 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
           <CauseRow key={c.id} cause={c} maxAbs={maxAbs} />
         ))}
         <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2 text-[16px] font-semibold" data-testid="settlement-saldo">
-          <span>
-            Saldo di dicembre <Stima />
+          <span>Saldo di dicembre</span>
+          <span className={cn('tabular-nums', favourSaldo > 0 && 'text-positive')}>
+            <span className="border-b border-dashed border-muted-foreground">{formatFavour(favourSaldo)}</span>
           </span>
-          <span className={cn('tabular-nums', favourSaldo > 0 && 'text-positive')}>{formatFavour(favourSaldo)}</span>
         </li>
       </ul>
-      <p className="mb-2 text-[12px] text-muted-foreground">+ a tuo favore, − da pagare. Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.</p>
-      <div className="text-[13.5px]">
-        <Line label={`IRPEF dovuta sull’anno (${n2(estimate.due.grossTax)} − ${n2(estimate.due.employment)} − ${n2(estimate.due.further)})`} value={eur(estimate.due.net)} />
-        <Line label="Già sostenuta fino all’ultimo cedolino" value={eur(estimate.borne)} />
-        <Line label="Netto di dicembre (stipendio e tredicesima, meno trattenute, più il saldo)" value={eur(estimate.decemberNet)} estimated />
-      </div>
+      <p className="mb-2 mt-2 text-[12px] text-muted-foreground">Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.</p>
+      {sentences && (
+        <div className="space-y-1 text-[13.5px]" data-testid="settlement-account">
+          <p className="m-0">{sentences.account}</p>
+          <p id={FISCAL_STRIP_SECTIONS.decemberNet} className="m-0 scroll-mt-24">{sentences.december}</p>
+        </div>
+      )}
       {comparison && (
         <p className="mt-2 rounded-xl border border-border px-3 py-2 text-[13px]" data-testid="settlement-comparison">
           Stima contro reale: avevo stimato {formatFavour(-comparison.estimate)}, a dicembre è stato {formatFavour(-comparison.actual)} (differenza {eur(Math.abs(comparison.difference))}).
         </p>
       )}
+      <TileMethodNote summary={`Stima con i parametri IRPEF ${model.params.year}, verificati il ${verifiedOn}.`} subject="Il conguaglio di dicembre" className="mt-3">
+        <span>
+          L’IRPEF dovuta sull’anno è {eur(estimate.due.grossTax)} (IRPEF lorda) − {eur(estimate.due.employment)} (detrazione per lavoro dipendente) − {eur(estimate.due.further)} (ulteriore detrazione) = {eur(estimate.due.net)}.
+        </span>
+        <span>Dalla dovuta si toglie quanto hai già sostenuto fino all’ultimo cedolino, ulteriore detrazione pagata compresa. A dicembre si aggiunge l’IRPEF ordinaria del mese.</span>
+      </TileMethodNote>
     </Tile>
   );
 }
@@ -244,7 +247,7 @@ function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok'
       <p className="py-1.5 text-[12.5px] text-muted-foreground">
         Imponibile fino a {periodLabel(projection.lastPeriod)} {eur(projection.progressive)} + {projection.remaining} {projection.remaining === 1 ? 'mese' : 'mesi'} a {eur(projection.ordinary)} (media di {projection.window.map(monthShort).join(', ')}) + tredicesima netta {eur(projection.thirteenthNet)}.
       </p>
-      {model.impliedNow !== null && <Line label="Reddito visto dal sistema paghe" value={`circa ${Math.round(model.impliedNow / 100) * 100}\u00a0€`} />}
+      {model.impliedNow !== null && <Line label="Reddito visto dal sistema paghe" value={`circa ${wholeEuro(Math.round(model.impliedNow / 100) * 100)}`} />}
       {gap && <p className="mt-2 text-[14px]" data-testid="income-gap">{gap}</p>}
     </div>
   );
@@ -369,16 +372,6 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
           </text>
         ))}
       </svg>
-      {jumps.length > 0 && (
-        <div className="mb-2 mt-1 text-[12px] text-muted-foreground" data-testid="marginal-jumps">
-          <p className="m-0">I punti sono salti: superata la soglia, ti restano quei soldi in più o in meno una volta sola.</p>
-          <ul className="m-0 list-none p-0">
-            {jumps.map((j) => (
-              <li key={`${j.cause}-${j.R}`}>{capitalize(describeJump(j))}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       <Line label={contributionsLabel} value={n2z(kept.contributions)} />
       <Line label="IRPEF lorda marginale" value={n2z(kept.irpefGross)} />
       <Line label="Detrazione art. 13 persa" value={n2z(kept.employmentLost)} />
@@ -393,6 +386,23 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
       ) : (
         <Line label="Addizionali" value={n2z(kept.surtaxes)} />
       )}
+      <div className="flex justify-between gap-3 border-t border-foreground py-1.5 font-semibold" data-testid="marginal-gone">
+        <span>Vanno via</span>
+        <span className="whitespace-nowrap tabular-nums">{n2z(goneOfHundred(kept))}</span>
+      </div>
+      <TileMethodNote summary="Su 100 € lordi in più, in euro: ciò che va via e ciò che ti resta." subject="La marginale" className="mt-3">
+        <span>Contributi, IRPEF marginale, detrazioni che si riducono con il reddito e addizionali: la somma delle righe è ciò che va via, il resto è tuo.</span>
+        {jumps.length > 0 && (
+          <span data-testid="marginal-jumps">
+            I punti sul grafico sono salti: superata la soglia, ti restano quei soldi in più o in meno una volta sola.
+            {jumps.map((j) => (
+              <span key={`${j.cause}-${j.R}`} className="mt-1 block">
+                {capitalize(describeJump(j))}
+              </span>
+            ))}
+          </span>
+        )}
+      </TileMethodNote>
     </div>
   );
 }
@@ -454,7 +464,7 @@ function SurtaxBody({ model, year, onAskResidence }: { model: Extract<FiscalYear
           return (
             <li key={p} className={cn('rounded-xl border border-border px-2 py-1.5 text-center', a === 0 && 'opacity-45')}>
               <span className="block text-[11.5px] text-muted-foreground">{monthShort(p)} {year + 1}</span>
-              <span className="block font-semibold tabular-nums">{a === 0 ? '—' : n2(a)}</span>
+              <span className="block font-semibold tabular-nums">{a === 0 ? '—' : <span className="border-b border-dashed border-muted-foreground">{n2(a)}</span>}</span>
             </li>
           );
         })}

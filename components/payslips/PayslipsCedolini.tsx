@@ -13,7 +13,9 @@ import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useHicpItaly, usePayslips, usePayslipSettings } from '@/lib/hooks/usePayslips';
 import { buildExplodedYear, payslipYears, type ExplodedRow } from '@/lib/payslips/summary/exploded';
 import { netShareOf } from '@/lib/payslips/summary/netShare';
-import { buildCedoliniStrip, buildCedoliniVerdict, buildPayslipNotices } from '@/lib/payslips/summary/cedoliniNarrative';
+import { buildCedoliniVerdict, buildPayslipNotices, CEDOLINI_STRIP_SECTIONS, selectCedoliniStrip, type SalaryFigures } from '@/lib/payslips/summary/cedoliniNarrative';
+import { answerGrossFlow } from '@/lib/payslips/summary/answers';
+import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { PageVerdict } from '@/components/ui/page-verdict';
@@ -27,7 +29,6 @@ import { buildFiscalYear } from '@/lib/payslips/summary/fiscalYear';
 import { buildGrossFlow, type December } from '@/lib/payslips/summary/grossFlow';
 import { buildDecemberView } from '@/lib/payslips/summary/decemberRow';
 import { buildBenefits, buildCascade, buildCumulative, buildNetByMonth, buildOvertime, buildRalByYear, buildRates } from '@/lib/payslips/summary/history';
-import { eur } from '@/lib/payslips/payslipNarrative';
 import { BenefitsTile, CascadeTile, CumulativeTile, NetByMonthTile, OvertimeTile, RalTile, RatesTile } from './HistoryTiles';
 import { GrossFlowTile } from './GrossFlowTile';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
@@ -67,9 +68,7 @@ export function PayslipsCedolini() {
     () => (year === undefined ? { rows: [], totals: buildExplodedYear([], 0).totals } : buildExplodedYear(payslips, year)),
     [payslips, year],
   );
-  const verdict = useMemo(() => buildCedoliniVerdict(rows, totals), [rows, totals]);
   const yearPayslips = useMemo(() => payslips.filter((p) => year !== undefined && p.period.startsWith(`${year}-`)), [payslips, year]);
-  const strip = useMemo(() => buildCedoliniStrip(rows, totals, netShareOf(yearPayslips)), [rows, totals, yearPayslips]);
   const notices = useMemo(() => buildPayslipNotices(payslips.filter((p) => year === undefined || p.period.startsWith(`${year}-`)), settings?.expectedLines), [payslips, year, settings?.expectedLines]);
 
   const fiscal = useMemo(() => (year === undefined ? ({ status: 'empty' } as const) : buildFiscalYear(payslips, year, settings ?? undefined)), [payslips, year, settings]);
@@ -89,6 +88,14 @@ export function PayslipsCedolini() {
   const rates = useMemo(() => (year === undefined ? null : buildRates(payslips, year, fiscal)), [payslips, year, fiscal]);
   const netMonths = useMemo(() => (year === undefined ? [] : buildNetByMonth(payslips, year)), [payslips, year]);
   const benefits = useMemo(() => (year === undefined ? null : buildBenefits(payslips, year, december)), [payslips, year, december]);
+  // U1: the salary's net is the `salaryNet` branch of «Dove va il lordo» from the start of the year, whatever the pill says.
+  const ytdFlow = useMemo(() => (year === undefined ? null : buildGrossFlow(payslips, year)), [payslips, year]);
+  const salary: SalaryFigures = useMemo(
+    () => ({ net: ytdFlow?.branches.find((b) => b.id === 'salaryNet')?.amount ?? 0, share: netShareOf(yearPayslips).share, benefits: benefits?.total ?? null }),
+    [ytdFlow, yearPayslips, benefits],
+  );
+  const verdict = useMemo(() => buildCedoliniVerdict(rows, totals, salary), [rows, totals, salary]);
+  const strip = useMemo(() => selectCedoliniStrip(rows, totals, salary), [rows, totals, salary]);
   const overtime = useMemo(() => (year === undefined ? [] : buildOvertime(payslips, year)), [payslips, year]);
   const { data: hicp } = useHicpItaly(years.length > 1);
   const ral = useMemo(() => buildRalByYear(payslips, settings ?? undefined, hicp), [payslips, settings, hicp]);
@@ -109,25 +116,20 @@ export function PayslipsCedolini() {
     );
   }
 
+  // A cell of the strip opens a row, or scrolls to THE tile (the Esploso, which is never a closed row).
+  const openFromStrip = (id: string) => {
+    if (id !== CEDOLINI_STRIP_SECTIONS.collected) return sections.reveal(id);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  };
   const openRow = (row: ExplodedRow) => setDetail({ period: row.period, open: true });
   const openPayslips = detail ? payslips.filter((p) => p.period === detail.period) : [];
 
   return (
     <div className="space-y-4">
       <div className="pt-1">
-        <PageVerdict verdict={verdict} ariaLabel="Verdetto sui cedolini" />
+        <PageVerdict verdict={verdict} ariaLabel="Verdetto sui cedolini" strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [CEDOLINI_STRIP_SECTIONS.collected]: 'l’Esploso' }} />} />
       </div>
-
-      {strip.length > 0 && (
-        <ul aria-label="Le cifre del verdetto" className="grid max-w-[920px] grid-cols-3 divide-x divide-border rounded-2xl border border-border bg-card max-md:grid-cols-1 max-md:divide-x-0 max-md:divide-y">
-          {strip.map((cell) => (
-            <li key={cell.label} className="px-4 py-3">
-              <p className="text-[11px] text-muted-foreground">{cell.label}</p>
-              <p className="text-[20px] font-semibold tabular-nums">{cell.value}</p>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {notices.length > 0 && (
         <ul aria-label="Avvisi sui cedolini" className="max-w-[920px] space-y-2">
@@ -142,7 +144,7 @@ export function PayslipsCedolini() {
 
       {rows.length > 0 && (
         <div className={GRID}>
-          <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-12')}>
+          <div id={CEDOLINI_STRIP_SECTIONS.collected} className={cn(TILE_CELL_CLASS, 'scroll-mt-24 desktop:col-span-12')}>
             <Tile
               eyebrow="Esploso"
               aside={
@@ -187,7 +189,7 @@ export function PayslipsCedolini() {
                     `${year}`
                   )
                 }
-                asideWhenClosed={`${eur(flow.gross)} in busta`}
+                asideWhenClosed={answerGrossFlow(salary.share, flow.gross)}
                 collapse={sections.collapse('bustepaga-lordo')}
               >
                 <GrossFlowTile flow={flow} />

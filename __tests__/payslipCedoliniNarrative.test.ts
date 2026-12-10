@@ -6,7 +6,10 @@
 import { netShareOf } from '@/lib/payslips/summary/netShare';
 import { describe, expect, it } from 'vitest';
 import { buildExplodedYear } from '@/lib/payslips/summary/exploded';
-import { buildCedoliniStrip, buildCedoliniVerdict, buildPayslipNotices, EMPTY_VERDICT } from '@/lib/payslips/summary/cedoliniNarrative';
+import { buildCedoliniVerdict, buildPayslipNotices, EMPTY_VERDICT, selectCedoliniStrip, type SalaryFigures } from '@/lib/payslips/summary/cedoliniNarrative';
+import { buildGrossFlow } from '@/lib/payslips/summary/grossFlow';
+import { buildBenefits } from '@/lib/payslips/summary/history';
+import { formatStripFigure, validateStrip } from '@/lib/utils/verdictStrip';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { SCENARIO_YEAR, buildScenarios } from './fixtures/payslips/scenarios';
 import type { Payslip } from '@/types/payslip';
@@ -26,31 +29,50 @@ const payslips: Payslip[] = buildScenarios().map((s, i) => ({
   updatedAt: new Date(),
 }));
 
-describe('Cedolini verdict', () => {
-  const { rows, totals } = buildExplodedYear(payslips, SCENARIO_YEAR);
+/** U1: the salary's net is the `salaryNet` branch of «Dove va il lordo» from the start of the year. */
+const nb = (t: string) => t.replace(/\u00a0/g, ' ');
+const salaryOf = (list: Payslip[]): SalaryFigures => ({
+  net: buildGrossFlow(list, SCENARIO_YEAR).branches.find((b) => b.id === 'salaryNet')!.amount,
+  share: netShareOf(list).share,
+  benefits: buildBenefits(list, SCENARIO_YEAR)!.total,
+});
 
-  it('says the last month, the total since the first and the share on the gross', () => {
-    const v = buildCedoliniVerdict(rows, totals);
-    const last = rows[rows.length - 1];
-    expect(v.headline).toContain('A novembre ti sono arrivati');
-    const text = narrativeToText(v.sentence);
-    expect(text.startsWith('Da marzo ')).toBe(true);
-    expect(text).toContain('netti su');
-    // 22.500,00 lordi: nine retribuzioni of 2.500,00; the share is the strip's, not the sentence's (D-BP28)
-    expect(text).toMatch(/22\.?500,00/);
-    expect(text).not.toContain('%');
-    expect(last.collected).toBeGreaterThan(0);
+describe('Cedolini verdict (U1)', () => {
+  const { rows, totals } = buildExplodedYear(payslips, SCENARIO_YEAR);
+  const salary = salaryOf(payslips);
+
+  it('says the two nets by their names: what arrived, what the salary yielded, over the gross, and the share', () => {
+    const v = buildCedoliniVerdict(rows, totals, salary);
+    expect(v.headline).toBe(`A novembre ti sono arrivati ${rows[rows.length - 1].collected.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}.`);
+    // Collected 13.833,51 (Esploso); the plan's tax withheld in July, 2.500,00, comes back: 13.833,51 + 2.500,00 = 16.333,51;
+    // gross 9 × 2.500,00 = 22.500,00; 16.333,51 / 22.500,00 = 72,59% → 72,6%.
+    expect(nb(narrativeToText(v.sentence))).toBe(
+      'Da marzo hai incassato 13.833,51 €; lo stipendio ha reso 16.333,51 € netti su 22.500,00 € lordi, il 72,6%.',
+    );
+  });
+
+  it('says the net once when the two coincide (no plan) and drops the share without a gross', () => {
+    const same = buildCedoliniVerdict(rows, totals, { net: totals.collected, share: 80, benefits: null });
+    expect(nb(narrativeToText(same.sentence))).toBe('Da marzo hai incassato 13.833,51 € netti su 22.500,00 € lordi, il 80,0%.');
+    const noShare = buildCedoliniVerdict(rows, totals, { ...salary, share: null });
+    expect(narrativeToText(noShare.sentence)).not.toContain('%');
   });
 
   it('is the empty sentence with no payslip', () => {
-    expect(buildCedoliniVerdict([], totals)).toBe(EMPTY_VERDICT);
-    expect(buildCedoliniStrip([], totals, netShareOf([]))).toEqual([]);
+    expect(buildCedoliniVerdict([], totals, salary)).toBe(EMPTY_VERDICT);
+    expect(selectCedoliniStrip([], totals, salary)).toEqual([]);
   });
 
-  it('has three cells, the first on the last month', () => {
-    const cells = buildCedoliniStrip(rows, totals, netShareOf(payslips));
-    expect(cells.map((c) => c.label)).toEqual(['Netto di novembre', 'Netto da marzo', 'Netto su lordo dello stipendio']);
-    expect(cells[2].value).toBe('72,6%'); // 16.333,51 / 22.500,00, D-BP28 with D-BP29
+  it('has four cells, each opening its own section, the first THE tile (D-BU5)', () => {
+    const cells = selectCedoliniStrip(rows, totals, salary);
+    expect(cells.map((c) => c.label)).toEqual(['Incassato da marzo', 'Netto dello stipendio', 'Netto su lordo', 'Benefit']);
+    expect(cells.map((c) => c.opens)).toEqual(['bustepaga-esploso', 'bustepaga-lordo', 'bustepaga-aliquote', 'bustepaga-benefit']);
+    expect(validateStrip(cells, ['bustepaga-esploso', 'bustepaga-lordo', 'bustepaga-aliquote', 'bustepaga-benefit'])).toEqual([]);
+    // 13.833,51 · 16.333,51 · 72,6% · benefits 1.000,00 + 675,00 + 1.305,00 + TFR 1.666,71 + plan 3.000,00 = 7.646,71.
+    // The cells are wider than nine characters, so the strip prints them in whole euros (the tile keeps the cents).
+    // (the fourth, 7.646,71, is nine characters or ten depending on the ICU's grouping of four digits: its value is held below)
+    expect(cells.slice(0, 3).map((c) => nb(formatStripFigure(c)!.text))).toEqual(['13.834 €', '16.334 €', '72,6%']);
+    expect(cells.map((c) => c.value)).toEqual([13833.51, 16333.51, expect.closeTo(72.59, 2), 7646.71]);
   });
 });
 

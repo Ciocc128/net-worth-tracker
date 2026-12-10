@@ -41,3 +41,15 @@ export function buildDecemberView(totals: ExplodedTotals, december: December): D
   const yearTotals = Object.fromEntries((Object.keys(totals) as (keyof ExplodedTotals)[]).map((k) => [k, sum(k)])) as DecemberTotals;
   return { row, yearTotals };
 }
+
+/**
+ * U7 (R8): the IRPEF cell of the estimated December. The engine says «+ = withheld» and December's figure is the ordinary
+ * IRPEF PLUS the settlement; the page says it from the person's side (D-BP21 a): a refund is «+1.385,32 · conguaglio a tuo
+ * favore» (positive green), what is owed «−X · conguaglio da pagare» (the ink). A zero says nothing.
+ */
+export function describeDecemberIrpef(netTax: number | null): { text: string; favour: boolean } | null {
+  if (netTax === null || toCents(netTax) === 0) return null;
+  const cents = Math.abs(toCents(netTax));
+  const amount = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(cents / 100);
+  return netTax < 0 ? { text: `+${amount} · conguaglio a tuo favore`, favour: true } : { text: `−${amount} · conguaglio da pagare`, favour: false };
+}

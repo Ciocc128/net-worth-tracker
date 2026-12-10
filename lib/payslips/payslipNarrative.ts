@@ -4,6 +4,12 @@ import type { CheckId } from '@/types/payslip';
 const eurFmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 export const eur = (n: number) => eurFmt.format(n);
 
+// D-BU13: ONE way to write whole euros. `useGrouping: 'always'` because the it-IT default puts no dot under five digits
+// («36100 €»), and which ICU build does it varies.
+const wholeEurFmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
+/** «36.100 €» (a non-breaking space before the sign); the caller passes what it wants printed, rounded or not. */
+export const wholeEuro = (n: number) => wholeEurFmt.format(n);
+
 export const MONTH_NAMES = [
   'gennaio',
   'febbraio',

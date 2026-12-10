@@ -2,8 +2,8 @@
  * The words of the Cedolini tab (doc/buste-paga/README.md § 11.3, D-BP21): the verdict, the three cells under it and the
  * notices (RF-27). Pure: amounts come in EUROS from `buildExplodedYear`, never recomputed here.
  */
-import type { NetShare } from './netShare';
-import type { PageVerdictModel } from '@/lib/utils/narrative';
+import type { NarrativeSegment, PageVerdictModel } from '@/lib/utils/narrative';
+import type { StripFigure } from '@/lib/utils/verdictStrip';
 import type { Payslip, PayslipSettings } from '@/types/payslip';
 import { findMissingExpected } from '../expectedLines';
 import { PAYSLIP_CATEGORIES } from '../categories';
@@ -23,42 +23,73 @@ export const EMPTY_VERDICT: PageVerdictModel = {
   ],
 };
 
+/** What the verdict and the strip quote besides the Esploso: the salary's net and its share of the gross (U1, D-BU4). */
+export interface SalaryFigures {
+  /** «Netto dello stipendio»: the `salaryNet` branch of «Dove va il lordo» (collected in the payslip + the plan's taxes, D-BP30). */
+  net: number;
+  /** «Netto su lordo dello stipendio» in percent (`netShare.ts`, D-BP28); null without a gross. */
+  share: number | null;
+  /** The Benefit tile's total; null without the tile. */
+  benefits: number | null;
+}
+
 /**
- * «A novembre ti sono arrivati X; da marzo Y netti su Z lordi.» The gross is the Lordo column (the retribuzione,
- * without the further deduction): the same figure the table's total shows. The share of net over gross is NOT in the
- * sentence (its base differs from these two totals): it is the strip's and «Aliquote»'s, one definition (`netShare.ts`, «netto su lordo dello stipendio»).
+ * U1 (D-BU4): three figures, three names, never one without its own. «A novembre ti sono arrivati X.» stays the title; the
+ * sentence says what arrived since the first month (`incassato`, the Esploso's last column), what the salary yielded
+ * (`netto dello stipendio`) over the Lordo column's total, and the share. Without a plan the two nets are the same figure and
+ * the sentence says it once.
  */
-export function buildCedoliniVerdict(rows: readonly ExplodedRow[], totals: ExplodedTotals): PageVerdictModel {
+export function buildCedoliniVerdict(rows: readonly ExplodedRow[], totals: ExplodedTotals, salary: SalaryFigures): PageVerdictModel {
   if (rows.length === 0) return EMPTY_VERDICT;
   const last = rows[rows.length - 1];
   const first = rows[0];
-  const since = rows.length === 1 ? `Nel mese` : `Da ${monthName(first.period)}`;
+  const since = rows.length === 1 ? 'Nel mese' : `Da ${monthName(first.period)}`;
+  const sameNet = Math.round(salary.net * 100) === Math.round(totals.collected * 100);
+  const share: NarrativeSegment[] = salary.share === null ? [] : [{ text: ', il ' }, { text: pct1(salary.share), mono: true }];
   return {
     headline: `A ${monthName(last.period)} ti sono arrivati ${eur(last.collected)}.`,
     tone: 'neutral',
-    sentence: [
-      { text: `${since} ` },
-      { text: eur(totals.collected), mono: true },
-      { text: ' netti su ' },
-      { text: eur(totals.gross), mono: true },
-      { text: ' lordi.', binding: true },
-    ],
+    sentence: sameNet
+      ? [
+          { text: `${since} hai incassato ` },
+          { text: eur(totals.collected), mono: true },
+          { text: ' netti su ' },
+          { text: eur(totals.gross), mono: true },
+          { text: ' lordi' },
+          ...share,
+          { text: '.', binding: true },
+        ]
+      : [
+          { text: `${since} hai incassato ` },
+          { text: eur(totals.collected), mono: true },
+          { text: '; lo stipendio ha reso ' },
+          { text: eur(salary.net), mono: true },
+          { text: ' netti su ' },
+          { text: eur(totals.gross), mono: true },
+          { text: ' lordi' },
+          ...share,
+          { text: '.', binding: true },
+        ],
   };
 }
 
-export interface CedoliniStripCell {
-  label: string;
-  value: string;
-}
+export const CEDOLINI_STRIP_SECTIONS = {
+  collected: 'bustepaga-esploso',
+  salary: 'bustepaga-lordo',
+  share: 'bustepaga-aliquote',
+  benefits: 'bustepaga-benefit',
+} as const;
 
-export function buildCedoliniStrip(rows: readonly ExplodedRow[], totals: ExplodedTotals, netShare: NetShare): CedoliniStripCell[] {
+/** U2 (D-BU5): the four cells, read from the tiles' figures. Each opens the row that explains it; the first is THE tile. */
+export function selectCedoliniStrip(rows: readonly ExplodedRow[], totals: ExplodedTotals, salary: SalaryFigures): StripFigure[] {
   if (rows.length === 0) return [];
-  const last = rows[rows.length - 1];
-  return [
-    { label: `Netto di ${monthName(last.period)}`, value: eur(last.collected) },
-    { label: `Netto da ${monthName(rows[0].period)}`, value: eur(totals.collected) },
-    { label: 'Netto su lordo dello stipendio', value: netShare.share === null ? '—' : pct1(netShare.share) },
+  const cells: StripFigure[] = [
+    { label: `Incassato da ${monthName(rows[0].period)}`, value: totals.collected, format: 'currency', decimals: 2, opens: CEDOLINI_STRIP_SECTIONS.collected },
+    { label: 'Netto dello stipendio', value: salary.net, format: 'currency', decimals: 2, opens: CEDOLINI_STRIP_SECTIONS.salary },
+    { label: 'Netto su lordo', value: salary.share, format: 'percent', decimals: 1, opens: CEDOLINI_STRIP_SECTIONS.share, reason: 'serve il lordo' },
   ];
+  if (salary.benefits !== null) cells.push({ label: 'Benefit', value: salary.benefits, format: 'currency', decimals: 2, opens: CEDOLINI_STRIP_SECTIONS.benefits });
+  return cells;
 }
 
 export interface PayslipNotice {

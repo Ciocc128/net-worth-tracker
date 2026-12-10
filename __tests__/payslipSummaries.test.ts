@@ -16,7 +16,7 @@
  *     vouchers 9 × (15 × 8 + 5 × 5) = 9 × 145 = 1.305,00.
  */
 import { describe, expect, it } from 'vitest';
-import { buildFiscalStrip, buildFiscalVerdict, buildFiscalYear, describeIncomeGap, formatFavour, mainCause } from '@/lib/payslips/summary/fiscalYear';
+import { buildFiscalVerdict, buildFiscalYear, describeIncomeGap, describeSettlementAccount, formatFavour, goneOfHundred, mainCause, selectFiscalStrip } from '@/lib/payslips/summary/fiscalYear';
 import { benefitBranches, buildGrossFlow, payslipBranches, sourceBranches, type December } from '@/lib/payslips/summary/grossFlow';
 import {
   buildBenefits,
@@ -29,6 +29,7 @@ import {
   buildRates,
 } from '@/lib/payslips/summary/history';
 import { toCents } from '@/lib/payslips/italianNumber';
+import { formatStripFigure, validateStrip } from '@/lib/utils/verdictStrip';
 import { eur } from '@/lib/payslips/payslipNarrative';
 import { buildScenarios } from './fixtures/payslips/scenarios';
 import type { Payslip, PayslipSettings } from '@/types/payslip';
@@ -193,11 +194,12 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     // 3. IRPEF di dicembre e tredicesima: 435,11 (incomplete year and brackets, BP4) + 371,74 (December's ordinary) = 806,85.
     // 4. Residual 0,00. Sum: −892,63 − 1.299,54 + 806,85 = −1.385,32 = the saldo.
     const byId = Object.fromEntries(model.causes.map((c) => [c.id, c.engine]));
-    expect(model.causes.map((c) => c.id)).toEqual(['equityPlan', 'deductions', 'decemberAndThirteenth', 'residual']);
+    // D-BU18: the rounding row prints 0,00 here, so it does not show.
+    expect(model.causes.map((c) => c.id)).toEqual(['equityPlan', 'deductions', 'decemberAndThirteenth']);
     expect(byId.equityPlan).toBe(-892.63);
     expect(byId.deductions).toBe(-1299.54);
     expect(byId.decemberAndThirteenth).toBe(806.85);
-    expect(byId.residual).toBe(0);
+    expect(byId.residual).toBeUndefined();
     const sum = model.causes.reduce((s, c) => s + toCents(c.engine), 0);
     expect(sum).toBe(toCents(model.estimate!.december));
   });
@@ -215,10 +217,12 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
   it('the verdict says refund or withholding and names the heaviest cause that goes the same way', () => {
     expect(mainCause(model.causes)?.id).toBe('deductions'); // |−1.299,54| is the largest of the three
     const v = buildFiscalVerdict(model);
-    expect(v.headline).toBe('A dicembre il conguaglio ti rimborserà circa 1385 €.');
-    const text = v.sentence.map((s) => s.text).join('');
-    expect(text).toContain('Soprattutto per le detrazioni');
-    expect(text).toContain('Stima sui cedolini fino a novembre 2026');
+    // DF2: whole euros with their thousands dot (1.385, rounded to 5).
+    expect(v.headline.replace(/\u00a0/g, ' ')).toBe('A dicembre il conguaglio ti rimborserà circa 1.385 €.');
+    // AF1: the cause is the income gap, from the person's side: 36.106,67 − 29.334,38 = 6.772,29 → «circa 6.800 €».
+    expect(v.sentence.map((s) => s.text).join('').replace(/\u00a0/g, ' ')).toBe(
+      'Soprattutto per le detrazioni: il sistema paghe ti ha considerato più ricco di circa 6.800 € e te ne ha date meno. Stima sui cedolini fino a novembre 2026.',
+    );
   });
 
   it('the payroll system overestimates the income: implied ≈ 36.100 (November: the further deduction reads 36.106,67) against 29.334 projected', () => {
@@ -226,7 +230,7 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     expect(model.impliedNow).toBeLessThan(36400);
     expect(model.incomeGap!).toBeLessThan(-6000);
     // 36.106,67 − 29.334,38 = 6.772,29 → «circa 6800» (rounded to the hundred).
-    expect(describeIncomeGap(model)).toMatch(/sovrastimando il tuo reddito di circa 6800/);
+    expect(describeIncomeGap(model)).toMatch(/sovrastimando il tuo reddito di circa 6\.800/);
     // one point per payslip, the projection of each month alongside
     expect(model.implied).toHaveLength(9);
     expect(model.implied.every((p) => p.projected !== null)).toBe(true);
@@ -246,12 +250,33 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     expect(none.surtaxes.status).toBe('noResidence');
   });
 
-  it('the strip carries the four cells, the first three marked as estimates', () => {
-    const strip = buildFiscalStrip(model);
-    expect(strip.map((c) => c.label)).toEqual(['Saldo di dicembre', 'Netto di dicembre', 'Reddito proiettato', 'Su 100 € lordi in più']);
-    expect(strip.map((c) => c.estimated)).toEqual([true, true, true, false]);
-    expect(strip[0].value).toBe('+1385,32 €');
-    expect(strip[0].favour).toBe(true);
+  it('the strip carries the four cells, the four marked «stima», the two of December on the Conguaglio (D-BU17)', () => {
+    const strip = selectFiscalStrip(model);
+    expect(strip.map((c) => c.label)).toEqual(['Saldo di dicembre · stima', 'Netto di dicembre · stima', 'Reddito proiettato · stima', 'Su 100 € in più · stima']);
+    expect(strip.map((c) => c.opens)).toEqual(['bustepaga-conguaglio', 'bustepaga-conguaglio-netto', 'bustepaga-reddito', 'bustepaga-marginale']);
+    expect(validateStrip(strip, ['bustepaga-conguaglio', 'bustepaga-conguaglio-netto', 'bustepaga-reddito', 'bustepaga-marginale'])).toEqual([]);
+    // Saldo −1.385,32 withheld = +1.385,32 in the person's favour; R = 29.334,38. A cell wider than nine characters drops its
+    // cents (the shared strip's rule since 2026-11-25: the tile keeps them); the dot of the thousands depends on the ICU build.
+    const text = (c: (typeof strip)[number]) => formatStripFigure(c)!.text.replace(/\./g, '').replace(/\u00a0/g, ' ');
+    expect(strip.map(text)).toEqual(['+1385 €', expect.stringMatching(/^5467(,45)? €$/), '29334 €', '50,87 €']);
+    expect(strip[3].value).toBe(model.kept.kept);
+  });
+
+  it('AF2: the account is two sentences with the figures, 4.483,42 − 5.868,74 = +1.385,32 in favour', () => {
+    const s = describeSettlementAccount(model)!;
+    // eur() groups four digits or not depending on the ICU build, so the amounts are written through it.
+    expect(s.account).toBe(`Il conto: IRPEF dovuta sull’anno ${eur(4483.42)} − già trattenuta ${eur(5868.74)} = +${eur(1385.32)} a tuo favore.`);
+    expect(s.december).toBe(`A dicembre ti arriveranno circa ${eur(5467.45)}: stipendio e tredicesima, meno le trattenute, più il saldo.`);
+  });
+
+  it('AF4: what goes away of 100 € is the sum of the rows, and what stays is the rest', () => {
+    // The residence of the test: 1,50% + 0,80% = 2,30% of what is left after INPS: 100 × (1 − 0,0919) × 2,30% = 2,09
+    // (INPS 229,75 / 2.500,00 = 9,19%).
+    expect(model.kept.surtaxes).toBeCloseTo(2.09, 2);
+    const rows = [model.kept.contributions, model.kept.irpefGross, model.kept.employmentLost, model.kept.furtherLost, model.kept.surtaxes ?? 0];
+    // each row is added as printed, to the cent: the total is within a cent per row of the exact 100 − kept
+    expect(goneOfHundred(model.kept)).toBeCloseTo(rows.reduce((a, b) => a + b, 0), 1);
+    expect(goneOfHundred(model.kept) + model.kept.kept).toBeCloseTo(100, 1);
   });
 
   it('a year with no payslip is empty, and the parameters fall back with a warning for a year without a file', () => {

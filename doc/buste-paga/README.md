@@ -1614,3 +1614,21 @@ cambia valori: si fa girare per vedere che resta verde.
 
 Ognuna: un thread, un branch dal `main` del fork, una PR in bozza; la guida `doc/guide/buste-paga.md` aggiornata nella
 stessa PR (le sezioni Parametri, Netto su lordo, BP13 e BP14 citano cose che cambiano), e un «Esito BU#» qui sotto.
+
+**Esito BU1 (10/12/2026).** Guida: `doc/guide/buste-paga.md` § «BU1 — Difetti, netti, striscia, risposte». Fatto: DF1 (`linkableSources`),
+DF2 (`wholeEuro`, D-BU13), DF3 e DF4 (la `VerdictStrip` nel verdetto, celle stimate «· stima»), U1, U2, U6, U7, U10, AF1, AF2, AF4,
+AF6, AF7; DF5 resta a BU3. Criteri K1–K10 provati (Vitest `payslipBu1`, `payslipSummaries`, `payslipCedoliniNarrative`; e2e
+`buste-paga.anno-fiscale` verde nel cloud, Chromium senza il punto dei migliaia a 4 cifre). Scostamenti dalla specifica, per
+l'obiezione di Giorgio sulla PR:
+- **Netto di dicembre non apre lo stesso id del saldo** (§ U2): due celle con lo stesso `opens` sono vietate da `validateStrip` e
+  duplicano la chiave React; apre la frase «A dicembre ti arriveranno…» dentro lo stesso Conguaglio.
+- **Le celle della striscia non mostrano i centesimi quando superano nove caratteri** (K4 li dava): è la regola del primitivo
+  condiviso (D-BU17: il primitivo non cambia); la tile li tiene.
+- **«Netto mese per mese»: la cifra tipica è la media degli altri mesi**, non la mediana di § U6 (K5 chiede «~1.815 €»: media
+  1.814,54, mediana 1.814); la mediana serve a decidere chi è «diverso».
+- **K4/K5/K9 con Bari** (comune del dataset) non sono nei test: i Vitest usano la residenza di prova a mano (1,50% + 0,80%), i
+  cui riferimenti sono nel commento di ogni asserzione (rate 745,10 = 440,02 + 234,68 + 70,40; Su 100 € in più 50,87).
+- La combobox del comune cambia l'e2e di Anno fiscale (selezione per ricerca); BU2 lo cambia ancora con il dialogo della residenza.
+Da fare sul Mac in un giro unico con BU2 e BU3 (WORKFLOW.md § 3): `perf:build`/`perf:budget` (`/dashboard/buste-paga`),
+`mobile:census`/`mobile:budget` (nuove risposte, striscia nel verdetto), giudizio visivo a 1440 e 390 contro gli schizzi, suite privata
+`.private/`.

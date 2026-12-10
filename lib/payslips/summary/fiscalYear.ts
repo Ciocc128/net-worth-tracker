@@ -14,7 +14,8 @@ import type { Payslip, PayslipSettings, TaxYearParams } from '@/types/payslip';
 import type { PageVerdictModel } from '@/lib/utils/narrative';
 import { toCents } from '../italianNumber';
 import { explodePayslip } from './exploded';
-import { eur, MONTH_NAMES, periodLabel } from '../payslipNarrative';
+import { eur, MONTH_NAMES, periodLabel, wholeEuro } from '../payslipNarrative';
+import type { StripFigure } from '@/lib/utils/verdictStrip';
 import { impliedIncome } from '../tax/impliedIncome';
 import { keptPer100, marginalCurve, marginalJumps, type KeptPer100, type MarginalJump } from '../tax/marginalRate';
 import { resolveTaxYear } from '../tax/params';
@@ -124,8 +125,9 @@ export function buildCauses(breakdown: SettlementBreakdown): SettlementCause[] {
     make('decemberAndThirteenth', CAUSE_TEXT.decemberAndThirteenth.label, CAUSE_TEXT.decemberAndThirteenth.hint, breakdown.decemberAndThirteenth),
     make('residual', 'Arrotondamenti e altro', breakdown.unexplained ? 'la stima non spiega questa parte' : '', breakdown.residual),
   ];
-  // Without a plan its row is 0,00 by construction: it says nothing.
-  return hasPlan ? rows : rows.filter((r) => r.id !== 'equityPlan');
+  // Without a plan its row is 0,00 by construction: it says nothing. Same for the rounding row (D-BU18): shown only when it
+  // prints something, and always with the warning when the estimate leaves a part unexplained.
+  return rows.filter((r) => (r.id === 'equityPlan' ? hasPlan : r.id === 'residual' ? toCents(r.engine) !== 0 || breakdown.unexplained : true));
 }
 
 /**
@@ -237,8 +239,6 @@ export function formatFavour(favour: number): string {
 }
 
 const round5 = (n: number) => Math.round(n / 5) * 5;
-/** Whole euros, no cents: «1385 €» (an approximation never shows cents). */
-const wholeEuro = (n: number) => `${Math.round(Math.abs(n))}\u00a0€`.replace(/\B(?=(\d{3})+(?!\d))/g, '');
 const round100 = (n: number) => Math.round(n / 100) * 100;
 
 /**
@@ -278,41 +278,74 @@ export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
   }
   const saldo = estimate.december;
   const verb = saldo < 0 ? 'rimborserà' : 'tratterrà';
-  const approx = wholeEuro(round5(saldo));
+  const approx = wholeEuro(Math.abs(round5(saldo)));
   const main = mainCause(causes);
   const sameDirection = main && Math.sign(main.engine) === Math.sign(saldo) && Math.abs(main.engine) >= 1;
-  const why = sameDirection
-    ? `Soprattutto per ${CAUSE_TEXT[main.id as keyof typeof CAUSE_TEXT].main}.`
-    : 'Nessuna causa pesa più delle altre.';
+  const since = `Stima sui cedolini fino a ${periodLabel(model.projection.lastPeriod)}.`;
   return {
     headline: `A dicembre il conguaglio ti ${verb} circa ${approx}.`,
     tone: 'neutral',
-    sentence: [
-      { text: `${why} Stima sui cedolini fino a ${periodLabel(model.projection.lastPeriod)}, con i parametri ${model.params.year} verificati il ${model.params.verifiedOn.split('-').reverse().join('/')}.`, binding: true },
-    ],
+    sentence: [{ text: `${describeMainCause(model, sameDirection ? main : null)} ${since}`, binding: true }],
   };
 }
 
-export interface FiscalStripCell {
-  label: string;
-  value: string;
-  estimated: boolean;
-  /** `--positive` for a figure in the person's favour. */
-  favour?: boolean;
+/**
+ * AF1: the verdict's second sentence says the CAUSE and nothing else (the date of the parameters moved to the Conguaglio's
+ * «Fonti e calcolo»). When the deductions weigh most and the payroll system's income is known, the cause is the gap between
+ * the two incomes, from the person's side: «il sistema paghe ti ha considerato più ricco di circa 6.800 € e te ne ha date meno».
+ */
+function describeMainCause(model: Extract<FiscalYearModel, { status: 'ok' }>, main: SettlementCause | null): string {
+  if (!main) return 'Nessuna causa pesa più delle altre.';
+  const gap = model.incomeGap;
+  if (main.id === 'deductions' && gap !== null && Math.abs(gap) >= 100) {
+    const amount = wholeEuro(Math.abs(round100(gap)));
+    return gap < 0
+      ? `Soprattutto per le detrazioni: il sistema paghe ti ha considerato più ricco di circa ${amount} e te ne ha date meno.`
+      : `Soprattutto per le detrazioni: il sistema paghe ti ha considerato meno ricco di circa ${amount} e te ne ha date di più.`;
+  }
+  return `Soprattutto per ${CAUSE_TEXT[main.id as keyof typeof CAUSE_TEXT].main}.`;
 }
 
-export function buildFiscalStrip(model: FiscalYearModel): FiscalStripCell[] {
+/**
+ * D-BU17: the verdict's cells, read from the tiles' figures (The Lifted-Figure Rule). An estimated figure says so in its
+ * label, the shared primitive does not change. The two December cells both land on the Conguaglio, THE tile (the page scrolls
+ * to it): the saldo to the tile, the net to the sentence that says it. Two cells never share an id (`validateStrip`, the strip's React key).
+ */
+export const FISCAL_STRIP_SECTIONS = { settlement: 'bustepaga-conguaglio', decemberNet: 'bustepaga-conguaglio-netto', income: 'bustepaga-reddito', marginal: 'bustepaga-marginale' } as const;
+
+export function selectFiscalStrip(model: FiscalYearModel): StripFigure[] {
   if (model.status !== 'ok') return [];
   const { estimate, projection, kept } = model;
-  const cells: FiscalStripCell[] = [];
+  const cells: StripFigure[] = [];
   if (estimate) {
     const favour = -estimate.december;
-    cells.push({ label: 'Saldo di dicembre', value: formatFavour(favour), estimated: true, favour: favour > 0 });
-    cells.push({ label: 'Netto di dicembre', value: eur(estimate.decemberNet), estimated: true });
+    cells.push({ label: 'Saldo di dicembre · stima', value: favour, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
+    cells.push({ label: 'Netto di dicembre · stima', value: estimate.decemberNet, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.decemberNet });
   }
-  cells.push({ label: 'Reddito proiettato', value: eur(projection.R), estimated: true });
-  cells.push({ label: 'Su 100 € lordi in più', value: eur(kept.kept), estimated: false });
+  cells.push({ label: 'Reddito proiettato · stima', value: projection.R, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.income });
+  cells.push({ label: 'Su 100 € in più · stima', value: kept.kept, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.marginal });
   return cells;
+}
+
+/**
+ * AF2 (D-BU10): the account in two sentences, with the figures. `due − borne` is the settlement of the year; the saldo of
+ * December also holds December's ordinary IRPEF, which is why the second sentence speaks of what ARRIVES.
+ */
+export function describeSettlementAccount(model: Extract<FiscalYearModel, { status: 'ok' }>): { account: string; december: string } | null {
+  const { estimate } = model;
+  if (!estimate) return null;
+  const favour = (toCents(estimate.borne) - toCents(estimate.due.net)) / 100;
+  const side = toCents(favour) >= 0 ? 'a tuo favore' : 'da pagare';
+  return {
+    account: `Il conto: IRPEF dovuta sull’anno ${eur(estimate.due.net)} − già trattenuta ${eur(estimate.borne)} = ${formatFavour(favour)} ${side}.`,
+    december: `A dicembre ti arriveranno circa ${eur(estimate.decemberNet)}: stipendio e tredicesima, meno le trattenute, ${estimate.december <= 0 ? 'più' : 'meno'} il saldo.`,
+  };
+}
+
+/** AF4 (D-BU11): what goes away of 100 € more, the sum of the rows as printed (to the cent): «Vanno via 50,71». */
+export function goneOfHundred(kept: KeptPer100): number {
+  const rows = [kept.contributions, kept.irpefGross, kept.employmentLost, kept.furtherLost, kept.surtaxes ?? 0];
+  return rows.reduce((s, v) => s + toCents(Math.abs(v) < 0.005 ? 0 : v), 0) / 100;
 }
 
 /** RF-13: the sentence under the Reddito tile. Null without an implied income. */
@@ -320,7 +353,7 @@ export function describeIncomeGap(model: FiscalYearModel): string | null {
   if (model.status !== 'ok' || model.incomeGap === null || model.impliedNow === null) return null;
   const gap = model.incomeGap;
   if (Math.abs(gap) < 100) return 'Il sistema paghe e il tuo reddito proiettato coincidono: le detrazioni sono quelle giuste.';
-  const x = wholeEuro(round100(gap));
+  const x = wholeEuro(Math.abs(round100(gap)));
   return gap < 0
     ? `Il sistema paghe sta sovrastimando il tuo reddito di circa ${x}: ricevi meno detrazioni, le recuperi a dicembre.`
     : `Il sistema paghe sta sottostimando il tuo reddito di circa ${x}: ricevi più detrazioni di quelle dovute, le restituisci a dicembre.`;
