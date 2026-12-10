@@ -158,7 +158,7 @@ export function PayslipsCedolini() {
                 )
               }
             >
-              <ExplodedTable rows={rows} totals={totals} onOpen={openRow} />
+              <ExplodedTable rows={rows} totals={totals} onOpen={openRow} firstYearOfWork={year !== undefined && settings?.residenceByYear?.[String(year)]?.firstYearOfWork === true} />
             </Tile>
           </div>
           <PageRest sections={sections} className={REST_CELL_CLASS} />

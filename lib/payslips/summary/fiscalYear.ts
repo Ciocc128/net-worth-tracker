@@ -10,9 +10,10 @@
  * The four rows of § 16.4 R3 (D-BP31) add up to it to the cent: the equity plan, the deductions recovered, December and the
  * thirteenth (which carries December's ordinary IRPEF), rounding and the rest (`rows` are whole cents under the hood).
  */
-import type { Payslip, PayslipSettings, ResidenceYear, TaxYearParams } from '@/types/payslip';
+import type { Payslip, PayslipSettings, TaxYearParams } from '@/types/payslip';
 import type { PageVerdictModel } from '@/lib/utils/narrative';
 import { toCents } from '../italianNumber';
+import { explodePayslip } from './exploded';
 import { eur, MONTH_NAMES, periodLabel } from '../payslipNarrative';
 import { impliedIncome } from '../tax/impliedIncome';
 import { keptPer100, marginalCurve, marginalJumps, type KeptPer100, type MarginalJump } from '../tax/marginalRate';
@@ -20,7 +21,7 @@ import { resolveTaxYear } from '../tax/params';
 import { projectAnnualIncome, sortPayslips, type IncomeProjection, type TaxPayslip } from '../tax/projection';
 import { actualDecemberSettlement, decemberComparison, estimateSettlement, type DecemberComparison, type SettlementEstimate } from '../tax/settlement';
 import { breakdownSettlement, type SettlementBreakdown } from '../tax/settlementBreakdown';
-import { estimateSurtaxes, type SurtaxResult } from '../tax/surtaxes';
+import { estimateSurtaxes, resolveResidence, type ResolvedResidence, type SurtaxResult } from '../tax/surtaxes';
 
 export type CauseId = 'equityPlan' | 'deductions' | 'decemberAndThirteenth' | 'residual';
 
@@ -68,7 +69,9 @@ export type FiscalYearModel =
       /** projected − implied: negative = the payroll system OVERestimates the income (§ 11.4, RF-13). */
       incomeGap: number | null;
       surtaxes: SurtaxResult;
-      residence?: ResidenceYear;
+      residence?: ResolvedResidence;
+      /** D-BP37: no surtax withheld in the year and no payslip of the year before; the box is proposed in Parametri. */
+      firstYearSuggested: boolean;
       kept: KeptPer100;
       curve: KeptPer100[];
       /** The curve's jumps (§ 16.4 R5): drawn as points, never as a slope. */
@@ -136,6 +139,17 @@ export function healthRateOf(slips: readonly Pick<Payslip, 'period' | 'healthFun
   return (withPercent[withPercent.length - 1].healthFund?.percent ?? 0) / 100;
 }
 
+/**
+ * D-BP37: the app PROPOSES the first year of work when the year's payslips withheld no surtax (the Esploso's column, which
+ * also reads a manual payslip) and there is no payslip of the year before. A proposal only: a missing upload looks the same.
+ */
+export function suggestFirstYearOfWork(payslips: readonly Payslip[], year: number): boolean {
+  const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`));
+  if (inYear.length === 0) return false;
+  if (payslips.some((p) => p.period.startsWith(`${year - 1}-`))) return false;
+  return inYear.every((p) => explodePayslip(p).surtaxes === 0);
+}
+
 export function buildFiscalYear(payslips: readonly Payslip[], year: number, settings?: PayslipSettings): FiscalYearModel {
   const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`));
   if (inYear.length === 0) return { status: 'empty' };
@@ -150,7 +164,10 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
   }
   const projection = projectionResult;
   const { params, fallbackFrom, userCorrected } = resolveYearParams(year, settings);
-  const residence = settings?.residenceByYear?.[String(year)];
+  // § 16.4 R7: the residence at 1 January of the year; the advance goes to the one at 1 January of the next year, with the
+  // rates in force in this year (D.Lgs. 360/1998 art. 1 c. 4), so it is resolved on this year's dataset.
+  const residence = resolveResidence(settings?.residenceByYear?.[String(year)], year);
+  const advanceResidence = resolveResidence(settings?.residenceByYear?.[String(year + 1)], year);
 
   const estimate = estimateSettlement(taxSlips, projection, params);
   const breakdown = estimate ? breakdownSettlement(taxSlips, projection, estimate, params) : null;
@@ -170,7 +187,7 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
 
   const due = estimate?.due.net ?? 0;
   const paidAdvance = inYear.reduce((s, p) => s + toCents(p.surtaxes.M?.municipalAdvance ?? 0), 0) / 100;
-  const surtaxes = estimateSurtaxes(projection.R, due, residence, paidAdvance, params);
+  const surtaxes = estimateSurtaxes(projection.R, due, residence, paidAdvance, params, advanceResidence);
   const ctx = { inpsRate: projection.inpsRate, healthRate: healthRateOf(taxSlips), residence };
   const kept = keptPer100(projection.R, params, ctx);
   const curve = marginalCurve(params, ctx);
@@ -192,6 +209,7 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
     incomeGap,
     surtaxes,
     residence,
+    firstYearSuggested: suggestFirstYearOfWork(payslips, year),
     kept,
     curve,
     jumps,
@@ -318,6 +336,9 @@ const JUMP_TEXT: Record<MarginalJump['cause'], string> = {
   bonusIn: 'entra la maggiorazione di 65 € dell’art. 13',
   bonusOut: 'esce la maggiorazione di 65 € dell’art. 13',
   municipalThreshold: 'superi la soglia di esenzione comunale',
+  regionalFlatEnd: 'finisce l’aliquota regionale unica: valgono gli scaglioni',
+  regionalDeductionIn: 'entra la detrazione regionale',
+  regionalDeductionOut: 'esce la detrazione regionale',
 };
 
 /** «+1.000 €», «−65 €»: a jump's amount, whole euros when it has no cents. */

@@ -27,7 +27,7 @@ import {
 import { decemberComparison, estimateSettlement } from '@/lib/payslips/tax/settlement';
 import { breakdownSettlement } from '@/lib/payslips/tax/settlementBreakdown';
 import { toCents } from '@/lib/payslips/italianNumber';
-import { estimateSurtaxes, splitInstallments } from '@/lib/payslips/tax/surtaxes';
+import { estimateSurtaxes, resolveResidence, splitInstallments } from '@/lib/payslips/tax/surtaxes';
 import { keptPer100, marginalCurve, marginalJumps } from '@/lib/payslips/tax/marginalRate';
 import { describeJump, formatJump, healthRateOf } from '@/lib/payslips/summary/fiscalYear';
 
@@ -124,6 +124,8 @@ const RESIDENCE: ResidenceYear = {
   municipalRate: 0.8,
   municipalExemptionThreshold: 10000,
 };
+/** The same, as the engine reads it: a residence saved before BP14 (the bare manual shape) is read as manual. */
+const RES = resolveResidence(RESIDENCE, 2026)!;
 
 // ── parameters ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -539,7 +541,7 @@ describe('surtaxes (§ 9.7)', () => {
     // regional 30.000 × 1,50% = 450,00; municipal 30.000 × 0,80% = 240,00 (above the 10.000 threshold)
     // balance municipal 240 − 0 = 240; next advance 240 × 30% = 72,00 in 9 installments Mar–Nov of 8,00
     // next year's balance 450 + 240 = 690,00 in 11 installments Jan–Nov: 10 × 62,73 + 62,70
-    const r = estimateSurtaxes(30000, 4751.6, RESIDENCE, 0, P);
+    const r = estimateSurtaxes(30000, 4751.6, resolveResidence({ ...RESIDENCE, firstYearOfWork: true }, 2026), 0, P);
     if (r.status !== 'ok') throw new Error(r.status);
     expect(r.regional).toBe(450);
     expect(r.municipal).toBe(240);
@@ -556,11 +558,11 @@ describe('surtaxes (§ 9.7)', () => {
   });
 
   it('below the threshold or with no IRPEF due, nothing; without a residence, no estimate', () => {
-    const low = estimateSurtaxes(9000, 100, RESIDENCE, 0, P);
+    const low = estimateSurtaxes(9000, 100, RES, 0, P);
     if (low.status !== 'ok') throw new Error(low.status);
     expect(low.municipal).toBe(0);
     expect(low.regional).toBe(135);
-    const none = estimateSurtaxes(30000, 0, RESIDENCE, 0, P);
+    const none = estimateSurtaxes(30000, 0, RES, 0, P);
     if (none.status !== 'ok') throw new Error(none.status);
     expect(none.regional + none.municipal).toBe(0);
     expect(estimateSurtaxes(30000, 4751.6, undefined, 0, P)).toEqual({ status: 'noResidence' });
@@ -583,7 +585,7 @@ describe('marginal rate (§ 9.8)', () => {
     // further: 500 → 1.000 × 3.091,9/8.000 = 386,49; lost 113,51 → 11,35
     // surtaxes: 908,10 × 2,30% = 20,89 → 2,09
     // kept: (1.000 − 91,90 − 299,67 − 78,88 − 113,51 − 20,89)/10 = 39,51
-    const k = keptPer100(36000, P, { inpsRate: 0.0919, residence: RESIDENCE });
+    const k = keptPer100(36000, P, { inpsRate: 0.0919, residence: RES });
     expect(k.contributions).toBeCloseTo(9.19, 2);
     expect(round2(k.irpefGross)).toBe(29.97);
     expect(round2(k.employmentLost)).toBe(7.89);
@@ -600,7 +602,7 @@ describe('marginal rate (§ 9.8)', () => {
     // further: 1.000 × 4.000/8.000 = 500; 1.000 × 3.102,9/8.000 = 387,86; lost 112,14 → 11,21
     // surtaxes: 897,10 × 2,30% = 20,63 → 2,06
     // kept: (1.000 − 102,90 − 296,04 − 77,93 − 112,14 − 20,63)/10 = 39,04 (39,036 unrounded)
-    const k = keptPer100(36000, P, { inpsRate: 0.0919, healthRate: 0.011, residence: RESIDENCE });
+    const k = keptPer100(36000, P, { inpsRate: 0.0919, healthRate: 0.011, residence: RES });
     expect(round2(k.contributions)).toBe(10.29);
     expect(round2(k.inps)).toBe(9.19);
     expect(round2(k.health)).toBe(1.1);
@@ -648,7 +650,7 @@ describe('marginal rate (§ 9.8)', () => {
 
   it('the municipal exemption threshold is a jump of the whole municipal surtax', () => {
     // threshold 30.000, 0,8%: past it the municipal surtax is due on everything, 30.000 × 0,8% = 240 € → −240.
-    const res: ResidenceYear = { ...RESIDENCE, municipalExemptionThreshold: 30000 };
+    const res = resolveResidence({ ...RESIDENCE, municipalExemptionThreshold: 30000 }, 2026);
     const j = marginalJumps(P, { inpsRate: 0.0919, residence: res }).find((x) => x.cause === 'municipalThreshold');
     expect(j?.kept).toBe(-240);
   });

@@ -2,19 +2,23 @@
 
 /**
  * «Parametri» of Anno fiscale (doc/buste-paga/README.md § 11.4, D-BP7, D-BP16): the tax year's numbers with the source of each
- * one, the user's corrections told apart from the defaults, the residence at 1 January with the surtax rates, and the mapping
- * of the payslip codes. Everything is written to `payslipSettings/{uid}`, never to Impostazioni (D-BP7).
+ * one, the user's corrections told apart from the defaults, the residence at 1 January (one of the dataset's municipalities,
+ * saved as a reference, or «Altro comune» with the rates typed by hand: D-BP36; the first year of work, D-BP37), and the
+ * mapping of the payslip codes. Everything is written to `payslipSettings/{uid}`, never to Impostazioni (D-BP7).
  */
 import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
 import { parseAmountInput } from '@/lib/payslips/intake/review';
 import { resolveYearParams } from '@/lib/payslips/summary/fiscalYear';
 import { useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
-import type { PayslipCategoryId, PayslipSettings, ResidenceYear, TaxBracket } from '@/types/payslip';
+import { manualRatesOf, presetCodeOf, resolveResidence, surtaxPresets } from '@/lib/payslips/tax/surtaxes';
+import { describeRegionalRates, describeMunicipalRates, isoToItalian } from '@/lib/payslips/summary/surtaxText';
+import type { ManualResidence, PayslipCategoryId, PayslipSettings, ResidenceYear, TaxBracket } from '@/types/payslip';
 
 const SOURCE_LABELS: Record<string, string> = {
   irpefBrackets: 'Scaglioni IRPEF',
@@ -39,9 +43,12 @@ interface ResidenceDraft {
   threshold: string;
 }
 
+/** '' = nothing chosen yet, 'manual' = «Altro comune», else a dataset municipality's cadastral code. */
+type ResidenceChoice = '' | 'manual' | string;
+
 const EMPTY_DRAFT: ResidenceDraft = { region: '', municipality: '', regionalBrackets: [{ upTo: '', rate: '' }], municipalRate: '', threshold: '' };
 
-const toDraft = (r?: ResidenceYear): ResidenceDraft =>
+const toDraft = (r?: ManualResidence): ResidenceDraft =>
   r
     ? {
         region: r.region,
@@ -52,8 +59,10 @@ const toDraft = (r?: ResidenceYear): ResidenceDraft =>
       }
     : EMPTY_DRAFT;
 
+const choiceOf = (r?: ResidenceYear): ResidenceChoice => presetCodeOf(r) ?? (r ? 'manual' : '');
+
 /** Null when something is not a number (the form says which). */
-export function residenceFromDraft(d: ResidenceDraft): { value?: ResidenceYear; error?: string } {
+export function residenceFromDraft(d: ResidenceDraft): { value?: ManualResidence; error?: string } {
   if (!d.region.trim() || !d.municipality.trim()) return { error: 'Scrivi la regione e il comune di residenza al 1° gennaio.' };
   const brackets: TaxBracket[] = [];
   for (const b of d.regionalBrackets) {
@@ -91,13 +100,19 @@ interface Props {
   isDemo: boolean;
   /** The residence form starts open (the «Indica la residenza» button of the Addizionali tile). */
   focusResidence?: boolean;
+  /** D-BP37: no surtax withheld in the year and no payslip of the year before: the box is proposed. */
+  firstYearSuggested?: boolean;
 }
 
-export function PayslipParameters({ uid, year, settings, employerId, isDemo, focusResidence }: Props) {
+export function PayslipParameters({ uid, year, settings, employerId, isDemo, focusResidence, firstYearSuggested }: Props) {
   const update = useUpdatePayslipSettings(uid);
   const { params, fallbackFrom, userCorrected } = resolveYearParams(year, settings ?? undefined);
   const saved = settings?.residenceByYear?.[String(year)];
-  const [draft, setDraft] = useState<ResidenceDraft>(() => toDraft(saved));
+  const [draft, setDraft] = useState<ResidenceDraft>(() => toDraft(manualRatesOf(saved)));
+  const [choice, setChoice] = useState<ResidenceChoice>(() => choiceOf(saved));
+  const [firstYear, setFirstYear] = useState<boolean>(() => saved?.firstYearOfWork === true);
+  const presets = surtaxPresets(year);
+  const presetView = choice !== '' && choice !== 'manual' ? resolveResidence({ preset: choice }, year) : undefined;
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
   const mappings = employerId ? (settings?.codeMappings?.[employerId] ?? {}) : {};
@@ -107,11 +122,22 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
     setDraft((d) => ({ ...d, regionalBrackets: d.regionalBrackets.map((b, k) => (k === i ? { ...b, ...patch } : b)) }));
 
   const saveResidence = async () => {
-    const { value, error: message } = residenceFromDraft(draft);
-    if (!value) {
-      setError(message ?? 'Controlla i campi.');
+    let value: ResidenceYear;
+    if (choice === '') {
+      setError('Scegli il comune di residenza al 1° gennaio.');
       return;
     }
+    if (choice === 'manual') {
+      const { value: manual, error: message } = residenceFromDraft(draft);
+      if (!manual) {
+        setError(message ?? 'Controlla i campi.');
+        return;
+      }
+      value = { manual };
+    } else {
+      value = { preset: choice };
+    }
+    if (firstYear) value = { ...value, firstYearOfWork: true };
     setError(null);
     const residenceByYear = { ...(settings?.residenceByYear ?? {}) };
     residenceByYear[String(year)] = value;
@@ -179,46 +205,117 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
 
       <section aria-label={`Residenza al 1° gennaio ${year}`}>
         <h4 className="mb-1 text-[13px] font-semibold">Residenza al 1° gennaio {year}</h4>
-        <p className="mb-2 text-muted-foreground">Le addizionali dell’anno dopo si stimano con le aliquote che scrivi qui: nessuna aliquota è scritta nel codice.</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <Label htmlFor="res-region">Regione</Label>
-            <Input id="res-region" value={draft.region} onChange={(e) => setDraft({ ...draft, region: e.target.value })} autoFocus={focusResidence} />
-          </div>
-          <div>
-            <Label htmlFor="res-municipality">Comune</Label>
-            <Input id="res-municipality" value={draft.municipality} onChange={(e) => setDraft({ ...draft, municipality: e.target.value })} />
-          </div>
-        </div>
-        <p className="mb-1 mt-3 text-[12.5px] text-muted-foreground">Scaglioni dell’addizionale regionale (aliquota in %, limite in €; l’ultimo senza limite)</p>
-        {draft.regionalBrackets.map((b, i) => (
-          <div key={i} className="mb-2 flex items-end gap-2">
-            <div className="flex-1">
-              <Label htmlFor={`res-rate-${i}`}>Aliquota %</Label>
-              <Input id={`res-rate-${i}`} inputMode="decimal" value={b.rate} onChange={(e) => setBracket(i, { rate: e.target.value })} />
-            </div>
-            <div className="flex-1">
-              <Label htmlFor={`res-upto-${i}`}>Fino a €</Label>
-              <Input id={`res-upto-${i}`} inputMode="decimal" value={b.upTo} placeholder="senza limite" onChange={(e) => setBracket(i, { upTo: e.target.value })} />
-            </div>
-            {draft.regionalBrackets.length > 1 && (
-              <Button type="button" variant="outline" size="sm" aria-label={`Togli lo scaglione ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, regionalBrackets: d.regionalBrackets.filter((_, k) => k !== i) }))}>
-                Togli
-              </Button>
+        <p className="mb-2 text-muted-foreground">
+          Le addizionali del {year} vanno alla regione e al comune del domicilio fiscale al 1° gennaio {year}, e si trattengono nel {year + 1}.
+        </p>
+        <Label htmlFor="res-choice">Comune di residenza</Label>
+        <select
+          id="res-choice"
+          value={choice}
+          autoFocus={focusResidence}
+          disabled={isDemo || update.isPending}
+          onChange={(e) => setChoice(e.target.value)}
+          className="mt-1 h-10 w-full max-w-[360px] rounded-md border border-input bg-background px-2 text-[13.5px]"
+        >
+          <option value="">Scegli il comune</option>
+          {presets.map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.label} · {p.region}
+            </option>
+          ))}
+          <option value="manual">Altro comune: scrivo le aliquote</option>
+        </select>
+
+        {presetView?.preset && (
+          <div className="mt-3 rounded-xl border border-border px-3 py-2" data-testid="surtax-preset">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">
+                {presetView.municipality} · {presetView.region}
+              </span>
+              {presetView.preset.presumed && (
+                <span className="rounded-full border border-warning-border bg-warning px-2 py-0.5 text-[11.5px] text-warning-foreground" data-testid="surtax-presumed">
+                  presunto
+                </span>
+              )}
+            </p>
+            <p className="mt-1">Regionale: {describeRegionalRates(presetView.preset.region)}</p>
+            <p>Comunale: {describeMunicipalRates(presetView.preset.municipality)}</p>
+            {presetView.preset.presumed && (
+              <p className="mt-1 text-muted-foreground">
+                Presunto: il comune non ha ancora una delibera per il {year}, vale l’ultima ({presetView.preset.municipality.dataYear}).
+              </p>
             )}
+            {presetView.preset.fallbackFrom !== undefined && (
+              <p className="mt-1 text-muted-foreground">Aliquote del {year} non ancora raccolte: uso quelle del {presetView.preset.fallbackFrom}.</p>
+            )}
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              Aliquote aggiornate al {isoToItalian(presetView.preset.updatedOn)}. {presetView.preset.region.act}; {presetView.preset.municipality.act}.
+              {[presetView.preset.region.note, presetView.preset.municipality.note].filter(Boolean).map((n) => ` ${n}`)}
+            </p>
+            <p className="mt-1 flex flex-wrap gap-3 text-[12px]">
+              {[...presetView.preset.region.sources, ...presetView.preset.municipality.sources].map((url, i) => (
+                <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline-offset-2 hover:underline">
+                  {i < presetView.preset!.region.sources.length ? `Fonte ${presetView.region}` : `Fonte ${presetView.municipality} (MEF)`} <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              ))}
+            </p>
           </div>
-        ))}
-        <Button type="button" variant="outline" size="sm" onClick={() => setDraft((d) => ({ ...d, regionalBrackets: [...d.regionalBrackets, { upTo: '', rate: '' }] }))}>
-          Aggiungi uno scaglione
-        </Button>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <Label htmlFor="res-municipal">Aliquota comunale %</Label>
-            <Input id="res-municipal" inputMode="decimal" value={draft.municipalRate} onChange={(e) => setDraft({ ...draft, municipalRate: e.target.value })} />
+        )}
+
+        {choice === 'manual' && (
+          <div className="mt-3" data-testid="surtax-manual">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="res-region">Regione</Label>
+              <Input id="res-region" value={draft.region} onChange={(e) => setDraft({ ...draft, region: e.target.value })} />
+            </div>
+            <div>
+              <Label htmlFor="res-municipality">Nome del comune</Label>
+              <Input id="res-municipality" value={draft.municipality} onChange={(e) => setDraft({ ...draft, municipality: e.target.value })} />
+            </div>
           </div>
+          <p className="mb-1 mt-3 text-[12.5px] text-muted-foreground">Scaglioni dell’addizionale regionale (aliquota in %, limite in €; l’ultimo senza limite)</p>
+          {draft.regionalBrackets.map((b, i) => (
+            <div key={i} className="mb-2 flex items-end gap-2">
+              <div className="flex-1">
+                <Label htmlFor={`res-rate-${i}`}>Aliquota %</Label>
+                <Input id={`res-rate-${i}`} inputMode="decimal" value={b.rate} onChange={(e) => setBracket(i, { rate: e.target.value })} />
+              </div>
+              <div className="flex-1">
+                <Label htmlFor={`res-upto-${i}`}>Fino a €</Label>
+                <Input id={`res-upto-${i}`} inputMode="decimal" value={b.upTo} placeholder="senza limite" onChange={(e) => setBracket(i, { upTo: e.target.value })} />
+              </div>
+              {draft.regionalBrackets.length > 1 && (
+                <Button type="button" variant="outline" size="sm" aria-label={`Togli lo scaglione ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, regionalBrackets: d.regionalBrackets.filter((_, k) => k !== i) }))}>
+                  Togli
+                </Button>
+              )}
+            </div>
+          ))}
+          <Button type="button" variant="outline" size="sm" onClick={() => setDraft((d) => ({ ...d, regionalBrackets: [...d.regionalBrackets, { upTo: '', rate: '' }] }))}>
+            Aggiungi uno scaglione
+          </Button>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="res-municipal">Aliquota comunale %</Label>
+              <Input id="res-municipal" inputMode="decimal" value={draft.municipalRate} onChange={(e) => setDraft({ ...draft, municipalRate: e.target.value })} />
+            </div>
+            <div>
+              <Label htmlFor="res-threshold">Soglia di esenzione comunale €</Label>
+              <Input id="res-threshold" inputMode="decimal" value={draft.threshold} placeholder="nessuna" onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />
+            </div>
+          </div>
+          </div>
+        )}
+
+        <div className="mt-3 flex items-start gap-2">
+          <Checkbox id="res-first-year" checked={firstYear} disabled={isDemo || update.isPending} onCheckedChange={(v) => setFirstYear(v === true)} className="mt-0.5" />
           <div>
-            <Label htmlFor="res-threshold">Soglia di esenzione comunale €</Label>
-            <Input id="res-threshold" inputMode="decimal" value={draft.threshold} placeholder="nessuna" onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />
+            <Label htmlFor="res-first-year">Il {year} è il mio primo anno di lavoro</Label>
+            <p className="text-[12px] text-muted-foreground">
+              Nel primo anno non si trattengono addizionali né acconto: quelle del {year} si pagano nel {year + 1}.
+              {firstYearSuggested && !firstYear ? ` Nei cedolini del ${year} non ci sono addizionali e manca un cedolino del ${year - 1}: è il tuo caso?` : ''}
+            </p>
           </div>
         </div>
         {error && (
