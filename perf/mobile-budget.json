@@ -370,34 +370,34 @@
     },
     "buste-paga": {
       "390": {
-        "screens": 2.36,
+        "screens": 2.55,
         "tilesAboveFold": 1,
         "tilesFullyAboveFold": 0,
         "figuresAboveFold": 9,
         "figuresOutsideVerdict": 5,
         "firstClosedRowAbovePill": false,
         "overflowX": false,
-        "raisedBy": "2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
+        "raisedBy": "2026-12-10, giro Mac della revisione BP10–BP15 (main c890d748; proprietario: «Vai» nel thread): l'Esploso ha due righe in più (Dicembre (stima), Anno (stima)) e l'avviso di luglio sopra; il misurato fa da tetto/pavimento; da confermare dal proprietario · Prima: 2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
       },
       "768": {
-        "screens": 1.51,
-        "tilesAboveFold": 3,
-        "tilesFullyAboveFold": 2,
+        "screens": 1.62,
+        "tilesAboveFold": 1,
+        "tilesFullyAboveFold": 1,
         "figuresAboveFold": 10,
         "figuresOutsideVerdict": 5,
         "firstClosedRowAbovePill": false,
         "overflowX": false,
-        "raisedBy": "2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
+        "raisedBy": "2026-12-10, giro Mac della revisione BP10–BP15 (main c890d748; proprietario: «Vai» nel thread): l'Esploso ha due righe in più (Dicembre (stima), Anno (stima)) e l'avviso di luglio sopra; il misurato fa da tetto/pavimento; da confermare dal proprietario · Prima: 2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
       },
       "1024": {
-        "screens": 2.01,
+        "screens": 2.15,
         "tilesAboveFold": 1,
         "tilesFullyAboveFold": 0,
         "figuresAboveFold": 9,
         "figuresOutsideVerdict": 5,
         "firstClosedRowAbovePill": false,
         "overflowX": false,
-        "raisedBy": "2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
+        "raisedBy": "2026-12-10, giro Mac della revisione BP10–BP15 (main c890d748; proprietario: «Vai» nel thread): l'Esploso ha due righe in più (Dicembre (stima), Anno (stima)) e l'avviso di luglio sopra; il misurato fa da tetto/pavimento; da confermare dal proprietario · Prima: 2026-12-08, voce nuova (giro Mac di BP8, #266): il misurato fa da tetto; la prima riga chiusa (Dove va il lordo) finisce sotto la pill perché LA tessera è l'Esploso, una tabella senza una curva da cedere; da confermare dal proprietario"
       }
     },
     "rendimenti": {

@@ -1322,3 +1322,14 @@ stampata solo in aprile manca in 3, 5–11. Test: `__tests__/payslipCompleteness
 (segno sulle righe) verde nel cloud. Resta alla Mac: giudizio visivo a 1440 e 390 (riga stimata, segno, numeri sulle barre,
 form), `perf:build`/`perf:budget` con la voce della pagina, suite privata sui cedolini reali (la riga di dicembre e il caso
 reale della festività non pagata come voce attesa).
+
+**Giro Mac di BP10–BP15 (10/12/2026, main c890d748).** Suite privata sui cedolini reali verde (20 test), compreso il blocco
+`surtaxes` di BP14 (attesi fatti a mano dalle aliquote pubbliche; residenza, reddito e cifre restano in `.private/`); un test
+temporaneo, non committato, ha verificato sui cedolini reali le quattro righe del conguaglio contro `estimate.december`, la
+riga di dicembre e il totale anno, il piano di luglio e una voce attesa assente. Il rimborso reale del Sell to Cover non è
+nelle fixture: resta da inserire nell'app. Corretti: l'Esploso a 390 scorreva in orizzontale (mese in tre lettere,
+«Incassato», margini stretti, la tabella scorre dentro la tessera come riserva), le etichette dei salti della Marginale
+sovrapposte a 28.000/30.000 (`placeJumpLabels` con un livello in più e «oggi» riservato), Parametri che non mostrava il comune
+salvato se si apriva prima delle impostazioni (rimontato quando arrivano). `perf:budget`: buste-paga 670 → 673 (672,7);
+`mobile:budget`: le voci di buste-paga allargate alle due righe nuove dell'Esploso (`doc/guide/prima-schermata-misure.md`
+§ Registro). Notato, non corretto: il testo della regionale ripete aliquote uguali su scaglioni contigui (Lazio).
