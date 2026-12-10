@@ -14,7 +14,7 @@
 > entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
 >
 > **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»); D-BP29…D-BP39 (§ 16)
-> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026. D-BP8…D-BP16 sono
+> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026; D-PA1…D-PA6 (§ 18, piano azionario) il 10/12/2026. D-BP8…D-BP16 sono
 > scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
 
 ---
@@ -1151,8 +1151,8 @@ nazionale leggibile da una macchina: 21 siti e PDF diversi.
 | ID | Proposta | Alternative scartate | Motivo |
 | --- | --- | --- | --- |
 | D-BP29 | **R1**: lordo = sola retribuzione, IRPEF = netta − ulteriore, ovunque. Supera D-BP22 (il «lordo in busta» con l'ulteriore) e il denominatore di D-BP28 | Tenere l'ulteriore nel lordo (la convenzione del cedolino Intesa) | Fiscalmente l'ulteriore è una detrazione dall'imposta lorda (L. 207/2024 c. 6); oggi la pagina la tratta in tre modi |
-| D-BP30 | **Il piano azionario è una fonte a sé** (R2): le sue imposte escono dallo stipendio; il rimborso del Sell to Cover si scrive a mano sul cedolino del mese (`Payslip.offPayslip[]`, mai toccato da Rielabora) | Un nodo «Piano azionario» che somma azioni e rimborso dentro il lordo; il rimborso come entrata di Cashflow | Così il netto su lordo dello stipendio è uno solo (A6 si risolve da sé) e il piano non sembra una perdita |
-| D-BP31 | **Costo del piano con le detrazioni perse** (R3) e scomposizione in quattro righe | Costo = solo IRPEF lorda in più (la proposta della revisione, A4: il piano «costa» meno e le detrazioni recuperano di più) | È la stessa definizione della marginale (A5). Le due versioni danno lo stesso saldo e la stessa riga «dicembre e tredicesima»: cambia solo quanto del conguaglio si attribuisce al piano |
+| D-BP30 | **Il piano azionario è una fonte a sé** (R2; le imposte nel grafico e «azioni tenute» superate da D-PA1, D-PA2, § 18): le sue imposte escono dallo stipendio; il rimborso del Sell to Cover si scrive a mano sul cedolino del mese (`Payslip.offPayslip[]`, mai toccato da Rielabora) | Un nodo «Piano azionario» che somma azioni e rimborso dentro il lordo; il rimborso come entrata di Cashflow | Così il netto su lordo dello stipendio è uno solo (A6 si risolve da sé) e il piano non sembra una perdita |
+| D-BP31 | **Costo del piano con le detrazioni perse** (R3) e scomposizione in quattro righe (la ripartizione delle prime due superata da D-PA4, § 18; il costo resta nel blocco del cedolino) | Costo = solo IRPEF lorda in più (la proposta della revisione, A4: il piano «costa» meno e le detrazioni recuperano di più) | È la stessa definizione della marginale (A5). Le due versioni danno lo stesso saldo e la stessa riga «dicembre e tredicesima»: cambia solo quanto del conguaglio si attribuisce al piano |
 | D-BP32 | Le azioni vendute con il Sell to Cover sono comprese nel valore assegnato; un interruttore sull'evento per il caso opposto (PA10) | Sommare sempre azioni e rimborso | È il meccanismo del Sell to Cover; sommarli conterebbe due volte le azioni vendute |
 | D-BP33 | **Benefit completi** (R4); «Fondo sanitario integrativo – quota azienda» con il cedolino da cui viene e la quota del lavoratore letta da `healthFund.percent`; `4CLT` fuori finché PA9 non è chiuso | Mostrare `4CLT` con il segno stampato | Un benefit con il segno sbagliato è peggio di uno assente |
 | D-BP34 | **Marginale come pendenza + salti** (R5), da 20.000 €, con l'asse verticale | Tenere Δ = 1.000 € e solo smussare | Il Δ fisso trasforma ogni salto in un falso picco di 1.000 € di larghezza |
@@ -1649,3 +1649,203 @@ Giro Mac unico per BU1–BU3 (WORKFLOW.md § 3): `perf:build`/`perf:budget` (`/d
 **Esito R3 (10/12/2026).** Gli scaglioni IRPEF del FIRE leggono il file della legge (D-BU3, piano A scelto da Giorgio il 10/12). Fatto: `getDefaultCoastFireTaxBrackets(year)` legge `resolveTaxYear(anno)` (ripiego sull'ultimo file), niente più copia in `fireService.ts`; `coastFireTaxBrackets` salvato è una **correzione** solo se diverso da ogni legge con un file (e dai vecchi default 2022): una copia della legge, con qualunque id, si legge come «nessuna correzione» (`isCoastFireTaxBracketsOverride`), così un file 2027 non trova il FIRE congelato su una copia del 2026; niente migrazione scritta in produzione. La tile Scaglioni IRPEF mostra la legge in sola lettura con la fonte e «Fonti e calcolo»; «Simula una riforma» la rende modificabile, «Torna alla legge» scrive `coastFireTaxBrackets: null` (`deleteField()` nel ramo merge, chiave tolta nel ramo replace); un elenco digitato uguale alla legge si salva come «la legge». `PensionOverview` ora legge la stessa lista del FIRE (prima ignorava la correzione e usava sempre i default). Prove: Vitest `fireTaxBracketsLaw` (riferimenti a mano: IRPEF su 40.000 € = 10.400, su 60.000 € = 18.000, con il secondo scaglione al 35% su 60.000 € = 18.440), `fireService` e `settingsDraft` invariati e verdi; suite completa sotto `TZ=Europe/Rome` verde. Nessun valore cambia oggi (stessi scaglioni). Giro Mac: `perf:build`/`perf:budget` (Impostazioni › Avanzate e Previdenza: `fireService` ora importa `lib/payslips/tax/params`), `mobile:budget` di Impostazioni › Avanzate, giudizio visivo della tile a 1440 e 390 con e senza correzione.
 
 **Giro Mac di BU1–BU3 e R3 (10/12/2026, main fa71f32a, fixture `census@example.com`).** Suite privata `.private/` verde (20). Corretto: a 390 la cella di dicembre «rimborso 884,11» su una riga allargava Trattenute e la tabella compatta dell'Esploso (342 px in 316) tagliava Incassato; «rimborso» va a capo come «(stima)» sotto Dicembre (`phoneWithheldText`). `perf:budget`: buste-paga 673 → 688 (687,9; il popover di Radix entra nel JS iniziale con «Fonti e calcolo» e «per mese», circa 9,5 KB gz), traguardi 826, pension 702, settings 676 (R3: `fireService` importa `lib/payslips/tax/params`), `/login` 493 (deriva). `mobile:budget`: buste-paga 11 cifre sopra la piega e 6 fuori dal verdetto ai tre viewport (la striscia nel verdetto), schermi in calo; Impostazioni verde. Tetti confermati da Giorgio («ok vai»), registri in `doc/guide/velocita.md` e `doc/guide/prima-schermata-misure.md`. Giudizio visivo a 1440 e 390: conforme agli schizzi. Note lasciate aperte: il dettaglio del fixture del censimento dice «0 controlli su 0 tornano» (il seed salva `checks: []`); «Simula una riforma» dice «3 scaglioni corretti da te» prima di ogni modifica; la striscia scrive «+1385 €» e «13.834 €» (l'ICU italiano non raggruppa le 4 cifre).
+
+## 18. Piano azionario: il blocco del cedolino e il grafico dei flussi (10/12/2026): PA1
+
+> Giorgio ha letto la documentazione ufficiale del suo piano (nota informativa, scheda di sintesi, KID, ordine di vendita
+> Sell to Cover) e ha chiesto di correggere il blocco «Piano azionario e fuori busta» e di uniformare «Dove va il lordo» al
+> grafico dei flussi di Analisi spese. La verifica sul codice e sul suo cedolino di luglio 2026 è stata fatta nel thread
+> «Correggere il blocco del piano azionario e uniformare il Sankey» (cifre reali nella suite privata `.private/`, mai qui: D-BP0, D-BP15).
+> Ogni cifra di questa sezione viene dai **nove cedolini sintetici** (`__tests__/fixtures/payslips/generated/`), con un
+> rimborso del Sell to Cover **inventato** di 2.400,00 € a luglio (lo stesso dei test di BP11) e, dove serve, la residenza
+> di prova di E7 (regionale 1,50%, comunale 0,80% oltre 10.000 €).
+>
+> **Stato**: D-PA1…D-PA6 **prese da Giorgio il 10/12/2026** (due card e il messaggio «Ok sul modello con tre correzioni»).
+> D-PA7…D-PA10 sono scelte di dettaglio di questa specifica: valgono salvo obiezione sulla PR. Codice letto: `main`
+> `558a44f` (dopo la PR #293, giro Mac di BU1–BU3 e R3).
+
+### 18.1 Obiettivo
+
+Il blocco del cedolino dice solo ciò che il cedolino (e il rimborso scritto a mano) permette di sapere: quanto il piano ha
+assegnato, quanto la busta ha trattenuto, quanto è tornato in contanti e quanto il piano costa davvero in imposte. «Azioni
+tenute» sparisce: chi aderisce a un piano come questo **non tiene azioni**. Le Free, Matching e Scontate sono vendute a
+termine e messe in pegno, e il dipendente tiene dei **certificati in lock-up** fino alla scadenza. Il loro valore non si
+ricava dal cedolino. Il grafico dei flussi mette le imposte del piano dove il cedolino le trattiene, nella busta, e si
+disegna come il Flusso di Analisi spese: stesso componente, stessi font, stesse dimensioni (i colori restano quelli delle
+buste paga).
+
+### 18.2 Perimetro
+
+**Incluso**: il blocco «Piano azionario e fuori busta» del dettaglio (`EquityPlanPanel.tsx`); i rami del piano in «Dove va il
+lordo» (`grossFlow.ts`); le prime due righe della scomposizione del conguaglio (`settlementBreakdown.ts`), che cambiano
+ripartizione con lo stesso totale; il disegno di «Dove va il lordo» a ogni larghezza (`GrossFlowTile.tsx`); la guida e i test.
+
+**Escluso**:
+- il **certificato come strumento in Patrimonio** (tipo «certificato in lock-up», ruolo «Non negoziabile», le tre
+  valutazioni): Giorgio non lo modella finché non incassa (D-PA6), card in Parcheggio;
+- campi per quantità e prezzo delle azioni: il cedolino non li porta e il blocco non li chiede;
+- i colori del grafico (Giorgio: «non intendo a livello di colori»);
+- Esploso, Cascata, Cumulati, Netto mese per mese: l'incassato con il rimborso non cambia (BP11);
+- la tile «Benefit dell'azienda»: il valore netto del piano resta assegnato − imposte (R4, D-BP33), cifre del cedolino.
+
+### 18.3 Come funziona un piano con Sell to Cover (dalla documentazione letta da Giorgio)
+
+1. Le **Free Share** valgono l'anticipo del premio di risultato, esenti (voce figurativa `9252` su Intesa, `equityPlanExempt`).
+2. Le **Matching Share** si aggiungono in base al ruolo, imponibili.
+3. Le **Azioni Scontate** (fino a 5 volte Free + Matching) si sottoscrivono con uno sconto: lo sconto è un fringe benefit
+   imponibile.
+4. Le **Azioni Sell to Cover** sono assegnate gratis e vendute subito per pagare le imposte su Matching e sconto: il ricavato
+   arriva fuori busta (il rimborso, `Payslip.offPayslip`, BP11).
+5. Free + Matching + Scontate sono vendute a termine e date in pegno; con il ricavato la fiduciaria paga le Scontate e
+   sottoscrive i certificati (uno per Free + Matching). A scadenza: nozionale × (100% + max(10%, 6 × apprezzamento)),
+   il minimo del 10% condizionato a un obiettivo ESG, le Matching ridotte se scatta un trigger di capitale, **tutto perso**
+   con dimissioni o licenziamento prima della scadenza.
+
+Il valore imponibile assegnato (`923D`, `equityPlanTaxable`) è Matching + sconto + Sell to Cover; con l'esente fa
+l'**assegnato**. Assegnato − rimborso ≈ il valore dei certificati all'emissione: la differenza è solo fra il prezzo di
+riferimento delle azioni Sell to Cover e quello a cui sono state vendute. Le imposte (`9260`, `equityPlanTax`) le trattiene
+**la busta** e le copre il rimborso: si contano una volta sola, nel netto in busta.
+
+### 18.4 Regole di calcolo
+
+**P1 — Il blocco (D-PA2).** Il blocco «Piano azionario e fuori busta» mostra, nell'ordine:
+
+| Riga | Formula | Luglio sintetico |
+| --- | --- | --- |
+| Valore assegnato | `equityPlanTaxable + equityPlanExempt`, con «esente X · imponibile Y» sotto | 5.500,00 (esente 500,00 · imponibile 5.000,00) |
+| Imposte trattenute in busta | `equityPlanTax` | 2.500,00 |
+| Rimborso Sell to Cover | il campo da compilare con la data (BP11, invariato) | 2.400,00 |
+| Saldo di cassa del mese | rimborso − imposte trattenute | −100,00 |
+| Costo fiscale reale del piano · stima | `netTaxDue(R) − netTaxDue(R − T)` (D-BP31), con «IRPEF A + detrazioni perse B» | 1.607,37 (IRPEF 1.283,43 + detrazioni perse 323,94) |
+| Coperto dal rimborso · stima | rimborso − costo: «a tuo carico X» se negativo, «ti restano X» se positivo; poi le addizionali del piano | ti restano 792,63 |
+| Imposte del piano restituite a dicembre · stima | imposte trattenute − IRPEF in più per scaglioni (P3) | +1.216,57 |
+
+dove `R` è il reddito dell'anno proiettato (§ 9.4), `T` l'imponibile del piano dell'anno, A = `grossTax(R) − grossTax(R − T)`
+e B = costo − A. Le **addizionali del piano** sono la differenza dei saldi a `R` e a `R − T` (regionale + comunale, senza
+acconto), scritte «+ circa X di addizionali {anno+1}»; senza residenza «addizionali non calcolate: indica la residenza», mai
+0,00. Con la residenza di prova: + circa 115,00 (1,50% + 0,80% di 5.000,00). Le tre righe di stima portano **un solo** chip
+«stima» (D-BU12) e cambiano con i cedolini caricati dopo. Il blocco non mostra mai «Azioni tenute», né un valore dei
+certificati. L'interruttore «le azioni vendute non sono nel valore assegnato» resta, spento di default (D-PA3).
+
+Spiegazione dell'IRPEF in più (da scrivere così nel commento del test): con `R` = 29.334,38 e `R − T` = 24.334,38 il piano non
+sta tutto in uno scaglione: 28.000,00 − 24.334,38 = 3.665,62 € al 23% (843,09) e 29.334,38 − 28.000,00 = 1.334,38 € al 33%
+(440,34), totale **1.283,43**. Non è il 33% di 5.000,00. Le detrazioni perse sono 1.607,37 − 1.283,43 = 323,94: sono perse
+davvero, nessuna riga del conguaglio le restituisce.
+
+**P2 — Il grafico dei flussi: le imposte del piano le paga la busta (D-PA1).** Le fonti restano quattro (§ 11.3, D-BP30),
+cambiano i rami:
+- *Lordo* → **Netto in busta** (`collected − offPayslip`, l'incassato senza il rimborso) + **Imposte del piano** (`oneOff`,
+  tipo `tax`) + IRPEF + Addizionali + INPS + Fondo sanitario (tua quota) + Altre trattenute. Il totale e il netto su lordo
+  dello stipendio non cambiano: netto dello stipendio = netto in busta + imposte del piano (D-BP35, R6);
+- *Piano azionario* (assegnato) → **Contanti dal Sell to Cover** (il rimborso dentro l'assegnato) + **Resta nel piano**
+  (assegnato − rimborso, tipo `shares`, nota «valore all'assegnazione»). Niente imposte in questa fonte;
+- *Rimborso* come fonte a sé solo con l'interruttore acceso (allora *Piano azionario* → Resta nel piano = assegnato) o per
+  la parte di un rimborso che supera l'assegnato (un errore di battitura, che il blocco segnala: P4);
+- *Benefit dell'azienda*: invariato.
+
+Nei nove scenari senza rimborso: Netto in busta 13.833,51 + Imposte del piano 2.500,00 = 16.333,51 (72,59% del lordo,
+invariato); Piano 5.500,00 → Resta nel piano 5.500,00. Con il rimborso di luglio: Contanti 2.400,00 + Resta nel piano 3.100,00.
+Il ramo `planShares` («Azioni tenute») e la nota «Le imposte del piano le paga il piano» spariscono; la nota diventa «Le
+imposte del piano le trattiene la busta: il netto su lordo dello stipendio le conta come netto.»
+
+**P3 — Le prime due righe del conguaglio (D-PA4).** La scomposizione di `breakdownSettlement` (§ 16.4 R3) cambia ripartizione,
+non totale:
+1. *Piano azionario* = `grossTax(R − T) − grossTax(R) + imposte trattenute` in segno motore, cioè le imposte del piano
+   restituite: **solo l'IRPEF in più per scaglioni** contro la trattenuta;
+2. *Detrazioni recuperate* = detrazioni ricevute proiettate − detrazioni dovute sul reddito **con** il piano
+   (`estimate.due`);
+3. e 4. invariate.
+
+Prova che il totale resta `estimate.december`: con N = G − D, il costo di D-BP31 era (G(R) − G(R−T)) − (D(R) − D(R−T)); le
+nuove righe 1 + 2 = G(R) − G(R−T) − trattenuta + ricevute − D(R), le vecchie = costo − trattenuta + ricevute − D(R−T): sono
+uguali. Nei nove scenari: Piano +1.216,57 a tuo favore (2.500,00 − 1.283,43), Detrazioni recuperate +975,60, Dicembre e
+tredicesima −806,85, saldo +1.385,32 (prima: +892,63, +1.299,54, −806,85). L'indizio della riga del piano diventa
+«trattenuti 2.500,00 € sul piano, l'IRPEF in più è 1.283,43 €»; quello delle detrazioni «le detrazioni ricevute contro quelle
+dovute sul tuo reddito». Le detrazioni perse non stanno in nessuna riga del conguaglio: le dice il blocco (P1). **Effetto sul
+verdetto**: il sottotitolo di Anno fiscale nomina la più pesante delle prime tre (`fiscalYear.ts`), che nei nove scenari
+diventa il piano (1.216,57 contro 975,60): il criterio K7 del § 17.7 cambia di conseguenza. La marginale (R5, D-BP34) conta
+ancora le detrazioni perse: è una domanda diversa (quanto resta di 100 € in più).
+
+**P4 — Un rimborso troppo grande.** Con l'interruttore spento un rimborso oltre l'assegnato non può venire dal piano:
+l'eccesso è la fonte «Rimborso» del grafico e il blocco dice «Il rimborso supera di X il valore assegnato: controlla
+l'importo, o accendi l'interruttore se le azioni vendute sono fuori dal valore assegnato.» Prima la soglia era assegnato −
+imposte; ora è l'assegnato. `EquityPlanCents` perde `kept` e guadagna `remaining` (assegnato − rimborso dentro, mai sotto
+zero) e `cashBalance` (rimborso − imposte).
+
+**P5 — Il disegno del grafico come il Flusso di Analisi spese (D-PA5, D-PA7, D-PA8).** Oggi «Dove va il lordo» è un SVG fatto
+a mano (`GrossFlowTile.tsx`: nodi da 12 px, etichette 13–14 px su una riga, viewBox 1000 scalato), mentre il Flusso di Analisi
+è la variante `thin` di `CashflowSankeyChart` (nivo). Dopo PA1 il grafico delle buste paga **usa lo stesso disegno**:
+- un primitivo condiviso `components/ui/charts/thin-sankey.tsx` (D-PA7) con quello che oggi la variante `thin` fissa in
+  `CashflowSankeyChart.tsx`: `ResponsiveSankey` con `align="start"`, nodi da 4 px, spaziatura 34, bordo 0, raggio 2, nastri
+  a gradiente (`enableLinkGradient`), opacità 0,22 chiaro / 0,5 scuro (0,4 / 0,72 al passaggio), `multiply` in chiaro e
+  `normal` in scuro, `linkContract` 0, margini 24 · 170 · 24 · 170, altezza `resolveThinSankeyHeight` (almeno 520, 44 px per
+  nodo della colonna più affollata + 48), ingresso `chartReveal` (o `fadeVariants` con il movimento ridotto) e lo strato di
+  etichette su due righe: il nome a 12 px nell'inchiostro, poi «importo · quota» a 11 px `font-mono tabular-nums` nel
+  muted, con l'alone del colore della card. Il primitivo prende nodi, archi, il colore per nodo, la base della quota per nodo
+  e il peso del nome (600 sulle fonti delle buste paga, come lo strato 2 di Analisi). Analisi passa al primitivo **senza
+  cambiare un pixel** (la variante `classic` resta in `CashflowSankeyChart`);
+- importi **in euro interi** nel grafico (`cachedFormatCurrencyEUR(v, true)`, come Analisi) e la quota **intera**; i
+  **centesimi** nelle righe (telefono) e nel tooltip (D-PA5);
+- la quota di un ramo è sulla sua fonte: sul lordo per lo stipendio, sull'assegnato per il piano, sul totale per i benefit;
+- il componente si carica pigro come in Analisi (`lazyComponent` + `preload`), con uno `Skeleton` alto quanto il grafico;
+- legenda dei tipi e colori invariati (`COLOR`, `SOURCE_COLOR`: «ti arriva», «resta nel piano», «imposte», «contributi e
+  cassa», «benefit fuori busta»);
+- **sotto la larghezza** il grafico lascia il posto a barra e righe come in Analisi (D-PA8): la soglia è la larghezza della
+  cella, 608 px (`FLUSSO_SANKEY_MIN_CELL`, da esportare e riusare, letta con `useElementWidth`), non più `sm:`. La barra è
+  `CompositionBar` sui rami della busta, le righe sono `RankedRows` per fonte con la frase di oggi sopra (`PHONE_INTRO`), i
+  centesimi nelle cifre. Se `RankedRows` non scrive i centesimi, prende un formattatore come prop opzionale (default
+  invariato).
+
+### 18.5 Decisioni
+
+D-PA1…D-PA6 prese da Giorgio il 10/12/2026.
+
+| ID | Decisione | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-PA1 | **Nel grafico le imposte del piano le paga la busta** (P2): Lordo → Netto in busta + Imposte del piano + …; Piano → Contanti dal Sell to Cover + Resta nel piano (assegnato − rimborso). Supera la parte di D-BP30 e R2 che metteva le imposte nella fonte del piano | Lasciarle nel piano e rinominare il residuo «Azioni tenute» (assegnato − imposte − rimborso) | Il residuo era giusto nei conti ma non è un valore che esiste; così il piano mostra ciò che resta vincolato al valore su cui si sono pagate le imposte, e le imposte stanno una volta dove il cedolino le trattiene |
+| D-PA2 | **Il blocco mostra solo dati del cedolino e il costo fiscale** (P1): assegnato (esente · imponibile), imposte trattenute, rimborso, saldo di cassa, costo reale con IRPEF e detrazioni perse, a tuo carico (con le addizionali dell'anno dopo), imposte restituite a dicembre; via «Azioni tenute» | Tenere «Azioni tenute»; mostrare l'effetto sul conguaglio come costo − trattenuta (−892,63 nei nove scenari) | Il dipendente tiene certificati, non azioni, e il cedolino non ne dà il valore; costo − trattenuta non è un movimento di cassa di dicembre |
+| D-PA3 | **Interruttore spento di default**, resta per i piani in cui le azioni vendute stanno fuori dall'assegnato (PA10) | Toglierlo | Nel piano di Giorgio le Sell to Cover sono nell'assegnato; un altro piano può non averle |
+| D-PA4 | **Conguaglio: piano = trattenuta − IRPEF in più per scaglioni, detrazioni recuperate sul reddito con il piano** (P3). Supera la ripartizione di D-BP31 (non il totale, né il costo del piano, che resta nel blocco) | Tenere D-BP31 (piano = costo con le detrazioni perse − trattenuta) | La riga del piano dice le imposte che tornano davvero; le detrazioni perse sono perse e non devono sembrare «recuperate»; blocco e Anno fiscale dicono la stessa cifra |
+| D-PA5 | **Il grafico come il Flusso di Analisi** (P5): stesso componente, font, dimensioni, euro interi nel grafico e centesimi nelle righe; colori delle buste paga | Copiare le misure nello SVG fatto a mano; riusare `CashflowSankeyChart` com'è | Due disegni copiati divergono; il componente di Analisi conosce il budget, il deficit e la Scheda, che qui non esistono |
+| D-PA6 | **Il certificato in lock-up non si modella** finché Giorgio non incassa: fuori dal § 18, card in Parcheggio | Uno strumento «certificato in lock-up» in Patrimonio (ruolo «Non negoziabile», valore al nozionale, +10% o all'emissione) | Scelta di Giorgio: la valutazione è incerta fino alla scadenza |
+| D-PA7 | Il disegno `thin` diventa un primitivo `components/ui/charts/thin-sankey.tsx`; Analisi lo usa senza cambiare aspetto | Esportare solo le costanti | Le etichette, l'altezza e i nastri sono codice, non costanti |
+| D-PA8 | Sotto 608 px di cella barra e righe (`CompositionBar` + `RankedRows`), come Analisi | Tenere `sm:` e le righe fatte a mano | Stessa soglia e stessi primitivi: la tile si comporta come quella di Analisi in una griglia a 4 colonne |
+| D-PA9 | Il ramo del piano si chiama «Resta nel piano» con la nota «valore all'assegnazione» | «Certificati», «Azioni tenute» | Il blocco vale per ogni piano con Sell to Cover, che può lasciare certificati o azioni; il nome non promette un valore di oggi |
+| D-PA10 | Le addizionali del piano sono la differenza dei saldi a `R` e `R − T` senza acconto, scritte «circa» | Contare anche l'acconto comunale | L'acconto dipende dal reddito dell'anno dopo; è un anticipo, non un costo del piano |
+
+### 18.6 Criteri di accettazione (nove scenari sintetici, rimborso inventato 2.400,00 a luglio)
+
+- PA-K1 (P1) Il blocco di luglio: «Valore assegnato 5.500,00» con «esente 500,00 · imponibile 5.000,00»; «Imposte trattenute
+  in busta 2.500,00»; «Saldo di cassa del mese −100,00»; «Costo fiscale reale del piano 1.607,37» con «IRPEF 1.283,43 +
+  detrazioni perse 323,94»; «ti restano 792,63»; «Imposte del piano restituite a dicembre +1.216,57»; un solo «stima»; nessun
+  testo «Azioni tenute». Con rimborso 1.500,00: saldo −1.000,00, «a tuo carico 107,37».
+- PA-K2 (P1, D-PA10) Con la residenza di prova «+ circa 115,00 di addizionali 2027»; senza residenza «addizionali non
+  calcolate: indica la residenza».
+- PA-K3 (P2) «Dove va il lordo» dell'anno senza rimborso: Netto in busta 13.833,51, Imposte del piano 2.500,00 nella fonte
+  Lordo, Piano 5.500,00 → Resta nel piano 5.500,00; il netto su lordo dello stipendio 72,6% (invariato); ogni fonte somma al
+  centesimo (il test di oggi). Con il rimborso: Contanti dal Sell to Cover 2.400,00 + Resta nel piano 3.100,00.
+- PA-K4 (P4) Interruttore acceso: fonte Rimborso 2.400,00 e Resta nel piano 5.500,00. Spento con rimborso 5.700,00: avviso
+  «supera di 200,00 il valore assegnato» e fonte Rimborso 200,00.
+- PA-K5 (P3) Conguaglio: Piano +1.216,57, Detrazioni recuperate +975,60, Dicembre e tredicesima −806,85, somma +1.385,32 al
+  centesimo; la proprietà sui 50 casi generati contro `estimate.december` resta verde; E10 (§ 12) si riscrive con la nuova
+  riga del piano e il riferimento a mano nel commento; il sottotitolo del verdetto nomina il piano (K7 aggiornato).
+- PA-K6 (P5) A 1440 il grafico è un `svg` di nivo con nodi alti 4 px di spessore; i nomi a 12 px e le cifre a 11 px
+  `font-mono`, «importo · quota» in euro interi con la quota intera (es. «13.834 € · 61%»); stessa altezza minima e stessi
+  margini del Flusso di Analisi; il Flusso di Analisi resta identico (gli e2e di Analisi verdi senza modifiche).
+- PA-K7 (P5, D-PA8) In una cella sotto 608 px: barra e righe, cifre con i centesimi; a 390 nessun `svg` del grafico.
+- PA-K8 Suite privata (`.private/`, solo Mac): i valori reali di luglio di Giorgio nel blocco e nel conguaglio (le cifre
+  stanno lì, mai nel repository).
+
+Giro Mac (WORKFLOW.md § 3): `perf:build`/`perf:budget` di `/dashboard/buste-paga` (nivo entra pigro nella pagina: il
+chunk iniziale non deve crescere) e di `/dashboard/cashflow` (Analisi sul primitivo), `mobile:budget` delle buste paga, il
+giudizio visivo a 1440 e 390 del grafico accanto al Flusso di Analisi e del blocco nel dettaglio, la suite privata.
+
+### 18.7 Step
+
+| Step | Contenuto | File principali | Dipende da |
+| --- | --- | --- | --- |
+| **PA1** | P1–P5: il blocco, i rami del piano, le prime due righe del conguaglio, il primitivo `thin-sankey` con Analisi sopra, il grafico delle buste paga nel disegno di Analisi, barra e righe sotto 608 px | `equityPlan.ts`, `EquityPlanPanel.tsx` (riceve il costo del piano dal modello dell'anno), `grossFlow.ts`, `settlementBreakdown.ts`, `fiscalYear.ts` (indizi), `GrossFlowTile.tsx`, `components/ui/charts/thin-sankey.tsx` (nuovo), `CashflowSankeyChart.tsx`, `AnalisiTab.tsx` (soglia esportata), `payslipEquityPlan.test.ts`, `payslipTax.test.ts` (E10), `payslipSummaries.test.ts`, `e2e/buste-paga.anno-fiscale.spec.ts` | D-PA1…D-PA10 |
+
+Un thread, un branch dal `main` del fork, una PR in bozza; la guida `doc/guide/buste-paga.md` aggiornata nella stessa PR
+(§ Segni, § BP11, § Aliquota media citano le cose che cambiano) e `doc/guide/cashflow-analisi.md` per il primitivo; un
+«Esito PA1» qui sotto.
