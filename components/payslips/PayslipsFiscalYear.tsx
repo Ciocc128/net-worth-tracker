@@ -150,7 +150,7 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
             asideWhenClosed={model.fallbackFrom !== undefined ? `del ${model.fallbackFrom}` : model.userCorrected ? 'con correzioni tue' : 'verificati'}
             collapse={sections.collapse('bustepaga-parametri')}
           >
-            <PayslipParameters key={openResidence} uid={uid} year={year} settings={settings} employerId={model.projection.employerId} isDemo={isDemo} focusResidence={openResidence > 0} firstYearSuggested={model.firstYearSuggested} />
+            <PayslipParameters key={`${openResidence}-${settings === undefined ? 'loading' : 'ready'}`} uid={uid} year={year} settings={settings} employerId={model.projection.employerId} isDemo={isDemo} focusResidence={openResidence > 0} firstYearSuggested={model.firstYearSuggested} />
           </Tile>
         </div>
       )}
@@ -345,12 +345,15 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
           €
         </text>
         <path d={d} fill="none" stroke="var(--chart-1)" strokeWidth={2.2} />
-        {placeJumpLabels(jumps.map((j) => ({ j, cx: x(j.R), cy: y(at(j.R).kept) }))).map(({ j, cx, cy, up }) => {
+        {placeJumpLabels(
+          jumps.map((j) => ({ j, cx: x(j.R), cy: y(at(j.R).kept) })),
+          [{ cx: x(here), up: false }],
+        ).map(({ j, cx, cy, up, level }) => {
           const anchor = cx < L + 24 ? 'start' : cx > W - 40 ? 'end' : 'middle';
           return (
             <g key={`${j.cause}-${j.R}`} data-testid="marginal-jump">
               <circle cx={cx} cy={cy} r={4} fill="var(--background)" stroke="var(--foreground)" strokeWidth={1.6} />
-              <text x={anchor === 'start' ? cx - 3 : cx} y={up ? cy - 8 : cy + 15} textAnchor={anchor} fontSize={10.5} fill="var(--foreground)" className="tabular-nums">
+              <text x={anchor === 'start' ? cx - 3 : cx} y={up ? cy - 8 - 12 * level : cy + 15 + 12 * level} textAnchor={anchor} fontSize={10.5} fill="var(--foreground)" className="tabular-nums">
                 {formatJump(j.kept)}
               </text>
             </g>
@@ -399,16 +402,25 @@ const n2z = (v: number) => n2(Math.abs(v) < 0.005 ? 0 : v);
 const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /**
- * Where each jump's label goes: above for a gain, below for a loss, flipped when it would overlap the previous label on the
- * same side (the tile is four columns wide at 1440, and 20.000 and 25.000 sit ≈ 60 units apart).
+ * Where each jump's label goes: above for a gain, below for a loss, flipped when it would overlap a label already on that
+ * side (the tile is four columns wide at 1440, and 20.000 and 25.000 sit ≈ 60 units apart). When both sides are taken (the
+ * Lazio's 28.000 and 30.000 sit ≈ 25 units apart) the label goes one line further out on its own side. «oggi» holds the
+ * place under its point (`reserved`). Giro Mac 2026-12-10: −148,19 and −60 were drawn on top of each other.
  */
-function placeJumpLabels<T extends { j: { kept: number }; cx: number; cy: number }>(items: T[]): (T & { up: boolean })[] {
-  const lastX: Record<'up' | 'down', number> = { up: -Infinity, down: -Infinity };
+function placeJumpLabels<T extends { j: { kept: number }; cx: number; cy: number }>(items: T[], reserved: { cx: number; up: boolean }[] = []): (T & { up: boolean; level: number })[] {
+  const MIN_GAP = 64;
+  const taken: { cx: number; up: boolean; level: number }[] = reserved.map((r) => ({ ...r, level: 0 }));
+  const free = (cx: number, up: boolean, level: number) => taken.every((t) => t.up !== up || t.level !== level || Math.abs(t.cx - cx) >= MIN_GAP);
   return items.map((it) => {
-    let up = it.j.kept > 0;
-    if (it.cx - lastX[up ? 'up' : 'down'] < 64) up = !up;
-    lastX[up ? 'up' : 'down'] = it.cx;
-    return { ...it, up };
+    const preferred = it.j.kept > 0;
+    let up = preferred;
+    let level = 0;
+    if (!free(it.cx, up, 0)) {
+      if (free(it.cx, !up, 0)) up = !up;
+      else while (!free(it.cx, up, level)) level += 1;
+    }
+    taken.push({ cx: it.cx, up, level });
+    return { ...it, up, level };
   });
 }
 

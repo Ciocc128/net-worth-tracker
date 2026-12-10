@@ -3,7 +3,7 @@
 /**
  * The Esploso (doc/buste-paga/README.md § 11.3, D-BP18): one month per row, the columns that make the row add up, a Totale
  * row. From `md` the eleven columns («Fuori busta» is the Sell to Cover refund typed on the payslip, D-BP30: Incassato
- * includes it); below it three (Lordo, Trattenute, Netto incassato) so the table fits a phone without
+ * includes it); below it three (Lordo, Trattenute, Incassato; the month in three letters) so the table fits a phone without
  * scrolling sideways. A row opens the payslip. ONE gross and ONE IRPEF (D-BP29): the further deduction is inside
  * «Detrazioni» and lowers «IRPEF», it is not a column of its own.
  */
@@ -19,6 +19,11 @@ const dash = (n: number | null) => (n === null || n === 0 ? '—' : nf.format(n)
 
 const HEAD_CLASS = 'whitespace-nowrap px-2 py-1.5 text-right text-[11px] font-medium text-muted-foreground first:text-left';
 const CELL_CLASS = 'whitespace-nowrap px-2 py-2 text-right text-[13px] tabular-nums first:text-left';
+// The phone's table: narrower gutters, so four columns with a five-digit total and the check sign fit 390 (giro Mac 2026-12-10).
+const PHONE_HEAD_CLASS = 'whitespace-nowrap px-1.5 py-1.5 text-right text-[11px] font-medium text-muted-foreground first:pl-0 first:text-left';
+const PHONE_CELL_CLASS = 'whitespace-nowrap px-1.5 py-2 text-right text-[13px] tabular-nums first:pl-0 first:text-left';
+/** «settembre 2026» → «set»: the Italian three-letter month, the phone's first column. */
+const shortMonth = (period: string) => periodLabel(period).split(' ')[0].slice(0, 3);
 
 const COLUMNS: { head: string; pick: (r: DecemberTotals, firstYear: boolean) => string }[] = [
   { head: 'Lordo', pick: (r) => n2(r.gross) },
@@ -150,51 +155,52 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
         </table>
       </div>
 
-      <div className="mt-3 md:hidden" data-testid="esploso-compact">
+      {/* overflow-x-auto is the safety net of a narrower phone: the table scrolls inside the tile, never the page. */}
+      <div className="mt-3 overflow-x-auto md:hidden" data-testid="esploso-compact">
         <table className="w-full border-collapse">
           <caption className="sr-only">Esploso dei cedolini, un mese per riga</caption>
           <thead>
             <tr className="border-b border-border">
-              <th scope="col" className={HEAD_CLASS}>Mese</th>
-              <th scope="col" className={HEAD_CLASS}>Lordo</th>
-              <th scope="col" className={HEAD_CLASS}>Trattenute</th>
-              <th scope="col" className={HEAD_CLASS}>Netto incassato</th>
+              <th scope="col" className={PHONE_HEAD_CLASS}>Mese</th>
+              <th scope="col" className={PHONE_HEAD_CLASS}>Lordo</th>
+              <th scope="col" className={PHONE_HEAD_CLASS}>Trattenute</th>
+              <th scope="col" className={PHONE_HEAD_CLASS}>Incassato</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.period} data-row={row.period} onClick={() => onOpen(row)} className="cursor-pointer border-b border-border last:border-b-0 active:bg-muted">
-                <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>
+                <th scope="row" className={cn(PHONE_CELL_CLASS, 'font-normal')}>
                   <button type="button" className="flex min-h-11 items-center rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Apri il cedolino di ${periodLabel(row.period)}`}>
-                    {periodLabel(row.period).split(' ')[0]} <span aria-hidden="true" className="ml-1 text-muted-foreground">›</span>
+                    {shortMonth(row.period)} <span aria-hidden="true" className="ml-1 text-muted-foreground">›</span>
                     <CheckSign row={row} />
                   </button>
                 </th>
-                <td className={CELL_CLASS}>{n2(row.gross)}</td>
-                <td className={CELL_CLASS}>{n2(phoneWithheld(row))}</td>
-                <td className={cn(CELL_CLASS, 'font-semibold')}>{n2(row.collected)}</td>
+                <td className={PHONE_CELL_CLASS}>{n2(row.gross)}</td>
+                <td className={PHONE_CELL_CLASS}>{n2(phoneWithheld(row))}</td>
+                <td className={cn(PHONE_CELL_CLASS, 'font-semibold')}>{n2(row.collected)}</td>
               </tr>
             ))}
             {december && (
               <tr className={DECEMBER_ROW_CLASS}>
-                <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>Dicembre <span className="text-[11px]">(stima)</span></th>
-                <td className={CELL_CLASS}>{n2(december.row.gross)}</td>
-                <td className={CELL_CLASS}>{n2(phoneWithheld(december.row))}</td>
-                <td className={CELL_CLASS}>{n2(december.row.collected)}</td>
+                <th scope="row" className={cn(PHONE_CELL_CLASS, 'font-normal')}>Dicembre <span className="block text-[11px]">(stima)</span></th>
+                <td className={PHONE_CELL_CLASS}>{n2(december.row.gross)}</td>
+                <td className={PHONE_CELL_CLASS}>{n2(phoneWithheld(december.row))}</td>
+                <td className={PHONE_CELL_CLASS}>{n2(december.row.collected)}</td>
               </tr>
             )}
             <tr className="border-t-2 border-foreground font-semibold">
-              <th scope="row" className={cn(CELL_CLASS, 'font-semibold')}>Totale</th>
-              <td className={CELL_CLASS}>{n2(totals.gross)}</td>
-              <td className={CELL_CLASS}>{n2(phoneWithheld(totals))}</td>
-              <td className={CELL_CLASS}>{n2(totals.collected)}</td>
+              <th scope="row" className={cn(PHONE_CELL_CLASS, 'font-semibold')}>Totale</th>
+              <td className={PHONE_CELL_CLASS}>{n2(totals.gross)}</td>
+              <td className={PHONE_CELL_CLASS}>{n2(phoneWithheld(totals))}</td>
+              <td className={PHONE_CELL_CLASS}>{n2(totals.collected)}</td>
             </tr>
             {december && (
               <tr className="font-semibold italic">
-                <th scope="row" className={cn(CELL_CLASS, 'font-semibold')}>Anno <span className="text-[11px] font-normal">(stima)</span></th>
-                <td className={CELL_CLASS}>{n2(december.yearTotals.gross)}</td>
-                <td className={CELL_CLASS}>{n2(phoneWithheld(december.yearTotals))}</td>
-                <td className={CELL_CLASS}>{n2(december.yearTotals.collected)}</td>
+                <th scope="row" className={cn(PHONE_CELL_CLASS, 'font-semibold')}>Anno <span className="block text-[11px] font-normal">(stima)</span></th>
+                <td className={PHONE_CELL_CLASS}>{n2(december.yearTotals.gross)}</td>
+                <td className={PHONE_CELL_CLASS}>{n2(phoneWithheld(december.yearTotals))}</td>
+                <td className={PHONE_CELL_CLASS}>{n2(december.yearTotals.collected)}</td>
               </tr>
             )}
           </tbody>
