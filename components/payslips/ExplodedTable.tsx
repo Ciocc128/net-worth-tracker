@@ -77,10 +77,21 @@ function CheckSign({ row }: { row: ExplodedRow }) {
   );
 }
 
-/** U7: a negative withholding is a refund, and the cell says so instead of «−884,11». */
+/**
+ * U7: a negative withholding is a refund, and the cell says so instead of «−884,11». «rimborso» goes on its own line,
+ * as «(stima)» under «Dicembre»: on one line the cell widened the column and pushed Incassato out of a 390 phone
+ * (giro Mac 2026-12-10, the table 342px in 316).
+ */
 const phoneWithheldText = (r: DecemberTotals) => {
   const w = phoneWithheld(r);
-  return w < 0 ? `rimborso ${n2(-w)}` : n2(w);
+  return w < 0 ? (
+    <>
+      <span className="block text-[11px]">rimborso</span>
+      {n2(-w)}
+    </>
+  ) : (
+    n2(w)
+  );
 };
 
 const DECEMBER_ROW_CLASS = 'border-b border-dashed border-border bg-muted/20 text-muted-foreground italic';
