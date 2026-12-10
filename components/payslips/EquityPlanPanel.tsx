@@ -94,7 +94,7 @@ export function EquityPlanPanel({ payslip, disabled, onSave }: EquityPlanPanelPr
         <Input
           id="stc-amount"
           inputMode="decimal"
-          placeholder="0,00"
+          placeholder="es. 1.250,00"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           aria-invalid={invalid || undefined}

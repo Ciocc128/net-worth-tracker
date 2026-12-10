@@ -6,7 +6,7 @@
  * saved as a reference, or «Altro comune» with the rates typed by hand: D-BP36; the first year of work, D-BP37), and the
  * mapping of the payslip codes. Everything is written to `payslipSettings/{uid}`, never to Impostazioni (D-BP7).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -15,6 +15,8 @@ import { Label } from '@/components/ui/label';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
 import { parseAmountInput } from '@/lib/payslips/intake/review';
 import { resolveYearParams } from '@/lib/payslips/summary/fiscalYear';
+import { linkableSources } from '@/lib/payslips/tax/sourceLinks';
+import { SearchableCombobox } from '@/components/ui/searchable-combobox';
 import { useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
 import { manualRatesOf, presetCodeOf, resolveResidence, surtaxPresets } from '@/lib/payslips/tax/surtaxes';
 import { describeRegionalRates, describeMunicipalRates, isoToItalian } from '@/lib/payslips/summary/surtaxText';
@@ -106,6 +108,10 @@ interface Props {
 }
 
 export function PayslipParameters({ uid, year, settings, employerId, isDemo, focusResidence, firstYearSuggested }: Props) {
+  // The combobox has no `autoFocus`: the page asks for the residence (Marginale, Addizionali) and lands on the field.
+  useEffect(() => {
+    if (focusResidence) document.getElementById('res-choice')?.focus();
+  }, [focusResidence]);
   const update = useUpdatePayslipSettings(uid);
   const { params, fallbackFrom, userCorrected } = resolveYearParams(year, settings ?? undefined);
   const saved = settings?.residenceByYear?.[String(year)];
@@ -187,7 +193,7 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
     setNewMonths('');
   };
 
-  const sources = Object.entries(params.sources);
+  const sources = linkableSources(params.sources);
 
   return (
     <div className="space-y-6 text-[13.5px]" data-testid="payslip-parameters" id="payslip-residence">
@@ -212,8 +218,7 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
         <details className="mt-2">
           <summary className="cursor-pointer underline-offset-2 hover:underline">Le fonti, voce per voce ({sources.length})</summary>
           <ul className="mt-2 list-none space-y-1 p-0">
-            {sources.map(([path, source]) => {
-              const [url, note] = source.split(' — ');
+            {sources.map(({ path, url, note }) => {
               return (
                 <li key={path} className="flex items-start justify-between gap-3 border-b border-border py-1 last:border-b-0">
                   <span>
@@ -235,22 +240,23 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
           Le addizionali del {year} vanno alla regione e al comune del domicilio fiscale al 1° gennaio {year}, e si trattengono nel {year + 1}.
         </p>
         <Label htmlFor="res-choice">Comune di residenza</Label>
-        <select
-          id="res-choice"
-          value={choice}
-          autoFocus={focusResidence}
-          disabled={isDemo || update.isPending}
-          onChange={(e) => setChoice(e.target.value)}
-          className="mt-1 h-10 w-full max-w-[360px] rounded-md border border-input bg-background px-2 text-[13.5px]"
-        >
-          <option value="">Scegli il comune</option>
-          {presets.map((p) => (
-            <option key={p.code} value={p.code}>
-              {p.label} · {p.region}
-            </option>
-          ))}
-          <option value="manual">Altro comune: scrivo le aliquote</option>
-        </select>
+        <div className="mt-1 max-w-[360px]">
+          <SearchableCombobox
+            id="res-choice"
+            options={[
+              ...presets.map((p) => ({ value: p.code, label: `${p.label} · ${p.region}` })),
+              { value: 'manual', label: 'Altro comune: scrivo le aliquote' },
+            ]}
+            value={choice}
+            onValueChange={setChoice}
+            placeholder="Scegli il comune"
+            searchPlaceholder="Cerca il comune"
+            emptyMessage="Nessun comune con questo nome"
+            showBadge={false}
+            disabled={isDemo || update.isPending}
+            className="h-10 text-[13.5px]"
+          />
+        </div>
 
         {presetView?.preset && (
           <div className="mt-3 rounded-xl border border-border px-3 py-2" data-testid="surtax-preset">
@@ -409,15 +415,15 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div>
             <Label htmlFor="expected-code">Codice</Label>
-            <Input id="expected-code" value={newCode} onChange={(e) => setNewCode(e.target.value)} placeholder="0RLM" disabled={isDemo} />
+            <Input id="expected-code" value={newCode} onChange={(e) => setNewCode(e.target.value)} placeholder="es. 0RLM" disabled={isDemo} />
           </div>
           <div>
             <Label htmlFor="expected-description">Descrizione contiene</Label>
-            <Input id="expected-description" value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder="festività" disabled={isDemo} />
+            <Input id="expected-description" value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder="es. festività" disabled={isDemo} />
           </div>
           <div>
             <Label htmlFor="expected-months">Mesi (vuoto = ogni mese)</Label>
-            <Input id="expected-months" value={newMonths} onChange={(e) => setNewMonths(e.target.value)} placeholder="3, 7" inputMode="numeric" disabled={isDemo} />
+            <Input id="expected-months" value={newMonths} onChange={(e) => setNewMonths(e.target.value)} placeholder="es. 3, 7" inputMode="numeric" disabled={isDemo} />
           </div>
         </div>
         <div className="mt-2 flex items-center gap-3">

@@ -11,7 +11,8 @@ import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import type { ExplodedRow, ExplodedTotals } from '@/lib/payslips/summary/exploded';
-import type { DecemberTotals, DecemberView } from '@/lib/payslips/summary/decemberRow';
+import { describeDecemberIrpef, type DecemberTotals, type DecemberView } from '@/lib/payslips/summary/decemberRow';
+import { TileMethodNote } from '@/components/ui/tile-method-note';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number | null) => (n === null ? '—' : nf.format(n));
@@ -35,7 +36,7 @@ const COLUMNS: { head: string; pick: (r: DecemberTotals, firstYear: boolean) => 
   // D-BP37: in the first year of work nothing is withheld, and the cell says why instead of a bare dash.
   { head: 'Addizionali', pick: (r, firstYear) => (firstYear && r.surtaxes === 0 ? 'primo anno' : dash(r.surtaxes)) },
   { head: 'Una tantum', pick: (r) => dash(r.oneOff) },
-  { head: 'Netto', pick: (r) => n2(r.net) },
+  { head: 'Netto in busta', pick: (r) => n2(r.net) },
   { head: 'Fuori busta', pick: (r) => dash(r.offPayslip) },
   { head: 'Incassato', pick: (r) => n2(r.collected) },
 ];
@@ -76,6 +77,12 @@ function CheckSign({ row }: { row: ExplodedRow }) {
   );
 }
 
+/** U7: a negative withholding is a refund, and the cell says so instead of «−884,11». */
+const phoneWithheldText = (r: DecemberTotals) => {
+  const w = phoneWithheld(r);
+  return w < 0 ? `rimborso ${n2(-w)}` : n2(w);
+};
+
 const DECEMBER_ROW_CLASS = 'border-b border-dashed border-border bg-muted/20 text-muted-foreground italic';
 
 export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, december }: ExplodedTableProps) {
@@ -111,7 +118,7 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
                   <CheckSign row={row} />
                 </th>
                 {COLUMNS.map((c) => (
-                  <td key={c.head} className={cn(CELL_CLASS, c.head === 'Netto' && 'font-semibold')}>
+                  <td key={c.head} className={cn(CELL_CLASS, c.head === 'Netto in busta' && 'font-semibold')}>
                     {c.pick(row, firstYearOfWork)}
                   </td>
                 ))}
@@ -122,11 +129,14 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
                 <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>
                   Dicembre <span className="text-[11px]">(stima)</span>
                 </th>
-                {COLUMNS.map((c) => (
-                  <td key={c.head} className={CELL_CLASS}>
-                    {c.pick(december.row, firstYearOfWork)}
-                  </td>
-                ))}
+                {COLUMNS.map((c) => {
+                  const settlement = c.head === 'IRPEF' ? describeDecemberIrpef(december.row.netTax) : null;
+                  return (
+                    <td key={c.head} className={CELL_CLASS}>
+                      {settlement ? <span className={cn('not-italic', settlement.favour && 'text-positive')} data-testid="december-irpef">{settlement.text}</span> : c.pick(december.row, firstYearOfWork)}
+                    </td>
+                  );
+                })}
               </tr>
             )}
             <tr className="border-t-2 border-foreground font-semibold">
@@ -185,7 +195,7 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
               <tr className={DECEMBER_ROW_CLASS}>
                 <th scope="row" className={cn(PHONE_CELL_CLASS, 'font-normal')}>Dicembre <span className="block text-[11px]">(stima)</span></th>
                 <td className={PHONE_CELL_CLASS}>{n2(december.row.gross)}</td>
-                <td className={PHONE_CELL_CLASS}>{n2(phoneWithheld(december.row))}</td>
+                <td className={PHONE_CELL_CLASS} data-testid="december-withheld">{phoneWithheldText(december.row)}</td>
                 <td className={PHONE_CELL_CLASS}>{n2(december.row.collected)}</td>
               </tr>
             )}
@@ -206,7 +216,13 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">Un tocco sulla riga apre il cedolino. L’ulteriore detrazione è fra le detrazioni: abbassa l’IRPEF. «Fuori busta» è il rimborso del piano azionario che hai indicato sul cedolino: l’incassato lo comprende. Il segno accanto al mese dice se le quadrature del cedolino tornano.{december ? ' Dicembre è una stima del motore fiscale: IRPEF lorda e detrazioni non sono stimate a parte.' : ''}</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">Un tocco sulla riga apre il cedolino.</p>
+      <TileMethodNote actionLabel="Come si legge" subject="L’Esploso" className="mt-2">
+        <span>Il segno accanto al mese dice se le quadrature del cedolino tornano.</span>
+        <span>L’ulteriore detrazione è fra le detrazioni: abbassa l’IRPEF.</span>
+        <span>«Fuori busta» è il rimborso del piano azionario che hai indicato sul cedolino: l’incassato lo comprende.</span>
+        {december && <span>Dicembre è una stima del motore fiscale: IRPEF lorda e detrazioni non sono stimate a parte.</span>}
+      </TileMethodNote>
     </>
   );
 }

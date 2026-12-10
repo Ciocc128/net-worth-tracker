@@ -130,6 +130,8 @@ export interface Rates {
   average: number;
   /** 100 − what is kept of 100 € more, in percent. */
   marginal: number;
+  /** What is kept of 100 € more, in euros (D-BU11: the figure the page says, in both tabs). */
+  kept: number;
   /** «Netto su lordo dello stipendio», from the start of the year (`netShare.ts`, D-BP28 with D-BP29). */
   netOverGross: number | null;
   /** The denominator of `average`: the retribuzione of the year (with the estimated December) plus the plan's taxable. */
@@ -168,6 +170,7 @@ export function buildRates(payslips: readonly Payslip[], year: number, fiscal: F
   return {
     average,
     marginal: 100 - kept.kept,
+    kept: kept.kept,
     netOverGross: netShare,
     grossYear: grossCents / 100,
     planTaxable: planTaxable / 100,

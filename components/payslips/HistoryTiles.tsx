@@ -13,6 +13,7 @@ import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { eur, periodLabel } from '@/lib/payslips/payslipNarrative';
 import type { CascadeStep, Benefits, CumulativeView, NetMonth, OvertimeMonth, Rates, RalYear } from '@/lib/payslips/summary/history';
 import { barValue, describeHealthEmployerFrom, monthName } from '@/lib/payslips/summary/history';
+import { answerCascade, answerCumulative, answerNetByMonth } from '@/lib/payslips/summary/answers';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number) => nf.format(n);
@@ -72,7 +73,7 @@ export function CascadeTile({
           </button>
         </span>
       }
-      asideWhenClosed={periodLabel(period)}
+      asideWhenClosed={answerCascade(steps, period) ?? periodLabel(period)}
       collapse={collapse}
     >
       <div className="relative hidden h-[190px] w-full sm:block" data-testid="cascata-bars">
@@ -133,14 +134,14 @@ export function CumulativeTile({
           semantics="radio"
         />
       }
-      asideWhenClosed={scope === 'year' ? `da ${monthName(view.from)}` : 'da sempre'}
+      asideWhenClosed={answerCumulative(c.collected)}
       collapse={collapse}
     >
       <p className="mb-1 text-[12.5px] text-muted-foreground">
         {scope === 'year' ? `Da ${periodLabel(view.from)}${p ? ', con il confronto alla stessa data dell’anno prima' : ''}` : `Da ${periodLabel(view.from)}: tutti i cedolini e tutti i datori`}
       </p>
       <Row label="Netto incassato" value={`${n2(c.collected)}${delta(c.collected, p?.collected)}`} />
-      <Row label="IRPEF pagata" value={`${n2(c.irpef)}${delta(c.irpef, p?.irpef)}`} />
+      <Row label="IRPEF pagata, piano compreso" value={`${n2(c.irpef)}${delta(c.irpef, p?.irpef)}`} />
       <Row label="Contributi INPS versati da te" value={`${n2(c.inps)}${delta(c.inps, p?.inps)}`} />
       <Row label="Addizionali" value={`${n2(c.surtaxes)}${delta(c.surtaxes, p?.surtaxes)}`} />
       {scope === 'year' ? (
@@ -173,8 +174,8 @@ export function RatesTile({ rates, collapse }: WithCollapse & { rates: Rates }) 
           <p className="text-[24px] font-semibold tabular-nums">{pct1(rates.average)}</p>
         </div>
         <div>
-          <p className="text-[12.5px] text-muted-foreground">Marginale effettiva</p>
-          <p className="text-[24px] font-semibold tabular-nums">{pct1(rates.marginal)}</p>
+          <p className="text-[12.5px] text-muted-foreground">Su 100 € in più ti restano</p>
+          <p className="text-[24px] font-semibold tabular-nums">{eur(rates.kept)}</p>
         </div>
       </div>
       <div className="relative my-3 h-4 rounded-md bg-muted" role="img" aria-label={`In media ne perdi ${n2(rates.average)} su 100; sui prossimi 100 ne perdi ${n2(rates.marginal)}`}>
@@ -218,7 +219,7 @@ export function NetByMonthTile({ months, collapse }: WithCollapse & { months: Ne
           semantics="radio"
         />
       }
-      asideWhenClosed={mode === 'ordinary' ? 'ordinario' : 'incassato'}
+      asideWhenClosed={answerNetByMonth(months)}
       collapse={collapse}
     >
       <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" className="h-[130px] w-full" role="img" aria-label="Netto di ogni mese">

@@ -56,6 +56,12 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   // ── Cedolini: the new tiles ───────────────────────────────────────────────────────────────────────────────
   const flow = page.getByTestId('gross-flow');
   await expect(flow).toBeVisible();
+  // BU1 (U1): the verdict names its two nets; the strip under it is for phones and tablets, not for 1440 (D-BU5).
+  // Collected 13.833,51 + the plan's 2.500,00 of taxes = 16.333,51 yielded by the salary on 22.500,00 of gross (72,6%).
+  await expect(page.locator('[aria-label="Verdetto sui cedolini"]')).toContainText(/hai incassato 13\.?833,51\s?€; lo stipendio ha reso 16\.?333,51\s?€ netti su 22\.?500,00\s?€ lordi, il 72,6%/);
+  await expect(page.getByLabel('Le cifre del verdetto')).toBeHidden();
+  // U7: December's IRPEF from the person's side, not the engine's «−1.385,32».
+  await expect(page.getByTestId('december-irpef')).toHaveText(/\+1\.?385,32 · conguaglio a tuo favore/);
   // The gross, the retribuzione alone (D-BP29): 9 × 2.500,00; the Sankey names it on the left.
   await expect(flow).toContainText(/22\.?500,00/);
   // The employer's benefits (R4): 1.000,00 + 675,00 + 1.305,00 + TFR 9 × 185,19 = 4.646,71 (the left node of the last source).
@@ -111,6 +117,9 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(page.getByRole('heading', { name: /A dicembre il conguaglio ti rimborserà circa 1\.?385/ })).toBeVisible({ timeout: 30_000 });
   const saldo = page.getByTestId('settlement-saldo');
   await expect(saldo).toContainText(/\+1\.?385,32/);
+  // BU1 (AF2): the account in two sentences, and no rounding row when it prints zero (D-BU18).
+  await expect(page.getByTestId('settlement-account')).toContainText(/Il conto: IRPEF dovuta sull’anno 4\.?483,42\s€\s−\sgià trattenuta 5\.?868,74\s€\s=\s\+1\.?385,32\s€\sa tuo favore\./);
+  await expect(page.getByTestId('settlement-causes')).not.toContainText('Arrotondamenti e altro');
   // The four rows add up to the saldo (D-BP31): plan, deductions recovered, December and the thirteenth, the residual.
   const causes = page.getByTestId('settlement-causes');
   await expect(causes).toContainText('Piano azionario');
@@ -124,8 +133,12 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   // «non calcolate», never 0,00.
   const marginal = page.getByTestId('marginal');
   await expect(marginal.getByTestId('marginal-jump')).toHaveCount(3);
-  await expect(marginal.getByTestId('marginal-jumps')).toContainText(/Oltre 20\.?000\s€: \+1\.?000\s€/);
-  await expect(marginal.getByTestId('marginal-jumps')).toContainText(/Oltre 35\.?000\s€: −65\s€/);
+  // BU1 (AF4): the jumps in words sit behind «Come si calcola», and the rows end in what goes away of 100 €.
+  await expect(marginal.getByTestId('marginal-gone')).toContainText('Vanno via');
+  await marginal.getByRole('button', { name: 'Come si calcola: La marginale' }).click();
+  await expect(page.getByTestId('marginal-jumps')).toContainText(/Oltre 20\.?000\s€: \+1\.?000\s€/);
+  await expect(page.getByTestId('marginal-jumps')).toContainText(/Oltre 35\.?000\s€: −65\s€/);
+  await page.keyboard.press('Escape');
   await expect(marginal.getByTestId('marginal-surtax-missing')).toContainText('non calcolate: indica la residenza');
 
   // BP14 — no residence: the surtax tile asks for it (D-BP36): a dataset municipality from the list, saved by reference.
@@ -133,7 +146,9 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await page.getByTestId('surtax-no-residence').getByRole('button', { name: 'Indica la residenza' }).click();
   const params = page.getByTestId('payslip-parameters');
   await expect(params).toBeVisible();
-  await params.getByLabel('Comune di residenza').selectOption('L219');
+  // BU1 (U10): the municipality is a searchable combobox («tor» finds Torino).
+  await params.getByLabel('Comune di residenza').fill('tor');
+  await page.getByRole('button', { name: /^Torino/ }).click();
   const preset = params.getByTestId('surtax-preset');
   await expect(preset).toContainText('Torino · Piemonte');
   await expect(preset).toContainText('2,68% fino a 28.000');
@@ -151,7 +166,8 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(plan.getByTestId('surtax-source')).toContainText('presunto');
 
   // «Altro comune»: the rates typed by hand, as before BP14.
-  await params.getByLabel('Comune di residenza').selectOption('manual');
+  await params.getByLabel('Comune di residenza').click();
+  await page.getByRole('button', { name: 'Altro comune: scrivo le aliquote' }).click();
   await params.getByLabel('Regione').fill('Regione X');
   await params.getByLabel('Nome del comune').fill('Comune Y');
   await params.getByLabel('Aliquota %').first().fill('1,5');
