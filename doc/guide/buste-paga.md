@@ -1,6 +1,6 @@
 # Buste paga (BP6, BP7) — pagina, caricamento, revisione, Anno fiscale
 
-Dossier: `doc/buste-paga/README.md` (§ 11.1–11.4, D-BP17–D-BP27, Esito BP6 e BP7).
+Dossier: `doc/buste-paga/README.md` (§ 11.1–11.4, D-BP17–D-BP27, Esito BP6 e BP7; § 17 la revisione UX/UI BU1–BU3, D-BU1–D-BU18: Parametri sciolta, fonti sulle tile, due netti, `VerdictStrip`).
 
 ## Cosa c'è
 - Rotta `/dashboard/buste-paga` (voce «Buste paga» dopo «Analisi spese»), area della vista `bustePaga` (spenta in Essenziale, accesa in Completa).

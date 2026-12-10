@@ -14,7 +14,7 @@
 > entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
 >
 > **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»); D-BP29…D-BP39 (§ 16)
-> il 09/12/2026. D-BP8…D-BP16 sono
+> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026. D-BP8…D-BP16 sono
 > scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
 
 ---
@@ -1333,3 +1333,284 @@ sovrapposte a 28.000/30.000 (`placeJumpLabels` con un livello in più e «oggi»
 salvato se si apriva prima delle impostazioni (rimontato quando arrivano). `perf:budget`: buste-paga 670 → 673 (672,7);
 `mobile:budget`: le voci di buste-paga allargate alle due righe nuove dell'Esploso (`doc/guide/prima-schermata-misure.md`
 § Registro). Notato, non corretto: il testo della regionale ripete aliquote uguali su scaglioni contigui (Lazio).
+
+## 17. Revisione UX/UI della pagina (10/12/2026): BU1–BU3
+
+> Giorgio ha chiesto una revisione dell'interfaccia dopo il giro Mac di BP10–BP15. La review (thread «Rivedere la UX/UI
+> della scheda Buste paga», solo analisi) è nella Library, `review-buste-paga/README.md` con gli schizzi «oggi / proposta»
+> in `review-buste-paga/img/` (WORKFLOW.md regola 8), e nella pagina pubblicata del progetto (sezione «Anno fiscale, tile per
+> tile»). Gli schizzi sono il DOM vero dell'app sui **nove cedolini sintetici** (`__tests__/fixtures/payslips/generated/`),
+> residenza di prova **Bari** (un comune del dataset, non quello di Giorgio). Ogni cifra di questa sezione viene da lì.
+>
+> **Stato**: D-BU1…D-BU7 **prese da Giorgio il 10/12/2026** («Ok bene tutto»), D-BU8…D-BU12 lo stesso giorno («Ok approvo
+> tutto»), tutte nella versione consigliata. D-BU13…D-BU18 sono scelte di dettaglio di questa specifica: valgono salvo
+> obiezione di Giorgio sulla PR. Codice letto: `main` `fe3c6e3` (dopo la PR #287, giro Mac di BP10–BP15).
+
+### 17.1 Obiettivo
+
+La pagina è corretta nei conti; i problemi sono di **posto** e di **nomi**. Dopo BU1–BU3:
+- ogni cosa si regola dove la si guarda (la residenza sulla tile che la usa, il resto dietro un ingranaggio della pagina), e
+  la riga «Parametri» non esiste più;
+- la fonte di un numero sta sotto quel numero, in parole, con il link nominato dalla norma;
+- ogni netto ha il suo nome e ogni cifra compare una volta sola nel primo schermo a 1440;
+- Anno fiscale mette prima i soldi (dicembre e il 2027) e dopo il perché, e dice «stima» una volta per tile.
+
+### 17.2 Perimetro
+
+**Incluso**: i difetti puri del § 17.4; le proposte R1, R2, R4–R10 e AF1–AF7 della review; la griglia di Anno fiscale
+(D-BU9) e quella di Cedolini (D-BU6, D-BU7); le prove (Vitest ed e2e) che ne seguono.
+
+**Escluso**:
+- **R3**, gli scaglioni IRPEF del FIRE che leggono `lib/payslips/tax/years/` (D-BU3): task a parte nell'area FIRE
+  (`components/settings/TaxBracketsTile.tsx`, `lib/utils/coastFireView.ts`), dopo BU3. Non tocca questa pagina.
+- Un editor delle correzioni numeriche dei parametri (`taxOverrides`): non esiste e non nasce qui. Il motore continua a
+  leggerle; «Ripristina i valori di default» sparisce con Parametri (R1).
+- Nessun dato nuovo, nessun cambio al motore fiscale, alle regole Firestore o al backup: `payslipSettings/{uid}` resta il
+  documento delle impostazioni (D-BP6, D-BP7) e i campi sono quelli di oggi (`employers[].monthlyPayments` esiste già,
+  D-BP26, e oggi non ha interfaccia).
+- La composizione del tablet in orizzontale (già fuori in BP7).
+
+### 17.3 Casi d'uso
+
+| # | Chi | Fa | Ottiene |
+| --- | --- | --- | --- |
+| CU13 | Chiunque, su Cedolini | Legge il verdetto | Due netti con il loro nome: quanto ha incassato e quanto ha reso lo stipendio, con il netto su lordo |
+| CU14 | Chiunque, su Anno fiscale | Vuole cambiare la residenza | Matita sulla tile Addizionali → dialogo «Residenza al 1° gennaio {anno}» con il suo «Salva»; lo stesso dialogo dal link «indica la residenza» della Marginale |
+| CU15 | Chiunque | Vuole cambiare mensilità, codici delle voci, voci attese | Ingranaggio nell'intestazione → «Impostazioni delle buste paga», un solo «Salva» |
+| CU16 | Chiunque | Si chiede da dove viene il saldo, il reddito, la marginale o un'addizionale | «Fonti e calcolo» in fondo a quella tile: le regole che usa, in parole, con il link alla norma |
+| CU17 | Chiunque, a 390 | Scorre le righe chiuse | Ogni riga dice la sua risposta («il 72,6% ti arriva», «824,58 € nel 2027»), non un'etichetta |
+| CU18 | Chiunque, nel dettaglio di un cedolino | Legge come è stato letto | «Letto con il modello Intesa Sanpaolo», il periodo come mese, «9 controlli su 9 tornano» |
+
+### 17.4 Difetti puri (BU1, ognuno con il suo test che fallisce senza la correzione, WORKFLOW.md regola 9)
+
+| # | Difetto | Dove | Correzione |
+| --- | --- | --- | --- |
+| DF1 | La fonte «Controlli» (`checks.inpsRateRange`) è una frase usata come `href`, sotto la parola «Normattiva»: porta a un indirizzo che non esiste | `lib/payslips/tax/years/2026.ts`, `PayslipParameters.tsx` (elenco delle fonti) | La convenzione Q7 non è una fonte normativa: esce da ciò che si mostra (D-BU14); un test vincola che ogni link mostrato sia un `https://` |
+| DF2 | «circa 36100 €» senza il punto delle migliaia: il numero è scritto senza formattatore | `PayslipsFiscalYear.tsx` `RedditoBody`; lo stesso `wholeEuro` di `fiscalYear.ts` (verdetto e `describeIncomeGap`) | Un solo formattatore degli euro interi con `useGrouping: 'always'` (D-BU13): «circa 36.100 €», «circa 6.800 €», «circa 1.385 €» |
+| DF3 | La striscia di Anno fiscale tocca il bordo del Conguaglio, a 1440 e a 390 | `PayslipsFiscalYear.tsx` (striscia bordata propria) | Sparisce con R5: la `VerdictStrip` dell'app vive nel verdetto (`PageVerdict strip=`) e porta i suoi margini |
+| DF4 | «Su 100 € lordi in più» è una stima e non lo dice | `buildFiscalStrip` (`estimated: false`) | La cella dice «stima» come le altre stimate (D-BU17) |
+| DF5 | «Salvato con il modello intesa-sanpaolo@1»: un identificatore a schermo | `PayslipDetailDialog.tsx` (riga 195) | BU3, R9: «Letto con il modello Intesa Sanpaolo» (il nome del registro, `templateLabel`) |
+
+DF5 si corregge in BU3 perché tocca il dialogo di R9; gli altri in BU1.
+
+### 17.5 Regole
+
+**U1 — I netti (R4, D-BU4).** Tre cifre, tre nomi, mai una senza il suo:
+- **incassato** = la colonna «Incassato» dell'Esploso (sul conto, il rimborso fuori busta compreso): `totals.collected`;
+- **netto dello stipendio** = il ramo `salaryNet` di «Dove va il lordo» (incassato in busta + imposte del piano, D-BP30);
+- **netto in busta** = la colonna stampata dal cedolino (`r.net`): l'intestazione dell'Esploso passa da «Netto» a «Netto in
+  busta».
+Il verdetto di Cedolini tiene il titolo di oggi («A novembre ti sono arrivati X.») e la frase diventa: «Da marzo hai incassato
+**13.833,51 €**; lo stipendio ha reso **16.333,51 €** netti su **22.500,00 €** lordi, il **72,6%**.» (nove scenari). In
+Cumulati «IRPEF pagata» diventa «IRPEF pagata, piano compreso» (5.868,74 = IRPEF dell'Esploso 3.368,74 + imposte del piano
+2.500,00).
+
+**U2 — La striscia (R5, D-BU5).** Le due schede usano la `VerdictStrip` dell'app nel `PageVerdict` (`strip=`), con
+`select…Strip` puri che leggono le cifre delle tile (The Lifted-Figure Rule, `lib/utils/verdictStrip.ts`): quattro celle,
+2 × 2 sotto `tablet:` e in fila da 768, ogni cella apre la sua riga; da `desktop:` non c'è. Le strisce bordate di oggi spariscono.
+- Cedolini: Incassato da {mese} → THE tile (Esploso) · Netto dello stipendio → `bustepaga-lordo` · Netto su lordo →
+  `bustepaga-aliquote` · Benefit → `bustepaga-benefit`. Sui nove scenari: 13.833,51 · 16.333,51 · 72,6% · 7.646,71.
+- Anno fiscale: Saldo di dicembre → THE tile (Conguaglio) · Netto di dicembre → Conguaglio · Reddito proiettato →
+  `bustepaga-reddito` · Su 100 € in più → `bustepaga-marginale`. Le tre stimate (saldo, netto di dicembre, reddito) e quella
+  della marginale dicono «stima» (D-BU17).
+
+**U3 — Le fonti sul numero (R2, D-BU2).** Ogni tile che calcola con la legge (Conguaglio, Reddito, Marginale, Addizionali)
+chiude con `TileMethodNote`: la riga dice che cosa sono le cifre («Stima con i parametri IRPEF 2026, verificati
+l'08/12/2026.»), l'azione si chiama «Fonti e calcolo», il popover dice in parole le 3–4 regole che **quella** tile usa,
+ognuna con il link nominato dalla norma («TUIR art. 11», «TUIR art. 13», «L. 207/2024, art. 1 c. 6», «D.Lgs. 360/1998,
+art. 1»). Nessun identificatore di codice a schermo (`employment.mid.extra` & co.). L'elenco «Le fonti, voce per voce» sparisce.
+Il test di oggi «ogni campo numerico ha la sua fonte» resta: cambia la forma delle fonti (D-BU14), non il vincolo.
+- Conguaglio: scaglioni (art. 11), detrazione per lavoro dipendente con la maggiorazione di 65 € (art. 13 c. 1 e 1.1),
+  ulteriore detrazione (L. 207/2024 c. 6), come si forma il saldo (IRPEF dovuta − già trattenuta, più l'IRPEF ordinaria di
+  dicembre; il conto con le parentesi di oggi, `grossTax − employment − further`, sta qui).
+- Reddito: la formula del proiettato (imponibile fino all'ultimo mese + mesi restanti × media + tredicesima netta) e come si
+  legge il reddito implicito nelle detrazioni (§ 9.3, § 9.4).
+- Marginale: le regole del Conguaglio più i contributi deducibili e le addizionali; i salti in parole (`describeJump`), che
+  oggi stanno sotto il grafico.
+- Addizionali: la delibera della regione e del comune, le aliquote in parole (`describeRegionalRates`,
+  `describeMunicipalRates`), «aggiornate al» e la spiegazione di «presunto», le rate (D.Lgs. 360/1998 art. 1 c. 4–5).
+
+**U4 — Le impostazioni sciolte (R1, D-BU1).** La riga chiusa Parametri sparisce (anche da `SECTIONS`/`ROWS_AT_DESKTOP`).
+- **Residenza**: la tile Addizionali porta nell'aside «{Comune} · residenza {anno}» e la matita di `PerClasseTile` (32 px con
+  il mouse, 44 sul tocco, `aria-label` «Cambia la residenza al 1° gennaio {anno}»); senza residenza il bottone «Indica la
+  residenza» di oggi. Matita, bottone e il link «non calcolate: indica la residenza» della Marginale aprono **un** dialogo
+  `ResponsiveModal` `width="md"` (560): eyebrow «Addizionali · {anno}», titolo «Residenza al 1° gennaio {anno}», il comune
+  con la combobox (R10), il riquadro del comune scelto (aliquote in parole, fonti, «presunto»), «Altro comune» con il modulo a
+  mano di oggi, la casella del primo anno di lavoro (D-BP37, con la proposta di `suggestFirstYearOfWork`), «Annulla · Salva».
+  Salva scrive solo `residenceByYear[anno]`, come oggi.
+- **Il resto**: un ingranaggio nell'intestazione, **prima** di «Inserisci a mano» (icona lucide `Settings2`, outline, a 390
+  un'icona come le altre azioni; `aria-label` «Impostazioni delle buste paga»), apre «Impostazioni delle buste paga»
+  (`width="lg"`, 720) con quattro sezioni: *Contratto* (mensilità, D-BU16), *Residenze per anno* (sola lettura, una riga per
+  anno salvato, «si cambia dalla tile Addizionali di Anno fiscale»), *Codici delle voci* (le mappature di oggi), *Voci
+  attese* (il modulo di oggi). Una bozza sola e **un** «Salva» che scrive i campi cambiati con un solo `update`; «Annulla»
+  butta la bozza. Le azioni immediate di oggi (cambio categoria che scrive subito, «Aggiungi voce attesa» che scrive subito)
+  diventano modifiche della bozza.
+- Il dialogo vale per il datore dell'ultimo cedolino; con più datori (raro, D-BP12) una select del datore in testa.
+- In demo si apre e si legge, i controlli sono spenti (`useDemoMode`), come oggi.
+
+**U5 — Anno fiscale, tile per tile (AF1–AF7, D-BU8–D-BU12).**
+- **Verdetto (AF1)**: il titolo resta. Il sottotitolo dice la causa e basta: quando la causa principale è `deductions` e lo
+  scarto del reddito è noto, «Soprattutto per le detrazioni: il sistema paghe ti ha considerato più ricco di circa 6.800 € e
+  te ne ha date meno.» (o «meno ricco … te ne ha date di più» con il segno opposto); altrimenti la frase di oggi. Poi «Stima
+  sui cedolini fino a novembre 2026.» La data dei parametri passa nella riga di Fonti e calcolo del Conguaglio.
+- **Conguaglio (AF2, D-BU10)**: la riga «Arrotondamenti e altro» si mostra solo se non stampa zero (con la stima che non
+  spiega una parte resta, con il suo avviso); via il secondo chip «stima» sul saldo (D-BU12) e la didascalia «+ a tuo favore,
+  − da pagare…» (le intestazioni delle colonne la dicono). Le tre righe di conto diventano due frasi: «Il conto: IRPEF dovuta
+  sull'anno 4.483,42 € − già trattenuta 5.868,74 € = +1.385,32 € a tuo favore.» e «A dicembre ti arriveranno circa
+  5.467,45 €: stipendio e tredicesima, meno le trattenute, più il saldo.» (con un saldo da pagare: «… = −X € da pagare.» e
+  «… meno il saldo.»). In fondo `TileMethodNote` (U3).
+- **Reddito (AF3, D-BU8)**: Reddito e «Reddito implicito contro proiezione» diventano **una** tile da 8 colonne, «Reddito:
+  come ti vede il sistema paghe», id `bustepaga-reddito` (l'id `bustepaga-implicito` sparisce). Due cifre formattate,
+  «Proiettato 29.334 €» e «Visto dal sistema paghe 36.100 €»; una barra dello scarto «+6.800 € di troppo»; una frase che lega
+  lo scarto alla riga del conguaglio («Per questo ricevi meno detrazioni: le recuperi a dicembre, +1.299,54 € nella riga
+  Detrazioni recuperate.»); il grafico di oggi con l'area fra le due linee in grigio, le etichette in fondo alle linee al
+  posto della legenda staccata, le soglie con il nome (20.000 «entra l'ulteriore», 28.000 «l'art. 13 cala più in fretta»,
+  32.000 «l'ulteriore cala», 35.000 «esce il +65 €», 40.000 «ulteriore a zero»); la formula del proiettato in Fonti e calcolo.
+- **Marginale (AF4, D-BU11)**: dopo le voci, una riga totale «Vanno via 50,71» (somma delle righe, al centesimo: 9,19 +
+  29,97 + 7,89 + 0,00 + 3,66 con la residenza Bari); la cifra grande resta «49,29 €» con «ti restano su 100 € in più».
+  L'elenco dei salti in parole passa nel popover (U3); i punti sul grafico restano. In Cedolini › Aliquote «Marginale
+  effettiva 50,7%» diventa «Su 100 € in più ti restano 49,29 €» (la stessa cifra, `kept.kept`; il tratteggio della barra
+  resta alla posizione di ciò che va via).
+- **Addizionali (AF5)**: 4 colonne accanto al Conguaglio (D-BU9). Una frase: «Nel 2027 ti tratterranno 824,58 €: le
+  addizionali del 2026 in 11 rate da gennaio e l'acconto comunale in 9 rate da marzo.»; le dodici celle bordate diventano una
+  griglia piatta 4 × 3 (mese e cifra, i mesi a zero attenuati); matita e «Bari · residenza 2026» nell'aside (U4); aliquote,
+  «aggiornate al» e «presunto» nella riga di Fonti e calcolo (il badge «presunto» resta visibile nella riga, ambra).
+- **Righe a 390 (AF6)**: le risposte di U6.
+- **Stima (AF7, D-BU12)**: ogni cifra stimata ha il bordo inferiore tratteggiato; il chip «stima» compare **una volta** per
+  tile, nell'aside; nessun chip dentro il corpo della tile.
+
+**U6 — Le risposte delle righe chiuse (R7, AF6).** `asideWhenClosed` dice la risposta della tile, non un'etichetta:
+
+| Riga | Oggi | Dopo (nove scenari) |
+| --- | --- | --- |
+| Dove va il lordo | «22.500,00 € in busta» | «il 72,6% ti arriva» (netto su lordo dello stipendio) |
+| Cascata del mese | «novembre 2026» | «1.814 € su 2.500 a novembre» (incassato e lordo del mese, euro interi) |
+| Cumulati | «da marzo» | «13.834 € incassati» |
+| Netto mese per mese | «ordinario» | «luglio −683 €, gli altri ~1.815 €» (vedi sotto) |
+| Reddito | «sovrastimato» | «il sistema paghe ti vede a 36.100 €» (senza reddito implicito: «proiettato 29.334 €») |
+| Marginale | «49,29 su 100» | «49,29 € su 100» |
+| Addizionali | «rate stimate» | «824,58 € nel 2027» (senza residenza: «serve la residenza») |
+
+Netto mese per mese, sulla vista Incassato: con un mese che si scosta dalla mediana più del 20% «{mese} {cifra}, gli altri
+~{mediana}»; con più mesi fuori, «~{mediana} al mese, {n} mesi diversi»; senza, «~{mediana} al mese». Aliquote, Benefit e la
+RAL tengono le risposte di oggi.
+
+**U7 — Dicembre stimato nell'Esploso (R8).** Sulla riga «Dicembre (stima)» la cella IRPEF che oggi stampa «−1.385,32» (la
+convenzione del motore, + = trattenuta) dice il punto di vista dell'utente (D-BP21 a): «+1.385,32 · conguaglio a tuo favore»
+in `text-positive` (con un saldo da pagare «−X · conguaglio da pagare» nell'inchiostro). A 390 la cella «Trattenute −884,11»
+della stessa riga diventa «rimborso 884,11» quando le trattenute stimate sono negative. La nota di cinque frasi sotto la
+tabella diventa una riga («Un tocco sulla riga apre il cedolino.») più `TileMethodNote` con l'azione «Come si legge» e le
+frasi di oggi dentro.
+
+**U8 — La griglia di Cedolini (R6, D-BU6, D-BU7).** Straordinari non è più una tile (`bustepaga-straordinari` sparisce): la
+riga «Straordinari» di Cumulati porta un bottone «per mese» che apre un popover con l'elenco di oggi (`buildOvertime`); senza
+straordinari la riga dice «nessuno». Terza fila a 1440: Netto mese per mese 8 colonne, Benefit 4. Netto mese per mese parte
+su **Incassato** (il luglio con le imposte del piano si vede). Le altre file non cambiano.
+
+**U9 — I dialoghi del cedolino (R9).** Nel dettaglio, «Letto con il modello Intesa Sanpaolo» (il `label` del registro dei
+modelli per `parser.split('@')[0]`; «inserito a mano» per `manual`), mai il tag. Il campo Periodo è un `DateField` in
+`mode="month"` («luglio 2026»), non un testo `AAAA-MM`. Con tutte le quadrature a posto, una riga «9 controlli su 9 tornano»
+con il dettaglio a richiesta (un `<details>` o il popover del metodo); le chip restano solo per i controlli che non tornano.
+La sezione fiscale si intitola «Fiscale, riga M (come stampata)» con una riga sotto: «Il cedolino stampa l'ulteriore
+detrazione fra le competenze: nell'Esploso è fra le detrazioni e abbassa l'IRPEF.» (D-BP29: sui nove scenari, luglio:
+detrazioni 103,33 / IRPEF netta 413,08 stampate, 143,33 / 373,08 nell'Esploso).
+
+**U10 — I controlli dell'app (R10).** Il comune con `searchable-combobox` (oggi 5 comuni più «Altro comune»; pronta per i
+comuni di V3, D-BP39); i segnaposto con «es.» («es. 0RLM», «es. festività», «es. 3, 7»); il rimborso del Sell to Cover con
+il segnaposto «es. 1.250,00» al posto di «0,00», che sembra un valore.
+
+### 17.6 Decisioni
+
+D-BU1…D-BU12 prese da Giorgio il 10/12/2026, nella versione consigliata (Library `review-buste-paga/README.md` § Decisioni).
+
+| ID | Decisione | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BU1 | **Impostazioni sciolte sulla pagina** (U4): matita sulla tile Addizionali per la residenza; ingranaggio nell'intestazione per mensilità, codici e voci attese | B: una scheda «Buste paga» in Impostazioni; C: tenere la riga Parametri e ripulirla | B rompe The Adjust-Where-You-Look Rule e mette dati privati di chi carica (`payslipSettings/{uid}`, D-BP6) in una pagina dell'account condiviso con il co-titolare; C lascia quattro modi di salvare e una riga legata a un anno per cose che non dipendono dall'anno |
+| D-BU2 | **«Fonti e calcolo» su ogni tile che usa la legge** (U3), in parole, link nominati dalla norma; l'elenco completo sparisce | B: come A più l'elenco completo in sola lettura nel dialogo dell'ingranaggio; C: in Impostazioni › Avanzate con gli scaglioni del FIRE | La fonte risponde dove nasce la domanda; un elenco di 26 righe non lo legge nessuno per intero; C allontana la fonte dal numero |
+| D-BU3 | **Gli scaglioni IRPEF del FIRE leggono il file della legge, in una task a parte** dopo BU3 (R3) | Lasciare due fonti; togliere la tile dal FIRE | Una legge, una casa (The Home-Page Rule); la correzione a mano resta per chi simula una riforma |
+| D-BU4 | **Due netti con il loro nome** nel verdetto, «Netto in busta» per la colonna stampata (U1) | Un solo netto ovunque; togliere la percentuale dalla striscia | Le tre cifre misurano cose diverse e servono tutte; il difetto è che non stanno accanto ai loro nomi |
+| D-BU5 | **`VerdictStrip` dell'app, solo sotto `desktop:`** (U2) | Tenere la striscia bordata a ogni larghezza | Coerenza con le altre pagine e nessuna cifra ripetuta a 1440 |
+| D-BU6 | **Straordinari è una riga di Cumulati** con il dettaglio per mese (U8) | Tile propria sempre; tile solo con straordinari in ≥ 3 mesi | Oggi la tile è una riga; una regola «solo se» farebbe saltare la griglia da un mese all'altro |
+| D-BU7 | **Netto mese per mese parte da Incassato** | Ordinario (oggi) | Ordinario è piatto per costruzione: la tile parte vuota di informazione |
+| D-BU8 | **Reddito e Implicito in una tile** da 8, legata alla riga del conguaglio (U5) | Due tile riempiendo il vuoto; togliere il grafico | Dicono una cosa sola; il grafico serve a vedere quando lo scarto è nato |
+| D-BU9 | **Prima i soldi**: Conguaglio 8 + Addizionali 4, poi Reddito 8 + Marginale 4 | L'ordine di oggi, Addizionali larga in fondo | Dicembre e il 2027 sono le domande di cassa; il perché viene dopo |
+| D-BU10 | **Il conto in due frasi** con le cifre; le parentesi in Fonti e calcolo | Le tre righe di oggi; una tabella a quattro righe | Il conto si legge, non si ricostruisce |
+| D-BU11 | **«Su 100 € in più ti restano 49,29 €»** in tutte e due le schede, «Vanno via 50,71» come totale | «Marginale 50,7%» ovunque; lasciare le due forme | Il resto è la cifra che serve per decidere uno straordinario; una forma sola |
+| D-BU12 | **Tratteggio per cifra stimata, chip una volta per tile** | Un chip su ogni cifra (oggi); solo il tratteggio | Sette chip non distinguono più; senza chip il tratteggio non ha legenda |
+
+**Scelte di dettaglio di questa specifica** (valgono salvo obiezione sulla PR):
+
+| ID | Scelta | Alternativa scartata | Motivo |
+| --- | --- | --- | --- |
+| D-BU13 | Un solo formattatore degli euro interi in `lib/payslips/payslipNarrative.ts` (`wholeEuro`, `useGrouping: 'always'`), usato da verdetto, Reddito, risposte delle righe e salti | Correggere solo «circa 36100 €» | `fiscalYear.ts` ha già tre modi di scrivere euro interi; il raggruppamento di default di `it-IT` non mette il punto sotto le 5 cifre e cambia da un ICU all'altro |
+| D-BU14 | Le `sources` dei parametri diventano strutturate, `{ law: 'TUIR art. 13, c. 1.1', url, note }` (`TaxSource` in `types/payslip.ts`); la convenzione Q7 diventa `{ convention: '…' }`, letta dai test e mai mostrata | Tenere la stringa «url — nota» e spezzarla a schermo | Il difetto DF1 nasce proprio dallo split della stringa; il nome della norma serve al link (U3) |
+| D-BU15 | Le frasi di Fonti e calcolo stanno in un modulo puro, `lib/payslips/summary/fiscalSources.ts` (`describeTileSources(tile, params, residence)`), che cita le chiavi di `sources` di ogni tile | Testo scritto nei componenti | Un test vincola che ogni chiave citata esista e che il testo non contenga identificatori di codice |
+| D-BU16 | La mensilità è una `SegmentedPill size="sm"` 12 · 13 · 14 (The Selector-By-Role Rule), salvata in `employers[].monthlyPayments` del datore; assente = 13 (D-BP26) | Un campo numerico libero | Tre valori possibili nei contratti italiani; il campo esiste già e oggi non ha interfaccia |
+| D-BU17 | Nella `VerdictStrip` una cifra stimata ha l'etichetta «… · stima» (es. «Saldo di dicembre · stima»); il primitivo condiviso non cambia | Aggiungere un `estimated` a `StripFigure` | Il primitivo serve dieci pagine; due celle di una pagina non valgono un'opzione nuova |
+| D-BU18 | La riga «Arrotondamenti e altro» si nasconde solo quando stampa zero; con un residuo non spiegato resta, con il suo avviso | Toglierla sempre | Un residuo vero è un'informazione; uno zero è rumore |
+
+### 17.7 Criteri di accettazione (nove scenari sintetici; residenza di prova Bari dove serve)
+
+Le cifre vengono dal motore già vincolato da BP4–BP15 (E1–E15); qui si prova che la pagina le **dice** come scritto. Ogni
+nuova funzione pura ha il suo Vitest con il riferimento fatto a mano nel commento (WORKFLOW.md regola 9); i testi si provano
+negli e2e `e2e/buste-paga*.spec.ts`.
+
+**BU1**
+- K1 (DF1) In nessuna tile un link mostrato ha un `href` che non inizi con `https://`; il test passa sulle `sources` del 2026.
+- K2 (DF2, D-BU13) `wholeEuro(36100)` = «36.100 €», `wholeEuro(6766)` arrotondato a 100 = «6.800 €», `wholeEuro(1385)` =
+  «1.385 €» (con lo spazio non separabile prima di €).
+- K3 (U1) Verdetto di Cedolini: «Da marzo hai incassato 13.833,51 €; lo stipendio ha reso 16.333,51 € netti su 22.500,00 €
+  lordi, il 72,6%.» (13.833,51 + 2.500,00 di imposte del piano = 16.333,51; 16.333,51 / 22.500,00 = 72,59%). Intestazione
+  dell'Esploso «Netto in busta»; Cumulati «IRPEF pagata, piano compreso 5.868,74».
+- K4 (U2, DF3, DF4) A 390 le due schede hanno una sola `ul[aria-label="Le cifre del verdetto"]`, dentro il verdetto, con 4
+  celle (13.833,51 · 16.333,51 · 72,6% · 7.646,71 su Cedolini; +1.385,32 · 5.467,45 · 29.334,38 · 49,29 su Anno fiscale con
+  Bari) e ogni cella apre la sua riga; a 1440 nessuna striscia è visibile. Le celle stimate di Anno fiscale dicono «stima».
+- K5 (U6) Le risposte a 390 della tabella del § U6, testo esatto.
+- K6 (U7) Riga «Dicembre (stima)» dell'Esploso: «+1.385,32 · conguaglio a tuo favore»; a 390 «rimborso 884,11».
+- K7 (U5 AF1) Sottotitolo del verdetto di Anno fiscale: «Soprattutto per le detrazioni: il sistema paghe ti ha considerato più
+  ricco di circa 6.800 € e te ne ha date meno. Stima sui cedolini fino a novembre 2026.» (36.100 − 29.334 ≈ 6.766 → 6.800).
+- K8 (U5 AF2) Conguaglio: nessuna riga «Arrotondamenti e altro» (residuo 0,00), un solo «stima» nella tile, le due frasi con
+  4.483,42 − 5.868,74 = +1.385,32 e 5.467,45; la riga di Fonti e calcolo con «verificati l'08/12/2026».
+- K9 (U5 AF4, D-BU11) Marginale con Bari: «Vanno via 50,71» = 9,19 + 29,97 + 7,89 + 0,00 + 3,66; cifra grande 49,29 €; in
+  Aliquote «Su 100 € in più ti restano 49,29 €» e nessun «Marginale effettiva».
+- K10 (U10) Il comune si sceglie con la combobox (la ricerca «bar» trova Bari); i segnaposto «es. …»; il rimborso con «es.
+  1.250,00».
+
+**BU2**
+- K11 (U4) Nessun elemento «Parametri» nella pagina; la matita della tile Addizionali e il link della Marginale aprono lo
+  stesso dialogo da 560; Salva scrive solo `residenceByYear[2026]` (letto dalla porta REST dell'emulatore) e le rate
+  compaiono: con il comune di prova dell'e2e di oggi (regionale 1,50%, comunale 0,80% oltre 10.000 €) 440,02 + 234,68, come
+  in BP14.
+- K12 (U4) L'ingranaggio apre «Impostazioni delle buste paga»; cambiare mensilità a 14, una categoria e aggiungere una voce
+  attesa, poi Salva → un solo `update` con i tre campi; Annulla → nessuna scrittura. La RAL negli anni usa 14.
+- K13 (U3, D-BU15) Le quattro tile hanno «Fonti e calcolo»; nessun testo a schermo contiene un identificatore di parametro
+  (regex sui nomi di `sources`); ogni chiave citata da `describeTileSources` esiste nei parametri dell'anno.
+- K14 (U5 AF3, D-BU8) Una tile «Reddito: come ti vede il sistema paghe» con 29.334 € e 36.100 €, «+6.800 € di troppo», il
+  rimando «+1.299,54 €» alla riga Detrazioni recuperate, cinque soglie con il nome; nessuna tile «Reddito implicito contro
+  proiezione».
+- K15 (U5 AF5, D-BU9) Addizionali con Bari: «Nel 2027 ti tratterranno 824,58 €: …»; a 1440 il Conguaglio e le Addizionali
+  sulla stessa fila (8 + 4), poi Reddito e Marginale (8 + 4); a 390 l'ordine delle righe è Addizionali · Reddito · Marginale.
+
+**BU3**
+- K16 (U8, D-BU6, D-BU7) Nessuna tile Straordinari; in Cumulati «per mese» apre l'elenco; a 1440 Netto mese per mese 8 e
+  Benefit 4; Netto mese per mese parte su Incassato (luglio −682,83).
+- K17 (U9, DF5) Il dettaglio dice «Letto con il modello Intesa Sanpaolo» e nessun testo contiene `@1`; il periodo «luglio
+  2026»; con tutte le quadrature a posto «9 controlli su 9 tornano» e nessuna chip; la sezione «Fiscale, riga M (come
+  stampata)» con la riga sull'ulteriore detrazione.
+
+**Ogni task** chiude con il giro Mac (WORKFLOW.md § 3): `perf:build`/`perf:budget` (voce `/dashboard/buste-paga`),
+`mobile:census`/`mobile:budget` (le righe chiuse cambiano: via Implicito, Parametri, Straordinari; nuove risposte; la
+striscia nel verdetto), il giudizio visivo a 1440 e 390 contro gli schizzi della review. La suite privata (`.private/`) non
+cambia valori: si fa girare per vedere che resta verde.
+
+### 17.8 Step (in fila: toccano gli stessi file)
+
+| Step | Contenuto | File principali | Dipende da |
+| --- | --- | --- | --- |
+| **BU1** | DF1–DF4; U1 (R4), U2 (R5), U6 (R7), U7 (R8), U10 (R10); U5: AF1, AF2, AF4, AF6, AF7. La `TileMethodNote` arriva su Conguaglio e Marginale con l'azione «Come si calcola» (il conto con le parentesi, i salti in parole): BU2 la rinomina e aggiunge le fonti | `cedoliniNarrative.ts`, `fiscalYear.ts`, `payslipNarrative.ts`, `history.ts` (risposte), `PayslipsCedolini.tsx`, `PayslipsFiscalYear.tsx`, `ExplodedTable.tsx`, `decemberRow.ts`, `HistoryTiles.tsx`, `PayslipParameters.tsx` (combobox, segnaposto), `EquityPlanPanel.tsx` | D-BU4, D-BU5, D-BU10–D-BU13, D-BU17, D-BU18 |
+| **BU2** | U4 (R1), U3 (R2); U5: AF3, AF5 e la griglia di D-BU9 (togliere Parametri e spostare Addizionali sono la stessa modifica). `PayslipParameters.tsx` si divide in `ResidenceDialog.tsx` e `PayslipSettingsDialog.tsx`; l'e2e `buste-paga.anno-fiscale.spec.ts` passa dalla riga Parametri alla matita | `lib/payslips/tax/years/2026.ts` e `types/payslip.ts` (D-BU14), `fiscalSources.ts` (nuovo), `PayslipsFiscalYear.tsx`, `PayslipHeaderActions.tsx`, i due dialoghi nuovi | BU1, D-BU1, D-BU2, D-BU8, D-BU9, D-BU14–D-BU16 |
+| **BU3** | U8 (R6), U9 (R9), DF5 | `PayslipsCedolini.tsx`, `HistoryTiles.tsx`, `PayslipDetailDialog.tsx`, `PayslipFieldsPanel.tsx`, `PayslipReviewDialog.tsx` | BU2, D-BU6, D-BU7 |
+| R3 | Gli scaglioni IRPEF del FIRE dal file della legge: **task a parte, area FIRE** | `TaxBracketsTile.tsx`, `coastFireView.ts` | BU3, D-BU3 |
+
+Ognuna: un thread, un branch dal `main` del fork, una PR in bozza; la guida `doc/guide/buste-paga.md` aggiornata nella
+stessa PR (le sezioni Parametri, Netto su lordo, BP13 e BP14 citano cose che cambiano), e un «Esito BU#» qui sotto.
