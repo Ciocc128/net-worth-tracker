@@ -1,13 +1,13 @@
 'use client';
 
 /**
- * The page's two actions, in `PageHeader`'s `actions` slot, and the whole upload flow behind them (doc/buste-paga/README.md
+ * The page's three actions (the gear of «Impostazioni delle buste paga», BU2, then the two below), in `PageHeader`'s `actions` slot, and the whole upload flow behind them (doc/buste-paga/README.md
  * § 11.2): «Carica cedolino» (the page's ONE filled button, D-BP21e) opens a multiple PDF picker; every file is read on the
  * device, a file already saved (same hash) is said «già caricato» and left out, the rest open in the review window in order
  * of period, «2 di 9». «Inserisci a mano» opens the same window blank (§ 6.6). It owns the dialogs, like Previdenza's actions.
  */
 import { useRef, useState } from 'react';
-import { FilePenLine, Loader2, Upload } from 'lucide-react';
+import { FilePenLine, Loader2, Settings2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
@@ -19,6 +19,7 @@ import { findPayslipByHash } from '@/lib/services/payslipService';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { guarded } from '@/lib/utils/guarded';
+import { PayslipSettingsDialog } from './PayslipSettingsDialog';
 import { PayslipReviewDialog, type ReviewInput } from './PayslipReviewDialog';
 
 const ACTION_CLASS = 'h-10 desktop:h-8';
@@ -40,6 +41,9 @@ export function PayslipHeaderActions() {
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
+  // The settings dialog opens on the employer of the last payslip; its draft restarts at every opening (the key).
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsRun, setSettingsRun] = useState(0);
 
   if (!uid) return null;
 
@@ -93,6 +97,7 @@ export function PayslipHeaderActions() {
   };
 
   const current = queue[index];
+  const lastEmployerId = [...saved].sort((a, b) => b.period.localeCompare(a.period))[0]?.employerId;
 
   return (
     <>
@@ -108,6 +113,19 @@ export function PayslipHeaderActions() {
         onChange={(e) => void handleFiles(e.target.files)}
       />
       {/* Icon-only below desktop, as Previdenza's actions: two labelled buttons would squeeze the title. */}
+      <Button
+        size="sm"
+        variant="outline"
+        className={cn(ACTION_CLASS, 'w-10 px-0')}
+        onClick={() => {
+          setSettingsRun((n) => n + 1);
+          setSettingsOpen(true);
+        }}
+        aria-label="Impostazioni delle buste paga"
+        title="Impostazioni delle buste paga"
+      >
+        <Settings2 className="h-4 w-4" aria-hidden="true" />
+      </Button>
       <Button size="sm" variant="outline" className={cn(ACTION_CLASS, 'w-10 px-0 desktop:w-auto desktop:px-3')} onClick={startBlank} disabled={isDemo || reading} aria-label="Inserisci a mano">
         <FilePenLine className="h-4 w-4 desktop:mr-1.5" aria-hidden="true" />
         <span className="hidden desktop:inline">Inserisci a mano</span>
@@ -116,6 +134,9 @@ export function PayslipHeaderActions() {
         {reading ? <Loader2 className="h-4 w-4 animate-spin desktop:mr-1.5" aria-hidden="true" /> : <Upload className="h-4 w-4 desktop:mr-1.5" aria-hidden="true" />}
         <span className="hidden desktop:inline">{reading ? 'Leggo i PDF…' : 'Carica cedolino'}</span>
       </Button>
+      {settingsRun > 0 && (
+        <PayslipSettingsDialog key={settingsRun} open={settingsOpen} onClose={() => setSettingsOpen(false)} uid={uid} settings={settings} employerId={lastEmployerId} isDemo={isDemo} />
+      )}
       {current && (
         <PayslipReviewDialog
           key={current.key}

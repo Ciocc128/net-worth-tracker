@@ -3,7 +3,7 @@
  * Normattiva on `verifiedOn` in the text in force in 2026 (`!vig=2026-06-30`). A test fails when a numeric field has no
  * source. Do not edit from memory: a new year is a new file, written by the January research thread.
  */
-import type { TaxYearParams } from '@/types/payslip';
+import type { TaxSource, TaxYearParams } from '@/types/payslip';
 
 const NORMATTIVA = 'https://www.normattiva.it/uri-res/N2Ls?';
 const VIG = '!vig=2026-06-30';
@@ -11,9 +11,15 @@ const TUIR = 'urn:nir:presidente.repubblica:decreto:1986-12-22;917';
 const L207 = 'urn:nir:stato:legge:2024-12-30;207';
 const DLGS360 = 'urn:nir:stato:decreto.legislativo:1998-09-28;360';
 
-const tuir = (art: string, note: string) => `${NORMATTIVA}${TUIR}~${art}${VIG} — ${note}`;
-const l207 = (note: string) => `${NORMATTIVA}${L207}~art1${VIG} — ${note}`;
-const dlgs360 = (note: string) => `${NORMATTIVA}${DLGS360}~art1${VIG} — ${note}`;
+/** `'c. 1 lett. a): 1.955 € …'` → the clause `c. 1 lett. a)` and what it says; the law's name carries the article (D-BU14). */
+const source = (url: string, law: string, note: string): TaxSource => {
+  const cut = note.indexOf(': ');
+  const clause = cut === -1 ? '' : `, ${note.slice(0, cut)}`;
+  return { law: `${law}${clause}`, url, note: cut === -1 ? note : note.slice(cut + 2) };
+};
+const tuir = (art: string, note: string) => source(`${NORMATTIVA}${TUIR}~${art}${VIG}`, `TUIR art. ${art.replace('art', '')}`, note);
+const l207 = (note: string) => source(`${NORMATTIVA}${L207}~art1${VIG}`, 'L. 207/2024, art. 1', note);
+const dlgs360 = (note: string) => source(`${NORMATTIVA}${DLGS360}~art1${VIG}`, 'D.Lgs. 360/1998, art. 1', note);
 
 export const TAX_YEAR_2026: TaxYearParams = {
   year: 2026,
@@ -63,6 +69,6 @@ export const TAX_YEAR_2026: TaxYearParams = {
     'installments.balanceMax': dlgs360('c. 5: saldo in massimo 11 rate (regionale: ipotesi dell’AFU, PA1)'),
     'installments.advanceMax': dlgs360('c. 4: acconto in massimo 9 rate'),
     'installments.advanceFromMonth': dlgs360('c. 4: acconto trattenuto a partire da marzo'),
-    'checks.inpsRateRange': 'Convenzione dell’app, non una norma: quadratura Q7 (doc/buste-paga/README.md § 7)',
+    'checks.inpsRateRange': { convention: 'Convenzione dell’app, non una norma: quadratura Q7 (doc/buste-paga/README.md § 7)' },
   },
 };
