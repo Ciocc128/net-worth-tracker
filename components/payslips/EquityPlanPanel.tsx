@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * «Piano azionario e fuori busta» in a saved payslip (doc/buste-paga/README.md § 16.4 R2, D-BP30, D-BP32): the plan event
- * the payslip carries (assigned = taxable + exempt, the taxes it withheld, the shares kept) and the Sell to Cover refund,
- * typed by hand with its date and the PA10 switch. Its own «Salva il rimborso», apart from «Modifica»: the refund is not a
+ * «Piano azionario e fuori busta» in a saved payslip (doc/buste-paga/README.md § 16.4 R2, § 18 P1, D-BP30, D-PA2): only what
+ * the payslip and the typed refund say (assigned, taxes withheld, the refund, the month's cash balance, no shares and no
+ * certificates), then, as an estimate, what the plan really costs in tax and what the refund leaves (`planCost`, from the
+ * year's tax model). The Sell to Cover refund is typed by hand with its date and the PA10 switch. Its own «Salva il rimborso», apart from «Modifica»: the refund is not a
  * field read from the PDF, so it never wears «corretto a mano» and «Rielabora» never touches it.
  */
 import { useState } from 'react';
@@ -15,12 +16,17 @@ import { Switch } from '@/components/ui/switch';
 import { parseAmountInput } from '@/lib/payslips/intake/review';
 import { guarded } from '@/lib/utils/guarded';
 import { eur } from '@/lib/payslips/payslipNarrative';
+import type { PlanCostEstimate } from '@/lib/payslips/summary/planCost';
 import { equityPlanOf, sellToCoverRefund, withSellToCoverRefund } from '@/lib/payslips/summary/equityPlan';
 import type { OffPayslipEntry, Payslip } from '@/types/payslip';
 
 interface EquityPlanPanelProps {
   payslip: Payslip;
   disabled: boolean;
+  /** The plan's cost in tax from the year's model; null when the year has no estimate yet. */
+  planCost: PlanCostEstimate | null;
+  /** Cents of Sell to Cover refund typed on the year's OTHER payslips. */
+  otherRefundCents: number;
   onSave(next: OffPayslipEntry[]): Promise<void>;
 }
 
@@ -33,7 +39,10 @@ function isDirty(saved: OffPayslipEntry | undefined, amount: number | null, date
 
 const fmtInput = (n: number | undefined) => (n === undefined ? '' : n.toFixed(2).replace('.', ','));
 
-export function EquityPlanPanel({ payslip, disabled, onSave }: EquityPlanPanelProps) {
+/** «+1.216,57» / «−100,00»: a signed figure for the cash and the saldo rows. */
+const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${eur(Math.abs(n))}`;
+
+export function EquityPlanPanel({ payslip, disabled, planCost, otherRefundCents, onSave }: EquityPlanPanelProps) {
   const saved = sellToCoverRefund(payslip);
   const [amount, setAmount] = useState(fmtInput(saved?.amount));
   const [date, setDate] = useState(saved?.date ?? '');
@@ -47,6 +56,10 @@ export function EquityPlanPanel({ payslip, disabled, onSave }: EquityPlanPanelPr
     ...payslip,
     offPayslip: invalid ? payslip.offPayslip : withSellToCoverRefund(payslip.offPayslip, { amount: parsed, date, soldSharesOutsideAssigned: outside }),
   });
+  const planCostYear = Number(payslip.period.slice(0, 4));
+  // Refund of the year (this payslip as typed + the others) against the plan's cost; none typed, nothing to compare.
+  const yearRefund = (preview.refund + otherRefundCents) / 100;
+  const covered = planCost && yearRefund > 0 ? Math.round((yearRefund - planCost.cost) * 100) / 100 : null;
   const dirty = isDirty(saved, parsed, date, outside);
 
   const save = async () => {
@@ -67,26 +80,71 @@ export function EquityPlanPanel({ payslip, disabled, onSave }: EquityPlanPanelPr
         Piano azionario e fuori busta
       </h3>
       <p className="mt-1 text-[12px] text-muted-foreground">
-        Il piano paga le sue imposte con le azioni vendute (Sell to Cover): il rimborso arriva fuori dalla busta e conta nell’incassato del mese.
+        La busta trattiene le imposte del piano; le azioni vendute (Sell to Cover) le coprono con un rimborso fuori busta, che conta nell’incassato del mese.
       </p>
       <dl className="mt-2">
         <div className={row}>
           <dt>Valore assegnato</dt>
-          <dd className="tabular-nums" data-testid="equity-plan-assigned">
+          <dd className="text-right tabular-nums" data-testid="equity-plan-assigned">
             {eur(preview.assigned / 100)}
+            <span className="block text-[12px] text-muted-foreground">
+              esente {eur(preview.exempt / 100)} · imponibile {eur(preview.taxable / 100)}
+            </span>
           </dd>
         </div>
         <div className={row}>
-          <dt>Imposte del piano</dt>
-          <dd className="tabular-nums">{eur(preview.taxes / 100)}</dd>
+          <dt>Imposte trattenute in busta</dt>
+          <dd className="tabular-nums" data-testid="equity-plan-taxes">
+            {eur(preview.taxes / 100)}
+          </dd>
         </div>
         <div className={row}>
-          <dt>Azioni tenute</dt>
-          <dd className="tabular-nums" data-testid="equity-plan-kept">
-            {eur(preview.kept / 100)}
+          <dt>Rimborso Sell to Cover</dt>
+          <dd className="tabular-nums" data-testid="equity-plan-refund">
+            {eur(preview.refund / 100)}
+          </dd>
+        </div>
+        <div className={row}>
+          <dt>Saldo di cassa del mese</dt>
+          <dd className="tabular-nums" data-testid="equity-plan-cash">
+            {signed(preview.cashBalance / 100)}
           </dd>
         </div>
       </dl>
+      {planCost && (
+        <dl className="mt-1" data-testid="equity-plan-cost">
+          <p className="pt-2 text-[12px] text-muted-foreground">
+            Quanto costa davvero il piano
+            <span className="ml-1.5 rounded border border-dashed border-muted-foreground px-1 align-[1px] text-[11px] font-medium">stima</span>
+          </p>
+          <div className={row}>
+            <dt>Costo fiscale reale del piano</dt>
+            <dd className="text-right tabular-nums" data-testid="equity-plan-cost-real">
+              {eur(planCost.cost)}
+              <span className="block text-[12px] text-muted-foreground">
+                IRPEF {eur(planCost.bracketTax)} + detrazioni perse {eur(planCost.lostDeductions)}
+              </span>
+            </dd>
+          </div>
+          {covered !== null && (
+            <div className={row}>
+              <dt>Coperto dal rimborso</dt>
+              <dd className="text-right tabular-nums" data-testid="equity-plan-covered">
+                {covered < 0 ? `a tuo carico ${eur(-covered)}` : `ti restano ${eur(covered)}`}
+                <span className="block text-[12px] text-muted-foreground">
+                  {planCost.surtaxes === null ? 'addizionali non calcolate: indica la residenza' : `+ circa ${eur(planCost.surtaxes)} di addizionali ${planCostYear + 1}`}
+                </span>
+              </dd>
+            </div>
+          )}
+          <div className={row}>
+            <dt>Imposte del piano restituite a dicembre</dt>
+            <dd className="tabular-nums" data-testid="equity-plan-returned">
+              {signed(planCost.returnedInDecember)}
+            </dd>
+          </div>
+        </dl>
+      )}
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_9.5rem] items-center gap-x-3 gap-y-2 text-[13px]">
         <Label htmlFor="stc-amount" className="font-normal">
           Rimborso Sell to Cover
@@ -110,7 +168,7 @@ export function EquityPlanPanel({ payslip, disabled, onSave }: EquityPlanPanelPr
         <Switch id="stc-outside" checked={outside} onCheckedChange={setOutside} disabled={disabled} />
         <Label htmlFor="stc-outside" className="text-[13px] font-normal leading-snug">
           Le azioni vendute non sono nel valore assegnato
-          <span className="block text-[12px] text-muted-foreground">Di solito lo sono: acceso, il rimborso è una fonte a sé e le azioni tenute sono il valore assegnato meno le imposte.</span>
+          <span className="block text-[12px] text-muted-foreground">Di solito lo sono: acceso, il rimborso è una fonte a sé e ciò che resta nel piano è tutto il valore assegnato.</span>
         </Label>
       </div>
       {invalid && (
@@ -120,7 +178,7 @@ export function EquityPlanPanel({ payslip, disabled, onSave }: EquityPlanPanelPr
       )}
       {!invalid && preview.overRefund > 0 && (
         <p className="mt-2 text-[12px] text-warning-foreground" role="status" data-testid="equity-plan-over">
-          Il rimborso supera di {eur(preview.overRefund / 100)} il valore assegnato meno le imposte: controlla l’importo, o accendi l’interruttore se le azioni vendute sono fuori dal valore assegnato.
+          Il rimborso supera di {eur(preview.overRefund / 100)} il valore assegnato: controlla l’importo, o accendi l’interruttore se le azioni vendute sono fuori dal valore assegnato.
         </p>
       )}
       <div className="mt-3 flex justify-end">

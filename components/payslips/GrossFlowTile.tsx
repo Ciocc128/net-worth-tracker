@@ -1,19 +1,38 @@
 'use client';
 
 /**
- * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, D-BP22, D-BP29, D-BP30): the Sankey of the gross (the retribuzione)
- * and, as sources of their own, the equity plan (its taxes, the Sell to Cover cash, the shares kept), the refund when it is
- * outside the assigned value (PA10) and the employer's benefits. From 640 px a plain SVG (two columns, no library: the shape
- * is fixed); below it a share bar and rows per source, as the Flusso of Analisi does. Colours by meaning: `--flow-in` what
- * arrives in cash, a second chart slot the shares, the ink the taxes, a blue the contributions, grey the benefits.
+ * «Dove va il lordo» (doc/buste-paga/README.md § 11.3, § 18 P5, D-BP22, D-PA1, D-PA5, D-PA7, D-PA8): where every euro went,
+ * from up to four sources (the gross, the equity plan, the refund outside it, the employer's benefits). In a cell of 608px
+ * or more (`FLUSSO_SANKEY_MIN_CELL`, the width Analisi's Flusso draws its Sankey from) it is the SAME thin Sankey as the
+ * Flusso (`components/ui/charts/thin-sankey.tsx`: nodes 4px, two-line labels, whole euros and whole shares), with the
+ * payslips' own colours; narrower, a share bar and ranked rows per source, with the cents. The Sankey is a lazy chunk:
+ * nivo is not in the page's first JavaScript. Colours by meaning: `--flow-in` what arrives in cash, a second chart slot
+ * what stays in the plan, the ink the taxes, a blue the contributions, grey the benefits.
  */
 import { useMemo } from 'react';
-import { payslipBranches, sourceBranches, type FlowBranch, type FlowKind, type FlowSource, type FlowSourceId, type GrossFlow } from '@/lib/payslips/summary/grossFlow';
+import { CompositionBar } from '@/components/ui/composition-bar';
+import { lazyComponent } from '@/components/ui/lazy-component';
+import { RankedRows, type RankedRow } from '@/components/ui/ranked-rows';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useChartColors } from '@/lib/hooks/useChartColors';
+import { useCssColorTokens } from '@/lib/hooks/useCssColorTokens';
+import { useElementWidth } from '@/lib/hooks/useElementWidth';
 import { eur } from '@/lib/payslips/payslipNarrative';
+import { payslipBranches, sourceBranches, type FlowBranch, type FlowKind, type FlowSourceId, type GrossFlow } from '@/lib/payslips/summary/grossFlow';
+import { FLUSSO_SANKEY_MIN_CELL, resolveThinHeight } from '@/lib/utils/cashflowSankey';
+import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 
-const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** The chunk starts downloading with the module on a wide screen, as Analisi's does; a rotation fetches it at the first draw. */
+const ThinSankey = lazyComponent(() => import('@/components/ui/charts/thin-sankey').then((m) => m.ThinSankey));
+if (typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches) {
+  ThinSankey.preload().catch(() => {}); // a failure is retried by the first draw
+}
+
+/** The rows print cents (D-PA5): the chart whole euros, the rows what the payslip says. */
+const formatCents = (v: number) => cachedFormatCurrencyEUR(v);
 const pct = (n: number) => `${n.toFixed(1).replace('.', ',')}%`;
 
+/** The colours as CSS values, for what paints through `style` (the share bar, the rows, the legend). */
 const COLOR: Record<FlowKind, string> = {
   in: 'var(--flow-in)',
   shares: 'var(--chart-3)',
@@ -23,16 +42,16 @@ const COLOR: Record<FlowKind, string> = {
 };
 const OPACITY: Record<FlowKind, number> = { in: 1, shares: 1, tax: 0.85, contribution: 1, benefit: 0.6 };
 
-interface Props {
-  flow: GrossFlow;
-}
-
-const SOURCE_COLOR: Record<FlowSourceId, { fill: string; opacity: number }> = {
-  salary: { fill: 'var(--foreground)', opacity: 1 },
-  plan: { fill: 'var(--chart-3)', opacity: 1 },
-  refund: { fill: 'var(--flow-in)', opacity: 1 },
-  benefits: { fill: 'var(--muted-foreground)', opacity: 0.6 },
+const SOURCE_VAR: Record<FlowSourceId, string> = {
+  salary: 'var(--foreground)',
+  plan: 'var(--chart-3)',
+  refund: 'var(--flow-in)',
+  benefits: 'var(--muted-foreground)',
 };
+
+/** The three tokens the Sankey needs as hex (nivo interpolates neither `oklch()` nor `lab()`). */
+const TOKENS = { flowIn: '--flow-in', foreground: '--foreground', muted: '--muted-foreground' } as const;
+const TOKEN_FALLBACKS = { flowIn: '#2e9e5b', foreground: '#262626', muted: '#737373' } as const;
 
 /** The sentence over a source's rows on a phone. */
 const PHONE_INTRO: Record<Exclude<FlowSourceId, 'salary'>, (amount: number) => string> = {
@@ -41,88 +60,27 @@ const PHONE_INTRO: Record<Exclude<FlowSourceId, 'salary'>, (amount: number) => s
   benefits: (a) => `In più, fuori dalla busta, l’azienda ha messo ${eur(a)}:`,
 };
 
-const W = 1000;
-const NODE_W = 12;
-const LEFT_X = 250;
-const RIGHT_X = 560;
-const GAP = 8;
-const LABEL_STEP = 19;
+const LEGEND_TEXT: Record<FlowKind, string> = {
+  in: 'ti arriva',
+  shares: 'resta nel piano',
+  tax: 'imposte',
+  contribution: 'contributi e cassa',
+  benefit: 'benefit fuori busta',
+};
+
+interface Props {
+  flow: GrossFlow;
+}
 
 export function GrossFlowTile({ flow }: Props) {
-  const draw = useMemo(() => layout(flow), [flow]);
-  const inPayslip = payslipBranches(flow);
-  const others = flow.sources.filter((src) => src.id !== 'salary');
+  const [cellRef, cellWidth] = useElementWidth();
+  // Until the cell is measured the cheap drawing: no chunk is fetched for a frame.
+  const wide = cellWidth !== null && cellWidth >= FLUSSO_SANKEY_MIN_CELL;
   const plan = flow.sources.find((src) => src.id === 'plan');
+  const kinds = new Set(flow.branches.map((b) => b.kind));
   return (
-    <div data-testid="gross-flow">
-      <svg
-        viewBox={`0 0 ${W} ${draw.height}`}
-        className="hidden w-full sm:block"
-        role="img"
-        aria-label={`Dove va il lordo: ${eur(flow.gross)} di retribuzione${plan ? `, ${eur(plan.amount)} di piano azionario` : ''} e ${eur(flow.benefitsTotal)} di benefit dell’azienda`}
-      >
-        {draw.ribbons.map((r) => (
-          <path key={r.id} d={r.d} fill={COLOR[r.kind]} opacity={r.kind === 'benefit' ? 0.18 : 0.22} />
-        ))}
-        {draw.right.map((n) => (
-          <g key={n.id}>
-            <rect x={RIGHT_X} y={n.y} width={NODE_W} height={Math.max(n.h, 2)} rx={2} fill={COLOR[n.kind]} opacity={OPACITY[n.kind]} />
-            <text x={RIGHT_X + NODE_W + 10} y={n.labelY + 4} fontSize={13} fill="var(--foreground)" className="tabular-nums">
-              {n.label} <tspan fontWeight={600}>{nf.format(n.amount)}</tspan>
-              {n.share !== null && (
-                <tspan fill="var(--muted-foreground)"> {pct(n.share)}</tspan>
-              )}
-            </text>
-          </g>
-        ))}
-        {draw.left.map((n) => (
-          <g key={n.id} data-source={n.id}>
-            <rect x={LEFT_X} y={n.y} width={NODE_W} height={Math.max(n.h, 2)} rx={2} fill={SOURCE_COLOR[n.id].fill} opacity={SOURCE_COLOR[n.id].opacity} />
-            <text x={LEFT_X - 12} y={n.y + n.h / 2 - 4} textAnchor="end" fontSize={14} fontWeight={600} fill="var(--foreground)">
-              {n.label}
-            </text>
-            <text x={LEFT_X - 12} y={n.y + n.h / 2 + 13} textAnchor="end" fontSize={13} fill="var(--foreground)" className="tabular-nums">
-              {eur(n.amount)}
-            </text>
-            <text x={LEFT_X - 12} y={n.y + n.h / 2 + 29} textAnchor="end" fontSize={11.5} fill="var(--muted-foreground)">
-              {n.note}
-            </text>
-          </g>
-        ))}
-      </svg>
-
-      <div className="sm:hidden" data-testid="gross-flow-bars">
-        <div className="my-1 flex h-[18px] gap-0.5 overflow-hidden rounded-md" aria-hidden="true">
-          {inPayslip
-            .filter((b) => b.amount > 0)
-            .map((b) => (
-              <div key={b.id} style={{ flex: b.amount, background: COLOR[b.kind], opacity: OPACITY[b.kind] }} />
-            ))}
-        </div>
-        <ul className="m-0 list-none p-0">
-          {inPayslip.map((b) => (
-            <Row key={b.id} branch={b} />
-          ))}
-          <li className="flex justify-between gap-3 border-t border-border py-1.5 text-[13.5px] font-semibold">
-            <span>Lordo</span>
-            <span className="tabular-nums">{eur(flow.gross)}</span>
-          </li>
-        </ul>
-        {others.map((src) => {
-          const rows = sourceBranches(flow, src.id);
-          if (rows.length === 0) return null;
-          return (
-            <div key={src.id} data-testid={`gross-flow-source-${src.id}`}>
-              <p className="mb-1 mt-3 text-[13px] text-muted-foreground">{PHONE_INTRO[src.id as Exclude<FlowSourceId, 'salary'>](src.amount)}</p>
-              <ul className="m-0 list-none p-0">
-                {rows.map((b) => (
-                  <Row key={b.id} branch={b} />
-                ))}
-              </ul>
-            </div>
-          );
-        })}
-      </div>
+    <div ref={cellRef} data-testid="gross-flow">
+      {wide ? <GrossFlowSankey flow={flow} /> : <GrossFlowRows flow={flow} />}
 
       {flow.netShare !== null && (
         <p className="mt-2 text-[12px] text-muted-foreground" data-testid="gross-flow-net-share">
@@ -131,93 +89,111 @@ export function GrossFlowTile({ flow }: Props) {
       )}
       {plan && (
         <p className="mt-1 text-[12px] text-muted-foreground" data-testid="gross-flow-plan-note">
-          Le imposte del piano le paga il piano, non lo stipendio: il netto dello stipendio le comprende.
+          Le imposte del piano le trattiene la busta: il netto su lordo dello stipendio le conta come netto.
         </p>
       )}
 
-      <ul className="mt-2 hidden flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted-foreground sm:flex" aria-label="Legenda">
-        {(
-          [
-            ['in', 'ti arriva'],
-            ...(plan ? ([['shares', 'azioni']] as const) : []),
-            ['tax', 'imposte'],
-            ['contribution', 'contributi e cassa'],
-            ['benefit', 'benefit fuori busta'],
-          ] as const
-        ).map(([kind, text]) => (
-          <li key={kind} className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: COLOR[kind], opacity: OPACITY[kind] }} aria-hidden="true" />
-            {text}
-          </li>
-        ))}
-      </ul>
+      {wide && (
+        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted-foreground" aria-label="Legenda">
+          {(['in', 'shares', 'tax', 'contribution', 'benefit'] as const)
+            .filter((kind) => kinds.has(kind))
+            .map((kind) => (
+              <li key={kind} className="flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: COLOR[kind], opacity: OPACITY[kind] }} aria-hidden="true" />
+                {LEGEND_TEXT[kind]}
+              </li>
+            ))}
+        </ul>
+      )}
     </div>
   );
 }
 
-function Row({ branch }: { branch: FlowBranch }) {
+/** The Sankey of Analisi, with the payslips' nodes: the sources on the left (bold), every branch on the right. */
+function GrossFlowSankey({ flow }: Props) {
+  const slots = useChartColors();
+  const hex = useCssColorTokens(TOKENS, TOKEN_FALLBACKS, true);
+  const model = useMemo(() => {
+    const kindHex: Record<FlowKind, string> = { in: hex.flowIn, shares: slots[2] ?? hex.muted, tax: hex.foreground, contribution: slots[0] ?? hex.muted, benefit: hex.muted };
+    const sourceHex: Record<FlowSourceId, string> = { salary: hex.foreground, plan: slots[2] ?? hex.muted, refund: hex.flowIn, benefits: hex.muted };
+    const branches = flow.branches.filter((b) => b.amount > 0);
+    const sources = flow.sources.filter((src) => branches.some((b) => b.source === src.id));
+    const nodes = [
+      ...sources.map((src) => ({ id: `s:${src.id}`, label: src.label, nodeColor: sourceHex[src.id] })),
+      ...branches.map((b) => ({ id: `b:${b.id}`, label: b.label, nodeColor: kindHex[b.kind] })),
+    ];
+    const links = branches.map((b) => ({ source: `s:${b.source}`, target: `b:${b.id}`, value: b.amount }));
+    // The share of a node is on its source: the gross for the salary, the assigned value for the plan, the total of the benefits.
+    const base = new Map<string, number>();
+    for (const src of sources) base.set(`s:${src.id}`, branches.filter((b) => b.source === src.id).reduce((s, b) => s + b.amount, 0));
+    for (const b of branches) base.set(`b:${b.id}`, base.get(`s:${b.source}`) ?? 0);
+    return { nodes, links, base };
+  }, [flow, hex, slots]);
+
+  const height = resolveThinHeight(model.nodes, model.links);
+  const planSource = flow.sources.find((src) => src.id === 'plan');
+  const ariaLabel = `Dove va il lordo: ${eur(flow.gross)} di retribuzione${planSource ? `, ${eur(planSource.amount)} di piano azionario` : ''} e ${eur(flow.benefitsTotal)} di benefit dell’azienda`;
+  const viewKey = flow.sources.map((s) => s.id).join('-');
   return (
-    <li className="flex items-center justify-between gap-3 border-b border-border py-1.5 text-[13.5px] last:border-b-0">
-      <span className="flex items-center gap-2">
-        <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: COLOR[branch.kind], opacity: OPACITY[branch.kind] }} aria-hidden="true" />
-        {branch.label}
-      </span>
-      <span className="whitespace-nowrap tabular-nums">
-        {nf.format(branch.amount)}
-        {branch.share !== null && <span className="ml-1.5 text-muted-foreground">{pct(branch.share)}</span>}
-      </span>
-    </li>
+    <ThinSankey
+      nodes={model.nodes}
+      links={model.links}
+      viewKey={viewKey}
+      height={height}
+      ariaLabel={ariaLabel}
+      nodeSort="input"
+      shareBase={(node) => model.base.get(node.id) ?? 0}
+      isStrong={(node) => node.id.startsWith('s:')}
+      tooltip={({ id, label, value }) => {
+        const base = model.base.get(id) ?? 0;
+        return (
+          <div className="rounded-md border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
+            <strong>{label}</strong>
+            <br />
+            <span className="font-mono tabular-nums">{eur(value)}</span>
+            {base > 0 && (
+              <>
+                <br />
+                <span className="font-mono text-xs tabular-nums text-muted-foreground">{pct((value / base) * 100)}</span>
+              </>
+            )}
+          </div>
+        );
+      }}
+      fallback={<Skeleton className="w-full" style={{ height }} />}
+    />
   );
 }
 
-interface LeftNode extends FlowSource {
-  y: number;
-  h: number;
-  off: number;
-}
-interface RightNode extends FlowBranch {
-  y: number;
-  h: number;
-  labelY: number;
-}
+const rowOf = (b: FlowBranch): RankedRow => ({ key: b.id, label: b.label, caption: b.note, amount: b.amount, percentage: b.share ?? 0, color: COLOR[b.kind] });
 
-function layout(flow: GrossFlow) {
-  const right = flow.branches.filter((b) => b.amount > 0);
-  const sources = flow.sources.filter((src) => right.some((b) => b.source === src.id));
-  const total = right.reduce((s, b) => s + b.amount, 0);
-  const height = Math.max(260, right.length * 38);
-  const k = total > 0 ? (height - GAP * (right.length - 1)) / total : 0;
-  // A source on the left sits level with the first of its branches on the right, so the ribbons stay short.
-  let ry = 0;
-  // A thin branch keeps its own height but its LABEL never sits closer than LABEL_STEP to the one above.
-  let labelY = -Infinity;
-  const nodes: RightNode[] = right.map((b) => {
-    const node = { ...b, y: ry, h: b.amount * k, labelY: 0 };
-    node.labelY = Math.max(node.y + node.h / 2, labelY + LABEL_STEP);
-    labelY = node.labelY;
-    ry += node.h + GAP;
-    return node;
-  });
-  let floor = 0;
-  const left: LeftNode[] = sources.map((src) => {
-    const mine = right.filter((b) => b.source === src.id);
-    const amount = mine.reduce((s, b) => s + b.amount, 0);
-    const first = nodes.find((n) => n.source === src.id)!;
-    // Never closer than the three lines of the label above it.
-    const y = Math.max(first.y, floor);
-    const h = amount * k;
-    floor = y + Math.max(h, 44) + GAP;
-    return { ...src, amount, y, h, off: 0 };
-  });
-  const ribbons = nodes.map((n) => {
-    const source = left.find((l) => l.id === n.source)!;
-    const y0 = source.y + source.off;
-    source.off += n.h;
-    const x0 = LEFT_X + NODE_W;
-    const x1 = RIGHT_X;
-    const m = (x0 + x1) / 2;
-    const d = `M${x0},${y0} C${m},${y0} ${m},${n.y} ${x1},${n.y} L${x1},${n.y + n.h} C${m},${n.y + n.h} ${m},${y0 + n.h} ${x0},${y0 + n.h} Z`;
-    return { id: n.id, kind: n.kind, d };
-  });
-  return { left, right: nodes, ribbons, height: Math.max(height, ry, labelY + 12, floor) + 4 };
+/** Below 608px a cell is too narrow for a four-column flow: the same figures as a share bar and rows, with the cents. */
+function GrossFlowRows({ flow }: Props) {
+  const inPayslip = payslipBranches(flow);
+  const others = flow.sources.filter((src) => src.id !== 'salary');
+  const segments = inPayslip
+    .filter((b) => b.amount > 0 && flow.gross > 0)
+    .map((b) => ({ key: b.id, label: b.label, pct: (b.amount / flow.gross) * 100, color: COLOR[b.kind] }));
+  return (
+    <div data-testid="gross-flow-bars">
+      <div className="my-1">
+        <CompositionBar segments={segments} ariaLabel="Dove va il lordo" showLegend={false} />
+      </div>
+      <RankedRows rows={inPayslip.map(rowOf)} color={SOURCE_VAR.salary} formatAmount={formatCents} ariaLabel="Dove va il lordo" />
+      <div className="flex justify-between gap-3 border-t border-border py-1.5 text-[13.5px] font-semibold">
+        <span>Lordo</span>
+        <span className="tabular-nums">{eur(flow.gross)}</span>
+      </div>
+      {others.map((src) => {
+        const rows = sourceBranches(flow, src.id);
+        if (rows.length === 0) return null;
+        return (
+          <div key={src.id} data-testid={`gross-flow-source-${src.id}`}>
+            <p className="mb-1 mt-3 text-[13px] text-muted-foreground">{PHONE_INTRO[src.id as Exclude<FlowSourceId, 'salary'>](src.amount)}</p>
+            <RankedRows rows={rows.map(rowOf)} color={SOURCE_VAR[src.id]} formatAmount={formatCents} ariaLabel={src.label} />
+          </div>
+        );
+      })}
+    </div>
+  );
 }

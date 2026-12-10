@@ -47,7 +47,13 @@ export const CHART_DARK_MIN_L = 0.3;
  * A token read through `useCssColorTokens` must be in this list: with the provider mounted, a
  * token outside it gets its fallback.
  */
-export const THEME_HEX_TOKENS: readonly string[] = Object.values(SPENDING_ROLE_TOKEN);
+export const THEME_HEX_TOKENS: readonly string[] = [
+  ...Object.values(SPENDING_ROLE_TOKEN),
+  // «Dove va il lordo» of the payslips draws through the thin Sankey with these three (doc/buste-paga/README.md § 18 P5).
+  '--flow-in',
+  '--foreground',
+  '--muted-foreground',
+];
 
 /** Legible default-theme action colours, shown until the first read. */
 export const INITIAL_ACTION_COLORS: Record<AllocationAction, string> = {

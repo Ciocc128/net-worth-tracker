@@ -60,6 +60,7 @@ import {
   VERDICT_CELL_CLASS,
 } from '@/lib/utils/tabletComposition';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
+import { FLUSSO_SANKEY_MIN_CELL } from '@/lib/utils/cashflowSankey';
 import { sectionPanelId, sectionTriggerId, VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import { splitVerdict } from '@/lib/utils/narrative';
 import { liftedBlocks } from '@/lib/utils/verdictStrip';
@@ -208,8 +209,6 @@ function resolveAnalisiSections(present: { fuoriScala: boolean; calendario: bool
   });
 }
 
-/** The Flusso's cell from which the Sankey is drawn: a 640px viewport's cell (640 − `main`'s 2 × 16px). */
-const FLUSSO_SANKEY_MIN_CELL = 608;
 
 /** «Apri tutte», where the focus goes when the Scheda closes with no opener to return to and no Flusso after it. */
 const ANALISI_REST_BUTTON_ID = 'analisi-resto';

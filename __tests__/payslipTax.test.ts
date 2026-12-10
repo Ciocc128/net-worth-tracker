@@ -436,14 +436,16 @@ describe('settlement breakdown (§ 9.6 as rewritten by § 16.4 R3, D-BP31)', () 
       ],
     });
 
-  it('E10 — the plan costs 833,81 with the lost deductions: +166,19 in your favour', () => {
+  it('E10 — the plan costs 833,81 with the lost deductions; the extra IRPEF is 660,00: +340,00 in your favour (D-PA4)', () => {
     // Whole year, R = 30.000 of which 2.000 of plan taxable, plan tax withheld 1.000,00.
     // netTaxDue(30.000) = 7.100,00 − 1.801,19 − 1.000,00 = 4.298,81
     //   (gross 28.000 × 23% + 2.000 × 33%; art. 13: 1.910 × trunc4(20.000 / 22.000 = 0,9090) = 1.736,19, + 65 = 1.801,19;
     //    ulteriore 1.000 in the full band 20.000–32.000)
     // netTaxDue(28.000) = 6.440,00 − 1.975,00 (1.910 + 1.190 × 0 + 65) − 1.000,00 = 3.465,00
     // cost = 4.298,81 − 3.465,00 = 833,81 (the gross tax alone would say 660,00, E6);
-    // contribution to the saldo = 833,81 − 1.000,00 = −166,19, i.e. +166,19 a tuo favore.
+    // PA1 (D-PA4): the row of the plan is the tax withheld against the extra IRPEF by brackets only:
+    // 28.000 × 23% + 2.000 × 33% = 7.100,00 minus 28.000 × 23% = 6.440,00 → 660,00; 660,00 − 1.000,00 = −340,00 (+340,00 a tuo favore).
+    // The 173,81 of lost deductions (833,81 − 660,00) are not recovered: the plan's block says them (planCost).
     const nov = e10();
     const proj = projection({ daysWorked: 365 });
     const e = estimateSettlement([nov], proj, P)!;
@@ -451,17 +453,19 @@ describe('settlement breakdown (§ 9.6 as rewritten by § 16.4 R3, D-BP31)', () 
     const b = breakdownSettlement([nov], proj, e, P);
     expect(b.planCost).toBe(833.81);
     expect(b.planTax).toBe(1000);
-    expect(b.equityPlan).toBe(-166.19);
+    expect(b.planBracketTax).toBe(660);
+    expect(b.equityPlan).toBe(-340);
   });
 
-  it('E10 — the deductions recovered are measured on the income WITHOUT the plan', () => {
+  it('E10 — the deductions recovered are measured on the income WITH the plan (D-PA4)', () => {
     // Received: art. 13 of A 1.400,00 + no further paid + (180,00 + 0) / 30 × 31 remaining days = 1.586,00.
-    // Due without the plan (R − T = 28.000, 365 days): 1.975,00 + 1.000,00 = 2.975,00 → −1.389,00 (recovered in your favour).
+    // Due with the plan (R = 30.000, 365 days): art. 13 1.801,19 + ulteriore 1.000,00 = 2.801,19 → 1.586,00 − 2.801,19 = −1.215,19.
+    // (Before PA1 it was measured without the plan: −1.389,00; the 173,81 difference, the deductions the plan takes away, now sits in the plan row: −166,19 → −340,00.)
     const nov = e10();
     const proj = projection({ daysWorked: 365 });
     const e = estimateSettlement([nov], proj, P)!;
     const b = breakdownSettlement([nov], proj, e, P);
-    expect(b.deductions).toBe(-1389);
+    expect(b.deductions).toBe(-1215.19);
     // and the four rows are December's saldo to the cent
     expect(toCents(b.equityPlan) + toCents(b.deductions) + toCents(b.decemberAndThirteenth) + toCents(b.residual)).toBe(toCents(e.december));
   });

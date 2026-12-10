@@ -86,9 +86,9 @@ describe('K13 (U3, D-BU15): «Fonti e calcolo» says the rules in words and ever
 describe('K14 (U5 AF3, D-BU8): the Reddito tile says the gap and ties it to the settlement', () => {
   it('«+6.800 € di troppo» (36.106,67 − 29.334,38 = 6.772,29, to the hundred) and the figure of the row Detrazioni recuperate', () => {
     expect(nb(describeIncomeScarto(model))).toBe('+6.800 € di troppo');
-    // the deductions row of the Conguaglio is +1.299,54 in the person's favour (E-criteria of BP11)
-    // (the cents formatter writes 1299,54 or 1.299,54 depending on the ICU build: the dot is not what is under test)
-    expect(nb(describeIncomeBridge(model))?.replace('1.299', '1299')).toBe('Per questo ricevi meno detrazioni: le recuperi a dicembre, +1299,54 € nella riga Detrazioni recuperate.');
+    // the deductions row of the Conguaglio is +975,60 in the person's favour (PA1: measured on the income with the plan; before it was 1.299,54) (E-criteria of BP11)
+    // (no thousands separator under test: 975,60)
+    expect(nb(describeIncomeBridge(model))).toBe('Per questo ricevi meno detrazioni: le recuperi a dicembre, +975,60 € nella riga Detrazioni recuperate.');
   });
 });
 

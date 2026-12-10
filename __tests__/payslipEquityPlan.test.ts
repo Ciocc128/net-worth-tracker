@@ -41,22 +41,26 @@ const refund = (amount: number, outside = false): OffPayslipEntry[] => [
   { kind: 'sellToCoverRefund', amount, date: '2026-07-24', ...(outside ? { soldSharesOutsideAssigned: true } : {}) },
 ];
 
-describe('equityPlanOf — the plan event (R2)', () => {
-  it('without a refund: assigned 5.500,00 = taxes 2.500,00 + shares kept 3.000,00', () => {
+describe('equityPlanOf — the plan event (R2, PA1 P4)', () => {
+  it('without a refund: assigned 5.500,00 stays in the plan, the cash balance is −2.500,00 (the payslip took the taxes)', () => {
     const p = equityPlanOf(july());
-    expect(p).toMatchObject({ taxable: 500000, exempt: 50000, assigned: 550000, taxes: 250000, refund: 0, kept: 300000, overRefund: 0 });
+    expect(p).toMatchObject({ taxable: 500000, exempt: 50000, assigned: 550000, taxes: 250000, refund: 0, cashBalance: -250000, remaining: 550000, overRefund: 0 });
   });
 
-  it('with a refund of 2.400,00 inside the assigned value (D-BP32): kept = 5.500,00 − 2.500,00 − 2.400,00 = 600,00', () => {
-    expect(equityPlanOf(july(refund(2400)))).toMatchObject({ refund: 240000, separateRefund: 0, kept: 60000, overRefund: 0 });
+  it('with a refund of 2.400,00 inside the assigned value (D-BP32): balance −100,00, remaining 5.500,00 − 2.400,00 = 3.100,00', () => {
+    expect(equityPlanOf(july(refund(2400)))).toMatchObject({ refund: 240000, separateRefund: 0, cashBalance: -10000, remaining: 310000, overRefund: 0 });
   });
 
-  it('with the PA10 switch on: the refund is its own source, kept = 5.500,00 − 2.500,00 = 3.000,00', () => {
-    expect(equityPlanOf(july(refund(2400, true)))).toMatchObject({ refund: 240000, separateRefund: 240000, kept: 300000, overRefund: 0 });
+  it('with the PA10 switch on: the refund is its own source, remaining is the whole 5.500,00', () => {
+    expect(equityPlanOf(july(refund(2400, true)))).toMatchObject({ refund: 240000, separateRefund: 240000, cashBalance: -10000, remaining: 550000, overRefund: 0 });
   });
 
-  it('a refund of 3.200,00 exceeds assigned − taxes = 3.000,00 by 200,00: kept 0, never negative', () => {
-    expect(equityPlanOf(july(refund(3200)))).toMatchObject({ kept: 0, overRefund: 20000 });
+  it('a refund of 3.200,00 is inside the assigned value now (PA-K4: the threshold is 5.500,00, not 3.000,00): remaining 2.300,00', () => {
+    expect(equityPlanOf(july(refund(3200)))).toMatchObject({ remaining: 230000, overRefund: 0 });
+  });
+
+  it('a refund of 5.700,00 exceeds the assigned value by 200,00: remaining 0, never negative', () => {
+    expect(equityPlanOf(july(refund(5700)))).toMatchObject({ remaining: 0, overRefund: 20000 });
   });
 
   it('a month with no plan lines and no refund has no plan', () => {
@@ -82,17 +86,19 @@ describe('the Esploso with «Fuori busta» (RF-20, R2)', () => {
   });
 });
 
-describe('the Sankey with three sources (R2)', () => {
-  it('July, refund inside: salary 2.500,00 → net 1.817,17 + …; plan 5.500,00 → taxes 2.500 + cash 2.400 + shares 600', () => {
+describe('the Sankey with the plan (R2, PA1 P2, D-PA1)', () => {
+  it('July, refund inside: the payslip pays its taxes — net −682,83 + plan taxes 2.500,00 = 1.817,17 …; plan 5.500,00 → cash 2.400 + remaining 3.100', () => {
     const flow = buildGrossFlow([july(refund(2400))], SCENARIO_YEAR);
-    // The salary's net = collected on the payslip −682,83 + the plan's taxes 2.500,00 = 1.817,17 (the plan pays them).
-    expect(flow.branches.find((b) => b.id === 'salaryNet')!.amount).toBe(1817.17);
-    // 1.817,17 + 373,08 + 55,00 + 229,75 + 25,00 = 2.500,00
+    // The net on the payslip is the collected without the refund: −682,83 (the account is debited, 0,00 of net, incapienza).
+    expect(flow.branches.find((b) => b.id === 'salaryNet')!.amount).toBe(-682.83);
+    expect(flow.branches.find((b) => b.id === 'planTaxes')!.amount).toBe(2500);
+    // The page's one salary net is unchanged: −682,83 + 2.500,00 = 1.817,17.
+    expect(flow.salaryNet).toBe(1817.17);
+    // 1.817,17 + 373,08 + 55,00 + 229,75 + 25,00 = 2.500,00, the gross
     expect(payslipBranches(flow).reduce((s, b) => s + toCents(b.amount), 0)).toBe(250000);
     expect(sourceBranches(flow, 'plan').map((b) => [b.id, b.amount])).toEqual([
-      ['planTaxes', 2500],
       ['planCash', 2400],
-      ['planShares', 600],
+      ['planRemaining', 3100],
     ]);
     expect(flow.sources.map((s) => [s.id, s.amount])).toEqual([
       ['salary', 2500],
@@ -101,9 +107,10 @@ describe('the Sankey with three sources (R2)', () => {
     ]);
     // Shares of the plan's branches are of the assigned value: 2.400,00 / 5.500,00 = 43,64%.
     expect(flow.branches.find((b) => b.id === 'planCash')!.share).toBeCloseTo(43.636, 3);
+    expect(flow.branches.find((b) => b.id === 'planRemaining')!.note).toBe('valore all’assegnazione');
   });
 
-  it('with the PA10 switch: four sources, the refund 2.400,00 on its own and the plan 2.500 + 3.000', () => {
+  it('with the PA10 switch: four sources, the refund 2.400,00 on its own and the plan stays 5.500,00 (PA-K4)', () => {
     const flow = buildGrossFlow([july(refund(2400, true))], SCENARIO_YEAR);
     expect(flow.sources.map((s) => [s.id, s.amount])).toEqual([
       ['salary', 2500],
@@ -111,15 +118,14 @@ describe('the Sankey with three sources (R2)', () => {
       ['refund', 2400],
       ['benefits', 530.19],
     ]);
-    expect(sourceBranches(flow, 'plan').map((b) => b.id)).toEqual(['planTaxes', 'planShares']);
+    expect(sourceBranches(flow, 'plan').map((b) => [b.id, b.amount])).toEqual([['planRemaining', 5500]]);
   });
 
-  it('an excess refund (3.200,00) keeps every source summing: plan 2.500 + 3.000 + 0, the 200,00 over on its own', () => {
-    const flow = buildGrossFlow([july(refund(3200))], SCENARIO_YEAR);
+  it('an excess refund (5.700,00) keeps every source summing: plan 5.500 cash + 0 remaining, the 200,00 over on its own (PA-K4)', () => {
+    const flow = buildGrossFlow([july(refund(5700))], SCENARIO_YEAR);
     expect(sourceBranches(flow, 'plan').map((b) => [b.id, b.amount])).toEqual([
-      ['planTaxes', 2500],
-      ['planCash', 3000],
-      ['planShares', 0],
+      ['planCash', 5500],
+      ['planRemaining', 0],
     ]);
     expect(sourceBranches(flow, 'refund').map((b) => [b.id, b.amount])).toEqual([['refundCash', 200]]);
   });

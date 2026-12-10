@@ -241,14 +241,15 @@ export interface Benefits extends BenefitsFigures {
 
 function benefitsFigures(flow: GrossFlow): BenefitsFigures {
   const cents = (id: FlowBranchId) => toCents(flow.branches.find((b) => b.id === id)?.amount ?? 0);
-  const planNet = cents('planCash') + cents('planShares') + cents('refundCash');
+  // The plan's net value stays assigned − taxes (R4, D-BP33): the taxes now sit in the salary's branches.
+  const planNet = cents('planCash') + cents('planRemaining') + cents('refundCash') - cents('planTaxes');
   const pensionEmployer = cents('pensionEmployer');
   const healthEmployer = cents('healthEmployer');
   const mealVouchers = cents('mealVouchers');
   const policyPremiums = cents('policyPremiums');
   const tfr = cents('tfr');
   const total = pensionEmployer + healthEmployer + mealVouchers + policyPremiums + tfr + planNet;
-  const salaryNet = cents('salaryNet');
+  const salaryNet = cents('salaryNet') + cents('planTaxes');
   return {
     pensionEmployer: eurosOf(pensionEmployer),
     healthEmployer: eurosOf(healthEmployer),

@@ -117,7 +117,9 @@ describe('readThemePalette — the action colours and the Sankey hexes from the 
       '--role-deficit': 'lab(52% 68 52)',
     };
     const { tokenHex } = readThemePalette(servedStyle(served), false);
-    expect(THEME_HEX_TOKENS).toEqual(Object.values(SPENDING_ROLE_TOKEN));
+    expect(THEME_HEX_TOKENS.slice(0, Object.values(SPENDING_ROLE_TOKEN).length)).toEqual(Object.values(SPENDING_ROLE_TOKEN));
+    // …then the three of the payslips' flow (PA1).
+    expect(THEME_HEX_TOKENS.slice(-3)).toEqual(['--flow-in', '--foreground', '--muted-foreground']);
     for (const [token, value] of Object.entries(served)) expect(tokenHex[token]).toBe(colorToHex(value));
   });
 
