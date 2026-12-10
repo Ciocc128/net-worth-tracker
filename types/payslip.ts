@@ -237,6 +237,16 @@ type DeepPartial<T> = T extends readonly unknown[] ? T : T extends object ? { [K
 /** What the user typed for a year (D-BP7): any subset, field by field; an array is replaced whole. */
 export type TaxYearOverrides = DeepPartial<TaxYearNumbers>;
 
+/**
+ * A line the user expects on the employer's payslips (RF-27, D-BP38): matched by `code` or by a piece of the `description`
+ * (a real line without a stable code, e.g. a holiday not paid), in the listed months (1–12) or, with none, in every month.
+ */
+export interface ExpectedLine {
+  code?: string;
+  description?: string;
+  months?: number[];
+}
+
 /** `payslipSettings/{uid}` (D-BP7): where the feature keeps what Impostazioni does not. */
 export interface PayslipSettings {
   userId: string;
@@ -244,7 +254,7 @@ export interface PayslipSettings {
   codeMappings: Record<string /* employerId */, Record<string /* code */, { category: PayslipCategoryId; oneOff?: boolean }>>;
   residenceByYear: Record<string /* 'YYYY' */, ResidenceYear>;
   taxOverrides?: Record<string /* 'YYYY' */, TaxYearOverrides>; // D-BP7: only what the user typed
-  expectedLines?: Record<string /* employerId */, { code: string; months?: number[] }[]>; // RF-27
+  expectedLines?: Record<string /* employerId */, ExpectedLine[]>; // RF-27, D-BP38
 }
 
 /** The rates typed by hand for a municipality outside the dataset («Altro comune»), and the shape saved before BP14. */

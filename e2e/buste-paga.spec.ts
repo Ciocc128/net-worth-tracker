@@ -89,6 +89,9 @@ test('Buste paga: carica, rivedi, duplicato, correzione, manuale, elimina', asyn
   await expect(row(page, '2026-03').locator('td').last()).toHaveText(/^1\.?836,42$/);
   await expect(row(page, '2026-04').locator('td').last()).toHaveText(/^1\.?786,89$/);
   await expect(page.getByRole('heading', { name: /A aprile ti sono arrivati/ })).toBeVisible();
+  // D-BP38: the checks of both months pass, and the row says so beside the month.
+  await expect(row(page, '2026-03').getByTestId('row-checks')).toHaveAttribute('data-ok', 'true');
+  await expect(row(page, '2026-04').getByTestId('row-checks')).toHaveAttribute('data-ok', 'true');
 
   // ── The same file again: «già caricato», no window ─────────────────────────────────────────────────────────
   await page.getByTestId('payslip-file-input').first().setInputFiles([PDF('04')]);

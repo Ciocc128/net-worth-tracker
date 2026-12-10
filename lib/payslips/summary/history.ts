@@ -392,3 +392,7 @@ export function buildRalByYear(
 }
 
 export const monthName = (period: string) => MONTH_NAMES[Number(period.slice(5, 7)) - 1] ?? period;
+
+const whole = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
+/** The label on a bar: whole euros, a deduction with its minus and an addition with a plus. */
+export const barValue = (amount: number, total: boolean) => (total ? whole.format(amount) : amount > 0 ? `+${whole.format(amount)}` : whole.format(amount));

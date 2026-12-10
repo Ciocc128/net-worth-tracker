@@ -1311,3 +1311,14 @@ E15 e i casi del § 16.5), `payslipTax.test.ts` adattato, suite Vitest completa 
 verdi nel cloud. Suite privata: un blocco `surtaxes` in `.private/fixture_buste_paga/review-2026-12.json` (residenza, reddito,
 attesi) letto da `payslipsPrivate.test.ts`. Resta al Mac: compilare quel blocco e far girare la suite privata, giudizio visivo
 di Parametri e della tile Addizionali a 1440 e 390, `perf:build`/`perf:budget`.
+
+**Esito BP15 (10/12/2026).** Guida: `doc/guide/buste-paga.md` § «BP15 — Completezza dell'AFU». Fatto: D-BP38 per intero. L'Esploso
+ha la riga «Dicembre (stima)» e «Totale anno (con dicembre stimato)» (stesse cifre di «Con dicembre (stima)» di Dove va il
+lordo, la riga quadra al centesimo; IRPEF lorda e Detrazioni di dicembre «—» perché non stimate a parte); un segno di stato
+delle quadrature su ogni riga; `expectedLines` con codice **o** descrizione e mesi, l'avviso «Voce attesa assente» e il form
+«Voci attese» in Anno fiscale › Parametri; gli importi in euro interi sopra le barre della Cascata. Riferimenti fatti a mano
+sui nove scenari: lordo di dicembre 2.500,00 + 2.500,00 × 10/12 = 4.583,33, totale anno 22.500,00 + 4.583,33 = 27.083,33; `4CD6`
+stampata solo in aprile manca in 3, 5–11. Test: `__tests__/payslipCompleteness.test.ts` (15), e2e `e2e/buste-paga.spec.ts`
+(segno sulle righe) verde nel cloud. Resta alla Mac: giudizio visivo a 1440 e 390 (riga stimata, segno, numeri sulle barre,
+form), `perf:build`/`perf:budget` con la voce della pagina, suite privata sui cedolini reali (la riga di dicembre e il caso
+reale della festività non pagata come voce attesa).

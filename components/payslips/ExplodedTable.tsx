@@ -7,18 +7,20 @@
  * scrolling sideways. A row opens the payslip. ONE gross and ONE IRPEF (D-BP29): the further deduction is inside
  * «Detrazioni» and lowers «IRPEF», it is not a column of its own.
  */
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import type { ExplodedRow, ExplodedTotals } from '@/lib/payslips/summary/exploded';
+import type { DecemberTotals, DecemberView } from '@/lib/payslips/summary/decemberRow';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const n2 = (n: number) => nf.format(n);
-const dash = (n: number) => (n === 0 ? '—' : n2(n));
+const n2 = (n: number | null) => (n === null ? '—' : nf.format(n));
+const dash = (n: number | null) => (n === null || n === 0 ? '—' : nf.format(n));
 
 const HEAD_CLASS = 'whitespace-nowrap px-2 py-1.5 text-right text-[11px] font-medium text-muted-foreground first:text-left';
 const CELL_CLASS = 'whitespace-nowrap px-2 py-2 text-right text-[13px] tabular-nums first:text-left';
 
-const COLUMNS: { head: string; pick: (r: ExplodedTotals, firstYear: boolean) => string }[] = [
+const COLUMNS: { head: string; pick: (r: DecemberTotals, firstYear: boolean) => string }[] = [
   { head: 'Lordo', pick: (r) => n2(r.gross) },
   { head: 'INPS', pick: (r) => n2(r.inps) },
   { head: 'Cassa e altre', pick: (r) => dash(r.fundsAndOther) },
@@ -39,15 +41,39 @@ interface ExplodedTableProps {
   onOpen(row: ExplodedRow): void;
   /** The residence of the year says it is the first year of work (D-BP37). */
   firstYearOfWork?: boolean;
+  /** D-BP38: the estimated December and the year's total with it, when the engine can estimate it. */
+  december?: DecemberView;
 }
 
 /**
  * What the phone's three columns say: the gross, what was withheld, what arrived. The refund beside the payslip
  * (`offPayslip`) is not a withholding: it is taken back out, so a month with a refund reads Lordo − Trattenute + rimborso.
  */
-const phoneWithheld = (r: ExplodedTotals) => Math.round((r.gross - r.collected + r.offPayslip) * 100) / 100;
+const phoneWithheld = (r: DecemberTotals) => Math.round(((r.gross ?? 0) - (r.collected ?? 0) + (r.offPayslip ?? 0)) * 100) / 100;
 
-export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false }: ExplodedTableProps) {
+/** D-BP38: the state of a row's checks beside its month: a tick when they all pass, a triangle naming the ones that do not. */
+function CheckSign({ row }: { row: ExplodedRow }) {
+  if (row.failedChecks.length === 0) {
+    return (
+      <span className="ml-1.5 inline-flex align-middle text-muted-foreground" title="Le quadrature tornano" data-testid="row-checks" data-ok="true">
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="sr-only">Le quadrature tornano</span>
+      </span>
+    );
+  }
+  const ids = row.failedChecks.map((c) => c.id).join(', ');
+  const text = `${row.failedChecks.length === 1 ? 'Una quadratura non torna' : `${row.failedChecks.length} quadrature non tornano`} (${ids})`;
+  return (
+    <span className="ml-1.5 inline-flex align-middle text-warning-foreground" title={text} data-testid="row-checks" data-ok="false">
+      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+      <span className="sr-only">{text}</span>
+    </span>
+  );
+}
+
+const DECEMBER_ROW_CLASS = 'border-b border-dashed border-border bg-muted/20 text-muted-foreground italic';
+
+export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, december }: ExplodedTableProps) {
   return (
     <>
       <div className="mt-3 hidden overflow-x-auto md:block" data-testid="esploso-wide">
@@ -77,6 +103,7 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false }:
                   <button type="button" className="rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Apri il cedolino di ${periodLabel(row.period)}`}>
                     {periodLabel(row.period).split(' ')[0]}
                   </button>
+                  <CheckSign row={row} />
                 </th>
                 {COLUMNS.map((c) => (
                   <td key={c.head} className={cn(CELL_CLASS, c.head === 'Netto' && 'font-semibold')}>
@@ -85,6 +112,18 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false }:
                 ))}
               </tr>
             ))}
+            {december && (
+              <tr data-testid="esploso-december" className={DECEMBER_ROW_CLASS}>
+                <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>
+                  Dicembre <span className="text-[11px]">(stima)</span>
+                </th>
+                {COLUMNS.map((c) => (
+                  <td key={c.head} className={CELL_CLASS}>
+                    {c.pick(december.row, firstYearOfWork)}
+                  </td>
+                ))}
+              </tr>
+            )}
             <tr className="border-t-2 border-foreground font-semibold">
               <th scope="row" className={cn(CELL_CLASS, 'font-semibold')}>
                 Totale
@@ -95,6 +134,18 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false }:
                 </td>
               ))}
             </tr>
+            {december && (
+              <tr data-testid="esploso-year-total" className="font-semibold italic">
+                <th scope="row" className={cn(CELL_CLASS, 'font-semibold')}>
+                  Totale anno <span className="text-[11px] font-normal">(con dicembre stimato)</span>
+                </th>
+                {COLUMNS.map((c) => (
+                  <td key={c.head} className={CELL_CLASS}>
+                    {c.pick(december.yearTotals, firstYearOfWork)}
+                  </td>
+                ))}
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -116,6 +167,7 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false }:
                 <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>
                   <button type="button" className="flex min-h-11 items-center rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Apri il cedolino di ${periodLabel(row.period)}`}>
                     {periodLabel(row.period).split(' ')[0]} <span aria-hidden="true" className="ml-1 text-muted-foreground">›</span>
+                    <CheckSign row={row} />
                   </button>
                 </th>
                 <td className={CELL_CLASS}>{n2(row.gross)}</td>
@@ -123,16 +175,32 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false }:
                 <td className={cn(CELL_CLASS, 'font-semibold')}>{n2(row.collected)}</td>
               </tr>
             ))}
+            {december && (
+              <tr className={DECEMBER_ROW_CLASS}>
+                <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>Dicembre <span className="text-[11px]">(stima)</span></th>
+                <td className={CELL_CLASS}>{n2(december.row.gross)}</td>
+                <td className={CELL_CLASS}>{n2(phoneWithheld(december.row))}</td>
+                <td className={CELL_CLASS}>{n2(december.row.collected)}</td>
+              </tr>
+            )}
             <tr className="border-t-2 border-foreground font-semibold">
               <th scope="row" className={cn(CELL_CLASS, 'font-semibold')}>Totale</th>
               <td className={CELL_CLASS}>{n2(totals.gross)}</td>
               <td className={CELL_CLASS}>{n2(phoneWithheld(totals))}</td>
               <td className={CELL_CLASS}>{n2(totals.collected)}</td>
             </tr>
+            {december && (
+              <tr className="font-semibold italic">
+                <th scope="row" className={cn(CELL_CLASS, 'font-semibold')}>Anno <span className="text-[11px] font-normal">(stima)</span></th>
+                <td className={CELL_CLASS}>{n2(december.yearTotals.gross)}</td>
+                <td className={CELL_CLASS}>{n2(phoneWithheld(december.yearTotals))}</td>
+                <td className={CELL_CLASS}>{n2(december.yearTotals.collected)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">Un tocco sulla riga apre il cedolino. L’ulteriore detrazione è fra le detrazioni: abbassa l’IRPEF. «Fuori busta» è il rimborso del piano azionario che hai indicato sul cedolino: l’incassato lo comprende.</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">Un tocco sulla riga apre il cedolino. L’ulteriore detrazione è fra le detrazioni: abbassa l’IRPEF. «Fuori busta» è il rimborso del piano azionario che hai indicato sul cedolino: l’incassato lo comprende. Il segno accanto al mese dice se le quadrature del cedolino tornano.{december ? ' Dicembre è una stima del motore fiscale: IRPEF lorda e detrazioni non sono stimate a parte.' : ''}</p>
     </>
   );
 }

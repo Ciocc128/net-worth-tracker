@@ -12,7 +12,7 @@ import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { eur, periodLabel } from '@/lib/payslips/payslipNarrative';
 import type { CascadeStep, Benefits, CumulativeView, NetMonth, OvertimeMonth, Rates, RalYear } from '@/lib/payslips/summary/history';
-import { describeHealthEmployerFrom, monthName } from '@/lib/payslips/summary/history';
+import { barValue, describeHealthEmployerFrom, monthName } from '@/lib/payslips/summary/history';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number) => nf.format(n);
@@ -75,11 +75,25 @@ export function CascadeTile({
       asideWhenClosed={periodLabel(period)}
       collapse={collapse}
     >
-      <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" className="hidden h-[190px] w-full sm:block" aria-hidden="true">
+      <div className="relative hidden h-[190px] w-full sm:block" data-testid="cascata-bars">
+        <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" className="h-full w-full" aria-hidden="true">
+          {bars.map((b) => (
+            <rect key={b.id} x={b.x + 1.5} y={b.y} width={bw - 3} height={b.h} rx={1} fill={b.total ? (b.id === 'net' ? 'var(--flow-in)' : 'var(--foreground)') : 'var(--muted-foreground)'} opacity={b.total ? 1 : 0.55} />
+          ))}
+        </svg>
+        {/* D-BP38: the value on top of each bar, in whole euros (the rows below carry the cents); decoration, the rows are the text. */}
         {bars.map((b) => (
-          <rect key={b.id} x={b.x + 1.5} y={b.y} width={bw - 3} height={b.h} rx={1} fill={b.total ? (b.id === 'net' ? 'var(--flow-in)' : 'var(--foreground)') : 'var(--muted-foreground)'} opacity={b.total ? 1 : 0.55} />
+          <span
+            key={b.id}
+            data-testid={`cascata-valore-${b.id}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-full pb-0.5 text-[10px] tabular-nums text-muted-foreground"
+            style={{ left: `${b.x + bw / 2}%`, top: `${(b.y / H) * 100}%` }}
+          >
+            {barValue(b.amount, b.total)}
+          </span>
         ))}
-      </svg>
+      </div>
       <div className="mt-1">
         {steps.map((s) => (
           <Row key={s.id} label={s.label} value={!s.total && s.amount > 0 ? `+${n2(s.amount)}` : n2(s.amount)} />

@@ -25,7 +25,7 @@
  * So the row adds up as Lordo − INPS − Cassa e altre − IRPEF − Addizionali − Una tantum + Fuori busta = Incassato.
  * Two payslips of one period (a supplementary one, D-BP14) are SUMMED into the month.
  */
-import type { Payslip } from '@/types/payslip';
+import type { CheckId, Payslip } from '@/types/payslip';
 import { toCents } from '../italianNumber';
 import { offPayslipCents } from './equityPlan';
 
@@ -45,10 +45,13 @@ export interface ExplodedRow {
   net: number;
   offPayslip: number;
   collected: number;
+  /** D-BP38: the checks of the payslips behind the row that did not pass (an `error` ones apart), for the row's sign. */
+  failedChecks: { id: CheckId; severity: 'error' | 'warning' }[];
 }
 
-export type ExplodedTotals = Omit<ExplodedRow, 'period' | 'payslipIds'>;
+export type ExplodedTotals = Omit<ExplodedRow, 'period' | 'payslipIds' | 'failedChecks'>;
 
+/** The money fields: everything of a row but its identity and its checks. */
 const FIELDS = [
   'gross',
   'further',
@@ -111,7 +114,8 @@ export function buildExplodedYear(payslips: readonly Payslip[], year: number): {
         const one = explodePayslip(p);
         for (const f of FIELDS) acc[f] += one[f];
       }
-      const row = { period, payslipIds: list.map((p) => p.id) } as ExplodedRow;
+      const failedChecks = list.flatMap((p) => p.checks.filter((c) => !c.ok).map((c) => ({ id: c.id, severity: c.severity })));
+      const row = { period, payslipIds: list.map((p) => p.id), failedChecks } as ExplodedRow;
       for (const f of FIELDS) row[f] = acc[f] / 100;
       return row;
     });
