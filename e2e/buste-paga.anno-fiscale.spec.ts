@@ -63,14 +63,21 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   // U7: December's IRPEF from the person's side, not the engine's «−1.385,32».
   await expect(page.getByTestId('december-irpef')).toHaveText(/\+1\.?385,32 · conguaglio a tuo favore/);
   // The gross, the retribuzione alone (D-BP29): 9 × 2.500,00; the Sankey names it on the left.
-  await expect(flow).toContainText(/22\.?500,00/);
+  // PA1 (D-PA5): the chart is Analisi's thin Sankey, in whole euros and whole shares.
+  await expect(flow.locator('svg').first()).toBeVisible();
+  await expect(flow).toContainText(/22\.?500\s?€/);
   // The employer's benefits (R4): 1.000,00 + 675,00 + 1.305,00 + TFR 9 × 185,19 = 4.646,71 (the left node of the last source).
-  await expect(flow).toContainText(/4\.?646,71/);
+  await expect(flow).toContainText(/4\.?647\s?€/);
+  // PA-K3: the payslip pays the plan's taxes — Netto in busta 13.833,51 and Imposte del piano 2.500,00 beside it; the plan 5.500 stays.
+  await expect(flow).toContainText('Netto in busta');
+  await expect(flow).toContainText('Imposte del piano');
+  await expect(flow).toContainText('Resta nel piano');
+  await expect(flow).not.toContainText('Azioni tenute');
   // D-BP28 with D-BP29, one «netto su lordo dello stipendio»: 16.333,51 over 22.500,00 = 72,59% → 72,6%.
   await expect(page.getByTestId('gross-flow-net-share')).toContainText('72,6%');
   // «Con dicembre (stima)»: the pill appears (an estimate exists) and the figure grows by December's gross.
   await page.getByRole('radio', { name: 'Con dicembre (stima)' }).click();
-  await expect(flow).toContainText(/27\.?083,33|27083,33/); // 22.500,00 + 2.500,00 + 2.083,33
+  await expect(flow).toContainText(/27\.?083\s?€/); // 22.500,00 + 2.500,00 + 2.083,33
   await page.getByRole('radio', { name: 'Da inizio anno' }).click();
   // BU3 (D-BU7): Netto mese per mese opens on «Incassato», where July is −682,83; «Ordinario» is 1817,17.
   const net = page.getByRole('region', { name: 'Netto mese per mese' });
@@ -102,7 +109,7 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(benefits).toContainText(/8\.?435,39/);
 
   // ── BP11 (D-BP30): the Sell to Cover refund typed on July ─────────────────────────────────────────────────────
-  // The July plan: 923D 5.000,00 + 9252 500,00 = 5.500,00 assigned, 9260 2.500,00 of taxes → 3.000,00 of shares kept.
+  // The July plan: 923D 5.000,00 + 9252 500,00 = 5.500,00 assigned, 9260 2.500,00 of taxes withheld by the payslip (PA1).
   await page.locator('[data-testid="esploso-wide"] tr[data-row="2026-07"]').getByRole('button', { name: /Apri il cedolino/ }).click();
   const julyDialog = page.getByRole('dialog');
   const planPanel = julyDialog.getByTestId('equity-plan-panel');
@@ -115,10 +122,18 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(julyDialog).toContainText('Il cedolino stampa l’ulteriore detrazione fra le competenze');
   await expect(julyDialog.getByLabel('Periodo')).toHaveText('luglio 2026');
   await expect(planPanel.getByTestId('equity-plan-assigned')).toHaveText(/5\.?500,00/);
-  await expect(planPanel.getByTestId('equity-plan-kept')).toHaveText(/3\.?000,00/);
+  await expect(planPanel.getByTestId('equity-plan-assigned')).toContainText(/esente 500,00.*imponibile 5\.?000,00/);
+  await expect(planPanel.getByTestId('equity-plan-taxes')).toHaveText(/2\.?500,00/);
+  await expect(planPanel).not.toContainText('Azioni tenute');
+  // PA-K1: the estimate rows, one «stima» chip, the cost 1.607,37 = IRPEF 1.283,43 + lost deductions 323,94, 1.216,57 back in December.
+  await expect(planPanel.getByTestId('equity-plan-cost-real')).toContainText(/1\.?607,37/);
+  await expect(planPanel.getByTestId('equity-plan-cost-real')).toContainText(/IRPEF 1\.?283,43\s€\s\+ detrazioni perse 323,94/);
+  await expect(planPanel.getByTestId('equity-plan-returned')).toHaveText(/\+1\.?216,57/);
+  await expect(planPanel.getByText('stima', { exact: true })).toHaveCount(1);
   await planPanel.getByLabel('Rimborso Sell to Cover').fill('2400');
-  // 5.500,00 − 2.500,00 − 2.400,00 = 600,00, while typing.
-  await expect(planPanel.getByTestId('equity-plan-kept')).toHaveText(/600,00/);
+  // The cash balance of the month while typing: 2.400,00 − 2.500,00 = −100,00; 2.400,00 − 1.607,37 = 792,63 left.
+  await expect(planPanel.getByTestId('equity-plan-cash')).toHaveText(/−100,00/);
+  await expect(planPanel.getByTestId('equity-plan-covered')).toContainText(/ti restano 792,63/);
   await planPanel.getByRole('button', { name: 'Salva il rimborso' }).click();
   await expect(page.getByText('Rimborso salvato')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('Escape');
@@ -127,10 +142,10 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   const julyRow = page.locator('[data-testid="esploso-wide"] tr[data-row="2026-07"]');
   await expect(julyRow).toContainText(/2\.?400,00/);
   await expect(julyRow).toContainText(/1\.?717,17/);
-  // The Sankey: the plan is a source of its own, 5.500,00 → taxes 2.500,00, cash 2.400,00, shares 600,00.
+  // The Sankey: the plan is a source of its own, 5.500 → cash 2.400 + stays in the plan 3.100 (PA-K3).
   await expect(flow).toContainText('Piano azionario');
-  await expect(flow).toContainText(/5\.?500,00/);
-  await expect(flow).toContainText('Azioni tenute');
+  await expect(flow).toContainText(/5\.?500\s?€/);
+  await expect(flow).toContainText(/3\.?100\s?€/);
   await expect(flow).toContainText('Contanti dal Sell to Cover');
 
   // ── Anno fiscale ──────────────────────────────────────────────────────────────────────────────────────────
@@ -145,12 +160,12 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   // The four rows add up to the saldo (D-BP31): plan, deductions recovered, December and the thirteenth, the residual.
   const causes = page.getByTestId('settlement-causes');
   await expect(causes).toContainText('Piano azionario');
-  await expect(causes).toContainText(/\+892,63/); // plan taxes withheld above its cost with the lost deductions
-  await expect(causes).toContainText(/\+1\.?299,54/);
+  await expect(causes).toContainText(/\+1\.?216,57/); // PA1: plan taxes withheld 2.500,00 minus the extra IRPEF by brackets 1.283,43
+  await expect(causes).toContainText(/\+975,60/); // the deductions received against those due WITH the plan
   await expect(causes).toContainText(/−806,85/); // to pay: ink, with the minus sign
   await expect(causes).not.toContainText('Anno incompleto');
   // BU2 (D-BU8): Reddito and the implied income are ONE tile, the gap tied to the Conguaglio's row of the deductions.
-  await expect(page.getByTestId('income-gap')).toContainText(/Per questo ricevi meno detrazioni: le recuperi a dicembre, \+1\.?299,54\s€ nella riga Detrazioni recuperate/);
+  await expect(page.getByTestId('income-gap')).toContainText(/Per questo ricevi meno detrazioni: le recuperi a dicembre, \+975,60\s€ nella riga Detrazioni recuperate/);
   await expect(page.getByTestId('income-tile')).toContainText(/Proiettato\s*29\.?334\s€/);
   await expect(page.getByTestId('income-tile')).toContainText(/Visto dal sistema paghe\s*circa 36\.?100\s€/);
   await expect(page.getByTestId('income-tile')).toContainText(/\+6\.?800\s€ di troppo/);

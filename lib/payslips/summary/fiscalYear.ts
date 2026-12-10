@@ -86,12 +86,12 @@ const CAUSE_TEXT: Record<Exclude<CauseId, 'residual'>, { label: string; main: st
   equityPlan: {
     label: 'Piano azionario',
     main: 'il piano azionario',
-    hint: 'le imposte trattenute sul piano contro il suo costo reale, detrazioni perse comprese',
+    hint: 'le imposte trattenute sul piano contro l’IRPEF in più che il piano causa per scaglioni',
   },
   deductions: {
     label: 'Detrazioni recuperate',
     main: 'le detrazioni',
-    hint: 'le detrazioni ricevute contro quelle dovute sul reddito senza il piano',
+    hint: 'le detrazioni ricevute contro quelle dovute sul tuo reddito',
   },
   decemberAndThirteenth: {
     label: 'IRPEF di dicembre e tredicesima',
@@ -118,7 +118,7 @@ export function buildCauses(breakdown: SettlementBreakdown): SettlementCause[] {
   };
   const hasPlan = toCents(breakdown.planTax) !== 0 || toCents(breakdown.planCost) !== 0;
   const planHint = hasPlan
-    ? `trattenuti ${eur(breakdown.planTax)} sul piano, che costa ${eur(breakdown.planCost)} con le detrazioni perse`
+    ? `trattenuti ${eur(breakdown.planTax)} sul piano, l’IRPEF in più è ${eur(breakdown.planBracketTax)}`
     : CAUSE_TEXT.equityPlan.hint;
   const rows: SettlementCause[] = [
     make('equityPlan', CAUSE_TEXT.equityPlan.label, planHint, breakdown.equityPlan),

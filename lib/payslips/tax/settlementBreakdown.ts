@@ -3,20 +3,20 @@
  * its CONTRIBUTION to `estimate.december` (positive = more withheld in December, negative = refunded), so the four add up
  * to it to the cent:
  *
- * 1. Equity plan: the plan's cost minus the tax withheld on it. The cost is `netTaxDue(R) − netTaxDue(R − plan taxable)`:
- *    the extra IRPEF by brackets AND the deductions lost because the plan raises the income — the same definition as the
- *    marginal rate (§ 9.8). Negative when the employer withheld more than that cost (criterion E10: 833,81 − 1.000,00 =
- *    −166,19, refunded).
- * 2. Deductions recovered: the deductions received, projected to December, minus the deductions due on the income
- *    WITHOUT the plan (the ones the plan takes away are already in 1). Positive = the payroll gave too much.
+ * 1. Equity plan (D-PA4): the tax withheld on the plan against the extra IRPEF by brackets it causes,
+ *    `grossTax(R) − grossTax(R − T)`; negative when the employer withheld more than that (refunded). The deductions the plan
+ *    takes away are LOST, not recovered: no row of the settlement gives them back (the page's plan block says them, with
+ *    `planCost`, the full cost `netTaxDue(R) − netTaxDue(R − T)`).
+ * 2. Deductions recovered: the deductions received, projected to December, minus the deductions due on the income WITH the
+ *    plan (`estimate.due`). Positive = the payroll gave too much.
  * 3. December and the thirteenth: gross tax on R without the plan minus the gross tax withheld so far (without the plan's
  *    tax) and the remaining months at the last ordinary month's gross tax, PLUS December's ordinary IRPEF. One row: it
  *    mixes the incomplete year (in your favour) and the thirteenth's brackets (against), which apart told a false story.
  * 4. Residual = december − (1 + 2 + 3): «Arrotondamenti e altro»; over 50 € the page says the estimate does not explain it.
  *
  * Why 1 + 2 + 3 is the saldo (up to rounding): with N = net tax due, D = the deductions due, G = gross tax, T = plan taxable,
- * N(R−T) = G(R−T) − D(R−T), so the terms of the income without the plan cancel and what is left is
- * N(R) − borne − remaining withholding + ordinary December = `estimate.december` (§ 9.5).
+ * N(R) = G(R) − D(R); rows 1 + 2 = G(R) − G(R−T) − withheld + received − D(R), and the old split (cost − withheld + received −
+ * D(R−T)) is the same sum because cost = (G(R) − G(R−T)) − (D(R) − D(R−T)). Only the split changed, not the total (§ 9.5).
  */
 import type { TaxYearParams } from '@/types/payslip';
 import { toCents } from '../italianNumber';
@@ -37,8 +37,10 @@ export interface SettlementBreakdown {
   residual: number;
   /** |residual| > 50 €. */
   unexplained: boolean;
-  /** The plan's cost with the lost deductions, for the hint («costa X, trattenuti Y»); 0 without a plan. */
+  /** The plan's cost with the lost deductions (the block's «costo fiscale reale»); 0 without a plan. */
   planCost: number;
+  /** The extra IRPEF by brackets the plan causes: `grossTax(R) − grossTax(R − T)` (D-PA4). */
+  planBracketTax: number;
   /** The tax withheld on the plan. */
   planTax: number;
 }
@@ -60,13 +62,16 @@ export function breakdownSettlement(
 
   // 1. (estimate.due is netTaxDue(R) with the same days and options)
   const planCost = estimate.due.net - withoutPlan.net;
-  const equityPlan = planCost - equityTax;
+  // D-PA4: only the extra IRPEF by brackets against what was withheld; the deductions the plan takes away are lost, not recovered.
+  const planBracketTax = grossTax(R, params) - grossTax(R - equityTaxable, params);
+  const equityPlan = planBracketTax - equityTax;
 
   // 2.
   const furtherPaid = sumCategory(slips, 'furtherDeduction');
   const perDay = ordinaryDeductionsPerDay(ordinarySlip, projection);
   const received = (last.deductions.A?.employment ?? 0) + furtherPaid + perDay * projection.remainingDays;
-  const deductions = received - (withoutPlan.employment + withoutPlan.further);
+  // D-PA4: against the deductions due on the income WITH the plan.
+  const deductions = received - (estimate.due.employment + estimate.due.further);
 
   // 3.
   const grossSoFar = (last.fiscal.A?.grossTax ?? 0) - equityTax;
@@ -86,6 +91,7 @@ export function breakdownSettlement(
     residual: residual / 100,
     unexplained: Math.abs(residual) > UNEXPLAINED_THRESHOLD * 100,
     planCost: toCents(planCost) / 100,
+    planBracketTax: toCents(planBracketTax) / 100,
     planTax: toCents(equityTax) / 100,
   };
 }

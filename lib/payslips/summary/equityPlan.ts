@@ -1,14 +1,16 @@
 /**
- * The equity plan as a source of its own (doc/buste-paga/README.md § 16.4 R2, D-BP30, D-BP32): the payslip of the plan's
- * month carries the assigned taxable value (`equityPlanTaxable`, 923D on Intesa), the exempt share (`equityPlanExempt`,
- * 9252, figurative) and the taxes withheld (`equityPlanTax`, 9260); the person adds the Sell to Cover refund by hand
+ * The equity plan (doc/buste-paga/README.md § 16.4 R2, § 18 P1/P4, D-BP30, D-BP32, D-PA1): the payslip of the plan's month
+ * carries the assigned taxable value (`equityPlanTaxable`, 923D on Intesa), the exempt share (`equityPlanExempt`, 9252,
+ * figurative) and the taxes it withheld (`equityPlanTax`, 9260); the person adds the Sell to Cover refund by hand
  * (`Payslip.offPayslip`). Then:
  *   - assigned     = taxable + exempt;
- *   - the plan pays its taxes, not the salary: the salary's net = collected on the payslip + plan taxes;
- *   - shares kept  = assigned − taxes − refund (the sold shares are inside the assigned value, D-BP32);
- *     with `soldSharesOutsideAssigned` (PA10) the refund is a source of its own and shares kept = assigned − taxes;
+ *   - the payslip withholds the plan's taxes and the refund covers them: they count ONCE, in the net on the payslip;
+ *   - cash balance = refund − taxes withheld (what the month gave in cash against what the payslip took);
+ *   - remaining    = assigned − the refund inside the assigned value (the sold shares are inside it, D-BP32), never below
+ *     zero; with `soldSharesOutsideAssigned` (PA10) the refund is a source of its own and remaining = assigned;
  *   - collected in the month = collected on the payslip + refund (the Esploso's «Fuori busta» column).
- * Pure, whole cents (D-BP10); never stored (D-BP9).
+ * No value of shares or certificates is derived: the payslip does not carry it (D-PA2). Pure, whole cents (D-BP10); never
+ * stored (D-BP9).
  */
 import type { OffPayslipEntry, Payslip, PayslipCategoryId } from '@/types/payslip';
 import { toCents } from '../italianNumber';
@@ -23,9 +25,11 @@ export interface EquityPlanCents {
   refund: number;
   /** PA10: the part of `refund` that is a source of its own (the sold shares were not inside the assigned value). */
   separateRefund: number;
-  /** Shares kept; never below zero (the excess is `overRefund`). */
-  kept: number;
-  /** Cents by which the refund exceeds assigned − taxes when the sold shares are inside: a typing error to point out. */
+  /** refund − taxes withheld: the month's cash against what the payslip took (negative = the payslip took more). */
+  cashBalance: number;
+  /** What stays in the plan at the assignment value: assigned − the refund inside it; never below zero. */
+  remaining: number;
+  /** Cents by which the refund exceeds the assigned value when the sold shares are inside: a typing error to point out. */
   overRefund: number;
 }
 
@@ -57,7 +61,7 @@ export function equityPlanOf(p: Payslip): EquityPlanCents {
   const refund = offPayslipCents(p);
   const separateRefund = sellToCoverRefund(p)?.soldSharesOutsideAssigned === true ? refund : 0;
   const assigned = taxable + exempt;
-  const rawKept = assigned - taxes - (refund - separateRefund);
+  const rawRemaining = assigned - (refund - separateRefund);
   return {
     taxable,
     exempt,
@@ -65,14 +69,15 @@ export function equityPlanOf(p: Payslip): EquityPlanCents {
     taxes,
     refund,
     separateRefund,
-    kept: Math.max(0, rawKept),
-    overRefund: Math.max(0, -rawKept),
+    cashBalance: refund - taxes,
+    remaining: Math.max(0, rawRemaining),
+    overRefund: Math.max(0, -rawRemaining),
   };
 }
 
 /** Several payslips' plan events summed (a year, a month with a supplementary payslip). */
 export function sumEquityPlans(list: readonly Payslip[]): EquityPlanCents {
-  const zero: EquityPlanCents = { taxable: 0, exempt: 0, assigned: 0, taxes: 0, refund: 0, separateRefund: 0, kept: 0, overRefund: 0 };
+  const zero: EquityPlanCents = { taxable: 0, exempt: 0, assigned: 0, taxes: 0, refund: 0, separateRefund: 0, cashBalance: 0, remaining: 0, overRefund: 0 };
   return list.map(equityPlanOf).reduce(
     (a, b) => ({
       taxable: a.taxable + b.taxable,
@@ -81,7 +86,8 @@ export function sumEquityPlans(list: readonly Payslip[]): EquityPlanCents {
       taxes: a.taxes + b.taxes,
       refund: a.refund + b.refund,
       separateRefund: a.separateRefund + b.separateRefund,
-      kept: a.kept + b.kept,
+      cashBalance: a.cashBalance + b.cashBalance,
+      remaining: a.remaining + b.remaining,
       overRefund: a.overRefund + b.overRefund,
     }),
     zero,

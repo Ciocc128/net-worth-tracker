@@ -87,10 +87,10 @@ export function PayslipsCedolini() {
   const rates = useMemo(() => (year === undefined ? null : buildRates(payslips, year, fiscal)), [payslips, year, fiscal]);
   const netMonths = useMemo(() => (year === undefined ? [] : buildNetByMonth(payslips, year)), [payslips, year]);
   const benefits = useMemo(() => (year === undefined ? null : buildBenefits(payslips, year, december)), [payslips, year, december]);
-  // U1: the salary's net is the `salaryNet` branch of «Dove va il lordo» from the start of the year, whatever the pill says.
+  // U1: the salary's net is `GrossFlow.salaryNet`, the net on the payslips + the plan's taxes from the start of the year, whatever the pill says.
   const ytdFlow = useMemo(() => (year === undefined ? null : buildGrossFlow(payslips, year)), [payslips, year]);
   const salary: SalaryFigures = useMemo(
-    () => ({ net: ytdFlow?.branches.find((b) => b.id === 'salaryNet')?.amount ?? 0, share: netShareOf(yearPayslips).share, benefits: benefits?.total ?? null }),
+    () => ({ net: ytdFlow?.salaryNet ?? 0, share: netShareOf(yearPayslips).share, benefits: benefits?.total ?? null }),
     [ytdFlow, yearPayslips, benefits],
   );
   const verdict = useMemo(() => buildCedoliniVerdict(rows, totals, salary), [rows, totals, salary]);

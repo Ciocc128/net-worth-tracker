@@ -29,10 +29,10 @@ const payslips: Payslip[] = buildScenarios().map((s, i) => ({
   updatedAt: new Date(),
 }));
 
-/** U1: the salary's net is the `salaryNet` branch of «Dove va il lordo» from the start of the year. */
+/** U1: the salary's net is `GrossFlow.salaryNet` (the net on the payslips + the plan's taxes) from the start of the year. */
 const nb = (t: string) => t.replace(/\u00a0/g, ' ');
 const salaryOf = (list: Payslip[]): SalaryFigures => ({
-  net: buildGrossFlow(list, SCENARIO_YEAR).branches.find((b) => b.id === 'salaryNet')!.amount,
+  net: buildGrossFlow(list, SCENARIO_YEAR).salaryNet,
   share: netShareOf(list).share,
   benefits: buildBenefits(list, SCENARIO_YEAR)!.total,
 });

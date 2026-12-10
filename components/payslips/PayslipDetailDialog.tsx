@@ -25,7 +25,8 @@ import { guarded } from '@/lib/utils/guarded';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
 import { PayslipReprocessPanel } from './PayslipReprocessPanel';
 import { EquityPlanPanel } from './EquityPlanPanel';
-import { hasEquityPlan } from '@/lib/payslips/summary/equityPlan';
+import { hasEquityPlan, offPayslipCents } from '@/lib/payslips/summary/equityPlan';
+import { buildPlanCost } from '@/lib/payslips/summary/planCost';
 import type { OffPayslipEntry } from '@/types/payslip';
 
 interface PayslipDetailDialogProps {
@@ -65,6 +66,12 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   const editing = edited !== null;
   const shown = edited ?? base;
   const previous = useMemo(() => (shown ? findPrevious(saved, shown.employerId, shown.period) : undefined), [saved, shown]);
+  // The plan's cost in tax comes from the year's model on the saved payslips (an estimate that moves with the payslips loaded).
+  const planCost = useMemo(() => (base && hasEquityPlan(base) ? buildPlanCost(saved, Number(base.period.slice(0, 4)), settings ?? undefined) : null), [saved, base, settings]);
+  const otherRefundCents = useMemo(
+    () => (base ? saved.filter((p) => p.period.startsWith(base.period.slice(0, 4)) && p.id !== base.id).reduce((s, p) => s + offPayslipCents(p), 0) : 0),
+    [saved, base],
+  );
   const checks = useMemo(() => (edited ? recomputeChecks(edited, previous, edited.parser === 'manual') : (base?.checks ?? [])), [edited, previous, base]);
 
   if (!base) return null;
@@ -274,7 +281,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
       )}
       {!editing && !reprocess && hasEquityPlan(base) && (
         // Keyed on the payslip and its saved refund, so a save or a switch of payslip re-reads the fields.
-        <EquityPlanPanel key={`${base.id}:${JSON.stringify(base.offPayslip ?? [])}`} payslip={base} disabled={isDemo} onSave={saveOffPayslip} />
+        <EquityPlanPanel key={`${base.id}:${JSON.stringify(base.offPayslip ?? [])}`} payslip={base} disabled={isDemo} planCost={planCost} otherRefundCents={otherRefundCents} onSave={saveOffPayslip} />
       )}
     </ResponsiveModal>
   );

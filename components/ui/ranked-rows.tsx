@@ -15,6 +15,8 @@ export interface RankedRow {
   amount: number;
   /** Share of the total, 0-100 — shown as the trailing figure. */
   percentage: number;
+  /** This row's bar colour, when it differs from the list's (the payslips' branches by kind). */
+  color?: string;
 }
 
 /**
@@ -67,6 +69,8 @@ interface RankedRowsProps {
   activeKey?: string | null;
   /** Accessible name of the list. */
   ariaLabel?: string;
+  /** How an amount is written; default whole euros. The payslips pass cents, and the column is wider for them. */
+  formatAmount?: (value: number) => string;
 }
 
 /**
@@ -75,7 +79,7 @@ interface RankedRowsProps {
  * where no category dominates still reads at a glance (the `CompositionList` rule). The list is
  * a real `<ul>`: a clickable row keeps its button semantics instead of borrowing `listitem`.
  */
-export function RankedRows({ rows, color, remainders, labelClassName, onRowClick, activeKey, ariaLabel }: RankedRowsProps) {
+export function RankedRows({ rows, color, remainders, labelClassName, onRowClick, activeKey, ariaLabel, formatAmount = formatWholeAmount }: RankedRowsProps) {
   const labelWidth = cn(LABEL_COLUMN_CLASS, labelClassName);
   const maxAmount = Math.max(...rows.map((r) => r.amount), 0);
   // ONE Tab stop for the whole list, the arrows moving inside it: six clickable rows put whatever
@@ -105,12 +109,12 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
           className={cn('h-full rounded-full', morph.animate && BAR_MOTION_CLASS)}
           style={{
             width: `${maxAmount > 0 ? (row.amount / maxAmount) * 100 : 0}%`,
-            background: color,
+            background: row.color ?? color,
           }}
         />
       </div>
       {/* The count's frames reach these leaves alone, never the row (`MorphFigure`). */}
-      <span className="w-[64px] shrink-0 text-right font-mono text-[13px] tabular-nums text-foreground">
+      <span className={cn('shrink-0 text-right font-mono text-[13px] tabular-nums text-foreground', formatAmount === formatWholeAmount ? 'w-[64px]' : 'w-[88px]')}>
         <MorphFigure morph={morph} slot={slot} name="amount" value={row.amount} format={formatAmount} />
       </span>
       <span className={SHARE_COLUMN_CLASS}>
@@ -174,7 +178,7 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
   );
 }
 
-const formatAmount = (value: number) => cachedFormatCurrencyEUR(value, true);
+const formatWholeAmount = (value: number) => cachedFormatCurrencyEUR(value, true);
 const formatShare = (value: number) => `${Math.round(value)}%`;
 
 function toMorphRow(row: RankedRow): MorphRow {

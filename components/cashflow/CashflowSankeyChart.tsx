@@ -19,14 +19,14 @@
  */
 'use client';
 
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useTheme } from 'next-themes';
-import { ResponsiveSankey, type CustomSankeyLayerProps } from '@nivo/sankey';
+import { ResponsiveSankey } from '@nivo/sankey';
+import { ThinSankey } from '@/components/ui/charts/thin-sankey';
 import { LABEL_TEXT_COLORS, resolveThinSankeyHeight, type SankeyLink, type SankeyNode, type SankeyNodeDescriptor, type SankeyView } from '@/lib/utils/cashflowSankey';
 import { formatCurrencyForSankey, formatPercentage } from '@/lib/services/chartService';
 import { chartReveal, fadeVariants } from '@/lib/utils/motionVariants';
-import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 
 interface CashflowSankeyChartProps {
   view: SankeyView;
@@ -51,37 +51,6 @@ interface CashflowSankeyChartProps {
    * over the ribbons and the plot grows by 36px per node of its widest column.
    */
   variant?: 'classic' | 'thin';
-}
-
-type SankeyLayerNodes = CustomSankeyLayerProps<SankeyNode, SankeyLink>['nodes'];
-
-/** Two-line node labels for the thin variant: left of the first two columns, right of the others. */
-function thinLabelsLayer(totalAmount: number) {
-  return function ThinLabels({ nodes }: { nodes: SankeyLayerNodes }) {
-    const lastLayer = Math.max(...nodes.map((node) => node.layer));
-    return (
-      <g>
-        {nodes.map((node) => {
-          const onLeft = node.layer < Math.min(2, lastLayer);
-          const x = onLeft ? node.x0 - 10 : node.x1 + 10;
-          const y = (node.y0 + node.y1) / 2;
-          const anchor = onLeft ? 'end' : 'start';
-          const share = totalAmount > 0 ? Math.round((node.value / totalAmount) * 100) : 0;
-          return (
-            <g key={node.id} style={{ pointerEvents: 'none' }}>
-              {/* A card-coloured halo: an inner column's label sits over the ribbons leaving it. */}
-              <text x={x} y={y - 7} textAnchor={anchor} dominantBaseline="middle" fontSize={12} fill="var(--foreground)" fontWeight={node.layer === 2 ? 600 : 400} stroke="var(--card)" strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
-                {(node as unknown as SankeyNode).label}
-              </text>
-              <text x={x} y={y + 8} textAnchor={anchor} dominantBaseline="middle" fontSize={11} fill="var(--muted-foreground)" className="font-mono tabular-nums" stroke="var(--card)" strokeWidth={3} strokeLinejoin="round" paintOrder="stroke">
-                {`${cachedFormatCurrencyEUR(node.value, true)} · ${share}%`}
-              </text>
-            </g>
-          );
-        })}
-      </g>
-    );
-  };
 }
 
 export function CashflowSankeyChart({ view, viewKey, height, drilled, ariaLabel, onNodeClick, nodeSort = 'auto', variant = 'classic' }: CashflowSankeyChartProps) {
@@ -109,34 +78,65 @@ export function CashflowSankeyChart({ view, viewKey, height, drilled, ariaLabel,
     const sum = (pick: (link: SankeyLink) => boolean) => view.links.filter(pick).reduce((acc, link) => acc + link.value, 0);
     return Math.max(sum((link) => link.target === budgetId), sum((link) => link.source === budgetId));
   }, [view, totalAmount]);
-  const thinLabels = useMemo(() => thinLabelsLayer(labelBase), [labelBase]);
+  const shareBase = useCallback(() => labelBase, [labelBase]);
   const plotHeight = thin ? resolveThinSankeyHeight(view, height) : height;
-
-  // The spacing is the floor under an 11px label: with 10px two tiny nodes' labels touched.
-  const chartConfig = thin
-    ? {
-        margin: { top: 24, right: 170, bottom: 24, left: 170 },
-        nodeThickness: 4,
-        nodeSpacing: 34,
-        nodeBorderWidth: 0,
-        // Flat ribbons take the SOURCE colour, so Budget → role would be all slate: the gradient
-        // lets each ribbon arrive in its role's colour.
-        enableLinkGradient: true,
-        labelPosition: 'outside' as const,
-        labelOffset: 12,
-      }
-    : {
-        margin: { top: 40, right: 160, bottom: 40, left: 160 },
-        nodeThickness: 20,
-        nodeSpacing: 14,
-        nodeBorderWidth: 2,
-        enableLinkGradient: true,
-        labelPosition: 'outside' as const,
-        labelOffset: 12,
-      };
 
   if (view.nodes.length === 0 || view.links.length === 0) {
     return <p className="py-8 text-center text-[13px] text-muted-foreground">Nessun flusso nel periodo.</p>;
+  }
+
+  const tooltip = ({ id, label, value }: { id: string; label: string; value: number }) => {
+    const descriptor = view.index.get(id);
+    const kind = descriptor?.kind;
+    return (
+      <div className="rounded-md border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
+        <strong>{label}</strong>
+        <br />
+        <span className="font-mono tabular-nums">{formatCurrencyForSankey(value || 0)}</span>
+        <br />
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatPercentage(totalAmount > 0 ? ((value || 0) / totalAmount) * 100 : 0, 1)}</span>
+        {(kind === 'category' || kind === 'subCategory') && (
+          <>
+            <br />
+            <span className="text-xs italic text-muted-foreground">Click per aprire la scheda</span>
+          </>
+        )}
+        {!drilled && descriptor?.kind === 'others' && descriptor.parent.kind !== 'income' && (
+          <>
+            <br />
+            <span className="text-xs italic text-muted-foreground">Click per vederle tutte</span>
+          </>
+        )}
+        {!drilled && (kind === 'expenseType' || kind === 'spendingRole') && (
+          <>
+            <br />
+            <span className="text-xs italic text-muted-foreground">{kind === 'spendingRole' ? 'Click per il dettaglio per ruolo' : 'Click per il dettaglio per tipologia'}</span>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const handleClick = (id: string, color: string) => {
+    const descriptor = view.index.get(id);
+    if (descriptor) onNodeClick(descriptor, color);
+  };
+
+  // The thin drawing is the shared primitive (D-PA7), here with Analisi's own bases, bold column and tooltip.
+  if (thin) {
+    return (
+      <ThinSankey
+        nodes={view.nodes}
+        links={view.links}
+        viewKey={viewKey}
+        height={plotHeight}
+        ariaLabel={ariaLabel}
+        shareBase={shareBase}
+        nodeSort={nodeSort}
+        tooltip={tooltip}
+        onNodeClick={handleClick}
+      />
+    );
   }
 
   return (
@@ -151,7 +151,7 @@ export function CashflowSankeyChart({ view, viewKey, height, drilled, ariaLabel,
       >
         <ResponsiveSankey
           data={chartData}
-          margin={chartConfig.margin}
+          margin={{ top: 40, right: 160, bottom: 40, left: 160 }}
           // `start`: a node sits at its depth from the sources, so a category without a
           // subcategory layer stays in the categories' column and the savings node beside
           // the types — `justify` pushed every leaf to the last column, 54 nodes deep.
@@ -165,72 +165,35 @@ export function CashflowSankeyChart({ view, viewKey, height, drilled, ariaLabel,
           motionConfig="gentle"
           nodeOpacity={1}
           nodeHoverOpacity={0.84}
-          nodeThickness={chartConfig.nodeThickness}
-          nodeSpacing={chartConfig.nodeSpacing}
-          nodeBorderWidth={chartConfig.nodeBorderWidth}
+          nodeThickness={20}
+          nodeSpacing={14}
+          nodeBorderWidth={2}
           nodeBorderColor={{ from: 'color', modifiers: [['darker', 0.8]] }}
-          nodeBorderRadius={thin ? 2 : 3}
-          // Thin ribbons in the dark at 0.5 (owner's tour, 2026-09-26), once they blend normally (below):
-          // the hues read on the night ground and the labels over a ribbon keep their contrast.
-          linkOpacity={thin ? (isDark ? 0.5 : 0.22) : isDark ? 0.68 : 0.42}
-          linkHoverOpacity={thin ? (isDark ? 0.72 : 0.4) : isDark ? 0.88 : 0.62}
+          nodeBorderRadius={3}
+          linkOpacity={isDark ? 0.68 : 0.42}
+          linkHoverOpacity={isDark ? 0.88 : 0.62}
           // nivo multiplies ribbons into the ground by default: harmless on a light tile, but on a
           // dark one every hue sank to near-black (owner's tour, 2026-09-26). Dark blends normally.
           linkBlendMode={isDark ? 'normal' : 'multiply'}
-          linkContract={thin ? 0 : 3}
-          enableLabels={!thin}
-          layers={thin ? ['links', 'nodes', thinLabels, 'legends'] : ['links', 'nodes', 'labels', 'legends']}
-          enableLinkGradient={chartConfig.enableLinkGradient}
+          linkContract={3}
+          enableLabels
+          layers={['links', 'nodes', 'labels', 'legends']}
+          enableLinkGradient
           // No `|| node.id` fallback: ids are namespaced, and a missing label would put
           // "cat:fixed:aB3xK9" on screen. SankeyNode.label is required precisely so that
           // cannot happen; the cast is Nivo's accessor type omitting `label`.
           label={(node) => (node as unknown as SankeyNode).label}
-          labelPosition={chartConfig.labelPosition}
-          labelPadding={chartConfig.labelOffset}
+          labelPosition="outside"
+          labelPadding={12}
           labelOrientation="horizontal"
           // One neutral per mode (see LABEL_TEXT_COLORS): a label is read, not coloured.
           labelTextColor={isDark ? LABEL_TEXT_COLORS.dark : LABEL_TEXT_COLORS.light}
           // Links reach this callback too; only node data carries an id.
           onClick={(data) => {
             if (!('id' in data)) return;
-            const descriptor = view.index.get(data.id);
-            if (descriptor) onNodeClick(descriptor, data.color);
+            handleClick(data.id, data.color);
           }}
-          nodeTooltip={({ node }) => {
-            const descriptor = view.index.get(node.id);
-            const kind = descriptor?.kind;
-            return (
-              <div className="rounded-md border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
-                <strong>{node.label}</strong>
-                <br />
-                <span className="font-mono tabular-nums">{formatCurrencyForSankey(node.value || 0)}</span>
-                <br />
-                <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                  {formatPercentage(totalAmount > 0 ? ((node.value || 0) / totalAmount) * 100 : 0, 1)}
-                </span>
-                {(kind === 'category' || kind === 'subCategory') && (
-                  <>
-                    <br />
-                    <span className="text-xs italic text-muted-foreground">Click per aprire la scheda</span>
-                  </>
-                )}
-                {!drilled && descriptor?.kind === 'others' && descriptor.parent.kind !== 'income' && (
-                  <>
-                    <br />
-                    <span className="text-xs italic text-muted-foreground">Click per vederle tutte</span>
-                  </>
-                )}
-                {!drilled && (kind === 'expenseType' || kind === 'spendingRole') && (
-                  <>
-                    <br />
-                    <span className="text-xs italic text-muted-foreground">
-                      {kind === 'spendingRole' ? 'Click per il dettaglio per ruolo' : 'Click per il dettaglio per tipologia'}
-                    </span>
-                  </>
-                )}
-              </div>
-            );
-          }}
+          nodeTooltip={({ node }) => tooltip({ id: node.id, label: node.label, value: node.value || 0 })}
           theme={{
             tooltip: {
               container: {
