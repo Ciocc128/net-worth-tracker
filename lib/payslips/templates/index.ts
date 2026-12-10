@@ -24,4 +24,14 @@ export function pickTemplate(pages: PdfPage[], templates: readonly PayslipTempla
   return scored[0];
 }
 
+/**
+ * What the reader says about a payslip's origin (D-BU, doc/buste-paga/README.md § 17 U9): the registry's name of the
+ * template for a parsed one, «inserito a mano» for a typed one — never the `id@version` tag.
+ */
+export function templateLabel(parser: string, templates: readonly PayslipTemplate[] = PAYSLIP_TEMPLATES): string {
+  if (parser === 'manual') return 'inserito a mano';
+  const id = parser.split('@')[0];
+  return templates.find((t) => t.id === id)?.label ?? 'un modello non più in elenco';
+}
+
 export const parserTag = (t: PayslipTemplate) => `${t.id}@${t.version}`;

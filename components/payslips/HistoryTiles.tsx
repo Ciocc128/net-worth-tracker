@@ -2,14 +2,15 @@
 
 /**
  * The history tiles of the Cedolini tab (doc/buste-paga/README.md § 11.3): Cascata, Cumulati, Aliquote, Netto mese per
- * mese, Benefit, Straordinari, La RAL negli anni. Every figure comes from `lib/payslips/summary/history.ts`; here only the
+ * mese, Benefit, La RAL negli anni. Every figure comes from `lib/payslips/summary/history.ts`; here only the
  * drawing. Bars are plain SVG/CSS: the shapes are fixed and the page's weight is watched (perf budget).
  */
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
-import { Tile, type TileCollapse } from '@/components/ui/tile';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tile, TILE_FOOTER_ACTION_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { eur, periodLabel } from '@/lib/payslips/payslipNarrative';
 import type { CascadeStep, Benefits, CumulativeView, NetMonth, OvertimeMonth, Rates, RalYear } from '@/lib/payslips/summary/history';
 import { barValue, describeHealthEmployerFrom, monthName } from '@/lib/payslips/summary/history';
@@ -110,8 +111,9 @@ export function CumulativeTile({
   year,
   yearView,
   alwaysView,
+  overtime = [],
   collapse,
-}: WithCollapse & { year: number; yearView: CumulativeView | null; alwaysView: CumulativeView | null }) {
+}: WithCollapse & { year: number; yearView: CumulativeView | null; alwaysView: CumulativeView | null; overtime?: OvertimeMonth[] }) {
   const [scope, setScope] = useState<'year' | 'always'>('year');
   const view = scope === 'year' ? yearView : alwaysView;
   if (!view) return null;
@@ -145,10 +147,19 @@ export function CumulativeTile({
       <Row label="Contributi INPS versati da te" value={`${n2(c.inps)}${delta(c.inps, p?.inps)}`} />
       <Row label="Addizionali" value={`${n2(c.surtaxes)}${delta(c.surtaxes, p?.surtaxes)}`} />
       {scope === 'year' ? (
-        <Row
-          label="Straordinari"
-          value={c.overtimePaid > 0 || c.overtimeBankHours > 0 ? `${c.overtimePaid > 0 ? `${n2(c.overtimePaid)} pagati` : ''}${c.overtimePaid > 0 && c.overtimeBankHours > 0 ? ' · ' : ''}${c.overtimeBankHours > 0 ? `${c.overtimeBankHours} ore in banca` : ''}` : 'nessuno'}
-        />
+        <div className="flex items-baseline justify-between gap-3 border-b border-border py-1.5 text-[13.5px] last:border-b-0">
+          <span>Straordinari</span>
+          <span className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
+            {c.overtimePaid > 0 || c.overtimeBankHours > 0 ? (
+              <>
+                {`${c.overtimePaid > 0 ? `${n2(c.overtimePaid)} pagati` : ''}${c.overtimePaid > 0 && c.overtimeBankHours > 0 ? ' · ' : ''}${c.overtimeBankHours > 0 ? `${c.overtimeBankHours} ore in banca` : ''}`}
+                <OvertimeByMonth months={overtime} />
+              </>
+            ) : (
+              'nessuno'
+            )}
+          </span>
+        </div>
       ) : (
         <>
           <Row label="TFR maturato" value={n2(c.tfr.accrued)} />
@@ -194,7 +205,7 @@ export function RatesTile({ rates, collapse }: WithCollapse & { rates: Rates }) 
 // ─────────────────────────────── Netto mese per mese ───────────────────────────────
 
 export function NetByMonthTile({ months, collapse }: WithCollapse & { months: NetMonth[] }) {
-  const [mode, setMode] = useState<'collected' | 'ordinary'>('ordinary');
+  const [mode, setMode] = useState<'collected' | 'ordinary'>('collected');
   if (months.length === 0) return null;
   const values = months.map((m) => (mode === 'ordinary' ? m.ordinary : m.collected));
   const hi = Math.max(...values, 0);
@@ -284,31 +295,34 @@ export function BenefitsTile({ benefits, collapse }: WithCollapse & { benefits: 
   );
 }
 
-// ─────────────────────────────── Straordinari ───────────────────────────────
+// ─────────────────────────────── Straordinari (a row of Cumulati, D-BU6) ───────────────────────────────
 
-export function OvertimeTile({ months, collapse }: WithCollapse & { months: OvertimeMonth[] }) {
-  const paid = months.reduce((s, m) => s + m.paidAmount, 0);
-  const bank = months.reduce((s, m) => s + m.bankHours, 0);
-  const asideClosed = bank > 0 ? `${bank} ore in banca` : paid > 0 ? 'pagati' : 'nessuno';
+/** «per mese» on the Straordinari row of Cumulati: a popover with the hours and amounts of each month of the year. */
+function OvertimeByMonth({ months }: { months: OvertimeMonth[] }) {
+  if (months.length === 0) return null;
   return (
-    <Tile eyebrow="Straordinari" aside="ore e importi" asideWhenClosed={asideClosed} collapse={collapse}>
-      {months.length === 0 ? (
-        <p className="text-[13.5px] text-muted-foreground">Nessuno straordinario nei cedolini dell’anno.</p>
-      ) : (
-        months.map((m) => (
-          <Row
-            key={m.period}
-            label={monthName(m.period)}
-            value={[
-              m.paidHours || m.paidAmount ? `${m.paidHours ? `${m.paidHours} ore ` : ''}pagate ${n2(m.paidAmount)}` : '',
-              m.bankHours || m.bankAmount ? `${m.bankHours} ore in banca${m.bankAmount ? ` (${n2(m.bankAmount)})` : ''}` : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          />
-        ))
-      )}
-    </Tile>
+    <Popover>
+      <PopoverTrigger className={cn(TILE_FOOTER_ACTION_CLASS, 'rounded-sm text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')} aria-label="Straordinari per mese">
+        per mese
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[min(22rem,calc(100vw-2rem))] text-[13px] leading-[1.5]">
+        <span className="block font-semibold text-foreground">Straordinari, mese per mese</span>
+        <div className="mt-1.5">
+          {months.map((m) => (
+            <Row
+              key={m.period}
+              label={monthName(m.period)}
+              value={[
+                m.paidHours || m.paidAmount ? `${m.paidHours ? `${m.paidHours} ore ` : ''}pagate ${n2(m.paidAmount)}` : '',
+                m.bankHours || m.bankAmount ? `${m.bankHours} ore in banca${m.bankAmount ? ` (${n2(m.bankAmount)})` : ''}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

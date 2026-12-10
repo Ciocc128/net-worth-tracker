@@ -2,8 +2,8 @@
 
 /**
  * The Cedolini tab (doc/buste-paga/README.md § 11.3, D-BP17): the verdict, the three cells, the notices, the Esploso (THE
- * tile) and, in the order of D-BP17, Dove va il lordo, Cascata, Cumulati, Aliquote, Netto mese per mese, Benefit, Straordinari
- * and La RAL negli anni. Below `desktop:` the Esploso is the open tile and the others closed rows with their answer.
+ * tile) and, in the order of D-BP17, Dove va il lordo, Cascata, Cumulati, Aliquote, Netto mese per mese, Benefit
+ * and La RAL negli anni (the overtime is a row of Cumulati, D-BU6). Below `desktop:` the Esploso is the open tile and the others closed rows with their answer.
  * Everything is derived from the saved payslips (D-BP9); the page reads Firestore, and the HICP document, nothing else (RNF-02).
  */
 import { useMemo, useState } from 'react';
@@ -29,7 +29,7 @@ import { buildFiscalYear } from '@/lib/payslips/summary/fiscalYear';
 import { buildGrossFlow, type December } from '@/lib/payslips/summary/grossFlow';
 import { buildDecemberView } from '@/lib/payslips/summary/decemberRow';
 import { buildBenefits, buildCascade, buildCumulative, buildNetByMonth, buildOvertime, buildRalByYear, buildRates } from '@/lib/payslips/summary/history';
-import { BenefitsTile, CascadeTile, CumulativeTile, NetByMonthTile, OvertimeTile, RalTile, RatesTile } from './HistoryTiles';
+import { BenefitsTile, CascadeTile, CumulativeTile, NetByMonthTile, RalTile, RatesTile } from './HistoryTiles';
 import { GrossFlowTile } from './GrossFlowTile';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ExplodedTable } from './ExplodedTable';
@@ -45,7 +45,6 @@ const SECTIONS: readonly SectionSpec[] = [
   { id: 'bustepaga-aliquote', eyebrow: 'Aliquote' },
   { id: 'bustepaga-netto', eyebrow: 'Netto mese per mese' },
   { id: 'bustepaga-benefit', eyebrow: 'Benefit dell’azienda' },
-  { id: 'bustepaga-straordinari', eyebrow: 'Straordinari' },
   { id: 'bustepaga-ral', eyebrow: 'La RAL negli anni' },
 ];
 
@@ -207,7 +206,7 @@ export function PayslipsCedolini() {
           )}
           {year !== undefined && (
             <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
-              <CumulativeTile year={year} yearView={yearView} alwaysView={alwaysView} collapse={sections.collapse('bustepaga-cumulati')} />
+              <CumulativeTile year={year} yearView={yearView} alwaysView={alwaysView} overtime={overtime} collapse={sections.collapse('bustepaga-cumulati')} />
             </div>
           )}
           {rates && (
@@ -215,17 +214,14 @@ export function PayslipsCedolini() {
               <RatesTile rates={rates} collapse={sections.collapse('bustepaga-aliquote')} />
             </div>
           )}
-          <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-6')}>
+          <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
             <NetByMonthTile months={netMonths} collapse={sections.collapse('bustepaga-netto')} />
           </div>
           {benefits && (
-            <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-3')}>
+            <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
               <BenefitsTile benefits={benefits} collapse={sections.collapse('bustepaga-benefit')} />
             </div>
           )}
-          <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-3')}>
-            <OvertimeTile months={overtime} collapse={sections.collapse('bustepaga-straordinari')} />
-          </div>
           {ral && (
             <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12')}>
               <RalTile years={ral} collapse={sections.collapse('bustepaga-ral')} />

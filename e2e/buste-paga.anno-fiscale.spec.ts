@@ -72,13 +72,27 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await page.getByRole('radio', { name: 'Con dicembre (stima)' }).click();
   await expect(flow).toContainText(/27\.?083,33|27083,33/); // 22.500,00 + 2.500,00 + 2.083,33
   await page.getByRole('radio', { name: 'Da inizio anno' }).click();
-  // Netto mese per mese, «Ordinario»: July is −682,83 collected and 1817,17 ordinary.
+  // BU3 (D-BU7): Netto mese per mese opens on «Incassato», where July is −682,83; «Ordinario» is 1817,17.
   const net = page.getByRole('region', { name: 'Netto mese per mese' });
   await expect(net).toContainText('lug');
-  await net.getByRole('radio', { name: 'Incassato' }).click();
+  await expect(net.getByRole('radio', { name: 'Incassato' })).toBeChecked();
   await expect(net).toContainText('-683');
   await net.getByRole('radio', { name: 'Ordinario' }).click();
   await expect(net).not.toContainText('-683');
+  await net.getByRole('radio', { name: 'Incassato' }).click();
+  // BU3 (D-BU6): no Straordinari tile; the row of Cumulati carries the 2 hours in the bank of the fixture, with «per mese».
+  await expect(page.getByRole('region', { name: 'Straordinari' })).toHaveCount(0);
+  const cumulative = page.getByRole('region', { name: 'Cumulati' });
+  await expect(cumulative).toContainText(/Straordinari2 ore in banca/);
+  await cumulative.getByRole('button', { name: 'Straordinari per mese' }).click();
+  await expect(page.getByText('Straordinari, mese per mese')).toBeVisible();
+  await expect(page.getByText(/2 ore in banca/).last()).toBeVisible();
+  await page.keyboard.press('Escape');
+  // BU3 (D-BU6): Netto mese per mese 8 + Benefit 4 on the same row (1440).
+  const netBox = await net.boundingBox();
+  const benBox = await page.getByRole('region', { name: 'Benefit dell’azienda' }).boundingBox();
+  expect(Math.abs((netBox?.y ?? -1) - (benBox?.y ?? -2))).toBeLessThan(2);
+  expect((netBox?.width ?? 0) / (benBox?.width ?? 1)).toBeGreaterThan(1.7);
   // Benefit (R4): the salary's net 16.333,51 + benefits 7.646,71 (with the TFR 1.666,71 and the plan's net 3.000,00).
   const benefits = page.getByRole('region', { name: 'Benefit dell’azienda' });
   await expect(benefits).toContainText(/1\.?666,71/);
@@ -92,6 +106,14 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await page.locator('[data-testid="esploso-wide"] tr[data-row="2026-07"]').getByRole('button', { name: /Apri il cedolino/ }).click();
   const julyDialog = page.getByRole('dialog');
   const planPanel = julyDialog.getByTestId('equity-plan-panel');
+  // BU3 (U9, DF5): the origin by name, never the tag; the period as a month; the nine checks as one line.
+  await expect(julyDialog).toContainText('Letto con il modello Intesa Sanpaolo');
+  await expect(julyDialog).not.toContainText('@1');
+  await expect(julyDialog).toContainText('9 controlli su 9 tornano');
+  await expect(julyDialog.locator('[data-check]:visible')).toHaveCount(0);
+  await expect(julyDialog.getByRole('heading', { name: 'Fiscale, riga M (come stampata)' })).toBeVisible();
+  await expect(julyDialog).toContainText('Il cedolino stampa l’ulteriore detrazione fra le competenze');
+  await expect(julyDialog.getByLabel('Periodo')).toHaveText('luglio 2026');
   await expect(planPanel.getByTestId('equity-plan-assigned')).toHaveText(/5\.?500,00/);
   await expect(planPanel.getByTestId('equity-plan-kept')).toHaveText(/3\.?000,00/);
   await planPanel.getByLabel('Rimborso Sell to Cover').fill('2400');

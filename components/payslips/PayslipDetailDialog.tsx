@@ -14,9 +14,10 @@ import { useDeletePayslip, useUpdatePayslip, useUpdatePayslipSettings } from '@/
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
 import { applyFieldEdit, classifyCode, findPrevious, recomputeChecks } from '@/lib/payslips/intake/review';
-import { applyReprocess, currentParserTag, defaultAccepted, diffReprocess, needsReprocess, type ReprocessDiff } from '@/lib/payslips/intake/reprocess';
+import { applyReprocess, defaultAccepted, diffReprocess, needsReprocess, type ReprocessDiff } from '@/lib/payslips/intake/reprocess';
 import { rereadPayslip } from '@/lib/payslips/intake/reread';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
+import { templateLabel } from '@/lib/payslips/templates';
 import { getPayslipFile } from '@/lib/services/payslipService';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
@@ -192,7 +193,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
       ? 'Ecco cosa cambia con il nuovo modello. Nulla è scritto finché non confermi.'
     : editing
       ? 'Correggi i campi: ogni modifica porta il segno «corretto a mano» e conserva il valore letto.'
-      : `Salvato con ${base.parser === 'manual' ? 'inserimento a mano' : `il modello ${base.parser}`}. Le cifre mostrate sono quelle del cedolino.${needsReprocess(base) ? ` Il modello di oggi è ${currentParserTag(base.parser)}: «Rielabora» rilegge il PDF e ti mostra le differenze.` : ''}`;
+      : `${base.parser === 'manual' ? 'Inserito a mano' : `Letto con il modello ${templateLabel(base.parser)}`}. Le cifre mostrate sono quelle del cedolino.${needsReprocess(base) ? ' Il modello di lettura è stato aggiornato: «Rielabora» rilegge il PDF e ti mostra le differenze.' : ''}`;
 
   return (
     <ResponsiveModal
