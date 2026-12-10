@@ -166,9 +166,10 @@ export function PensionOverview() {
 
   // ─── The pure layer ──────────────────────────────────────────────────────────
   const taxOf = useMemo(() => {
-    const brackets = normalizeCoastFireTaxBrackets(undefined);
+    // The same brackets as the FIRE: the law's, or the reform the reader simulates in Impostazioni › Avanzate (R3).
+    const brackets = normalizeCoastFireTaxBrackets(settings?.coastFireTaxBrackets);
     return (income: number) => calculateProgressiveTax(income, brackets);
-  }, []);
+  }, [settings?.coastFireTaxBrackets]);
 
   // Everything but the axis: «Il fondo oggi» reads THIS input, so the year pill never recomputes it.
   const offAxisInput = useMemo<Omit<PensionSummaryInput, 'taxYear'>>(

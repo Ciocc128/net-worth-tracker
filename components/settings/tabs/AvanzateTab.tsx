@@ -18,6 +18,7 @@ import { TILE_CELL_CLASS } from '@/components/ui/tile';
 import { cn } from '@/lib/utils';
 import { MonteCarloMarketTile } from '@/components/settings/MonteCarloMarketTile';
 import { MonteCarloCorrelationsTile } from '@/components/settings/MonteCarloCorrelationsTile';
+import { toTaxBracketDrafts } from '@/lib/utils/coastFireView';
 import { TaxBracketsTile } from '@/components/settings/TaxBracketsTile';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { useFireAssumptions } from '@/lib/hooks/useFireAssumptions';
@@ -59,7 +60,7 @@ export function AvanzateTab({
   effectiveGoldSubCategory,
   isDemo,
 }: AvanzateTabProps) {
-  const { market, marketOrigin, marketMigration, marketLegacyInflation, taxBrackets, correlationCorrections } = slice;
+  const { market, marketOrigin, marketMigration, marketLegacyInflation, taxBrackets, taxBracketsOverride, correlationCorrections } = slice;
   // The weights the FIRE page simulates, for the «Il portafoglio target rende» line (saved targets).
   const { assumptions: fireAssumptions } = useFireAssumptions();
   const marketAnchors = useMarketAnchors();
@@ -120,7 +121,14 @@ export function AvanzateTab({
         />
       </div>
       <div className={cn(TILE_CELL_CLASS, 'tablet:col-span-2 desktop:col-span-12')}>
-        <TaxBracketsTile brackets={taxBrackets} onChange={(next) => onChange({ taxBrackets: next })} disabled={isDemo} />
+        <TaxBracketsTile
+          brackets={taxBrackets}
+          override={taxBracketsOverride}
+          onChange={(next) => onChange({ taxBrackets: next })}
+          // «Simula una riforma» starts from the law (the draft already is it); «Torna alla legge» drops the reader's list.
+          onOverrideChange={(next) => onChange(next ? { taxBracketsOverride: true } : { taxBracketsOverride: false, taxBrackets: toTaxBracketDrafts(undefined) })}
+          disabled={isDemo}
+        />
       </div>
       <ElsewhereLine items={ELSEWHERE} />
     </SettingsTabPanel>

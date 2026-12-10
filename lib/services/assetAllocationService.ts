@@ -285,8 +285,11 @@ export async function setSettings(
       if (settings.coastFirePensions !== undefined) {
         docData.coastFirePensions = serializeCoastFirePensions(settings.coastFirePensions);
       }
-      if (settings.coastFireTaxBrackets !== undefined) {
+      // `null` = back to the law: the replace branch writes without merge, so the key is dropped from what it re-writes.
+      if (settings.coastFireTaxBrackets) {
         docData.coastFireTaxBrackets = settings.coastFireTaxBrackets;
+      } else if (settings.coastFireTaxBrackets === null) {
+        delete docData.coastFireTaxBrackets;
       }
       if (settings.includePrimaryResidenceInFIRE !== undefined) {
         docData.includePrimaryResidenceInFIRE = settings.includePrimaryResidenceInFIRE;
@@ -528,8 +531,9 @@ export async function setSettings(
       if (settings.coastFirePensions !== undefined) {
         docData.coastFirePensions = serializeCoastFirePensions(settings.coastFirePensions);
       }
+      // `null` = back to the law (R3): this branch merges, so the correction goes with an explicit deleteField().
       if (settings.coastFireTaxBrackets !== undefined) {
-        docData.coastFireTaxBrackets = settings.coastFireTaxBrackets;
+        docData.coastFireTaxBrackets = settings.coastFireTaxBrackets ?? deleteField();
       }
       if (settings.includePrimaryResidenceInFIRE !== undefined) {
         docData.includePrimaryResidenceInFIRE = settings.includePrimaryResidenceInFIRE;

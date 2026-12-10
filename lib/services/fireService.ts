@@ -10,6 +10,7 @@ import {
 import { Expense } from '@/types/expenses';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { getItalyMonth, getItalyMonthYear, getItalyYear, toDate } from '@/lib/utils/dateHelpers';
+import { resolveTaxYear, TAX_YEARS } from '@/lib/payslips/tax/params';
 import { realReturn } from '@/lib/utils/realReturn';
 import { resolveGainShare, resolveTaxMultiplier } from '@/lib/utils/withdrawalTax';
 import { buildFlowSchedule, flowsRequirementAdjustment, type DatedFlowsInput, type FlowSchedule } from '@/lib/utils/datedFlows';
@@ -196,13 +197,11 @@ interface MonthlyExpenseAggregate {
 const EXPENSE_MULTIPLIERS = [0.8, 0.9, 1.0, 1.1, 1.2] as const;
 const SAVINGS_MULTIPLIERS = [0.75, 1.0, 1.25, 1.5] as const;
 const SAVINGS_FALLBACK_VALUES = [0, 5000, 10000, 20000] as const;
-// RN8 (doc/fire-ipotesi/README.md § 23.6): the ordinary IRPEF brackets in force from tax year 2026
-// (art. 11 TUIR as amended by L. 199/2025) — 23% up to 28.000 €, 33% up to 50.000 €, 43% above.
-const DEFAULT_COAST_FIRE_TAX_BRACKETS: CoastFireTaxBracket[] = [
-  { id: 'irpef-23', upTo: 28000, rate: 23 },
-  { id: 'irpef-33', upTo: 50000, rate: 33 },
-  { id: 'irpef-43', upTo: null, rate: 43 },
-];
+// R3 (doc/buste-paga/README.md § 17, D-BU3): the default brackets ARE the law's file of the tax year
+// (`lib/payslips/tax/years/`, the one place a bracket is written with its source), never a second copy. RN8
+// (doc/fire-ipotesi/README.md § 23.6): from 2026 they are 23% up to 28.000 €, 33% up to 50.000 €, 43% above.
+const lawBracketsOf = (params: { irpefBrackets: ReadonlyArray<{ upTo: number | null; rate: number }> }): CoastFireTaxBracket[] =>
+  params.irpefBrackets.map((bracket) => ({ id: `irpef-${bracket.rate}`, upTo: bracket.upTo, rate: bracket.rate }));
 // The defaults before RN8 (the 2022 brackets). A saved list equal to them, once normalised, was never
 // touched by the user: it reads as the current defaults (D-FC7), and Firestore follows at the next save.
 const LEGACY_DEFAULT_COAST_FIRE_TAX_BRACKETS: ReadonlyArray<Pick<CoastFireTaxBracket, 'upTo' | 'rate'>> = [
@@ -289,8 +288,29 @@ function formatSavingsColumnLabel(amount: number): string {
   return `€${Math.round(amount)}`;
 }
 
-export function getDefaultCoastFireTaxBrackets(): CoastFireTaxBracket[] {
-  return DEFAULT_COAST_FIRE_TAX_BRACKETS.map((bracket) => ({ ...bracket }));
+/** The law's brackets of `year` (default: today's Italian tax year; the latest file stands in when the year has none). */
+export function getDefaultCoastFireTaxBrackets(year: number = getItalyYear()): CoastFireTaxBracket[] {
+  return lawBracketsOf(resolveTaxYear(year).params);
+}
+
+const sameBrackets = (
+  left: ReadonlyArray<{ upTo: number | null; rate: number }>,
+  right: ReadonlyArray<{ upTo: number | null; rate: number }>
+): boolean =>
+  left.length === right.length && left.every((bracket, index) => bracket.upTo === right[index].upTo && bracket.rate === right[index].rate);
+
+/**
+ * Whether a normalised list is the law's own — of ANY tax year with a file, or the pre-RN8 defaults — and so no
+ * correction at all (R3, D-BU3). A copy of last year's law saved by an old «Salva» must not freeze the FIRE on it
+ * when the new year's file arrives: only a list that differs from every law is a simulated reform.
+ */
+export function isLawCoastFireTaxBrackets(brackets: ReadonlyArray<{ upTo: number | null; rate: number }>): boolean {
+  return sameBrackets(brackets, LEGACY_DEFAULT_COAST_FIRE_TAX_BRACKETS) || TAX_YEARS.some((params) => sameBrackets(brackets, params.irpefBrackets));
+}
+
+/** Whether a SAVED list is a correction (a reform the reader simulates) and not the law as written. */
+export function isCoastFireTaxBracketsOverride(brackets?: CoastFireTaxBracket[]): boolean {
+  return Array.isArray(brackets) && brackets.length > 0 && !isLawCoastFireTaxBrackets(normalizeCoastFireTaxBrackets(brackets));
 }
 
 export function normalizeCoastFireTaxBrackets(
@@ -342,7 +362,7 @@ export function normalizeCoastFireTaxBrackets(
   const topRate =
     openEnded[openEnded.length - 1]?.rate ??
     normalized[normalized.length - 1]?.rate ??
-    DEFAULT_COAST_FIRE_TAX_BRACKETS[DEFAULT_COAST_FIRE_TAX_BRACKETS.length - 1].rate;
+    getDefaultCoastFireTaxBrackets().at(-1)!.rate;
 
   normalized.push({
     id: openEnded[openEnded.length - 1]?.id || 'coast-fire-tax-top',
@@ -350,13 +370,7 @@ export function normalizeCoastFireTaxBrackets(
     rate: topRate,
   });
 
-  const isLegacyDefault =
-    normalized.length === LEGACY_DEFAULT_COAST_FIRE_TAX_BRACKETS.length &&
-    normalized.every((bracket, index) => {
-      const legacy = LEGACY_DEFAULT_COAST_FIRE_TAX_BRACKETS[index];
-      return bracket.upTo === legacy.upTo && bracket.rate === legacy.rate;
-    });
-  if (isLegacyDefault) return getDefaultCoastFireTaxBrackets();
+  if (isLawCoastFireTaxBrackets(normalized)) return getDefaultCoastFireTaxBrackets();
 
   return normalized;
 }
@@ -1386,7 +1400,7 @@ export function calculateFireBridgeNumber(inputs: FireBridgeInputs): FireBridgeR
     inputs.realReturn,
     0,
     [],
-    DEFAULT_COAST_FIRE_TAX_BRACKETS,
+    getDefaultCoastFireTaxBrackets(),
     FIRE_BRIDGE_REFERENCE_DATE,
     [{ yearsFromRetirement: yearsToUnlock, amount: pensionValueAtUnlock }]
   );
@@ -1790,7 +1804,7 @@ export function resolveFireRequirement(input: FireRequirementInput): FireRequire
     discountRate,
     input.scenario.inflationRate,
     pensionsConsidered ? pensions : [],
-    input.honest ? normalizeCoastFireTaxBrackets(input.honest.taxBrackets) : DEFAULT_COAST_FIRE_TAX_BRACKETS,
+    input.honest ? normalizeCoastFireTaxBrackets(input.honest.taxBrackets) : getDefaultCoastFireTaxBrackets(),
     dateAtYear,
     inflows,
     taxMultiplier
