@@ -1851,3 +1851,59 @@ Un thread, un branch dal `main` del fork, una PR in bozza; la guida `doc/guide/b
 «Esito PA1» qui sotto.
 
 **Esito PA1 (10/12/2026).** Guida: `doc/guide/buste-paga.md` § BP7 (Segni), § BP11 e `doc/guide/cashflow-analisi.md` (il primitivo). Fatto: P1 il blocco del cedolino (`EquityPlanPanel` riceve `planCost` da `buildPlanCost`, `lib/payslips/summary/planCost.ts`; via «Azioni tenute»), P2 i rami (`grossFlow.ts`: Netto in busta + Imposte del piano nella fonte Lordo, Contanti dal Sell to Cover + Resta nel piano nel piano, `GrossFlow.salaryNet` per il netto dello stipendio che resta 16.333,51), P3 `breakdownSettlement` (`planBracketTax`; piano = IRPEF in più − trattenuta, detrazioni sul reddito con il piano), P4 `EquityPlanCents` (`cashBalance`, `remaining`, soglia dell'eccesso = l'assegnato), P5 il primitivo `components/ui/charts/thin-sankey.tsx` con Analisi sopra (`CashflowSankeyChart` thin lo chiama; la variante classic è intatta) e `GrossFlowTile` (grafico pigro da 608 px, barra e righe con i centesimi sotto, nomi dei fondi accorciati nel grafico). Criteri provati: PA-K1, K2, K3, K4, K5, K7 in Vitest (`payslipEquityPlan`, `payslipSummaries`, `payslipTax` E10 riscritto con il riferimento a mano 660,00 − 1.000,00 = −340,00, `payslipGrossFlowTile`), K5/K6 e il Flusso di Analisi in e2e nel cloud (`buste-paga*`, `analisi`, `bundle.lazy` verdi; il Chromium del cloud non raggruppa le migliaia, i regex lo tollerano). Scostamenti dalla specifica, per l'obiezione di Giorgio sulla PR: (1) le tre righe di stima del blocco leggono l'anno intero (R, T e le imposte di tutti i cedolini del piano dell'anno), il rimborso è quello dell'anno (questo cedolino come digitato + gli altri); (2) «Coperto dal rimborso» compare solo con un rimborso digitato; (3) il «valore netto del piano» fra i Benefit resta assegnato − imposte (cifre invariate: 3.000,00); (4) il colore dei nastri dei benefit non ha più l'opacità 0,6 propria (un solo valore per tutti i nastri, come in Analisi); (5) la quota dei rami di Rimborso e Benefit è ora sul totale della loro fonte (prima null). **Giro Mac**: `perf:build`/`perf:budget` di `/dashboard/buste-paga` (nivo pigro: il chunk iniziale non deve crescere) e `/dashboard/cashflow`; `mobile:budget` delle buste paga; giudizio visivo a 1440 e 390 del grafico accanto al Flusso di Analisi (etichette, ordine dei rami, colori, il piano sulla stessa altezza) e del blocco nel dettaglio; K8 (cifre reali di luglio nella suite privata `.private/`); i regex dell'e2e con le migliaia sul Mac.
+
+## 19. Aggiornamento automatico delle addizionali comunali (11/12/2026): BP16
+
+> **Stato**: D-BP39 (C1 + K1 + V1) è del 09/12/2026; D-BP40 sotto è la scelta dei mesi, presa su richiesta di Giorgio
+> («una o due volte l'anno, non ogni mese») con i dati del MEF letti il 10/12/2026 dal browser del Mac.
+
+### 19.1 Che cosa fa
+
+Una GitHub Action (`.github/workflows/surtaxes-update.yml`) lancia `npm run surtaxes:update`
+(`scripts/surtaxes/updateFromMef.mts`): scarica gli elenchi del MEF dell'anno di ogni file del dataset e dell'anno prima
+(`…/nuova_addcomirpef/download/download.php?anno=N`, il file «Elenco del N» della pagina «Elenchi generali»), confronta i
+**cinque comuni già nel file** e, se un'aliquota, una soglia, l'anno dell'atto o lo stato cambia, riscrive solo quei blocchi
+di `lib/payslips/tax/surtaxes/{anno}.ts` e apre una **PR** (mai un commit su `main`). Le regioni non si toccano (D-BP39: 21
+siti diversi, nessun elenco leggibile da una macchina) e le note scritte a mano restano.
+
+Il formato: `;` come separatore, Windows-1252, virgola decimale (`,8` = 0,8), fino a 12 coppie `ALIQUOTA_k`/`FASCIA_k`, le
+fasce in testo libero. `lib/payslips/tax/surtaxes/mefCsv.ts` le legge con una grammatica chiusa (aliquota unica, esenzione
+«fino a euro X», scaglione «fino a», «da … fino a», «oltre») e **solleva un errore su una frase che non conosce**; unisce le
+fasce adiacenti alla stessa aliquota. `mefUpdate.ts` (puro) decide: riga con aliquote nell'elenco dell'anno Y → `verified`,
+`dataYear` Y; riga a `0*` con aliquote nell'anno Y−1 → `presumed`, `dataYear` Y−1; nessuna delle due → la riga resta e un
+avviso lo dice. Una riga uguale a quella nel file non produce nessuna riga di diff (un test lo prova byte per byte con il
+disegno del file).
+
+### 19.2 Decisioni
+
+| ID | Proposta | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BP40 | **Due giri l'anno: il 22 dicembre e il 10 aprile**, più il lancio a mano (`workflow_dispatch`) | Mensile (D-BP39 come scritta); uno solo a gennaio; uno a novembre | Il MEF dice che dopo il 20 dicembre le delibere mancanti sono riempite d'ufficio con l'aliquota dell'anno prima: il 22 dicembre l'elenco dell'anno che chiude è definitivo (nell'elenco 2025, 2.773 righe su 6.989 portano la pubblicazione del 20/12/2025). Gennaio–marzo porta più della metà delle delibere pubblicate dell'anno (nell'elenco 2026: 2.223 su 4.161 entro marzo, 1.321 solo a gennaio), ottobre il secondo picco (622): il 10 aprile cattura i comuni che cambiano all'inizio dell'anno, e un cambio di ottobre arriva al 22 dicembre. Un giro in più non cattura nulla di nuovo |
+| D-BP41 | **Una riga con aliquote nell'elenco dell'anno è `verified`, anche se è la conferma d'ufficio del MEF** | `presumed` finché il comune non ha una delibera dell'anno | Dopo il 20 dicembre l'aliquota riportata dal MEF è quella applicabile per legge: dirla «presunta» sarebbe sbagliato. Resta `presumed` solo la riga che prende l'aliquota dell'anno prima perché l'anno è ancora a `0*` |
+| D-BP42 | **Un anno nuovo del MEF con aliquote e nessun file qui apre una issue**, non un file nuovo | Generare `{anno+1}.ts` copiando le regioni | Le regioni del nuovo anno si verificano a mano; copiarle direbbe «verificato» di un dato non riletto. L'app intanto usa il file precedente e lo dice (`surtaxDatasetFor`) |
+| D-BP43 | **La PR si apre col `GITHUB_TOKEN` e i controlli girano nel job** (tipi e le suite delle addizionali); il loro esito va nel corpo della PR | Un token personale per far partire la CI da sola | GitHub non avvia la CI sulle PR aperte dal `GITHUB_TOKEN`; un token personale in un repository pubblico è un segreto in più da custodire. La CI completa parte chiudendo e riaprendo la PR |
+
+### 19.3 Criteri di accettazione
+
+- **K1** (§ 19.1): sulle righe vere del MEF del 10/12/2026 (Bari, Milano, Roma, Torino a `0*` nel 2026 con le aliquote 2025;
+  Padova con la delibera 91 del 20/10/2025) il job non propone nessuna modifica, esce 0 e non apre una PR.
+- **K2**: se l'elenco 2026 dà a Bari la riga della conferma d'ufficio (delibera n. 42 del 31/07/2012, 0,8% con esenzione fino
+  a 15.000, pubblicata il 20/12/2026), la proposta cambia in Bari solo `dataYear` 2025 → 2026, `status` `presumed` →
+  `verified`, `collectedOn` e `updatedOn` del file; le altre righe e le note restano com'erano.
+- **K3**: una frase di fascia che la grammatica non conosce lascia la riga com'è, scrive un avviso e fa uscire il job con 2
+  (una issue, una sola aperta alla volta). Un'intestazione diversa o meno di 5.000 righe è un errore (uscita 1, il job
+  fallisce e GitHub lo scrive a Giorgio).
+- **K4**: l'elenco dell'anno dopo, quando c'è solo l'intestazione (come oggi per il 2027), non è un avviso.
+
+### 19.4 Una volta sola, da Giorgio
+
+In GitHub, Settings › Actions › General › Workflow permissions: «Read and write permissions» e **«Allow GitHub Actions to
+create and approve pull requests»** (`https://github.com/Ciocc128/net-worth-tracker/settings/actions`). Poi, per provare
+che il MEF risponde ai server di GitHub (il cloud di Claude non lo raggiunge, i server di GitHub non sono stati provati):
+Actions › «Addizionali, aggiorna dal MEF» › Run workflow. Oggi deve finire verde, senza PR e con «Nessuna aliquota … è cambiata».
+
+### 19.5 Step
+
+| Step | Contenuto | File principali | Dipende da |
+| --- | --- | --- | --- |
+| **BP16** | Il lettore, il piano, lo script, il workflow, i test K1–K4, la guida | `lib/payslips/tax/surtaxes/{mefCsv,mefUpdate}.ts`, `scripts/surtaxes/updateFromMef.mts`, `.github/workflows/surtaxes-update.yml`, `__tests__/payslipSurtaxesMef.test.ts` | BP14, D-BP39 |
