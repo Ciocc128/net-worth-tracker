@@ -18,7 +18,8 @@ import { resolveYearParams } from '@/lib/payslips/summary/fiscalYear';
 import { useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
 import { manualRatesOf, presetCodeOf, resolveResidence, surtaxPresets } from '@/lib/payslips/tax/surtaxes';
 import { describeRegionalRates, describeMunicipalRates, isoToItalian } from '@/lib/payslips/summary/surtaxText';
-import type { ManualResidence, PayslipCategoryId, PayslipSettings, ResidenceYear, TaxBracket } from '@/types/payslip';
+import { expectedLineLabel, parseExpectedInput } from '@/lib/payslips/expectedLines';
+import type { ExpectedLine, ManualResidence, PayslipCategoryId, PayslipSettings, ResidenceYear, TaxBracket } from '@/types/payslip';
 
 const SOURCE_LABELS: Record<string, string> = {
   irpefBrackets: 'Scaglioni IRPEF',
@@ -159,6 +160,31 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
     const codeMappings = { ...(settings?.codeMappings ?? {}) };
     codeMappings[employerId] = forEmployer;
     await update.mutateAsync({ codeMappings });
+  };
+
+  const expected = employerId ? (settings?.expectedLines?.[employerId] ?? []) : [];
+  const [newCode, setNewCode] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newMonths, setNewMonths] = useState('');
+  const [expectedError, setExpectedError] = useState<string | null>(null);
+
+  const saveExpected = async (next: ExpectedLine[]) => {
+    if (!employerId) return;
+    const expectedLines = { ...(settings?.expectedLines ?? {}), [employerId]: next };
+    await update.mutateAsync({ expectedLines });
+  };
+
+  const addExpected = async () => {
+    const parsed = parseExpectedInput(newCode, newDescription, newMonths);
+    if (!parsed.value) {
+      setExpectedError(parsed.error ?? 'Controlla i campi.');
+      return;
+    }
+    setExpectedError(null);
+    await saveExpected([...expected, parsed.value]);
+    setNewCode('');
+    setNewDescription('');
+    setNewMonths('');
   };
 
   const sources = Object.entries(params.sources);
@@ -359,6 +385,51 @@ export function PayslipParameters({ uid, year, settings, employerId, isDemo, foc
             ))}
           </ul>
         )}
+      </section>
+      <section aria-label="Voci attese" data-testid="payslip-expected-lines">
+        <h4 className="mb-1 text-[13px] font-semibold">Voci attese</h4>
+        <p className="mb-2 text-muted-foreground">
+          Una voce che ti aspetti in ogni cedolino (o solo in certi mesi): se manca, la scheda Cedolini lo segnala. Indica il codice, un pezzo della descrizione, o entrambi.
+        </p>
+        {expected.length > 0 && (
+          <ul className="m-0 mb-2 list-none space-y-1 p-0">
+            {expected.map((e, i) => (
+              <li key={`${e.code ?? ''}|${e.description ?? ''}|${i}`} className="flex items-center justify-between gap-3 border-b border-border py-1 last:border-b-0">
+                <span>
+                  {expectedLineLabel(e)}
+                  <span className="ml-2 text-muted-foreground">{e.months && e.months.length > 0 ? `solo nei mesi ${e.months.join(', ')}` : 'ogni mese'}</span>
+                </span>
+                <Button type="button" variant="ghost" size="sm" disabled={isDemo || update.isPending} onClick={() => void saveExpected(expected.filter((_, k) => k !== i))} aria-label={`Togli la voce attesa ${expectedLineLabel(e)}`}>
+                  Togli
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <div>
+            <Label htmlFor="expected-code">Codice</Label>
+            <Input id="expected-code" value={newCode} onChange={(e) => setNewCode(e.target.value)} placeholder="0RLM" disabled={isDemo} />
+          </div>
+          <div>
+            <Label htmlFor="expected-description">Descrizione contiene</Label>
+            <Input id="expected-description" value={newDescription} onChange={(e) => setNewDescription(e.target.value)} placeholder="festività" disabled={isDemo} />
+          </div>
+          <div>
+            <Label htmlFor="expected-months">Mesi (vuoto = ogni mese)</Label>
+            <Input id="expected-months" value={newMonths} onChange={(e) => setNewMonths(e.target.value)} placeholder="3, 7" inputMode="numeric" disabled={isDemo} />
+          </div>
+        </div>
+        <div className="mt-2 flex items-center gap-3">
+          <Button type="button" variant="outline" size="sm" disabled={isDemo || update.isPending || !employerId} onClick={() => void addExpected()}>
+            Aggiungi voce attesa
+          </Button>
+          {expectedError && (
+            <span role="alert" className="text-destructive">
+              {expectedError}
+            </span>
+          )}
+        </div>
       </section>
     </div>
   );

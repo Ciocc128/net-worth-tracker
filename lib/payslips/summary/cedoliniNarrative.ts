@@ -4,7 +4,8 @@
  */
 import type { NetShare } from './netShare';
 import type { PageVerdictModel } from '@/lib/utils/narrative';
-import type { Payslip } from '@/types/payslip';
+import type { Payslip, PayslipSettings } from '@/types/payslip';
+import { findMissingExpected } from '../expectedLines';
 import { PAYSLIP_CATEGORIES } from '../categories';
 import { eur, MONTH_NAMES, periodLabel } from '../payslipNarrative';
 import type { ExplodedRow, ExplodedTotals } from './exploded';
@@ -67,8 +68,8 @@ export interface PayslipNotice {
 
 const listIt = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`);
 
-/** The notices of RF-27 that BP6 can say: a missing month, an incapacity, a failed check, a line without a category. */
-export function buildPayslipNotices(payslips: readonly Payslip[]): PayslipNotice[] {
+/** The notices of RF-27: a missing month, an incapacity, a failed check, a line without a category, an expected line that is absent. */
+export function buildPayslipNotices(payslips: readonly Payslip[], expectedLines?: PayslipSettings['expectedLines']): PayslipNotice[] {
   const notices: PayslipNotice[] = [];
 
   const byEmployerYear = new Map<string, Payslip[]>();
@@ -108,6 +109,13 @@ export function buildPayslipNotices(payslips: readonly Payslip[]): PayslipNotice
         text: `${cap}: ${unclassified.length === 1 ? 'la voce' : 'le voci'} ${listIt([...new Set(unclassified)])} ${unclassified.length === 1 ? 'non è classificata' : 'non sono classificate'}. Apri il cedolino per scegliere ${unclassified.length === 1 ? 'la categoria' : 'le categorie'}.`,
       });
     }
+  }
+  // D-BP38: a line the user expects and the payslip lacks (only the years shown: the caller passes those payslips).
+  const years = new Set(payslips.map((p) => Number(p.period.slice(0, 4))));
+  for (const m of findMissingExpected(payslips, expectedLines)) {
+    if (!years.has(m.year)) continue;
+    const names = m.months.map((n) => MONTH_NAMES[n - 1]);
+    notices.push({ id: `expected:${m.id}`, text: `Voce attesa assente: «${m.label}» manca ${names.length === 1 ? 'nel cedolino di' : 'nei cedolini di'} ${listIt(names)}.` });
   }
   return notices;
 }
