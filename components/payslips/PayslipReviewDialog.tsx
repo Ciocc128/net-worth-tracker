@@ -36,6 +36,8 @@ import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/paysli
 import { EMPTY_MANUAL_VALUES, ManualPayslipFields, toManualForm, type ManualValues } from './ManualPayslipFields';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
 import { PdfPagePreview } from './PdfPagePreview';
+import { SettlementYearChoice, type SettlementChoice } from './SettlementYearChoice';
+import { proposeSettlementYear } from '@/lib/payslips/tax/settlement';
 
 export type ReviewInput = PreparedUpload | { mode: 'blank'; fileName?: undefined; bytes?: undefined; hash?: undefined; reason?: undefined; period?: undefined };
 
@@ -71,6 +73,8 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const [classified, setClassified] = useState<Record<string, PayslipCategoryId>>({});
   const [values, setValues] = useState<ManualValues>(() => ({ ...EMPTY_MANUAL_VALUES, employerName: settings?.employers?.[0]?.name ?? '' }));
   const [choice, setChoice] = useState<DuplicateChoice | null>(null);
+  // § 20.4 R1: the proposed year of the row C starts chosen; only a confirmed «Del {N}» is written.
+  const [settlementChoice, setSettlementChoice] = useState<SettlementChoice>('previous');
   const [selected, setSelected] = useState<string | null>(null);
   const [pane, setPane] = useState<'campi' | 'pdf'>('campi');
   const [phase, setPhase] = useState<'idle' | 'saving'>('idle');
@@ -96,6 +100,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const checks = useMemo(() => (current ? recomputeChecks(current, previous, manual) : []), [current, previous, manual]);
   const samePeriod = current ? saved.filter((p) => p.employerId === employer.id && p.period === current.period) : [];
   const dup = resolveDuplicate(samePeriod, choice);
+  const settlementProposal = current ? proposeSettlementYear({ period: current.period, fiscal: current.fiscal, employerId: employer.id }, saved) : null;
   const hasError = checks.some((c) => !c.ok && c.severity === 'error');
   const tooBig = bytes !== undefined && bytes.byteLength > MAX_PAYSLIP_FILE_BYTES;
 
@@ -126,7 +131,8 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     setPhase('saving');
     setError(null);
     await guarded(async () => {
-      const toSave: PayslipDraft = { ...current, sequence: dup.sequence };
+      const settlementYear = settlementProposal !== null && settlementChoice === 'previous' ? settlementProposal : undefined;
+      const toSave: PayslipDraft = { ...current, sequence: dup.sequence, settlementYear };
       if (dup.replaceId) await deleteMutation.mutateAsync(dup.replaceId);
       const upload = bytes && prepared.hash && !tooBig ? { bytes, hash: prepared.hash } : undefined;
       await saveMutation.mutateAsync({
@@ -171,6 +177,9 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
             ))}
           </div>
         </section>
+      )}
+      {settlementProposal !== null && current && (
+        <SettlementYearChoice year={settlementProposal} settlement={current.fiscal.C?.netTax ?? 0} value={settlementChoice} onChange={setSettlementChoice} />
       )}
       {tooBig && <p className="mb-3 rounded-lg bg-muted p-3 text-[12px]">Il PDF supera i 900 KB: salvo il cedolino senza il PDF.</p>}
       {manual ? (

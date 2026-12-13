@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CLOSING_EMPLOYER,
   closingSlip,
-  decemberD,
   decemberG,
   januaryG,
   januaryToNovember,

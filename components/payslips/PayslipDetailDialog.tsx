@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
-import { useDeletePayslip, useUpdatePayslip, useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
+import { useDeletePayslip, useSetSettlementYear, useUpdatePayslip, useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
 import { applyFieldEdit, classifyCode, findPrevious, recomputeChecks } from '@/lib/payslips/intake/review';
@@ -25,6 +25,8 @@ import { guarded } from '@/lib/utils/guarded';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
 import { PayslipReprocessPanel } from './PayslipReprocessPanel';
 import { EquityPlanPanel } from './EquityPlanPanel';
+import { SettlementYearChoice, type SettlementChoice } from './SettlementYearChoice';
+import { carriesPriorSettlement, proposeSettlementYear } from '@/lib/payslips/tax/settlement';
 import { hasEquityPlan, offPayslipCents } from '@/lib/payslips/summary/equityPlan';
 import { buildPlanCost } from '@/lib/payslips/summary/planCost';
 import type { OffPayslipEntry } from '@/types/payslip';
@@ -62,6 +64,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   const settingsMutation = useUpdatePayslipSettings(uid);
   const updateMutation = useUpdatePayslip(uid);
   const deleteMutation = useDeletePayslip(uid);
+  const settlementMutation = useSetSettlementYear(uid);
 
   const editing = edited !== null;
   const shown = edited ?? base;
@@ -72,6 +75,8 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
     () => (base ? saved.filter((p) => p.period.startsWith(base.period.slice(0, 4)) && p.id !== base.id).reduce((s, p) => s + offPayslipCents(p), 0) : 0),
     [saved, base],
   );
+  // § 20.4 R1: the year of the row C, shown when it is proposed or already confirmed.
+  const settlementProposal = useMemo(() => (base ? proposeSettlementYear(base, saved) : null), [base, saved]);
   const checks = useMemo(() => (edited ? recomputeChecks(edited, previous, edited.parser === 'manual') : (base?.checks ?? [])), [edited, previous, base]);
 
   if (!base) return null;
@@ -183,6 +188,18 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
     });
   };
 
+  const saveSettlementYear = async (next: SettlementChoice) => {
+    setError(null);
+    const year = Number(base.period.slice(0, 4)) - 1;
+    await guarded(async () => {
+      await settlementMutation.mutateAsync({ id: base.id, year: next === 'previous' ? year : null });
+      toast.success(next === 'previous' ? `Conguaglio contato nel ${year}` : `Conguaglio contato nel ${year + 1}`);
+    }, (e) => {
+      console.error('Error saving settlement year:', e);
+      setError(describeWriteError(e));
+    });
+  };
+
   const remove = async () => {
     await guarded(async () => {
       await deleteMutation.mutateAsync(base.id);
@@ -257,6 +274,16 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
             <Chip key={p.id} label={`Cedolino ${p.sequence}`} active={i === index} onClick={() => { setIndex(i); setEdited(null); }} />
           ))}
         </div>
+      )}
+      {!editing && !reprocess && (settlementProposal !== null || carriesPriorSettlement(base)) && (
+        <SettlementYearChoice
+          year={Number(base.period.slice(0, 4)) - 1}
+          settlement={base.fiscal.C?.netTax ?? 0}
+          value={carriesPriorSettlement(base) ? 'previous' : 'own'}
+          onChange={saveSettlementYear}
+          disabled={isDemo || settlementMutation.isPending}
+          note={!carriesPriorSettlement(base) ? `Ora conta nel ${base.period.slice(0, 4)}: ti propongo il ${Number(base.period.slice(0, 4)) - 1}.` : undefined}
+        />
       )}
       {reprocess ? (
         <PayslipReprocessPanel

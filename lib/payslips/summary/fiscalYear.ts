@@ -278,18 +278,10 @@ export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
   const { estimate, causes, comparison, year } = model;
   if (comparison) return describeActualSettlement(comparison, year);
   if (!estimate) {
-    const actual = comparison?.actual;
     return {
       headline: `Il cedolino di dicembre ${year} c’è già.`,
       tone: 'neutral',
-      sentence: [
-        {
-          text:
-            actual === undefined
-              ? 'Non resta niente da stimare per quest’anno.'
-              : `A dicembre ${actual < 0 ? 'ti hanno rimborsato' : 'ti hanno trattenuto'} ${eur(Math.abs(actual))} fra IRPEF e conguaglio.`,
-        },
-      ],
+      sentence: [{ text: 'Non resta niente da stimare per quest’anno.' }],
     };
   }
   const saldo = estimate.december;

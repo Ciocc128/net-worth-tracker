@@ -24,6 +24,8 @@ import {
   describeIncomeBridge,
   describeIncomeScarto,
   describeJump,
+  describeLaterPeriods,
+  FISCAL_TILE_TARGETS,
   describeSurtaxPlan,
   incomeThresholdLabels,
   describeSettlementAccount,
@@ -134,7 +136,7 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
 
   // A cell of the strip opens a row, or scrolls to THE tile (the Conguaglio, never a closed row).
   const openFromStrip = (id: string) => {
-    if (id !== FISCAL_STRIP_SECTIONS.settlement && id !== FISCAL_STRIP_SECTIONS.decemberNet) return sections.reveal(id);
+    if (!FISCAL_TILE_TARGETS.includes(id)) return sections.reveal(id);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   };
@@ -149,7 +151,7 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
   return (
     <div className="space-y-4">
       <div className="pt-1">
-        <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [FISCAL_STRIP_SECTIONS.settlement]: 'il conguaglio', [FISCAL_STRIP_SECTIONS.decemberNet]: 'il netto di dicembre' }} />} />
+        <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [FISCAL_STRIP_SECTIONS.settlement]: 'il conguaglio', [FISCAL_STRIP_SECTIONS.decemberNet]: 'il netto di dicembre', [FISCAL_STRIP_SECTIONS.gap]: 'lo scarto' }} />} />
       </div>
 
       {notices.length > 0 && (
@@ -221,8 +223,12 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
   const maxAbs = Math.max(...causes.map((c) => Math.abs(c.favour)), Math.abs(estimate.december), 1);
   const favourSaldo = -estimate.december;
   const sentences = describeSettlementAccount(model);
+  // CH1 (§ 20.4 R3, R11): with December in hand the tile is «stima e reale»: the causes and the saldo as estimated in November,
+  // then what was withheld (a later row C confirmed as this year's included) and the gap, from the person's side.
+  const real = comparison ? -comparison.actual : null;
+  const gap = comparison ? -comparison.difference : null;
   return (
-    <Tile eyebrow="Conguaglio di dicembre" aside={<Stima />} className="w-full">
+    <Tile eyebrow={comparison ? 'Conguaglio: stima e reale' : 'Conguaglio di dicembre'} aside={comparison ? undefined : <Stima />} className="w-full">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 text-[11.5px] text-muted-foreground max-md:hidden">
         <span />
         <span className="grid w-[260px] grid-cols-2">
@@ -234,24 +240,46 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
         {causes.map((c) => (
           <CauseRow key={c.id} cause={c} maxAbs={maxAbs} />
         ))}
-        <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2 text-[16px] font-semibold" data-testid="settlement-saldo">
-          <span>Saldo di dicembre</span>
+        <li
+          className={cn('flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2', comparison ? 'text-[14px]' : 'text-[16px] font-semibold')}
+          data-testid="settlement-saldo"
+        >
+          <span>
+            {comparison ? 'Saldo stimato a novembre' : 'Saldo di dicembre'}
+            {comparison && <Stima />}
+          </span>
           <span className={cn('tabular-nums', favourSaldo > 0 && 'text-positive')}>
             <span className="border-b border-dashed border-muted-foreground">{formatFavour(favourSaldo)}</span>
           </span>
         </li>
+        {comparison && real !== null && gap !== null && (
+          <>
+            <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-border py-2 text-[16px] font-semibold" data-testid="settlement-real">
+              <span>
+                Saldo reale
+                <span className="block text-[12px] font-normal text-muted-foreground">
+                  {comparison.laterPeriods.length > 0 ? `dicembre e ${describeLaterPeriods(comparison.laterPeriods)}` : 'dal cedolino di dicembre'}
+                </span>
+              </span>
+              <span className={cn('tabular-nums', real > 0 && 'text-positive')}>{formatFavour(real)}</span>
+            </li>
+            <li id={FISCAL_STRIP_SECTIONS.gap} className="flex min-h-[44px] scroll-mt-24 items-center justify-between gap-3 border-t border-border py-2 text-[14px]" data-testid="settlement-gap">
+              <span>Scarto sulla stima</span>
+              <span className={cn('tabular-nums', gap > 0 && 'text-positive')}>{formatFavour(gap)}</span>
+            </li>
+          </>
+        )}
       </ul>
-      <p className="mb-2 mt-2 text-[12px] text-muted-foreground">Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.</p>
+      <p className="mb-2 mt-2 text-[12px] text-muted-foreground">
+        {comparison
+          ? 'Le righe sommano al saldo stimato con i cedolini fino a novembre, IRPEF ordinaria di dicembre compresa; il saldo reale si legge dai cedolini.'
+          : 'Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.'}
+      </p>
       {sentences && (
         <div className="space-y-1 text-[13.5px]" data-testid="settlement-account">
           <p className="m-0">{sentences.account}</p>
-          <p id={FISCAL_STRIP_SECTIONS.decemberNet} className="m-0 scroll-mt-24">{sentences.december}</p>
+          {!comparison && <p id={FISCAL_STRIP_SECTIONS.decemberNet} className="m-0 scroll-mt-24">{sentences.december}</p>}
         </div>
-      )}
-      {comparison && (
-        <p className="mt-2 rounded-xl border border-border px-3 py-2 text-[13px]" data-testid="settlement-comparison">
-          Stima contro reale: avevo stimato {formatFavour(-comparison.estimate)}, a dicembre è stato {formatFavour(-comparison.actual)} (differenza {eur(Math.abs(comparison.difference))}).
-        </p>
       )}
       <SourcesNote
         model={model}
@@ -263,6 +291,12 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
               L’IRPEF dovuta sull’anno è {eur(estimate.due.grossTax)} (IRPEF lorda) − {eur(estimate.due.employment)} (detrazione per lavoro dipendente) − {eur(estimate.due.further)} (ulteriore detrazione) = {eur(estimate.due.net)}.
             </span>
             <span>Dalla dovuta si toglie quanto hai già sostenuto fino all’ultimo cedolino, ulteriore detrazione pagata compresa. A dicembre si aggiunge l’IRPEF ordinaria del mese.</span>
+            {comparison && (
+              <span>
+                Il saldo reale è l’IRPEF netta della riga M di dicembre più il conguaglio della riga C, meno l’ulteriore detrazione pagata a dicembre
+                {comparison.laterPeriods.length > 0 ? `, più il conguaglio di ${describeLaterPeriods(comparison.laterPeriods)} che hai indicato come del ${model.year}` : ''}.
+              </span>
+            )}
           </>
         }
       />

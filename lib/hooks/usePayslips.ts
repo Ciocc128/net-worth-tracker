@@ -14,6 +14,7 @@ import {
   getPayslipSettings,
   listPayslips,
   savePayslip,
+  setPayslipSettlementYear,
   updatePayslip,
   updatePayslipSettings,
   type NewEmployer,
@@ -59,6 +60,15 @@ export function useUpdatePayslip(uid: string) {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Partial<Omit<Payslip, 'id' | 'userId' | 'createdAt' | 'updatedAt'>> }) =>
       updatePayslip(id, patch),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
+  });
+}
+
+/** § 20.4 R1: confirm (or take away) the year of a payslip's row C. */
+export function useSetSettlementYear(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, year }: { id: string; year: number | null }) => setPayslipSettlementYear(id, year),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
   });
 }
