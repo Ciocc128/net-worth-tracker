@@ -62,6 +62,8 @@ holds it): how it was learned is `git log`'s.
   default (the rule above). Every new `Intl.NumberFormat('it-IT', …)` / `toLocaleString('it-IT', …)` passes
   `useGrouping: 'always'`; the shared formatters in `lib/utils/formatters.ts` already do. A tile cell wider than
   `WIDE_CELL_CHARS` drops its cents (`1.232,56 €` → `1.233 €`, `verdictStrip.ts`): check the narrow tiles at 390.
+  Since 2026-12-14 the cut is per STRIP, not per cell (`uniformStripFigures`): all the currency cells of a strip print cents or none,
+  and the cells align their figures on the bottom line (label on top) when a label takes two lines.
 - **Italian `Intl` breaks naive matching**: the `€` carries a non-breaking space — anchor as `/^821,01[\s ]*€$/`, never concatenate `amount + ' €'`. **And in the DOM
   the space is gone** (2026-10-10, owner): `NarrativeSegments` draws a figure's unit («€», «pt», «pp») as its own span at
   `ml-[0.2em]` (`splitFigureUnit`, `components/ui/narrative-text.tsx`; the span carries `data-figure-unit`, which is how

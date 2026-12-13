@@ -17,7 +17,7 @@ import { hasMarketPrice } from '@/lib/utils/assetPricing';
 import { getItalyMonthYear, toDate } from '@/lib/utils/dateHelpers';
 import { getNextCouponDate, hasCouponPayments } from '@/lib/utils/couponUtils';
 import { narrativeToText, type Narrative, type PageVerdictModel } from '@/lib/utils/narrative';
-import { formatStripFigure, type StripFigure } from '@/lib/utils/verdictStrip';
+import { formatStripFigure, uniformStripFigures, type StripFigure } from '@/lib/utils/verdictStrip';
 import { cachedFormatCurrencyEUR, formatPercentageIt, formatSignedEuro, formatSignedPercentIt, printedSign, withTypographicMinus } from '@/lib/utils/formatters';
 import { describeLeadingClass } from '@/lib/utils/overviewNarrative';
 import { describeOwnershipAnswer, pluralArticleFor, shortMonthYear } from '@/lib/utils/patrimonioNarrative';
@@ -422,7 +422,7 @@ export function describePatrimonioClosedAnswers(input: PatrimonioClosedAnswersIn
       : [{ text: 'sui conti ' }, { text: withTypographicMinus(cash.total, cachedFormatCurrencyEUR(Math.abs(cash.total))), mono: true }];
 
   const leadingClass = describeLeadingClass(input.classes);
-  const stripTexts = new Set(input.strip.map((cell) => formatStripFigure(cell)?.text).filter(Boolean));
+  const stripTexts = new Set(uniformStripFigures(input.strip).map((cell) => formatStripFigure(cell)?.text).filter(Boolean));
   const classFigure = leadingClass?.find((segment) => segment.mono)?.text;
   answers[PATRIMONIO_SECTION_IDS.classi] = leadingClass && classFigure && !stripTexts.has(classFigure) ? leadingClass : null;
 

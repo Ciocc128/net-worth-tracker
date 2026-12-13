@@ -28,7 +28,7 @@ import { describeCategoryShareAnswer, printedDelta, scheduledScope, scheduledSen
 import type { CategoryRanking } from '@/lib/utils/tracciamentoSummary';
 import { ANALISI_SECTION_IDS } from '@/lib/utils/analisiSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
-import { formatStripFigure, type StripFigure } from '@/lib/utils/verdictStrip';
+import { formatStripFigure, uniformStripFigures, type StripFigure } from '@/lib/utils/verdictStrip';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import type { CalendarStats, SpendingCalendar, SpendingCalendarFilter } from '@/lib/utils/spendingCalendar';
@@ -392,7 +392,7 @@ export function collectPrintedFigures(lead: Narrative, strip: readonly StripFigu
   const unsigned = (text: string) => text.replace(/^[~+−-]+/, '');
   const texts = new Set<string>();
   for (const segment of lead) if (segment.mono) texts.add(unsigned(segment.text));
-  for (const figure of strip) {
+  for (const figure of uniformStripFigures(strip)) {
     const segment = formatStripFigure(figure);
     if (segment) texts.add(unsigned(segment.text));
   }
