@@ -163,17 +163,17 @@ describe('buildCashflowVerdict', () => {
     expect(verdict.headline).toBe('Agosto sta andando bene.');
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      'Ad agosto hai messo da parte il 40% (1940 €): entrate 4850 €, spese 2910 €, in calo del 6,4% sui primi 22 giorni di luglio.',
+      'Ad agosto hai messo da parte il 40% (1.940 €): entrate 4.850 €, spese 2.910 €, in calo del 6,4% sui primi 22 giorni di luglio.',
     );
   });
 
   it('should judge what has HAPPENED and let a second sentence say where the calendar takes it', () => {
-    // 4850/2910 for the month, of which 500 € of income and 1850 € of spending are still ahead:
+    // 4850/2910 for the month, of which 500 € of income and 1.850 € of spending are still ahead:
     // the lived part is 4350/1060, and that is what the first sentence and the tone judge.
     const both = buildCashflowVerdict({ ...INPUT, scheduled: { count: 3, expenses: 1850, income: 500, throughMonth: 12 } });
     expect(both.headline).toBe('Agosto sta andando bene.');
     expect(plain(both.sentence)).toBe(
-      'Ad agosto finora hai messo da parte il 76% (3290 €): entrate 4350 €, spese 1060 €, in calo del 6,4% sui primi 22 giorni di luglio. Il mese chiude a +1940 € (il 40%).',
+      'Ad agosto finora hai messo da parte il 76% (3.290 €): entrate 4.350 €, spese 1.060 €, in calo del 6,4% sui primi 22 giorni di luglio. Il mese chiude a +1.940 € (il 40%).',
     );
 
     // A slice with a count but no amounts (transfers only) is no calendar: one sentence.
@@ -183,8 +183,8 @@ describe('buildCashflowVerdict', () => {
   });
 
   it('should take its tone from the lived part, not from a salary dated tomorrow', () => {
-    // The mirror on 2026-09-14: 2758 € of income of which 2456 € dated the 15th; 1953 € of
-    // spending of which 1297 € ahead. Lived: 302 € in, 656 € out — a deficit, whatever the month closes at.
+    // The mirror on 2026-09-14: 2.758 € of income of which 2.456 € dated the 15th; 1.953 € of
+    // spending of which 1.297 € ahead. Lived: 302 € in, 656 € out — a deficit, whatever the month closes at.
     const september: Period = { kind: 'month', year: 2026, month: 9 };
     const now = new Date(2026, 8, 14, 12);
     const verdict = buildCashflowVerdict({
@@ -229,7 +229,7 @@ describe('buildCashflowVerdict', () => {
   });
 
   it('should name the EMPTY side of the calendar — instalments are materialised, salaries are not', () => {
-    // «Quest'anno» on the mirror: 2510 € of instalments from October to December and no income
+    // «Quest'anno» on the mirror: 2.510 € of instalments from October to December and no income
     // scheduled, which took the year's rate from 10% to 4%. The sentence must say why.
     const year: Period = { kind: 'year', year: 2026 };
     const now = new Date(2026, 8, 14, 12);
@@ -241,8 +241,8 @@ describe('buildCashflowVerdict', () => {
       scheduled: { count: 12, expenses: 3806, income: 2456, throughMonth: 12 },
     });
     // The lived part: 41.531 − 2456 in, 39.868 − 3806 out.
-    expect(plain(verdict.sentence)).toContain("Nel 2026 finora hai messo da parte l'8% (3013 €): entrate 39.075 €, spese 36.062 €, in aumento del 34,4% su gen–set 2025.");
-    expect(plain(verdict.sentence)).toContain("L'anno chiude a +1663 € (il 4%).");
+    expect(plain(verdict.sentence)).toContain("Nel 2026 finora hai messo da parte l'8% (3.013 €): entrate 39.075 €, spese 36.062 €, in aumento del 34,4% su gen–set 2025.");
+    expect(plain(verdict.sentence)).toContain("L'anno chiude a +1.663 € (il 4%).");
 
     const noIncomeAhead = buildCashflowVerdict({
       period: year,
@@ -251,9 +251,9 @@ describe('buildCashflowVerdict', () => {
       delta: null,
       scheduled: { count: 9, expenses: 3806, income: 0, throughMonth: 12 },
     });
-    expect(plain(noIncomeAhead.sentence)).toContain("Senza entrate attese, l'anno chiude a +1663 € (il 4%).");
+    expect(plain(noIncomeAhead.sentence)).toContain("Senza entrate attese, l'anno chiude a +1.663 € (il 4%).");
     const noSpendingAhead = buildCashflowVerdict({ ...INPUT, scheduled: { count: 1, expenses: 0, income: 500, throughMonth: 8 } });
-    expect(plain(noSpendingAhead.sentence)).toContain('Senza spese attese, il mese chiude a +1940 € (il 40%).');
+    expect(plain(noSpendingAhead.sentence)).toContain('Senza spese attese, il mese chiude a +1.940 € (il 40%).');
   });
 
   it('should say «not yet» for a period nothing has happened in, and close on what the calendar holds', () => {
@@ -307,26 +307,26 @@ describe('buildCashflowVerdict', () => {
     expect(verdict.headline).toBe('Ad agosto hai speso più di quanto è entrato.');
     expect(verdict.tone).toBe('negative');
     expect(plain(verdict.sentence)).toBe(
-      'Ad agosto le spese superano le entrate di 350 €: entrate 4850 €, spese 5200 €, in aumento del 12,5% sui primi 22 giorni di luglio.',
+      'Ad agosto le spese superano le entrate di 350 €: entrate 4.850 €, spese 5.200 €, in aumento del 12,5% sui primi 22 giorni di luglio.',
     );
     // A closed period takes the past tense, like the headline does.
     expect(plain(buildCashflowVerdict({ ...INPUT, period: { kind: 'month', year: 2026, month: 5 }, totals: deficit, delta: null }).sentence)).toBe(
-      'A maggio le spese hanno superato le entrate di 350 €: entrate 4850 €, spese 5200 €.',
+      'A maggio le spese hanno superato le entrate di 350 €: entrate 4.850 €, spese 5.200 €.',
     );
   });
 
   it('should drop the comparison clause when there is no previous period or no base', () => {
     expect(plain(buildCashflowVerdict({ ...INPUT, delta: null }).sentence)).toBe(
-      'Ad agosto hai messo da parte il 40% (1940 €): entrate 4850 €, spese 2910 €.',
+      'Ad agosto hai messo da parte il 40% (1.940 €): entrate 4.850 €, spese 2.910 €.',
     );
     expect(plain(buildCashflowVerdict({ ...INPUT, delta: { income: 3, expenses: null } }).sentence)).toBe(
-      'Ad agosto hai messo da parte il 40% (1940 €): entrate 4850 €, spese 2910 €.',
+      'Ad agosto hai messo da parte il 40% (1.940 €): entrate 4.850 €, spese 2.910 €.',
     );
     expect(plain(buildCashflowVerdict({ ...INPUT, delta: { income: 3, expenses: 0 } }).sentence)).toBe(
-      'Ad agosto hai messo da parte il 40% (1940 €): entrate 4850 €, spese 2910 €, invariate sui primi 22 giorni di luglio.',
+      'Ad agosto hai messo da parte il 40% (1.940 €): entrate 4.850 €, spese 2.910 €, invariate sui primi 22 giorni di luglio.',
     );
     // A change that prints as 0,0% is no change: the direction follows the printed figure.
-    expect(plain(buildCashflowVerdict({ ...INPUT, delta: { income: 3, expenses: 0.04 } }).sentence)).toContain('spese 2910 €, invariate sui primi 22 giorni di luglio.');
+    expect(plain(buildCashflowVerdict({ ...INPUT, delta: { income: 3, expenses: 0.04 } }).sentence)).toContain('spese 2.910 €, invariate sui primi 22 giorni di luglio.');
   });
 
   it('should not invent a rate without income', () => {
@@ -338,7 +338,7 @@ describe('buildCashflowVerdict', () => {
 
     expect(verdict.headline).toBe('Ad agosto hai speso senza entrate.');
     expect(verdict.tone).toBe('negative');
-    expect(plain(verdict.sentence)).toBe('Ad agosto nessuna entrata: spese 2910 €, in calo del 6,4% sui primi 22 giorni di luglio.');
+    expect(plain(verdict.sentence)).toBe('Ad agosto nessuna entrata: spese 2.910 €, in calo del 6,4% sui primi 22 giorni di luglio.');
   });
 
   it('should say when there is nothing to judge, without denying the transfers', () => {
@@ -397,8 +397,8 @@ describe('the phone cut of the verdict and the scope line', () => {
   it('should keep the lived sentence and hide where the calendar takes it, with a calendar and a lived part', () => {
     const verdict = buildCashflowVerdict({ ...INPUT, scheduled: CALENDAR });
     const split = splitVerdict(verdict);
-    expect(plain(split.lead)).toBe('Ad agosto finora hai messo da parte il 76% (3290 €): entrate 4350 €, spese 1060 €, in calo del 6,4% sui primi 22 giorni di luglio.');
-    expect(plain(split.rest)).toBe(' Il mese chiude a +1940 € (il 40%).');
+    expect(plain(split.lead)).toBe('Ad agosto finora hai messo da parte il 76% (3.290 €): entrate 4.350 €, spese 1.060 €, in calo del 6,4% sui primi 22 giorni di luglio.');
+    expect(plain(split.rest)).toBe(' Il mese chiude a +1.940 € (il 40%).');
     expect(split.restLabel).toBe(TRACKING_REST_LABEL_CLOSING);
     // The cut falls on the sentence boundary: the lead ends with the full stop, the rest opens the next sentence.
     expect(verdict.sentence[verdict.leadLength! - 1].text).toBe('.');
@@ -414,7 +414,7 @@ describe('the phone cut of the verdict and the scope line', () => {
 
   it('should write the scope line without the leading space, and none without a calendar', () => {
     const scope = describeTrackingScope(AUGUST, NOW, CALENDAR)!;
-    expect(plain(scope)).toBe('Nel totale ci sono ancora 1850 € di spese e 500 € di entrate già in calendario da qui a fine mese.');
+    expect(plain(scope)).toBe('Nel totale ci sono ancora 1.850 € di spese e 500 € di entrate già in calendario da qui a fine mese.');
     expect(scope[0].text).not.toMatch(/^\s/);
     expect(describeTrackingScope(AUGUST, NOW, NOTHING_SCHEDULED)).toBeNull();
     // A slice with a count and no amount (transfers ahead) is no calendar either.
@@ -623,7 +623,7 @@ describe('describeMovements', () => {
   it('should count the rows by type, sum each type and name the largest', () => {
     const summary = { count: 47, expenseCount: 40, incomeCount: 5, transferCount: 2, expenseTotal: 3200, incomeTotal: 4500, transferTotal: 500, largest: { label: 'Stipendio', amount: 4200, type: 'income' as const }, scheduled: NO_SCHEDULED };
     expect(plain(describeMovements(summary))).toBe(
-      '47 movimenti: 40 spese per 3200 €, 5 entrate per 4500 € e 2 trasferimenti per 500 €; la voce più grande è Stipendio (4200 €).',
+      '47 movimenti: 40 spese per 3.200 €, 5 entrate per 4.500 € e 2 trasferimenti per 500 €; la voce più grande è Stipendio (4.200 €).',
     );
   });
 
@@ -641,7 +641,7 @@ describe('describeMovements', () => {
 
   it('should drop an empty type and decline the singulars', () => {
     expect(plain(describeMovements({ count: 2, expenseCount: 1, incomeCount: 1, transferCount: 0, expenseTotal: 800, incomeTotal: 1500, transferTotal: 0, largest: { label: 'Casa', amount: 800, type: 'fixed' as const }, scheduled: NO_SCHEDULED }))).toBe(
-      '2 movimenti: 1 spesa per 800 € e 1 entrata per 1500 €; la voce più grande è Casa (800 €).',
+      '2 movimenti: 1 spesa per 800 € e 1 entrata per 1.500 €; la voce più grande è Casa (800 €).',
     );
     expect(plain(describeMovements({ count: 1, expenseCount: 0, incomeCount: 0, transferCount: 1, expenseTotal: 0, incomeTotal: 0, transferTotal: 300, largest: { label: 'Giroconto', amount: 300, type: 'transfer' as const }, scheduled: NO_SCHEDULED }))).toBe(
       '1 movimento: 1 trasferimento per 300 €; la voce più grande è Giroconto (300 €).',
@@ -652,7 +652,7 @@ describe('describeMovements', () => {
   it('should name the scheduled rows — the clause that keeps the list honest against the tiles', () => {
     expect(
       plain(describeMovements({ count: 47, expenseCount: 40, incomeCount: 5, transferCount: 2, expenseTotal: 3200, incomeTotal: 4500, transferTotal: 500, largest: { label: 'Stipendio', amount: 4200, type: 'income' as const }, scheduled: { count: 2, total: 406 } })),
-    ).toBe('47 movimenti, di cui 2 in calendario (406 €): 40 spese per 3200 €, 5 entrate per 4500 € e 2 trasferimenti per 500 €; la voce più grande è Stipendio (4200 €).');
+    ).toBe('47 movimenti, di cui 2 in calendario (406 €): 40 spese per 3.200 €, 5 entrate per 4.500 € e 2 trasferimenti per 500 €; la voce più grande è Stipendio (4.200 €).');
   });
 
   it('should say «meno di 1 €» for a total that rounds to zero, never «3 spese per 0 €»', () => {

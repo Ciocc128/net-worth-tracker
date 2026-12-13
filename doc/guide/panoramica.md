@@ -76,8 +76,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   (a missing input is never printed as «0 € di tasse»); a loss carries no tax; no loss compensation. A ledger that
   fails to replay is counted (`brokenLedgers`) and skipped, a failed read costs the sales clause and never the page.
   The service reads the ledger through `getAssetTransactionsAdmin` (its writes already invalidate the overview).
-- **Testing Italian copy: `Intl('it-IT')` puts a no-break space before `€` and leaves four-digit amounts
-  ungrouped** (`4120,18 €`, not `4.120,18 €`). `__tests__/overviewNarrative.test.ts` flattens the nbsp through a
+- **Testing Italian copy: `Intl('it-IT')` puts a no-break space before `€` and the app groups four-digit amounts
+  too** (`4.120,18 €`, `useGrouping: 'always'` since 2026-12-13, AGENTS.md D-SM1). `__tests__/overviewNarrative.test.ts` flattens the nbsp through a
   `plain()` helper and writes expectations the way the screen prints them — do not "fix" the formatter.
 - **The digest's grouping is `sumByMarketBand`** (`marketEffect.ts`, 2026-09-28): pension funds in «Previdenza», composites
   split, the rest by class — shared with the periodic email's «Andamento per classe» (doc/guide/email-pdf.md).

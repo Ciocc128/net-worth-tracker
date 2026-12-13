@@ -32,7 +32,7 @@ interface Context {
 }
 
 const euro = (n: number) => wholeEuro(n);
-const pct = (n: number) => `${n.toLocaleString('it-IT')}%`;
+const pct = (n: number) => `${n.toLocaleString('it-IT', { useGrouping: 'always' })}%`;
 
 /** The link of a rule: the norm's name, with the clause, from the FIRST key it cites for that law. */
 function linksOf(params: TaxYearParams, keys: readonly string[]): { label: string; url: string }[] {

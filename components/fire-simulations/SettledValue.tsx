@@ -34,7 +34,7 @@ export function SettledYearsValue({ value, className, decimals = 1 }: { value: n
   if (value === null) return <span className={className}>—</span>;
   return (
     <span className={className}>
-      {(animated ?? value).toLocaleString('it-IT', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
+      {(animated ?? value).toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
     </span>
   );
 }

@@ -490,7 +490,7 @@ describe('selectStoricoStrip', () => {
     expect(cellText(trailing)).toBe(plain(formatSignedEuro(-3210.4, true)));
     const ledgerSavings = buildDriverLedger(ROW).find((row) => row.key === 'savings')!;
     expect(cellText(savings)).toBe(plain(formatDriverEuro(ledgerSavings.value)));
-    expect(cellText(savings)).toBe('+5364 €');
+    expect(cellText(savings)).toBe('+5.364 €');
     // A flow: signed, never coloured — the ledger row is `text-foreground`.
     expect(formatStripFigure(savings)!.sign).toBeUndefined();
     expect(formatStripFigure(trailing)!.sign).toBe('negative');

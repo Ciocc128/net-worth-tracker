@@ -65,7 +65,7 @@ const GHOST = asset({ id: 'ghost', type: 'cash', assetClass: 'cash', quantity: 5
 const SOLD = asset({ id: 'sold', quantity: 0, ownerMemberId: 'marco' });
 const ALL = [HOUSE, MORTGAGE, FUND, ETF, CASH, GHOST, SOLD];
 
-/** 100 quote at 1000 €: 40 to Marco, 20 to Giulia, the rest in comune. */
+/** 100 quote at 1.000 €: 40 to Marco, 20 to Giulia, the rest in comune. */
 const SPLIT = asset({ id: 'split', name: 'VWCE', quantity: 100, currentPrice: 1000, ownerShares: [{ memberId: 'marco', units: 40 }, { memberId: 'giulia', units: 20 }] });
 /** The same with «Nessuna quota in comune»: Giulia takes the rest. */
 const SPLIT_REST_TO_GIULIA = asset({ ...SPLIT, id: 'split-rest', ownerMemberId: 'giulia' });
@@ -255,7 +255,7 @@ describe('the Strumenti filter', () => {
     expect(describeAssetOwnerLabel(OVER, [OVER], NAMES)).toBe('Marco 80 · Giulia 40 · quote da riassegnare (120 su 100 quote)');
     // Money where the value lives in quantity at price 1; a fractional quota keeps two decimals.
     const account = asset({ id: 'acc', type: 'cash', assetClass: 'cash', quantity: 8000, ownerShares: [{ memberId: 'marco', units: 5000 }] });
-    expect(plain(describeAssetOwnerLabel(account, [account], NAMES))).toBe('Marco 5000 € · 3000 € in comune');
+    expect(plain(describeAssetOwnerLabel(account, [account], NAMES))).toBe('Marco 5.000 € · 3.000 € in comune');
     const fractional = asset({ id: 'frac', quantity: 10, ownerShares: [{ memberId: 'marco', units: 2.5 }] });
     expect(describeAssetOwnerLabel(fractional, [fractional], NAMES)).toBe('Marco 2,50 · 7,50 in comune');
   });
@@ -279,7 +279,7 @@ describe('the words of the Intestatari tile', () => {
 
   it('names a group that is a net debt instead of printing a negative share', () => {
     const summary = summarizeOwnership([HOUSE, asset({ id: 'car', type: 'loan', assetClass: 'cash', quantity: 3000, ownerMemberId: 'giulia' })], MEMBERS, valueOf);
-    expect(words(describeOwnership(summary))).toBe('Il 102% è intestato a Marco, Giulia è in negativo (3000 € di debiti).');
+    expect(words(describeOwnership(summary))).toBe('Il 102% è intestato a Marco, Giulia è in negativo (3.000 € di debiti).');
     expect(words(describeOwnershipAnswer(summary))).toBe('Marco 102%');
   });
 

@@ -24,7 +24,7 @@ const amount = (value: number): NarrativeSegment => figure(cachedFormatCurrencyE
 /** § 21 RE4: a percentile at or under zero reads «esaurito», never a negative (or an unsigned) figure. */
 const isDepleted = (value: number): boolean => Math.round(value) <= 0;
 const capital = (value: number): NarrativeSegment => (isDepleted(value) ? figure('esaurito') : amount(value));
-const count = (value: number): NarrativeSegment => figure(value.toLocaleString('it-IT'));
+const count = (value: number): NarrativeSegment => figure(value.toLocaleString('it-IT', { useGrouping: 'always' }));
 
 /** «45%» / «45,2%»: one decimal, or none when it is zero. */
 function ratePct(value: number): string {
@@ -197,11 +197,11 @@ export type VentaglioThresholdKind = 'fire' | 'fixed' | 'none';
 export function describeVentaglioFooter(inflationPct: number, threshold: VentaglioThresholdKind, costPct = 0): Narrative {
   return [
     prose('Euro di oggi, inflazione '),
-    figure(`${inflationPct.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`),
+    figure(`${inflationPct.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`),
     prose(' (Impostazioni › Avanzate). Bande 10°–90° e 25°–75° percentile, linea piena la mediana'),
     prose(threshold === 'fire' ? '; la linea tratteggiata è il tuo numero FIRE anno per anno (Calcolatore).' : threshold === 'fixed' ? '; la linea tratteggiata è la soglia.' : '.'),
     ...(costPct > 0
-      ? [prose(' Al netto di TER e bollo ('), figure(`${costPct.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`), prose(" l'anno); lordi della tassa sulla vendita.")]
+      ? [prose(' Al netto di TER e bollo ('), figure(`${costPct.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`), prose(" l'anno); lordi della tassa sulla vendita.")]
       : [prose(' Nessun costo ricorrente rilevato (TER non inseriti, bollo non attivo); lordi della tassa sulla vendita.')]),
   ];
 }
@@ -215,7 +215,7 @@ export function describeProjectionScenari(summary: ProjectionSummary): Narrative
   const bear = summary.scenarios.bear.atHorizon.p50;
   const bull = summary.scenarios.bull.atHorizon.p50;
   const out: Narrative = [prose('Mediana '), prose('bear '), capital(bear), prose(', base '), capital(summary.scenarios.base.atHorizon.p50), prose(', bull '), capital(bull)];
-  if (bear > 0) out.push(prose(': '), figure(`${(bull / bear).toLocaleString('it-IT', { maximumFractionDigits: 1 })}×`), prose(' tra bear e bull.'));
+  if (bear > 0) out.push(prose(': '), figure(`${(bull / bear).toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 1 })}×`), prose(' tra bear e bull.'));
   else out.push(prose('.'));
   return out;
 }

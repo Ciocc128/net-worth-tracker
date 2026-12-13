@@ -441,7 +441,7 @@ describe('describeContributions', () => {
 
   it('gives ONE answer — what entered the base — and qualifies it when a single channel carried it', () => {
     const measured = describeContributions({ capital: capital([{ key: 'measured', amount: 5058, months: 9 }]), totalMonths: 9 });
-    expect(plain(measured)).toBe('Nella base sono entrati 5058 €, misurati sugli strumenti in tutti i 9 mesi.');
+    expect(plain(measured)).toBe('Nella base sono entrati 5.058 €, misurati sugli strumenti in tutti i 9 mesi.');
     // A flow is never sign-coloured: capital coming in is not a gain.
     expect(measured.every((segment) => segment.sign === undefined)).toBe(true);
 
@@ -458,13 +458,13 @@ describe('describeContributions', () => {
       'Dalla base sono usciti 300 €, misurati sugli strumenti in tutti i 9 mesi.'
     );
     expect(plain(describeContributions({ capital: capital([{ key: 'cashflow', amount: -2300, months: 9 }]), totalMonths: 9 }))).toBe(
-      'Dalla base sono usciti 2300 €: il cashflow ha speso più di quanto è entrato.'
+      'Dalla base sono usciti 2.300 €: il cashflow ha speso più di quanto è entrato.'
     );
   });
 
   it('with several channels it names the ONE that explains the size — the rows under it carry the figures', () => {
     const split = describeContributions({ capital: capital([{ key: 'measured', amount: 4200, months: 8 }, { key: 'cashflow', amount: -650, months: 1 }]), totalMonths: 9 });
-    expect(plain(split)).toBe('Nella base sono entrati 3550 €, per la maggior parte misurati sugli strumenti in 8 mesi su 9.');
+    expect(plain(split)).toBe('Nella base sono entrati 3.550 €, per la maggior parte misurati sugli strumenti in 8 mesi su 9.');
     // The channels' own figures are rows of the tile: printed once, not twice.
     expect(plain(split)).not.toMatch(/4200|650/);
   });
@@ -520,18 +520,18 @@ describe('describeRealizedGains', () => {
   const summary: RealizedGainsSummary = { total: 3745, years: [{ year: 2026, amount: -412 }, { year: 2025, amount: 2845 }, { year: 2024, amount: 1312 }] };
 
   it('states the total and the running year', () => {
-    expect(plain(describeRealizedGains(summary, 2026))).toBe('Dal registro operazioni hai realizzato +3745 € in totale; il 2026 chiude per ora in perdita (−412 €).');
+    expect(plain(describeRealizedGains(summary, 2026))).toBe('Dal registro operazioni hai realizzato +3.745 € in totale; il 2026 chiude per ora in perdita (−412 €).');
   });
 
   it('one fiscal year is one sentence: the total IS that year, and the running year says «per ora»', () => {
     expect(plain(describeRealizedGains({ total: 15743, years: [{ year: 2026, amount: 15743 }] }, 2026))).toBe('Nel 2026 hai realizzato per ora +15.743 € dal registro operazioni.');
     expect(plain(describeRealizedGains({ total: -412, years: [{ year: 2026, amount: -412 }] }, 2026))).toBe('Nel 2026 hai realizzato per ora −412 € dal registro operazioni.');
     // A single CLOSED year keeps the total and names it.
-    expect(plain(describeRealizedGains({ total: 2845, years: [{ year: 2025, amount: 2845 }] }, 2026))).toBe('Dal registro operazioni hai realizzato +2845 € in totale, tutto nel 2025.');
+    expect(plain(describeRealizedGains({ total: 2845, years: [{ year: 2025, amount: 2845 }] }, 2026))).toBe('Dal registro operazioni hai realizzato +2.845 € in totale, tutto nel 2025.');
   });
 
   it('names the best closed year when the running year has no sells', () => {
-    expect(plain(describeRealizedGains({ total: 4157, years: summary.years.slice(1) }, 2026))).toBe("Dal registro operazioni hai realizzato +4157 € in totale; l'anno migliore è il 2025 (+2845 €).");
+    expect(plain(describeRealizedGains({ total: 4157, years: summary.years.slice(1) }, 2026))).toBe("Dal registro operazioni hai realizzato +4.157 € in totale; l'anno migliore è il 2025 (+2.845 €).");
   });
 
   it('calls a losing best year the least heavy, not the best', () => {
@@ -545,7 +545,7 @@ describe('describeCapitalAndMarket', () => {
   });
 
   it('says when the market took away', () => {
-    expect(plain(describeCapitalAndMarket({ netWorth: 180000, investedBase: 183200, returns: -3200 }, TODAY))).toBe('Dei 180.000 € di oggi, 183.200 € sono capitale immesso: il mercato ha tolto 3200 €.');
+    expect(plain(describeCapitalAndMarket({ netWorth: 180000, investedBase: 183200, returns: -3200 }, TODAY))).toBe('Dei 180.000 € di oggi, 183.200 € sono capitale immesso: il mercato ha tolto 3.200 €.');
   });
 
   it('names the closing month of a window that does not end today', () => {
@@ -553,9 +553,9 @@ describe('describeCapitalAndMarket', () => {
   });
 
   it('picks the plural article on the leading group of the printed amount', () => {
-    expect(plain(describeCapitalAndMarket({ netWorth: 8000, investedBase: 7500, returns: 500 }, TODAY))).toMatch(/^Degli 8000 €/);
+    expect(plain(describeCapitalAndMarket({ netWorth: 8000, investedBase: 7500, returns: 500 }, TODAY))).toMatch(/^Degli 8.000 €/);
     expect(plain(describeCapitalAndMarket({ netWorth: 18000, investedBase: 17000, returns: 1000 }, TODAY))).toMatch(/^Dei 18\.000 €/);
-    expect(plain(describeCapitalAndMarket({ netWorth: 1500, investedBase: 1400, returns: 100 }, TODAY))).toMatch(/^Dei 1500 €/);
+    expect(plain(describeCapitalAndMarket({ netWorth: 1500, investedBase: 1400, returns: 100 }, TODAY))).toMatch(/^Dei 1.500 €/);
     expect(plain(describeCapitalAndMarket({ netWorth: 80000, investedBase: 70000, returns: 10000 }, TODAY))).toMatch(/^Degli 80\.000 €/);
   });
 });
@@ -630,24 +630,24 @@ describe('describeAttribution', () => {
 
   it('names the gain, the two biggest instruments and the residual', () => {
     const r = describeAttribution({ rows: [row('Vanguard All-World', 16569), row('MSCI World', 2977), row('Oro', -877)], attributed: 18669, gain: 16836, unattributed: -1833, coverage: full, residualMonths });
-    expect(plain(r)).toBe('Il mercato ha reso +16.836 €: Vanguard All-World ne ha portati +16.569 €, MSCI World +2977 €; −1833 € non sono attribuibili a uno strumento.');
+    expect(plain(r)).toBe('Il mercato ha reso +16.836 €: Vanguard All-World ne ha portati +16.569 €, MSCI World +2.977 €; −1.833 € non sono attribuibili a uno strumento.');
     const segment = (text: string) => r.find((seg) => seg.text.replace(/\u00a0/g, ' ') === text);
     expect(segment('+16.836 €')?.sign).toBe('positive');
     // The residual is a measurement, not a loss of anything: uncoloured, like its row in the tile.
-    expect(segment('−1833 €')?.mono).toBe(true);
-    expect(segment('−1833 €')?.sign).toBeUndefined();
+    expect(segment('−1.833 €')?.mono).toBe(true);
+    expect(segment('−1.833 €')?.sign).toBeUndefined();
   });
 
   it('reads a losing period with «tolto» and a losing instrument with «tolti», and drops a residual under a euro', () => {
     expect(plain(describeAttribution({ rows: [row('Vanguard All-World', -7275)], attributed: -7275, gain: -7275.4, unattributed: -0.4, coverage: full, residualMonths }))).toBe(
-      'Il mercato ha tolto −7275 €: Vanguard All-World ne ha tolti −7275 €.'
+      'Il mercato ha tolto −7.275 €: Vanguard All-World ne ha tolti −7.275 €.'
     );
   });
 
   it('names the covered window when only part of the period has a breakdown', () => {
     const coverage = { measuredMonths: 44, attributedMonths: 10, firstAttributed: { year: 2025, month: 12 }, lastAttributed: { year: 2026, month: 9 } };
     expect(plain(describeAttribution({ rows: [row('Vanguard All-World', 20000)], attributed: 20000, gain: 21000, unattributed: 1000, coverage, residualMonths }))).toBe(
-      'Il mercato ha reso +21.000 € nei 10 mesi con il dettaglio per strumento (da dicembre 2025): Vanguard All-World ne ha portati +20.000 €; +1000 € non sono attribuibili a uno strumento.'
+      'Il mercato ha reso +21.000 € nei 10 mesi con il dettaglio per strumento (da dicembre 2025): Vanguard All-World ne ha portati +20.000 €; +1.000 € non sono attribuibili a uno strumento.'
     );
   });
 
@@ -680,10 +680,10 @@ describe('describeAttribution', () => {
       { month: { year: 2026, month: 7 }, unattributed: 900, share: 0.025 },
     ];
     expect(plain(describeAttribution({ rows: [row('Vanguard All-World', 16569)], attributed: 16569, gain: 14736, unattributed: -1833, coverage: full, residualMonths: flagged }))).toBe(
-      'Il mercato ha reso +14.736 €: Vanguard All-World ne ha portati +16.569 €; −1833 € non sono attribuibili a uno strumento (in marzo 2026 e luglio 2026 oltre il 2% della base).'
+      'Il mercato ha reso +14.736 €: Vanguard All-World ne ha portati +16.569 €; −1.833 € non sono attribuibili a uno strumento (in marzo 2026 e luglio 2026 oltre il 2% della base).'
     );
     expect(plain(describeAttributionCoverage({ rows: [row('a', 1)], attributed: 1, gain: -949, unattributed: -950, coverage: full, residualMonths: flagged }))).toBe(
-      '1 strumento attribuito su 9 mesi (da gennaio a settembre 2026); −950 € non attribuibili a uno strumento. In marzo 2026 (−1850 €, il 4% della base) e luglio 2026 (+900 €, il 3% della base) il non attribuito supera il 2% della base di inizio mese: qualcosa ha mosso il totale senza passare dal prezzo di uno strumento — un dividendo incassato, un saldo corretto a mano, una spesa pagata da un conto fuori dal tracciamento.'
+      '1 strumento attribuito su 9 mesi (da gennaio a settembre 2026); −950 € non attribuibili a uno strumento. In marzo 2026 (−1.850 €, il 4% della base) e luglio 2026 (+900 €, il 3% della base) il non attribuito supera il 2% della base di inizio mese: qualcosa ha mosso il totale senza passare dal prezzo di uno strumento — un dividendo incassato, un saldo corretto a mano, una spesa pagata da un conto fuori dal tracciamento.'
     );
     // Beyond three months the list is cut and counted, never silently truncated.
     const four = [3, 5, 7, 8].map((month) => ({ month: { year: 2026, month }, unattributed: 300, share: 0.03 }));
@@ -753,7 +753,7 @@ describe('describeAnalysisBase', () => {
 
   it('says the cashflow overspent when the savings went the other way', () => {
     expect(plain(describeAnalysisBase({ monthsMeasured: 12, netCashFlow: -5000 }))).toBe(
-      '12 mesi di storico, con 5000 € spesi oltre le entrate nel periodo.',
+      '12 mesi di storico, con 5.000 € spesi oltre le entrate nel periodo.',
     );
   });
 
@@ -802,7 +802,7 @@ describe('describePerformanceClosedAnswers', () => {
     expect(answerText(answers[PERFORMANCE_SECTION_IDS.capitale])).toBe('mercato +13.100 €');
     expect(answerText(answers[PERFORMANCE_SECTION_IDS.rischio])).toBe('volatilità 12,4%');
     expect(answerText(answers[PERFORMANCE_SECTION_IDS.consistenza])).toBe('peggiore −3,0%');
-    expect(answerText(answers[PERFORMANCE_SECTION_IDS.plusvalenze])).toBe('totale +3745 €');
+    expect(answerText(answers[PERFORMANCE_SECTION_IDS.plusvalenze])).toBe('totale +3.745 €');
   });
 
   it('fits every answer in 22 characters and sets exactly one figure in mono', () => {
@@ -836,7 +836,7 @@ describe('describePerformanceClosedAnswers', () => {
 
   it('Contributi: «usciti» on a negative total, and a zero without sign', () => {
     const out = describePerformanceClosedAnswers({ ...input, capitalEntered: { channels: [], total: -2300 } });
-    expect(answerText(out[PERFORMANCE_SECTION_IDS.contributi])).toBe('usciti 2300 €');
+    expect(answerText(out[PERFORMANCE_SECTION_IDS.contributi])).toBe('usciti 2.300 €');
     const zero = describePerformanceClosedAnswers({ ...input, capitalEntered: { channels: [], total: 0 } });
     expect(answerText(zero[PERFORMANCE_SECTION_IDS.contributi])).toBe('entrati 0 €');
   });
@@ -853,7 +853,7 @@ describe('describePerformanceClosedAnswers', () => {
 
   it('Capitale e mercato: a loss signed and red, a printed zero bare, null without a chart', () => {
     const loss = describePerformanceClosedAnswers({ ...input, lastChartPoint: { returns: -2300 } })[PERFORMANCE_SECTION_IDS.capitale]!;
-    expect(answerText(loss)).toBe('mercato −2300 €');
+    expect(answerText(loss)).toBe('mercato −2.300 €');
     expect(loss[1].sign).toBe('negative');
     const zero = describePerformanceClosedAnswers({ ...input, lastChartPoint: { returns: 0.4 } })[PERFORMANCE_SECTION_IDS.capitale]!;
     expect(answerText(zero)).toBe('mercato 0 €');

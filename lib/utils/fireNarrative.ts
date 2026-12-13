@@ -49,7 +49,7 @@ function rate(value: number): NarrativeSegment {
 
 /** «4%», «3,5%» — the ONE rate formatter of the FIRE tab; the tiles import it (Rule of Three). */
 export function formatRate(value: number): string {
-  return `${value.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`;
+  return `${value.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`;
 }
 
 function percent(value: number, decimals = 1): NarrativeSegment {
@@ -62,12 +62,12 @@ function year(value: number): NarrativeSegment {
 
 /** «14,9 anni» / «1 anno». */
 function years(value: number, decimals = 1): string {
-  const printed = value.toLocaleString('it-IT', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const printed = value.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return `${printed} ${printed === '1' || printed === '1,0' ? 'anno' : 'anni'}`;
 }
 
 function integer(value: number): string {
-  return value.toLocaleString('it-IT', { maximumFractionDigits: 0 });
+  return value.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 0 });
 }
 
 // ─── Verdict ──────────────────────────────────────────────────────────────────
@@ -827,7 +827,7 @@ export function describePassiveIncome(income: PassiveIncome): Narrative {
   if (income.yearsOfExpenses > 0) {
     out.push(prose('; copre '), figure(years(income.yearsOfExpenses)), prose(' di spesa'));
     if (income.liquidYears > 0) {
-      out.push(prose(', '), figure(income.liquidYears.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })), prose(' con i soli liquidi'));
+      out.push(prose(', '), figure(income.liquidYears.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 })), prose(' con i soli liquidi'));
     }
   }
   out.push(prose('.'));
@@ -989,7 +989,7 @@ export function describeDettaglio(input: DettaglioDescriptionInput): string {
 
 /** «+1,2» / «−0,4» — a change in years, typographic minus. */
 function signedYears(delta: number): string {
-  const printed = Math.abs(delta).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const printed = Math.abs(delta).toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return `${delta < 0 ? '−' : '+'}${printed}`;
 }
 
@@ -1050,7 +1050,7 @@ export function describeRunway(input: RunwayReadingInput): Narrative {
     prose(' di spese (rolling 12 mesi)'),
   ];
   if (input.liquidYears !== null && input.liquidYears > 0) {
-    out.push(prose(', '), figure(input.liquidYears.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })), prose(' con i soli liquidi'));
+    out.push(prose(', '), figure(input.liquidYears.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 })), prose(' con i soli liquidi'));
   }
   const tail: Narrative = [];
   if (input.delta !== null) tail.push(prose(': '), figure(`${signedYears(input.delta)} anni`), prose(' rispetto a 12 mesi fa'));

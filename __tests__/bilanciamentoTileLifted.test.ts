@@ -78,7 +78,7 @@ describe('BilanciamentoTile — the lifted «Fuori posizione»', () => {
   it('hides the KPI value alone when the strip prints it, and keeps the caption and the other KPI', () => {
     const html = render({ liftedFigures: ['fuori-posizione'] });
     expect(classOfParagraph(html, '3,5%')).toContain(LIFTED_FIGURE_CLASS);
-    expect(classOfParagraph(html, '8500 € da spostare')).not.toContain(LIFTED_FIGURE_CLASS);
+    expect(classOfParagraph(html, '8.500 € da spostare')).not.toContain(LIFTED_FIGURE_CLASS);
     expect(html).toContain('Fuori target');
     expect(html.replace(/<[^>]+>/g, ' ')).toMatch(/2\s+su 5/);
   });
@@ -86,6 +86,6 @@ describe('BilanciamentoTile — the lifted «Fuori posizione»', () => {
   it('keeps the KPI whole where nothing is lifted (from 768, and at 1440)', () => {
     const html = render({});
     expect(classOfParagraph(html, '3,5%')).not.toContain(LIFTED_FIGURE_CLASS);
-    expect(classOfParagraph(html, '8500 € da spostare')).not.toContain(LIFTED_FIGURE_CLASS);
+    expect(classOfParagraph(html, '8.500 € da spostare')).not.toContain(LIFTED_FIGURE_CLASS);
   });
 });

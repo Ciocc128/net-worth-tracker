@@ -105,7 +105,7 @@ describe('buildHallOfFameVerdict', () => {
     expect(verdict.headline).toBe('Il tuo mese migliore è ottobre 2025.');
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      'In quel mese il patrimonio è salito di +8240 €, il +4,1% in un mese. Il 2026 è finora il secondo anno migliore, con +41.300 €, e agosto è oggi al 3° posto tra i mesi.',
+      'In quel mese il patrimonio è salito di +8.240 €, il +4,1% in un mese. Il 2026 è finora il secondo anno migliore, con +41.300 €, e agosto è oggi al 3° posto tra i mesi.',
     );
   });
 
@@ -113,7 +113,7 @@ describe('buildHallOfFameVerdict', () => {
     const verdict = buildHallOfFameVerdict(FULL_VERDICT);
     const { lead, rest, restLabel } = splitVerdict(verdict);
 
-    expect(plain(lead)).toBe('In quel mese il patrimonio è salito di +8240 €, il +4,1% in un mese.');
+    expect(plain(lead)).toBe('In quel mese il patrimonio è salito di +8.240 €, il +4,1% in un mese.');
     expect(plain(rest)).toBe(' Il 2026 è finora il secondo anno migliore, con +41.300 €, e agosto è oggi al 3° posto tra i mesi.');
     expect(restLabel).toBe("l'anno e il mese in corso");
     expect(verdict.sentence.some((segment) => segment.binding)).toBe(false);
@@ -122,16 +122,16 @@ describe('buildHallOfFameVerdict', () => {
   it('drops the percentage when the month before has no net worth to compare with, and still closes the first sentence', () => {
     const verdict = buildHallOfFameVerdict({ ...FULL_VERDICT, bestMonth: monthEntry({ percentage: null }) });
 
-    expect(plain(verdict.sentence)).toContain('è salito di +8240 €. Il 2026');
+    expect(plain(verdict.sentence)).toContain('è salito di +8.240 €. Il 2026');
     expect(plain(verdict.sentence)).not.toContain('in un mese');
-    expect(plain(splitVerdict(verdict).lead)).toBe('In quel mese il patrimonio è salito di +8240 €.');
+    expect(plain(splitVerdict(verdict).lead)).toBe('In quel mese il patrimonio è salito di +8.240 €.');
   });
 
   it('opens the second sentence on the month when the running year is not in the ranking', () => {
     const verdict = buildHallOfFameVerdict({ ...FULL_VERDICT, currentYear: null, currentYearRank: null });
 
     expect(plain(verdict.sentence)).toBe(
-      'In quel mese il patrimonio è salito di +8240 €, il +4,1% in un mese. Agosto è oggi al 3° posto tra i mesi.',
+      'In quel mese il patrimonio è salito di +8.240 €, il +4,1% in un mese. Agosto è oggi al 3° posto tra i mesi.',
     );
     expect(splitVerdict(verdict).restLabel).toBe('il mese in corso');
   });
@@ -145,7 +145,7 @@ describe('buildHallOfFameVerdict', () => {
   it('sets no cut when there is neither a running year nor a running month: nothing to hide', () => {
     const verdict = buildHallOfFameVerdict({ ...FULL_VERDICT, currentYear: null, currentYearRank: null, currentMonth: null, currentMonthRank: null });
 
-    expect(plain(verdict.sentence)).toBe('In quel mese il patrimonio è salito di +8240 €, il +4,1% in un mese.');
+    expect(plain(verdict.sentence)).toBe('In quel mese il patrimonio è salito di +8.240 €, il +4,1% in un mese.');
     expect(verdict.leadLength).toBeUndefined();
     expect(verdict.restLabel).toBeUndefined();
     expect(splitVerdict(verdict).restLabel).toBeNull();
@@ -175,7 +175,7 @@ describe('buildHallOfFameVerdict', () => {
     const verdict = buildHallOfFameVerdict({ ...FULL_VERDICT, currentMonth: null, currentMonthRank: null });
 
     expect(plain(verdict.sentence)).toBe(
-      'In quel mese il patrimonio è salito di +8240 €, il +4,1% in un mese. Il 2026 è finora il secondo anno migliore, con +41.300 €.',
+      'In quel mese il patrimonio è salito di +8.240 €, il +4,1% in un mese. Il 2026 è finora il secondo anno migliore, con +41.300 €.',
     );
   });
 
@@ -192,7 +192,7 @@ describe('buildHallOfFameVerdict', () => {
 
     expect(verdict.headline).toBe("Non c'è ancora un mese in crescita.");
     expect(verdict.tone).toBe('warning');
-    expect(plain(verdict.sentence)).toBe('Il mese peggiore è marzo 2025: −8420 €, il −3,9%.');
+    expect(plain(verdict.sentence)).toBe('Il mese peggiore è marzo 2025: −8.420 €, il −3,9%.');
   });
 
   it('explains how a record is born when there is nothing to rank', () => {
@@ -219,12 +219,12 @@ describe('the tile readings', () => {
   /**
    * The verdict, 200px above, already prints the record month and its two figures: the tile
    * says what the podium is worth and where the board ends, never the same figure again
-   * (critique of 2026-09-24: «+8240 €» and «+4,1%» were printed three times in 200px).
+   * (critique of 2026-09-24: «+8.240 €» and «+4,1%» were printed three times in 200px).
    */
   it('says what the podium is worth and where the tile ends, without repeating the verdict', () => {
     const reading = plain(describeNetWorthRecords({ best: monthEntry(), topThreeGrowth: 22_630, last: FIFTH }));
 
-    expect(reading).toBe("I tre mesi migliori valgono insieme +22.630 €; l'ultimo in tessera, maggio 2025, è a +2195 €.");
+    expect(reading).toBe("I tre mesi migliori valgono insieme +22.630 €; l'ultimo in tessera, maggio 2025, è a +2.195 €.");
     expect(reading).not.toContain('8240');
     expect(reading).not.toContain('4,1%');
   });
@@ -237,7 +237,7 @@ describe('the tile readings', () => {
 
   it('names the record month below three records, when there is no podium to sum', () => {
     expect(plain(describeNetWorthRecords({ best: monthEntry(), topThreeGrowth: null, last: monthEntry() }))).toBe(
-      'Il mese migliore è ottobre 2025: +8240 €, il +4,1% in un mese.',
+      'Il mese migliore è ottobre 2025: +8.240 €, il +4,1% in un mese.',
     );
   });
 
@@ -248,19 +248,19 @@ describe('the tile readings', () => {
   });
 
   it('names the worst month in the footer, and disappears without one', () => {
-    expect(plain(describeWorstMonth(WORST_MONTH))).toBe('Il mese peggiore resta marzo 2025: −8420 €, il −3,9%.');
+    expect(plain(describeWorstMonth(WORST_MONTH))).toBe('Il mese peggiore resta marzo 2025: −8.420 €, il −3,9%.');
     expect(describeWorstMonth(null)).toBeNull();
   });
 
   /** The page celebrates: its dominant tile must not END on its one red figure. */
   it('closes the worst month on the recovery since, when the stats carry it', () => {
     expect(plain(describeWorstMonth(WORST_MONTH, { months: 17, growing: 15 }))).toBe(
-      'Il mese peggiore resta marzo 2025: −8420 €, il −3,9%; da allora 15 mesi su 17 in crescita.',
+      'Il mese peggiore resta marzo 2025: −8.420 €, il −3,9%; da allora 15 mesi su 17 in crescita.',
     );
     expect(plain(describeWorstMonth(WORST_MONTH, { months: 1, growing: 1 }))).toContain('da allora 1 mese su 1 in crescita');
     // The worst month is the latest one: nothing has followed it yet.
     expect(plain(describeWorstMonth(WORST_MONTH, { months: 0, growing: 0 }))).toBe(
-      'Il mese peggiore resta marzo 2025: −8420 €, il −3,9%.',
+      'Il mese peggiore resta marzo 2025: −8.420 €, il −3,9%.',
     );
   });
 
@@ -268,10 +268,10 @@ describe('the tile readings', () => {
     const top = monthEntry({ key: '2025-12', year: 2025, month: 12, label: 'dic 2025', longLabel: 'dicembre 2025', value: 6940, percentage: null });
 
     expect(plain(describeIncomeRecords({ top, averageMonthlyIncome: 4280 }))).toBe(
-      'Il mese con più entrate è dicembre 2025: 6940 €, il 62,1% sopra la tua media mensile.',
+      'Il mese con più entrate è dicembre 2025: 6.940 €, il 62,1% sopra la tua media mensile.',
     );
     expect(plain(describeIncomeRecords({ top, averageMonthlyIncome: null }))).toBe(
-      'Il mese con più entrate è dicembre 2025: 6940 €.',
+      'Il mese con più entrate è dicembre 2025: 6.940 €.',
     );
   });
 
@@ -279,7 +279,7 @@ describe('the tile readings', () => {
   it('elides the article before a percentage that starts with a vowel sound', () => {
     const top = monthEntry({ key: '2025-12', year: 2025, month: 12, label: 'dic 2025', longLabel: 'dicembre 2025', value: 6900, percentage: null });
 
-    expect(plain(describeIncomeRecords({ top, averageMonthlyIncome: 3660 }))).toContain("6900 €, l'88,5% sopra la tua media mensile.");
+    expect(plain(describeIncomeRecords({ top, averageMonthlyIncome: 3660 }))).toContain("6.900 €, l'88,5% sopra la tua media mensile.");
     expect(plain(describeIncomeRecords({ top: { ...top, value: 4070 }, averageMonthlyIncome: 3660 }))).toContain("l'11,2% sopra");
     expect(plain(describeIncomeRecords({ top: { ...top, value: 3950 }, averageMonthlyIncome: 3660 }))).toContain("l'7,9%".replace("l'7", 'il 7'));
   });
@@ -294,7 +294,7 @@ describe('the tile readings', () => {
       lastMonth: { year: 2026, month: 8 },
     };
 
-    expect(plain(describeIncomeAverage(stats))).toBe('Media mensile 4280 € sui 46 mesi tracciati.');
+    expect(plain(describeIncomeAverage(stats))).toBe('Media mensile 4.280 € sui 46 mesi tracciati.');
     expect(describeIncomeAverage(null)).toBeNull();
     expect(describeIncomeAverage({ ...stats, averageMonthlyIncome: 0 })).toBeNull();
   });
@@ -303,7 +303,7 @@ describe('the tile readings', () => {
     const top = monthEntry({ key: '2026-03', year: 2026, month: 3, label: 'mar 2026', longLabel: 'marzo 2026', value: 3180, percentage: 60, income: 5300 });
 
     expect(plain(describeSavingsRecords(top))).toBe(
-      'Il mese in cui hai messo da parte di più è marzo 2026: +3180 € su 5300 € di entrate, il 60,0%.',
+      'Il mese in cui hai messo da parte di più è marzo 2026: +3.180 € su 5.300 € di entrate, il 60,0%.',
     );
     expect(plain(describeSavingsRecords({ ...top, percentage: 81.4 }))).toContain("di entrate, l'81,4%.");
     expect(plain(describeSavingsRecords(null))).toBe('Nessun mese con entrate registrate, per ora.');
@@ -315,11 +315,11 @@ describe('the tile readings', () => {
    */
   it('names the best year and how far the running one is from the place above', () => {
     expect(plain(describeYearRecords({ top: yearEntry(), current: CURRENT_YEAR, currentRank: 2, above: yearEntry() }))).toBe(
-      'Il tuo anno migliore è il 2024: +48.900 €, il +31,2%. Il 2026 è a 7600 € dal primo posto e non è ancora finito.',
+      'Il tuo anno migliore è il 2024: +48.900 €, il +31,2%. Il 2026 è a 7.600 € dal primo posto e non è ancora finito.',
     );
     const second = yearEntry({ key: '2025', year: 2025, label: '2025', longLabel: '2025', value: 43_000 });
     expect(plain(describeYearRecords({ top: yearEntry(), current: CURRENT_YEAR, currentRank: 3, above: second }))).toContain(
-      'Il 2026 è a 1700 € dal secondo posto e non è ancora finito.',
+      'Il 2026 è a 1.700 € dal secondo posto e non è ancora finito.',
     );
   });
 
@@ -360,8 +360,8 @@ describe('the tile readings', () => {
   it('names the worst year, or says there is none', () => {
     const worst = yearEntry({ key: '2022', year: 2022, label: '2022', longLabel: '2022', value: -6300, percentage: -4.1 });
 
-    expect(plain(describeWorstYear(worst))).toBe('Il tuo anno peggiore è il 2022: −6300 €, il −4,1%.');
-    expect(plain(describeWorstYear({ ...worst, monthsCovered: 2 }))).toBe('Il tuo anno peggiore è il 2022: −6300 €, il −4,1% su 2 mesi.');
+    expect(plain(describeWorstYear(worst))).toBe('Il tuo anno peggiore è il 2022: −6.300 €, il −4,1%.');
+    expect(plain(describeWorstYear({ ...worst, monthsCovered: 2 }))).toBe('Il tuo anno peggiore è il 2022: −6.300 €, il −4,1% su 2 mesi.');
     expect(plain(describeWorstYear(null))).toBe('Nessun anno in perdita.');
   });
 
@@ -542,9 +542,9 @@ describe('describeHallOfFameClosedAnswers', () => {
   const answers = describeHallOfFameClosedAnswers(input);
 
   it('answers Entrate, Risparmio and Anni, never Note', () => {
-    expect(answerText(answers[HOF_SECTION_IDS.entrate])).toBe('media mensile 3080 €');
+    expect(answerText(answers[HOF_SECTION_IDS.entrate])).toBe('media mensile 3.080 €');
     expect(answerText(answers[HOF_SECTION_IDS.risparmio])).toBe('40,0% delle entrate');
-    expect(answerText(answers[HOF_SECTION_IDS.anni])).toBe('2025 +9500 €');
+    expect(answerText(answers[HOF_SECTION_IDS.anni])).toBe('2025 +9.500 €');
     expect(answers[HOF_SECTION_IDS.note]).toBeNull();
   });
 

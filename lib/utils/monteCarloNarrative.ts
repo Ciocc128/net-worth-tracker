@@ -38,7 +38,7 @@ function formatAmount(value: number): string {
 }
 
 const amount = (value: number): NarrativeSegment => figure(formatAmount(value));
-const count = (value: number): NarrativeSegment => figure(value.toLocaleString('it-IT'));
+const count = (value: number): NarrativeSegment => figure(value.toLocaleString('it-IT', { useGrouping: 'always' }));
 const year = (value: number): NarrativeSegment => figure(String(value));
 
 /** «84,2%», one decimal, or «95%» when the decimal is zero — the way the hero prints it. */
@@ -103,7 +103,7 @@ export interface MonteCarloVerdictStart {
 
 /** «1,5×» / «1,32×»: the leverage as the page prints it, two decimals at most. */
 export function formatLeverage(value: number): string {
-  return `${value.toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}×`;
+  return `${value.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 0, maximumFractionDigits: 2 })}×`;
 }
 
 /** « Con leva 1,5× il piano regge nell'87% delle simulazioni; senza leva, sugli stessi rendimenti, nel 94%.» — a comparison carries no tone of its own. */
@@ -315,14 +315,14 @@ export function describeProbabilita(run: MonteCarloRun): Narrative {
 
 /** «scenario base · 10.000 simulazioni · 35 anni» */
 export function describeProbabilitaAside(run: MonteCarloRun): string {
-  return `scenario base · ${run.simulations.toLocaleString('it-IT')} simulazioni Monte Carlo · ${years(run.years)}`;
+  return `scenario base · ${run.simulations.toLocaleString('it-IT', { useGrouping: 'always' })} simulazioni Monte Carlo · ${years(run.years)}`;
 }
 
 /** The fan's legend in words, the pension step when a fund enters, and what the euros are. */
 export function describeProbabilitaFooter(run: MonteCarloRun, lock: FireLock): Narrative {
   const out: Narrative = [
     prose('La linea è la mediana delle '),
-    figure(run.simulations.toLocaleString('it-IT')),
+    figure(run.simulations.toLocaleString('it-IT', { useGrouping: 'always' })),
     prose(' traiettorie, le bande il 25–75 e il 10–90; la tratteggiata in basso è il capitale esaurito.'),
   ];
   if (lock.active && lock.lockedValue > 0 && lock.unlockCalendarYear !== null && lock.unlockCalendarYear <= run.endCalendarYear && (run.startYears === 0 || lock.unlockCalendarYear > run.startCalendarYear)) {
@@ -516,7 +516,7 @@ export function resolveAllocationTotalState(sum: number): AllocationTotalState {
 
 /** «Totale 150% · leva 1,5×» / «Totale 100%» / «Totale 85%: deve arrivare ad almeno 100%» / «Totale 340%: leva oltre 3×». */
 export function describeAllocationTotal(sum: number): Narrative {
-  const total = (value: number) => figure(`Totale ${value.toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`);
+  const total = (value: number) => figure(`Totale ${value.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 1 })}%`);
   switch (resolveAllocationTotalState(sum)) {
     case 'below':
       return [total(sum), prose(': deve arrivare ad almeno 100%')];
@@ -558,7 +558,7 @@ export function describeMarketDeclaration(market: Pick<ResolvedMonteCarloMarket,
   }
   // R4/D9: the debt's price is declared on the same line, only when there is debt.
   if (leverage > 1 && market.leverageSpread !== undefined) {
-    out.push(prose(' Il debito costa la liquidità dell’anno più '), figure(`${market.leverageSpread.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`), prose('.'));
+    out.push(prose(' Il debito costa la liquidità dell’anno più '), figure(`${market.leverageSpread.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`), prose('.'));
   }
   return out;
 }
@@ -598,7 +598,7 @@ export interface ParametriFooterInput {
 
 export function describeParametriFooter(input: ParametriFooterInput): Narrative {
   if (input.stale) return [prose("I risultati sopra usano i parametri dell'ultima esecuzione: premi Prova per aggiornarli.")];
-  return [prose('Ultima esecuzione con questi parametri · '), figure((input.simulations * 3).toLocaleString('it-IT')), prose(' traiettorie, '), figure(input.simulations.toLocaleString('it-IT')), prose(' per scenario.')];
+  return [prose('Ultima esecuzione con questi parametri · '), figure((input.simulations * 3).toLocaleString('it-IT', { useGrouping: 'always' })), prose(' traiettorie, '), figure(input.simulations.toLocaleString('it-IT', { useGrouping: 'always' })), prose(' per scenario.')];
 }
 
 // ─── Dettaglio ────────────────────────────────────────────────────────────────

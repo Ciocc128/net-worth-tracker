@@ -174,7 +174,7 @@ describe('buildDividendiVerdict', () => {
     expect(verdict.headline).toBe('Il flusso di dividendi cresce.');
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      'Nel 2026 hai incassato 3116 € netti, +18,0% su gen–ago 2025, da 7 strumenti; i 7 strumenti con costo medio rendono il 4,6% lordo sul costo negli ultimi 12 mesi. Il prossimo stacco è ENI il 15 settembre.'
+      'Nel 2026 hai incassato 3.116 € netti, +18,0% su gen–ago 2025, da 7 strumenti; i 7 strumenti con costo medio rendono il 4,6% lordo sul costo negli ultimi 12 mesi. Il prossimo stacco è ENI il 15 settembre.'
     );
   });
 
@@ -241,7 +241,7 @@ describe('buildDividendiVerdict', () => {
     expect(verdict.tone).toBe('neutral');
     expect(plain(verdict.sentence)).not.toContain('su gen');
     expect(plain(verdict.sentence)).not.toContain('invariato');
-    expect(plain(verdict.sentence)).toContain('Da sempre hai incassato 3116 € netti da 7 strumenti');
+    expect(plain(verdict.sentence)).toContain('Da sempre hai incassato 3.116 € netti da 7 strumenti');
   });
 
   it('drops the yield clause rather than printing a placeholder', () => {
@@ -310,11 +310,11 @@ describe('buildDividendiVerdict', () => {
 
 describe('describeNetIncome', () => {
   it('states gross, withholding and the monthly average', () => {
-    expect(plain(describeNetIncome(SUMMARY, 8))).toBe('Lordo 3998 €, ritenute 882 €: in media 390 € al mese.');
+    expect(plain(describeNetIncome(SUMMARY, 8))).toBe('Lordo 3.998 €, ritenute 882 €: in media 390 € al mese.');
   });
 
   it('drops the average over a single month — it would repeat the hero', () => {
-    expect(plain(describeNetIncome(SUMMARY, 1))).toBe('Lordo 3998 €, ritenute 882 €.');
+    expect(plain(describeNetIncome(SUMMARY, 1))).toBe('Lordo 3.998 €, ritenute 882 €.');
   });
 
   it('says nothing when nothing came in', () => {
@@ -448,14 +448,14 @@ describe('describePayerRanking', () => {
 
   it('counts the payers and names the biggest with its payment count', () => {
     expect(plain(describePayerRanking(RANKING, 'nel 2026'))).toBe(
-      '7 strumenti hanno pagato nel 2026; ENI ha pagato di più, 1062 € in 4 stacchi.'
+      '7 strumenti hanno pagato nel 2026; ENI ha pagato di più, 1.062 € in 4 stacchi.'
     );
   });
 
   it('uses the singular for one payment', () => {
     expect(
       plain(describePayerRanking({ ...RANKING, top: { ...RANKING.top!, count: 1 } }, 'nel 2026'))
-    ).toContain('1062 € in 1 stacco.');
+    ).toContain('1.062 € in 1 stacco.');
   });
 
   it('does not rank a single payer against itself', () => {
@@ -466,7 +466,7 @@ describe('describePayerRanking', () => {
           'nel 2026'
         )
       )
-    ).toBe('Ha pagato un solo strumento nel 2026: ENI, 1062 € in 4 stacchi.');
+    ).toBe('Ha pagato un solo strumento nel 2026: ENI, 1.062 € in 4 stacchi.');
   });
 
   it('says nothing when nobody paid', () => {
@@ -563,14 +563,14 @@ describe('describeYearlyIncome', () => {
 
   it('averages the CLOSED years only and names the best', () => {
     expect(plain(describeYearlyIncome(SUMMARY_YEARS))).toBe(
-      'In media 2150 € netti l’anno sui 4 anni chiusi; il migliore è stato il 2025 (3980 €).'
+      'In media 2.150 € netti l’anno sui 4 anni chiusi; il migliore è stato il 2025 (3.980 €).'
     );
   });
 
   it('says when the running year has already passed the best closed one', () => {
     const passed = { ...SUMMARY_YEARS, ongoing: { year: 2026, gross: 5400, net: 4200, ongoing: true } };
     expect(plain(describeYearlyIncome(passed))).toBe(
-      'In media 2150 € netti l’anno sui 4 anni chiusi; il 2026 ha già superato il 2025 (3980 €).'
+      'In media 2.150 € netti l’anno sui 4 anni chiusi; il 2026 ha già superato il 2025 (3.980 €).'
     );
   });
 
@@ -585,7 +585,7 @@ describe('describeYearlyIncome', () => {
           worst: SUMMARY_YEARS.best,
         })
       )
-    ).toBe('Un solo anno chiuso, il 2025: 3980 € netti.');
+    ).toBe('Un solo anno chiuso, il 2025: 3.980 € netti.');
   });
 
   it('does not rank a year against nothing — it says why there is no comparison', () => {
@@ -641,7 +641,7 @@ describe('describePaymentsInventory', () => {
 
   it('keeps received and announced apart, and names the largest row', () => {
     expect(plain(describePaymentsInventory(INVENTORY))).toBe(
-      '15 voci: 12 incassate (3116 €) e 3 annunciate (712 €); la più grande è la cedola BTP Italia Nv30 (618 €).'
+      '15 voci: 12 incassate (3.116 €) e 3 annunciate (712 €); la più grande è la cedola BTP Italia Nv30 (618 €).'
     );
   });
 
@@ -661,7 +661,7 @@ describe('describePaymentsInventory', () => {
 
   it('drops the announced clause when nothing is announced', () => {
     expect(plain(describePaymentsInventory({ ...INVENTORY, total: 12, announcedCount: 0, announcedNet: 0 }))).toBe(
-      '12 voci incassate (3116 €); la più grande è la cedola BTP Italia Nv30 (618 €).'
+      '12 voci incassate (3.116 €); la più grande è la cedola BTP Italia Nv30 (618 €).'
     );
   });
 
@@ -928,7 +928,7 @@ describe('describeDividendiClosedAnswers', () => {
   });
 
   it('should answer Per anno with the mean of the closed years, or «primo anno» with only the running one', () => {
-    expect(answer(input()[DIVIDEND_SECTION_IDS.perAnno])).toBe('in media 1200 €');
+    expect(answer(input()[DIVIDEND_SECTION_IDS.perAnno])).toBe('in media 1.200 €');
     const firstYear: YearlyIncomeSummary = { years: [year(2026, 900, true)], closedCount: 0, average: null, best: null, worst: null, ongoing: year(2026, 900, true) };
     expect(answer(input({ yearly: firstYear })[DIVIDEND_SECTION_IDS.perAnno])).toBe('primo anno');
   });

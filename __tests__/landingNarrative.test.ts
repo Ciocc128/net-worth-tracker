@@ -113,12 +113,12 @@ describe('buildLandingPromises', () => {
     const ceiling2026 = buildLandingPromises(2026)[2].rows.find(
       (row) => row.label === 'Deduzione IRPEF',
     )!;
-    expect(plain(narrativeToText(ceiling2026.caption))).toContain('5300 €');
+    expect(plain(narrativeToText(ceiling2026.caption))).toContain('5.300 €');
 
     const ceiling2025 = buildLandingPromises(2025)[2].rows.find(
       (row) => row.label === 'Deduzione IRPEF',
     )!;
-    expect(plain(narrativeToText(ceiling2025.caption))).toContain('5165 €');
+    expect(plain(narrativeToText(ceiling2025.caption))).toContain('5.165 €');
   });
 
   it('gives every promise a reading and at least three measures', () => {

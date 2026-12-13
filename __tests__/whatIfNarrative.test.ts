@@ -105,7 +105,7 @@ describe('buildWhatIfVerdict', () => {
     expect(verdict.headline).toBe('Il FIRE slitta di 1 anno.');
     expect(verdict.tone).toBe('negative');
     expect(plain(verdict.sentence)).toBe(
-      "Con 12 mesi senza 31.800 € l'anno di entrate (il 64% del reddito) il patrimonio FIRE scende di 31.800 € (da 412.500 € a 380.700 €), il FIRE passa dal 2033 al 2034 e il reddito passivo sostenibile cala di 106 € al mese (da 1375 € a 1269 €). Sul Coast FIRE ti mancano 47.300 € invece di 15.500 €.",
+      "Con 12 mesi senza 31.800 € l'anno di entrate (il 64% del reddito) il patrimonio FIRE scende di 31.800 € (da 412.500 € a 380.700 €), il FIRE passa dal 2033 al 2034 e il reddito passivo sostenibile cala di 106 € al mese (da 1.375 € a 1.269 €). Sul Coast FIRE ti mancano 47.300 € invece di 15.500 €.",
     );
   });
 
@@ -141,7 +141,7 @@ describe('buildWhatIfVerdict', () => {
     expect(verdict.headline).toBe('Il FIRE si avvicina di 2 anni.');
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      "Con un'entrata una tantum di 50.000 € il patrimonio FIRE sale di 50.000 € (da 412.500 € a 462.500 €), il FIRE passa dal 2033 al 2031 e il reddito passivo sostenibile sale di 167 € al mese (da 1375 € a 1542 €). Sul Coast FIRE superi il numero di oggi (428.000 €).",
+      "Con un'entrata una tantum di 50.000 € il patrimonio FIRE sale di 50.000 € (da 412.500 € a 462.500 €), il FIRE passa dal 2033 al 2031 e il reddito passivo sostenibile sale di 167 € al mese (da 1.375 € a 1.542 €). Sul Coast FIRE superi il numero di oggi (428.000 €).",
     );
     expect(verdict.sentence.find((segment) => segment.text.includes('50.000') && segment.sign)?.sign).toBe('positive');
   });
@@ -161,7 +161,7 @@ describe('buildWhatIfVerdict', () => {
 
     expect(verdict.headline).toBe('Il FIRE slitta di 2 anni.');
     expect(plain(verdict.sentence)).toBe(
-      "Con 6000 € l'anno di risparmio in meno e 3000 € di spese in più il numero FIRE sale di 75.000 € (da 690.000 € a 765.000 €) e il FIRE passa dal 2033 al 2035. Sul Coast FIRE il numero di oggi passa da 428.000 € a 474.500 € e ti mancano 62.000 € invece di 15.500 €.",
+      "Con 6.000 € l'anno di risparmio in meno e 3.000 € di spese in più il numero FIRE sale di 75.000 € (da 690.000 € a 765.000 €) e il FIRE passa dal 2033 al 2035. Sul Coast FIRE il numero di oggi passa da 428.000 € a 474.500 € e ti mancano 62.000 € invece di 15.500 €.",
     );
     // A higher FIRE number is a loss.
     expect(verdict.sentence.find((segment) => segment.text.includes('75.000'))?.sign).toBe('negative');
@@ -258,7 +258,7 @@ describe('buildWhatIfVerdict', () => {
 
   it('should drop the Coast sentence without a Coast configuration and name the bridge when it is on', () => {
     const noCoast = buildWhatIfVerdict({ hasBaseline: true, event: makeEvent(), summary: makeSummary({ coast: null }) });
-    expect(plain(noCoast.sentence)).toMatch(/\(da 1375 € a 1269 €\)\.$/);
+    expect(plain(noCoast.sentence)).toMatch(/\(da 1.375 € a 1.269 €\)\.$/);
 
     const bridged = buildWhatIfVerdict({ hasBaseline: true, event: makeEvent(), summary: makeSummary({ coast: null, isBridge: true }) });
     expect(plain(bridged.sentence)).toMatch(/\. Numeri con il modello ponte: il fondo pensione rientra allo sblocco\.$/);
@@ -370,7 +370,7 @@ describe('describeDelta and buildDeltaRows', () => {
       ['netWorth', 'Patrimonio FIRE', '412.500 €', '380.700 €', '−31.800 €', 'negative'],
       ['fireNumber', 'Numero FIRE', '690.000 €', '690.000 €', 'invariato', null],
       ['progress', 'Progresso verso FI', '59,8%', '55,2%', '−4,6 punti', 'negative'],
-      ['monthlyIncome', 'Reddito passivo al mese', '1375 €', '1269 €', '−106 €', 'negative'],
+      ['monthlyIncome', 'Reddito passivo al mese', '1.375 €', '1.269 €', '−106 €', 'negative'],
     ]);
     expect(rows.coast!.map((row) => [row.key, row.label, row.before.replace(/ /g, ' '), row.after.replace(/ /g, ' '), row.change.replace(/ /g, ' '), row.sign])).toEqual([
       ['coastNumber', 'Numero Coast oggi', '428.000 €', '428.000 €', 'invariato', null],
@@ -410,7 +410,7 @@ describe('describeEvent and describeEventFooter', () => {
   it('should state each event in the household-agnostic terms the pure layer knows', () => {
     expect(plain(describeEvent(makeEvent()))).toBe("Perdita di lavoro: 12 mesi senza 31.800 € l'anno di entrate, il 64% del reddito. Il patrimonio perde 31.800 €.");
     expect(plain(describeEvent(makeEvent({ months: 1, lostShareOfIncomePct: null, netWorthDelta: -2_650, netWorthAfter: 409_850 })))).toBe(
-      "Perdita di lavoro: 1 mese senza 31.800 € l'anno di entrate. Il patrimonio perde 2650 €.",
+      "Perdita di lavoro: 1 mese senza 31.800 € l'anno di entrate. Il patrimonio perde 2.650 €.",
     );
     expect(plain(describeEvent(makeEvent({ kind: 'majorPurchase', lumpSum: 30_000, netWorthDelta: -30_000, netWorthAfter: 382_500 })))).toBe(
       'Acquisto importante: 30.000 € escono oggi dal patrimonio, che scende a 382.500 €.',
@@ -419,10 +419,10 @@ describe('describeEvent and describeEventFooter', () => {
       'Entrata straordinaria: 50.000 € entrano oggi nel patrimonio, che sale a 462.500 €.',
     );
     expect(plain(describeEvent(makeEvent({ kind: 'cashflowChange', savingsDelta: -6_000, expensesDelta: 3_000, netWorthDelta: 0, savingsAfter: 16_200, expensesAfter: 30_600 })))).toBe(
-      "Da oggi risparmi 6000 € l'anno in meno e spendi 3000 € in più: il risparmio passa a 16.200 € e le spese a 30.600 € l'anno.",
+      "Da oggi risparmi 6.000 € l'anno in meno e spendi 3.000 € in più: il risparmio passa a 16.200 € e le spese a 30.600 € l'anno.",
     );
     expect(plain(describeEvent(makeEvent({ kind: 'cashflowChange', savingsDelta: 2_000, expensesDelta: 0, netWorthDelta: 0, savingsAfter: 24_200 })))).toBe(
-      "Da oggi risparmi 2000 € l'anno in più: il risparmio passa a 24.200 € l'anno.",
+      "Da oggi risparmi 2.000 € l'anno in più: il risparmio passa a 24.200 € l'anno.",
     );
   });
 
@@ -465,7 +465,7 @@ describe('describeSensitivity', () => {
       'Con 27.600 € di spese e 22.200 € di risparmio il FIRE non arriva entro 50 anni; spendendo il 10% in meno nemmeno, risparmiando il 25% in più ci arrivi in 6.',
     );
     expect(plain(describeSensitivity({ ...reading, baselineSavings: 0, moreSaving: { annualSavings: 5_000, label: '€5k', years: 9 } }))).toBe(
-      "Con 27.600 € di spese e nessun risparmio il FIRE arriva in 7 anni; spendendo il 10% in meno ci arrivi in 5, risparmiando 5000 € l'anno in 9.",
+      "Con 27.600 € di spese e nessun risparmio il FIRE arriva in 7 anni; spendendo il 10% in meno ci arrivi in 5, risparmiando 5.000 € l'anno in 9.",
     );
   });
 
@@ -530,7 +530,7 @@ describe('buildWhatIfVerdict — the cut (a full stop where it falls; the pensio
   it('keeps the event and its clauses under the title, the Coast and the bridge behind «Il perché»', () => {
     const verdict = jobLossVerdict();
     const { lead, rest } = splitVerdict(verdict);
-    expect(plain(lead)).toMatch(/^Con 12 mesi senza .* \(da 1375 € a 1269 €\)\.$/);
+    expect(plain(lead)).toMatch(/^Con 12 mesi senza .* \(da 1.375 € a 1.269 €\)\.$/);
     expect(plain(rest)).toBe(' Sul Coast FIRE ti mancano 47.300 € invece di 15.500 €.');
     expect(verdict.restLabel).toBe('il Coast FIRE');
 

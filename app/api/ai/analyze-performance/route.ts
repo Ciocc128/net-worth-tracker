@@ -424,6 +424,7 @@ function formatMetric(value: number | null): string {
 function formatCurrency(value: number | null): string {
   if (value === null) return 'n/a';
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'currency',
     currency: 'EUR',
   }).format(value);

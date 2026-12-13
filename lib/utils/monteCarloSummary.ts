@@ -496,5 +496,5 @@ export function parseItalianNumber(input: string): number | null {
 
 /** «488.600» — how the amount field prints a committed value. */
 export function formatInputAmount(value: number): string {
-  return Math.round(value).toLocaleString('it-IT');
+  return Math.round(value).toLocaleString('it-IT', { useGrouping: 'always' });
 }

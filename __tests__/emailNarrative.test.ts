@@ -8,7 +8,7 @@
  * takes its formatters from `lib/utils/formatters.ts`, not from `chartService`.
  *
  * Intl 'it-IT' puts a no-break space before `€` and leaves four-digit amounts ungrouped
- * (`4.310 €` but `9310 €` at four digits): expectations are written the way the reader really
+ * (`4.310 €` but `9.310 €` at four digits): expectations are written the way the reader really
  * sees them, with the nbsp flattened to a plain space.
  */
 
@@ -181,14 +181,14 @@ describe('buildPeriodEmailVerdict', () => {
     expect(verdict.headline).toBe('Agosto è il primo periodo registrato.');
     expect(verdict.tone).toBe('neutral');
     expect(plain(verdict.sentence)).toBe(
-      'Il patrimonio vale 312.480 €. Hai messo da parte +1180 €, il 28,2% di quanto è entrato.',
+      'Il patrimonio vale 312.480 €. Hai messo da parte +1.180 €, il 28,2% di quanto è entrato.',
     );
   });
 
   it('splits the movement in Storico’s words: the two engines, heavier first', () => {
     expect(plain(buildPeriodEmailVerdict(GROWING).sentence)).toBe(
-      'Il patrimonio vale 312.480 €: +4310 € (+1,40%) su luglio. ' +
-        'Di quel movimento: 3130 € dal mercato e 1180 € dal risparmio. ' +
+      'Il patrimonio vale 312.480 €: +4.310 € (+1,40%) su luglio. ' +
+        'Di quel movimento: 3.130 € dal mercato e 1.180 € dal risparmio. ' +
         'È il 7° mese per crescita tra i 34 mesi in crescita registrati.',
     );
   });
@@ -216,9 +216,9 @@ describe('buildPeriodEmailVerdict', () => {
     });
     expect(verdict.headline).toBe('Settembre è in calo: il mercato ha pesato, le tasse sulle vendite di più.');
     expect(plain(verdict.sentence)).toBe(
-      'Il patrimonio vale 312.480 €: −4938 € (−1,66%) su agosto. ' +
-        'Di quel movimento: 988 € dal risparmio, mentre il mercato ha tolto 1837 €. Il resto: −4089 € di tasse stimate sulle vendite. ' +
-        'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4089 € di tasse.',
+      'Il patrimonio vale 312.480 €: −4.938 € (−1,66%) su agosto. ' +
+        'Di quel movimento: 988 € dal risparmio, mentre il mercato ha tolto 1.837 €. Il resto: −4.089 € di tasse stimate sulle vendite. ' +
+        'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4.089 € di tasse.',
     );
   });
 
@@ -243,7 +243,7 @@ describe('buildPeriodEmailVerdict', () => {
     });
     expect(flat.headline).toBe('Settembre è in pari: le tasse sulla vendita di VWCE si sono prese la crescita.');
     expect(flat.tone).toBe('warning');
-    expect(plain(flat.sentence)).toContain('pagato circa 4089 € di tasse. Nello stesso mese hai comprato 6 strumenti per 34.305 €.');
+    expect(plain(flat.sentence)).toContain('pagato circa 4.089 € di tasse. Nello stesso mese hai comprato 6 strumenti per 34.305 €.');
 
     const quarter = buildPeriodEmailVerdict({
       ...GROWING,
@@ -266,9 +266,9 @@ describe('buildPeriodEmailVerdict', () => {
       rank: null,
     });
     expect(plain(verdict.sentence)).toBe(
-      'Il patrimonio vale 312.480 €: +4310 € (+1,40%) su luglio. ' +
-        'Di quel movimento: 3130 € dal mercato e 1180 € dal risparmio. ' +
-        'Hai venduto A per 1000 € con una minusvalenza di 200 €, senza tasse.',
+      'Il patrimonio vale 312.480 €: +4.310 € (+1,40%) su luglio. ' +
+        'Di quel movimento: 3.130 € dal mercato e 1.180 € dal risparmio. ' +
+        'Hai venduto A per 1.000 € con una minusvalenza di 200 €, senza tasse.',
     );
   });
 
@@ -284,8 +284,8 @@ describe('buildPeriodEmailVerdict', () => {
     });
     expect(verdict.headline).toBe('Agosto è cresciuto, nonostante il mercato.');
     expect(plain(verdict.sentence)).toBe(
-      'Il patrimonio vale 312.480 €: +1686 € (+0,55%) su luglio. ' +
-        'Di quel movimento: 1180 € dal risparmio, mentre il mercato ha tolto 1063 €. Il resto, voce per voce qui sotto, vale +1569 €.',
+      'Il patrimonio vale 312.480 €: +1.686 € (+0,55%) su luglio. ' +
+        'Di quel movimento: 1.180 € dal risparmio, mentre il mercato ha tolto 1.063 €. Il resto, voce per voce qui sotto, vale +1.569 €.',
     );
   });
 
@@ -380,13 +380,13 @@ describe('describeNetWorthTile', () => {
   it('reads the change against the named baseline', () => {
     expect(
       plain(describeNetWorthTile({ period: AUGUST, previousNetWorth: 308170, netWorthDelta: 4310, netWorthDeltaPct: 1.4 })),
-    ).toBe('Rispetto a luglio è salito di +4310 €, il +1,40%.');
+    ).toBe('Rispetto a luglio è salito di +4.310 €, il +1,40%.');
   });
 
   it('uses the falling verb when it fell', () => {
     expect(
       plain(describeNetWorthTile({ period: AUGUST, previousNetWorth: 308170, netWorthDelta: -2100, netWorthDeltaPct: -0.68 })),
-    ).toBe('Rispetto a luglio è sceso di −2100 €, il −0,68%.');
+    ).toBe('Rispetto a luglio è sceso di −2.100 €, il −0,68%.');
   });
 
   it('names the absence instead of printing a zero delta', () => {
@@ -455,12 +455,12 @@ describe('describeClassMovesTile', () => {
           { label: 'Liquidità', market: 0, traded: 0 },
         ]),
       ),
-    ).toBe('Il mercato ha mosso soprattutto Previdenza (−1210 €); hai comprato soprattutto Azioni (+3702 €).');
+    ).toBe('Il mercato ha mosso soprattutto Previdenza (−1.210 €); hai comprato soprattutto Azioni (+3.702 €).');
   });
 
   it('says a sale is a sale', () => {
     expect(plain(describeClassMovesTile([{ label: 'Azioni', market: 300, traded: -5000 }]))).toBe(
-      'Il mercato ha mosso soprattutto Azioni (+300 €); hai venduto soprattutto Azioni (−5000 €).',
+      'Il mercato ha mosso soprattutto Azioni (+300 €); hai venduto soprattutto Azioni (−5.000 €).',
     );
   });
 
@@ -478,13 +478,13 @@ describe('describeClassMovesTile', () => {
 describe('describeCashflowTile', () => {
   it('reads the savings rate', () => {
     expect(plain(describeCashflowTile({ totalIncome: 4180, totalExpenses: 3000 }))).toBe(
-      'Hai messo da parte 1180 €, il 28,2% di quanto è entrato.',
+      'Hai messo da parte 1.180 €, il 28,2% di quanto è entrato.',
     );
   });
 
   it('never prints a negative "messo da parte"', () => {
     const reading = plain(describeCashflowTile({ totalIncome: 2000, totalExpenses: 3000 }));
-    expect(reading).toBe('Sono usciti 1000 € più di quanto è entrato.');
+    expect(reading).toBe('Sono usciti 1.000 € più di quanto è entrato.');
     expect(reading).not.toContain('messo da parte');
   });
 
@@ -554,7 +554,7 @@ describe('describeExpenseTypes', () => {
           { label: 'Debiti', amount: 180 },
         ]),
       ),
-    ).toBe('Fisse 1640 € (54,7%) · Variabili 1180 € (39,3%) · Debiti 180 € (6,0%).');
+    ).toBe('Fisse 1.640 € (54,7%) · Variabili 1.180 € (39,3%) · Debiti 180 € (6,0%).');
   });
 
   it('omits a type with nothing in it, rather than printing a zero row', () => {
@@ -564,7 +564,7 @@ describe('describeExpenseTypes', () => {
         { label: 'Debiti', amount: 0 },
       ]),
     );
-    expect(reading).toBe('Fisse 1640 € (100,0%).');
+    expect(reading).toBe('Fisse 1.640 € (100,0%).');
     expect(reading).not.toContain('Debiti');
   });
 });
@@ -573,7 +573,7 @@ describe('describeTopExpensesTile', () => {
   it('weighs the listed rows against the whole period', () => {
     expect(
       plain(describeTopExpensesTile([{ amount: 780 }, { amount: 214 }, { amount: 189 }, { amount: 160 }, { amount: 143 }], 3000)),
-    ).toBe('Cinque voci pesano 1486 €, il 49,5% delle uscite del periodo.');
+    ).toBe('Cinque voci pesano 1.486 €, il 49,5% delle uscite del periodo.');
   });
 
   it('drops the share when there is no total to divide by', () => {
@@ -690,8 +690,8 @@ describe('buildBudgetEmailVerdict', () => {
   it('names the month’s position, and never the week', () => {
     const sentence = plain(buildBudgetEmailVerdict(SUNDAY).sentence);
     expect(sentence).toBe(
-      'Al giorno 30 di 31 hai speso 2870 € del tetto mensile di 3000 €; ' +
-        'al ritmo attuale la proiezione a fine mese è 2965 €. Uno è già oltre il limite, uno è vicino.',
+      'Al giorno 30 di 31 hai speso 2.870 € del tetto mensile di 3.000 €; ' +
+        'al ritmo attuale la proiezione a fine mese è 2.965 €. Uno è già oltre il limite, uno è vicino.',
     );
     expect(sentence).not.toMatch(/settiman/i);
   });

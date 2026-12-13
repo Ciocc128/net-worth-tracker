@@ -62,7 +62,7 @@ const SKELETON_CELLS: TileSkeletonCell[] = [
   { span: 12, lines: 4 },
 ];
 
-const oneDecimal = (value: number) => value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const oneDecimal = (value: number) => value.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** A years KPI with its twelve-month delta — the delta is a change of coverage, so it takes the sign tokens. */
 function RunwayKpi({ label, caption, value, delta }: { label: string; caption: string; value: number | null; delta: number | null }) {
@@ -251,7 +251,7 @@ export function FireDettaglio({ description, loading, runwayData, runwaySummary,
                   asset liberi; allo sblocco il fondo rientra nel capitale, e il numero FIRE tiene conto di entrambe le fasi.
                 </p>
                 <p>
-                  <strong className="font-semibold text-foreground">Ventaglio.</strong> La stessa fase di accumulo simulata {simulationCount.toLocaleString('it-IT')}{' '}
+                  <strong className="font-semibold text-foreground">Ventaglio.</strong> La stessa fase di accumulo simulata {simulationCount.toLocaleString('it-IT', { useGrouping: 'always' })}{' '}
                   volte con rendimenti casuali derivati dalla tua allocazione: le bande mostrano dove finisce la maggior parte dei percorsi e la probabilità di
                   FIRE entro l&apos;anno proiettato. Per il decumulo usa il tab Monte Carlo.
                 </p>

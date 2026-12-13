@@ -1148,7 +1148,7 @@ export function describeDebtRepaymentField(facts: DebtRepaymentFieldFacts): stri
     return `Alla data della rata il debito di ${facts.loanName} scende dell’intera rata: il prestito non ha un TAN (si imposta in Patrimonio).`;
   }
   // A TAN prints with the decimals it was typed with («3,2%», «3,25%»), never a padded «3,20%».
-  const rate = new Intl.NumberFormat('it-IT', { style: 'percent', maximumFractionDigits: 3 }).format(facts.annualRatePct / 100);
+  const rate = new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'percent', maximumFractionDigits: 3 }).format(facts.annualRatePct / 100);
   if (!facts.split || facts.instalment === null) {
     return `Alla data della rata il debito di ${facts.loanName} (${eur(facts.debt)}) scende della quota capitale, al TAN ${rate}.`;
   }

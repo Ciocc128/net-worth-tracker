@@ -566,7 +566,7 @@ describe('K1 + EF1: the portfolio, the cash outside it, the emergency fund and t
     const result = withFund(0, targets7030, example([asset('azione-fuori', 'equity', 5_000, { allocationRole: 'excluded' })]));
     expect(result.capital!.total).toBeCloseTo(460_000, 2);
     expect(result.capital!.outside.otherExcluded).toBeCloseTo(5_000, 2);
-    expect(text({ settings: { ...targets7030, fireEmergencyFund: 0 } as never, assets: example([asset('azione-fuori', 'equity', 5_000, { allocationRole: 'excluded' })]), assetValue: valueOf })).toContain('Altri strumenti esclusi 5000 €');
+    expect(text({ settings: { ...targets7030, fireEmergencyFund: 0 } as never, assets: example([asset('azione-fuori', 'equity', 5_000, { allocationRole: 'excluded' })]), assetValue: valueOf })).toContain('Altri strumenti esclusi 5.000 €');
   });
 
   it('E16: describeEmergencyFund says where the cash comes from, what stays as fund (in months) and what enters', () => {

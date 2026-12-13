@@ -828,7 +828,7 @@ export interface MonteCarloMarketInput {
 export function describeMonteCarloMarket({ origin, editedClassCount, dirty, goldSubCategory, migration, legacyInflation, inflationKept }: MonteCarloMarketInput): Narrative {
   const out: Narrative = [];
   if (origin === 'migrated' && !dirty) {
-    const inflation = legacyInflation?.toLocaleString('it-IT', { maximumFractionDigits: 2 });
+    const inflation = legacyInflation?.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 });
     const kept = Math.max(0, (migration?.keptCount ?? 0) - (inflationKept ? 1 : 0));
     out.push({ text: 'Le ipotesi salvate nel vecchio formato sono state convertite in termini reali' });
     if (kept > 0) {

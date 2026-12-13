@@ -97,7 +97,7 @@ describe('cumulativeByDay', () => {
 describe('buildSpendingTrend — fixture A', () => {
   const trend = buildSpendingTrend(A, OCTOBER, NOW);
 
-  it('should reach 1182 € today and 1502 € at the last day, the two identities of the trio', () => {
+  it('should reach 1.182 € today and 1.502 € at the last day, the two identities of the trio', () => {
     const month = filterExpensesByPeriod(A, OCTOBER);
     const totals = summarizePeriodCashflow(month);
     expect(trend.relation).toBe('current');
@@ -111,7 +111,7 @@ describe('buildSpendingTrend — fixture A', () => {
     expect(trend.withCalendar[27]).toBe(1502);
   });
 
-  it('should compare with last month at 1150 € on the 25th and 1250 € flat after its last day', () => {
+  it('should compare with last month at 1.150 € on the 25th and 1.250 € flat after its last day', () => {
     const previous = option(trend, 'precedente');
     expect(previous.series?.[24]).toBe(1150);
     expect(previous.series?.[30]).toBe(1250);
@@ -127,7 +127,7 @@ describe('buildSpendingTrend — fixture A', () => {
     expect(trio).toBe(32);
   });
 
-  it('should average two closed months: 1175 € on the 25th, closing at 1225 €, +7 €', () => {
+  it('should average two closed months: 1.175 € on the 25th, closing at 1.225 €, +7 €', () => {
     const media = option(trend, 'media');
     expect(media.available).toBe(true);
     expect(media.months).toBe(2);
@@ -150,7 +150,7 @@ describe('buildSpendingTrend — fixture A', () => {
   it('should write the reference sentence', () => {
     const reading = readSpendingTrend(trend, resolveTrendComparison(trend, null));
     expect(narrativeToText(describeSpendingTrend(reading))).toBe(
-      'Al 25 ottobre hai speso 1182 €, 7 € in più della media degli ultimi 2 mesi agli stessi giorni. La media chiude il mese a 1225 €.',
+      'Al 25 ottobre hai speso 1.182 €, 7 € in più della media degli ultimi 2 mesi agli stessi giorni. La media chiude il mese a 1.225 €.',
     );
   });
 
@@ -208,7 +208,7 @@ describe('buildSpendingTrend — the other histories', () => {
     const trend = buildSpendingTrend(D, OCTOBER, NOW);
     expect(trend.comparisons.every((c) => !c.available)).toBe(true);
     expect(resolveTrendComparison(trend, 'media')).toBeNull();
-    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(trend, null)))).toBe('Al 25 ottobre hai speso 1182 €. Nessun mese prima da confrontare.');
+    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(trend, null)))).toBe('Al 25 ottobre hai speso 1.182 €. Nessun mese prima da confrontare.');
   });
 
   it('fixture E: a past February is judged whole against a longer January', () => {
@@ -243,7 +243,7 @@ describe('buildSpendingTrend — the other histories', () => {
     expect(trend.scheduledTotal).toBe(320);
     const reading = readSpendingTrend(trend, option(trend, 'media'));
     expect(reading.comparison?.delta).toBeNull();
-    expect(narrativeToText(describeSpendingTrend(reading))).toBe('A novembre ci sono già 320 € di spese in calendario. La media chiude il mese a 1225 €.');
+    expect(narrativeToText(describeSpendingTrend(reading))).toBe('A novembre ci sono già 320 € di spese in calendario. La media chiude il mese a 1.225 €.');
   });
 
   it('should spell the day the way it is spoken', () => {

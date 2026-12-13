@@ -313,7 +313,7 @@ describe('parseItalianNumber / formatInputAmount', () => {
 
   it('prints a committed amount grouped, without cents', () => {
     expect(formatInputAmount(488600.4)).toBe('488.600');
-    expect(formatInputAmount(9500)).toBe('9500');
+    expect(formatInputAmount(9500)).toBe('9.500');
   });
 });
 

@@ -466,6 +466,7 @@ function ReadingTile({
 /** it-IT percentage with an explicit sign and a typographic minus (The Comma Rule). */
 function formatSignedPercent(value: number): string {
   const formatted = new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'percent',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

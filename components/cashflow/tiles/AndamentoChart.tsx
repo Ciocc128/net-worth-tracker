@@ -39,8 +39,8 @@ const TOOLTIP_STYLE = {
  */
 export function formatTrendTick(value: number): string {
   const abs = Math.abs(value);
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} Mln\u00A0€`;
-  if (abs >= 1_000) return `${(value / 1_000).toLocaleString('it-IT', { maximumFractionDigits: 1 })}k\u00A0€`;
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 1 })} Mln\u00A0€`;
+  if (abs >= 1_000) return `${(value / 1_000).toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 1 })}k\u00A0€`;
   return `${Math.round(value)}\u00A0€`;
 }
 

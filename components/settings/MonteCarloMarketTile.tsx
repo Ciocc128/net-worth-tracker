@@ -75,7 +75,7 @@ const NONE_VALUE = '__none__';
 
 const formatForInput = (value: number): string => String(Number.parseFloat(value.toFixed(4))).replace('.', ',');
 
-const fmt2 = (value: number): string => value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt2 = (value: number): string => value.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** A numeric text field that keeps what is typed («5,», «-») and commits every complete number. */
 export function NumberField({
@@ -267,7 +267,7 @@ export function MonteCarloMarketTile({
             <div
               key={cls}
               className="grid grid-cols-[minmax(0,1.8fr)_1fr_1fr_1fr_28px] items-center gap-2 border-t border-border py-2"
-              title={`media ${mean.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}
+              title={`media ${mean.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}
               data-testid={`mc-market-row-${cls}`}
             >
               <div className="min-w-0">
@@ -419,7 +419,7 @@ export function MonteCarloMarketTile({
           </Label>
           <p className="mt-0.5 text-[11px] leading-[1.4] text-muted-foreground">
             Il debito costa la liquidità dell&apos;anno più{' '}
-            <span className="font-mono tabular-nums">{draft.leverageSpread.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%</span>. Conta solo se i pesi del Monte Carlo sommano oltre il 100%.
+            <span className="font-mono tabular-nums">{draft.leverageSpread.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 2 })}%</span>. Conta solo se i pesi del Monte Carlo sommano oltre il 100%.
           </p>
         </div>
         <NumberField

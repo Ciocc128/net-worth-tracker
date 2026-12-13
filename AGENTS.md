@@ -55,8 +55,14 @@ holds it): how it was learned is `git log`'s.
   or wrapped expression** once Prettier breaks the line: `{' '}` on both sides of `<strong>`/`{expr}`. **An
   `inline-flex` chip drops the leading space of a text-node child** («69,7%verso FI»): give the words their own `<span>`
   and let `gap-1` space them.
-- **Italian `Intl` breaks naive matching**: four-digit amounts print ungrouped (`1821,01 €` but `29.800,00 €`) and the
-  `€` carries a non-breaking space — anchor as `/^821,01[\s ]*€$/`, never concatenate `amount + ' €'`. **And in the DOM
+- **Thousands are ALWAYS separated** (2026-12-13, D-SM1): every `it-IT` number the app prints carries `useGrouping: 'always'`, so
+  `1.821,01 €`, never `1821,01 €`. CLDR's `minimumGroupingDigits = 2` only groups from five digits; it is built for running
+  text, while the app prints figures in columns and side by side (Geist tnum: `1234` over `12.345` aligns badly and reads as
+  an inconsistency) and the banks, brokers and payslips the figures are copied from always print the dot. Discarded: the CLDR
+  default (the rule above). Every new `Intl.NumberFormat('it-IT', …)` / `toLocaleString('it-IT', …)` passes
+  `useGrouping: 'always'`; the shared formatters in `lib/utils/formatters.ts` already do. A tile cell wider than
+  `WIDE_CELL_CHARS` drops its cents (`1.232,56 €` → `1.233 €`, `verdictStrip.ts`): check the narrow tiles at 390.
+- **Italian `Intl` breaks naive matching**: the `€` carries a non-breaking space — anchor as `/^821,01[\s ]*€$/`, never concatenate `amount + ' €'`. **And in the DOM
   the space is gone** (2026-10-10, owner): `NarrativeSegments` draws a figure's unit («€», «pt», «pp») as its own span at
   `ml-[0.2em]` (`splitFigureUnit`, `components/ui/narrative-text.tsx`; the span carries `data-figure-unit`, which is how
   the first-screen census still counts the pair as ONE figure — doc/guide/prima-schermata.md), because in Geist Mono the

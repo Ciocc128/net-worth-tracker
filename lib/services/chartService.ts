@@ -289,6 +289,7 @@ export function formatCurrency(
   decimals?: number
 ): string {
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'currency',
     currency: currency,
     ...(decimals !== undefined && {
@@ -307,6 +308,7 @@ export function formatCurrency(
  */
 export function formatCurrencyForSankey(value: number): string {
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'currency',
     currency: 'EUR',
     minimumFractionDigits: 0,

@@ -41,7 +41,7 @@ interface CoastScenariTileProps {
 }
 
 
-const formatRate = (value: number) => `${value.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`;
+const formatRate = (value: number) => `${value.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`;
 const compact = (value: number) => cachedFormatCurrencyEUR(Math.round(value), true);
 
 export function CoastScenariTile({ reading, rows, footer, method, collapse, asideWhenClosed, className }: CoastScenariTileProps) {

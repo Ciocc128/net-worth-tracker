@@ -67,13 +67,13 @@ function percent(value: number, decimals = 1): NarrativeSegment {
 
 /** Leverage the Italian way: 1.3 → «1,30×». */
 export function formatLeverage(ratio: number): string {
-  return `${ratio.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}×`;
+  return `${ratio.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 })}×`;
 }
 
 /** The band as the pill prints it: «±2%», «±3,5%», «5/25». */
 export function describeBand(band: RebalanceBand): string {
   if (band.type === 'rule525') return '5/25';
-  return `±${band.pp.toLocaleString('it-IT', { maximumFractionDigits: 1 })}%`;
+  return `±${band.pp.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 1 })}%`;
 }
 
 /** «entro la soglia del ±2%» / «con la regola 5/25» — the band as a clause. */

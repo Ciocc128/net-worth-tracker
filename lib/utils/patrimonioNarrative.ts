@@ -480,7 +480,7 @@ export function describeManualValuation(lastUpdate: Date | null | undefined, now
 export function describeLoanRow(financedAssetName: string | null, annualRatePct: number | undefined): string {
   const subject = financedAssetName ? `mutuo su ${financedAssetName}` : 'prestito';
   if (!annualRatePct || annualRatePct <= 0) return `${subject} · senza TAN`;
-  const rate = new Intl.NumberFormat('it-IT', { style: 'percent', maximumFractionDigits: 3 }).format(annualRatePct / 100);
+  const rate = new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'percent', maximumFractionDigits: 3 }).format(annualRatePct / 100);
   return `${subject} · TAN ${rate}`;
 }
 
@@ -584,7 +584,7 @@ export function describeMortgage(summary: MortgageSummary): Narrative {
 export function describeMortgageScope(summary: MortgageSummary): string {
   const since = summary.trackedSince ? `Interessi dalle rate collegate, da ${monthYearOf(summary.trackedSince)}` : 'Interessi dalle rate collegate, dalla prima pagata';
   if (!summary.annualRatePct || summary.annualRatePct <= 0) return `${since} · senza TAN: ogni rata va tutta in capitale.`;
-  const rate = new Intl.NumberFormat('it-IT', { style: 'percent', maximumFractionDigits: 3 }).format(summary.annualRatePct / 100);
+  const rate = new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'percent', maximumFractionDigits: 3 }).format(summary.annualRatePct / 100);
   return `${since} · TAN ${rate}.`;
 }
 

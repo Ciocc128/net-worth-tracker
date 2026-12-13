@@ -48,7 +48,7 @@ describe('the sentences (§ 5.5, § 10 criteria 4, 9, 10)', () => {
   it('reads the year', () => {
     const cal = buildSpendingCalendar(FIXTURE_A, YEAR_2026, AFTER, 'all')!;
     expect(text(describeSpendingCalendar(cal, summarizeSpendingCalendar(cal), 'all', today))).toBe(
-      'Nel 2026 hai speso in 6 giorni su 365; il sabato è il giorno più caro, in media 32 € contro 3 € degli altri giorni. Il giorno più caro è stato il 14 marzo, 1313,30 €.',
+      'Nel 2026 hai speso in 6 giorni su 365; il sabato è il giorno più caro, in media 32 € contro 3 € degli altri giorni. Il giorno più caro è stato il 14 marzo, 1.313,30 €.',
     );
   });
 
@@ -60,7 +60,7 @@ describe('the sentences (§ 5.5, § 10 criteria 4, 9, 10)', () => {
   it('reads a past month', () => {
     const cal = buildSpendingCalendar(FIXTURE_A, { mode: 'year', year: 2026, month: 3 }, AFTER, 'all')!;
     expect(text(describeSpendingCalendar(cal, summarizeSpendingCalendar(cal), 'all', today))).toBe(
-      'A marzo hai speso in 6 giorni su 31; il più caro è il 14, 1313,30 €.',
+      'A marzo hai speso in 6 giorni su 31; il più caro è il 14, 1.313,30 €.',
     );
   });
 
@@ -95,7 +95,7 @@ describe('the sentences (§ 5.5, § 10 criteria 4, 9, 10)', () => {
 
   it('names the cell with its cents', () => {
     const cal = buildSpendingCalendar(FIXTURE_A, YEAR_2026, AFTER, 'all')!;
-    expect(describeCalendarCell(cell(cal, '2026-03-14'))).toContain('14 marzo: 1313,30');
+    expect(describeCalendarCell(cell(cal, '2026-03-14'))).toContain('14 marzo: 1.313,30');
     expect(describeCalendarCell(cell(cal, '2026-03-15'))).toBe('15 marzo: nessuna spesa');
   });
 });

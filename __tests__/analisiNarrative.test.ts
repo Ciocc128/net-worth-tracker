@@ -209,11 +209,11 @@ describe('buildAnalisiVerdict', () => {
     expect(verdict.headline).toBe("Nel 2026 spendi più dell'anno scorso.");
     expect(verdict.tone).toBe('warning');
     expect(plain(verdict.sentence)).toBe(
-      'Nel 2026 hai speso 31.200 €, +4,2% su gen–ago 2025. Casa pesa un terzo e Vacanze è la categoria cresciuta di più (+1100 €); ad agosto 2 categorie sono fuori scala: Ristoranti e Auto.',
+      'Nel 2026 hai speso 31.200 €, +4,2% su gen–ago 2025. Casa pesa un terzo e Vacanze è la categoria cresciuta di più (+1.100 €); ad agosto 2 categorie sono fuori scala: Ristoranti e Auto.',
     );
     const rise = segmentOf(verdict.sentence, '+4,2%');
     expect(rise).toMatchObject({ mono: true, sign: 'negative' });
-    const mover = segmentOf(verdict.sentence, '+1100 €');
+    const mover = segmentOf(verdict.sentence, '+1.100 €');
     expect(mover).toMatchObject({ mono: true, sign: 'negative' });
   });
 
@@ -241,7 +241,7 @@ describe('buildAnalisiVerdict', () => {
   it('should conjugate a closed year in the past and compare it with the year before', () => {
     const verdict = buildAnalisiVerdict({ ...INPUT, period: PAST_YEAR, baseline: '2024', anomalies: [], anomalyMonth: null });
     expect(verdict.headline).toBe('Nel 2025 hai speso più del 2024.');
-    expect(plain(verdict.sentence)).toBe('Nel 2025 hai speso 31.200 €, +4,2% su 2024. Casa pesa un terzo e Vacanze è la categoria cresciuta di più (+1100 €).');
+    expect(plain(verdict.sentence)).toBe('Nel 2025 hai speso 31.200 €, +4,2% su 2024. Casa pesa un terzo e Vacanze è la categoria cresciuta di più (+1.100 €).');
   });
 
   it('should drop the month count clause for a month and name the anomalies without repeating the month', () => {
@@ -289,7 +289,7 @@ describe('buildAnalisiVerdict', () => {
     // `scope`, rendered at every width. Seen red with `scheduledSentence` left at the sentence's end.
     const input = { ...INPUT, scheduled: { count: 3, expenses: 1850, income: 500, throughMonth: 12 } };
     expect(plain(buildAnalisiVerdict(input).sentence)).not.toContain('in calendario');
-    expect(plain(describeAnalisiScope(input)!)).toBe('Nel totale ci sono ancora 1850 € di spese e 500 € di entrate già in calendario da qui a fine anno.');
+    expect(plain(describeAnalisiScope(input)!)).toBe('Nel totale ci sono ancora 1.850 € di spese e 500 € di entrate già in calendario da qui a fine anno.');
     expect(describeAnalisiScope(INPUT)).toBeNull();
   });
 
@@ -382,9 +382,9 @@ describe('describeTopExpenses', () => {
 
   it('should say the share of the top rows and name the largest with its subcategory', () => {
     const top: TopExpenses = { rows: [row('Vacanze', 1180, 'Volo'), row('Auto', 940), row('Casa', 860), row('Vacanze', 720), row('Salute', 650)], shownTotal: 4350, total: 31200, count: 412 };
-    expect(plain(describeTopExpenses(top))).toBe('Le cinque più grandi fanno il 14% delle spese; la più grande è Vacanze · Volo (1180 €).');
+    expect(plain(describeTopExpenses(top))).toBe('Le cinque più grandi fanno il 14% delle spese; la più grande è Vacanze · Volo (1.180 €).');
     // Rows beyond the five that round to 0% must not make the five «il 100%».
-    expect(plain(describeTopExpenses({ ...top, shownTotal: 4350, total: 4360, count: 7 }))).toBe('Le cinque più grandi fanno quasi tutte le spese; la più grande è Vacanze · Volo (1180 €).');
+    expect(plain(describeTopExpenses({ ...top, shownTotal: 4350, total: 4360, count: 7 }))).toBe('Le cinque più grandi fanno quasi tutte le spese; la più grande è Vacanze · Volo (1.180 €).');
   });
 
   it('should count them all when nothing is cut, and handle a single row', () => {
@@ -442,7 +442,7 @@ describe('describeFlow', () => {
   it('should say when spending exceeds income, and when there is one source or one type', () => {
     expect(plain(describeFlow({ ...FLOW, incomeSources: 1, typeShares: [FLOW.typeShares[0]] }, -12.3))).toBe('Da una fonte (39.400 €) a 1 tipo di spesa e 10 categorie; le spese superano le entrate del 12,3%. Tutte spese fisse.');
     expect(plain(describeFlow({ ...FLOW, typeShares: [FLOW.typeShares[2]] }, 10))).toContain('Tutte spese di debito.');
-    expect(plain(describeFlow({ incomeTotal: 3200, incomeSources: 2, expensesTotal: 0, categoryCount: 0, typeShares: [] }, 100))).toBe('Nessuna spesa: 3200 € da 2 fonti, tutto resta come risparmio.');
+    expect(plain(describeFlow({ incomeTotal: 3200, incomeSources: 2, expensesTotal: 0, categoryCount: 0, typeShares: [] }, 100))).toBe('Nessuna spesa: 3.200 € da 2 fonti, tutto resta come risparmio.');
   });
 
   it('should describe spending without income, and return null with nothing', () => {
@@ -495,14 +495,14 @@ describe('describeSpendingRolesFlow', () => {
 
   it('names what is still unclassified, in the order the flow draws it — before risparmi', () => {
     expect(plain(describeSpendingRolesFlow(summary({ income: 2000, need: 1000, unclassified: 500 })))).toBe(
-      'Delle entrate (2000 €): necessità 50%, da classificare 25%, risparmi 25%. Il riferimento è 50/30/20.'
+      'Delle entrate (2.000 €): necessità 50%, da classificare 25%, risparmi 25%. Il riferimento è 50/30/20.'
     );
   });
 
   it('prints shares that add up to 100, the rounding carried by risparmi', () => {
     // Three thirds would print 33 + 33 + 33; risparmi is the remainder by definition.
     expect(plain(describeSpendingRolesFlow(summary({ income: 3000, need: 1000, want: 1000 })))).toBe(
-      'Delle entrate (3000 €): necessità 33%, desideri 33%, risparmi 34%. Il riferimento è 50/30/20.'
+      'Delle entrate (3.000 €): necessità 33%, desideri 33%, risparmi 34%. Il riferimento è 50/30/20.'
     );
   });
 
@@ -521,13 +521,13 @@ describe('describeSpendingRolesFlow', () => {
 
   it('splits risparmi into what was put aside and what was left over when rows are classified as saving', () => {
     expect(plain(describeSpendingRolesFlow(summary({ income: 3000, need: 1500, saving: 600 })))).toBe(
-      'Delle entrate (3000 €): necessità 50%, risparmi 50% (di cui 600 € accantonati e 900 € avanzati). Il riferimento è 50/30/20.'
+      'Delle entrate (3.000 €): necessità 50%, risparmi 50% (di cui 600 € accantonati e 900 € avanzati). Il riferimento è 50/30/20.'
     );
   });
 
   it('says risparmi were all put aside when nothing was left over', () => {
     expect(plain(describeSpendingRolesFlow(summary({ income: 1000, need: 800, saving: 200 })))).toBe(
-      'Delle entrate (1000 €): necessità 80%, risparmi 20% (tutti accantonati). Il riferimento è 50/30/20.'
+      'Delle entrate (1.000 €): necessità 80%, risparmi 20% (tutti accantonati). Il riferimento è 50/30/20.'
     );
   });
 
@@ -557,13 +557,13 @@ describe('the Flusso on a phone', () => {
 
   it('captions the roles bar with its base and the 50/30/20 ticks', () => {
     expect(plain(describeSpendingRolesBar(summarizeSpendingRoleShares(rolesSummary({ income: 3000, need: 1500, want: 900 }))))).toBe(
-      'Quote di quanto è uscito (3000 €); tacche a 50 e 80, il riferimento 50/30/20.'
+      'Quote di quanto è uscito (3.000 €); tacche a 50 e 80, il riferimento 50/30/20.'
     );
   });
 
   it('adds where the money beyond the income came from, or that there was no income', () => {
     expect(plain(describeSpendingRolesBar(summarizeSpendingRoleShares(rolesSummary({ income: 1000, need: 1250 }))))).toBe(
-      'Quote di quanto è uscito (1250 €); tacche a 50 e 80, il riferimento 50/30/20. Oltre la linea delle entrate: 250 € dal patrimonio.'
+      'Quote di quanto è uscito (1.250 €); tacche a 50 e 80, il riferimento 50/30/20. Oltre la linea delle entrate: 250 € dal patrimonio.'
     );
     expect(plain(describeSpendingRolesBar(summarizeSpendingRoleShares(rolesSummary({ income: 0, want: 300 }))))).toBe(
       'Quote di quanto è uscito (300 €); tacche a 50 e 80, il riferimento 50/30/20. Nessuna entrata: tutto è coperto dal patrimonio.'
@@ -572,12 +572,12 @@ describe('the Flusso on a phone', () => {
   });
 
   it('captions the type bar as a share of the spending, deficit and no-income included', () => {
-    expect(plain(describeTypeFlowBar(breakdown({})))).toBe('Quote delle spese (2000 €).');
+    expect(plain(describeTypeFlowBar(breakdown({})))).toBe('Quote delle spese (2.000 €).');
     expect(plain(describeTypeFlowBar(breakdown({ income: 1500, surplus: 0, deficit: 500, incomeEdge: 75 })))).toBe(
-      'Quote delle spese (2000 €). Oltre la linea delle entrate: 500 € dal patrimonio.'
+      'Quote delle spese (2.000 €). Oltre la linea delle entrate: 500 € dal patrimonio.'
     );
     expect(plain(describeTypeFlowBar(breakdown({ income: 0, surplus: 0, deficit: 2000, noIncome: true })))).toBe(
-      'Quote delle spese (2000 €). Nessuna entrata: tutto è coperto dal patrimonio.'
+      'Quote delle spese (2.000 €). Nessuna entrata: tutto è coperto dal patrimonio.'
     );
     expect(plain(describeTypeFlowBar(breakdown({ spending: 0 })))).toBe('Nessuna spesa nel periodo.');
     expect(describeTypeFlowBar(breakdown({ spending: 0, surplus: 0, absence: 'missing' }))).toBeNull();
@@ -597,7 +597,7 @@ describe('the Flusso on a phone', () => {
   it('declares the calendar a running year still holds, with the verdict’s own clause', () => {
     const note = describeFlowSurplus({ surplus: 600, afterRows: false, scheduled: IN_CALENDAR, horizon: 'a fine anno' });
     expect(plain(note)).toBe(
-      '600 € avanzati nel periodo. Nel totale ci sono ancora 1850 € di spese e 2000 € di entrate già in calendario da qui a fine anno.'
+      '600 € avanzati nel periodo. Nel totale ci sono ancora 1.850 € di spese e 2.000 € di entrate già in calendario da qui a fine anno.'
     );
     // The SAME words as the verdict's closing sentence, not a second wording.
     expect(plain(note)!.endsWith(plain(scheduledSentence(IN_CALENDAR, 'a fine anno'))!)).toBe(true);
@@ -626,7 +626,7 @@ describe('describeEntityFocus', () => {
       hasHistory: true,
       historyStartYear: 2024,
     });
-    expect(plain(reading)).toBe("Nel 2026 hai speso 1200 € in Condominio, l'11,5% di Casa e il 3,8% delle spese; +8,1% sugli stessi mesi del 2025, al ritmo di 150 € al mese.");
+    expect(plain(reading)).toBe("Nel 2026 hai speso 1.200 € in Condominio, l'11,5% di Casa e il 3,8% delle spese; +8,1% sugli stessi mesi del 2025, al ritmo di 150 € al mese.");
     expect(segmentOf(reading, '+8,1%')).toMatchObject({ sign: 'negative' });
   });
 
@@ -644,7 +644,7 @@ describe('describeEntityFocus', () => {
       hasHistory: true,
       historyStartYear: 2024,
     });
-    expect(plain(reading)).toBe("Nel 2025 hai incassato 34.800 € da Stipendio, l'88,3% delle entrate; +3,6% sul 2024, al ritmo di 2900 € al mese.");
+    expect(plain(reading)).toBe("Nel 2025 hai incassato 34.800 € da Stipendio, l'88,3% delle entrate; +3,6% sul 2024, al ritmo di 2.900 € al mese.");
     expect(segmentOf(reading, '+3,6%')).toMatchObject({ sign: 'positive' });
 
     const fresh = describeEntityFocus({ label: 'Regali', parentLabel: null, isIncome: false, subject, periodTotal: 70, shareOfPeriod: 0.002, shareOfParent: null, delta: { amount: 70, percent: null, sameMonths: true, comparisonYear: 2025 }, monthlyAverage: null, hasHistory: true, historyStartYear: 2024 });
@@ -652,8 +652,8 @@ describe('describeEntityFocus', () => {
   });
 
   it('should name the delta\'s own window when the period total spans the whole calendar year', () => {
-    // «Anno corrente» prints twelve months of a mortgage (6710 €) while the year row compares
-    // nine against nine (5032 €): one sentence, two windows, each with its figure (2026-09-14).
+    // «Anno corrente» prints twelve months of a mortgage (6.710 €) while the year row compares
+    // nine against nine (5.032 €): one sentence, two windows, each with its figure (2026-09-14).
     const reading = describeEntityFocus({
       label: 'Mutuo',
       parentLabel: null,
@@ -667,10 +667,10 @@ describe('describeEntityFocus', () => {
       hasHistory: true,
       historyStartYear: 2024,
     });
-    expect(plain(reading)).toBe("Nel 2026 hai speso 6710 € in Mutuo, il 16,8% delle spese; nei primi 8 mesi 5032 €, in linea con gli stessi mesi del 2025, al ritmo di 559 € al mese.");
+    expect(plain(reading)).toBe("Nel 2026 hai speso 6.710 € in Mutuo, il 16,8% delle spese; nei primi 8 mesi 5.032 €, in linea con gli stessi mesi del 2025, al ritmo di 559 € al mese.");
     // When the two figures coincide (a «Da inizio anno» cut), the window is not repeated.
     const cut = describeEntityFocus({ label: 'Mutuo', parentLabel: null, isIncome: false, subject, periodTotal: 5032, shareOfPeriod: 0.168, shareOfParent: null, delta: { amount: 0, percent: 0, sameMonths: true, comparisonYear: 2025, livedTotal: 5032, livedMonths: 8 }, monthlyAverage: 559, hasHistory: true, historyStartYear: 2024 });
-    expect(plain(cut)).toBe('Nel 2026 hai speso 5032 € in Mutuo, il 16,8% delle spese; in linea con gli stessi mesi del 2025, al ritmo di 559 € al mese.');
+    expect(plain(cut)).toBe('Nel 2026 hai speso 5.032 € in Mutuo, il 16,8% delle spese; in linea con gli stessi mesi del 2025, al ritmo di 559 € al mese.');
   });
 
   it('should say when the entity has nothing in the period, or nothing at all', () => {
@@ -699,13 +699,13 @@ describe('describeComparison', () => {
 
   it('should give the total difference, then the three largest rises and the largest fall', () => {
     const reading = describeComparison({ subject, scope: { kind: 'sameMonths', upToMonth: 8 }, comparisonYear: 2025, expenses: PACING.expenses, rows: ROWS });
-    expect(plain(reading)).toBe('Nel 2026 (gen–ago) hai speso 1257 € in più del 2025 (+4,2%); a crescere di più sono state Vacanze (+1100 €), Ristoranti (+420 €) e Auto (+300 €), a calare di più Alimentari (−400 €).');
-    expect(segmentOf(reading, '1257 €')).toMatchObject({ sign: 'negative' });
+    expect(plain(reading)).toBe('Nel 2026 (gen–ago) hai speso 1.257 € in più del 2025 (+4,2%); a crescere di più sono state Vacanze (+1.100 €), Ristoranti (+420 €) e Auto (+300 €), a calare di più Alimentari (−400 €).');
+    expect(segmentOf(reading, '1.257 €')).toMatchObject({ sign: 'negative' });
   });
 
   it('should read a fall, a flat year and a single month', () => {
     const fall = describeComparison({ subject: describeAnalisiSubject(PAST_YEAR, TODAY, 2024), scope: { kind: 'fullYear' }, comparisonYear: 2024, expenses: { current: 28000, previous: 29943, delta: -1943, deltaPercent: -6.49 }, rows: [row('Alimentari', -400), row('Vacanze', 200)] });
-    expect(plain(fall)).toBe('Nel 2025 hai speso 1943 € in meno del 2024 (−6,5%); a calare di più è stata Alimentari (−400 €), a crescere di più Vacanze (+200 €).');
+    expect(plain(fall)).toBe('Nel 2025 hai speso 1.943 € in meno del 2024 (−6,5%); a calare di più è stata Alimentari (−400 €), a crescere di più Vacanze (+200 €).');
 
     const flat = describeComparison({ subject, scope: { kind: 'sameMonths', upToMonth: 8 }, comparisonYear: 2025, expenses: { current: 29950, previous: 29943, delta: 7, deltaPercent: 0.02 }, rows: [] });
     expect(plain(flat)).toBe('Nel 2026 (gen–ago) hai speso come nel 2025 (29.950 €).');
@@ -724,7 +724,7 @@ describe('describeComparison', () => {
 
 describe('describeComparisonSummary', () => {
   it('should restate the module baseline caption and the signed difference', () => {
-    expect(plain(describeComparisonSummary(2026, PACING))).toBe('2026 vs 2025 (stessi mesi, gen–ago) · +1257 €');
+    expect(plain(describeComparisonSummary(2026, PACING))).toBe('2026 vs 2025 (stessi mesi, gen–ago) · +1.257 €');
     expect(plain(describeComparisonSummary(2026, { ...PACING, expenses: { current: 100, previous: 300, delta: -200, deltaPercent: -66.7 } }))).toBe('2026 vs 2025 (stessi mesi, gen–ago) · −200 €');
   });
 });
@@ -739,7 +739,7 @@ describe('buildAnalisiVerdict — the phone composition', () => {
   it('should close the lead on the total and its pacing, the categories behind «Il perché»', () => {
     const split = splitVerdict(buildAnalisiVerdict(INPUT));
     expect(plain(split.lead)).toBe('Nel 2026 hai speso 31.200 €, +4,2% su gen–ago 2025.');
-    expect(plain(split.rest)).toBe(' Casa pesa un terzo e Vacanze è la categoria cresciuta di più (+1100 €); ad agosto 2 categorie sono fuori scala: Ristoranti e Auto.');
+    expect(plain(split.rest)).toBe(' Casa pesa un terzo e Vacanze è la categoria cresciuta di più (+1.100 €); ad agosto 2 categorie sono fuori scala: Ristoranti e Auto.');
     expect(split.restLabel).toBe('categorie e fuori scala');
     expect(splitVerdict(buildAnalisiVerdict({ ...INPUT, anomalies: [] })).restLabel).toBe('le categorie');
   });
@@ -763,8 +763,8 @@ describe('the Flusso captions beside the first screen', () => {
   ];
 
   it('should collect the magnitudes the lead and the strip print', () => {
-    const printed = collectPrintedFigures([{ text: 'Nel 2026 hai speso ' }, { text: '1250 €', mono: true }, { text: ', ' }, { text: '+4,2%', mono: true }], strip);
-    expect([...printed].map((text) => text.replace(/[  ]/g, ' ')).sort()).toEqual(['1000 €', '1250 €', '250 €', '4,2%']);
+    const printed = collectPrintedFigures([{ text: 'Nel 2026 hai speso ' }, { text: '1.250 €', mono: true }, { text: ', ' }, { text: '+4,2%', mono: true }], strip);
+    expect([...printed].map((text) => text.replace(/[  ]/g, ' ')).sort()).toEqual(['1.000 €', '1.250 €', '250 €', '4,2%']);
   });
 
   it('should drop an amount the first screen prints and keep one it does not', () => {
@@ -772,7 +772,7 @@ describe('the Flusso captions beside the first screen', () => {
     const deficit = { blocks: [], spending: 2000, income: 1500, surplus: 0, deficit: 500, incomeEdge: 75, noIncome: false, absence: null } satisfies TypeFlowBreakdown;
     expect(plain(describeTypeFlowBar(deficit, printed))).toBe('Quote delle spese. Oltre la linea delle entrate, il resto viene dal patrimonio.');
     // The roles' base in a deficit is what left — income + deficit = the SPENDING, which the first
-    // sentence prints as a mono figure («hai speso 1250 €»): the amount drops there too
+    // sentence prints as a mono figure («hai speso 1.250 €»): the amount drops there too
     // (2026-10-15; until then this case built the lead without its mono figure and asserted it stayed).
     const roles = summarizeSpendingRoleShares(rolesSummary({ income: 1000, need: 1250 }));
     const rolesStrip: StripFigure[] = [{ label: 'Entrate', value: 1000, format: 'currency', opens: 'analisi-entrate' }, { label: 'Risparmio', value: -250, format: 'currency', opens: 'analisi-flusso' }];
@@ -782,7 +782,7 @@ describe('the Flusso captions beside the first screen', () => {
     );
     // A base the first screen does not print keeps its amount.
     expect(plain(describeSpendingRolesBar(roles, collectPrintedFigures([], rolesStrip)))).toBe(
-      'Quote di quanto è uscito (1250 €); tacche a 50 e 80, il riferimento 50/30/20. Oltre la linea delle entrate, il resto viene dal patrimonio.',
+      'Quote di quanto è uscito (1.250 €); tacche a 50 e 80, il riferimento 50/30/20. Oltre la linea delle entrate, il resto viene dal patrimonio.',
     );
     // Without a deficit the base IS the income the strip prints.
     const balanced = summarizeSpendingRoleShares(rolesSummary({ income: 3000, need: 1500, want: 900 }));
@@ -838,7 +838,7 @@ describe('describeAnalisiClosedAnswers', () => {
   });
 
   it('should answer Spese maggiori with the largest expense', () => {
-    expect(answer(input()[ANALISI_SECTION_IDS.maggiori])).toBe('la più grande 2500 €');
+    expect(answer(input()[ANALISI_SECTION_IDS.maggiori])).toBe('la più grande 2.500 €');
     expect(input({ topExpenses: { rows: [], shownTotal: 0, total: 0, count: 0 } })[ANALISI_SECTION_IDS.maggiori]).toBeNull();
   });
 

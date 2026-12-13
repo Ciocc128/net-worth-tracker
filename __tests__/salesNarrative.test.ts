@@ -4,7 +4,7 @@
  * emailNarrative: no Firebase mock at the top of this file, on purpose.
  *
  * Intl 'it-IT' puts a no-break space before `€` and leaves four-digit amounts ungrouped
- * (`4089 €` but `39.052 €`): expectations are written the way the reader sees them, nbsp flattened.
+ * (`4.089 €` but `39.052 €`): expectations are written the way the reader sees them, nbsp flattened.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -36,14 +36,14 @@ describe('describeSales', () => {
     // Regime amministrato: the broker withholds the tax at the sale, so «pagato», never «pagherai»;
     // «circa» because the figure comes from the instrument's rate, not from the broker's statement.
     expect(plain(describeSales(SEPTEMBER_SALE))).toBe(
-      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4089 € di tasse.',
+      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4.089 € di tasse.',
     );
   });
 
   it('should drop «circa» when the whole tax is what the broker withheld', () => {
     const withheld: PeriodSalesSummary = { ...SEPTEMBER_SALE, estimatedTax: 4092.5, taxIsWithheld: true };
     expect(plain(describeSales(withheld))).toBe(
-      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato 4093 € di tasse.',
+      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato 4.093 € di tasse.',
     );
   });
 
@@ -58,7 +58,7 @@ describe('describeSales', () => {
   it('should name a loss and say there is no tax on it', () => {
     const loss: PeriodSalesSummary = { ...SEPTEMBER_SALE, realizedGain: -1200, estimatedTax: 0 };
     expect(plain(describeSales(loss))).toBe(
-      'Hai venduto Vanguard FTSE All-World per 39.052 € con una minusvalenza di 1200 €, senza tasse.',
+      'Hai venduto Vanguard FTSE All-World per 39.052 € con una minusvalenza di 1.200 €, senza tasse.',
     );
   });
 
@@ -76,7 +76,7 @@ describe('describeSales', () => {
 
   it('should mark the figures mono and the tax as a plain figure, not a loss', () => {
     const segments = describeSales(SEPTEMBER_SALE);
-    const tax = segments.find((segment) => segment.text.startsWith('4089'));
+    const tax = segments.find((segment) => segment.text.startsWith('4.089'));
     expect(tax).toMatchObject({ mono: true });
     expect(tax?.sign).toBeUndefined();
   });
@@ -91,7 +91,7 @@ describe('describeSales', () => {
     const bound = segments.filter((segment) => segment.binding).map(text).join('');
     const free = segments.filter((segment) => !segment.binding).map(text).join('');
     expect(bound).toBe(
-      ' e pagato circa 4089 € di tasse: senza, il mese avrebbe fatto −849 € (−1079 € dal mercato e +230 € tra risparmio e altre variazioni).',
+      ' e pagato circa 4.089 € di tasse: senza, il mese avrebbe fatto −849 € (−1.079 € dal mercato e +230 € tra risparmio e altre variazioni).',
     );
     expect(free).toBe('Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 €');
   });
@@ -106,24 +106,24 @@ describe('describeSales', () => {
 
 describe('describeMonthSplit', () => {
   it('should split the change into the market, the savings and the other changes, exactly', () => {
-    // 4120,18 = 3980 + 1180 − 1039,82: «tuoi movimenti» was read as income − expenses, so the savings
+    // 4.120,18 = 3980 + 1180 − 1.039,82: «tuoi movimenti» was read as income − expenses, so the savings
     // are named and what is left has its own name (owner, 2026-09-19).
     expect(plain(describeMonthSplit({ delta: 4120.18, marketEffect: 3980, savings: 1180 }))).toBe(
-      'Di quel movimento: +3980 € dal mercato, +1180 € risparmiati, −1040 € di altre variazioni.',
+      'Di quel movimento: +3.980 € dal mercato, +1.180 € risparmiati, −1.040 € di altre variazioni.',
     );
   });
 
   it('should say what the second part holds when the savings are not known', () => {
     expect(plain(describeMonthSplit({ delta: -4937.74, marketEffect: -1078.73, savings: null }))).toBe(
-      'Di quel movimento: −1079 € dal mercato e −3859 € tra risparmio e altre variazioni.',
+      'Di quel movimento: −1.079 € dal mercato e −3.859 € tra risparmio e altre variazioni.',
     );
   });
 
   it('should colour each part by its own sign', () => {
     const segments = describeMonthSplit({ delta: 4120.18, marketEffect: 3980, savings: 1180 });
-    expect(segments.find((segment) => text(segment) === '+3980 €')).toMatchObject({ mono: true, sign: 'positive' });
-    expect(segments.find((segment) => text(segment) === '+1180 €')).toMatchObject({ mono: true, sign: 'positive' });
-    expect(segments.find((segment) => text(segment) === '−1040 €')).toMatchObject({ mono: true, sign: 'negative' });
+    expect(segments.find((segment) => text(segment) === '+3.980 €')).toMatchObject({ mono: true, sign: 'positive' });
+    expect(segments.find((segment) => text(segment) === '+1.180 €')).toMatchObject({ mono: true, sign: 'positive' });
+    expect(segments.find((segment) => text(segment) === '−1.040 €')).toMatchObject({ mono: true, sign: 'negative' });
   });
 
   /**
@@ -133,23 +133,23 @@ describe('describeMonthSplit', () => {
    */
   it('should print a part that rounds to zero without a sign and without a colour', () => {
     const segments = describeMonthSplit({ delta: 3980.3, marketEffect: 3980, savings: 0.3 });
-    expect(plain(segments)).toBe('Di quel movimento: +3980 € dal mercato e 0 € risparmiati.');
+    expect(plain(segments)).toBe('Di quel movimento: +3.980 € dal mercato e 0 € risparmiati.');
     expect(segments.find((segment) => text(segment) === '0 €')).toMatchObject({ mono: true });
     expect(segments.find((segment) => text(segment) === '0 €')?.sign).toBeUndefined();
-    expect(plain(describeMonthSplit({ delta: -2000.2, marketEffect: -2000, savings: -0.2 }))).toBe('Di quel movimento: −2000 € dal mercato e 0 € risparmiati.');
+    expect(plain(describeMonthSplit({ delta: -2000.2, marketEffect: -2000, savings: -0.2 }))).toBe('Di quel movimento: −2.000 € dal mercato e 0 € risparmiati.');
   });
 });
 
 describe("describeMonthSplit — the user's money outside the cashflow", () => {
   /**
    * A month whose «altre variazioni» was exactly the pension contributions (owner, 2026-10-14: the
-   * TFR and the voluntary payments read as «+1792 € di altre variazioni», which looked like an
+   * TFR and the voluntary payments read as «+1.792 € di altre variazioni», which looked like an
    * error). 2500 = 2000 − 1500 + 2000: named, nothing is left over, and the clause goes.
    */
   it('should name the pension contributions and leave nothing to «altre variazioni»', () => {
     const split = { delta: 2500, marketEffect: 2000, savings: -1500, flows: { pensionPaidIn: 2000, debts: [] } };
     expect(plain(describeMonthSplit(split))).toBe(
-      'Di quel movimento: +2000 € dal mercato, −1500 € spesi oltre le entrate, +2000 € versati nel fondo pensione.',
+      'Di quel movimento: +2.000 € dal mercato, −1.500 € spesi oltre le entrate, +2.000 € versati nel fondo pensione.',
     );
   });
 
@@ -161,17 +161,17 @@ describe("describeMonthSplit — the user's money outside the cashflow", () => {
       flows: { pensionPaidIn: 500, debts: [{ name: 'Mutuo', repaid: 300 }, { name: 'Prestito auto', repaid: 150 }] },
     };
     expect(plain(describeMonthSplit(split))).toBe(
-      'Di quel movimento: +1000 € dal mercato, +1500 € risparmiati, +450 € di debito rimborsato (Mutuo +300 €, Prestito auto +150 €), +500 € versati nel fondo pensione, +550 € di altre variazioni.',
+      'Di quel movimento: +1.000 € dal mercato, +1.500 € risparmiati, +450 € di debito rimborsato (Mutuo +300 €, Prestito auto +150 €), +500 € versati nel fondo pensione, +550 € di altre variazioni.',
     );
   });
 
   it('should list one debt by its name alone, and call a debt that went up «nuovo debito»', () => {
     expect(plain(describeMonthSplit({ delta: 2300, marketEffect: 1000, savings: 1000, flows: { pensionPaidIn: 0, debts: [{ name: 'Mutuo', repaid: 300 }] } }))).toBe(
-      'Di quel movimento: +1000 € dal mercato, +1000 € risparmiati, +300 € di debito rimborsato (Mutuo).',
+      'Di quel movimento: +1.000 € dal mercato, +1.000 € risparmiati, +300 € di debito rimborsato (Mutuo).',
     );
     // A new loan: the cash it brought in has no cashflow row (+20.000 € of residual), the debt −20.000 €.
     expect(plain(describeMonthSplit({ delta: 2000, marketEffect: 1000, savings: 1000, flows: { pensionPaidIn: 0, debts: [{ name: 'Prestito auto', repaid: -20000 }] } }))).toBe(
-      'Di quel movimento: +1000 € dal mercato, +1000 € risparmiati, −20.000 € di nuovo debito (Prestito auto), +20.000 € di altre variazioni.',
+      'Di quel movimento: +1.000 € dal mercato, +1.000 € risparmiati, −20.000 € di nuovo debito (Prestito auto), +20.000 € di altre variazioni.',
     );
   });
 
@@ -182,16 +182,16 @@ describe("describeMonthSplit — the user's money outside the cashflow", () => {
       savings: 1000,
       flows: { pensionPaidIn: 1500, debts: [{ name: 'Mutuo', repaid: 300 }, { name: 'Prestito chiuso', repaid: 0.2 }] },
     });
-    expect(plain(segments)).toContain('+300 € di debito rimborsato (Mutuo), +1500 € versati nel fondo pensione');
-    expect(segments.find((segment) => text(segment) === '+1500 €')).toMatchObject({ mono: true });
-    expect(segments.find((segment) => text(segment) === '+1500 €')?.sign).toBeUndefined();
+    expect(plain(segments)).toContain('+300 € di debito rimborsato (Mutuo), +1.500 € versati nel fondo pensione');
+    expect(segments.find((segment) => text(segment) === '+1.500 €')).toMatchObject({ mono: true });
+    expect(segments.find((segment) => text(segment) === '+1.500 €')?.sign).toBeUndefined();
     expect(segments.find((segment) => text(segment) === '+300 €')?.sign).toBeUndefined();
-    expect(segments.find((segment) => text(segment) === '+1000 €')).toMatchObject({ sign: 'positive' });
+    expect(segments.find((segment) => text(segment) === '+1.000 €')).toMatchObject({ sign: 'positive' });
   });
 
   it('should name the flows before the part that holds the savings when the savings are not known', () => {
     expect(plain(describeMonthSplit({ delta: 3000, marketEffect: 1000, savings: null, flows: { pensionPaidIn: 500, debts: [] } }))).toBe(
-      'Di quel movimento: +1000 € dal mercato, +500 € versati nel fondo pensione, +1500 € tra risparmio e altre variazioni.',
+      'Di quel movimento: +1.000 € dal mercato, +500 € versati nel fondo pensione, +1.500 € tra risparmio e altre variazioni.',
     );
   });
 
@@ -199,7 +199,7 @@ describe("describeMonthSplit — the user's money outside the cashflow", () => {
     const sale = { ...SEPTEMBER_SALE, estimatedTax: 1000, instruments: [{ ...SEPTEMBER_SALE.instruments[0], estimatedTax: 1000 }] };
     const split = { delta: 1500, marketEffect: 1000, savings: 1000, flows: { pensionPaidIn: 500, debts: [] } };
     expect(plain(describeSales(sale, split))).toContain(
-      'senza, il mese avrebbe fatto +2500 € (+1000 € dal mercato, +1000 € risparmiati, +500 € versati nel fondo pensione).',
+      'senza, il mese avrebbe fatto +2.500 € (+1.000 € dal mercato, +1.000 € risparmiati, +500 € versati nel fondo pensione).',
     );
   });
 });
@@ -216,10 +216,10 @@ describe('isMaterialOtherChange', () => {
 
   it('should keep the clause when the residual is material, and drop it when it is not', () => {
     expect(plain(describeMonthSplit({ delta: 4700, marketEffect: 2000, savings: 2100 }))).toBe(
-      'Di quel movimento: +2000 € dal mercato, +2100 € risparmiati, +600 € di altre variazioni.',
+      'Di quel movimento: +2.000 € dal mercato, +2.100 € risparmiati, +600 € di altre variazioni.',
     );
     expect(plain(describeMonthSplit({ delta: 4250, marketEffect: 2000, savings: 2100 }))).toBe(
-      'Di quel movimento: +2000 € dal mercato e +2100 € risparmiati.',
+      'Di quel movimento: +2.000 € dal mercato e +2.100 € risparmiati.',
     );
   });
 });
@@ -249,15 +249,15 @@ describe('declineHeadlineTail', () => {
 
 describe('describeSales — the month without the tax', () => {
   it('should close on the counterfactual and leave an immaterial «altre variazioni» unsaid', () => {
-    // The real account, settembre 2026: Δ +124,32 €, market +2018,47 € (the month's traded quotes
-    // included), 2094,62 € saved so far, tax 4088,86 € — +100,09 € left for the other changes,
-    // under max(100 €, 5% of 4213 €): card spending not yet debited, not a cause (owner, 2026-09-19).
+    // The real account, settembre 2026: Δ +124,32 €, market +2.018,47 € (the month's traded quotes
+    // included), 2.094,62 € saved so far, tax 4.088,86 € — +100,09 € left for the other changes,
+    // under max(100 €, 5% of 4.213 €): card spending not yet debited, not a cause (owner, 2026-09-19).
     const segments = describeSales(SEPTEMBER_SALE, { delta: 124.32, marketEffect: 2018.47, savings: 2094.62 });
     expect(plain(segments)).toBe(
-      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4089 € di tasse: ' +
-        'senza, il mese avrebbe fatto +4213 € (+2018 € dal mercato e +2095 € risparmiati).',
+      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4.089 € di tasse: ' +
+        'senza, il mese avrebbe fatto +4.213 € (+2.018 € dal mercato e +2.095 € risparmiati).',
     );
-    expect(segments.find((s) => text(s) === '+2095 €')).toMatchObject({ mono: true, sign: 'positive' });
+    expect(segments.find((s) => text(s) === '+2.095 €')).toMatchObject({ mono: true, sign: 'positive' });
   });
 
   it('should not add a counterfactual when there is no tax to take out', () => {
@@ -273,7 +273,7 @@ describe('describePurchases', () => {
     const withBuys = { ...SEPTEMBER_SALE, purchases: { amount: 34305.1, instrumentCount: 6 } };
     expect(plain(describePurchases(withBuys))).toBe('Nello stesso mese hai comprato 6 strumenti per 34.305 €.');
     const one = { ...SEPTEMBER_SALE, purchases: { amount: 1996.29, instrumentCount: 1 } };
-    expect(plain(describePurchases(one, 'anno'))).toBe('Nello stesso anno hai comprato 1 strumento per 1996 €.');
+    expect(plain(describePurchases(one, 'anno'))).toBe('Nello stesso anno hai comprato 1 strumento per 1.996 €.');
   });
 
   it('should say nothing without purchases, or on a payload that predates them', () => {

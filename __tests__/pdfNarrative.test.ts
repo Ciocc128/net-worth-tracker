@@ -235,7 +235,7 @@ describe('describeHistorySection', () => {
         yoyComparison: [],
       } as unknown as HistoryData),
     );
-    expect(reading).toBe('Su 2 snapshot il patrimonio è passato da 0 € a 4000 €: +4000 €.');
+    expect(reading).toBe('Su 2 snapshot il patrimonio è passato da 0 € a 4.000 €: +4.000 €.');
     expect(reading).not.toContain('Infinity');
   });
 
@@ -274,13 +274,13 @@ describe('describeCashflowSection', () => {
 
   it('reads the saving, the pace and the ratio', () => {
     expect(plain(describeCashflowSection(base))).toBe(
-      'Hai messo da parte 21.480 € su 20 mesi, in media 1074 € al mese: per ogni euro speso ne sono entrati 1,34.',
+      'Hai messo da parte 21.480 € su 20 mesi, in media 1.074 € al mese: per ogni euro speso ne sono entrati 1,34.',
     );
   });
 
   it('never prints a negative "messo da parte"', () => {
     const reading = plain(describeCashflowSection({ ...base, netCashflow: -2000, incomeToExpenseRatio: 0.9 }));
-    expect(reading).toContain('Sono usciti 2000 € più di quanto è entrato');
+    expect(reading).toContain('Sono usciti 2.000 € più di quanto è entrato');
     expect(reading).not.toContain('messo da parte');
   });
 

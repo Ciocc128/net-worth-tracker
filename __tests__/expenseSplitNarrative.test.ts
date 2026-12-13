@@ -130,7 +130,7 @@ function summary(overrides: Partial<ExpenseSplitSummary> = {}): ExpenseSplitSumm
 describe('describeSplitBasis', () => {
   it('names the income each share comes from', () => {
     expect(plain(describeSplitBasis(COMPUTED_BASIS))).toBe(
-      'Le quote vengono dalle entrate del periodo: Giuseppe 2400 € (60%) e Marcella 1600 € (40%).'
+      'Le quote vengono dalle entrate del periodo: Giuseppe 2.400 € (60%) e Marcella 1.600 € (40%).'
     );
   });
 
@@ -138,8 +138,8 @@ describe('describeSplitBasis', () => {
   // on all of them: the spending side has always declared its orphans, the income side did not.
   it('declares the income left in comune, which the shares could not use', () => {
     expect(plain(describeSplitBasis({ ...COMPUTED_BASIS, unattributedIncome: 1100 }))).toBe(
-      'Le quote vengono dalle entrate del periodo: Giuseppe 2400 € (60%) e Marcella 1600 € (40%). ' +
-        'Altri 1100 € di entrate sono in comune e non entrano nelle quote.'
+      'Le quote vengono dalle entrate del periodo: Giuseppe 2.400 € (60%) e Marcella 1.600 € (40%). ' +
+        'Altri 1.100 € di entrate sono in comune e non entrano nelle quote.'
     );
   });
 });
@@ -169,7 +169,7 @@ describe('describeMissingBasis', () => {
       plain(
         describeMissingBasis({ kind: 'unavailable', reason: 'missing-income', missingNames: ['Marcella'], unattributedIncome: 1100 })
       )
-    ).toContain('Altri 1100 € di entrate sono in comune e non entrano nelle quote.');
+    ).toContain('Altri 1.100 € di entrate sono in comune e non entrano nelle quote.');
   });
 });
 
@@ -220,8 +220,8 @@ describe('buildSplitVerdict', () => {
     expect(verdict.headline).toBe('Ad agosto resta qualcosa a tutti.');
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      'Ad agosto le spese in comune sono 1000 €: 600 € a Giuseppe (60%) e 400 € a Marcella (40%). ' +
-        'A Giuseppe restano 1500 € dei 2400 € di entrate; a Marcella restano 1100 € dei 1600 €.'
+      'Ad agosto le spese in comune sono 1.000 €: 600 € a Giuseppe (60%) e 400 € a Marcella (40%). ' +
+        'A Giuseppe restano 1.500 € dei 2.400 € di entrate; a Marcella restano 1.100 € dei 1.600 €.'
     );
   });
 
@@ -229,7 +229,7 @@ describe('buildSplitVerdict', () => {
     const verdict = buildSplitVerdict({ summary: summary(), period: JULY, now: NOW });
 
     expect(verdict.headline).toBe('A luglio è restato qualcosa a tutti.');
-    expect(plain(verdict.sentence)).toContain('le spese in comune sono state 1000 €');
+    expect(plain(verdict.sentence)).toContain('le spese in comune sono state 1.000 €');
   });
 
   // The tone is the page's only claim about whether the month went well.
@@ -272,7 +272,7 @@ describe('buildSplitVerdict', () => {
     expect(verdict.headline).toBe('Ad agosto le quote non si possono calcolare.');
     expect(verdict.tone).toBe('neutral');
     expect(plain(verdict.sentence)).toBe(
-      'Ad agosto le spese in comune sono 1000 €. In questo periodo non risultano entrate di Marcella: ' +
+      'Ad agosto le spese in comune sono 1.000 €. In questo periodo non risultano entrate di Marcella: ' +
         'finché mancano, le quote non si calcolano.'
     );
     expect(plain(verdict.sentence)).not.toContain('%');
@@ -349,10 +349,10 @@ describe('buildSplitVerdict', () => {
     // Nobody is short TODAY, so the month is not called short.
     expect(verdict.headline).toBe('Ad agosto resta qualcosa a tutti.');
     expect(verdict.tone).toBe('positive');
-    expect(plain(verdict.sentence)).toContain('A Giuseppe restano 1300 € dei 2400 € di entrate; a Nibbio restano 0 € dei 1700 €.');
+    expect(plain(verdict.sentence)).toContain('A Giuseppe restano 1.300 € dei 2.400 € di entrate; a Nibbio restano 0 € dei 1.700 €.');
     // The clause names the calendar itself since 2026-10-12: its antecedent («Con quelle») left the
     // sentence with the scheduled clause, now the scope line.
-    expect(plain(verdict.sentence)).toContain('Con le spese in calendario, a fine periodo a Giuseppe restano 1173 € e a Nibbio mancano 83 €.');
+    expect(plain(verdict.sentence)).toContain('Con le spese in calendario, a fine periodo a Giuseppe restano 1.173 € e a Nibbio mancano 83 €.');
     expect(plain(verdict.sentence)).not.toContain('Con quelle');
   });
 
@@ -370,8 +370,8 @@ describe('buildSplitVerdict', () => {
   it('cuts after the shares on a phone, the residuals behind «Il perché · quanto resta a ciascuno»', () => {
     const verdict = buildSplitVerdict({ summary: summary({ common: pool({ total: 2410, income: 300 }) }), period: AUGUST, now: NOW });
     const split = splitVerdict(verdict);
-    expect(plain(split.lead)).toBe('Ad agosto le spese in comune sono 2410 €, meno 300 € di entrate in comune: 2110 € da dividere, 600 € a Giuseppe (60%) e 400 € a Marcella (40%).');
-    expect(plain(split.rest)).toBe(' A Giuseppe restano 1500 € dei 2400 € di entrate; a Marcella restano 1100 € dei 1600 €.');
+    expect(plain(split.lead)).toBe('Ad agosto le spese in comune sono 2.410 €, meno 300 € di entrate in comune: 2.110 € da dividere, 600 € a Giuseppe (60%) e 400 € a Marcella (40%).');
+    expect(plain(split.rest)).toBe(' A Giuseppe restano 1.500 € dei 2.400 € di entrate; a Marcella restano 1.100 € dei 1.600 €.');
     expect(split.restLabel).toBe(SPLIT_REST_LABEL);
     expect(verdict.sentence.some((segment) => segment.binding)).toBe(false);
   });
@@ -392,7 +392,7 @@ describe('buildSplitVerdict', () => {
 
   it('prints a residual as the tile does: the compact euro with the U+2212, never Intl\'s hyphen', () => {
     expect(plain([{ text: formatBookedResidual(-83) }])).toBe('−83 €');
-    expect(plain([{ text: formatBookedResidual(1300) }])).toBe('1300 €');
+    expect(plain([{ text: formatBookedResidual(1300) }])).toBe('1.300 €');
     expect(plain([{ text: formatBookedResidual(0) }])).toBe('0 €');
     // A residual that PRINTS as zero takes no sign either (the printed-zero rule): the strip's cell prints
     // «0 €» for −0,3 and the tile must print the same. Seen red on 2026-10-12, in the spec's
@@ -418,9 +418,9 @@ describe('buildSplitVerdict', () => {
     });
 
     expect(plain(verdict.sentence)).toBe(
-      'Ad agosto le spese in comune sono 2410 €, meno 300 € di entrate in comune: 2110 € da dividere, ' +
-        '1266 € a Giuseppe (60%) e 844 € a Marcella (40%). ' +
-        'A Giuseppe restano 834 € dei 2400 € di entrate; a Marcella restano 656 € dei 1600 €.'
+      'Ad agosto le spese in comune sono 2.410 €, meno 300 € di entrate in comune: 2.110 € da dividere, ' +
+        '1.266 € a Giuseppe (60%) e 844 € a Marcella (40%). ' +
+        'A Giuseppe restano 834 € dei 2.400 € di entrate; a Marcella restano 656 € dei 1.600 €.'
     );
   });
 
@@ -439,8 +439,8 @@ describe('buildSplitVerdict', () => {
       now: NOW,
     });
     expect(plain(covered.sentence)).toBe(
-      "Ad agosto le spese in comune sono 1000 €, coperte per intero dai 1300 € di entrate in comune: non c'è niente da dividere, e avanzano 300 €. " +
-        'A Giuseppe restano 2100 € dei 2400 € di entrate; a Marcella restano 1500 € dei 1600 €.'
+      "Ad agosto le spese in comune sono 1.000 €, coperte per intero dai 1.300 € di entrate in comune: non c'è niente da dividere, e avanzano 300 €. " +
+        'A Giuseppe restano 2.100 € dei 2.400 € di entrate; a Marcella restano 1.500 € dei 1.600 €.'
     );
     expect(plain(covered.sentence)).not.toContain('%');
     expect(covered.headline).toBe('Ad agosto resta qualcosa a tutti.');
@@ -451,7 +451,7 @@ describe('buildSplitVerdict', () => {
       now: NOW,
     });
     expect(plain(exact.sentence)).toContain(
-      "coperte per intero dai 1000 € di entrate in comune: non c'è niente da dividere. A Giuseppe"
+      "coperte per intero dai 1.000 € di entrate in comune: non c'è niente da dividere. A Giuseppe"
     );
   });
 
@@ -468,7 +468,7 @@ describe('buildSplitVerdict', () => {
     });
 
     expect(plain(verdict.sentence)).toBe(
-      'Ad agosto le spese in comune sono 2410 €, meno 300 € di entrate in comune: 2110 € da dividere. ' +
+      'Ad agosto le spese in comune sono 2.410 €, meno 300 € di entrate in comune: 2.110 € da dividere. ' +
         'In questo periodo non risultano entrate di Marcella: finché mancano, le quote non si calcolano.'
     );
   });
@@ -479,13 +479,13 @@ describe('describeCommonIncome', () => {
   // The email has no hero to hang the two rows on: this is the pool in one line, tense-free.
   it('says what came off the pool and what was left to divide', () => {
     expect(plain(describeCommonIncome(summary({ common: pool({ total: 2410, income: 300 }) })))).toBe(
-      'Spese in comune 2410 €, meno 300 € di entrate in comune: 2110 € da dividere.'
+      'Spese in comune 2.410 €, meno 300 € di entrate in comune: 2.110 € da dividere.'
     );
   });
 
   it('declares the surplus', () => {
     expect(plain(describeCommonIncome(summary({ common: pool({ total: 1000, income: 1300 }) })))).toBe(
-      "Spese in comune 1000 €, coperte per intero dai 1300 € di entrate in comune: non c'è niente da dividere, e avanzano 300 €."
+      "Spese in comune 1.000 €, coperte per intero dai 1.300 € di entrate in comune: non c'è niente da dividere, e avanzano 300 €."
     );
   });
 
@@ -498,13 +498,13 @@ describe('describeMemberBalance', () => {
   // The sentence the whole page exists for.
   it('reads the two costs and what is left of the income', () => {
     expect(plain(describeMemberBalance(GIUSEPPE))).toBe(
-      '600 € di spese in comune (il 60%), 300 € di spese personali: dai 2400 € di entrate restano 1500 €.'
+      '600 € di spese in comune (il 60%), 300 € di spese personali: dai 2.400 € di entrate restano 1.500 €.'
     );
   });
 
   it('says «mancano» when the income did not cover it', () => {
     expect(plain(describeMemberBalance(balance({ ...MARCELLA, name: 'Marcella', remaining: -220, remainingBooked: -220 })))).toContain(
-      'dai 1600 € di entrate mancano 220 €.'
+      'dai 1.600 € di entrate mancano 220 €.'
     );
   });
 
@@ -524,7 +524,7 @@ describe('describeMemberBalance', () => {
       remaining: -83,
       remainingBooked: 0,
     });
-    expect(plain(describeMemberBalance(nibbio))).toContain('dai 1700 € di entrate restano 0 €.');
+    expect(plain(describeMemberBalance(nibbio))).toContain('dai 1.700 € di entrate restano 0 €.');
     expect(plain(describeMemberBalance(nibbio))).not.toContain('mancano');
   });
 
@@ -574,7 +574,7 @@ describe('describeCommonSpending', () => {
       "12 voci in comune; 1 entrata in comune per 300 € riduce quel che c'è da dividere."
     );
     expect(plain(describeCommonSpending(summary({ common: pool({ total: 1000, income: 1300 }) })))).toBe(
-      '12 voci in comune; 2 entrate in comune per 1300 € le coprono per intero.'
+      '12 voci in comune; 2 entrate in comune per 1.300 € le coprono per intero.'
     );
   });
 

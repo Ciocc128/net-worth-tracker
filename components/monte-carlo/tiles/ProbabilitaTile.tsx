@@ -52,11 +52,11 @@ export function ProbabilitaTile({ reading, aside, run, chart, footer, className 
       <SettledPercentageValue value={run.successRate} decimals={rateDecimals} className="mt-1.5 block font-mono text-[40px] font-semibold leading-none tracking-[0.01em] tabular-nums" />
 
       <div className="mt-3 flex flex-col items-start gap-2 tablet:flex-row tablet:flex-wrap tablet:gap-x-2.5 tablet:gap-y-2">
-        <Chip value={run.failureCount.toLocaleString('it-IT')} words="fallite" caption={`su ${run.simulations.toLocaleString('it-IT')} simulazioni`} />
+        <Chip value={run.failureCount.toLocaleString('it-IT', { useGrouping: 'always' })} words="fallite" caption={`su ${run.simulations.toLocaleString('it-IT', { useGrouping: 'always' })} simulazioni`} />
         {run.failureMedianYear !== null && run.failureMedianCalendarYear !== null && (
           <Chip value={`anno ${run.failureMedianYear}`} words={`· ${run.failureMedianCalendarYear}`} caption="fallimento mediano" />
         )}
-        <Chip value={run.successCount.toLocaleString('it-IT')} words="riuscite" caption={`capitale positivo nel ${run.endCalendarYear}`} />
+        <Chip value={run.successCount.toLocaleString('it-IT', { useGrouping: 'always' })} words="riuscite" caption={`capitale positivo nel ${run.endCalendarYear}`} />
       </div>
 
       {/* The chart stretches with the tile's free height: the SVG's 100% height resolves

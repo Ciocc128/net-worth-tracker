@@ -108,7 +108,7 @@ function center(partial: Partial<CostCenter> = {}): CostCenter {
   return { id: 'auto', userId: 'u1', name: 'Automobile', createdAt: day('2023-03-12'), updatedAt: day('2023-03-12'), ...partial };
 }
 
-// Automobile: 5200 € since March 2023, 210 € booked in August, a 50 € instalment on the 28th.
+// Automobile: 5.200 € since March 2023, 210 € booked in August, a 50 € instalment on the 28th.
 const AUTO_ROWS: Expense[] = [
   expense({ date: day('2023-03-14'), amount: -100 }),
   expense({ date: day('2024-06-01'), amount: -2000, categoryId: 'c2', categoryName: 'Assicurazione', subCategoryId: 's2', subCategoryName: 'RCA', isRecurring: true }),
@@ -149,7 +149,7 @@ describe('buildCostCentersVerdict', () => {
     expect(v.headline).toBe('Automobile supererà il tetto di agosto.');
     expect(v.tone).toBe('warning');
     expect(plain(v.sentence)).toBe(
-      '3 centri attivi per 10.300 € in totale: Automobile è il più caro (5200 €, il 50%) e ad agosto arriva a 260 € su 250 € con le spese già in calendario; Bici è fermo da 120 giorni.',
+      '3 centri attivi per 10.300 € in totale: Automobile è il più caro (5.200 €, il 50%) e ad agosto arriva a 260 € su 250 € con le spese già in calendario; Bici è fermo da 120 giorni.',
     );
   });
 
@@ -185,7 +185,7 @@ describe('buildCostCentersVerdict', () => {
     expect(v.headline).toBe('Automobile ha superato il tetto di agosto.');
     expect(v.tone).toBe('negative');
     expect(plain(v.sentence)).toBe(
-      '3 centri attivi per 10.300 € in totale: Automobile è a 260 € su 200 € ad agosto, 60 € oltre, ed è anche il più caro (5200 €, il 50%); Bici è fermo da 120 giorni.',
+      '3 centri attivi per 10.300 € in totale: Automobile è a 260 € su 200 € ad agosto, 60 € oltre, ed è anche il più caro (5.200 €, il 50%); Bici è fermo da 120 giorni.',
     );
   });
 
@@ -193,13 +193,13 @@ describe('buildCostCentersVerdict', () => {
     const v = buildCostCentersVerdict(list({ auto: { budgetAmount: 800 } }), NOW);
     expect(v.headline).toBe('Automobile è il centro più caro.');
     expect(v.tone).toBe('neutral');
-    expect(plain(v.sentence)).toBe('3 centri attivi per 10.300 € in totale: Automobile pesa 5200 € (il 50%) e nessun tetto è a rischio; Bici è fermo da 120 giorni.');
+    expect(plain(v.sentence)).toBe('3 centri attivi per 10.300 € in totale: Automobile pesa 5.200 € (il 50%) e nessun tetto è a rischio; Bici è fermo da 120 giorni.');
   });
 
   it('drops the ceiling clause without any ceiling and the dormant clause without any dormant center', () => {
     const v = buildCostCentersVerdict(list({ auto: { budgetAmount: undefined, budgetPeriod: undefined }, bici: { archivedAt: day('2026-05-01') } }), NOW);
     expect(v.headline).toBe('Automobile è il centro più caro.');
-    expect(plain(v.sentence)).toBe('2 centri attivi per 9300 € in totale: Automobile pesa 5200 € (il 56%).');
+    expect(plain(v.sentence)).toBe('2 centri attivi per 9.300 € in totale: Automobile pesa 5.200 € (il 56%).');
   });
 
   it('separates a second center at risk from the most expensive one', () => {
@@ -209,7 +209,7 @@ describe('buildCostCentersVerdict', () => {
     );
     expect(v.headline).toBe('Casa al mare supererà il tetto del 2026.');
     expect(plain(v.sentence)).toBe(
-      '3 centri attivi per 10.300 € in totale: Automobile è il più caro (5200 €, il 50%); Casa al mare nel 2026 arriva a 2950 € su 2700 € con le spese già in calendario; Bici è fermo da 120 giorni.',
+      '3 centri attivi per 10.300 € in totale: Automobile è il più caro (5.200 €, il 50%); Casa al mare nel 2026 arriva a 2.950 € su 2.700 € con le spese già in calendario; Bici è fermo da 120 giorni.',
     );
   });
 
@@ -236,12 +236,12 @@ describe('buildCostCentersVerdict', () => {
     const archivedOnly = summarizeCostCenters([{ center: center({ archivedAt: day('2025-01-10') }), expenses: AUTO_ROWS }], NOW);
     const a = buildCostCentersVerdict(archivedOnly, NOW);
     expect(a.headline).toBe('Nessun centro attivo.');
-    expect(plain(a.sentence)).toBe('1 centro archiviato per 5200 €: ripristinalo dal suo dettaglio o creane uno nuovo.');
+    expect(plain(a.sentence)).toBe('1 centro archiviato per 5.200 €: ripristinalo dal suo dettaglio o creane uno nuovo.');
   });
 
   it('names a never-used center instead of inventing an idle count', () => {
     const v = buildCostCentersVerdict(list({ auto: { budgetAmount: 800 }, bici: { archivedAt: day('2026-05-01') } }, [{ center: center({ id: 'nuovo', name: 'Nuovo' }), expenses: [] }]), NOW);
-    expect(plain(v.sentence)).toBe('3 centri attivi per 9300 € in totale: Automobile pesa 5200 € (il 56%) e nessun tetto è a rischio; Nuovo non ha ancora spese.');
+    expect(plain(v.sentence)).toBe('3 centri attivi per 9.300 € in totale: Automobile pesa 5.200 € (il 56%) e nessun tetto è a rischio; Nuovo non ha ancora spese.');
   });
 });
 
@@ -253,19 +253,19 @@ describe('list readings', () => {
   const stack = buildCenterMonthStack(s.active, NOW, 12);
 
   it('reads the total over TIME — since when, this year, the tallest bar — and leaves the shares to the verdict and to Centri', () => {
-    expect(plain(describeTotale(s, stack, NOW))).toBe('Da marzo 2023; quest’anno 4810 €, il 47% del totale. Il mese più caro degli ultimi 12 è giugno (2650 €).');
+    expect(plain(describeTotale(s, stack, NOW))).toBe('Da marzo 2023; quest’anno 4.810 €, il 47% del totale. Il mese più caro degli ultimi 12 è giugno (2.650 €).');
     expect(plain(describeTotale(s, stack, NOW))).not.toContain('Automobile');
     expect(plain(describeTotaleAside(s))).toBe('3 centri attivi · in totale');
     expect(describeTotaleFooter(s)).toBeNull();
     const withArchived = list({ bici: { archivedAt: day('2026-05-01') } });
-    expect(plain(describeTotaleFooter(withArchived)!)).toBe('Escluso 1 centro archiviato (1000 €): è sotto la griglia.');
+    expect(plain(describeTotaleFooter(withArchived)!)).toBe('Escluso 1 centro archiviato (1.000 €): è sotto la griglia.');
   });
 
   it('reads a single center without a second share', () => {
     const one = summarizeCostCenters([{ center: center(), expenses: AUTO_ROWS }], NOW);
     // A peak of another year carries its year: «dicembre» alone would read as the one to come.
     expect(plain(describeTotale(one, buildCenterMonthStack(one.active, NOW, 12), NOW))).toBe(
-      'Da marzo 2023; quest’anno 1860 €, il 36% del totale. Il mese più caro degli ultimi 12 è dicembre 2025 (1240 €).',
+      'Da marzo 2023; quest’anno 1.860 €, il 36% del totale. Il mese più caro degli ultimi 12 è dicembre 2025 (1.240 €).',
     );
     expect(plain(describeTotaleAside(one))).toBe('1 centro attivo · in totale');
   });
@@ -306,7 +306,7 @@ describe('list readings', () => {
   it('captions each row with its count, its last expense and its own window', () => {
     const [auto, casa, bici] = s.active.map((row) => row.summary);
     expect(plain(describeCenterRow(auto, NOW))).toBe('7 movimenti · ultima spesa il 18/08 · con il calendario 260 € su 250 € ad agosto');
-    expect(plain(describeCenterRow(casa, NOW))).toBe('2 movimenti · ultima spesa il 10/06 · quest’anno 2650 €');
+    expect(plain(describeCenterRow(casa, NOW))).toBe('2 movimenti · ultima spesa il 10/06 · quest’anno 2.650 €');
     expect(plain(describeCenterRow(bici, NOW))).toBe('2 movimenti · ultima spesa il 24/04');
     expect(describeCenterChip(auto)).toEqual({ label: 'tetto mensile al 104%', tone: 'warning' });
     expect(describeCenterChip(casa)).toBeNull();
@@ -327,7 +327,7 @@ describe('list readings', () => {
 
   it('reads the dormant centers', () => {
     expect(plain(describeDormienti(s))).toBe('1 centro fermo: Bici non ha spese da 120 giorni.');
-    expect(plain(describeDormantRow(s.dormant[0]))).toBe('ultima spesa il 24/04/2026 · 1000 € in totale');
+    expect(plain(describeDormantRow(s.dormant[0]))).toBe('ultima spesa il 24/04/2026 · 1.000 € in totale');
     expect(describeIdle(s.dormant[0])).toEqual({ value: '120 giorni', caption: 'senza spese' });
     const none = list({ bici: { archivedAt: day('2026-05-01') } });
     expect(plain(describeDormienti(none))).toBe('Nessun centro fermo: tutti hanno spese negli ultimi 90 giorni.');
@@ -338,7 +338,7 @@ describe('list readings', () => {
 
   it('reads the archived disclosure', () => {
     const withArchived = list({ bici: { archivedAt: day('2026-05-01') } });
-    expect(plain(describeArchiviati(withArchived))).toBe('1 centro · 1000 € · escluso dal totale');
+    expect(plain(describeArchiviati(withArchived))).toBe('1 centro · 1.000 € · escluso dal totale');
     expect(plain(describeArchivedRow(withArchived.archived[0].summary))).toBe('archiviato il 01/05/2026 · 2 movimenti');
   });
 });
@@ -351,7 +351,7 @@ describe('buildCostCenterVerdict', () => {
     expect(v.headline).toBe('Automobile supererà il tetto di agosto.');
     expect(v.tone).toBe('warning');
     expect(plain(v.sentence)).toBe(
-      'Lo superi il 28 con le spese già in calendario; a 9 giorni dalla fine del mese hai speso 210 € e ne hai in calendario 50 €: 260 € su 250 €, 10 € oltre; in tutto ti è costato 5200 € da marzo 2023.',
+      'Lo superi il 28 con le spese già in calendario; a 9 giorni dalla fine del mese hai speso 210 € e ne hai in calendario 50 €: 260 € su 250 €, 10 € oltre; in tutto ti è costato 5.200 € da marzo 2023.',
     );
 
     // A year has no crossing day (the guide's declared blind spot): the cause is named, not the date.
@@ -359,7 +359,7 @@ describe('buildCostCenterVerdict', () => {
     expect(annual.headline).toBe('Automobile supererà il tetto del 2026.');
     expect(annual.tone).toBe('warning');
     expect(plain(annual.sentence)).toBe(
-      'Lo superi con le spese già in calendario; da gennaio hai speso 1860 € e ne hai in calendario 50 €: 1910 € su 1900 €, 10 € oltre; in tutto ti è costato 5200 € da marzo 2023.',
+      'Lo superi con le spese già in calendario; da gennaio hai speso 1.860 € e ne hai in calendario 50 €: 1.910 € su 1.900 €, 10 € oltre; in tutto ti è costato 5.200 € da marzo 2023.',
     );
   });
 
@@ -378,7 +378,7 @@ describe('buildCostCenterVerdict', () => {
     const crossed = buildCostCenterVerdict(summarizeCenter(center({ budgetAmount: 200, budgetPeriod: 'monthly' }), AUTO_ROWS, NOW), NOW);
     expect(crossed.headline).toBe('Automobile ha superato il tetto di agosto.');
     expect(crossed.tone).toBe('negative');
-    expect(plain(crossed.sentence)).toBe('Lo hai superato il 18; a 9 giorni dalla fine del mese hai impegnato 260 € su 200 €, 60 € oltre; in tutto ti è costato 5200 € da marzo 2023.');
+    expect(plain(crossed.sentence)).toBe('Lo hai superato il 18; a 9 giorni dalla fine del mese hai impegnato 260 € su 200 €, 60 € oltre; in tutto ti è costato 5.200 € da marzo 2023.');
   });
 
   it('judges a holding ceiling with the calendar, and an annual one on the year', () => {
@@ -386,13 +386,13 @@ describe('buildCostCenterVerdict', () => {
     expect(monthly.headline).toBe('Automobile resta nel tetto di agosto.');
     expect(monthly.tone).toBe('positive');
     expect(plain(monthly.sentence)).toBe(
-      'A 9 giorni dalla fine del mese hai impegnato 260 € su 800 €, il 33% al 71% del mese; in tutto ti è costato 5200 € da marzo 2023.',
+      'A 9 giorni dalla fine del mese hai impegnato 260 € su 800 €, il 33% al 71% del mese; in tutto ti è costato 5.200 € da marzo 2023.',
     );
 
     const annual = buildCostCenterVerdict(summarizeCenter(center({ budgetAmount: 6000, budgetPeriod: 'annual' }), AUTO_ROWS, NOW), NOW);
     expect(annual.headline).toBe('Automobile resta nel tetto del 2026.');
     expect(plain(annual.sentence)).toBe(
-      'Da gennaio hai impegnato 1910 € su 6000 €, il 32% al 64% dell’anno; in tutto ti è costato 5200 € da marzo 2023.',
+      'Da gennaio hai impegnato 1.910 € su 6.000 €, il 32% al 64% dell’anno; in tutto ti è costato 5.200 € da marzo 2023.',
     );
   });
 
@@ -400,10 +400,10 @@ describe('buildCostCenterVerdict', () => {
     const v = buildCostCenterVerdict(summarizeCenter(center(), AUTO_ROWS, NOW), NOW);
     expect(plain(v.headline)).toBe('Automobile costa 124 € al mese.');
     expect(v.tone).toBe('neutral');
-    expect(plain(v.sentence)).toBe('5200 € in 7 movimenti da marzo 2023, 1860 € quest’anno; con le spese in calendario l’anno chiude a 1910 €.');
+    expect(plain(v.sentence)).toBe('5.200 € in 7 movimenti da marzo 2023, 1.860 € quest’anno; con le spese in calendario l’anno chiude a 1.910 €.');
     // Nothing in the calendar: the clause drops, it never repeats «quest'anno».
     const bare = buildCostCenterVerdict(summarizeCenter(center(), AUTO_ROWS.filter((row) => !row.isInstallment), NOW), NOW);
-    expect(plain(bare.sentence)).toBe('5200 € in 7 movimenti da marzo 2023, 1860 € quest’anno.');
+    expect(plain(bare.sentence)).toBe('5.200 € in 7 movimenti da marzo 2023, 1.860 € quest’anno.');
     // Born this year: «900 € … da agosto 2026, 900 € quest'anno» would say the total twice.
     const young = buildCostCenterVerdict(summarizeCenter(center(), [expense({ date: day('2026-08-10'), amount: -900 })], NOW), NOW);
     expect(plain(young.sentence)).toBe('900 € in 1 movimento da agosto 2026.');
@@ -413,13 +413,13 @@ describe('buildCostCenterVerdict', () => {
     const v = buildCostCenterVerdict(summarizeCenter(center({ name: 'Bici' }), BICI_ROWS, NOW), NOW);
     expect(v.headline).toBe('Bici è fermo da 120 giorni.');
     expect(v.tone).toBe('neutral');
-    expect(plain(v.sentence)).toBe('Ultima spesa il 24/04/2026; in tutto ti è costato 1000 € da settembre 2024.');
+    expect(plain(v.sentence)).toBe('Ultima spesa il 24/04/2026; in tutto ti è costato 1.000 € da settembre 2024.');
   });
 
   it('says an archived center is archived, and a never-used one has nothing yet', () => {
     const v = buildCostCenterVerdict(summarizeCenter(center({ name: 'Trasloco', archivedAt: day('2025-01-10') }), CASA_ROWS, NOW), NOW);
     expect(v.headline).toBe('Trasloco è archiviato.');
-    expect(plain(v.sentence)).toBe('Chiuso il 10/01/2025: 4100 € in 2 movimenti, escluso dal totale dei centri.');
+    expect(plain(v.sentence)).toBe('Chiuso il 10/01/2025: 4.100 € in 2 movimenti, escluso dal totale dei centri.');
 
     const never = buildCostCenterVerdict(summarizeCenter(center({ name: 'Nuovo' }), [], NOW), NOW);
     expect(never.headline).toBe('Nuovo non ha ancora spese.');
@@ -433,12 +433,12 @@ describe('detail readings', () => {
   const s = summarizeCenter(center({ budgetAmount: 400, budgetPeriod: 'monthly' }), AUTO_ROWS, NOW);
 
   it('reads the cost tile', () => {
-    expect(plain(describeCosto(s, NOW))).toBe('5200 € in 7 movimenti, 124 € al mese in media; quest’anno 1860 €, il 36%.');
+    expect(plain(describeCosto(s, NOW))).toBe('5.200 € in 7 movimenti, 124 € al mese in media; quest’anno 1.860 €, il 36%.');
     expect(plain(describeCostoAside(s))).toBe('da marzo 2023 · in totale');
     // A center born this year IS this year: «quest'anno 900 €, il 100%» would say the total twice.
     const young = summarizeCenter(center(), [expense({ date: day('2026-08-10'), amount: -900 })], NOW);
     expect(plain(describeCosto(young, NOW))).toBe('900 € in 1 movimento, 900 € al mese in media; tutto quest’anno.');
-    expect(plain(describeCostoFooter(s))).toBe('Fisso 2620 € (il 50%, ricorrenti e rate) · una tantum 2580 €.');
+    expect(plain(describeCostoFooter(s))).toBe('Fisso 2.620 € (il 50%, ricorrenti e rate) · una tantum 2.580 €.');
     const oneOff = summarizeCenter(center(), CASA_ROWS, NOW);
     expect(plain(describeCostoFooter(oneOff))).toBe('Tutto una tantum: nessuna spesa ricorrente o a rate.');
   });
@@ -462,8 +462,8 @@ describe('detail readings', () => {
     const atRisk = summarizeCenter(center({ budgetAmount: 250, budgetPeriod: 'monthly' }), AUTO_ROWS, NOW);
     expect(describeMonthKpi(atRisk, NOW).tone).toBe('negative');
     expect(plain(describeMonthKpi(atRisk, NOW).caption)).toBe('con il calendario chiude a 260 €, 10 € oltre');
-    expect(plain(describeYearKpi(s).value)).toBe('1860 €');
-    expect(plain(describeYearKpi(s).caption)).toBe('con il calendario chiude a 1910 €');
+    expect(plain(describeYearKpi(s).value)).toBe('1.860 €');
+    expect(plain(describeYearKpi(s).caption)).toBe('con il calendario chiude a 1.910 €');
     // Nothing in the calendar: the cell still carries its figure, and says it is the spent part.
     const bare = summarizeCenter(center(), AUTO_ROWS.filter((row) => !row.isInstallment), NOW);
     expect(describeMonthKpi(bare, NOW)).toEqual({ value: euroNbsp(210), caption: [{ text: 'speso finora' }], tone: 'neutral' });
@@ -480,8 +480,8 @@ describe('detail readings', () => {
     expect(plain(describeCategorie(buildCategoryComposition(booked)))).toBe('Assicurazione è il 50% del costo; 3 categorie.');
     const subs = buildSubCategoryComposition(booked);
     expect(plain(describeSottocategorie(subs, new Set(), 5200))).toBe('3 sottocategorie; RCA pesa il 50%.');
-    expect(plain(describeSottocategorie(subs, new Set(['s2']), 2580))).toBe('Al netto di RCA, 2580 €: Benzina pesa il 60%.');
-    expect(plain(describeSottocategorie(subs, new Set(['s2', 's3']), 1550))).toBe('Al netto di 2 voci, 1550 €: Benzina pesa il 100%.');
+    expect(plain(describeSottocategorie(subs, new Set(['s2']), 2580))).toBe('Al netto di RCA, 2.580 €: Benzina pesa il 60%.');
+    expect(plain(describeSottocategorie(subs, new Set(['s2', 's3']), 1550))).toBe('Al netto di 2 voci, 1.550 €: Benzina pesa il 100%.');
     expect(describeSottocategorieAside(0)).toBeNull();
     expect(plain(describeSottocategorieAside(2)!)).toBe('2 escluse');
   });
@@ -501,10 +501,10 @@ describe('detail readings', () => {
   });
 
   it('reads the movements tile with the largest row and the scheduled ones', () => {
-    expect(plain(describeMovimenti(s))).toBe('7 spese dal 14/03/2023 al 18/08/2026; la più grande è Assicurazione · RCA (2000 €) del 01/06/2024, e 1 è in calendario (50 €).');
+    expect(plain(describeMovimenti(s))).toBe('7 spese dal 14/03/2023 al 18/08/2026; la più grande è Assicurazione · RCA (2.000 €) del 01/06/2024, e 1 è in calendario (50 €).');
     expect(plain(describeMovimentiAside(s))).toBe('8 voci');
     const casa = summarizeCenter(center(), CASA_ROWS, NOW);
-    expect(plain(describeMovimenti(casa))).toBe('2 spese dal 10/06/2024 al 10/06/2026; la più grande è Carburante · Benzina (2650 €) del 10/06/2026.');
+    expect(plain(describeMovimenti(casa))).toBe('2 spese dal 10/06/2024 al 10/06/2026; la più grande è Carburante · Benzina (2.650 €) del 10/06/2026.');
   });
 });
 
@@ -548,7 +548,7 @@ describe('«Collega spese…»', () => {
     );
     expect(plain(describeLinkSelection({ rowCount: 1, total: 70, moves: [] }, 'Dacia Jogger'))).toBe('1 spesa, 70 €.');
     expect(plain(describeLinkSelection({ rowCount: 12, total: 1840, moves: [{ centerId: 'v', centerName: 'Vacanze', count: 3 }] }, 'Dacia Jogger'))).toBe(
-      '12 spese, 1840 € · 3 passano da Vacanze a Dacia Jogger.',
+      '12 spese, 1.840 € · 3 passano da Vacanze a Dacia Jogger.',
     );
     const two = { rowCount: 5, total: 200, moves: [{ centerId: 'v', centerName: 'Vacanze', count: 1 }, { centerId: 'c', centerName: 'Casa', count: 1 }] };
     expect(plain(describeLinkSelection(two, 'Dacia Jogger'))).toBe('5 spese, 200 € · 2 passano da Vacanze e Casa a Dacia Jogger.');

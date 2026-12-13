@@ -68,7 +68,7 @@ function deltaRowAriaLabel(row: CategoryDeltaRow, comparisonYear: number): strin
   const status = row.status === 'new' ? ', nuova' : row.status === 'gone' ? ', cessata' : '';
   if (row.delta === 0) return `${row.label}${status}, invariata rispetto al ${comparisonYear}`;
   const direction = row.delta > 0 ? 'più' : 'meno';
-  const amount = Math.round(Math.abs(row.delta)).toLocaleString('it-IT');
+  const amount = Math.round(Math.abs(row.delta)).toLocaleString('it-IT', { useGrouping: 'always' });
   return `${row.label}${status}, ${direction} ${amount} euro rispetto al ${comparisonYear}`;
 }
 

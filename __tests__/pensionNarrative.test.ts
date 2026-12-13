@@ -219,7 +219,7 @@ describe('buildPensionVerdict', () => {
   it('names an unassigned fund by its own name and gives it no tax clause', () => {
     const orphan: PensionMemberBlock = { ...MARIO, key: 'unassigned:fund-2', kind: 'unassigned', name: null, fundIds: ['fund-2'], fundNames: ['PIP Vita'], value: 5_000, tax: null };
     const verdict = buildPensionVerdict({ blocks: [orphan], taxYear: 2026, currentYear: 2026 });
-    expect(plain(verdict.sentence)).toBe('Il fondo PIP Vita vale 5000 €: da novembre 2025 il mercato ha reso +7,96% (TWR).');
+    expect(plain(verdict.sentence)).toBe('Il fondo PIP Vita vale 5.000 €: da novembre 2025 il mercato ha reso +7,96% (TWR).');
   });
 
   it('has an empty state', () => {
@@ -233,7 +233,7 @@ describe('buildPensionVerdict', () => {
 describe('Il fondo oggi', () => {
   it('reads value, recorded contributions and this month’s market effect', () => {
     expect(plain(describeFondoOggi(TODAY))).toBe(
-      'Il fondo vale 31.450 €, con 2321 € di versamenti registrati da novembre 2025; questo mese il mercato ha aggiunto 300 €.'
+      'Il fondo vale 31.450 €, con 2.321 € di versamenti registrati da novembre 2025; questo mese il mercato ha aggiunto 300 €.'
     );
     expect(describeFondoOggiAside(TODAY)).toBe('Fondo Cometa · oggi');
     expect(plain(describeFondoOggiFooter(TODAY))).toBe('1 fondo · valore aggiornato a mano dall’estratto conto · ultimo aggiornamento 12 ago 2026');
@@ -246,7 +246,7 @@ describe('Il fondo oggi', () => {
 
   it('drops the clauses it cannot support', () => {
     expect(plain(describeFondoOggi({ ...TODAY, monthEffect: null, monthEffectPct: null }))).toBe(
-      'Il fondo vale 31.450 €, con 2321 € di versamenti registrati da novembre 2025.'
+      'Il fondo vale 31.450 €, con 2.321 € di versamenti registrati da novembre 2025.'
     );
     expect(plain(describeFondoOggi({ ...TODAY, contributionsAllTime: 0, firstContributionMonth: null, monthEffect: null, monthEffectPct: null }))).toBe(
       'Il fondo vale 31.450 €; nessun versamento registrato.'
@@ -268,7 +268,7 @@ describe('Il fondo oggi', () => {
     expect(plain(chips[0].value)).toBe('+300 € (+0,98%)');
     expect(chips[0].sign).toBe('positive');
     expect(chips[0].caption).toBe('questo mese, effetto mercato');
-    expect(plain(chips[1].value)).toBe('2321,01 €');
+    expect(plain(chips[1].value)).toBe('2.321,01 €');
     expect(chips[1].caption).toBe('versati in tutto, da novembre 2025');
 
     expect(buildFondoOggiChips({ ...TODAY, monthEffect: null, monthEffectPct: null })).toHaveLength(1);
@@ -279,30 +279,30 @@ describe('Il fondo oggi', () => {
 describe('Rendimento', () => {
   it('reads the measured return with the annualised figure, the market gain and the personal return', () => {
     expect(plain(describeRendimento([MARIO]))).toBe(
-      'Da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2229 € di guadagno; con i 134 € del datore, il capitale di Mario ha reso +8,12%.'
+      'Da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2.229 € di guadagno; con i 134 € del datore, il capitale di Mario ha reso +8,12%.'
     );
     expect(describeRendimentoAside([MARIO])).toBe('nov 2025 → ago 2026');
   });
 
   it('drops the employer clause without an employer share, and the annualisation under three months', () => {
     const noEmployer = { ...MARIO, return: { ...RETURN, contributions: { ...RETURN.contributions, employer: 0 }, personalReturn: 7.9 } };
-    expect(plain(describeRendimento([noEmployer]))).toBe('Da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2229 € di guadagno.');
+    expect(plain(describeRendimento([noEmployer]))).toBe('Da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2.229 € di guadagno.');
 
     const short = { ...MARIO, return: { ...RETURN, annualizedTwr: null, monthsCovered: 2 } };
-    expect(plain(describeRendimento([short]))).toContain('ha reso +7,96% (su 2 mesi, troppo pochi per annualizzare), 2229 € di guadagno');
+    expect(plain(describeRendimento([short]))).toContain('ha reso +7,96% (su 2 mesi, troppo pochi per annualizzare), 2.229 € di guadagno');
   });
 
   it('explains instead of printing a number in the degraded states', () => {
     const suspicious = { ...MARIO, returnState: 'suspicious' as const, return: { ...RETURN, isCoverageSuspicious: true, valueGrowth: 3_000, contributions: { ...RETURN.contributions, total: 100 } } };
     expect(plain(describeRendimento([suspicious]))).toBe(
-      'Il fondo è cresciuto di 3000 € ma risultano registrati solo 100 € di versamenti: la differenza verrebbe letta come rendimento di mercato, e non lo è. Registra i versamenti mancanti, oppure indica da quale mese il calcolo è affidabile nelle Impostazioni.'
+      'Il fondo è cresciuto di 3.000 € ma risultano registrati solo 100 € di versamenti: la differenza verrebbe letta come rendimento di mercato, e non lo è. Registra i versamenti mancanti, oppure indica da quale mese il calcolo è affidabile nelle Impostazioni.'
     );
     expect(plain(describeRendimento([{ ...suspicious, hasConfiguredStart: true }]))).toMatch(/Registra i versamenti mancanti\.$/);
 
     // The mirror image: the advice is NOT «registra i versamenti mancanti».
     const contradictory = { ...MARIO, returnState: 'contradictory' as const, return: { ...RETURN, isCoverageContradictory: true, valueGrowth: 1_520, contributions: { ...RETURN.contributions, total: 2_250 } } };
     expect(plain(describeRendimento([contradictory]))).toBe(
-      'Il fondo è cresciuto di 1520 € ma risultano registrati 2250 € di versamenti, più della crescita stessa: o alcuni erano già inclusi nel valore che hai inserito a mano, o sono stati contati due volte. Non è un rendimento negativo, è un dato da sistemare: indica da quale mese il calcolo è affidabile nelle Impostazioni.'
+      'Il fondo è cresciuto di 1.520 € ma risultano registrati 2.250 € di versamenti, più della crescita stessa: o alcuni erano già inclusi nel valore che hai inserito a mano, o sono stati contati due volte. Non è un rendimento negativo, è un dato da sistemare: indica da quale mese il calcolo è affidabile nelle Impostazioni.'
     );
     expect(plain(describeRendimento([{ ...contradictory, hasConfiguredStart: true }]))).toMatch(/è un dato da sistemare\.$/);
     expect(plain(describeRendimento([contradictory]))).not.toContain('Registra i versamenti mancanti');
@@ -327,7 +327,7 @@ describe('Rendimento', () => {
   it('names each member when there are two', () => {
     const anna = { ...MARIO, key: 'm2', name: 'Anna', return: { ...RETURN, twr: -1.2, marketGain: -150, annualizedTwr: -1.6, personalReturn: -0.5, contributions: { ...RETURN.contributions, employer: 0 } } };
     expect(plain(describeRendimento([MARIO, anna]))).toBe(
-      'Mario: da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2229 € di guadagno; con i 134 € del datore, il capitale ha reso +8,12%. ' +
+      'Mario: da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2.229 € di guadagno; con i 134 € del datore, il capitale ha reso +8,12%. ' +
         'Anna: da novembre 2025 il mercato ha reso −1,20% (−1,60% annualizzato), 150 € di perdita.'
     );
     expect(describeRendimentoAside([MARIO, anna])).toBe('una finestra per contribuente');
@@ -337,7 +337,7 @@ describe('Rendimento', () => {
 describe('Anno fiscale', () => {
   it('reads what was deducted against the ceiling, the saving, the headroom and the excluded TFR', () => {
     expect(plain(describeAnnoFiscale([MARIO], 2026))).toBe(
-      'Nel 2026 Mario ha dedotto 786 € su un tetto di 7950 €: circa 275 € di IRPEF in meno; restano 7164 € deducibili, e il TFR (535 €) non conta.'
+      'Nel 2026 Mario ha dedotto 786 € su un tetto di 7.950 €: circa 275 € di IRPEF in meno; restano 7.164 € deducibili, e il TFR (535 €) non conta.'
     );
     expect(plain(describeAnnoFiscaleAside([MARIO]))).toBe('Mario · RAL 38.000 €');
     expect(plain(ANNO_FISCALE_FOOTER)).toMatch(/^Stima informativa, non consulenza fiscale/);
@@ -346,18 +346,18 @@ describe('Anno fiscale', () => {
   it('says what it cannot estimate, and drops the TFR aside when there is none', () => {
     const noRal = { ...MARIO, tax: { ...TAX, ral: null, taxSaving: null, tfr: 0 } };
     expect(plain(describeAnnoFiscale([noRal], 2026))).toBe(
-      'Nel 2026 Mario ha dedotto 786 € su un tetto di 7950 €; senza la RAL il risparmio IRPEF non si stima. Restano 7164 € deducibili.'
+      'Nel 2026 Mario ha dedotto 786 € su un tetto di 7.950 €; senza la RAL il risparmio IRPEF non si stima. Restano 7.164 € deducibili.'
     );
     expect(describeAnnoFiscaleAside([noRal])).toBe('Mario · senza RAL');
 
     const nothing = { ...MARIO, tax: { ...TAX, voluntary: 0, employer: 0, employerInYear: 0, tfr: 0, deductible: 0, deducted: 0, taxSaving: 0, remaining: 7_950 } };
-    expect(plain(describeAnnoFiscale([nothing], 2026))).toBe('Nel 2026 Mario non ha ancora versato contributi deducibili: il tetto di 7950 € è tutto disponibile.');
+    expect(plain(describeAnnoFiscale([nothing], 2026))).toBe('Nel 2026 Mario non ha ancora versato contributi deducibili: il tetto di 7.950 € è tutto disponibile.');
   });
 
   it('names the part over the ceiling that is not deducted', () => {
     const over = { ...MARIO, tax: { ...TAX, voluntary: 8_000, deductible: 8_134.11, deducted: 7_950, remaining: 0, taxSaving: 2_782.5 } };
     expect(plain(describeAnnoFiscale([over], 2026))).toBe(
-      'Nel 2026 Mario ha versato 8134 € deducibili, di cui 7950 € entro il tetto: circa 2783 € di IRPEF in meno; 184 € oltre il tetto non si deducono, e il TFR (535 €) non conta.'
+      'Nel 2026 Mario ha versato 8.134 € deducibili, di cui 7.950 € entro il tetto: circa 2.783 € di IRPEF in meno; 184 € oltre il tetto non si deducono, e il TFR (535 €) non conta.'
     );
   });
 
@@ -386,9 +386,9 @@ describe('Versato', () => {
   };
 
   it('reads the year total by nature, largest first', () => {
-    expect(plain(describeVersato(VERSATO))).toBe('Nel 2026 il fondo ha ricevuto 1321 €: 652 € volontari, 535 € di TFR e 134 € dal datore.');
-    expect(plain(describeVersato(VERSATO, 2))).toMatch(/^Nel 2026 i fondi hanno ricevuto 1321 €/);
-    expect(plain(describeVersatoFooter(VERSATO))).toBe('Nel 2025 aveva ricevuto 1000 €, tutti volontari. Versamenti per anno d’imposta, non per data.');
+    expect(plain(describeVersato(VERSATO))).toBe('Nel 2026 il fondo ha ricevuto 1.321 €: 652 € volontari, 535 € di TFR e 134 € dal datore.');
+    expect(plain(describeVersato(VERSATO, 2))).toMatch(/^Nel 2026 i fondi hanno ricevuto 1.321 €/);
+    expect(plain(describeVersatoFooter(VERSATO))).toBe('Nel 2025 aveva ricevuto 1.000 €, tutti volontari. Versamenti per anno d’imposta, non per data.');
   });
 
   it('handles one nature, no previous year and an empty year', () => {
@@ -397,7 +397,7 @@ describe('Versato', () => {
     expect(plain(describeVersatoFooter(one))).toBe('Versamenti per anno d’imposta, non per data.');
 
     const mixed = { ...VERSATO, previousYearSingleNature: null };
-    expect(plain(describeVersatoFooter(mixed))).toMatch(/^Nel 2025 aveva ricevuto 1000 €\. /);
+    expect(plain(describeVersatoFooter(mixed))).toMatch(/^Nel 2025 aveva ricevuto 1.000 €\. /);
 
     expect(plain(describeVersato({ ...VERSATO, rows: [], total: 0 }))).toBe('Nessun versamento con competenza 2026.');
   });
@@ -535,8 +535,8 @@ describe('describePensionClosedAnswers', () => {
 
   it('answers each row with a figure the strip and THE tile do not print, in at most 22 characters', () => {
     const answers = input();
-    expect(visible(answers[PENSION_SECTION_IDS.rendimento])).toBe('perdita −1500 €');
-    expect(visible(answers[PENSION_SECTION_IDS.annoFiscale])).toBe('restano 7000 €');
+    expect(visible(answers[PENSION_SECTION_IDS.rendimento])).toBe('perdita −1.500 €');
+    expect(visible(answers[PENSION_SECTION_IDS.annoFiscale])).toBe('restano 7.000 €');
     expect(visible(answers[PENSION_SECTION_IDS.versato])).toBe('TFR 60%');
     expect(visible(answers[PENSION_SECTION_IDS.versamenti])).toBe('ultimo il 20 settembre');
     for (const answer of Object.values(answers)) expect([...(visible(answer) ?? '')].length).toBeLessThanOrEqual(22);
@@ -546,7 +546,7 @@ describe('describePensionClosedAnswers', () => {
     const loss = input()[PENSION_SECTION_IDS.rendimento];
     expect(loss?.find((segment) => segment.mono)?.sign).toBe('negative');
     const gain = input({ blocks: [{ ...MARIO, return: { ...RETURN, marketGain: 2_000 } }] })[PENSION_SECTION_IDS.rendimento];
-    expect(visible(gain)).toBe('guadagno +2000 €');
+    expect(visible(gain)).toBe('guadagno +2.000 €');
     expect(gain?.find((segment) => segment.mono)?.sign).toBe('positive');
     const noise = input({ blocks: [{ ...MARIO, return: { ...RETURN, marketGain: -0.004 } }] })[PENSION_SECTION_IDS.rendimento];
     expect(visible(noise)).toBe('guadagno 0 €');
@@ -555,7 +555,7 @@ describe('describePensionClosedAnswers', () => {
 
   it('says the part over the ceiling instead of the headroom', () => {
     const over = input({ blocks: [{ ...MARIO, tax: { ...TAX, deductible: 9_000, deducted: 7_950, effectiveCeiling: 7_950, remaining: 0 } }] });
-    expect(visible(over[PENSION_SECTION_IDS.annoFiscale])).toBe('oltre il tetto 1050 €');
+    expect(visible(over[PENSION_SECTION_IDS.annoFiscale])).toBe('oltre il tetto 1.050 €');
   });
 
   it('keeps the scope with two contributors, a return that is not a measure, an unassigned fund', () => {

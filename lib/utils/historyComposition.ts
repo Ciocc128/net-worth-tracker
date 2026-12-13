@@ -344,6 +344,7 @@ export function resolveCompositionSeries(
  * same figure. A label that contradicts the visible text is worse than no label.
  */
 const SHARE_FORMATTER = new Intl.NumberFormat('it-IT', {
+  useGrouping: 'always',
   style: 'percent',
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,

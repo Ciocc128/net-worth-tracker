@@ -519,7 +519,7 @@ export function ProjectionTab() {
                     referenceSeries={plotSeries}
                     markedCalendarYear={summary.endCalendarYear}
                     height="100%"
-                    ariaLabel={`Ventaglio del portafoglio, scenario base, in euro di oggi: bande dei percentili 10–90 e 25–75 e mediana delle ${summary.simulations.toLocaleString('it-IT')} simulazioni fino al ${ctx.startCalendarYear + lastRun.data.years}.`}
+                    ariaLabel={`Ventaglio del portafoglio, scenario base, in euro di oggi: bande dei percentili 10–90 e 25–75 e mediana delle ${summary.simulations.toLocaleString('it-IT', { useGrouping: 'always' })} simulazioni fino al ${ctx.startCalendarYear + lastRun.data.years}.`}
                   />
                 }
                 footer={describeVentaglioFooter(baseInflation, thresholdKind, lastRun?.inputs.costRate ?? 0)}

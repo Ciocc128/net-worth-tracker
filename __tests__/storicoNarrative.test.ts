@@ -125,7 +125,7 @@ describe('buildStoricoVerdict — headline and tone', () => {
 describe('buildStoricoVerdict — the sentence', () => {
   it('should carry the growth, the CAGR named as wealth growth, the best month, the last doubling and the pace', () => {
     expect(plain(buildStoricoVerdict(FULL).sentence)).toBe(
-      "Dal primo snapshot (settembre 2019) il patrimonio è cresciuto di 174.900 € (+236,4%, il 19,4% l'anno, versamenti inclusi): il mese migliore è stato marzo 2024 (+9840 €), l'ultimo raddoppio ad ottobre 2022. Nell'ultimo anno è salito di 34.000 €, sopra la media di 25.600 € l'anno.",
+      "Dal primo snapshot (settembre 2019) il patrimonio è cresciuto di 174.900 € (+236,4%, il 19,4% l'anno, versamenti inclusi): il mese migliore è stato marzo 2024 (+9.840 €), l'ultimo raddoppio ad ottobre 2022. Nell'ultimo anno è salito di 34.000 €, sopra la media di 25.600 € l'anno.",
     );
   });
 
@@ -153,7 +153,7 @@ describe('buildStoricoVerdict — the sentence', () => {
 
   it('should keep the best month without a doubling, and the doubling without a best month', () => {
     expect(plain(buildStoricoVerdict({ ...FULL, lastDoubling: null, pace: { ...PACE, trailingDelta: null, trailingMonthly: null, verdict: null } }).sentence)).toBe(
-      "Dal primo snapshot (settembre 2019) il patrimonio è cresciuto di 174.900 € (+236,4%, il 19,4% l'anno, versamenti inclusi): il mese migliore è stato marzo 2024 (+9840 €).",
+      "Dal primo snapshot (settembre 2019) il patrimonio è cresciuto di 174.900 € (+236,4%, il 19,4% l'anno, versamenti inclusi): il mese migliore è stato marzo 2024 (+9.840 €).",
     );
     expect(plain(buildStoricoVerdict({ ...FULL, moves: { ...MOVES, best: null }, pace: { ...PACE, trailingDelta: null, trailingMonthly: null, verdict: null } }).sentence)).toBe(
       "Dal primo snapshot (settembre 2019) il patrimonio è cresciuto di 174.900 € (+236,4%, il 19,4% l'anno, versamenti inclusi): l'ultimo raddoppio ad ottobre 2022.",
@@ -169,7 +169,7 @@ describe('buildStoricoVerdict — the sentence', () => {
   it('should compare against the average in the three judged paces', () => {
     expect(plain(buildStoricoVerdict({ ...FULL, pace: { ...PACE, verdict: 'steady' } }).sentence)).toContain("in linea con la media di 25.600 € l'anno.");
     expect(plain(buildStoricoVerdict({ ...FULL, pace: { ...PACE, verdict: 'slowing' } }).sentence)).toContain("sotto la media di 25.600 € l'anno.");
-    expect(plain(buildStoricoVerdict({ ...FULL, pace: { trailingDelta: -3200, trailingPct: -1.3, trailingMonthly: -3200 / 12, lifetimeMonthly: 2000, verdict: 'losing' } }).sentence)).toContain("Nell'ultimo anno ha perso 3200 €.");
+    expect(plain(buildStoricoVerdict({ ...FULL, pace: { trailingDelta: -3200, trailingPct: -1.3, trailingMonthly: -3200 / 12, lifetimeMonthly: 2000, verdict: 'losing' } }).sentence)).toContain("Nell'ultimo anno ha perso 3.200 €.");
   });
 
   it('should not compare the last year against a negative lifetime average', () => {
@@ -186,8 +186,8 @@ describe('buildStoricoVerdict — the sentence', () => {
 
   it('should say «sceso» with a negative percentage when below the start', () => {
     const verdict = buildStoricoVerdict({ ...FULL, growth: { ...GROWTH, delta: -3000, growthPct: -4.05, cagr: -1.2 }, lastDoubling: null });
-    expect(plain(verdict.sentence)).toContain('il patrimonio è sceso di 3000 € (−4,1%, −1,2% l\'anno, versamenti inclusi)');
-    expect(verdict.sentence.find((s) => s.text.replace(/ /g, ' ') === '3000 €')).toMatchObject({ sign: 'negative' });
+    expect(plain(verdict.sentence)).toContain('il patrimonio è sceso di 3.000 € (−4,1%, −1,2% l\'anno, versamenti inclusi)');
+    expect(verdict.sentence.find((s) => s.text.replace(/ /g, ' ') === '3.000 €')).toMatchObject({ sign: 'negative' });
   });
 
   it('should drop the percentage when the first snapshot was not positive', () => {
@@ -200,12 +200,12 @@ describe('describeEvolution', () => {
   const ath = { peak: { year: 2026, month: 7, value: 248900 }, isAtHigh: true, gap: 0, gapPct: 0 };
 
   it('should name the record, the rising months and the worst month', () => {
-    expect(plain(describeEvolution({ ath, moves: MOVES }))).toBe('Al massimo storico: 68 mesi su 82 in crescita, il peggiore marzo 2020 (−8300 €).');
+    expect(plain(describeEvolution({ ath, moves: MOVES }))).toBe('Al massimo storico: 68 mesi su 82 in crescita, il peggiore marzo 2020 (−8.300 €).');
   });
 
   it('should measure the distance from an earlier peak', () => {
     const below = { peak: { year: 2026, month: 3, value: 251900 }, isAtHigh: false, gap: -3000, gapPct: -1.19 };
-    expect(plain(describeEvolution({ ath: below, moves: MOVES }))).toBe('3000 € (1,2%) sotto il massimo di marzo 2026: 68 mesi su 82 in crescita, il peggiore marzo 2020 (−8300 €).');
+    expect(plain(describeEvolution({ ath: below, moves: MOVES }))).toBe('3.000 € (1,2%) sotto il massimo di marzo 2026: 68 mesi su 82 in crescita, il peggiore marzo 2020 (−8.300 €).');
   });
 
   it('should say when no month fell, and give no reading on a single snapshot', () => {
@@ -346,24 +346,24 @@ describe('describeDrivers', () => {
   const row = (year: string, netSavings: number, market: number, growthPct: number | null = null) => ({ year, netSavings, market, taxes: 0, debtRepaid: 0, pensionContributions: 0, other: 0, isMarketMeasured: true, netWorthGrowth: netSavings + market, growthPct, latest: { year: Number(year), month: 12 } });
 
   it("should split the year's growth between the two engines, the heavier first, with the growth in percent and no share", () => {
-    expect(plain(describeDrivers({ row: { ...row('2026', 14100, 7300), latest: { year: 2026, month: 8 } }, isRunning: true }))).toBe('Da gennaio ad agosto 2026 il patrimonio è cresciuto di 21.400 €: 14.100 € dal risparmio e 7300 € dal mercato.');
+    expect(plain(describeDrivers({ row: { ...row('2026', 14100, 7300), latest: { year: 2026, month: 8 } }, isRunning: true }))).toBe('Da gennaio ad agosto 2026 il patrimonio è cresciuto di 21.400 €: 14.100 € dal risparmio e 7.300 € dal mercato.');
     expect(plain(describeDrivers({ row: row('2025', 23678, 21288, 18.2), isRunning: false }))).toBe('Nel 2025 il patrimonio è cresciuto di 44.966 € (+18,2%): 23.678 € dal risparmio e 21.288 € dal mercato.');
     // The market leads when it weighs more; a tie keeps the savings first.
-    expect(plain(describeDrivers({ row: row('2025', 6900, 22800), isRunning: false }))).toBe('Nel 2025 il patrimonio è cresciuto di 29.700 €: 22.800 € dal mercato e 6900 € dal risparmio.');
-    expect(plain(describeDrivers({ row: row('2025', 5000, 5000), isRunning: false }))).toContain('5000 € dal risparmio e 5000 € dal mercato.');
+    expect(plain(describeDrivers({ row: row('2025', 6900, 22800), isRunning: false }))).toBe('Nel 2025 il patrimonio è cresciuto di 29.700 €: 22.800 € dal mercato e 6.900 € dal risparmio.');
+    expect(plain(describeDrivers({ row: row('2025', 5000, 5000), isRunning: false }))).toContain('5.000 € dal risparmio e 5.000 € dal mercato.');
   });
 
   it('should name the window a running year is measured on (The Same-Basis Rule)', () => {
-    expect(plain(describeDrivers({ row: { ...row('2026', 14100, 7300), baseline: { year: 2026, month: 3 }, latest: { year: 2026, month: 7 } }, isRunning: true }))).toBe('Da aprile a luglio 2026 il patrimonio è cresciuto di 21.400 €: 14.100 € dal risparmio e 7300 € dal mercato.');
+    expect(plain(describeDrivers({ row: { ...row('2026', 14100, 7300), baseline: { year: 2026, month: 3 }, latest: { year: 2026, month: 7 } }, isRunning: true }))).toBe('Da aprile a luglio 2026 il patrimonio è cresciuto di 21.400 €: 14.100 € dal risparmio e 7.300 € dal mercato.');
     expect(plain(describeDrivers({ row: { ...row('2026', 14100, 7300), baseline: { year: 2025, month: 12 }, latest: { year: 2026, month: 8 } }, isRunning: true }))).toContain('Da gennaio ad agosto 2026');
     expect(plain(describeDrivers({ row: { ...row('2026', 1400, 730), baseline: { year: 2026, month: 7 }, latest: { year: 2026, month: 8 } }, isRunning: true }))).toContain('Ad agosto 2026 il patrimonio');
   });
 
   it('should blame a negative market or negative savings in words, never as a share', () => {
-    expect(plain(describeDrivers({ row: row('2024', 12000, -1000, 5.5), isRunning: false }))).toBe('Nel 2024 il patrimonio è cresciuto di 11.000 € (+5,5%): 12.000 € dal risparmio, mentre il mercato ha tolto 1000 €.');
-    expect(plain(describeDrivers({ row: row('2024', -3000, 7200), isRunning: false }))).toBe('Nel 2024 il patrimonio è cresciuto di 4200 €: 7200 € dal mercato, ma hai speso 3000 € più di quanto hai incassato.');
-    expect(plain(describeDrivers({ row: row('2022', 9000, -14000), isRunning: false }))).toBe('Nel 2022 il patrimonio è sceso di 5000 €: 9000 € dal risparmio, mentre il mercato ha tolto 14.000 €.');
-    expect(plain(describeDrivers({ row: row('2022', -3000, -2000), isRunning: false }))).toBe('Nel 2022 il patrimonio è sceso di 5000 €: il mercato ha tolto 2000 € e hai speso 3000 € più di quanto hai incassato.');
+    expect(plain(describeDrivers({ row: row('2024', 12000, -1000, 5.5), isRunning: false }))).toBe('Nel 2024 il patrimonio è cresciuto di 11.000 € (+5,5%): 12.000 € dal risparmio, mentre il mercato ha tolto 1.000 €.');
+    expect(plain(describeDrivers({ row: row('2024', -3000, 7200), isRunning: false }))).toBe('Nel 2024 il patrimonio è cresciuto di 4.200 €: 7.200 € dal mercato, ma hai speso 3.000 € più di quanto hai incassato.');
+    expect(plain(describeDrivers({ row: row('2022', 9000, -14000), isRunning: false }))).toBe('Nel 2022 il patrimonio è sceso di 5.000 €: 9.000 € dal risparmio, mentre il mercato ha tolto 14.000 €.');
+    expect(plain(describeDrivers({ row: row('2022', -3000, -2000), isRunning: false }))).toBe('Nel 2022 il patrimonio è sceso di 5.000 €: il mercato ha tolto 2.000 € e hai speso 3.000 € più di quanto hai incassato.');
   });
 
   it('should give no reading without a year', () => {
@@ -374,28 +374,28 @@ describe('describeDrivers', () => {
     // The real account, gennaio–settembre 2026 (owner, 2026-09-19): 5413 + 21.916 + 8028 = 35.357, a euro of rounding.
     const year = { ...row('2026', 5413, 21916, 13.5), baseline: { year: 2025, month: 12 }, latest: { year: 2026, month: 9 }, taxes: 4091, debtRepaid: 4655, pensionContributions: 10, other: 7454, netWorthGrowth: 35356 };
     expect(plain(describeDrivers({ row: year, isRunning: true }))).toBe(
-      'Da gennaio a settembre 2026 il patrimonio è cresciuto di 35.356 € (+13,5%): 21.916 € dal mercato e 5413 € dal risparmio. Il resto, voce per voce qui sotto, vale +8028 €.',
+      'Da gennaio a settembre 2026 il patrimonio è cresciuto di 35.356 € (+13,5%): 21.916 € dal mercato e 5.413 € dal risparmio. Il resto, voce per voce qui sotto, vale +8.028 €.',
     );
     // The net mixes a loss with flows: signed, never coloured.
     const net = describeDriverRest(year).find((s) => s.mono);
-    expect(net?.text.replace(/\s/g, ' ')).toBe('+8028 €');
+    expect(net?.text.replace(/\s/g, ' ')).toBe('+8.028 €');
     expect(net?.sign).toBeUndefined();
     expect(plain(describeDriverRest({ ...year, taxes: 4655, pensionContributions: 0, other: 0 }))).toBe(' Il resto, voce per voce qui sotto, si compensa.');
   });
 
   it('should name a single part, the tax as a loss and a flow uncoloured', () => {
     const year = { ...row('2026', 5413, 21916), netWorthGrowth: 23238, taxes: 4091 };
-    expect(plain(describeDriverRest(year))).toBe(' Il resto: −4091 € di tasse stimate sulle vendite.');
+    expect(plain(describeDriverRest(year))).toBe(' Il resto: −4.091 € di tasse stimate sulle vendite.');
     expect(describeDriverRest(year).find((s) => s.mono)).toMatchObject({ sign: 'negative' });
     const mortgage = describeDriverRest({ ...year, taxes: 0, debtRepaid: 4655 });
-    expect(plain(mortgage)).toBe(' Il resto: +4655 € di mutuo rimborsato.');
+    expect(plain(mortgage)).toBe(' Il resto: +4.655 € di mutuo rimborsato.');
     expect(mortgage.find((s) => s.mono)?.sign).toBeUndefined();
   });
 
   it('should leave an immaterial «altre variazioni» unsaid, and say nothing when only the engines moved', () => {
     const year = { ...row('2026', 5413, 21916), netWorthGrowth: 27379, other: 50 };
     expect(plain(describeDriverRest(year))).toBe('');
-    expect(plain(describeDriverRest({ ...year, other: 1400 }))).toBe(' Il resto: +1400 € di altre variazioni.');
+    expect(plain(describeDriverRest({ ...year, other: 1400 }))).toBe(' Il resto: +1.400 € di altre variazioni.');
     expect(plain(describeDriverRest({ ...year, other: 0 }))).toBe('');
   });
 });
@@ -448,7 +448,7 @@ describe('describeMonthBreakdown', () => {
   };
 
   it('should state the month\'s value and attribute the change to prices and quantities', () => {
-    expect(plain(describeMonthBreakdown(breakdown))).toBe('A luglio 2026 il portafoglio valeva 248.900 € su 11 strumenti: +4800 € su giugno, di cui +4930 € dai prezzi e −130 € dalle quantità (acquisti, vendite e versamenti).');
+    expect(plain(describeMonthBreakdown(breakdown))).toBe('A luglio 2026 il portafoglio valeva 248.900 € su 11 strumenti: +4.800 € su giugno, di cui +4.930 € dai prezzi e −130 € dalle quantità (acquisti, vendite e versamenti).');
     // A flow is neither a gain nor a loss: the quantity effect carries its sign in the text, never a colour.
     const quantity = describeMonthBreakdown(breakdown)!.find((s) => s.text.replace(/\u00a0/g, ' ') === '−130 €');
     expect(quantity).toMatchObject({ mono: true });
@@ -461,7 +461,7 @@ describe('describeMonthBreakdown', () => {
 
   it('should name the previous month with its year when it differs, and use «ad» before a vowel', () => {
     const b = { ...breakdown, month: { key: '2026-1', year: 2026, month: 1, label: 'Gennaio 2026' }, previous: { key: '2025-12', year: 2025, month: 12, label: 'Dicembre 2025' } };
-    expect(plain(describeMonthBreakdown(b))).toContain('A gennaio 2026 il portafoglio valeva 248.900 € su 11 strumenti: +4800 € su dicembre 2025,');
+    expect(plain(describeMonthBreakdown(b))).toContain('A gennaio 2026 il portafoglio valeva 248.900 € su 11 strumenti: +4.800 € su dicembre 2025,');
     const aug = { ...breakdown, month: { key: '2026-8', year: 2026, month: 8, label: 'Agosto 2026' } };
     expect(plain(describeMonthBreakdown(aug))).toContain('Ad agosto 2026 il portafoglio');
   });
@@ -491,7 +491,7 @@ describe('Dettaglio readings', () => {
     expect(plain(describeYearlyVariation(rows.slice(0, 2), 2026))).toBe("Il 2025 è stato l'anno migliore (+29.700 €, +15,0%).");
     expect(plain(describeYearlyVariation(rows.slice(2), 2026))).toBe('Il 2026 è a +21.400 € da gennaio.');
     expect(plain(describeYearlyVariation([{ ...rows[2], baseline: { year: 2026, month: 3 } }], 2026))).toBe('Il 2026 è a +21.400 € da aprile.');
-    expect(plain(describeYearlyVariation([{ year: '2024', variation: -2000, variationPercentage: -1.5 }], 2026))).toBe('Nessun anno chiuso in crescita; il peggiore è stato il 2024 (−2000 €).');
+    expect(plain(describeYearlyVariation([{ year: '2024', variation: -2000, variationPercentage: -1.5 }], 2026))).toBe('Nessun anno chiuso in crescita; il peggiore è stato il 2024 (−2.000 €).');
     expect(describeYearlyVariation([], 2026)).toBeNull();
   });
 
@@ -502,7 +502,7 @@ describe('Dettaglio readings', () => {
       { year: 2026, month: 3, netSavings: 0, market: 2600 },
       { year: 2026, month: 4, netSavings: 2100, market: -800 },
     ];
-    expect(plain(describeMonthlyDrivers(rows))).toBe('Hai risparmiato in 3 mesi su 4; il mercato ha tolto in 2 mesi, al massimo −1400 € a febbraio 2026.');
+    expect(plain(describeMonthlyDrivers(rows))).toBe('Hai risparmiato in 3 mesi su 4; il mercato ha tolto in 2 mesi, al massimo −1.400 € a febbraio 2026.');
     expect(plain(describeMonthlyDrivers(rows.map((r) => ({ ...r, netSavings: 100, market: 5 }))))).toBe('Il risparmio non è mai mancato (4 mesi su 4); il mercato non ha mai tolto.');
     expect(describeMonthlyDrivers([])).toBeNull();
   });
@@ -531,7 +531,7 @@ describe('Dettaglio readings', () => {
 
   it('should lead the labor recap with the coverage, then the two amounts and the market', () => {
     expect(plain(describeLabor(LABOR))).toBe('Da gennaio 2025 a giugno 2026 il lavoro ha coperto il 189% delle spese: 78.400 € guadagnati lavorando contro 41.500 € spesi; il mercato ha aggiunto 14.200 €.');
-    expect(plain(describeLabor({ ...LABOR, totalInvestmentGrowthGross: -3000, totalInvestmentGrowthNet: -3000 }))).toBe('Da gennaio 2025 a giugno 2026 il lavoro ha coperto il 189% delle spese: 78.400 € guadagnati lavorando contro 41.500 € spesi; il mercato ha tolto 3000 €.');
+    expect(plain(describeLabor({ ...LABOR, totalInvestmentGrowthGross: -3000, totalInvestmentGrowthNet: -3000 }))).toBe('Da gennaio 2025 a giugno 2026 il lavoro ha coperto il 189% delle spese: 78.400 € guadagnati lavorando contro 41.500 € spesi; il mercato ha tolto 3.000 €.');
     // No ratio without both sides: the sentence names what is missing instead.
     expect(plain(describeLabor({ ...LABOR, totalExpensesSum: 0, totalSavedFromWork: 78400, coverage: null }))).toBe('Da gennaio 2025 a giugno 2026 hai guadagnato 78.400 € lavorando e non risulta nessuna spesa; il mercato ha aggiunto 14.200 €.');
     expect(plain(describeLabor({ ...LABOR, totalLaborIncome: 0, totalSavedFromWork: -41500, coverage: null }))).toBe('Da gennaio 2025 a giugno 2026 non risulta reddito nelle categorie «reddito da lavoro» e hai speso 41.500 €; il mercato ha aggiunto 14.200 €.');
@@ -546,7 +546,7 @@ describe('Dettaglio readings', () => {
   it('should caption the other income by category, three named, and say when there is none', () => {
     // A caption is a plain string, so the no-break space before € is flattened here, as `plain` does for a Narrative.
     const flat = (text: string) => text.replace(/ /g, ' ');
-    expect(flat(describeOtherIncome(LABOR.otherIncomeByCategory))).toBe('Dividendi 4100 € · Affitti 2400 €');
+    expect(flat(describeOtherIncome(LABOR.otherIncomeByCategory))).toBe('Dividendi 4.100 € · Affitti 2.400 €');
     const five = ['A', 'B', 'C', 'D', 'E'].map((name, i) => ({ categoryId: name, name, amount: 500 - i }));
     expect(flat(describeOtherIncome(five))).toBe('A 500 € · B 499 € · C 498 € e altre 2');
     expect(flat(describeOtherIncome(five.slice(0, 4)))).toBe("A 500 € · B 499 € · C 498 € e un'altra");
@@ -554,9 +554,9 @@ describe('Dettaglio readings', () => {
   });
 
   it('should put the estimated taxes in a footer sentence, and none when nothing is estimated', () => {
-    expect(plain(describeLaborTaxes(LABOR))).toBe('Al netto di 2300 € di tasse stimate sulle plusvalenze latenti, il mercato vale +11.900 €.');
+    expect(plain(describeLaborTaxes(LABOR))).toBe('Al netto di 2.300 € di tasse stimate sulle plusvalenze latenti, il mercato vale +11.900 €.');
     // Taxes are estimated on every latent gain, so a positive gross can be a negative net: the minus is in the figure.
-    expect(plain(describeLaborTaxes({ totalInvestmentGrowthGross: 1200, totalInvestmentGrowthNet: -300 }))).toBe('Al netto di 1500 € di tasse stimate sulle plusvalenze latenti, il mercato vale −300 €.');
+    expect(plain(describeLaborTaxes({ totalInvestmentGrowthGross: 1200, totalInvestmentGrowthNet: -300 }))).toBe('Al netto di 1.500 € di tasse stimate sulle plusvalenze latenti, il mercato vale −300 €.');
     expect(describeLaborTaxes({ totalInvestmentGrowthGross: 1200, totalInvestmentGrowthNet: 1200 })).toBeNull();
   });
 
@@ -608,7 +608,7 @@ describe('buildStoricoVerdict — the phone composition', () => {
     const verdict = buildStoricoVerdict(FULL);
     const split = splitVerdict(verdict);
     expect(plain(split.lead)).toBe(
-      "Dal primo snapshot (settembre 2019) il patrimonio è cresciuto di 174.900 € (+236,4%, il 19,4% l'anno, versamenti inclusi): il mese migliore è stato marzo 2024 (+9840 €), l'ultimo raddoppio ad ottobre 2022.",
+      "Dal primo snapshot (settembre 2019) il patrimonio è cresciuto di 174.900 € (+236,4%, il 19,4% l'anno, versamenti inclusi): il mese migliore è stato marzo 2024 (+9.840 €), l'ultimo raddoppio ad ottobre 2022.",
     );
     expect(plain(split.rest)).toBe(" Nell'ultimo anno è salito di 34.000 €, sopra la media di 25.600 € l'anno.");
     expect(split.restLabel).toBe(STORICO_REST_LABEL);
@@ -691,7 +691,7 @@ describe('describeStoricoClosedAnswers', () => {
   it('answers every row with its one figure', () => {
     expect(answerText(answers[STORICO_SECTION_IDS.composizione])).toBe('Immobili 83,3%');
     expect(answerText(answers[STORICO_SECTION_IDS.raddoppi])).toBe('raddoppio al 66%');
-    expect(answerText(answers[STORICO_SECTION_IDS.driver])).toBe('mercato +3600 €');
+    expect(answerText(answers[STORICO_SECTION_IDS.driver])).toBe('mercato +3.600 €');
     expect(answerText(answers[STORICO_SECTION_IDS.valore])).toBe('su ago +660 €');
   });
 
@@ -729,7 +729,7 @@ describe('describeStoricoClosedAnswers', () => {
   it('Driver: the market coloured by its sign, a printed zero bare, null without a featured year', () => {
     expect(answers[STORICO_SECTION_IDS.driver]![1].sign).toBe('positive');
     const loss = describeStoricoClosedAnswers({ ...input, featuredDriverYear: { row: driverRow(-2400), isRunning: true } })[STORICO_SECTION_IDS.driver]!;
-    expect(answerText(loss)).toBe('mercato −2400 €');
+    expect(answerText(loss)).toBe('mercato −2.400 €');
     expect(loss[1].sign).toBe('negative');
     const zero = describeStoricoClosedAnswers({ ...input, featuredDriverYear: { row: driverRow(0.3), isRunning: true } })[STORICO_SECTION_IDS.driver]!;
     expect(answerText(zero)).toBe('mercato 0 €');

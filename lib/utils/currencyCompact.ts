@@ -19,6 +19,7 @@ export function formatCurrencyCompact(value: number): string {
     // Millions: 1,5 Mln €
     const millions = value / 1_000_000;
     return `${millions.toLocaleString('it-IT', {
+      useGrouping: 'always',
       minimumFractionDigits: 1,
       maximumFractionDigits: 1
     })} Mln\u00A0€`;

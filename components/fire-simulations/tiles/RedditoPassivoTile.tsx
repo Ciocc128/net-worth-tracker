@@ -42,7 +42,7 @@ function Row({ label, caption, value, valueClass }: { label: string; caption?: s
   );
 }
 
-const oneDecimal = (value: number) => value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const oneDecimal = (value: number) => value.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function RedditoPassivoTile({ reading, income, collapse, asideWhenClosed, className }: RedditoPassivoTileProps) {
   const split = [

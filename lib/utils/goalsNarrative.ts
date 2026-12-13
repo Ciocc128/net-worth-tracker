@@ -426,7 +426,7 @@ export const GOALS_CLOSED_ASIDES = {
 
 /** «10.000 simulazioni mensili sullo scenario Base: rendimento 5,5% composto, volatilità 10% l'anno, al netto dei costi.» */
 export function describeIncertezzaMetodo(method: GoalMethod): Narrative {
-  const out: Narrative = [figure(method.paths.toLocaleString('it-IT')), prose(' simulazioni mensili sullo scenario Base: rendimento '), pct(method.cagr), prose(' composto, volatilità '), pct(method.volatility), prose(` l'anno${method.netOfCosts ? ', al netto dei costi' : ''}.`)];
+  const out: Narrative = [figure(method.paths.toLocaleString('it-IT', { useGrouping: 'always' })), prose(' simulazioni mensili sullo scenario Base: rendimento '), pct(method.cagr), prose(' composto, volatilità '), pct(method.volatility), prose(` l'anno${method.netOfCosts ? ', al netto dei costi' : ''}.`)];
   return out;
 }
 
@@ -525,7 +525,7 @@ export function describeAssegnazioniAside(view: AssignmentsView): string {
 
 /** «12 quote» / «5.000 €» — a units quota as the tile prints it beside its derived percent. */
 export function formatQuotaUnits(units: number, unitLabel: string): string {
-  const figure = Number.isInteger(units) ? String(units) : units.toLocaleString('it-IT', { maximumFractionDigits: 4 });
+  const figure = Number.isInteger(units) ? String(units) : units.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 4 });
   return `${figure} ${unitLabel}`;
 }
 

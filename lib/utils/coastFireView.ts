@@ -347,7 +347,7 @@ function percent(value: number, decimals = 1): NarrativeSegment {
 
 /** «4,5%» — a rate as the scenario states it: no trailing decimals when whole. */
 function formatRate(value: number): string {
-  return `${value.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`;
+  return `${value.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`;
 }
 
 function rate(value: number): NarrativeSegment {

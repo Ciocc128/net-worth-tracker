@@ -32,7 +32,10 @@ const cell = (overrides: Partial<StripFigure>): StripFigure => ({
 describe('formatStripFigure — a long currency cell drops its cents', () => {
   it('should print «23.038 €» for 23038 with two decimals, keeping the cents when the text fits', () => {
     expect(text(cell({ format: 'currency', value: 23_038, decimals: 2 }))).toBe('23.038 €');
-    expect(text(cell({ format: 'currency', value: 1232.56, decimals: 2 }))).toBe('1232,56 €');
+    // «1.232,56 €» is ten characters, one past WIDE_CELL_CHARS: with the thousands separator always
+    // printed a four-digit amount with cents loses them too (2026-12-13); under 1.000 they stay.
+    expect(text(cell({ format: 'currency', value: 1232.56, decimals: 2 }))).toBe('1.233 €');
+    expect(text(cell({ format: 'currency', value: 832.56, decimals: 2 }))).toBe('832,56 €');
     expect(text(cell({ format: 'signed-currency', value: -23_038.4, decimals: 2 }))).toBe('−23.038 €');
   });
 });
@@ -44,14 +47,14 @@ describe('formatStripFigure — the nine formats', () => {
   });
 
   it('should print an unsigned amount bare, and a negative one with U+2212, never Intl’s hyphen', () => {
-    expect(text(cell({ format: 'currency', value: 6940 }))).toBe('6940 €');
+    expect(text(cell({ format: 'currency', value: 6940 }))).toBe('6.940 €');
     expect(text(cell({ format: 'currency', value: -83 }))).toBe('−83 €');
     expect(formatStripFigure(cell({ format: 'currency', value: -83 }))!.text).not.toContain('-');
   });
 
   it('should print an approximation with «~» before the sign', () => {
-    expect(text(cell({ format: 'approx-currency', value: 1234 }))).toBe('~1234 €');
-    expect(text(cell({ format: 'approx-currency', value: -1234 }))).toBe('~−1234 €');
+    expect(text(cell({ format: 'approx-currency', value: 1234 }))).toBe('~1.234 €');
+    expect(text(cell({ format: 'approx-currency', value: -1234 }))).toBe('~−1.234 €');
   });
 
   it('should print percentages with one decimal and a comma, signed or not', () => {
@@ -74,7 +77,7 @@ describe('formatStripFigure — the nine formats', () => {
   it('should take the decimals the tile prints with when the selector passes them', () => {
     expect(text(cell({ format: 'signed-currency', value: 12.5, decimals: 2 }))).toBe('+12,50 €');
     // 10 characters with the cents, so the cell drops them (2026-11-25).
-    expect(text(cell({ format: 'signed-currency', value: 1234.5, decimals: 2 }))).toBe('+1235 €');
+    expect(text(cell({ format: 'signed-currency', value: 1234.5, decimals: 2 }))).toBe('+1.235 €');
     expect(text(cell({ format: 'percent', value: 12.345, decimals: 2 }))).toBe('12,35%');
     expect(text(cell({ format: 'ratio', value: 2, decimals: 0 }))).toBe('2');
     expect(text(cell({ format: 'points', value: 1.5, decimals: 2 }))).toBe('+1,50 pt');
