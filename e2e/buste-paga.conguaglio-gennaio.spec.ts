@@ -39,6 +39,9 @@ function encode(v: unknown): Value {
   return { mapValue: { fields } };
 }
 
+/** A document's fields, for the REST `patch`. */
+const fieldsOf = (doc: Record<string, unknown>) => (encode(doc) as { mapValue: { fields: Record<string, Value> } }).mapValue.fields;
+
 async function deleteMyPayslips(request: APIRequestContext): Promise<void> {
   const list = await request.get(`${DOCS}/payslips?pageSize=300`, { headers: AUTH });
   const docs = ((await list.json()) as { documents?: { name: string; fields: { userId?: { stringValue: string } } }[] }).documents ?? [];
@@ -56,7 +59,7 @@ test('Buste paga: il conguaglio del 2026 nel cedolino di gennaio 2027', async ({
   await request.delete(`${DOCS}/payslipSettings/${UID}`, { headers: AUTH });
   for (const p of variantG()) {
     const { id, ...data } = p;
-    const res = await request.patch(`${DOCS}/payslips/${id}`, { headers: AUTH, data: { fields: encode({ ...data, userId: UID, accountId: UID }).mapValue!.fields } });
+    const res = await request.patch(`${DOCS}/payslips/${id}`, { headers: AUTH, data: { fields: fieldsOf({ ...data, userId: UID, accountId: UID }) } });
     expect(res.ok(), `payslip ${id} written`).toBeTruthy();
   }
 
