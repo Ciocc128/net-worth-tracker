@@ -2,6 +2,10 @@
 
 This guide will walk you through setting up the Portfolio Tracker web app from scratch, using the `net-worth-tracker` repository as the codebase source, including Firebase configuration, Vercel deployment, and available alternatives.
 
+> **A private instance of your own, from a fork of this repo** (your Firebase, your Vercel, registration open only to
+> you, your data imported from a spreadsheet): follow the step-by-step checklist in
+> [doc/nuova-istanza/README.md](doc/nuova-istanza/README.md) (fork only, 2026-12-13); it points back here where needed.
+
 ## Table of Contents
 
 1. [Prerequisites](#prerequisites)
