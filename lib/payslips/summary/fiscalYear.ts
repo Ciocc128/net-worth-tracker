@@ -20,7 +20,15 @@ import { impliedIncome } from '../tax/impliedIncome';
 import { keptPer100, marginalCurve, marginalJumps, type KeptPer100, type MarginalJump } from '../tax/marginalRate';
 import { resolveTaxYear } from '../tax/params';
 import { projectAnnualIncome, sortPayslips, type IncomeProjection, type TaxPayslip } from '../tax/projection';
-import { actualDecemberSettlement, decemberComparison, estimateSettlement, type DecemberComparison, type SettlementEstimate } from '../tax/settlement';
+import {
+  actualDecemberSettlement,
+  decemberComparison,
+  estimateSettlement,
+  laterSettlements,
+  withoutPriorSettlement,
+  type DecemberComparison,
+  type SettlementEstimate,
+} from '../tax/settlement';
 import { breakdownSettlement, type SettlementBreakdown } from '../tax/settlementBreakdown';
 import { surtaxesNextYearTotal } from './answers';
 import { estimateSurtaxes, resolveResidence, type ResolvedResidence, type SurtaxResult } from '../tax/surtaxes';
@@ -65,6 +73,10 @@ export type FiscalYearModel =
       estimate: SettlementEstimate | null;
       breakdown: SettlementBreakdown | null;
       causes: SettlementCause[];
+      /**
+       * With December in hand (RF-16, § 20.4 R3): the November estimate against the settlement withheld, a later row C confirmed
+       * as this year's included. Then `estimate`, `breakdown` and `causes` are the ones made with the payslips up to November.
+       */
       comparison: DecemberComparison | null;
       implied: ImpliedPoint[];
       impliedNow: number | null;
@@ -154,7 +166,8 @@ export function suggestFirstYearOfWork(payslips: readonly Payslip[], year: numbe
 }
 
 export function buildFiscalYear(payslips: readonly Payslip[], year: number, settings?: PayslipSettings): FiscalYearModel {
-  const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`));
+  // § 20.4 R2: a payslip of this year whose row C was confirmed as the year before's counts here without that row.
+  const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`)).map(withoutPriorSettlement);
   if (inYear.length === 0) return { status: 'empty' };
   const taxSlips = sortPayslips(inYear.map(asTax));
   const hasDecember = taxSlips.some((p) => p.period === `${year}-12`);
@@ -175,7 +188,8 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
   const estimate = estimateSettlement(taxSlips, projection, params);
   const breakdown = estimate ? breakdownSettlement(taxSlips, projection, estimate, params) : null;
   const causes = breakdown ? buildCauses(breakdown) : [];
-  const comparison = hasDecember ? decemberComparison(taxSlips, year, params) : null;
+  // R3: the settlement withheld also reads the row C of a later payslip confirmed as this year's (never the projection).
+  const comparison = hasDecember ? decemberComparison([...taxSlips, ...laterSettlements(payslips, year)], year, params) : null;
 
   // RF-11, RF-12, RF-13: month by month, what the payroll assumed against what the payslips so far project.
   const mainSlips = taxSlips.filter((p) => (p.sequence ?? 1) === 1);
@@ -262,19 +276,12 @@ export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
     };
   }
   const { estimate, causes, comparison, year } = model;
+  if (comparison) return describeActualSettlement(comparison, year);
   if (!estimate) {
-    const actual = comparison?.actual;
     return {
       headline: `Il cedolino di dicembre ${year} c’è già.`,
       tone: 'neutral',
-      sentence: [
-        {
-          text:
-            actual === undefined
-              ? 'Non resta niente da stimare per quest’anno.'
-              : `A dicembre ${actual < 0 ? 'ti hanno rimborsato' : 'ti hanno trattenuto'} ${eur(Math.abs(actual))} fra IRPEF e conguaglio.`,
-        },
-      ],
+      sentence: [{ text: 'Non resta niente da stimare per quest’anno.' }],
     };
   }
   const saldo = estimate.december;
@@ -287,6 +294,37 @@ export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
     headline: `A dicembre il conguaglio ti ${verb} circa ${approx}.`,
     tone: 'neutral',
     sentence: [{ text: `${describeMainCause(model, sameDirection ? main : null)} ${since}`, binding: true }],
+  };
+}
+
+/**
+ * Where a later row C arrived (R1), with its article: «il cedolino di gennaio 2027», «i cedolini di gennaio e febbraio 2027»;
+ * with `in`: «nel cedolino di gennaio 2027», «nei cedolini di …». Empty without periods.
+ */
+export function describeLaterPeriods(periods: readonly string[], form: 'the' | 'in' = 'the'): string {
+  if (periods.length === 0) return '';
+  const months = [...new Set(periods)].sort().map((p) => MONTH_NAMES[Number(p.slice(5, 7)) - 1]);
+  const y = periods[0].slice(0, 4);
+  const one = months.length === 1;
+  const article = form === 'in' ? (one ? 'nel' : 'nei') : one ? 'il' : 'i';
+  const list = one ? months[0] : `${months.slice(0, -1).join(', ')} e ${months[months.length - 1]}`;
+  return `${article} ${one ? 'cedolino' : 'cedolini'} di ${list} ${y}`;
+}
+
+/**
+ * CH-U1 (§ 20.3, § 20.4 R3): with December in hand the verdict says what was withheld, not what will be. The saldo is December's
+ * IRPEF plus the settlement (as the estimate, so the two compare), with a later row C confirmed as this year's; the sentence
+ * says the November estimate and the gap, from the person's side (D-BP21 a).
+ */
+function describeActualSettlement(comparison: DecemberComparison, year: number): PageVerdictModel {
+  const { actual, estimate, difference, laterPeriods } = comparison;
+  const verb = toCents(actual) < 0 ? 'ti hanno rimborsato' : 'ti hanno trattenuto';
+  const where = laterPeriods.length > 0 ? `Fra dicembre ${year} e ${describeLaterPeriods(laterPeriods)}` : `A dicembre ${year}`;
+  const gap = toCents(difference) === 0 ? 'la stima era giusta al centesimo' : `scarto ${formatFavour(-difference)} ${-difference > 0 ? 'a tuo favore' : 'da pagare'}`;
+  return {
+    headline: `${where} ${verb} ${eur(Math.abs(actual))} fra IRPEF e conguaglio.`,
+    tone: 'neutral',
+    sentence: [{ text: `La stima con i cedolini fino a novembre era ${formatFavour(-estimate)}: ${gap}.`, binding: true }],
   };
 }
 
@@ -312,13 +350,27 @@ function describeMainCause(model: Extract<FiscalYearModel, { status: 'ok' }>, ma
  * label, the shared primitive does not change. The two December cells both land on the Conguaglio, THE tile (the page scrolls
  * to it): the saldo to the tile, the net to the sentence that says it. Two cells never share an id (`validateStrip`, the strip's React key).
  */
-export const FISCAL_STRIP_SECTIONS = { settlement: 'bustepaga-conguaglio', decemberNet: 'bustepaga-conguaglio-netto', income: 'bustepaga-reddito', marginal: 'bustepaga-marginale' } as const;
+export const FISCAL_STRIP_SECTIONS = {
+  settlement: 'bustepaga-conguaglio',
+  decemberNet: 'bustepaga-conguaglio-netto',
+  /** CH1: the gap between the November estimate and the settlement withheld, a row of the same tile. */
+  gap: 'bustepaga-conguaglio-scarto',
+  income: 'bustepaga-reddito',
+  marginal: 'bustepaga-marginale',
+} as const;
+
+/** The strip ids that land on THE tile (the Conguaglio): the page scrolls to them, they never open a closed row. */
+export const FISCAL_TILE_TARGETS: readonly string[] = [FISCAL_STRIP_SECTIONS.settlement, FISCAL_STRIP_SECTIONS.decemberNet, FISCAL_STRIP_SECTIONS.gap];
 
 export function selectFiscalStrip(model: FiscalYearModel): StripFigure[] {
   if (model.status !== 'ok') return [];
-  const { estimate, projection, kept } = model;
+  const { estimate, projection, kept, comparison } = model;
   const cells: StripFigure[] = [];
-  if (estimate) {
+  if (comparison) {
+    // CH1: December is in hand, the saldo is no longer an estimate and December's net is printed on its payslip.
+    cells.push({ label: 'Saldo di dicembre · reale', value: -comparison.actual, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
+    cells.push({ label: 'Scarto sulla stima', value: -comparison.difference, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.gap });
+  } else if (estimate) {
     const favour = -estimate.december;
     cells.push({ label: 'Saldo di dicembre · stima', value: favour, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
     cells.push({ label: 'Netto di dicembre · stima', value: estimate.decemberNet, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.decemberNet });

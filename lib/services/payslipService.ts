@@ -26,6 +26,7 @@ import {
   writeBatch,
   updateDoc,
   setDoc,
+  deleteField,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { toDate } from '@/lib/utils/dateHelpers';
@@ -224,6 +225,14 @@ export async function updatePayslip(
   patch: Partial<Omit<Payslip, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>,
 ): Promise<void> {
   await updateDoc(doc(db, PAYSLIPS_COLLECTION, id), removeUndefinedDeep({ ...patch, updatedAt: Timestamp.now() }));
+}
+
+/**
+ * § 20.4 R1 (D-BP48): the year of the payslip's row C, confirmed by the person. `null` takes the field away (the row C is
+ * the year of the payslip's period again); `updatedAt` moves, as for any change of the payslip.
+ */
+export async function setPayslipSettlementYear(id: string, year: number | null): Promise<void> {
+  await updateDoc(doc(db, PAYSLIPS_COLLECTION, id), { settlementYear: year === null ? deleteField() : year, updatedAt: Timestamp.now() });
 }
 
 /** RNF-04: the payslip and its PDF go together, in one batch. */

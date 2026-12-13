@@ -2193,3 +2193,21 @@ privata con il dicembre e il gennaio veri, quando ci sono (PA3, PA11).
 
 Ogni step è un thread, un branch dal `main` del fork e una PR in bozza. La guida `doc/guide/buste-paga.md` si aggiorna nella
 stessa PR (una sezione «CH — Chiudere un anno»), e qui sotto si aggiunge un «Esito CHn».
+
+**Esito CH1 (13/12/2026).** Guida: `doc/guide/buste-paga.md` § CH. Scritto prima del cedolino di dicembre vero: il vincolo
+«CH1 dopo BP9» del § 20 riguarda la verifica sui dati reali (PA3, PA11), non il codice, che si prova sugli scenari sintetici.
+Fatto: R1 (`settlementYear` sul tipo, `proposeSettlementYear`, `settlementYearOf`, `BOOKKEEPING`; la pillola in
+`SettlementYearChoice.tsx`, nella revisione con «Del N» già scelto e nel dettaglio sul valore salvato, scritta da
+`setPayslipSettlementYear`), R2 (`laterSettlements`, `withoutPriorSettlement` in `buildFiscalYear`), R3 (`actualSettlement`,
+`decemberComparison` con `laterPeriods`; verdetto, striscia e tile «Conguaglio: stima e reale» di un anno aperto con dicembre),
+R4 (`buildYearSummary`, senza tile fino a CH2). Criteri provati: CH-K1, CH-K2, CH-K3 in Vitest (`__tests__/payslipClosing.test.ts`
+sulla fixture `__tests__/fixtures/payslips/closingYear.ts`; `payslipService` per la scrittura del campo), e in e2e nel cloud
+`e2e/buste-paga.conguaglio-gennaio.spec.ts` (variante G scritta nell'emulatore: proposta nel dettaglio, «Del 2026» → 350,00 €
+trattenuti fra dicembre e gennaio, «Del 2027» → 450,00 €), con le altre tre specifiche `buste-paga*` verdi. Scelte di dettaglio,
+per l'obiezione di Giorgio sulla PR: (1) con dicembre la striscia toglie «Netto di dicembre · stima» (è stampato nel cedolino) e
+mette «Scarto sulla stima»; (2) il verdetto di un anno aperto con dicembre confronta il **saldo di dicembre** (IRPEF ordinaria
+del mese + conguaglio), la stessa grandezza della stima, non il solo conguaglio della riga C; (3) `buildYearSummary` restituisce
+null anche con due datori (D-BP12). Aperti: PA3 e PA11 sui cedolini veri di dicembre 2026 e gennaio 2027 (la suite privata);
+la striscia rossa sotto `desktop:` (difetto di `VerdictStrip`, § 20.2, compito a parte). **Giro Mac**: `perf:build`/`perf:budget`
+di `/dashboard/buste-paga`, `mobile:budget` della scheda Anno fiscale, giudizio visivo a 1440 e 390 della tile «Conguaglio: stima
+e reale» e della pillola nella revisione e nel dettaglio.

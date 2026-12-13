@@ -10,6 +10,7 @@ const batchDelete = vi.fn();
 const batchCommit = vi.fn();
 const getDocsMock = vi.fn();
 const getDocMock = vi.fn();
+const updateDocMock = vi.fn();
 let autoId = 0;
 
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
@@ -24,8 +25,9 @@ vi.mock('firebase/firestore', () => ({
   query: (ref: unknown, ...constraints: unknown[]) => ({ ref, constraints }),
   where: (field: string, op: string, value: unknown) => ({ field, op, value }),
   writeBatch: () => ({ set: batchSet, delete: batchDelete, commit: batchCommit }),
-  updateDoc: vi.fn(),
+  updateDoc: (...args: unknown[]) => updateDocMock(...args),
   setDoc: vi.fn(),
+  deleteField: () => 'DELETE_FIELD',
   Bytes: { fromUint8Array: (b: Uint8Array) => ({ bytesOf: b }) },
   Timestamp: { now: () => new Date('2026-06-15T12:00:00Z') },
 }));
@@ -35,6 +37,7 @@ import {
   findDuplicates,
   listPayslips,
   savePayslip,
+  setPayslipSettlementYear,
   sha256Hex,
   MAX_PAYSLIP_FILE_BYTES,
   type PayslipDraft,
@@ -135,5 +138,15 @@ describe('sha256Hex', () => {
     expect(await sha256Hex(new TextEncoder().encode('abc'))).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
+  });
+});
+
+describe('setPayslipSettlementYear (§ 20.4 R1)', () => {
+  it('writes the confirmed year, or deletes the field with null; updatedAt moves', async () => {
+    updateDocMock.mockClear();
+    await setPayslipSettlementYear('p1', 2026);
+    expect(updateDocMock).toHaveBeenLastCalledWith({ collectionName: 'payslips', id: 'p1' }, { settlementYear: 2026, updatedAt: new Date('2026-06-15T12:00:00Z') });
+    await setPayslipSettlementYear('p1', null);
+    expect(updateDocMock).toHaveBeenLastCalledWith({ collectionName: 'payslips', id: 'p1' }, { settlementYear: 'DELETE_FIELD', updatedAt: new Date('2026-06-15T12:00:00Z') });
   });
 });

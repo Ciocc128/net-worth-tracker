@@ -163,6 +163,13 @@ export interface Payslip extends PayslipData {
    * Sell to Cover refund of an equity plan. Never read from the PDF, never touched by «Rielabora». Absent = none.
    */
   offPayslip?: OffPayslipEntry[];
+  /**
+   * The tax year whose settlement (row C) this payslip carries, when it is not the year of `period` (D-BP48, § 20.4 R1): a
+   * January or February payslip of N+1 that brings the settlement of N. Proposed by the review and confirmed by the person;
+   * only `year(period) − 1` is read (any other value is ignored). Absent = the year of `period`. Bookkeeping: «Rielabora»
+   * never touches it.
+   */
+  settlementYear?: number;
   createdAt: Date;
   updatedAt: Date;
   // Reserved for the integrations of § 14, never written in v1:
