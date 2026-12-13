@@ -7,7 +7,7 @@
  * dashed edge. Below `desktop:` the Conguaglio is the open tile and the rest are closed rows with their answer. BU2 (D-BU1, D-BU9):
  * no «Parametri» row; the residence is the pencil of the Addizionali tile, the sources are «Fonti e calcolo» on each tile that uses the law.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ExternalLink, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageRest } from '@/components/ui/page-rest';
@@ -18,6 +18,23 @@ import { eur, periodLabel, wholeEuro } from '@/lib/payslips/payslipNarrative';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
 import { answerIncome, answerMarginal, answerSurtaxes } from '@/lib/payslips/summary/answers';
+import {
+  buildClosedVerdict,
+  CLOSED_SECTIONS,
+  CLOSED_TILE_TARGETS,
+  describeChangedSinceClosing,
+  describeCloseProposal,
+  describeEstimateGap,
+  formatClosedDate,
+  isoDay,
+  selectClosedStrip,
+  unreadableNotice,
+  type FiscalYearView,
+  type OkFiscalYear,
+} from '@/lib/payslips/summary/closedYear';
+import { YEAR_SUMMARY_ROWS, type YearSummaryField } from '@/lib/payslips/summary/yearSummary';
+import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
+import { useReopenYear } from '@/lib/hooks/usePayslips';
 import { describeTileSources, type SourceTile, type TileSources } from '@/lib/payslips/summary/fiscalSources';
 import {
   buildFiscalVerdict,
@@ -40,7 +57,8 @@ import {
 } from '@/lib/payslips/summary/fiscalYear';
 import { cn } from '@/lib/utils';
 import { REST_CELL_CLASS } from '@/lib/utils/tabletComposition';
-import type { Payslip, PayslipSettings } from '@/types/payslip';
+import type { ClosedTaxYear, Payslip, PayslipSettings } from '@/types/payslip';
+import { CloseYearDialog } from './CloseYearDialog';
 import { ResidenceDialog } from './ResidenceDialog';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -55,6 +73,20 @@ const SECTIONS: readonly SectionSpec[] = [
 ];
 
 const Stima = () => <span className="ml-1.5 rounded border border-dashed border-muted-foreground px-1 align-[2px] text-[11px] font-medium text-muted-foreground">stima</span>;
+/** R10: in a closed year the «stima» chip says the day the figures were fixed, with a solid edge. */
+const Fixed = ({ on }: { on: string }) => (
+  <span className="ml-1.5 rounded border border-muted-foreground px-1 align-[2px] text-[11px] font-medium text-muted-foreground" data-testid="fixed-chip">
+    fissato il {on}
+  </span>
+);
+
+// § 20.4 R11: in a closed year the Riepilogo is THE tile; below `desktop:` the rest are closed rows with their answer.
+const CLOSED_ROWS: readonly SectionSpec[] = [
+  { id: CLOSED_SECTIONS.settlement, eyebrow: 'Conguaglio: stima e reale' },
+  { id: CLOSED_SECTIONS.surtaxes, eyebrow: 'Addizionali dell’anno dopo' },
+  { id: CLOSED_SECTIONS.income, eyebrow: 'Reddito: come ti vede il sistema paghe' },
+  { id: CLOSED_SECTIONS.marginal, eyebrow: 'Marginale' },
+];
 
 /** The rules a tile calculates with, in words, each with the link named by its norm (U3, D-BU2). */
 function SourceRules({ sources }: { sources: TileSources }) {
@@ -114,7 +146,7 @@ function SourcesNote({
 }
 
 interface Props {
-  model: FiscalYearModel;
+  view: FiscalYearView;
   year: number;
   payslips: readonly Payslip[];
   settings: PayslipSettings | null | undefined;
@@ -122,7 +154,18 @@ interface Props {
   isDemo: boolean;
 }
 
-export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props) {
+/** § 20.4 R5: a closed year is drawn from its snapshot; an open one is recalculated, with the proposal to close it (R7). */
+export function PayslipsFiscalYear(props: Props) {
+  const { view } = props;
+  const model = view.model;
+  if (view.closed && model.status === 'ok') return <ClosedFiscalYear {...props} model={model} closed={view.closed} />;
+  return <OpenFiscalYear {...props} />;
+}
+
+const NOTICE_CLASS = 'flex items-start gap-2 rounded-xl border border-warning-border bg-warning px-3 py-2 text-[13px] text-warning-foreground';
+
+function OpenFiscalYear({ view, year, payslips, settings, uid, isDemo }: Props) {
+  const model = view.model;
   const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: SECTIONS });
   const verdict = useMemo(() => buildFiscalVerdict(model), [model]);
   const strip = useMemo(() => selectFiscalStrip(model), [model]);
@@ -141,7 +184,15 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
     document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   };
 
+  const [closeRun, setCloseRun] = useState(0);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const askClose = () => {
+    setCloseRun((n) => n + 1);
+    setCloseOpen(true);
+  };
+
   const notices: string[] = [];
+  if (view.unreadable) notices.push(unreadableNotice(year));
   if (model.status === 'ok') {
     if (model.fallbackFrom !== undefined) notices.push(`Parametri ${year} non ancora verificati: uso quelli del ${model.fallbackFrom}.`);
     if (model.projection.lowIncome) notices.push('Sotto i 20.000 € la stima lascia fuori il trattamento integrativo e la somma esente: il conguaglio può essere diverso.');
@@ -154,16 +205,26 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
         <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [FISCAL_STRIP_SECTIONS.settlement]: 'il conguaglio', [FISCAL_STRIP_SECTIONS.decemberNet]: 'il netto di dicembre', [FISCAL_STRIP_SECTIONS.gap]: 'lo scarto' }} />} />
       </div>
 
+      {view.proposal !== 'none' && model.status === 'ok' && (
+        <div className="flex max-w-[1040px] flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl border border-border bg-card px-4 py-3 text-[14px]" data-testid="close-proposal">
+          <p className="m-0 min-w-0 flex-1 basis-[320px]">{describeCloseProposal(view.proposal, year)}</p>
+          <Button type="button" variant="outline" onClick={askClose} disabled={isDemo}>
+            Chiudi il {year}
+          </Button>
+        </div>
+      )}
+
       {notices.length > 0 && (
         <ul aria-label="Avvisi sull’anno fiscale" className="m-0 max-w-[920px] list-none space-y-2 p-0">
           {notices.map((text) => (
-            <li key={text} className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning px-3 py-2 text-[13px] text-warning-foreground">
+            <li key={text} className={NOTICE_CLASS}>
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{text}</span>
             </li>
           ))}
         </ul>
       )}
+      {view.unreadable && <ReopenControl uid={uid} year={year} isDemo={isDemo} />}
 
       {model.status === 'ok' && model.estimate && (
         <div className={GRID}>
@@ -210,6 +271,9 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
           isDemo={isDemo}
           firstYearSuggested={model.firstYearSuggested}
         />
+      )}
+      {model.status === 'ok' && closeRun > 0 && (
+        <CloseYearDialog key={closeRun} open={closeOpen} onClose={() => setCloseOpen(false)} uid={uid} model={model} payslips={payslips} isDemo={isDemo} />
       )}
     </div>
   );
@@ -457,7 +521,7 @@ function ImpliedChart({ model }: { model: Extract<FiscalYearModel, { status: 'ok
 
 // ─────────────────────────────── Marginale ───────────────────────────────
 
-function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; onAskResidence(): void }) {
+function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; /** Absent in a closed year: the snapshot does not move. */ onAskResidence?: () => void }) {
   const { kept, curve, jumps } = model;
   // § 16.4 R5 (D-BP34): the curve is the SLOPE; the jumps are points with their amount, never a peak of the line.
   const W = 380;
@@ -525,9 +589,13 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
       {kept.surtaxes === null ? (
         <div className="flex items-center justify-between gap-3 py-1.5" data-testid="marginal-surtax-missing">
           <span>Addizionali</span>
-          <button type="button" onClick={onAskResidence} className="text-right text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
-            non calcolate: indica la residenza
-          </button>
+          {onAskResidence ? (
+            <button type="button" onClick={onAskResidence} className="text-right text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
+              non calcolate: indica la residenza
+            </button>
+          ) : (
+            <span className="text-right text-muted-foreground">non calcolate: la residenza non era indicata</span>
+          )}
         </div>
       ) : (
         <Line label="Addizionali" value={n2z(kept.surtaxes)} />
@@ -605,8 +673,15 @@ function SurtaxAside({ model, year, onEdit }: { model: Extract<FiscalYearModel, 
   );
 }
 
-function SurtaxBody({ model, year, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; year: number; onAskResidence(): void }) {
+function SurtaxBody({ model, year, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; year: number; /** Absent in a closed year. */ onAskResidence?: () => void }) {
   const s = model.surtaxes;
+  if (s.status === 'noResidence' && !onAskResidence) {
+    return (
+      <p className="m-0 text-[13.5px]" data-testid="surtax-no-residence">
+        Alla chiusura la residenza al 1° gennaio {year} non era indicata: le rate del {year + 1} non si sono stimate.
+      </p>
+    );
+  }
   if (s.status === 'noResidence') {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 text-[13.5px]" data-testid="surtax-no-residence">
@@ -670,3 +745,239 @@ const Fig = ({ label, value }: { label: string; value: string }) => (
     </p>
   </div>
 );
+
+// ─────────────────────────────── Anno chiuso (§ 20.4 R10, R11) ───────────────────────────────
+
+/** D-BP55: «Riapri» asks in the row, never in a dialog: the first click arms, the second deletes the snapshot. */
+function ReopenControl({ uid, year, isDemo }: { uid: string; year: number; isDemo: boolean }) {
+  const reopen = useReopenYear(uid);
+  const ref = useRef<HTMLButtonElement>(null);
+  const { armed, onClick, onBlur } = useArmedDelete(ref, () => reopen.mutateAsync(year));
+  return (
+    <span className="inline-flex items-center gap-2">
+      {armed && (
+        <span className="text-[13px]" role="status">
+          Riapri il {year}? Le cifre fissate si perdono.
+        </span>
+      )}
+      <Button
+        ref={ref}
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={onClick}
+        onBlur={onBlur}
+        disabled={isDemo || reopen.isPending}
+        className={cn('h-8 rounded-full px-3', armed && 'border-foreground')}
+        data-testid="reopen-year"
+      >
+        Riapri
+      </Button>
+    </span>
+  );
+}
+
+const SUMMARY_HINTS: Partial<Record<YearSummaryField, (year: number) => string>> = {
+  taxable: () => 'imponibile IRPEF dell’anno',
+  deductions: () => 'lavoro dipendente e ulteriore detrazione',
+  withheld: () => 'prima del conguaglio',
+  regionalWithheld: (y) => `saldo del ${y - 1}`,
+  municipalWithheld: (y) => `saldo del ${y - 1}`,
+};
+
+/** R4, R11: the year «as the CU», read from the payslips at the closing. The CU's column and the gap arrive with CH3. */
+function SummaryTile({ closed, model, fixedOn }: { closed: ClosedTaxYear; model: OkFiscalYear; fixedOn: string }) {
+  const { summary } = closed;
+  const year = model.year;
+  return (
+    <Tile eyebrow="Riepilogo dell’anno" aside={<Fixed on={fixedOn} />} className="w-full">
+      <div className="text-[13.5px]" data-testid="year-summary">
+        <div className="flex justify-end pb-1 text-[12px] text-muted-foreground">Dai cedolini</div>
+        <ul className="m-0 list-none p-0">
+          {YEAR_SUMMARY_ROWS.map(({ field, label }) => {
+            const value = summary.rows[field];
+            const isSettlement = field === 'settlement';
+            const favour = -value;
+            const hint = isSettlement ? summary.settlementMonth : SUMMARY_HINTS[field]?.(year);
+            return (
+              <li
+                key={field}
+                data-field={field}
+                className={cn('flex min-h-[44px] items-center justify-between gap-4 border-b border-border py-2 last:border-b-0', field === 'netTax' && 'border-t border-t-foreground font-semibold')}
+              >
+                <span className="min-w-0">
+                  {label(year)}
+                  {hint && <span className="block text-[12px] font-normal text-muted-foreground">{hint}</span>}
+                </span>
+                <span className={cn('whitespace-nowrap tabular-nums', isSettlement && toCentsSafe(favour) > 0 && 'text-positive')}>
+                  {isSettlement ? formatFavour(favour) : eur(value)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <FixedSources closed={closed} model={model} />
+      </div>
+    </Tile>
+  );
+}
+
+const toCentsSafe = (n: number) => Math.round(n * 100);
+
+/** D-BP53: the rules a closed year was fixed with, in the Riepilogo's «Fonti e calcolo». */
+function FixedSources({ closed, model }: { closed: ClosedTaxYear; model: OkFiscalYear }) {
+  const later = closed.summary.settlementPeriods.filter((p) => !p.startsWith(`${model.year}-`));
+  return (
+    <TileMethodNote
+      summary={<span data-testid="year-summary-source">Dai cedolini: righe A e C del cedolino di dicembre {model.year}{later.length > 0 ? `, riga C di ${describeLaterPeriods(later)}` : ''}.</span>}
+      actionLabel="Fonti e calcolo"
+      subject="Il riepilogo dell’anno"
+      className="mt-3"
+    >
+      <span>
+        Reddito, IRPEF lorda e detrazioni sono i progressivi della riga A di dicembre; l’ulteriore detrazione pagata nei mesi si aggiunge alle detrazioni. La trattenuta nei mesi è l’IRPEF di ogni cedolino senza conguaglio; l’IRPEF netta è la trattenuta più il conguaglio. Le addizionali sono quelle stampate nei cedolini dell’anno.
+      </span>
+      <span data-testid="closed-rules">
+        Chiuso il {formatClosedDate(closed.closedAt)} con i parametri IRPEF {model.params.year} verificati il {isoDay(closed.paramsVerifiedOn)}
+        {closed.userCorrected ? ', con le tue correzioni' : ''}
+        {closed.residenceLabel ? `, residenza ${closed.residenceLabel}` : ''}
+        {closed.surtaxDataUpdatedOn ? ` (aliquote aggiornate al ${isoDay(closed.surtaxDataUpdatedOn)})` : ''}, versione dei calcoli {closed.engineVersion}.
+      </span>
+    </TileMethodNote>
+  );
+}
+
+function SettlementLine({ label, hint, value, testId }: { label: string; hint: string; value: number; testId: string }) {
+  return (
+    <li className="flex min-h-[44px] items-center justify-between gap-3 border-b border-border py-2" data-testid={testId}>
+      <span className="min-w-0">
+        {label}
+        <span className="block text-[12px] text-muted-foreground">{hint}</span>
+      </span>
+      <span className={cn('whitespace-nowrap font-semibold tabular-nums', toCentsSafe(value) > 0 && 'text-positive')}>{formatFavour(value)}</span>
+    </li>
+  );
+}
+
+/** R11: the Conguaglio of a closed year, four columns wide: the November estimate, the saldo withheld, the gap, the causes as they were. */
+function ClosedSettlementBody({ model, fixedOn }: { model: OkFiscalYear; fixedOn: string }) {
+  const { comparison, causes } = model;
+  if (!comparison) return <p className="m-0 text-[13.5px] text-muted-foreground">Senza i cedolini fino a novembre non c’era una stima da confrontare.</p>;
+  const estimate = -comparison.estimate;
+  const real = -comparison.actual;
+  const gap = -comparison.difference;
+  return (
+    <div className="text-[13.5px]" data-testid="closed-settlement">
+      <ul className="m-0 list-none p-0">
+        <SettlementLine label="Stima" hint="sui cedolini fino a novembre" value={estimate} testId="closed-settlement-estimate" />
+        <SettlementLine
+          label="Reale"
+          hint={comparison.laterPeriods.length > 0 ? `dicembre e ${describeLaterPeriods(comparison.laterPeriods)}` : 'dal cedolino di dicembre'}
+          value={real}
+          testId="closed-settlement-real"
+        />
+        <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2 text-[16px] font-semibold" data-testid="closed-settlement-gap">
+          <span>Scarto</span>
+          <span className="tabular-nums">{formatFavour(gap)}</span>
+        </li>
+      </ul>
+      <p className="m-0 mt-1">{describeEstimateGap(gap)}</p>
+      {causes.length > 0 && (
+        <>
+          <p className="mb-0 mt-3 text-[12.5px] text-muted-foreground">Le cause come erano a novembre</p>
+          <ul className="m-0 list-none p-0">
+            {causes.map((c) => (
+              <li key={c.id} className="flex justify-between gap-3 border-b border-border py-1.5 last:border-b-0">
+                <span>{c.label}</span>
+                <span className={cn('whitespace-nowrap tabular-nums', toCentsSafe(c.favour) > 0 && 'text-positive')}>{formatFavour(c.favour)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="mb-0 mt-3 text-[12px] text-muted-foreground">Il saldo è l’IRPEF di dicembre più il conguaglio. Fissato il {fixedOn}.</p>
+    </div>
+  );
+}
+
+function ClosedFiscalYear({ model, closed, view, year, uid, isDemo }: Props & { model: OkFiscalYear; closed: ClosedTaxYear }) {
+  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: CLOSED_ROWS });
+  const verdict = useMemo(() => buildClosedVerdict(closed, model), [closed, model]);
+  const strip = useMemo(() => selectClosedStrip(closed, model), [closed, model]);
+  const fixedOn = formatClosedDate(closed.closedAt);
+  const changed = view.changes ? describeChangedSinceClosing(view.changes, closed.closedAt, year) : null;
+
+  const openFromStrip = (id: string) => {
+    if (!CLOSED_TILE_TARGETS.includes(id)) return sections.reveal(id);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  };
+  const gap = model.comparison ? -model.comparison.difference : null;
+
+  return (
+    <div className="space-y-4" data-testid="closed-year">
+      <div className="pt-1">
+        <PageVerdict
+          verdict={verdict}
+          ariaLabel="Verdetto sull’anno fiscale"
+          strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [CLOSED_SECTIONS.summary]: 'il riepilogo' }} />}
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="rounded-full border border-border bg-card px-3 py-1 text-[12.5px]" data-testid="closed-chip">
+            Chiuso il {fixedOn}
+          </span>
+          <ReopenControl uid={uid} year={year} isDemo={isDemo} />
+        </div>
+      </div>
+
+      {changed && (
+        <p className={cn(NOTICE_CLASS, 'm-0 max-w-[1040px]')} data-testid="closed-changed" role="status">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{changed}</span>
+        </p>
+      )}
+
+      <div className={GRID}>
+        <div id={CLOSED_SECTIONS.summary} className={cn(TILE_CELL_CLASS, 'scroll-mt-24 desktop:col-span-8')}>
+          <SummaryTile closed={closed} model={model} fixedOn={fixedOn} />
+        </div>
+        <PageRest sections={sections} className={REST_CELL_CLASS} />
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
+          <Tile
+            eyebrow="Conguaglio: stima e reale"
+            aside={<Fixed on={fixedOn} />}
+            asideWhenClosed={gap === null ? undefined : `${formatFavour(gap)} sulla stima`}
+            collapse={sections.collapse(CLOSED_SECTIONS.settlement)}
+          >
+            <ClosedSettlementBody model={model} fixedOn={fixedOn} />
+          </Tile>
+        </div>
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12')}>
+          <Tile
+            eyebrow="Addizionali dell’anno dopo"
+            aside={
+              <span className="flex flex-wrap items-center justify-end gap-x-1.5">
+                {model.residence && <span>{model.residence.municipality} · residenza {year}</span>}
+                <Fixed on={fixedOn} />
+              </span>
+            }
+            asideWhenClosed={answerSurtaxes(model.surtaxes, year)}
+            collapse={sections.collapse(CLOSED_SECTIONS.surtaxes)}
+          >
+            <SurtaxBody model={model} year={year} />
+          </Tile>
+        </div>
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
+          <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Fixed on={fixedOn} />} asideWhenClosed={answerIncome(model.impliedNow, model.projection.R)} collapse={sections.collapse(CLOSED_SECTIONS.income)}>
+            <RedditoBody model={model} />
+          </Tile>
+        </div>
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
+          <Tile eyebrow="Marginale" aside={<>su 100 € in più <Fixed on={fixedOn} /></>} asideWhenClosed={answerMarginal(model.kept.kept)} collapse={sections.collapse(CLOSED_SECTIONS.marginal)}>
+            <MarginalBody model={model} />
+          </Tile>
+        </div>
+      </div>
+    </div>
+  );
+}

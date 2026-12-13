@@ -32,7 +32,7 @@ import { db } from '@/lib/firebase/config';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import { userFacingError } from '@/lib/utils/dialogNarrative';
-import type { Payslip, PayslipFile, PayslipSettings } from '@/types/payslip';
+import type { ClosedTaxYear, Payslip, PayslipFile, PayslipSettings } from '@/types/payslip';
 
 export const PAYSLIPS_COLLECTION = 'payslips';
 export const PAYSLIP_FILES_COLLECTION = 'payslipFiles';
@@ -259,4 +259,22 @@ export async function updatePayslipSettings(
     removeUndefinedDeep({ ...patch, userId: uid }),
     { mergeFields: ['userId', ...Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined)] },
   );
+}
+
+/**
+ * «Chiudi anno» (doc/buste-paga/README.md § 20.4 R5, D-BP47): writes ONLY `closedYears.{year}`, never the whole map, so the
+ * other closed years stay as they are. The settings document normally exists (the first payslip writes its employer); when it
+ * does not, a merge `setDoc` creates it with its `userId`. The rules of `payslipSettings` stay as they are.
+ */
+export async function closePayslipYear(uid: string, year: number, snapshot: ClosedTaxYear): Promise<void> {
+  const ref = doc(db, PAYSLIP_SETTINGS_COLLECTION, uid);
+  const value = removeUndefinedDeep(snapshot);
+  const snap = await getDoc(ref);
+  if (snap.exists()) await updateDoc(ref, { [`closedYears.${year}`]: value });
+  else await setDoc(ref, { userId: uid, closedYears: { [String(year)]: value } }, { merge: true });
+}
+
+/** «Riapri» (§ 20.4 R5, D-BP46, D-BP55): the snapshot of `year` is deleted, with the CU's figures; the other years stay. */
+export async function reopenPayslipYear(uid: string, year: number): Promise<void> {
+  await updateDoc(doc(db, PAYSLIP_SETTINGS_COLLECTION, uid), { [`closedYears.${year}`]: deleteField() });
 }

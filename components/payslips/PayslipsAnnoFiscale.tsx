@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { usePayslips, usePayslipSettings } from '@/lib/hooks/usePayslips';
-import { buildFiscalYear } from '@/lib/payslips/summary/fiscalYear';
+import { resolveFiscalYearView } from '@/lib/payslips/summary/closedYear';
 import { payslipYears } from '@/lib/payslips/summary/exploded';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import { ErrorNotice } from '@/components/ui/error-notice';
@@ -26,7 +26,8 @@ export function PayslipsAnnoFiscale() {
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const years = useMemo(() => payslipYears(payslips), [payslips]);
   const year = pickedYear !== null && years.includes(pickedYear) ? pickedYear : years[0];
-  const model = useMemo(() => (year === undefined ? ({ status: 'empty' } as const) : buildFiscalYear(payslips, year, settings ?? undefined)), [payslips, year, settings]);
+  // § 20.4 R5: a closed year reads its snapshot, an open one is recalculated (and may be proposed for closing, R7).
+  const view = useMemo(() => (year === undefined ? null : resolveFiscalYearView(payslips, year, settings)), [payslips, year, settings]);
 
   if (isLoading) return <TileGridSkeleton cells={SKELETON_CELLS} label="Caricamento dei cedolini" />;
   if (isError) {
@@ -42,7 +43,7 @@ export function PayslipsAnnoFiscale() {
       />
     );
   }
-  if (year === undefined || !uid) {
+  if (year === undefined || !uid || !view) {
     return (
       <div className="pt-1">
         <PageVerdict verdict={EMPTY_VERDICT} ariaLabel="Verdetto sull’anno fiscale" />
@@ -63,7 +64,7 @@ export function PayslipsAnnoFiscale() {
           />
         </div>
       )}
-      <PayslipsFiscalYear model={model} year={year} payslips={payslips} settings={settings} uid={uid} isDemo={isDemo} />
+      <PayslipsFiscalYear key={year} view={view} year={year} payslips={payslips} settings={settings} uid={uid} isDemo={isDemo} />
     </div>
   );
 }
