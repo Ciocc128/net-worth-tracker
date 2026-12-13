@@ -72,21 +72,22 @@ export function CuFiguresDialog({ open, onClose, uid, year, saved, isDemo }: Pro
         </>
       }
     >
-      <div className="space-y-4 text-[13.5px]" data-testid="cu-dialog">
+      <div className="space-y-6 text-[13.5px]" data-testid="cu-dialog">
         {GROUPS.map(({ group, title }) => (
-          <fieldset key={group} className="m-0 border-0 p-0">
+          <fieldset key={group} className="border-0 p-0">
             <legend className="mb-2 p-0 text-[12.5px] text-muted-foreground">{title(year)}</legend>
             <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
               {CU_FIELDS.filter((s) => s.group === group).map((s) => {
                 const id = `cu-${s.field}`;
                 const bad = invalid.includes(s.field);
                 return (
-                  <div key={s.field} className="space-y-1.5">
+                  <div key={s.field} className="flex flex-col gap-1.5">
                     <Label htmlFor={id} className="flex flex-col items-start gap-0.5">
                       <span>{s.label(year)}</span>
                       <span className="text-[12px] font-normal text-muted-foreground">{s.points}</span>
                     </Label>
                     <Input
+                      className="mt-auto"
                       id={id}
                       inputMode="decimal"
                       autoComplete="off"
