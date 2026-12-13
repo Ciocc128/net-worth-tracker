@@ -651,7 +651,7 @@ function formatClassMovesForPrompt(emailData: MonthlyEmailData): string[] {
 }
 
 /** A quantity of quotes the it-IT way, no trailing zeros: «68», «2,4685». */
-const formatQuantity = (quantity: number) => quantity.toLocaleString('it-IT', { maximumFractionDigits: 4 });
+const formatQuantity = (quantity: number) => quantity.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 4 });
 
 /** The period's BUY/SELL, per instrument, with the cap stated like MAX_CATEGORY_DELTAS. */
 function formatTradesForPrompt(emailData: MonthlyEmailData): string[] {

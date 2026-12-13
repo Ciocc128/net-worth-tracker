@@ -106,17 +106,17 @@ describe('buildPatrimonioVerdict — headline and tone', () => {
 describe('buildPatrimonioVerdict — sentence', () => {
   it('should state value, monthly change, the counts and the instrument that drove the month', () => {
     expect(plain(buildPatrimonioVerdict(AUGUST).sentence)).toBe(
-      'Il patrimonio vale 412.425,85 €: +3214 € (+0,79%) su luglio, 16 strumenti e 3 conti. ' +
-        'Sul mercato ha spinto soprattutto Vanguard FTSE All-World (+2140 €). ' +
-        'Di quel movimento: +2000 € dal mercato e +1214 € tra risparmio e altre variazioni.',
+      'Il patrimonio vale 412.425,85 €: +3.214 € (+0,79%) su luglio, 16 strumenti e 3 conti. ' +
+        'Sul mercato ha spinto soprattutto Vanguard FTSE All-World (+2.140 €). ' +
+        'Di quel movimento: +2.000 € dal mercato e +1.214 € tra risparmio e altre variazioni.',
     );
   });
 
   it('should name the debts repaid and the pension contributions in the split, like the Panoramica', () => {
-    // 3214,20 = 2000 + 300 + 500 + 414,20 (owner, 2026-10-14: the user's money has a name).
+    // 3.214,20 = 2000 + 300 + 500 + 414,20 (owner, 2026-10-14: the user's money has a name).
     const verdict = buildPatrimonioVerdict({ ...AUGUST, monthFlows: { pensionPaidIn: 500, debts: [{ name: 'Mutuo', repaid: 300 }] } });
     expect(plain(verdict.sentence)).toContain(
-      'Di quel movimento: +2000 € dal mercato, +300 € di debito rimborsato (Mutuo), +500 € versati nel fondo pensione, +414 € tra risparmio e altre variazioni.',
+      'Di quel movimento: +2.000 € dal mercato, +300 € di debito rimborsato (Mutuo), +500 € versati nel fondo pensione, +414 € tra risparmio e altre variazioni.',
     );
   });
 
@@ -137,8 +137,8 @@ describe('buildPatrimonioVerdict — sentence', () => {
     });
     expect(verdict.headline).toBe('Il patrimonio è in calo: il mercato ha pesato, le tasse sulle vendite di più.');
     expect(plain(verdict.sentence)).toContain(
-      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4089 € di tasse: ' +
-        'senza, il mese avrebbe fatto −849 € (−1079 € dal mercato e +230 € tra risparmio e altre variazioni).',
+      'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4.089 € di tasse: ' +
+        'senza, il mese avrebbe fatto −849 € (−1.079 € dal mercato e +230 € tra risparmio e altre variazioni).',
     );
     expect(plain(verdict.sentence)).not.toContain('Di quel movimento');
   });
@@ -165,7 +165,7 @@ describe('buildPatrimonioVerdict — sentence', () => {
     expect(verdict.headline).toBe('Il patrimonio è in pari: le tasse sulla vendita di VWCE si sono prese la crescita.');
     expect(verdict.tone).toBe('warning');
     expect(plain(verdict.sentence)).toContain(
-      'senza, il mese avrebbe fatto +4213 € (+2018 € dal mercato e +2095 € risparmiati). ' +
+      'senza, il mese avrebbe fatto +4.213 € (+2.018 € dal mercato e +2.095 € risparmiati). ' +
         'Nello stesso mese hai comprato 6 strumenti per 34.305 €.',
     );
   });
@@ -178,8 +178,8 @@ describe('buildPatrimonioVerdict — sentence', () => {
       topMover: { id: 'btc', name: 'Bitcoin', delta: -1800 },
     }).sentence;
     expect(plain(sentence)).toBe(
-      'Il patrimonio vale 412.425,85 €: −2100 € (−0,50%) su luglio, 16 strumenti e 3 conti. Sul mercato ha pesato soprattutto Bitcoin (−1800 €). ' +
-        'Di quel movimento: −1500 € dal mercato e −600 € tra risparmio e altre variazioni.',
+      'Il patrimonio vale 412.425,85 €: −2.100 € (−0,50%) su luglio, 16 strumenti e 3 conti. Sul mercato ha pesato soprattutto Bitcoin (−1.800 €). ' +
+        'Di quel movimento: −1.500 € dal mercato e −600 € tra risparmio e altre variazioni.',
     );
   });
 
@@ -191,7 +191,7 @@ describe('buildPatrimonioVerdict — sentence', () => {
   it('should never name a driver when the market effect could not be measured', () => {
     // A top mover without an attributable market effect is a payload inconsistency: stay silent.
     const sentence = buildPatrimonioVerdict({ ...AUGUST, marketEffect: null }).sentence;
-    expect(plain(sentence)).toBe('Il patrimonio vale 412.425,85 €: +3214 € (+0,79%) su luglio, 16 strumenti e 3 conti.');
+    expect(plain(sentence)).toBe('Il patrimonio vale 412.425,85 €: +3.214 € (+0,79%) su luglio, 16 strumenti e 3 conti.');
   });
 
   it('should use the singular for one instrument or one account and omit a zero count', () => {
@@ -211,7 +211,7 @@ describe('buildPatrimonioVerdict — sentence', () => {
 
   it('should mark figures as mono with their sign and keep the counts mono without a sign', () => {
     const segments = buildPatrimonioVerdict(AUGUST).sentence;
-    expect(segments.find((s) => s.text.startsWith('+3214'))).toMatchObject({ mono: true, sign: 'positive' });
+    expect(segments.find((s) => s.text.startsWith('+3.214'))).toMatchObject({ mono: true, sign: 'positive' });
     const count = segments.find((s) => s.text === '16');
     expect(count).toMatchObject({ mono: true });
     expect(count?.sign).toBeUndefined();
@@ -229,7 +229,7 @@ describe('tile readings', () => {
       'Il 7,2% del patrimonio è su Conto Fineco.',
     );
     expect(plain(describeCashAccounts(8.4, { name: 'Revolut', balance: 1230.55 }, 2)!)).toBe(
-      "L'8,4% del patrimonio è sui conti; 1230,55 € su Revolut.",
+      "L'8,4% del patrimonio è sui conti; 1.230,55 € su Revolut.",
     );
     // The article follows the ROUNDED figure that is printed, and zero takes "lo".
     expect(plain(describeCashAccounts(7.96, { name: 'Revolut', balance: 100 }, 1)!)).toBe("L'8,0% del patrimonio è su Revolut.");
@@ -239,8 +239,8 @@ describe('tile readings', () => {
   });
 
   it('describeMonthTrades should read what was bought and sold, or the absence of trades', () => {
-    expect(plain(describeMonthTrades(2500, 800, 8))).toBe('Hai comprato 2500 € e venduto 800 €.');
-    expect(plain(describeMonthTrades(2500, 0, 8))).toBe('Hai comprato 2500 €, nessuna vendita.');
+    expect(plain(describeMonthTrades(2500, 800, 8))).toBe('Hai comprato 2.500 € e venduto 800 €.');
+    expect(plain(describeMonthTrades(2500, 0, 8))).toBe('Hai comprato 2.500 €, nessuna vendita.');
     expect(plain(describeMonthTrades(0, 800, 8))).toBe('Hai venduto 800 €, nessun acquisto.');
     expect(plain(describeMonthTrades(0, 0, 8))).toBe('Nessuna operazione ad agosto.');
     expect(plain(describeMonthTrades(0, 0, 5))).toBe('Nessuna operazione a maggio.');
@@ -403,10 +403,10 @@ describe('buildPatrimonioVerdict — the phone composition', () => {
   it('should close the lead on the first sentence — the total, the month and the counts', () => {
     const verdict = buildPatrimonioVerdict({ ...AUGUST, yearlyVariation: YEAR });
     const split = splitVerdict(verdict);
-    expect(plain(split.lead)).toBe('Il patrimonio vale 412.425,85 €: +3214 € (+0,79%) su luglio, 16 strumenti e 3 conti.');
+    expect(plain(split.lead)).toBe('Il patrimonio vale 412.425,85 €: +3.214 € (+0,79%) su luglio, 16 strumenti e 3 conti.');
     expect(plain(split.rest)).toBe(
-      ' Da inizio anno +4,10% (+4500 €). Sul mercato ha spinto soprattutto Vanguard FTSE All-World (+2140 €). ' +
-        'Di quel movimento: +2000 € dal mercato e +1214 € tra risparmio e altre variazioni.',
+      ' Da inizio anno +4,10% (+4.500 €). Sul mercato ha spinto soprattutto Vanguard FTSE All-World (+2.140 €). ' +
+        'Di quel movimento: +2.000 € dal mercato e +1.214 € tra risparmio e altre variazioni.',
     );
     expect(split.restLabel).toBe("l'anno e il mercato del mese");
   });

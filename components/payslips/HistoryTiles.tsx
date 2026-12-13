@@ -16,7 +16,7 @@ import type { CascadeStep, Benefits, CumulativeView, NetMonth, OvertimeMonth, Ra
 import { barValue, describeHealthEmployerFrom, monthName } from '@/lib/payslips/summary/history';
 import { answerCascade, answerCumulative, answerNetByMonth } from '@/lib/payslips/summary/answers';
 
-const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number) => nf.format(n);
 const pct1 = (n: number) => `${n.toFixed(1).replace('.', ',')}%`;
 const short = (period: string) => monthName(period).slice(0, 3);

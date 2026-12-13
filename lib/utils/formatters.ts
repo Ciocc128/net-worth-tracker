@@ -12,11 +12,14 @@ import { TimePeriod } from '@/types/performance';
 // WARNING: If you add a new cached formatter here, update cachedFormatCurrency
 // below so callers can access it through a unified entry point.
 
+/** The app always separates the thousands (`useGrouping: 'always'`, AGENTS.md D-SM1): CLDR alone groups from five digits. */
+
 /** Standard EUR, 2 decimal places — used by all Overview KPI cards. */
-const _fmtEUR = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+const _fmtEUR = new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'currency', currency: 'EUR' });
 
 /** EUR with 0 decimal places — useful for compact summary values. */
 const _fmtEURCompact = new Intl.NumberFormat('it-IT', {
+  useGrouping: 'always',
   style: 'currency',
   currency: 'EUR',
   minimumFractionDigits: 0,
@@ -131,6 +134,7 @@ export function formatCurrency(
     return _fmtEUR.format(amount);
   }
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'currency',
     currency: currency,
     ...(decimals !== undefined && {
@@ -147,6 +151,7 @@ export function formatCurrency(
  */
 export function formatPrice(value: number, currency: string = 'EUR'): string {
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
@@ -179,6 +184,7 @@ export function formatPercentage(value: number, decimals: number = 2): string {
  */
 export function formatPercentageIt(value: number, decimals: number = 2): string {
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'percent',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -195,6 +201,7 @@ export function formatPercentageIt(value: number, decimals: number = 2): string 
  */
 export function formatNumberIt(value: number, decimals: number = 2): string {
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(value);
@@ -224,7 +231,7 @@ export function formatDateTime(date: Date): string {
  * @returns Formatted number string
  */
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat('it-IT').format(value);
+  return new Intl.NumberFormat('it-IT', { useGrouping: 'always' }).format(value);
 }
 
 /**

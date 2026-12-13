@@ -11,7 +11,7 @@ import { monthShort } from '@/lib/payslips/summary/fiscalYear';
 import { describeInstallments, type InstallmentsComparison } from '@/lib/payslips/summary/surtaxInstallments';
 import { cn } from '@/lib/utils';
 
-const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** «−0,02», «+1,38», «0,00»: a gap with its true minus. */
 export const signed = (n: number) => {
   const c = Math.round(n * 100);

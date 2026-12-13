@@ -43,7 +43,7 @@ describe('Cedolini verdict (U1)', () => {
 
   it('says the two nets by their names: what arrived, what the salary yielded, over the gross, and the share', () => {
     const v = buildCedoliniVerdict(rows, totals, salary);
-    expect(v.headline).toBe(`A novembre ti sono arrivati ${rows[rows.length - 1].collected.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}.`);
+    expect(v.headline).toBe(`A novembre ti sono arrivati ${rows[rows.length - 1].collected.toLocaleString('it-IT', { useGrouping: 'always', style: 'currency', currency: 'EUR' })}.`);
     // Collected 13.833,51 (Esploso); the plan's tax withheld in July, 2.500,00, comes back: 13.833,51 + 2.500,00 = 16.333,51;
     // gross 9 × 2.500,00 = 22.500,00; 16.333,51 / 22.500,00 = 72,59% → 72,6%.
     expect(nb(narrativeToText(v.sentence))).toBe(

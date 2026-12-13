@@ -98,7 +98,7 @@ describe('buildBudgetVerdict', () => {
     expect(v.headline).toBe('Agosto rischia di sforare il tetto.');
     expect(v.tone).toBe('warning');
     expect(plain(v.sentence)).toBe(
-      'A 9 giorni dalla fine del mese hai speso il 73% del tetto (2910 € su 4000 €): al ritmo attuale chiudi a 4100 €, 100 € oltre.',
+      'A 9 giorni dalla fine del mese hai speso il 73% del tetto (2.910 € su 4.000 €): al ritmo attuale chiudi a 4.100 €, 100 € oltre.',
     );
   });
 
@@ -107,7 +107,7 @@ describe('buildBudgetVerdict', () => {
     expect(v.headline).toBe('Il budget di agosto tiene.');
     expect(v.tone).toBe('positive');
     expect(plain(v.sentence)).toBe(
-      'A 9 giorni dalla fine del mese hai speso il 62% del tetto (2480 € su 4000 €): al ritmo attuale chiudi a 3495 €, 505 € sotto.',
+      'A 9 giorni dalla fine del mese hai speso il 62% del tetto (2.480 € su 4.000 €): al ritmo attuale chiudi a 3.495 €, 505 € sotto.',
     );
   });
 
@@ -117,7 +117,7 @@ describe('buildBudgetVerdict', () => {
     expect(v.headline).toBe('Ad agosto hai superato il tetto.');
     expect(v.tone).toBe('negative');
     expect(plain(v.sentence)).toBe(
-      'Lo hai superato il 13; a 9 giorni dalla fine del mese hai speso 4180 € su 4000 €, 180 € oltre, e al ritmo attuale chiudi a 5890 €.',
+      'Lo hai superato il 13; a 9 giorni dalla fine del mese hai speso 4.180 € su 4.000 €, 180 € oltre, e al ritmo attuale chiudi a 5.890 €.',
     );
     const today = buildBudgetVerdict({ ceiling: { ...over, crossedOn: 22 }, risk: risk(), hasItems: true, now: NOW });
     expect(plain(today.sentence)).toMatch(/^Lo hai superato oggi; /);
@@ -129,7 +129,7 @@ describe('buildBudgetVerdict', () => {
     expect(v.headline).toBe('Ad agosto supererai il tetto.');
     expect(v.tone).toBe('negative');
     expect(plain(v.sentence)).toBe(
-      'Lo superi il 28 con le spese già in calendario; a 9 giorni dalla fine del mese hai speso 2910 € e hai altri 1200 € in calendario (4110 € su 4000 €), 110 € oltre.',
+      'Lo superi il 28 con le spese già in calendario; a 9 giorni dalla fine del mese hai speso 2.910 € e hai altri 1.200 € in calendario (4.110 € su 4.000 €), 110 € oltre.',
     );
   });
 
@@ -151,7 +151,7 @@ describe('buildBudgetVerdict', () => {
   it('a warning names the day the pace crosses the ceiling', () => {
     const v = buildBudgetVerdict({ ceiling: ceiling({ projectedCrossingDay: 29 }), risk: risk(), hasItems: true, now: NOW });
     expect(plain(v.sentence)).toBe(
-      'A 9 giorni dalla fine del mese hai speso il 73% del tetto (2910 € su 4000 €): al ritmo attuale chiudi a 4100 €, 100 € oltre, superando il tetto il 29.',
+      'A 9 giorni dalla fine del mese hai speso il 73% del tetto (2.910 € su 4.000 €): al ritmo attuale chiudi a 4.100 €, 100 € oltre, superando il tetto il 29.',
     );
   });
 
@@ -161,7 +161,7 @@ describe('buildBudgetVerdict', () => {
     expect(v.headline).toBe('Agosto è appena iniziato.');
     expect(v.tone).toBe('neutral');
     expect(plain(v.sentence)).toBe(
-      'A 29 giorni dalla fine del mese hai speso il 5% del tetto (210 € su 4000 €); una proiezione arriva dal quarto giorno.',
+      'A 29 giorni dalla fine del mese hai speso il 5% del tetto (210 € su 4.000 €); una proiezione arriva dal quarto giorno.',
     );
   });
 
@@ -169,7 +169,7 @@ describe('buildBudgetVerdict', () => {
     const last = ceiling({ spent: 3900, spentToDate: 3900, usedPct: 97.5, projection: 3900, remaining: 100, dailyAllowance: null, calendar: { dayOfMonth: 31, daysInMonth: 31, daysLeft: 0, canForecast: true }, calendarPct: 100 });
     const v = buildBudgetVerdict({ ceiling: last, risk: risk({ atRisk: [] }), hasItems: true, now: new Date(2026, 7, 31, 12) });
     expect(v.headline).toBe('Il budget di agosto tiene.');
-    expect(plain(v.sentence)).toBe("All'ultimo giorno del mese hai speso il 98% del tetto (3900 € su 4000 €): 100 € sotto.");
+    expect(plain(v.sentence)).toBe("All'ultimo giorno del mese hai speso il 98% del tetto (3.900 € su 4.000 €): 100 € sotto.");
   });
 
   it('a projection that prints as the ceiling is neither over nor under', () => {
@@ -363,22 +363,22 @@ describe('describeAnnualBudgets', () => {
 describe('tile readings', () => {
   it('income targets: registered against expected', () => {
     const income: IncomeTargetSummary = { expected: 4500, registered: 4580, count: 2 };
-    expect(plain(describeIncomeTargets(income))).toBe('Registrate 4580 € su 4500 € previste');
+    expect(plain(describeIncomeTargets(income))).toBe('Registrate 4.580 € su 4.500 € previste');
   });
 
   it('allocation: assigned against the ceiling, over-allocation stops the save', () => {
     const v = (allocated: number, overall: number): BudgetAllocationValidation => ({ overall, allocated, available: overall - allocated, valid: overall <= 0 || allocated <= overall });
-    expect(plain(describeAllocation(v(3790, 4000), 12))).toBe('Hai assegnato 3790 € dei 4000 € del tetto: 210 € non sono in nessuna categoria.');
-    expect(plain(describeAllocation(v(4000, 4000), 12))).toBe('Hai assegnato alle categorie tutto il tetto di 4000 €.');
-    expect(plain(describeAllocation(v(4300, 4000), 12))).toBe('Hai assegnato 4300 € su un tetto di 4000 €: 300 € di troppo, le modifiche non si salvano finché non rientri.');
-    expect(plain(describeAllocation(v(3790, 0), 12))).toBe('12 budget mensili per 3790 € al mese, senza un tetto complessivo.');
+    expect(plain(describeAllocation(v(3790, 4000), 12))).toBe('Hai assegnato 3.790 € dei 4.000 € del tetto: 210 € non sono in nessuna categoria.');
+    expect(plain(describeAllocation(v(4000, 4000), 12))).toBe('Hai assegnato alle categorie tutto il tetto di 4.000 €.');
+    expect(plain(describeAllocation(v(4300, 4000), 12))).toBe('Hai assegnato 4.300 € su un tetto di 4.000 €: 300 € di troppo, le modifiche non si salvano finché non rientri.');
+    expect(plain(describeAllocation(v(3790, 0), 12))).toBe('12 budget mensili per 3.790 € al mese, senza un tetto complessivo.');
     expect(plain(describeAllocation(v(0, 0), 0))).toBe('Nessun budget mensile di spesa.');
   });
 
   it('settings: the allocation as a reading, the overrun as the reason nothing saves', () => {
     const v = (allocated: number, overall: number): BudgetAllocationValidation => ({ overall, allocated, available: overall - allocated, valid: overall <= 0 || allocated <= overall });
-    expect(plain(describeCeilingSetting(v(3790, 4000)))).toBe('Assegnati 3790 €, disponibili 210 €.');
-    expect(plain(describeCeilingSetting(v(4300, 4000)))).toBe('Assegnati 4300 €: la somma dei budget mensili supera il tetto di 300 €.');
+    expect(plain(describeCeilingSetting(v(3790, 4000)))).toBe('Assegnati 3.790 €, disponibili 210 €.');
+    expect(plain(describeCeilingSetting(v(4300, 4000)))).toBe('Assegnati 4.300 €: la somma dei budget mensili supera il tetto di 300 €.');
     expect(plain(describeCeilingSetting(v(100, 0)))).toBe('Un limite su tutte le spese del mese, sopra i budget per categoria.');
   });
 
@@ -413,7 +413,7 @@ describe('dayRef', () => {
 });
 
 describe('speso and in calendario are two figures (The Scheduled-Is-Not-Spent Rule, 2026-09-14)', () => {
-  // The owner's September on the 14th: 656 € booked, 1297 € still dated after today.
+  // The owner's September on the 14th: 656 € booked, 1.297 € still dated after today.
   const september = ceiling({
     ceiling: 3000,
     spent: 1953,
@@ -435,7 +435,7 @@ describe('speso and in calendario are two figures (The Scheduled-Is-Not-Spent Ru
     const v = buildBudgetVerdict({ ceiling: september, risk: risk({ atRisk: [] }), hasItems: true, now: SEPT });
     expect(v.headline).toBe('Il budget di settembre tiene.');
     expect(plain(v.sentence)).toBe(
-      'A 16 giorni dalla fine del mese hai speso 656 € e hai altri 1297 € già in calendario (1953 € su 3000 €, il 65% del tetto): al ritmo attuale chiudi a 2703 €, 297 € sotto.',
+      'A 16 giorni dalla fine del mese hai speso 656 € e hai altri 1.297 € già in calendario (1.953 € su 3.000 €, il 65% del tetto): al ritmo attuale chiudi a 2.703 €, 297 € sotto.',
     );
   });
 
@@ -443,7 +443,7 @@ describe('speso and in calendario are two figures (The Scheduled-Is-Not-Spent Ru
     const over = { ...september, spent: 3153, scheduled: 2497, usedPct: 105.1, exceeded: true, overBy: 153, crossedOn: 12, projection: 3903 };
     const v = buildBudgetVerdict({ ceiling: over, risk: risk(), hasItems: true, now: SEPT });
     expect(plain(v.sentence)).toBe(
-      'Lo hai superato il 12; a 16 giorni dalla fine del mese hai speso 656 € e hai altri 2497 € in calendario (3153 € su 3000 €), 153 € oltre, e al ritmo attuale chiudi a 3903 €.',
+      'Lo hai superato il 12; a 16 giorni dalla fine del mese hai speso 656 € e hai altri 2.497 € in calendario (3.153 € su 3.000 €), 153 € oltre, e al ritmo attuale chiudi a 3.903 €.',
     );
   });
 
@@ -500,7 +500,7 @@ describe('the budget dialog speaks through its reading line', () => {
   });
 
   it('refusals: the allocation rule and the duplicate, in Italian, with the figure', () => {
-    expect(describeBudgetAmountRefusal(2330)).toMatch(/^L'importo supera i 2330[\s\u00a0\u202f]€ disponibili sotto il tetto\.$/);
+    expect(describeBudgetAmountRefusal(2330)).toMatch(/^L'importo supera i 2\.330[\s\u00a0\u202f]€ disponibili sotto il tetto\.$/);
     expect(describeBudgetAmountRefusal(-40)).toMatch(/^L'importo supera i 0[\s\u00a0\u202f]€ disponibili sotto il tetto\.$/);
     expect(describeBudgetDuplicateRefusal('Abbonamenti')).toBe('Esiste già un budget per Abbonamenti.');
   });
@@ -603,12 +603,12 @@ describe('describeBudgetClosedAnswers', () => {
   });
 
   it('should answer Per categoria with the allocation against the ceiling', () => {
-    expect(answer(input()[BUDGET_SECTION_IDS.categorie])).toBe('non assegnati 1700 €');
+    expect(answer(input()[BUDGET_SECTION_IDS.categorie])).toBe('non assegnati 1.700 €');
     expect(answer(input({ validation: { valid: true, overall: 3000, allocated: 3000, available: 0 } })[BUDGET_SECTION_IDS.categorie])).toBe('tutto assegnato');
     const over = input({ validation: { valid: false, overall: 3000, allocated: 3400, available: -400 } })[BUDGET_SECTION_IDS.categorie];
     expect(answer(over)).toBe('400 € di troppo');
     expect(over?.[0]).toMatchObject({ mono: true, sign: 'negative' });
-    expect(answer(input({ validation: { valid: true, overall: 0, allocated: 1300, available: -1300 } })[BUDGET_SECTION_IDS.categorie])).toBe('1300 € al mese');
+    expect(answer(input({ validation: { valid: true, overall: 0, allocated: 1300, available: -1300 } })[BUDGET_SECTION_IDS.categorie])).toBe('1.300 € al mese');
     expect(input({ validation: { valid: true, overall: 0, allocated: 0, available: 0 }, monthlyExpenseCount: 0 })[BUDGET_SECTION_IDS.categorie]).toBeNull();
   });
 

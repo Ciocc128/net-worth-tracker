@@ -65,7 +65,7 @@ export function FireYearDistributionView({ distribution, reading, lever, surviva
         beyond={{ axisLabel: 'oltre', caption: beyondCaption, count: distribution.neverCount, sharePct: distribution.neverPct }}
         subject="percorsi"
         referenceLabel="anno del base"
-        ariaLabel={`Distribuzione dell'anno FIRE su ${distribution.pathCount.toLocaleString('it-IT')} percorsi, ${perBin}.`}
+        ariaLabel={`Distribuzione dell'anno FIRE su ${distribution.pathCount.toLocaleString('it-IT', { useGrouping: 'always' })} percorsi, ${perBin}.`}
       />
 
       {(lever || survival) && (

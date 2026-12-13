@@ -31,6 +31,7 @@ function assetClassLabel(assetClass: string): string {
 
 function eur(value: number): string {
   return new Intl.NumberFormat('it-IT', {
+    useGrouping: 'always',
     style: 'currency',
     currency: 'EUR',
     maximumFractionDigits: 0,

@@ -2176,7 +2176,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                 <div>
                   <p className="text-xs text-muted-foreground">Quantità</p>
                   <p className="font-mono text-sm font-semibold text-foreground tabular-nums">
-                    {asset.quantity.toLocaleString('it-IT', { maximumFractionDigits: 8 })}
+                    {asset.quantity.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 8 })}
                   </p>
                 </div>
                 <div>
@@ -3176,7 +3176,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                         return (
                           <div className="flex items-center gap-3">
                             <span className="text-sm font-semibold">
-                              PMC: {avg.toLocaleString('it-IT', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
+                              PMC: {avg.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 4, maximumFractionDigits: 4 })}
                               {isBondPctMode ? '' : ` ${watchCurrency}`}
                             </span>
                             <button

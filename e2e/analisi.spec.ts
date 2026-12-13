@@ -20,7 +20,7 @@ const PREVIOUS_YEAR = CURRENT_YEAR - 1;
 
 /**
  * Match an exact euro amount as the tiles print it (real figures with cents, estimates and deltas whole: D-AS27; the helper accepts both) — Intl uses a
- * non-breaking space before €, and Italian CLDR prints four-digit amounts UNGROUPED ("2000 €").
+ * non-breaking space before €, and Italian CLDR prints four-digit amounts are grouped since 2026-12-13 ("2.000 €", useGrouping 'always').
  * Anchored, so "300" cannot also match "1300".
  */
 function euro(amount: string): RegExp {
@@ -64,9 +64,9 @@ test('opens with the verdict and states the seeded KPI totals with their YoY pac
   // January-only fixture: Entrate 2000, Spese 780, Risparmio 1220 — the transfer row (+150)
   // must be inside none of them. `.first()`: the income repeats in its category row.
   const periodo = page.getByRole('region', { name: 'Periodo', exact: true });
-  await expect(periodo.getByText(euro('2000')).first()).toBeVisible();
+  await expect(periodo.getByText(euro('2.000')).first()).toBeVisible();
   await expect(periodo.getByText(euro('780'))).toBeVisible();
-  await expect(periodo.getByText(euro('1220'))).toBeVisible();
+  await expect(periodo.getByText(euro('1.220'))).toBeVisible();
   await expect(periodo.getByText('61,0%')).toBeVisible();
 
   // Pacing from comparisonDeltas: spese (780−900)/900, entrate (2000−1900)/1900 — the Comma

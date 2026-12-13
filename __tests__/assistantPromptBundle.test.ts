@@ -201,7 +201,7 @@ describe('assistant prompt data block', () => {
       // Assert
       expect(content).toContain('--- ENTRATE PER CATEGORIA (esclusi i dividendi, riportati sopra) ---');
       // No thousands separator at four digits: it-IT groups from five up.
-      expect(content).toContain('Stipendio: 3000 € (1 transazione)');
+      expect(content).toContain('Stipendio: 3.000 € (1 transazione)');
     });
 
     it('should date each individual expense and name its subcategory', () => {

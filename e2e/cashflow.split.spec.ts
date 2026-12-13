@@ -20,7 +20,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { expectSplitTabLandsInPlace } from './lazyTabLanding';
 
-/** The euro figures print with a NO-BREAK SPACE before €; four digits are ungrouped. */
+/** The euro figures print with a NO-BREAK SPACE before €; four digits are grouped ("2.500 €") since 2026-12-13. */
 const euro = (amount: string) => new RegExp(`${amount}[\\s ]*€`);
 
 async function openDivisione(page: Page): Promise<void> {
@@ -141,7 +141,7 @@ test.describe('Cashflow › Divisione', () => {
 
     const comune = page.getByRole('region', { name: 'In comune' });
     // The hero stays the spending; the arithmetic sits under it, the «−» being U+2212.
-    await expect(comune.locator('p.font-mono').first()).toHaveText(euro('2500'));
+    await expect(comune.locator('p.font-mono').first()).toHaveText(euro('2\\.500'));
     const rows = comune.getByRole('definition');
     await expect(rows.nth(0)).toHaveText(euro('^−1000'));
     await expect(rows.nth(1)).toHaveText(euro('^1500'));

@@ -119,7 +119,7 @@ export function PortfolioSection({ data, reportScope }: PortfolioSectionProps) {
                 asset.ticker,
                 truncate(asset.name, 24),
                 getAssetClassShort(asset.assetClass),
-                asset.quantity.toLocaleString('it-IT', { maximumFractionDigits: 2 }),
+                asset.quantity.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 }),
                 cachedFormatCurrencyEUR(asset.currentPrice),
                 euro(asset.totalValue),
                 formatPercentageIt(asset.weight, 1),

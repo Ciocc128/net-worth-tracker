@@ -257,7 +257,7 @@ export function MonthlyReturnsHeatmap({ data, className }: MonthlyReturnsHeatmap
   );
 }
 
-const THRESHOLD_FORMAT = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 });
+const THRESHOLD_FORMAT = new Intl.NumberFormat('it-IT', { useGrouping: 'always', maximumFractionDigits: 1 });
 
 /** «<1%», «<2,5%», «≥2,5%» — each step named by its own bound, the last by the one before it. */
 function heatmapStepLabel(index: number): string {

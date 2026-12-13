@@ -68,7 +68,7 @@ describe('buildAccumuloVerdict', () => {
 
   it('draft', () => {
     const verdict = buildAccumuloVerdict({ ...base, plan: plan({ status: 'draft', startMonth: '2026-11' }), draftTotalEur: 38496 });
-    expect(flat(verdict.headline)).toBe('Bozza pronta: 12 rate da 3208 € da novembre.');
+    expect(flat(verdict.headline)).toBe('Bozza pronta: 12 rate da 3.208 € da novembre.');
     expect(narrativeToText(verdict.sentence)).toBe('Attivala per fissare il calendario.');
     expect(verdict.tone).toBe('neutral');
   });
@@ -76,7 +76,7 @@ describe('buildAccumuloVerdict', () => {
   it('active, one executed and one to confirm', () => {
     const p = activePlan([line('a', 1000, 'executed'), line('b', 800), line('c', 700), line('d', 634)]);
     const verdict = buildAccumuloVerdict({ ...base, plan: p, lineStates: { '3:b': 'toConfirm' } });
-    expect(flat(verdict.headline)).toBe('Rata di ottobre: 3134 € in 4 acquisti, 1 registrato e 1 da confermare.');
+    expect(flat(verdict.headline)).toBe('Rata di ottobre: 3.134 € in 4 acquisti, 1 registrato e 1 da confermare.');
     expect(flat(narrativeToText(verdict.sentence))).toMatch(/^Rata 3 di 12, investiti finora .* su .*\.$/);
     expect(verdict.tone).toBe('neutral');
   });
@@ -84,7 +84,7 @@ describe('buildAccumuloVerdict', () => {
   it('active, everything registered closes the month in the positive tone', () => {
     const p = activePlan([line('a', 1000, 'executed'), line('b', 2134, 'executed')]);
     const verdict = buildAccumuloVerdict({ ...base, plan: p });
-    expect(flat(verdict.headline)).toBe('Rata di ottobre: 3134 € in 2 acquisti, tutti registrati.');
+    expect(flat(verdict.headline)).toBe('Rata di ottobre: 3.134 € in 2 acquisti, tutti registrati.');
     expect(verdict.tone).toBe('positive');
   });
 
@@ -172,8 +172,8 @@ describe('selectAccumuloStrip', () => {
     const [rata, investito] = selectAccumuloStrip({ verdictInput: input, trajectory: OUT_OF_BAND, currentIndex: 3 });
 
     expect(rata.label).toBe('Rata di ottobre');
-    expect(flat(formatStripFigure(rata)!.text)).toBe('3134 €');
-    expect(flat(verdict.headline)).toContain('3134 €');
+    expect(flat(formatStripFigure(rata)!.text)).toBe('3.134 €');
+    expect(flat(verdict.headline)).toContain('3.134 €');
     expect(investito.label).toBe('Investito');
     expect(flat(narrativeToText(verdict.sentence))).toContain(`investiti finora ${flat(formatStripFigure(investito)!.text)} su`);
   });

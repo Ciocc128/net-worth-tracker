@@ -361,9 +361,9 @@ describe('buildEmailAiPrompt', () => {
 
     expect(userContent).toContain('--- DA COSA VIENE LA VARIAZIONE DEL PATRIMONIO (calcolato, come il Driver dello Storico) ---');
     const flat = userContent.replace(/\u00a0/g, ' ');
-    expect(flat).toContain('Mercato: −1063 €');
-    expect(flat).toContain('Versamenti al fondo pensione: +2177 €');
-    expect(flat).toContain('Crescita del patrimonio: +5000 €');
+    expect(flat).toContain('Mercato: −1.063 €');
+    expect(flat).toContain('Versamenti al fondo pensione: +2.177 €');
+    expect(flat).toContain('Crescita del patrimonio: +5.000 €');
     expect(userContent).toContain('Il mercato è MISURATO strumento per strumento');
     expect(userContent).not.toContain('EFFETTO MERCATO');
     expect(userContent).not.toContain('Variazione di mercato/valutativa');
@@ -583,7 +583,7 @@ describe('buildEmailAiPrompt', () => {
     expect(userContent).toContain('- XDEM (Azioni › Momentum): 1 acquisto');
     expect(userContent).toContain('- CL2 (Azioni › Market, leva 2×): 1 acquisto');
     expect(userContent).toContain('- MIX (Azioni 60% · Obbligazioni 40%): 1 acquisto');
-    expect(userContent.replace(/\u00a0/g, ' ')).toContain('Totale del periodo: 1878 € investiti in 3 acquisti.');
+    expect(userContent.replace(/\u00a0/g, ' ')).toContain('Totale del periodo: 1.878 € investiti in 3 acquisti.');
   });
 
   it('injects memory only when the preference allows it', () => {
@@ -739,7 +739,7 @@ describe('buildEmailAiPrompt', () => {
       makePreferences(),
       []
     ).userContent.replace(/\u00a0/g, ' ');
-    expect(deficit).toContain("hanno superato le entrate (2014 €) di 482 €: quella parte l'ha coperta il patrimonio");
+    expect(deficit).toContain("hanno superato le entrate (2.014 €) di 482 €: quella parte l'ha coperta il patrimonio");
     expect(deficit).toContain('Risparmi: nessuno nel periodo');
 
     const without = buildEmailAiPrompt(makeMonthlyData({ expensesByRole: null }), makeComparison(), makeBundle(), makePreferences(), []);
@@ -1108,7 +1108,7 @@ describe('generateEmailHtml', () => {
     );
     expect(html).toContain('Marzo è in calo: il mercato ha pesato, le tasse sulle vendite di più');
     // The Driver names the tax as its own part: in the verdict's rest and in the ledger.
-    expect(textOf(html)).toContain('Il resto: −4000 € di tasse stimate sulle vendite.');
+    expect(textOf(html)).toContain('Il resto: −4.000 € di tasse stimate sulle vendite.');
     expect(html).toContain('Hai venduto VWCE per');
     expect(html).toContain('Tasse sulle vendite');
   });
@@ -1166,8 +1166,8 @@ describe('generateEmailHtml', () => {
     );
     expect(html).toContain('Andamento per classe');
     expect(html).toContain('hai comprato soprattutto');
-    expect(html).toContain('acquisti e vendite +3702');
-    expect(html).toContain('altri movimenti −5119');
+    expect(html).toContain('acquisti e vendite +3.702');
+    expect(html).toContain('altri movimenti −5.119');
     // Cash has no market: «0 €», never a green «+0 €».
     expect(textOf(html)).not.toContain('+0 €');
     expect(html).not.toContain('migliore in percentuale');
@@ -1845,7 +1845,7 @@ describe('buildExpenseSplitTile', () => {
     const html = buildExpenseSplitTile(dataWith([member('Ghiandaia', 1200, 1400), member('Nibbio', -100, 100)]));
 
     // Both amounts are the BOOKED ones: Nibbio is +100 today, not the −100 the month ends on.
-    expect(amountCells(html)).toEqual(['+1400 €', '+100 €']);
+    expect(amountCells(html)).toEqual(['+1.400 €', '+100 €']);
     // Where the month takes them is said, not printed as a second figure.
     expect(html).toContain('Con le spese ancora in calendario');
   });
@@ -1877,7 +1877,7 @@ describe('buildExpenseSplitTile', () => {
     // The figures sit in their own mono `<span>`s: read the text, not the markup.
     const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/ /g, ' ');
     const netted = buildExpenseSplitTile(dataWith([member('Ghiandaia', 1400, 1400), member('Nibbio', 100, 100)], 300));
-    expect(plain(netted)).toContain('Spese in comune 1000 €, meno 300 € di entrate in comune: 700 € da dividere.');
+    expect(plain(netted)).toContain('Spese in comune 1.000 €, meno 300 € di entrate in comune: 700 € da dividere.');
 
     const gross = buildExpenseSplitTile(dataWith([member('Ghiandaia', 1400, 1400), member('Nibbio', 100, 100)]));
     expect(plain(gross)).not.toContain('da dividere');

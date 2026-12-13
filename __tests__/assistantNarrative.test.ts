@@ -73,7 +73,7 @@ describe('buildAssistantPeriodVerdict — a closed month', () => {
     expect(verdict.headline).toBe('Luglio è andato bene.');
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      'A fine luglio il patrimonio valeva 312.450 €: +4180 € (+1,36%) su giugno. Hai messo da parte il 31% delle entrate.',
+      'A fine luglio il patrimonio valeva 312.450 €: +4.180 € (+1,36%) su giugno. Hai messo da parte il 31% delle entrate.',
     );
   });
 
@@ -93,7 +93,7 @@ describe('buildAssistantPeriodVerdict — a closed month', () => {
 
     expect(verdict.headline).toBe('Luglio è andato in calo.');
     expect(verdict.tone).toBe('negative');
-    expect(plain(verdict.sentence)).toContain('−7350 € (−2,35%) su giugno');
+    expect(plain(verdict.sentence)).toContain('−7.350 € (−2,35%) su giugno');
     expect(plain(verdict.sentence)).not.toContain('mercato');
   });
 
@@ -114,7 +114,7 @@ describe('buildAssistantPeriodVerdict — a closed month', () => {
       TODAY,
     );
 
-    expect(plain(verdict.sentence)).toBe('A fine luglio il patrimonio valeva 312.450 €: +4180 € (+1,36%) su giugno.');
+    expect(plain(verdict.sentence)).toBe('A fine luglio il patrimonio valeva 312.450 €: +4.180 € (+1,36%) su giugno.');
   });
 
   it('states the value alone when there is no month before to measure against', () => {
@@ -142,7 +142,7 @@ describe('buildAssistantPeriodVerdict — a closed month', () => {
     expect(verdict.headline).toBe('Di luglio conosco solo il cashflow.');
     expect(verdict.tone).toBe('neutral');
     expect(plain(verdict.sentence)).toBe(
-      'Nessuna rilevazione del patrimonio a fine luglio; entrate 3900 €, uscite 2690 €: hai messo da parte il 31%.',
+      'Nessuna rilevazione del patrimonio a fine luglio; entrate 3.900 €, uscite 2.690 €: hai messo da parte il 31%.',
     );
   });
 
@@ -159,7 +159,7 @@ describe('buildAssistantPeriodVerdict — a closed month', () => {
     expect(verdict.headline).toBe('Agosto è ancora in corso.');
     expect(verdict.tone).toBe('neutral');
     expect(plain(verdict.sentence)).toBe(
-      'Nessuna rilevazione di fine mese ancora; finora entrate 3900 €, uscite 2690 €: hai messo da parte il 31%.',
+      'Nessuna rilevazione di fine mese ancora; finora entrate 3.900 €, uscite 2.690 €: hai messo da parte il 31%.',
     );
   });
 
@@ -305,8 +305,8 @@ describe('buildNoContextVerdict', () => {
     expect(verdict.headline).toBe('Agosto sta andando bene.');
     expect(plain(verdict.sentence)).toBe(
       // The year's euro in brackets since 2026-10-11: the Panoramica's sentence, reused as it is.
-      'Il patrimonio vale 312.450,00 €: +3210 € (+1,04%) su luglio, +4,85% da inizio anno (+14.450 €). Hai messo da parte il 31% delle entrate; sul mercato hanno spinto soprattutto le azioni (+2890 €). ' +
-        'Di quel movimento: +2890 € dal mercato e +320 € tra risparmio e altre variazioni.',
+      'Il patrimonio vale 312.450,00 €: +3.210 € (+1,04%) su luglio, +4,85% da inizio anno (+14.450 €). Hai messo da parte il 31% delle entrate; sul mercato hanno spinto soprattutto le azioni (+2.890 €). ' +
+        'Di quel movimento: +2.890 € dal mercato e +320 € tra risparmio e altre variazioni.',
     );
   });
 
@@ -377,7 +377,7 @@ describe('describeNetWorthToday', () => {
   });
 
   it('keeps the singular for one asset', () => {
-    expect(plain(describeNetWorthToday(1200, 1))).toBe('Vale 1200 € a prezzi correnti, 1 asset in portafoglio.');
+    expect(plain(describeNetWorthToday(1200, 1))).toBe('Vale 1.200 € a prezzi correnti, 1 asset in portafoglio.');
   });
 
   it('is absent without a total', () => {
@@ -398,7 +398,7 @@ describe('describeAssistantCashflow', () => {
 
   it('names the spending when there is no income to measure against', () => {
     expect(plain(describeAssistantCashflow({ totalIncome: 0, totalDividends: 0, totalExpenses: -2690, netCashFlow: -2690 }))).toBe(
-      'Nessuna entrata registrata; uscite 2690 €.',
+      'Nessuna entrata registrata; uscite 2.690 €.',
     );
   });
 });

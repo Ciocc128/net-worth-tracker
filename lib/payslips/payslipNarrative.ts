@@ -1,7 +1,7 @@
 /** Every word the payslip checks and the extraction say (messages in Italian; doc/buste-paga/README.md § 6, § 7). */
 import type { CheckId } from '@/types/payslip';
 
-const eurFmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+const eurFmt = new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'currency', currency: 'EUR' });
 export const eur = (n: number) => eurFmt.format(n);
 
 // D-BU13: ONE way to write whole euros. `useGrouping: 'always'` because the it-IT default puts no dot under five digits

@@ -224,7 +224,7 @@ describe('describeGoalCaption', () => {
   });
 
   it('an open goal shows what is assigned and the priority only', () => {
-    expect(plain(describeGoalCaption(FIGLI))).toBe('4000 € assegnati · priorità media');
+    expect(plain(describeGoalCaption(FIGLI))).toBe('4.000 € assegnati · priorità media');
   });
 });
 
@@ -265,7 +265,7 @@ describe('describeGoalStatus', () => {
 
 describe('describeObiettiviFooter', () => {
   it('sums the required pace of the dated goals against what is planned', () => {
-    expect(plain(describeObiettiviFooter(FOUR))).toBe('Per arrivare a ogni scadenza servono 1531 € al mese in tutto; oggi ne versi 1300 €.');
+    expect(plain(describeObiettiviFooter(FOUR))).toBe('Per arrivare a ogni scadenza servono 1.531 € al mese in tutto; oggi ne versi 1.300 €.');
   });
 
   it('says when the plan already covers it, or when nothing is planned', () => {
@@ -314,7 +314,7 @@ function trajectory(overrides: Partial<TrajectoryView>): TrajectoryView {
 
 describe('describeTraiettoria', () => {
   it('late: the value at the deadline, the shortfall and the pace it would take', () => {
-    expect(plain(describeTraiettoria(trajectory({})))).toBe('Con 700 € al mese e il 3,3% l\'anno, a giugno 2029 Casa arriva a 110.400 €, 9600 € sotto il target di 120.000 €: servono 970 € al mese.');
+    expect(plain(describeTraiettoria(trajectory({})))).toBe('Con 700 € al mese e il 3,3% l\'anno, a giugno 2029 Casa arriva a 110.400 €, 9.600 € sotto il target di 120.000 €: servono 970 € al mese.');
   });
 
   it('on track: the surplus at the deadline and the month it is reached', () => {
@@ -460,7 +460,7 @@ describe('describeVersamento', () => {
       { goalId: 'studi', goalName: 'Studi figli', color: '#8B5CF6', add: 192, gap: 33_100, priority: 'bassa' as const },
       { goalId: 'auto', goalName: 'Auto', color: '#F97316', add: 76, gap: 6_500, priority: 'media' as const },
     ];
-    expect(plain(describeVersamento(slices, 1_000))).toBe('Con 1000 € in più, 732 € vanno a Casa, 192 € a Studi figli e 76 € ad Auto.');
+    expect(plain(describeVersamento(slices, 1_000))).toBe('Con 1.000 € in più, 732 € vanno a Casa, 192 € a Studi figli e 76 € ad Auto.');
   });
 
   it('asks for an amount, or says that nothing is left to fill', () => {

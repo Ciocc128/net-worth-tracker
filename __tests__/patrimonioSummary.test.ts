@@ -131,7 +131,7 @@ describe('summarizeCashAccounts', () => {
   });
 
   it('should measure the shares on the money held and call an account in the red a debt', () => {
-    // The owner's accounts with a credit card at −3417,93 € (2026-09-19): the old shares read 138% and −57%.
+    // The owner's accounts with a credit card at −3.417,93 € (2026-09-19): the old shares read 138% and −57%.
     const accounts = [
       makeAsset({ id: 'bnl', name: 'Conto BNL', type: 'cash', assetClass: 'cash', quantity: 8277.95, currentPrice: 1 }),
       makeAsset({ id: 'directa', name: 'Directa', type: 'cash', assetClass: 'cash', quantity: 1125.11, currentPrice: 1 }),
@@ -450,7 +450,7 @@ describe('resolveBondRowFacts — the dates under a bond row', () => {
  * Each cell prints EXACTLY what its tile prints: the G/P through the formatter `RendimentoTile`
  * calls for its KPI (`formatSignedEuro`, with the cents), the Liquidità share as the tile's
  * reading prints it (`describeCashAccounts`). Seen red: `decimals: 2` dropped from the G/P cell
- * (it printed the compact «+1235 €» beside the tile's «+1234,56 €»).
+ * (it printed the compact «+1.235 €» beside the tile's «+1.234,56 €»).
  */
 describe('selectPatrimonioStrip', () => {
   const plain = (text: string) => text.replace(/[  ]/g, ' ');
@@ -533,7 +533,7 @@ describe('describePatrimonioClosedAnswers (the landscape index)', () => {
     next: { date: new Date(2026, 10, 15, 12), amount: 700, principal: 500, interest: 200 },
     payoff: { kind: 'date', months: 121, date: new Date(2036, 10, 15, 12) },
   };
-  /** Five positions of 1000 € on a 5000 € total: the largest three weigh 60,0%. */
+  /** Five positions of 1.000 € on a 5.000 € total: the largest three weigh 60,0%. */
   const INSTRUMENTS = Array.from({ length: 5 }, (_, i) => makeAsset({ id: `a${i}`, ticker: `T${i}` }));
   const input = (overrides: Partial<PatrimonioClosedAnswersInput> = {}): PatrimonioClosedAnswersInput => ({
     trades: { summary: { bought: 2000, sold: 300, net: 1700, count: 2, rows: [] }, ledgerReady: true, loading: false, failed: false },
@@ -555,8 +555,8 @@ describe('describePatrimonioClosedAnswers (the landscape index)', () => {
   it('should answer every row with words and at most one figure, as the tile prints it', () => {
     const answers = describePatrimonioClosedAnswers(input());
     expect(Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, text(answer)]))).toEqual({
-      [PATRIMONIO_SECTION_IDS.movimenti]: 'netto +1700 €',
-      [PATRIMONIO_SECTION_IDS.liquidita]: 'sui conti 8000,00 €',
+      [PATRIMONIO_SECTION_IDS.movimenti]: 'netto +1.700 €',
+      [PATRIMONIO_SECTION_IDS.liquidita]: 'sui conti 8.000,00 €',
       [PATRIMONIO_SECTION_IDS.classi]: 'Immobili 80,0%',
       [PATRIMONIO_SECTION_IDS.rendimento]: 'sul costo +20,0%',
       [PATRIMONIO_SECTION_IDS.mutuo]: null,
@@ -625,7 +625,7 @@ describe('describePatrimonioClosedAnswers (the landscape index)', () => {
 
   it('should print a negative balance with the typographic minus and say nothing without an account', () => {
     const debt = input({ cash: { ...CASH, total: -1234 } });
-    expect(text(describePatrimonioClosedAnswers(debt)[PATRIMONIO_SECTION_IDS.liquidita])).toBe('sui conti −1234,00 €');
+    expect(text(describePatrimonioClosedAnswers(debt)[PATRIMONIO_SECTION_IDS.liquidita])).toBe('sui conti −1.234,00 €');
     const none = input({ cash: { accounts: [], total: 0, shareOfTotal: 0, largest: null } });
     expect(describePatrimonioClosedAnswers(none)[PATRIMONIO_SECTION_IDS.liquidita]).toBeNull();
   });

@@ -105,7 +105,7 @@ test('draws the Flusso by type as a bar of the spending and rows, never a Sankey
   // cell prints the same 1220 € (the legend above is the positive anchor). The caption drops the
   // spending the first sentence prints.
   await expect(flusso.locator('section[aria-label="Risparmio"]')).toBeHidden();
-  await expect(page.getByRole('list', { name: 'Le cifre del verdetto' }).getByRole('button', { name: /^Risparmio/ })).toContainText(/1220\s?€/);
+  await expect(page.getByRole('list', { name: 'Le cifre del verdetto' }).getByRole('button', { name: /^Risparmio/ })).toContainText(/1\.220\s?€/);
   await expect(flusso.getByText('Quote delle spese.', { exact: true })).toBeVisible();
 
   // A row opens the Scheda, like every other entry point.
@@ -165,7 +165,7 @@ test.describe('Flusso by 50/30/20 role at 390', () => {
     await expect(flusso.getByRole('region', { name: 'Desideri' }).getByRole('button', { name: /^Casa, / })).toBeVisible();
     await expect(flusso.getByRole('region', { name: 'Da classificare' }).getByRole('button', { name: /^Alimentari, / })).toBeVisible();
     await expect(flusso.locator('section[aria-label="Risparmi"]')).toBeHidden();
-    await expect(flusso.getByText(/1220[\s ]*€ avanzati nel periodo\./)).toBeHidden();
+    await expect(flusso.getByText(/1\.220[\s ]*€ avanzati nel periodo\./)).toBeHidden();
     // The base is the 2000 € of income the strip prints: the caption names no amount.
     await expect(flusso).toContainText('Quote di quanto è uscito; tacche a 50 e 80');
 

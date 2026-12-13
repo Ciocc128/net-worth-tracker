@@ -151,7 +151,7 @@ describe('describeCosts', () => {
         describeCosts({ stampDutyEnabled: true, stampDutyRate: 0.2, checkingAccountSubCategory: 'Conto Corrente' })
       )
     ).toBe(
-      "Bollo allo 0,2% attivo: entra nel costo annuo del portafoglio; per i conti in Conto Corrente è fisso, 34,20 € l'anno solo oltre 5000 €."
+      "Bollo allo 0,2% attivo: entra nel costo annuo del portafoglio; per i conti in Conto Corrente è fisso, 34,20 € l'anno solo oltre 5.000 €."
     );
   });
 
@@ -159,7 +159,7 @@ describe('describeCosts', () => {
     expect(
       plain(describeCosts({ stampDutyEnabled: true, stampDutyRate: 0.2, checkingAccountSubCategory: '__none__' }))
     ).toBe(
-      'Bollo allo 0,2% attivo: entra nel costo annuo del portafoglio; senza la sottocategoria dei conti correnti, la soglia dei 5000 € e il bollo fisso non si applicano.'
+      'Bollo allo 0,2% attivo: entra nel costo annuo del portafoglio; senza la sottocategoria dei conti correnti, la soglia dei 5.000 € e il bollo fisso non si applicano.'
     );
   });
 
@@ -329,7 +329,7 @@ describe('describeStrategiaTargets (RU8, D-ST4)', () => {
     expect(plain(describeStrategiaTargets({ ...base, source: 'manual' }))).toBe('A mano: 3 classi su 8, totale 100%, senza leva.');
     // 110 / 100 = 1,10×.
     expect(plain(describeStrategiaTargets({ ...base, source: 'manual', total: 110 }))).toBe('A mano: 3 classi su 8, totale 110%, leva 1,10×.');
-    expect(plain(describeStrategiaTargets({ ...base, source: 'manual', cashFixedAmount: 5000 }))).toContain('la liquidità fissa (5000 €) resta fuori');
+    expect(plain(describeStrategiaTargets({ ...base, source: 'manual', cashFixedAmount: 5000 }))).toContain('la liquidità fissa (5.000 €) resta fuori');
   });
 
   it('reads the formula with its inputs, and names the missing age', () => {

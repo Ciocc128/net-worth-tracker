@@ -86,6 +86,7 @@ export function SnapshotSearchDialog({
         { locale: it }
       );
       const amountLabel = new Intl.NumberFormat('it-IT', {
+        useGrouping: 'always',
         style: 'currency',
         currency: 'EUR',
         minimumFractionDigits: 0,

@@ -132,8 +132,8 @@ describe('SD5 — the price warning (RI14)', () => {
     });
 
     const jump = record({ anomalies: [{ assetId: 'a', ticker: 'SWDA', previousPrice: 50, price: 5000, changePct: 9900 }] });
-    expect(describeSnapshotPrices(jump, T).toast).toBe("Snapshot aggiornato. Il prezzo di SWDA è cambiato del +9900% dall'ultimo: controllalo in Patrimonio.");
-    expect(describeSnapshotPrices(jump, T).reading).toBe("Il prezzo di SWDA era cambiato del +9900% dall'aggiornamento precedente.");
+    expect(describeSnapshotPrices(jump, T).toast).toBe("Snapshot aggiornato. Il prezzo di SWDA è cambiato del +9.900% dall'ultimo: controllalo in Patrimonio.");
+    expect(describeSnapshotPrices(jump, T).reading).toBe("Il prezzo di SWDA era cambiato del +9.900% dall'aggiornamento precedente.");
 
     const old = record({ oldest: { assetId: 'x', ticker: 'XYZ', at: '2026-10-12T10:00:00.000Z' } });
     expect(describeSnapshotPrices(old, T).reading).toBe('Il prezzo più vecchio, quello di XYZ, era del 12 ottobre.');

@@ -401,7 +401,7 @@ export function describePlanSpending(input: { expense: number | null; fromCashfl
       : input.fromCashflow
         ? [prose('Spesa '), figure(cachedFormatCurrencyEUR(Math.round(input.expense), true)), prose(" l'anno, dal Cashflow")]
         : [prose('Spesa '), figure(cachedFormatCurrencyEUR(Math.round(input.expense), true)), prose(" l'anno, del piano")];
-  return input.swr === null ? expense : [...expense, prose(', SWR '), figure(`${input.swr.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`)];
+  return input.swr === null ? expense : [...expense, prose(', SWR '), figure(`${input.swr.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`)];
 }
 
 /** «4 flussi, 1 escluso» / «Nessun flusso». */

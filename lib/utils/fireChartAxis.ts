@@ -72,7 +72,7 @@ export function formatAxisEuro(value: number, step: number): string {
   if (abs >= 1_000_000) {
     const mln = step / 1_000_000;
     const decimals = mln >= 1 - EPS ? 0 : Math.abs(mln * 10 - Math.round(mln * 10)) < EPS ? 1 : 2;
-    const text = (value / 1_000_000).toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: decimals });
+    const text = (value / 1_000_000).toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 0, maximumFractionDigits: decimals });
     return `${text} Mln €`;
   }
   if (abs >= 1_000) return `${Math.round(value / 1_000)}k €`;

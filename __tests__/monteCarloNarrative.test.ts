@@ -181,12 +181,12 @@ describe('buildMonteCarloVerdict', () => {
 
 describe('Probabilità', () => {
   it('counts the survivors and dates the average failure', () => {
-    expect(plain(describeProbabilita(makeRun()))).toBe("8421 simulazioni su 10.000 arrivano al 2061 con capitale positivo; le 1579 che falliscono esauriscono il capitale in media nell'anno 24 (2050).");
+    expect(plain(describeProbabilita(makeRun()))).toBe("8.421 simulazioni su 10.000 arrivano al 2061 con capitale positivo; le 1.579 che falliscono esauriscono il capitale in media nell'anno 24 (2050).");
   });
 
   it('says so when nothing fails, and reads one failure in the singular', () => {
     expect(plain(describeProbabilita(makeRun({ failureCount: 0, successCount: 10000, failureAverageYear: null, failureAverageCalendarYear: null })))).toBe('Tutte le 10.000 simulazioni arrivano al 2061 con capitale positivo.');
-    expect(plain(describeProbabilita(makeRun({ failureCount: 1, successCount: 9999, failureAverageYear: 30, failureAverageCalendarYear: 2056 })))).toBe("9999 simulazioni su 10.000 arrivano al 2061 con capitale positivo; l'unica che fallisce esaurisce il capitale nell'anno 30 (2056).");
+    expect(plain(describeProbabilita(makeRun({ failureCount: 1, successCount: 9999, failureAverageYear: 30, failureAverageCalendarYear: 2056 })))).toBe("9.999 simulazioni su 10.000 arrivano al 2061 con capitale positivo; l'unica che fallisce esaurisce il capitale nell'anno 30 (2056).");
   });
 
   it('names the scope in the aside and the legend in the footer, with the step only when a fund enters', () => {
@@ -286,7 +286,7 @@ describe('leverage (T3)', () => {
 
   it('the Probabilità footer splits the failures by cause only when some are leverage ruin', () => {
     const withLeverage = plain(describeProbabilitaFooter(makeRun({ failureCount: 1300, leverageFailureCount: 420 }), INACTIVE_LOCK));
-    expect(withLeverage).toContain('Dei 1300 fallimenti, 420 per rovina da leva (una perdita annua oltre il capitale), 880 per prelievi.');
+    expect(withLeverage).toContain('Dei 1.300 fallimenti, 420 per rovina da leva (una perdita annua oltre il capitale), 880 per prelievi.');
     expect(plain(describeProbabilitaFooter(makeRun(), INACTIVE_LOCK))).not.toContain('rovina da leva');
   });
 
@@ -335,7 +335,7 @@ describe('the verdict’s sustainable-spending sentence', () => {
     plain(buildMonteCarloVerdict({ runnable: true, run: makeRun(), scenarios: null, lock: INACTIVE_LOCK, sustainable: { base90, capital: 1_000_000, typedWithdrawal } }).sentence);
 
   it('a typed withdrawal at or under W90: the plan could withdraw up to it', () => {
-    expect(verdictWith(cell(43_300), 30_000)).toContain("Per restare al 90% potresti prelevare fino a 43.300 € l'anno di oggi (3608 € al mese), il 4,3% del capitale.");
+    expect(verdictWith(cell(43_300), 30_000)).toContain("Per restare al 90% potresti prelevare fino a 43.300 € l'anno di oggi (3.608 € al mese), il 4,3% del capitale.");
     expect(verdictWith(cell(43_300), 43_300)).toContain('Per restare al 90%');
   });
   it('a typed withdrawal over W90: it should come down to it', () => {
@@ -383,7 +383,7 @@ describe('the Spesa sostenibile tile’s words', () => {
   it('the cells and the hero aside', () => {
     expect(describeSpesaCell(cell(43_300)).replace(/\u00a0/g, ' ')).toBe('43.300 €');
     expect(describeSpesaCell(cell(null))).toBe('nessun prelievo');
-    expect(describeSpesaHeroAside(cell(43_300))?.replace(/\u00a0/g, ' ')).toBe('3608 € al mese · 4,3% del capitale');
+    expect(describeSpesaHeroAside(cell(43_300))?.replace(/\u00a0/g, ' ')).toBe('3.608 € al mese · 4,3% del capitale');
     expect(describeSpesaHeroAside(cell(null))).toBeNull();
   });
 });

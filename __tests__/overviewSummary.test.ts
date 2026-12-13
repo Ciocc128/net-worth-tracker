@@ -5,7 +5,7 @@
  * The Firebase chain behind chartService's formatter is mocked away as in overviewNarrative.test.ts.
  *
  * Falsified on 2026-10-11, one at a time: the identity went red with «Questo mese» without
- * `decimals` («+3000 €» against the sentence's «+3000,00 €») and with the savings rate passed
+ * `decimals` («+3.000 €» against the sentence's «+3.000,00 €») and with the savings rate passed
  * unrounded (−12,5 → «−13%» from `Intl`, «−12%» in the sentence); `verdictNamesMarket` went red on
  * the net-loss sale with the body replaced by `input.marketEffect !== null` — the comparison with
  * the regex pins the definition, the hard-coded booleans per case carry the proof; the asides went
@@ -16,7 +16,7 @@
  * branch dropped → the answers and the category tests red; «quasi tutto» decided on the raw value
  * → red; `formatPercentageIt(share)` with Intl's hyphen → the negative share red; Costi answered
  * without TER or stamp duty → the null test red; the projection without the calendar's rows → the
- * answers and the projection tests red; Costi answering with the strip's «+3000,00 €» → the
+ * answers and the projection tests red; Costi answering with the strip's «+3.000,00 €» → the
  * Lifted-Figure test red.
  */
 
@@ -145,7 +145,7 @@ describe('selectOverviewStrip', () => {
 
   it('prints every cell EXACTLY as the verdict prints it (two decimals for the euro and the percentage, the rate whole)', () => {
     const sentence = plain(narrativeToText(buildOverviewVerdict(verdictInput(overview)).sentence));
-    expect(cellText(strip[0])).toBe('+3000 €');
+    expect(cellText(strip[0])).toBe('+3.000 €');
     expect(cellText(strip[1])).toBe('+15,00%');
     // 4000 − 1650 lived = 2350 → 58,75% → «59%» in both.
     expect(cellText(strip[2])).toBe('59%');
@@ -168,12 +168,12 @@ describe('selectOverviewStrip', () => {
   });
 
   it('prints the euros, not a percentage, when the lived rate is past −100%', () => {
-    // income 100 lived, expenses 2100 → −2000%: the sentence says the euros, so does the cell.
+    // income 100 lived, expenses 2100 → −2.000%: the sentence says the euros, so does the cell.
     const overspent = makeOverview({
       expenseStats: { ...STATS, currentMonth: { income: 100, expenses: 2100, net: -2000, expensesScheduled: 0, incomeScheduled: 0 } },
     });
     const cell = selectOverviewStrip(overspent)[2];
-    expect(cellText(cell)).toBe('−2000 €');
+    expect(cellText(cell)).toBe('−2.000 €');
     expect(cellText(cell)).not.toContain('%');
   });
 
@@ -297,7 +297,7 @@ describe('the Cashflow tile\'s ratios (the whole month)', () => {
 });
 
 describe('describeOverviewClosedAnswers (the landscape index)', () => {
-  /** Day 15 of 30: the Cashflow projection is (2000 − 350) / 15 × 30 + 350 = 3650 €. */
+  /** Day 15 of 30: the Cashflow projection is (2000 − 350) / 15 × 30 + 350 = 3.650 €. */
   const CALENDAR = { dayOfMonth: 15, daysInMonth: 30 };
   const text = (answer: Narrative | null) => (answer === null ? null : plain(narrativeToText(answer)).trim());
   /** The fixture with a top asset whose weight is not Composizione's first share. */
@@ -307,7 +307,7 @@ describe('describeOverviewClosedAnswers (the landscape index)', () => {
     const answers = describeOverviewClosedAnswers(overview(), CALENDAR);
     expect(Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, text(answer)]))).toEqual({
       [OVERVIEW_SECTION_IDS.sintesi]: 'liquidabile 78,9%',
-      [OVERVIEW_SECTION_IDS.cashflow]: 'a fine mese ~3650 €',
+      [OVERVIEW_SECTION_IDS.cashflow]: 'a fine mese ~3.650 €',
       [OVERVIEW_SECTION_IDS.composizione]: 'Azioni 68,4%',
       [OVERVIEW_SECTION_IDS.costi]: 'costo annuo 680 €',
       [OVERVIEW_SECTION_IDS.obiettivo]: 'Casa 40%',

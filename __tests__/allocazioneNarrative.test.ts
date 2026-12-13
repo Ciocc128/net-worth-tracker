@@ -120,7 +120,7 @@ describe('buildAllocazioneVerdict', () => {
     expect(verdict.headline).toBe('Allineato al 97%.');
     expect(verdict.tone).toBe('warning');
     expect(plain(verdict.sentence)).toBe(
-      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. Con 1000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
+      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
     );
   });
 
@@ -129,7 +129,7 @@ describe('buildAllocazioneVerdict', () => {
       verdictInput({ pac: { monthTotalEur: 3134, instrumentCount: 4, monthLabel: 'ottobre', allClosed: false } }),
     );
     expect(plain(verdict.sentence)).toBe(
-      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. Il piano di accumulo compra questo mese 3134 € in 4 strumenti.',
+      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. Il piano di accumulo compra questo mese 3.134 € in 4 strumenti.',
     );
   });
 
@@ -161,7 +161,7 @@ describe('buildAllocazioneVerdict', () => {
     const verdict = buildAllocazioneVerdict(verdictInput({ isBalanced: true, offTarget: [], score: 99 }));
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      'Tutte le classi sono entro la soglia del ±2%. Con 1000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
+      'Tutte le classi sono entro la soglia del ±2%. Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
     );
   });
 
@@ -361,7 +361,7 @@ describe('describePlan', () => {
       resultingLeverageRatio: null,
     };
     expect(plain(describePlan(view, band))).toBe(
-      'Per rientrare nella soglia: quattro operazioni, vendi 5000 € e compra 5000 € in totale; la maggiore: vendi 3000 € di azioni.',
+      'Per rientrare nella soglia: quattro operazioni, vendi 5.000 € e compra 5.000 € in totale; la maggiore: vendi 3.000 € di azioni.',
     );
   });
 
@@ -412,7 +412,7 @@ describe('describePlan', () => {
       amount: i === 0 ? -1000 : i % 2 === 0 ? -100 : 100,
     }));
     expect(plain(describePlan({ mode: 'rebalance', moves: [], trades, resultingLeverageRatio: null }, band))).toBe(
-      'Per rientrare nella soglia: 10 operazioni; la maggiore: vendi 1000 € di T0.',
+      'Per rientrare nella soglia: 10 operazioni; la maggiore: vendi 1.000 € di T0.',
     );
   });
 
@@ -424,7 +424,7 @@ describe('describePlan', () => {
       resultingLeverageRatio: null,
     };
     expect(plain(describePlan(view, band))).toBe(
-      'Per rientrare nella soglia: vendi 8085 € di azioni e compra 8085 € di obbligazioni, due operazioni a saldo zero.',
+      'Per rientrare nella soglia: vendi 8.085 € di azioni e compra 8.085 € di obbligazioni, due operazioni a saldo zero.',
     );
   });
 
@@ -440,7 +440,7 @@ describe('describePlan', () => {
       resultingLeverageRatio: null,
     };
     expect(plain(describePlan(view, band))).toBe(
-      'Per rientrare nella soglia: vendi i 2000 € negoziabili di obbligazioni (il gap è 8000 €), le criptovalute sono sopra target ma tutte non negoziabili, e compra 11.000 € di azioni, due operazioni.',
+      'Per rientrare nella soglia: vendi i 2.000 € negoziabili di obbligazioni (il gap è 8.000 €), le criptovalute sono sopra target ma tutte non negoziabili, e compra 11.000 € di azioni, due operazioni.',
     );
   });
 
@@ -464,7 +464,7 @@ describe('describePlan', () => {
       resultingLeverageRatio: 1.45,
     };
     expect(plain(describePlan(view, band))).toBe(
-      'Per rientrare nella soglia: vendi 3000 € di 3USL e compra 3000 € di IWDA; la leva risultante è 1,45×.',
+      'Per rientrare nella soglia: vendi 3.000 € di 3USL e compra 3.000 € di IWDA; la leva risultante è 1,45×.',
     );
   });
 
@@ -480,7 +480,7 @@ describe('describePlan', () => {
       overTarget: ['Azioni'],
     };
     expect(plain(describePlan(view, band))).toBe(
-      'Con 1000 € in più: 940 € in obbligazioni e 60 € in liquidità, senza vendere nulla; le azioni non ne prendono.',
+      'Con 1.000 € in più: 940 € in obbligazioni e 60 € in liquidità, senza vendere nulla; le azioni non ne prendono.',
     );
   });
 
@@ -503,7 +503,7 @@ describe('describePlan', () => {
       exceedsPortfolio: false,
       overTarget: ['Azioni'],
     };
-    expect(plain(describePlan(single, band))).toBe('Per prelevare 1000 €: tutto dalle azioni, che sono sopra target.');
+    expect(plain(describePlan(single, band))).toBe('Per prelevare 1.000 €: tutto dalle azioni, che sono sopra target.');
 
     const split: PlanView = {
       ...single,
@@ -514,11 +514,11 @@ describe('describePlan', () => {
       ],
     };
     expect(plain(describePlan(split, band))).toBe(
-      'Per prelevare 5000 €: 4200 € dalle azioni e 800 € dalle materie prime, partendo da ciò che è sopra target.',
+      'Per prelevare 5.000 €: 4.200 € dalle azioni e 800 € dalle materie prime, partendo da ciò che è sopra target.',
     );
   });
 
-  it('names the GROSS it sells when the request is a net — «prelevare 1000 €» means 1000 in hand', () => {
+  it('names the GROSS it sells when the request is a net — «prelevare 1.000 €» means 1000 in hand', () => {
     const view: PlanView = {
       mode: 'withdraw',
       amount: 1000,
@@ -537,7 +537,7 @@ describe('describePlan', () => {
     // must find the figure printed. And the net is already its subject, so the tax clause says only
     // what the broker keeps — never the net twice in one sentence.
     expect(plain(describePlan(view, band, { gross: 1087, tax: 87, net: 1000, unknownReason: null }))).toBe(
-      'Per prelevare 1000 € netti vendi 1087 €: 837 € dalle azioni e 250 € dalle materie prime, partendo da ciò che è sopra target; la ritenuta stimata è 87 €.',
+      'Per prelevare 1.000 € netti vendi 1.087 €: 837 € dalle azioni e 250 € dalle materie prime, partendo da ciò che è sopra target; la ritenuta stimata è 87 €.',
     );
   });
 
@@ -550,13 +550,13 @@ describe('describePlan', () => {
       mode: 'withdraw', amount: 1000, grossAmount: 1087, grossedUp: true, nodes: [], trades,
       tradableTotal: 100000, exceedsPortfolio: false, overTarget: [],
     };
-    // The grossed head already carries the verb: «netti vendi 1087 €: vendi 760 €…» would say it twice.
+    // The grossed head already carries the verb: «netti vendi 1.087 €: vendi 760 €…» would say it twice.
     expect(plain(describePlan(view, band, { gross: 1087, tax: 87, net: 1000, unknownReason: null }))).toBe(
-      'Per prelevare 1000 € netti vendi 1087 €: 760 € di CL2 e 327 € di NTSG; la ritenuta stimata è 87 €.',
+      'Per prelevare 1.000 € netti vendi 1.087 €: 760 € di CL2 e 327 € di NTSG; la ritenuta stimata è 87 €.',
     );
     // Not estimable: no net is promised, the verb comes back and no tax clause is printed.
     expect(plain(describePlan({ ...view, grossAmount: 1000, grossedUp: false }, band, { gross: 1000, tax: null, net: null, unknownReason: 'cost-basis' }))).toBe(
-      'Per prelevare 1000 €: vendi 760 € di CL2 e 327 € di NTSG.',
+      'Per prelevare 1.000 €: vendi 760 € di CL2 e 327 € di NTSG.',
     );
   });
 
@@ -573,7 +573,7 @@ describe('describePlan', () => {
       overTarget: [],
     };
     expect(plain(describePlan(view, band, { gross: 1050, tax: 84, net: 966, unknownReason: null }))).toBe(
-      'Per prelevare 1000 € netti servirebbe vendere più dei 1050 € negoziabili: il piano liquida tutto; incassi 966 € netti, dopo circa 84 € di ritenuta.',
+      'Per prelevare 1.000 € netti servirebbe vendere più dei 1.050 € negoziabili: il piano liquida tutto; incassi 966 € netti, dopo circa 84 € di ritenuta.',
     );
   });
 
@@ -616,7 +616,7 @@ describe('describePlan', () => {
 
     it('names the net and the withholding after the plan, inside the full stop', () => {
       expect(plain(describePlan(sells, band, { gross: 8085, tax: 997, net: 7088, unknownReason: null }))).toBe(
-        'Per rientrare nella soglia: vendi 8085 € di azioni, una sola operazione; incassi 7088 € netti, dopo circa 997 € di ritenuta.',
+        'Per rientrare nella soglia: vendi 8.085 € di azioni, una sola operazione; incassi 7.088 € netti, dopo circa 997 € di ritenuta.',
       );
     });
 
@@ -628,7 +628,7 @@ describe('describePlan', () => {
 
     it('drops the clause when the tax cannot be estimated, and never softens it', () => {
       const unknown = plain(describePlan(sells, band, { gross: 8085, tax: null, net: null, unknownReason: 'rate' }));
-      expect(unknown).toBe('Per rientrare nella soglia: vendi 8085 € di azioni, una sola operazione.');
+      expect(unknown).toBe('Per rientrare nella soglia: vendi 8.085 € di azioni, una sola operazione.');
       expect(unknown).not.toContain('ritenuta');
     });
 
@@ -650,14 +650,14 @@ describe('describeClasses', () => {
 
   it('names the largest euro gap and the classes in line', () => {
     expect(plain(describeClasses(ALL_GAPS, band))).toBe(
-      'Il gap più grande in euro è Azioni, 8085 € sopra il target; Liquidità, Materie Prime e Criptovalute sono in linea.',
+      'Il gap più grande in euro è Azioni, 8.085 € sopra il target; Liquidità, Materie Prime e Criptovalute sono in linea.',
     );
   });
 
   it('reads a class under target, and a single in-line class', () => {
     const under = [BONDS_UNDER, gap({ differencePp: 1.2, differenceValue: 2900 , action: 'OK' }), CASH_OK];
     expect(plain(describeClasses(under, band))).toBe(
-      'Il gap più grande in euro è Obbligazioni, 8085 € sotto il target; Azioni e Liquidità sono in linea.',
+      'Il gap più grande in euro è Obbligazioni, 8.085 € sotto il target; Azioni e Liquidità sono in linea.',
     );
   });
 
@@ -841,7 +841,7 @@ describe('describeNegativeClassNote', () => {
   it('names the figure and the cause by class', () => {
     // Four-digit amounts print ungrouped in it-IT (AGENTS.md § Italian Localization); Intl's no-break space read as a space.
     const spaced = (note: string) => note.replace(/[  ]/g, ' ');
-    expect(spaced(describeNegativeClassNote('cash', -3000))).toBe('−3000 €: i prestiti superano i conti');
+    expect(spaced(describeNegativeClassNote('cash', -3000))).toBe('−3.000 €: i prestiti superano i conti');
     expect(spaced(describeNegativeClassNote('realestate', -12500.4))).toBe('−12.500 €: i mutui superano gli immobili');
     expect(spaced(describeNegativeClassNote('equity', -10))).toBe('−10 €: i debiti superano gli asset della classe');
   });
@@ -863,13 +863,13 @@ describe('describePacOverlap', () => {
   const pac = { monthTotalEur: 4207, instrumentCount: 7, monthLabel: 'ottobre', allClosed: false };
 
   it('says what the plan buys this month and that this plan does not count it', () => {
-    expect(plain(describePacOverlap(pac))).toBe('Il piano di accumulo compra questo mese 4207 € in 7 strumenti; gli ordini non ne tengono conto.');
-    expect(plain(describePacOverlap({ ...pac, instrumentCount: 1 }))).toBe('Il piano di accumulo compra questo mese 4207 € in 1 strumento; gli ordini non ne tengono conto.');
+    expect(plain(describePacOverlap(pac))).toBe('Il piano di accumulo compra questo mese 4.207 € in 7 strumenti; gli ordini non ne tengono conto.');
+    expect(plain(describePacOverlap({ ...pac, instrumentCount: 1 }))).toBe('Il piano di accumulo compra questo mese 4.207 € in 1 strumento; gli ordini non ne tengono conto.');
   });
 
   it('names the instrument the plan buys in place of one this Piano proposes', () => {
     expect(plain(describePacOverlap(pac, [{ replaced: 'DBMFE', buying: 'MFEH' }]))).toBe(
-      'Il piano di accumulo compra questo mese 4207 € in 7 strumenti; gli ordini non ne tengono conto. Il piano di accumulo compra MFEH al posto di DBMFE.',
+      'Il piano di accumulo compra questo mese 4.207 € in 7 strumenti; gli ordini non ne tengono conto. Il piano di accumulo compra MFEH al posto di DBMFE.',
     );
     expect(plain(describePacOverlap(pac, [{ replaced: 'DBMFE', buying: 'MFEH' }, { replaced: 'AAA', buying: 'BBB' }]))).toContain('compra MFEH al posto di DBMFE e BBB al posto di AAA.');
   });
@@ -888,7 +888,7 @@ describe('buildAllocazioneVerdict — the cut (a full stop, at 1440 too)', () =>
   it('closes the first sentence on a full stop, at 1440 too, and names the rest', () => {
     const { lead, rest, restLabel } = splitVerdict(buildAllocazioneVerdict(verdictInput()));
     expect(plain(lead)).toBe('Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno.');
-    expect(plain(rest)).toBe(' Con 1000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.');
+    expect(plain(rest)).toBe(' Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.');
     expect(restLabel).toBe('dove vanno i prossimi soldi');
   });
 
@@ -896,7 +896,7 @@ describe('buildAllocazioneVerdict — the cut (a full stop, at 1440 too)', () =>
     expect(buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.3, target: 1.5 }, nextMoney: null })).restLabel).toBe('la leva');
     expect(buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.3, target: 1.5 } })).restLabel).toBe('la leva e i prossimi soldi');
     expect(plain(splitVerdict(buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.3, target: 1.5 } }))).rest)).toBe(
-      ' La leva è 1,30× contro un target di 1,50×. Con 1000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
+      ' La leva è 1,30× contro un target di 1,50×. Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
     );
   });
 
@@ -914,7 +914,7 @@ describe('buildAllocazioneVerdict — the cut (a full stop, at 1440 too)', () =>
     expect(verdict.leadLength).toBeDefined();
     expect(verdict.sentence.filter((segment) => segment.binding).map((segment) => segment.text).join('')).toContain('non è raggiungibile');
     expect(splitVerdict(verdict).rest).toEqual([]);
-    expect(plain(splitVerdict(verdict).lead)).toContain('Con 1000 € in più compreresti');
+    expect(plain(splitVerdict(verdict).lead)).toContain('Con 1.000 € in più compreresti');
   });
 });
 

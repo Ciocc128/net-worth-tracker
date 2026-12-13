@@ -592,5 +592,5 @@ function formatSignedPct(value: number): string {
 
 /** Compact quantity display (up to 8 decimals for crypto, trailing zeros trimmed). */
 function formatQty(value: number): string {
-  return value.toLocaleString('it-IT', { maximumFractionDigits: 8 });
+  return value.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 8 });
 }

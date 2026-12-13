@@ -130,7 +130,7 @@ describe('buildOverviewVerdict — headline and tone', () => {
   });
 
   it('should name the tax on the sale in the headline when the market gained and the tax explains the drop', () => {
-    // The real account, settembre 2026: −4155,63 € with the market at +153 € and 4.089 € withheld
+    // The real account, settembre 2026: −4.155,63 € with the market at +153 € and 4.089 € withheld
     // by the broker — «nonostante il mercato» stopped one step short of the cause (owner, 2026-09-13).
     const verdict = buildOverviewVerdict({
       ...SEPTEMBER,
@@ -144,18 +144,18 @@ describe('buildOverviewVerdict — headline and tone', () => {
     // The sale comes right after the variation and carries the month without the tax, and the
     // pension band reads as a subject, not as its database key.
     expect(plain(verdict.sentence)).toBe(
-      'Il patrimonio vale 412.380,52 €: −4156 € (−1,40%) su agosto, +8,29% da inizio anno (+31.560 €). ' +
-        'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4089 € di tasse: ' +
+      'Il patrimonio vale 412.380,52 €: −4.156 € (−1,40%) su agosto, +8,29% da inizio anno (+31.560 €). ' +
+        'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4.089 € di tasse: ' +
         'senza, il mese avrebbe fatto −67 € (+153 € dal mercato e −220 € tra risparmio e altre variazioni). ' +
         'Hai messo da parte il 40% delle entrate; sul mercato hanno spinto soprattutto i fondi pensione (+256 €).',
     );
   });
 
-  // The real account, settembre 2026 on the 19th: +124,32 € (+0,04%) with 4088,86 € withheld on a
+  // The real account, settembre 2026 on the 19th: +124,32 € (+0,04%) with 4.088,86 € withheld on a
   // VWCE sale and six instruments bought. The market counts the month's traded quotes too
-  // (+1480,59 held + 537,88 traded), the savings are the ones already made (4662,73 − 2568,11), and
-  // 1296,75 € of expenses are still in the calendar. The headline read «Settembre sta andando
-  // bene», the split «+2733 € dai tuoi movimenti» (owner, 2026-09-19).
+  // (+1.480,59 held + 537,88 traded), the savings are the ones already made (4.662,73 − 2.568,11), and
+  // 1.296,75 € of expenses are still in the calendar. The headline read «Settembre sta andando
+  // bene», the split «+2.733 € dai tuoi movimenti» (owner, 2026-09-19).
   const SEPTEMBER_FLAT: OverviewVerdictInput = {
     month: 9,
     totalValue: 297209.77,
@@ -182,10 +182,10 @@ describe('buildOverviewVerdict — headline and tone', () => {
     expect(verdict.tone).toBe('warning');
     expect(plain(verdict.sentence)).toBe(
       'Il patrimonio vale 297.209,77 €: +124 € (+0,04%) su agosto, +13,47% da inizio anno (+35.289 €), nuovo massimo storico. ' +
-        'Hai venduto VWCE per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4089 € di tasse: ' +
-        'senza, il mese avrebbe fatto +4213 € (+2018 € dal mercato e +2095 € risparmiati). ' +
+        'Hai venduto VWCE per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4.089 € di tasse: ' +
+        'senza, il mese avrebbe fatto +4.213 € (+2.018 € dal mercato e +2.095 € risparmiati). ' +
         'Nello stesso mese hai comprato 6 strumenti per 34.305 €. ' +
-        'Hai messo da parte il 45% delle entrate finora (altri 1297 € di spese in calendario); ' +
+        'Hai messo da parte il 45% delle entrate finora (altri 1.297 € di spese in calendario); ' +
         'sul mercato hanno spinto soprattutto le criptovalute (+726 €).',
     );
   });
@@ -201,7 +201,7 @@ describe('buildOverviewVerdict — headline and tone', () => {
     expect(verdict.headline).toBe('Settembre sta andando bene.');
     expect(verdict.tone).toBe('positive');
     // The sale keeps its place at the end, still with the month without the tax.
-    expect(plain(verdict.sentence)).toMatch(/\(\+726 €\)\. Hai venduto VWCE .* senza, il mese avrebbe fatto \+8189 €/);
+    expect(plain(verdict.sentence)).toMatch(/\(\+726 €\)\. Hai venduto VWCE .* senza, il mese avrebbe fatto \+8.189 €/);
   });
 
   it('should keep «nonostante il mercato» when the market gained and the tax is a minority of the drop', () => {
@@ -214,7 +214,7 @@ describe('buildOverviewVerdict — headline and tone', () => {
     expect(verdict.headline).toBe('Settembre è in calo, nonostante il mercato.');
     expect(verdict.tone).toBe('warning');
     // The taxed sale carries the split in three parts; the two-part one would mix the tax back in.
-    expect(plain(verdict.sentence)).toContain('senza, il mese avrebbe fatto −7911 € (+900 € dal mercato e −8811 € tra risparmio e altre variazioni).');
+    expect(plain(verdict.sentence)).toContain('senza, il mese avrebbe fatto −7.911 € (+900 € dal mercato e −8.811 € tra risparmio e altre variazioni).');
     expect(plain(verdict.sentence)).not.toContain('Di quel movimento');
   });
 
@@ -248,9 +248,9 @@ describe('buildOverviewVerdict — sentence', () => {
   it('should state value, monthly and yearly change, the record, savings and the market driver', () => {
     const text = plain(buildOverviewVerdict(AUGUST).sentence);
     expect(text).toBe(
-      'Il patrimonio vale 412.380,52 €: +4120 € (+1,01%) su luglio, +8,29% da inizio anno (+31.560 €), nuovo massimo storico. ' +
-        'Hai messo da parte il 40% delle entrate; sul mercato hanno spinto soprattutto le azioni (+3480 €). ' +
-        'Di quel movimento: +3980 € dal mercato e +140 € tra risparmio e altre variazioni.',
+      'Il patrimonio vale 412.380,52 €: +4.120 € (+1,01%) su luglio, +8,29% da inizio anno (+31.560 €), nuovo massimo storico. ' +
+        'Hai messo da parte il 40% delle entrate; sul mercato hanno spinto soprattutto le azioni (+3.480 €). ' +
+        'Di quel movimento: +3.980 € dal mercato e +140 € tra risparmio e altre variazioni.',
     );
   });
 
@@ -272,11 +272,11 @@ describe('buildOverviewVerdict — sentence', () => {
         },
       }).sentence,
     );
-    // −4937,74 + 4088,86 = −848,88 = −1078,73 (market) + 229,85 (own flows net of the tax).
+    // −4.937,74 + 4.088,86 = −848,88 = −1.078,73 (market) + 229,85 (own flows net of the tax).
     expect(text).toContain(
       'sul mercato hanno pesato soprattutto le azioni (−816 €). ' +
-        'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4089 € di tasse: ' +
-        'senza, il mese avrebbe fatto −849 € (−1079 € dal mercato e +230 € tra risparmio e altre variazioni).',
+        'Hai venduto Vanguard FTSE All-World per 39.052 € con una plusvalenza di 15.726 € e pagato circa 4.089 € di tasse: ' +
+        'senza, il mese avrebbe fatto −849 € (−1.079 € dal mercato e +230 € tra risparmio e altre variazioni).',
     );
     expect(text).not.toContain('Di quel movimento');
     // A payload computed before `purchases` existed says nothing about purchases.
@@ -298,14 +298,14 @@ describe('buildOverviewVerdict — sentence', () => {
       }).sentence,
     );
     expect(text).toContain(
-      'Di quel movimento: +3980 € dal mercato e +140 € tra risparmio e altre variazioni. ' +
-        'Hai venduto A per 1000 € con una minusvalenza di 200 €, senza tasse.',
+      'Di quel movimento: +3.980 € dal mercato e +140 € tra risparmio e altre variazioni. ' +
+        'Hai venduto A per 1.000 € con una minusvalenza di 200 €, senza tasse.',
     );
   });
 
   it('should mark figures as mono with their sign so the UI can colour them', () => {
     const segments = buildOverviewVerdict(AUGUST).sentence;
-    const monthly = segments.find((s) => s.text.startsWith('+4120'));
+    const monthly = segments.find((s) => s.text.startsWith('+4.120'));
     expect(monthly).toMatchObject({ mono: true, sign: 'positive' });
     const value = segments.find((s) => s.text.startsWith('412.380,52'));
     expect(value).toMatchObject({ mono: true });
@@ -321,8 +321,8 @@ describe('buildOverviewVerdict — sentence', () => {
         topMover: { assetClass: 'crypto', delta: -2400 },
       }).sentence,
     );
-    expect(text).toContain('−2100 € (−0,50%) su luglio');
-    expect(text).toContain('sul mercato hanno pesato soprattutto le criptovalute (−2400 €)');
+    expect(text).toContain('−2.100 € (−0,50%) su luglio');
+    expect(text).toContain('sul mercato hanno pesato soprattutto le criptovalute (−2.400 €)');
   });
 
   it('should conjugate singular classes', () => {
@@ -343,14 +343,14 @@ describe('buildOverviewVerdict — sentence', () => {
       }).sentence,
     );
     expect(text).toBe(
-      'Il patrimonio vale 412.380,52 €: +4120 € (+1,01%) su dicembre, +8,29% da inizio anno (+31.560 €). ' +
+      'Il patrimonio vale 412.380,52 €: +4.120 € (+1,01%) su dicembre, +8,29% da inizio anno (+31.560 €). ' +
         'Hai messo da parte il 40% delle entrate.',
     );
   });
 
   it('should capitalise the driver when there is no savings clause before it', () => {
     const text = plain(buildOverviewVerdict({ ...AUGUST, savingsRate: null }).sentence);
-    expect(text).toContain('. Sul mercato hanno spinto soprattutto le azioni (+3480 €).');
+    expect(text).toContain('. Sul mercato hanno spinto soprattutto le azioni (+3.480 €).');
   });
 
   it('should give every asset class and the pension band a subject, so no key ever reaches the sentence', () => {
@@ -379,24 +379,24 @@ describe('buildOverviewVerdict — the month split and the savings already made'
   };
 
   it('should split the month into market, savings and the other changes, exactly', () => {
-    // 4120,18 = 3980 (market) + 1180 (saved) − 1039,82 (other).
+    // 4.120,18 = 3980 (market) + 1180 (saved) − 1.039,82 (other).
     const text = plain(buildOverviewVerdict(WITH_CASHFLOW).sentence);
     expect(text).toContain('Hai messo da parte il 28% delle entrate finora; sul mercato');
-    expect(text).toContain('Di quel movimento: +3980 € dal mercato, +1180 € risparmiati, −1040 € di altre variazioni.');
+    expect(text).toContain('Di quel movimento: +3.980 € dal mercato, +1.180 € risparmiati, −1.040 € di altre variazioni.');
   });
 
   it("should name the month's pension contributions instead of «altre variazioni»", () => {
-    // 4120,18 = 3980 + 1180 − 1039,82 of which −1039,82 is nothing the flows explain; with 1000 €
-    // paid into the fund the rest is −2040 € (owner, 2026-10-14: the contributions are named).
+    // 4.120,18 = 3980 + 1180 − 1.039,82 of which −1.039,82 is nothing the flows explain; with 1.000 €
+    // paid into the fund the rest is −2.040 € (owner, 2026-10-14: the contributions are named).
     const withFlows = { ...WITH_CASHFLOW, monthFlows: { pensionPaidIn: 1000, debts: [] } };
     expect(plain(buildOverviewVerdict(withFlows).sentence)).toContain(
-      'Di quel movimento: +3980 € dal mercato, +1180 € risparmiati, +1000 € versati nel fondo pensione, −2040 € di altre variazioni.',
+      'Di quel movimento: +3.980 € dal mercato, +1.180 € risparmiati, +1.000 € versati nel fondo pensione, −2.040 € di altre variazioni.',
     );
   });
 
   it('should drop the other changes under 1 €, and say «spesi oltre le entrate» for negative savings', () => {
     const exact = { ...WITH_CASHFLOW, cashflow: { ...WITH_CASHFLOW.cashflow!, savings: 140.5 } };
-    expect(plain(buildOverviewVerdict(exact).sentence)).toContain('Di quel movimento: +3980 € dal mercato e +141 € risparmiati.');
+    expect(plain(buildOverviewVerdict(exact).sentence)).toContain('Di quel movimento: +3.980 € dal mercato e +141 € risparmiati.');
     const overspent = { ...WITH_CASHFLOW, savingsRate: -10, cashflow: { ...WITH_CASHFLOW.cashflow!, savings: -300, savingsRate: -10 } };
     expect(plain(buildOverviewVerdict(overspent).sentence)).toContain('−300 € spesi oltre le entrate, +440 € di altre variazioni.');
   });
@@ -404,10 +404,10 @@ describe('buildOverviewVerdict — the month split and the savings already made'
   it('should name the calendar beside the rate, both sides when both are scheduled', () => {
     const both = { ...WITH_CASHFLOW, cashflow: { ...WITH_CASHFLOW.cashflow!, scheduledExpenses: 1296.75, scheduledIncome: 2456.41 } };
     expect(plain(buildOverviewVerdict(both).sentence)).toContain(
-      'Hai messo da parte il 28% delle entrate finora (in calendario altri 1297 € di spese e 2456 € di entrate); sul mercato',
+      'Hai messo da parte il 28% delle entrate finora (in calendario altri 1.297 € di spese e 2.456 € di entrate); sul mercato',
     );
     const income = { ...WITH_CASHFLOW, cashflow: { ...WITH_CASHFLOW.cashflow!, scheduledIncome: 2456.41 } };
-    expect(plain(buildOverviewVerdict(income).sentence)).toContain('finora (altri 2456 € di entrate in calendario);');
+    expect(plain(buildOverviewVerdict(income).sentence)).toContain('finora (altri 2.456 € di entrate in calendario);');
   });
 });
 
@@ -557,16 +557,16 @@ describe('buildOverviewVerdict — the calendar covers a lived deficit (N2)', ()
 });
 
 describe('buildOverviewVerdict — a savings rate past meaning says the euros (AL3)', () => {
-  // 16 ottobre 2026: 77 € of income so far, 1559 € of expenses, 2050 € still in the calendar.
+  // 16 ottobre 2026: 77 € of income so far, 1.559 € of expenses, 2.050 € still in the calendar.
   const OTTOBRE: OverviewVerdictInput = {
     ...AUGUST,
     savingsRate: -1925.97,
     cashflow: { savings: -1482, savingsRate: -1925.97, scheduledExpenses: 0, scheduledIncome: 2050 },
   };
 
-  it('should say «Finora le spese superano le entrate di 1482 €», never the percentage', () => {
+  it('should say «Finora le spese superano le entrate di 1.482 €», never the percentage', () => {
     const text = plain(buildOverviewVerdict(OTTOBRE).sentence);
-    expect(text).toContain('Finora le spese superano le entrate di 1482 € (altri 2050 € di entrate in calendario)');
+    expect(text).toContain('Finora le spese superano le entrate di 1.482 € (altri 2.050 € di entrate in calendario)');
     expect(text).not.toContain('delle entrate finora');
     expect(text).not.toContain('1926');
   });
@@ -627,11 +627,11 @@ describe('buildOverviewVerdict — the phone cut', () => {
     const split = splitVerdict(verdict);
     expect(plain(split.lead)).toBe(
       'Il patrimonio vale 300.000,00 €: +100 € (+0,03%) su agosto, +11,11% da inizio anno (+30.000 €). ' +
-        'Hai venduto VWCE per 40.000 € con una plusvalenza di 16.000 € e pagato circa 4160 € di tasse: ' +
-        'senza, il mese avrebbe fatto +4260 € (+2000 € dal mercato, +2000 € risparmiati, +260 € di altre variazioni). ' +
+        'Hai venduto VWCE per 40.000 € con una plusvalenza di 16.000 € e pagato circa 4.160 € di tasse: ' +
+        'senza, il mese avrebbe fatto +4.260 € (+2.000 € dal mercato, +2.000 € risparmiati, +260 € di altre variazioni). ' +
         'Nello stesso mese hai comprato 2 strumenti per 30.000 €.',
     );
-    expect(plain(split.rest)).toBe(' Hai messo da parte il 40% delle entrate finora; sul mercato hanno spinto soprattutto le azioni (+1500 €).');
+    expect(plain(split.rest)).toBe(' Hai messo da parte il 40% delle entrate finora; sul mercato hanno spinto soprattutto le azioni (+1.500 €).');
     expect(split.restLabel).toBe('il patrimonio, il risparmio e il mercato del mese');
     // The cut sits on a segment boundary, right after the sale clause.
     expect(verdict.leadLength).toBe(verdict.sentence.findIndex((segment) => segment.text.startsWith(' Hai messo da parte')));
@@ -705,8 +705,8 @@ describe('buildOverviewVerdict — the phone cut', () => {
 
   it('should print the year\'s euro in brackets after its percentage, signed', () => {
     const segments = buildOverviewVerdict({ ...AUGUST, yearlyVariation: { value: -2500, percentage: -0.6 } }).sentence;
-    expect(plain(segments)).toContain(', −0,60% da inizio anno (−2500 €)');
-    expect(segments.find((segment) => segment.text.startsWith('−2500'))).toMatchObject({ mono: true, sign: 'negative' });
+    expect(plain(segments)).toContain(', −0,60% da inizio anno (−2.500 €)');
+    expect(segments.find((segment) => segment.text.startsWith('−2.500'))).toMatchObject({ mono: true, sign: 'negative' });
   });
 });
 
@@ -742,9 +742,9 @@ describe('describeScheduledCaption', () => {
   });
 
   it('should name both sides under the month\'s savings, or the one side that is scheduled', () => {
-    expect(plain(describeScheduledNetCaption(350, 2456, 30)!)).toBe('di cui 350 € di spese e 2456 € di entrate già in calendario, entro il 30');
+    expect(plain(describeScheduledNetCaption(350, 2456, 30)!)).toBe('di cui 350 € di spese e 2.456 € di entrate già in calendario, entro il 30');
     expect(plain(describeScheduledNetCaption(350, 0.2, 30)!)).toBe('di cui 350 € di spese già in calendario, entro il 30');
-    expect(plain(describeScheduledNetCaption(0, 2456, 31)!)).toBe('di cui 2456 € di entrate già in calendario, entro il 31');
+    expect(plain(describeScheduledNetCaption(0, 2456, 31)!)).toBe('di cui 2.456 € di entrate già in calendario, entro il 31');
     expect(describeScheduledNetCaption(0, 0, 30)).toBeNull();
   });
 });

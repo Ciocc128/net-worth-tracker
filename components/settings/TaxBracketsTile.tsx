@@ -54,7 +54,7 @@ export function TaxBracketsTile({ brackets, override, onChange, onOverrideChange
               <span className="text-muted-foreground">
                 {bracket.upTo === null ? `Oltre ${formatEuro(params.irpefBrackets[index - 1]?.upTo ?? 0)}` : `Fino a ${formatEuro(bracket.upTo)}`}
               </span>
-              <span className="font-mono tabular-nums">{bracket.rate.toLocaleString('it-IT')}%</span>
+              <span className="font-mono tabular-nums">{bracket.rate.toLocaleString('it-IT', { useGrouping: 'always' })}%</span>
             </li>
           ))}
         </ul>

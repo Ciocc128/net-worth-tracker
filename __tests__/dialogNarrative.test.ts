@@ -516,7 +516,7 @@ describe('describeCashAccountReading — the consequence lands in the reading wh
     const armed = describeCashAccountReading({ name: 'Conto BNL', balanceEur: 6044.37, armed: true, isDemo: false });
     expect(armed.tone).toBe('negative');
     expect(plain(armed.narrative)).toBe(
-      'Elimini Conto BNL e il suo saldo di 6044,37 €: i movimenti collegati restano nel cashflow senza conto. Non è reversibile.',
+      'Elimini Conto BNL e il suo saldo di 6.044,37 €: i movimenti collegati restano nel cashflow senza conto. Non è reversibile.',
     );
   });
 
@@ -532,7 +532,7 @@ describe('describeLedgerReturnVital — an XIRR only once the ledger spans six m
     expect(vital?.percent).toBeCloseTo(8.12, 6);
   });
 
-  it('prints the period return with its window under the floor — never +4388% on 47 days', () => {
+  it('prints the period return with its window under the floor — never +4.388% on 47 days', () => {
     const vital = describeLedgerReturnVital({ xirr: 43.8868, totalReturnPct: 0.669, spanDays: 47.4, minAnnualizableDays: 180 });
     expect(vital).toMatchObject({ label: 'Rendimento sul periodo', sub: 'in 47 giorni, non annualizzato' });
     expect(vital?.percent).toBeCloseTo(66.9, 6);
@@ -551,7 +551,7 @@ describe('describeExpenseDeleteConsequence — the row says what the second pres
   it('names the balance that moves back, with the direction of the row', () => {
     const flat = (text: string) => text.replace(/ /g, ' ');
     expect(flat(describeExpenseDeleteConsequence({ type: 'variable', amount: -373.81, hasAccount: true }))).toBe('Eliminando, il conto viene riaccreditato di 373,81 €.');
-    expect(flat(describeExpenseDeleteConsequence({ type: 'income', amount: 2456, hasAccount: true }))).toBe('Eliminando, il conto viene addebitato di 2456,00 €.');
+    expect(flat(describeExpenseDeleteConsequence({ type: 'income', amount: 2456, hasAccount: true }))).toBe('Eliminando, il conto viene addebitato di 2.456,00 €.');
   });
 
   it('says what a transfer and an unlinked row lose instead', () => {
@@ -724,7 +724,7 @@ describe('describeDebtRepaymentField — the line under «Riduce il debito di»'
 
   it('should split this instalment into principal and interest on today\'s debt', () => {
     expect(flat(describeDebtRepaymentField({ loanName: 'Casa', debt: 200_000, annualRatePct: 3.6, instalment: 1012, split: { interest: 600, principal: 412 } }))).toBe(
-      'Alla data della rata il debito di Casa scende della quota capitale: sul debito di oggi 412,00 € di 1012,00 €, il resto (600,00 €) sono interessi al TAN 3,6%.'
+      'Alla data della rata il debito di Casa scende della quota capitale: sul debito di oggi 412,00 € di 1.012,00 €, il resto (600,00 €) sono interessi al TAN 3,6%.'
     );
   });
 
@@ -742,7 +742,7 @@ describe('describeDebtRepaymentField — the line under «Riduce il debito di»'
 
   it('should read a payoff as all principal, partial or total, and send the costs to the fee', () => {
     expect(flat(describeDebtRepaymentField({ loanName: 'Mutuo Casa', debt: 10_000, annualRatePct: 3.6, instalment: 4000, split: { interest: 0, principal: 4000 }, isPayoff: true }))).toBe(
-      'Estinzione parziale: alla data della voce il debito di Mutuo Casa scende di 4000,00 €, da 10.000,00 € a 6000,00 €. Una penale o gli interessi del periodo vanno nella commissione.'
+      'Estinzione parziale: alla data della voce il debito di Mutuo Casa scende di 4.000,00 €, da 10.000,00 € a 6.000,00 €. Una penale o gli interessi del periodo vanno nella commissione.'
     );
     expect(flat(describeDebtRepaymentField({ loanName: 'Mutuo Casa', debt: 10_000, annualRatePct: 3.6, instalment: 10_000, split: { interest: 0, principal: 10_000 }, isPayoff: true }))).toBe(
       'Estinzione totale: alla data della voce il debito di Mutuo Casa (10.000,00 €) va a zero. Una penale o gli interessi del periodo vanno nella commissione.'

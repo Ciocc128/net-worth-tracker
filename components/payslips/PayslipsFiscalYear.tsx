@@ -65,7 +65,7 @@ import { CuFiguresDialog } from './CuFiguresDialog';
 import { signed, SurtaxInstallmentsBody } from './SurtaxInstallmentsTile';
 import { ResidenceDialog } from './ResidenceDialog';
 
-const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number) => nf.format(n);
 const GRID = 'grid grid-cols-1 gap-3 desktop:grid-cols-12';
 

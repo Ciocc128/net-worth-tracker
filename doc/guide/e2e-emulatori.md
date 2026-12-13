@@ -285,7 +285,8 @@ the rules permitting the writes, real `Timestamp` values surviving `removeUndefi
   it holds, the `targets` tree included, and drops the base seed's sub-targets — two Allocazione tests went red in the
   NEXT spec file of the full run, not in the one that saved. Read the document in `beforeAll`, `set()` it back whole in
   `afterAll` (`e2e/cashflow.transfer-fee.spec.ts`).
-- **The cloud container's Chromium groups four-digit euros; Node and the pinned Chromium do not** (2026-09-25): the
+- **Superseded 2026-12-13 (D-SM1): four-digit euros are grouped everywhere, `1.100 €`.** The note below is history; a new spec writes the dot.
+- **The cloud container's Chromium groups four-digit euros; Node and the pinned Chromium did not** (2026-09-25): the
   container's `/opt/pw-browsers/chromium` (Chrome 141) prints «1.100 €» where Node and the Mac's pinned build print
   «1100 €», so four specs whose regex reads an ungrouped four-digit amount are red there and only there
   (`analisi.spec.ts`, `cashflow.centri.spec.ts`, `cashflow.split.spec.ts`, `pension.spec.ts` — green on the Mac on
@@ -438,8 +439,8 @@ the rules permitting the writes, real `Timestamp` values surviving `removeUndefi
   substrings case-insensitively («Azioni (€)» resolves «Obbligazioni (€)» — a strict-mode violation naming two inputs
   that reads as the field missing, 2026-08-30): pass `exact: true` on every generated field.
 - **Numbers on the page**: on the BASE account FIRE figures depend on the RUN MONTH, so a spec there asserts STRUCTURE
-  and FORMAT, never amounts; the euro regex must accept ungrouped four-digit amounts,
-  `(\d{1,3}(\.\d{3})+|\d{1,4}),\d{2}` (CLDR `minimumGroupingDigits = 2`, the AGENTS.md § Italian Localization trap); Node's
+  and FORMAT, never amounts; the euro regex reads grouped amounts,
+  `\d{1,3}(\.\d{3})*,\d{2}` (`useGrouping: 'always'`, AGENTS.md D-SM1); Node's
   `Intl` puts a NARROW no-break space (U+202F) before `€`, the browser a plain one (U+00A0) — flatten both sides. **And
   a sentence rendered by `NarrativeSegments` has NO space before the unit in the DOM** (2026-10-10: the unit is its own
   span, AGENTS.md § Italian Localization): `[\s\u00a0]*€` matches every surface, a literal `' €'` matches only the

@@ -58,9 +58,9 @@ describe('withTypographicMinus / formatEuroMinus / isPrintedZero', () => {
 
   it('puts the U+2212 in front of a negative magnitude, nothing in front of a positive one', () => {
     expect(withTypographicMinus(-83, '83 €')).toBe('−83 €')
-    expect(withTypographicMinus(1300, '1300 €')).toBe('1300 €')
+    expect(withTypographicMinus(1300, '1.300 €')).toBe('1.300 €')
     expect(plain(formatEuroMinus(-354))).toBe('−354 €')
-    expect(plain(formatEuroMinus(1940))).toBe('1940 €')
+    expect(plain(formatEuroMinus(1940))).toBe('1.940 €')
   })
 
   it('leaves a magnitude that prints as zero unsigned, whatever the sign of the value', () => {

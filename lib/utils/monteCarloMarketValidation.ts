@@ -12,7 +12,7 @@ export const MONTE_CARLO_BOUNDS = {
   spread: { min: 0, max: 20 },
 } as const;
 
-const fmt = (value: number) => value.toLocaleString('it-IT');
+const fmt = (value: number) => value.toLocaleString('it-IT', { useGrouping: 'always' });
 
 export interface MonteCarloMarketProblem {
   /** «Trend» — where. */

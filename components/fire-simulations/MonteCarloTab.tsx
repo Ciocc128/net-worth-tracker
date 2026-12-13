@@ -559,7 +559,7 @@ export function MonteCarloTab() {
                   startCalendarYear={run.startCalendarYear}
                   unlockCalendarYear={unlockOnPlot}
                   height="100%"
-                  ariaLabel={`Ventaglio del piano di prelievo in euro di oggi, scenario base: bande dei percentili 10–90 e 25–75 e mediana delle ${run.simulations.toLocaleString('it-IT')} simulazioni dal ${run.startCalendarYear} al ${run.endCalendarYear}; la linea tratteggiata in basso è il capitale esaurito.`}
+                  ariaLabel={`Ventaglio del piano di prelievo in euro di oggi, scenario base: bande dei percentili 10–90 e 25–75 e mediana delle ${run.simulations.toLocaleString('it-IT', { useGrouping: 'always' })} simulazioni dal ${run.startCalendarYear} al ${run.endCalendarYear}; la linea tratteggiata in basso è il capitale esaurito.`}
                 />
               }
               footer={describeProbabilitaFooter(run, lock)}

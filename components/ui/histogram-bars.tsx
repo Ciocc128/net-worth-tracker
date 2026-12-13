@@ -105,7 +105,7 @@ export function HistogramBars({ bars, ariaLabel, minHeight = 120, className }: H
         </svg>
         {hovered && hover.index !== null && (
           <ChartHoverTip x={(hover.index + 0.5) / bars.length} label={hovered.caption}>
-            <span className="font-mono text-[13px] font-semibold tabular-nums text-foreground">{hovered.count.toLocaleString('it-IT')}</span>
+            <span className="font-mono text-[13px] font-semibold tabular-nums text-foreground">{hovered.count.toLocaleString('it-IT', { useGrouping: 'always' })}</span>
             <span className="text-muted-foreground">{hovered.hoverDetail}</span>
           </ChartHoverTip>
         )}

@@ -54,7 +54,7 @@ describe('seedModelFromToday (M2)', () => {
 describe('describeAccumuloPreview (M3)', () => {
   const base = { months: 12, reserveEur: 10000, monthlyEur: 3208, weightsFrom: 'today' as const };
   it('says the suggested inflow when there is one', () => {
-    expect(flat(narrativeToText(describeAccumuloPreview({ ...base, inflowEur: 1000 })))).toContain('e 1000 € al mese di entrate.');
+    expect(flat(narrativeToText(describeAccumuloPreview({ ...base, inflowEur: 1000 })))).toContain('e 1.000 € al mese di entrate.');
   });
   it('keeps «senza entrate mensili» at zero', () => {
     expect(narrativeToText(describeAccumuloPreview({ ...base, inflowEur: 0 }))).toContain('senza entrate mensili');
@@ -83,7 +83,7 @@ describe('Questo mese (M5, M6)', () => {
     expect(describeMonthTileAside('2026-10', 3, 12)).toBe('ottobre 2026 · rata 3 di 12');
   });
   it('the match note says what the Registro holds', () => {
-    expect(flat(describeMatchNote(24, 3134))).toMatch(/^Trovato nel Registro: 24 quote, 3\.?134,00 €$|^Trovato nel Registro: 24 quote, 3134 €$/);
+    expect(flat(describeMatchNote(24, 3134))).toMatch(/^Trovato nel Registro: 24 quote, 3\.?134,00 €$|^Trovato nel Registro: 24 quote, 3.134 €$/);
   });
   it('the footer names the reserve only while it is intact', () => {
     const input = { maxDrift: null, residualEur: 0 };
@@ -99,7 +99,7 @@ describe('Questo mese (M5, M6)', () => {
 describe('Questo mese reading and price notice', () => {
   it('reads the open purchases in words, singular and plural, and nothing when none is open', () => {
     expect(flat(narrativeToText(describeMonthReading(4, 3134) ?? []))).toBe(
-      "Quattro acquisti per 3134 €. Registrali da qui: l'operazione va nel Registro e la riga si chiude da sola.",
+      "Quattro acquisti per 3.134 €. Registrali da qui: l'operazione va nel Registro e la riga si chiude da sola.",
     );
     expect(flat(narrativeToText(describeMonthReading(1, 500) ?? []))).toContain('Un acquisto per 500 €. Registralo da qui');
     expect(describeMonthReading(0, 0)).toBeNull();
@@ -144,7 +144,7 @@ describe('empty-tile reading and preview lead (RV4, render)', () => {
   it('says the cash, then the lead with reserve, inflow and rata', () => {
     expect(flat(narrativeToText(describeAccumuloIntro({ cashEur: 36500, weightsFrom: 'model' })))).toContain('Nei conti di liquidità hai 36.500 €');
     expect(flat(narrativeToText(describeAccumuloPreviewLead({ months: 12, reserveEur: 10000, monthlyEur: 3208, inflowEur: 1000 })))).toBe(
-      'Con una riserva di 10.000 € e 1000 € al mese, 12 rate da 3208 € porterebbero:',
+      'Con una riserva di 10.000 € e 1.000 € al mese, 12 rate da 3.208 € porterebbero:',
     );
   });
 });

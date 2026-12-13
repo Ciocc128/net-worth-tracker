@@ -63,7 +63,7 @@ export function answerIncome(impliedNow: number | null, projected: number): stri
 }
 
 /** Marginale: «49,29 € su 100». */
-export const answerMarginal = (kept: number) => `${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(kept)} € su 100`;
+export const answerMarginal = (kept: number) => `${new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(kept)} € su 100`;
 
 /** What the instalments of the year after add up to (balance and advance), in euros. */
 export function surtaxesNextYearTotal(s: SurtaxResult): number | null {
@@ -75,5 +75,5 @@ export function surtaxesNextYearTotal(s: SurtaxResult): number | null {
 export function answerSurtaxes(s: SurtaxResult, year: number): string {
   const total = surtaxesNextYearTotal(s);
   if (total === null) return 'serve la residenza';
-  return `${new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(total)} nel ${year + 1}`;
+  return `${new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'currency', currency: 'EUR' }).format(total)} nel ${year + 1}`;
 }

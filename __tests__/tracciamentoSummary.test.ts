@@ -16,7 +16,7 @@ import type { Period } from '@/lib/utils/period';
 import { endOfMonthBound } from '@/lib/utils/dateHelpers';
 import { cachedFormatCurrencyEUR, formatEuroMinus } from '@/lib/utils/formatters';
 import { narrativeToText } from '@/lib/utils/narrative';
-import { formatStripFigure, liftedBlocks, validateStrip, type StripFigure } from '@/lib/utils/verdictStrip';
+import { formatStripFigure, liftedBlocks, validateStrip, WIDE_CELL_CHARS, type StripFigure } from '@/lib/utils/verdictStrip';
 import {
   FEED_PAGE_SIZE,
   TRACKING_REST_ID,
@@ -657,8 +657,8 @@ describe('resolvePeriodCalendar', () => {
  * The phone's strip (since 2026-10-12): the trio of THE tile lifted whole. The identity below is
  * the one `CashflowKpiTrio` prints — the compact euro, the «−» U+2212 of the trio on a negative
  * net — so the cell and the KPI it hides can never disagree. Seen red on 2026-10-12 with the
- * strip formatting the three figures with two decimals (`formatCurrency(…, 'EUR', 2)`: «4850,00 €»
- * against the trio's «4850 €»), and with `[]` returned only when BOTH were zero AND transfers were
+ * strip formatting the three figures with two decimals (`formatCurrency(…, 'EUR', 2)`: «4.850,00 €»
+ * against the trio's «4.850 €»), and with `[]` returned only when BOTH were zero AND transfers were
  * absent (the zero case below).
  */
 describe('selectTracciamentoStrip', () => {
@@ -670,8 +670,16 @@ describe('selectTracciamentoStrip', () => {
    * formatter the tile calls (`formatEuroMinus`, since 2026-10-12): a copy of the tile's formula
    * here would stay green after the tile changed.
    */
-  const trioEuro = (value: number) => plain(cachedFormatCurrencyEUR(value));
-  const trioNet = (net: number) => plain(formatEuroMinus(net, false));
+  // The strip drops the cents of a cell wider than WIDE_CELL_CHARS: with the thousands separator
+  // always on, «4.850,00 €» (10 characters) prints as «4.850 €», «850,00 €» (8) keeps them.
+  const trioEuro = (value: number) => {
+    const full = plain(cachedFormatCurrencyEUR(value));
+    return full.length > WIDE_CELL_CHARS ? plain(cachedFormatCurrencyEUR(value, true)) : full;
+  };
+  const trioNet = (net: number) => {
+    const full = plain(formatEuroMinus(net, false));
+    return full.length > WIDE_CELL_CHARS ? plain(formatEuroMinus(net, true)) : full;
+  };
   const totals = (income: number, expenses: number): PeriodCashflowTotals => ({
     income,
     expenses,

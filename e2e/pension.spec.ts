@@ -161,8 +161,8 @@ test('the year axis governs the annual tiles and the annual clauses, and leaves 
   await expect(annoFiscale.getByText('Anno fiscale 2025')).toBeVisible();
   await expect(page.getByRole('region', { name: /^Versato nel 20[0-9][0-9]$/ }).getByText('Versato nel 2025')).toBeVisible();
   await expect(page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ }).getByText('Versamenti 2025')).toBeVisible();
-  // The single 2025 contribution: 1000 € voluntary — ungrouped on purpose (CLDR minimumGroupingDigits = 2).
-  await expect(page.getByRole('region', { name: /^Versato nel 20[0-9][0-9]$/ }).getByText(/1000[\s ]*€/).first()).toBeVisible();
+  // The single 2025 contribution: 1000 € voluntary — grouped since 2026-12-13 (useGrouping 'always').
+  await expect(page.getByRole('region', { name: /^Versato nel 20[0-9][0-9]$/ }).getByText(/1\.000[\s ]*€/).first()).toBeVisible();
 
   // The verdict follows the axis for its annual clauses only: a closed year is said in the past.
   const sentence = (await page.getByRole('region', { name: 'Verdetto sul fondo pensione' }).textContent())?.replace(/ /g, ' ') ?? '';

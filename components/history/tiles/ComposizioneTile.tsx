@@ -119,7 +119,7 @@ function CompositionTooltip({ active, payload, bands, chartColors }: Composition
 }
 
 /** Italian separators: every other number in the row is `Intl('it-IT')`. */
-const PP_FORMATTER = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const PP_FORMATTER = new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**
  * Drift in percentage points — NOT in the sign tokens: a class gaining share is neither a gain

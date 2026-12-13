@@ -4,7 +4,7 @@
 import type { TaxBracket } from '@/types/payslip';
 import type { MunicipalitySurtaxEntry, RegionSurtaxEntry } from '../tax/surtaxes';
 
-const pct = (n: number) => `${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}%`;
+const pct = (n: number) => `${new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)}%`;
 const euro = (n: number) => `${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0, useGrouping: 'always' }).format(n)} €`;
 
 /** «1,62% fino a 15.000 €, 2,68% fino a 28.000 €, … 3,33% oltre»; one bracket alone is «1,23% su tutto il reddito». */

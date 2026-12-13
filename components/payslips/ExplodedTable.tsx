@@ -14,7 +14,7 @@ import type { ExplodedRow, ExplodedTotals } from '@/lib/payslips/summary/explode
 import { describeDecemberIrpef, type DecemberTotals, type DecemberView } from '@/lib/payslips/summary/decemberRow';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
 
-const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number | null) => (n === null ? '—' : nf.format(n));
 const dash = (n: number | null) => (n === null || n === 0 ? '—' : nf.format(n));
 

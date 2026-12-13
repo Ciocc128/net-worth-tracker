@@ -52,7 +52,7 @@ function year(value: number): NarrativeSegment {
 }
 
 function formatRate(value: number): string {
-  return `${value.toLocaleString('it-IT', { maximumFractionDigits: 2 })}%`;
+  return `${value.toLocaleString('it-IT', { useGrouping: 'always', maximumFractionDigits: 2 })}%`;
 }
 
 /** «12 mesi» / «1 mese». */
@@ -444,7 +444,7 @@ function yearRow(summary: WhatIfSummary): DeltaRow {
 
 function progressRow(pair: MetricPair): DeltaRow {
   const moved = changed(pair.delta, 0.05);
-  const points = Math.abs(pair.delta).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const points = Math.abs(pair.delta).toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return {
     key: 'progress',
     label: 'Progresso verso FI',

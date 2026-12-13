@@ -146,20 +146,20 @@ describe('buildFireVerdict', () => {
     expect(verdict.headline).toBe('FIRE nel 2032, a 44 anni.');
     expect(verdict.tone).toBe('neutral');
     expect(plain(verdict.sentence)).toBe(
-      'Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); al ritmo di 1850 € al mese ci arrivi nel 2032, a 44 anni. Da allora il 4% del patrimonio copre le tue spese: 2300 € al mese di oggi, 2667 € del 2032 con l\'inflazione al 2,5%. Il fondo pensione, 48.000 €, resta bloccato fino al 2030 e non conta nel patrimonio di oggi.',
+      'Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); al ritmo di 1.850 € al mese ci arrivi nel 2032, a 44 anni. Da allora il 4% del patrimonio copre le tue spese: 2.300 € al mese di oggi, 2.667 € del 2032 con l\'inflazione al 2,5%. Il fondo pensione, 48.000 €, resta bloccato fino al 2030 e non conta nel patrimonio di oggi.',
     );
   });
 
   it('sets the figures in mono and never colours a projection as a gain or a loss', () => {
     const verdict = buildFireVerdict(verdictInput({ lock: lockOn({ unlockCalendarYear: 2030 }) }));
     const figures = verdict.sentence.filter((segment) => segment.mono);
-    expect(figures.map((segment) => flat(segment.text))).toEqual(['191.500 €', '604.000 €', '1850 €', '2032', '44 anni', '4%', '2300 €', '2667 €', '2,5%', '48.000 €', '2030']);
+    expect(figures.map((segment) => flat(segment.text))).toEqual(['191.500 €', '604.000 €', '1.850 €', '2032', '44 anni', '4%', '2.300 €', '2.667 €', '2,5%', '48.000 €', '2030']);
     expect(figures.every((segment) => segment.sign === undefined)).toBe(true);
   });
 
   it('under the bridge, a FIRE year before the unlock says the free assets cover the expenses until then', () => {
     const verdict = buildFireVerdict(verdictInput({ lock: lockOn({ unlockCalendarYear: 2050 }) }));
-    expect(plain(verdict.sentence)).toContain('. Da allora gli asset liberi coprono le tue spese fino al 2050, poi rientra il fondo pensione: 2300 € al mese di oggi, 2667 € del 2032');
+    expect(plain(verdict.sentence)).toContain('. Da allora gli asset liberi coprono le tue spese fino al 2050, poi rientra il fondo pensione: 2.300 € al mese di oggi, 2.667 € del 2032');
     // Unlock BEFORE the FIRE year: the fund is already in, the 4% clause is the true one.
     const after = buildFireVerdict(verdictInput({ lock: lockOn({ unlockCalendarYear: 2030 }) }));
     expect(plain(after.sentence)).toContain('. Da allora il 4% del patrimonio copre le tue spese: ');
@@ -170,14 +170,14 @@ describe('buildFireVerdict', () => {
     expect(verdict.headline).toBe('FIRE nel 2032.');
     expect(verdict.headline).toBe('FIRE nel 2032.');
     expect(plain(verdict.sentence)).toBe(
-      'Ti mancano 277.500 € al numero FIRE di 690.000 €; al ritmo di 1850 € al mese ci arrivi nel 2032. Da allora il 4% del patrimonio copre le tue spese: 2300 € al mese di oggi, 2667 € del 2032 con l\'inflazione al 2,5%.',
+      'Ti mancano 277.500 € al numero FIRE di 690.000 €; al ritmo di 1.850 € al mese ci arrivi nel 2032. Da allora il 4% del patrimonio copre le tue spese: 2.300 € al mese di oggi, 2.667 € del 2032 con l\'inflazione al 2,5%.',
     );
   });
 
   it('reads «senza nuovi risparmi» when nothing is saved, and one figure when inflation is zero', () => {
     const verdict = buildFireVerdict(verdictInput({ monthlySavings: 0, timeline: timeline({ inflationRate: 0, monthlyExpensesAtFire: 2_300 }), lock: lockOff }));
     expect(plain(verdict.sentence)).toBe(
-      'Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); senza nuovi risparmi, con la sola crescita del 7%, ci arrivi nel 2032, a 44 anni. Da allora il 4% del patrimonio copre le tue spese, 2300 € al mese.',
+      'Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); senza nuovi risparmi, con la sola crescita del 7%, ci arrivi nel 2032, a 44 anni. Da allora il 4% del patrimonio copre le tue spese, 2.300 € al mese.',
     );
   });
 
@@ -192,7 +192,7 @@ describe('buildFireVerdict', () => {
     const verdict = buildFireVerdict(verdictInput({ target: target({ netWorth: 720_000, fireNumber: 690_000, standardFireNumber: 690_000, isBridge: false, progressPct: 104.35, gap: 0, reached: true }), monthlyAllowance: 2_400, lock: lockOff }));
     expect(verdict.headline).toBe('Sei già FIRE.');
     expect(verdict.tone).toBe('positive');
-    expect(plain(verdict.sentence)).toBe('Il patrimonio FIRE di 720.000 € supera il numero FIRE di 690.000 €: al 4% rende 2400 € al mese, contro spese di 2300 €.');
+    expect(plain(verdict.sentence)).toBe('Il patrimonio FIRE di 720.000 € supera il numero FIRE di 690.000 €: al 4% rende 2.400 € al mese, contro spese di 2.300 €.');
   });
 
   it('warns beyond the horizon and names the year the horizon ends', () => {
@@ -200,7 +200,7 @@ describe('buildFireVerdict', () => {
     expect(verdict.headline).toBe('FIRE oltre i 50 anni.');
     expect(verdict.tone).toBe('warning');
     expect(plain(verdict.sentence)).toBe(
-      'Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); al ritmo di 1850 € al mese, con crescita del 7% e inflazione al 2,5%, il traguardo non arriva entro il 2076.',
+      'Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); al ritmo di 1.850 € al mese, con crescita del 7% e inflazione al 2,5%, il traguardo non arriva entro il 2076.',
     );
   });
 
@@ -253,16 +253,16 @@ describe('describeTargetFooter', () => {
 
   it('says the target is cleared today in every path, instead of a 100% «entro il 2026»', () => {
     expect(plain(describeTargetFooter({ view: 'ventaglio', fan: { calendarYear: 2026, probabilityPct: 100, onHorizon: false, atStart: true }, fanAvailable: true, lock: lockOff, simulationCount: 1000, allocationLabel: '100% azioni' }))).toBe(
-      'FIRE già raggiunto oggi, quindi in tutti i 1000 percorsi con l\'allocazione target (100% azioni): il ventaglio mostra come il patrimonio può evolvere da qui.',
+      'FIRE già raggiunto oggi, quindi in tutti i 1.000 percorsi con l\'allocazione target (100% azioni): il ventaglio mostra come il patrimonio può evolvere da qui.',
     );
   });
 
   it('states the probability in the Ventaglio view, with the allocation and the inflow model', () => {
     expect(plain(describeTargetFooter({ view: 'ventaglio', fan, fanAvailable: true, lock: lockOn(), simulationCount: 1000, allocationLabel: '62% azioni, 28% obbligazioni, 10% immobili' }))).toBe(
-      'Probabilità di FIRE entro il 2032: 71% su 1000 percorsi con l\'allocazione target (62% azioni, 28% obbligazioni, 10% immobili). Il fondo pensione entra all\'anno di sblocco al valore di oggi; fino ad allora il target è il numero del modello ponte.',
+      'Probabilità di FIRE entro il 2032: 71% su 1.000 percorsi con l\'allocazione target (62% azioni, 28% obbligazioni, 10% immobili). Il fondo pensione entra all\'anno di sblocco al valore di oggi; fino ad allora il target è il numero del modello ponte.',
     );
     expect(plain(describeTargetFooter({ view: 'ventaglio', fan: { ...fan, onHorizon: true, calendarYear: 2066 }, fanAvailable: true, lock: lockOff, simulationCount: 1000, allocationLabel: '100% azioni' }))).toBe(
-      'Probabilità di FIRE entro il 2066 (orizzonte della simulazione): 71% su 1000 percorsi con l\'allocazione target (100% azioni).',
+      'Probabilità di FIRE entro il 2066 (orizzonte della simulazione): 71% su 1.000 percorsi con l\'allocazione target (100% azioni).',
     );
   });
 
@@ -278,11 +278,11 @@ describe('describeTargetFooter', () => {
   it('says what the bars are in the Distribuzione view: the shared shocks, the border, the grey bar, the inflows', () => {
     const base = { view: 'distribuzione' as const, fan: null, fanAvailable: true, simulationCount: 1000, allocationLabel: '100% azioni' };
     expect(plain(describeTargetFooter({ ...base, lock: lockOn(), distribution: distribution() }))).toBe(
-      "1000 percorsi con l'allocazione target (100% azioni), stessi rendimenti a ogni confronto; il bordo segna la classe dell'anno del base, la classe grigia i percorsi che non ci arrivano entro il 2066. Il fondo pensione entra all'anno di sblocco al valore di oggi; fino ad allora il target è il numero del modello ponte.",
+      "1.000 percorsi con l'allocazione target (100% azioni), stessi rendimenti a ogni confronto; il bordo segna la classe dell'anno del base, la classe grigia i percorsi che non ci arrivano entro il 2066. Il fondo pensione entra all'anno di sblocco al valore di oggi; fino ad allora il target è il numero del modello ponte.",
     );
     // Nothing past the horizon: no grey bar to explain. No base year: no border to explain.
     expect(plain(describeTargetFooter({ ...base, lock: lockOff, distribution: distribution({ neverCount: 0 }) }))).toBe(
-      "1000 percorsi con l'allocazione target (100% azioni), stessi rendimenti a ogni confronto; il bordo segna la classe dell'anno del base.",
+      "1.000 percorsi con l'allocazione target (100% azioni), stessi rendimenti a ogni confronto; il bordo segna la classe dell'anno del base.",
     );
     expect(plain(describeTargetFooter({ ...base, lock: lockOff, distribution: distribution({ baseCalendarYear: null }) }))).toContain('nessun bordo, perché nel base il FIRE non arriva');
     expect(describeTargetFooter({ ...base, lock: lockOff, distribution: null })).toBeNull();
@@ -310,7 +310,7 @@ const distribution = (overrides: Partial<FireYearDistribution> = {}): FireYearDi
 describe('describeFireYearDistribution', () => {
   it('names the median against the base, the two tails and the never paths', () => {
     expect(plain(describeFireYearDistribution(distribution()))).toBe(
-      'Metà dei percorsi è FIRE entro il 2034, come nel base; un percorso su dieci entro il 2030, nove su dieci entro il 2041; 37 su 1000 non ci arrivano entro il 2066.',
+      'Metà dei percorsi è FIRE entro il 2034, come nel base; un percorso su dieci entro il 2030, nove su dieci entro il 2041; 37 su 1.000 non ci arrivano entro il 2066.',
     );
     expect(plain(describeFireYearDistribution(distribution({ p50Year: 2036, neverCount: 0 })))).toBe(
       'Metà dei percorsi è FIRE entro il 2036, dopo il base (2034); un percorso su dieci entro il 2030, nove su dieci entro il 2041.',
@@ -320,7 +320,7 @@ describe('describeFireYearDistribution', () => {
 
   it('drops a tail the horizon cuts, and reads a base that never reaches FIRE without a comparison', () => {
     expect(plain(describeFireYearDistribution(distribution({ p90Year: null, neverCount: 150, neverPct: 15 })))).toBe(
-      'Metà dei percorsi è FIRE entro il 2034, come nel base; un percorso su dieci entro il 2030; 150 su 1000 non ci arrivano entro il 2066.',
+      'Metà dei percorsi è FIRE entro il 2034, come nel base; un percorso su dieci entro il 2030; 150 su 1.000 non ci arrivano entro il 2066.',
     );
     expect(plain(describeFireYearDistribution(distribution({ baseCalendarYear: null, neverCount: 0 })))).toBe(
       'Metà dei percorsi è FIRE entro il 2034; un percorso su dieci entro il 2030, nove su dieci entro il 2041.',
@@ -332,10 +332,10 @@ describe('describeFireYearDistribution', () => {
 
   it('says so when fewer than half the paths get there, and when every path starts past the target', () => {
     expect(plain(describeFireYearDistribution(distribution({ p50Year: null, p90Year: null, neverCount: 620, neverPct: 62 })))).toBe(
-      'Meno di metà dei percorsi è FIRE entro il 2066: ci arrivano 380 su 1000; un percorso su dieci entro il 2030.',
+      'Meno di metà dei percorsi è FIRE entro il 2066: ci arrivano 380 su 1.000; un percorso su dieci entro il 2030.',
     );
     expect(plain(describeFireYearDistribution(distribution({ atStart: true })))).toBe(
-      "FIRE già raggiunto oggi, quindi in tutti i 1000 percorsi: non c'è una coda da misurare.",
+      "FIRE già raggiunto oggi, quindi in tutti i 1.000 percorsi: non c'è una coda da misurare.",
     );
   });
 });
@@ -355,7 +355,7 @@ describe('describeTailLever', () => {
 
   it('names the extra saving per year and per month, and what it does to the lucky tail', () => {
     expect(plain(describeTailLever(lever(), 2026))).toBe(
-      "Perché anche nove percorsi su dieci siano FIRE entro il 2034 servirebbero 6000 € l'anno di risparmio in più (500 € al mese); il 10% più fortunato passerebbe dal 2030 al 2029.",
+      "Perché anche nove percorsi su dieci siano FIRE entro il 2034 servirebbero 6.000 € l'anno di risparmio in più (500 € al mese); il 10% più fortunato passerebbe dal 2030 al 2029.",
     );
     expect(plain(describeTailLever(lever({ luckyYearsAfter: 4 }), 2026))).toContain('il 10% più fortunato resterebbe al 2030.');
   });
@@ -473,7 +473,7 @@ describe('the honest clauses on the Traguardo and the verdict', () => {
 
   it('closes the verdict on the tax and the pension', () => {
     const verdict = buildFireVerdict({ hasNetWorth: true, target: target({ isBridge: false }), timeline: timeline(), monthlySavings: 1_850, swr: 4, monthlyAllowance: 1_375, lock: lockOff, honest: honest() });
-    expect(plain(verdict.sentence)).toContain('copre le tue spese, tasse sui prelievi comprese: 2300 € al mese di oggi, 2667 € del 2032 con l\'inflazione al 2,5%; dal 2060 la pensione statale ne copre 13.000 € l\'anno.');
+    expect(plain(verdict.sentence)).toContain('copre le tue spese, tasse sui prelievi comprese: 2.300 € al mese di oggi, 2.667 € del 2032 con l\'inflazione al 2,5%; dal 2060 la pensione statale ne copre 13.000 € l\'anno.');
   });
 
   it('says what the dashed line carries in the Scenari legend, and what the ledger withdraws', () => {
@@ -523,12 +523,12 @@ describe('describeLock', () => {
 
 describe('describePassiveIncome', () => {
   it('reads the monthly allowance, its share of the expenses and the years covered', () => {
-    expect(plain(describePassiveIncome(income()))).toBe('Oggi il patrimonio renderebbe 1375 € al mese, il 60% delle spese; copre 14,9 anni di spesa, 9,4 con i soli liquidi.');
+    expect(plain(describePassiveIncome(income()))).toBe('Oggi il patrimonio renderebbe 1.375 € al mese, il 60% delle spese; copre 14,9 anni di spesa, 9,4 con i soli liquidi.');
   });
 
   it('drops the share without expenses and the liquid clause without liquid assets', () => {
-    expect(plain(describePassiveIncome(income({ shareOfExpensesPct: null, yearsOfExpenses: 0, liquidYears: 0 })))).toBe('Oggi il patrimonio renderebbe 1375 € al mese.');
-    expect(plain(describePassiveIncome(income({ liquidYears: 0 })))).toBe('Oggi il patrimonio renderebbe 1375 € al mese, il 60% delle spese; copre 14,9 anni di spesa.');
+    expect(plain(describePassiveIncome(income({ shareOfExpensesPct: null, yearsOfExpenses: 0, liquidYears: 0 })))).toBe('Oggi il patrimonio renderebbe 1.375 € al mese.');
+    expect(plain(describePassiveIncome(income({ liquidYears: 0 })))).toBe('Oggi il patrimonio renderebbe 1.375 € al mese, il 60% delle spese; copre 14,9 anni di spesa.');
   });
 
   it('uses the elided article before a vowel-initial share', () => {
@@ -717,7 +717,7 @@ describe('buildFireVerdict — the cut (a full stop at 1440 too, the lock as the
   it('closes the first sentence on the year and keeps «Da allora…» and the lock behind «Il perché»', () => {
     const verdict = buildFireVerdict(verdictInput());
     const { lead, rest, restLabel } = splitVerdict(verdict);
-    expect(plain(lead)).toBe('Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); al ritmo di 1850 € al mese ci arrivi nel 2032, a 44 anni.');
+    expect(plain(lead)).toBe('Ti mancano 191.500 € al numero FIRE di 604.000 € (modello ponte); al ritmo di 1.850 € al mese ci arrivi nel 2032, a 44 anni.');
     expect(plain(rest)).toMatch(/^ Da allora gli asset liberi .* Il fondo pensione, 48\.000 €, resta bloccato fino al 2050 e non conta nel patrimonio di oggi\.$/);
     expect(restLabel).toBe('le spese da allora e il fondo pensione');
     expect(buildFireVerdict(verdictInput({ lock: lockOff, target: target({ isBridge: false }) })).restLabel).toBe('le spese da allora');
@@ -725,7 +725,7 @@ describe('buildFireVerdict — the cut (a full stop at 1440 too, the lock as the
 
   it('cuts every branch at its first full stop, the lock alone labelled «il fondo pensione»', () => {
     const reached = buildFireVerdict(verdictInput({ target: target({ netWorth: 720_000, gap: 0, reached: true }), monthlyAllowance: 2_400 }));
-    expect(plain(splitVerdict(reached).lead)).toMatch(/contro spese di 2300 €\.$/);
+    expect(plain(splitVerdict(reached).lead)).toMatch(/contro spese di 2.300 €\.$/);
     expect(plain(splitVerdict(reached).rest)).toMatch(/^ Il fondo pensione, 48\.000 €/);
     expect(reached.restLabel).toBe('il fondo pensione');
 
