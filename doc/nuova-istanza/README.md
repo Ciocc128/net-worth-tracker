@@ -203,7 +203,19 @@ Prese il 2026-12-13 dal proprietario.
 
 ## 11. Prove fatte
 
-Vedi l'esito in fondo, aggiunto dopo la prova sugli emulatori.
+2026-12-13, container cloud, emulatori (`npm run emulators` + `npm run dev:emulator`), `main` a `1cb71d1`, nessun
+`.env.local`; solo `NEXT_PUBLIC_REGISTRATION_WHITELIST_ENABLED=true`, `REGISTRATION_WHITELIST=<un'email>` e
+`NEXT_PUBLIC_ASSISTANT_AI_ENABLED=false`; uno script Playwright usa e getta:
+
+- un'email fuori whitelist è rifiutata a `/register` prima che Firebase crei l'utente (nessun utente Auth nuovo);
+- l'email della whitelist si registra ed entra: `allowed-users/{uid}` con `source: 'registration'`, `viewPreset:
+  'essenziale'`;
+- un CSV vero di circa 900 righe convertito da un foglio di calcolo: anteprima con 0 scartate e le categorie da creare,
+  «Importa» scrive tutte le righe, le somme per mese in Firestore coincidono con il riepilogo del convertitore (a meno
+  di un centesimo di arrotondamento), nessuna riga ha un conto collegato, `expense-totals` è scritto;
+- Tracciamento e Budget si aprono sui dati importati.
+
+Non provato qui (P-NI1): Vercel, la console Firebase, i cron veri.
 
 ## 12. Fonti dei limiti (verificate il 2026-12-13)
 
