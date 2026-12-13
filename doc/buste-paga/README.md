@@ -14,7 +14,7 @@
 > entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
 >
 > **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»); D-BP29…D-BP39 (§ 16)
-> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026; D-PA1…D-PA6 (§ 18, piano azionario) il 10/12/2026; D-BP44…D-BP51 (§ 20, «Chiudi anno») il 13/12/2026. D-BP8…D-BP16 sono
+> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026; D-PA1…D-PA6 (§ 18, piano azionario) il 10/12/2026; D-BP44…D-BP51 (§ 20, «Chiudi anno») il 13/12/2026; D-BP57…D-BP61 (§ 20, punti della CU) il 13/12/2026. D-BP8…D-BP16 sono
 > scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
 
 ---
@@ -2030,8 +2030,8 @@ export interface ClosedTaxYear {
   /** D-BP52: JSON.stringify of the 'ok' FiscalYearModel the tab drew. */
   model: string;
   summary: YearSummary;
-  /** D-BP50: what the person typed from the CU (CH3); absent fields were not typed. */
-  cu?: Partial<Record<YearSummaryField, number>>;
+  /** D-BP50, D-BP57: what the person typed from the CU (CH3); absent fields were not typed. */
+  cu?: CuFigures; // lib/payslips/summary/cuFigures.ts
   cuTypedAt?: string;
 }
 ```
@@ -2081,8 +2081,23 @@ trattenuto e la frase «Indica la residenza al 1° gennaio {N} per la previsione
 ogni riga di R4 (input decimale all'italiana, `italianNumber.ts`). «Salva» scrive solo
 `closedYears.{N}.cu` e `cuTypedAt`; un campo vuoto toglie la cifra. Lo scarto è `cu − cedolini`, in centesimi, ed è
 mostrato solo per le righe scritte. Se tutte le righe scritte hanno scarto 0, il verdetto dice «La CU combacia con i
-cedolini». Se una riga ha scarto, dice la più grande: «La CU combacia, salvo {x} su {riga}». Prima di CH3, PA12 deve dare
-alle righe i nomi dei punti della CU (testi in `yearSummary.ts`).
+cedolini». Se una riga ha scarto, dice la più grande: «La CU combacia, salvo {x} su {riga}». PA12 è chiuso: i campi sono
+i punti della CU sintetica (D-BP57, D-BP58, D-BP59), nella tabella `CU_FIELDS` di `lib/payslips/summary/cuFigures.ts`:
+
+| Campo | Punto CU 2026 | Etichetta | Si confronta con |
+| --- | --- | --- | --- |
+| `taxable` | 1 e 2 | Redditi di lavoro dipendente e assimilati | Reddito del riepilogo |
+| `grossTax` | 361 | Imposta lorda | IRPEF lorda |
+| `deductions` | 374 | Totale detrazioni | Detrazioni |
+| `netTax` | 21 | Ritenute Irpef | IRPEF netta |
+| `municipalAdvance` | 26 | Addizionale comunale all'Irpef · acconto {N} | Acconto comunale {N} |
+| `regionalDue` | 22 | Addizionale regionale all'Irpef | regionale prevista nel piano delle rate (R8) |
+| `municipalBalanceDue` | 27 | Addizionale comunale all'Irpef · saldo {N} | saldo comunale previsto nel piano |
+| `nextAdvanceDue` | 29 | Addizionale comunale all'Irpef · acconto {N+1} | acconto {N+1} previsto nel piano |
+
+Le prime cinque stanno nel Riepilogo (colonne «Dai cedolini · CU · Scarto»); le ultime tre nella tile delle rate, una riga
+ciascuna sotto la frase. Trattenuta nei mesi, conguaglio e le addizionali dell'anno prima trattenute in N non hanno un
+punto sulla sintetica: restano senza confronto.
 
 **R10 · Verdetto e striscia di un anno chiuso.**
 - Titolo: «Il {N} è chiuso: il conguaglio ti ha rimborsato {x}.», oppure «… ti ha trattenuto {x}.», con `summary.settlement`
@@ -2106,7 +2121,7 @@ alle righe i nomi dei punti della CU (testi in `yearSummary.ts`).
 
 ### 20.5 Decisioni
 
-Le decisioni D-BP44…D-BP51 sono state prese da Giorgio il 13/12/2026. D-BP52…D-BP56 sono scelte di dettaglio.
+Le decisioni D-BP44…D-BP51 sono state prese da Giorgio il 13/12/2026. D-BP52…D-BP56 sono scelte di dettaglio. D-BP57…D-BP61 (i punti della CU, dopo la ricerca PA12–PA13) le ha prese Giorgio il 13/12/2026.
 
 | ID | Decisione | Alternative scartate | Motivo |
 | --- | --- | --- | --- |
@@ -2123,14 +2138,19 @@ Le decisioni D-BP44…D-BP51 sono state prese da Giorgio il 13/12/2026. D-BP52�
 | D-BP54 | L'impronta della fotografia è la lista `{ id, period, updatedAt }` dei cedolini (R6) | Un hash dei dati | Con la lista si può dire QUALE mese è cambiato; un hash dice solo che qualcosa è cambiato |
 | D-BP55 | «Riapri» chiede conferma nella riga (`useArmedDelete`), non in un dialogo | Un dialogo; nessuna conferma | Riaprire cancella la fotografia e le cifre della CU, e non si può annullare; la conferma nella riga è il modo dell'app per le cancellazioni |
 | D-BP56 | Il dialogo «Chiudi il {N}» è un `ResponsiveModal` (560 px) con l'elenco di quello che si fissa e le regole usate; il bottone pieno è «Chiudi il {N}» | Chiudere senza dialogo | La chiusura cambia come si legge l'anno: va detto prima, una volta |
+| D-BP57 | Il dialogo della CU chiede **solo i punti della CU sintetica**: 1 e 2 (una cifra), 361, 374, 21, 26, 22, 27, 29, con il numero del punto sotto il nome stampato sul modello | Un campo per ogni riga del riepilogo; i punti 23 e 25 | Il dipendente riceve la sintetica: un campo senza punto non si può riempire |
+| D-BP58 | L'IRPEF netta si confronta con il **punto 21** «Ritenute Irpef» | Il punto 375 «Imposta netta» | Il 21 è quello che il riepilogo somma (trattenuta nei mesi + conguaglio), e coincide con il 375 salvo crediti per imposte estere |
+| D-BP59 | I punti 22, 27 e 29 si confrontano con il **piano delle rate della fotografia** (R8) e lo scarto sta nella tile delle rate e nella frase del verdetto; il piano non si sostituisce con le cifre della CU | Sostituire il piano con la CU; non chiederli | Sono le rate che il datore tratterrà nel N+1: il confronto più utile; il piano resta quello calcolato alla chiusura |
+| D-BP60 | R1 resta **gennaio e febbraio** | Allargare ad altri mesi | La norma fissa il conguaglio entro il 28 febbraio, prima e dopo il 1/1/2027 (PA13) |
+| D-BP61 | La tabella dei punti è **una sola nel codice**, legata al modello CU 2026 (`CU_MODEL_YEAR`), da rileggere quando l'Agenzia approva la CU 2027 (gennaio 2027) | Una tabella per anno da subito | La CU 2027 non è ancora approvata: non si scrivono punti a memoria |
 
 ### 20.6 Punti aperti
 
 | # | Punto | Quando si chiude |
 | --- | --- | --- |
 | PA11 | Come Intesa stampa il conguaglio di N in un cedolino di gennaio o febbraio N+1: solo la riga C? Il progressivo A di gennaio lo contiene (R2)? Può una riga C di gennaio essere qualcos'altro? | Il primo cedolino vero di gennaio con il conguaglio; prima di chiudere CH1 |
-| PA12 | Nomi e numeri dei punti della CU che corrispondono alle righe di R4, compresa la CU con il conguaglio fatto l'anno dopo. **Fuori dalla memoria: serve una ricerca** sul modello CU dell'Agenzia delle Entrate | Thread «ricerca» prima di CH3 |
-| PA13 | Entro quando il sostituto d'imposta può fare il conguaglio nell'anno dopo (la regola di R1 accetta gennaio e febbraio: va confermato sulla norma o allargato) | La stessa ricerca di PA12 |
+| PA12 | **Chiuso il 13/12/2026** (D-BP57…D-BP59, D-BP61). La copia del dipendente è la CU sintetica (solo i punti tratteggiati): punti 1 e 2, 361, 374, 21, 26, 22, 27, 29; i punti 23 e 25 sono solo sull'ordinaria. Il punto 21 è dopo il conguaglio, anche se fatto a gennaio o febbraio. Fonte: istruzioni CU 2026 (agg. 24/02/2026) e modello sintetico, Agenzia delle Entrate; ricerca in Library `buste-paga/ricerca-pa12-pa13-cu-conguaglio.md` | Da rileggere sulla CU 2027 (D-BP61) |
+| PA13 | **Chiuso il 13/12/2026** (D-BP60). Conguaglio entro il 28 febbraio dell'anno dopo: DPR 600/1973 art. 23 c. 3 fino al 31/12/2026, poi D.Lgs. 33/2025, Allegato «Testo unico versamenti e riscossione», art. 33 c. 4, stessa regola. Con retribuzione incapiente il resto si preleva dopo il secondo periodo di paga (fuori perimetro) | — |
 | PA3 | (ancora aperto) Dove il dicembre vero mette i valori ricalcolati (A o C): fissa la fonte di R4 | BP9 |
 
 ### 20.7 Criteri di accettazione (cifre inventate e tonde; i nove scenari dove indicato)
@@ -2173,7 +2193,7 @@ da marzo a novembre, `municipalAdvance` 5,00.
 - **CH-K9 (R9, R10)** Variante D chiusa, con le cifre della CU uguali al riepilogo e l'acconto 44,98: il verdetto dice «La
   CU combacia, salvo 0,02 € sull'acconto comunale 2026»; la riga ha scarto −0,02. Un campo svuotato toglie la riga dal
   confronto. Riaprire e richiudere perde le cifre della CU (conferma di D-BP55 nel testo della riga armata: «Riapri il
-  2026? Le cifre della CU scritte si perdono»).
+  2026? Le cifre fissate e le cifre della CU scritte si perdono»).
 - **CH-K10 (e2e, `e2e/buste-paga.chiudi-anno.spec.ts`)** Nove scenari + dicembre sintetico (inserito a mano): la proposta
   compare → dialogo → «Chiudi il 2026» → chip «Chiuso il …» → modifica il cedolino di luglio dal dettaglio → avviso con
   «luglio» → «Riapri» armato → la scheda torna a «stima». A 390: il Riepilogo è aperto, e le righe chiuse sono Conguaglio,
@@ -2227,3 +2247,16 @@ dell'anno aperto resta di CH1; (3) la frase dello scarto non attribuisce lo scar
 `YEAR_SUMMARY_ROWS` (l'IRPEF netta dopo trattenuta e conguaglio, di cui è la somma), non quello dello schizzo; (5) senza le cifre della
 CU (CH3) la colonna è una sola, «Dai cedolini». **Giro Mac**: `perf:build`/`perf:budget` di `/dashboard/buste-paga`, `mobile:budget`
 della scheda Anno fiscale con un anno chiuso, giudizio visivo a 1440 e 390 dell'anno chiuso, della proposta e del dialogo.
+
+**Esito CH3 (13/12/2026).** Guida: `doc/guide/buste-paga.md` § CH. Ricerca PA12–PA13 in Library
+(`buste-paga/ricerca-pa12-pa13-cu-conguaglio.md`), decisioni D-BP57…D-BP61. Fatto: R8 (`compareSurtaxInstallments`,
+`describeInstallments`, `answerInstallments` in `lib/payslips/summary/surtaxInstallments.ts`; `SurtaxInstallmentsTile.tsx`) e R9
+(`lib/payslips/summary/cuFigures.ts`, `CuFiguresDialog.tsx`, `writePayslipCuFigures`, colonne CU del Riepilogo, frase del
+verdetto). Criteri provati: CH-K8 e CH-K9 in Vitest (`__tests__/payslipCuInstallments.test.ts`, `payslipService.test.ts`) ed e2e nel
+cloud (`e2e/buste-paga.cu-rate.spec.ts`: due cedolini sintetici del 2027, anno chiuso, rate, dialogo CU, scarto −0,02, campo svuotato,
+«Riapri» armato). Scelte di dettaglio: (1) la tile delle rate tiene l'id `bustepaga-addizionali` (la memoria delle righe chiuse non
+cambia); (2) nell'anno aperto la fila Addizionali diventa le rate appena c'è un cedolino del N+1, con «Indica la residenza» se manca il
+piano; (3) il bottone è «Scrivi le cifre della CU» la prima volta e «Correggi le cifre della CU» dopo; (4) sotto `sm:` la colonna CU è
+una riga sotto la cifra; (5) `ClosedTaxYear.cu` è il tipo `CuFigures`, non più le chiavi del riepilogo. **Giro Mac**: come CH2, più
+`mobile:budget` della scheda con la riga «Rate delle addizionali» e il giudizio visivo a 1440 e 390 della tile delle rate e del dialogo
+della CU.

@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   closePayslipYear,
+  writePayslipCuFigures,
   deletePayslip,
   getPayslipSettings,
   listPayslips,
@@ -25,6 +26,7 @@ import {
 } from '@/lib/services/payslipService';
 import { getHicpItaly } from '@/lib/services/hicpReadService';
 import type { ClosedTaxYear, Payslip, PayslipSettings } from '@/types/payslip';
+import type { CuFigures } from '@/lib/payslips/summary/cuFigures';
 
 export function usePayslips(uid: string | undefined, year?: number) {
   return useQuery({
@@ -105,6 +107,15 @@ export function useReopenYear(uid: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (year: number) => reopenPayslipYear(uid, year),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
+  });
+}
+
+/** «Scrivi le cifre della CU» (§ 20.4 R9): writes the CU's figures of one closed year. */
+export function useWriteCuFigures(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ year, cu }: { year: number; cu: CuFigures }) => writePayslipCuFigures(uid, year, cu),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
   });
 }

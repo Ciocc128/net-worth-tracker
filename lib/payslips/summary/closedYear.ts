@@ -14,6 +14,7 @@ import { settlementYearOf } from '../tax/settlement';
 import { PAYSLIP_ENGINE_VERSION } from '../tax/version';
 import { surtaxesNextYearTotal } from './answers';
 import { buildFiscalYear, describeLaterPeriods, FISCAL_STRIP_SECTIONS, type FiscalYearModel } from './fiscalYear';
+import { appCuFigures, compareCu, describeCuMatch } from './cuFigures';
 import { buildYearSummary, type YearSummary } from './yearSummary';
 
 export type OkFiscalYear = Extract<FiscalYearModel, { status: 'ok' }>;
@@ -212,10 +213,12 @@ export function buildClosedVerdict(closed: ClosedTaxYear, model: OkFiscalYear): 
       ? `Il ${year} è chiuso: il conguaglio non ha mosso niente.`
       : `Il ${year} è chiuso: il conguaglio ti ha ${cents < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(settlement))}.`;
   const surtax = model.residence ? ` e le aliquote di ${model.residence.municipality}` : '';
+  // R9 (CH3): the CU's sentence follows, once the person has typed its figures.
+  const cu = describeCuMatch(compareCu(closed.cu, appCuFigures(closed, model.surtaxes)), year);
   return {
     headline,
     tone: 'neutral',
-    sentence: [{ text: `Cifre fissate il ${formatClosedDate(closed.closedAt)} con i parametri IRPEF ${model.params.year}${surtax}.`, binding: true }],
+    sentence: [{ text: `Cifre fissate il ${formatClosedDate(closed.closedAt)} con i parametri IRPEF ${model.params.year}${surtax}.${cu ? ` ${cu}` : ''}`, binding: true }],
   };
 }
 

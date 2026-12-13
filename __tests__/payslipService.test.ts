@@ -41,6 +41,7 @@ import {
   setPayslipSettlementYear,
   closePayslipYear,
   reopenPayslipYear,
+  writePayslipCuFigures,
   sha256Hex,
   MAX_PAYSLIP_FILE_BYTES,
   type PayslipDraft,
@@ -181,5 +182,22 @@ describe('closePayslipYear / reopenPayslipYear (§ 20.4 R5, CH-K5)', () => {
     updateDocMock.mockClear();
     await reopenPayslipYear('u1', 2026);
     expect(updateDocMock).toHaveBeenCalledWith({ collectionName: 'payslipSettings', id: 'u1' }, { 'closedYears.2026': 'DELETE_FIELD' });
+  });
+});
+
+describe('writePayslipCuFigures (§ 20.4 R9, D-BP50)', () => {
+  it('writes ONLY closedYears.2026.cu and .cuTypedAt; no figure deletes both', async () => {
+    updateDocMock.mockClear();
+    const at = new Date('2027-04-02T09:00:00Z');
+    await writePayslipCuFigures('u1', 2026, { taxable: 30000, municipalAdvance: 44.98 }, at);
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { collectionName: 'payslipSettings', id: 'u1' },
+      { 'closedYears.2026.cu': { taxable: 30000, municipalAdvance: 44.98 }, 'closedYears.2026.cuTypedAt': '2027-04-02T09:00:00.000Z' },
+    );
+    await writePayslipCuFigures('u1', 2026, {}, at);
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { collectionName: 'payslipSettings', id: 'u1' },
+      { 'closedYears.2026.cu': 'DELETE_FIELD', 'closedYears.2026.cuTypedAt': 'DELETE_FIELD' },
+    );
   });
 });
