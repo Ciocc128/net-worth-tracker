@@ -151,6 +151,28 @@ export function formatStripFigure(figure: StripFigure): NarrativeSegment | null 
 }
 
 /**
+ * The strip's currency cells with cents print them ALL or none (2026-12-14): the cut of
+ * `formatStripFigure` is per cell, so «Entrate 2.206 €» next to «Risparmio 905,32 €» showed the same
+ * concept at two precisions. When any currency cell with cents would be wider than
+ * `WIDE_CELL_CHARS`, every currency cell of the strip prints whole euros; otherwise all keep the
+ * cents. A strip where a nonzero cell would round to «0 €» keeps its cents (a figure is never
+ * flattened to a zero). Every reader of a strip's texts goes through this, never through the cells.
+ */
+export function uniformStripFigures(figures: readonly StripFigure[]): readonly StripFigure[] {
+  const withCents = figures.filter((f) => f.value !== null && isCurrencyFormat(f.format) && f.decimals !== undefined && f.decimals > 0);
+  if (withCents.length === 0) return figures;
+  const overflows = withCents.some((f) => {
+    const probe = formatStripFigure({ ...f, decimals: f.decimals });
+    // formatStripFigure already cut a wide cell; a cut cell has no comma left.
+    return probe !== null && !probe.text.includes(',');
+  });
+  if (!overflows) return figures;
+  const flattensToZero = withCents.some((f) => f.value !== 0 && isPrintedZero(unsignedText(Math.abs(f.value as number), f.format, 0)));
+  if (flattensToZero) return figures;
+  return figures.map((f) => (withCents.includes(f) ? { ...f, decimals: 0 } : f));
+}
+
+/**
  * What a page's strip must respect, as a list of errors (empty = valid): at most four cells, each
  * opening a known section, no two opening the same one, and a `null` value always with its
  * `reason`. `sections` is the ids the page can open — its rows, `VERDICT_REST_SECTION`, and THE

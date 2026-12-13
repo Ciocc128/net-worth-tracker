@@ -14,6 +14,7 @@ import {
   formatStripFigure,
   liftedBlocks,
   MAX_STRIP_FIGURES,
+  uniformStripFigures,
   validateStrip,
   type StripFigure,
 } from '@/lib/utils/verdictStrip';
@@ -166,5 +167,26 @@ describe('liftedBlocks', () => {
   it('should lift nothing for a cell without a figure, nor for a section no cell names', () => {
     expect(liftedBlocks(strip, 'panoramica-patrimonio')).not.toContain('curve-end');
     expect(liftedBlocks(strip, 'panoramica-sintesi')).toEqual([]);
+  });
+});
+
+describe('uniformStripFigures — the cents are printed by all the currency cells or by none', () => {
+  const strip = (...values: number[]) =>
+    values.map((value, i) => cell({ opens: `riga-${i}`, format: 'currency', value, decimals: 2 }));
+  const texts = (figures: readonly StripFigure[]) => uniformStripFigures(figures).map(text);
+
+  it('should cut the cents of every cell when one of them is too wide', () => {
+    // 2206,40 → «2.206,40 €» is 10 characters (> WIDE_CELL_CHARS = 9), 905,32 → «905,32 €» is 8:
+    // alone the second kept its cents, next to the first it must not.
+    expect(texts(strip(2206.4, 1301.1, 905.32))).toEqual(['2.206 €', '1.301 €', '905 €']);
+  });
+
+  it('should keep the cents everywhere when every cell fits', () => {
+    expect(texts(strip(206.4, 301.1, 905.32))).toEqual(['206,40 €', '301,10 €', '905,32 €']);
+  });
+
+  it('should not flatten a nonzero cell to «0 €»: the strip keeps its cents', () => {
+    // 0,30 rounds to «0 €» without cents; the wide 2.206,40 would otherwise drag it there.
+    expect(uniformStripFigures(strip(2206.4, 0.3))).toEqual(strip(2206.4, 0.3));
   });
 });

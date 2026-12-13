@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { formatStripFigure, WIDE_CELL_CHARS, type StripFigure } from '@/lib/utils/verdictStrip';
+import { formatStripFigure, uniformStripFigures, WIDE_CELL_CHARS, type StripFigure } from '@/lib/utils/verdictStrip';
 import type { NarrativeSegment } from '@/lib/utils/narrative';
 import { NarrativeSegments } from '@/components/ui/narrative-text';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
@@ -54,7 +54,8 @@ function StripValue({ figure, landed }: { figure: StripFigure; landed: Narrative
  * The `ul[aria-label="Le cifre del verdetto"]` is what the census counts OUTSIDE the verdict
  * (`scripts/mobileCensus.mjs`, correction 3): rename nothing here without renaming it there.
  */
-export function VerdictStrip({ figures, onOpen, eyebrows }: VerdictStripProps) {
+export function VerdictStrip({ figures: cells, onOpen, eyebrows }: VerdictStripProps) {
+  const figures = uniformStripFigures(cells);
   if (figures.length === 0) return null;
   const twoByTwo = figures.length === 4;
 
@@ -68,12 +69,12 @@ export function VerdictStrip({ figures, onOpen, eyebrows }: VerdictStripProps) {
         return (
           <li
             key={figure.opens}
-            className={cn('@container min-w-0 flex-1', wide ? 'basis-full tablet:basis-0' : twoByTwo ? 'basis-[calc(50%-0.25rem)] tablet:basis-0' : 'basis-0')}
+            className={cn('@container flex min-w-0 flex-1', wide ? 'basis-full tablet:basis-0' : twoByTwo ? 'basis-[calc(50%-0.25rem)] tablet:basis-0' : 'basis-0')}
           >
             <button
               type="button"
               onClick={() => onOpen(figure.opens)}
-              className="flex min-h-11 w-full flex-col items-start justify-center gap-0.5 rounded-lg py-1 text-left active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-full min-h-11 w-full flex-col items-start justify-between gap-0.5 rounded-lg py-1 text-left active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className={TILE_SUB_EYEBROW_CLASS}>{figure.label}</span>
               {segment ? (
