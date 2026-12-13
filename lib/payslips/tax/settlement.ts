@@ -94,19 +94,90 @@ export function actualDecemberSettlement(december: TaxPayslip): number {
   return round2((december.fiscal.M?.netTax ?? 0) + (december.fiscal.C?.netTax ?? 0) - sumLines(december, 'furtherDeduction'));
 }
 
+// ─────────────────────────── The year of a settlement (§ 20.4 R1–R3, D-BP48) ───────────────────────────
+
+/** A payslip as the settlement's year reads it: the engine's payslip plus the confirmed `settlementYear`. */
+export type SettledPayslip = TaxPayslip & { settlementYear?: number };
+
+const periodYear = (period: string) => Number(period.slice(0, 4));
+const periodMonth = (period: string) => Number(period.slice(5, 7));
+const hasSettlement = (p: Pick<TaxPayslip, 'fiscal'>) => Math.round((p.fiscal.C?.netTax ?? 0) * 100) !== 0;
+
+/**
+ * R1: the tax year the payslip's row C belongs to. `settlementYear` is read only when it is `year(period) − 1` (a later
+ * payslip carrying the settlement of the year before); anything else, or nothing, is the year of `period`.
+ */
+export function settlementYearOf(p: Pick<SettledPayslip, 'period' | 'settlementYear'>): number {
+  const own = periodYear(p.period);
+  return p.settlementYear === own - 1 ? own - 1 : own;
+}
+
+/** True when the payslip's row C was confirmed as the settlement of the year before its period. */
+export const carriesPriorSettlement = (p: Pick<SettledPayslip, 'period' | 'settlementYear'>) => settlementYearOf(p) !== periodYear(p.period);
+
+/** The payslips of N+1 whose row C is the settlement of `year` (R2), in order. */
+export function laterSettlements<T extends SettledPayslip>(payslips: readonly T[], year: number): T[] {
+  return sortPayslips(payslips.filter((p) => periodYear(p.period) === year + 1 && settlementYearOf(p) === year));
+}
+
+/**
+ * R2: the payslip as the Anno fiscale of ITS period reads it. A row C confirmed as the year before's is not this year's: it
+ * comes off (PA11, open: whether January's year-to-date row A already holds it is checked on the first real January with a
+ * settlement; until then row A is read as printed).
+ */
+export function withoutPriorSettlement<T extends SettledPayslip>(p: T): T {
+  if (!carriesPriorSettlement(p) || !p.fiscal.C) return p;
+  const { C: _gone, ...rest } = p.fiscal;
+  void _gone;
+  return { ...p, fiscal: rest };
+}
+
+/**
+ * R1: the year to PROPOSE for the row C of `candidate` (the review and the detail), or null when nothing is to propose. All four
+ * must hold: January or February of N+1; a row C of at least a cent; a saved payslip of N of the same employer; no December of
+ * N of the same employer with a row C. `saved` may hold the candidate itself (the detail): it is left out.
+ */
+export function proposeSettlementYear(
+  candidate: Pick<TaxPayslip, 'period' | 'employerId' | 'fiscal'> & { id?: string },
+  saved: readonly (Pick<TaxPayslip, 'period' | 'employerId' | 'fiscal'> & { id?: string })[],
+): number | null {
+  const month = periodMonth(candidate.period);
+  if (month !== 1 && month !== 2) return null;
+  if (!hasSettlement(candidate)) return null;
+  const year = periodYear(candidate.period) - 1;
+  const others = saved.filter((p) => p.employerId === candidate.employerId && (candidate.id === undefined || p.id !== candidate.id));
+  if (!others.some((p) => periodYear(p.period) === year)) return null;
+  if (others.some((p) => p.period === `${year}-12` && hasSettlement(p))) return null;
+  return year;
+}
+
+/**
+ * R3: the settlement of `year` as withheld, to the cent: December's (net tax M + C − the further deduction paid in December)
+ * plus the row C of every later payslip confirmed as this year's. + = withheld (the engine's sign).
+ */
+export function actualSettlement(payslips: readonly SettledPayslip[], year: number): number {
+  const december = payslips.filter((p) => p.period === `${year}-12`).reduce((s, p) => s + Math.round(actualDecemberSettlement(p) * 100), 0);
+  const later = laterSettlements(payslips, year).reduce((s, p) => s + Math.round((p.fiscal.C?.netTax ?? 0) * 100), 0);
+  return (december + later) / 100;
+}
+
 export interface DecemberComparison {
   estimate: number;
+  /** R3: December plus the later row C confirmed as this year's. */
   actual: number;
   /** actual − estimate */
   difference: number;
+  /** The periods of the later payslips whose row C is inside `actual` (R1), e.g. ['2027-01']. */
+  laterPeriods: string[];
 }
 
 /**
  * RF-16: once December's payslip exists, the estimate shown is the one made with the payslips up to November (D-BP9)
- * and the actual is read from December. Null without a December payslip or without an estimate.
+ * and the actual is R3's (December plus a later row C confirmed as this year's: `payslips` may hold the payslips of N+1).
+ * Null without a December payslip or without an estimate.
  */
 export function decemberComparison(
-  payslips: readonly TaxPayslip[],
+  payslips: readonly SettledPayslip[],
   year: number,
   params: TaxYearParams,
   opts: DeductionOptions = {},
@@ -117,6 +188,7 @@ export function decemberComparison(
   if (projection.status !== 'ok') return null;
   const estimate = estimateSettlement(payslips, projection, params, opts);
   if (!estimate) return null;
-  const actual = round2(dec.reduce((s, p) => s + actualDecemberSettlement(p), 0));
-  return { estimate: estimate.december, actual, difference: round2(actual - estimate.december) };
+  const actual = actualSettlement(payslips, year);
+  const laterPeriods = laterSettlements(payslips, year).map((p) => p.period);
+  return { estimate: estimate.december, actual, difference: round2(actual - estimate.december), laterPeriods };
 }

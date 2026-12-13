@@ -26,12 +26,14 @@ import {
   writeBatch,
   updateDoc,
   setDoc,
+  deleteField,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import { userFacingError } from '@/lib/utils/dialogNarrative';
-import type { Payslip, PayslipFile, PayslipSettings } from '@/types/payslip';
+import type { ClosedTaxYear, Payslip, PayslipFile, PayslipSettings } from '@/types/payslip';
+import type { CuFigures } from '@/lib/payslips/summary/cuFigures';
 
 export const PAYSLIPS_COLLECTION = 'payslips';
 export const PAYSLIP_FILES_COLLECTION = 'payslipFiles';
@@ -226,6 +228,14 @@ export async function updatePayslip(
   await updateDoc(doc(db, PAYSLIPS_COLLECTION, id), removeUndefinedDeep({ ...patch, updatedAt: Timestamp.now() }));
 }
 
+/**
+ * § 20.4 R1 (D-BP48): the year of the payslip's row C, confirmed by the person. `null` takes the field away (the row C is
+ * the year of the payslip's period again); `updatedAt` moves, as for any change of the payslip.
+ */
+export async function setPayslipSettlementYear(id: string, year: number | null): Promise<void> {
+  await updateDoc(doc(db, PAYSLIPS_COLLECTION, id), { settlementYear: year === null ? deleteField() : year, updatedAt: Timestamp.now() });
+}
+
 /** RNF-04: the payslip and its PDF go together, in one batch. */
 export async function deletePayslip(id: string): Promise<void> {
   const ref = doc(db, PAYSLIPS_COLLECTION, id);
@@ -250,4 +260,34 @@ export async function updatePayslipSettings(
     removeUndefinedDeep({ ...patch, userId: uid }),
     { mergeFields: ['userId', ...Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined)] },
   );
+}
+
+/**
+ * «Chiudi anno» (doc/buste-paga/README.md § 20.4 R5, D-BP47): writes ONLY `closedYears.{year}`, never the whole map, so the
+ * other closed years stay as they are. The settings document normally exists (the first payslip writes its employer); when it
+ * does not, a merge `setDoc` creates it with its `userId`. The rules of `payslipSettings` stay as they are.
+ */
+export async function closePayslipYear(uid: string, year: number, snapshot: ClosedTaxYear): Promise<void> {
+  const ref = doc(db, PAYSLIP_SETTINGS_COLLECTION, uid);
+  const value = removeUndefinedDeep(snapshot);
+  const snap = await getDoc(ref);
+  if (snap.exists()) await updateDoc(ref, { [`closedYears.${year}`]: value });
+  else await setDoc(ref, { userId: uid, closedYears: { [String(year)]: value } }, { merge: true });
+}
+
+/** «Riapri» (§ 20.4 R5, D-BP46, D-BP55): the snapshot of `year` is deleted, with the CU's figures; the other years stay. */
+export async function reopenPayslipYear(uid: string, year: number): Promise<void> {
+  await updateDoc(doc(db, PAYSLIP_SETTINGS_COLLECTION, uid), { [`closedYears.${year}`]: deleteField() });
+}
+
+/**
+ * «Scrivi le cifre della CU» (doc/buste-paga/README.md § 20.4 R9, D-BP50): writes ONLY `closedYears.{year}.cu` and
+ * `.cuTypedAt` of a closed year. The map is written whole (an emptied field drops its figure); no figure at all deletes both.
+ */
+export async function writePayslipCuFigures(uid: string, year: number, cu: CuFigures, now: Date = new Date()): Promise<void> {
+  const empty = Object.keys(cu).length === 0;
+  await updateDoc(doc(db, PAYSLIP_SETTINGS_COLLECTION, uid), {
+    [`closedYears.${year}.cu`]: empty ? deleteField() : cu,
+    [`closedYears.${year}.cuTypedAt`]: empty ? deleteField() : now.toISOString(),
+  });
 }

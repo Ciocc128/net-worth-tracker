@@ -1,3 +1,6 @@
+import type { YearSummary } from '@/lib/payslips/summary/yearSummary';
+import type { CuFigures } from '@/lib/payslips/summary/cuFigures';
+
 /**
  * Payslips («Buste paga»): the data model of doc/buste-paga/README.md § 5.
  * Amounts are euros with two decimals (D-BP10); every comparison and sum runs on whole cents (`toCents`).
@@ -163,6 +166,13 @@ export interface Payslip extends PayslipData {
    * Sell to Cover refund of an equity plan. Never read from the PDF, never touched by «Rielabora». Absent = none.
    */
   offPayslip?: OffPayslipEntry[];
+  /**
+   * The tax year whose settlement (row C) this payslip carries, when it is not the year of `period` (D-BP48, § 20.4 R1): a
+   * January or February payslip of N+1 that brings the settlement of N. Proposed by the review and confirmed by the person;
+   * only `year(period) − 1` is read (any other value is ignored). Absent = the year of `period`. Bookkeeping: «Rielabora»
+   * never touches it.
+   */
+  settlementYear?: number;
   createdAt: Date;
   updatedAt: Date;
   // Reserved for the integrations of § 14, never written in v1:
@@ -261,6 +271,39 @@ export interface PayslipSettings {
   residenceByYear: Record<string /* 'YYYY' */, ResidenceYear>;
   taxOverrides?: Record<string /* 'YYYY' */, TaxYearOverrides>; // D-BP7: only what the user typed
   expectedLines?: Record<string /* employerId */, ExpectedLine[]>; // RF-27, D-BP38
+  /** § 20.4 R5 (D-BP47): the closed tax years, by 'YYYY'. Written only by `closeYear`/`reopenYear`, one key at a time. */
+  closedYears?: Record<string /* 'YYYY' */, ClosedTaxYear>;
+}
+
+/**
+ * The snapshot of a closed tax year: `payslipSettings.closedYears['YYYY']` (doc/buste-paga/README.md § 20.4 R5, D-BP44, D-BP52).
+ * The model the tab drew is kept as a JSON string (Firestore holds no nested arrays nor `undefined`, and the model's types will
+ * change): `schemaVersion` says how to read it. The summary is a Firestore map, so the CU's figures (CH3) can sit beside it.
+ */
+export interface ClosedTaxYear {
+  schemaVersion: 1;
+  /** ISO date and time of the closing. */
+  closedAt: string;
+  /** `PAYSLIP_ENGINE_VERSION` at closing time (D-BP53). */
+  engineVersion: string;
+  formulaSet: TaxFormulaSet;
+  /** `params.verifiedOn` of the year's parameters. */
+  paramsVerifiedOn: string;
+  /** The year had `taxOverrides` (the person's corrections) when it was closed. */
+  userCorrected: boolean;
+  /** «Bari · Puglia», «Comune X (scritto a mano)»; absent without a residence. */
+  residenceLabel?: string;
+  /** `updatedOn` of the surtax dataset the preset was read from; absent for a residence typed by hand. */
+  surtaxDataUpdatedOn?: string;
+  /** D-BP54: the payslips the snapshot was made of (the year's, plus a later one whose row C is this year's), `updatedAt` in ms. */
+  payslips: { id: string; period: string; updatedAt: number }[];
+  /** D-BP52: `JSON.stringify` of the 'ok' `FiscalYearModel` the tab drew. */
+  model: string;
+  summary: YearSummary;
+  /** D-BP50, D-BP57: what the person typed from the CU, by point (`CU_FIELDS`); an absent field was not typed. */
+  cu?: CuFigures;
+  /** ISO date and time of the last «Salva» of the CU's figures. */
+  cuTypedAt?: string;
 }
 
 /** The rates typed by hand for a municipality outside the dataset («Altro comune»), and the shape saved before BP14. */

@@ -14,7 +14,7 @@
 > entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
 >
 > **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»); D-BP29…D-BP39 (§ 16)
-> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026; D-PA1…D-PA6 (§ 18, piano azionario) il 10/12/2026. D-BP8…D-BP16 sono
+> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026; D-PA1…D-PA6 (§ 18, piano azionario) il 10/12/2026; D-BP44…D-BP51 (§ 20, «Chiudi anno») il 13/12/2026; D-BP57…D-BP61 (§ 20, punti della CU) il 13/12/2026. D-BP8…D-BP16 sono
 > scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
 
 ---
@@ -1907,3 +1907,356 @@ Actions › «Addizionali, aggiorna dal MEF» › Run workflow. Oggi deve finire
 | Step | Contenuto | File principali | Dipende da |
 | --- | --- | --- | --- |
 | **BP16** | Il lettore, il piano, lo script, il workflow, i test K1–K4, la guida | `lib/payslips/tax/surtaxes/{mefCsv,mefUpdate}.ts`, `scripts/surtaxes/updateFromMef.mts`, `.github/workflows/surtaxes-update.yml`, `__tests__/payslipSurtaxesMef.test.ts` | BP14, D-BP39 |
+
+## 20. Chiudere un anno fiscale e il conguaglio di gennaio (13/12/2026): CH1–CH3
+
+> **Stato**: D-BP44…D-BP51 sono state **prese da Giorgio il 13/12/2026** nel thread «Definire “Chiudi anno” delle buste paga»
+> (proposte nel thread, schizzi approvati con «Ok bene»). Gli schizzi, fatti sulla pagina vera con i nove scenari sintetici e
+> le cifre inventate, sono in <https://claude.ai/artifact/MnCV7wjk9zv88BRSWrzxB5>. D-BP52…D-BP56 sono scelte di dettaglio di
+> questa specifica e valgono salvo obiezione sulla PR. Il codice letto è `main` `49d7c30` (dopo BP16, #296). Card Todoist:
+> «Buste paga: «Chiudi anno» e conguaglio nel cedolino di gennaio».
+>
+> **Quando implementare.** Due punti si chiudono solo con dei cedolini veri: com'è stampato dicembre (PA3, BP9) e com'è
+> stampato un conguaglio di gennaio (PA11). Per questo CH1 parte dopo BP9, cioè dopo il primo cedolino di dicembre, e il suo
+> PA11 si verifica sul primo cedolino di gennaio 2027 che ha la riga C.
+
+### 20.1 Obiettivo
+
+Un anno passato deve dire per sempre quello che diceva quando si è chiuso. Oggi la scheda Anno fiscale ricalcola ogni anno
+a ogni apertura con quello che c'è in quel momento (D-BP9): il file dei parametri e le correzioni dell'utente
+(`taxOverrides`), la residenza, la riga del comune nel dataset (che la Action di BP16 riscrive due volte l'anno) e il codice
+del motore. Basta una sola correzione per cambiare, senza avviso, la lettura del 2026. **Chiudi anno** fissa invece una
+fotografia, la mette a confronto con la CU vera e con le addizionali che il 2027 trattiene davvero, e conta nel 2026 il
+conguaglio del 2026 anche quando arriva nel cedolino di gennaio o febbraio 2027.
+
+**Che cosa non va fissato.** Le categorie delle voci. `codeMappings` si applica una volta sola, quando il cedolino si salva
+(`applyUserMappings`, `intake/review.ts`), e la categoria resta scritta su ogni voce. Cambia soltanto con «Rielabora».
+
+### 20.2 Perimetro
+
+**Incluso**:
+- il campo `settlementYear` sul cedolino: proposto, confermato, letto dal motore (CH1);
+- il conguaglio reale dell'anno: dicembre più l'eventuale riga C di gennaio o febbraio (CH1);
+- il riepilogo dell'anno, la fotografia in `payslipSettings.closedYears`, la proposta di chiusura, il dialogo, «Riapri», la
+  scheda di un anno chiuso a ogni larghezza, l'avviso per un cedolino cambiato dopo la chiusura (CH2);
+- la tile «Rate delle addizionali nel {N+1}» (previste e trattenute) e le cifre della CU scritte a mano (CH3);
+- la guida `doc/guide/buste-paga.md`, i test e gli e2e.
+
+**Escluso**:
+- leggere il PDF della CU (roadmap § 14.5) e il 730;
+- chiudere un anno senza il cedolino di dicembre, o un anno con due datori (D-BP12: per due datori non esiste un modello da
+  fissare);
+- toccare la scheda Cedolini: Esploso, Cascata, Cumulati, «Da sempre» e Netto mese per mese restano per mese di pagamento,
+  e il conguaglio di gennaio resta nel gennaio dei soldi (D-BP48);
+- la striscia del verdetto che sotto `desktop:` colora di rosso il saldo «da pagare» (contro D-BP21 a). È un difetto di
+  `VerdictStrip` emerso negli schizzi, da correggere in un compito a parte.
+
+### 20.3 Casi d'uso
+
+| # | Chi | Fa | Ottiene |
+| --- | --- | --- | --- |
+| CH-U1 | Dipendente | Carica il cedolino di dicembre, che ha la riga C | Il verdetto dice il conguaglio reale e lo scarto dalla stima di novembre; sotto il verdetto c'è la proposta «Chiudi il {N}» |
+| CH-U2 | Dipendente | Carica un cedolino di gennaio N+1 con la riga C, e il dicembre di N non ha un conguaglio | La revisione chiede «Di che anno è?» con «Del {N}» già scelto; confermato, il conguaglio entra nell'Anno fiscale di N e i soldi restano nel gennaio di N+1 |
+| CH-U3 | Dipendente | «Chiudi il {N}», poi conferma | La scheda di N si disegna dalla fotografia, con il chip «Chiuso il …» e «Riapri» |
+| CH-U4 | Dipendente | Ad aprile riceve la CU e ne scrive le cifre | Il riepilogo mette a confronto cedolini e CU, con lo scarto al centesimo; il verdetto dice se combaciano |
+| CH-U5 | Dipendente | Carica i cedolini di N+1 | Nella tile delle rate di N+1, nell'Anno fiscale di N, si riempie mese per mese il trattenuto accanto al previsto |
+| CH-U6 | Dipendente | Corregge un cedolino di N dopo la chiusura | Un avviso dice che le cifre sono quelle della chiusura; «Riapri» le rilegge |
+| CH-U7 | Dipendente | «Riapri» | La fotografia si cancella e la scheda torna a ricalcolare con le regole di oggi |
+
+### 20.4 Regole di calcolo
+
+**R1 · L'anno di un conguaglio (D-BP48).** `Payslip.settlementYear?: number`. Se manca, il conguaglio appartiene all'anno di
+`period`; da solo può valere soltanto `year(period) − 1`. La revisione e il dettaglio propongono `settlementYear = N` quando
+valgono tutte queste condizioni:
+1. il cedolino è di gennaio o febbraio di N+1 (`period` `N+1-01` oppure `N+1-02`);
+2. `fiscal.C.netTax` è diverso da 0 di almeno un centesimo;
+3. fra i cedolini salvati ce n'è almeno uno di N dello stesso datore;
+4. nessun cedolino di dicembre N dello stesso datore ha `fiscal.C.netTax` diverso da 0.
+
+La proposta compare come una pillola centrata «Del {N} · Del {N+1}», con «Del {N}» già scelto (`proposeSettlementYear`, una
+funzione pura). Si salva solo il valore confermato. Se la persona sceglie «Del {N+1}», il campo non si scrive.
+`settlementYear` è un campo di contabilità: «Rielabora» non lo tocca (lo si aggiunge a `BOOKKEEPING` in `reprocess.ts`).
+
+**R2 · Che cosa legge chi.**
+- *Anno fiscale di N* (`buildFiscalYear`): i cedolini con `period` in N, più la sola riga C dei cedolini con
+  `settlementYear = N`. Quella riga C non entra nella proiezione, perché il ricalcolo dell'anno è già avvenuto. Entra nel
+  conguaglio reale (R3) e nel riepilogo (R4).
+- *Anno fiscale di N+1*: un cedolino con `settlementYear = N` vale per N+1 senza la sua riga C. **PA11**: se il
+  progressivo A di gennaio contiene già la riga C, `borne` di N+1 la sottrae (`settlement.ts`). Va verificato sul primo
+  cedolino vero di gennaio con il conguaglio.
+- *Cedolini* (Esploso, Cascata, Cumulati, «Da sempre», Netto mese per mese, `netShare`): non cambia niente. Leggono il mese
+  in cui i soldi sono arrivati.
+
+**R3 · Conguaglio reale.** `actualSettlement(payslips, N)` (in `settlement.ts`) è la somma, al centesimo, di:
+- `actualDecemberSettlement(p)` per i cedolini di dicembre N, cioè `M.netTax + C.netTax − ulteriore pagata a dicembre`;
+- `fiscal.C.netTax` di ogni cedolino con `settlementYear = N`.
+
+`decemberComparison` usa questa cifra come `actual`, e la stima resta quella calcolata sui cedolini fino a novembre (RF-16).
+Il segno è quello del motore: + vuol dire trattenuta. La UI lo inverte (D-BP21 a).
+
+**R4 · Riepilogo dell'anno (D-BP45).** `buildYearSummary(payslips, N) → YearSummary | null` (nuovo,
+`lib/payslips/summary/yearSummary.ts`). Restituisce null senza un cedolino di dicembre N. In centesimi:
+
+| Riga (`YearSummaryField`) | Fonte |
+| --- | --- |
+| `taxable` Reddito di lavoro dipendente | `fiscal.A.taxable` del cedolino principale di dicembre (**PA3**: se il dicembre vero mette i valori ricalcolati nella riga C, la fonte diventa C) |
+| `grossTax` IRPEF lorda | `fiscal.A.grossTax`, stessa fonte |
+| `deductions` Detrazioni | `fiscal.A.totalDeductions` + Σ voci `furtherDeduction` dell'anno (D-BP29: l'ulteriore detrazione è una detrazione) |
+| `withheld` Trattenuta nei mesi | Σ dell'IRPEF dell'Esploso (`explodePayslip(p).netTax`, cioè la riga M meno l'ulteriore detrazione) di tutti i cedolini di N, compresa l'IRPEF ordinaria di dicembre, senza nessuna riga C |
+| `settlement` Conguaglio | Σ `fiscal.C.netTax` di dicembre N e dei cedolini con `settlementYear = N` (negativo = a tuo favore) |
+| `netTax` IRPEF netta | `withheld + settlement` (sempre ricavata, perché regge qualunque sia il mese del conguaglio) |
+| `regionalWithheld` Addizionale regionale trattenuta | Σ `surtaxes.M.regionalPrev` dei cedolini di N (il saldo di N−1) |
+| `municipalWithheld` Addizionale comunale trattenuta | Σ `surtaxes.M.municipalPrev` dei cedolini di N |
+| `municipalAdvance` Acconto comunale {N} | Σ `surtaxes.M.municipalAdvance` dei cedolini di N |
+
+`settlementMonth` dice da quale cedolino arriva il conguaglio («nel cedolino di dicembre» oppure «nel cedolino di gennaio
+2027»). `regionalCurr` e `municipalCurr` restano fuori: servono a chi lascia il lavoro, e la v1 non li tratta.
+
+**R5 · La fotografia (D-BP44, D-BP47, D-BP52).** `closeYear` scrive `payslipSettings/{uid}.closedYears.{N}`:
+
+```ts
+/** payslipSettings.closedYears['YYYY'] (doc/buste-paga/README.md § 20, D-BP44, D-BP52). */
+export interface ClosedTaxYear {
+  schemaVersion: 1;
+  closedAt: string;              // ISO date and time
+  engineVersion: string;         // PAYSLIP_ENGINE_VERSION at closing time (D-BP53)
+  formulaSet: TaxFormulaSet;
+  paramsVerifiedOn: string;      // params.verifiedOn
+  userCorrected: boolean;        // taxOverrides present for the year
+  residenceLabel?: string;       // «Bari · Puglia», «Comune X (scritto a mano)»
+  surtaxDataUpdatedOn?: string;  // dataset.updatedOn of the preset, if any
+  /** D-BP54: the payslips the snapshot was made of. */
+  payslips: { id: string; period: string; updatedAt: number }[];
+  /** D-BP52: JSON.stringify of the 'ok' FiscalYearModel the tab drew. */
+  model: string;
+  summary: YearSummary;
+  /** D-BP50, D-BP57: what the person typed from the CU (CH3); absent fields were not typed. */
+  cu?: CuFigures; // lib/payslips/summary/cuFigures.ts
+  cuTypedAt?: string;
+}
+```
+
+- Si può chiudere solo un anno con il modello `status: 'ok'`, con il cedolino di dicembre e con un solo datore.
+- La scrittura è `updateDoc(ref, { ['closedYears.' + N]: removeUndefinedDeep(snapshot) })`, mai un `closedYears` intero:
+  le altre annate restano come sono. Se il documento non c'è ancora, `setDoc` con `merge: true` e `userId`. Le regole di
+  `payslipSettings` (§ 10.3) restano le stesse: chiedono solo `userId == uid`. Il backup copre già il documento.
+- `reopenYear` scrive `{ ['closedYears.' + N]: deleteField() }`.
+- Lettura (`resolveFiscalYearView`): se esiste `closedYears[N]` con `schemaVersion` 1 e `model` si legge, la scheda disegna
+  quel modello. Altrimenti disegna il modello vivo e aggiunge un avviso, «La chiusura del {N} non si legge: riaprila per
+  ricalcolare».
+- `settingsDraft` (l'ingranaggio delle impostazioni) non vede `closedYears` e non lo scrive mai (test).
+
+**R6 · Cedolino cambiato dopo la chiusura (D-BP51, D-BP54).** `changedSinceClosing(snapshot, payslips, N)` confronta la
+lista della fotografia con quella di oggi (i cedolini di N più quelli con `settlementYear = N`) e restituisce:
+- `changed`: i mesi dei cedolini con `updatedAt` più recente di quello salvato;
+- `added`: i mesi dei cedolini che non erano nella fotografia;
+- `removed`: i mesi dei cedolini che c'erano e ora mancano.
+
+Un elenco non vuoto mostra l'avviso sotto il verdetto (ambra in Lime Frost, neutro in Graphite), con la data della chiusura:
+«Il cedolino di luglio è cambiato dopo la chiusura. Le cifre qui sotto sono quelle del 18/01/2027: riapri l'anno per
+rileggerle». Con più mesi li nomina tutti, separati da virgola, e dice «sono cambiati».
+
+**R7 · Proposta di chiusura (D-BP46).** `closeProposal(payslips, N, settings) → 'none' | 'ready' | 'waitingSettlement'`:
+- `none`: l'anno è già chiuso, non ha dicembre, non è `ok`, oppure ci sono due datori;
+- `ready`: c'è dicembre e c'è un conguaglio (una riga C diversa da 0 a dicembre, oppure un cedolino con
+  `settlementYear = N`). Testo: «Il {N} ha tutti i cedolini. Chiudilo per fissare queste cifre: non cambieranno più se
+  cambiano i parametri, le aliquote del comune o i calcoli dell'app.» Il bottone outline è «Chiudi il {N}»;
+- `waitingSettlement`: c'è dicembre ma nessun conguaglio. Testo: «Il cedolino di dicembre non ha il conguaglio: se arriva a
+  gennaio o febbraio, chiudi il {N} dopo averlo caricato.» Il bottone c'è lo stesso (si può chiudere).
+
+**R8 · Rate delle addizionali dell'anno dopo (D-BP49).** `compareSurtaxInstallments(plan: SurtaxResult, payslips, N)` dà
+una cella per ogni mese da gennaio a novembre di N+1:
+- `planned` = rata del saldo + rata dell'acconto di quel mese, dalla fotografia se N è chiuso, altrimenti da
+  `model.surtaxes`;
+- `withheld` = Σ `surtaxes.M.regionalPrev + municipalPrev + municipalAdvance` dei cedolini di quel mese di N+1 (principale
+  e aggiuntivi), oppure `null` se il mese non ha cedolini.
+
+Il totale previsto, il trattenuto finora e il previsto negli stessi mesi danno la frase. Con uno scarto sotto 1 € in valore
+assoluto: «Previste {tot} nel {N+1}. Finora trattenuti {x} in {k} mesi su {y} previsti: in linea.» Oltre: «… {x} in {k}
+mesi, {d} più (o meno) del previsto.» La tile compare nell'Anno fiscale di N, aperto o chiuso, appena esiste un cedolino di
+N+1. Prima di allora c'è la tile Addizionali di oggi. Se il piano non c'è (`noResidence`), la tile mostra solo le celle del
+trattenuto e la frase «Indica la residenza al 1° gennaio {N} per la previsione».
+
+**R9 · Cifre della CU (D-BP50).** In un anno chiuso, «Scrivi le cifre della CU» apre un dialogo con un campo facoltativo per
+ogni riga di R4 (input decimale all'italiana, `italianNumber.ts`). «Salva» scrive solo
+`closedYears.{N}.cu` e `cuTypedAt`; un campo vuoto toglie la cifra. Lo scarto è `cu − cedolini`, in centesimi, ed è
+mostrato solo per le righe scritte. Se tutte le righe scritte hanno scarto 0, il verdetto dice «La CU combacia con i
+cedolini». Se una riga ha scarto, dice la più grande: «La CU combacia, salvo {x} su {riga}». PA12 è chiuso: i campi sono
+i punti della CU sintetica (D-BP57, D-BP58, D-BP59), nella tabella `CU_FIELDS` di `lib/payslips/summary/cuFigures.ts`:
+
+| Campo | Punto CU 2026 | Etichetta | Si confronta con |
+| --- | --- | --- | --- |
+| `taxable` | 1 e 2 | Redditi di lavoro dipendente e assimilati | Reddito del riepilogo |
+| `grossTax` | 361 | Imposta lorda | IRPEF lorda |
+| `deductions` | 374 | Totale detrazioni | Detrazioni |
+| `netTax` | 21 | Ritenute Irpef | IRPEF netta |
+| `municipalAdvance` | 26 | Addizionale comunale all'Irpef · acconto {N} | Acconto comunale {N} |
+| `regionalDue` | 22 | Addizionale regionale all'Irpef | regionale prevista nel piano delle rate (R8) |
+| `municipalBalanceDue` | 27 | Addizionale comunale all'Irpef · saldo {N} | saldo comunale previsto nel piano |
+| `nextAdvanceDue` | 29 | Addizionale comunale all'Irpef · acconto {N+1} | acconto {N+1} previsto nel piano |
+
+Le prime cinque stanno nel Riepilogo (colonne «Dai cedolini · CU · Scarto»); le ultime tre nella tile delle rate, una riga
+ciascuna sotto la frase. Trattenuta nei mesi, conguaglio e le addizionali dell'anno prima trattenute in N non hanno un
+punto sulla sintetica: restano senza confronto.
+
+**R10 · Verdetto e striscia di un anno chiuso.**
+- Titolo: «Il {N} è chiuso: il conguaglio ti ha rimborsato {x}.», oppure «… ti ha trattenuto {x}.», con `summary.settlement`
+  in euro e centesimi.
+- Frase: «Cifre fissate il {data} con i parametri IRPEF {N} e le aliquote di {comune}.», più la frase della CU (R9) quando
+  ci sono cifre della CU.
+- Sotto il verdetto: il chip «Chiuso il {data}» e un bottone link «Riapri», che chiede conferma nella riga (`useArmedDelete`:
+  «Riapri il {N}?» · «Riapri»).
+- Striscia sotto `desktop:`: Conguaglio (`summary.settlement` dal lato della persona) · IRPEF netta · Reddito · Rate {N+1}
+  (il totale previsto). Ogni cella apre la sua tile.
+- Nelle tile fissate il chip «stima» diventa «fissato il {data}».
+
+**R11 · Composizione.**
+- **1440, anno chiuso**: verdetto · Riepilogo dell'anno (8 colonne, LA tile) + «Conguaglio: stima e reale» (4) · «Rate
+  delle addizionali nel {N+1}» (12) · Reddito (8) + Marginale (4), queste due disegnate dalla fotografia.
+- **Anno aperto con dicembre**: la tile Conguaglio diventa «Conguaglio: stima e reale» (stima di novembre, reale, scarto e
+  le cause come erano a novembre); la riga della proposta sta sotto il verdetto.
+- **Sotto `desktop:`**: il Riepilogo è LA tile aperta, con le colonne «Dai cedolini · CU» (lo scarto va nella riga della
+  CU quando c'è); il resto sono righe chiuse con la loro risposta: Conguaglio «{scarto} sulla stima» · Rate «{k} di 11 ·
+  in linea» · Reddito · Marginale (`useMobileSections`, route `buste-paga`, tab `anno`, chiavi nuove `riepilogo` e `rate`).
+
+### 20.5 Decisioni
+
+Le decisioni D-BP44…D-BP51 sono state prese da Giorgio il 13/12/2026. D-BP52…D-BP56 sono scelte di dettaglio. D-BP57…D-BP61 (i punti della CU, dopo la ricerca PA12–PA13) le ha prese Giorgio il 13/12/2026.
+
+| ID | Decisione | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BP44 | **Si fissa il modello che la scheda disegna** (conguaglio, cause, reddito implicito, addizionali, marginale), **insieme agli ingressi** (parametri verificati il, comune e data delle aliquote, residenza, versione del motore). Un anno chiuso si disegna da lì, con gli stessi componenti | Fissare solo gli ingressi e ricalcolare (la proposta della card); fissare solo i risultati | Fissare gli ingressi non protegge da una correzione del codice del motore. Senza gli ingressi non si capirebbe perché oggi il calcolo dà un'altra cifra |
+| D-BP45 | **Il riepilogo come la CU si legge dai cedolini** (le righe A e C di dicembre, più la riga C di gennaio con R1). Restano stime solo le cause e le rate dell'anno dopo | Stimare il riepilogo con il motore | Dopo dicembre le cifre sono stampate: ricalcolarle aggiungerebbe un errore |
+| D-BP46 | **Si chiude a mano.** La pagina propone la chiusura quando c'è dicembre (R7); «Riapri» cancella la fotografia | Chiudere da sola quando si salva dicembre; non chiudere mai | Il conguaglio può arrivare a gennaio, e una chiusura automatica fisserebbe l'anno senza |
+| D-BP47 | **La fotografia sta in `payslipSettings/{uid}.closedYears`** | Una collezione nuova `payslipYearClosures` | Le regole restano quelle (niente da pubblicare a mano), il backup e la cancellazione dell'account la coprono già, e il documento è già privato di chi carica |
+| D-BP48 | **`settlementYear` sul cedolino, proposto e confermato** (R1). Conta nell'Anno fiscale di N; Cedolini resta per mese di pagamento | Tenere il conguaglio nel mese in cui è pagato (come oggi); assegnarlo in automatico senza chiedere | Il conguaglio di N è un'imposta di N. Come Intesa stampa un conguaglio di gennaio non si sa (PA11), e la conferma evita una lettura sbagliata in silenzio |
+| D-BP49 | **Rate dell'anno dopo, previste e trattenute, mese per mese** nell'Anno fiscale di N (R8) | Nessun confronto; un confronto solo a fine anno | La previsione delle rate è la cifra più verificabile della pagina, e si verifica nel corso del N+1 |
+| D-BP50 | **Le cifre della CU si scrivono a mano**, sono facoltative e si confrontano al centesimo (R9) | Leggere il PDF della CU; nessun confronto | Bastano poche cifre; leggere il PDF è un altro template (roadmap § 14.5) |
+| D-BP51 | **Un cedolino cambiato dopo la chiusura si può modificare**: la fotografia resta, l'avviso lo dice (R6) | Bloccare la modifica; ricalcolare da soli | Una correzione è legittima, ma l'anno chiuso deve restare come era finché la persona non decide di riaprirlo |
+| D-BP52 | La fotografia del modello è una **stringa JSON** (`model`) con `schemaVersion`; il riepilogo e le cifre della CU sono campi Firestore | Il modello come mappa Firestore | Firestore non accetta array dentro array né `undefined`, e il modello ha tipi annidati che cambieranno. Una stringa si legge sempre come è stata scritta, e la versione dice come leggerla |
+| D-BP53 | **`PAYSLIP_ENGINE_VERSION`**, una costante in `lib/payslips/tax/version.ts` (`'2026.12-1'`). Si cambia a mano nella stessa PR di ogni modifica che sposta una cifra dell'Anno fiscale; si mostra nelle «Fonti e calcolo» di un anno chiuso | Il commit di Vercel; nessuna versione | Il commit cambia anche quando non cambia una cifra. La costante dice proprio «calcoli dell'app versione X» |
+| D-BP54 | L'impronta della fotografia è la lista `{ id, period, updatedAt }` dei cedolini (R6) | Un hash dei dati | Con la lista si può dire QUALE mese è cambiato; un hash dice solo che qualcosa è cambiato |
+| D-BP55 | «Riapri» chiede conferma nella riga (`useArmedDelete`), non in un dialogo | Un dialogo; nessuna conferma | Riaprire cancella la fotografia e le cifre della CU, e non si può annullare; la conferma nella riga è il modo dell'app per le cancellazioni |
+| D-BP56 | Il dialogo «Chiudi il {N}» è un `ResponsiveModal` (560 px) con l'elenco di quello che si fissa e le regole usate; il bottone pieno è «Chiudi il {N}» | Chiudere senza dialogo | La chiusura cambia come si legge l'anno: va detto prima, una volta |
+| D-BP57 | Il dialogo della CU chiede **solo i punti della CU sintetica**: 1 e 2 (una cifra), 361, 374, 21, 26, 22, 27, 29, con il numero del punto sotto il nome stampato sul modello | Un campo per ogni riga del riepilogo; i punti 23 e 25 | Il dipendente riceve la sintetica: un campo senza punto non si può riempire |
+| D-BP58 | L'IRPEF netta si confronta con il **punto 21** «Ritenute Irpef» | Il punto 375 «Imposta netta» | Il 21 è quello che il riepilogo somma (trattenuta nei mesi + conguaglio), e coincide con il 375 salvo crediti per imposte estere |
+| D-BP59 | I punti 22, 27 e 29 si confrontano con il **piano delle rate della fotografia** (R8) e lo scarto sta nella tile delle rate e nella frase del verdetto; il piano non si sostituisce con le cifre della CU | Sostituire il piano con la CU; non chiederli | Sono le rate che il datore tratterrà nel N+1: il confronto più utile; il piano resta quello calcolato alla chiusura |
+| D-BP60 | R1 resta **gennaio e febbraio** | Allargare ad altri mesi | La norma fissa il conguaglio entro il 28 febbraio, prima e dopo il 1/1/2027 (PA13) |
+| D-BP61 | La tabella dei punti è **una sola nel codice**, legata al modello CU 2026 (`CU_MODEL_YEAR`), da rileggere quando l'Agenzia approva la CU 2027 (gennaio 2027) | Una tabella per anno da subito | La CU 2027 non è ancora approvata: non si scrivono punti a memoria |
+
+### 20.6 Punti aperti
+
+| # | Punto | Quando si chiude |
+| --- | --- | --- |
+| PA11 | Come Intesa stampa il conguaglio di N in un cedolino di gennaio o febbraio N+1: solo la riga C? Il progressivo A di gennaio lo contiene (R2)? Può una riga C di gennaio essere qualcos'altro? | Il primo cedolino vero di gennaio con il conguaglio; prima di chiudere CH1 |
+| PA12 | **Chiuso il 13/12/2026** (D-BP57…D-BP59, D-BP61). La copia del dipendente è la CU sintetica (solo i punti tratteggiati): punti 1 e 2, 361, 374, 21, 26, 22, 27, 29; i punti 23 e 25 sono solo sull'ordinaria. Il punto 21 è dopo il conguaglio, anche se fatto a gennaio o febbraio. Fonte: istruzioni CU 2026 (agg. 24/02/2026) e modello sintetico, Agenzia delle Entrate; ricerca in Library `buste-paga/ricerca-pa12-pa13-cu-conguaglio.md` | Da rileggere sulla CU 2027 (D-BP61) |
+| PA13 | **Chiuso il 13/12/2026** (D-BP60). Conguaglio entro il 28 febbraio dell'anno dopo: DPR 600/1973 art. 23 c. 3 fino al 31/12/2026, poi D.Lgs. 33/2025, Allegato «Testo unico versamenti e riscossione», art. 33 c. 4, stessa regola. Con retribuzione incapiente il resto si preleva dopo il secondo periodo di paga (fuori perimetro) | — |
+| PA3 | (ancora aperto) Dove il dicembre vero mette i valori ricalcolati (A o C): fissa la fonte di R4 | BP9 |
+
+### 20.7 Criteri di accettazione (cifre inventate e tonde; i nove scenari dove indicato)
+
+**Anno minimo** (fixture nuova `__tests__/fixtures/payslips/closingYear.ts`, cedolini inseriti a mano, un datore): dodici
+cedolini 2026 con riga M uguale tutti i mesi: `taxable` 2.500,00, `grossTax` 600,00, `totalDeductions` 150,00, `netTax`
+450,00, nessuna ulteriore detrazione. Le addizionali stampate ogni mese sono `regionalPrev` 30,00, `municipalPrev` 10,00 e,
+da marzo a novembre, `municipalAdvance` 5,00.
+- **Variante D** (conguaglio a dicembre): dicembre con C `netTax` −100,00 e A `taxable` 30.000,00, `grossTax` 7.200,00,
+  `totalDeductions` 1.900,00, `netTax` 5.300,00.
+- **Variante G** (conguaglio a gennaio): dicembre senza riga C, con A 30.000,00 / 7.200,00 / 1.800,00 / 5.400,00; più un
+  gennaio 2027 con M uguale agli altri mesi, A = M e C `netTax` −100,00.
+
+- **CH-K1 (R1)** Variante G: `proposeSettlementYear(gennaio 2027)` restituisce 2026. Restituisce null se: il cedolino è di
+  marzo 2027; la riga C è 0; non c'è un cedolino del 2026; dicembre 2026 ha una riga C diversa da 0 (variante D più un
+  gennaio con C). «Rielabora» lascia `settlementYear` com'era (test su `diffReprocess`).
+- **CH-K2 (R3)** Variante D: conguaglio reale = 450,00 − 100,00 = 350,00 (+ = trattenuta). Variante G con `settlementYear`
+  2026: 450,00 + (−100,00) = 350,00. Variante G senza il campo: 450,00, e il 2027 ha la riga C nel suo gennaio come oggi.
+- **CH-K3 (R4)** Variante D: Reddito 30.000,00 · IRPEF lorda 7.200,00 · Detrazioni 1.900,00 · Trattenuta nei mesi 5.400,00
+  (12 × 450,00) · Conguaglio −100,00 (a tuo favore, «nel cedolino di dicembre») · IRPEF netta 5.300,00 · regionale 360,00
+  · comunale 120,00 · acconto 45,00. Variante G: stesso conguaglio «nel cedolino di gennaio 2027» e IRPEF netta 5.300,00; la
+  riga C di gennaio non cambia il Netto mese per mese, l'Esploso o i Cumulati del 2027 (snapshot prima e dopo uguali).
+- **CH-K4 (R5, D-BP44)** Sui nove scenari con un dicembre sintetico aggiunto: chiudi il 2026, poi scrivi una correzione
+  `taxOverrides['2026']` che sposta un'aliquota. La scheda chiusa dice ancora il saldo e le cause di prima, al centesimo.
+  «Riapri» le ricalcola con la correzione. `JSON.parse(model)` ridisegna le stesse cifre del modello vivo al momento della
+  chiusura (test di andata e ritorno su tutto il modello). La fotografia pesa meno di 60 KB.
+- **CH-K5 (R5)** `closeYear` scrive soltanto `closedYears.2026`: un `closedYears.2025` già presente resta identico; il
+  «Salva» delle impostazioni delle buste paga non tocca `closedYears` (test su `settingsDraft`). La suite delle regole
+  (`npm run test:rules`) passa senza cambiare le regole.
+- **CH-K6 (R6)** Dopo la chiusura, `updatePayslip` su luglio produce `changed: ['2026-07']` e l'avviso con «luglio». Un
+  cedolino di giugno cancellato dà `removed`; un cedolino con `settlementYear` 2026 aggiunto dopo dà `added`.
+- **CH-K7 (R7)** Variante D: `ready`. Variante G senza il gennaio: `waitingSettlement`; con il gennaio confermato: `ready`.
+  Anno chiuso, anno senza dicembre, anno con due datori: `none`.
+- **CH-K8 (R8)** Sui nove scenari con la residenza di prova di E7 (regionale 1,50%, comunale 0,80% oltre 10.000 €):
+  saldo 674,70 in 11 rate (61,34 × 10, poi 61,30), acconto 70,40 in 9 rate da marzo (7,82 × 8, poi 7,84). Previste:
+  gennaio e febbraio 61,34, da marzo a ottobre 69,16, novembre 69,14, totale 745,10. Con due cedolini sintetici del 2027
+  (gennaio `regionalPrev` 40,00 + `municipalPrev` 21,34; febbraio 40,00 + 21,36) la frase dice «Finora trattenuti 122,70 €
+  in 2 mesi su 122,68 € previsti: in linea». Con febbraio a 41,36 + 21,36: «… 124,06 € in 2 mesi, 1,38 € più del
+  previsto».
+- **CH-K9 (R9, R10)** Variante D chiusa, con le cifre della CU uguali al riepilogo e l'acconto 44,98: il verdetto dice «La
+  CU combacia, salvo 0,02 € sull'acconto comunale 2026»; la riga ha scarto −0,02. Un campo svuotato toglie la riga dal
+  confronto. Riaprire e richiudere perde le cifre della CU (conferma di D-BP55 nel testo della riga armata: «Riapri il
+  2026? Le cifre fissate e le cifre della CU scritte si perdono»).
+- **CH-K10 (e2e, `e2e/buste-paga.chiudi-anno.spec.ts`)** Nove scenari + dicembre sintetico (inserito a mano): la proposta
+  compare → dialogo → «Chiudi il 2026» → chip «Chiuso il …» → modifica il cedolino di luglio dal dettaglio → avviso con
+  «luglio» → «Riapri» armato → la scheda torna a «stima». A 390: il Riepilogo è aperto, e le righe chiuse sono Conguaglio,
+  Rate, Reddito e Marginale.
+
+Giro Mac (WORKFLOW.md § 3): `perf:build`/`perf:budget` di `/dashboard/buste-paga`, `mobile:budget` della scheda Anno
+fiscale (le chiavi nuove `riepilogo` e `rate`), il giudizio visivo a 1440 e 390 di un anno chiuso e del dialogo; la suite
+privata con il dicembre e il gennaio veri, quando ci sono (PA3, PA11).
+
+### 20.8 Step (in fila: toccano gli stessi file)
+
+| Step | Contenuto | File principali | Dipende da |
+| --- | --- | --- | --- |
+| **CH1** | R1–R4: `settlementYear` (tipo, proposta in revisione e nel dettaglio, `BOOKKEEPING`), conguaglio reale, `buildFiscalYear` con le righe C di N+1, `decemberComparison` con R3, `buildYearSummary`; la tile «Conguaglio: stima e reale» per un anno aperto con dicembre | `types/payslip.ts`, `lib/payslips/tax/settlement.ts`, `lib/payslips/summary/{fiscalYear,yearSummary}.ts`, `lib/payslips/intake/{review,reprocess}.ts`, `PayslipReviewDialog.tsx`, `PayslipDetailDialog.tsx`, `PayslipsFiscalYear.tsx`, fixture `closingYear.ts`, `__tests__/payslipClosing.test.ts` | BP9 (dicembre vero, PA3); PA11 prima del merge se il gennaio vero c'è |
+| **CH2** | R5–R7, R10, R11: fotografia, `closeYear`/`reopenYear`, dialogo, proposta, scheda di un anno chiuso a ogni larghezza, avviso, `PAYSLIP_ENGINE_VERSION` | `types/payslip.ts`, `lib/payslips/tax/version.ts` (nuovo), `lib/payslips/summary/closedYear.ts` (nuovo), `lib/services/payslipService.ts`, `PayslipsAnnoFiscale.tsx`, `PayslipsFiscalYear.tsx`, `CloseYearDialog.tsx` (nuovo), `e2e/buste-paga.chiudi-anno.spec.ts` | CH1 |
+| **CH3** | R8, R9: tile delle rate di N+1, dialogo delle cifre della CU, frase della CU nel verdetto | `lib/payslips/summary/{surtaxInstallments,yearSummary}.ts`, `SurtaxInstallmentsTile.tsx` (nuovo), `CuFiguresDialog.tsx` (nuovo), `PayslipsFiscalYear.tsx` | CH2; PA12 e PA13 (ricerca) |
+
+Ogni step è un thread, un branch dal `main` del fork e una PR in bozza. La guida `doc/guide/buste-paga.md` si aggiorna nella
+stessa PR (una sezione «CH — Chiudere un anno»), e qui sotto si aggiunge un «Esito CHn».
+
+**Esito CH1 (13/12/2026).** Guida: `doc/guide/buste-paga.md` § CH. Scritto prima del cedolino di dicembre vero: il vincolo
+«CH1 dopo BP9» del § 20 riguarda la verifica sui dati reali (PA3, PA11), non il codice, che si prova sugli scenari sintetici.
+Fatto: R1 (`settlementYear` sul tipo, `proposeSettlementYear`, `settlementYearOf`, `BOOKKEEPING`; la pillola in
+`SettlementYearChoice.tsx`, nella revisione con «Del N» già scelto e nel dettaglio sul valore salvato, scritta da
+`setPayslipSettlementYear`), R2 (`laterSettlements`, `withoutPriorSettlement` in `buildFiscalYear`), R3 (`actualSettlement`,
+`decemberComparison` con `laterPeriods`; verdetto, striscia e tile «Conguaglio: stima e reale» di un anno aperto con dicembre),
+R4 (`buildYearSummary`, senza tile fino a CH2). Criteri provati: CH-K1, CH-K2, CH-K3 in Vitest (`__tests__/payslipClosing.test.ts`
+sulla fixture `__tests__/fixtures/payslips/closingYear.ts`; `payslipService` per la scrittura del campo), e in e2e nel cloud
+`e2e/buste-paga.conguaglio-gennaio.spec.ts` (variante G scritta nell'emulatore: proposta nel dettaglio, «Del 2026» → 350,00 €
+trattenuti fra dicembre e gennaio, «Del 2027» → 450,00 €), con le altre tre specifiche `buste-paga*` verdi. Scelte di dettaglio,
+per l'obiezione di Giorgio sulla PR: (1) con dicembre la striscia toglie «Netto di dicembre · stima» (è stampato nel cedolino) e
+mette «Scarto sulla stima»; (2) il verdetto di un anno aperto con dicembre confronta il **saldo di dicembre** (IRPEF ordinaria
+del mese + conguaglio), la stessa grandezza della stima, non il solo conguaglio della riga C; (3) `buildYearSummary` restituisce
+null anche con due datori (D-BP12). Aperti: PA3 e PA11 sui cedolini veri di dicembre 2026 e gennaio 2027 (la suite privata);
+la striscia rossa sotto `desktop:` (difetto di `VerdictStrip`, § 20.2, compito a parte). **Giro Mac**: `perf:build`/`perf:budget`
+di `/dashboard/buste-paga`, `mobile:budget` della scheda Anno fiscale, giudizio visivo a 1440 e 390 della tile «Conguaglio: stima
+e reale» e della pillola nella revisione e nel dettaglio.
+
+**Esito CH2 (13/12/2026).** Guida: `doc/guide/buste-paga.md` § CH. Fatto: R5 (`ClosedTaxYear`, `PAYSLIP_ENGINE_VERSION` =
+`'2026.12-1'`, `closePayslipYear`/`reopenPayslipYear` con la sola chiave `closedYears.N`, `resolveFiscalYearView` con l'avviso per
+una fotografia illeggibile), R6 (`changedSinceClosing`, avviso con i mesi cambiati, aggiunti o tolti), R7 (la proposta e il dialogo
+`CloseYearDialog`), R10 (verdetto, chip, «Riapri» armato nella riga, striscia), R11 (Riepilogo 8 + Conguaglio 4 · Addizionali 12 ·
+Reddito 8 + Marginale 4; sotto `desktop:` il Riepilogo aperto e quattro righe chiuse). Criteri provati: CH-K4…CH-K7 in Vitest
+(`__tests__/payslipClosedYear.test.ts`: correzione delle aliquote dopo la chiusura, andata e ritorno del modello sui nove scenari con
+un dicembre sintetico, fotografia sotto i 60 KB, `settingsPatch` senza `closedYears`; `payslipService.test.ts` per le scritture) e
+CH-K10 in e2e nel cloud (`e2e/buste-paga.chiudi-anno.spec.ts`, sulla variante D: proposta → dialogo → chiuso → luglio salvato di nuovo
+dal dettaglio → avviso → 390 → «Riapri»). Scelte di dettaglio, per l'obiezione di Giorgio sulla PR: (1) senza CH3 la fila intera
+dell'anno chiuso è la tile «Addizionali dell’anno dopo» di oggi, disegnata dalla fotografia, e la cella «Rate N+1» della striscia è il
+totale previsto; (2) la tile del conguaglio a 4 colonne segue lo schizzo (Stima, Reale, Scarto, frase, cause senza barre), quella
+dell'anno aperto resta di CH1; (3) la frase dello scarto non attribuisce lo scarto a una causa; (4) il Riepilogo segue l'ordine di
+`YEAR_SUMMARY_ROWS` (l'IRPEF netta dopo trattenuta e conguaglio, di cui è la somma), non quello dello schizzo; (5) senza le cifre della
+CU (CH3) la colonna è una sola, «Dai cedolini». **Giro Mac**: `perf:build`/`perf:budget` di `/dashboard/buste-paga`, `mobile:budget`
+della scheda Anno fiscale con un anno chiuso, giudizio visivo a 1440 e 390 dell'anno chiuso, della proposta e del dialogo.
+
+**Esito CH3 (13/12/2026).** Guida: `doc/guide/buste-paga.md` § CH. Ricerca PA12–PA13 in Library
+(`buste-paga/ricerca-pa12-pa13-cu-conguaglio.md`), decisioni D-BP57…D-BP61. Fatto: R8 (`compareSurtaxInstallments`,
+`describeInstallments`, `answerInstallments` in `lib/payslips/summary/surtaxInstallments.ts`; `SurtaxInstallmentsTile.tsx`) e R9
+(`lib/payslips/summary/cuFigures.ts`, `CuFiguresDialog.tsx`, `writePayslipCuFigures`, colonne CU del Riepilogo, frase del
+verdetto). Criteri provati: CH-K8 e CH-K9 in Vitest (`__tests__/payslipCuInstallments.test.ts`, `payslipService.test.ts`) ed e2e nel
+cloud (`e2e/buste-paga.cu-rate.spec.ts`: due cedolini sintetici del 2027, anno chiuso, rate, dialogo CU, scarto −0,02, campo svuotato,
+«Riapri» armato). Scelte di dettaglio: (1) la tile delle rate tiene l'id `bustepaga-addizionali` (la memoria delle righe chiuse non
+cambia); (2) nell'anno aperto la fila Addizionali diventa le rate appena c'è un cedolino del N+1, con «Indica la residenza» se manca il
+piano; (3) il bottone è «Scrivi le cifre della CU» la prima volta e «Correggi le cifre della CU» dopo; (4) sotto `sm:` la colonna CU è
+una riga sotto la cifra; (5) `ClosedTaxYear.cu` è il tipo `CuFigures`, non più le chiavi del riepilogo. **Giro Mac**: come CH2, più
+`mobile:budget` della scheda con la riga «Rate delle addizionali» e il giudizio visivo a 1440 e 390 della tile delle rate e del dialogo
+della CU.

@@ -7,7 +7,7 @@
  * dashed edge. Below `desktop:` the Conguaglio is the open tile and the rest are closed rows with their answer. BU2 (D-BU1, D-BU9):
  * no «Parametri» row; the residence is the pencil of the Addizionali tile, the sources are «Fonti e calcolo» on each tile that uses the law.
  */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ExternalLink, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageRest } from '@/components/ui/page-rest';
@@ -18,12 +18,33 @@ import { eur, periodLabel, wholeEuro } from '@/lib/payslips/payslipNarrative';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
 import { answerIncome, answerMarginal, answerSurtaxes } from '@/lib/payslips/summary/answers';
+import {
+  buildClosedVerdict,
+  CLOSED_SECTIONS,
+  CLOSED_TILE_TARGETS,
+  describeChangedSinceClosing,
+  describeCloseProposal,
+  describeEstimateGap,
+  formatClosedDate,
+  isoDay,
+  selectClosedStrip,
+  unreadableNotice,
+  type FiscalYearView,
+  type OkFiscalYear,
+} from '@/lib/payslips/summary/closedYear';
+import { YEAR_SUMMARY_ROWS, type YearSummaryField } from '@/lib/payslips/summary/yearSummary';
+import { appCuFigures, compareCu, cuSpecOf, type CuComparisonRow, type CuField } from '@/lib/payslips/summary/cuFigures';
+import { answerInstallments, compareSurtaxInstallments, hasNextYearPayslip, type InstallmentsComparison } from '@/lib/payslips/summary/surtaxInstallments';
+import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
+import { useReopenYear } from '@/lib/hooks/usePayslips';
 import { describeTileSources, type SourceTile, type TileSources } from '@/lib/payslips/summary/fiscalSources';
 import {
   buildFiscalVerdict,
   describeIncomeBridge,
   describeIncomeScarto,
   describeJump,
+  describeLaterPeriods,
+  FISCAL_TILE_TARGETS,
   describeSurtaxPlan,
   incomeThresholdLabels,
   describeSettlementAccount,
@@ -38,7 +59,10 @@ import {
 } from '@/lib/payslips/summary/fiscalYear';
 import { cn } from '@/lib/utils';
 import { REST_CELL_CLASS } from '@/lib/utils/tabletComposition';
-import type { Payslip, PayslipSettings } from '@/types/payslip';
+import type { ClosedTaxYear, Payslip, PayslipSettings } from '@/types/payslip';
+import { CloseYearDialog } from './CloseYearDialog';
+import { CuFiguresDialog } from './CuFiguresDialog';
+import { signed, SurtaxInstallmentsBody } from './SurtaxInstallmentsTile';
 import { ResidenceDialog } from './ResidenceDialog';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -53,6 +77,20 @@ const SECTIONS: readonly SectionSpec[] = [
 ];
 
 const Stima = () => <span className="ml-1.5 rounded border border-dashed border-muted-foreground px-1 align-[2px] text-[11px] font-medium text-muted-foreground">stima</span>;
+/** R10: in a closed year the «stima» chip says the day the figures were fixed, with a solid edge. */
+const Fixed = ({ on }: { on: string }) => (
+  <span className="ml-1.5 rounded border border-muted-foreground px-1 align-[2px] text-[11px] font-medium text-muted-foreground" data-testid="fixed-chip">
+    fissato il {on}
+  </span>
+);
+
+// § 20.4 R11: in a closed year the Riepilogo is THE tile; below `desktop:` the rest are closed rows with their answer.
+const CLOSED_ROWS: readonly SectionSpec[] = [
+  { id: CLOSED_SECTIONS.settlement, eyebrow: 'Conguaglio: stima e reale' },
+  { id: CLOSED_SECTIONS.surtaxes, eyebrow: 'Addizionali dell’anno dopo' },
+  { id: CLOSED_SECTIONS.income, eyebrow: 'Reddito: come ti vede il sistema paghe' },
+  { id: CLOSED_SECTIONS.marginal, eyebrow: 'Marginale' },
+];
 
 /** The rules a tile calculates with, in words, each with the link named by its norm (U3, D-BU2). */
 function SourceRules({ sources }: { sources: TileSources }) {
@@ -112,7 +150,7 @@ function SourcesNote({
 }
 
 interface Props {
-  model: FiscalYearModel;
+  view: FiscalYearView;
   year: number;
   payslips: readonly Payslip[];
   settings: PayslipSettings | null | undefined;
@@ -120,8 +158,29 @@ interface Props {
   isDemo: boolean;
 }
 
-export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props) {
-  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: SECTIONS });
+/** § 20.4 R5: a closed year is drawn from its snapshot; an open one is recalculated, with the proposal to close it (R7). */
+export function PayslipsFiscalYear(props: Props) {
+  const { view } = props;
+  const model = view.model;
+  if (view.closed && model.status === 'ok') return <ClosedFiscalYear {...props} model={model} closed={view.closed} />;
+  return <OpenFiscalYear {...props} />;
+}
+
+const NOTICE_CLASS = 'flex items-start gap-2 rounded-xl border border-warning-border bg-warning px-3 py-2 text-[13px] text-warning-foreground';
+
+function OpenFiscalYear({ view, year, payslips, settings, uid, isDemo }: Props) {
+  const model = view.model;
+  // R8: once a payslip of N+1 exists, the Addizionali tile becomes the instalments planned against withheld.
+  const withRates = hasNextYearPayslip(payslips, year);
+  const openSections = useMemo(
+    () => SECTIONS.map((r) => (r.id === 'bustepaga-addizionali' && withRates ? { ...r, eyebrow: ratesEyebrow(year) } : r)),
+    [withRates, year],
+  );
+  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: openSections });
+  const installments = useMemo(
+    () => (model.status === 'ok' && withRates ? compareSurtaxInstallments(model.surtaxes, payslips, year) : null),
+    [model, payslips, withRates, year],
+  );
   const verdict = useMemo(() => buildFiscalVerdict(model), [model]);
   const strip = useMemo(() => selectFiscalStrip(model), [model]);
   // The residence dialog: one for the pencil, the button and the Marginale's link; its draft restarts at each opening (the key).
@@ -134,12 +193,20 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
 
   // A cell of the strip opens a row, or scrolls to THE tile (the Conguaglio, never a closed row).
   const openFromStrip = (id: string) => {
-    if (id !== FISCAL_STRIP_SECTIONS.settlement && id !== FISCAL_STRIP_SECTIONS.decemberNet) return sections.reveal(id);
+    if (!FISCAL_TILE_TARGETS.includes(id)) return sections.reveal(id);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   };
 
+  const [closeRun, setCloseRun] = useState(0);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const askClose = () => {
+    setCloseRun((n) => n + 1);
+    setCloseOpen(true);
+  };
+
   const notices: string[] = [];
+  if (view.unreadable) notices.push(unreadableNotice(year));
   if (model.status === 'ok') {
     if (model.fallbackFrom !== undefined) notices.push(`Parametri ${year} non ancora verificati: uso quelli del ${model.fallbackFrom}.`);
     if (model.projection.lowIncome) notices.push('Sotto i 20.000 € la stima lascia fuori il trattamento integrativo e la somma esente: il conguaglio può essere diverso.');
@@ -149,19 +216,29 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
   return (
     <div className="space-y-4">
       <div className="pt-1">
-        <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [FISCAL_STRIP_SECTIONS.settlement]: 'il conguaglio', [FISCAL_STRIP_SECTIONS.decemberNet]: 'il netto di dicembre' }} />} />
+        <PageVerdict verdict={verdict} ariaLabel="Verdetto sull’anno fiscale" strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [FISCAL_STRIP_SECTIONS.settlement]: 'il conguaglio', [FISCAL_STRIP_SECTIONS.decemberNet]: 'il netto di dicembre', [FISCAL_STRIP_SECTIONS.gap]: 'lo scarto' }} />} />
       </div>
+
+      {view.proposal !== 'none' && model.status === 'ok' && (
+        <div className="flex max-w-[1040px] flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl border border-border bg-card px-4 py-3 text-[14px]" data-testid="close-proposal">
+          <p className="m-0 min-w-0 flex-1 basis-[320px]">{describeCloseProposal(view.proposal, year)}</p>
+          <Button type="button" variant="outline" onClick={askClose} disabled={isDemo}>
+            Chiudi il {year}
+          </Button>
+        </div>
+      )}
 
       {notices.length > 0 && (
         <ul aria-label="Avvisi sull’anno fiscale" className="m-0 max-w-[920px] list-none space-y-2 p-0">
           {notices.map((text) => (
-            <li key={text} className="flex items-start gap-2 rounded-xl border border-warning-border bg-warning px-3 py-2 text-[13px] text-warning-foreground">
+            <li key={text} className={NOTICE_CLASS}>
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{text}</span>
             </li>
           ))}
         </ul>
       )}
+      {view.unreadable && <ReopenControl uid={uid} year={year} isDemo={isDemo} />}
 
       {model.status === 'ok' && model.estimate && (
         <div className={GRID}>
@@ -172,12 +249,16 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
 
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
             <Tile
-              eyebrow="Addizionali dell’anno dopo"
+              eyebrow={installments ? ratesEyebrow(year) : 'Addizionali dell’anno dopo'}
               aside={model.surtaxes.status === 'ok' ? <SurtaxAside model={model} year={year} onEdit={askResidence} /> : undefined}
-              asideWhenClosed={answerSurtaxes(model.surtaxes, year)}
+              asideWhenClosed={installments ? answerInstallments(installments) : answerSurtaxes(model.surtaxes, year)}
               collapse={sections.collapse('bustepaga-addizionali')}
             >
-              <SurtaxBody model={model} year={year} onAskResidence={askResidence} />
+              {installments ? (
+                <OpenInstallments installments={installments} model={model} onAskResidence={askResidence} />
+              ) : (
+                <SurtaxBody model={model} year={year} onAskResidence={askResidence} />
+              )}
             </Tile>
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
@@ -209,6 +290,9 @@ export function PayslipsFiscalYear({ model, year, settings, uid, isDemo }: Props
           firstYearSuggested={model.firstYearSuggested}
         />
       )}
+      {model.status === 'ok' && closeRun > 0 && (
+        <CloseYearDialog key={closeRun} open={closeOpen} onClose={() => setCloseOpen(false)} uid={uid} model={model} payslips={payslips} isDemo={isDemo} />
+      )}
     </div>
   );
 }
@@ -221,8 +305,12 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
   const maxAbs = Math.max(...causes.map((c) => Math.abs(c.favour)), Math.abs(estimate.december), 1);
   const favourSaldo = -estimate.december;
   const sentences = describeSettlementAccount(model);
+  // CH1 (§ 20.4 R3, R11): with December in hand the tile is «stima e reale»: the causes and the saldo as estimated in November,
+  // then what was withheld (a later row C confirmed as this year's included) and the gap, from the person's side.
+  const real = comparison ? -comparison.actual : null;
+  const gap = comparison ? -comparison.difference : null;
   return (
-    <Tile eyebrow="Conguaglio di dicembre" aside={<Stima />} className="w-full">
+    <Tile eyebrow={comparison ? 'Conguaglio: stima e reale' : 'Conguaglio di dicembre'} aside={comparison ? undefined : <Stima />} className="w-full">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 text-[11.5px] text-muted-foreground max-md:hidden">
         <span />
         <span className="grid w-[260px] grid-cols-2">
@@ -234,24 +322,46 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
         {causes.map((c) => (
           <CauseRow key={c.id} cause={c} maxAbs={maxAbs} />
         ))}
-        <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2 text-[16px] font-semibold" data-testid="settlement-saldo">
-          <span>Saldo di dicembre</span>
+        <li
+          className={cn('flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2', comparison ? 'text-[14px]' : 'text-[16px] font-semibold')}
+          data-testid="settlement-saldo"
+        >
+          <span>
+            {comparison ? 'Saldo stimato a novembre' : 'Saldo di dicembre'}
+            {comparison && <Stima />}
+          </span>
           <span className={cn('tabular-nums', favourSaldo > 0 && 'text-positive')}>
             <span className="border-b border-dashed border-muted-foreground">{formatFavour(favourSaldo)}</span>
           </span>
         </li>
+        {comparison && real !== null && gap !== null && (
+          <>
+            <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-border py-2 text-[16px] font-semibold" data-testid="settlement-real">
+              <span>
+                Saldo reale
+                <span className="block text-[12px] font-normal text-muted-foreground">
+                  {comparison.laterPeriods.length > 0 ? `dicembre e ${describeLaterPeriods(comparison.laterPeriods)}` : 'dal cedolino di dicembre'}
+                </span>
+              </span>
+              <span className={cn('tabular-nums', real > 0 && 'text-positive')}>{formatFavour(real)}</span>
+            </li>
+            <li id={FISCAL_STRIP_SECTIONS.gap} className="flex min-h-[44px] scroll-mt-24 items-center justify-between gap-3 border-t border-border py-2 text-[14px]" data-testid="settlement-gap">
+              <span>Scarto sulla stima</span>
+              <span className={cn('tabular-nums', gap > 0 && 'text-positive')}>{formatFavour(gap)}</span>
+            </li>
+          </>
+        )}
       </ul>
-      <p className="mb-2 mt-2 text-[12px] text-muted-foreground">Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.</p>
+      <p className="mb-2 mt-2 text-[12px] text-muted-foreground">
+        {comparison
+          ? 'Le righe sommano al saldo stimato con i cedolini fino a novembre, IRPEF ordinaria di dicembre compresa; il saldo reale si legge dai cedolini.'
+          : 'Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.'}
+      </p>
       {sentences && (
         <div className="space-y-1 text-[13.5px]" data-testid="settlement-account">
           <p className="m-0">{sentences.account}</p>
-          <p id={FISCAL_STRIP_SECTIONS.decemberNet} className="m-0 scroll-mt-24">{sentences.december}</p>
+          {!comparison && <p id={FISCAL_STRIP_SECTIONS.decemberNet} className="m-0 scroll-mt-24">{sentences.december}</p>}
         </div>
-      )}
-      {comparison && (
-        <p className="mt-2 rounded-xl border border-border px-3 py-2 text-[13px]" data-testid="settlement-comparison">
-          Stima contro reale: avevo stimato {formatFavour(-comparison.estimate)}, a dicembre è stato {formatFavour(-comparison.actual)} (differenza {eur(Math.abs(comparison.difference))}).
-        </p>
       )}
       <SourcesNote
         model={model}
@@ -263,6 +373,12 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
               L’IRPEF dovuta sull’anno è {eur(estimate.due.grossTax)} (IRPEF lorda) − {eur(estimate.due.employment)} (detrazione per lavoro dipendente) − {eur(estimate.due.further)} (ulteriore detrazione) = {eur(estimate.due.net)}.
             </span>
             <span>Dalla dovuta si toglie quanto hai già sostenuto fino all’ultimo cedolino, ulteriore detrazione pagata compresa. A dicembre si aggiunge l’IRPEF ordinaria del mese.</span>
+            {comparison && (
+              <span>
+                Il saldo reale è l’IRPEF netta della riga M di dicembre più il conguaglio della riga C, meno l’ulteriore detrazione pagata a dicembre
+                {comparison.laterPeriods.length > 0 ? `, più il conguaglio di ${describeLaterPeriods(comparison.laterPeriods)} che hai indicato come del ${model.year}` : ''}.
+              </span>
+            )}
           </>
         }
       />
@@ -423,7 +539,7 @@ function ImpliedChart({ model }: { model: Extract<FiscalYearModel, { status: 'ok
 
 // ─────────────────────────────── Marginale ───────────────────────────────
 
-function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; onAskResidence(): void }) {
+function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; /** Absent in a closed year: the snapshot does not move. */ onAskResidence?: () => void }) {
   const { kept, curve, jumps } = model;
   // § 16.4 R5 (D-BP34): the curve is the SLOPE; the jumps are points with their amount, never a peak of the line.
   const W = 380;
@@ -491,9 +607,13 @@ function MarginalBody({ model, onAskResidence }: { model: Extract<FiscalYearMode
       {kept.surtaxes === null ? (
         <div className="flex items-center justify-between gap-3 py-1.5" data-testid="marginal-surtax-missing">
           <span>Addizionali</span>
-          <button type="button" onClick={onAskResidence} className="text-right text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
-            non calcolate: indica la residenza
-          </button>
+          {onAskResidence ? (
+            <button type="button" onClick={onAskResidence} className="text-right text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground">
+              non calcolate: indica la residenza
+            </button>
+          ) : (
+            <span className="text-right text-muted-foreground">non calcolate: la residenza non era indicata</span>
+          )}
         </div>
       ) : (
         <Line label="Addizionali" value={n2z(kept.surtaxes)} />
@@ -571,8 +691,15 @@ function SurtaxAside({ model, year, onEdit }: { model: Extract<FiscalYearModel, 
   );
 }
 
-function SurtaxBody({ model, year, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; year: number; onAskResidence(): void }) {
+function SurtaxBody({ model, year, onAskResidence }: { model: Extract<FiscalYearModel, { status: 'ok' }>; year: number; /** Absent in a closed year. */ onAskResidence?: () => void }) {
   const s = model.surtaxes;
+  if (s.status === 'noResidence' && !onAskResidence) {
+    return (
+      <p className="m-0 text-[13.5px]" data-testid="surtax-no-residence">
+        Alla chiusura la residenza al 1° gennaio {year} non era indicata: le rate del {year + 1} non si sono stimate.
+      </p>
+    );
+  }
   if (s.status === 'noResidence') {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 text-[13.5px]" data-testid="surtax-no-residence">
@@ -636,3 +763,343 @@ const Fig = ({ label, value }: { label: string; value: string }) => (
     </p>
   </div>
 );
+
+/** R8 in an open year: the instalments against the payslips of N+1; without a residence, the button that asks for it. */
+function OpenInstallments({ installments, model, onAskResidence }: { installments: InstallmentsComparison; model: OkFiscalYear; onAskResidence(): void }) {
+  return (
+    <>
+      <SurtaxInstallmentsBody comparison={installments} closed={false} wide={false} source={installmentsSource(model, null)} />
+      {!installments.hasPlan && (
+        <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onAskResidence}>
+          Indica la residenza
+        </Button>
+      )}
+    </>
+  );
+}
+
+// ─────────────────────────────── Anno chiuso (§ 20.4 R10, R11) ───────────────────────────────
+
+/** D-BP55: «Riapri» asks in the row, never in a dialog: the first click arms, the second deletes the snapshot. */
+function ReopenControl({ uid, year, isDemo, withCu = false }: { uid: string; year: number; isDemo: boolean; /** R9: the CU's figures go with the snapshot. */ withCu?: boolean }) {
+  const reopen = useReopenYear(uid);
+  const ref = useRef<HTMLButtonElement>(null);
+  const { armed, onClick, onBlur } = useArmedDelete(ref, () => reopen.mutateAsync(year));
+  return (
+    <span className="inline-flex items-center gap-2">
+      {armed && (
+        <span className="text-[13px]" role="status">
+          {withCu ? `Riapri il ${year}? Le cifre fissate e le cifre della CU scritte si perdono.` : `Riapri il ${year}? Le cifre fissate si perdono.`}
+        </span>
+      )}
+      <Button
+        ref={ref}
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={onClick}
+        onBlur={onBlur}
+        disabled={isDemo || reopen.isPending}
+        className={cn('h-8 rounded-full px-3', armed && 'border-foreground')}
+        data-testid="reopen-year"
+      >
+        Riapri
+      </Button>
+    </span>
+  );
+}
+
+const SUMMARY_HINTS: Partial<Record<YearSummaryField, (year: number) => string>> = {
+  taxable: () => 'imponibile IRPEF dell’anno',
+  deductions: () => 'lavoro dipendente e ulteriore detrazione',
+  withheld: () => 'prima del conguaglio',
+  regionalWithheld: (y) => `saldo del ${y - 1}`,
+  municipalWithheld: (y) => `saldo del ${y - 1}`,
+};
+
+/** The Riepilogo's rows that have a point on the CU sintetica (D-BP57); the others show «—» in the CU column. */
+const CU_OF_ROW: Partial<Record<YearSummaryField, CuField>> = {
+  taxable: 'taxable',
+  grossTax: 'grossTax',
+  deductions: 'deductions',
+  netTax: 'netTax',
+  municipalAdvance: 'municipalAdvance',
+};
+
+/**
+ * R4, R9, R11: the year «as the CU», read from the payslips at the closing. With the CU's figures typed, two more columns: the
+ * CU and the gap (cu − cedolini, to the cent); below 640px they go on a line under the row.
+ */
+function SummaryTile({ closed, model, fixedOn, cuRows, onWriteCu, isDemo }: { closed: ClosedTaxYear; model: OkFiscalYear; fixedOn: string; cuRows: readonly CuComparisonRow[]; onWriteCu(): void; isDemo: boolean }) {
+  const { summary } = closed;
+  const year = model.year;
+  const byField = new Map(cuRows.map((r) => [r.field, r]));
+  const withCu = cuRows.some((r) => cuSpecOf(r.field).group === 'summary');
+  const cols = withCu ? 'sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]' : 'sm:grid-cols-[minmax(0,1fr)_auto]';
+  return (
+    <Tile eyebrow="Riepilogo dell’anno" aside={<Fixed on={fixedOn} />} className="w-full">
+      <div className="text-[13.5px]" data-testid="year-summary">
+        <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 pb-1 text-right text-[12px] text-muted-foreground', cols)}>
+          <span />
+          <span className="w-[112px]">Dai cedolini</span>
+          {withCu && <span className="hidden w-[112px] sm:block">CU</span>}
+          {withCu && <span className="hidden w-[64px] sm:block">Scarto</span>}
+        </div>
+        <ul className="m-0 list-none p-0">
+          {YEAR_SUMMARY_ROWS.map(({ field, label }) => {
+            const value = summary.rows[field];
+            const isSettlement = field === 'settlement';
+            const favour = -value;
+            const hint = isSettlement ? summary.settlementMonth : SUMMARY_HINTS[field]?.(year);
+            const cuField = CU_OF_ROW[field];
+            const cu = cuField ? byField.get(cuField) : undefined;
+            const cuHint = withCu && cuField ? `CU ${cuSpecOf(cuField).points}` : null;
+            return (
+              <li
+                key={field}
+                data-field={field}
+                className={cn(
+                  'grid min-h-[44px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 border-b border-border py-2 last:border-b-0',
+                  cols,
+                  field === 'netTax' && 'border-t border-t-foreground font-semibold',
+                )}
+              >
+                <span className="min-w-0">
+                  {label(year)}
+                  {(hint || cuHint) && <span className="block text-[12px] font-normal text-muted-foreground">{[hint, cuHint].filter(Boolean).join(' · ')}</span>}
+                </span>
+                <span className={cn('w-[112px] whitespace-nowrap text-right tabular-nums', isSettlement && toCentsSafe(favour) > 0 && 'text-positive')}>
+                  {isSettlement ? favourGrouped(favour) : eurGrouped(value)}
+                </span>
+                {withCu && (
+                  <span className="hidden w-[112px] whitespace-nowrap text-right tabular-nums sm:block" data-testid="cu-value">
+                    {cu ? eurGrouped(cu.cu) : <span className="text-muted-foreground">—</span>}
+                  </span>
+                )}
+                {withCu && (
+                  <span className={cn('hidden w-[64px] whitespace-nowrap text-right tabular-nums sm:block', cu?.gap && toCentsSafe(cu.gap) !== 0 && 'font-semibold')} data-testid="cu-gap">
+                    {cu && cu.gap !== null ? signed(cu.gap) : ''}
+                  </span>
+                )}
+                {cu && (
+                  <span className="col-span-2 text-right text-[12px] text-muted-foreground sm:hidden" data-testid="cu-line">
+                    CU {eurGrouped(cu.cu)}
+                    {cu.gap !== null ? ` · scarto ${signed(cu.gap)}` : ''}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
+          <p className="m-0 text-[12.5px] text-muted-foreground" data-testid="cu-typed">
+            {closed.cuTypedAt ? `Cifre della CU scritte da te il ${formatClosedDate(closed.cuTypedAt)}.` : 'Con la CU in mano, scrivine le cifre: la pagina le confronta al centesimo.'}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={onWriteCu} disabled={isDemo} data-testid="cu-open">
+            {closed.cu && Object.keys(closed.cu).length > 0 ? 'Correggi le cifre della CU' : 'Scrivi le cifre della CU'}
+          </Button>
+        </div>
+        <FixedSources closed={closed} model={model} />
+      </div>
+    </Tile>
+  );
+}
+
+const toCentsSafe = (n: number) => Math.round(n * 100);
+/** The Riepilogo reads as a statement: every figure grouped, «7.200,00 €» (it-IT leaves four digits ungrouped by default). */
+const eurGrouped = (n: number) =>
+  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n);
+const favourGrouped = (favour: number) => (toCentsSafe(favour) === 0 ? eurGrouped(0) : `${favour > 0 ? '+' : '−'}${eurGrouped(Math.abs(favour))}`);
+
+/** D-BP53: the rules a closed year was fixed with, in the Riepilogo's «Fonti e calcolo». */
+function FixedSources({ closed, model }: { closed: ClosedTaxYear; model: OkFiscalYear }) {
+  const later = closed.summary.settlementPeriods.filter((p) => !p.startsWith(`${model.year}-`));
+  return (
+    <TileMethodNote
+      summary={<span data-testid="year-summary-source">Dai cedolini: righe A e C del cedolino di dicembre {model.year}{later.length > 0 ? `, riga C di ${describeLaterPeriods(later)}` : ''}.</span>}
+      actionLabel="Fonti e calcolo"
+      subject="Il riepilogo dell’anno"
+      className="mt-3"
+    >
+      <span>
+        Reddito, IRPEF lorda e detrazioni sono i progressivi della riga A di dicembre; l’ulteriore detrazione pagata nei mesi si aggiunge alle detrazioni. La trattenuta nei mesi è l’IRPEF di ogni cedolino senza conguaglio; l’IRPEF netta è la trattenuta più il conguaglio. Le addizionali sono quelle stampate nei cedolini dell’anno.
+      </span>
+      <span data-testid="closed-rules">
+        Chiuso il {formatClosedDate(closed.closedAt)} con i parametri IRPEF {model.params.year} verificati il {isoDay(closed.paramsVerifiedOn)}
+        {closed.userCorrected ? ', con le tue correzioni' : ''}
+        {closed.residenceLabel ? `, residenza ${closed.residenceLabel}` : ''}
+        {closed.surtaxDataUpdatedOn ? ` (aliquote aggiornate al ${isoDay(closed.surtaxDataUpdatedOn)})` : ''}, versione dei calcoli {closed.engineVersion}.
+      </span>
+    </TileMethodNote>
+  );
+}
+
+function SettlementLine({ label, hint, value, testId }: { label: string; hint: string; value: number; testId: string }) {
+  return (
+    <li className="flex min-h-[44px] items-center justify-between gap-3 border-b border-border py-2" data-testid={testId}>
+      <span className="min-w-0">
+        {label}
+        <span className="block text-[12px] text-muted-foreground">{hint}</span>
+      </span>
+      <span className={cn('whitespace-nowrap font-semibold tabular-nums', toCentsSafe(value) > 0 && 'text-positive')}>{formatFavour(value)}</span>
+    </li>
+  );
+}
+
+/** R11: the Conguaglio of a closed year, four columns wide: the November estimate, the saldo withheld, the gap, the causes as they were. */
+function ClosedSettlementBody({ model, fixedOn }: { model: OkFiscalYear; fixedOn: string }) {
+  const { comparison, causes } = model;
+  if (!comparison) return <p className="m-0 text-[13.5px] text-muted-foreground">Senza i cedolini fino a novembre non c’era una stima da confrontare.</p>;
+  const estimate = -comparison.estimate;
+  const real = -comparison.actual;
+  const gap = -comparison.difference;
+  return (
+    <div className="text-[13.5px]" data-testid="closed-settlement">
+      <ul className="m-0 list-none p-0">
+        <SettlementLine label="Stima" hint="sui cedolini fino a novembre" value={estimate} testId="closed-settlement-estimate" />
+        <SettlementLine
+          label="Reale"
+          hint={comparison.laterPeriods.length > 0 ? `dicembre e ${describeLaterPeriods(comparison.laterPeriods)}` : 'dal cedolino di dicembre'}
+          value={real}
+          testId="closed-settlement-real"
+        />
+        <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2 text-[16px] font-semibold" data-testid="closed-settlement-gap">
+          <span>Scarto</span>
+          <span className="tabular-nums">{formatFavour(gap)}</span>
+        </li>
+      </ul>
+      <p className="m-0 mt-1">{describeEstimateGap(gap)}</p>
+      {causes.length > 0 && (
+        <>
+          <p className="mb-0 mt-3 text-[12.5px] text-muted-foreground">Le cause come erano a novembre</p>
+          <ul className="m-0 list-none p-0">
+            {causes.map((c) => (
+              <li key={c.id} className="flex justify-between gap-3 border-b border-border py-1.5 last:border-b-0">
+                <span>{c.label}</span>
+                <span className={cn('whitespace-nowrap tabular-nums', toCentsSafe(c.favour) > 0 && 'text-positive')}>{formatFavour(c.favour)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="mb-0 mt-3 text-[12px] text-muted-foreground">Il saldo è l’IRPEF di dicembre più il conguaglio. Fissato il {fixedOn}.</p>
+    </div>
+  );
+}
+
+/** R8: «Rate delle addizionali nel {N+1}» once a payslip of N+1 exists; before it, the Addizionali of the year after. */
+const ratesEyebrow = (year: number) => `Rate delle addizionali nel ${year + 1}`;
+
+/** «Previste con Bari · Puglia, aliquote aggiornate al 09/12/2026.», the plan's source in one line. */
+function installmentsSource(model: OkFiscalYear, closed: ClosedTaxYear | null): string {
+  const r = model.residence;
+  if (!r) return 'Nessuna previsione: la residenza non è indicata.';
+  const when = r.preset ? `, aliquote aggiornate al ${isoDay(r.preset.updatedOn)}` : ', aliquote scritte da te';
+  return `${closed ? 'Previste alla chiusura' : 'Previste'} con ${r.municipality} · ${r.region}${when}.`;
+}
+
+function ClosedFiscalYear({ model, closed, view, year, payslips, uid, isDemo }: Props & { model: OkFiscalYear; closed: ClosedTaxYear }) {
+  const withRates = hasNextYearPayslip(payslips, year);
+  const rows = useMemo(
+    () => CLOSED_ROWS.map((r) => (r.id === CLOSED_SECTIONS.surtaxes && withRates ? { ...r, eyebrow: ratesEyebrow(year) } : r)),
+    [withRates, year],
+  );
+  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: rows });
+  const installments = useMemo(() => compareSurtaxInstallments(model.surtaxes, payslips, year), [model.surtaxes, payslips, year]);
+  const cuRows = useMemo(() => compareCu(closed.cu, appCuFigures(closed, model.surtaxes)), [closed, model.surtaxes]);
+  const [cuRun, setCuRun] = useState(0);
+  const [cuOpen, setCuOpen] = useState(false);
+  const askCu = () => {
+    setCuRun((n) => n + 1);
+    setCuOpen(true);
+  };
+  const verdict = useMemo(() => buildClosedVerdict(closed, model), [closed, model]);
+  const strip = useMemo(() => selectClosedStrip(closed, model), [closed, model]);
+  const fixedOn = formatClosedDate(closed.closedAt);
+  const changed = view.changes ? describeChangedSinceClosing(view.changes, closed.closedAt, year) : null;
+
+  const openFromStrip = (id: string) => {
+    if (!CLOSED_TILE_TARGETS.includes(id)) return sections.reveal(id);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  };
+  const gap = model.comparison ? -model.comparison.difference : null;
+
+  return (
+    <div className="space-y-4" data-testid="closed-year">
+      <div className="pt-1">
+        <PageVerdict
+          verdict={verdict}
+          ariaLabel="Verdetto sull’anno fiscale"
+          strip={<VerdictStrip figures={strip} onOpen={openFromStrip} eyebrows={{ ...sections.eyebrows, [CLOSED_SECTIONS.summary]: 'il riepilogo' }} />}
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="rounded-full border border-border bg-card px-3 py-1 text-[12.5px]" data-testid="closed-chip">
+            Chiuso il {fixedOn}
+          </span>
+          <ReopenControl uid={uid} year={year} isDemo={isDemo} withCu={!!closed.cu && Object.keys(closed.cu).length > 0} />
+        </div>
+      </div>
+
+      {changed && (
+        <p className={cn(NOTICE_CLASS, 'm-0 max-w-[1040px]')} data-testid="closed-changed" role="status">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{changed}</span>
+        </p>
+      )}
+
+      <div className={GRID}>
+        <div id={CLOSED_SECTIONS.summary} className={cn(TILE_CELL_CLASS, 'scroll-mt-24 desktop:col-span-8')}>
+          <SummaryTile closed={closed} model={model} fixedOn={fixedOn} cuRows={cuRows} onWriteCu={askCu} isDemo={isDemo} />
+        </div>
+        <PageRest sections={sections} className={REST_CELL_CLASS} />
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
+          <Tile
+            eyebrow="Conguaglio: stima e reale"
+            aside={<Fixed on={fixedOn} />}
+            asideWhenClosed={gap === null ? undefined : `${formatFavour(gap)} sulla stima`}
+            collapse={sections.collapse(CLOSED_SECTIONS.settlement)}
+          >
+            <ClosedSettlementBody model={model} fixedOn={fixedOn} />
+          </Tile>
+        </div>
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12')}>
+          <Tile
+            eyebrow={withRates ? ratesEyebrow(year) : 'Addizionali dell’anno dopo'}
+            aside={
+              <span className="flex flex-wrap items-center justify-end gap-x-1.5">
+                {!withRates && model.residence && <span>{model.residence.municipality} · residenza {year}</span>}
+                <Fixed on={fixedOn} />
+              </span>
+            }
+            asideWhenClosed={withRates ? answerInstallments(installments) : answerSurtaxes(model.surtaxes, year)}
+            collapse={sections.collapse(CLOSED_SECTIONS.surtaxes)}
+          >
+            {withRates ? (
+              <SurtaxInstallmentsBody
+                comparison={installments}
+                closed
+                wide
+                source={installmentsSource(model, closed)}
+                cuRows={cuRows.filter((r) => cuSpecOf(r.field).group === 'rates')}
+              />
+            ) : (
+              <SurtaxBody model={model} year={year} />
+            )}
+          </Tile>
+        </div>
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
+          <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Fixed on={fixedOn} />} asideWhenClosed={answerIncome(model.impliedNow, model.projection.R)} collapse={sections.collapse(CLOSED_SECTIONS.income)}>
+            <RedditoBody model={model} />
+          </Tile>
+        </div>
+        <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
+          <Tile eyebrow="Marginale" aside={<>su 100 € in più <Fixed on={fixedOn} /></>} asideWhenClosed={answerMarginal(model.kept.kept)} collapse={sections.collapse(CLOSED_SECTIONS.marginal)}>
+            <MarginalBody model={model} />
+          </Tile>
+        </div>
+      </div>
+      {cuRun > 0 && <CuFiguresDialog key={cuRun} open={cuOpen} onClose={() => setCuOpen(false)} uid={uid} year={year} saved={closed.cu} isDemo={isDemo} />}
+    </div>
+  );
+}

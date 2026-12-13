@@ -10,6 +10,8 @@ const batchDelete = vi.fn();
 const batchCommit = vi.fn();
 const getDocsMock = vi.fn();
 const getDocMock = vi.fn();
+const updateDocMock = vi.fn();
+const setDocMock = vi.fn();
 let autoId = 0;
 
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
@@ -24,8 +26,9 @@ vi.mock('firebase/firestore', () => ({
   query: (ref: unknown, ...constraints: unknown[]) => ({ ref, constraints }),
   where: (field: string, op: string, value: unknown) => ({ field, op, value }),
   writeBatch: () => ({ set: batchSet, delete: batchDelete, commit: batchCommit }),
-  updateDoc: vi.fn(),
-  setDoc: vi.fn(),
+  updateDoc: (...args: unknown[]) => updateDocMock(...args),
+  setDoc: (...args: unknown[]) => setDocMock(...args),
+  deleteField: () => 'DELETE_FIELD',
   Bytes: { fromUint8Array: (b: Uint8Array) => ({ bytesOf: b }) },
   Timestamp: { now: () => new Date('2026-06-15T12:00:00Z') },
 }));
@@ -35,6 +38,10 @@ import {
   findDuplicates,
   listPayslips,
   savePayslip,
+  setPayslipSettlementYear,
+  closePayslipYear,
+  reopenPayslipYear,
+  writePayslipCuFigures,
   sha256Hex,
   MAX_PAYSLIP_FILE_BYTES,
   type PayslipDraft,
@@ -134,6 +141,63 @@ describe('sha256Hex', () => {
     // NIST test vector for "abc"
     expect(await sha256Hex(new TextEncoder().encode('abc'))).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+  });
+});
+
+describe('setPayslipSettlementYear (§ 20.4 R1)', () => {
+  it('writes the confirmed year, or deletes the field with null; updatedAt moves', async () => {
+    updateDocMock.mockClear();
+    await setPayslipSettlementYear('p1', 2026);
+    expect(updateDocMock).toHaveBeenLastCalledWith({ collectionName: 'payslips', id: 'p1' }, { settlementYear: 2026, updatedAt: new Date('2026-06-15T12:00:00Z') });
+    await setPayslipSettlementYear('p1', null);
+    expect(updateDocMock).toHaveBeenLastCalledWith({ collectionName: 'payslips', id: 'p1' }, { settlementYear: 'DELETE_FIELD', updatedAt: new Date('2026-06-15T12:00:00Z') });
+  });
+});
+
+describe('closePayslipYear / reopenPayslipYear (§ 20.4 R5, CH-K5)', () => {
+  const snapshot = { schemaVersion: 1, closedAt: '2027-01-18T10:00:00.000Z', model: '{}', residenceLabel: undefined } as never;
+  it('writes ONLY closedYears.2026 with a dotted update: a closedYears.2025 already there is never rewritten', async () => {
+    getDocMock.mockResolvedValue({ exists: () => true });
+    updateDocMock.mockClear();
+    await closePayslipYear('u1', 2026, snapshot);
+    expect(updateDocMock).toHaveBeenCalledTimes(1);
+    const [ref, data] = updateDocMock.mock.calls[0];
+    expect(ref).toEqual({ collectionName: 'payslipSettings', id: 'u1' });
+    expect(Object.keys(data)).toEqual(['closedYears.2026']);
+    // undefined fields are dropped before the write (Firestore refuses them).
+    expect(data['closedYears.2026']).toEqual({ schemaVersion: 1, closedAt: '2027-01-18T10:00:00.000Z', model: '{}' });
+  });
+  it('creates the document with its userId when it does not exist yet', async () => {
+    getDocMock.mockResolvedValue({ exists: () => false });
+    setDocMock.mockClear();
+    await closePayslipYear('u1', 2026, snapshot);
+    expect(setDocMock).toHaveBeenCalledWith(
+      { collectionName: 'payslipSettings', id: 'u1' },
+      { userId: 'u1', closedYears: { '2026': { schemaVersion: 1, closedAt: '2027-01-18T10:00:00.000Z', model: '{}' } } },
+      { merge: true },
+    );
+  });
+  it('«Riapri» deletes the one key', async () => {
+    updateDocMock.mockClear();
+    await reopenPayslipYear('u1', 2026);
+    expect(updateDocMock).toHaveBeenCalledWith({ collectionName: 'payslipSettings', id: 'u1' }, { 'closedYears.2026': 'DELETE_FIELD' });
+  });
+});
+
+describe('writePayslipCuFigures (§ 20.4 R9, D-BP50)', () => {
+  it('writes ONLY closedYears.2026.cu and .cuTypedAt; no figure deletes both', async () => {
+    updateDocMock.mockClear();
+    const at = new Date('2027-04-02T09:00:00Z');
+    await writePayslipCuFigures('u1', 2026, { taxable: 30000, municipalAdvance: 44.98 }, at);
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { collectionName: 'payslipSettings', id: 'u1' },
+      { 'closedYears.2026.cu': { taxable: 30000, municipalAdvance: 44.98 }, 'closedYears.2026.cuTypedAt': '2027-04-02T09:00:00.000Z' },
+    );
+    await writePayslipCuFigures('u1', 2026, {}, at);
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { collectionName: 'payslipSettings', id: 'u1' },
+      { 'closedYears.2026.cu': 'DELETE_FIELD', 'closedYears.2026.cuTypedAt': 'DELETE_FIELD' },
     );
   });
 });

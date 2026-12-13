@@ -10,10 +10,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
+  closePayslipYear,
+  writePayslipCuFigures,
   deletePayslip,
   getPayslipSettings,
   listPayslips,
+  reopenPayslipYear,
   savePayslip,
+  setPayslipSettlementYear,
   updatePayslip,
   updatePayslipSettings,
   type NewEmployer,
@@ -21,7 +25,8 @@ import {
   type PayslipUpload,
 } from '@/lib/services/payslipService';
 import { getHicpItaly } from '@/lib/services/hicpReadService';
-import type { Payslip, PayslipSettings } from '@/types/payslip';
+import type { ClosedTaxYear, Payslip, PayslipSettings } from '@/types/payslip';
+import type { CuFigures } from '@/lib/payslips/summary/cuFigures';
 
 export function usePayslips(uid: string | undefined, year?: number) {
   return useQuery({
@@ -63,6 +68,15 @@ export function useUpdatePayslip(uid: string) {
   });
 }
 
+/** § 20.4 R1: confirm (or take away) the year of a payslip's row C. */
+export function useSetSettlementYear(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, year }: { id: string; year: number | null }) => setPayslipSettlementYear(id, year),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
+  });
+}
+
 export function useDeletePayslip(uid: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -75,6 +89,33 @@ export function useUpdatePayslipSettings(uid: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (patch: Partial<Omit<PayslipSettings, 'userId'>>) => updatePayslipSettings(uid, patch),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
+  });
+}
+
+/** «Chiudi il {N}» (§ 20.4 R5): writes the snapshot of one year. */
+export function useCloseYear(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ year, snapshot }: { year: number; snapshot: ClosedTaxYear }) => closePayslipYear(uid, year, snapshot),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
+  });
+}
+
+/** «Riapri» (§ 20.4 R5): deletes the snapshot of one year. */
+export function useReopenYear(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (year: number) => reopenPayslipYear(uid, year),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
+  });
+}
+
+/** «Scrivi le cifre della CU» (§ 20.4 R9): writes the CU's figures of one closed year. */
+export function useWriteCuFigures(uid: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ year, cu }: { year: number; cu: CuFigures }) => writePayslipCuFigures(uid, year, cu),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslipSettings.byUser(uid) }),
   });
 }
