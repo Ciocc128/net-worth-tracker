@@ -2211,3 +2211,19 @@ null anche con due datori (D-BP12). Aperti: PA3 e PA11 sui cedolini veri di dice
 la striscia rossa sotto `desktop:` (difetto di `VerdictStrip`, § 20.2, compito a parte). **Giro Mac**: `perf:build`/`perf:budget`
 di `/dashboard/buste-paga`, `mobile:budget` della scheda Anno fiscale, giudizio visivo a 1440 e 390 della tile «Conguaglio: stima
 e reale» e della pillola nella revisione e nel dettaglio.
+
+**Esito CH2 (13/12/2026).** Guida: `doc/guide/buste-paga.md` § CH. Fatto: R5 (`ClosedTaxYear`, `PAYSLIP_ENGINE_VERSION` =
+`'2026.12-1'`, `closePayslipYear`/`reopenPayslipYear` con la sola chiave `closedYears.N`, `resolveFiscalYearView` con l'avviso per
+una fotografia illeggibile), R6 (`changedSinceClosing`, avviso con i mesi cambiati, aggiunti o tolti), R7 (la proposta e il dialogo
+`CloseYearDialog`), R10 (verdetto, chip, «Riapri» armato nella riga, striscia), R11 (Riepilogo 8 + Conguaglio 4 · Addizionali 12 ·
+Reddito 8 + Marginale 4; sotto `desktop:` il Riepilogo aperto e quattro righe chiuse). Criteri provati: CH-K4…CH-K7 in Vitest
+(`__tests__/payslipClosedYear.test.ts`: correzione delle aliquote dopo la chiusura, andata e ritorno del modello sui nove scenari con
+un dicembre sintetico, fotografia sotto i 60 KB, `settingsPatch` senza `closedYears`; `payslipService.test.ts` per le scritture) e
+CH-K10 in e2e nel cloud (`e2e/buste-paga.chiudi-anno.spec.ts`, sulla variante D: proposta → dialogo → chiuso → luglio salvato di nuovo
+dal dettaglio → avviso → 390 → «Riapri»). Scelte di dettaglio, per l'obiezione di Giorgio sulla PR: (1) senza CH3 la fila intera
+dell'anno chiuso è la tile «Addizionali dell’anno dopo» di oggi, disegnata dalla fotografia, e la cella «Rate N+1» della striscia è il
+totale previsto; (2) la tile del conguaglio a 4 colonne segue lo schizzo (Stima, Reale, Scarto, frase, cause senza barre), quella
+dell'anno aperto resta di CH1; (3) la frase dello scarto non attribuisce lo scarto a una causa; (4) il Riepilogo segue l'ordine di
+`YEAR_SUMMARY_ROWS` (l'IRPEF netta dopo trattenuta e conguaglio, di cui è la somma), non quello dello schizzo; (5) senza le cifre della
+CU (CH3) la colonna è una sola, «Dai cedolini». **Giro Mac**: `perf:build`/`perf:budget` di `/dashboard/buste-paga`, `mobile:budget`
+della scheda Anno fiscale con un anno chiuso, giudizio visivo a 1440 e 390 dell'anno chiuso, della proposta e del dialogo.
