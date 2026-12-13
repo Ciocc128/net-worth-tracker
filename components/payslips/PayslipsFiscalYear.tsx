@@ -33,6 +33,8 @@ import {
   type OkFiscalYear,
 } from '@/lib/payslips/summary/closedYear';
 import { YEAR_SUMMARY_ROWS, type YearSummaryField } from '@/lib/payslips/summary/yearSummary';
+import { appCuFigures, compareCu, cuSpecOf, type CuComparisonRow, type CuField } from '@/lib/payslips/summary/cuFigures';
+import { answerInstallments, compareSurtaxInstallments, hasNextYearPayslip, type InstallmentsComparison } from '@/lib/payslips/summary/surtaxInstallments';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { useReopenYear } from '@/lib/hooks/usePayslips';
 import { describeTileSources, type SourceTile, type TileSources } from '@/lib/payslips/summary/fiscalSources';
@@ -59,6 +61,8 @@ import { cn } from '@/lib/utils';
 import { REST_CELL_CLASS } from '@/lib/utils/tabletComposition';
 import type { ClosedTaxYear, Payslip, PayslipSettings } from '@/types/payslip';
 import { CloseYearDialog } from './CloseYearDialog';
+import { CuFiguresDialog } from './CuFiguresDialog';
+import { signed, SurtaxInstallmentsBody } from './SurtaxInstallmentsTile';
 import { ResidenceDialog } from './ResidenceDialog';
 
 const nf = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -166,7 +170,17 @@ const NOTICE_CLASS = 'flex items-start gap-2 rounded-xl border border-warning-bo
 
 function OpenFiscalYear({ view, year, payslips, settings, uid, isDemo }: Props) {
   const model = view.model;
-  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: SECTIONS });
+  // R8: once a payslip of N+1 exists, the Addizionali tile becomes the instalments planned against withheld.
+  const withRates = hasNextYearPayslip(payslips, year);
+  const openSections = useMemo(
+    () => SECTIONS.map((r) => (r.id === 'bustepaga-addizionali' && withRates ? { ...r, eyebrow: ratesEyebrow(year) } : r)),
+    [withRates, year],
+  );
+  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: openSections });
+  const installments = useMemo(
+    () => (model.status === 'ok' && withRates ? compareSurtaxInstallments(model.surtaxes, payslips, year) : null),
+    [model, payslips, withRates, year],
+  );
   const verdict = useMemo(() => buildFiscalVerdict(model), [model]);
   const strip = useMemo(() => selectFiscalStrip(model), [model]);
   // The residence dialog: one for the pencil, the button and the Marginale's link; its draft restarts at each opening (the key).
@@ -235,12 +249,16 @@ function OpenFiscalYear({ view, year, payslips, settings, uid, isDemo }: Props) 
 
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
             <Tile
-              eyebrow="Addizionali dell’anno dopo"
+              eyebrow={installments ? ratesEyebrow(year) : 'Addizionali dell’anno dopo'}
               aside={model.surtaxes.status === 'ok' ? <SurtaxAside model={model} year={year} onEdit={askResidence} /> : undefined}
-              asideWhenClosed={answerSurtaxes(model.surtaxes, year)}
+              asideWhenClosed={installments ? answerInstallments(installments) : answerSurtaxes(model.surtaxes, year)}
               collapse={sections.collapse('bustepaga-addizionali')}
             >
-              <SurtaxBody model={model} year={year} onAskResidence={askResidence} />
+              {installments ? (
+                <OpenInstallments installments={installments} model={model} onAskResidence={askResidence} />
+              ) : (
+                <SurtaxBody model={model} year={year} onAskResidence={askResidence} />
+              )}
             </Tile>
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
@@ -746,10 +764,24 @@ const Fig = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
+/** R8 in an open year: the instalments against the payslips of N+1; without a residence, the button that asks for it. */
+function OpenInstallments({ installments, model, onAskResidence }: { installments: InstallmentsComparison; model: OkFiscalYear; onAskResidence(): void }) {
+  return (
+    <>
+      <SurtaxInstallmentsBody comparison={installments} closed={false} wide={false} source={installmentsSource(model, null)} />
+      {!installments.hasPlan && (
+        <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onAskResidence}>
+          Indica la residenza
+        </Button>
+      )}
+    </>
+  );
+}
+
 // ─────────────────────────────── Anno chiuso (§ 20.4 R10, R11) ───────────────────────────────
 
 /** D-BP55: «Riapri» asks in the row, never in a dialog: the first click arms, the second deletes the snapshot. */
-function ReopenControl({ uid, year, isDemo }: { uid: string; year: number; isDemo: boolean }) {
+function ReopenControl({ uid, year, isDemo, withCu = false }: { uid: string; year: number; isDemo: boolean; /** R9: the CU's figures go with the snapshot. */ withCu?: boolean }) {
   const reopen = useReopenYear(uid);
   const ref = useRef<HTMLButtonElement>(null);
   const { armed, onClick, onBlur } = useArmedDelete(ref, () => reopen.mutateAsync(year));
@@ -757,7 +789,7 @@ function ReopenControl({ uid, year, isDemo }: { uid: string; year: number; isDem
     <span className="inline-flex items-center gap-2">
       {armed && (
         <span className="text-[13px]" role="status">
-          Riapri il {year}? Le cifre fissate si perdono.
+          {withCu ? `Riapri il ${year}? Le cifre fissate e le cifre della CU scritte si perdono.` : `Riapri il ${year}? Le cifre fissate si perdono.`}
         </span>
       )}
       <Button
@@ -785,37 +817,88 @@ const SUMMARY_HINTS: Partial<Record<YearSummaryField, (year: number) => string>>
   municipalWithheld: (y) => `saldo del ${y - 1}`,
 };
 
-/** R4, R11: the year «as the CU», read from the payslips at the closing. The CU's column and the gap arrive with CH3. */
-function SummaryTile({ closed, model, fixedOn }: { closed: ClosedTaxYear; model: OkFiscalYear; fixedOn: string }) {
+/** The Riepilogo's rows that have a point on the CU sintetica (D-BP57); the others show «—» in the CU column. */
+const CU_OF_ROW: Partial<Record<YearSummaryField, CuField>> = {
+  taxable: 'taxable',
+  grossTax: 'grossTax',
+  deductions: 'deductions',
+  netTax: 'netTax',
+  municipalAdvance: 'municipalAdvance',
+};
+
+/**
+ * R4, R9, R11: the year «as the CU», read from the payslips at the closing. With the CU's figures typed, two more columns: the
+ * CU and the gap (cu − cedolini, to the cent); below 640px they go on a line under the row.
+ */
+function SummaryTile({ closed, model, fixedOn, cuRows, onWriteCu, isDemo }: { closed: ClosedTaxYear; model: OkFiscalYear; fixedOn: string; cuRows: readonly CuComparisonRow[]; onWriteCu(): void; isDemo: boolean }) {
   const { summary } = closed;
   const year = model.year;
+  const byField = new Map(cuRows.map((r) => [r.field, r]));
+  const withCu = cuRows.some((r) => cuSpecOf(r.field).group === 'summary');
+  const cols = withCu ? 'sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]' : 'sm:grid-cols-[minmax(0,1fr)_auto]';
   return (
     <Tile eyebrow="Riepilogo dell’anno" aside={<Fixed on={fixedOn} />} className="w-full">
       <div className="text-[13.5px]" data-testid="year-summary">
-        <div className="flex justify-end pb-1 text-[12px] text-muted-foreground">Dai cedolini</div>
+        <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 pb-1 text-right text-[12px] text-muted-foreground', cols)}>
+          <span />
+          <span className="w-[112px]">Dai cedolini</span>
+          {withCu && <span className="hidden w-[112px] sm:block">CU</span>}
+          {withCu && <span className="hidden w-[64px] sm:block">Scarto</span>}
+        </div>
         <ul className="m-0 list-none p-0">
           {YEAR_SUMMARY_ROWS.map(({ field, label }) => {
             const value = summary.rows[field];
             const isSettlement = field === 'settlement';
             const favour = -value;
             const hint = isSettlement ? summary.settlementMonth : SUMMARY_HINTS[field]?.(year);
+            const cuField = CU_OF_ROW[field];
+            const cu = cuField ? byField.get(cuField) : undefined;
+            const cuHint = withCu && cuField ? `CU ${cuSpecOf(cuField).points}` : null;
             return (
               <li
                 key={field}
                 data-field={field}
-                className={cn('flex min-h-[44px] items-center justify-between gap-4 border-b border-border py-2 last:border-b-0', field === 'netTax' && 'border-t border-t-foreground font-semibold')}
+                className={cn(
+                  'grid min-h-[44px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 border-b border-border py-2 last:border-b-0',
+                  cols,
+                  field === 'netTax' && 'border-t border-t-foreground font-semibold',
+                )}
               >
                 <span className="min-w-0">
                   {label(year)}
-                  {hint && <span className="block text-[12px] font-normal text-muted-foreground">{hint}</span>}
+                  {(hint || cuHint) && <span className="block text-[12px] font-normal text-muted-foreground">{[hint, cuHint].filter(Boolean).join(' · ')}</span>}
                 </span>
-                <span className={cn('whitespace-nowrap tabular-nums', isSettlement && toCentsSafe(favour) > 0 && 'text-positive')}>
+                <span className={cn('w-[112px] whitespace-nowrap text-right tabular-nums', isSettlement && toCentsSafe(favour) > 0 && 'text-positive')}>
                   {isSettlement ? favourGrouped(favour) : eurGrouped(value)}
                 </span>
+                {withCu && (
+                  <span className="hidden w-[112px] whitespace-nowrap text-right tabular-nums sm:block" data-testid="cu-value">
+                    {cu ? eurGrouped(cu.cu) : <span className="text-muted-foreground">—</span>}
+                  </span>
+                )}
+                {withCu && (
+                  <span className={cn('hidden w-[64px] whitespace-nowrap text-right tabular-nums sm:block', cu?.gap && toCentsSafe(cu.gap) !== 0 && 'font-semibold')} data-testid="cu-gap">
+                    {cu && cu.gap !== null ? signed(cu.gap) : ''}
+                  </span>
+                )}
+                {cu && (
+                  <span className="col-span-2 text-right text-[12px] text-muted-foreground sm:hidden" data-testid="cu-line">
+                    CU {eurGrouped(cu.cu)}
+                    {cu.gap !== null ? ` · scarto ${signed(cu.gap)}` : ''}
+                  </span>
+                )}
               </li>
             );
           })}
         </ul>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
+          <p className="m-0 text-[12.5px] text-muted-foreground" data-testid="cu-typed">
+            {closed.cuTypedAt ? `Cifre della CU scritte da te il ${formatClosedDate(closed.cuTypedAt)}.` : 'Con la CU in mano, scrivine le cifre: la pagina le confronta al centesimo.'}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={onWriteCu} disabled={isDemo} data-testid="cu-open">
+            {closed.cu && Object.keys(closed.cu).length > 0 ? 'Correggi le cifre della CU' : 'Scrivi le cifre della CU'}
+          </Button>
+        </div>
         <FixedSources closed={closed} model={model} />
       </div>
     </Tile>
@@ -904,8 +987,32 @@ function ClosedSettlementBody({ model, fixedOn }: { model: OkFiscalYear; fixedOn
   );
 }
 
-function ClosedFiscalYear({ model, closed, view, year, uid, isDemo }: Props & { model: OkFiscalYear; closed: ClosedTaxYear }) {
-  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: CLOSED_ROWS });
+/** R8: «Rate delle addizionali nel {N+1}» once a payslip of N+1 exists; before it, the Addizionali of the year after. */
+const ratesEyebrow = (year: number) => `Rate delle addizionali nel ${year + 1}`;
+
+/** «Previste con Bari · Puglia, aliquote aggiornate al 09/12/2026.», the plan's source in one line. */
+function installmentsSource(model: OkFiscalYear, closed: ClosedTaxYear | null): string {
+  const r = model.residence;
+  if (!r) return 'Nessuna previsione: la residenza non è indicata.';
+  const when = r.preset ? `, aliquote aggiornate al ${isoDay(r.preset.updatedOn)}` : ', aliquote scritte da te';
+  return `${closed ? 'Previste alla chiusura' : 'Previste'} con ${r.municipality} · ${r.region}${when}.`;
+}
+
+function ClosedFiscalYear({ model, closed, view, year, payslips, uid, isDemo }: Props & { model: OkFiscalYear; closed: ClosedTaxYear }) {
+  const withRates = hasNextYearPayslip(payslips, year);
+  const rows = useMemo(
+    () => CLOSED_ROWS.map((r) => (r.id === CLOSED_SECTIONS.surtaxes && withRates ? { ...r, eyebrow: ratesEyebrow(year) } : r)),
+    [withRates, year],
+  );
+  const sections = useMobileSections({ route: 'buste-paga', tab: 'anno', sections: rows });
+  const installments = useMemo(() => compareSurtaxInstallments(model.surtaxes, payslips, year), [model.surtaxes, payslips, year]);
+  const cuRows = useMemo(() => compareCu(closed.cu, appCuFigures(closed, model.surtaxes)), [closed, model.surtaxes]);
+  const [cuRun, setCuRun] = useState(0);
+  const [cuOpen, setCuOpen] = useState(false);
+  const askCu = () => {
+    setCuRun((n) => n + 1);
+    setCuOpen(true);
+  };
   const verdict = useMemo(() => buildClosedVerdict(closed, model), [closed, model]);
   const strip = useMemo(() => selectClosedStrip(closed, model), [closed, model]);
   const fixedOn = formatClosedDate(closed.closedAt);
@@ -930,7 +1037,7 @@ function ClosedFiscalYear({ model, closed, view, year, uid, isDemo }: Props & { 
           <span className="rounded-full border border-border bg-card px-3 py-1 text-[12.5px]" data-testid="closed-chip">
             Chiuso il {fixedOn}
           </span>
-          <ReopenControl uid={uid} year={year} isDemo={isDemo} />
+          <ReopenControl uid={uid} year={year} isDemo={isDemo} withCu={!!closed.cu && Object.keys(closed.cu).length > 0} />
         </div>
       </div>
 
@@ -943,7 +1050,7 @@ function ClosedFiscalYear({ model, closed, view, year, uid, isDemo }: Props & { 
 
       <div className={GRID}>
         <div id={CLOSED_SECTIONS.summary} className={cn(TILE_CELL_CLASS, 'scroll-mt-24 desktop:col-span-8')}>
-          <SummaryTile closed={closed} model={model} fixedOn={fixedOn} />
+          <SummaryTile closed={closed} model={model} fixedOn={fixedOn} cuRows={cuRows} onWriteCu={askCu} isDemo={isDemo} />
         </div>
         <PageRest sections={sections} className={REST_CELL_CLASS} />
         <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-4')}>
@@ -958,17 +1065,27 @@ function ClosedFiscalYear({ model, closed, view, year, uid, isDemo }: Props & { 
         </div>
         <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12')}>
           <Tile
-            eyebrow="Addizionali dell’anno dopo"
+            eyebrow={withRates ? ratesEyebrow(year) : 'Addizionali dell’anno dopo'}
             aside={
               <span className="flex flex-wrap items-center justify-end gap-x-1.5">
-                {model.residence && <span>{model.residence.municipality} · residenza {year}</span>}
+                {!withRates && model.residence && <span>{model.residence.municipality} · residenza {year}</span>}
                 <Fixed on={fixedOn} />
               </span>
             }
-            asideWhenClosed={answerSurtaxes(model.surtaxes, year)}
+            asideWhenClosed={withRates ? answerInstallments(installments) : answerSurtaxes(model.surtaxes, year)}
             collapse={sections.collapse(CLOSED_SECTIONS.surtaxes)}
           >
-            <SurtaxBody model={model} year={year} />
+            {withRates ? (
+              <SurtaxInstallmentsBody
+                comparison={installments}
+                closed
+                wide
+                source={installmentsSource(model, closed)}
+                cuRows={cuRows.filter((r) => cuSpecOf(r.field).group === 'rates')}
+              />
+            ) : (
+              <SurtaxBody model={model} year={year} />
+            )}
           </Tile>
         </div>
         <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
@@ -982,6 +1099,7 @@ function ClosedFiscalYear({ model, closed, view, year, uid, isDemo }: Props & { 
           </Tile>
         </div>
       </div>
+      {cuRun > 0 && <CuFiguresDialog key={cuRun} open={cuOpen} onClose={() => setCuOpen(false)} uid={uid} year={year} saved={closed.cu} isDemo={isDemo} />}
     </div>
   );
 }

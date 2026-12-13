@@ -1,4 +1,5 @@
-import type { YearSummary, YearSummaryField } from '@/lib/payslips/summary/yearSummary';
+import type { YearSummary } from '@/lib/payslips/summary/yearSummary';
+import type { CuFigures } from '@/lib/payslips/summary/cuFigures';
 
 /**
  * Payslips («Buste paga»): the data model of doc/buste-paga/README.md § 5.
@@ -299,8 +300,9 @@ export interface ClosedTaxYear {
   /** D-BP52: `JSON.stringify` of the 'ok' `FiscalYearModel` the tab drew. */
   model: string;
   summary: YearSummary;
-  /** D-BP50: what the person typed from the CU (CH3); an absent field was not typed. */
-  cu?: Partial<Record<YearSummaryField, number>>;
+  /** D-BP50, D-BP57: what the person typed from the CU, by point (`CU_FIELDS`); an absent field was not typed. */
+  cu?: CuFigures;
+  /** ISO date and time of the last «Salva» of the CU's figures. */
   cuTypedAt?: string;
 }
 

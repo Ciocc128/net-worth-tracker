@@ -33,6 +33,7 @@ import { toDate } from '@/lib/utils/dateHelpers';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import { userFacingError } from '@/lib/utils/dialogNarrative';
 import type { ClosedTaxYear, Payslip, PayslipFile, PayslipSettings } from '@/types/payslip';
+import type { CuFigures } from '@/lib/payslips/summary/cuFigures';
 
 export const PAYSLIPS_COLLECTION = 'payslips';
 export const PAYSLIP_FILES_COLLECTION = 'payslipFiles';
@@ -277,4 +278,16 @@ export async function closePayslipYear(uid: string, year: number, snapshot: Clos
 /** «Riapri» (§ 20.4 R5, D-BP46, D-BP55): the snapshot of `year` is deleted, with the CU's figures; the other years stay. */
 export async function reopenPayslipYear(uid: string, year: number): Promise<void> {
   await updateDoc(doc(db, PAYSLIP_SETTINGS_COLLECTION, uid), { [`closedYears.${year}`]: deleteField() });
+}
+
+/**
+ * «Scrivi le cifre della CU» (doc/buste-paga/README.md § 20.4 R9, D-BP50): writes ONLY `closedYears.{year}.cu` and
+ * `.cuTypedAt` of a closed year. The map is written whole (an emptied field drops its figure); no figure at all deletes both.
+ */
+export async function writePayslipCuFigures(uid: string, year: number, cu: CuFigures, now: Date = new Date()): Promise<void> {
+  const empty = Object.keys(cu).length === 0;
+  await updateDoc(doc(db, PAYSLIP_SETTINGS_COLLECTION, uid), {
+    [`closedYears.${year}.cu`]: empty ? deleteField() : cu,
+    [`closedYears.${year}.cuTypedAt`]: empty ? deleteField() : now.toISOString(),
+  });
 }
