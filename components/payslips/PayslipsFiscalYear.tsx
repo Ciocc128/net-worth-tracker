@@ -810,7 +810,7 @@ function SummaryTile({ closed, model, fixedOn }: { closed: ClosedTaxYear; model:
                   {hint && <span className="block text-[12px] font-normal text-muted-foreground">{hint}</span>}
                 </span>
                 <span className={cn('whitespace-nowrap tabular-nums', isSettlement && toCentsSafe(favour) > 0 && 'text-positive')}>
-                  {isSettlement ? formatFavour(favour) : eur(value)}
+                  {isSettlement ? favourGrouped(favour) : eurGrouped(value)}
                 </span>
               </li>
             );
@@ -823,6 +823,10 @@ function SummaryTile({ closed, model, fixedOn }: { closed: ClosedTaxYear; model:
 }
 
 const toCentsSafe = (n: number) => Math.round(n * 100);
+/** The Riepilogo reads as a statement: every figure grouped, «7.200,00 €» (it-IT leaves four digits ungrouped by default). */
+const eurGrouped = (n: number) =>
+  new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n);
+const favourGrouped = (favour: number) => (toCentsSafe(favour) === 0 ? eurGrouped(0) : `${favour > 0 ? '+' : '−'}${eurGrouped(Math.abs(favour))}`);
 
 /** D-BP53: the rules a closed year was fixed with, in the Riepilogo's «Fonti e calcolo». */
 function FixedSources({ closed, model }: { closed: ClosedTaxYear; model: OkFiscalYear }) {
