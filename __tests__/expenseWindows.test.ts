@@ -126,8 +126,27 @@ const JANUARY = new Date(2027, 0, 10, 12);
 
 // ─── Tracciamento ─────────────────────────────────────────────────────────────
 
+describe('trackingWindow — a month reads on to December (CF4)', () => {
+  const NOW = new Date(2026, 10, 10, 12);
+
+  it('should hold the 31 December of the running year for its months, and of a later year for its own', () => {
+    const november = trackingWindow({ kind: 'month', year: 2026, month: 11 }, NOW);
+    expect(holds(november, new Date(2026, 11, 31, 23, 59))).toBe(true);
+    expect(holds(november, formDate('2027-01-01'))).toBe(false);
+    const january2027 = trackingWindow({ kind: 'month', year: 2027, month: 1 }, NOW);
+    expect(holds(january2027, new Date(2027, 11, 31, 23, 59))).toBe(true);
+  });
+
+  it('should leave a month of a closed year, and every other period, as it was', () => {
+    const closed = trackingWindow({ kind: 'month', year: 2025, month: 11 }, NOW);
+    expect(holds(closed, new Date(2025, 11, 1, 12))).toBe(false);
+    const range = trackingWindow({ kind: 'custom', from: new Date(2026, 9, 1), to: new Date(2026, 10, 20) }, NOW);
+    expect(holds(range, new Date(2026, 11, 1, 12))).toBe(false);
+  });
+});
+
 describe('trackingWindow', () => {
-  const september2026 = trackingWindow({ kind: 'month', year: 2026, month: 9 });
+  const september2026 = trackingWindow({ kind: 'month', year: 2026, month: 9 }, JANUARY);
 
   it('should hold a row the form saved on the first day, twelve months before the period', () => {
     expect(holds(september2026, formDate('2025-09-01'))).toBe(true);
