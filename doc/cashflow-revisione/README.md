@@ -399,6 +399,10 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 | **CF9** · Entrate per categoria | § 5.8, il tocco che filtra. | D-CF15 | `CategoryTile` (variante entrate) |
 | **CF10** · Pagina e via la scheda Budget | § 6.1–6.2: la griglia a 1440, la composizione a 390/768/tablet, `?tab=budget` alias, Impostazioni, rimozione di `BudgetTab` e dei moduli rimasti senza lettori (knip), spec e2e Budget riscritte in Tracciamento, voce `cashflow-budget` tolta da `perf/mobile-budget.json`, guide `cashflow-tracciamento.md` e `cashflow-budget.md` riscritte (la seconda ridotta alle regole che restano: config, cron, «Fuori dal budget», email), riga in CLAUDE.md. Poi il giro Mac. | D-CF1, D-CF16, D-CF17 | `app/dashboard/cashflow/page.tsx`, `ExpenseTrackingTab.tsx`, `tabletComposition.ts`, `components/settings/tabs/CashflowTab.tsx`, `e2e/cashflow.*` |
 
+**Dopo CF10, prima del giro Mac**: i promemoria delle spese ricorrenti (riquadro «Da controllare» sotto il verdetto,
+task PR1–PR3) hanno un dossier a sé, doc/promemoria-ricorrenze/README.md (D-PR9); il giro Mac unico misura anche
+quelli.
+
 CF1 va per prima perché corregge un difetto che oggi produce falsi «rischia di sforare» anche nella Panoramica e
 nelle email, senza cambiare l'aspetto. CF2–CF9 si possono rivedere una alla volta; CF6 dipende da CF5 (la matita) e
 CF4 (la lettura «puoi spendere ancora»).
