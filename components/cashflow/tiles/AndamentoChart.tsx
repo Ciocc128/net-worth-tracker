@@ -7,7 +7,7 @@
  */
 
 import { useId } from 'react';
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from '@/components/ui/charts/recharts';
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from '@/components/ui/charts/recharts';
 import { useChartMotion } from '@/lib/hooks/useChartMotion';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
@@ -21,6 +21,8 @@ interface TrendDatum {
   spent: number | null;
   calendar: number | null;
   comparison: number | null;
+  /** [lightest, heaviest] normal month at this day (the min–max band). */
+  band: [number, number] | null;
 }
 
 const TOOLTIP_STYLE = {
@@ -64,8 +66,23 @@ export function buildTrendData(trend: SpendingTrend, chosen: TrendComparison | n
       spent: day <= spentDays ? trend.spent[i] : null,
       calendar: showCalendar && day >= Math.max(spentDays, 1) ? trend.withCalendar[i] : null,
       comparison: chosen?.series?.[i] ?? null,
+      band: trend.band ? [trend.band.lightestSeries[i] ?? 0, trend.band.heaviestSeries[i] ?? 0] : null,
     };
   });
+}
+
+/**
+ * The y domain's top: the highest value drawn, and always the ceiling with a margin above it so the «oltre il tetto»
+ * zone has room (D-CF8). `null` = let the chart decide (no ceiling to keep in view).
+ */
+export function trendYMax(data: readonly TrendDatum[], cap: number | null): number | null {
+  if (!cap) return null;
+  let max = cap;
+  for (const d of data) {
+    for (const v of [d.spent, d.calendar, d.comparison, d.band?.[1] ?? null]) if (v !== null && v > max) max = v;
+  }
+  const withRoom = max === cap ? cap * 1.25 : max * 1.08;
+  return Math.ceil(withRoom / 100) * 100;
 }
 
 interface TrendTooltipProps {
@@ -105,9 +122,24 @@ interface AndamentoChartProps {
   chosen: TrendComparison | null;
   comparisonColor: string;
   ariaLabel: string;
+  /** The monthly ceiling for a running or future month; null draws no zone. */
+  cap?: number | null;
 }
 
-export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel }: AndamentoChartProps) {
+/** An edge label of the band, anchored to the right end of the plot. */
+function bandEdgeLabel(text: string, below: boolean) {
+  return function BandEdgeLabel({ viewBox }: { viewBox?: { x?: number; y?: number } }) {
+    const x = viewBox?.x ?? 0;
+    const y = (viewBox?.y ?? 0) + (below ? 13 : -6);
+    return (
+      <text x={x} y={y} textAnchor="end" fontSize={10} fill="var(--muted-foreground)" className="font-mono tabular-nums">
+        {text}
+      </text>
+    );
+  };
+}
+
+export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel, cap = null }: AndamentoChartProps) {
   const chartMotion = useChartMotion();
   const gradientId = useId().replace(/:/g, '');
   const finePointer = useMediaQuery('(pointer: fine)');
@@ -116,6 +148,10 @@ export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel }: An
   const monthShort = MONTH_NAMES_SHORT[trend.month - 1];
   const showCalendar = trend.scheduledTotal > 0;
   const hasArea = trend.spent.length > 0;
+  const yMax = trendYMax(data, cap);
+  const band = trend.band;
+  const bandLabel = (m: { year: number; month: number; total: number }) =>
+    `${MONTH_NAMES[m.month - 1].toLowerCase()} ${cachedFormatCurrencyEUR(m.total, true)}`;
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -131,15 +167,50 @@ export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel }: An
             <stop offset="0%" stopColor="var(--hero-series)" stopOpacity={0.35} />
             <stop offset="100%" stopColor="var(--hero-series)" stopOpacity={0.02} />
           </linearGradient>
+          {/* The zone above the ceiling: the theme's third colour, stronger at the line and fading upward (D-CF8). */}
+          <linearGradient id={`${gradientId}-cap`} x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stopColor="var(--chart-3)" stopOpacity={0.24} />
+            <stop offset="100%" stopColor="var(--chart-3)" stopOpacity={0.06} />
+          </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
         <XAxis dataKey="day" ticks={trendAxisTicks(trend.daysInMonth)} tick={CHART_TICK_STYLE} axisLine={false} tickLine={false} interval={0} />
-        <YAxis tickFormatter={formatTrendTick} tick={CHART_TICK_STYLE} axisLine={false} tickLine={false} width={52} domain={[0, 'auto']} />
+        <YAxis tickFormatter={formatTrendTick} tick={CHART_TICK_STYLE} axisLine={false} tickLine={false} width={52} domain={[0, yMax ?? 'auto']} allowDataOverflow={false} />
         {finePointer && (
           <Tooltip
             content={<TrendTooltip monthShort={monthShort} comparisonLabel={chosen?.label ?? null} />}
             cursor={{ stroke: 'var(--foreground)', strokeOpacity: 0.25, strokeWidth: 1 }}
           />
+        )}
+        {cap !== null && yMax !== null && (
+          <ReferenceArea
+            y1={cap}
+            y2={yMax}
+            fill={`url(#${gradientId}-cap)`}
+            stroke="none"
+            ifOverflow="hidden"
+            label={{ value: `oltre il tetto di ${cachedFormatCurrencyEUR(cap, true)}`, position: 'insideTopLeft', fontSize: 10, fill: 'var(--muted-foreground)' }}
+          />
+        )}
+        {band && (
+          <Area
+            type="monotone"
+            dataKey="band"
+            name="Fascia"
+            stroke="none"
+            fill="var(--capital-invested)"
+            fillOpacity={0.14}
+            dot={false}
+            activeDot={false}
+            legendType="none"
+            isAnimationActive={false}
+          />
+        )}
+        {band && (
+          <ReferenceDot x={trend.daysInMonth} y={band.heaviest.total} r={0} ifOverflow="visible" label={{ content: bandEdgeLabel(bandLabel(band.heaviest), false) as never }} />
+        )}
+        {band && (
+          <ReferenceDot x={trend.daysInMonth} y={band.lightest.total} r={0} ifOverflow="visible" label={{ content: bandEdgeLabel(bandLabel(band.lightest), true) as never }} />
         )}
         {trend.today !== null && <ReferenceLine x={trend.today} stroke="var(--muted-foreground)" strokeOpacity={0.6} strokeDasharray="2 3" />}
         {chosen && (

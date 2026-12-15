@@ -18,6 +18,10 @@ interface AndamentoTileProps {
   chosen: TrendComparison | null;
   onChoose: (id: TrendComparisonId) => void;
   reading: Narrative;
+  /** The monthly ceiling for the «oltre il tetto» zone: a running or future month only; null otherwise. */
+  cap?: number | null;
+  /** The line naming the months the mean left out (`describeExcludedMonths`); null when none. */
+  excludedLine?: string | null;
   /** The row below `desktop:` (`useMobileSections().collapse(id)`); `undefined` at 1440. */
   collapse?: TileCollapse;
   /** What the closed row says beside its eyebrow («giorno per giorno»). */
@@ -32,7 +36,7 @@ interface AndamentoTileProps {
  * `describeSpendingTrend`; the plot is the app's Recharts door, ticks in `CHART_TICK_STYLE`. With a
  * fine pointer a tooltip reads the day; a touch gets none — the reading says it (The Hover Reading Rule).
  */
-export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asideWhenClosed, className }: AndamentoTileProps) {
+export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asideWhenClosed, className, cap = null, excludedLine = null }: AndamentoTileProps) {
   // A comparison is a baseline, not a series: the neutral grey of Capitale e mercato's invested
   // capital and of Rendimenti's benchmark, never a palette slot.
   const comparisonColor = 'var(--capital-invested)';
@@ -44,6 +48,7 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asid
     ...(hasArea ? [{ label: `${monthName} ${trend.year}`, colors: ['var(--hero-series)'] }] : []),
     ...(showCalendar ? [{ label: 'Già in calendario', colors: ['var(--hero-series)'] }] : []),
     ...(chosen ? [{ label: chosen.label, colors: [comparisonColor] }] : []),
+    ...(trend.band ? [{ label: 'Mese più leggero e più pesante', colors: [comparisonColor] }] : []),
   ];
 
   return (
@@ -78,12 +83,14 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asid
             trend={trend}
             chosen={chosen}
             comparisonColor={comparisonColor}
+            cap={cap}
             ariaLabel={`Spesa cumulata di ${monthName.toLowerCase()} ${trend.year}, giorno per giorno. ${narrativeToText(reading)}`}
             fallback={<div className="h-full w-full" aria-hidden="true" />}
           />
         </div>
       </div>
 
+      {excludedLine && <p className="mt-2 text-xs text-muted-foreground">{excludedLine}</p>}
       {legend.length > 0 && <SeriesLegend items={legend} className="mt-2.5" />}
     </Tile>
   );

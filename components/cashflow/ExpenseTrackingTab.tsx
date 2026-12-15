@@ -38,7 +38,8 @@
 'use client';
 
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getBudgetConfig } from '@/lib/services/budgetService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
@@ -160,6 +161,7 @@ import {
   describeProjectionReference,
   describeSavingsHistory,
   describeSpendingTrend,
+  describeExcludedMonths,
   describeTrackingClosedAnswers,
   describeTrackingScope,
 } from '@/lib/utils/cashflowNarrative';
@@ -917,7 +919,15 @@ export function ExpenseTrackingTab({
   // «Andamento del mese»: a month only, from the rows the tab already reads (no new read, D-AM10).
   const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now) : null), [windowExpenses, period, now]);
   const trendChosen = useMemo(() => (trend ? resolveTrendComparison(trend, trendChoice) : null), [trend, trendChoice]);
-  const trendReading = useMemo(() => (trend ? readSpendingTrend(trend, trendChosen) : null), [trend, trendChosen]);
+  // The monthly ceiling, drawn as the «oltre il tetto» zone in a running or future month (D-CF8, CF2).
+  const { data: budgetConfig } = useQuery({
+    queryKey: ['budget-config', ownerId],
+    queryFn: () => getBudgetConfig(ownerId as string),
+    enabled: !!ownerId && period.kind === 'month',
+    staleTime: 5 * 60 * 1000,
+  });
+  const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
+  const trendReading = useMemo(() => (trend ? readSpendingTrend(trend, trendChosen, trendCap) : null), [trend, trendChosen, trendCap]);
 
   const expenseRanking = useMemo(() => rankCategories(expenses, 'expenses'), [expenses]);
   const incomeRanking = useMemo(() => rankCategories(expenses, 'income'), [expenses]);
@@ -1369,6 +1379,8 @@ export function ExpenseTrackingTab({
               chosen={trendChosen}
               onChoose={chooseTrend}
               reading={describeSpendingTrend(trendReading)}
+              cap={trendReading.cap}
+              excludedLine={describeExcludedMonths(trend.excluded)}
               collapse={sections.collapse(TRACKING_SECTION_IDS.andamento)}
               asideWhenClosed={TRACKING_CLOSED_ASIDES.andamento}
             />
