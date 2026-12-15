@@ -29,6 +29,12 @@ export const TREND_COMPARISON_IDS: readonly TrendComparisonId[] = ['media', 'pre
 export const TREND_MAX_AVERAGE_MONTHS = 12;
 /** A mean of one month is not a mean. */
 export const TREND_MIN_AVERAGE_MONTHS = 2;
+/** Below this many closed months no month is judged out of scale (D-CF6). */
+export const TREND_MIN_MONTHS_FOR_OUTLIERS = 6;
+/** The MAD never falls below this share of the median: near-identical months stay in (D-CF6). */
+export const TREND_MAD_FLOOR_SHARE = 0.05;
+/** Iglewicz–Hoaglin modified z-score threshold (NIST/SEMATECH e-Handbook § 1.3.5.17). */
+export const TREND_OUTLIER_Z = 3.5;
 
 /** Where the comparison is remembered on the device (`'media' | 'precedente' | 'annoPrima'`). */
 export const TREND_STORAGE_KEY = 'cashflow.andamento.confronto';
@@ -63,6 +69,22 @@ export interface TrendComparison {
   phrases: TrendComparisonPhrases;
 }
 
+/** A closed month with its whole spending (the unit of the normal-months mean). */
+export interface TrendMonthTotal {
+  year: number;
+  month: number;
+  total: number;
+}
+
+/** The lightest and the heaviest of the months behind the mean (D-CF7). */
+export interface TrendBand {
+  lightest: TrendMonthTotal;
+  heaviest: TrendMonthTotal;
+  /** Cumulative spending of each over the period's axis (`daysInMonth` values). */
+  lightestSeries: number[];
+  heaviestSeries: number[];
+}
+
 export interface SpendingTrend {
   year: number;
   month: number;
@@ -78,6 +100,42 @@ export interface SpendingTrend {
   scheduledTotal: number;
   /** The three comparisons, in the pill's order. */
   comparisons: TrendComparison[];
+  /** The min–max band of the months behind the mean; null while the mean is off. */
+  band: TrendBand | null;
+  /** The closed months left out of the mean as out of scale, in calendar order (empty: none). */
+  excluded: TrendMonthTotal[];
+}
+
+export interface NormalMonthsSplit {
+  kept: number[];
+  excluded: number[];
+}
+
+/**
+ * Which of the closed months' totals are «normal» (D-CF6, doc/cashflow-revisione/README.md § 5.2): with at
+ * least 6 months, the modified z-score of Iglewicz and Hoaglin on the median and the MAD (the MAD floored at 5% of
+ * the median); a month with |z| > 3.5 — in either direction — is left out WHOLE. Under 6 months nothing is
+ * excluded. Returns indexes into `totals`.
+ */
+export function splitNormalMonths(totals: readonly number[]): NormalMonthsSplit {
+  const all = totals.map((_, i) => i);
+  if (totals.length < TREND_MIN_MONTHS_FOR_OUTLIERS) return { kept: all, excluded: [] };
+  const median = (values: number[]): number => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = sorted.length >> 1;
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+  const m = median([...totals]);
+  const mad = median(totals.map((t) => Math.abs(t - m)));
+  const madStar = Math.max(mad, TREND_MAD_FLOOR_SHARE * m);
+  if (madStar <= 0) return { kept: all, excluded: [] };
+  const kept: number[] = [];
+  const excluded: number[] = [];
+  totals.forEach((total, i) => {
+    const z = (0.6745 * (total - m)) / madStar;
+    (Math.abs(z) > TREND_OUTLIER_Z ? excluded : kept).push(i);
+  });
+  return { kept, excluded };
 }
 
 // ─── Calendar helpers ─────────────────────────────────────────────────────────
@@ -176,25 +234,47 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
   const averageIndexes: number[] = [];
   for (let index = averageStart; index <= lastClosed; index++) averageIndexes.push(index);
 
-  const average: TrendComparison = (() => {
-    const months = averageIndexes.length;
-    const phrases: TrendComparisonPhrases = {
-      than: `della media degli ultimi ${months} mesi`,
-      like: `la media degli ultimi ${months} mesi`,
-      short: 'la media',
-      closes: 'La media chiude il mese a',
+  // The closed months, whole: the out-of-scale ones are left out of the mean (D-CF6), kept for the sentence.
+  const closedMonths = averageIndexes.map((index) => {
+    const monthly = cumulativeOf(buckets, Math.floor(index / 12), (index % 12) + 1);
+    return { year: Math.floor(index / 12), month: (index % 12) + 1, total: monthly[monthly.length - 1] ?? 0, monthly };
+  });
+  const enough = closedMonths.length >= TREND_MIN_AVERAGE_MONTHS;
+  const split = splitNormalMonths(closedMonths.map((m) => m.total));
+  const keptMonths = enough ? split.kept.map((i) => closedMonths[i]) : [];
+  const excluded: TrendMonthTotal[] = enough ? split.excluded.map((i) => ({ year: closedMonths[i].year, month: closedMonths[i].month, total: closedMonths[i].total })) : [];
+  const meanSeries = new Array<number>(daysInMonth).fill(0);
+  let meanTotal = 0;
+  for (const kept of keptMonths) {
+    for (let d = 1; d <= daysInMonth; d++) meanSeries[d - 1] += readAt(kept.monthly, d) / keptMonths.length;
+    meanTotal += kept.total / keptMonths.length;
+  }
+  const onAxisOf = (monthly: readonly number[]) => Array.from({ length: daysInMonth }, (_, d) => readAt(monthly, d + 1));
+  const band: TrendBand | null = (() => {
+    if (keptMonths.length === 0) return null;
+    // Ties go to the earlier month for the lightest and to the later one for the heaviest: any pick is as good.
+    const lightest = keptMonths.reduce((a, b) => (b.total < a.total ? b : a));
+    const heaviest = keptMonths.reduce((a, b) => (b.total >= a.total ? b : a));
+    return {
+      lightest: { year: lightest.year, month: lightest.month, total: lightest.total },
+      heaviest: { year: heaviest.year, month: heaviest.month, total: heaviest.total },
+      lightestSeries: onAxisOf(lightest.monthly),
+      heaviestSeries: onAxisOf(heaviest.monthly),
     };
-    if (months < TREND_MIN_AVERAGE_MONTHS) {
+  })();
+
+  const average: TrendComparison = (() => {
+    const months = keptMonths.length;
+    const phrases: TrendComparisonPhrases = {
+      than: 'di un mese normale',
+      like: 'un mese normale',
+      short: 'un mese normale',
+      closes: 'Un mese normale chiude a',
+    };
+    if (!enough) {
       return { id: 'media', label: 'Media', available: false, reason: 'Servono almeno 2 mesi chiusi', months: 0, series: null, total: null, phrases };
     }
-    const series = new Array<number>(daysInMonth).fill(0);
-    let total = 0;
-    for (const index of averageIndexes) {
-      const monthly = cumulativeOf(buckets, Math.floor(index / 12), (index % 12) + 1);
-      for (let d = 1; d <= daysInMonth; d++) series[d - 1] += readAt(monthly, d) / months;
-      total += (monthly[monthly.length - 1] ?? 0) / months;
-    }
-    return { id: 'media', label: `Media ${months} mesi`, available: true, reason: null, months, series, total, phrases };
+    return { id: 'media', label: `Media ${months} mesi`, available: true, reason: null, months, series: meanSeries, total: meanTotal, phrases };
   })();
 
   const single = (id: 'precedente' | 'annoPrima', target: { year: number; month: number }): TrendComparison => {
@@ -232,6 +312,8 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
     withCalendar,
     scheduledTotal,
     comparisons: [average, single('precedente', previous), single('annoPrima', yearAgo)],
+    band,
+    excluded,
   };
 }
 
@@ -278,6 +360,10 @@ export interface TrendReading {
   spent: number;
   /** The month's spending dated after today (a future month: everything). */
   scheduled: number;
+  /** The range of a normal month (the band's totals) — only while the mean is the comparison drawn. */
+  normalRange: { low: number; high: number } | null;
+  /** The monthly ceiling, only for a running or a future month (D-CF8); null otherwise. */
+  cap: number | null;
   comparison: {
     comparison: TrendComparison;
     /** The comparison at the same day (current) or over the whole month (past); null for a future month. */
@@ -289,9 +375,18 @@ export interface TrendReading {
   } | null;
 }
 
-export function readSpendingTrend(trend: SpendingTrend, chosen: TrendComparison | null): TrendReading {
+export function readSpendingTrend(trend: SpendingTrend, chosen: TrendComparison | null, cap: number | null = null): TrendReading {
   const spent = trend.spent[trend.spent.length - 1] ?? 0;
-  const base = { relation: trend.relation, month: trend.month, day: trend.today, spent, scheduled: trend.scheduledTotal };
+  const normalRange = chosen?.id === 'media' && trend.band ? { low: trend.band.lightest.total, high: trend.band.heaviest.total } : null;
+  const base = {
+    relation: trend.relation,
+    month: trend.month,
+    day: trend.today,
+    spent,
+    scheduled: trend.scheduledTotal,
+    normalRange,
+    cap: trend.relation === 'past' || !cap || cap <= 0 ? null : cap,
+  };
   if (!chosen || !chosen.series || chosen.total === null) return { ...base, comparison: null };
   if (trend.relation === 'future') return { ...base, comparison: { comparison: chosen, reference: null, delta: null, total: chosen.total } };
   // A past month is judged whole, a month in progress at the same day: the 31st against a 30-day month reads flat.

@@ -9,6 +9,7 @@ import type { Expense } from '@/types/expenses';
 import type { Period } from '@/lib/utils/period';
 import {
   buildSpendingTrend,
+  splitNormalMonths,
   cumulativeByDay,
   parseTrendChoice,
   readSpendingTrend,
@@ -23,7 +24,7 @@ import {
   previousComparisonWindow,
   currentComparisonWindow,
 } from '@/lib/utils/tracciamentoSummary';
-import { describeSpendingTrend, describeTrackingClosedAnswers } from '@/lib/utils/cashflowNarrative';
+import { describeExcludedMonths, describeSpendingTrend, describeTrackingClosedAnswers } from '@/lib/utils/cashflowNarrative';
 import { narrativeToText as rawText, type Narrative } from '@/lib/utils/narrative';
 
 /** The sentence as typed: the euro sign's no-break space read as a space. */
@@ -150,7 +151,7 @@ describe('buildSpendingTrend — fixture A', () => {
   it('should write the reference sentence', () => {
     const reading = readSpendingTrend(trend, resolveTrendComparison(trend, null));
     expect(narrativeToText(describeSpendingTrend(reading))).toBe(
-      'Al 25 ottobre hai speso 1.182 €, 7 € in più della media degli ultimi 2 mesi agli stessi giorni. La media chiude il mese a 1.225 €.',
+      'Al 25 ottobre hai speso 1.182 €, 7 € in più di un mese normale agli stessi giorni. Un mese normale chiude tra 1.200 € e 1.250 €.',
     );
   });
 
@@ -181,7 +182,7 @@ describe('buildSpendingTrend — fixture A', () => {
       spendingTrend: reading,
     });
     const text = (answers['trk-andamento'] ?? []).map((s) => s.text).join(' ').replace(/[\u00a0\u202f]/g, ' ');
-    expect(text).toBe('7 € sopra la media');
+    expect(text).toBe('7 € sopra un mese normale');
   });
 });
 
@@ -243,7 +244,7 @@ describe('buildSpendingTrend — the other histories', () => {
     expect(trend.scheduledTotal).toBe(320);
     const reading = readSpendingTrend(trend, option(trend, 'media'));
     expect(reading.comparison?.delta).toBeNull();
-    expect(narrativeToText(describeSpendingTrend(reading))).toBe('A novembre ci sono già 320 € di spese in calendario. La media chiude il mese a 1.225 €.');
+    expect(narrativeToText(describeSpendingTrend(reading))).toBe('A novembre ci sono già 320 € di spese in calendario. Un mese normale chiude a 1.225 €.');
   });
 
   it('should spell the day the way it is spoken', () => {
@@ -261,5 +262,78 @@ describe('parseTrendChoice', () => {
     expect(parseTrendChoice('annoPrima')).toBe('annoPrima');
     expect(parseTrendChoice('altro')).toBeNull();
     expect(parseTrendChoice(null)).toBeNull();
+  });
+});
+
+
+// ─── CF2: the mean of the normal months (doc/cashflow-revisione/README.md § 5.2, § 10.2) ──────────
+
+/** The kept months' mean, worked by hand in the dossier (§ 10.2): sum of the kept totals / how many. */
+const mean = (totals: number[], kept: number[]) => kept.reduce((sum, i) => sum + totals[i], 0) / kept.length;
+
+describe('splitNormalMonths', () => {
+  it('case A, a sofa: median 2.025, MAD 50 → MAD* 101,25, bounds 1.499,61–2.550,39; 4.300 out; mean 2.391,67 → 2.010', () => {
+    const totals = [2000, 2100, 1900, 2050, 4300, 2000];
+    const { kept, excluded } = splitNormalMonths(totals);
+    expect(excluded).toEqual([4]);
+    expect(mean(totals, totals.map((_, i) => i))).toBeCloseTo(2391.67, 2);
+    expect(mean(totals, kept)).toBe(2010);
+  });
+
+  it('case B, near-identical months: the 5% floor keeps 2.010 (MAD 0 alone would drop it)', () => {
+    const totals = [2000, 2000, 2000, 2000, 2000, 2010];
+    expect(splitNormalMonths(totals).excluded).toEqual([]);
+    expect(mean(totals, splitNormalMonths(totals).kept)).toBeCloseTo(2001.67, 2);
+  });
+
+  it('case C, five months only: nothing excluded, mean 2.820', () => {
+    const totals = [2000, 2100, 6000, 2050, 1950];
+    const { kept, excluded } = splitNormalMonths(totals);
+    expect(excluded).toEqual([]);
+    expect(mean(totals, kept)).toBe(2820);
+  });
+
+  it('case E, a month too light: median 2.000, MAD* 100, 300 out (z −11,47); mean 1.725 → 2.010', () => {
+    const totals = [2000, 2100, 1900, 2050, 300, 2000];
+    const { kept, excluded } = splitNormalMonths(totals);
+    expect(excluded).toEqual([4]);
+    expect(mean(totals, kept)).toBe(2010);
+  });
+});
+
+describe('buildSpendingTrend — the band, the excluded line and the ceiling', () => {
+  // Six closed months Apr–Sep 2026 (one row on the 1st), case A's totals; the period is October.
+  const totals = [2000, 2100, 1900, 2050, 4300, 2000];
+  const rows = totals.map((amount, i) => row({ amount: -amount, date: at(2026, 4 + i, 1) }));
+  const trend = buildSpendingTrend(rows, OCTOBER, NOW);
+
+  it('averages the five normal months, with the band from the lightest to the heaviest of them', () => {
+    const media = option(trend, 'media');
+    expect(media.months).toBe(5);
+    expect(media.label).toBe('Media 5 mesi');
+    expect(media.total).toBe(2010);
+    expect(trend.band?.lightest.total).toBe(1900);
+    expect(trend.band?.heaviest.total).toBe(2100);
+    expect(trend.band?.lightestSeries[30]).toBe(1900);
+  });
+
+  it('names the month left out whole, with its total', () => {
+    expect(trend.excluded).toEqual([{ year: 2026, month: 8, total: 4300 }]);
+    expect(describeExcludedMonths(trend.excluded)?.replace(/[\u00a0\u202f]/g, ' ')).toBe('Fuori dalla media 1 mese fuori scala: agosto (4.300 €).');
+    expect(describeExcludedMonths([])).toBeNull();
+  });
+
+  it('says the range of a normal month and where the ceiling stands against it', () => {
+    const media = option(trend, 'media');
+    const sentence = (cap: number | null) => narrativeToText(describeSpendingTrend(readSpendingTrend(trend, media, cap)));
+    expect(sentence(null)).toContain('Un mese normale chiude tra 1.900 € e 2.100 €.');
+    expect(sentence(1800)).toContain('tra 1.900 € e 2.100 €, sopra il tuo tetto di 1.800 €.');
+    expect(sentence(2000)).toContain('a cavallo del tuo tetto di 2.000 €.');
+    expect(sentence(2500)).toContain('dentro il tuo tetto di 2.500 €.');
+  });
+
+  it('draws no ceiling in a closed month', () => {
+    const september = buildSpendingTrend(rows, { kind: 'month', year: 2026, month: 9 }, NOW);
+    expect(readSpendingTrend(september, option(september, 'media'), 1800).cap).toBeNull();
   });
 });

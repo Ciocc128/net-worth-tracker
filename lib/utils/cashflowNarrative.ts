@@ -845,7 +845,36 @@ export function describeSpendingTrend(reading: TrendReading): Narrative {
     ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} ${comparison.phrases.than}${tail}`)]
     : [prose(`, come ${comparison.phrases.like}${tail}`)];
   if (reading.relation === 'past') return [...spent, ...against];
-  return [...spent, ...against, prose(` ${comparison.phrases.closes} `), figure(euro(total)), prose('.')];
+  return [...spent, ...against, ...trendCloses(reading, comparison.phrases.closes, total)];
+}
+
+/** «Un mese normale chiude tra 1.964 € e 2.632 €, sopra il tuo tetto di 1.900 €.» — or the plain «… chiude a X.» */
+function trendCloses(reading: TrendReading, closes: string, total: number): NarrativeSegment[] {
+  const range = reading.normalRange;
+  if (!range || euro(range.low) === euro(range.high)) {
+    return [prose(` ${closes} `), figure(euro(range ? range.low : total)), ...trendCapClause(reading.cap, range ? range.low : total, range ? range.high : total), prose('.')];
+  }
+  return [
+    prose(' Un mese normale chiude tra '),
+    figure(euro(range.low)),
+    prose(' e '),
+    figure(euro(range.high)),
+    ...trendCapClause(reading.cap, range.low, range.high),
+    prose('.'),
+  ];
+}
+
+function trendCapClause(cap: number | null, low: number, high: number): NarrativeSegment[] {
+  if (cap === null) return [];
+  const where = low > cap ? 'sopra il' : high <= cap ? 'dentro il' : 'a cavallo del';
+  return [prose(`, ${where} tuo tetto di `), figure(euro(cap))];
+}
+
+/** The line under the plot naming the months the mean left out; null when none was. */
+export function describeExcludedMonths(excluded: readonly { month: number; total: number }[]): string | null {
+  if (excluded.length === 0) return null;
+  const list = excluded.map((m) => `${MONTH_NAMES[m.month - 1].toLowerCase()} (${euro(m.total)})`).join(', ');
+  return `Fuori dalla media ${excluded.length} ${excluded.length === 1 ? 'mese fuori scala' : 'mesi fuori scala'}: ${list}.`;
 }
 
 /** The closed row's answer in the landscape index: «7 € sopra la media», «come settembre»; null without a comparison. */
