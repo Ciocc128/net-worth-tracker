@@ -96,7 +96,7 @@ export async function expectSplitTabLandsInPlace(page: Page): Promise<void> {
   const firestore = await holdRequests(page, '**/google.firestore.v1.Firestore/**');
   try {
     await panel.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first().click();
-    await page.getByRole('button', { name: "Quest'anno", exact: true }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /^Tutto il \d{4}$/ }).filter({ visible: true }).first().click();
     await expect(cell).toBeVisible({ timeout: 15_000 });
     expect(Math.abs((await settledTopOf(cell)) - placeholderTop)).toBeLessThan(1);
   } finally {

@@ -73,7 +73,7 @@ test('the picker inside the tile drives the page’s period — one axis, two ha
   expect(before).not.toMatch(new RegExp(`: ${CURRENT_YEAR}$`)); // the default is the month, not the year
 
   await tilePicker.click();
-  await page.getByRole('button', { name: "Quest'anno" }).click();
+  await page.getByRole('button', { name: /^Tutto il \d{4}$/ }).click();
 
   await expect(tilePicker).toHaveAttribute('aria-label', `Periodo dei movimenti: ${CURRENT_YEAR}`);
   await expect(pagePicker).toHaveAttribute('aria-label', `Periodo selezionato: ${CURRENT_YEAR}`);

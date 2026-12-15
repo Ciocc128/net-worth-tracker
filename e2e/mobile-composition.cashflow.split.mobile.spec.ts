@@ -24,7 +24,7 @@ const strip = (page: Page) => page.getByRole('tabpanel', { name: 'Divisione' }).
 
 async function chooseThisYear(page: Page): Promise<void> {
   await page.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first().click();
-  await page.getByRole('button', { name: "Quest'anno", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole('button', { name: /^Tutto il \d{4}$/ }).filter({ visible: true }).first().click();
 }
 
 async function openDivisione(page: Page): Promise<void> {
