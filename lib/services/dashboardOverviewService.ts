@@ -281,11 +281,14 @@ function buildExpenseStats(
 
   // Expose only the plain totals on currentMonth/previousMonth (no Maps on the wire). The
   // scheduled share lets the Panoramica project the month the way Tracciamento does.
+  const spendingSplit = splitSpendingAtDate(currentExpenses, now);
   const currentMonth = {
     income: current.income,
     expenses: current.expenses,
     net: current.net,
-    expensesScheduled: splitSpendingAtDate(currentExpenses, now).scheduled,
+    expensesScheduled: spendingSplit.scheduled,
+    // What lands once (fixed, debt, «Fuori dal budget») inside the booked part: not paced (CF1).
+    expensesOnceToDate: spendingSplit.fixedToDate,
     incomeScheduled: summarizeScheduled(currentExpenses, now).income,
   };
   const previousMonth = { income: previous.income, expenses: previous.expenses, net: previous.net };

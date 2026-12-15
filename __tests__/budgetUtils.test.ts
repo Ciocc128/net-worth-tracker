@@ -411,7 +411,7 @@ describe('splitMonthlyTotalExpenses and splitMonthActualForItem', () => {
   ];
 
   it('splits the month total at today, income and transfers out', () => {
-    expect(splitMonthlyTotalExpenses(expenses, 2026, 3, now)).toEqual({ spentToDate: 390, scheduled: 50 });
+    expect(splitMonthlyTotalExpenses(expenses, 2026, 3, now)).toEqual({ fixedToDate: 390, spentToDate: 390, scheduled: 50 });
   });
 
   it('splits one item the same way', () => {

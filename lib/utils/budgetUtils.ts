@@ -21,7 +21,7 @@ import {
   SpendingSplit,
 } from '@/types/budget';
 import { getItalyDate, getItalyDateIso, getItalyMonth, getItalyMonthYear, getItalyYear, toDate } from './dateHelpers';
-import { projectMonthEndWithScheduled } from './spendingProjection';
+import { FIXED_EXPENSE_TYPES, projectMonthEnd } from './spendingProjection';
 
 // Section display order: fixed → variable → debt → income
 const SECTION_ORDER: Record<string, number> = { fixed: 0, variable: 1, debt: 2, income: 3 };
@@ -192,6 +192,7 @@ export function splitMonthlyTotalExpenses(
   month: number,
   now: Date
 ): SpendingSplit {
+  let fixedToDate = 0;
   let spentToDate = 0;
   let scheduled = 0;
   const todayIso = getItalyDateIso(now);
@@ -202,9 +203,12 @@ export function splitMonthlyTotalExpenses(
     const { month: expMonth, year: expYear } = getItalyMonthYear(date);
     if (expYear !== year || expMonth !== month) continue;
     if (getItalyDateIso(date) > todayIso) scheduled += Math.abs(expense.amount);
-    else spentToDate += Math.abs(expense.amount);
+    else {
+      spentToDate += Math.abs(expense.amount);
+      if (FIXED_EXPENSE_TYPES.has(expense.type)) fixedToDate += Math.abs(expense.amount);
+    }
   }
-  return { spentToDate, scheduled };
+  return { fixedToDate, spentToDate, scheduled };
 }
 
 /**
@@ -507,7 +511,7 @@ export function yearElapsedPctAt(now: Date): number {
   return (dayOfYear(italy) / daysInYear(italy.getFullYear())) * 100;
 }
 
-const FIXED_TYPES: ReadonlySet<string> = new Set(['fixed', 'debt']);
+const FIXED_TYPES = FIXED_EXPENSE_TYPES;
 
 /** The category fields the pace rule needs — the server can pass a slimmer record. */
 export type CategoryTypeRef = Pick<ExpenseCategory, 'id' | 'type'>;
@@ -544,7 +548,7 @@ export function buildSpendingForecast(
   const projectedTotal =
     pace === 'fixed'
       ? spentSoFar
-      : (projectMonthEndWithScheduled(split.spentToDate, split.scheduled, daysElapsed, daysInMonth) ?? spentSoFar);
+      : (projectMonthEnd(split, daysElapsed, daysInMonth) ?? spentSoFar);
   const remainingBudget = budgetAmount - projectedTotal;
   const estimatedOverspend = Math.max(0, projectedTotal - budgetAmount);
 
@@ -625,9 +629,16 @@ export function findCrossingDay(entries: DatedAmount[], limit: number): number |
  * day. Null when the limit holds to the last day (or is already over — that is a fact for
  * findCrossingDay, not a projection), and before MIN_FORECAST_DAYS like every projection.
  */
-export function projectCrossingDay(spentToDate: number, scheduled: DatedAmount[], limit: number, calendar: BudgetCalendar): number | null {
+export function projectCrossingDay(
+  spentToDate: number,
+  scheduled: DatedAmount[],
+  limit: number,
+  calendar: BudgetCalendar,
+  fixedToDate = 0
+): number | null {
   if (!calendar.canForecast || limit <= 0 || calendar.dayOfMonth >= calendar.daysInMonth) return null;
-  const pace = spentToDate / calendar.dayOfMonth;
+  // The pace is the variable rows' only: the fixed ones are already in `spentToDate` and land once.
+  const pace = (spentToDate - fixedToDate) / calendar.dayOfMonth;
   for (let day = calendar.dayOfMonth + 1; day <= calendar.daysInMonth; day++) {
     const landed = scheduled.filter((row) => row.day <= day).reduce((sum, row) => sum + row.amount, 0);
     if (spentToDate + pace * (day - calendar.dayOfMonth) + landed > limit) return day;

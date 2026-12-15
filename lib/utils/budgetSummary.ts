@@ -166,8 +166,8 @@ export function summarizeCeiling(ceiling: number | undefined, expenses: Expense[
     exceeded,
     overBy: Math.max(0, forecast.spentSoFar - ceiling),
     crossedOn: exceeded ? findCrossingDay(rows, ceiling) : null,
-    projectedCrossingDay: exceeded ? null : projectCrossingDay(split.spentToDate, scheduledRows, ceiling, calendar),
-    dailyPace: calendar.dayOfMonth > 0 ? split.spentToDate / calendar.dayOfMonth : 0,
+    projectedCrossingDay: exceeded ? null : projectCrossingDay(split.spentToDate, scheduledRows, ceiling, calendar, split.fixedToDate),
+    dailyPace: calendar.dayOfMonth > 0 ? (split.spentToDate - (split.fixedToDate ?? 0)) / calendar.dayOfMonth : 0,
     sustainablePace: ceiling / calendar.daysInMonth,
   };
 }

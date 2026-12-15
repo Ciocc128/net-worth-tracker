@@ -105,6 +105,8 @@ export type BudgetPace = 'variable' | 'fixed';
 
 // What is booked in the month, split at today: the projection extrapolates only the former.
 export interface SpendingSplit {
+  // Of spentToDate, the fixed/debt rows that land once (never paced). Absent = 0, the item splits.
+  fixedToDate?: number;
   spentToDate: number;
   scheduled: number;
 }

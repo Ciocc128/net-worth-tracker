@@ -156,7 +156,7 @@ describe('splitSpendingAtDate', () => {
       makeExpense({ type: 'income', amount: 4000, date: d(2026, 8, 27) }),
       makeExpense({ type: 'transfer', amount: 500, date: d(2026, 8, 27) }),
     ];
-    expect(splitSpendingAtDate(rows, NOW)).toEqual({ spentToDate: 1000, scheduled: 300 });
+    expect(splitSpendingAtDate(rows, NOW)).toEqual({ fixedToDate: 800, spentToDate: 1000, scheduled: 300 });
   });
 });
 
@@ -641,7 +641,7 @@ describe('isScheduledRow', () => {
       makeExpense({ type: 'variable', amount: -40, date: d(2026, 8, 22, 19) }),
       makeExpense({ type: 'variable', amount: -60, date: d(2026, 8, 27) }),
     ];
-    expect(splitSpendingAtDate(rows, NOW)).toEqual({ spentToDate: 40, scheduled: 60 });
+    expect(splitSpendingAtDate(rows, NOW)).toEqual({ fixedToDate: 0, spentToDate: 40, scheduled: 60 });
   });
 });
 
