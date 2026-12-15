@@ -55,59 +55,51 @@ async function removeDecoyRows(page: Page) {
   }
 }
 
+
+/** Adds a monthly budget through «Tetto e budget»: the row joins the draft, «Salva» writes it. */
+async function addBudgetThroughWindow(page: Page, category: string, amount: number) {
+  await page.getByRole('button', { name: 'Aggiungi budget', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
+  await expect(dialog).toBeVisible();
+  await dialog.locator('#new-target-monthly').click();
+  await page.getByRole('option', { name: category, exact: true }).click();
+  await dialog.locator('#new-amount-monthly').fill(String(amount));
+  await dialog.getByRole('group', { name: 'Nuovo budget' }).getByRole('button', { name: 'Aggiungi', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
 test.beforeEach(async ({ page }) => {
   await openBudget(page);
   await removeDecoyRows(page);
 });
 
-test('the budget dialog refuses in the reading line, keeps its submit alive and returns the focus', async ({ page }) => {
+test('the window works on a draft: a new row is written on «Salva» only, the focus returns, the delete arms in the row', async ({ page }) => {
   const opener = page.getByRole('button', { name: 'Aggiungi budget', exact: true }).first();
   await opener.click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('Budget · Spesa · Mensile')).toBeVisible();
+  const save = dialog.getByRole('button', { name: 'Salva', exact: true });
+  await expect(save).toBeDisabled(); // the draft equals the saved values
 
-  const status = dialog.getByRole('status');
-  await expect(status).toContainText('Scegli una categoria e il suo importo mensile');
-  const submit = dialog.getByRole('button', { name: 'Aggiungi', exact: true });
-  await expect(submit).toBeEnabled();
+  // «Aggiungi budget» opens the new-row form of the month's list; the row joins the DRAFT.
+  const form = dialog.getByRole('group', { name: 'Nuovo budget' });
+  await expect(form).toBeVisible();
+  const add = form.getByRole('button', { name: 'Aggiungi', exact: true });
+  await expect(add).toBeDisabled(); // no target, no amount
+  await dialog.locator('#new-target-monthly').click();
+  await page.getByRole('option', { name: 'Alimentari', exact: true }).click();
+  await dialog.locator('#new-amount-monthly').fill(String(DECOY_AMOUNT));
+  await add.click();
+  await expect(dialog.getByLabel(/^Importo al mese di Alimentari$/)).toHaveValue(String(DECOY_AMOUNT));
+  await expect(save).toBeEnabled();
 
-  // Empty submit: two fields named in the order the reader meets them, the first marked and focused.
-  await submit.click();
-  await expect(status).toHaveText('Mancano 2 campi: Categoria e Importo.');
-  await expect(dialog.locator('#budget-category')).toHaveAttribute('aria-invalid', 'true');
-  await expect(dialog.locator('#budget-category')).toBeFocused();
-  // The refusal is painted in the destructive token and at the reading's 13px: the Radix
-  // description's `text-sm text-muted-foreground` used to win the merge on every modal.
-  const refusalStyle = await status.evaluate((el) => {
-    const probe = document.createElement('span');
-    probe.className = 'text-destructive';
-    document.body.appendChild(probe);
-    const destructive = getComputedStyle(probe).color;
-    probe.remove();
-    return { color: getComputedStyle(el).color, destructive, fontSize: getComputedStyle(el).fontSize };
-  });
-  expect(refusalStyle.color, JSON.stringify(refusalStyle)).toBe(refusalStyle.destructive);
-  expect(refusalStyle.fontSize).toBe('13px');
-
-  // An edit clears the refusal; the next submit names only what is still missing.
-  await dialog.locator('#budget-amount').fill(String(DECOY_AMOUNT));
-  await expect(status).toContainText('Scegli una categoria');
-  await expect(dialog.locator('#budget-category')).not.toHaveAttribute('aria-invalid', 'true');
-  await submit.click();
-  await expect(status).toHaveText('Manca un campo: Categoria.');
-
-  // The four radios are ONE tab stop each group: Tab from the checked «Spesa» lands on «Mensile», not on «Entrata».
-  await dialog.getByRole('radio', { name: 'Spesa' }).focus();
-  await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('radio', { name: 'Mensile' })).toBeFocused();
-
-  await dialog.locator('#budget-category').click();
-  await page.getByRole('option', { name: 'Alimentari' }).click();
-  await expect(status).toContainText('Scegli una categoria');
-  await submit.click();
+  // Nothing is written before «Salva» (longer than the old autosave's debounce).
+  await page.waitForTimeout(1200);
+  expect(await savedBudgetAmounts()).not.toContain(DECOY_AMOUNT);
+  await save.click();
   await expect(dialog).toBeHidden();
-  // The focus goes back to the control that opened the dialog (it used to land on `body`).
+  // The focus goes back to the control that opened the window (it used to land on `body`).
   await expect(opener).toBeFocused();
 
   // The row is in the inventory and the write landed on the emulator.
@@ -143,14 +135,7 @@ test('the budget dialog refuses in the reading line, keeps its submit alive and 
 
 test('every progress track tells a screen reader its real share, never a clamped 100', async ({ page }) => {
   // Create a row, then read the track's value text against the printed share.
-  const opener = page.getByRole('button', { name: 'Aggiungi budget', exact: true }).first();
-  await opener.click();
-  const dialog = page.getByRole('dialog');
-  await dialog.locator('#budget-category').click();
-  await page.getByRole('option', { name: 'Alimentari' }).click();
-  await dialog.locator('#budget-amount').fill(String(DECOY_AMOUNT));
-  await dialog.getByRole('button', { name: 'Aggiungi', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await addBudgetThroughWindow(page, 'Alimentari', DECOY_AMOUNT);
 
   const track = page.getByRole('region', { name: 'Per categoria' }).getByRole('progressbar', { name: 'Avanzamento Alimentari' }).first();
   const valueText = await track.getAttribute('aria-valuetext');
@@ -179,7 +164,7 @@ test('the ceiling is set from a modal on a draft: «Annulla» discards, «Salva�
 
   const opener = tile.getByRole('button', { name: 'Imposta il tetto' });
   await opener.click();
-  const modal = page.getByRole('dialog', { name: 'Tetto e avvisi' });
+  const modal = page.getByRole('dialog', { name: 'Tetto e budget' });
   await expect(modal).toBeVisible();
   const save = modal.getByRole('button', { name: 'Salva', exact: true });
   await expect(save).toBeDisabled(); // the draft equals the saved values
@@ -200,7 +185,7 @@ test('the ceiling is set from a modal on a draft: «Annulla» discards, «Salva�
   await save.click();
   await expect(modal).toBeHidden();
   await expect.poll(savedCeiling, { timeout: 10_000 }).toBe(CEILING);
-  const pencil = page.getByRole('button', { name: 'Modifica tetto e avvisi del budget' });
+  const pencil = page.getByRole('button', { name: 'Modifica tetto e budget' });
   await expect(pencil).toBeVisible();
 
   // Back to no ceiling through the app, so the base account is as the next spec expects it.

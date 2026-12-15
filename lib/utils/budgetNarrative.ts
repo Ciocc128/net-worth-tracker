@@ -611,6 +611,16 @@ export function describeCeilingSetting(v: BudgetAllocationValidation): Narrative
   return [prose('Assegnati '), figure(euro(v.allocated)), prose(', disponibili '), figure(euro(v.available)), prose('.')];
 }
 
+/**
+ * The control line of the «Tetto e budget» window (CF5, § 5.9): what the month's budgets leave of
+ * the ceiling, or by how much they exceed it. Without a ceiling there is nothing to leave.
+ */
+export function describeBudgetWindowCheck(v: BudgetAllocationValidation): Narrative {
+  if (v.overall <= 0) return [prose('Senza un tetto i budget non hanno un limite complessivo.')];
+  if (!v.valid) return [prose('I budget del mese superano il tetto di '), signed(euro(-v.available), 'negative'), prose('.')];
+  return [prose('Restano '), figure(euro(v.available)), prose(' del tetto per le categorie senza budget.')];
+}
+
 export const ALERTS_SETTING_READING: Narrative = [prose('Un avviso quando una categoria o il tetto supera una soglia.')];
 export const ALERTS_SETTING_FOOTER: Narrative = [prose('Gli sforamenti previsti si vedono in Categorie a rischio anche senza avvisi.')];
 export const CEILING_SETTING_FOOTER: Narrative = [prose('«Assegnati» somma i budget mensili di spesa per categoria; annuali, entrate e sottocategorie restano fuori.')];
