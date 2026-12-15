@@ -2,13 +2,18 @@
 
 > Card Todoist «review Cashflow» (Backlog → Spec pronta il 2026-12-15). Ricerca e schizzi in tre thread del
 > 14–15 dicembre 2026 («Ripensare la sezione Cashflow», parti 1–3); decisioni D-CF1–D-CF17 confermate dal
-> proprietario il 2026-12-15 alle 20:21; D-CF18–D-CF25 prese nel thread di specifica lo stesso giorno.
+> proprietario il 2026-12-15 alle 20:21; D-CF18–D-CF25 prese nel thread di specifica lo stesso giorno; D-CF26–D-CF32
+> (quota dei budget annuali) nel thread «Definire la quota mensile dei budget annuali» lo stesso giorno alle 23:36.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): l'implementazione segue da vicino gli schizzi confermati.
 > - Pagina delle scelte prese, riquadri 1–6 e disposizione a 1440 e 390:
 >   https://claude.ai/artifact/V66D8t9qC26WJKjxV1Zn7J
 > - Mosaico con sottocategorie e budget per tipo (D-CF18, D-CF19, entrambe le proposte A):
 >   https://claude.ai/artifact/AQBc9uMYyBPPCxHE9jUycN
+> - Quota dei budget annuali (D-CF26–D-CF32): la fila, i colori e le scritte
+>   https://claude.ai/artifact/J784Ws8wBHESdF1XcH6oDU (colori: combinazione 1, P1 + O1); il telefono e il fumetto con
+>   le categorie https://claude.ai/artifact/119B6TrtoMmxQ6Z2t2jgsd (variante M2). I giri prima, con le alternative
+>   scartate: SRr1ijdGVu9b9kEfuCxwHv, NEXEfVYjLKPpFLxUZXryoa, L9hNRGtGjYKUdSkkNkgBQj (stesso indirizzo).
 >
 > I sorgenti degli schizzi (generatori Python, dati di prova `cashflow@example.com` sugli emulatori) sono nella
 > cartella del progetto `review-cashflow/lavoro/`, fuori dalla repo. Dove questo testo e uno schizzo sembrano dire
@@ -67,7 +72,7 @@ che non moltiplica le spese fisse.
 
 **Incluso**: Cashflow › Tracciamento e Cashflow › Budget (che sparisce); la stima di fine mese ovunque la si legga
 (Tracciamento, Panoramica, email settimanale del budget, giorno di sforamento); il selettore del periodo dove è
-condiviso (Divisione cambia di riflesso).
+condiviso (Divisione cambia di riflesso); la **quota dei budget annuali** sotto il mosaico dell'anno (§ 5.5.1).
 
 **Escluso**: Analisi spese, Divisione (salvo il selettore), Centri di costo, Dividendi; l'email mensile (valuta a
 mese chiuso, la stima non la tocca); le regole di Firestore e la forma di `budgets/{uid}` (nessun campo nuovo); il
@@ -93,6 +98,9 @@ cron `budgetHistory` (resta, D-CF25); l'import CSV.
 9. **Fuori casa, sul telefono** — verdetto con la striscia Restano · Al giorno · Fine mese, Andamento aperto, il resto
    in righe chiuse; i budget come righe, non come mosaico.
 10. **Un mese di dodici fa** — dal selettore apro un anno con ‹ › e tocco il mese nella griglia.
+11. **Come vanno le spese annuali?** — ho budget annuali su categorie a picchi (Viaggi, Regali, Casa). A metà dicembre
+    sotto il mosaico dell'anno leggo «Dicembre: 385 € della quota di 500 €. Da gennaio 5.320 € su 6.000 €.»; la fila dei
+    dodici mesi mostra agosto e ottobre sopra la quota, nel colore dell'avviso e non in rosso: mesi di picco attesi.
 
 ## 5. Regole di calcolo
 
@@ -234,6 +242,8 @@ undici regole dello schizzo (pagina V66D… § 3), in termini di calcolo:
     `lib/utils/budgetMosaic.ts` (aree e rettangoli, nessun DOM), ordinata per area decrescente con il vuoto ultimo;
     angoli 10 px dei riquadri, cornice arrotondata 16 px con l'intestazione «Tetto · 1.300 di 1.900 €», 4 px tra i
     riquadri (forma della quarta versione, logica della quinta). Il disegno è HTML posizionato (niente recharts).
+12. **Quota dei budget annuali**: sotto il mosaico dell'anno, la fila delle quote (§ 5.5.1). Non entra nel mosaico
+    del mese, non cambia la cornice, il vuoto, R né la lettura del riquadro.
 
 **Il tocco** (D-CF14, D-CF18): il tocco su un riquadro di categoria filtra i Movimenti su quella categoria
 (etichetta «Ristoranti ×» nella barra dei Movimenti; un secondo tocco o la × lo toglie). Se la categoria ha
@@ -260,6 +270,80 @@ poi i budget del mese dal più pieno (rapporto usato/budget), ognuno con la barr
 75 €» / «oltre di 48 €»; poi «Senza budget · 5 categorie 1.005 €», riga che si apre sull'elenco; poi «Budget
 dell'anno». Il tocco su una riga filtra i Movimenti; una riga con sottocategorie si apre sulle righe delle sue
 sottocategorie (stesse regole). Da `tablet:` in su c'è il mosaico.
+
+### 5.5.1 La quota dei budget annuali (D-CF26–D-CF32)
+
+Risponde a «le spese annuali di questo mese stanno nella loro media, e l'anno va al passo?». Funzione pura nuova
+`lib/utils/annualQuota.ts` (nessun DOM), frasi in `cashflowNarrative.ts` (`describeAnnualQuota`).
+
+**Quota** (D-CF27): `Q = Σ budget annuali ÷ 12`, calcolata senza arrotondare, mostrata all'euro.
+- Contano i budget annuali di **categoria**, e quelli di **sottocategoria** solo se la loro categoria non ha un budget
+  annuale (niente doppi conteggi).
+- I budget annuali **per tipo** («tutte le variabili») restano fuori.
+- La configurazione è quella di oggi (`useBudgetConfig`), per tutti i mesi della fila, come il mosaico dell'anno; lo
+  storico `budgetHistory` non si legge.
+- Nessun budget annuale che conta → niente fila.
+
+**Usato di un mese** `u_m`: somma delle spese del mese `m` nelle categorie e sottocategorie che contano nella quota,
+solo righe che contano nel budget (`countsTowardBudget`; le «fuori dal budget» escluse), avvenute più, per il mese in
+corso e i futuri, quelle in calendario. È la stessa regola dell'«usato» del mosaico (regola 1).
+
+**Passo dell'anno**: con `k` = numero del mese scelto (gennaio = 1), `U = Σ u_1…u_k` e `E = Q × k` (il mese scelto
+conta per intero).
+
+**Quando c'è** (D-CF31): il periodo è il mese in corso o un mese futuro e c'è almeno un budget annuale che conta. Mai
+nei mesi chiusi, per un anno, «da inizio anno» o un periodo libero (come i budget del mosaico, regola 6). La fila è
+sempre l'anno del mese scelto.
+
+**Cosa non cambia** (D-CF31): tetto, R, verdetto, striscia, Andamento e mosaico del mese. Le categorie con budget
+annuale restano, nel mosaico del mese, categorie senza budget mensile.
+
+**La fila a 1440 / da `tablet:`** (D-CF26, D-CF28):
+- Intestazione sotto il mosaico dell'anno: «Quota di ogni mese» · a destra «500 € al mese · 6.000 € ÷ 12».
+- Dodici contenitori uguali (gennaio–dicembre), larghezza `(L − 11 × 4 px) / 12`, angoli 7 px, cornice tratteggiata
+  1,5 px in `--chart-5`. Un contenitore vale `Q`, alto 43 px. L'altezza della fila è 86 px più l'etichetta del mese.
+- Riempimento dal basso:
+  - mese scelto: speso in `--hero-series`/blu del mosaico, calendario a righe come nel mosaico, etichetta del mese
+    in grassetto;
+  - mesi prima: `color-mix(--chart-5 38%, --card)`;
+  - mesi dopo: contenitore vuoto con la cornice al 40%.
+- Sopra la quota il contenitore cresce verso l'alto per `u − Q` in `--warning` con bordo `--warning-border`, fino a un
+  massimo di `2Q`. Oltre `2Q` il contenitore si ferma e porta una «↑» in `--warning-foreground`. **Mai rosso, mai
+  `--chart-3`** (l'ambra piena resta al tetto superato).
+- Legenda: «dicembre» (blu) · «mesi passati» (ardesia) · «sopra la quota» (avviso), nella legenda del riquadro.
+
+**Le frasi** sotto la fila (D-CF29), una sola, scritta in euro (mai «12 quote»):
+- Mese dentro la quota: «Dicembre: 385 € della quota di 500 €. Da gennaio 5.320 € su 6.000 €.»
+- Mese sopra la quota: «Dicembre: 595 €, 95 € sopra la quota di 500 €. È una media: un mese di picco ci sta. Da
+  gennaio 5.530 € su 6.000 €.»
+- Passo superato (`U > E`) e `k < 12`, con `A = (12Q − U) ÷ (12 − k)`: «… Da gennaio 4.400 € su 4.000 €: 400 € oltre il
+  passo. Per restare nei budget dell'anno: 400 € al mese fino a dicembre.» La cifra di `A` è in `--warning-foreground`.
+- Passo superato a dicembre, oppure `12Q − U ≤ 0`: «… Da gennaio 6.300 € su 6.000 €: i budget dell'anno sono
+  superati di 300 €.» Non c'è un consiglio.
+- Il verdetto della pagina non parla della quota.
+
+**Il fumetto** (D-CF30), al passaggio del mouse o al tocco di un contenitore:
+- Titolo: il mese («Agosto»).
+- «Speso nelle categorie annuali 1.650 €» · «Quota del mese 500 €» · «Sopra la quota +1.150 €» (oppure «Restano 115 €»).
+- Separate da una riga, le categorie che hanno riempito il mese, dalla più grande, con la cifra (solo quelle > 0).
+- Un'altra riga, poi il passo: «Da gennaio a fine agosto 3.565 di 4.000 €: 435 € sotto.» Per il mese in corso «Da
+  gennaio a oggi».
+- Un mese futuro dice solo il calendario: «In calendario 120 € della quota di 500 €.»
+- Niente «Apri il mese». Il tocco **non filtra** i Movimenti: il filtro resta delle categorie (D-CF14).
+- Accessibilità: ogni contenitore è un pulsante con `aria-label` «Agosto: 1.650 € su una quota di 500 €»; la fila
+  è una sola tappa di Tab (`useRovingFocus`), frecce sinistra e destra.
+
+**A 390** (D-CF32): niente fila. In testa alla sezione «Budget dell'anno» delle righe dei budget (§ 5.5, A 390), prima
+dei budget annuali, una riga sul fondo grigio della riga del tetto:
+- «Quota di dicembre» · «385 di 500 €» e la freccia.
+- La barra ha la traccia **tratteggiata** in `--chart-5` (1,5 px, alta 10 px) e il riempimento blu. Sopra la quota
+  la barra è blu fino a `Q/u`, poi un taglio nel colore della carta e il resto in `--warning` con il bordo.
+- Sotto la barra, a sinistra «3 categorie annuali», a destra «restano 115 €» oppure «sopra la quota di 95 €» in
+  `--warning-foreground`. Sopra la quota si aggiunge la riga «È una media: un mese di picco ci sta.».
+- **Il tocco** apre la riga sull'elenco delle categorie del mese (nome, cifra) e sulla frase «Da gennaio 5.320 € su
+  6.000 €.», come «Senza budget».
+- Solo il mese scelto: niente fila a 390.
+- La risposta della riga chiusa «Spese e budget per categoria» non cambia.
 
 ### 5.6 Entrate, spese e risparmio (D-CF12)
 
@@ -376,7 +460,8 @@ composizione di oggi (`tabletComposition.ts`) con le righe nuove.
 
 Pochi segni, uno per significato (regola trasversale del proprietario). Blu = speso; righe = in calendario (solo nel
 mosaico); carta = vuoto; rosso = oltre il budget; `--chart-3` = oltre il tetto (mosaico e Andamento); verde =
-entrate. Ogni colore preso dalla palette del tema e provato in Lime Frost e Graphite, chiaro e scuro (giro Mac).
+entrate; grigio ardesia (`--chart-5`) = quota dei budget annuali, una media e non un budget (fila a 1440, traccia a
+390); `--warning` = sopra la quota (§ 5.5.1). Ogni colore preso dalla palette del tema e provato in Lime Frost e Graphite, chiaro e scuro (giro Mac).
 
 ## 7. Piano
 
@@ -393,11 +478,15 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 | **CF3** · Selettore | § 5.10. | D-CF2, D-CF22 | `period-picker.tsx`, `usePeriodPicker.ts`, `period.ts` |
 | **CF4** · Verdetto e striscia | § 5.4, § 5.11 (la finestra fino a dicembre). | D-CF3, D-CF5 | nuovo `lib/utils/trackingBudget.ts` (cifre) + frasi in `cashflowNarrative.ts`, `ExpenseTrackingTab.tsx`, `expenseWindows.ts` |
 | **CF5** · Finestra «Tetto e budget» (fatto, 2026-12-15) | § 5.9; per ora si apre anche dal Tetto della scheda Budget, al posto di «Tetto e avvisi» e `BudgetItemDialog`. | D-CF11, D-CF20 | nuovo `components/cashflow/budget/TettoEBudgetDialog.tsx` |
-| **CF6** · Mosaico | § 5.5: `budgetMosaic.ts` (squarified, scenari, «Altre N», sottocategorie, tipo), il riquadro al posto di «Spese per categoria», il tocco che filtra ed entra nella categoria, le righe dei budget a 390. | D-CF9, D-CF10, D-CF14, D-CF17 (righe), D-CF18, D-CF19 | nuovi `lib/utils/budgetMosaic.ts`, `components/cashflow/tiles/MosaicoTile.tsx`, `BudgetRows.tsx` |
+| **CF6** · Mosaico | § 5.5: `budgetMosaic.ts` (squarified, scenari, «Altre N», sottocategorie, tipo), il riquadro al posto di «Spese per categoria», il tocco che filtra ed entra nella categoria, le righe dei budget a 390; la quota dei budget annuali (§ 5.5.1: la fila sotto il mosaico dell'anno con il fumetto, la riga a 390). Se diventa troppo grande, la quota è una CF6b subito dopo. | D-CF9, D-CF10, D-CF14, D-CF17 (righe), D-CF18, D-CF19, D-CF26–D-CF32 | nuovi `lib/utils/budgetMosaic.ts`, `lib/utils/annualQuota.ts`, `components/cashflow/tiles/MosaicoTile.tsx`, `QuotaAnnualiRow.tsx`, `BudgetRows.tsx` |
 | **CF7** · Entrate, spese e risparmio (fatto, 2026-12-15) | § 5.6. | D-CF12 | `CashflowPeriodoTile.tsx` + `RisparmioTile.tsx` → un riquadro; `tracciamentoSummary.ts` (una finestra) |
 | **CF8** · Movimenti | § 5.7. | D-CF13 | `MovimentiTile.tsx`, `TransactionFeed.tsx`, `CompactExpenseRow.tsx`, `components/expenses/ExpenseTable.tsx` |
 | **CF9** · Entrate per categoria | § 5.8, il tocco che filtra. | D-CF15 | `CategoryTile` (variante entrate) |
 | **CF10** · Pagina e via la scheda Budget | § 6.1–6.2: la griglia a 1440, la composizione a 390/768/tablet, `?tab=budget` alias, Impostazioni, rimozione di `BudgetTab` e dei moduli rimasti senza lettori (knip), spec e2e Budget riscritte in Tracciamento, voce `cashflow-budget` tolta da `perf/mobile-budget.json`, guide `cashflow-tracciamento.md` e `cashflow-budget.md` riscritte (la seconda ridotta alle regole che restano: config, cron, «Fuori dal budget», email), riga in CLAUDE.md. Poi il giro Mac. | D-CF1, D-CF16, D-CF17 | `app/dashboard/cashflow/page.tsx`, `ExpenseTrackingTab.tsx`, `tabletComposition.ts`, `components/settings/tabs/CashflowTab.tsx`, `e2e/cashflow.*` |
+
+**Dopo CF10, prima del giro Mac**: i promemoria delle spese ricorrenti (riquadro «Da controllare» sotto il verdetto,
+task PR1–PR3) hanno un dossier a sé, doc/promemoria-ricorrenze/README.md (D-PR9); il giro Mac unico misura anche
+quelli.
 
 CF1 va per prima perché corregge un difetto che oggi produce falsi «rischia di sforare» anche nella Panoramica e
 nelle email, senza cambiare l'aspetto. CF2–CF9 si possono rivedere una alla volta; CF6 dipende da CF5 (la matita) e
@@ -437,6 +526,17 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF23 | Nella stima sono «fisse» le voci di tipo Fissa e Debito, contate una volta; le voci «fuori dal budget» stanno fuori dalla stima del tetto ed entrano, una volta, nel risparmio stimato. | Un'altra regola (per categoria, o per ricorrenza): la categoria ha già il suo tipo, e le ricorrenze future sono già nel calendario. |
 | D-CF24 | Dopo la revisione la configurazione dei budget mantiene tutte le forme di oggi (tipo, categoria, sottocategoria, mese, anno, entrata); nessuna migrazione. | Cancellare le forme che il mosaico non mostrava: perde dati e scelte del proprietario. |
 | D-CF25 | Il cron dello storico del tetto (`budgetHistory`) resta attivo anche se nessun riquadro lo legge più: costa poco e conserva i dati. | Toglierlo: dati persi per sempre se servissero più avanti. |
+| D-CF26 | Quota dei budget annuali: sotto il mosaico dell'anno una fila di 12 contenitori, uno per mese, grandi quanto la quota, riempiti dalle spese delle categorie annuali; il mese scelto in blu. | Un contenitore del solo mese accanto al mosaico: non dice i picchi né il passo. Colonna verticale lungo il mosaico (con le categorie o con i mesi): con uno o due budget il mosaico è basso e a 120 px una quota vale 7 px. Contenitore dentro il tetto: mescola nello stesso disegno il rosso dei budget e il superamento lieve della quota, e non è dove il proprietario la voleva. |
+| D-CF27 | La quota è fissa: somma dei budget annuali di categoria (e di sottocategoria senza budget annuale della categoria) ÷ 12; i budget annuali per tipo fuori. | Residuo ÷ mesi rimasti: cambia ogni mese e diventa un secondo budget (il consiglio «X al mese fino a dicembre» resta nella frase quando il passo è superato). Quota stagionale dagli anni scorsi: serve storia e non è più «budget ÷ 12». |
+| D-CF28 | Colori: mesi passati in grigio ardesia (`--chart-5`), mese scelto blu, sopra la quota il colore dell'avviso (`--warning`); mai rosso, mai l'ambra del tetto. | Indaco (`--chart-1`): in Graphite è troppo vicino al blu dello speso. Solo contorni: troppo debole. Blu tenue o pieno per i mesi passati: confonde la media con lo speso del mese. Ambra/ocra chiara sopra la quota: si confonde con il tetto superato. |
+| D-CF29 | Le frasi dicono il mese e il passo dell'anno in euro («Da gennaio 5.320 € su 6.000 €»). «È una media: un mese di picco ci sta» solo quando il mese supera la quota. Il consiglio «X € al mese fino a dicembre» solo quando il passo è superato. | «su 12 quote»: chiesto di scrivere la cifra. Una frase sempre rassicurante: inutile quando si è dentro la quota. |
+| D-CF30 | Fumetto di un mese: speso, quota, scarto, le categorie che l'hanno riempito, il passo fino a quel mese. Niente «Apri il mese». Il tocco non filtra i Movimenti. | Senza le categorie: il proprietario le ha volute di nuovo. «Apri agosto»: in un mese chiuso la fila sparisce, quindi il link porta dove la quota non c'è più. |
+| D-CF31 | La fila c'è nel mese in corso e nei mesi futuri, come i budget del mosaico. Tetto, R, verdetto e mosaico del mese non cambiano: la quota è una misura, non un budget. | Anche nei mesi chiusi: contro la regola 6 del mosaico. Contare nel tetto la quota al posto della spesa vera delle categorie annuali (per non sfondare il tetto ad agosto): cambia D-CF3 e il verdetto, rimandato. |
+| D-CF32 | A 390: solo la quota del mese scelto, come riga dei budget in testa a «Budget dell'anno», con traccia tratteggiata in ardesia (M2). Il tocco apre le categorie e il passo. | Barra come le altre righe (M1): perde il segno di «media». La fila di 12 a 390: 21 px a mese, troppo fitta per un'occhiata. |
+
+D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
+fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,
+23:25–23:27, ora italiana), M2 e tocco (23:34). D-CF27, D-CF31 e il testo intero confermati alle 23:36 («ok vai»).
 
 ## 9. Punti aperti
 
@@ -453,6 +553,11 @@ AQBc9uMYyBPPCxHE9jUycN).
   restano 200 € nel tetto, ma il vuoto di Alimentari è 330 €). Le aree non stanno più nella cornice. Proposta: i
   vuoti dei contenitori si riducono in proporzione finché la loro somma è R, e la lettura dice «Alimentari ha ancora
   330 € di budget, ma il tetto ne lascia 200 €». Da mostrare come schizzo a inizio CF6 e decidere col proprietario.
+- **P6 · Un budget annuale creato a metà anno**: la fila mostra le spese di quelle categorie anche nei mesi prima del
+  budget, contro una quota che allora non c'era. Proposta: nessuna eccezione (come il mosaico dell'anno, «2026, da
+  gennaio»). Da rivedere solo se dà fastidio nell'uso.
+- **P7 · Il tetto ad agosto**: una spesa annuale grossa sfonda il tetto del mese anche se l'anno va bene (alternativa
+  scartata in D-CF31). Da riprendere dopo CF10, se il proprietario lo chiede.
 
 ## 10. Criteri di accettazione
 
@@ -549,6 +654,33 @@ calendario; regalo fuori dal budget.
 6. La disposizione squarified: somma delle aree dei rettangoli = area della cornice (± 0,5 px²), nessuna
    sovrapposizione, rapporto dei lati peggiore ≤ quello di una disposizione a striscia sulla stessa lista (test di
    proprietà).
+
+**La quota dei budget annuali (§ 5.5.1)** — test di `annualQuota` e `cashflowNarrative`. Fixture: budget annuali Viaggi 2.000, Casa 1.200, Regali 1.000, Salute 900, Abbigliamento 600, Formazione 300. Ci
+sono anche un budget annuale di sottocategoria Casa › Manutenzione 400 e uno per tipo Variabili 5.000. Spese 2026
+nelle categorie annuali, per mese: gen 125, feb 80, mar 450, apr 260, mag 180, giu 300, lug 520, ago 1.650 (Viaggi
+1.500, Regali 150), set 240, ott 610, nov 520. Dicembre: Regali 180 avvenute + 40 in calendario, Abbigliamento 120,
+Salute 45. Oggi 14/12/2026.
+
+7. **Quota**: Q = 6.000 ÷ 12 = **500**. Casa › Manutenzione non conta (Casa ha un budget annuale), Variabili non
+   conta. Togliendo il budget di Casa, Manutenzione entra: Q = (6.000 − 1.200 + 400) ÷ 12 = **433,33**, mostrata
+   «433 €».
+8. **Dicembre**: u = 180 + 40 + 120 + 45 = **385**, restano **115**. U = 125 + 80 + 450 + 260 + 180 + 300 + 520 +
+   1.650 + 240 + 610 + 520 + 385 = **5.320**, E = **6.000**. Frase «Dicembre: 385 € della quota di 500 €. Da gennaio
+   5.320 € su 6.000 €.»
+9. **Fuori dal budget**: una riga Regali di 250 € a dicembre con `excludeFromBudget` lascia u = **385**.
+10. **Agosto nella fila**: u = 1.650 > 2Q → il contenitore si ferma a 2Q con «↑». Il fumetto dice +**1.150**, Viaggi
+    1.500, Regali 150 e «Da gennaio a fine agosto **3.565** di **4.000** €: **435** € sotto».
+11. **Mese sopra la quota**: con in più Casa 210 € a dicembre, u = **595**, «95 € sopra la quota di 500 €. È una
+    media: un mese di picco ci sta. Da gennaio 5.530 € su 6.000 €.»
+12. **Passo superato**: con il mese scelto agosto e agosto a 2.485 (U gen–ago = **4.400**, E = **4.000**): «400 € oltre
+    il passo. Per restare nei budget dell'anno: **400** € al mese fino a dicembre.» ((6.000 − 4.400) ÷ 4.)
+13. **Budget dell'anno superati**: dicembre con U = 6.300 → «Da gennaio 6.300 € su 6.000 €: i budget dell'anno sono
+    superati di **300** €.», senza consiglio.
+14. **Un solo budget**: Viaggi 2.000 → Q = **166,67**, intestazione «167 € al mese · 2.000 € ÷ 12». Giugno con 120 →
+    restano **47** (46,67 arrotondato).
+15. **Quando**: con il mese scelto novembre (chiuso), «Tutto il 2026» o un periodo libero, nessuna fila (funzione →
+    `null`). Con il mese scelto gennaio 2027, la fila è del 2027.
+16. **Tetto invariato**: R e le aree del mosaico del mese (criteri 1–6) sono identici con e senza i budget annuali.
 
 ### 10.5 Le altre task
 
