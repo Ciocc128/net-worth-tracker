@@ -124,6 +124,7 @@ import { MultiSelect, type MultiSelectGroup } from '@/components/ui/multi-select
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { cn } from '@/lib/utils';
 import { projectMonthEnd } from '@/lib/utils/spendingProjection';
+import { resolveTrackingBudget, selectNoCeilingStrip, selectTrackingBudgetStrip } from '@/lib/utils/trackingBudget';
 import {
   TRACKING_REST_ID,
   TRACKING_SECTION_IDS,
@@ -164,6 +165,8 @@ import {
   describeExcludedMonths,
   describeTrackingClosedAnswers,
   describeTrackingScope,
+  buildTrackingBudgetVerdict,
+  describeCeilingClosing,
 } from '@/lib/utils/cashflowNarrative';
 import { RowAnswers } from '@/components/ui/row-answers';
 
@@ -886,7 +889,6 @@ export function ExpenseTrackingTab({
     );
   }, [windowExpenses, period, now]);
 
-  const verdict = useMemo(() => buildCashflowVerdict({ period, now, totals, delta, scheduled }), [period, now, totals, delta, scheduled]);
   const comparisonPhrase = describeComparisonPhrase(period, now);
   const previousLabel = describePreviousPeriodLabel(period, now);
 
@@ -920,7 +922,7 @@ export function ExpenseTrackingTab({
   const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now) : null), [windowExpenses, period, now]);
   const trendChosen = useMemo(() => (trend ? resolveTrendComparison(trend, trendChoice) : null), [trend, trendChoice]);
   // The monthly ceiling, drawn as the «oltre il tetto» zone in a running or future month (D-CF8, CF2).
-  const { data: budgetConfig } = useQuery({
+  const { data: budgetConfig, isSuccess: budgetConfigRead } = useQuery({
     queryKey: ['budget-config', ownerId],
     queryFn: () => getBudgetConfig(ownerId as string),
     enabled: !!ownerId && period.kind === 'month',
@@ -928,6 +930,20 @@ export function ExpenseTrackingTab({
   });
   const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
   const trendReading = useMemo(() => (trend ? readSpendingTrend(trend, trendChosen, trendCap) : null), [trend, trendChosen, trendCap]);
+
+  // The verdict on the monthly ceiling (CF4, D-CF3, D-CF5): a running or future month under it says what
+  // can still be spent; every other state keeps the generic verdict, closing with the ceiling's sentence.
+  // Until the budget document is read the verdict stays generic — never a false «Imposta un tetto».
+  const ceilingState = useMemo(
+    () => resolveTrackingBudget({ period, rows: expenses, now, ceiling: budgetConfig?.overallMonthlyAmount, configKnown: budgetConfigRead }),
+    [period, expenses, now, budgetConfig, budgetConfigRead],
+  );
+  const verdict = useMemo(() => {
+    if (ceilingState.kind === 'budget' && period.kind === 'month') return buildTrackingBudgetVerdict(ceilingState.reading, period.month);
+    const generic = buildCashflowVerdict({ period, now, totals, delta, scheduled });
+    const closing = describeCeilingClosing(ceilingState);
+    return closing ? { ...generic, sentence: [...generic.sentence, ...closing] } : generic;
+  }, [ceilingState, period, now, totals, delta, scheduled]);
 
   const expenseRanking = useMemo(() => rankCategories(expenses, 'expenses'), [expenses]);
   const incomeRanking = useMemo(() => rankCategories(expenses, 'income'), [expenses]);
@@ -946,8 +962,16 @@ export function ExpenseTrackingTab({
   // mobile): the PERIOD's totals, so the scope line under it says how much of them is still in the
   // calendar (The Binding-Clause Rule, at every width). The cells open the two category rows and the
   // savings history.
-  const strip = selectTracciamentoStrip({ totals });
-  const scope = describeTrackingScope(period, now, scheduled);
+  // With the ceiling leading the verdict the strip is the budget's (Restano · Al giorno · Fine mese) and the
+  // scope line goes: its calendar clause is in the sentence. The trio then stays whole in THE tile, which
+  // lifts nothing; CF7 moves it.
+  const strip =
+    ceilingState.kind === 'budget'
+      ? selectTrackingBudgetStrip(ceilingState.reading)
+      : ceilingState.kind === 'no-ceiling'
+        ? selectNoCeilingStrip({ totals, projected: projection?.projected ?? null })
+        : selectTracciamentoStrip({ totals });
+  const scope = ceilingState.kind === 'budget' ? null : describeTrackingScope(period, now, scheduled);
   const liftedFigures = liftedBlocks(strip, TRACKING_SECTION_IDS.periodo).filter(isCashflowPeriodoLiftedBlock);
 
   // A wait is a skeleton, a failed read a notice — and in both the pickers stay: the read that is

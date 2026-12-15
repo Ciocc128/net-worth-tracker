@@ -94,15 +94,19 @@ function endOfCalendarMonth(year: number, month: number): Date {
  * real future-dated rows, and the «in calendario» readings count them. Behind the period the tab
  * reads its predecessor (`previousPeriod`: the previous month, or the previous year whole), the
  * same days of the previous month, the trailing six months of the flow chart and the trailing
- * twelve of the savings history — every one of them inside the twelve months. Both charts draw
+ * twelve of the savings history — every one of them inside the twelve months. A month of the running year
+ * (or a later one) reads on to 31 December (§ 5.11 of doc/cashflow-revisione). Both charts draw
  * the period's last month WHOLE (`resolveAnchorMonth`), so a custom range that stops on the 20th
  * still reads its month to the end: the window closes on the month, not on the range's last day.
  */
-export function trackingWindow(period: Period): ExpenseWindow {
+export function trackingWindow(period: Period, now: Date = new Date()): ExpenseWindow {
   const range = periodToRange(period);
+  // A month of the running year or a later one reads on to 31 December (CF4, D-CF3, § 5.11): the budgets
+  // of the year count the rows already in the calendar for the months after it. Costs only those rows.
+  const reachesDecember = period.kind === 'month' && period.year >= getItalyMonthYear(now).year;
   return {
     from: startOfCalendarDay(range.from.getFullYear(), range.from.getMonth() + 1 - TRACKING_LOOKBACK_MONTHS, 1),
-    to: endOfCalendarMonth(range.to.getFullYear(), range.to.getMonth() + 1),
+    to: reachesDecember ? endOfCalendarMonth(period.year, 12) : endOfCalendarMonth(range.to.getFullYear(), range.to.getMonth() + 1),
   };
 }
 

@@ -209,24 +209,20 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(picker).toBeVisible();
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
-    // The strip: the period's trio, each cell the figure THE tile prints, each a thumb's target.
+    // The strip, with no monthly ceiling set (CF4, § 5.4): Spese · Entrate · the month-end estimate. The
+    // cells are the figures THE tile prints, so the tile keeps its trio whole (nothing is lifted, CF7 moves it).
     const cells = strip(page, 'Tracciamento').getByRole('button');
     await expect(cells).toHaveCount(3);
-    await expect(cells.nth(0)).toContainText(/Entrate\s*2500(,00)?\s?€/);
-    await expect(cells.nth(1)).toContainText(/Spese\s*1120(,00)?\s?€/);
-    await expect(cells.nth(2)).toContainText(/Risparmio\s*1380(,00)?\s?€/);
-    await expect(cells.nth(0)).toHaveAccessibleName(/, apre Entrate per categoria$/);
+    await expect(cells.nth(0)).toContainText(/Spese\s*1\.120(,00)?\s?€/);
+    await expect(cells.nth(1)).toContainText(/Entrate\s*2\.500(,00)?\s?€/);
+    await expect(cells.nth(2)).toContainText(/Fine mese\s*~/);
+    await expect(cells.nth(0)).toHaveAccessibleName(/, apre Spese per categoria$/);
     for (let i = 0; i < 3; i++) expect((await cells.nth(i).boundingBox())!.height, `cell ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
-    // THE tile is open; its trio is lifted into the strip: the three VALUES hidden, their labels
-    // and the lines under them still there (doc/guide/cashflow-tracciamento.md § Composizione mobile).
+    // THE tile is open and keeps its three values: the strip no longer lifts them.
     const theTile = page.locator('#trk-periodo');
-    const lifted = theTile.locator('[class~="max-desktop:hidden"]');
-    await expect(lifted).toHaveCount(3);
-    for (let i = 0; i < 3; i++) await expect(lifted.nth(i)).toBeHidden();
+    await expect(theTile.locator('[class~="max-desktop:hidden"]')).toHaveCount(0);
     for (const label of ['Entrate', 'Spese', 'Risparmio']) await expect(theTile.getByText(label, { exact: true }).first()).toBeVisible();
-    // The savings rate under «Risparmio» («55,2%») and the coverage («2,23×») stay: only the
-    // three values are lifted (The Lifted-Figure Rule: only the repeated figure hides).
     await expect(theTile.getByText(/^\d+,\d%/).first()).toBeVisible();
     await expect(theTile.getByText(/\d,\d\d×/).first()).toBeVisible();
 

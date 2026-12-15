@@ -247,6 +247,21 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 - **The specs**: `e2e/mobile-composition.cashflow.mobile.spec.ts` (the first screen with the rate and the coverage still shown, the scope with a row planted at NOON of the month's last day — its late evening is the next month in Rome under summer time —, the «+» and the focus, «Apri tutte» and the overflow, reduced motion), `e2e/cashflow.mobile.spec.ts` (opens Movimenti first). Not proven in a browser: the picker keeping its focus through a wait or a failed read (held by the structure of `PageVerdict.pending` alone).
 - **The tablet specs**: `e2e/cashflow.tablet.spec.ts` (`tablet` and `tablet-landscape`: two columns at 768 and the landscape stage with the first closed row above the fold, an opened row in place in the index at 1024 and across the grid at 768, a rotation with Movimenti open and every row open with the left stack still and nothing past `main`, the tabs at 44×44, the «+» at 768, «Aggiungi» 44px at 1024 with no «+», 1440 unchanged).
 
+## Il verdetto sul tetto (CF4, 2026-12-15)
+
+Doc: `doc/cashflow-revisione/README.md` § 5.4, § 5.11, § 10.3 (D-CF3, D-CF5). In the running month and in a month ahead with a
+ceiling (`budgets/{uid}.overallMonthlyAmount`, read through the tab's `useQuery(['budget-config', …])`) the verdict is
+«A dicembre puoi spendere ancora R.»: `R = tetto − speso − calendario` over every spending row that `countsTowardBudget`, NOT
+the sum of the category budgets. The figures are `resolveTrackingBudget` (`lib/utils/trackingBudget.ts`), the words
+`buildTrackingBudgetVerdict` (`cashflowNarrative.ts`); the estimate is the app's ONE (`projectMonthEnd`: fixed rows once, variable at
+their pace, the calendar as it is; «Fuori dal budget» rows only in the savings line). The strip is Restano · Al giorno · Fine mese (a
+month ahead: Restano · In calendario), whole euros, Restano never coloured; the scope line goes (its clause is in the sentence).
+Elsewhere the generic verdict stays, closing with «Il tetto di … è superato dal N, di … €.» (running month, ceiling exceeded by
+what happened) or «Imposta un tetto …» (running month, no ceiling; strip Spese · Entrate · Fine mese). Until the budget document is
+read the verdict is generic, never a false «Imposta un tetto». Cells that are not budget cells lift nothing, so THE tile keeps its
+trio whole on a phone (CF7 moves it). `trackingWindow(period, now)` reads on to 31 December for a month of the running year or a
+later one. Not yet: the mosaic (CF6) — «Restano» opens the Spese per categoria row for now.
+
 ## Andamento del mese (AM1, 2026-10-25)
 
 Spec and decisions D-AM1–D-AM11: `doc/andamento-spese/README.md` (the reference values of its § 10 are `__tests__/spendingTrend.test.ts`). The question: «sto spendendo più o meno del solito, a questo punto del mese?».
