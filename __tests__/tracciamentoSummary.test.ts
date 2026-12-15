@@ -42,6 +42,7 @@ import {
   summarizeMovements,
   summarizePeriodCashflow,
   summarizeSavingsHistory,
+  selectSavingsCells,
   summarizeScheduled,
 } from '@/lib/utils/tracciamentoSummary';
 
@@ -197,7 +198,7 @@ describe('computePeriodDelta', () => {
 describe('resolveAnchorMonth and resolveFlowWindow', () => {
   it('should anchor a month on itself and look back the trailing count', () => {
     expect(resolveAnchorMonth(AUGUST, NOW)).toEqual({ year: 2026, month: 8 });
-    expect(resolveFlowWindow(AUGUST, NOW)).toEqual({ endYear: 2026, endMonth: 8, count: 6 });
+    expect(resolveFlowWindow(AUGUST, NOW)).toEqual({ endYear: 2026, endMonth: 8, count: 12 });
   });
 
   it('should span every year in full — the chart of a period draws the whole period', () => {
@@ -217,7 +218,16 @@ describe('resolveAnchorMonth and resolveFlowWindow', () => {
   it('should anchor a custom range on the month of its last day', () => {
     const custom: Period = { kind: 'custom', from: d(2026, 2, 10), to: d(2026, 5, 20) };
     expect(resolveAnchorMonth(custom, NOW)).toEqual({ year: 2026, month: 5 });
-    expect(resolveFlowWindow(custom, NOW)).toEqual({ endYear: 2026, endMonth: 5, count: 6 });
+    // CF7 / D-CF12: a custom range draws its own months alone (Feb, Mar, Apr, May), never a trailing window.
+    expect(resolveFlowWindow(custom, NOW)).toEqual({ endYear: 2026, endMonth: 5, count: 4 });
+  });
+
+  it('should end the window of a closed month at that month, twelve columns', () => {
+    // November 2026 chosen, today August 2026 irrelevant: Dec 2025 → Nov 2026.
+    expect(resolveFlowWindow({ kind: 'month', year: 2026, month: 11 }, NOW)).toEqual({ endYear: 2026, endMonth: 11, count: 12 });
+    // 15 March → 20 May: March, April, May.
+    const custom: Period = { kind: 'custom', from: d(2026, 3, 15), to: d(2026, 5, 20) };
+    expect(resolveFlowWindow(custom, NOW)).toEqual({ endYear: 2026, endMonth: 5, count: 3 });
   });
 });
 
@@ -290,6 +300,17 @@ describe('summarizeSavingsHistory', () => {
     expect(history.average).toBeCloseTo(32, 5);
     expect(history.best?.month).toBe(7);
     expect(history.months).toHaveLength(3);
+  });
+
+  it('should leave a month that has not started out of every ranking, even with a salary in the calendar', () => {
+    // A year's window runs to December: September (scheduled, 100 in, 0 out → 100%) is calendar, not history.
+    const september = { ...flow(9, 100), scheduled: true };
+    const history = summarizeSavingsHistory([flow(6, 30), flow(7, 34), flow(8, 90), september], NOW);
+
+    expect(history.closedCount).toBe(2);
+    expect(history.average).toBeCloseTo(32, 5);
+    expect(history.best?.month).toBe(7);
+    expect(history.months).toHaveLength(4);
   });
 
   it('should return an empty history when no month has income', () => {
@@ -693,7 +714,7 @@ describe('selectTracciamentoStrip', () => {
   it('should read three cells that open the three rows, lift the trio and pass the strip rules', () => {
     const strip = selectTracciamentoStrip({ totals: totals(4850, 2910) });
     expect(strip.map((figure) => figure.label)).toEqual(['Entrate', 'Spese', 'Risparmio']);
-    expect(strip.map((figure) => figure.opens)).toEqual([TRACKING_SECTION_IDS.entrate, TRACKING_SECTION_IDS.spese, TRACKING_SECTION_IDS.risparmio]);
+    expect(strip.map((figure) => figure.opens)).toEqual([TRACKING_SECTION_IDS.entrate, TRACKING_SECTION_IDS.spese, TRACKING_SECTION_IDS.periodo]);
     expect(validateStrip(strip, KNOWN)).toEqual([]);
     expect(liftedBlocks(strip, TRACKING_SECTION_IDS.periodo)).toEqual([TRACKING_TRIO_BLOCK, TRACKING_TRIO_BLOCK, TRACKING_TRIO_BLOCK]);
   });
@@ -751,5 +772,32 @@ describe('growFeedWindow', () => {
   it('never goes below what the feed shows: a saved row past the window starts the next page from there', () => {
     expect(growFeedWindow({ stored: 20, shown: 51 })).toBe(51 + FEED_PAGE_SIZE);
     expect(growFeedWindow({ stored: 20, shown: 51 })).toBeGreaterThanOrEqual(51);
+  });
+});
+
+describe('selectSavingsCells (CF7, D-CF12)', () => {
+  // Three closed months at 3000 in: 2500 out (16,67%), 3500 out (−16,67%), 2500 out (16,67%); the fourth is running.
+  const month = (n: number, expenses: number) => {
+    const net = 3000 - expenses;
+    return { key: `2026-0${n}`, year: 2026, month: n, label: 'x', income: 3000, expenses, net, savingsRate: (net / 3000) * 100, scheduled: false };
+  };
+  const history = summarizeSavingsHistory([month(5, 2500), month(6, 3500), month(7, 2500), month(8, 1000)], NOW);
+  const totals = { income: 3000, expenses: 1000, net: 2000, savingsRate: (2000 / 3000) * 100, coverageRatio: 3, transferCount: 0 };
+
+  it('should give a month its rate, the mean of the closed months and the deficit months', () => {
+    const cells = selectSavingsCells({ period: AUGUST, totals, history, hasCalendar: true });
+    // Mean of the 3 closed months: (16,667 − 16,667 + 16,667) / 3 = 5,56. Previous month (July) 16,67 → «luglio 17%».
+    expect(cells[0]).toMatchObject({ label: 'Agosto', approximate: true, caption: 'luglio 17%' });
+    expect(cells[0].rate).toBeCloseTo(66.667, 2);
+    expect(cells[1]).toMatchObject({ label: 'Media 3 mesi', caption: 'mesi chiusi' });
+    expect(cells[1].rate).toBeCloseTo(5.556, 2);
+    expect(cells[2]).toEqual({ label: 'In deficit', rate: null, value: '1', caption: 'giugno' });
+  });
+
+  it('should give a year its rate, its best month and the deficit months', () => {
+    const cells = selectSavingsCells({ period: { kind: 'year', year: 2026 }, totals, history, hasCalendar: false });
+    expect(cells[0]).toMatchObject({ label: '2026', approximate: false });
+    expect(cells[1]).toMatchObject({ label: 'Mese migliore', caption: 'maggio' });
+    expect(cells[2].value).toBe('1');
   });
 });

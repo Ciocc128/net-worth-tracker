@@ -103,8 +103,7 @@ import { liftedBlocks } from '@/lib/utils/verdictStrip';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
 import { CategoryTile } from '@/components/dashboard/overview/CategoryTile';
-import { CashflowPeriodoTile, isCashflowPeriodoLiftedBlock, type SpendingProjection } from '@/components/cashflow/tiles/CashflowPeriodoTile';
-import { RisparmioTile } from '@/components/cashflow/tiles/RisparmioTile';
+import { EntrateSpeseRisparmioTile, isCashflowPeriodoLiftedBlock, type FlowsView } from '@/components/cashflow/tiles/EntrateSpeseRisparmioTile';
 import { MovimentiTile } from '@/components/cashflow/tiles/MovimentiTile';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
 import {
@@ -129,11 +128,11 @@ import {
   TRACKING_REST_ID,
   TRACKING_SECTION_IDS,
   buildTrailingMonthFlows,
+  selectSavingsCells,
   computePeriodDelta,
   currentComparisonWindow,
   filterExpensesByPeriod,
   previousComparisonWindow,
-  previousPeriod,
   rankCategories,
   resolveAnchorMonth,
   resolveFlowWindow,
@@ -151,16 +150,12 @@ import {
   TRACKING_CLOSED_ASIDES,
   buildCashflowVerdict,
   describeCategoryShare,
-  describeComparisonPhrase,
-  describeDeficitMonths,
-  describeFlowWindow,
-  describeMonthWindow,
+  describeFlowsReading,
+  describeFlowsWindow,
   describeMovements,
   describeMovementsCount,
-  describePeriodCashflow,
   describePreviousPeriodLabel,
-  describeProjectionReference,
-  describeSavingsHistory,
+  describeSavingsViewReading,
   describeSpendingTrend,
   describeExcludedMonths,
   describeTrackingClosedAnswers,
@@ -180,7 +175,6 @@ const TRACKING_SECTIONS: readonly SectionSpec[] = [
   { id: TRACKING_SECTION_IDS.spese, eyebrow: 'Spese per categoria' },
   { id: TRACKING_SECTION_IDS.entrate, eyebrow: 'Entrate per categoria' },
   { id: TRACKING_SECTION_IDS.andamento, eyebrow: 'Andamento del mese' },
-  { id: TRACKING_SECTION_IDS.risparmio, eyebrow: 'Risparmio nel tempo' },
   { id: TRACKING_SECTION_IDS.movimenti, eyebrow: 'Movimenti' },
 ];
 /** «Andamento del mese» exists for a month only (D-AM2): any other period has the four rows of before. */
@@ -188,10 +182,6 @@ const TRACKING_SECTIONS_WITHOUT_TREND: readonly SectionSpec[] = TRACKING_SECTION
 /** The rows are always on the composed tab: their DOM order is the tablet's (since 2026-10-16). */
 const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
 const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
-/** Months of the income-vs-spending chart behind a month or a custom range. */
-const FLOW_MONTHS = 6;
-/** Months of the savings-rate history. */
-const HISTORY_MONTHS = 12;
 
 /** Desktop geometry of the tiles, for the loading skeleton (DESIGN.md → Tile Grid Skeleton). */
 const SKELETON_CELLS = [
@@ -345,6 +335,25 @@ function writeStoredTrendChoice(choice: TrendComparisonId): void {
   }
 }
 
+/** The view of «Entrate, spese e risparmio» the reader chose on this device (`cashflow.periodo.vista`). */
+const FLOWS_VIEW_STORAGE_KEY = 'cashflow.periodo.vista';
+
+function readStoredFlowsView(): FlowsView {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(FLOWS_VIEW_STORAGE_KEY) === 'risparmio' ? 'risparmio' : 'flussi';
+  } catch {
+    return 'flussi';
+  }
+}
+
+function writeStoredFlowsView(view: FlowsView): void {
+  try {
+    window.localStorage.setItem(FLOWS_VIEW_STORAGE_KEY, view);
+  } catch {
+    // A blocked storage loses only the memory of the switch, never the switch.
+  }
+}
+
 function writeStoredListView(view: 'feed' | 'table'): void {
   try {
     window.localStorage.setItem(LIST_VIEW_STORAGE_KEY, view);
@@ -447,6 +456,13 @@ export function ExpenseTrackingTab({
   const chooseTrend = (id: TrendComparisonId) => {
     setTrendChoice(id);
     writeStoredTrendChoice(id);
+  };
+
+  // Which view of «Entrate, spese e risparmio» is open, remembered on this device (D-CF12).
+  const [flowsView, setFlowsView] = useState<FlowsView>(() => readStoredFlowsView());
+  const chooseFlowsView = (view: FlowsView) => {
+    setFlowsView(view);
+    writeStoredFlowsView(view);
   };
 
   // The feed's visible window, stored WITH the filters it belongs to: when the filters change
@@ -866,19 +882,11 @@ export function ExpenseTrackingTab({
 
   const totals = useMemo(() => summarizePeriodCashflow(expenses), [expenses]);
 
-  // The previous period's totals, for the deltas and the projection's reference; null when
-  // the period has no honest predecessor (a custom range).
-  const previousTotals = useMemo(() => {
-    const previous = previousPeriod(period, now);
-    return previous ? summarizePeriodCashflow(filterExpensesByPeriod(windowExpenses, previous)) : null;
-  }, [windowExpenses, period, now]);
-
   // The delta compares like with like. `totals` spans the whole period — for a year still
   // running that includes months the previous year cannot match, for the month in progress the
   // days not yet lived — so the percentages are computed on the two comparable windows instead
   // (`describeComparisonPhrase` names them: «su gen–ago 2025», «sui primi 14 giorni di agosto»).
-  // Only the delta is scoped; every figure the tiles print stays the period's own, and the
-  // projection's reference above stays LAST MONTH WHOLE.
+  // Only the delta is scoped; every figure the tiles print stays the period's own.
   const delta = useMemo(() => {
     const current = currentComparisonWindow(period, now);
     const previous = previousComparisonWindow(period, now);
@@ -889,34 +897,35 @@ export function ExpenseTrackingTab({
     );
   }, [windowExpenses, period, now]);
 
-  const comparisonPhrase = describeComparisonPhrase(period, now);
   const previousLabel = describePreviousPeriodLabel(period, now);
 
-  // The income-vs-spending bars: the trailing months for a month, the year's own months for a year.
+  // ONE window of months for both views of «Entrate, spese e risparmio» (D-CF12, CF7): the twelve that end at the
+  // chosen month (a closed one too), a year's own twelve, January → the month of a year to date, a range's own months.
   const flows = useMemo(() => {
-    const window = resolveFlowWindow(period, now, FLOW_MONTHS);
+    const window = resolveFlowWindow(period, now);
     return buildTrailingMonthFlows(windowExpenses, window.endYear, window.endMonth, window.count, now);
   }, [windowExpenses, period, now]);
   const anchor = useMemo(() => resolveAnchorMonth(period, now), [period, now]);
-  // Only a month is ONE bar of the chart; a year or a range is the whole axis.
+  // Only a month is ONE highlighted column; a year or a range is the whole axis.
   const highlightKey = period.kind === 'month' ? `${anchor.year}-${String(anchor.month).padStart(2, '0')}` : null;
 
-  const savingsHistory = useMemo(
-    () => summarizeSavingsHistory(buildTrailingMonthFlows(windowExpenses, anchor.year, anchor.month, HISTORY_MONTHS), now),
-    [windowExpenses, anchor, now],
+  // The window's closed months are ranked once (mean, best, worst, deficits); the running month is drawn, never ranked.
+  const savingsHistory = useMemo(() => summarizeSavingsHistory(flows, now), [flows, now]);
+  const hasCalendar = scheduled.count > 0;
+  const savingsCells = useMemo(() => selectSavingsCells({ period, totals, history: savingsHistory, hasCalendar }), [period, totals, savingsHistory, hasCalendar]);
+  const flowsReading = useMemo(
+    () => (flowsView === 'flussi' ? describeFlowsReading({ period, now, totals, history: savingsHistory, hasCalendar }) : describeSavingsViewReading({ period, now, totals, history: savingsHistory, hasCalendar })),
+    [flowsView, period, now, totals, savingsHistory, hasCalendar],
   );
 
-  // Where spending lands at the current pace — only while the month is still running.
+  // Where spending lands at the current pace — only while the month is still running (the strip's «Fine mese» cell).
   const calendar = resolvePeriodCalendar(period, now);
-  const projection = useMemo((): SpendingProjection | null => {
-    const reference = describeProjectionReference(period);
-    if (!calendar || !reference) return null;
+  const projected = useMemo((): number | null => {
+    if (!calendar) return null;
     // A row dated after today (an instalment, a recurring entry) is neither spent yet nor to
     // be scaled by the days left: it is added as it is.
-    const projected = projectMonthEnd(splitSpendingAtDate(expenses, now), calendar.dayOfMonth, calendar.daysInMonth);
-    if (projected === null) return null;
-    return { projected, previousExpenses: previousTotals?.expenses ?? null, previousLabel: reference };
-  }, [period, calendar, expenses, now, previousTotals]);
+    return projectMonthEnd(splitSpendingAtDate(expenses, now), calendar.dayOfMonth, calendar.daysInMonth);
+  }, [calendar, expenses, now]);
 
   // «Andamento del mese»: a month only, from the rows the tab already reads (no new read, D-AM10).
   const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now) : null), [windowExpenses, period, now]);
@@ -949,8 +958,8 @@ export function ExpenseTrackingTab({
   const incomeRanking = useMemo(() => rankCategories(expenses, 'income'), [expenses]);
   // What the closed rows answer in the landscape index, from the figures the tiles already hold.
   const rowAnswers = useMemo(
-    () => describeTrackingClosedAnswers({ expenseRanking, incomeRanking, savingsHistory, spendingTrend: trendReading }),
-    [expenseRanking, incomeRanking, savingsHistory, trendReading],
+    () => describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend: trendReading }),
+    [expenseRanking, incomeRanking, trendReading],
   );
 
   // The inventory describes what is LISTED: with a filter on, the reading counts the filtered
@@ -969,7 +978,7 @@ export function ExpenseTrackingTab({
     ceilingState.kind === 'budget'
       ? selectTrackingBudgetStrip(ceilingState.reading)
       : ceilingState.kind === 'no-ceiling'
-        ? selectNoCeilingStrip({ totals, projected: projection?.projected ?? null })
+        ? selectNoCeilingStrip({ totals, projected })
         : selectTracciamentoStrip({ totals });
   const scope = ceilingState.kind === 'budget' ? null : describeTrackingScope(period, now, scheduled);
   const liftedFigures = liftedBlocks(strip, TRACKING_SECTION_IDS.periodo).filter(isCashflowPeriodoLiftedBlock);
@@ -1339,8 +1348,8 @@ export function ExpenseTrackingTab({
           (The First-Screen Rule) — THE tile, «Il resto della pagina», then the rows (inside the index) ── */}
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
       <div className={COMPACT_GRID_CLASS}>
-        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2 desktop:col-start-1 desktop:row-start-1')}>
-          <CashflowPeriodoTile
+        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, trend ? 'desktop:col-span-5 desktop:row-span-2 desktop:col-start-1 desktop:row-start-1' : 'desktop:col-span-12 desktop:row-span-2 desktop:col-start-1 desktop:row-start-1')}>
+          <EntrateSpeseRisparmioTile
             id={TRACKING_SECTION_IDS.periodo}
             eyebrow={`Cashflow · ${periodLabel(period)}`}
             aside={
@@ -1350,14 +1359,16 @@ export function ExpenseTrackingTab({
                 </span>
               ) : undefined
             }
-            reading={describePeriodCashflow(totals, delta, comparisonPhrase)}
+            view={flowsView}
+            onViewChange={chooseFlowsView}
+            reading={flowsReading}
             totals={totals}
             delta={delta}
             previousLabel={previousLabel}
             flows={flows}
             highlightKey={highlightKey}
-            windowLabel={describeFlowWindow(flows, period.kind === 'year' || period.kind === 'ytd', now)}
-            projection={projection}
+            windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
+            savingsCells={savingsCells}
             liftedFigures={liftedFigures}
             onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
           />
@@ -1397,7 +1408,7 @@ export function ExpenseTrackingTab({
         </div>
 
         {trend && trendReading && (
-          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.andamento), 'desktop:col-span-7 desktop:col-start-6 desktop:row-start-1')}>
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.andamento), 'desktop:col-span-7 desktop:col-start-6 desktop:row-start-1 desktop:row-span-2')}>
             <AndamentoTile
               trend={trend}
               chosen={trendChosen}
@@ -1410,18 +1421,6 @@ export function ExpenseTrackingTab({
             />
           </div>
         )}
-
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.risparmio), trend ? 'desktop:col-span-7 desktop:col-start-6 desktop:row-start-2' : 'desktop:col-span-7 desktop:col-start-6 desktop:row-start-1 desktop:row-span-2')}>
-          <RisparmioTile
-            history={savingsHistory}
-            aside={describeMonthWindow(savingsHistory.months, now)}
-            reading={describeSavingsHistory(savingsHistory)}
-            footer={describeDeficitMonths(savingsHistory, now)}
-            highlightKey={highlightKey}
-            collapse={sections.collapse(TRACKING_SECTION_IDS.risparmio)}
-            asideWhenClosed={TRACKING_CLOSED_ASIDES.risparmio}
-          />
-        </div>
 
         <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), feedBeside ? 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-3 desktop:row-span-2 desktop:relative desktop:min-h-[480px]' : 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3')}>
           {/* With the feed beside the categories the cell's height is the categories' stack: the tile

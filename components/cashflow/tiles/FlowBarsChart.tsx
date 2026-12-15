@@ -26,16 +26,6 @@ interface FlowBarsChartProps {
 /** The plot's floor below `desktop:` (the Panoramica's curve has the same, 2026-10-11). */
 const PHONE_MIN_HEIGHT_CLASS = 'min-h-[120px] desktop:min-h-[var(--flow-min-h)]';
 
-/**
- * The months that are not the page's: two greys mixed from `--muted-foreground` into the tile (D-AS17). A fork
- * theme sets its own pair (`--flow-past-in` / `--flow-past-out`, D-AS24–D-AS25) so each grey weighs as its series does
- * in the current month; every other theme keeps the default, income the grey nearer the tile, spending the farther.
- * Reference data by choice: the income grey sits under 3:1 on the tile (≈1.8–2.0:1), the month's figures stay in
- * the slot's tooltip, and only the current month must read as the accent.
- */
-const PAST_INCOME_FILL = 'var(--flow-past-in, color-mix(in oklab, var(--muted-foreground) 40%, var(--card)))';
-const PAST_EXPENSES_FILL = 'var(--flow-past-out, color-mix(in oklab, var(--muted-foreground) 75%, var(--card)))';
-
 const VIEW_W = 600;
 const VIEW_H = 180;
 /** Share of a month's slot taken by each of its two bars, and the gap between them. */
@@ -103,15 +93,14 @@ export function FlowBarsChart({ flows, highlightKey, minHeight = 150, onSelectMo
             const x = i * slot + (slot - pairWidth) / 2;
             const incomeHeight = (flow.income / max) * (VIEW_H - 8);
             const expensesHeight = (flow.expenses / max) * (VIEW_H - 8);
-            // The month the page is about gets a band, a pill (CurrentSlotBand) and the two series colours;
-            // every other month is a pair of greys, so the chart has ONE accent, on the month that answers
-            // (D-AS17, D-AS24). The greys are mixed from `--muted-foreground`, never dimmed from the series colours.
+            // Entrate green, spese blue in every month (CF7, D-CF12: the greys of D-AS17 are gone); the month the page
+            // is about gets the band and the pill (CurrentSlotBand), the others recede by opacity alone.
             const current = highlightKey === null || flow.key === highlightKey;
-            const incomeFill = current ? CASHFLOW_SERIES_COLOR.income : PAST_INCOME_FILL;
-            const expensesFill = current ? CASHFLOW_SERIES_COLOR.expenses : PAST_EXPENSES_FILL;
+            const incomeFill = CASHFLOW_SERIES_COLOR.income;
+            const expensesFill = CASHFLOW_SERIES_COLOR.expenses;
             // A month that has not started holds only what is already in the calendar: drawn
             // lighter, so a recurring-only bar is never read as a month that was lived.
-            const opacity = flow.scheduled ? 0.45 : 1;
+            const opacity = flow.scheduled ? 0.45 : current ? 1 : 0.6;
             return (
               <g key={flow.key}>
                 <title>{`${flow.label}: entrate ${cachedFormatCurrencyEUR(flow.income)}, spese ${cachedFormatCurrencyEUR(flow.expenses)}${flow.scheduled ? ' (in calendario)' : ''}`}</title>

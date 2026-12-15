@@ -29,7 +29,7 @@ import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { formatNumberIt as formatNumber, formatPercentageIt as formatPercentage } from '@/lib/utils/formatters';
-import { articleForPercent, ofThePercent, pluralArticleFor } from '@/lib/utils/patrimonioNarrative';
+import { articleForPercent, ofThePercent } from '@/lib/utils/patrimonioNarrative';
 import { getItalyDate, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
@@ -176,12 +176,6 @@ function isFutureMonth(period: Extract<Period, { kind: 'month' }>, now: Date): b
   return period.year > today.year || (period.year === today.year && period.month > today.month);
 }
 
-/** "A luglio", "Ad agosto" — the row label of last month's figure beside a projection; months only. */
-export function describeProjectionReference(period: Period): string | null {
-  if (period.kind !== 'month') return null;
-  return capitalise(withPrepositionA(monthInSentence(previousMonthIndex(period.month))));
-}
-
 // ─── Verdict ──────────────────────────────────────────────────────────────────
 
 export interface CashflowVerdictInput {
@@ -308,7 +302,6 @@ export const TRACKING_CLOSED_ASIDES = {
   spese: 'per categoria',
   entrate: 'per categoria',
   andamento: 'giorno per giorno',
-  risparmio: 'mese per mese',
 } as const;
 
 function resolveTone(savingsRate: number | null, expenses: number): VerdictTone {
@@ -689,118 +682,20 @@ function historyRate(rate: number): NarrativeSegment {
   return rate < 0 ? signed(`−${text}`, 'negative') : figure(text);
 }
 
-/**
- * "In media il 31%; il mese migliore è stato aprile (44%), il peggiore dicembre (12%)." —
- * only over the months that had income; one measured month is named as such, none → null.
- */
-export function describeSavingsHistory(history: SavingsHistory): Narrative | null {
-  if (history.measuredCount === 0 || history.average === null || !history.best || !history.worst) return null;
-
-  if (history.measuredCount === 1) {
-    return [
-      prose(`Un solo mese con entrate: ${monthInSentence(history.best.month)} (`),
-      historyRate(history.best.savingsRate ?? 0),
-      prose(').'),
-    ];
-  }
-
-  // A negative average takes no article ("In media −8%"): the elision would bind to a minus.
-  const average: Narrative = history.average < 0 ? [historyRate(history.average)] : percentWithArticle(history.average);
-
-  // The running month was left out of the ranking: say over how many closed months it runs.
-  const scope: Narrative = history.ongoing
-    ? [prose(' su '), figure(String(history.closedCount)), prose(` ${pluralize(history.closedCount, 'mese chiuso', 'mesi chiusi')}`)]
-    : [];
-
-  // Equal rates everywhere are not a ranking.
-  if ((history.best.savingsRate ?? 0) === (history.worst.savingsRate ?? 0)) {
-    return [prose('In media '), ...average, ...scope, prose(`, uguale in tutti ${pluralArticleFor(history.measuredCount)} ${history.measuredCount} mesi con entrate.`)];
-  }
-
-  return [
-    prose('In media '),
-    ...average,
-    ...scope,
-    prose(`; il mese migliore è stato ${monthInSentence(history.best.month)} (`),
-    historyRate(history.best.savingsRate ?? 0),
-    prose(`), il peggiore ${monthInSentence(history.worst.month)} (`),
-    historyRate(history.worst.savingsRate ?? 0),
-    prose(').'),
-  ];
-}
-
-/** Whether the history ends on the current Italian month — what makes «ultimi N mesi» true. */
-function endsToday(history: SavingsHistory, now: Date): boolean {
-  const last = history.months[history.months.length - 1];
-  const today = getItalyMonthYear(now);
-  return !!last && last.year === today.year && last.month === today.month;
-}
-
-/** "set 2024 – ago 2025" — the bounds of a month window, short names and years in mono. */
-function windowBounds(first: MonthFlow, last: MonthFlow): Narrative {
-  return [
-    prose(`${MONTH_NAMES_SHORT[first.month - 1].toLowerCase()} `),
-    figure(String(first.year)),
-    prose(` – ${MONTH_NAMES_SHORT[last.month - 1].toLowerCase()} `),
-    figure(String(last.year)),
-  ];
+/** «Gen–Dic 2026» inside a year, «Dic 2025 – Nov 2026» across two. */
+function describeWindowBounds(first: MonthFlow, last: MonthFlow): string {
+  const short = (m: MonthFlow) => MONTH_NAMES_SHORT[m.month - 1];
+  return first.year === last.year ? `${short(first)}–${short(last)} ${last.year}` : `${short(first)} ${first.year} – ${short(last)} ${last.year}`;
 }
 
 /**
- * How a month window is named: «ultimi 12 mesi» only when it ends today (the figures are
- * right either way — the label must not call a window anchored on May 2025 «ultimi»), else
- * its bounds, «set 2024 – ago 2025».
+ * The sub-eyebrow of the unified tile's bars (D-CF12): «Ultimi 12 mesi · Gen–Dic 2026» behind a month,
+ * «Mese per mese · Gen–Dic 2026» for a year, a year to date or a range.
  */
-export function describeMonthWindow(months: MonthFlow[], now: Date): Narrative {
-  if (months.length === 0) return [prose('nessun mese')];
-  const last = months[months.length - 1];
-  const today = getItalyMonthYear(now);
-  if (last.year === today.year && last.month === today.month) {
-    return [prose('ultimi '), figure(String(months.length)), prose(' mesi')];
-  }
-  return windowBounds(months[0], last);
-}
-
-/** The sub-eyebrow of the hero's bars: «Ultimi 6 mesi», «6 mesi fino a maggio 2025», or «Mese per mese» for a year. */
-export function describeFlowWindow(flows: MonthFlow[], isYear: boolean, now: Date): Narrative {
-  if (isYear) return [prose('Mese per mese')];
-  if (flows.length === 0) return [prose('Nessun mese')];
-  const last = flows[flows.length - 1];
-  const today = getItalyMonthYear(now);
-  if (last.year === today.year && last.month === today.month) {
-    return [prose('Ultimi '), figure(String(flows.length)), prose(' mesi')];
-  }
-  return [figure(String(flows.length)), prose(` mesi fino ${withPrepositionA(monthInSentence(last.month))} `), figure(String(last.year))];
-}
-
-/** The footer of the savings tile: how many of the measured months closed in deficit, named up to three. */
-export function describeDeficitMonths(history: SavingsHistory, now: Date): Narrative | null {
-  if (history.measuredCount === 0) return null;
-  const deficit = history.deficitMonths;
-  if (deficit.length === 0) {
-    const { measuredCount, closedCount, months } = history;
-    if (measuredCount === 1) return [prose("Nessun deficit nell'unico mese con entrate.")];
-    if (measuredCount < closedCount) {
-      return [prose(`Nessun mese in deficit ne${pluralArticleFor(measuredCount)} `), figure(String(measuredCount)), prose(' con entrate.')];
-    }
-    if (history.ongoing) {
-      return [prose(`Nessun mese in deficit ne${pluralArticleFor(closedCount)} `), figure(String(closedCount)), prose(' chiusi.')];
-    }
-    if (endsToday(history, now)) return [prose('Nessun mese in deficit negli ultimi '), figure(String(months.length)), prose('.')];
-    const last = months[months.length - 1];
-    return [
-      prose('Nessun mese in deficit nei '),
-      figure(String(months.length)),
-      prose(` mesi fino ${withPrepositionA(monthInSentence(last.month))} `),
-      figure(String(last.year)),
-      prose('.'),
-    ];
-  }
-  const names = deficit.slice(0, 3).map((m) => monthInSentence(m.month));
-  const hidden = deficit.length - names.length;
-  if (hidden > 0) names.push(hidden === 1 ? 'un altro' : `altri ${hidden}`);
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
-  return [figure(String(deficit.length)), prose(` ${pluralize(deficit.length, 'mese', 'mesi')} in deficit: ${list}.`)];
+export function describeFlowsWindow(flows: MonthFlow[], monthly: boolean): string {
+  if (flows.length === 0) return 'Nessun mese';
+  const bounds = describeWindowBounds(flows[0], flows[flows.length - 1]);
+  return monthly ? `Ultimi ${flows.length} mesi · ${bounds}` : `Mese per mese · ${bounds}`;
 }
 
 /**
@@ -893,25 +788,9 @@ export function describeCategoryShareAnswer(ranking: CategoryRanking, kind: 'exp
   return [prose(top.category), figure(`${share}%`)];
 }
 
-/**
- * «in media il 22%» — the savings history's average, the tile reading's first words; a negative one
- * «in media −8%» in the loss colour, as `historyRate` prints it (no article before a minus). The
- * article is its own segment, which the index binds to the figure when elided («in media l'8%»). Null when no closed month
- * had income, and with ONE measured month: the mean of one month is not a mean (the reading names
- * that month instead). Beside THE tile's rate of the period, «in media» tells them apart.
- */
-function describeSavingsHistoryAnswer(history: SavingsHistory): Narrative | null {
-  if (history.average === null || history.measuredCount < 2) return null;
-  // Decided on the printed integer: −0,3 prints «0%», with no sign.
-  if (Math.round(history.average) < 0) return [prose('in media'), historyRate(history.average)];
-  const average = Math.max(history.average, 0);
-  return [prose('in media'), prose(articleForPercent(average, 0).trim()), figure(formatPercentage(average, 0))];
-}
-
 export interface TrackingClosedAnswersInput {
   expenseRanking: CategoryRanking;
   incomeRanking: CategoryRanking;
-  savingsHistory: SavingsHistory;
   /** «Andamento del mese»: absent when the period is not a month (the row does not exist then). */
   spendingTrend?: TrendReading | null;
 }
@@ -922,15 +801,141 @@ export interface TrackingClosedAnswersInput {
  * THE tile or the verdict's first sentence. Movimenti keeps its count: an inventory's honest answer
  * is how many rows it lists, and it follows the toolbar's filters.
  */
-export function describeTrackingClosedAnswers({ expenseRanking, incomeRanking, savingsHistory, spendingTrend = null }: TrackingClosedAnswersInput): RowAnswerMap {
+export function describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend = null }: TrackingClosedAnswersInput): RowAnswerMap {
   return {
     [TRACKING_SECTION_IDS.andamento]: describeSpendingTrendAnswer(spendingTrend),
     [TRACKING_SECTION_IDS.spese]: describeCategoryShareAnswer(expenseRanking, 'expenses'),
     [TRACKING_SECTION_IDS.entrate]: describeCategoryShareAnswer(incomeRanking, 'income'),
-    [TRACKING_SECTION_IDS.risparmio]: describeSavingsHistoryAnswer(savingsHistory),
     [TRACKING_SECTION_IDS.movimenti]: null,
   };
 }
+
+
+// ─── Entrate, spese e risparmio (CF7, D-CF12; doc/cashflow-revisione/README.md § 5.6) ───
+
+interface FlowsReadingInput {
+  period: Period;
+  now: Date;
+  totals: PeriodCashflowTotals;
+  /** The months of the window, with the closed ones ranked (`summarizeSavingsHistory`). */
+  history: SavingsHistory;
+  /** Something of the period is still in the calendar: the tense, and the «circa». */
+  hasCalendar: boolean;
+}
+
+function monthIsRunningOrAhead(period: Period, now: Date): boolean {
+  if (period.kind !== 'month') return false;
+  const today = getItalyMonthYear(now);
+  return period.year > today.year || (period.year === today.year && period.month >= today.month);
+}
+
+/** A month named for a window that may cross a year: «aprile», «dicembre 2025». */
+function monthInWindow(month: MonthFlow, anchorYear: number): string {
+  return month.year === anchorYear ? monthInSentence(month.month) : `${monthInSentence(month.month)} ${month.year}`;
+}
+
+function listWords(words: string[]): string {
+  return words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} e ${words[words.length - 1]}`;
+}
+
+function closedMonthsOf(history: SavingsHistory): MonthFlow[] {
+  return history.months.filter((m) => m !== history.ongoing && !m.scheduled);
+}
+
+/** «le spese hanno superato le entrate in marzo, luglio e agosto» — the closed months with a negative net. */
+function describeOverspentMonths(history: SavingsHistory, anchorYear: number): string | null {
+  const over = closedMonthsOf(history).filter((m) => m.net < 0);
+  if (over.length === 0) return null;
+  const names = over.slice(0, 3).map((m) => monthInWindow(m, anchorYear));
+  const hidden = over.length - names.length;
+  if (hidden > 0) names.push(hidden === 1 ? 'un altro' : `altri ${hidden}`);
+  return `le spese hanno superato le entrate in ${listWords(names)}`;
+}
+
+/**
+ * The reading of the «Entrate e spese» view: what is left, then what the closed months of the window brought in
+ * and spent, and the months where spending beat income. Six cases: a running month, a closed month, a year
+ * (running or past); a year to date and a range read as the year does.
+ */
+export function describeFlowsReading({ period, now, totals, history, hasCalendar }: FlowsReadingInput): Narrative | null {
+  if (totals.income <= 0 && totals.expenses <= 0) return null;
+  const left = totals.net >= 0;
+  const amount = left ? figure(euro(totals.net)) : signed(euro(totals.net), 'negative');
+  const calendarClause = hasCalendar ? ', con quello che è in calendario,' : '';
+  const anchorYear = period.kind === 'month' ? period.year : history.months[history.months.length - 1]?.year ?? 0;
+  const overspent = describeOverspentMonths(history, anchorYear);
+
+  if (period.kind === 'month') {
+    const running = monthIsRunningOrAhead(period, now);
+    const name = withPrepositionA(monthInSentence(period.month));
+    const head: Narrative = running
+      ? [prose(`${capitalise(name)}${calendarClause} ${left ? 'restano' : 'mancano'} `), amount, prose('.')]
+      : [prose(`${capitalise(name)} ${left ? 'sono rimasti' : 'sono mancati'} `), amount, prose('.')];
+    // A running month is not closed (the filter already left it out); a closed one is the window's last, in its sums.
+    const closed = closedMonthsOf(history);
+    if (closed.length < 2) return head;
+    const income = closed.reduce((sum, m) => sum + m.income, 0);
+    const spent = closed.reduce((sum, m) => sum + m.expenses, 0);
+    const scope = running
+      ? `Negli ${closed.length} mesi chiusi prima`
+      : `Nei ${closed.length} mesi fino ${name}`;
+    return [
+      ...head,
+      prose(` ${scope} sono entrati `), figure(euro(income)), prose(' e usciti '), figure(euro(spent)),
+      prose(overspent ? `${running ? ': ' : '; '}${overspent}.` : '.'),
+    ];
+  }
+
+  const subject = period.kind === 'year' ? `nel ${period.year}` : period.kind === 'ytd' ? 'da inizio anno' : 'nel periodo';
+  const running = hasCalendar;
+  const sentence: Narrative = running
+    ? [prose(`${capitalise(subject)}${calendarClause} entrano `), figure(euro(totals.income)), prose(' ed escono '), figure(euro(totals.expenses)), prose(`: ${left ? 'restano' : 'mancano'} `), amount, prose('.')]
+    : [prose(`${capitalise(subject)} sono entrati `), figure(euro(totals.income)), prose(' e usciti '), figure(euro(totals.expenses)), prose(`: ${left ? 'sono rimasti' : 'sono mancati'} `), amount, prose('.')];
+  return overspent ? [...sentence, prose(` ${capitalise(overspent)}.`)] : sentence;
+}
+
+/**
+ * The reading of the «Risparmio» view: the period's rate against the mean of the closed months, and the best
+ * and worst month. «Circa» whenever the rate still holds calendar; the mean is a figure here, never a line.
+ */
+export function describeSavingsViewReading({ period, now, totals, history, hasCalendar }: FlowsReadingInput): Narrative | null {
+  const rate = totals.savingsRate;
+  if (rate === null) return totals.expenses > 0 ? [prose('Senza entrate nel periodo il risparmio non ha un tasso: contano le cifre.')] : null;
+  const anchorYear = period.kind === 'month' ? period.year : history.months[history.months.length - 1]?.year ?? 0;
+  const rateText: NarrativeSegment[] = rate < 0 ? [historyRate(rate)] : percentWithArticle(rate);
+  const approx = hasCalendar ? 'circa ' : '';
+
+  const tail: Narrative = [];
+  if (history.measuredCount >= 2 && history.best && history.worst && (history.best.savingsRate ?? 0) !== (history.worst.savingsRate ?? 0)) {
+    const label = period.kind === 'month' && !monthIsRunningOrAhead(period, now) ? ['il migliore è stato', 'il peggiore'] : ['il mese migliore è stato', 'il peggiore'];
+    tail.push(
+      prose(`; ${label[0]} ${monthInWindow(history.best, anchorYear)} (`), historyRate(history.best.savingsRate ?? 0),
+      prose(`), ${label[1]} ${monthInWindow(history.worst, anchorYear)} (`), historyRate(history.worst.savingsRate ?? 0), prose(')'),
+    );
+  }
+
+  if (period.kind === 'month') {
+    const running = monthIsRunningOrAhead(period, now);
+    const head: Narrative = [prose(`${capitalise(withPrepositionA(monthInSentence(period.month)))} ${running ? `metti da parte ${approx}` : 'hai messo da parte '}`), ...rateText];
+    const average = history.average;
+    let compare: Narrative = [];
+    if (average !== null && history.measuredCount >= 2) {
+      const above = Math.round(rate) > Math.round(average);
+      const same = Math.round(rate) === Math.round(average);
+      // «della media del 12%», «della media di −8%»: the preposition follows the printed figure.
+      const avgText: NarrativeSegment[] = average < 0 ? [prose('di '), historyRate(average)] : [prose(ofThePercent(average, 0)), figure(formatPercentage(average, 0))];
+      const span = running
+        ? [prose(' su '), figure(String(history.closedCount)), prose(` ${pluralize(history.closedCount, 'mese chiuso', 'mesi chiusi')}`)]
+        : [prose(` dei ${history.months.length} mesi fino ${withPrepositionA(monthInSentence(period.month))}`)];
+      compare = [prose(`, ${same ? 'in linea con' : above ? 'sopra' : 'sotto'} la ${running ? 'tua ' : ''}media `), ...avgText, ...span];
+    }
+    return [...head, ...compare, ...tail, prose('.')];
+  }
+
+  const subject = period.kind === 'year' ? `Nel ${period.year}` : period.kind === 'ytd' ? 'Da inizio anno' : 'Nel periodo';
+  return [prose(`${subject} metti da parte ${approx}`), ...rateText, prose(' delle entrate'), ...tail, prose('.')];
+}
+
 
 // ─── Andamento del mese (doc/andamento-spese/README.md § 5.5) ─────────────────
 

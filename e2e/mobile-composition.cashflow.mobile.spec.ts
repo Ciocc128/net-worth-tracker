@@ -46,7 +46,7 @@ const SCHEDULED_DECOY_ID = 'e2e-exp-ornitorinco-calendario';
 const SAVED_DECOY_NOTE = 'spesa ornitorinco salvata';
 const COUPON_ID = 'e2e-dvd-ornitorinco';
 
-const TRACKING_ROWS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-risparmio', 'trk-movimenti'] as const;
+const TRACKING_ROWS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-movimenti'] as const;
 const DIVIDEND_ROWS = ['dvd-affidabilita', 'dvd-rendimento', 'dvd-pagatori', 'dvd-per-anno', 'dvd-pagamenti'] as const;
 
 const trigger = (page: Page, id: string) => page.locator(`#${id}-trigger`);

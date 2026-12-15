@@ -277,12 +277,9 @@ test('«Andamento del mese» sits beside THE tile for a month, remembers its com
     const tile = page.getByRole('region', { name: 'Andamento del mese' });
     await expect(tile).toBeVisible();
     const lead = page.locator('#trk-periodo');
-    const risparmio = page.getByRole('region', { name: 'Risparmio nel tempo' });
-    const [tileBox, leadBox, risparmioBox] = await Promise.all([tile.boundingBox(), lead.boundingBox(), risparmio.boundingBox()]);
-    // Beside THE tile, Risparmio a row of its own underneath, in the same seven columns (R5).
+    const [tileBox, leadBox] = await Promise.all([tile.boundingBox(), lead.boundingBox()]);
+    // Beside THE tile («Entrate, spese e risparmio», CF7), on the same two rows.
     expect(tileBox!.x).toBeGreaterThanOrEqual(leadBox!.x + leadBox!.width - 1);
-    expect(risparmioBox!.y).toBeGreaterThanOrEqual(tileBox!.y + tileBox!.height - 1);
-    expect(Math.abs(risparmioBox!.width - tileBox!.width)).toBeLessThanOrEqual(2);
     await expect(tile.getByRole('img', { name: /^Spesa cumulata di / })).toBeVisible();
 
     // The mean and last month are on; the pill remembers a touch across a reload.
@@ -304,11 +301,11 @@ test('«Andamento del mese» sits beside THE tile for a month, remembers its com
       await expect(pill.getByRole('radio', { name: lastMonth, exact: true })).toHaveAttribute('aria-checked', 'true');
     }
 
-    // A year has no such tile, and Risparmio is beside THE tile again.
+    // A year has no such tile, and THE tile takes the whole width.
     await pickYearByRange(page, now.getFullYear());
     await expect(page.getByRole('region', { name: 'Andamento del mese' })).toHaveCount(0);
-    const [leadAgain, risparmioAgain] = await Promise.all([lead.boundingBox(), page.getByRole('region', { name: 'Risparmio nel tempo' }).boundingBox()]);
-    expect(risparmioAgain!.x).toBeGreaterThanOrEqual(leadAgain!.x + leadAgain!.width - 1);
+    const leadAgain = await lead.boundingBox();
+    expect(leadAgain!.width).toBeGreaterThan(leadBox!.width * 1.5);
   } finally {
     await remove().catch(() => undefined);
   }
