@@ -2,7 +2,7 @@
 
 > Card Todoist «Cashflow · Promemoria delle spese ricorrenti» (Backlog → Spec pronta). Ricerca e schizzi nel thread
 > «Progettare i promemoria delle spese ricorrenti» del 15 dicembre 2026; decisioni D-PR1–D-PR8 confermate dal
-> proprietario il 2026-12-15 alle 23:05; D-PR9–D-PR17 proposte nel thread di specifica lo stesso giorno (§ 8).
+> proprietario il 2026-12-15 alle 23:05; D-PR9–D-PR17 confermate nel thread di specifica lo stesso giorno alle 23:21 (§ 8).
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): https://claude.ai/artifact/NynbrUFMG9hSnGzDRHjhSK, forma
 > **B** (§ 3 della pagina), le righe di § 2 e i messaggi di § 4. Il generatore degli schizzi (`build.py`, `body.html`,
