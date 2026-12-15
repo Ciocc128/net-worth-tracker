@@ -122,7 +122,7 @@ import { type Period, periodLabel } from '@/lib/utils/period';
 import { MultiSelect, type MultiSelectGroup } from '@/components/ui/multi-select';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { cn } from '@/lib/utils';
-import { projectMonthEndSpending } from '@/lib/utils/overviewNarrative';
+import { projectMonthEnd } from '@/lib/utils/spendingProjection';
 import {
   TRACKING_REST_ID,
   TRACKING_SECTION_IDS,
@@ -909,10 +909,9 @@ export function ExpenseTrackingTab({
     if (!calendar || !reference) return null;
     // A row dated after today (an instalment, a recurring entry) is neither spent yet nor to
     // be scaled by the days left: it is added as it is.
-    const { spentToDate, scheduled } = splitSpendingAtDate(expenses, now);
-    const paced = projectMonthEndSpending(spentToDate, calendar.dayOfMonth, calendar.daysInMonth);
-    if (paced === null) return null;
-    return { projected: paced + scheduled, previousExpenses: previousTotals?.expenses ?? null, previousLabel: reference };
+    const projected = projectMonthEnd(splitSpendingAtDate(expenses, now), calendar.dayOfMonth, calendar.daysInMonth);
+    if (projected === null) return null;
+    return { projected, previousExpenses: previousTotals?.expenses ?? null, previousLabel: reference };
   }, [period, calendar, expenses, now, previousTotals]);
 
   // «Andamento del mese»: a month only, from the rows the tab already reads (no new read, D-AM10).

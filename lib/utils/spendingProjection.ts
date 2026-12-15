@@ -20,19 +20,29 @@ export function projectMonthEndSpending(
   return (spentSoFar / dayOfMonth) * daysInMonth;
 }
 
+/** The expense types that land once in the month (rent, an instalment): never scaled by the days left. */
+export const FIXED_EXPENSE_TYPES: ReadonlySet<string> = new Set(['fixed', 'debt']);
+
+/** What is booked in the month, split at today: the figures `projectMonthEnd` reads. */
+export interface MonthEndSplit {
+  /** Of `spentToDate`, the rows that land once (fixed and debt types; for «all spending», also the «Fuori dal budget» rows). */
+  fixedToDate?: number;
+  /** Everything booked up to today (the fixed share included). */
+  spentToDate: number;
+  /** Rows dated after today, as they are. */
+  scheduled: number;
+}
+
 /**
- * The projection with the scheduled rows folded in: the pace is measured only on what is
- * booked up to today, and a row dated after today (an instalment, a recurring charge) is added
- * as it is — neither "spent" already nor to be scaled by the days left. Same rule as
- * Tracciamento's «Spese a fine mese» and the Panoramica's Cashflow tile.
+ * The ONE month-end estimate (Tracciamento, Budget, Panoramica, the budget emails): the fixed
+ * rows already booked count once (rent does not recur every day), the rest of what is booked
+ * is paced over the month, and the rows already dated after today are added as they are.
+ * `E = F + (spentToDate − F) / d × n + scheduled`. Null on a calendar that has not started.
  */
-export function projectMonthEndWithScheduled(
-  spentToDate: number,
-  scheduled: number,
-  dayOfMonth: number,
-  daysInMonth: number,
-): number | null {
-  return projectWindowEndWithScheduled(spentToDate, scheduled, dayOfMonth, daysInMonth);
+export function projectMonthEnd(split: MonthEndSplit, dayOfMonth: number, daysInMonth: number): number | null {
+  if (dayOfMonth < 1 || daysInMonth < 1) return null;
+  const fixed = split.fixedToDate ?? 0;
+  return fixed + ((split.spentToDate - fixed) / dayOfMonth) * daysInMonth + split.scheduled;
 }
 
 /**

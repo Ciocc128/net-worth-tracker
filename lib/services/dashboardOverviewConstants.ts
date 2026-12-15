@@ -60,7 +60,10 @@ export const DASHBOARD_OVERVIEW_SUMMARY_COLLECTION = 'dashboardOverviewSummaries
 // Bumped from 24→25 (solo fork, 2026-10-20): no ownership with fewer than two household members
 // (`isOwnershipEnabled`) — a stored summary would keep the tile on a household of one. An upstream
 // bump past 24 is taken as the next number above both.
-export const DASHBOARD_OVERVIEW_SOURCE_VERSION = 25;
+// Bumped from 25→26 (solo fork, 2026-12-15, CF1): `expenseStats.currentMonth.expensesOnceToDate` — the fixed,
+// debt and «Fuori dal budget» rows already booked, which the month-end estimate counts once instead of
+// scaling by the days left; a stored summary would keep the old, inflated estimate.
+export const DASHBOARD_OVERVIEW_SOURCE_VERSION = 26;
 // The materialized summary is stale when invalidated, of another source version, computed on an
 // earlier Italian DAY (the payload is the day's: the current/previous month and the month-end
 // projection are read from «today»), or older than this. Every mutation of an input already

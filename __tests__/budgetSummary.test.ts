@@ -84,7 +84,8 @@ describe('summarizeCeiling', () => {
     expect(s.scheduled).toBe(150);
     expect(s.spentToDatePct).toBeCloseTo(72.75);
     expect(s.usedPct).toBeCloseTo((3060 / 4000) * 100);
-    expect(s.projection).toBeCloseTo((2910 / 22) * 31 + 150);
+    // The rent (1150) lands once: 1150 + 1760/22 × 31 + 150 = 1150 + 2480 + 150 = 3780 (the old pace scaled it too: 4250,45).
+    expect(s.projection).toBeCloseTo(1150 + (1760 / 22) * 31 + 150);
   });
 
   it('has no projection in the first days of the month', () => {
@@ -107,20 +108,23 @@ describe('summarizeCeiling', () => {
     expect(s.exceeded).toBe(true);
     expect(s.crossedOn).toBe(13); // 1150 + 1760 (10th) = 2910, + 1000 on the 13th > 3000
     expect(s.overBy).toBe(1210);
-    expect(s.dailyPace).toBeCloseTo(4210 / 22);
+    // The pace of the variable rows only: (4210 − 1150 of rent) / 22 = 139,09 a day.
+    expect(s.dailyPace).toBeCloseTo(3060 / 22);
     expect(s.sustainablePace).toBeCloseTo(3000 / 31);
     expect(s.projectedCrossingDay).toBeNull(); // already over: a fact, not a projection
   });
 
   it('projects the day the pace will cross a ceiling still holding', () => {
-    // 2910 by the 22nd → 132,3/day; 3500 is crossed on the 27th (3571 > 3500).
+    // 2910 by the 22nd, of which 1150 of rent that lands once; the variable 1760 paces 80 a day:
+    // 3500 is crossed when 2910 + 80k > 3500, k = 8 (590 / 80 = 7,4) → the 30th.
     const s = summarizeCeiling(3500, august, NOW)!;
     expect(s.exceeded).toBe(false);
     expect(s.crossedOn).toBeNull();
     expect(s.overBy).toBe(0);
-    expect(s.projectedCrossingDay).toBe(27);
-    expect(summarizeCeiling(4000, august, NOW)!.projectedCrossingDay).toBe(31); // 4100 > 4000 only on the 31st
-    expect(summarizeCeiling(4200, august, NOW)!.projectedCrossingDay).toBeNull();
+    expect(s.projectedCrossingDay).toBe(30);
+    // 2910 + 80 × 9 = 3630 > 3600: only on the 31st; the month ends at 3630, so 3700 holds.
+    expect(summarizeCeiling(3600, august, NOW)!.projectedCrossingDay).toBe(31);
+    expect(summarizeCeiling(3700, august, NOW)!.projectedCrossingDay).toBeNull();
   });
 
   it('a scheduled row can put the crossing in the future', () => {
@@ -354,9 +358,9 @@ describe('selectBudgetStrip', () => {
     ]);
     expect(validateStrip(strip, KNOWN)).toEqual([]);
     expect(liftedBlocks(strip, BUDGET_SECTION_IDS.tetto)).toEqual(['fine-mese', 'restano']);
-    // What the tile prints: «~4100 €» (the pace, a tilde) and «1090 €».
+    // What the tile prints: «~3630 €» (the estimate, a tilde) and «1090 €».
     expect(cellText(strip[0])).toBe(`~${euro(s.projection!)}`);
-    expect(formatStripFigure(strip[0])!.sign).toBe('negative'); // 4100 > 4000: the projection lands over
+    expect(formatStripFigure(strip[0])!.sign).toBeUndefined(); // 3630 < 4000: the estimate lands under (the old pace said 4100, over)
     expect(cellText(strip[1])).toBe(euro(1090));
     expect(formatStripFigure(strip[1])!.sign).toBeUndefined();
   });

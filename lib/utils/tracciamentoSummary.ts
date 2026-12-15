@@ -19,6 +19,7 @@ import { type Period, periodToRange, MONTH_NAMES_SHORT } from '@/lib/utils/perio
 import { endOfMonthBound, getItalyDate, getItalyDateIso, getItalyMonth, getItalyMonthYear, getItalyYear, isItalyDayAfter, toDate } from '@/lib/utils/dateHelpers';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
+import { FIXED_EXPENSE_TYPES } from '@/lib/utils/spendingProjection';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 
 // ─── The phone composition: the ids and the strip (since 2026-10-12) ──────────
@@ -242,16 +243,22 @@ export function summarizeScheduled(expenses: Expense[], now: Date): ScheduledSli
  * The split is by DAY, like `isScheduledRow`: today belongs to what is already booked, because
  * today is one of the days the pace divides by.
  */
-export function splitSpendingAtDate(expenses: Expense[], now: Date): { spentToDate: number; scheduled: number } {
+export function splitSpendingAtDate(expenses: Expense[], now: Date): { fixedToDate: number; spentToDate: number; scheduled: number } {
+  let fixedToDate = 0;
   let spentToDate = 0;
   let scheduled = 0;
   const todayIso = getItalyDateIso(now);
   for (const expense of expenses) {
     if (!isSpendingRow(expense)) continue;
     if (isScheduledAfterDay(expense, todayIso)) scheduled += Math.abs(expense.amount);
-    else spentToDate += Math.abs(expense.amount);
+    else {
+      spentToDate += Math.abs(expense.amount);
+      // Landing once: fixed and debt rows, and the «Fuori dal budget» ones (purchases made for
+      // someone else — counted once, never scaled by the days left; doc/cashflow-revisione § 5.1).
+      if (FIXED_EXPENSE_TYPES.has(expense.type) || expense.excludeFromBudget === true) fixedToDate += Math.abs(expense.amount);
+    }
   }
-  return { spentToDate, scheduled };
+  return { fixedToDate, spentToDate, scheduled };
 }
 
 /** A year period that is still running — it reaches past today. */

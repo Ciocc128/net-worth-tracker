@@ -117,6 +117,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   match: twelve against eight is a rise by construction, the mirror of the drop `previousPeriod` already refuses. Both
   sides then cover gen–ago and `describeComparisonPhrase` names it. Analisi reaches the same place through
   `resolveComparisonScope` → `sameMonths`, which already computed both sides off `allExpenses`.
+- **CF1 (2026-12-15) — one estimate** (`projectMonthEnd` in `spendingProjection.ts`, `doc/cashflow-revisione/README.md` § 5.1): `F + (booked − F)/d × n + scheduled`, `F` = the fixed and debt rows already booked (`fixedToDate`, also the «Fuori dal budget» ones for «all spending»), counted once and never scaled; Budget, `projectCrossingDay`, the weekly email and the Panoramica (`expensesOnceToDate`, source version 26) read the same function. The paragraph below still describes the split by day.
 - **The month-end projection** exists only when the period IS the current Italian month (`resolvePeriodCalendar`)
   and extrapolates only what is booked up to today (`splitSpendingAtDate`): a row dated after today is added as it
   is, never scaled by the days left. The Panoramica's CashflowTile applies the SAME split through the payload's
