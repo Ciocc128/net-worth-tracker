@@ -19,11 +19,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the settings and the dialog controls are 44px targets on touch', async ({ page }) => {
-  // The base account has no ceiling: «Imposta il tetto» opens «Tetto e avvisi» (the pencil does once there is one).
+  // The base account has no ceiling: «Imposta il tetto» opens «Tetto e budget» (the pencil does once there is one).
   await page.getByRole('button', { name: 'Imposta il tetto', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Tetto e avvisi' });
+  const settings = page.getByRole('dialog', { name: 'Tetto e budget' });
   await expect(settings).toBeVisible();
-  const ceiling = settings.getByRole('region', { name: 'Tetto complessivo mensile' });
+  const ceiling = settings.getByRole('region', { name: 'Tetto del mese' });
   expect(await heightOf(ceiling.getByLabel('Tetto (€)'))).toBeGreaterThanOrEqual(44);
 
   const alerts = settings.getByRole('region', { name: 'Avvisi soglia' });
@@ -33,15 +33,13 @@ test('the settings and the dialog controls are 44px targets on touch', async ({ 
   // The switch itself is 20px; its label is the 44px target that toggles it.
   expect(await heightOf(alerts.getByText('Avvisi attivi'))).toBeGreaterThanOrEqual(44);
 
-  // «Annulla» closes and discards; then the add dialog, as a drawer.
-  await settings.getByRole('button', { name: 'Annulla' }).click();
-  await expect(settings).toBeHidden();
-  await page.getByRole('button', { name: 'Aggiungi budget', exact: true }).first().click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  for (const radio of await dialog.getByRole('radio').all()) expect(await heightOf(radio)).toBeGreaterThanOrEqual(44);
-  expect(await heightOf(dialog.locator('#budget-category'))).toBeGreaterThanOrEqual(44);
-  expect(await heightOf(dialog.locator('#budget-amount'))).toBeGreaterThanOrEqual(44);
+  // The add-row form: the target select, the amount and its button are 44px on touch too.
+  await settings.getByRole('button', { name: 'Aggiungi un budget' }).first().click();
+  const form = settings.getByRole('group', { name: 'Nuovo budget' });
+  await expect(form).toBeVisible();
+  expect(await heightOf(settings.locator('#new-target-monthly'))).toBeGreaterThanOrEqual(44);
+  expect(await heightOf(settings.locator('#new-amount-monthly'))).toBeGreaterThanOrEqual(44);
+  expect(await heightOf(form.getByRole('button', { name: 'Aggiungi', exact: true }))).toBeGreaterThanOrEqual(44);
   await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(settings).toBeHidden();
 });

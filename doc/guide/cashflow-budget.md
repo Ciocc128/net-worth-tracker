@@ -9,7 +9,7 @@
 
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
-- **Cashflow › Budget**: Budget `components/cashflow/BudgetTab.tsx` + `components/cashflow/budget/*` (`BudgetTrack`, `BudgetDeleteButton`, `BudgetItemDialog`), pure `lib/utils/{budgetSummary,budgetNarrative,budgetUtils,budgetHistory}.ts`, specs `e2e/cashflow.budget{,.mobile}.spec.ts`, `lib/hooks/{useBudgetConfig,useBudgetHistory}.ts`, `lib/server/budgetHistoryService.ts` (cron phase 8), collections `budgets/{userId}`, `budgetHistory/{userId}/months/{YYYY-MM}`
+- **Cashflow › Budget**: Budget `components/cashflow/BudgetTab.tsx` + `components/cashflow/budget/*` (`BudgetTrack`, `BudgetDeleteButton`, `TettoEBudgetDialog`), pure `lib/utils/{budgetSummary,budgetNarrative,budgetUtils,budgetHistory}.ts`, specs `e2e/cashflow.budget{,.mobile}.spec.ts`, `lib/hooks/{useBudgetConfig,useBudgetHistory}.ts`, `lib/server/budgetHistoryService.ts` (cron phase 8), collections `budgets/{userId}`, `budgetHistory/{userId}/months/{YYYY-MM}`
 - **Suites to run after a change here — Cashflow › Budget** (moved from `AGENTS.md` § Commands on 2026-09-30): `budgetUtils`, `budgetSummary`, `budgetNarrative` (with `describeBudgetClosedAnswers`, the landscape index), `tabletComposition` (+ `patrimonioNarrative` for the articles, `weeklyBudgetEmailService`, `monthlyEmailService`)
 
 ## Cashflow › Budget (`components/cashflow/BudgetTab.tsx`, `components/cashflow/budget/*`, `lib/utils/{budgetUtils,budgetSummary,budgetNarrative}.ts`, `lib/hooks/useBudgetConfig.ts`)
@@ -26,7 +26,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `trailingMonthKeys` and the window). The tab calls `useExpensesInRange` itself, with its own clock, and gates on it
   beside the page's categories. **The dialog's suggested amount reads years of its own**
   (`budgetSuggestionWindow`: `getDefaultAmount` wants WHOLE years from the floor to last year — the months of last
-  year the tab's window holds in spring would read as a year's total): `BudgetItemDialog` reads them from the moment
+  year the tab's window holds in spring would read as a year's total): `TettoEBudgetDialog` reads them from the moment
   it opens for a new budget and fills the empty amount when they are in, a beat after the category is picked at
   most; a later pick drops an earlier answer, and an edit reads nothing.
 - **NO period axis.** A budget is always read on the current Italian month (`now` once per mount); the annual budgets
@@ -74,7 +74,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   income `--positive` only once reached). The ceiling's track takes a second fill (`scheduledRatio`, same colour at
   40%) for the rows still to come, and every track speaks its real share through `valueText` → `aria-valuetext`
   («231%, oltre di 1963 €»): `aria-valuenow` clamps at 100 and used to announce an exceeded budget as full.
-- **The ceiling's settings are a modal, «Tetto e avvisi»** (RU3, 2026-11-21; `BudgetImpostazioni`, `ResponsiveModal`): a pencil beside the Tetto tile's aside (`TettoTile` `asideAction`, `aria-label` «Modifica tetto e avvisi del budget») opens it; it works on a LOCAL DRAFT with «Annulla» · «Salva» (Salva off while the draft equals the saved values or the allocation is invalid), and «Salva» hands the three values to `useBudgetConfig` (whose debounced write stays the real save). Without a ceiling the hero's cell is a small tile «Tetto del mese» («Nessun tetto mensile.») with «Imposta il tetto»; on a phone, where THE tile is Categorie a rischio, the same button sits beside «Aggiungi budget». The disclosure at the foot, `#budget-impostazioni` and the phone's sliders button are gone. Avvisi's footer links «Email settimanale del budget» → Impostazioni › Preferenze. The Cashflow header's gear is per tab: «Categorie» on Tracciamento, «Impostazioni dei dividendi» on Dividendi, none on Budget, Divisione, Centri (P2).
+- **The ceiling, the budgets and the alerts are ONE window, «Tetto e budget»** (CF5, 2026-12-15, `TettoEBudgetDialog`, `lib/utils/budgetDraft.ts`; it replaces «Tetto e avvisi» and the single-budget dialog; doc/cashflow-revisione/README.md § 5.9): opened by the Tetto tile's pencil (`aria-label` «Modifica tetto e budget»), «Imposta il tetto», «Aggiungi budget» (lands on the month's new-row form) and a row's pencil (lands on its amount). It works on a LOCAL DRAFT of the whole configuration with «Annulla» · «Salva» (Salva off while nothing changed, a row is empty, or the month's budgets exceed the ceiling); «Salva» writes only what moved (`diffBudgetItems`: new and changed rows, removed rows, the ceiling, the alerts) through `useBudgetConfig`, so type, subcategory and income budgets not touched come back identical. Sections: Tetto del mese · Budget del mese (type budgets first, a subcategory under its category) · Budget dell'anno · Obiettivi di entrata · Avvisi soglia; a new row picks a type, category or subcategory not yet budgeted (one budget per target) with last year's average suggested (`getDefaultAmount`); the control line is `describeBudgetWindowCheck` («Restano X del tetto per le categorie senza budget» / «I budget del mese superano il tetto di X»). The delete arms in the row as before. Without a ceiling the hero's cell is a small tile «Tetto del mese» with «Imposta il tetto»; on a phone, where THE tile is Categorie a rischio, the same button sits beside «Aggiungi budget». Avvisi's footer links «Email settimanale del budget» → Impostazioni › Preferenze. The Cashflow header's gear is per tab: «Categorie» on Tracciamento, «Impostazioni dei dividendi» on Dividendi, none on Budget, Divisione, Centri (P2).
 - **The page-level action talks through a window event** (`cashflow:add-budget`, desktop-only in the header, like
   Tracciamento's and Dividendi's); on a phone the «Aggiungi budget» button under the verdict is the only add
   affordance of the tab: the bottom-nav «+» FAB belongs to Tracciamento alone (`AddExpenseFab` in
@@ -106,13 +106,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   label in the table, in the expanded panel on a phone, in place of «restano …» in the annual row — and each tile has
   ONE `sr-only role="status"` that says «Premi di nuovo per eliminare …» / «Eliminazione annullata». The pencil hides
   while its row is armed, so an armed row has one action.
-- **The dialog speaks through its reading line** (`BudgetItemDialog`, dialog.md → The Status-Is-The-Reading Rule):
-  idle it says what the form wants (`describeBudgetItemCopy`: kind, period, edit), the submit is never `disabled`, and a
-  refusal lands in the reading in Italian — `describeFormRefusal` for the missing fields («Mancano 2 campi: Categoria e
-  Importo.»), `describeBudgetDuplicateRefusal`, `describeBudgetAmountRefusal` («L'importo supera i 2330 € disponibili
-  sotto il tetto.») — with `aria-invalid` on the field and the focus on it; any edit clears it. The two choices are
-  `RadioChoice`, a radio group with ONE tab stop (roving `tabIndex`, arrows move). The dialog is mounted only while
-  open, so `BudgetTab` remembers the opener (`openerRef`) and gives it the focus back on close.
+- **The old single-budget dialog is gone** (CF5, 2026-12-15): its refusals in the reading line («Esiste già un budget per …», «L'importo supera i … disponibili sotto il tetto») became the choice list that hides targets already budgeted and the control line of «Tetto e budget», which turns «Salva» off.
 - **A row «Fuori dal budget» is Budget's business in no figure, and everyone else's in every figure** (owner,
   2026-10-17; `Expense.excludeFromBudget`, the form's checkbox for spending types, every occurrence of a series or an
   instalment plan carrying it): a purchase made for someone else and refunded later — the refund is income the
@@ -160,4 +154,4 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 - **Budget**: «Salvato» in the Per categoria aside fades after 4 s (`SAVED_LABEL_MS`) and comes back on the next save —
   a confirmation, not a state; the ceiling's fill colour and «Restano» still read the total INCLUDING the calendar (a
   ceiling exceeded only by a row dated the 28th is red today, and the verdict says «Lo superi il 28»); the phone's
-  switch is 20px and its 44px target is the label; `BudgetItemDialog` stays for create/edit (no inline editing); **the ceiling history starts with the first cron run after the deploy** (earlier months read against today's ceiling, «prima quello attuale»), a month's record is its LAST captured configuration; the crossing day comes from the EXPENSE DATES (a backdated row moves it), an annual budget has no crossing sentence; a budget with every threshold off and already exceeded shows only in Per categoria; `app/dashboard/cashflow/page.tsx` carries two pre-existing `react-hooks` findings.
+  switch is 20px and its 44px target is the label; `TettoEBudgetDialog` is the one place to create and edit (no inline editing); **the ceiling history starts with the first cron run after the deploy** (earlier months read against today's ceiling, «prima quello attuale»), a month's record is its LAST captured configuration; the crossing day comes from the EXPENSE DATES (a backdated row moves it), an annual budget has no crossing sentence; a budget with every threshold off and already exceeded shows only in Per categoria; `app/dashboard/cashflow/page.tsx` carries two pre-existing `react-hooks` findings.

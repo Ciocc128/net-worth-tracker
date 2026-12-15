@@ -106,8 +106,8 @@ import { liftedBlocks } from '@/lib/utils/verdictStrip';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
 import { BUDGET_SKELETON_CELLS } from '@/lib/constants/cashflowTabSkeletons';
 import { cn } from '@/lib/utils';
-import { BudgetItemDialog } from '@/components/cashflow/budget/BudgetItemDialog';
-import { BudgetImpostazioni, type BudgetSettingsValues } from '@/components/cashflow/budget/BudgetImpostazioni';
+import { TettoEBudgetDialog, type BudgetWindowIntent, type BudgetWindowValues } from '@/components/cashflow/budget/TettoEBudgetDialog';
+import { diffBudgetItems } from '@/lib/utils/budgetDraft';
 import { isTettoLiftedBlock, TettoTile } from '@/components/cashflow/budget/tiles/TettoTile';
 import { RischioTile } from '@/components/cashflow/budget/tiles/RischioTile';
 import { AvvisiTile } from '@/components/cashflow/budget/tiles/AvvisiTile';
@@ -172,14 +172,13 @@ export function BudgetTab({ categories, categoriesLoading, categoriesFailed, his
   const { ownerId } = useActiveAccount();
   const budget = useBudgetConfig({ userId, categories, disabled: isDemo });
 
-  // «Tetto e avvisi»: the modal of the ceiling's pencil, or of «Imposta il tetto» when there is none (R6).
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const settingsOpenerRef = useRef<HTMLElement | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<BudgetItem | null>(null);
-  // The control that opened the dialog: the dialog is mounted only while open, so Radix has
-  // nothing to return the focus to and it landed on `body` (measured 2026-09-14).
-  const openerRef = useRef<HTMLElement | null>(null);
+  // «Tetto e budget» (CF5): ONE window for the ceiling, the budgets, the income targets and the alerts,
+  // opened from the ceiling's pencil, «Imposta il tetto», «Aggiungi budget» and a row's pencil. The
+  // control that opened it gets the focus back (the window is mounted only while open, so Radix has
+  // nothing to return it to, measured 2026-09-14).
+  const [windowOpen, setWindowOpen] = useState(false);
+  const [windowIntent, setWindowIntent] = useState<BudgetWindowIntent | undefined>(undefined);
+  const windowOpenerRef = useRef<HTMLElement | null>(null);
 
   // «Salvato» is a confirmation and fades after a moment; the next save shows it again. The
   // dismissal is settled during render on the status it belongs to (AGENTS.md → Motion,
@@ -250,25 +249,20 @@ export function BudgetTab({ categories, categoriesLoading, categoriesFailed, his
   const tablet = useTabletComposition({ sections, order: budgetSections.map((section) => section.id) });
 
   // --- Handlers ---
-  const openCreate = useCallback(() => {
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setEditingItem(null);
-    setDialogOpen(true);
+  const openWindow = useCallback((intent?: BudgetWindowIntent) => {
+    windowOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setWindowIntent(intent);
+    setWindowOpen(true);
   }, []);
-  const openEdit = (item: BudgetItem) => {
-    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setEditingItem(item);
-    setDialogOpen(true);
-  };
-  const closeDialog = () => {
-    setDialogOpen(false);
-    const opener = openerRef.current;
-    openerRef.current = null;
-    // After the dialog has unmounted: a synchronous focus lands in the frame Radix is still tearing down.
-    if (opener?.isConnected) requestAnimationFrame(() => opener.focus());
+  const openCreate = useCallback(() => openWindow({ add: 'monthly' }), [openWindow]);
+  const openEdit = (item: BudgetItem) => openWindow({ focusItemId: item.id });
+  const openSettings = (event: React.MouseEvent<HTMLElement>) => {
+    windowOpenerRef.current = event.currentTarget;
+    setWindowIntent(undefined);
+    setWindowOpen(true);
   };
 
-  // The page header owns the desktop «Aggiungi budget»; the tab owns the dialog, so the two
+  // The page header owns the desktop «Aggiungi budget»; the tab owns the window, so the two
   // talk through a window event — the channel Tracciamento and Dividendi already use.
   useEffect(() => {
     const onAdd = () => openCreate();
@@ -276,11 +270,12 @@ export function BudgetTab({ categories, categoriesLoading, categoriesFailed, his
     return () => window.removeEventListener('cashflow:add-budget', onAdd);
   }, [openCreate]);
 
-  const openSettings = (event: React.MouseEvent<HTMLElement>) => {
-    settingsOpenerRef.current = event.currentTarget;
-    setSettingsOpen(true);
-  };
-  const saveSettings = (values: BudgetSettingsValues) => {
+  // «Salva» hands over only what moved: the rows new or changed, the rows removed, the ceiling and the
+  // alerts. Whatever the draft did not touch (type, subcategory and income budgets) is never rewritten.
+  const saveWindow = (values: BudgetWindowValues) => {
+    const { upserts, removedIds } = diffBudgetItems(budget.items, values.items);
+    removedIds.forEach((id) => budget.deleteItem(id));
+    upserts.forEach((item) => budget.upsertItem(item));
     if (values.overallMonthlyAmount !== budget.overallMonthlyAmount) budget.setOverall(values.overallMonthlyAmount);
     if (values.alertsEnabled !== budget.alertsEnabled) budget.setAlertsEnabled(values.alertsEnabled);
     if (values.alertThresholds.join() !== budget.alertThresholds.join()) budget.setAlertThresholds(values.alertThresholds);
@@ -423,8 +418,8 @@ export function BudgetTab({ categories, categoriesLoading, categoriesFailed, his
                   className="-my-1.5 h-11 w-11 desktop:h-8 desktop:w-8"
                   onClick={openSettings}
                   disabled={isDemo}
-                  aria-label="Modifica tetto e avvisi del budget"
-                  title="Tetto e avvisi"
+                  aria-label="Modifica tetto e budget"
+                  title="Tetto e budget"
                 >
                   <Pencil className="h-4 w-4" />
                 </Button>
@@ -540,30 +535,24 @@ export function BudgetTab({ categories, categoriesLoading, categoriesFailed, his
       </div>
       </div>
 
-      {settingsOpen && (
-        <BudgetImpostazioni
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          returnFocusTo={settingsOpenerRef}
-          saved={{ overallMonthlyAmount: budget.overallMonthlyAmount, alertsEnabled: budget.alertsEnabled, alertThresholds: budget.alertThresholds }}
-          items={budget.items}
-          isDemo={isDemo}
-          onSave={saveSettings}
-        />
-      )}
-
-      {dialogOpen && (
-        <BudgetItemDialog
-          open={dialogOpen}
-          onClose={closeDialog}
+      {windowOpen && (
+        <TettoEBudgetDialog
+          open={windowOpen}
+          onClose={() => setWindowOpen(false)}
+          returnFocusTo={windowOpenerRef}
           categories={categories}
           ownerId={ownerId ?? null}
           now={now}
           historyStartYear={historyStartYear}
-          existingItems={budget.items}
-          overallMonthlyAmount={budget.overallMonthlyAmount}
-          editingItem={editingItem}
-          onSubmit={budget.upsertItem}
+          saved={{
+            items: budget.items,
+            overallMonthlyAmount: budget.overallMonthlyAmount,
+            alertsEnabled: budget.alertsEnabled,
+            alertThresholds: budget.alertThresholds,
+          }}
+          isDemo={isDemo}
+          intent={windowIntent}
+          onSave={saveWindow}
         />
       )}
     </div>
