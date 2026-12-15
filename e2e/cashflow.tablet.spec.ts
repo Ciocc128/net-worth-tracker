@@ -2,7 +2,7 @@
  * Cashflow › Tracciamento composed for a tablet (2026-10-16; doc/guide/cashflow-tracciamento.md
  * § Composizione mobile): one spec, two projects — `tablet` (768×1024) and `tablet-landscape`
  * (1024×768) — branching on the width, on the base account as it is (five closed rows: Spese,
- * Entrate, Andamento del mese, Risparmio nel tempo, Movimenti; in landscape all five in the index
+ * Entrate, Andamento del mese, Movimenti; in landscape all five in the index
  * beside the verdict and THE tile). The tab's own add affordances are the point of the second half: the portrait «+» of the
  * pill at 768, the axis' «Aggiungi» in landscape — the only one there, a 44px target. And the second
  * sample page at 1440: twelve columns, as a page opened there.
@@ -32,7 +32,7 @@ import {
 
 const LEAD_ID = 'trk-periodo';
 /** The five rows, in DOM order (Andamento del mese belongs to a month, the period the page opens on). */
-const ROW_IDS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-risparmio', 'trk-movimenti'] as const;
+const ROW_IDS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-movimenti'] as const;
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 

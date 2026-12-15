@@ -46,7 +46,7 @@ const SCHEDULED_DECOY_ID = 'e2e-exp-ornitorinco-calendario';
 const SAVED_DECOY_NOTE = 'spesa ornitorinco salvata';
 const COUPON_ID = 'e2e-dvd-ornitorinco';
 
-const TRACKING_ROWS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-risparmio', 'trk-movimenti'] as const;
+const TRACKING_ROWS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-movimenti'] as const;
 const DIVIDEND_ROWS = ['dvd-affidabilita', 'dvd-rendimento', 'dvd-pagatori', 'dvd-per-anno', 'dvd-pagamenti'] as const;
 
 const trigger = (page: Page, id: string) => page.locator(`#${id}-trigger`);
@@ -224,7 +224,8 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(theTile.locator('[class~="max-desktop:hidden"]')).toHaveCount(0);
     for (const label of ['Entrate', 'Spese', 'Risparmio']) await expect(theTile.getByText(label, { exact: true }).first()).toBeVisible();
     await expect(theTile.getByText(/^\d+,\d%/).first()).toBeVisible();
-    await expect(theTile.getByText(/\d,\d\d×/).first()).toBeVisible();
+    // The coverage ratio («2,38×») left the tile with CF7 (D-CF12).
+    await expect(theTile.getByText(/\d,\d\d×/)).toHaveCount(0);
 
     // Title, verdict and cells all above the pill: the first screen ends at it.
     const pillTop = await page.locator('nav[data-nav="pill"]').evaluate((el) => el.getBoundingClientRect().top);

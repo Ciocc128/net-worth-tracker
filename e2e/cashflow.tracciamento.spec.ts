@@ -277,12 +277,9 @@ test('«Andamento del mese» sits beside THE tile for a month, remembers its com
     const tile = page.getByRole('region', { name: 'Andamento del mese' });
     await expect(tile).toBeVisible();
     const lead = page.locator('#trk-periodo');
-    const risparmio = page.getByRole('region', { name: 'Risparmio nel tempo' });
-    const [tileBox, leadBox, risparmioBox] = await Promise.all([tile.boundingBox(), lead.boundingBox(), risparmio.boundingBox()]);
-    // Beside THE tile, Risparmio a row of its own underneath, in the same seven columns (R5).
+    const [tileBox, leadBox] = await Promise.all([tile.boundingBox(), lead.boundingBox()]);
+    // Beside THE tile («Entrate, spese e risparmio», CF7), on the same two rows.
     expect(tileBox!.x).toBeGreaterThanOrEqual(leadBox!.x + leadBox!.width - 1);
-    expect(risparmioBox!.y).toBeGreaterThanOrEqual(tileBox!.y + tileBox!.height - 1);
-    expect(Math.abs(risparmioBox!.width - tileBox!.width)).toBeLessThanOrEqual(2);
     await expect(tile.getByRole('img', { name: /^Spesa cumulata di / })).toBeVisible();
 
     // The mean and last month are on; the pill remembers a touch across a reload.
@@ -304,11 +301,11 @@ test('«Andamento del mese» sits beside THE tile for a month, remembers its com
       await expect(pill.getByRole('radio', { name: lastMonth, exact: true })).toHaveAttribute('aria-checked', 'true');
     }
 
-    // A year has no such tile, and Risparmio is beside THE tile again.
+    // A year has no such tile, and THE tile takes the whole width.
     await pickYearByRange(page, now.getFullYear());
     await expect(page.getByRole('region', { name: 'Andamento del mese' })).toHaveCount(0);
-    const [leadAgain, risparmioAgain] = await Promise.all([lead.boundingBox(), page.getByRole('region', { name: 'Risparmio nel tempo' }).boundingBox()]);
-    expect(risparmioAgain!.x).toBeGreaterThanOrEqual(leadAgain!.x + leadAgain!.width - 1);
+    const leadAgain = await lead.boundingBox();
+    expect(leadAgain!.width).toBeGreaterThan(leadBox!.width * 1.5);
   } finally {
     await remove().catch(() => undefined);
   }
@@ -327,6 +324,38 @@ async function pickPreset(page: Page, label: string): Promise<void> {
   await page.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first().click();
   await page.getByRole('button', { name: label, exact: true }).filter({ visible: true }).first().click();
 }
+
+test('«Entrate, spese e risparmio» (CF7): twelve columns, two views remembered, a click on a month opens it', async ({ page }) => {
+  await page.goto('/dashboard/cashflow');
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 45_000 });
+  const tile = page.getByRole('region', { name: 'Entrate, spese e risparmio' });
+  await expect(tile).toBeVisible();
+
+  // ONE window for both views: the twelve months that end at the chosen one, each an axis button; the old tiles are gone.
+  await expect(page.getByRole('region', { name: 'Risparmio nel tempo' })).toHaveCount(0);
+  await expect(tile.getByRole('button', { name: /^Apri / })).toHaveCount(12);
+  await expect(tile).toContainText(/Ultimi 12 mesi · /);
+  // «Spese a fine mese» and «per ogni euro speso ne entrano…» left the tile (the estimate lives in the verdict and the strip).
+  await expect(tile).not.toContainText('Spese a fine mese');
+  await expect(tile).not.toContainText('per ogni euro speso');
+
+  // The pill sits in the head, the choice survives a reload (device memory).
+  const pill = tile.getByRole('radiogroup', { name: 'Vista del riquadro' });
+  await expect(pill.getByRole('radio', { name: 'Entrate e spese' })).toHaveAttribute('aria-checked', 'true');
+  await pill.getByRole('radio', { name: 'Risparmio' }).click();
+  await expect(tile).toContainText('In deficit');
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Entrate, spese e risparmio' }).getByRole('radio', { name: 'Risparmio' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('region', { name: 'Entrate, spese e risparmio' }).getByRole('radio', { name: 'Entrate e spese' }).click();
+
+  // A click on an earlier month opens it as the page's period; the window then ends there.
+  const earlier = page.getByRole('region', { name: 'Entrate, spese e risparmio' }).getByRole('button', { name: /^Apri / }).nth(9);
+  const name = (await earlier.getAttribute('aria-label')) as string;
+  await earlier.click();
+  await expect(page.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first()).toContainText(name.replace('Apri ', '').split(' ')[0], { ignoreCase: true });
+  await expect(page.getByRole('region', { name: 'Entrate, spese e risparmio' }).getByRole('button', { name: /^Apri / })).toHaveCount(12);
+});
 
 test('a row dated next year shows when the period moves there: the second window is read, and the write reached it', async ({ page }) => {
   // A note and an amount no seed carries; next year, so the row is outside this month's window.

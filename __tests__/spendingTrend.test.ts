@@ -178,7 +178,6 @@ describe('buildSpendingTrend — fixture A', () => {
     const answers = describeTrackingClosedAnswers({
       expenseRanking: { rows: [], total: 0, remainder: null },
       incomeRanking: { rows: [], total: 0, remainder: null },
-      savingsHistory: { months: [], ongoing: null, closedCount: 0, average: null, best: null, worst: null, deficitMonths: [], measuredCount: 0 },
       spendingTrend: reading,
     });
     const text = (answers['trk-andamento'] ?? []).map((s) => s.text).join(' ').replace(/[\u00a0\u202f]/g, ' ');

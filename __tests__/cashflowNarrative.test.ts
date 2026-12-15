@@ -21,7 +21,7 @@ vi.mock('firebase/firestore', () => ({
 
 import type { Period } from '@/lib/utils/period';
 import { narrativeToText, splitVerdict, type Narrative } from '@/lib/utils/narrative';
-import type { MonthFlow, PeriodCashflowTotals, SavingsHistory, ScheduledSlice } from '@/lib/utils/tracciamentoSummary';
+import { summarizeSavingsHistory, type MonthFlow, type PeriodCashflowTotals, type ScheduledSlice } from '@/lib/utils/tracciamentoSummary';
 import {
   TRACKING_CLOSED_ASIDES,
   TRACKING_REST_LABEL_CLOSING,
@@ -31,9 +31,8 @@ import {
   buildCashflowVerdict,
   describeCategoryShare,
   describeComparisonPhrase,
-  describeDeficitMonths,
-  describeFlowWindow,
-  describeMonthWindow,
+  describeFlowsReading,
+  describeFlowsWindow,
   describeMovements,
   describeScheduledHorizon,
   scheduledSentence,
@@ -41,8 +40,7 @@ import {
   describePeriodCashflow,
   describePeriodSubject,
   describePreviousPeriodLabel,
-  describeProjectionReference,
-  describeSavingsHistory,
+  describeSavingsViewReading,
   describeTrackingClosedAnswers,
   type CashflowVerdictInput,
 } from '@/lib/utils/cashflowNarrative';
@@ -150,9 +148,6 @@ describe('describeComparisonPhrase', () => {
     expect(describePreviousPeriodLabel({ kind: 'month', year: 2026, month: 7 }, NOW)).toBe('giugno');
     expect(describePreviousPeriodLabel({ kind: 'year', year: 2025 }, NOW)).toBe('2024');
     expect(describePreviousPeriodLabel({ kind: 'custom', from: NOW, to: NOW }, NOW)).toBeNull();
-    expect(describeProjectionReference(AUGUST)).toBe('A luglio');
-    expect(describeProjectionReference({ kind: 'month', year: 2026, month: 9 })).toBe('Ad agosto');
-    expect(describeProjectionReference({ kind: 'year', year: 2026 })).toBeNull();
   });
 });
 
@@ -425,7 +420,7 @@ describe('the phone cut of the verdict and the scope line', () => {
 
   it('should keep the closed rows in words', () => {
     expect(Object.values(TRACKING_CLOSED_ASIDES).every((aside) => !/\d/.test(aside))).toBe(true);
-    expect(TRACKING_CLOSED_ASIDES).toEqual({ spese: 'per categoria', entrate: 'per categoria', andamento: 'giorno per giorno', risparmio: 'mese per mese' });
+    expect(TRACKING_CLOSED_ASIDES).toEqual({ spese: 'per categoria', entrate: 'per categoria', andamento: 'giorno per giorno' });
   });
 });
 
@@ -493,94 +488,98 @@ describe('describeCategoryShare', () => {
   });
 });
 
-describe('describeSavingsHistory', () => {
-  const flow = (year: number, month: number, savingsRate: number | null): MonthFlow => ({
-    key: `${year}-${String(month).padStart(2, '0')}`,
-    year,
-    month,
-    label: 'x',
-    income: savingsRate === null ? 0 : 100,
-    expenses: 0,
-    net: 0,
-    savingsRate,
-    scheduled: false,
-  });
-  const history = (overrides: Partial<SavingsHistory>): SavingsHistory => ({
-    months: Array.from({ length: 12 }, (_, i) => flow(2026, i + 1, 30)),
-    ongoing: null,
-    closedCount: 12,
-    average: 30.7,
-    best: flow(2026, 4, 44.1),
-    worst: flow(2025, 12, 12.4),
-    deficitMonths: [],
-    measuredCount: 12,
-    ...overrides,
-  });
+/** Twelve months Sep 2025 → Aug 2026 (August running, the salary in and most spending to come), invented round figures. */
+function flowsWindow() {
+  const months: MonthFlow[] = [];
+  for (let i = 0; i < 12; i++) {
+    const year = i < 4 ? 2025 : 2026;
+    const month = ((8 + i) % 12) + 1;
+    let income = 3000;
+    let expenses = 2500;
+    if (year === 2026 && (month === 3 || month === 7)) expenses = 3500; // deficit: -500 on 3000
+    if (year === 2026 && month === 4) income = 3500; // best month: 1000 on 3500
+    if (year === 2026 && month === 8) expenses = 1000; // running
+    const net = income - expenses;
+    months.push({
+      key: `${year}-${String(month).padStart(2, '0')}`,
+      year,
+      month,
+      label: 'x',
+      income,
+      expenses,
+      net,
+      savingsRate: (net / income) * 100,
+      scheduled: false,
+    });
+  }
+  return months;
+}
 
-  it('should state the average, the best month and the worst', () => {
-    expect(plain(describeSavingsHistory(history({})))).toBe(
-      'In media il 31%; il mese migliore è stato aprile (44%), il peggiore dicembre (12%).',
+describe('describeFlowsReading and describeSavingsViewReading (CF7, D-CF12)', () => {
+  const months = flowsWindow();
+  const history = summarizeSavingsHistory(months, NOW);
+  const totals: PeriodCashflowTotals = { income: 3000, expenses: 1000, net: 2000, savingsRate: (2000 / 3000) * 100, coverageRatio: 3, transferCount: 0 };
+
+  it('should read a running month: what is left, the closed months before it, the months that overspent', () => {
+    // Closed months (11): income 8 × 3000 + 2 × 3000 + 3500 (April) = 33.500; expenses 8 × 2500 + 2 × 3500 = 27.000... worked
+    // by hand: the closed months are Sep–Dec 2025 + Jan–Jul 2026 = 11 months; March and July at 3500, the rest 2500
+    // → 9 × 2500 + 2 × 3500 = 29.500; income 10 × 3000 + 3500 = 33.500.
+    expect(plain(describeFlowsReading({ period: AUGUST, now: NOW, totals, history, hasCalendar: true }))).toBe(
+      'Ad agosto, con quello che è in calendario, restano 2.000 €. Negli 11 mesi chiusi prima sono entrati 33.500 € e usciti 29.500 €: le spese hanno superato le entrate in marzo e luglio.',
     );
   });
 
-  it('should print a negative worst month with its sign', () => {
-    expect(plain(describeSavingsHistory(history({ worst: flow(2025, 12, -8.2) })))).toContain('il peggiore dicembre (−8%)');
+  it('should read a closed month with the window that ENDS at it', () => {
+    // September–November 2025: three closed months of 3000 in and 2500 out → 9.000 in, 7.500 out, nothing overspent.
+    const november: Period = { kind: 'month', year: 2025, month: 11 };
+    const closedTotals = { ...totals, expenses: 2500, net: 500, savingsRate: (500 / 3000) * 100 };
+    expect(plain(describeFlowsReading({ period: november, now: NOW, totals: closedTotals, history: summarizeSavingsHistory(months.slice(0, 3), NOW), hasCalendar: false }))).toBe(
+      'A novembre sono rimasti 500 €. Nei 3 mesi fino a novembre sono entrati 9.000 € e usciti 7.500 €.',
+    );
+    // Spending beat income that month: «sono mancati».
+    expect(plain(describeFlowsReading({ period: november, now: NOW, totals: { ...closedTotals, expenses: 3200, net: -200 }, history: summarizeSavingsHistory(months.slice(0, 1), NOW), hasCalendar: false }))).toBe('A novembre sono mancati 200 €.');
   });
 
-  it('should say over how many closed months the average runs when the running month was left out', () => {
-    expect(plain(describeSavingsHistory(history({ ongoing: flow(2026, 8, 57), closedCount: 11, measuredCount: 11 })))).toBe(
-      'In media il 31% su 11 mesi chiusi; il mese migliore è stato aprile (44%), il peggiore dicembre (12%).',
+  it('should read a year in one sentence for the period and one for the months that overspent', () => {
+    const year: Period = { kind: 'year', year: 2026 };
+    const yearTotals = { ...totals, income: 37000, expenses: 32000, net: 5000, savingsRate: (5000 / 37000) * 100 };
+    expect(plain(describeFlowsReading({ period: year, now: NOW, totals: yearTotals, history, hasCalendar: true }))).toBe(
+      'Nel 2026, con quello che è in calendario, entrano 37.000 € ed escono 32.000 €: restano 5.000 €. Le spese hanno superato le entrate in marzo e luglio.',
+    );
+    expect(plain(describeFlowsReading({ period: year, now: NOW, totals: yearTotals, history, hasCalendar: false }))).toMatch(/^Nel 2026 sono entrati 37\.000 € e usciti 32\.000 €: sono rimasti 5\.000 €\./);
+  });
+
+  it('should stay silent on a period with nothing in it', () => {
+    expect(describeFlowsReading({ period: AUGUST, now: NOW, totals: { ...totals, income: 0, expenses: 0, net: 0, savingsRate: null }, history, hasCalendar: false })).toBeNull();
+  });
+
+  it('should compare the running month with the mean of the closed ones, and name the best and the worst', () => {
+    // Rates: eight months at 16,67% (500 on 3000), April 28,57% (1000 on 3500), March and July −16,67%.
+    // Mean of the 11 closed months = (8 × 16,667 + 28,571 − 2 × 16,667) / 11 = 128,571 / 11 = 11,69 → 12%.
+    expect(plain(describeSavingsViewReading({ period: AUGUST, now: NOW, totals, history, hasCalendar: true }))).toBe(
+      'Ad agosto metti da parte circa il 67%, sopra la tua media del 12% su 11 mesi chiusi; il mese migliore è stato aprile (29%), il peggiore marzo (−17%).',
     );
   });
 
-  it('should print a negative average without an article and skip the ranking when every month is equal', () => {
-    expect(plain(describeSavingsHistory(history({ average: -8.2, worst: flow(2025, 12, -20), best: flow(2026, 4, 2) })))).toBe(
-      'In media −8%; il mese migliore è stato aprile (2%), il peggiore dicembre (−20%).',
-    );
-    expect(plain(describeSavingsHistory(history({ average: 30, best: flow(2026, 7, 30), worst: flow(2026, 6, 30), measuredCount: 8 })))).toBe(
-      'In media il 30%, uguale in tutti gli 8 mesi con entrate.',
-    );
+  it('should read a year as its own rate with the best and the worst month', () => {
+    const year: Period = { kind: 'year', year: 2026 };
+    const yearTotals = { ...totals, savingsRate: 13.5 };
+    expect(plain(describeSavingsViewReading({ period: year, now: NOW, totals: yearTotals, history, hasCalendar: true }))).toMatch(/^Nel 2026 metti da parte circa il 14% delle entrate; il mese migliore è stato aprile \(29%\)/);
   });
 
-  it('should not rank a single measured month, and say so', () => {
-    expect(plain(describeSavingsHistory(history({ average: 40, best: flow(2026, 8, 40), worst: flow(2026, 8, 40), measuredCount: 1 })))).toBe(
-      'Un solo mese con entrate: agosto (40%).',
-    );
-    expect(describeSavingsHistory(history({ average: null, best: null, worst: null, measuredCount: 0 }))).toBeNull();
+  it('should name a month of the other year with its year', () => {
+    // Window ending November 2026 on a window that starts in December 2025.
+    const wide = months.map((m) => ({ ...m, savingsRate: m.month === 12 && m.year === 2025 ? 57 : m.savingsRate }));
+    const reading = plain(describeSavingsViewReading({ period: { kind: 'month', year: 2026, month: 8 }, now: NOW, totals, history: summarizeSavingsHistory(wide, NOW), hasCalendar: false }));
+    expect(reading).toContain('il mese migliore è stato dicembre 2025 (57%)');
   });
+});
 
-  it('should count the deficit months in the footer, naming up to three', () => {
-    // The fixture's twelve months end in December 2026; NOW is August 2026 → the window does not end today.
-    const ending = (month: number) => history({ months: Array.from({ length: 12 }, (_, i) => flow(month + i > 12 ? 2026 : 2025, ((month + i - 1) % 12) + 1, 30)) });
-    const current = ending(9); // Sep 2025 → Aug 2026
-    // The window ends today → the running month is not ranked: the footer counts the closed ones.
-    expect(plain(describeDeficitMonths({ ...current, ongoing: current.months[11], closedCount: 11, measuredCount: 11 }, NOW))).toBe(
-      'Nessun mese in deficit negli 11 chiusi.',
-    );
-    expect(plain(describeDeficitMonths(history({}), NOW))).toBe('Nessun mese in deficit nei 12 mesi fino a dicembre 2026.');
-    const past = history({ months: Array.from({ length: 12 }, (_, i) => flow(i < 4 ? 2024 : 2025, ((8 + i) % 12) + 1, 30)) });
-    expect(plain(describeDeficitMonths(past, NOW))).toBe('Nessun mese in deficit nei 12 mesi fino ad agosto 2025.');
-    expect(plain(describeDeficitMonths(history({ deficitMonths: [flow(2025, 12, -8)] }), NOW))).toBe('1 mese in deficit: dicembre.');
-    expect(plain(describeDeficitMonths(history({ deficitMonths: [flow(2025, 11, -1), flow(2025, 12, -8), flow(2026, 3, -2)] }), NOW))).toBe(
-      '3 mesi in deficit: novembre, dicembre e marzo.',
-    );
-    expect(
-      plain(describeDeficitMonths(history({ deficitMonths: [flow(2025, 10, -1), flow(2025, 11, -1), flow(2025, 12, -8), flow(2026, 3, -2)] }), NOW)),
-    ).toBe('4 mesi in deficit: ottobre, novembre, dicembre e un altro.');
-    expect(plain(describeDeficitMonths(history({ measuredCount: 9 }), NOW))).toBe('Nessun mese in deficit nei 9 con entrate.');
-    expect(plain(describeDeficitMonths(history({ measuredCount: 8 }), NOW))).toBe('Nessun mese in deficit negli 8 con entrate.');
-    expect(plain(describeDeficitMonths(history({ measuredCount: 11 }), NOW))).toBe('Nessun mese in deficit negli 11 con entrate.');
-    expect(plain(describeDeficitMonths(history({ measuredCount: 1 }), NOW))).toBe("Nessun deficit nell'unico mese con entrate.");
-    expect(describeDeficitMonths(history({ average: null, best: null, worst: null, measuredCount: 0 }), NOW)).toBeNull();
-  });
-
-  it('should name a window as "ultimi" only when it ends today, and the hero window likewise', () => {
-    const current = Array.from({ length: 12 }, (_, i) => flow(i < 4 ? 2025 : 2026, ((8 + i) % 12) + 1, 30));
-    expect(plain(describeMonthWindow(current, NOW))).toBe('ultimi 12 mesi');
-    expect(plain(describeMonthWindow(history({}).months, NOW))).toBe('gen 2026 – dic 2026');
-    expect(plain(describeFlowWindow(current.slice(-6), false, NOW))).toBe('Ultimi 6 mesi');
-    expect(plain(describeFlowWindow(current.slice(0, 6), false, NOW))).toBe('6 mesi fino a febbraio 2026');
-    expect(plain(describeFlowWindow(current, true, NOW))).toBe('Mese per mese');
+describe('describeFlowsWindow', () => {
+  const months = flowsWindow();
+  it('should say «Ultimi 12 mesi» behind a month and «Mese per mese» for the rest, with the bounds', () => {
+    expect(describeFlowsWindow(months, true)).toBe('Ultimi 12 mesi · Set 2025 – Ago 2026');
+    expect(describeFlowsWindow(months.slice(4), false)).toBe('Mese per mese · Gen–Ago 2026');
   });
 });
 
@@ -692,32 +691,10 @@ describe('describeTrackingClosedAnswers', () => {
   const answer = (narrative: Narrative | null | undefined) => (narrative ? narrative.map((s) => s.text).join(' ').replace(/ /g, ' ') : null);
   const row = (category: string, amount: number, percentage: number) => ({ category, categoryKey: category, amount, percentage });
   const ranking = (rows: ReturnType<typeof row>[]) => ({ rows, total: rows.reduce((sum, r) => sum + r.amount, 0), remainder: null });
-  const flow = (month: number, savingsRate: number | null): MonthFlow => ({
-    key: `2026-${String(month).padStart(2, '0')}`,
-    year: 2026,
-    month,
-    label: 'x',
-    income: savingsRate === null ? 0 : 100,
-    expenses: 0,
-    net: 0,
-    savingsRate,
-    scheduled: false,
-  });
-  const history = (overrides: Partial<SavingsHistory>): SavingsHistory => ({
-    months: [flow(6, 20), flow(7, 40)],
-    ongoing: null,
-    closedCount: 2,
-    average: 30,
-    best: flow(7, 40),
-    worst: flow(6, 20),
-    deficitMonths: [],
-    measuredCount: 2,
-    ...overrides,
-  });
   const EXPENSES = ranking([row('Casa', 1200, 40), row('Alimentari', 600, 20), row('Trasporti', 300, 10)]);
   const INCOME = ranking([row('Stipendio', 3000, 100)]);
   const input = (overrides: Partial<Parameters<typeof describeTrackingClosedAnswers>[0]> = {}) =>
-    describeTrackingClosedAnswers({ expenseRanking: EXPENSES, incomeRanking: INCOME, savingsHistory: history({}), ...overrides });
+    describeTrackingClosedAnswers({ expenseRanking: EXPENSES, incomeRanking: INCOME, ...overrides });
 
   it('should answer the categories with the first row and its share, as the row prints it', () => {
     const answers = input();
@@ -742,28 +719,6 @@ describe('describeTrackingClosedAnswers', () => {
       [TRACKING_SECTION_IDS.spese]: null,
       [TRACKING_SECTION_IDS.entrate]: null,
     });
-  });
-
-  it('should answer the savings history with its average and its article', () => {
-    expect(answer(input()[TRACKING_SECTION_IDS.risparmio])).toBe('in media il 30%');
-    // The elided article is a segment of its own, which the index binds to the figure («l'8%»).
-    expect(input({ savingsHistory: history({ average: 8.4 }) })[TRACKING_SECTION_IDS.risparmio]).toMatchObject([
-      { text: 'in media' },
-      { text: "l'" },
-      { text: '8%', mono: true },
-    ]);
-  });
-
-  it('should print a negative average with U+2212 in the loss colour, and a printed zero without sign', () => {
-    const negative = input({ savingsHistory: history({ average: -8.2 }) })[TRACKING_SECTION_IDS.risparmio];
-    expect(answer(negative)).toBe('in media −8%');
-    expect(negative?.[1]).toEqual({ text: '−8%', mono: true, sign: 'negative' });
-    expect(answer(input({ savingsHistory: history({ average: -0.3 }) })[TRACKING_SECTION_IDS.risparmio])).toBe('in media lo 0%');
-  });
-
-  it('should keep the scope without a mean: no measured month, or only one', () => {
-    expect(input({ savingsHistory: history({ average: null, best: null, worst: null, measuredCount: 0 }) })[TRACKING_SECTION_IDS.risparmio]).toBeNull();
-    expect(input({ savingsHistory: history({ average: 44, measuredCount: 1 }) })[TRACKING_SECTION_IDS.risparmio]).toBeNull();
   });
 
   it('should leave Movimenti its count (null): an inventory answers with how many rows it lists', () => {

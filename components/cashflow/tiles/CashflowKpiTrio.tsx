@@ -73,6 +73,11 @@ interface CashflowKpiTrioProps {
    * Default false: Tracciamento's verdict names no delta.
    */
   expensesDeltaLifted?: boolean;
+  /**
+   * The coverage ratio («· 2,38×») after the savings rate. Tracciamento drops it (D-CF12: «per ogni euro speso ne
+   * entrano…» is gone); Analisi keeps it.
+   */
+  showCoverage?: boolean;
   className?: string;
 }
 
@@ -83,7 +88,7 @@ interface CashflowKpiTrioProps {
  * read, through the tab's `FigureMemory`). The savings rate and
  * the coverage ratio sit together on purpose: same relationship, two units.
  */
-export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLabel, lifted = false, expensesDeltaLifted = false, className }: CashflowKpiTrioProps) {
+export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLabel, lifted = false, expensesDeltaLifted = false, showCoverage = true, className }: CashflowKpiTrioProps) {
   const { income, expenses, net, savingsRate, coverageRatio } = totals;
   const valueClass = cn(KPI_VALUE_CLASS, lifted && LIFTED_FIGURE_CLASS);
   return (
@@ -115,7 +120,7 @@ export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLa
           ) : (
             <span>—</span>
           )}
-          {coverageRatio !== null && (
+          {showCoverage && coverageRatio !== null && (
             <>
               {' '}
               · <span className="font-mono tabular-nums">{formatNumber(coverageRatio, 2)}×</span>

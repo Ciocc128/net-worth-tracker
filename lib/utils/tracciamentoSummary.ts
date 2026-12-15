@@ -19,6 +19,7 @@ import { type Period, periodToRange, MONTH_NAMES_SHORT } from '@/lib/utils/perio
 import { endOfMonthBound, getItalyDate, getItalyDateIso, getItalyMonth, getItalyMonthYear, getItalyYear, isItalyDayAfter, toDate } from '@/lib/utils/dateHelpers';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
+import { MONTH_NAMES } from '@/lib/constants/months';
 import { FIXED_EXPENSE_TYPES } from '@/lib/utils/spendingProjection';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 
@@ -36,7 +37,6 @@ export const TRACKING_SECTION_IDS = {
   spese: 'trk-spese',
   entrate: 'trk-entrate',
   andamento: 'trk-andamento',
-  risparmio: 'trk-risparmio',
   movimenti: 'trk-movimenti',
 } as const;
 
@@ -93,7 +93,7 @@ export function selectTracciamentoStrip({ totals }: { totals: PeriodCashflowTota
       opens: TRACKING_SECTION_IDS.spese,
       lifts,
     },
-    { label: 'Risparmio', value: totals.net, format: 'currency', decimals: 2, opens: TRACKING_SECTION_IDS.risparmio, lifts },
+    { label: 'Risparmio', value: totals.net, format: 'currency', decimals: 2, opens: TRACKING_SECTION_IDS.periodo, lifts },
   ];
 }
 
@@ -413,17 +413,26 @@ export interface FlowWindow {
   count: number;
 }
 
+/** Months the window of the flows tile shows behind a month, and the ceiling of a custom range's. */
+export const FLOW_WINDOW_MONTHS = 12;
+const CUSTOM_WINDOW_MAX_MONTHS = 36;
+
 /**
- * The window of the income-vs-spending chart: the trailing months for a month or a custom
- * range, ALL TWELVE months for a year — the chart of a period must draw the period, and a
- * year is January → December whether or not it has finished. The months still ahead carry
- * only what is materialised (recurring rows, instalments) and are drawn as scheduled.
+ * The window of «Entrate, spese e risparmio» (D-CF12): the twelve months that END at the chosen month (a closed
+ * month too: November → Dec 2025–Nov 2026), ALL TWELVE of a year (January → December whether or not it has
+ * finished; the months ahead carry only what is materialised and are drawn as scheduled), January → the month of
+ * a year to date, and a custom range's own months alone. One window serves the bars of both views.
  */
-export function resolveFlowWindow(period: Period, now: Date, trailing = 6): FlowWindow {
+export function resolveFlowWindow(period: Period, now: Date, trailing = FLOW_WINDOW_MONTHS): FlowWindow {
   if (period.kind === 'year') return { endYear: period.year, endMonth: 12, count: 12 };
   // January → the period's last month; a ytd window has no month ahead of today to mark.
   if (period.kind === 'ytd') return { endYear: period.year, endMonth: period.throughMonth, count: period.throughMonth };
   const anchor = resolveAnchorMonth(period, now);
+  if (period.kind === 'custom') {
+    const from = { year: getItalyYear(period.from), month: getItalyMonth(period.from) };
+    const months = (anchor.year - from.year) * 12 + (anchor.month - from.month) + 1;
+    return { endYear: anchor.year, endMonth: anchor.month, count: Math.min(Math.max(months, 1), CUSTOM_WINDOW_MAX_MONTHS) };
+  }
   return { endYear: anchor.year, endMonth: anchor.month, count: trailing };
 }
 
@@ -531,7 +540,8 @@ export interface SavingsHistory {
 export function summarizeSavingsHistory(months: MonthFlow[], now: Date): SavingsHistory {
   const today = getItalyMonthYear(now);
   const ongoing = months.find((m) => m.year === today.year && m.month === today.month) ?? null;
-  const closed = months.filter((m) => m !== ongoing);
+  // A month that has not started is no history either: a year's window runs to December.
+  const closed = months.filter((m) => m !== ongoing && !m.scheduled);
   const measured = closed.filter((m) => m.savingsRate !== null);
   if (measured.length === 0) {
     return { months, ongoing, closedCount: closed.length, average: null, best: null, worst: null, deficitMonths: [], measuredCount: 0 };
@@ -550,6 +560,70 @@ export function summarizeSavingsHistory(months: MonthFlow[], now: Date): Savings
     deficitMonths: measured.filter((m) => rate(m) < 0),
     measuredCount: measured.length,
   };
+}
+
+// ─── The savings view's three cells (CF7, D-CF12) ─────────────────────────────
+
+export interface SavingsCell {
+  label: string;
+  /** Percent; null when the cell is a count or a name (the deficit cell). */
+  rate: number | null;
+  /** The rate still holds calendar: printed «~58%». */
+  approximate?: boolean;
+  /** The words under the figure: a month's name, «mesi chiusi», «aprile», the deficit months. */
+  caption: string;
+  /** The deficit cell prints a count in `value` instead of a rate. */
+  value?: string;
+}
+
+/** «marzo, luglio e agosto» — up to three names, the rest «un altro» / «altri N». */
+export function listMonthNames(months: MonthFlow[]): string {
+  const names = months.slice(0, 3).map((m) => MONTH_NAMES[m.month - 1].toLowerCase());
+  const hidden = months.length - names.length;
+  if (hidden > 0) names.push(hidden === 1 ? 'un altro' : `altri ${hidden}`);
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+}
+
+/**
+ * The three figures of the Risparmio view. A month: the month's rate (against the month before when it has one),
+ * the mean of the CLOSED months of the window (a figure only: no line on the chart), the months in deficit with
+ * their names. A year, a year to date or a range: the period's own rate, the best month, the deficit months.
+ * `approximate` marks a rate that holds calendar. The running month never enters the mean, the best or the worst
+ * (`summarizeSavingsHistory`).
+ */
+export function selectSavingsCells({ period, totals, history, hasCalendar }: { period: Period; totals: PeriodCashflowTotals; history: SavingsHistory; hasCalendar: boolean }): SavingsCell[] {
+  const cells: SavingsCell[] = [];
+  const deficit: SavingsCell = {
+    label: 'In deficit',
+    rate: null,
+    value: String(history.deficitMonths.length),
+    caption: history.deficitMonths.length > 0 ? listMonthNames(history.deficitMonths) : 'nessun mese',
+  };
+  if (period.kind === 'month') {
+    const index = history.months.findIndex((m) => m.year === period.year && m.month === period.month);
+    const previous = index > 0 ? history.months[index - 1] : null;
+    cells.push({
+      label: MONTH_NAMES[period.month - 1],
+      rate: totals.savingsRate,
+      approximate: hasCalendar && totals.savingsRate !== null,
+      caption: previous && previous.savingsRate !== null ? `${MONTH_NAMES[previous.month - 1].toLowerCase()} ${Math.round(previous.savingsRate)}%` : '',
+    });
+    cells.push({
+      label: `Media ${history.measuredCount} ${history.measuredCount === 1 ? 'mese' : 'mesi'}`,
+      rate: history.average,
+      caption: 'mesi chiusi',
+    });
+    cells.push(deficit);
+    return cells;
+  }
+  cells.push({ label: period.kind === 'year' ? String(period.year) : period.kind === 'ytd' ? 'Da inizio anno' : 'Periodo', rate: totals.savingsRate, approximate: hasCalendar && totals.savingsRate !== null, caption: '' });
+  cells.push({
+    label: 'Mese migliore',
+    rate: history.best?.savingsRate ?? null,
+    caption: history.best ? MONTH_NAMES[history.best.month - 1].toLowerCase() : '',
+  });
+  cells.push(deficit);
+  return cells;
 }
 
 // ─── Category ranking ─────────────────────────────────────────────────────────
