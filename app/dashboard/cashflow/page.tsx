@@ -51,7 +51,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { useFreshness } from '@/lib/hooks/useFreshness';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { dividendStatsQueryKey, useDividendRegistry } from '@/lib/hooks/useDividendStats';
-import { listExpenseYears, trackingWindow } from '@/lib/utils/expenseWindows';
+import { trackingWindow } from '@/lib/utils/expenseWindows';
 import { type Period, currentMonthPeriod } from '@/lib/utils/period';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -122,7 +122,6 @@ export default function CashflowPage() {
   const expensesQuery = useExpensesInRange(ownerId, trackingExpensesWindow);
   // What a window cannot say about the rest of the collection: the years the pickers offer.
   const { data: expenseBounds } = useExpenseBounds(ownerId);
-  const availableYears = useMemo(() => listExpenseYears(expenseBounds), [expenseBounds]);
   const categoriesQuery = useExpenseCategories(ownerId);
   const assetsQuery = useAssets(ownerId);
   const settingsQuery = useSettings(ownerId);
@@ -404,7 +403,7 @@ export default function CashflowPage() {
             windowExpenses={trackingExpenses}
             period={trackingPeriod}
             onPeriodChange={setTrackingPeriod}
-            availableYears={availableYears}
+            bounds={expenseBounds}
             categories={categories}
             initialOwnerId={ownerParam}
             loading={loading}
@@ -474,7 +473,7 @@ export default function CashflowPage() {
             <ExpenseSplitTab
               fallback={<SplitTabSkeleton />}
               familyMembers={familyMembers}
-              availableYears={availableYears}
+              bounds={expenseBounds}
               active={effectiveTab === 'split'}
             />
           </TabsContent>

@@ -220,8 +220,8 @@ interface ExpenseTrackingTabProps {
   /** The page's axis, owned by the page because the window it reads follows it. */
   period: Period;
   onPeriodChange: (period: Period) => void;
-  /** The years the pickers offer, from the account's oldest and newest row (`listExpenseYears`). */
-  availableYears: number[];
+  /** The oldest and newest row of the account: the pickers' month grid is on between them (`pickerMonthRange`). */
+  bounds: { oldest: Date; newest: Date } | null | undefined;
   categories: ExpenseCategory[];
   /** The period's window or the categories are being read for the first time. */
   loading: boolean;
@@ -361,7 +361,7 @@ export function ExpenseTrackingTab({
   windowExpenses,
   period,
   onPeriodChange,
-  availableYears,
+  bounds,
   categories,
   loading,
   loadFailed,
@@ -977,7 +977,7 @@ export function ExpenseTrackingTab({
   // a tablet in landscape, a touch target (2026-10-16).
   const axis = (
     <div className="flex flex-wrap items-center justify-center gap-2 tablet:justify-start">
-      <PeriodPicker value={period} onChange={handlePeriodChange} availableYears={availableYears} className="shrink-0 max-w-[190px]" />
+      <PeriodPicker value={period} onChange={handlePeriodChange} bounds={bounds} className="shrink-0 max-w-[190px]" />
       <Button
         size="sm"
         onClick={handleAddExpense}
@@ -1008,7 +1008,7 @@ export function ExpenseTrackingTab({
         />
       </div>
       <div className="desktop:block hidden">
-        <PeriodPicker value={period} onChange={handlePeriodChange} availableYears={availableYears} className="shrink-0" />
+        <PeriodPicker value={period} onChange={handlePeriodChange} bounds={bounds} className="shrink-0" />
       </div>
     </div>
   );
@@ -1113,7 +1113,7 @@ export function ExpenseTrackingTab({
     <MobileFiltersDrawer
       period={period}
       onPeriodChange={handlePeriodChange}
-      availableYears={availableYears}
+      bounds={bounds}
       searchQuery={searchQuery}
       onSearchChange={handleSearchChange}
       categoryMultiSelectOptions={categoryMultiSelectOptions}

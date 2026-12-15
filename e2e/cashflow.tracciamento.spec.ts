@@ -24,7 +24,7 @@
  *    lib/utils/expenseWindows.ts). A row saved with a date in NEXT year is outside this month's
  *    window: it shows when the period moves there — after that year was already opened once, so
  *    its window was in the cache and only the write's invalidation (`expenses.all`, the prefix of
- *    every window) can have brought the row into it. The picker's «Anni» then offers the year,
+ *    every window) can have brought the row into it. The picker's month grid then reaches the year (‹ ›),
  *    which it reads off the collection's bounds. Seen red both ways: with `range` keyed outside
  *    the prefix the row never appears in the cached year; with the page reading this month's
  *    window whatever the period, the year is empty.
@@ -370,7 +370,10 @@ test('a row dated next year shows when the period moves there: the second window
 
     // The year is now one the picker offers (the collection's newest row moved), and its window —
     // cached before the write — holds the row.
-    await pickPreset(page, String(nextYear));
+    // The grid opens on this year: ›, then «Tutto il {anno}».
+    await page.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: 'Anno successivo' }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: `Tutto il ${nextYear}`, exact: true }).filter({ visible: true }).first().click();
     await expect(page.getByRole('combobox', { name: `Periodo selezionato: ${nextYear}` }).filter({ visible: true }).first()).toBeVisible();
     await movimenti.getByRole('tab', { name: 'Tabella' }).click();
     await expect(decoyRows).toHaveCount(1);

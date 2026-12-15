@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import { type DateRange } from 'react-day-picker';
-import { format, startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, isSameDay, isSameMonth } from 'date-fns';
+import { format, startOfMonth, endOfMonth, startOfYear, endOfYear, isSameDay, isSameMonth } from 'date-fns';
 import { type Locale, it } from 'date-fns/locale';
+import { getItalyMonth, getItalyYear } from '@/lib/utils/dateHelpers';
 import {
   type Period,
   periodToRange,
@@ -13,6 +14,10 @@ import {
   isCurrentYear,
   isCurrentYtd,
   parseDateInput,
+  pickerMonthRange,
+  pickerYears,
+  isPickerMonthEnabled,
+  type PickerMonthRange,
 } from '@/lib/utils/period';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -20,7 +25,8 @@ import {
 export interface UsePeriodPickerOptions {
   value: Period;
   onChange: (period: Period) => void;
-  availableYears?: number[];
+  /** The oldest and newest row (`useExpenseBounds`): the grid's months are on between them. */
+  bounds?: { oldest: Date; newest: Date } | null;
 }
 
 export interface UsePeriodPickerReturn {
@@ -35,8 +41,13 @@ export interface UsePeriodPickerReturn {
   label: string;
   isCustom: boolean;
   rangeLabel: string;
-  last3Years: number[];
-  recentMonths: { year: number; month: number }[];
+  /** The year the month grid shows, and its arrows (`null` = no more years that way). */
+  gridYear: number;
+  prevGridYear: number | null;
+  nextGridYear: number | null;
+  setGridYear: (year: number) => void;
+  isMonthEnabled: (month: number) => boolean;
+  monthRange: PickerMonthRange;
   // State predicate helpers (for active highlighting in preset list)
   isCurrentMonthActive: boolean;
   isPrevMonthActive: boolean;
@@ -76,7 +87,7 @@ function buildRangeLabel(range: { from?: Date; to?: Date } | undefined, locale: 
 export function usePeriodPicker({
   value,
   onChange,
-  availableYears = [],
+  bounds,
 }: UsePeriodPickerOptions): UsePeriodPickerReturn {
   const [open, setOpenState] = React.useState(false);
 
@@ -86,6 +97,19 @@ export function usePeriodPicker({
   });
 
   const [calendarMonth, setCalendarMonth] = React.useState<Date>(() => periodToRange(value).from);
+
+  // The month grid's year follows the period when the picker opens (like the calendar) and is the
+  // user's own afterwards: ‹ › move it without choosing anything.
+  const [gridYear, setGridYearState] = React.useState<number>(() => periodToRange(value).from.getFullYear());
+  const monthRange = React.useMemo(
+    () => pickerMonthRange(bounds, { year: getItalyYear(), month: getItalyMonth() }),
+    [bounds],
+  );
+  const years = React.useMemo(() => pickerYears(monthRange), [monthRange]);
+  // A year outside the offered ones (a custom range typed far away) is clamped, never shown empty.
+  const shownYear = Math.min(Math.max(gridYear, years[0]), years[years.length - 1]);
+  const prevGridYear = shownYear > years[0] ? shownYear - 1 : null;
+  const nextGridYear = shownYear < years[years.length - 1] ? shownYear + 1 : null;
 
   // What the user typed, stored WITH the range it was typed against: while the range is the
   // same the raw text stays (a half-typed date must not be reformatted under the cursor); as
@@ -108,6 +132,7 @@ export function usePeriodPicker({
       const r = periodToRange(value);
       setCalendarRange({ from: r.from, to: r.to });
       setCalendarMonth(r.from);
+      setGridYearState(r.from.getFullYear());
     }
     setOpenState(next);
   };
@@ -156,25 +181,6 @@ export function usePeriodPicker({
     if (parsed) setCalendarRange(prev => ({ from: prev?.from, to: parsed }));
   };
 
-  const last3Years = React.useMemo(
-    () => [...availableYears].sort((a, b) => b - a).slice(0, 3),
-    [availableYears],
-  );
-
-  // The "Mesi" preset list skips the current and previous month — those already have
-  // dedicated "Questo mese" / "Mese precedente" shortcuts — and lists the 6 months
-  // before them, so older months (incl. January) stay reachable.
-  // Computed once at hook initialisation — `new Date()` is stable enough for the
-  // lifetime of the picker session (opened/closed within the same page view).
-  const RECENT_MONTHS_OFFSET = 2;
-  const RECENT_MONTHS_COUNT = 6;
-  const [recentMonths] = React.useState(() =>
-    Array.from({ length: RECENT_MONTHS_COUNT }, (_, i) => {
-      const d = subMonths(new Date(), i + RECENT_MONTHS_OFFSET);
-      return { year: d.getFullYear(), month: d.getMonth() + 1 };
-    })
-  );
-
   const label = periodLabel(value);
 
   const rangeLabel = buildRangeLabel(calendarRange, it);
@@ -191,8 +197,12 @@ export function usePeriodPicker({
     label,
     isCustom: value.kind === 'custom',
     rangeLabel,
-    last3Years,
-    recentMonths,
+    gridYear: shownYear,
+    prevGridYear,
+    nextGridYear,
+    setGridYear: setGridYearState,
+    isMonthEnabled: (month: number) => isPickerMonthEnabled(shownYear, month, monthRange),
+    monthRange,
     isCurrentMonthActive: isCurrentMonth(value),
     isPrevMonthActive: isPrevMonth(value),
     isCurrentYearActive: isCurrentYear(value),

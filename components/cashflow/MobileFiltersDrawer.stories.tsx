@@ -63,7 +63,7 @@ const meta = {
   args: {
     period: { kind: 'month', year: 2026, month: 5 },
     onPeriodChange: fn(),
-    availableYears: [2024, 2025, 2026],
+    bounds: { oldest: new Date(2024, 2, 5), newest: new Date(2026, 10, 20) },
     searchQuery: '',
     onSearchChange: fn(),
     categoryMultiSelectOptions: CATEGORY_OPTIONS,

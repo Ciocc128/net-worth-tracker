@@ -7,6 +7,9 @@ import {
   isPrevMonth,
   isCurrentYear,
   parseDateInput,
+  pickerMonthRange,
+  isPickerMonthEnabled,
+  pickerYears,
   type Period,
 } from '@/lib/utils/period';
 import { getItalyYear, getItalyMonth } from '@/lib/utils/dateHelpers';
@@ -266,5 +269,52 @@ describe('parseDateInput', () => {
 
   it('returns null for non-numeric input', () => {
     expect(parseDateInput('aa/bb/cccc')).toBeNull();
+  });
+});
+
+// ─── The month grid (CF3, doc/cashflow-revisione/README.md § 5.10, § 10.5) ────
+
+describe('pickerMonthRange — which months of the grid are on', () => {
+  // Rows from March 2024 to January 2027, today 10 November 2026 (invented, round).
+  const bounds = { oldest: new Date(2024, 2, 5, 12), newest: new Date(2027, 0, 20, 12) };
+  const range = pickerMonthRange(bounds, { year: 2026, month: 11 });
+
+  it('2024 is on from March', () => {
+    expect(isPickerMonthEnabled(2024, 2, range)).toBe(false);
+    expect(isPickerMonthEnabled(2024, 3, range)).toBe(true);
+    expect(isPickerMonthEnabled(2024, 12, range)).toBe(true);
+  });
+
+  it('2026 is on from January to December', () => {
+    for (let m = 1; m <= 12; m++) expect(isPickerMonthEnabled(2026, m, range)).toBe(true);
+  });
+
+  it('January 2027 (a scheduled row) is on, February 2027 is off', () => {
+    expect(isPickerMonthEnabled(2027, 1, range)).toBe(true);
+    expect(isPickerMonthEnabled(2027, 2, range)).toBe(false);
+  });
+
+  it('offers every year of the range, oldest first', () => {
+    expect(pickerYears(range)).toEqual([2024, 2025, 2026, 2027]);
+  });
+
+  it('with the newest row in the past, today\'s month still opens', () => {
+    const r = pickerMonthRange({ oldest: new Date(2026, 0, 3, 12), newest: new Date(2026, 5, 3, 12) }, { year: 2026, month: 11 });
+    expect(isPickerMonthEnabled(2026, 11, r)).toBe(true);
+    expect(isPickerMonthEnabled(2026, 12, r)).toBe(false);
+    expect(isPickerMonthEnabled(2025, 12, r)).toBe(false);
+  });
+
+  it('with no row only today\'s month is on', () => {
+    const r = pickerMonthRange(null, { year: 2026, month: 11 });
+    expect(isPickerMonthEnabled(2026, 11, r)).toBe(true);
+    expect(isPickerMonthEnabled(2026, 10, r)).toBe(false);
+    expect(pickerYears(r)).toEqual([2026]);
+  });
+
+  it('a first row later than today (only scheduled rows) still keeps today on', () => {
+    const r = pickerMonthRange({ oldest: new Date(2027, 1, 1, 12), newest: new Date(2027, 3, 1, 12) }, { year: 2026, month: 11 });
+    expect(isPickerMonthEnabled(2026, 11, r)).toBe(true);
+    expect(isPickerMonthEnabled(2027, 2, r)).toBe(true);
   });
 });

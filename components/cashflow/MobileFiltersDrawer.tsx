@@ -30,7 +30,7 @@ export interface MobileFiltersDrawerProps {
   // Period — shown inline, outside the drawer
   period: Period;
   onPeriodChange: (period: Period) => void;
-  availableYears: number[];
+  bounds: { oldest: Date; newest: Date } | null | undefined;
 
   // Search — shown inside the drawer (first section)
   searchQuery: string;
@@ -97,7 +97,7 @@ export interface MobileFiltersDrawerProps {
 export function MobileFiltersDrawer({
   period,
   onPeriodChange,
-  availableYears,
+  bounds,
   searchQuery,
   onSearchChange,
   categoryMultiSelectOptions,
@@ -133,7 +133,7 @@ export function MobileFiltersDrawer({
       <PeriodPicker
         value={period}
         onChange={onPeriodChange}
-        availableYears={availableYears}
+        bounds={bounds}
         className="min-w-0 shrink max-w-[170px]"
         ariaLabelPrefix="Periodo dei movimenti"
       />

@@ -28,7 +28,7 @@ async function openDivisione(page: Page): Promise<void> {
   // Never `networkidle`: Firestore keeps its sockets open for the life of the page.
   await expect(page.getByRole('heading', { name: 'In comune' })).toBeVisible({ timeout: 45_000 });
   await page.getByRole('combobox', { name: /Periodo selezionato/ }).click();
-  await page.getByRole('button', { name: "Quest'anno", exact: true }).click();
+  await page.getByRole('button', { name: /^Tutto il \d{4}$/ }).click();
   await expect(page.getByRole('heading', { name: 'In comune' })).toBeVisible();
 }
 
