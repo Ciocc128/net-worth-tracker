@@ -94,8 +94,8 @@ import type { FamilyMember } from '@/types/assets';
 
 interface ExpenseSplitTabProps {
   familyMembers: FamilyMember[];
-  /** The years the picker offers, from the account's oldest and newest row (`listExpenseYears`). */
-  availableYears: number[];
+  /** The oldest and newest row of the account: the picker's month grid is on between them (`pickerMonthRange`). */
+  bounds: { oldest: Date; newest: Date } | null | undefined;
   /** The tab is the one on screen: `PageRest` remounts on activation so its `role="alert"` speaks for it. */
   active: boolean;
 }
@@ -118,7 +118,7 @@ function PoolRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ExpenseSplitTab({ familyMembers, availableYears, active }: ExpenseSplitTabProps) {
+export function ExpenseSplitTab({ familyMembers, bounds, active }: ExpenseSplitTabProps) {
   const { ownerId } = useActiveAccount();
   const [period, setPeriod] = useState<Period>(() => currentMonthPeriod());
   // ONE `now` per mount, like every other tab: a page whose clock moves under it would move its
@@ -198,7 +198,7 @@ export function ExpenseSplitTab({ familyMembers, availableYears, active }: Expen
   // strip under it); from `tablet:` it sits at the start, as there.
   const axis = (
     <div className="flex justify-center tablet:justify-start">
-      <PeriodPicker value={period} onChange={setPeriod} availableYears={availableYears} className="max-w-[190px] shrink-0" />
+      <PeriodPicker value={period} onChange={setPeriod} bounds={bounds} className="max-w-[190px] shrink-0" />
     </div>
   );
 
@@ -218,7 +218,7 @@ export function ExpenseSplitTab({ familyMembers, availableYears, active }: Expen
         />
       </div>
       <div className="hidden desktop:block">
-        <PeriodPicker value={period} onChange={setPeriod} availableYears={availableYears} className="shrink-0" />
+        <PeriodPicker value={period} onChange={setPeriod} bounds={bounds} className="shrink-0" />
       </div>
     </div>
   );

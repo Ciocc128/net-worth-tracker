@@ -99,6 +99,49 @@ export function isCurrentYtd(p: Period): boolean {
   return p.year === getItalyYear() && p.throughMonth === getItalyMonth();
 }
 
+// ─── The month grid (CF3, doc/cashflow-revisione/README.md § 5.10) ────────────
+
+/** A calendar month, 1-based like `Period`. */
+export interface YearMonth { year: number; month: number }
+
+/** The months the picker's grid switches on: `first` to `last`, both included. */
+export interface PickerMonthRange { first: YearMonth; last: YearMonth }
+
+/**
+ * The span of months the grid offers (D-CF2, D-CF22): from the month of the oldest row to the month of
+ * the newest row — a row scheduled in the future counts, so a month with something in the calendar
+ * opens — or to today's month when that is later. With no row at all only today's month is on.
+ * The dates are read in the browser's calendar, the one `listExpenseYears` and the period slice use.
+ */
+export function pickerMonthRange(
+  bounds: { oldest: Date; newest: Date } | null | undefined,
+  today: YearMonth,
+): PickerMonthRange {
+  if (!bounds) return { first: today, last: today };
+  const first: YearMonth = { year: bounds.oldest.getFullYear(), month: bounds.oldest.getMonth() + 1 };
+  const newest: YearMonth = { year: bounds.newest.getFullYear(), month: bounds.newest.getMonth() + 1 };
+  const earliest = compareYearMonth(first, today) <= 0 ? first : today;
+  const last = compareYearMonth(newest, today) >= 0 ? newest : today;
+  return { first: earliest, last };
+}
+
+function compareYearMonth(a: YearMonth, b: YearMonth): number {
+  return a.year * 12 + a.month - (b.year * 12 + b.month);
+}
+
+/** Is this month of the grid on (inside the range)? */
+export function isPickerMonthEnabled(year: number, month: number, range: PickerMonthRange): boolean {
+  const ym = { year, month };
+  return compareYearMonth(ym, range.first) >= 0 && compareYearMonth(ym, range.last) <= 0;
+}
+
+/** The years the grid's arrows walk through, oldest first: every year of the range. */
+export function pickerYears(range: PickerMonthRange): number[] {
+  const years: number[] = [];
+  for (let y = range.first.year; y <= range.last.year; y++) years.push(y);
+  return years;
+}
+
 const DATE_RE = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 
 /** Parse a DD/MM/YYYY string into a Date, or null if invalid. */

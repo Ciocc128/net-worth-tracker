@@ -32,7 +32,8 @@ import { Chip } from '@/components/ui/chip';
 interface PeriodPickerProps {
   readonly value: Period;
   readonly onChange: (period: Period) => void;
-  readonly availableYears?: number[];
+  /** The oldest and newest row of the account (`useExpenseBounds`): the grid's months are on between them. */
+  readonly bounds?: { oldest: Date; newest: Date } | null;
   readonly className?: string;
   /**
    * The accessible name's prefix («Periodo selezionato» by default). A page that mounts a SECOND
@@ -44,21 +45,22 @@ interface PeriodPickerProps {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function PeriodPicker({ value, onChange, availableYears = [], className, ariaLabelPrefix = 'Periodo selezionato' }: PeriodPickerProps) {
+export function PeriodPicker({ value, onChange, bounds, className, ariaLabelPrefix = 'Periodo selezionato' }: PeriodPickerProps) {
   const isMobile = useMediaQuery('(max-width: 639px)');
   // Stable reference: preset labels are relative to «today» and don't change mid-session.
   const now = React.useMemo(() => new Date(), []);
+  const [customOpen, setCustomOpen] = React.useState(false);
 
   const {
     open, setOpen,
     calendarRange, calendarMonth, setCalendarMonth,
     fromText, toText,
     canApply, label, isCustom, rangeLabel,
-    last3Years, recentMonths,
-    isCurrentMonthActive, isPrevMonthActive, isCurrentYearActive, isCurrentYtdActive,
+    gridYear, prevGridYear, nextGridYear, setGridYear, isMonthEnabled,
+    isCurrentMonthActive, isPrevMonthActive, isCurrentYtdActive,
     handlePreset, handleRangeSelect, handleApply,
     handleFromTextChange, handleToTextChange,
-  } = usePeriodPicker({ value, onChange, availableYears });
+  } = usePeriodPicker({ value, onChange, bounds });
 
   // ── Shared: trigger button ─────────────────────────────────────────────────
 
@@ -85,6 +87,78 @@ export function PeriodPicker({ value, onChange, availableYears = [], className, 
     </Button>
   );
 
+  // ── Shared: the month grid (CF3, D-CF2) ─────────────────────────────────────
+  // One year with ‹ ›, its twelve months, then «Tutto il {anno}». A month is on between the first
+  // and the last month with a row (or today's month, if later): a month with something scheduled
+  // opens, the rest is greyed. The period's month is highlighted; the arrows only move the grid.
+
+  const monthGrid = (layout: 'desktop' | 'mobile') => {
+    const isMobileLayout = layout === 'mobile';
+    const yearActive = value.kind === 'year' && value.year === gridYear;
+    return (
+      <div className="flex flex-col gap-2" data-testid="period-month-grid">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            aria-label="Anno precedente"
+            disabled={prevGridYear === null}
+            onClick={() => prevGridYear !== null && setGridYear(prevGridYear)}
+            className={cn(buttonVariants({ variant: 'outline' }), 'bg-transparent p-0 opacity-50 hover:opacity-100 disabled:opacity-30', isMobileLayout ? 'h-11 w-11' : 'h-7 w-7')}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="text-sm font-medium tabular-nums" aria-live="polite">{gridYear}</span>
+          <button
+            type="button"
+            aria-label="Anno successivo"
+            disabled={nextGridYear === null}
+            onClick={() => nextGridYear !== null && setGridYear(nextGridYear)}
+            className={cn(buttonVariants({ variant: 'outline' }), 'bg-transparent p-0 opacity-50 hover:opacity-100 disabled:opacity-30', isMobileLayout ? 'h-11 w-11' : 'h-7 w-7')}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+        <div className={cn('grid gap-1.5', isMobileLayout ? 'grid-cols-4' : 'grid-cols-3 gap-1')} role="group" aria-label={`Mesi del ${gridYear}`}>
+          {MONTH_NAMES_SHORT.map((name, i) => {
+            const month = i + 1;
+            const enabled = isMonthEnabled(month);
+            const active = value.kind === 'month' && value.year === gridYear && value.month === month;
+            return (
+              <button
+                key={month}
+                type="button"
+                disabled={!enabled}
+                aria-pressed={active}
+                onClick={() => handlePreset({ kind: 'month', year: gridYear, month })}
+                className={cn(
+                  'text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  isMobileLayout ? 'h-11 rounded-full border border-border' : 'h-8 rounded-md',
+                  enabled && 'hover:bg-accent hover:text-accent-foreground',
+                  !enabled && 'text-muted-foreground/40 cursor-not-allowed',
+                  active && 'bg-toggle-on text-toggle-on-foreground border-transparent hover:bg-toggle-on-hover hover:text-toggle-on-foreground',
+                )}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          aria-pressed={yearActive}
+          onClick={() => handlePreset({ kind: 'year', year: gridYear })}
+          className={cn(
+            'text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            isMobileLayout ? 'h-11 rounded-full border border-border w-full' : 'w-full text-left px-3 py-1.5 rounded-md',
+            yearActive && 'bg-toggle-on text-toggle-on-foreground border-transparent hover:bg-toggle-on-hover hover:text-toggle-on-foreground',
+          )}
+        >
+          Tutto il {gridYear}
+        </button>
+      </div>
+    );
+  };
+
   // ── Shared: preset list (desktop vertical) ──────────────────────────────
 
   const presets = (
@@ -101,36 +175,12 @@ export function PeriodPicker({ value, onChange, availableYears = [], className, 
           handlePreset({ kind: 'month', year: prev.getFullYear(), month: prev.getMonth() + 1 });
         }}
       />
-      {/* «Da inizio anno» stops at today's month; «Quest'anno» is January → December and
-          carries what is only scheduled. Two different questions, two shortcuts. */}
+      {/* «Da inizio anno» stops at today's month; the grid's «Tutto il {anno}» is January → December
+          and carries what is only scheduled. Two different questions. */}
       <PresetButton label="Da inizio anno" active={isCurrentYtdActive} onClick={() => handlePreset(currentYtdPeriod())} />
-      <PresetButton label="Quest'anno" active={isCurrentYearActive} onClick={() => handlePreset({ kind: 'year', year: now.getFullYear() })} />
-
-      {last3Years.length > 0 && (
-        <>
-          <div className="border-t border-border my-1" />
-          <p className="text-xs font-medium text-muted-foreground mb-1 px-1">Anni</p>
-          {last3Years.map(year => (
-            <PresetButton
-              key={year}
-              label={String(year)}
-              active={value.kind === 'year' && value.year === year}
-              onClick={() => handlePreset({ kind: 'year', year })}
-            />
-          ))}
-        </>
-      )}
 
       <div className="border-t border-border my-1" />
-      <p className="text-xs font-medium text-muted-foreground mb-1 px-1">Mesi</p>
-      {recentMonths.map(({ year, month }) => (
-        <PresetButton
-          key={`${year}-${month}`}
-          label={`${MONTH_NAMES_SHORT[month - 1]} ${year}`}
-          active={value.kind === 'month' && value.year === year && value.month === month}
-          onClick={() => handlePreset({ kind: 'month', year, month })}
-        />
-      ))}
+      {monthGrid('desktop')}
     </div>
   );
 
@@ -153,39 +203,9 @@ export function PeriodPicker({ value, onChange, availableYears = [], className, 
             }}
           />
           <Chip label="Da inizio anno" active={isCurrentYtdActive} onClick={() => handlePreset(currentYtdPeriod())} />
-          <Chip label="Quest'anno" active={isCurrentYearActive} onClick={() => handlePreset({ kind: 'year', year: now.getFullYear() })} />
         </div>
       </div>
-
-      {last3Years.length > 0 && (
-        <div>
-          <p className="text-xs font-medium text-muted-foreground mb-2">Anni</p>
-          <div className="flex flex-wrap gap-2">
-            {last3Years.map(year => (
-              <Chip
-                key={year}
-                label={String(year)}
-                active={value.kind === 'year' && value.year === year}
-                onClick={() => handlePreset({ kind: 'year', year })}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div>
-        <p className="text-xs font-medium text-muted-foreground mb-2">Mesi</p>
-        <div className="flex flex-wrap gap-2">
-          {recentMonths.map(({ year, month }) => (
-            <Chip
-              key={`${year}-${month}`}
-              label={`${MONTH_NAMES_SHORT[month - 1]} ${year}`}
-              active={value.kind === 'month' && value.year === year && value.month === month}
-              onClick={() => handlePreset({ kind: 'month', year, month })}
-            />
-          ))}
-        </div>
-      </div>
+      {monthGrid('mobile')}
     </div>
   );
 
@@ -288,27 +308,32 @@ export function PeriodPicker({ value, onChange, availableYears = [], className, 
           <div className="flex-1 overflow-y-auto px-4 pb-2">
             {mobilePresets}
 
-            <div className="flex items-center gap-3 my-4">
-              <div className="flex-1 border-t border-border" />
-              <span className="text-xs text-muted-foreground">oppure</span>
-              <div className="flex-1 border-t border-border" />
-            </div>
-
-            <p className="text-xs font-medium text-muted-foreground mb-2 px-1">
-              Intervallo personalizzato
-            </p>
-            <div className="border border-border rounded-lg overflow-hidden">
-              {calendarSection(1)}
-              <div className="border-t border-border px-3 py-2 text-xs text-muted-foreground bg-muted/30">
-                {rangeLabel}
+            {/* The free range sits behind «oppure» (D-CF2, 390): the grid answers most questions. */}
+            <button
+              type="button"
+              aria-expanded={customOpen}
+              onClick={() => setCustomOpen(o => !o)}
+              className="mt-4 flex min-h-11 w-full items-center justify-center gap-1 text-xs text-muted-foreground"
+            >
+              oppure · Intervallo personalizzato
+              <ChevronDown className={cn('h-3 w-3 transition-transform', customOpen && 'rotate-180')} />
+            </button>
+            {customOpen && (
+              <div className="border border-border rounded-lg overflow-hidden">
+                {calendarSection(1)}
+                <div className="border-t border-border px-3 py-2 text-xs text-muted-foreground bg-muted/30">
+                  {rangeLabel}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          <DrawerFooter>
-            <Button onClick={handleApply} disabled={!canApply}>Applica</Button>
-            <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          </DrawerFooter>
+          {customOpen && (
+            <DrawerFooter>
+              <Button onClick={handleApply} disabled={!canApply}>Applica</Button>
+              <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
+            </DrawerFooter>
+          )}
         </DrawerContent>
       </Drawer>
     );
