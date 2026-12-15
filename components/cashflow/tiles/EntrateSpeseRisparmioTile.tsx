@@ -94,7 +94,7 @@ function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlo
   return (
     <div className="flex flex-1 flex-col">
       <div
-        className={cn('relative min-h-[120px] flex-1', onSelectMonth && 'cursor-pointer')}
+        className={cn('relative min-h-[88px] flex-1 desktop:min-h-[120px]', onSelectMonth && 'cursor-pointer')}
         onClick={
           onSelectMonth
             ? (event) => {

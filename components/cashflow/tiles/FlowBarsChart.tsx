@@ -23,8 +23,8 @@ interface FlowBarsChartProps {
   className?: string;
 }
 
-/** The plot's floor below `desktop:` (the Panoramica's curve has the same, 2026-10-11). */
-const PHONE_MIN_HEIGHT_CLASS = 'min-h-[120px] desktop:min-h-[var(--flow-min-h)]';
+/** The plot's floor below `desktop:`: 88px since CF7, when the tile gained its reading and the pill (a landscape tablet's THE tile must end above the fold). */
+const PHONE_MIN_HEIGHT_CLASS = 'min-h-[88px] desktop:min-h-[var(--flow-min-h)]';
 
 const VIEW_W = 600;
 const VIEW_H = 180;
