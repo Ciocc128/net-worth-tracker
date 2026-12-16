@@ -1,6 +1,8 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { useRovingFocus } from '@/lib/hooks/useRovingFocus';
@@ -17,6 +19,10 @@ export interface RankedRow {
   percentage: number;
   /** This row's bar colour, when it differs from the list's (the payslips' branches by kind). */
   color?: string;
+  /** An element before the label (a category's icon on its neutral square). */
+  leading?: ReactNode;
+  /** A second line under the label, muted («3 voci», «in calendario il 27»); unlike `caption` it never sits beside the name. */
+  subline?: string;
 }
 
 /**
@@ -67,6 +73,8 @@ interface RankedRowsProps {
   onRowClick?: (row: RankedRow) => void;
   /** The row that is currently focused elsewhere on the page (`aria-current`). */
   activeKey?: string | null;
+  /** The active row is a FILTER the row toggles: it wears a × and its name says it (Tracciamento's «Entrate per categoria»). */
+  activeIsFilter?: boolean;
   /** Accessible name of the list. */
   ariaLabel?: string;
   /** How an amount is written; default whole euros. The payslips pass cents, and the column is wider for them. */
@@ -79,7 +87,7 @@ interface RankedRowsProps {
  * where no category dominates still reads at a glance (the `CompositionList` rule). The list is
  * a real `<ul>`: a clickable row keeps its button semantics instead of borrowing `listitem`.
  */
-export function RankedRows({ rows, color, remainders, labelClassName, onRowClick, activeKey, ariaLabel, formatAmount = formatWholeAmount }: RankedRowsProps) {
+export function RankedRows({ rows, color, remainders, labelClassName, onRowClick, activeKey, activeIsFilter = false, ariaLabel, formatAmount = formatWholeAmount }: RankedRowsProps) {
   const labelWidth = cn(LABEL_COLUMN_CLASS, labelClassName);
   const maxAmount = Math.max(...rows.map((r) => r.amount), 0);
   // ONE Tab stop for the whole list, the arrows moving inside it: six clickable rows put whatever
@@ -100,8 +108,16 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
         key={morph.relabelled.has(slot) ? row.label : undefined}
         className={cn('flex min-w-0 items-baseline gap-1.5 text-[13px] text-foreground @max-[420px]:flex-col @max-[420px]:gap-0.5', labelWidth, active && 'font-semibold', morph.relabelled.has(slot) && 'row-label-in')}
       >
+        {row.leading}
         {/* A name is never cut (owner, 2026-09-15): two lines at most; in a phone's column the caption drops under it. */}
-        <span className={cn('line-clamp-2 break-words', row.caption && 'max-w-[65%] shrink-0 @max-[420px]:max-w-full')}>{row.label}</span>
+        {row.subline ? (
+          <span className="flex min-w-0 flex-col">
+            <span className="line-clamp-2 break-words">{row.label}</span>
+            <span className="line-clamp-2 break-words text-[11px] leading-[1.35] text-muted-foreground">{row.subline}</span>
+          </span>
+        ) : (
+          <span className={cn('line-clamp-2 break-words', row.caption && 'max-w-[65%] shrink-0 @max-[420px]:max-w-full')}>{row.label}</span>
+        )}
         {row.caption && <span className="line-clamp-2 min-w-0 break-words font-mono text-[11px] leading-[1.35] tabular-nums text-muted-foreground">{row.caption}</span>}
       </span>
       <div className={cn('h-[3px] overflow-hidden rounded-full bg-muted', BAR_TRACK_CLASS)} role="presentation">
@@ -120,6 +136,7 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
       <span className={SHARE_COLUMN_CLASS}>
         <MorphFigure morph={morph} slot={slot} name="percentage" value={row.percentage} format={formatShare} />
       </span>
+      {active && activeIsFilter && <X className="-ml-1 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" data-row-clear="" />}
     </>
   );
 
@@ -142,7 +159,7 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
                 type="button"
                 onClick={() => onRowClick(row)}
                 {...roving.itemProps(index)}
-                aria-label={`${row.label}${row.caption ? ` · ${row.caption}` : ''}, ${cachedFormatCurrencyEUR(row.amount, true)}, ${Math.round(row.percentage)}%`}
+                aria-label={`${row.label}${row.caption ? ` · ${row.caption}` : ''}${row.subline ? ` · ${row.subline}` : ''}, ${cachedFormatCurrencyEUR(row.amount, true)}, ${Math.round(row.percentage)}%${active && activeIsFilter ? ', filtro attivo: tocca per toglierlo' : ''}`}
                 aria-current={active ? 'true' : undefined}
                 className={cn(
                   'flex min-h-[44px] w-full items-center gap-3 py-2 text-left transition-colors hover:bg-muted/40 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset desktop:-mx-2 desktop:min-h-0 desktop:w-[calc(100%+16px)] desktop:rounded-md desktop:px-2',
