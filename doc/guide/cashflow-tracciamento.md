@@ -276,6 +276,17 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 - **The specs**: `e2e/mobile-composition.cashflow.mobile.spec.ts` (the first screen with the rate and the coverage still shown, the scope with a row planted at NOON of the month's last day — its late evening is the next month in Rome under summer time —, the «+» and the focus, «Apri tutte» and the overflow, reduced motion), `e2e/cashflow.mobile.spec.ts` (opens Movimenti first). Not proven in a browser: the picker keeping its focus through a wait or a failed read (held by the structure of `PageVerdict.pending` alone).
 - **The tablet specs**: `e2e/cashflow.tablet.spec.ts` (`tablet` and `tablet-landscape`: two columns at 768 and the landscape stage with the first closed row above the fold, an opened row in place in the index at 1024 and across the grid at 768, a rotation with Movimenti open and every row open with the left stack still and nothing past `main`, the tabs at 44×44, the «+» at 768, «Aggiungi» 44px at 1024 with no «+», 1440 unchanged).
 
+## Da controllare (promemoria delle ricorrenze, PR3, 2026-12-16)
+
+`doc/promemoria-ricorrenze/README.md` (D-PR1–D-PR17). Il riquadro `components/cashflow/tiles/DaControllareTile.tsx` sta DENTRO il box del verdetto (`data-stage="verdict"`), sotto il verdetto e prima di THE tile, a tutta larghezza a ogni larghezza, aperto, mai tra le righe chiuse; in orizzontale sul tablet segue il verdetto nella colonna di sinistra (ne aumenta l'altezza). Presente solo con qualcosa a cui rispondere, con il periodo che contiene oggi (`periodContainsToday`), lettura riuscita, e non nel caricamento.
+
+- Dati: `useRecurringReminders` (una finestra `reminderWindow` sotto `queryKeys.expenses`, più la lettura della serie intera solo per una serie in chiusura senza `recurringTerm`); le regole sono pure in `lib/utils/recurringReminders.ts`.
+- Risposte (`lib/services/recurringReminderService.ts`): «È arrivato»/«Sono tutti arrivati» e «Lascia finire» scrivono solo campi di risposta (nessun `markExpenseMonthsChanged`); «Non è arrivato» = `removeMissingDebit` (restituisce conto e debito, poi elimina voce e commissione, senza `SeriesDeleteDialog`) con «Annulla» = `undoDebitRemoval` → `restoreExpenseRows` (stessi id e `createdAt`, regolazione ricalcolata da adesso, effetti applicati dal client); «Rinnova» = `renewRecurringSeries` (stessa serie, copiata dall'ULTIMA voce, commissione compresa); il tocco sulla riga di fine apre `ExpenseDialog` con `renewalOf` («Rinnova la ricorrenza», tipo fisso a ricorrenza, interruttori Rate/Ricorrenza bloccati, `recurringParentId` della serie).
+- La riga sparisce subito (`answeredReminders`), la rilettura conferma; in caso di errore torna e un toast lo dice. La demo: pulsanti spenti.
+- `DEBIT_CHECK_FROM` (`lib/constants/recurringReminders.ts`) è il giorno del merge: **una voce con la data prima di quel giorno non chiede mai** — una spec che pianta righe per «ieri» non vedrà il riquadro.
+- Blind spot: una serie di UNA sola voce vale «serie che finisce» e chiede subito «la rinnovi?» (§ 5.3): le fixture di prova piantano serie di tre voci.
+- Test: `__tests__/recurringReminders*.test.ts`, `renewAndRestoreRows.test.ts`, `e2e/cashflow.promemoria.spec.ts` (+ `.mobile.`).
+
 ## Il verdetto sul tetto (CF4, 2026-12-15)
 
 Doc: `doc/cashflow-revisione/README.md` § 5.4, § 5.11, § 10.3 (D-CF3, D-CF5). In the running month and in a month ahead with a
