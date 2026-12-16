@@ -186,38 +186,56 @@ import {
 import { RowAnswers } from '@/components/ui/row-answers';
 
 /**
- * The rows of the phone composition, in the DOM's order (The Closed-Row Rule): every tile but
- * Cashflow del periodo, THE tile that never closes (The First-Screen Rule). Module-level, as the controller
- * asks (a literal array would rebuild every handler on every render). No row ever carries
- * `failed`: the tab reads two keys, and a failed read is the whole tab's `ErrorNotice`.
+ * The rows of the phone composition, in the DOM's order (The Closed-Row Rule; CF10, D-CF17): with a month
+ * «Andamento del mese» is THE tile and every other tile a row — Spese e budget, Entrate spese e risparmio,
+ * Movimenti, Entrate per categoria; with any other period there is no Andamento and «Entrate, spese e
+ * risparmio» is THE tile. Module-level, as the controller asks (a literal array would rebuild every handler
+ * on every render). No row ever carries `failed`: the tab reads two keys, and a failed read is the whole
+ * tab's `ErrorNotice`.
  */
 const TRACKING_SECTIONS: readonly SectionSpec[] = [
   { id: TRACKING_SECTION_IDS.spese, eyebrow: 'Spese e budget per categoria' },
-  { id: TRACKING_SECTION_IDS.entrate, eyebrow: 'Entrate per categoria' },
-  { id: TRACKING_SECTION_IDS.andamento, eyebrow: 'Andamento del mese' },
+  { id: TRACKING_SECTION_IDS.periodo, eyebrow: 'Entrate, spese e risparmio' },
   { id: TRACKING_SECTION_IDS.movimenti, eyebrow: 'Movimenti' },
+  { id: TRACKING_SECTION_IDS.entrate, eyebrow: 'Entrate per categoria' },
 ];
-/** «Andamento del mese» exists for a month only (D-AM2): any other period has the four rows of before. */
-const TRACKING_SECTIONS_WITHOUT_TREND: readonly SectionSpec[] = TRACKING_SECTIONS.filter((section) => section.id !== TRACKING_SECTION_IDS.andamento);
+/** Not a month: «Entrate, spese e risparmio» leads, the other three are the rows. */
+const TRACKING_SECTIONS_WITHOUT_TREND: readonly SectionSpec[] = TRACKING_SECTIONS.filter((section) => section.id !== TRACKING_SECTION_IDS.periodo);
 /** The rows are always on the composed tab: their DOM order is the tablet's (since 2026-10-16). */
 const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
 const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
 
-/** Desktop geometry of the tiles, for the loading skeleton (DESIGN.md → Tile Grid Skeleton). */
-const SKELETON_CELLS = [
-  { span: 5, rows: 2, lines: 8 },
-  { span: 4, lines: 5 },
-  { span: 3, lines: 3 },
-  { span: 7, lines: 4 },
+/** Desktop geometry of the tiles, for the loading skeleton (DESIGN.md → Tile Grid Skeleton; D-CF16). */
+/**
+ * Where each cell sits at 1440 (D-CF16): placed explicitly, because the DOM keeps the phone's order (Andamento,
+ * the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria) and the grid reads otherwise.
+ */
+const LAYOUT_WITH_TREND = {
+  spese: 'desktop:col-span-6 desktop:col-start-7 desktop:row-start-1',
+  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-2',
+  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-2',
+  movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
+} as const;
+/** Not a month, no Andamento (P1): the mosaic takes row 1 whole, the rest as with a month. */
+const LAYOUT_WITHOUT_TREND = {
+  spese: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-1',
+  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-2',
+  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-2',
+  movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
+} as const;
+
+const SKELETON_CELLS_WITH_TREND = [
+  { span: 6, lines: 8 },
+  { span: 6, lines: 8 },
+  { span: 8, lines: 6 },
+  { span: 4, lines: 4 },
   { span: 12, lines: 8 },
 ];
-/** The same with «Andamento del mese» beside the lead: Risparmio drops to a row of its own. */
-const SKELETON_CELLS_WITH_TREND = [
-  { span: 5, rows: 2, lines: 8 },
-  { span: 4, lines: 5 },
-  { span: 3, lines: 3 },
-  { span: 7, lines: 4 },
-  { span: 12, lines: 4 },
+/** Not a month (P1): the same rows without Andamento. */
+const SKELETON_CELLS = [
+  { span: 12, lines: 6 },
+  { span: 8, lines: 6 },
+  { span: 4, lines: 4 },
   { span: 12, lines: 8 },
 ];
 
@@ -419,6 +437,9 @@ export function ExpenseTrackingTab({
   // The memory is per tab (`mobile-sections:cashflow:tracking`), the rest id prefixed — five
   // verdicts share one DOM.
   const hasTrend = period.kind === 'month';
+  // With a month «Andamento del mese» is THE tile (D-CF17); with any other period it does not exist.
+  const andamentoLeads = hasTrend;
+  const LAYOUT = andamentoLeads ? LAYOUT_WITH_TREND : LAYOUT_WITHOUT_TREND;
   const sections = useMobileSections({
     route: 'cashflow',
     tab: 'tracking',
@@ -466,8 +487,6 @@ export function ExpenseTrackingTab({
   // Remembered (localStorage), like Patrimonio's toggles: a reader who works in the table
   // should not re-pick it on every visit (it reset to «Feed» until 2026-09-14).
   const [desktopListView, setDesktopListView] = useState<'feed' | 'table'>(() => readStoredListView());
-  // The feed sits beside the categories from `desktop:`; the table needs the full width (R5, D-RU6).
-  const feedBeside = desktopListView === 'feed';
   const changeListView = (view: 'feed' | 'table') => {
     setDesktopListView(view);
     writeStoredListView(view);
@@ -1101,15 +1120,22 @@ export function ExpenseTrackingTab({
     () => rankCategories(expenses, 'income', 5, { now, withMonth: period.kind !== 'month' }),
     [expenses, now, period.kind],
   );
-  // What the closed rows answer in the landscape index, from the figures the tiles already hold.
+  // What the closed rows answer — in the landscape index and, since CF10, as the row's own aside on a phone
+  // (§ 6.2: «restano 600 €», «risparmio ~1.800 €», «3.100 € in calendario»).
   const rowAnswers = useMemo(
     () => {
-      const answers = describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend: trendReading });
+      const answers = describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend: trendReading, flows: { totals, scheduled } });
       // With the ceiling the mosaic's row answers what is left in it, «restano 600 €» (§ 6.2).
       return rootMosaic.frame?.kind === 'ceiling' ? { ...answers, [TRACKING_SECTION_IDS.spese]: describeMosaicAnswer(rootMosaic) } : answers;
     },
-    [expenseRanking, incomeRanking, trendReading, rootMosaic],
+    [expenseRanking, incomeRanking, trendReading, rootMosaic, totals, scheduled],
   );
+  const closedAside = (id: string, fallback: string): string => {
+    const answer = rowAnswers[id];
+    // The answers are short word-and-figure pairs whose segments carry no spaces of their own (the index
+    // draws them with a gap), so the plain aside joins them with one.
+    return answer ? answer.map((segment) => segment.text).join(' ') : fallback;
+  };
 
   // The inventory describes what is LISTED: with a filter on, the reading counts the filtered
   // rows. `now` splits them into happened and scheduled — the clause the tiles above need.
@@ -1519,10 +1545,25 @@ export function ExpenseTrackingTab({
           (The First-Screen Rule) — THE tile, «Il resto della pagina», then the rows (inside the index) ── */}
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
       <div className={COMPACT_GRID_CLASS}>
-        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, trend ? 'desktop:col-span-5 desktop:row-span-2 desktop:col-start-1 desktop:row-start-1' : 'desktop:col-span-12 desktop:row-span-2 desktop:col-start-1 desktop:row-start-1')}>
+        {/* THE tile (D-CF17): «Andamento del mese» with a month, «Entrate, spese e risparmio» otherwise. At 1440
+            (D-CF16) row 1 is Andamento 6 + the mosaic 6, row 2 Entrate spese e risparmio 8 + Entrate per
+            categoria 4, row 3 Movimenti 12; the DOM keeps the phone's order and the grid places each cell. */}
+        {andamentoLeads && trend && trendReading ? (
+          <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-6 desktop:col-start-1 desktop:row-start-1')}>
+            <AndamentoTile
+              trend={trend}
+              chosen={trendChosen}
+              onChoose={chooseTrend}
+              reading={describeSpendingTrend(trendReading)}
+              cap={trendReading.cap}
+              excludedLine={describeExcludedMonths(trend.excluded)}
+            />
+          </div>
+        ) : (
+          <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, LAYOUT.periodo)}>
           <EntrateSpeseRisparmioTile
             id={TRACKING_SECTION_IDS.periodo}
-            eyebrow={`Cashflow · ${periodLabel(period)}`}
+            eyebrow="Entrate, spese e risparmio"
             aside={
               calendar ? (
                 <span className="font-mono tabular-nums">
@@ -1542,14 +1583,17 @@ export function ExpenseTrackingTab({
             savingsCells={savingsCells}
             liftedFigures={liftedFigures}
             onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
+            collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
+            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
           />
-        </div>
+          </div>
+        )}
 
         <RowAnswers value={rowAnswers}>
         <div className={INDEX_CLASS}>
         <PageRest key={active ? 'attiva' : 'inattiva'} sections={sections} className={REST_CELL_CLASS} />
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.spese), feedBeside ? 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-4' : 'desktop:col-span-7 desktop:col-start-6 desktop:row-start-4')}>
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.spese), LAYOUT.spese)}>
           <MosaicoTile
             id={TRACKING_SECTION_IDS.spese}
             root={rootMosaic}
@@ -1594,53 +1638,43 @@ export function ExpenseTrackingTab({
             editRef={budgetWindowOpenerRef}
             editDisabledReason={isDemo ? 'Modifica — non disponibile in modalità demo' : null}
             collapse={sections.collapse(TRACKING_SECTION_IDS.spese)}
-            asideWhenClosed={TRACKING_CLOSED_ASIDES.spese}
+            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.spese, TRACKING_CLOSED_ASIDES.spese)}
           />
         </div>
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.entrate), feedBeside ? 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-3' : 'desktop:col-span-5 desktop:col-start-1 desktop:row-start-4')}>
-          <CategoryTile
-            eyebrow="Entrate per categoria"
-            total={incomeRanking.total}
-            categories={incomeRanking.rows}
-            reading={describeCategoryShare(incomeRanking, 'income')}
-            color="var(--flow-in)"
-            emptyCopy="Nessuna entrata registrata nel periodo."
-            labelClassName="min-w-[72px]"
-            footer={analisiLink}
-            iconOf={(key) => categoryMetaMap.get(key)?.icon}
-            activeCategoryKey={mosaicFilterCategory}
-            onSelectCategory={(row) => {
-              const id = row.categoryKey;
-              if (!id || !categories.some((c) => c.id === id)) return;
-              setCategoryFilter(mosaicFilterCategory === id && !mosaicFilterSub ? null : id);
-            }}
-            collapse={sections.collapse(TRACKING_SECTION_IDS.entrate)}
-            asideWhenClosed={TRACKING_CLOSED_ASIDES.entrate}
+        {andamentoLeads && (
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.periodo), LAYOUT.periodo)}>
+          <EntrateSpeseRisparmioTile
+            id={TRACKING_SECTION_IDS.periodo}
+            eyebrow="Entrate, spese e risparmio"
+            aside={
+              calendar ? (
+                <span className="font-mono tabular-nums">
+                  giorno {calendar.dayOfMonth} di {calendar.daysInMonth}
+                </span>
+              ) : undefined
+            }
+            view={flowsView}
+            onViewChange={chooseFlowsView}
+            reading={flowsReading}
+            totals={totals}
+            delta={delta}
+            previousLabel={previousLabel}
+            flows={flows}
+            highlightKey={highlightKey}
+            windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
+            savingsCells={savingsCells}
+            liftedFigures={liftedFigures}
+            onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
+            collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
+            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
           />
-        </div>
-
-        {trend && trendReading && (
-          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.andamento), 'desktop:col-span-7 desktop:col-start-6 desktop:row-start-1 desktop:row-span-2')}>
-            <AndamentoTile
-              trend={trend}
-              chosen={trendChosen}
-              onChoose={chooseTrend}
-              reading={describeSpendingTrend(trendReading)}
-              cap={trendReading.cap}
-              excludedLine={describeExcludedMonths(trend.excluded)}
-              collapse={sections.collapse(TRACKING_SECTION_IDS.andamento)}
-              asideWhenClosed={TRACKING_CLOSED_ASIDES.andamento}
-            />
           </div>
         )}
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), feedBeside ? 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-3 desktop:row-span-2 desktop:relative desktop:min-h-[480px]' : 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3')}>
-          {/* With the feed beside the categories the cell's height is the categories' stack: the tile
-              fills it and only the list scrolls (R5, D-RU6). */}
-          <div className={cn(TILE_CELL_CLASS, 'flex-1', feedBeside && 'desktop:absolute desktop:inset-0')}>
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), LAYOUT.movimenti)}>
+          <div className={cn(TILE_CELL_CLASS, 'flex-1')}>
           <MovimentiTile
-            scrollBody={feedBeside}
             aside={describeMovementsCount(filteredExpenses.length, expenses.length)}
             reading={(mosaicFilterLabel ? describeFilteredMovements(mosaicFilterLabel, filteredExpenses, period, now) : null) ?? describeMovements(movementsSummary)}
             toolbar={movimentiToolbar}
@@ -1685,6 +1719,28 @@ export function ExpenseTrackingTab({
             )}
           </MovimentiTile>
           </div>
+        </div>
+
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.entrate), LAYOUT.entrate)}>
+          <CategoryTile
+            eyebrow="Entrate per categoria"
+            total={incomeRanking.total}
+            categories={incomeRanking.rows}
+            reading={describeCategoryShare(incomeRanking, 'income')}
+            color="var(--flow-in)"
+            emptyCopy="Nessuna entrata registrata nel periodo."
+            labelClassName="min-w-[72px]"
+            footer={analisiLink}
+            iconOf={(key) => categoryMetaMap.get(key)?.icon}
+            activeCategoryKey={mosaicFilterCategory}
+            onSelectCategory={(row) => {
+              const id = row.categoryKey;
+              if (!id || !categories.some((c) => c.id === id)) return;
+              setCategoryFilter(mosaicFilterCategory === id && !mosaicFilterSub ? null : id);
+            }}
+            collapse={sections.collapse(TRACKING_SECTION_IDS.entrate)}
+            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.entrate, TRACKING_CLOSED_ASIDES.entrate)}
+          />
         </div>
         </div>
         </RowAnswers>
