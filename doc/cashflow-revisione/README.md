@@ -6,7 +6,8 @@
 > (quota dei budget annuali) nel thread «Definire la quota mensile dei budget annuali» lo stesso giorno alle 23:36;
 > D-CF33 (P5) dal proprietario nel thread di CF6 il 2026-12-15 alle 23:46; D-CF34 (tetto superato dentro la
 > cornice) nello stesso thread il 2026-12-16 alle 09:02; D-CF35 (P1, 1440 senza Andamento) nel thread di CF10 il
-> 2026-12-16 alle 12:07.
+> 2026-12-16 alle 12:07. D-CF36–D-CF39 (ritocchi prima del giro Mac) nel thread «Rifinire Andamento e budget dei mesi
+> passati» il 2026-12-16 alle 23:09 e 23:17, sugli schizzi https://claude.ai/artifact/2SjRzXd6NQWzPPVUK6uVAo.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): l'implementazione segue da vicino gli schizzi confermati.
 > - Pagina delle scelte prese, riquadri 1–6 e disposizione a 1440 e 390:
@@ -159,9 +160,23 @@ Sostituisce la media di `buildSpendingTrend` (`lib/utils/spendingTrend.ts`; doc/
 3. Con **2–5 mesi chiusi** nessun mese viene escluso; con meno di 2 la media è spenta, come oggi.
 4. Sui mesi tenuti: la **media** (la curva giorno per giorno e il totale, come oggi), il **mese più leggero** e il
    **più pesante** per totale. La pillola dice «Media N mesi» con N = mesi tenuti.
-5. La **fascia** è l'area tra la curva cumulata del mese più leggero e quella del più pesante (letta sull'asse del
-   periodo con `readAt`, come i confronti), etichettata ai bordi con nome e totale («novembre 2.632 €», «aprile 1.964
-   €»). È visibile con **ogni** confronto della pillola.
+5. **La forbice di oggi** (D-CF36, sostituisce la fascia di D-CF6): per ogni giorno `d` dell'asse, `basso(d)` e
+   `alto(d)` sono il minimo e il massimo, tra i mesi tenuti, della spesa cumulata letta in `d` (`readAt`), ciascuno con
+   il suo mese; non sono le curve dei due mesi con il totale più piccolo e più grande. A 1440 (da `desktop:`, con un
+   mouse) il grafico disegna **una capsula verticale** da `basso(d)` ad `alto(d)` (8 px, estremi arrotondati,
+   `--capital-invested` al 50%), con ai due capi nome del mese e cifra («novembre 2.075 €» sopra, «aprile 1.403 €»
+   sotto). A riposo la capsula sta sul giorno di oggi (in un mese chiuso sull'ultimo giorno, in un mese futuro non c'è);
+   al passaggio del mouse segue il giorno sotto il puntatore e torna su oggi quando il mouse esce. Le etichette non si
+   tagliano mai: stanno dentro l'area del grafico (a destra della capsula, a sinistra quando la capsula è nell'ultimo
+   terzo del mese), si spostano in verticale se i due capi sono troppo vicini o se escono dall'area, e restano sopra
+   le altre serie. Nessuna fascia, nessuna etichetta al bordo destro. **Sotto `desktop:`** nessuna forbice nel
+   grafico: solo la curva del mese, la media cumulata e la zona del tetto. La legenda dice «Mesi normali a quel
+   giorno» solo dove la capsula c'è.
+   La lettura (a ogni larghezza) sostituisce «Un mese normale chiude tra … e …» con la forbice di oggi: «Al 16 i mesi
+   normali avevano speso tra 1.403 € (aprile) e 2.075 € (novembre): sei sotto il più leggero.» (o «sei dentro», «sei
+   sopra il più pesante»); in un mese chiuso «Un mese normale chiudeva tra … e …» con `basso`/`alto` dell'ultimo
+   giorno. La frase sulla chiusura di un mese normale e la sua clausola sul tetto (`trendCapClause`) escono dalla
+   lettura del mese in corso: il tetto lo dicono la zona del grafico e il verdetto (come negli schizzi).
 6. Sotto il grafico una riga nomina i mesi esclusi: «Fuori dalla media 3 mesi fuori scala: marzo (3.460 €), luglio
    (4.453 €), agosto (4.421 €).» Nessuna riga se non ne è escluso nessuno.
 7. Gli altri due confronti (mese scorso, stesso mese un anno prima) restano come sono, anche quando quel mese è fuori
@@ -172,7 +187,8 @@ Sostituisce la media di `buildSpendingTrend` (`lib/utils/spendingTrend.ts`; doc/
 Con un tetto (`overallMonthlyAmount > 0`) e un mese in corso o futuro, l'area sopra la quota del tetto si colora,
 senza linea, nel colore `--chart-3` del tema con opacità più forte dello schizzo (che usava 0,18; si prova a 0,24 e si
 decide sul Mac in Lime Frost e Graphite, chiaro e scuro), sfumando verso l'alto, con l'etichetta «oltre il tetto di
-1.900 €». Il dominio dell'asse y comprende sempre il tetto. In un mese chiuso, in un anno e senza tetto, nessuna zona.
+1.900 €» **in basso a sinistra della zona, appena sopra la quota del tetto** (D-CF37: è il nome della soglia, dove la
+zona comincia). Il dominio dell'asse y comprende sempre il tetto. In un mese chiuso, in un anno e senza tetto, nessuna zona.
 
 ### 5.4 Il verdetto (D-CF3, D-CF5)
 
@@ -248,6 +264,10 @@ undici regole dello schizzo (pagina V66D… § 3), in termini di calcolo:
 9. **Budget dell'anno**: sotto, un secondo mosaico più basso, stesse regole, senza cornice, intestato «Budget
    dell'anno · 2026, da gennaio»; ogni contenitore somma l'anno intero (avvenute + calendario fino a dicembre).
 10. **Nessuna stima** di fine mese nel mosaico.
+10b. **La legenda** sotto il mosaico nomina solo i segni disegnati: «in calendario» se c'è almeno una riga in
+   calendario, «oltre il budget» se almeno un contenitore è superato, «oltre il tetto» se la cornice lo è; «speso»
+   sempre. In un mese chiuso, un anno o un periodo libero resta il solo «speso» (difetto segnalato dal proprietario il
+   2026-12-16: la legenda mostrava i tre segni anche senza budget).
 11. **Disposizione**: treemap *squarified* (Bruls, Huizing, van Wijk 2000) in una funzione pura
     `lib/utils/budgetMosaic.ts` (aree e rettangoli, nessun DOM), ordinata per area decrescente con il vuoto ultimo;
     angoli 10 px dei riquadri, cornice arrotondata 16 px con l'intestazione «Tetto · 1.300 di 1.900 €», 4 px tra i
@@ -360,11 +380,18 @@ dei budget annuali, una riga sul fondo grigio della riga del tetto:
 Un riquadro che unisce `CashflowPeriodoTile` e `RisparmioTile`, con `SegmentedPill size="sm"` «Entrate e spese ·
 Risparmio» nella testa (scelta ricordata sul dispositivo, chiave `cashflow.periodo.vista`).
 
-- **Finestra**: i 12 mesi che finiscono nel mese scelto (anche un mese chiuso: novembre → dic 2025–nov 2026); un anno
+- **Finestra** (D-CF38 corregge D-CF12): con un mese, i 12 mesi che finiscono nel **mese di oggi** quando il mese
+  scelto è tra quelli (oggi dicembre 2026: novembre o marzo → gen–dic 2026, il mese scelto evidenziato; un clic sulla
+  colonna più a destra torna a oggi); i 12 che finiscono nel mese scelto quando è più vecchio (gennaio 2025 → feb
+  2024–gen 2025) o futuro (gennaio 2027 → feb 2026–gen 2027). Prima di D-CF38: i 12 mesi che finivano nel mese scelto
+  (anche un mese chiuso: novembre → dic 2025–nov 2026); un anno
   = i suoi 12 mesi; «da inizio anno» = da gennaio al mese di oggi; un periodo libero = i suoi mesi soli. Etichetta
   «Ultimi 12 mesi · Gen–Dic 2026» o «Mese per mese · Gen–Dic 2026». Il mese scelto è evidenziato; un anno nessuno.
   Il clic su una colonna apre quel mese come periodo (comportamento di oggi, `onSelectMonth`). Questa finestra
   sostituisce sia `resolveFlowWindow` (6 mesi) sia lo storico del risparmio (12): una sola finestra (F3 della ricerca).
+  Con D-CF38 la lettura nomina la finestra, non il mese scelto: «Negli 11 mesi chiusi della finestra (gen–nov) sono
+  entrati … e usciti …» (prima diceva «Nei 11 mesi fino a marzo» anche quando la finestra andava oltre); media,
+  migliore e mesi in deficit della vista Risparmio sono quelli della finestra e non cambiano al clic su un mese.
 - **Vista Entrate e spese**: barre affiancate entrate (verdi, `--flow-in`) e spese (blu); il trio del periodo vive
   qui (Entrate · Spese · Risparmio con le didascalie di oggi: «tutte in calendario, il 27», «↓ 38% vs 1–14 nov», «58%
   delle entrate»). Le cifre del trio contano il calendario (come oggi); le barre dei mesi non ancora iniziati restano
@@ -476,7 +503,7 @@ entrate; grigio ardesia (`--chart-5`) = quota dei budget annuali, una media e no
 
 ## 7. Piano
 
-Dieci task in quest'ordine, **una PR per task**, impl su Sonnet 5.5 salvo diversa indicazione sulla card. Ogni task
+Dieci task (più CF11, i ritocchi del 2026-12-16) in quest'ordine, **una PR per task**, impl su Sonnet 5.5 salvo diversa indicazione sulla card. Ogni task
 lascia la pagina coerente (la scheda Budget resta viva fino a CF10). Le misure sul Mac (`perf:build` + `perf:budget`,
 `mobile:census` + `mobile:budget`, l'e2e sulle spec toccate, il giudizio visivo) si fanno **in un giro unico alla
 fine**, dopo CF10, come concordato nel metodo della revisione; ogni PR elenca nella descrizione cosa lascia a quel
@@ -495,6 +522,8 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 | **CF8** · Movimenti (fatto, 2026-12-16) | § 5.7: il gruppo «Da qui a fine mese» col suo totale (`movementGroups.ts`, solo con il periodo «mese»), il totale del giorno nel feed, riga con icona neutra / voce / «categoria · conto» (a 390 la sola categoria) / centesimi piccoli / matita al passaggio del mouse, barra con chip e `SegmentedPill`, CSV come icona, tabella Data · Voce · Categoria · Conto · Importo con intestazione ferma e totale in fondo (di tutte le voci della lista filtrata), lettura «N voci di Ristoranti a dicembre per X €: la più grande è…» (`describeFilteredMovements`). | D-CF13 | `MovimentiTile.tsx`, `TransactionFeed.tsx`, `CompactExpenseRow.tsx`, `components/expenses/ExpenseTable.tsx`, nuovo `lib/utils/movementGroups.ts` |
 | **CF9** · Entrate per categoria (fatto, 2026-12-16) | § 5.8, il tocco che filtra: icona su quadratino neutro (`CategoryIconSquare`), seconda riga «N voci» / «in calendario il N» (`describeCategoryRowDetail`, `rankCategories(…, scheduling)`), la riga accesa con la × (`RankedRows` `activeIsFilter`). | D-CF15 | `CategoryTile` (variante entrate) |
 | **CF10** · Pagina e via la scheda Budget (fatto, 2026-12-16; P1 → D-CF35) | § 6.1–6.2: la griglia a 1440, la composizione a 390/768/tablet, `?tab=budget` alias, Impostazioni, rimozione di `BudgetTab` e dei moduli rimasti senza lettori (knip), spec e2e Budget riscritte in Tracciamento, voce `cashflow-budget` tolta da `perf/mobile-budget.json`, guide `cashflow-tracciamento.md` e `cashflow-budget.md` riscritte (la seconda ridotta alle regole che restano: config, cron, «Fuori dal budget», email), riga in CLAUDE.md. Poi il giro Mac. | D-CF1, D-CF16, D-CF17, D-CF35 | `app/dashboard/cashflow/page.tsx`, `ExpenseTrackingTab.tsx`, `tabletComposition.ts`, `components/settings/tabs/CashflowTab.tsx`, `e2e/cashflow.*` |
+
+| **CF11** · Ritocchi | § 5.2 punto 5 (forbice di oggi: `basso`/`alto` per giorno in `spendingTrend.ts`, capsula e etichette che non si tagliano in `AndamentoChart.tsx`, nulla sotto `desktop:`, lettura), § 5.3 (etichetta in basso a sinistra), § 5.6 (finestra e lettura, `resolveFlowWindow`), la legenda del mosaico con i soli segni disegnati (§ 5.5). Prima del giro Mac. | D-CF36–D-CF39 | `spendingTrend.ts`, `AndamentoChart.tsx`, `AndamentoTile.tsx`, `cashflowNarrative.ts`, `tracciamentoSummary.ts`, `MosaicoTile.tsx` |
 
 **Dopo CF10, prima del giro Mac**: i promemoria delle spese ricorrenti (riquadro «Da controllare» sotto il verdetto,
 task PR1–PR3) hanno un dossier a sé, doc/promemoria-ricorrenze/README.md (D-PR9); il giro Mac unico misura anche
@@ -518,7 +547,7 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF3 | «Quanto mi rimane» = tetto − speso − spese in calendario fino a fine mese, su tutte le spese (R4). Il tetto non è la somma dei budget. | Somma dei budget: lascia fuori le categorie senza budget. |
 | D-CF4 | Una sola stima di fine mese, che non moltiplica le spese fisse (R5, difetto F1); vale anche per Panoramica ed email del budget. | Proiezione lineare di oggi: fa scattare falsi «rischia di sforare». |
 | D-CF5 | Verdetto: parla di budget nel mese in corso e in un mese futuro finché il tetto non è superato («A dicembre puoi spendere ancora 600 €»), con la riga finale del risparmio stimato; altrimenti il verdetto generico, che col tetto superato chiude «Il tetto di 1.900 € è superato dal 12, di 120 €». A 390 la striscia Restano · Al giorno · Fine mese. | Verdetto sempre sul budget: non ha senso a mese chiuso, per un anno o senza tetto. |
-| D-CF6 | Andamento del mese: tre confronti (media dei mesi normali, mese scorso, stesso mese un anno prima), fascia min–max sempre visibile. | Media su 12 mesi con tutto dentro: i mesi eccezionali la spostano. |
+| D-CF6 | Andamento del mese: tre confronti (media dei mesi normali, mese scorso, stesso mese un anno prima), fascia min–max sempre visibile (la fascia è sostituita dalla forbice di oggi, D-CF36). | Media su 12 mesi con tutto dentro: i mesi eccezionali la spostano. |
 | D-CF7 | La media esclude i mesi interi fuori scala: mediana + MAD, \|z\| > 3,5, pavimento 5% della mediana, almeno 6 mesi chiusi; anche i mesi troppo leggeri (R3). | Togliere le singole spese: scelta del proprietario sul mese intero. Tukey IQR: non riconosce marzo nei dati di prova. |
 | D-CF8 | Il tetto nell'Andamento è una zona «oltre il tetto» sopra la sua quota, senza linea, nel colore `--chart-3` del tema (un poco più forte dello schizzo). | Linea piena (taglia il grafico), linea puntinata leggera, segno sull'asse. |
 | D-CF9 | Spese e budget per categoria: il mosaico. Il tetto è la cornice che contiene tutto; ogni budget è un contenitore col suo vuoto; le categorie senza budget sono piene; blu speso, righe = calendario nella sua categoria, vuoto = carta del tema, rosso solo oltre il budget; tetto superato: vedi D-CF34. Le 11 regole sono nella pagina, § 3 (qui § 5.5). | Lista raggruppata e lista unica (piatte); tetto in una barra, capsule di ritmo, anelli; mosaico con contenitore «Senza budget» (quarta versione). |
@@ -547,6 +576,10 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF32 | A 390: solo la quota del mese scelto, come riga dei budget in testa a «Budget dell'anno», con traccia tratteggiata in ardesia (M2). Il tocco apre le categorie e il passo. | Barra come le altre righe (M1): perde il segno di «media». La fila di 12 a 390: 21 px a mese, troppo fitta per un'occhiata. |
 | D-CF33 | P5: quando i vuoti dei budget superano ciò che il tetto lascia (tetto non superato), ogni vuoto è stretto in proporzione, `vuoto × (tetto − usato) ÷ Σ vuoti`: la cornice vale il tetto e la somma dei bianchi è R. La lettura dice «Nei budget restano 525 € (…), ma il tetto ne lascia 100 €.»; le etichette restano «100 di 450 €». | Vuoti interi: la cornice conterrebbe più del tetto e il bianco sembrerebbe più spendibile di quanto dica il verdetto. |
 | D-CF34 | Tetto superato: la cornice resta della sua misura e contiene tutto; il suo fondo si colora con la sfumatura della zona «oltre il tetto» dell'Andamento (`--chart-3`, 24% → 6% dal basso, I2), bordo `--chart-3`, pastiglia «+X €» nella testa; le celle restano blu. Sostituisce la «striscia fuori» di D-CF9. | Striscia fuori dalla cornice (dà la colpa alle celle che stanno a destra per caso); fascia in alto sopra le celle (sembra che ogni categoria sia sforata); fondo che si riempie dal basso (si vede solo nelle fessure); tinta fissa al 15%, due gradini 12/24%, intensità continua 8–30%. Schizzi `review-cashflow/cf6/tetto-*.png`. |
+| D-CF36 | Andamento: al posto della fascia min–max, la **forbice di oggi** (§ 5.2 punto 5): a 1440 una capsula sul giorno di oggi tra il più basso e il più alto dei mesi normali a quel giorno, con mese e cifra ai capi, sempre leggibili; segue il mouse e torna su oggi. Sotto `desktop:` nessuna forbice nel grafico (curva, media cumulata, tetto). La lettura dice la forbice di oggi. Scelta (T4 a 1440, niente a 390) dal proprietario il 2026-12-16 alle 23:17. | Fascia di oggi (copre il grafico e la zona del tetto); capsula a fine mese (A, primo giro); capsula a oggi e a fine mese (B); solo la frase (C); capsula fissa senza o con etichette (T1, T2); righello fuori dal grafico (T3); fascia 25°–75° percentile; due linee per i mesi estremi. |
+| D-CF37 | L'etichetta «oltre il tetto di X» sta in basso a sinistra della zona, sulla quota del tetto. 23:09. | In alto a sinistra (oggi: lontana dalla soglia); a destra (si scontra con la curva e la forbice). |
+| D-CF38 | «Entrate, spese e risparmio»: con un mese tra gli ultimi 12 la finestra finisce nel mese di oggi e il mese scelto è solo evidenziato; un mese più vecchio o futuro tiene la finestra che finisce in esso. 23:09. | Finestra che finisce sempre nel mese scelto (D-CF12: per tornare a oggi serve il selettore); pulsante «Torna a oggi» (un comando in più per ciò che la colonna di destra già fa). |
+| D-CF39 | I mesi chiusi restano senza budget (regola 6, D-CF31): né zona del tetto, né cornice, né frase. 23:09. | Solo il tetto (zona e frase, dal `budgetHistory`); tetto e budget come a fine mese; il tetto di ogni mese sulle barre delle spese. |
 | D-CF35 | P1, 1440 senza Andamento (anno, «da inizio anno», periodo libero): riga 1 «Entrate, spese e risparmio» 8 + «Entrate per categoria» 4, riga 2 il mosaico a tutta larghezza, riga 3 Movimenti 12. Scelta dal proprietario il 2026-12-16 alle 12:07 sui render `review-cashflow/cf10/p1-*.png` (opzione B). | A: mosaico in riga 1 a tutta larghezza (l'anno apre sui budget, ma il periodo lungo chiede prima entrate e spese). C: «Entrate, spese e risparmio» al posto dell'Andamento accanto al mosaico, Movimenti 8 + Entrate 4 (il grafico dei 12 mesi stretto a 6 colonne). |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
@@ -618,6 +651,13 @@ marzo (3.460,38, z 4,31), luglio (4.453,46, z 8,56), agosto (4.420,70, z 8,42); 
 «Media 9 mesi»; fascia aprile 1.964,23 · novembre 2.631,80. Lettura al 14 dicembre: «Al 14 dicembre hai speso 1.206 €,
 403 € in meno di un mese normale agli stessi giorni. Un mese normale chiude tra 1.964 € e 2.632 €, sopra il tuo tetto
 di 1.900 €.»
+
+**Forbice di oggi (CF11, D-CF36)**, a mano: tre mesi normali con cumulata al giorno 10 di 900 € (A, totale 2.000 €),
+700 € (B, totale 2.400 €), 1.000 € (C, totale 2.200 €) → `basso(10)` = 700 € (B), `alto(10)` = 1.000 € (C). La fascia
+di prima avrebbe letto al giorno 10 le curve di A (il totale più piccolo, 900 €) e di B (il più grande, 700 €): un
+intervallo rovesciato. Con 650 € spesi al 10: «sei sotto il più leggero»; 800 €: «sei dentro»; 1.050 €: «sei sopra il
+più pesante». Dati di prova al 16 dicembre: aprile 1.403 € · novembre 2.075 €, speso 1.268 € → «sei sotto il più
+leggero».
 
 ### 10.3 Il verdetto e la striscia (CF4) — test di `trackingBudget` e `cashflowNarrative`
 
@@ -701,7 +741,9 @@ Salute 45. Oggi 14/12/2026.
   1.500 + 600 → «I budget del mese superano il tetto di 100 €» e «Salva» spento; «Annulla» non scrive nulla
   (`useBudgetConfig` non chiamato); i budget per tipo, sottocategoria ed entrata salvati prima restano identici dopo
   un «Salva» che non li tocca (test di andata e ritorno).
-- **CF7**: periodo novembre 2026 → finestra dic 2025–nov 2026 (12 colonne); periodo 2026 → gen–dic; periodo libero
+- **CF7** (con D-CF38, oggi 16/12/2026): periodo novembre 2026 → finestra gen–dic 2026 con novembre evidenziato;
+  marzo 2026 → gen–dic 2026; gennaio 2025 → feb 2024–gen 2025; gennaio 2027 → feb 2026–gen 2027 (prima di D-CF38:
+  novembre → dic 2025–nov 2026); periodo 2026 → gen–dic; periodo libero
   15/03–20/05 → mar, apr, mag. Media del risparmio solo sui mesi chiusi della finestra.
 - **CF8**: nel mese in corso le righe dopo oggi stanno nel gruppo «Da qui a fine mese» con il loro totale; un mese
   chiuso non ha il gruppo; il totale in fondo alla tabella = somma delle righe mostrate (filtri inclusi).
