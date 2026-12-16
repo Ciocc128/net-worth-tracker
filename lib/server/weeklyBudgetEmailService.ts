@@ -140,7 +140,7 @@ function itemLabel(item: BudgetItem): string {
  *
  * Fetches the year's expenses (annual budgets are year-to-date) and the user's
  * categories, whose type decides each budget's pace: a fixed or debt category is never
- * extrapolated by the day — the same rule the Budget tab applies (budgetUtils.resolveItemPace).
+ * extrapolated by the day — the app's one rule (budgetUtils.resolveItemPace).
  */
 export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<WeeklyBudgetData | null> {
   const budgetSnap = await adminDb.collection('budgets').doc(userId).get();

@@ -1085,7 +1085,7 @@ export function ExpenseTrackingTab({
   const mosaicSelectedKey = effectiveDrill ? (mosaicFilterSub ?? null) : mosaicFilterCategory;
   const drilledCategory = effectiveDrill ? mosaicSpending.categories.find((c) => c.id === effectiveDrill) : null;
 
-  // «Tetto e budget» from the mosaic's pencil (D-CF11): the same window as the Budget tab, written on «Salva».
+  // «Tetto e budget» from the mosaic's pencil (D-CF11), the one place the budgets are edited, written on «Salva».
   const [budgetWindowOpen, setBudgetWindowOpen] = useState(false);
   const budgetWindowOpenerRef = useRef<HTMLButtonElement | null>(null);
   const saveBudgetWindow = async (values: BudgetWindowValues) => {
