@@ -251,7 +251,7 @@ const MONTH_NAMES_IT = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giu
  * months before this one (decoy note, removed in `finally`), so the mean and last month are both
  * on; a year ago depends on the seed and is only held to the invariant (off = not clickable).
  */
-test('«Andamento del mese» sits beside THE tile for a month, remembers its comparison and leaves with a year', async ({ page }) => {
+test('«Andamento del mese» opens the page beside the mosaic for a month, remembers its comparison and leaves with a year', async ({ page }) => {
   const DECOY = 'Ornitorinco dell’andamento';
   const now = new Date();
   const monthsAgo = (n: number) => new Date(now.getFullYear(), now.getMonth() - n, 10, 12);
@@ -277,10 +277,12 @@ test('«Andamento del mese» sits beside THE tile for a month, remembers its com
 
     const tile = page.getByRole('region', { name: 'Andamento del mese' });
     await expect(tile).toBeVisible();
-    const lead = page.locator('#trk-periodo');
-    const [tileBox, leadBox] = await Promise.all([tile.boundingBox(), lead.boundingBox()]);
-    // Beside THE tile («Entrate, spese e risparmio», CF7), on the same two rows.
-    expect(tileBox!.x).toBeGreaterThanOrEqual(leadBox!.x + leadBox!.width - 1);
+    const spese = page.getByRole('region', { name: 'Spese e budget per categoria' });
+    const [tileBox, speseBox] = await Promise.all([tile.boundingBox(), spese.boundingBox()]);
+    // Row 1 at 1440 (CF10, D-CF16): Andamento on the left, the mosaic beside it, same top, same height.
+    expect(tileBox!.x + tileBox!.width).toBeLessThanOrEqual(speseBox!.x + 1);
+    expect(Math.abs(tileBox!.y - speseBox!.y)).toBeLessThan(2);
+    expect(Math.abs(tileBox!.height - speseBox!.height)).toBeLessThan(2);
     await expect(tile.getByRole('img', { name: /^Spesa cumulata di / })).toBeVisible();
 
     // The mean and last month are on; the pill remembers a touch across a reload.
@@ -302,11 +304,14 @@ test('«Andamento del mese» sits beside THE tile for a month, remembers its com
       await expect(pill.getByRole('radio', { name: lastMonth, exact: true })).toHaveAttribute('aria-checked', 'true');
     }
 
-    // A year has no such tile, and THE tile takes the whole width.
+    // A year has no such tile (D-CF35): «Entrate, spese e risparmio» leads row 1, the mosaic takes the whole
+    // width under it.
     await pickYearByRange(page, now.getFullYear());
     await expect(page.getByRole('region', { name: 'Andamento del mese' })).toHaveCount(0);
-    const leadAgain = await lead.boundingBox();
-    expect(leadAgain!.width).toBeGreaterThan(leadBox!.width * 1.5);
+    const speseAgain = await spese.boundingBox();
+    expect(speseAgain!.width).toBeGreaterThan(speseBox!.width * 1.5);
+    const flows = await page.getByRole('region', { name: 'Entrate, spese e risparmio' }).boundingBox();
+    expect(flows!.y + flows!.height).toBeLessThanOrEqual(speseAgain!.y);
   } finally {
     await remove().catch(() => undefined);
   }
@@ -460,42 +465,43 @@ test('the feed’s detail arms its delete in the footer: one dialog, the consequ
   await expect(movimenti.getByRole('button', { name: /Alimentari/ }).filter({ visible: true })).toHaveCount(rowsBefore);
 });
 
-test('Movimenti sits beside the categories and only its list scrolls (R5)', async ({ page }) => {
+test('the page at 1440 (CF10, D-CF16): Andamento + mosaic, Entrate spese e risparmio 8 + Entrate 4, Movimenti whole', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/dashboard/cashflow?tab=tracking');
   const movimenti = page.getByRole('region', { name: 'Movimenti' });
-  const entrate = page.getByRole('region', { name: 'Entrate per categoria' });
-  const spese = page.getByRole('region', { name: 'Spese e budget per categoria' });
   await expect(movimenti).toBeVisible({ timeout: 30_000 });
-
+  const box = async (name: string) => (await page.getByRole('region', { name, exact: true }).boundingBox())!;
+  const a = await box('Andamento del mese');
+  const s = await box('Spese e budget per categoria');
+  const f = await box('Entrate, spese e risparmio');
+  const e = await box('Entrate per categoria');
   const m = (await movimenti.boundingBox())!;
-  const e = (await entrate.boundingBox())!;
-  const s = (await spese.boundingBox())!;
-  // Feed beside the categories: Movimenti ends where they begin, Entrate over Spese, and the row is on the page's first screens.
-  expect(m.x + m.width).toBeLessThanOrEqual(e.x + 1);
-  expect(e.x).toBeCloseTo(s.x, 0);
-  expect(e.y + e.height).toBeLessThanOrEqual(s.y + 1);
-  expect(m.y).toBeLessThan(1000);
 
-  // The feed is as wide as the tile that holds it (2026-12-07, Giorgio: «non può essere meno larga del
-  // tile»): a row runs from the tile's padding to its padding, less the row's own 8px each side. Tile
-  // ≈ 810 at 1440, 2 × 20 of padding + 2 × 8 → a row ≈ 754; the 720px cap of UM5 left it at 704.
+  // Row 1: two halves; row 2: 8 + 4 under them; row 3: Movimenti across the page.
+  expect(Math.abs(a.width - s.width)).toBeLessThan(2);
+  expect(Math.abs(a.y - s.y)).toBeLessThan(2);
+  expect(f.y).toBeGreaterThanOrEqual(a.y + a.height);
+  expect(Math.abs(f.y - e.y)).toBeLessThan(2);
+  expect(f.width / e.width).toBeGreaterThan(1.8);
+  expect(Math.abs(f.height - e.height)).toBeLessThan(2);
+  expect(m.y).toBeGreaterThanOrEqual(f.y + f.height);
+  expect(m.width).toBeGreaterThan(a.width + s.width);
+
+  // The feed is as wide as the tile that holds it, less the row's padding and the pencil's gutter (CF8).
   const row = (await movimenti.getByRole('button', { name: /Alimentari/ }).filter({ visible: true }).first().boundingBox())!;
-  // minus the pencil's 36px gutter (a mouse), which the amounts' right edge keeps (CF8)
   expect(row.width).toBeGreaterThan(m.width - 80 - 36);
 
-  // The tabs run Tracciamento · Budget …, Dividendi last.
+  // The tabs: Tracciamento first, Dividendi last, no Budget (D-CF1).
   const tabs = await page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab').allInnerTexts();
   expect(tabs[0]).toContain('Tracciamento');
-  expect(tabs[1]).toContain('Budget');
+  expect(tabs.some((tab) => tab.includes('Budget'))).toBe(false);
   expect(tabs[tabs.length - 1]).toContain('Dividendi');
 
-  // The gear on Tracciamento is «Categorie»; on Dividendi it is the dividends' settings; on Budget there is none.
+  // The gear on Tracciamento is «Categorie».
   await expect(page.getByRole('link', { name: 'Categorie', exact: true })).toHaveAttribute('href', '/dashboard/settings?tab=cashflow');
 
-  // «Tabella» takes the full width, under the cashflow tile.
+  // «Tabella» keeps the full width.
   await page.getByRole('tab', { name: 'Tabella' }).click();
-  const wide = (await movimenti.boundingBox())!;
-  expect(wide.width).toBeGreaterThan(m.width * 1.4);
+  expect(Math.abs((await movimenti.boundingBox())!.width - m.width)).toBeLessThan(2);
   await page.getByRole('tab', { name: 'Feed' }).click();
 });

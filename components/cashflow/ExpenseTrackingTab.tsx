@@ -205,7 +205,6 @@ const TRACKING_SECTIONS_WITHOUT_TREND: readonly SectionSpec[] = TRACKING_SECTION
 const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
 const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
 
-/** Desktop geometry of the tiles, for the loading skeleton (DESIGN.md → Tile Grid Skeleton; D-CF16). */
 /**
  * Where each cell sits at 1440 (D-CF16): placed explicitly, because the DOM keeps the phone's order (Andamento,
  * the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria) and the grid reads otherwise.
@@ -216,11 +215,14 @@ const LAYOUT_WITH_TREND = {
   entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-2',
   movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
 } as const;
-/** Not a month, no Andamento (P1): the mosaic takes row 1 whole, the rest as with a month. */
+/**
+ * Not a month, no Andamento (D-CF35): «Entrate, spese e risparmio» 8 + «Entrate per categoria» 4 lead the page,
+ * the mosaic takes row 2 whole, Movimenti row 3.
+ */
 const LAYOUT_WITHOUT_TREND = {
-  spese: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-1',
-  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-2',
-  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-2',
+  spese: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-2',
+  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-1',
+  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-1',
   movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
 } as const;
 
@@ -231,11 +233,11 @@ const SKELETON_CELLS_WITH_TREND = [
   { span: 4, lines: 4 },
   { span: 12, lines: 8 },
 ];
-/** Not a month (P1): the same rows without Andamento. */
+/** Not a month (D-CF35): Entrate spese e risparmio 8 + Entrate 4, the mosaic 12, Movimenti 12. */
 const SKELETON_CELLS = [
-  { span: 12, lines: 6 },
   { span: 8, lines: 6 },
-  { span: 4, lines: 4 },
+  { span: 4, lines: 6 },
+  { span: 12, lines: 6 },
   { span: 12, lines: 8 },
 ];
 
@@ -1156,6 +1158,20 @@ export function ExpenseTrackingTab({
         : selectTracciamentoStrip({ totals });
   const scope = ceilingState.kind === 'budget' ? null : describeTrackingScope(period, now, scheduled);
   const liftedFigures = liftedBlocks(strip, TRACKING_SECTION_IDS.periodo).filter(isCashflowPeriodoLiftedBlock);
+  // THE tile is no row: a strip cell that names it (Fine mese → Andamento; Risparmio → Entrate, spese e risparmio
+  // when no month leads) scrolls to it and lands on its first control, every other cell opens its row (CF10).
+  const leadId = andamentoLeads ? TRACKING_SECTION_IDS.andamento : TRACKING_SECTION_IDS.periodo;
+  const stripEyebrows = { ...sections.eyebrows, [leadId]: andamentoLeads ? 'Andamento del mese' : 'Entrate, spese e risparmio' };
+  const handleStripOpen = (section: string) => {
+    if (section !== leadId) {
+      sections.reveal(section);
+      return;
+    }
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lead = document.getElementById(leadId);
+    lead?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    lead?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  };
 
   // A wait is a skeleton, a failed read a notice — and in both the pickers stay: the read that is
   // waited for, or that failed, is the read of ONE period, and the way out of it is another period.
@@ -1209,7 +1225,7 @@ export function ExpenseTrackingTab({
           ariaLabel="Verdetto del periodo"
           axis={axis}
           pending={pending}
-          strip={pending ? undefined : <VerdictStrip figures={strip} onOpen={sections.reveal} eyebrows={sections.eyebrows} />}
+          strip={pending ? undefined : <VerdictStrip figures={strip} onOpen={handleStripOpen} eyebrows={stripEyebrows} />}
           scope={pending || !scope ? undefined : <NarrativeText segments={scope} className="text-[13px] leading-[1.45] text-muted-foreground" figureClassName="font-medium" />}
           restCollapse={sections.collapse(TRACKING_REST_ID)}
         />
@@ -1550,6 +1566,7 @@ export function ExpenseTrackingTab({
         {andamentoLeads && trend && trendReading ? (
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-6 desktop:col-start-1 desktop:row-start-1')}>
             <AndamentoTile
+              id={TRACKING_SECTION_IDS.andamento}
               trend={trend}
               chosen={trendChosen}
               onChoose={chooseTrend}

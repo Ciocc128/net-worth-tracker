@@ -17,11 +17,6 @@
       "tab": "Tracciamento",
       "target": true
     },
-    "cashflow-budget": {
-      "path": "/dashboard/cashflow?tab=budget",
-      "tab": "Budget",
-      "target": true
-    },
     "cashflow-centri": {
       "path": "/dashboard/cashflow?tab=cost-centers",
       "tab": "Centri di Costo",
@@ -206,38 +201,6 @@
         "firstClosedRowAbovePill": true,
         "overflowX": false,
         "raisedBy": "2026-11-21, deriva a 1024 orizzontale dall'ultima revisione (05/11), già rossa prima della fascia desktop; il misurato fa da tetto, causa non bisecata; da confermare dal proprietario (screens 1.14 → 1.27) · Prima: 2026-10-25: tilesAboveFold 5 → 6, tilesFullyAboveFold 4 → 5, figuresAboveFold 15 → 16, figuresOutsideVerdict 9 → 10 — nell'indice in orizzontale la riga «Andamento del mese» stampa la sua risposta («7 € sopra la media», AM1), una cifra che il censimento conta sopra la piega; da confermare dal proprietario · 2026-10-16: figuresAboveFold 13 → 15, figuresOutsideVerdict 7 → 9 — lo stage in orizzontale: ogni riga chiusa dell'indice stampa la sua risposta (DESIGN.md → The Closed-Row Rule), una cifra che il censimento conta sopra la piega; 2026-10-16: figuresOutsideVerdict 5 → 7 — il misurato fa da tetto — a 768/1024 la metrica era informativa e l'obiettivo è il misurato del 2026-10-16 (DESIGN.md → The First-Screen Rule); 2026-10-15: deriva del giorno del mese, non del codice: il confronto «sui primi N giorni» del mese scorso prendeva le righe del seed ai giorni 5, 10, 15 e 20 una alla volta — dal 15 lo stipendio porta sulla prima schermata le due frecce del trio (la seconda ristampa il ritmo del primo enunciato); valori identici sulla build di develop prima del codice nuovo (4dc553c2) misurata il 2026-10-15, due corse. Il seed mette ora ogni mese passato al giorno 5 (scripts/seedCensusE2E.mts): dal 5 al penultimo questi sono i valori di ogni giorno. Ritiro del 2026-10-15 (PAST_DAY); la pill a 44 px dal 2026-10-10"
-      }
-    },
-    "cashflow-budget": {
-      "390": {
-        "screens": 1.89,
-        "tilesAboveFold": 1,
-        "tilesFullyAboveFold": 0,
-        "figuresAboveFold": 15,
-        "figuresOutsideVerdict": 9,
-        "firstClosedRowAbovePill": false,
-        "overflowX": false,
-        "raisedBy": "2026-11-21, deriva a 390/768 dall'ultima revisione (05/11, Geist tabulare) sullo stesso fixture, build Next 16.4.6 (che non pesa sul mobile: 57 → 56 voci); il misurato fa da tetto, causa non bisecata; da confermare dal proprietario (screens 1.84 → 1.89) · Prima: 2026-10-17 (T5, fork): la composizione di upstream (MOB-01…09) unita alle tessere e ai blocchi del fork sposta la prima schermata di poco; il misurato fa da tetto (screens 1.83 → 1.84); 2026-10-15: la macchina di riferimento è cambiata (il budget ne ha una sola): il budget era stato stretto sull'altra, che misura qualche centesimo in meno; 2026-10-12: il Tetto del mese (LA tessera) parte a 404 ed è alto 495 anche con i KPI sollevati — lo storico a barre e gli obiettivi di entrata non hanno una curva da accorciare — e finisce a 899 contro la pill a 767: tilesFullyAboveFold 1 → 0; la prima riga chiusa inizia a 967 (registrata false con raisedBy); la pill a 44 px dal 2026-10-10"
-      },
-      "768": {
-        "screens": 1.3,
-        "tilesAboveFold": 5,
-        "tilesFullyAboveFold": 3,
-        "figuresAboveFold": 15,
-        "figuresOutsideVerdict": 9,
-        "firstClosedRowAbovePill": false,
-        "overflowX": false,
-        "raisedBy": "2026-11-22, RU3 (#207) «Cashflow › Budget»: le schede Tetto e Avvisi cambiano e a 768 solo 3 riquadri stanno interi sopra la piega (tilesFullyAboveFold 5 → 3); il misurato fa da pavimento, da confermare dal proprietario · Prima: 2026-10-16: riga true → false — la prima riga chiusa finisce 8 px sotto la pill a 947 — a 768 LA tessera sta a tutta larghezza dopo il verdetto, la curva già a 120 px (la riga sotto la pill registrata false, estesa a 768; a 1024 è sopra il fondo di main) — il budget aveva `true`; 2026-10-16: a parità di codice, un giorno dopo, sulla macchina di riferimento (census in 2,0 min) tre corse identiche leggono un centesimo in più di schermate o una tessera intera in meno — il --tighten del 2026-10-15 aveva stretto Patrimonio 1024 1,58 → 1,57 e Budget 768 1,36 → 1,35 senza dichiararlo in doc/guide/prima-schermata-misure.md; nello stesso giro Budget 390, Storico 390 e Impostazioni leggono 0,02 SOTTO il budget: la differenza fra le due macchine del 2026-10-15 è una deriva di ±0,01–0,02 per cella, in entrambi i versi; 2026-10-10: pill a 44 px"
-      },
-      "1024": {
-        "screens": 1.28,
-        "tilesAboveFold": 5,
-        "tilesFullyAboveFold": 4,
-        "figuresAboveFold": 17,
-        "figuresOutsideVerdict": 11,
-        "firstClosedRowAbovePill": true,
-        "overflowX": false,
-        "raisedBy": "2026-11-21, deriva a 1024 orizzontale dall'ultima revisione (05/11), già rossa prima della fascia desktop; il misurato fa da tetto, causa non bisecata; da confermare dal proprietario (screens 1.17 → 1.28) · Prima: 2026-10-16: figuresAboveFold 15 → 17, figuresOutsideVerdict 9 → 11 — lo stage in orizzontale: ogni riga chiusa dell'indice stampa la sua risposta (DESIGN.md → The Closed-Row Rule), una cifra che il censimento conta sopra la piega; 2026-10-12: figuresAboveFold 15 → 17 — la striscia di due celle («Fine mese», «Restano»/«Oltre») si disegna fino a 1439 e da 768 i KPI del Tetto tornano interi; la pill a 44 px dal 2026-10-10"
       }
     },
     "cashflow-centri": {

@@ -5,7 +5,8 @@
 > proprietario il 2026-12-15 alle 20:21; D-CF18–D-CF25 prese nel thread di specifica lo stesso giorno; D-CF26–D-CF32
 > (quota dei budget annuali) nel thread «Definire la quota mensile dei budget annuali» lo stesso giorno alle 23:36;
 > D-CF33 (P5) dal proprietario nel thread di CF6 il 2026-12-15 alle 23:46; D-CF34 (tetto superato dentro la
-> cornice) nello stesso thread il 2026-12-16 alle 09:02.
+> cornice) nello stesso thread il 2026-12-16 alle 09:02; D-CF35 (P1, 1440 senza Andamento) nel thread di CF10 il
+> 2026-12-16 alle 12:07.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): l'implementazione segue da vicino gli schizzi confermati.
 > - Pagina delle scelte prese, riquadri 1–6 e disposizione a 1440 e 390:
@@ -448,7 +449,8 @@ Righe della griglia a 12 colonne, in quest'ordine nel DOM:
 3. **Entrate, spese e risparmio** (8) · **Entrate per categoria** (4).
 4. **Movimenti** (12), con Feed e Tabella.
 
-Con un periodo che non è un mese (niente Andamento) vedi P1.
+Con un periodo che non è un mese (niente Andamento, D-CF35): riga 1 **Entrate, spese e risparmio** (8) · **Entrate
+per categoria** (4); riga 2 il mosaico (12); riga 3 Movimenti (12).
 
 L'intestazione di Cashflow perde la scheda Budget: Tracciamento · Divisione · Centri di costo · Dividendi.
 `?tab=budget` diventa un alias di Tracciamento (`getInitialTab`), come gli alias di Impostazioni; la riga «Si regola
@@ -545,6 +547,7 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF32 | A 390: solo la quota del mese scelto, come riga dei budget in testa a «Budget dell'anno», con traccia tratteggiata in ardesia (M2). Il tocco apre le categorie e il passo. | Barra come le altre righe (M1): perde il segno di «media». La fila di 12 a 390: 21 px a mese, troppo fitta per un'occhiata. |
 | D-CF33 | P5: quando i vuoti dei budget superano ciò che il tetto lascia (tetto non superato), ogni vuoto è stretto in proporzione, `vuoto × (tetto − usato) ÷ Σ vuoti`: la cornice vale il tetto e la somma dei bianchi è R. La lettura dice «Nei budget restano 525 € (…), ma il tetto ne lascia 100 €.»; le etichette restano «100 di 450 €». | Vuoti interi: la cornice conterrebbe più del tetto e il bianco sembrerebbe più spendibile di quanto dica il verdetto. |
 | D-CF34 | Tetto superato: la cornice resta della sua misura e contiene tutto; il suo fondo si colora con la sfumatura della zona «oltre il tetto» dell'Andamento (`--chart-3`, 24% → 6% dal basso, I2), bordo `--chart-3`, pastiglia «+X €» nella testa; le celle restano blu. Sostituisce la «striscia fuori» di D-CF9. | Striscia fuori dalla cornice (dà la colpa alle celle che stanno a destra per caso); fascia in alto sopra le celle (sembra che ogni categoria sia sforata); fondo che si riempie dal basso (si vede solo nelle fessure); tinta fissa al 15%, due gradini 12/24%, intensità continua 8–30%. Schizzi `review-cashflow/cf6/tetto-*.png`. |
+| D-CF35 | P1, 1440 senza Andamento (anno, «da inizio anno», periodo libero): riga 1 «Entrate, spese e risparmio» 8 + «Entrate per categoria» 4, riga 2 il mosaico a tutta larghezza, riga 3 Movimenti 12. Scelta dal proprietario il 2026-12-16 alle 12:07 sui render `review-cashflow/cf10/p1-*.png` (opzione B). | A: mosaico in riga 1 a tutta larghezza (l'anno apre sui budget, ma il periodo lungo chiede prima entrate e spese). C: «Entrate, spese e risparmio» al posto dell'Andamento accanto al mosaico, Movimenti 8 + Entrate 4 (il grafico dei 12 mesi stretto a 6 colonne). |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
 fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,
@@ -552,9 +555,8 @@ fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e f
 
 ## 9. Punti aperti
 
-- **P1 · 1440 senza Andamento** (anno, «da inizio anno», periodo libero, quando l'Andamento non c'è): proposta, il
-  mosaico prende la riga 2 a tutta larghezza con la stessa altezza. Da mostrare come schizzo in CF10 prima di
-  implementarlo.
+- **P1 · 1440 senza Andamento**: chiuso il 2026-12-16 con D-CF35 (Entrate, spese e risparmio + Entrate per categoria
+  in riga 1, mosaico in riga 2).
 - **P2 · Opacità della zona «oltre il tetto»**: 0,24 di partenza, da decidere sul Mac nei due temi (§ 5.3).
 - **P3 · Lime Frost e Graphite** per `--chart-3` nel fondo della cornice del tetto superato (molto tenue in scuro) e per il blu del mosaico in scuro:
   verifica visiva al giro Mac.

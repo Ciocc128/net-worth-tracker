@@ -1,199 +1,152 @@
 /**
- * Cashflow › Budget at 1440 — what the 2026-09-14 critique found and only a browser can pin.
+ * Tetto e budget at 1440, since CF10 inside Cashflow › Tracciamento (doc/cashflow-revisione/README.md, D-CF1).
  *
- * 1. The budget dialog refuses in Italian, in its reading line: an empty submit names the
- *    missing fields, marks the first `aria-invalid` and focuses it; the submit is never
- *    `disabled` (it used to be, so a keyboard reader pressed Enter on a dead button). A field
- *    edit clears the refusal. On close the focus returns to the control that opened it.
- * 2. A row's delete arms IN the row: «Conferma» in words on the button, the consequence
- *    printed in the row, the tile's live region speaking; Escape disarms and deletes nothing.
- * 3. The write is real: the created budget lands in `budgets/test-user-1` on the emulator and
- *    the deletion takes it out — asserted on the document, never on the screen alone.
+ * The Budget tab is gone: the ceiling and the budgets are set from the mosaic's pencil («Tetto e budget», D-CF11)
+ * and read in the verdict («puoi spendere ancora»), the Andamento and the mosaic. What a browser pins:
  *
- * Runs on the base account (`desktop` project), which has no budgets: the spec creates its
- * own row on «Alimentari» with a decoy amount and removes it THROUGH THE APP at the end
- * (looping first, in case an earlier failed run left one behind). The verdict's figures
- * depend on the run month, so nothing here asserts an amount but the decoy.
+ * 1. `?tab=budget` — a bookmark, a link of before — opens Tracciamento and the URL becomes `tab=tracking`;
+ *    the tab bar has no «Budget».
+ * 2. The window works on a draft: «Annulla» writes nothing, «Salva» writes the document — asserted on the
+ *    emulator, never on the screen alone — and the page follows the write without a reload (before CF10 the
+ *    Budget tab kept the old figures until a reload).
+ * 3. A budget saved in the window is a cell of the mosaic; a tap on the cell filters Movimenti on it.
  *
- * Since 2026-10-12 the save status («Salvato») is ONE `sr-only` live node beside the
- * tile in its grid cell — stable whether the row is open or closed on a phone — and the aside
- * shows an `aria-hidden` copy: the spec reads the live node by its exact text, not inside the region.
+ * Runs on the base account (`desktop` project), which has no budgets: each test removes what it wrote,
+ * THROUGH THE APP, and the `beforeEach` cleans the document first in case an earlier failed run left one behind.
  */
 
 import { test, expect, type Page } from '@playwright/test';
 
 const DECOY_AMOUNT = 123;
+const CEILING = 1500;
 const FIRESTORE = 'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents';
 
-/** The saved budget items of the base account, read from the emulator (not from the page). */
-async function savedBudgetAmounts(): Promise<number[]> {
+interface SavedBudget {
+  ceiling: number | null;
+  amounts: number[];
+}
+
+/** The base account's budget document, read from the emulator (not from the page). */
+async function savedBudget(): Promise<SavedBudget> {
   const res = await fetch(`${FIRESTORE}/budgets/test-user-1`, { headers: { Authorization: 'Bearer owner' } });
-  if (res.status === 404) return [];
-  const doc = (await res.json()) as { fields?: { items?: { arrayValue?: { values?: Array<{ mapValue: { fields: { amount: { integerValue?: string; doubleValue?: number } } } }> } } } };
-  return (doc.fields?.items?.arrayValue?.values ?? []).map((v) => Number(v.mapValue.fields.amount.integerValue ?? v.mapValue.fields.amount.doubleValue));
+  if (res.status === 404) return { ceiling: null, amounts: [] };
+  type Num = { integerValue?: string; doubleValue?: number };
+  const doc = (await res.json()) as { fields?: { overallMonthlyAmount?: Num; items?: { arrayValue?: { values?: Array<{ mapValue: { fields: { amount: Num } } }> } } } };
+  const num = (v: Num | undefined) => (v ? Number(v.integerValue ?? v.doubleValue) : null);
+  return {
+    ceiling: num(doc.fields?.overallMonthlyAmount),
+    amounts: (doc.fields?.items?.arrayValue?.values ?? []).map((v) => Number(num(v.mapValue.fields.amount))),
+  };
 }
 
-async function openBudget(page: Page) {
-  await page.goto('/dashboard/cashflow?tab=budget');
-  await expect(page.getByRole('region', { name: 'Verdetto sul budget' })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('region', { name: 'Per categoria' })).toBeVisible();
+/** Clears the base account's budget document straight on the emulator: the spec starts from nothing set. */
+async function resetBudget(): Promise<void> {
+  await fetch(`${FIRESTORE}/budgets/test-user-1`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
 }
 
-/** The tab's save status: the one live node of Per categoria's cell, «Salvato» and nothing else (a toast says more). */
-const savedStatus = (page: Page) => page.getByRole('status').filter({ hasText: /^Salvato$/ });
+const mosaic = (page: Page) => page.getByRole('region', { name: 'Spese e budget per categoria' });
 
-/** Removes every «Alimentari» budget through the app's own two-click delete. */
-async function removeDecoyRows(page: Page) {
-  const perCategoria = page.getByRole('region', { name: 'Per categoria' });
-  for (let i = 0; i < 3; i++) {
-    const del = perCategoria.getByRole('button', { name: 'Elimina budget Alimentari' });
-    if ((await del.count()) === 0) break;
-    await del.first().click();
-    await expect(perCategoria.getByRole('button', { name: /^Conferma eliminazione budget Alimentari/ })).toBeVisible();
-    await perCategoria.getByRole('button', { name: /^Conferma eliminazione budget Alimentari/ }).click();
-    await expect(savedStatus(page)).toBeVisible({ timeout: 10_000 });
-  }
+async function openTracking(page: Page) {
+  await page.goto('/dashboard/cashflow');
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
+  await expect(mosaic(page)).toBeVisible();
 }
 
-
-/** Adds a monthly budget through «Tetto e budget»: the row joins the draft, «Salva» writes it. */
-async function addBudgetThroughWindow(page: Page, category: string, amount: number) {
-  await page.getByRole('button', { name: 'Aggiungi budget', exact: true }).first().click();
+async function openWindow(page: Page) {
+  await mosaic(page).getByRole('button', { name: 'Modifica tetto e budget' }).click();
   const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
   await expect(dialog).toBeVisible();
-  await dialog.locator('#new-target-monthly').click();
-  await page.getByRole('option', { name: category, exact: true }).click();
-  await dialog.locator('#new-amount-monthly').fill(String(amount));
-  await dialog.getByRole('group', { name: 'Nuovo budget' }).getByRole('button', { name: 'Aggiungi', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
-  await expect(dialog).toBeHidden();
+  return dialog;
 }
 
 test.beforeEach(async ({ page }) => {
-  await openBudget(page);
-  await removeDecoyRows(page);
+  await resetBudget();
+  await openTracking(page);
 });
 
-test('the window works on a draft: a new row is written on «Salva» only, the focus returns, the delete arms in the row', async ({ page }) => {
-  const opener = page.getByRole('button', { name: 'Aggiungi budget', exact: true }).first();
-  await opener.click();
-  const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
-  await expect(dialog).toBeVisible();
+test.afterAll(async () => {
+  await resetBudget();
+});
+
+test('«?tab=budget» opens Tracciamento, and the tab bar has no Budget (CF10, D-CF1)', async ({ page }) => {
+  await page.goto('/dashboard/cashflow?tab=budget');
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/tab=tracking/);
+  const tabs = await page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab').allInnerTexts();
+  expect(tabs[0]).toContain('Tracciamento');
+  expect(tabs.some((tab) => tab.includes('Budget'))).toBe(false);
+  expect(tabs[tabs.length - 1]).toContain('Dividendi');
+  // The header has no «Aggiungi budget» any more: the pencil of the mosaic is the one way in.
+  await expect(page.getByRole('button', { name: 'Aggiungi budget', exact: true })).toHaveCount(0);
+});
+
+test('the ceiling is set in the window on a draft: «Annulla» discards, «Salva» writes and the verdict follows', async ({ page }) => {
+  const pencil = mosaic(page).getByRole('button', { name: 'Modifica tetto e budget' });
+  let dialog = await openWindow(page);
   const save = dialog.getByRole('button', { name: 'Salva', exact: true });
   await expect(save).toBeDisabled(); // the draft equals the saved values
 
-  // «Aggiungi budget» opens the new-row form of the month's list; the row joins the DRAFT.
+  // Typing is a draft: nothing is written, and «Annulla» throws it away; the focus returns to the pencil.
+  await dialog.getByLabel('Tetto (€)').fill(String(CEILING));
+  await expect(save).toBeEnabled();
+  await page.waitForTimeout(1200);
+  expect((await savedBudget()).ceiling).toBeNull();
+  await dialog.getByRole('button', { name: 'Annulla' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(pencil).toBeFocused();
+  expect((await savedBudget()).ceiling).toBeNull();
+
+  // «Salva» writes, and the page follows without a reload: the verdict speaks of the ceiling, the mosaic has its frame.
+  dialog = await openWindow(page);
+  await dialog.getByLabel('Tetto (€)').fill(String(CEILING));
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await savedBudget()).ceiling, { timeout: 10_000 }).toBe(CEILING);
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' }).getByRole('heading', { level: 2 })).toHaveText(/puoi spendere ancora|superato/, { timeout: 10_000 });
+  await expect(mosaic(page)).toContainText(/1\.500/);
+
+  // Back to no ceiling through the app.
+  dialog = await openWindow(page);
+  await dialog.getByLabel('Tetto (€)').fill('');
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await savedBudget()).ceiling, { timeout: 10_000 }).toBeNull();
+});
+
+test('a budget saved in the window is a cell of the mosaic, and a tap on it filters Movimenti', async ({ page }) => {
+  const dialog = await openWindow(page);
+  await dialog.getByRole('button', { name: 'Aggiungi un budget' }).first().click();
   const form = dialog.getByRole('group', { name: 'Nuovo budget' });
   await expect(form).toBeVisible();
-  const add = form.getByRole('button', { name: 'Aggiungi', exact: true });
-  await expect(add).toBeDisabled(); // no target, no amount
   await dialog.locator('#new-target-monthly').click();
   await page.getByRole('option', { name: 'Alimentari', exact: true }).click();
   await dialog.locator('#new-amount-monthly').fill(String(DECOY_AMOUNT));
-  await add.click();
-  await expect(dialog.getByLabel(/^Importo al mese di Alimentari$/)).toHaveValue(String(DECOY_AMOUNT));
-  await expect(save).toBeEnabled();
-
-  // Nothing is written before «Salva» (longer than the old autosave's debounce).
+  await form.getByRole('button', { name: 'Aggiungi', exact: true }).click();
+  // Nothing is written before «Salva».
   await page.waitForTimeout(1200);
-  expect(await savedBudgetAmounts()).not.toContain(DECOY_AMOUNT);
-  await save.click();
+  expect((await savedBudget()).amounts).not.toContain(DECOY_AMOUNT);
+  await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(dialog).toBeHidden();
-  // The focus goes back to the control that opened the window (it used to land on `body`).
-  await expect(opener).toBeFocused();
+  await expect.poll(async () => (await savedBudget()).amounts, { timeout: 10_000 }).toContain(DECOY_AMOUNT);
 
-  // The row is in the inventory and the write landed on the emulator.
-  const perCategoria = page.getByRole('region', { name: 'Per categoria' });
-  const row = perCategoria.getByRole('row', { name: /Alimentari/ });
-  await expect(row).toBeVisible();
-  await expect(row).toContainText(new RegExp(`${DECOY_AMOUNT}[\\s\\u00a0]*€`));
-  await expect(savedStatus(page)).toBeVisible({ timeout: 10_000 });
-  await expect.poll(savedBudgetAmounts).toContain(DECOY_AMOUNT);
+  // The budget is a container of the mosaic: «… di 123 €» on its cell, without a reload.
+  const cell = mosaic(page).locator('[data-mosaic-cell]').filter({ hasText: /Alimentari/ }).first();
+  await expect(cell).toContainText(new RegExp(`di[\\s\\u00a0]*${DECOY_AMOUNT}[\\s\\u00a0]*€`), { timeout: 10_000 });
 
-  // Delete: armed in the row, in words, with the consequence and the announcement; Escape disarms.
-  await perCategoria.getByRole('button', { name: 'Elimina budget Alimentari' }).click();
-  const armed = perCategoria.getByRole('button', { name: /^Conferma eliminazione budget Alimentari\. Eliminando, il budget di Alimentari sparisce; le spese restano\.$/ });
-  await expect(armed).toBeVisible();
-  await expect(armed).toHaveText('Conferma');
-  await expect(row.getByText('Eliminando, il budget di Alimentari sparisce; le spese restano.')).toBeVisible();
-  await expect(perCategoria.getByRole('button', { name: 'Modifica budget Alimentari' })).toHaveCount(0);
-  await expect(perCategoria.getByRole('status').filter({ hasText: 'Premi di nuovo per eliminare il budget di Alimentari' })).toHaveCount(1);
+  // A tap filters Movimenti on the category (D-CF14), and the label takes it off again.
+  await cell.click();
+  const movimenti = page.getByRole('region', { name: 'Movimenti' });
+  await expect(movimenti).toContainText(/Alimentari/);
+  const clear = page.getByRole('button', { name: 'Togli il filtro Alimentari' }).filter({ visible: true }).first();
+  await expect(clear).toBeVisible();
+  await clear.click();
+  await expect(page.getByRole('button', { name: 'Togli il filtro Alimentari' }).filter({ visible: true })).toHaveCount(0);
 
-  await page.keyboard.press('Escape');
-  await expect(armed).toHaveCount(0);
-  await expect(perCategoria.getByRole('status').filter({ hasText: 'Eliminazione annullata' })).toHaveCount(1);
-  await expect(row).toBeVisible();
-  await expect.poll(savedBudgetAmounts).toContain(DECOY_AMOUNT);
-
-  // The second press deletes, and the document no longer holds the decoy.
-  await perCategoria.getByRole('button', { name: 'Elimina budget Alimentari' }).click();
-  await perCategoria.getByRole('button', { name: /^Conferma eliminazione budget Alimentari/ }).click();
-  await expect(row).toHaveCount(0);
-  await expect(savedStatus(page)).toBeVisible({ timeout: 10_000 });
-  await expect.poll(savedBudgetAmounts).not.toContain(DECOY_AMOUNT);
-});
-
-test('every progress track tells a screen reader its real share, never a clamped 100', async ({ page }) => {
-  // Create a row, then read the track's value text against the printed share.
-  await addBudgetThroughWindow(page, 'Alimentari', DECOY_AMOUNT);
-
-  const track = page.getByRole('region', { name: 'Per categoria' }).getByRole('progressbar', { name: 'Avanzamento Alimentari' }).first();
-  const valueText = await track.getAttribute('aria-valuetext');
-  expect(valueText, valueText ?? '').toMatch(/^\d+%/);
-  const printed = await page.getByRole('region', { name: 'Per categoria' }).getByRole('row', { name: /Alimentari/ }).locator('td').nth(3).innerText();
-  expect(valueText!.startsWith(printed.trim()), `${valueText} vs ${printed}`).toBe(true);
-
-  await removeDecoyRows(page);
-  await expect.poll(savedBudgetAmounts).not.toContain(DECOY_AMOUNT);
-});
-
-test('the ceiling is set from a modal on a draft: «Annulla» discards, «Salva» writes (R6)', async ({ page }) => {
-  const CEILING = 1500;
-  const savedCeiling = async (): Promise<number | null> => {
-    const res = await fetch(`${FIRESTORE}/budgets/test-user-1`, { headers: { Authorization: 'Bearer owner' } });
-    if (res.status === 404) return null;
-    const doc = (await res.json()) as { fields?: { overallMonthlyAmount?: { integerValue?: string; doubleValue?: number } } };
-    const v = doc.fields?.overallMonthlyAmount;
-    return v ? Number(v.integerValue ?? v.doubleValue) : null;
-  };
-
-  // No ceiling: a small tile says so (it used to be an empty cell), and the disclosure at the foot is gone.
-  const tile = page.getByRole('region', { name: 'Tetto del mese' });
-  await expect(tile.getByText('Nessun tetto mensile.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Impostazioni del budget' })).toHaveCount(0);
-
-  const opener = tile.getByRole('button', { name: 'Imposta il tetto' });
-  await opener.click();
-  const modal = page.getByRole('dialog', { name: 'Tetto e budget' });
-  await expect(modal).toBeVisible();
-  const save = modal.getByRole('button', { name: 'Salva', exact: true });
-  await expect(save).toBeDisabled(); // the draft equals the saved values
-
-  // Typing is a draft: nothing is written, and «Annulla» throws it away.
-  await modal.getByLabel('Tetto (€)').fill(String(CEILING));
-  await expect(save).toBeEnabled();
-  await page.waitForTimeout(1200); // longer than the debounce of the old autosave
-  expect(await savedCeiling()).toBeNull();
-  await modal.getByRole('button', { name: 'Annulla' }).click();
-  await expect(modal).toBeHidden();
-  await expect(opener).toBeFocused();
-  expect(await savedCeiling()).toBeNull();
-
-  // «Salva» writes; the tile now has the ceiling and the pencil.
-  await opener.click();
-  await modal.getByLabel('Tetto (€)').fill(String(CEILING));
-  await save.click();
-  await expect(modal).toBeHidden();
-  await expect.poll(savedCeiling, { timeout: 10_000 }).toBe(CEILING);
-  const pencil = page.getByRole('button', { name: 'Modifica tetto e budget' });
-  await expect(pencil).toBeVisible();
-
-  // Back to no ceiling through the app, so the base account is as the next spec expects it.
-  await pencil.click();
-  await modal.getByLabel('Tetto (€)').fill('');
-  await save.click();
-  await expect(modal).toBeHidden();
-  await expect(page.getByRole('region', { name: 'Tetto del mese' }).getByText('Nessun tetto mensile.')).toBeVisible();
-  // The write is debounced: wait for the document, or the next spec starts on a ceiling.
-  await expect.poll(savedCeiling, { timeout: 10_000 }).toBeNull();
+  // The delete arms in the window's row, and «Salva» writes the removal.
+  const again = await openWindow(page);
+  await again.getByRole('button', { name: 'Elimina budget Alimentari' }).click();
+  await again.getByRole('button', { name: /^Conferma eliminazione budget Alimentari/ }).click();
+  await again.getByRole('button', { name: 'Salva', exact: true }).click();
+  await expect(again).toBeHidden();
+  await expect.poll(async () => (await savedBudget()).amounts, { timeout: 10_000 }).not.toContain(DECOY_AMOUNT);
 });

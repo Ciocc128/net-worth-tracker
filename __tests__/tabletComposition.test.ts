@@ -90,7 +90,6 @@ const COMPOSED_GRID_FILES = [
   'components/allocation/AccumuloTab.tsx',
   'app/dashboard/hall-of-fame/page.tsx',
   'components/cashflow/ExpenseTrackingTab.tsx',
-  'components/cashflow/BudgetTab.tsx',
   'components/cashflow/CostCentersTab.tsx',
   'components/cashflow/CostCenterDetail.tsx',
   'components/cashflow/ExpenseSplitTab.tsx',
@@ -167,8 +166,9 @@ describe('the tablet classes', () => {
 
   const PARTLY_COMPOSED = COMPOSED_GRID_FILES.filter((file) => readFileSync(resolve(__dirname, '..', file), 'utf8').includes('PLAIN_GRID_CLASS'));
 
+  // Three since CF10 (2026-12-16): the Budget tab, the fourth, is gone.
   it('should find the grids composed in some states only (the anchor of the next check)', () => {
-    expect(PARTLY_COMPOSED.length).toBeGreaterThanOrEqual(4);
+    expect(PARTLY_COMPOSED.length).toBeGreaterThanOrEqual(3);
   });
 
   it.each(PARTLY_COMPOSED)('%s: beside a plain grid, THE tile goes through leadCellClass, never a bare LEAD_CELL_CLASS', (file) => {

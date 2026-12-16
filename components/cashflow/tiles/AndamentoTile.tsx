@@ -22,7 +22,9 @@ interface AndamentoTileProps {
   cap?: number | null;
   /** The line naming the months the mean left out (`describeExcludedMonths`); null when none. */
   excludedLine?: string | null;
-  /** The row below `desktop:` (`useMobileSections().collapse(id)`); `undefined` at 1440. */
+  /** THE tile's anchor (`trk-andamento`, CF10): with a month the tile leads the page and is never a row. */
+  id?: string;
+  /** The row below `desktop:` (`useMobileSections().collapse(id)`); `undefined` at 1440 and when it leads. */
   collapse?: TileCollapse;
   /** What the closed row says beside its eyebrow («giorno per giorno»). */
   asideWhenClosed?: string;
@@ -36,7 +38,7 @@ interface AndamentoTileProps {
  * `describeSpendingTrend`; the plot is the app's Recharts door, ticks in `CHART_TICK_STYLE`. With a
  * fine pointer a tooltip reads the day; a touch gets none — the reading says it (The Hover Reading Rule).
  */
-export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asideWhenClosed, className, cap = null, excludedLine = null }: AndamentoTileProps) {
+export function AndamentoTile({ trend, chosen, onChoose, reading, id, collapse, asideWhenClosed, className, cap = null, excludedLine = null }: AndamentoTileProps) {
   // A comparison is a baseline, not a series: the neutral grey of Capitale e mercato's invested
   // capital and of Rendimenti's benchmark, never a palette slot.
   const comparisonColor = 'var(--capital-invested)';
@@ -56,7 +58,7 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, collapse, asid
       eyebrow="Andamento del mese"
       aside={<span className="font-mono tabular-nums">{monthName} {trend.year}</span>}
       reading={reading}
-      collapse={collapse}
+      {...(collapse ? { collapse } : { id })}
       asideWhenClosed={asideWhenClosed}
       className={className}
     >

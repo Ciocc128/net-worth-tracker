@@ -2,7 +2,7 @@
 //
 // Pure functions for computing budget actuals, comparisons, forecasts, categories at risk
 // and alerts from the allExpenses array. No Firestore dependency — fully testable
-// with Vitest, and reused both client-side (BudgetTab) and server-side (email).
+// with Vitest, and reused both client-side (Tracciamento) and server-side (email).
 //
 // Amount sign convention (same as expenseService):
 //   Expenses are stored as negative numbers, income as positive.

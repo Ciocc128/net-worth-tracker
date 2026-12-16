@@ -1,5 +1,5 @@
 /**
- * Cashflow › Budget on a phone — the touch targets the 2026-09-14 critique measured under 44px:
+ * «Tetto e budget» on a phone (since CF10 from the mosaic's row in Tracciamento) — the touch targets the 2026-09-14 critique measured under 44px:
  * the settings' ceiling input, the four threshold chips and the switch's row, and the dialog's
  * radios, select and amount input. Every one is at least 44px tall on touch now; with a mouse
  * from `desktop:` they keep the dense sizes (AGENTS.md → Accessibility). Base account, `mobile`
@@ -14,13 +14,14 @@ async function heightOf(locator: Locator): Promise<number> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/dashboard/cashflow?tab=budget');
-  await expect(page.getByRole('region', { name: 'Verdetto sul budget' })).toBeVisible({ timeout: 30_000 });
+  await page.goto('/dashboard/cashflow');
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
 });
 
 test('the settings and the dialog controls are 44px targets on touch', async ({ page }) => {
-  // The base account has no ceiling: «Imposta il tetto» opens «Tetto e budget» (the pencil does once there is one).
-  await page.getByRole('button', { name: 'Imposta il tetto', exact: true }).click();
+  // The window opens from the pencil of «Spese e budget per categoria», a closed row on a phone.
+  await page.locator('#trk-spese-trigger').click();
+  await page.getByRole('button', { name: 'Modifica tetto e budget' }).filter({ visible: true }).first().click();
   const settings = page.getByRole('dialog', { name: 'Tetto e budget' });
   await expect(settings).toBeVisible();
   const ceiling = settings.getByRole('region', { name: 'Tetto del mese' });
