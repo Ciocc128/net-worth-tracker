@@ -33,6 +33,7 @@ import {
   isScheduledRow,
   previousComparisonWindow,
   previousPeriod,
+  describeCategoryRowDetail,
   rankCategories,
   resolveAnchorMonth,
   resolveFlowWindow,
@@ -799,5 +800,46 @@ describe('selectSavingsCells (CF7, D-CF12)', () => {
     expect(cells[0]).toMatchObject({ label: '2026', approximate: false });
     expect(cells[1]).toMatchObject({ label: 'Mese migliore', caption: 'maggio' });
     expect(cells[2].value).toBe('1');
+  });
+});
+
+
+describe('CF9 — the second line of an income row (D-CF15)', () => {
+  // «Oggi» = 15 December 2026, noon in Rome. Figures are invented and round.
+  const NOW = fromZonedTime(new Date(2026, 11, 15, 12, 0, 0), 'Europe/Rome');
+  const day = (d: number) => fromZonedTime(new Date(2026, 11, d, 12, 0, 0), 'Europe/Rome');
+  const income = (amount: number, d: number, categoryId: string) =>
+    makeExpense({ type: 'income', amount, date: day(d), categoryId, categoryName: categoryId });
+
+  it('says «N voci» when every row has happened, singular for one', () => {
+    const rows = [income(1000, 3, 'Stipendio'), income(500, 5, 'Stipendio'), income(200, 4, 'Rimborsi')];
+    const ranking = rankCategories(rows, 'income', 5, { now: NOW, withMonth: false });
+    expect(ranking.rows.map((r) => [r.category, r.detail])).toEqual([['Stipendio', '2 voci'], ['Rimborsi', '1 voce']]);
+  });
+
+  it('says «in calendario il 20 e il 27» when every row is still ahead, and counts it in the figure', () => {
+    const rows = [income(1000, 20, 'Affitti'), income(1000, 27, 'Affitti')];
+    const ranking = rankCategories(rows, 'income', 5, { now: NOW, withMonth: false });
+    // Worked by hand: 1000 + 1000 = 2000, 100% of the only category; both days are after the 15th.
+    expect(ranking.rows[0]).toMatchObject({ amount: 2000, detail: 'in calendario il 20 e il 27' });
+  });
+
+  it('says «2 voci · il 27» when one has arrived and one has not', () => {
+    const rows = [income(1000, 10, 'Affitti'), income(1000, 27, 'Affitti')];
+    const ranking = rankCategories(rows, 'income', 5, { now: NOW, withMonth: false });
+    expect(ranking.rows[0].detail).toBe('2 voci · il 27');
+  });
+
+  it('adds the month when the period spans several, and lists three days with commas', () => {
+    expect(describeCategoryRowDetail(3, 3, ['2026-12-20', '2026-12-22', '2026-12-27'], false)).toBe('in calendario il 20, il 22 e il 27');
+    expect(describeCategoryRowDetail(1, 1, ['2026-12-27'], true)).toBe('in calendario il 27 dic');
+  });
+
+  it('two rows on the same future day are all scheduled, not «2 voci · il 27»', () => {
+    expect(describeCategoryRowDetail(2, 2, ['2026-12-27'], false)).toBe('in calendario il 27');
+  });
+
+  it('gives no detail unless the caller asks for it', () => {
+    expect(rankCategories([income(1000, 3, 'Stipendio')], 'income').rows[0].detail).toBeUndefined();
   });
 });

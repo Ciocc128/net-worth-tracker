@@ -22,6 +22,8 @@ export interface DashboardOverviewCategoryAmount {
   // Category document id (name-fallback for legacy rows) — the row's identity.
   // Optional only because payloads cached before source version 5 lack it.
   categoryKey?: string;
+  // The row's second line («3 voci», «in calendario il 27»): only on Tracciamento's ranking (`rankCategories` with `scheduling`).
+  detail?: string;
   // The category's type ('income' for the income list) — the second half of the Scheda's
   // address on Analisi (?focusType&focusCat). Optional: payloads before source version 17 lack it.
   expenseType?: ExpenseType;

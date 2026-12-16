@@ -6,6 +6,7 @@ import { NarrativeText } from '@/components/ui/narrative-text';
 import type { TileCollapse } from '@/components/ui/tile';
 import { OverviewTile } from './OverviewTile';
 import { RankedRows } from './RankedRows';
+import { CategoryIconSquare } from '@/components/ui/category-icon-square';
 
 interface CategoryTileProps {
   eyebrow: string;
@@ -36,6 +37,10 @@ interface CategoryTileProps {
    * button: it is not a category.
    */
   onSelectCategory?: (category: DashboardOverviewCategoryAmount) => void;
+  /** The category whose rows filter the list elsewhere (Tracciamento's Movimenti): its row is lit and wears a ×. */
+  activeCategoryKey?: string | null;
+  /** The icon name a category carries (`Category.icon`), drawn on a neutral square before its name. */
+  iconOf?: (categoryKey: string) => string | undefined;
   className?: string;
 }
 
@@ -58,6 +63,8 @@ export function CategoryTile({
   labelClassName,
   footer,
   onSelectCategory,
+  activeCategoryKey,
+  iconOf,
   className,
 }: CategoryTileProps) {
   const shown = categories.reduce((sum, c) => sum + c.amount, 0);
@@ -93,7 +100,11 @@ export function CategoryTile({
               label: c.category,
               amount: c.amount,
               percentage: c.percentage,
+              subline: c.detail,
+              leading: iconOf ? <CategoryIconSquare iconName={iconOf(rowKey(c))} /> : undefined,
             }))}
+            activeKey={activeCategoryKey}
+            activeIsFilter={activeCategoryKey !== undefined}
             color={color}
             labelClassName={labelClassName}
             onRowClick={handleRowClick}

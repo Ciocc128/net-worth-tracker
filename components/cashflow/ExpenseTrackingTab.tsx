@@ -1097,7 +1097,10 @@ export function ExpenseTrackingTab({
   }, [ceilingState, period, now, totals, delta, scheduled]);
 
   const expenseRanking = useMemo(() => rankCategories(expenses, 'expenses'), [expenses]);
-  const incomeRanking = useMemo(() => rankCategories(expenses, 'income'), [expenses]);
+  const incomeRanking = useMemo(
+    () => rankCategories(expenses, 'income', 5, { now, withMonth: period.kind !== 'month' }),
+    [expenses, now, period.kind],
+  );
   // What the closed rows answer in the landscape index, from the figures the tiles already hold.
   const rowAnswers = useMemo(
     () => {
@@ -1605,6 +1608,13 @@ export function ExpenseTrackingTab({
             emptyCopy="Nessuna entrata registrata nel periodo."
             labelClassName="min-w-[72px]"
             footer={analisiLink}
+            iconOf={(key) => categoryMetaMap.get(key)?.icon}
+            activeCategoryKey={mosaicFilterCategory}
+            onSelectCategory={(row) => {
+              const id = row.categoryKey;
+              if (!id || !categories.some((c) => c.id === id)) return;
+              setCategoryFilter(mosaicFilterCategory === id && !mosaicFilterSub ? null : id);
+            }}
             collapse={sections.collapse(TRACKING_SECTION_IDS.entrate)}
             asideWhenClosed={TRACKING_CLOSED_ASIDES.entrate}
           />

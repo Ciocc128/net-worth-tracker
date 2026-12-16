@@ -635,6 +635,8 @@ export interface RankedCategory {
   amount: number;
   /** Share of the kind's total, 0-100. */
   percentage: number;
+  /** The row's second line (`describeCategoryRowDetail`): only when the caller passes `scheduling`. */
+  detail?: string;
 }
 
 export interface CategoryRanking {
@@ -652,15 +654,29 @@ export interface CategoryRanking {
  * purchases) is not a share of anything: it leaves the ranking, and the shares are measured
  * over the positive categories, so no row can read «il 120%».
  */
-export function rankCategories(expenses: Expense[], kind: 'expenses' | 'income', limit = 5): CategoryRanking {
+export function rankCategories(
+  expenses: Expense[],
+  kind: 'expenses' | 'income',
+  limit = 5,
+  scheduling?: { now: Date; withMonth: boolean },
+): CategoryRanking {
   const selected = expenses.filter((e) => (kind === 'income' ? e.type === 'income' : isSpendingRow(e)));
-  const byKey = new Map<string, { name: string; qualifier: string; amount: number }>();
+  const byKey = new Map<string, { name: string; qualifier: string; amount: number; count: number; scheduledCount: number; scheduledDays: string[] }>();
+  const todayIso = scheduling ? getItalyDateIso(scheduling.now) : null;
   let total = 0;
   for (const expense of selected) {
     const key = getCategoryKey(expense);
-    const entry = byKey.get(key) ?? { name: getCategoryName(expense), qualifier: EXPENSE_TYPE_LABELS[expense.type], amount: 0 };
+    const entry = byKey.get(key) ?? { name: getCategoryName(expense), qualifier: EXPENSE_TYPE_LABELS[expense.type], amount: 0, count: 0, scheduledCount: 0, scheduledDays: [] };
     const amount = kind === 'income' ? expense.amount : Math.abs(expense.amount);
     entry.amount += amount;
+    entry.count += 1;
+    if (todayIso) {
+      const dayIso = getItalyDateIso(getExpenseDate(expense.date));
+      if (dayIso > todayIso) {
+        entry.scheduledCount += 1;
+        if (!entry.scheduledDays.includes(dayIso)) entry.scheduledDays.push(dayIso);
+      }
+    }
     total += amount;
     byKey.set(key, entry);
   }
@@ -677,6 +693,7 @@ export function rankCategories(expenses: Expense[], kind: 'expenses' | 'income',
     categoryKey: key,
     amount: entry.amount,
     percentage: (entry.amount / total) * 100,
+    ...(scheduling ? { detail: describeCategoryRowDetail(entry.count, entry.scheduledCount, entry.scheduledDays, scheduling.withMonth) } : {}),
   }));
   const shown = rows.reduce((sum, row) => sum + row.amount, 0);
   const remainderAmount = total - shown;
@@ -685,6 +702,24 @@ export function rankCategories(expenses: Expense[], kind: 'expenses' | 'income',
     total,
     remainder: ranked.length > limit && remainderAmount > 0 ? { amount: remainderAmount, percentage: (remainderAmount / total) * 100 } : null,
   };
+}
+
+/**
+ * The second line of a category row (CF9, D-CF15): «3 voci» when everything has happened,
+ * «in calendario il 27» (more days: «il 20 e il 27») when every row is still in the calendar,
+ * «2 voci · il 27» when some have arrived and others have not. `scheduledDays` are the distinct
+ * ISO days after today; `withMonth` adds the month («27 dic») for a period that spans several.
+ * `count` is every row of the category (the ones the figure beside it adds up), `scheduledCount` those dated after today.
+ */
+export function describeCategoryRowDetail(count: number, scheduledCount: number, scheduledDays: string[], withMonth: boolean): string {
+  const noun = count === 1 ? '1 voce' : `${count} voci`;
+  if (scheduledDays.length === 0) return noun;
+  const days = [...scheduledDays].sort().map((iso) => {
+    const day = Number(iso.slice(8, 10));
+    return withMonth ? `${day} ${MONTH_NAMES_SHORT[Number(iso.slice(5, 7)) - 1].toLowerCase()}` : String(day);
+  });
+  const list = days.length === 1 ? `il ${days[0]}` : `il ${days.slice(0, -1).join(', il ')} e il ${days[days.length - 1]}`;
+  return scheduledCount >= count ? `in calendario ${list}` : `${noun} · ${list}`;
 }
 
 // ─── Movements ────────────────────────────────────────────────────────────────
