@@ -105,7 +105,7 @@ interface ExpenseTableProps {
 /** A heading row inside the table: a group's name and, when it has one, its total at the right (D-CF13). */
 function GroupHeaderRow({ label, total }: { label: string; total: string | null }) {
   return (
-    <TableRow data-group-row="" className="bg-muted/30 hover:bg-muted/30">
+    <TableRow data-group-row="" className="bg-muted/40 hover:bg-muted/40">
       <TableCell colSpan={4} className="py-2 text-xs font-medium text-foreground">
         {label}
       </TableCell>
