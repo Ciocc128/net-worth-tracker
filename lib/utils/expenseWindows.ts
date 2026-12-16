@@ -32,6 +32,7 @@
 import { fromZonedTime } from 'date-fns-tz';
 import { ITALY_TIMEZONE, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { type Period, periodToRange } from '@/lib/utils/period';
+import { DEBIT_CHECK_FROM, REMINDER_LOOKAHEAD_MONTHS, REMINDER_LOOKBACK_MONTHS } from '@/lib/constants/recurringReminders';
 
 /** Both ends included, like the Firestore query that reads it (`>= from`, `<= to`). */
 export interface ExpenseWindow {
@@ -193,4 +194,24 @@ export function analisiYearWindow(year: number): ExpenseWindow {
  */
 export function analisiMonthWindow(year: number, month: number): ExpenseWindow {
   return { from: startOfCalendarDay(year, month, 1), to: endOfCalendarMonth(year, month) };
+}
+
+/**
+ * The recurring-expense reminders (doc/promemoria-ricorrenze § 5.6, D-PR15): from the later of the
+ * release day (`DEBIT_CHECK_FROM`) and the first day of the month twelve months back, to the end
+ * of the month thirteen months ahead.
+ *
+ * Behind: the rows still waiting for «è arrivato?». Ahead: a monthly series' last row (a month
+ * away) and, for a yearly one, the row after its last — so that «no row after L in the window»
+ * proves L is the last. `fromDay` is a parameter only so the tests need not know the real constant.
+ */
+export function reminderWindow(now: Date, fromDay: string = DEBIT_CHECK_FROM): ExpenseWindow {
+  const today = getItalyMonthYear(now);
+  const releaseDay = fromDay.split('-').map(Number);
+  const behind = startOfCalendarDay(today.year, today.month - REMINDER_LOOKBACK_MONTHS, 1);
+  const release = startOfCalendarDay(releaseDay[0], releaseDay[1], releaseDay[2]);
+  return {
+    from: release > behind ? release : behind,
+    to: endOfCalendarMonth(today.year, today.month + REMINDER_LOOKAHEAD_MONTHS),
+  };
 }
