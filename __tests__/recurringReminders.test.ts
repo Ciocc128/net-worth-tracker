@@ -5,7 +5,10 @@ import {
   buildRenewal,
   describeDebitCheckSubtitle,
   describeDebitCheckTitle,
+  describeDebitRemoved,
   describeReminderReading,
+  describeRenewed,
+  periodContainsToday,
   describeRenewLabel,
   describeSeriesEndSubtitle,
   describeSeriesEndTitle,
@@ -300,5 +303,48 @@ describe('addDaysIso', () => {
     expect(addDaysIso('2027-01-10', -30)).toBe('2026-12-11');
     expect(addDaysIso('2027-01-20', -30)).toBe('2026-12-21');
     expect(addDaysIso('2026-12-31', 1)).toBe('2027-01-01');
+  });
+});
+
+describe('the messages after an answer (§ 5.4, § 5.5)', () => {
+  const now = day('2026-12-15');
+  const netflix = rec('2026-12-15', 'nf', { notes: 'Netflix', amount: -6.99 });
+
+  it('«Non è arrivato» names the row, its day and, with a ceiling, how much more can be spent (6,99 € → 7 €)', () => {
+    expect(describeDebitRemoved(netflix, now, 6.99)).toBe('Netflix del 15 dicembre rimossa: puoi spendere 7 € in più.');
+  });
+
+  it('without a ceiling, or for a row out of the budget, only the removal', () => {
+    expect(describeDebitRemoved(netflix, now, null)).toBe('Netflix del 15 dicembre rimossa.');
+    expect(describeDebitRemoved(netflix, now, 0.2)).toBe('Netflix del 15 dicembre rimossa.');
+  });
+
+  it('puts the year when the row is not of this year', () => {
+    const old = rec('2025-12-13', 'sp', { notes: 'Spotify', amount: -11.99 });
+    expect(describeDebitRemoved(old, now, null)).toBe('Spotify del 13 dicembre 2025 rimossa.');
+  });
+
+  it('«Rinnova» says how many rows and from which month to which (12 rows: Feb 2027 → Jan 2028)', () => {
+    expect(describeRenewed('Palestra', 12, day('2027-02-10'), day('2028-01-10'))).toBe(
+      'Palestra rinnovata: 12 addebiti da febbraio 2027 a gennaio 2028.',
+    );
+    expect(describeRenewed('Assicurazione', 1, day('2028-01-20'), day('2028-01-20'))).toBe(
+      'Assicurazione rinnovata: 1 addebito da gennaio 2028 a gennaio 2028.',
+    );
+  });
+});
+
+describe('periodContainsToday (D-PR12)', () => {
+  const now = day('2026-12-15');
+  it('is true for the running month, the year so far and the year, false for another month', () => {
+    expect(periodContainsToday({ kind: 'month', year: 2026, month: 12 }, now)).toBe(true);
+    expect(periodContainsToday({ kind: 'ytd', year: 2026, throughMonth: 12 }, now)).toBe(true);
+    expect(periodContainsToday({ kind: 'year', year: 2026 }, now)).toBe(true);
+    expect(periodContainsToday({ kind: 'month', year: 2026, month: 11 }, now)).toBe(false);
+    expect(periodContainsToday({ kind: 'year', year: 2025 }, now)).toBe(false);
+  });
+  it('a custom range counts when it reaches today', () => {
+    expect(periodContainsToday({ kind: 'custom', from: day('2026-12-01'), to: day('2026-12-15') }, now)).toBe(true);
+    expect(periodContainsToday({ kind: 'custom', from: day('2026-11-01'), to: day('2026-11-30') }, now)).toBe(false);
   });
 });

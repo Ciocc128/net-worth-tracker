@@ -51,7 +51,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
 import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
-import { selectDebitChecks } from '@/lib/utils/recurringReminders';
+import { describeRenewed, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { applyDebtRepaymentEdit, applyDebtRepayments } from '@/lib/services/debtRepaymentService';
 import { debtBalanceOf, isRepayableDebt, splitInstalment } from '@/lib/utils/mortgageRepayment';
@@ -434,10 +434,24 @@ export interface SavedExpense {
   row: Expense;
 }
 
+/** What the tile «Da controllare» hands the dialog to renew a series with changes. */
+export interface RenewalRequest {
+  seriesId: string;
+  template: Expense;
+  term: number;
+  startDate: Date;
+}
+
 interface ExpenseDialogProps {
   open: boolean;
   onClose: () => void;
   expense?: Expense | null;
+  /**
+   * «Rinnova con modifiche» (doc/promemoria-ricorrenze § 5.5): open in CREATION with a recurring series'
+   * last row as the template, the dates from `startDate`, `term` occurrences, and every row written into
+   * the series `seriesId`. Rates and a single row are not offered.
+   */
+  renewalOf?: RenewalRequest | null;
   /** After the write and its balances, before the close; `saved` is the row (never `null` today — the type leaves room for a save that writes none). */
   onSuccess?: (saved: SavedExpense | null) => void;
   /**
@@ -511,6 +525,8 @@ interface FormBodyProps {
   /** «Fuori dal budget» (types/expenses.ts): offered on spending types only. */
   watchedExcludeFromBudget: boolean | undefined;
   watchedAskDebitCheck: boolean | undefined;
+  /** The dialog renews a series (`renewalOf`): rates and the recurrence switch are not offered. */
+  isRenewal: boolean;
   /** The line under «Riduce il debito di»: principal vs interest of this instalment, on today's debt. */
   debtRepaymentHint: string;
   advancedOpen: boolean;
@@ -565,6 +581,7 @@ function ExpenseFormBody({
   watchedIsDebtPayoff,
   watchedExcludeFromBudget,
   watchedAskDebitCheck,
+  isRenewal,
   debtRepaymentHint,
   advancedOpen,
   setAdvancedOpen,
@@ -1102,7 +1119,7 @@ function ExpenseFormBody({
           </div>
 
           {/* ---- Acquisto rateale (solo spese variabili/fisse, solo creazione) ---- */}
-          {!expense && (selectedType === 'variable' || selectedType === 'fixed') && (
+          {!expense && !isRenewal && (selectedType === 'variable' || selectedType === 'fixed') && (
             <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
@@ -1363,7 +1380,7 @@ function ExpenseFormBody({
                     setValue('isRecurring', checked);
                     if (checked) setValue('isInstallment', false);
                   }}
-                  disabled={watchedIsInstallment}
+                  disabled={watchedIsInstallment || isRenewal}
                 />
               </div>
 
@@ -1487,7 +1504,8 @@ const EMPTY_ASSETS: Asset[] = [];
 const EMPTY_COST_CENTERS: CostCenter[] = [];
 const EMPTY_FAMILY_MEMBERS: FamilyMember[] = [];
 
-export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo }: Readonly<ExpenseDialogProps>) {
+export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSuccess, returnFocusTo }: Readonly<ExpenseDialogProps>) {
+  const isRenewal = !expense && !!renewalOf;
   const { user } = useAuth();
   const { ownerId } = useActiveAccount();
   const queryClient = useQueryClient();
@@ -1544,7 +1562,7 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
   const [subCategoryInitialName, setSubCategoryInitialName] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(() => isAdvancedPrePopulated(expense));
   // 1 = type picker, 2 = form. Edit mode never leaves step 2 (see the file header).
-  const [step, setStep] = useState<1 | 2>(() => (expense ? 2 : 1));
+  const [step, setStep] = useState<1 | 2>(() => (expense || renewalOf ? 2 : 1));
 
   const form = useForm<ExpenseFormValues>({
     resolver: zodResolver(expenseSchema),
@@ -1648,15 +1666,17 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
   const [openSubject, setOpenSubject] = useState<{
     open: boolean;
     expense: Expense | null | undefined;
+    renewalOf: RenewalRequest | null;
   } | null>(null);
-  if (!openSubject || openSubject.open !== open || openSubject.expense !== expense) {
-    setOpenSubject({ open, expense });
+  if (!openSubject || openSubject.open !== open || openSubject.expense !== expense || openSubject.renewalOf !== renewalOf) {
+    setOpenSubject({ open, expense, renewalOf });
     if (open) {
       setStatus({ phase: 'idle' });
-      setStep(expense ? 2 : 1);
-      setAdvancedOpen(isAdvancedPrePopulated(expense));
-      setSelectedCostCenterId(expense?.costCenterId || '__none__');
-      setPersonalMemberId(expense?.personalMemberId || '');
+      setStep(expense || renewalOf ? 2 : 1);
+      const subject = expense ?? renewalOf?.template;
+      setAdvancedOpen(isAdvancedPrePopulated(subject));
+      setSelectedCostCenterId(subject?.costCenterId || '__none__');
+      setPersonalMemberId(subject?.personalMemberId || '');
     }
   }
 
@@ -1666,10 +1686,10 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
   }, [open, expense]);
 
   useEffect(() => {
-    if (!expense) {
+    if (!expense && !renewalOf) {
       setValue('subCategoryId', '');
     }
-  }, [selectedCategoryId, expense, setValue]);
+  }, [selectedCategoryId, expense, renewalOf, setValue]);
 
   // Auto-set transfer category when type changes to 'transfer'.
   // Guard with a ref to avoid re-fetching if the user toggles type back and forth.
@@ -1730,6 +1750,31 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
         excludeFromBudget: expense.excludeFromBudget === true,
         askDebitCheck: expense.debitCheckOff !== true,
       });
+    } else if (renewalOf) {
+      // «Rinnova con modifiche»: the series' last row as the form's start, the dates from the month after it.
+      const template = renewalOf.template;
+      reset({
+        type: template.type,
+        categoryId: template.categoryId,
+        subCategoryId: template.subCategoryId || '',
+        amount: Math.abs(template.amount),
+        currency: template.currency,
+        date: renewalOf.startDate,
+        notes: template.notes || '',
+        link: template.link || '',
+        isRecurring: true,
+        recurringFrequency: resolveRecurrenceFrequency(template.recurringFrequency),
+        recurringDay: template.recurringDay ?? template.date.getDate(),
+        recurringCount: renewalOf.term,
+        linkedCashAssetId: template.linkedCashAssetId || '__none__',
+        transferCashAssetId: '__none__',
+        // Filled in when the template's fee row has been read (the effect below).
+        fee: Number.NaN,
+        debtAssetId: template.debtAssetId || '__none__',
+        isDebtPayoff: false,
+        excludeFromBudget: template.excludeFromBudget === true,
+        askDebitCheck: template.debitCheckOff !== true,
+      });
     } else {
       reset({
         type: 'variable',
@@ -1753,21 +1798,34 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
         askDebitCheck: true,
       });
     }
-  }, [expense, reset, open]);
+  }, [expense, renewalOf, reset, open]);
 
   // A NEW row opens on the default account of its type (Impostazioni › Cashflow) once the settings
   // have answered. Declared AFTER the reset effect above, so in the commit that opens the dialog
   // the reset clears the field first and this fills it — the order the old async loader had.
   useEffect(() => {
-    if (!open || expense || !settings) return;
+    if (!open || expense || renewalOf || !settings) return;
     const currentType = getValues('type');
     const defaultId = currentType === 'income' ? defaultCreditCashAssetId : defaultDebitCashAssetId;
     if (defaultId !== '__none__') setValue('linkedCashAssetId', defaultId);
-  }, [open, expense, settings, defaultCreditCashAssetId, defaultDebitCashAssetId, getValues, setValue]);
+  }, [open, expense, renewalOf, settings, defaultCreditCashAssetId, defaultDebitCashAssetId, getValues, setValue]);
 
   // The fee row of an edited row is read at each opening and its amount put in the field:
   // the fee is edited FROM its parent (lib/utils/expenseFee.ts). Promise-style, so the setters
   // run inside `.then` (see `loadCashAssets`), and after the reset above has cleared the field.
+  useEffect(() => {
+    if (!open || expense || !renewalOf?.template.transferFeeExpenseId) return;
+    let cancelled = false;
+    getFeeOf(renewalOf.template)
+      .then((fee) => {
+        if (!cancelled && fee) setValue('fee', Math.abs(fee.amount));
+      })
+      .catch((error) => console.error('Error loading the fee row of the series:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, expense, renewalOf, setValue]);
+
   useEffect(() => {
     if (!open || !expense || !expense.transferFeeExpenseId) return;
     let cancelled = false;
@@ -1787,20 +1845,21 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
   }, [open, expense, setValue]);
 
   useEffect(() => {
-    if (!expense && open) {
+    if (!expense && !renewalOf && open) {
       const defaultId =
         selectedType === 'income' ? defaultCreditCashAssetId : defaultDebitCashAssetId;
       if (defaultId !== '__none__') {
         setValue('linkedCashAssetId', defaultId);
       }
     }
-  }, [defaultDebitCashAssetId, defaultCreditCashAssetId, selectedType, expense, open, setValue]);
+  }, [defaultDebitCashAssetId, defaultCreditCashAssetId, selectedType, expense, renewalOf, open, setValue]);
 
   useEffect(() => {
-    if (selectedDate && selectedIsRecurring && !expense) {
+    // A renewal keeps the series' own day: its first date can be a clamped one (the 30th of April for a 31st).
+    if (selectedDate && selectedIsRecurring && !expense && !renewalOf) {
       setValue('recurringDay', selectedDate.getDate());
     }
-  }, [selectedDate, selectedIsRecurring, expense, setValue]);
+  }, [selectedDate, selectedIsRecurring, expense, renewalOf, setValue]);
 
   const availableCategories = useMemo(
     () =>
@@ -2073,6 +2132,7 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
         excludeFromBudget: resolvedExcludeFromBudget || undefined,
         // A NEW series asked not to ask: every row is born with it (§ 5.7). An edit goes through
         // `setSeriesDebitCheck` instead (below), never through the row's own update.
+        recurringParentId: isRenewal && data.isRecurring ? renewalOf?.seriesId : undefined,
         debitCheckOff:
           !expense && (data.isInstallment || (canTypeRecur(data.type) && data.isRecurring)) && data.askDebitCheck === false
             ? true
@@ -2244,6 +2304,13 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
               toast.success(
                 `${parentCount} rate${withFee} create con successo (Totale: ${formatCurrency(total || 0)})`
               );
+            } else if (isRenewal && renewalOf) {
+              const dates = result.slice(0, parentCount).length > 0 ? parents.map((row) => row.date) : [];
+              toast.success(
+                dates.length > 0
+                  ? describeRenewed(reminderName(renewalOf.template), parentCount, dates[0], dates[dates.length - 1])
+                  : `${parentCount} voci ricorrenti${withFee} create con successo`
+              );
             } else {
               toast.success(`${parentCount} voci ricorrenti${withFee} create con successo`);
             }
@@ -2271,7 +2338,7 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
     }
   };
 
-  const isTypePicker = !isEdit && step === 1;
+  const isTypePicker = !isEdit && !isRenewal && step === 1;
 
   // Both titles follow the SELECTED type, not the stored one: in edit mode the type is
   // now changeable, and a header still saying "Modifica entrata" while the form has
@@ -2279,7 +2346,9 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
   // type has been chosen yet, so the header names the flow instead.
   const dialogTitle = isTypePicker
     ? 'Che cosa vuoi registrare?'
-    : isEdit
+    : isRenewal
+      ? 'Rinnova la ricorrenza'
+      : isEdit
       ? EDIT_TITLES[selectedType]
       : CREATE_TITLES[selectedType];
 
@@ -2290,14 +2359,14 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
   const dialogEyebrow = isTypePicker
     ? 'Nuova voce · Passo 1 di 2'
     // Step 2 keeps the counter: the eyebrow used to drop from «Passo 1 di 2» to the type alone.
-    : `${isEdit ? 'Modifica voce' : 'Nuova voce · Passo 2 di 2'} · ${TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? ''}`;
+    : `${isEdit ? 'Modifica voce' : isRenewal ? 'Rinnovo' : 'Nuova voce · Passo 2 di 2'} · ${TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? ''}`;
 
   const reading = describeModalStatus(isSubmitting ? { phase: 'submitting' } : status, {
     idle: isTypePicker ? EXPENSE_TYPE_PICKER_READING : describeExpenseIntent(selectedType),
     submitting: isEdit ? 'Sto salvando le modifiche.' : 'Sto registrando la voce.',
   });
 
-  const submitLabel = isSubmitting ? 'Salvataggio...' : isEdit ? 'Salva modifiche' : 'Crea voce';
+  const submitLabel = isSubmitting ? 'Salvataggio...' : isEdit ? 'Salva modifiche' : isRenewal ? 'Rinnova' : 'Crea voce';
 
   /**
    * Re-point the category when the type changes.
@@ -2420,7 +2489,8 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
     onCreateCategory: handleCreateCategory,
     onCreateSubCategory: handleCreateSubCategory,
     onTypeChange: handleTypeChange,
-    onBackToTypePicker: isEdit ? undefined : () => setStep(1),
+    onBackToTypePicker: isEdit || isRenewal ? undefined : () => setStep(1),
+    isRenewal,
     typeChangeNotice,
     feeEnabled,
     feeHint,

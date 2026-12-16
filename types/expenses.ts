@@ -306,5 +306,6 @@ export interface ExpenseFormData {
   personalMemberId?: string; // FamilyMember this row belongs to; absent = in comune (see Expense)
   excludeFromBudget?: boolean; // «Fuori dal budget»: Budget skips the row, every other total keeps it (see Expense)
   debitCheckOff?: true; // «Chiedimi se è arrivato» switched off on a new series: written on every row (see Expense)
+  recurringParentId?: string; // A renewal joins the series it extends instead of opening a new one (doc/promemoria-ricorrenze § 5.5)
 }
 
