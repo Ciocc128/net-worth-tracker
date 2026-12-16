@@ -278,6 +278,8 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 
 ## Da controllare (promemoria delle ricorrenze, PR3, 2026-12-16)
 
+> **Closed to three rows (owner, 2026-12-16, Mac round)**: from the fourth row on the tile shows `REMINDER_VISIBLE_ROWS` rows and «Mostra le altre N» / «Mostra meno» (`aria-expanded`); «Sono tutti arrivati» still answers every check. With 11 rows the tile used to fill a phone's first screen at 390.
+
 `doc/promemoria-ricorrenze/README.md` (D-PR1–D-PR17). Il riquadro `components/cashflow/tiles/DaControllareTile.tsx` sta DENTRO il box del verdetto (`data-stage="verdict"`), sotto il verdetto e prima di THE tile, a tutta larghezza a ogni larghezza, aperto, mai tra le righe chiuse; in orizzontale sul tablet segue il verdetto nella colonna di sinistra (ne aumenta l'altezza). Presente solo con qualcosa a cui rispondere, con il periodo che contiene oggi (`periodContainsToday`), lettura riuscita, e non nel caricamento.
 
 - Dati: `useRecurringReminders` (una finestra `reminderWindow` sotto `queryKeys.expenses`, più la lettura della serie intera solo per una serie in chiusura senza `recurringTerm`); le regole sono pure in `lib/utils/recurringReminders.ts`.

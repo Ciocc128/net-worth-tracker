@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tile } from '@/components/ui/tile';
@@ -16,7 +16,7 @@ import {
   reminderName,
   type SeriesEnd,
 } from '@/lib/utils/recurringReminders';
-import { ALL_ARRIVED_MIN_ROWS } from '@/lib/constants/recurringReminders';
+import { ALL_ARRIVED_MIN_ROWS, REMINDER_VISIBLE_ROWS } from '@/lib/constants/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import type { Expense } from '@/types/expenses';
 
@@ -95,8 +95,14 @@ export function DaControllareTile({
   onRenew,
   onLetEnd,
 }: DaControllareTileProps) {
+  const [expanded, setExpanded] = useState(false);
   const total = checks.length + ends.length;
   if (total === 0) return null;
+  // Closed, the tile shows the first REMINDER_VISIBLE_ROWS rows (checks first, then series ends):
+  // eleven rows would fill a phone's first screen. «Sono tutti arrivati» still answers every check.
+  const hidden = expanded ? 0 : Math.max(0, total - REMINDER_VISIBLE_ROWS);
+  const shownChecks = hidden ? checks.slice(0, REMINDER_VISIBLE_ROWS) : checks;
+  const shownEnds = hidden ? ends.slice(0, Math.max(0, REMINDER_VISIBLE_ROWS - checks.length)) : ends;
   const reading = describeReminderReading(checks, ends, todayIso);
   const disabledTitle = disabled ? 'Non disponibile nella demo' : undefined;
 
@@ -108,7 +114,7 @@ export function DaControllareTile({
       reading={reading ? [{ text: reading }] : null}
     >
       <ul className="mt-3 divide-y divide-border/60" data-reminders="">
-        {checks.map((expense) => {
+        {shownChecks.map((expense) => {
           const title = describeDebitCheckTitle(expense);
           const accountName = expense.linkedCashAssetId ? accountNames.get(expense.linkedCashAssetId) : undefined;
           const subtitle = describeDebitCheckSubtitle(expense, todayIso, { accountName });
@@ -167,7 +173,7 @@ export function DaControllareTile({
             </button>
           </li>
         )}
-        {ends.map((end) => {
+        {shownEnds.map((end) => {
           const label = describeRenewLabel(end);
           return (
             <li key={end.parentId} data-row="" data-reminder-id={end.parentId} className="flex flex-col gap-2 py-2.5 desktop:flex-row desktop:items-center desktop:gap-4">
@@ -205,6 +211,18 @@ export function DaControllareTile({
             </li>
           );
         })}
+        {total > REMINDER_VISIBLE_ROWS && (
+          <li className="py-2.5" data-row="">
+            <button
+              type="button"
+              className={cn(ACTION_CLASS, 'text-muted-foreground max-desktop:w-full max-desktop:flex-none')}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              {expanded ? 'Mostra meno' : `Mostra le altre ${total - REMINDER_VISIBLE_ROWS}`}
+            </button>
+          </li>
+        )}
       </ul>
     </Tile>
   );

@@ -22,3 +22,6 @@ export const REMINDER_LOOKBACK_MONTHS = 12;
 
 /** How far ahead the reminders look, so that a row after a series' last is provably absent (§ 5.6). */
 export const REMINDER_LOOKAHEAD_MONTHS = 13;
+
+/** Rows the «Da controllare» tile shows closed; the rest wait behind «Mostra le altre N» (owner, 2026-12-16). */
+export const REMINDER_VISIBLE_ROWS = 3;

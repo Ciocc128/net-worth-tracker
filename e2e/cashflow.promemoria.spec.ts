@@ -152,6 +152,19 @@ test('three rows offer «Sono tutti arrivati», which answers all of them', asyn
   }
 });
 
+test('with more than three rows the tile shows three and «Mostra le altre N» opens the rest', async ({ page }) => {
+  const db = await admin();
+  for (const [i, n] of ['a', 'b', 'c', 'd', 'e'].entries()) await plantSeries(db, n, `Ornitorinco ${n}`, { amount: -(10 + i) });
+  await openTracciamento(page);
+
+  const tile = page.getByRole('region', { name: 'Da controllare' });
+  await expect(tile.locator('[data-reminder-id]')).toHaveCount(3);
+  await tile.getByRole('button', { name: 'Mostra le altre 2' }).click();
+  await expect(tile.locator('[data-reminder-id]')).toHaveCount(5);
+  await tile.getByRole('button', { name: 'Mostra meno' }).click();
+  await expect(tile.locator('[data-reminder-id]')).toHaveCount(3);
+});
+
 test('a series about to end: «Rinnova per 12 mesi» adds 12 rows to the SAME series, «Lascia finire» marks the last', async ({ page }) => {
   const db = await admin();
   // Penultimate today (it already answered), last in 25 days: the series asks «la rinnovi?».
