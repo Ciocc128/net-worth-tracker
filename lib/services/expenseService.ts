@@ -571,6 +571,8 @@ async function createRecurringExpenses(
         personalMemberId: expenseData.personalMemberId,
         // And so is «Fuori dal budget»: every occurrence is out, or none is.
         excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
+        // «Chiedimi se è arrivato» switched off: on EVERY row of the series (doc/promemoria-ricorrenze § 5.7).
+        debitCheckOff: expenseData.debitCheckOff ? true : undefined,
         transferFeeExpenseId: feeDoc?.ref.id,
         createdAt: now,
         updatedAt: now,
@@ -711,6 +713,8 @@ async function createInstallmentExpenses(
         personalMemberId: expenseData.personalMemberId,
         // And so is «Fuori dal budget»: every instalment is out, or none is.
         excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
+        // «Chiedimi se è arrivato» switched off: on EVERY row of the series (doc/promemoria-ricorrenze § 5.7).
+        debitCheckOff: expenseData.debitCheckOff ? true : undefined,
         transferFeeExpenseId: feeDoc?.ref.id,
 
         createdAt: now,
