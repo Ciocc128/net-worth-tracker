@@ -559,6 +559,8 @@ async function createRecurringExpenses(
         recurringFrequency,
         recurringDay,
         recurringParentId: parentId,
+        // The length the user chose, for «Rinnova per N mesi» (doc/promemoria-ricorrenze § 5.1, D-PR11).
+        recurringTerm: dates.length,
         linkedCashAssetId,
         debtAssetId,
         ...settlement,

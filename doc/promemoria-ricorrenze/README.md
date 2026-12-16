@@ -154,9 +154,9 @@ Il passato è limitato dalla finestra (§ 5.6): una voce senza risposta da più 
 Si raggruppano per `recurringParentId` le voci di ricorrenza (`isRecurring`, solo addebiti) della finestra. Per ogni
 serie, con `L` = la voce col giorno più tardo e `P` = quella subito prima (se c'è):
 
-- **inizio** = il più tardo tra il giorno di `P` e `giorno(L) − 30 giorni`; senza `P` (serie di una voce),
-  `giorno(L) − 30 giorni`. Per una serie mensile è il giorno del penultimo addebito; per una annuale, 30 giorni prima
-  dell'ultimo.
+- **inizio**: serie mensile = il giorno di `P` (il penultimo addebito), senza `P` (serie di una voce) `giorno(L) − 30
+  giorni`; serie annuale = `giorno(L) − 30 giorni`. (La prima stesura diceva «il più tardo tra `P` e `L − 30`», che per
+  una serie mensile con un mese di 31 giorni dà il giorno dopo `P` e contraddice § 10.2: corretta in PR1.)
 - la serie chiede se **inizio ≤ oggi ≤ giorno(L)**, `L.seriesEndConfirmedOn` è assente e la serie non ha voci dopo
   `L` (garantito dalla finestra, § 5.6).
 - **durata** (`seriesTerm`) = `L.recurringTerm` se c'è; altrimenti la distanza dal primo all'ultimo addebito della

@@ -113,6 +113,19 @@ export interface Expense {
   recurringFrequency?: RecurrenceFrequency;
   recurringDay?: number; // Day of month for recurring expenses (1-31)
   recurringParentId?: string; // Reference to parent recurring expense
+  // Recurring-expense reminders (doc/promemoria-ricorrenze/README.md § 5.1). Plain strings and
+  // booleans, never Timestamps, and none is a dimension of the monthly totals' cell.
+  // How the row's «è arrivato?» was answered, and the Italian day it was (YYYY-MM-DD).
+  debitCheck?: 'arrived' | 'all' | 'edited';
+  debitCheckOn?: string;
+  // On EVERY row of a series: the series does not ask «è arrivato?». Absent = it asks.
+  debitCheckOff?: true;
+  // On the LAST row of a recurring series: «Lascia finire» was chosen that Italian day (YYYY-MM-DD).
+  seriesEndConfirmedOn?: string;
+  // On every row of a recurring series written after the reminders: the length the user chose, in
+  // months (monthly) or years (yearly). A renewal writes it too, so the length of «Rinnova» is
+  // the renewal's, not the distance from the first row to the last.
+  recurringTerm?: number;
   // Installment payment (BNPL - Buy Now Pay Later) tracking
   // Structure: one "parent" expense with N "child" expenses linked via installmentParentId.
   // - Parent: installmentParentId = undefined, amount = total purchase price
