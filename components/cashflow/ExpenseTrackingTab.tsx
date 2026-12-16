@@ -353,6 +353,33 @@ function applyListFilters(expenses: Expense[], filters: ListFilters): Expense[] 
 const loadExpenseService = () => import('@/lib/services/expenseService');
 const loadReminderService = () => import('@/lib/services/recurringReminderService');
 
+/** One row answers with `markDebitChecked`, several with `markDebitsChecked` (kept out of the component: it branches). */
+async function writeArrivedAnswer(
+  markOne: (id: string, day: string) => Promise<void>,
+  markMany: (ids: readonly string[], day: string) => Promise<void>,
+  ids: string[],
+  day: string,
+): Promise<void> {
+  if (ids.length === 1) await markOne(ids[0], day);
+  else await markMany(ids, day);
+}
+
+/** What «Non è arrivato» frees in the month's «puoi spendere ancora»: the row's amount, only with a ceiling, in the running month and inside the budget; else null. */
+function amountFreedInRunningMonth(
+  hasCeiling: boolean,
+  expense: Expense,
+  today: { year: number; month: number },
+  expenseMonth: { year: number; month: number },
+): number | null {
+  const inRunningMonth = expenseMonth.year === today.year && expenseMonth.month === today.month;
+  return hasCeiling && inRunningMonth && countsTowardBudget(expense) ? Math.abs(expense.amount) : null;
+}
+
+/** The message after «Rinnova», when it wrote rows. */
+function toastRenewed(name: string, written: { count: number; first: Date | null; last: Date | null }): void {
+  if (written.first && written.last) toast.success(describeRenewed(name, written.count, written.first, written.last));
+}
+
 /** Where the desktop list view is remembered; read once at mount, written on every switch. */
 const LIST_VIEW_STORAGE_KEY = 'cashflow.movimenti.vista';
 
@@ -1245,11 +1272,12 @@ export function ExpenseTrackingTab({
 
   const answerArrived = async (rows: Expense[]) => {
     const ids = rows.map((row) => row.id);
+    // Read before the try: the React Compiler refuses a logical expression inside a try/catch.
+    const answerDay = reminders?.todayIso ?? '';
     hideReminders(ids);
     try {
       const { markDebitChecked, markDebitsChecked } = await loadReminderService();
-      if (rows.length === 1) await markDebitChecked(rows[0].id, reminders?.todayIso ?? '');
-      else await markDebitsChecked(ids, reminders?.todayIso ?? '');
+      await writeArrivedAnswer(markDebitChecked, markDebitsChecked, ids, answerDay);
       refreshExpenses();
     } catch (error) {
       console.error('Error answering the reminder:', error);
@@ -1265,17 +1293,15 @@ export function ExpenseTrackingTab({
       void queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.costCenters.all(ownerId) });
     };
+    // Read before the try: the React Compiler refuses a conditional expression inside a try/catch.
+    const today = getItalyMonthYear(now);
+    const expenseMonth = getItalyMonthYear(expense.date);
+    const freed = amountFreedInRunningMonth(ceilingState.kind === 'budget', expense, today, expenseMonth);
     try {
       const { removeMissingDebit, undoDebitRemoval } = await loadReminderService();
-      const { rows, accountsMoved } = await removeMissingDebit(expense);
-      if (accountsMoved || rows.length > 0) invalidateAccounts();
+      const { rows } = await removeMissingDebit(expense);
+      invalidateAccounts();
       refreshExpenses();
-      const today = getItalyMonthYear(now);
-      const expenseMonth = getItalyMonthYear(expense.date);
-      const freed =
-        ceilingState.kind === 'budget' && countsTowardBudget(expense) && expenseMonth.year === today.year && expenseMonth.month === today.month
-          ? Math.abs(expense.amount)
-          : null;
       toast.success(describeDebitRemoved(expense, now, freed), {
         duration: 8000,
         action: {
@@ -1309,9 +1335,7 @@ export function ExpenseTrackingTab({
       const { renewSeries } = await loadReminderService();
       const written = await renewSeries(ownerId, end.last, end.term, new Date());
       refreshExpenses();
-      if (written.first && written.last) {
-        toast.success(describeRenewed(reminderName(end.last), written.count, written.first, written.last));
-      }
+      toastRenewed(reminderName(end.last), written);
     } catch (error) {
       console.error('Error renewing the series:', error);
       showReminders([end.parentId]);
@@ -1320,10 +1344,11 @@ export function ExpenseTrackingTab({
   };
 
   const answerLetEnd = async (end: SeriesEnd) => {
+    const answerDay = reminders?.todayIso ?? '';
     hideReminders([end.parentId]);
     try {
       const { confirmSeriesEnd } = await loadReminderService();
-      await confirmSeriesEnd(end.last.id, reminders?.todayIso ?? '');
+      await confirmSeriesEnd(end.last.id, answerDay);
       refreshExpenses();
     } catch (error) {
       console.error('Error confirming the end of the series:', error);
