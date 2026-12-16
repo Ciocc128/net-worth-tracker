@@ -405,6 +405,7 @@ export default function CashflowPage() {
             onPeriodChange={setTrackingPeriod}
             bounds={expenseBounds}
             categories={categories}
+            historyStartYear={cashflowHistoryStartYear}
             initialOwnerId={ownerParam}
             loading={loading}
               loadFailed={loadFailed}

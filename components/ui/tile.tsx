@@ -30,6 +30,11 @@ interface TileBaseProps {
   /** Short context on the right of the eyebrow (a period, a count, a scope). */
   aside?: ReactNode;
   /**
+   * A control that belongs to the eyebrow itself, drawn right after it on the left (the mosaic's pill
+   * «Tutte · Variabili», D-CF19). In a closed row it opens the panel's first row, like a control aside.
+   */
+  beside?: ReactNode;
+  /**
    * What a CLOSED row says beside its eyebrow, in words — «per mese», «3 note» — never an amount
    * nor a count of figures (The Closed-Row Rule). Ignored without `collapse`.
    */
@@ -223,7 +228,7 @@ export function TileRowShell({ collapse, eyebrow, ariaLabel, asideWhenClosed, as
  * width — nothing changes at 1440.
  */
 export function Tile(props: TileProps) {
-  const { eyebrow, aside, asideWhenClosed, reading, ariaLabel, className, children, collapse } = props;
+  const { eyebrow, aside, beside, asideWhenClosed, reading, ariaLabel, className, children, collapse } = props;
 
   if (collapse) {
     // A text aside keeps its place beside the eyebrow, open or closed; a control (NoteTile's
@@ -246,7 +251,12 @@ export function Tile(props: TileProps) {
         asideWhenOpen={asideText}
         className={className}
       >
-        {asideControl && <div className="mb-1 flex justify-end text-[11px] text-muted-foreground">{asideControl}</div>}
+        {(asideControl || beside) && (
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            {beside ?? <span />}
+            {asideControl}
+          </div>
+        )}
         {reading && <NarrativeText segments={reading} className="text-[13px] leading-[1.45] text-foreground" />}
         {children}
       </TileRowShell>
@@ -261,7 +271,14 @@ export function Tile(props: TileProps) {
         {/* A heading, not a paragraph: a page of nine tiles listed two headings (the title and the
             verdict) to a screen reader, which navigates a long page by them. `h3` under the verdict's
             `h2`; the class carries every metric, so nothing changes on screen. */}
-        <h3 className={TILE_EYEBROW_CLASS}>{eyebrow}</h3>
+        {beside ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h3 className={TILE_EYEBROW_CLASS}>{eyebrow}</h3>
+            {beside}
+          </div>
+        ) : (
+          <h3 className={TILE_EYEBROW_CLASS}>{eyebrow}</h3>
+        )}
         {aside && <div className="min-w-0 max-w-full shrink-0 text-[11px] text-muted-foreground">{aside}</div>}
       </div>
       {reading && (

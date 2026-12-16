@@ -39,7 +39,7 @@
 
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getBudgetConfig } from '@/lib/services/budgetService';
+import { getBudgetConfig, saveBudgetConfig } from '@/lib/services/budgetService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
@@ -105,6 +105,24 @@ import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarr
 import { CategoryTile } from '@/components/dashboard/overview/CategoryTile';
 import { EntrateSpeseRisparmioTile, isCashflowPeriodoLiftedBlock, type FlowsView } from '@/components/cashflow/tiles/EntrateSpeseRisparmioTile';
 import { MovimentiTile } from '@/components/cashflow/tiles/MovimentiTile';
+import { MosaicoTile } from '@/components/cashflow/tiles/MosaicoTile';
+import { TettoEBudgetDialog, type BudgetWindowValues } from '@/components/cashflow/budget/TettoEBudgetDialog';
+import {
+  NO_SUBCATEGORY_ID,
+  buildAnnualMosaic,
+  buildBudgetMosaic,
+  buildBudgetRows,
+  collectMosaicSpending,
+  typeFrameLabel,
+  type BudgetRow,
+  type MosaicCell,
+  type MosaicScope,
+  type SpendingType,
+} from '@/lib/utils/budgetMosaic';
+import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
+import { reconcileBudgetItems } from '@/lib/utils/budgetUtils';
+import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
+import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
 import {
   TREND_STORAGE_KEY,
@@ -172,7 +190,7 @@ import { RowAnswers } from '@/components/ui/row-answers';
  * `failed`: the tab reads two keys, and a failed read is the whole tab's `ErrorNotice`.
  */
 const TRACKING_SECTIONS: readonly SectionSpec[] = [
-  { id: TRACKING_SECTION_IDS.spese, eyebrow: 'Spese per categoria' },
+  { id: TRACKING_SECTION_IDS.spese, eyebrow: 'Spese e budget per categoria' },
   { id: TRACKING_SECTION_IDS.entrate, eyebrow: 'Entrate per categoria' },
   { id: TRACKING_SECTION_IDS.andamento, eyebrow: 'Andamento del mese' },
   { id: TRACKING_SECTION_IDS.movimenti, eyebrow: 'Movimenti' },
@@ -216,6 +234,8 @@ interface ExpenseTrackingTabProps {
   /** The oldest and newest row of the account: the pickers' month grid is on between them (`pickerMonthRange`). */
   bounds: { oldest: Date; newest: Date } | null | undefined;
   categories: ExpenseCategory[];
+  /** «last year» for the suggested amount of a new budget (the window «Tetto e budget»). */
+  historyStartYear: number;
   /** The period's window or the categories are being read for the first time. */
   loading: boolean;
   /** The queries behind `windowExpenses`/`categories` failed: say so, never render zeros. */
@@ -375,6 +395,7 @@ export function ExpenseTrackingTab({
   onPeriodChange,
   bounds,
   categories,
+  historyStartYear,
   loading,
   loadFailed,
   onRefresh,
@@ -940,6 +961,118 @@ export function ExpenseTrackingTab({
   const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
   const trendReading = useMemo(() => (trend ? readSpendingTrend(trend, trendChosen, trendCap) : null), [trend, trendChosen, trendCap]);
 
+
+  // ─── The mosaic «Spese e budget per categoria» (CF6, § 5.5) ─────────────────────
+  // Budgets apply to a running or a future month once the configuration is read; any other period says only
+  // where the money went (rule 6). The rows are the verdict's own: the mosaic's R is the verdict's «restano».
+  const budgetsOn = useMemo(() => {
+    if (period.kind !== 'month' || !budgetConfigRead) return false;
+    const today = getItalyMonthYear(now);
+    return period.year > today.year || (period.year === today.year && period.month >= today.month);
+  }, [period, budgetConfigRead, now]);
+  const budgetItems = useMemo(
+    () => (budgetConfig && categories.length > 0 ? reconcileBudgetItems(categories, budgetConfig.items) : (budgetConfig?.items ?? [])),
+    [budgetConfig, categories],
+  );
+  const mosaicSpending = useMemo(() => collectMosaicSpending(expenses, now), [expenses, now]);
+  // The pill's type and the category entered; a level the period no longer has falls back to the root (derived).
+  const [mosaicType, setMosaicType] = useState<SpendingType | null>(null);
+  const [mosaicDrill, setMosaicDrill] = useState<string | null>(null);
+  const rootMosaic = useMemo(
+    () => buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope: { kind: 'all' } }),
+    [mosaicSpending, budgetItems, budgetConfig, budgetsOn],
+  );
+  const effectiveType = mosaicType && rootMosaic.typeBudgets.some((t) => t.type === mosaicType) ? mosaicType : null;
+  const effectiveDrill = mosaicDrill && mosaicSpending.categories.some((c) => c.id === mosaicDrill) ? mosaicDrill : null;
+  const mosaicScope: MosaicScope = effectiveDrill
+    ? { kind: 'category', categoryId: effectiveDrill }
+    : effectiveType
+      ? { kind: 'type', type: effectiveType }
+      : { kind: 'all' };
+  const viewMosaic = useMemo(
+    () =>
+      mosaicScope.kind === 'all'
+        ? rootMosaic
+        : buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope: mosaicScope }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill, effectiveType],
+  );
+  const budgetRows = useMemo(() => buildBudgetRows(rootMosaic, mosaicSpending), [rootMosaic, mosaicSpending]);
+  const annualCells = useMemo(() => {
+    if (!budgetsOn || period.kind !== 'month') return null;
+    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === period.year);
+    const cells = buildAnnualMosaic(collectMosaicSpending(yearRows, now), budgetItems);
+    return cells.length ? cells : null;
+  }, [budgetsOn, period, windowExpenses, now, budgetItems]);
+  const subRowsOf = (categoryId: string): BudgetRow[] => {
+    const sub = buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: null, budgetsOn, scope: { kind: 'category', categoryId } });
+    return sub.cells.map((c) => ({ key: c.subCategoryId ?? c.key, label: c.label, categoryId, used: c.used, scheduled: c.scheduled, budget: c.budget, left: c.left, over: c.over, drillable: false }));
+  };
+  const nothingSet = budgetsOn && !(budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0) && !budgetItems.some((i) => i.kind === 'expense');
+  const mosaicFilterCategory = selectedTypes.length === 0 && selectedCatIds.length === 1 ? selectedCatIds[0] : null;
+  const mosaicFilterSub = mosaicFilterCategory && selectedSubCategoryId !== 'all' ? selectedSubCategoryId : null;
+  const mosaicFilterLabel = mosaicFilterCategory
+    ? (() => {
+        const category = categories.find((c) => c.id === mosaicFilterCategory);
+        const sub = mosaicFilterSub ? category?.subCategories.find((x) => x.id === mosaicFilterSub) : null;
+        return sub ? `${category?.name} › ${sub.name}` : (category?.name ?? null);
+      })()
+    : null;
+  // The categories MultiSelect keeps its own state from `defaultValue`: a filter set by the mosaic remounts it.
+  const [filterEpoch, setFilterEpoch] = useState(0);
+  const setCategoryFilter = (categoryId: string | null, subId: string | null = null) => {
+    forgetSavedRow();
+    setSelectedTypes([]);
+    setSelectedCatIds(categoryId ? [categoryId] : []);
+    setSelectedSubCategoryId(subId ?? 'all');
+    setFilterEpoch((n) => n + 1);
+  };
+  const selectMosaicCategory = (categoryId: string, drillable: boolean) => {
+    if (drillable) {
+      setMosaicDrill(categoryId);
+      setCategoryFilter(categoryId);
+      return;
+    }
+    setCategoryFilter(mosaicFilterCategory === categoryId && !mosaicFilterSub ? null : categoryId);
+  };
+  const selectMosaicSub = (categoryId: string, subId: string) => {
+    if (subId === NO_SUBCATEGORY_ID) return setCategoryFilter(categoryId);
+    setCategoryFilter(categoryId, mosaicFilterSub === subId ? null : subId);
+  };
+  const handleMosaicCell = (cell: MosaicCell) => {
+    if (!cell.categoryId) return;
+    if (mosaicScope.kind === 'category') return selectMosaicSub(cell.categoryId, cell.subCategoryId ?? NO_SUBCATEGORY_ID);
+    if (cell.subCategoryId) return selectMosaicSub(cell.categoryId, cell.subCategoryId);
+    selectMosaicCategory(cell.categoryId, cell.drillable);
+  };
+  const leaveMosaicDrill = () => {
+    setMosaicDrill(null);
+    setCategoryFilter(null);
+  };
+  const clearMosaicFilter = () => {
+    if (effectiveDrill) setMosaicDrill(null);
+    setCategoryFilter(null);
+  };
+  const mosaicSelectedKey = effectiveDrill ? (mosaicFilterSub ?? null) : mosaicFilterCategory;
+  const drilledCategory = effectiveDrill ? mosaicSpending.categories.find((c) => c.id === effectiveDrill) : null;
+
+  // «Tetto e budget» from the mosaic's pencil (D-CF11): the same window as the Budget tab, written on «Salva».
+  const [budgetWindowOpen, setBudgetWindowOpen] = useState(false);
+  const budgetWindowOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const saveBudgetWindow = async (values: BudgetWindowValues) => {
+    if (!ownerId) return;
+    try {
+      await saveBudgetConfig(ownerId, values.items, {
+        overallMonthlyAmount: values.overallMonthlyAmount,
+        alertsEnabled: values.alertsEnabled,
+        alertThresholds: values.alertThresholds,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['budget-config', ownerId] });
+    } catch {
+      toast.error('Errore nel salvataggio del budget');
+    }
+  };
+
   // The verdict on the monthly ceiling (CF4, D-CF3, D-CF5): a running or future month under it says what
   // can still be spent; every other state keeps the generic verdict, closing with the ceiling's sentence.
   // Until the budget document is read the verdict stays generic — never a false «Imposta un tetto».
@@ -958,8 +1091,12 @@ export function ExpenseTrackingTab({
   const incomeRanking = useMemo(() => rankCategories(expenses, 'income'), [expenses]);
   // What the closed rows answer in the landscape index, from the figures the tiles already hold.
   const rowAnswers = useMemo(
-    () => describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend: trendReading }),
-    [expenseRanking, incomeRanking, trendReading],
+    () => {
+      const answers = describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend: trendReading });
+      // With the ceiling the mosaic's row answers what is left in it, «restano 600 €» (§ 6.2).
+      return rootMosaic.frame?.kind === 'ceiling' ? { ...answers, [TRACKING_SECTION_IDS.spese]: describeMosaicAnswer(rootMosaic) } : answers;
+    },
+    [expenseRanking, incomeRanking, trendReading, rootMosaic],
   );
 
   // The inventory describes what is LISTED: with a filter on, the reading counts the filtered
@@ -1049,6 +1186,25 @@ export function ExpenseTrackingTab({
   // The dialogs sit in the same place of both returns below, so an open one survives a reread.
   const dialogs = (
     <>
+      {budgetWindowOpen && (
+        <TettoEBudgetDialog
+          open={budgetWindowOpen}
+          onClose={() => setBudgetWindowOpen(false)}
+          returnFocusTo={budgetWindowOpenerRef}
+          categories={categories}
+          ownerId={ownerId ?? null}
+          now={now}
+          historyStartYear={historyStartYear}
+          saved={{
+            items: budgetItems,
+            overallMonthlyAmount: budgetConfig?.overallMonthlyAmount,
+            alertsEnabled: budgetConfig?.alertsEnabled ?? true,
+            alertThresholds: budgetConfig?.alertThresholds ?? DEFAULT_ALERT_THRESHOLDS,
+          }}
+          isDemo={isDemo}
+          onSave={saveBudgetWindow}
+        />
+      )}
       {/* Expense Dialog: on a phone the focus goes back to the row it saved, not to the FAB. */}
       <ExpenseDialog
         open={dialogOpen}
@@ -1206,6 +1362,7 @@ export function ExpenseTrackingTab({
       {/* Categorie */}
       <div className="min-w-[180px] flex-1">
         <MultiSelect
+          key={filterEpoch}
           options={categoryMultiSelectOptions}
           defaultValue={multiSelectValue}
           onValueChange={handleSelectCategories}
@@ -1379,14 +1536,47 @@ export function ExpenseTrackingTab({
         <PageRest key={active ? 'attiva' : 'inattiva'} sections={sections} className={REST_CELL_CLASS} />
 
         <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.spese), feedBeside ? 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-4' : 'desktop:col-span-7 desktop:col-start-6 desktop:row-start-4')}>
-          <CategoryTile
-            eyebrow="Spese per categoria"
-            total={expenseRanking.total}
-            categories={expenseRanking.rows}
-            reading={describeCategoryShare(expenseRanking, 'expenses')}
-            color="var(--flow-out)"
-            emptyCopy="Nessuna spesa registrata nel periodo."
-            footer={analisiLink}
+          <MosaicoTile
+            id={TRACKING_SECTION_IDS.spese}
+            root={rootMosaic}
+            view={viewMosaic}
+            reading={describeBudgetMosaic(viewMosaic)}
+            aside={describeMosaicHead(viewMosaic)}
+            rows={budgetRows}
+            subRows={subRowsOf}
+            annual={annualCells}
+            annualLabel={period.kind === 'month' ? `${period.year}, da gennaio` : ''}
+            excludedLine={describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling')}
+            invite={nothingSet ? 'Imposta un tetto per vedere quanto puoi ancora spendere.' : null}
+            typePill={
+              rootMosaic.typeBudgets.length > 0 && !effectiveDrill
+                ? {
+                    options: [{ value: 'all', label: 'Tutte' }, ...rootMosaic.typeBudgets.map((t) => ({ value: t.type, label: typeFrameLabel(t.type).replace(/^Spese /, '').replace(/^./, (c) => c.toUpperCase()) }))],
+                    value: effectiveType ?? 'all',
+                    onChange: (value) => setMosaicType(value === 'all' ? null : (value as SpendingType)),
+                  }
+                : null
+            }
+            drill={
+              drilledCategory
+                ? { back: effectiveType ? typeFrameLabel(effectiveType) : 'Tetto', label: drilledCategory.name, onBack: leaveMosaicDrill }
+                : null
+            }
+            selectedKey={mosaicSelectedKey}
+            selectedCategoryId={mosaicFilterCategory}
+            selectedSubId={mosaicFilterSub}
+            onSelectCell={handleMosaicCell}
+            onSelectCategory={(id) => {
+              const drillable = mosaicSpending.categories.find((c) => c.id === id)?.subs.some((x) => x.id !== NO_SUBCATEGORY_ID) ?? false;
+              if (!drillable) return selectMosaicCategory(id, false);
+              setCategoryFilter(mosaicFilterCategory === id ? null : id);
+            }}
+            onSelectSub={selectMosaicSub}
+            onClearFilter={clearMosaicFilter}
+            filterLabel={mosaicFilterLabel}
+            onEdit={() => setBudgetWindowOpen(true)}
+            editRef={budgetWindowOpenerRef}
+            editDisabledReason={isDemo ? 'Modifica — non disponibile in modalità demo' : null}
             collapse={sections.collapse(TRACKING_SECTION_IDS.spese)}
             asideWhenClosed={TRACKING_CLOSED_ASIDES.spese}
           />
@@ -1435,6 +1625,19 @@ export function ExpenseTrackingTab({
             collapse={sections.collapse(TRACKING_SECTION_IDS.movimenti)}
             asideWhenClosed={narrativeToText(describeMovementsCount(filteredExpenses.length, expenses.length))}
           >
+            {mosaicFilterLabel && (
+              <div className="mb-2 flex desktop:hidden">
+                <button
+                  type="button"
+                  onClick={clearMosaicFilter}
+                  aria-label={`Togli il filtro ${mosaicFilterLabel}`}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 text-xs font-medium text-foreground"
+                >
+                  {mosaicFilterLabel}
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
             {desktopListView === 'feed' ? (
               feed
             ) : (
