@@ -15,6 +15,8 @@
  */
 
 import type { Period } from '@/lib/utils/period';
+import type { Expense } from '@/types/expenses';
+import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
 import type {
   CategoryRanking,
@@ -758,6 +760,27 @@ export function describeMovements(summary: MovementsSummary): Narrative | null {
   });
   if (summary.largest) {
     narrative.push(prose(`; la voce più grande è ${summary.largest.label} (`), figure(euro(summary.largest.amount)), prose(')'));
+  }
+  narrative.push(prose('.'));
+  return narrative;
+}
+
+/**
+ * «3 voci di Ristoranti a dicembre per 145 €: la più grande è Cena fuori del 2 (68 €).» — the reading
+ * of the Movimenti tile while ONE category (or sub-category) is the list's filter, set by a tap on the
+ * mosaic or on an income row (CF8, D-CF13/D-CF14). The sums are of the rows the list SHOWS. The day of the
+ * largest row is «del 2» inside a month and «del 2 dicembre» over a longer period; null without rows.
+ */
+export function describeFilteredMovements(label: string, expenses: ReadonlyArray<Expense>, period: Period, now: Date): Narrative | null {
+  if (expenses.length === 0) return null;
+  const subject = describePeriodSubject(period, now);
+  const total = expenses.reduce((sum, expense) => sum + Math.abs(expense.amount), 0);
+  const narrative: Narrative = [figure(String(expenses.length)), prose(` ${pluralize(expenses.length, 'voce', 'voci')} di ${label} ${subject.inPeriod} per `), figure(euro(total))];
+  if (expenses.length > 1) {
+    const largest = expenses.reduce((best, expense) => (Math.abs(expense.amount) > Math.abs(best.amount) ? expense : best));
+    const date = getExpenseDate(largest.date);
+    const day = period.kind === 'month' ? `${date.getDate()}` : format(date, 'd MMMM', { locale: it });
+    narrative.push(prose(`: la più grande è ${largest.notes?.trim() || largest.categoryName} del ${day} (`), figure(euro(largest.amount)), prose(')'));
   }
   narrative.push(prose('.'));
   return narrative;

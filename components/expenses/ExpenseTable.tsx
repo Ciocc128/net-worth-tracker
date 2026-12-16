@@ -5,6 +5,9 @@
  * default and the only view below `desktop:`).
  *
  * - Pagination: 20 rows by default, 10 · 20 · 50 · 100 offered
+ * - Columns (CF8, D-CF13): Data · Voce · Categoria · Conto · Importo, the header fixed while the page scrolls;
+ *   the rows still to come are one group «Da qui a fine mese» above the others, the total of what the
+ *   list holds closes the table
  * - Sort: three columns (date, category, amount), each a three-state cycle
  * - Delete: a plain row is a two-click confirm ON the row (`useArmedDelete`, no timer, the row
  *   prints the consequence — «il conto viene riaccreditato di 373,81 €» — beside a compact
@@ -18,12 +21,11 @@
  * page size changes; the page survives an edit.
  */
 
-import { useState, useMemo, useRef, useEffect, useCallback, Suspense } from 'react';
-import { formatCurrency } from '@/lib/utils/formatters';
+import { useState, useMemo, useRef, useEffect, useCallback, Suspense, Fragment } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
-import { Expense, ExpenseCategory, EXPENSE_TYPE_LABELS } from '@/types/expenses';
+import { Expense, ExpenseCategory } from '@/types/expenses';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
 import {
   deleteExpenseRows,
@@ -41,6 +43,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -50,7 +53,7 @@ import { RestingBin } from '@/components/ui/resting-bin';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Edit, TrendingUp, TrendingDown, Calendar, ChevronLeft, ChevronRight, ExternalLink, ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react';
+import { Edit, Calendar, ChevronLeft, ChevronRight, ExternalLink, ArrowUp, ArrowDown, ChevronsUpDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
@@ -58,11 +61,12 @@ import { cn } from '@/lib/utils';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { isScheduledRow } from '@/lib/utils/tracciamentoSummary';
 import { resolveOwnerLabel } from '@/lib/utils/movementsOwnerFilter';
-import { categoryIconBackground, categoryIconColor } from '@/lib/utils/categoryIconStyle';
+import { UPCOMING_GROUP_LABEL, describeUpcomingTotal, splitUpcoming, sumSignedMovements } from '@/lib/utils/movementGroups';
+import { rowTitle } from '@/lib/utils/expenseRowSubtitle';
+import { cachedFormatCurrencyEUR, splitEuroCents, formatSignedEuro } from '@/lib/utils/formatters';
 import { describeExpenseDeleteConsequence, EXPENSE_BUDGET_EXCLUSION_CHIP } from '@/lib/utils/dialogNarrative';
 import { useAddedRows } from '@/lib/hooks/useAddedRows';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
-import { EXPENSE_TYPE_BADGE_CLASS } from '@/lib/constants/expenseTypeColors';
 import { SeriesDeleteDialog, resolveSeriesDeleteMode, type SeriesDeleteRequest } from '@/components/expenses/SeriesDeleteDialog';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
@@ -89,6 +93,38 @@ interface ExpenseTableProps {
    * is off, so no row is labelled by a feature the account does not use.
    */
   memberNames?: Map<string, string> | null;
+  /** Cash account names by id, for the «Conto» column; absent = the column stays empty. */
+  accountNames?: Map<string, string>;
+  /**
+   * The period is the running month or a future one (D-CF13): the rows dated after today form the group
+   * «Da qui a fine mese» above the others, and their «In calendario» chip gives way to it.
+   */
+  upcomingGroup?: boolean;
+}
+
+/** A heading row inside the table: a group's name and, when it has one, its total at the right (D-CF13). */
+function GroupHeaderRow({ label, total }: { label: string; total: string | null }) {
+  return (
+    <TableRow data-group-row="" className="bg-muted/40 hover:bg-muted/40">
+      <TableCell colSpan={4} className="py-2 text-xs font-medium text-foreground">
+        {label}
+      </TableCell>
+      <TableCell colSpan={2} className={cn('py-2 text-right text-xs text-muted-foreground', FIGURE_CLASS)}>
+        {total}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+/** «+3.100» + small «,00 €» for an income, the same without the plus for the rest: the feed's amount (D-CF13). */
+function amountParts(expense: Expense) {
+  const { whole, cents } = splitEuroCents(`${expense.type === 'income' ? '+' : ''}${cachedFormatCurrencyEUR(Math.abs(expense.amount))}`);
+  return (
+    <>
+      {whole}
+      {cents && <span className="text-[11px]">{cents}</span>}
+    </>
+  );
 }
 
 // ─── The row ──────────────────────────────────────────────────────────────────
@@ -97,8 +133,10 @@ interface ExpenseTableRowProps {
   expense: Expense;
   scheduled: boolean;
   ownerLabel: string | null;
-  /** Every listed row shares one type: the badge adds nothing and gives way to plain text. */
-  singleType: boolean;
+  /** The name of the account the row moves, or null. */
+  accountName: string | null;
+  /** The row sits in the «Da qui a fine mese» group: no chip, the group says it. */
+  inUpcomingGroup: boolean;
   categoryMeta: { icon?: string; color?: string } | undefined;
   isDemo: boolean;
   /** A delete touching this row (or its series) is in flight. */
@@ -118,8 +156,8 @@ interface ExpenseTableRowProps {
  * Accessibility, the Versamenti precedent). A row of a series does not arm — its first click
  * opens the question the series adds — and says so in its name.
  */
-function ExpenseTableRow({ expense, scheduled, ownerLabel, singleType, categoryMeta, isDemo, busy, added, onEdit, onDelete, announce }: ExpenseTableRowProps) {
-  const rowName = expense.notes?.trim() || expense.categoryName;
+function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomingGroup, categoryMeta, isDemo, busy, added, onEdit, onDelete, announce }: ExpenseTableRowProps) {
+  const rowName = rowTitle(expense);
   const isSeries = resolveSeriesDeleteMode(expense) !== null;
   const deleteRef = useRef<HTMLButtonElement | null>(null);
   const { armed, onClick: onArmedClick, onBlur } = useArmedDelete(deleteRef, () => onDelete(expense));
@@ -145,40 +183,23 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, singleType, categoryM
   return (
     <TableRow data-row="" data-row-added={added ? '' : undefined} className={cn(armed && 'bg-destructive/5')}>
       <TableCell className={cn(FIGURE_CLASS, 'text-foreground')}>
-        <div className="flex items-center gap-1.5">
-          {format(getExpenseDate(expense.date), 'dd/MM/yyyy', { locale: it })}
-          {expense.isRecurring && <Calendar className="h-3 w-3 text-muted-foreground" aria-label="Voce ricorrente" />}
-          {scheduled && (
+        {format(getExpenseDate(expense.date), 'dd/MM/yyyy', { locale: it })}
+      </TableCell>
+      {/* Voce: the note, or the category when there is none; what qualifies the row travels with it */}
+      <TableCell className="max-w-[320px]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 truncate text-sm font-medium text-foreground">{rowName}</span>
+          {expense.isRecurring && !expense.isInstallment && <Calendar className="h-3 w-3 text-muted-foreground" aria-label="Voce ricorrente" />}
+          {expense.isInstallment && expense.installmentNumber && expense.installmentTotal && (
+            <Badge variant="outline" className="flex-shrink-0 font-mono text-[11px] font-normal tabular-nums">
+              Rata {expense.installmentNumber}/{expense.installmentTotal}
+            </Badge>
+          )}
+          {scheduled && !inUpcomingGroup && (
             <Badge variant="outline" className="flex-shrink-0 font-sans text-[11px] font-normal text-muted-foreground">
               In calendario
             </Badge>
           )}
-        </div>
-      </TableCell>
-      <TableCell>
-        {singleType ? (
-          <span className="text-xs text-muted-foreground">{EXPENSE_TYPE_LABELS[expense.type]}</span>
-        ) : (
-          <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold', EXPENSE_TYPE_BADGE_CLASS[expense.type])}>
-            {EXPENSE_TYPE_LABELS[expense.type]}
-          </span>
-        )}
-      </TableCell>
-      <TableCell>
-        <div className="flex items-center gap-2">
-          {CatIcon ? (
-            <div
-              className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded"
-              style={{ backgroundColor: categoryIconBackground(categoryMeta?.color) }}
-            >
-              <Suspense fallback={null}>
-                <CatIcon className="h-3 w-3" style={{ color: categoryIconColor(categoryMeta?.color) }} aria-hidden="true" />
-              </Suspense>
-            </div>
-          ) : categoryMeta?.color ? (
-            <div className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: categoryIconColor(categoryMeta.color) }} />
-          ) : null}
-          {expense.categoryName}
           {ownerLabel && (
             <Badge variant="outline" className="flex-shrink-0 text-[11px] font-normal text-muted-foreground">
               {ownerLabel}
@@ -189,28 +210,16 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, singleType, categoryM
               {EXPENSE_BUDGET_EXCLUSION_CHIP}
             </Badge>
           )}
-        </div>
-      </TableCell>
-      <TableCell className="text-sm text-muted-foreground">{expense.subCategoryName || '-'}</TableCell>
-      <TableCell className={cn('text-right', FIGURE_CLASS)}>
-        {/* The feed figure tokens (--feed-income-figure / --feed-expense-figure) carry the theme's rule on movements; a scheduled row is muted. */}
-        <div
-          className={cn(
-            'flex items-center justify-end gap-1 font-medium',
-            scheduled ? 'text-muted-foreground' : expense.type === 'income' ? 'text-feed-income-figure' : 'text-feed-expense-figure',
-          )}
-        >
-          {expense.type === 'income' ? <TrendingUp className="h-4 w-4" aria-hidden="true" /> : <TrendingDown className="h-4 w-4" aria-hidden="true" />}
-          <span>{formatCurrency(Math.abs(expense.amount))}</span>
-        </div>
-      </TableCell>
-      <TableCell className="max-w-[200px] text-sm text-muted-foreground">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate">{expense.notes || '-'}</span>
-          {expense.isInstallment && (
-            <Badge variant="outline" className="flex-shrink-0 text-xs">
-              Rata {expense.installmentNumber}/{expense.installmentTotal}
-            </Badge>
+          {expense.link && (
+            <a
+              href={expense.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center text-primary transition-colors hover:text-primary/70"
+              aria-label="Apri link esterno"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
           )}
         </div>
         {/* The consequence of the armed delete: the row says it, the button stays short. A block
@@ -218,18 +227,35 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, singleType, categoryM
             the sentence widened the column until the table ran past the tile (seen on the mirror). */}
         {consequence && <p className="mt-1 max-w-[220px] text-xs leading-snug text-destructive">{consequence}</p>}
       </TableCell>
-      <TableCell className="text-center">
-        {expense.link && (
-          <a
-            href={expense.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center text-primary transition-colors hover:text-primary/70"
-            aria-label="Apri link esterno"
-          >
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
-        )}
+      {/* Categoria: the icon on a neutral square (D-CF13), the sub-category as a second line */}
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-muted">
+            {CatIcon ? (
+              <Suspense fallback={null}>
+                <CatIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              </Suspense>
+            ) : (
+              <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm">{expense.categoryName}</p>
+            {expense.subCategoryName && <p className="truncate text-xs text-muted-foreground">{expense.subCategoryName}</p>}
+          </div>
+        </div>
+      </TableCell>
+      <TableCell className="text-sm text-muted-foreground">{accountName ?? ''}</TableCell>
+      <TableCell className={cn('text-right', FIGURE_CLASS)}>
+        {/* The feed figure tokens (--feed-income-figure / --feed-expense-figure) carry the theme's rule on movements; a scheduled row is muted. */}
+        <span
+          className={cn(
+            'font-medium',
+            scheduled || expense.type === 'transfer' ? 'text-muted-foreground' : expense.type === 'income' ? 'text-feed-income-figure' : 'text-feed-expense-figure',
+          )}
+        >
+          {amountParts(expense)}
+        </span>
       </TableCell>
       <TableCell>
         <div className="flex items-center justify-end gap-1">
@@ -278,7 +304,7 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, singleType, categoryM
 
 // ─── The table ────────────────────────────────────────────────────────────────
 
-export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasActiveFilters = false, categories = [], now, memberNames = null }: ExpenseTableProps) {
+export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasActiveFilters = false, categories = [], now, memberNames = null, accountNames, upcomingGroup = false }: ExpenseTableProps) {
   const { user } = useAuth();
   const { ownerId } = useActiveAccount();
   const queryClient = useQueryClient();
@@ -393,15 +419,6 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
     }
   };
 
-  // When all visible expenses share the same type, the badge adds no information.
-  // Compute the set of distinct types in the full (non-paginated) filtered list
-  // so the column stays consistent as the user pages through.
-  const uniqueExpenseTypes = useMemo(
-    () => new Set(expenses.map(e => e.type)),
-    [expenses],
-  );
-  const singleType = uniqueExpenseTypes.size === 1;
-
   // ========== Pagination and Sorting Logic ==========
 
   const totalPages = Math.ceil(expenses.length / pageSize);
@@ -427,10 +444,20 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
     });
   }, [expenses, sortCol, sortDir]);
 
+  // The group of what is still to come goes first, each side keeping the order the sort gave it (D-CF13).
+  const upcomingSplit = useMemo(() => {
+    if (!upcomingGroup || !now) return { rows: sortedExpenses, upcoming: [] as Expense[] };
+    const { upcoming, happened } = splitUpcoming(sortedExpenses, now);
+    return { rows: [...upcoming, ...happened], upcoming };
+  }, [sortedExpenses, upcomingGroup, now]);
+  const upcomingTotal = useMemo(() => describeUpcomingTotal(upcomingSplit.upcoming), [upcomingSplit.upcoming]);
+  // What the list holds, as one net figure at the foot: the sum of the rows it lists, filters included.
+  const listTotal = useMemo(() => sumSignedMovements(expenses), [expenses]);
+
   // Paginate sorted expenses
   const paginatedExpenses = useMemo(() => {
-    return sortedExpenses.slice(startIndex, endIndex);
-  }, [sortedExpenses, startIndex, endIndex]);
+    return upcomingSplit.rows.slice(startIndex, endIndex);
+  }, [upcomingSplit.rows, startIndex, endIndex]);
   const addedIds = useAddedRows(paginatedExpenses.map((expense) => expense.id));
 
   /**
@@ -519,8 +546,9 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
     <>
       <div className="space-y-4">
         <div className="rounded-md border">
-          <Table>
-            <TableHeader>
+          {/* `overflow-visible`: the container of the shared Table scrolls on x and would take the sticky header with it */}
+          <Table containerClassName="overflow-visible">
+            <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--border)] [&_tr]:border-b-0">
               <TableRow>
                 <TableHead className="w-[110px]" aria-sort={ariaSortOf('date')}>
                   <button
@@ -533,7 +561,7 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
                     {sortIcon('date')}
                   </button>
                 </TableHead>
-                <TableHead className="w-[120px]">Tipo</TableHead>
+                <TableHead>Voce</TableHead>
                 <TableHead aria-sort={ariaSortOf('category')}>
                   <button
                     onClick={() => handleSort('category')}
@@ -545,7 +573,7 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
                     {sortIcon('category')}
                   </button>
                 </TableHead>
-                <TableHead>Sottocategoria</TableHead>
+                <TableHead>Conto</TableHead>
                 <TableHead className="w-[120px] text-right" aria-sort={ariaSortOf('amount')}>
                   <button
                     onClick={() => handleSort('amount')}
@@ -557,30 +585,42 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
                     {sortIcon('amount')}
                   </button>
                 </TableHead>
-                <TableHead className="max-w-[200px]">Note</TableHead>
-                <TableHead className="w-[50px] text-center">Link</TableHead>
-                <TableHead className="w-[100px] text-right">Azioni</TableHead>
+                <TableHead className="w-[100px]"><span className="sr-only">Azioni</span></TableHead>
               </TableRow>
             </TableHeader>
 
             <TableBody>
-              {paginatedExpenses.map((expense: Expense) => (
-                <ExpenseTableRow
-                  key={expense.id}
-                  expense={expense}
-                  scheduled={now ? isScheduledRow(expense, now) : false}
-                  ownerLabel={memberNames ? resolveOwnerLabel(expense, memberNames) : null}
-                  singleType={singleType}
-                  categoryMeta={categoryMetaMap.get(expense.categoryId)}
-                  isDemo={isDemo}
-                  busy={busyFor(expense)}
-                  added={addedIds.has(expense.id)}
-                  onEdit={onEdit}
-                  onDelete={handleDelete}
-                  announce={announce}
-                />
+              {paginatedExpenses.map((expense: Expense, index) => (
+                <Fragment key={expense.id}>
+                  {index === 0 && startIndex < upcomingSplit.upcoming.length && (
+                    <GroupHeaderRow label={UPCOMING_GROUP_LABEL} total={upcomingTotal} />
+                  )}
+                  <ExpenseTableRow
+                    expense={expense}
+                    scheduled={now ? isScheduledRow(expense, now) : false}
+                    ownerLabel={memberNames ? resolveOwnerLabel(expense, memberNames) : null}
+                    accountName={expense.linkedCashAssetId ? (accountNames?.get(expense.linkedCashAssetId) ?? null) : null}
+                    inUpcomingGroup={upcomingSplit.upcoming.length > 0 && startIndex + index < upcomingSplit.upcoming.length}
+                    categoryMeta={categoryMetaMap.get(expense.categoryId)}
+                    isDemo={isDemo}
+                    busy={busyFor(expense)}
+                    added={addedIds.has(expense.id)}
+                    onEdit={onEdit}
+                    onDelete={handleDelete}
+                    announce={announce}
+                  />
+                </Fragment>
               ))}
             </TableBody>
+            <TableFooter>
+              <TableRow data-table-total="">
+                <TableCell colSpan={4} className="text-sm font-medium text-muted-foreground">
+                  Totale delle {expenses.length} {expenses.length === 1 ? 'voce' : 'voci'}
+                </TableCell>
+                <TableCell className={cn('text-right font-medium', FIGURE_CLASS)}>{formatSignedEuro(listTotal, false)}</TableCell>
+                <TableCell />
+              </TableRow>
+            </TableFooter>
           </Table>
         </div>
 

@@ -37,6 +37,7 @@ import { describeMovementDetailReading, EXPENSE_BUDGET_EXCLUSION_LABEL } from '@
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { resolveSeriesDeleteMode } from '@/components/expenses/SeriesDeleteDialog';
 import { isScheduledRow } from '@/lib/utils/tracciamentoSummary';
+import { UPCOMING_GROUP_LABEL, describeDayTotal, describeUpcomingTotal, splitUpcoming } from '@/lib/utils/movementGroups';
 import { resolveOwnerLabel } from '@/lib/utils/movementsOwnerFilter';
 import { appliedBalanceEffectsOf } from '@/lib/utils/cashSettlement';
 import type { Expense, ExpenseType } from '@/types/expenses';
@@ -45,6 +46,9 @@ import type { LinkSeriesTarget } from '@/components/expenses/LinkSeriesDialog';
 import { EXPENSE_TYPE_DOT_CLASS as TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
 import { categoryIconBackground, categoryIconColor } from '@/lib/utils/categoryIconStyle';
+
+/** The pencil's gutter on a row (CompactExpenseRow, a mouse only): the day and group totals keep the amounts' right edge. */
+const GUTTER_CLASS = '[@media(hover:hover)_and_(pointer:fine)]:pr-[44px]';
 
 // ─── Italian type labels ───────────────────────────────────────────────────────
 
@@ -360,6 +364,12 @@ export interface TransactionFeedProps {
   onLoadMore: (shown: number) => void;
   /** When true, rows are grouped by day (use only when sorting by date). */
   grouped: boolean;
+  /**
+   * The period is the running month or a future one (CF8, D-CF13): the rows dated after today leave the
+   * days and form ONE group «Da qui a fine mese», above the ones that happened, with its total. A closed
+   * month has none; any other period keeps the «In calendario» chip on the row.
+   */
+  upcomingGroup?: boolean;
   onEdit: (expense: Expense) => void;
   onDelete: (expense: Expense) => void;
   /** «Collega la serie…» from a series row's detail; absent = not offered. */
@@ -408,6 +418,7 @@ export function TransactionFeed({
   showCount,
   onLoadMore,
   grouped,
+  upcomingGroup = false,
   onEdit,
   onDelete,
   onLinkSeries,
@@ -428,11 +439,20 @@ export function TransactionFeed({
   const [detail, setDetail] = useState<{ expense: Expense; open: boolean } | null>(null);
   const closeDetail = () => setDetail((current) => (current ? { ...current, open: false } : current));
 
+  // The group of what is still to come goes first (D-CF13): soonest first when the list is by date, in the
+  // list's own order otherwise. The window and the focus below run over THIS order.
+  const ordered = useMemo(() => {
+    if (!upcomingGroup) return { rows: transactions, upcomingCount: 0, upcomingTotal: '' };
+    const { upcoming, happened } = splitUpcoming(transactions, now);
+    const soonestFirst = grouped ? [...upcoming].sort((x, y) => getExpenseDate(x.date).getTime() - getExpenseDate(y.date).getTime()) : upcoming;
+    return { rows: [...soonestFirst, ...happened], upcomingCount: upcoming.length, upcomingTotal: describeUpcomingTotal(upcoming) };
+  }, [transactions, upcomingGroup, grouped, now]);
+
   // The visible window, widened in the render to reach the saved row wherever the sort put it:
   // a row saved today under «Importo maggiore» may sit past the first page.
-  const focusIndex = focusRowId ? transactions.findIndex((expense) => expense.id === focusRowId) : -1;
+  const focusIndex = focusRowId ? ordered.rows.findIndex((expense) => expense.id === focusRowId) : -1;
   const effectiveShowCount = Math.max(showCount, focusIndex + 1);
-  const sliced = useMemo(() => transactions.slice(0, effectiveShowCount), [transactions, effectiveShowCount]);
+  const sliced = useMemo(() => ordered.rows.slice(0, effectiveShowCount), [ordered.rows, effectiveShowCount]);
 
   // Once per saved row: the focus lands on its button the first time the row is in the list. A
   // ref, not state — the effect only focuses, it never re-renders (AGENTS.md § Motion).
@@ -450,37 +470,43 @@ export function TransactionFeed({
     button.scrollIntoView({ block: 'center', behavior: 'auto' });
   }, [focusRowId, focusRowRef, sliced]);
 
-  // Bucket by day with Oggi / Ieri / "EEE d MMM" labels; flat when not grouped.
-  const dateGroups = useMemo(() => {
-    if (!grouped) {
-      return [{ label: null as string | null, items: sliced }];
-    }
-
+  // Bucket by day with Oggi / Ieri / "EEE d MMM" labels and the day's total; flat when not grouped. The
+  // upcoming rows (the first `upcomingCount` of the order) are bucketed apart, under their own heading.
+  const sections = useMemo(() => {
     const todayDate = getItalyDate(new Date());
     const yesterdayDate = subDays(todayDate, 1);
     const todayStr = format(todayDate, 'yyyy-MM-dd');
     const yesterdayStr = format(yesterdayDate, 'yyyy-MM-dd');
 
-    const groupMap = new Map<string, Expense[]>();
-    for (const expense of sliced) {
-      const key = format(getExpenseDate(expense.date), 'yyyy-MM-dd');
-      if (!groupMap.has(key)) groupMap.set(key, []);
-      groupMap.get(key)!.push(expense);
-    }
-
-    return Array.from(groupMap.entries()).map(([key, items]) => {
-      let label: string;
-      if (key === todayStr) {
-        label = 'Oggi';
-      } else if (key === yesterdayStr) {
-        label = 'Ieri';
-      } else {
-        const [y, m, d] = key.split('-').map(Number);
-        label = format(new Date(y, m - 1, d), 'EEE d MMM', { locale: it });
+    const bucket = (items: Expense[]): { label: string | null; total: string | null; items: Expense[] }[] => {
+      if (items.length === 0) return [];
+      if (!grouped) return [{ label: null, total: null, items }];
+      const groupMap = new Map<string, Expense[]>();
+      for (const expense of items) {
+        const key = format(getExpenseDate(expense.date), 'yyyy-MM-dd');
+        if (!groupMap.has(key)) groupMap.set(key, []);
+        groupMap.get(key)!.push(expense);
       }
-      return { label, items };
-    });
-  }, [sliced, grouped]);
+      return Array.from(groupMap.entries()).map(([key, dayItems]) => {
+        let label: string;
+        if (key === todayStr) {
+          label = 'Oggi';
+        } else if (key === yesterdayStr) {
+          label = 'Ieri';
+        } else {
+          const [y, m, d] = key.split('-').map(Number);
+          label = format(new Date(y, m - 1, d), 'EEE d MMM', { locale: it });
+        }
+        return { label, total: describeDayTotal(dayItems), items: dayItems };
+      });
+    };
+
+    const upcomingShown = Math.min(ordered.upcomingCount, sliced.length);
+    return {
+      upcoming: bucket(sliced.slice(0, upcomingShown)),
+      happened: bucket(sliced.slice(upcomingShown)),
+    };
+  }, [sliced, grouped, ordered.upcomingCount]);
 
   if (transactions.length === 0) {
     return (
@@ -495,43 +521,61 @@ export function TransactionFeed({
     );
   }
 
+  const renderGroups = (groups: typeof sections.happened, inUpcomingGroup: boolean) =>
+    groups.map((group, idx) => (
+      <div key={`${inUpcomingGroup ? 'u' : 'h'}-${group.label ?? idx}`}>
+        {/* Date group header, the day's total at its right («Ieri −35,03 €») */}
+        {group.label !== null && (
+          <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mb-1 flex items-baseline justify-between gap-3 pl-1 pr-2 font-mono tabular-nums', GUTTER_CLASS)}>
+            <span>{group.label}</span>
+            {group.total && <span data-day-total="" className="text-muted-foreground">{group.total}</span>}
+          </p>
+        )}
+
+        {/* All rows for this date. On mobile a standalone card; on desktop flat rows,
+            since the feed already sits inside the list Card. */}
+        <div
+          className={cn(
+            'divide-border/40 divide-y',
+            surface === 'card' && 'bg-card ring-border/10 overflow-hidden rounded-2xl ring-1',
+          )}
+        >
+          {group.items.map((expense) => {
+            const catMeta = categoryMetaMap.get(expense.categoryId);
+            return (
+              <div key={expense.id} className="px-2">
+                <CompactExpenseRow
+                  expense={expense}
+                  onSelect={(selected) => setDetail({ expense: selected, open: true })}
+                  onEdit={surface === 'flat' ? onEdit : undefined}
+                  editDisabled={isDemo}
+                  categoryIcon={catMeta?.icon}
+                  categoryColor={catMeta?.color}
+                  scheduled={isScheduledRow(expense, now)}
+                  inUpcomingGroup={inUpcomingGroup}
+                  ownerLabel={memberNames ? resolveOwnerLabel(expense, memberNames) : null}
+                  accountName={expense.linkedCashAssetId ? (accountNames?.get(expense.linkedCashAssetId) ?? null) : null}
+                  buttonRef={expense.id === focusRowId ? focusRowRef : undefined}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    ));
+
   return (
     <div className={cn('space-y-5', className)}>
-      {dateGroups.map((group, idx) => (
-        <div key={group.label ?? idx}>
-          {/* Date group header */}
-          {group.label !== null && (
-            <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mb-2 pl-1 font-mono tabular-nums')}>{group.label}</p>
-          )}
-
-          {/* All rows for this date. On mobile a standalone card; on desktop flat rows,
-              since the feed already sits inside the list Card. */}
-          <div
-            className={cn(
-              'divide-border/40 divide-y',
-              surface === 'card' && 'bg-card ring-border/10 overflow-hidden rounded-2xl ring-1',
-            )}
-          >
-            {group.items.map((expense) => {
-              const catMeta = categoryMetaMap.get(expense.categoryId);
-              return (
-                <div key={expense.id} className="px-2">
-                  <CompactExpenseRow
-                    expense={expense}
-                    onSelect={(selected) => setDetail({ expense: selected, open: true })}
-                    categoryIcon={catMeta?.icon}
-                    categoryColor={catMeta?.color}
-                    scheduled={isScheduledRow(expense, now)}
-                    ownerLabel={memberNames ? resolveOwnerLabel(expense, memberNames) : null}
-                    accountName={expense.linkedCashAssetId ? (accountNames?.get(expense.linkedCashAssetId) ?? null) : null}
-                    buttonRef={expense.id === focusRowId ? focusRowRef : undefined}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+      {sections.upcoming.length > 0 && (
+        <section aria-label={UPCOMING_GROUP_LABEL} data-group="upcoming" className="space-y-3">
+          <p className={cn(TILE_SUB_EYEBROW_CLASS, 'flex items-baseline justify-between gap-3 border-b border-border/60 pb-1.5 pl-1 pr-2', GUTTER_CLASS)}>
+            <span className="text-foreground">{UPCOMING_GROUP_LABEL}</span>
+            {ordered.upcomingTotal && <span data-group-total="" className="font-mono tabular-nums">{ordered.upcomingTotal}</span>}
+          </p>
+          {renderGroups(sections.upcoming, true)}
+        </section>
+      )}
+      {renderGroups(sections.happened, false)}
 
       {/* Load more */}
       {effectiveShowCount < totalCount && (
