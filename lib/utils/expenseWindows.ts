@@ -97,11 +97,25 @@ function endOfCalendarMonth(year: number, month: number): Date {
 export function trackingWindow(period: Period, now: Date = new Date()): ExpenseWindow {
   const range = periodToRange(period);
   // A month of the running year or a later one reads on to 31 December (CF4, D-CF3, § 5.11): the budgets
-  // of the year count the rows already in the calendar for the months after it. Costs only those rows.
-  const reachesDecember = period.kind === 'month' && period.year >= getItalyMonthYear(now).year;
+  // of the year count the rows already in the calendar for the months after it. Costs only those rows. «Da inizio
+  // anno» of the running year too: its «Budget dell'anno» block sums the whole year (D-CF40).
+  const reachesDecember =
+    (period.kind === 'month' && period.year >= getItalyMonthYear(now).year) ||
+    (period.kind === 'ytd' && period.year === getItalyMonthYear(now).year);
+  // A month among the last twelve draws «Entrate, spese e risparmio» up to TODAY's month (D-CF38): read on to it.
+  const today = getItalyMonthYear(now);
+  const reachesToday =
+    period.kind === 'month' &&
+    period.year * 12 + period.month <= today.year * 12 + today.month &&
+    period.year * 12 + period.month > today.year * 12 + today.month - TRACKING_LOOKBACK_MONTHS;
+  const end = reachesDecember
+    ? { year: period.year, month: 12 }
+    : reachesToday
+      ? today
+      : { year: range.to.getFullYear(), month: range.to.getMonth() + 1 };
   return {
     from: startOfCalendarDay(range.from.getFullYear(), range.from.getMonth() + 1 - TRACKING_LOOKBACK_MONTHS, 1),
-    to: reachesDecember ? endOfCalendarMonth(period.year, 12) : endOfCalendarMonth(range.to.getFullYear(), range.to.getMonth() + 1),
+    to: endOfCalendarMonth(end.year, end.month),
   };
 }
 

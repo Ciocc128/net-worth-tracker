@@ -312,7 +312,19 @@ export function unlabelledLine(
   return parts.length ? parts.join(' · ') : null;
 }
 
-function Legend({ overCeiling }: { overCeiling: boolean }) {
+/** Which marks the tile draws: the legend names only those (§ 5.5 rule 10b); «speso» always. */
+export function mosaicMarks(mosaics: readonly (BudgetMosaic | null)[]): { scheduled: boolean; overBudget: boolean; overCeiling: boolean } {
+  const drawn = mosaics.filter((m): m is BudgetMosaic => m !== null);
+  return {
+    scheduled: drawn.some((m) => m.cells.some((c) => c.scheduled > 0)),
+    overBudget: drawn.some(
+      (m) => m.cells.some((c) => c.budget !== null && c.over > 0) || (m.frame?.kind === 'budget' && m.overFrame > 0),
+    ),
+    overCeiling: drawn.some((m) => m.frame?.kind === 'ceiling' && m.overFrame > 0),
+  };
+}
+
+function Legend({ scheduled, overBudget, overCeiling }: { scheduled: boolean; overBudget: boolean; overCeiling: boolean }) {
   const swatch = (style: React.CSSProperties) => (
     <span className="h-2.5 w-2.5 rounded-[3px]" style={style} />
   );
@@ -323,12 +335,16 @@ function Legend({ overCeiling }: { overCeiling: boolean }) {
       style={INK_STYLE}
     >
       <span className="inline-flex items-center gap-1.5">{swatch({ background: SPENT })}speso</span>
-      <span className="inline-flex items-center gap-1.5">
-        {swatch({ backgroundImage: HATCH })}in calendario
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        {swatch({ background: OVER })}oltre il budget
-      </span>
+      {scheduled && (
+        <span className="inline-flex items-center gap-1.5">
+          {swatch({ backgroundImage: HATCH })}in calendario
+        </span>
+      )}
+      {overBudget && (
+        <span className="inline-flex items-center gap-1.5">
+          {swatch({ background: OVER })}oltre il budget
+        </span>
+      )}
       {overCeiling && (
         <span className="inline-flex items-center gap-1.5">
           {swatch({ background: overGround(INK_CEILING), boxShadow: overEdge(INK_CEILING) })}oltre il
@@ -484,11 +500,38 @@ export function BudgetRowsView({
     );
   };
 
-  // A closed period: no budgets, every category a row with its share.
+  const yearSection =
+    annual && annual.length > 0 ? (
+      <div className="border-border mt-2 border-t pt-3" data-budget-year>
+        <p className={TILE_SUB_EYEBROW_CLASS}>Budget dell&apos;anno</p>
+        {quota && <QuotaAnnualiPhoneRow quota={quota} />}
+        {annual.map((c) =>
+          categoryRow({
+            key: c.key,
+            label: c.label,
+            categoryId: c.categoryId,
+            used: c.used,
+            scheduled: c.scheduled,
+            budget: c.budget,
+            left: c.left,
+            over: c.over,
+            drillable: false,
+          }),
+        )}
+      </div>
+    ) : null;
+
+  // A period without the month's budgets: every category a row with its share; the running year's view adds the
+  // year's budgets under them (D-CF40).
   if (!mosaic.budgetsOn) {
     const all = [...rows.unbudgeted];
     const total = all.reduce((s, r) => s + r.used, 0);
-    return <div className="mt-3">{all.map((r) => categoryRow(r, total))}</div>;
+    return (
+      <div className="mt-3">
+        {all.map((r) => categoryRow(r, total))}
+        {yearSection}
+      </div>
+    );
   }
 
   return (
@@ -560,25 +603,7 @@ export function BudgetRowsView({
           )}
         </div>
       )}
-      {annual && annual.length > 0 && (
-        <div className="border-border mt-2 border-t pt-3">
-          <p className={TILE_SUB_EYEBROW_CLASS}>Budget dell&apos;anno</p>
-          {quota && <QuotaAnnualiPhoneRow quota={quota} />}
-          {annual.map((c) =>
-            categoryRow({
-              key: c.key,
-              label: c.label,
-              categoryId: c.categoryId,
-              used: c.used,
-              scheduled: c.scheduled,
-              budget: c.budget,
-              left: c.left,
-              over: c.over,
-              drillable: false,
-            }),
-          )}
-        </div>
-      )}
+      {yearSection}
     </div>
   );
 }
@@ -680,7 +705,7 @@ export function MosaicoTile({
         }
       : null;
   const yearLine = yearMosaic ? unlabelledLine(yearMosaic, yearWidth, YEAR_HEIGHT, false) : null;
-  const overCeiling = view.frame?.kind === 'ceiling' && view.overFrame > 0;
+  const marks = mosaicMarks([view, yearMosaic && !drill ? yearMosaic : null]);
 
   const head = (
     <span className="flex items-center gap-2">
@@ -771,7 +796,7 @@ export function MosaicoTile({
           <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{excludedLine}</p>
         )}
         {invite && <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{invite}</p>}
-        <Legend overCeiling={overCeiling} />
+        <Legend {...marks} />
 
         {yearMosaic && !drill && (
           <div className="border-border mt-5 border-t pt-3" data-mosaic-year>

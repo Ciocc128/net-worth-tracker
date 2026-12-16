@@ -84,7 +84,9 @@ export function QuotaAnnualiRow({ quota, chosenIsToday }: QuotaAnnualiRowProps) 
       </div>
       <div ref={ref} className="relative mt-2" {...roving.containerProps}>
         <div className="flex" style={{ gap: GAP, height: BOX * QUOTA_GROWTH_CAP }}>
-          {quota.months.map((m) => {
+          {quota.months.map((month) => {
+            // The running year's view lights no month (D-CF40): today's month is drawn as a past one.
+            const m = quota.lit || month.position !== 'chosen' ? month : { ...month, position: 'before' as const };
             const used = m.used;
             const inBox = Math.min(used, quota.quota);
             const cap = quota.quota * QUOTA_GROWTH_CAP;
@@ -174,7 +176,7 @@ export function QuotaAnnualiRow({ quota, chosenIsToday }: QuotaAnnualiRowProps) 
               key={m.month}
               className={cn(
                 'flex-1 text-center text-[10.5px]',
-                m.position === 'chosen' ? 'text-foreground font-semibold' : 'text-muted-foreground',
+                quota.lit && m.position === 'chosen' ? 'text-foreground font-semibold' : 'text-muted-foreground',
               )}
             >
               {MONTH_NAMES_SHORT[m.month - 1].toLowerCase()}
@@ -223,10 +225,12 @@ export function QuotaAnnualiRow({ quota, chosenIsToday }: QuotaAnnualiRowProps) 
         className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]"
         aria-hidden="true"
       >
-        <span className="inline-flex items-center gap-1.5">
-          <Swatch style={{ background: SPENT }} />
-          {name}
-        </span>
+        {quota.lit && (
+          <span className="inline-flex items-center gap-1.5">
+            <Swatch style={{ background: SPENT }} />
+            {name}
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5">
           <Swatch style={{ background: PAST }} />
           mesi passati
@@ -247,10 +251,16 @@ export function QuotaAnnualiRow({ quota, chosenIsToday }: QuotaAnnualiRowProps) 
 export function QuotaAnnualiPhoneRow({ quota }: { quota: AnnualQuota }) {
   const [open, setOpen] = useState(false);
   const chosen = quota.months[quota.chosen - 1];
-  const max = Math.max(chosen.used, quota.quota, 1);
-  const blue = (Math.min(chosen.used, quota.quota) / max) * 100;
-  const over = chosen.used > quota.quota ? ((chosen.used - quota.quota) / max) * 100 : 0;
+  // The running year's view (D-CF40) has no month: the row is the year's pace, from January to today's month.
+  const used = quota.lit ? chosen.used : quota.sinceJanuary;
+  const of = quota.lit ? quota.quota : quota.expected;
+  const overBy = quota.lit ? quota.overQuota : quota.overPace;
+  const left = quota.lit ? quota.left : Math.max(0, quota.expected - quota.sinceJanuary);
+  const max = Math.max(used, of, 1);
+  const blue = (Math.min(used, of) / max) * 100;
+  const over = used > of ? ((used - of) / max) * 100 : 0;
   const name = MONTH_NAMES[quota.chosen - 1];
+  const parts = quota.lit ? chosen.parts : yearParts(quota);
   return (
     <div className="bg-muted/70 mb-2 rounded-2xl px-3" data-quota-phone>
       <button
@@ -260,11 +270,11 @@ export function QuotaAnnualiPhoneRow({ quota }: { quota: AnnualQuota }) {
         className="focus-visible:ring-ring block w-full py-3 text-left focus-visible:ring-2 focus-visible:outline-none"
       >
         <span className="flex items-baseline justify-between text-[13px]">
-          <span className="font-medium">Quota di {name.toLowerCase()}</span>
+          <span className="font-medium">{quota.lit ? `Quota di ${name.toLowerCase()}` : 'Passo dell\'anno'}</span>
           <span className="flex items-center gap-2 font-mono tabular-nums">
             <span>
-              {euro(chosen.used).replace(/\s*€$/, '')}
-              <span className="text-muted-foreground"> di {euro(quota.quota)}</span>
+              {euro(used).replace(/\s*€$/, '')}
+              <span className="text-muted-foreground"> di {euro(of)}</span>
             </span>
             <ChevronDown
               className={cn('text-muted-foreground h-4 w-4 transition-transform', open && 'rotate-180')}
@@ -291,18 +301,19 @@ export function QuotaAnnualiPhoneRow({ quota }: { quota: AnnualQuota }) {
           <span>
             {quota.categories} {quota.categories === 1 ? 'categoria annuale' : 'categorie annuali'}
           </span>
-          {quota.overQuota > 0.5 ? (
+          {overBy > 0.5 ? (
             <span className="text-warning-foreground">
-              sopra la quota di <span className="font-mono tabular-nums">{euro(quota.overQuota)}</span>
+              {quota.lit ? 'sopra la quota di' : 'oltre il passo di'}{' '}
+              <span className="font-mono tabular-nums">{euro(overBy)}</span>
             </span>
           ) : (
             <span>
               restano{' '}
-              <span className="text-foreground font-mono tabular-nums">{euro(quota.left)}</span>
+              <span className="text-foreground font-mono tabular-nums">{euro(left)}</span>
             </span>
           )}
         </span>
-        {quota.overQuota > 0.5 && (
+        {quota.lit && quota.overQuota > 0.5 && (
           <span className="text-muted-foreground mt-1 block text-[11px]">
             È una media: un mese di picco ci sta.
           </span>
@@ -310,9 +321,9 @@ export function QuotaAnnualiPhoneRow({ quota }: { quota: AnnualQuota }) {
       </button>
       {open && (
         <div className="border-border border-t pt-2 pb-3">
-          {chosen.parts.length > 0 && (
+          {parts.length > 0 && (
             <ul className="mb-2 space-y-1 text-[13px]">
-              {chosen.parts.map((p) => (
+              {parts.map((p) => (
                 <li key={p.label} className="flex justify-between">
                   <span>{p.label}</span>
                   <span className="font-mono tabular-nums">{euro(p.amount)}</span>
@@ -325,4 +336,11 @@ export function QuotaAnnualiPhoneRow({ quota }: { quota: AnnualQuota }) {
       )}
     </div>
   );
+}
+
+/** What filled the year from January to the chosen month, largest first (the phone row of the year's view). */
+function yearParts(quota: AnnualQuota): { label: string; amount: number }[] {
+  const sums = new Map<string, number>();
+  for (const m of quota.months.slice(0, quota.chosen)) for (const p of m.parts) sums.set(p.label, (sums.get(p.label) ?? 0) + p.amount);
+  return [...sums.entries()].map(([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, 'it'));
 }

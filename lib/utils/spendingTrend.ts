@@ -76,13 +76,23 @@ export interface TrendMonthTotal {
   total: number;
 }
 
-/** The lightest and the heaviest of the months behind the mean (D-CF7). */
-export interface TrendBand {
-  lightest: TrendMonthTotal;
-  heaviest: TrendMonthTotal;
-  /** Cumulative spending of each over the period's axis (`daysInMonth` values). */
-  lightestSeries: number[];
-  heaviestSeries: number[];
+/** One end of the scissors on one day: the month that had spent the least (or the most) by then, and how much. */
+export interface TrendEnvelopePoint {
+  year: number;
+  month: number;
+  value: number;
+}
+
+/**
+ * «La forbice di oggi» (D-CF36, § 5.2 point 5): for each day `d` of the axis the lowest and the highest cumulative
+ * spending, among the months behind the mean, read at `d` (`readAt`), each with its month. Not the curves of the two
+ * months with the smallest and the largest total: a light month can be the heaviest on the 10th.
+ */
+export interface TrendEnvelope {
+  /** `daysInMonth` values: `low[d - 1]` is `basso(d)`. */
+  low: TrendEnvelopePoint[];
+  /** `daysInMonth` values: `high[d - 1]` is `alto(d)`. */
+  high: TrendEnvelopePoint[];
 }
 
 export interface SpendingTrend {
@@ -100,8 +110,8 @@ export interface SpendingTrend {
   scheduledTotal: number;
   /** The three comparisons, in the pill's order. */
   comparisons: TrendComparison[];
-  /** The min–max band of the months behind the mean; null while the mean is off. */
-  band: TrendBand | null;
+  /** The scissors of the months behind the mean, day by day; null while the mean is off. */
+  envelope: TrendEnvelope | null;
   /** The closed months left out of the mean as out of scale, in calendar order (empty: none). */
   excluded: TrendMonthTotal[];
 }
@@ -249,18 +259,23 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
     for (let d = 1; d <= daysInMonth; d++) meanSeries[d - 1] += readAt(kept.monthly, d) / keptMonths.length;
     meanTotal += kept.total / keptMonths.length;
   }
-  const onAxisOf = (monthly: readonly number[]) => Array.from({ length: daysInMonth }, (_, d) => readAt(monthly, d + 1));
-  const band: TrendBand | null = (() => {
+  const envelope: TrendEnvelope | null = (() => {
     if (keptMonths.length === 0) return null;
-    // Ties go to the earlier month for the lightest and to the later one for the heaviest: any pick is as good.
-    const lightest = keptMonths.reduce((a, b) => (b.total < a.total ? b : a));
-    const heaviest = keptMonths.reduce((a, b) => (b.total >= a.total ? b : a));
-    return {
-      lightest: { year: lightest.year, month: lightest.month, total: lightest.total },
-      heaviest: { year: heaviest.year, month: heaviest.month, total: heaviest.total },
-      lightestSeries: onAxisOf(lightest.monthly),
-      heaviestSeries: onAxisOf(heaviest.monthly),
-    };
+    const low: TrendEnvelopePoint[] = [];
+    const high: TrendEnvelopePoint[] = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      // Ties go to the earlier month for both ends: any pick is as good, and the same input always names the same month.
+      let lo: TrendEnvelopePoint | null = null;
+      let hi: TrendEnvelopePoint | null = null;
+      for (const kept of keptMonths) {
+        const value = readAt(kept.monthly, d);
+        if (lo === null || value < lo.value) lo = { year: kept.year, month: kept.month, value };
+        if (hi === null || value > hi.value) hi = { year: kept.year, month: kept.month, value };
+      }
+      low.push(lo as TrendEnvelopePoint);
+      high.push(hi as TrendEnvelopePoint);
+    }
+    return { low, high };
   })();
 
   const average: TrendComparison = (() => {
@@ -312,7 +327,7 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
     withCalendar,
     scheduledTotal,
     comparisons: [average, single('precedente', previous), single('annoPrima', yearAgo)],
-    band,
+    envelope,
     excluded,
   };
 }
@@ -350,6 +365,28 @@ export function resolveTrendComparison(trend: SpendingTrend, stored: TrendCompar
   return remembered ?? available[0] ?? null;
 }
 
+/** The scissors on one day, both ends with their month. */
+export interface TrendScissors {
+  day: number;
+  low: TrendEnvelopePoint;
+  high: TrendEnvelopePoint;
+}
+
+/**
+ * The scissors on `day` (1 … `daysInMonth`); null without an envelope or a day. Where the capsule stands at rest
+ * (`scissorsRestDay`) and what the reading says both come from here.
+ */
+export function scissorsAt(trend: SpendingTrend, day: number | null): TrendScissors | null {
+  if (!trend.envelope || day === null || day < 1 || day > trend.daysInMonth) return null;
+  return { day, low: trend.envelope.low[day - 1], high: trend.envelope.high[day - 1] };
+}
+
+/** Where the capsule rests (D-CF36): today in the running month, the last day in a closed one, nowhere ahead of today. */
+export function scissorsRestDay(trend: SpendingTrend): number | null {
+  if (trend.relation === 'current') return trend.today;
+  return trend.relation === 'past' ? trend.daysInMonth : null;
+}
+
 /** What the tile reads: the figures behind the sentence, unrounded. */
 export interface TrendReading {
   relation: SpendingTrend['relation'];
@@ -360,8 +397,11 @@ export interface TrendReading {
   spent: number;
   /** The month's spending dated after today (a future month: everything). */
   scheduled: number;
-  /** The range of a normal month (the band's totals) — only while the mean is the comparison drawn. */
-  normalRange: { low: number; high: number } | null;
+  /**
+   * The scissors at the reading's day (today, or the last day of a closed month) — only while the mean is the
+   * comparison drawn and the month is not ahead of today (D-CF36).
+   */
+  scissors: TrendScissors | null;
   /** The monthly ceiling, only for a running or a future month (D-CF8); null otherwise. */
   cap: number | null;
   comparison: {
@@ -377,14 +417,14 @@ export interface TrendReading {
 
 export function readSpendingTrend(trend: SpendingTrend, chosen: TrendComparison | null, cap: number | null = null): TrendReading {
   const spent = trend.spent[trend.spent.length - 1] ?? 0;
-  const normalRange = chosen?.id === 'media' && trend.band ? { low: trend.band.lightest.total, high: trend.band.heaviest.total } : null;
+  const scissors = chosen?.id === 'media' ? scissorsAt(trend, scissorsRestDay(trend)) : null;
   const base = {
     relation: trend.relation,
     month: trend.month,
     day: trend.today,
     spent,
     scheduled: trend.scheduledTotal,
-    normalRange,
+    scissors,
     cap: trend.relation === 'past' || !cap || cap <= 0 ? null : cap,
   };
   if (!chosen || !chosen.series || chosen.total === null) return { ...base, comparison: null };

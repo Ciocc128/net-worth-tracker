@@ -979,8 +979,9 @@ export function ExpenseTrackingTab({
 
   const previousLabel = describePreviousPeriodLabel(period, now);
 
-  // ONE window of months for both views of «Entrate, spese e risparmio» (D-CF12, CF7): the twelve that end at the
-  // chosen month (a closed one too), a year's own twelve, January → the month of a year to date, a range's own months.
+  // ONE window of months for both views of «Entrate, spese e risparmio» (D-CF12, CF7, D-CF38): a month among the last
+  // twelve sits in the twelve that end at today's month (highlighted), an older or future one in the twelve that end at
+  // it; a year's own twelve, January → the month of a year to date, a range's own months.
   const flows = useMemo(() => {
     const window = resolveFlowWindow(period, now);
     return buildTrailingMonthFlows(windowExpenses, window.endYear, window.endMonth, window.count, now);
@@ -1007,6 +1008,10 @@ export function ExpenseTrackingTab({
     return projectMonthEnd(splitSpendingAtDate(expenses, now), calendar.dayOfMonth, calendar.daysInMonth);
   }, [calendar, expenses, now]);
 
+  // D-CF40: «2026» or «da inizio anno» of the running year show the year's budgets; a closed year and a range do not.
+  const currentYear = (period.kind === 'year' || period.kind === 'ytd') && period.year === getItalyMonthYear(now).year ? period.year : null;
+  const currentYearView = currentYear !== null;
+
   // «Andamento del mese»: a month only, from the rows the tab already reads (no new read, D-AM10).
   const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now) : null), [windowExpenses, period, now]);
   const trendChosen = useMemo(() => (trend ? resolveTrendComparison(trend, trendChoice) : null), [trend, trendChoice]);
@@ -1014,7 +1019,8 @@ export function ExpenseTrackingTab({
   const { data: budgetConfig, isSuccess: budgetConfigRead } = useQuery({
     queryKey: ['budget-config', ownerId],
     queryFn: () => getBudgetConfig(ownerId as string),
-    enabled: !!ownerId && period.kind === 'month',
+    // A month for the ceiling and the budgets; the running year for its «Budget dell'anno» block (D-CF40).
+    enabled: !!ownerId && (period.kind === 'month' || currentYearView),
     staleTime: 5 * 60 * 1000,
   });
   const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
@@ -1053,22 +1059,27 @@ export function ExpenseTrackingTab({
       : buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope });
   }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill, effectiveType]);
   const budgetRows = useMemo(() => buildBudgetRows(rootMosaic, mosaicSpending), [rootMosaic, mosaicSpending]);
+  // The year's budgets show while their year is open (D-CF40): a running or future month, or the running year's view.
+  const annualYear = budgetsOn && period.kind === 'month' ? period.year : currentYear !== null && budgetConfigRead ? currentYear : null;
   const annualCells = useMemo(() => {
-    if (!budgetsOn || period.kind !== 'month') return null;
-    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === period.year);
+    if (annualYear === null) return null;
+    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === annualYear);
     const cells = buildAnnualMosaic(collectMosaicSpending(yearRows, now), budgetItems);
     return cells.length ? cells : null;
-  }, [budgetsOn, period, windowExpenses, now, budgetItems]);
-  // CF6b (§ 5.5.1): the quota of the annual budgets, for a running or a future month only (D-CF31).
+  }, [annualYear, windowExpenses, now, budgetItems]);
+  // CF6b (§ 5.5.1): the quota of the annual budgets, for a running or a future month (D-CF31) and, with no month lit,
+  // for the running year's view (D-CF40): the pace runs to today's month.
   const annualQuota = useMemo(() => {
-    if (!budgetsOn || period.kind !== 'month') return null;
-    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === period.year);
-    return buildAnnualQuota(yearRows, budgetItems, period.year, period.month, now);
-  }, [budgetsOn, period, windowExpenses, now, budgetItems]);
-  const quotaChosenIsToday = period.kind === 'month' && (() => {
+    if (annualYear === null) return null;
+    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === annualYear);
+    const lit = period.kind === 'month';
+    const chosenMonth = lit ? period.month : getItalyMonthYear(now).month;
+    return buildAnnualQuota(yearRows, budgetItems, annualYear, chosenMonth, now, { lit });
+  }, [annualYear, period, windowExpenses, now, budgetItems]);
+  const quotaChosenIsToday = currentYearView || (period.kind === 'month' && (() => {
     const today = getItalyMonthYear(now);
     return period.year === today.year && period.month === today.month;
-  })();
+  })());
   const subRowsOf = (categoryId: string): BudgetRow[] => {
     const sub = buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: null, budgetsOn, scope: { kind: 'category', categoryId } });
     return sub.cells.map((c) => ({ key: c.subCategoryId ?? c.key, label: c.label, categoryId, used: c.used, scheduled: c.scheduled, budget: c.budget, left: c.left, over: c.over, drillable: false }));
@@ -1796,7 +1807,7 @@ export function ExpenseTrackingTab({
             annual={annualCells}
             quota={annualQuota}
             quotaChosenIsToday={quotaChosenIsToday}
-            annualLabel={period.kind === 'month' ? `${period.year}, da gennaio` : ''}
+            annualLabel={annualYear !== null ? `${annualYear}, da gennaio` : ''}
             excludedLine={describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling')}
             invite={nothingSet ? 'Imposta un tetto per vedere quanto puoi ancora spendere.' : null}
             typePill={
