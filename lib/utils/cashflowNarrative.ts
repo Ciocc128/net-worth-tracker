@@ -37,7 +37,7 @@ import { MONTH_NAMES } from '@/lib/constants/months';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { TRACKING_SECTION_IDS, comparedDaysOfPreviousMonth, isYearToDate, resolveAnchorMonth, settleTotals } from '@/lib/utils/tracciamentoSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
-import type { TrendReading } from '@/lib/utils/spendingTrend';
+import type { TrendReading, TrendScissors } from '@/lib/utils/spendingTrend';
 import type { AnnualQuota, AnnualQuotaPart } from '@/lib/utils/annualQuota';
 import { estimatedSavings, type TrackingBudgetReading, type TrackingCeilingState } from '@/lib/utils/trackingBudget';
 
@@ -888,6 +888,30 @@ function monthInWindow(month: MonthFlow, anchorYear: number): string {
   return month.year === anchorYear ? monthInSentence(month.month) : `${monthInSentence(month.month)} ${month.year}`;
 }
 
+/** «nei 5», «negli 11», «negli 8»: the article follows the number AS SPOKEN (otto, undici, ottanta…). */
+function inThe(count: number): string {
+  return startsWithVowelSound(count) ? 'negli' : 'nei';
+}
+
+/** «dei 5», «degli 11». */
+function ofThe(count: number): string {
+  return startsWithVowelSound(count) ? 'degli' : 'dei';
+}
+
+function startsWithVowelSound(count: number): boolean {
+  return count === 1 || count === 8 || count === 11 || (count >= 80 && count < 90);
+}
+
+/** «gen–nov», «dic 2025–nov 2026» — the first and the last of a run of months. */
+function windowSpan(months: readonly MonthFlow[]): string {
+  if (months.length === 0) return '';
+  const first = months[0];
+  const last = months[months.length - 1];
+  const short = (m: MonthFlow) => MONTH_NAMES_SHORT[m.month - 1].toLowerCase();
+  if (first.year === last.year) return first === last ? short(first) : `${short(first)}–${short(last)}`;
+  return `${short(first)} ${first.year}–${short(last)} ${last.year}`;
+}
+
 function listWords(words: string[]): string {
   return words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} e ${words[words.length - 1]}`;
 }
@@ -930,9 +954,8 @@ export function describeFlowsReading({ period, now, totals, history, hasCalendar
     if (closed.length < 2) return head;
     const income = closed.reduce((sum, m) => sum + m.income, 0);
     const spent = closed.reduce((sum, m) => sum + m.expenses, 0);
-    const scope = running
-      ? `Negli ${closed.length} mesi chiusi prima`
-      : `Nei ${closed.length} mesi fino ${name}`;
+    // D-CF38: the window may run past the chosen month, so the scope names the window's closed months, not the month.
+    const scope = `${capitalise(inThe(closed.length))} ${closed.length} mesi chiusi della finestra (${windowSpan(closed)})`;
     return [
       ...head,
       prose(` ${scope} sono entrati `), figure(euro(income)), prose(' e usciti '), figure(euro(spent)),
@@ -978,9 +1001,10 @@ export function describeSavingsViewReading({ period, now, totals, history, hasCa
       const same = Math.round(rate) === Math.round(average);
       // «della media del 12%», «della media di −8%»: the preposition follows the printed figure.
       const avgText: NarrativeSegment[] = average < 0 ? [prose('di '), historyRate(average)] : [prose(ofThePercent(average, 0)), figure(formatPercentage(average, 0))];
+      const closedMonths = closedMonthsOf(history);
       const span = running
         ? [prose(' su '), figure(String(history.closedCount)), prose(` ${pluralize(history.closedCount, 'mese chiuso', 'mesi chiusi')}`)]
-        : [prose(` dei ${history.months.length} mesi fino ${withPrepositionA(monthInSentence(period.month))}`)];
+        : [prose(` ${ofThe(closedMonths.length)} ${closedMonths.length} mesi chiusi della finestra (${windowSpan(closedMonths)})`)];
       compare = [prose(`, ${same ? 'in linea con' : above ? 'sopra' : 'sotto'} la ${running ? 'tua ' : ''}media `), ...avgText, ...span];
     }
     return [...head, ...compare, ...tail, prose('.')];
@@ -1032,30 +1056,30 @@ export function describeSpendingTrend(reading: TrendReading): Narrative {
   const against: NarrativeSegment[] = sign
     ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} ${comparison.phrases.than}${tail}`)]
     : [prose(`, come ${comparison.phrases.like}${tail}`)];
+  // D-CF36: with the mean, the scissors at the reading's day say where the month stands among the normal ones; the
+  // ceiling is the chart's zone and the verdict's, no longer this sentence's.
+  if (reading.scissors) return [...spent, ...against, ...trendScissors(reading.relation, reading.spent, reading.scissors)];
   if (reading.relation === 'past') return [...spent, ...against];
-  return [...spent, ...against, ...trendCloses(reading, comparison.phrases.closes, total)];
+  return [...spent, ...against, prose(` ${comparison.phrases.closes} `), figure(euro(total)), prose('.')];
 }
 
-/** «Un mese normale chiude tra 1.964 € e 2.632 €, sopra il tuo tetto di 1.900 €.» — or the plain «… chiude a X.» */
-function trendCloses(reading: TrendReading, closes: string, total: number): NarrativeSegment[] {
-  const range = reading.normalRange;
-  if (!range || euro(range.low) === euro(range.high)) {
-    return [prose(` ${closes} `), figure(euro(range ? range.low : total)), ...trendCapClause(reading.cap, range ? range.low : total, range ? range.high : total), prose('.')];
+/**
+ * «Al 16 i mesi normali avevano speso tra 1.403 € (aprile) e 2.075 € (novembre): sei sotto il più leggero.» — the
+ * running month; a closed one: «Un mese normale chiudeva tra 1.964 € (aprile) e 2.632 € (novembre).»
+ */
+function trendScissors(relation: TrendReading['relation'], spent: number, scissors: TrendScissors): NarrativeSegment[] {
+  const { low, high, day } = scissors;
+  const named = (point: { month: number; value: number }): NarrativeSegment[] => [figure(euro(point.value)), prose(` (${monthInSentence(point.month)})`)];
+  const same = euro(low.value) === euro(high.value);
+  if (relation === 'past') {
+    return same
+      ? [prose(' Un mese normale chiudeva a '), ...named(low), prose('.')]
+      : [prose(' Un mese normale chiudeva tra '), ...named(low), prose(' e '), ...named(high), prose('.')];
   }
-  return [
-    prose(' Un mese normale chiude tra '),
-    figure(euro(range.low)),
-    prose(' e '),
-    figure(euro(range.high)),
-    ...trendCapClause(reading.cap, range.low, range.high),
-    prose('.'),
-  ];
-}
-
-function trendCapClause(cap: number | null, low: number, high: number): NarrativeSegment[] {
-  if (cap === null) return [];
-  const where = low > cap ? 'sopra il' : high <= cap ? 'dentro il' : 'a cavallo del';
-  return [prose(`, ${where} tuo tetto di `), figure(euro(cap))];
+  const where = spent < low.value ? 'sei sotto il più leggero' : spent > high.value ? 'sei sopra il più pesante' : 'sei dentro';
+  const lead = ` ${dayInSentence(day)} i mesi normali avevano speso `;
+  if (same) return [prose(lead), ...named(low), prose(spent < low.value ? ': sei sotto.' : spent > high.value ? ': sei sopra.' : '.')];
+  return [prose(`${lead}tra `), ...named(low), prose(' e '), ...named(high), prose(`: ${where}.`)];
 }
 
 /** The line under the plot naming the months the mean left out; null when none was. */
@@ -1097,7 +1121,10 @@ export function describeAnnualQuota(quota: AnnualQuota): AnnualQuotaReading {
   const chosen = quota.months[quota.chosen - 1];
   const name = MONTH_NAMES[quota.chosen - 1];
   const lead: Narrative = [];
-  if (quota.overQuota > 0) {
+  if (!quota.lit) {
+    // The running year's view (D-CF40): no month lit, only the pace to today.
+    lead.push(prose('Da gennaio a oggi '));
+  } else if (quota.overQuota > 0) {
     lead.push(
       prose(`${name}: `),
       figure(euro(chosen.used)),
@@ -1116,7 +1143,8 @@ export function describeAnnualQuota(quota: AnnualQuota): AnnualQuotaReading {
       prose('. '),
     );
   }
-  lead.push(prose('Da gennaio '), figure(euro(quota.sinceJanuary)), prose(' su '), figure(euro(quota.expected)));
+  if (quota.lit) lead.push(prose('Da gennaio '));
+  lead.push(figure(euro(quota.sinceJanuary)), prose(' su '), figure(euro(quota.expected)));
   let advice: AnnualQuotaReading['advice'] = null;
   if (quota.overYear > 0) {
     lead.push(prose(": i budget dell'anno sono superati di "), figure(euro(quota.overYear)), prose('.'));

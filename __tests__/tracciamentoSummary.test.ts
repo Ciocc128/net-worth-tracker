@@ -223,8 +223,19 @@ describe('resolveAnchorMonth and resolveFlowWindow', () => {
     expect(resolveFlowWindow(custom, NOW)).toEqual({ endYear: 2026, endMonth: 5, count: 4 });
   });
 
-  it('should end the window of a closed month at that month, twelve columns', () => {
-    // November 2026 chosen, today August 2026 irrelevant: Dec 2025 → Nov 2026.
+  it('should end the window at today when the month is among the last twelve, else at the month (D-CF38, § 10.5 CF7)', () => {
+    const today = d(2026, 12, 16);
+    const window = (year: number, month: number) => resolveFlowWindow({ kind: 'month', year, month }, today);
+    // November or March 2026 seen on 16/12/2026 → Jan–Dec 2026, the chosen month only highlighted.
+    expect(window(2026, 11)).toEqual({ endYear: 2026, endMonth: 12, count: 12 });
+    expect(window(2026, 3)).toEqual({ endYear: 2026, endMonth: 12, count: 12 });
+    expect(window(2026, 1)).toEqual({ endYear: 2026, endMonth: 12, count: 12 });
+    expect(window(2026, 12)).toEqual({ endYear: 2026, endMonth: 12, count: 12 });
+    // Older than twelve months: the window ends at it (Feb 2024 → Jan 2025); in the future too (Feb 2026 → Jan 2027).
+    expect(window(2025, 12)).toEqual({ endYear: 2025, endMonth: 12, count: 12 });
+    expect(window(2025, 1)).toEqual({ endYear: 2025, endMonth: 1, count: 12 });
+    expect(window(2027, 1)).toEqual({ endYear: 2027, endMonth: 1, count: 12 });
+    // A future month seen in August: the window ends at it.
     expect(resolveFlowWindow({ kind: 'month', year: 2026, month: 11 }, NOW)).toEqual({ endYear: 2026, endMonth: 11, count: 12 });
     // 15 March → 20 May: March, April, May.
     const custom: Period = { kind: 'custom', from: d(2026, 3, 15), to: d(2026, 5, 20) };

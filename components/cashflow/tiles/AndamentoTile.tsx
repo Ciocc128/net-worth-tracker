@@ -2,7 +2,9 @@
 
 import type { Narrative } from '@/lib/utils/narrative';
 import { narrativeToText } from '@/lib/utils/narrative';
-import type { SpendingTrend, TrendComparison, TrendComparisonId } from '@/lib/utils/spendingTrend';
+import { scissorsRestDay, type SpendingTrend, type TrendComparison, type TrendComparisonId } from '@/lib/utils/spendingTrend';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { SeriesLegend, type SeriesLegendItem } from '@/components/ui/series-legend';
@@ -45,12 +47,16 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, id, collapse, 
   const monthName = MONTH_NAMES[trend.month - 1];
   const showCalendar = trend.scheduledTotal > 0;
   const hasArea = trend.spent.length > 0;
+  // The legend names the scissors only where the plot draws them (D-CF36): from `desktop:` with a mouse.
+  const finePointer = useMediaQuery('(pointer: fine)');
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const scissorsDrawn = finePointer && desktop && trend.envelope !== null && scissorsRestDay(trend) !== null;
 
   const legend: SeriesLegendItem[] = [
     ...(hasArea ? [{ label: `${monthName} ${trend.year}`, colors: ['var(--hero-series)'] }] : []),
     ...(showCalendar ? [{ label: 'Già in calendario', colors: ['var(--hero-series)'] }] : []),
     ...(chosen ? [{ label: chosen.label, colors: [comparisonColor] }] : []),
-    ...(trend.band ? [{ label: 'Mese più leggero e più pesante', colors: [comparisonColor] }] : []),
+    ...(scissorsDrawn ? [{ label: 'Mesi normali a quel giorno', colors: [comparisonColor] }] : []),
   ];
 
   return (

@@ -137,7 +137,19 @@ describe('trackingWindow — a month reads on to December (CF4)', () => {
 });
 
 describe('trackingWindow', () => {
-  const september2026 = trackingWindow({ kind: 'month', year: 2026, month: 9 }, JANUARY);
+  // Seen more than a year later, so the window closes at the period's end (D-CF38 reads on to today within 12 months).
+  const september2026 = trackingWindow({ kind: 'month', year: 2026, month: 9 }, new Date(2028, 0, 10, 12));
+
+  it('should read on to today when the month is among the last twelve (D-CF38)', () => {
+    const seenInJanuary = trackingWindow({ kind: 'month', year: 2026, month: 9 }, JANUARY);
+    expect(holds(seenInJanuary, formDate('2027-01-31'))).toBe(true);
+    expect(holds(seenInJanuary, formDate('2027-02-01'))).toBe(false);
+  });
+
+  it('should read the running year to December from «da inizio anno» (D-CF40)', () => {
+    const ytd = trackingWindow({ kind: 'ytd', year: 2026, throughMonth: 9 }, SEPTEMBER);
+    expect(holds(ytd, formDate('2026-12-31'))).toBe(true);
+  });
 
   it('should hold a row the form saved on the first day, twelve months before the period', () => {
     expect(holds(september2026, formDate('2025-09-01'))).toBe(true);
@@ -208,7 +220,7 @@ describe('trackingWindow', () => {
 
   it.each(periods)('should give every reader of the tab what the whole list gives: %s', (_label, period) => {
     for (const now of [SEPTEMBER, MARCH, JANUARY]) {
-      const windowRows = inWindow(LEDGER, trackingWindow(period));
+      const windowRows = inWindow(LEDGER, trackingWindow(period, now));
 
       expect(windowRows.length).toBeLessThan(LEDGER.length);
       expect(readTracciamento(windowRows, period, now)).toEqual(readTracciamento(LEDGER, period, now));

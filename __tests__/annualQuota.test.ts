@@ -171,3 +171,16 @@ describe('annualQuota — criteria 7–16 (§ 10.4)', () => {
     expect(bubble.pace).toBeNull();
   });
 });
+
+describe('the running year\'s view (CF11, D-CF40)', () => {
+  it('lights no month and says only the pace to today', () => {
+    const quota = buildAnnualQuota(year(), ITEMS, 2026, 12, NOW, { lit: false })!;
+    expect(quota.lit).toBe(false);
+    expect(quota.sinceJanuary).toBe(5320);
+    expect(text(describeAnnualQuota(quota).lead)).toBe('Da gennaio a oggi 5.320 € su 6.000 €.');
+  });
+
+  it('keeps a month period lit, as before', () => {
+    expect(buildAnnualQuota(year(), ITEMS, 2026, 12, NOW)!.lit).toBe(true);
+  });
+});

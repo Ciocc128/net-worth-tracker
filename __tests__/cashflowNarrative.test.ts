@@ -525,16 +525,16 @@ describe('describeFlowsReading and describeSavingsViewReading (CF7, D-CF12)', ()
     // by hand: the closed months are Sep–Dec 2025 + Jan–Jul 2026 = 11 months; March and July at 3500, the rest 2500
     // → 9 × 2500 + 2 × 3500 = 29.500; income 10 × 3000 + 3500 = 33.500.
     expect(plain(describeFlowsReading({ period: AUGUST, now: NOW, totals, history, hasCalendar: true }))).toBe(
-      'Ad agosto, con quello che è in calendario, restano 2.000 €. Negli 11 mesi chiusi prima sono entrati 33.500 € e usciti 29.500 €: le spese hanno superato le entrate in marzo e luglio.',
+      'Ad agosto, con quello che è in calendario, restano 2.000 €. Negli 11 mesi chiusi della finestra (set 2025–lug 2026) sono entrati 33.500 € e usciti 29.500 €: le spese hanno superato le entrate in marzo e luglio.',
     );
   });
 
-  it('should read a closed month with the window that ENDS at it', () => {
+  it('should name the closed months of the window, not the chosen month (D-CF38)', () => {
     // September–November 2025: three closed months of 3000 in and 2500 out → 9.000 in, 7.500 out, nothing overspent.
     const november: Period = { kind: 'month', year: 2025, month: 11 };
     const closedTotals = { ...totals, expenses: 2500, net: 500, savingsRate: (500 / 3000) * 100 };
     expect(plain(describeFlowsReading({ period: november, now: NOW, totals: closedTotals, history: summarizeSavingsHistory(months.slice(0, 3), NOW), hasCalendar: false }))).toBe(
-      'A novembre sono rimasti 500 €. Nei 3 mesi fino a novembre sono entrati 9.000 € e usciti 7.500 €.',
+      'A novembre sono rimasti 500 €. Nei 3 mesi chiusi della finestra (set–nov) sono entrati 9.000 € e usciti 7.500 €.',
     );
     // Spending beat income that month: «sono mancati».
     expect(plain(describeFlowsReading({ period: november, now: NOW, totals: { ...closedTotals, expenses: 3200, net: -200 }, history: summarizeSavingsHistory(months.slice(0, 1), NOW), hasCalendar: false }))).toBe('A novembre sono mancati 200 €.');

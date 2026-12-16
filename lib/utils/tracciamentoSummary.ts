@@ -418,8 +418,10 @@ export const FLOW_WINDOW_MONTHS = 12;
 const CUSTOM_WINDOW_MAX_MONTHS = 36;
 
 /**
- * The window of «Entrate, spese e risparmio» (D-CF12): the twelve months that END at the chosen month (a closed
- * month too: November → Dec 2025–Nov 2026), ALL TWELVE of a year (January → December whether or not it has
+ * The window of «Entrate, spese e risparmio» (D-CF12, D-CF38): with a month among the last twelve (today's month
+ * included) the twelve months that END at today's month, the chosen one only highlighted (December 2026: November or
+ * March → Jan–Dec 2026); an older or a future month keeps the twelve that end at it (January 2025 → Feb 2024–Jan
+ * 2025, January 2027 → Feb 2026–Jan 2027); ALL TWELVE of a year (January → December whether or not it has
  * finished; the months ahead carry only what is materialised and are drawn as scheduled), January → the month of
  * a year to date, and a custom range's own months alone. One window serves the bars of both views.
  */
@@ -432,6 +434,12 @@ export function resolveFlowWindow(period: Period, now: Date, trailing = FLOW_WIN
     const from = { year: getItalyYear(period.from), month: getItalyMonth(period.from) };
     const months = (anchor.year - from.year) * 12 + (anchor.month - from.month) + 1;
     return { endYear: anchor.year, endMonth: anchor.month, count: Math.min(Math.max(months, 1), CUSTOM_WINDOW_MAX_MONTHS) };
+  }
+  const today = getItalyMonthYear(now);
+  const todayIndex = today.year * 12 + today.month - 1;
+  const anchorIndex = anchor.year * 12 + anchor.month - 1;
+  if (anchorIndex <= todayIndex && anchorIndex > todayIndex - trailing) {
+    return { endYear: today.year, endMonth: today.month, count: trailing };
   }
   return { endYear: anchor.year, endMonth: anchor.month, count: trailing };
 }

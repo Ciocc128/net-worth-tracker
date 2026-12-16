@@ -36,8 +36,13 @@ export interface AnnualQuotaMonth {
 
 export interface AnnualQuota {
   year: number;
-  /** The chosen month, 1 = January. */
+  /** The chosen month, 1 = January: the period's month, or today's in the running year's view (the pace's end). */
   chosen: number;
+  /**
+   * The chosen month is lit (a month period); false in the running year's view (D-CF40), where the row has no month
+   * of its own and the sentence says only the pace.
+   */
+  lit: boolean;
   /** `Σ annual budgets ÷ 12`, unrounded. */
   quota: number;
   /** `Σ annual budgets`. */
@@ -113,6 +118,7 @@ export function buildAnnualQuota(
   year: number,
   chosenMonth: number,
   now: Date,
+  options: { lit?: boolean } = {},
 ): AnnualQuota | null {
   const counted = countedBudgets(items);
   if (counted.count === 0 || counted.total <= 0) return null;
@@ -163,6 +169,7 @@ export function buildAnnualQuota(
   return {
     year,
     chosen: chosenMonth,
+    lit: options.lit ?? true,
     quota,
     yearTotal: counted.total,
     categories: counted.count,

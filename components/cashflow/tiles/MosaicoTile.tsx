@@ -312,7 +312,19 @@ export function unlabelledLine(
   return parts.length ? parts.join(' · ') : null;
 }
 
-function Legend({ overCeiling }: { overCeiling: boolean }) {
+/** Which marks the tile draws: the legend names only those (§ 5.5 rule 10b); «speso» always. */
+export function mosaicMarks(mosaics: readonly (BudgetMosaic | null)[]): { scheduled: boolean; overBudget: boolean; overCeiling: boolean } {
+  const drawn = mosaics.filter((m): m is BudgetMosaic => m !== null);
+  return {
+    scheduled: drawn.some((m) => m.cells.some((c) => c.scheduled > 0)),
+    overBudget: drawn.some(
+      (m) => m.cells.some((c) => c.budget !== null && c.over > 0) || (m.frame?.kind === 'budget' && m.overFrame > 0),
+    ),
+    overCeiling: drawn.some((m) => m.frame?.kind === 'ceiling' && m.overFrame > 0),
+  };
+}
+
+function Legend({ scheduled, overBudget, overCeiling }: { scheduled: boolean; overBudget: boolean; overCeiling: boolean }) {
   const swatch = (style: React.CSSProperties) => (
     <span className="h-2.5 w-2.5 rounded-[3px]" style={style} />
   );
@@ -323,12 +335,16 @@ function Legend({ overCeiling }: { overCeiling: boolean }) {
       style={INK_STYLE}
     >
       <span className="inline-flex items-center gap-1.5">{swatch({ background: SPENT })}speso</span>
-      <span className="inline-flex items-center gap-1.5">
-        {swatch({ backgroundImage: HATCH })}in calendario
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        {swatch({ background: OVER })}oltre il budget
-      </span>
+      {scheduled && (
+        <span className="inline-flex items-center gap-1.5">
+          {swatch({ backgroundImage: HATCH })}in calendario
+        </span>
+      )}
+      {overBudget && (
+        <span className="inline-flex items-center gap-1.5">
+          {swatch({ background: OVER })}oltre il budget
+        </span>
+      )}
       {overCeiling && (
         <span className="inline-flex items-center gap-1.5">
           {swatch({ background: overGround(INK_CEILING), boxShadow: overEdge(INK_CEILING) })}oltre il
@@ -484,11 +500,38 @@ export function BudgetRowsView({
     );
   };
 
-  // A closed period: no budgets, every category a row with its share.
+  const yearSection =
+    annual && annual.length > 0 ? (
+      <div className="border-border mt-2 border-t pt-3" data-budget-year>
+        <p className={TILE_SUB_EYEBROW_CLASS}>Budget dell&apos;anno</p>
+        {quota && <QuotaAnnualiPhoneRow quota={quota} />}
+        {annual.map((c) =>
+          categoryRow({
+            key: c.key,
+            label: c.label,
+            categoryId: c.categoryId,
+            used: c.used,
+            scheduled: c.scheduled,
+            budget: c.budget,
+            left: c.left,
+            over: c.over,
+            drillable: false,
+          }),
+        )}
+      </div>
+    ) : null;
+
+  // A period without the month's budgets: every category a row with its share; the running year's view adds the
+  // year's budgets under them (D-CF40).
   if (!mosaic.budgetsOn) {
     const all = [...rows.unbudgeted];
     const total = all.reduce((s, r) => s + r.used, 0);
-    return <div className="mt-3">{all.map((r) => categoryRow(r, total))}</div>;
+    return (
+      <div className="mt-3">
+        {all.map((r) => categoryRow(r, total))}
+        {yearSection}
+      </div>
+    );
   }
 
   return (
@@ -560,25 +603,7 @@ export function BudgetRowsView({
           )}
         </div>
       )}
-      {annual && annual.length > 0 && (
-        <div className="border-border mt-2 border-t pt-3">
-          <p className={TILE_SUB_EYEBROW_CLASS}>Budget dell&apos;anno</p>
-          {quota && <QuotaAnnualiPhoneRow quota={quota} />}
-          {annual.map((c) =>
-            categoryRow({
-              key: c.key,
-              label: c.label,
-              categoryId: c.categoryId,
-              used: c.used,
-              scheduled: c.scheduled,
-              budget: c.budget,
-              left: c.left,
-              over: c.over,
-              drillable: false,
-            }),
-          )}
-        </div>
-      )}
+      {yearSection}
     </div>
   );
 }
@@ -632,6 +657,27 @@ export interface MosaicoTileProps {
 
 const MONTH_HEIGHT = 250;
 const YEAR_HEIGHT = 96;
+/** The side column's heading («Budget dell'anno · 2026, da gennaio») and its gap: the side mosaic is that much lower. */
+const SIDE_HEAD = 24;
+const SIDE_GAP = 16;
+/** The month's mosaic never narrower than this beside the year's budgets: its frame holds every category. */
+const MAIN_MIN_WIDTH = 480;
+
+/**
+ * Where the year's budgets go (CF11, owner's note of 2026-12-16): under the month's mosaic in a low band of their own,
+ * or BESIDE it, as tall as the month, when the band would draw few wide cells. The sweet spot is the cells' shape:
+ * stacked, `n` budgets share `width` at `YEAR_HEIGHT` (each about `width / n` wide); past 3:1 they read stretched, so
+ * they move beside the month in a column `n × 160` px wide (between 200 px and 40% of the row) — but only while the
+ * month's mosaic keeps `MAIN_MIN_WIDTH`. At 1440 that is up to 4 budgets in the year's view (the tile on 12 columns);
+ * beside Andamento (6 columns, ~650 px) the month's mosaic would be too narrow and the band stays under it.
+ */
+export function placeAnnualBudgets(width: number | null, count: number): { placement: 'side'; sideWidth: number } | { placement: 'below' } {
+  if (!width || count <= 0) return { placement: 'below' };
+  const stretched = width / count > 3 * YEAR_HEIGHT;
+  if (!stretched) return { placement: 'below' };
+  const sideWidth = Math.round(Math.min(Math.max(count * 160, 200), 0.4 * width));
+  return width - sideWidth - SIDE_GAP >= MAIN_MIN_WIDTH ? { placement: 'side', sideWidth } : { placement: 'below' };
+}
 
 export function MosaicoTile({
   root,
@@ -666,6 +712,7 @@ export function MosaicoTile({
 }: MosaicoTileProps) {
   const [lineRef, lineWidth] = useElementWidth();
   const [yearRef, yearWidth] = useElementWidth();
+  const [rowRef, rowWidth] = useElementWidth();
   const hiddenLine = unlabelledLine(view, lineWidth, MONTH_HEIGHT, true);
   const yearMosaic: BudgetMosaic | null =
     annual && annual.length
@@ -679,8 +726,11 @@ export function MosaicoTile({
           squeezed: false,
         }
       : null;
-  const yearLine = yearMosaic ? unlabelledLine(yearMosaic, yearWidth, YEAR_HEIGHT, false) : null;
-  const overCeiling = view.frame?.kind === 'ceiling' && view.overFrame > 0;
+  const place = yearMosaic && !drill ? placeAnnualBudgets(rowWidth, yearMosaic.cells.length) : ({ placement: 'below' } as const);
+  const yearBeside = place.placement === 'side';
+  const yearHeight = yearBeside ? MONTH_HEIGHT - SIDE_HEAD : YEAR_HEIGHT;
+  const yearLine = yearMosaic ? unlabelledLine(yearMosaic, yearWidth, yearHeight, false) : null;
+  const marks = mosaicMarks([view, yearMosaic && !drill ? yearMosaic : null]);
 
   const head = (
     <span className="flex items-center gap-2">
@@ -749,32 +799,60 @@ export function MosaicoTile({
 
       {/* From `tablet:` the mosaic; below it the rows (D-CF17). */}
       <div className="tablet:block hidden">
-        <DrillSlide
-          levelKey={JSON.stringify(view.scope)}
-          depth={view.scope.kind === 'category' ? 1 : 0}
-        >
-          <div ref={lineRef} className="mt-4">
-            <MosaicCanvas
-              mosaic={view}
-              height={MONTH_HEIGHT}
-              framed
-              selectedKey={selectedKey}
-              onSelect={onSelectCell}
-              ariaLabel={view.frame ? `${view.frame.label}: ${aside}` : 'Spese per categoria'}
-            />
+        <div ref={rowRef} className="flex items-start" style={{ gap: yearBeside ? SIDE_GAP : 0 }}>
+          <div className="min-w-0 flex-1">
+            <DrillSlide
+              levelKey={JSON.stringify(view.scope)}
+              depth={view.scope.kind === 'category' ? 1 : 0}
+            >
+              <div ref={lineRef} className="mt-4">
+                <MosaicCanvas
+                  mosaic={view}
+                  height={MONTH_HEIGHT}
+                  framed
+                  selectedKey={selectedKey}
+                  onSelect={onSelectCell}
+                  ariaLabel={view.frame ? `${view.frame.label}: ${aside}` : 'Spese per categoria'}
+                />
+              </div>
+              {hiddenLine && (
+                <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{hiddenLine}</p>
+              )}
+            </DrillSlide>
           </div>
-          {hiddenLine && (
-            <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{hiddenLine}</p>
+          {place.placement === 'side' && yearMosaic && (
+            <div className="mt-4 shrink-0" style={{ width: place.sideWidth }} data-mosaic-year data-year-placement="side">
+              <div
+                className="text-muted-foreground flex items-baseline justify-between gap-2 text-[11px] font-medium"
+                style={{ height: SIDE_HEAD - 6 }}
+              >
+                <span>Budget dell&apos;anno</span>
+                <span className="truncate">{annualLabel}</span>
+              </div>
+              <div ref={yearRef} className="mt-1.5">
+                <MosaicCanvas
+                  mosaic={yearMosaic}
+                  height={yearHeight}
+                  framed={false}
+                  selectedKey={selectedKey}
+                  onSelect={onSelectCell}
+                  ariaLabel="Budget dell'anno"
+                />
+              </div>
+              {yearLine && (
+                <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{yearLine}</p>
+              )}
+            </div>
           )}
-        </DrillSlide>
+        </div>
         {excludedLine && (
           <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{excludedLine}</p>
         )}
         {invite && <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{invite}</p>}
-        <Legend overCeiling={overCeiling} />
+        <Legend {...marks} />
 
-        {yearMosaic && !drill && (
-          <div className="border-border mt-5 border-t pt-3" data-mosaic-year>
+        {yearMosaic && !drill && !yearBeside && (
+          <div className="border-border mt-5 border-t pt-3" data-mosaic-year data-year-placement="below">
             <div className="text-muted-foreground flex items-baseline justify-between text-[11px] font-medium">
               <span>Budget dell&apos;anno</span>
               <span>{annualLabel}</span>
@@ -793,6 +871,11 @@ export function MosaicoTile({
               <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{yearLine}</p>
             )}
             {quota && <QuotaAnnualiRow quota={quota} chosenIsToday={quotaChosenIsToday} />}
+          </div>
+        )}
+        {yearBeside && quota && (
+          <div className="border-border mt-5 border-t pt-1">
+            <QuotaAnnualiRow quota={quota} chosenIsToday={quotaChosenIsToday} />
           </div>
         )}
       </div>
