@@ -8,8 +8,10 @@
  * is `budgetMosaic.ts`'s, every word `budgetMosaicNarrative.ts`'s; this file only draws.
  *
  * Marks (§ 6.3): blue = spent (`--flow-out`, one tint for every category), hatched = in the calendar inside its
- * category, the card's colour = empty, red = past a budget, `--chart-3` = past the ceiling. HTML positioned on
- * the squarified rectangles (`layoutMosaic`), no chart library.
+ * category, the card's colour = empty, red = past a budget. Past the ceiling the frame keeps its size and its
+ * ground takes Andamento's «oltre il tetto» shade (`--chart-3`, 24% at the bottom fading to 6%, D-CF34) with a
+ * «+X €» chip in its head: the cells stay blue, so no category reads as the culprit. HTML positioned on the
+ * squarified rectangles (`layoutMosaic`), no chart library.
  */
 
 import { useState, type ReactNode, type RefObject } from 'react';
@@ -48,6 +50,10 @@ const EDGE = 'inset 0 0 0 1px color-mix(in oklab, var(--flow-out) 40%, var(--bor
 const INK_SPENT = 'var(--flow-out)';
 const INK_CEILING = 'var(--chart-3)';
 const INK_BUDGET = 'var(--destructive)';
+/** A frame past its amount: Andamento's «oltre il tetto» zone (AndamentoChart's gradient, D-CF8, D-CF34). */
+const overGround = (ink: string) =>
+  `linear-gradient(to top, color-mix(in oklab, ${ink} 24%, var(--card)), color-mix(in oklab, ${ink} 6%, var(--card)))`;
+const overEdge = (ink: string) => `inset 0 0 0 1px color-mix(in oklab, ${ink} 70%, var(--card))`;
 /** The gap between two cells, the frame's padding and its heading's height (the fourth version's shape). */
 const GAP = 4;
 const PAD = 4;
@@ -131,17 +137,12 @@ function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, fra
   const pad = frame ? PAD : 0;
   const head = frame ? FRAME_HEAD : 0;
   const overFrame = !!frame && frame.kind !== 'plain' && mosaic.overFrame > 0;
-  // Past the frame the «+145 €» sits right of the frame's edge: a strip too thin for it gives up some width.
-  const labelWidth = overFrame ? 7 * `+${euro(mosaic.overFrame)}`.length + 8 : 0;
-  let innerW = Math.max(0, width - 2 * pad);
-  if (overFrame && frame) {
-    const spill = innerW * (1 - frame.amount / mosaic.used);
-    innerW = Math.max(0, innerW - Math.max(0, labelWidth - spill));
-  }
+  // Past its amount the frame keeps the whole width and holds every cell (D-CF34): only its ground changes.
+  const innerW = Math.max(0, width - 2 * pad);
   const innerH = Math.max(0, height - head - pad);
   const values = [...mosaic.cells.map((c) => c.size), ...(mosaic.free > 0 ? [mosaic.free] : [])];
   const rects = layoutMosaic(values, innerW, innerH).filter((r) => r.index < mosaic.cells.length);
-  const frameWidth = overFrame && frame ? pad + (innerW * frame.amount) / mosaic.used : width;
+  const frameWidth = width;
   return { frame, pad, head, rects, overFrame, frameWidth };
 }
 
@@ -161,10 +162,10 @@ export function MosaicCanvas({
     height,
     framed,
   );
-  const spillInk = frame?.kind === 'ceiling' ? INK_CEILING : INK_BUDGET;
+  const overInk = frame?.kind === 'ceiling' ? INK_CEILING : INK_BUDGET;
   const frameFig = describeFrameFigure(mosaic);
 
-  const cells = (layer: 'base' | 'spill') =>
+  const cells = () =>
     rects.map((r) => {
       const cell = mosaic.cells[r.index];
       const x = pad + r.x + GAP / 2;
@@ -174,7 +175,7 @@ export function MosaicCanvas({
       const fig = describeCellFigure(cell);
       const fit = fitMosaicLabel(cell.label, cw, ch, `${fig.used} ${fig.of ?? ''}`.trim());
       const title = cell.kind === 'others' ? describeOthers(cell) : describeCellShort(cell);
-      const selectable = layer === 'base' && onSelect && cell.kind !== 'others';
+      const selectable = onSelect && cell.kind !== 'others';
       const selected = selectedKey === cell.key;
       const style = {
         left: x,
@@ -192,13 +193,13 @@ export function MosaicCanvas({
       const inner = (
         <>
           <Fill cell={cell} />
-          {layer === 'base' && fit !== 'none' && <CellLabel cell={cell} fit={fit} />}
+          {fit !== 'none' && <CellLabel cell={cell} fit={fit} />}
         </>
       );
       if (selectable) {
         return (
           <button
-            key={`${layer}-${cell.key}`}
+            key={cell.key}
             type="button"
             data-mosaic-cell={cell.key}
             aria-label={title}
@@ -214,12 +215,11 @@ export function MosaicCanvas({
       }
       return (
         <div
-          key={`${layer}-${cell.key}`}
-          data-mosaic-cell={layer === 'base' ? cell.key : undefined}
-          role={layer === 'base' ? 'img' : undefined}
-          aria-label={layer === 'base' ? title : undefined}
-          aria-hidden={layer === 'spill' ? true : undefined}
-          title={layer === 'base' && fit === 'none' ? title : undefined}
+          key={cell.key}
+          data-mosaic-cell={cell.key}
+          role="img"
+          aria-label={title}
+          title={fit === 'none' ? title : undefined}
           className="text-foreground absolute overflow-hidden"
           style={style}
         >
@@ -246,43 +246,37 @@ export function MosaicCanvas({
                   width: frameWidth,
                   height,
                   borderRadius: 16,
-                  background: 'var(--card)',
-                  boxShadow: EDGE,
+                  background: overFrame ? overGround(overInk) : 'var(--card)',
+                  boxShadow: overFrame ? overEdge(overInk) : EDGE,
                 }}
+                data-mosaic-over={overFrame ? frame.kind : undefined}
               />
               <div
                 className="absolute top-0 left-0 flex items-center justify-between px-2.5 text-[11px]"
                 style={{ width: frameWidth, height: FRAME_HEAD }}
               >
                 <span className="font-medium">{frame.label}</span>
-                <span className="font-mono tabular-nums">
-                  {frameFig.used}
-                  {frameFig.of && <span className="text-muted-foreground"> {frameFig.of}</span>}
+                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                  <span>
+                    {frameFig.used}
+                    {frameFig.of && <span className="text-muted-foreground"> {frameFig.of}</span>}
+                  </span>
+                  {overFrame && (
+                    <span
+                      className="rounded-full border px-1.5 text-[10.5px] leading-[16px] font-medium"
+                      style={{
+                        borderColor: `color-mix(in oklab, ${overInk} 70%, var(--card))`,
+                        color: `color-mix(in oklab, ${overInk} 70%, var(--foreground))`,
+                      }}
+                    >
+                      +{euro(mosaic.overFrame)}
+                    </span>
+                  )}
                 </span>
               </div>
             </>
           )}
-          {cells('base')}
-          {overFrame && (
-            <>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  clipPath: `inset(0 0 0 ${frameWidth}px)`,
-                  ['--mosaic-ink' as string]: spillInk,
-                }}
-              >
-                {cells('spill')}
-              </div>
-              <div
-                className="absolute font-mono text-[11px] font-medium whitespace-nowrap tabular-nums"
-                style={{ left: frameWidth + 4, top: 4 }}
-              >
-                +{euro(mosaic.overFrame)}
-              </div>
-            </>
-          )}
+          {cells()}
         </>
       )}
     </div>
@@ -332,11 +326,9 @@ function Legend({ overCeiling }: { overCeiling: boolean }) {
         {swatch({ background: OVER })}oltre il budget
       </span>
       {overCeiling && (
-        <span
-          className="inline-flex items-center gap-1.5"
-          style={{ ['--mosaic-ink' as string]: INK_CEILING }}
-        >
-          {swatch({ background: SPENT })}oltre il tetto
+        <span className="inline-flex items-center gap-1.5">
+          {swatch({ background: overGround(INK_CEILING), boxShadow: overEdge(INK_CEILING) })}oltre il
+          tetto
         </span>
       )}
     </div>
