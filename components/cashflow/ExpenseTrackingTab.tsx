@@ -106,6 +106,7 @@ import { CategoryTile } from '@/components/dashboard/overview/CategoryTile';
 import { EntrateSpeseRisparmioTile, isCashflowPeriodoLiftedBlock, type FlowsView } from '@/components/cashflow/tiles/EntrateSpeseRisparmioTile';
 import { MovimentiTile } from '@/components/cashflow/tiles/MovimentiTile';
 import { MosaicoTile } from '@/components/cashflow/tiles/MosaicoTile';
+import { buildAnnualQuota } from '@/lib/utils/annualQuota';
 import { TettoEBudgetDialog, type BudgetWindowValues } from '@/components/cashflow/budget/TettoEBudgetDialog';
 import {
   NO_SUBCATEGORY_ID,
@@ -1004,6 +1005,16 @@ export function ExpenseTrackingTab({
     const cells = buildAnnualMosaic(collectMosaicSpending(yearRows, now), budgetItems);
     return cells.length ? cells : null;
   }, [budgetsOn, period, windowExpenses, now, budgetItems]);
+  // CF6b (§ 5.5.1): the quota of the annual budgets, for a running or a future month only (D-CF31).
+  const annualQuota = useMemo(() => {
+    if (!budgetsOn || period.kind !== 'month') return null;
+    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === period.year);
+    return buildAnnualQuota(yearRows, budgetItems, period.year, period.month, now);
+  }, [budgetsOn, period, windowExpenses, now, budgetItems]);
+  const quotaChosenIsToday = period.kind === 'month' && (() => {
+    const today = getItalyMonthYear(now);
+    return period.year === today.year && period.month === today.month;
+  })();
   const subRowsOf = (categoryId: string): BudgetRow[] => {
     const sub = buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: null, budgetsOn, scope: { kind: 'category', categoryId } });
     return sub.cells.map((c) => ({ key: c.subCategoryId ?? c.key, label: c.label, categoryId, used: c.used, scheduled: c.scheduled, budget: c.budget, left: c.left, over: c.over, drillable: false }));
@@ -1545,6 +1556,8 @@ export function ExpenseTrackingTab({
             rows={budgetRows}
             subRows={subRowsOf}
             annual={annualCells}
+            quota={annualQuota}
+            quotaChosenIsToday={quotaChosenIsToday}
             annualLabel={period.kind === 'month' ? `${period.year}, da gennaio` : ''}
             excludedLine={describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling')}
             invite={nothingSet ? 'Imposta un tetto per vedere quanto puoi ancora spendere.' : null}

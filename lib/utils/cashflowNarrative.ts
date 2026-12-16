@@ -36,6 +36,7 @@ import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { TRACKING_SECTION_IDS, comparedDaysOfPreviousMonth, isYearToDate, resolveAnchorMonth, settleTotals } from '@/lib/utils/tracciamentoSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
 import type { TrendReading } from '@/lib/utils/spendingTrend';
+import type { AnnualQuota, AnnualQuotaPart } from '@/lib/utils/annualQuota';
 import { estimatedSavings, type TrackingBudgetReading, type TrackingCeilingState } from '@/lib/utils/trackingBudget';
 
 /** A month saving this share of its income or more is going well (the Panoramica's bar). */
@@ -1019,3 +1020,102 @@ function describeSpendingTrendAnswer(reading: TrendReading | null): Narrative | 
   if (!sign) return [prose(`come ${comparison.phrases.short}`)];
   return [signed(euro(delta), sign), prose(`${delta > 0 ? 'sopra' : 'sotto'} ${comparison.phrases.short}`)];
 }
+
+// ─── The quota of the annual budgets (CF6b, § 5.5.1, D-CF29, D-CF30) ─────────
+
+/** «500 € al mese · 6.000 € ÷ 12» — the head of the row. */
+export function describeQuotaHead(quota: AnnualQuota): string {
+  return `${euro(quota.quota)} al mese · ${euro(quota.yearTotal)} ÷ 12`;
+}
+
+export interface AnnualQuotaReading {
+  /** The sentence under the row, one, in euro: the month against its quota, then the pace of the year. */
+  lead: Narrative;
+  /** What to do when the pace is exceeded: «Per restare nei budget dell'anno: » · «400 €» · « al mese fino a dicembre.» */
+  advice: { before: string; figure: string; after: string } | null;
+}
+
+/**
+ * The sentence of § 5.5.1: «Dicembre: 385 € della quota di 500 €. Da gennaio 5.320 € su 6.000 €.» A month past
+ * its quota says it is an average; a pace exceeded says by how much and, while the year can still be kept, what
+ * to spend each month until December. Never red, never «12 quote».
+ */
+export function describeAnnualQuota(quota: AnnualQuota): AnnualQuotaReading {
+  const chosen = quota.months[quota.chosen - 1];
+  const name = MONTH_NAMES[quota.chosen - 1];
+  const lead: Narrative = [];
+  if (quota.overQuota > 0) {
+    lead.push(
+      prose(`${name}: `),
+      figure(euro(chosen.used)),
+      prose(', '),
+      figure(euro(quota.overQuota)),
+      prose(' sopra la quota di '),
+      figure(euro(quota.quota)),
+      prose('. È una media: un mese di picco ci sta. '),
+    );
+  } else {
+    lead.push(
+      prose(`${name}: `),
+      figure(euro(chosen.used)),
+      prose(' della quota di '),
+      figure(euro(quota.quota)),
+      prose('. '),
+    );
+  }
+  lead.push(prose('Da gennaio '), figure(euro(quota.sinceJanuary)), prose(' su '), figure(euro(quota.expected)));
+  let advice: AnnualQuotaReading['advice'] = null;
+  if (quota.overYear > 0) {
+    lead.push(prose(": i budget dell'anno sono superati di "), figure(euro(quota.overYear)), prose('.'));
+  } else if (quota.overPace > 0) {
+    lead.push(prose(': '), figure(euro(quota.overPace)), prose(' oltre il passo.'));
+    if (quota.adviceMonthly !== null) {
+      advice = {
+        before: " Per restare nei budget dell'anno: ",
+        figure: euro(quota.adviceMonthly),
+        after: ' al mese fino a dicembre.',
+      };
+    }
+  } else lead.push(prose('.'));
+  return { lead, advice };
+}
+
+export interface QuotaBubble {
+  title: string;
+  /** Label · figure rows, in order. */
+  rows: { label: string; value: string; tone?: 'warning' }[];
+  parts: AnnualQuotaPart[] | null;
+  /** The pace line, or null for a month after the chosen one. */
+  pace: string | null;
+}
+
+/** The bubble of one container (D-CF30). `todayMonth` = the chosen month is the running one («a oggi»). */
+export function describeQuotaBubble(quota: AnnualQuota, month: number, chosenIsToday: boolean): QuotaBubble {
+  const m = quota.months[month - 1];
+  const title = MONTH_NAMES[month - 1];
+  if (m.position === 'after') {
+    return {
+      title,
+      rows: [{ label: 'In calendario', value: `${euro(m.scheduled)} della quota di ${euro(quota.quota)}` }],
+      parts: null,
+      pace: null,
+    };
+  }
+  const diff = m.used - quota.quota;
+  const rows: QuotaBubble['rows'] = [
+    { label: 'Speso nelle categorie annuali', value: euro(m.used) },
+    { label: 'Quota del mese', value: euro(quota.quota) },
+    diff > 0.5
+      ? { label: 'Sopra la quota', value: `+${euro(diff)}`, tone: 'warning' }
+      : { label: 'Restano', value: euro(Math.max(0, -diff)) },
+  ];
+  const gap = quota.sinceJanuary - quota.expected;
+  const upTo = chosenIsToday ? 'a oggi' : `a fine ${MONTH_NAMES[quota.chosen - 1].toLowerCase()}`;
+  const pace =
+    m.position === 'chosen'
+      ? `Da gennaio ${upTo} ${amountOf(quota.sinceJanuary)} di ${euro(quota.expected)}: ${euro(Math.abs(gap))} ${gap > 0.5 ? 'oltre' : 'sotto'}.`
+      : null;
+  return { title, rows, parts: m.parts.length ? m.parts : null, pace };
+}
+
+const amountOf = (value: number) => euro(value).replace(/\s*€$/, '');

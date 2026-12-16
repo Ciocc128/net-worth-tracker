@@ -23,6 +23,8 @@ import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { DrillBreadcrumb } from '@/components/ui/drill-breadcrumb';
 import { DrillSlide } from '@/components/ui/drill-slide';
+import type { AnnualQuota } from '@/lib/utils/annualQuota';
+import { QuotaAnnualiPhoneRow, QuotaAnnualiRow } from '@/components/cashflow/tiles/QuotaAnnualiRow';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import {
@@ -428,6 +430,8 @@ interface BudgetRowsViewProps {
   mosaic: BudgetMosaic;
   rows: BudgetRows;
   annual: MosaicCell[] | null;
+  /** The quota of the annual budgets (CF6b): its row heads «Budget dell'anno». */
+  quota?: AnnualQuota | null;
   /** The sub-category rows of a category, for a row that opens on them. */
   subRows: (categoryId: string) => BudgetRow[];
   selectedCategoryId: string | null;
@@ -440,6 +444,7 @@ export function BudgetRowsView({
   mosaic,
   rows,
   annual,
+  quota = null,
   subRows,
   selectedCategoryId,
   selectedSubId,
@@ -556,6 +561,7 @@ export function BudgetRowsView({
       {annual && annual.length > 0 && (
         <div className="border-border mt-2 border-t pt-3">
           <p className={TILE_SUB_EYEBROW_CLASS}>Budget dell&apos;anno</p>
+          {quota && <QuotaAnnualiPhoneRow quota={quota} />}
           {annual.map((c) =>
             categoryRow({
               key: c.key,
@@ -589,6 +595,10 @@ export interface MosaicoTileProps {
   /** The year's containers; null outside a running or future month. */
   annual: MosaicCell[] | null;
   annualLabel: string;
+  /** The twelve monthly quotas of the annual budgets; null when no row applies (§ 5.5.1, D-CF31). */
+  quota?: AnnualQuota | null;
+  /** The chosen month is the running one. */
+  quotaChosenIsToday?: boolean;
   excludedLine: string | null;
   /** «Imposta un tetto…»: a running month with nothing set. */
   invite: string | null;
@@ -630,6 +640,8 @@ export function MosaicoTile({
   subRows,
   annual,
   annualLabel,
+  quota = null,
+  quotaChosenIsToday = false,
   excludedLine,
   invite,
   typePill,
@@ -778,7 +790,7 @@ export function MosaicoTile({
             {yearLine && (
               <p className="text-muted-foreground mt-2 text-[11px] leading-[1.5]">{yearLine}</p>
             )}
-            {/* CF6b: the row of the twelve monthly quotas of the annual budgets goes here (§ 5.5.1). */}
+            {quota && <QuotaAnnualiRow quota={quota} chosenIsToday={quotaChosenIsToday} />}
           </div>
         )}
       </div>
@@ -788,6 +800,7 @@ export function MosaicoTile({
           mosaic={root}
           rows={rows}
           annual={annual}
+          quota={quota}
           subRows={subRows}
           selectedCategoryId={selectedCategoryId}
           selectedSubId={selectedSubId}
