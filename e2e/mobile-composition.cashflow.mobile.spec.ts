@@ -1,7 +1,7 @@
 /**
  * The small-screen composition of Cashflow's tabs (since 2026-10-12; the rules in the five tab
- * guides § Composizione mobile and DESIGN.md → Small-Screen Composition): Tracciamento, Budget and
- * Dividendi at 390 on the BASE account (`scripts/seedEmulator.ts`: one salary of 2500 € and two
+ * guides § Composizione mobile and DESIGN.md → Small-Screen Composition): Tracciamento (with the
+ * ceiling and the budgets since CF10, the Budget tab gone) and Dividendi at 390 on the BASE account (`scripts/seedEmulator.ts`: one salary of 2500 € and two
  * expenses, 320 € and 800 €, dated the 5th of the running month — or today, when the month is
  * younger). Divisione is `mobile-composition.cashflow.split.mobile.spec.ts`, on its own account.
  *
@@ -46,7 +46,8 @@ const SCHEDULED_DECOY_ID = 'e2e-exp-ornitorinco-calendario';
 const SAVED_DECOY_NOTE = 'spesa ornitorinco salvata';
 const COUPON_ID = 'e2e-dvd-ornitorinco';
 
-const TRACKING_ROWS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-movimenti'] as const;
+/** The rows of a month since CF10 (D-CF17): «Andamento del mese» is THE tile, the other four are rows. */
+const TRACKING_ROWS = ['trk-spese', 'trk-periodo', 'trk-movimenti', 'trk-entrate'] as const;
 const DIVIDEND_ROWS = ['dvd-affidabilita', 'dvd-rendimento', 'dvd-pagatori', 'dvd-per-anno', 'dvd-pagamenti'] as const;
 
 const trigger = (page: Page, id: string) => page.locator(`#${id}-trigger`);
@@ -114,7 +115,7 @@ async function plantScheduledExpense(): Promise<void> {
   expect(res.ok).toBe(true);
 }
 
-/** The base account has no budget document: a ceiling of 1000 € is written whole, and deleted after. */
+/** The base account has no budget document: a ceiling of 2000 € is written whole, and deleted after. */
 async function plantCeiling(): Promise<void> {
   const now = new Date().toISOString();
   const res = await fetch(`${FIRESTORE}/budgets/${USER_ID}`, {
@@ -124,7 +125,7 @@ async function plantCeiling(): Promise<void> {
       fields: {
         userId: { stringValue: USER_ID },
         items: { arrayValue: {} },
-        overallMonthlyAmount: { doubleValue: 1000 },
+        overallMonthlyAmount: { doubleValue: 2000 },
         alertsEnabled: { booleanValue: true },
         updatedAt: { timestampValue: now },
       },
@@ -181,13 +182,7 @@ async function removeCoupon(): Promise<void> {
 async function openTracciamento(page: Page): Promise<void> {
   await page.goto('/dashboard/cashflow');
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 45_000 });
-  await expect(page.locator('#trk-periodo')).toBeVisible();
-}
-
-async function openBudget(page: Page): Promise<void> {
-  await page.goto('/dashboard/cashflow?tab=budget');
-  await expect(page.getByRole('region', { name: 'Verdetto sul budget' })).toBeVisible({ timeout: 45_000 });
-  await expect(page.locator('#bud-tetto')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Andamento del mese' })).toBeVisible();
 }
 
 async function openDividendi(page: Page): Promise<void> {
@@ -200,7 +195,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
   test.beforeEach(removeDecoyExpenses);
   test.afterEach(removeDecoyExpenses);
 
-  test('the first screen: title, the three cells of the trio, THE tile without its figures; the rows closed and empty; the scope when a row is ahead', async ({ page }) => {
+  test('the first screen: title, the strip, THE tile «Andamento del mese»; the four rows closed with their answers; the scope when a row is ahead', async ({ page }) => {
     await openTracciamento(page);
     const verdict = page.getByRole('region', { name: 'Verdetto del periodo' });
 
@@ -209,8 +204,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(picker).toBeVisible();
     expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
-    // The strip, with no monthly ceiling set (CF4, § 5.4): Spese · Entrate · the month-end estimate. The
-    // cells are the figures THE tile prints, so the tile keeps its trio whole (nothing is lifted, CF7 moves it).
+    // The strip, with no monthly ceiling set (CF4, § 5.4): Spese · Entrate · the month-end estimate.
     const cells = strip(page, 'Tracciamento').getByRole('button');
     await expect(cells).toHaveCount(3);
     await expect(cells.nth(0)).toContainText(/Spese\s*1\.120(,00)?\s?€/);
@@ -219,13 +213,12 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(cells.nth(0)).toHaveAccessibleName(/, apre Spese e budget per categoria$/);
     for (let i = 0; i < 3; i++) expect((await cells.nth(i).boundingBox())!.height, `cell ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
-    // THE tile is open and keeps its three values: the strip no longer lifts them.
-    const theTile = page.locator('#trk-periodo');
-    await expect(theTile.locator('[class~="max-desktop:hidden"]')).toHaveCount(0);
-    for (const label of ['Entrate', 'Spese', 'Risparmio']) await expect(theTile.getByText(label, { exact: true }).first()).toBeVisible();
-    await expect(theTile.getByText(/^\d+,\d%/).first()).toBeVisible();
-    // The coverage ratio («2,38×») left the tile with CF7 (D-CF12).
-    await expect(theTile.getByText(/\d,\d\d×/)).toHaveCount(0);
+    // THE tile is «Andamento del mese» (CF10, D-CF17): open, never a row, its pill and its plot drawn.
+    const andamento = page.getByRole('region', { name: 'Andamento del mese' });
+    await expect(page.locator('#trk-andamento-trigger')).toHaveCount(0);
+    await expect(andamento.getByRole('img', { name: /^Spesa cumulata di / })).toBeVisible();
+    const options = andamento.getByRole('radiogroup', { name: 'Confronta con' }).getByRole('radio');
+    for (let i = 0; i < (await options.count()); i++) expect((await options.nth(i).boundingBox())!.height, `option ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
     // Title, verdict and cells all above the pill: the first screen ends at it.
     const pillTop = await page.locator('nav[data-nav="pill"]').evaluate((el) => el.getBoundingClientRect().top);
@@ -234,19 +227,22 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     expect(await bottomOf(page.locator('main h1').filter({ visible: true }).first()), 'title').toBeLessThanOrEqual(pillTop);
     for (let i = 0; i < 3; i++) expect(await bottomOf(cells.nth(i)), `cell ${i}`).toBeLessThanOrEqual(pillTop);
 
-    // Then «Il resto della pagina» and the five rows, closed, Movimenti's panel empty and inert.
+    // Then «Il resto della pagina» and the four rows in the sketch's order, closed, each with its answer.
     await expect(page.getByRole('heading', { level: 2, name: 'Il resto della pagina' })).toBeVisible();
-    await expect(page.getByRole('tabpanel', { name: 'Tracciamento' }).locator('[id$="-trigger"]')).toHaveCount(TRACKING_ROWS.length);
+    const ids = await page.getByRole('tabpanel', { name: 'Tracciamento' }).locator('[id$="-trigger"]').evaluateAll((els) => els.map((el) => el.id));
+    expect(ids).toEqual(TRACKING_ROWS.map((id) => `${id}-trigger`));
     for (const id of TRACKING_ROWS) {
       await expect(trigger(page, id)).toHaveAttribute('aria-expanded', 'false');
       await expect(trigger(page, id)).toHaveAttribute('aria-controls', `${id}-panel`);
     }
+    // 2500 € in, 1120 € out, nothing ahead: «risparmio 1.380 €» with no «~».
+    await expect(trigger(page, 'trk-periodo')).toContainText(/risparmio\s1\.380\s?€/);
     await expect(trigger(page, 'trk-movimenti')).toContainText(/\d+ voci/);
     expect(await panel(page, 'trk-movimenti').evaluate((el) => ({ inert: el.hasAttribute('inert'), children: el.children.length }))).toEqual({ inert: true, children: 0 });
     // No row in the calendar: no scope line.
     await expect(page.getByText(/Nel totale c/)).toHaveCount(0);
 
-    // A row still ahead in the month: the scope says what is in the calendar, under the strip.
+    // A row still ahead in the month: the scope says what is in the calendar, under the strip, and the savings take their «~».
     await plantScheduledExpense();
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 45_000 });
@@ -254,6 +250,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(scope).toBeVisible();
     const stripBox = (await strip(page, 'Tracciamento').boundingBox())!;
     expect((await scope.boundingBox())!.y).toBeGreaterThanOrEqual(stripBox.y + stripBox.height - 1);
+    await expect(trigger(page, 'trk-periodo')).toContainText(/risparmio\s~1\.330\s?€/);
   });
 
   test('the «+» saves a row of today and opens Movimenti on it, the focus on its button', async ({ page }) => {
@@ -285,25 +282,18 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect.poll(decoyExpenseIds).toHaveLength(1);
   });
 
-  test('«Andamento» is a closed row right after Entrate, in words; opened it holds the pill and the plot', async ({ page }) => {
+  test('a year has no Andamento: «Entrate, spese e risparmio» is THE tile and the rows are three', async ({ page }) => {
     await openTracciamento(page);
+    await page.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first().click();
+    await page.getByText(`Tutto il ${new Date().getFullYear()}`).filter({ visible: true }).first().click();
+    await expect(page.getByRole('region', { name: 'Andamento del mese' })).toHaveCount(0);
+    await expect(page.locator('#trk-periodo')).toBeVisible();
+    await expect(page.locator('#trk-periodo-trigger')).toHaveCount(0);
     const ids = await page.getByRole('tabpanel', { name: 'Tracciamento' }).locator('[id$="-trigger"]').evaluateAll((els) => els.map((el) => el.id));
-    expect(ids).toEqual(TRACKING_ROWS.map((id) => `${id}-trigger`));
-    await expect(trigger(page, 'trk-andamento')).toHaveAttribute('aria-expanded', 'false');
-    await expect(trigger(page, 'trk-andamento')).toContainText('giorno per giorno');
-    // The aside is words, no figure (the closed-row rule).
-    expect(((await trigger(page, 'trk-andamento').textContent()) ?? '').replace('Andamento del mese', '')).not.toMatch(/\d/);
-
-    await trigger(page, 'trk-andamento').click();
-    const tile = panel(page, 'trk-andamento');
-    await expect(tile.getByRole('radiogroup', { name: 'Confronta con' })).toBeVisible();
-    await expect(tile.getByRole('img', { name: /^Spesa cumulata di / })).toBeVisible();
-    // Every option of the pill is a thumb's target.
-    const options = tile.getByRole('radiogroup', { name: 'Confronta con' }).getByRole('radio');
-    for (let i = 0; i < (await options.count()); i++) expect((await options.nth(i).boundingBox())!.height, `option ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
+    expect(ids).toEqual(['trk-spese-trigger', 'trk-movimenti-trigger', 'trk-entrate-trigger']);
   });
 
-  test('«Apri tutte» opens the five rows and nothing runs off the side of main', async ({ page }) => {
+  test('«Apri tutte» opens the four rows and nothing runs off the side of main', async ({ page }) => {
     await openTracciamento(page);
     await page.getByRole('tabpanel', { name: 'Tracciamento' }).getByRole('button', { name: 'Apri tutte' }).click();
     for (const id of TRACKING_ROWS) await expect(trigger(page, id)).toHaveAttribute('aria-expanded', 'true');
@@ -328,82 +318,44 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
   });
 });
 
-test.describe('Cashflow › Budget, composed for a phone, with a ceiling of 1000 €', () => {
+test.describe('Cashflow › Tracciamento on a phone, with a ceiling of 2000 € (CF10: the Budget tab is gone)', () => {
   test.beforeAll(plantCeiling);
   test.afterAll(removeCeiling);
   test.beforeEach(removeDecoyExpenses);
 
-  test('the two cells open the right row: «Fine mese» Categorie a rischio, «Oltre» Avvisi; the Tetto\'s KPIs never overlap', async ({ page }) => {
-    await openBudget(page);
-    const cells = strip(page, 'Budget').getByRole('button');
-    await expect(cells).toHaveCount(2);
-    await expect(cells.nth(0)).toContainText(/^Fine mese/);
-    // 1120 € spent against 1000 €: crossed already, so the fact is «Oltre», never «Supererai».
-    await expect(cells.nth(1)).toContainText(/^Oltre\s*120\s?€/);
-    await expect(cells.nth(0)).toHaveAccessibleName(/, apre Categorie a rischio$/);
-    await expect(cells.nth(1)).toHaveAccessibleName(/, apre Avvisi$/);
-    for (const id of ['bud-rischio', 'bud-avvisi', 'bud-categorie']) await expect(trigger(page, id)).toHaveAttribute('aria-expanded', 'false');
+  test('the strip is the budget\'s: «Restano» opens the budget rows, which answer «restano» closed', async ({ page }) => {
+    await openTracciamento(page);
+    const cells = strip(page, 'Tracciamento').getByRole('button');
+    // 2000 € of ceiling, 1120 € spent, nothing in the calendar: 880 € left.
+    await expect(cells.nth(0)).toContainText(/^Restano\s*880\s?€/);
+    await expect(cells.nth(0)).toHaveAccessibleName(/, apre Spese e budget per categoria$/);
+    await expect(trigger(page, 'trk-spese')).toContainText(/restano\s880\s?€/);
 
     await cells.nth(0).click();
-    await expect(trigger(page, 'bud-rischio')).toHaveAttribute('aria-expanded', 'true');
-    await expect(trigger(page, 'bud-rischio')).toBeFocused();
-    await cells.nth(1).click();
-    await expect(trigger(page, 'bud-avvisi')).toHaveAttribute('aria-expanded', 'true');
-    await expect(trigger(page, 'bud-avvisi')).toBeFocused();
-
-    // The two lifted KPIs are HIDDEN at 390: that is what removed the overlap the census saw on
-    // 2026-10-10 («~11.274 €» under «Oltre» in a third of a 390px tile) — only «Al giorno» stays
-    // in the row. Seen red on 2026-10-12 with the lift ignored (`lifted()` returning nothing).
-    const liftedKpis = page.locator('#bud-tetto [class~="max-desktop:hidden"]');
-    await expect(liftedKpis).toHaveCount(2);
-    for (let i = 0; i < 2; i++) await expect(liftedKpis.nth(i)).toBeHidden();
-
-    // At 1440 the KPIs are printed again, side by side, each a container whose figure shrinks to
-    // its cell (`container-type: inline-size`): a guard, not a proof of the overlap — no figure of
-    // the fixture can run under its neighbour in a 1440 Tetto. Below `desktop:` they stay lifted on
-    // a tablet too since 2026-10-16 (the strip is drawn up to 1439; this step
-    // read 768 until then). Seen red on 2026-10-12 with `@container` removed from the KPI cell.
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const kpiCells = page.locator('#bud-tetto .grid-cols-3 > div');
-    await expect(kpiCells).toHaveCount(3);
-    for (let i = 0; i < 3; i++) await expect(kpiCells.nth(i)).toBeVisible();
-    expect(await kpiCells.evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).containerType))).toEqual(['inline-size', 'inline-size', 'inline-size']);
-    const kpis = kpiCells.locator('p.font-mono');
-    await expect(kpis).toHaveCount(3);
-    const boxes = await Promise.all([0, 1, 2].map(async (i) => (await kpis.nth(i).boundingBox())!));
-    for (const box of boxes) expect(box.width).toBeGreaterThan(0);
-    const intersect = (a: (typeof boxes)[number], b: (typeof boxes)[number]) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-    expect(intersect(boxes[0], boxes[1]), JSON.stringify(boxes)).toBe(false);
-    expect(intersect(boxes[1], boxes[2]), JSON.stringify(boxes)).toBe(false);
-    expect(intersect(boxes[0], boxes[2]), JSON.stringify(boxes)).toBe(false);
+    await expect(trigger(page, 'trk-spese')).toHaveAttribute('aria-expanded', 'true');
+    await expect(trigger(page, 'trk-spese')).toBeFocused();
+    // At 390 the mosaic is the budget rows (D-CF17): the ceiling first.
+    await expect(panel(page, 'trk-spese')).toContainText(/Tetto del mese/);
   });
 
-  test('a row opened stays open across a change of tab and a reload, remembered per tab', async ({ page }) => {
-    // Two cold loads of the tab in one test (the second a reload): the 45 s the verdict may take
-    // do not fit the 30 s default.
+  test('a row opened stays open across a change of tab and a reload, and `?tab=budget` lands on Tracciamento', async ({ page }) => {
     test.setTimeout(120_000);
-    await openBudget(page);
-    await trigger(page, 'bud-categorie').click();
-    await expect(trigger(page, 'bud-categorie')).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('region', { name: 'Per categoria' })).toContainText(/budget/);
+    await openTracciamento(page);
+    await trigger(page, 'trk-spese').click();
+    await expect(trigger(page, 'trk-spese')).toHaveAttribute('aria-expanded', 'true');
 
+    await page.getByRole('tab', { name: 'Dividendi' }).click();
+    await expect(page.getByRole('tabpanel', { name: 'Dividendi' })).toBeVisible();
     await page.getByRole('tab', { name: 'Tracciamento' }).click();
-    await expect(page.getByRole('tabpanel', { name: 'Tracciamento' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Budget' }).click();
-    await expect(page.getByRole('tabpanel', { name: 'Budget' })).toBeVisible();
-    await expect(trigger(page, 'bud-categorie')).toHaveAttribute('aria-expanded', 'true');
+    await expect(trigger(page, 'trk-spese')).toHaveAttribute('aria-expanded', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('mobile-sections:cashflow:tracking'))).toBe('["trk-spese"]');
 
-    expect(await page.evaluate(() => localStorage.getItem('mobile-sections:cashflow:budget'))).toBe('["bud-categorie"]');
-    expect(await page.evaluate(() => localStorage.getItem('mobile-sections:cashflow:tracking'))).toBeNull();
-
-    // The tab click writes `?tab=budget` through `router.replace`, AFTER the panel shows: a reload
-    // before the URL caught up landed on Tracciamento and read as a timeout on the Budget verdict
-    // (2026-10-12, twice in the full suite on the Windows machine, green alone).
-    await expect(page).toHaveURL(/tab=budget/);
-    await page.reload({ waitUntil: 'load' });
-    await expect(page.getByRole('region', { name: 'Verdetto sul budget' })).toBeVisible({ timeout: 45_000 });
-    await expect(trigger(page, 'bud-categorie')).toHaveAttribute('aria-expanded', 'true');
-    await expect(trigger(page, 'bud-rischio')).toHaveAttribute('aria-expanded', 'false');
+    // An old link to the Budget tab opens Tracciamento, the row still open.
+    await page.goto('/dashboard/cashflow?tab=budget');
+    await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 45_000 });
+    await expect(page).toHaveURL(/tab=tracking/);
+    await expect(trigger(page, 'trk-spese')).toHaveAttribute('aria-expanded', 'true');
+    await expect(trigger(page, 'trk-periodo')).toHaveAttribute('aria-expanded', 'false');
   });
 });
 

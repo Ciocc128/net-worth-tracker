@@ -5,8 +5,8 @@
  * Server-only: imports firebase-admin. One write per user with a `budgets` document, merged
  * under the month's key, so the record of a month ends up holding the configuration of its
  * last captured day — the "ceiling as it was" that `budgets/{userId}` alone cannot tell. The
- * record is built by the pure layer (lib/utils/budgetHistory.ts), which the Budget tab reads
- * the same way, so the two can never disagree on what a month's ceiling was.
+ * record is built by the pure layer (lib/utils/budgetHistory.ts). Since CF10 (2026-12-16) no client
+ * reads it: the Budget tab is gone, the capture stays (D-CF25) for a later reader.
  */
 
 import { adminDb } from '@/lib/firebase/admin';

@@ -84,7 +84,7 @@ function parseAmount(text: string | undefined): number | null {
  * «Tetto e budget» — ONE window for the ceiling, the month's and the year's budgets, the income
  * targets and the alerts (CF5, doc/cashflow-revisione/README.md § 5.9, D-CF11, D-CF20). It replaces
  * «Tetto e avvisi» and the single-budget dialog: the same local draft («Annulla» throws it away,
- * «Salva» hands it to `useBudgetConfig`, whose debounced write is the real save), the same armed
+ * «Salva» hands it to the caller, Tracciamento, which writes it with `saveBudgetConfig`), the same armed
  * delete, `returnFocusTo`. Mounted only while open: the draft is born from the saved values.
  *
  * A new row picks a type, a category or a subcategory and an amount, pre-filled from last year's

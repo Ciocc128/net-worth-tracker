@@ -1,8 +1,8 @@
 /**
  * Cashflow › Tracciamento composed for a tablet (2026-10-16; doc/guide/cashflow-tracciamento.md
  * § Composizione mobile): one spec, two projects — `tablet` (768×1024) and `tablet-landscape`
- * (1024×768) — branching on the width, on the base account as it is (five closed rows: Spese,
- * Entrate, Andamento del mese, Movimenti; in landscape all five in the index
+ * (1024×768) — branching on the width, on the base account as it is (four closed rows since CF10:
+ * Spese e budget, Entrate spese e risparmio, Movimenti, Entrate per categoria; in landscape all four in the index
  * beside the verdict and THE tile). The tab's own add affordances are the point of the second half: the portrait «+» of the
  * pill at 768, the axis' «Aggiungi» in landscape — the only one there, a 44px target. And the second
  * sample page at 1440: twelve columns, as a page opened there.
@@ -30,9 +30,10 @@ import {
   rectOf,
 } from './tabletLayout';
 
-const LEAD_ID = 'trk-periodo';
-/** The five rows, in DOM order (Andamento del mese belongs to a month, the period the page opens on). */
-const ROW_IDS = ['trk-spese', 'trk-entrate', 'trk-andamento', 'trk-movimenti'] as const;
+/** THE tile of a month since CF10 (D-CF17): «Andamento del mese», the period the page opens on. */
+const LEAD_ID = 'trk-andamento';
+/** The four rows, in DOM order. */
+const ROW_IDS = ['trk-spese', 'trk-periodo', 'trk-movimenti', 'trk-entrate'] as const;
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
@@ -58,7 +59,7 @@ test.describe('Cashflow › Tracciamento, composed for a tablet', () => {
       const [gridRect, theTile] = await Promise.all([rectOf(grid), rectOf(lead(page))]);
       expect(Math.abs(theTile.width - gridRect.width), 'THE tile across the grid').toBeLessThanOrEqual(1);
       expect(theTile.bottom, 'THE tile ends above the pill').toBeLessThanOrEqual(fold);
-      // Five closed rows: two pairs and the last alone, which takes the whole row.
+      // Four closed rows: two pairs.
       await expectNoHalfCells(page, grid, ROW_IDS);
     }
     const first = await rectOf(page.locator(`#${ROW_IDS[0]}`));
@@ -70,7 +71,7 @@ test.describe('Cashflow › Tracciamento, composed for a tablet', () => {
     const where = await openRow(page, ROW_IDS[1]);
     await expectOpenedRow(page, gridOf(page, LEAD_ID), ROW_IDS[1], where, ROW_IDS[0], ROW_IDS.slice(2));
     if (isLandscape(page)) await expectLandscapeStage(page, panel(page), ROW_IDS);
-    // Spese, left alone before the open Entrate, takes the whole row.
+    // Spese, left alone before the open «Entrate, spese e risparmio», takes the whole row.
     else await expectNoHalfCells(page, gridOf(page, LEAD_ID), ROW_IDS);
   });
 

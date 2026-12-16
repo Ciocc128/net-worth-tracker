@@ -46,12 +46,6 @@ export interface ExpenseWindow {
 const TRACKING_LOOKBACK_MONTHS = 12;
 
 /**
- * Months of the Budget hero's bars, the running one included (`trailingMonthKeys`,
- * lib/utils/budgetSummary.ts, counts with this constant — the window and the bars cannot drift).
- */
-export const BUDGET_HISTORY_MONTHS = 6;
-
-/**
  * Months the FIRE history reads behind the first snapshot: its first point is a trailing
  * twelve-month spending figure (`buildFIREData`, lib/services/fireService.ts, reads this constant).
  */
@@ -107,25 +101,6 @@ export function trackingWindow(period: Period, now: Date = new Date()): ExpenseW
   return {
     from: startOfCalendarDay(range.from.getFullYear(), range.from.getMonth() + 1 - TRACKING_LOOKBACK_MONTHS, 1),
     to: reachesDecember ? endOfCalendarMonth(period.year, 12) : endOfCalendarMonth(range.to.getFullYear(), range.to.getMonth() + 1),
-  };
-}
-
-/**
- * Cashflow › Budget: from the older of January and the first of the trailing months of the
- * hero's bars, to the end of the year.
- *
- * The annual budgets read the whole Italian year — the rows already in the calendar for the
- * months ahead count in «impegnato», so the window closes on December and not on today's month —
- * and the six bars read six months whatever the year: from January to May they reach into the
- * year before.
- */
-export function budgetWindow(now: Date): ExpenseWindow {
-  const today = getItalyMonthYear(now);
-  const historyStart = startOfCalendarDay(today.year, today.month - (BUDGET_HISTORY_MONTHS - 1), 1);
-  const yearStart = startOfCalendarDay(today.year, 1, 1);
-  return {
-    from: historyStart < yearStart ? historyStart : yearStart,
-    to: endOfCalendarMonth(today.year, 12),
   };
 }
 

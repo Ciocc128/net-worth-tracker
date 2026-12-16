@@ -817,19 +817,49 @@ export interface TrackingClosedAnswersInput {
   incomeRanking: CategoryRanking;
   /** «Andamento del mese»: absent when the period is not a month (the row does not exist then). */
   spendingTrend?: TrendReading | null;
+  /**
+   * The period's totals and what of them is still in the calendar: «Entrate, spese e risparmio» answers its
+   * savings («risparmio ~1.800 €») and «Entrate per categoria» the income still to come (CF10, § 6.2).
+   * Absent → those two rows keep their aside.
+   */
+  flows?: { totals: { income: number; expenses: number; net: number }; scheduled: { income: number; count: number } } | null;
 }
 
 /**
- * What Tracciamento's closed rows answer in the landscape index (components/ui/row-answers.tsx):
- * the first category of each ranking and the savings history's average — none of them in the strip,
- * THE tile or the verdict's first sentence. Movimenti keeps its count: an inventory's honest answer
- * is how many rows it lists, and it follows the toolbar's filters.
+ * «risparmio ~1.800 €» — the period's net as the closed row of «Entrate, spese e risparmio» says it (CF10,
+ * the sketch's § 7): « ~» while something of the period is still in the calendar, the loss colour and the
+ * «−» when spending passed income. Null when nothing came in or out.
  */
-export function describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend = null }: TrackingClosedAnswersInput): RowAnswerMap {
+export function describeFlowsAnswer(totals: { income: number; expenses: number; net: number }, hasCalendar: boolean): Narrative | null {
+  if (totals.income <= 0 && totals.expenses <= 0) return null;
+  const amount = `${hasCalendar ? '~' : ''}${totals.net < 0 ? '\u2212' : ''}${euro(totals.net)}`;
+  return [prose('risparmio'), totals.net < 0 ? signed(amount, 'negative') : figure(amount)];
+}
+
+/**
+ * «3.100 € in calendario» when every euro of the period's income is still ahead (the sketch's § 7); once
+ * something has arrived the row answers its first category, as before.
+ */
+export function describeIncomeAnswer(ranking: CategoryRanking, income: number, scheduledIncome: number): Narrative | null {
+  if (scheduledIncome > 0 && scheduledIncome >= income - 0.005) return [figure(euro(scheduledIncome)), prose('in calendario')];
+  return describeCategoryShareAnswer(ranking, 'income');
+}
+
+/**
+ * What Tracciamento's closed rows answer (components/ui/row-answers.tsx in the landscape index, and the row's
+ * own aside below `desktop:` since CF10): the first category of the spending ranking, the period's savings, the
+ * income still in the calendar or its first category — none of them in the strip, THE tile or the verdict's
+ * first sentence. Movimenti keeps its count: an inventory's honest answer is how many rows it lists, and it
+ * follows the toolbar's filters.
+ */
+export function describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend = null, flows = null }: TrackingClosedAnswersInput): RowAnswerMap {
   return {
     [TRACKING_SECTION_IDS.andamento]: describeSpendingTrendAnswer(spendingTrend),
     [TRACKING_SECTION_IDS.spese]: describeCategoryShareAnswer(expenseRanking, 'expenses'),
-    [TRACKING_SECTION_IDS.entrate]: describeCategoryShareAnswer(incomeRanking, 'income'),
+    [TRACKING_SECTION_IDS.periodo]: flows ? describeFlowsAnswer(flows.totals, flows.scheduled.count > 0) : null,
+    [TRACKING_SECTION_IDS.entrate]: flows
+      ? describeIncomeAnswer(incomeRanking, flows.totals.income, flows.scheduled.income)
+      : describeCategoryShareAnswer(incomeRanking, 'income'),
     [TRACKING_SECTION_IDS.movimenti]: null,
   };
 }

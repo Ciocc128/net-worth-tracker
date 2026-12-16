@@ -13,7 +13,8 @@
  * TAB STRUCTURE:
  * - Tracking: verdict + tile grid over the period's movements (ExpenseTrackingTab)
  * - Dividends: dividend tracking
- * - Budget: verdict + tile grid over the month's ceiling and the category budgets (BudgetTab)
+ * - Budget: gone since CF10 (doc/cashflow-revisione/README.md, D-CF1): the ceiling and the budgets live in
+ *   Tracciamento (verdict, Andamento, the mosaic); `?tab=budget` is an alias of Tracciamento
  * - Cost centers: optional tab (settings.costCentersEnabled) — verdict + tile grid over the centers' whole cost
  * - Divisione: optional tab (settings.expenseSplitEnabled) — verdict + tile grid over how a household splits its spending
  *
@@ -30,7 +31,7 @@
 import { useState, useEffect, useEffectEvent, useMemo } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRightLeft, Coins, Target, Layers, Users, Download, Plus, Settings } from 'lucide-react';
+import { ArrowRightLeft, Coins, Layers, Users, Download, Plus, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
@@ -39,7 +40,7 @@ import { ExpenseTrackingTab } from '@/components/cashflow/ExpenseTrackingTab';
 import { FigureMemory } from '@/components/ui/settled-figure';
 import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
-import { BUDGET_SKELETON_CELLS, COST_CENTERS_SKELETON_CELLS } from '@/lib/constants/cashflowTabSkeletons';
+import { COST_CENTERS_SKELETON_CELLS } from '@/lib/constants/cashflowTabSkeletons';
 import { DividendsTabSkeleton, SplitTabSkeleton } from '@/components/cashflow/CashflowTabSkeletons';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { Dividend } from '@/types/dividend';
@@ -65,11 +66,15 @@ import type { TabDef } from '@/components/layout/PageTabs';
 // Analisi tab removed — it now lives at /dashboard/analisi as a standalone page.
 const CASHFLOW_TABS_BASE: TabDef[] = [
   { value: 'tracking',  label: 'Tracciamento', icon: ArrowRightLeft },
-  { value: 'budget',    label: 'Budget',       icon: Target         },
 ];
 const CASHFLOW_TAB_DIVIDENDS: TabDef = { value: 'dividends', label: 'Dividendi', icon: Coins };
 
-const VALID_CASHFLOW_TABS = ['tracking', 'dividends', 'budget', 'cost-centers', 'split'] as const;
+const VALID_CASHFLOW_TABS = ['tracking', 'dividends', 'cost-centers', 'split'] as const;
+/**
+ * Old ids that still open a tab (a bookmark, an email, a link of before): Budget became part of Tracciamento
+ * with CF10 (D-CF1), so `?tab=budget` opens Tracciamento and the URL is rewritten to it.
+ */
+const CASHFLOW_TAB_ALIASES: Readonly<Record<string, CashflowTabId>> = { budget: 'tracking' };
 /** The cashflow floor when the settings carry none: last year (the same default Analisi uses). */
 const DEFAULT_HISTORY_START_YEAR = new Date().getFullYear() - 1;
 const EMPTY_FAMILY_MEMBERS: FamilyMember[] = [];
@@ -84,16 +89,16 @@ type CashflowTabId = (typeof VALID_CASHFLOW_TABS)[number];
 // in, so a click usually finds the chunk in memory. Never import a VALUE from these modules here:
 // it would put them back in the page's initial graph (types only).
 const DividendTrackingTab = lazyComponent(() => import('@/components/dividends/DividendTrackingTab').then((m) => m.DividendTrackingTab));
-const BudgetTab = lazyComponent(() => import('@/components/cashflow/BudgetTab').then((m) => m.BudgetTab));
 const ExpenseSplitTab = lazyComponent(() => import('@/components/cashflow/ExpenseSplitTab').then((m) => m.ExpenseSplitTab));
 const CostCentersTab = lazyComponent(() => import('@/components/cashflow/CostCentersTab').then((m) => m.CostCentersTab));
 // Module-level arrays (usePreloadWhenIdle runs its effect on the array's identity); the optional
 // tabs are preloaded only for an account that has them on.
-const ALWAYS_SHOWN_LAZY_TABS = [DividendTrackingTab, BudgetTab];
+const ALWAYS_SHOWN_LAZY_TABS = [DividendTrackingTab];
 const SPLIT_LAZY_TAB = [ExpenseSplitTab];
 const COST_CENTERS_LAZY_TAB = [CostCentersTab];
 
 function getInitialTab(param: string | null): CashflowTabId {
+  if (param && param in CASHFLOW_TAB_ALIASES) return CASHFLOW_TAB_ALIASES[param];
   return (VALID_CASHFLOW_TABS as readonly string[]).includes(param ?? '') ? (param as CashflowTabId) : 'tracking';
 }
 
@@ -115,7 +120,7 @@ export default function CashflowPage() {
   // Tracciamento's axis lives here, beside the read that follows it: the tab is handed the rows of
   // ITS WINDOW — the period and the twelve months behind it (lib/utils/expenseWindows.ts) — not the
   // account's history, so a new period is a new key, and a period already visited opens from the
-  // cache. Budget and Divisione mount later and read their own windows when they do; Centri di
+  // cache. Divisione mounts later and reads its own window when it does; Centri di
   // Costo reads the whole collection, a centre being lifetime.
   const [trackingPeriod, setTrackingPeriod] = useState<Period>(() => currentMonthPeriod());
   const trackingExpensesWindow = useMemo(() => trackingWindow(trackingPeriod), [trackingPeriod]);
@@ -190,7 +195,7 @@ export default function CashflowPage() {
   const handleRefresh = async () => {
     // Invalidate React Query caches for expenses, categories and assets. `expenses.all` is the
     // PREFIX of every window and of the bounds, so this one call rereads Tracciamento's period,
-    // Budget's year and Divisione's period where they are mounted, and marks every other window
+    // Divisione's period where they are mounted, and marks every other window
     // in the cache (another period, FIRE's, the whole list of Storico, Analisi and Centri) to be
     // reread when it is next opened.
     await queryClient.invalidateQueries({
@@ -280,21 +285,6 @@ export default function CashflowPage() {
             {/* Dividendi's two page-level actions. The tab owns the dialogs behind them, so the
                 header only dispatches — the same channel «Nuova Spesa» uses above. Both are
                 desktop-only: on a phone the add button sits beside the tab's period axis. */}
-            {/* Budget's page-level action: the tab owns the dialog, the header dispatches.
-                Desktop-only: on a phone the add button sits under the tab's verdict. */}
-            {effectiveTab === 'budget' && (
-              <Button
-                size="sm"
-                disabled={isDemo}
-                aria-label={isDemo ? 'Aggiungi budget — non disponibile in modalità demo' : 'Aggiungi budget'}
-                title={isDemo ? 'Non disponibile in modalità demo' : undefined}
-                onClick={() => window.dispatchEvent(new CustomEvent('cashflow:add-budget'))}
-                className="hidden desktop:flex"
-              >
-                <Plus className="h-4 w-4" />
-                Aggiungi budget
-              </Button>
-            )}
             {/* Centri di Costo's page-level action: same channel, same desktop-only rule. */}
             {effectiveTab === 'cost-centers' && (
               <Button
@@ -357,7 +347,7 @@ export default function CashflowPage() {
               </>
             )}
             {/* One gear per page, and it opens THIS page's settings (P2): the categories on Tracciamento,
-                the dividend preferences on Dividendi; Budget has its pencil on the ceiling, Divisione and
+                the dividend preferences on Dividendi; the ceiling and the budgets have the mosaic's pencil on Tracciamento, Divisione and
                 Centri only the switch in Impostazioni › Funzioni (R6, D-RU7). */}
             {(effectiveTab === 'tracking' || effectiveTab === 'dividends') && (
               <Button
@@ -440,27 +430,6 @@ export default function CashflowPage() {
           </TabsContent>
         )}
 
-        {mountedTabs.has('budget') && (
-          <TabsContent
-            value="budget"
-            forceMount
-            id={pageTabPanelId('cashflow-tab', 'budget')}
-            aria-label="Budget"
-            // Radix names a Content after ITS trigger; these triggers are plain buttons, so the
-            // generated reference points at nothing. The name is the label above.
-            aria-labelledby={undefined}
-          >
-            <BudgetTab
-              fallback={<TileGridSkeleton cells={BUDGET_SKELETON_CELLS} className="pt-1" />}
-              categories={categories}
-              categoriesLoading={categoriesLoading}
-              categoriesFailed={categoriesError}
-              historyStartYear={cashflowHistoryStartYear}
-              userId={ownerId ?? ''}
-              active={effectiveTab === 'budget'}
-            />
-          </TabsContent>
-        )}
         {expenseSplitEnabled && mountedTabs.has('split') && (
           <TabsContent
             value="split"

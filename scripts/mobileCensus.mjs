@@ -34,7 +34,7 @@
  * (PowerShell 5.1 eats the `--`):
  *   npm run mobile:census -- --email=census@example.com     re-seeds the fixture, then measures
  *   npm run mobile:census -- --email=mirror@example.com     the owner's mirror, for the tour only
- *   npm run mobile:census -- --viewports=390 --surfaces=panoramica,cashflow-budget
+ *   npm run mobile:census -- --viewports=390 --surfaces=panoramica,cashflow-tracciamento
  *                                                          (keys of budget.json's `surfaces` and the
  *                                                          three viewports; anything else exits 1)
  *   npm run mobile:census -- --selftest                    the measure on a known fragment, no server

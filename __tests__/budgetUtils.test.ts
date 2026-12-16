@@ -16,7 +16,6 @@ import {
   getActualForItem,
   getMonthlyActualsForItem,
   getMonthActualForItem,
-  getMonthlyTotalExpenses,
   getPeriodActual,
   getPeriodExpensesForItem,
   getDefaultAmount,
@@ -29,7 +28,6 @@ import {
   findCrossingDay,
   projectCrossingDay,
   resolveBudgetCalendar,
-  rankCategoriesAtRisk,
   resolveItemPace,
   splitMonthActualForItem,
   splitMonthlyTotalExpenses,
@@ -170,15 +168,6 @@ describe('getMonthActualForItem', () => {
   });
 });
 
-describe('getMonthlyTotalExpenses', () => {
-  it('sums all spending in a month, excluding income and transfers', () => {
-    // Jan 2025: 500 + 300 + 150 (sub) = 950; the +3000 income is excluded
-    expect(getMonthlyTotalExpenses(EXPENSES, 2025, 1)).toBeCloseTo(950);
-    // March 2025: only the cat2 variable expense
-    expect(getMonthlyTotalExpenses(EXPENSES, 2025, 3)).toBeCloseTo(200);
-  });
-});
-
 // «Fuori dal budget» (owner, 2026-10-17): a purchase made for someone else, refunded later. ONE
 // predicate, `countsTowardBudget`, takes the row out of every Budget figure — the ceiling, the
 // item, the split, the dated rows the crossing day reads — and out of nothing else.
@@ -194,7 +183,6 @@ describe('a row marked excludeFromBudget', () => {
   });
 
   it('weighs on no ceiling, item, split or dated row', () => {
-    expect(getMonthlyTotalExpenses(expenses, 2025, 1)).toBeCloseTo(950);
     expect(getActualForItem(CAT_ITEM, expenses, 2025)).toBe(getActualForItem(CAT_ITEM, EXPENSES, 2025));
     expect(getMonthActualForItem(CAT_ITEM, expenses, 2025, 1)).toBeCloseTo(950);
     const now = new Date(2025, 0, 25, 12);
@@ -204,6 +192,7 @@ describe('a row marked excludeFromBudget', () => {
     expect(collectMonthItemSpending(CAT_ITEM, expenses, 2025, 1).some((row) => row.amount === 120)).toBe(false);
     expect(getPeriodExpensesForItem(CAT_ITEM, expenses, now)).not.toContain(amazonForAFriend);
   });
+
 });
 
 describe('getPeriodActual', () => {
@@ -535,7 +524,7 @@ describe('buildSpendingForecast', () => {
 });
 
 // ---------------------------------------------------------------------------
-describe('rankCategoriesAtRisk and evaluateBudgetAlerts', () => {
+describe('evaluateBudgetAlerts', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 2, 15, 12)); // March 15 2026
@@ -562,48 +551,6 @@ describe('rankCategoriesAtRisk and evaluateBudgetAlerts', () => {
     makeExpense({ categoryId: 'c3', amount: -110, date: new Date(2026, 2, 12) }),
     makeExpense({ type: 'income', categoryId: 'inc', amount: 2000, date: new Date(2026, 2, 3) }),
   ];
-
-  it('flags categories whose projection exceeds their budget, largest overrun first', () => {
-    // 600 spent on a 700 budget: not over yet, but 600/15×31 = 1240 by month end.
-    const wideGroceries = { ...groceries, amount: 700 };
-    const risk = rankCategoriesAtRisk([wideGroceries, dining, rent], marchExpenses, undefined, categories);
-    expect(risk.atRisk.map((c) => c.label)).toEqual(['Spesa']);
-    expect(risk.atRisk[0].overBy).toBeCloseTo((600 / 15) * 31 - 700);
-    expect(risk.evaluated).toBe(3);
-    expect(risk.canForecast).toBe(true);
-  });
-
-  it('never flags a fixed category by pace: rent paid on the 1st is not "at risk" all month', () => {
-    const withPace = rankCategoriesAtRisk([rent], marchExpenses, undefined, []); // unknown category → variable
-    expect(withPace.atRisk.map((c) => c.label)).toEqual(['Casa']);
-    const fixed = rankCategoriesAtRisk([rent], marchExpenses, undefined, categories);
-    expect(fixed.atRisk).toHaveLength(0);
-  });
-
-  it('a budget already exceeded is a fact for the alerts, not a risk', () => {
-    const subs = makeItem({ id: 'a', categoryId: 'c2', categoryName: 'Abbonamenti', amount: 50 });
-    const over: Expense[] = [makeExpense({ categoryId: 'c2', amount: -58, date: new Date(2026, 2, 2) })];
-    const risk = rankCategoriesAtRisk([subs], over, undefined, categories);
-    expect(risk.atRisk).toHaveLength(0);
-    expect(evaluateBudgetAlerts([subs], undefined, over, [90, 100]).find((a) => a.label === 'Abbonamenti')?.level).toBe('exceeded');
-  });
-
-  it('does not flag categories at risk in the first few days of the month', () => {
-    const day3 = new Date(2026, 2, 3, 12); // before MIN_FORECAST_DAYS
-    const expenses: Expense[] = [makeExpense({ categoryId: 'c1', amount: -600, date: new Date(2026, 2, 1) })];
-    const risk = rankCategoriesAtRisk([groceries], expenses, day3, categories);
-    expect(risk.atRisk).toHaveLength(0);
-    expect(risk.canForecast).toBe(false);
-    expect(risk.evaluated).toBe(1);
-  });
-
-  it('skips subcategory slices and annual budgets', () => {
-    const slice = makeItem({ id: 's', scope: 'subcategory', categoryId: 'c1', subCategoryId: 'x', amount: 10 });
-    const annual = makeItem({ id: 'a', categoryId: 'c1', amount: 100, period: 'annual' });
-    const risk = rankCategoriesAtRisk([slice, annual], marchExpenses, undefined, categories);
-    expect(risk.evaluated).toBe(0);
-    expect(risk.atRisk).toHaveLength(0);
-  });
 
   it('fires an exceeded alert for an over-budget monthly category, with the day it went over', () => {
     const alerts = evaluateBudgetAlerts([groceries, dining], undefined, marchExpenses);

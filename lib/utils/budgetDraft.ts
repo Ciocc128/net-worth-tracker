@@ -158,26 +158,3 @@ export function buildBudgetItem(
   }
   return item;
 }
-
-export interface BudgetItemsDiff {
-  /** New rows and rows whose amount changed. */
-  upserts: BudgetItem[];
-  /** Ids of the rows that went away. */
-  removedIds: string[];
-}
-
-/**
- * What «Salva» must write: only the rows that are new or changed, and the ones removed. A draft
- * that was not touched yields nothing, so the type, subcategory and income budgets saved before
- * come back identical (the round-trip the acceptance criterion asks for).
- */
-export function diffBudgetItems(saved: ReadonlyArray<BudgetItem>, draft: ReadonlyArray<BudgetItem>): BudgetItemsDiff {
-  const savedById = new Map(saved.map((i) => [i.id, i]));
-  const draftIds = new Set(draft.map((i) => i.id));
-  const upserts = draft.filter((i) => {
-    const before = savedById.get(i.id);
-    return !before || before.amount !== i.amount;
-  });
-  const removedIds = saved.filter((i) => !draftIds.has(i.id)).map((i) => i.id);
-  return { upserts, removedIds };
-}

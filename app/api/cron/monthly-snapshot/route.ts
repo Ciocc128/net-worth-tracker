@@ -146,7 +146,7 @@ export async function GET(request: NextRequest) {
       return { failed: goalSummary.errors > 0, counts: { ...goalSummary } };
     });
 
-    // The Budget tab compares a closed month with the ceiling it had, not today's.
+    // Each month's ceiling as it was (D-CF25: kept with the Budget tab gone, no client reads it today).
     await run.phase('budget-history', async () => {
       budgetHistorySummary = await captureBudgetHistory(run.startedAt, process.env.NEXT_PUBLIC_DEMO_USER_ID);
       return { failed: budgetHistorySummary.errors > 0, counts: { ...budgetHistorySummary } };

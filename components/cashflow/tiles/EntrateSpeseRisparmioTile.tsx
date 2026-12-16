@@ -12,7 +12,7 @@ import {
 import { formatPercentageIt, withTypographicMinus } from '@/lib/utils/formatters';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
-import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
+import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { ChartHoverTip, CURRENT_SLOT_LABEL_CLASS, CurrentSlotBand, useChartHover } from '@/components/ui/chart-hover';
 import { CashflowKpiTrio, netFigureClass } from './CashflowKpiTrio';
@@ -34,8 +34,15 @@ const VIEW_OPTIONS = [
 ] as const;
 
 interface EntrateSpeseRisparmioTileProps {
-  /** THE tile's anchor (`trk-periodo`): open at every width, never a row (The First-Screen Rule). */
+  /**
+   * The tile's anchor (`trk-periodo`). THE tile when the period is not a month; with a month «Andamento del
+   * mese» leads and this is a closed row below `desktop:` (CF10, D-CF17).
+   */
   id?: string;
+  /** The row below `desktop:` (`useMobileSections().collapse(id)`); `undefined` when it is THE tile, and at 1440. */
+  collapse?: TileCollapse;
+  /** The closed row's answer («risparmio ~1.800 €»). */
+  asideWhenClosed?: string;
   eyebrow: string;
   /** The calendar's «giorno 14 di 31» beside the pill; absent for any period but a running month. */
   aside?: ReactNode;
@@ -197,6 +204,8 @@ export function EntrateSpeseRisparmioTile({
   liftedFigures = [],
   onSelectMonth,
   className,
+  collapse,
+  asideWhenClosed,
 }: EntrateSpeseRisparmioTileProps) {
   const head = (
     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
@@ -207,7 +216,7 @@ export function EntrateSpeseRisparmioTile({
   const hasChart = flows.length >= 2;
 
   return (
-    <Tile id={id} eyebrow={eyebrow} aside={head} reading={reading} className={className} ariaLabel="Entrate, spese e risparmio">
+    <Tile {...(collapse ? { collapse } : { id })} eyebrow={eyebrow} aside={head} reading={reading} className={className} ariaLabel="Entrate, spese e risparmio" asideWhenClosed={asideWhenClosed}>
       {view === 'flussi' ? (
         <CashflowKpiTrio
           totals={totals}
