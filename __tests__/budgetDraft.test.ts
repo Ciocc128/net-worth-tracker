@@ -17,7 +17,7 @@ import type { BudgetItem } from '@/types/budget';
 import type { ExpenseCategory } from '@/types/expenses';
 import { validateBudgetAllocation } from '@/lib/utils/budgetUtils';
 import { describeBudgetWindowCheck } from '@/lib/utils/budgetNarrative';
-import { budgetRowLabel, buildBudgetItem, diffBudgetItems, listBudgetChoices, orderSectionRows } from '@/lib/utils/budgetDraft';
+import { budgetRowLabel, buildBudgetItem, listBudgetChoices, orderSectionRows } from '@/lib/utils/budgetDraft';
 
 const category = (id: string, name: string, type: ExpenseCategory['type'], subs: string[] = []): ExpenseCategory => ({
   id,
@@ -63,28 +63,6 @@ describe('the control line of «Tetto e budget» (§ 5.9)', () => {
 
   it('has nothing to leave without a ceiling', () => {
     expect(text(describeBudgetWindowCheck(validateBudgetAllocation([], undefined)))).toBe('Senza un tetto i budget non hanno un limite complessivo.');
-  });
-});
-
-describe('diffBudgetItems — what «Salva» writes', () => {
-  const saved = [
-    item({ id: 't', scope: 'type', expenseType: 'variable', amount: 900 }),
-    item({ id: 'c', scope: 'category', categoryId: 'cibo', categoryName: 'Cibo', amount: 500 }),
-    item({ id: 's', scope: 'subcategory', categoryId: 'cibo', categoryName: 'Cibo', subCategoryId: 'cibo-Spesa', subCategoryName: 'Spesa', amount: 300 }),
-    item({ id: 'i', kind: 'income', scope: 'category', categoryId: 'stip', categoryName: 'Stipendio', amount: 3000 }),
-    item({ id: 'y', period: 'annual', scope: 'category', categoryId: 'casa', categoryName: 'Casa', amount: 1200 }),
-  ];
-
-  it('writes nothing when the draft is untouched: type, subcategory and income budgets come back identical', () => {
-    expect(diffBudgetItems(saved, saved.map((i) => ({ ...i })))).toEqual({ upserts: [], removedIds: [] });
-  });
-
-  it('writes only the changed and the new rows and names the removed ones', () => {
-    const added = item({ id: 'n', scope: 'category', categoryId: 'casa', categoryName: 'Casa', amount: 80, order: 1 });
-    const draft = [{ ...saved[1], amount: 550 }, saved[0], saved[3], saved[4], added];
-    const diff = diffBudgetItems(saved, draft);
-    expect(diff.upserts.map((i) => i.id)).toEqual(['c', 'n']);
-    expect(diff.removedIds).toEqual(['s']);
   });
 });
 

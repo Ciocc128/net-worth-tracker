@@ -134,25 +134,6 @@ export interface SpendingForecast {
 
 // ==================== Categories at Risk ====================
 
-// A monthly expense budget whose month-end projection exceeds its amount.
-export interface BudgetAtRisk {
-  key: string;
-  label: string;
-  projectedTotal: number;
-  budgetAmount: number;
-  // projectedTotal − budgetAmount, always > 0
-  overBy: number;
-}
-
-export interface BudgetRiskSummary {
-  // Largest overrun first
-  atRisk: BudgetAtRisk[];
-  // Monthly expense budgets the projection was run on (subcategory slices excluded)
-  evaluated: number;
-  // False in the first days of the month, when a pace is not yet a pace
-  canForecast: boolean;
-}
-
 // ==================== Budget Alerts ====================
 
 type BudgetAlertLevel = 'warning' | 'exceeded';

@@ -40,34 +40,3 @@ export function buildBudgetHistoryRecord(
   }
   return record;
 }
-
-export interface MonthCeiling {
-  /** The ceiling the month is read against; null when there is none to read against. */
-  ceiling: number | null;
-  /** 'recorded' = the month's own record; 'current' = today's configuration stood in for it. */
-  source: 'recorded' | 'current';
-}
-
-/**
- * Which ceiling each month of `monthKeys` reads against. A closed month with a record reads
- * its own (even when that is "none"); the running month and every month before the records
- * began read today's, flagged `current` so the caption can say «tetto attuale» for them.
- */
-export function resolveMonthCeilings(
-  records: BudgetHistoryRecord[],
-  monthKeys: string[],
-  runningKey: string,
-  currentCeiling: number | null,
-): Map<string, MonthCeiling> {
-  const byMonth = new Map(records.map((record) => [record.month, record]));
-  const out = new Map<string, MonthCeiling>();
-  for (const key of monthKeys) {
-    const record = key === runningKey ? undefined : byMonth.get(key);
-    if (record) {
-      out.set(key, { ceiling: record.overallMonthlyAmount && record.overallMonthlyAmount > 0 ? record.overallMonthlyAmount : null, source: 'recorded' });
-    } else {
-      out.set(key, { ceiling: currentCeiling && currentCeiling > 0 ? currentCeiling : null, source: 'current' });
-    }
-  }
-  return out;
-}

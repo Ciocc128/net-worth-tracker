@@ -137,7 +137,7 @@ import {
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { PeriodPicker } from '@/components/ui/period-picker';
-import { type Period, periodLabel } from '@/lib/utils/period';
+import { type Period } from '@/lib/utils/period';
 import { MultiSelect, type MultiSelectGroup } from '@/components/ui/multi-select';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { cn } from '@/lib/utils';
@@ -981,7 +981,6 @@ export function ExpenseTrackingTab({
   });
   const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
   const trendReading = useMemo(() => (trend ? readSpendingTrend(trend, trendChosen, trendCap) : null), [trend, trendChosen, trendCap]);
-
 
   // ─── The mosaic «Spese e budget per categoria» (CF6, § 5.5) ─────────────────────
   // Budgets apply to a running or a future month once the configuration is read; any other period says only

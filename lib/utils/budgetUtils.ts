@@ -15,16 +15,12 @@ import {
   BudgetItem,
   BudgetPace,
   BudgetPeriod,
-  BudgetRiskSummary,
   DEFAULT_ALERT_THRESHOLDS,
   SpendingForecast,
   SpendingSplit,
 } from '@/types/budget';
 import { getItalyDate, getItalyDateIso, getItalyMonth, getItalyMonthYear, getItalyYear, toDate } from './dateHelpers';
 import { FIXED_EXPENSE_TYPES, projectMonthEnd } from './spendingProjection';
-
-// Section display order: fixed → variable → debt → income
-const SECTION_ORDER: Record<string, number> = { fixed: 0, variable: 1, debt: 2, income: 3 };
 
 // Stable key for the overall (whole-portfolio) spending budget.
 export const OVERALL_BUDGET_KEY = '__overall__';
@@ -137,30 +133,6 @@ export function getMonthlyActualsForItem(
     monthly[month - 1] += Math.abs(expense.amount);
   }
   return monthly;
-}
-
-/**
- * Returns the absolute EUR total of all real spending in a single month/year —
- * every expense (amount < 0) except transfers and the rows «fuori dal budget», regardless of
- * category.
- *
- * This is what the overall budget is measured against: a ceiling on ALL spending
- * combined (issue #148), not just the categories that happen to have a budget.
- */
-export function getMonthlyTotalExpenses(
-  expenses: Expense[],
-  year: number,
-  month: number
-): number {
-  let total = 0;
-  for (const expense of expenses) {
-    if (!countsTowardBudget(expense)) continue;
-    if (expense.amount >= 0) continue; // income / positive corrections
-    const { month: expMonth, year: expYear } = getItalyMonthYear(toDate(expense.date));
-    if (expYear !== year || expMonth !== month) continue;
-    total += Math.abs(expense.amount);
-  }
-  return total;
 }
 
 /** Returns the absolute EUR total for a budget item in a single month of a year. */
@@ -667,42 +639,6 @@ export function forecastMonthlyItem(
   return buildSpendingForecast(split, item.amount, now, resolveItemPace(item, categories));
 }
 
-/**
- * The monthly expense budgets whose month-end projection exceeds their amount, largest
- * overrun first. Subcategory slices are skipped (their parent already covers them), annual
- * budgets are not paced (they are spiky by nature), and the first days of the month flag
- * nothing: a pace measured on two days is not a pace. A budget ALREADY over is not a risk but
- * a fact — it belongs to the alerts («Superato») and is left out here, so no row sits in two
- * tiles. Scope: only the categories the user gave a budget to — the opt-in focus set — never
- * all of the month's spending.
- */
-export function rankCategoriesAtRisk(
-  expenseItems: BudgetItem[],
-  expenses: Expense[],
-  now: Date = new Date(),
-  categories: ReadonlyArray<CategoryTypeRef> = []
-): BudgetRiskSummary {
-  const { canForecast } = resolveBudgetCalendar(now);
-  const monthly = expenseItems.filter((item) => item.period === 'monthly' && item.scope !== 'subcategory' && item.amount > 0);
-  if (!canForecast) return { atRisk: [], evaluated: monthly.length, canForecast };
-
-  const atRisk: BudgetRiskSummary['atRisk'] = [];
-  for (const item of monthly) {
-    const forecast = forecastMonthlyItem(item, expenses, now, categories);
-    if (forecast.spentSoFar <= item.amount && forecast.projectedTotal > item.amount) {
-      atRisk.push({
-        key: budgetItemKey(item),
-        label: budgetItemLabel(item),
-        projectedTotal: forecast.projectedTotal,
-        budgetAmount: item.amount,
-        overBy: forecast.projectedTotal - item.amount,
-      });
-    }
-  }
-  atRisk.sort((a, b) => b.overBy - a.overBy);
-  return { atRisk, evaluated: monthly.length, canForecast };
-}
-
 // ==================== Budget Alerts ====================
 
 /** Highest configured threshold (%) that `ratioPct` has crossed, or null. */
@@ -809,11 +745,3 @@ export function evaluateBudgetAlerts(
 }
 
 // ==================== Section Ordering ====================
-
-/** Numeric sort weight for a budget item's section (fixed → variable → debt → income). */
-export function sectionWeight(item: BudgetItem, categories: ExpenseCategory[]): number {
-  if (item.kind === 'income') return SECTION_ORDER.income;
-  if (item.scope === 'type') return SECTION_ORDER[item.expenseType ?? ''] ?? 9;
-  const category = categories.find((c) => c.id === item.categoryId);
-  return SECTION_ORDER[category?.type ?? ''] ?? 9;
-}

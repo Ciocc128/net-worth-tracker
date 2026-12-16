@@ -25,13 +25,11 @@ import { fromZonedTime } from 'date-fns-tz';
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({}));
 
-import type { Expense, ExpenseCategory } from '@/types/expenses';
-import type { BudgetItem } from '@/types/budget';
+import type { Expense } from '@/types/expenses';
+
 import type { MonthlySnapshot } from '@/types/assets';
 import {
-  BUDGET_HISTORY_MONTHS,
   budgetSuggestionWindow,
-  budgetWindow,
   fireWindows,
   listExpenseYears,
   trackingWindow,
@@ -51,15 +49,8 @@ import {
   summarizePeriodCashflow,
   summarizeSavingsHistory,
 } from '@/lib/utils/tracciamentoSummary';
-import { evaluateBudgetAlerts, getDefaultAmount, rankCategoriesAtRisk } from '@/lib/utils/budgetUtils';
-import {
-  buildCategoryRows,
-  buildSpendingHistory,
-  summarizeAnnualBudgets,
-  summarizeCeiling,
-  summarizeIncomeTargets,
-  trailingMonthKeys,
-} from '@/lib/utils/budgetSummary';
+import { getDefaultAmount } from '@/lib/utils/budgetUtils';
+
 import { buildFIREData, computeAnnualCashflowData, computeLastYearExpenses } from '@/lib/services/fireService';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -227,74 +218,7 @@ describe('trackingWindow', () => {
 
 // ─── Budget ───────────────────────────────────────────────────────────────────
 
-describe('budgetWindow', () => {
-  it('should start where the six bars start when that is before January: in March, October of last year', () => {
-    const march = budgetWindow(MARCH);
-    const [year, month] = trailingMonthKeys(MARCH, BUDGET_HISTORY_MONTHS)[0].split('-').map(Number);
-
-    expect([year, month]).toEqual([2025, 10]);
-    expect(holds(march, formDate('2025-10-01'))).toBe(true);
-    expect(holds(march, new Date(2025, 8, 30, 12))).toBe(false);
-  });
-
-  it('should start in January when the six bars fit inside the year: in September', () => {
-    const september = budgetWindow(SEPTEMBER);
-
-    expect(holds(september, formDate('2026-01-01'))).toBe(true);
-    expect(holds(september, formDate('2025-12-31'))).toBe(false);
-  });
-
-  it('should close on December, not on this month: an annual budget counts what is already in the calendar', () => {
-    const march = budgetWindow(MARCH);
-
-    expect(holds(march, formDate('2026-12-31'))).toBe(true);
-    expect(holds(march, formDate('2027-01-01'))).toBe(false);
-  });
-
-  const categories: ExpenseCategory[] = (['c-home', 'c-food', 'c-fun', 'c-fees', 'c-pay'] as const).map((id) => ({
-    id,
-    name: id,
-    type: id === 'c-pay' ? 'income' : id === 'c-home' || id === 'c-fees' ? 'fixed' : 'variable',
-    subCategories: [],
-    userId: 'owner',
-    createdAt: SEPTEMBER,
-    updatedAt: SEPTEMBER,
-  })) as ExpenseCategory[];
-
-  const item = (id: string, overrides: Partial<BudgetItem>): BudgetItem => ({ id, kind: 'expense', scope: 'category', period: 'monthly', amount: 100, order: 0, categoryId: 'c-food', categoryName: 'c-food', ...overrides });
-  const items: BudgetItem[] = [
-    item('food-monthly', {}),
-    item('home-monthly', { categoryId: 'c-home', categoryName: 'c-home', amount: 5000 }),
-    item('fees-annual', { categoryId: 'c-fees', categoryName: 'c-fees', period: 'annual', amount: 40 }),
-    item('fun-annual', { categoryId: 'c-fun', categoryName: 'c-fun', period: 'annual', amount: 9000 }),
-    item('pay-target', { kind: 'income', categoryId: 'c-pay', categoryName: 'c-pay', amount: 2500 }),
-  ];
-  const expenseItems = items.filter((entry) => entry.kind === 'expense');
-
-  /** Every figure of the Budget tab that is computed from the expenses. */
-  function readBudget(rows: Expense[], now: Date) {
-    return {
-      ceiling: summarizeCeiling(1500, rows, now),
-      risk: rankCategoriesAtRisk(expenseItems, rows, now, categories),
-      alerts: evaluateBudgetAlerts(expenseItems, 1500, rows, [50, 80, 100], now, categories),
-      annual: summarizeAnnualBudgets(items, rows, now),
-      income: summarizeIncomeTargets(items, rows, now),
-      rows: buildCategoryRows(items, categories, rows, now),
-      history: buildSpendingHistory(rows, now, 1500, BUDGET_HISTORY_MONTHS),
-    };
-  }
-
-  it.each([
-    ['in March, when the bars reach into last year', MARCH],
-    ['on the last day of September', SEPTEMBER],
-    ['in January', JANUARY],
-  ])('should give every reader of the tab what the whole list gives: %s', (_label, now) => {
-    const windowRows = inWindow(LEDGER, budgetWindow(now));
-
-    expect(windowRows.length).toBeLessThan(LEDGER.length);
-    expect(readBudget(windowRows, now)).toEqual(readBudget(LEDGER, now));
-  });
-
+describe('budgetSuggestionWindow', () => {
   it('should suggest a new budget from WHOLE years: the floor year to last year, read by the dialog alone', () => {
     vi.useFakeTimers();
     vi.setSystemTime(MARCH);
@@ -306,9 +230,6 @@ describe('budgetWindow', () => {
       expect(holds(window, new Date(2025, 11, 31, 23, 59))).toBe(true);
       expect(holds(window, formDate('2026-01-01'))).toBe(false);
       expect(getDefaultAmount(target, inWindow(LEDGER, window), 2024)).toBe(getDefaultAmount(target, LEDGER, 2024));
-      // The tab's own window holds only the last three months of 2025 in March: a year's total read
-      // off it would be a quarter of the year, which is why the dialog does not read it.
-      expect(getDefaultAmount(target, inWindow(LEDGER, budgetWindow(MARCH)), 2024)).not.toBe(getDefaultAmount(target, LEDGER, 2024));
     } finally {
       vi.useRealTimers();
     }

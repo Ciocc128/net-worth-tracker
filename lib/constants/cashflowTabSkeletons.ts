@@ -20,14 +20,6 @@ export const DIVIDENDS_SKELETON_CELLS: TileSkeletonCell[] = [
   { span: 12, lines: 6 },
 ];
 
-export const BUDGET_SKELETON_CELLS: TileSkeletonCell[] = [
-  { span: 5, rows: 2, lines: 8 },
-  { span: 4, lines: 4 },
-  { span: 3, lines: 4 },
-  { span: 7, lines: 4 },
-  { span: 12, lines: 6 },
-];
-
 // THREE cells, because the people share one: «In comune» over two rows, «Quota» beside it, and the
 // row of person tiles under that. It declared 5/7/7 against a grid that landed 5/7/6/6 until
 // 2026-09-21, and the page jumped every time the data arrived.
