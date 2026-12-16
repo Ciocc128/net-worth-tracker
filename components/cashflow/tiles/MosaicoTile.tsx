@@ -14,7 +14,7 @@
  * squarified rectangles (`layoutMosaic`), no chart library.
  */
 
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, Pencil, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Narrative } from '@/lib/utils/narrative';
@@ -52,6 +52,8 @@ const EDGE = 'inset 0 0 0 1px color-mix(in oklab, var(--flow-out) 40%, var(--bor
 const INK_SPENT = 'var(--flow-out)';
 const INK_CEILING = 'var(--chart-3)';
 const INK_BUDGET = 'var(--destructive)';
+/** The custom property the fills read; a module constant because the React Compiler skips a computed `as` key. */
+const INK_STYLE = { '--mosaic-ink': INK_SPENT } as CSSProperties;
 /** A frame past its amount: Andamento's «oltre il tetto» zone (AndamentoChart's gradient, D-CF8, D-CF34). */
 const overGround = (ink: string) =>
   `linear-gradient(to top, color-mix(in oklab, ${ink} 24%, var(--card)), color-mix(in oklab, ${ink} 6%, var(--card)))`;
@@ -234,7 +236,7 @@ export function MosaicCanvas({
     <div
       ref={ref}
       className="relative w-full"
-      style={{ height, ['--mosaic-ink' as string]: INK_SPENT }}
+      style={{ height, ...INK_STYLE }}
       role="group"
       aria-label={ariaLabel}
     >
@@ -318,7 +320,7 @@ function Legend({ overCeiling }: { overCeiling: boolean }) {
     <div
       className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px]"
       aria-hidden="true"
-      style={{ ['--mosaic-ink' as string]: INK_SPENT }}
+      style={INK_STYLE}
     >
       <span className="inline-flex items-center gap-1.5">{swatch({ background: SPENT })}speso</span>
       <span className="inline-flex items-center gap-1.5">
@@ -407,7 +409,7 @@ function RowButton({
           </span>
           <span className="font-mono tabular-nums">{fig}</span>
         </span>
-        <span className="block" style={{ ['--mosaic-ink' as string]: INK_SPENT }}>
+        <span className="block" style={INK_STYLE}>
           <Bar used={row.used} budget={row.budget} total={total} />
         </span>
         {row.budget !== null && (
@@ -494,7 +496,7 @@ export function BudgetRowsView({
       {frame && (
         <div
           className="bg-muted/70 mb-2 rounded-2xl p-3"
-          style={{ ['--mosaic-ink' as string]: INK_SPENT }}
+          style={INK_STYLE}
         >
           <div className="flex items-baseline justify-between text-[13px]">
             <span className="font-medium">Tetto del mese</span>

@@ -986,19 +986,16 @@ export function ExpenseTrackingTab({
   );
   const effectiveType = mosaicType && rootMosaic.typeBudgets.some((t) => t.type === mosaicType) ? mosaicType : null;
   const effectiveDrill = mosaicDrill && mosaicSpending.categories.some((c) => c.id === mosaicDrill) ? mosaicDrill : null;
-  const mosaicScope: MosaicScope = effectiveDrill
-    ? { kind: 'category', categoryId: effectiveDrill }
-    : effectiveType
-      ? { kind: 'type', type: effectiveType }
-      : { kind: 'all' };
-  const viewMosaic = useMemo(
-    () =>
-      mosaicScope.kind === 'all'
-        ? rootMosaic
-        : buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope: mosaicScope }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill, effectiveType],
-  );
+  const viewMosaic = useMemo(() => {
+    const scope: MosaicScope = effectiveDrill
+      ? { kind: 'category', categoryId: effectiveDrill }
+      : effectiveType
+        ? { kind: 'type', type: effectiveType }
+        : { kind: 'all' };
+    return scope.kind === 'all'
+      ? rootMosaic
+      : buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: budgetConfig?.overallMonthlyAmount, budgetsOn, scope });
+  }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill, effectiveType]);
   const budgetRows = useMemo(() => buildBudgetRows(rootMosaic, mosaicSpending), [rootMosaic, mosaicSpending]);
   const annualCells = useMemo(() => {
     if (!budgetsOn || period.kind !== 'month') return null;
@@ -1053,7 +1050,7 @@ export function ExpenseTrackingTab({
   };
   const handleMosaicCell = (cell: MosaicCell) => {
     if (!cell.categoryId) return;
-    if (mosaicScope.kind === 'category') return selectMosaicSub(cell.categoryId, cell.subCategoryId ?? NO_SUBCATEGORY_ID);
+    if (effectiveDrill) return selectMosaicSub(cell.categoryId, cell.subCategoryId ?? NO_SUBCATEGORY_ID);
     if (cell.subCategoryId) return selectMosaicSub(cell.categoryId, cell.subCategoryId);
     selectMosaicCategory(cell.categoryId, cell.drillable);
   };
