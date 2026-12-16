@@ -41,6 +41,7 @@ import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOver
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeTransition';
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
+import { buildRenewal } from '@/lib/utils/recurringReminders';
 import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, type BalanceEffect, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { buildExpenseFeeFormData, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
@@ -517,8 +518,8 @@ async function createRecurringExpenses(
     const parents: Expense[] = [];
     const now = new Date();
 
-    // Create parent expense ID for reference
-    const parentId = `recurring-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    // Create parent expense ID for reference — a renewal keeps the one of the series it extends
+    const parentId = expenseData.recurringParentId ?? `recurring-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
     // Sign convention: only spending types can recur (canTypeRecur), so the amount is always
     // negative here. Kept as an explicit statement rather than an implicit one — if the set of
@@ -1621,4 +1622,100 @@ export async function linkSeriesToDebt(userId: string, expense: Expense, debtAss
   await batch.commit();
   await invalidateDashboardOverviewSummary(userId, 'expense_updated');
   return linkable.length;
+}
+
+
+/**
+ * «Rinnova per N mesi/anni» (doc/promemoria-ricorrenze § 5.5): `term` more rows in the SAME series
+ * as `last`, copied from it (`buildRenewal`) with its fee row, each carrying the account and
+ * written `balancePending` for the server to settle on its day. Returns how many rows (fees
+ * excluded) were written and the first and last day, for the message.
+ */
+export async function renewRecurringSeries(
+  userId: string,
+  last: Expense,
+  term: number,
+  now: Date
+): Promise<{ count: number; first: Date | null; last: Date | null }> {
+  const renewal = buildRenewal(last, term);
+  if (renewal.count === 0 || !last.recurringParentId) return { count: 0, first: null, last: null };
+  const feeRow = await getFeeOf(last);
+  const fee: ExpenseFee | undefined = feeRow
+    ? {
+        amount: Math.abs(feeRow.amount),
+        category: {
+          type: feeRow.type as ExpenseFeeCategory['type'],
+          categoryId: feeRow.categoryId,
+          categoryName: feeRow.categoryName,
+          subCategoryId: feeRow.subCategoryId,
+          subCategoryName: feeRow.subCategoryName,
+        },
+        notes: feeRow.notes ?? '',
+      }
+    : undefined;
+  const fields = renewal.rows[0].fields;
+  const formData: ExpenseFormData = {
+    type: fields.type,
+    categoryId: fields.categoryId,
+    subCategoryId: fields.subCategoryId,
+    amount: Math.abs(fields.amount),
+    currency: fields.currency,
+    date: renewal.rows[0].date,
+    notes: fields.notes,
+    link: fields.link,
+    isRecurring: true,
+    recurringFrequency: fields.recurringFrequency,
+    recurringDay: fields.recurringDay,
+    recurringCount: renewal.count,
+    recurringParentId: fields.recurringParentId,
+    linkedCashAssetId: fields.linkedCashAssetId,
+    debtAssetId: fields.debtAssetId,
+    costCenterId: fields.costCenterId,
+    costCenterName: fields.costCenterName,
+    personalMemberId: fields.personalMemberId,
+    excludeFromBudget: fields.excludeFromBudget,
+    debitCheckOff: fields.debitCheckOff,
+  };
+  await writeExpenseRows(userId, formData, fields.categoryName, fields.subCategoryName, now, fee);
+  return { count: renewal.count, first: renewal.rows[0].date, last: renewal.rows[renewal.rows.length - 1].date };
+}
+
+/**
+ * Put back rows that were deleted (D-PR16, «Annulla» after «Non è arrivato»): the SAME documents,
+ * ids and fields as they were read, as a row dated in the past saved now would be — `balancePending`,
+ * `debtPrincipalRepaid` and `debtInterestPaid` dropped and the settlement recomputed from `now`.
+ * Returns the effects of the rows already happened, for the caller to apply with
+ * `applyBalanceEffects` / `applyDebtRepayments`, exactly like `createExpenseSettledOnDate`.
+ */
+export async function restoreExpenseRows(
+  userId: string,
+  rows: Expense[],
+  now: Date
+): Promise<{ appliedEffects: BalanceEffect[]; appliedDebtRows: DebtRow[] }> {
+  const written: { ref: DocumentReference; data: Record<string, unknown> }[] = [];
+  const settled: (WrittenRow & { id: string })[] = [];
+  for (const row of rows) {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the fields that are recomputed or are the document's id
+    const { id, balancePending, debtPrincipalRepaid, debtInterestPaid, date, createdAt, updatedAt, ...rest } = row;
+    const written_: WrittenRow = {
+      type: row.type,
+      amount: row.amount,
+      date,
+      linkedCashAssetId: row.linkedCashAssetId,
+      transferCashAssetId: row.transferCashAssetId,
+      debtAssetId: row.debtAssetId,
+      isDebtPayoff: row.isDebtPayoff,
+    };
+    const settlement = settlementFieldsOf(written_, now);
+    written.push({
+      ref: doc(db, EXPENSES_COLLECTION, id),
+      data: removeUndefinedFields({ ...rest, userId, date: Timestamp.fromDate(date), createdAt, updatedAt: now, ...settlement }),
+    });
+    settled.push({ ...written_, ...settlement, id });
+  }
+  await commitInBatches(written);
+  await invalidateDashboardOverviewSummary(userId, 'expense_created');
+  await markExpenseMonthsChanged(userId, rows.map((row) => row.date), 'expense_rows_restored');
+  const appliedDebtRows = settled.filter((row) => repaysDebt(row) && !row.balancePending);
+  return { appliedEffects: settled.flatMap(appliedBalanceEffectsOf), appliedDebtRows };
 }

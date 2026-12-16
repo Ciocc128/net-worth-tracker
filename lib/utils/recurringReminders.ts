@@ -15,6 +15,7 @@
 
 import { DEBIT_CHECK_FROM, SERIES_END_LEAD_DAYS } from '@/lib/constants/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import { periodToRange, type Period } from '@/lib/utils/period';
 import { rowTitle } from '@/lib/utils/expenseRowSubtitle';
 import {
   buildRecurrenceDates,
@@ -377,4 +378,39 @@ export function describeReminderReading(checks: Expense[], ends: SeriesEnd[], to
     }
   }
   return sentences.join(' ');
+}
+
+// ─── The messages after an answer (§ 5.4, § 5.5) ──────────────────────────────
+
+/** «15 dicembre», «15 dicembre 2025» when the year is not today's. */
+function longDay(date: Date, now: Date): string {
+  const iso = getItalyDateIso(date);
+  const { year, month, day } = parseIso(iso);
+  return `${day} ${MONTHS[month - 1]}${year !== parseIso(getItalyDateIso(now)).year ? ` ${year}` : ''}`;
+}
+
+/**
+ * After «Non è arrivato»: «Netflix del 15 dicembre rimossa: puoi spendere 7 € in più.» — the sentence
+ * about the budget only with `freed` (the month's «puoi spendere ancora» goes up by it, whole euros), else
+ * «Netflix del 15 dicembre rimossa.».
+ */
+export function describeDebitRemoved(expense: Expense, now: Date, freed: number | null): string {
+  const base = `${reminderName(expense)} del ${longDay(expense.date, now)} rimossa`;
+  if (freed === null || freed < 0.5) return `${base}.`;
+  return `${base}: puoi spendere ${Math.round(freed).toLocaleString('it-IT', { useGrouping: true })} € in più.`;
+}
+
+/** After «Rinnova»: «Palestra rinnovata: 12 addebiti da febbraio 2027 a gennaio 2028.» (yearly: from the year's own month). */
+export function describeRenewed(name: string, count: number, first: Date, last: Date): string {
+  const label = (date: Date) => {
+    const { year, month } = parseIso(getItalyDateIso(date));
+    return `${MONTHS[month - 1]} ${year}`;
+  };
+  return `${name} rinnovata: ${count} ${count === 1 ? 'addebito' : 'addebiti'} da ${label(first)} a ${label(last)}.`;
+}
+
+/** The tile shows only when the period on screen contains today (D-PR12): the running month, the year so far, the year, a range up to today. */
+export function periodContainsToday(period: Period, now: Date): boolean {
+  const { from, to } = periodToRange(period);
+  return from.getTime() <= now.getTime() && now.getTime() <= to.getTime();
 }

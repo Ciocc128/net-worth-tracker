@@ -286,8 +286,7 @@ chiave diversa). Costo in letture: le voci future delle serie fino a 13 mesi; da
 
 Nel DOM subito dopo `PageVerdict` e prima del riquadro principale, in Cashflow › Tracciamento.
 
-- **1440**: una riga della griglia a 12 colonne tutta sua, tra il verdetto e la riga Andamento · mosaico (D-CF16), alta
-  quanto le sue righe. Righe a una linea: icona, titolo e seconda riga, importo, pulsanti a destra (`h-8`, 12px).
+- **1440**: a tutta larghezza dentro il box del verdetto, sotto di esso e prima della griglia di CF10 (implementato così in PR3: un figlio del box del verdetto, non una riga della griglia, così a ogni larghezza e nello stage orizzontale segue il verdetto). Righe a una linea: icona, titolo e seconda riga, importo, pulsanti a destra (`h-8`, 12px).
 - **390**: tra il verdetto (con la striscia) e l'Andamento aperto; **non** è una riga chiusa di «Il resto della
   pagina» e non ha `collapse`. Righe a due linee con i pulsanti sotto, a tutta larghezza, in due colonne, alti 44px.
 - **768 e tablet orizzontale**: a tutta larghezza sopra le due colonne; nello stage orizzontale, nella colonna di

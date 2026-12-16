@@ -6,8 +6,8 @@
  * The first Italian day (YYYY-MM-DD) a row can ask «è arrivato l'addebito?» (D-PR10): a row dated
  * before it never asks, so the first opening does not hand the user months of old Netflix.
  *
- * PROVISIONAL: PR3, which shows the tile, sets it to the day it merges (until then no surface reads
- * it, so the value only has to be a valid day).
+ * Set by PR3, the one that shows the tile (2026-12-16, the day of the PR): if it merges on a later day,
+ * the owner moves it to that day in the same merge.
  */
 export const DEBIT_CHECK_FROM = '2026-12-16';
 

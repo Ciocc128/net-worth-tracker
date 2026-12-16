@@ -20,9 +20,35 @@ vi.mock('firebase/firestore', () => ({
   }),
   deleteField: () => '__deleteField__',
 }));
-vi.mock('@/lib/services/expenseService', () => ({ getSeriesOf: async () => seriesRows }));
+const calls: string[] = [];
+vi.mock('@/lib/services/expenseService', () => ({
+  getSeriesOf: async () => seriesRows,
+  getFeeOf: async (row: { transferFeeExpenseId?: string }) =>
+    row.transferFeeExpenseId ? ({ id: 'fee1', userId: 'u', amount: -1, feeOfTransferId: 'a' } as Expense) : null,
+  deleteExpenseRows: async (_user: string, rows: Expense[]) => {
+    calls.push(`delete:${rows.map((r) => r.id).join(',')}`);
+  },
+  restoreExpenseRows: async (_user: string, rows: Expense[]) => {
+    calls.push(`restore:${rows.map((r) => r.id).join(',')}`);
+    return { appliedEffects: [{ assetId: 'cash', delta: -6.99 }], appliedDebtRows: [] };
+  },
+  renewRecurringSeries: async () => ({ count: 0, first: null, last: null }),
+}));
+vi.mock('@/lib/services/cashBalanceReconciliation', () => ({
+  reverseAppliedBalances: async (rows: Expense[]) => {
+    calls.push(`reverse:${rows.map((r) => r.id).join(',')}`);
+    return true;
+  },
+  applyBalanceEffects: async () => {
+    calls.push('apply');
+    return true;
+  },
+}));
+vi.mock('@/lib/services/debtRepaymentService', () => ({ applyDebtRepayments: async () => false }));
 
 import {
+  removeMissingDebit,
+  undoDebitRemoval,
   confirmSeriesEnd,
   markDebitChecked,
   markDebitsChecked,
@@ -37,6 +63,7 @@ beforeEach(() => {
   updates.length = 0;
   commits = 0;
   seriesRows = [];
+  calls.length = 0;
 });
 
 describe('answers', () => {
@@ -77,5 +104,22 @@ describe('setSeriesDebitCheck', () => {
     seriesRows = Array.from({ length: 1000 }, (_, i) => row(`r${i}`));
     await setSeriesDebitCheck('u', seriesRows[0], false);
     expect(commits).toBe(3);
+  });
+});
+
+describe('«Non è arrivato» and «Annulla» (§ 5.4)', () => {
+  it('gives back what the row and its fee applied BEFORE deleting them, in one go', async () => {
+    const netflix = row('a', { transferFeeExpenseId: 'fee1', amount: -6.99 });
+    const { rows, accountsMoved } = await removeMissingDebit(netflix);
+    expect(rows.map((r) => r.id)).toEqual(['a', 'fee1']);
+    expect(accountsMoved).toBe(true);
+    expect(calls).toEqual(['reverse:a,fee1', 'delete:a,fee1']);
+  });
+
+  it('«Annulla» writes the same rows back and then applies their effects on the accounts', async () => {
+    const rows = [row('a'), row('fee1')];
+    const { accountsMoved } = await undoDebitRemoval('u', rows, new Date('2026-12-15T12:00:00'));
+    expect(calls).toEqual(['restore:a,fee1', 'apply']);
+    expect(accountsMoved).toBe(true);
   });
 });

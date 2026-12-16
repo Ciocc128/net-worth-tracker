@@ -595,6 +595,8 @@ Page root is `<PageContainer>` (`max-w-[1920px]`, the component's only width). *
 
 ### Small-Screen Composition (below `desktop:`)
 
+> **Declared exception to the First-Screen Rule (2026-12-16):** Cashflow › Tracciamento's «Da controllare» is a second OPEN tile between the verdict and THE tile, present only when there is something to answer (`doc/promemoria-ricorrenze/README.md` § 6.1); never a closed row, neutral in tone. The census fixture has none, so the measure stays CF10's.
+
 The shape every page takes under 1440px (Hall of Fame on 2026-10-10, the last pages on 2026-10-15, the tablet on 2026-10-16): the same tiles, re-chosen for a screen that holds four or five facts — a composition, not a second design. Built by `PageVerdict` (`axis`, `strip`, `scope`, `restCollapse`), `VerdictStrip`, `Tile` (`collapse`, `asideWhenClosed`; the closed row's answer by context, `RowAnswers`), `PageRest` and one controller per page or tab (`useMobileSections`); the tablet's columns and the stage by `lib/utils/tabletComposition.ts`.
 
 ```

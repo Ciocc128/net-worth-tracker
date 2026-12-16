@@ -121,7 +121,10 @@ import {
   type SpendingType,
 } from '@/lib/utils/budgetMosaic';
 import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
-import { reconcileBudgetItems } from '@/lib/utils/budgetUtils';
+import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtils';
+import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile';
+import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
+import { buildRenewal, describeDebitRemoved, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
 import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
@@ -348,6 +351,34 @@ function applyListFilters(expenses: Expense[], filters: ListFilters): Expense[] 
 
 // Module-level loader: an `import()` inside the component keeps the React Compiler from compiling it.
 const loadExpenseService = () => import('@/lib/services/expenseService');
+const loadReminderService = () => import('@/lib/services/recurringReminderService');
+
+/** One row answers with `markDebitChecked`, several with `markDebitsChecked` (kept out of the component: it branches). */
+async function writeArrivedAnswer(
+  markOne: (id: string, day: string) => Promise<void>,
+  markMany: (ids: readonly string[], day: string) => Promise<void>,
+  ids: string[],
+  day: string,
+): Promise<void> {
+  if (ids.length === 1) await markOne(ids[0], day);
+  else await markMany(ids, day);
+}
+
+/** What «Non è arrivato» frees in the month's «puoi spendere ancora»: the row's amount, only with a ceiling, in the running month and inside the budget; else null. */
+function amountFreedInRunningMonth(
+  hasCeiling: boolean,
+  expense: Expense,
+  today: { year: number; month: number },
+  expenseMonth: { year: number; month: number },
+): number | null {
+  const inRunningMonth = expenseMonth.year === today.year && expenseMonth.month === today.month;
+  return hasCeiling && inRunningMonth && countsTowardBudget(expense) ? Math.abs(expense.amount) : null;
+}
+
+/** The message after «Rinnova», when it wrote rows. */
+function toastRenewed(name: string, written: { count: number; first: Date | null; last: Date | null }): void {
+  if (written.first && written.last) toast.success(describeRenewed(name, written.count, written.first, written.last));
+}
 
 /** Where the desktop list view is remembered; read once at mount, written on every switch. */
 const LIST_VIEW_STORAGE_KEY = 'cashflow.movimenti.vista';
@@ -433,6 +464,10 @@ export function ExpenseTrackingTab({
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  // «Rinnova con modifiche» (the tile «Da controllare»): the dialog opens in creation with the series' last row as its template.
+  const [renewal, setRenewal] = useState<{ seriesId: string; template: Expense; term: number; startDate: Date } | null>(null);
+  // The reminder rows answered and not yet gone from the reread: hidden at once, the refetch confirms.
+  const [answeredReminders, setAnsweredReminders] = useState<ReadonlySet<string>>(new Set());
 
   // The rows of the phone composition and the verdict's «Il perché» (The Closed-Row Rule, since
   // 2026-10-12): at 1440 every `collapse()` is `undefined` and the tab is the tab of every width.
@@ -662,6 +697,7 @@ export function ExpenseTrackingTab({
   const handleDialogClose = () => {
     setDialogOpen(false);
     setEditingExpense(null);
+    setRenewal(null);
   };
 
   /**
@@ -1215,10 +1251,145 @@ export function ExpenseTrackingTab({
     </div>
   );
 
+  // ── «Da controllare» (doc/promemoria-ricorrenze): the recurring debits to check and the series about to end.
+  // Only while the period on screen contains today (D-PR12); a failed read gives no tile and one log. ──
+  const remindersWanted = !!ownerId && periodContainsToday(period, now);
+  const reminders = useRecurringReminders(ownerId ?? undefined, now, remindersWanted && surface === 'ready');
+  const reminderCategoryIcons = useMemo(() => new Map(categories.map((c) => [c.id, c.icon])), [categories]);
+  const visibleChecks = useMemo(() => (reminders?.checks ?? []).filter((row) => !answeredReminders.has(row.id)), [reminders, answeredReminders]);
+  const visibleEnds = useMemo(() => (reminders?.ends ?? []).filter((end) => !answeredReminders.has(end.parentId)), [reminders, answeredReminders]);
+
+  const hideReminders = (ids: string[]) => setAnsweredReminders((previous) => new Set([...previous, ...ids]));
+  const showReminders = (ids: string[]) =>
+    setAnsweredReminders((previous) => {
+      const next = new Set(previous);
+      ids.forEach((id) => next.delete(id));
+      return next;
+    });
+  const refreshExpenses = () => {
+    if (ownerId) void queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(ownerId) });
+  };
+
+  const answerArrived = async (rows: Expense[]) => {
+    const ids = rows.map((row) => row.id);
+    // Read before the try: the React Compiler refuses a logical expression inside a try/catch.
+    const answerDay = reminders?.todayIso ?? '';
+    hideReminders(ids);
+    try {
+      const { markDebitChecked, markDebitsChecked } = await loadReminderService();
+      await writeArrivedAnswer(markDebitChecked, markDebitsChecked, ids, answerDay);
+      refreshExpenses();
+    } catch (error) {
+      console.error('Error answering the reminder:', error);
+      showReminders(ids);
+      toast.error('Non sono riuscito a salvare la risposta');
+    }
+  };
+
+  const answerMissing = async (expense: Expense) => {
+    hideReminders([expense.id]);
+    const invalidateAccounts = () => {
+      if (!ownerId) return;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.costCenters.all(ownerId) });
+    };
+    // Read before the try: the React Compiler refuses a conditional expression inside a try/catch.
+    const today = getItalyMonthYear(now);
+    const expenseMonth = getItalyMonthYear(expense.date);
+    const freed = amountFreedInRunningMonth(ceilingState.kind === 'budget', expense, today, expenseMonth);
+    try {
+      const { removeMissingDebit, undoDebitRemoval } = await loadReminderService();
+      const { rows } = await removeMissingDebit(expense);
+      invalidateAccounts();
+      refreshExpenses();
+      toast.success(describeDebitRemoved(expense, now, freed), {
+        duration: 8000,
+        action: {
+          label: 'Annulla',
+          onClick: () => {
+            void (async () => {
+              try {
+                await undoDebitRemoval(expense.userId, rows, new Date());
+                showReminders([expense.id]);
+                invalidateAccounts();
+                refreshExpenses();
+              } catch (error) {
+                console.error('Error restoring the row:', error);
+                toast.error('Non sono riuscito a rimettere la voce');
+              }
+            })();
+          },
+        },
+      });
+    } catch (error) {
+      console.error('Error removing the missing debit:', error);
+      showReminders([expense.id]);
+      toast.error("Errore nell'eliminazione della voce");
+    }
+  };
+
+  const answerRenew = async (end: SeriesEnd) => {
+    if (end.term === null || !ownerId) return;
+    hideReminders([end.parentId]);
+    try {
+      const { renewSeries } = await loadReminderService();
+      const written = await renewSeries(ownerId, end.last, end.term, new Date());
+      refreshExpenses();
+      toastRenewed(reminderName(end.last), written);
+    } catch (error) {
+      console.error('Error renewing the series:', error);
+      showReminders([end.parentId]);
+      toast.error('Non sono riuscito a rinnovare la ricorrenza');
+    }
+  };
+
+  const answerLetEnd = async (end: SeriesEnd) => {
+    const answerDay = reminders?.todayIso ?? '';
+    hideReminders([end.parentId]);
+    try {
+      const { confirmSeriesEnd } = await loadReminderService();
+      await confirmSeriesEnd(end.last.id, answerDay);
+      refreshExpenses();
+    } catch (error) {
+      console.error('Error confirming the end of the series:', error);
+      showReminders([end.parentId]);
+      toast.error('Non sono riuscito a salvare la risposta');
+    }
+  };
+
+  const openRenewal = (end: SeriesEnd) => {
+    if (end.term === null) return;
+    const first = buildRenewal(end.last, end.term).rows[0];
+    if (!first) return;
+    setEditingExpense(null);
+    setRenewal({ seriesId: end.parentId, template: end.last, term: end.term, startDate: first.date });
+    setDialogOpen(true);
+  };
+
+  const reminderTile =
+    surface === 'ready' && reminders && visibleChecks.length + visibleEnds.length > 0 ? (
+      <DaControllareTile
+        checks={visibleChecks}
+        ends={visibleEnds}
+        todayIso={reminders.todayIso}
+        categoryIcons={reminderCategoryIcons}
+        accountNames={accountNames}
+        disabled={isDemo}
+        onOpenExpense={handleEditExpense}
+        onOpenRenewal={openRenewal}
+        onArrived={(row) => void answerArrived([row])}
+        onAllArrived={(rows) => void answerArrived(rows)}
+        onMissing={(row) => void answerMissing(row)}
+        onRenew={(end) => void answerRenew(end)}
+        onLetEnd={(end) => void answerLetEnd(end)}
+      />
+    ) : null;
+
   const periodRows = (
     // ── Verdict, with the one period axis beside it on desktop (a second instance of the same
     // control, `hidden desktop:block`, DESIGN.md → Page Verdict) ─────────────────────────────────
-    <div data-stage="verdict" className={cn('flex items-start justify-between gap-6 pt-1', VERDICT_CELL_CLASS)}>
+    <div data-stage="verdict" className={VERDICT_CELL_CLASS}>
+    <div className="flex items-start justify-between gap-6 pt-1">
       <div className="min-w-0 flex-1">
         <PageVerdict
           verdict={verdict}
@@ -1233,6 +1404,9 @@ export function ExpenseTrackingTab({
       <div className="desktop:block hidden">
         <PeriodPicker value={period} onChange={handlePeriodChange} bounds={bounds} className="shrink-0" />
       </div>
+    </div>
+    {/* «Da controllare»: under the verdict, before THE tile, only with something to answer (D-PR5). */}
+    {reminderTile && <div className="mt-4">{reminderTile}</div>}
     </div>
   );
 
@@ -1263,6 +1437,7 @@ export function ExpenseTrackingTab({
         open={dialogOpen}
         onClose={handleDialogClose}
         expense={editingExpense}
+        renewalOf={renewal}
         onSuccess={handleSuccess}
         returnFocusTo={savedRowRef}
       />
