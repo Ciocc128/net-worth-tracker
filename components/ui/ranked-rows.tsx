@@ -106,7 +106,7 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
           (2026-09-14; the accessible name always carried it whole). */}
       <span
         key={morph.relabelled.has(slot) ? row.label : undefined}
-        className={cn('flex min-w-0 items-baseline gap-1.5 text-[13px] text-foreground @max-[420px]:flex-col @max-[420px]:gap-0.5', labelWidth, active && 'font-semibold', morph.relabelled.has(slot) && 'row-label-in')}
+        className={cn('flex min-w-0 text-[13px] text-foreground', row.leading ? 'items-center gap-2' : 'items-baseline gap-1.5 @max-[420px]:flex-col @max-[420px]:gap-0.5', labelWidth, active && 'font-semibold', morph.relabelled.has(slot) && 'row-label-in')}
       >
         {row.leading}
         {/* A name is never cut (owner, 2026-09-15): two lines at most; in a phone's column the caption drops under it. */}
