@@ -6,8 +6,8 @@
 > (quota dei budget annuali) nel thread «Definire la quota mensile dei budget annuali» lo stesso giorno alle 23:36;
 > D-CF33 (P5) dal proprietario nel thread di CF6 il 2026-12-15 alle 23:46; D-CF34 (tetto superato dentro la
 > cornice) nello stesso thread il 2026-12-16 alle 09:02; D-CF35 (P1, 1440 senza Andamento) nel thread di CF10 il
-> 2026-12-16 alle 12:07. D-CF36–D-CF39 (ritocchi prima del giro Mac) nel thread «Rifinire Andamento e budget dei mesi
-> passati» il 2026-12-16 alle 23:09 e 23:17, sugli schizzi https://claude.ai/artifact/2SjRzXd6NQWzPPVUK6uVAo.
+> 2026-12-16 alle 12:07. D-CF36–D-CF40 (ritocchi prima del giro Mac) nel thread «Rifinire Andamento e budget dei mesi
+> passati» il 2026-12-16 alle 23:09, 23:17 e 23:24, sugli schizzi https://claude.ai/artifact/2SjRzXd6NQWzPPVUK6uVAo.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): l'implementazione segue da vicino gli schizzi confermati.
 > - Pagina delle scelte prese, riquadri 1–6 e disposizione a 1440 e 390:
@@ -254,7 +254,13 @@ undici regole dello schizzo (pagina V66D… § 3), in termini di calcolo:
    vuoto dei contenitori sparisce (i contenitori si stringono all'usato) e la lettura dice quanto restava.
 6. **Scenari**: solo tetto → cornice con le sole categorie; solo budget → niente cornice, vuoto solo nei budget,
    verdetto generico; niente impostato → solo dove vanno i soldi, con l'invito «Imposta un tetto per vedere quanto puoi
-   ancora spendere.»; mese chiuso, anno, periodo libero → niente budget, niente cornice.
+   ancora spendere.»; mese chiuso, anno, periodo libero → niente budget, niente cornice. **Eccezione (D-CF40)**: con
+   l'anno in corso («2026» o «da inizio anno» del 2026) sotto il mosaico delle categorie (senza cornice) compare il
+   blocco «Budget dell'anno» come nel mese: il mosaico degli annuali (regola 9) e la fila delle quote (§ 5.5.1)
+   senza un mese acceso. Un budget si mostra finché il suo periodo è aperto: i mensili nel mese in corso o futuro, gli
+   annuali nell'anno in corso. Un anno chiuso e un periodo libero: niente. I budget mensili nell'anno non compaiono, né
+   moltiplicati per 12 né contati. A 390 la riga chiusa del riquadro apre la sezione «Budget dell'anno» delle righe
+   dei budget.
 7. **Fuori dal budget** (D-CF10): le righe `excludeFromBudget` non entrano nel mosaico; una riga sotto: «Regalo di
    nozze 250 € (Regali) è fuori dal budget: non conta nel tetto.» (più righe: elenco, «sono fuori dal budget»).
 8. **«Altre N»**: una categoria ci finisce solo se non ha budget, non ha righe in calendario ed è sotto il 2% del
@@ -523,7 +529,7 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 | **CF9** · Entrate per categoria (fatto, 2026-12-16) | § 5.8, il tocco che filtra: icona su quadratino neutro (`CategoryIconSquare`), seconda riga «N voci» / «in calendario il N» (`describeCategoryRowDetail`, `rankCategories(…, scheduling)`), la riga accesa con la × (`RankedRows` `activeIsFilter`). | D-CF15 | `CategoryTile` (variante entrate) |
 | **CF10** · Pagina e via la scheda Budget (fatto, 2026-12-16; P1 → D-CF35) | § 6.1–6.2: la griglia a 1440, la composizione a 390/768/tablet, `?tab=budget` alias, Impostazioni, rimozione di `BudgetTab` e dei moduli rimasti senza lettori (knip), spec e2e Budget riscritte in Tracciamento, voce `cashflow-budget` tolta da `perf/mobile-budget.json`, guide `cashflow-tracciamento.md` e `cashflow-budget.md` riscritte (la seconda ridotta alle regole che restano: config, cron, «Fuori dal budget», email), riga in CLAUDE.md. Poi il giro Mac. | D-CF1, D-CF16, D-CF17, D-CF35 | `app/dashboard/cashflow/page.tsx`, `ExpenseTrackingTab.tsx`, `tabletComposition.ts`, `components/settings/tabs/CashflowTab.tsx`, `e2e/cashflow.*` |
 
-| **CF11** · Ritocchi | § 5.2 punto 5 (forbice di oggi: `basso`/`alto` per giorno in `spendingTrend.ts`, capsula e etichette che non si tagliano in `AndamentoChart.tsx`, nulla sotto `desktop:`, lettura), § 5.3 (etichetta in basso a sinistra), § 5.6 (finestra e lettura, `resolveFlowWindow`), la legenda del mosaico con i soli segni disegnati (§ 5.5). Prima del giro Mac. | D-CF36–D-CF39 | `spendingTrend.ts`, `AndamentoChart.tsx`, `AndamentoTile.tsx`, `cashflowNarrative.ts`, `tracciamentoSummary.ts`, `MosaicoTile.tsx` |
+| **CF11** · Ritocchi | § 5.2 punto 5 (forbice di oggi: `basso`/`alto` per giorno in `spendingTrend.ts`, capsula e etichette che non si tagliano in `AndamentoChart.tsx`, nulla sotto `desktop:`, lettura), § 5.3 (etichetta in basso a sinistra), § 5.6 (finestra e lettura, `resolveFlowWindow`), la legenda del mosaico con i soli segni disegnati (§ 5.5), il blocco «Budget dell'anno» con l'anno in corso (§ 5.5 regola 6, D-CF40). Prima del giro Mac. | D-CF36–D-CF40 | `spendingTrend.ts`, `AndamentoChart.tsx`, `AndamentoTile.tsx`, `cashflowNarrative.ts`, `tracciamentoSummary.ts`, `MosaicoTile.tsx` |
 
 **Dopo CF10, prima del giro Mac**: i promemoria delle spese ricorrenti (riquadro «Da controllare» sotto il verdetto,
 task PR1–PR3) hanno un dossier a sé, doc/promemoria-ricorrenze/README.md (D-PR9); il giro Mac unico misura anche
@@ -580,6 +586,7 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF37 | L'etichetta «oltre il tetto di X» sta in basso a sinistra della zona, sulla quota del tetto. 23:09. | In alto a sinistra (oggi: lontana dalla soglia); a destra (si scontra con la curva e la forbice). |
 | D-CF38 | «Entrate, spese e risparmio»: con un mese tra gli ultimi 12 la finestra finisce nel mese di oggi e il mese scelto è solo evidenziato; un mese più vecchio o futuro tiene la finestra che finisce in esso. 23:09. | Finestra che finisce sempre nel mese scelto (D-CF12: per tornare a oggi serve il selettore); pulsante «Torna a oggi» (un comando in più per ciò che la colonna di destra già fa). |
 | D-CF39 | I mesi chiusi restano senza budget (regola 6, D-CF31): né zona del tetto, né cornice, né frase. 23:09. | Solo il tetto (zona e frase, dal `budgetHistory`); tetto e budget come a fine mese; il tetto di ogni mese sulle barre delle spese. |
+| D-CF40 | Con l'anno in corso il riquadro del mosaico mostra il blocco «Budget dell'anno» (mosaico degli annuali e fila delle quote senza mese acceso); un budget si mostra finché il suo periodo è aperto. Proprietario, 2026-12-16 alle 23:24 («mi hai convinto»). | Budget mensili ×12 nel mosaico dell'anno (cambiano significato: le compensazioni tra mesi nascondono la disciplina del mese; i mensili cambiano nell'anno e ×12 col valore di oggi è falso per i mesi passati; budget veri e sintetici nello stesso disegno). Conteggio dei mesi sopra il budget per categoria (uno storico, vicino a ciò che D-CF39 esclude). Niente budget nell'anno (oggi: l'annuale si vede da dicembre ma non da «2026»). |
 | D-CF35 | P1, 1440 senza Andamento (anno, «da inizio anno», periodo libero): riga 1 «Entrate, spese e risparmio» 8 + «Entrate per categoria» 4, riga 2 il mosaico a tutta larghezza, riga 3 Movimenti 12. Scelta dal proprietario il 2026-12-16 alle 12:07 sui render `review-cashflow/cf10/p1-*.png` (opzione B). | A: mosaico in riga 1 a tutta larghezza (l'anno apre sui budget, ma il periodo lungo chiede prima entrate e spese). C: «Entrate, spese e risparmio» al posto dell'Andamento accanto al mosaico, Movimenti 8 + Entrate 4 (il grafico dei 12 mesi stretto a 6 colonne). |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
