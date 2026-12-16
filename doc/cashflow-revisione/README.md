@@ -3,7 +3,8 @@
 > Card Todoist «review Cashflow» (Backlog → Spec pronta il 2026-12-15). Ricerca e schizzi in tre thread del
 > 14–15 dicembre 2026 («Ripensare la sezione Cashflow», parti 1–3); decisioni D-CF1–D-CF17 confermate dal
 > proprietario il 2026-12-15 alle 20:21; D-CF18–D-CF25 prese nel thread di specifica lo stesso giorno; D-CF26–D-CF32
-> (quota dei budget annuali) nel thread «Definire la quota mensile dei budget annuali» lo stesso giorno alle 23:36.
+> (quota dei budget annuali) nel thread «Definire la quota mensile dei budget annuali» lo stesso giorno alle 23:36;
+> D-CF33 (P5) dal proprietario nel thread di CF6 il 2026-12-15 alle 23:46.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): l'implementazione segue da vicino gli schizzi confermati.
 > - Pagina delle scelte prese, riquadri 1–6 e disposizione a 1440 e 390:
@@ -223,6 +224,10 @@ undici regole dello schizzo (pagina V66D… § 3), in termini di calcolo:
    a righe nella stessa tinta, sopra il vuoto nel colore della carta (`--card`); la parte oltre il budget di un
    contenitore è rossa (`--destructive`), anche oltre il doppio. Nessun altro colore.
 4. **Budget superato**: il contenitore cresce fino all'usato e toglie spazio al vuoto del tetto.
+4b. **Vuoti più grandi di quanto il tetto lasci** (D-CF33, ex P5): con il tetto non superato, se `Σ vuoti dei contenitori >
+   tetto − usato`, ogni vuoto disegnato è `vuoto × (tetto − usato) ÷ Σ vuoti`; il vuoto della cornice è 0. Le etichette
+   restano «100 di 450 €»; la lettura: «Puoi spendere ancora 100 € nel tetto. Nei budget restano 525 € (…), ma il tetto
+   ne lascia 100 €.»
 5. **Tetto superato** (avvenute + calendario > tetto): la cornice resta di area = tetto; ciò che non ci sta esce a
    destra in una striscia nel colore `--chart-3` del tema (lo stesso della zona dell'Andamento) con «+145 €»; il
    vuoto dei contenitori sparisce (i contenitori si stringono all'usato) e la lettura dice quanto restava.
@@ -242,7 +247,7 @@ undici regole dello schizzo (pagina V66D… § 3), in termini di calcolo:
     `lib/utils/budgetMosaic.ts` (aree e rettangoli, nessun DOM), ordinata per area decrescente con il vuoto ultimo;
     angoli 10 px dei riquadri, cornice arrotondata 16 px con l'intestazione «Tetto · 1.300 di 1.900 €», 4 px tra i
     riquadri (forma della quarta versione, logica della quinta). Il disegno è HTML posizionato (niente recharts).
-12. **Quota dei budget annuali**: sotto il mosaico dell'anno, la fila delle quote (§ 5.5.1). Non entra nel mosaico
+12. **Quota dei budget annuali** (CF6b): sotto il mosaico dell'anno, la fila delle quote (§ 5.5.1). Non entra nel mosaico
     del mese, non cambia la cornice, il vuoto, R né la lettura del riquadro.
 
 **Il tocco** (D-CF14, D-CF18): il tocco su un riquadro di categoria filtra i Movimenti su quella categoria
@@ -478,7 +483,8 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 | **CF3** · Selettore | § 5.10. | D-CF2, D-CF22 | `period-picker.tsx`, `usePeriodPicker.ts`, `period.ts` |
 | **CF4** · Verdetto e striscia | § 5.4, § 5.11 (la finestra fino a dicembre). | D-CF3, D-CF5 | nuovo `lib/utils/trackingBudget.ts` (cifre) + frasi in `cashflowNarrative.ts`, `ExpenseTrackingTab.tsx`, `expenseWindows.ts` |
 | **CF5** · Finestra «Tetto e budget» (fatto, 2026-12-15) | § 5.9; per ora si apre anche dal Tetto della scheda Budget, al posto di «Tetto e avvisi» e `BudgetItemDialog`. | D-CF11, D-CF20 | nuovo `components/cashflow/budget/TettoEBudgetDialog.tsx` |
-| **CF6** · Mosaico | § 5.5: `budgetMosaic.ts` (squarified, scenari, «Altre N», sottocategorie, tipo), il riquadro al posto di «Spese per categoria», il tocco che filtra ed entra nella categoria, le righe dei budget a 390; la quota dei budget annuali (§ 5.5.1: la fila sotto il mosaico dell'anno con il fumetto, la riga a 390). Se diventa troppo grande, la quota è una CF6b subito dopo. | D-CF9, D-CF10, D-CF14, D-CF17 (righe), D-CF18, D-CF19, D-CF26–D-CF32 | nuovi `lib/utils/budgetMosaic.ts`, `lib/utils/annualQuota.ts`, `components/cashflow/tiles/MosaicoTile.tsx`, `QuotaAnnualiRow.tsx`, `BudgetRows.tsx` |
+| **CF6** · Mosaico (fatto, 2026-12-16) | § 5.5: `budgetMosaic.ts` (squarified, scenari, «Altre N», sottocategorie, tipo, P5 → D-CF33) e le frasi in `budgetMosaicNarrative.ts`, il riquadro al posto di «Spese per categoria», il tocco che filtra ed entra nella categoria, le righe dei budget a 390 (`BudgetRowsView` dentro `MosaicoTile.tsx`), la matita su «Tetto e budget» anche da Tracciamento. Il riquadro resta nella cella di oggi fino a CF10. Sotto il mosaico dell'anno il posto per la fila di CF6b. | D-CF9, D-CF10, D-CF14, D-CF17 (righe), D-CF18, D-CF19, D-CF33 | nuovi `lib/utils/budgetMosaic.ts`, `lib/utils/budgetMosaicNarrative.ts`, `components/cashflow/tiles/MosaicoTile.tsx`; `components/ui/tile.tsx` (`beside`) |
+| **CF6b** · Quota dei budget annuali | § 5.5.1: la fila dei dodici contenitori sotto il mosaico dell'anno con il fumetto, la riga a 390 in testa a «Budget dell'anno». Separata da CF6 per scelta del proprietario (2026-12-15). | D-CF26–D-CF32 | nuovi `lib/utils/annualQuota.ts`, `QuotaAnnualiRow.tsx`; `MosaicoTile.tsx` |
 | **CF7** · Entrate, spese e risparmio (fatto, 2026-12-15) | § 5.6. | D-CF12 | `CashflowPeriodoTile.tsx` + `RisparmioTile.tsx` → un riquadro; `tracciamentoSummary.ts` (una finestra) |
 | **CF8** · Movimenti | § 5.7. | D-CF13 | `MovimentiTile.tsx`, `TransactionFeed.tsx`, `CompactExpenseRow.tsx`, `components/expenses/ExpenseTable.tsx` |
 | **CF9** · Entrate per categoria | § 5.8, il tocco che filtra. | D-CF15 | `CategoryTile` (variante entrate) |
@@ -490,7 +496,7 @@ quelli.
 
 CF1 va per prima perché corregge un difetto che oggi produce falsi «rischia di sforare» anche nella Panoramica e
 nelle email, senza cambiare l'aspetto. CF2–CF9 si possono rivedere una alla volta; CF6 dipende da CF5 (la matita) e
-CF4 (la lettura «puoi spendere ancora»).
+CF4 (la lettura «puoi spendere ancora»); CF6b da CF6.
 
 ## 8. Decisioni
 
@@ -533,6 +539,7 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF30 | Fumetto di un mese: speso, quota, scarto, le categorie che l'hanno riempito, il passo fino a quel mese. Niente «Apri il mese». Il tocco non filtra i Movimenti. | Senza le categorie: il proprietario le ha volute di nuovo. «Apri agosto»: in un mese chiuso la fila sparisce, quindi il link porta dove la quota non c'è più. |
 | D-CF31 | La fila c'è nel mese in corso e nei mesi futuri, come i budget del mosaico. Tetto, R, verdetto e mosaico del mese non cambiano: la quota è una misura, non un budget. | Anche nei mesi chiusi: contro la regola 6 del mosaico. Contare nel tetto la quota al posto della spesa vera delle categorie annuali (per non sfondare il tetto ad agosto): cambia D-CF3 e il verdetto, rimandato. |
 | D-CF32 | A 390: solo la quota del mese scelto, come riga dei budget in testa a «Budget dell'anno», con traccia tratteggiata in ardesia (M2). Il tocco apre le categorie e il passo. | Barra come le altre righe (M1): perde il segno di «media». La fila di 12 a 390: 21 px a mese, troppo fitta per un'occhiata. |
+| D-CF33 | P5: quando i vuoti dei budget superano ciò che il tetto lascia (tetto non superato), ogni vuoto è stretto in proporzione, `vuoto × (tetto − usato) ÷ Σ vuoti`: la cornice vale il tetto e la somma dei bianchi è R. La lettura dice «Nei budget restano 525 € (…), ma il tetto ne lascia 100 €.»; le etichette restano «100 di 450 €». | Vuoti interi: la cornice conterrebbe più del tetto e il bianco sembrerebbe più spendibile di quanto dica il verdetto. |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
 fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,
@@ -548,11 +555,8 @@ fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e f
   verifica visiva al giro Mac.
 - **P4 · Il trio «↑ 121,2%» a 390** (cieco della guida di Tracciamento): con il trio spostato nel riquadro 4 la
   questione si riapre; la decisione resta al proprietario quando la pagina esiste.
-- **P5 · Budget con vuoto più grande di quanto il tetto lasci**: con il tetto non ancora superato, le categorie
-  senza budget possono occupare più di `tetto − Σ budget` (esempio: 10.4 con 500 € senza budget in più: usato 1.800 €,
-  restano 200 € nel tetto, ma il vuoto di Alimentari è 330 €). Le aree non stanno più nella cornice. Proposta: i
-  vuoti dei contenitori si riducono in proporzione finché la loro somma è R, e la lettura dice «Alimentari ha ancora
-  330 € di budget, ma il tetto ne lascia 200 €». Da mostrare come schizzo a inizio CF6 e decidere col proprietario.
+- **P5 · Budget con vuoto più grande di quanto il tetto lasci**: chiuso il 2026-12-16 con D-CF33 (vuoti stretti in
+  proporzione), sullo schizzo `review-cashflow/cf6/p5-schizzo.png`.
 - **P6 · Un budget annuale creato a metà anno**: la fila mostra le spese di quelle categorie anche nei mesi prima del
   budget, contro una quota che allora non c'era. Proposta: nessuna eccezione (come il mosaico dell'anno, «2026, da
   gennaio»). Da rivedere solo se dà fastidio nell'uso.
