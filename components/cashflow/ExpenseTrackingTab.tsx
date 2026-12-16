@@ -78,7 +78,7 @@ import { SeriesDeleteDialog, resolveSeriesDeleteMode, type SeriesDeleteRequest }
 import { LinkSeriesDialog, type LinkSeriesRequest } from '@/components/expenses/LinkSeriesDialog';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { TransactionFeed } from '@/components/cashflow/TransactionFeed';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { MobileFiltersDrawer } from '@/components/cashflow/MobileFiltersDrawer';
 import { PageVerdict, type PendingVerdict } from '@/components/ui/page-verdict';
 import { TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
@@ -172,6 +172,7 @@ import {
   describeFlowsReading,
   describeFlowsWindow,
   describeMovements,
+  describeFilteredMovements,
   describeMovementsCount,
   describePreviousPeriodLabel,
   describeSavingsViewReading,
@@ -1276,6 +1277,7 @@ export function ExpenseTrackingTab({
       showCount={mobileShowCount}
       onLoadMore={showMore}
       grouped={mobileSortKey === 'date-desc' || mobileSortKey === 'date-asc'}
+      upcomingGroup={period.kind === 'month'}
       onEdit={handleEditExpense}
       onDelete={handleDeleteExpense}
       onLinkSeries={(expense, target) => {
@@ -1356,7 +1358,7 @@ export function ExpenseTrackingTab({
           value={searchQuery}
           onChange={(e) => handleSearchChange(e.target.value)}
           placeholder="Cerca note, categorie, importo..."
-          className="h-9 pr-8 pl-8 text-sm"
+          className="h-9 rounded-full pr-8 pl-8 text-sm"
           aria-label="Cerca nelle note, categoria, sottocategoria o importo"
         />
         {searchQuery && (
@@ -1382,7 +1384,7 @@ export function ExpenseTrackingTab({
           hideSelectAll
           singleLine
           maxCount={2}
-          className="w-full"
+          className="w-full rounded-full"
           popoverClassName="w-[280px] desktop:w-[320px]"
           resetOnDefaultValueChange={false}
         />
@@ -1392,7 +1394,7 @@ export function ExpenseTrackingTab({
       {soloSelectedCategory && subCategoryOptions.length > 0 && (
         <div className="w-[160px] shrink-0">
           <Select value={selectedSubCategoryId} onValueChange={handleSubCategoryChange}>
-            <SelectTrigger id="filter-subcategory" aria-label="Filtra per sottocategoria" className="w-full">
+            <SelectTrigger id="filter-subcategory" aria-label="Filtra per sottocategoria" className="w-full rounded-full">
               <SelectValue placeholder="Tutte" />
             </SelectTrigger>
             <SelectContent>
@@ -1411,7 +1413,7 @@ export function ExpenseTrackingTab({
       {accountOptions.length >= 2 && (
         <div className="w-[160px] shrink-0">
           <Select value={effectiveAccountId} onValueChange={handleAccountChange}>
-            <SelectTrigger id="filter-account" aria-label="Filtra per conto corrente" className="w-full">
+            <SelectTrigger id="filter-account" aria-label="Filtra per conto corrente" className="w-full rounded-full">
               <SelectValue placeholder="Tutti i conti" />
             </SelectTrigger>
             <SelectContent>
@@ -1430,7 +1432,7 @@ export function ExpenseTrackingTab({
       {ownerOptions.length > 0 && (
         <div className="w-[160px] shrink-0">
           <Select value={effectiveOwnerId} onValueChange={handleOwnerChange}>
-            <SelectTrigger id="filter-owner" aria-label="Filtra per intestatario" className="w-full">
+            <SelectTrigger id="filter-owner" aria-label="Filtra per intestatario" className="w-full rounded-full">
               <SelectValue placeholder="Tutti" />
             </SelectTrigger>
             <SelectContent>
@@ -1448,7 +1450,7 @@ export function ExpenseTrackingTab({
       {desktopListView === 'feed' && (
         <div className="w-[150px] shrink-0">
           <Select value={mobileSortKey} onValueChange={(v) => handleSortChange(v as typeof mobileSortKey)}>
-            <SelectTrigger aria-label="Ordina movimenti" className="w-full">
+            <SelectTrigger aria-label="Ordina movimenti" className="w-full rounded-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1477,26 +1479,27 @@ export function ExpenseTrackingTab({
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {/* Feed (default, shared with mobile) vs the dense table for power users. */}
-        <SegmentedControl
+        <SegmentedPill
+          size="sm"
+          layoutId="movimenti-list-view"
+          ariaLabel="Vista elenco movimenti"
           options={[
             { value: 'feed', label: 'Feed' },
             { value: 'table', label: 'Tabella' },
           ]}
           value={desktopListView}
           onChange={changeListView}
-          aria-label="Vista elenco movimenti"
-          className="w-[150px]"
         />
         <Button
           variant="outline"
-          size="sm"
+          size="icon"
           onClick={handleExportCSV}
           disabled={filteredExpenses.length === 0}
           aria-label="Esporta voci come CSV"
-          className="text-muted-foreground hover:text-foreground h-8 gap-1.5 px-2.5 text-xs"
+          title="Esporta CSV"
+          className="text-muted-foreground hover:text-foreground h-8 w-8 rounded-full"
         >
-          <Download className="h-3.5 w-3.5" />
-          Esporta CSV
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
         </Button>
       </div>
     </div>
@@ -1632,7 +1635,7 @@ export function ExpenseTrackingTab({
           <MovimentiTile
             scrollBody={feedBeside}
             aside={describeMovementsCount(filteredExpenses.length, expenses.length)}
-            reading={describeMovements(movementsSummary)}
+            reading={(mosaicFilterLabel ? describeFilteredMovements(mosaicFilterLabel, filteredExpenses, period, now) : null) ?? describeMovements(movementsSummary)}
             toolbar={movimentiToolbar}
             mobileToolbar={mobileToolbar}
             collapse={sections.collapse(TRACKING_SECTION_IDS.movimenti)}
@@ -1666,6 +1669,8 @@ export function ExpenseTrackingTab({
                     hasActiveFilters={hasActiveFilters}
                     categories={categories}
                     memberNames={memberNames}
+                    accountNames={accountNames}
+                    upcomingGroup={period.kind === 'month'}
                   />
                 </div>
                 <div className="desktop:hidden">{feed}</div>

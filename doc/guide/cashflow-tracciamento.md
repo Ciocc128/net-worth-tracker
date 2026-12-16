@@ -288,3 +288,10 @@ A new period is still a new read behind a skeleton (D-AN12, `doc/animazioni/READ
 ## Movimenti accanto alle categorie (RU3, 2026-11-21)
 
 From `desktop:` with the «Feed» view (`feedBeside` in `ExpenseTrackingTab`) Movimenti takes 7 columns under the cashflow tile, beside Entrate (above) and Spese (below) in 5; the tile fills the cell (`desktop:absolute inset-0`, `min-h-[480px]`) and only its list scrolls (`MovimentiTile` `scrollBody`: eyebrow, reading and toolbar stay put). «Tabella» takes the full 12 columns. The DOM and the phone/tablet order are unchanged; the page's tabs run Tracciamento · Budget · Divisione · Centri di Costo · Dividendi (`CASHFLOW_TAB_DIVIDENDS` last). Dossier: `doc/riordino-ui/README.md` § 5.5.
+
+## Movimenti, CF8 (2026-12-16, D-CF13)
+
+- With the period a **month** (running or future) the rows dated after today are ONE group «Da qui a fine mese» above the ones that happened, with its total («−94,40 € · +3.100,00 €», `lib/utils/movementGroups.ts`); their «In calendario» chip gives way to it, the amount stays muted. Any other period keeps the chip. Soonest first when the list is by date.
+- Feed: each day shows its net at the right («Ieri −35,03 €»); the row is a neutral square with the category's icon (the colour belongs to the mosaic), the voice (note, else category), «categoria · sub-categoria · conto» under it (a phone: the category alone; a row with no note shows the sub-category and the account, never the category twice, D-UM11), cents smaller, a pencil with a mouse (its gutter is reserved so the totals keep the amounts' edge).
+- Table: Data · Voce · Categoria · Conto · Importo (+ actions), header `sticky`, the total of ALL the rows the list holds (filters included, not just the page) in the foot. Type, Note and Link are no longer columns: the link is an icon in Voce, the type is the feed/detail's.
+- With ONE category as the filter (a tap on the mosaic or an income row, or the picker) the reading is «3 voci di Ristoranti a dicembre per 145 €: la più grande è Cena fuori del 2 (68 €).» (`describeFilteredMovements`). The label «Ristoranti ×» in the bar IS the categories picker's chip.

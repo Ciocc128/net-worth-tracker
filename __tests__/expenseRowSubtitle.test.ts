@@ -16,8 +16,16 @@ describe('rowSubtitle', () => {
     expect(rowSubtitle({ notes: '  ', categoryName: 'Alimentari' }, 'Conto BNL')).toBe('Conto BNL');
   });
 
-  it('prefers the sub-category to the account', () => {
-    expect(rowSubtitle({ categoryName: 'Alimentari', subCategoryName: 'Spesa' }, 'Conto BNL')).toBe('Spesa');
+  it('joins the sub-category and the account: «Spesa · Conto BNL» (CF8, D-CF13)', () => {
+    expect(rowSubtitle({ categoryName: 'Alimentari', subCategoryName: 'Spesa' }, 'Conto BNL')).toBe('Spesa · Conto BNL');
+  });
+
+  it('is «categoria · conto» for a row with a note, and only the category on the phone (compact)', () => {
+    const withNote = { notes: 'Cena da Mario', categoryName: 'Ristoranti', subCategoryName: 'Cene' };
+    expect(rowSubtitle(withNote, 'Conto BNL')).toBe('Ristoranti · Cene · Conto BNL');
+    expect(rowSubtitle({ notes: 'Cena da Mario', categoryName: 'Ristoranti' }, 'Conto BNL')).toBe('Ristoranti · Conto BNL');
+    expect(rowSubtitle(withNote, 'Conto BNL', true)).toBe('Ristoranti');
+    expect(rowSubtitle({ categoryName: 'Alimentari', subCategoryName: 'Spesa' }, 'Conto BNL', true)).toBe('Spesa');
   });
 
   it('names the category on the second line when the note took the title', () => {

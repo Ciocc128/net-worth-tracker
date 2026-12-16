@@ -81,7 +81,8 @@ const readSkeletons = (page: Page) => page.evaluate(() => (window as unknown as 
  */
 async function removeDecoyRows(movimenti: Locator, amount: RegExp): Promise<void> {
   await movimenti.getByRole('tab', { name: 'Tabella' }).click();
-  const rows = movimenti.getByRole('table').getByRole('row').filter({ hasText: amount });
+  // The body's rows only: the foot's total of the list repeats the figure (CF8).
+  const rows = movimenti.getByRole('table').locator('tbody tr').filter({ hasText: amount });
   for (let left = await rows.count(); left > 0; left = await rows.count()) {
     const row = rows.first();
     await row.getByRole('button', { name: /^Elimina / }).click();
@@ -152,11 +153,11 @@ test('the Tabella view names its columns, sets its figures in mono, arms a delet
   const table = movimenti.getByRole('table');
   await expect(table).toBeVisible();
 
-  // Every header names its column.
-  await expect(table.locator('thead th[scope="col"]')).toHaveCount(8);
+  // Every header names its column: Data · Voce · Categoria · Conto · Importo, and the actions' (CF8, D-CF13).
+  await expect(table.locator('thead th[scope="col"]')).toHaveCount(6);
 
   // The date and the amount are set in the figure face: tabular, spaced (The Figure Rule, D-AS30).
-  const firstRow = table.locator('tbody tr').first();
+  const firstRow = table.locator('tbody tr:not([data-group-row])').first();
   for (const cell of [firstRow.locator('td').nth(0), firstRow.locator('td').nth(4)]) {
     const style = await cell.evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -365,7 +366,7 @@ test('a row dated next year shows when the period moves there: the second window
   const nextYear = new Date().getFullYear() + 1;
 
   const movimenti = page.getByRole('region', { name: 'Movimenti' });
-  const decoyRows = movimenti.getByRole('table').getByRole('row').filter({ hasText: AMOUNT_TEXT });
+  const decoyRows = movimenti.getByRole('table').locator('tbody tr').filter({ hasText: AMOUNT_TEXT });
   const { db } = await admin();
   const planted = () => db.collection('expenses').where('userId', '==', UID).where('notes', '==', DECOY).get().then((snap) => snap.size);
 
@@ -480,7 +481,8 @@ test('Movimenti sits beside the categories and only its list scrolls (R5)', asyn
   // tile»): a row runs from the tile's padding to its padding, less the row's own 8px each side. Tile
   // ≈ 810 at 1440, 2 × 20 of padding + 2 × 8 → a row ≈ 754; the 720px cap of UM5 left it at 704.
   const row = (await movimenti.getByRole('button', { name: /Alimentari/ }).filter({ visible: true }).first().boundingBox())!;
-  expect(row.width).toBeGreaterThan(m.width - 80);
+  // minus the pencil's 36px gutter (a mouse), which the amounts' right edge keeps (CF8)
+  expect(row.width).toBeGreaterThan(m.width - 80 - 36);
 
   // The tabs run Tracciamento · Budget …, Dividendi last.
   const tabs = await page.getByRole('tablist', { name: 'Sezioni di Cashflow' }).getByRole('tab').allInnerTexts();
