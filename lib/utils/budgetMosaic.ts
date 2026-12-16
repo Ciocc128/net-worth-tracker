@@ -72,7 +72,10 @@ function addTo(bucket: MosaicBucket, amount: number, ahead: boolean, day: number
  */
 export function collectMosaicSpending(rows: readonly Expense[], now: Date): MosaicSpending {
   const todayIso = getItalyDateIso(now);
-  const byCategory = new Map<string, MosaicCategorySpending & { subMap: Map<string, MosaicBucket> }>();
+  const byCategory = new Map<
+    string,
+    MosaicCategorySpending & { subMap: Map<string, MosaicBucket> }
+  >();
   const excluded: MosaicExcludedRow[] = [];
   for (const row of rows) {
     if (row.type === 'income' || row.type === 'transfer' || row.amount >= 0) continue;
@@ -87,14 +90,29 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
     const day = getItalyDate(date).getDate();
     let category = byCategory.get(row.categoryId);
     if (!category) {
-      category = { id: row.categoryId, name: row.categoryName, type: row.type, spent: 0, scheduled: 0, scheduledDays: [], subs: [], subMap: new Map() };
+      category = {
+        id: row.categoryId,
+        name: row.categoryName,
+        type: row.type,
+        spent: 0,
+        scheduled: 0,
+        scheduledDays: [],
+        subs: [],
+        subMap: new Map(),
+      };
       byCategory.set(row.categoryId, category);
     }
     addTo(category, amount, ahead, day);
     const subId = row.subCategoryId || NO_SUBCATEGORY_ID;
     let sub = category.subMap.get(subId);
     if (!sub) {
-      sub = { id: subId, name: row.subCategoryId ? row.subCategoryName || 'Senza nome' : 'Senza sottocategoria', spent: 0, scheduled: 0, scheduledDays: [] };
+      sub = {
+        id: subId,
+        name: row.subCategoryId ? row.subCategoryName || 'Senza nome' : 'Senza sottocategoria',
+        spent: 0,
+        scheduled: 0,
+        scheduledDays: [],
+      };
       category.subMap.set(subId, sub);
     }
     addTo(sub, amount, ahead, day);
@@ -102,7 +120,10 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
   const categories = Array.from(byCategory.values()).map(({ subMap, ...category }) => ({
     ...category,
     scheduledDays: [...category.scheduledDays].sort((a, b) => a - b),
-    subs: Array.from(subMap.values()).map((s) => ({ ...s, scheduledDays: [...s.scheduledDays].sort((a, b) => a - b) })),
+    subs: Array.from(subMap.values()).map((s) => ({
+      ...s,
+      scheduledDays: [...s.scheduledDays].sort((a, b) => a - b),
+    })),
   }));
   excluded.sort((a, b) => b.amount - a.amount);
   return { categories, excluded };
@@ -111,7 +132,10 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
 // ─── The mosaic ──────────────────────────────────────────────────────────────
 
 /** Which level the mosaic shows: the ceiling, a type's budget (the pill, D-CF19), a category (the drill, D-CF18). */
-export type MosaicScope = { kind: 'all' } | { kind: 'type'; type: SpendingType } | { kind: 'category'; categoryId: string };
+export type MosaicScope =
+  | { kind: 'all' }
+  | { kind: 'type'; type: SpendingType }
+  | { kind: 'category'; categoryId: string };
 
 export type MosaicCellKind = 'budget' | 'category' | 'others';
 
@@ -191,7 +215,12 @@ export interface BuildMosaicInput {
 
 const isMonthlyExpense = (item: BudgetItem) => item.kind === 'expense' && item.period === 'monthly';
 
-function bucketCell(bucket: MosaicBucket, key: string, budget: number | null, extra: Partial<MosaicCell>): MosaicCell {
+function bucketCell(
+  bucket: MosaicBucket,
+  key: string,
+  budget: number | null,
+  extra: Partial<MosaicCell>,
+): MosaicCell {
   const used = bucket.spent + bucket.scheduled;
   const left = budget !== null ? Math.max(0, budget - used) : 0;
   return {
@@ -217,20 +246,39 @@ function bucketCell(bucket: MosaicBucket, key: string, budget: number | null, ex
  * are at least two such cells: a single one stays itself.
  */
 function mergeOthers(cells: MosaicCell[], base: number): MosaicCell[] {
-  const small = cells.filter((c) => c.kind === 'category' && c.scheduled === 0 && c.used < OTHERS_SHARE * base);
+  const small = cells.filter(
+    (c) => c.kind === 'category' && c.scheduled === 0 && c.used < OTHERS_SHARE * base,
+  );
   if (small.length < 2) return cells;
   const smallKeys = new Set(small.map((c) => c.key));
   const spent = small.reduce((sum, c) => sum + c.spent, 0);
-  const members = [...small].sort((a, b) => b.used - a.used).map((c) => ({ label: c.label, amount: c.used }));
+  const members = [...small]
+    .sort((a, b) => b.used - a.used)
+    .map((c) => ({ label: c.label, amount: c.used }));
   const others: MosaicCell = {
-    key: '__others__', kind: 'others', label: `Altre ${small.length}`,
-    spent, scheduled: 0, used: spent, budget: null, left: 0, drawnLeft: 0, over: 0, size: spent,
-    scheduledDays: [], drillable: false, members,
+    key: '__others__',
+    kind: 'others',
+    label: `Altre ${small.length}`,
+    spent,
+    scheduled: 0,
+    used: spent,
+    budget: null,
+    left: 0,
+    drawnLeft: 0,
+    over: 0,
+    size: spent,
+    scheduledDays: [],
+    drillable: false,
+    members,
   };
   return [...cells.filter((c) => !smallKeys.has(c.key)), others];
 }
 
-const TYPE_FRAME_LABEL: Record<SpendingType, string> = { fixed: 'Spese fisse', variable: 'Spese variabili', debt: 'Debiti' };
+const TYPE_FRAME_LABEL: Record<SpendingType, string> = {
+  fixed: 'Spese fisse',
+  variable: 'Spese variabili',
+  debt: 'Debiti',
+};
 
 export function typeFrameLabel(type: SpendingType): string {
   return TYPE_FRAME_LABEL[type];
@@ -241,15 +289,24 @@ export function typeFrameLabel(type: SpendingType): string {
  * than the frame leaves, each is scaled by `(frame − used) ÷ Σ left`, so the frame is worth its amount and
  * every white adds up to what can still be spent.
  */
-export function buildBudgetMosaic({ spending, items, ceiling, budgetsOn, scope }: BuildMosaicInput): BudgetMosaic {
+export function buildBudgetMosaic({
+  spending,
+  items,
+  ceiling,
+  budgetsOn,
+  scope,
+}: BuildMosaicInput): BudgetMosaic {
   const monthly = budgetsOn ? items.filter(isMonthlyExpense) : [];
   const categoryBudget = new Map<string, number>();
   const subBudget = new Map<string, number>();
   const typeBudgets: { type: SpendingType; amount: number }[] = [];
   for (const item of monthly) {
-    if (item.scope === 'category' && item.categoryId) categoryBudget.set(item.categoryId, item.amount);
-    else if (item.scope === 'subcategory' && item.categoryId && item.subCategoryId) subBudget.set(`${item.categoryId}/${item.subCategoryId}`, item.amount);
-    else if (item.scope === 'type' && item.expenseType && item.expenseType !== 'income') typeBudgets.push({ type: item.expenseType as SpendingType, amount: item.amount });
+    if (item.scope === 'category' && item.categoryId)
+      categoryBudget.set(item.categoryId, item.amount);
+    else if (item.scope === 'subcategory' && item.categoryId && item.subCategoryId)
+      subBudget.set(`${item.categoryId}/${item.subCategoryId}`, item.amount);
+    else if (item.scope === 'type' && item.expenseType && item.expenseType !== 'income')
+      typeBudgets.push({ type: item.expenseType as SpendingType, amount: item.amount });
   }
 
   let frame: MosaicFrame | null = null;
@@ -259,24 +316,45 @@ export function buildBudgetMosaic({ spending, items, ceiling, budgetsOn, scope }
     const category = spending.categories.find((c) => c.id === scope.categoryId);
     const subs = category?.subs ?? [];
     cells = subs.map((sub) =>
-      bucketCell(sub, sub.id, sub.id !== NO_SUBCATEGORY_ID ? (subBudget.get(`${scope.categoryId}/${sub.id}`) ?? null) : null, {
-        categoryId: scope.categoryId,
-        subCategoryId: sub.id,
-      }),
+      bucketCell(
+        sub,
+        sub.id,
+        sub.id !== NO_SUBCATEGORY_ID
+          ? (subBudget.get(`${scope.categoryId}/${sub.id}`) ?? null)
+          : null,
+        {
+          categoryId: scope.categoryId,
+          subCategoryId: sub.id,
+        },
+      ),
     );
     // A sub-category budget that spent nothing yet is still a container: all of it is left.
     for (const [key, amount] of subBudget) {
       const [catId, subId] = key.split('/');
       if (catId !== scope.categoryId || cells.some((c) => c.subCategoryId === subId)) continue;
-      const name = items.find((i) => i.scope === 'subcategory' && i.subCategoryId === subId)?.subCategoryName ?? 'Sottocategoria';
-      cells.push(bucketCell({ id: subId, name, spent: 0, scheduled: 0, scheduledDays: [] }, subId, amount, { categoryId: catId, subCategoryId: subId }));
+      const name =
+        items.find((i) => i.scope === 'subcategory' && i.subCategoryId === subId)
+          ?.subCategoryName ?? 'Sottocategoria';
+      cells.push(
+        bucketCell({ id: subId, name, spent: 0, scheduled: 0, scheduledDays: [] }, subId, amount, {
+          categoryId: catId,
+          subCategoryId: subId,
+        }),
+      );
     }
     const budget = categoryBudget.get(scope.categoryId);
     const used = cells.reduce((sum, c) => sum + c.used, 0);
-    frame = { label: category?.name ?? '', kind: budget !== undefined ? 'budget' : 'plain', amount: budget ?? used };
+    frame = {
+      label: category?.name ?? '',
+      kind: budget !== undefined ? 'budget' : 'plain',
+      amount: budget ?? used,
+    };
   } else {
-    const typeBudget = scope.kind === 'type' ? typeBudgets.find((t) => t.type === scope.type) : undefined;
-    const inScope = spending.categories.filter((c) => scope.kind !== 'type' || c.type === scope.type);
+    const typeBudget =
+      scope.kind === 'type' ? typeBudgets.find((t) => t.type === scope.type) : undefined;
+    const inScope = spending.categories.filter(
+      (c) => scope.kind !== 'type' || c.type === scope.type,
+    );
     cells = inScope.map((category) =>
       bucketCell(category, category.id, categoryBudget.get(category.id) ?? null, {
         categoryId: category.id,
@@ -287,12 +365,23 @@ export function buildBudgetMosaic({ spending, items, ceiling, budgetsOn, scope }
     if (scope.kind === 'all') {
       for (const [catId, amount] of categoryBudget) {
         if (cells.some((c) => c.categoryId === catId)) continue;
-        const name = items.find((i) => i.scope === 'category' && i.categoryId === catId)?.categoryName ?? 'Categoria';
-        cells.push(bucketCell({ id: catId, name, spent: 0, scheduled: 0, scheduledDays: [] }, catId, amount, { categoryId: catId }));
+        const name =
+          items.find((i) => i.scope === 'category' && i.categoryId === catId)?.categoryName ??
+          'Categoria';
+        cells.push(
+          bucketCell(
+            { id: catId, name, spent: 0, scheduled: 0, scheduledDays: [] },
+            catId,
+            amount,
+            { categoryId: catId },
+          ),
+        );
       }
     }
-    if (scope.kind === 'type' && typeBudget) frame = { label: TYPE_FRAME_LABEL[scope.type], kind: 'budget', amount: typeBudget.amount };
-    else if (scope.kind === 'all' && budgetsOn && ceiling && ceiling > 0) frame = { label: 'Tetto', kind: 'ceiling', amount: ceiling };
+    if (scope.kind === 'type' && typeBudget)
+      frame = { label: TYPE_FRAME_LABEL[scope.type], kind: 'budget', amount: typeBudget.amount };
+    else if (scope.kind === 'all' && budgetsOn && ceiling && ceiling > 0)
+      frame = { label: 'Tetto', kind: 'ceiling', amount: ceiling };
   }
 
   const used = cells.reduce((sum, c) => sum + c.used, 0);
@@ -329,7 +418,9 @@ export function buildBudgetMosaic({ spending, items, ceiling, budgetsOn, scope }
     }
   }
 
-  cells = cells.filter((c) => c.size > 0).sort((a, b) => b.size - a.size || a.label.localeCompare(b.label, 'it'));
+  cells = cells
+    .filter((c) => c.size > 0)
+    .sort((a, b) => b.size - a.size || a.label.localeCompare(b.label, 'it'));
   const remaining = free + cells.reduce((sum, c) => sum + c.drawnLeft, 0);
 
   return {
@@ -353,19 +444,54 @@ export function buildBudgetMosaic({ spending, items, ceiling, budgetsOn, scope }
  * sub-category whose category has none, the quota's rule § 5.5.1), filled by the whole year — booked and dated
  * ahead to December. No frame, no «Altre N». `spending` is the year's.
  */
-export function buildAnnualMosaic(spending: MosaicSpending, items: readonly BudgetItem[]): MosaicCell[] {
+export function buildAnnualMosaic(
+  spending: MosaicSpending,
+  items: readonly BudgetItem[],
+): MosaicCell[] {
   const annual = items.filter((i) => i.kind === 'expense' && i.period === 'annual');
-  const withCategoryBudget = new Set(annual.filter((i) => i.scope === 'category').map((i) => i.categoryId));
+  const withCategoryBudget = new Set(
+    annual.filter((i) => i.scope === 'category').map((i) => i.categoryId),
+  );
   const cells: MosaicCell[] = [];
   for (const item of annual) {
     if (item.scope === 'category' && item.categoryId) {
       const category = spending.categories.find((c) => c.id === item.categoryId);
-      const bucket = category ?? { id: item.categoryId, name: item.categoryName ?? 'Categoria', spent: 0, scheduled: 0, scheduledDays: [] };
-      cells.push(bucketCell(bucket, `y/${item.categoryId}`, item.amount, { categoryId: item.categoryId, label: category?.name ?? item.categoryName ?? 'Categoria' }));
-    } else if (item.scope === 'subcategory' && item.categoryId && item.subCategoryId && !withCategoryBudget.has(item.categoryId)) {
-      const sub = spending.categories.find((c) => c.id === item.categoryId)?.subs.find((s) => s.id === item.subCategoryId);
-      const bucket = sub ?? { id: item.subCategoryId, name: item.subCategoryName ?? 'Sottocategoria', spent: 0, scheduled: 0, scheduledDays: [] };
-      cells.push(bucketCell(bucket, `y/${item.categoryId}/${item.subCategoryId}`, item.amount, { categoryId: item.categoryId, subCategoryId: item.subCategoryId, label: sub?.name ?? item.subCategoryName ?? 'Sottocategoria' }));
+      const bucket = category ?? {
+        id: item.categoryId,
+        name: item.categoryName ?? 'Categoria',
+        spent: 0,
+        scheduled: 0,
+        scheduledDays: [],
+      };
+      cells.push(
+        bucketCell(bucket, `y/${item.categoryId}`, item.amount, {
+          categoryId: item.categoryId,
+          label: category?.name ?? item.categoryName ?? 'Categoria',
+        }),
+      );
+    } else if (
+      item.scope === 'subcategory' &&
+      item.categoryId &&
+      item.subCategoryId &&
+      !withCategoryBudget.has(item.categoryId)
+    ) {
+      const sub = spending.categories
+        .find((c) => c.id === item.categoryId)
+        ?.subs.find((s) => s.id === item.subCategoryId);
+      const bucket = sub ?? {
+        id: item.subCategoryId,
+        name: item.subCategoryName ?? 'Sottocategoria',
+        spent: 0,
+        scheduled: 0,
+        scheduledDays: [],
+      };
+      cells.push(
+        bucketCell(bucket, `y/${item.categoryId}/${item.subCategoryId}`, item.amount, {
+          categoryId: item.categoryId,
+          subCategoryId: item.subCategoryId,
+          label: sub?.name ?? item.subCategoryName ?? 'Sottocategoria',
+        }),
+      );
     }
   }
   return cells.filter((c) => c.size > 0).sort((a, b) => b.size - a.size);
@@ -384,7 +510,8 @@ export interface MosaicRect {
 function worstRatio(row: number[], side: number): number {
   const sum = row.reduce((a, b) => a + b, 0);
   let worst = 0;
-  for (const v of row) worst = Math.max(worst, (side * side * v) / (sum * sum), (sum * sum) / (side * side * v));
+  for (const v of row)
+    worst = Math.max(worst, (side * side * v) / (sum * sum), (sum * sum) / (side * side * v));
   return worst;
 }
 
@@ -397,7 +524,9 @@ export function layoutMosaic(values: readonly number[], w: number, h: number): M
   const total = values.reduce((a, b) => a + Math.max(0, b), 0);
   if (total <= 0 || w <= 0 || h <= 0) return [];
   const scale = (w * h) / total;
-  const queue = values.map((v, index) => ({ index, area: Math.max(0, v) * scale })).filter((e) => e.area > 0);
+  const queue = values
+    .map((v, index) => ({ index, area: Math.max(0, v) * scale }))
+    .filter((e) => e.area > 0);
   const out: MosaicRect[] = [];
   let x = 0;
   let y = 0;
@@ -406,7 +535,17 @@ export function layoutMosaic(values: readonly number[], w: number, h: number): M
   while (queue.length > 0) {
     const side = Math.min(width, height);
     const row = [queue.shift()!];
-    while (queue.length > 0 && worstRatio([...row, queue[0]].map((e) => e.area), side) <= worstRatio(row.map((e) => e.area), side)) {
+    while (
+      queue.length > 0 &&
+      worstRatio(
+        [...row, queue[0]].map((e) => e.area),
+        side,
+      ) <=
+        worstRatio(
+          row.map((e) => e.area),
+          side,
+        )
+    ) {
       row.push(queue.shift()!);
     }
     const rowArea = row.reduce((sum, e) => sum + e.area, 0);
@@ -442,11 +581,17 @@ export function worstAspect(rects: readonly MosaicRect[]): number {
 }
 
 /**
- * How much of its label a cell of `w × h` px can carry (the sketch's measure): the name and the figure, the
- * name alone, or nothing — then the cell is listed in the line under the mosaic and named by its tip.
+ * How much of its label a cell of `w × h` px can carry (the sketch's measure): the name and the figure («58 di
+ * 150 €») when both fit, the name alone, or nothing — then the cell is listed in the line under the mosaic and named by its tip.
  */
-export function fitMosaicLabel(name: string, w: number, h: number): 'full' | 'name' | 'none' {
-  if (w >= Math.max(64, 6.3 * name.length + 16) && h >= 40) return 'full';
+export function fitMosaicLabel(
+  name: string,
+  w: number,
+  h: number,
+  figure = '',
+): 'full' | 'name' | 'none' {
+  // The figure is set in the numeric face, a little wider per character than the name.
+  if (w >= Math.max(64, 6.3 * name.length + 16, 6.9 * figure.length + 16) && h >= 40) return 'full';
   if (w >= 5.3 * name.length + 10 && h >= 20) return 'name';
   return 'none';
 }
@@ -479,15 +624,37 @@ export interface BudgetRows {
  */
 export function buildBudgetRows(mosaic: BudgetMosaic, spending: MosaicSpending): BudgetRows {
   const types: BudgetRow[] = mosaic.typeBudgets.map((t) => {
-    const used = spending.categories.filter((c) => c.type === t.type).reduce((sum, c) => sum + c.spent + c.scheduled, 0);
-    const scheduled = spending.categories.filter((c) => c.type === t.type).reduce((sum, c) => sum + c.scheduled, 0);
-    return { key: `type/${t.type}`, label: TYPE_FRAME_LABEL[t.type], used, scheduled, budget: t.amount, left: Math.max(0, t.amount - used), over: Math.max(0, used - t.amount), drillable: false };
+    const used = spending.categories
+      .filter((c) => c.type === t.type)
+      .reduce((sum, c) => sum + c.spent + c.scheduled, 0);
+    const scheduled = spending.categories
+      .filter((c) => c.type === t.type)
+      .reduce((sum, c) => sum + c.scheduled, 0);
+    return {
+      key: `type/${t.type}`,
+      label: TYPE_FRAME_LABEL[t.type],
+      used,
+      scheduled,
+      budget: t.amount,
+      left: Math.max(0, t.amount - used),
+      over: Math.max(0, used - t.amount),
+      drillable: false,
+    };
   });
   const fromCell = (c: MosaicCell): BudgetRow => ({
-    key: c.key, label: c.label, categoryId: c.categoryId, used: c.used, scheduled: c.scheduled,
-    budget: c.budget, left: c.left, over: c.over, drillable: c.drillable,
+    key: c.key,
+    label: c.label,
+    categoryId: c.categoryId,
+    used: c.used,
+    scheduled: c.scheduled,
+    budget: c.budget,
+    left: c.left,
+    over: c.over,
+    drillable: c.drillable,
   });
-  const budgets = mosaic.cells.filter((c) => c.kind === 'budget').map(fromCell)
+  const budgets = mosaic.cells
+    .filter((c) => c.kind === 'budget')
+    .map(fromCell)
     .sort((a, b) => b.used / (b.budget || 1) - a.used / (a.budget || 1));
   // The phone lists every category: «Altre N» is the mosaic's way to keep small tiles legible, not the list's.
   const unbudgeted: BudgetRow[] = [];
@@ -496,10 +663,24 @@ export function buildBudgetRows(mosaic: BudgetMosaic, spending: MosaicSpending):
     if (c.kind === 'others') {
       for (const m of c.members ?? []) {
         const category = spending.categories.find((s) => s.name === m.label);
-        unbudgeted.push({ key: category?.id ?? m.label, label: m.label, categoryId: category?.id, used: m.amount, scheduled: 0, budget: null, left: 0, over: 0, drillable: category ? category.subs.some((s) => s.id !== NO_SUBCATEGORY_ID) : false });
+        unbudgeted.push({
+          key: category?.id ?? m.label,
+          label: m.label,
+          categoryId: category?.id,
+          used: m.amount,
+          scheduled: 0,
+          budget: null,
+          left: 0,
+          over: 0,
+          drillable: category ? category.subs.some((s) => s.id !== NO_SUBCATEGORY_ID) : false,
+        });
       }
     }
   }
   unbudgeted.sort((a, b) => b.used - a.used);
-  return { budgets: [...types, ...budgets], unbudgeted, unbudgetedTotal: unbudgeted.reduce((sum, r) => sum + r.used, 0) };
+  return {
+    budgets: [...types, ...budgets],
+    unbudgeted,
+    unbudgetedTotal: unbudgeted.reduce((sum, r) => sum + r.used, 0),
+  };
 }

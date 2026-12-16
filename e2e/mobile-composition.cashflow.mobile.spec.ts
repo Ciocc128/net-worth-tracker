@@ -216,7 +216,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(cells.nth(0)).toContainText(/Spese\s*1\.120(,00)?\s?€/);
     await expect(cells.nth(1)).toContainText(/Entrate\s*2\.500(,00)?\s?€/);
     await expect(cells.nth(2)).toContainText(/Fine mese\s*~/);
-    await expect(cells.nth(0)).toHaveAccessibleName(/, apre Spese per categoria$/);
+    await expect(cells.nth(0)).toHaveAccessibleName(/, apre Spese e budget per categoria$/);
     for (let i = 0; i < 3; i++) expect((await cells.nth(i).boundingBox())!.height, `cell ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
 
     // THE tile is open and keeps its three values: the strip no longer lifts them.

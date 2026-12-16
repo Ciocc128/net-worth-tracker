@@ -464,7 +464,7 @@ test('Movimenti sits beside the categories and only its list scrolls (R5)', asyn
   await page.goto('/dashboard/cashflow?tab=tracking');
   const movimenti = page.getByRole('region', { name: 'Movimenti' });
   const entrate = page.getByRole('region', { name: 'Entrate per categoria' });
-  const spese = page.getByRole('region', { name: 'Spese per categoria' });
+  const spese = page.getByRole('region', { name: 'Spese e budget per categoria' });
   await expect(movimenti).toBeVisible({ timeout: 30_000 });
 
   const m = (await movimenti.boundingBox())!;
