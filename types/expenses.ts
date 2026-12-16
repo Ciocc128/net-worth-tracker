@@ -305,5 +305,6 @@ export interface ExpenseFormData {
   costCenterName?: string;  // Denormalized name, must be kept in sync via costCenterService
   personalMemberId?: string; // FamilyMember this row belongs to; absent = in comune (see Expense)
   excludeFromBudget?: boolean; // «Fuori dal budget»: Budget skips the row, every other total keeps it (see Expense)
+  debitCheckOff?: true; // «Chiedimi se è arrivato» switched off on a new series: written on every row (see Expense)
 }
 

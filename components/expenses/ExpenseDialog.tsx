@@ -50,6 +50,9 @@ import { useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
 import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
+import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
+import { selectDebitChecks } from '@/lib/utils/recurringReminders';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { applyDebtRepaymentEdit, applyDebtRepayments } from '@/lib/services/debtRepaymentService';
 import { debtBalanceOf, isRepayableDebt, splitInstalment } from '@/lib/utils/mortgageRepayment';
 import { applyBalanceEffects } from '@/lib/services/cashBalanceReconciliation';
@@ -173,6 +176,8 @@ const expenseSchema = z
     isDebtPayoff: z.boolean().optional(),
     // «Fuori dal budget»: Budget skips the row, every other total keeps it (types/expenses.ts).
     excludeFromBudget: z.boolean().optional(),
+    // «Chiedimi se è arrivato» (doc/promemoria-ricorrenze § 5.7): on unless switched off.
+    askDebitCheck: z.boolean().optional(),
   })
   .refine(
     (data) => {
@@ -285,6 +290,43 @@ const RECURRENCE_FREQUENCY_OPTIONS = [
 function isAdvancedPrePopulated(expense: Expense | null | undefined): boolean {
   if (!expense) return false;
   return !!(expense.costCenterId || expense.link || expense.isInstallment || expense.isRecurring);
+}
+
+// ---------------------------------------------------------------------------
+// DebitCheckRow — the switch «Chiedimi se è arrivato» (doc/promemoria-ricorrenze § 5.7)
+// ---------------------------------------------------------------------------
+
+interface DebitCheckRowProps {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  hint: string;
+}
+
+/** The ONE row of the switch, in the creation blocks (Ricorrenza, Rate) and in the edit block «Serie». */
+function DebitCheckRow({ checked, onCheckedChange, hint }: Readonly<DebitCheckRowProps>) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="space-y-0.5 min-w-0">
+        <Label htmlFor="askDebitCheck" className="text-sm font-medium cursor-pointer">
+          Chiedimi se è arrivato
+        </Label>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+      <Switch id="askDebitCheck" checked={checked} onCheckedChange={onCheckedChange} />
+    </div>
+  );
+}
+
+const DEBIT_CHECK_CREATE_HINT = 'Il giorno di ogni addebito Cashflow ti chiede di controllarlo.';
+const DEBIT_CHECK_EDIT_HINT = 'Vale per tutta la serie.';
+
+/** «Ricorrenza mensile · 12 voci», «Rate · 6 voci»: what the edit block says the series is. */
+function describeSeries(expense: Expense): string {
+  if (expense.isInstallment) {
+    return expense.installmentTotal ? `Rate · ${expense.installmentTotal} voci` : 'Rate';
+  }
+  const cadence = resolveRecurrenceFrequency(expense.recurringFrequency) === 'yearly' ? 'annuale' : 'mensile';
+  return expense.recurringTerm ? `Ricorrenza ${cadence} · ${expense.recurringTerm} voci` : `Ricorrenza ${cadence}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -468,6 +510,7 @@ interface FormBodyProps {
   watchedIsDebtPayoff: boolean | undefined;
   /** «Fuori dal budget» (types/expenses.ts): offered on spending types only. */
   watchedExcludeFromBudget: boolean | undefined;
+  watchedAskDebitCheck: boolean | undefined;
   /** The line under «Riduce il debito di»: principal vs interest of this instalment, on today's debt. */
   debtRepaymentHint: string;
   advancedOpen: boolean;
@@ -521,6 +564,7 @@ function ExpenseFormBody({
   watchedDebtAssetId,
   watchedIsDebtPayoff,
   watchedExcludeFromBudget,
+  watchedAskDebitCheck,
   debtRepaymentHint,
   advancedOpen,
   setAdvancedOpen,
@@ -1284,6 +1328,16 @@ function ExpenseFormBody({
                   </TabsContent>
                 </Tabs>
               )}
+
+              {watchedIsInstallment && (
+                <div className="space-y-3 border-t border-border/60 pt-4">
+                  <DebitCheckRow
+                    checked={watchedAskDebitCheck !== false}
+                    onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
+                    hint={DEBIT_CHECK_CREATE_HINT}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -1388,8 +1442,33 @@ function ExpenseFormBody({
                   {recurrencePreview && (
                     <p className="text-xs text-muted-foreground">{recurrencePreview}</p>
                   )}
+
+                  <div className="border-t border-border/60 pt-4">
+                    <DebitCheckRow
+                      checked={watchedAskDebitCheck !== false}
+                      onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
+                      hint={DEBIT_CHECK_CREATE_HINT}
+                    />
+                  </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ---- Serie (modifica di una voce di una ricorrenza o di una rata) ----
+               The switch of a series that exists: it writes every row of the series on save
+               (`setSeriesDebitCheck`), not just this one. Fees and transfers belong to no series. */}
+          {expense && (expense.recurringParentId || expense.installmentParentId) && (
+            <div className="space-y-3 rounded-xl border border-border/60 bg-muted/30 p-4">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium">Serie</p>
+                <p className="text-xs text-muted-foreground">{describeSeries(expense)}</p>
+              </div>
+              <DebitCheckRow
+                checked={watchedAskDebitCheck !== false}
+                onCheckedChange={(checked) => setValue('askDebitCheck', checked)}
+                hint={DEBIT_CHECK_EDIT_HINT}
+              />
             </div>
           )}
 
@@ -1508,6 +1587,7 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
   const watchedDebtAssetId = useWatch({ control, name: 'debtAssetId' });
   const watchedIsDebtPayoff = useWatch({ control, name: 'isDebtPayoff' });
   const watchedExcludeFromBudget = useWatch({ control, name: 'excludeFromBudget' });
+  const watchedAskDebitCheck = useWatch({ control, name: 'askDebitCheck' });
   const watchedAmount = useWatch({ control, name: 'amount' });
 
   const isEdit = !!expense;
@@ -1648,6 +1728,7 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
         debtAssetId: expense.debtAssetId || '__none__',
         isDebtPayoff: expense.isDebtPayoff === true,
         excludeFromBudget: expense.excludeFromBudget === true,
+        askDebitCheck: expense.debitCheckOff !== true,
       });
     } else {
       reset({
@@ -1669,6 +1750,7 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
         debtAssetId: '__none__',
         isDebtPayoff: false,
         excludeFromBudget: false,
+        askDebitCheck: true,
       });
     }
   }, [expense, reset, open]);
@@ -1989,6 +2071,12 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
         costCenterName: resolvedCostCenterName,
         personalMemberId: resolvedPersonalMemberId,
         excludeFromBudget: resolvedExcludeFromBudget || undefined,
+        // A NEW series asked not to ask: every row is born with it (§ 5.7). An edit goes through
+        // `setSeriesDebitCheck` instead (below), never through the row's own update.
+        debitCheckOff:
+          !expense && (data.isInstallment || (canTypeRecur(data.type) && data.isRecurring)) && data.askDebitCheck === false
+            ? true
+            : undefined,
       };
 
       // One «now» for the whole save: whether a row moves its account today or on its date
@@ -2053,12 +2141,24 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
           // Absent means counted (types/expenses.ts), so unticking has to DELETE the field.
           excludeFromBudget: resolvedExcludeFromBudget ? true : deleteField(),
         };
+        // The series' switch changed (§ 5.7): every row of it follows, this one included. Turning the
+        // reminder off is not an answer (§ 5.4), so only an unchanged switch can answer below.
+        const isSeriesRow = !!(expense.recurringParentId || expense.installmentParentId);
+        const askWas = expense.debitCheckOff !== true;
+        const askNow = data.askDebitCheck !== false;
+        const switchChanged = isSeriesRow && askWas !== askNow;
+        // Saving a row that would ask «è arrivato?» answers it (§ 5.4): the reader looked at it.
+        const todayIso = getItalyDateIso(now);
+        const answersCheck = !switchChanged && selectDebitChecks([expense], todayIso).length > 0;
         await updateExpense(
           expense.id,
-          updatesWithLink as ExpenseFormData,
+          (answersCheck
+            ? { ...updatesWithLink, debitCheck: 'edited', debitCheckOn: todayIso }
+            : updatesWithLink) as ExpenseFormData,
           category.name,
           subCategoryName
         );
+        if (switchChanged) await setSeriesDebitCheck(ownerId, expense, askNow);
 
         // Reconcile cash balances BEFORE confirming success — a failed transaction must not show
         // a success toast while balances are left inconsistent. One set of effects covers every
@@ -2330,6 +2430,7 @@ export function ExpenseDialog({ open, onClose, expense, onSuccess, returnFocusTo
     watchedIsDebtPayoff,
     watchedDebtAssetId,
     watchedExcludeFromBudget,
+    watchedAskDebitCheck,
     debtRepaymentHint,
     advancedOpen,
     setAdvancedOpen,

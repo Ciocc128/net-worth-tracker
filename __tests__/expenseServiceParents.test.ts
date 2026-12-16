@@ -125,3 +125,33 @@ describe('createExpenseSettledOnDate → parents', () => {
     expect(result.parents.map((row) => row.id)).toEqual(result.ids);
   });
 });
+
+describe('«Chiedimi se è arrivato» switched off on a new series (doc/promemoria-ricorrenze § 5.7)', () => {
+  beforeEach(() => {
+    minted = 0;
+    batchSets.length = 0;
+  });
+
+  it('writes debitCheckOff on every row of a recurring series, and nothing when it stays on', async () => {
+    const recurring = { isRecurring: true, recurringFrequency: 'monthly' as const, recurringDay: 10, recurringCount: 3 };
+    const off = await createExpenseSettledOnDate('owner', form({ ...recurring, debitCheckOff: true }), 'Casa', undefined, NOW);
+    expect(off.parents).toHaveLength(3);
+    expect(off.parents.every((row) => row.debitCheckOff === true)).toBe(true);
+
+    batchSets.length = 0;
+    const on = await createExpenseSettledOnDate('owner', form(recurring), 'Casa', undefined, NOW);
+    expect(on.parents.every((row) => !('debitCheckOff' in row))).toBe(true);
+  });
+
+  it('writes it on every instalment', async () => {
+    const result = await createExpenseSettledOnDate(
+      'owner',
+      form({ isInstallment: true, installmentMode: 'auto', installmentCount: 3, installmentTotalAmount: 90, debitCheckOff: true }),
+      'Casa',
+      undefined,
+      NOW,
+    );
+    expect(result.parents).toHaveLength(3);
+    expect(result.parents.every((row) => row.debitCheckOff === true)).toBe(true);
+  });
+});
