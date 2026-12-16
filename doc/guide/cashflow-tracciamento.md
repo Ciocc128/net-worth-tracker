@@ -230,7 +230,7 @@ di costo · Dividendi, the ceiling and the budgets are read here and edited in �
 (doc/guide/cashflow-budget.md).
 
 - **1440 with a month**: verdict; **Andamento del mese** 6 + **Spese e budget per categoria** (the mosaic) 6, the same
-  height (Andamento's chart grows to the row the mosaic sets); **Entrate, spese e risparmio** 8 + **Entrate per
+  height (Andamento's chart grows to the row the mosaic sets, up to 520px: beyond it the blank goes under the legend); **Entrate, spese e risparmio** 8 + **Entrate per
   categoria** 4; **Movimenti** 12 (feed and table alike; RU3's feed beside the categories is gone).
 - **1440 without a month** (year, «da inizio anno», a range; D-CF35): **Entrate, spese e risparmio** 8 + **Entrate per
   categoria** 4; the mosaic 12; Movimenti 12.
