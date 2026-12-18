@@ -181,8 +181,31 @@ export interface Payslip extends PayslipData {
   settlementYear?: number;
   createdAt: Date;
   updatedAt: Date;
-  // Reserved for the integrations of § 14, never written in v1:
-  // linkedExpenseId?: string; linkedPensionContributionIds?: string[];
+  /**
+   * DB3 (§ 21.6 C-R6): the Cashflow income row this payslip last wrote (`Expense.linkedPayslipId` points back). A pointer to a
+   * row that is gone (deleted by the account's co-owner, who cannot touch this private document) reads as no link.
+   */
+  linkedExpenseId?: string;
+  // Reserved for the integrations of § 14, never written yet: linkedPensionContributionIds?: string[];
+}
+
+/**
+ * DB3 (§ 21.6 C-R1, D-BP70): the employer's salary in Cashflow is the income row of this category (and sub-category, when
+ * written) in the payslip's month; a new row lands on `cashAssetId`. Absent = no link, nothing shows anywhere.
+ */
+export interface PayslipCashflowIncome {
+  categoryId: string;
+  subCategoryId?: string;
+  cashAssetId?: string;
+}
+
+export interface PayslipEmployer {
+  id: string;
+  name: string;
+  taxCode?: string;
+  templateId?: string;
+  monthlyPayments?: number; // D-BP26: 13 by default
+  cashflowIncome?: PayslipCashflowIncome;
 }
 
 /** One entry of `Payslip.offPayslip`. Amounts in euros, two decimals. */
@@ -276,7 +299,7 @@ export interface ExpectedLine {
 /** `payslipSettings/{uid}` (D-BP7): where the feature keeps what Impostazioni does not. */
 export interface PayslipSettings {
   userId: string;
-  employers: { id: string; name: string; taxCode?: string; templateId?: string; monthlyPayments?: number /* D-BP26: 13 by default */ }[];
+  employers: PayslipEmployer[];
   codeMappings: Record<string /* employerId */, Record<string /* code */, { category: PayslipCategoryId; oneOff?: boolean; invertSign?: true }>>;
   residenceByYear: Record<string /* 'YYYY' */, ResidenceYear>;
   taxOverrides?: Record<string /* 'YYYY' */, TaxYearOverrides>; // D-BP7: only what the user typed

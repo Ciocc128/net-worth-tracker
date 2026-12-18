@@ -18,7 +18,10 @@ import { draftOf, settingsPatch, type SettingsDraft } from '@/lib/payslips/setti
 import { DEFAULT_MONTHLY_PAYMENTS } from '@/lib/payslips/summary/history';
 import { resolveResidence } from '@/lib/payslips/tax/surtaxes';
 import { useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
-import type { ExpectedLine, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
+import { useExpenseCategories } from '@/lib/hooks/useExpenses';
+import { useAssets } from '@/lib/hooks/useAssets';
+import { useSettings } from '@/lib/hooks/useSettings';
+import type { ExpectedLine, PayslipCashflowIncome, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
 
 const PAYMENTS = [12, 13, 14] as const;
 
@@ -26,13 +29,18 @@ interface Props {
   open: boolean;
   onClose(): void;
   uid: string;
+  /** The account the payslips belong to: its income categories and cash accounts are what the salary links to (DB3). */
+  ownerId: string;
   settings: PayslipSettings | null | undefined;
   /** The employer of the last payslip: the one the dialog opens on. */
   employerId?: string;
   isDemo: boolean;
 }
 
-export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId, isDemo }: Props) {
+export function PayslipSettingsDialog({ open, onClose, uid, ownerId, settings, employerId, isDemo }: Props) {
+  const { data: categories = [] } = useExpenseCategories(ownerId);
+  const { data: assets = [] } = useAssets(ownerId);
+  const { data: portfolioSettings } = useSettings(ownerId);
   const update = useUpdatePayslipSettings(uid);
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(settings));
   const [picked, setPicked] = useState<string | undefined>(employerId);
@@ -52,6 +60,16 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
   const disabled = isDemo || update.isPending;
 
   const setPayments = (n: number) => setDraft((d) => ({ ...d, employers: d.employers.map((e) => (e.id === id ? { ...e, monthlyPayments: n } : e)) }));
+  // C-R1: the income categories, the labour ones first (`laborIncomeCategoryIds`), and the cash accounts.
+  const labor = new Set(portfolioSettings?.laborIncomeCategoryIds ?? []);
+  const incomeCategories = categories
+    .filter((c) => c.type === 'income')
+    .sort((a, b) => Number(labor.has(b.id)) - Number(labor.has(a.id)) || a.name.localeCompare(b.name, 'it'));
+  const cashAccounts = assets.filter((a) => a.type === 'cash' && a.assetClass === 'cash');
+  const cashflowIncome = employer?.cashflowIncome;
+  const linkedCategory = incomeCategories.find((c) => c.id === cashflowIncome?.categoryId);
+  const setCashflowIncome = (next: PayslipCashflowIncome | undefined) =>
+    setDraft((d) => ({ ...d, employers: d.employers.map((e) => (e.id === id ? { ...e, cashflowIncome: next } : e)) }));
   const setCategory = (code: string, category: PayslipCategoryId) => {
     if (!id) return;
     setDraft((d) => ({ ...d, codeMappings: { ...d.codeMappings, [id]: { ...(d.codeMappings[id] ?? {}), [code]: { ...(d.codeMappings[id]?.[code] ?? {}), category } } } }));
@@ -136,6 +154,75 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
             </>
           ) : (
             <p className="text-muted-foreground">Dopo il primo cedolino qui scegli le mensilità del contratto.</p>
+          )}
+        </section>
+
+        <section aria-label="Entrata in Cashflow" data-testid="payslip-cashflow-link">
+          <h4 className="mb-1 text-[13px] font-semibold">Entrata in Cashflow</h4>
+          {employer ? (
+            <>
+              <p className="mb-2 text-muted-foreground">
+                Quando salvi un cedolino, l’entrata del mese in questa categoria prende il netto a pagare e la data valuta. Senza una categoria, Cashflow resta com’è.
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <Label htmlFor="cashflow-income-category">Categoria</Label>
+                  <select
+                    id="cashflow-income-category"
+                    value={cashflowIncome?.categoryId ?? ''}
+                    disabled={disabled}
+                    onChange={(e) =>
+                      setCashflowIncome(e.target.value ? { categoryId: e.target.value, cashAssetId: cashflowIncome?.cashAssetId } : undefined)
+                    }
+                    className="mt-1 h-10 w-full rounded-md border border-input bg-background px-2 text-[13.5px]"
+                  >
+                    <option value="">Non collegare</option>
+                    {incomeCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="cashflow-income-subcategory">Sottocategoria</Label>
+                  <select
+                    id="cashflow-income-subcategory"
+                    value={cashflowIncome?.subCategoryId ?? ''}
+                    disabled={disabled || !linkedCategory || linkedCategory.subCategories.length === 0}
+                    onChange={(e) => cashflowIncome && setCashflowIncome({ ...cashflowIncome, subCategoryId: e.target.value || undefined })}
+                    className="mt-1 h-10 w-full rounded-md border border-input bg-background px-2 text-[13.5px]"
+                  >
+                    <option value="">Tutte</option>
+                    {(linkedCategory?.subCategories ?? []).map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="cashflow-income-account">Conto di un’entrata nuova</Label>
+                  <select
+                    id="cashflow-income-account"
+                    value={cashflowIncome?.cashAssetId ?? ''}
+                    disabled={disabled || !cashflowIncome}
+                    onChange={(e) => cashflowIncome && setCashflowIncome({ ...cashflowIncome, cashAssetId: e.target.value || undefined })}
+                    className="mt-1 h-10 w-full rounded-md border border-input bg-background px-2 text-[13.5px]"
+                  >
+                    <option value="">Nessun conto</option>
+                    {cashAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <p className="mt-1 text-[12px] text-muted-foreground">Un’entrata che c’è già tiene il suo conto. Si aggiorna solo il mese del cedolino.</p>
+            </>
+          ) : (
+            <p className="text-muted-foreground">Dopo il primo cedolino qui colleghi lo stipendio a una categoria di Cashflow.</p>
           )}
         </section>
 

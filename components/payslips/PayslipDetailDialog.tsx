@@ -30,6 +30,9 @@ import { carriesPriorSettlement, proposeSettlementYear } from '@/lib/payslips/ta
 import { hasEquityPlan, offPayslipCents } from '@/lib/payslips/summary/equityPlan';
 import { buildPlanCost } from '@/lib/payslips/summary/planCost';
 import type { OffPayslipEntry } from '@/types/payslip';
+import { useApplyPayslipIncome, usePayslipIncomePlan } from '@/lib/hooks/usePayslipIncome';
+import type { PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { PayslipCashflowBox, rowToWrite } from './PayslipCashflowBox';
 
 interface PayslipDetailDialogProps {
   open: boolean;
@@ -77,6 +80,17 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   );
   // § 20.4 R1: the year of the row C, shown when it is proposed or already confirmed.
   const settlementProposal = useMemo(() => (base ? proposeSettlementYear(base, saved) : null), [base, saved]);
+  // DB3 (§ 21.6 C-R4): the income row of the month, read from the account the payslip belongs to.
+  const incomeSource = useMemo<PayslipIncomeSource | null>(
+    () =>
+      base
+        ? { id: base.id, employerId: base.employerId, period: base.period, sequence: base.sequence, valueDate: base.valueDate, linkedExpenseId: base.linkedExpenseId, totals: base.totals }
+        : null,
+    [base],
+  );
+  const income = usePayslipIncomePlan(base?.accountId, settings, incomeSource);
+  const [incomeChosen, setIncomeChosen] = useState<string | null>(null);
+  const incomeMutation = useApplyPayslipIncome(uid);
   const checks = useMemo(() => (edited ? recomputeChecks(edited, previous, edited.parser === 'manual') : (base?.checks ?? [])), [edited, previous, base]);
 
   if (!base) return null;
@@ -200,6 +214,25 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
     });
   };
 
+  const applyIncome = async () => {
+    if (!incomeSource?.id || !income.link) return;
+    setError(null);
+    await guarded(async () => {
+      await incomeMutation.mutateAsync({
+        ownerId: base.accountId,
+        payslip: { ...incomeSource, id: base.id },
+        link: income.link!,
+        row: rowToWrite(income, incomeChosen),
+        categoryName: income.categoryName,
+        subCategoryName: income.subCategoryName,
+      });
+      toast.success('Entrata aggiornata in Cashflow');
+    }, (e) => {
+      console.error('Error writing the payslip income:', e);
+      setError(`L’entrata in Cashflow non è stata aggiornata. ${describeWriteError(e)}`);
+    });
+  };
+
   const remove = async () => {
     await guarded(async () => {
       await deleteMutation.mutateAsync(base.id);
@@ -283,6 +316,18 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
           onChange={saveSettlementYear}
           disabled={isDemo || settlementMutation.isPending}
           note={!carriesPriorSettlement(base) ? `Ora conta nel ${base.period.slice(0, 4)}: ti propongo il ${Number(base.period.slice(0, 4)) - 1}.` : undefined}
+        />
+      )}
+      {!editing && !reprocess && incomeSource && (
+        <PayslipCashflowBox
+          mode="detail"
+          plan={income}
+          source={incomeSource}
+          chosenId={incomeChosen}
+          onChoose={setIncomeChosen}
+          onApply={() => void applyIncome()}
+          busy={incomeMutation.isPending}
+          disabled={isDemo}
         />
       )}
       {reprocess ? (

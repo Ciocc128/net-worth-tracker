@@ -113,3 +113,41 @@ export function editBalanceEffects(before: SettlementRow, after: SettlementRow &
   const applied = pending ? [] : balanceEffectsOf(after);
   return { effects: netBalanceEffects([...reverseBalanceEffects(appliedBalanceEffectsOf(before)), ...applied]), pending };
 }
+
+/** An edit as a form states it: the amount unsigned, the type deciding the sign (see `signedAmountOf`). */
+export interface RowEdit {
+  type: Expense['type'];
+  amount: number;
+  date: Date;
+  linkedCashAssetId?: string;
+  transferCashAssetId?: string;
+  debtAssetId?: string;
+}
+
+/** The stored sign of an amount: income and transfers positive, every other row negative (types/expenses.ts). */
+export function signedAmountOf(type: Expense['type'], amount: number): number {
+  const magnitude = Math.abs(amount);
+  return type === 'income' || type === 'transfer' ? magnitude : -magnitude;
+}
+
+/**
+ * The balance side of editing ONE row, shared by the expense dialog and the payslip's income (doc/buste-paga/README.md
+ * § 21.6 C-R5): the edit signed as the service stores it, the destination kept only on a transfer, then `editBalanceEffects`
+ * — what the old row applied given back, the new one applied unless its date is still to come.
+ */
+export function editedRowSettlement(before: SettlementRow, edit: RowEdit, now: Date): { effects: BalanceEffect[]; pending: boolean; amount: number } {
+  const amount = signedAmountOf(edit.type, edit.amount);
+  const settlement = editBalanceEffects(
+    before,
+    {
+      type: edit.type,
+      amount,
+      date: edit.date,
+      linkedCashAssetId: edit.linkedCashAssetId,
+      transferCashAssetId: edit.type === 'transfer' ? edit.transferCashAssetId : undefined,
+      debtAssetId: edit.debtAssetId,
+    },
+    now,
+  );
+  return { ...settlement, amount };
+}
