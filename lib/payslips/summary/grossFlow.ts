@@ -14,13 +14,13 @@
  * directly are split out of one residual, so nothing can drift:
  *   gross = (collected − refund + plan taxes) + IRPEF + surtaxes + INPS + health fund (yours) + other deductions.
  *
- * «Con dicembre (stima)» adds December from the engine (§ 9.5): salary and the thirteenth, INPS on both, the funds of the
- * last month, the IRPEF of December with the settlement (`estimate.december`) and the surtax installments of the last payslip.
+ * «Con dicembre (stima)» adds December from the engine (§ 9.5, § 21.5 R7): salary and the thirteenth, INPS on both, the funds of
+ * the last month and the health fund on the thirteenth, the IRPEF of December with the settlement (`estimate.december`), the surtax
+ * installments of the last payslip and the expected lines with an amount (R8): the estimate's `decemberParts`.
  * The employer's pension contribution and the TFR grow on the thirteenth too (R4): each is the rate observed on the last
  * payslip (`pensionFund.employer / pensionFund.taxable`, `tfr.month / tfr.taxable`) × (salary + thirteenth); a payslip
  * without the base keeps the last month's figure. Health fund and meal vouchers are the last month's; no policy premium.
- * The net of December is the RESIDUAL of those, in cents, so the sum holds; it differs from `estimate.decemberNet` by at most
- * a cent of rounding. December has no plan.
+ * The net of December is `estimate.decemberNet` to the cent. December has no plan.
  */
 import type { Payslip } from '@/types/payslip';
 import { lineAmount, toCents } from '../italianNumber';
@@ -201,39 +201,36 @@ const ZERO: Cents = {
 
 const add = (a: Cents, b: Cents): Cents => Object.fromEntries((Object.keys(a) as (keyof Cents)[]).map((k) => [k, a[k] + b[k]])) as Cents;
 
-/** December as the engine sees it, in cents. */
-export function estimatedDecemberFlow(last: Payslip, estimate: SettlementEstimate, inpsRate: number, monthlySalary: number): Cents {
-  const gross = toCents(monthlySalary + estimate.thirteenthGross);
-  const inps = Math.round(gross * inpsRate);
-  const funds = toCents(last.totals.fundsAndHealth ?? 0);
-  const healthYours = Math.min(Math.max(0, funds), Math.max(0, toCents(last.healthFund?.employee ?? 0)));
-  const s = last.surtaxes.M;
-  const surtaxes = toCents(
-    s ? (s.regionalPrev ?? 0) + (s.regionalCurr ?? 0) + (s.municipalPrev ?? 0) + (s.municipalCurr ?? 0) + (s.municipalAdvance ?? 0) : 0,
-  );
-  const irpef = toCents(estimate.december);
-  const salaryNet = gross - inps - funds - irpef - surtaxes;
+/**
+ * December as the engine sees it, in cents: the estimate's own parts (`decemberParts`), so the net here IS `estimate.decemberNet`.
+ * An expected earning (R8) joins the gross, an expected deduction the other deductions.
+ */
+export function estimatedDecemberFlow(last: Payslip, estimate: SettlementEstimate): Cents {
+  const d = estimate.decemberParts;
+  const earning = Math.max(0, d.expected);
+  const deduction = Math.max(0, -d.expected);
+  const gross = d.gross + earning;
+  const healthYours = Math.min(Math.max(0, d.funds), Math.max(0, toCents(last.healthFund?.employee ?? 0)) + d.thirteenthHealth);
+  const salaryNet = gross - d.inps - d.funds - deduction - d.irpef - d.surtaxes;
   return {
     ...ZERO,
     gross,
     salaryNet,
-    irpef,
-    surtaxes,
-    inps,
+    irpef: d.irpef,
+    surtaxes: d.surtaxes,
+    inps: d.inps,
     healthYours,
-    otherDeductions: funds - healthYours,
+    otherDeductions: d.funds - healthYours + deduction,
     mealVouchers: mealVouchersCents(last),
-    pensionEmployer: onDecemberBase(last.pensionFund?.employer, last.pensionFund?.taxable, gross),
+    pensionEmployer: onDecemberBase(last.pensionFund?.employer, last.pensionFund?.taxable, d.gross),
     healthEmployer: employerHealthCents(last),
-    tfr: onDecemberBase(last.tfr?.month, last.tfr?.taxable, gross),
+    tfr: onDecemberBase(last.tfr?.month, last.tfr?.taxable, d.gross),
   };
 }
 
 export interface December {
   last: Payslip;
   estimate: SettlementEstimate;
-  inpsRate: number;
-  monthlySalary: number;
 }
 
 const ORDER: FlowBranchId[] = [
@@ -259,7 +256,7 @@ export function buildGrossFlow(payslips: readonly Payslip[], year: number, decem
   let total = inYear.reduce((acc, p) => add(acc, flowOfPayslip(p)), ZERO);
   const months = new Set(inYear.map((p) => p.period)).size;
   if (december) {
-    total = add(total, estimatedDecemberFlow(december.last, december.estimate, december.inpsRate, december.monthlySalary));
+    total = add(total, estimatedDecemberFlow(december.last, december.estimate));
   }
   const sourceCents: Record<FlowSourceId, number> = { salary: 0, plan: 0, refund: 0, benefits: 0 };
   for (const id of ORDER) sourceCents[BRANCHES[id].source] += total[id];

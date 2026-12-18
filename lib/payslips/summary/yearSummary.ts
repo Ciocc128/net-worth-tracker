@@ -67,7 +67,8 @@ export function buildYearSummary(payslips: readonly Payslip[], year: number): Ye
 
   const settlementSlips = [...decembers, ...later].filter((p) => C(p) !== 0);
   const settlement = settlementSlips.reduce((s, p) => s + C(p), 0);
-  const withheld = inYear.reduce((s, p) => s + explodePayslip(p).netTax, 0);
+  // The Esploso's IRPEF holds the row C (§ 21.5 R13): here the year's ordinary withholding is without it (the settlement is apart).
+  const withheld = inYear.reduce((s, p) => s + explodePayslip(p).netTax - C(p), 0);
   const further = inYear.reduce((s, p) => s + furtherCents(p), 0);
   const sumM = (key: 'regionalPrev' | 'municipalPrev' | 'municipalAdvance') => inYear.reduce((s, p) => s + toCents(p.surtaxes.M?.[key] ?? 0), 0);
 

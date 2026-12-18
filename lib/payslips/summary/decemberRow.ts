@@ -2,7 +2,7 @@
  * The Esploso's «Dicembre (stima)» row and «Totale anno» (doc/buste-paga/README.md § 11.3 RF-20, D-BP38): December as the
  * engine sees it (`estimatedDecemberFlow`, the same figures as «Con dicembre (stima)» of Dove va il lordo), laid out in the
  * Esploso's columns, and the year's total with it. The row adds up like the others (Lordo − INPS − Cassa e altre − IRPEF −
- * Addizionali = Incassato); the net is the residual of the flow, so it can differ from `estimate.decemberNet` by a cent.
+ * Addizionali = Incassato); the net is `estimate.decemberNet` to the cent.
  * The IRPEF lorda and the deductions of December are not estimated separately: they stay out (`null`) and the totals of
  * those two columns with December are not given either, rather than a sum with a hole in it.
  */
@@ -21,7 +21,7 @@ export interface DecemberView {
 }
 
 export function buildDecemberView(totals: ExplodedTotals, december: December): DecemberView {
-  const f = estimatedDecemberFlow(december.last, december.estimate, december.inpsRate, december.monthlySalary);
+  const f = estimatedDecemberFlow(december.last, december.estimate);
   const euros = (c: number) => c / 100;
   const row: DecemberTotals = {
     gross: euros(f.gross),

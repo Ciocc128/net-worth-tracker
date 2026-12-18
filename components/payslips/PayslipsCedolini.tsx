@@ -75,7 +75,7 @@ export function PayslipsCedolini() {
     if (fiscal.status !== 'ok' || !fiscal.estimate || year === undefined) return undefined;
     const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`)).sort((a, b) => a.period.localeCompare(b.period) || a.sequence - b.sequence);
     const last = inYear[inYear.length - 1];
-    return last ? { last, estimate: fiscal.estimate, inpsRate: fiscal.projection.inpsRate, monthlySalary: fiscal.projection.monthlySalary } : undefined;
+    return last ? { last, estimate: fiscal.estimate } : undefined;
   }, [fiscal, payslips, year]);
   const decemberView = useMemo(() => (december ? buildDecemberView(totals, december) : undefined), [december, totals]);
   const flow = useMemo(() => (year === undefined ? null : buildGrossFlow(payslips, year, flowMode === 'withDecember' ? december : undefined)), [payslips, year, flowMode, december]);

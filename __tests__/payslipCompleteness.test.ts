@@ -102,12 +102,12 @@ describe('Esploso: the state of the checks and December (D-BP38)', () => {
   const all = slips();
   const model = buildFiscalYear(all, 2026, settings());
   if (model.status !== 'ok' || !model.estimate) throw new Error('expected an estimate');
-  const december: December = { last: all[all.length - 1], estimate: model.estimate, inpsRate: model.projection.inpsRate, monthlySalary: model.projection.monthlySalary };
+  const december: December = { last: all[all.length - 1], estimate: model.estimate };
   const { totals } = buildExplodedYear(all, 2026);
   const view = buildDecemberView(totals, december);
 
-  it('December’s gross is the salary plus the thirteenth: 2.500,00 + 2.500,00 × 10/12 = 4.583,33', () => {
-    expect(view.row.gross).toBeCloseTo(4583.33, 2);
+  it('December’s gross is the salary plus the thirteenth: 2.500,00 + (2.440,00 + 50,00) × 10/12 = 4.575,00 (§ 21.5 R3)', () => {
+    expect(view.row.gross).toBeCloseTo(4575, 2);
   });
 
   it('the row adds up like the others: Lordo − INPS − Cassa e altre − IRPEF − Addizionali = Incassato, to the cent', () => {
@@ -116,13 +116,13 @@ describe('Esploso: the state of the checks and December (D-BP38)', () => {
     expect(left).toBe(toCents(r.collected!));
   });
 
-  it('the collected net is the engine’s December net within a cent', () => {
-    expect(Math.abs(view.row.collected! - model.estimate!.decemberNet)).toBeLessThanOrEqual(0.011);
+  it('the collected net is the engine’s December net to the cent (§ 21.5 R7: one figure)', () => {
+    expect(toCents(view.row.collected!)).toBe(toCents(model.estimate!.decemberNet));
   });
 
-  it('the year total is the nine months plus December: gross 22.500,00 + 4.583,33 = 27.083,33', () => {
+  it('the year total is the nine months plus December: gross 22.500,00 + 4.575,00 = 27.075,00', () => {
     expect(totals.gross).toBe(22500);
-    expect(view.yearTotals.gross).toBeCloseTo(27083.33, 2);
+    expect(view.yearTotals.gross).toBeCloseTo(27075, 2);
     expect(toCents(view.yearTotals.collected!)).toBe(toCents(totals.collected) + toCents(view.row.collected!));
   });
 

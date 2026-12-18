@@ -131,30 +131,31 @@ describe('buildGrossFlow — «Dove va il lordo» (D-BP22)', () => {
     const model = buildFiscalYear(all, 2026, settings(true));
     if (model.status !== 'ok' || !model.estimate) throw new Error('expected an estimate');
     const last = all[all.length - 1];
-    const december: December = { last, estimate: model.estimate, inpsRate: model.projection.inpsRate, monthlySalary: model.projection.monthlySalary };
+    const december: December = { last, estimate: model.estimate };
     const withDec = buildGrossFlow(all, 2026, december);
     expect(withDec.withDecember).toBe(true);
     // The sum identity does not depend on the engine: net is the residual of the other branches.
     const sum = payslipBranches(withDec).reduce((s, b) => s + toCents(b.amount), 0);
     expect(sum).toBe(toCents(withDec.gross));
-    // December adds salary 2.500,00 + the thirteenth 2.500,00 × 10/12 = 2.083,33 to the gross.
-    expect(withDec.gross).toBeCloseTo(22500 + 2500 + 2083.33, 2);
-    // Net of December from the branches = the whole-year net minus the nine months' = engine's decemberNet.
+    // December adds salary 2.500,00 + the thirteenth on the header's components without the tram (§ 21.5 R3):
+    // (2.440,00 + 50,00) × 10/12 = 2.075,00.
+    expect(withDec.gross).toBeCloseTo(22500 + 2500 + 2075, 2);
+    // Net of December from the branches = the whole-year net minus the nine months' = engine's decemberNet, to the cent (R7).
     const decemberNet = withDec.salaryNet - 16333.51;
-    expect(decemberNet).toBeCloseTo(model.estimate.decemberNet, 1);
+    expect(toCents(decemberNet)).toBe(toCents(model.estimate.decemberNet));
   });
 
   it('with the estimated December the fund and the TFR grow on the thirteenth at the rates of the last payslip (R4)', () => {
     const all = slips();
     const model = buildFiscalYear(all, 2026, settings(true));
     if (model.status !== 'ok' || !model.estimate) throw new Error('expected an estimate');
-    const december: December = { last: all[all.length - 1], estimate: model.estimate, inpsRate: model.projection.inpsRate, monthlySalary: model.projection.monthlySalary };
+    const december: December = { last: all[all.length - 1], estimate: model.estimate };
     const withDec = buildGrossFlow(all, 2026, december);
     const by = (id: string) => withDec.branches.find((b) => b.id === id)!.amount;
-    // December's base = 2.500,00 + 2.083,33 = 4.583,33. Fund: 125,00 / 2.500,00 = 5% → 229,17 (229,1665).
-    expect(by('pensionEmployer')).toBeCloseTo(1000 + 229.17, 2);
-    // TFR: 185,19 / 2.500,00 × 4.583,33 = 339,514… → 339,51.
-    expect(by('tfr')).toBeCloseTo(1666.71 + 339.51, 2);
+    // December's base = 2.500,00 + 2.075,00 = 4.575,00. Fund: 125,00 / 2.500,00 = 5% → 228,75.
+    expect(by('pensionEmployer')).toBeCloseTo(1000 + 228.75, 2);
+    // TFR: 185,19 / 2.500,00 × 4.575,00 = 338,897… → 338,90.
+    expect(by('tfr')).toBeCloseTo(1666.71 + 338.9, 2);
     // Health fund and meal vouchers: the last month's, 75,00 and 145,00.
     expect(by('healthEmployer')).toBeCloseTo(675 + 75, 2);
     expect(by('mealVouchers')).toBeCloseTo(1305 + 145, 2);
@@ -183,28 +184,33 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
   if (model.status !== 'ok') throw new Error('expected ok');
 
   it('projects the income and the December settlement of the engine on the same data', () => {
-    // R = progressive 25.197,25 + 1 remaining month × ordinary 2.245,25 + net thirteenth 1.891,88 (E4's way) = 29.334,38.
-    expect(model.projection.R).toBeCloseTo(29334.375, 2);
-    // A refund of 1.385,32 (BP4's result on these scenarios).
-    expect(model.estimate!.december).toBeCloseTo(-1385.32, 2);
+    // Net thirteenth (§ 21.5 R3, R7): base 2.440,00 + 50,00 (the tram's 10,00 is not pay) × 10/12 = 2.075,00; × (1 − 0,0919)
+    // = 1.884,3075 (no payslip prints the health fund's percent: rate 0).
+    // R = progressive 25.197,25 + 1 remaining month × ordinary 2.245,25 + 1.884,3075 = 29.326,8075 (before DB2: 29.334,375).
+    expect(model.projection.R).toBeCloseTo(29326.8075, 4);
+    // A refund of 1.398,79 = due 4.469,95 − borne 5.868,74 (k = November, 30 days: december = due − borne, E5).
+    //   due: gross 6.440 + 1.326,8075 × 33% = 6.877,85; art. 13: trunc4(20.673,1925 / 22.000) = 0,9396 × 1.910 = 1.794,636
+    //   × 306/365 = 1.504,544 + 65 whole (R6) = 1.569,54; further 838,36 → 6.877,85 − 1.569,54 − 838,36 = 4.469,95.
+    expect(model.estimate!.december).toBeCloseTo(-1398.79, 2);
   });
 
   it('the four rows of the table add up to the saldo of December to the cent (D-BP31)', () => {
-    // R = 29.334,38, T = 5.000,00 (the plan), 306 days. netTaxDue(R) = 6.880,34 − 1.558,56 − 838,36 = 4.483,42;
-    // netTaxDue(R − T = 24.334,38) = 5.596,91 − 1.882,50 − 838,36 = 2.876,05
-    //   (5.596,91 = 24.334,375 × 23%; art. 13 = (1.910 + 1.190 × trunc4(3.665,625 / 13.000 = 0,2819)) × 306/365 = 1.882,50).
+    // R = 29.326,8075, T = 5.000,00 (the plan), 306 days. netTaxDue(R) = 6.877,85 − 1.569,54 − 838,36 = 4.469,95;
+    // netTaxDue(R − T = 24.326,8075) = 5.595,17 − 1.883,09 − 838,36 = 2.873,72
+    //   (5.595,17 = 24.326,8075 × 23%; art. 13 = (1.910 + 1.190 × trunc4(3.673,1925 / 13.000 = 0,2825)) × 306/365 = 1.883,09).
     // 1. Piano azionario (D-PA4): the extra IRPEF by brackets against the tax withheld on the plan, not the full cost:
-    //    24.334,375 → 29.334,375: 3.665,62 × 23% = 843,09 + 1.334,38 × 33% = 440,34 → 1.283,43; 1.283,43 − 2.500,00 = −1.216,57
-    //    (the full cost 1.607,37 also has 323,94 of art. 13 lost with the plan: 1.882,50 − 1.558,56; it is in no row, the plan's block says it).
-    // 2. Detrazioni recuperate: the received ones against those due on R WITH the plan: −975,60 (BP4, E-criteria).
-    // 3. IRPEF di dicembre e tredicesima: 435,11 (incomplete year and brackets, BP4) + 371,74 (December's ordinary) = 806,85.
-    // 4. Residual 0,00. Sum: −1.216,57 − 975,60 + 806,85 = −1.385,32 = the saldo (before PA1: −892,63 − 1.299,54 + 806,85, same total).
+    //    6.877,85 − 5.595,17 = 1.282,68; 1.282,68 − 2.500,00 = −1.217,32.
+    // 2. Detrazioni recuperate: the received ones (art. 13 so far + further paid + December's per day, 1.421,32 as before DB2)
+    //    against those due on R WITH the plan, 1.569,54 + 838,36 = 2.407,90: −986,58.
+    // 3. IRPEF di dicembre e tredicesima: 433,37 (5.595,17 − the gross tax so far and November's, BP4's 435,11 less the 1,74 of a
+    //    lower R) + 371,74 (December's ordinary) = 805,11.
+    // 4. Residual 0,00. Sum: −1.217,32 − 986,58 + 805,11 = −1.398,79 = the saldo.
     const byId = Object.fromEntries(model.causes.map((c) => [c.id, c.engine]));
     // D-BU18: the rounding row prints 0,00 here, so it does not show.
     expect(model.causes.map((c) => c.id)).toEqual(['equityPlan', 'deductions', 'decemberAndThirteenth']);
-    expect(byId.equityPlan).toBe(-1216.57);
-    expect(byId.deductions).toBe(-975.6);
-    expect(byId.decemberAndThirteenth).toBe(806.85);
+    expect(byId.equityPlan).toBe(-1217.32);
+    expect(byId.deductions).toBe(-986.58);
+    expect(byId.decemberAndThirteenth).toBe(805.11);
     expect(byId.residual).toBeUndefined();
     const sum = model.causes.reduce((s, c) => s + toCents(c.engine), 0);
     expect(sum).toBe(toCents(model.estimate!.december));
@@ -212,20 +218,20 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
 
   it('the signs read from the person’s side: a refund and what lowers the tax are «a tuo favore»', () => {
     const plan = model.causes.find((c) => c.id === 'equityPlan')!;
-    expect(plan.favour).toBe(1216.57);
-    expect(formatFavour(plan.favour).replace('.', '').replace(/\u00a0/g, ' ')).toBe('+1216,57 €'); // the thousands dot depends on the ICU build
-    expect(plan.hint).toBe(`trattenuti ${eur(2500)} sul piano, l’IRPEF in più è ${eur(1283.43)}`);
+    expect(plan.favour).toBe(1217.32);
+    expect(formatFavour(plan.favour).replace('.', '').replace(/\u00a0/g, ' ')).toBe('+1217,32 €'); // the thousands dot depends on the ICU build
+    expect(plan.hint).toBe(`trattenuti ${eur(2500)} sul piano, l’IRPEF in più è ${eur(1282.68)}`);
     expect(formatFavour(-911.6)).toBe('−911,60 €');
     const december = model.causes.find((c) => c.id === 'decemberAndThirteenth')!;
-    expect(december.favour).toBe(-806.85); // to pay: negative, never red
+    expect(december.favour).toBe(-805.11); // to pay: negative, never red
   });
 
   it('the verdict says refund or withholding and names the heaviest cause that goes the same way', () => {
-    expect(mainCause(model.causes)?.id).toBe('equityPlan'); // |−1.216,57| is the largest of the three (PA-K5; the deductions are |−975,60|)
+    expect(mainCause(model.causes)?.id).toBe('equityPlan'); // |−1.217,32| is the largest of the three (PA-K5; the deductions are |−986,58|)
     const v = buildFiscalVerdict(model);
-    // DF2: whole euros with their thousands dot (1.385, rounded to 5).
-    expect(v.headline.replace(/\u00a0/g, ' ')).toBe('A dicembre il conguaglio ti rimborserà circa 1.385 €.');
-    // PA1 (K7): the heaviest is now the plan's row (1.216,57 against the deductions' 975,60), whose sentence has no AF1 gap clause.
+    // DF2: whole euros with their thousands dot (1.398,79 rounded to 5: 1.400).
+    expect(v.headline.replace(/\u00a0/g, ' ')).toBe('A dicembre il conguaglio ti rimborserà circa 1.400 €.');
+    // PA1 (K7): the heaviest is the plan's row (1.217,32 against the deductions' 986,58), whose sentence has no AF1 gap clause.
     expect(v.sentence.map((s) => s.text).join('').replace(/\u00a0/g, ' ')).toBe(
       'Soprattutto per il piano azionario. Stima sui cedolini fino a novembre 2026.',
     );
@@ -242,12 +248,13 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     expect(model.implied.every((p) => p.projected !== null)).toBe(true);
   });
 
-  it('the surtaxes use the residence: 1,50% and 0,80% of 29.334,38 (E7’s way)', () => {
+  it('the surtaxes use the residence: 1,50% and 0,80% of 29.326,81 (E7’s way)', () => {
     if (model.surtaxes.status !== 'ok') throw new Error('expected surtaxes');
-    // regional 29.334,375 × 1,5% = 440,02; municipal × 0,8% = 234,68; the advance of the year after 234,68 × 30% = 70,40.
-    expect(model.surtaxes.regional).toBe(440.02);
-    expect(model.surtaxes.municipal).toBe(234.68);
-    expect(model.surtaxes.nextAdvance).toBe(70.4);
+    // regional 29.326,8075 × 1,5% = 439,902 → 439,90; municipal × 0,8% = 234,6145 → 234,61; the advance of the year after
+    // 234,61 × 30% = 70,383 → 70,38.
+    expect(model.surtaxes.regional).toBe(439.9);
+    expect(model.surtaxes.municipal).toBe(234.61);
+    expect(model.surtaxes.nextAdvance).toBe(70.38);
   });
 
   it('without a residence there is no estimate of the surtaxes', () => {
@@ -261,18 +268,19 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     expect(strip.map((c) => c.label)).toEqual(['Saldo di dicembre · stima', 'Netto di dicembre · stima', 'Reddito proiettato · stima', 'Su 100 € in più · stima']);
     expect(strip.map((c) => c.opens)).toEqual(['bustepaga-conguaglio', 'bustepaga-conguaglio-netto', 'bustepaga-reddito', 'bustepaga-marginale']);
     expect(validateStrip(strip, ['bustepaga-conguaglio', 'bustepaga-conguaglio-netto', 'bustepaga-reddito', 'bustepaga-marginale'])).toEqual([]);
-    // Saldo −1.385,32 withheld = +1.385,32 in the person's favour; R = 29.334,38. A cell wider than nine characters drops its
+    // Saldo −1.398,79 withheld = +1.398,79 in the person's favour; R = 29.326,81. A cell wider than nine characters drops its
     // cents (the shared strip's rule since 2026-11-25: the tile keeps them); the dot of the thousands depends on the ICU build.
+    // December's net: 4.575,00 − INPS 420,44 − funds 25,00 + 1.398,79 − surtaxes 55,00 = 5.473,35.
     const text = (c: (typeof strip)[number]) => formatStripFigure(c)!.text.replace(/\./g, '').replace(/\u00a0/g, ' ');
-    expect(strip.map(text)).toEqual(['+1385 €', expect.stringMatching(/^5467(,45)? €$/), '29334 €', '50,87 €']);
+    expect(strip.map(text)).toEqual(['+1399 €', expect.stringMatching(/^5473(,35)? €$/), '29327 €', '50,88 €']);
     expect(strip[3].value).toBe(model.kept.kept);
   });
 
-  it('AF2: the account is two sentences with the figures, 4.483,42 − 5.868,74 = +1.385,32 in favour', () => {
+  it('AF2: the account is two sentences with the figures, 4.469,95 − 5.868,74 = +1.398,79 in favour', () => {
     const s = describeSettlementAccount(model)!;
     // eur() groups four digits or not depending on the ICU build, so the amounts are written through it.
-    expect(s.account).toBe(`Il conto: IRPEF dovuta sull’anno ${eur(4483.42)} − già trattenuta ${eur(5868.74)} = +${eur(1385.32)} a tuo favore.`);
-    expect(s.december).toBe(`A dicembre ti arriveranno circa ${eur(5467.45)}: stipendio e tredicesima, meno le trattenute, più il saldo.`);
+    expect(s.account).toBe(`Il conto: IRPEF dovuta sull’anno ${eur(4469.95)} − già trattenuta ${eur(5868.74)} = +${eur(1398.79)} a tuo favore.`);
+    expect(s.december).toBe(`A dicembre ti arriveranno circa ${eur(5473.35)}: stipendio e tredicesima, meno le trattenute, più il saldo.`);
   });
 
   it('AF4: what goes away of 100 € is the sum of the rows, and what stays is the rest', () => {
@@ -353,12 +361,12 @@ describe('buildRates (D-BP25), buildBenefits, buildOvertime', () => {
     const model = buildFiscalYear(all, 2026, settings(true));
     const rates = buildRates(all, 2026, model)!;
     if (model.status !== 'ok') throw new Error('ok');
-    // D-BP35: gross of the year = 9 × 2.500,00 + December (2.500,00 + 2.083,33) + the plan's taxable 5.000,00 = 32.083,33.
-    expect(rates.grossYear).toBeCloseTo(32083.33, 2);
+    // D-BP35: gross of the year = 9 × 2.500,00 + December (2.500,00 + 2.075,00) + the plan's taxable 5.000,00 = 32.075,00.
+    expect(rates.grossYear).toBeCloseTo(32075, 2);
     expect(rates.planTaxable).toBe(5000);
-    // INPS = 2.067,75 + 4.583,33 × 9,19% (421,21) = 2.488,96; IRPEF due on R (the plan inside), 4.483,42; surtaxes of the
-    // engine 440,02 + 234,68. Average = (2.488,96 + 4.483,42 + 440,02 + 234,68) / 32.083,33 = 7.647,08 / 32.083,33 = 23,835%.
-    expect(rates.average).toBeCloseTo(23.835, 2);
+    // INPS = 2.067,75 + 4.575,00 × 9,19% (420,44) = 2.488,19; IRPEF due on R (the plan inside), 4.469,95; surtaxes of the
+    // engine 439,90 + 234,61. Average = (2.488,19 + 4.469,95 + 439,90 + 234,61) / 32.075,00 = 7.632,65 / 32.075,00 = 23,796%.
+    expect(rates.average).toBeCloseTo(23.796, 2);
     expect(rates.marginal).toBeCloseTo(100 - model.kept.kept, 6);
     // «Netto su lordo dello stipendio» (D-BP28 with D-BP29): collected 13.833,51 + the plan's tax of July 2.500,00 taken
     // back = 16.333,51, over the retribuzione 9 × 2.500,00 = 22.500,00 → 72,593%.
@@ -396,18 +404,18 @@ describe('buildRates (D-BP25), buildBenefits, buildOvertime', () => {
     expect(b.totalCompensation).toBe(23980.22);
   });
 
-  it('with the estimated December: + fund 229,17 + health 75,00 + vouchers 145,00 + TFR 339,51, and December\'s net', () => {
+  it('with the estimated December: + fund 228,75 + health 75,00 + vouchers 145,00 + TFR 338,90, and December\'s net', () => {
     const all = slips();
     const model = buildFiscalYear(all, 2026, settings(true));
     if (model.status !== 'ok' || !model.estimate) throw new Error('expected an estimate');
-    const december: December = { last: all[all.length - 1], estimate: model.estimate, inpsRate: model.projection.inpsRate, monthlySalary: model.projection.monthlySalary };
+    const december: December = { last: all[all.length - 1], estimate: model.estimate };
     const b = buildBenefits(all, 2026, december)!;
-    // 7.646,71 + 229,17 + 75,00 + 145,00 + 339,51 = 8.435,39.
-    expect(b.withDecember!.total).toBe(8435.39);
+    // 7.646,71 + 228,75 + 75,00 + 145,00 + 338,90 = 8.434,36.
+    expect(b.withDecember!.total).toBe(8434.36);
     // The total compensation is the Sankey's salary net with December + the benefits with December.
     const flow = buildGrossFlow(all, 2026, december);
     const salaryNet = flow.salaryNet;
-    expect(b.withDecember!.totalCompensation).toBeCloseTo(salaryNet + 8435.39, 2);
+    expect(b.withDecember!.totalCompensation).toBeCloseTo(salaryNet + 8434.36, 2);
     // The year-to-date figures do not move.
     expect(b.total).toBe(7646.71);
   });
@@ -452,20 +460,20 @@ describe('buildRalByYear (D-BP26, D-BP27)', () => {
 
 
 describe('buildPlanCost — what the plan really costs (PA1 P1, D-PA2, D-PA4, D-PA10; PA-K1, PA-K2)', () => {
-  // The nine synthetic payslips, R = 29.334,38, T = 5.000,00, plan taxes withheld 2.500,00 (the engine's own figures in
-  // `buildFiscalYear` above): the full cost is netTaxDue(R) − netTaxDue(R − T) = 4.483,42 − 2.876,05 = 1.607,37; the extra IRPEF by
-  // brackets is 1.283,43 (3.665,62 × 23% = 843,09 + 1.334,38 × 33% = 440,34, not 33% of 5.000,00); the lost deductions are
-  // 1.607,37 − 1.283,43 = 323,94; the plan's taxes come back for 2.500,00 − 1.283,43 = 1.216,57. Surtaxes of the test residence
-  // (1,50% regional + 0,80% municipal, both above 10.000): 2,30% of 5.000,00 = 115,00.
+  // The nine synthetic payslips, R = 29.326,81, T = 5.000,00, plan taxes withheld 2.500,00 (the engine's own figures in
+  // `buildFiscalYear` above): the full cost is netTaxDue(R) − netTaxDue(R − T) = 4.469,95 − 2.873,72 = 1.596,23; the extra IRPEF by
+  // brackets is 6.877,85 − 5.595,17 = 1.282,68 (not 33% of 5.000,00); the lost deductions are 1.596,23 − 1.282,68 = 313,55; the
+  // plan's taxes come back for 2.500,00 − 1.282,68 = 1.217,32. Surtaxes of the test residence (1,50% regional + 0,80% municipal,
+  // both above 10.000): 2,30% of 5.000,00 = 115,00.
   const cost = buildPlanCost(slips(), 2026, settings(true));
 
   it('the cost with its two parts and what comes back in December', () => {
     expect(cost).not.toBeNull();
-    expect(cost!.cost).toBe(1607.37);
-    expect(cost!.bracketTax).toBe(1283.43);
-    expect(cost!.lostDeductions).toBe(323.94);
+    expect(cost!.cost).toBe(1596.23);
+    expect(cost!.bracketTax).toBe(1282.68);
+    expect(cost!.lostDeductions).toBe(313.55);
     expect(cost!.withheld).toBe(2500);
-    expect(cost!.returnedInDecember).toBe(1216.57);
+    expect(cost!.returnedInDecember).toBe(1217.32);
   });
 
   it('the surtaxes of the plan: circa 115,00 with the residence, none computed without it', () => {
@@ -473,9 +481,9 @@ describe('buildPlanCost — what the plan really costs (PA1 P1, D-PA2, D-PA4, D-
     expect(buildPlanCost(slips(), 2026, settings(false))!.surtaxes).toBeNull();
   });
 
-  it('a refund of 1.500,00 leaves 107,37 at the person’s charge; one of 2.400,00 leaves 792,63 (PA-K1)', () => {
-    expect(toCents(1500 - cost!.cost)).toBe(-10737);
-    expect(toCents(2400 - cost!.cost)).toBe(79263);
+  it('a refund of 1.500,00 leaves 96,23 at the person’s charge; one of 2.400,00 leaves 803,77 (PA-K1)', () => {
+    expect(toCents(1500 - cost!.cost)).toBe(-9623);
+    expect(toCents(2400 - cost!.cost)).toBe(80377);
   });
 
   it('the settlement’s plan row is the same figure the block says as «restituite a dicembre» (blocco e Anno fiscale d’accordo)', () => {
