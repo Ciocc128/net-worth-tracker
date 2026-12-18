@@ -206,6 +206,9 @@ export function PayslipFieldsPanel({ draft, checks, issues = [], editable, compa
                 Il cedolino stampa l’ulteriore detrazione fra le competenze: nell’Esploso è fra le detrazioni e abbassa l’IRPEF.
               </p>
             )}
+            {section.id.endsWith('C') && (
+              <p className="mb-1 text-[12px] text-muted-foreground">C = conguaglio: si somma alla riga A.</p>
+            )}
             {inSection.map((f) => (
               <FieldRow key={f.path} field={f} draft={draft} editable={editable} onEdit={onEdit} onSelect={onSelect} />
             ))}

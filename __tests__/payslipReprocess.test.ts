@@ -29,7 +29,8 @@ const savedAt0 = (data: PayslipData): Payslip => ({
 describe('needsReprocess', () => {
   it('is true only for an older tag of a known template with a PDF', () => {
     expect(needsReprocess({ parser: 'intesa-sanpaolo@0', fileId: 'f' })).toBe(true);
-    expect(needsReprocess({ parser: 'intesa-sanpaolo@1', fileId: 'f' })).toBe(false);
+    expect(needsReprocess({ parser: 'intesa-sanpaolo@1', fileId: 'f' })).toBe(true); // DB1 raised the template to v2
+    expect(needsReprocess({ parser: 'intesa-sanpaolo@2', fileId: 'f' })).toBe(false);
     expect(needsReprocess({ parser: 'intesa-sanpaolo@0' })).toBe(false);
     expect(needsReprocess({ parser: 'manual', fileId: 'f' })).toBe(false);
     expect(needsReprocess({ parser: 'altro@0', fileId: 'f' })).toBe(false);

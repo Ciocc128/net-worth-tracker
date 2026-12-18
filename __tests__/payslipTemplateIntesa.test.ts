@@ -25,7 +25,7 @@ describe('layout table in lib equals the skeleton of the fixtures', () => {
   });
 });
 
-describe.each([...SCENARIO_MONTHS])('synthetic payslip %i', (m) => {
+describe.each([...SCENARIO_MONTHS, 12])('synthetic payslip %i', (m) => {
   it('parses to the expected data, deep equal, with no issue', async () => {
     const pages = await extractPdfText(pdf(m));
     const { data, issues } = intesaSanpaolo.parse(pages);
@@ -44,7 +44,7 @@ describe.each([...SCENARIO_MONTHS])('synthetic payslip %i', (m) => {
 describe('registry', () => {
   it('lists the Intesa template and tags a parser with its version', () => {
     expect(PAYSLIP_TEMPLATES.map((t) => t.id)).toEqual(['intesa-sanpaolo']);
-    expect(parserTag(intesaSanpaolo)).toBe('intesa-sanpaolo@1');
+    expect(parserTag(intesaSanpaolo)).toBe('intesa-sanpaolo@2');
   });
 
   it('scores below 0,3 on the page of another employer', () => {

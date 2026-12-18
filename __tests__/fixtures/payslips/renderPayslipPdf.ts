@@ -21,10 +21,12 @@ export interface Placement {
   column?: string;
 }
 
-const money = (n: number) => {
+/** `-1.000,00`, or `1.000,00-` with `trailing`: the conguaglio rows C print the minus in tail (§ 21.5 R1). */
+const money = (n: number, trailing = false) => {
   const neg = n < 0;
   const [int, dec] = Math.abs(n).toFixed(2).split('.');
-  return `${neg ? '-' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${dec}`;
+  const body = `${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${dec}`;
+  return neg ? (trailing ? `${body}-` : `-${body}`) : body;
 };
 const decimal = (n: number, d: number) => n.toFixed(d).replace('.', ',');
 const dotDate = (iso: string) => iso.split('-').reverse().join('.');
@@ -37,6 +39,9 @@ export function buildPlacements(d: PayslipData): Placement[] {
   const out: Placement[] = [];
   const amount = (key: string, n: number | undefined, fmt: (n: number) => string = money) => {
     if (n === undefined) return;
+    // row C prints only what moved: an empty days, INPS base or contribution cell stays blank (R2)
+    if (n === 0 && /^(inps\.C\.(taxable|contributions)|deductions\.C\.days)$/.test(key)) return;
+    if (key.includes('.C.') && fmt === money) fmt = (x) => money(x, true);
     const f = fieldAt(key);
     if (!f) throw new Error(`no field ${key} in the layout`);
     out.push({ text: fmt(n), edge: f.right, y: f.y, kind: 'amount', key });
@@ -58,6 +63,13 @@ export function buildPlacements(d: PayslipData): Placement[] {
   out.push({ text: SYNTHETIC_HEADER.surname, edge: 297.1, y: 750.1, kind: 'text', key: 'header.surname' });
   out.push({ text: SYNTHETIC_HEADER.name, edge: 297.1, y: 742.3, kind: 'text', key: 'header.name' });
   out.push({ text: money(d.monthlySalary!), edge: layout.salaryBox.right, y: layout.salaryBox.y, kind: 'amount', key: 'monthlySalary' });
+
+  // the header's component rows, above «RETRIBUZIONE MENSILE»
+  (d.salaryComponents ?? []).forEach((comp, i) => {
+    const y = Math.round((layout.salaryComponents.firstY - i * layout.salaryComponents.pitch) * 10) / 10;
+    out.push({ text: comp.label, edge: layout.salaryComponents.labelX, y, kind: 'text', key: `salaryComponents.${i}.label` });
+    out.push({ text: money(comp.amount), edge: layout.salaryComponents.right, y, kind: 'amount', key: `salaryComponents.${i}.amount` });
+  });
 
   // voci
   const v = layout.voci;

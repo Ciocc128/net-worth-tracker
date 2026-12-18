@@ -6,14 +6,14 @@
  */
 import { mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
-import { buildScenarios } from '../../__tests__/fixtures/payslips/scenarios';
+import { buildAllScenarios } from '../../__tests__/fixtures/payslips/scenarios';
 import { renderPayslipPdf } from '../../__tests__/fixtures/payslips/renderPayslipPdf';
 
 const outDir = path.resolve(process.argv[2] ?? '__tests__/fixtures/payslips/generated');
 mkdirSync(outDir, { recursive: true });
-for (const s of buildScenarios()) {
+for (const s of buildAllScenarios()) {
   const { bytes } = await renderPayslipPdf(s.expected);
   writeFileSync(path.join(outDir, `cedolino_${s.period}.pdf`), bytes);
   writeFileSync(path.join(outDir, `cedolino_${s.period}.json`), JSON.stringify(s.expected, null, 1) + '\n');
 }
-console.log(`${outDir}: ${buildScenarios().length} PDFs and JSONs`);
+console.log(`${outDir}: ${buildAllScenarios().length} PDFs and JSONs`);

@@ -18,6 +18,14 @@
 import type { PayslipCategoryId, PayslipColumn, PayslipData, PayslipLine } from '@/types/payslip';
 
 export const SCENARIO_YEAR = 2026;
+export const DECEMBER = 12;
+
+/** The header's rows above «RETRIBUZIONE MENSILE»: 2.440,00 + 50,00 + 10,00 = 2.500,00 (Q11). */
+export const SALARY_COMPONENTS = [
+  { label: 'STIPENDIO', amount: 2440 },
+  { label: 'AD PERS. ASSORBIBILE', amount: 50 },
+  { label: 'CONCORSO SPESE TRAM', amount: 10 },
+];
 export const SCENARIO_MONTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 
 /** Invented identity of the header block; the privacy test forbids anything else of the sort. */
@@ -89,7 +97,23 @@ function plans(): MonthPlan[] {
   });
 }
 
+/** The nine months of March–November, as before DB1. */
 export function buildScenarios(): PayslipScenario[] {
+  return buildYear().nine;
+}
+
+/** The December payslip (§ 21.9), on the year state the nine months leave. */
+export function buildDecemberScenario(): PayslipScenario {
+  return buildYear().december;
+}
+
+/** The nine months and December, in period order. */
+export function buildAllScenarios(): PayslipScenario[] {
+  const { nine, december } = buildYear();
+  return [...nine, december];
+}
+
+function buildYear(): { nine: PayslipScenario[]; december: PayslipScenario } {
   const out: PayslipScenario[] = [];
   let a = { inpsTaxable: 0, inpsContrib: 0, taxable: 0, gross: 0, detr: 0, days: 0 };
   let fundCumulative = 0;
@@ -173,6 +197,7 @@ export function buildScenarios(): PayslipScenario[] {
       ccnl: SYNTHETIC_HEADER.ccnl,
       contractType: SYNTHETIC_HEADER.contractType,
       monthlySalary: salary,
+      salaryComponents: SALARY_COMPONENTS,
       ibanLast4: SYNTHETIC_HEADER.ibanLast4,
       lines,
       linesTotals: { deductions: eur(lineDeductions), earnings: eur(earnings) },
@@ -213,7 +238,120 @@ export function buildScenarios(): PayslipScenario[] {
     };
     out.push({ period: expected.period, expected: stripUndefined(expected) });
   }
-  return out;
+  return { nine: out, december: buildDecember({ a, fundCumulative, healthEmployerCumulative, tfrYear }) };
+}
+
+interface YearState {
+  a: { inpsTaxable: number; inpsContrib: number; taxable: number; gross: number; detr: number; days: number };
+  fundCumulative: number;
+  healthEmployerCumulative: number;
+  tfrYear: number;
+}
+
+/**
+ * December (§ 21.9): the thirteenth, the conguaglio row C, the minus in tail and the five new codes. Hand-worked, in euros:
+ *
+ *   thirteenth base = 2.500,00 − tram 10,00 = 2.490,00 → 2.490,00 × 10/12 = 2.075,00 (5WTD, quantity 10)
+ *   INPS 9,19% of (2.500,00 + 2.075,00) = 4.575,00 × 0,0919 = 420,4425 → 420,44
+ *   health fund, employee: 25,00 + 1,10% of 2.075,00 (22,825 → 22,83) = 47,83
+ *   taxable (Q9) = 2.500,00 + 2.075,00 − 420,44 − 47,83 − 100,00 (9R62 reduces it) = 4.006,73
+ *   gross tax 23% = 921,5479 → 921,55; employment deduction 31/30 of 100,00 = 103,33; net tax 818,22
+ *   row C: gross −200,00, deductions 30,00, net −230,00 (gross − deductions, Q4 on C); IVS 1% returned −25,00
+ *   Q10: fiscal total = 818,22 − 230,00 + surtaxes 55,00 = 643,22
+ *   earnings 2.500,00 + 40,00 + 200,00 + 2.075,00 = 4.815,00; deduction lines 10,00 + 100,00 = 110,00
+ *   deductions 110,00 + 420,44 + 47,83 + 643,22 = 1.221,49; net 4.815,00 − 1.221,49 = 3.593,51
+ */
+function buildDecember(y: YearState): PayslipScenario {
+  const { a } = y;
+  const days = DAYS(DECEMBER);
+  const salary = 2500;
+  const thirteenth = 2075;
+  const inpsM = Math.round(((c(salary) + c(thirteenth)) * 919) / 10000);
+  const healthEmployee = eur(c(25) + c(22.83));
+  const recalc = 100;
+  const taxableM = c(salary) + c(thirteenth) - inpsM - c(healthEmployee) - c(recalc);
+  const grossM = Math.round((taxableM * 23) / 100);
+  const employmentM = Math.round((10000 * days) / 30);
+  const netTaxM = grossM - employmentM;
+  const C = { taxable: 0, grossTax: -200, totalDeductions: 30, netTax: -230 };
+  const surtaxM = c(40) + c(15);
+  const fiscalTotal = netTaxM + c(C.netTax) + surtaxM;
+  const fundEmployer = 249.5; // 125,00 + 6% of the thirteenth (124,50)
+  const fundCumulative = y.fundCumulative + fundEmployer;
+  const healthEmployer = 75;
+  const healthCumulative = y.healthEmployerCumulative + healthEmployer + 50; // 6CA6 grows the progressive too
+  const prevRef = '11/26';
+  const lines: PayslipLine[] = [
+    line('0RLM', 'Retribuzione Effettiva', 'baseSalary', { flags: ['P', 'F'], quantity: 30, unitAmount: 83.3333, amount: salary, column: 'earning' }),
+    line('/4W7', 'Ult.detraz', 'furtherDeduction', { amount: 40, column: 'earning' }),
+    line('/4Y8', 'Cong.ult.detrazione', 'furtherDeduction', { amount: 200, column: 'earning' }),
+    line('5WTD', '13 Mensilità', 'thirteenth', { quantity: 10, amount: thirteenth, column: 'earning' }),
+    line('1137', 'Prosolidar Onlus F.Naz.Cr', 'otherDeduction', { amount: 10, column: 'deduction' }),
+    line('9R62', 'Cong Sell To Cover Lecoip', 'equityPlanRecalc', { amount: recalc, column: 'deduction', oneOff: true }),
+    line('2500', 'Tickets Consegnati', 'mealVouchers', { referenceMonth: prevRef, quantity: 15, unitAmount: 8 }),
+    line('2501', 'Tickets Consegnati', 'mealVouchers', { referenceMonth: prevRef, quantity: 5, unitAmount: 5 }),
+    line('91D4', 'Progr. Ctr. FPC esenti', 'informative', { amount: fundCumulative, column: 'figurative' }),
+    line('91D6', 'Progr.Ctr.Cas.San.esenti', 'informative', { amount: healthCumulative, column: 'figurative' }),
+    { ...line('6CA6', 'Integr. c/az Fondo San.', 'healthFundEmployer', { amount: -50, column: 'figurative' }), invertSign: true },
+    line('9PA2', '% FPC Az su Imp TFR', 'informative', { unitAmount: 6 }),
+  ];
+  const sum = (col: PayslipColumn) => lines.filter((l) => l.column === col && l.amount !== undefined).reduce((s, l) => s + c(l.amount as number), 0);
+  const earnings = sum('earning');
+  const lineDeductions = sum('deduction');
+  const deductions = lineDeductions + inpsM + c(healthEmployee) + fiscalTotal;
+  const net = earnings - deductions;
+  const ytd = {
+    inpsTaxable: a.inpsTaxable + c(salary) + c(thirteenth),
+    inpsContrib: a.inpsContrib + inpsM,
+    taxable: a.taxable + taxableM,
+    gross: a.gross + grossM,
+    detr: a.detr + employmentM,
+    days: a.days + days,
+  };
+  const tfrMonth = Math.round((c(salary) * 100) / 1350);
+  const tfrYear = y.tfrYear + tfrMonth;
+  const expected: PayslipData = {
+    period: `${SCENARIO_YEAR}-12`,
+    valueDate: `${SCENARIO_YEAR}-12-18`,
+    hireDate: SYNTHETIC_HEADER.hireDate,
+    qualification: SYNTHETIC_HEADER.qualification,
+    ccnl: SYNTHETIC_HEADER.ccnl,
+    contractType: SYNTHETIC_HEADER.contractType,
+    monthlySalary: salary,
+    salaryComponents: SALARY_COMPONENTS,
+    ibanLast4: SYNTHETIC_HEADER.ibanLast4,
+    lines,
+    linesTotals: { deductions: eur(lineDeductions), earnings: eur(earnings) },
+    inps: {
+      M: { taxable: salary + thirteenth, contributions: eur(inpsM), ivs1pct: 25 },
+      A: { taxable: eur(ytd.inpsTaxable), contributions: eur(ytd.inpsContrib) },
+      C: { taxable: 0, contributions: 0, ivs1pct: -25 },
+    },
+    healthFund: { taxable: salary + thirteenth, employer: healthEmployer, employee: healthEmployee },
+    pensionFund: { taxable: salary + thirteenth, employer: fundEmployer, exemptTotal: fundCumulative },
+    fiscal: {
+      M: { taxable: eur(taxableM), grossTax: eur(grossM), totalDeductions: eur(employmentM), netTax: eur(netTaxM) },
+      A: { taxable: eur(ytd.taxable), grossTax: eur(ytd.gross), totalDeductions: eur(ytd.detr), netTax: eur(ytd.gross - ytd.detr) },
+      C,
+    },
+    surtaxes: { M: { regionalPrev: 40, municipalPrev: 15 } },
+    deductions: {
+      M: { days, employment: eur(employmentM) },
+      A: { days: ytd.days, employment: eur(ytd.detr) },
+      C: { days: 0, employment: 30 },
+    },
+    tfr: { taxable: salary, month: eur(tfrMonth), monthToTreasury: eur(tfrMonth), year: eur(tfrYear), yearToTreasury: eur(tfrYear) },
+    totals: {
+      socialSecurity: eur(inpsM),
+      fundsAndHealth: healthEmployee,
+      fiscal: eur(fiscalTotal),
+      deductions: eur(deductions),
+      earnings: eur(earnings),
+      netPay: eur(net),
+      netIncapacity: 0,
+    },
+  };
+  return { period: expected.period, expected: stripUndefined(expected) };
 }
 
 function stripUndefined<T>(v: T): T {

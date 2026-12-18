@@ -11,7 +11,7 @@ import { resolveCategory } from '../categories';
 import { issueMessages } from '../payslipNarrative';
 import type { PdfPage, PdfTextItem } from '../pdfText';
 import { INTESA_CODES } from './intesaSanpaoloCodes';
-import { INTESA_FIELDS, INTESA_HEADER_BOXES, INTESA_SALARY_BOX, INTESA_VOCI } from './intesaSanpaoloLayout';
+import { INTESA_FIELDS, INTESA_HEADER_BOXES, INTESA_SALARY_BOX, INTESA_SALARY_COMPONENT_RIGHT, INTESA_VOCI } from './intesaSanpaoloLayout';
 import { dotDateToIso, groupRows, textBetween } from './pageText';
 import type { ParseIssue, ParseResult, PayslipTemplate } from './types';
 
@@ -85,8 +85,16 @@ function setPath(obj: Record<string, unknown>, path: string, value: unknown): vo
 type Raw = Record<string, Record<string, Record<string, number> | number> | undefined>;
 
 /** A row of MacRow when every required number is there; a partial row is dropped with a warning. */
-function macRow<T>(raw: Record<string, number> | undefined, required: string[], label: string, issues: ParseIssue[]): T | undefined {
+function macRow<T>(
+  raw: Record<string, number> | undefined,
+  required: string[],
+  label: string,
+  issues: ParseIssue[],
+  emptyIsZero = false,
+): T | undefined {
   if (!raw) return undefined;
+  // The conguaglio row C prints only what moved (R2): an empty cell is a zero, the row exists as soon as it prints one amount.
+  if (emptyIsZero) return { ...Object.fromEntries(required.map((k) => [k, 0])), ...raw } as unknown as T;
   const missing = required.filter((k) => raw[k] === undefined);
   if (missing.length === 0) return raw as unknown as T;
   issues.push({ severity: 'warning', field: label, message: issueMessages.incompleteRow(label) });
@@ -149,6 +157,27 @@ function parse(pages: PdfPage[]): ParseResult {
         monthlySalary = v;
         sources.monthlySalary = sourceOf(it, pageNo, 'monthlySalary', { section: 'testata' });
       }
+    }
+  }
+
+  // The header's rows above «RETRIBUZIONE MENSILE»: label on the left, amount right-aligned near x 263 (§ 21.5 R3).
+  const salaryComponents: { label: string; amount: number }[] = [];
+  {
+    const rows = groupRows(
+      items.filter((i) => i.x < 290 && i.y > at(INTESA_SALARY_BOX.y) + 60 && i.y < at(INTESA_SALARY_BOX.y) + 126),
+      ROW_TOL,
+    );
+    for (const row of rows) {
+      const amountItem = row.items.find((i) => parseItalianAmount(i.str) !== null && Math.abs(i.right - INTESA_SALARY_COMPONENT_RIGHT) <= COLUMN_TOL);
+      if (!amountItem) continue;
+      const label = row.items
+        .filter((i) => i.x < 200)
+        .map((i) => i.str.trim())
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!label) continue;
+      salaryComponents.push({ label, amount: parseItalianAmount(amountItem.str) as number });
     }
   }
 
@@ -240,6 +269,7 @@ function parse(pages: PdfPage[]): ParseResult {
     const cat = resolveCategory(undefined, code, undefined, INTESA_CODES);
     if (cat.source === 'none') issues.push({ severity: 'warning', field: `lines.${index}`, message: issueMessages.unclassified(code) });
     const line: PayslipLine = { code, description, category: cat.category, oneOff: cat.oneOff };
+    if (cat.invertSign) line.invertSign = true;
     if (refItem) line.referenceMonth = refItem.str.trim();
     if (flags.length) line.flags = flags;
     if (cell.quantity) line.quantity = cell.quantity.value;
@@ -276,7 +306,7 @@ function parse(pages: PdfPage[]): ParseResult {
   const mac = <T,>(section: string, required: string[], mustHaveM: boolean): MacRow<T> => {
     const out: MacRow<T> = {};
     for (const r of ['M', 'A', 'C'] as const) {
-      const row = macRow<T>(rawSection(section)?.[r], required, `${section}.${r}`, issues);
+      const row = macRow<T>(rawSection(section)?.[r], required, `${section}.${r}`, issues, r === 'C');
       if (row) out[r] = row;
     }
     if (mustHaveM && !out.M) {
@@ -323,6 +353,7 @@ function parse(pages: PdfPage[]): ParseResult {
     contractType,
     partTime,
     monthlySalary,
+    salaryComponents: salaryComponents.length ? salaryComponents : undefined,
     ibanLast4,
     pensionFund: flat<PayslipData['pensionFund']>('pensionFund'),
     healthFund: flat<PayslipData['healthFund']>('healthFund'),
@@ -337,7 +368,7 @@ const MAC = new Set(['M', 'A', 'C']);
 
 export const intesaSanpaolo: PayslipTemplate = {
   id: 'intesa-sanpaolo',
-  version: 1,
+  version: 2, // v2 (DB1): the C rows, the minus in tail, the header's components, invertSign
   label: 'Intesa Sanpaolo',
   detect,
   parse,
