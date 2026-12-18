@@ -14,7 +14,7 @@
 > entrano mai nel repository (D-BP0, WORKFLOW.md regola 7).
 >
 > **Stato delle decisioni**: D-BP0…D-BP7 prese da Giorgio l'08/12/2026 («confermo tutte le scelte»); D-BP29…D-BP39 (§ 16)
-> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026; D-PA1…D-PA6 (§ 18, piano azionario) il 10/12/2026; D-BP44…D-BP51 (§ 20, «Chiudi anno») il 13/12/2026; D-BP57…D-BP61 (§ 20, punti della CU) il 13/12/2026. D-BP8…D-BP16 sono
+> il 09/12/2026; D-BU1…D-BU12 (§ 17, revisione UX/UI) il 10/12/2026; D-PA1…D-PA6 (§ 18, piano azionario) il 10/12/2026; D-BP44…D-BP51 (§ 20, «Chiudi anno») il 13/12/2026; D-BP57…D-BP61 (§ 20, punti della CU) il 13/12/2026; D-BP62…D-BP75 (§ 21, cedolino di dicembre ed entrata in Cashflow) il 18/12/2026. D-BP8…D-BP16 sono
 > scelte di dettaglio scritte in questa ATE: valgono salvo obiezione di Giorgio sulla PR della specifica.
 
 ---
@@ -1011,7 +1011,7 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
 
 ## 14. Roadmap dopo la v1 (il modello non le preclude)
 
-1. **Cashflow**: il netto (o il netto + entrate fuori busta) diventa un'entrata di una categoria di `laborIncomeCategoryIds`
+1. **Cashflow** (specificata nel § 21.6, DB3: il netto a pagare aggiorna l'entrata del mese nella categoria collegata): il netto (o il netto + entrate fuori busta) diventa un'entrata di una categoria di `laborIncomeCategoryIds`
    sul conto di accredito, collegata con `linkedExpenseId`; la data è `valueDate`.
 2. **Previdenza**: contributo azienda → `PensionContribution.source = 'employer'`, TFR al fondo → `'tfr'`, contributo del
    dipendente → da decidere nella sua spec; `taxYear` = anno del periodo; il fondo si trova da
@@ -1028,7 +1028,7 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
 | --- | --- | --- |
 | PA1 | Addizionale regionale: base, residenza di riferimento e rate da verificare su D.Lgs. 446/1997 art. 50 | Ricerca di gennaio 2027 (card ricorrente) |
 | PA2 | Parametri 2027 sul nuovo testo unico (D.Lgs. 117/2026): articoli e formule; `formulaSet` nuovo se cambiano | Ricerca di gennaio 2027 |
-| PA3 | Cedolino di dicembre: tredicesima, righe C, conteggio dei mesi per la tredicesima | BP9 |
+| PA3 | ~~Cedolino di dicembre: tredicesima, righe C, conteggio dei mesi per la tredicesima~~ chiuso il 18/12/2026 (§ 21.8) | BP9 |
 | PA4 | ~~Layout e parole della pagina~~ chiuso da D-BP17…D-BP21 | BP5 (08/12/2026) |
 | PA6 | ~~Chiave della serie HICP Italia~~ chiuso in BP8: `HICP/A.IT.N.000000.4D0.AVR` (ricerca dell'08/12/2026, `/mnt/project-files/buste-paga/inflazione-hicp.md`); il cron serale la scrive (fase `hicp-italy`). Il dato 2026 compare dal ~19/01/2027 | BP8 (08/12/2026) |
 | PA5 | Contributo del dipendente al fondo: `voluntary` o una natura nuova in Previdenza | Spec dell'integrazione Previdenza |
@@ -2151,7 +2151,7 @@ Le decisioni D-BP44…D-BP51 sono state prese da Giorgio il 13/12/2026. D-BP52�
 | PA11 | Come Intesa stampa il conguaglio di N in un cedolino di gennaio o febbraio N+1: solo la riga C? Il progressivo A di gennaio lo contiene (R2)? Può una riga C di gennaio essere qualcos'altro? | Il primo cedolino vero di gennaio con il conguaglio; prima di chiudere CH1 |
 | PA12 | **Chiuso il 13/12/2026** (D-BP57…D-BP59, D-BP61). La copia del dipendente è la CU sintetica (solo i punti tratteggiati): punti 1 e 2, 361, 374, 21, 26, 22, 27, 29; i punti 23 e 25 sono solo sull'ordinaria. Il punto 21 è dopo il conguaglio, anche se fatto a gennaio o febbraio. Fonte: istruzioni CU 2026 (agg. 24/02/2026) e modello sintetico, Agenzia delle Entrate; ricerca in Library `buste-paga/ricerca-pa12-pa13-cu-conguaglio.md` | Da rileggere sulla CU 2027 (D-BP61) |
 | PA13 | **Chiuso il 13/12/2026** (D-BP60). Conguaglio entro il 28 febbraio dell'anno dopo: DPR 600/1973 art. 23 c. 3 fino al 31/12/2026, poi D.Lgs. 33/2025, Allegato «Testo unico versamenti e riscossione», art. 33 c. 4, stessa regola. Con retribuzione incapiente il resto si preleva dopo il secondo periodo di paga (fuori perimetro) | — |
-| PA3 | (ancora aperto) Dove il dicembre vero mette i valori ricalcolati (A o C): fissa la fonte di R4 | BP9 |
+| PA3 | **Chiuso il 18/12/2026** (§ 21.8): i valori ricalcolati stanno nella riga C; la riga A non li contiene | — |
 
 ### 20.7 Criteri di accettazione (cifre inventate e tonde; i nove scenari dove indicato)
 
@@ -2260,3 +2260,289 @@ piano; (3) il bottone è «Scrivi le cifre della CU» la prima volta e «Corregg
 una riga sotto la cifra; (5) `ClosedTaxYear.cu` è il tipo `CuFigures`, non più le chiavi del riepilogo. **Giro Mac**: come CH2, più
 `mobile:budget` della scheda con la riga «Rate delle addizionali» e il giudizio visivo a 1440 e 390 della tile delle rate e del dialogo
 della CU.
+
+---
+
+## 21. Il cedolino di dicembre e l'entrata dello stipendio in Cashflow (18/12/2026): DB1–DB3
+
+> **Stato**: D-BP62…D-BP68 sono state **prese da Giorgio il 18/12/2026** nella conversazione del progetto («Ok a tutto»),
+> dopo il piano del coordinatore. Questa sezione le riscrive dopo averle confrontate con il codice (§ 21.2), che in tre punti
+> semplifica il piano. D-BP69 (fixture) e D-BP70…D-BP75 (l'entrata in Cashflow, C1–C6) le ha prese Giorgio il 18/12/2026 nel
+> thread «Specificare il cedolino di dicembre». D-BP76…D-BP79 sono scelte di dettaglio di questa specifica e valgono salvo
+> obiezione sulla PR. Schizzi «oggi / proposta» (app vera, nove scenari sintetici, cifre di dicembre inventate):
+> <https://claude.ai/artifact/Kgi7Y5ou7mS5mtDHAo4w7v>. Codice letto: `main` `38852bb` (dopo CF11, #323).
+>
+> **Le cifre reali di dicembre non entrano qui** (D-BP0, D-BP15). Il cedolino anonimizzato, i suoi attesi e le quadrature di
+> Giorgio (Q10, imponibile del mese, detrazioni annue, saldo del piano, rate 2027) stanno nella Library
+> (`buste-paga/fixture-reali-NON-COMMITTARE/`, da aggiornare con lo zip di dicembre) e, sul Mac, in `.private/`.
+
+### 21.1 Obiettivo
+
+Il cedolino di dicembre è l'unico formato che mancava. Porta la tredicesima e il conguaglio di fine anno con tre novità di
+stampa: le righe C, il segno meno in coda (`1.000,00-`) e cinque voci nuove. Quando c'è dicembre, l'Anno fiscale smette di
+stimare e dice il consuntivo; la stima di novembre resta come riga di controllo sulla bontà del modello. Le regole che il
+cedolino vero ha mostrato entrano nel motore per la stima di dicembre del 2027.
+
+Insieme, la prima integrazione della roadmap (§ 14.1): il netto del cedolino aggiorna in Cashflow l'entrata dello stipendio del
+mese, quella che oggi Giorgio scrive a mano a inizio mese con la stima.
+
+### 21.2 Il piano confrontato con il codice
+
+| Piano | Nel codice | Che cosa cambia |
+| --- | --- | --- |
+| D-BP63: un campo `settlement` nuovo sul cedolino di dicembre | `PayslipData` ha già `MacRow` con la riga C per `fiscal`, `deductions` e `inps`; il layout (`intesaSanpaoloLayout.ts`) ha già le 15 posizioni della riga C (`derived: true`), e sul PDF vero cadono esattamente lì (y 134,3 · 71,9 · 259,1). `actualDecemberSettlement` (CH1) legge già M + C | **Nessun campo nuovo e nessuna migrazione**: il conguaglio è la riga C che c'è già |
+| D-BP62: il parser legge le righe C | Il parser attuale, sul PDF vero, **scarta** `fiscal.C` (il meno in coda non è un numero per `parseItalianAmount`) e `deductions.C` (manca `days`, che è obbligatorio), e non vede `inps.C` | Due correzioni puntuali (R1, R2) |
+| D-BP64: stima e consuntivo | Con dicembre, CH1 mostra già «Conguaglio: stima e reale»: le cause e il saldo **stimati a novembre**, poi il saldo reale e lo scarto (`decemberComparison`) | Il consuntivo diventa la lettura principale, cause comprese; la stima scende a una riga; si aggiunge il confronto del netto |
+| D-BP65 regola 1: coefficiente troncato | `trunc4` c'è già (art. 13 c. 6) | — |
+| D-BP65 regola 1: 65 € non riproporzionati | `employmentDeductionAnnualRaw` somma i 65 € e poi `employmentDeductionRaw` riproporziona tutto | Va corretto (R6) |
+| D-BP65 regola 3: tredicesima senza rimborsi | La base è `monthlySalary` («RETRIBUZIONE MENSILE»), che comprende il concorso spese tram | Il parser legge le righe della testata (R3) |
+| D-BP65 regola 4: cassa sanitaria sulla tredicesima | `thirteenthNet` toglie solo l'INPS | Va aggiunta (R7) |
+| `9R62` «riduce l'imponibile» | Q9 toglie dall'imponibile solo le trattenute di categoria `pensionFund`/`healthFund` | Una proprietà nuova della categoria (R4) |
+| — | **Difetto**: i messaggi di Q1–Q5 e Q9 ricevono centesimi e li stampano come euro («228.611,00 €» invece di 2.286,11) | Si corregge in DB1 (R5) |
+
+### 21.3 Perimetro
+
+**Incluso**: parser (righe C, segno in coda, righe della testata), voci nuove e categorie, Q9 e la nuova Q10, i messaggi delle
+quadrature; il consuntivo di dicembre nell'Esploso, nell'Anno fiscale e nel blocco del piano azionario; le regole del motore
+per la stima del 2027; l'entrata dello stipendio in Cashflow; un dicembre sintetico fra gli scenari; la suite privata con il
+dicembre vero.
+
+**Escluso**: il cedolino di gennaio con il conguaglio (PA11, resta di CH1); la formula del ricalcolo Sell to Cover finché PA14
+è aperto (R9); le altre integrazioni della roadmap (Previdenza, RAL, registro operazioni); scrivere in Cashflow le entrate fuori
+busta (il rimborso Sell to Cover resta una riga a mano); ristimare i mesi futuri della serie dello stipendio (D-BP74); i
+cedolini integrativi (`sequence` ≥ 2) in Cashflow.
+
+### 21.4 Casi d'uso
+
+| # | Chi | Fa | Ottiene |
+| --- | --- | --- | --- |
+| DB-U1 | Dipendente | Carica il cedolino di dicembre | Tutte le quadrature tornano, Q10 compresa; le voci nuove sono classificate; il dettaglio mostra le righe C |
+| DB-U2 | Dipendente | Apre l'Anno fiscale | Il verdetto dice il conguaglio a consuntivo; la tile dice le cause reali, il saldo reale, la stima di novembre in una riga e il netto stimato contro il reale con lo scarto per voce |
+| DB-U3 | Dipendente | Apre l'Esploso | Dicembre è una riga come le altre, con sotto «di cui conguaglio …»; il totale è l'anno |
+| DB-U4 | Dipendente con un piano azionario | Apre il blocco del piano | Rimborso lordo, ricalcolo di dicembre, rimborso netto, costo fiscale reale, saldo e quota a carico; «stima» solo sulle addizionali del N+1 |
+| DB-U5 | Dipendente che ha collegato la categoria dello stipendio | Salva un cedolino | Nel riesame la casella «Aggiorna l'entrata di {mese} in Cashflow» è già spuntata; salvato, l'entrata ha il netto a pagare e la data valuta |
+| DB-U6 | Come DB-U5, senza un'entrata nel mese | Salva | La casella dice «Crea l'entrata di {mese} in Cashflow» |
+| DB-U7 | Dipendente | Apre un cedolino già salvato | Il riquadro «Cashflow» dice se l'entrata coincide e, se no, offre «Aggiorna l'entrata» |
+
+### 21.5 Regole di calcolo e di lettura
+
+**R1 — Segno in coda.** `parseItalianAmount` accetta un meno in coda (`'1.000,00-'` → −1000), oltre a quello in testa; mai
+entrambi. Il bordo destro dell'importo si sposta di un carattere (circa 5 pt): resta dentro `COLUMN_TOL` (20 pt), quindi
+`assignColumn` non cambia. Nessun altro mese stampa un meno in coda: gli scenari esistenti e la suite privata degli altri
+nove mesi fanno da non regressione.
+
+**R2 — La riga C esiste quando stampa qualcosa.** Per la sola riga C di `fiscal`, `deductions` e `inps`, una cella vuota è
+zero, come nei totali (`t()` del template): la riga c'è appena ha un importo. Per M e A restano i campi obbligatori di oggi. Il
+layout delle posizioni C passa da `derived: true` a `false` per i campi visti sul cedolino vero (aggiorna lo scheletro
+`intesa-layout.json` con lo script di BP1: solo posizioni, nessun importo). Il valore annuale definitivo è A + C e si calcola
+(`yearFinal(row)`), non si salva. Il dettaglio del cedolino mostra le sezioni «Fiscale, riga C», «Detrazioni, riga C» e «INPS,
+riga C» quando ci sono, con la frase «C = conguaglio: si somma alla riga A».
+
+**R3 — Le righe della testata.** Sopra «RETRIBUZIONE MENSILE» il cedolino stampa le sue componenti (etichetta e importo, una
+per riga: stipendio, ad personam, concorso spese tram). Il template le legge in `PayslipData.salaryComponents?: { label:
+string; amount: number }[]`, come stampate. Q11 (avviso): la loro somma è `monthlySalary` (±0,02). La **base della
+tredicesima** è la somma delle componenti meno quelle il cui nome è in `INTESA_NOT_IN_THIRTEENTH` (oggi solo `CONCORSO SPESE`,
+per prefisso); senza componenti (i cedolini già salvati, l'inserimento a mano) la base resta `monthlySalary`, come oggi.
+«Rielabora» le aggiunge ai cedolini già salvati.
+
+**R4 — Voci nuove.** In `INTESA_CODES`:
+
+| Codice | Categoria | Note |
+| --- | --- | --- |
+| `5WTD` | `thirteenth` (c'è) | quantità = mesi in dodicesimi |
+| `/4Y8` | `furtherDeduction` (c'è) | conguaglio dell'ulteriore detrazione, pagato fra le competenze come `/4W7` |
+| `1137` | `otherDeduction` (c'è) | contributo di solidarietà del CCNL |
+| `9R62` | **`equityPlanRecalc`** (nuova) | «Piano azionario: ricalcolo», trattenuta che riduce l'imponibile |
+| `6CA6` | **`healthFundEmployer`** (nuova) con `invertSign` | «Cassa sanitaria: quota azienda», figurativa, stampata col segno sbagliato |
+
+`CategoryDef` prende una proprietà `reducesTaxable: boolean`, vera per `pensionFund`, `healthFund` ed `equityPlanRecalc`: Q9
+toglie dall'imponibile ogni trattenuta con quella proprietà (il caso speciale di oggi diventa la regola). `CodeMapping` prende
+`invertSign?: true` (D-BP67): il template lo copia sulla voce (`PayslipLine.invertSign`), perché la mappatura si applica una
+volta sola al salvataggio (§ 20.1) e chi legge non la rilegge; l'importo resta quello stampato (§ 5) e ogni lettore passa per
+`lineAmount(line)` = importo × (−1 se `invertSign`). I benefit (`buildBenefits`, `grossFlow`) sommano `healthFundEmployer` alla
+quota azienda della cassa. `4CLT` resta fuori (PA9).
+
+**R5 — Quadrature.** (a) **Q10** (errore, come Q4): `totals.fiscal` = `fiscal.M.netTax` + `fiscal.C.netTax` + le addizionali
+della riga M, ±0,02; un mese senza C ha C = 0, quindi vale in tutti i mesi. (b) Q9 usa `reducesTaxable` (R4). (c) Q6 non
+cambia: la riga A non contiene la C. (d) I messaggi di Q1–Q5 e Q9 ricevono i centesimi divisi per 100 (`eur(f.actual / 100)`),
+con un test che fallisce senza la correzione (WORKFLOW.md regola 9).
+
+**R6 — Detrazione per lavoro dipendente.** Art. 13 c. 1 riproporzionato ai giorni, poi + 65 € **interi** quando R è nella
+fascia del c. 1.1 (oggi 25.000–35.000 €): `employmentDeductionRaw = prorate(base(R)) + bonus(R)`. La soglia minima della
+prima fascia resta com'è. Il coefficiente resta troncato a 4 decimali (`trunc4`). L'ulteriore detrazione resta riproporzionata
+(D-BP5, confermato dal cedolino).
+
+**R7 — La tredicesima nella stima.** Lorda = base di R3 × mesi lavorati / 12; netta per l'imponibile = lorda × (1 − aliquota
+INPS − aliquota della cassa sanitaria, `healthRateOf`). Il fondo pensione dell'azienda (6% osservato) cresce già sulla
+tredicesima (`onDecemberBase`). Nel netto stimato di dicembre (`decemberNet`, `estimatedDecemberFlow`) entra anche la cassa
+sulla tredicesima.
+
+**R8 — Voci attese con un importo** (D-BP65, Prosolidar). `ExpectedLine` prende `amount?: number` e `column?: 'deduction' |
+'earning'`: una voce attesa con importo entra nella stima del netto del suo mese (una trattenuta lo abbassa) e, se ha una
+categoria imponibile, nella proiezione. Si scrive in «Impostazioni delle buste paga» › Voci attese (il campo «Importo» accanto
+ai mesi). Nessuna voce precaricata: la scrive chi la conosce.
+
+**R9 — Ricalcolo Sell to Cover nella stima** (D-BP66). La riga «Ricalcolo del piano» della stima di dicembre compare solo se
+l'anno ha un piano (`equityPlanTaxable` in un cedolino dell'anno). **La sua formula non si ricava da un solo cedolino** (PA14):
+finché PA14 è aperto la riga dice «non stimato» e non entra nel netto stimato, e la frase della stima lo nomina. Chiuso PA14, la
+formula va in `lib/payslips/tax/equityRecalc.ts` con il suo test.
+
+**R10 — Il consuntivo dell'anno.** Con il dicembre principale dell'anno (sequence 1):
+- `actualYear(payslips, year)`: R = `fiscal.A.taxable` + `fiscal.C.taxable`, giorni = `deductions.A.days`, IRPEF lorda,
+  detrazioni e IRPEF netta = A + C (più la riga C di un gennaio confermato, R1 di § 20.4);
+- le cause del conguaglio si calcolano con `breakdownSettlement` su questi valori (non sulla proiezione): stesse righe, stesso
+  segno, sommano al saldo reale al centesimo (il residuo di arrotondamento, se c'è, va nell'ultima riga e il test lo limita a
+  ±0,05);
+- `decemberComparison` resta il calcolo della stima, fatto con i cedolini fino a novembre e con il motore **di oggi** (D-BP76).
+
+**R11 — Netto di dicembre: stimato e reale** (D-BP64). `decemberNetComparison` = { stimato (`estimate.decemberNet` della stima
+di novembre), reale (`totals.netPay` di dicembre), scarto, voci }. Le voci sono lo scarto per colonna dell'Esploso: lordo
+(stipendio e tredicesima, ciascuno a sé), INPS, cassa e altre, IRPEF (M + C − ulteriore detrazione di dicembre), addizionali e,
+per nome, ogni trattenuta o competenza di dicembre che la stima non conteneva (`9R62`, `1137` senza R8). Le voci sommano allo
+scarto al centesimo; per costruzione non c'è un resto.
+
+**R12 — Il blocco del piano a consuntivo** (D-BP68). Con dicembre, `buildPlanCost` legge R10:
+- **rimborso lordo** = i rimborsi Sell to Cover scritti sui cedolini dell'anno (`offPayslip`);
+- **ricalcolo di dicembre** = Σ `equityPlanRecalc` dell'anno, col segno di una trattenuta;
+- **rimborso netto** = lordo − ricalcolo;
+- **IRPEF in più** = IRPEF lorda(R) − IRPEF lorda(R₀) e **detrazioni perse** = detrazioni(R₀) − detrazioni(R), con
+  R₀ = R − imponibile del piano (`923D`) + ricalcolo e le regole di R6 sui giorni di A;
+- **saldo** = rimborso netto − IRPEF in più − detrazioni perse;
+- **quota a carico** = saldo − addizionali del N+1 sul reddito del piano (regionale e comunale a R e a R₀, senza acconto),
+  l'unica riga con «stima»; senza residenza la quota a carico non si dice.
+Senza dicembre il blocco resta quello di PA1.
+
+**R13 — Che cosa mostra la pagina** (schizzi § 21, sezioni 1–2):
+- **Esploso**: dicembre è una riga piena (niente corsivo né «(stima)»); sotto, una riga sottile «di cui conguaglio +X € a tuo
+  favore (riga C del cedolino) · stimato a novembre +Y €» (segni di D-BP21 a); sparisce «Totale anno (con dicembre stimato)».
+  A 390 la riga sottile va sotto la cella IRPEF della tabella compatta.
+- **Anno fiscale**: il verdetto al passato («A dicembre il conguaglio ti ha rimborsato X €.» / «… ti ha trattenuto X €.»), la
+  frase sotto cita la stima di novembre. La tile «Conguaglio di dicembre» porta l'etichetta «consuntivo» al posto di «stima»:
+  cause reali (R10), «Saldo di dicembre» reale, il conto al centesimo, una riga «Stimato a novembre · scarto», poi «Netto di
+  dicembre: stimato · reale · scarto» con le voci di R11 su una riga di testo. La striscia sotto il verdetto (CH1) tiene
+  «Scarto sulla stima».
+- Un anno chiuso (CH2) disegna quello che la fotografia contiene: un anno chiuso prima di DB2 resta com'era.
+
+### 21.6 L'entrata dello stipendio in Cashflow (DB3)
+
+**C-R1 — Il collegamento** (D-BP70). In «Impostazioni delle buste paga», per ogni datore:
+`employers[i].cashflowIncome?: { categoryId: string; subCategoryId?: string; cashAssetId?: string }`. Il selettore propone le
+categorie di tipo entrata dell'account (prima quelle di `laborIncomeCategoryIds`) e i conti di liquidità. Senza collegamento non
+compare niente in nessun punto.
+
+**C-R2 — Quale riga.** Le entrate dell'account (`ownerId` = `payslip.accountId`) di quella categoria (e sottocategoria, se
+scritta) con la data nel mese del periodo del cedolino (giorni italiani), escluse quelle già collegate a un altro cedolino. Una →
+è quella. Nessuna → si propone di crearla (D-BP75). Due o più → la casella chiede quale, con data e importo di ciascuna. La riga
+può venire da una serie o essere scritta a mano: non importa.
+
+**C-R3 — Che cosa si scrive** (D-BP72, D-BP73). Importo = `totals.netPay`; data = `valueDate` (senza data valuta, la data della
+riga resta); conto = quello della riga, o `cashAssetId` del collegamento per una riga nuova. Il netto a 0 (incapienza) non scrive
+niente: al posto della casella la frase «Netto 0,00 €: l'entrata di {mese} resta com'è». Il rimborso Sell to Cover e le altre
+entrate fuori busta non entrano (sono righe a sé, a mano).
+
+**C-R4 — Quando** (D-BP71). Nel riesame, il riquadro «Cashflow» sta sopra le quadrature con la casella **già spuntata**; il
+salvataggio del cedolino e quello dell'entrata sono due scritture in fila (prima il cedolino): se la seconda fallisce, il
+cedolino resta salvato e un avviso lo dice, con «Riprova». Nel dettaglio di un cedolino già salvato lo stesso riquadro dice
+«L'entrata di {mese} coincide» oppure «L'entrata dice X, il cedolino Y» con il pulsante «Aggiorna l'entrata». Bloccato in
+modalità demo.
+
+**C-R5 — Come si scrive.** Una funzione di servizio `applyPayslipToIncome` (in `lib/services/`) che fa **la stessa modifica del
+dialogo delle spese**: `updateExpense` (che segna i mesi dei totali, `markExpenseMonthsChanged`) e gli effetti sul saldo del conto
+con `editBalanceEffects` + `applyBalanceEffects` (una riga futura resta in attesa del suo giorno, una passata sposta il conto della
+differenza). La creazione usa `createExpenseSettledOnDate`. Il calcolo degli effetti si estrae dal dialogo in una funzione pura
+condivisa, senza cambiare il comportamento del dialogo (test di non regressione sul dialogo e sulla funzione).
+
+**C-R6 — Il legame.** `Payslip.linkedExpenseId` (il campo riservato del § 5) e `Expense.linkedPayslipId`. Il dialogo della
+spesa, su una riga collegata, dice «Aggiornata dal cedolino di {mese}». Cancellare il cedolino lascia l'entrata e toglie i due
+campi; cancellare l'entrata toglie `linkedExpenseId`. «Rielabora» che cambia il netto non riscrive l'entrata: il dettaglio
+mostra la differenza (C-R4). Le regole di `expenses` (R5 della forma minima) e di `payslips` vanno provate con
+`npm run test:rules` con i campi nuovi.
+
+**C-R7 — I mesi dopo.** Solo la riga del mese del cedolino (D-BP74). La serie dello stipendio, se c'è, resta com'è.
+
+### 21.7 Decisioni
+
+| ID | Decisione | Alternative scartate | Motivo |
+| --- | --- | --- | --- |
+| D-BP62 | **Il parser legge la riga C e il meno in coda in tutte le sezioni** (R1, R2) | Un ramo dedicato a dicembre | Gennaio e febbraio con il conguaglio hanno le stesse righe; gli altri mesi non stampano né C né meno in coda e restano uguali |
+| D-BP63 | **Il conguaglio è la riga C che il modello ha già**; il valore annuale è A + C, calcolato | Un campo `settlement` nuovo; una riga separata come un tredicesimo cedolino | Il codice ha già `MacRow` con C e CH1 la legge (§ 21.2); una riga separata raddoppierebbe i casi in ogni somma |
+| D-BP64 | **Con dicembre il consuntivo sostituisce la stima ovunque**; la stima resta in una riga «stimato · reale · scarto», per il saldo e per il netto, con le voci dello scarto (R10, R11, R13) | Sostituirla e basta; stima e reale sempre affiancati | Si vede quanto è buono il modello senza raddoppiare la pagina |
+| D-BP65 | **Regole del motore dal cedolino vero**: 65 € interi, tredicesima senza rimborsi, cassa sanitaria sulla tredicesima, fondo pensione anche sulla tredicesima; il contributo di solidarietà come **voce attesa con importo** (R6–R8) | Il contributo fisso nel motore | Vale anche per chi non ha quel CCNL |
+| D-BP66 | **Il ricalcolo Sell to Cover si stima solo con un piano nell'anno** (R9); la formula aspetta PA14 | Non stimarlo mai | Con un piano la riga c'è; senza formula verificata si dice «non stimato» invece di inventarla |
+| D-BP67 | **`invertSign` sulla mappatura del codice**, copiato sulla voce (R4) | Una regola speciale per `6CA6` | Lo stesso difetto di stampa può tornare su un altro codice; la mappatura è il posto dove si corregge una voce |
+| D-BP68 | **Il blocco del piano a consuntivo** (R12): rimborso lordo, ricalcolo, rimborso netto, costo fiscale reale, saldo, quota a carico; «stima» solo sulle addizionali del N+1 | Tenere le cifre stimate di PA1 | Dopo dicembre le cifre sono stampate |
+| D-BP69 | **Nel repository un dicembre sintetico** con cifre inventate; il dicembre anonimizzato e le cifre di Giorgio solo in `.private/` e nella Library | Committare il dicembre anonimizzato con una deroga a D-BP0 | D-BP0: il fork è pubblico e stipendio, tredicesima, piano e data di assunzione insieme identificano la persona |
+| D-BP70 | **Si collega una categoria, non una serie** (C-R1, C-R2): l'app cerca l'entrata del mese in quella categoria | Collegare una serie; cercare da sola un'entrata da lavoro | Giorgio scrive la stima a mano a inizio mese: il collegamento per categoria vale con o senza una serie, ed è deterministico |
+| D-BP71 | **Una casella già spuntata nel riesame**, un pulsante nel dettaglio (C-R4) | Aggiornare senza chiedere | Si vede prima che cosa cambia in Cashflow |
+| D-BP72 | **Si scrive il netto a pagare**; le entrate fuori busta restano righe a sé; con l'incapienza non si scrive (C-R3) | Netto + fuori busta | Il rimborso del piano non passa dalla busta né dallo stesso accredito |
+| D-BP73 | **La data diventa la data valuta** (C-R3) | Tenere la data della serie | Il conto si muove il giorno in cui lo stipendio arriva |
+| D-BP74 | **Solo il mese del cedolino** (C-R7) | Ristimare i mesi seguenti | Dicembre e luglio non sono mesi tipici: una nuova stima sui mesi dopo sarebbe sbagliata |
+| D-BP75 | **Senza riga nel mese, si propone di crearla** (C-R2) | Non fare niente | Il cedolino basta a scrivere l'entrata |
+| D-BP76 | La stima di confronto si **ricalcola con il motore di oggi** sui cedolini fino a novembre; non si salva | Salvare la stima al momento del primo dicembre | Nessun dato nuovo da salvare; un anno chiuso (CH2) ha già la sua fotografia. Effetto: dopo DB2 la stima 2026 cambia (meglio), e lo scarto mostrato è quello del modello nuovo |
+| D-BP77 | `equityPlanRecalc` e `healthFundEmployer` sono **categorie nuove** (la lista cresce, § 5) | Riusare `equityPlanTax` e `healthFund` | `equityPlanTax` non tocca l'imponibile; `healthFund` comprende `4CLT`, ancora aperta (PA9) |
+| D-BP78 | `reducesTaxable` sulla categoria al posto del caso speciale di Q9 | Aggiungere `9R62` al caso speciale | Una proprietà della categoria vale anche per la proiezione e per un template futuro |
+| D-BP79 | Tre PR, non due: l'entrata in Cashflow è una PR a sé (DB3) | Metterla nella PR dell'interfaccia | Tocca l'area Cashflow (il dialogo delle spese, i saldi dei conti): va in coda dietro a ogni altro lavoro su Cashflow |
+
+### 21.8 Punti aperti
+
+| # | Punto | Quando si chiude |
+| --- | --- | --- |
+| PA3 | **Chiuso il 18/12/2026** dal cedolino vero: il ricalcolo sta nella riga C (fiscale, detrazioni, INPS IVS 1%); la riga A non lo contiene; la tredicesima è una voce `5WTD` con la quantità in dodicesimi | — |
+| PA14 | Formula del ricalcolo Sell to Cover di dicembre (`9R62`): su quale base e con quale aliquota Intesa ricalcola il rimborso di luglio. Un solo cedolino non basta a ricavarla | Regolamento del piano o ufficio del personale (Giorgio); prima di dare una cifra in R9 |
+| PA15 | `6CA6` ogni anno? È sempre una integrazione di dicembre o può comparire in altri mesi? | Il cedolino di dicembre 2027 |
+| PA11 | (resta aperto, § 20.6) Il conguaglio stampato a gennaio | Il primo gennaio vero con la riga C |
+
+### 21.9 Criteri di accettazione (cifre inventate e tonde)
+
+**Scenario sintetico di dicembre** (`__tests__/fixtures/payslips/scenarios.ts`, decimo scenario, PDF generato con
+`renderPayslipPdf`): testata con tre componenti, stipendio 2.440,00 · ad personam 50,00 · concorso spese tram 10,00 =
+«RETRIBUZIONE MENSILE» 2.500,00; voci `0RLM` 2.500,00, `/4W7` 40,00, `/4Y8` 200,00, `5WTD` 2.075,00 (quantità 10:
+2.490,00 × 10/12), `1137` 10,00, `9R62` 100,00, `6CA6` −50,00 figurativo; riga C fiscale con IRPEF lorda e netta col meno in
+coda, riga C delle detrazioni senza giorni, riga C INPS con il solo IVS 1% negativo. Le altre cifre le fissa l'implementazione,
+tonde e coerenti con Q1–Q10 per costruzione, con il conto a mano nel commento dello scenario.
+
+- **DB-K1 (R1)** `parseItalianAmount('1.000,00-')` = −1000; `'-1.000,00'` = −1000; `'-1.000,00-'` = null; `'12,5-'` = −12,5.
+- **DB-K2 (R2, R3)** Il template sul dicembre sintetico restituisce `fiscal.C`, `deductions.C` (con `days` 0) e `inps.C` (`taxable`
+  e `contributions` 0, `ivs1pct` negativo), le tre componenti della testata, e nessun avviso di riga incompleta. Sui nove scenari
+  esistenti il risultato è identico a oggi (snapshot), salvo `salaryComponents` se i PDF rigenerati le stampano.
+- **DB-K3 (R4, R5)** Sul dicembre sintetico Q1–Q10 tornano; Q9 fallisce se `9R62` è mappato su `otherDeduction`. Un messaggio di
+  Q1 fallita su 2.286,11 € la stampa così (prima della correzione: «228.611,00 €»). Q10 fallisce di 0,10 se `totals.fiscal` è
+  alterato di 0,10.
+- **DB-K4 (R4)** `lineAmount` di `6CA6` = +50,00; i benefit dell'anno crescono di 50,00 con il dicembre sintetico.
+- **DB-K5 (R6)** R = 30.000,00, 305 giorni, anno 2026: coefficiente (50.000 − 30.000) / 22.000 = 0,90909… → 0,9090;
+  1.910 × 0,9090 = 1.736,19; × 305/365 = 1.450,79; + 65 = **1.515,79** (oggi il motore dà 1.505,10: 65 € riproporzionati).
+  Ulteriore detrazione, R = 36.000,00, 305 giorni: 1.000 × 4.000/8.000 = 500,00 × 305/365 = **417,81**.
+- **DB-K6 (R3, R7)** Base della tredicesima sul dicembre sintetico 2.490,00, non 2.500,00; mesi 10 → lorda 2.075,00; cassa
+  sanitaria 1,10% → 22,83 (2.075,00 × 0,011 = 22,825 → 22,83 al centesimo come il cedolino; il test fissa l'arrotondamento).
+  Senza componenti la base è `monthlySalary` (i nove scenari: stima di oggi invariata tranne R6 e la cassa).
+- **DB-K7 (R8)** Una voce attesa `1137`, dicembre, 10,00, trattenuta: il netto stimato di dicembre scende di 10,00.
+- **DB-K8 (R9)** Con un piano nell'anno la stima ha la riga «Ricalcolo del piano: non stimato» e il netto stimato non la
+  contiene; senza piano la riga non c'è.
+- **DB-K9 (R10, R11)** Sui nove scenari + dicembre sintetico: le cause reali sommano al saldo reale entro ±0,05; le voci del netto
+  sommano allo scarto al centesimo; `9R62` e `1137` compaiono per nome.
+- **DB-K10 (R12)** Saldo del piano a consuntivo sugli scenari: conto a mano nel commento del test (rimborso, ricalcolo 100,00,
+  IRPEF a R e R₀ per scaglioni, detrazioni con R6).
+- **DB-K11 (C-R2, C-R3)** Funzione pura `matchIncomeRow`: una riga nel mese → quella; nessuna → `create`; due → `choose`; una riga
+  già collegata a un altro cedolino è esclusa; il netto 0 → `skip`.
+- **DB-K12 (C-R5)** `applyPayslipToIncome` su una riga passata con conto collegato 2.100,00 → 1.800,00: il conto scende di 300,00;
+  su una riga futura il conto non si muove e la riga resta in attesa; i mesi dei totali segnati sono quelli della data vecchia e
+  nuova.
+- **DB-K13 (e2e)** `e2e/buste-paga.dicembre.spec.ts`: nove scenari + dicembre sintetico → Esploso con la riga del conguaglio,
+  Anno fiscale «consuntivo» e le due righe di confronto. `e2e/buste-paga.cashflow.spec.ts`: collegamento della categoria, entrata
+  stimata del mese scritta nell'emulatore, salvataggio del cedolino → l'entrata ha netto e data valuta; dettaglio «coincide».
+- **DB-K14 (suite privata, solo Mac)** Il dicembre anonimizzato in `.private/fixture_buste_paga/`: gli attesi del JSON di Giorgio,
+  Q1–Q10 su tutti i dieci mesi, l'imponibile del mese, le detrazioni annue (lavoro dipendente e ulteriore), il saldo del piano, le
+  rate delle addizionali 2027 con la residenza di Giorgio; le cifre vere stanno solo nei file di `.private/`.
+
+### 21.10 Step (in fila)
+
+| Step | Contenuto | File principali | Dipende da |
+| --- | --- | --- | --- |
+| **DB1** | Parser e modello: R1–R5 (segno in coda, riga C, componenti della testata, voci e categorie nuove, `invertSign`, `reducesTaxable`, Q9, Q10, messaggi), il dicembre sintetico e il suo PDF, il dettaglio con le righe C, «Rielabora» per le componenti; suite privata DB-K14 (parte parser) | `lib/payslips/{italianNumber,categories,checks,payslipNarrative}.ts`, `lib/payslips/templates/{intesaSanpaolo,intesaSanpaoloCodes,intesaSanpaoloLayout}.ts`, `types/payslip.ts`, `__tests__/fixtures/payslips/{scenarios,intesa-layout.json,renderPayslipPdf}.ts`, `PayslipDetailDialog.tsx` | — |
+| **DB2** | Motore e interfaccia: R6–R13, `PAYSLIP_ENGINE_VERSION` alzata (D-BP53), Voci attese con importo; Esploso, Anno fiscale, blocco del piano; guida § DB | `lib/payslips/tax/{formulas,projection,settlement,settlementBreakdown}.ts`, `lib/payslips/summary/{fiscalYear,decemberRow,planCost,grossFlow,history}.ts`, `lib/payslips/expectedLines.ts`, `PayslipsFiscalYear.tsx`, l'Esploso, `PayslipSettingsDialog.tsx` | DB1 |
+| **DB3** | Entrata in Cashflow: C-R1–C-R7, la funzione degli effetti estratta dal dialogo delle spese, le regole provate | `types/{payslip,expenses}.ts`, `lib/services/{payslipService,expenseService}.ts`, `lib/services/payslipIncome.ts` (nuovo), `lib/utils/payslipIncome.ts` (nuovo), `PayslipReviewDialog.tsx`, `PayslipDetailDialog.tsx`, `PayslipSettingsDialog.tsx`, `components/expenses/ExpenseDialog.tsx` | DB1 (può andare prima o dopo DB2); nessun altro lavoro aperto su Cashflow |
+
+Ogni step è un thread, un branch dal `main` del fork e una PR in bozza; la guida `doc/guide/buste-paga.md` si aggiorna nella
+stessa PR (§ DB) e qui sotto si aggiunge un «Esito DBn». **Giro Mac** dopo DB2 e dopo DB3: `perf:build`/`perf:budget` di
+`/dashboard/buste-paga` (e di `/dashboard/cashflow` per DB3), `mobile:budget` delle due schede, giudizio visivo a 1440 e 390
+contro gli schizzi, la suite privata DB-K14.
