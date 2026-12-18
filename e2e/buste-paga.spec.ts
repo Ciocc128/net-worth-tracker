@@ -63,9 +63,9 @@ test('Buste paga: carica, rivedi, duplicato, correzione, manuale, elimina', asyn
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Cedolino · 1 di 2')).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByRole('heading', { name: 'Revisione del cedolino di marzo 2026' })).toBeVisible();
-  // The PDF is painted and the nine checks are there, all green.
+  // The PDF is painted and the eleven checks (Q1–Q11, DB1) are there, all green.
   await expect(dialog.locator('canvas[data-testid="payslip-pdf-canvas"]')).toBeVisible();
-  await expect(dialog.locator('[data-check]')).toHaveCount(9);
+  await expect(dialog.locator('[data-check]')).toHaveCount(11);
   await expect(dialog.locator('[data-check][data-ok="false"]')).toHaveCount(0);
   // Selecting a field draws its box on the PDF.
   await dialog.getByLabel('Netto a pagare').focus();

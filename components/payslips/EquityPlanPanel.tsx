@@ -16,7 +16,8 @@ import { Switch } from '@/components/ui/switch';
 import { parseAmountInput } from '@/lib/payslips/intake/review';
 import { guarded } from '@/lib/utils/guarded';
 import { eur } from '@/lib/payslips/payslipNarrative';
-import type { PlanCostEstimate } from '@/lib/payslips/summary/planCost';
+import type { PlanActual, PlanCostEstimate } from '@/lib/payslips/summary/planCost';
+import { cn } from '@/lib/utils';
 import { equityPlanOf, sellToCoverRefund, withSellToCoverRefund } from '@/lib/payslips/summary/equityPlan';
 import type { OffPayslipEntry, Payslip } from '@/types/payslip';
 
@@ -41,6 +42,61 @@ const fmtInput = (n: number | undefined) => (n === undefined ? '' : n.toFixed(2)
 
 /** «+1.216,57» / «−100,00»: a signed figure for the cash and the saldo rows. */
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${eur(Math.abs(n))}`;
+
+/**
+ * § 21.5 R12 (D-BP68): the plan once December is in. Printed figures, or the law's formulas on printed figures; «stima» only on the
+ * share at the person's charge, which waits for the surtaxes of the year after. Without a residence that share is not said.
+ */
+function PlanActualRows({ actual, year, row }: { actual: PlanActual; year: number; row: string }) {
+  const minus = (n: number) => (Math.round(n * 100) === 0 ? eur(0) : `−${eur(n)}`);
+  return (
+    <dl className="mt-1" data-testid="equity-plan-actual">
+      <p className="pt-2 text-[12px] text-muted-foreground">
+        Il piano a fine anno
+        <span className="ml-1.5 rounded border border-muted-foreground px-1 align-[1px] text-[11px] font-medium">consuntivo</span>
+      </p>
+      <div className={row}>
+        <dt>Rimborso Sell to Cover</dt>
+        <dd className="tabular-nums" data-testid="equity-plan-refund-gross">{eur(actual.refundGross)}</dd>
+      </div>
+      <div className={row}>
+        <dt>Ricalcolo di dicembre</dt>
+        <dd className="tabular-nums" data-testid="equity-plan-recalc">{minus(actual.recalc)}</dd>
+      </div>
+      <div className={row}>
+        <dt>Rimborso netto</dt>
+        <dd className="tabular-nums font-semibold" data-testid="equity-plan-refund-net">{eur(actual.refundNet)}</dd>
+      </div>
+      <div className={row}>
+        <dt>Costo fiscale reale</dt>
+        <dd className="text-right tabular-nums" data-testid="equity-plan-actual-cost">
+          {minus(actual.irpefMore + actual.lostDeductions)}
+          <span className="block text-[12px] text-muted-foreground">
+            IRPEF in più {eur(actual.irpefMore)} + detrazioni perse {eur(actual.lostDeductions)}
+          </span>
+        </dd>
+      </div>
+      <div className={row}>
+        <dt>Saldo del piano</dt>
+        <dd className={cn('tabular-nums font-semibold', actual.saldo > 0 && 'text-positive')} data-testid="equity-plan-saldo">
+          {signed(actual.saldo)}
+        </dd>
+      </div>
+      {actual.charge !== null && actual.surtaxes !== null && (
+        <div className={row}>
+          <dt>
+            {actual.charge < 0 ? 'A tuo carico' : 'Ti resta'}
+            <span className="ml-1.5 rounded border border-dashed border-muted-foreground px-1 align-[1px] text-[11px] font-medium text-muted-foreground">stima</span>
+          </dt>
+          <dd className="text-right tabular-nums" data-testid="equity-plan-charge">
+            {eur(Math.abs(actual.charge))}
+            <span className="block text-[12px] text-muted-foreground">dopo circa {eur(actual.surtaxes)} di addizionali {year + 1}</span>
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
 
 export function EquityPlanPanel({ payslip, disabled, planCost, otherRefundCents, onSave }: EquityPlanPanelProps) {
   const saved = sellToCoverRefund(payslip);
@@ -111,7 +167,8 @@ export function EquityPlanPanel({ payslip, disabled, planCost, otherRefundCents,
           </dd>
         </div>
       </dl>
-      {planCost && (
+      {planCost?.actual && <PlanActualRows actual={planCost.actual} year={planCostYear} row={row} />}
+      {planCost && !planCost.actual && (
         <dl className="mt-1" data-testid="equity-plan-cost">
           <p className="pt-2 text-[12px] text-muted-foreground">
             Quanto costa davvero il piano

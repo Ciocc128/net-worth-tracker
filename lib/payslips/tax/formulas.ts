@@ -38,17 +38,25 @@ export function grossTaxRaw(R: number, p: TaxYearParams): number {
   return progressiveTax(Math.max(0, R), p.irpefBrackets);
 }
 
-/** Art. 13 c. 1 (and the +65 € of c. 1.1), for a whole year, before the floor of the first band. */
-export function employmentDeductionAnnualRaw(R: number, p: TaxYearParams): number {
+/** Art. 13 c. 1 alone, for a whole year, before the floor of the first band: the part prorated to the days worked. */
+export function employmentDeductionBaseRaw(R: number, p: TaxYearParams): number {
   assertFormulaSet(p);
   const e = p.employment;
-  let d: number;
-  if (R <= 15000) d = e.base15k;
-  else if (R <= e.mid.top) d = e.mid.base + e.mid.extra * trunc4((e.mid.top - R) / e.mid.span);
-  else if (R <= e.high.top) d = e.high.base * trunc4((e.high.top - R) / e.high.span);
-  else d = 0;
-  if (R > e.bonus.from && R <= e.bonus.to) d += e.bonus.amount;
-  return d;
+  if (R <= 15000) return e.base15k;
+  if (R <= e.mid.top) return e.mid.base + e.mid.extra * trunc4((e.mid.top - R) / e.mid.span);
+  if (R <= e.high.top) return e.high.base * trunc4((e.high.top - R) / e.high.span);
+  return 0;
+}
+
+/** The +65 € of art. 13 c. 1.1 (between 25.000 and 35.000 €): WHOLE, never prorated (§ 21.5 R6, the December payslip). */
+export function employmentBonus(R: number, p: TaxYearParams): number {
+  const e = p.employment;
+  return R > e.bonus.from && R <= e.bonus.to ? e.bonus.amount : 0;
+}
+
+/** Art. 13 c. 1 and the +65 € of c. 1.1, for a whole year, before the floor of the first band. */
+export function employmentDeductionAnnualRaw(R: number, p: TaxYearParams): number {
+  return employmentDeductionBaseRaw(R, p) + employmentBonus(R, p);
 }
 
 /** L. 207/2024 art. 1 c. 6, for a whole year. The ratio is NOT truncated (art. 13 c. 6 is about that article). */
@@ -70,12 +78,15 @@ export interface DeductionOptions {
   fixedTerm?: boolean;
 }
 
-/** Art. 13 prorated to the days worked; the floor applies only in the band up to 15.000 €. Unrounded. */
+/**
+ * Art. 13 c. 1 prorated to the days worked, then the +65 € of c. 1.1 whole (§ 21.5 R6, D-BP65: the December payslip does not
+ * prorate it); the floor applies only in the band up to 15.000 €, where the +65 € never is. Unrounded.
+ */
 export function employmentDeductionRaw(R: number, days: number, p: TaxYearParams, opts: DeductionOptions = {}): number {
   const yd = daysInYear(p.year);
-  const d = prorate(employmentDeductionAnnualRaw(R, p), days, yd);
+  const d = prorate(employmentDeductionBaseRaw(R, p), days, yd);
   if (R <= 15000 && days > 0) return Math.max(d, opts.fixedTerm ? p.employment.floorFixedTerm : p.employment.floor);
-  return d;
+  return d + (days > 0 ? employmentBonus(R, p) : 0);
 }
 
 /** The further deduction, prorated to the days worked when the year says so (D-BP5). Unrounded. */

@@ -12,7 +12,7 @@
  */
 import type { TaxYearParams } from '@/types/payslip';
 import { netTaxDue, round2, type DeductionOptions, type NetTaxDue } from './formulas';
-import { linesOf, projectAnnualIncome, sortPayslips, sumCategory, type IncomeProjection, type TaxPayslip } from './projection';
+import { linesOf, projectAnnualIncome, sortPayslips, sumCategory, type ExpectedAmount, type IncomeProjection, type TaxPayslip } from './projection';
 
 export interface SettlementEstimate {
   due: NetTaxDue;
@@ -24,8 +24,34 @@ export interface SettlementEstimate {
   december: number;
   pureSettlement: number;
   thirteenthGross: number;
-  /** Estimated net pay of December. */
+  /** Estimated net pay of December: `decemberParts` added up, to the cent. */
   decemberNet: number;
+  /** December's net in its parts, in CENTS (the Esploso's row and Dove va il lordo read them: one figure, never two). */
+  decemberParts: DecemberParts;
+  /**
+   * § 21.5 R9 (D-BP66): with an equity plan in the year, December recalculates the Sell to Cover (9R62). Its formula waits for
+   * PA14, so the estimate names it «non stimato» and leaves it out of `decemberNet`. Null without a plan. Optional: a closed
+   * year's snapshot written before DB2 does not carry it.
+   */
+  planRecalc?: 'notEstimated' | null;
+}
+
+/** December's estimated net, piece by piece, in cents: net = gross − inps − funds − irpef − surtaxes + expected. */
+export interface DecemberParts {
+  /** Salary + thirteenth. */
+  gross: number;
+  inps: number;
+  /** The last month's funds and health fund, plus the health fund on the thirteenth (§ 21.5 R7). */
+  funds: number;
+  /** Of `funds`, the health fund on the thirteenth. */
+  thirteenthHealth: number;
+  /** = `december`: IRPEF of the month plus the settlement. */
+  irpef: number;
+  surtaxes: number;
+  /** § 21.5 R8: December's expected lines (+ earnings, − deductions). */
+  expected: number;
+  /** The same, line by line, in cents. */
+  expectedLines: { code?: string; label: string; net: number }[];
 }
 
 const DECEMBER_DAYS = 31;
@@ -77,16 +103,36 @@ export function estimateSettlement(
   const ordinaryMonthTax = round2(grossM - perDay * DECEMBER_DAYS);
   const december = round2(pureSettlement + ordinaryMonthTax);
 
-  const thirteenthGross = projection.thirteenthNet > 0 ? (projection.monthlySalary * projection.monthsWorked) / 12 : 0;
-  const inps = (projection.monthlySalary + thirteenthGross) * projection.inpsRate;
-  const funds = last.totals.fundsAndHealth ?? 0;
+  // December's net, in cents (§ 21.5 R7): salary and thirteenth, INPS on both, the last month's funds plus the health fund on
+  // the thirteenth, the IRPEF with the settlement, the surtax installments of the last payslip, the expected lines (R8).
+  const cents = (n: number) => Math.round(n * 100);
+  const thirteenthGross = projection.thirteenthGross;
+  const gross = cents(projection.monthlySalary + thirteenthGross);
+  const inps = Math.round(gross * projection.inpsRate);
+  const thirteenthHealth = cents(round2(thirteenthGross * projection.healthRate));
+  const funds = cents(last.totals.fundsAndHealth ?? 0) + thirteenthHealth;
   const s = last.surtaxes.M;
-  const surtaxInstallments = s
-    ? (s.regionalPrev ?? 0) + (s.regionalCurr ?? 0) + (s.municipalPrev ?? 0) + (s.municipalCurr ?? 0) + (s.municipalAdvance ?? 0)
-    : 0;
-  const decemberNet = round2(projection.monthlySalary + thirteenthGross - inps - funds - december - surtaxInstallments);
+  const surtaxes = cents(
+    s ? (s.regionalPrev ?? 0) + (s.regionalCurr ?? 0) + (s.municipalPrev ?? 0) + (s.municipalCurr ?? 0) + (s.municipalAdvance ?? 0) : 0,
+  );
+  const irpef = cents(december);
+  const expected = cents(projection.expectedDecemberNet);
+  const expectedLines = projection.expectedDecember.map((e) => ({ ...e, net: cents(e.net) }));
+  const decemberParts: DecemberParts = { gross, inps, funds, thirteenthHealth, irpef, surtaxes, expected, expectedLines };
+  const decemberNet = (gross - inps - funds - irpef - surtaxes + expected) / 100;
+  const hasPlan = slips.some((p) => linesOf(p, 'equityPlanTaxable').length > 0);
 
-  return { due, borne, ordinaryMonthTax, december, pureSettlement, thirteenthGross: round2(thirteenthGross), decemberNet };
+  return {
+    due,
+    borne,
+    ordinaryMonthTax,
+    december,
+    pureSettlement,
+    thirteenthGross: round2(thirteenthGross),
+    decemberNet,
+    decemberParts,
+    planRecalc: hasPlan ? 'notEstimated' : null,
+  };
 }
 
 /** What December's payslip actually withheld: net tax M + net tax C − the further deduction paid in December. */
@@ -181,10 +227,11 @@ export function decemberComparison(
   year: number,
   params: TaxYearParams,
   opts: DeductionOptions = {},
+  expected?: readonly ExpectedAmount[],
 ): DecemberComparison | null {
   const dec = sortPayslips(payslips.filter((p) => p.period === `${year}-12`));
   if (dec.length === 0) return null;
-  const projection = projectAnnualIncome(payslips, year, { upTo: `${year}-11` });
+  const projection = projectAnnualIncome(payslips, year, { upTo: `${year}-11`, expected });
   if (projection.status !== 'ok') return null;
   const estimate = estimateSettlement(payslips, projection, params, opts);
   if (!estimate) return null;

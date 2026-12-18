@@ -7,6 +7,7 @@
  * scrolling sideways. A row opens the payslip. ONE gross and ONE IRPEF (D-BP29): the further deduction is inside
  * «Detrazioni» and lowers «IRPEF», it is not a column of its own.
  */
+import { Fragment } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
@@ -49,6 +50,8 @@ interface ExplodedTableProps {
   firstYearOfWork?: boolean;
   /** D-BP38: the estimated December and the year's total with it, when the engine can estimate it. */
   december?: DecemberView;
+  /** § 21.5 R13: with the real December, the thin row under it (the conguaglio and the November estimate). */
+  decemberSettlement?: { period: string; text: string; favour: boolean };
 }
 
 /**
@@ -94,9 +97,20 @@ const phoneWithheldText = (r: DecemberTotals) => {
   );
 };
 
+/** The conguaglio's part of the thin row in `--positive` when it is in the person's favour (D-BP21 a), the rest muted. */
+function SettlementText({ note }: { note: { text: string; favour: boolean } }) {
+  const [head, ...rest] = note.text.split(' · ');
+  return (
+    <>
+      <span className={cn(note.favour && 'text-positive')}>{head}</span>
+      {rest.length > 0 && <span> · {rest.join(' · ')}</span>}
+    </>
+  );
+}
+
 const DECEMBER_ROW_CLASS = 'border-b border-dashed border-border bg-muted/20 text-muted-foreground italic';
 
-export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, december }: ExplodedTableProps) {
+export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, december, decemberSettlement }: ExplodedTableProps) {
   return (
     <>
       <div className="mt-3 hidden overflow-x-auto md:block" data-testid="esploso-wide">
@@ -116,11 +130,11 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
           </thead>
           <tbody>
             {rows.map((row) => (
+              <Fragment key={row.period}>
               <tr
-                key={row.period}
                 data-row={row.period}
                 onClick={() => onOpen(row)}
-                className="cursor-pointer border-b border-border last:border-b-0 hover:bg-muted/40"
+                className={cn('cursor-pointer border-b border-border last:border-b-0 hover:bg-muted/40', decemberSettlement?.period === row.period && 'border-b-0')}
               >
                 <th scope="row" className={cn(CELL_CLASS, 'font-normal')}>
                   <button type="button" className="rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Apri il cedolino di ${periodLabel(row.period)}`}>
@@ -134,6 +148,14 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
                   </td>
                 ))}
               </tr>
+              {decemberSettlement?.period === row.period && (
+                <tr className="border-b border-border" data-testid="esploso-december-settlement">
+                  <td colSpan={COLUMNS.length + 1} className="px-2 pb-2 pt-0 text-right text-[12px] text-muted-foreground">
+                    <SettlementText note={decemberSettlement} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
             {december && (
               <tr data-testid="esploso-december" className={DECEMBER_ROW_CLASS}>
@@ -190,7 +212,8 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.period} data-row={row.period} onClick={() => onOpen(row)} className="cursor-pointer border-b border-border last:border-b-0 active:bg-muted">
+              <Fragment key={row.period}>
+              <tr data-row={row.period} onClick={() => onOpen(row)} className={cn('cursor-pointer border-b border-border last:border-b-0 active:bg-muted', decemberSettlement?.period === row.period && 'border-b-0')}>
                 <th scope="row" className={cn(PHONE_CELL_CLASS, 'font-normal')}>
                   <button type="button" className="flex min-h-11 items-center rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Apri il cedolino di ${periodLabel(row.period)}`}>
                     {shortMonth(row.period)} <span aria-hidden="true" className="ml-1 text-muted-foreground">›</span>
@@ -201,6 +224,14 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
                 <td className={PHONE_CELL_CLASS}>{n2(phoneWithheld(row))}</td>
                 <td className={cn(PHONE_CELL_CLASS, 'font-semibold')}>{n2(row.collected)}</td>
               </tr>
+              {decemberSettlement?.period === row.period && (
+                <tr className="border-b border-border" data-testid="esploso-december-settlement-compact">
+                  <td colSpan={4} className="whitespace-normal pb-2 pt-0 text-[12px] text-muted-foreground">
+                    <SettlementText note={decemberSettlement} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
             {december && (
               <tr className={DECEMBER_ROW_CLASS}>
@@ -233,6 +264,7 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
         <span>L’ulteriore detrazione è fra le detrazioni: abbassa l’IRPEF.</span>
         <span>«Fuori busta» è il rimborso del piano azionario che hai indicato sul cedolino: l’incassato lo comprende.</span>
         {december && <span>Dicembre è una stima del motore fiscale: IRPEF lorda e detrazioni non sono stimate a parte.</span>}
+        {decemberSettlement && <span>A dicembre IRPEF lorda, detrazioni e IRPEF comprendono la riga C del cedolino, il conguaglio di fine anno.</span>}
       </TileMethodNote>
     </>
   );

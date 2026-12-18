@@ -1,11 +1,12 @@
 /**
  * The yearly taxable income projected from the payslips so far (RF-10, D-BP4; doc/buste-paga/README.md § 9.4):
- * R = year-to-date taxable + remaining months × ordinary month + net thirteenth.
+ * R = year-to-date taxable + remaining months × ordinary month + net thirteenth (+ the expected lines' taxable, § 21.5 R8).
  * D-BP12: one employer only — with two, the answer is `multipleEmployers`. D-BP13: under 20.000 € the answer carries
  * `lowIncome` (the estimate leaves out the integrative treatment and the exempt sum).
  */
 import type { PayslipData, PayslipLine } from '@/types/payslip';
 import { isTaxableCategory } from '../categories';
+import { INTESA_NOT_IN_THIRTEENTH } from '../templates/intesaSanpaoloCodes';
 import { daysInYear } from './params';
 
 /** A payslip as the engine reads it: the data plus who issued it and its place in the period (D-BP14). */
@@ -49,6 +50,43 @@ export function ordinaryMonthTaxable(p: PayslipData): number {
       (l.column === 'earning' || l.column === 'figurative'),
   );
   return (p.fiscal.M?.taxable ?? 0) - sum(oneOff.map(lineAmount));
+}
+
+/**
+ * The worker's share of the health fund as a fraction of the pay (§ 16.4 R5), from the last payslip that prints it as a percent
+ * (`healthFund.percent`, «1,10» → 0.011). 0 when no payslip prints it: a fixed share is not a marginal cost.
+ */
+export function healthRateOf(slips: readonly Pick<PayslipData, 'period' | 'healthFund'>[]): number {
+  const withPercent = [...slips].filter((p) => typeof p.healthFund?.percent === 'number' && (p.healthFund.percent ?? 0) > 0);
+  if (withPercent.length === 0) return 0;
+  withPercent.sort((a, b) => a.period.localeCompare(b.period));
+  return (withPercent[withPercent.length - 1].healthFund?.percent ?? 0) / 100;
+}
+
+/**
+ * § 21.5 R3: the thirteenth's monthly base. The header's components without the ones that are not pay (the tram expenses,
+ * `INTESA_NOT_IN_THIRTEENTH`); without components (a payslip saved before DB1, a manual one) the monthly salary, as before.
+ */
+export function thirteenthBaseOf(p: Pick<PayslipData, 'salaryComponents' | 'monthlySalary'>): number | undefined {
+  const comps = p.salaryComponents;
+  if (!comps || comps.length === 0) return p.monthlySalary;
+  const out = (label: string) => INTESA_NOT_IN_THIRTEENTH.some((prefix) => label.trim().toUpperCase().startsWith(prefix));
+  return Math.round(comps.filter((c) => !out(c.label)).reduce((s, c) => s + Math.round(c.amount * 100), 0)) / 100;
+}
+
+/**
+ * § 21.5 R8: an expected line with an amount (Impostazioni delle buste paga › Voci attese), in a month of the year. `net` is
+ * its effect on that month's net (+ an earning, − a deduction); `taxable` its effect on the taxable income (+ a taxable earning,
+ * − a deduction that reduces the taxable, 0 otherwise).
+ */
+export interface ExpectedAmount {
+  month: number;
+  net: number;
+  taxable: number;
+  /** The code typed, when there is one: December's comparison matches it to the printed line. */
+  code?: string;
+  /** How the line is named in words. */
+  label: string;
 }
 
 interface PeriodGroup {
@@ -101,8 +139,21 @@ export interface IncomeProjection {
   remaining: number;
   monthsWorked: number;
   inpsRate: number;
+  /** § 16.4 R5: the worker's health fund share as a fraction of the pay (0 when no payslip prints a percent). */
+  healthRate: number;
   monthlySalary: number;
+  /** § 21.5 R3: the thirteenth's monthly base (the header's components without the refunds, or the monthly salary). */
+  thirteenthBase: number;
+  /** § 21.5 R7: base × months worked / 12, rounded to the cent; 0 when the thirteenth is already paid. */
+  thirteenthGross: number;
+  /** The thirteenth's taxable: gross × (1 − INPS − health fund). */
   thirteenthNet: number;
+  /** § 21.5 R8: the taxable of the expected lines of the remaining months, inside `R`. */
+  expectedTaxable: number;
+  /** § 21.5 R8: the expected lines of December, their effect on its net (+ earnings, − deductions). */
+  expectedDecemberNet: number;
+  /** The same, line by line. */
+  expectedDecember: { code?: string; label: string; net: number }[];
   /** Days worked so far plus the calendar days of the remaining months. */
   daysWorked: number;
   /** Days of the last ordinary month (`deductions.M.days`), for the breakdown of § 9.6. */
@@ -117,6 +168,8 @@ export interface ProjectionOptions {
   /** Read only payslips up to this period included ('YYYY-MM'): the history of the projection (RF-11). */
   upTo?: string;
   thirteenthMinDays?: number;
+  /** § 21.5 R8: the expected lines with an amount, by month. */
+  expected?: readonly ExpectedAmount[];
 }
 
 /**
@@ -163,12 +216,22 @@ export function projectAnnualIncome(
   const windowLast = windowGroups[windowGroups.length - 1].payslips[0];
   const im = windowLast.inps.M;
   const inpsRate = im && im.taxable > 0 ? im.contributions / im.taxable : 0;
+  const healthRate = healthRateOf(inYear);
   const monthlySalary = windowGroups[windowGroups.length - 1].monthlySalary ?? 0;
+  const thirteenthBase = thirteenthBaseOf({ ...windowLast, monthlySalary }) ?? monthlySalary;
   const thirteenthPaid = inYear.some((p) => linesOf(p, 'thirteenth').length > 0);
-  const thirteenthNet = thirteenthPaid ? 0 : ((monthlySalary * monthsWorked) / 12) * (1 - inpsRate);
+  // § 21.5 R7: the thirteenth pays INPS and the health fund, not the refunds of the header.
+  const thirteenthGross = thirteenthPaid ? 0 : Math.round(((thirteenthBase * monthsWorked) / 12) * 100) / 100;
+  const thirteenthNet = thirteenthGross * (1 - inpsRate - healthRate);
+
+  // § 21.5 R8: the expected lines of the months still to come.
+  const later = (options.expected ?? []).filter((e) => e.month > lastMonth);
+  const expectedTaxable = sum(later.map((e) => e.taxable));
+  const expectedDecember = later.filter((e) => e.month === 12).map(({ code, label, net }) => ({ ...(code ? { code } : {}), label, net }));
+  const expectedDecemberNet = sum(expectedDecember.map((e) => e.net));
 
   // 8.
-  const R = progressive + remaining * ordinary + thirteenthNet;
+  const R = progressive + remaining * ordinary + thirteenthNet + expectedTaxable;
 
   // 9. days
   const daysSoFar = last.deductions.A?.days ?? sum(inYear.map((p) => p.deductions.M?.days ?? 0));
@@ -188,8 +251,14 @@ export function projectAnnualIncome(
     remaining,
     monthsWorked,
     inpsRate,
+    healthRate,
     monthlySalary,
+    thirteenthBase,
+    thirteenthGross,
     thirteenthNet,
+    expectedTaxable,
+    expectedDecemberNet,
+    expectedDecember,
     daysWorked,
     lastMonthDays: windowLast.deductions.M?.days ?? 0,
     remainingDays,

@@ -267,6 +267,10 @@ export interface ExpectedLine {
   code?: string;
   description?: string;
   months?: number[];
+  /** § 21.5 R8 (D-BP65): the amount the line carries in each of its months, in euros; counted only with `months` written. */
+  amount?: number;
+  /** Where the amount goes: a deduction lowers the month's net (the default), an earning raises it. */
+  column?: 'deduction' | 'earning';
 }
 
 /** `payslipSettings/{uid}` (D-BP7): where the feature keeps what Impostazioni does not. */

@@ -76,7 +76,7 @@ function cumulate(list: readonly Payslip[]): Cumulative {
   for (const p of list) {
     const e = explodePayslip(p);
     inps += e.inps;
-    irpef += e.netTax + e.oneOff + IRPEF_C(p);
+    irpef += e.netTax + e.oneOff; // the row C is inside `netTax` (§ 21.5 R13)
     surtaxes += e.surtaxes;
     collected += e.collected;
     for (const l of p.lines) {
@@ -150,7 +150,9 @@ export interface Rates {
 export function buildRates(payslips: readonly Payslip[], year: number, fiscal: FiscalYearModel): Rates | null {
   if (fiscal.status !== 'ok') return null;
   const list = inYear(payslips, year);
-  const { estimate, projection, kept, surtaxes } = fiscal;
+  const { projection, kept, surtaxes } = fiscal;
+  // § 21.5 R10: with December in hand the year is printed: no estimated December, the IRPEF is the year's as printed.
+  const estimate = fiscal.actual ? null : fiscal.estimate;
   const exploded = list.map(explodePayslip);
   const decemberGross = estimate ? toCents(projection.monthlySalary + estimate.thirteenthGross) : 0;
   const planTaxable = sumCents(
@@ -160,9 +162,11 @@ export function buildRates(payslips: readonly Payslip[], year: number, fiscal: F
   if (grossCents <= 0) return null;
   const inpsCents = sumCents(exploded.map((e) => e.inps)) + Math.round(decemberGross * projection.inpsRate);
   // Without an estimate (never with December in hand: the estimate is the one up to November) the IRPEF the payslips bore.
-  const irpefCents = estimate
+  const irpefCents = fiscal.actual
+    ? toCents(fiscal.actual.due.net)
+    : estimate
     ? toCents(estimate.due.net)
-    : sumCents(list.map((p, i) => exploded[i].netTax + exploded[i].oneOff + IRPEF_C(p)));
+    : sumCents(exploded.map((e) => e.netTax + e.oneOff));
   const paidSurtaxes = sumCents(exploded.map((e) => e.surtaxes));
   const surtaxCents = surtaxes.status === 'ok' ? toCents(surtaxes.regional + surtaxes.municipal) : paidSurtaxes;
   const average = ((inpsCents + irpefCents + surtaxCents) / grossCents) * 100;

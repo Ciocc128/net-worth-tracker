@@ -106,8 +106,14 @@ function projection(over: Partial<IncomeProjection>): IncomeProjection {
     remaining: 1,
     monthsWorked: 10,
     inpsRate: 0.0919,
+    healthRate: 0,
     monthlySalary: 2500,
+    thirteenthBase: 2500,
+    thirteenthGross: 0,
     thirteenthNet: 0,
+    expectedTaxable: 0,
+    expectedDecemberNet: 0,
+    expectedDecember: [],
     daysWorked: 306,
     lastMonthDays: 30,
     remainingDays: 31,
@@ -188,11 +194,11 @@ describe('tax parameters (§ 9.1)', () => {
 describe('formulas (§ 9.2)', () => {
   it('E1 — R = 30.000 €, 306 days', () => {
     // gross: 28.000 × 23% + 2.000 × 33% = 6.440 + 660 = 7.100,00
-    // art. 13: (50.000 − 30.000)/22.000 = 0,909090… → 0,9090; 1.910 × 0,9090 = 1.736,19; +65 = 1.801,19;
-    //          × 306/365 = 1.510,04
+    // art. 13: (50.000 − 30.000)/22.000 = 0,909090… → 0,9090; 1.910 × 0,9090 = 1.736,19; × 306/365 = 1.455,548…;
+    //          + 65 WHOLE (§ 21.5 R6: the December payslip does not prorate it) = 1.520,55 (before DB2: 1.510,04)
     // further: 1.000 × 306/365 = 838,36
-    // net: 7.100,00 − 1.510,04 − 838,36 = 4.751,60
-    expect(netTaxDue(30000, 306, P)).toEqual({ grossTax: 7100, employment: 1510.04, further: 838.36, net: 4751.6 });
+    // net: 7.100,00 − 1.520,55 − 838,36 = 4.741,09
+    expect(netTaxDue(30000, 306, P)).toEqual({ grossTax: 7100, employment: 1520.55, further: 838.36, net: 4741.09 });
   });
 
   it('E2 — R = 36.000 €, whole year', () => {
@@ -292,15 +298,15 @@ function e4Payslips(): TaxPayslip[] {
 
 describe('projection (§ 9.4)', () => {
   it('E4 — September, July–September window', () => {
-    // thirteenth net = 2.500 × 10/12 × (1 − 0,0919) = 2.083,333… × 0,9081 = 1.891,88
-    // R = 16.000 + 3 × 2.250 + 1.891,88 = 24.641,88
+    // thirteenth gross = 2.500 × 10/12 = 2.083,33 (to the cent, § 21.5 R7); net = 2.083,33 × (1 − 0,0919) = 1.891,872… → 1.891,87
+    // R = 16.000 + 3 × 2.250 + 1.891,87 = 24.641,87
     const r = projectAnnualIncome(e4Payslips(), 2026);
     if (r.status !== 'ok') throw new Error(r.status);
     expect(r.window).toEqual(['2026-07', '2026-08', '2026-09']);
     expect(r.remaining).toBe(3);
     expect(r.monthsWorked).toBe(10);
-    expect(round2(r.thirteenthNet)).toBe(1891.88);
-    expect(round2(r.R)).toBe(24641.88);
+    expect(round2(r.thirteenthNet)).toBe(1891.87);
+    expect(round2(r.R)).toBe(24641.87);
     // days: 214 so far + 31 + 30 + 31 (Oct–Dec) = 306
     expect(r.daysWorked).toBe(306);
     expect(r.lowIncome).toBe(false);
@@ -378,8 +384,8 @@ describe('projection (§ 9.4)', () => {
 // ── settlement ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('settlement (§ 9.5)', () => {
-  it('E5 — December withholds 911,60', () => {
-    // due (E1) 4.751,60; borne = A.netTax 4.600,00 − further paid 760,00 = 3.840,00; December = +911,60
+  it('E5 — December withholds 901,09', () => {
+    // due (E1) 4.741,09; borne = A.netTax 4.600,00 − further paid 760,00 = 3.840,00; December = +901,09
     const nov = slip({
       period: '2026-11',
       monthlySalary: 2500,
@@ -388,9 +394,9 @@ describe('settlement (§ 9.5)', () => {
       lines: [line('/4W7', 'furtherDeduction', 760, 'earning')],
     });
     const e = estimateSettlement([nov], projection({}), P)!;
-    expect(e.due.net).toBe(4751.6);
+    expect(e.due.net).toBe(4741.09);
     expect(e.borne).toBe(3840);
-    expect(e.december).toBe(911.6);
+    expect(e.december).toBe(901.09);
   });
 
   it('nothing to estimate once December is read', () => {

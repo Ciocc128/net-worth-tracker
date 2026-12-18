@@ -10,11 +10,12 @@
  *   - `gross`      the earnings lines minus the further deduction: the retribuzione,
  *   - `further`    the `furtherDeduction` earnings line (/4W7 on Intesa), kept for the detail; inside `deductions`,
  *   - `inps`       `totals.socialSecurity`,
- *   - `grossTax`   `fiscal.M.grossTax`,
- *   - `deductions` `fiscal.M.totalDeductions` + `further` (art. 13 and the further deduction),
- *   - `netTax`     the effective IRPEF: `fiscal.M.netTax − further` (can be negative in a month with almost no tax),
- *   - `surtaxes`   `totals.fiscal − fiscal.M.netTax` (the fiscal total is IRPEF netta + addizionali, Q2: the printed
- *                  net tax, before the further deduction),
+ *   - `grossTax`   `fiscal.M.grossTax` (+ the conguaglio row C's, § 21.5 R13),
+ *   - `deductions` `fiscal.M.totalDeductions` (+ row C's) + `further` (art. 13 and the further deduction),
+ *   - `netTax`     the effective IRPEF: `fiscal.M.netTax` + `fiscal.C.netTax` − `further` (can be negative in a month with
+ *                  almost no tax, or with a refund in the conguaglio),
+ *   - `surtaxes`   `totals.fiscal − fiscal.M.netTax − fiscal.C.netTax` (the fiscal total is IRPEF netta M + C + addizionali,
+ *                  Q10: the printed net tax, before the further deduction),
  *   - `oneOff`     the deduction lines of category `equityPlanTax` (the plan's withheld tax),
  *   - `fundsAndOther` the rest of `totals.deductions` (funds, health, other deductions): a residual, so the row
  *                  cannot drift from the printed totals,
@@ -77,7 +78,10 @@ export function explodePayslip(p: Payslip): Record<Field, number> {
   const t = p.totals;
   const further = sumLines(p, (l) => l.column === 'earning' && l.category === 'furtherDeduction');
   const earnings = toCents(t.earnings);
-  const printedNetTax = toCents(p.fiscal.M?.netTax ?? 0);
+  // § 21.5 R13: the conguaglio row C (December, or a January/February with the year before's) is withheld in the month: it
+  // belongs to the IRPEF columns, never to the surtaxes (Q10: fiscal total = net tax M + net tax C + surtaxes).
+  const C = p.fiscal.C;
+  const printedNetTax = toCents(p.fiscal.M?.netTax ?? 0) + toCents(C?.netTax ?? 0);
   const fiscalTotal = toCents(t.fiscal);
   const inps = toCents(t.socialSecurity);
   const oneOff = sumLines(p, (l) => l.column === 'deduction' && l.category === 'equityPlanTax');
@@ -88,8 +92,8 @@ export function explodePayslip(p: Payslip): Record<Field, number> {
     further,
     inps,
     fundsAndOther: deductions - inps - fiscalTotal - oneOff,
-    grossTax: toCents(p.fiscal.M?.grossTax ?? 0),
-    deductions: toCents(p.fiscal.M?.totalDeductions ?? 0) + further,
+    grossTax: toCents(p.fiscal.M?.grossTax ?? 0) + toCents(C?.grossTax ?? 0),
+    deductions: toCents(p.fiscal.M?.totalDeductions ?? 0) + toCents(C?.totalDeductions ?? 0) + further,
     netTax: printedNetTax - further,
     surtaxes: fiscalTotal - printedNetTax,
     oneOff,

@@ -23,3 +23,10 @@ export const INTESA_CODES: Record<string, CodeMapping> = {
   '6CA6': { category: 'healthFundEmployer', invertSign: true }, // Integr. c/az Fondo San.: figurative, printed negative, the progressive grows
   '9564': { category: 'informative' }, // Rett. incap. mese prec.
 };
+
+/**
+ * The header's components (`PayslipData.salaryComponents`) that are NOT part of the thirteenth's base (§ 21.5 R3), matched as a
+ * prefix of the printed label, case ignored: the tram expenses are a refund, not pay (the December payslip pays the thirteenth on
+ * stipendio + ad personam only).
+ */
+export const INTESA_NOT_IN_THIRTEENTH: readonly string[] = ['CONCORSO SPESE'];
