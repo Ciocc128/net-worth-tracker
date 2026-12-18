@@ -25,7 +25,9 @@ describe.skipIf(!existsSync(DIR))('real payslips match the layout skeleton', () 
     const cols = Object.values(layout.voci.columns);
     for (const a of amounts) {
       const inVoci = a.y < layout.voci.headerY && a.y > layout.voci.totalsY + 1;
-      const onField = fields.some((f) => Math.abs(f.right - a.right) <= 0.6 && Math.abs(f.y - a.y) <= 0.6);
+      // a minus in tail (the conguaglio rows C of December) pushes the right edge out by one glyph and a half
+      const slack = a.str.trim().endsWith('-') ? 10 : 0.6;
+      const onField = fields.some((f) => Math.abs(f.right - a.right) <= slack && Math.abs(f.y - a.y) <= 0.6);
       const onColumn = cols.some((r) => Math.abs(r - a.right) <= 6);
       // The header block holds amounts too (monthly salary, INAIL base); they are outside the skeleton's fields.
       const inHeader = a.y > layout.voci.headerY;
@@ -82,6 +84,19 @@ describe.skipIf(!existsSync(DIR) || !existsSync(EXPECTED_DIR))('the Intesa templ
       });
       expect(data.deductions[r]).toMatchObject({ days: exp.detrazioni[r].giorni, employment: exp.detrazioni[r].lavoro_dipendente });
     }
+    // DB1: the conguaglio rows C (December), when the expected file has them; a month without them has none
+    expect(data.fiscal.C !== undefined).toBe(Boolean(exp.fiscale?.C));
+    if (exp.fiscale?.C) {
+      expect(data.fiscal.C).toEqual({
+        taxable: exp.fiscale.C.imponibile,
+        grossTax: exp.fiscale.C.irpef_lorda,
+        totalDeductions: exp.fiscale.C.detrazioni,
+        netTax: exp.fiscale.C.irpef_netta,
+      });
+      expect(data.deductions.C?.employment).toBe(exp.detrazioni.C.lavoro_dipendente);
+      expect(data.totals.fiscal).toBe(exp.tot_tratt_fiscali);
+    }
+    expect(data.salaryComponents?.length ?? 0).toBeGreaterThan(0);
     expect(data.pensionFund?.taxable).toBe(exp.fondo_pensione?.imponibile);
     expect(data.pensionFund?.employer).toBe(exp.fondo_pensione?.contributo_azienda);
     expect(data.healthFund?.taxable).toBe(exp.cassa_sanitaria?.imponibile);

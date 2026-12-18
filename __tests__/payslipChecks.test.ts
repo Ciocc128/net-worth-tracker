@@ -17,10 +17,10 @@ const load = (m: number): PayslipData =>
 const clone = (d: PayslipData): PayslipData => JSON.parse(JSON.stringify(d));
 const byId = (rs: ReturnType<typeof runChecks>, id: CheckId) => rs.find((r) => r.id === id)!;
 
-describe('the nine scenarios pass every check', () => {
-  it.each([3, 4, 5, 6, 7, 8, 9, 10, 11])('month %i', (m) => {
+describe('the ten scenarios (March–December) pass every check', () => {
+  it.each([3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('month %i', (m) => {
     const rs = runChecks(load(m), m === 3 ? undefined : load(m - 1));
-    expect(rs.map((r) => r.id)).toEqual(['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8', 'Q9']);
+    expect(rs.map((r) => r.id)).toEqual(['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8', 'Q9', 'Q10', 'Q11']);
     expect(rs.filter((r) => !r.ok)).toEqual([]);
   });
 

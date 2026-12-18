@@ -23,7 +23,7 @@
  * a cent of rounding. December has no plan.
  */
 import type { Payslip } from '@/types/payslip';
-import { toCents } from '../italianNumber';
+import { lineAmount, toCents } from '../italianNumber';
 import type { SettlementEstimate } from '../tax/settlement';
 import { equityPlanOf } from './equityPlan';
 import { explodePayslip } from './exploded';
@@ -121,7 +121,10 @@ export function mealVouchersCents(p: Payslip): number {
 }
 
 const employerFundCents = (p: Payslip) => toCents(p.pensionFund?.employer ?? 0);
-const employerHealthCents = (p: Payslip) => toCents(p.healthFund?.employer ?? 0);
+/** The fund's employer share, plus the December integration (6CA6, printed negative: `lineAmount` turns it into a benefit). */
+const employerHealthCents = (p: Payslip) =>
+  toCents(p.healthFund?.employer ?? 0) +
+  p.lines.filter((l) => l.category === 'healthFundEmployer').reduce((s, l) => s + toCents(lineAmount(l)), 0);
 const tfrCents = (p: Payslip) => toCents(p.tfr?.month ?? 0);
 
 /** Taxable policy premiums paid by the employer (`taxableBenefit`, figurative column: never inside the gross). */

@@ -16,5 +16,10 @@ export const INTESA_CODES: Record<string, CodeMapping> = {
   '9260': { category: 'equityPlanTax' }, // Tratt. Imposte Lecoip MP
   '923D': { category: 'equityPlanTaxable' }, // Assog. Lecoip MP
   '9252': { category: 'equityPlanExempt' }, // Quota Free Share Esente
+  '5WTD': { category: 'thirteenth' }, // 13ª mensilità: the quantity is the months, in twelfths
+  '/4Y8': { category: 'furtherDeduction' }, // Cong.ult.detrazione: paid among the earnings like /4W7
+  '1137': { category: 'otherDeduction' }, // Prosolidar: the CCNL's solidarity contribution
+  '9R62': { category: 'equityPlanRecalc' }, // Cong Sell To Cover Lecoip: the December recalculation, it reduces the taxable
+  '6CA6': { category: 'healthFundEmployer', invertSign: true }, // Integr. c/az Fondo San.: figurative, printed negative, the progressive grows
   '9564': { category: 'informative' }, // Rett. incap. mese prec.
 };
