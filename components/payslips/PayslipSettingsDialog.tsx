@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
-import { expectedLineLabel, parseExpectedInput } from '@/lib/payslips/expectedLines';
+import { describeExpectedAmount, expectedLineLabel, parseExpectedInput } from '@/lib/payslips/expectedLines';
 import { draftOf, settingsPatch, type SettingsDraft } from '@/lib/payslips/settingsDraft';
 import { DEFAULT_MONTHLY_PAYMENTS } from '@/lib/payslips/summary/history';
 import { resolveResidence } from '@/lib/payslips/tax/surtaxes';
@@ -43,6 +43,8 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
   const [newCode, setNewCode] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newMonths, setNewMonths] = useState('');
+  const [newAmount, setNewAmount] = useState('');
+  const [newColumn, setNewColumn] = useState<'deduction' | 'earning'>('deduction');
   const [expectedError, setExpectedError] = useState<string | null>(null);
   const patch = useMemo(() => settingsPatch(settings, draft), [settings, draft]);
   const dirty = Object.keys(patch).length > 0;
@@ -58,7 +60,7 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
     if (id) setDraft((d) => ({ ...d, expectedLines: { ...d.expectedLines, [id]: next } }));
   };
   const addExpected = () => {
-    const parsed = parseExpectedInput(newCode, newDescription, newMonths);
+    const parsed = parseExpectedInput(newCode, newDescription, newMonths, newAmount, newColumn);
     if (!parsed.value) {
       setExpectedError(parsed.error ?? 'Controlla i campi.');
       return;
@@ -68,6 +70,8 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
     setNewCode('');
     setNewDescription('');
     setNewMonths('');
+    setNewAmount('');
+    setNewColumn('deduction');
   };
 
   const save = async () => {
@@ -183,7 +187,7 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
         <section aria-label="Voci attese" data-testid="payslip-expected-lines">
           <h4 className="mb-1 text-[13px] font-semibold">Voci attese</h4>
           <p className="mb-2 text-muted-foreground">
-            Una voce che ti aspetti in ogni cedolino (o solo in certi mesi): se manca, la scheda Cedolini lo segnala. Indica il codice, un pezzo della descrizione, o entrambi.
+            Una voce che ti aspetti in ogni cedolino (o solo in certi mesi): se manca, la scheda Cedolini lo segnala. Indica il codice, un pezzo della descrizione, o entrambi. Con un importo e i mesi, la voce entra anche nel netto stimato di quei mesi (per dicembre, nella stima del conguaglio).
           </p>
           {expected.length > 0 && (
             <ul className="m-0 mb-2 list-none space-y-1 p-0">
@@ -192,6 +196,7 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
                   <span>
                     {expectedLineLabel(e)}
                     <span className="ml-2 text-muted-foreground">{e.months && e.months.length > 0 ? `solo nei mesi ${e.months.join(', ')}` : 'ogni mese'}</span>
+                    {describeExpectedAmount(e) && <span className="ml-2 tabular-nums text-muted-foreground">· {describeExpectedAmount(e)}</span>}
                   </span>
                   <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setExpected(expected.filter((_, k) => k !== i))} aria-label={`Togli la voce attesa ${expectedLineLabel(e)}`}>
                     Togli
@@ -212,6 +217,27 @@ export function PayslipSettingsDialog({ open, onClose, uid, settings, employerId
             <div>
               <Label htmlFor="expected-months">Mesi (vuoto = ogni mese)</Label>
               <Input id="expected-months" value={newMonths} onChange={(e) => setNewMonths(e.target.value)} placeholder="es. 3, 7" inputMode="numeric" disabled={disabled} />
+            </div>
+          </div>
+          <div className="mt-2 grid grid-cols-1 items-end gap-2 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="expected-amount">Importo (facoltativo, con i mesi)</Label>
+              <Input id="expected-amount" value={newAmount} onChange={(e) => setNewAmount(e.target.value)} placeholder="es. 10,00" inputMode="decimal" disabled={disabled} />
+            </div>
+            <div className="sm:col-span-2">
+              <SegmentedPill
+                size="sm"
+                semantics="radio"
+                layoutId="payslip-expected-column"
+                ariaLabel="Colonna della voce attesa"
+                disabled={disabled}
+                value={newColumn}
+                onChange={setNewColumn}
+                options={[
+                  { value: 'deduction', label: 'Trattenuta' },
+                  { value: 'earning', label: 'Competenza' },
+                ]}
+              />
             </div>
           </div>
           <div className="mt-2 flex items-center gap-3">

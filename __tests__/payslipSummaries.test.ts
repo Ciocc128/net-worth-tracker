@@ -280,7 +280,7 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     const s = describeSettlementAccount(model)!;
     // eur() groups four digits or not depending on the ICU build, so the amounts are written through it.
     expect(s.account).toBe(`Il conto: IRPEF dovuta sull’anno ${eur(4469.95)} − già trattenuta ${eur(5868.74)} = +${eur(1398.79)} a tuo favore.`);
-    expect(s.december).toBe(`A dicembre ti arriveranno circa ${eur(5473.35)}: stipendio e tredicesima, meno le trattenute, più il saldo.`);
+    expect(s.december).toBe(`A dicembre ti arriveranno circa ${eur(5473.35)}: stipendio e tredicesima, meno le trattenute, più il saldo; il ricalcolo del piano non è stimato e può spostare la cifra.`);
   });
 
   it('AF4: what goes away of 100 € is the sum of the rows, and what stays is the rest', () => {

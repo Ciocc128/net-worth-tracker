@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils';
 import { REST_CELL_CLASS } from '@/lib/utils/tabletComposition';
 import { buildFiscalYear } from '@/lib/payslips/summary/fiscalYear';
 import { buildGrossFlow, type December } from '@/lib/payslips/summary/grossFlow';
-import { buildDecemberView } from '@/lib/payslips/summary/decemberRow';
+import { buildDecemberView, describeDecemberSettlement } from '@/lib/payslips/summary/decemberRow';
 import { buildBenefits, buildCascade, buildCumulative, buildNetByMonth, buildOvertime, buildRalByYear, buildRates } from '@/lib/payslips/summary/history';
 import { BenefitsTile, CascadeTile, CumulativeTile, NetByMonthTile, RalTile, RatesTile } from './HistoryTiles';
 import { GrossFlowTile } from './GrossFlowTile';
@@ -72,12 +72,17 @@ export function PayslipsCedolini() {
 
   const fiscal = useMemo(() => (year === undefined ? ({ status: 'empty' } as const) : buildFiscalYear(payslips, year, settings ?? undefined)), [payslips, year, settings]);
   const december: December | undefined = useMemo(() => {
-    if (fiscal.status !== 'ok' || !fiscal.estimate || year === undefined) return undefined;
+    // § 21.5 R13: with the real December there is nothing to estimate (the estimate up to November is only for the comparison).
+    if (fiscal.status !== 'ok' || !fiscal.estimate || fiscal.actual || year === undefined) return undefined;
     const inYear = payslips.filter((p) => p.period.startsWith(`${year}-`)).sort((a, b) => a.period.localeCompare(b.period) || a.sequence - b.sequence);
     const last = inYear[inYear.length - 1];
     return last ? { last, estimate: fiscal.estimate } : undefined;
   }, [fiscal, payslips, year]);
   const decemberView = useMemo(() => (december ? buildDecemberView(totals, december) : undefined), [december, totals]);
+  const decemberSettlement = useMemo(() => {
+    if (fiscal.status !== 'ok' || !fiscal.actual || year === undefined) return undefined;
+    return { period: `${year}-12`, ...describeDecemberSettlement(fiscal.actual, fiscal.comparison?.estimate ?? null) };
+  }, [fiscal, year]);
   const flow = useMemo(() => (year === undefined ? null : buildGrossFlow(payslips, year, flowMode === 'withDecember' ? december : undefined)), [payslips, year, flowMode, december]);
   const periods = useMemo(() => rows.map((r) => r.period), [rows]);
   const period = pickedPeriod && periods.includes(pickedPeriod) ? pickedPeriod : periods[periods.length - 1];
@@ -161,7 +166,7 @@ export function PayslipsCedolini() {
                 )
               }
             >
-              <ExplodedTable rows={rows} totals={totals} onOpen={openRow} firstYearOfWork={year !== undefined && settings?.residenceByYear?.[String(year)]?.firstYearOfWork === true} december={decemberView} />
+              <ExplodedTable rows={rows} totals={totals} onOpen={openRow} firstYearOfWork={year !== undefined && settings?.residenceByYear?.[String(year)]?.firstYearOfWork === true} december={decemberView} decemberSettlement={decemberSettlement} />
             </Tile>
           </div>
           <PageRest sections={sections} className={REST_CELL_CLASS} />
