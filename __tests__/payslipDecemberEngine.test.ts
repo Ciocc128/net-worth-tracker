@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { employmentDeductionRaw, furtherDeductionRaw } from '@/lib/payslips/tax/formulas';
 import { TAX_YEAR_2026 } from '@/lib/payslips/tax/years/2026';
 import { thirteenthBaseOf } from '@/lib/payslips/tax/projection';
-import { buildFiscalYear, describeActualYear, describeSettlementAccount } from '@/lib/payslips/summary/fiscalYear';
+import { buildFiscalYear, describeActualYear, describeSettlementAccount, selectFiscalStrip } from '@/lib/payslips/summary/fiscalYear';
 import { buildPlanActual } from '@/lib/payslips/summary/planCost';
 import { describeDecemberSettlement } from '@/lib/payslips/summary/decemberRow';
 import { explodePayslip } from '@/lib/payslips/summary/exploded';
@@ -134,6 +134,11 @@ describe('DB-K9: the consuntivo adds up (R10, R11)', () => {
     expect(actual.net!.gap).toBe(-1879.84);
     expect(actual.net!.items.reduce((s, i) => s + toCents(i.gap), 0)).toBe(toCents(actual.net!.gap));
     expect(actual.net!.items.map((i) => i.id)).toEqual(['funds', 'irpef', 'line:1137', 'line:9R62']);
+  });
+
+  it('the strip reads the printed income', () => {
+    const income = selectFiscalStrip(m).find((c) => c.label === 'Reddito dell’anno · reale');
+    expect(income?.value).toBe(29203.98);
   });
 
   it('with the expected 1137 and the health percent, those two gaps close', () => {

@@ -432,7 +432,9 @@ export function selectFiscalStrip(model: FiscalYearModel): StripFigure[] {
     cells.push({ label: 'Saldo di dicembre · stima', value: favour, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
     cells.push({ label: 'Netto di dicembre · stima', value: estimate.decemberNet, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.decemberNet });
   }
-  cells.push({ label: 'Reddito proiettato · stima', value: projection.R, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.income });
+  // § 21.5 R13 (D-BP64): with the consuntivo the year's income is printed (row A + row C), no longer projected.
+  if (model.actual) cells.push({ label: 'Reddito dell’anno · reale', value: model.actual.R, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.income });
+  else cells.push({ label: 'Reddito proiettato · stima', value: projection.R, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.income });
   cells.push({ label: 'Su 100 € in più · stima', value: kept.kept, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.marginal });
   return cells;
 }
