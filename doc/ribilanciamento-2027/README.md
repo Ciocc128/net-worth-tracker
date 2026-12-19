@@ -374,8 +374,8 @@ mese per 4 rate.
 17b. **Ottimizzatore con le classi a vincolo (D-RB13).** Stessi candidati del modello A, target 70 · 20 · 20 · 10 · 10,
     criterio di leva **1,45×** (alta). Con le classi entro metà banda la leva massima è Σ(T + b/2) = 72,5 + 22,5 + 22,5 +
     11,25 + 11,25 = **140 → 1,40×**: il risultato ha leva **1,40×** (± 0,005), ogni classe entro metà banda (scarto ≤ b/2
-    + 0,01) e il report dice «Con le classi entro metà banda la leva arriva a 1,40× (criterio 1,45×)». Con il solutore di
-    oggi (classi a peso 1000) lo stesso input porta almeno una classe oltre metà banda: è il test che diventa verde.
+    + 0,01) e il report dice «Con le classi entro metà banda la leva arriva a 1,40× (criterio 1,45×)». Il valore del solutore di
+    oggi (classi a peso 1000) sullo stesso input si misura nell'ATE, prima della modifica.
     Un input senza candidati Carry dice «Carry: nessuno strumento candidato» e il controllo di coerenza segna **problema**.
 
 **Regola salvata e superfici**
