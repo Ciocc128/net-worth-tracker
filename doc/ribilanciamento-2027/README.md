@@ -6,8 +6,7 @@
 > «fuori target», destino del punteggio di equilibrio). Le aree C (revisione trimestrale), D (da esposizione a euro),
 > E (imposte, ETF/ETC, zainetto), F, G, H restano fuori: C avrà un dossier suo dopo un thread di ricerca fiscale.
 >
-> **Stato: AFU scritta il 2026-12-19 su main `4256426`. D-RB1 e D-RB3–D-RB12 PRESE da Giorgio il 2026-12-19; D-RB2
-> chiarita e in attesa di conferma** (§ 6). Nessun codice. Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
+> **Stato: AFU scritta il 2026-12-19 su main `4256426`. D-RB1–D-RB12 PRESE da Giorgio il 2026-12-19** (§ 6). Nessun codice. Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
 > (WORKFLOW.md § 1 regola 7); la verifica sui numeri veri del portafoglio sta in Library,
 > `ribilanciamento-2027/verifica-con-dati-reali.md`.
 
@@ -240,7 +239,7 @@ export interface RebalanceRule {
 
 ## 6. Decisioni
 
-D-RB1 e D-RB3–D-RB12 prese da Giorgio il 2026-12-19 («Ok le altre decisioni»); D-RB2 chiarita lo stesso giorno, in attesa.
+Tutte prese da Giorgio il 2026-12-19: D-RB1 e D-RB3–D-RB12 («Ok le altre decisioni»), D-RB2 dopo il chiarimento del suo testo («Ok vai»).
 
 | ID | Proposta | Alternative scartate e motivo |
 |---|---|---|
@@ -273,7 +272,7 @@ D-RB1 e D-RB3–D-RB12 prese da Giorgio il 2026-12-19 («Ok le altre decisioni»
 - **P6 Il costo della regola.** La simulazione rifatta sulla regola decisa dà più vendite, più imposte e più mesi fuori banda
   della tabella del passaggio (Library). La regola resta di Giorgio; se la conferma, D-RB4 diventa più importante.
 - **P7 Card Todoist.** L'epic «Ribilanciamento 2027» c'è (Backlog, label `epic-ribilanciamento-2027`); questa AFU è la sua
-  sotto-card A+B, che va in Spec pronta quando le decisioni sono prese.
+  sotto-card A+B. Le decisioni sono prese; la card va in Spec pronta dopo gli schizzi (P1) e l'ATE.
 
 ## 8. Criteri di accettazione
 
