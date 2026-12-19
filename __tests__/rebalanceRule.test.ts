@@ -10,12 +10,13 @@ import {
   bandForTarget,
   DEFAULT_REBALANCE_RULE,
   normalizeRebalanceRule,
+  parseRebalanceRule,
   rebalanceRulesEqual,
   resolveRebalanceRule,
   type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/utils/allocationComparison';
-import { describeBandTrial, describeRebalanceRule } from '@/lib/utils/allocazioneNarrative';
+import { describeBandTrial, describeRebalanceMethod, describeRebalanceRule } from '@/lib/utils/allocazioneNarrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 import {
   composeTargetsWrite,
@@ -27,6 +28,7 @@ import {
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
 
 const SAVED: RebalanceRule = { band: { type: 'fixed', pp: 5 }, method: 'contributionsOnly' };
+const EXCESS: RebalanceRule = { band: { type: 'rule525' }, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: 1500 };
 const TARGETS: AssetAllocationTarget = {
   equity: { targetPercentage: 60 },
   bonds: { targetPercentage: 10 },
@@ -54,6 +56,18 @@ describe('resolveRebalanceRule', () => {
     ['a string', 'rule525'],
   ])('reads %s as the default', (_name, value) => {
     expect(resolveRebalanceRule({ rebalanceRule: value })).toBe(DEFAULT_REBALANCE_RULE);
+  });
+
+  // Criterion 18 (doc/ribilanciamento-2027/README.md § 8).
+  it('reads «Taglia il sovrappeso» with its defaults: half band, 1.000 € (criterion 18)', () => {
+    expect(parseRebalanceRule({ band: { type: 'rule525' }, method: 'excessOnly' })).toEqual({ band: { type: 'rule525' }, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: 1000 });
+    expect(parseRebalanceRule({ band: { type: 'rule525' }, method: 'excessOnly', minSaleEur: -5 })?.minSaleEur).toBe(1000);
+    expect(resolveRebalanceRule({ rebalanceRule: { band: { type: 'rule525' }, method: 'boh' } })).toBe(DEFAULT_REBALANCE_RULE);
+    expect(resolveRebalanceRule({ rebalanceRule: EXCESS })).toEqual(EXCESS);
+  });
+
+  it('drops the minimum order from the other two methods', () => {
+    expect(parseRebalanceRule({ band: { type: 'rule525' }, method: 'trade', minSaleEur: 500 })).toEqual({ band: { type: 'rule525' }, method: 'trade' });
   });
 
   it('accepts the edges 0,5 and 50', () => {
@@ -129,6 +143,14 @@ describe('the rule in the targets draft (D-AR8)', () => {
     expect(result.ok === false && 'write' in result).toBe(false);
   });
 
+  it('lights the dot when only the minimum order changes, and clamps it to 0–100.000 at the write', () => {
+    const saved = sliceTargets(doc(EXCESS), {});
+    expect(isTargetsDirty({ ...saved, rebalanceRule: { ...EXCESS, minSaleEur: 2000 } }, saved)).toBe(true);
+    expect(isTargetsDirty({ ...saved, rebalanceRule: { ...EXCESS } }, saved)).toBe(false);
+    expect(normalizeRebalanceRule({ ...EXCESS, minSaleEur: 250000 }).minSaleEur).toBe(100000);
+    expect(normalizeRebalanceRule({ ...EXCESS, minSaleEur: Number.NaN }).minSaleEur).toBe(1000);
+  });
+
   it('the reducer sets the rule and «Annulla» (reset) brings the saved one back', () => {
     let state = targetsDraftReducer(createTargetsDraft(), { type: 'reset', document: doc(), fallbackTargets: TARGETS });
     state = targetsDraftReducer(state, { type: 'set', patch: { rebalanceRule: SAVED } });
@@ -141,14 +163,25 @@ describe('the rule in the targets draft (D-AR8)', () => {
 describe('the words', () => {
   it('reads 5/25 as a default', () => {
     expect(narrativeToText(describeRebalanceRule(DEFAULT_REBALANCE_RULE, true))).toBe(
-      '5/25 (predefinita): una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto. Ribilanci vendendo e comprando.',
+      '5/25 (predefinita): una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto. Riporti al target: compri e vendi finché la classe torna al suo target.',
     );
   });
 
   it('reads a fixed band and new-money-only', () => {
     const text = narrativeToText(describeRebalanceRule(SAVED));
     expect(text).toContain('±5%: una classe è fuori quando si sposta di più di 5,0 pp, qualunque sia il suo target.');
-    expect(text).toContain('solo con i nuovi versamenti');
+    expect(text).toContain('Solo versamenti: non vendi mai');
+  });
+
+  it('reads «Taglia il sovrappeso» with its minimum order (D-RB7)', () => {
+    const text = narrativeToText(describeRebalanceRule(EXCESS)).replace(/[\u00a0\u202f]/g, ' ');
+    expect(text).toContain('Tagli il sovrappeso: vendi solo le classi sopra la banda, fino a metà banda, con ordini da almeno 1.500 €');
+  });
+
+  it('gives the method\'s sentence and an example on the largest target (D-RB7, § 5.5)', () => {
+    // Azioni 70%, 5/25: band min(5; 17,5) = 5 → 65–75; half band 2,5 → «vendi fino a 72,5».
+    const { example } = describeRebalanceMethod(EXCESS, { label: 'Azioni', targetPercentage: 70 });
+    expect(narrativeToText(example!)).toBe('Esempio: Azioni 70%, banda 65–75. Sopra 75 vendi fino a 72,5.');
   });
 
   it('says whether the pill is the rule or a trial (criteria 13, 14)', () => {

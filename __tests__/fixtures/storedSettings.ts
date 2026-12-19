@@ -38,7 +38,8 @@ export const STORED_DATED_FLOWS: DatedFlow[] = [
 
 /** Gli scaglioni IRPEF di Impostazioni › Avanzate (RP8). */
 /** AR4: a rule no default produces (the default is 5/25, selling and buying). */
-export const STORED_REBALANCE_RULE = { band: { type: 'fixed', pp: 5 }, method: 'contributionsOnly' } as const;
+// RB1 (criterion 19): the new method with a non-default minimum, so a lost `minSaleEur` shows.
+export const STORED_REBALANCE_RULE = { band: { type: 'rule525' }, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: 1500 } as const;
 export const STORED_TAX_BRACKETS = [{ id: 'b1', upTo: 28_000, rate: 23 }, { id: 'b2', upTo: null, rate: 43 }];
 
 /** Ogni valore è scelto per essere DIVERSO dal default, così un campo perso si vede. */
