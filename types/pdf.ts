@@ -93,6 +93,11 @@ export interface AllocationData {
   rebalancingNeeded: boolean;
   rebalancingActions: RebalancingAction[];
   hasTargets: boolean;
+  /** The classes in the table inside their band of the saved rule, and how many there are (D-RB6). */
+  classesInBand?: number;
+  classCount?: number;
+  /** The saved rule's band as the pill prints it («5/25», «±2%»). */
+  bandLabel?: string;
 }
 
 export interface AssetClassAllocation {
@@ -210,7 +215,8 @@ export interface SummaryData {
   topAssetClass: string;
   weightedTER: number;
   unrealizedGains: number;
-  allocationScore: number;      // 0-100 (how close to targets)
+  /** The classes inside their band of the saved rule (D-RB6); null without targets. Replaces the old score. */
+  allocationInBand: { inBand: number; total: number; bandLabel: string } | null;
   fireProgress: number;
   incomeToExpenseRatio: number;
   generatedAt: Date;

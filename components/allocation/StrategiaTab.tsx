@@ -36,6 +36,7 @@ import {
   buildHoldings,
   DEFAULT_REBALANCE_RULE,
   normalizeRebalanceRule,
+  resolveMinSaleEur,
   partitionByAllocationRole,
   rebalanceRulesEqual,
   sumTradableByClass,
@@ -218,6 +219,16 @@ export function StrategiaTab({
   }, [allAssets]);
   const effectBand = useMemo(() => normalizeRebalanceRule(slice.rebalanceRule).band, [slice.rebalanceRule]);
   const effectMethod = useMemo(() => normalizeRebalanceRule(slice.rebalanceRule).method, [slice.rebalanceRule]);
+  const effectMinSaleEur = useMemo(() => resolveMinSaleEur(normalizeRebalanceRule(slice.rebalanceRule)), [slice.rebalanceRule]);
+  // The rule's example (D-RB7) applies the band to the draft's largest class target.
+  const largestTarget = useMemo(() => {
+    let best: { label: string; targetPercentage: number } | null = null;
+    for (const [assetClass, entry] of Object.entries(draftTargets)) {
+      const pct = entry?.targetPercentage ?? 0;
+      if (pct > 0 && (!best || pct > best.targetPercentage)) best = { label: ASSET_CLASS_LABELS[assetClass] ?? assetClass, targetPercentage: pct };
+    }
+    return best;
+  }, [draftTargets]);
   const effectHoldings = useMemo(() => buildHoldings(inAllocation, calculateAssetValue), [inAllocation]);
   const tradableByClass = useMemo(() => sumTradableByClass(effectHoldings), [effectHoldings]);
   const effect = useMemo(
@@ -227,13 +238,14 @@ export function StrategiaTab({
         draftTargets,
         band: effectBand,
         method: effectMethod,
+        minSaleEur: effectMinSaleEur,
         holdings: effectHoldings,
         model,
         compare: compareAllocations,
         tradableByClass,
         problem: effectProblem,
       }),
-    [inAllocation, draftTargets, effectBand, effectMethod, effectHoldings, model, tradableByClass, effectProblem],
+    [inAllocation, draftTargets, effectBand, effectMethod, effectMinSaleEur, effectHoldings, model, tradableByClass, effectProblem],
   );
   const effectRowAnswers = useMemo(() => ({ [STRATEGIA_EFFECT_SECTION_ID]: describeTargetsEffectAnswer('problem' in effect ? null : effect) }), [effect]);
   const classesWithTarget = TARGET_CLASS_ORDER.filter((assetClass) => (classes[assetClass]?.targetPercentage ?? 0) > 0).length;
@@ -430,6 +442,7 @@ export function StrategiaTab({
             rule={slice.rebalanceRule}
             onChange={(rebalanceRule) => dispatch({ type: 'set', patch: { rebalanceRule } })}
             isDefault={ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE)}
+            largestTarget={largestTarget}
             disabled={isDemo}
           />
         </div>

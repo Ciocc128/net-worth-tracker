@@ -18,21 +18,24 @@
  * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
  */
 
-import { cachedFormatCurrencyEUR, formatEuroMinus, formatSignedEuro } from '@/lib/utils/formatters';
+import { cachedFormatCurrencyEUR, formatEuroMinus, formatNumberIt, formatSignedEuro } from '@/lib/utils/formatters';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
 // formatters, not chartService (same function): the periodic email reads these sentences on the server.
 import { formatPercentageIt as formatPercentage } from '@/lib/utils/formatters';
-import { articleForPercent, atThePercent } from '@/lib/utils/patrimonioNarrative';
+import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
+import { monthLabelLong } from '@/lib/utils/accumulationNarrative';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
-import type { OrphanedTarget, RebalanceBand, RebalanceMove, RebalanceRule } from '@/lib/utils/allocationUtils';
+import { bandForTarget, resolveMinSaleEur, type OrphanedTarget, type RebalanceBand, type RebalanceMove, type RebalanceRule } from '@/lib/utils/allocationUtils';
 import type { InstrumentTrade } from '@/lib/utils/leverageAwareAllocationUtils';
 import type { TargetProblem } from '@/lib/utils/allocationTargetValidation';
 import type { TargetsEffect, TargetsEffectModelGap, TargetsEffectRow } from '@/lib/utils/targetsEffect';
 import { describeTargetProblem } from '@/lib/utils/settingsNarrative';
 import {
   ALLOCAZIONE_SECTION_IDS,
+  isActingCure,
   isNothingOutOfPosition,
   largestGapByValue,
+  type ClassBandRow,
   type ClassGap,
   type ClassSlice,
   type ExposureCoverageSummary,
@@ -135,13 +138,13 @@ export interface AllocazioneVerdictInput {
   hasAssets: boolean;
   /** Euro in `excluded` assets — the empty state says when everything is there. */
   excludedValue: number;
-  /** The band-independent balance score, 0-100. */
-  score: number;
-  /** Whether every class is within the band. */
-  isBalanced: boolean;
-  band: RebalanceBand;
-  /** The off-target classes, farthest in points first (`offTargetGaps`). */
-  offTarget: ClassGap[];
+  /**
+   * Every active class against its band, with its cure (`buildClassBandRows`), farthest beyond the
+   * edge first. The headline is born from these states, never from a score (D-RB6).
+   */
+  bandRows: ClassBandRow[];
+  /** The saved rule: its minimum order is named when a sale stays under it. */
+  rule: RebalanceRule;
   /** Present when the portfolio is leveraged or the target is. */
   leverage: { current: number; target: number } | null;
   /** The Versa answer at the Piano's amount; null when the page has no amount. */
@@ -243,6 +246,123 @@ function orphanSentence(orphans: OrphanedTarget[]): Narrative {
   return [prose(' I target '), ...joinList(names), prose(' non sono raggiungibili: il loro valore è tutto in asset esclusi.')];
 }
 
+// ─── Band states in words (D-RB5–D-RB9, doc/ribilanciamento-2027/README.md § 5.3, § 5.6) ───
+
+/** «5 pp», «2,5 pp» — a band's width, with a decimal only when it has one. */
+function bandPoints(pp: number): NarrativeSegment {
+  const rounded = Math.round(pp * 10) / 10;
+  return figure(`${formatNumberIt(rounded, Number.isInteger(rounded) ? 0 : 1)} pp`);
+}
+
+/** The object pronoun of a class in a sentence: «le correggono», «lo correggono». */
+function pronounOf(subject: ClassSubject): string {
+  if (subject.plural) return subject.feminine ? 'le' : 'li';
+  return subject.feminine ? 'la' : 'lo';
+}
+
+function stateWord(row: Pick<ClassBandRow, 'state'>): 'sopra' | 'sotto' {
+  return row.state === 'above' ? 'sopra' : 'sotto';
+}
+
+/** «marzo 2027» — the month a plan brings a class back inside. */
+function reentryWhen(row: Pick<ClassBandRow, 'reentryMonth'>): string {
+  return row.reentryMonth ? monthLabelLong(row.reentryMonth) : '';
+}
+
+/**
+ * The cure of a class as the verdict says it, after «oltre la banda di 5 pp: …» — with the figure
+ * of an `excessOnly` sale (euro of exposure to half the band, D-RB9) and, under the minimum, both
+ * the excess and the minimum.
+ */
+function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: RebalanceRule): Narrative {
+  const pronoun = pronounOf(subject);
+  switch (row.cure) {
+    case 'sellToHalfBand':
+      return [prose('alla revisione si vende fino a metà banda, '), amount(row.excessEur), prose(' di esposizione')];
+    case 'belowMinimum':
+      return [
+        prose('fino a metà banda sarebbero '),
+        amount(row.excessEur),
+        prose(", sotto l'ordine minimo di "),
+        amount(resolveMinSaleEur(rule)),
+        prose(`: nessuna vendita, ${pronoun} diluiscono i versamenti`),
+      ];
+    case 'sellToTarget':
+      return [prose('si vende fino al target')];
+    case 'buy':
+      return [prose('si compra fino al target')];
+    case 'contributions':
+      return [prose(`${pronoun} correggono i versamenti`)];
+    case 'dilute':
+      return [prose(`nessuna vendita, ${pronoun} diluiscono i versamenti`)];
+    case 'reenter':
+      return [prose(`${subject.plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(row)}`)];
+    case 'none':
+      return [];
+  }
+}
+
+/** «Le obbligazioni pesano 6,0 pp più del target, oltre la banda di 5 pp: alla revisione si vende …» */
+function classStateSentence(row: ClassBandRow, rule: RebalanceRule): Narrative {
+  const subject = classSubject(row.assetClass, row.label);
+  return [
+    prose(`${capitalize(subject.subject)} ${subject.plural ? 'pesano' : 'pesa'} `),
+    points(row.differencePp),
+    prose(` ${row.differencePp > 0 ? 'più' : 'meno'} del target, oltre la banda di `),
+    bandPoints(row.bandPp),
+    prose(': '),
+    ...verdictCureClause(row, subject, rule),
+    prose('.'),
+  ];
+}
+
+/** «Obbligazioni», «Obbligazioni e Carry», «Obbligazioni e altre 2». */
+function namesOf(rows: ClassBandRow[]): string {
+  if (rows.length === 1) return rows[0].label;
+  if (rows.length === 2) return `${rows[0].label} e ${rows[1].label}`;
+  return `${rows[0].label} e altre ${rows.length - 1}`;
+}
+
+/** The headline of a group of classes sharing the lead's state and cure. */
+function stateHeadline(group: ClassBandRow[]): string {
+  const lead = group[0];
+  const names = namesOf(group);
+  const pronoun = group.length > 1 ? 'le' : pronounOf(classSubject(lead.assetClass, lead.label));
+  const plural = group.length > 1 || classSubject(lead.assetClass, lead.label).plural;
+  const where = `${stateWord(lead)} la banda`;
+  switch (lead.cure) {
+    case 'sellToHalfBand':
+      return `${names} ${where}: vendita alla prossima revisione.`;
+    case 'sellToTarget':
+      return `${names} ${where}: vendi fino al target.`;
+    case 'buy':
+      return `${names} ${where}: compra fino al target.`;
+    case 'contributions':
+      return `${names} ${where}: ${pronoun} correggono i versamenti.`;
+    case 'dilute':
+      return `${names} ${where}: ${pronoun} diluiscono i versamenti.`;
+    case 'belowMinimum':
+      return `${names} ${where}, sotto l'ordine minimo: nessuna vendita.`;
+    case 'reenter':
+      return `${names} ${where}: ${plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(lead)}.`;
+    case 'none':
+      return 'Tutte le classi sono in banda.';
+  }
+}
+
+/** The lead sentence of a page where every class is inside its band: the farthest, in points. */
+function allInBandLead(rows: ClassBandRow[]): Narrative {
+  const farthest = rows.reduce<ClassBandRow | null>((best, row) => (!best || Math.abs(row.differencePp) > Math.abs(best.differencePp) ? row : best), null);
+  if (!farthest || Math.abs(farthest.differencePp) < 0.05) return [prose('Ogni classe è sul suo target.')];
+  return [
+    prose(`La più lontana dal target è ${farthest.label}, `),
+    points(farthest.differencePp),
+    prose(` ${farthest.differencePp > 0 ? 'sopra' : 'sotto'}, dentro la sua banda di `),
+    bandPoints(farthest.bandPp),
+    prose('.'),
+  ];
+}
+
 export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVerdictModel {
   if (!input.hasAssets) {
     if (input.excludedValue > 0) {
@@ -259,32 +379,38 @@ export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVer
     };
   }
 
-  const tone: VerdictTone = input.isBalanced ? 'positive' : input.score >= 80 ? 'warning' : 'negative';
-  // «all'85%», not «al 85%»: the articulated preposition follows the number NAME, and 1, 8, 11 and
-  // 80-89 start with a vowel — thirteen of the hundred-and-one scores this headline can print.
-  const score = Math.round(input.score);
-  const headline = `Allineato ${atThePercent(score, 0)}${score}%.`;
+  // The headline is born from the states (D-RB6): the class that asks for an action first (a sale at
+  // the review, a trade with «Riporta al target»), else the farthest beyond its edge; the classes that
+  // share its state and cure ride along in its headline («Obbligazioni e Carry sopra la banda: …»).
+  const out = input.bandRows.filter((row) => row.state !== 'in');
+  const acting = out.some((row) => isActingCure(row.cure));
+  const lead = out.find((row) => isActingCure(row.cure)) ?? out[0] ?? null;
+  const group = lead ? out.filter((row) => row.state === lead.state && row.cure === lead.cure && row.reentryMonth === lead.reentryMonth) : [];
+  const headline = lead ? stateHeadline(group) : 'Tutte le classi sono in banda.';
+  const tone: VerdictTone = !lead ? 'positive' : acting ? 'warning' : 'neutral';
 
-  // The first sentence is the drift — what a phone shows under the title; the leverage and the
-  // next money follow as sentences of their own («. La leva è…», «. Con 1000 € in più…»), at
-  // 1440 too: the cut needs a full stop, not a «;».
-  const lead: Narrative =
-    input.isBalanced || input.offTarget.length === 0
-      ? [prose(input.band.type === 'rule525' ? 'Tutte le classi rispettano la regola 5/25' : `Tutte le classi sono ${bandClause(input.band)}`)]
-      : driftClause(input.offTarget);
-  lead.push(prose('.'));
+  // The first sentence is the lead class — what a phone shows under the title; the other classes,
+  // the leverage and the next money follow as sentences of their own («Il perché · le azioni, la leva»).
+  const ordered = lead ? [lead, ...out.filter((row) => row !== lead)] : [];
+  const leadSentence: Narrative = lead ? classStateSentence(lead, input.rule) : allInBandLead(input.bandRows);
+  const others: Narrative = ordered.slice(1).flatMap((row) => [prose(' '), ...classStateSentence(row, input.rule)]);
 
   const leverage = leverageClause(input.leverage);
   // With an active PAC the next money is the plan's own month (the fork's `pacClause`).
   const next = input.pac ? pacClause(input.pac) : nextMoneyClause(input.nextMoney);
-  const rest: Narrative = [...asSentence(leverage), ...asSentence(next)];
-  const restLabel = leverage.length > 0 && next.length > 0 ? 'la leva e i prossimi soldi' : leverage.length > 0 ? 'la leva' : next.length > 0 ? 'dove vanno i prossimi soldi' : null;
+  const rest: Narrative = [...others, ...asSentence(leverage), ...asSentence(next)];
+  const restParts = [
+    ...ordered.slice(1).map((row) => classSubject(row.assetClass, row.label).subject),
+    ...(leverage.length > 0 ? ['la leva'] : []),
+    ...(next.length > 0 ? [ordered.length > 1 || leverage.length > 0 ? 'i prossimi soldi' : 'dove vanno i prossimi soldi'] : []),
+  ];
+  const restLabel = restParts.length > 0 ? restParts.join(', ') : null;
 
   // An unreachable target changes the meaning of every figure above: it stays on the first
   // screen (`binding`, The Binding-Clause Rule), so the cut is cancelled by `splitVerdict`.
   const orphans = orphanSentence(input.orphans).map((segment) => ({ ...segment, binding: true }));
-  const sentence: Narrative = [...lead, ...rest, ...orphans];
-  return restLabel ? { headline, tone, sentence, leadLength: lead.length, restLabel } : { headline, tone, sentence };
+  const sentence: Narrative = [...leadSentence, ...rest, ...orphans];
+  return restLabel ? { headline, tone, sentence, leadLength: leadSentence.length, restLabel } : { headline, tone, sentence };
 }
 
 /** A clause as a sentence of its own: a leading space, a capital, a full stop; nothing from nothing. */
@@ -334,16 +460,17 @@ export interface BalanceInput {
   misallocationPct: number;
   /** Σdrift in points; non-zero only under a leveraged target (the exposure gap). */
   leverageGapPp: number;
-  offTargetCount: number;
-  classCount: number;
+  /** The classes above and below their band, farthest first (`summarizeBandRows`). */
+  above: string[];
+  below: string[];
   band: RebalanceBand;
   /** Wealth held in classes the targets do not name — the honest reading of a negative Σdrift without leverage. */
   untargeted?: { pct: number; labels: string[] } | null;
 }
 
 /**
- * «Su 245.000 € allocati il 3,5% è fuori posizione; entro la soglia del ±2% sono 2 classi su 5
- * fuori target.» The misallocation is band-independent, the count is the band's: the two halves
+ * «Su 245.000 € allocati il 3,5% è fuori posizione; con la regola 5/25 Obbligazioni è sopra la banda
+ * e Azioni sotto.» The misallocation is band-independent, the states are the band's: the two halves
  * of the sentence answer two different questions on purpose. A Σdrift is read as a leverage gap
  * only when the page says leverage is in play; otherwise it is wealth in classes without a target,
  * and the sentence names them.
@@ -364,11 +491,18 @@ export function describeBalance(input: BalanceInput): Narrative {
     const names = untargeted.labels.length > 0 ? ` (${untargeted.labels.join(', ')})` : '';
     head.push(prose(` e ${articleForPercent(untargeted.pct, 0)}`), percent(untargeted.pct, 0), prose(` è in classi senza target${names}`));
   }
-  const count: Narrative =
-    input.offTargetCount === 0
-      ? [prose('nessuna classe è fuori target')]
-      : [prose(input.offTargetCount === 1 ? 'è ' : 'sono '), figure(String(input.offTargetCount)), prose(input.offTargetCount === 1 ? ' classe su ' : ' classi su '), figure(String(input.classCount)), prose(' fuori target')];
-  return [...head, prose(`; ${bandClause(input.band)} `), ...count, prose('.')];
+  return [...head, prose(`; ${bandClause(input.band)} `), ...bandStatesClause(input.above, input.below), prose('.')];
+}
+
+/** «Obbligazioni è sopra la banda e Azioni sotto» / «tutte le classi sono in banda». */
+function bandStatesClause(above: string[], below: string[]): Narrative {
+  const is = (names: string[]) => (names.length === 1 ? 'è' : 'sono');
+  const list = (names: string[]) => joinList(names.map((name) => [prose(name)]));
+  if (above.length === 0 && below.length === 0) return [prose('tutte le classi sono in banda')];
+  if (above.length === 0) return [...list(below), prose(` ${is(below)} sotto la banda`)];
+  const head: Narrative = [...list(above), prose(` ${is(above)} sopra la banda`)];
+  if (below.length === 0) return head;
+  return [...head, prose(' e '), ...list(below), prose(' sotto')];
 }
 
 /**
@@ -380,14 +514,64 @@ export function describeBalance(input: BalanceInput): Narrative {
  */
 export function describeRebalanceRule(rule: RebalanceRule, isDefault = false): Narrative {
   const mark = isDefault ? ' (predefinita)' : '';
-  const how =
+  const how: Narrative =
     rule.method === 'trade'
-      ? ' Ribilanci vendendo e comprando.'
-      : ' Ribilanci solo con i nuovi versamenti: nessuna vendita.';
+      ? [prose(' Riporti al target: compri e vendi finché la classe torna al suo target.')]
+      : rule.method === 'contributionsOnly'
+        ? [prose(' Solo versamenti: non vendi mai, i nuovi soldi vanno alle classi sotto target.')]
+        : [
+            prose(' Tagli il sovrappeso: vendi solo le classi sopra la banda, fino a metà banda, con ordini da almeno '),
+            amount(resolveMinSaleEur(rule)),
+            prose('; le classi sotto la banda le correggono i versamenti.'),
+          ];
   if (rule.band.type === 'rule525') {
-    return [figure('5/25'), prose(`${mark}: una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto.${how}`)];
+    return [figure('5/25'), prose(`${mark}: una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto.`), ...how];
   }
-  return [figure(describeBand(rule.band)), prose(`${mark}: una classe è fuori quando si sposta di più di `), points(rule.band.pp), prose(`, qualunque sia il suo target.${how}`)];
+  return [figure(describeBand(rule.band)), prose(`${mark}: una classe è fuori quando si sposta di più di `), points(rule.band.pp), prose(', qualunque sia il suo target.'), ...how];
+}
+
+/** «72,5», «65» — a percentage of the rule's example, without the sign. */
+function examplePct(value: number): NarrativeSegment {
+  const rounded = Math.round(value * 100) / 100;
+  return figure(formatNumberIt(rounded, Number.isInteger(rounded) ? 0 : Number.isInteger(rounded * 10) ? 1 : 2));
+}
+
+/**
+ * Under the «Come ribilanci» pill (D-RB7): what the chosen method does, and an example on the target
+ * of the largest class — «Esempio: Azioni 70%, banda 65–75. Sopra 75 vendi fino a 72,5.» The example
+ * is dropped without a class with a target.
+ */
+export function describeRebalanceMethod(
+  rule: RebalanceRule,
+  largest: { label: string; targetPercentage: number } | null,
+): { sentence: Narrative; example: Narrative | null } {
+  const sentence: Narrative =
+    rule.method === 'trade'
+      ? [prose('Se una classe esce dalla banda, compri e vendi finché torna al suo target.')]
+      : rule.method === 'contributionsOnly'
+        ? [prose('Non vendi mai. I nuovi soldi vanno alle classi sotto target; una classe sopra rientra solo perché le altre crescono.')]
+        : [
+            prose('I versamenti vanno alle classi sotto. Vendi solo una classe sopra la banda, fino a metà banda, e solo se la vendita supera '),
+            amount(resolveMinSaleEur(rule)),
+            prose('.'),
+          ];
+  if (!largest || largest.targetPercentage <= 0) return { sentence, example: null };
+  const target = largest.targetPercentage;
+  const b = bandForTarget(rule.band, target);
+  const upper = target + b;
+  const example: Narrative = [
+    prose(`Esempio: ${largest.label} `),
+    figure(`${formatNumberIt(target, Number.isInteger(target) ? 0 : 1)}%`),
+    prose(', banda '),
+    examplePct(Math.max(0, target - b)),
+    prose('–'),
+    examplePct(upper),
+    prose('. Sopra '),
+    examplePct(upper),
+  ];
+  if (rule.method === 'contributionsOnly') example.push(prose(' non vendi: i versamenti vanno alle altre classi.'));
+  else example.push(prose(' vendi fino a '), examplePct(rule.method === 'trade' ? target : target + b / 2), prose('.'));
+  return { sentence, example };
 }
 
 /**
@@ -402,17 +586,17 @@ export function describeBandTrial(input: { band: RebalanceBand; ruleBand: Rebala
 }
 
 /**
- * What changing the band just did, for a screen reader — «Soglia ±5%: 3 classi su 6 fuori target.»
+ * What changing the band just did, for a screen reader — «Soglia ±5%: 3 classi su 6 fuori banda.»
  *
  * The band silently rewrites four regions at once (the verdict, this reading, the Piano's whole
  * body and every chip in Per classe). A sighted reader sees them move; without a live region a
  * keyboard reader pressed a button and nothing was announced at all.
  */
-export function describeBandChange(input: { band: RebalanceBand; offTargetCount: number; classCount: number }): string {
+export function describeBandChange(input: { band: RebalanceBand; outOfBandCount: number; classCount: number }): string {
   const scope = input.band.type === 'rule525' ? 'Regola 5/25' : `Soglia ${describeBand(input.band)}`;
-  if (input.offTargetCount === 0) return `${scope}: nessuna classe fuori target.`;
-  const noun = input.offTargetCount === 1 ? 'classe' : 'classi';
-  return `${scope}: ${input.offTargetCount} ${noun} su ${input.classCount} fuori target.`;
+  if (input.outOfBandCount === 0) return `${scope}: tutte le classi in banda.`;
+  const noun = input.outOfBandCount === 1 ? 'classe' : 'classi';
+  return `${scope}: ${input.outOfBandCount} ${noun} su ${input.classCount} fuori banda.`;
 }
 
 /**
@@ -764,29 +948,97 @@ export function describePlanFooter(mode: PlanMode, leveraged: boolean, taxEstima
 // ─── Per classe ───────────────────────────────────────────────────────────────
 
 /**
- * «Il gap più grande in euro è Azioni, 8085 € sopra il target; Liquidità, Materie Prime e
- * Criptovalute sono in linea.» The verdict reads the drifts in POINTS; this tile reads the
- * largest one in EURO, so the two never print the same figure for the same class.
+ * The line under a class's name in Per classe (D-RB5, the sketch): what happens to it, by state and
+ * method — «alla revisione: 3.500 € di esposizione fino a metà banda», «la correggono i versamenti»,
+ * «rientra con il piano a marzo 2027». Empty inside the band.
  */
-export function describeClasses(gaps: ClassGap[], band: RebalanceBand): Narrative | null {
-  if (gaps.length === 0) return null;
-  const inLine = gaps.filter((gap) => gap.action === 'OK');
+export function describeClassCure(row: ClassBandRow, rule: RebalanceRule): string {
+  const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
+  switch (row.cure) {
+    case 'sellToHalfBand':
+      return `alla revisione: ${euro(row.excessEur)} di esposizione fino a metà banda`;
+    case 'belowMinimum':
+      return `${euro(row.excessEur)} fino a metà banda, sotto l'ordine minimo di ${euro(resolveMinSaleEur(rule))}: nessuna vendita`;
+    case 'sellToTarget':
+      return 'vendi fino al target';
+    case 'buy':
+      return 'compra fino al target';
+    case 'contributions':
+      return 'la correggono i versamenti';
+    case 'dilute':
+      return 'la diluiscono i versamenti';
+    case 'reenter':
+      return `rientra con il piano a ${reentryWhen(row)}`;
+    case 'none':
+      return '';
+  }
+}
 
-  if (inLine.length === gaps.length) {
-    const farthest = gaps.reduce((best, gap) => (Math.abs(gap.differencePp) > Math.abs(best.differencePp) ? gap : best));
-    const head =
-      gaps.length === 1
-        ? `L'unica classe ${band.type === 'rule525' ? 'rispetta la regola 5/25' : `è ${bandClause(band)}`}`
-        : `Tutte e ${numberWord(gaps.length)} le classi ${band.type === 'rule525' ? 'rispettano la regola 5/25' : `sono ${bandClause(band)}`}`;
-    if (gaps.length === 1 || Math.abs(farthest.differencePp) < 0.05) return [prose(`${head}.`)];
+/** The cure as the Per classe reading says it — the sale's figure stays on the row. */
+function readingCure(row: ClassBandRow): string {
+  switch (row.cure) {
+    case 'sellToHalfBand':
+      return 'alla revisione si vende fino a metà banda';
+    case 'belowMinimum':
+      return "la vendita resterebbe sotto l'ordine minimo: nessuna vendita";
+    default:
+      return describeClassCure(row, { band: { type: 'rule525' }, method: 'trade' });
+  }
+}
+
+/**
+ * «Obbligazioni è sopra la banda: alla revisione si vende fino a metà banda. Azioni è sotto la banda:
+ * la correggono i versamenti. Materie Prime, Trend Following e Carry sono in banda.» (D-RB5, the
+ * sketch.) With every class inside: «Tutte e cinque le classi sono in banda; la più lontana è …».
+ */
+export function describeClasses(rows: ClassBandRow[]): Narrative | null {
+  if (rows.length === 0) return null;
+  const inBand = rows.filter((row) => row.state === 'in');
+
+  if (inBand.length === rows.length) {
+    const farthest = rows.reduce((best, row) => (Math.abs(row.differencePp) > Math.abs(best.differencePp) ? row : best));
+    const head = rows.length === 1 ? "L'unica classe è in banda" : `Tutte e ${numberWord(rows.length)} le classi sono in banda`;
+    if (rows.length === 1 || Math.abs(farthest.differencePp) < 0.05) return [prose(`${head}.`)];
     return [prose(`${head}; la più lontana è ${farthest.label}, `), points(farthest.differencePp), prose(` ${farthest.differencePp > 0 ? 'sopra' : 'sotto'} il target.`)];
   }
 
-  const largest = gaps.reduce((best, gap) => (Math.abs(gap.differenceValue) > Math.abs(best.differenceValue) ? gap : best));
-  const head: Narrative = [prose(`Il gap più grande in euro è ${largest.label}, `), amount(largest.differenceValue), prose(` ${largest.differenceValue > 0 ? 'sopra' : 'sotto'} il target`)];
-  if (inLine.length === 0) return [...head, prose('; nessuna è in linea.')];
-  const names = joinList(inLine.map((gap) => [prose(gap.label)]));
-  return [...head, prose('; '), ...names, prose(inLine.length === 1 ? ' è in linea.' : ' sono in linea.')];
+  const out: Narrative = rows
+    .filter((row) => row.state !== 'in')
+    .flatMap((row, i) => [prose(`${i === 0 ? '' : ' '}${row.label} è ${stateWord(row)} la banda: ${readingCure(row)}.`)]);
+  if (inBand.length === 0) return out;
+  const names = joinList(inBand.map((row) => [prose(row.label)]));
+  return [...out, prose(' '), ...names, prose(inBand.length === 1 ? ' è in banda.' : ' sono in banda.')];
+}
+
+/**
+ * Per classe's footer (D-RB5, the sketch): what the light strip on each bar is, and what the saved
+ * method does with a class outside it. «La fascia chiara è la banda della regola 5/25 attorno al
+ * target. Si vende solo una classe sopra la banda, fino a metà banda; quelle sotto le correggono i
+ * versamenti.»
+ */
+export function describePerClasseFooter(band: RebalanceBand, method: RebalanceRule['method']): string {
+  const which = band.type === 'rule525' ? 'della regola 5/25' : `del ${describeBand(band)}`;
+  const how =
+    method === 'trade'
+      ? 'Una classe fuori banda si riporta al target, comprando o vendendo.'
+      : method === 'contributionsOnly'
+        ? 'Non si vende mai: i versamenti vanno alle classi sotto, quelle sopra le diluiscono.'
+        : 'Si vende solo una classe sopra la banda, fino a metà banda; quelle sotto le correggono i versamenti.';
+  return `La fascia chiara è la banda ${which} attorno al target. ${how}`;
+}
+
+/** «Obbligazioni sopra, Azioni sotto» — the «Fuori banda» KPI's caption; «nessuna» inside. */
+export function describeOutOfBandCaption(rows: Pick<ClassBandRow, 'label' | 'state'>[]): string {
+  const out = rows.filter((row) => row.state !== 'in');
+  if (out.length === 0) return 'nessuna';
+  return out.map((row) => `${row.label} ${stateWord(row)}`).join(', ');
+}
+
+/** The ring's accessible name: «3 classi su 5 in banda: Obbligazioni sopra, Azioni sotto». */
+export function describeBandRing(rows: Pick<ClassBandRow, 'label' | 'state'>[]): string {
+  const inBand = rows.filter((row) => row.state === 'in').length;
+  const head = `${inBand} ${inBand === 1 ? 'classe' : 'classi'} su ${rows.length} in banda`;
+  return inBand === rows.length ? head : `${head}: ${describeOutOfBandCaption(rows)}`;
 }
 
 // ─── Esposizione ──────────────────────────────────────────────────────────────
@@ -1129,16 +1381,22 @@ export function describeTargetsEffect(effect: TargetsEffect, band: RebalanceBand
   const sells = effect.rows.filter((row) => row.action === 'VENDI' && row.amount > 0.5);
   const buys = effect.rows.filter((row) => row.action === 'COMPRA' && row.amount > 0.5);
   const contributionsOnly = effect.method === 'contributionsOnly';
+  const excessOnly = effect.method === 'excessOnly';
   const head = [
     prose(`Con questi target, con la regola `),
     figure(describeBand(band)),
-    prose(contributionsOnly ? ' e solo nuovi versamenti, ' : ', Bilanciamento '),
+    prose(contributionsOnly ? ' e solo nuovi versamenti, ' : excessOnly ? ' e il taglio del sovrappeso, ' : ', Bilanciamento '),
   ];
   const out: Narrative = [...head];
   if (sells.length === 0 && buys.length === 0) {
-    out.push(prose(contributionsOnly ? 'Bilanciamento non chiederebbe nuovi versamenti.' : 'non muoverebbe nulla.'));
+    out.push(prose(contributionsOnly ? 'Bilanciamento non chiederebbe nuovi versamenti.' : excessOnly ? 'Bilanciamento non chiederebbe nulla.' : 'non muoverebbe nulla.'));
   } else if (contributionsOnly) {
     out.push(prose('Bilanciamento userebbe i nuovi versamenti per comprare '), ...movedClauses(buys), prose(', senza vendere nulla.'));
+  } else if (excessOnly) {
+    if (sells.length > 0) out.push(prose('alla revisione si venderebbero '), ...movedClauses(sells), prose(' fino a metà banda'));
+    if (sells.length > 0 && buys.length > 0) out.push(prose(', e '));
+    if (buys.length > 0) out.push(prose('i nuovi versamenti comprerebbero '), ...movedClauses(buys));
+    out.push(prose('.'));
   } else {
     if (sells.length > 0) out.push(prose('venderebbe '), ...movedClauses(sells));
     if (sells.length > 0 && buys.length > 0) out.push(prose(' e '));

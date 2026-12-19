@@ -34,8 +34,9 @@ import {
   sumHoldingsBySubCategory,
   NO_SUBCATEGORY_LABEL,
   type RebalanceBand,
+  type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
-import { activeClassGaps, offTargetGaps, summarizeClassGaps, summarizeHoldings, type ClassGap, type HoldingsGroup } from '@/lib/utils/allocazioneSummary';
+import { activeClassGaps, buildClassBandRows, offTargetGaps, summarizeClassGaps, summarizeHoldings, type ClassBandRow, type ClassGap, type HoldingsGroup } from '@/lib/utils/allocazioneSummary';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { sumByMarketBand } from '@/lib/utils/marketEffect';
 import { PENSION_BAND_KEY } from '@/lib/utils/historyComposition';
@@ -104,6 +105,10 @@ export interface EmailAllocationSummary {
   fromGoals: boolean;
   /** The band the classes are called off target by: the account's rebalance rule. */
   band: RebalanceBand;
+  /** The account's saved rule (D-RB12): the prompt says it in words, never a fixed «5/25». */
+  rule: RebalanceRule;
+  /** Each class against its band, with its cure under the saved method (`buildClassBandRows`). */
+  bandRows: ClassBandRow[];
   /** Every class with money or a target, in the app-wide order, on `band`. */
   classes: ClassGap[];
   /** The classes the band calls off target, farthest in points first. */
@@ -125,12 +130,13 @@ export function summarizeEmailAllocation(input: {
   snapshot: Pick<MonthlySnapshot, 'byAsset'>;
   targets: AssetAllocationTarget;
   fromGoals: boolean;
-  /** The band of the account's rebalance rule (`resolveRebalanceRule(settings).band`). */
-  band: RebalanceBand;
+  /** The account's rebalance rule (`resolveRebalanceRule(settings)`). */
+  rule: RebalanceRule;
 }): EmailAllocationSummary | null {
+  const band = input.rule.band;
   if (!((input.snapshot.byAsset?.length ?? 0) > 0)) return null;
   const { assets, unmatched } = assetsAtSnapshot(input.assets, input.snapshot.byAsset);
-  const allocation = applyRebalanceBand(compareAllocations(assets, input.targets), input.band);
+  const allocation = applyRebalanceBand(compareAllocations(assets, input.targets), band);
   if (allocation.marketValue <= 0) return null;
 
   const { frozen, excluded } = partitionByAllocationRole(assets);
@@ -163,7 +169,9 @@ export function summarizeEmailAllocation(input: {
     leverageRatio: allocation.leverageRatio,
     hasLeveragedExposure: allocation.hasLeveragedExposure,
     fromGoals: input.fromGoals,
-    band: input.band,
+    band,
+    rule: input.rule,
+    bandRows: buildClassBandRows({ gaps: classes, band, rule: input.rule, marketValue: allocation.marketValue }),
     classes,
     offTarget: offTargetGaps(classes),
     subCategories,

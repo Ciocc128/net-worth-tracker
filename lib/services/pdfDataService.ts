@@ -51,6 +51,7 @@ import {
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { computeUnrealizedGain } from '@/lib/utils/patrimonioSummary';
 import { applyRebalanceBand, ASSET_CLASS_SEQUENCE, resolveRebalanceRule, type RebalanceBand } from '@/lib/utils/allocationUtils';
+import { describeBand } from '@/lib/utils/allocazioneNarrative';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { EXPENSE_TYPE_LABELS, type ExpenseType } from '@/types/expenses';
 import {
@@ -304,11 +305,17 @@ export function prepareAllocationData(
     }
   });
 
+  // D-RB6: the classes of the table inside their band, the count the page's ring prints.
+  const classesInBand = assetClassData.filter((item) => comparisonResult.byAssetClass[item.assetClass]?.action === 'OK').length;
+
   return {
     byAssetClass: assetClassData,
     rebalancingNeeded: rebalancingActions.length > 0,
     rebalancingActions,
     hasTargets,
+    classesInBand,
+    classCount: assetClassData.length,
+    bandLabel: describeBand(band),
   };
 }
 
@@ -688,18 +695,12 @@ function prepareSummaryData(
     topAssetClass = sorted[0].displayName;
   }
 
-  // Calculate allocation score (how close to targets)
-  let allocationScore = 100;
-  if (allocation && allocation.hasTargets) {
-    const deviations = allocation.byAssetClass
-      .filter(a => a.differencePercent !== undefined)
-      .map(a => Math.abs(a.differencePercent!));
-
-    if (deviations.length > 0) {
-      const avgDeviation = deviations.reduce((sum, d) => sum + d, 0) / deviations.length;
-      allocationScore = Math.max(0, 100 - avgDeviation * 5); // Each 1% deviation reduces score by 5 points
-    }
-  }
+  // D-RB6: how many classes sit inside their band of the saved rule — the page's «N su M in banda».
+  // The old score (100 − mean |drift| × 5) is gone with the page's.
+  const allocationInBand =
+    allocation && allocation.hasTargets && (allocation.classCount ?? 0) > 0
+      ? { inBand: allocation.classesInBand ?? 0, total: allocation.classCount ?? 0, bandLabel: allocation.bandLabel ?? '5/25' }
+      : null;
 
   // Build sections included list
   const sectionsIncluded: string[] = [];
@@ -718,7 +719,7 @@ function prepareSummaryData(
     topAssetClass,
     weightedTER: portfolio?.weightedTER || 0,
     unrealizedGains: portfolio?.totalUnrealizedGains || 0,
-    allocationScore,
+    allocationInBand,
     fireProgress: fire?.progressToFI || 0,
     incomeToExpenseRatio: cashflow?.incomeToExpenseRatio || 0,
     generatedAt: context.generatedAt,

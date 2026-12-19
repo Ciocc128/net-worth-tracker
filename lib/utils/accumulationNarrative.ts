@@ -954,7 +954,13 @@ export type AccumuloVerdictInput =
       /** `describeBandReentry`, or empty when there is no trajectory. */
       reentry: string;
     }
-  | { state: 'done'; investedEur: number; totalEur: number };
+  | {
+      state: 'done';
+      investedEur: number;
+      totalEur: number;
+      /** The saved rule sells only the excess or never (D-RB11): the next money follows it. */
+      nextMoneyFollowsRule?: boolean;
+    };
 
 const mono = (text: string) => ({ text, mono: true });
 
@@ -996,7 +1002,7 @@ export function describeAccumuloVerdict(input: AccumuloVerdictInput): PageVerdic
     return {
       headline: `Piano concluso: investiti ${cachedFormatCurrencyEUR(input.investedEur, true)} su ${cachedFormatCurrencyEUR(input.totalEur, true)}.`,
       tone: 'positive',
-      sentence: [{ text: 'Chiudilo per aprirne un altro.' }],
+      sentence: [{ text: input.nextMoneyFollowsRule ? 'Chiudilo per aprirne un altro. I prossimi soldi seguono la regola di ribilanciamento.' : 'Chiudilo per aprirne un altro.' }],
     };
   }
 
