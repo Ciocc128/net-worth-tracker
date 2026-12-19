@@ -6,8 +6,8 @@
 > «fuori target», destino del punteggio di equilibrio). Le aree C (revisione trimestrale), D (da esposizione a euro),
 > E (imposte, ETF/ETC, zainetto), F, G, H restano fuori: C avrà un dossier suo dopo un thread di ricerca fiscale.
 >
-> **Stato: AFU scritta il 2026-12-19 su main `4256426`. Le decisioni D-RB1–D-RB12 sono CANDIDATE**: Giorgio le conferma
-> prima che diventino prese (§ 6). Nessun codice. Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
+> **Stato: AFU scritta il 2026-12-19 su main `4256426`. D-RB1 e D-RB3–D-RB12 PRESE da Giorgio il 2026-12-19; D-RB2
+> chiarita e in attesa di conferma** (§ 6). Nessun codice. Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
 > (WORKFLOW.md § 1 regola 7); la verifica sui numeri veri del portafoglio sta in Library,
 > `ribilanciamento-2027/verifica-con-dati-reali.md`.
 
@@ -238,12 +238,14 @@ export interface RebalanceRule {
   «pesi finali» diventa «Il piano è una tappa: differisce dai pesi finali su N strumenti». «Rivedi dal modello» resta
   facoltativo.
 
-## 6. Decisioni (candidate, da confermare)
+## 6. Decisioni
+
+D-RB1 e D-RB3–D-RB12 prese da Giorgio il 2026-12-19 («Ok le altre decisioni»); D-RB2 chiarita lo stesso giorno, in attesa.
 
 | ID | Proposta | Alternative scartate e motivo |
 |---|---|---|
 | D-RB1 | **Il target finale è il target per classe di Strategia**; bande, stati, vendite e cascata si misurano solo su di esso (§ 5.1). | Misurare sul mix del modello (come lo script): il modello è una tappa e cambia a ogni ricalcolo, la banda si sposterebbe con lui. Un terzo set «target finale» per classe accanto a quello di Strategia: due risposte alla stessa domanda. |
-| D-RB2 | **Il portafoglio modello diventa i pesi finali per strumento; le posizioni del PAC sono la tappa** (§ 5.7). | Un secondo set di pesi per strumento nel documento del modello: torna il problema dei pesi in più posti che M4 ha chiuso. Pesi finali derivati al volo dai target per classe: con compositi e strumenti a leva la soluzione non è unica. |
+| D-RB2 | **Il portafoglio modello resta la traduzione del target per classe in pesi per strumento, e quindi i pesi finali; la tappa sono le posizioni del PAC, non il modello** (§ 5.7). Lo scopo del modello non cambia: cambia che un modello calcolato «Raggiungibile» (senza vendere) non vale come traduzione del target, e che il look-through del modello si controlla contro il target (D-RB4). | Un secondo set di pesi per strumento nel documento del modello: torna il problema dei pesi in più posti che M4 ha chiuso. Pesi finali derivati al volo dai target per classe: con compositi e strumenti a leva la soluzione non è unica. |
 | D-RB3 | **Pesi finali sia dall'ottimizzatore (Ideale) sia a mano**, come oggi; un modello salvato da «Raggiungibile» si legge «tappa» e invita a ricalcolare in Ideale. | Solo ottimizzatore: Giorgio corregge spesso a mano. Vietare di salvare un Raggiungibile: chi non vuole vendere ha bisogno di vederlo. |
 | D-RB4 | **Coerenza modello ↔ target**: ogni classe entro metà banda = coerente, fra metà banda e banda = avviso, oltre = problema; mix con look-through (§ 5.7). Corregge `modelWeightByClass`. | Uguaglianza esatta: le quote intere e gli arrotondamenti non la raggiungono mai. Nessun controllo: la simulazione mostra che comprare a pesi incoerenti tiene il portafoglio fuori banda per la maggior parte del tempo. Soglia sulla banda intera: un modello a +4 su ±5 fa vendere a +5 fino a +2,5 ciò che i versamenti riportano a +4, per sempre. |
 | D-RB5 | **Tre stati per classe**: in banda · sotto la banda · sopra la banda; «sotto» e «sopra» solo oltre la banda; il bordo è in banda (§ 5.2–5.3). | «Sottopeso» per ogni scarto negativo: con la leva sotto il target quasi ogni classe sarebbe sottopeso, rumore. Quattro stati (in banda sopra/sotto): il verso lo dice già lo scarto stampato. |
