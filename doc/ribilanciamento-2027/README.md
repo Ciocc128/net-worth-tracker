@@ -6,7 +6,7 @@
 > «fuori target», destino del punteggio di equilibrio). Le aree C (revisione trimestrale), D (da esposizione a euro),
 > E (imposte, ETF/ETC, zainetto), F, G, H restano fuori: C avrà un dossier suo dopo un thread di ricerca fiscale.
 >
-> **Stato: AFU scritta il 2026-12-19 su main `4256426`. D-RB1–D-RB12 PRESE da Giorgio il 2026-12-19** (§ 6). Nessun codice. Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
+> **Stato: AFU scritta il 2026-12-19 su main `4256426`; D-RB1–D-RB13 PRESE da Giorgio il 2026-12-19** (§ 6); schizzi approvati; **ATE nel § 9 (task RB1 → RB2)**. Nessun codice. Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
 > (WORKFLOW.md § 1 regola 7); la verifica sui numeri veri del portafoglio sta in Library,
 > `ribilanciamento-2027/verifica-con-dati-reali.md`.
 
@@ -289,7 +289,7 @@ Tutte prese da Giorgio il 2026-12-19: D-RB1 e D-RB3–D-RB12 («Ok le altre deci
 
 - **P1 Schizzi.** Verdetto, tile Bilanciamento senza anello, chip di stato in Per classe, tile Regola a tre voci, riga di
   coerenza del modello: uno schizzo oggi / proposta sul render vero (fixture `census@example.com`, DOM di `SegmentedPill`
-  clonato) prima dell'ATE (WORKFLOW.md regola 8). Fatti il 2026-12-19 (pagina oggi / proposta nel thread, sorgente in Library `ribilanciamento-2027/schizzi-b/`), commenti di Giorgio: anello tenuto con gli stati (D-RB6), nomi dei modi (D-RB7); classi come vincolo entro metà banda nell'ottimizzatore (D-RB13).
+  clonato) prima dell'ATE (WORKFLOW.md regola 8). Chiuso: fatti il 2026-12-19 (pagina oggi / proposta nel thread, sorgente in Library `ribilanciamento-2027/schizzi-b/`), commenti di Giorgio: anello tenuto con gli stati (D-RB6), nomi dei modi (D-RB7); classi come vincolo entro metà banda nell'ottimizzatore (D-RB13).
 - **P2 Minimo e leva.** Il minimo è confrontato con l'eccedenza in esposizione; per uno strumento 2× il capitale venduto è
   la metà. Si chiude in C con D.
 - **P3 Cascata e pesi del modello.** Versa divide dentro la classe per sotto-target e `specificAssets`, non per i pesi del
@@ -387,10 +387,120 @@ mese per 4 rate.
 22. Accumulo (Classi del piano, verdetto) e il tile del modello leggono la regola salvata, mai la prova di sessione.
 23. Il piano concluso con `excessOnly` aggiunge «I prossimi soldi seguono la regola di ribilanciamento.».
 
-## 9. Seguiti
+## 9. Piano di implementazione (ATE)
+
+Due task, in sequenza, un thread impl ciascuna. Le regole sono quelle del § 5; qui solo dove si toccano e come si prova.
+Nessuna regola Firestore nuova, nessuna migrazione: `rebalanceRule` resta nel documento dei target e si legge sempre con
+`resolveRebalanceRule`; un valore salvato prima di RB1 si legge com'è.
+
+### 9.1 RB1 — regola, stati e anello (B; D-RB5–D-RB9, D-RB11, D-RB12 metà email)
+
+**Dato e lettura** (`types/assets.ts`, `lib/utils/allocationUtils.ts`)
+- `RebalanceMethod` con `'excessOnly'`; `RebalanceRule` con `sellTo?: 'halfBand'` e `minSaleEur?: number` (§ 5.5).
+  `parseRebalanceRule` / `resolveRebalanceRule`: il modo nuovo, i default (`halfBand`, 1.000), i valori non validi.
+- Le cinque sedi (`doc/guide/impostazioni.md` § the FIVE places): tipo, `getSettings`, i due rami di `setSettings`, la
+  bozza dei target (`lib/utils/targetsDraft.ts`: `snapshotTargets` confronta anche `minSaleEur`), `STORED_SETTINGS` in
+  `__tests__/fixtures/storedSettings.ts` con `{ band: { type: 'rule525' }, method: 'excessOnly', minSaleEur: 1500 }` e
+  `WRITTEN_KEYS`.
+- Funzioni pure nuove in `allocationUtils.ts`: `classBandState(data, band)` → `'in' | 'below' | 'above'` (§ 5.3, bordo in
+  banda); `excessToHalfBand(data, band, marketBase)` (§ 5.4, base costante, euro di esposizione); `countOutOfBand`.
+  `deriveAction` e `applyRebalanceBand` restano come sono (li leggono Piano e Ribilancia, che C riscrive).
+
+**Parole** (`lib/utils/allocazioneNarrative.ts`)
+- `buildAllocazioneVerdict`: il titolo dagli stati (§ 5.6), mai «Allineato al N%»; tono positivo solo con 0 fuori banda.
+- `describeRebalanceRule`: le tre letture; nuova `describeRebalanceMethod(method, rule, largestTarget)` per la frase sotto
+  la pillola e l'esempio (§ 5.5). `describeBandChange` e la riga «La tua regola · …» restano.
+- La frase di riga di Per classe per stato e modo (§ 5.3), con «rientra con il piano a {mese}» da `describeBandReentry`
+  quando c'è un PAC attivo (D-RB8).
+
+**Superfici**
+- `components/allocation/tiles/RegolaTile.tsx`: tre voci (`Riporta al target · Taglia il sovrappeso · Solo versamenti`),
+  frase ed esempio sotto la pillola, campo «Ordine minimo» (0–100.000, passo 100) solo con `excessOnly`. Demo: disabilitato.
+- `components/allocation/BalanceRing.tsx` → `BandRing.tsx` (stessa misura 84 px, stesso posto nel tile): un arco per
+  classe con target, lungo quanto il target sulla somma dei target, del colore del suo stato da `useActionColors` (in banda
+  = OK, sopra = VENDI, sotto = COMPRA, come i chip), 3° di spazio fra gli archi, al centro «N su M» e «in banda»; ogni arco
+  ha un `<title>` con classe e stato; il ruolo `img` con `aria-label` «3 classi su 5 in banda: Obbligazioni sopra, Azioni
+  sotto». Sotto il tile, la legenda degli stati con i nomi (schizzo).
+- `BilanciamentoTile.tsx`: «Fuori target» → «Fuori banda N su M» con il verso; «Fuori posizione» resta; la prop `score`
+  esce. `bilanciamentoTileLifted.test.ts` si adegua.
+- `PerClasseTile.tsx`: chip «in banda · sotto la banda · sopra la banda», la fascia chiara della banda sulla barra, la
+  sotto-riga dello stato (schizzo); la nota a piè «La fascia chiara è la banda della regola …».
+- `lib/utils/allocazioneSummary.ts` (`selectAllocazioneStrip`): seconda cella «Fuori banda N su M» (§ 5.6).
+- `PianoTile.tsx`: con `excessOnly` si apre su Versa (D-RB11); Ribilancia invariato.
+- Accumulo (`accumulationNarrative.ts`, `ClassiDelPianoTile`): con `excessOnly` legge come `contributionsOnly` per il
+  verdetto; il piano concluso aggiunge «I prossimi soldi seguono la regola di ribilanciamento.» (§ 5.9).
+- Email (`lib/server/monthlyEmailService.ts:601`, `lib/utils/emailPortfolio.ts`): la frase della regola da
+  `describeRebalanceRule` della regola salvata, mai «5/25» fisso; lo stato per classe al posto di «fuori target» (D-RB12).
+- PDF (`lib/services/pdfDataService.ts:691`): `allocationScore` esce; «classi in banda N su M» con la regola salvata.
+- `computeBalanceScore` resta (lo usano `misallocationPct` e `leverageGapPp`); `settingsNarrative.ts` se cita il punteggio.
+
+**Test** — Vitest: `rebalanceRule.test.ts` (criterio 18), `allocationUtils.test.ts` (stati e eccedenza: R1–R4, criteri
+1–11), `allocazioneNarrative.test.ts` (titoli, frasi per modo, esempio), `allocazioneSummary.test.ts` (striscia),
+`settingsRoundTrip` / `STORED_SETTINGS` (criterio 19), email e PDF (20, 21), Accumulo (22, 23). E2E nel cloud:
+`e2e/allocation.spec.ts` e `allocation.mobile.spec.ts` sostituiscono le attese su «Allineato al» e sull'anello; un caso
+che sceglie «Taglia il sovrappeso», salva, ricarica e ritrova ordine minimo e frase.
+
+### 9.2 RB2 — il modello come pesi finali e le classi a vincolo (A; D-RB2–D-RB4, D-RB10, D-RB13, D-RB12 metà modello)
+
+**Look-through e coerenza** (`lib/utils/modelPortfolio.ts`, `lib/utils/targetsEffect.ts`)
+- Una sola funzione `modelClassMix(model, assets)` con `exposurePerEuro` del compratore di ogni riga (§ 5.7);
+  `modelWeightByClass` di `targetsEffect.ts` la usa (criterio 15).
+- `assessModelCoherence(mix, targets, band)` → per classe `{ d, state: 'coherent' | 'warning' | 'problem' }` e il riepilogo
+  (§ 5.7, D-RB4); la banda è quella salvata.
+- `describeModelOrigin(model)`: `reachable` → «tappa», il resto → «pesi finali» (D-RB3, criterio 17).
+
+**Ottimizzatore** (`lib/utils/weightOptimizer.ts`, D-RB13)
+- Le righe di classe (`buildClassRows`) diventano vincoli `|mix_c − T_c| ≤ b_c/2` in Ideale e Con vendite mirate;
+  Raggiungibile resta con le classi a peso (è una tappa).
+- **Come**: prima si prova la via semplice e deterministica — si risolve con i pesi di oggi; se una classe supera
+  `b_c/2`, si moltiplica per 10 il peso delle sole classi oltre il limite e si risolve di nuovo, al più 4 giri; se dopo il
+  quarto una classe è ancora oltre, è «spazio vuoto». Se i giri non bastano a rispettare il criterio 17b entro ± 0,005 di
+  leva, la task estende `solvePiecewiseQP` / `solveQP` a vincoli lineari di disuguaglianza (due per classe) e lo dice
+  nella PR. In entrambi i casi la soluzione di un input senza violazioni resta identica a oggi bit per bit (test).
+- «Spazio vuoto»: il risultato porta `classConstraint: { satisfied: false, reason }` con il criterio in conflitto (leva,
+  secondo livello, geografia) o la classe senza candidati; `weightOptimizerNarrative.ts` lo dice (criterio 17b).
+- La priorità delle classi esce dal dialogo dei criteri (`IdealAllocationTile.tsx`, `ObiettiviTile.tsx`):
+  `classPriority` resta nel tipo e nel documento (letto e ignorato, nessuna migrazione); `ObjectiveBars` /
+  `OptimizerReport.tsx` mostrano la riga Classi come «vincolo · entro metà banda · scarto max N pp».
+
+**Superfici**
+- `PortafoglioModelloTile.tsx`: lettura con l'origine («tappa» + «Ricalcola in Ideale» per `reachable`), riquadro
+  «Coerenza col target» con una riga per classe (target, mix del modello, stato) e la frase del caso peggiore (schizzo);
+  la riga «fuori dal modello» per gli strumenti che il modello non nomina (D-RB10, `describeModelVsToday.outside`).
+- `PerClasseTile.tsx`: sotto-riga «fuori dal modello» per lo strumento che la classe tiene e il modello no.
+- `lib/utils/allocationChain.ts` + `AllocazioneChain.tsx`: la cella del modello dice «coerente» o «da rivedere».
+- Email (D-RB12, metà modello): nessuna; il modello non entra nell'email.
+
+**Test** — Vitest: `modelPortfolio.test.ts` (R6, criteri 14–17), `targetsEffect.test.ts` (15), `weightOptimizer.test.ts`
+e `weightOptimizerTargeted.test.ts` (17b, identità bit per bit senza violazioni, spazio vuoto, una classe senza
+candidati), `allocationChain.test.ts`. E2E nel cloud: Strategia mostra il riquadro di coerenza su un modello «da rivedere»
+della fixture e «tappa» su uno `reachable`.
+
+### 9.3 Interfaccia, accessibilità e misure
+
+- **Accessibilità.** La pillola dei modi resta `radiogroup`; la frase sotto è testo visibile collegato con
+  `aria-describedby`. L'anello è `role="img"` con l'etichetta che nomina gli stati; i colori non sono l'unico segnale (la
+  legenda e «Fuori banda» dicono i nomi).
+- **Movimento.** Nessuna animazione nuova: gli archi non si animano al cambio di soglia (la prova di sessione cambia gli
+  stati di colpo, come oggi i chip).
+- **Composizione mobile.** Bilanciamento: l'anello resta nel tile aperto; la striscia cambia solo la seconda cella.
+  Strategia: il riquadro di coerenza dentro la riga chiusa del modello.
+- **Sul Mac** (non nel cloud): `perf:build` + `perf:budget` per entrambe; `mobile:census` + `mobile:budget` per
+  `allocazione` (RB1) e `allocazione-strategia` (RB1, RB2); giudizio visivo a 1440 e 390 in Lime Frost e Graphite
+  (contrasto dei tre colori dell'anello sul fondo); lo schizzo come riferimento.
+
+### 9.4 Piano
+
+| Task | Cosa | Decisioni | Dipende da | Modello |
+|---|---|---|---|---|
+| **RB1** regola, stati e anello | `excessOnly`, stati, verdetto, anello degli stati, Per classe, striscia, Regola, Piano, Accumulo, email, PDF (§ 9.1) | D-RB5–D-RB9, D-RB11, D-RB12 | — | Opus 5.5 |
+| **RB2** modello e ottimizzatore | look-through, coerenza, origine, classi a vincolo, fuori modello, catena (§ 9.2) | D-RB2–D-RB4, D-RB10, D-RB13 | RB1 (banda salvata e stati, stessi tile) | Opus 5.5 |
+
+Ordine: RB1 → RB2, poi un solo giro sul Mac per entrambe. Nessun altro thread su Allocazione in parallelo. Opus per
+entrambe: RB1 tocca molte superfici e le parole, RB2 il solutore.
+
+## 10. Seguiti
 
 - **C, revisione trimestrale**: parte da D-RB1, D-RB2, D-RB7, D-RB9; chiude P2, P3. Prima un thread di ricerca fiscale per
   E (ETF contro ETC in regime amministrato, zainetto e scadenze, costo medio).
-- **ATE di A+B**: dopo la conferma delle decisioni e gli schizzi (P1). Task proposte: **RB1** regola e stati (dato, stati,
-  verdetto, tile, Per classe, striscia, email, PDF); **RB2** modello come pesi finali (look-through, coerenza, origine,
-  fuori modello, catena, fine piano).
+- **ATE di A+B**: scritta il 2026-12-19 (§ 9), task RB1 → RB2.
