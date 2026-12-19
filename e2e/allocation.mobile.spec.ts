@@ -173,12 +173,12 @@ test.describe('Allocazione, composta per un telefono', () => {
   test('la prima schermata: due celle da pollice, il KPI sollevato senza valore, la lettura intera, quattro righe chiuse e vuote nell\'ordine del DOM', async ({ page }) => {
     await openAllocazione(page);
 
-    // Le due celle: «Fuori posizione» e lo scarto maggiore («{classe} sopra|sotto»), ciascuna ≥ 44 px.
+    // Le due celle: «Fuori posizione» e «Fuori banda N su M» (RB1, D-RB9), ciascuna ≥ 44 px.
     const cells = stripOf(page).getByRole('button');
     await expect(cells).toHaveCount(2);
     await expect(cells.nth(0)).toContainText(/^Fuori posizione/);
     await expect(cells.nth(0)).toHaveAccessibleName(/, apre Ordini$/);
-    await expect(cells.nth(1)).toContainText(/(sopra|sotto)/);
+    await expect(cells.nth(1)).toContainText(/^Fuori banda\s*\d+\s+su\s+\d+/);
     await expect(cells.nth(1)).toHaveAccessibleName(/, apre Per classe$/);
     for (let i = 0; i < 2; i++) {
       const box = (await cells.nth(i).boundingBox())!;

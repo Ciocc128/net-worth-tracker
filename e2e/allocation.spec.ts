@@ -222,6 +222,10 @@ test('a 1440 la pagina è quella di oggi: Esposizione e Previdenza chiuse, nessu
   // Il valore del KPI «Fuori posizione» è intero a 1440: nulla è sollevato.
   const bilanciamento = page.getByRole('region', { name: "Bilanciamento dell'allocazione" });
   await expect(bilanciamento.getByText('Fuori posizione', { exact: true }).locator('xpath=following-sibling::p[1]')).toBeVisible();
+  // RB1 (D-RB6): nessun punteggio; l'anello conta le classi in banda e il KPI dice «Fuori banda».
+  await expect(page.getByRole('heading', { level: 1 }).or(verdict)).not.toContainText(/Allineato al/);
+  await expect(bilanciamento.getByTestId('band-ring').getByRole('img').first()).toHaveAccessibleName(/in banda/);
+  await expect(bilanciamento.getByText('Fuori banda', { exact: true })).toBeVisible();
 });
 
 test('a 1440 Accumulo è il piano e basta: nessuna riga chiusa, il verdetto intero, niente modello né criteri', async ({ page }) => {

@@ -4,15 +4,16 @@
  * ALLOCAZIONE — a verdict over tiles (2026-08-25)
  *
  * The page answers «sono allineato al piano, e cosa faccio con i prossimi soldi?» before it shows
- * a number: a rule-generated verdict (lib/utils/allocazioneNarrative.ts) names the balance score,
- * the classes off target in points and where the next money goes, over a 12-column grid of tiles
- * that each answer one question with a reading line above their figures.
+ * a number: a rule-generated verdict (lib/utils/allocazioneNarrative.ts) is born from each class's
+ * state against its band — in banda · sopra · sotto, with the cure the saved rule gives it (RB1,
+ * doc/ribilanciamento-2027 § 5.6; no score since D-RB6) — and where the next money goes, over a
+ * 12-column grid of tiles that each answer one question with a reading line above their figures.
  *
  * The page has NO period axis — an allocation is always read today. Its one control is the
- * rebalance BAND (±2 · ±5 · 5/25 · custom), which re-classifies every COMPRA/VENDI/OK across the
- * verdict, the Piano and the Per classe chips; it lives in the Bilanciamento tile's aside, next to
- * the score it qualifies (Alt A of the canvas, chosen on 2026-08-25). The balance score itself is
- * band-INDEPENDENT (`computeBalanceScore`) and never moves with the band.
+ * rebalance BAND (±2 · ±5 · 5/25 · custom), which re-classifies every state and COMPRA/VENDI/OK
+ * across the verdict, the ring, the Piano and the Per classe chips; it lives in the Bilanciamento
+ * tile's aside, next to the ring it qualifies (Alt A of the canvas, chosen on 2026-08-25).
+ * «Fuori posizione» is band-INDEPENDENT (`computeBalanceScore`) and never moves with the band.
  *
  * THREE TABS (fork; Accumulo since 2026-10-07, doc/pac-ottimizzatore § RV1; Strategia since RU8,
  * 2026-11-23, doc/allocazione-strategia/README.md): «Bilanciamento» (the page as upstream has it,
