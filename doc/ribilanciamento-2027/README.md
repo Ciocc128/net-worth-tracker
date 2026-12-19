@@ -270,8 +270,8 @@ export interface RebalanceRule {
   coerente. Da confermare.
 - **P6 Il costo della regola.** La simulazione rifatta sulla regola decisa dà più vendite, più imposte e più mesi fuori banda
   della tabella del passaggio (Library). La regola resta di Giorgio; se la conferma, D-RB4 diventa più importante.
-- **P7 Card Todoist.** L'epic «Ribilanciamento 2027» e le card per area non esistono ancora: le crea il coordinatore con il
-  via di Giorgio. Questa AFU va nella card A+B.
+- **P7 Card Todoist.** L'epic «Ribilanciamento 2027» c'è (Backlog, label `epic-ribilanciamento-2027`); questa AFU è la sua
+  sotto-card A+B, che va in Spec pronta quando le decisioni sono prese.
 
 ## 8. Criteri di accettazione
 
