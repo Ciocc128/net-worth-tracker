@@ -27,7 +27,7 @@ Leggendo il codice, la pagina misura **già** le bande sui target per classe di 
 
 Proposta in una riga: **i target per classe sono il target finale; il portafoglio modello diventa i pesi finali per
 strumento e deve essere coerente con quei target; il piano di accumulo è la tappa; ogni classe ha uno di tre stati; il
-punteggio esce dalla pagina; la regola salvata ha un terzo modo, «solo il sovrappeso».**
+punteggio esce dalla pagina e l'anello mostra gli stati; la regola salvata ha un terzo modo, «Taglia il sovrappeso».**
 
 ## 2. Stato di partenza e verifica del passaggio (main `4256426`)
 
@@ -176,8 +176,17 @@ export interface RebalanceRule {
 - `parseRebalanceRule` accetta il terzo modo; `minSaleEur` fuori da 0–100.000 o non numerico vale il default; `sellTo`
   assente vale `halfBand`. Un valore non valido continua a valere `DEFAULT_REBALANCE_RULE` intero.
 - `DEFAULT_REBALANCE_RULE` **non cambia** (5/25 + `trade`, D-RA4): il modo nuovo si sceglie.
-- Il tile Regola: «Come ribilanci» passa da due a tre voci (`Vendendo e comprando · Solo il sovrappeso · Solo con nuovi
-  versamenti`, pillola `sm`); con «Solo il sovrappeso» compare il campo «Ordine minimo [1.000] €». Lettura
+- Il tile Regola: «Come ribilanci» passa da due a tre voci, con nomi che dicono cosa succede (D-RB7, P4): **Riporta al
+  target** (`trade`, oggi «Vendendo e comprando») · **Taglia il sovrappeso** (`excessOnly`) · **Solo versamenti**
+  (`contributionsOnly`, oggi «Solo con nuovi versamenti»), pillola `sm`. Sotto la pillola una frase per la voce scelta:
+  - Riporta al target: «Se una classe esce dalla banda, compri e vendi finché torna al suo target.»
+  - Taglia il sovrappeso: «I versamenti vanno alle classi sotto. Vendi solo una classe sopra la banda, fino a metà banda,
+    e solo se la vendita supera {minimo}.»
+  - Solo versamenti: «Non vendi mai. I nuovi soldi vanno alle classi sotto target; una classe sopra rientra solo perché
+    le altre crescono.»
+  e un esempio sul target della classe più grande: «Azioni 70%: banda 65–75. Sopra 75 vendi fino a 72,5.» (con «Riporta
+  al target»: «… fino a 70»; con «Solo versamenti»: «Sopra 75 non vendi: i versamenti vanno alle altre classi.»). Con «Taglia il sovrappeso»
+  compare il campo «Ordine minimo [1.000] €». Lettura
   (`describeRebalanceRule`): «5/25: … Vendi solo le classi sopra la banda, fino a metà banda, con ordini da almeno 1.000 €;
   le classi sotto la banda le correggono i versamenti.»
 - Le cinque sedi delle impostazioni (`doc/guide/impostazioni.md` § the FIVE places): tipo, lettura, i due rami di
@@ -193,8 +202,11 @@ export interface RebalanceRule {
   - almeno una sopra la banda oltre il minimo: «Obbligazioni sopra la banda: vendita alla prossima revisione.» (avviso);
   - con `trade`, qualunque fuori banda: come il punto precedente, con l'azione del modo.
   Con più classi, la più lontana dal bordo per prima e «e altre N».
-- **`BalanceRing` e il titolo «Allineato al N%» escono.** `computeBalanceScore` resta come funzione (lo usano
-  `misallocationPct` e `leverageGapPp`).
+- **Il titolo «Allineato al N%» esce; l'anello resta e cambia contenuto** (Giorgio, 2026-12-19): non porta più il
+  punteggio ma **gli stati**. Un arco per classe con target, lungo quanto il suo target (Σ dei target = giro intero), del
+  colore del suo stato (in banda · sotto · sopra, gli stessi delle chip di Per classe); al centro «N su M» con sotto «in
+  banda». Classi senza target fuori dall'anello (le dice già «Senza target»). `computeBalanceScore` resta come funzione (lo
+  usano `misallocationPct` e `leverageGapPp`); `BalanceRing` diventa `BandRing` (stessa misura, stessa posizione).
 - Il tile tiene «Fuori posizione» (misura senza banda, utile per seguire la convergenza) e sostituisce «Fuori target N su M»
   con **«Fuori banda N su M»** e i nomi, con il verso («Obbligazioni sopra, Azioni sotto»).
 - La striscia del telefono: «Fuori posizione» resta; la seconda cella diventa «Fuori banda N su M» (oggi «Scarto maggiore»).
@@ -248,8 +260,8 @@ Tutte prese da Giorgio il 2026-12-19: D-RB1 e D-RB3–D-RB12 («Ok le altre deci
 | D-RB3 | **Pesi finali sia dall'ottimizzatore (Ideale) sia a mano**, come oggi; un modello salvato da «Raggiungibile» si legge «tappa» e invita a ricalcolare in Ideale. | Solo ottimizzatore: Giorgio corregge spesso a mano. Vietare di salvare un Raggiungibile: chi non vuole vendere ha bisogno di vederlo. |
 | D-RB4 | **Coerenza modello ↔ target**: ogni classe entro metà banda = coerente, fra metà banda e banda = avviso, oltre = problema; mix con look-through (§ 5.7). Corregge `modelWeightByClass`. | Uguaglianza esatta: le quote intere e gli arrotondamenti non la raggiungono mai. Nessun controllo: la simulazione mostra che comprare a pesi incoerenti tiene il portafoglio fuori banda per la maggior parte del tempo. Soglia sulla banda intera: un modello a +4 su ±5 fa vendere a +5 fino a +2,5 ciò che i versamenti riportano a +4, per sempre. |
 | D-RB5 | **Tre stati per classe**: in banda · sotto la banda · sopra la banda; «sotto» e «sopra» solo oltre la banda; il bordo è in banda (§ 5.2–5.3). | «Sottopeso» per ogni scarto negativo: con la leva sotto il target quasi ogni classe sarebbe sottopeso, rumore. Quattro stati (in banda sopra/sotto): il verso lo dice già lo scarto stampato. |
-| D-RB6 | **Il punteggio esce** (anello e titolo «Allineato al N%»); il titolo nasce dagli stati; resta «Fuori posizione» come misura senza banda; «Fuori target» → «Fuori banda»; il PDF conta le classi in banda (§ 5.6). | Tenerlo com'è: «Allineato al 92%» con tutto in banda dice che c'è qualcosa da fare. Un punteggio che legge la banda: un altro numero da imparare. Anello senza titolo: resta un voto. |
-| D-RB7 | **Terzo modo della regola, «Solo il sovrappeso»** (`excessOnly`, vendita fino a metà banda, `minSaleEur` 1.000); il default resta 5/25 + `trade` (§ 5.5). | Cambiare il significato di `trade`: cambia la pagina a chi l'ha già salvata. Metà banda come interruttore a parte: combinazioni (es. `contributionsOnly` + metà banda) senza senso. Fermarsi al bordo o al target come opzioni: la decisione è metà banda; si aggiunge un valore a `sellTo` quando servirà. |
+| D-RB6 | **Il punteggio esce** (titolo «Allineato al N%» e numero nell'anello); **l'anello resta e mostra gli stati**: un arco per classe lungo quanto il target, del colore del suo stato, al centro «N su M in banda» (scelta A di Giorgio, 2026-12-19; scartati: quota del portafoglio in classi in banda, margine consumato dalla classe peggiore); il titolo nasce dagli stati; resta «Fuori posizione» come misura senza banda; «Fuori target» → «Fuori banda»; il PDF conta le classi in banda (§ 5.6). | Tenerlo com'è: «Allineato al 92%» con tutto in banda dice che c'è qualcosa da fare. Un punteggio che legge la banda: un altro numero da imparare. Anello senza titolo: resta un voto. |
+| D-RB7 | **Terzo modo della regola, «Taglia il sovrappeso»** (`excessOnly`, vendita fino a metà banda, `minSaleEur` 1.000); i tre modi si chiamano «Riporta al target» · «Taglia il sovrappeso» · «Solo versamenti», ognuno con una frase e un esempio sul target (Giorgio, 2026-12-19); il default resta 5/25 + `trade` (§ 5.5). | Cambiare il significato di `trade`: cambia la pagina a chi l'ha già salvata. Metà banda come interruttore a parte: combinazioni (es. `contributionsOnly` + metà banda) senza senso. Fermarsi al bordo o al target come opzioni: la decisione è metà banda; si aggiunge un valore a `sellTo` quando servirà. |
 | D-RB8 | **Con un PAC attivo**, una classe fuori banda che la traiettoria riporta dentro entro la fine del piano dice «rientra con il piano a {mese}» e non propone vendite (§ 5.3). | Ignorare il piano: è proprio il fastidio da cui nasce l'area B (vendite proposte mentre il piano sta convergendo). Nascondere lo stato durante il piano: la traiettoria può sbagliare (a prezzi di oggi), lo stato resta visibile. |
 | D-RB9 | **L'eccedenza si mostra per classe, in euro di esposizione, a base costante** (ricavato reinvestito nella stessa revisione), con il minimo applicato a quella cifra (§ 5.4). | Euro di capitale per strumento: richiede la scelta dello strumento (E) e la conversione (D). Base che scende con la vendita: dà 2.366 € invece di 2.100 nell'esempio del passaggio, e la revisione reinveste comunque. |
 | D-RB10 | **Gli strumenti fuori modello restano nella base e nella classe**, si leggono «fuori dal modello», la cascata non li compra (§ 5.8). | Toglierli dalla base: nasconde esposizione vera e rompe la regola «si partiziona a monte» di `compareAllocations`. Segnarli `frozen`: li toglierebbe anche dalle vendite. |
@@ -260,12 +272,12 @@ Tutte prese da Giorgio il 2026-12-19: D-RB1 e D-RB3–D-RB12 («Ok le altre deci
 
 - **P1 Schizzi.** Verdetto, tile Bilanciamento senza anello, chip di stato in Per classe, tile Regola a tre voci, riga di
   coerenza del modello: uno schizzo oggi / proposta sul render vero (fixture `census@example.com`, DOM di `SegmentedPill`
-  clonato) prima dell'ATE (WORKFLOW.md regola 8). Fatti il 2026-12-19 (pagina oggi / proposta nel thread, sorgente in Library `ribilanciamento-2027/schizzi-b/`), in attesa del parere di Giorgio.
+  clonato) prima dell'ATE (WORKFLOW.md regola 8). Fatti il 2026-12-19 (pagina oggi / proposta nel thread, sorgente in Library `ribilanciamento-2027/schizzi-b/`), commenti di Giorgio: anello tenuto con gli stati (D-RB6), nomi dei modi (D-RB7); il compromesso dei criteri del modello in D-RB13 (da decidere).
 - **P2 Minimo e leva.** Il minimo è confrontato con l'eccedenza in esposizione; per uno strumento 2× il capitale venduto è
   la metà. Si chiude in C con D.
 - **P3 Cascata e pesi del modello.** Versa divide dentro la classe per sotto-target e `specificAssets`, non per i pesi del
   modello (M4 rimandato). C deve decidere se la cascata legge il modello (proposta: sì, è il motivo di D-RB2).
-- **P4 Etichetta del modo.** «Solo il sovrappeso» o «Vendendo solo il sovrappeso»: si sceglie con lo schizzo.
+- **P4 Etichetta del modo.** Chiuso il 2026-12-19: «Riporta al target» · «Taglia il sovrappeso» · «Solo versamenti» (§ 5.5).
 - **P5 L'esempio del passaggio.** «Al target sarebbero 3,9k»: con la base costante sono 3.600 € (13 − 10 = 3 punti su
   120.000), con la base che scende 4.000. 2.100 e 600 tornano solo a base costante: la base costante (D-RB9) è la lettura
   coerente. Da confermare.
@@ -286,7 +298,7 @@ Strumenti: **Composito** (0,9 Azioni + 0,6 Obbligazioni per euro), **Obbligazion
 - Esposizione: Azioni 36.000 + 20.000 + 12.000 = 68.000 → **68,0%**; Obbligazioni 24.000 → **24,0%**; Trend **18,0%**;
   Materie prime **8,0%**; Carry **8,0%**; Σ 126 → leva **1,26×**.
 - Scarti −2 · +4 · −2 · −2 · −2: **tutte in banda**.
-1. Il titolo è «Tutte le classi sono in banda.», tono positivo; nessun anello, nessun «Allineato al».
+1. Il titolo è «Tutte le classi sono in banda.», tono positivo; nessun «Allineato al»; l'anello ha cinque archi del colore «in banda» e al centro «5 su 5».
 2. Oggi lo stesso caso dà «Allineato al 92%»: Σd = −4 → leva −4; Σ|d| = 12 → fuori posizione (12 − 4)/2 = **4,0%**;
    punteggio 100 − 4 − 4 = **92**. Dopo, «Fuori posizione 4,0%» resta nel tile e nella striscia.
 3. «Fuori banda **0 su 5**».
