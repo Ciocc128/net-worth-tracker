@@ -260,7 +260,7 @@ Tutte prese da Giorgio il 2026-12-19: D-RB1 e D-RB3–D-RB12 («Ok le altre deci
 
 - **P1 Schizzi.** Verdetto, tile Bilanciamento senza anello, chip di stato in Per classe, tile Regola a tre voci, riga di
   coerenza del modello: uno schizzo oggi / proposta sul render vero (fixture `census@example.com`, DOM di `SegmentedPill`
-  clonato) prima dell'ATE (WORKFLOW.md regola 8). Proposta: lo fa questo thread dopo la conferma delle decisioni.
+  clonato) prima dell'ATE (WORKFLOW.md regola 8). Fatti il 2026-12-19 (pagina oggi / proposta nel thread, sorgente in Library `ribilanciamento-2027/schizzi-b/`), in attesa del parere di Giorgio.
 - **P2 Minimo e leva.** Il minimo è confrontato con l'eccedenza in esposizione; per uno strumento 2× il capitale venduto è
   la metà. Si chiude in C con D.
 - **P3 Cascata e pesi del modello.** Versa divide dentro la classe per sotto-target e `specificAssets`, non per i pesi del
