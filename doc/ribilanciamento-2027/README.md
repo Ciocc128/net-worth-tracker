@@ -230,6 +230,22 @@ export interface RebalanceRule {
   Portafoglio modello e nella cella 2 della catena («coerente» · «da rivedere»).
 - **`modelWeightByClass` passa al look-through** (stessa funzione), così Effetto dei target dice il vero.
 - Nessun blocco: un modello incoerente si salva, con l'avviso. La cascata di C lo userà comunque, ma C mostrerà l'avviso.
+- **L'ottimizzatore tiene le classi entro metà banda (D-RB13).** Oggi le classi sono un criterio a peso 1000 («essenziale»,
+  `LAMBDA` in `weightOptimizer.ts`) accanto a leva, secondo livello e geografia: il solutore accetta uno scarto di classe
+  per avvicinarsi agli altri (sul modello vero «scarto max 2,6 pp», oltre la banda di una classe da 10%). Con D-RB13 lo
+  scarto di ogni classe con target è un **vincolo**, `|mix_c − T_c| ≤ b_c/2` sul mix con look-through; gli altri criteri si
+  ottimizzano nello spazio che resta, con i loro pesi di oggi. Vale in Ideale e Con vendite mirate; Raggiungibile resta
+  una tappa e non lo applica (non può vendere per rientrare).
+  - **Spazio vuoto**: se nessuna combinazione degli strumenti candidati tiene tutte le classi entro metà banda (es. una
+    classe senza strumenti, o la leva che non ci sta), l'ottimizzatore lo dice e nomina il motivo — «Con le classi entro
+    metà banda la leva arriva a 1,22× (criterio 1,30×)» oppure «Carry: nessuno strumento candidato» — e restituisce il
+    risultato più vicino, segnato «problema» dal controllo di coerenza. Non allarga il vincolo da solo.
+  - Il report dell'ottimizzatore (`ObjectiveBars`) mostra la riga Classi come vincolo («entro metà banda · scarto max
+    N pp») e non più come criterio con priorità; la priorità delle classi esce dal dialogo dei criteri.
+  - Come risolverlo (scelta dell'ATE): il solutore di oggi tiene solo i limiti per strumento e una somma; il vincolo per
+    classe è lineare (due disuguaglianze per classe). Due vie: estendere l'insieme attivo a vincoli lineari generali, o
+    alzare in modo deterministico il peso delle sole classi oltre il limite fino a rientrare (pochi giri, poi «spazio
+    vuoto»).
 
 ### 5.8 Strumenti fuori dal modello (A; D-RB10)
 
@@ -266,13 +282,14 @@ Tutte prese da Giorgio il 2026-12-19: D-RB1 e D-RB3–D-RB12 («Ok le altre deci
 | D-RB9 | **L'eccedenza si mostra per classe, in euro di esposizione, a base costante** (ricavato reinvestito nella stessa revisione), con il minimo applicato a quella cifra (§ 5.4). | Euro di capitale per strumento: richiede la scelta dello strumento (E) e la conversione (D). Base che scende con la vendita: dà 2.366 € invece di 2.100 nell'esempio del passaggio, e la revisione reinveste comunque. |
 | D-RB10 | **Gli strumenti fuori modello restano nella base e nella classe**, si leggono «fuori dal modello», la cascata non li compra (§ 5.8). | Toglierli dalla base: nasconde esposizione vera e rompe la regola «si partiziona a monte» di `compareAllocations`. Segnarli `frozen`: li toglierebbe anche dalle vendite. |
 | D-RB11 | **Nessun passaggio a fine piano**; il Piano si apre su Versa con `excessOnly`; Ribilancia resta quello di oggi fino a C (§ 5.5, § 5.9). | Ridisegnare Ribilancia qui: è il cuore di C (cascata, minimi, imposte). Togliere Ribilancia con `excessOnly`: resta utile come esplorazione. |
+| D-RB13 | **Nell'ottimizzatore le classi sono un vincolo entro metà banda**, non un criterio a peso: leva, secondo livello e geografia si ottimizzano dentro quello spazio; se lo spazio è vuoto lo dice e nomina il criterio in conflitto (§ 5.7). Scelta A di Giorgio, 2026-12-19. | Spostare il target al mix che l'ottimizzatore raggiunge: meno vendite (8 contro 15 in 10 anni nella simulazione), ma Materie prime e Carry sotto il 70/20/20/10/10 deciso. Lasciare il compromesso con il solo avviso: la regola venderebbe ciò che i versamenti comprano, il caso peggiore della simulazione. |
 | D-RB12 | **I due difetti si correggono con B**: `modelWeightByClass` con look-through, il prompt dell'email con la regola salvata e gli stati (§ 2). | Una card fix a parte: toccano le stesse funzioni di B. |
 
 ## 7. Punti aperti
 
 - **P1 Schizzi.** Verdetto, tile Bilanciamento senza anello, chip di stato in Per classe, tile Regola a tre voci, riga di
   coerenza del modello: uno schizzo oggi / proposta sul render vero (fixture `census@example.com`, DOM di `SegmentedPill`
-  clonato) prima dell'ATE (WORKFLOW.md regola 8). Fatti il 2026-12-19 (pagina oggi / proposta nel thread, sorgente in Library `ribilanciamento-2027/schizzi-b/`), commenti di Giorgio: anello tenuto con gli stati (D-RB6), nomi dei modi (D-RB7); il compromesso dei criteri del modello in D-RB13 (da decidere).
+  clonato) prima dell'ATE (WORKFLOW.md regola 8). Fatti il 2026-12-19 (pagina oggi / proposta nel thread, sorgente in Library `ribilanciamento-2027/schizzi-b/`), commenti di Giorgio: anello tenuto con gli stati (D-RB6), nomi dei modi (D-RB7); classi come vincolo entro metà banda nell'ottimizzatore (D-RB13).
 - **P2 Minimo e leva.** Il minimo è confrontato con l'eccedenza in esposizione; per uno strumento 2× il capitale venduto è
   la metà. Si chiude in C con D.
 - **P3 Cascata e pesi del modello.** Versa divide dentro la classe per sotto-target e `specificAssets`, non per i pesi del
@@ -354,6 +371,12 @@ mese per 4 rate.
 16. Modello B è **coerente** (ogni |d_m| ≤ 0,01).
 17. Un modello salvato con `optimizerSnapshot.mode = 'reachable'` si legge «tappa» con l'invito a ricalcolare in Ideale;
     `manual`, `ideal`, `targeted` si leggono «pesi finali».
+17b. **Ottimizzatore con le classi a vincolo (D-RB13).** Stessi candidati del modello A, target 70 · 20 · 20 · 10 · 10,
+    criterio di leva **1,45×** (alta). Con le classi entro metà banda la leva massima è Σ(T + b/2) = 72,5 + 22,5 + 22,5 +
+    11,25 + 11,25 = **140 → 1,40×**: il risultato ha leva **1,40×** (± 0,005), ogni classe entro metà banda (scarto ≤ b/2
+    + 0,01) e il report dice «Con le classi entro metà banda la leva arriva a 1,40× (criterio 1,45×)». Con il solutore di
+    oggi (classi a peso 1000) lo stesso input porta almeno una classe oltre metà banda: è il test che diventa verde.
+    Un input senza candidati Carry dice «Carry: nessuno strumento candidato» e il controllo di coerenza segna **problema**.
 
 **Regola salvata e superfici**
 18. `parseRebalanceRule({ band: { type: 'rule525' }, method: 'excessOnly' })` → `sellTo: 'halfBand'`, `minSaleEur: 1000`;
