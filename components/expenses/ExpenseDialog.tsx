@@ -56,7 +56,9 @@ import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { applyDebtRepaymentEdit, applyDebtRepayments } from '@/lib/services/debtRepaymentService';
 import { debtBalanceOf, isRepayableDebt, splitInstalment } from '@/lib/utils/mortgageRepayment';
 import { applyBalanceEffects } from '@/lib/services/cashBalanceReconciliation';
-import { editBalanceEffects } from '@/lib/utils/cashSettlement';
+import { editedRowSettlement } from '@/lib/utils/cashSettlement';
+import { describeLinkedPayslip } from '@/lib/utils/payslipIncome';
+import type { Narrative } from '@/lib/utils/narrative';
 import {
   describeExpenseFeeNote,
   expenseFeeCategoryLabel,
@@ -2149,16 +2151,9 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         // Editing always has an amount: the instalment toggle is creation-only, so the field is
         // never hidden here. A transfer is stored positive, every other row by the sign of its type.
         const editedAmount = Math.abs(data.amount ?? 0);
-        const settlement = editBalanceEffects(
+        const settlement = editedRowSettlement(
           expense,
-          {
-            type: data.type,
-            amount: data.type === 'income' || data.type === 'transfer' ? editedAmount : -editedAmount,
-            date: data.date,
-            linkedCashAssetId,
-            transferCashAssetId: data.type === 'transfer' ? transferCashAssetId : undefined,
-            debtAssetId: resolvedDebtAssetId,
-          },
+          { type: data.type, amount: editedAmount, date: data.date, linkedCashAssetId, transferCashAssetId, debtAssetId: resolvedDebtAssetId },
           now,
         );
         // The fee row follows its parent (created, updated or deleted), BEFORE the parent is
@@ -2249,7 +2244,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             ...expenseData,
             id: expense.id,
             userId: expense.userId,
-            amount: data.type === 'income' || data.type === 'transfer' ? editedAmount : -editedAmount,
+            amount: settlement.amount,
             categoryName: category.name,
             subCategoryName,
             linkedCashAssetId,
@@ -2361,8 +2356,12 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     // Step 2 keeps the counter: the eyebrow used to drop from «Passo 1 di 2» to the type alone.
     : `${isEdit ? 'Modifica voce' : isRenewal ? 'Rinnovo' : 'Nuova voce · Passo 2 di 2'} · ${TYPE_OPTIONS.find((o) => o.value === selectedType)?.label ?? ''}`;
 
+  // DB3 (doc/buste-paga/README.md § 21.6 C-R6): a row a payslip wrote says so after its intent.
+  const withLinkedPayslip = (intent: Narrative, line: string | null): Narrative => (line ? [...intent, { text: ` ${line}` }] : intent);
   const reading = describeModalStatus(isSubmitting ? { phase: 'submitting' } : status, {
-    idle: isTypePicker ? EXPENSE_TYPE_PICKER_READING : describeExpenseIntent(selectedType),
+    idle: isTypePicker
+      ? EXPENSE_TYPE_PICKER_READING
+      : withLinkedPayslip(describeExpenseIntent(selectedType), expense ? describeLinkedPayslip(expense) : null),
     submitting: isEdit ? 'Sto salvando le modifiche.' : 'Sto registrando la voce.',
   });
 

@@ -51,7 +51,9 @@ import {
   ExpenseType
 } from '@/types/expenses';
 
-const EXPENSES_COLLECTION = 'expenses';
+export const EXPENSES_COLLECTION = 'expenses';
+// Written only to clear a payslip's pointer to a deleted row (`forgetPayslipLinks`).
+const PAYSLIPS_COLLECTION = 'payslips';
 
 /**
  * Raised by the batch re-typing paths (moveExpensesToCategory,
@@ -421,6 +423,7 @@ function buildSingleExpenseDoc(
     excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
     transferFeeExpenseId: expenseData.transferFeeExpenseId,
     feeOfTransferId: expenseData.feeOfTransferId,
+    linkedPayslipId: expenseData.linkedPayslipId,
     createdAt: now,
     updatedAt: now,
   });
@@ -830,6 +833,7 @@ export async function deleteExpense(expenseId: string): Promise<void> {
     const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
     const existingExpense = await getDoc(expenseRef);
     await deleteDoc(expenseRef);
+    await forgetPayslipLinks([existingExpense.data()?.linkedPayslipId]);
     const userId = existingExpense.data()?.userId as string | undefined;
     if (userId) {
       await invalidateDashboardOverviewSummary(userId, 'expense_deleted');
@@ -838,6 +842,21 @@ export async function deleteExpense(expenseId: string): Promise<void> {
   } catch (error) {
     console.error('Error deleting expense:', error);
     throw new Error('Failed to delete expense');
+  }
+}
+
+/**
+ * DB3 (doc/buste-paga/README.md § 21.6 C-R6): a deleted income row takes its payslip's pointer with it. Best effort, after the
+ * delete: the payslip is private to who uploaded it, so the account's co-owner is refused here — the payslip then points at a
+ * row that is gone, and `matchIncomeRow` reads that as no link.
+ */
+async function forgetPayslipLinks(payslipIds: (string | undefined)[]): Promise<void> {
+  for (const payslipId of new Set(payslipIds.filter((id): id is string => !!id))) {
+    try {
+      await updateDoc(doc(db, PAYSLIPS_COLLECTION, payslipId), { linkedExpenseId: deleteField() });
+    } catch (error) {
+      console.warn('Could not clear the expense link of a payslip:', error);
+    }
   }
 }
 
@@ -902,6 +921,7 @@ export async function deleteExpenseRows(userId: string, rows: Expense[]): Promis
       }
     }
     await batch.commit();
+    await forgetPayslipLinks(rows.map((row) => row.linkedPayslipId));
     await invalidateDashboardOverviewSummary(userId, 'expense_deleted');
     await markExpenseMonthsChanged(userId, rows.map((row) => row.date), 'expense_rows_deleted');
   } catch (error) {
@@ -925,6 +945,7 @@ async function deleteSeriesDocuments(docs: DocumentSnapshot[]): Promise<void> {
     for (const ref of refs.slice(start, start + OPERATIONS_PER_BATCH)) batch.delete(ref);
     await batch.commit();
   }
+  await forgetPayslipLinks(docs.map((docSnapshot) => docSnapshot.data()?.linkedPayslipId as string | undefined));
 }
 
 /**

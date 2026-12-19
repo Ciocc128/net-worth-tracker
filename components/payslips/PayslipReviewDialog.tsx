@@ -38,6 +38,9 @@ import { PayslipFieldsPanel } from './PayslipFieldsPanel';
 import { PdfPagePreview } from './PdfPagePreview';
 import { SettlementYearChoice, type SettlementChoice } from './SettlementYearChoice';
 import { proposeSettlementYear } from '@/lib/payslips/tax/settlement';
+import { useApplyPayslipIncome, usePayslipIncomePlan } from '@/lib/hooks/usePayslipIncome';
+import type { PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { PayslipCashflowBox, rowToWrite } from './PayslipCashflowBox';
 
 export type ReviewInput = PreparedUpload | { mode: 'blank'; fileName?: undefined; bytes?: undefined; hash?: undefined; reason?: undefined; period?: undefined };
 
@@ -79,6 +82,13 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const [pane, setPane] = useState<'campi' | 'pdf'>('campi');
   const [phase, setPhase] = useState<'idle' | 'saving'>('idle');
   const [error, setError] = useState<string | null>(null);
+  // DB3 (§ 21.6 C-R4): the income row in Cashflow, ticked from the start (D-BP71). Once the payslip is saved and the income
+  // write fails, `savedId` holds the payslip: «Riprova» writes the income alone, the payslip is not saved twice.
+  const [incomeChecked, setIncomeChecked] = useState(true);
+  const [incomeChosen, setIncomeChosen] = useState<string | null>(null);
+  const [incomeError, setIncomeError] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const incomeMutation = useApplyPayslipIncome(uid);
 
   const saveMutation = useSavePayslip(uid);
   const deleteMutation = useDeletePayslip(uid);
@@ -101,6 +111,14 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const samePeriod = current ? saved.filter((p) => p.employerId === employer.id && p.period === current.period) : [];
   const dup = resolveDuplicate(samePeriod, choice);
   const settlementProposal = current ? proposeSettlementYear({ period: current.period, fiscal: current.fiscal, employerId: employer.id }, saved) : null;
+  const incomeSource = useMemo<PayslipIncomeSource | null>(
+    () => (current ? { id: savedId ?? undefined, employerId: employer.id, period: current.period, sequence: dup.sequence, valueDate: current.valueDate, totals: current.totals } : null),
+    [current, employer.id, dup.sequence, savedId],
+  );
+  const income = usePayslipIncomePlan(accountId, settings, incomeSource, dup.replaceId ? [dup.replaceId] : []);
+  const incomeRow = rowToWrite(income, incomeChosen);
+  const writesIncome = incomeChecked && !isDemo && (income.match.kind === 'create' || incomeRow !== null);
+  const incomeUndecided = incomeChecked && !isDemo && income.match.kind === 'choose' && incomeRow === null;
   const hasError = checks.some((c) => !c.ok && c.severity === 'error');
   const tooBig = bytes !== undefined && bytes.byteLength > MAX_PAYSLIP_FILE_BYTES;
 
@@ -117,13 +135,57 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
         : `Letto sul tuo dispositivo con il modello ${prepared.templateLabel}. Controlla i campi e correggi quelli sbagliati.`;
 
   const blocked =
-    isDemo || phase === 'saving' || current === null || dup.needsChoice || (!manual && draft !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(draft.period));
+    isDemo || phase === 'saving' || savedId !== null || income.loading || incomeUndecided || current === null || dup.needsChoice || (!manual && draft !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(draft.period));
   const saveLabel = phase === 'saving' ? 'Salvo…' : hasError ? 'Salva comunque' : 'Salva';
 
   const onEdit = (path: string, value: number | string) => setDraft((d) => (d ? (applyFieldEdit(d, path, value) as PayslipDraft) : d));
   const onClassify = (code: string, category: PayslipCategoryId) => {
     setClassified((c) => ({ ...c, [code]: category }));
     setDraft((d) => (d ? (classifyCode(d, code, category, PAYSLIP_CATEGORIES[category].oneOff) as PayslipDraft) : d));
+  };
+
+  const writeIncome = async (payslipId: string) => {
+    if (!incomeSource || !income.link) return;
+    await incomeMutation.mutateAsync({
+      ownerId: accountId,
+      payslip: { ...incomeSource, id: payslipId },
+      link: income.link,
+      row: incomeRow,
+      categoryName: income.categoryName,
+      subCategoryName: income.subCategoryName,
+    });
+  };
+
+  // C-R4: the payslip first, then the income. A failed income write leaves the payslip saved and says so, with «Riprova».
+  const afterPayslipSaved = async (payslipId: string, label: string) => {
+    if (!writesIncome) {
+      toast.success(`Cedolino di ${label} salvato`);
+      onSaved();
+      return;
+    }
+    try {
+      await writeIncome(payslipId);
+      toast.success(`Cedolino di ${label} salvato, entrata aggiornata in Cashflow`);
+      onSaved();
+    } catch (e) {
+      console.error('Error writing the payslip income:', e);
+      setSavedId(payslipId);
+      setIncomeError(`Il cedolino è salvato, ma l’entrata in Cashflow no. ${describeWriteError(e)}`);
+      setPhase('idle');
+    }
+  };
+
+  const retryIncome = async () => {
+    if (!savedId) return;
+    setIncomeError(null);
+    await guarded(async () => {
+      await writeIncome(savedId);
+      toast.success('Entrata aggiornata in Cashflow');
+      onSaved();
+    }, (e) => {
+      console.error('Error writing the payslip income:', e);
+      setIncomeError(`Il cedolino è salvato, ma l’entrata in Cashflow no. ${describeWriteError(e)}`);
+    });
   };
 
   const handleSave = async () => {
@@ -135,7 +197,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
       const toSave: PayslipDraft = { ...current, sequence: dup.sequence, settlementYear };
       if (dup.replaceId) await deleteMutation.mutateAsync(dup.replaceId);
       const upload = bytes && prepared.hash && !tooBig ? { bytes, hash: prepared.hash } : undefined;
-      await saveMutation.mutateAsync({
+      const payslipId = await saveMutation.mutateAsync({
         draft: toSave,
         upload,
         employer: employer.isNew
@@ -156,8 +218,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
         });
       }
       const [, m] = toSave.period.split('-');
-      toast.success(`Cedolino di ${MONTH_NAMES[Number(m) - 1]} ${toSave.period.slice(0, 4)} salvato`);
-      onSaved();
+      await afterPayslipSaved(payslipId, `${MONTH_NAMES[Number(m) - 1]} ${toSave.period.slice(0, 4)}`);
     }, (e) => {
       console.error('Error saving payslip:', e);
       setError(describeWriteError(e));
@@ -177,6 +238,21 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
             ))}
           </div>
         </section>
+      )}
+      {incomeSource && (
+        <PayslipCashflowBox
+          mode="review"
+          plan={income}
+          source={incomeSource}
+          checked={incomeChecked}
+          onCheckedChange={setIncomeChecked}
+          chosenId={incomeChosen}
+          onChoose={setIncomeChosen}
+          disabled={isDemo || phase === 'saving' || savedId !== null}
+          error={incomeError}
+          onRetry={savedId ? retryIncome : undefined}
+          retrying={incomeMutation.isPending}
+        />
       )}
       {settlementProposal !== null && current && (
         <SettlementYearChoice year={settlementProposal} settlement={current.fiscal.C?.netTax ?? 0} value={settlementChoice} onChange={setSettlementChoice} />
@@ -218,7 +294,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   return (
     <ResponsiveModal
       open={open}
-      onClose={onCancel}
+      onClose={savedId ? onSaved : onCancel}
       onExitComplete={onExitComplete}
       eyebrow={eyebrow}
       title={title}
@@ -231,8 +307,8 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
               Salta questo file
             </Button>
           )}
-          <Button type="button" variant="outline" onClick={onCancel} disabled={phase === 'saving'}>
-            Annulla
+          <Button type="button" variant="outline" onClick={savedId ? onSaved : onCancel} disabled={phase === 'saving'}>
+            {savedId ? 'Chiudi' : 'Annulla'}
           </Button>
           <Button type="button" onClick={handleSave} disabled={blocked}>
             {saveLabel}

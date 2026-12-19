@@ -1,0 +1,160 @@
+/**
+ * The payslip's salary in Cashflow — the pure side (doc/buste-paga/README.md § 21.6, DB3, D-BP70…D-BP75).
+ *
+ * Which income row of the month a payslip updates (C-R2), what it writes there (C-R3) and the sentences the review and the
+ * detail say about it. No Firebase, no React: the service (`lib/services/payslipIncome.ts`) writes, the dialogs show.
+ *
+ * Rows: the account's rows of the payslip's month (Italian days), as `analisiMonthWindow` reads them. Amounts are compared in
+ * cents, dates by their Italian day.
+ */
+import { fromZonedTime } from 'date-fns-tz';
+import { ITALY_TIMEZONE, getItalyDateIso } from '@/lib/utils/dateHelpers';
+import { analisiMonthWindow, type ExpenseWindow } from '@/lib/utils/expenseWindows';
+import { formatCurrency } from '@/lib/utils/formatters';
+import { MONTH_NAMES } from '@/lib/payslips/payslipNarrative';
+import type { Expense } from '@/types/expenses';
+import type { PayslipCashflowIncome, PayslipSettings } from '@/types/payslip';
+
+/** What of a payslip the match reads. `id` is absent in the review (the payslip is not saved yet). */
+export interface PayslipIncomeSource {
+  id?: string;
+  employerId: string;
+  period: string; // 'YYYY-MM'
+  sequence: number;
+  valueDate?: string;
+  linkedExpenseId?: string;
+  totals: { netPay: number };
+}
+
+export type IncomeMatch =
+  /** No link for the employer, or a supplementary payslip (§ 21.3): nothing shows. */
+  | { kind: 'none' }
+  /** Net pay 0 (incapienza, C-R3): nothing is written. */
+  | { kind: 'skip' }
+  | { kind: 'update'; row: Expense }
+  /** No row in the month (D-BP75): the app offers to create it. */
+  | { kind: 'create' }
+  /** Two or more rows: the person picks one (C-R2). */
+  | { kind: 'choose'; rows: Expense[] };
+
+export const toCents = (euros: number): number => Math.round(euros * 100);
+
+/** The employer's link, if any (C-R1). */
+export function incomeLinkOf(settings: PayslipSettings | null | undefined, employerId: string): PayslipCashflowIncome | undefined {
+  const link = settings?.employers?.find((e) => e.id === employerId)?.cashflowIncome;
+  return link?.categoryId ? link : undefined;
+}
+
+/** The window of the payslip's month, for the read of its rows. */
+export function payslipMonthWindow(period: string): ExpenseWindow {
+  const [y, m] = period.split('-').map(Number);
+  return analisiMonthWindow(y, m);
+}
+
+/** 'YYYY-MM' of a row, by its Italian day. */
+const rowPeriod = (date: Date): string => getItalyDateIso(date).slice(0, 7);
+
+/**
+ * C-R2: the income rows of the linked category (and sub-category, when written) in the payslip's month, without the ones
+ * another payslip has written. `freePayslipIds` are payslips about to go (the one a «Sostituisci» replaces): their rows are
+ * free. A row this payslip points at wins over the others.
+ */
+export function matchIncomeRow(
+  rows: readonly Expense[],
+  link: PayslipCashflowIncome | undefined,
+  payslip: PayslipIncomeSource,
+  freePayslipIds: readonly string[] = [],
+): IncomeMatch {
+  if (!link || payslip.sequence > 1) return { kind: 'none' };
+  if (toCents(payslip.totals.netPay) <= 0) return { kind: 'skip' };
+  const candidates = rows
+    .filter((row) => row.type === 'income' && row.categoryId === link.categoryId)
+    .filter((row) => !link.subCategoryId || row.subCategoryId === link.subCategoryId)
+    .filter((row) => rowPeriod(row.date) === payslip.period)
+    .filter((row) => !row.linkedPayslipId || row.linkedPayslipId === payslip.id || freePayslipIds.includes(row.linkedPayslipId))
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+  const own = payslip.linkedExpenseId ? candidates.find((row) => row.id === payslip.linkedExpenseId) : undefined;
+  if (own) return { kind: 'update', row: own };
+  if (candidates.length === 0) return { kind: 'create' };
+  if (candidates.length === 1) return { kind: 'update', row: candidates[0] };
+  return { kind: 'choose', rows: candidates };
+}
+
+/** An ISO day as an instant: noon of that Italian day, as the rest of the app stores a picked date. */
+export function italianNoon(isoDay: string): Date {
+  return fromZonedTime(`${isoDay}T12:00:00.000`, ITALY_TIMEZONE);
+}
+
+/** The last day of the payslip's month, for a new row of a payslip without a value date. */
+function endOfPeriod(period: string): string {
+  const [y, m] = period.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${period}-${String(last).padStart(2, '0')}`;
+}
+
+export interface IncomeTarget {
+  amount: number;
+  date: Date;
+  cashAssetId?: string;
+}
+
+/**
+ * C-R3 (D-BP72, D-BP73): the net pay, on the value date; without one, the row keeps its date (a new row takes the month's last
+ * day). The account is the row's own; a new row takes the link's.
+ */
+export function incomeTarget(payslip: PayslipIncomeSource, link: PayslipCashflowIncome, row?: Pick<Expense, 'date' | 'linkedCashAssetId'>): IncomeTarget {
+  const date = payslip.valueDate ? italianNoon(payslip.valueDate) : row ? row.date : italianNoon(endOfPeriod(payslip.period));
+  return { amount: toCents(payslip.totals.netPay) / 100, date, cashAssetId: row ? row.linkedCashAssetId : link.cashAssetId };
+}
+
+/** Whether the row already says what the payslip says: the same cents on the same Italian day. */
+export function incomeMatchesTarget(row: Pick<Expense, 'amount' | 'date'>, target: IncomeTarget): boolean {
+  return toCents(Math.abs(row.amount)) === toCents(target.amount) && getItalyDateIso(row.date) === getItalyDateIso(target.date);
+}
+
+const monthName = (period: string): string => MONTH_NAMES[Number(period.slice(5, 7)) - 1] ?? period;
+
+/** '27/11' */
+export function dayMonth(date: Date): string {
+  const iso = getItalyDateIso(date);
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}
+
+/** The review's checkbox (C-R4), or the sentence in its place. */
+export function describeIncomeAction(match: IncomeMatch, period: string): string {
+  const month = monthName(period);
+  switch (match.kind) {
+    case 'create':
+      return `Crea l’entrata di ${month} in Cashflow`;
+    case 'choose':
+      return `Aggiorna un’entrata di ${month} in Cashflow`;
+    case 'skip':
+      return `Netto 0,00 €: l’entrata di ${month} resta com’è.`;
+    default:
+      return `Aggiorna l’entrata di ${month} in Cashflow`;
+  }
+}
+
+/** The detail's sentence on a saved payslip (C-R4): it matches, or what differs. */
+export function describeIncomeState(row: Pick<Expense, 'amount' | 'date'>, target: IncomeTarget, period: string): { same: boolean; text: string } {
+  const month = monthName(period);
+  if (incomeMatchesTarget(row, target)) return { same: true, text: `L’entrata di ${month} coincide con il cedolino.` };
+  const rowDay = dayMonth(row.date);
+  const targetDay = dayMonth(target.date);
+  const was = formatCurrency(Math.abs(row.amount));
+  const now = formatCurrency(target.amount);
+  return {
+    same: false,
+    text: rowDay === targetDay ? `L’entrata dice ${was}, il cedolino ${now}.` : `L’entrata dice ${was} il ${rowDay}, il cedolino ${now} il ${targetDay}.`,
+  };
+}
+
+/**
+ * C-R6: the expense dialog's line on a row a payslip wrote. The payslip itself is private to who uploaded it (the co-owner
+ * cannot read it), so the month is the row's own: the payslip writes its month's row.
+ */
+export function describeLinkedPayslip(row: Pick<Expense, 'date' | 'linkedPayslipId'>): string | null {
+  if (!row.linkedPayslipId) return null;
+  const iso = getItalyDateIso(row.date);
+  return `Aggiornata dal cedolino di ${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}.`;
+}
