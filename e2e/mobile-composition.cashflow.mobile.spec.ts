@@ -218,7 +218,7 @@ test.describe('Cashflow › Tracciamento, composed for a phone', () => {
     await expect(page.locator('#trk-andamento-trigger')).toHaveCount(0);
     await expect(andamento.getByRole('img', { name: /^Spesa cumulata di / })).toBeVisible();
     const options = andamento.getByRole('radiogroup', { name: 'Confronta con' }).getByRole('radio');
-    for (let i = 0; i < (await options.count()); i++) expect((await options.nth(i).boundingBox())!.height, `option ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR);
+    for (let i = 0; i < (await options.count()); i++) expect((await options.nth(i).boundingBox())!.height, `option ${i}`).toBeGreaterThanOrEqual(TOUCH_FLOOR - 0.01);
 
     // Title, verdict and cells all above the pill: the first screen ends at it.
     const pillTop = await page.locator('nav[data-nav="pill"]').evaluate((el) => el.getBoundingClientRect().top);

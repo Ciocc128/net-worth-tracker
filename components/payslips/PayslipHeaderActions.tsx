@@ -6,6 +6,7 @@
  * device, a file already saved (same hash) is said «già caricato» and left out, the rest open in the review window in order
  * of period, «2 di 9». «Inserisci a mano» opens the same window blank (§ 6.6). It owns the dialogs, like Previdenza's actions.
  */
+import { lazyComponent } from '@/components/ui/lazy-component';
 import { useRef, useState } from 'react';
 import { FilePenLine, Loader2, Settings2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -19,8 +20,11 @@ import { findPayslipByHash } from '@/lib/services/payslipService';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { guarded } from '@/lib/utils/guarded';
-import { PayslipSettingsDialog } from './PayslipSettingsDialog';
-import { PayslipReviewDialog, type ReviewInput } from './PayslipReviewDialog';
+import type { ReviewInput } from './PayslipReviewDialog';
+
+const PayslipReviewDialog = lazyComponent(() => import('./PayslipReviewDialog').then((m) => m.PayslipReviewDialog));
+
+const PayslipSettingsDialog = lazyComponent(() => import('./PayslipSettingsDialog').then((m) => m.PayslipSettingsDialog));
 
 const ACTION_CLASS = 'h-10 desktop:h-8';
 
@@ -135,10 +139,10 @@ export function PayslipHeaderActions() {
         <span className="hidden desktop:inline">{reading ? 'Leggo i PDF…' : 'Carica cedolino'}</span>
       </Button>
       {settingsRun > 0 && (
-        <PayslipSettingsDialog key={settingsRun} open={settingsOpen} onClose={() => setSettingsOpen(false)} uid={uid} ownerId={ownerId ?? uid} settings={settings} employerId={lastEmployerId} isDemo={isDemo} />
+        <PayslipSettingsDialog fallback={null} key={settingsRun} open={settingsOpen} onClose={() => setSettingsOpen(false)} uid={uid} ownerId={ownerId ?? uid} settings={settings} employerId={lastEmployerId} isDemo={isDemo} />
       )}
       {current && (
-        <PayslipReviewDialog
+        <PayslipReviewDialog fallback={null}
           key={current.key}
           open={open}
           prepared={current.prepared}

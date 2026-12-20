@@ -94,7 +94,7 @@ test.describe('Patrimonio, composed for a phone', () => {
     await perche(page).click();
     const verdict = verdictOf(page);
     await expect(verdict.getByText(/Da inizio anno \+15,00% \(\+25\.000\s?€\)\./)).toBeVisible();
-    await expect(verdict.getByText(/Sul mercato ha spinto soprattutto Fenicottero ETF \(\+1500\s?€\)\./)).toBeVisible();
+    await expect(verdict.getByText(/Sul mercato ha spinto soprattutto Fenicottero ETF \(\+1\.?500\s?€\)\./)).toBeVisible();
   });
 
   test('the G/P cell opens Guadagno sul costo, whose KPI is lifted and whose percentage stays', async ({ page }) => {

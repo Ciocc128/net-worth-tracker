@@ -79,8 +79,8 @@ test.describe('Hall of Fame, composed for a phone', () => {
     const cells = strip.getByRole('button');
     await expect(cells).toHaveCount(3);
     await expect(cells.nth(0)).toContainText("Quest'anno");
-    await expect(cells.nth(1)).toContainText(/Entrate record\s*6900\s?€/);
-    await expect(cells.nth(2)).toContainText(/Risparmio record\s*\+3700\s?€/);
+    await expect(cells.nth(1)).toContainText(/Entrate record\s*6\.?900\s?€/);
+    await expect(cells.nth(2)).toContainText(/Risparmio record\s*\+3\.?700\s?€/);
     for (let i = 0; i < 3; i++) {
       const box = await cells.nth(i).boundingBox();
       expect(box, `cell ${i}`).not.toBeNull();

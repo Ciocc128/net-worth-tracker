@@ -6,6 +6,7 @@
  * and La RAL negli anni (the overtime is a row of Cumulati, D-BU6). Below `desktop:` the Esploso is the open tile and the others closed rows with their answer.
  * Everything is derived from the saved payslips (D-BP9); the page reads Firestore, and the HICP document, nothing else (RNF-02).
  */
+import { lazyComponent } from '@/components/ui/lazy-component';
 import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -33,7 +34,8 @@ import { BenefitsTile, CascadeTile, CumulativeTile, NetByMonthTile, RalTile, Rat
 import { GrossFlowTile } from './GrossFlowTile';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ExplodedTable } from './ExplodedTable';
-import { PayslipDetailDialog } from './PayslipDetailDialog';
+
+const PayslipDetailDialog = lazyComponent(() => import('./PayslipDetailDialog').then((m) => m.PayslipDetailDialog));
 
 const SKELETON_CELLS = [{ span: 12, lines: 10 }];
 const GRID = 'grid grid-cols-1 gap-3 desktop:grid-cols-12';
@@ -236,7 +238,7 @@ export function PayslipsCedolini() {
       )}
 
       {uid && detail && openPayslips.length > 0 && (
-        <PayslipDetailDialog
+        <PayslipDetailDialog fallback={null}
           key={detail.period}
           open={detail.open}
           payslips={openPayslips}

@@ -44,6 +44,8 @@ test.describe('Cashflow › Divisione (phone)', () => {
 
   test('the month arrows inside the picker are thumb-sized too', async ({ page }) => {
     await page.getByRole('combobox', { name: /Periodo selezionato/ }).click();
+    // Since CF3 the month grid comes first and the free range's calendar sits behind «oppure».
+    await page.getByRole('button', { name: /Intervallo personalizzato/ }).click();
 
     for (const name of ['Mese precedente', 'Mese successivo']) {
       const arrow = page.getByRole('button', { name, exact: true });

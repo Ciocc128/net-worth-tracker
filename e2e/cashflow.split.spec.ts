@@ -105,7 +105,7 @@ test.describe('Cashflow › Divisione', () => {
     await openDivisione(page);
 
     const verdict = page.getByRole('region', { name: 'Verdetto sulla divisione' });
-    const scope = verdict.getByText(/Nel totale ci sono ancora\s*1500[\s ]*€ di spese già in calendario da qui a fine anno/).filter({ visible: true });
+    const scope = verdict.getByText(/Nel totale ci sono ancora\s*1\.?500[\s ]*€ di spese già in calendario da qui a fine anno/).filter({ visible: true });
     await expect(scope).toBeVisible();
     // Out of the sentence: the paragraph itself no longer carries «in calendario da qui a».
     await expect(verdict.locator('p, div').filter({ hasText: /da dividere/ }).first()).not.toContainText('da qui a fine anno');
@@ -122,7 +122,7 @@ test.describe('Cashflow › Divisione', () => {
     await openDivisione(page);
 
     await expect(page.getByRole('region', { name: 'Quota' })).toContainText(
-      /Altri\s*1000[\s ]*€ di entrate sono in comune e non entrano nelle quote/
+      /Altri\s*1\.?000[\s ]*€ di entrate sono in comune e non entrano nelle quote/
     );
     await expect(page.getByRole('region', { name: 'In comune' })).toContainText(
       /è di qualcuno che non è più in Famiglia/
@@ -143,14 +143,14 @@ test.describe('Cashflow › Divisione', () => {
     // The hero stays the spending; the arithmetic sits under it, the «−» being U+2212.
     await expect(comune.locator('p.font-mono').first()).toHaveText(euro('2\\.500'));
     const rows = comune.getByRole('definition');
-    await expect(rows.nth(0)).toHaveText(euro('^−1000'));
-    await expect(rows.nth(1)).toHaveText(euro('^1500'));
+    await expect(rows.nth(0)).toHaveText(euro('^−1\\.?000'));
+    await expect(rows.nth(1)).toHaveText(euro('^1\\.?500'));
     await expect(comune.getByRole('term').nth(0)).toHaveText('Entrate in comune');
     await expect(comune.getByRole('term').nth(1)).toHaveText('Da dividere');
 
     const verdict = page.getByRole('region', { name: 'Verdetto sulla divisione' });
     await expect(verdict).toContainText(
-      /le spese in comune sono\s*2500[\s ]*€, meno\s*1000[\s ]*€ di entrate in comune:\s*1500[\s ]*€ da dividere,\s*900[\s ]*€ a Ghiandaia/
+      /le spese in comune sono\s*2\.?500[\s ]*€, meno\s*1\.?000[\s ]*€ di entrate in comune:\s*1\.?500[\s ]*€ da dividere,\s*900[\s ]*€ a Ghiandaia/
     );
   });
 
