@@ -378,3 +378,14 @@ Dossier `doc/ribilanciamento-2027/README.md` § 5.7–5.9, § 9.2, D-RB2–D-RB4
   2.000 €» sotto la classe.
 - **Ottimizzatore (D-RB13, D-RB14)**: le classi entro metà banda come vincolo — `doc/guide/ottimizzatore.md` § Le classi
   entro metà banda.
+
+## RC1 «tipo fiscale e zainetto» (2026-12-20)
+
+`doc/ribilanciamento-2027/revisione-trimestrale.md` § 5.1–5.4 e § 9.1, D-RC2–D-RC5. Nessuna revisione ancora (RC2, RC3): solo i tre mattoni fiscali.
+
+- **Tipo fiscale** per strumento del registro (`Asset.taxTreatment`: `fund` · `other` · `govBond` · `unsupported`; `lib/utils/taxTreatment.ts`). Assente = PROPOSTO dal tipo (`resolveTaxTreatment`: valore scelto e proposta restano distinti, `confirmed`). Nel dialog dello strumento, sotto «Aliquota fiscale», la pillola «Tassazione» e la riga «Proposto dal tipo «ETF»» / «Scelta da te · il tipo «ETF» proponeva …».
+- **Zainetto fiscale**: `assetAllocationTargets/{uid}.taxLosses = { rows: {id, year, amountEur}[], asOf }`, uno per account, scritto SOLO da `TaxLossesDialog` con un `setSettings` a chiave sola (le cinque sedi come `rebalanceRule`; «Salva» di Impostazioni lo riporta dal documento riletto). Una riga scade il 31/12 di anno + 4 (`liveTaxLosses`, `lib/utils/taxLosses.ts`). Nessuna regola Firestore nuova. Finché RC3 non porta la revisione, si apre da «Modifica» nella riga «Zainetto fiscale» di Ordini › Ribilancia (`PianoTile`, prop `taxLosses`).
+- **Stima**: `estimateSaleTaxWithLosses` + `applySaleToLosses` (`lib/utils/saleTax.ts`), pure. Un guadagno `fund` non tocca lo zainetto, uno `other`/`govBond` lo consuma dalla riga più vecchia; una perdita `govBond` entra al 48,08%; `unsupported` = nessuna stima (`null`). `estimateSaleTax` resta il lettore di email, `periodSales`, Piano. `TransactionDialog` accetta `prefill.withheldTaxEur` (parte da quella cifra finché la quantità è quella della revisione).
+- **Assunzione da confermare (P-F6)**: un guadagno `govBond` usa lo zainetto come un `other` (1:1) e paga l'aliquota sul resto; il § 5.4 dice «come other per il consumo» senza fissare il fattore. Se il broker lo scala, cambia solo `estimateSaleTaxWithLosses`.
+- **Blind spot**: la pillola salva sempre un valore esplicito (anche scegliendo la voce proposta): non c'è «torna alla proposta» da interfaccia.
+

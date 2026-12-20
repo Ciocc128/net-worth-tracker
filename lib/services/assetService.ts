@@ -244,6 +244,10 @@ export async function updateAsset(
     if ('currencyHedge' in updates && updates.currencyHedge === undefined) {
       cleanedUpdates.currencyHedge = deleteField();
     }
+    // taxTreatment (RC1) is clearable: absent = the type's proposal. The `in` guard keeps a partial caller from wiping it.
+    if ('taxTreatment' in updates && updates.taxTreatment === undefined) {
+      cleanedUpdates.taxTreatment = deleteField();
+    }
     // displayTicker is user-clearable (empty alias → fall back to ticker). The only real caller
     // is AssetDialog with a complete formData, so a bare undefined check is safe here (same
     // reasoning as averageCost/taxRate above, unlike leverageRatio's `in` guard).
@@ -348,6 +352,10 @@ export async function updateAssetMetadata(
     // currencyHedge (AL20) is user-clearable too: unchecking the switch sends the key undefined.
     if ('currencyHedge' in updates && updates.currencyHedge === undefined) {
       cleanedUpdates.currencyHedge = deleteField();
+    }
+    // taxTreatment (RC1) is clearable: absent = the type's proposal. The `in` guard keeps a partial caller from wiping it.
+    if ('taxTreatment' in updates && updates.taxTreatment === undefined) {
+      cleanedUpdates.taxTreatment = deleteField();
     }
     // displayTicker is a metadata field too — clearable, same rule as updateAsset.
     if (updates.displayTicker === undefined) cleanedUpdates.displayTicker = deleteField();

@@ -123,7 +123,11 @@ interface TransactionDialogProps {
   /** Present = edit mode (same field-visibility logic as create). */
   transaction?: AssetTransaction | null;
   /** Opens a new trade already filled in (the PAC's «Registra»). Ignored in edit mode. */
-  prefill?: { type: 'buy' | 'sell'; quantity: number; linkedCashAssetId?: string; note?: string };
+  /**
+   * `withheldTaxEur` (RC1, D-RC5): the tax the review estimated WITH the carry-forward; when present «Tasse trattenute»
+   * starts from it instead of the plain estimate. Still a prefill: the figure on the broker's statement wins when typed.
+   */
+  prefill?: { type: 'buy' | 'sell'; quantity: number; linkedCashAssetId?: string; note?: string; withheldTaxEur?: number };
   /** Called once a NEW trade is saved: the server's result, the form data and the estimated EUR unit price (the PAC links its line with them). */
   onCreated?: (result: AssetTransactionMutationResult, data: AssetTransactionFormData, priceEur: number) => void;
 }
@@ -169,7 +173,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const layoutId = useId();
   const isEdit = !!transaction;
   // Primitives, not the `prefill` object: a parent re-render must never re-reset a form the reader is typing in.
-  const { type: prefillType, quantity: prefillQuantity, linkedCashAssetId: prefillCash, note: prefillNote } = prefill ?? {};
+  const { type: prefillType, quantity: prefillQuantity, linkedCashAssetId: prefillCash, note: prefillNote, withheldTaxEur: prefillTax } = prefill ?? {};
   const isBaseline = transaction?.isBaseline === true;
 
   const { data: allAssets = [] } = useAssets(ownerId);
@@ -385,10 +389,13 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   // moves with quantity, price and fees, and a prefill frozen at the first keystroke would be the
   // estimate of another trade. An edit never prefills — it shows what the trade stores, and an old
   // sale with no tax stays empty, or re-saving it would lower its account today.
-  const estimatedTax = prefillWithheldTax(
+  // From the review (RC1) the estimate already counts the carry-forward: it is the prefill, as long as the sale is
+  // the quantity the review proposed (a changed quantity falls back to the plain estimate, which follows the gain).
+  const plainEstimatedTax = prefillWithheldTax(
     realizedPreview && 'value' in realizedPreview ? realizedPreview.taxableGain : null,
     asset.taxRate
   );
+  const estimatedTax = prefillTax !== undefined && quantity === prefillQuantity ? roundToCents(prefillTax) : plainEstimatedTax;
   useEffect(() => {
     if (!open || isEdit || type !== 'sell' || isTaxTyped) return;
     setValue('withheldTaxEur', estimatedTax);

@@ -449,6 +449,8 @@ export function composeSettingsDocument(
     idealAllocation: current?.idealAllocation,
     // The rebalance rule is Strategia's too (AR4): what the document holds NOW goes back.
     rebalanceRule: current?.rebalanceRule,
+    // The tax-loss carry-forward is the TaxLossesDialog's alone (RC1): what the document holds NOW goes back.
+    taxLosses: current?.taxLosses,
     ...(marketPayload ? { monteCarloMarket: marketPayload } : {}),
     // The IRPEF brackets: written only when the tab holds edits to them, like the market.
     ...(taxBracketsPayload !== undefined ? { coastFireTaxBrackets: taxBracketsPayload } : {}),

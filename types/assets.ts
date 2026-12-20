@@ -24,6 +24,15 @@ import type { RebalanceRule } from '@/lib/utils/allocationUtils';
 export type AssetType = 'stock' | 'etf' | 'bond' | 'crypto' | 'commodity' | 'cash' | 'realestate' | 'pensionFund' | 'loan';
 
 /**
+ * How a sale's gain is taxed (RC1, D-RC2; doc/ribilanciamento-2027/revisione-trimestrale.md § 5.2).
+ * `fund` = ETF or UCITS fund (a gain is income of capital: it never uses the tax-loss carry-forward);
+ * `other` = ETC, ETN, share, non-government bond (a gain is a «reddito diverso»: it consumes the carry-forward);
+ * `govBond` = government bond (12,5%, a loss enters the carry-forward at 48,08%);
+ * `unsupported` = not handled (non-harmonised ETFs, crypto): no estimate.
+ */
+export type TaxTreatment = 'fund' | 'other' | 'govBond' | 'unsupported';
+
+/**
  * A `loan` is a LIABILITY stored as an asset (owner, 2026-10-10): a mortgage or a personal loan
  * whose `quantity` is the outstanding principal (positive, as the bank states it) at
  * `currentPrice` 1, and whose value is MINUS that principal (`calculateAssetValue`). It sits in
@@ -261,6 +270,9 @@ export interface Asset {
   // AL20 (D-AL6): 'EUR' = the instrument's dollar (or other) exposure is hedged into euro. Absent = not hedged.
   // Read by Esposizione › Valute (it wins over the curated row) and offered to the Simulazioni's hedge switches.
   currencyHedge?: 'EUR';
+  // RC1 (D-RC2): the tax regime of a sale's gain, chosen by the owner. Absent = PROPOSED from the type
+  // (`resolveTaxTreatment`, lib/utils/taxTreatment.ts) — the stored value and the proposal stay distinct.
+  taxTreatment?: TaxTreatment;
   isin?: string; // ISIN code for dividend scraping (optional)
   // The cash account this instrument's dividends and coupons credit (lib/utils/dividendAccount.ts).
   // Absent → the default in Impostazioni › Dividendi; neither → the income row moves no account.
@@ -290,6 +302,7 @@ export interface AssetFormData {
   taxRate?: number; // Tax rate percentage for unrealized gains (e.g., 26 for 26%)
   totalExpenseRatio?: number; // Total Expense Ratio (TER) as a percentage (e.g., 0.20 for 0.20%)
   currencyHedge?: 'EUR'; // AL20: hedged into euro (absent = not hedged)
+  taxTreatment?: TaxTreatment; // RC1: absent = proposed from the type
   stampDutyExempt?: boolean; // If true, asset is excluded from stamp duty (imposta di bollo) calculation
   includeInHistoryTables?: boolean; // If true, asset appears in Anno Corrente and Storico price/value tables regardless of cost basis tracking
   currentPrice: number;
@@ -448,6 +461,19 @@ export type AssetAllocationSettingsWrite = Omit<AssetAllocationSettings, 'target
   coastFireTaxBrackets?: CoastFireTaxBracket[] | null;
 };
 
+/** One row of the tax-loss carry-forward: the year the loss was realised and what is still usable. Expires 31/12 of year + 4. */
+export interface TaxLossRow {
+  id: string;
+  year: number;
+  amountEur: number;
+}
+
+export interface TaxLosses {
+  rows: TaxLossRow[];
+  /** ISO date of the broker's tax position the rows were copied from. */
+  asOf: string;
+}
+
 export interface AssetAllocationSettings {
   // The owner's ideal-allocation objectives (Impostazioni → Allocazione → "Allocazione ideale"),
   // read by the weight optimizer (lib/utils/weightOptimizer.ts) to propose market weights for the
@@ -456,6 +482,9 @@ export interface AssetAllocationSettings {
   // The ONE rebalance rule (AR4, D-RA3): band + how to cure a drift, saved from Allocazione › Strategia.
   // Absent = DEFAULT_REBALANCE_RULE (5/25, sell and buy); read ONLY through `resolveRebalanceRule`.
   rebalanceRule?: RebalanceRule;
+  // RC1 (D-RC3): the tax-loss carry-forward («zainetto fiscale») typed from the broker's tax position, one per account.
+  // Absent = none. Written only by the TaxLossesDialog (a key-only `setSettings`); read through `parseTaxLosses`.
+  taxLosses?: TaxLosses;
   userAge?: number;
   riskFreeRate?: number;
   withdrawalRate?: number; // Safe withdrawal rate for FIRE calculations (e.g., 4.0 for 4%)

@@ -184,6 +184,9 @@ import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 import { BilanciamentoTile, isBilanciamentoLiftedBlock } from '@/components/allocation/tiles/BilanciamentoTile';
 import { PianoTile } from '@/components/allocation/tiles/PianoTile';
+import { TaxLossesDialog } from '@/components/allocation/TaxLossesDialog';
+import { describeTaxLossesLine } from '@/lib/utils/taxLosses';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { useModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { PerClasseTile } from '@/components/allocation/tiles/PerClasseTile';
 import { EsposizioneTile } from '@/components/allocation/tiles/EsposizioneTile';
@@ -323,6 +326,10 @@ export default function AllocationPage() {
   // pill is a trial for the session — `bandTrial` is `null` while the pill shows the rule. Accumulo and
   // the model read the rule's band, never the trial (D-AR1).
   const rebalanceRule = useMemo(() => resolveRebalanceRule(settings), [settings]);
+  // RC1: the tax-loss carry-forward typed from the broker; its dialog opens from the Ordini tile.
+  const [taxLossesOpen, setTaxLossesOpen] = useState(false);
+  const [taxLossesOpenCount, setTaxLossesOpenCount] = useState(0); // a fresh draft at every opening
+  const taxLossesLine = useMemo(() => describeTaxLossesLine(settings?.taxLosses, getItalyDateIso()), [settings?.taxLosses]);
   const [bandTrial, setBandTrial] = useState<RebalanceBand | null>(null);
   const band: RebalanceBand = bandTrial ?? rebalanceRule.band;
   const setBand = (next: RebalanceBand) => setBandTrial(rebalanceBandsEqual(next, rebalanceRule.band) ? null : next);
@@ -834,6 +841,7 @@ export default function AllocationPage() {
             footer={describePlanFooter(planMode, !!leverageInputs, saleTax?.tax !== null && saleTax?.tax !== undefined)}
             untargetedAction={rebalanceFundedByUntargeted(planView, untargeted) ? { strategiaHref: STRATEGIA_TARGET_HREF } : null}
             pacNote={pacNote ? { reading: pacNote, onOpenAccumulo: () => handleTabChange('accumulo') } : null}
+            taxLosses={{ reading: taxLossesLine, onOpen: () => { setTaxLossesOpenCount((count) => count + 1); setTaxLossesOpen(true); } }}
           />
         </div>
 
@@ -942,6 +950,15 @@ export default function AllocationPage() {
           </TabsContent>
         )}
       </PageTabs>
+      {ownerId && (
+        <TaxLossesDialog
+          key={taxLossesOpenCount}
+          open={taxLossesOpen}
+          onClose={() => setTaxLossesOpen(false)}
+          ownerId={ownerId}
+          saved={settings?.taxLosses}
+        />
+      )}
     </PageContainer>
   );
 }

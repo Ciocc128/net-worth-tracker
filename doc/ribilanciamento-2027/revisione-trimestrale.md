@@ -263,6 +263,7 @@ Prese da Giorgio il 2026-12-20 («Ok»), D-RC14 cambiata su sua richiesta: la ca
 - **P-F3** Come il broker classifica l'ETC sull'oro e gli ETF a leva/strategia: conferma di D-RC2 sui casi reali, fuori dal
   repo (Library).
 - **P-F4** `taxRate` dell'ETF misto: a mano, come oggi (consiglio della ricerca).
+- **P-F6** (RC1) Guadagno su `govBond` e zainetto: l'impl. lo consuma 1:1 come un `other` (§ 5.4 dice solo «come other per il consumo»); confermare dal broker.
 - **P-F5** Rilettura a gennaio 2027: legge di bilancio in GU, correttivo dei testi unici, numerazione definitiva.
 - **P-C1 Schizzi** della revisione (Piano a 1440 e 390, dialog zainetto, campo Tassazione, verdetto con la cadenza),
   oggi / proposta, prima dell'ATE. Fatti il 2026-12-20 sul render vero (portafoglio inventato sugli emulatori, ritoccato
