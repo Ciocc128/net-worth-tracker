@@ -888,7 +888,7 @@ export default function AllocationPage() {
         accountId: reviewAccount?.id ?? null,
         onAccountChange: setReviewAccountChoice,
         cashLine: reviewAccount ? describeReviewCashLine(reviewAccount.name, balance) : null,
-        onUseCash: reviewAccount && balance > 0 ? () => setReviewCashInput(String(Math.floor(balance * 100) / 100)) : null,
+        onUseCash: reviewAccount && balance > 0 && Number(reviewCashInput) !== Math.floor(balance * 100) / 100 ? () => setReviewCashInput(String(Math.floor(balance * 100) / 100)) : null,
       },
       // «noModel» is the head's own sentence; the expiring rows are the carry-forward row's.
       warnings: reviewResult.warnings.filter((warning) => warning !== 'noModel' && warning !== 'expiringLosses').map(describeReviewWarning),

@@ -77,7 +77,7 @@ test('una lista di controlli dello stesso tipo è UNO stop di Tab, non N', async
   // ciascuno si entra una volta sola e ci si muove con le frecce. Le quattro celle della catena sono
   // quattro link, uno stop ciascuno.
   const bandStops = walk.filter((stop) => /±2%|±5%|5\/25|Personalizza/.test(stop));
-  const planStops = walk.filter((stop) => /Ribilancia|Versa|Preleva/.test(stop));
+  const planStops = walk.filter((stop) => /Revisione|Versa|Preleva/.test(stop));
   const chainStops = walk.filter((stop) => /^A:(Target per classe|Portafoglio modello|Piano di accumulo|Rata (di|del) .+):/.test(stop));
   expect(bandStops, 'la banda deve essere uno stop solo').toHaveLength(1);
   expect(planStops, 'i modi del Piano devono essere uno stop solo').toHaveLength(1);
@@ -142,46 +142,6 @@ test('aprire una classe dichiara che le sotto-righe sono percentuali della CLASS
   await expect(subHeader.first()).toBeVisible();
 });
 
-/** «−25.000 €» / «+1810 €» → un numero. L'it-IT non raggruppa a quattro cifre e lo spazio prima di € è unificatore. */
-function euro(text: string): number {
-  const match = text.replace(/[\s ]/g, '').match(/([+−-]?)([\d.]+),?(\d*)€/);
-  if (!match) throw new Error(`non è un importo: ${JSON.stringify(text)}`);
-  const value = Number(`${match[2].replace(/\./g, '')}.${match[3] || '0'}`);
-  return match[1] === '+' ? value : -value;
-}
-
-test('il Ribilancia nomina gli strumenti, e le gambe tornano a sommare la mossa di classe', async ({ page }) => {
-  await openAllocazione(page);
-
-  const piano = page.locator('section[aria-label="Ordini"]');
-  const operations = piano.getByRole('list', { name: 'Operazioni del ribilanciamento' });
-  await expect(operations).toBeVisible();
-
-  // Un ordine su una CLASSE non è eseguibile da nessuna parte: fino al 2026-09-21 il modo che si
-  // apre da solo era l'unico dei tre a non nominare mai un ticker.
-  const equityMove = operations.locator('li').filter({ hasText: 'Azioni' }).first();
-  await expect(equityMove).toContainText('VWCE.DE');
-
-  const { classAmount, legs } = await equityMove.evaluate((li) => {
-    // L'IMPORTO di una riga porta il colore dell'azione inline; la didascalia sotto («restano
-    // N €») è mono come lui ma non colorata, e sommarla darebbe un numero senza senso.
-    const amountOf = (el: Element) => (el.textContent ?? '').trim();
-    const classAmount = amountOf(li.querySelector('p[style*="color"]')!);
-    // Le FOGLIE, non «la profondità 2»: `collapseRepeatedLevels` solleva un figlio unico che
-    // ripeteva il suo livello, quindi uno strumento può stare a profondità 1. Una riga è una
-    // foglia quando sotto di sé non ha un altro blocco rientrato.
-    const rows = Array.from(li.querySelectorAll<HTMLElement>('div.pl-4 > div'));
-    const leaves = rows.filter((row) => row.querySelector('div.pl-4') === null);
-    return { classAmount, legs: leaves.map((row) => amountOf(row.querySelector('p[style*="color"]')!)) };
-  });
-
-  expect(legs.length, 'la mossa deve scendere agli strumenti').toBeGreaterThan(0);
-  const sum = legs.map(euro).reduce((total, leg) => total + leg, 0);
-  // All'euro: il piano è arrotondato alle unità in ogni riga, quindi la somma può scostarsi di una
-  // unità per gamba, mai di più.
-  expect(Math.abs(sum - euro(classAmount))).toBeLessThanOrEqual(legs.length);
-});
-
 test('la pagina non scorre di lato, misurato sugli elementi e non sul contenitore', async ({ page }) => {
   await openAllocazione(page);
 
@@ -223,7 +183,10 @@ test('a 1440 la pagina è quella di oggi: Esposizione e Previdenza chiuse, nessu
   const bilanciamento = page.getByRole('region', { name: "Bilanciamento dell'allocazione" });
   await expect(bilanciamento.getByText('Fuori posizione', { exact: true }).locator('xpath=following-sibling::p[1]')).toBeVisible();
   // RB1 (D-RB6): nessun punteggio; l'anello conta le classi in banda e il KPI dice «Fuori banda».
-  await expect(page.getByRole('heading', { level: 1 }).or(verdict)).not.toContainText(/Allineato al/);
+  // Two checks, not `heading.or(verdict)`: the band's sr-only <h1> and the verdict are both there, and a locator
+  // that resolves to two elements fails strict mode before it reads any text.
+  await expect(verdict).not.toContainText(/Allineato al/);
+  await expect(page.getByRole('heading', { level: 1 }).first()).not.toContainText(/Allineato al/);
   await expect(bilanciamento.getByTestId('band-ring').getByRole('img').first()).toHaveAccessibleName(/in banda/);
   await expect(bilanciamento.getByText('Fuori banda', { exact: true })).toBeVisible();
 });

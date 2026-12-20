@@ -25,7 +25,7 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
-import { NarrativeText } from '@/components/ui/narrative-text';
+import { NarrativeSegments, NarrativeText } from '@/components/ui/narrative-text';
 import { TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { ActionChip } from '@/components/allocation/ActionChip';
 
@@ -178,7 +178,7 @@ export function ReviewPanel({ fields, warnings, losses, orders, orderMatters, ca
           )}
           {fields.cashLine && (
             <p className="text-[13px] leading-[1.5] text-muted-foreground desktop:pb-2">
-              <NarrativeText segments={fields.cashLine} className="inline" figureClassName="text-foreground" />
+              <NarrativeSegments segments={fields.cashLine} figureClassName="text-foreground" />
               {fields.onUseCash && (
                 <>
                   {' · '}

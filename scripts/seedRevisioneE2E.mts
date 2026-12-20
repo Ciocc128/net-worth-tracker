@@ -131,7 +131,18 @@ async function seedData(): Promise<void> {
     origin: 'manual',
     updatedAt: now,
   });
-  console.info('  ✓ portfolio, targets, rule, carry-forward and model of the review');
+  // The ledger as an account that opened Patrimonio once (its migration writes this doc): the review's «Registra»
+  // goes through the trade route, which refuses an account without it. No baseline trades: the dialog's first-trade
+  // guard («Registra anche la posizione iniziale») covers them, as on a real account.
+  await db.collection('assetTransactionsMeta').doc(REVISIONE_UID).set({
+    userId: REVISIONE_UID,
+    migratedAt: now,
+    baselineDate: now,
+    migratedAssetCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+  console.info('  ✓ portfolio, targets, rule, carry-forward, model and ledger of the review');
 }
 
 async function main(): Promise<void> {

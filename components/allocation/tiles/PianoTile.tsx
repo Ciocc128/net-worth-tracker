@@ -26,17 +26,13 @@
 import { useId } from 'react';
 import Link from 'next/link';
 import type { Narrative } from '@/lib/utils/narrative';
-import type { AllocationAction, RebalanceMove } from '@/lib/utils/allocationUtils';
-import { MIN_VISIBLE_AMOUNT, type PlanMode, type PlanView } from '@/lib/utils/allocazioneSummary';
-import { formatLeverage } from '@/lib/utils/allocazioneNarrative';
-import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { formatPercentage } from '@/lib/services/chartService';
+import type { AllocationAction } from '@/lib/utils/allocationUtils';
+import type { PlanMode, PlanView } from '@/lib/utils/allocazioneSummary';
 import { useActionColors } from '@/lib/hooks/useActionColors';
 import { Input } from '@/components/ui/input';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
-import { ActionChip } from '@/components/allocation/ActionChip';
 import { PlanRow } from '@/components/allocation/PlanRow';
 import { ReviewPanel, type ReviewPanelProps } from '@/components/allocation/ReviewPanel';
 
@@ -58,7 +54,7 @@ interface PianoTileProps {
   pacNote?: { reading: Narrative; onOpenAccumulo: () => void } | null;
   /**
    * RC3 (D-RC1): «Revisione» in place of the old Ribilancia — the proposal or the confirmed review, with the
-   * carry-forward as its own row (RC1's provisional line is gone). Without it the first mode draws the old moves.
+   * carry-forward as its own row (RC1's provisional line is gone). Without it the first mode draws no body.
    */
   review?: Omit<ReviewPanelProps, 'actionColors'> | null;
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. The mode toggle, a control, opens the panel's first row. */
@@ -71,91 +67,6 @@ const MODE_OPTIONS: ReadonlyArray<SegmentedPillOption<PlanMode>> = [
   { value: 'contribute', label: 'Versa' },
   { value: 'withdraw', label: 'Preleva' },
 ];
-
-const MINUS = '−';
-
-// ─── Ribilancia ───────────────────────────────────────────────────────────────
-
-/**
- * One class-level move: chip + class on the left with the drift as «58,3% → 55,0%», the
- * signed euro figure on the right. A move that the frozen slice reduces to nothing has no
- * amount to print, so its right side says why instead of «−0 €».
- *
- * Under it, the instruments the move would actually trade (`move.children`, since 2026-09-21):
- * a rebalance that stops at «vendi 25.000 € di azioni» is not an order anyone can take to a
- * broker, and the sub-category → instrument tree is the one Versa and Preleva already build.
- */
-function MoveRow({ move, actionColors }: { move: RebalanceMove; actionColors: Record<AllocationAction, string> }) {
-  const isBuy = move.action === 'COMPRA';
-  const isUntradable = move.limitedByFrozen && move.amount < MIN_VISIBLE_AMOUNT;
-  const drift = `${formatPercentage(move.currentPercentage, 1)} → ${formatPercentage(move.targetPercentage, 1)}`;
-  const caption = move.limitedByFrozen && !isUntradable ? `${drift} · max vendibile · gap ${cachedFormatCurrencyEUR(move.requestedAmount, true)}` : drift;
-  const legs = move.children.filter((child) => child.amount >= MIN_VISIBLE_AMOUNT);
-
-  return (
-    <li className="py-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <ActionChip action={move.action} color={actionColors[move.action]} />
-            <span className="line-clamp-2 break-words text-[13px] font-medium text-foreground" title={move.label}>
-              {move.label}
-            </span>
-          </div>
-          <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">{caption}</p>
-        </div>
-        <div className="shrink-0 text-right">
-          {isUntradable ? (
-            <p className="text-[13px] text-muted-foreground">Non negoziabile</p>
-          ) : (
-            <p className="font-mono text-[16px] font-semibold tabular-nums leading-none" style={{ color: actionColors[move.action] }}>
-              {isBuy ? '+' : MINUS}
-              {cachedFormatCurrencyEUR(move.amount, true)}
-            </p>
-          )}
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {isUntradable ? 'tutto in asset non negoziabili' : isBuy ? 'da aggiungere' : 'da ridurre'}
-          </p>
-        </div>
-      </div>
-
-      {legs.length > 0 && (
-        <div className="mt-2 space-y-1.5 pl-4">
-          {legs.map((leg) => (
-            <PlanRow key={leg.key} node={leg} depth={1} color={actionColors[move.action]} direction={isBuy ? 'contribute' : 'withdraw'} />
-          ))}
-        </div>
-      )}
-    </li>
-  );
-}
-
-/**
- * The same class → instrument moves with or without leverage. Under leverage one class can carry
- * a sell AND a buy (the engine swaps a 1× ETF for a 2× one), so a move's key is its class AND its
- * action.
- */
-function RebalanceBody({ view, actionColors }: { view: Extract<PlanView, { mode: 'rebalance' }>; actionColors: Record<AllocationAction, string> }) {
-  if (view.moves.length === 0) return null;
-  return (
-    <div className="mt-3">
-      <ul className="divide-y divide-border" aria-label="Operazioni del ribilanciamento">
-        {view.moves.map((move) => (
-          <MoveRow key={`${move.assetClass}:${move.action}`} move={move} actionColors={actionColors} />
-        ))}
-      </ul>
-      {/* The resulting leverage belongs to the trades: with none, it is the current one and the
-          Bilanciamento tile already prints it. */}
-      {view.resultingLeverageRatio !== null && (
-        <p className="mt-2.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-          Leva risultante {formatLeverage(view.resultingLeverageRatio)}
-        </p>
-      )}
-    </div>
-  );
-}
-
-// ─── Versa · Preleva ──────────────────────────────────────────────────────────
 
 type FlowView = Extract<PlanView, { mode: 'contribute' | 'withdraw' }>;
 
@@ -250,21 +161,16 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
           </button>
         </div>
       )}
-      {/* The body follows the view, not the toggle: the two agree by construction, and the
-          view's mode is what narrows the union. A Ribilancia with nothing to do draws no body at
-          all — the reading already said «Tutto in linea» — so the footer sits right under it. */}
-      {mode === 'rebalance' && review ? (
-        <ReviewPanel {...review} actionColors={actionColors} />
-      ) : view.mode === 'rebalance' ? (
-        view.moves.length > 0 && (
+      {/* Revisione draws the review (proposal or confirmed); without one (no target, the reviews still
+          loading) it draws no body, and the reading says why. Versa and Preleva draw the flow. */}
+      {mode === 'rebalance' ? (
+        review && <ReviewPanel {...review} actionColors={actionColors} />
+      ) : (
+        view.mode !== 'rebalance' && (
           <div className="mb-3.5">
-            <RebalanceBody view={view} actionColors={actionColors} />
+            <FlowBody view={view} amountInput={amountInput} onAmountInputChange={onAmountInputChange} actionColors={actionColors} />
           </div>
         )
-      ) : (
-        <div className="mb-3.5">
-          <FlowBody view={view} amountInput={amountInput} onAmountInputChange={onAmountInputChange} actionColors={actionColors} />
-        </div>
       )}
 
       {/* The review carries its own footer beside «Conferma la revisione». */}
