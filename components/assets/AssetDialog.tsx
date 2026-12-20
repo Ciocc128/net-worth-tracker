@@ -60,6 +60,7 @@ import { hasMarketPrice } from '@/lib/utils/assetPricing';
 import { sliceBase, sliceUnit, sliceUnitLabel, summarizeSlices, type AssetSlice } from '@/lib/utils/assetSlice';
 import { formatOwnerPercent, formatOwnerUnits, ownerShareSlice } from '@/lib/utils/assetOwnership';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
+import { TAX_TREATMENT_OPTIONS, describeTaxTreatmentChoice, proposeTaxTreatment } from '@/lib/utils/taxTreatment';
 import {
   effectiveBondNominal,
   isBondQuotedInPercent,
@@ -250,6 +251,8 @@ function buildAssetFormDataFromValues(
         : undefined,
     // AL20: only an ETF carries the flag; unchecked = absent (the metadata save deletes the key).
     currencyHedge: data.type === 'etf' && data.currencyHedge ? ('EUR' as const) : undefined,
+    // RC1 (D-RC2): only an instrument of the ledger has a sale tax; absent = the type's proposal.
+    taxTreatment: isLedgerAssetType(data.type) ? data.taxTreatment : undefined,
     // A loan is no securities account: never in the stamp duty, whatever the switch says.
     stampDutyExempt: data.type === 'loan' ? true : data.stampDutyExempt || false,
     currentPrice,
@@ -407,6 +410,7 @@ const assetSchema = z.object({
   // exposure), independent of quantity/PMC — so for ledger types it rides updateAssetMetadata.
   leverageRatio: z.number().min(1, 'La leva deve essere almeno 1').max(10, 'Leva massima 10').optional().or(z.nan()),
   currencyHedge: z.boolean().optional(),
+  taxTreatment: z.enum(['fund', 'other', 'govBond', 'unsupported']).optional(),
   stampDutyExempt: z.boolean().optional(),
   isLiquid: z.boolean().optional(),
   autoUpdatePrice: z.boolean().optional(),
@@ -1023,6 +1027,8 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const watchFinancedAssetId = useWatch({ control, name: 'financedAssetId' });
   const watchStampDutyExempt = useWatch({ control, name: 'stampDutyExempt' });
   const watchCurrencyHedge = useWatch({ control, name: 'currencyHedge' });
+  const watchTaxTreatment = useWatch({ control, name: 'taxTreatment' });
+  const watchTaxRate = useWatch({ control, name: 'taxRate' });
   const watchOpeningCashAssetId = useWatch({ control, name: 'openingCashAssetId' });
   const watchDividendCashAssetId = useWatch({ control, name: 'dividendCashAssetId' });
   const watchPensionFamilyMemberId = useWatch({ control, name: 'pensionFamilyMemberId' });
@@ -1256,6 +1262,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         totalExpenseRatio: asset.totalExpenseRatio || undefined,
         leverageRatio: asset.leverageRatio || undefined,
         currencyHedge: asset.currencyHedge === 'EUR',
+        taxTreatment: asset.taxTreatment,
         stampDutyExempt: asset.stampDutyExempt || false,
         isLiquid: defaultIsLiquid,
         autoUpdatePrice: asset.autoUpdatePrice !== undefined ? asset.autoUpdatePrice : shouldUpdatePrice(asset.type, asset.subCategory),
@@ -1313,6 +1320,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         totalExpenseRatio: undefined,
         leverageRatio: undefined,
         currencyHedge: false,
+        taxTreatment: undefined,
         stampDutyExempt: false,
         isLiquid: true,
         autoUpdatePrice: true,
@@ -1740,8 +1748,34 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
           Titoli di Stato italiani (BTP, CCT, BOT): imposta 12,5%
         </button>
       )}
+      {renderTaxTreatmentField()}
     </div>
   );
+
+  // RC1 (D-RC2): how a sale's gain is taxed. The pill shows the choice, or the type's PROPOSAL while nothing is
+  // chosen; the line under it says which of the two it is and what the choice changes (stored value and proposal stay distinct).
+  const renderTaxTreatmentField = () => {
+    if (!isLedgerAssetType(selectedType)) return null;
+    const rate = typeof watchTaxRate === 'number' && !Number.isNaN(watchTaxRate) ? watchTaxRate : undefined;
+    const proposed = proposeTaxTreatment({ type: selectedType, taxRate: rate });
+    if (proposed === null) return null;
+    const line = describeTaxTreatmentChoice({ type: selectedType, taxRate: rate }, watchTaxTreatment);
+    return (
+      <div className="space-y-2 pt-1">
+        <Label id="taxTreatmentLabel">Tassazione</Label>
+        <SegmentedPill
+          size="sm"
+          options={TAX_TREATMENT_OPTIONS}
+          value={watchTaxTreatment ?? proposed}
+          onChange={(value) => setValue('taxTreatment', value, { shouldDirty: true })}
+          layoutId="asset-tax-treatment"
+          ariaLabel="Tassazione"
+          semantics="radio"
+        />
+        {line && <p className="text-xs text-muted-foreground">{line}</p>}
+      </div>
+    );
+  };
 
   const isTypePicker = !isEdit && step === 1;
 

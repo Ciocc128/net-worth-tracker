@@ -324,8 +324,8 @@ export function TaxCalculatorModal({ open, onClose, asset }: TaxCalculatorModalP
               {results.isLoss && (
                 <p className="text-[12px] leading-relaxed text-muted-foreground">
                   Nessuna tassa in caso di minusvalenza. Questa vendita ne genererebbe una di{' '}
-                  <span className="font-mono tabular-nums text-foreground">{formatCurrency(Math.abs(results.gainLoss))}</span>,
-                  utilizzabile per compensare plusvalenze future.
+                  <span className="font-mono tabular-nums text-foreground">{formatCurrency(Math.abs(results.gainLoss))}</span>:
+                  compensa plusvalenze di ETC, azioni e obbligazioni nei quattro anni successivi, non i guadagni degli ETF.
                 </p>
               )}
             </div>

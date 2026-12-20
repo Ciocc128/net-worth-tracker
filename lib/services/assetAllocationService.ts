@@ -1,10 +1,11 @@
 import { doc, getDoc, setDoc, deleteField } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
-import { Asset, AssetAllocationTarget, AssetAllocationSettings, AssetAllocationSettingsWrite, IdealAllocationSettings } from '@/types/assets';
+import { Asset, AssetAllocationTarget, AssetAllocationSettings, AssetAllocationSettingsWrite, IdealAllocationSettings, TaxLosses } from '@/types/assets';
 import { calculateAssetValue, calculateTotalValue } from './assetService';
 import { monteCarloMarketForMergeWrite } from '@/lib/utils/monteCarloMarket';
 import { calculateFormulaEquityPercentage } from '@/lib/utils/equityBondsAutoTargets';
+import { parseTaxLosses } from '@/lib/utils/taxLosses';
 
 const ALLOCATION_TARGETS_COLLECTION = 'assetAllocationTargets';
 
@@ -51,6 +52,14 @@ function serializeFamilyMembers(
       : {}),
     ...(member.firstEmploymentYear !== undefined ? { firstEmploymentYear: member.firstEmploymentYear } : {}),
   }));
+}
+
+/** The carry-forward as stored: plain rows, no undefined, nothing the reader would drop (RC1). */
+function serializeTaxLosses(losses: TaxLosses): TaxLosses {
+  return {
+    rows: losses.rows.map((row) => ({ id: row.id, year: row.year, amountEur: row.amountEur })),
+    asOf: losses.asOf,
+  };
 }
 
 /**
@@ -174,6 +183,7 @@ export async function getSettings(
       pensionReturnStartMonth: data.pensionReturnStartMonth,
       idealAllocation: data.idealAllocation,
       rebalanceRule: data.rebalanceRule,
+      taxLosses: parseTaxLosses(data.taxLosses),
       targets: data.targets as AssetAllocationTarget,
     };
   } catch (error) {
@@ -468,6 +478,14 @@ export async function setSettings(
           delete docData.rebalanceRule;
         }
       }
+      // The tax-loss carry-forward (RC1): same shape as the rule above — an absent key keeps the stored one.
+      if ('taxLosses' in settings) {
+        if (settings.taxLosses !== undefined) {
+          docData.taxLosses = serializeTaxLosses(settings.taxLosses);
+        } else {
+          delete docData.taxLosses;
+        }
+      }
 
       // The Monte Carlo market assumptions (Impostazioni › Avanzate): same shape as idealAllocation
       // above — this branch writes WITHOUT merge, so a caller that omits the key must not have it dropped.
@@ -685,6 +703,12 @@ export async function setSettings(
       // The rebalance rule (AR4): this branch merges, so clearing needs an explicit deleteField().
       if ('rebalanceRule' in settings) {
         docData.rebalanceRule = settings.rebalanceRule !== undefined ? settings.rebalanceRule : deleteField();
+      }
+
+      // The tax-loss carry-forward (RC1): this branch merges, so clearing needs an explicit deleteField().
+      // A merge recurses into maps, but `rows` is an array: it is replaced whole.
+      if ('taxLosses' in settings) {
+        docData.taxLosses = settings.taxLosses !== undefined ? serializeTaxLosses(settings.taxLosses) : deleteField();
       }
 
       // Same shape as idealAllocation above — this branch merges, so omitting the key would leave a

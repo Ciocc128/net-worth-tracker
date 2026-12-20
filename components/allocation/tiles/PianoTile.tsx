@@ -54,6 +54,11 @@ interface PianoTileProps {
   untargetedAction?: { strategiaHref: string } | null;
   /** AL17: with an active accumulation plan, what it does this month and that this Piano ignores it. */
   pacNote?: { reading: Narrative; onOpenAccumulo: () => void } | null;
+  /**
+   * RC1 (D-RC3): the tax-loss carry-forward, one line in Ribilancia with the button that opens its dialog. The review of
+   * RC3 takes it over as its own row; until then this is where it is typed.
+   */
+  taxLosses?: { reading: string; onOpen: () => void };
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. The mode toggle, a control, opens the panel's first row. */
   collapse?: TileCollapse;
   asideWhenClosed?: string;
@@ -210,7 +215,7 @@ function FlowBody({
 
 // ─── Tile ─────────────────────────────────────────────────────────────────────
 
-export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, untargetedAction, collapse, asideWhenClosed }: PianoTileProps) {
+export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, untargetedAction, taxLosses, collapse, asideWhenClosed }: PianoTileProps) {
   const actionColors = useActionColors();
 
   return (
@@ -258,6 +263,14 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
         </div>
       )}
 
+      {mode === 'rebalance' && taxLosses && (
+        <p className="mb-3.5 flex flex-wrap items-center justify-between gap-x-3 text-[12px] leading-[1.5] text-muted-foreground">
+          <span>{taxLosses.reading}</span>
+          <button type="button" onClick={taxLosses.onOpen} className={`${TILE_FOOTER_ACTION_CLASS} min-h-11 desktop:min-h-8`}>
+            Modifica
+          </button>
+        </p>
+      )}
       <p className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">{footer}</p>
     </Tile>
   );

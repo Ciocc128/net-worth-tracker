@@ -40,6 +40,8 @@ export const STORED_DATED_FLOWS: DatedFlow[] = [
 /** AR4: a rule no default produces (the default is 5/25, selling and buying). */
 // RB1 (criterion 19): the new method with a non-default minimum, so a lost `minSaleEur` shows.
 export const STORED_REBALANCE_RULE = { band: { type: 'rule525' }, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: 1500 } as const;
+/** RC1: a carry-forward no default produces (none saved), two rows with an old year first. */
+export const STORED_TAX_LOSSES = { rows: [{ id: 'l1', year: 2024, amountEur: 400 }, { id: 'l2', year: 2026, amountEur: 150 }], asOf: '2027-03-28' };
 export const STORED_TAX_BRACKETS = [{ id: 'b1', upTo: 28_000, rate: 23 }, { id: 'b2', upTo: null, rate: 43 }];
 
 /** Ogni valore è scelto per essere DIVERSO dal default, così un campo perso si vede. */
@@ -60,6 +62,7 @@ export const STORED_SETTINGS = {
   spendingRolesEnabled: true,
   idealAllocation: STORED_IDEAL_ALLOCATION,
   rebalanceRule: STORED_REBALANCE_RULE,
+  taxLosses: STORED_TAX_LOSSES,
   monteCarloMarket: STORED_MONTE_CARLO_MARKET,
   coastFireTaxBrackets: STORED_TAX_BRACKETS,
   dividendCashAssetId: 'cash-1',
@@ -94,6 +97,7 @@ export const FULL_PAGE_SETTINGS: AssetAllocationSettings = {
   fireDatedFlows: STORED_DATED_FLOWS,
   idealAllocation: STORED_IDEAL_ALLOCATION,
   rebalanceRule: STORED_REBALANCE_RULE,
+  taxLosses: STORED_TAX_LOSSES,
   targets: {
     equity: {
       targetPercentage: 55.5,

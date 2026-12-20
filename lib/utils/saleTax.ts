@@ -13,6 +13,8 @@
  */
 
 import { roundToCents } from '@/lib/utils/cents';
+import { GOV_BOND_TAX_RATE } from '@/lib/utils/taxTreatment';
+import type { TaxLossRow, TaxTreatment } from '@/types/assets';
 
 /**
  * Loss → no tax; missing rate → unknown (`null`), never zero. Unrounded.
@@ -56,4 +58,104 @@ export function resolveWithheldTaxToSend(input: {
   const { fieldValue, storedTax } = input;
   if (fieldValue !== undefined && !Number.isNaN(fieldValue) && fieldValue >= 0) return roundToCents(fieldValue);
   return storedTax !== undefined ? 0 : undefined;
+}
+
+// ─── RC1 · the estimate that knows the tax-loss carry-forward ──────────────────────────────────────────
+
+/** A loss on a government bond enters the carry-forward at 12,5 / 26 = 48,08% (D-RC3, doc § 5.1). */
+export const GOV_BOND_LOSS_FACTOR = 0.4808;
+
+export interface SaleTaxWithLossesInput {
+  treatment: TaxTreatment;
+  quantity: number;
+  /** Sale price per unit, EUR. */
+  priceEur: number;
+  /** The average cost per unit WITHOUT the purchase fees: the base of a `fund` gain. */
+  avgCostEurNoFees: number;
+  /** The cost per unit WITH the purchase fees: the base of an `other` or `govBond` gain. */
+  costBasisPerUnitEur: number;
+  /** The instrument's `taxRate` (%); `undefined`/`null` = unknown (a `govBond` then uses 12,5). */
+  taxRate: number | undefined | null;
+  /** The usable rows, oldest first (`liveTaxLosses`). */
+  losses: ReadonlyArray<TaxLossRow>;
+  saleYear: number;
+}
+
+export interface SaleTaxWithLossesResult {
+  /** To the cent; `null` = no estimate («stima non disponibile»): `unsupported`, or no rate. A loss is 0, never `null`. */
+  taxEur: number | null;
+  /** The gain on the treatment's base, unrounded; negative = a loss. */
+  gainEur: number;
+  lossesUsed: Array<{ rowId: string; eur: number }>;
+  /** What this sale adds to the carry-forward (a loss), in the year of the sale; `null` when it adds nothing. */
+  newLoss: { amountEur: number; year: number } | null;
+}
+
+/**
+ * The tax of a sale with the carry-forward (D-RC5, doc § 5.4), pure and unrounded but for the output `taxEur`.
+ *
+ *   - `fund`: gain on the PMC without fees; a gain pays `taxRate` and never touches the carry-forward; a loss adds to it.
+ *   - `other`: gain on the cost with fees; a gain uses the carry-forward from the OLDEST row (P-F1) up to the gain, the
+ *     rest pays `taxRate`; a loss adds to it.
+ *   - `govBond`: like `other` for the use; the rate is `taxRate` or 12,5; a loss adds at 48,08%.
+ *   - `unsupported`: no estimate.
+ *
+ * The sale's own fees do not enter (P-F2). `estimateSaleTax` stays the reader of the email, `periodSales` and the
+ * Piano; this is the one the review and the sale form opened from it read.
+ */
+export function estimateSaleTaxWithLosses(input: SaleTaxWithLossesInput): SaleTaxWithLossesResult {
+  const { treatment, quantity, priceEur, avgCostEurNoFees, costBasisPerUnitEur, taxRate, losses, saleYear } = input;
+  if (treatment === 'unsupported') return { taxEur: null, gainEur: 0, lossesUsed: [], newLoss: null };
+
+  const basis = treatment === 'fund' ? avgCostEurNoFees : costBasisPerUnitEur;
+  const gain = quantity * (priceEur - basis);
+  const rate = treatment === 'govBond' ? (taxRate ?? GOV_BOND_TAX_RATE) : taxRate;
+
+  if (gain <= 0) {
+    const lossEur = -gain;
+    const added = treatment === 'govBond' ? lossEur * GOV_BOND_LOSS_FACTOR : lossEur;
+    return {
+      taxEur: 0,
+      gainEur: gain,
+      lossesUsed: [],
+      newLoss: added > 0 ? { amountEur: added, year: saleYear } : null,
+    };
+  }
+
+  const lossesUsed: Array<{ rowId: string; eur: number }> = [];
+  let remaining = gain;
+  if (treatment !== 'fund') {
+    for (const row of losses) {
+      if (remaining <= 0) break;
+      const used = Math.min(row.amountEur, remaining);
+      if (used > 0) {
+        lossesUsed.push({ rowId: row.id, eur: used });
+        remaining -= used;
+      }
+    }
+  }
+  if (rate === undefined || rate === null) return { taxEur: null, gainEur: gain, lossesUsed, newLoss: null };
+  return { taxEur: roundToCents((remaining * rate) / 100), gainEur: gain, lossesUsed, newLoss: null };
+}
+
+/**
+ * The carry-forward AFTER a sale of the same sequence: the rows used are reduced (and removed at zero), a new loss
+ * joins the row of its year (or opens it). Residuals are kept to the cent so 80 stays 80. The order of the rows is kept
+ * (oldest first once `liveTaxLosses` has sorted them), the new year's row last.
+ */
+export function applySaleToLosses(
+  losses: ReadonlyArray<TaxLossRow>,
+  result: Pick<SaleTaxWithLossesResult, 'lossesUsed' | 'newLoss'>
+): TaxLossRow[] {
+  const usedById = new Map(result.lossesUsed.map((entry) => [entry.rowId, entry.eur]));
+  const rows = losses
+    .map((row) => ({ ...row, amountEur: roundToCents(row.amountEur - (usedById.get(row.id) ?? 0)) }))
+    .filter((row) => row.amountEur > 0);
+  if (result.newLoss) {
+    const { amountEur, year } = result.newLoss;
+    const same = rows.find((row) => row.year === year);
+    if (same) same.amountEur = roundToCents(same.amountEur + amountEur);
+    else rows.push({ id: `seq-${year}`, year, amountEur: roundToCents(amountEur) });
+  }
+  return rows.sort((a, b) => a.year - b.year);
 }
