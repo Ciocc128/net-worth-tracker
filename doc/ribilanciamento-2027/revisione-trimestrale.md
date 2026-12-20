@@ -6,8 +6,8 @@
 > ricerca RB-E0 del 20/12/2026 (Library `ribilanciamento-2027/ricerca-fiscale.md`, qui riassunta in § 5.1 con i gradi
 > [C] confermata · [P] probabile · [V] da verificare).
 >
-> **Stato: AFU scritta il 2026-12-20 su main `aaaf876`. Decisioni D-RC1–D-RC14 PRESE da Giorgio il 2026-12-20 (D-RC14 con la cadenza parametrizzabile)** (§ 6). Poi gli
-> schizzi oggi / proposta (WORKFLOW.md regola 8), poi l'ATE. Scadenza: la prima revisione a **fine marzo 2027**.
+> **Stato: AFU scritta il 2026-12-20 su main `aaaf876`. Decisioni D-RC1–D-RC14 PRESE da Giorgio il 2026-12-20 (D-RC14 con la cadenza parametrizzabile)** (§ 6); schizzi
+> approvati lo stesso giorno; **ATE nel § 9 (RC1 → RC2 → RC3)**. Scadenza: la prima revisione a **fine marzo 2027**.
 > Il repo è pubblico: cifre inventate e tonde (WORKFLOW.md regola 7).
 
 ## 1. In breve
@@ -266,7 +266,7 @@ Prese da Giorgio il 2026-12-20 («Ok»), D-RC14 cambiata su sua richiesta: la ca
 - **P-F5** Rilettura a gennaio 2027: legge di bilancio in GU, correttivo dei testi unici, numerazione definitiva.
 - **P-C1 Schizzi** della revisione (Piano a 1440 e 390, dialog zainetto, campo Tassazione, verdetto con la cadenza),
   oggi / proposta, prima dell'ATE. Fatti il 2026-12-20 sul render vero (portafoglio inventato sugli emulatori, ritoccato
-  nel DOM), sorgente in Library `ribilanciamento-2027/schizzi-c/`; in attesa del giudizio di Giorgio.
+  nel DOM), sorgente in Library `ribilanciamento-2027/schizzi-c/`; approvati da Giorgio lo stesso giorno («Ok»).
 - **P-C2 Più broker**: se un giorno servono, lo zainetto diventa per conto di regolamento (seguito).
 - I punti P-F1–P-F3 si possono chiudere con il browser del Mac (fonti primarie) o con la posizione fiscale del broker.
 
@@ -300,6 +300,165 @@ Prese da Giorgio il 2026-12-20 («Ok»), D-RC14 cambiata su sua richiesta: la ca
 
 ## 9. Piano di implementazione (ATE)
 
-Da scrivere dopo le decisioni e gli schizzi. Ipotesi di taglio per arrivare a fine marzo: **RC1** fisco (tipo fiscale,
-zainetto, stima, testi) → **RC2** motore puro della revisione (vendite, conversione, cascata, ordine) → **RC3** interfaccia,
-conferma, registrazione, cadenza.
+Scritta il 2026-12-20 su main `aaaf876`, dopo le decisioni e gli schizzi (P-C1). Tre task in fila: **RC1** fisco →
+**RC2** motore → **RC3** interfaccia. Le cifre dei test sono quelle del § 8, inventate e tonde. Il portafoglio degli schizzi
+(seed di prova `rc@example.com`, fuori dal repo) è il punto di partenza dei test d'insieme di RC2 e della fixture e2e di RC3:
+sei strumenti per 120.000 €, target 70 · 20 · 20 · 10 · 10, «Taglia il sovrappeso», minimo 1.000 €, 3.000 € sul conto,
+zainetto 300 € del 2023.
+
+### 9.1 RC1 — tipo fiscale, zainetto, stima (E minimo; D-RC2–D-RC5)
+
+**Tipo fiscale** (`types/assets.ts`, `lib/utils/taxTreatment.ts` nuovo)
+- `TaxTreatment = 'fund' | 'other' | 'govBond' | 'unsupported'`; `Asset.taxTreatment?: TaxTreatment` (assente = proposto).
+- `proposeTaxTreatment(asset)` (§ 5.2) e `resolveTaxTreatment(asset)` → `{ treatment, confirmed }` (`confirmed = false`
+  quando viene dalla proposta). Solo i tipi del registro (`LEDGER_ASSET_TYPES`, `types/assetTransactions.ts`) ne hanno uno; gli altri `null`.
+- Scrittura come `currencyHedge` (AL6): `assetService` (create/update, `removeUndefinedDeep`), lo schema zod e il form di
+  `AssetDialog.tsx`: sotto «Aliquota fiscale» un `SegmentedPill size="sm"` «Tassazione» con le quattro voci e la riga
+  «Proposto dal tipo «ETF»» finché il campo è assente, «Scelta da te · il tipo proponeva …» quando è salvato (schizzo).
+  Nessuna regola Firestore (l'asset è dell'utente).
+
+**Zainetto** (`types/assets.ts` `AssetAllocationSettings`, `lib/utils/taxLosses.ts` nuovo)
+- `taxLosses?: { rows: { id: string; year: number; amountEur: number }[]; asOf: string }` nel documento
+  `assetAllocationTargets/{uid}` (§ 5.3). `parseTaxLosses` (righe con anno 2000–2100 e importo > 0; il resto scartato),
+  `liveTaxLosses(losses, onDate)` (toglie le scadute, ordina per anno), `taxLossExpiry(year)` = 31/12 di year + 4,
+  `expiringThisYear`.
+- Le cinque sedi (`doc/guide/impostazioni.md` § the FIVE places), come `rebalanceRule`: tipo, `getSettings`, i due rami di
+  `setSettings` (il ramo replace tiene il valore salvato quando la chiave manca), `STORED_SETTINGS` e `WRITTEN_KEYS`;
+  «Salva» di Impostazioni lo porta da un documento riletto e non lo tocca. Lo scrive solo il dialog dello zainetto, con
+  un `setSettings` a chiave sola.
+- `components/allocation/TaxLossesDialog.tsx` (`ResponsiveModal`, schizzo): «Posizione fiscale al» (`DateField`), righe anno ·
+  residuo · scadenza calcolata · «Togli», «Aggiungi una riga», totale, «Salva lo zainetto». Demo: in sola lettura.
+
+**Stima** (`lib/utils/saleTax.ts`)
+- `estimateSaleTaxWithLosses(input)` (§ 5.4) → `{ taxEur: number | null, gainEur, lossesUsed, newLoss }`, pura, senza
+  arrotondare il consumo (i centesimi solo nell'uscita `taxEur`). `estimateSaleTax` resta per i lettori di oggi (email,
+  `periodSales`, Piano) e diventa il caso `fund` senza zainetto.
+- `applySaleToLosses(losses, result, saleYear)` → lo zainetto della sequenza dopo la vendita (riga nuova con l'anno della
+  vendita, residui scalati dalla più vecchia).
+- `TransactionDialog`: `prefill.withheldTaxEur?` (quando c'è, il campo «Tasse trattenute» parte da quella cifra invece della
+  stima semplice; il resto della logica di `prefillWithheldTax` non cambia).
+
+**Testi** (M7): `TaxCalculatorModal.tsx:326` diventa «Questa vendita ne genererebbe una di X €: compensa plusvalenze di ETC,
+azioni e obbligazioni nei quattro anni successivi, non i guadagni degli ETF.»
+
+**Test** — Vitest: `taxTreatment.test.ts` (proposte per tipo, `taxRate` 12,5 → `govBond`, conferma), `taxLosses.test.ts`
+(scadenze, criterio 11, parse), `saleTax.test.ts` (criteri 3, 4, 6, uso dalla più vecchia, `unsupported` → `null`),
+`settingsRoundTrip` / `STORED_SETTINGS` con `taxLosses`. E2E nel cloud: il dialog dello strumento salva e rilegge
+«Tassazione»; lo zainetto si salva e si rilegge.
+
+### 9.2 RC2 — il motore della revisione (C + D + E minimi; D-RC6–D-RC12, D-RC14)
+
+Un modulo puro `lib/utils/rebalanceReview.ts`, senza Firebase, con le dipendenze iniettate come `PlanDeps` del PAC
+(`valueOf`, `priceOf`).
+
+```ts
+interface ReviewInput {
+  date: string;                    // ISO, data italiana
+  cashInEur: number;               // liquidità in ingresso (D-RC11)
+  rule: RebalanceRule;             // salvata (mai la prova di sessione)
+  targets: AssetAllocationTargets; // effettivi
+  assets: Asset[];                 // tradable, partizionati come Bilanciamento
+  model: ModelPortfolio | null;
+  losses: TaxLossRow[];            // vivi alla data
+  activePlan: { reentries: BandReentry[] } | null;  // D-RB8, D-RC12
+  deps: PlanDeps;
+}
+interface ReviewOrder {
+  seq: number; side: 'sell' | 'buy'; assetId: string; quantity: number; priceEur: number; amountEur: number;
+  treatment?: TaxTreatment; treatmentConfirmed?: boolean;
+  tax?: { taxEur: number | null; gainEur: number; lossesUsedEur: number; newLossEur: number };
+  reason: { kind: 'sellToHalfBand' | 'sellToTarget' | 'cascade'; assetClass?: AssetClass; fromPct: number; toPct: number; modelPct?: number };
+}
+interface ReviewResult {
+  orders: ReviewOrder[];           // nell'ordine di esecuzione (§ 5.7)
+  skipped: { assetClass: AssetClass; why: 'belowMinimum' | 'reenter' | 'contributionsOnly' | 'noCandidate' }[];
+  cashLeftEur: number; taxEur: number; lossesAfter: TaxLossRow[];
+  warnings: ('unconfirmedTreatment' | 'modelStage' | 'modelIncoherent' | 'noModel' | 'expiringLosses')[];
+}
+export function buildRebalanceReview(input: ReviewInput): ReviewResult;
+```
+
+- **Vendite** (§ 5.5): `classBandState` e `buildClassBandRows` di RB1 per gli stati; l'eccedenza per modo; i candidati e
+  il loro ordine (`rankSaleCandidates`: fuori modello → perdita → coperto dallo zainetto residuo → imposte per euro di
+  esposizione tolta → più sopra il peso del modello); `exposurePerEuro` per il capitale; quote per difetto; il minimo sul
+  capitale (D-RC8); al più 2 strumenti per classe. Le imposte si stimano con lo zainetto **della sequenza**, dopo aver
+  messo le vendite nell'ordine fiscale (§ 5.7): perdite, `other`/`govBond` in guadagno, `fund` in guadagno.
+- **Cascata** (§ 5.6, D-RC10): `K` = ingresso + ricavi − imposte; scarti per posizione del modello (gruppo = membri sommati,
+  compra il compratore, come `resolvePositionStates`) sulla base dopo le vendite + `K`; i due più grandi; quote per
+  difetto; ordini sotto il minimo saltati. Senza modello nessun acquisto (`noModel`). Con un PAC attivo nessun acquisto
+  (D-RC12): `K` resta come `cashLeftEur` e la frase lo dice.
+- **Cadenza** (§ 5.9, D-RC14): `RebalanceRule.reviewEvery?` in `parseRebalanceRule` (assente o non valido = `quarter`,
+  `normalizeRebalanceRule`, `rebalanceRulesEqual`, la bozza dei target) e in `lib/utils/reviewCalendar.ts` nuovo:
+  `reviewPeriodOf(date, every)`, `reviewDueDate(period)` (ultimo giorno lavorativo italiano: sabato e domenica e le feste
+  nazionali, con `dateHelpers`), `reviewStatus(today, every, lastConfirmedDate)` → `{ state: 'notDue' | 'due',
+  period, dueDate, nextDueDate }` (15 giorni di grazia, 7 per la cadenza mensile).
+- **Parole** (`lib/utils/reviewNarrative.ts` nuovo): la lettura in testa (schizzo), la riga di ogni ordine, «Esegui in
+  quest'ordine», «Restano X € sul conto», gli avvisi; il verdetto di Bilanciamento cambia in `stateHeadline` (RB1):
+  «… vendita alla revisione di fine {mese}» e «Revisione di {mese} da fare: …» quando `reviewStatus` è `due`.
+
+**Test** — Vitest `rebalanceReview.test.ts`: criteri 1, 2, 5, 7, 8, 9 a mano; il portafoglio degli schizzi per intero
+(una vendita di 42 ORO, 31,20 €, CRY 155 quote e TRD 29 quote, restano 33,80 €: i conti nel commento); `trade` fino al
+target; `contributionsOnly` solo acquisti; con PAC solo vendite; un composito venduto che abbassa due classi; nessun
+modello; un gruppo; invarianza rispetto all'ordine degli asset in ingresso. `reviewCalendar.test.ts`: criterio 12 con le
+quattro cadenze, Pasquetta e un 31 che cade di domenica.
+
+### 9.3 RC3 — la revisione nella pagina, salvata e registrata (C; D-RC1, D-RC11, D-RC13, D-RC14)
+
+**Dato** (`types/rebalanceReview.ts`, `lib/services/rebalanceReviewService.ts` nuovi)
+- `rebalanceReviews/{id}`: `userId` (owner), `date`, `createdAt`, `rule` (copia), `cashInEur`, `cashAssetId`, `losses`
+  (copia di quelle usate), `orders[]` (come `ReviewOrder` + `status: 'todo' | 'executed' | 'skipped'`, `transactionId?`,
+  `executedAt?`), `status: 'open' | 'closed'`, `closedAt?`. Al più una `open` per account (controllo prima della
+  creazione, come `createDraftPlan`).
+- Servizio: `getOpenReview`, `getLastConfirmedReviewDate`, `confirmReview` (crea), `setReviewOrder` (in `runTransaction`:
+  rilegge, cambia una riga, chiude quando nessuna è `todo`), `skipRemaining`, `deleteReview` (solo senza righe
+  `executed`).
+- `firestore.rules`: blocco `rebalanceReviews/{id}` con la forma di `accumulationPlans` (`canAccess`, `userId`
+  immutabile). **Da pubblicare a mano.** Suite `npm run test:rules`: proprietario sì, altro account no, `userId` immutabile.
+- Registro dei backup (`scripts/lib/backup/registry.ts`): `rebalanceReviews`, `userField`. `backupRegistry.test.ts` lo
+  richiede da solo.
+- `scripts/mirrorProdAccount.mts` (`mirror:seed`/`mirror:remove`) e le liste `USER_COLLECTIONS` dei seed: la collezione
+  nelle loro liste.
+
+**Superfici**
+- `PianoTile.tsx`: la prima voce si chiama «Revisione» (`PlanMode` resta `'rebalance'` come identificatore); con una
+  revisione aperta mostra quella (righe fisse, «Registra», «Salta», «Salta gli ordini rimasti»); senza, la proposta di
+  `buildRebalanceReview` con «Liquidità da investire» (campo cifra di oggi, la pagina lo tiene), «Data» (`DateField`,
+  default oggi), la riga del conto (`select` dei conti `cash`, default il conto di regolamento più usato dagli strumenti
+  del modello, `pickDefaultCashAccount`) con «Usa», la riga dello zainetto con «Modifica» (`TaxLossesDialog`), gli
+  ordini numerati e «Conferma la revisione» (l'unico bottone pieno di Bilanciamento). Il Piano si apre su Revisione quando
+  `reviewStatus` è `due` o c'è una revisione aperta, altrimenti come oggi (D-RB11).
+- «Registra»: `TransactionDialog` con `prefill` (verso, quote, conto, nota «Revisione del 31/03/2027, 2 di 3»,
+  `withheldTaxEur` della riga per le vendite); `onCreated` scrive la riga `executed` (schema di `buildRegisteredLinePatch`).
+  Dopo l'ultima vendita registrata, la riga dello zainetto propone «Aggiorna» con la cifra stimata.
+- Verdetto (`allocazioneNarrative.ts`) e striscia del telefono: la scadenza e lo stato `due` (RC2).
+- `RegolaTile.tsx`: la riga «Ogni quanto rivedi» (schizzo), nella bozza dei target.
+- Email mensile (`monthlyEmailService`): nel mese di scadenza, senza revisione confermata, la riga «Revisione di {mese}: da
+  fare» (blocco dati e prompt).
+- Ribilancia di oggi (`buildRebalancePlan` nel Piano) esce dal Piano; il motore resta per Effetto dei target (AR6).
+
+**Test** — Vitest: `rebalanceReviewService` sulle funzioni pure di patch, `allocazioneNarrative` (verdetto con scadenza e
+dovuta), `rebalanceRule` (`reviewEvery`), email. Rules: `test:rules`. E2E nel cloud (`e2e/allocation.revisione.spec.ts`,
+fixture dal seed degli schizzi in `scripts/seedRevisioneE2E.mts`): la proposta mostra 42 ORO, 155 CRY, 29 TRD; «Conferma»;
+«Registra» la vendita compila quote e tasse 31,20; la riga diventa eseguita; ricaricata la pagina gli acquisti non
+cambiano; «Ogni quanto rivedi» si salva e il verdetto dice la scadenza nuova. `allocation.mobile.spec.ts`: la riga
+«Ordini» aperta mostra la revisione.
+
+### 9.4 Interfaccia, accessibilità e misure
+
+- Gli ordini sono una lista numerata (`<ol>`), con il numero letto; «Registra» e «Salta» hanno il nome dello strumento
+  nell'etichetta accessibile. Nessun movimento nuovo oltre a `useAddedRows`/`useArmedDelete` dove già ci sono.
+- **Sul Mac** (non nel cloud): `perf:build` + `perf:budget` per `/dashboard/allocation` e `/dashboard/assets` (dialog);
+  `mobile:census` + `mobile:budget` per `allocazione`; giudizio visivo 1440/390 in Lime Frost e Graphite; la prima
+  revisione vera a fine marzo con il broker davanti (P-F1–P-F3).
+
+### 9.5 Piano
+
+| Task | Cosa | Decisioni | Dipende da | Modello |
+|---|---|---|---|---|
+| **RC1** fisco | tipo fiscale, zainetto e dialog, stima con zainetto, testi (§ 9.1) | D-RC2–D-RC5 | — | Sonnet 5.5 |
+| **RC2** motore | `buildRebalanceReview`, cadenza e calendario, parole (§ 9.2) | D-RC6–D-RC12, D-RC14 | RC1 (stima, tipo) | Opus 5.5 |
+| **RC3** interfaccia | Revisione nel Piano, conferma, registrazione, regola, verdetto, email, regole Firestore (§ 9.3) | D-RC1, D-RC11, D-RC13, D-RC14 | RC2 | Opus 5.5 |
+
+Ordine RC1 → RC2 → RC3 nello stesso mese di gennaio, poi un solo giro sul Mac e la pubblicazione della regola
+`rebalanceReviews` prima di fine marzo. Nessun altro thread su Allocazione o Patrimonio › dialog dello strumento in
+parallelo.
