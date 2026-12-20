@@ -24,6 +24,7 @@ import type { RowAnswerMap } from '@/components/ui/row-answers';
 import { formatPercentageIt as formatPercentage } from '@/lib/utils/formatters';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
 import { monthLabelLong } from '@/lib/utils/accumulationNarrative';
+import { reviewMonthName, type ReviewStatus } from '@/lib/utils/reviewCalendar';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
 import { bandForTarget, resolveMinSaleEur, type OrphanedTarget, type RebalanceBand, type RebalanceMove, type RebalanceRule } from '@/lib/utils/allocationUtils';
 import type { InstrumentTrade } from '@/lib/utils/leverageAwareAllocationUtils';
@@ -104,7 +105,7 @@ function numberWord(n: number): string {
 }
 
 /** Each asset class as it reads in a sentence: with its article, after «da», as a bare object. */
-interface ClassSubject {
+export interface ClassSubject {
   subject: string;
   plural: boolean;
   feminine: boolean;
@@ -123,7 +124,7 @@ const CLASS_SUBJECTS: Record<string, ClassSubject> = {
   carry: { subject: 'il Carry', plural: false, feminine: false, from: 'dal Carry', object: 'Carry' },
 };
 
-function classSubject(key: string, label: string): ClassSubject {
+export function classSubject(key: string, label: string): ClassSubject {
   return CLASS_SUBJECTS[key] ?? { subject: label, plural: false, feminine: false, from: `da ${label}`, object: label };
 }
 
@@ -157,6 +158,18 @@ export interface AllocazioneVerdictInput {
    * `null` (no active plan) leaves the sentence exactly as it was.
    */
   pac?: PacVerdictInput | null;
+  /**
+   * The review's calendar (RC2, D-RC14, § 5.9): a class sold «alla revisione» names its month («alla revisione di
+   * fine giugno»), and a due review takes the headline («Revisione di marzo da fare: vendi ORO, compra CRY e TRD»).
+   * Absent = the sentence of RB1 («alla prossima revisione»).
+   */
+  review?: AllocazioneReviewInput | null;
+}
+
+export interface AllocazioneReviewInput {
+  status: ReviewStatus;
+  /** The orders of the review in brief (`describeReviewOrdersBrief`), for the due headline; `null` = none computed. */
+  ordersBrief?: string | null;
 }
 
 export interface PacVerdictInput {
@@ -325,7 +338,7 @@ function namesOf(rows: ClassBandRow[]): string {
 }
 
 /** The headline of a group of classes sharing the lead's state and cure. */
-function stateHeadline(group: ClassBandRow[]): string {
+function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | null): string {
   const lead = group[0];
   const names = namesOf(group);
   const pronoun = group.length > 1 ? 'le' : pronounOf(classSubject(lead.assetClass, lead.label));
@@ -333,7 +346,7 @@ function stateHeadline(group: ClassBandRow[]): string {
   const where = `${stateWord(lead)} la banda`;
   switch (lead.cure) {
     case 'sellToHalfBand':
-      return `${names} ${where}: vendita alla prossima revisione.`;
+      return review ? `${names} ${where}: vendita alla revisione di fine ${reviewMonthName(review.status.period)}.` : `${names} ${where}: vendita alla prossima revisione.`;
     case 'sellToTarget':
       return `${names} ${where}: vendi fino al target.`;
     case 'buy':
@@ -387,8 +400,14 @@ export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVer
   const acting = out.some((row) => isActingCure(row.cure));
   const lead = out.find((row) => isActingCure(row.cure)) ?? out[0] ?? null;
   const group = lead ? out.filter((row) => row.state === lead.state && row.cure === lead.cure && row.reentryMonth === lead.reentryMonth) : [];
-  const headline = lead ? stateHeadline(group) : 'Tutte le classi sono in banda.';
-  const tone: VerdictTone = !lead ? 'positive' : acting ? 'warning' : 'neutral';
+  // A due review takes the headline (§ 5.9): it is the one thing to do on the page until it is confirmed.
+  const due = input.review?.status.state === 'due' ? input.review : null;
+  const headline = due
+    ? `Revisione di ${reviewMonthName(due.status.period)} da fare${due.ordersBrief ? `: ${due.ordersBrief}` : ''}.`
+    : lead
+      ? stateHeadline(group, input.review)
+      : 'Tutte le classi sono in banda.';
+  const tone: VerdictTone = due ? 'warning' : !lead ? 'positive' : acting ? 'warning' : 'neutral';
 
   // The first sentence is the lead class — what a phone shows under the title; the other classes,
   // the leverage and the next money follow as sentences of their own («Il perché · le azioni, la leva»).

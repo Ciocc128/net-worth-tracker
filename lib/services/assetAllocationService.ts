@@ -6,6 +6,7 @@ import { calculateAssetValue, calculateTotalValue } from './assetService';
 import { monteCarloMarketForMergeWrite } from '@/lib/utils/monteCarloMarket';
 import { calculateFormulaEquityPercentage } from '@/lib/utils/equityBondsAutoTargets';
 import { parseTaxLosses } from '@/lib/utils/taxLosses';
+import { rebalanceRuleForMergeWrite } from '@/lib/utils/allocationUtils';
 
 const ALLOCATION_TARGETS_COLLECTION = 'assetAllocationTargets';
 
@@ -702,7 +703,8 @@ export async function setSettings(
 
       // The rebalance rule (AR4): this branch merges, so clearing needs an explicit deleteField().
       if ('rebalanceRule' in settings) {
-        docData.rebalanceRule = settings.rebalanceRule !== undefined ? settings.rebalanceRule : deleteField();
+        // A cadence back to the default deletes the stored one (D-RC14): a merge would keep it.
+        docData.rebalanceRule = settings.rebalanceRule !== undefined ? rebalanceRuleForMergeWrite(settings.rebalanceRule, deleteField()) : deleteField();
       }
 
       // The tax-loss carry-forward (RC1): this branch merges, so clearing needs an explicit deleteField().
