@@ -217,7 +217,7 @@ test('a 1440 la pagina è quella di oggi: Esposizione e Previdenza chiuse, nessu
   // Dal 2026-10-15 la deriva è una frase e i prossimi soldi la seguono con un punto, anche a 1440
   // (il taglio del telefono vuole un punto fermo, 2026-09-27): «…meno. Con 1000 € in più compreresti…».
   const verdict = page.getByRole('region', { name: "Verdetto sull'allocazione" });
-  await expect(verdict).toContainText(/\. Con 1000[\s ]*€ in più compreresti/);
+  await expect(verdict).toContainText(/\. Con 1\.?000[\s ]*€ in più compreresti/);
   await expect(verdict).not.toContainText(/; con 1000/);
   // Il valore del KPI «Fuori posizione» è intero a 1440: nulla è sollevato.
   const bilanciamento = page.getByRole('region', { name: "Bilanciamento dell'allocazione" });

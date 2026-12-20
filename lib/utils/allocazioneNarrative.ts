@@ -250,8 +250,9 @@ function orphanSentence(orphans: OrphanedTarget[]): Narrative {
 
 /** «5 pp», «2,5 pp» — a band's width, with a decimal only when it has one. */
 function bandPoints(pp: number): NarrativeSegment {
-  const rounded = Math.round(pp * 10) / 10;
-  return figure(`${formatNumberIt(rounded, Number.isInteger(rounded) ? 0 : 1)} pp`);
+  // Up to two decimals: a 5/25 band on a 5% target is 1,25 pp, and «1,3» would misstate the edge.
+  const rounded = Math.round(pp * 100) / 100;
+  return figure(`${formatNumberIt(rounded, Number.isInteger(rounded) ? 0 : Number.isInteger(rounded * 10) ? 1 : 2)} pp`);
 }
 
 /** The object pronoun of a class in a sentence: «le correggono», «lo correggono». */
