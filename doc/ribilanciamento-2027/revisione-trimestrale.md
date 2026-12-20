@@ -265,7 +265,8 @@ Prese da Giorgio il 2026-12-20 («Ok»), D-RC14 cambiata su sua richiesta: la ca
 - **P-F4** `taxRate` dell'ETF misto: a mano, come oggi (consiglio della ricerca).
 - **P-F5** Rilettura a gennaio 2027: legge di bilancio in GU, correttivo dei testi unici, numerazione definitiva.
 - **P-C1 Schizzi** della revisione (Piano a 1440 e 390, dialog zainetto, campo Tassazione, verdetto con la cadenza),
-  oggi / proposta, prima dell'ATE.
+  oggi / proposta, prima dell'ATE. Fatti il 2026-12-20 sul render vero (portafoglio inventato sugli emulatori, ritoccato
+  nel DOM), sorgente in Library `ribilanciamento-2027/schizzi-c/`; in attesa del giudizio di Giorgio.
 - **P-C2 Più broker**: se un giorno servono, lo zainetto diventa per conto di regolamento (seguito).
 - I punti P-F1–P-F3 si possono chiudere con il browser del Mac (fonti primarie) o con la posizione fiscale del broker.
 
