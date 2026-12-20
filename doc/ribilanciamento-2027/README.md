@@ -514,4 +514,6 @@ entrambe: RB1 tocca molte superfici e le parole, RB2 il solutore.
 
 - **C, revisione trimestrale**: parte da D-RB1, D-RB2, D-RB7, D-RB9; chiude P2, P3. Prima un thread di ricerca fiscale per
   E (ETF contro ETC in regime amministrato, zainetto e scadenze, costo medio).
+  **Scritta il 2026-12-20** in `doc/ribilanciamento-2027/revisione-trimestrale.md` (D-RC1–D-RC14, ATE RC1 → RC3); P2 chiuso
+  da D-RC8, P3 da D-RC10.
 - **ATE di A+B**: scritta il 2026-12-19 (§ 9), task RB1 → RB2.
