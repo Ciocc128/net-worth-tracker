@@ -6,7 +6,7 @@
 > ricerca RB-E0 del 20/12/2026 (Library `ribilanciamento-2027/ricerca-fiscale.md`, qui riassunta in § 5.1 con i gradi
 > [C] confermata · [P] probabile · [V] da verificare).
 >
-> **Stato: AFU in bozza, 2026-12-20, su main `aaaf876`. Decisioni D-RC1–D-RC14 PROPOSTE, da confermare** (§ 6). Poi gli
+> **Stato: AFU scritta il 2026-12-20 su main `aaaf876`. Decisioni D-RC1–D-RC14 PRESE da Giorgio il 2026-12-20 (D-RC14 con la cadenza parametrizzabile)** (§ 6). Poi gli
 > schizzi oggi / proposta (WORKFLOW.md regola 8), poi l'ATE. Scadenza: la prima revisione a **fine marzo 2027**.
 > Il repo è pubblico: cifre inventate e tonde (WORKFLOW.md regola 7).
 
@@ -221,13 +221,22 @@ successive.» quando c'è almeno una vendita in perdita o una che usa lo zainett
 
 ### 5.9 La cadenza (C; D-RC14)
 
-- Trimestri di calendario: la revisione è **dovuta** dall'ultimo giorno lavorativo di marzo, giugno, settembre, dicembre
-  (data italiana), finché non se ne conferma una con data in quel trimestre o nei primi 15 giorni del successivo.
-- Il verdetto di Bilanciamento: con una classe sopra la banda «… vendita alla revisione di fine giugno»; da dovuta,
-  «Revisione di marzo da fare» con il link alla revisione. Nessuna notifica nuova; l'email mensile di fine trimestre dice
-  una riga «Revisione di marzo: da fare» (stessa regola).
+- **La cadenza è una scelta della regola salvata**: `RebalanceRule.reviewEvery?: 'month' | 'quarter' | 'semester' |
+  'year'`, assente = `quarter`. Si sceglie nel tile Regola di Strategia, sotto «Come ribilanci», con un
+  `SegmentedPill size="sm"` «Revisione» (Mensile · Trimestrale · Semestrale · Annuale); entra nella bozza dei target come
+  `band` e `method` (dot, «Annulla», «Salva i target»), letta solo da `resolveRebalanceRule`. Con «Solo versamenti» la
+  revisione resta (gli acquisti a cascata), senza vendite.
+- Periodi di calendario: la revisione è **dovuta** dall'ultimo giorno lavorativo del periodo (dicembre per l'anno; giugno e
+  dicembre per il semestre; ogni fine mese per il mese; data italiana), finché non se ne conferma una con data in quel
+  periodo o nei primi 15 giorni del successivo (7 per la cadenza mensile).
+- Il verdetto di Bilanciamento: con una classe sopra la banda «… vendita alla revisione di fine giugno» (il mese della
+  prossima scadenza); da dovuta, «Revisione di marzo da fare» con il link alla revisione. Nessuna notifica nuova; l'email
+  mensile del mese di scadenza dice una riga «Revisione di marzo: da fare» (stessa regola).
+- Cambiare cadenza non tocca una revisione aperta; la prossima scadenza si ricalcola dalla data di oggi.
 
-## 6. Decisioni candidate (da confermare)
+## 6. Decisioni
+
+Prese da Giorgio il 2026-12-20 («Ok»), D-RC14 cambiata su sua richiesta: la cadenza si sceglie.
 
 | ID | Proposta | Alternative scartate e motivo |
 |---|---|---|
@@ -244,7 +253,7 @@ successive.» quando c'è almeno una vendita in perdita o una che usa lo zainett
 | D-RC11 | **Liquidità in ingresso proposta, mai riempita da sola**: «Usa» propone il saldo dei conti scelti meno una riserva (come il PAC, `computeUsableLiquidity`); la data è oggi, modificabile. | Leggere da sola il saldo dei conti: un conto con le spese del mese verrebbe investito. |
 | D-RC12 | **Con un PAC attivo la revisione non compra**: propone solo le vendite (escluse le classi che rientrano con il piano) e dice che gli acquisti li fa la rata del PAC; a fine piano la revisione è completa. | Revisione bloccata con il PAC: una classe che non rientra resterebbe sopra senza un ordine. Revisione che compra anche: due motori di acquisto nello stesso mese. |
 | D-RC13 | **«Conferma» salva la revisione** in `rebalanceReviews/{id}` e gli ordini non si ricalcolano; «Registra» come il PAC (§ 5.8). | Nessun documento, lista ricalcolata a ogni apertura: dopo la prima vendita registrata la lista cambia sotto le mani. Un campo nel documento dei target: niente regola nuova, ma G vuole lo storico. |
-| D-RC14 | **Cadenza trimestrale di calendario** detta dal verdetto e da una riga dell'email; nessuna notifica (§ 5.9). | Cadenza configurabile: un solo valore deciso, si aggiunge quando serve. Notifica push: l'app non ne ha. |
+| D-RC14 | **Cadenza parametrizzabile nella regola salvata** (mensile · trimestrale · semestrale · annuale, default trimestrale), periodi di calendario, detta dal verdetto e da una riga dell'email; nessuna notifica (§ 5.9). Giorgio, 2026-12-20. | Solo trimestrale: Giorgio vuole poter passare a mese o anno senza una nuova spec. Ogni N giorni dall'ultima revisione: la scadenza scivolerebbe a ogni ritardo e non coinciderebbe con le fine mese delle simulazioni. Notifica push: l'app non ne ha. |
 
 ## 7. Punti aperti
 
@@ -285,8 +294,8 @@ successive.» quando c'è almeno una vendita in perdita o una che usa lo zainett
     cambiano; la riga di G è `executed` con il suo `transactionId`.
 11. **Zainetto scaduto.** Una riga 2022 non conta in una revisione con data 2027 (2022 + 4 = 2026 < 2027) e si legge
     «scaduta».
-12. **Cadenza.** Il 10 maggio con Obbligazioni sopra la banda: «vendita alla revisione di fine giugno». Il 31 marzo senza
-    revisione confermata: «Revisione di marzo da fare»; il 16 aprile, senza, la dovuta passa a giugno.
+12. **Cadenza.** Trimestrale: il 10 maggio con Obbligazioni sopra la banda: «vendita alla revisione di fine giugno». Il 31 marzo senza
+    revisione confermata: «Revisione di marzo da fare»; il 16 aprile, senza, la dovuta passa a giugno. Annuale: il 10 maggio «vendita alla revisione di fine dicembre». Mensile: il 31 gennaio dovuta; l'8 febbraio, senza, passa a fine febbraio.
 
 ## 9. Piano di implementazione (ATE)
 
