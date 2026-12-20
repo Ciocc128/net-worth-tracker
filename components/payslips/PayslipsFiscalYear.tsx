@@ -7,6 +7,7 @@
  * dashed edge. Below `desktop:` the Conguaglio is the open tile and the rest are closed rows with their answer. BU2 (D-BU1, D-BU9):
  * no «Parametri» row; the residence is the pencil of the Addizionali tile, the sources are «Fonti e calcolo» on each tile that uses the law.
  */
+import { lazyComponent } from '@/components/ui/lazy-component';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ExternalLink, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -63,10 +64,12 @@ import {
 import { cn } from '@/lib/utils';
 import { REST_CELL_CLASS } from '@/lib/utils/tabletComposition';
 import type { ClosedTaxYear, Payslip, PayslipSettings } from '@/types/payslip';
-import { CloseYearDialog } from './CloseYearDialog';
-import { CuFiguresDialog } from './CuFiguresDialog';
 import { signed, SurtaxInstallmentsBody } from './SurtaxInstallmentsTile';
 import { ResidenceDialog } from './ResidenceDialog';
+
+const CuFiguresDialog = lazyComponent(() => import('./CuFiguresDialog').then((m) => m.CuFiguresDialog));
+
+const CloseYearDialog = lazyComponent(() => import('./CloseYearDialog').then((m) => m.CloseYearDialog));
 
 const nf = new Intl.NumberFormat('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n2 = (n: number) => nf.format(n);
@@ -300,7 +303,7 @@ function OpenFiscalYear({ view, year, payslips, settings, uid, isDemo }: Props) 
         />
       )}
       {model.status === 'ok' && closeRun > 0 && (
-        <CloseYearDialog key={closeRun} open={closeOpen} onClose={() => setCloseOpen(false)} uid={uid} model={model} payslips={payslips} isDemo={isDemo} />
+        <CloseYearDialog fallback={null} key={closeRun} open={closeOpen} onClose={() => setCloseOpen(false)} uid={uid} model={model} payslips={payslips} isDemo={isDemo} />
       )}
     </div>
   );
@@ -1204,7 +1207,7 @@ function ClosedFiscalYear({ model, closed, view, year, payslips, uid, isDemo }: 
           </Tile>
         </div>
       </div>
-      {cuRun > 0 && <CuFiguresDialog key={cuRun} open={cuOpen} onClose={() => setCuOpen(false)} uid={uid} year={year} saved={closed.cu} isDemo={isDemo} />}
+      {cuRun > 0 && <CuFiguresDialog fallback={null} key={cuRun} open={cuOpen} onClose={() => setCuOpen(false)} uid={uid} year={year} saved={closed.cu} isDemo={isDemo} />}
     </div>
   );
 }

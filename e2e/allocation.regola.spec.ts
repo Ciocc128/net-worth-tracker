@@ -13,6 +13,31 @@
 
 import { test, expect, type Page } from '@playwright/test';
 
+const SETTINGS_DOC =
+  'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents/assetAllocationTargets/test-user-1';
+const HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+/** What «Salva i target» writes: the whole targets map with the rule, not the rule alone. */
+const SAVED_FIELDS = ['targets', 'rebalanceRule', 'goalDrivenAllocationEnabled', 'autoCalculateEquityBonds'];
+let savedBefore: Record<string, unknown> = {};
+
+// The seed keeps Azioni's sub-targets with the group switched off, and a save of the page drops the sub-targets of a
+// group that is off: putting the rule back through the UI left the account without them, and the specs that run after
+// this one (`allocation.spec.ts`: Per classe has no row to open, «80 + 20» has no 80) went red. The document itself
+// is put back, field by field.
+test.beforeAll(async () => {
+  const res = await fetch(SETTINGS_DOC, { headers: HEADERS });
+  expect(res.ok, `assetAllocationTargets: ${res.status}`).toBe(true);
+  const { fields } = (await res.json()) as { fields: Record<string, unknown> };
+  savedBefore = Object.fromEntries(SAVED_FIELDS.filter((name) => name in fields).map((name) => [name, fields[name]]));
+});
+
+test.afterAll(async () => {
+  // A masked field missing from the body is deleted: a rule that was not there goes away.
+  const mask = SAVED_FIELDS.map((name) => `updateMask.fieldPaths=${name}`).join('&');
+  const res = await fetch(`${SETTINGS_DOC}?${mask}`, { method: 'PATCH', headers: HEADERS, body: JSON.stringify({ fields: savedBefore }) });
+  expect(res.ok, `restore: ${res.status}`).toBe(true);
+});
+
 async function openAllocazione(page: Page, tab?: string) {
   await page.goto(`/dashboard/allocation${tab ? `?tab=${tab}` : ''}`, { waitUntil: 'load' });
   if (!tab) await expect(page.getByRole('region', { name: "Verdetto sull'allocazione" })).toBeVisible({ timeout: 60_000 });

@@ -186,7 +186,6 @@ import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 import { BilanciamentoTile, isBilanciamentoLiftedBlock } from '@/components/allocation/tiles/BilanciamentoTile';
 import { PianoTile } from '@/components/allocation/tiles/PianoTile';
-import { TaxLossesDialog } from '@/components/allocation/TaxLossesDialog';
 import { liveTaxLosses, totalTaxLossEur } from '@/lib/utils/taxLosses';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { buildRebalanceReview, type ReviewOrder, type ReviewResult } from '@/lib/utils/rebalanceReview';
@@ -232,6 +231,8 @@ import { useOpenAccumuloPlan } from '@/lib/hooks/useOpenAccumuloPlan';
 import { isPlanDone, summarizePacMonth } from '@/lib/utils/accumuloSummary';
 import { projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
+
+const TaxLossesDialog = lazyComponent(() => import('@/components/allocation/TaxLossesDialog').then((m) => m.TaxLossesDialog));
 
 /** The grid's geometry, for the skeleton: the same spans as the tiles below. */
 const SKELETON_CELLS: TileSkeletonCell[] = [
@@ -1207,7 +1208,7 @@ export default function AllocationPage() {
         )}
       </PageTabs>
       {ownerId && (
-        <TaxLossesDialog
+        <TaxLossesDialog fallback={null}
           key={taxLossesOpenCount}
           open={taxLossesOpen}
           onClose={() => setTaxLossesOpen(false)}

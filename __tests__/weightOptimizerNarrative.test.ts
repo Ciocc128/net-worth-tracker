@@ -96,6 +96,18 @@ describe('describeConflict', () => {
     );
   });
 
+  it('a leverage improvement reads its gap in points as a multiple, never a negative leverage', () => {
+    const objectives: ObjectiveReport[] = [
+      objective({ id: 'leverage', kind: 'leverage', label: 'Leva', targetValue: 1.3, achievedValue: 1.26, gapPp: -4 }),
+      objective({ id: 'geo:us', kind: 'geo', label: 'Stati Uniti', targetValue: 70, achievedValue: 75, gapPp: 5 }),
+    ];
+    const conflict: ConflictReport = {
+      removedObjectiveId: 'geo:us',
+      improvements: [{ objectiveId: 'leverage', fromGapPp: -4, toGapPp: -2 }],
+    };
+    expect(describeConflict(conflict, objectives)).toBe('Senza il criterio «Stati Uniti»: Leva da 1,26× a 1,28×.');
+  });
+
   it('drops an improvement whose objective is missing from the list', () => {
     const objectives: ObjectiveReport[] = [objective({ id: 'leverage', kind: 'leverage', label: 'Leva' })];
     const conflict: ConflictReport = {

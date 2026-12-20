@@ -17,11 +17,13 @@ test.beforeEach(async () => {
   await resetToEssenziale();
 });
 
-test('the band holds Panoramica, Entrate e spese, Investimenti, Storia; Cashflow has two tabs', async ({ page }) => {
+test('the band holds Panoramica, Entrate e spese, Investimenti, Storia; Cashflow has one page and no tab bar', async ({ page }) => {
   await page.goto('/dashboard/cashflow');
   await pageReady(page, 'Cashflow');
   await expect(bandGroups(page)).toHaveText(['Panoramica', 'Entrate e spese', 'Investimenti', 'Storia']);
-  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Budget']);
+  // Tracciamento alone since CF10 took the Budget tab away: a bar of one tab is not drawn (PageTabs).
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 45_000 });
+  await expect(visibleTabs(page)).toHaveCount(0);
 
   // Investimenti holds Patrimonio alone; the Altro-sheet rule (an empty group goes) is the mobile spec's.
   await page.goto('/dashboard/assets');
@@ -56,11 +58,11 @@ test('a hidden tab asked for by ?tab= opens, with the line under the header', as
   await page.goto('/dashboard/cashflow?tab=dividends');
   await pageReady(page, 'Cashflow');
   await expect(page.locator('[data-hidden-area="dividendi"]')).toContainText('Dividendi non è nel tuo menu.');
-  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Budget', 'Dividendi']);
-  // Back on Tracciamento the line goes and the tab leaves the bar.
+  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Dividendi']);
+  // Back on Tracciamento the line goes and the bar, left with one tab, goes too.
   await visibleTabs(page).filter({ hasText: 'Tracciamento' }).click();
   await expect(page.locator('[data-hidden-area]')).toHaveCount(0);
-  await expect(visibleTabs(page)).toHaveText(['Tracciamento', 'Budget']);
+  await expect(visibleTabs(page)).toHaveCount(0);
 });
 
 test('account menu › Completa restores the twelve entries; a reload in Essenziale never shows a hidden group', async ({ page }) => {

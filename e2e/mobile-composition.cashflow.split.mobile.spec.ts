@@ -40,7 +40,7 @@ test.describe('Cashflow › Divisione, composed for a phone', () => {
 
     const cells = strip(page).getByRole('button');
     await expect(cells).toHaveCount(2);
-    await expect(cells.nth(0)).toContainText(/Ghiandaia\s*2200\s?€/);
+    await expect(cells.nth(0)).toContainText(/Ghiandaia\s*2\.?200\s?€/);
     await expect(cells.nth(1)).toContainText(/Nibbio\s*500\s?€/);
     await expect(cells.nth(1)).not.toContainText('100');
     // Both residuals in the gain tone (`residualTone`, the tile's own rule).
@@ -51,7 +51,7 @@ test.describe('Cashflow › Divisione, composed for a phone', () => {
     // The scope line: the calendar's clause, under the strip and before «Il perché» — the three
     // boxes read in ONE pass, before any tap scrolls the page (a `reveal` scrolls smoothly, and
     // two reads taken during it disagree).
-    const scope = page.getByText(/Nel totale ci sono ancora\s*1500\s?€ di spese già in calendario da qui a fine anno/).filter({ visible: true });
+    const scope = page.getByText(/Nel totale ci sono ancora\s*1\.?500\s?€ di spese già in calendario da qui a fine anno/).filter({ visible: true });
     await expect(scope).toBeVisible();
     const perche = page.getByRole('button', { name: /^Il perché · quanto resta a ciascuno/ });
     await expect(perche).toBeVisible();

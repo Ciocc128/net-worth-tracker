@@ -105,8 +105,10 @@ export function describeConflict(conflict: ConflictReport, objectives: Objective
       const objective = objectives.find((o) => o.id === improvement.objectiveId);
       if (!objective) return null;
       const leverage = isLeverageObjective(objective);
-      const fromValue = objective.targetValue + improvement.fromGapPp;
-      const toValue = objective.targetValue + improvement.toGapPp;
+      // The leverage target is a multiple and its gap is in points (as in `formatObjectiveGap`).
+      const scale = leverage ? 100 : 1;
+      const fromValue = objective.targetValue + improvement.fromGapPp / scale;
+      const toValue = objective.targetValue + improvement.toGapPp / scale;
       const fromText = leverage ? `${formatNumberIt(fromValue, 2)}×` : formatPercentageIt(fromValue, 1);
       const toText = leverage ? `${formatNumberIt(toValue, 2)}×` : formatPercentageIt(toValue, 1);
       return `${objective.label} da ${fromText} a ${toText}`;

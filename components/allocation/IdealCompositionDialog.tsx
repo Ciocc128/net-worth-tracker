@@ -304,10 +304,15 @@ export function IdealCompositionDialog({
   const tableRows = isTargeted
     ? standalone.positions.map((p) => {
         const asset = assetsById.get(p.buyAssetId);
+        // A group weighs what ALL its members are worth, as in the other two modes (`currentValueEur`).
+        const heldEur = p.memberAssetIds.reduce((sum, id) => {
+          const member = assetsById.get(id);
+          return member ? sum + calculateAssetValue(member) : sum;
+        }, 0);
         return {
           key: p.key,
           label: p.label,
-          currentPct: baseEur > 0 && asset ? (calculateAssetValue(asset) / baseEur) * 100 : 0,
+          currentPct: baseEur > 0 ? (heldEur / baseEur) * 100 : 0,
           lockReason: forcedLockReason(asset),
         };
       })
