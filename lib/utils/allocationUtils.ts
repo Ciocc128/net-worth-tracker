@@ -112,6 +112,18 @@ export type RebalanceMethod = 'trade' | 'contributionsOnly' | 'excessOnly';
 /** Where an `excessOnly` sale stops. One value today (D-RB7); a second is added when needed. */
 export type RebalanceSellTo = 'halfBand';
 
+/**
+ * How often the review runs (D-RC14, doc/ribilanciamento-2027/revisione-trimestrale.md § 5.9): calendar
+ * months, quarters, semesters or years. Absent = `quarter`; read through `resolveReviewEvery`.
+ */
+export type ReviewEvery = 'month' | 'quarter' | 'semester' | 'year';
+export const DEFAULT_REVIEW_EVERY: ReviewEvery = 'quarter';
+const REVIEW_EVERY_VALUES: readonly ReviewEvery[] = ['month', 'quarter', 'semester', 'year'];
+
+function isReviewEvery(value: unknown): value is ReviewEvery {
+  return typeof value === 'string' && (REVIEW_EVERY_VALUES as readonly string[]).includes(value);
+}
+
 /** Under this excess (euro of exposure) an `excessOnly` rule sells nothing (D-RB9). */
 export const DEFAULT_MIN_SALE_EUR = 1000;
 /** The range «Ordine minimo» accepts; outside it the default holds. */
@@ -129,6 +141,8 @@ export interface RebalanceRule {
   sellTo?: RebalanceSellTo;
   /** Only with `excessOnly`: below this excess nothing is sold (euro). Absent = 1.000. */
   minSaleEur?: number;
+  /** How often the review runs, with every method (D-RC14). Absent = `quarter`. */
+  reviewEvery?: ReviewEvery;
 }
 
 /** What an account that never chose has (D-RA4): 5/25, sell and buy. */
@@ -149,7 +163,7 @@ function isValidMinSale(value: unknown): value is number {
  */
 export function parseRebalanceRule(value: unknown): RebalanceRule | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { band, method, minSaleEur } = value as { band?: unknown; method?: unknown; minSaleEur?: unknown };
+  const { band, method, minSaleEur, reviewEvery } = value as { band?: unknown; method?: unknown; minSaleEur?: unknown; reviewEvery?: unknown };
   if (method !== 'trade' && method !== 'contributionsOnly' && method !== 'excessOnly') return null;
   if (typeof band !== 'object' || band === null) return null;
   const { type, pp } = band as { type?: unknown; pp?: unknown };
@@ -158,8 +172,15 @@ export function parseRebalanceRule(value: unknown): RebalanceRule | null {
   else if (type === 'fixed' && typeof pp === 'number' && Number.isFinite(pp) && pp >= MIN_RULE_BAND_PP && pp <= MAX_RULE_BAND_PP) {
     parsedBand = { type: 'fixed', pp };
   } else return null;
-  if (method !== 'excessOnly') return { band: parsedBand, method };
-  return { band: parsedBand, method, sellTo: 'halfBand', minSaleEur: isValidMinSale(minSaleEur) ? minSaleEur : DEFAULT_MIN_SALE_EUR };
+  // A cadence is kept only when valid and not the default: an invalid one reads as the default (D-RC14).
+  const cadence = isReviewEvery(reviewEvery) && reviewEvery !== DEFAULT_REVIEW_EVERY ? { reviewEvery } : {};
+  if (method !== 'excessOnly') return { band: parsedBand, method, ...cadence };
+  return { band: parsedBand, method, sellTo: 'halfBand', minSaleEur: isValidMinSale(minSaleEur) ? minSaleEur : DEFAULT_MIN_SALE_EUR, ...cadence };
+}
+
+/** The cadence of a rule: its own when valid, the quarter otherwise (D-RC14). */
+export function resolveReviewEvery(rule: Pick<RebalanceRule, 'reviewEvery'>): ReviewEvery {
+  return isReviewEvery(rule.reviewEvery) ? rule.reviewEvery : DEFAULT_REVIEW_EVERY;
 }
 
 /**
@@ -183,9 +204,21 @@ export function resolveMinSaleEur(rule: RebalanceRule): number {
 export function normalizeRebalanceRule(rule: RebalanceRule): RebalanceRule {
   const band: RebalanceBand =
     rule.band.type === 'rule525' ? rule.band : { type: 'fixed', pp: Math.min(MAX_RULE_BAND_PP, Math.max(MIN_RULE_BAND_PP, rule.band.pp)) };
-  if (rule.method !== 'excessOnly') return { band, method: rule.method };
+  // The cadence travels with every method; the default is not written (an absent key reads as the quarter).
+  const every = resolveReviewEvery(rule);
+  const cadence = every !== DEFAULT_REVIEW_EVERY ? { reviewEvery: every } : {};
+  if (rule.method !== 'excessOnly') return { band, method: rule.method, ...cadence };
   const raw = typeof rule.minSaleEur === 'number' && Number.isFinite(rule.minSaleEur) ? rule.minSaleEur : DEFAULT_MIN_SALE_EUR;
-  return { band, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: Math.min(MAX_MIN_SALE_EUR, Math.max(0, raw)) };
+  return { band, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: Math.min(MAX_MIN_SALE_EUR, Math.max(0, raw)), ...cadence };
+}
+
+/**
+ * The rule as a MERGE write sends it: a merge recurses into maps, so a cadence switched back to the default
+ * (an absent key) would leave the stored one in place; the missing key is deleted explicitly with the
+ * caller's `deleteField()` sentinel (the shape of `monteCarloMarketForMergeWrite`).
+ */
+export function rebalanceRuleForMergeWrite<T>(rule: RebalanceRule, deleteSentinel: T): Omit<RebalanceRule, 'reviewEvery'> & { reviewEvery: ReviewEvery | T } {
+  return { ...rule, reviewEvery: rule.reviewEvery ?? deleteSentinel };
 }
 
 export function rebalanceBandsEqual(a: RebalanceBand, b: RebalanceBand): boolean {
@@ -195,6 +228,7 @@ export function rebalanceBandsEqual(a: RebalanceBand, b: RebalanceBand): boolean
 
 export function rebalanceRulesEqual(a: RebalanceRule, b: RebalanceRule): boolean {
   if (a.method !== b.method || !rebalanceBandsEqual(a.band, b.band)) return false;
+  if (resolveReviewEvery(a) !== resolveReviewEvery(b)) return false;
   return a.method !== 'excessOnly' || resolveMinSaleEur(a) === resolveMinSaleEur(b);
 }
 

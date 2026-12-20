@@ -397,6 +397,14 @@ export function buildRebalanceReview(input: ReviewInput): ReviewResult;
   quest'ordine», «Restano X € sul conto», gli avvisi; il verdetto di Bilanciamento cambia in `stateHeadline` (RB1):
   «… vendita alla revisione di fine {mese}» e «Revisione di {mese} da fare: …» quando `reviewStatus` è `due`.
 
+**Fatto il 2026-12-20** (RC2, `doc/guide/allocazione.md` § RC2). Scostamenti dall'interfaccia scritta sopra, tutti
+compatibili con le decisioni: l'ingresso porta `allocation` (il `compareAllocations` della pagina, la base `M` del
+verdetto) al posto di `targets`; `deps.costOf` dà il costo per unità (assente = PMC in euro); `skipped` ha anche
+`coveredByOtherSale` (un composito già venduto per un'altra classe) e il risultato dice `noBuys` (`noModel` ·
+`activePlan`), le cifre della cassa e lo zainetto usato; gli avvisi anche `unknownTax`. `reviewStatus` restituisce
+`{ state, period, dueDate }`; una revisione confermata nei giorni di grazia vale per il periodo passato, e chiude il suo
+periodo e quelli prima. `reviewEvery` si scrive solo quando non è il trimestre.
+
 **Test** — Vitest `rebalanceReview.test.ts`: criteri 1, 2, 5, 7, 8, 9 a mano; il portafoglio degli schizzi per intero
 (una vendita di 42 ORO, 31,20 €, CRY 155 quote e TRD 29 quote, restano 33,80 €: i conti nel commento); `trade` fino al
 target; `contributionsOnly` solo acquisti; con PAC solo vendite; un composito venduto che abbassa due classi; nessun
