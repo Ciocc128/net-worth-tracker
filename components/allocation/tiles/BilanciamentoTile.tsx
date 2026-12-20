@@ -1,17 +1,17 @@
 'use client';
 
 /**
- * BILANCIAMENTO — «quanto sono lontano dal piano?»: the band toggle as the aside, the score ring
- * beside two KPIs (three under leverage), the current and the target mix as two stacked bars over
- * ONE legend, and a footer on what the total holds but cannot move and what it leaves out.
+ * BILANCIAMENTO — «quanto sono lontano dal piano?»: the band toggle as the aside, the ring of the band
+ * states beside two KPIs (three under leverage), the ring's legend, the current and the target mix as
+ * two stacked bars over ONE legend, and a footer on what the total holds but cannot move and what it
+ * leaves out.
  *
- * This is the old hero's companion card and its composition bar folded into one tile, at the
- * tile's cadence. Two things it keeps straight on purpose. The score and the misallocation are
- * band-INDEPENDENT (`computeBalanceScore`) while the count of classes off target is the band's:
- * the ring does not move when the toggle in the aside does, only the count and the reading do, so
- * the reader sees a fixed measurement beside a tunable classification instead of a gauge that
- * agrees with whatever threshold was picked. And a drift is neither a gain nor a loss: nothing
- * here wears a sign token — the arc takes an action hue, every figure stays `text-foreground`.
+ * Two measurements on purpose (D-RB6, doc/ribilanciamento-2027/README.md § 5.6). «Fuori posizione» is
+ * band-INDEPENDENT (`computeBalanceScore`): it follows the convergence whatever band is picked. The
+ * ring and «Fuori banda» are the band's: one arc per class in the colour of its state, «N su M in
+ * banda» in the middle — they move with the toggle in the aside. The score this ring used to carry
+ * («Allineato al 92%» with every class in band) is gone. A drift is neither a gain nor a loss: nothing
+ * here wears a sign token — the arcs take the action hues, every figure stays `text-foreground`.
  *
  * Two bars over one legend, rather than a legend per bar: the question is the DISTANCE between
  * the two mixes, and two tracks sharing a left edge show it as a misalignment of segment
@@ -34,7 +34,8 @@ import { LIFTED_FIGURE_CLASS, Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { CompositionBar, type CompositionBarSegment } from '@/components/ui/composition-bar';
 import { BandToggle } from '@/components/allocation/BandToggle';
-import { BalanceRing } from '@/components/allocation/BalanceRing';
+import { BandRing, BAND_STATE_ACTION, type BandRingArc } from '@/components/allocation/BandRing';
+import { useActionColors } from '@/lib/hooks/useActionColors';
 
 /** The one block of this tile a strip cell can lift: the «Fuori posizione» KPI (its value; the caption stays). */
 export type BilanciamentoLiftedBlock = typeof BILANCIAMENTO_MISALLOCATION_BLOCK;
@@ -57,14 +58,17 @@ interface BilanciamentoTileProps {
   onBandChange: (band: RebalanceBand) => void;
   /** The band of the saved rule (AR4): the line under the pill says whether the pill is it or a trial. */
   ruleBand: RebalanceBand;
-  /** `BalanceScore.score`, 0-100. */
-  score: number;
+  /** One arc per active class: its target and its state against the band (D-RB6). */
+  bandArcs: BandRingArc[];
+  /** `describeBandRing(...)`, the ring's accessible name. */
+  ringLabel: string;
   /** Share of the allocated total that sits in the wrong class, and the euro it amounts to. */
   misallocationPct: number;
   misallocationValue: number;
-  offTargetCount: number;
+  outOfBandCount: number;
   classCount: number;
-  offTargetLabels: string[];
+  /** `describeOutOfBandCaption(...)`: «Obbligazioni sopra, Azioni sotto». */
+  outOfBandCaption: string;
   /** The third KPI, only when the portfolio or its target is leveraged. */
   leverage: { current: number; target: number } | null;
   /** AR5 (D-RA6): the third KPI of a portfolio with no leverage but wealth in classes the targets leave out. */
@@ -75,6 +79,8 @@ interface BilanciamentoTileProps {
   footer: Narrative | null;
   className?: string;
 }
+
+const BAND_STATE_WORD = { in: 'in banda', above: 'sopra', below: 'sotto' } as const;
 
 const KPI_VALUE_CLASS = 'mt-1.5 font-mono text-[22px] font-bold leading-none tracking-[0.01em] tabular-nums text-foreground';
 
@@ -110,12 +116,13 @@ export function BilanciamentoTile({
   band,
   onBandChange,
   ruleBand,
-  score,
+  bandArcs,
+  ringLabel,
   misallocationPct,
   misallocationValue,
-  offTargetCount,
+  outOfBandCount,
   classCount,
-  offTargetLabels,
+  outOfBandCaption,
   leverage,
   untargeted = null,
   composition,
@@ -123,6 +130,11 @@ export function BilanciamentoTile({
   className,
 }: BilanciamentoTileProps) {
   const chartColors = useChartColors();
+  const actionColors = useActionColors();
+  // The ring's legend: each state with the classes in it, only the states present (the sketch).
+  const legendStates = (['in', 'above', 'below'] as const)
+    .map((state) => ({ state, labels: bandArcs.filter((arc) => arc.state === state).map((arc) => arc.label) }))
+    .filter((entry) => entry.labels.length > 0);
   // The class's slot is fixed by ASSET_CLASS_CHART_INDEX, so a class is the same hue here and on Storico.
   const colorOf = (segment: { chartIndex: number }): string =>
     chartColors[segment.chartIndex] ?? CHART_COLORS[segment.chartIndex] ?? CHART_COLORS[0];
@@ -148,7 +160,7 @@ export function BilanciamentoTile({
       ariaLabel="Bilanciamento dell'allocazione"
     >
       <div className="mt-4 flex items-center gap-5">
-        <BalanceRing score={score} />
+        <BandRing arcs={bandArcs} label={ringLabel} />
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3">
           <Kpi
             label="Fuori posizione"
@@ -157,14 +169,14 @@ export function BilanciamentoTile({
             lifted={liftedFigures.includes(BILANCIAMENTO_MISALLOCATION_BLOCK)}
           />
           <Kpi
-            label="Fuori target"
+            label="Fuori banda"
             value={
               <>
-                {offTargetCount}{' '}
+                {outOfBandCount}{' '}
                 <span className="text-[13px] font-normal tracking-normal text-muted-foreground">su {classCount}</span>
               </>
             }
-            caption={offTargetLabels.length > 0 ? offTargetLabels.join(', ') : 'nessuna'}
+            caption={outOfBandCaption}
           />
           {untargeted && !leverage && (
             <Kpi
@@ -176,6 +188,22 @@ export function BilanciamentoTile({
           {leverage && <Kpi label="Leva" value={formatLeverage(leverage.current)} caption={`target ${formatLeverage(leverage.target)}`} />}
         </div>
       </div>
+
+      {legendStates.length > 0 && (
+        <div className="mt-3">
+          <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Stati delle classi nell'anello">
+            {legendStates.map((entry) => (
+              <li key={entry.state} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: actionColors[BAND_STATE_ACTION[entry.state]] }} aria-hidden="true" />
+                <span>
+                  {BAND_STATE_WORD[entry.state]} · {entry.labels.join(', ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-muted-foreground">archi lunghi quanto il target</p>
+        </div>
+      )}
 
       {currentSegments.length > 0 && (
         <div className="mt-4 flex flex-col gap-2.5">

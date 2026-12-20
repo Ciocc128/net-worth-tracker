@@ -23,7 +23,8 @@ export type StripFormat =
   | 'points'
   | 'pp'
   | 'ratio'
-  | 'rank';
+  | 'rank'
+  | 'count';
 
 export interface StripFigure {
   /** The cell's label, in the sub-eyebrow («Quest'anno», «Entrate record»). */
@@ -44,6 +45,8 @@ export interface StripFigure {
   lifts?: { section: string; block: string };
   /** The decimals the tile prints with; absent = the format's default. */
   decimals?: number;
+  /** `count` only: the whole the count is out of, «2 su 5». */
+  of?: number;
 }
 
 export const MAX_STRIP_FIGURES = 4;
@@ -73,7 +76,7 @@ function formatPoints(value: number, decimals?: number): string {
 }
 
 /** The unsigned text of a figure, in the format's own face. */
-function unsignedText(value: number, format: StripFormat, decimals?: number): string {
+function unsignedText(value: number, format: StripFormat, decimals?: number, of?: number): string {
   const magnitude = Math.abs(value);
   switch (format) {
     case 'signed-currency':
@@ -92,6 +95,8 @@ function unsignedText(value: number, format: StripFormat, decimals?: number): st
       return formatNumberIt(magnitude, decimals ?? 2);
     case 'rank':
       return `${Math.round(magnitude)}°`;
+    case 'count':
+      return of === undefined ? String(Math.round(magnitude)) : `${Math.round(magnitude)} su ${of}`;
   }
 }
 
@@ -130,7 +135,7 @@ export function formatStripFigure(figure: StripFigure): NarrativeSegment | null 
     // «~» precedes the sign: the approximation is of the signed figure, not of its magnitude.
     format === 'approx-currency' ? `~${sign}${unsignedFigure.slice(1)}` : `${sign}${unsignedFigure}`;
 
-  let unsigned = unsignedText(value, format, decimals);
+  let unsigned = unsignedText(value, format, decimals, figure.of);
   if (isPrintedZero(unsigned) || value === 0) return { text: unsigned, mono: true };
   let text = compose(unsigned);
 
@@ -138,7 +143,7 @@ export function formatStripFigure(figure: StripFigure): NarrativeSegment | null 
   // the row of three, «23.038,00 €» used to take a row of its own. The tile keeps its cents.
   if (isCurrencyFormat(format) && decimals !== undefined && decimals > 0 && text.length > WIDE_CELL_CHARS) {
     decimals = 0;
-    unsigned = unsignedText(value, format, decimals);
+    unsigned = unsignedText(value, format, decimals, figure.of);
     if (!isPrintedZero(unsigned)) text = compose(unsigned);
   }
 

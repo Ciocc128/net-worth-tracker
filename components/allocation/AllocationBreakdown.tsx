@@ -41,6 +41,8 @@ import {
   filterSpecificAssets,
   groupSubCategoriesByAssetClass,
   hasSpecificAssetTracking,
+  type AllocationAction,
+  type ClassBandState,
 } from '@/lib/utils/allocationUtils';
 import { describeNegativeClassNote } from '@/lib/utils/allocazioneNarrative';
 import type { AllocationResult, AssetAllocationTarget } from '@/types/assets';
@@ -53,8 +55,27 @@ interface AllocationBreakdownProps {
   targets: AssetAllocationTarget | null;
   /** Euro of each class sitting in EXCLUDED assets — what a dormant class's note names. */
   excludedByClass?: Record<string, number>;
+  /**
+   * Each active class against its band (D-RB5): the state, the line under the name and the band's
+   * width. Absent = the action chips of before (no caller left without it on Allocazione).
+   */
+  classStates?: Record<string, ClassRowState>;
+  /** The saved method is «Riporta al target»: a class below the band asks to buy, so it wears the hue. */
+  belowActs?: boolean;
   className?: string;
 }
+
+export interface ClassRowState {
+  state: ClassBandState;
+  /** `describeClassCure(...)`; empty inside the band. */
+  cure: string;
+  bandPp: number;
+  /** The cure asks for an action now or at the review (`isActingCure`): the chip and the gap wear its hue. */
+  acting: boolean;
+}
+
+/** The band state a sub-row reads from its banded action — the same strict comparison (`classBandState`). */
+const ACTION_STATE: Record<AllocationAction, ClassBandState> = { OK: 'in', COMPRA: 'below', VENDI: 'above' };
 
 /**
  * Where a dormant class's money actually is. «esclusa dall'allocazione · 60.000 €» is the whole
@@ -92,8 +113,15 @@ const toggleKey = (set: Set<string>, key: string): Set<string> => {
   return next;
 };
 
-export function AllocationBreakdown({ allocation, targets, excludedByClass, className }: AllocationBreakdownProps) {
+export function AllocationBreakdown({ allocation, targets, excludedByClass, classStates, belowActs = false, className }: AllocationBreakdownProps) {
   const actionColors = useActionColors();
+  // The hue of a state that asks for an action: above = VENDI's, below = COMPRA's (only with «Riporta al target»).
+  const stateColor = (state: ClassBandState, acting: boolean): string | null =>
+    !acting || state === 'in' ? null : actionColors[state === 'above' ? 'VENDI' : 'COMPRA'];
+  const subBandState = (action: AllocationAction) => {
+    const state = ACTION_STATE[action];
+    return { state, color: stateColor(state, state === 'above' || belowActs) };
+  };
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set());
   const [expandedSubs, setExpandedSubs] = useState<Set<string>>(new Set());
 
@@ -137,6 +165,7 @@ export function AllocationBreakdown({ allocation, targets, excludedByClass, clas
         const isClassOpen = expandedClasses.has(assetClass);
         const dormant = isDormantClass(data);
         const rovingIndex = rovingIndexByClass.get(assetClass);
+        const classState = classStates?.[assetClass];
 
         return (
           <div key={assetClass}>
@@ -153,6 +182,11 @@ export function AllocationBreakdown({ allocation, targets, excludedByClass, clas
               // A class below zero — its debts outweigh its assets (2026-10-17) — says why under
               // its figures; declared, never clamped.
               note={dormant ? dormantNote(excludedByClass?.[assetClass]) : data.currentValue < 0 ? describeNegativeClassNote(assetClass, data.currentValue) : undefined}
+              bandState={
+                classState
+                  ? { state: classState.state, color: stateColor(classState.state, classState.acting || classState.state === 'above'), cure: classState.cure || undefined, bandPp: classState.bandPp }
+                  : undefined
+              }
               rovingProps={rovingIndex === undefined ? undefined : roving.itemProps(rovingIndex)}
             />
 
@@ -189,6 +223,7 @@ export function AllocationBreakdown({ allocation, targets, excludedByClass, clas
                             actionColor={actionColors[subData.action]}
                             depth={1}
                             untargeted={isUntargeted}
+                            bandState={classStates ? subBandState(subData.action) : undefined}
                             expandable={hasSpecific}
                             expanded={isSubOpen}
                             onToggle={hasSpecific ? () => setExpandedSubs((s) => toggleKey(s, subKey)) : undefined}

@@ -97,7 +97,7 @@ import type { Asset } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { GrowthDrivers } from '@/lib/utils/growthDrivers';
 import { buildDriverLedger } from '@/lib/utils/storicoNarrative';
-import { describeBalanceFooter, describeBand, describeClasses, formatLeverage } from '@/lib/utils/allocazioneNarrative';
+import { describeBalanceFooter, describeBand, describeClassCure, describeClasses, describeRebalanceRule, formatLeverage } from '@/lib/utils/allocazioneNarrative';
 import {
   MAX_TRADE_INSTRUMENTS,
   measureEmailDrivers,
@@ -598,14 +598,19 @@ function formatAllocationForPrompt(emailData: MonthlyEmailData): string[] {
   const lines = [
     header,
     `Base: il portafoglio allocato, ${formatEur(allocation.marketValue)} a fine periodo (asset negoziabili e non negoziabili; gli esclusi, come la casa, sono fuori). Valori di fine periodo con i ruoli di oggi.`,
-    `Origine dei target: ${allocation.fromGoals ? 'derivati dagli obiettivi di investimento' : 'Allocazione › Strategia'}, già riespressi sulla base (target effettivi). Una classe è fuori target secondo la regola 5/25: scarto oltre 5 punti o oltre il 25% del suo target.`,
+    `Origine dei target: ${allocation.fromGoals ? 'derivati dagli obiettivi di investimento' : 'Allocazione › Strategia'}, già riespressi sulla base (target effettivi).`,
+    // D-RB12: the saved rule in its own words, never a fixed «5/25».
+    `Regola di ribilanciamento dell'utente: ${narrativeToText(describeRebalanceRule(allocation.rule))} Ogni classe è «in banda», «sopra la banda» o «sotto la banda»; il bordo è in banda.`,
   ];
   if (allocation.hasLeveragedExposure) {
     lines.push(`Leva: ${formatLeverage(allocation.leverageRatio)}; le percentuali sono esposizioni nozionali sul capitale investito e possono sommare più di 100.`);
   }
+  const stateOf = new Map(allocation.bandRows.map((row) => [row.assetClass, row]));
   for (const gap of allocation.classes) {
+    const row = stateOf.get(gap.assetClass);
+    const state = !row || row.state === 'in' ? 'in banda' : `${row.state === 'above' ? 'sopra' : 'sotto'} la banda: ${describeClassCure(row, allocation.rule)}`;
     lines.push(
-      `${gap.label}: attuale ${formatPercentageIt(gap.currentPercentage, 1)} | target ${formatPercentageIt(gap.targetPercentage, 1)} | scarto ${gap.differencePp >= 0 ? '+' : '−'}${formatNumberIt(Math.abs(gap.differencePp), 1)} p.p. (${signedEur(gap.differenceValue)}) | ${gap.action === 'OK' ? 'in linea' : 'fuori target'}`
+      `${gap.label}: attuale ${formatPercentageIt(gap.currentPercentage, 1)} | target ${formatPercentageIt(gap.targetPercentage, 1)} | scarto ${gap.differencePp >= 0 ? '+' : '−'}${formatNumberIt(Math.abs(gap.differencePp), 1)} p.p. (${signedEur(gap.differenceValue)}) | ${state}`
     );
     for (const sleeve of allocation.subCategories.filter((row) => row.assetClass === gap.assetClass)) {
       const target =
@@ -1625,7 +1630,7 @@ async function buildEmailPortfolio(input: {
         goalData: goalsRead.status === 'fulfilled' ? goalsRead.value : null,
         assets,
       });
-      allocation = summarizeEmailAllocation({ assets, snapshot: current, targets, fromGoals, band: resolveRebalanceRule(settings).band });
+      allocation = summarizeEmailAllocation({ assets, snapshot: current, targets, fromGoals, rule: resolveRebalanceRule(settings) });
     } catch (error) {
       console.error(`[emailPortfolio] Allocation failed for user ${userId}:`, error);
     }
@@ -1770,17 +1775,19 @@ function driverLedgerRows(drivers: GrowthDrivers): EmailRankedRow[] {
 }
 
 /**
- * One row per class of the allocated base: its share, the target beside it, and the drift in
- * points — coloured only when the 5/25 band calls it off target (a drift inside the band is not
- * a loss). The share bar carries the class colour, like Composizione.
+ * One row per class of the allocated base: its share, the target beside it, its state against the
+ * band of the saved rule (D-RB12), and the drift in points — coloured only outside the band (a
+ * drift inside it is not a loss). The share bar carries the class colour, like Composizione.
  */
 function allocationRows(allocation: EmailAllocationSummary): EmailRankedRow[] {
   const largest = Math.max(0, ...allocation.classes.map((gap) => gap.currentPercentage));
+  const stateOf = new Map(allocation.bandRows.map((row) => [row.assetClass, row.state]));
   return allocation.classes.map((gap) => {
-    const offTarget = gap.action !== 'OK';
+    const state = stateOf.get(gap.assetClass) ?? 'in';
+    const offTarget = state !== 'in';
     return {
       label: gap.label,
-      caption: `target ${formatPercentageIt(gap.targetPercentage, 1)} · ${offTarget ? 'fuori dalla regola 5/25' : 'in linea'}`,
+      caption: `target ${formatPercentageIt(gap.targetPercentage, 1)} · ${state === 'in' ? 'in banda' : state === 'above' ? 'sopra la banda' : 'sotto la banda'}`,
       amount: formatPercentageIt(gap.currentPercentage, 1),
       trailing: `${gap.differencePp >= 0 ? '+' : '−'}${formatNumberIt(Math.abs(gap.differencePp), 1)} pp`,
       ...(offTarget ? { trailingSign: 'negative' as const } : {}),
@@ -2045,6 +2052,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
     drivers,
     periodReturn: data.periodReturn ?? null,
     offTarget: data.allocation?.offTarget ?? [],
+    offTargetBand: data.allocation?.band ?? null,
     sales: data.periodSales ?? null,
     rank: verdictRank(data),
   });
@@ -2144,7 +2152,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
       emailTile({
         eyebrow: 'Allocazione',
         scope: `${formatEur(allocation.marketValue)} allocati`,
-        reading: describeClasses(allocation.classes, allocation.band) ?? undefined,
+        reading: describeClasses(allocation.bandRows) ?? undefined,
         body: emailRankedRows(allocationRows(allocation)),
         footer,
       }),

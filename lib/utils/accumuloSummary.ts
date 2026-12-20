@@ -26,7 +26,7 @@ import {
 } from './accumulationPlanUtils';
 import { toModelWeights } from './modelPortfolio';
 import type { ModelPortfolioWeight } from '@/types/modelPortfolio';
-import { ASSET_CLASS_LABELS, type RebalanceBand } from './allocationUtils';
+import { ASSET_CLASS_LABELS, type RebalanceBand, type RebalanceMethod } from './allocationUtils';
 import type { StripFigure } from './verdictStrip';
 import { VERDICT_REST_SECTION } from './mobileSections';
 import type { SectionSpec } from '@/lib/hooks/useMobileSections';
@@ -78,6 +78,11 @@ export interface AccumuloVerdictContext {
   draftTotalEur: number;
   /** `describeBandReentry` for the open month, already worded. */
   reentry: string;
+  /**
+   * The saved rule's method: a concluded plan under «Taglia il sovrappeso» or «Solo versamenti» says the
+   * next money follows the rule (D-RB11, § 5.9). Absent = `trade`.
+   */
+  method?: RebalanceMethod;
 }
 
 /**
@@ -102,7 +107,9 @@ export function resolveAccumuloVerdictInput(context: AccumuloVerdictContext): Ac
   const investedEur = plan.installments.reduce((sum, i) => sum + i.lines.reduce((s, line) => s + executedAmount(line), 0), 0);
   const planTotalEur = plan.installments.reduce((sum, i) => sum + i.lines.reduce((s, line) => s + line.plannedAmountEur, 0), 0);
 
-  if (isPlanDone(plan, currentIndex)) return { state: 'done', investedEur, totalEur: planTotalEur };
+  if (isPlanDone(plan, currentIndex)) {
+    return { state: 'done', investedEur, totalEur: planTotalEur, nextMoneyFollowsRule: context.method === 'excessOnly' || context.method === 'contributionsOnly' };
+  }
 
   const installment = findOpenInstallment(plan, currentIndex);
   if (!installment) return { state: 'none', sourceCashEur: context.sourceCashEur, hasModel: context.hasModel };

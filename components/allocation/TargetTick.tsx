@@ -36,6 +36,8 @@ interface TargetTickProps {
   targetPercentage: number;
   /** Where a plan leaves the class (end of the PAC); drawn as a hollow ring when given. */
   projectedPercentage?: number;
+  /** The rebalance band around the target, in points: a light strip on the track (D-RB5). */
+  bandPp?: number;
   /** Replaces the percentage wording (a leverage objective reads in ×). */
   ariaLabel?: string;
   className?: string;
@@ -46,12 +48,15 @@ export function TargetTick({
   currentPercentage,
   targetPercentage,
   projectedPercentage,
+  bandPp,
   ariaLabel,
   className,
 }: TargetTickProps) {
   const reducedMotion = useReducedMotion();
 
-  const scaleMax = Math.max(currentPercentage, targetPercentage, projectedPercentage ?? 0, 1) * 1.12;
+  const scaleMax = Math.max(currentPercentage, targetPercentage + (bandPp ?? 0), projectedPercentage ?? 0, 1) * 1.12;
+  const bandLeft = bandPp === undefined ? null : Math.max(0, ((targetPercentage - bandPp) / scaleMax) * 100);
+  const bandRight = bandPp === undefined ? null : Math.min(100, ((targetPercentage + bandPp) / scaleMax) * 100);
   const fillWidth = Math.min((currentPercentage / scaleMax) * 100, 100);
   const targetPosition = Math.min((targetPercentage / scaleMax) * 100, 100);
   const projectedPosition = projectedPercentage === undefined ? null : Math.min((projectedPercentage / scaleMax) * 100, 100);
@@ -66,6 +71,15 @@ export function TargetTick({
       aria-valuemax={100}
       aria-label={ariaLabel ?? `Allocazione corrente ${formatPercentage(currentPercentage, 1)}, target ${formatPercentage(targetPercentage, 0)}${projectedClause}`}
     >
+      {/* The band: a light strip around the target, the root's height, drawn before the track so the fill stays on top. */}
+      {bandLeft !== null && bandRight !== null && bandRight > bandLeft && (
+        <div
+          className="absolute inset-y-0 rounded-full bg-foreground/10"
+          style={{ left: `${bandLeft}%`, width: `${bandRight - bandLeft}%` }}
+          aria-hidden="true"
+          data-testid="target-band"
+        />
+      )}
       {/* The 4px track, centred in the 10px root so the marker has 3px on each side. */}
       <div className="absolute inset-x-0 top-[3px] h-1 overflow-hidden rounded-full bg-muted">
         <motion.div

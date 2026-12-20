@@ -28,7 +28,7 @@ import type { OrphanedTarget } from '@/lib/utils/allocationUtils';
 import type { AllocationResult, AssetAllocationTarget } from '@/types/assets';
 import { formatPercentage } from '@/lib/services/chartService';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
-import { AllocationBreakdown } from '@/components/allocation/AllocationBreakdown';
+import { AllocationBreakdown, type ClassRowState } from '@/components/allocation/AllocationBreakdown';
 
 interface PerClasseTileProps {
   /** `describeClasses(gaps, band)`; null without a class. */
@@ -44,6 +44,12 @@ interface PerClasseTileProps {
   orphans: OrphanedTarget[];
   /** Euro of each class sitting in EXCLUDED assets, so a dormant row can say where its money is. */
   excludedByClass?: Record<string, number>;
+  /** Each active class against its band (D-RB5): chip, line under the name, band on the bar. */
+  classStates?: Record<string, ClassRowState>;
+  /** The saved method is «Riporta al target» (a class below the band asks to buy). */
+  belowActs?: boolean;
+  /** `describePerClasseFooter(...)`: what the strip on each bar is; absent = the gap's sign. */
+  footerNote?: string;
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. */
   collapse?: TileCollapse;
   asideWhenClosed?: string;
@@ -85,7 +91,7 @@ function OrphanWarning({ orphans, editHref }: { orphans: OrphanedTarget[]; editH
   );
 }
 
-export function PerClasseTile({ reading, aside, allocation, targets, editHref, orphans, excludedByClass, collapse, asideWhenClosed, className }: PerClasseTileProps) {
+export function PerClasseTile({ reading, aside, allocation, targets, editHref, orphans, excludedByClass, classStates, belowActs, footerNote, collapse, asideWhenClosed, className }: PerClasseTileProps) {
   // The way to the targets (D-ST7): a pencil beside the columns' legend, 32px (44 below `desktop:`).
   const asideWithEdit = (
     <span className="flex items-center gap-2">
@@ -102,11 +108,13 @@ export function PerClasseTile({ reading, aside, allocation, targets, editHref, o
   );
   return (
     <Tile eyebrow="Per classe" aside={asideWithEdit} asideWhenClosed={asideWhenClosed} reading={reading} className={className} ariaLabel="Allocazione per classe" collapse={collapse}>
-      <AllocationBreakdown allocation={allocation} targets={targets} excludedByClass={excludedByClass} className="mt-3" />
+      <AllocationBreakdown allocation={allocation} targets={targets} excludedByClass={excludedByClass} classStates={classStates} belowActs={belowActs} className="mt-3" />
 
       <div className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">
         {orphans.length > 0 ? (
           <OrphanWarning orphans={orphans} editHref={editHref} />
+        ) : footerNote ? (
+          <p>{footerNote}</p>
         ) : (
           <p>
             Il segno del gap è quello dell&apos;operazione: + c&apos;è troppo, − manca. Una classe con sottocategorie si apre

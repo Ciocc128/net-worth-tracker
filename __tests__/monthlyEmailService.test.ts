@@ -142,6 +142,7 @@ import type { AssistantMemoryItem, AssistantMonthContextBundle, AssistantPrefere
 import type { MonthlySnapshot } from '@/types/assets';
 import type { EmailInstrumentTrades } from '@/lib/utils/emailPortfolio';
 import type { BudgetAlert } from '@/types/budget';
+import { buildClassBandRows } from '@/lib/utils/allocazioneSummary';
 
 // ─── Shared fixtures ──────────────────────────────────────────────────────────
 
@@ -400,6 +401,47 @@ describe('buildEmailAiPrompt', () => {
     expect(userContent).not.toContain('--- VARIAZIONI ALLOCAZIONE');
     expect(userContent).toContain('--- COMPOSIZIONE DEL PATRIMONIO A FINE PERIODO (patrimonio intero, tutte le classi) ---');
     expect(userContent).toContain('--- ALLOCAZIONE vs TARGET (come la pagina Allocazione) ---');
+  });
+
+  // Criterion 20 (doc/ribilanciamento-2027/README.md § 8, D-RB12): the prompt reads the SAVED rule,
+  // never a fixed «5/25», and each class's state. Bonds 26 on a 20 target with ±5: +6 beyond the band
+  // → above; half band 22,5 → (26 − 22,5) / 100 × 100.000 = 3.500 € ≥ 1.000 → a sale at the review.
+  it('writes the saved rule and the state of each class in the allocation block (criterion 20)', () => {
+    const rule = { band: { type: 'fixed' as const, pp: 5 }, method: 'excessOnly' as const, sellTo: 'halfBand' as const, minSaleEur: 1000 };
+    const classes = [
+      { assetClass: 'equity', label: 'Azioni', currentPercentage: 74, targetPercentage: 80, differencePp: -6, differenceValue: -6000, currentValue: 74000, action: 'COMPRA' as const, dormant: false },
+      { assetClass: 'bonds', label: 'Obbligazioni', currentPercentage: 26, targetPercentage: 20, differencePp: 6, differenceValue: 6000, currentValue: 26000, action: 'VENDI' as const, dormant: false },
+    ];
+    const empty = { count: 0, total: 0, holdings: [], rows: [] };
+    const { userContent } = buildEmailAiPrompt(
+      makeMonthlyData({
+        allocation: {
+          marketValue: 100000,
+          leverageRatio: 1,
+          hasLeveragedExposure: false,
+          fromGoals: false,
+          band: rule.band,
+          rule,
+          classes,
+          bandRows: buildClassBandRows({ gaps: classes, band: rule.band, rule, marketValue: 100000 }),
+          offTarget: classes,
+          subCategories: [],
+          frozen: empty,
+          excluded: empty,
+          unmatched: [],
+        },
+      }),
+      makeComparison(),
+      makeBundle(),
+      makePreferences(),
+      []
+    );
+    const block = userContent.slice(userContent.indexOf('--- ALLOCAZIONE vs TARGET')).replace(/[\u00a0\u202f]/g, ' ');
+    expect(block).toContain('Regola di ribilanciamento dell\'utente: ±5%');
+    expect(block).toContain('Tagli il sovrappeso');
+    expect(block.slice(0, block.indexOf('\n\n'))).not.toContain('5/25');
+    expect(block).toMatch(/Obbligazioni: [^\n]*sopra la banda: [^\n]*3\.500 €/);
+    expect(block).toMatch(/Azioni: [^\n]*sotto la banda: [^\n]*versamenti/);
   });
 
   it('declares the category-delta cap in the text the model reads', () => {
@@ -1212,7 +1254,10 @@ describe('generateEmailHtml', () => {
           hasLeveragedExposure: false,
           fromGoals: false,
           band: { type: 'rule525' },
+          rule: { band: { type: 'rule525' }, method: 'trade' },
           classes,
+          // Bonds 24 vs 30: −6 beyond the 5/25 band of 5 (min(5; 7,5)) → below; equity −0,4 → in.
+          bandRows: buildClassBandRows({ gaps: classes, band: { type: 'rule525' }, rule: { band: { type: 'rule525' }, method: 'trade' }, marketValue: 100000 }),
           offTarget: [classes[1]],
           subCategories: [],
           frozen: empty,
@@ -1224,9 +1269,9 @@ describe('generateEmailHtml', () => {
     expect(html).toContain('>Allocazione<');
     expect(textOf(html)).toContain('100.000 € allocati');
     expect(html).toContain('69,6%');
-    expect(html).toContain('fuori dalla regola 5/25');
-    // The verdict names the class out of band in the Allocazione page's words.
-    expect(textOf(html)).toContain('Le obbligazioni pesano 6,0 pp meno del target, fuori dalla regola 5/25.');
+    expect(textOf(html)).toContain('sotto la banda');
+    // The verdict names the class out of band in the Allocazione page's words, on the saved rule (D-RB12).
+    expect(textOf(html)).toContain('Le obbligazioni pesano 6,0 pp meno del target, fuori dalla banda della regola 5/25.');
   });
 
   // AR4 (D-RA3): the footer names the band the classes were measured on — the account's saved rule.
@@ -1244,9 +1289,11 @@ describe('generateEmailHtml', () => {
           hasLeveragedExposure: false,
           fromGoals: false,
           band,
+          rule: { band, method: 'trade' as const },
           classes: [
             { assetClass: 'equity', label: 'Azioni', currentPercentage: 70, targetPercentage: 70, differencePp: 0, differenceValue: 0, currentValue: 70000, action: 'OK' as const, dormant: false },
           ],
+          bandRows: [],
           offTarget: [],
           subCategories: [],
           frozen: empty,

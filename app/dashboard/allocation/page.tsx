@@ -4,15 +4,16 @@
  * ALLOCAZIONE — a verdict over tiles (2026-08-25)
  *
  * The page answers «sono allineato al piano, e cosa faccio con i prossimi soldi?» before it shows
- * a number: a rule-generated verdict (lib/utils/allocazioneNarrative.ts) names the balance score,
- * the classes off target in points and where the next money goes, over a 12-column grid of tiles
- * that each answer one question with a reading line above their figures.
+ * a number: a rule-generated verdict (lib/utils/allocazioneNarrative.ts) is born from each class's
+ * state against its band — in banda · sopra · sotto, with the cure the saved rule gives it (RB1,
+ * doc/ribilanciamento-2027 § 5.6; no score since D-RB6) — and where the next money goes, over a
+ * 12-column grid of tiles that each answer one question with a reading line above their figures.
  *
  * The page has NO period axis — an allocation is always read today. Its one control is the
- * rebalance BAND (±2 · ±5 · 5/25 · custom), which re-classifies every COMPRA/VENDI/OK across the
- * verdict, the Piano and the Per classe chips; it lives in the Bilanciamento tile's aside, next to
- * the score it qualifies (Alt A of the canvas, chosen on 2026-08-25). The balance score itself is
- * band-INDEPENDENT (`computeBalanceScore`) and never moves with the band.
+ * rebalance BAND (±2 · ±5 · 5/25 · custom), which re-classifies every state and COMPRA/VENDI/OK
+ * across the verdict, the ring, the Piano and the Per classe chips; it lives in the Bilanciamento
+ * tile's aside, next to the ring it qualifies (Alt A of the canvas, chosen on 2026-08-25).
+ * «Fuori posizione» is band-INDEPENDENT (`computeBalanceScore`) and never moves with the band.
  *
  * THREE TABS (fork; Accumulo since 2026-10-07, doc/pac-ottimizzatore § RV1; Strategia since RU8,
  * 2026-11-23, doc/allocazione-strategia/README.md): «Bilanciamento» (the page as upstream has it,
@@ -104,7 +105,6 @@ import type { LeveragePlanInputs } from '@/lib/utils/leverageAwareAllocationUtil
 import type { Asset } from '@/types/assets';
 import {
   applyRebalanceBand,
-  summarizeBalance,
   computeBalanceScore,
   partitionByAllocationRole,
   buildHoldings,
@@ -127,12 +127,15 @@ import {
   findPacSubstitutions,
   listPlanBuyAssetIds,
   activeClassGaps,
+  buildClassBandRows,
   estimatePlanSaleTax,
-  offTargetGaps,
+  findBandReentries,
+  isActingCure,
   planSaleNodes,
   resolveAllocazioneSections,
   selectAllocazioneStrip,
   summarizeClassGaps,
+  summarizeBandRows,
   summarizeHoldings,
   summarizeNextMoney,
   summarizeUntargeted,
@@ -147,7 +150,11 @@ import {
   describeBalance,
   describeBalanceFooter,
   describeBandChange,
+  describeBandRing,
+  describeClassCure,
   describeClasses,
+  describeOutOfBandCaption,
+  describePerClasseFooter,
   describePension,
   describePensionAside,
   describePlan,
@@ -182,7 +189,8 @@ import { EsposizioneTile } from '@/components/allocation/tiles/EsposizioneTile';
 import { PrevidenzaTile } from '@/components/allocation/tiles/PrevidenzaTile';
 import { AllocazioneDettaglio } from '@/components/allocation/AllocazioneDettaglio';
 import { useOpenAccumuloPlan } from '@/lib/hooks/useOpenAccumuloPlan';
-import { summarizePacMonth } from '@/lib/utils/accumuloSummary';
+import { isPlanDone, summarizePacMonth } from '@/lib/utils/accumuloSummary';
+import { projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 
 /** The grid's geometry, for the skeleton: the same spans as the tiles below. */
@@ -319,7 +327,8 @@ export default function AllocationPage() {
   const setBand = (next: RebalanceBand) => setBandTrial(rebalanceBandsEqual(next, rebalanceRule.band) ? null : next);
   // The Piano opens on Versa when the rule cures with new money only; the switch stays free.
   const [planModeChoice, setPlanModeChoice] = useState<PlanMode | null>(null);
-  const planMode: PlanMode = planModeChoice ?? (rebalanceRule.method === 'contributionsOnly' ? 'contribute' : 'rebalance');
+  // With «Taglia il sovrappeso» too (D-RB11): the purchases are the new money's, Ribilancia stays an exploration.
+  const planMode: PlanMode = planModeChoice ?? (rebalanceRule.method === 'trade' ? 'rebalance' : 'contribute');
   const setPlanMode = (next: PlanMode) => setPlanModeChoice(next);
   const [amountInput, setAmountInput] = useState(DEFAULT_PLAN_AMOUNT_INPUT);
   const handleTabChange = (value: string) => {
@@ -387,10 +396,6 @@ export default function AllocationPage() {
     () => (allocation ? applyRebalanceBand(allocation, band) : null),
     [allocation, band],
   );
-  const balanceSummary = useMemo(
-    () => (bandedAllocation ? summarizeBalance(bandedAllocation.byAssetClass) : null),
-    [bandedAllocation],
-  );
   const balanceScore = useMemo(
     () => (bandedAllocation ? computeBalanceScore(bandedAllocation.byAssetClass) : null),
     [bandedAllocation],
@@ -448,7 +453,28 @@ export default function AllocationPage() {
   // «N classi su M» and is never named «in linea» — «Immobili · OK · 0 €» was a verdict on a void
   // while the Previdenza tile printed the same class at 60.000 € (`isDormantClass`).
   const activeGaps = useMemo(() => activeClassGaps(gaps), [gaps]);
-  const offTarget = useMemo(() => offTargetGaps(activeGaps), [activeGaps]);
+  // D-RB8: with an active plan, a class out of its band that the plan's trajectory brings back inside
+  // says «rientra con il piano a {mese}» instead of an action — the same projection as Classi del piano.
+  const reentries = useMemo(() => {
+    if (!openPlan || openPlan.status !== 'active' || isPlanDone(openPlan, pacMonthIndex) || !targets || !bandedAllocation) return undefined;
+    const outOfBand = activeGaps.filter((gap) => gap.action !== 'OK').map((gap) => gap.assetClass);
+    if (outOfBand.length === 0) return undefined;
+    const trajectory = projectClassTrajectory({ plan: openPlan, allAssets, installments: openPlan.installments, targets, band, compare: compareAllocations, currentIndex: pacMonthIndex });
+    return findBandReentries({ trajectory, fromIndex: Math.min(Math.max(pacMonthIndex, 0), openPlan.months), band, outOfBand });
+  }, [openPlan, pacMonthIndex, targets, bandedAllocation, activeGaps, allAssets, band]);
+  // The states of the classes against the band (D-RB5): the verdict, the ring, «Fuori banda», Per classe.
+  const bandRows = useMemo(
+    () => buildClassBandRows({ gaps: activeGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, reentries }),
+    [activeGaps, band, rebalanceRule, bandedAllocation, reentries],
+  );
+  const bandSummary = useMemo(() => summarizeBandRows(bandRows), [bandRows]);
+  const classStates = useMemo(
+    () =>
+      Object.fromEntries(
+        bandRows.map((row) => [row.assetClass, { state: row.state, cure: describeClassCure(row, rebalanceRule), bandPp: row.bandPp, acting: isActingCure(row.cure) }]),
+      ),
+    [bandRows, rebalanceRule],
+  );
   const excludedByClass = useMemo(() => sumHoldingsByClass(excludedHoldings), [excludedHoldings]);
   const composition = useMemo(
     () =>
@@ -533,7 +559,7 @@ export default function AllocationPage() {
   const hasPension = pension !== null;
   // The rows exist only with the composed grid below (the Bilanciamento tab's): the empty branch and the
   // Accumulo tab render none, so the controller knows none (`resolveAllocazioneSections`, lib/utils/allocazioneSummary.ts).
-  const hasRows = activeTab === 'bilanciamento' && hasAssets && !!bandedAllocation && !!balanceSummary && !!balanceScore && !!planView;
+  const hasRows = activeTab === 'bilanciamento' && hasAssets && !!bandedAllocation && !!balanceScore && !!planView;
   const sectionSpecs = useMemo(() => resolveAllocazioneSections({ hasRows, hasPension, exposureFailed }), [hasRows, hasPension, exposureFailed]);
   const sections = useMobileSections({ route: 'allocation', sections: sectionSpecs });
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
@@ -560,7 +586,7 @@ export default function AllocationPage() {
   // The two figures of the first screen, read from the balance and the gaps the tiles already
   // print, on the same leverage gap and untargeted wealth the Bilanciamento reading gets; the KPI
   // «Fuori posizione» hides its value on a phone (the strip has it).
-  const strip = balanceScore ? selectAllocazioneStrip({ balance: balanceScore, gaps, leverageGapPp, untargeted }) : [];
+  const strip = balanceScore ? selectAllocazioneStrip({ balance: balanceScore, bandRows, leverageGapPp, untargeted }) : [];
   const bilanciamentoLifted = liftedBlocks(strip, ALLOCAZIONE_SECTION_IDS.bilanciamento).filter(isBilanciamentoLiftedBlock);
   // What each closed row answers in the landscape index (2026-10-16): figures the page already has.
   // Memoized: a new map on every render would re-render every row.
@@ -572,16 +598,14 @@ export default function AllocationPage() {
       buildAllocazioneVerdict({
         hasAssets,
         excludedValue: excludedGroup.total,
-        score: balanceScore?.score ?? 0,
-        isBalanced: balanceSummary?.isBalanced ?? true,
-        band,
-        offTarget,
+        bandRows,
+        rule: rebalanceRule,
         leverage: leverageReading,
         nextMoney,
         orphans: orphanedTargets,
         pac,
       }),
-    [hasAssets, excludedGroup.total, balanceScore, balanceSummary, band, offTarget, leverageReading, nextMoney, orphanedTargets, pac],
+    [hasAssets, excludedGroup.total, bandRows, rebalanceRule, leverageReading, nextMoney, orphanedTargets, pac],
   );
 
   // The header (D-ST7): the portfolio over the net worth and what stays outside, on the three tabs;
@@ -677,7 +701,7 @@ export default function AllocationPage() {
             className="mt-4 flex flex-col gap-3"
           >
       {/* An account with nothing to allocate: the verdict alone (it says what is missing). */}
-      {!hasAssets || !bandedAllocation || !balanceSummary || !balanceScore || !planView ? (
+      {!hasAssets || !bandedAllocation || !balanceScore || !planView ? (
         <div className="pt-1">
           <PageVerdict verdict={verdict} ariaLabel="Verdetto sull'allocazione" />
         </div>
@@ -702,7 +726,7 @@ export default function AllocationPage() {
             verdict's box, never a loose cell of the stage; `sr-only` is out of the flow, so the box
             measures what it did. */}
         <p className="sr-only" role="status" aria-live="polite">
-          {describeBandChange({ band, offTargetCount: balanceSummary.offTargetCount, classCount })}
+          {describeBandChange({ band, outOfBandCount: bandSummary.total - bandSummary.inBand, classCount })}
         </p>
       </div>
 
@@ -731,20 +755,23 @@ export default function AllocationPage() {
               marketValue: bandedAllocation.marketValue,
               misallocationPct: balanceScore.misallocationPct,
               leverageGapPp,
-              offTargetCount: balanceSummary.offTargetCount,
-              classCount,
+              above: bandSummary.above.map((row) => row.label),
+              below: bandSummary.below.map((row) => row.label),
               band,
               untargeted,
             })}
             band={band}
             onBandChange={setBand}
             ruleBand={rebalanceRule.band}
-            score={balanceScore.score}
+            bandArcs={bandRows
+              .map((row) => ({ key: row.assetClass, label: row.label, targetPercentage: row.targetPercentage, state: row.state }))
+              .sort((a, b) => gaps.findIndex((gap) => gap.assetClass === a.key) - gaps.findIndex((gap) => gap.assetClass === b.key))}
+            ringLabel={describeBandRing(bandRows)}
             misallocationPct={balanceScore.misallocationPct}
             misallocationValue={(balanceScore.misallocationPct / 100) * bandedAllocation.notionalValue}
-            offTargetCount={balanceSummary.offTargetCount}
+            outOfBandCount={bandSummary.total - bandSummary.inBand}
             classCount={classCount}
-            offTargetLabels={offTarget.map((gap) => gap.label)}
+            outOfBandCaption={describeOutOfBandCaption(bandRows)}
             leverage={leverageReading}
             untargeted={untargeted}
             composition={composition}
@@ -763,7 +790,10 @@ export default function AllocationPage() {
           <PerClasseTile
             collapse={sections.collapse(ALLOCAZIONE_SECTION_IDS.perClasse)}
             asideWhenClosed={ALLOCAZIONE_CLOSED_ASIDES[ALLOCAZIONE_SECTION_IDS.perClasse]}
-            reading={describeClasses(activeGaps, band)}
+            reading={describeClasses(bandRows)}
+            classStates={classStates}
+            belowActs={rebalanceRule.method === 'trade'}
+            footerNote={describePerClasseFooter(band, rebalanceRule.method)}
             aside="corrente · target · gap"
             editHref={STRATEGIA_TARGET_HREF}
             allocation={{ ...bandedAllocation, bySubCategory: actionableSubCategories }}
@@ -858,6 +888,7 @@ export default function AllocationPage() {
                 allAssets={allAssets}
                 targets={targets}
                 band={rebalanceRule.band}
+                method={rebalanceRule.method}
                 targetLeverageRatio={targetLeverageRatio}
                 idealAllocation={idealAllocation}
                 onAssetsChanged={retryLoad}

@@ -223,7 +223,7 @@ describe('summarizeEmailAllocation', () => {
   const targets = { equity: { targetPercentage: 60 }, bonds: { targetPercentage: 30 }, commodity: { targetPercentage: 10 } };
 
   it('measures the allocated base (frozen in, excluded out) against the effective targets, on the 5/25 band', () => {
-    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, band: { type: 'rule525' } })!;
+    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, rule: { band: { type: 'rule525' }, method: 'trade' } })!;
     // Base: 7000 + 1500 + 1230 + 300 = 10.030; the house is out.
     expect(summary.marketValue).toBe(10030);
     expect(summary.excluded.total).toBe(200000);
@@ -235,6 +235,13 @@ describe('summarizeEmailAllocation', () => {
     expect(byClass.bonds.action).toBe('COMPRA');
     expect(byClass.commodity.action).toBe('OK');
     expect(summary.offTarget.map((gap) => gap.assetClass)).toEqual(['bonds', 'equity']);
+    // RB1 (D-RB12): the band states of the same classes, farthest beyond the edge first —
+    // bonds 30 − 17,9 = 12,1 pp under, 7,1 beyond ±5; equity +9,8, 4,8 beyond ±5.
+    expect(summary.bandRows.map((row) => [row.assetClass, row.state])).toEqual([
+      ['bonds', 'below'],
+      ['equity', 'above'],
+      ['commodity', 'in'],
+    ]);
   });
 
   // AR4 (D-RA3, criterion 16). By hand, on this snapshot: gold is 1230 of 10030 = 12,26% against a 10% target,
@@ -245,13 +252,14 @@ describe('summarizeEmailAllocation', () => {
     ['±5', { type: 'fixed', pp: 5 }, 'OK'],
     ['5/25', { type: 'rule525' }, 'OK'],
   ])('calls gold %s by the saved band', (_name, band, action) => {
-    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, band })!;
+    const summary = summarizeEmailAllocation({ assets, snapshot, targets, fromGoals: false, rule: { band, method: 'trade' } })!;
     expect(summary.classes.find((gap) => gap.assetClass === 'commodity')?.action).toBe(action);
     expect(summary.band).toEqual(band);
+    expect(summary.rule).toEqual({ band, method: 'trade' });
   });
 
   it('is null when the snapshot has no per-instrument detail', () => {
-    expect(summarizeEmailAllocation({ assets, snapshot: { byAsset: [] }, targets, fromGoals: false, band: { type: 'rule525' } })).toBeNull();
+    expect(summarizeEmailAllocation({ assets, snapshot: { byAsset: [] }, targets, fromGoals: false, rule: { band: { type: 'rule525' }, method: 'trade' } })).toBeNull();
   });
 });
 

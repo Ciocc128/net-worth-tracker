@@ -109,6 +109,17 @@ describe('buildAccumuloVerdict', () => {
     expect(verdict.tone).toBe('positive');
     expect(narrativeToText(verdict.sentence)).toBe('Chiudilo per aprirne un altro.');
   });
+
+  // Criterion 23 (doc/ribilanciamento-2027 § 5.9): without the Piano's sales, the next money follows the rule.
+  it.each([
+    ['excessOnly', 'Chiudilo per aprirne un altro. I prossimi soldi seguono la regola di ribilanciamento.'],
+    ['contributionsOnly', 'Chiudilo per aprirne un altro. I prossimi soldi seguono la regola di ribilanciamento.'],
+    ['trade', 'Chiudilo per aprirne un altro.'],
+  ] as const)('done under %s', (method, sentence) => {
+    const p = activePlan([line('a', 1000, 'executed')]);
+    const verdict = buildAccumuloVerdict({ ...base, plan: p, currentIndex: 14, method });
+    expect(narrativeToText(verdict.sentence)).toBe(sentence);
+  });
 });
 
 describe('summarizePacMonth', () => {

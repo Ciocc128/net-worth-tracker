@@ -19,14 +19,22 @@ import {
   buildContributionPlan,
   buildRebalancePlan,
   buildWithdrawalPlan,
+  bandForTarget,
+  classBandState,
+  excessToHalfBand,
   holdingLabel,
+  resolveMinSaleEur,
   resolveAllocationRole,
   type AllocatableHolding,
   type AllocationAction,
   type BalanceScore,
   type PlanNode,
+  type ClassBandState,
+  type RebalanceBand,
   type RebalanceMove,
+  type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
+import type { ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import {
   planInstrumentContribution,
   planInstrumentRebalance,
@@ -37,7 +45,7 @@ import {
 } from '@/lib/utils/leverageAwareAllocationUtils';
 import { assetClassLegs } from '@/lib/utils/assetDisplayClass';
 import { estimateSaleTax } from '@/lib/utils/saleTax';
-import type { PlanPosition } from '@/types/accumulationPlan';
+import type { MonthKey, PlanPosition } from '@/types/accumulationPlan';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 import type { SectionSpec } from '@/lib/hooks/useMobileSections';
 
@@ -111,8 +119,8 @@ export function isNothingOutOfPosition(input: { misallocationPct: number; levera
 export interface AllocazioneStripInput {
   /** `computeBalanceScore(byAssetClass)` — band-independent. */
   balance: Pick<BalanceScore, 'misallocationPct'>;
-  /** `summarizeClassGaps(byAssetClass)`: the raw list; the dormant classes are dropped here. */
-  gaps: ClassGap[];
+  /** `buildClassBandRows(...)` of the active classes, on the page's band. */
+  bandRows: Pick<ClassBandRow, 'state'>[];
   /** The exposure gap as the page reads it — the score's `leverageGapPp` only while leverage is in play, else 0 (what `describeBalance` gets). */
   leverageGapPp?: number;
   /** Wealth in classes the targets do not name, as the page reads it (what `describeBalance` gets). */
@@ -120,17 +128,16 @@ export interface AllocazioneStripInput {
 }
 
 /**
- * The two figures of a phone's first screen (never the score, 2026-10-10): the share out of position — the
- * KPI of Bilanciamento, lifted from the tile — opening the Piano, and the largest drift in
- * points of the classes the band puts off target («Azioni sopra 3,3 pp»), opening Per classe.
- * Both are read from the figures the verdict and the readings already print, with the same
- * decimals (`__tests__/allocazioneSummary.test.ts` holds the identity). Neither is a gain or a
- * loss, so the tone is `neutral`. The score itself is never a cell: it is the headline and the ring.
+ * The two figures of a phone's first screen (never a score): the share out of position — the KPI of
+ * Bilanciamento, lifted from the tile — opening the Piano, and how many classes sit outside their
+ * band («Fuori banda 2 su 5», D-RB6), opening Per classe. Both are read from the figures the tile
+ * already prints (`__tests__/allocazioneSummary.test.ts` holds the identity). Neither is a gain or a
+ * loss, so the tone is `neutral`.
  */
-export function selectAllocazioneStrip({ balance, gaps, leverageGapPp = 0, untargeted = null }: AllocazioneStripInput): StripFigure[] {
-  const [largest] = offTargetGaps(activeClassGaps(gaps));
+export function selectAllocazioneStrip({ balance, bandRows, leverageGapPp = 0, untargeted = null }: AllocazioneStripInput): StripFigure[] {
   // «nulla» exactly when the reading says it; otherwise the KPI's figure, «0,0%» included.
   const outOfPosition = !isNothingOutOfPosition({ misallocationPct: balance.misallocationPct, leverageGapPp, untargeted });
+  const outOfBand = bandRows.filter((row) => row.state !== 'in').length;
   return [
     {
       label: 'Fuori posizione',
@@ -141,12 +148,12 @@ export function selectAllocazioneStrip({ balance, gaps, leverageGapPp = 0, untar
       ...(outOfPosition ? { lifts: { section: ALLOCAZIONE_SECTION_IDS.bilanciamento, block: BILANCIAMENTO_MISALLOCATION_BLOCK } } : { reason: 'nulla' }),
     },
     {
-      label: largest ? `${largest.label} ${largest.differencePp > 0 ? 'sopra' : 'sotto'}` : 'Scarto maggiore',
-      value: largest ? Math.abs(largest.differencePp) : null,
-      format: 'pp',
+      label: 'Fuori banda',
+      value: outOfBand,
+      format: 'count',
+      of: bandRows.length,
       tone: 'neutral',
       opens: ALLOCAZIONE_SECTION_IDS.perClasse,
-      ...(largest ? {} : { reason: 'tutte in soglia' }),
     },
   ];
 }
@@ -232,6 +239,129 @@ export function largestGapByValue(gaps: ClassGap[]): ClassGap | null {
 /** The classes the band classifies as off target, farthest in POINTS first — the verdict's list. */
 export function offTargetGaps(gaps: ClassGap[]): ClassGap[] {
   return gaps.filter((gap) => gap.action !== 'OK').sort((a, b) => Math.abs(b.differencePp) - Math.abs(a.differencePp));
+}
+
+// ─── Band states (D-RB5–D-RB9, doc/ribilanciamento-2027/README.md § 5.3–5.6) ──────
+
+/**
+ * What the page says about a class against its band, for the saved rule's method:
+ *  - `none`: in the band, nothing to do;
+ *  - `buy` / `sellToTarget`: `trade` («Riporta al target»), back to the target;
+ *  - `sellToHalfBand`: `excessOnly` above the band, a sale at the next review down to half the band;
+ *  - `belowMinimum`: `excessOnly` above the band, but the sale would stay under the minimum order;
+ *  - `contributions`: below the band, without sales — the next money cures it;
+ *  - `dilute`: above the band with `contributionsOnly` — the next money dilutes it;
+ *  - `reenter`: out of the band but the active accumulation plan brings it back inside (D-RB8).
+ */
+export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter';
+
+export interface ClassBandRow {
+  assetClass: string;
+  label: string;
+  state: ClassBandState;
+  cure: ClassCure;
+  currentPercentage: number;
+  targetPercentage: number;
+  /** Signed drift in points: positive = over target. */
+  differencePp: number;
+  /** The band of this class's target, in points. */
+  bandPp: number;
+  /** Points beyond the band's edge (0 inside it): the verdict names the farthest first. */
+  beyondEdgePp: number;
+  /** `excessOnly` above the band: the euro of exposure down to half the band (base constant). 0 otherwise. */
+  excessEur: number;
+  /** The month the active plan brings the class back inside its band; only with `cure === 'reenter'`. */
+  reentryMonth: MonthKey | null;
+}
+
+export interface ClassBandInput {
+  /** The ACTIVE classes (`activeClassGaps`). */
+  gaps: ClassGap[];
+  /** The band in force on the page (Bilanciamento's trial included). */
+  band: RebalanceBand;
+  /** The saved rule: its method and minimum. */
+  rule: RebalanceRule;
+  /** The market base of the allocation, `M` of § 5.4. */
+  marketValue: number;
+  /** `findBandReentries(...)` of the active plan; absent without one. */
+  reentries?: Partial<Record<string, MonthKey>>;
+}
+
+/**
+ * The state and the cure of every active class (§ 5.3), farthest beyond the band's edge first, then
+ * in the app-wide class order. The state is the band's; the cure depends on the saved method and,
+ * with an active plan, on whether its trajectory brings the class back inside (D-RB8).
+ */
+export function buildClassBandRows(input: ClassBandInput): ClassBandRow[] {
+  const minSale = resolveMinSaleEur(input.rule);
+  return input.gaps
+    .map((gap): ClassBandRow => {
+      const data = { difference: gap.differencePp, targetPercentage: gap.targetPercentage };
+      const state = classBandState(data, input.band);
+      const bandPp = bandForTarget(input.band, gap.targetPercentage);
+      const excessEur = state === 'above' && input.rule.method === 'excessOnly' ? excessToHalfBand(data, input.band, input.marketValue) : 0;
+      const reentryMonth = state !== 'in' ? (input.reentries?.[gap.assetClass] ?? null) : null;
+      let cure: ClassCure = 'none';
+      if (state !== 'in') {
+        if (reentryMonth) cure = 'reenter';
+        else if (state === 'below') cure = input.rule.method === 'trade' ? 'buy' : 'contributions';
+        else if (input.rule.method === 'trade') cure = 'sellToTarget';
+        else if (input.rule.method === 'contributionsOnly') cure = 'dilute';
+        else cure = excessEur >= minSale ? 'sellToHalfBand' : 'belowMinimum';
+      }
+      return {
+        assetClass: gap.assetClass,
+        label: gap.label,
+        state,
+        cure,
+        currentPercentage: gap.currentPercentage,
+        targetPercentage: gap.targetPercentage,
+        differencePp: gap.differencePp,
+        bandPp,
+        beyondEdgePp: Math.max(0, Math.abs(gap.differencePp) - bandPp),
+        excessEur,
+        reentryMonth,
+      };
+    })
+    .sort((a, b) => b.beyondEdgePp - a.beyondEdgePp || assetClassSequenceIndex(a.assetClass) - assetClassSequenceIndex(b.assetClass));
+}
+
+/** A cure that asks the reader to trade now or at the review: the verdict's warning tone. */
+export function isActingCure(cure: ClassCure): boolean {
+  return cure === 'buy' || cure === 'sellToTarget' || cure === 'sellToHalfBand';
+}
+
+/** «N su M in banda» and the classes out of it, by direction — the ring, the KPI, the strip. */
+export function summarizeBandRows(rows: ClassBandRow[]): { inBand: number; total: number; above: ClassBandRow[]; below: ClassBandRow[] } {
+  return {
+    inBand: rows.filter((row) => row.state === 'in').length,
+    total: rows.length,
+    above: rows.filter((row) => row.state === 'above'),
+    below: rows.filter((row) => row.state === 'below'),
+  };
+}
+
+/**
+ * The first month after `fromIndex` the active plan's trajectory brings each class back inside the
+ * band (D-RB8), for the classes out of it TODAY on the page (`outOfBand`); a class the plan never
+ * brings back is absent. Projected «a prezzi di oggi», as Classi del piano.
+ */
+export function findBandReentries(input: {
+  trajectory: ClassTrajectoryPoint[];
+  fromIndex: number;
+  band: RebalanceBand;
+  outOfBand: string[];
+}): Partial<Record<string, MonthKey>> {
+  const out: Partial<Record<string, MonthKey>> = {};
+  for (const assetClass of input.outOfBand) {
+    const point = input.trajectory.find((candidate) => {
+      if (candidate.index <= input.fromIndex || candidate.month === 'baseline') return false;
+      const entry = candidate.byClass[assetClass as keyof typeof candidate.byClass];
+      return !!entry && Math.abs(entry.driftPp) <= bandForTarget(input.band, entry.targetPct) + 1e-9;
+    });
+    if (point && point.month !== 'baseline') out[assetClass] = point.month;
+  }
+  return out;
 }
 
 /**

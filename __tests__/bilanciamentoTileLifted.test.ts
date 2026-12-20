@@ -53,12 +53,16 @@ const render = (overrides: Partial<TileProps>) =>
       band: DEFAULT_REBALANCE_BAND,
       ruleBand: DEFAULT_REBALANCE_BAND,
       onBandChange: () => {},
-      score: 96.5,
+      bandArcs: [
+        { key: 'stocks', label: 'Azioni', targetPercentage: 55, state: 'above' },
+        { key: 'bonds', label: 'Obbligazioni', targetPercentage: 45, state: 'below' },
+      ],
+      ringLabel: '0 classi su 2 in banda: Azioni sopra, Obbligazioni sotto',
       misallocationPct: 3.47,
       misallocationValue: 8500,
-      offTargetCount: 2,
-      classCount: 5,
-      offTargetLabels: ['Azioni', 'Obbligazioni'],
+      outOfBandCount: 2,
+      classCount: 2,
+      outOfBandCaption: 'Azioni sopra · Obbligazioni sotto',
       leverage: null,
       composition: COMPOSITION,
       footer: null,
@@ -79,8 +83,9 @@ describe('BilanciamentoTile — the lifted «Fuori posizione»', () => {
     const html = render({ liftedFigures: ['fuori-posizione'] });
     expect(classOfParagraph(html, '3,5%')).toContain(LIFTED_FIGURE_CLASS);
     expect(classOfParagraph(html, '8.500 € da spostare')).not.toContain(LIFTED_FIGURE_CLASS);
-    expect(html).toContain('Fuori target');
-    expect(html.replace(/<[^>]+>/g, ' ')).toMatch(/2\s+su 5/);
+    expect(html).toContain('Fuori banda');
+    expect(html.replace(/<[^>]+>/g, ' ')).toMatch(/2\s+su 2/);
+    expect(html).toContain('data-testid="band-ring"');
   });
 
   it('keeps the KPI whole where nothing is lifted (from 768, and at 1440)', () => {

@@ -349,12 +349,18 @@ describe('describeSummarySection', () => {
     expect(
       plain(
         describeSummarySection({
-          allocationScore: 92,
+          allocationInBand: { inBand: 3, total: 5, bandLabel: '5/25' },
           incomeToExpenseRatio: 1.34,
           fireProgress: 39.6,
         } as SummaryData),
       ),
-    ).toBe('L’allocazione è a 92 su 100 dal bersaglio e per ogni euro speso ne entrano 1,34. Alla FIRE manca il 60,4% del percorso, misurato su spese ÷ SWR.');
+    ).toBe('Le classi in banda sono 3 su 5 con la regola 5/25 e per ogni euro speso ne entrano 1,34. Alla FIRE manca il 60,4% del percorso, misurato su spese ÷ SWR.');
+  });
+
+  it('says there is nothing to compare without targets, never a score (D-RB6)', () => {
+    const text = plain(describeSummarySection({ allocationInBand: null, incomeToExpenseRatio: 0, fireProgress: 100 } as SummaryData));
+    expect(text).toContain('L’allocazione non ha target da confrontare');
+    expect(text).not.toMatch(/su 100/);
   });
 });
 
