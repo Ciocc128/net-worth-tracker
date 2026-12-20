@@ -104,6 +104,30 @@ puramente meccanici: l'euristica del 2% (§6.4 — un peso sotto 2 punti con lim
 a meno che azzerarlo renda impossibile coprire il 100%) e l'arrotondamento a 0,5 punti col metodo dei resti
 maggiori (§6.5). Determinismo garantito: stesso input → stesso output bit per bit, nessun ordinamento instabile.
 
+### Le classi entro metà banda (RB2, D-RB13, D-RB14 — 2026-12-20)
+
+In **Ideale** e **Con vendite mirate**, con la banda salvata (`classBand`, la passano `IdealCompositionDialog`,
+`OptimizerPanel` e `ObiettiviDialog` da `resolveRebalanceRule(...).band`), ogni classe con un target è un **vincolo**:
+`|mix_c − T_c| ≤ b_c/2`, sul mix con look-through. Come:
+
+- due righe a cerniera per classe sui bordi della metà banda (`band:<classe>:upper|lower`, `ObjectiveRow.band`), a
+  `λ = 10⁴`; si risolve, e finché una classe resta oltre il bordo di più di 0,005 pp si moltiplica per 10 il loro peso,
+  al più 4 volte (`escalateClassBand`, deterministica). Il solver è lo stesso: le cerniere usano le variabili slack dei
+  tetti di gruppo;
+- dentro la metà banda la riga di classe di prima resta come **spinta leggera** verso il target, a peso `bassa`
+  (D-RB14): leva, secondo livello e geografia vincono su di lei, e senza altri criteri il modello resta sul target.
+  `classPriority` resta nel documento, letto solo da **Raggiungibile** (una tappa: non applica il vincolo);
+- l'arrotondamento a mezzo punto può spingere una classe oltre il bordo: `repairClassBandRounding` sposta mezzi punti
+  fra strumenti finché serve (in Con vendite mirate solo se tiene tetto e «Non vendere»);
+- `OptimizerResult.classConstraint` = `{ satisfied, maxGapPp, binding, missingClasses, cause }` sui pesi arrotondati
+  (tolleranza 0,01 pp). Spazio vuoto: una classe senza candidati (`noCandidate`), i limiti per strumento (`limits`), il
+  tetto di tasse (`taxCap`); il vincolo non si allarga da solo. `describeClassConstraint` lo dice sotto il report, e
+  con il vincolo che tiene e ferma la leva: «Con le classi entro metà banda la leva arriva a 1,38× (criterio 1,45×)»;
+- il report (`ObjectiveBars`) mostra Classi con il chip «Vincolo» e «entro metà banda · scarto max N pp»; le righe di
+  classe e di bordo non sono mai conflitti; il dialogo dei criteri non chiede più la priorità delle classi.
+
+Senza `classBand` (o in Raggiungibile) il risultato è quello di prima, bit per bit.
+
 ### «Con vendite mirate» — il tetto di tasse
 
 Lo stesso `J(w)`, con un vincolo in più: `B · Σ c_i · max(0, cur_i − w_i) ≤ tetto` (`c_i` = tassa per euro
