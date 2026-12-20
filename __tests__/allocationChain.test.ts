@@ -98,6 +98,13 @@ describe('cell 2 · Portafoglio modello (criterion 2)', () => {
     expect(buildModelCell({ model: { ...model, origin: 'optimizer' }, failed: false }).detail).toBe('calcolato il 23/11');
   });
 
+  it('RB2 (D-RB4): says whether the model is coherent with the targets, «da rivedere» in the warning tone', () => {
+    const model = { weights: [{ assetId: 'a', targetPercentage: 100 }], origin: 'manual' as const, updatedAt: new Date('2026-11-23T10:00:00Z') };
+    expect(buildModelCell({ model, failed: false, coherence: 'coherent' })).toMatchObject({ detail: 'scritto a mano il 23/11 · coerente', tone: 'default' });
+    expect(buildModelCell({ model, failed: false, coherence: 'warning' })).toMatchObject({ detail: 'scritto a mano il 23/11 · da rivedere', tone: 'warning' });
+    expect(buildModelCell({ model, failed: false, coherence: 'problem' }).detail).toBe('scritto a mano il 23/11 · da rivedere');
+  });
+
   it('says «da creare» without a model and «non letto» when the read failed', () => {
     expect(buildModelCell({ model: null, failed: false }).figure).toBe('da creare');
     expect(buildModelCell({ model: null, failed: true }).figure).toBe('non letto');

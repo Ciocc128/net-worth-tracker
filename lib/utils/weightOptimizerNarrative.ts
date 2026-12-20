@@ -10,7 +10,9 @@
  */
 import { isLoanAsset, type Asset, type AssetClass } from '@/types/assets';
 import type { GeoArea } from '@/lib/constants/geoAreas';
-import type { ConflictReport, ObjectiveReport, OptimizerMode, OptimizerSaleReport, OptimizerWarning, SecondLevelGap } from './weightOptimizer';
+import type { Narrative } from './narrative';
+import type { ClassConstraintReport, ConflictReport, ObjectiveReport, OptimizerMode, OptimizerSaleReport, OptimizerWarning, SecondLevelGap } from './weightOptimizer';
+import type { ModelCoherence } from './modelPortfolio';
 import { ASSET_CLASS_LABELS, resolveAllocationRoleWithin } from './allocationUtils';
 import { GEO_AREA_LABELS } from '@/lib/constants/geoAreas';
 import { cachedFormatCurrencyEUR, formatCurrency, formatNumberIt, formatPercentageIt } from './formatters';
@@ -455,3 +457,116 @@ export const MODEL_EDIT_SUM_LABEL = 'Somma';
 
 /** The conflict sentence the Criteri del modello tile shows under the bars (first conflict of the saved snapshot). */
 export const OBJECTIVES_TILE_CALCULATED_ON = 'Calcolati sull’ultimo portafoglio modello salvato.';
+
+// ─── RB2: the classes as a constraint (D-RB13) and the model as the final weights (D-RB2–D-RB4) ──────
+
+/** The chip of the Classi row when the classes are held within half the band. */
+export const CLASS_CONSTRAINT_CHIP = 'Vincolo';
+
+/** «entro metà banda · scarto max 1,2 pp» — the Classi row of the report as a constraint. */
+export function describeClassConstraintRow(maxGapPp: number): string {
+  return `entro metà banda · scarto max ${formatNumberIt(maxGapPp, 1)} pp`;
+}
+
+/** A leverage gap under this many hundredths of × is not worth a sentence. */
+const LEVERAGE_SENTENCE_MIN_PP = 0.5;
+
+/**
+ * The one sentence under the report on the classes-within-half-band constraint (D-RB13, criterion 17b),
+ * or null when there is nothing to say: the space is empty (and why), or the constraint holds and is what
+ * stopped the leverage.
+ */
+export function describeClassConstraint(constraint: ClassConstraintReport | undefined, objectives: ObjectiveReport[]): string | null {
+  if (!constraint) return null;
+  if (!constraint.satisfied) {
+    if (constraint.cause === 'noCandidate') {
+      const names = constraint.missingClasses.map((assetClass) => ASSET_CLASS_LABELS[assetClass] ?? assetClass).join(', ');
+      return `${names}: nessuno strumento candidato. Le classi non stanno tutte entro metà banda.`;
+    }
+    const why = constraint.cause === 'taxCap' ? 'Con il tetto di imposte' : 'Con i limiti per strumento';
+    return `${why} le classi non stanno tutte entro metà banda: scarto max ${formatNumberIt(constraint.maxGapPp, 1)} pp.`;
+  }
+  const leverage = objectives.find((objective) => objective.kind === 'leverage');
+  if (constraint.binding && leverage && Math.abs(leverage.gapPp) >= LEVERAGE_SENTENCE_MIN_PP) {
+    return `Con le classi entro metà banda la leva arriva a ${formatObjectiveAchieved(leverage)} (criterio ${formatObjectiveTarget(leverage)}).`;
+  }
+  return null;
+}
+
+/**
+ * D-RB3 — a model calculated «Raggiungibile» is a stage, not the final weights: «Tappa: proposto
+ * dall'ottimizzatore il 19/12/2026 in modo «Raggiungibile», senza vendere. Per avere i pesi finali
+ * ricalcolalo in Ideale.» (the sketch). Leads the tile's reading in place of `describeModelOrigin`.
+ */
+export function describeModelStage(origin: 'manual' | 'optimizer', snapshot: { computedAt: Date }): Narrative {
+  const changed = origin === 'manual' ? ', poi cambiato a mano' : '';
+  return [{ text: `Tappa: proposto dall'ottimizzatore il ${formatModelDay(snapshot.computedAt)} in modo «Raggiungibile», senza vendere${changed}. Per avere i pesi finali ricalcolalo in Ideale. ` }];
+}
+
+/** «Il modello rispetto ai target: coerente» / «… da rivedere» (D-RB4). */
+export function describeModelCoherenceTitle(coherence: ModelCoherence): string {
+  return `Il modello rispetto ai target: ${describeModelCoherenceShort(coherence)}`;
+}
+
+/** The chain's cell of the model (D-RB4): «coerente» · «da rivedere». */
+export function describeModelCoherenceShort(coherence: ModelCoherence): string {
+  return coherence.state === 'coherent' ? 'coerente' : 'da rivedere';
+}
+
+function classLabel(assetClass: string): string {
+  return ASSET_CLASS_LABELS[assetClass] ?? assetClass;
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+}
+
+/** «68%», «68,5%»: one decimal only when there is one. */
+function shortPct(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return formatPercentageIt(rounded, Number.isInteger(rounded) ? 0 : 1);
+}
+
+function shortNumber(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return formatNumberIt(rounded, Number.isInteger(rounded) ? 0 : 1);
+}
+
+/**
+ * The coherence box's body (D-RB4, the sketch): «Con il look-through il modello pesa Azioni 68% (target
+ * 70), Obbligazioni 24% (20), …» then what it means — every class within half the band, the classes
+ * beyond half the band («la regola venderebbe ciò che i versamenti comprano»), the classes outside it.
+ */
+export function describeModelCoherence(coherence: ModelCoherence): Narrative {
+  if (coherence.rows.length === 0) return [{ text: 'Nessuna classe ha un target: niente da confrontare.' }];
+  const narrative: Narrative = [{ text: 'Con il look-through il modello pesa ' }];
+  coherence.rows.forEach((row, i) => {
+    narrative.push({ text: `${i === 0 ? '' : ', '}${classLabel(row.assetClass)} ` });
+    narrative.push({ text: shortPct(row.modelPct), mono: true });
+    narrative.push({ text: i === 0 ? ` (target ${shortNumber(row.targetPct)})` : ` (${shortNumber(row.targetPct)})` });
+  });
+  narrative.push({ text: '. ' });
+  if (coherence.state === 'coherent') {
+    narrative.push({ text: 'Ogni classe è entro metà banda.' });
+    return narrative;
+  }
+  const warnings = coherence.rows.filter((row) => row.state === 'warning').map((row) => classLabel(row.assetClass));
+  const problems = coherence.rows.filter((row) => row.state === 'problem').map((row) => classLabel(row.assetClass));
+  if (warnings.length > 0) {
+    narrative.push({
+      text: `${joinNames(warnings)} ${warnings.length === 1 ? 'è' : 'sono'} oltre metà banda: la regola venderebbe ciò che i versamenti comprano.${problems.length > 0 ? ' ' : ''}`,
+    });
+  }
+  if (problems.length > 0) {
+    narrative.push({
+      text: `${joinNames(problems)} ${problems.length === 1 ? 'è' : 'sono'} fuori banda: i versamenti ${problems.length === 1 ? 'la terrebbero' : 'le terrebbero'} fuori.`,
+    });
+  }
+  return narrative;
+}
+
+/** D-RB10 — Per classe's line under a class: «fuori dal modello: EIMI, ALLW · 2.000 €». */
+export function describeOutsideModelLine(labels: string[], valueEur: number): string {
+  return `fuori dal modello: ${labels.join(', ')} · ${cachedFormatCurrencyEUR(valueEur, true)}`;
+}

@@ -13,6 +13,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { Asset, AssetAllocationTarget, AssetClass, IdealAllocationSettings } from '@/types/assets';
 import type { AccumulationPlanDraft, OptimizerSnapshot } from '@/types/accumulationPlan';
+import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import {
   findSecondLevelGaps,
   hasSpecificAssetTargets,
@@ -62,6 +63,8 @@ interface OptimizerPanelProps {
   targetLeverageRatio: number;
   idealAllocation: IdealAllocationSettings | null;
   liquidityL: number;
+  /** The saved band: in Ideale the classes stay within half of it (D-RB13). */
+  band: RebalanceBand;
   onApply: (weightsByPositionKey: Record<string, number>, snapshot: OptimizerSnapshot) => void;
 }
 
@@ -73,6 +76,7 @@ export function OptimizerPanel({
   targetLeverageRatio,
   idealAllocation,
   liquidityL,
+  band,
   onApply,
 }: OptimizerPanelProps) {
   const [mode, setMode] = useState<OptimizerMode>('reachable');
@@ -115,8 +119,10 @@ export function OptimizerPanel({
       referenceAreas,
       referenceEstimatedShare,
       targetLeverageRatio,
+      classBand: band,
     });
   }, [
+    band,
     idealAllocation,
     profilesQuery.data,
     draft.positions,

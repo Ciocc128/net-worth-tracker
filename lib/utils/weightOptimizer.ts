@@ -1755,6 +1755,8 @@ export function runOptimizer(input: {
   fixBounds?: (candidate: OptimizerCandidate) => Partial<Pick<OptimizerCandidate, 'lowerPct' | 'upperPct'>>;
   /** Only with mode `'targeted'` (targeted ATE §5.1). */
   sale?: OptimizerSaleInput;
+  /** D-RB13 — the saved band: the classes within half of it in Ideale and «Con vendite mirate». */
+  classBand?: RebalanceBand;
 }): OptimizerResult {
   const { candidates } = buildOptimizerCandidates({
     positions: input.positions,
@@ -1778,6 +1780,7 @@ export function runOptimizer(input: {
     mode: input.mode,
     targetLeverageRatio: input.targetLeverageRatio,
     ...(input.sale ? { sale: input.sale } : {}),
+    ...(input.classBand ? { classBand: input.classBand } : {}),
   });
 }
 

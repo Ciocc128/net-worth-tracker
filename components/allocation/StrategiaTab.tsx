@@ -522,6 +522,7 @@ export function StrategiaTab({
           allAssets={allAssets}
           targets={targets}
           targetLeverageRatio={targetLeverageRatio}
+          band={band}
           saved={objectivesSaved}
           model={model}
           plan={liveCriteriaPlan}

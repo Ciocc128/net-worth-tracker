@@ -384,7 +384,7 @@ export function comparePlanToModel(positions: PlanPositionLike[], model: Pick<{ 
  * exists counts nowhere.
  */
 export function modelClassMix(
-  weights: Pick<ModelPortfolioWeight, 'assetId' | 'targetPercentage'>[],
+  weights: ModelPortfolioWeight[],
   assetsById: Map<string, Pick<Asset, 'assetClass' | 'composition' | 'leverageRatio'>>,
 ): Record<string, number> {
   const mix: Record<string, number> = {};
@@ -479,4 +479,25 @@ export function assetsOutsideModel(weights: ModelPortfolioWeight[], allAssets: A
   return allAssets.filter(
     (asset) => !inModel.has(asset.id) && asset.type !== 'cash' && resolveAllocationRole(asset) === 'tradable' && valueOf(asset) > 0,
   );
+}
+
+/**
+ * D-RB10 — the instruments outside the model, per class they expose (look-through: a composite reads
+ * under each of its classes), for Per classe's line under the class. The value is the whole instrument's.
+ */
+export function outsideModelByClass(
+  weights: ModelPortfolioWeight[],
+  allAssets: Asset[],
+  valueOf: (asset: Asset) => number,
+): Record<string, { assetIds: string[]; valueEur: number }> {
+  const byClass: Record<string, { assetIds: string[]; valueEur: number }> = {};
+  for (const asset of assetsOutsideModel(weights, allAssets, valueOf)) {
+    for (const [assetClass, perEuro] of Object.entries(exposurePerEuro(asset))) {
+      if (!perEuro) continue;
+      const entry = (byClass[assetClass] ??= { assetIds: [], valueEur: 0 });
+      entry.assetIds.push(asset.id);
+      entry.valueEur += valueOf(asset);
+    }
+  }
+  return byClass;
 }

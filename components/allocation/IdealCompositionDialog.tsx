@@ -20,7 +20,7 @@ import { useMemo, useState, type MouseEvent } from 'react';
 import Link from 'next/link';
 import type { Asset, AssetAllocationTarget, AssetClass, IdealAllocationSettings } from '@/types/assets';
 import type { PlanPosition, PlanDisposal, OptimizerSnapshot } from '@/types/accumulationPlan';
-import { resolveAllocationRole } from '@/lib/utils/allocationUtils';
+import { resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import {
   buildStandaloneCandidates,
   findSecondLevelGaps,
@@ -120,6 +120,8 @@ interface IdealCompositionDialogProps {
   targets: AssetAllocationTarget;
   targetLeverageRatio: number;
   idealAllocation: IdealAllocationSettings;
+  /** The saved band: in Ideale and «Con vendite mirate» the classes stay within half of it (D-RB13). */
+  band: RebalanceBand;
   /** The saved model portfolio: its instruments, even at 0 shares, are candidates (RO1, PO10). */
   model: ModelPortfolio | null;
   /** "Crea un PAC con questi pesi": hands the caller a fresh draft's seed — the caller opens
@@ -135,6 +137,7 @@ export function IdealCompositionDialog({
   targets,
   targetLeverageRatio,
   idealAllocation,
+  band,
   model,
   onCreatePac,
 }: IdealCompositionDialogProps) {
@@ -201,8 +204,10 @@ export function IdealCompositionDialog({
       targetLeverageRatio,
       fixBounds: standalone.fixBounds,
       sale,
+      classBand: band,
     });
   }, [
+    band,
     profilesQuery.data,
     standalone,
     assetsById,

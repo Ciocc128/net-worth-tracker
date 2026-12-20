@@ -12,6 +12,7 @@
 import type { AssetAllocationTarget } from '@/types/assets';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
+import type { ModelCoherenceState } from '@/lib/utils/modelPortfolio';
 import type { TargetSource } from '@/lib/utils/targetsDraft';
 import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
 import { addMonths } from '@/lib/utils/accumulationPlanUtils';
@@ -75,6 +76,8 @@ export interface ChainTargetsInput {
 export interface ChainModelInput {
   model: Pick<ModelPortfolio, 'weights' | 'origin' | 'updatedAt'> | null;
   failed: boolean;
+  /** RB2 (D-RB4): `assessModelCoherence(...).state` against the saved targets and band; absent = not said. */
+  coherence?: ModelCoherenceState | null;
 }
 
 export interface ChainPlanInput {
@@ -165,7 +168,15 @@ export function buildModelCell(input: ChainModelInput): CellBody {
   const rows = input.model.weights.filter((weight) => weight.targetPercentage > 0).length;
   const figure = rows === 1 ? '1 strumento' : `${rows} strumenti`;
   const verb = input.model.origin === 'manual' ? 'scritto a mano' : 'calcolato';
-  return { title, figure, compactFigure: `${rows} strum.`, detail: `${verb} il ${dayMonth(input.model.updatedAt)}`, tone: 'default' };
+  // RB2 (D-RB4): is the model a translation of the targets? «coerente» · «da rivedere» (in the warning tone).
+  const coherence = input.coherence ? ` · ${input.coherence === 'coherent' ? 'coerente' : 'da rivedere'}` : '';
+  return {
+    title,
+    figure,
+    compactFigure: `${rows} strum.`,
+    detail: `${verb} il ${dayMonth(input.model.updatedAt)}${coherence}`,
+    tone: input.coherence && input.coherence !== 'coherent' ? 'warning' : 'default',
+  };
 }
 
 export function buildPlanCell(input: ChainPlanInput): CellBody {

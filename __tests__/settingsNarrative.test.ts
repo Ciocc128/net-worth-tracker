@@ -412,7 +412,7 @@ describe('describeIdealAllocation', () => {
           geography: null,
         })
       )
-    ).toBe('Il portafoglio modello e il PAC possono proporre i pesi da 1 criterio: classi (essenziale).');
+    ).toBe('Il portafoglio modello e il PAC possono proporre i pesi da 1 criterio: classi (entro metà banda).');
   });
 
   it('lists all four objectives with their priorities', () => {
@@ -428,7 +428,7 @@ describe('describeIdealAllocation', () => {
         })
       )
     ).toBe(
-      'Il portafoglio modello e il PAC possono proporre i pesi da 4 criteri: classi (essenziale), leva 1,23× (alta), secondo livello di Azioni (Equity) (alta), geografia come FTSE All-World (media).'
+      'Il portafoglio modello e il PAC possono proporre i pesi da 4 criteri: classi (entro metà banda), leva 1,23× (alta), secondo livello di Azioni (Equity) (alta), geografia come FTSE All-World (media).'
     );
   });
 });
@@ -479,7 +479,7 @@ describe('describeIdealComposition', () => {
         })
       )
     ).toBe(
-      'Il portafoglio che rispetta meglio i tuoi 4 criteri, strumento per strumento: classi (essenziale), leva 1,3× (alta), secondo livello di Azioni (alta), geografia come FTSE All-World (media).'
+      'Il portafoglio che rispetta meglio i tuoi 4 criteri, strumento per strumento: classi (entro metà banda), leva 1,3× (alta), secondo livello di Azioni (alta), geografia come FTSE All-World (media).'
     );
   });
 
@@ -495,7 +495,7 @@ describe('describeIdealComposition', () => {
           geography: null,
         })
       )
-    ).toBe('Il portafoglio che rispetta meglio il tuo criterio, strumento per strumento: classi (bassa).');
+    ).toBe('Il portafoglio che rispetta meglio il tuo criterio, strumento per strumento: classi (entro metà banda).');
   });
 });
 

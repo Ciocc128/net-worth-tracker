@@ -62,6 +62,8 @@ interface AllocationBreakdownProps {
   classStates?: Record<string, ClassRowState>;
   /** The saved method is «Riporta al target»: a class below the band asks to buy, so it wears the hue. */
   belowActs?: boolean;
+  /** D-RB10 — per class, the line on the instruments outside the model (`describeOutsideModelLine`). */
+  outsideModelByClass?: Record<string, string>;
   className?: string;
 }
 
@@ -113,7 +115,7 @@ const toggleKey = (set: Set<string>, key: string): Set<string> => {
   return next;
 };
 
-export function AllocationBreakdown({ allocation, targets, excludedByClass, classStates, belowActs = false, className }: AllocationBreakdownProps) {
+export function AllocationBreakdown({ allocation, targets, excludedByClass, classStates, belowActs = false, outsideModelByClass, className }: AllocationBreakdownProps) {
   const actionColors = useActionColors();
   // The hue of a state that asks for an action: above = VENDI's, below = COMPRA's (only with «Riporta al target»).
   const stateColor = (state: ClassBandState, acting: boolean): string | null =>
@@ -187,6 +189,7 @@ export function AllocationBreakdown({ allocation, targets, excludedByClass, clas
                   ? { state: classState.state, color: stateColor(classState.state, classState.acting || classState.state === 'above'), cure: classState.cure || undefined, bandPp: classState.bandPp }
                   : undefined
               }
+              outsideModel={outsideModelByClass?.[assetClass]}
               rovingProps={rovingIndex === undefined ? undefined : roving.itemProps(rovingIndex)}
             />
 

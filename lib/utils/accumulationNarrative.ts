@@ -693,9 +693,14 @@ export const ACCUMULO_ACTION_CLOSE_EDITOR = 'Chiudi';
 export function describeModelWriteAfterPlan(reason: string): string {
   return `Il piano è salvato, ma il portafoglio modello non si è aggiornato: ${reason}`;
 }
-/** AL15: the plan and the model no longer say the same (the row in Questo mese). */
-export function describePlanModelDivergence(count: number): string {
-  return `Il piano differisce dal portafoglio modello su ${count} strument${count === 1 ? 'o' : 'i'}.`;
+/**
+ * AL15: the plan and the model no longer say the same (the row in Questo mese). With a model that is the
+ * final weights (RB2, § 5.9) the plan is the stage towards them: «Il piano è una tappa: differisce dai pesi
+ * finali su N strumenti.»; with a «Raggiungibile» model (itself a stage) the sentence of before.
+ */
+export function describePlanModelDivergence(count: number, modelIsFinal = false): string {
+  const instruments = `${count} strument${count === 1 ? 'o' : 'i'}`;
+  return modelIsFinal ? `Il piano è una tappa: differisce dai pesi finali su ${instruments}.` : `Il piano differisce dal portafoglio modello su ${instruments}.`;
 }
 export const ACCUMULO_ACTION_REVIEW_FROM_MODEL = 'Rivedi dal modello';
 export const ACCUMULO_STEP3_SECTION_EXPOSURE = 'Esposizione implicita';

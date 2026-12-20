@@ -154,3 +154,37 @@ describe('assetsOutsideModel (D-RB10)', () => {
     expect(outside.map((a) => a.id)).toEqual(['extra']);
   });
 });
+
+describe('RB2 words', () => {
+  it('the coherence box of model A (the sketch)', async () => {
+    const { describeModelCoherence, describeModelCoherenceTitle } = await import('@/lib/utils/weightOptimizerNarrative');
+    const coherence = assessModelCoherence(modelClassMix(MODEL_A, BY_ID), TARGETS_PCT, { type: 'rule525' });
+    expect(describeModelCoherenceTitle(coherence)).toBe('Il modello rispetto ai target: da rivedere');
+    expect(describeModelCoherence(coherence).map((segment) => segment.text).join('').replace(/[\u00a0\u202f]/g, ' ')).toBe(
+      'Con il look-through il modello pesa Azioni 68% (target 70), Obbligazioni 24% (20), Trend Following 18% (20), Carry 8% (10), Materie Prime 8% (10). ' +
+        'Obbligazioni, Carry e Materie Prime sono oltre metà banda: la regola venderebbe ciò che i versamenti comprano.',
+    );
+  });
+
+  it('a stage reads «Tappa» with the way to the final weights', async () => {
+    const { describeModelStage } = await import('@/lib/utils/weightOptimizerNarrative');
+    expect(describeModelStage('optimizer', { computedAt: new Date(2026, 11, 19) })[0].text).toBe(
+      "Tappa: proposto dall'ottimizzatore il 19/12/2026 in modo «Raggiungibile», senza vendere. Per avere i pesi finali ricalcolalo in Ideale. ",
+    );
+  });
+
+  it('the optimizer says the leverage the constraint stopped (17b) and an empty space with its cause', async () => {
+    const { describeClassConstraint } = await import('@/lib/utils/weightOptimizerNarrative');
+    const leverage = { id: 'leverage', kind: 'leverage' as const, label: 'Leva', priority: 'high' as const, targetValue: 1.45, achievedValue: 1.38, gapPp: -7 };
+    expect(describeClassConstraint({ satisfied: true, binding: true, maxGapPp: 2.5, missingClasses: [] }, [leverage])?.replace(/[\u00a0\u202f]/g, ' ')).toBe(
+      'Con le classi entro metà banda la leva arriva a 1,38× (criterio 1,45×).',
+    );
+    expect(describeClassConstraint({ satisfied: true, binding: false, maxGapPp: 1, missingClasses: [] }, [leverage])).toBeNull();
+    expect(describeClassConstraint({ satisfied: false, binding: false, maxGapPp: 10, missingClasses: ['carry'], cause: 'noCandidate' }, [])).toBe(
+      'Carry: nessuno strumento candidato. Le classi non stanno tutte entro metà banda.',
+    );
+    expect(describeClassConstraint({ satisfied: false, binding: true, maxGapPp: 10, missingClasses: [], cause: 'limits' }, [])).toBe(
+      'Con i limiti per strumento le classi non stanno tutte entro metà banda: scarto max 10,0 pp.',
+    );
+  });
+});

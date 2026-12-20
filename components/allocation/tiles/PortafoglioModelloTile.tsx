@@ -24,11 +24,27 @@ import type { ModelPortfolio } from '@/types/modelPortfolio';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import { calculateAssetValue, getAssetById } from '@/lib/services/assetService';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
-import { addModelCandidate, describeModelExclusions, describeModelVsToday, groupMembers, MODEL_NO_TRADABLE_INSTRUMENTS, planPositionsToModelWeights } from '@/lib/utils/modelPortfolio';
+import {
+  addModelCandidate,
+  assessModelCoherence,
+  classTargetPercentages,
+  describeModelExclusions,
+  describeModelVsToday,
+  groupMembers,
+  MODEL_NO_TRADABLE_INSTRUMENTS,
+  modelClassMix,
+  modelRole,
+  planPositionsToModelWeights,
+} from '@/lib/utils/modelPortfolio';
+import { resolveAllocationRole } from '@/lib/utils/allocationUtils';
+import { NarrativeText } from '@/components/ui/narrative-text';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
 import {
+  describeModelCoherence,
+  describeModelCoherenceTitle,
   describeModelOrigin,
+  describeModelStage,
   describeModelDebtNote,
   describeModelSalesHint,
   describeModelTileAside,
@@ -122,6 +138,18 @@ export function PortafoglioModelloTile({
   const debtNote = useMemo(() => describeModelDebtNote(allAssets, calculateAssetValue), [allAssets]);
   const toBuyEur = comparison ? comparison.rows.reduce((sum, row) => sum + Math.max(0, row.diffEur), 0) : 0;
 
+  // RB2 (D-RB4): the model's mix per class with look-through against the saved targets and the saved band.
+  const coherence = useMemo(() => {
+    if (!model || !targets) return null;
+    const marketBase = allAssets.reduce((sum, asset) => {
+      const role = resolveAllocationRole(asset);
+      if (role !== 'tradable' && role !== 'frozen') return sum;
+      return sum + Math.max(0, calculateAssetValue(asset));
+    }, 0);
+    return assessModelCoherence(modelClassMix(model.weights, assetsById), classTargetPercentages(targets, marketBase), band);
+  }, [model, targets, allAssets, assetsById, band]);
+  const isStage = !!model && modelRole(model) === 'stage';
+
   const objectivesOn = !!idealAllocation?.enabled;
   // Mini-bars share ONE scale across the rows, so a long bar is a big weight on every row.
   const barScale = comparison ? Math.max(1, ...comparison.rows.flatMap((row) => [row.todayPct, row.modelPct])) * 1.12 : 1;
@@ -134,7 +162,11 @@ export function PortafoglioModelloTile({
     : !model || !comparison
       ? [{ text: MODEL_TILE_EMPTY_READING }]
       : [
-          { text: `${instrumentCount} strument${instrumentCount === 1 ? 'o' : 'i'}. ${describeModelOrigin(model.origin, model.updatedAt, model.optimizerSnapshot)} ` },
+          { text: `${instrumentCount} strument${instrumentCount === 1 ? 'o' : 'i'}. ` },
+          // D-RB3: a «Raggiungibile» model is a stage and says how to get the final weights.
+          ...(isStage && model.optimizerSnapshot
+            ? describeModelStage(model.origin, model.optimizerSnapshot)
+            : ([{ text: `${describeModelOrigin(model.origin, model.updatedAt, model.optimizerSnapshot)} ` }] as Narrative)),
           ...(toBuyEur >= 1
             ? ([{ text: 'Per portare il portafoglio sul modello servono ' }, { text: cachedFormatCurrencyEUR(toBuyEur, true), mono: true }, { text: ' di acquisti.' }] as Narrative)
             : ([{ text: 'Il portafoglio è già sul modello.' }] as Narrative)),
@@ -192,6 +224,13 @@ export function PortafoglioModelloTile({
         collapse={collapse}
         reading={reading}
       >
+        {coherence && coherence.rows.length > 0 && (
+          <div className="mt-3 rounded-2xl border border-border bg-muted/30 px-4 py-3" data-testid="model-coherence" data-state={coherence.state}>
+            <p className="text-[13px] font-medium text-foreground">{describeModelCoherenceTitle(coherence)}</p>
+            <NarrativeText segments={describeModelCoherence(coherence)} className="mt-0.5 text-[13px] text-muted-foreground" figureClassName="font-normal text-foreground" />
+          </div>
+        )}
+
         {comparison && comparison.rows.length > 0 && (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -301,6 +340,7 @@ export function PortafoglioModelloTile({
           targets={targets}
           targetLeverageRatio={targetLeverageRatio}
           idealAllocation={idealAllocation}
+          band={band}
           model={model}
           onCreatePac={(seed) => {
             setPacSeed(seed);
