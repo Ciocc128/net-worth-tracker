@@ -26,7 +26,7 @@ import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
 import { monthLabelLong } from '@/lib/utils/accumulationNarrative';
 import { reviewMonthName, type ReviewStatus } from '@/lib/utils/reviewCalendar';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
-import { bandForTarget, resolveMinSaleEur, type OrphanedTarget, type RebalanceBand, type RebalanceMove, type RebalanceRule } from '@/lib/utils/allocationUtils';
+import { bandForTarget, resolveMinSaleEur, resolveReviewEvery, type OrphanedTarget, type RebalanceBand, type RebalanceMove, type RebalanceRule, type ReviewEvery } from '@/lib/utils/allocationUtils';
 import type { InstrumentTrade } from '@/lib/utils/leverageAwareAllocationUtils';
 import type { TargetProblem } from '@/lib/utils/allocationTargetValidation';
 import type { TargetsEffect, TargetsEffectModelGap, TargetsEffectRow } from '@/lib/utils/targetsEffect';
@@ -170,6 +170,12 @@ export interface AllocazioneReviewInput {
   status: ReviewStatus;
   /** The orders of the review in brief (`describeReviewOrdersBrief`), for the due headline; `null` = none computed. */
   ordersBrief?: string | null;
+  /**
+   * RC3: while due, what the review does and where it is («La revisione vende 42 quote di ORO (2.100 €) e investe il
+   * ricavato con i 3.000 € del Conto broker. Apri la revisione negli Ordini.», `describeDueReviewSentence`), after the
+   * lead class's sentence so the phone's first screen carries it.
+   */
+  dueSentence?: Narrative | null;
 }
 
 export interface PacVerdictInput {
@@ -412,7 +418,8 @@ export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVer
   // The first sentence is the lead class — what a phone shows under the title; the other classes,
   // the leverage and the next money follow as sentences of their own («Il perché · le azioni, la leva»).
   const ordered = lead ? [lead, ...out.filter((row) => row !== lead)] : [];
-  const leadSentence: Narrative = lead ? classStateSentence(lead, input.rule) : allInBandLead(input.bandRows);
+  const dueSentence: Narrative = due?.dueSentence?.length ? [prose(' '), ...due.dueSentence] : [];
+  const leadSentence: Narrative = [...(lead ? classStateSentence(lead, input.rule) : allInBandLead(input.bandRows)), ...dueSentence];
   const others: Narrative = ordered.slice(1).flatMap((row) => [prose(' '), ...classStateSentence(row, input.rule)]);
 
   const leverage = leverageClause(input.leverage);
@@ -445,7 +452,7 @@ function asSentence(clause: Narrative): Narrative {
 /** What each closed row says beside its eyebrow — words, never a figure (The Closed-Row Rule). */
 export const ALLOCAZIONE_CLOSED_ASIDES = {
   [ALLOCAZIONE_SECTION_IDS.perClasse]: 'corrente, target e gap',
-  [ALLOCAZIONE_SECTION_IDS.piano]: 'Ribilancia, Versa o Preleva',
+  [ALLOCAZIONE_SECTION_IDS.piano]: 'Revisione, Versa o Preleva',
   [ALLOCAZIONE_SECTION_IDS.esposizione]: 'titoli, settori, emittenti',
   [ALLOCAZIONE_SECTION_IDS.previdenza]: 'il fondo nel mix',
 } as const;
@@ -532,6 +539,8 @@ function bandStatesClause(above: string[], below: string[]): Narrative {
  * `isDefault` (nothing saved yet) adds «(predefinita)»: the default is named as a default, never
  * printed like a choice the reader made.
  */
+const REVIEW_EVERY_ADVERB: Record<ReviewEvery, string> = { month: 'ogni mese', quarter: 'ogni trimestre', semester: 'ogni semestre', year: 'ogni anno' };
+
 export function describeRebalanceRule(rule: RebalanceRule, isDefault = false): Narrative {
   const mark = isDefault ? ' (predefinita)' : '';
   const how: Narrative =
@@ -544,10 +553,12 @@ export function describeRebalanceRule(rule: RebalanceRule, isDefault = false): N
             amount(resolveMinSaleEur(rule)),
             prose('; le classi sotto la banda le correggono i versamenti.'),
           ];
+  // RC3 (D-RC14): the cadence closes the rule, «Rivedi ogni trimestre.»
+  const every: Narrative = [prose(` Rivedi ${REVIEW_EVERY_ADVERB[resolveReviewEvery(rule)]}.`)];
   if (rule.band.type === 'rule525') {
-    return [figure('5/25'), prose(`${mark}: una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto.`), ...how];
+    return [figure('5/25'), prose(`${mark}: una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto.`), ...how, ...every];
   }
-  return [figure(describeBand(rule.band)), prose(`${mark}: una classe è fuori quando si sposta di più di `), points(rule.band.pp), prose(', qualunque sia il suo target.'), ...how];
+  return [figure(describeBand(rule.band)), prose(`${mark}: una classe è fuori quando si sposta di più di `), points(rule.band.pp), prose(', qualunque sia il suo target.'), ...how, ...every];
 }
 
 /** «72,5», «65» — a percentage of the rule's example, without the sign. */
@@ -1321,6 +1332,8 @@ export interface AllocazioneClosedAnswersInput {
   gaps: ClassGap[];
   planView: PlanView | null;
   pension: PensionInput | null;
+  /** RC3: the orders of the review the Piano shows (proposed or saved); `undefined` = the old Ribilancia reading. */
+  reviewOrderCount?: number;
 }
 
 /**
@@ -1351,6 +1364,12 @@ function pianoAnswer(view: PlanView | null): Narrative | null {
   return [prose(operations === 1 ? 'una sola operazione' : `${numberWord(operations)} operazioni`)];
 }
 
+/** «nessun ordine» · «un ordine» · «tre ordini» — the review's row in the landscape index (RC3). */
+function reviewAnswer(count: number): Narrative {
+  if (count === 0) return [prose('nessun ordine')];
+  return [prose(count === 1 ? 'un ordine' : `${numberWord(count)} ordini`)];
+}
+
 /**
  * «Azioni 100%» — the funds' own mix, its largest slice, to the unit like the reading. Not the
  * funds' value (Bilanciamento's footer prints it) nor the whole net worth's mix (its legend).
@@ -1371,7 +1390,7 @@ function previdenzaAnswer(pension: PensionInput | null): Narrative | null {
 export function describeAllocazioneClosedAnswers(input: AllocazioneClosedAnswersInput): RowAnswerMap {
   return {
     [ALLOCAZIONE_SECTION_IDS.perClasse]: perClasseAnswer(input.gaps),
-    [ALLOCAZIONE_SECTION_IDS.piano]: pianoAnswer(input.planView),
+    [ALLOCAZIONE_SECTION_IDS.piano]: input.reviewOrderCount !== undefined ? reviewAnswer(input.reviewOrderCount) : pianoAnswer(input.planView),
     [ALLOCAZIONE_SECTION_IDS.esposizione]: null,
     [ALLOCAZIONE_SECTION_IDS.previdenza]: previdenzaAnswer(input.pension),
   };

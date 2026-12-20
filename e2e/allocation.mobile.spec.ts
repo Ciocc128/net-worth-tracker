@@ -244,7 +244,7 @@ test.describe('Allocazione, composta per un telefono', () => {
     await stripOf(page).getByRole('button', { name: /^Fuori posizione/ }).click();
     await expect(trigger(page, 'alloc-piano')).toHaveAttribute('aria-expanded', 'true');
     await expect(trigger(page, 'alloc-piano')).toBeFocused();
-    await expect(page.getByRole('region', { name: 'Ordini' })).toContainText(/Ribilancia|Versa|Preleva|in linea/);
+    await expect(page.getByRole('region', { name: 'Ordini' })).toContainText(/Revisione|Versa|Preleva|in linea/);
   });
 
   test('a riga chiusa nessuna richiesta parte verso i profili; aprirla la fa partire', async ({ page }) => {

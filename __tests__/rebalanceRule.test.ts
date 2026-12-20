@@ -163,7 +163,7 @@ describe('the rule in the targets draft (D-AR8)', () => {
 describe('the words', () => {
   it('reads 5/25 as a default', () => {
     expect(narrativeToText(describeRebalanceRule(DEFAULT_REBALANCE_RULE, true))).toBe(
-      '5/25 (predefinita): una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto. Riporti al target: compri e vendi finché la classe torna al suo target.',
+      '5/25 (predefinita): una classe è fuori quando si sposta di 5 punti o di un quarto del suo target, il limite più stretto. Riporti al target: compri e vendi finché la classe torna al suo target. Rivedi ogni trimestre.',
     );
   });
 

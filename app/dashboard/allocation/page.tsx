@@ -66,6 +66,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Compass, Scale, TrendingUp } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { queryKeys } from '@/lib/query/queryKeys';
@@ -117,6 +118,7 @@ import {
   DEFAULT_REBALANCE_RULE,
   rebalanceBandsEqual,
   resolveRebalanceRule,
+  resolveReviewEvery,
   type AllocatableHolding,
   type RebalanceBand,
 } from '@/lib/utils/allocationUtils';
@@ -185,8 +187,42 @@ import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 import { BilanciamentoTile, isBilanciamentoLiftedBlock } from '@/components/allocation/tiles/BilanciamentoTile';
 import { PianoTile } from '@/components/allocation/tiles/PianoTile';
 import { TaxLossesDialog } from '@/components/allocation/TaxLossesDialog';
-import { describeTaxLossesLine } from '@/lib/utils/taxLosses';
+import { liveTaxLosses, totalTaxLossEur } from '@/lib/utils/taxLosses';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import { buildRebalanceReview, type ReviewOrder, type ReviewResult } from '@/lib/utils/rebalanceReview';
+import { reviewStatus } from '@/lib/utils/reviewCalendar';
+import {
+  REVIEW_FOOTER,
+  describeCashLeft,
+  describeDueReviewSentence,
+  describeLossesAfterSales,
+  describeReviewCashLine,
+  describeReviewHead,
+  describeReviewLossesRow,
+  describeReviewOrder,
+  describeReviewOrdersBrief,
+  describeReviewWarning,
+  describeSavedOrderState,
+  describeSavedReviewHead,
+  needsExecutionOrderNote,
+} from '@/lib/utils/reviewNarrative';
+import {
+  canDeleteReview,
+  describeReviewRegisterNote,
+  findOpenReview,
+  lastConfirmedReviewDate,
+  pickDefaultCashAccount,
+  salesSettled,
+  toSavedReviewInput,
+} from '@/lib/utils/savedReview';
+import { useRebalanceReviewMutations, useRebalanceReviews } from '@/lib/hooks/useRebalanceReviews';
+import { unitPriceEur } from '@/lib/utils/costBasisEur';
+import { describeWriteError } from '@/lib/utils/dialogNarrative';
+import type { ReviewPanelOrder, ReviewPanelProps } from '@/components/allocation/ReviewPanel';
+import type { SavedReviewOrder } from '@/types/rebalanceReview';
+import type { TaxLossRow } from '@/types/assets';
+import type { Narrative } from '@/lib/utils/narrative';
+import { isLoanAsset } from '@/types/assets';
 import { useModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { PerClasseTile } from '@/components/allocation/tiles/PerClasseTile';
 import { EsposizioneTile } from '@/components/allocation/tiles/EsposizioneTile';
@@ -223,6 +259,8 @@ function getInitialTab(param: string | null): AllocationTabId {
 // here: it would put them back in the page's initial graph (types only).
 const AccumuloTab = lazyComponent(() => import('@/components/allocation/AccumuloTab').then((m) => m.AccumuloTab));
 const StrategiaTab = lazyComponent(() => import('@/components/allocation/StrategiaTab').then((m) => m.StrategiaTab));
+// «Registra» of the review opens the ledger's dialog (RC3): a chunk of its own, never in the page's first load.
+const TransactionDialog = lazyComponent(() => import('@/components/assets/TransactionDialog').then((m) => m.TransactionDialog));
 const LAZY_TABS = [AccumuloTab, StrategiaTab];
 const ACCUMULO_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 7, lines: 8 }, { span: 5, lines: 8 }];
 const STRATEGIA_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 12, lines: 10 }, { span: 7, lines: 8 }, { span: 5, lines: 6 }];
@@ -273,6 +311,7 @@ export default function AllocationPage() {
   // Full, unfiltered asset list — the Previdenza tile's «tutto il patrimonio» needs every role.
   const allAssets = useMemo(() => assetsData ?? [], [assetsData]);
   const modelQuery = useModelPortfolio(ownerId);
+  const model = modelQuery.data ?? null;
   usePreloadWhenIdle(LAZY_TABS, !loading && !loadFailed);
 
   // The class targets' draft (D-ST5): held by the page, edited in Strategia, seeded from the settings
@@ -326,17 +365,47 @@ export default function AllocationPage() {
   // pill is a trial for the session — `bandTrial` is `null` while the pill shows the rule. Accumulo and
   // the model read the rule's band, never the trial (D-AR1).
   const rebalanceRule = useMemo(() => resolveRebalanceRule(settings), [settings]);
-  // RC1: the tax-loss carry-forward typed from the broker; its dialog opens from the Ordini tile.
+  // RC1: the tax-loss carry-forward typed from the broker; its dialog opens from the review's row (RC3), and
+  // «Aggiorna» opens it on the rows the review expects after its sales (`proposed`, D-RC4).
   const [taxLossesOpen, setTaxLossesOpen] = useState(false);
   const [taxLossesOpenCount, setTaxLossesOpenCount] = useState(0); // a fresh draft at every opening
-  const taxLossesLine = useMemo(() => describeTaxLossesLine(settings?.taxLosses, getItalyDateIso()), [settings?.taxLosses]);
+  const [taxLossesProposed, setTaxLossesProposed] = useState<TaxLossRow[] | undefined>(undefined);
+  const openTaxLosses = (proposed?: TaxLossRow[]) => {
+    setTaxLossesProposed(proposed);
+    setTaxLossesOpenCount((count) => count + 1);
+    setTaxLossesOpen(true);
+  };
+
+  // ─── The review (RC3, doc/ribilanciamento-2027/revisione-trimestrale.md § 9.3) ───────────────
+  // The saved reviews: the open one is shown frozen, the last confirmed date drives the cadence. A failed read
+  // only hides the cadence from the verdict (the page never judges a set it did not read).
+  const reviewsQuery = useRebalanceReviews(ownerId ?? undefined);
+  const reviewMutations = useRebalanceReviewMutations(ownerId ?? '');
+  const reviews = reviewsQuery.data;
+  const openReview = useMemo(() => (reviews ? findOpenReview(reviews) : null), [reviews]);
+  const lastReviewDate = useMemo(() => (reviews ? lastConfirmedReviewDate(reviews) : null), [reviews]);
+  const todayIso = getItalyDateIso();
+  const reviewEvery = resolveReviewEvery(rebalanceRule);
+  const reviewCalendar = useMemo(
+    () => (reviewsQuery.isSuccess ? reviewStatus(todayIso, reviewEvery, lastReviewDate) : null),
+    [reviewsQuery.isSuccess, todayIso, reviewEvery, lastReviewDate],
+  );
+  // The review's inputs are page state (the verdict reads the same proposal): the money is typed or proposed by «Usa»,
+  // never filled on its own (D-RC11); the date is today unless changed; the account is proposed.
+  const [reviewCashInput, setReviewCashInput] = useState('');
+  const [reviewDate, setReviewDate] = useState(todayIso);
+  const [reviewAccountChoice, setReviewAccountChoice] = useState<string | null>(null);
+  const [registerOrder, setRegisterOrder] = useState<SavedReviewOrder | null>(null);
+  const [reviewArmed, setReviewArmed] = useState<'skip' | 'cancel' | null>(null);
   const [bandTrial, setBandTrial] = useState<RebalanceBand | null>(null);
   const band: RebalanceBand = bandTrial ?? rebalanceRule.band;
   const setBand = (next: RebalanceBand) => setBandTrial(rebalanceBandsEqual(next, rebalanceRule.band) ? null : next);
   // The Piano opens on Versa when the rule cures with new money only; the switch stays free.
   const [planModeChoice, setPlanModeChoice] = useState<PlanMode | null>(null);
   // With «Taglia il sovrappeso» too (D-RB11): the purchases are the new money's, Ribilancia stays an exploration.
-  const planMode: PlanMode = planModeChoice ?? (rebalanceRule.method === 'trade' ? 'rebalance' : 'contribute');
+  // RC3: a due review or an open one opens the Piano on Revisione.
+  const planMode: PlanMode =
+    planModeChoice ?? (openReview || reviewCalendar?.state === 'due' || rebalanceRule.method === 'trade' ? 'rebalance' : 'contribute');
   const setPlanMode = (next: PlanMode) => setPlanModeChoice(next);
   const [amountInput, setAmountInput] = useState(DEFAULT_PLAN_AMOUNT_INPUT);
   const handleTabChange = (value: string) => {
@@ -470,6 +539,37 @@ export default function AllocationPage() {
     const trajectory = projectClassTrajectory({ plan: openPlan, allAssets, installments: openPlan.installments, targets, band, compare: compareAllocations, currentIndex: pacMonthIndex });
     return findBandReentries({ trajectory, fromIndex: Math.min(Math.max(pacMonthIndex, 0), openPlan.months), band, outOfBand });
   }, [openPlan, pacMonthIndex, targets, bandedAllocation, activeGaps, allAssets, band]);
+  // ─── The review's proposal (RC2's engine, on the page's own allocation and the SAVED rule) ─────
+  const labelOfAsset = useMemo(() => {
+    const byId = new Map(allAssets.map((asset) => [asset.id, asset]));
+    return (assetId: string) => {
+      const asset = byId.get(assetId);
+      return asset ? getAssetDisplayTicker(asset) || asset.name : assetId;
+    };
+  }, [allAssets]);
+  const cashAccounts = useMemo(() => allAssets.filter((asset) => asset.type === 'cash' && !isLoanAsset(asset)), [allAssets]);
+  const reviewAccount = useMemo(() => {
+    const chosen = reviewAccountChoice ? cashAccounts.find((account) => account.id === reviewAccountChoice) : undefined;
+    return chosen ?? pickDefaultCashAccount({ cashAccounts, assets: allAssets, model, defaultCashAssetId: settings?.dividendCashAssetId, valueOf: calculateAssetValue });
+  }, [reviewAccountChoice, cashAccounts, allAssets, model, settings?.dividendCashAssetId]);
+  const reviewCashIn = Math.max(0, Number(reviewCashInput) || 0);
+  const reviewLosses = useMemo(() => liveTaxLosses(settings?.taxLosses, reviewDate), [settings?.taxLosses, reviewDate]);
+  const pacActive = !!openPlan && openPlan.status === 'active' && !isPlanDone(openPlan, pacMonthIndex);
+  const reviewResult = useMemo<ReviewResult | null>(() => {
+    if (!allocation || allocation.marketValue <= 0) return null;
+    return buildRebalanceReview({
+      date: reviewDate,
+      cashInEur: reviewCashIn,
+      rule: rebalanceRule,
+      allocation,
+      assets: allAssets,
+      model,
+      losses: reviewLosses,
+      activePlan: pacActive ? { reentries: reentries ?? {} } : null,
+      deps: { valueOf: calculateAssetValue, priceOf: unitPriceEur },
+    });
+  }, [allocation, reviewDate, reviewCashIn, rebalanceRule, allAssets, model, reviewLosses, pacActive, reentries]);
+
   // The states of the classes against the band (D-RB5): the verdict, the ring, «Fuori banda», Per classe.
   const bandRows = useMemo(
     () => buildClassBandRows({ gaps: activeGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, reentries }),
@@ -507,14 +607,16 @@ export default function AllocationPage() {
     [bandedAllocation, actionableSubCategories, holdings, tradableByClass, leverageInputs],
   );
   const planAmount = Number(amountInput) || 0;
+  // RC3: the old Ribilancia engine left the Piano (§ 9.3); Revisione draws the review, so the view behind it is Versa's.
+  const flowMode: PlanMode = planMode === 'rebalance' ? 'contribute' : planMode;
   const planView = useMemo(
-    () => (planInputs ? buildPlanView(planMode, planAmount, planInputs) : null),
-    [planInputs, planMode, planAmount],
+    () => (planInputs ? buildPlanView(flowMode, planAmount, planInputs) : null),
+    [planInputs, flowMode, planAmount],
   );
   // AL17 (D-AL4): with an active plan the Piano says what the PAC buys this month, and which
   // instrument the plan bought in place of one this Piano proposes. The engines are untouched.
   const pacNote = useMemo(() => {
-    if (!pac || !planView) return null;
+    if (!pac || !planView || planMode === 'rebalance') return null;
     const labelOfAsset = (assetId: string): string => {
       const asset = allAssets.find((candidate) => candidate.id === assetId);
       return asset ? getAssetDisplayTicker(asset) : (holdings.find((holding) => (holding.assetId ?? holding.id) === assetId)?.label ?? assetId);
@@ -524,7 +626,7 @@ export default function AllocationPage() {
       buying: labelOfAsset(item.buyAssetId),
     }));
     return describePacOverlap(pac, substitutions);
-  }, [pac, planView, openPlan, holdings, allAssets]);
+  }, [pac, planView, planMode, openPlan, holdings, allAssets]);
   const nextMoney = useMemo(
     () => (planInputs ? summarizeNextMoney(planInputs, planAmount) : null),
     [planInputs, planAmount],
@@ -598,9 +700,24 @@ export default function AllocationPage() {
   const bilanciamentoLifted = liftedBlocks(strip, ALLOCAZIONE_SECTION_IDS.bilanciamento).filter(isBilanciamentoLiftedBlock);
   // What each closed row answers in the landscape index (2026-10-16): figures the page already has.
   // Memoized: a new map on every render would re-render every row.
-  const rowAnswers = useMemo(() => describeAllocazioneClosedAnswers({ gaps: activeGaps, planView, pension }), [activeGaps, planView, pension]);
+  const reviewOrderCount = planMode === 'rebalance' ? (openReview?.orders.length ?? reviewResult?.orders.length) : undefined;
+  const rowAnswers = useMemo(
+    () => describeAllocazioneClosedAnswers({ gaps: activeGaps, planView, pension, reviewOrderCount }),
+    [activeGaps, planView, pension, reviewOrderCount],
+  );
 
   // ─── The words (pure layer) ─────────────────────────────────────────────────
+  // The review's calendar in the verdict (§ 5.9): «vendita alla revisione di fine giugno»; while due, the headline and
+  // what the review does. Absent while the reviews are unread (the RB1 sentence stays).
+  const verdictReview = useMemo(() => {
+    if (!reviewCalendar) return null;
+    if (reviewCalendar.state !== 'due' || !reviewResult) return { status: reviewCalendar };
+    return {
+      status: reviewCalendar,
+      ordersBrief: describeReviewOrdersBrief(reviewResult, labelOfAsset),
+      dueSentence: describeDueReviewSentence(reviewResult, { labelOf: labelOfAsset, accountName: reviewAccount?.name ?? null }),
+    };
+  }, [reviewCalendar, reviewResult, labelOfAsset, reviewAccount]);
   const verdict = useMemo(
     () =>
       buildAllocazioneVerdict({
@@ -612,8 +729,9 @@ export default function AllocationPage() {
         nextMoney,
         orphans: orphanedTargets,
         pac,
+        review: verdictReview,
       }),
-    [hasAssets, excludedGroup.total, bandRows, rebalanceRule, leverageReading, nextMoney, orphanedTargets, pac],
+    [hasAssets, excludedGroup.total, bandRows, rebalanceRule, leverageReading, nextMoney, orphanedTargets, pac, verdictReview],
   );
 
   // The header (D-ST7): the portfolio over the net worth and what stays outside, on the three tabs;
@@ -634,7 +752,6 @@ export default function AllocationPage() {
   const header = <PageHeader title="Allocazione" description={headerDescription} freshness={freshness} />;
 
   // The chain of the weights (D-ST2): the documents the page already read, no new read.
-  const model = modelQuery.data ?? null;
   // RB2: the model's coherence with the targets (D-RB4, on the SAVED band, never the session's trial)
   // and the instruments it does not name, per class (D-RB10).
   const modelCoherence = useMemo(() => {
@@ -666,6 +783,144 @@ export default function AllocationPage() {
       modelDifferenceCount: openPlan?.status === 'active' && model ? comparePlanToModel(openPlan.positions, model).count : null,
     },
   });
+
+  // ─── The review in the Piano (RC3): the proposal, or the confirmed review frozen ────────────────
+  const assetById = new Map(allAssets.map((asset) => [asset.id, asset]));
+  const orderTitle = (assetId: string) => {
+    const asset = assetById.get(assetId);
+    if (!asset) return assetId;
+    const ticker = getAssetDisplayTicker(asset);
+    return ticker && ticker !== asset.name ? `${asset.name} (${ticker})` : asset.name;
+  };
+  const buyRankOf = (orders: ReadonlyArray<ReviewOrder>, order: ReviewOrder) => orders.filter((other) => other.side === 'buy').indexOf(order);
+  const lossUsers = (orders: ReadonlyArray<ReviewOrder>) =>
+    orders.filter((order) => order.side === 'sell' && (order.tax?.lossesUsedEur ?? 0) > 0).map((order) => ({ label: labelOfAsset(order.assetId), usedEur: order.tax!.lossesUsedEur }));
+  const reviewBusy = reviewMutations.confirm.isPending || reviewMutations.setOrder.isPending || reviewMutations.skipRemaining.isPending || reviewMutations.remove.isPending;
+  const runReviewWrite = async (write: () => Promise<unknown>, done: string) => {
+    try {
+      await write();
+      toast.success(done);
+    } catch (error) {
+      toast.error(describeWriteError(error));
+    }
+  };
+  const confirmCurrentReview = () => {
+    if (!ownerId || !reviewResult) return;
+    void runReviewWrite(
+      () =>
+        reviewMutations.confirm.mutateAsync(
+          toSavedReviewInput({ ownerId, date: reviewDate, rule: rebalanceRule, cashInEur: reviewCashIn, cashAssetId: reviewAccount?.id, losses: reviewLosses, result: reviewResult }),
+        ),
+      'Revisione confermata: registra gli ordini uno alla volta.',
+    );
+  };
+
+  let reviewPanel: Omit<ReviewPanelProps, 'actionColors'> | null = null;
+  let reviewReading: Narrative | null = null;
+  if (openReview) {
+    const settled = salesSettled(openReview);
+    const sold = openReview.orders.filter((order) => order.side === 'sell' && order.status === 'executed').map((order) => labelOfAsset(order.assetId));
+    const savedLosses = liveTaxLosses(settings?.taxLosses, todayIso);
+    const lossesRow = describeReviewLossesRow({ rows: savedLosses, asOf: settings?.taxLosses?.asOf ?? null, date: openReview.date, users: settled ? [] : lossUsers(openReview.orders) });
+    const losses = settled
+      ? {
+          title: lossesRow.title,
+          detail: describeLossesAfterSales(sold, totalTaxLossEur(openReview.lossesAfter)),
+          actionLabel: 'Aggiorna',
+          onAction: () => openTaxLosses(openReview.lossesAfter),
+        }
+      : { ...lossesRow, actionLabel: 'Modifica', onAction: () => openTaxLosses() };
+    const orders: ReviewPanelOrder[] = openReview.orders.map((order) => ({
+      seq: order.seq,
+      side: order.side,
+      title: orderTitle(order.assetId),
+      words: describeReviewOrder(order, { labelOf: labelOfAsset }, buyRankOf(openReview.orders, order)),
+      amountEur: order.amountEur,
+      state: describeSavedOrderState(order),
+      ...(order.status === 'todo' && !isDemo && assetById.has(order.assetId)
+        ? {
+            onRegister: () => setRegisterOrder(order),
+            onSkip: () =>
+              void runReviewWrite(
+                () => reviewMutations.setOrder.mutateAsync({ reviewId: openReview.id, seq: order.seq, patch: { status: 'skipped', executedAt: todayIso } }),
+                'Ordine saltato.',
+              ),
+          }
+        : {}),
+    }));
+    reviewReading = describeSavedReviewHead(openReview);
+    reviewPanel = {
+      warnings: [],
+      losses,
+      orders,
+      orderMatters: openReview.orders.some((order) => order.side === 'sell' && !!order.tax && (order.tax.gainEur < 0 || order.tax.lossesUsedEur > 0)),
+      cashLeft: describeCashLeft(openReview),
+      footer: REVIEW_FOOTER,
+      busy: reviewBusy,
+      onSkipRemaining: isDemo
+        ? null
+        : () => {
+            if (reviewArmed !== 'skip') return setReviewArmed('skip');
+            setReviewArmed(null);
+            void runReviewWrite(() => reviewMutations.skipRemaining.mutateAsync({ reviewId: openReview.id, todayIso }), 'Revisione chiusa: gli ordini rimasti sono saltati.');
+          },
+      onCancel:
+        isDemo || !canDeleteReview(openReview)
+          ? null
+          : () => {
+              if (reviewArmed !== 'cancel') return setReviewArmed('cancel');
+              setReviewArmed(null);
+              void runReviewWrite(() => reviewMutations.remove.mutateAsync(openReview.id), 'Revisione annullata.');
+            },
+      armed: reviewArmed,
+    };
+  } else if (reviewResult) {
+    const lossesRow = describeReviewLossesRow({ rows: reviewLosses, asOf: settings?.taxLosses?.asOf ?? null, date: reviewDate, users: lossUsers(reviewResult.orders) });
+    const balance = reviewAccount ? calculateAssetValue(reviewAccount) : 0;
+    reviewReading = describeReviewHead(reviewResult, { date: reviewDate, rule: rebalanceRule, labelOf: labelOfAsset });
+    reviewPanel = {
+      fields: {
+        cashInput: reviewCashInput,
+        onCashInputChange: setReviewCashInput,
+        date: reviewDate,
+        onDateChange: setReviewDate,
+        accounts: cashAccounts.map((account) => ({ id: account.id, name: account.name })),
+        accountId: reviewAccount?.id ?? null,
+        onAccountChange: setReviewAccountChoice,
+        cashLine: reviewAccount ? describeReviewCashLine(reviewAccount.name, balance) : null,
+        onUseCash: reviewAccount && balance > 0 && Number(reviewCashInput) !== Math.floor(balance * 100) / 100 ? () => setReviewCashInput(String(Math.floor(balance * 100) / 100)) : null,
+      },
+      // «noModel» is the head's own sentence; the expiring rows are the carry-forward row's.
+      warnings: reviewResult.warnings.filter((warning) => warning !== 'noModel' && warning !== 'expiringLosses').map(describeReviewWarning),
+      losses: { ...lossesRow, actionLabel: 'Modifica', onAction: () => openTaxLosses() },
+      orders: reviewResult.orders.map((order) => ({
+        seq: order.seq,
+        side: order.side,
+        title: orderTitle(order.assetId),
+        words: describeReviewOrder(order, { labelOf: labelOfAsset }, buyRankOf(reviewResult.orders, order)),
+        amountEur: order.amountEur,
+      })),
+      orderMatters: needsExecutionOrderNote(reviewResult),
+      cashLeft: describeCashLeft(reviewResult),
+      footer: REVIEW_FOOTER,
+      busy: reviewBusy,
+      // The read of the saved reviews must have answered: «at most one open» is checked against it.
+      confirm: { onConfirm: confirmCurrentReview, disabled: isDemo || !reviewsQuery.isSuccess },
+    };
+  }
+  const registerAsset = registerOrder ? assetById.get(registerOrder.assetId) : undefined;
+  const handleRegistered = (result: { transactionId: string }, data: { quantity: number }, priceEur: number) => {
+    if (!openReview || !registerOrder) return;
+    void runReviewWrite(
+      () =>
+        reviewMutations.setOrder.mutateAsync({
+          reviewId: openReview.id,
+          seq: registerOrder.seq,
+          patch: { status: 'executed', transactionId: result.transactionId, executedAt: getItalyDateIso(), executedQuantity: data.quantity, executedAmountEur: data.quantity * priceEur },
+        }),
+      'Ordine registrato nella revisione.',
+    );
+  };
 
   // ─── Loading and empty states ───────────────────────────────────────────────
   if (loading) {
@@ -836,12 +1091,12 @@ export default function AllocationPage() {
             onModeChange={setPlanMode}
             amountInput={amountInput}
             onAmountInputChange={setAmountInput}
-            reading={describePlan(planView, band, saleTax, undefined, untargeted)}
+            reading={planMode === 'rebalance' && reviewReading ? reviewReading : describePlan(planView, band, saleTax, undefined, untargeted)}
             view={planView}
             footer={describePlanFooter(planMode, !!leverageInputs, saleTax?.tax !== null && saleTax?.tax !== undefined)}
             untargetedAction={rebalanceFundedByUntargeted(planView, untargeted) ? { strategiaHref: STRATEGIA_TARGET_HREF } : null}
             pacNote={pacNote ? { reading: pacNote, onOpenAccumulo: () => handleTabChange('accumulo') } : null}
-            taxLosses={{ reading: taxLossesLine, onOpen: () => { setTaxLossesOpenCount((count) => count + 1); setTaxLossesOpen(true); } }}
+            review={reviewPanel}
           />
         </div>
 
@@ -945,6 +1200,7 @@ export default function AllocationPage() {
                 goalPreview={goalPreview}
                 riskFreeEstimate={riskFreeEstimate}
                 ruleIsDefault={rebalanceRule === DEFAULT_REBALANCE_RULE}
+                lastReviewDate={lastReviewDate}
               />
             )}
           </TabsContent>
@@ -957,6 +1213,23 @@ export default function AllocationPage() {
           onClose={() => setTaxLossesOpen(false)}
           ownerId={ownerId}
           saved={settings?.taxLosses}
+          proposed={taxLossesProposed}
+        />
+      )}
+      {registerOrder && registerAsset && openReview && (
+        <TransactionDialog
+          fallback={null}
+          open
+          onClose={() => setRegisterOrder(null)}
+          asset={registerAsset}
+          prefill={{
+            type: registerOrder.side,
+            quantity: registerOrder.quantity,
+            linkedCashAssetId: openReview.cashAssetId,
+            note: describeReviewRegisterNote(openReview.date, registerOrder.seq, openReview.orders.length),
+            ...(registerOrder.side === 'sell' && registerOrder.tax?.taxEur != null ? { withheldTaxEur: registerOrder.tax.taxEur } : {}),
+          }}
+          onCreated={(result, data, priceEur) => handleRegistered(result, data, priceEur)}
         />
       )}
     </PageContainer>

@@ -7,7 +7,7 @@
 > [C] confermata · [P] probabile · [V] da verificare).
 >
 > **Stato: AFU scritta il 2026-12-20 su main `aaaf876`. Decisioni D-RC1–D-RC14 PRESE da Giorgio il 2026-12-20 (D-RC14 con la cadenza parametrizzabile)** (§ 6); schizzi
-> approvati lo stesso giorno; **ATE nel § 9 (RC1 → RC2 → RC3)**. Scadenza: la prima revisione a **fine marzo 2027**.
+> approvati lo stesso giorno; **ATE nel § 9 (RC1 → RC2 → RC3)**. **RC1, RC2 e RC3 implementati il 2026-12-20** (RC3: `doc/guide/allocazione.md` § RC3; giro sul Mac e regola `rebalanceReviews` da pubblicare a mano). Scadenza: la prima revisione a **fine marzo 2027**.
 > Il repo è pubblico: cifre inventate e tonde (WORKFLOW.md regola 7).
 
 ## 1. In breve

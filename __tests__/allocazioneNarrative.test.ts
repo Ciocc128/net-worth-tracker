@@ -912,7 +912,7 @@ describe('the closed rows\' asides — words, never a figure', () => {
   it('names the four rows without a digit', () => {
     expect(ALLOCAZIONE_CLOSED_ASIDES).toEqual({
       [ALLOCAZIONE_SECTION_IDS.perClasse]: 'corrente, target e gap',
-      [ALLOCAZIONE_SECTION_IDS.piano]: 'Ribilancia, Versa o Preleva',
+      [ALLOCAZIONE_SECTION_IDS.piano]: 'Revisione, Versa o Preleva',
       [ALLOCAZIONE_SECTION_IDS.esposizione]: 'titoli, settori, emittenti',
       [ALLOCAZIONE_SECTION_IDS.previdenza]: 'il fondo nel mix',
     });

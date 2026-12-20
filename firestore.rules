@@ -172,6 +172,16 @@ service cloud.firestore {
       allow delete: if canAccess(resource.data.userId);
     }
 
+    // Collezione rebalanceReviews - revisioni del ribilanciamento confermate (RC3,
+    // doc/ribilanciamento-2027/revisione-trimestrale.md § 5.8). Stessa forma di accumulationPlans.
+    match /rebalanceReviews/{reviewId} {
+      allow read: if canAccess(resource.data.userId);
+      allow create: if canAccess(request.resource.data.userId);
+      allow update: if canAccess(resource.data.userId) &&
+                       request.resource.data.userId == resource.data.userId;
+      allow delete: if canAccess(resource.data.userId);
+    }
+
     // Buste paga (doc/buste-paga/README.md D-BP6): SOLO chi ha caricato, mai il co-titolare (niente canAccess).
     match /payslips/{id} {
       allow read: if isOwner(resource.data.userId);

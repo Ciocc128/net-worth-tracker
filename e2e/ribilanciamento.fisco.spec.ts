@@ -45,12 +45,12 @@ test('«Tassazione» parte dalla proposta del tipo, si sceglie, si salva e si ri
   }
 });
 
-test('lo zainetto si scrive dal Piano, si salva e si rilegge; togliere la riga lo svuota', async ({ page }) => {
+test('lo zainetto si scrive dalla Revisione, si salva e si rilegge; togliere la riga lo svuota', async ({ page }) => {
   const openAllocazione = async () => {
     await page.goto('/dashboard/allocation', { waitUntil: 'load' });
     await expect(page.getByRole('region', { name: "Verdetto sull'allocazione" })).toBeVisible({ timeout: 60_000 });
-    // Il Piano si apre sul modo salvato: lo zainetto sta in Ribilancia.
-    await page.getByRole('radiogroup', { name: 'Tipo di piano' }).getByRole('radio', { name: 'Ribilancia', exact: true }).click();
+    // Il Piano si apre sul modo salvato: lo zainetto sta nella Revisione (RC3).
+    await page.getByRole('radiogroup', { name: 'Tipo di piano' }).getByRole('radio', { name: 'Revisione', exact: true }).click();
   };
 
   await openAllocazione();
@@ -69,7 +69,7 @@ test('lo zainetto si scrive dal Piano, si salva e si rilegge; togliere la riga l
     await expect(dialog).toHaveCount(0);
 
     await openAllocazione();
-    await expect(page.getByText(/^Zainetto fiscale: 400,00\s€ · aggiornato al /)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/^Zainetto fiscale 400\s?€$/)).toBeVisible({ timeout: 30_000 });
   } finally {
     // Ripristino: senza righe il dialog toglie la chiave.
     await openAllocazione();

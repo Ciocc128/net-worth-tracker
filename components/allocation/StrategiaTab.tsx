@@ -124,6 +124,8 @@ export interface StrategiaTabProps {
   riskFreeEstimate: RiskFreeResolution;
   /** Nothing valid saved as the rebalance rule: the draft shows the default, and says so (AR4, D-RA4). */
   ruleIsDefault: boolean;
+  /** RC3: the date of the last confirmed review, for «Prossima revisione» under the cadence. */
+  lastReviewDate?: string | null;
 }
 
 export function StrategiaTab({
@@ -139,6 +141,7 @@ export function StrategiaTab({
   goalPreview,
   riskFreeEstimate,
   ruleIsDefault,
+  lastReviewDate = null,
 }: StrategiaTabProps) {
   const isDemo = useDemoMode();
   const { draft, dispatch, dirty, saving, justSaved, save, revert, restoreDefaults } = controller;
@@ -444,6 +447,7 @@ export function StrategiaTab({
             isDefault={ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE)}
             largestTarget={largestTarget}
             disabled={isDemo}
+            lastReviewDate={lastReviewDate}
           />
         </div>
         <div className={sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS}>

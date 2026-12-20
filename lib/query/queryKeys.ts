@@ -158,6 +158,12 @@ export const queryKeys = {
     byOwner: (userId: string) => ['model-portfolio', userId] as const,
   },
 
+  // Rebalance reviews (RC3, doc/ribilanciamento-2027/revisione-trimestrale.md § 5.8): every review of the account,
+  // `rebalanceReviews` filtered by `userId`. Not persisted (no prefix in PERSISTED_QUERY_PREFIXES).
+  rebalanceReviews: {
+    byOwner: (userId: string) => ['rebalance-reviews', userId] as const,
+  },
+
   // Cost centers: the centres ALONE (since 2026-09-29 — the key used to carry one query per
   // centre for its rows, and the detail had a `expenses(userId, centerId)` key of its own; the rows
   // are now grouped in memory from `useExpenses`, lib/utils/costCenterUtils.ts).
