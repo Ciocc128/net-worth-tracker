@@ -1105,6 +1105,12 @@
   "y": 649.1,
   "right": 277.9
  },
+ "salaryComponents": {
+  "right": 263.5,
+  "firstY": 766.1,
+  "pitch": 7.8,
+  "labelX": 13.9
+ },
  "fields": {
   "inps.M.taxable": {
    "right": 90.6,
@@ -1117,9 +1123,9 @@
    "derived": false
   },
   "inps.M.ivs1pct": {
-   "right": 201.1,
+   "right": 205.9,
    "y": 274.7,
-   "derived": true
+   "derived": false
   },
   "fiscal.M.taxable": {
    "right": 90.6,
@@ -1192,7 +1198,7 @@
    "derived": false
   },
   "inps.A.ivs1pct": {
-   "right": 201.1,
+   "right": 205.9,
    "y": 266.9,
    "derived": true
   },
@@ -1267,14 +1273,14 @@
    "derived": true
   },
   "inps.C.ivs1pct": {
-   "right": 201.1,
+   "right": 205.9,
    "y": 259.1,
-   "derived": true
+   "derived": false
   },
   "fiscal.C.taxable": {
    "right": 90.6,
    "y": 134.3,
-   "derived": true
+   "derived": false
   },
   "fiscal.C.deductionsTaxable": {
    "right": 133.8,
@@ -1289,17 +1295,17 @@
   "fiscal.C.grossTax": {
    "right": 321.1,
    "y": 134.3,
-   "derived": true
+   "derived": false
   },
   "fiscal.C.totalDeductions": {
    "right": 378.7,
    "y": 134.3,
-   "derived": true
+   "derived": false
   },
   "fiscal.C.netTax": {
    "right": 436.3,
    "y": 134.3,
-   "derived": true
+   "derived": false
   },
   "deductions.C.days": {
    "right": 90.6,
@@ -1309,7 +1315,7 @@
   "deductions.C.employment": {
    "right": 148.2,
    "y": 71.9,
-   "derived": true
+   "derived": false
   },
   "deductions.C.spouse": {
    "right": 191.5,

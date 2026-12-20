@@ -59,7 +59,10 @@ export function needsReprocess(p: Pick<Payslip, 'parser' | 'fileId'>): boolean {
   return tag !== null && tag !== p.parser && Boolean(p.fileId);
 }
 
-/** The dotted paths of every scalar leaf, `lines` left out (they are diffed as a whole, per line). */
+/**
+ * The dotted paths of every scalar leaf, `lines` left out (they are diffed as a whole, per line). Arrays are not leaves:
+ * `salaryComponents` (DB1) is read by the new parser and simply arrives with the new reading, with no difference to decide.
+ */
 function leaves(obj: unknown, prefix = '', out: Map<string, Scalar> = new Map()): Map<string, Scalar> {
   if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return out;
   for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
@@ -98,6 +101,7 @@ function sameLine(a: PayslipLine, b: PayslipLine): boolean {
     a.description === b.description &&
     a.column === b.column &&
     a.category === b.category &&
+    Boolean(a.invertSign) === Boolean(b.invertSign) &&
     a.quantity === b.quantity &&
     a.unitAmount === b.unitAmount &&
     a.referenceMonth === b.referenceMonth &&

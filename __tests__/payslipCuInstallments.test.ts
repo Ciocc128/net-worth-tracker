@@ -69,44 +69,44 @@ const okModel = (slips: Payslip[], s = settings()) => {
 describe('CH-K8 (R8, D-BP49): the instalments of 2027, planned against withheld', () => {
   const model = okModel(scenarios());
 
-  it('the plan: balance 674,70 in 11 (61,34 × 10, then 61,30), advance 70,40 in 9 from March (7,82 × 8, then 7,84)', () => {
+  it('the plan: balance 674,51 in 11 (61,32 × 10, then 61,31), advance 70,38 in 9 from March (7,82 × 9)', () => {
     const c = compareSurtaxInstallments(model.surtaxes, scenarios(), 2026);
-    // 440,02 + 234,68 = 674,70 → 67470 / 11 = 6133,6 → 61,34 × 10 and 674,70 − 613,40 = 61,30.
-    // 70,40 → 7040 / 9 = 782,2 → 7,82 × 8 and 70,40 − 62,56 = 7,84.
+    // R = 29.326,8075 since DB2 (§ 21.5 R3, R6, R7): 439,90 + 234,61 = 674,51 → 67451 / 11 = 6131,9 → 61,32 × 10 and
+    // 674,51 − 613,20 = 61,31. 70,38 → 7038 / 9 = 782 → 7,82 × 8 and 70,38 − 62,56 = 7,82.
     expect(c.cells.map((x) => x.period)).toEqual(Array.from({ length: 11 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`));
-    expect(c.cells.map((x) => x.planned)).toEqual([61.34, 61.34, 69.16, 69.16, 69.16, 69.16, 69.16, 69.16, 69.16, 69.16, 69.14]);
-    expect(c.totalPlanned).toBe(745.1);
+    expect(c.cells.map((x) => x.planned)).toEqual([61.32, 61.32, 69.14, 69.14, 69.14, 69.14, 69.14, 69.14, 69.14, 69.14, 69.13]);
+    expect(c.totalPlanned).toBe(744.89);
     expect(c.cells.every((x) => x.withheld === null)).toBe(true);
     expect(c.monthsRead).toBe(0);
     expect(hasNextYearPayslip(scenarios(), 2026)).toBe(false);
   });
 
-  it('two payslips of 2027, 61,34 and 61,36: «Finora trattenuti 122,70 € in 2 mesi su 122,68 € previsti: in linea»', () => {
-    const slips = [...scenarios(), slip2027('2027-01', 40, 21.34), slip2027('2027-02', 40, 21.36)];
+  it('two payslips of 2027, 61,32 and 61,34: «Finora trattenuti 122,66 € in 2 mesi su 122,64 € previsti: in linea»', () => {
+    const slips = [...scenarios(), slip2027('2027-01', 40, 21.32), slip2027('2027-02', 40, 21.34)];
     expect(hasNextYearPayslip(slips, 2026)).toBe(true);
     const c = compareSurtaxInstallments(model.surtaxes, slips, 2026);
-    expect(c.cells[0].withheld).toBe(61.34);
-    expect(c.cells[1].withheld).toBe(61.36);
+    expect(c.cells[0].withheld).toBe(61.32);
+    expect(c.cells[1].withheld).toBe(61.34);
     expect(c.cells[2].withheld).toBeNull();
-    expect(c.withheldSoFar).toBe(122.7);
-    expect(c.plannedSoFar).toBe(122.68);
+    expect(c.withheldSoFar).toBe(122.66);
+    expect(c.plannedSoFar).toBe(122.64);
     expect(c.difference).toBe(0.02);
-    expect(nb(describeInstallments(c))).toBe('Previste 745,10 € nel 2027. Finora trattenuti 122,70 € in 2 mesi su 122,68 € previsti: in linea.');
+    expect(nb(describeInstallments(c))).toBe('Previste 744,89 € nel 2027. Finora trattenuti 122,66 € in 2 mesi su 122,64 € previsti: in linea.');
     expect(answerInstallments(c)).toBe('2 di 11 · in linea');
   });
 
-  it('February at 41,36 + 21,36: «… 124,06 € in 2 mesi, 1,38 € più del previsto»', () => {
+  it('February at 41,36 + 21,36: «… 124,06 € in 2 mesi, 1,42 € più del previsto» (124,06 − 122,64)', () => {
     const slips = [...scenarios(), slip2027('2027-01', 40, 21.34), slip2027('2027-02', 41.36, 21.36)];
     const c = compareSurtaxInstallments(model.surtaxes, slips, 2026);
-    expect(nb(describeInstallments(c))).toBe('Previste 745,10 € nel 2027. Finora trattenuti 124,06 € in 2 mesi, 1,38 € più del previsto.');
-    expect(nb(answerInstallments(c))).toBe('2 di 11 · 1,38 € più');
+    expect(nb(describeInstallments(c))).toBe('Previste 744,89 € nel 2027. Finora trattenuti 124,06 € in 2 mesi, 1,42 € più del previsto.');
+    expect(nb(answerInstallments(c))).toBe('2 di 11 · 1,42 € più');
   });
 
   it('a month with two payslips (main and extra) sums them; the advance withheld counts', () => {
-    const slips = [...scenarios(), slip2027('2027-03', 40, 21.34, 4), slip2027('2027-03', 0, 0, 3.82, 2)];
+    const slips = [...scenarios(), slip2027('2027-03', 40, 21.32, 4), slip2027('2027-03', 0, 0, 3.82, 2)];
     const c = compareSurtaxInstallments(model.surtaxes, slips, 2026);
-    // 40 + 21,34 + 4 + 3,82 = 69,16, the plan of March.
-    expect(c.cells[2].withheld).toBe(69.16);
+    // 40 + 21,32 + 4 + 3,82 = 69,14, the plan of March.
+    expect(c.cells[2].withheld).toBe(69.14);
     expect(c.difference).toBe(0);
   });
 

@@ -23,6 +23,9 @@ export const REVIEW_SECTIONS = [
   { id: 'fiscale', label: 'Fiscale, riga M (come stampata)' },
   { id: 'detrazioni', label: 'Detrazioni, riga M' },
   { id: 'addizionali', label: 'Addizionali, riga M' },
+  { id: 'inpsC', label: 'INPS, riga C' },
+  { id: 'fiscaleC', label: 'Fiscale, riga C' },
+  { id: 'detrazioniC', label: 'Detrazioni, riga C' },
   { id: 'totali', label: 'Totali' },
 ] as const;
 
@@ -42,6 +45,13 @@ export const REVIEW_FIELDS: readonly ReviewField[] = [
   { path: 'surtaxes.M.municipalPrev', label: 'Comunale, anno prec.', section: 'addizionali', kind: 'amount' },
   { path: 'surtaxes.M.municipalCurr', label: 'Comunale, anno corr.', section: 'addizionali', kind: 'amount' },
   { path: 'surtaxes.M.municipalAdvance', label: 'Comunale, acconto', section: 'addizionali', kind: 'amount' },
+  // The conguaglio rows C (§ 21.5 R2): shown only when the payslip prints them; the final yearly value is A + C
+  { path: 'inps.C.ivs1pct', label: 'IVS 1% restituito', section: 'inpsC', kind: 'amount' },
+  { path: 'fiscal.C.taxable', label: 'Imponibile IRPEF', section: 'fiscaleC', kind: 'amount' },
+  { path: 'fiscal.C.grossTax', label: 'IRPEF lorda', section: 'fiscaleC', kind: 'amount' },
+  { path: 'fiscal.C.totalDeductions', label: 'Detrazioni', section: 'fiscaleC', kind: 'amount' },
+  { path: 'fiscal.C.netTax', label: 'IRPEF netta', section: 'fiscaleC', kind: 'amount' },
+  { path: 'deductions.C.employment', label: 'Lavoro dipendente', section: 'detrazioniC', kind: 'amount' },
   { path: 'totals.earnings', label: 'Totale competenze', section: 'totali', kind: 'amount' },
   { path: 'totals.deductions', label: 'Totale trattenute', section: 'totali', kind: 'amount' },
   { path: 'totals.socialSecurity', label: 'Trattenute previdenziali', section: 'totali', kind: 'amount' },
@@ -155,7 +165,7 @@ export function applyUserMappings<T extends PayslipData>(data: T, employerId: st
     lines: data.lines.map((l) => {
       if (l.category !== 'unclassified') return l;
       const r = resolveCategory(employerId, l.code, settings, {});
-      return r.source === 'settings' ? { ...l, category: r.category, oneOff: r.oneOff } : l;
+      return r.source === 'settings' ? { ...l, category: r.category, oneOff: r.oneOff, ...(r.invertSign ? { invertSign: true as const } : {}) } : l;
     }),
   };
 }

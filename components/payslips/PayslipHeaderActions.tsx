@@ -135,7 +135,7 @@ export function PayslipHeaderActions() {
         <span className="hidden desktop:inline">{reading ? 'Leggo i PDF…' : 'Carica cedolino'}</span>
       </Button>
       {settingsRun > 0 && (
-        <PayslipSettingsDialog key={settingsRun} open={settingsOpen} onClose={() => setSettingsOpen(false)} uid={uid} settings={settings} employerId={lastEmployerId} isDemo={isDemo} />
+        <PayslipSettingsDialog key={settingsRun} open={settingsOpen} onClose={() => setSettingsOpen(false)} uid={uid} ownerId={ownerId ?? uid} settings={settings} employerId={lastEmployerId} isDemo={isDemo} />
       )}
       {current && (
         <PayslipReviewDialog

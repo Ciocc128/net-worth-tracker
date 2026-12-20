@@ -83,7 +83,7 @@ test('Buste paga: Rielabora propone le differenze e tiene la correzione a mano',
   // Firestore REST values: dig by key, numbers come as doubleValue or integerValue.
   const at = (path: string[]): Record<string, string | number> => path.reduce((v: any, k) => v?.fields?.[k] ?? v?.mapValue?.fields?.[k], body); // eslint-disable-line @typescript-eslint/no-explicit-any
   const num = (path: string[]) => Number(at(path).doubleValue ?? at(path).integerValue);
-  expect(at(['parser']).stringValue).toBe('intesa-sanpaolo@1');
+  expect(at(['parser']).stringValue).toBe('intesa-sanpaolo@2');
   expect(num(['fiscal', 'M', 'grossTax'])).toBeCloseTo(grossTax, 2);
   expect(num(['monthlySalary'])).toBe(2600);
   expect(at(['manualEdits', 'monthlySalary', 'value'])).toBeTruthy();

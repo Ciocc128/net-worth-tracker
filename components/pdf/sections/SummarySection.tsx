@@ -28,11 +28,10 @@ export function SummarySection({ data, reportScope }: SummarySectionProps) {
   const footerNote = `${title} · ${reportScope}`;
 
   /**
-   * The allocation score is `100 − Σ|scarto in punti|`, so it falls as the portfolio drifts.
-   * The thresholds are the ones the app applies: at or above 80 the plan is met, between 60
-   * and 80 it needs a look, below 60 it needs an intervention.
+   * The classes inside their band of the saved rule (D-RB6): every class in band reads positive, any
+   * out of it a warning — the band says «act», not how far; never negative (a drift is not a loss).
    */
-  const allocationSign = data.allocationScore >= 80 ? 'positive' : data.allocationScore >= 60 ? 'warning' : 'negative';
+  const allocationSign = !data.allocationInBand ? undefined : data.allocationInBand.inBand === data.allocationInBand.total ? 'positive' : 'warning';
 
   /**
    * Income over expenses: at 1,2× a fifth of what comes in is saved, under 0,8× the household
@@ -61,10 +60,10 @@ export function SummarySection({ data, reportScope }: SummarySectionProps) {
     },
     { label: 'TER medio ponderato', value: formatPercentageIt(data.weightedTER, 2), note: 'sui soli strumenti che ne hanno uno' },
     {
-      label: 'Distanza dal piano',
-      value: `${Math.round(data.allocationScore)} / 100`,
-      sign: allocationSign,
-      note: '100 meno la somma degli scarti in punti',
+      label: 'Classi in banda',
+      value: data.allocationInBand ? `${data.allocationInBand.inBand} su ${data.allocationInBand.total}` : '—',
+      ...(allocationSign ? { sign: allocationSign } : {}),
+      note: data.allocationInBand ? `con la regola ${data.allocationInBand.bandLabel}` : 'nessun target',
     },
 
     { label: 'Progresso FIRE', value: formatPercentageIt(data.fireProgress, 1), note: 'su spese ÷ SWR' },

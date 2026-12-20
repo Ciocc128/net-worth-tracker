@@ -42,7 +42,8 @@ import { cn } from '@/lib/utils';
 import { formatPercentage } from '@/lib/services/chartService';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import type { AllocationData } from '@/types/assets';
-import { ActionChip } from './ActionChip';
+import type { ClassBandState } from '@/lib/utils/allocationUtils';
+import { ActionChip, BandStateChip } from './ActionChip';
 import { TargetTick } from './TargetTick';
 
 interface AllocationRowProps {
@@ -68,6 +69,12 @@ interface AllocationRowProps {
    * on a class with a verdict, the line under its figures (a class below zero: why).
    */
   note?: string;
+  /**
+   * The row against its band (D-RB5): the chip says the state, `color` (null = neutral) colours the
+   * chip and the gap only when the state asks for an action, `cure` is the line under the name and
+   * `bandPp` draws the band around the target on the tick. Absent = the action chip of before.
+   */
+  bandState?: { state: ClassBandState; color: string | null; cure?: string; bandPp?: number };
   /** From `useRovingFocus().itemProps(i)`: makes the whole list ONE Tab stop. */
   rovingProps?: { tabIndex: number; onFocus: () => void; 'data-roving-item': string };
 }
@@ -100,6 +107,7 @@ export function AllocationRow({
   untargeted = false,
   dormant = false,
   note,
+  bandState,
   rovingProps,
 }: AllocationRowProps) {
   const isInteractive = expandable && !!onToggle;
@@ -108,6 +116,8 @@ export function AllocationRow({
   // A class row is the tile's 13px row; everything under it steps down to 12px so depth reads
   // from the type as well as from the indent.
   const rowText = depth === 0 ? 'text-[13px]' : 'text-[12px]';
+  // The gap wears the hue only when the row asks for an action: the band state's colour, else the action's.
+  const gapColor = bandState ? bandState.color : data.action !== 'OK' ? actionColor : null;
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!isInteractive) return;
@@ -140,7 +150,8 @@ export function AllocationRow({
           <span className={cn('truncate font-medium', withoutVerdict ? 'text-muted-foreground' : 'text-foreground', rowText)} title={name}>
             {name}
           </span>
-          {!withoutVerdict && <ActionChip action={data.action} color={actionColor} />}
+          {!withoutVerdict &&
+            (bandState ? <BandStateChip state={bandState.state} color={bandState.color} /> : <ActionChip action={data.action} color={actionColor} />)}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2.5">
 
@@ -165,8 +176,8 @@ export function AllocationRow({
               {formatPercentage(data.targetPercentage, 0)}
             </span>
             <span
-              className={cn('min-w-[76px] shrink-0 text-right font-mono tabular-nums', rowText, data.action === 'OK' && 'text-muted-foreground')}
-              style={data.action !== 'OK' ? { color: actionColor } : undefined}
+              className={cn('min-w-[76px] shrink-0 text-right font-mono tabular-nums', rowText, gapColor === null && 'text-muted-foreground')}
+              style={gapColor !== null ? { color: gapColor } : undefined}
             >
               {formatGap(data.differenceValue)}
             </span>
@@ -193,11 +204,17 @@ export function AllocationRow({
         </div>
       </div>
 
+      {/* What happens to the class, under its name (D-RB5): «la correggono i versamenti». */}
+      {!withoutVerdict && bandState?.cure && <p className="mt-0.5 text-[11px] leading-[1.4] text-muted-foreground">{bandState.cure}</p>}
+
       {!theoretical && !withoutVerdict && (
         <TargetTick
           className="mt-1"
           color={classCssVar ? `var(--allocation-row-bar, var(${classCssVar}))` : undefined}
-          currentPercentage={data.currentPercentage} targetPercentage={data.targetPercentage} />
+          currentPercentage={data.currentPercentage}
+          targetPercentage={data.targetPercentage}
+          bandPp={bandState?.bandPp}
+        />
       )}
 
       {/* A row with a verdict can still carry a note: the class below zero says that its debts

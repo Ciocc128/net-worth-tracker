@@ -10,6 +10,8 @@ export interface CategoryDef {
   taxable: boolean;
   /** Default of the line's `oneOff` (RF-07). */
   oneOff: boolean;
+  /** A deduction-column line of this category comes off the month's taxable (Q9, D-BP78). */
+  reducesTaxable?: boolean;
 }
 
 export const PAYSLIP_CATEGORIES: Record<PayslipCategoryId, CategoryDef> = {
@@ -22,10 +24,12 @@ export const PAYSLIP_CATEGORIES: Record<PayslipCategoryId, CategoryDef> = {
   equityPlanTaxable: { label: 'Piano azionario: imponibile', taxable: true, oneOff: true },
   equityPlanExempt: { label: 'Piano azionario: esente', taxable: false, oneOff: true },
   equityPlanTax: { label: 'Piano azionario: imposte', taxable: false, oneOff: true },
+  equityPlanRecalc: { label: 'Piano azionario: ricalcolo', taxable: false, oneOff: true, reducesTaxable: true },
   furtherDeduction: { label: 'Ulteriore detrazione', taxable: false, oneOff: false },
   socialSecurity: { label: 'Contributi INPS', taxable: false, oneOff: false },
-  pensionFund: { label: 'Fondo pensione', taxable: false, oneOff: false },
-  healthFund: { label: 'Cassa sanitaria', taxable: false, oneOff: false },
+  pensionFund: { label: 'Fondo pensione', taxable: false, oneOff: false, reducesTaxable: true },
+  healthFund: { label: 'Cassa sanitaria', taxable: false, oneOff: false, reducesTaxable: true },
+  healthFundEmployer: { label: 'Cassa sanitaria: quota azienda', taxable: false, oneOff: false },
   mealVouchers: { label: 'Buoni pasto', taxable: false, oneOff: false },
   taxableBenefit: { label: 'Benefit imponibili', taxable: true, oneOff: false },
   reimbursement: { label: 'Rimborsi', taxable: false, oneOff: false },
@@ -39,6 +43,8 @@ export const PAYSLIP_CATEGORIES: Record<PayslipCategoryId, CategoryDef> = {
 export interface CodeMapping {
   category: PayslipCategoryId;
   oneOff?: boolean;
+  /** The payslip prints this code with the wrong sign (6CA6): the line copies it (D-BP67). */
+  invertSign?: true;
 }
 
 export interface ResolvedCategory {
@@ -46,6 +52,7 @@ export interface ResolvedCategory {
   oneOff: boolean;
   /** Where the answer came from: the user's mapping, the template's, or nowhere. */
   source: 'settings' | 'template' | 'none';
+  invertSign?: true;
 }
 
 /**
@@ -65,6 +72,7 @@ export function resolveCategory(
     category: hit.category,
     oneOff: hit.oneOff ?? PAYSLIP_CATEGORIES[hit.category].oneOff,
     source: own ? 'settings' : 'template',
+    ...(hit.invertSign ? { invertSign: true as const } : {}),
   };
 }
 

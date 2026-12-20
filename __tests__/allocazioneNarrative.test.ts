@@ -43,8 +43,8 @@ import {
   type AllocazioneVerdictInput,
   ALLOCAZIONE_CLOSED_ASIDES,
 } from '@/lib/utils/allocazioneNarrative';
-import { ALLOCAZIONE_SECTION_IDS, type ClassGap, type HoldingsGroup, type PlanView } from '@/lib/utils/allocazioneSummary';
-import type { RebalanceMove } from '@/lib/utils/allocationUtils';
+import { ALLOCAZIONE_SECTION_IDS, buildClassBandRows, type ClassGap, type HoldingsGroup, type PlanView } from '@/lib/utils/allocazioneSummary';
+import type { RebalanceBand, RebalanceMove, RebalanceRule } from '@/lib/utils/allocationUtils';
 import { narrativeToText, splitVerdict, type Narrative } from '@/lib/utils/narrative';
 
 /** The screen prints a no-break space before €; the tests read it as a normal one. */
@@ -73,14 +73,19 @@ const COMMODITY_OK = gap({ assetClass: 'commodity', label: 'Materie Prime', curr
 const CRYPTO_OK = gap({ assetClass: 'crypto', label: 'Criptovalute', currentPercentage: 5, targetPercentage: 5, differencePp: 0, differenceValue: 0, currentValue: 12250, action: 'OK' });
 const ALL_GAPS = [EQUITY_OVER, BONDS_UNDER, CASH_OK, COMMODITY_OK, CRYPTO_OK];
 
+const TRADE_2: RebalanceRule = { band: { type: 'fixed', pp: 2 }, method: 'trade' };
+
+/** The band rows of a set of gaps, on the ±2 band and «Riporta al target» unless said otherwise. */
+function rowsOf(gaps: ClassGap[], rule: RebalanceRule = TRADE_2, band: RebalanceBand = rule.band, marketValue = 245000) {
+  return buildClassBandRows({ gaps, band, rule, marketValue });
+}
+
 function verdictInput(overrides: Partial<AllocazioneVerdictInput> = {}): AllocazioneVerdictInput {
   return {
     hasAssets: true,
     excludedValue: 180000,
-    score: 97,
-    isBalanced: false,
-    band: { type: 'fixed', pp: 2 },
-    offTarget: [EQUITY_OVER, BONDS_UNDER],
+    bandRows: rowsOf(ALL_GAPS),
+    rule: TRADE_2,
     leverage: null,
     nextMoney: {
       amount: 1000,
@@ -93,6 +98,11 @@ function verdictInput(overrides: Partial<AllocazioneVerdictInput> = {}): Allocaz
     ...overrides,
   };
 }
+
+/** The two drifts of `ALL_GAPS` under «Riporta al target» on ±2, as the verdict says them. */
+const TRADE_LEAD = 'Le azioni pesano 3,3 pp più del target, oltre la banda di 2 pp: si vende fino al target.';
+const TRADE_SECOND = ' Le obbligazioni pesano 3,3 pp meno del target, oltre la banda di 2 pp: si compra fino al target.';
+const ALL_IN = [gap({ differencePp: 1.2, differenceValue: 2900, action: 'OK' }), CASH_OK, COMMODITY_OK, CRYPTO_OK, gap({ assetClass: 'bonds', label: 'Obbligazioni', differencePp: -1.4, differenceValue: -3400, action: 'OK' })];
 
 const holdings = (n: number, total: number): HoldingsGroup => ({
   count: n,
@@ -115,12 +125,15 @@ describe('formatLeverage / describeBand', () => {
 });
 
 describe('buildAllocazioneVerdict', () => {
-  it('names the score, the drifts in points and where the next money goes', () => {
+  it('is born from the states, never from a score: the acting class, its cure and where the next money goes (D-RB6)', () => {
     const verdict = buildAllocazioneVerdict(verdictInput());
-    expect(verdict.headline).toBe('Allineato al 97%.');
+    // ±2 band: Azioni +3,3 > 2 (above), Obbligazioni −3,3 < −2 (below); both 1,3 pp beyond the edge,
+    // so the app-wide class order breaks the tie and Azioni leads.
+    expect(verdict.headline).toBe('Azioni sopra la banda: vendi fino al target.');
+    expect(verdict.headline).not.toContain('Allineato');
     expect(verdict.tone).toBe('warning');
     expect(plain(verdict.sentence)).toBe(
-      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
+      `${TRADE_LEAD}${TRADE_SECOND} Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.`,
     );
   });
 
@@ -128,69 +141,51 @@ describe('buildAllocazioneVerdict', () => {
     const verdict = buildAllocazioneVerdict(
       verdictInput({ pac: { monthTotalEur: 3134, instrumentCount: 4, monthLabel: 'ottobre', allClosed: false } }),
     );
-    expect(plain(verdict.sentence)).toBe(
-      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. Il piano di accumulo compra questo mese 3.134 € in 4 strumenti.',
-    );
+    expect(plain(verdict.sentence)).toBe(`${TRADE_LEAD}${TRADE_SECOND} Il piano di accumulo compra questo mese 3.134 € in 4 strumenti.`);
   });
 
   it('says the installment is closed when every line is (PT3)', () => {
     const verdict = buildAllocazioneVerdict(
       verdictInput({ pac: { monthTotalEur: 3134, instrumentCount: 4, monthLabel: 'ottobre', allClosed: true } }),
     );
-    expect(plain(verdict.sentence)).toBe(
-      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. La rata di ottobre del piano di accumulo è chiusa.',
-    );
+    expect(plain(verdict.sentence)).toBe(`${TRADE_LEAD}${TRADE_SECOND} La rata di ottobre del piano di accumulo è chiusa.`);
   });
 
-  it('articulates the preposition on the score, vowel-initial numbers included', () => {
-    const headlineAt = (score: number) => buildAllocazioneVerdict(verdictInput({ score })).headline;
-    // The owner's live score was 85, and the page printed «Allineato al 85%» until 2026-09-21.
-    expect(headlineAt(85)).toBe("Allineato all'85%.");
-    expect(headlineAt(8)).toBe("Allineato all'8%.");
-    expect(headlineAt(11)).toBe("Allineato all'11%.");
-    expect(headlineAt(1)).toBe("Allineato all'1%.");
-    expect(headlineAt(80)).toBe("Allineato all'80%.");
-    expect(headlineAt(89)).toBe("Allineato all'89%.");
-    // …and the consonant-initial ones keep the plain «al».
-    expect(headlineAt(90)).toBe('Allineato al 90%.');
-    expect(headlineAt(79)).toBe('Allineato al 79%.');
-    expect(headlineAt(0)).toBe('Allineato allo 0%.');
-  });
-
-  it('is positive when every class is within the band, and says which band', () => {
-    const verdict = buildAllocazioneVerdict(verdictInput({ isBalanced: true, offTarget: [], score: 99 }));
+  it('is positive when every class is within the band, and names the farthest inside it', () => {
+    const verdict = buildAllocazioneVerdict(verdictInput({ bandRows: rowsOf(ALL_IN) }));
+    expect(verdict.headline).toBe('Tutte le classi sono in banda.');
     expect(verdict.tone).toBe('positive');
     expect(plain(verdict.sentence)).toBe(
-      'Tutte le classi sono entro la soglia del ±2%. Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
+      'La più lontana dal target è Obbligazioni, 1,4 pp sotto, dentro la sua banda di 2 pp. Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
     );
   });
 
-  it('names the 5/25 rule as a rule, not a band', () => {
-    const verdict = buildAllocazioneVerdict(verdictInput({ isBalanced: true, offTarget: [], band: { type: 'rule525' }, nextMoney: null }));
-    expect(plain(verdict.sentence)).toBe('Tutte le classi rispettano la regola 5/25.');
+  it('says the target is met when no class moved at all', () => {
+    const verdict = buildAllocazioneVerdict(verdictInput({ bandRows: rowsOf([CRYPTO_OK]), nextMoney: null }));
+    expect(plain(verdict.sentence)).toBe('Ogni classe è sul suo target.');
   });
 
-  it('turns negative below 80 and lists three drifts with a comma before the last «e»', () => {
+  it('lists three drifts, one sentence each, the farthest beyond its edge first', () => {
     const verdict = buildAllocazioneVerdict(
       verdictInput({
-        score: 74,
-        offTarget: [
+        bandRows: rowsOf([
           gap({ differencePp: 12.4 }),
           gap({ assetClass: 'bonds', label: 'Obbligazioni', differencePp: -9.1, action: 'COMPRA' }),
           gap({ assetClass: 'cash', label: 'Liquidità', differencePp: -3.3, action: 'COMPRA' }),
-        ],
+        ]),
         nextMoney: null,
       }),
     );
-    expect(verdict.tone).toBe('negative');
+    expect(verdict.tone).toBe('warning');
+    expect(verdict.headline).toBe('Azioni sopra la banda: vendi fino al target.');
     expect(plain(verdict.sentence)).toBe(
-      'Le azioni pesano 12,4 pp più del target, le obbligazioni 9,1 pp meno e la liquidità 3,3 pp meno.',
+      'Le azioni pesano 12,4 pp più del target, oltre la banda di 2 pp: si vende fino al target. Le obbligazioni pesano 9,1 pp meno del target, oltre la banda di 2 pp: si compra fino al target. La liquidità pesa 3,3 pp meno del target, oltre la banda di 2 pp: si compra fino al target.',
     );
   });
 
   it('drops the next-money clause when nothing would be bought', () => {
     const verdict = buildAllocazioneVerdict(verdictInput({ nextMoney: { amount: 1000, slices: [] } }));
-    expect(plain(verdict.sentence)).toBe('Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno.');
+    expect(plain(verdict.sentence)).toBe(`${TRADE_LEAD}${TRADE_SECOND}`);
   });
 
   it('names instruments, not classes, when the next money is planned per instrument', () => {
@@ -210,9 +205,7 @@ describe('buildAllocazioneVerdict', () => {
 
   it('states the leverage against its target, or in line with it', () => {
     const off = buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.3, target: 1.5 }, nextMoney: null }));
-    expect(plain(off.sentence)).toBe(
-      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. La leva è 1,30× contro un target di 1,50×.',
-    );
+    expect(plain(off.sentence)).toBe(`${TRADE_LEAD}${TRADE_SECOND} La leva è 1,30× contro un target di 1,50×.`);
     const inLine = buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.5, target: 1.5 }, nextMoney: null }));
     expect(plain(inLine.sentence)).toContain('. La leva è 1,50×, in linea col target.');
   });
@@ -225,7 +218,7 @@ describe('buildAllocazioneVerdict', () => {
       }),
     );
     expect(plain(one.sentence)).toBe(
-      'Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno. Il target Immobili → Prima casa (70%) non è raggiungibile: il suo valore è tutto in asset esclusi.',
+      `${TRADE_LEAD}${TRADE_SECOND} Il target Immobili → Prima casa (70%) non è raggiungibile: il suo valore è tutto in asset esclusi.`,
     );
     const two = buildAllocazioneVerdict(
       verdictInput({
@@ -280,37 +273,38 @@ describe('describeAllocazioneHeader (RU8, D-ST7)', () => {
 });
 
 describe('describeBalance', () => {
-  const base = { marketValue: 245000, misallocationPct: 3.5, leverageGapPp: 0, offTargetCount: 2, classCount: 5, band: { type: 'fixed', pp: 2 } as const };
+  const base = { marketValue: 245000, misallocationPct: 3.5, leverageGapPp: 0, above: ['Azioni'], below: ['Obbligazioni'], band: { type: 'fixed', pp: 2 } as const };
 
-  it('reads the misallocation on the allocated total and the off-target count under the band', () => {
+  it('reads the misallocation on the allocated total and the states under the band (D-RB6)', () => {
     expect(plain(describeBalance(base))).toBe(
-      'Su 245.000 € allocati il 3,5% è fuori posizione; entro la soglia del ±2% sono 2 classi su 5 fuori target.',
+      'Su 245.000 € allocati il 3,5% è fuori posizione; entro la soglia del ±2% Azioni è sopra la banda e Obbligazioni sotto.',
     );
   });
 
-  it('says when nothing is off target, and when nothing is out of position', () => {
-    expect(plain(describeBalance({ ...base, offTargetCount: 0 }))).toBe(
-      'Su 245.000 € allocati il 3,5% è fuori posizione; entro la soglia del ±2% nessuna classe è fuori target.',
+  it('says when every class is in band, and when nothing is out of position', () => {
+    expect(plain(describeBalance({ ...base, above: [], below: [] }))).toBe(
+      'Su 245.000 € allocati il 3,5% è fuori posizione; entro la soglia del ±2% tutte le classi sono in banda.',
     );
-    expect(plain(describeBalance({ ...base, misallocationPct: 0.02, offTargetCount: 0 }))).toBe(
+    expect(plain(describeBalance({ ...base, misallocationPct: 0.02, above: [], below: [] }))).toBe(
       'Su 245.000 € allocati nulla è fuori posizione: ogni classe è sul suo target.',
     );
-    expect(plain(describeBalance({ ...base, offTargetCount: 1 }))).toContain('è 1 classe su 5 fuori target');
+    expect(plain(describeBalance({ ...base, above: [] }))).toContain('Obbligazioni è sotto la banda.');
+    expect(plain(describeBalance({ ...base, above: ['Azioni', 'Carry'], below: [] }))).toContain('Azioni e Carry sono sopra la banda.');
   });
 
   it('names wealth in classes without a target instead of calling it a leverage gap', () => {
     expect(plain(describeBalance({ ...base, misallocationPct: 0.02, untargeted: { pct: 78, labels: ['Immobili', 'Liquidità'] } }))).toBe(
-      "Su 245.000 € allocati lo 0,0% è fuori posizione e il 78% è in classi senza target (Immobili, Liquidità); entro la soglia del ±2% sono 2 classi su 5 fuori target.",
+      "Su 245.000 € allocati lo 0,0% è fuori posizione e il 78% è in classi senza target (Immobili, Liquidità); entro la soglia del ±2% Azioni è sopra la banda e Obbligazioni sotto.",
     );
     expect(plain(describeBalance({ ...base, untargeted: { pct: 0.2, labels: ['Immobili'] } }))).not.toContain('senza target');
   });
 
   it('keeps a leverage gap apart from the misallocation', () => {
     expect(plain(describeBalance({ ...base, leverageGapPp: -20 }))).toBe(
-      "Su 245.000 € allocati il 3,5% è fuori posizione e l'esposizione è 20 pp sotto il target di leva; entro la soglia del ±2% sono 2 classi su 5 fuori target.",
+      "Su 245.000 € allocati il 3,5% è fuori posizione e l'esposizione è 20 pp sotto il target di leva; entro la soglia del ±2% Azioni è sopra la banda e Obbligazioni sotto.",
     );
     expect(plain(describeBalance({ ...base, leverageGapPp: 4.4, band: { type: 'rule525' } }))).toBe(
-      "Su 245.000 € allocati il 3,5% è fuori posizione e l'esposizione è 4 pp sopra il target di leva; con la regola 5/25 sono 2 classi su 5 fuori target.",
+      "Su 245.000 € allocati il 3,5% è fuori posizione e l'esposizione è 4 pp sopra il target di leva; con la regola 5/25 Azioni è sopra la banda e Obbligazioni sotto.",
     );
   });
 });
@@ -646,30 +640,24 @@ describe('describePlan', () => {
 });
 
 describe('describeClasses', () => {
-  const band = { type: 'fixed', pp: 2 } as const;
-
-  it('names the largest euro gap and the classes in line', () => {
-    expect(plain(describeClasses(ALL_GAPS, band))).toBe(
-      'Il gap più grande in euro è Azioni, 8.085 € sopra il target; Liquidità, Materie Prime e Criptovalute sono in linea.',
+  it('says each class out of its band with its cure, and the ones in band (D-RB5)', () => {
+    expect(plain(describeClasses(rowsOf(ALL_GAPS)))).toBe(
+      'Azioni è sopra la banda: vendi fino al target. Obbligazioni è sotto la banda: compra fino al target. Criptovalute, Liquidità e Materie Prime sono in banda.',
     );
   });
 
-  it('reads a class under target, and a single in-line class', () => {
-    const under = [BONDS_UNDER, gap({ differencePp: 1.2, differenceValue: 2900 , action: 'OK' }), CASH_OK];
-    expect(plain(describeClasses(under, band))).toBe(
-      'Il gap più grande in euro è Obbligazioni, 8.085 € sotto il target; Azioni e Liquidità sono in linea.',
-    );
+  it('reads a class under the band cured by the next money, and a single class in band', () => {
+    const rule: RebalanceRule = { band: { type: 'fixed', pp: 2 }, method: 'contributionsOnly' };
+    const under = [BONDS_UNDER, gap({ differencePp: 1.2, differenceValue: 2900, action: 'OK' })];
+    expect(plain(describeClasses(rowsOf(under, rule)))).toBe('Obbligazioni è sotto la banda: la correggono i versamenti. Azioni è in banda.');
   });
 
-  it('when everything is in line, counts the classes and names the farthest', () => {
-    const inLine = [gap({ differencePp: 1.2, differenceValue: 2900, action: 'OK' }), CASH_OK, COMMODITY_OK, CRYPTO_OK, gap({ assetClass: 'bonds', label: 'Obbligazioni', differencePp: -1.4, differenceValue: -3400, action: 'OK' })];
-    expect(plain(describeClasses(inLine, band))).toBe(
-      'Tutte e cinque le classi sono entro la soglia del ±2%; la più lontana è Obbligazioni, 1,4 pp sotto il target.',
-    );
+  it('when everything is in band, counts the classes and names the farthest', () => {
+    expect(plain(describeClasses(rowsOf(ALL_IN)))).toBe('Tutte e cinque le classi sono in banda; la più lontana è Obbligazioni, 1,4 pp sotto il target.');
   });
 
   it('is null without classes', () => {
-    expect(describeClasses([], band)).toBeNull();
+    expect(describeClasses([])).toBeNull();
   });
 });
 
@@ -885,23 +873,25 @@ describe('describePacOverlap', () => {
 // the orphan sentence (the cut survived an unreachable target).
 
 describe('buildAllocazioneVerdict — the cut (a full stop, at 1440 too)', () => {
-  it('closes the first sentence on a full stop, at 1440 too, and names the rest', () => {
+  it('closes the first sentence on the lead class, at 1440 too, and names the rest', () => {
     const { lead, rest, restLabel } = splitVerdict(buildAllocazioneVerdict(verdictInput()));
-    expect(plain(lead)).toBe('Le azioni pesano 3,3 pp più del target e le obbligazioni 3,3 pp meno.');
-    expect(plain(rest)).toBe(' Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.');
-    expect(restLabel).toBe('dove vanno i prossimi soldi');
+    expect(plain(lead)).toBe(TRADE_LEAD);
+    expect(plain(rest)).toBe(`${TRADE_SECOND} Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.`);
+    expect(restLabel).toBe('le obbligazioni, i prossimi soldi');
   });
 
-  it('labels the rest by what it holds: the leverage, the next money, or both', () => {
-    expect(buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.3, target: 1.5 }, nextMoney: null })).restLabel).toBe('la leva');
-    expect(buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.3, target: 1.5 } })).restLabel).toBe('la leva e i prossimi soldi');
-    expect(plain(splitVerdict(buildAllocazioneVerdict(verdictInput({ leverage: { current: 1.3, target: 1.5 } }))).rest)).toBe(
+  it('labels the rest by what it holds: the other classes, the leverage, the next money', () => {
+    const one = verdictInput({ bandRows: rowsOf([EQUITY_OVER, CASH_OK]) });
+    expect(buildAllocazioneVerdict(one).restLabel).toBe('dove vanno i prossimi soldi');
+    expect(buildAllocazioneVerdict({ ...one, leverage: { current: 1.3, target: 1.5 }, nextMoney: null }).restLabel).toBe('la leva');
+    expect(buildAllocazioneVerdict({ ...one, leverage: { current: 1.3, target: 1.5 } }).restLabel).toBe('la leva, i prossimi soldi');
+    expect(plain(splitVerdict(buildAllocazioneVerdict({ ...one, leverage: { current: 1.3, target: 1.5 } })).rest)).toBe(
       ' La leva è 1,30× contro un target di 1,50×. Con 1.000 € in più compreresti 940 € di obbligazioni e 60 € di liquidità.',
     );
   });
 
   it('does not cut a verdict with nothing after the first sentence', () => {
-    const verdict = buildAllocazioneVerdict(verdictInput({ nextMoney: null }));
+    const verdict = buildAllocazioneVerdict(verdictInput({ bandRows: rowsOf([EQUITY_OVER, CASH_OK]), nextMoney: null }));
     expect(verdict.leadLength).toBeUndefined();
     expect(verdict.restLabel).toBeUndefined();
     expect(splitVerdict(verdict).rest).toEqual([]);
@@ -917,8 +907,6 @@ describe('buildAllocazioneVerdict — the cut (a full stop, at 1440 too)', () =>
     expect(plain(splitVerdict(verdict).lead)).toContain('Con 1.000 € in più compreresti');
   });
 });
-
-// ─── The closed rows' words (2026-10-16, in the retirement of the composition) ───────────────────
 
 describe('the closed rows\' asides — words, never a figure', () => {
   it('names the four rows without a digit', () => {

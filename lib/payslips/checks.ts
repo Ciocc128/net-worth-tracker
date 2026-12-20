@@ -1,5 +1,5 @@
 /**
- * The nine checks of a payslip (doc/buste-paga/README.md § 7). Tolerance ±0,02 € except where noted; everything runs on
+ * The checks of a payslip (Q10 and Q11 since DB1) (doc/buste-paga/README.md § 7). Tolerance ±0,02 € except where noted; everything runs on
  * whole cents (D-BP10). Q1–Q5 are errors (the payslip can be saved only after an explicit «Salva comunque»), Q6–Q9 warnings.
  * `equityPlanTaxable` (923D) stays OUT of Q9: the month's taxable row does not include it, the year-to-date row does
  * (BP1's finding on the real payslips, doc § 13 «Esito BP1»). Q9 also takes off an employee fund contribution withheld on
@@ -37,6 +37,8 @@ const SEVERITY: Record<CheckId, 'error' | 'warning'> = {
   Q7: 'warning',
   Q8: 'warning',
   Q9: 'warning',
+  Q10: 'error',
+  Q11: 'warning',
 };
 
 function result(id: CheckId, ok: boolean, facts: CheckFacts = {}, unverifiable = false): CheckResult {
@@ -139,8 +141,8 @@ export function runChecks(current: PayslipData, previous?: PayslipData, options:
     for (const l of current.lines) {
       if (l.amount === undefined || !l.column) continue;
       if (l.column === 'deduction') {
-        // an employee contribution to a fund, withheld on a line (e.g. 4CD6), comes off the taxable like the health fund's
-        if (l.category === 'pensionFund' || l.category === 'healthFund') taxable -= cents(l.amount);
+        // a withheld line whose category reduces the taxable (a fund contribution such as 4CD6, the plan's December recalculation 9R62)
+        if (PAYSLIP_CATEGORIES[l.category].reducesTaxable) taxable -= cents(l.amount);
         continue;
       }
       if (l.category === 'equityPlanTaxable') continue; // only the year-to-date row carries it
@@ -148,6 +150,23 @@ export function runChecks(current: PayslipData, previous?: PayslipData, options:
     }
     taxable -= cents(im?.contributions) + cents(current.healthFund?.employee);
     out.push(result('Q9', near(taxable, cents(fm.taxable), Q9_TOL), { expected: cents(fm.taxable), actual: taxable }));
+  }
+
+  // Q10 — the month's fiscal total = net tax of row M + net tax of the conguaglio row C (0 when there is none) + the surtaxes
+  if (!fm || options.manual) out.push(unverifiable('Q10'));
+  else {
+    const s = current.surtaxes.M;
+    const surtaxes = cents(s?.regionalPrev) + cents(s?.regionalCurr) + cents(s?.municipalPrev) + cents(s?.municipalCurr) + cents(s?.municipalAdvance);
+    const sum = cents(fm.netTax) + cents(current.fiscal.C?.netTax) + surtaxes;
+    out.push(result('Q10', near(sum, cents(t.fiscal)), { expected: cents(t.fiscal), actual: sum }));
+  }
+
+  // Q11 — the header's component rows add up to the monthly salary
+  const comps = current.salaryComponents;
+  if (!comps?.length || current.monthlySalary === undefined) out.push(unverifiable('Q11'));
+  else {
+    const sum = comps.reduce((n, c) => n + cents(c.amount), 0);
+    out.push(result('Q11', near(sum, cents(current.monthlySalary)), { expected: cents(current.monthlySalary), actual: sum }));
   }
   return out;
 }

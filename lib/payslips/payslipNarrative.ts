@@ -3,6 +3,8 @@ import type { CheckId } from '@/types/payslip';
 
 const eurFmt = new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'currency', currency: 'EUR' });
 export const eur = (n: number) => eurFmt.format(n);
+/** The checks carry whole cents (D-BP10): the messages print them as euros. */
+const eurC = (cents: number) => eur(cents / 100);
 
 // D-BU13: ONE way to write whole euros. `useGrouping: 'always'` because the it-IT default puts no dot under five digits
 // («36100 €»), and which ICU build does it varies.
@@ -86,31 +88,31 @@ export const checkMessages: Record<
   Q1: {
     ok: () => 'Le competenze delle voci coincidono con il totale.',
     fail: (f) =>
-      `Le competenze delle voci (${eur(f.actual ?? 0)}) non coincidono con il totale competenze (${eur(f.expected ?? 0)}).`,
+      `Le competenze delle voci (${eurC(f.actual ?? 0)}) non coincidono con il totale competenze (${eurC(f.expected ?? 0)}).`,
     unverifiable: () => UNVERIFIABLE('Competenze'),
   },
   Q2: {
     ok: () => 'Le trattenute delle voci, dei contributi e delle imposte coincidono con il totale.',
     fail: (f) =>
-      `Voci, contributi, fondi e imposte (${eur(f.actual ?? 0)}) non coincidono con il totale trattenute (${eur(f.expected ?? 0)}).`,
+      `Voci, contributi, fondi e imposte (${eurC(f.actual ?? 0)}) non coincidono con il totale trattenute (${eurC(f.expected ?? 0)}).`,
     unverifiable: () => UNVERIFIABLE('Trattenute'),
   },
   Q3: {
     ok: () => 'Il netto torna: competenze meno trattenute.',
     fail: (f) =>
-      `Competenze meno trattenute fanno ${eur(f.actual ?? 0)}, ma il netto indicato è ${eur(f.expected ?? 0)}.`,
+      `Competenze meno trattenute fanno ${eurC(f.actual ?? 0)}, ma il netto indicato è ${eurC(f.expected ?? 0)}.`,
     unverifiable: () => UNVERIFIABLE('Netto'),
   },
   Q4: {
     ok: () => 'IRPEF lorda meno detrazioni dà l’IRPEF netta del mese.',
     fail: (f) =>
-      `IRPEF lorda meno detrazioni fa ${eur(f.actual ?? 0)}, ma l’IRPEF netta indicata è ${eur(f.expected ?? 0)}.`,
+      `IRPEF lorda meno detrazioni fa ${eurC(f.actual ?? 0)}, ma l’IRPEF netta indicata è ${eurC(f.expected ?? 0)}.`,
     unverifiable: () => UNVERIFIABLE('IRPEF netta'),
   },
   Q5: {
     ok: () => 'Le detrazioni del mese sono la somma di quelle elencate.',
     fail: (f) =>
-      `Le detrazioni elencate fanno ${eur(f.actual ?? 0)}, ma il totale detrazioni è ${eur(f.expected ?? 0)}.`,
+      `Le detrazioni elencate fanno ${eurC(f.actual ?? 0)}, ma il totale detrazioni è ${eurC(f.expected ?? 0)}.`,
     unverifiable: () => UNVERIFIABLE('Detrazioni'),
   },
   Q6: {
@@ -133,8 +135,20 @@ export const checkMessages: Record<
   Q9: {
     ok: () => 'L’imponibile IRPEF del mese coincide con le voci imponibili.',
     fail: (f) =>
-      `Le voci imponibili danno un imponibile di ${eur(f.actual ?? 0)}, ma il cedolino indica ${eur(f.expected ?? 0)}.`,
+      `Le voci imponibili danno un imponibile di ${eurC(f.actual ?? 0)}, ma il cedolino indica ${eurC(f.expected ?? 0)}.`,
     unverifiable: () => UNVERIFIABLE('Imponibile IRPEF'),
+  },
+  Q10: {
+    ok: () => 'Il totale delle trattenute fiscali è l’IRPEF netta del mese più il conguaglio e le addizionali.',
+    fail: (f) =>
+      `IRPEF netta del mese, conguaglio e addizionali fanno ${eurC(f.actual ?? 0)}, ma il totale trattenute fiscali è ${eurC(f.expected ?? 0)}.`,
+    unverifiable: () => UNVERIFIABLE('Trattenute fiscali'),
+  },
+  Q11: {
+    ok: () => 'Le righe della testata sommano alla retribuzione mensile.',
+    fail: (f) =>
+      `Le righe della testata sommano ${eurC(f.actual ?? 0)}, ma la retribuzione mensile indicata è ${eurC(f.expected ?? 0)}.`,
+    unverifiable: () => UNVERIFIABLE('Righe della testata'),
   },
 };
 

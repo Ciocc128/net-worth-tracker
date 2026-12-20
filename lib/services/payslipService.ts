@@ -38,6 +38,8 @@ import type { CuFigures } from '@/lib/payslips/summary/cuFigures';
 export const PAYSLIPS_COLLECTION = 'payslips';
 export const PAYSLIP_FILES_COLLECTION = 'payslipFiles';
 export const PAYSLIP_SETTINGS_COLLECTION = 'payslipSettings';
+// Written only to clear an income row's pointer when its payslip is deleted (DB3).
+const EXPENSES_COLLECTION = 'expenses';
 
 /** The Firestore document limit is 1 MiB; the rules refuse a PDF above this (§ 10.1). */
 export const MAX_PAYSLIP_FILE_BYTES = 900_000;
@@ -236,15 +238,26 @@ export async function setPayslipSettlementYear(id: string, year: number | null):
   await updateDoc(doc(db, PAYSLIPS_COLLECTION, id), { settlementYear: year === null ? deleteField() : year, updatedAt: Timestamp.now() });
 }
 
-/** RNF-04: the payslip and its PDF go together, in one batch. */
+/**
+ * RNF-04: the payslip and its PDF go together, in one batch. DB3 (§ 21.6 C-R6): its income row in Cashflow stays and loses its
+ * pointer, after the batch and best effort (the row may be gone already).
+ */
 export async function deletePayslip(id: string): Promise<void> {
   const ref = doc(db, PAYSLIPS_COLLECTION, id);
   const snap = await getDoc(ref);
   const batch = writeBatch(db);
   const fileId = snap.exists() ? (snap.data().fileId as string | undefined) : undefined;
+  const linkedExpenseId = snap.exists() ? (snap.data().linkedExpenseId as string | undefined) : undefined;
   if (fileId) batch.delete(doc(db, PAYSLIP_FILES_COLLECTION, fileId));
   batch.delete(ref);
   await batch.commit();
+  if (linkedExpenseId) {
+    try {
+      await updateDoc(doc(db, EXPENSES_COLLECTION, linkedExpenseId), { linkedPayslipId: deleteField() });
+    } catch (error) {
+      console.warn('Could not clear the payslip link of an expense:', error);
+    }
+  }
 }
 
 /**

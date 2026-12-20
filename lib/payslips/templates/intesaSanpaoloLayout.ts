@@ -14,7 +14,7 @@ export interface LayoutField {
 export const INTESA_FIELDS: Record<string, LayoutField> = {
   'inps.M.taxable': { right: 90.6, y: 274.7, derived: false },
   'inps.M.contributions': { right: 148.2, y: 274.7, derived: false },
-  'inps.M.ivs1pct': { right: 201.1, y: 274.7, derived: true },
+  'inps.M.ivs1pct': { right: 205.9, y: 274.7, derived: false },
   'fiscal.M.taxable': { right: 90.6, y: 149.9, derived: false },
   'fiscal.M.deductionsTaxable': { right: 133.8, y: 149.9, derived: true },
   'fiscal.M.separateTaxable': { right: 292.3, y: 149.9, derived: true },
@@ -29,7 +29,7 @@ export const INTESA_FIELDS: Record<string, LayoutField> = {
   'deductions.M.notEnjoyed': { right: 436.3, y: 87.5, derived: true },
   'inps.A.taxable': { right: 90.6, y: 266.9, derived: false },
   'inps.A.contributions': { right: 148.2, y: 266.9, derived: false },
-  'inps.A.ivs1pct': { right: 201.1, y: 266.9, derived: true },
+  'inps.A.ivs1pct': { right: 205.9, y: 266.9, derived: true },
   'fiscal.A.taxable': { right: 90.6, y: 142.1, derived: false },
   'fiscal.A.deductionsTaxable': { right: 133.8, y: 142.1, derived: true },
   'fiscal.A.separateTaxable': { right: 292.3, y: 142.1, derived: true },
@@ -44,15 +44,15 @@ export const INTESA_FIELDS: Record<string, LayoutField> = {
   'deductions.A.notEnjoyed': { right: 436.3, y: 79.7, derived: true },
   'inps.C.taxable': { right: 90.6, y: 259.1, derived: true },
   'inps.C.contributions': { right: 148.2, y: 259.1, derived: true },
-  'inps.C.ivs1pct': { right: 201.1, y: 259.1, derived: true },
-  'fiscal.C.taxable': { right: 90.6, y: 134.3, derived: true },
+  'inps.C.ivs1pct': { right: 205.9, y: 259.1, derived: false },
+  'fiscal.C.taxable': { right: 90.6, y: 134.3, derived: false },
   'fiscal.C.deductionsTaxable': { right: 133.8, y: 134.3, derived: true },
   'fiscal.C.separateTaxable': { right: 292.3, y: 134.3, derived: true },
-  'fiscal.C.grossTax': { right: 321.1, y: 134.3, derived: true },
-  'fiscal.C.totalDeductions': { right: 378.7, y: 134.3, derived: true },
-  'fiscal.C.netTax': { right: 436.3, y: 134.3, derived: true },
+  'fiscal.C.grossTax': { right: 321.1, y: 134.3, derived: false },
+  'fiscal.C.totalDeductions': { right: 378.7, y: 134.3, derived: false },
+  'fiscal.C.netTax': { right: 436.3, y: 134.3, derived: false },
   'deductions.C.days': { right: 90.6, y: 71.9, derived: true },
-  'deductions.C.employment': { right: 148.2, y: 71.9, derived: true },
+  'deductions.C.employment': { right: 148.2, y: 71.9, derived: false },
   'deductions.C.spouse': { right: 191.5, y: 71.9, derived: true },
   'deductions.C.children': { right: 263.5, y: 71.9, derived: true },
   'deductions.C.charges': { right: 383.5, y: 71.9, derived: true },
@@ -129,5 +129,8 @@ export const INTESA_HEADER_BOXES = [
   { id: 'iban', x: 455.4, y: 94.9, label: 'IBAN' },
   { id: 'valueDate', x: 489.1, y: 71.9, label: 'Data valuta' },
 ] as const;
+
+/** Right edge of the amounts of the header's component rows (STIPENDIO, AD PERS., CONCORSO SPESE), above «RETRIBUZIONE MENSILE». */
+export const INTESA_SALARY_COMPONENT_RIGHT = 263.5;
 
 export const INTESA_SALARY_BOX = { id: 'monthlySalary', y: 649.1, right: 277.9 } as const;

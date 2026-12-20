@@ -30,7 +30,8 @@ import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from 
 import type { GrowthDrivers } from '@/lib/utils/growthDrivers';
 import type { EmailSpendingRoles } from '@/lib/utils/spendingRoles';
 import { describeDriverEngines, describeDriverRest } from '@/lib/utils/storicoNarrative';
-import { driftClause } from '@/lib/utils/allocazioneNarrative';
+import { describeBand, driftClause } from '@/lib/utils/allocazioneNarrative';
+import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 
 export type { Narrative, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
 
@@ -253,6 +254,8 @@ export interface PeriodEmailVerdictInput {
   periodReturn?: { value: number; label: string } | null;
   /** The classes outside the 5/25 band, farthest first (`offTargetGaps`); empty when all in line. */
   offTarget?: Array<{ assetClass: string; label: string; differencePp: number }>;
+  /** The band the classes above are out of: the saved rule's. */
+  offTargetBand?: RebalanceBand | null;
   /**
    * The period's sells from the trade ledger, with the estimated tax withheld on them; null when
    * nothing was sold, absent on data built before the field existed.
@@ -377,7 +380,9 @@ export function buildPeriodEmailVerdict(input: PeriodEmailVerdictInput): PageVer
   // Allocation only when a class leaves the 5/25 band; «in linea» is the Allocazione tile's to say.
   const offTarget = input.offTarget ?? [];
   if (offTarget.length > 0) {
-    sentence.push(prose(' '), ...driftClause(offTarget), prose(', fuori dalla regola 5/25.'));
+    // The saved rule's band (D-RB12), never a fixed «5/25».
+    const band = input.offTargetBand ? describeBand(input.offTargetBand) : '5/25';
+    sentence.push(prose(' '), ...driftClause(offTarget), prose(`, fuori dalla banda della regola ${band}.`));
   }
 
   // The sale behind the tax, in the same words the Panoramica prints — without its counterfactual,

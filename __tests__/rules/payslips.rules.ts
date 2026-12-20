@@ -12,7 +12,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { Bytes, Timestamp, addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore'
+import { Bytes, Timestamp, addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 
 let env: RulesTestEnvironment
@@ -115,5 +115,32 @@ describe('payslipSettings: id = uid', () => {
     await assertFails(getDoc(doc(db(B), 'payslipSettings', A)))
     await assertFails(setDoc(doc(db(B), 'payslipSettings', A), { userId: B }))
     await assertFails(setDoc(doc(db(B), 'payslipSettings', A), { userId: A }))
+  })
+})
+
+describe('DB3: the salary in Cashflow (§ 21.6 C-R6)', () => {
+  const day = (iso: string) => Timestamp.fromDate(new Date(`${iso}T11:00:00Z`))
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'expenses', 'e-a'), { userId: A, type: 'income', amount: 2100, date: day('2026-11-01') })
+    })
+  })
+  it('the uploader writes the income row (net pay, value date, pointer) and the payslip\'s pointer', async () => {
+    await assertSucceeds(updateDoc(doc(db(A), 'expenses', 'e-a'), { amount: 1800, date: day('2026-11-27'), balancePending: true, linkedPayslipId: 'p-a' }))
+    await assertSucceeds(updateDoc(doc(db(A), 'payslips', 'p-a'), { linkedExpenseId: 'e-a' }))
+    await assertSucceeds(addDoc(collection(db(A), 'expenses'), { userId: A, type: 'income', amount: 1800, date: day('2026-11-27'), linkedPayslipId: 'p-a' }))
+  })
+  it('a delegated member who uploads writes the ACCOUNT\'s row; the expenses\' shape still holds', async () => {
+    await assertSucceeds(updateDoc(doc(db(M), 'expenses', 'e-a'), { amount: 1800, linkedPayslipId: 'p-m' }))
+    await assertFails(updateDoc(doc(db(M), 'expenses', 'e-a'), { amount: '1800', linkedPayslipId: 'p-m' }))
+  })
+  it('deleting the row: the member clears the row\'s side, but cannot touch the owner\'s private payslip (read then as no link)', async () => {
+    await assertSucceeds(updateDoc(doc(db(M), 'expenses', 'e-a'), { linkedPayslipId: deleteField() }))
+    await assertFails(updateDoc(doc(db(M), 'payslips', 'p-a'), { linkedExpenseId: deleteField() }))
+    await assertSucceeds(updateDoc(doc(db(A), 'payslips', 'p-a'), { linkedExpenseId: deleteField() }))
+  })
+  it('a stranger cannot point a row at a payslip, nor a payslip at a row', async () => {
+    await assertFails(updateDoc(doc(db(B), 'expenses', 'e-a'), { linkedPayslipId: 'p-b' }))
+    await assertFails(updateDoc(doc(db(B), 'payslips', 'p-a'), { linkedExpenseId: 'e-b' }))
   })
 })

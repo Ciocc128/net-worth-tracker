@@ -380,11 +380,14 @@ export function describeFireSection(data: FireData): Narrative {
 
 /** Riepilogo: the two facts that judge the whole report. */
 export function describeSummarySection(data: SummaryData): Narrative {
-  const narrative: Narrative = [
-    prose('L’allocazione è a '),
-    figure(`${Math.round(data.allocationScore)}`),
-    prose(' su 100 dal bersaglio'),
-  ];
+  // D-RB6: the classes inside their band, never a score.
+  const narrative: Narrative = data.allocationInBand
+    ? [
+        prose('Le classi in banda sono '),
+        figure(`${data.allocationInBand.inBand} su ${data.allocationInBand.total}`),
+        prose(` con la regola ${data.allocationInBand.bandLabel}`),
+      ]
+    : [prose('L’allocazione non ha target da confrontare')];
   if (data.incomeToExpenseRatio > 0) {
     narrative.push(
       prose(' e per ogni euro speso ne entrano '),

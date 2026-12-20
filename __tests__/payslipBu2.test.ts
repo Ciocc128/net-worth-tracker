@@ -84,18 +84,18 @@ describe('K13 (U3, D-BU15): «Fonti e calcolo» says the rules in words and ever
 });
 
 describe('K14 (U5 AF3, D-BU8): the Reddito tile says the gap and ties it to the settlement', () => {
-  it('«+6.800 € di troppo» (36.106,67 − 29.334,38 = 6.772,29, to the hundred) and the figure of the row Detrazioni recuperate', () => {
+  it('«+6.800 € di troppo» (36.106,67 − 29.326,81 = 6.779,86, to the hundred) and the figure of the row Detrazioni recuperate', () => {
     expect(nb(describeIncomeScarto(model))).toBe('+6.800 € di troppo');
-    // the deductions row of the Conguaglio is +975,60 in the person's favour (PA1: measured on the income with the plan; before it was 1.299,54) (E-criteria of BP11)
-    // (no thousands separator under test: 975,60)
-    expect(nb(describeIncomeBridge(model))).toBe('Per questo ricevi meno detrazioni: le recuperi a dicembre, +975,60 € nella riga Detrazioni recuperate.');
+    // the deductions row of the Conguaglio is +986,58 in the person's favour (DB2: 1.421,32 received against 2.407,90 due, the
+    // +65 € whole, § 21.5 R6; before DB2 +975,60) (no thousands separator under test: 986,58)
+    expect(nb(describeIncomeBridge(model))).toBe('Per questo ricevi meno detrazioni: le recuperi a dicembre, +986,58 € nella riga Detrazioni recuperate.');
   });
 });
 
 describe('K15 (U5 AF5): the Addizionali sentence', () => {
-  it('«Nel 2027 ti tratterranno 745,10 €» = 440,02 + 234,68 + 70,40, in 11 and 9 instalments', () => {
+  it('«Nel 2027 ti tratterranno 744,89 €» = 439,90 + 234,61 + 70,38, in 11 and 9 instalments', () => {
     if (model.surtaxes.status !== 'ok') throw new Error('expected surtaxes');
-    expect(nb(describeSurtaxPlan(model.surtaxes, 2026))).toBe('Nel 2027 ti tratterranno 745,10 €: le addizionali del 2026 in 11 rate da gennaio e l’acconto comunale in 9 rate da marzo.');
+    expect(nb(describeSurtaxPlan(model.surtaxes, 2026))).toBe('Nel 2027 ti tratterranno 744,89 €: le addizionali del 2026 in 11 rate da gennaio e l’acconto comunale in 9 rate da marzo.');
   });
   it('without a residence there is no sentence', () => {
     const none = buildFiscalYear(payslips, 2026, { ...settings, residenceByYear: {} });

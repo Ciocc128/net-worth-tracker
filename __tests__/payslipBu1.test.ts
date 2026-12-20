@@ -93,16 +93,16 @@ describe('K5 (U6, AF6): a closed row says its answer', () => {
 
   it('Reddito: what the payroll system sees (36.106,67 → 36.100), else the projection', () => {
     expect(nb(answerIncome(model.impliedNow, model.projection.R))).toBe('il sistema paghe ti vede a 36.100 €');
-    expect(nb(answerIncome(null, model.projection.R))).toBe('proiettato 29.334 €');
+    expect(nb(answerIncome(null, model.projection.R))).toBe('proiettato 29.327 €'); // R = 29.326,81 since DB2 (§ 21.5 R3, R7)
   });
 
   it('Marginale keeps the cents and says euros', () => {
     expect(answerMarginal(49.29)).toBe('49,29 € su 100');
   });
 
-  it('Addizionali: the instalments of the year after add up — 440,02 + 234,68 balance + 70,40 advance = 745,10', () => {
-    expect(surtaxesNextYearTotal(model.surtaxes)).toBe(745.1);
-    expect(nb(answerSurtaxes(model.surtaxes, 2026))).toBe('745,10 € nel 2027');
+  it('Addizionali: the instalments of the year after add up — 439,90 + 234,61 balance + 70,38 advance = 744,89', () => {
+    expect(surtaxesNextYearTotal(model.surtaxes)).toBe(744.89);
+    expect(nb(answerSurtaxes(model.surtaxes, 2026))).toBe('744,89 € nel 2027');
     expect(answerSurtaxes({ status: 'noResidence' }, 2026)).toBe('serve la residenza');
   });
 });

@@ -4,7 +4,11 @@
  * Account base (`test@example.com`). Un solo test, in sequenza, perché la regola è un dato salvato: parte dal
  * default (5/25, vendendo e comprando), la cambia in Strategia con «Salva i target», verifica cosa leggono
  * Bilanciamento (parte dalla regola, la pillola è una prova), Accumulo (resta sulla regola) e il Piano
- * (si apre su Versa), poi RIMETTE 5/25 + «Vendendo e comprando» così le altre spec ritrovano la pagina com'era.
+ * (si apre su Versa), poi RIMETTE 5/25 + «Riporta al target» così le altre spec ritrovano la pagina com'era.
+ *
+ * RB1 (doc/ribilanciamento-2027/README.md § 9.1): i tre modi si chiamano «Riporta al target · Taglia il
+ * sovrappeso · Solo versamenti»; il secondo test sceglie «Taglia il sovrappeso», scrive l'ordine minimo,
+ * salva, ricarica e ritrova ordine minimo e frase.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -17,7 +21,7 @@ async function openAllocazione(page: Page, tab?: string) {
 const bandGroup = (page: Page) => page.getByRole('radiogroup', { name: 'Soglia di ribilanciamento' });
 const ruleBand = (page: Page) => page.getByRole('radiogroup', { name: 'Soglia della regola di ribilanciamento' });
 
-async function saveRule(page: Page, band: '±2%' | '±5%' | '5/25', method: 'Vendendo e comprando' | 'Solo con nuovi versamenti') {
+async function saveRule(page: Page, band: '±2%' | '±5%' | '5/25', method: 'Riporta al target' | 'Taglia il sovrappeso' | 'Solo versamenti') {
   await openAllocazione(page, 'strategia');
   await expect(page.getByText('Regola di ribilanciamento', { exact: true })).toBeVisible({ timeout: 60_000 });
   await ruleBand(page).getByRole('radio', { name: band, exact: true }).click();
@@ -44,7 +48,7 @@ test('la regola salvata in Strategia è dove Bilanciamento parte; la pillola di 
 
     // 17 · la regola non si salva da sola: il pallino/la barra la porta con «Salva i target».
     await ruleBand(page).getByRole('radio', { name: '±5%', exact: true }).click();
-    await page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { name: 'Solo con nuovi versamenti', exact: true }).click();
+    await page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { name: 'Solo versamenti', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Target non salvati' })).toBeVisible();
     await page.getByRole('button', { name: 'Salva i target' }).click();
     await expect(page.getByText('Target salvati').first()).toBeVisible({ timeout: 30_000 });
@@ -65,6 +69,33 @@ test('la regola salvata in Strategia è dove Bilanciamento parte; la pillola di 
     await expect(page.getByText('qualunque sia il suo target').first()).toBeVisible();
   } finally {
     // Ripristino: le altre spec leggono la pagina col default.
-    await saveRule(page, '5/25', 'Vendendo e comprando');
+    await saveRule(page, '5/25', 'Riporta al target');
+  }
+});
+
+test('«Taglia il sovrappeso» salva l\'ordine minimo e lo ritrova dopo il ricaricamento (RB1)', async ({ page }) => {
+  await openAllocazione(page, 'strategia');
+  await expect(ruleBand(page)).toBeVisible({ timeout: 60_000 });
+  try {
+    await page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { name: 'Taglia il sovrappeso', exact: true }).click();
+    // La frase e l'esempio del modo sotto la pillola (D-RB7); l'ordine minimo parte da 1.000 €.
+    await expect(page.getByText('fino a metà banda').first()).toBeVisible();
+    await expect(page.getByText(/^Esempio: /).first()).toBeVisible();
+    const minSale = page.getByLabel('Ordine minimo');
+    await expect(minSale).toHaveValue('1000');
+    await minSale.fill('1500');
+    await page.getByRole('button', { name: 'Salva i target' }).click();
+    await expect(page.getByText('Target salvati').first()).toBeVisible({ timeout: 30_000 });
+
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { checked: true })).toHaveText('Taglia il sovrappeso', { timeout: 60_000 });
+    await expect(page.getByLabel('Ordine minimo')).toHaveValue('1500');
+    await expect(page.getByText(/ordini da almeno 1\.500/).first()).toBeVisible();
+
+    // Con questo modo il Piano di Bilanciamento si apre su Versa (D-RB11).
+    await openAllocazione(page);
+    await expect(page.getByRole('radiogroup', { name: 'Tipo di piano' }).getByRole('radio', { checked: true })).toHaveText('Versa');
+  } finally {
+    await saveRule(page, '5/25', 'Riporta al target');
   }
 });

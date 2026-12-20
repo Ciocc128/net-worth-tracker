@@ -20,10 +20,12 @@ export type PayslipCategoryId =
   | 'equityPlanTaxable'
   | 'equityPlanExempt'
   | 'equityPlanTax'
+  | 'equityPlanRecalc'
   | 'furtherDeduction'
   | 'socialSecurity'
   | 'pensionFund'
   | 'healthFund'
+  | 'healthFundEmployer'
   | 'mealVouchers'
   | 'taxableBenefit'
   | 'reimbursement'
@@ -56,6 +58,8 @@ export interface PayslipLine {
   column?: PayslipColumn; // absent when amount is absent
   category: PayslipCategoryId; // 'unclassified' until mapped
   oneOff: boolean; // RF-07, default from the category
+  /** The printed sign is the wrong way round (6CA6, D-BP67): the amount stays as printed, readers go through `lineAmount`. */
+  invertSign?: true;
   source?: FieldSource;
 }
 
@@ -77,6 +81,8 @@ export interface PayslipData {
   contractType?: string;
   partTime?: boolean;
   monthlySalary?: number; // «RETRIBUZIONE MENSILE»
+  /** The header's rows above «RETRIBUZIONE MENSILE», as printed (§ 21.5 R3): salary, ad personam, tram allowance. */
+  salaryComponents?: { label: string; amount: number }[];
   ibanLast4?: string; // D-BP6: never the whole IBAN
   // sections (§ 6.6)
   lines: PayslipLine[];
@@ -138,7 +144,7 @@ export interface PayslipData {
   };
 }
 
-export type CheckId = 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'Q6' | 'Q7' | 'Q8' | 'Q9';
+export type CheckId = 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'Q6' | 'Q7' | 'Q8' | 'Q9' | 'Q10' | 'Q11';
 export interface CheckResult {
   id: CheckId;
   severity: 'error' | 'warning';
@@ -175,8 +181,31 @@ export interface Payslip extends PayslipData {
   settlementYear?: number;
   createdAt: Date;
   updatedAt: Date;
-  // Reserved for the integrations of § 14, never written in v1:
-  // linkedExpenseId?: string; linkedPensionContributionIds?: string[];
+  /**
+   * DB3 (§ 21.6 C-R6): the Cashflow income row this payslip last wrote (`Expense.linkedPayslipId` points back). A pointer to a
+   * row that is gone (deleted by the account's co-owner, who cannot touch this private document) reads as no link.
+   */
+  linkedExpenseId?: string;
+  // Reserved for the integrations of § 14, never written yet: linkedPensionContributionIds?: string[];
+}
+
+/**
+ * DB3 (§ 21.6 C-R1, D-BP70): the employer's salary in Cashflow is the income row of this category (and sub-category, when
+ * written) in the payslip's month; a new row lands on `cashAssetId`. Absent = no link, nothing shows anywhere.
+ */
+export interface PayslipCashflowIncome {
+  categoryId: string;
+  subCategoryId?: string;
+  cashAssetId?: string;
+}
+
+export interface PayslipEmployer {
+  id: string;
+  name: string;
+  taxCode?: string;
+  templateId?: string;
+  monthlyPayments?: number; // D-BP26: 13 by default
+  cashflowIncome?: PayslipCashflowIncome;
 }
 
 /** One entry of `Payslip.offPayslip`. Amounts in euros, two decimals. */
@@ -261,13 +290,17 @@ export interface ExpectedLine {
   code?: string;
   description?: string;
   months?: number[];
+  /** § 21.5 R8 (D-BP65): the amount the line carries in each of its months, in euros; counted only with `months` written. */
+  amount?: number;
+  /** Where the amount goes: a deduction lowers the month's net (the default), an earning raises it. */
+  column?: 'deduction' | 'earning';
 }
 
 /** `payslipSettings/{uid}` (D-BP7): where the feature keeps what Impostazioni does not. */
 export interface PayslipSettings {
   userId: string;
-  employers: { id: string; name: string; taxCode?: string; templateId?: string; monthlyPayments?: number /* D-BP26: 13 by default */ }[];
-  codeMappings: Record<string /* employerId */, Record<string /* code */, { category: PayslipCategoryId; oneOff?: boolean }>>;
+  employers: PayslipEmployer[];
+  codeMappings: Record<string /* employerId */, Record<string /* code */, { category: PayslipCategoryId; oneOff?: boolean; invertSign?: true }>>;
   residenceByYear: Record<string /* 'YYYY' */, ResidenceYear>;
   taxOverrides?: Record<string /* 'YYYY' */, TaxYearOverrides>; // D-BP7: only what the user typed
   expectedLines?: Record<string /* employerId */, ExpectedLine[]>; // RF-27, D-BP38

@@ -310,7 +310,11 @@ describe('buildPeriodEmailVerdict', () => {
         { assetClass: 'equity', label: 'Azioni', differencePp: 5.2 },
       ],
     });
-    expect(plain(verdict.sentence)).toContain('Le obbligazioni pesano 6,1 pp meno del target e le azioni 5,2 pp più, fuori dalla regola 5/25.');
+    expect(plain(verdict.sentence)).toContain('Le obbligazioni pesano 6,1 pp meno del target e le azioni 5,2 pp più, fuori dalla banda della regola 5/25.');
+    // D-RB12: the saved rule's band, never a fixed «5/25».
+    const fixed = buildPeriodEmailVerdict({ ...GROWING, rank: null, offTarget: [{ assetClass: 'bonds', label: 'Obbligazioni', differencePp: -6.1 }], offTargetBand: { type: 'fixed', pp: 5 } });
+    expect(plain(fixed.sentence)).toContain('fuori dalla banda della regola ±5%.');
+    expect(plain(fixed.sentence)).not.toContain('5/25');
     expect(plain(buildPeriodEmailVerdict({ ...GROWING, offTarget: [] }).sentence)).not.toContain('5/25');
   });
 

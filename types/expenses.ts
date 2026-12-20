@@ -146,6 +146,9 @@ export interface Expense {
   // server settles it on the day (lib/server/cashSettlement.ts). Absent = applied — every row
   // written before the rule moved its account at save, so none is ever applied twice.
   balancePending?: boolean;
+  // DB3 (doc/buste-paga/README.md § 21.6 C-R6): the payslip that last wrote this income row (`Payslip.linkedExpenseId`
+  // points back). Bookkeeping only: no total reads it; the expense dialog says «Aggiornata dal cedolino di {mese}».
+  linkedPayslipId?: string;
   // The fee of a row is a row of its own (lib/utils/expenseFee.ts): a spending row in the category
   // chosen in Impostazioni, debiting the parent row's account on the parent's date. The two point
   // at each other — the parent names its fee, the fee names its parent — so the fee is edited from
@@ -306,6 +309,7 @@ export interface ExpenseFormData {
   personalMemberId?: string; // FamilyMember this row belongs to; absent = in comune (see Expense)
   excludeFromBudget?: boolean; // «Fuori dal budget»: Budget skips the row, every other total keeps it (see Expense)
   debitCheckOff?: true; // «Chiedimi se è arrivato» switched off on a new series: written on every row (see Expense)
+  linkedPayslipId?: string; // DB3: written only by `applyPayslipToIncome` on the row it creates (see Expense)
   recurringParentId?: string; // A renewal joins the series it extends instead of opening a new one (doc/promemoria-ricorrenze § 5.5)
 }
 

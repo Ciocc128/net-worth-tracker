@@ -100,8 +100,22 @@ export type RebalanceBand = { type: 'fixed'; pp: number } | { type: 'rule525' };
  */
 export const DEFAULT_REBALANCE_BAND: RebalanceBand = { type: 'fixed', pp: 2 };
 
-/** How a drift is cured: sell and buy (Ribilancia), or only with the next money (Versa). */
-export type RebalanceMethod = 'trade' | 'contributionsOnly';
+/**
+ * How a drift is cured (D-RB7, doc/ribilanciamento-2027/README.md § 5.5):
+ *  - `trade` «Riporta al target»: sell and buy back to the target (Ribilancia);
+ *  - `excessOnly` «Taglia il sovrappeso»: sell only a class ABOVE the band, down to half the band, and only
+ *    when the sale reaches `minSaleEur`; the classes below are cured by the next money;
+ *  - `contributionsOnly` «Solo versamenti»: never sell; the next money goes to the classes below (Versa).
+ */
+export type RebalanceMethod = 'trade' | 'contributionsOnly' | 'excessOnly';
+
+/** Where an `excessOnly` sale stops. One value today (D-RB7); a second is added when needed. */
+export type RebalanceSellTo = 'halfBand';
+
+/** Under this excess (euro of exposure) an `excessOnly` rule sells nothing (D-RB9). */
+export const DEFAULT_MIN_SALE_EUR = 1000;
+/** The range «Ordine minimo» accepts; outside it the default holds. */
+export const MAX_MIN_SALE_EUR = 100_000;
 
 /**
  * The ONE rebalance rule of the account (AR4, D-RA3): the band that says «fuori banda» and how the
@@ -111,6 +125,10 @@ export type RebalanceMethod = 'trade' | 'contributionsOnly';
 export interface RebalanceRule {
   band: RebalanceBand;
   method: RebalanceMethod;
+  /** Only with `excessOnly`: where the sale stops. Absent = `halfBand`. */
+  sellTo?: RebalanceSellTo;
+  /** Only with `excessOnly`: below this excess nothing is sold (euro). Absent = 1.000. */
+  minSaleEur?: number;
 }
 
 /** What an account that never chose has (D-RA4): 5/25, sell and buy. */
@@ -120,18 +138,28 @@ export const DEFAULT_REBALANCE_RULE: RebalanceRule = { band: { type: 'rule525' }
 export const MIN_RULE_BAND_PP = 0.5;
 export const MAX_RULE_BAND_PP = 50;
 
-/** A well-formed rule, or `null` (unknown type, pp outside 0,5–50 or not a number, unknown method). */
-function parseRebalanceRule(value: unknown): RebalanceRule | null {
+function isValidMinSale(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_MIN_SALE_EUR;
+}
+
+/**
+ * A well-formed rule, or `null` (unknown type, pp outside 0,5–50 or not a number, unknown method).
+ * An `excessOnly` rule always comes back with `sellTo` and `minSaleEur` filled (an invalid minimum
+ * reads as the default); the other methods never carry them.
+ */
+export function parseRebalanceRule(value: unknown): RebalanceRule | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { band, method } = value as { band?: unknown; method?: unknown };
-  if (method !== 'trade' && method !== 'contributionsOnly') return null;
+  const { band, method, minSaleEur } = value as { band?: unknown; method?: unknown; minSaleEur?: unknown };
+  if (method !== 'trade' && method !== 'contributionsOnly' && method !== 'excessOnly') return null;
   if (typeof band !== 'object' || band === null) return null;
   const { type, pp } = band as { type?: unknown; pp?: unknown };
-  if (type === 'rule525') return { band: { type: 'rule525' }, method };
-  if (type === 'fixed' && typeof pp === 'number' && Number.isFinite(pp) && pp >= MIN_RULE_BAND_PP && pp <= MAX_RULE_BAND_PP) {
-    return { band: { type: 'fixed', pp }, method };
-  }
-  return null;
+  let parsedBand: RebalanceBand;
+  if (type === 'rule525') parsedBand = { type: 'rule525' };
+  else if (type === 'fixed' && typeof pp === 'number' && Number.isFinite(pp) && pp >= MIN_RULE_BAND_PP && pp <= MAX_RULE_BAND_PP) {
+    parsedBand = { type: 'fixed', pp };
+  } else return null;
+  if (method !== 'excessOnly') return { band: parsedBand, method };
+  return { band: parsedBand, method, sellTo: 'halfBand', minSaleEur: isValidMinSale(minSaleEur) ? minSaleEur : DEFAULT_MIN_SALE_EUR };
 }
 
 /**
@@ -142,11 +170,22 @@ export function resolveRebalanceRule(settings: { rebalanceRule?: unknown } | nul
   return parseRebalanceRule(settings?.rebalanceRule) ?? DEFAULT_REBALANCE_RULE;
 }
 
-/** The rule as «Salva i target» writes it: a fixed band clamped to 0,5–50 (the draft may hold a half-typed value). */
+/** The minimum sale of a rule: its own with `excessOnly`, the default otherwise (never read there). */
+export function resolveMinSaleEur(rule: RebalanceRule): number {
+  return isValidMinSale(rule.minSaleEur) ? rule.minSaleEur : DEFAULT_MIN_SALE_EUR;
+}
+
+/**
+ * The rule as «Salva i target» writes it: a fixed band clamped to 0,5–50 (the draft may hold a
+ * half-typed value), `sellTo` and a minimum clamped to 0–100.000 only with `excessOnly` (a method
+ * switched away from it drops them, so the document never carries a stray minimum).
+ */
 export function normalizeRebalanceRule(rule: RebalanceRule): RebalanceRule {
-  if (rule.band.type === 'rule525') return rule;
-  const pp = Math.min(MAX_RULE_BAND_PP, Math.max(MIN_RULE_BAND_PP, rule.band.pp));
-  return { ...rule, band: { type: 'fixed', pp } };
+  const band: RebalanceBand =
+    rule.band.type === 'rule525' ? rule.band : { type: 'fixed', pp: Math.min(MAX_RULE_BAND_PP, Math.max(MIN_RULE_BAND_PP, rule.band.pp)) };
+  if (rule.method !== 'excessOnly') return { band, method: rule.method };
+  const raw = typeof rule.minSaleEur === 'number' && Number.isFinite(rule.minSaleEur) ? rule.minSaleEur : DEFAULT_MIN_SALE_EUR;
+  return { band, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: Math.min(MAX_MIN_SALE_EUR, Math.max(0, raw)) };
 }
 
 export function rebalanceBandsEqual(a: RebalanceBand, b: RebalanceBand): boolean {
@@ -155,7 +194,8 @@ export function rebalanceBandsEqual(a: RebalanceBand, b: RebalanceBand): boolean
 }
 
 export function rebalanceRulesEqual(a: RebalanceRule, b: RebalanceRule): boolean {
-  return a.method === b.method && rebalanceBandsEqual(a.band, b.band);
+  if (a.method !== b.method || !rebalanceBandsEqual(a.band, b.band)) return false;
+  return a.method !== 'excessOnly' || resolveMinSaleEur(a) === resolveMinSaleEur(b);
 }
 
 /**
@@ -214,6 +254,41 @@ export function applyRebalanceBand(
     bySubCategory: mapValues(allocation.bySubCategory),
     bySpecificAsset: mapValues(allocation.bySpecificAsset),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Band state per class (D-RB5, D-RB9 — doc/ribilanciamento-2027/README.md § 5.3–5.4)
+// ---------------------------------------------------------------------------
+
+/** Where a class sits against its band: inside (the edge included), below, above. */
+export type ClassBandState = 'in' | 'below' | 'above';
+
+/**
+ * The state of one row against the band of its target, from the same drift that gives the action:
+ * a drift exactly on the edge is in the band (the strict comparison of `deriveAction`).
+ */
+export function classBandState(data: Pick<AllocationData, 'difference' | 'targetPercentage'>, band: RebalanceBand): ClassBandState {
+  const b = bandForTarget(band, data.targetPercentage);
+  if (data.difference > b) return 'above';
+  if (data.difference < -b) return 'below';
+  return 'in';
+}
+
+/**
+ * The euro of EXPOSURE an `excessOnly` rule sells from a class above the band, down to half the
+ * band: `(x − (T + b/2)) / 100 × M`, on a CONSTANT base `M` (the proceeds are reinvested in the same
+ * review, D-RB9). 0 for a class that is not above the band. Exposure, not capital: a 2× instrument
+ * sells half of it (area D).
+ */
+export function excessToHalfBand(data: Pick<AllocationData, 'difference' | 'targetPercentage'>, band: RebalanceBand, marketBase: number): number {
+  if (classBandState(data, band) !== 'above') return 0;
+  const b = bandForTarget(band, data.targetPercentage);
+  return Math.max(0, ((data.difference - b / 2) / 100) * marketBase);
+}
+
+/** How many classes sit outside their band (below + above). */
+export function countOutOfBand(byAssetClass: Record<string, Pick<AllocationData, 'difference' | 'targetPercentage'>>, band: RebalanceBand): number {
+  return Object.values(byAssetClass).filter((data) => classBandState(data, band) !== 'in').length;
 }
 
 // ---------------------------------------------------------------------------

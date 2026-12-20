@@ -6,6 +6,20 @@
  "ccnl": "CREDITO X000",
  "contractType": "Contr. Tempo Ind.",
  "monthlySalary": 2500,
+ "salaryComponents": [
+  {
+   "label": "STIPENDIO",
+   "amount": 2440
+  },
+  {
+   "label": "AD PERS. ASSORBIBILE",
+   "amount": 50
+  },
+  {
+   "label": "CONCORSO SPESE TRAM",
+   "amount": 10
+  }
+ ],
  "ibanLast4": "0000",
  "lines": [
   {

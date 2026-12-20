@@ -21,7 +21,7 @@
  */
 import { useMemo } from 'react';
 import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
-import type { RebalanceBand } from '@/lib/utils/allocationUtils';
+import type { RebalanceBand, RebalanceMethod } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
@@ -74,13 +74,15 @@ interface AccumuloTabProps {
   allAssets: Asset[];
   targets: AssetAllocationTarget | null;
   band: RebalanceBand;
+  /** The saved rule's method (D-RB11): a concluded plan says whether the next money follows the rule. */
+  method?: RebalanceMethod;
   targetLeverageRatio: number;
   idealAllocation: IdealAllocationSettings | null;
   /** The page re-reads assets and settings. */
   onAssetsChanged: () => void;
 }
 
-export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageRatio, idealAllocation, onAssetsChanged }: AccumuloTabProps) {
+export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade', targetLeverageRatio, idealAllocation, onAssetsChanged }: AccumuloTabProps) {
   const { plansQuery, plan, today, currentIndex } = useOpenAccumuloPlan(ownerId);
   const modelQuery = useModelPortfolio(ownerId);
   const model = modelQuery.data ?? null;
@@ -116,8 +118,8 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, targetLeverageR
 
   const verdictInput = useMemo(
     () =>
-      resolveAccumuloVerdictInput({ plan, currentIndex, sourceCashEur, hasModel: !!model, lineStates: matchResult.lineStates, draftTotalEur, reentry }),
-    [plan, currentIndex, sourceCashEur, model, matchResult.lineStates, draftTotalEur, reentry],
+      resolveAccumuloVerdictInput({ plan, currentIndex, sourceCashEur, hasModel: !!model, lineStates: matchResult.lineStates, draftTotalEur, reentry, method }),
+    [plan, currentIndex, sourceCashEur, model, matchResult.lineStates, draftTotalEur, reentry, method],
   );
   const verdict = useMemo(() => describeAccumuloVerdict(verdictInput), [verdictInput]);
 

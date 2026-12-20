@@ -173,10 +173,11 @@ describe('CH1: the verdict, the strip and the words of an open year with Decembe
     const model = buildFiscalYear(variantD(), 2026);
     if (model.status !== 'ok') throw new Error(model.status);
     const v = buildFiscalVerdict(model);
-    expect(nb(v.headline)).toBe('A dicembre 2026 ti hanno trattenuto 350,00 € fra IRPEF e conguaglio.');
-    expect(nb(v.sentence[0].text)).toMatch(/^La stima con i cedolini fino a novembre era [+−]?[\d.,]+ €: /);
+    // DB2 (§ 21.5 R13): the verdict in the past tense, on the saldo as printed.
+    expect(nb(v.headline)).toBe('A dicembre il conguaglio ti ha trattenuto 350,00 €.');
+    expect(nb(v.sentence[0].text)).toMatch(/^Consuntivo dal cedolino di dicembre 2026\. La stima di novembre diceva 356,34 € da pagare\.$/);
     const strip = selectFiscalStrip(model);
-    expect(strip.map((c) => c.label)).toEqual(['Saldo di dicembre · reale', 'Scarto sulla stima', 'Reddito proiettato · stima', 'Su 100 € in più · stima']);
+    expect(strip.map((c) => c.label)).toEqual(['Saldo di dicembre · reale', 'Scarto sulla stima', 'Reddito dell’anno · reale', 'Su 100 € in più · stima']);
     // From the person's side: 350,00 withheld → −350,00.
     expect(strip[0].value).toBe(-350);
     expect(strip[1].opens).toBe(FISCAL_STRIP_SECTIONS.gap);
@@ -184,7 +185,7 @@ describe('CH1: the verdict, the strip and the words of an open year with Decembe
   it('variant G confirmed: the headline names January', () => {
     const model = buildFiscalYear(variantG(2026), 2026);
     if (model.status !== 'ok') throw new Error(model.status);
-    expect(nb(buildFiscalVerdict(model).headline)).toBe('Fra dicembre 2026 e il cedolino di gennaio 2027 ti hanno trattenuto 350,00 € fra IRPEF e conguaglio.');
+    expect(nb(buildFiscalVerdict(model).headline)).toBe('Fra dicembre e il cedolino di gennaio 2027 il conguaglio ti ha trattenuto 350,00 €.');
   });
   it('a year without December keeps the estimate', () => {
     const model = buildFiscalYear(januaryToNovember(), 2026);

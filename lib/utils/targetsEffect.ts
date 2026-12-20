@@ -14,6 +14,8 @@ import {
   applyRebalanceBand,
   ASSET_CLASS_LABELS,
   buildRebalancePlan,
+  DEFAULT_MIN_SALE_EUR,
+  excessToHalfBand,
   type AllocatableHolding,
   type AllocationAction,
   type RebalanceBand,
@@ -51,7 +53,11 @@ export interface TargetsEffect {
   /** Σ of the VENDI amounts. */
   sold: number;
   modelGaps: TargetsEffectModelGap[];
-  /** The saved rule's method: with `contributionsOnly` nothing is sold (`sold` is 0) and `bought` is what the new money would buy. */
+  /**
+   * The saved rule's method: with `contributionsOnly` nothing is sold (`sold` is 0) and `bought` is what
+   * the new money would buy; with `excessOnly` a class above the band sells only down to half the band
+   * and only from the minimum order up (D-RB7, D-RB9), and the purchases are the new money's.
+   */
   method: RebalanceMethod;
   /** Wealth in classes the draft gives no target to (AR5's reading, as Bilanciamento says it); `null` under 0,5% or with leverage. */
   untargeted: UntargetedWealth | null;
@@ -74,6 +80,8 @@ export interface BuildTargetsEffectInput {
   tradableByClass?: Record<string, number> | null;
   /** The draft's rule method; absent = `trade`. */
   method?: RebalanceMethod;
+  /** With `excessOnly`: the minimum sale (euro of exposure); absent = 1.000. */
+  minSaleEur?: number;
   /** The in-allocation positions (`buildHoldings`), for the «senza target» figure; absent = no figure. */
   holdings?: AllocatableHolding[];
   /** The draft's problem (`findSliceTargetProblem`): the effect is computed only on a valid draft. */
@@ -99,18 +107,22 @@ export function buildTargetsEffect(input: BuildTargetsEffectInput): TargetsEffec
   const moves = buildRebalancePlan(banded.byAssetClass, input.tradableByClass ?? null);
   const moveOf = new Map(moves.map((move) => [move.assetClass, move]));
 
-  // «Solo nuovi versamenti»: nothing is sold, so a class over target reads OK and only the purchases remain.
+  // «Solo versamenti»: nothing is sold, so a class over target reads OK and only the purchases remain.
   const rows: TargetsEffectRow[] = Object.entries(banded.byAssetClass)
     .filter(([, data]) => data.currentPercentage > 0 || data.targetPercentage > 0)
     .map(([assetClass, data]) => {
-      const noSale = method === 'contributionsOnly' && data.action === 'VENDI';
+      // «Taglia il sovrappeso»: the sale stops at half the band, on the constant base (§ 5.4).
+      const excess = method === 'excessOnly' && data.action === 'VENDI' ? excessToHalfBand(data, input.band, banded.marketValue) : 0;
+      const noSale =
+        data.action === 'VENDI' && (method === 'contributionsOnly' || (method === 'excessOnly' && excess < (input.minSaleEur ?? DEFAULT_MIN_SALE_EUR)));
+      const amount = noSale ? 0 : method === 'excessOnly' && data.action === 'VENDI' ? excess : (moveOf.get(assetClass)?.amount ?? 0);
       return {
         assetClass,
         label: ASSET_CLASS_LABELS[assetClass] ?? assetClass,
         currentPct: data.currentPercentage,
         targetPct: data.targetPercentage,
         action: noSale ? ('OK' as const) : data.action,
-        amount: noSale ? 0 : (moveOf.get(assetClass)?.amount ?? 0),
+        amount,
       };
     })
     .sort((a, b) => b.amount - a.amount || b.targetPct - a.targetPct);

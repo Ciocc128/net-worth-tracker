@@ -47,6 +47,7 @@ const DECLARED: Record<string, Declaration> = {
   'lib/services/loanMigration.ts': { kind: 'no-call', reason: 'writes debtAssetId only' },
   'lib/services/costCenterService.ts': { kind: 'no-call', reason: 'writes costCenterId/costCenterName only' },
   'lib/services/recurringReminderService.ts': { kind: 'no-call', reason: 'writes the answer fields only (debitCheck*, seriesEndConfirmedOn)' },
+  'lib/services/payslipService.ts': { kind: 'no-call', reason: 'clears linkedPayslipId only, when a payslip is deleted (DB3)' },
   // ── readers ──
   'lib/server/emailPeriodComparison.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/server/monthlyEmailService.ts': { kind: 'no-call', reason: 'reads only' },

@@ -42,7 +42,7 @@ describe('the layout skeleton is a skeleton', () => {
   });
   it('carries positions, never values', () => {
     expect(layoutText).not.toMatch(/\d{2}\.\d{2}\.\d{4}/);
-    expect(Object.keys(layout)).toEqual(['source', 'note', 'page', 'font', 'labels', 'voci', 'headerBoxes', 'salaryBox', 'fields']);
+    expect(Object.keys(layout)).toEqual(['source', 'note', 'page', 'font', 'labels', 'voci', 'headerBoxes', 'salaryBox', 'salaryComponents', 'fields']);
   });
 });
 

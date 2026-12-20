@@ -71,7 +71,7 @@ export function residenceFromDraft(d: ResidenceDraft): { value?: ManualResidence
 export type SettingsDraft = Pick<PayslipSettings, 'employers' | 'codeMappings'> & { expectedLines: Record<string, ExpectedLine[]> };
 
 export const draftOf = (s: PayslipSettings | null | undefined): SettingsDraft => ({
-  employers: (s?.employers ?? []).map((e) => ({ ...e })),
+  employers: (s?.employers ?? []).map((e) => ({ ...e, ...(e.cashflowIncome ? { cashflowIncome: { ...e.cashflowIncome } } : {}) })),
   codeMappings: JSON.parse(JSON.stringify(s?.codeMappings ?? {})),
   expectedLines: JSON.parse(JSON.stringify(s?.expectedLines ?? {})),
 });
@@ -83,7 +83,7 @@ export function settingsPatch(saved: PayslipSettings | null | undefined, draft: 
   const payments = (e: { monthlyPayments?: number }) => e.monthlyPayments ?? DEFAULT_MONTHLY_PAYMENTS;
   const employersChanged = draft.employers.some((e) => {
     const was = saved?.employers?.find((x) => x.id === e.id);
-    return !was || payments(was) !== payments(e);
+    return !was || payments(was) !== payments(e) || !same(was.cashflowIncome ?? null, e.cashflowIncome ?? null);
   });
   if (employersChanged) patch.employers = draft.employers;
   if (!same(saved?.codeMappings ?? {}, draft.codeMappings)) patch.codeMappings = draft.codeMappings;
