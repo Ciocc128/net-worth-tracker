@@ -22,6 +22,7 @@ import type { ModelPortfolio } from '@/types/modelPortfolio';
 import { modelGroups } from '@/lib/utils/modelPortfolio';
 import { splitTowardTarget, bandForTarget, resolveAllocationRole, type RebalanceBand } from './allocationUtils';
 import { unitPriceEur } from './costBasisEur';
+import { exposurePerEuro } from './exposurePerEuro';
 import { getItalyMonthYear } from './dateHelpers';
 import { describeZeroQuantityChip, NEVER_BOUGHT_CHIP } from './zeroQuantityChip';
 
@@ -64,19 +65,8 @@ export function monthIndexOf(
 // 5.2 Exposure per euro (no service import — mirrors expandAssetExposure's rule)
 // ---------------------------------------------------------------------------
 
-/** Notional € per €1 of market value, per asset class — mirrors expandAssetExposure's rule. */
-export function exposurePerEuro(asset: Asset): Partial<Record<AssetClass, number>> {
-  const leverage = asset.leverageRatio ?? 1;
-  if (!asset.composition || asset.composition.length === 0) {
-    return { [asset.assetClass]: leverage };
-  }
-  const result: Partial<Record<AssetClass, number>> = {};
-  for (const component of asset.composition) {
-    const contribution = (component.percentage / 100) * leverage;
-    result[component.assetClass] = (result[component.assetClass] ?? 0) + contribution;
-  }
-  return result;
-}
+/** Notional € per €1 of market value, per asset class — its own module since RB2 (the model reads it too). */
+export { exposurePerEuro };
 
 // ---------------------------------------------------------------------------
 // 5.3 resolvePositionStates

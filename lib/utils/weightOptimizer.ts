@@ -28,7 +28,7 @@ import type {
 } from '@/types/assets';
 import type { InstrumentProfile } from '@/types/exposure';
 import { GEO_AREAS, countryToArea, type GeoArea } from '@/lib/constants/geoAreas';
-import { NO_SUBCATEGORY_LABEL, resolveAllocationRole } from './allocationUtils';
+import { bandForTarget, NO_SUBCATEGORY_LABEL, resolveAllocationRole, type RebalanceBand } from './allocationUtils';
 import { exposurePerEuro } from './accumulationPlanUtils';
 import { dot, projectOntoBudgetBox } from './boxProjection';
 import { solvePiecewiseQP, type PiecewiseQP } from './activeSetQP';
@@ -73,6 +73,13 @@ export interface OptimizerInput {
   targetLeverageRatio: number;
   /** Only with mode `'targeted'`, ignored otherwise; absent = cap 0, no lock (targeted ATE §5.1). */
   sale?: OptimizerSaleInput;
+  /**
+   * D-RB13 (doc/ribilanciamento-2027 § 5.7) — the saved band: in `'ideal'` and `'targeted'` every class
+   * with a target is held within HALF of it (`|mix − T| ≤ b/2`), a constraint, not a criterion; the
+   * other criteria are optimised in the space left. Ignored by `'reachable'` (a stage, it cannot sell
+   * to get back in). Absent = the classes are a criterion at `classPriority`, as before RB2.
+   */
+  classBand?: RebalanceBand;
 }
 
 export interface OptimizerSaleInput {
@@ -99,6 +106,8 @@ export interface ObjectiveReport {
   kind: 'class' | 'factor' | 'geo' | 'leverage' | 'group';
   label: string; // Italian, from the narrative module
   priority: ObjectivePriority;
+  /** D-RB13 — a class held within half the band: its half band in points (the row is a constraint, `priority` is not shown). */
+  halfBandPp?: number;
   targetValue: number; // pp or ×, as displayed
   achievedValue: number;
   gapPp: number; // signed, in pp (leverage: 1 pp = 0.01×)
@@ -120,6 +129,23 @@ export interface OptimizerResult {
   converged: boolean;
   /** Only in `'targeted'` (targeted ATE §8). */
   sale?: OptimizerSaleReport;
+  /** D-RB13 — only when the classes were a constraint (`classBand` in `'ideal'` / `'targeted'`). */
+  classConstraint?: ClassConstraintReport;
+}
+
+/** D-RB13 — how the classes-within-half-band constraint went, on the ROUNDED weights. */
+export interface ClassConstraintReport {
+  /** Every class with a target within its half band (+ `CLASS_CONSTRAINT_TOLERANCE_PP`). */
+  satisfied: boolean;
+  /** The largest |mix − T| over the classes with a target, in points. */
+  maxGapPp: number;
+  /** Some class sits at the edge of its half band: the constraint is what stopped the other criteria. */
+  binding: boolean;
+  /** Classes with a target and no candidate that exposes them. */
+  missingClasses: AssetClass[];
+  /** Why the constraint does not hold (only with `satisfied: false`): no candidate for a class, the
+   *  per-instrument limits (or the «Non vendere» locks), or the tax cap of «Con vendite mirate». */
+  cause?: 'noCandidate' | 'limits' | 'taxCap';
 }
 
 export interface OptimizerSaleReport {
@@ -520,6 +546,20 @@ export function findSecondLevelGaps(
 const LAMBDA: Record<ObjectivePriority, number> = { essential: 1000, high: 100, medium: 10, low: 1 };
 const EPSILON = 0.01;
 
+/**
+ * D-RB13 — the classes-within-half-band constraint is two hinge rows per class on the edges of the half
+ * band, at a weight far above every criterion's; deterministic escalation: solve, and while a class is
+ * still past its edge by more than `CLASS_BAND_SOLVE_TOLERANCE_PP`, multiply that weight by 10 — at most
+ * `CLASS_BAND_ROUNDS` more times (the ATE's «via semplice», doc/ribilanciamento-2027 § 9.2).
+ */
+const CLASS_BAND_LAMBDA_START = 1e4;
+const CLASS_BAND_ROUNDS = 4;
+const CLASS_BAND_SOLVE_TOLERANCE_PP = 0.005;
+/** Criterion 17b: on the rounded weights a class may sit this much past its half band and still count as within it. */
+export const CLASS_CONSTRAINT_TOLERANCE_PP = 0.01;
+/** Inside the half band each class still leans towards its target (Giorgio's decision, RB2): a soft pull at `low`. */
+const CLASS_PULL_PRIORITY: ObjectivePriority = 'low';
+
 interface ObjectiveRow {
   id: string;
   kind: ObjectiveReport['kind'];
@@ -530,6 +570,16 @@ interface ObjectiveRow {
   hinge: boolean;
   unit: 'pp' | 'x';
   targetValue: number;
+  /** Overrides `LAMBDA[priority]` (the class-band edges, D-RB13). */
+  lambda?: number;
+  /** An edge of a class's half band: internal, never reported, never a conflict. */
+  band?: boolean;
+  /** A class row whose class is held within half the band (D-RB13): reported as a constraint, never a conflict. */
+  halfBandPp?: number;
+}
+
+function lambdaOf(row: ObjectiveRow): number {
+  return row.lambda ?? LAMBDA[row.priority];
 }
 
 function classTargetFraction(targetData: AssetAllocationTarget[string], baseEur: number): number {
@@ -543,7 +593,19 @@ function classLeverageOf(candidate: OptimizerCandidate): number {
   return Object.values(candidate.exposurePerEuro).reduce((sum: number, v) => sum + (v ?? 0), 0);
 }
 
-function buildClassRows(candidates: OptimizerCandidate[], targets: AssetAllocationTarget, priority: ObjectivePriority, baseEur: number): ObjectiveRow[] {
+/** The class-band constraint of one solve: the band, and the weight of its edges this round. */
+interface ClassBandSpec {
+  band: RebalanceBand;
+  lambda: number;
+}
+
+function buildClassRows(
+  candidates: OptimizerCandidate[],
+  targets: AssetAllocationTarget,
+  priority: ObjectivePriority,
+  baseEur: number,
+  classBand?: ClassBandSpec,
+): ObjectiveRow[] {
   const rows: ObjectiveRow[] = [];
   for (const [assetClassKey, targetData] of Object.entries(targets)) {
     const assetClass = assetClassKey as AssetClass;
@@ -551,17 +613,28 @@ function buildClassRows(candidates: OptimizerCandidate[], targets: AssetAllocati
     const exposureSum = candidates.reduce((sum, c) => sum + (c.exposurePerEuro[assetClass] ?? 0), 0);
     if (tc <= 0 && exposureSum <= 0) continue; // ignored: no target, no exposure
 
+    const coeffs = candidates.map((c) => 100 * (c.exposurePerEuro[assetClass] ?? 0));
+    // D-RB13: a class with a target is held within half its band; a class no candidate exposes cannot
+    // move, so it gets no edge (it is reported as missing) and keeps the plain row.
+    const halfBandPp = classBand && tc > 0 && exposureSum > 0 ? bandForTarget(classBand.band, 100 * tc) / 2 : undefined;
     rows.push({
       id: `class:${assetClass}`,
       kind: 'class',
       label: describeObjectiveLabel('class', assetClass),
-      priority,
-      coeffs: candidates.map((c) => 100 * (c.exposurePerEuro[assetClass] ?? 0)),
+      priority: halfBandPp !== undefined ? CLASS_PULL_PRIORITY : priority,
+      coeffs,
       constant: 100 * tc,
       hinge: false,
       unit: 'pp',
       targetValue: 100 * tc,
+      ...(halfBandPp !== undefined ? { halfBandPp } : {}),
     });
+    if (halfBandPp !== undefined && classBand) {
+      const edge = { kind: 'class' as const, label: '', priority, hinge: true, unit: 'pp' as const, lambda: classBand.lambda, band: true };
+      // max(0, mix − (T + b/2)) and max(0, (T − b/2) − mix), in points.
+      rows.push({ ...edge, id: `band:${assetClass}:upper`, coeffs, constant: 100 * tc + halfBandPp, targetValue: 100 * tc + halfBandPp });
+      rows.push({ ...edge, id: `band:${assetClass}:lower`, coeffs: coeffs.map((a) => -a), constant: -(100 * tc - halfBandPp), targetValue: 100 * tc - halfBandPp });
+    }
   }
   return rows;
 }
@@ -702,10 +775,11 @@ function buildObjectiveRows(
   targetLeverageRatio: number,
   referenceAreas: Record<GeoArea, number> | null,
   baseEur: number,
-  warnings: OptimizerWarning[]
+  warnings: OptimizerWarning[],
+  classBand?: ClassBandSpec
 ): ObjectiveRow[] {
   const rows: ObjectiveRow[] = [];
-  rows.push(...buildClassRows(candidates, targets, settings.classPriority, baseEur));
+  rows.push(...buildClassRows(candidates, targets, settings.classPriority, baseEur, classBand));
   const leverageRow = buildLeverageRow(candidates, settings.leveragePriority, targetLeverageRatio);
   if (leverageRow) rows.push(leverageRow);
   rows.push(...buildFactorRows(candidates, targets, settings.factorObjectives, baseEur, warnings));
@@ -755,7 +829,7 @@ function buildObjective(rows: ObjectiveRow[], wRef: number[], n: number): (x: nu
     let j = 0;
     for (const row of rows) {
       const r = evaluateRow(row, x);
-      j += LAMBDA[row.priority] * r * r;
+      j += lambdaOf(row) * r * r;
     }
     for (let i = 0; i < n; i++) {
       const d = 100 * (x[i] - wRef[i]);
@@ -867,7 +941,8 @@ function computeConflicts(
   /** Targeted mode, cap binding: re-solve without a row at the SAME tax multiplier (targeted ATE §8). */
   solveWithout?: (remainingRows: ObjectiveRow[]) => number[]
 ): ConflictReport[] {
-  const flagged = rows.filter((row) => Math.abs(finalGaps.get(row.id) ?? 0) > 0.25);
+  // A class held within half its band (D-RB13) is a constraint, not a criterion to give up: never flagged.
+  const flagged = rows.filter((row) => !row.band && row.halfBandPp === undefined && Math.abs(finalGaps.get(row.id) ?? 0) > 0.25);
   const scored: Array<ConflictReport & { weightedSum: number }> = [];
 
   for (const removed of flagged) {
@@ -920,19 +995,24 @@ export function optimizeWeights(input: OptimizerInput, solverOptions?: SolverOpt
     return { status: 'infeasible_bounds', weights: [], objectives: [], conflicts: [], warnings: [], iterations: 0, converged: false };
   }
 
-  const warnings: OptimizerWarning[] = [];
   const lo = candidates.map((c) => c.lowerPct / 100);
   const hiInit = candidates.map((c) => c.upperPct / 100);
   const wRef = computeWRef(candidates, mode, baseEur);
 
-  const rows = buildObjectiveRows(candidates, targets, settings, targetLeverageRatio, referenceAreas, baseEur, warnings);
-
-  const { result, hi } = applyMinWeightHeuristic(rows, n, wRef, lo, hiInit, solverOptions);
+  const solveRound = (classBand?: ClassBandSpec) => {
+    const roundWarnings: OptimizerWarning[] = [];
+    const rows = buildObjectiveRows(candidates, targets, settings, targetLeverageRatio, referenceAreas, baseEur, roundWarnings, classBand);
+    const { result, hi } = applyMinWeightHeuristic(rows, n, wRef, lo, hiInit, solverOptions);
+    return { rows, result, hi, warnings: roundWarnings, x: result.x };
+  };
+  const classBand = mode === 'reachable' ? undefined : input.classBand;
+  const { rows, result, hi, warnings } = escalateClassBand(classBand, solveRound);
   if (!result.converged) warnings.push({ code: 'not_converged' });
 
-  const roundedPct = roundToHalfPoints(result.x, hi);
+  const roundedPct = repairClassBandRounding(rows, roundToHalfPoints(result.x, hi), lo, hi);
   const { objectives, finalGaps } = reportObjectives(rows, candidates, roundedPct, referenceEstimatedShare, warnings);
   const conflicts = computeConflicts(rows, finalGaps, n, lo, hi, wRef, solverOptions);
+  const classConstraint = classBand ? reportClassConstraint(rows, roundedPct, result.x, 'limits') : undefined;
 
   return {
     status: 'ok',
@@ -942,6 +1022,97 @@ export function optimizeWeights(input: OptimizerInput, solverOptions?: SolverOpt
     warnings,
     iterations: result.iterations,
     converged: result.converged,
+    ...(classConstraint ? { classConstraint } : {}),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// D-RB13 — the classes within half the band (doc/ribilanciamento-2027 § 5.7, § 9.2)
+// ---------------------------------------------------------------------------
+
+/** How far past its half-band edge the farthest class sits, in points (0 = every class within). */
+function classBandViolation(rows: ObjectiveRow[], x: number[]): number {
+  return rows.reduce((worst, row) => (row.band ? Math.max(worst, evaluateRow(row, x)) : worst), 0);
+}
+
+/**
+ * Solve with the edges at `CLASS_BAND_LAMBDA_START`; while a class is still past its edge, solve again
+ * with the edges ×10, at most `CLASS_BAND_ROUNDS` more times. Deterministic. Without a band: one plain
+ * solve, the rows of before RB2.
+ */
+function escalateClassBand<T extends { rows: ObjectiveRow[]; x: number[] }>(
+  band: RebalanceBand | undefined,
+  solve: (classBand?: ClassBandSpec) => T,
+): T {
+  if (!band) return solve();
+  let lambda = CLASS_BAND_LAMBDA_START;
+  let round = solve({ band, lambda });
+  for (let k = 0; k < CLASS_BAND_ROUNDS && classBandViolation(round.rows, round.x) > CLASS_BAND_SOLVE_TOLERANCE_PP; k++) {
+    lambda *= 10;
+    round = solve({ band, lambda });
+  }
+  return round;
+}
+
+/**
+ * Rounding to the half point can push a class that sat on its edge past it (criterion 17b): move half
+ * points between instruments, the move that cuts the violation most first, while one still helps and
+ * keeps every box. A no-op when nothing is past its edge (every input before RB2).
+ */
+function repairClassBandRounding(rows: ObjectiveRow[], roundedPct: number[], lo: number[], hi: number[]): number[] {
+  const bandRows = rows.filter((row) => row.band);
+  if (bandRows.length === 0) return roundedPct;
+  const pct = [...roundedPct];
+  const violation = (p: number[]) => {
+    const x = p.map((v) => v / 100);
+    return bandRows.reduce((sum, row) => sum + Math.max(0, evaluateRow(row, x) - CLASS_CONSTRAINT_TOLERANCE_PP), 0);
+  };
+  let current = violation(pct);
+  let moved = false;
+  for (let step = 0; step < 40 && current > 0; step++) {
+    let best: { from: number; to: number; value: number } | null = null;
+    for (let from = 0; from < pct.length; from++) {
+      if ((pct[from] - HALF_POINT) / 100 < lo[from] - 1e-9) continue;
+      for (let to = 0; to < pct.length; to++) {
+        if (to === from || (pct[to] + HALF_POINT) / 100 > hi[to] + 1e-9) continue;
+        pct[from] -= HALF_POINT;
+        pct[to] += HALF_POINT;
+        const value = violation(pct);
+        pct[from] += HALF_POINT;
+        pct[to] -= HALF_POINT;
+        if (value < current - 1e-9 && (!best || value < best.value)) best = { from, to, value };
+      }
+    }
+    if (!best) break;
+    pct[best.from] -= HALF_POINT;
+    pct[best.to] += HALF_POINT;
+    current = best.value;
+    moved = true;
+  }
+  return moved ? pct : roundedPct;
+}
+
+/** A class at most this far inside its edge counts as sitting on it (the constraint binds). */
+const CLASS_BAND_BINDING_PP = 0.05;
+
+/** On the ROUNDED weights, but «binding» on the raw solution: rounding moves a class off its edge by tenths of a point. */
+function reportClassConstraint(rows: ObjectiveRow[], roundedPct: number[], rawX: number[], causeWhenUnmet: 'limits' | 'taxCap'): ClassConstraintReport {
+  const x = roundedPct.map((p) => p / 100);
+  const constrained = rows.filter((row) => row.kind === 'class' && row.halfBandPp !== undefined);
+  const missingClasses = rows
+    .filter((row) => row.kind === 'class' && !row.band && row.halfBandPp === undefined && row.targetValue > 0 && row.coeffs.every((a) => a === 0))
+    .map((row) => row.id.slice('class:'.length) as AssetClass);
+  const gaps = constrained.map((row) => ({ gap: Math.abs(evaluateRowRaw(row, x)), half: row.halfBandPp ?? 0 }));
+  const maxGapPp = gaps.reduce((max, g) => Math.max(max, g.gap), 0);
+  const within = gaps.every((g) => g.gap <= g.half + CLASS_CONSTRAINT_TOLERANCE_PP);
+  const binding = constrained.some((row) => Math.abs(evaluateRowRaw(row, rawX)) >= (row.halfBandPp ?? 0) - CLASS_BAND_BINDING_PP);
+  const satisfied = within && missingClasses.length === 0;
+  return {
+    satisfied,
+    maxGapPp,
+    binding,
+    missingClasses,
+    ...(satisfied ? {} : { cause: missingClasses.length > 0 ? ('noCandidate' as const) : causeWhenUnmet }),
   };
 }
 
@@ -989,7 +1160,7 @@ function reportObjectives(
   }
 
   const finalGaps = new Map<string, number>();
-  const objectives: ObjectiveReport[] = rows.map((row) => {
+  const objectives: ObjectiveReport[] = rows.filter((row) => !row.band).map((row) => {
     const gapPp = evaluateRow(row, xRounded);
     finalGaps.set(row.id, gapPp);
     const rawValue = evaluateRowRaw(row, xRounded);
@@ -999,6 +1170,7 @@ function reportObjectives(
       kind: row.kind,
       label: row.label,
       priority: row.priority,
+      ...(row.halfBandPp !== undefined ? { halfBandPp: row.halfBandPp } : {}),
       targetValue: row.targetValue,
       achievedValue,
       gapPp,
@@ -1078,7 +1250,7 @@ function buildQuadratic(rows: ObjectiveRow[], wRef: number[], n: number): { G: n
   const q = new Array<number>(m).fill(0);
   let slack = n;
   for (const row of rows) {
-    const l2 = 2 * LAMBDA[row.priority];
+    const l2 = 2 * lambdaOf(row);
     const a = row.coeffs;
     for (let i = 0; i < n; i++) {
       if (a[i] === 0) continue;
@@ -1320,7 +1492,7 @@ interface TargetedCore {
 }
 
 /** Everything up to the raw (unrounded) weights; `null` when the lower bounds alone exceed 100%. */
-function solveTargetedCore(input: OptimizerInput, solverOptions?: SolverOptions): TargetedCore | null {
+function solveTargetedCore(input: OptimizerInput, solverOptions?: SolverOptions, classBand?: ClassBandSpec): TargetedCore | null {
   const { baseEur, targets, settings, referenceAreas, targetLeverageRatio } = input;
   const warnings: OptimizerWarning[] = [];
   const { candidates, unsellable } = applyTargetedLocks(input.candidates, input.sale, baseEur, warnings);
@@ -1339,7 +1511,7 @@ function solveTargetedCore(input: OptimizerInput, solverOptions?: SolverOptions)
   const taxOf = (w: number[]) => cur.reduce((sum, c, i) => sum + rateEurPerUnit[i] * Math.max(0, c - w[i]), 0);
   const wRef = computeWRef(candidates, 'targeted', baseEur);
 
-  const rows = buildObjectiveRows(candidates, targets, settings, targetLeverageRatio, referenceAreas, baseEur, warnings);
+  const rows = buildObjectiveRows(candidates, targets, settings, targetLeverageRatio, referenceAreas, baseEur, warnings, classBand);
   const objective = buildObjective(rows, wRef, n);
 
   const minTaxEur = minimumTaxEur(cur, lo, hiInit, rate, baseEur);
@@ -1487,10 +1659,13 @@ export function targetedRawSolution(input: OptimizerInput): { weights: number[];
 }
 
 function optimizeTargeted(input: OptimizerInput, solverOptions?: SolverOptions): OptimizerResult {
-  const core = solveTargetedCore(input, solverOptions);
-  if (!core) {
+  // The lower bounds alone over 100% do not depend on the rows: one probe says it for every round.
+  if (!solveTargetedCore(input, solverOptions)) {
     return { status: 'infeasible_bounds', weights: [], objectives: [], conflicts: [], warnings: [], iterations: 0, converged: false };
   }
+  const core = input.classBand
+    ? escalateClassBand(input.classBand, (classBand) => solveTargetedCore(input, solverOptions, classBand)!)
+    : solveTargetedCore(input, solverOptions)!;
   const { candidates, unsellable, rows, warnings, wRef, cur, rate, loUsed, hi, x, taxOf, capEur } = core;
   const { baseEur, referenceEstimatedShare } = input;
   const n = candidates.length;
@@ -1502,10 +1677,11 @@ function optimizeTargeted(input: OptimizerInput, solverOptions?: SolverOptions):
     taxOf(plainRounded.map((p) => p / 100)) <= capEur + TAX_EPSILON_EUR &&
     plainRounded.every((p, i) => !unsellable[i] || p >= cur[i] * 100 - 1e-9) &&
     Math.abs(plainRounded.reduce((s, v) => s + v, 0) - 100) < 1e-9;
-  const roundedPct = plainOk ? plainRounded : roundTargeted(x, cur, hi);
+  const roundedPct = repairTargetedRounding(rows, plainOk ? plainRounded : roundTargeted(x, cur, hi), loUsed, hi, unsellable, cur, taxOf, capEur);
 
   const { objectives, finalGaps } = reportObjectives(rows, candidates, roundedPct, referenceEstimatedShare, warnings);
   const conflicts = computeConflicts(rows, finalGaps, n, loUsed, hi, wRef, solverOptions, core.solveWithout);
+  const classConstraint = input.classBand ? reportClassConstraint(rows, roundedPct, x, core.capBinding ? 'taxCap' : 'limits') : undefined;
 
   const perCandidate = candidates.map((c, i) => {
     const soldEur = (Math.max(0, cur[i] * 100 - roundedPct[i]) / 100) * baseEur;
@@ -1529,7 +1705,26 @@ function optimizeTargeted(input: OptimizerInput, solverOptions?: SolverOptions):
       capBinding: core.capBinding,
       perCandidate,
     },
+    ...(classConstraint ? { classConstraint } : {}),
   };
+}
+
+/** The class-band repair in «Con vendite mirate»: a move stands only if it keeps the cap and every «Non vendere». */
+function repairTargetedRounding(
+  rows: ObjectiveRow[],
+  roundedPct: number[],
+  lo: number[],
+  hi: number[],
+  unsellable: boolean[],
+  cur: number[],
+  taxOf: (w: number[]) => number,
+  capEur: number,
+): number[] {
+  const repaired = repairClassBandRounding(rows, roundedPct, lo, hi);
+  if (repaired === roundedPct) return roundedPct;
+  const keepsLocks = repaired.every((p, i) => !unsellable[i] || p >= cur[i] * 100 - 1e-9);
+  const keepsCap = taxOf(repaired.map((p) => p / 100)) <= capEur + TAX_EPSILON_EUR;
+  return keepsLocks && keepsCap ? repaired : roundedPct;
 }
 
 // ---------------------------------------------------------------------------
