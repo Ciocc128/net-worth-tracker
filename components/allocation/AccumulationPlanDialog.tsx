@@ -1018,6 +1018,7 @@ export function AccumulationPlanDialog({
                 targetLeverageRatio={targetLeverageRatio}
                 idealAllocation={idealAllocation}
                 liquidityL={liquidity?.L ?? 0}
+                band={band}
                 onApply={(weightsByPositionKey, snapshot) => {
                   setDraft((prev) => ({
                     ...prev,

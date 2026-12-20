@@ -81,7 +81,8 @@ import { useTargetsDraft } from '@/lib/hooks/useTargetsDraft';
 import { resolveRiskFreeEstimate } from '@/lib/utils/riskFreeRate';
 import { composeTargets } from '@/lib/utils/targetsDraft';
 import { ALLOCATION_TAB_IDS, buildAllocationChain, STRATEGIA_TARGET_HREF, type AllocationTabId } from '@/lib/utils/allocationChain';
-import { comparePlanToModel } from '@/lib/utils/modelPortfolio';
+import { assessModelCoherence, classTargetPercentages, comparePlanToModel, modelClassMix, outsideModelByClass } from '@/lib/utils/modelPortfolio';
+import { describeOutsideModelLine } from '@/lib/utils/weightOptimizerNarrative';
 import { useTabletComposition, useTabletStage } from '@/lib/hooks/useTabletComposition';
 import {
   COMPACT_GRID_CLASS,
@@ -627,6 +628,22 @@ export default function AllocationPage() {
 
   // The chain of the weights (D-ST2): the documents the page already read, no new read.
   const model = modelQuery.data ?? null;
+  // RB2: the model's coherence with the targets (D-RB4, on the SAVED band, never the session's trial)
+  // and the instruments it does not name, per class (D-RB10).
+  const modelCoherence = useMemo(() => {
+    if (!model || !targets || !bandedAllocation) return null;
+    const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
+    return assessModelCoherence(modelClassMix(model.weights, assetsById), classTargetPercentages(targets, bandedAllocation.marketValue), rebalanceRule.band);
+  }, [model, targets, bandedAllocation, allAssets, rebalanceRule.band]);
+  const outsideModelLines = useMemo(() => {
+    if (!model) return undefined;
+    const byClass = outsideModelByClass(model.weights, allAssets, calculateAssetValue);
+    const labelOf = (assetId: string) => {
+      const asset = allAssets.find((candidate) => candidate.id === assetId);
+      return asset ? getAssetDisplayTicker(asset) || asset.name : assetId;
+    };
+    return Object.fromEntries(Object.entries(byClass).map(([assetClass, entry]) => [assetClass, describeOutsideModelLine(entry.assetIds.map(labelOf), entry.valueEur)]));
+  }, [model, allAssets]);
   const chainCells = buildAllocationChain({
     activeTab,
     targets: {
@@ -634,7 +651,7 @@ export default function AllocationPage() {
       source: usingGoalTargets ? 'goals' : settings?.autoCalculateEquityBonds ? 'formula' : 'manual',
       saved: !!settings?.targets,
     },
-    model: { model, failed: modelQuery.isError },
+    model: { model, failed: modelQuery.isError, coherence: modelCoherence?.rows.length ? modelCoherence.state : null },
     plan: {
       plan: openPlan,
       currentIndex: pacMonthIndex,
@@ -800,6 +817,7 @@ export default function AllocationPage() {
             targets={targets}
             orphans={orphanedTargets}
             excludedByClass={excludedByClass}
+            outsideModelByClass={outsideModelLines}
           />
         </div>
 

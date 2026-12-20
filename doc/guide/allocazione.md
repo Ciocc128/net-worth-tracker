@@ -357,3 +357,24 @@ Dossier `doc/ribilanciamento-2027/README.md` § 5.3–5.6, § 9.1, D-RB5–D-RB9
   banda della regola {band}». **PDF**: «Le classi in banda sono N su M con la regola X», never a score.
 - Out of scope (RB2): the model's look-through and coherence, the optimizer's class constraint (D-RB13). The Piano's
   Ribilancia still sells to the target under `excessOnly` (area C rewrites it).
+
+## RB2 «modello e ottimizzatore» (2026-12-20)
+
+Dossier `doc/ribilanciamento-2027/README.md` § 5.7–5.9, § 9.2, D-RB2–D-RB4, D-RB10, D-RB13, D-RB14.
+
+- **Look-through del modello**: ONE `modelClassMix(weights, assetsById)` (`lib/utils/modelPortfolio.ts`) = Σ peso ×
+  `exposurePerEuro(compratore)`; `modelWeightByClass` di Effetto dei target la usa (prima contava ogni peso una volta
+  sulla sua `assetClass`). `exposurePerEuro` vive in `lib/utils/exposurePerEuro.ts` (riesportata da
+  `accumulationPlanUtils`) per non chiudere un ciclo.
+- **Coerenza (D-RB4)**: `assessModelCoherence(mix, classTargetPercentages(targets, base), bandaSalvata)` → per classe
+  `coherent` (≤ b/2) · `warning` (≤ b) · `problem`; il tile Portafoglio modello ha il riquadro «Il modello rispetto ai
+  target: coerente | da rivedere» con la frase (`describeModelCoherence`), la catena dice «· coerente» o
+  «· da rivedere» (tono avviso). Sempre la banda SALVATA, mai la prova di sessione. Un modello incoerente si salva.
+- **Origine (D-RB3)**: `modelRole(model)` = `stage` per uno snapshot `reachable`, altrimenti `final`; una tappa apre la
+  lettura con «Tappa: … Per avere i pesi finali ricalcolalo in Ideale.»; con un modello `final` Questo mese dice
+  «Il piano è una tappa: differisce dai pesi finali su N strumenti.».
+- **Fuori dal modello (D-RB10)**: `assetsOutsideModel` (la regola di `describeModelVsToday.outside`) e
+  `outsideModelByClass` (per ogni classe che lo strumento espone); Per classe scrive la riga «fuori dal modello: EIMI ·
+  2.000 €» sotto la classe.
+- **Ottimizzatore (D-RB13, D-RB14)**: le classi entro metà banda come vincolo — `doc/guide/ottimizzatore.md` § Le classi
+  entro metà banda.

@@ -487,7 +487,9 @@ export function buildIdealAllocationInput(value: IdealAllocationSettings, target
 
 /** «classi (essenziale)», «leva 1,3× (alta)», … — one entry per objective that is on. */
 export function listIdealObjectives({ classPriority, leveragePriority, targetLeverageRatio, factorObjectives, geography }: IdealAllocationInput): string[] {
-  const objectiveTexts: string[] = [`classi (${OBJECTIVE_PRIORITY_LABELS[classPriority]})`];
+  // RB2 (D-RB13): the classes are a constraint within half the band, never a priority.
+  void classPriority;
+  const objectiveTexts: string[] = ['classi (entro metà banda)'];
 
   if (leveragePriority !== 'off') {
     objectiveTexts.push(
@@ -913,3 +915,6 @@ export function describeMonteCarloCorrelations({ editedPairCount, hedgedLabels =
   }
   return out;
 }
+
+/** RB2 (D-RB13) — the Classi row of «Criteri del modello»: a constraint, not a priority to pick. */
+export const IDEAL_CLASS_CONSTRAINT_TEXT = 'Vincolo: entro metà banda';

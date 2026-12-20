@@ -21,7 +21,7 @@ import type { ModelPortfolio } from '@/types/modelPortfolio';
 import { groupMembers, modelGroups } from '@/lib/utils/modelPortfolio';
 import { setSettings } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { resolveAllocationRole } from '@/lib/utils/allocationUtils';
+import { resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import { buildObjectivesEditorContext, describeClassTargets, findIdealAllocationProblem } from '@/lib/utils/idealAllocationEditor';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import { planMemberAssetIds } from '@/lib/utils/accumulationPlanUtils';
@@ -64,6 +64,8 @@ interface ObiettiviDialogProps {
   allAssets: Asset[];
   targets: AssetAllocationTarget;
   targetLeverageRatio: number;
+  /** The saved band: «Prova» holds the classes within half of it, as Ricalcola does (D-RB13). */
+  band: RebalanceBand;
   /** The saved objectives (`DEFAULT_IDEAL_ALLOCATION` when the account has none). */
   saved: IdealAllocationSettings;
   /** The saved model portfolio: its instruments at 0 shares take part in «Prova» too (PO10). */
@@ -75,7 +77,7 @@ interface ObiettiviDialogProps {
   returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
-export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, targetLeverageRatio, saved, model, plan = null, onSaved, returnFocusTo }: ObiettiviDialogProps) {
+export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, targetLeverageRatio, band, saved, model, plan = null, onSaved, returnFocusTo }: ObiettiviDialogProps) {
   const isDemo = useDemoMode();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<IdealAllocationSettings>(saved);
@@ -124,8 +126,9 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
       referenceEstimatedShare,
       targetLeverageRatio,
       fixBounds: standalone.fixBounds,
+      classBand: band,
     });
-  }, [tryRequested, profilesQuery.data, standalone, assetsById, referenceCountries, draft, baseEur, targets, referenceAreas, referenceEstimatedShare, targetLeverageRatio]);
+  }, [band, tryRequested, profilesQuery.data, standalone, assetsById, referenceCountries, draft, baseEur, targets, referenceAreas, referenceEstimatedShare, targetLeverageRatio]);
 
   const labelOf = (key: string): string => standalone.positions.find((position) => position.key === key)?.label ?? key;
 

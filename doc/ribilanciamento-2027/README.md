@@ -6,7 +6,7 @@
 > «fuori target», destino del punteggio di equilibrio). Le aree C (revisione trimestrale), D (da esposizione a euro),
 > E (imposte, ETF/ETC, zainetto), F, G, H restano fuori: C avrà un dossier suo dopo un thread di ricerca fiscale.
 >
-> **Stato: AFU scritta il 2026-12-19 su main `4256426`; D-RB1–D-RB13 PRESE da Giorgio il 2026-12-19** (§ 6); schizzi approvati; **ATE nel § 9 (task RB1 → RB2)**. Nessun codice. Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
+> **Stato: AFU scritta il 2026-12-19 su main `4256426`; D-RB1–D-RB13 PRESE da Giorgio il 2026-12-19, D-RB14 il 2026-12-20** (§ 6); schizzi approvati; **ATE nel § 9 (task RB1 → RB2)**. RB1 su main (#330); RB2 implementata il 2026-12-20 (criterio 17b corretto, D-RB14). Il repo è pubblico: le cifre di questo dossier sono inventate e tonde
 > (WORKFLOW.md § 1 regola 7); la verifica sui numeri veri del portafoglio sta in Library,
 > `ribilanciamento-2027/verifica-con-dati-reali.md`.
 
@@ -242,6 +242,7 @@ export interface RebalanceRule {
     risultato più vicino, segnato «problema» dal controllo di coerenza. Non allarga il vincolo da solo.
   - Il report dell'ottimizzatore (`ObjectiveBars`) mostra la riga Classi come vincolo («entro metà banda · scarto max
     N pp») e non più come criterio con priorità; la priorità delle classi esce dal dialogo dei criteri.
+  - Dentro la metà banda resta una spinta leggera verso il target (D-RB14).
   - Come risolverlo (scelta dell'ATE): il solutore di oggi tiene solo i limiti per strumento e una somma; il vincolo per
     classe è lineare (due disuguaglianze per classe). Due vie: estendere l'insieme attivo a vincoli lineari generali, o
     alzare in modo deterministico il peso delle sole classi oltre il limite fino a rientrare (pochi giri, poi «spazio
@@ -283,6 +284,7 @@ Tutte prese da Giorgio il 2026-12-19: D-RB1 e D-RB3–D-RB12 («Ok le altre deci
 | D-RB10 | **Gli strumenti fuori modello restano nella base e nella classe**, si leggono «fuori dal modello», la cascata non li compra (§ 5.8). | Toglierli dalla base: nasconde esposizione vera e rompe la regola «si partiziona a monte» di `compareAllocations`. Segnarli `frozen`: li toglierebbe anche dalle vendite. |
 | D-RB11 | **Nessun passaggio a fine piano**; il Piano si apre su Versa con `excessOnly`; Ribilancia resta quello di oggi fino a C (§ 5.5, § 5.9). | Ridisegnare Ribilancia qui: è il cuore di C (cascata, minimi, imposte). Togliere Ribilancia con `excessOnly`: resta utile come esplorazione. |
 | D-RB13 | **Nell'ottimizzatore le classi sono un vincolo entro metà banda**, non un criterio a peso: leva, secondo livello e geografia si ottimizzano dentro quello spazio; se lo spazio è vuoto lo dice e nomina il criterio in conflitto (§ 5.7). Scelta A di Giorgio, 2026-12-19. | Spostare il target al mix che l'ottimizzatore raggiunge: meno vendite (8 contro 15 in 10 anni nella simulazione), ma Materie prime e Carry sotto il 70/20/20/10/10 deciso. Lasciare il compromesso con il solo avviso: la regola venderebbe ciò che i versamenti comprano, il caso peggiore della simulazione. |
+| D-RB14 | **Dentro la metà banda ogni classe tende ancora al target, con una spinta leggera** (peso «bassa»): il vincolo di D-RB13 è rigido sul bordo della metà banda, e dentro leva, secondo livello e geografia vincono sulla spinta; senza altri criteri il modello resta sul target (Giorgio, 2026-12-20, in RB2). | Solo il vincolo: senza altri criteri il modello resterebbe vicino ai pesi di oggi, fino a metà banda dal target, e non tradurrebbe più il target (D-RB2). Classi a peso 1000 come nell'ATE con il vincolo solo oltre metà banda: risultati identici a oggi, ma la spinta forte tiene le classi sul target e la leva di 17b si ferma a 1,35×: gli altri criteri non usano lo spazio che D-RB13 apre. |
 | D-RB12 | **I due difetti si correggono con B**: `modelWeightByClass` con look-through, il prompt dell'email con la regola salvata e gli stati (§ 2). | Una card fix a parte: toccano le stesse funzioni di B. |
 
 ## 7. Punti aperti
@@ -372,10 +374,15 @@ mese per 4 rate.
 17. Un modello salvato con `optimizerSnapshot.mode = 'reachable'` si legge «tappa» con l'invito a ricalcolare in Ideale;
     `manual`, `ideal`, `targeted` si leggono «pesi finali».
 17b. **Ottimizzatore con le classi a vincolo (D-RB13).** Stessi candidati del modello A, target 70 · 20 · 20 · 10 · 10,
-    criterio di leva **1,45×** (alta). Con le classi entro metà banda la leva massima è Σ(T + b/2) = 72,5 + 22,5 + 22,5 +
-    11,25 + 11,25 = **140 → 1,40×**: il risultato ha leva **1,40×** (± 0,005), ogni classe entro metà banda (scarto ≤ b/2
-    + 0,01) e il report dice «Con le classi entro metà banda la leva arriva a 1,40× (criterio 1,45×)». Il valore del solutore di
-    oggi (classi a peso 1000) sullo stesso input si misura nell'ATE, prima della modifica.
+    criterio di leva **1,45×** (alta). *Corretto in RB2 (2026-12-20)*: la prima stesura dava Σ(T + b/2) = **1,40×**, ma
+    ignorava che i pesi sommano 100. Pesi `c` Composito, `a` Azioni 2×, `z` Azioni, `t`, `o`, `k` Trend, Oro, Carry:
+    leva = Σ esposizione = 100 + 0,5c + a. Con Azioni al bordo 72,5 (0,9c + z + 2a = 72,5) e Σ = 100 viene
+    a = t + o + k + 0,1c − 27,5 e z = 127,5 − 1,1c − 2(t + o + k) ≥ 0, quindi leva = 72,5 + 0,6c + (t + o + k) ≤
+    136,25 + 0,05c, massima con c = 37,5 (Obbligazioni 0,6 × 37,5 = 22,5, il suo bordo): **138,125 → 1,38125×**, con
+    z = 0, a = 19,375, t + o + k = 43,125 (verificato anche con un risolutore lineare). Il risultato ha leva **1,38×**
+    (± 0,005), ogni classe entro metà banda (scarto ≤ b/2 + 0,01) e il report dice «Con le classi entro metà banda la leva
+    arriva a 1,38× (criterio 1,45×)». Il solutore di prima (classi a peso 1000) sullo stesso input si ferma a **1,35×**
+    (misurato in RB2).
     Un input senza candidati Carry dice «Carry: nessuno strumento candidato» e il controllo di coerenza segna **problema**.
 
 **Regola salvata e superfici**
@@ -452,7 +459,11 @@ che sceglie «Taglia il sovrappeso», salva, ricarica e ritrova ordine minimo e 
 **Ottimizzatore** (`lib/utils/weightOptimizer.ts`, D-RB13)
 - Le righe di classe (`buildClassRows`) diventano vincoli `|mix_c − T_c| ≤ b_c/2` in Ideale e Con vendite mirate;
   Raggiungibile resta con le classi a peso (è una tappa).
-- **Come**: prima si prova la via semplice e deterministica — si risolve con i pesi di oggi; se una classe supera
+- **Fatto (RB2)**: la via semplice basta, ma sulle cerniere dei bordi della metà banda e non sulla riga verso il
+  target (che a peso alto terrebbe le classi sul target, D-RB14): `λ = 10⁴` × 10 fino a 4 volte; 17b tiene a 1,38×.
+  Senza `classBand` (e in Raggiungibile) il risultato è quello di prima bit per bit; con la banda cambia per ogni
+  input, perché la spinta verso il target scende a «bassa».
+- **Come** (ATE originale): prima si prova la via semplice e deterministica — si risolve con i pesi di oggi; se una classe supera
   `b_c/2`, si moltiplica per 10 il peso delle sole classi oltre il limite e si risolve di nuovo, al più 4 giri; se dopo il
   quarto una classe è ancora oltre, è «spazio vuoto». Se i giri non bastano a rispettare il criterio 17b entro ± 0,005 di
   leva, la task estende `solvePiecewiseQP` / `solveQP` a vincoli lineari di disuguaglianza (due per classe) e lo dice

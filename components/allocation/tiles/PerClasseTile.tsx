@@ -50,6 +50,8 @@ interface PerClasseTileProps {
   belowActs?: boolean;
   /** `describePerClasseFooter(...)`: what the strip on each bar is; absent = the gap's sign. */
   footerNote?: string;
+  /** D-RB10 — per class, «fuori dal modello: …» under its name. */
+  outsideModelByClass?: Record<string, string>;
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. */
   collapse?: TileCollapse;
   asideWhenClosed?: string;
@@ -91,7 +93,7 @@ function OrphanWarning({ orphans, editHref }: { orphans: OrphanedTarget[]; editH
   );
 }
 
-export function PerClasseTile({ reading, aside, allocation, targets, editHref, orphans, excludedByClass, classStates, belowActs, footerNote, collapse, asideWhenClosed, className }: PerClasseTileProps) {
+export function PerClasseTile({ reading, aside, allocation, targets, editHref, orphans, excludedByClass, classStates, belowActs, footerNote, outsideModelByClass, collapse, asideWhenClosed, className }: PerClasseTileProps) {
   // The way to the targets (D-ST7): a pencil beside the columns' legend, 32px (44 below `desktop:`).
   const asideWithEdit = (
     <span className="flex items-center gap-2">
@@ -108,7 +110,7 @@ export function PerClasseTile({ reading, aside, allocation, targets, editHref, o
   );
   return (
     <Tile eyebrow="Per classe" aside={asideWithEdit} asideWhenClosed={asideWhenClosed} reading={reading} className={className} ariaLabel="Allocazione per classe" collapse={collapse}>
-      <AllocationBreakdown allocation={allocation} targets={targets} excludedByClass={excludedByClass} classStates={classStates} belowActs={belowActs} className="mt-3" />
+      <AllocationBreakdown allocation={allocation} targets={targets} excludedByClass={excludedByClass} classStates={classStates} belowActs={belowActs} outsideModelByClass={outsideModelByClass} className="mt-3" />
 
       <div className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">
         {orphans.length > 0 ? (

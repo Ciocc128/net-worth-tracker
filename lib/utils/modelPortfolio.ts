@@ -3,9 +3,10 @@
  * (today) or a model portfolio (A2): only tradable instruments, never a `frozen` or `excluded` asset and
  * never a liquidity account. The kept weights are rescaled to Σ = 100 at a 0,01 step.
  */
-import type { Asset } from '@/types/assets';
-import type { ModelPortfolioWeight } from '@/types/modelPortfolio';
-import { resolveAllocationRole } from '@/lib/utils/allocationUtils';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
+import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
+import { bandForTarget, resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
+import { exposurePerEuro } from '@/lib/utils/exposurePerEuro';
 
 export type ModelExclusionReason = 'frozen' | 'cashAccount' | 'excluded';
 
@@ -241,7 +242,6 @@ export function describeModelVsToday(
   valueOf: (asset: Asset) => number,
 ): ModelVsToday {
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
-  const inModel = new Set(weights.flatMap((weight) => groupMembers(weight)));
   // A group's value today is the sum of its members' (AL16).
   const valueById = new Map(
     weights.map((weight) => [
@@ -274,9 +274,7 @@ export function describeModelVsToday(
       return row;
     });
 
-  const outsideAssets = allAssets.filter(
-    (asset) => !inModel.has(asset.id) && asset.type !== 'cash' && resolveAllocationRole(asset) === 'tradable' && valueOf(asset) > 0,
-  );
+  const outsideAssets = assetsOutsideModel(weights, allAssets, valueOf);
   return {
     baseEur,
     rows,
@@ -374,4 +372,132 @@ export function comparePlanToModel(positions: PlanPositionLike[], model: Pick<{ 
   }
 
   return { weightAssetIds: weightIds, onlyInPlanAssetIds: onlyPlan, onlyInModelAssetIds: onlyModel, groupAssetIds: groupIds, count: counted.size };
+}
+
+// ─── RB2: the model as the final weights (doc/ribilanciamento-2027/README.md § 5.7, D-RB2–D-RB4) ─────
+
+/**
+ * The model's mix per class WITH look-through: Σ over the rows of `weight × exposurePerEuro(buyer)` —
+ * a 90/60 composite counts 0,9 in Azioni and 0,6 in Obbligazioni per point of weight, a 2× ETF twice.
+ * Notional points on the model's market weights (Σ weights = 100), the page's own measure. A group
+ * reads its buyer's exposure (its members are equivalent instruments); a row whose buyer no longer
+ * exists counts nowhere.
+ */
+export function modelClassMix(
+  weights: ModelPortfolioWeight[],
+  assetsById: Map<string, Pick<Asset, 'assetClass' | 'composition' | 'leverageRatio'>>,
+): Record<string, number> {
+  const mix: Record<string, number> = {};
+  for (const weight of weights) {
+    const buyer = assetsById.get(weight.assetId);
+    if (!buyer || weight.targetPercentage === 0) continue;
+    for (const [assetClass, perEuro] of Object.entries(exposurePerEuro(buyer))) {
+      mix[assetClass] = (mix[assetClass] ?? 0) + weight.targetPercentage * (perEuro ?? 0);
+    }
+  }
+  return mix;
+}
+
+/**
+ * The class targets as percentages of the market base: `targetPercentage`, or a fixed amount over
+ * `baseEur` (the optimizer's `classTargetFraction`). Classes at 0 are left out.
+ */
+export function classTargetPercentages(targets: AssetAllocationTarget, baseEur: number): Record<string, number> {
+  const result: Record<string, number> = {};
+  for (const [assetClass, data] of Object.entries(targets)) {
+    const pct = data.useFixedAmount ? (baseEur > 0 ? ((data.fixedAmount ?? 0) / baseEur) * 100 : 0) : data.targetPercentage || 0;
+    if (pct > 0) result[assetClass] = pct;
+  }
+  return result;
+}
+
+export type ModelCoherenceState = 'coherent' | 'warning' | 'problem';
+
+export interface ModelCoherenceRow {
+  assetClass: string;
+  targetPct: number;
+  modelPct: number;
+  /** modelPct − targetPct, in points. */
+  gapPp: number;
+  /** The saved band for this class (`bandForTarget`). */
+  bandPp: number;
+  state: ModelCoherenceState;
+}
+
+export interface ModelCoherence {
+  /** One row per class with a target, by target (largest first). */
+  rows: ModelCoherenceRow[];
+  /** The worst state among the rows; `coherent` with no row. */
+  state: ModelCoherenceState;
+}
+
+const COHERENCE_RANK: Record<ModelCoherenceState, number> = { coherent: 0, warning: 1, problem: 2 };
+/** Float noise on a boundary (R6's model B lands 0,01 off on rounded weights, well inside). */
+const COHERENCE_EPSILON = 1e-9;
+
+/**
+ * D-RB4 — is the model a translation of the class targets? Per class with a target, `d = mix − T`:
+ * `|d| ≤ b/2` coherent, `b/2 < |d| ≤ b` warning (the rule would sell what the contributions buy),
+ * `|d| > b` problem (the contributions would keep the class out of the band). The band is the saved one.
+ */
+export function assessModelCoherence(
+  mix: Record<string, number>,
+  targetPctByClass: Record<string, number>,
+  band: RebalanceBand,
+): ModelCoherence {
+  const rows = Object.entries(targetPctByClass)
+    .filter(([, targetPct]) => targetPct > 0)
+    .map(([assetClass, targetPct]): ModelCoherenceRow => {
+      const modelPct = mix[assetClass] ?? 0;
+      const gapPp = modelPct - targetPct;
+      const bandPp = bandForTarget(band, targetPct);
+      const size = Math.abs(gapPp);
+      const state: ModelCoherenceState =
+        size <= bandPp / 2 + COHERENCE_EPSILON ? 'coherent' : size <= bandPp + COHERENCE_EPSILON ? 'warning' : 'problem';
+      return { assetClass, targetPct, modelPct, gapPp, bandPp, state };
+    })
+    .sort((a, b) => b.targetPct - a.targetPct || a.assetClass.localeCompare(b.assetClass));
+  const state = rows.reduce<ModelCoherenceState>((worst, row) => (COHERENCE_RANK[row.state] > COHERENCE_RANK[worst] ? row.state : worst), 'coherent');
+  return { rows, state };
+}
+
+/**
+ * D-RB3 — the model's role: computed «Raggiungibile» (without selling) it is a STAGE and does not
+ * translate the target; by hand, «Ideale» or «Con vendite mirate» it is the FINAL weights. No new field:
+ * read from the snapshot the weights started from.
+ */
+export function modelRole(model: Pick<ModelPortfolio, 'optimizerSnapshot'>): 'final' | 'stage' {
+  return model.optimizerSnapshot?.mode === 'reachable' ? 'stage' : 'final';
+}
+
+/**
+ * D-RB10 — the tradable instruments with value the model names neither as buyer nor as member
+ * (`describeModelVsToday.outside`'s rule): they stay in the base and in their class, read «fuori dal modello».
+ */
+export function assetsOutsideModel(weights: ModelPortfolioWeight[], allAssets: Asset[], valueOf: (asset: Asset) => number): Asset[] {
+  const inModel = new Set(weights.flatMap((weight) => groupMembers(weight)));
+  return allAssets.filter(
+    (asset) => !inModel.has(asset.id) && asset.type !== 'cash' && resolveAllocationRole(asset) === 'tradable' && valueOf(asset) > 0,
+  );
+}
+
+/**
+ * D-RB10 — the instruments outside the model, per class they expose (look-through: a composite reads
+ * under each of its classes), for Per classe's line under the class. The value is the whole instrument's.
+ */
+export function outsideModelByClass(
+  weights: ModelPortfolioWeight[],
+  allAssets: Asset[],
+  valueOf: (asset: Asset) => number,
+): Record<string, { assetIds: string[]; valueEur: number }> {
+  const byClass: Record<string, { assetIds: string[]; valueEur: number }> = {};
+  for (const asset of assetsOutsideModel(weights, allAssets, valueOf)) {
+    for (const [assetClass, perEuro] of Object.entries(exposurePerEuro(asset))) {
+      if (!perEuro) continue;
+      const entry = (byClass[assetClass] ??= { assetIds: [], valueEur: 0 });
+      entry.assetIds.push(asset.id);
+      entry.valueEur += valueOf(asset);
+    }
+  }
+  return byClass;
 }

@@ -19,7 +19,7 @@ import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-selec
 import { Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatNumber, formatPercentage } from '@/lib/services/chartService';
-import { buildIdealAllocationInput, describeIdealAllocation, describeSecondLevelSetupHint } from '@/lib/utils/settingsNarrative';
+import { buildIdealAllocationInput, describeIdealAllocation, describeSecondLevelSetupHint, IDEAL_CLASS_CONSTRAINT_TEXT } from '@/lib/utils/settingsNarrative';
 import { areasFromCountries, type SecondLevelGap } from '@/lib/utils/weightOptimizer';
 import { describeSecondLevelGaps } from '@/lib/utils/weightOptimizerNarrative';
 import { GEO_AREAS, GEO_AREA_LABELS } from '@/lib/constants/geoAreas';
@@ -204,28 +204,15 @@ export function IdealAllocationTile({
 
       {value.enabled && (
         <div className="mt-1 flex flex-col divide-y divide-border">
-          {/* Classi */}
+          {/* Classi — a constraint since RB2 (D-RB13): no priority to pick; `classPriority` stays saved, read only by Raggiungibile. */}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
             <div className="min-w-0">
               <p className={rowLabelClass}>Classi</p>
               <p className={rowHintClass}>Target delle classi qui sopra</p>
             </div>
-            <Select
-              value={value.classPriority}
-              onValueChange={(priority: ObjectivePriority) => onChange({ ...value, classPriority: priority })}
-              disabled={disabled}
-            >
-              <SelectTrigger className="w-40" aria-label="Priorità classi">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PRIORITY_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <p className="text-[13px] text-muted-foreground" data-testid="ideal-class-constraint">
+              {IDEAL_CLASS_CONSTRAINT_TEXT}
+            </p>
           </div>
 
           {/* Leva */}

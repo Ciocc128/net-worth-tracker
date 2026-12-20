@@ -24,6 +24,7 @@ import {
 import type { TargetProblem } from '@/lib/utils/allocationTargetValidation';
 import { omitUntargetedClasses } from '@/lib/utils/targetsDraft';
 import { summarizeUntargeted, type UntargetedWealth } from '@/lib/utils/allocazioneSummary';
+import { modelClassMix } from '@/lib/utils/modelPortfolio';
 
 /** A model class this many points (or more) away from the draft's target is a gap worth a line. */
 export const MODEL_GAP_PP = 1;
@@ -87,16 +88,15 @@ export interface BuildTargetsEffectInput {
   problem?: TargetProblem | null;
 }
 
-/** The model's weight per class: Σ of the weights of the instruments of that class (as `comparePlanToModel` aggregates). */
-export function modelWeightByClass(model: Pick<ModelPortfolio, 'weights'>, assets: Pick<Asset, 'id' | 'assetClass'>[]): Record<string, number> {
-  const classOf = new Map(assets.map((asset) => [asset.id, asset.assetClass as string]));
-  const byClass: Record<string, number> = {};
-  for (const weight of model.weights) {
-    const assetClass = classOf.get(weight.assetId);
-    if (!assetClass) continue;
-    byClass[assetClass] = (byClass[assetClass] ?? 0) + weight.targetPercentage;
-  }
-  return byClass;
+/**
+ * The model's weight per class WITH look-through (RB2, D-RB12, criterion 15): `modelClassMix`, the one
+ * measure of the model's classes — a composite splits across its classes, a 2× instrument counts twice.
+ */
+export function modelWeightByClass(
+  model: Pick<ModelPortfolio, 'weights'>,
+  assets: Pick<Asset, 'id' | 'assetClass' | 'composition' | 'leverageRatio'>[],
+): Record<string, number> {
+  return modelClassMix(model.weights, new Map(assets.map((asset) => [asset.id, asset])));
 }
 
 export function buildTargetsEffect(input: BuildTargetsEffectInput): TargetsEffectResult {

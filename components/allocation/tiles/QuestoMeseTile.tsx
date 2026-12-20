@@ -113,7 +113,7 @@ import {
   describePlanModelDivergence,
   ACCUMULO_ACTION_REVIEW_FROM_MODEL,
 } from '@/lib/utils/accumulationNarrative';
-import { comparePlanToModel } from '@/lib/utils/modelPortfolio';
+import { modelRole, comparePlanToModel } from '@/lib/utils/modelPortfolio';
 
 interface QuestoMeseTileProps {
   ownerId: string;
@@ -593,7 +593,7 @@ export function QuestoMeseTile({
 
         {divergence && divergence.count > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/40 p-3">
-            <p className="text-[12px] leading-[1.5] text-foreground">{describePlanModelDivergence(divergence.count)}</p>
+            <p className="text-[12px] leading-[1.5] text-foreground">{describePlanModelDivergence(divergence.count, !!model && modelRole(model) === 'final')}</p>
             {!isDemo && (
               <Button
                 variant="outline"

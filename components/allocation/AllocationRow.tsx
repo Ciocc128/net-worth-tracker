@@ -75,6 +75,8 @@ interface AllocationRowProps {
    * `bandPp` draws the band around the target on the tick. Absent = the action chip of before.
    */
   bandState?: { state: ClassBandState; color: string | null; cure?: string; bandPp?: number };
+  /** D-RB10 — «fuori dal modello: EIMI · 2.000 €»: instruments the class holds and the model does not name. */
+  outsideModel?: string;
   /** From `useRovingFocus().itemProps(i)`: makes the whole list ONE Tab stop. */
   rovingProps?: { tabIndex: number; onFocus: () => void; 'data-roving-item': string };
 }
@@ -108,6 +110,7 @@ export function AllocationRow({
   dormant = false,
   note,
   bandState,
+  outsideModel,
   rovingProps,
 }: AllocationRowProps) {
   const isInteractive = expandable && !!onToggle;
@@ -206,6 +209,7 @@ export function AllocationRow({
 
       {/* What happens to the class, under its name (D-RB5): «la correggono i versamenti». */}
       {!withoutVerdict && bandState?.cure && <p className="mt-0.5 text-[11px] leading-[1.4] text-muted-foreground">{bandState.cure}</p>}
+      {!withoutVerdict && outsideModel && <p className="mt-0.5 text-[11px] leading-[1.4] text-muted-foreground">{outsideModel}</p>}
 
       {!theoretical && !withoutVerdict && (
         <TargetTick

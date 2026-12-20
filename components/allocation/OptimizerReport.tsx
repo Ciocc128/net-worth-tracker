@@ -15,6 +15,9 @@ import { OBJECTIVE_PRIORITY_LABELS } from '@/lib/utils/settingsNarrative';
 import { formatNumberIt, formatPercentageIt } from '@/lib/utils/formatters';
 import { ACCUMULO_ACTION_CANCEL } from '@/lib/utils/accumulationNarrative';
 import {
+  CLASS_CONSTRAINT_CHIP,
+  describeClassConstraint,
+  describeClassConstraintRow,
   describeConflict,
   formatObjectiveAchieved,
   formatObjectiveGap,
@@ -47,6 +50,8 @@ export function ObjectiveBars({ objectives }: { objectives: ObjectiveReport[] })
       ? {
           priority: classRows[0].priority,
           maxGapPp: Math.max(...classRows.map((objective) => Math.abs(objective.gapPp))),
+          // D-RB13: held within half the band, the classes are a constraint and carry no priority.
+          constraint: classRows.some((objective) => objective.halfBandPp !== undefined),
         }
       : null;
   const others = objectives.filter((objective) => objective.kind !== 'class');
@@ -58,9 +63,15 @@ export function ObjectiveBars({ objectives }: { objectives: ObjectiveReport[] })
         <div className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 text-[13px] text-foreground">
             Classi
-            <PriorityChip priority={classSummary.priority} />
+            {classSummary.constraint ? (
+              <span className="ml-1.5 rounded-full border border-dashed border-foreground/60 px-1.5 py-px text-[11px] font-medium text-foreground">{CLASS_CONSTRAINT_CHIP}</span>
+            ) : (
+              <PriorityChip priority={classSummary.priority} />
+            )}
           </span>
-          <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted-foreground">scarto max {formatNumberIt(classSummary.maxGapPp, 1)} pp</span>
+          <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted-foreground">
+            {classSummary.constraint ? describeClassConstraintRow(classSummary.maxGapPp) : `scarto max ${formatNumberIt(classSummary.maxGapPp, 1)} pp`}
+          </span>
         </div>
       </li>
     );
@@ -143,12 +154,18 @@ interface OptimizerObjectivesReportProps {
 
 /** The per-objective report, conflicts and warnings — never the weights table (§4.3). */
 export function OptimizerObjectivesReport({ result, labelOf }: OptimizerObjectivesReportProps) {
+  const constraintSentence = describeClassConstraint(result.classConstraint, result.objectives);
   return (
     <>
       {result.objectives.length > 0 && (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{OPTIMIZER_REPORT_TITLE}</p>
           <ObjectiveBars objectives={result.objectives} />
+          {constraintSentence && (
+            <p className={`mt-2 text-[12px] ${result.classConstraint?.satisfied ? 'text-muted-foreground' : 'text-warning-foreground'}`} data-testid="optimizer-class-constraint">
+              {constraintSentence}
+            </p>
+          )}
         </div>
       )}
 
