@@ -45,6 +45,11 @@ interface TaxLossesDialogProps {
   ownerId: string;
   /** The saved carry-forward (already parsed), or none. */
   saved: TaxLosses | undefined;
+  /**
+   * RC3 (D-RC4): «Aggiorna» after the review's sales opens the dialog on the rows the estimate expects (dated today),
+   * never written on its own: the reader checks them against the broker and saves.
+   */
+  proposed?: TaxLossRow[];
   /** After a successful save: the page re-reads the settings. */
   onSaved?: () => void;
   returnFocusTo?: React.RefObject<HTMLElement | null>;
@@ -57,13 +62,13 @@ function parseAmount(text: string): number {
   return Number(text.trim().replace(/\s/g, '').replace(',', '.'));
 }
 
-export function TaxLossesDialog({ open, onClose, ownerId, saved, onSaved, returnFocusTo }: TaxLossesDialogProps) {
+export function TaxLossesDialog({ open, onClose, ownerId, saved, proposed, onSaved, returnFocusTo }: TaxLossesDialogProps) {
   const isDemo = useDemoMode();
   const queryClient = useQueryClient();
   const idBase = useId();
   const today = getItalyDateIso();
-  const [asOf, setAsOf] = useState(saved?.asOf ?? today);
-  const [rows, setRows] = useState<DraftRow[]>(toDraft(saved?.rows ?? []));
+  const [asOf, setAsOf] = useState(proposed ? today : (saved?.asOf ?? today));
+  const [rows, setRows] = useState<DraftRow[]>(toDraft(proposed ?? saved?.rows ?? []));
   const [nextId, setNextId] = useState(1);
   // Ids of new rows carry the opening's time, so they never collide with a saved `new-1` of an earlier opening.
   const [openedAt] = useState(() => Date.now().toString(36));
@@ -106,7 +111,7 @@ export function TaxLossesDialog({ open, onClose, ownerId, saved, onSaved, return
       width="lg"
       eyebrow="Allocazione · Ordini"
       title="Zainetto fiscale"
-      reading="Una riga per anno di realizzo, come nella posizione fiscale del broker."
+      reading={proposed ? 'Le righe che la stima si aspetta dopo le vendite della revisione: confrontale con la posizione fiscale del broker prima di salvare.' : 'Una riga per anno di realizzo, come nella posizione fiscale del broker.'}
       returnFocusTo={returnFocusTo}
       footer={
         <>

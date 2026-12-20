@@ -96,4 +96,10 @@ export default async function globalSetup(): Promise<void> {
   if (essenzialeSeed.status !== 0) {
     throw new Error('The Essenziale E2E fixture failed to seed — see the output above.');
   }
+
+  // The rebalance review (RC3): its own account with the sketches' portfolio, seeded before its session is parked.
+  const revisioneSeed = spawnSync('npm', ['run', 'e2e:seed:revisione'], { stdio: 'inherit', shell: true });
+  if (revisioneSeed.status !== 0) {
+    throw new Error('The review E2E fixture failed to seed — see the output above.');
+  }
 }

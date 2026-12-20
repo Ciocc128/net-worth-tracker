@@ -10,6 +10,14 @@ import { buildRebalanceReview } from '@/lib/utils/rebalanceReview';
 import {
   describeCashLeft,
   describeDueReview,
+  describeDueReviewSentence,
+  describeEmailReviewDue,
+  describeLossesAfterSales,
+  describeReviewCadence,
+  describeReviewCashLine,
+  describeReviewLossesRow,
+  describeSavedOrderState,
+  describeSavedReviewHead,
   describeNextReview,
   describeReviewHead,
   describeReviewOrder,
@@ -18,7 +26,7 @@ import {
 } from '@/lib/utils/reviewNarrative';
 import { reviewStatus } from '@/lib/utils/reviewCalendar';
 import { buildClassBandRows, type ClassGap } from '@/lib/utils/allocazioneSummary';
-import { buildAllocazioneVerdict } from '@/lib/utils/allocazioneNarrative';
+import { buildAllocazioneVerdict, describeRebalanceRule } from '@/lib/utils/allocazioneNarrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 import type { RebalanceRule } from '@/lib/utils/allocationUtils';
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
@@ -111,5 +119,77 @@ describe('the verdict with the calendar (criterion 12)', () => {
 
   it('without the calendar the headline is RB1\'s', () => {
     expect(buildAllocazioneVerdict(base).headline).toBe('Materie prime sopra la banda: vendita alla prossima revisione.');
+  });
+});
+
+describe('RC3 — the review on screen', () => {
+  it('the carry-forward row of the proposal: total, the broker\'s date, what expires this year, who uses it', () => {
+    // Zainetto 300 € del 2023, scade il 31/12/2027 (2023 + 4); la vendita di ORO ne usa 300 € = tutto.
+    const row = describeReviewLossesRow({ rows: [{ year: 2023, amountEur: 300 }], asOf: '2027-03-28', date: '2027-03-31', users: [{ label: 'ORO', usedEur: 300 }] });
+    expect(plain(narrativeToText(row.title))).toBe('Zainetto fiscale 300 €');
+    expect(plain(narrativeToText(row.detail))).toBe('dal broker il 28/03/2027 · 300 € scadono il 31/12/2027 · la vendita di ORO li usa tutti');
+  });
+
+  it('the carry-forward row: a partial use names the euro, an empty one says it is not entered', () => {
+    const partial = describeReviewLossesRow({ rows: [{ year: 2025, amountEur: 500 }], asOf: null, date: '2027-03-31', users: [{ label: 'ORO', usedEur: 200 }] });
+    expect(plain(narrativeToText(partial.detail))).toBe('la vendita di ORO ne usa 200 €');
+    const none = describeReviewLossesRow({ rows: [], asOf: null, date: '2027-03-31', users: [] });
+    expect(narrativeToText(none.title)).toBe('Zainetto fiscale: non inserito');
+  });
+
+  it('the account line and the confirmed head', () => {
+    expect(plain(narrativeToText(describeReviewCashLine('Conto broker', 3000)))).toBe('Sul Conto broker ci sono 3.000 €');
+    const orders = [{ status: 'executed' }, { status: 'todo' }, { status: 'todo' }];
+    expect(narrativeToText(describeSavedReviewHead({ date: '2027-03-31', orders }))).toBe(
+      "Revisione del 31 marzo confermata: 1 ordine su 3 eseguito. Registra gli altri nell'ordine della lista.",
+    );
+    expect(narrativeToText(describeSavedReviewHead({ date: '2027-03-31', orders: [{ status: 'todo' }, { status: 'todo' }] }))).toBe(
+      "Revisione del 31 marzo confermata: 0 ordini su 2 eseguiti. Registrali nell'ordine della lista, uno alla volta.",
+    );
+    expect(describeSavedOrderState({ side: 'sell', status: 'executed', executedAt: '2027-03-31' })).toBe('eseguita il 31/03');
+    expect(describeSavedOrderState({ side: 'buy', status: 'skipped', executedAt: '2027-04-02' })).toBe('saltato il 02/04');
+    expect(describeSavedOrderState({ side: 'buy', status: 'todo' })).toBeNull();
+  });
+
+  it('after the sales the carry-forward proposes the estimate: «dopo la vendita di ORO dovrebbe essere 0 €»', () => {
+    expect(plain(narrativeToText(describeLossesAfterSales(['ORO'], 0)))).toBe('dopo la vendita di ORO dovrebbe essere 0 €: controlla sul broker');
+    expect(plain(narrativeToText(describeLossesAfterSales(['Y', 'G'], 80)))).toBe('dopo le vendite di Y e G dovrebbe essere 80 €: controlla sul broker');
+  });
+
+  it('the due verdict says what the review does, with the money of the account (sketch «revisione dovuta»)', () => {
+    // 42 ORO a 50 € = 2.100 €; liquidità 3.000 € dal Conto broker.
+    expect(plain(narrativeToText(describeDueReviewSentence(result, { labelOf: (id) => id, accountName: 'Conto broker' })))).toBe(
+      'La revisione vende 42 quote di ORO (2.100 €) e investe il ricavato con i 3.000 € del Conto broker. Apri la revisione negli Ordini.',
+    );
+    const status = reviewStatus('2027-03-31', 'quarter', null);
+    const gaps: ClassGap[] = [
+      { assetClass: 'commodity', label: 'Materie prime', currentPercentage: 13, targetPercentage: 10, differencePp: 3, differenceValue: 3600, currentValue: 15600, action: 'VENDI', dormant: false },
+    ];
+    const bandRows = buildClassBandRows({ gaps, band: RULE.band, rule: RULE, marketValue: 120000 });
+    const verdict = buildAllocazioneVerdict({
+      hasAssets: true, excludedValue: 0, bandRows, rule: RULE, leverage: null, nextMoney: null, orphans: [],
+      review: { status, ordersBrief: 'vendi ORO, compra CRY e TRD', dueSentence: describeDueReviewSentence(result, { labelOf: (id) => id, accountName: 'Conto broker' }) },
+    });
+    expect(plain(narrativeToText(verdict.sentence))).toContain('Apri la revisione negli Ordini.');
+    // The due sentence rides in the lead: the phone's first screen carries it.
+    expect(plain(narrativeToText(verdict.sentence.slice(0, verdict.leadLength ?? verdict.sentence.length)))).toContain('La revisione vende 42 quote di ORO');
+  });
+
+  it('the cadence under the pill and the rule\'s last clause (D-RC14)', () => {
+    expect(plain(narrativeToText(describeReviewCadence('quarter', reviewStatus('2027-01-10', 'quarter', '2026-12-31'))))).toBe(
+      'Rivedi a fine marzo, giugno, settembre e dicembre. Prossima revisione: 31 marzo 2027.',
+    );
+    expect(plain(narrativeToText(describeReviewCadence('year', reviewStatus('2027-05-10', 'year', null))))).toBe('Rivedi a fine dicembre. Prossima revisione: 31 dicembre 2027.');
+    expect(narrativeToText(describeRebalanceRule(RULE))).toMatch(/Rivedi ogni trimestre\.$/);
+    expect(narrativeToText(describeRebalanceRule({ ...RULE, reviewEvery: 'month' }))).toMatch(/Rivedi ogni mese\.$/);
+  });
+
+  it('the monthly email says it in the month of the due period only (§ 5.9)', () => {
+    // March's email, built on 1 April 2027 (grace days of Q1), no review confirmed → due.
+    expect(describeEmailReviewDue(reviewStatus('2027-04-01', 'quarter', null), 2027, 3)).toBe('Revisione di marzo: da fare');
+    // February's email, built on 1 March: Q1 not due yet.
+    expect(describeEmailReviewDue(reviewStatus('2027-03-01', 'quarter', null), 2027, 2)).toBeNull();
+    // A review confirmed on 31 March covers Q1.
+    expect(describeEmailReviewDue(reviewStatus('2027-04-01', 'quarter', '2027-03-31'), 2027, 3)).toBeNull();
   });
 });

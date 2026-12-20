@@ -190,7 +190,7 @@ export function describeReviewOrder(order: ReviewOrder, ctx: Pick<ReviewWordsCon
 }
 
 /** «Restano 33,80 € sul conto: vanno alla prossima revisione.» — or with the PAC, the installment buys. */
-export function describeCashLeft(result: ReviewResult): string | null {
+export function describeCashLeft(result: Pick<ReviewResult, 'cashLeftEur' | 'noBuys'>): string | null {
   if (result.cashLeftEur <= 0.004) return null;
   const amount = euroCents(result.cashLeftEur);
   if (result.noBuys === 'activePlan') return `Restano ${amount} sul conto: gli acquisti li fa la rata del piano di accumulo.`;
@@ -234,4 +234,148 @@ export function describeReviewOrdersBrief(result: Pick<ReviewResult, 'orders'>, 
   const buys = result.orders.filter((order) => order.side === 'buy').map((order) => labelOf(order.assetId));
   const parts = [...(sells.length > 0 ? [`vendi ${listOf(sells)}`] : []), ...(buys.length > 0 ? [`compra ${listOf(buys)}`] : [])];
   return parts.length > 0 ? parts.join(', ') : null;
+}
+
+// ─── The review on screen (RC3) ─────────────────────────────────────────────────────────────
+
+/** The Piano's footer while it shows the review (sketch). */
+export const REVIEW_FOOTER = 'Prezzi di oggi, quote intere. Commissioni non considerate. Stima indicativa, non un consiglio finanziario.';
+
+/** «Sul Conto broker ci sono 3.000 €» — the line beside «Usa» (D-RC11: proposed, never filled on its own). */
+export function describeReviewCashLine(accountName: string, balanceEur: number): Narrative {
+  return [prose(`Sul ${accountName} ci sono `), figure(euro(balanceEur))];
+}
+
+/**
+ * The carry-forward row of the review (sketch): «Zainetto fiscale 300 €» over «dal broker il 28/03/2027 · 300 € scadono
+ * il 31/12/2027 · la vendita di ORO li usa tutti». `null` detail parts are dropped; with no row, it says so.
+ */
+export function describeReviewLossesRow(input: {
+  /** The live rows on the review's date. */
+  rows: ReadonlyArray<{ year: number; amountEur: number }>;
+  asOf: string | null;
+  date: string;
+  /** The sales that use the carry-forward, with what they use. */
+  users: ReadonlyArray<{ label: string; usedEur: number }>;
+}): { title: Narrative; detail: Narrative } {
+  const total = input.rows.reduce((sum, row) => sum + row.amountEur, 0);
+  if (input.rows.length === 0) {
+    return { title: [prose('Zainetto fiscale: non inserito')], detail: [prose('Le imposte delle vendite si stimano senza. Copialo dalla posizione fiscale del broker.')] };
+  }
+  const detail: Narrative = [];
+  if (input.asOf) {
+    const [y, m, d] = input.asOf.split('-');
+    detail.push(prose(`dal broker il ${d}/${m}/${y}`));
+  }
+  const year = Number(input.date.slice(0, 4));
+  const expiring = input.rows.filter((row) => row.year + 4 === year).reduce((sum, row) => sum + row.amountEur, 0);
+  if (expiring > 0) {
+    if (detail.length > 0) detail.push(prose(' · '));
+    detail.push(figure(euro(expiring)), prose(` scadono il 31/12/${year}`));
+  }
+  const used = input.users.reduce((sum, user) => sum + user.usedEur, 0);
+  if (used > 0) {
+    if (detail.length > 0) detail.push(prose(' · '));
+    const who = input.users.length === 1 ? `la vendita di ${input.users[0].label}` : `le vendite di ${listOf(input.users.map((user) => user.label))}`;
+    const plural = input.users.length > 1;
+    if (used >= total - 0.005) detail.push(prose(`${who} li ${plural ? 'usano' : 'usa'} tutti`));
+    else detail.push(prose(`${who} ne ${plural ? 'usano' : 'usa'} `), figure(euro(used)));
+  }
+  return { title: [prose('Zainetto fiscale '), figure(euroCentsIfAny(total))], detail };
+}
+
+/** «300 €» for a whole figure, «300,50 €» with cents. */
+function euroCentsIfAny(value: number): string {
+  return Math.abs(value - Math.round(value)) < 0.005 ? euro(value) : euroCents(value);
+}
+
+/**
+ * The head of a CONFIRMED review (sketch «Confermata»): «Revisione del 31 marzo confermata: 1 ordine su 3 eseguito.
+ * Registra gli altri nell'ordine della lista.»
+ */
+export function describeSavedReviewHead(review: { date: string; orders: ReadonlyArray<{ status: string }> }): Narrative {
+  const total = review.orders.length;
+  const executed = review.orders.filter((order) => order.status === 'executed').length;
+  const todo = review.orders.filter((order) => order.status === 'todo').length;
+  const head = `Revisione del ${dayAndMonth(review.date)} confermata: `;
+  const done = `${executed} ${executed === 1 ? 'ordine' : 'ordini'} su ${total} ${executed === 1 ? 'eseguito' : 'eseguiti'}`;
+  if (todo === 0) return [prose(`${head}${done}. Nessun ordine da registrare.`)];
+  const next = executed === 0 ? 'Registrali nell\'ordine della lista, uno alla volta.' : todo === 1 ? 'Registra l\'ultimo.' : 'Registra gli altri nell\'ordine della lista.';
+  return [prose(`${head}${done}. ${next}`)];
+}
+
+/**
+ * The carry-forward row of a confirmed review once its sales are settled: «dopo la vendita di ORO dovrebbe essere 0 €:
+ * controlla sul broker» (D-RC4: the app proposes, the broker is the source).
+ */
+export function describeLossesAfterSales(soldLabels: string[], afterEur: number): Narrative {
+  const who = soldLabels.length === 1 ? `la vendita di ${soldLabels[0]}` : `le vendite di ${listOf(soldLabels)}`;
+  return [prose(`dopo ${who} dovrebbe essere `), figure(euroCentsIfAny(afterEur)), prose(': controlla sul broker')];
+}
+
+/** «eseguita il 31/03» · «saltata» — the right side of a closed row. */
+export function describeSavedOrderState(order: { side: 'sell' | 'buy'; status: string; executedAt?: string }): string | null {
+  if (order.status === 'todo') return null;
+  const day = order.executedAt ? ` il ${order.executedAt.slice(8, 10)}/${order.executedAt.slice(5, 7)}` : '';
+  if (order.status === 'skipped') return `saltat${order.side === 'sell' ? 'a' : 'o'}${day}`;
+  return `eseguit${order.side === 'sell' ? 'a' : 'o'}${day}`;
+}
+
+/**
+ * The verdict's sentence while the review is due (sketch «revisione dovuta»): «La revisione vende 42 quote di ORO
+ * (2.100 €) e investe il ricavato con i 3.000 € del Conto broker. Apri la revisione negli Ordini.»
+ */
+export function describeDueReviewSentence(result: Pick<ReviewResult, 'orders' | 'cashInEur'>, ctx: { labelOf: (assetId: string) => string; accountName: string | null }): Narrative {
+  const sells = result.orders.filter((order) => order.side === 'sell');
+  const buys = result.orders.filter((order) => order.side === 'buy');
+  const out: Narrative = [];
+  const cashClause: Narrative = result.cashInEur > 0 ? [prose(' con i '), figure(euro(result.cashInEur)), prose(ctx.accountName ? ` del ${ctx.accountName}` : ' sul conto')] : [];
+  if (sells.length > 0) {
+    out.push(prose('La revisione vende '));
+    sells.forEach((order, index) => {
+      if (index > 0) out.push(prose(index === sells.length - 1 ? ' e ' : ', '));
+      const unit = order.quantity === 1 ? 'quota' : 'quote';
+      out.push(figure(formatNumberIt(order.quantity, Number.isInteger(order.quantity) ? 0 : 4)), prose(` ${unit} di ${ctx.labelOf(order.assetId)} (`), figure(euro(order.amountEur)), prose(')'));
+    });
+    if (buys.length > 0) out.push(prose(' e investe il ricavato'), ...cashClause);
+    out.push(prose('.'));
+  } else if (buys.length > 0) {
+    out.push(prose(`La revisione compra ${listOf(buys.map((order) => ctx.labelOf(order.assetId)))}`), ...cashClause, prose('.'));
+  } else {
+    out.push(prose('La revisione non ha ordini da dare: confermala per chiudere il periodo.'));
+  }
+  out.push(prose(' Apri la revisione negli Ordini.'));
+  return out;
+}
+
+const EVERY_ADVERB: Record<string, string> = { month: 'ogni mese', quarter: 'ogni trimestre', semester: 'ogni semestre', year: 'ogni anno' };
+const EVERY_MONTHS: Record<string, string> = {
+  month: 'a fine di ogni mese',
+  quarter: 'a fine marzo, giugno, settembre e dicembre',
+  semester: 'a fine giugno e dicembre',
+  year: 'a fine dicembre',
+};
+
+/** «Rivedi ogni trimestre.» — the rule's last clause (sketch «Regola»). */
+export function describeReviewEveryClause(every: string): string {
+  return `Rivedi ${EVERY_ADVERB[every] ?? EVERY_ADVERB.quarter}.`;
+}
+
+/** «Rivedi a fine marzo, giugno, settembre e dicembre. Prossima revisione: 31 marzo 2027.» — under the cadence pill. */
+export function describeReviewCadence(every: string, status: ReviewStatus): Narrative {
+  const [y, m, d] = status.dueDate.split('-');
+  const when = `${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`;
+  const label = status.state === 'due' ? ' Revisione da fare: ' : ' Prossima revisione: ';
+  return [prose(`Rivedi ${EVERY_MONTHS[every] ?? EVERY_MONTHS.quarter}.${label}`), figure(when), prose('.')];
+}
+
+/**
+ * The monthly email's line (§ 5.9): «Revisione di marzo: da fare» when, on the day the email is built, the review of the
+ * period that ends with the email's month is due (no review confirmed for it); `null` otherwise. The email of March,
+ * built on 1 April inside the grace days, says it; the email of February does not.
+ */
+export function describeEmailReviewDue(status: ReviewStatus, emailYear: number, emailMonth: number): string | null {
+  if (status.state !== 'due') return null;
+  const periodEnd = `${emailYear}-${String(emailMonth).padStart(2, '0')}`;
+  return status.period.end.slice(0, 7) === periodEnd ? `Revisione di ${reviewMonthName(status.period)}: da fare` : null;
 }

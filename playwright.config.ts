@@ -64,6 +64,11 @@ export const HOF_STORAGE_STATE = 'e2e/.auth/hof.json';
  * is the viewer's, and putting the base account in Essenziale would take four areas out of every other spec's menu.
  */
 export const ESSENZIALE_STORAGE_STATE = 'e2e/.auth/essenziale.json';
+/**
+ * Session of the rebalance review's fixture account (scripts/seedRevisioneE2E.mts, RC3): a leveraged portfolio with
+ * targets Σ 130 and a carry-forward, which on the base account would move every other Allocazione spec.
+ */
+export const REVISIONE_STORAGE_STATE = 'e2e/.auth/revisione.json';
 
 /** The `desktop:` width, where the sidebar — and the profile the setups wait for — is a fixed column. */
 const SETUP_VIEWPORT = { viewport: { width: 1440, height: 900 } };
@@ -95,6 +100,7 @@ export default defineConfig({
     { name: 'setup-split', testMatch: /auth\.split\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-hof', testMatch: /auth\.hof\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-essenziale', testMatch: /auth\.essenziale\.setup\.ts/, use: SETUP_VIEWPORT },
+    { name: 'setup-revisione', testMatch: /auth\.revisione\.setup\.ts/, use: SETUP_VIEWPORT },
     {
       name: 'desktop',
       // 1440px is the project's `desktop:` breakpoint — the width where the layout switches.
@@ -102,7 +108,14 @@ export default defineConfig({
       dependencies: ['setup'],
       // analisi.* runs in its own projects on the dedicated fixture account; *.tablet.* in the two
       // tablet projects only (since 2026-10-16), or it would run at 1440 as well.
-      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./],
+      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./, /revisione\./],
+    },
+    {
+      // The rebalance review (RC3) on its own fixture account: confirms a review and registers a sale.
+      name: 'revisione',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: REVISIONE_STORAGE_STATE },
+      dependencies: ['setup-revisione'],
+      testMatch: /revisione\.spec\.ts/,
     },
     {
       // The Essenziale view on its own fixture account (doc/essenziale/README.md acceptance 4–6), 1440 and 390.

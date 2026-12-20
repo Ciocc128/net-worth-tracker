@@ -2,7 +2,8 @@
 
 /**
  * PIANO — «cosa faccio con i prossimi soldi?»: the three answers a portfolio's life asks for —
- * Ribilancia (no net flow), Versa (accumulation), Preleva (decumulation) — as ONE tile whose
+ * Revisione (the periodic review of the saved rule, RC3: the orders to give, frozen by «Conferma»; it replaced
+ * Ribilancia), Versa (accumulation), Preleva (decumulation) — as ONE tile whose
  * aside switches between them. They are answers to the same question, so they are one tile
  * and not three; and the switch is the tile's aside, not a page-level tab, because the page's
  * verdict is pinned to the Versa answer at this tile's amount whatever mode is showing — a
@@ -37,6 +38,7 @@ import { Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollap
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
 import { ActionChip } from '@/components/allocation/ActionChip';
 import { PlanRow } from '@/components/allocation/PlanRow';
+import { ReviewPanel, type ReviewPanelProps } from '@/components/allocation/ReviewPanel';
 
 interface PianoTileProps {
   mode: PlanMode;
@@ -55,17 +57,17 @@ interface PianoTileProps {
   /** AL17: with an active accumulation plan, what it does this month and that this Piano ignores it. */
   pacNote?: { reading: Narrative; onOpenAccumulo: () => void } | null;
   /**
-   * RC1 (D-RC3): the tax-loss carry-forward, one line in Ribilancia with the button that opens its dialog. The review of
-   * RC3 takes it over as its own row; until then this is where it is typed.
+   * RC3 (D-RC1): «Revisione» in place of the old Ribilancia — the proposal or the confirmed review, with the
+   * carry-forward as its own row (RC1's provisional line is gone). Without it the first mode draws the old moves.
    */
-  taxLosses?: { reading: string; onOpen: () => void };
+  review?: Omit<ReviewPanelProps, 'actionColors'> | null;
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. The mode toggle, a control, opens the panel's first row. */
   collapse?: TileCollapse;
   asideWhenClosed?: string;
 }
 
 const MODE_OPTIONS: ReadonlyArray<SegmentedPillOption<PlanMode>> = [
-  { value: 'rebalance', label: 'Ribilancia' },
+  { value: 'rebalance', label: 'Revisione' },
   { value: 'contribute', label: 'Versa' },
   { value: 'withdraw', label: 'Preleva' },
 ];
@@ -215,7 +217,7 @@ function FlowBody({
 
 // ─── Tile ─────────────────────────────────────────────────────────────────────
 
-export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, untargetedAction, taxLosses, collapse, asideWhenClosed }: PianoTileProps) {
+export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, untargetedAction, review, collapse, asideWhenClosed }: PianoTileProps) {
   const actionColors = useActionColors();
 
   return (
@@ -226,7 +228,7 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
       collapse={collapse}
       reading={reading}
     >
-      {mode === 'rebalance' && untargetedAction && (
+      {mode === 'rebalance' && !review && untargetedAction && (
         <p className="mt-2 text-[13px] leading-[1.45] text-foreground">
           Dai un target a quelle classi in{' '}
           <Link href={untargetedAction.strategiaHref} className={TILE_FOOTER_ACTION_CLASS}>
@@ -251,7 +253,9 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
       {/* The body follows the view, not the toggle: the two agree by construction, and the
           view's mode is what narrows the union. A Ribilancia with nothing to do draws no body at
           all — the reading already said «Tutto in linea» — so the footer sits right under it. */}
-      {view.mode === 'rebalance' ? (
+      {mode === 'rebalance' && review ? (
+        <ReviewPanel {...review} actionColors={actionColors} />
+      ) : view.mode === 'rebalance' ? (
         view.moves.length > 0 && (
           <div className="mb-3.5">
             <RebalanceBody view={view} actionColors={actionColors} />
@@ -263,15 +267,8 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
         </div>
       )}
 
-      {mode === 'rebalance' && taxLosses && (
-        <p className="mb-3.5 flex flex-wrap items-center justify-between gap-x-3 text-[12px] leading-[1.5] text-muted-foreground">
-          <span>{taxLosses.reading}</span>
-          <button type="button" onClick={taxLosses.onOpen} className={`${TILE_FOOTER_ACTION_CLASS} min-h-11 desktop:min-h-8`}>
-            Modifica
-          </button>
-        </p>
-      )}
-      <p className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">{footer}</p>
+      {/* The review carries its own footer beside «Conferma la revisione». */}
+      {!(mode === 'rebalance' && review) && <p className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.5] text-muted-foreground">{footer}</p>}
     </Tile>
   );
 }

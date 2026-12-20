@@ -12,6 +12,9 @@
  * example on the largest class's target under the pill, and «Ordine minimo» with «Taglia il
  * sovrappeso». It lives in the targets' draft: it is saved with «Salva i target» and undone by
  * «Annulla» (D-AR8), so it has no button of its own.
+ *
+ * RC3 (D-RC14, doc/ribilanciamento-2027/revisione-trimestrale.md § 5.9): a third row «Ogni quanto rivedi» — Mensile ·
+ * Trimestrale · Semestrale · Annuale — with the calendar it implies and the next review's date under the pill.
  */
 
 import { useId } from 'react';
@@ -21,7 +24,17 @@ import { Tile } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { BandToggle } from '@/components/allocation/BandToggle';
 import { describeRebalanceMethod, describeRebalanceRule } from '@/lib/utils/allocazioneNarrative';
-import { DEFAULT_MIN_SALE_EUR, MAX_MIN_SALE_EUR, type RebalanceMethod, type RebalanceRule } from '@/lib/utils/allocationUtils';
+import { DEFAULT_MIN_SALE_EUR, DEFAULT_REVIEW_EVERY, MAX_MIN_SALE_EUR, resolveReviewEvery, type RebalanceMethod, type RebalanceRule, type ReviewEvery } from '@/lib/utils/allocationUtils';
+import { describeReviewCadence } from '@/lib/utils/reviewNarrative';
+import { reviewStatus } from '@/lib/utils/reviewCalendar';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+
+const EVERY_OPTIONS: SegmentedPillOption<ReviewEvery>[] = [
+  { value: 'month', label: 'Mensile' },
+  { value: 'quarter', label: 'Trimestrale' },
+  { value: 'semester', label: 'Semestrale' },
+  { value: 'year', label: 'Annuale' },
+];
 
 const METHOD_OPTIONS: SegmentedPillOption<RebalanceMethod>[] = [
   { value: 'trade', label: 'Riporta al target' },
@@ -37,6 +50,8 @@ interface RegolaTileProps {
   /** The class with the largest target of the draft: the example under the pill applies the rule to it. */
   largestTarget?: { label: string; targetPercentage: number } | null;
   disabled?: boolean;
+  /** The date of the last confirmed review (`null` = none): the next review's date under the cadence pill. */
+  lastReviewDate?: string | null;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -48,14 +63,23 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, disabled = false }: RegolaTileProps) {
+export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, disabled = false, lastReviewDate = null }: RegolaTileProps) {
   const methodHelpId = useId();
+  const everyHelpId = useId();
+  const every = resolveReviewEvery(rule);
+  const cadence = describeReviewCadence(every, reviewStatus(getItalyDateIso(), every, lastReviewDate));
+  // The default cadence is never written (`normalizeRebalanceRule`): choosing it drops the key.
+  const withEvery = (next: RebalanceRule, value: ReviewEvery = every): RebalanceRule => {
+    const { reviewEvery: _drop, ...rest } = next;
+    void _drop;
+    return value === DEFAULT_REVIEW_EVERY ? rest : { ...rest, reviewEvery: value };
+  };
   const minSaleId = useId();
   const { sentence, example } = describeRebalanceMethod(rule, largestTarget);
   // A cleared field holds NaN in the draft: shown empty, saved as the default (`normalizeRebalanceRule`).
   const minSale = rule.minSaleEur === undefined ? DEFAULT_MIN_SALE_EUR : rule.minSaleEur;
   const onMethodChange = (method: RebalanceMethod) =>
-    onChange(method === 'excessOnly' ? { band: rule.band, method, sellTo: 'halfBand', minSaleEur: rule.minSaleEur ?? DEFAULT_MIN_SALE_EUR } : { band: rule.band, method });
+    onChange(withEvery(method === 'excessOnly' ? { band: rule.band, method, sellTo: 'halfBand', minSaleEur: rule.minSaleEur ?? DEFAULT_MIN_SALE_EUR } : { band: rule.band, method }));
   return (
     <Tile eyebrow="Regola di ribilanciamento" reading={describeRebalanceRule(rule, isDefault)}>
       <div className="mt-1 flex w-full flex-col divide-y divide-border">
@@ -114,6 +138,23 @@ export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, di
               </span>
             </div>
           )}
+        </Row>
+        <Row label="Ogni quanto rivedi">
+          <div aria-describedby={everyHelpId}>
+            <SegmentedPill
+              size="sm"
+              semantics="radio"
+              layoutId="strategia-rule-every"
+              options={EVERY_OPTIONS}
+              value={every}
+              onChange={(value) => onChange(withEvery(rule, value))}
+              ariaLabel="Ogni quanto rivedi"
+              disabled={disabled}
+            />
+          </div>
+          <div id={everyHelpId} className="mt-3">
+            <NarrativeText segments={cadence} className="text-[12px] leading-[1.5] text-muted-foreground" figureClassName="text-foreground" />
+          </div>
         </Row>
       </div>
       <div className="sr-only" role="status" aria-live="polite">

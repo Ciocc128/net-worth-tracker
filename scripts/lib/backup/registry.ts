@@ -43,6 +43,7 @@ export const BACKUP_COLLECTIONS: readonly BackupCollection[] = [
   { name: 'dividends', ownership: 'userField', cache: false, note: 'dividendi e cedole' },
   { name: 'costCenters', ownership: 'userField', cache: false, note: 'centri di costo' },
   { name: 'accumulationPlans', ownership: 'userField', cache: false, note: 'piani di accumulo (PAC)' },
+  { name: 'rebalanceReviews', ownership: 'userField', cache: false, note: 'revisioni del ribilanciamento confermate (ordini fissati e registrati)' },
   { name: 'payslips', ownership: 'userField', cache: false, note: 'cedolini (buste paga), visibili solo a chi li ha caricati' },
   { name: 'payslipFiles', ownership: 'userField', cache: false, note: 'i PDF dei cedolini come Bytes (≤ 900.000 byte)' },
   { name: 'assistantThreads', ownership: 'userField', cache: false, subcollections: ['messages'], note: "conversazioni dell'assistente" },

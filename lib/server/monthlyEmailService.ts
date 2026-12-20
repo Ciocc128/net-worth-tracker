@@ -57,9 +57,12 @@ import {
 } from '@/lib/utils/emailNarrative';
 import { printChartHexForAssetClass, PRINT_COLORS } from '@/lib/constants/printTokens';
 import { cachedFormatCurrencyEUR, formatNumberIt, formatPercentageIt } from '@/lib/utils/formatters';
-import { getItalyDate } from '@/lib/utils/dateHelpers';
+import { getItalyDate, getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { AssetAllocationSettings } from '@/types/assets';
-import { ASSET_CLASS_LABELS, resolveRebalanceRule } from '@/lib/utils/allocationUtils';
+import { ASSET_CLASS_LABELS, resolveRebalanceRule, resolveReviewEvery } from '@/lib/utils/allocationUtils';
+import { reviewStatus } from '@/lib/utils/reviewCalendar';
+import { describeEmailReviewDue } from '@/lib/utils/reviewNarrative';
+import { lastConfirmedReviewDate } from '@/lib/utils/savedReview';
 import { getDefaultAssistantPreferences } from '@/lib/server/assistant/webSearchPolicy';
 import { getAssistantMemoryDocument } from '@/lib/server/assistant/store';
 import {
@@ -198,6 +201,11 @@ export interface MonthlyEmailData {
   trades?: EmailInstrumentTrades[];
   /** Rendimenti's TWR on its base, as the hero states it. */
   periodReturn?: EmailPeriodReturn | null;
+  /**
+   * RC3 (D-RC14, § 5.9): «Revisione di marzo: da fare» when the rebalance review of the period that ends with the
+   * email's month is due on the day the email is built; null otherwise (and on a failed read).
+   */
+  reviewDue?: string | null;
 }
 
 // ─── Date helpers ─────────────────────────────────────────────────────────────
@@ -601,6 +609,7 @@ function formatAllocationForPrompt(emailData: MonthlyEmailData): string[] {
     `Origine dei target: ${allocation.fromGoals ? 'derivati dagli obiettivi di investimento' : 'Allocazione › Strategia'}, già riespressi sulla base (target effettivi).`,
     // D-RB12: the saved rule in its own words, never a fixed «5/25».
     `Regola di ribilanciamento dell'utente: ${narrativeToText(describeRebalanceRule(allocation.rule))} Ogni classe è «in banda», «sopra la banda» o «sotto la banda»; il bordo è in banda.`,
+    ...(emailData.reviewDue ? [`Revisione periodica del ribilanciamento: ${emailData.reviewDue} (nessuna revisione confermata per il periodo; si fa in Allocazione › Ordini › Revisione).`] : []),
   ];
   if (allocation.hasLeveragedExposure) {
     lines.push(`Leva: ${formatLeverage(allocation.leverageRatio)}; le percentuali sono esposizioni nozionali sul capitale investito e possono sommare più di 100.`);
@@ -1546,7 +1555,7 @@ export async function buildPeriodEmailData(
   };
 }
 
-type EmailPortfolioSection = Pick<MonthlyEmailData, 'periodSales' | 'drivers' | 'classMoves' | 'allocation' | 'trades' | 'periodReturn'>;
+type EmailPortfolioSection = Pick<MonthlyEmailData, 'periodSales' | 'drivers' | 'classMoves' | 'allocation' | 'trades' | 'periodReturn' | 'reviewDue'>;
 
 /**
  * The portfolio half of the email, measured with the pages' own functions (F1b,
@@ -1637,6 +1646,17 @@ async function buildEmailPortfolio(input: {
   }
 
   // Rendimenti's TWR on its own base, over the email's window (the PDF's precedent, #324).
+  // The rebalance review's cadence (RC3): due for the period ending with this email's month, with no review confirmed.
+  let reviewDue: string | null = null;
+  try {
+    const reviewsSnap = await adminDb.collection('rebalanceReviews').where('userId', '==', userId).get();
+    const dates = reviewsSnap.docs.map((doc) => doc.data().date).filter((date): date is string => typeof date === 'string');
+    const status = reviewStatus(getItalyDateIso(), resolveReviewEvery(resolveRebalanceRule(settings)), lastConfirmedReviewDate(dates.map((date) => ({ date }))));
+    reviewDue = describeEmailReviewDue(status, year, month);
+  } catch (error) {
+    console.error(`[emailPortfolio] Rebalance reviews read failed for user ${userId}:`, error);
+  }
+
   let periodReturn: EmailPeriodReturn | null = null;
   try {
     const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades: transactions });
@@ -1675,6 +1695,7 @@ async function buildEmailPortfolio(input: {
     allocation,
     trades,
     periodReturn,
+    reviewDue,
   };
 }
 
@@ -2152,7 +2173,7 @@ export function generateEmailHtml(data: MonthlyEmailData, comparisonData?: Perio
       emailTile({
         eyebrow: 'Allocazione',
         scope: `${formatEur(allocation.marketValue)} allocati`,
-        reading: describeClasses(allocation.bandRows) ?? undefined,
+        reading: data.reviewDue ? [...(describeClasses(allocation.bandRows) ?? []), { text: `${describeClasses(allocation.bandRows) ? ' ' : ''}${data.reviewDue}.` }] : (describeClasses(allocation.bandRows) ?? undefined),
         body: emailRankedRows(allocationRows(allocation)),
         footer,
       }),

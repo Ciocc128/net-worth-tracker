@@ -110,7 +110,7 @@ describe('R4: userId can never be removed or changed on update', () => {
     await assertFails(updateDoc(doc(db(A), 'expenses', 'exp-a'), { userId: deleteField() }))
     await assertSucceeds(getDoc(doc(db(A), 'expenses', 'exp-a')))
   })
-  it.each(['assets', 'expenseCategories', 'pensionContributions', 'accumulationPlans', 'costCenters', 'expenses'])(
+  it.each(['assets', 'expenseCategories', 'pensionContributions', 'accumulationPlans', 'rebalanceReviews', 'costCenters', 'expenses'])(
     '%s: partial updates pass, handing the document away or dropping userId does not',
     async (col) => {
       await env.withSecurityRulesDisabled(async (ctx) => {
