@@ -35,6 +35,7 @@ const DECLARED: Record<string, Declaration> = {
   'scripts/seedAnalisiE2E.mts': { kind: 'calls' },
   'scripts/seedCensusE2E.mts': { kind: 'calls' },
   'scripts/seedCostCentersE2E.mts': { kind: 'calls' },
+  'scripts/seedPianoE2E.mts': { kind: 'calls' },
   'scripts/seedSplitE2E.mts': { kind: 'calls' },
   'scripts/seedHallOfFameE2E.mts': { kind: 'calls' },
   'scripts/mirrorProdAccount.mts': { kind: 'calls' },
