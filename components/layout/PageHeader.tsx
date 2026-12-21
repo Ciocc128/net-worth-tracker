@@ -47,7 +47,7 @@ function useFadingSentence(sentence: string | null): { text: string | null; leav
     const fade = sentence === null && state.text !== null && !reduced;
     setState({ sentence, text: fade ? state.text : sentence, leaving: fade });
   }
-  // The fade's own timer, in its own effect (AGENTS.md § Motion, auto-dismiss).
+  // The fade's own timer, in its own effect (doc/guide/convenzioni.md § Motion, auto-dismiss).
   const { leaving } = state;
   useEffect(() => {
     if (!leaving) return;

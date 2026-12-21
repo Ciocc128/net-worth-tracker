@@ -1,6 +1,6 @@
 # Accesso e Registrazione
 
-> **Quando aprire questa guida** — chi tocca `app/login/page.tsx`, `app/register/page.tsx`, `components/auth/*`, `lib/utils/authNarrative.ts`, `lib/server/registrationPolicy.ts`, `contexts/AuthContext.tsx`. In `AGENTS.md` resta lo stub con l'essenziale; qui c'è la regola completa. File: § *Files*, sotto.
+> **Quando aprire questa guida** — chi tocca `app/login/page.tsx`, `app/register/page.tsx`, `components/auth/*`, `lib/utils/authNarrative.ts`, `lib/server/registrationPolicy.ts`, `contexts/AuthContext.tsx`. In `doc/guide/convenzioni.md` resta lo stub con l'essenziale; qui c'è la regola completa. File: § *Files*, sotto.
 
 ## Files
 

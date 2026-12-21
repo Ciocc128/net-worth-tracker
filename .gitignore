@@ -78,7 +78,7 @@ skills-lock.json
 
 # Esposizione — Allocazione: i factsheet degli emittenti (materiale protetto da copyright,
 # scaricato a mano dove lo script non puo') e il JSON di lavoro di ogni `exposure:refresh`.
-# Mai su git — vedi AGENTS.md -> Allocazione - Esposizione.
+# Mai su git — vedi doc/guide/convenzioni.md -> Allocazione - Esposizione.
 /data/factsheets/
 /data/exposure/
 

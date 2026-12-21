@@ -55,13 +55,13 @@ interface SegmentedPillProps<T extends string> {
   /**
    * `md` (default) is the page axis, next to the verdict. `sm` is the pill inside a tile or a dialog
    * (DESIGN → The Selector-By-Role Rule, D-SE1/D-AR3): 11px label; with a mouse the segment PAINTS 28px
-   * and a pseudo-element extends the target to 32px (the dense-list floor of AGENTS.md → Accessibility,
+   * and a pseudo-element extends the target to 32px (the dense-list floor of doc/guide/convenzioni.md → Accessibility,
    * 28px is never a target); on touch it is 44px. Colours, spring and keyboard are `md`'s.
    */
   size?: 'md' | 'sm';
 }
 
-/** Hover + fine pointer: the one media query that tells a mouse from a finger at any width (AGENTS → Accessibility). */
+/** Hover + fine pointer: the one media query that tells a mouse from a finger at any width (doc/guide/convenzioni.md → Accessibility). */
 const SM_OPTION_CLASS =
   'h-11 px-3 py-0 text-[11px] [@media(hover:hover)_and_(pointer:fine)]:h-7 [@media(hover:hover)_and_(pointer:fine)]:px-2.5 [@media(hover:hover)_and_(pointer:fine)]:before:absolute [@media(hover:hover)_and_(pointer:fine)]:before:inset-x-0 [@media(hover:hover)_and_(pointer:fine)]:before:-inset-y-0.5 [@media(hover:hover)_and_(pointer:fine)]:before:content-[\'\']';
 

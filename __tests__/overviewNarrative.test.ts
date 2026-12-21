@@ -42,7 +42,7 @@ import { splitVerdict } from '@/lib/utils/narrative';
 import type { DashboardOverviewExpenseStats } from '@/types/dashboardOverview';
 
 // Intl 'it-IT' separates the amount from "€" with a no-break space and leaves four-digit
-// amounts ungrouped (CLDR minimumGroupingDigits = 2, see AGENTS.md → Italian Localization):
+// amounts ungrouped (CLDR minimumGroupingDigits = 2, see doc/guide/convenzioni.md → Italian Localization):
 // expectations below are written the way the screen really prints them, with the nbsp
 // flattened to a plain space for readability.
 const plain = (narrative: Narrative) => narrativeToText(narrative).replace(/ /g, ' ');

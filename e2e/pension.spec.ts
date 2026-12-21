@@ -208,7 +208,7 @@ test('keeps the primary action in the page header, above the verdict, and never 
   const verdictBox = (await page.getByRole('region', { name: 'Verdetto sul fondo pensione' }).boundingBox())!;
   expect(actionBox.y).toBeLessThan(verdictBox.y);
 
-  // `main` is the horizontal scroll container of the shell, not the document (AGENTS.md).
+  // `main` is the horizontal scroll container of the shell, not the document (doc/guide/convenzioni.md).
   const { scrollWidth, clientWidth } = await page.evaluate(() => {
     const main = document.querySelector('main')!;
     return { scrollWidth: main.scrollWidth, clientWidth: main.clientWidth };

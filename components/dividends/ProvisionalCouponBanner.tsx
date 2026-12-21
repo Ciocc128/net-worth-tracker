@@ -7,7 +7,7 @@
  * is painted with the warning TOKENS (`--warning`, `--warning-border`, `--warning-foreground`)
  * rather than literal `amber-*` classes: those stayed the same hue on every theme while the
  * rest of the surface moved, and `--warning` is near-white in light mode, which is exactly why
- * the text has to be `--warning-foreground` (AGENTS.md → Layout and Color Tokens).
+ * the text has to be `--warning-foreground` (doc/guide/convenzioni.md → Layout and Color Tokens).
  *
  * The caller gates rendering on a non-empty list of FUTURE provisional coupons.
  */

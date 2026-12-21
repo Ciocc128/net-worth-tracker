@@ -14,7 +14,7 @@ import type { TileCollapse } from '@/components/ui/tile';
 
 export function useStaleOpenCollapse(collapse: TileCollapse | undefined, stale: boolean): TileCollapse | undefined {
   const [dismissed, setDismissed] = useState(false);
-  // Pattern (3) of AGENTS.md § Motion: settled during render. A spell that ended forgets the dismissal.
+  // Pattern (3) of doc/guide/convenzioni.md § Motion: settled during render. A spell that ended forgets the dismissal.
   if (!stale && dismissed) setDismissed(false);
 
   const forced = stale && !dismissed;

@@ -37,7 +37,7 @@ Base: `Ciocc128/net-worth-tracker:main` a `751aa5c` (dopo #136–#141: la pillol
 | Barra «Salva» di Impostazioni | `app/dashboard/settings/page.tsx` | `animate-in fade-in slide-in-from-bottom-2` |
 | Cascata della Panoramica | `app/dashboard/page.tsx` | una volta per sessione |
 
-Regole che valgono per tutto il dossier: AGENTS.md § Motion (un solo `MotionConfig reducedMotion="user"`, niente
+Regole che valgono per tutto il dossier: doc/guide/convenzioni.md § Motion (un solo `MotionConfig reducedMotion="user"`, niente
 `layout` su wrapper di pagina, `layout`/`layoutId` solo dove l'elemento è visibile, `useCountUp` prima di ogni return
 anticipato e con `landFirstValue` se `fromPrevious`), DESIGN.md → The Page Scene (nessun elemento condiviso oltre ai tre
 nominati), The Closed-Row Rule, The Period-Transforms Rule (il frame della glide non è una misura: hover, `aria-label` e
@@ -182,7 +182,7 @@ Durate e curve vengono tutte da § 6. In ogni proposta «riduci movimento» = st
 - **Come.** Alla conferma la riga entra in stato «in uscita» e si chiude (`grid-rows 1fr→0fr` + opacità, 220 ms
   ease-out-quart) mentre la scrittura parte; se la scrittura fallisce la riga si riapre e l'errore resta quello di oggi.
   Una riga appena creata (l'id torna dalla mutazione) si apre (220 ms) e resta evidenziata `bg-muted` per 1200 ms, poi
-  sfuma; il timer vive nel suo `useEffect` (AGENTS.md § Motion, auto-dismiss). Si anima solo la riga toccata, mai la
+  sfuma; il timer vive nel suo `useEffect` (doc/guide/convenzioni.md § Motion, auto-dismiss). Si anima solo la riga toccata, mai la
   lista, e nessun `layout` su liste lunghe.
 
 ### 5.10 H — Passi del piano di accumulo (P3, AN3)
@@ -235,7 +235,7 @@ Durate e curve vengono tutte da § 6. In ogni proposta «riduci movimento» = st
 | **AN3** | F, G, H, I | Sonnet 5.5 | Vitest degli stati «in uscita» e «salvato»; Playwright delle liste toccate e del modale PAC sul Mac |
 
 Una fase alla volta, ciascuna nel suo thread e nella sua PR in bozza. Ogni fase aggiorna la guida delle pagine che
-tocca (`doc/guide/<tema>.md`), `doc/guide/shell.md` § Motion se cambia le schede, e AGENTS.md § Motion se nasce una
+tocca (`doc/guide/<tema>.md`), `doc/guide/shell.md` § Motion se cambia le schede, e doc/guide/convenzioni.md § Motion se nasce una
 regola trasversale.
 
 ## 8. Decisioni
@@ -266,7 +266,7 @@ Proposte tecniche del dossier, da confermare con la PR:
   Motivo: si sommerebbe alla scena di pagina o al fade di `template.tsx` (t², il motivo per cui il template si ritira
   durante la scena).
 - **D-AN9 — Una tecnica per forma: CSS dove basta, Framer solo per uscite e riordini.** Scartato: Framer ovunque.
-  Motivo: costo di render e misure (AGENTS.md § Motion, census di `nav`).
+  Motivo: costo di render e misure (doc/guide/convenzioni.md § Motion, census di `nav`).
 - **D-AN10 — Riordino e conteggio delle righe solo fino a 10 righe, con un solo `requestAnimationFrame` per tile.**
   Scartato: un `useCountUp` per riga. Motivo: ogni conteggio ridisegna a ogni frame.
 - **D-AN11 — `useChartMotion` come hook con lo spread, non wrapper nella porta di Recharts.** Scartato: wrapper

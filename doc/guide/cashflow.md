@@ -5,7 +5,7 @@
 > ricorrenze, import, raggruppamento, drill-down, Sankey. Aprila quando tocchi
 > `lib/utils/{expenseGrouping,expenseTypeTransition,recurrenceDates,expenseImport,cashflowSankey}.ts`,
 > `lib/services/expenseImportService.ts`, `handleEntitySelect` in `AnalisiTab.tsx` o i loro
-> consumatori. In `AGENTS.md` resta lo stub con l'essenziale; qui c'è la regola completa.
+> consumatori. In `doc/guide/convenzioni.md` resta lo stub con l'essenziale; qui c'è la regola completa.
 > Moduli e file: § *Files*, sotto.
 
 ## Files
@@ -75,7 +75,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **A window has no rollback flag: its rollback is the revert** (owner, 2026-10-01). Nothing written changes shape —
   the collection, the rows and every writer are as before — and every reader filters in memory the list it is handed,
   so the whole-collection list is one `git revert` away and no emergency switch has to be kept alive and tested. A
-  flag is for a change that alters what sits on DISK across a release (the persisted cache, AGENTS.md § Caching),
+  flag is for a change that alters what sits on DISK across a release (the persisted cache, doc/guide/convenzioni.md § Caching),
   never for a refactor of the readers.
 
 ## Monthly totals: the closed months as one document a year (`lib/utils/expenseTotals.ts`, doc/totali-mensili/README.md)

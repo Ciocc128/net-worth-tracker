@@ -19,7 +19,7 @@
  *
  * Only the TWR (and the month effect chip) wears a sign token: a contribution and a saving are
  * flows, never gains. Percentages go through chartService's it-IT formatter, currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR, formatSignedEuro, printedSign } from '@/lib/utils/formatters';
@@ -42,7 +42,7 @@ const TYPOGRAPHIC_MINUS = '−';
 
 /**
  * «+7,96%» / «−2,40%», coloured by sign — and «0,00%», unsigned and uncoloured, when the value
- * PRINTS as zero (`printedSign`, AGENTS.md § Layout and Color Tokens; since 2026-10-16): the
+ * PRINTS as zero (`printedSign`, doc/guide/convenzioni.md § Layout and Color Tokens; since 2026-10-16): the
  * strip cell «Mercato da …» prints the same TWR through `formatStripFigure`, which decides on the
  * text, and the two read «+0,00%» against «0,00%» until then.
  */

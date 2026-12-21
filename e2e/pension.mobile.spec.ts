@@ -90,7 +90,7 @@ test('never lets the page scroll sideways, measured on the elements, rows open',
   await page.getByRole('button', { name: 'Apri tutte' }).click();
   await page.waitForTimeout(600);
   // `main` is the horizontal scroll container of the shell; and a width total alone hides the
-  // culprit, so every offender is named (AGENTS.md → Tailwind Breakpoints and Responsive Layout).
+  // culprit, so every offender is named (doc/guide/convenzioni.md → Tailwind Breakpoints and Responsive Layout).
   const result = await page.evaluate(() => {
     const main = document.querySelector('main')!;
     const limit = main.getBoundingClientRect().left + main.clientWidth;

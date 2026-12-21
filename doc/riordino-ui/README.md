@@ -147,7 +147,7 @@ testo della review, qui sono i titoli:
   dello stesso tema stanno vicini. Si applica con `desktop:col-start-*`/`row-start-*`, mai con `order` (The First-Screen Rule:
   il DOM è l'ordine di lettura a ogni larghezza).
 
-Un'unica riga in AGENTS.md § 3 (stub) e una in CLAUDE.md. Nessun test.
+Un'unica riga in doc/guide/convenzioni.md § 3 (stub) e una in CLAUDE.md. Nessun test.
 
 ### 5.2 R1 · Le parole (task RU1)
 

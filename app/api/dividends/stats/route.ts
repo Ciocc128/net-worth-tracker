@@ -138,7 +138,7 @@ export async function GET(request: NextRequest) {
     const [assetsSnapshot, snapshots, allTrades] = await measureInputsRead;
     timing.mark('db');
 
-    // «Now» once, for every figure of the answer (AGENTS.md § Dynamic Imports: a function that
+    // «Now» once, for every figure of the answer (doc/guide/convenzioni.md § Dynamic Imports: a function that
     // reads the clock itself is untestable). `today` is the end of the server's day: a payment
     // dated today is received.
     const now = new Date();

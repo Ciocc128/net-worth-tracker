@@ -260,7 +260,7 @@ the owner with them; none was objected to.
 - **CA6** On the Mac, emulators up: the review's `api-probe.mjs` and `p4c.mjs` give the safe outcome for P4a, P4b,
   P4c and P5; with the new rules their own `setDoc(dividends)` is refused (`permission-denied`), which is RS6 proven.
 - **CA7** `doc/guide/server.md` carries RS7; `doc/guide/cashflow-dividendi.md` says the sync reads the dividends on
-  the server; CLAUDE.md and AGENTS.md updated per WORKFLOW.
+  the server; CLAUDE.md and doc/guide/convenzioni.md updated per WORKFLOW.
 
 ## 9. Punti aperti
 

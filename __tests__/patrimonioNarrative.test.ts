@@ -38,7 +38,7 @@ import {
 import { narrativeToText, splitVerdict, type Narrative } from '@/lib/utils/narrative';
 import type { MortgageSummary } from '@/lib/utils/mortgageSummary';
 
-// Intl 'it-IT' puts a no-break space before "€" (see AGENTS.md → Italian Localization); the
+// Intl 'it-IT' puts a no-break space before "€" (see doc/guide/convenzioni.md → Italian Localization); the
 // expectations below are written the way the screen prints them, with the nbsp flattened.
 const plain = (narrative: Narrative) => narrativeToText(narrative).replace(/ /g, ' ');
 

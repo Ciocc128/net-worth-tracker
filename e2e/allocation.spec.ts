@@ -147,7 +147,7 @@ test('la pagina non scorre di lato, misurato sugli elementi e non sul contenitor
 
   const overflow = await page.evaluate(() => {
     // `main` è lo scroller orizzontale (la shell clippa a `SidebarInset`), quindi il documento
-    // misura sempre 0: AGENTS.md → Tailwind Breakpoints.
+    // misura sempre 0: doc/guide/convenzioni.md → Tailwind Breakpoints.
     const main = document.querySelector('main')!;
     const right = main.getBoundingClientRect().left + main.clientWidth;
     const offenders: string[] = [];

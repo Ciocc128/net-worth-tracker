@@ -95,7 +95,7 @@ export function isFlussoLiftedBlock(block: string): block is FlussoLiftedBlock {
  * The Sankey (`@nivo/sankey`, d3-sankey and react-spring) is its own chunk, requested only where
  * the tile draws it — from 640px: a phone, which gets the share bar and rows, never downloads it
  * (2026-09-30; pinned by `e2e/bundle.lazy{,.mobile}.spec.ts`). Declared at MODULE level,
- * never in a render (AGENTS.md § Dynamic Imports). The wait fills the box the plot is given: the
+ * never in a render (doc/guide/convenzioni.md § Dynamic Imports). The wait fills the box the plot is given: the
  * caller wraps it in a container of the view's own height (`resolveSankeyHeight`), so the chart
  * lands in place and nothing under the tile moves.
  *
@@ -180,7 +180,7 @@ export function FlussoTile({ expenses, isMobile, reading, flow, spendingRoles, s
   const [showSubcategories, setShowSubcategories] = useState(false);
   const [preferredMode, setPreferredMode] = useState<FlowMode>('roles');
   // A drill is a place INSIDE the Sankey, and the Sankey exists only in a cell of 608px or more. Stored
-  // WITH the drawing it was opened in (AGENTS.md → «State belonging to a subject must be stored WITH its
+  // WITH the drawing it was opened in (doc/guide/convenzioni.md → «State belonging to a subject must be stored WITH its
   // subject»), it resolves to none as soon as the cell narrows below 608px — no effect resets it,
   // and the phone never builds a view for it; widened again, the reader is back where they were.
   const [storedDrill, setStoredDrill] = useState<{ isMobile: boolean; drill: DrillState } | null>(null);

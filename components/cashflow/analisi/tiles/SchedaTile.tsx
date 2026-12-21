@@ -45,7 +45,7 @@ interface SchedaTileProps {
   className?: string;
 }
 
-/** 44px below `desktop:`, the 32px dense floor at 1440 — `h-7` (28px) is never a target (AGENTS.md → Accessibility). */
+/** 44px below `desktop:`, the 32px dense floor at 1440 — `h-7` (28px) is never a target (doc/guide/convenzioni.md → Accessibility). */
 const ACTION_CLASS =
   'inline-flex h-11 items-center justify-center gap-1 rounded-md border border-border px-3 text-[12px] text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring desktop:h-8 desktop:border-0 desktop:px-2';
 

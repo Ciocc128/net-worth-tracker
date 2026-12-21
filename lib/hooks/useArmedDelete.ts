@@ -24,7 +24,7 @@ export function hasArmedConfirm(): boolean {
 }
 
 /**
- * Two-click delete without a timer (AGENTS.md → Accessibility): the first click arms, the
+ * Two-click delete without a timer (doc/guide/convenzioni.md → Accessibility): the first click arms, the
  * second deletes; a pointerdown anywhere else, Escape or blur disarms. Disarm happens before
  * delegating, because on success the row unmounts and nothing else would reset it. The
  * button's ref is an argument, never part of the returned object — a ref inside the return

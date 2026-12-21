@@ -4,7 +4,7 @@
 > `lib/server/assistant/*`, `lib/services/assistantMonthContextService.ts`,
 > `lib/utils/{assistantNarrative,assistantPeriodOptions,expenseBreakdown,goalProposal}.ts`,
 > `lib/hooks/useAssistantStreaming.ts`, `app/api/ai/assistant/*`, `app/api/goals/route.ts`. In
-> `AGENTS.md` resta lo stub con l'essenziale; qui c'è la regola completa. Moduli e file: § *Files*, sotto.
+> `doc/guide/convenzioni.md` resta lo stub con l'essenziale; qui c'è la regola completa. Moduli e file: § *Files*, sotto.
 > Nessuna spec E2E permanente: entrambi i blocchi dichiarano «no Playwright spec» (le prove
 > usa-e-getta sono state cancellate — vedi *Per-page blind spots*).
 
@@ -175,7 +175,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   be confirmed); a follow-up submits directly.
 - **Layout**: `PageContainer` (1920, its only width); verdict + `AssistantPeriodSelector` in `flex desktop:flex-row desktop:justify-between`;
   the grid is `desktop:grid-cols-[2fr_1fr] desktop:items-start`, the companion `desktop:sticky desktop:top-5 desktop:self-start`
-  (sticky needs self-start, AGENTS.md § Tailwind Breakpoints) and it renders AFTER the composer on a phone; the composer stays
+  (sticky needs self-start, doc/guide/convenzioni.md § Tailwind Breakpoints) and it renders AFTER the composer on a phone; the composer stays
   `sticky bottom-0 max-desktop:portrait:bottom-20` inside the left column. The pill's strip bleeds `max-desktop:-mx-4
   max-desktop:px-4` (the page padding) and its tabs are 44px there. `TileGridSkeleton` with `cells={[]}` is the verdict's
   placeholder while a bundle loads.

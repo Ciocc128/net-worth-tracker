@@ -159,7 +159,7 @@ export function PensionContributionDialog({ open, onClose, defaultAssetId, onRec
   const watchDate = useWatch({ control, name: 'date' });
   const watchTaxYear = useWatch({ control, name: 'taxYear' });
 
-  // Dialog reset pattern (AGENTS.md): `open` in deps, guard on !open, enumerate every field.
+  // Dialog reset pattern (doc/guide/convenzioni.md): `open` in deps, guard on !open, enumerate every field.
   // The funds, today and the fiscal year are read at the opening, never triggers of their own.
   const resetForOpening = useEffectEvent((assetIdFromCaller: string | undefined) => {
     reset({

@@ -24,7 +24,7 @@
  *   npm run perf:bench -- --runs=3 --email=mirror@example.com
  *   --routes=assets,history      names of perf/routes.json, with or without /dashboard/ (or the page name)
  *   --warm-only | --cold-only    one scenario
- *   --mobile                     390×844 and a 4× CPU throttle (AGENTS.md § Motion: the phone's budget)
+ *   --mobile                     390×844 and a 4× CPU throttle (doc/guide/convenzioni.md § Motion: the phone's budget)
  *   --cpu=N                      CPU throttle rate via CDP (default 1, or 4 with --mobile)
  *   --revisit                    cold = the SECOND load of the route after a first visit (the persisted cache)
  * Writes perf/last-run.json (gitignored) with every run and the medians.

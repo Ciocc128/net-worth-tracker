@@ -14,7 +14,7 @@
  *
  * Nothing here touches Firebase or the DOM: it is a pure function of state, tested clause by
  * clause. It imports from `formatters`, never from `chartService`, so a server-rendered
- * surface could read it (AGENTS.md → Italian Localization).
+ * surface could read it (doc/guide/convenzioni.md → Italian Localization).
  */
 
 import { format } from 'date-fns';
@@ -143,7 +143,7 @@ export function describeWriteError(error: unknown): string {
  * The label of an armed destructive action.
  *
  * The first press arms, the second acts — no timer, because a countdown is a WCAG 2.2.1
- * time limit (AGENTS.md → Accessibility). The armed label repeats WHAT is about to be lost
+ * time limit (doc/guide/convenzioni.md → Accessibility). The armed label repeats WHAT is about to be lost
  * rather than saying «Confermi?», so a reader who armed it by accident reads the
  * consequence instead of a question about a consequence they can no longer see.
  */
@@ -204,7 +204,7 @@ export interface CashAccountFacts {
  * The reading of the cash-account detail modal. Idle it explains how the balance moves; armed it
  * names the consequence of the second press — the balance goes, the linked movements stay in the
  * cashflow without an account, nothing comes back — because the button is a compact «Premi di
- * nuovo» and the ROW carries the sentence (AGENTS.md → Accessibility, the Versamenti precedent).
+ * nuovo» and the ROW carries the sentence (doc/guide/convenzioni.md → Accessibility, the Versamenti precedent).
  */
 export function describeCashAccountReading(facts: CashAccountFacts): ModalReading {
   if (facts.isDemo) {
@@ -402,7 +402,7 @@ export interface ExpenseDeleteFacts {
 
 /**
  * What the second press of an armed row delete does to the ACCOUNTS — the sentence the row prints
- * beside a compact «Conferma» (AGENTS.md → Accessibility: the button stays short, the row carries
+ * beside a compact «Conferma» (doc/guide/convenzioni.md → Accessibility: the button stays short, the row carries
  * the consequence). Until 2026-09-14 the table's dialog asked «Sei sicuro di voler eliminare
  * questa voce?» and said nothing about the balance it was about to move back.
  */
@@ -532,7 +532,7 @@ export interface MovementDetailFacts {
  * swaps to `describeExpenseDeleteConsequence` in the negative tone, the same sentence the armed
  * row of the Movimenti table prints. Letting go says so in words: the reading is the modal's one
  * live region, and a region that silently returns to its idle text announces the date again,
- * not that nothing was deleted (AGENTS.md → Accessibility).
+ * not that nothing was deleted (doc/guide/convenzioni.md → Accessibility).
  */
 export function describeMovementDetailReading(facts: MovementDetailFacts): ModalReading {
   if (facts.phase === 'armed') return negative(describeExpenseDeleteConsequence(facts.deletion));
@@ -863,7 +863,7 @@ export interface DividendDeleteFacts {
 
 /**
  * What the second press of a dividend row's delete does — printed IN the row while the button
- * says «Conferma» (AGENTS.md → Accessibility). The DELETE route removes the linked cashflow
+ * says «Conferma» (doc/guide/convenzioni.md → Accessibility). The DELETE route removes the linked cashflow
  * expense too, so the sentence says it when there is one.
  */
 export function describeDividendDeleteConsequence(facts: DividendDeleteFacts): string {

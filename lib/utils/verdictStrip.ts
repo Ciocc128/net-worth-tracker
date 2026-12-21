@@ -2,7 +2,7 @@
  * The strip under a phone's verdict: at most four figures, each READ from a tile's `*Summary`
  * (never recomputed), each opening the row that explains it (The First-Screen Rule, written into
  * DESIGN.md on 2026-10-17; the contract is this module's exports since 2026-10-10: The
- * Lifted-Figure Rule, the printed zero of AGENTS.md § Layout and Color Tokens, the wide cell of
+ * Lifted-Figure Rule, the printed zero of doc/guide/convenzioni.md § Layout and Color Tokens, the wide cell of
  * DESIGN.md → Page Verdict).
  *
  * A page's `select<Page>Strip(summary)` builds the figures; `VerdictStrip` renders them;
@@ -55,7 +55,7 @@ const MINUS = '−';
 
 /**
  * True when a formatted figure prints as a zero: the sign is decided on the TEXT (The Comma
- * Rule), so «−0,004» is a zero too. Since 2026-10-10 (AGENTS.md § Layout and Color Tokens): a printed zero takes
+ * Rule), so «−0,004» is a zero too. Since 2026-10-10 (doc/guide/convenzioni.md § Layout and Color Tokens): a printed zero takes
  * no sign anywhere — the strip here, the Panoramica's `signedCurrency`/`signedPercent` and the
  * shared `salesNarrative` since 2026-10-11, the tiles whose figure a cell repeats since
  * 2026-10-12 (`withTypographicMinus`, the same rule, in `lib/utils/formatters.ts`), Patrimonio's

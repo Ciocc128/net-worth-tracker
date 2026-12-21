@@ -69,7 +69,7 @@ async function openDelete(page: Page, id: string, name: string) {
 
 async function expectThumbTarget(target: Locator) {
   await expect(target).toBeVisible({ timeout: 30_000 });
-  // Rounded: a sub-pixel 43,99 is the same target to a thumb (CLAUDE.md → Known Issues, settings.mobile).
+  // Rounded: a sub-pixel 43,99 is the same target to a thumb (doc/indice.md → Known Issues, settings.mobile).
   const box = await target.boundingBox();
   expect(Math.round(box?.height ?? 0)).toBeGreaterThanOrEqual(44);
 }

@@ -186,7 +186,7 @@ export default function CashflowPage() {
   const loadFailed = expensesError || categoriesError;
   const isDemo = useDemoMode();
   // After Tracciamento's figures, never during them: a preload is a download competing with the
-  // first read (the «idle» browser waiting on Firestore — AGENTS.md § Dynamic Imports).
+  // first read (the «idle» browser waiting on Firestore — doc/guide/convenzioni.md § Dynamic Imports).
   const tabsPreloadReady = !loading && !loadFailed;
   usePreloadWhenIdle(ALWAYS_SHOWN_LAZY_TABS, tabsPreloadReady);
   usePreloadWhenIdle(SPLIT_LAZY_TAB, tabsPreloadReady && expenseSplitEnabled === true);

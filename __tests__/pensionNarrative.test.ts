@@ -469,7 +469,7 @@ describe('buildPensionVerdict — title only with one measured contributor (the 
 
 // ─── A printed zero, and the closed rows' words (2026-10-16, in the retirement of the composition) ──
 // Seen red: `signedPct` deciding the sign on the VALUE («+0,00%» green beside a strip cell that
-// prints «0,00%» unsigned — the printed-zero rule of AGENTS.md § Layout and Color Tokens, the class
+// prints «0,00%» unsigned — the printed-zero rule of doc/guide/convenzioni.md § Layout and Color Tokens, the class
 // fixed across pages on 2026-10-11, 10-12 and 10-14).
 
 describe('buildPensionVerdict — a market return that rounds to zero', () => {

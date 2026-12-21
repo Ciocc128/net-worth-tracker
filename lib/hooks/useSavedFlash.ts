@@ -7,7 +7,7 @@ export const SAVED_FLASH_MS = 1200;
 
 /**
  * «Salva» confirms on the button (AN3 I): `flash()` after a write succeeded, `saved` true for 1200 ms. The
- * timer lives in its own effect (AGENTS.md → Motion, auto-dismiss), so a second save restarts it and an
+ * timer lives in its own effect (doc/guide/convenzioni.md → Motion, auto-dismiss), so a second save restarts it and an
  * unmount clears it. The toast stays the screen-reader announcement; the button is not a live region.
  */
 export function useSavedFlash() {

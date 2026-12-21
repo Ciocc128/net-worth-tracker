@@ -42,7 +42,7 @@ const MODE_OPTIONS = [
   { value: 'history' as const, label: 'Storico' },
 ];
 
-/** The axis picks a VALUE the whole page reads: a radiogroup, never a tablist with no panel (AGENTS.md → Accessibility). 44px on touch, the dense floor at 1440. */
+/** The axis picks a VALUE the whole page reads: a radiogroup, never a tablist with no panel (doc/guide/convenzioni.md → Accessibility). 44px on touch, the dense floor at 1440. */
 const PILL_OPTION_CLASS = 'min-h-11 desktop:min-h-0';
 /** The month and year pickers and «Ripristina»: 44px below `desktop:`, the 36px control at 1440. */
 const CONTROL_CLASS = 'h-11 desktop:h-9';

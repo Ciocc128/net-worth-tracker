@@ -316,7 +316,7 @@ export function AccumulationPlanDialog({
   // The plan is written but the model's write failed: the editor stays open on the error row, nothing else to submit.
   const [modelWriteFailed, setModelWriteFailed] = useState(false);
 
-  // Reset on every (open, plan) change, settled during render — AGENTS.md § Dialog Form Reset.
+  // Reset on every (open, plan) change, settled during render — doc/guide/convenzioni.md § Dialog Form Reset.
   const [openSubject, setOpenSubject] = useState<{ open: boolean; plan: AccumulationPlan | null } | null>(null);
   if (!openSubject || openSubject.open !== open || openSubject.plan !== plan) {
     setOpenSubject({ open, plan });

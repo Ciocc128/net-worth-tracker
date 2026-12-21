@@ -26,7 +26,7 @@ import { lazyComponent } from '@/components/ui/lazy-component';
 
 /**
  * The unit-price sparkline, its code a chunk of its own: it is the only path from Patrimonio to
- * recharts, and it is drawn only inside a row someone opened (AGENTS.md § Dynamic Imports — a chart
+ * recharts, and it is drawn only inside a row someone opened (doc/guide/convenzioni.md § Dynamic Imports — a chart
  * inside something closed by default). `StrumentiTile` preloads it when idle, on a phone only.
  */
 const AssetSparkline = lazyComponent(() => import('@/components/assets/AssetSparkline').then((m) => m.AssetSparkline));
@@ -68,7 +68,7 @@ function describeAssetRowFacts(asset: Asset, now: Date, financedAssetName: strin
 
 /**
  * The class chip every Strumenti row carries — the class's chart slot as tint and border, the
- * label in the foreground colour (a chart slot is not a text colour, AGENTS.md → Layout and Color
+ * label in the foreground colour (a chart slot is not a text colour, doc/guide/convenzioni.md → Layout and Color
  * Tokens), from ASSET_CLASS_LABELS (the one Italian enumeration; the chip used to say "Equity"
  * next to a Classi tile saying "Azioni").
  */
@@ -107,7 +107,7 @@ function segmentGradient(segments: AssetClassChipModel['segments'], mix: number)
  * gradient on the border box sits under the translucent 15% fill, shows through it and doubles the
  * tint of every segment, so the chip has no border at all and the overlay draws the ring on top,
  * following the rounded ends. The visible label is short («Azioni · Obbl.», «Misto»); the shares are
- * `sr-only` text, not an `aria-label`, because the chip's content IS the information (AGENTS.md).
+ * `sr-only` text, not an `aria-label`, because the chip's content IS the information (doc/guide/convenzioni.md).
  * The group header keeps `AssetClassChip`: it names the group, not an instrument.
  */
 export function InstrumentClassChip({ asset }: { asset: Pick<Asset, 'assetClass' | 'composition'> }) {
@@ -234,7 +234,7 @@ interface AssetRowProps {
  * One instrument below `desktop:` — a flat row (name, class, value, G/P) that expands in place
  * on the details, the unit-price sparkline, the three Δ windows and the actions. Flat on purpose:
  * the rows live inside the Strumenti tile, and a card per row would be a card inside a card.
- * Expansion is the CSS `grid-rows-[0fr] → [1fr]` technique (AGENTS.md → Motion), with `inert`
+ * Expansion is the CSS `grid-rows-[0fr] → [1fr]` technique (doc/guide/convenzioni.md → Motion), with `inert`
  * on the closed panel so its buttons leave the tab order. Elimina opens `AssetDeleteDialog`.
  */
 export function AssetRow({

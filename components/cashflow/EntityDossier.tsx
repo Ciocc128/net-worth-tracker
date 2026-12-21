@@ -93,7 +93,7 @@ const signedPercent = (value: number, delta: number): string => `${delta > 0 ? '
 // ── CollapseRegion ───────────────────────────────────────────────────────────
 
 /**
- * Pure-CSS `grid-template-rows: 0fr → 1fr` expansion. AGENTS.md flags Framer
+ * Pure-CSS `grid-template-rows: 0fr → 1fr` expansion. doc/guide/convenzioni.md flags Framer
  * `AnimatePresence` + `height:'auto'` as unreliable for lists of sub-items (it left rows
  * stuck at opacity 0); this needs no height measurement and nests. Content stays mounted for
  * the transition to size, so a closed region is `inert` to keep it out of the focus order and
@@ -175,7 +175,7 @@ function SubCategoryDeltaRow({ row, isIncome }: { row: EntitySubCategoryDeltaRow
  *
  * The row is only made expandable when the breakdown carries at least two subcategories:
  * with one, the nested list would restate the row it hangs off. The chevron is always
- * rendered on an expandable row — the affordance is invisible without it (AGENTS.md).
+ * rendered on an expandable row — the affordance is invisible without it (doc/guide/convenzioni.md).
  */
 function YearRow({
   row,

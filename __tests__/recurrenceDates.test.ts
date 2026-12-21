@@ -13,7 +13,7 @@ import { ExpenseType } from '@/types/expenses';
 /**
  * Dates are compared as local calendar fields, never as ISO strings: an ISO comparison passes
  * or fails depending on the runner's timezone, which is precisely the class of bug the suite
- * is asked to catch (AGENTS.md → Testing and Workflow).
+ * is asked to catch (doc/guide/convenzioni.md → Testing and Workflow).
  */
 function toCalendar(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');

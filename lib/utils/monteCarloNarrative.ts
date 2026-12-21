@@ -12,7 +12,7 @@
  * is not a loss. The headline's tone follows the success rate through `resolveSuccessTone`.
  *
  * Percentages go through chartService's it-IT formatter (comma decimals), currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';

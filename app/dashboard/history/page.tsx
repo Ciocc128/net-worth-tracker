@@ -221,7 +221,7 @@ export default function HistoryPage() {
   // What `getTargets` used to read in a second round trip: the same document's `targets`.
   const targets = portfolioSettings?.targets ?? null;
 
-  /** «Riprova» and a new manual snapshot: invalidate the keys, never a bare refetch (AGENTS.md § Caching). */
+  /** «Riprova» and a new manual snapshot: invalidate the keys, never a bare refetch (doc/guide/convenzioni.md § Caching). */
   const reloadData = () => {
     if (!ownerId) return;
     for (const key of [

@@ -6,7 +6,7 @@
  * `useThemePaletteReader`, which runs the same pure `readThemePalette` on `<html>`'s computed style:
  * the palette is therefore the same with or without the provider by construction, and the cases
  * below exercise that one function on a fake `getPropertyValue` that answers what Chrome answers —
- * `lab(…)` or `#rrggbb`, never the `oklch(…)` the stylesheet holds (AGENTS.md § Layout and Color
+ * `lab(…)` or `#rrggbb`, never the `oklch(…)` the stylesheet holds (doc/guide/convenzioni.md § Layout and Color
  * Tokens). The vitest environment has no DOM to render the hooks in.
  *
  * Seen red (2026-10-08): `filterChartSlot` put back on the old `/oklch\(\s*([\d.]+)/` reader turns

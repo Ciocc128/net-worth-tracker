@@ -3,7 +3,7 @@
  * shared by `shell.boot.spec.ts` (desktop, 1440) and
  * `shell.boot.mobile.spec.ts` (390): the dashboard shell is in the HTML before anyone is signed
  * in, hydrates at either width without a mismatch, and a stored colour theme is on <html> from the
- * first frame. A helper, not a spec: the FILENAME chooses the project (AGENTS.md § 5), and this
+ * first frame. A helper, not a spec: the FILENAME chooses the project (doc/guide/convenzioni.md § 5), and this
  * one is collected by none. A spec cannot import `lib/` (no `@/` alias), so the storage key and the
  * labels are repeated here — `__tests__/colorTheme.test.ts` pins the key on the other side.
  */

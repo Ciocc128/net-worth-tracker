@@ -34,7 +34,7 @@ interface RecordRowsProps {
  *
  * The rule lives here once: a net-worth change is a gain or a loss and takes the sign tokens
  * with a typographic sign; an income and a COST are neither — a cost is the size of a cost, not
- * a loss (AGENTS.md → Sign tokens mean gain and loss, and nothing else) — and a savings rate is
+ * a loss (doc/guide/convenzioni.md → Sign tokens mean gain and loss, and nothing else) — and a savings rate is
  * a proportion, so it is printed unsigned beside a signed amount.
  */
 function readingOf(category: RecordCategory): { signedValue: boolean; signedPercentage: boolean } {

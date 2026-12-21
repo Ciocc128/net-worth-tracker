@@ -15,7 +15,7 @@
  * tile's title, not the page's.
  *
  * Percentages go through the it-IT formatter (`formatPercentageIt`, comma decimals), currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR, formatEuroMinus, formatNumberIt, formatSignedEuro } from '@/lib/utils/formatters';

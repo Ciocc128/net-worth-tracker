@@ -93,7 +93,7 @@ export function CategoryMoveDialog({
   const [createCategoryDialogOpen, setCreateCategoryDialogOpen] = useState(false);
   // Why local categories: track inline creation without forcing parent re-render. The override
   // is stored WITH the prop it replaces, so a fresh `allCategories` makes it stale and the prop
-  // wins again — no effect, no extra render (AGENTS.md → React Query and Derived State).
+  // wins again — no effect, no extra render (doc/guide/convenzioni.md → React Query and Derived State).
   const [localOverride, setLocalOverride] = useState<{
     base: ExpenseCategory[];
     categories: ExpenseCategory[];

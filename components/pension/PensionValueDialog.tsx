@@ -73,7 +73,7 @@ export function PensionValueDialog({ open, onClose, defaultAssetId }: PensionVal
   const watchAssetId = useWatch({ control, name: 'assetId' });
   const fund = funds.find((candidate) => candidate.id === watchAssetId) ?? null;
 
-  // Dialog reset pattern (AGENTS.md): `open` in deps, guard on !open, enumerate every field.
+  // Dialog reset pattern (doc/guide/convenzioni.md): `open` in deps, guard on !open, enumerate every field.
   // The funds are read once per opening, never a trigger of their own.
   const resetForOpening = useEffectEvent((assetIdFromCaller: string | undefined) => {
     const initial = funds.find((candidate) => candidate.id === assetIdFromCaller) ?? funds[0];

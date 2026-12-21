@@ -73,7 +73,7 @@ interface PasswordRevealProps {
  *
  * `h-11` meets the 44px touch target of WCAG 2.5.5 while `-my-3.5` absorbs the extra ink in
  * layout, so the label row stays 16px tall and the field's geometry matches the ones with no
- * control (AGENTS.md → Accessibility: the target is the hit area, not the visible box).
+ * control (doc/guide/convenzioni.md → Accessibility: the target is the hit area, not the visible box).
  */
 export function PasswordReveal({ shown, onToggle, disabled, fieldLabel }: PasswordRevealProps) {
   return (

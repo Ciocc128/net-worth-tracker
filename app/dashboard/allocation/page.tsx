@@ -281,7 +281,7 @@ export default function AllocationPage() {
   const isDemo = useDemoMode();
   // The tab follows `?tab=`: a click on the bar sets it at once (and replaces the URL), a link — a cell
   // of the strip, «Apri il portafoglio modello», a bookmark — moves the URL and the tab follows it,
-  // settled during render (AGENTS.md § Motion, the third answer).
+  // settled during render (doc/guide/convenzioni.md § Motion, the third answer).
   const tabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<AllocationTabId>(() => getInitialTab(tabParam));
   const [seenTabParam, setSeenTabParam] = useState(tabParam);
@@ -459,7 +459,7 @@ export default function AllocationPage() {
   const tradableAssets = composed?.tradableAssets ?? EMPTY_ASSETS;
   const excludedHoldings = composed?.excludedHoldings ?? EMPTY_HOLDINGS;
 
-  /** «Riprova» on a failed read, and a write of the PAC tab: invalidate the three keys, never a bare refetch (AGENTS.md § Caching). */
+  /** «Riprova» on a failed read, and a write of the PAC tab: invalidate the three keys, never a bare refetch (doc/guide/convenzioni.md § Caching). */
   const retryLoad = () => {
     if (!ownerId) return;
     queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
@@ -1015,7 +1015,7 @@ export default function AllocationPage() {
           `1fr` second row takes the Piano's extra height and the cell no longer `self-start`s, so
           Per classe's rows stay at the top and its footer sits on the Piano's last line; with a
           shorter Piano everything is at natural height). Until that day both columns sat at
-          natural height, by the 2026-09-21 reading of AGENTS.md → a tile stretched beside a taller
+          natural height, by the 2026-09-21 reading of doc/guide/convenzioni.md → a tile stretched beside a taller
           neighbour is cured in the GRID: the owner preferred the aligned edges to the void under
           Per classe. Esposizione takes the full width below. Below `desktop:` the tiles are items of the grid in the DOM's order — ONE
           sequence, no `order-*` (The First-Screen Rule): Bilanciamento, «Il resto della pagina», Per classe,

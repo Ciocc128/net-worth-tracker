@@ -9,7 +9,7 @@ export const ADDED_ROW_HIGHLIGHT_MS = 1200;
 /**
  * The ids of the rows the reader just created (AN3 G): a list that GAINED one or two rows and lost none
  * (`findAddedIds`). A row wears `data-row-added` while its id is in the set; the timer that drops it lives in
- * its own effect (AGENTS.md → Motion, auto-dismiss). The previous list is adjusted during render, not read
+ * its own effect (doc/guide/convenzioni.md → Motion, auto-dismiss). The previous list is adjusted during render, not read
  * from a ref, so the first render with a new row already carries the marker.
  */
 export function useAddedRows(ids: readonly string[]): ReadonlySet<string> {

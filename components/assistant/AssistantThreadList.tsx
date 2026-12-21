@@ -82,7 +82,7 @@ interface ThreadRowProps {
 /**
  * A module-level row, because the armed state of its delete lives here: the button stays a
  * compact «Conferma» and the ROW prints what the second press loses, in place of the preview
- * (AGENTS.md → Accessibility). No box per row — the rows divide, the modal is the box.
+ * (doc/guide/convenzioni.md → Accessibility). No box per row — the rows divide, the modal is the box.
  */
 function ThreadRow({ thread, isActive, isDeleting, isStreaming, onSelect, onDelete, announce }: ThreadRowProps) {
   const deleteRef = useRef<HTMLButtonElement | null>(null);

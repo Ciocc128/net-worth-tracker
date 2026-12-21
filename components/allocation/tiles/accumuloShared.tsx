@@ -1,6 +1,6 @@
 /**
  * What the Accumulo tab's tiles share: the injected plan dependencies, the 44px-on-touch button
- * classes (AGENTS.md → Accessibility) and the small box the draft and done states print figures in.
+ * classes (doc/guide/convenzioni.md → Accessibility) and the small box the draft and done states print figures in.
  */
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { unitPriceEur, type PlanDeps } from '@/lib/utils/accumulationPlanUtils';

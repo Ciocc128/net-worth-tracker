@@ -32,7 +32,7 @@ export function FigureMemory({ children }: { children: ReactNode }) {
 }
 
 /**
- * The value to print in this frame. Called unconditionally, before any early return (AGENTS.md
+ * The value to print in this frame. Called unconditionally, before any early return (doc/guide/convenzioni.md
  * § Motion); null stays null.
  */
 export function useSettledFigure(value: number | null, memoryKey?: string, duration = FIGURE_GLIDE_MS): number | null {

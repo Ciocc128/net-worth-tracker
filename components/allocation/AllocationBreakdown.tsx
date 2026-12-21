@@ -16,7 +16,7 @@
  * which drags the Firebase SDK into a tile that never fetches.
  *
  * Expansion animates via `CollapseRegion`, a pure-CSS `grid-template-rows: 0fr → 1fr`
- * transition. AGENTS.md flags Framer `AnimatePresence` + `height:'auto'` as unreliable for
+ * transition. doc/guide/convenzioni.md flags Framer `AnimatePresence` + `height:'auto'` as unreliable for
  * lists of sub-items (it left rows stuck at opacity 0); the grid technique needs no height
  * measurement and never gets stuck. Its content stays mounted, so collapsed regions are made
  * `inert` to keep them out of the focus order and the a11y tree.

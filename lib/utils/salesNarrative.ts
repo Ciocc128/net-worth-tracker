@@ -3,7 +3,7 @@
  * Patrimonio and the periodic email, so the three say the same thing about the same trade.
  *
  * SDK-free: formatters from `lib/utils/formatters`, never from `chartService` (the email Lambda
- * imports this — AGENTS.md → Italian Localization).
+ * imports this — doc/guide/convenzioni.md → Italian Localization).
  */
 
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
@@ -18,7 +18,7 @@ const figure = (text: string): NarrativeSegment => ({ text, mono: true });
 /**
  * Signed compact euro figure with a typographic minus, coloured by sign — unless it prints as a
  * zero: «0 € risparmiati» takes no sign and no colour, like every printed zero of the page
- * (`isPrintedZero`, AGENTS.md § Layout and Color Tokens; here since 2026-10-11, when the
+ * (`isPrintedZero`, doc/guide/convenzioni.md § Layout and Color Tokens; here since 2026-10-11, when the
  * retirement of the Panoramica's composition found «+0 €» still printed by this helper).
  */
 function signedCompactEuro(value: number): NarrativeSegment {

@@ -1,6 +1,6 @@
 # Server layer — API routes, Admin SDK and Vercel functions
 
-> **When to open this guide** — anyone touching an `app/api/**/route.ts`, `lib/server/*` (the `server-only` modules, `lib/server/validation.ts`, `lib/server/serverTiming.ts`), `lib/firebase/admin.ts`, the cron routes (`app/api/cron/*/route.ts`, `CRON_SECRET`) or `vercel.json` — or anyone taking a server dependency. `AGENTS.md` keeps the stub in § Server Layer and API Authorization; here is the full rule. The environment and the deploy are `SETUP.md`'s.
+> **When to open this guide** — anyone touching an `app/api/**/route.ts`, `lib/server/*` (the `server-only` modules, `lib/server/validation.ts`, `lib/server/serverTiming.ts`), `lib/firebase/admin.ts`, the cron routes (`app/api/cron/*/route.ts`, `CRON_SECRET`) or `vercel.json` — or anyone taking a server dependency. `doc/guide/convenzioni.md` keeps the stub in § Server Layer and API Authorization; here is the full rule. The environment and the deploy are `SETUP.md`'s.
 
 ## Files
 
@@ -93,7 +93,7 @@
   `__tests__/vercelConfig.test.ts` with `engines.node` `"24.x"` (local and Lambda on the same major). Before taking
   any server dependency whose chain reaches an ESM-only package, grep its `require(` calls; the emulators cannot see
   this (`verifyIdToken` skips the signature there) and only a real token on a deploy proves it. The same bump pins
-  the CLIENT `firebase` to ≥ 12.19 (one `@firebase/app`, CLAUDE.md § Known Issues).
+  the CLIENT `firebase` to ≥ 12.19 (one `@firebase/app`, doc/indice.md § Known Issues).
 - **A `server-only` module is not protected by `tsc`**: importing `lib/services/dividendService.ts` (Admin SDK) from a
   client page type-checks and dies in the browser as a Next build error («You're importing a module that depends on
   "server-only"») — the browser is the check (2026-09-06). A client page reads such a registry through a client
@@ -101,6 +101,6 @@
 
 ## Per-page blind spots
 
-- **The Vercel region, the ESM-only trap and the audit advisories are in `CLAUDE.md` § Known Issues**: the functions
+- **The Vercel region, the ESM-only trap and the audit advisories are in `doc/indice.md` § Known Issues**: the functions
   in `fra1` beside Firestore in `eur3` (held by `__tests__/vercelConfig.test.ts`), the `ERR_REQUIRE_ESM` of PR #436
   and its `overrides`, and the 20 `npm audit` advisories inside `firebase-tools` and `@grpc/grpc-js`.

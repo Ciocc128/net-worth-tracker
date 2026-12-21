@@ -9,7 +9,7 @@
  * REGRESSION GUARD per l'overflow (misurato 0 anche prima: la spec lo tiene tale), vista rossa sulle
  * altre due rompendole una alla volta.
  *
- * `main` è il contenitore di scroll orizzontale, non il documento (AGENTS → Tailwind Breakpoints).
+ * `main` è il contenitore di scroll orizzontale, non il documento (doc/guide/convenzioni.md → Tailwind Breakpoints).
  * La tabella `sr-only` delle barre del Driver è esclusa dalla misura: è ritagliata a 1px, ma i
  * rettangoli delle sue celle sporgono geometricamente e non dipingono nulla.
  *

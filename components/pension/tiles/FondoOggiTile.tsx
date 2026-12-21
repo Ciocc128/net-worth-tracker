@@ -9,7 +9,7 @@
  * that stretches with the tile's free height, the fund count and the last manual update pinned
  * as the footer. Two differences are the page's own. The neutral chip (what was ever paid in) is
  * `bg-muted text-foreground`, never a sign token: a contribution is a flow, not a gain, and only
- * the market effect carries a sign (AGENTS.md → Layout and Color Tokens). And the sparkline's
+ * the market effect carries a sign (doc/guide/convenzioni.md → Layout and Color Tokens). And the sparkline's
  * window is named in the «Andamento» aside («nov 2025 → oggi · valore vivo») because the series
  * closes on today's live value, not on a snapshot — a reader who knows the last point is
  * hand-updated reads the curve correctly.

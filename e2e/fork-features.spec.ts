@@ -175,7 +175,7 @@ test.describe('ETF a leva + alias del ticker (solo fork)', () => {
     await expect(dialog.getByLabel('Leva', { exact: true })).toHaveValue('2');
     await expect(dialog.getByLabel('Alias visualizzato')).toHaveValue('ALL-WORLD');
 
-    // Clear both back out (the "setting and clearing" pair from AGENTS.md's Settings gotcha):
+    // Clear both back out (the "setting and clearing" pair from doc/guide/convenzioni.md's Settings gotcha):
     // an empty leva must read as "nessuna leva" (1x, no field persisted) and the ticker must
     // fall back to the raw VWCE.DE once the alias is gone.
     await dialog.getByLabel('Leva', { exact: true }).fill('');
@@ -225,7 +225,7 @@ test.describe('Import CSV delle spese (solo fork)', () => {
     await createButton.click();
     await expect(tile.getByText('Importate 2 transazioni.')).toBeVisible({ timeout: 15_000 });
 
-    // Self-cleaning: the wizard's own undo, never a raw Firestore delete (AGENTS.md → remove a
+    // Self-cleaning: the wizard's own undo, never a raw Firestore delete (doc/guide/convenzioni.md → remove a
     // fixture BY THE APP). The confirmation is a toast (outside the tile's own DOM), and its
     // reported count proves exactly the two rows just written came back.
     await tile.getByRole('button', { name: 'Annulla import' }).click();

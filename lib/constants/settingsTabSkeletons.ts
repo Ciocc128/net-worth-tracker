@@ -2,7 +2,7 @@
  * What each lazy tab of Impostazioni draws until its chunk has arrived (RU9, P6, D-RU23): the
  * geometry of the tiles the tab will have, so the content replaces it without a jump. Account is in
  * the page's initial JavaScript and needs none; the skeleton of the page's first read is the page's own.
- * Types only here: it must stay free of the tabs' code (AGENTS.md § Dynamic Imports and Module Hygiene).
+ * Types only here: it must stay free of the tabs' code (doc/guide/convenzioni.md § Dynamic Imports and Module Hygiene).
  */
 import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 

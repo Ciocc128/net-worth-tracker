@@ -1,6 +1,6 @@
 # Landing pubblica
 
-> **Quando aprire questa guida** — chi tocca `app/page.tsx`, `components/landing/LandingPromiseTile.tsx`, `lib/utils/{landingNarrative,landingSampleData}.ts`. In `AGENTS.md` resta lo stub con l'essenziale; qui c'è la regola completa. File: § *Files*, sotto.
+> **Quando aprire questa guida** — chi tocca `app/page.tsx`, `components/landing/LandingPromiseTile.tsx`, `lib/utils/{landingNarrative,landingSampleData}.ts`. In `doc/guide/convenzioni.md` resta lo stub con l'essenziale; qui c'è la regola completa. File: § *Files*, sotto.
 
 ## Files
 
@@ -46,7 +46,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   numbers here. `DEFAULT_MONTE_CARLO_SIMULATIONS` had to LEAVE `MonteCarloTab` for
   `lib/utils/monteCarloParams.ts` (which has no imports at all): the obvious home,
   `monteCarloService`, imports `chartService` and therefore the client Firebase SDK — the same
-  reach problem that moved the it-IT formatters (AGENTS.md § Italian Localization).
+  reach problem that moved the it-IT formatters (doc/guide/convenzioni.md § Italian Localization).
 - **The footer counts the asset classes from `ASSET_CLASS_SEQUENCE`.** The pre-redesign landing
   claimed «6 classi di asset» and kept claiming it after `trendFollowing` and `carry` were added
   (2026-08-21); PRODUCT.md → *Evidence on Hand* cited that very line as an example of an honest

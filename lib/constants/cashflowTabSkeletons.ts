@@ -7,7 +7,7 @@
  * Divisione draw a control row too, so their fallback is a component of
  * `components/cashflow/CashflowTabSkeletons.tsx` built on these cells. They live here and not in
  * the tab modules because a value imported from a lazy module puts it back in the page's initial
- * JavaScript (AGENTS.md § Dynamic Imports and Module Hygiene).
+ * JavaScript (doc/guide/convenzioni.md § Dynamic Imports and Module Hygiene).
  */
 import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 

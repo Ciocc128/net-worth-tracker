@@ -218,7 +218,7 @@ export function isPartialYear(entry: RecordEntry): boolean {
  * What a category ranks, and what it prints beside it.
  *
  * A cost is carried POSITIVE: an expense record is the size of a cost, not a loss, and the sign
- * tokens mean gain and loss and nothing else (AGENTS.md → Layout and Color Tokens).
+ * tokens mean gain and loss and nothing else (doc/guide/convenzioni.md → Layout and Color Tokens).
  */
 function valueOf(
   record: { netWorthDiff: number; totalIncome: number; totalExpenses: number },

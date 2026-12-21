@@ -2,7 +2,7 @@
  * Which JavaScript chunks a page has downloaded, identified by their CONTENT (2026-09-30):
  * a chunk's name changes with every build, a library's module path inside it does not. Shared by
  * `bundle.lazy.spec.ts` (1440) and `bundle.lazy.mobile.spec.ts` (390). A helper, not a spec: the
- * FILENAME chooses the project (AGENTS.md § 5), and this one is collected by none.
+ * FILENAME chooses the project (doc/guide/convenzioni.md § 5), and this one is collected by none.
  *
  * The suite runs on `next dev`, which splits chunks differently from the production build: what
  * these probes prove is that an IMPORT is lazy (the library is not fetched until the moment it is

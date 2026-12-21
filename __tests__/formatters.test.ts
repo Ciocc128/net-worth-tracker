@@ -49,7 +49,7 @@ describe('printedSign / formatSignedPercentIt / formatSignedPoints', () => {
 
 /**
  * The typographic minus on a printed MAGNITUDE (The Comma Rule), and none when the magnitude
- * prints as zero (the printed-zero rule, AGENTS.md § Layout and Color Tokens). Seen red on
+ * prints as zero (the printed-zero rule, doc/guide/convenzioni.md § Layout and Color Tokens). Seen red on
  * 2026-10-12 with the zero clause removed from `withTypographicMinus` («−0 €» for −0,3, «−0%» for −0,4).
  */
 describe('withTypographicMinus / formatEuroMinus / isPrintedZero', () => {

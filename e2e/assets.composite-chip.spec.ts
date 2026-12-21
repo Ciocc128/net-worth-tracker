@@ -118,7 +118,7 @@ test('a composite instrument keeps one row and splits its class chip — desktop
     expect(sideways).toBeLessThanOrEqual(0);
 
     // The group header names the group: its chip stays plain. Grouping is OFF by default, so it is
-    // switched on and a group header seen BEFORE the absence is asserted (AGENTS.md → Audit habits:
+    // switched on and a group header seen BEFORE the absence is asserted (doc/guide/convenzioni.md → Audit habits:
     // an absence needs a positive anchor). Falsify by rendering `InstrumentClassChip` for the group's
     // composite in `renderGroupHeader` (StrumentiTile.tsx): the header's name then starts with
     // «Azioni 60%, …», the locator still finds it, and the count reads 1.
@@ -161,7 +161,7 @@ test('the composite chip fits a phone row without pushing the page sideways — 
       expect(chipBox.width, `${fixture.name}: no floor below 1440`).toBeLessThan(112);
     }
 
-    // The dashboard's horizontal scroller is `main`, not the document (AGENTS.md → Tailwind
+    // The dashboard's horizontal scroller is `main`, not the document (doc/guide/convenzioni.md → Tailwind
     // Breakpoints and Responsive Layout).
     const overflow = await page.evaluate(() => {
       const main = document.querySelector('main');

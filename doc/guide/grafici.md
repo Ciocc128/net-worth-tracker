@@ -1,6 +1,6 @@
 # Grafici — Recharts and the hand-written SVG charts
 
-> **When to open this guide** — anyone touching a chart: `components/ui/charts/recharts.ts` (the ONE door to recharts), every `*Chart.tsx`, every `*Sparkline.tsx`, `components/hall-of-fame/RecordBars.tsx`, `lib/hooks/useChartColors.ts`, `lib/hooks/useMorphingSeries.ts`, `components/ui/series-legend.tsx` or `components/ui/chart-hover.tsx`. The chart colours (the theme slots, the provider, the contrast floors) have their own guide, `doc/guide/temi.md`. `AGENTS.md` keeps the stub under its heading «Recharts»; here is the full rule.
+> **When to open this guide** — anyone touching a chart: `components/ui/charts/recharts.ts` (the ONE door to recharts), every `*Chart.tsx`, every `*Sparkline.tsx`, `components/hall-of-fame/RecordBars.tsx`, `lib/hooks/useChartColors.ts`, `lib/hooks/useMorphingSeries.ts`, `components/ui/series-legend.tsx` or `components/ui/chart-hover.tsx`. The chart colours (the theme slots, the provider, the contrast floors) have their own guide, `doc/guide/temi.md`. `doc/guide/convenzioni.md` keeps the stub under its heading «Recharts»; here is the full rule.
 
 ## Files
 
@@ -8,7 +8,7 @@
 
 ## Recharts
 - **Import recharts from `@/components/ui/charts/recharts`, never from `'recharts'`** (2026-09-30): the one module of
-  real code that keeps the library in ONE chunk (AGENTS.md § Dynamic Imports and Module Hygiene); a primitive it lacks
+  real code that keeps the library in ONE chunk (doc/guide/convenzioni.md § Dynamic Imports and Module Hygiene); a primitive it lacks
   is added there.
 - **`useChartColors()` is mandatory for every series** — the theme's slots from `ChartColorsProvider` (read once per
   theme in the dashboard layout since 2026-10-08, so a host renders once; its own read after paint without the

@@ -1556,7 +1556,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     [settings],
   );
   // The fee row the edited row already carries, stored WITH the row it was read for
-  // (AGENTS.md § React Query and Derived State → state belonging to a subject): a stale read falls back to «loading».
+  // (doc/guide/convenzioni.md § React Query and Derived State → state belonging to a subject): a stale read falls back to «loading».
   const [savedFeeRead, setSavedFeeRead] = useState<{ expenseId: string; failed: boolean; fee: Expense | null } | null>(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [categoryInitialName, setCategoryInitialName] = useState('');
@@ -2179,7 +2179,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           // `isRecurring: false` above is authoritative, but `recurringDay: undefined` is
           // stripped by removeUndefinedDeep before the write, leaving the old day behind
           // in Firestore. Reachable now that a debt can be turned into a plain expense
-          // from this form — see AGENTS.md § Firestore Writes.
+          // from this form — see doc/guide/convenzioni.md § Firestore Writes.
           recurringDay: expenseData.isRecurring ? expenseData.recurringDay : deleteField(),
           recurringFrequency: expenseData.isRecurring
             ? expenseData.recurringFrequency

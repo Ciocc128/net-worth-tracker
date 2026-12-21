@@ -12,7 +12,7 @@
  * projection is «the month the target is reached» — neither needs a time of day, and reading the
  * ISO string directly keeps a deadline of «2029-06-30» in June whatever timezone renders it.
  *
- * `calculateAssetValue` is imported directly, the route `goalMath.ts` already takes (AGENTS.md →
+ * `calculateAssetValue` is imported directly, the route `goalMath.ts` already takes (doc/guide/convenzioni.md →
  * FIRE, What If and Goals): the tests mock it as quantity × price.
  */
 

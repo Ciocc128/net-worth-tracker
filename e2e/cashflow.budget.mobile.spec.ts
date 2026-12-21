@@ -2,7 +2,7 @@
  * «Tetto e budget» on a phone (since CF10 from the mosaic's row in Tracciamento) — the touch targets the 2026-09-14 critique measured under 44px:
  * the settings' ceiling input, the four threshold chips and the switch's row, and the dialog's
  * radios, select and amount input. Every one is at least 44px tall on touch now; with a mouse
- * from `desktop:` they keep the dense sizes (AGENTS.md → Accessibility). Base account, `mobile`
+ * from `desktop:` they keep the dense sizes (doc/guide/convenzioni.md → Accessibility). Base account, `mobile`
  * project (390×844, touch).
  */
 

@@ -119,7 +119,7 @@ export function CashflowTile({
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className={TILE_SUB_EYEBROW_CLASS}>Risparmio</p>
-          {/* A net that prints as zero takes no «−» (AGENTS.md § Layout and Color Tokens;
+          {/* A net that prints as zero takes no «−» (doc/guide/convenzioni.md § Layout and Color Tokens;
               `formatEuroMinus` since 2026-10-12). */}
           <p className={cn('font-mono text-[22px] font-bold leading-none tracking-[0.01em] tabular-nums', netFigureClass(net))}>{formatEuroMinus(net, true)}</p>
           <ScheduledCaption caption={describeScheduledNetCaption(expensesScheduled, incomeScheduled, daysInMonth)} />

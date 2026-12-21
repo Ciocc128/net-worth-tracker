@@ -15,7 +15,7 @@
  * Renders nothing until at least one `pensionFund` asset exists: an action whose dialog can only say
  * "create a fund first" is chrome, and during the initial load it would also contradict the skeleton
  * shown underneath it. Both buttons keep a 40px height below `desktop:` (the touch floor for a
- * primary action, AGENTS.md → Accessibility) and drop to the header's 32px from 1440.
+ * primary action, doc/guide/convenzioni.md → Accessibility) and drop to the header's 32px from 1440.
  */
 
 import { useState } from 'react';

@@ -59,7 +59,7 @@ senza target, un percorso delle schede che la catena non smentisce, e un solo co
   tile Effetto, Criteri), Accumulo (grafico Classi del piano, banda).
 - L'email mensile e il PDF: leggono la regola salvata.
 - I selettori di tutta l'app (§ 5.3).
-- DESIGN.md → The Selector-By-Role Rule e Segmented Pill Control; AGENTS.md § Accessibility (riga dei 28 px);
+- DESIGN.md → The Selector-By-Role Rule e Segmented Pill Control; doc/guide/convenzioni.md § Accessibility (riga dei 28 px);
   `doc/guide/allocazione.md`, `doc/guide/accumulo.md`, `doc/guide/email-pdf.md`, `doc/guide/impostazioni.md` (la sede del
   campo nuovo).
 
@@ -182,7 +182,7 @@ L'annuncio per lo screen reader (`describeBandChange`) resta. L'ancora `regola` 
 **La taglia `sm`** (in `components/ui/segmented-pill.tsx`, prop `size?: 'md' | 'sm'`, default `md`):
 - con il mouse (`[@media(hover:hover)_and_(pointer:fine)]`): testo 11 px, altezza dipinta 28 px (`h-7`), `px-2.5`;
   l'area di tocco è 32 px con uno pseudo-elemento (`before:absolute before:-inset-y-0.5`), il pavimento dei controlli densi
-  di AGENTS.md (D-AR3);
+  di doc/guide/convenzioni.md (D-AR3);
 - al tocco: 44 px (`h-11`), testo 11 px, `px-3`;
 - contenitore, segmento attivo (`bg-segment-active`), molla 400/35 e colori invariati;
 - `optionClassName` resta per i casi speciali (`flex-1` a tutta larghezza), non più per l'altezza: le chiamate che oggi
@@ -378,7 +378,7 @@ andare in parallelo dopo AR4, ma toccano entrambe `page.tsx`: in sequenza.
 |---|---|---|
 | D-AR1 | Accumulo e Strategia › Portafoglio modello leggono la regola **salvata**; la prova di sessione vale solo in Bilanciamento. | La banda della pagina anche lì (oggi): una prova su Bilanciamento cambierebbe «fuori banda» in Accumulo, dove nessuno l'ha scelta. |
 | D-AR2 | Anche il **PDF** legge la regola. | ±2 cablato: una quarta risposta alla stessa domanda, l'incoerenza che D-RA3 toglie. |
-| D-AR3 | La pillola `sm` **dipinge 28 px** col mouse e **tocca 32 px** con uno pseudo-elemento. | 28 px anche al tocco del mouse: AGENTS.md vieta un bersaglio da 28 px (`desktop:h-7` «never a target»). 32 px dipinti: non è la taglia decisa in D-SE1. |
+| D-AR3 | La pillola `sm` **dipinge 28 px** col mouse e **tocca 32 px** con uno pseudo-elemento. | 28 px anche al tocco del mouse: doc/guide/convenzioni.md vieta un bersaglio da 28 px (`desktop:h-7` «never a target»). 32 px dipinti: non è la taglia decisa in D-SE1. |
 | D-AR4 | `AsideToggle` **si cancella**; le chiamate usano `SegmentedPill size="sm"`. | Riscriverlo come involucro della pillola: un secondo nome per lo stesso controllo, che la regola nuova non nomina più. |
 | D-AR5 | **Eccezioni**: liste `RadioGroup` con etichette lunghe, campioni di colore, carte del What If, pulsanti-seme, scelta multipla, navigazione. | Pillola anche lì: una frase intera o un campione non stanno in un segmento; un seme è un'azione che riempie campi. |
 | D-AR6 | «Modalità di calcolo» del calcolatore delle tasse e **Tieni · Vendi** del dialogo del piano diventano pillole `sm`; Tieni/Vendi perde il colore d'azione. | Tenere il colore: la pillola ha un solo colore attivo in tutta l'app; il colore d'azione resta sui chip COMPRA/VENDI/OK. |
@@ -421,7 +421,7 @@ andare in parallelo dopo AR4, ma toccano entrambe `page.tsx`: in sequenza.
 10. Tieni · Vendi e Modalità di calcolo sono pillole; le eccezioni di D-AR5 non cambiano.
 11. A 390 nessuna pillola `sm` fa scorrere la pagina in orizzontale; Esposizione (5 voci) e la fonte dei target («A mano ·
     Formula per età · Dai traguardi», o le etichette corte «A mano · Formula · Traguardi») stanno nel tile.
-12. DESIGN.md → The Selector-By-Role Rule descrive il codice; AGENTS.md § Accessibility nomina la pillola `sm` (28 dipinti,
+12. DESIGN.md → The Selector-By-Role Rule descrive il codice; doc/guide/convenzioni.md § Accessibility nomina la pillola `sm` (28 dipinti,
     32 al tocco del mouse).
 
 **AR4**
