@@ -67,7 +67,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RB | 1–14 | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 6 | 2026-12-19/20 | prese |
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–16 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20 | prese |
-| D-EXP | 1–13 | questo file, § 2 | 2026-12-21 | prese |
+| D-EXP | 1–14 | questo file, § 2 | 2026-12-21 | prese |
 
 **Collisioni note.** `D-CS` è due serie (calendario delle spese e cron serale): si cita con il dossier. `D-T` di
 fire-ipotesi § 15.7 (2026-10-05) e `D-T2`/`D-T3` citate in WORKFLOW.md (review della salute dei test del
@@ -93,6 +93,7 @@ Prese dal proprietario il 21/12/2026 (handoff dell'esperimento, sessione di pian
 | D-EXP-11 | 21/12/2026 | Regola di rientro: quando il progetto claude.ai riprende il coordinamento dopo un epic gestito da Codex, rilegge per prima cosa `doc/STATUS.md` e `doc/decisions.md`; se la sua memoria non coincide, valgono i file. | La memoria di un agente può essere vecchia. | confermata |
 | D-EXP-12 | 21/12/2026 | La deroga sui commit di WORKFLOW.md § 1 regola 6 vale anche per Codex CLI quando lavora a un task dell'esperimento, anche in locale: commit intermedi e push sul proprio branch senza OK per ogni commit; restano il divieto di push su `main` e di force-push e la PR in bozza solo con l'OK del proprietario (regola 6 (d)). Se ne va con il revert dell'esperimento. | Il lavoro di Codex non si perde e non serve un OK per ogni commit. | confermata |
 | D-EXP-13 | 21/12/2026 | La review di una PR la fa l'altro agente rispetto al worker: se lavora Codex rivede Claude, in una sessione diversa da quella che ha scritto la spec, e viceversa. Si scrive come commento nella PR; sulla card Todoist va solo una riga con l'esito e il link (`doc/roles/reviewer.md`). Se ne va con il revert dell'esperimento. | La review incrociata è ciò che l'esperimento deve provare, e accanto al codice si legge meglio. | confermata |
+| D-EXP-14 | 21/12/2026 | `doc/STATUS.md` lo aggiorna solo il coordinatore, a fine sessione e leggendo gli handoff; un worker (o un revisore) quando si ferma lascia solo l'handoff (`AGENTS.md` § 6). Vale anche fuori dall'esperimento. | Un solo autore evita conflitti su STATUS.md tra lavori paralleli. | confermata |
 
 Adattamenti approvati il 21/12/2026 nel thread «Portare memoria e decisioni nella repo (Step A)»: la cartella è
 `doc/`, non `docs/`; l'`AGENTS.md` lungo è diventato `doc/guide/convenzioni.md`; questo file è un indice e non copia i

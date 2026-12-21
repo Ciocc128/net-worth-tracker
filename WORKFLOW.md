@@ -131,7 +131,8 @@ resource** (the test — must fail), with the same identical file or record.
 ### Closing a verification
 
 Restore any configuration that was changed, remove fixtures and test attachments, delete the script,
-and **record the outcome somewhere that survives the session** (`doc/STATUS.md`, and the dossier's index when there is one).
+and **record the outcome somewhere that survives the session** (the handoff, which the coordinator folds into
+`doc/STATUS.md` (D-EXP-14), and the dossier's index when there is one).
 *A verification that was not recorded counts as not done.*
 
 ---
@@ -314,8 +315,8 @@ The app **is** locally runnable; there is no fallback to declare.
   user-visible changes only** (owner, 2026-10-10): a developer tool — a census, a budget, a seed, a script — gets no
   row, not even a «dev» one; its home is the guide and `doc/cronologia.md`.
 - **The outcome of a verification**: `SESSION_NOTES.md` during the session (untracked — delete it
-  before the commit); it is folded into `doc/cronologia.md` (a new entry at the top), `doc/STATUS.md` and `Draft Release Temp.md`
-  before the PR. **Before the closing prompt it ends with one block** (owner, 2026-09-27): *Cosa* (what
+  before the commit); it is folded into `doc/cronologia.md` (a new entry at the top), the handoff (for the coordinator's `doc/STATUS.md`,
+  D-EXP-14) and `Draft Release Temp.md` before the PR. **Before the closing prompt it ends with one block** (owner, 2026-09-27): *Cosa* (what
   was implemented), *Perché* (the decision behind it), *Nota* (gotchas and measures, each with its date),
   *Dove va a fine sessione* (doc/guide/convenzioni.md if repo-wide · `doc/guide/<tema>.md` if a domain lesson ·
   WORKFLOW.md if a session rule · `doc/STATUS.md` if project state · `doc/decisions.md` or the dossier if a decision · a comment at the right line if it is the
