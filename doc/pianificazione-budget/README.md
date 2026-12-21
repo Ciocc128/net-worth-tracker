@@ -4,8 +4,8 @@
 > «Guidare la pianificazione dei budget dell'anno» del 20 dicembre 2026; proposta **A** e decisioni D-PB1–D-PB12
 > confermate dal proprietario lo stesso giorno alle 20:52 («Ok mi piace A»); D-PB13–D-PB16 sono scelte di dettaglio
 > di questa specifica (§ 8). **Revisione del 21 dicembre 2026** (thread «Revisionare schizzo e specifiche dei budget»):
-> D-PB17–D-PB19 prese dal proprietario alle 23:47 («vai, aggiorna anche gli schizzi con le 3 proposte»); D-PB20–D-PB24
-> chiudono i buchi trovati dalla review e sono **da confermare** con gli schizzi aggiornati.
+> D-PB17–D-PB19 prese dal proprietario alle 23:47 («vai, aggiorna anche gli schizzi con le 3 proposte»); D-PB20–D-PB24,
+> che chiudono i buchi trovati dalla review, confermate dal proprietario alle 23:54 sugli schizzi aggiornati.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): https://claude.ai/artifact/CdN3oVhhfrVtmPzYoYNNvY,
 > proposta A aggiornata il 21/12 (la finestra a 1440, lo stato dopo «Adatta le variabili», la prima apertura, marzo, il
@@ -363,16 +363,15 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB17 | Accanto alla media c'è la previsione dell'anno: le serie ricorrenti e le rate contano per le righe in calendario (una ricorrenza aperta continua oltre l'ultima riga), il resto alla sua media. La previsione guida «Usa», barra e «vs previsione». | Solo la media; dividere per i mesi dalla prima spesa di ogni categoria. | Un affitto da 800 € partito a settembre pesava 2.400 € l'anno invece di 9.600. Dividere per i mesi dalla prima spesa gonfierebbe le spese occasionali. |
 | D-PB18 | Durante l'anno il conto è speso finora + mesi che restano; il mese di oggi conta intero. | Budget × 12 in ogni mese. | A marzo +20 € al mese costano 200 €, non 240, e il piano deve tener conto di quello che è già successo. |
 | D-PB19 | Una frase neutra sotto il tetto dice quanto dei budget annuali c'è dentro e che un mese di picco può superarlo. Tetto e verdetto di Tracciamento non cambiano. | Tetto diverso mese per mese; togliere gli annuali dal tetto. | Le alternative cambiano D-CF3 e il verdetto (D-CF31, rimandata). |
-| D-PB20 | **Da confermare.** Risparmio vuoto = nessun piano: la finestra lo chiede, niente barra, si salvano i budget senza `yearPlans`. 0 è una risposta. | Vuoto = 0; obbligare a scriverlo. | Alla prima apertura il campo è vuoto e la finestra deve restare utile per cambiare un budget. |
-| D-PB21 | **Da confermare.** I budget del mese oltre il tetto sono una riga ambra, non bloccano più «Salva»; nella somma entrano solo le categorie, non i tipi. | Il blocco di oggi. | Con risparmio 20.000 € il tetto proposto (1.280 €) spegnerebbe «Salva» (budget del mese 1.560 €), contro D-PB8. |
-| D-PB22 | **Da confermare.** Cambiare Mese · Anno converte la cifra (× 12 o ÷ 12 a 10 €) e conta come modifica. | Tenere la cifra; svuotare il campo. | 800 € al mese che diventano 800 € all'anno sono un errore silenzioso. |
-| D-PB23 | **Da confermare.** «Adatta» ha un minimo (10 €, o lo già speso) e non alza mai un budget; se al minimo non basta non tocca nulla e lo dice. | Il solo passo «togli 10 € al più grande». | Con 20 e 30 € al mese e 500 € da togliere non finiva mai; 96 € diventavano 100. |
-| D-PB24 | **Da confermare.** A dicembre la finestra dice che i budget valgono subito, email di fine mese compresa; la finestra si chiude solo a scrittura riuscita e si apre solo a configurazione letta. | Il solo «valgono da quando salvi»; la chiusura immediata di oggi. | Il titolo dice 2027 ma cambia dicembre 2026; una scrittura fallita perderebbe il piano intero. |
+| D-PB20 | Risparmio vuoto = nessun piano: la finestra lo chiede, niente barra, si salvano i budget senza `yearPlans`. 0 è una risposta. | Vuoto = 0; obbligare a scriverlo. | Alla prima apertura il campo è vuoto e la finestra deve restare utile per cambiare un budget. |
+| D-PB21 | I budget del mese oltre il tetto sono una riga ambra, non bloccano più «Salva»; nella somma entrano solo le categorie, non i tipi. | Il blocco di oggi. | Con risparmio 20.000 € il tetto proposto (1.280 €) spegnerebbe «Salva» (budget del mese 1.560 €), contro D-PB8. |
+| D-PB22 | Cambiare Mese · Anno converte la cifra (× 12 o ÷ 12 a 10 €) e conta come modifica. | Tenere la cifra; svuotare il campo. | 800 € al mese che diventano 800 € all'anno sono un errore silenzioso. |
+| D-PB23 | «Adatta» ha un minimo (10 €, o lo già speso) e non alza mai un budget; se al minimo non basta non tocca nulla e lo dice. | Il solo passo «togli 10 € al più grande». | Con 20 e 30 € al mese e 500 € da togliere non finiva mai; 96 € diventavano 100. |
+| D-PB24 | A dicembre la finestra dice che i budget valgono subito, email di fine mese compresa; la finestra si chiude solo a scrittura riuscita e si apre solo a configurazione letta. | Il solo «valgono da quando salvi»; la chiusura immediata di oggi. | Il titolo dice 2027 ma cambia dicembre 2026; una scrittura fallita perderebbe il piano intero. |
 
 ## 9. Punti aperti
 
-- Confermare D-PB20–D-PB24 sugli schizzi aggiornati, prima di PB1.
-- Da rivedere al giro Mac: se la barra a 390 manca (§ 6.2) e se 960 px bastano alla tabella con
+- Nessuno bloccante. Da rivedere al giro Mac: se la barra a 390 manca (§ 6.2) e se 960 px bastano alla tabella con
   nomi lunghi di categoria (taglio con `…` e nome intero al passaggio).
 
 ## 10. Criteri di accettazione
