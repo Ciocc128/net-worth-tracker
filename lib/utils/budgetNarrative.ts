@@ -23,6 +23,7 @@
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
 import type { BudgetKind, BudgetPeriod } from '@/types/budget';
 import { type BudgetAllocationValidation } from '@/lib/utils/budgetUtils';
+import type { BudgetPlan } from '@/lib/utils/budgetPlan';
 
 import type { ModalStatusCopy } from '@/lib/utils/dialogNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
@@ -131,6 +132,114 @@ export function describeBudgetWindowCheck(v: BudgetAllocationValidation): Narrat
   if (v.overall <= 0) return [prose('Senza un tetto i budget non hanno un limite complessivo.')];
   if (!v.valid) return [prose('I budget del mese superano il tetto di '), signed(euro(-v.available), 'negative'), prose('.')];
   return [prose('Restano '), figure(euro(v.available)), prose(' del tetto per le categorie senza budget.')];
+}
+
+// ─── Piano dei budget (doc/pianificazione-budget § 5.6, § 5.7) ────────────────
+
+export interface PlanVerdict {
+  tone: 'neutral' | 'warning';
+  sentence: Narrative;
+  /** «Adatta le variabili» is offered. */
+  canFit: boolean;
+}
+
+/** Under half a euro the plan and the limit are the same figure, as printed. */
+const PLAN_ROUNDING = 0.5;
+
+/**
+ * The line under the plan's bar. The figure next to the overrun is always «sotto il tetto» (`L`),
+ * never the «spesa possibile» (`P`): `A − P` is another number. During the year both sentences
+ * open with what is already spent.
+ */
+export function describePlanVerdict(plan: BudgetPlan): PlanVerdict {
+  const quiet = (sentence: Narrative): PlanVerdict => ({ tone: 'neutral', sentence, canFit: false });
+  const amber = (sentence: Narrative): PlanVerdict => ({ tone: 'warning', sentence, canFit: false });
+
+  if (plan.status === 'missing-savings') {
+    return quiet([prose('Scrivi il risparmio che vuoi: il piano ti dice quanto puoi spendere.')]);
+  }
+  if (plan.status === 'missing-income') return quiet([prose("Scrivi le entrate dell'anno.")]);
+  if (plan.status === 'savings-exceed') return amber([prose('Il risparmio supera le entrate.')]);
+  if (plan.status === 'outside-exceed') return amber([prose('Le spese «fuori dal budget» superano la spesa possibile.')]);
+
+  const over = plan.over!;
+  const soFar: Narrative =
+    plan.remaining < 12 ? [prose('Speso finora '), figure(euro(plan.spentSoFar)), prose('. ')] : [];
+
+  if (over >= PLAN_ROUNDING) {
+    return {
+      tone: 'warning',
+      canFit: true,
+      sentence: [
+        ...soFar,
+        prose('Con questi budget e le previsioni per il resto spenderesti '),
+        figure(euro(plan.expected)),
+        prose(': '),
+        figure(euro(over)),
+        prose(' oltre i '),
+        figure(euro(plan.limit!)),
+        prose(' sotto il tetto. Per risparmiare '),
+        figure(euro(plan.savings!)),
+        prose(' servono '),
+        figure(euro(Math.ceil(over / plan.remaining))),
+        prose(' in meno al mese.'),
+      ],
+    };
+  }
+
+  const margin: Narrative =
+    -over < PLAN_ROUNDING ? [prose(', senza margine.')] : [prose(', '), figure(euro(-over)), prose(' di margine.')];
+  return quiet([
+    ...soFar,
+    prose('Il piano torna: con questi budget e le previsioni per il resto spendi '),
+    figure(euro(plan.expected)),
+    prose(' sotto il tetto'),
+    ...margin,
+  ]);
+}
+
+/** Next to the written ceiling, when it lets one spend more than the plan. Neutral on purpose. */
+export function describeCeilingExcess(excess: number): Narrative {
+  return [prose('Il tetto lascia spendere '), figure(euro(excess)), prose(' più del piano.')];
+}
+
+/** The peak months under the ceiling (D-PB19). */
+export function describeAnnualShare(share: NonNullable<BudgetPlan['annualShare']>): Narrative {
+  return [
+    prose('Il tetto ha dentro '),
+    figure(euro(share.perMonth)),
+    prose(` al mese per le spese annuali (${share.names.join(', ')}): in un mese di picco puoi superarlo anche se l'anno torna.`),
+  ];
+}
+
+/** The month's budgets above the ceiling: said in amber, «Salva» stays on (D-PB21). */
+export function describeMonthlyOverCeiling(over: NonNullable<BudgetPlan['monthlyOverCeiling']>): Narrative {
+  return [
+    prose('I budget del mese sommano '),
+    figure(euro(over.total)),
+    prose(': '),
+    figure(euro(over.excess)),
+    prose(' oltre il tetto.'),
+  ];
+}
+
+/** Under a hand-typed income, when rows are «fuori dal budget» (§ 5.5). */
+export function describeOutsideInManualIncome(outside: number): Narrative {
+  return [
+    prose('Conta anche i rimborsi delle spese «fuori dal budget»: ne prevedo '),
+    figure(euro(outside)),
+    prose('.'),
+  ];
+}
+
+/** «Adatta le variabili» when even the minimum is not enough (D-PB23). */
+export function describeFitShortfall(missing: number): Narrative {
+  return [prose('Anche al minimo i budget variabili non bastano: mancano '), figure(euro(missing)), prose('.')];
+}
+
+/** The screen reader's announcement after a fit. */
+export function describeFitAnnouncement(count: number): string {
+  return count === 1 ? 'Ridotto 1 budget variabile.' : `Ridotti ${count} budget variabili.`;
 }
 
 export const ALERTS_SETTING_READING: Narrative = [prose('Un avviso quando una categoria o il tetto supera una soglia.')];

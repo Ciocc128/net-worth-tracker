@@ -68,7 +68,7 @@ export function countsTowardBudget(expense: Pick<Expense, 'type' | 'excludeFromB
  * income transactions. Category/subcategory items match by ID regardless of sign —
  * a category is inherently income or expense, so its `kind` is fixed by the category.
  */
-function expenseMatchesItem(expense: Expense, item: BudgetItem): boolean {
+export function expenseMatchesItem(expense: Expense, item: BudgetItem): boolean {
   if (!countsTowardBudget(expense)) return false;
 
   switch (item.scope) {
@@ -264,39 +264,6 @@ export function getPeriodExpensesForItem(
   return matched.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
 }
 
-// ==================== Default Pre-fill ====================
-
-/**
- * Computes the suggested default amount for a new budget item from history.
- *
- * Uses the most recent prior year with data: the full annual total for an
- * annual budget, or that total / 12 for a monthly budget. Returns 0 when no
- * historical data exists (so the input field starts empty).
- */
-export function getDefaultAmount(
-  item: Pick<BudgetItem, 'kind' | 'scope' | 'expenseType' | 'categoryId' | 'subCategoryId'>,
-  expenses: Expense[],
-  historyStartYear: number,
-  period: BudgetItem['period'] = 'monthly'
-): number {
-  const currentYear = getItalyYear();
-  const previousYear = currentYear - 1;
-
-  const yearsToTry: number[] = [];
-  for (let y = previousYear; y >= historyStartYear; y--) {
-    yearsToTry.push(y);
-  }
-  if (yearsToTry.length === 0) return 0;
-
-  const probe = { ...item, id: '', amount: 0, order: 0, period } as BudgetItem;
-  for (const year of yearsToTry) {
-    const annual = getActualForItem(probe, expenses, year);
-    if (annual > 0) return period === 'annual' ? annual : annual / 12;
-  }
-
-  return 0;
-}
-
 // ==================== Comparison Builder ====================
 
 /**
@@ -406,8 +373,8 @@ export function reconcileBudgetItems(
 export interface BudgetAllocationValidation {
   valid: boolean;
   overall: number;
-  // Sum of top-level expense budgets (type + category scope; subcategory excluded
-  // to avoid double-counting a slice already covered by its parent category).
+  // Sum of the monthly expense CATEGORY budgets: type and subcategory budgets are limits
+  // inside categories, so adding them would count the same spending twice (D-PB15, D-PB21).
   allocated: number;
   available: number; // overall − allocated (negative when over-allocated)
 }
@@ -423,9 +390,9 @@ export function validateBudgetAllocation(
 ): BudgetAllocationValidation {
   const overall = overallMonthlyAmount ?? 0;
   // Only monthly expense ceilings consume the monthly overall budget. Annual
-  // budgets are a different unit; subcategory budgets are slices of a category.
+  // budgets are a different unit.
   const allocated = items
-    .filter((i) => i.kind === 'expense' && i.scope !== 'subcategory' && i.period === 'monthly')
+    .filter((i) => i.kind === 'expense' && i.scope === 'category' && i.period === 'monthly')
     .reduce((sum, i) => sum + i.amount, 0);
   const available = overall - allocated;
   return {

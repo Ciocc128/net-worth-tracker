@@ -1,6 +1,8 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import { BudgetConfig, BudgetItem } from '@/types/budget';
+import { BudgetConfig, BudgetItem, BudgetYearPlan } from '@/types/budget';
+import { toDate } from '@/lib/utils/dateHelpers';
+import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 
 // Budget Service
 //
@@ -15,6 +17,8 @@ export interface BudgetConfigSettings {
   overallMonthlyAmount?: number;
   alertsEnabled?: boolean;
   alertThresholds?: number[];
+  /** Every year's plan: the document is replaced, so a plan not passed is removed. */
+  yearPlans?: Record<string, BudgetYearPlan>;
 }
 
 /** Fetch the user's budget config. Returns null if no document exists yet. */
@@ -36,6 +40,7 @@ export async function getBudgetConfig(userId: string): Promise<BudgetConfig | nu
       overallMonthlyAmount: data.overallMonthlyAmount,
       alertsEnabled: data.alertsEnabled,
       alertThresholds: data.alertThresholds,
+      yearPlans: data.yearPlans ? readYearPlans(data.yearPlans) : undefined,
       updatedAt: data.updatedAt,
     };
   } catch (error) {
@@ -80,12 +85,29 @@ export async function saveBudgetConfig(
     if (settings.overallMonthlyAmount != null) payload.overallMonthlyAmount = settings.overallMonthlyAmount;
     if (settings.alertsEnabled != null) payload.alertsEnabled = settings.alertsEnabled;
     if (settings.alertThresholds != null) payload.alertThresholds = settings.alertThresholds;
+    if (settings.yearPlans && Object.keys(settings.yearPlans).length > 0) {
+      payload.yearPlans = removeUndefinedDeep(settings.yearPlans);
+    }
 
     await setDoc(docRef, payload);
   } catch (error) {
     console.error('Error saving budget config:', error);
     throw error;
   }
+}
+
+/** Firestore hands dates back as Timestamps. */
+function readYearPlans(raw: Record<string, BudgetYearPlan>): Record<string, BudgetYearPlan> {
+  return Object.fromEntries(
+    Object.entries(raw).map(([year, plan]) => [
+      year,
+      {
+        ...plan,
+        savedAt: toDate(plan.savedAt),
+        ...(plan.incomeProposedAt ? { incomeProposedAt: toDate(plan.incomeProposedAt) } : {}),
+      },
+    ]),
+  );
 }
 
 /**

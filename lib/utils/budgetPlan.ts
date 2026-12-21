@@ -1,0 +1,628 @@
+/**
+ * The yearly budget plan (doc/pianificazione-budget/README.md § 5): the saved plan, the year and
+ * months it is computed on, each voice's average and forecast, the proposed period and amount,
+ * the proposed income, the account of the plan and «Adatta le variabili».
+ *
+ * Pure and SDK-free: the rows, the clock and the categories go in. «Rows» are always REAL rows
+ * (the window `planWindow`, lib/utils/expenseWindows.ts), never the monthly totals, which know
+ * neither `excludeFromBudget` nor the series (D-PB14). Euro amounts, rounded only where the
+ * dossier says so. A voice is measured with the same gate as every other budget figure
+ * (`expenseMatchesItem`: absolute value, `countsTowardBudget`).
+ */
+
+import type { BudgetItem, BudgetPeriod, BudgetYearPlan } from '@/types/budget';
+import type { Expense, ExpenseCategory } from '@/types/expenses';
+import type { ExpenseTotalsYear } from '@/types/expenseTotals';
+import { expenseMatchesItem } from '@/lib/utils/budgetUtils';
+import { isSeriesRow } from '@/lib/utils/recurringReminders';
+import { PLAN_HISTORY_MONTHS, planYear } from '@/lib/utils/expenseWindows';
+import { resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
+import { getItalyDateIso, getItalyMonthYear, toDate } from '@/lib/utils/dateHelpers';
+
+// The year and the history's length live with the window that reads them (`planWindow`), so the
+// pages that import the windows do not pull this module in.
+export { PLAN_HISTORY_MONTHS, planYear };
+
+/** Float noise below this is not money. */
+const EPSILON = 0.005;
+
+// ─── The year and its months (§ 5.2) ──────────────────────────────────────────
+
+/** A month as a single increasing number, so that windows are plain ranges. */
+const monthIndex = (year: number, month: number) => year * 12 + month - 1;
+
+function monthIndexOf(date: Expense['date']): number {
+  const { year, month } = getItalyMonthYear(toDate(date));
+  return monthIndex(year, month);
+}
+
+/** `r`: the months of the planned year still to live, today's counted whole (D-PB18). */
+export function remainingMonths(now: Date): number {
+  const { month } = getItalyMonthYear(now);
+  return month === 12 ? 12 : 13 - month;
+}
+
+interface PlanMonths {
+  year: number;
+  remaining: number;
+  /** The 12 closed months before today's. */
+  historyFrom: number;
+  historyTo: number;
+  /** January of the planned year, and its first month still to live. */
+  yearFrom: number;
+  remainingFrom: number;
+  yearTo: number;
+  current: number;
+}
+
+function planMonths(now: Date): PlanMonths {
+  const current = monthIndexOf(now);
+  const year = planYear(now);
+  const remaining = remainingMonths(now);
+  return {
+    year,
+    remaining,
+    historyFrom: current - PLAN_HISTORY_MONTHS,
+    historyTo: current - 1,
+    yearFrom: monthIndex(year, 1),
+    remainingFrom: monthIndex(year, 13 - remaining),
+    yearTo: monthIndex(year, 12),
+    current,
+  };
+}
+
+/**
+ * `n`: the history months from the account's first row on, at most 12; 0 = no history. `oldest`
+ * is the day of the account's first row when the caller knows it (`bounds`): the rows alone
+ * start at the window, and a quiet first month of the window would otherwise read as a young
+ * account.
+ */
+export function coveredMonths(rows: readonly Expense[], now: Date, oldest: Date | null = null): number {
+  const { historyFrom, historyTo } = planMonths(now);
+  let first = oldest ? monthIndexOf(oldest) : Number.POSITIVE_INFINITY;
+  for (const row of rows) first = Math.min(first, monthIndexOf(row.date));
+  if (!Number.isFinite(first)) return 0;
+  return Math.max(0, historyTo - Math.max(first, historyFrom) + 1);
+}
+
+// ─── Series and their calendar (§ 5.3) ────────────────────────────────────────
+
+/**
+ * What the series put in the months of the planned year still to live: their rows already in the
+ * calendar, plus — for a recurring series that is still OPEN and stops before December — the
+ * same amount at the same cadence. Open: the last row has no «Lascia finire» and is not older
+ * than last month (monthly) or 12 months (yearly), so whoever renews in January does not see the
+ * rent disappear. Instalments never continue; a finished series counts nothing.
+ */
+function seriesCalendar(rows: readonly Expense[], now: Date): { expected: Expense[]; openMonthly: Expense[] } {
+  const months = planMonths(now);
+  const expected: Expense[] = [];
+  const recurring = new Map<string, Expense[]>();
+
+  for (const row of rows) {
+    if (!isSeriesRow(row)) continue;
+    const index = monthIndexOf(row.date);
+    if (index >= months.remainingFrom && index <= months.yearTo) expected.push(row);
+    if (row.isRecurring && row.recurringParentId) {
+      const list = recurring.get(row.recurringParentId);
+      if (list) list.push(row);
+      else recurring.set(row.recurringParentId, [row]);
+    }
+  }
+
+  const openMonthly: Expense[] = [];
+  for (const list of recurring.values()) {
+    const last = list.reduce((a, b) => (toDate(b.date) > toDate(a.date) ? b : a));
+    if (last.seriesEndConfirmedOn) continue;
+    const monthly = resolveRecurrenceFrequency(last.recurringFrequency) === 'monthly';
+    const lastIndex = monthIndexOf(last.date);
+    if (lastIndex < months.current - (monthly ? 1 : 12)) continue;
+    if (monthly) openMonthly.push(last);
+    const step = monthly ? 1 : 12;
+    for (let index = lastIndex + step; index <= months.yearTo; index += step) {
+      if (index < months.remainingFrom) continue;
+      // Mid-month noon: the same calendar month in every timezone.
+      expected.push({ ...last, date: new Date(Math.floor(index / 12), index % 12, 15, 12) });
+    }
+  }
+  return { expected, openMonthly };
+}
+
+// ─── Average and forecast per voice (§ 5.3) ───────────────────────────────────
+
+/** What a budget points at: a type, a category or a subcategory. */
+export type BudgetVoice = Pick<BudgetItem, 'kind' | 'scope' | 'expenseType' | 'categoryId' | 'subCategoryId'>;
+
+export interface PlanContext {
+  rows: readonly Expense[];
+  now: Date;
+  /** The day of the account's first row, when known. */
+  oldest?: Date | null;
+}
+
+export interface VoiceForecast {
+  /** `n`, the months the average is on. */
+  months: number;
+  /** The history months' total, and the month's average (`total / n`). */
+  total: number;
+  monthly: number;
+  monthsWithSpending: number;
+  /** The highest month ÷ total; 0 with no spending. */
+  peakShare: number;
+  /** `R`: spent in the CLOSED months of the planned year (0 in December). */
+  spentInClosedMonths: number;
+  /** Spent in the planned year up to today (what an annual budget has already used). */
+  spentToDate: number;
+  /** `O`: the history without the series rows, per month. */
+  ordinaryMonthly: number;
+  /** `Σ C(m)`: what the series put in the months still to live. */
+  seriesAhead: number;
+  /** `R + O × r + Σ C(m)`. */
+  forecast: number;
+  /** A monthly series of this voice is still open: it is proposed «al mese». */
+  hasOpenMonthlySeries: boolean;
+}
+
+/** The window's rows, prepared once and read by every voice. */
+export interface PlanReader {
+  months: number;
+  remaining: number;
+  year: number;
+  forecast: (voice: BudgetVoice) => VoiceForecast;
+}
+
+export function createPlanReader({ rows, now, oldest = null }: PlanContext): PlanReader {
+  const months = planMonths(now);
+  const n = coveredMonths(rows, now, oldest);
+  const todayIso = getItalyDateIso(now);
+  const { expected, openMonthly } = seriesCalendar(rows, now);
+
+  const forecast = (voice: BudgetVoice): VoiceForecast => {
+    const item = { ...voice, id: '', amount: 0, order: 0, period: 'monthly' } as BudgetItem;
+    const byMonth = new Map<number, number>();
+    let total = 0;
+    let seriesHistory = 0;
+    let spentInClosedMonths = 0;
+    let spentToDate = 0;
+
+    for (const row of rows) {
+      if (!expenseMatchesItem(row, item)) continue;
+      const index = monthIndexOf(row.date);
+      const amount = Math.abs(row.amount);
+      if (index >= months.historyFrom && index <= months.historyTo) {
+        total += amount;
+        byMonth.set(index, (byMonth.get(index) ?? 0) + amount);
+        if (isSeriesRow(row)) seriesHistory += amount;
+      }
+      if (index >= months.yearFrom && index <= months.yearTo) {
+        if (index < months.remainingFrom) spentInClosedMonths += amount;
+        if (getItalyDateIso(toDate(row.date)) <= todayIso) spentToDate += amount;
+      }
+    }
+
+    let seriesAhead = 0;
+    for (const row of expected) {
+      if (expenseMatchesItem(row, item)) seriesAhead += Math.abs(row.amount);
+    }
+
+    const ordinaryMonthly = n > 0 ? (total - seriesHistory) / n : 0;
+    return {
+      months: n,
+      total,
+      monthly: n > 0 ? total / n : 0,
+      monthsWithSpending: Array.from(byMonth.values()).filter((value) => value > 0).length,
+      peakShare: total > 0 ? Math.max(...byMonth.values()) / total : 0,
+      spentInClosedMonths,
+      spentToDate,
+      ordinaryMonthly,
+      seriesAhead,
+      forecast: spentInClosedMonths + ordinaryMonthly * months.remaining + seriesAhead,
+      hasOpenMonthlySeries: openMonthly.some((row) => expenseMatchesItem(row, item)),
+    };
+  };
+
+  return { months: n, remaining: months.remaining, year: months.year, forecast };
+}
+
+export function buildVoiceForecast(voice: BudgetVoice, context: PlanContext): VoiceForecast {
+  return createPlanReader(context).forecast(voice);
+}
+
+// ─── Month or year, «Usa», and the period switch (§ 5.4) ──────────────────────
+
+const roundTo = (value: number, step: number) => Math.round(value / step) * step;
+const MIN_BUDGET = 10;
+
+/** The period proposed to a voice WITHOUT a budget (D-PB6). */
+export function proposePeriod(voice: VoiceForecast): BudgetPeriod {
+  if (voice.months < 6 || voice.hasOpenMonthlySeries) return 'monthly';
+  return voice.monthsWithSpending <= 6 || voice.peakShare > 0.4 ? 'annual' : 'monthly';
+}
+
+/** What «Usa» writes; null when there is nothing to expect. */
+export function forecastAmount(voice: VoiceForecast, period: BudgetPeriod, remaining: number): number | null {
+  if (voice.forecast <= 0) return null;
+  const value =
+    period === 'annual'
+      ? roundTo(voice.forecast, 50)
+      : roundTo(voice.ordinaryMonthly + voice.seriesAhead / remaining, 10);
+  return Math.max(MIN_BUDGET, value);
+}
+
+/**
+ * The amount pre-filled in a new budget row, for any voice: «Usa» on its forecast, 0 when there
+ * is nothing to expect (the field stays empty).
+ */
+export function suggestBudgetAmount(voice: BudgetVoice, period: BudgetPeriod, context: PlanContext): number {
+  const reader = createPlanReader(context);
+  return forecastAmount(reader.forecast(voice), period, reader.remaining) ?? 0;
+}
+
+/** A figure carried to the other period (D-PB22). */
+export function convertAmount(amount: number, from: BudgetPeriod, to: BudgetPeriod): number {
+  if (from === to) return amount;
+  return to === 'annual' ? amount * 12 : Math.max(MIN_BUDGET, roundTo(amount / 12, 10));
+}
+
+export interface PeriodDraft {
+  period: BudgetPeriod;
+  amount: number;
+  /** What the row held before the last switch, and what the switch wrote. */
+  origin?: { period: BudgetPeriod; amount: number; converted: number };
+}
+
+/** The pill of a row with a figure: converts it, and going back untouched restores it. */
+export function switchPeriod(draft: PeriodDraft, period: BudgetPeriod): PeriodDraft {
+  if (period === draft.period) return draft;
+  const { origin } = draft;
+  if (origin && origin.period === period && origin.converted === draft.amount) {
+    return { period, amount: origin.amount };
+  }
+  const converted = convertAmount(draft.amount, draft.period, period);
+  return { period, amount: converted, origin: { period: draft.period, amount: draft.amount, converted } };
+}
+
+/** The item moved to `period`: it goes to the end of its new section. */
+export function changeItemPeriod(
+  item: BudgetItem,
+  period: BudgetPeriod,
+  amount: number,
+  items: readonly BudgetItem[],
+): BudgetItem {
+  if (period === item.period) return { ...item, amount };
+  const last = items
+    .filter((i) => i.id !== item.id && i.kind === item.kind && i.period === period)
+    .reduce((max, i) => Math.max(max, i.order), -1);
+  return { ...item, period, amount, order: last + 1 };
+}
+
+// ─── Proposed income (§ 5.5) ──────────────────────────────────────────────────
+
+export interface IncomeProposal {
+  /** `Σ income of the history ÷ n × 12`. */
+  income: number;
+  monthly: number;
+  /** Income − spending over the history months, as Tracciamento counts them. */
+  savings: number;
+  savingsPercent: number | null;
+  months: number;
+}
+
+export function proposeIncome({ rows, now, oldest = null }: PlanContext): IncomeProposal | null {
+  const n = coveredMonths(rows, now, oldest);
+  if (n === 0) return null;
+  const { historyFrom, historyTo } = planMonths(now);
+  let income = 0;
+  let spending = 0;
+  for (const row of rows) {
+    const index = monthIndexOf(row.date);
+    if (index < historyFrom || index > historyTo || row.type === 'transfer') continue;
+    // Income keeps its stored sign (`calculateTotalIncome`); «Fuori dal budget» rows count here.
+    if (row.type === 'income') income += row.amount;
+    else spending += Math.abs(row.amount);
+  }
+  const savings = income - spending;
+  return {
+    income: (income / n) * 12,
+    monthly: income / n,
+    savings,
+    savingsPercent: income > 0 ? (savings / income) * 100 : null,
+    months: n,
+  };
+}
+
+/** A closed calendar year's income from the monthly totals; null when the year has none. */
+export function incomeOfYear(totals: ExpenseTotalsYear | null | undefined): number | null {
+  if (!totals) return null;
+  let income = 0;
+  let found = false;
+  for (const month of Object.values(totals.months)) {
+    for (const cell of month?.cells ?? []) {
+      if (cell.type !== 'income') continue;
+      found = true;
+      income += cell.sum;
+    }
+  }
+  return found ? income : null;
+}
+
+// ─── The saved plan (§ 5.1) ───────────────────────────────────────────────────
+
+export function savingsInEuro(income: number, mode: BudgetYearPlan['savingsMode'], value: number): number {
+  return mode === 'percent' ? (income * value) / 100 : value;
+}
+
+/** Zero is an answer; negative is not, and a percentage stops at 100 with one decimal. */
+export function isValidSavings(mode: BudgetYearPlan['savingsMode'], value: number): boolean {
+  if (!Number.isFinite(value) || value < 0) return false;
+  return mode === 'amount' || (value <= 100 && Math.abs(value * 10 - Math.round(value * 10)) < 1e-9);
+}
+
+export interface YearPlanDraft {
+  /** null = the field is empty. */
+  income: number | null;
+  incomeSource: BudgetYearPlan['incomeSource'];
+  savingsMode: BudgetYearPlan['savingsMode'];
+  savingsValue: number | null;
+  /** Set when the history's proposal was taken (first save, «Ricalcola»). */
+  incomeProposedAt?: Date;
+}
+
+/**
+ * The `yearPlans` to write on «Salva»: every other year as it was, and `year` replaced — or
+ * dropped when the savings or the income is empty (no savings, no plan: D-PB20).
+ */
+export function upsertYearPlan(
+  existing: Record<string, BudgetYearPlan> | undefined,
+  year: number,
+  draft: YearPlanDraft,
+  now: Date,
+): Record<string, BudgetYearPlan> {
+  const key = String(year);
+  const plans = { ...(existing ?? {}) };
+  if (draft.income === null || draft.savingsValue === null) {
+    delete plans[key];
+    return plans;
+  }
+  const plan: BudgetYearPlan = {
+    income: draft.income,
+    incomeSource: draft.incomeSource,
+    savingsMode: draft.savingsMode,
+    savingsValue: draft.savingsValue,
+    savedAt: now,
+  };
+  if (draft.incomeSource === 'history') {
+    // Saving a budget change does not re-date the proposal.
+    plan.incomeProposedAt = draft.incomeProposedAt ?? existing?.[key]?.incomeProposedAt ?? now;
+  }
+  plans[key] = plan;
+  return plans;
+}
+
+// ─── The account of the plan (§ 5.6) ──────────────────────────────────────────
+
+/** Rows of spending that belong to no expense category (cleared or deleted). */
+export const UNCATEGORIZED_ID = 'uncategorized';
+
+export interface PlanCategory {
+  categoryId: string;
+  name: string;
+  type: ExpenseCategory['type'] | null;
+  forecast: VoiceForecast;
+  /** The category's own budget; type and subcategory budgets are limits inside it (D-PB15). */
+  budget: BudgetItem | null;
+}
+
+/**
+ * The categories the window lists (D-PB5): every spending category that spent in the history or
+ * is expected to, plus every one with a budget; by the history's total, then by name. «Senza
+ * categoria» closes the list when something is expected in it.
+ */
+export function buildPlanCategories(
+  categories: readonly ExpenseCategory[],
+  items: readonly BudgetItem[],
+  context: PlanContext,
+): PlanCategory[] {
+  const spendingCategories = categories.filter((c) => c.type === 'fixed' || c.type === 'variable' || c.type === 'debt');
+  const known = new Set(spendingCategories.map((c) => c.id));
+  const loose = context.rows
+    .filter((row) => row.type !== 'income' && row.type !== 'transfer' && !known.has(row.categoryId))
+    .map((row) => ({ ...row, categoryId: UNCATEGORIZED_ID }));
+  // Rows keep their own id in every known category, so one reader serves both.
+  const rows = [...context.rows.filter((row) => row.type === 'income' || known.has(row.categoryId)), ...loose];
+  const reader = createPlanReader({ ...context, rows });
+
+  const voiceOf = (categoryId: string): BudgetVoice => ({ kind: 'expense', scope: 'category', categoryId });
+  const list: PlanCategory[] = spendingCategories
+    .map((category) => ({
+      categoryId: category.id,
+      name: category.name,
+      type: category.type,
+      forecast: reader.forecast(voiceOf(category.id)),
+      budget:
+        items.find((i) => i.kind === 'expense' && i.scope === 'category' && i.categoryId === category.id) ?? null,
+    }))
+    .filter((line) => line.budget !== null || line.forecast.total > 0 || line.forecast.forecast > 0)
+    .sort((a, b) => b.forecast.total - a.forecast.total || a.name.localeCompare(b.name, 'it'));
+
+  const uncategorized = reader.forecast(voiceOf(UNCATEGORIZED_ID));
+  if (uncategorized.forecast > 0) {
+    list.push({ categoryId: UNCATEGORIZED_ID, name: 'Senza categoria', type: null, forecast: uncategorized, budget: null });
+  }
+  return list;
+}
+
+/** `F`: «Fuori dal budget», spent in the closed months plus the history's average for the rest. */
+export function outsideBudget({ rows, now, oldest = null }: PlanContext): number {
+  const months = planMonths(now);
+  const n = coveredMonths(rows, now, oldest);
+  let history = 0;
+  let closed = 0;
+  for (const row of rows) {
+    if (row.excludeFromBudget !== true || row.type === 'income' || row.type === 'transfer') continue;
+    const index = monthIndexOf(row.date);
+    const amount = Math.abs(row.amount);
+    if (index >= months.historyFrom && index <= months.historyTo) history += amount;
+    if (index >= months.yearFrom && index < months.remainingFrom) closed += amount;
+  }
+  return closed + (n > 0 ? (history / n) * months.remaining : 0);
+}
+
+/** `E`: what the year will cost in a category, budget or not. */
+export function expectedSpending(line: PlanCategory, remaining: number): number {
+  const { budget, forecast } = line;
+  if (!budget) return forecast.forecast;
+  if (budget.period === 'annual') return Math.max(budget.amount, forecast.spentToDate);
+  return forecast.spentInClosedMonths + budget.amount * remaining;
+}
+
+export type PlanStatus = 'missing-savings' | 'missing-income' | 'savings-exceed' | 'outside-exceed' | 'ok';
+
+export interface PlanInput {
+  lines: readonly PlanCategory[];
+  remaining: number;
+  /** null = the field is empty. */
+  income: number | null;
+  /** In euro (`savingsInEuro`); null = the field is empty. */
+  savings: number | null;
+  /** `F` (`outsideBudget`). */
+  outside: number;
+  ceiling: number | undefined;
+}
+
+export interface BudgetPlan {
+  status: PlanStatus;
+  remaining: number;
+  savings: number | null;
+  /** `F`. */
+  outside: number;
+  /** `P = income − savings`. */
+  spendable: number | null;
+  /** `L = P − F`, «sotto il tetto». */
+  limit: number | null;
+  /** `Σ R`. */
+  spentSoFar: number;
+  /** `A = Σ E`. */
+  expected: number;
+  /** `A − L`, only when the plan can be computed. */
+  over: number | null;
+  /** `T*`. */
+  proposedCeiling: number | null;
+  /** The bar's parts; they add up to `expected`. */
+  bar: { spent: number; monthly: number; annual: number; unbudgeted: number };
+  /** How much more than the plan the written ceiling lets one spend (above 10 €). */
+  ceilingExcess: number | null;
+  /** The year's budgets as a monthly share of the ceiling, with the two largest by name (D-PB19). */
+  annualShare: { perMonth: number; names: string[] } | null;
+  /** The month's category budgets above the written ceiling (D-PB21): said, never blocking. */
+  monthlyOverCeiling: { total: number; excess: number } | null;
+}
+
+export function computeBudgetPlan({ lines, remaining, income, savings, outside, ceiling }: PlanInput): BudgetPlan {
+  const bar = { spent: 0, monthly: 0, annual: 0, unbudgeted: 0 };
+  let expected = 0;
+  let spentSoFar = 0;
+  let monthlyBudgets = 0;
+  for (const line of lines) {
+    const value = expectedSpending(line, remaining);
+    const spent = line.forecast.spentInClosedMonths;
+    expected += value;
+    spentSoFar += spent;
+    bar.spent += spent;
+    if (!line.budget) bar.unbudgeted += value - spent;
+    else if (line.budget.period === 'annual') bar.annual += value - spent;
+    else {
+      bar.monthly += value - spent;
+      monthlyBudgets += line.budget.amount;
+    }
+  }
+
+  const spendable = income === null || savings === null ? null : income - savings;
+  const limit = spendable === null ? null : spendable - outside;
+  let status: PlanStatus = 'ok';
+  if (savings === null) status = 'missing-savings';
+  else if (income === null) status = 'missing-income';
+  else if (spendable! <= EPSILON) status = 'savings-exceed';
+  else if (limit! <= EPSILON) status = 'outside-exceed';
+
+  const computable = status === 'ok';
+  const excess = computable && ceiling !== undefined ? spentSoFar + remaining * ceiling - limit! : 0;
+  const annual = lines
+    .flatMap((line) => (line.budget?.period === 'annual' ? [{ name: line.name, amount: line.budget.amount }] : []))
+    .sort((a, b) => b.amount - a.amount);
+
+  return {
+    status,
+    remaining,
+    savings,
+    outside,
+    spendable,
+    limit,
+    spentSoFar,
+    expected,
+    over: computable ? expected - limit! : null,
+    proposedCeiling: computable ? Math.max(0, Math.floor((limit! - spentSoFar) / remaining / 10) * 10) : null,
+    bar,
+    ceilingExcess: excess > 10 ? excess : null,
+    annualShare:
+      annual.length > 0
+        ? {
+            perMonth: annual.reduce((sum, a) => sum + a.amount, 0) / 12,
+            names: annual.slice(0, 2).map((a) => a.name),
+          }
+        : null,
+    monthlyOverCeiling:
+      ceiling !== undefined && monthlyBudgets > ceiling
+        ? { total: monthlyBudgets, excess: monthlyBudgets - ceiling }
+        : null,
+  };
+}
+
+// ─── «Adatta le variabili» (§ 5.7) ────────────────────────────────────────────
+
+export type VariableFit =
+  | { status: 'fitted'; amounts: Record<string, number>; count: number }
+  /** Even at the minimum the variable budgets are not enough: nothing changes. */
+  | { status: 'insufficient'; missing: number };
+
+/**
+ * Cuts the variable category budgets in proportion until the plan holds (D-PB9, D-PB23): never
+ * below 10 € (or what an annual budget already spent), never above where it started. Returns the
+ * new figures by item id, each in its own period; the caller writes them in the draft.
+ */
+export function fitVariableBudgets(lines: readonly PlanCategory[], over: number, remaining: number): VariableFit {
+  const voices = lines.flatMap((line) => {
+    const { budget } = line;
+    if (!budget || line.type !== 'variable') return [];
+    const annual = budget.period === 'annual';
+    const spent = annual ? line.forecast.spentToDate : 0;
+    const floor = Math.min(budget.amount, annual ? Math.max(MIN_BUDGET, Math.ceil(spent / 10) * 10) : MIN_BUDGET);
+    /** What is left to spend under a figure `b`. */
+    const weight = (b: number) => (annual ? Math.max(0, b - spent) : b * remaining);
+    return [{ id: budget.id, start: budget.amount, spent, floor, weight, value: budget.amount }];
+  });
+
+  const reducible = voices.reduce((sum, v) => sum + v.weight(v.start) - v.weight(v.floor), 0);
+  if (reducible < over - EPSILON) return { status: 'insufficient', missing: over - reducible };
+
+  const totalWeight = voices.reduce((sum, v) => sum + v.weight(v.start), 0);
+  const share = totalWeight > 0 ? Math.max(0, 1 - Math.max(0, over) / totalWeight) : 1;
+  let left = over;
+  for (const v of voices) {
+    if (over <= EPSILON) break;
+    const scaled = roundTo(v.spent + Math.max(0, v.start - v.spent) * share, 10);
+    v.value = Math.min(v.start, Math.max(v.floor, scaled));
+    left -= v.weight(v.start) - v.weight(v.value);
+  }
+
+  while (left > EPSILON) {
+    const [largest] = voices.filter((v) => v.value > v.floor).sort((a, b) => b.weight(b.value) - a.weight(a.value));
+    if (!largest) break;
+    const next = Math.max(largest.floor, largest.value - 10);
+    left -= largest.weight(largest.value) - largest.weight(next);
+    largest.value = next;
+  }
+
+  const changed = voices.filter((v) => v.value !== v.start);
+  return { status: 'fitted', amounts: Object.fromEntries(changed.map((v) => [v.id, v.value])), count: changed.length };
+}

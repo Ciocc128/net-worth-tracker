@@ -237,7 +237,7 @@ holds it): how it was learned is `git log`'s.
   seven places of doc/guide/impostazioni.md § Settings — the FIVE places, `goals.all` from Obiettivi AND the assistant's
   goal card).
 - **The expenses are read by WINDOW, and `lib/utils/expenseWindows.ts` is the ONE source of the windows** (2026-09-30):
-  Tracciamento and Divisione (`trackingWindow`), Budget (`budgetWindow`, `budgetSuggestionWindow`) and FIRE
+  Tracciamento and Divisione (`trackingWindow`), Budget (`budgetWindow`, `planWindow`) and FIRE
   (`fireWindows`) read `useExpensesInRange(ownerId, window)`, one key per window UNDER `expenses.all`; Storico, Analisi
   (owner's decision: a window left out only 48 rows of 1547) and the cost centres read the whole list. **A window is the
   UNION of what its page reads** — a new reader widens it in the same commit and joins

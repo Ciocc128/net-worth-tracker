@@ -14,7 +14,8 @@ import { TILE_EYEBROW_CLASS } from '@/components/ui/tile';
 import { BudgetDeleteButton } from '@/components/cashflow/budget/BudgetDeleteButton';
 import { DEFAULT_ALERT_THRESHOLDS, type BudgetItem } from '@/types/budget';
 import type { ExpenseCategory } from '@/types/expenses';
-import { validateBudgetAllocation, getDefaultAmount } from '@/lib/utils/budgetUtils';
+import { validateBudgetAllocation } from '@/lib/utils/budgetUtils';
+import { suggestBudgetAmount } from '@/lib/utils/budgetPlan';
 import {
   budgetRowLabel,
   buildBudgetItem,
@@ -29,7 +30,7 @@ import {
   describeBudgetWindowCheck,
 } from '@/lib/utils/budgetNarrative';
 import { expensesInRangeQueryOptions, useExpensesInRange } from '@/lib/hooks/useExpenses';
-import { budgetSuggestionWindow } from '@/lib/utils/expenseWindows';
+import { planWindow } from '@/lib/utils/expenseWindows';
 import { getItalyMonth } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { cn } from '@/lib/utils';
@@ -56,9 +57,10 @@ interface TettoEBudgetDialogProps {
   categories: ExpenseCategory[];
   /** Whose history the suggested amount is read from; null before the account resolves. */
   ownerId: string | null;
-  /** The tab's clock: «last year» for the suggestion is the year before this instant's. */
+  /** The tab's clock: the suggestion reads the 12 closed months before this instant's. */
   now: Date;
-  historyStartYear: number;
+  /** The day of the account's first row: the months the suggestion's average is on. */
+  oldest: Date | null;
   saved: BudgetWindowValues;
   isDemo: boolean;
   intent?: BudgetWindowIntent;
@@ -87,8 +89,8 @@ function parseAmount(text: string | undefined): number | null {
  * «Salva» hands it to the caller, Tracciamento, which writes it with `saveBudgetConfig`), the same armed
  * delete, `returnFocusTo`. Mounted only while open: the draft is born from the saved values.
  *
- * A new row picks a type, a category or a subcategory and an amount, pre-filled from last year's
- * spending (`getDefaultAmount`). A subcategory budget sits under its category's row; a type
+ * A new row picks a type, a category or a subcategory and an amount, pre-filled from the forecast
+ * of the planned year (`suggestBudgetAmount`, doc/pianificazione-budget § 5.3). A subcategory budget sits under its category's row; a type
  * budget («Tutte le variabili») opens the month's list. The check line under the list is the
  * allocation rule of before: `ceiling − Σ monthly budgets`, and «Salva» is off while it is
  * negative.
@@ -100,7 +102,7 @@ export function TettoEBudgetDialog({
   categories,
   ownerId,
   now,
-  historyStartYear,
+  oldest,
   saved,
   isDemo,
   intent,
@@ -122,9 +124,9 @@ export function TettoEBudgetDialog({
   const [announcement, setAnnouncement] = useState('');
   const suggestionFor = useRef<string | null>(null);
 
-  // The years a new row's amount is suggested from are not in the tab's window: read from the
+  // The rows a new row's amount is suggested from are not in the tab's window: read from the
   // moment the window opens, so the rows are usually in memory by the time a target is picked.
-  const suggestionWindow = useMemo(() => budgetSuggestionWindow(now, historyStartYear), [now, historyStartYear]);
+  const suggestionWindow = useMemo(() => planWindow(now), [now]);
   useExpensesInRange(ownerId ?? undefined, suggestionWindow);
 
   const overall = parseAmount(overallText) ?? undefined;
@@ -169,16 +171,15 @@ export function TettoEBudgetDialog({
   const suggestAmount = useCallback(
     async (section: BudgetSectionId, key: string) => {
       const choice = listBudgetChoices(section, categories, draftItems).find((c) => c.key === key);
-      if (!choice || !ownerId || !suggestionWindow) return;
+      if (!choice || !ownerId) return;
       try {
         const history = await queryClient.fetchQuery(expensesInRangeQueryOptions(ownerId, suggestionWindow));
         if (suggestionFor.current !== key) return;
         const { kind, period } = sectionShape(section);
-        const suggested = getDefaultAmount(
+        const suggested = suggestBudgetAmount(
           { kind, scope: choice.scope, expenseType: choice.expenseType, categoryId: choice.categoryId, subCategoryId: choice.subCategoryId },
-          history,
-          historyStartYear,
           period,
+          { rows: history, now, oldest },
         );
         // Only into a field still empty: what was typed while the rows were being read wins.
         if (suggested > 0) setNewAmount((current) => (current === '' ? String(Math.round(suggested)) : current));
@@ -187,7 +188,7 @@ export function TettoEBudgetDialog({
         console.error('Failed to read the history behind a budget suggestion', { ownerId, key, error });
       }
     },
-    [categories, draftItems, ownerId, suggestionWindow, queryClient, historyStartYear],
+    [categories, draftItems, ownerId, suggestionWindow, queryClient, now, oldest],
   );
 
   const pickChoice = (key: string) => {

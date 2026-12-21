@@ -145,7 +145,6 @@ export default function CashflowPage() {
   const costCentersEnabled: boolean | null = settingsSettled ? (settings?.costCentersEnabled ?? false) : null;
   const expenseSplitEnabled: boolean | null = settingsSettled ? (settings?.expenseSplitEnabled ?? false) : null;
   const familyMembers = useMemo(() => settings?.familyMembers ?? EMPTY_FAMILY_MEMBERS, [settings]);
-  const cashflowHistoryStartYear = settings?.cashflowHistoryStartYear ?? DEFAULT_HISTORY_START_YEAR;
 
   useEffect(() => {
     if (!settingsError) return;
@@ -395,7 +394,6 @@ export default function CashflowPage() {
             onPeriodChange={setTrackingPeriod}
             bounds={expenseBounds}
             categories={categories}
-            historyStartYear={cashflowHistoryStartYear}
             initialOwnerId={ownerParam}
             loading={loading}
               loadFailed={loadFailed}

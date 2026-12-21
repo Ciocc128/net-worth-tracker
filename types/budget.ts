@@ -43,17 +43,34 @@ export interface BudgetItem {
   order: number;
 }
 
+// The plan of one calendar year (doc/pianificazione-budget/README.md § 5.1, D-PB13): the income
+// and the savings the owner wanted when the year was planned. The budgets themselves stay in
+// `items` and apply from when they are saved (D-PB10).
+export interface BudgetYearPlan {
+  /** The year's income in euro, as fixed on save: the history's proposal or typed by hand. */
+  income: number;
+  incomeSource: 'history' | 'manual';
+  /** The savings as typed: euro, or a percentage of the income. */
+  savingsMode: 'amount' | 'percent';
+  savingsValue: number;
+  /** When the income was proposed from history; absent with 'manual'. */
+  incomeProposedAt?: Date;
+  savedAt: Date;
+}
+
 // Single document per user stored at budgets/{userId}
 export interface BudgetConfig {
   userId: string;
   items: BudgetItem[];
   // Overall monthly spending ceiling across all expenses. undefined = not set.
-  // When set, the sum of expense Category budgets must not exceed it (validateBudgetAllocation).
+  // When set, the monthly Category budgets above it are flagged (validateBudgetAllocation).
   overallMonthlyAmount?: number;
   // Master switch for threshold alerts (in-app banner + monthly-email section).
   alertsEnabled?: boolean;
   // Percentage thresholds that trigger an alert when crossed (default [50, 75, 90, 100]).
   alertThresholds?: number[];
+  // One plan per year, keyed 'YYYY'. Rewritten whole with the document.
+  yearPlans?: Record<string, BudgetYearPlan>;
   updatedAt: Date;
 }
 

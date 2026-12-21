@@ -119,18 +119,26 @@ export function trackingWindow(period: Period, now: Date = new Date()): ExpenseW
   };
 }
 
+/** The months of history behind every average of the yearly budget plan (D-PB4). */
+export const PLAN_HISTORY_MONTHS = 12;
+
+/** The year being planned: this one, or the next from December on (D-PB10). */
+export function planYear(now: Date): number {
+  const { year, month } = getItalyMonthYear(now);
+  return month === 12 ? year + 1 : year;
+}
+
 /**
- * The years a NEW budget's suggested amount is drawn from (`getDefaultAmount`: the most recent
- * year before this one with spending on the category, back to the floor) — read by the budget
- * dialog alone, when it opens. A window of its own because the suggestion needs WHOLE years: the
- * months of last year that `budgetWindow` holds from January to May would read as a year's total.
- *
- * Null when the floor leaves no year before this one: there is nothing to suggest from.
+ * The yearly budget plan (doc/pianificazione-budget/README.md § 5.2): from the first of the 12
+ * closed months before today's to 31 December of the planned year — the averages behind, the
+ * series already in the calendar ahead. Read by the budget window alone, when it opens.
  */
-export function budgetSuggestionWindow(now: Date, historyStartYear: number): ExpenseWindow | null {
-  const lastYear = getItalyMonthYear(now).year - 1;
-  if (historyStartYear > lastYear) return null;
-  return { from: startOfCalendarDay(historyStartYear, 1, 1), to: endOfCalendarMonth(lastYear, 12) };
+export function planWindow(now: Date): ExpenseWindow {
+  const { year, month } = getItalyMonthYear(now);
+  return {
+    from: startOfCalendarDay(year, month - PLAN_HISTORY_MONTHS, 1),
+    to: endOfCalendarMonth(planYear(now), 12),
+  };
 }
 
 export interface FireWindows {
