@@ -28,7 +28,7 @@ import {
   monthsToRebuild,
   type ExpenseFlowSource,
 } from '@/lib/utils/expenseTotals';
-import { EXPENSE_TOTALS_COLLECTION } from '@/types/expenseTotals';
+import { EXPENSE_TOTALS_COLLECTION, type ExpenseTotalsYear } from '@/types/expenseTotals';
 import type { Expense } from '@/types/expenses';
 
 /** `loadExpenseFlows`' reads on the client SDK, for one owner. */
@@ -78,6 +78,12 @@ export async function readExpenseFlows(
     from: options.from ?? null,
     realRowsCategoryId: options.realRowsCategoryId,
   });
+}
+
+/** One year's totals document, or null when the cron has not built it (Y reads: the owner's documents are one query). */
+export async function readExpenseTotalsYear(ownerId: string, year: number): Promise<ExpenseTotalsYear | null> {
+  const [doc] = await expenseFlowSourceClient(ownerId).readYears([year]);
+  return doc ?? null;
 }
 
 type DateLike = Date | { toDate(): Date } | null | undefined;

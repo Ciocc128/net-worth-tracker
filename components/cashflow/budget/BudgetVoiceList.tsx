@@ -1,0 +1,281 @@
+'use client';
+
+import { useState } from 'react';
+import { ChevronRight, X } from 'lucide-react';
+import { SegmentedPill } from '@/components/ui/segmented-pill';
+import { BudgetDeleteButton, FIELD_CLEAR_CLASS } from '@/components/cashflow/budget/BudgetDeleteButton';
+import { PlanAmountField } from '@/components/cashflow/budget/PlanAmountField';
+import type { BudgetDraft, DraftVoice } from '@/lib/utils/budgetPlanDraft';
+import type { VoiceForecast } from '@/lib/utils/budgetPlan';
+import type { ForecastGap, VoiceNote } from '@/lib/utils/budgetPlanNarrative';
+import { describeBudgetDeleteConsequence } from '@/lib/utils/budgetNarrative';
+import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
+import type { BudgetPeriod } from '@/types/budget';
+import { cn } from '@/lib/utils';
+
+/** One line of «Categorie di spesa»: a type, a category, a subcategory, or «Senza categoria». */
+export interface VoiceRow {
+  key: string;
+  /** Null for a line that cannot hold a budget («Senza categoria»). */
+  voice: DraftVoice | null;
+  name: string;
+  /** The name with its category, for the controls' accessible names. */
+  fullName: string;
+  chip: string | null;
+  indented: boolean;
+  forecast: VoiceForecast;
+  /** What is spent in the closed months of the year (during the year) or in the history's. */
+  spent: number;
+  note: VoiceNote | null;
+  draft: BudgetDraft | null;
+  period: BudgetPeriod;
+  /** The figure of «Usa»; null with a budget or nothing to expect. */
+  proposal: number | null;
+  gap: ForecastGap;
+  /** Undefined without subcategories. */
+  expanded?: boolean;
+}
+
+export interface VoiceActions {
+  onAmount: (row: VoiceRow, text: string) => void;
+  onPeriod: (row: VoiceRow, period: BudgetPeriod) => void;
+  onToggle: (row: VoiceRow) => void;
+  announce: (text: string) => void;
+}
+
+interface VoiceListProps extends VoiceActions {
+  rows: VoiceRow[];
+  layout: 'phone' | 'tablet' | 'table';
+  /** «Ultimi 12 mesi» or «Speso nel 2027». */
+  spentTitle: string;
+  forecastTitle: string;
+  disabled: boolean;
+}
+
+const euro = (value: number) => cachedFormatCurrencyEUR(value, true);
+const PERIODS = [
+  { value: 'monthly', label: 'Mese' },
+  { value: 'annual', label: 'Anno' },
+] as const;
+
+export const TEXT_ACTION_CLASS =
+  'inline-flex min-h-11 items-center whitespace-nowrap rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 pointer-fine:min-h-8';
+
+/** A pill 44px tall in all, for a finger: the option fills it and the marker keeps its inset. */
+export const TOUCH_PILL_CLASS = 'pointer-coarse:gap-0 pointer-coarse:p-0 pointer-coarse:[&_.bg-segment-active]:inset-[3px]';
+const CARD_PILL_CLASS = 'gap-0 p-0 [&_.bg-segment-active]:inset-[3px]';
+const CARD_OPTION_CLASS = 'h-11 flex-1 text-[13px] [@media(hover:hover)_and_(pointer:fine)]:h-11';
+
+const GAP_TONE: Record<ForecastGap['tone'], string> = { none: 'text-muted-foreground', equal: '', below: 'text-positive', above: '' };
+
+function VoiceName({ row, onToggle, strong }: { row: VoiceRow; onToggle: VoiceActions['onToggle']; strong?: boolean }) {
+  const name = (
+    <span className={cn('min-w-0 truncate', strong && 'font-semibold')} title={row.fullName}>
+      {row.name}
+    </span>
+  );
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {row.expanded === undefined ? (
+        name
+      ) : (
+        <button
+          type="button"
+          aria-expanded={row.expanded}
+          aria-label={`Sottocategorie di ${row.name}`}
+          onClick={() => onToggle(row)}
+          className="-my-3 flex min-h-11 min-w-0 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:my-0 pointer-fine:min-h-8"
+        >
+          {name}
+          <ChevronRight
+            className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', row.expanded && 'rotate-90')}
+            aria-hidden="true"
+          />
+        </button>
+      )}
+      {row.chip && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">{row.chip}</span>}
+    </span>
+  );
+}
+
+function VoiceNoteLine({ note }: { note: VoiceNote | null }) {
+  if (!note) return null;
+  return (
+    <span
+      className="block text-[12px] text-muted-foreground"
+      style={note.tone === 'calendar' ? { color: 'color-mix(in oklab, var(--hero-series) 65%, var(--foreground))' } : undefined}
+    >
+      {note.text}
+    </span>
+  );
+}
+
+function VoicePeriod({ row, onPeriod, disabled, card }: { row: VoiceRow; onPeriod: VoiceActions['onPeriod']; disabled: boolean; card?: boolean }) {
+  return (
+    <SegmentedPill
+      size="sm"
+      semantics="radio"
+      options={PERIODS}
+      value={row.period}
+      onChange={(period) => onPeriod(row, period)}
+      layoutId="budget-periodo"
+      ariaLabel={`Periodo del budget di ${row.fullName}`}
+      disabled={disabled}
+      className={card ? cn(CARD_PILL_CLASS, 'flex flex-1') : TOUCH_PILL_CLASS}
+      optionClassName={card ? CARD_OPTION_CLASS : undefined}
+    />
+  );
+}
+
+function VoiceAmount({
+  row,
+  onAmount,
+  announce,
+  onArmedChange,
+  disabled,
+  className,
+}: Pick<VoiceActions, 'onAmount' | 'announce'> & { row: VoiceRow; onArmedChange: (armed: boolean) => void; disabled: boolean; className: string }) {
+  const text = row.draft?.text ?? '';
+  const clear = () => onAmount(row, '');
+  return (
+    <PlanAmountField
+      column
+      value={text}
+      onChange={(next) => onAmount(row, next)}
+      ariaLabel={`Budget di ${row.fullName}`}
+      placeholder="nessuno"
+      disabled={disabled}
+      className={className}
+    >
+      {text !== '' &&
+        (row.draft?.saved ? (
+          <BudgetDeleteButton variant="field" label={row.fullName} kind="expense" disabled={disabled} onDelete={clear} announce={announce} onArmedChange={onArmedChange} />
+        ) : (
+          <button type="button" aria-label={`Togli il budget di ${row.fullName}`} onClick={clear} disabled={disabled} className={FIELD_CLEAR_CLASS}>
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ))}
+    </PlanAmountField>
+  );
+}
+
+function UseForecast({ row, onAmount, disabled }: { row: VoiceRow; onAmount: VoiceActions['onAmount']; disabled: boolean }) {
+  if (row.proposal === null) return null;
+  return (
+    <button
+      type="button"
+      className={TEXT_ACTION_CLASS}
+      disabled={disabled}
+      aria-label={`Usa ${euro(row.proposal)} per ${row.fullName}`}
+      onClick={() => onAmount(row, String(row.proposal))}
+    >
+      Usa&nbsp;<span className="font-mono tabular-nums">{euro(row.proposal)}</span>
+    </button>
+  );
+}
+
+const HEAD_CLASS = 'whitespace-nowrap px-1.5 py-1.5 text-right text-[12px] font-medium text-muted-foreground';
+const FIGURE_CLASS = 'whitespace-nowrap px-1.5 text-right font-mono tabular-nums';
+
+/** «Categorie di spesa» (§ 6.1): a table from 880px of window, cards below it (§ 6.2). */
+export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disabled, onAmount, onPeriod, onToggle, announce }: VoiceListProps) {
+  const [armedKey, setArmedKey] = useState<string | null>(null);
+  const armedChange = (row: VoiceRow) => (armed: boolean) => setArmedKey((current) => (armed ? row.key : current === row.key ? null : current));
+  const consequence = (row: VoiceRow) =>
+    armedKey === row.key ? <span className="block text-[11px] text-destructive">{describeBudgetDeleteConsequence('expense', row.fullName)}</span> : null;
+
+  if (layout === 'table') {
+    return (
+      <table className="w-full border-collapse text-[13px]">
+        <thead>
+          <tr className="border-b border-border">
+            <th scope="col" className={cn(HEAD_CLASS, 'text-left')}>Categoria</th>
+            <th scope="col" className={HEAD_CLASS}>Media al mese</th>
+            <th scope="col" className={HEAD_CLASS}>{spentTitle}</th>
+            <th scope="col" className={HEAD_CLASS}>{forecastTitle}</th>
+            <td />
+            <th scope="col" className={HEAD_CLASS}>Budget</th>
+            <th scope="col" className={HEAD_CLASS}>Periodo</th>
+            <th scope="col" className={HEAD_CLASS}>vs previsione</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.key} data-voice={row.fullName} className="border-b border-border">
+              <th scope="row" className={cn('w-full max-w-0 px-1.5 py-1.5 text-left font-normal', row.indented && 'pl-6')}>
+                <VoiceName row={row} onToggle={onToggle} />
+                {consequence(row) ?? <VoiceNoteLine note={row.note} />}
+              </th>
+              <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.forecast.monthly) : '—'}</td>
+              <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.spent) : '—'}</td>
+              <td className={cn(FIGURE_CLASS, 'font-semibold')}>{row.forecast.months > 0 ? euro(row.forecast.forecast) : '—'}</td>
+              <td className="px-1.5 text-right">{row.voice && <UseForecast row={row} onAmount={onAmount} disabled={disabled} />}</td>
+              <td className="px-1.5 py-1.5">
+                {row.voice && (
+                  <VoiceAmount
+                    row={row}
+                    onAmount={onAmount}
+                    announce={announce}
+                    onArmedChange={armedChange(row)}
+                    disabled={disabled}
+                    className="ml-auto h-11 w-[116px] pointer-fine:h-8"
+                  />
+                )}
+              </td>
+              <td className="px-1.5 text-right">{row.voice && <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} />}</td>
+              <td className={cn('whitespace-nowrap px-1.5 text-right', row.gap.tone !== 'equal' && 'font-mono tabular-nums', GAP_TONE[row.gap.tone])}>
+                {row.gap.text}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+
+  const tablet = layout === 'tablet';
+  return (
+    <ul className="flex flex-col">
+      {rows.map((row) => (
+        <li
+          key={row.key}
+          data-voice={row.fullName}
+          className={cn('border-b border-border py-3', row.indented && 'pl-4', tablet && 'grid grid-cols-[minmax(0,1fr)_330px] items-center gap-x-4')}
+        >
+          <div className="min-w-0">
+            <div className="flex min-h-6 items-center justify-between gap-2 text-[15px]">
+              <VoiceName row={row} onToggle={onToggle} strong />
+              {row.voice && (
+                <span className="-my-2.5 shrink-0">
+                  <UseForecast row={row} onAmount={onAmount} disabled={disabled} />
+                </span>
+              )}
+            </div>
+            <p className="text-[13px] text-muted-foreground">
+              media <Figure value={row.forecast.months > 0 ? row.forecast.monthly : null} />
+              /mese · previsione <Figure value={row.forecast.months > 0 ? row.forecast.forecast : null} />
+            </p>
+            {consequence(row) ?? <VoiceNoteLine note={row.note} />}
+          </div>
+          {row.voice && (
+            <div className={cn('flex gap-2.5', !tablet && 'mt-2')}>
+              <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} card />
+              <VoiceAmount
+                row={row}
+                onAmount={onAmount}
+                announce={announce}
+                onArmedChange={armedChange(row)}
+                disabled={disabled}
+                className="h-11 min-w-0 flex-1"
+              />
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Figure({ value }: { value: number | null }) {
+  return <span className="font-mono font-semibold tabular-nums text-foreground">{value === null ? '—' : euro(value)}</span>;
+}

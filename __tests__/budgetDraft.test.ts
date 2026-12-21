@@ -15,8 +15,6 @@ vi.mock('firebase/firestore', () => ({
 // The Firebase chain is mocked as in budgetNarrative.test.ts.
 import type { BudgetItem } from '@/types/budget';
 import type { ExpenseCategory } from '@/types/expenses';
-import { validateBudgetAllocation } from '@/lib/utils/budgetUtils';
-import { describeBudgetWindowCheck } from '@/lib/utils/budgetNarrative';
 import { budgetRowLabel, buildBudgetItem, listBudgetChoices, orderSectionRows } from '@/lib/utils/budgetDraft';
 
 const category = (id: string, name: string, type: ExpenseCategory['type'], subs: string[] = []): ExpenseCategory => ({
@@ -41,29 +39,6 @@ const item = (over: Partial<BudgetItem> & Pick<BudgetItem, 'id' | 'scope'>): Bud
   amount: 100,
   order: 0,
   ...over,
-});
-
-const text = (n: ReturnType<typeof describeBudgetWindowCheck>) => n.map((s) => s.text).join('').replace(/ /g, ' ');
-
-describe('the control line of «Tetto e budget» (§ 5.9)', () => {
-  // Ceiling 2000, month budgets 450 + 150 = 600 → 2000 − 600 = 1400 left for the categories without a budget.
-  it('says what is left of the ceiling', () => {
-    const items = [item({ id: 'a', scope: 'category', categoryId: 'cibo', amount: 450 }), item({ id: 'b', scope: 'category', categoryId: 'casa', amount: 150 })];
-    const line = text(describeBudgetWindowCheck(validateBudgetAllocation(items, 2000)));
-    expect(line).toMatch(/^Restano 1\.400,?\d* ?€ del tetto per le categorie senza budget\.$/);
-  });
-
-  // 1500 + 600 = 2100 against 2000 → over by 100.
-  it('says by how much the budgets exceed the ceiling, and refuses to save', () => {
-    const items = [item({ id: 'a', scope: 'category', categoryId: 'cibo', amount: 1500 }), item({ id: 'b', scope: 'category', categoryId: 'casa', amount: 600 })];
-    const validation = validateBudgetAllocation(items, 2000);
-    expect(validation.valid).toBe(false);
-    expect(text(describeBudgetWindowCheck(validation))).toMatch(/^I budget del mese superano il tetto di 100,?\d* ?€\.$/);
-  });
-
-  it('has nothing to leave without a ceiling', () => {
-    expect(text(describeBudgetWindowCheck(validateBudgetAllocation([], undefined)))).toBe('Senza un tetto i budget non hanno un limite complessivo.');
-  });
 });
 
 describe('listBudgetChoices', () => {

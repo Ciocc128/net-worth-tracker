@@ -1,0 +1,175 @@
+/**
+ * The words of the «Piano dei budget» window (PB2, doc/pianificazione-budget/README.md § 6) that belong
+ * to the window alone: its opening line, the notes of its three cells and of its rows. The plan's own
+ * sentences (the verdict, the ceiling, the fit) are in `budgetNarrative.ts` (PB1). A module of its own so
+ * that only the window's chunk carries it.
+ *
+ * A clause the data cannot support is dropped: no history, no average; no totals document, no «Nel 2025».
+ */
+
+import { MONTH_NAMES } from '@/lib/constants/months';
+import type { BudgetPeriod } from '@/types/budget';
+import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
+import { PLAN_HISTORY_MONTHS, planYear, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
+import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
+import { getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
+
+const prose = (text: string): NarrativeSegment => ({ text });
+const figure = (text: string): NarrativeSegment => ({ text, mono: true });
+const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
+const monthName = (month: number) => MONTH_NAMES[month - 1].toLowerCase();
+
+/** «25%», «20,5%»: a decimal only when it prints one. */
+function percent(value: number): { text: string; article: string } {
+  const decimals = Math.abs(value - Math.round(value)) < 0.05 ? 0 : 1;
+  return { text: formatPercentageIt(value, decimals), article: articleForPercent(value, decimals) };
+}
+
+/** The line under the title. In December the plan is next year's but the budgets start now (D-PB24). */
+export function describePlanOpening(now: Date, compact: boolean): string {
+  const { year, month } = getItalyMonthYear(now);
+  const start = compact
+    ? 'Parti dal risparmio che vuoi.'
+    : 'Parti dal risparmio che vuoi: quello che resta delle entrate è la spesa possibile.';
+  const when =
+    planYear(now) > year
+      ? `Se salvi ora i budget valgono già da dicembre ${year}, anche per l'email di fine mese.`
+      : `Valgono da ${monthName(month)} in poi.`;
+  return `${start} ${when}`;
+}
+
+/** «medie: da dicembre 2025 a novembre 2026»; a short history says how many months it has. */
+export function describeAverageWindow(now: Date, months: number): string {
+  if (months === 0) return 'nessuno storico';
+  const { year, month } = getItalyMonthYear(now);
+  const label = (back: number) => {
+    const index = year * 12 + month - 1 - back;
+    return `${monthName((index % 12) + 1)} ${Math.floor(index / 12)}`;
+  };
+  if (months === 1) return `media su 1 mese: ${label(1)}`;
+  const range = `da ${label(months)} a ${label(1)}`;
+  return months < PLAN_HISTORY_MONTHS ? `media su ${months} mesi: ${range}` : `medie: ${range}`;
+}
+
+const lastMonths = (months: number) => (months === 1 ? "Nell'ultimo mese" : `Negli ultimi ${months} mesi`);
+
+/** Under the income «Dallo storico», proposed now. */
+export function describeIncomeHistory(proposal: IncomeProposal, lastYear: { year: number; income: number } | null): Narrative {
+  return [
+    prose(`${lastMonths(proposal.months)} `),
+    figure(euro(proposal.monthly * proposal.months)),
+    ...(proposal.months > 1 ? [prose(', in media '), figure(euro(proposal.monthly)), prose(' al mese')] : []),
+    prose('.'),
+    ...(lastYear ? [prose(` Nel ${lastYear.year} `), figure(euro(lastYear.income)), prose('.')] : []),
+  ];
+}
+
+/** Under an income saved from the history: the figure is that day's, «Ricalcola» follows it. */
+export function describeIncomeProposedOn(date: Date): string {
+  const [year, month, day] = getItalyDateIso(date).split('-').map(Number);
+  return `Proposta il ${day === 1 ? '1°' : day} ${monthName(month)} ${year}.`;
+}
+
+/** Under the savings: the other unit of what is written, and what the history kept. */
+export function describeSavings(
+  written: { mode: 'amount' | 'percent'; euro: number; income: number | null } | null,
+  proposal: IncomeProposal | null,
+): Narrative {
+  const out: Narrative = [];
+  if (written?.mode === 'percent') out.push(prose('Sono '), figure(euro(written.euro)), prose(" nell'anno. "));
+  else if (written && written.income !== null && written.income > 0) {
+    const share = percent((written.euro / written.income) * 100);
+    out.push(prose(`È ${share.article}`), figure(share.text), prose(' delle entrate. '));
+  }
+  if (!proposal) return out;
+  if (proposal.savings < 0) {
+    out.push(prose(`${lastMonths(proposal.months)} hai speso `), figure(euro(proposal.savings)), prose(' più delle entrate.'));
+    return out;
+  }
+  out.push(prose(`${lastMonths(proposal.months)} hai risparmiato `), figure(euro(proposal.savings)));
+  if (proposal.savingsPercent !== null) {
+    const share = percent(proposal.savingsPercent);
+    out.push(prose(`, ${share.article}${share.text}`));
+  }
+  out.push(prose('.'));
+  return out;
+}
+
+/** Under «Spesa possibile». */
+export function describeSpendable(plan: BudgetPlan): Narrative {
+  if (plan.spendable === null) return [prose('Entrate meno risparmio.')];
+  if (plan.status !== 'ok') return [];
+  if (plan.outside < 0.5) return [prose('Tutta sotto il tetto: nessuna spesa «fuori dal budget» prevista.')];
+  return [
+    prose('Tolti '),
+    figure(euro(plan.outside)),
+    prose(' «fuori dal budget», restano '),
+    figure(euro(plan.limit!)),
+    prose(' sotto il tetto.'),
+  ];
+}
+
+/** The legend of the plan's bar. */
+export function planBarLabel(part: PlanBarPart, remaining: number): string {
+  switch (part) {
+    case 'spent':
+      return 'Speso finora';
+    case 'monthly':
+      return `Budget del mese × ${remaining}`;
+    case 'annual':
+      return "Budget dell'anno";
+    case 'unbudgeted':
+      return 'Senza budget, alla previsione';
+    case 'over':
+      return 'Oltre';
+  }
+}
+
+export interface VoiceNote {
+  tone: 'calendar' | 'muted';
+  text: string;
+}
+
+/**
+ * The one note under a row's name: a series that moves the forecast away from the average, or why a
+ * voice without a budget is proposed «all'anno» — the few months, or the one that weighs too much
+ * («9 mesi su 12» would not explain a peak).
+ */
+export function describeVoiceNote(voice: VoiceForecast, remaining: number, proposed: BudgetPeriod | null): VoiceNote | null {
+  const series = voice.seriesAhead / remaining;
+  if (series > 0 && Math.abs(voice.ordinaryMonthly + series - voice.monthly) > 10) {
+    return { tone: 'calendar', text: `in calendario ${euro(series)} al mese` };
+  }
+  if (proposed !== 'annual' || voice.monthsWithSpending === 0) return null;
+  if (voice.monthsWithSpending > 6) {
+    return { tone: 'muted', text: `un mese pesa ${articleForPercent(voice.peakShare * 100, 0)}${formatPercentageIt(voice.peakShare * 100, 0)}: meglio all'anno` };
+  }
+  const count = voice.monthsWithSpending === 1 ? '1 mese' : `${voice.monthsWithSpending} mesi`;
+  return { tone: 'muted', text: `${count} su ${voice.months}: meglio all'anno` };
+}
+
+export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above'; text: string };
+
+/**
+ * «vs previsione», on the year: equal within what «Usa» rounds away (60 € a year for a monthly budget, 25 for
+ * an annual one).
+ */
+export function describeForecastGap(expected: number, forecast: number, period: BudgetPeriod | null): ForecastGap {
+  if (period === null) return { tone: 'none', text: '—' };
+  const gap = expected - forecast;
+  if (Math.abs(gap) <= (period === 'monthly' ? 60 : 25)) return { tone: 'equal', text: '= previsione' };
+  return gap < 0 ? { tone: 'below', text: `−${euro(gap)}` } : { tone: 'above', text: `+${euro(gap)}` };
+}
+
+/** The closed row «Obiettivi di entrata». */
+export function describeIncomeTargets(count: number): string {
+  if (count === 0) return 'nessuno';
+  return count === 1 ? '1 obiettivo' : `${count} obiettivi`;
+}
+
+/** The closed row «Avvisi soglia». */
+export function describeAlerts(enabled: boolean, thresholds: readonly number[]): string {
+  if (!enabled) return 'spenti';
+  return thresholds.length === 0 ? 'nessuna soglia' : `attivi a ${thresholds.join(' · ')}%`;
+}

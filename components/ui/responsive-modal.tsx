@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -90,6 +91,11 @@ export interface ResponsiveModalProps {
   footerNote?: React.ReactNode;
   width?: ModalWidth;
   /**
+   * On the drawer, a close button beside the title with this name — for a sheet whose footer keeps
+   * the primary action alone («Piano dei budget» on a phone). The dialog has its own always.
+   */
+  drawerCloseLabel?: string;
+  /**
    * `transform-origin` for the open animation — the point the modal grows from, usually the
    * control that opened it. Dialog only: a drawer always rises from the bottom edge, which is
    * the only direction a bottom sheet can honestly come from.
@@ -153,6 +159,7 @@ export function ResponsiveModal({
   footer,
   footerNote,
   width = 'lg',
+  drawerCloseLabel,
   triggerOrigin,
   dialogClassName,
   returnFocusTo,
@@ -200,7 +207,17 @@ export function ResponsiveModal({
       // leaving the footer buttons stuck away from the bottom edge.
       <Drawer open={open} onOpenChange={(v) => !v && onClose()} noBodyStyles repositionInputs={false}>
         <DrawerContent onEscapeKeyDown={refuseEscapeWhileArmed} onCloseAutoFocus={handleCloseAutoFocus}>
-          <DrawerHeader className="border-b px-4 pb-3 pt-2 text-left">
+          <DrawerHeader className={cn('relative border-b px-4 pb-3 pt-2 text-left', drawerCloseLabel && 'pr-14')}>
+            {drawerCloseLabel && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={drawerCloseLabel}
+                className="absolute right-2 top-0 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
             {eyebrow && <p className={TILE_EYEBROW_CLASS}>{eyebrow}</p>}
             <DrawerTitle className="text-[22px] font-semibold leading-[1.25] tracking-[-0.01em]">
               {title}

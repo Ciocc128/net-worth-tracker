@@ -649,6 +649,8 @@ export interface MosaicoTileProps {
   onEdit: (() => void) | null;
   editRef: RefObject<HTMLButtonElement | null>;
   editDisabledReason: string | null;
+  /** False until the configuration is read: the pencil waits (D-PB24). */
+  editReady: boolean;
   collapse?: TileCollapse;
   asideWhenClosed?: string;
   id?: string;
@@ -705,6 +707,7 @@ export function MosaicoTile({
   onEdit,
   editRef,
   editDisabledReason,
+  editReady,
   collapse,
   asideWhenClosed,
   id,
@@ -740,8 +743,8 @@ export function MosaicoTile({
           ref={editRef}
           type="button"
           onClick={onEdit}
-          disabled={editDisabledReason !== null}
-          aria-label={editDisabledReason ?? 'Modifica tetto e budget'}
+          disabled={editDisabledReason !== null || !editReady}
+          aria-label={editDisabledReason ?? 'Modifica il piano dei budget'}
           title={editDisabledReason ?? undefined}
           className="text-muted-foreground hover:bg-accent hover:text-foreground -m-1 rounded p-1 disabled:opacity-50 [@media(pointer:coarse)]:-m-3 [@media(pointer:coarse)]:p-3"
         >
