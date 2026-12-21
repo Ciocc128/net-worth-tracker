@@ -17,40 +17,34 @@
 
 ## 1. Session and collaboration rules
 
-1. **Never commit without explicit approval.** Do not run `git commit` (nor `--amend`) until the
-   owner gives the OK for that specific commit. Finish the work, summarise the diff, then ask.
-   Creating the branch and editing files needs no approval — only the commit does.
+1. **Get approval before committing.** Show the diff and obtain the owner's OK for the specific commit.
+   Get explicit approval for each push. Both permissions can be given in the same message.
+   Rule 6 lists exceptions. Explicit limits for the current task always apply.
+   Never push to `main`, force-push or rewrite history.
 
-2. **One branch per session.** Before starting implementation work, create a new branch from the
-   branch that is active at the start of the session. Always check which one that is; never assume
-   `master`/`main`.
+2. **One task, one branch, one PR** (D-WF-08). Start from the fork's current `origin/main` and target
+   `Ciocc128/net-worth-tracker:main`. Only use an integration branch as base and target when the owner agrees
+   to release a series together. Its final PR targets the fork's `main`. Upstream work needs separate instructions.
+   On the Mac keep the main checkout read-only and use a dedicated worktree per task. In an isolated cloud
+   checkout a task branch suffices. On resuming, reuse the task worktree after checking ownership, handoff,
+   branch, HEAD, local changes and PR. Stop on unexpected edits or concurrent use. Keep the same branch and PR.
 
-3. **One commit per session.** Everything from a session is squashed into a single commit, never
-   scattered across several.
+3. **One commit per session by default.** Agree exceptions before committing. Keep published history intact.
 
 4. **Always answer in Italian** when working on this repo. This applies to the conversational
    channel; code, identifiers and comments stay in English.
 
-5. **Questions and proposals are asked interactively** (2026-09-11). When a decision is the owner's —
-   which layers to build, on which surfaces, a wording — put it through the agent's interactive
-   question tool, one batch per topic, multi-select where the options are not exclusive and the
-   recommended option first; never a numbered list of questions in prose. The owner refines the
-   wording through the free-text answer («hai pagato», not «pagherai», for a tax the broker
-   withholds at the sale).
+5. **Group questions by topic** (D-WF-05). Ask one at a time when requested or when a choice depends on an earlier answer.
+   Use the interactive tool with multi-select for compatible options when available, otherwise ask in chat.
+   Recommend an option first, explain alternatives and allow free text.
 
-6. **Exception: cloud threads of the Net-Worth-Tracker project** (2026-10-02). Valid only for
-   sessions started from the project's threads on claude.ai; local sessions keep rules 1-5 and § 3
-   unchanged. In those threads: (a) rules 1 and 3 are relaxed: intermediate commits and pushes to
-   the thread's own branch need no per-commit approval, so the work survives a sandbox restart;
-   never push to `main`, never force-push or rewrite history. Opening the PR (always a draft),
-   taking it out of draft and merging still need the owner's approval. (b) rule 2 and § 3: the
-   branch starts from `main` of the fork and the PR targets `Ciocc128/net-worth-tracker:main`,
-   never upstream and not `develop`. (c) rule 5: there is no interactive question tool in the
-   cloud, so the question goes in the thread, one batch per topic, recommended option first.
-   (d) **Codex CLI during the Claude + Codex experiment** (2026-12-21, D-EXP-12): a Codex session working on a task
-   (roles in `doc/roles/`) gets the same relaxation as (a), locally too: intermediate commits and pushes to its own
-   branch need no per-commit approval. Everything else in (a) and (b) holds: never `main`, never force-push, the PR
-   is a draft opened only with the owner's OK. This point goes away with the experiment's revert.
+6. **Exceptions to rules 1 and 3.** All PR approvals and branch restrictions still apply.
+   (a) In project threads on claude.ai, intermediate commits and pushes to the task branch need no individual
+   approval so work survives sandbox restarts. Local Claude Code sessions follow the defaults.
+   (b) **Codex desktop and CLI during the experiment** (D-EXP-15). The owner may explicitly approve local
+   commits for the whole task, including intermediate commits. Otherwise request approval per commit.
+   Each push to the task branch requires a separate explicit OK. Neither permission authorizes a PR.
+
 7. **Figures in tests are invented and round, never the mirror's** (2026-10-12). A Vitest fixture,
    an E2E decoy or a seed carries amounts like 2500, 1120, 50: the owner's real figures never
    enter the repo, not even as an expected value. The mirror is for the guided tour only
@@ -65,10 +59,50 @@
    comment above the assertion gives the reference value **worked out by hand**, with the steps, not copied from
    the code's own output. The figures stay invented and round (rule 7). It is written before the other corrections
    of the same review start, so each one has a net under it.
-10. **Every impl runs `npm run perf:build` and `npm run perf:budget` before asking for the PR** (2026-11-16, P1). A
-    route that grows past its ceiling is raised in the same commit, with its `raisedBy`, as
-    `doc/guide/velocita.md` § Il ratchet prescribes. The gzip measure is taken on the Mac (see § 3, «Where each
-    check runs»), not in the cloud.
+10. **Mac checks and PRs** (D-WF-04). Unless explicitly waived, every implementation runs `npm run perf:build` and `npm run perf:budget`
+    on the owner's Mac. Record any justified route ceiling increase with `raisedBy` in the same commit
+    (doc/guide/velocita.md). See § 3 for other checks and where they run.
+
+### Responsibilities and coordination
+
+The coordinator manages scope, decisions and project status. The worker implements and verifies the task
+and manages its PR. When commissioned, the reviewer evaluates it independently in a fresh session.
+These are responsibilities even when a single agent fills multiple roles.
+
+- **Scheduling.** Compare scope and expected files. Sequence dependent or substantially overlapping tasks.
+  Allow independent tasks in the same area. Ask the owner if uncertain. Before starting, the worker verifies
+  that prerequisites have merged into the agreed target branch unless the owner explicitly grants an exception.
+- **STATUS.** Before editing, the coordinator checks open PRs, handoffs and accessible worktrees for changes
+  to `doc/STATUS.md`. Agree on the order with any active editor and start from the latest version. A draft
+  alone does not block work. Before pushing, recheck the target branch, integrate intervening updates and
+  resolve any contradictions with the owner.
+- **Todoist.** An explicit assignment authorizes the following actions on only its Todoist card, subject to
+  stricter owner limits. The coordinator posts the epic handoff. The worker posts the task handoff and moves
+  the task between «In sviluppo» and «In review», including corrections. The reviewer posts the outcome and
+  link after publication. Closing, reassignment, priority or due date changes and edits to other cards require
+  separate permission. For ambiguous cards or missing access, use the [handoff fallback](doc/handoff-template.md).
+  GitHub comments require separate explicit approval, which can accompany push approval.
+
+### From draft to merge (D-WF-01, D-WF-04, D-WF-12)
+
+- **Draft.** Run available checks. For documentation-only PRs the author acts as worker for PR operations.
+  With explicit owner approval, the worker opens the draft against the target in rule 2. Include the task,
+  spec or agreed scope, tested SHA, results and outstanding
+  Mac checks. For documentation changes check links, instructions, scenarios and whitespace. Mark unrelated
+  app performance checks as inapplicable.
+  Move the task to «In review» under the Todoist permissions above.
+- **Review.** The owner decides case by case. Recommend review with the diff for code, calculations, data
+  or shared rules. Explain when a typo, link or routine STATUS update could skip it. The draft may open
+  before the decision. Confirm the choice and complete any requested review before marking the PR ready.
+  Blocking findings return the task to «In sviluppo». Fix on the same branch, add regression coverage
+  (rule 9), rerun relevant checks and return to «In review» for review of the new SHA on the same PR.
+  Reply in each inline thread or post one summary keyed by finding ID for a consolidated review.
+  Include SHA and verification for fixes, reasons for other outcomes and any open questions.
+  Nits do not block. Reproduce failures on the base before calling them pre-existing. Flag unverified causes.
+- **Ready.** Complete applicable Mac checks or record the owner's explicit waiver for each outstanding check.
+  Only the owner or an explicitly delegated agent marks the PR ready.
+- **Merge.** Only the owner merges, with green CI and no unresolved blockers or new blocking regressions.
+  A Mac waiver never overrides CI. After confirming the merge, the coordinator closes the task when authorized.
 
 ---
 
@@ -131,8 +165,8 @@ resource** (the test — must fail), with the same identical file or record.
 ### Closing a verification
 
 Restore any configuration that was changed, remove fixtures and test attachments, delete the script,
-and **record the outcome somewhere that survives the session** (the handoff, which the coordinator folds into
-`doc/STATUS.md` (D-EXP-14), and the dossier's index when there is one).
+and **record the outcome somewhere that survives the session** (the handoff, significant changes in
+`doc/STATUS.md` via the coordinator (D-WF-03), and the dossier's index when there is one).
 *A verification that was not recorded counts as not done.*
 
 ---
@@ -155,7 +189,7 @@ changes from repo to repo and is the only part to rewrite when the tooling chang
 **CI** (`.github/workflows/ci.yml`, since 2026-11-16, D-T1): on every pull request to `main` and every push to
 `main` GitHub Actions runs `npx tsc --noEmit`, `npx eslint app components lib types e2e scripts __tests__
 --max-warnings 0` and `TZ=Europe/Rome npx vitest run` on Node 24 (about 4 minutes, public repo, no cost). A red CI is
-not merged; a lint warning is red. The e2e is not in CI yet.
+not merged; a lint warning is red. CI also runs the Firestore rules suite. E2E runs separately.
 
 ### Where each check runs (D-T2)
 
@@ -171,6 +205,9 @@ npm is the package manager (`package-lock.json`; there is no Makefile, no pnpm/y
 mean stale artifacts: run `npm install` first (doc/guide/convenzioni.md → *Commands*).
 
 ### The isolated environment (there is one — never verify against production Firebase)
+
+Check ports and process ownership before starting services. Coordinate shared emulator use, seeds and cleanup.
+Do not reset shared data or stop someone else's processes. If a port is busy, agree on a handover first.
 
 Firebase Emulator Suite, three steps, in three terminals:
 
@@ -194,7 +231,7 @@ The app **is** locally runnable; there is no fallback to declare.
 - **The tour starts at the owner's go, not when the work is ready** (owner, 2026-10-05): finish everything that needs
   no eyes, say «pronto», and wait — the owner starts it when they can give it at least 20 minutes, because a session
   left idle mid-tour is what the memory watchdog kills, emulators and dev server with it.
-- **One `next dev` at a time.** Stop the :3100 server before the tour: it exists for the suite only.
+- **One `next dev` at a time.** Have its owner stop the :3100 server before the tour: it exists for the suite only.
   On 2026-09-07 three background processes (the emulators and two `next dev`) plus Playwright and
   Vitest exhausted the machine's memory and the system killed all three; an emulator killed that
   way exports nothing, so the fixtures have to be re-seeded. The tour runs on the emulators plus
@@ -239,13 +276,12 @@ The app **is** locally runnable; there is no fallback to declare.
 
 ### Obligation 4 — automate it here
 
-- **When the Claude-in-Chrome extension is not connected** («Browser extension is not connected» from
-  `tabs_context_mcp`, 2026-09-13 — for the session and its sub-agents alike), do not retry it: the live
-  evidence an Impeccable critique or audit needs (screenshots at 1440 and 390, `main` overflow, sub-44px
+- **Choose the browser for the check.** Use an available browser for interactive inspection and Playwright
+  for repeatable evidence or when the extension is unavailable. Layout evidence (1440 and 390, overflow, sub-44px
   targets, console, the `detect.js` overlay) comes from a throwaway Playwright script on the emulator
   dev server — copied into the repo root as `.tmp-*.mjs` so `import 'playwright'` resolves, deleted
   after — that logs in for real and waits on the page's `h1`, never on `networkidle` (Firestore keeps
-  its sockets open). Say in the report that the evidence is Playwright's. And the tour still goes on
+  its sockets open). Report which tool supplied the evidence. And the tour still goes on
   the MIRROR (below), not on the fixture: the fixture proves the mechanism, the mirror shows what the
   owner will see — on 2026-09-13 the mirror surfaced a stale-value reading the fixture cannot produce. **Read the
   in-page detector's count before quoting it** (2026-09-18, Centri di Costo: 71 and 110 findings, the CLI on the same
@@ -294,15 +330,10 @@ The app **is** locally runnable; there is no fallback to declare.
 
 ### Where things are recorded
 
-- **Branches**: `develop` is the integration branch, `main` the default; a session branches off
-  whatever is active (usually `develop`) and merges into it by PR. **A series of specs lands on `develop`, one
-  session at a time, and reaches `main` together after its last spec is retired, by a PR the owner opens** (owner,
-  2026-10-12, for the mobile-composition series, whose last spec was retired on 2026-10-17; the PERF series went to
-  `main` on its own, PR #446). While a series is open, its index's status table says which spec is in `develop`.
-  Cloud project threads: see § 1 rule 6.
+- **Branches and PRs** follow § 1, including when a task spans sessions.
 - **A spec is retired by a session of its own** (since 2026-09-28: the fourteen PERF specs, then the nine MOB ones —
   their history in README.md § Documentation): the code is read against the
-  spec, every divergence gets a verdict, the lessons go home (doc/guide/convenzioni.md, the guide, a comment at the line, `doc/STATUS.md`),
+  spec, every divergence gets a verdict, the lessons go to the relevant guide, code comment or coordinator handoff,
   then the spec and every pointer to it go. **The LAST spec of a series retires its whole folder** (`doc/perf/` on
   2026-10-08, `doc/mobile/` on 2026-10-17): before the delete, each operative piece of the index goes to ONE home — a rule
   to doc/guide/convenzioni.md or the guide, a measure table to a guide, a live artefact (a budget file) moved with `git mv` and never
@@ -314,13 +345,14 @@ The app **is** locally runnable; there is no fallback to declare.
   (owner, 2026-10-08): its § Documentation line names what the guides now say, surface by surface. **The draft carries
   user-visible changes only** (owner, 2026-10-10): a developer tool — a census, a budget, a seed, a script — gets no
   row, not even a «dev» one; its home is the guide and `doc/cronologia.md`.
-- **The outcome of a verification**: `SESSION_NOTES.md` during the session (untracked — delete it
-  before the commit); it is folded into `doc/cronologia.md` (a new entry at the top), the handoff (for the coordinator's `doc/STATUS.md`,
-  D-EXP-14) and `Draft Release Temp.md` before the PR. **Before the closing prompt it ends with one block** (owner, 2026-09-27): *Cosa* (what
-  was implemented), *Perché* (the decision behind it), *Nota* (gotchas and measures, each with its date),
-  *Dove va a fine sessione* (doc/guide/convenzioni.md if repo-wide · `doc/guide/<tema>.md` if a domain lesson ·
-  WORKFLOW.md if a session rule · `doc/STATUS.md` if project state · `doc/decisions.md` or the dossier if a decision · a comment at the right line if it is the
-  why of one line) — the closing prompt reads that block, so a note that names no destination is lost. **The draft ACCUMULATES until a release is tagged**: a session PREPENDS its entries to the
+- **Closing a session.** Check the diff, report tests and gaps, and leave the [handoff](doc/handoff-template.md).
+  Temporary `SESSION_NOTES.md` is optional and untracked. When findings need preserving, check **Cosa** (change),
+  **Perché** (reason), **Nota** (dated observations or measurements) and **Dove va a fine sessione** (destination).
+  If using notes, end with that block. Transfer findings to the relevant documents, flag pending transfers in
+  the handoff and remove your temporary notes before committing.
+  Update affected guides and the changelog for shipped work. Only user-visible changes belong in
+  `Draft Release Temp.md`. The coordinator records durable decisions and significant status changes.
+- **The draft ACCUMULATES until a release is tagged**: a session PREPENDS its entries to the
   existing sections and never rewrites the file from scratch — on 2026-09-11 a session replaced 534 lines with 5
   and 308 commits of draft had to be recovered from git two days later. **The owner DELETES the file when cutting
   the tag** (2026-09-26, `v10.0.0 — Kalendae`): its body has become the release; `git log -1 --format=%ad <last tag>`

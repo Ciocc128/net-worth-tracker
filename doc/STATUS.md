@@ -1,8 +1,7 @@
 # Stato del progetto
 
-> **Aggiornato il 21/12/2026** (Step A dell'esperimento Claude + Codex, scritto dalla memoria del progetto claude.ai e
-> verificato sulla repo). A fine sessione il coordinatore lo aggiorna (D-EXP-06); quando la memoria di un agente non
-> coincide con questo file, vale il file (D-EXP-11).
+> **Aggiornato il 21/12/2026** dal coordinatore. Per cambiamenti significativi, un coordinatore alla volta
+> integra gli handoff nella versione più recente (D-WF-03). Le altre voci conservano le fonti originali.
 >
 > **Fonte di ogni voce**: `[codice]` verificata nella repo o su GitHub (commit, PR, dossier) · `[memoria-hub]` nota
 > solo dalla memoria del progetto claude.ai · `[da-confermare]` incerta, da validare con il proprietario.
@@ -12,7 +11,7 @@
 
 ## 1. Fotografia
 
-- `main` a `778867f` (merge di #337, 20/12/2026); nessuna PR aperta sul fork. `[codice]`
+- Per lo stato corrente consulta Git per il codice, GitHub per le PR e Todoist per le attività.
 - Ultima suite completa nota: Vitest verde (9.179 test) nel giro Mac del 20/12; e2e con 3 rossi del modulo dividendi,
   noti e intermittenti. `[memoria-hub]`
 - Il backlog sta su Todoist (progetto Net-Worth-Tracker); il 20/12 è stato ripulito: priorità p1 urgente · p2 presto ·
@@ -22,8 +21,8 @@
 
 | Lavoro | Stato | Prossimo passo | Fonte |
 | --- | --- | --- | --- |
-| **Esperimento Claude + Codex** (D-EXP-01…11) | Step A in questa PR (repo come fonte di verità) | Step B: `doc/roles/`, `doc/experiment-log.md`, `.codex/config.toml` in un commit `chore(exp): setup esperimento codex`; Step C: label `exp-*` e due card su Todoist; revisione il **17/01/2027** | `[codice]` |
-| **Pianificazione guidata dei budget** (p1, entro il 31/12/2026) | Dossier su `main` (#337), D-PB1–D-PB16 prese | PB1 calcoli (Sonnet) → PB2 finestra (Opus) → giro Mac | `[codice]` |
+| **Esperimento Claude + Codex** | Step A e B integrati (#338, #340), responsabilità su STATUS chiarita (#339). Step C completato secondo l’handoff del 21/12 | Workflow v1 e prima review incrociata nella [PR #341](https://github.com/Ciocc128/net-worth-tracker/pull/341#issuecomment-7928569141). Valutazione il **17/01/2027** | `[codice]` · Step C da handoff, senza nuova verifica Todoist |
+| **Pianificazione guidata dei budget** (p1, entro il 31/12/2026) | Dossier su `main` (#337), D-PB1–D-PB16 prese | PB1 calcoli → PB2 finestra → giro Mac | `[codice]` |
 | **Alleggerire Cashflow, Allocazione e Panoramica** (p1) | Dopo #336 restano rossi `perf:budget` di Cashflow, Allocazione, Panoramica e la prima schermata a 390 di Allocazione, Strategia, Tracciamento | Thread da proporre: alleggerire, non alzare i tetti | `[memoria-hub]` |
 | **Ribilanciamento 2027** (epic, `epic-ribilanciamento-2027`) | A+B (RB1, RB2) e C (RC1–RC3) su `main`; giro Mac fatto il 20/12 (#336) | Aree D–H dell'handoff da specificare; RB-I «zainetto per broker» (P-C2); regola `rebalanceReviews` già pubblicata | `[codice]` aree D–H `[memoria-hub]` |
 | **Review UI/UX del piano di accumulo** (p2, entro il 15/01/2027) | Card nuova del 20/12; proposta di unirci AR6 e la parte Allocazione dell'alleggerimento, senza risposta | Decidere il perimetro | `[memoria-hub]` |
@@ -76,9 +75,8 @@ dossier. Da confermare con il proprietario in questo passaggio:
 
 ## 6. Prossimi passi
 
-1. Merge di questa PR (Step A), poi Step B in un thread separato e Step C dal coordinatore.
-2. PB1 → PB2 della pianificazione dei budget entro il 31/12/2026.
-3. Thread «Alleggerire Cashflow, Allocazione e Panoramica».
-4. Gennaio 2027: ricerca fiscale (Buste paga PA1/PA2, P-F5 del ribilanciamento), CU 2027, review del piano di
+1. PB1 → PB2 della pianificazione dei budget entro il 31/12/2026.
+2. Thread «Alleggerire Cashflow, Allocazione e Panoramica».
+3. Gennaio 2027: ricerca fiscale (Buste paga PA1/PA2, P-F5 del ribilanciamento), CU 2027, review del piano di
    accumulo entro il 15/01.
-5. **17/01/2027**: revisione dell'esperimento Claude + Codex (D-EXP-10).
+4. **17/01/2027**: revisione dell'esperimento Claude + Codex (D-EXP-10).

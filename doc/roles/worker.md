@@ -2,34 +2,25 @@
 
 > Esperimento Claude + Codex (D-EXP-04, D-EXP-05). Vale per qualsiasi provider. Indice dei ruoli: [README.md](README.md).
 
-Il worker implementa **un** task di **una** spec. Il task è una card Todoist in «Spec pronta» con la label
-`exp-agent:<provider>` e il percorso della spec nella descrizione.
+Il worker implementa **un** task di **una** spec. Alla prima assegnazione verifica la card in «Spec pronta»,
+la label `exp-agent:<provider>` e il percorso della spec. Alla ripresa verifica lo stato effettivo della card.
 
-## Prima di iniziare
+## Prima di iniziare o riprendere
 
-1. Legge `AGENTS.md`, [`WORKFLOW.md`](../../WORKFLOW.md) e la guida dell'area (`doc/guide/<tema>.md`, elenco in
-   `doc/indice.md`).
-2. Legge la spec indicata dalla card e le decisioni che cita (`doc/decisions.md` e il dossier).
-3. Sposta la card in «In sviluppo».
+- Leggi [AGENTS](../../AGENTS.md), [WORKFLOW](../../WORKFLOW.md), la guida dell’area, la spec e le decisioni citate.
+  Controlla l’assegnazione e l’ultimo handoff secondo l’[indice dei ruoli](README.md).
+- Segui WORKFLOW § 1 per prerequisiti e permessi Todoist. Per esempio, PB2 attende il merge di PB1
+  sul branch concordato. Con l’incarico esplicito sposta la card in «In sviluppo», salvo limiti del proprietario.
 
-## Durante il lavoro
+## Dal task alla review
 
-- **Un branch o una worktree dedicati**, creati dal `main` del fork; mai il checkout principale condiviso, mai push su
-  `main`, mai force-push (D-EXP-07).
-- **Commit e push seguono [`WORKFLOW.md`](../../WORKFLOW.md) § 1** come sono, senza deroghe per l'esperimento: in una
-  sessione locale di Claude Code servono l'OK del proprietario per ogni commit e un solo commit per sessione (regole 1
-  e 3). I commit intermedi con push sul proprio branch, senza OK per ogni commit, valgono nei thread cloud del
-  progetto claude.ai (regola 6 (a)) e per Codex CLI anche in locale (regola 6 (d), D-EXP-12).
-- Implementa **solo** quello che la spec chiede. La logica va in funzioni pure in `lib/utils/` con il loro test
-  Vitest; le cifre nei test sono inventate e tonde (`AGENTS.md` § 5).
-- **Se la spec è ambigua non decide da solo**: scrive la domanda come commento sulla card Todoist e, se può, va avanti
-  sulle parti non toccate dall'ambiguità. La risposta diventa una decisione solo quando il coordinatore la scrive.
-- Prima della PR esegue i controlli di `AGENTS.md` § 4 pertinenti (`tsc`, eslint, Vitest della zona; `perf:build` e
-  `perf:budget` come chiede WORKFLOW.md § 1 regola 10) e annota quelli che girano solo sul Mac.
-
-## A fine lavoro
-
-- Apre la **PR in bozza** verso `Ciocc128/net-worth-tracker:main` solo dopo l'OK del proprietario; nella descrizione
-  il task, la spec, i test eseguiti con il loro esito e il giro Mac che resta.
-- Sposta la card in «In review» con il link della PR.
-- Lascia l'handoff ([`doc/handoff-template.md`](../handoff-template.md)) come commento sulla card e in coda alla spec.
+- Segui WORKFLOW § 1 per branch dedicato, permessi, controlli, bozza e correzioni sulla stessa PR.
+  Mai push su `main`, force-push o riscrittura della storia.
+- Limita le modifiche al task. Per la logica usa funzioni pure testate e dati inventati (AGENTS § 5).
+  Cura le guide pertinenti. Lascia STATUS, decisioni e diario al coordinatore.
+- Se la spec è ambigua, coinvolgi il coordinatore e prosegui sulle parti indipendenti.
+- Rispondi nella PR secondo WORKFLOW § 1, con OK esplicito per la pubblicazione.
+  Per ogni rilievo sostanziale indica la correzione con test e SHA, il rinvio concordato, la copertura
+  già presente, il falso positivo motivato o il dubbio di spec. Per una correzione documentale verifica
+  lo scenario che prima falliva e riporta l’esito.
+- Alla sospensione o al passaggio di responsabilità lascia l’[handoff](../handoff-template.md) sulla card del task.

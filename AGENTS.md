@@ -7,22 +7,23 @@ and test it, the two rules every agent obeys, and where the rest lives. Detail i
 allocation and long-term planning (FIRE, Monte Carlo, payslips) on Firebase. This repo is the fork
 `Ciocc128/net-worth-tracker` of `GiuseppeDM98/net-worth-tracker` (upstream). **`main` deploys to production on Vercel.**
 
-> **Language**: code, identifiers, comments and these docs are in English; user-facing UI text is Italian; the
-> conversation with the owner is in Italian (WORKFLOW.md § 1). Page names stay Italian: Panoramica, Patrimonio,
+> **Language**: code, identifiers and comments use English. Keep each document’s language. UI text and the
+> conversation with the owner are in Italian (WORKFLOW.md § 1). Page names stay Italian: Panoramica, Patrimonio,
 > Cashflow, Analisi, Rendimenti, Allocazione, Storico, Previdenza, FIRE, Buste paga, Impostazioni.
 
 ## 1. Two rules every agent obeys
 
 - **D-EXP-06 — A decision exists only if it is written down.** A decision is valid only if it is written in
   `doc/decisions.md` or in a dossier indexed by `doc/decisions.md`, with its ID. It holds for every agent and every
-  provider: a chat, a thread, an agent's memory or a Todoist comment is not a decision. At the end of a session the
-  coordinator updates `doc/STATUS.md`. When memory and these files disagree, the files win (D-EXP-11).
-- **D-EXP-07 — No agent pushes to `main`.** `main` goes to production on Vercel. Work on a branch or a worktree and
-  open a pull request (a draft, toward `Ciocc128/net-worth-tracker:main`, never upstream). Opening it, taking it out
-  of draft and merging it need the owner's OK. No force-push, no history rewrite. `.claude/settings.json` denies
-  these pushes for Claude; every other agent follows the rule by hand.
+  provider: a chat, a thread, an agent's memory or a Todoist comment is not a decision.
+  At every handoff, the register and indexed dossiers override agent memory for decisions. Check Git for code,
+  GitHub for PRs and Todoist for tasks. Read STATUS and the latest handoff for context. If authoritative sources
+  conflict, flag the discrepancy and pause the affected work until it is resolved (D-WF-11).
+- **D-EXP-07 — No agent pushes to `main`.** `main` goes to production on Vercel. On the Mac, use a dedicated
+  worktree and keep the main checkout read-only. Open drafts on the fork per WORKFLOW.md § 1. Only the owner merges.
+  No force-push or history rewrite. Follow WORKFLOW.md § 1 for approvals regardless of local tooling.
 
-Session rules (branch per session, when to commit, answering in Italian, sketches before UI choices, regression test
+Session rules (branch per task, when to commit, answering in Italian, sketches before UI choices, regression test
 for every review fix, the guided verification) are in **WORKFLOW.md**. Read it before starting.
 
 ## 2. Where things live
@@ -80,7 +81,7 @@ firestore.rules      Security rules (published BY HAND)      firestore.indexes.j
 **CI** (`.github/workflows/ci.yml`) runs `tsc`, eslint, Vitest and the rules suite on every PR. **Where each other
 check runs** (WORKFLOW.md § 3): E2E on emulators with invented data can run in the cloud; production data, the mirror
 (`mirror:seed`), `perf:budget`, `mobile:budget` and the visual judgement run on the owner's Mac. Every impl runs
-`perf:build` + `perf:budget` before asking for the PR (WORKFLOW.md § 1 rule 10). The traps of each command (stale
+`perf:build` + `perf:budget` before marking the PR ready unless explicitly waived (WORKFLOW.md § 1 rule 10). The traps of each command (stale
 `node_modules`, generated `.next*` types, Windows Git Bash) are in `doc/guide/convenzioni.md` § Commands.
 
 ## 5. Essential conventions
@@ -109,10 +110,10 @@ The full set, with dates and where each rule is pinned, is `doc/guide/convenzion
 1. A feature starts as a **dossier** `doc/<feature>/README.md` (AFU: Obiettivo · Perimetro · Casi d'uso · Regole di
    calcolo · Decisioni · Punti aperti · Criteri di accettazione), then its ATE and tasks; the index is
    `doc/specs/README.md`. Decisions get an ID in the dossier's series (see `doc/decisions.md`).
-2. An **impl** takes ONE task of a spec, on its own branch, with tests, and opens a draft PR. An ambiguous spec is a
+2. An **impl** takes ONE task of a spec, on its own branch, with tests, and opens a draft PR with owner approval. An ambiguous spec is a
    question for the owner, not a decision to take alone.
 3. When it stops, the agent leaves a handoff (`doc/handoff-template.md`); only the coordinator updates `doc/STATUS.md`,
-   from the handoffs (D-EXP-14). A shipped change adds its entry at the top of `doc/cronologia.md` and its line in the
+   for significant changes (D-WF-03). A shipped change adds its entry at the top of `doc/cronologia.md` and its line in the
    area guide.
 
 <!-- BEGIN:nextjs-agent-rules -->

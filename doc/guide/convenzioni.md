@@ -867,8 +867,8 @@ file used to carry.
 
 ## 5. Testing and Workflow
 
-> Session rules — one branch and one commit per session, no commit without explicit approval, the
-> guided-verification protocol — live in **WORKFLOW.md**.
+> See [WORKFLOW.md](../../WORKFLOW.md) for branch, commit and approval rules (§ 1)
+> and guided verification (§§ 2–3).
 
 ### Commands
 - **Phantom errors after a branch switch are a stale `node_modules`** (untracked, branch-shared): ~25 `tsc` errors

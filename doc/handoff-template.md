@@ -1,21 +1,24 @@
 # Template di handoff
 
-> Il blocco che un agente lascia quando si ferma: come **commento sulla card Todoist** del task e in **coda alla spec**
-> (il dossier o `doc/specs/<slug>.md`). Vale per ogni ruolo e ogni provider (D-EXP-08: resta anche dopo l'esperimento).
-> Le decisioni si citano per ID e devono essere già scritte in `doc/decisions.md` o nel dossier indicizzato lì
-> (D-EXP-06): un handoff non prende decisioni. Dopo l'handoff il coordinatore aggiorna `doc/STATUS.md`.
+Al passaggio di consegne o alla sospensione del lavoro, indica chi riparte e da quale versione (D-WF-02).
+Il coordinatore scrive sulla card dell’epic, il worker su quella del task. Il revisore pubblica la review nella PR
+e sulla card del task lascia solo esito e link al commento. Nessuna copia sistematica nella spec.
+
+Applica i permessi di [WORKFLOW § 1](../WORKFLOW.md). Se la card è ambigua, prepara il testo in chat. Con accesso operativo pubblica solo se autorizzato. In sola lettura
+consulta la card o la PR e prepara in chat il testo da pubblicare. Se il servizio è indisponibile, indica anche
+cosa non hai potuto verificare. Segna ogni invio in sospeso e aggiungi il link solo dopo la pubblicazione.
 
 ```
-HANDOFF · <data> · <ruolo>/<provider>
-Fatto: …
-Decisioni: Dxx, Dyy (già scritte in decisions.md) | nessuna
-File/PR: …
-Aperti/domande: …
-Prossimo passo: …
+HANDOFF · <data> · <ruolo e agente> · <epic o task>
+Fatto: <risultato e verifiche con esito>
+Riferimento: <branch, SHA verificato, link PR se disponibile>
+Stato Git: <per task con branch: SHA pubblicato / solo locale / pubblicazione non verificata, modifiche non committate sì/no>
+Aperti: <blocchi, domande, controlli mancanti o invii in sospeso>
+Prossimo passo: <responsabile e azione>
+Decisioni: <solo se presenti, ID nel registro o nel dossier indicizzato>
 ```
 
-- **ruolo**: coordinatore, worker o revisore; **provider**: claude o codex.
-- **Fatto**: cosa è cambiato, in una o due righe, con i test eseguiti e il loro esito.
-- **File/PR**: il branch, la PR (link) e i file principali.
-- **Aperti/domande**: le ambiguità della spec lasciate al proprietario, mai risolte da soli.
-- **Prossimo passo**: chi fa cosa, e su quale task.
+Solo se resta lavoro locale, aggiungi allo stato Git il nome o il percorso relativo del worktree.
+Per riprendere, confronta l’ultimo handoff con Git, PR, card e [registro](decisions.md).
+Se una scelta durevole è ancora da registrare, elencala tra gli aperti (D-EXP-06).
+Solo il coordinatore aggiorna [STATUS](STATUS.md) per cambiamenti significativi (D-WF-03).
