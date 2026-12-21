@@ -2,7 +2,7 @@
 
 > **When to open this guide** — you are editing the budget CONFIGURATION or its readers outside the page:
 > `budgets/{userId}` (`lib/services/budgetService.ts`), `components/cashflow/budget/*` (the window «Tetto e budget»),
-> `lib/utils/{budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetHistory}.ts`, the cron's `budget-history`
+> `lib/utils/{budgetPlan,budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetHistory}.ts`, the cron's `budget-history`
 > phase, the weekly budget email. **There is no Budget tab since CF10 (2026-12-16, D-CF1)**: the ceiling and the
 > budgets are read and edited in Cashflow › Tracciamento (the verdict, the Andamento's ceiling, the mosaic «Spese e
 > budget per categoria»), doc/guide/cashflow-tracciamento.md; the design in doc/cashflow-revisione/README.md.
@@ -11,11 +11,11 @@
 
 - Config `lib/services/budgetService.ts` (`getBudgetConfig`, `saveBudgetConfig`), collection `budgets/{userId}`; the window
   `components/cashflow/budget/TettoEBudgetDialog.tsx` (+ `BudgetDeleteButton`, `BudgetTrack` and `budgetProgressStyle.ts`,
-  which Centri di costo's Costo tile reads too); pure `lib/utils/{budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetHistory}.ts`;
+  which Centri di costo's Costo tile reads too); pure `lib/utils/{budgetPlan,budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetHistory}.ts`;
   `lib/server/budgetHistoryService.ts` (cron phase 8), collection `budgetHistory/{userId}/months/{YYYY-MM}`;
   `lib/server/weeklyBudgetEmailService.ts`, `lib/server/monthlyEmailService.ts` (`evaluateBudgetAlerts`).
 - Specs: `e2e/cashflow.budget{,.mobile}.spec.ts` (the window from the mosaic's pencil, `?tab=budget` → Tracciamento).
-- **Suites to run after a change here**: `budgetUtils`, `budgetSummary`, `budgetNarrative`, `budgetDraft`, `budgetHistory`,
+- **Suites to run after a change here**: `budgetPlan`, `budgetService`, `budgetUtils`, `budgetSummary`, `budgetNarrative`, `budgetDraft`, `budgetHistory`,
   `expenseWindows`, `trackingBudget`, `budgetMosaic`, `weeklyBudgetEmailService`, `monthlyEmailService`.
 
 ## Rules that stay
@@ -27,15 +27,23 @@
   `BudgetItem` fields are all required, fixtures included: `amount`, `period`, `kind`, `order`.
 - **Period semantics** (`getPeriodActual`): monthly = the month's spend, annual = year-to-date; annual budgets never
   enter `validateBudgetAllocation`. The **overall** budget (the ceiling) is a cap on ALL the month's spending, while the
-  validator sums only the monthly expense *category* budgets — the ceiling is not their sum (D-CF3).
+  validator sums only the monthly expense *category* budgets (type budgets too left out since PB1, D-PB21) — the ceiling is not their sum (D-CF3).
 - **ONE window, «Tetto e budget»** (CF5, D-CF11, D-CF20; `TettoEBudgetDialog`, `budgetDraft.ts`): opened by the mosaic's
   pencil («Modifica tetto e budget»), it works on a LOCAL DRAFT of the whole configuration with «Annulla» · «Salva»
   (off while nothing changed, a row is empty, or the month's budgets exceed the ceiling); Tracciamento writes it with
   `saveBudgetConfig` and invalidates `['budget-config', ownerId]`. Sections: Tetto del mese · Budget del mese (type budgets
   first, a subcategory under its category) · Budget dell'anno · Obiettivi di entrata · Avvisi soglia; one budget per
-  target; the control line is `describeBudgetWindowCheck`. A new row's amount is last year's average
-  (`getDefaultAmount` over `budgetSuggestionWindow`: WHOLE years from the floor to last year), read from the moment the
-  window opens for a new row; a later pick drops an earlier answer.
+  target; the control line is `describeBudgetWindowCheck`. A new row's amount is «Usa» on the
+  planned year's forecast (`suggestBudgetAmount` over `planWindow`, below), read from the moment the window opens; a
+  later pick drops an earlier answer.
+- **The yearly plan's figures** (PB1, 2026-12-22, doc/pianificazione-budget/README.md § 5; `lib/utils/budgetPlan.ts`,
+  no screen yet: PB2 builds it). The planned year is the next one from December on; the averages are on the 12 CLOSED
+  months before today's, from the account's first row on; a forecast is what is spent in the planned year, plus the
+  ordinary monthly spending times the months left, plus the series in the calendar (an open recurring series continues
+  past its last row, instalments never). Only CATEGORY budgets enter the account of the plan. The rows are real rows
+  (`planWindow`), never the monthly totals. The plan is saved in `budgets/{uid}.yearPlans['YYYY']`: the document is
+  REPLACED, so every writer of `saveBudgetConfig` passes back the plans it does not change; no savings = no plan
+  (`upsertYearPlan`).
 - **ONE month-end estimate** (CF1, D-CF4, D-CF23): `projectMonthEnd` in `lib/utils/spendingProjection.ts` — fixed and
   debt rows booked count once, the variable pace runs on the days left, the scheduled rows are added. The weekly
   email's per-item forecast keeps `buildSpendingForecast` with `resolveItemPace` (a fixed item never follows the pace;

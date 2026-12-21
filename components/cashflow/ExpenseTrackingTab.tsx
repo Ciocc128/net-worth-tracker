@@ -259,8 +259,6 @@ interface ExpenseTrackingTabProps {
   /** The oldest and newest row of the account: the pickers' month grid is on between them (`pickerMonthRange`). */
   bounds: { oldest: Date; newest: Date } | null | undefined;
   categories: ExpenseCategory[];
-  /** «last year» for the suggested amount of a new budget (the window «Tetto e budget»). */
-  historyStartYear: number;
   /** The period's window or the categories are being read for the first time. */
   loading: boolean;
   /** The queries behind `windowExpenses`/`categories` failed: say so, never render zeros. */
@@ -448,7 +446,6 @@ export function ExpenseTrackingTab({
   onPeriodChange,
   bounds,
   categories,
-  historyStartYear,
   loading,
   loadFailed,
   onRefresh,
@@ -1432,7 +1429,7 @@ export function ExpenseTrackingTab({
           categories={categories}
           ownerId={ownerId ?? null}
           now={now}
-          historyStartYear={historyStartYear}
+          oldest={bounds?.oldest ?? null}
           saved={{
             items: budgetItems,
             overallMonthlyAmount: budgetConfig?.overallMonthlyAmount,

@@ -18,7 +18,6 @@ import {
   getMonthActualForItem,
   getPeriodActual,
   getPeriodExpensesForItem,
-  getDefaultAmount,
   buildBudgetComparison,
   reconcileBudgetItems,
   validateBudgetAllocation,
@@ -250,42 +249,6 @@ describe('getPeriodExpensesForItem', () => {
 });
 
 // ---------------------------------------------------------------------------
-describe('getDefaultAmount', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 2, 15, 12));
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('returns previous year annual total / 12 for a monthly budget', () => {
-    const partial = { kind: 'expense', scope: 'type', expenseType: 'fixed' } as const;
-    expect(getDefaultAmount(partial, EXPENSES, 2024)).toBeCloseTo(950 / 12, 1);
-  });
-
-  it('returns the full previous-year total for an annual budget', () => {
-    const partial = { kind: 'expense', scope: 'type', expenseType: 'fixed' } as const;
-    expect(getDefaultAmount(partial, EXPENSES, 2024, 'annual')).toBeCloseTo(950, 1);
-  });
-
-  it('falls back to earlier year if previous year has no data', () => {
-    const partial = { kind: 'expense', scope: 'category', categoryId: 'cat2' } as const;
-    expect(getDefaultAmount(partial, EXPENSES, 2024)).toBeCloseTo(200 / 12, 1);
-  });
-
-  it('returns 0 when no historical data exists', () => {
-    const partial = { kind: 'expense', scope: 'category', categoryId: 'cat_unknown' } as const;
-    expect(getDefaultAmount(partial, EXPENSES, 2024)).toBe(0);
-  });
-
-  it('returns 0 when historyStartYear >= currentYear', () => {
-    const partial = { kind: 'expense', scope: 'type', expenseType: 'fixed' } as const;
-    expect(getDefaultAmount(partial, EXPENSES, 2026)).toBe(0);
-  });
-});
-
-// ---------------------------------------------------------------------------
 describe('buildBudgetComparison', () => {
   it('populates totals and arrays', () => {
     const result = buildBudgetComparison(TYPE_ITEM, EXPENSES, 2025, 2024);
@@ -375,6 +338,14 @@ describe('validateBudgetAllocation', () => {
 
   it('excludes subcategory budgets from the allocation sum', () => {
     expect(validateBudgetAllocation([groceries, SUB_ITEM], 1000).allocated).toBe(700);
+  });
+
+  it('excludes type budgets from the allocation sum: they are limits across the categories (D-PB21)', () => {
+    // 700 of the category; the 1400 type budget over all variable spending is not added.
+    const allVariable = makeItem({ id: 'all', scope: 'type', expenseType: 'variable', categoryId: undefined, amount: 1400 });
+    const result = validateBudgetAllocation([groceries, allVariable], 1000);
+    expect(result.allocated).toBe(700);
+    expect(result.valid).toBe(true);
   });
 
   it('excludes annual budgets from the monthly allocation sum', () => {

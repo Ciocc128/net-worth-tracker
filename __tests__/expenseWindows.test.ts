@@ -29,9 +29,9 @@ import type { Expense } from '@/types/expenses';
 
 import type { MonthlySnapshot } from '@/types/assets';
 import {
-  budgetSuggestionWindow,
   fireWindows,
   listExpenseYears,
+  planWindow,
   trackingWindow,
   type ExpenseWindow,
 } from '@/lib/utils/expenseWindows';
@@ -49,7 +49,7 @@ import {
   summarizePeriodCashflow,
   summarizeSavingsHistory,
 } from '@/lib/utils/tracciamentoSummary';
-import { getDefaultAmount } from '@/lib/utils/budgetUtils';
+import { buildVoiceForecast, proposeIncome } from '@/lib/utils/budgetPlan';
 
 import { buildFIREData, computeAnnualCashflowData, computeLastYearExpenses } from '@/lib/services/fireService';
 
@@ -230,25 +230,25 @@ describe('trackingWindow', () => {
 
 // ─── Budget ───────────────────────────────────────────────────────────────────
 
-describe('budgetSuggestionWindow', () => {
-  it('should suggest a new budget from WHOLE years: the floor year to last year, read by the dialog alone', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(MARCH);
-    try {
-      const window = budgetSuggestionWindow(MARCH, 2024)!;
-      const target = { kind: 'expense', scope: 'category', categoryId: 'c-food' } as const;
-
-      expect(holds(window, formDate('2024-01-01'))).toBe(true);
-      expect(holds(window, new Date(2025, 11, 31, 23, 59))).toBe(true);
-      expect(holds(window, formDate('2026-01-01'))).toBe(false);
-      expect(getDefaultAmount(target, inWindow(LEDGER, window), 2024)).toBe(getDefaultAmount(target, LEDGER, 2024));
-    } finally {
-      vi.useRealTimers();
-    }
+describe('planWindow', () => {
+  it('should run from the first of the 12 closed months to 31 December of the planned year', () => {
+    // 20/12/2026 plans 2027 (§ 10.1.2): history from December 2025.
+    const window = planWindow(new Date(2026, 11, 20, 12));
+    expect(holds(window, formDate('2025-12-01'))).toBe(true);
+    expect(holds(window, italianMidnight('2025-12-01'))).toBe(true);
+    expect(holds(window, formDate('2025-11-30'))).toBe(false);
+    expect(holds(window, new Date(2027, 11, 31, 23, 59))).toBe(true);
+    expect(holds(window, formDate('2028-01-01'))).toBe(false);
   });
 
-  it('should have nothing to suggest from when the floor leaves no year before this one', () => {
-    expect(budgetSuggestionWindow(MARCH, 2026)).toBeNull();
+  it('should give the plan what the whole list gives', () => {
+    const target = { kind: 'expense', scope: 'category', categoryId: 'c-food' } as const;
+    for (const now of [SEPTEMBER, MARCH, JANUARY]) {
+      const rows = inWindow(LEDGER, planWindow(now));
+      const oldest = new Date(Math.min(...LEDGER.map((e) => toDate(e.date).getTime())));
+      expect(buildVoiceForecast(target, { rows, now, oldest })).toEqual(buildVoiceForecast(target, { rows: LEDGER, now, oldest }));
+      expect(proposeIncome({ rows, now, oldest })).toEqual(proposeIncome({ rows: LEDGER, now, oldest }));
+    }
   });
 });
 

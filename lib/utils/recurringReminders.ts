@@ -55,7 +55,7 @@ function dayOf(expense: Pick<Expense, 'date'>): string {
 // ─── Which rows ask «è arrivato?» (§ 5.2) ─────────────────────────────────────
 
 /** A row of a recurring series or of an instalment plan (§ 5.2, rule 1). */
-function isSeriesRow(row: Expense): boolean {
+export function isSeriesRow(row: Expense): boolean {
   return (!!row.isRecurring && !!row.recurringParentId) || (!!row.isInstallment && !!row.installmentParentId);
 }
 
