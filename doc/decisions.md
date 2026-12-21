@@ -122,23 +122,25 @@ dossier; `doc/specs/` è un indice e non sposta AFU e ATE.
 | ID | Decisione | Motivo |
 | --- | --- | --- |
 | D-EXP-15 | Codex desktop e CLI condividono la stessa assegnazione. Un OK esplicito può coprire i commit locali dell’intero task. Ogni push sul branch richiede un OK separato. Sostituisce D-EXP-12. | Distinguere salvataggi locali e pubblicazione. |
-| D-EXP-16 | Solo per workflow v1, una PR con due commit distinti (permanente, poi sperimentale), in deroga al commit unico per sessione. Merge senza squash, conservando i due commit. Verificare l’uscita prima del merge. | Conservare le regole permanenti anche dopo la rimozione dell’esperimento. |
+| D-EXP-16 | Solo per workflow v1, una PR con due commit distinti (permanente, poi sperimentale). Dopo la review #341, seconda coppia autorizzata nello stesso ordine, in deroga al commit unico per sessione. Merge senza squash o rebase, conservando i quattro commit. Verificare l’uscita prima del merge. | Conservare le regole permanenti anche dopo la rimozione dell’esperimento. |
 | D-EXP-17 | Il 17/01/2027 confrontare il punto di partenza con diario libero, PR, Todoist ed esperienza del proprietario. Restano valide D-EXP-09 e D-EXP-10. | Valutare se i benefici giustificano costo e coordinamento. |
 
 #### Prova di uscita (D-EXP-16)
 
-1. Annotare nella PR gli SHA dei due commit. Su una copia isolata della versione da verificare, salvare il diario
-   corrente fuori dal repository e verificarne la copia. Proteggere anche eventuali personalizzazioni locali.
-2. Simulare la rimozione del solo commit sperimentale e poi di `60feaae7` (#340). Conservare prima una copia
-   del registro per ripristinare lo storico. Sulla base di workflow v1 la patch inversa della #340 richiede
-   intervento manuale su WORKFLOW e sul registro.
-   Se il diario o i ruoli sono cambiati, esaminare le differenze prima della rimozione. In caso di conflitto
-   su WORKFLOW eliminare solo la deroga Codex. Conservare il resto della regola 6.
-3. Nel registro preservare D-EXP-14 (#339), D-WF e le decisioni successive. Conservare anche le righe D-EXP-15…17,
-   segnare le regole cessate e allineare l’indice. Aggiornare lo stato dell’esperimento in STATUS. Verificare che restino le regole comuni, STATUS,
-   spec e template. Controllare link, rimandi e diff, documentando nella PR i passaggi manuali.
-4. La prova non cambia i servizi esterni. Per l’uscita effettiva ripetere la verifica sulla base aggiornata,
-   seguire la checklist esistente su Todoist e sottoporre la rimozione a una PR autorizzata.
+Per la rimozione Git, D-EXP-16 sostituisce il passo 3 della checklist «Revisione esperimento Codex (un mese)»
+su Todoist. Restano validi gli altri passi. Dopo il merge, aggiornare la card solo con un OK separato.
+
+1. Prima di ogni prova o uscita, salvare e verificare fuori dal repository diario, registro e procedura corrente.
+   Proteggere le personalizzazioni locali. Identificare i quattro commit nella cronologia della PR #341.
+2. Su una copia isolata della base aggiornata simulare la rimozione dei soli commit sperimentali in ordine inverso:
+   correzioni di review (`docs(exp): align exit procedure and roles with review #341`), poi `eb6ebb2e`, infine
+   `60feaae7` (#340). Mantenere i commit permanenti `1cb8ed09` e `63bfdb3f`. Verificare ogni passaggio.
+   Anche il primo può avere conflitti dopo modifiche successive. Esaminare in particolare ruoli e diario.
+3. In WORKFLOW conservare le regole comuni, rimuovendo solo la deroga Codex. Per il registro partire dalla
+   copia salvata, preservare D-EXP-14, tutte le D-WF e le decisioni successive, mantenere lo storico delle
+   D-EXP-15…17 e segnare le regole cessate. Allineare indice e STATUS. Verificare spec, template, link e diff.
+4. La prova non cambia i servizi esterni. Per l’uscita effettiva ripetere la verifica e sottoporre la rimozione
+   con i passaggi manuali documentati a una PR autorizzata.
 
 ## 3. Punti aperti
 

@@ -22,13 +22,13 @@ Confronta le informazioni con Git e GitHub. Segnala i dati che non puoi conferma
 - **Non scrive codice di produzione.** Può toccare solo `doc/`, `AGENTS.md`, `WORKFLOW.md` e i file di
   coordinamento; il codice lo scrive un worker.
 - Prima di «Spec pronta» verifica ID, spec accessibile, perimetro, criteri di accettazione e dipendenze.
-  Assegna il worker su Todoist se autorizzato. Le preferenze di modello non vincolano la spec salvo motivazione
-  esplicita. Concorda le scelte trasversali con il proprietario e lascia al worker i dettagli locali.
+  Concorda il parallelismo secondo WORKFLOW § 1. Per assegnare o riassegnare la card serve un OK specifico.
+  I modelli sono preferenze salvo decisione esplicita del proprietario motivata nel dossier (D-WF-09). Concorda le scelte trasversali con il proprietario e lascia al worker i dettagli locali.
 - Segue [WORKFLOW § 1](../../WORKFLOW.md) per review e chiusura del task. Non esegue il merge.
 
 ## A fine sessione
 
 - Per cambiamenti significativi integra gli handoff in [STATUS](../STATUS.md) secondo D-WF-03.
-  Se un altro coordinatore sta aggiornando il file, attende e riparte dalla versione aggiornata.
+  Applica i controlli di WORKFLOW § 1 prima di modificare STATUS e prima del push (D-WF-11).
 - Lascia il [passaggio di consegne](../handoff-template.md) sull’epic e registra nel [diario](../experiment-log.md)
   eventuali eventi utili alla valutazione.
