@@ -20,6 +20,8 @@ interface PlanAmountFieldProps {
   proposed?: boolean;
   /** Right-aligned with its unit beside it, as in a column; otherwise the unit stands at the far end. */
   column?: boolean;
+  /** The unit goes with a figure: «nessuno» stands without it (a column's does always). */
+  bareWhenEmpty?: boolean;
   className?: string;
   inputClassName?: string;
   /** The × of a budget. */
@@ -43,6 +45,7 @@ export function PlanAmountField({
   disabled,
   proposed,
   column,
+  bareWhenEmpty = column,
   className,
   inputClassName,
   children,
@@ -80,12 +83,12 @@ export function PlanAmountField({
         className={cn(
           'h-full bg-card font-mono tabular-nums placeholder:font-sans',
           column && 'text-right',
-          column && empty ? 'pr-3' : 'pr-8',
+          bareWhenEmpty && empty ? 'pr-3' : 'pr-8',
           proposed && 'border-dashed',
           inputClassName,
         )}
       />
-      {!(column && empty) && (
+      {!(bareWhenEmpty && empty) && (
         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[12px] text-muted-foreground" aria-hidden="true">
           {unit}
         </span>

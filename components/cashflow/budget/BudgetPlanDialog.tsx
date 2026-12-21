@@ -457,7 +457,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
       : describeModalStatus(status, { idle: [{ text: describePlanOpening(now, false) }], submitting: 'Salvataggio…' });
 
   const ceilingControl = (
-    <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted-foreground">
       <label htmlFor="overall-budget">Tetto del mese</label>
       <PlanAmountField
         id="overall-budget"
@@ -470,6 +470,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
         }}
         ariaLabel="Tetto del mese"
         placeholder="nessuno"
+        bareWhenEmpty
         disabled={isDemo}
       />
       {plan.proposedCeiling !== null && (
@@ -480,7 +481,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
           {ceiling !== plan.proposedCeiling && (
             <button
               type="button"
-              className={cn(TEXT_ACTION_CLASS, 'pointer-coarse:min-w-11 pointer-coarse:justify-center')}
+              className={cn(TEXT_ACTION_CLASS, 'pointer-coarse:-mr-2 pointer-coarse:min-w-11 pointer-coarse:justify-center')}
               aria-label={`Usa ${euro(plan.proposedCeiling)} come tetto`}
               disabled={isDemo}
               onClick={() => {
