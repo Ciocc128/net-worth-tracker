@@ -3,11 +3,13 @@
 > Card Todoist «Pianificazione guidata dei budget» (p1, scadenza 31/12/2026). Schizzi e decisioni candidate nel thread
 > «Guidare la pianificazione dei budget dell'anno» del 20 dicembre 2026; proposta **A** e decisioni D-PB1–D-PB12
 > confermate dal proprietario lo stesso giorno alle 20:52 («Ok mi piace A»); D-PB13–D-PB16 sono scelte di dettaglio
-> di questa specifica (§ 8).
+> di questa specifica (§ 8). **Revisione del 21 dicembre 2026** (thread «Revisionare schizzo e specifiche dei budget»):
+> D-PB17–D-PB19 prese dal proprietario alle 23:47 («vai, aggiorna anche gli schizzi con le 3 proposte»); D-PB20–D-PB24
+> chiudono i buchi trovati dalla review e sono **da confermare** con gli schizzi aggiornati.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): https://claude.ai/artifact/CdN3oVhhfrVtmPzYoYNNvY,
-> proposta A (§ «Proposta A» della pagina: la finestra a 1440, lo stato dopo «Adatta le variabili», le due schermate a
-> 390). Le immagini sono nella cartella del progetto `pianificazione-budget/img/`, fuori dalla repo; le cifre sono
+> proposta A aggiornata il 21/12 (la finestra a 1440, lo stato dopo «Adatta le variabili», la prima apertura, marzo, il
+> tablet e le due schermate a 390). Le immagini sono nella cartella del progetto `pianificazione-budget/v2/`, fuori dalla repo; le cifre sono
 > inventate e tonde. Dove questo testo e uno schizzo sembrano dire due cose diverse vale il testo, e la differenza va
 > segnalata al proprietario prima di implementarla.
 >
@@ -20,15 +22,18 @@
 Oggi la finestra «Tetto e budget» è un modulo: un tetto scritto a caso, una riga per budget, un suggerimento solo nel
 campo di una riga nuova. Diventa il **piano dell'anno**: il proprietario scrive il **risparmio che vuoi** dell'anno, le
 **entrate** arrivano dallo storico (o le scrive lui), e la differenza è la **spesa possibile**, da cui viene il tetto
-proposto. Sotto, **tutte** le categorie di spesa con la loro media degli ultimi 12 mesi accanto al campo del budget,
-una barra che dice se il piano torna e un pulsante, «Adatta le variabili», che riduce in proporzione i budget variabili
-finché torna.
+proposto. Sotto, **tutte** le categorie di spesa con la media degli ultimi 12 mesi e la **previsione dell'anno** accanto
+al campo del budget, una barra che dice se il piano torna e un pulsante, «Adatta le variabili», che riduce in
+proporzione i budget variabili finché torna.
 
 ```
 Entrate dell'anno − Risparmio che vuoi = Spesa possibile
-Spesa possibile − «fuori dal budget» (media) = Sotto il tetto  →  ÷ 12 = Tetto proposto
-Budget del mese × 12 + Budget dell'anno + Senza budget (media) ≤ Sotto il tetto ?
+Spesa possibile − «fuori dal budget» = Sotto il tetto
+Speso finora + budget e previsioni dei mesi che restano ≤ Sotto il tetto ?
+(Sotto il tetto − Speso finora) ÷ mesi che restano = Tetto proposto
 ```
+
+A dicembre, pianificando l'anno dopo, «speso finora» è zero e i mesi che restano sono 12.
 
 ## 2. Stato di partenza
 
@@ -47,6 +52,11 @@ Letto sul codice di `main` 67344bf (2026-12-20).
 - **La misura di una voce** (`getActualForItem`): somma di `Math.abs(amount)` delle righe che passano
   `countsTowardBudget` (niente giroconti, niente righe «fuori dal budget») e che corrispondono alla voce (per categoria:
   ogni riga della categoria, rimborsi compresi in valore assoluto; per tipo: solo righe negative di quel tipo).
+- **Il controllo di oggi** (`validateBudgetAllocation`) somma i budget mensili di categoria **e per tipo**, e blocca
+  «Salva» oltre il tetto. «Nulla è cambiato» confronta solo gli importi, non il periodo. La finestra si chiude prima di
+  sapere se la scrittura è riuscita, e la matita è accesa anche se la configurazione non è ancora letta.
+- **Le serie ricorrenti** sono righe vere con date future (`recurrenceDates.ts`): una serie iniziata a settembre ha già
+  in calendario le sue righe dell'anno dopo.
 - **Nessun legame** tra tetto, entrate e risparmio; gli «Obiettivi di entrata» (`kind: 'income'`) sono mensili per
   categoria e nessuna pagina li mostra. **Nessun anno**: i budget valgono da quando si salva.
 - **I totali mensili** (`expense-totals`, doc/totali-mensili) non distinguono `excludeFromBudget`: una media per il
@@ -63,7 +73,9 @@ che serve anche per le correzioni durante l'anno.
 
 - La finestra rifatta (nome, larghezza, testa del piano, barra, tabella delle categorie, «Adatta le variabili»).
 - Un campo salvato nuovo per anno: entrate, loro origine, risparmio voluto e suo modo (§ 5.1).
-- Le medie degli ultimi 12 mesi chiusi per categoria e sottocategoria, e la correzione del suggerimento di dicembre.
+- Le medie degli ultimi 12 mesi chiusi e la previsione dell'anno per categoria e sottocategoria, con le serie ricorrenti
+  lette dal calendario, e la correzione del suggerimento di dicembre.
+- Il conto durante l'anno: speso finora più i mesi che restano.
 
 **Escluso** (D-PB11, D-PB12)
 
@@ -75,20 +87,23 @@ che serve anche per le correzioni durante l'anno.
 ## 4. Casi d'uso
 
 1. **Dicembre, il piano del prossimo anno.** Apre la matita del mosaico: la finestra dice «Piano dei budget · 2027».
-   Le entrate sono già proposte dagli ultimi 12 mesi; scrive 9.000 € di risparmio; la barra dice 1.800 € oltre; preme
+   Le entrate sono già proposte dagli ultimi 12 mesi; scrive 9.000 € di risparmio; la barra dice 2.700 € oltre; preme
    «Adatta le variabili», ritocca a mano Viaggi, usa il tetto proposto, «Salva il piano».
-2. **Marzo, una correzione.** Riapre la finestra («Piano dei budget · 2027»): trova le cifre salvate a dicembre, alza
-   Ristoranti di 20 € al mese e vede subito che il margine scende di 240 €.
+2. **Marzo, una correzione.** Riapre la finestra («Piano dei budget · 2027»): trova le cifre salvate a dicembre e lo speso
+   di gennaio e febbraio; alza Ristoranti di 20 € al mese e vede che il piano costa 200 € in più (dieci mesi, non dodici).
 3. **Entrate diverse dallo storico.** Cambia lavoro a gennaio: sceglie «A mano» e scrive 42.000 €; la spesa possibile
    e il tetto proposto si aggiornano.
-4. **Spese a picchi.** Abbigliamento ha spese in 6 mesi su 12: la riga senza budget propone «all'anno» e «Usa
-   1.200 €».
+4. **Spese a picchi.** Abbigliamento ha spese in 6 mesi su 12: la riga senza budget propone «all'anno» e «Usa 900 €».
 5. **Storico corto.** Un account con 5 mesi di spese: le medie sono su 5 mesi e lo dicono («media su 5 mesi»); le
    entrate proposte sono la media × 12.
 6. **Nessuno storico.** Medie vuote («—»), entrate «A mano» preselezionato e vuoto: la finestra funziona come un
    modulo.
 7. **Piano che non torna e salvato lo stesso.** Un anno con spese grosse previste: la barra resta ambra, «Salva il
-   piano» resta acceso (D-PB8).
+   piano» resta acceso (D-PB8), anche con i budget del mese oltre il tetto (D-PB21).
+8. **Spesa iniziata da poco.** Un corso da 100 € al mese partito a settembre: la media dice 25 €, la previsione 1.200 €
+   («in calendario 100 € al mese») e «Usa 100 €» (D-PB17).
+9. **Prima apertura.** Risparmio vuoto: la finestra chiede il risparmio e mostra le categorie; si può salvare un budget
+   senza creare un piano (D-PB20).
 
 ## 5. Regole di calcolo
 
@@ -108,6 +123,8 @@ export interface BudgetYearPlan {
   /** Il risparmio voluto come scritto: euro o percentuale delle entrate. */
   savingsMode: 'amount' | 'percent';
   savingsValue: number;
+  /** Quando la cifra delle entrate è stata proposta dallo storico; assente con 'manual'. */
+  incomeProposedAt?: Date;
   savedAt: Date;
 }
 // BudgetConfig
@@ -115,143 +132,199 @@ yearPlans?: Record<string, BudgetYearPlan>; // chiave 'YYYY'
 ```
 
 - `saveBudgetConfig` riceve `yearPlans` tra le impostazioni e lo **riscrive intero** (il documento è sostituito: un
-  piano di un altro anno passa com'era). `getBudgetConfig` lo legge e converte `savedAt`. Nessuna regola Firestore
+  piano di un altro anno passa com'era). `getBudgetConfig` lo legge e converte le date. Nessuna regola Firestore
   nuova (`budgets/{uid}` controlla solo `userId`); nessuna voce nuova nel registro dei backup (il documento c'è già).
 - Il risparmio in euro: `savingsMode === 'amount'` → `savingsValue`; `'percent'` → `income × savingsValue / 100`.
   Il campo percentuale accetta 0–100 con un decimale.
 - Un piano salvato con `incomeSource: 'history'` mostra la cifra salvata, non ricalcolata (D-PB3); la cella dice
-  «proposta il {data}» e «Ricalcola» la sostituisce con la proposta di oggi.
+  «proposta il {incomeProposedAt}» e «Ricalcola» la sostituisce con la proposta di oggi e la sua data. Salvare una
+  modifica a un budget non tocca `incomeProposedAt`.
+- **Senza risparmio non c'è piano** (D-PB20): con il campo vuoto «Salva» scrive tetto, budget e avvisi e **non** scrive
+  `yearPlans[anno]` (se c'era, lo toglie; gli altri anni restano). Lo stesso con le entrate vuote. **0 è una risposta**, il
+  vuoto no.
 
-### 5.2 La finestra dello storico (D-PB4, D-PB14)
+### 5.2 Anno, mesi e righe lette (D-PB4, D-PB14, D-PB17, D-PB18)
 
-- **Anno del piano** `planYear(now)`: l'anno di oggi; a dicembre l'anno dopo (D-PB10).
-- **Mesi dello storico** `planHistoryWindow(now)`: i 12 mesi **chiusi** prima del mese di oggi, calendario italiano
-  (oggi 20/12/2026 → da dicembre 2025 a novembre 2026). Una funzione di `lib/utils/expenseWindows.ts`, letta dalla
-  finestra con `useExpensesInRange` (le **righe vere**, perché i totali mensili non sanno `excludeFromBudget`). Con
-  Tracciamento su un mese dell'anno in corso le righe sono già in memoria quasi tutte.
-- **Mesi coperti** `n`: i mesi della finestra dal primo mese con una riga qualsiasi dell'account (il primo mese con
-  dati, `historyStart`) in poi, al massimo 12. `n = 0` → nessuno storico.
+- **Anno del piano** `planYear(now)` = `Y`: l'anno di oggi; a dicembre l'anno dopo (D-PB10).
+- **Mesi dello storico**: i 12 mesi **chiusi** prima del mese di oggi, calendario italiano (oggi 20/12/2026 → da
+  dicembre 2025 a novembre 2026).
+- **Mesi che restano** `r`: a dicembre 12; durante l'anno `13 − mese di oggi` (il mese di oggi conta intero). **Mesi
+  chiusi di `Y`**: gli altri `12 − r`.
+- **Righe lette** `planWindow(now)`: dal primo giorno dello storico al 31 dicembre di `Y`, una funzione di
+  `lib/utils/expenseWindows.ts` letta con `useExpensesInRange` (le **righe vere**: i totali mensili non sanno
+  `excludeFromBudget` né le serie). È una chiave di cache sua: si legge all'apertura della finestra, non con la pagina.
+- **Mesi coperti** `n`: i mesi dello storico dal primo mese con una riga qualsiasi dell'account in poi, al massimo 12.
+  `n = 0` → nessuno storico.
 - **Sostituisce `budgetSuggestionWindow`**: anche il suggerimento di un budget per tipo o per sottocategoria aggiunto a
-  mano legge la stessa finestra (corregge il difetto di § 2). `getDefaultAmount` e `budgetSuggestionWindow` escono, con i
+  mano usa la previsione di § 5.3 (corregge il difetto di § 2). `getDefaultAmount` e `budgetSuggestionWindow` escono, con i
   loro test spostati.
 
-### 5.3 Medie per voce
+### 5.3 Media e previsione per voce (D-PB17, D-PB18)
 
-Per ogni voce (categoria di spesa, sottocategoria, tipo) `buildVoiceHistory(voce, righe, finestra)` restituisce:
+Per ogni voce (categoria di spesa, sottocategoria, tipo) `buildVoiceForecast(voce, righe, now)`. Contano le righe di
+oggi (`expenseMatchesItem`: stesso valore assoluto, stesso `countsTowardBudget`).
 
-- `total` = la misura di oggi sulla finestra (`getActualForItem` ristretta ai mesi della finestra: stesse righe, stesso
-  valore assoluto, stesso `countsTowardBudget`);
-- `monthly` = `total / n`; `annual` = `n === 12 ? total : monthly × 12` (con `n < 12` la cella dice «media su n
-  mesi»);
-- `monthsWithSpending` = mesi della finestra con `total` del mese > 0; `peakShare` = mese più alto ÷ `total`.
+**La media** (quello che è successo): `total` = somma sui mesi dello storico; `monthly = total / n`;
+`monthsWithSpending`; `peakShare` = mese più alto ÷ `total`. Con `n < 12` la cella dice «media su n mesi».
 
-**Categorie mostrate** (D-PB5): ogni categoria di tipo `fixed`, `variable` o `debt` con `total > 0` nella finestra,
-**più** ogni categoria con un budget salvato (anche senza spesa). Ordine: `total` decrescente, poi nome. Le righe senza
-categoria sono una riga «Senza categoria» non modificabile (solo media), se `total > 0`.
+**La previsione** (quello che ci si aspetta in `Y`), in tre parti:
 
-### 5.4 Mese o anno proposto (D-PB6)
+- `R` = **speso** nei mesi chiusi di `Y` (a dicembre 0).
+- `O` = **spesa ordinaria al mese**: `total` senza le righe di una serie, ÷ `n`.
+- `C(m)` = **serie** nel mese `m` che resta: la somma delle loro righe in calendario.
+  - *Riga di una serie*: `isRecurring` con `recurringParentId`, oppure `isInstallment` con `installmentParentId` (la regola 1 di
+    doc/promemoria-ricorrenze § 5.2).
+  - *Serie che finisce prima di dicembre*: una ricorrenza **aperta** continua con l'importo e la cadenza dell'ultima riga. È
+    aperta se l'ultima riga non ha `seriesEndConfirmedOn` («Lascia finire») e non è più vecchia del mese scorso (mensile) o di
+    12 mesi (annuale): chi rinnova a gennaio non deve vedere sparire l'affitto. Le rate non continuano mai.
+  - *Serie finita*: zero nei mesi che restano. Le sue righe restano nella media, non nella previsione.
+
+`forecast = R + O × r + Σ C(m)`. Una riga futura singola (non di una serie) non si somma: è già nella spesa ordinaria.
+
+**Limite dichiarato**: una spesa nuova inserita a mano ogni mese, senza serie, resta alla sua media sui 12 mesi. Il
+proprietario la corregge scrivendo il budget.
+
+**Categorie mostrate** (D-PB5): ogni categoria di tipo `fixed`, `variable` o `debt` con `total > 0` o `forecast > 0`, **più**
+ogni categoria con un budget salvato. Ordine: `total` decrescente, poi nome. Le righe `uncategorized` sono una riga
+«Senza categoria» non modificabile, se `forecast > 0`.
+
+### 5.4 Mese o anno proposto (D-PB6) e cambio di periodo (D-PB22)
 
 Solo per una voce **senza budget**: «all'anno» se `monthsWithSpending ≤ 6` oppure `peakShare > 0,4`; altrimenti «al
-mese». Con `n < 6` sempre «al mese» (troppo poco per dire). Una voce con budget tiene il suo periodo.
+mese». Con `n < 6`, e per una voce con una serie **mensile** aperta, sempre «al mese». Una voce con budget tiene il suo
+periodo.
 
-**«Usa X»** riempie il campo con la media arrotondata: al mese `round(monthly / 10) × 10`, all'anno
-`round(annual / 50) × 50`; mai sotto 10 €. Non c'è «Usa» con media 0.
+**«Usa X»** riempie il campo con la previsione arrotondata: al mese `round((O + Σ C(m) / r) / 10) × 10`, all'anno
+`round(forecast / 50) × 50`; mai sotto 10 €. Non c'è «Usa» con previsione 0.
+
+**Cambiare la pillola** di una riga con una cifra la converte: Mese → Anno `× 12`; Anno → Mese `round(b / 12 / 10) × 10`, mai
+sotto 10. Tornare al periodo di prima senza aver scritto rimette la cifra di prima. Cambiare solo il periodo conta come
+modifica («Salva» si accende) e la voce prende `order` in coda alla sezione nuova.
 
 ### 5.5 Entrate proposte (D-PB3)
 
-- `incomeFromHistory` = somma delle righe `type === 'income'` della finestra (segno come salvato, come
-  `calculateTotalIncome`), annualizzata come in § 5.3 (`n < 12` → `÷ n × 12`).
-- Accanto: la media mensile (`÷ n`) e il totale dell'**ultimo anno solare chiuso** (l'anno prima di quello di oggi, da
-  `useExpensesInRange` sullo stesso anno se la finestra non lo copre tutto; senza righe quell'anno la frase lo tace).
-- Risparmio degli ultimi 12 mesi, per la nota della cella: `entrate − spese` della finestra (spese come Tracciamento),
-  in euro e in percentuale delle entrate.
+- `incomeFromHistory` = somma delle righe `type === 'income'` dello storico (segno come salvato, come
+  `calculateTotalIncome`), `÷ n × 12`.
+- Accanto: la media mensile (`÷ n`) e il totale dell'**ultimo anno solare chiuso** (l'anno prima di quello di oggi), letto dai
+  **totali mensili** (per le entrate bastano: nessuna riga in più); senza quell'anno la frase lo tace.
+- Risparmio degli ultimi 12 mesi, per la nota della cella: `entrate − spese` dello storico (spese come Tracciamento), in
+  euro e in percentuale delle entrate.
+- Con «A mano» e `F > 0`, sotto il campo: «Conta anche i rimborsi delle spese «fuori dal budget»: ne prevedo {F} €.» Il
+  conto toglie `F` in ogni caso (D-PB7): senza i rimborsi nelle entrate la spesa possibile sarebbe troppo bassa.
 
-### 5.6 Il conto del piano (D-PB7, D-PB8)
+### 5.6 Il conto del piano (D-PB7, D-PB8, D-PB18)
 
 ```
 S  = risparmio voluto (euro, § 5.1)
 P  = entrate − S                                   spesa possibile
-F  = spese «fuori dal budget» della finestra, annualizzate come § 5.3
+F  = «fuori dal budget»: speso nei mesi chiusi di Y + media al mese × r
 L  = P − F                                          sotto il tetto
-T* = floor(L / 12 / 10) × 10                        tetto proposto (mai < 0)
-A  = Σ budget mensili di CATEGORIA × 12
-   + Σ budget annuali di CATEGORIA
-   + Σ annual delle categorie di spesa SENZA budget (incluse «Senza categoria»)
+E  di una categoria con budget mensile b = R + b × r
+E  di una categoria con budget annuale b = max(b, speso in Y fino a oggi)
+E  di una categoria senza budget         = forecast
+A  = Σ E di tutte le categorie («Senza categoria» compresa)
 over = A − L
+T* = floor((L − Σ R) / r / 10) × 10                 tetto proposto (mai < 0)
 ```
 
 - **Solo le categorie entrano in A** (D-PB15): un budget per tipo o per sottocategoria è un limite dentro una
-  categoria, non spesa in più; non si somma (stesso principio di D-CF3: il tetto non è la somma dei budget). Una
-  categoria con un budget di sottocategoria e senza budget suo entra con la sua media.
-- **Il tetto scritto** resta il campo di oggi. Accanto: «proposto T* €» con «Usa». Se `12 × tetto > L + 10`: frase
-  «Il tetto lascia spendere {12 × tetto − L} € più del piano» (neutra, non ambra).
-- **Verdetto della barra**:
-  - `over > 0`: riga ambra «Alle medie degli ultimi 12 mesi spenderesti {A} €: {over} € oltre la spesa possibile. Per
-    risparmiare {S} € servono {ceil(over / 12)} € in meno al mese.» con «Adatta le variabili». «Alle medie…» solo se
-    nessun budget è stato toccato nella bozza; altrimenti «Con questi budget e le altre categorie alla loro media
-    spenderesti {A} €: …».
-  - `over ≤ 0`: riga neutra «Il piano torna: con questi budget e le altre categorie alla loro media spendi {A} € sotto
-    il tetto, {−over} € di margine.»
-  - `P ≤ 0` (risparmio ≥ entrate): riga ambra «Il risparmio supera le entrate.» e niente barra.
-  - Entrate vuote: niente barra, niente verdetto; la tabella resta.
-- **Salvare non dipende dal piano** (D-PB8): «Salva il piano» si spegne solo come oggi (nulla cambiato, campo non
-  valido, budget mensili di categoria oltre il tetto) e con il risparmio non valido (negativo, percentuale > 100).
+  categoria, non spesa in più; non si somma (stesso principio di D-CF3). Una categoria con un budget di sottocategoria e
+  senza budget suo entra con la sua previsione.
+- **Il tetto scritto** resta il campo di oggi. Accanto: «proposto T* €» con «Usa». Se `Σ R + r × tetto > L + 10`: frase
+  «Il tetto lascia spendere {Σ R + r × tetto − L} € più del piano» (neutra, non ambra).
+- **I mesi di picco** (D-PB19): con almeno un budget annuale di categoria, sotto il tetto la frase neutra «Il tetto ha
+  dentro {Σ annuali ÷ 12} € al mese per le spese annuali ({le prime due per budget}): in un mese di picco puoi superarlo
+  anche se l'anno torna.» Il verdetto di Tracciamento non cambia (D-CF31 resta rimandata).
+- **La riga del verdetto**:
+  - `over > 0`: ambra «Con questi budget e le previsioni per il resto spenderesti {A} €: {over} € oltre i {L} € sotto il
+    tetto. Per risparmiare {S} € servono {ceil(over / r)} € in meno al mese.» con «Adatta le variabili». La cifra
+    accanto a `over` è sempre `L`, mai la spesa possibile `P`: `A − P` è un altro numero.
+  - `over ≤ 0`: neutra «Il piano torna: con questi budget e le previsioni per il resto spendi {A} € sotto il tetto,
+    {−over} € di margine.» Con `over = 0`: «…, senza margine.»
+  - Durante l'anno (`r < 12`) le due frasi iniziano da «Speso finora {Σ R} €.»
+  - **Risparmio o entrate vuoti** (D-PB20): niente barra, niente tetto proposto, Spesa possibile «—» e la riga neutra
+    «Scrivi il risparmio che vuoi: il piano ti dice quanto puoi spendere.» (o «Scrivi le entrate dell'anno.»).
+  - `P ≤ 0`: ambra «Il risparmio supera le entrate.»; `P > 0` e `L ≤ 0`: ambra «Le spese «fuori dal budget» superano la
+    spesa possibile.» In entrambi i casi niente barra e niente «Adatta».
+- **Salvare non dipende dal piano né dal tetto** (D-PB8, D-PB21). «Salva il piano» si spegne solo con nulla cambiato
+  (importi, **periodi**, tetto, avvisi, entrate, risparmio), un campo non valido o il risparmio non valido (negativo,
+  percentuale > 100). Con `Σ budget mensili di CATEGORIA > tetto` c'è una riga ambra sotto il tetto, «I budget del mese
+  sommano {Σ} €: {Σ − tetto} € oltre il tetto.», e si salva. `validateBudgetAllocation` smette di sommare i budget per tipo.
 
-### 5.7 «Adatta le variabili» (D-PB9, D-PB16)
+### 5.7 «Adatta le variabili» (D-PB9, D-PB16, D-PB23)
 
-Solo con `over > 0`. `V` = le categorie con budget e `category.type === 'variable'`; `a_i` il loro budget sull'anno
-(mensile × 12, annuale com'è); `Σa`.
+Solo con `over > 0`. `V` = le categorie con budget e `category.type === 'variable'`. Per ognuna:
 
-1. Se `Σa ≤ over`: non tocca nulla; frase «I budget variabili non bastano: togli {over − Σa} € anche altrove.»
-2. Altrimenti `k = 1 − over / Σa`; ogni budget diventa `round(b_i × k / 10) × 10` (b_i nel suo periodo), mai sotto 10.
-3. Se dopo l'arrotondamento `over > 0`: togli 10 € (nel suo periodo) al budget con `a_i` più grande, ricalcola, ripeti
-   finché `over ≤ 0`.
+- **peso** `a_i` = quanto resta da spendere: mensile `b × r`; annuale `max(0, b − speso in Y)`;
+- **minimo** `f_i`: mensile 10 €; annuale il più alto tra 10 € e lo speso in `Y` arrotondato per eccesso a 10; mai sopra `b`;
+- **riducibile** = peso con `b` meno peso con `f_i`.
 
-Scrive solo la bozza; «Annulla» la butta. Annuncio a lettore di schermo «Ridotti N budget variabili.». Fissi, debiti,
-budget per tipo e sottocategoria non si toccano.
+1. Se `Σ riducibile < over`: non tocca nulla; frase «Anche al minimo i budget variabili non bastano: mancano {over −
+   Σ riducibile} €.»
+2. Altrimenti `k = 1 − over / Σ a_i`; ogni budget diventa la parte già spesa più il resto `× k`, arrotondato al più vicino
+   10 €, poi portato tra `f_i` e `b`: **mai sotto il minimo, mai sopra la cifra di partenza**.
+3. Finché `over > 0`: al budget con il peso più grande **tra quelli sopra il minimo** togli 10 € (nel suo periodo).
+   Termina sempre: ogni passo riduce, e al minimo di tutti la riduzione copre `over` (passo 1).
+
+Scrive solo la bozza. Dopo il tocco il pulsante diventa «Annulla la riduzione» finché non si scrive altro; lo stesso vale
+per «Riparti dalle previsioni». Annuncio a lettore di schermo «Ridotti N budget variabili.». Fissi, debiti, budget per tipo
+e sottocategoria non si toccano.
 
 ## 6. Interfaccia
 
 ### 6.1 La finestra a 1440 (D-PB1)
 
-`ResponsiveModal` `width="xl"` (960 px), stessa apertura e stesso `returnFocusTo`. Titolo «Piano dei budget · {anno}»,
-eyebrow «Cashflow», lettura «Parti dal risparmio che vuoi: quello che resta delle entrate è la spesa possibile. I
-budget valgono da quando salvi.» Nell'ordine:
+`ResponsiveModal` `width="xl"` (960 px), stessa apertura e stesso `returnFocusTo`; il contenuto è un chunk lazy
+(`/dashboard/cashflow` è già sopra il suo tetto in `perf:budget`). Titolo «Piano dei budget · {anno}», eyebrow «Cashflow»,
+lettura «Parti dal risparmio che vuoi: quello che resta delle entrate è la spesa possibile.» più, a dicembre, «Se salvi ora i
+budget valgono già da dicembre {anno di oggi}, anche per l'email di fine mese.» (D-PB24), altrimenti «Valgono da {mese} in poi.» Nell'ordine:
 
 1. **Il piano dell'anno** (a destra «medie: da {mese anno} a {mese anno}»): tre celle Entrate − Risparmio = Spesa
-   possibile (schizzo A). Entrate: `SegmentedPill size="sm"` «Dallo storico · A mano»; con «Dallo storico» il campo è
-   tratteggiato e scrivere lo passa ad «A mano». Risparmio: pillola «€ · %», cella con il fondo `--outline-surface` e
-   il bordo verde dello schizzo. Spesa possibile: cifra grande e la frase di `F`, `L`, `T*`.
-2. **Come si divide la spesa**: a destra il campo del tetto con «proposto T* € · Usa». La barra (budget del mese × 12
-   in `--hero-series`, budget dell'anno la stessa tinta più chiara, senza budget a tratteggio neutro, oltre a
-   tratteggio `--warning`), la linea di `L` con l'etichetta sotto, la legenda con le cifre, la riga del verdetto.
-   In Graphite l'«oltre» è nel blu del tema (niente ambra, DESIGN.md).
-3. **Categorie di spesa**: tabella Categoria (chip del tipo) · Media al mese · Ultimi 12 mesi · Mesi con spesa ·
-   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «Sull'anno, vs media» (verde se sotto la media, testo
-   normale se sopra, «= media» se uguale, «—» senza budget). Senza budget: campo vuoto «nessuno» e «Usa X» a sinistra;
-   la proposta «picchi in pochi mesi: meglio all'anno» sotto il nome. Un chevron sul nome apre le sottocategorie
-   (stesse colonne, rientrate) dove si mette un budget di sottocategoria. «Riparti dalle medie» (testo, in testa a
-   destra) mette ogni categoria con budget alla sua media nel suo periodo. In testa alla tabella, se esistono, le
-   righe dei budget per tipo («Tutte le variabili»), con «+ Budget per tipo» come oggi.
+   possibile. Entrate: `SegmentedPill size="sm"` «Dallo storico · A mano»; con «Dallo storico» il campo è tratteggiato e
+   scrivere lo passa ad «A mano»; con un piano già salvato la nota comincia da «Proposta il {data}» e ha il testo
+   «Ricalcola». Risparmio: pillola «€ · %», cella con il fondo `--outline-surface` e il bordo verde. Spesa possibile:
+   cifra grande e la frase di `F` e `L`.
+2. **Come si divide la spesa**: a destra il campo del tetto con «proposto T* € · Usa». La barra: speso finora (solo con
+   `r < 12`, in `--chart-5`), budget del mese (`× r`, in `--hero-series`), budget dell'anno (la stessa tinta più chiara), senza
+   budget (tratteggio neutro); la scala è `max(A, L)` e quello che passa la linea di `L` è a tratteggio `--warning-border` su
+   `--warning`, **anche in Graphite**: i token dell'avviso ci sono, e il blu si confonderebbe con i budget del mese.
+   Sotto: l'etichetta di `L`, la legenda con le cifre, la riga del verdetto, la frase dei mesi di picco.
+3. **Categorie di spesa**: tabella Categoria (chip del tipo) · Media al mese · Ultimi 12 mesi · Previsione {anno} ·
+   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «vs previsione» sull'anno (`E − forecast`: verde se sotto,
+   testo normale se sopra, «= previsione» entro l'arrotondamento di «Usa»: 60 € sull'anno per i mensili, 25 € per gli annuali; «—» senza
+   budget). Durante l'anno «Ultimi 12 mesi» diventa «Speso nel {anno}». Senza budget: campo vuoto «nessuno» e «Usa X» a
+   sinistra. Sotto il nome, una sola nota: «in calendario {X} € al mese» se una serie sposta la previsione dalla media
+   (oltre 10 € al mese), altrimenti «{k} mesi su 12: meglio all'anno». Un chevron sul nome apre le sottocategorie (stesse
+   colonne, rientrate) dove si mette un budget di sottocategoria. «Riparti dalle previsioni» (testo, in testa a destra)
+   mette ogni categoria con budget alla cifra di «Usa» nel suo periodo. In testa alla tabella, se esistono, le righe dei
+   budget per tipo («Tutte le variabili»), con «+ Budget per tipo» come oggi.
 4. **Obiettivi di entrata** e **Avvisi soglia**: righe chiuse con la risposta a destra («2 obiettivi», «attivi a 50 ·
    75 · 90 · 100%»), si aprono sul posto con il contenuto di oggi.
 
-Piede: «Annulla» · «Salva il piano» (l'unico pulsante pieno). Svuotare un campo di budget lo toglie (con l'armamento
-di oggi solo se il budget era salvato: il × resta nel campo come icona).
+Piede: «Annulla» · «Salva il piano» (l'unico pulsante pieno; «Salva» finché il risparmio è vuoto). Svuotare un campo di
+budget lo toglie (con l'armamento di oggi solo se il budget era salvato: il × resta nel campo come icona).
 
-### 6.2 A 390
+**Il salvataggio** (D-PB24): «Salva» aspetta la scrittura; la finestra si chiude solo se riesce, altrimenti resta aperta con
+la bozza e l'errore. La matita è spenta finché la configurazione non è letta: una bozza nata vuota cancellerebbe il documento.
 
-`ResponsiveModal` a tutto schermo. Testa come sopra con la lettura corta «Parti dal risparmio che vuoi. I budget valgono
-da quando salvi.» Sotto, una **striscia** fissa in alto durante lo scorrimento: Entrate · Risparmio · Oltre (o
-«Margine»), cifre intere. Le tre celle una sotto l'altra, il tetto, la riga del verdetto con «Adatta le variabili»,
-poi le categorie come schede (nome e chip, pillola Mese · Anno a destra; «media X/mese · Y/anno · k/12 mesi» e il
-campo; «Usa X al mese/all'anno» sotto). Niente barra a 390 (la striscia e la riga bastano). Piede fisso con «Salva il
-piano»; «Annulla» è la chiusura della finestra. Bersagli 44 px.
+### 6.2 Sotto i 960 px
+
+**Tablet (finestra larga tra 640 e 879 px)**: le tre celle in fila, barra e verdetto come a 1440, le categorie come schede
+(sotto) con pillola e campo a destra, sulla stessa riga del nome. Dalla larghezza di 880 px della finestra la tabella.
+
+**A 390**: `ResponsiveModal` a tutto schermo. Testa con la lettura corta «Parti dal risparmio che vuoi.» più la frase di
+quando valgono. Sotto, una **striscia** fissa in alto durante lo scorrimento: Entrate · Risparmio · Oltre (o «Margine»,
+«—» senza risparmio), cifre intere. Le tre celle una sotto l'altra, il tetto con la frase dei mesi di picco, la riga del
+verdetto con «Adatta le variabili» **sotto** il testo a tutta larghezza, poi le categorie come schede. Niente barra a 390.
+Piede fisso con «Salva il piano»; «Annulla» è la chiusura della finestra.
+
+**La scheda di una categoria**: nome, chip e «Usa X» sulla prima riga; «media X/mese · previsione Y» sulla seconda; la nota,
+se c'è; poi pillola Mese · Anno e campo affiancati, **alti 44 px** (con il tocco `SegmentedPill sm` è già `h-11`).
 
 ### 6.3 Parole
 
-«Piano dei budget», «Entrate del {anno}», «Dallo storico», «A mano», «Risparmio che vuoi», «Spesa possibile», «sotto
-il tetto», «Tetto proposto», «Adatta le variabili», «Riparti dalle medie», «Usa», «nessuno», «media su n mesi»,
+«Piano dei budget», «Entrate {anno}», «Dallo storico», «A mano», «Risparmio che vuoi», «Spesa possibile», «sotto
+il tetto», «Tetto proposto», «Adatta le variabili», «Annulla la riduzione», «Riparti dalle previsioni», «Previsione {anno}», «in calendario», «Speso finora», «Ricalcola», «Usa», «nessuno», «media su n mesi»,
 «Salva il piano». Le cifre con le migliaia sempre separate (D-SM1), euro interi in tutta la finestra.
 
 ## 7. Piano
@@ -260,8 +333,8 @@ Due PR, una per task, entro il 31/12/2026.
 
 | Task | Cosa | File |
 | --- | --- | --- |
-| **PB1** · Calcoli e dato salvato | § 5 tutto: `BudgetYearPlan` e `yearPlans` (tipo, lettura, scrittura intera), `planYear`, `planHistoryWindow` (+ uscita di `budgetSuggestionWindow` e `getDefaultAmount`, il suggerimento sulla nuova finestra), `buildVoiceHistory`, la proposta mese/anno e «Usa», le entrate proposte, il conto del piano e le sue frasi, `fitVariableBudgets`. Nessuna UI salvo il suggerimento della riga nuova di oggi sulla nuova finestra. | nuovo `lib/utils/budgetPlan.ts` (+ frasi in `budgetNarrative.ts`), `types/budget.ts`, `lib/services/budgetService.ts`, `lib/utils/expenseWindows.ts`, `lib/utils/budgetUtils.ts`; test `__tests__/budgetPlan.test.ts`, `budgetService`, `expenseWindows` |
-| **PB2** · La finestra | § 6: la finestra rifatta a 1440 e 390 su PB1, `saveBudgetWindow` con `yearPlans`, l'e2e `cashflow.budget{,.mobile}.spec.ts` aggiornata (piano che non torna → «Adatta le variabili» → salva → riapri e ritrova), render nel cloud prima della PR (1440, dopo «Adatta», 390 in alto e scorsa), `doc/guide/cashflow-budget.md` aggiornata. | `components/cashflow/budget/TettoEBudgetDialog.tsx` (rinominabile), `ExpenseTrackingTab.tsx`, `e2e/cashflow.budget*.spec.ts`, seed e2e se serve |
+| **PB1** · Calcoli e dato salvato | § 5 tutto: `BudgetYearPlan` e `yearPlans` (tipo, lettura, scrittura intera), `planYear`, `planWindow` (+ uscita di `budgetSuggestionWindow` e `getDefaultAmount`, il suggerimento sulla nuova finestra), `buildVoiceForecast` (media, serie, previsione), la proposta mese/anno, il cambio di periodo e «Usa», le entrate proposte, il conto del piano e le sue frasi, `fitVariableBudgets`. Nessuna UI salvo il suggerimento della riga nuova di oggi sulla nuova finestra. | nuovo `lib/utils/budgetPlan.ts` (+ frasi in `budgetNarrative.ts`), `types/budget.ts`, `lib/services/budgetService.ts`, `lib/utils/expenseWindows.ts`, `lib/utils/budgetUtils.ts` (anche `validateBudgetAllocation` senza i tipi), `components/cashflow/budget/TettoEBudgetDialog.tsx` (solo il suggerimento: importa le due funzioni che escono); test `__tests__/budgetPlan.test.ts`, `budgetService`, `expenseWindows` |
+| **PB2** · La finestra | § 6: la finestra rifatta a 1440 e 390 su PB1, `saveBudgetWindow` con `yearPlans` e l'attesa della scrittura, la matita spenta finché la configurazione non è letta, l'e2e `cashflow.budget{,.mobile}.spec.ts` aggiornata (piano che non torna → «Adatta le variabili» → salva → riapri e ritrova), render nel cloud prima della PR (1440, dopo «Adatta», prima apertura, marzo, tablet, 390 in alto e scorsa), `doc/guide/cashflow-budget.md` aggiornata. | `components/cashflow/budget/TettoEBudgetDialog.tsx` (rinominabile), `ExpenseTrackingTab.tsx`, `e2e/cashflow.budget*.spec.ts`, seed e2e se serve |
 
 Per Claude le preferenze iniziali sono Sonnet 5.5 per PB1 e Opus 5.5 per PB2 (molta interfaccia).
 Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card Todoist. Il giro Mac (`perf:build` + `perf:budget` di
@@ -274,11 +347,11 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB1 | Proposta A: la finestra «Tetto e budget» diventa «Piano dei budget · {anno}», 960 px a 1440, a tutto schermo a 390, dalla stessa matita. | B, procedura a quattro passi; una pagina nuova di Cashflow. | Un posto solo per pianificare e correggere; la pagina riporterebbe la scheda Budget tolta da CF10 (D-CF1). |
 | D-PB2 | Il risparmio annuo voluto è un campo salvato, scritto in euro o in percentuale delle entrate (si salvano il modo e la cifra). | Solo euro; solo percentuale. | Chiesto in euro annui; la percentuale regge se cambiano le entrate. |
 | D-PB3 | Entrate: «Dallo storico» = ultimi 12 mesi chiusi, con la media mensile e l'ultimo anno solare accanto; «A mano» = cifra propria. Si salvano la cifra e l'origine. | Ricalcolare a ogni apertura; sommare gli Obiettivi di entrata; partire dalle Buste paga. | Il piano resta quello deciso; le buste paga coprono solo lo stipendio. |
-| D-PB4 | Medie sugli ultimi 12 mesi chiusi; lo stesso periodo corregge il suggerimento di oggi (a dicembre leggeva l'anno prima dell'anno scorso). | Anno solare scorso; media di più anni; mediana. | A dicembre l'anno in corso non è chiuso e il precedente è vecchio; la media somma all'anno. |
+| D-PB4 | *(precisata da D-PB17)* Medie sugli ultimi 12 mesi chiusi; lo stesso periodo corregge il suggerimento di oggi (a dicembre leggeva l'anno prima dell'anno scorso). | Anno solare scorso; media di più anni; mediana. | A dicembre l'anno in corso non è chiuso e il precedente è vecchio; la media somma all'anno. |
 | D-PB5 | Tutte le categorie di spesa con spesa nei 12 mesi (più quelle con budget), campo vuoto = nessun budget, «Usa X» con la media; tipi e sottocategorie restano. | Solo le righe con budget e «Aggiungi», come oggi. | Pianificare vuol dire vedere anche ciò che non ha budget: consuma il tetto lo stesso. |
 | D-PB6 | Proposta «all'anno» con spesa in ≤ 6 mesi su 12 o un mese oltre il 40% dell'anno; si cambia con la pillola. | Sempre al mese; nessuna proposta. | Le spese a picchi sforano un budget mensile. |
 | D-PB7 | Spesa possibile = entrate − risparmio; le «fuori dal budget» (media) si tolgono prima del tetto; tetto proposto = resto ÷ 12, scrivibile a mano, con lo scarto detto. | Ignorare le «fuori dal budget»; tetto sempre calcolato. | Tolgono risparmio senza contare nel tetto. |
-| D-PB8 | Barra e riga del verdetto contro la spesa possibile; oltre in ambra; il salvataggio non si blocca per il piano. | Bloccare «Salva» se il piano non torna. | Un anno di spese grosse previste deve potersi salvare. |
+| D-PB8 | *(estesa da D-PB21)* Barra e riga del verdetto contro la spesa possibile; oltre in ambra; il salvataggio non si blocca per il piano. | Bloccare «Salva» se il piano non torna. | Un anno di spese grosse previste deve potersi salvare. |
 | D-PB9 | «Adatta le variabili» riduce in proporzione i budget variabili, arrotondati a 10 €, solo nella bozza; fissi e debiti mai. | Solo la frase; creare budget nuovi per le categorie senza. | Guida senza decidere cosa limitare. |
 | D-PB10 | Da dicembre si pianifica l'anno dopo; i budget valgono da quando si salva. | Piano programmato dal 1° gennaio. | Ogni lettore dovrebbe scegliere la configurazione per data: non sta nei tempi. |
 | D-PB11 | Solo la finestra; l'avanzamento del risparmio altrove è una card a parte. | Mostrarlo subito nel verdetto dell'anno. | Chiudere entro il 31/12. |
@@ -286,11 +359,20 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB13 | Il piano sta in `budgets/{uid}.yearPlans['YYYY']`, riscritto intero con il documento; nessuna regola né collezione nuova. | Una collezione `budgetPlans`. | Un documento solo, già letto dalla finestra. |
 | D-PB14 | Le medie leggono le righe vere della finestra, non i totali mensili. | Totali mensili; una cella nuova nei totali per `excludeFromBudget`. | I totali non distinguono le «fuori dal budget»; le righe di 12 mesi Tracciamento le legge già. Sostituisce «dai totali mensili» della pagina di schizzi. |
 | D-PB15 | Nella barra contano solo i budget di categoria e le medie delle categorie senza budget; i budget per tipo e sottocategoria sono limiti interni. | Sommare anche quelli. | Si conterebbe due volte la stessa spesa (come D-CF3). |
-| D-PB16 | L'arrotondamento di «Adatta» è al più vicino 10 €, poi 10 € alla volta dal budget più grande finché il piano torna. | Arrotondare sempre per difetto. | Per difetto su un mensile costa fino a 120 € l'anno a voce: il margine diventa troppo largo (schizzo corretto: Regali 500 €, margine 30 €). |
+| D-PB16 | *(limiti in D-PB23)* L'arrotondamento di «Adatta» è al più vicino 10 €, poi 10 € alla volta dal budget più grande finché il piano torna. | Arrotondare sempre per difetto. | Per difetto su un mensile costa fino a 120 € l'anno a voce: il margine diventa troppo largo (schizzo corretto: Regali 500 €, margine 30 €). |
+| D-PB17 | Accanto alla media c'è la previsione dell'anno: le serie ricorrenti e le rate contano per le righe in calendario (una ricorrenza aperta continua oltre l'ultima riga), il resto alla sua media. La previsione guida «Usa», barra e «vs previsione». | Solo la media; dividere per i mesi dalla prima spesa di ogni categoria. | Un affitto da 800 € partito a settembre pesava 2.400 € l'anno invece di 9.600. Dividere per i mesi dalla prima spesa gonfierebbe le spese occasionali. |
+| D-PB18 | Durante l'anno il conto è speso finora + mesi che restano; il mese di oggi conta intero. | Budget × 12 in ogni mese. | A marzo +20 € al mese costano 200 €, non 240, e il piano deve tener conto di quello che è già successo. |
+| D-PB19 | Una frase neutra sotto il tetto dice quanto dei budget annuali c'è dentro e che un mese di picco può superarlo. Tetto e verdetto di Tracciamento non cambiano. | Tetto diverso mese per mese; togliere gli annuali dal tetto. | Le alternative cambiano D-CF3 e il verdetto (D-CF31, rimandata). |
+| D-PB20 | **Da confermare.** Risparmio vuoto = nessun piano: la finestra lo chiede, niente barra, si salvano i budget senza `yearPlans`. 0 è una risposta. | Vuoto = 0; obbligare a scriverlo. | Alla prima apertura il campo è vuoto e la finestra deve restare utile per cambiare un budget. |
+| D-PB21 | **Da confermare.** I budget del mese oltre il tetto sono una riga ambra, non bloccano più «Salva»; nella somma entrano solo le categorie, non i tipi. | Il blocco di oggi. | Con risparmio 20.000 € il tetto proposto (1.280 €) spegnerebbe «Salva» (budget del mese 1.560 €), contro D-PB8. |
+| D-PB22 | **Da confermare.** Cambiare Mese · Anno converte la cifra (× 12 o ÷ 12 a 10 €) e conta come modifica. | Tenere la cifra; svuotare il campo. | 800 € al mese che diventano 800 € all'anno sono un errore silenzioso. |
+| D-PB23 | **Da confermare.** «Adatta» ha un minimo (10 €, o lo già speso) e non alza mai un budget; se al minimo non basta non tocca nulla e lo dice. | Il solo passo «togli 10 € al più grande». | Con 20 e 30 € al mese e 500 € da togliere non finiva mai; 96 € diventavano 100. |
+| D-PB24 | **Da confermare.** A dicembre la finestra dice che i budget valgono subito, email di fine mese compresa; la finestra si chiude solo a scrittura riuscita e si apre solo a configurazione letta. | Il solo «valgono da quando salvi»; la chiusura immediata di oggi. | Il titolo dice 2027 ma cambia dicembre 2026; una scrittura fallita perderebbe il piano intero. |
 
 ## 9. Punti aperti
 
-- Nessuno bloccante. Da rivedere al giro Mac: se la barra a 390 manca (§ 6.2) e se 960 px bastano alla tabella con
+- Confermare D-PB20–D-PB24 sugli schizzi aggiornati, prima di PB1.
+- Da rivedere al giro Mac: se la barra a 390 manca (§ 6.2) e se 960 px bastano alla tabella con
   nomi lunghi di categoria (taglio con `…` e nome intero al passaggio).
 
 ## 10. Criteri di accettazione
@@ -300,61 +382,76 @@ italiano.
 
 ### 10.1 Finestra e anno (PB1) — test di `budgetPlan` / `expenseWindows`
 
-1. `planYear(20/12/2026) = 2027`; `planYear(15/03/2027) = 2027`; `planYear(30/11/2026) = 2026`.
-2. `planHistoryWindow(20/12/2026)` = dal 01/12/2025 00:00 al 30/11/2026 23:59:59,999 (Italia); una riga del
-   01/12/2026 resta fuori, una del 30/11/2026 23:30 italiane dentro.
+1. `planYear(20/12/2026) = 2027`, `r = 12`; `planYear(15/03/2027) = 2027`, `r = 10`; `planYear(30/11/2026) = 2026`, `r = 2`;
+   `planYear(10/01/2027) = 2027`, `r = 12`.
+2. `planWindow(20/12/2026)` = dal 01/12/2025 al 31/12/2027 (Italia); nella media una riga del 01/12/2026 resta fuori, una del
+   30/11/2026 23:30 italiane dentro.
 3. Il suggerimento di una riga nuova (budget per tipo «Tutte le variabili», mensile) con 3.600 € di variabili da
    dicembre 2025 a novembre 2026 e 9.999 € nel 2025 prima di dicembre: **300 €** (non 9.999 ÷ 12).
 
-### 10.2 Medie (PB1)
+### 10.2 Medie e previsioni (PB1)
 
-Fixture: 12 mesi pieni; Affitto (fisso) 800 € ogni mese; Viaggi (variabile) 600 € in quattro mesi; Abbigliamento
-(variabile) 200 € in sei mesi; Salute (variabile) 240 € in un mese e 30 € in otto mesi; una riga Ristoranti da 100 €
-«fuori dal budget».
+Fixture: 12 mesi pieni, oggi 20/12/2026; Affitto (fisso) 800 € ogni mese; Viaggi (variabile) 600 € in quattro mesi;
+Abbigliamento (variabile) 150 € in sei mesi; Salute (variabile) 240 € in un mese e 30 € in otto mesi; una riga
+Ristoranti da 100 € «fuori dal budget».
 
-4. Affitto: `total 9.600`, `monthly 800`, `annual 9.600`, 12 mesi su 12, proposta «al mese», «Usa 800 €».
-5. Viaggi: `total 2.400`, `monthly 200`, 4 mesi su 12 → «all'anno», «Usa 2.400 €».
-6. Abbigliamento: `total 1.200`, 6 mesi su 12 → «all'anno» (≤ 6), «Usa 1.200 €».
-7. Salute: `total 480`, 9 mesi su 12, `peakShare 240/480 = 0,5 > 0,4` → «all'anno», «Usa 500 €» (480 arrotondato ai
-   50).
-8. Ristoranti: `total 0` (la riga «fuori dal budget» non conta) → la categoria non compare se non ha un budget; `F`
-   = 100.
-9. Storico corto: le stesse spese di Affitto solo negli ultimi 5 mesi (account nato a luglio 2026) → `n = 5`,
-   `monthly 800`, `annual 9.600`, «media su 5 mesi»; proposta sempre «al mese» (`n < 6`).
+4. Affitto a mano, senza serie: `total 9.600`, `monthly 800`, `forecast 9.600`, «al mese», «Usa 800 €».
+5. Viaggi: `total 2.400`, 4 mesi su 12 → «all'anno», «Usa 2.400 €».
+6. Abbigliamento: `total 900`, 6 mesi su 12 → «all'anno» (≤ 6), «Usa 900 €».
+7. Salute: `total 480`, 9 mesi su 12, `peakShare 0,5 > 0,4` → «all'anno», «Usa 500 €» (480 ai 50).
+8. Ristoranti: `total 0` → la categoria non compare se non ha un budget; `F = 100`.
+9. Storico corto: Affitto solo negli ultimi 5 mesi (account nato a luglio 2026) → `n = 5`, `monthly 800`, `forecast 9.600`,
+   «media su 5 mesi», «al mese».
+9a. **Serie nuova**: Corso (fisso) 100 € al mese da settembre 2026, righe fino ad agosto 2027, aperta → `total 300`, `monthly
+    25`, `forecast 1.200` (8 righe in calendario + 4 mesi che continuano), «al mese» anche con 3 mesi su 12, «Usa 100 €».
+9b. La stessa con «Lascia finire» sull'ultima riga → `forecast 800`.
+9c. **Rate**: 50 € al mese, ultima ad aprile 2027 → `forecast 200`, non continua.
+9d. **Serie finita**: Palestra 40 € al mese fino a giugno 2026 → resta nella media, `forecast 0`.
+9e. **Serie da rinnovare**: Affitto 800 € in serie con l'ultima riga a dicembre 2026, senza «Lascia finire» → `forecast 9.600`.
 
 ### 10.3 Entrate e conto del piano (PB1)
 
 Fixture dello schizzo: entrate 3.000 € al mese per 12 mesi (36.000); nel 2025 34.800; spese 28.200 di categorie
 (Affitto 9.600, Spesa alimentare 4.200, Svago 3.000, Viaggi 2.400, Ristoranti 1.800, Casa 1.800, Trasporti 1.440,
-Bollette 1.320, Abbigliamento 1.200, Regali 600, Salute 480, Abbonamenti 360) più 600 «fuori dal budget». Budget:
-mensili Affitto 800, Spesa alimentare 350, Ristoranti 150, Trasporti 120, Bollette 110, Abbonamenti 30; annuali Viaggi
-2.400, Regali 600. Risparmio voluto 9.000 €.
+Bollette 1.320, Abbigliamento 900, Regali 600, Salute 480, Abbonamenti 360, Corso di inglese 300) più 600 «fuori dal
+budget». Il Corso è la serie di 9a (previsione 1.200); per le altre la previsione è la media. Budget: mensili Affitto 800,
+Spesa alimentare 350, Ristoranti 150, Trasporti 120, Bollette 110, Abbonamenti 30; annuali Viaggi 2.400, Regali 600.
+Risparmio voluto 9.000 €.
 
 10. Entrate proposte **36.000**, media **3.000**, ultimo anno solare **34.800**; risparmio degli ultimi 12 mesi
     36.000 − 28.800 = **7.200**, **20%**.
-11. `P = 27.000`; `F = 600`; `L = 26.400`; `T* = 2.200`.
-12. `A = 1.560 × 12 + 3.000 + (3.000 + 1.800 + 1.200 + 480) = 18.720 + 3.000 + 6.480 = 28.200`; `over = 1.800`;
-    frase con «150 € in meno al mese».
+11. `P = 27.000`; `F = 600`; `L = 26.400`; `T* = 2.200`; frase dei picchi con 3.000 ÷ 12 = **250 €** (Viaggi, Regali).
+12. `A = 1.560 × 12 + 3.000 + (3.000 + 1.800 + 900 + 480 + 1.200) = 18.720 + 3.000 + 7.380 = 29.100`; `over = 2.700`; frase
+    «2.700 € oltre i 26.400 € sotto il tetto», «225 € in meno al mese».
 13. Risparmio in percentuale 25 → 9.000 €, stesse cifre di 11–12.
-14. Un budget di sottocategoria Spesa alimentare › Extra da 50 € al mese non cambia `A` (D-PB15).
+14. Un budget di sottocategoria Spesa alimentare › Extra da 50 € al mese non cambia `A` (D-PB15); neppure un budget per
+    tipo «Tutte le variabili» da 1.400 €, che non accende la riga «oltre il tetto» (D-PB21).
 15. Tetto scritto 2.400: «Il tetto lascia spendere 2.400 € più del piano» (12 × 2.400 − 26.400).
-16. Risparmio 40.000: `P ≤ 0` → «Il risparmio supera le entrate.», niente barra, «Salva il piano» acceso se il resto
-    è valido.
+16. Risparmio 40.000: `P ≤ 0` → «Il risparmio supera le entrate.», niente barra, «Salva il piano» acceso.
+16a. Risparmio vuoto: niente barra, frase «Scrivi il risparmio che vuoi…»; risparmio 0: `P = 36.000`, il piano torna.
+16b. Risparmio 20.000 e tetto proposto 1.280 usato: «I budget del mese sommano 1.560 €: 280 € oltre il tetto.», «Salva il
+     piano» acceso.
+16c. **Marzo** (oggi 15/03/2027, `r = 10`): budget di 17, medie ordinarie invariate, nessuna spesa a marzo. Speso a gennaio
+     e febbraio: Affitto 1.600, Spesa alimentare 560, Svago 500, Casa 300, Ristoranti 260, Bollette 220, Corso 200, Trasporti
+     180, Abbigliamento 100, Salute 80, Abbonamenti 60 = **4.060**; «fuori dal budget» 0. `F = 500`, `L = 26.500`, `A = 4.060 +
+     14.000 + 2.220 + 6.150 = 26.430`, margine **70**; `T* = 2.240`. Ristoranti da 110 a 130: `A = 26.630` (**+200**), `over
+     = 130`, «13 € in meno al mese».
+16d. Un budget annuale di 500 € con 620 € già spesi entra con 620.
+16e. Pillola: 800 Mese → Anno 9.600; 2.500 Anno → Mese 210; ritorno senza scrivere → 2.500.
 
 ### 10.4 «Adatta le variabili» (PB1)
 
-17. Sulla fixture di 10.3: `V` = Spesa alimentare, Ristoranti, Trasporti, Viaggi, Regali; `Σa = 4.200 + 1.800 +
-    1.440 + 2.400 + 600 = 10.440`; `k = 1 − 1.800 / 10.440 = 0,82759`. Al più vicino 10 €: Spesa alimentare 350 ×
-    k = 289,66 → **290**; Ristoranti 124,14 → **120**; Trasporti 99,31 → **100**; Viaggi 1.986,21 → **1.990**;
-    Regali 496,55 → **500**. Nuovo `A = (800 + 290 + 120 + 100 + 110 + 30) × 12 + 1.990 + 500 + 6.480 = 17.400 +
-    2.490 + 6.480 = 26.370`; `over = −30` → nessun passo 3; frase «Il piano torna: … 26.370 € sotto il tetto, 30 € di
-    margine.»
+17. Sulla fixture di 10.3: `Σa = 4.200 + 1.800 + 1.440 + 2.400 + 600 = 10.440`; `k = 1 − 2.700 / 10.440 = 0,74138`. Spesa
+    alimentare 259,48 → **260**; Ristoranti 111,21 → **110**; Trasporti 88,97 → **90**; Viaggi 1.779,31 → **1.780**; Regali
+    444,83 → **440**. `A = 1.400 × 12 + 2.220 + 7.380 = 26.400`; `over = 0` → «Il piano torna: … senza margine.»
 18. Affitto, Bollette, Abbonamenti invariati; i budget per tipo e sottocategoria invariati.
-19. Risparmio 20.000 (`L = 15.400`, `over = 12.800 > Σa`): nulla cambia; «I budget variabili non bastano: togli
-    2.360 € anche altrove.» (12.800 − 10.440).
-20. Passo 3: con un solo budget variabile mensile 105 € e `over = 60` → `k` porta a 100 (round(100/10)×10 = 100,
-    `over` = 60 − 60 = 0) → finito. Con `over = 70`: 105 × (1 − 70/1.260) = 99,17 → 100, `over = 10 > 0` → 90,
-    `over = −110`.
+19. Risparmio 20.000 (`L = 15.400`, `over = 13.700`): riducibile 10.440 − 360 − 20 = 10.060 → nulla cambia; «mancano
+    3.640 €».
+20. Un solo budget variabile mensile di 105 €, `r = 12`: `over = 60` → 100, `over = 0`; `over = 70` → 100 poi 90, `over = −110`.
+20a. **Non gira a vuoto**: 20 e 30 € al mese, `over = 500` → riducibile 360, nulla cambia, «mancano 140 €».
+20b. **Mai in su**: 500, 96 e 75 € al mese, `over = 60` → 500, **96**, 70; un budget di 5 € resta 5.
+20c. **Già speso**: `r = 10`, Viaggi 2.000 all'anno con 1.500 spesi e 200 € al mese altrove, `over = 300` → 1.940 e 170.
+20d. Prova su molte combinazioni casuali: termina, `over ≤ 0`, nessun budget sopra la partenza né sotto il minimo.
 
 ### 10.5 Il dato salvato (PB1)
 
@@ -362,12 +459,17 @@ mensili Affitto 800, Spesa alimentare 350, Ristoranti 150, Trasporti 120, Bollet
     `2026` identico.
 22. Un documento senza `yearPlans` si legge con `yearPlans` assente, e la finestra parte da «Dallo storico» e
     risparmio vuoto.
+22a. Salvare un budget con il risparmio vuoto non scrive `yearPlans['2027']` e lascia `2026`.
+22b. A marzo, salvare solo un budget lascia `incomeProposedAt` com'era e aggiorna `savedAt`.
 
 ### 10.6 La finestra (PB2, e2e)
 
 23. A 1440, fixture con il piano di 10.3: la finestra titola «Piano dei budget · 2027» (orologio della prova al
-    20/12/2026), la riga ambra dice 1.800 €; «Adatta le variabili» porta Spesa alimentare a 290 e la riga a «30 € di
-    margine»; «Salva il piano»; riaperta, ritrova 290, 9.000 € di risparmio e le entrate «Dallo storico» 36.000.
+    20/12/2026), la riga ambra dice 2.700 €; «Adatta le variabili» porta Spesa alimentare a 260 e la riga a «senza
+    margine»; «Salva il piano»; riaperta, ritrova 260, 9.000 € di risparmio e le entrate «Dallo storico» 36.000.
 24. «A mano» con 42.000: spesa possibile 33.000, `L` 32.400, tetto proposto 2.700.
 25. A 390: la striscia Entrate · Risparmio · Oltre resta visibile scorrendo le categorie; ogni bersaglio ≥ 44 px.
 26. Demo: tutti i campi spenti, «Salva il piano» spento, come oggi.
+27. Cambiare solo Mese · Anno accende «Salva»; una scrittura rifiutata lascia la finestra aperta con la bozza.
+28. A dicembre la lettura dice «già da dicembre 2026»; a marzo «Valgono da marzo in poi».
+29. A 820 le categorie sono schede e nulla esce di lato.
