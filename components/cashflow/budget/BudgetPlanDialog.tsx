@@ -450,14 +450,18 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
 
   // ─── Render ─────────────────────────────────────────────────────────────────
 
-  const reading = describeModalStatus(status, { idle: [{ text: describePlanOpening(now, phoneViewport) }], submitting: 'Salvataggio…' });
+  // On a phone the opening scrolls away with the body: the header stays, and the rows need its height.
+  const reading =
+    phoneViewport && status.phase === 'idle'
+      ? null
+      : describeModalStatus(status, { idle: [{ text: describePlanOpening(now, false) }], submitting: 'Salvataggio…' });
 
   const ceilingControl = (
     <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
       <label htmlFor="overall-budget">Tetto del mese</label>
       <PlanAmountField
         id="overall-budget"
-        className="h-11 w-[120px] pointer-fine:h-8"
+        className="h-11 w-[104px] pointer-fine:h-8 sm:w-[120px]"
         inputClassName="text-foreground"
         value={ceilingText}
         onChange={(text) => {
@@ -469,7 +473,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
         disabled={isDemo}
       />
       {plan.proposedCeiling !== null && (
-        <span className="flex items-center gap-2 whitespace-nowrap">
+        <span className="flex items-center gap-2 whitespace-nowrap pointer-coarse:gap-0">
           <span>
             proposto <span className="font-mono tabular-nums">{euro(plan.proposedCeiling)}</span>
           </span>
@@ -577,8 +581,9 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
           )
         ) : (
           <>
+            {phoneViewport && <p className="text-[13px] leading-[1.45]">{describePlanOpening(now, true)}</p>}
             {phone && (
-              <div className="sticky -top-4 z-10 -mx-4 -mt-4 bg-card px-4 pb-1 pt-3" data-plan-strip>
+              <div className="sticky -top-4 z-10 -mx-4 -mt-3 bg-card px-4 pb-1 pt-3" data-plan-strip>
                 <dl className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border">
                   <StripCell label="Entrate" value={income} />
                   <StripCell label="Risparmio" value={savings} />
@@ -599,7 +604,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
                 plan={plan}
                 proposal={proposal}
                 lastYear={lastYearIncome === null ? null : { year: lastYearNumber, income: lastYearIncome }}
-                stacked={phone}
+                layout={layout}
                 disabled={isDemo}
                 income={{
                   source: incomeSource,

@@ -196,7 +196,7 @@ describe('the words of the window', () => {
     const course = forecast({ total: 300, monthly: 25, ordinaryMonthly: 0, seriesAhead: 1200, monthsWithSpending: 3 });
     expect(describeVoiceNote(course, 12, 'monthly')).toEqual({ tone: 'calendar', text: expect.stringMatching(/^in calendario 100\s€ al mese$/) });
     expect(describeVoiceNote(forecast({ monthsWithSpending: 6 }), 12, 'annual')?.text).toBe("6 mesi su 12: meglio all'anno");
-    expect(describeVoiceNote(forecast({ monthsWithSpending: 9, peakShare: 0.5 }), 12, 'annual')?.text).toBe("un mese pesa il 50%: meglio all'anno");
+    expect(describeVoiceNote(forecast({ monthsWithSpending: 9, peakShare: 0.5 }), 12, 'annual')?.text).toBe("50% in un mese: meglio all'anno");
     expect(describeVoiceNote(forecast(), 12, null)).toBeNull();
   });
 

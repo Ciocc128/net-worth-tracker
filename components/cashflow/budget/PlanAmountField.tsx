@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Input } from '@/components/ui/input';
 import { isAmountInvalid, parsePlanAmount, plainAmountText, restingAmountText } from '@/lib/utils/budgetPlanDraft';
 import { cn } from '@/lib/utils';
@@ -49,6 +49,11 @@ export function PlanAmountField({
   inputRef,
 }: PlanAmountFieldProps) {
   const [editing, setEditing] = useState(false);
+  const focused = useRef<HTMLInputElement | null>(null);
+  // «1.500» becoming «1500» on focus drops the selection Tab had made, and typing would append to the old figure.
+  useLayoutEffect(() => {
+    if (editing) focused.current?.select();
+  }, [editing]);
   const amount = parsePlanAmount(value);
   const plain = editing && amount !== null && value.includes('.') ? plainAmountText(amount) : value;
   const empty = value.trim() === '';
@@ -62,7 +67,10 @@ export function PlanAmountField({
         inputMode="decimal"
         autoComplete="off"
         value={editing ? plain : restingAmountText(value)}
-        onFocus={() => setEditing(true)}
+        onFocus={(event) => {
+          focused.current = event.currentTarget;
+          setEditing(true);
+        }}
         onBlur={() => setEditing(false)}
         onChange={(event) => onChange(event.target.value)}
         aria-label={ariaLabel}

@@ -25,7 +25,7 @@ interface BudgetDeleteButtonProps {
 
 /** The × inside an amount field, at its left end: as tall as the field, muted until it is wanted. */
 export const FIELD_CLEAR_CLASS =
-  'absolute inset-y-px left-px flex w-11 items-center justify-center rounded-md text-muted-foreground/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:hidden pointer-fine:w-7';
+  'absolute inset-y-0 left-0 flex w-11 items-center justify-center rounded-md text-muted-foreground/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:hidden pointer-fine:w-7';
 
 /**
  * The two-click delete of a budget row (`useArmedDelete`, no timer): the armed button reads

@@ -1,8 +1,8 @@
 # Budget: configurazione, cron, «Fuori dal budget», email
 
 > **When to open this guide** — you are editing the budget CONFIGURATION or its readers outside the page:
-> `budgets/{userId}` (`lib/services/budgetService.ts`), `components/cashflow/budget/*` (the window «Tetto e budget»),
-> `lib/utils/{budgetPlan,budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetHistory}.ts`, the cron's `budget-history`
+> `budgets/{userId}` (`lib/services/budgetService.ts`), `components/cashflow/budget/*` (the window «Piano dei budget»),
+> `lib/utils/{budgetPlan,budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetPlanDraft,budgetPlanNarrative,budgetHistory}.ts`, the cron's `budget-history`
 > phase, the weekly budget email. **There is no Budget tab since CF10 (2026-12-16, D-CF1)**: the ceiling and the
 > budgets are read and edited in Cashflow › Tracciamento (the verdict, the Andamento's ceiling, the mosaic «Spese e
 > budget per categoria»), doc/guide/cashflow-tracciamento.md; the design in doc/cashflow-revisione/README.md.
@@ -10,34 +10,41 @@
 ## Files
 
 - Config `lib/services/budgetService.ts` (`getBudgetConfig`, `saveBudgetConfig`), collection `budgets/{userId}`; the window
-  `components/cashflow/budget/TettoEBudgetDialog.tsx` (+ `BudgetDeleteButton`, `BudgetTrack` and `budgetProgressStyle.ts`,
-  which Centri di costo's Costo tile reads too); pure `lib/utils/{budgetPlan,budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetHistory}.ts`;
+  `components/cashflow/budget/BudgetPlanDialog.tsx` (+ its `Plan*` parts, `BudgetVoiceList`, `BudgetDeleteButton`, `BudgetTrack` and `budgetProgressStyle.ts`,
+  which Centri di costo's Costo tile reads too); pure `lib/utils/{budgetPlan,budgetUtils,budgetSummary,budgetNarrative,budgetDraft,budgetPlanDraft,budgetPlanNarrative,budgetHistory}.ts`;
   `lib/server/budgetHistoryService.ts` (cron phase 8), collection `budgetHistory/{userId}/months/{YYYY-MM}`;
   `lib/server/weeklyBudgetEmailService.ts`, `lib/server/monthlyEmailService.ts` (`evaluateBudgetAlerts`).
-- Specs: `e2e/cashflow.budget{,.mobile}.spec.ts` (the window from the mosaic's pencil, `?tab=budget` → Tracciamento).
-- **Suites to run after a change here**: `budgetPlan`, `budgetService`, `budgetUtils`, `budgetSummary`, `budgetNarrative`, `budgetDraft`, `budgetHistory`,
+- Specs: `e2e/cashflow.budget{,.mobile}.spec.ts` (base account: the pencil, `?tab=budget` → Tracciamento) and
+  `e2e/cashflow.piano{,.mobile}.spec.ts` (projects `piano` and `piano-mobile`, account of `scripts/seedPianoE2E.mts`, clock at
+  20/12/2026; `-- marzo` and `-- vuoto` seed the other two states for a look).
+- **Suites to run after a change here**: `budgetPlan`, `budgetPlanDraft`, `budgetService`, `budgetUtils`, `budgetSummary`, `budgetNarrative`, `budgetDraft`, `budgetHistory`,
   `expenseWindows`, `trackingBudget`, `budgetMosaic`, `weeklyBudgetEmailService`, `monthlyEmailService`.
 
 ## Rules that stay
 
 - **`?tab=budget` is an alias of Tracciamento** (`CASHFLOW_TAB_ALIASES` in `app/dashboard/cashflow/page.tsx`): an old
   bookmark lands on Tracciamento and the URL is rewritten to `tab=tracking`. Impostazioni › Cashflow's «Si regola
-  altrove» line says «Tetto e budget · Cashflow › Tracciamento».
+  altrove» line says «Piano dei budget · Cashflow › Tracciamento».
 - **Opt-in**: `reconcileBudgetItems` only refreshes denormalized names and drops orphans, never auto-creates.
   `BudgetItem` fields are all required, fixtures included: `amount`, `period`, `kind`, `order`.
 - **Period semantics** (`getPeriodActual`): monthly = the month's spend, annual = year-to-date; annual budgets never
   enter `validateBudgetAllocation`. The **overall** budget (the ceiling) is a cap on ALL the month's spending, while the
   validator sums only the monthly expense *category* budgets (type budgets too left out since PB1, D-PB21) — the ceiling is not their sum (D-CF3).
-- **ONE window, «Tetto e budget»** (CF5, D-CF11, D-CF20; `TettoEBudgetDialog`, `budgetDraft.ts`): opened by the mosaic's
-  pencil («Modifica tetto e budget»), it works on a LOCAL DRAFT of the whole configuration with «Annulla» · «Salva»
-  (off while nothing changed, a row is empty, or the month's budgets exceed the ceiling); Tracciamento writes it with
-  `saveBudgetConfig` and invalidates `['budget-config', ownerId]`. Sections: Tetto del mese · Budget del mese (type budgets
-  first, a subcategory under its category) · Budget dell'anno · Obiettivi di entrata · Avvisi soglia; one budget per
-  target; the control line is `describeBudgetWindowCheck`. A new row's amount is «Usa» on the
-  planned year's forecast (`suggestBudgetAmount` over `planWindow`, below), read from the moment the window opens; a
-  later pick drops an earlier answer.
-- **The yearly plan's figures** (PB1, 2026-12-22, doc/pianificazione-budget/README.md § 5; `lib/utils/budgetPlan.ts`,
-  no screen yet: PB2 builds it). The planned year is the next one from December on; the averages are on the 12 CLOSED
+- **ONE window, «Piano dei budget · {year}»** (PB2, D-PB1–D-PB24; `BudgetPlanDialog`; it replaces «Tetto e budget»):
+  opened by the mosaic's pencil («Modifica il piano dei budget»). Three steps: income − savings = what one can spend
+  (`PlanLedger`), the ceiling with the bar and the verdict (`PlanBarChart`, `describePlanVerdict`), every spending category
+  beside its average and its forecast (`BudgetVoiceList`); «Obiettivi di entrata» and «Avvisi soglia» are closed rows.
+  The component holds no arithmetic: figures from `budgetPlan.ts`, the draft from `budgetPlanDraft.ts`, words from
+  `budgetPlanNarrative.ts` and `budgetNarrative.ts`.
+- **The draft is born from the saved document, so the window opens only once it is read**: the pencil is disabled until
+  the `budget-config` query has answered, in EVERY period (`editReady`): a draft born empty would erase the document.
+  `saveBudgetWindow` awaits the write and rejects on failure; the window closes on success and otherwise stays open with
+  its draft (D-PB24). It passes `yearPlans` back whole.
+- **An empty field is «no budget», an unreadable one is an error**: `itemsOf` keeps the last amount behind an unreadable
+  text and «Salva» is off. «Adatta» and «Riparti dalle previsioni» can be undone until something else is written.
+- **Layout follows the window's width**, not the viewport's: table from 880px, cards below, the sticky strip and one
+  button below 640px. On a phone the opening sentence is in the body, so that it scrolls away.
+- **The yearly plan's figures** (PB1, 2026-12-22, doc/pianificazione-budget/README.md § 5; `lib/utils/budgetPlan.ts`). The planned year is the next one from December on; the averages are on the 12 CLOSED
   months before today's, from the account's first row on; a forecast is what is spent in the planned year, plus the
   ordinary monthly spending times the months left, plus the series in the calendar (an open recurring series continues
   past its last row, instalments never). Only CATEGORY budgets enter the account of the plan. The rows are real rows
@@ -74,4 +81,4 @@
 - **The fee of a row «fuori dal budget» stays IN the budget** (2026-10-17): the flag is the row's alone, and a fee is a
   row of its own (doc/guide/cashflow.md). Mark the fee row too if it should not count. The CSV import writes no flag.
 - **The ceiling history starts with the first cron run after the deploy** and nothing reads it since CF10.
-- **`TettoEBudgetDialog` is the one place to create and edit** a budget: no inline editing in the mosaic.
+- **`BudgetPlanDialog` is the one place to create and edit** a budget: no inline editing in the mosaic.

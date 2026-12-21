@@ -20,7 +20,7 @@ interface IncomeTargetsProps {
   announce: (text: string) => void;
 }
 
-/** «Obiettivi di entrata» as they were in «Tetto e budget» (D-PB12): the page does not show them, the emails read them. */
+/** «Obiettivi di entrata» moved here unchanged (D-PB12): the page does not show them, the emails read them. */
 export function IncomeTargets({ drafts, onChange, categories, disabled, announce }: IncomeTargetsProps) {
   const [adding, setAdding] = useState(false);
   const [choiceKey, setChoiceKey] = useState('');

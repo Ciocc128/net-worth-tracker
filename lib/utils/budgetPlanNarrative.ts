@@ -143,7 +143,7 @@ export function describeVoiceNote(voice: VoiceForecast, remaining: number, propo
   }
   if (proposed !== 'annual' || voice.monthsWithSpending === 0) return null;
   if (voice.monthsWithSpending > 6) {
-    return { tone: 'muted', text: `un mese pesa ${articleForPercent(voice.peakShare * 100, 0)}${formatPercentageIt(voice.peakShare * 100, 0)}: meglio all'anno` };
+    return { tone: 'muted', text: `${formatPercentageIt(voice.peakShare * 100, 0)} in un mese: meglio all'anno` };
   }
   const count = voice.monthsWithSpending === 1 ? '1 mese' : `${voice.monthsWithSpending} mesi`;
   return { tone: 'muted', text: `${count} su ${voice.months}: meglio all'anno` };

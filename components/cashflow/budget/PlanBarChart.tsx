@@ -12,7 +12,7 @@ const PART_STYLE: Record<PlanBarPart, CSSProperties> = {
   monthly: { background: 'var(--hero-series)' },
   annual: { background: 'color-mix(in oklab, var(--hero-series) 50%, var(--card))' },
   unbudgeted: { background: stripes('color-mix(in oklab, var(--muted-foreground) 30%, var(--card))', 'var(--muted)') },
-  over: { background: stripes('var(--warning-border)', 'var(--warning)'), boxShadow: 'inset 0 0 0 1px var(--warning-border)' },
+  over: { background: stripes('color-mix(in oklab, var(--warning-foreground) 45%, var(--warning-border))', 'var(--warning)'), boxShadow: 'inset 0 0 0 1px var(--warning-border)' },
 };
 
 const euro = (value: number) => cachedFormatCurrencyEUR(value, true);
@@ -47,7 +47,9 @@ export function PlanBarChart({ plan }: { plan: BudgetPlan }) {
         {legend.map((part) => (
           <li key={part.id} className="flex items-center gap-1.5 whitespace-nowrap">
             <span className="size-2.5 rounded-[3px]" style={PART_STYLE[part.id]} />
-            {part.label} · <span className="font-mono tabular-nums">{part.figure}</span>
+            <span>
+              {part.label} · <span className="font-mono tabular-nums">{part.figure}</span>
+            </span>
           </li>
         ))}
       </ul>

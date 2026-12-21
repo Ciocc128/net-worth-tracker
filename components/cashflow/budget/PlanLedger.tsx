@@ -35,20 +35,27 @@ interface PlanLedgerProps {
     onText: (text: string) => void;
     inputRef: Ref<HTMLInputElement>;
   };
-  stacked: boolean;
+  layout: 'phone' | 'tablet' | 'table';
   disabled: boolean;
 }
 
 const CELL_CLASS = 'min-w-0 rounded-xl border border-border px-4 py-3.5';
-const CELL_HEAD_CLASS = 'flex min-h-9 items-center justify-between gap-1.5 text-[13px] text-muted-foreground pointer-coarse:min-h-11';
+const CELL_HEAD_CLASS = 'flex min-h-9 flex-wrap items-center justify-between gap-x-1.5 text-[13px] text-muted-foreground pointer-coarse:min-h-11';
 const NOTE_CLASS = 'mt-2 text-[12.5px] leading-[1.45] text-muted-foreground';
 const FIELD_INPUT_CLASS = 'text-[20px] md:text-[20px]';
 
 /** Income − savings = what one can spend (§ 6.1, step 1). */
-export function PlanLedger({ year, plan, proposal, lastYear, income, savings, stacked, disabled }: PlanLedgerProps) {
+export function PlanLedger({ year, plan, proposal, lastYear, income, savings, layout, disabled }: PlanLedgerProps) {
+  const stacked = layout === 'phone';
   const written = plan.savings === null ? null : { mode: savings.mode, euro: plan.savings, income: income.value };
   return (
-    <div className={cn('grid', stacked ? 'gap-3' : 'grid-cols-[minmax(0,1.12fr)_18px_minmax(0,1fr)_18px_minmax(0,1fr)] items-center gap-2')}>
+    <div className={cn(
+        'grid',
+        stacked && 'gap-3',
+        // A finger's pills are wider: on a tablet the income's cell takes what its two options need.
+        layout === 'tablet' && 'grid-cols-[minmax(0,1.36fr)_12px_minmax(0,1fr)_12px_minmax(0,1fr)] items-center gap-2',
+        layout === 'table' && 'grid-cols-[minmax(0,1.12fr)_18px_minmax(0,1fr)_18px_minmax(0,1fr)] items-center gap-2',
+      )}>
       <div role="group" aria-label={`Entrate ${year}`} className={cn(CELL_CLASS, 'self-stretch')}>
         <div className={CELL_HEAD_CLASS}>
           <span className="whitespace-nowrap">Entrate {year}</span>
@@ -102,7 +109,7 @@ export function PlanLedger({ year, plan, proposal, lastYear, income, savings, st
         style={{ borderColor: 'color-mix(in oklab, var(--positive) 45%, var(--border))' }}
       >
         <div className={CELL_HEAD_CLASS}>
-          <span>Risparmio che vuoi</span>
+          <span className="min-w-0 flex-1">Risparmio che vuoi</span>
           <SegmentedPill
             size="sm"
             semantics="radio"

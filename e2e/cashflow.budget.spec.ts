@@ -1,7 +1,7 @@
 /**
- * Tetto e budget at 1440, since CF10 inside Cashflow › Tracciamento (doc/cashflow-revisione/README.md, D-CF1).
+ * The budgets at 1440, since CF10 inside Cashflow › Tracciamento (doc/cashflow-revisione/README.md, D-CF1).
  *
- * The Budget tab is gone: the ceiling and the budgets are set from the mosaic's pencil («Tetto e budget», D-CF11)
+ * The Budget tab is gone: the ceiling and the budgets are set from the mosaic's pencil («Piano dei budget», PB2)
  * and read in the verdict («puoi spendere ancora»), the Andamento and the mosaic. What a browser pins:
  *
  * 1. `?tab=budget` — a bookmark, a link of before — opens Tracciamento and the URL becomes `tab=tracking`;
@@ -53,8 +53,8 @@ async function openTracking(page: Page) {
 }
 
 async function openWindow(page: Page) {
-  await mosaic(page).getByRole('button', { name: 'Modifica tetto e budget' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Tetto e budget' });
+  await mosaic(page).getByRole('button', { name: 'Modifica il piano dei budget' }).click();
+  const dialog = page.getByRole('dialog', { name: /^Piano dei budget/ });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -81,13 +81,13 @@ test('«?tab=budget» opens Tracciamento, and the tab bar has no Budget (CF10, D
 });
 
 test('the ceiling is set in the window on a draft: «Annulla» discards, «Salva» writes and the verdict follows', async ({ page }) => {
-  const pencil = mosaic(page).getByRole('button', { name: 'Modifica tetto e budget' });
+  const pencil = mosaic(page).getByRole('button', { name: 'Modifica il piano dei budget' });
   let dialog = await openWindow(page);
   const save = dialog.getByRole('button', { name: 'Salva', exact: true });
   await expect(save).toBeDisabled(); // the draft equals the saved values
 
   // Typing is a draft: nothing is written, and «Annulla» throws it away; the focus returns to the pencil.
-  await dialog.getByLabel('Tetto (€)').fill(String(CEILING));
+  await dialog.getByLabel('Tetto del mese').fill(String(CEILING));
   await expect(save).toBeEnabled();
   await page.waitForTimeout(1200);
   expect((await savedBudget()).ceiling).toBeNull();
@@ -98,7 +98,7 @@ test('the ceiling is set in the window on a draft: «Annulla» discards, «Salva
 
   // «Salva» writes, and the page follows without a reload: the verdict speaks of the ceiling, the mosaic has its frame.
   dialog = await openWindow(page);
-  await dialog.getByLabel('Tetto (€)').fill(String(CEILING));
+  await dialog.getByLabel('Tetto del mese').fill(String(CEILING));
   await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(async () => (await savedBudget()).ceiling, { timeout: 10_000 }).toBe(CEILING);
@@ -107,7 +107,7 @@ test('the ceiling is set in the window on a draft: «Annulla» discards, «Salva
 
   // Back to no ceiling through the app.
   dialog = await openWindow(page);
-  await dialog.getByLabel('Tetto (€)').fill('');
+  await dialog.getByLabel('Tetto del mese').fill('');
   await dialog.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect.poll(async () => (await savedBudget()).ceiling, { timeout: 10_000 }).toBeNull();
@@ -115,13 +115,15 @@ test('the ceiling is set in the window on a draft: «Annulla» discards, «Salva
 
 test('a budget saved in the window is a cell of the mosaic, and a tap on it filters Movimenti', async ({ page }) => {
   const dialog = await openWindow(page);
-  await dialog.getByRole('button', { name: 'Aggiungi un budget' }).first().click();
-  const form = dialog.getByRole('group', { name: 'Nuovo budget' });
-  await expect(form).toBeVisible();
-  await dialog.locator('#new-target-monthly').click();
-  await page.getByRole('option', { name: 'Alimentari', exact: true }).click();
-  await dialog.locator('#new-amount-monthly').fill(String(DECOY_AMOUNT));
-  await form.getByRole('button', { name: 'Aggiungi', exact: true }).click();
+  // «Alimentari» may have no closed month of spending on this account: then the window offers it below the list.
+  const field = dialog.getByLabel('Budget di Alimentari', { exact: true });
+  await expect(dialog.getByRole('heading', { name: 'Categorie di spesa' })).toBeVisible();
+  if (!(await field.isVisible())) {
+    await dialog.getByRole('button', { name: /^\+ Budget per tipo/ }).click();
+    await dialog.getByRole('combobox', { name: 'Cosa vuoi limitare' }).click();
+    await page.getByRole('option', { name: 'Alimentari', exact: true }).click();
+  }
+  await field.fill(String(DECOY_AMOUNT));
   // Nothing is written before «Salva».
   await page.waitForTimeout(1200);
   expect((await savedBudget()).amounts).not.toContain(DECOY_AMOUNT);

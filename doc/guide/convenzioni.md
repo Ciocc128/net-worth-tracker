@@ -445,7 +445,7 @@ file used to carry.
 - Il resto — the mobile composition (§ Composizione mobile), «Fuori scala», the Periodo pacing, `EntityDossier`, the Sankey rules, the optional Flusso by 50/30/20 role (`spendingRoles.ts`), the Flusso's drawing below 640px (a share bar and rows, a legibility threshold of the chart), Playwright — in `doc/guide/cashflow-analisi.md`.
 
 ### Budget (no tab since CF10) → `doc/guide/cashflow-budget.md`
-- The Budget tab is gone (2026-12-16, D-CF1): `?tab=budget` is an alias of Tracciamento; the ceiling and the budgets are read there and edited in «Tetto e budget» (`TettoEBudgetDialog`) from the mosaic's pencil.
+- The Budget tab is gone (2026-12-16, D-CF1): `?tab=budget` is an alias of Tracciamento; the ceiling and the budgets are read there and edited in «Piano dei budget» (`BudgetPlanDialog`) from the mosaic's pencil.
 - Opt-in (`reconcileBudgetItems` never auto-creates); the ceiling is a cap on ALL the month's spending, not the sum of the category budgets; ONE month-end estimate, `projectMonthEnd` (fixed rows once, variable at their pace, the calendar as it is).
 - A threshold is a fact of what is BOOKED (`BudgetAlert.spent` = up to today); the crossing day is a fact of the EXPENSE DATES. The ceiling IS historicised by the snapshot cron (`budgetHistory/{uid}/months/{YYYY-MM}`, `allow write: if false`; no client reads it since CF10).
 - Il resto — config, cron, «Fuori dal budget», the emails — in `doc/guide/cashflow-budget.md`.

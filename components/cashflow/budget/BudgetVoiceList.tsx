@@ -174,8 +174,8 @@ function UseForecast({ row, onAmount, disabled }: { row: VoiceRow; onAmount: Voi
   );
 }
 
-const HEAD_CLASS = 'whitespace-nowrap px-1.5 py-1.5 text-right text-[12px] font-medium text-muted-foreground';
-const FIGURE_CLASS = 'whitespace-nowrap px-1.5 text-right font-mono tabular-nums';
+const HEAD_CLASS = 'whitespace-nowrap px-1 py-1.5 text-right text-[12px] font-medium text-muted-foreground';
+const FIGURE_CLASS = 'whitespace-nowrap px-1 text-right font-mono tabular-nums';
 
 /** «Categorie di spesa» (§ 6.1): a table from 880px of window, cards below it (§ 6.2). */
 export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disabled, onAmount, onPeriod, onToggle, announce }: VoiceListProps) {
@@ -189,7 +189,7 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
       <table className="w-full border-collapse text-[13px]">
         <thead>
           <tr className="border-b border-border">
-            <th scope="col" className={cn(HEAD_CLASS, 'text-left')}>Categoria</th>
+            <th scope="col" className={cn(HEAD_CLASS, 'pl-1.5 text-left')}>Categoria</th>
             <th scope="col" className={HEAD_CLASS}>Media al mese</th>
             <th scope="col" className={HEAD_CLASS}>{spentTitle}</th>
             <th scope="col" className={HEAD_CLASS}>{forecastTitle}</th>
@@ -209,8 +209,8 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
               <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.forecast.monthly) : '—'}</td>
               <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.spent) : '—'}</td>
               <td className={cn(FIGURE_CLASS, 'font-semibold')}>{row.forecast.months > 0 ? euro(row.forecast.forecast) : '—'}</td>
-              <td className="px-1.5 text-right">{row.voice && <UseForecast row={row} onAmount={onAmount} disabled={disabled} />}</td>
-              <td className="px-1.5 py-1.5">
+              <td className="px-1 text-right">{row.voice && <UseForecast row={row} onAmount={onAmount} disabled={disabled} />}</td>
+              <td className="px-1 py-1.5">
                 {row.voice && (
                   <VoiceAmount
                     row={row}
@@ -218,11 +218,11 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
                     announce={announce}
                     onArmedChange={armedChange(row)}
                     disabled={disabled}
-                    className="ml-auto h-11 w-[116px] pointer-fine:h-8"
+                    className="ml-auto h-11 w-[108px] pointer-fine:h-8"
                   />
                 )}
               </td>
-              <td className="px-1.5 text-right">{row.voice && <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} />}</td>
+              <td className="px-1 text-right">{row.voice && <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} />}</td>
               <td className={cn('whitespace-nowrap px-1.5 text-right', row.gap.tone !== 'equal' && 'font-mono tabular-nums', GAP_TONE[row.gap.tone])}>
                 {row.gap.text}
               </td>
