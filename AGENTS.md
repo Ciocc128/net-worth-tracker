@@ -16,10 +16,11 @@ allocation and long-term planning (FIRE, Monte Carlo, payslips) on Firebase. Thi
 - **D-EXP-06 — A decision exists only if it is written down.** A decision is valid only if it is written in
   `doc/decisions.md` or in a dossier indexed by `doc/decisions.md`, with its ID. It holds for every agent and every
   provider: a chat, a thread, an agent's memory or a Todoist comment is not a decision.
-  On resuming, read the latest handoff, status and decisions (D-EXP-11). Check code in Git, PRs on GitHub and
-  tasks in Todoist. STATUS summarizes significant changes and may lag behind these sources.
-- **D-EXP-07 — No agent pushes to `main`.** `main` goes to production on Vercel. Work on a branch or a worktree and
-  open a pull request (a draft, toward `Ciocc128/net-worth-tracker:main`, never upstream). Only the owner merges.
+  At every handoff, the register and indexed dossiers override agent memory for decisions. Check Git for code,
+  GitHub for PRs and Todoist for tasks. Read STATUS and the latest handoff for context. If authoritative sources
+  conflict, flag the discrepancy and pause the affected work until it is resolved (D-WF-11).
+- **D-EXP-07 — No agent pushes to `main`.** `main` goes to production on Vercel. On the Mac, use a dedicated
+  worktree and keep the main checkout read-only. Open drafts on the fork per WORKFLOW.md § 1. Only the owner merges.
   No force-push or history rewrite. Follow WORKFLOW.md § 1 for approvals regardless of local tooling.
 
 Session rules (branch per task, when to commit, answering in Italian, sketches before UI choices, regression test

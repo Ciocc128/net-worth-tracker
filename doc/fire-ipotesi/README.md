@@ -2,7 +2,8 @@
 
 > **Per chi implementa (agente).** Questo dossier è la specifica vincolante delle task L1–L3. Le decisioni
 > funzionali (§ 3) prese con il proprietario sono **chiuse**: non riaprirle, non aggiungere funzionalità.
-> Dove dossier e codice sembrano in contrasto, fermati e chiedi nel thread (WORKFLOW.md § 1 regola 6c).
+> Se dossier e codice sembrano in contrasto, fermati e chiedi un chiarimento al proprietario
+> seguendo la regola 5 del § 1 di [WORKFLOW.md](../../WORKFLOW.md).
 >
 > Base di codice analizzata: commit `2f87546` (03/10/2026, `main` del fork, merge della PR #39). Se `main` è
 > avanzato, verifica che i simboli citati esistano ancora con la stessa firma prima di usarli.

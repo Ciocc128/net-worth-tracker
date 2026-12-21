@@ -67,15 +67,15 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RB | 1–14 | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 6 | 2026-12-19/20 | prese |
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–16 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20 | prese |
-| D-WF | 1–4 | questo file, § 2.1 | 2026-12-21 | prese |
-| D-EXP | 1–17 | questo file, § 2 | 2026-12-21 | prese |
+| D-WF | 1–12 | questo file, § 2.1 | 2026-12-21 | prese |
+| D-EXP | 1–17 | § 2 (1–14), § 2.2 (15–17) | 2026-12-21 | prese |
 
 **Collisioni note.** `D-CS` è due serie (calendario delle spese e cron serale): si cita con il dossier. `D-T` di
 fire-ipotesi § 15.7 (2026-10-05) e `D-T2`/`D-T3` citate in WORKFLOW.md (review della salute dei test del
 2026-11-12/16) sono serie diverse; la seconda non ha un dossier in repo, la regola vive in WORKFLOW.md § 1 regola 9 e
 § 3 «Where each check runs». `[da-confermare]` se il proprietario vuole rinominarla (per esempio `D-TS`).
 
-## 2. Decisioni di processo — esperimento Claude Code + Codex
+## 2. Decisioni di processo
 
 Prese dal proprietario il 21/12/2026 (handoff dell'esperimento, sessione di pianificazione dello stesso giorno).
 
@@ -104,10 +104,18 @@ dossier; `doc/specs/` è un indice e non sposta AFU e ATE.
 
 | ID | Decisione | Motivo |
 | --- | --- | --- |
-| D-WF-01 | Il worker apre la bozza con OK esplicito. Il proprietario incarica il revisore indipendente, rende pronta la PR o delega espressamente questo passaggio. Solo il proprietario esegue il merge. | Distinguere chi autorizza da chi esegue. |
+| D-WF-01 | Il worker apre la bozza con OK esplicito. Il proprietario decide se incaricare il revisore indipendente, rende pronta la PR o delega espressamente questo passaggio. Solo il proprietario esegue il merge. | Distinguere chi autorizza da chi esegue. |
 | D-WF-02 | Handoff su Todoist per epic (coordinatore) e task (worker). Review nella PR, solo esito e link sulla card. Se manca accesso in scrittura, testo in chat da pubblicare. Nessuna copia sistematica nella spec. | Evitare copie discordanti. |
 | D-WF-03 | Solo il coordinatore aggiorna STATUS, su cambiamenti significativi di epic, priorità, blocchi, collaudi o responsabilità. Uno alla volta, rileggendo l’ultima versione e integrando gli handoff. Sostituisce la cadenza di D-EXP-06 e D-EXP-14. | Evitare conflitti e dati volatili. |
 | D-WF-04 | La bozza può precedere i controlli Mac dichiarati in sospeso. Prima di renderla pronta completarli o ottenere deroga esplicita. Al merge CI verde e nessuna nuova regressione bloccante. | Consentire la review in attesa del Mac. |
+| D-WF-05 | Raggruppare le domande per argomento, una alla volta su richiesta o se dipendenti. Scelta multipla se compatibile, chat se manca lo strumento. | Ridurre le attese. |
+| D-WF-06 | Note facoltative. Per i risultati da conservare verificare cosa, perché, nota datata e destinazione. | Preservare le lezioni senza duplicare gli appunti. |
+| D-WF-07 | Anche Claude Code locale richiede un OK esplicito per ogni push, eventualmente nello stesso messaggio del commit. Resta la deroga cloud di WORKFLOW § 1. | Separare commit e pubblicazione. |
+| D-WF-08 | Un task per branch e PR verso main del fork. Integrazione solo per rilascio unico concordato. Sul Mac checkout principale in sola lettura e worktree dedicato riutilizzato alla ripresa. | Isolare i lavori senza imporre develop. |
+| D-WF-09 | I modelli sono preferenze operative salvo decisione esplicita del proprietario motivata nel dossier. L’assegnazione è su Todoist. | Separare requisiti e scelta dello strumento. |
+| D-WF-10 | L’incarico esplicito autorizza solo gli aggiornamenti ordinari della card indicati in WORKFLOW § 1, salvo limiti più restrittivi. Indicare lo stato Git nell’handoff di ogni task con branch. | Rendere prevedibili i passaggi tra agenti. |
+| D-WF-11 | Per tutti gli agenti prevalgono le decisioni registrate sulla memoria. Verificare lo stato nelle fonti operative. Coordinare STATUS controllando PR, handoff, worktree e base prima del push. | Evitare dati superati e aggiornamenti concorrenti. |
+| D-WF-12 | Ruoli e prerequisiti restano in WORKFLOW § 1. Sequenziare dipendenze e sovrapposizioni sostanziali. Il proprietario decide sulla review caso per caso prima di rendere pronta la PR. Risposte nella stessa PR previa autorizzazione. | Consentire lavoro indipendente e rendere verificabile la review. |
 
 ### 2.2 Esperimento · workflow v1 · 21/12/2026
 

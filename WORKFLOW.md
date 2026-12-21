@@ -18,21 +18,25 @@
 ## 1. Session and collaboration rules
 
 1. **Get approval before committing.** Show the diff and obtain the owner's OK for the specific commit.
-   Ask separately before pushing. Rule 6 lists exceptions. Explicit limits for the current task always apply.
+   Get explicit approval for each push. Both permissions can be given in the same message.
+   Rule 6 lists exceptions. Explicit limits for the current task always apply.
    Never push to `main`, force-push or rewrite history.
 
-2. **One task, one branch, one PR.** Start a dedicated branch or worktree from the fork's current `origin/main`.
-   On resuming, check the handoff, branch, HEAD, local changes and PR. Continue on the same branch across
-   sessions and review rounds. Stop on conflicting ownership or unexpected edits. Upstream contributions
-   require separate instructions from the owner.
+2. **One task, one branch, one PR** (D-WF-08). Start from the fork's current `origin/main` and target
+   `Ciocc128/net-worth-tracker:main`. Only use an integration branch as base and target when the owner agrees
+   to release a series together. Its final PR targets the fork's `main`. Upstream work needs separate instructions.
+   On the Mac keep the main checkout read-only and use a dedicated worktree per task. In an isolated cloud
+   checkout a task branch suffices. On resuming, reuse the task worktree after checking ownership, handoff,
+   branch, HEAD, local changes and PR. Stop on unexpected edits or concurrent use. Keep the same branch and PR.
 
 3. **One commit per session by default.** Agree exceptions before committing. Keep published history intact.
 
 4. **Always answer in Italian** when working on this repo. This applies to the conversational
    channel; code, identifiers and comments stay in English.
 
-5. **Ask one decision at a time.** Use the interactive question tool when available, otherwise ask in chat.
-   Recommend an option first, explain the alternatives and allow free text.
+5. **Group questions by topic** (D-WF-05). Ask one at a time when requested or when a choice depends on an earlier answer.
+   Use the interactive tool with multi-select for compatible options when available, otherwise ask in chat.
+   Recommend an option first, explain alternatives and allow free text.
 
 6. **Exceptions to rules 1 and 3.** All PR approvals and branch restrictions still apply.
    (a) In project threads on claude.ai, intermediate commits and pushes to the task branch need no individual
@@ -59,16 +63,41 @@
     on the owner's Mac. Record any justified route ceiling increase with `raisedBy` in the same commit
     (doc/guide/velocita.md). See § 3 for other checks and where they run.
 
-### From draft to merge (D-WF-01, D-WF-04)
+### Responsibilities and coordination
+
+The coordinator manages scope, decisions and project status. The worker implements and verifies the task
+and manages its PR. When commissioned, the reviewer evaluates it independently in a fresh session.
+These are responsibilities even when a single agent fills multiple roles.
+
+- **Scheduling.** Compare scope and expected files. Sequence dependent or substantially overlapping tasks.
+  Allow independent tasks in the same area. Ask the owner if uncertain. Before starting, the worker verifies
+  that prerequisites have merged into the agreed target branch unless the owner explicitly grants an exception.
+- **STATUS.** Before editing, the coordinator checks open PRs, handoffs and accessible worktrees for changes
+  to `doc/STATUS.md`. Agree on the order with any active editor and start from the latest version. A draft
+  alone does not block work. Before pushing, recheck the target branch, integrate intervening updates and
+  resolve any contradictions with the owner.
+- **Todoist.** An explicit assignment authorizes the following actions on only its Todoist card, subject to
+  stricter owner limits. The coordinator posts the epic handoff. The worker posts the task handoff and moves
+  the task between «In sviluppo» and «In review», including corrections. The reviewer posts the outcome and
+  link after publication. Closing, reassignment, priority or due date changes and edits to other cards require
+  separate permission. For ambiguous cards or missing access, use the [handoff fallback](doc/handoff-template.md).
+  GitHub comments require separate explicit approval, which can accompany push approval.
+
+### From draft to merge (D-WF-01, D-WF-04, D-WF-12)
 
 - **Draft.** Run available checks. For documentation-only PRs the author acts as worker for PR operations.
-  With explicit owner approval, the worker opens a draft against
-  `Ciocc128/net-worth-tracker:main`. Include the task, spec or agreed scope, tested SHA, results and outstanding
+  With explicit owner approval, the worker opens the draft against the target in rule 2. Include the task,
+  spec or agreed scope, tested SHA, results and outstanding
   Mac checks. For documentation changes check links, instructions, scenarios and whitespace. Mark unrelated
-  app performance checks as inapplicable. Move the linked task to «In review» when authorized.
-- **Review.** The owner commissions an independent review in a fresh session. For blocking findings, return the task
-  to «In sviluppo» when authorized. The worker fixes the issues on the same branch, adds regression coverage (rule 9), reruns
-  relevant checks and requests review of the new SHA on the same PR. Restore «In review» when authorized.
+  app performance checks as inapplicable.
+  Move the task to «In review» under the Todoist permissions above.
+- **Review.** The owner decides case by case. Recommend review with the diff for code, calculations, data
+  or shared rules. Explain when a typo, link or routine STATUS update could skip it. The draft may open
+  before the decision. Confirm the choice and complete any requested review before marking the PR ready.
+  Blocking findings return the task to «In sviluppo». Fix on the same branch, add regression coverage
+  (rule 9), rerun relevant checks and return to «In review» for review of the new SHA on the same PR.
+  Reply in each inline thread or post one summary keyed by finding ID for a consolidated review.
+  Include SHA and verification for fixes, reasons for other outcomes and any open questions.
   Nits do not block. Reproduce failures on the base before calling them pre-existing. Flag unverified causes.
 - **Ready.** Complete applicable Mac checks or record the owner's explicit waiver for each outstanding check.
   Only the owner or an explicitly delegated agent marks the PR ready.
@@ -317,8 +346,11 @@ The app **is** locally runnable; there is no fallback to declare.
   user-visible changes only** (owner, 2026-10-10): a developer tool — a census, a budget, a seed, a script — gets no
   row, not even a «dev» one; its home is the guide and `doc/cronologia.md`.
 - **Closing a session.** Check the diff, report tests and gaps, and leave the [handoff](doc/handoff-template.md).
-  Temporary `SESSION_NOTES.md` is optional and stays untracked. Transfer relevant findings before removing your
-  notes. Update affected guides and the changelog for shipped work. Only user-visible changes belong in
+  Temporary `SESSION_NOTES.md` is optional and untracked. When findings need preserving, check **Cosa** (change),
+  **Perché** (reason), **Nota** (dated observations or measurements) and **Dove va a fine sessione** (destination).
+  If using notes, end with that block. Transfer findings to the relevant documents, flag pending transfers in
+  the handoff and remove your temporary notes before committing.
+  Update affected guides and the changelog for shipped work. Only user-visible changes belong in
   `Draft Release Temp.md`. The coordinator records durable decisions and significant status changes.
 - **The draft ACCUMULATES until a release is tagged**: a session PREPENDS its entries to the
   existing sections and never rewrites the file from scratch — on 2026-09-11 a session replaced 534 lines with 5

@@ -2,8 +2,8 @@
 
 > **Per chi implementa (agente).** Questo dossier è la specifica vincolante delle tre task dell'epic
 > Monte Carlo. Le decisioni funzionali (§ 3) sono **chiuse**: non riaprirle, non aggiungere
-> funzionalità. Dove dossier e codice sembrano in contrasto, fermati e chiedi nel thread (WORKFLOW.md
-> § 1 regola 6c).
+> funzionalità. Se dossier e codice sembrano in contrasto, fermati e chiedi un chiarimento al proprietario
+> seguendo la regola 5 del § 1 di [WORKFLOW.md](../../WORKFLOW.md).
 >
 > Base di codice analizzata: commit `e505459` (03/10/2026, `main` del fork). Se `main` è avanzato,
 > verifica che i simboli citati esistano ancora con la stessa firma prima di usarli.

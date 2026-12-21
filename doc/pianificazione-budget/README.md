@@ -263,7 +263,8 @@ Due PR, una per task, entro il 31/12/2026.
 | **PB1** · Calcoli e dato salvato | § 5 tutto: `BudgetYearPlan` e `yearPlans` (tipo, lettura, scrittura intera), `planYear`, `planHistoryWindow` (+ uscita di `budgetSuggestionWindow` e `getDefaultAmount`, il suggerimento sulla nuova finestra), `buildVoiceHistory`, la proposta mese/anno e «Usa», le entrate proposte, il conto del piano e le sue frasi, `fitVariableBudgets`. Nessuna UI salvo il suggerimento della riga nuova di oggi sulla nuova finestra. | nuovo `lib/utils/budgetPlan.ts` (+ frasi in `budgetNarrative.ts`), `types/budget.ts`, `lib/services/budgetService.ts`, `lib/utils/expenseWindows.ts`, `lib/utils/budgetUtils.ts`; test `__tests__/budgetPlan.test.ts`, `budgetService`, `expenseWindows` |
 | **PB2** · La finestra | § 6: la finestra rifatta a 1440 e 390 su PB1, `saveBudgetWindow` con `yearPlans`, l'e2e `cashflow.budget{,.mobile}.spec.ts` aggiornata (piano che non torna → «Adatta le variabili» → salva → riapri e ritrova), render nel cloud prima della PR (1440, dopo «Adatta», 390 in alto e scorsa), `doc/guide/cashflow-budget.md` aggiornata. | `components/cashflow/budget/TettoEBudgetDialog.tsx` (rinominabile), `ExpenseTrackingTab.tsx`, `e2e/cashflow.budget*.spec.ts`, seed e2e se serve |
 
-PB1 su Sonnet 5.5, PB2 su Opus 5.5 (molta interfaccia). Il giro Mac (`perf:build` + `perf:budget` di
+Per Claude le preferenze iniziali sono Sonnet 5.5 per PB1 e Opus 5.5 per PB2 (molta interfaccia).
+Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card Todoist. Il giro Mac (`perf:build` + `perf:budget` di
 `/dashboard/cashflow`, l'aspetto a 1440 e 390 in Lime Frost e Graphite) dopo PB2.
 
 ## 8. Decisioni
