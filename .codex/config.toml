@@ -1,0 +1,11 @@
+# Codex CLI project config, for the Claude + Codex experiment only (D-EXP-08 in doc/decisions.md):
+# it lives in the `chore(exp): setup esperimento codex` commit and goes away with its `git revert`.
+#
+# Codex reads a project `.codex/config.toml` only once the repository is marked as trusted.
+# No secrets here: the Todoist MCP server uses OAuth, and the owner signs in once with
+#   codex mcp login todoist
+# which stores the token in the OS keyring (or in ~/.codex), never in this repo.
+
+# Todoist's official hosted MCP server (Doist/todoist-mcp), streamable HTTP.
+[mcp_servers.todoist]
+url = "https://ai.todoist.net/mcp"

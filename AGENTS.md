@@ -33,6 +33,7 @@ for every review fix, the guided verification) are in **WORKFLOW.md**. Read it b
 | `doc/decisions.md` | The register of decisions: one row per dossier series, the D-EXP decisions, open points |
 | `doc/specs/README.md` | Spec → dossier and section (AFU, ATE, tasks), with state |
 | `doc/handoff-template.md` | The handoff block an agent leaves when it stops |
+| `doc/roles/` · `doc/experiment-log.md` | Claude + Codex experiment only (D-EXP-04, D-EXP-09): coordinator, worker, reviewer; the experiment diary |
 | `doc/indice.md` | What each feature is and where it lives; architecture, Key Files, cross-cutting Known Issues |
 | `doc/cronologia.md` | What shipped and when, newest first |
 | `doc/guide/convenzioni.md` | **Every repo-wide rule**: conventions, data/state, UI patterns, testing, the stubs of the area guides |
