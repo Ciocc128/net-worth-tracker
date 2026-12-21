@@ -110,7 +110,7 @@ export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLa
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className={TILE_SUB_EYEBROW_CLASS}>Risparmio</p>
         {/* The strip's cell repeats this figure on a phone: ONE formatter decides the «−», and a
-            net that prints as zero takes none (AGENTS.md § Layout and Color Tokens, 2026-10-12). */}
+            net that prints as zero takes none (doc/guide/convenzioni.md § Layout and Color Tokens, 2026-10-12). */}
         <p className={cn(valueClass, netFigureClass(net))}>
           <SettledFigure value={net} format={formatExactEuroMinus} memoryKey="trio:net" smallCents />
         </p>

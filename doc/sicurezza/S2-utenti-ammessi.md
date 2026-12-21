@@ -329,7 +329,7 @@ the owner with them; none was objected to.
   the first screen); if a ceiling moves, the measure is in the PR.
 - **CA7** `doc/guide/server.md` (the list, `requireFirebaseAuth`, `users:allow`), `account-condiviso-demo.md`,
   `accesso-registrazione.md`, `e2e-emulatori.md` (seeds admit their account), `SETUP.md` Step 5; CLAUDE.md and
-  AGENTS.md per WORKFLOW. The PR's first lines carry the order of RU8.
+  doc/guide/convenzioni.md per WORKFLOW. The PR's first lines carry the order of RU8.
 
 **S2b**
 

@@ -83,7 +83,7 @@ valuta, fiscalità, scrittura dei target di classe/sottocategoria.
 | `types/accumulationPlan.ts` | `optimizerSnapshot` §9.4 |
 | `lib/services/accumulationPlanService.ts` | salva lo snapshot con la bozza |
 | `components/allocation/AccumulationPlanDialog.tsx` | selettore Manuale / Ottimizzato nel passo 2 §9.1 |
-| `AGENTS.md` §3, `CLAUDE.md`, `doc/guide/impostazioni.md`, `doc/guide/accumulo.md` | documentazione §11 |
+| `doc/guide/convenzioni.md` §3, `CLAUDE.md`, `doc/guide/impostazioni.md`, `doc/guide/accumulo.md` | documentazione §11 |
 
 ---
 
@@ -624,7 +624,7 @@ dall'ottimizzatore il 18/09 (Raggiungibile), poi modificati a mano" quando i pes
 - `doc/guide/impostazioni.md`: la nuova voce nelle cinque sedi (esempio lavorato come
   `performanceExcludesCash`).
 - `doc/guide/accumulo.md`: il selettore Manuale/Ottimizzato e lo snapshot.
-- `AGENTS.md` §3 stub; `CLAUDE.md` Key Features/Key Files.
+- `doc/guide/convenzioni.md` §3 stub; `CLAUDE.md` Key Features/Key Files.
 
 ---
 

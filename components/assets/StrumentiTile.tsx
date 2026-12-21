@@ -153,7 +153,7 @@ interface SortHeadProps {
 /**
  * A sortable column header: the `<th>` keeps `scope`/`aria-sort` for the table semantics, the
  * BUTTON inside is the command — a focusable `<th>` was announced as a heading and took the
- * browser's default outline beside buttons wearing the app's ring (AGENTS.md → Accessibility).
+ * browser's default outline beside buttons wearing the app's ring (doc/guide/convenzioni.md → Accessibility).
  */
 function SortHead({ column, children, align = 'right', sortState, onSort, className }: SortHeadProps) {
   const isActive = sortState?.column === column;
@@ -287,7 +287,7 @@ export function StrumentiTile({
   // `max-desktop:` of the CSS, since 2026-10-14): the server snapshot is `false` — not compact — so
   // a first frame would be the TABLE; the page is behind `ProtectedRoute` and mounts this tile
   // after its data, long after hydration, so that frame never paints. 1440 is a desktop, as
-  // `desktop:` is (AGENTS.md § Tailwind Breakpoints) and as the Playwright desktop project runs.
+  // `desktop:` is (doc/guide/convenzioni.md § Tailwind Breakpoints) and as the Playwright desktop project runs.
   const isDesktop = !useCompactLayout();
   // Only a phone row draws a sparkline: the desktop never downloads recharts for this page.
   usePreloadWhenIdle(ASSET_ROW_LAZY_CHARTS, !isDesktop);

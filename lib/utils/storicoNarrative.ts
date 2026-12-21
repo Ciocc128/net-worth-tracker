@@ -12,7 +12,7 @@
  * CAGR is an investment return. Both are honest; naming the basis is what keeps them apart.
  *
  * Percentages go through chartService's it-IT formatter (comma decimals), currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';

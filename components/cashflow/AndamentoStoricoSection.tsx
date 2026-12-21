@@ -9,7 +9,7 @@
  * starts no earlier than `historyStartYear` (the "anno inizio storico cashflow"
  * setting) — see lib/utils/cashflowTimeSeries.ts.
  *
- * PATTERNS (AGENTS.md / sibling components):
+ * PATTERNS (doc/guide/convenzioni.md / sibling components):
  * - The plots live in AndamentoStoricoCharts.tsx and load lazily, module-level (React Compiler: never nest components).
  * - Colours come exclusively from useChartColors() — no hardcoded hex.
  * - Recharts tooltips are styled via CSS vars, never inline hex.
@@ -38,7 +38,7 @@ const FLOW_CHART_HEIGHT = 280;
 
 /**
  * The three plots are not in the page's initial JavaScript (2026-09-30): `lazyComponent` at
- * module level (AGENTS.md § Dynamic Imports and Module Hygiene), preloaded when the page is idle by
+ * module level (doc/guide/convenzioni.md § Dynamic Imports and Module Hygiene), preloaded when the page is idle by
  * `DettaglioDisclosure` (`ANDAMENTO_LAZY_CHARTS`). Each sits in a box of its own height and the
  * placeholder fills the box, so a plot lands in place; the box, not the placeholder, knows the
  * height, because B and C change theirs with the width.

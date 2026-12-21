@@ -61,7 +61,7 @@ export default function DashboardLayout({
             // Amber is intentionally hardcoded via --warning tokens: demo mode is a
             // global concern that must read as "caution" on every theme. The token
             // maps to oklch amber regardless of active palette, and text on that fill is
-            // always --warning-foreground (AGENTS.md → Layout and Color Tokens).
+            // always --warning-foreground (doc/guide/convenzioni.md → Layout and Color Tokens).
             //
             // The banner takes the app's cadence: the label is the ONE eyebrow, recoloured
             // for the fill it sits on, and the consequence is a 12px reading beside it —

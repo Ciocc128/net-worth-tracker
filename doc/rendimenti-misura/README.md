@@ -283,7 +283,7 @@ I nomi sono indicativi; le regole della § 5 no.
 - **Attribuzione**: `sumDividendsByAsset` passa al lordo (`grossAmountEur ?? grossAmount`), così le righe sommano
   al guadagno della pagina e l'imposta non finisce in «Non attribuito».
 - **Documenti**: `doc/guide/rendimenti.md` (la base, la finestra, i punti ciechi: via il limite sugli interessi e
-  l'«artefatto del secchio mensile» dove non vale più), `AGENTS.md` (stub), `CLAUDE.md` (una riga «Latest»),
+  l'«artefatto del secchio mensile» dove non vale più), `doc/guide/convenzioni.md` (stub), `CLAUDE.md` (una riga «Latest»),
   `README.md` se descrive la formula. I commenti di testa di `portfolioFlows.ts`, `cashFlowMap.ts` e
   `performanceBase.ts` dichiarano i limiti che cadono.
 - **Test** (D-T3): i casi della § 7 in un file Vitest nuovo, con i valori a mano; cifre tonde e inventate

@@ -56,7 +56,7 @@ function boundsKey(bounds: PeriodBounds): string {
 export function DividendCalendar({ dividends, now, bounds }: DividendCalendarProps) {
   // The month on screen is stored WITH the window it was browsed under: when the period
   // changes, the key stops matching and the calendar falls back to today's month with no
-  // effect and no extra render (AGENTS.md → React Query and Derived State). Until 2026-09-14
+  // effect and no extra render (doc/guide/convenzioni.md → React Query and Derived State). Until 2026-09-14
   // a month browsed under «Storico» survived a switch to «Mese» — January under a September
   // verdict, with «Nessun pagamento in questo mese» presented as a fact.
   const key = boundsKey(bounds);

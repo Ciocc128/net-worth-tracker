@@ -106,7 +106,7 @@ export function CategoryDeleteConfirmDialog({
   const [createCategoryDialogOpen, setCreateCategoryDialogOpen] = useState(false);
   // Why local categories: We need to track inline category creation without forcing parent re-render.
   // The override is stored WITH the prop it replaces: a fresh `allCategories` makes it stale and
-  // the prop wins again, with no effect and no extra render (AGENTS.md → React Query and Derived State).
+  // the prop wins again, with no effect and no extra render (doc/guide/convenzioni.md → React Query and Derived State).
   const [localOverride, setLocalOverride] = useState<{
     base: ExpenseCategory[];
     categories: ExpenseCategory[];

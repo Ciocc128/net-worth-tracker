@@ -50,7 +50,7 @@ async function openAllocazione(page: Page): Promise<void> {
   await expect(page.getByRole('region', { name: "Bilanciamento dell'allocazione" })).toBeVisible({ timeout: 30_000 });
 }
 
-/** Elementi oltre il bordo destro di `main`, nominati (AGENTS.md → Tailwind Breakpoints). */
+/** Elementi oltre il bordo destro di `main`, nominati (doc/guide/convenzioni.md → Tailwind Breakpoints). */
 async function measureOverflow(page: Page) {
   return page.evaluate(() => {
     const main = document.querySelector('main');

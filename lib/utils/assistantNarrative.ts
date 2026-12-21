@@ -18,7 +18,7 @@
  * answers «come va?» on the same payload, and a second phrasing of it would drift.
  *
  * Percentages go through chartService's it-IT formatter (comma decimals), currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR, formatDate } from '@/lib/utils/formatters';

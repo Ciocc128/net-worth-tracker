@@ -2,7 +2,7 @@
  * Types for the Esposizione tile's five look-through views (Titoli · Settori · Geografia ·
  * Valuta · Emittenti). Rewritten 2026-09 to carry five dimensions instead of three and a real
  * `coverage` breakdown — see `lib/utils/exposureEngine.ts` for the formula and
- * `docs/` / AGENTS.md → *Allocazione — Esposizione* for the two measurement rules
+ * `docs/` / doc/guide/convenzioni.md → *Allocazione — Esposizione* for the two measurement rules
  * (notional for Titoli/Settori/Geografia, market value for Valuta/Emittenti; the base is the
  * `allocationRole` portfolio, not the whole patrimonio).
  */

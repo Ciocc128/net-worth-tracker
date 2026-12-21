@@ -76,7 +76,7 @@ function DialogContent({
           <DialogPrimitive.Close
             data-slot="dialog-close"
             // A 9x9 box rather than the glyph's own 16px: the target is the hit area, and the
-            // app's ghost button is 36px everywhere else (AGENTS.md → Accessibility).
+            // app's ghost button is 36px everywhere else (doc/guide/convenzioni.md → Accessibility).
             className="absolute top-4 right-4 inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />

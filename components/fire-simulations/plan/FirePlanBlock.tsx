@@ -53,7 +53,7 @@ import { SAVED_BUTTON_CLASS, SaveButtonContent } from '@/components/ui/save-butt
 import { Switch } from '@/components/ui/switch';
 import { Tile, TileRowShell, TILE_CELL_CLASS, TILE_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 
-/** 44px on touch, the 36px control from desktop: (`h-11 desktop:h-9`, AGENTS → Accessibility). */
+/** 44px on touch, the 36px control from desktop: (`h-11 desktop:h-9`, doc/guide/convenzioni.md → Accessibility). */
 const CONTROL_CLASS =
   'mt-1 h-11 desktop:h-9 font-mono tabular-nums transition-[border-color,background-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-primary/25 motion-reduce:transition-none';
 const HELP_CLASS = 'mt-1 text-[11px] leading-[1.4]';
@@ -399,7 +399,7 @@ export function FirePlanBlock() {
                           <DateField
                             id={`coast-pension-date-${pension.id}`}
                             value={pension.startDate}
-                            // Italian wall-clock today: toISOString() proposes yesterday from 22:00 CET (AGENTS → *Firebase Dates and Timezone*).
+                            // Italian wall-clock today: toISOString() proposes yesterday from 22:00 CET (doc/guide/convenzioni.md → *Firebase Dates and Timezone*).
                             min={getItalyDateIso()}
                             onChange={(iso) => updatePension(pension.id, 'startDate', iso)}
                             className={CONTROL_CLASS}

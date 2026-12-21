@@ -1,6 +1,6 @@
 # E2E ed emulatori
 
-> **When to open this guide** — anyone writing or changing a Playwright spec in `e2e/`, `playwright.config.ts`, `e2e/global-setup.ts`, a seed in `scripts/seed*.mts` / `scripts/seedEmulator.ts`, `scripts/mirrorProdAccount.mts`, a throwaway emulator exercise, or proving that a refactor changed no number. `AGENTS.md` keeps the stub with the essentials (`AGENTS.md § Emulator Exercise Scripts`, `AGENTS.md § Browser-Driven E2E (Playwright)`); here is the full rule. The environment (JDK, emulators, Playwright, accounts and fixtures) is owned by `SETUP.md` → Steps 6-7; the translation of all this into a guided verification is `WORKFLOW.md` § 3.
+> **When to open this guide** — anyone writing or changing a Playwright spec in `e2e/`, `playwright.config.ts`, `e2e/global-setup.ts`, a seed in `scripts/seed*.mts` / `scripts/seedEmulator.ts`, `scripts/mirrorProdAccount.mts`, a throwaway emulator exercise, or proving that a refactor changed no number. `doc/guide/convenzioni.md` keeps the stub with the essentials (`doc/guide/convenzioni.md § Emulator Exercise Scripts`, `doc/guide/convenzioni.md § Browser-Driven E2E (Playwright)`); here is the full rule. The environment (JDK, emulators, Playwright, accounts and fixtures) is owned by `SETUP.md` → Steps 6-7; the translation of all this into a guided verification is `WORKFLOW.md` § 3.
 
 ## Files
 
@@ -235,7 +235,7 @@ the rules permitting the writes, real `Timestamp` values surviving `removeUndefi
   (`Invoke-WebRequest http://localhost:3100/api/dashboard/overview` from the shell, while it was still up), and its
   `.next-e2e/dev/types/validator.ts` typed 3 API routes of 37. Not reproduced on demand: `.next-e2e` deleted and
   `npm run dev:e2e` restarted, the same route answered 401 JSON and the nine red files reran green (30/31, the one
-  left `modal.origin`, CLAUDE.md § Known Issues). Before reading a red spec, probe one route on :3100; if it 404s, restart the server and
+  left `modal.origin`, doc/indice.md § Known Issues). Before reading a red spec, probe one route on :3100; if it 404s, restart the server and
   rerun the red files against it (`reuseExistingServer` is on locally).
 - **All six setups red at 30 s on `/login` is a COLD dev server** (2026-09-30, after an `npm ci`, CPU loaded): start
   `npm run dev:e2e` detached, request the 13 routes once, run `--project=setup`, then the suite — it reuses the server.
@@ -440,10 +440,10 @@ the rules permitting the writes, real `Timestamp` values surviving `removeUndefi
   that reads as the field missing, 2026-08-30): pass `exact: true` on every generated field.
 - **Numbers on the page**: on the BASE account FIRE figures depend on the RUN MONTH, so a spec there asserts STRUCTURE
   and FORMAT, never amounts; the euro regex reads grouped amounts,
-  `\d{1,3}(\.\d{3})*,\d{2}` (`useGrouping: 'always'`, AGENTS.md D-SM1); Node's
+  `\d{1,3}(\.\d{3})*,\d{2}` (`useGrouping: 'always'`, doc/guide/convenzioni.md D-SM1); Node's
   `Intl` puts a NARROW no-break space (U+202F) before `€`, the browser a plain one (U+00A0) — flatten both sides. **And
   a sentence rendered by `NarrativeSegments` has NO space before the unit in the DOM** (2026-10-10: the unit is its own
-  span, AGENTS.md § Italian Localization): `[\s\u00a0]*€` matches every surface, a literal `' €'` matches only the
+  span, doc/guide/convenzioni.md § Italian Localization): `[\s\u00a0]*€` matches every surface, a literal `' €'` matches only the
   figures printed outside the narrative (`RecordRows`, the heroes, the tables). A
   decoy-absence check on Cashflow must scope to `[role="tabpanel"][data-state="active"]` — every tab stays mounted
   (`forceMount`) and hidden.

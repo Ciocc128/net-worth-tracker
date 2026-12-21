@@ -13,7 +13,7 @@
  * the same price attribution as the class digest before it is folded into classes.
  *
  * Percentages go through the it-IT formatter of lib/utils/formatters (comma decimals), currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR, isPrintedZero } from '@/lib/utils/formatters';
@@ -78,7 +78,7 @@ const figure = (text: string): NarrativeSegment => ({ text, mono: true });
 
 /**
  * A signed figure, or a bare one when it prints as zero: «0,00 €» and «0,00%» take no sign and no
- * colour whatever the sign of the raw value (`isPrintedZero`, the strip's rule — AGENTS.md § Layout
+ * colour whatever the sign of the raw value (`isPrintedZero`, the strip's rule — doc/guide/convenzioni.md § Layout
  * and Color Tokens; on this page since 2026-10-14, at 1440 too). It used to print «+0,00 €»
  * in green.
  */

@@ -13,7 +13,7 @@ import type { ExpenseType } from '@/types/expenses';
  *     rule of 2026-09-15) and a chart slot for each kind of outflow — `fixed` on the slot the flow
  *     series paints spending with by default, so a dot and a bar mean the same thing;
  *   - the flow SERIES (income vs spending bars) take chart slots, because a series is drawn against
- *     a plot area, not read as text (AGENTS.md → Layout and Color Tokens). Income's series colour
+ *     a plot area, not read as text (doc/guide/convenzioni.md → Layout and Color Tokens). Income's series colour
  *     is the `--flow-in` role token (default Jade, `--chart-2`; spending `--flow-out`, default
  *     `--chart-1` — a theme may re-pitch the pair) and NOT the sign token: a bar is a series, not a
  *     verdict on a figure.
@@ -49,7 +49,7 @@ export const EXPENSE_TYPE_DOT_CLASS: Record<ExpenseType, string> = {
 
 /**
  * The table's type badge: 12% fill, 35% border, the colour itself as text. The chart-slot text
- * is the declared exception to «a chart slot is not a text colour» (AGENTS.md); income takes the
+ * is the declared exception to «a chart slot is not a text colour» (doc/guide/convenzioni.md); income takes the
  * flow token like the dot, so a badge and a dot never disagree on what a row is.
  */
 export const EXPENSE_TYPE_BADGE_CLASS: Record<ExpenseType, string> = {

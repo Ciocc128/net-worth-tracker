@@ -1,5 +1,5 @@
 /**
- * The tablet composition (2026-10-16; DESIGN.md → The First-Screen Rule, AGENTS.md § Tailwind
+ * The tablet composition (2026-10-16; DESIGN.md → The First-Screen Rule, doc/guide/convenzioni.md § Tailwind
  * Breakpoints and Responsive Layout): the same small-screen composition as the phone's, laid out on
  * the widths a tablet gives it.
  *
@@ -30,7 +30,7 @@
  *
  * WHY a container query and not a viewport one: Tailwind has `tablet:` (768) and `desktop:` (1440)
  * and nothing between — `lg:` is banned and an arbitrary `min-[…]:` loses to the named breakpoints
- * (AGENTS.md § Tailwind Breakpoints). The stage's width is `main`'s content box, so `@[880px]` is a
+ * (doc/guide/convenzioni.md § Tailwind Breakpoints). The stage's width is `main`'s content box, so `@[880px]` is a
  * 1000px landscape viewport beside the rail, and `@[720px]` a 752px one.
  *
  * WHY every class carries `max-desktop:`: Tailwind 4 emits container queries AFTER media queries,

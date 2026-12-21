@@ -19,7 +19,7 @@
  *
  * L'asserzione nomina gli elementi colpevoli invece di limitarsi al totale: un overflow è sempre
  * causato da un elemento preciso, e un fallimento che dice solo "81px" costringe a rifare da capo
- * la misura (AGENTS → *Tailwind Breakpoints*: misura gli elementi, non il documento).
+ * la misura (doc/guide/convenzioni.md → *Tailwind Breakpoints*: misura gli elementi, non il documento).
  *
  * La composizione, su account base (il vincolo del fondo acceso da `scripts/seedCoastFireE2E.mts`:
  * RITA a 57 anni, sblocco nel 2048): il vincolo è la riga d'ambito sotto la striscia («Modello

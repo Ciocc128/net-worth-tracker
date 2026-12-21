@@ -4,7 +4,7 @@
  *
  * The strip's TWR cell prints «0,00%» for a TWR of −0,004 (`formatStripFigure`, and the reading's
  * `signedPct` in pensionNarrative.ts, both on `printedSign`); the tile printed «−0,00%» under it,
- * because it chose the sign with `value >= 0`. The rule is the printed-zero rule of AGENTS.md
+ * because it chose the sign with `value >= 0`. The rule is the printed-zero rule of doc/guide/convenzioni.md
  * § Layout and Color Tokens: a printed zero has no sign and no tone (`printedSign`, `formatSignedPercentIt`,
  * `formatSignedEuro` in lib/utils/formatters.ts). The figures here are invented and round.
  *

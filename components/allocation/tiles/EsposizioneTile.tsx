@@ -63,7 +63,7 @@ interface EsposizioneTileProps {
 const VISIBLE_ROWS = 6;
 
 // Short labels because five options in a `SegmentedPill size="sm"` must fit at 390 without
-// scrolling (the pill scrolls inside itself past the tile's width) — see AGENTS.md → Allocazione — Esposizione.
+// scrolling (the pill scrolls inside itself past the tile's width) — see doc/guide/convenzioni.md → Allocazione — Esposizione.
 const VIEW_OPTIONS: ReadonlyArray<{ value: ExposureViewKey; label: string }> = [
   { value: 'holdings', label: 'Titoli' },
   { value: 'sectors', label: 'Settori' },
@@ -215,7 +215,7 @@ export function EsposizioneTile({ userId, enabled = true, collapse, asideWhenClo
 
       {/* A failed «Aggiorna» over profiles already read keeps the list and adds this notice. As a row
           of the phone composition it is silent: the page's ONE live node for failed reads is
-          `PageRest`'s announcement, and the row's red eyebrow says it (AGENTS.md § Accessibility). */}
+          `PageRest`'s announcement, and the row's red eyebrow says it (doc/guide/convenzioni.md § Accessibility). */}
       {isError && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5" role={collapse ? undefined : 'alert'}>
           <p className="text-[13px] leading-[1.45] text-destructive">Errore nel caricamento dell&apos;esposizione.</p>

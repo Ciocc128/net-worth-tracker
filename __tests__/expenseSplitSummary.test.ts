@@ -521,7 +521,7 @@ describe('selectSplitStrip', () => {
 
   it('prints a residual that rounds to zero as the unsigned, untoned zero — in the cell and in the tile alike', () => {
     // Seen red on 2026-10-12, in the spec's retirement: the tile printed «−0 €» in the loss colour
-    // for −0,3 while the cell printed «0 €» (a printed zero takes no sign anywhere: AGENTS.md
+    // for −0,3 while the cell printed «0 €» (a printed zero takes no sign anywhere: doc/guide/convenzioni.md
     // § Layout and Color Tokens), and the cell still carried the loss tone the strip then dropped.
     const strip = selectSplitStrip(summaryOf([person('Ghiandaia', 2200), person('Pulcino', -0.3)]));
     expect(cellText(strip[1])).toBe('0 €');

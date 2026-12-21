@@ -68,7 +68,7 @@ export function LinkSeriesDialog({ request, ownerId, cashAccounts, loans, now, o
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  // The chosen account belongs to THIS opening (AGENTS.md § React Query and Derived State).
+  // The chosen account belongs to THIS opening (doc/guide/convenzioni.md § React Query and Derived State).
   const subjectKey = expense?.id ?? '';
   const chosen = accountId?.key === subjectKey ? accountId.value : NONE;
 

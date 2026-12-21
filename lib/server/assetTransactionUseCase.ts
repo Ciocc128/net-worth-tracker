@@ -489,7 +489,7 @@ async function prepareDelete(ownerId: string, transactionId: string): Promise<Pr
 }
 
 // ---------------------------------------------------------------------------
-// Atomic commit (ALL reads before ANY writes — AGENTS.md runTransaction)
+// Atomic commit (ALL reads before ANY writes — doc/guide/convenzioni.md runTransaction)
 // ---------------------------------------------------------------------------
 
 async function commitTradeMutation(

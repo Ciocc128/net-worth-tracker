@@ -1,6 +1,6 @@
 # Dialog e form trasversali
 
-> **When to open this guide** — anyone touching `components/ui/responsive-modal.tsx` (the modal, `ModalWidth` sm/md/lg/xl), `components/ui/modal-status-line.tsx`, `lib/utils/dialogNarrative.ts` (every sentence a modal speaks), `lib/hooks/useArmedDelete.ts` (two-click confirms, `hasArmedConfirm`), the two-step create dialogs (`components/assets/AssetDialog.tsx`, `components/expenses/ExpenseDialog.tsx` — § Two-Step Create Dialogs (`AssetDialog`, `ExpenseDialog`)), a dialog's reset `useEffect` (§ Dialog Form Reset), or adding a modal or a form to any surface. `AGENTS.md` keeps the stubs with the essentials — `AGENTS.md § Dialog e form trasversali`, `§ Dialog Form Reset` and `§ Two-Step Create Dialogs`, whose full text moved here on 2026-10-10; here is the full rule. File: § *Files* below.
+> **When to open this guide** — anyone touching `components/ui/responsive-modal.tsx` (the modal, `ModalWidth` sm/md/lg/xl), `components/ui/modal-status-line.tsx`, `lib/utils/dialogNarrative.ts` (every sentence a modal speaks), `lib/hooks/useArmedDelete.ts` (two-click confirms, `hasArmedConfirm`), the two-step create dialogs (`components/assets/AssetDialog.tsx`, `components/expenses/ExpenseDialog.tsx` — § Two-Step Create Dialogs (`AssetDialog`, `ExpenseDialog`)), a dialog's reset `useEffect` (§ Dialog Form Reset), or adding a modal or a form to any surface. `doc/guide/convenzioni.md` keeps the stubs with the essentials — `doc/guide/convenzioni.md § Dialog e form trasversali`, `§ Dialog Form Reset` and `§ Two-Step Create Dialogs`, whose full text moved here on 2026-10-10; here is the full rule. File: § *Files* below.
 
 ## Files
 
@@ -115,7 +115,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 ## Dialog Form Reset
 - The reset `useEffect` must include `open` in its deps and start with `if (!open) return`. It holds ONLY the
   react-hook-form calls (`reset`, `setValue`, `replaceTiers`); every `useState` setter of the dialog's own UI state
-  (step, status, toggles, a selected id) is settled during render, keyed on `(open, record)` — see AGENTS.md § Motion →
+  (step, status, toggles, a selected id) is settled during render, keyed on `(open, record)` — see doc/guide/convenzioni.md § Motion →
   `react-hooks/set-state-in-effect` (2026-09-06).
 - The new-record branch must enumerate **every** field, optional ones included, and call `replaceTiers([])` — `reset()`
   does not clear field arrays.

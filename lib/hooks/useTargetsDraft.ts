@@ -53,7 +53,7 @@ export function useTargetsDraft({ ownerId, document, documentUpdatedAt, riskFree
 
   const dirty = draft.loaded && isTargetsDirty(draft.slice, draft.saved);
 
-  // Seeded during render on the (owner, read) subject (AGENTS.md § Motion, the third answer).
+  // Seeded during render on the (owner, read) subject (doc/guide/convenzioni.md § Motion, the third answer).
   const seedSubject = document === undefined ? null : `${ownerId}:${documentUpdatedAt}`;
   const [seededFrom, setSeededFrom] = useState<string | null>(null);
   if (seedSubject !== null && seedSubject !== seededFrom && !dirty) {

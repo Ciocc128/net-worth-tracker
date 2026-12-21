@@ -20,7 +20,7 @@ import { test, expect } from '@playwright/test';
 const CURRENT_YEAR = String(new Date().getFullYear());
 
 async function measureOverflow(page: import('@playwright/test').Page) {
-  // `main` is the horizontal scroll container (AGENTS.md): measure it and every element in it.
+  // `main` is the horizontal scroll container (doc/guide/convenzioni.md): measure it and every element in it.
   return page.evaluate(() => {
     const main = document.querySelector('main')!;
     const limit = main.getBoundingClientRect().left + main.clientWidth + 1;

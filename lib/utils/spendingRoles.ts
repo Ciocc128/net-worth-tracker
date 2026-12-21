@@ -324,7 +324,7 @@ export interface SpendingRoleShares {
  * sentence and the legend cannot disagree by a rounding.
  *
  * Every bucket is rounded to the printed unit (a whole percent), then the drift is handed to ONE
- * bucket so the printed shares add up to exactly 100 (AGENTS.md → «A list that must add up adds up
+ * bucket so the printed shares add up to exactly 100 (doc/guide/convenzioni.md → «A list that must add up adds up
  * ON SCREEN»). The drift goes to the bucket that is a remainder BY DEFINITION:
  *   - Risparmi, when there is a surplus — the surplus IS income minus everything else;
  *   - otherwise «Da classificare», when it has money — it is spending minus what was classified;

@@ -4,8 +4,8 @@
  * third (2026-09-13).
  *
  * Both keep a 44px height below `desktop:` and drop to 32px from 1440 — the dense-list floor of
- * AGENTS.md → Accessibility, never 28px: the page's own tables are read on a 1440px tablet in
- * landscape too (CLAUDE.md → Known Issues, the icon rail's blind spot).
+ * doc/guide/convenzioni.md → Accessibility, never 28px: the page's own tables are read on a 1440px tablet in
+ * landscape too (doc/indice.md → Known Issues, the icon rail's blind spot).
  */
 
 /** A bordered chip link inside a tile's aside or row («Vai a Patrimonio», «Collega … a un contribuente»). */

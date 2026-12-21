@@ -75,7 +75,7 @@ export function CompositionList({
   const reducedMotion = useReducedMotion();
   const overflow = maxRows && items.length > maxRows;
   const visible = overflow ? items.slice(0, maxRows - 1) : items;
-  // Before the early return: a hook runs on every render (AGENTS.md § Motion).
+  // Before the early return: a hook runs on every render (doc/guide/convenzioni.md § Motion).
   const morph = useRowMorph(visible.map((item) => ({ key: item.id, label: item.name, figures: { value: item.value, percentage: item.percentage } })));
 
   if (items.length === 0) return null;

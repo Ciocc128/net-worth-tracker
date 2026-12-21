@@ -68,7 +68,7 @@ const VALUE_HEADER: Record<RecordCategory, string> = {
 
 /**
  * The two pills pick a VALUE the tile reads, and no `tabpanel` exists for them: `radio`
- * semantics (AGENTS.md → Accessibility). Options keep the tile's 12px, at the dense-list floor
+ * semantics (doc/guide/convenzioni.md → Accessibility). Options keep the tile's 12px, at the dense-list floor
  * of 32px on a pointer (they measured 25px with `py-1`, 2026-09-24) and 44px below `desktop:`.
  */
 const PILL_CLASS =
@@ -94,7 +94,7 @@ export function HallOfFameDettaglio({ summary, notes, onNoteClick, onAddNote }: 
 
   // Whether the table actually scrolls inside its strip: only then the right edge fades, so
   // the columns cut off at 390 («Variazione», «Patrimonio prima», «Nota») read as continuing
-  // instead of as missing. Measured, never assumed (AGENTS.md § Tailwind Breakpoints and
+  // instead of as missing. Measured, never assumed (doc/guide/convenzioni.md § Tailwind Breakpoints and
   // Responsive Layout → `sticky`, the Strumenti precedent).
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [tableScrolls, setTableScrolls] = useState(false);

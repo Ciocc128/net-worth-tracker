@@ -93,7 +93,7 @@ test('lays the tiles on the 12-column grid at 1440 with nothing scrolling sidewa
   expect(Math.abs(periodo.top - fuoriScala.top)).toBeLessThan(2);
   expect(periodo.height).toBeGreaterThan(fuoriScala.height * 1.5);
 
-  // `main` is the horizontal scroll container (AGENTS.md): measure it and every element in it.
+  // `main` is the horizontal scroll container (doc/guide/convenzioni.md): measure it and every element in it.
   const overflow = await page.evaluate(() => {
     const main = document.querySelector('main')!;
     const limit = main.getBoundingClientRect().left + main.clientWidth + 1;

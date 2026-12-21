@@ -7,7 +7,7 @@
  * re-exports these functions verbatim and no client call site changed.
  *
  * `calculateAssetValue` is imported directly rather than injected as a `valueOf`
- * parameter. That is the second sanctioned route for a pure module (AGENTS.md →
+ * parameter. That is the second sanctioned route for a pure module (doc/guide/convenzioni.md →
  * *Dynamic Imports and Module Hygiene*) and the exact precedent set by
  * `dashboardOverviewUtils.ts`, which computes goal progress the same way for the
  * server-only overview service. Keeping the signature intact is what lets

@@ -204,7 +204,7 @@ const UPCOMING_SHOWN = 3;
 
 const ALL = '__all__';
 
-/** A pill option is 44px on touch and the dense 32px on a pointer (AGENTS.md → Accessibility). */
+/** A pill option is 44px on touch and the dense 32px on a pointer (doc/guide/convenzioni.md → Accessibility). */
 const PILL_OPTION_CLASS = 'min-h-11 desktop:min-h-0';
 /** The toolbar's controls: the same floor, `h-8` being the sanctioned dense idiom at 1440. */
 const TOOLBAR_CONTROL_CLASS = 'h-11 desktop:h-8';
@@ -572,7 +572,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
   }
 
   // The axis picks a VALUE the whole page reads, so it is a radiogroup, not a tablist with no
-  // panel (AGENTS.md → Accessibility); arrows move it, one Tab stop, 44px on touch.
+  // panel (doc/guide/convenzioni.md → Accessibility); arrows move it, one Tab stop, 44px on touch.
   const periodPicker = (
     <SegmentedPill
       options={PERIOD_OPTIONS}

@@ -4,7 +4,7 @@
  *
  * Una scelta fra 2 e 5 voci dentro un tile è `SegmentedPill size="sm"`: un `radiogroup` col suo nome, il
  * segmento DIPINTO alto 28 px e un'area di tocco di 32 px (uno pseudo-elemento, D-AR3: 28 px non è mai un
- * bersaglio, AGENTS.md → Accessibility). `AsideToggle` non esiste più: i pulsanti `aria-pressed` della banda
+ * bersaglio, doc/guide/convenzioni.md → Accessibility). `AsideToggle` non esiste più: i pulsanti `aria-pressed` della banda
  * sono `radio`.
  *
  * Account base (`test@example.com`). Si misura la banda di Bilanciamento («Soglia di ribilanciamento»), presente

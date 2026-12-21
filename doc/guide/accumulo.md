@@ -9,7 +9,7 @@
 > `components/allocation/ClassDriftChart.tsx`, `lib/utils/accumulationPlan{Utils,Schema,Matching}.ts`,
 > `lib/utils/accumulationNarrative.ts` o `lib/services/accumulationPlanService.ts`. La specifica
 > chiusa è `doc/pac-ate.md`; questa guida ne è la traduzione operativa, con le decisioni D1–D12 come
-> regole e le trappole trovate scrivendo il codice. In `AGENTS.md` resta lo stub con l'essenziale.
+> regole e le trappole trovate scrivendo il codice. In `doc/guide/convenzioni.md` resta lo stub con l'essenziale.
 
 > **Refactor in corso (dal 07/10/2026)** — `doc/pac-ottimizzatore/README.md` ridisegna questa feature con la scheda
 > «Accumulo» di Allocazione, il portafoglio modello e le decisioni PO1–PO15; i task A0–A3 aggiornano questa guida

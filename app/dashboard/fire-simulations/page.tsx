@@ -68,7 +68,7 @@ import { usePublishOpenTab, useViewAreas } from '@/contexts/ViewAreasContext';
 import { filterTabsByArea } from '@/lib/utils/viewAreas';
 
 // The tabs the page does not open on, one chunk each (see the header): `lazyComponent` at module
-// level (AGENTS.md § Dynamic Imports and Module Hygiene), preloaded once the page is idle, so a tab
+// level (doc/guide/convenzioni.md § Dynamic Imports and Module Hygiene), preloaded once the page is idle, so a tab
 // opened later is drawn at once — no Suspense fallback held on screen. The three views of Approfondimenti are theirs
 // (`APPROFONDIMENTI_LAZY`).
 const WhatIfAnalysisTab = lazyComponent(() => import('@/components/fire-simulations/WhatIfAnalysisTab').then((m) => m.WhatIfAnalysisTab));

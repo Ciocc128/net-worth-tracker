@@ -827,7 +827,7 @@ describe('describePensionAside', () => {
 // A class below zero (2026-10-17): its debts outweigh its assets, and the row says so.
 describe('describeNegativeClassNote', () => {
   it('names the figure and the cause by class', () => {
-    // Four-digit amounts print ungrouped in it-IT (AGENTS.md § Italian Localization); Intl's no-break space read as a space.
+    // Four-digit amounts print ungrouped in it-IT (doc/guide/convenzioni.md § Italian Localization); Intl's no-break space read as a space.
     const spaced = (note: string) => note.replace(/[  ]/g, ' ');
     expect(spaced(describeNegativeClassNote('cash', -3000))).toBe('−3.000 €: i prestiti superano i conti');
     expect(spaced(describeNegativeClassNote('realestate', -12500.4))).toBe('−12.500 €: i mutui superano gli immobili');

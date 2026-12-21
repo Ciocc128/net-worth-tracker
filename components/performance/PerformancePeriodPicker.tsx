@@ -30,11 +30,11 @@ const OPTION_CLASS = 'min-h-11 whitespace-nowrap max-desktop:px-2 desktop:min-h-
 
 /**
  * The page's ONE axis, beside the verdict from `desktop:` and under it below. A custom range is
- * never a slot of the pill — it would look disabled until active (AGENTS.md → Hierarchy) — so
+ * never a slot of the pill — it would look disabled until active (doc/guide/convenzioni.md → Hierarchy) — so
  * while one is active no option is checked and `CustomPeriodChip` names it under the verdict.
  *
  * A radiogroup, not a tablist (2026-09-20): the pill picks a VALUE the whole page reads and no
- * tabpanel exists for a tab to control (AGENTS.md → Accessibility).
+ * tabpanel exists for a tab to control (doc/guide/convenzioni.md → Accessibility).
  */
 export function PerformancePeriodPicker({ value, onChange, className }: PerformancePeriodPickerProps) {
   const isCustom = value === 'CUSTOM';

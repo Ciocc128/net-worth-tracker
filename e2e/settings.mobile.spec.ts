@@ -34,7 +34,7 @@ test('il navbar con «Salva» resta in cima mentre la pagina scorre', async ({ p
   await openSettings(page, 'account');
   await expect(page.locator('section[aria-label="Email periodiche"]')).toBeVisible();
 
-  // `<main>` is the scroll container (AGENTS.md → Tailwind Breakpoints), not the document.
+  // `<main>` is the scroll container (doc/guide/convenzioni.md → Tailwind Breakpoints), not the document.
   await page.locator('main').evaluate((main) => main.scrollTo({ top: main.scrollHeight }));
   await expect.poll(() => page.locator('main').evaluate((main) => main.scrollTop)).toBeGreaterThan(1000);
 

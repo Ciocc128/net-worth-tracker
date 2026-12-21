@@ -7,7 +7,7 @@
  *
  * Currency substrings are built through `cachedFormatCurrencyEUR` itself, never hand-typed: the
  * Italian `Intl` formatter pads the € with a NON-BREAKING space (not `' '`) and prints a 4-digit
- * amount ungrouped but a 5-digit one grouped (AGENTS.md → Italian Localization) — a literal
+ * amount ungrouped but a 5-digit one grouped (doc/guide/convenzioni.md → Italian Localization) — a literal
  * `'1.234,50 €'` silently never matches either quirk.
  */
 import { describe, it, expect } from 'vitest';

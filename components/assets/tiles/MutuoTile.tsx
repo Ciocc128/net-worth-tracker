@@ -38,7 +38,7 @@ function Kpi({ label, value, caption }: { label: string; value: string; caption?
  * number comes from `summarizeMortgage`, every sentence from `patrimonioNarrative`.
  *
  * Interest is neither a gain nor a loss of the portfolio but a cost already counted in Cashflow,
- * so no figure here takes a sign colour (AGENTS.md → sign tokens mean gain and loss).
+ * so no figure here takes a sign colour (doc/guide/convenzioni.md → sign tokens mean gain and loss).
  */
 export function MutuoTile({ summary, showPropertyName, collapse, asideWhenClosed, className }: MutuoTileProps) {
   const payoff = summary.payoff;

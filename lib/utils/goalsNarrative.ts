@@ -15,7 +15,7 @@
  * warning, all late is negative, nothing to judge is neutral.
  *
  * Percentages go through chartService's it-IT formatter (comma decimals), currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR, isPrintedZero } from '@/lib/utils/formatters';

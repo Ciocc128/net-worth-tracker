@@ -397,7 +397,7 @@ route.
 - **CA8** Docs per WORKFLOW: `doc/guide/storico.md` (the document's two natures become three: recomputed,
   user-authored, authorship; the builder; the note cannot create), `doc/guide/server.md` (strict schemas; the
   automatic route writes the current month only; the restore route), `doc/guide/dialog.md` (the replacement step),
-  AGENTS.md § Firestore Writes, CLAUDE.md. `SNAPSHOT_USER_AUTHORED_FIELDS` stays `['note']`.
+  doc/guide/convenzioni.md § Firestore Writes, CLAUDE.md. `SNAPSHOT_USER_AUTHORED_FIELDS` stays `['note']`.
 
 ## 8. Decisioni
 

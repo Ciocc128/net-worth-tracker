@@ -78,7 +78,7 @@ export function AffidabilitaTile({ reliability, reading, months, footer, emptyCo
 
       {months.length >= 2 && (
         <div className="mt-4">
-          {/* The amounts live in the accessible name, not in a `title` (AGENTS.md → Accessibility:
+          {/* The amounts live in the accessible name, not in a `title` (doc/guide/convenzioni.md → Accessibility:
               a tooltip is not a name and never opens on touch). */}
           <div
             role="img"

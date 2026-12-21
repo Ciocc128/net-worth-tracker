@@ -131,7 +131,7 @@ della review; **per N5–N14 non c'è uno schizzo** e va fatto prima della confe
   100 fuori; foglio laterale/basso 500 dentro e 300 fuori (già così: invariato). Le curve: `ease-out-quart`
   dentro, `ease-in` fuori. `ResponsiveModal` tiene la regola del suo commento (non cambiare la durata mentre il modale vive:
   **la durata di uscita si fissa con la classe `data-[state=closed]:duration-[130ms]`, non con uno stato**). Prova obbligata:
-  `e2e/modal.origin.spec.ts` (intermittente in run completa, CLAUDE.md § Known Issues; si legge due volte).
+  `e2e/modal.origin.spec.ts` (intermittente in run completa, doc/indice.md § Known Issues; si legge due volte).
 - **P10 · Il «+» — NON si fa (D-UM10 respinta il 22/11/2026): la molla con rimbalzo resta.** Proposta originale, per memoria: `FAB_MOTION`: opacità e `y: 12 → 0`, 220 ms, curva ease-out-quart (non più molla né `scale 0.5`);
   il segno non ruota; il bottone si monta solo dove la pillola si vede (`isAddExpenseFabShown` più la query `PILL_VISIBLE_QUERY`),
   così a 1440 non anima nascosto.
@@ -164,7 +164,7 @@ Vale solo sotto `band:`/sulla pillola; dal fascicolo non c'è nulla da fare (la 
   `colors.ts`, `CategoryManagementDialog.tsx` sono scelte dei dati dell'utente o palette selezionabili e **non** si toccano;
   la fase tocca solo i punti dove il viola è un ruolo (vendite, scenario Bear).
 - **N14 · Maiuscole e decimali.** Solo un audit scritto (quali pulsanti, schede e voci di Impostazioni sono in maiuscolo o
-  hanno decimali diversi) e una regola in AGENTS.md; la correzione dove il costo è minimo. Punto aperto P4.
+  hanno decimali diversi) e una regola in doc/guide/convenzioni.md; la correzione dove il costo è minimo. Punto aperto P4.
 - Chiusura: contrasto dei ruoli in due temi chiari e due scuri (`chartPaletteDistinctness`, Playwright su Analisi), census.
 
 ### 5.3a UM3 — Audit N14 (maiuscole e decimali, 2026-11-22)
@@ -184,7 +184,7 @@ usava il **punto** (`toFixed(2)`: «3.25» in una UI italiana, difetto). Le altr
 contro una correlazione) e non sono difetti.
 
 **Corretti qui (costo minimo):** il segnaposto con la virgola e «Dati patrimonio». **Non toccati:** il badge dell'assistente (sigla) e i decimali dei tile Monte Carlo.
-**Regola (confermata da Giorgio il 22/11/2026, ora in AGENTS.md § Italian Localization; il titolo di `AssetDeleteDialog` è in frase, il badge dell'assistente resta una sigla):** «Un'etichetta, un pulsante, una scheda è in maiuscola iniziale singola; il maiuscolo pieno è solo
+**Regola (confermata da Giorgio il 22/11/2026, ora in doc/guide/convenzioni.md § Italian Localization; il titolo di `AssetDeleteDialog` è in frase, il badge dell'assistente resta una sigla):** «Un'etichetta, un pulsante, una scheda è in maiuscola iniziale singola; il maiuscolo pieno è solo
 una sigla (ETF, PAC, EUR); un numero decimale usa la virgola e i decimali di una percentuale seguono il dato (0 se intero, 1 altrimenti; 2 per un
 parametro di mercato)».
 
@@ -290,7 +290,7 @@ Giorgio lo chiede; UM2 sta per ultima del telefono perché richiede l'iPhone. Ne
   di D-UM12–D-UM14 (WORKFLOW.md § 1 regola 8). Proposto: una pagina pubblicata sola per UM5.
 - **P2.** CHIUSO il 22/11/2026: via la cascata da Panoramica e Patrimonio.
 - **P3.** CHIUSO il 22/11/2026: (a) provata su iPhone vero in produzione dietro `?fascia=a` (l'anteprima non ha l'account) e scelta; (c) era il video dell'«oggi».
-- **P4.** CHIUSO il 22/11/2026 (regola in AGENTS.md). Originale: N14: quali maiuscole e decimali sono «difetto» e quali scelta — l'audit lo dice, la regola la sceglie Giorgio.
+- **P4.** CHIUSO il 22/11/2026 (regola in doc/guide/convenzioni.md). Originale: N14: quali maiuscole e decimali sono «difetto» e quali scelta — l'audit lo dice, la regola la sceglie Giorgio.
 - **P5.** Misure da riprendere sul Mac: 8, 13, N17 (a 2560), il census dei selettori a 390.
 
 ## 10. Criteri di accettazione

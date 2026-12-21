@@ -6,7 +6,7 @@
 > 5.5), un branch, una PR in bozza.
 >
 > Base di codice letta: `main` `e6466c0` (08/12/2026). Se `main` è avanzato, verifica che i simboli citati esistano ancora.
-> Lingua: conversazione in italiano; codice, identificatori e commenti in inglese; testo UI in italiano (AGENTS.md).
+> Lingua: conversazione in italiano; codice, identificatori e commenti in inglese; testo UI in italiano (doc/guide/convenzioni.md).
 >
 > **Fonti di questo dossier.** L'AFU di Giorgio (`AFU-buste-paga.md`, v1.0, 08/12/2026) e le fixture reali anonimizzate
 > sono nella Library del progetto, `buste-paga/fixture-reali-NON-COMMITTARE/feature_buste_paga.zip`. **Il repository è
@@ -22,7 +22,7 @@
 ## 0. Letture obbligatorie prima di scrivere codice
 
 1. `WORKFLOW.md` § 1 (regole di sessione; per i thread cloud la regola 6) e la regola 7 (cifre inventate e tonde).
-2. `AGENTS.md`, stub di: *Dialog*, *Settings — the FIVE places* (qui **non** si toccano le impostazioni: vedi D-BP7),
+2. `doc/guide/convenzioni.md`, stub di: *Dialog*, *Settings — the FIVE places* (qui **non** si toccano le impostazioni: vedi D-BP7),
    *Server Layer*.
 3. `doc/guide/shell.md` (navigazione, `navGroups`, la vista Essenziale), `doc/guide/stati.md`, `doc/guide/dialog.md`.
 4. `doc/sicurezza/S3-regole.md` (suite `npm run test:rules`) e `doc/backup/README.md` § 4 (il registro delle collezioni).

@@ -22,7 +22,7 @@
  *                     with `tab: 'fire'`, doc/guide/fire.md § Composizione mobile) → Parametri →
  *                     Dettaglio. No `order-*`: the phone reads the DOM.
  *
- * A tile shares a row only with tiles of its own height (AGENTS.md → Hierarchy). Base di calcolo
+ * A tile shares a row only with tiles of its own height (doc/guide/convenzioni.md → Hierarchy). Base di calcolo
  * took two rows until 2026-09-22 and ended 190px above its own footer (measured); putting it at
  * 3 columns beside Reddito passivo moved the void into Reddito (173px, measured the same day).
  * Base is the tallest tile, so it takes the first row ALONE, wide enough to set its rows beside

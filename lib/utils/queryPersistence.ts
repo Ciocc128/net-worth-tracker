@@ -1,9 +1,9 @@
 /**
  * How a persisted React Query client crosses IndexedDB and comes back with its dates intact.
  *
- * The readers hand the pages `Date` values (`toDate()` in the service, AGENTS.md § Firebase Dates),
+ * The readers hand the pages `Date` values (`toDate()` in the service, doc/guide/convenzioni.md § Firebase Dates),
  * and `JSON.stringify` turns a `Date` into a string that no page would recognise as a date again.
- * A reader can also still hand out a raw Firestore `Timestamp` (AGENTS.md § Firebase Dates: a typed
+ * A reader can also still hand out a raw Firestore `Timestamp` (doc/guide/convenzioni.md § Firebase Dates: a typed
  * `Expense[]` did until 2026-09-18), or a plain `{ seconds, nanoseconds }` object when a Timestamp has
  * already been through a structured clone. All three are written as ONE tagged form and revived as
  * a `Date` — so a restored payload is never LESS typed than the live one, and a Timestamp that

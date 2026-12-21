@@ -5,7 +5,7 @@
  *
  * Reads `app/globals.css` itself, like `chartPaletteDistinctness` and `actionColorContrast`, so
  * what is measured is what ships, in all sixteen theme blocks (fourteen until Graphite, 2026-11-02). Written on 2026-10-08, the day the
- * six blocks below the floor were re-pitched (CLAUDE.md § Known Issues since 2026-09-21: the default
+ * six blocks below the floor were re-pitched (doc/indice.md § Known Issues since 2026-09-21: the default
  * light theme at 4,34:1 on `bg-muted`, retro-arcade dark at 2,01:1, midnight-bloom at 2,93:1).
  * Seen red before the token change on those six blocks.
  */

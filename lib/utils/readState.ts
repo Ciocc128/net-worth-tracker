@@ -1,7 +1,7 @@
 /**
  * The read state of a surface that reads SEVERAL React Query keys (Storico reads six).
  *
- * «An async view must gate on EVERY query it reads» (AGENTS.md § React Query and Derived State,
+ * «An async view must gate on EVERY query it reads» (doc/guide/convenzioni.md § React Query and Derived State,
  * doc/guide/stati.md): every query defaults to `[]`, so a page that waits for one and reads the
  * others would print a verdict about sets that were never read. This composes the queries into
  * the two inputs `resolveSurfaceState` takes — `loading` while ANY is still reading, `failed`

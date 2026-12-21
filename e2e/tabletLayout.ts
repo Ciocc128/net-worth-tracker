@@ -96,7 +96,7 @@ export async function expectLandscapeShell(page: Page): Promise<void> {
   await expect(page.locator('[data-sidebar="trigger"]').filter({ visible: true })).toHaveCount(0);
 }
 
-/** Nothing in `main` runs past its right edge (the guard of `e2e/fire.mobile.spec.ts`; AGENTS.md § Tailwind). */
+/** Nothing in `main` runs past its right edge (the guard of `e2e/fire.mobile.spec.ts`; doc/guide/convenzioni.md § Tailwind). */
 export async function expectNoOverflow(page: Page): Promise<void> {
   const measurement = await page.evaluate(() => {
     const main = document.querySelector('main');

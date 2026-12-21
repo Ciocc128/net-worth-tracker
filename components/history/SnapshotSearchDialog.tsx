@@ -40,7 +40,7 @@ interface SnapshotSearchDialogProps {
 /**
  * The destructive action of the footer: the first press arms, the second deletes; the armed label
  * repeats the consequence. One live region announces the arm AND the disarm — emptying a region
- * announces nothing (AGENTS.md → Accessibility).
+ * announces nothing (doc/guide/convenzioni.md → Accessibility).
  */
 function ArmedDeleteNoteButton({ disabled, onConfirm }: { disabled: boolean; onConfirm: () => void }) {
   const ref = useRef<HTMLButtonElement | null>(null);

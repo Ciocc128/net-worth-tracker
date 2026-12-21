@@ -455,7 +455,7 @@ export function TransactionFeed({
   const sliced = useMemo(() => ordered.rows.slice(0, effectiveShowCount), [ordered.rows, effectiveShowCount]);
 
   // Once per saved row: the focus lands on its button the first time the row is in the list. A
-  // ref, not state — the effect only focuses, it never re-renders (AGENTS.md § Motion).
+  // ref, not state — the effect only focuses, it never re-renders (doc/guide/convenzioni.md § Motion).
   const focusedRowId = useRef<string | null>(null);
   useEffect(() => {
     if (!focusRowId || focusedRowId.current === focusRowId) return;

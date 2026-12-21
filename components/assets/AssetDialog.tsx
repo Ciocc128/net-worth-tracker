@@ -627,7 +627,7 @@ const assetClasses: { value: AssetClass; label: string }[] = [
  * root was skipped. Each preview or notice below is the only reader of its fields and subscribes to
  * them itself; the root keeps the watches that decide the form's SHAPE (type, class, the toggles,
  * the selects — one change per click) and the ISIN, which turns every bond label to «% del
- * nominale». `useWatch` for the render, `getValues` in the handlers, never `watch()` (AGENTS.md
+ * nominale». `useWatch` for the render, `getValues` in the handlers, never `watch()` (doc/guide/convenzioni.md
  * § Dialog Form Reset).
  */
 type AssetFormControl = Control<AssetFormValues>;

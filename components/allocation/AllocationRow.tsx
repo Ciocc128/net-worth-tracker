@@ -12,7 +12,7 @@
  * included; a row that cannot expand keeps a spacer where the chevron would be, so the numbers
  * never shift by 14px between an expandable class and a leaf. The gap carries the operation's
  * sign (+ there is too much, − something is missing) in the ACTION colour, never in the sign
- * tokens: a drift is neither a gain nor a loss (AGENTS.md → Layout and Color Tokens).
+ * tokens: a drift is neither a gain nor a loss (doc/guide/convenzioni.md → Layout and Color Tokens).
  *
  * The "theoretical" variant is for specific-asset TARGETS, whose current value is always 0
  * (they are not linked to real holdings). A 0% column and an empty tick there would read as

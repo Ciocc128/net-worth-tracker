@@ -19,7 +19,7 @@
  * where the fallback drew it, once the tab is in its own loading state), seen red without this.
  *
  * This module imports no tab: a value imported from a lazy module puts it back in the page's
- * initial JavaScript (AGENTS.md § Dynamic Imports and Module Hygiene).
+ * initial JavaScript (doc/guide/convenzioni.md § Dynamic Imports and Module Hygiene).
  */
 import { Skeleton } from '@/components/ui/skeleton';
 import { TileGridSkeleton, VerdictSkeleton } from '@/components/ui/tile-grid-skeleton';

@@ -12,7 +12,7 @@
  * Si misura `main` e non il documento: la shell monta la pagina dentro `<main class="flex-1
  * overflow-y-auto">`, e un `overflow-y` diverso da `visible` fa computare `overflow-x: visible` a
  * `auto` — il contenitore di scroll orizzontale è `main`. L'asserzione nomina gli elementi colpevoli
- * invece del solo totale (AGENTS → *Tailwind Breakpoints*: misura gli elementi, non il documento).
+ * invece del solo totale (doc/guide/convenzioni.md → *Tailwind Breakpoints*: misura gli elementi, non il documento).
  */
 
 import { test, expect } from '@playwright/test';

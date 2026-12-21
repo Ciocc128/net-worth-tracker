@@ -11,7 +11,7 @@
 > simboli citati esistano ancora con la stessa firma prima di usarli.
 >
 > Lingua: conversazione in italiano; codice, identificatori e commenti in inglese; testo UI in
-> italiano (AGENTS.md).
+> italiano (doc/guide/convenzioni.md).
 
 ---
 
@@ -21,7 +21,7 @@ Leggi, nell'ordine, e rispetta:
 
 1. `WORKFLOW.md` §1 (regole di sessione): nessun commit senza OK esplicito, un branch e **un solo
    commit** per sessione, domande con lo strumento interattivo.
-2. `AGENTS.md` §3 stub di: *Allocazione*, *Dialog*, *Registro operazioni*, *Settings — the FIVE
+2. `doc/guide/convenzioni.md` §3 stub di: *Allocazione*, *Dialog*, *Registro operazioni*, *Settings — the FIVE
    places* (qui non si toccano le Impostazioni, ma serve per non romperle).
 3. `doc/guide/allocazione.md` per intero: in particolare *Allocation — the two plans and the leverage
    engine*, la regola sui target EFFETTIVI (mai i target grezzi di Impostazioni) e la regola
@@ -99,7 +99,7 @@ Playwright.
 | `lib/query/queryKeys.ts` | chiave `accumulationPlans` §7.4 |
 | `components/assets/AssetDialog.tsx` | prop `createEmpty`, `onCreated` §8 |
 | `app/dashboard/allocation/page.tsx` | monta il tile §10.1 |
-| `AGENTS.md` §3 | stub "Allocazione — Accumulo" che rimanda a `doc/guide/accumulo.md` |
+| `doc/guide/convenzioni.md` §3 | stub "Allocazione — Accumulo" che rimanda a `doc/guide/accumulo.md` |
 | `CLAUDE.md` | riga in Key Features e Key Files |
 | `DESIGN.md` § Tile Grid | griglia di Allocazione aggiornata |
 | `doc/guide/allocazione.md` | una riga: il tile Accumulo esiste e vive in `accumulo.md` |
@@ -608,7 +608,7 @@ query per sola uguaglianza su `userId`, ordinamento in memoria). Funzioni:
 | `deleteDraftPlan(planId)` | solo `draft` |
 
 Tutte le scritture: `updatedAt = new Date()`, `removeUndefinedDeep`. Gli errori per l'utente si lanciano
-con `userFacingError(message)` di `lib/utils/dialogNarrative.ts` (AGENTS.md, stub Dialog).
+con `userFacingError(message)` di `lib/utils/dialogNarrative.ts` (doc/guide/convenzioni.md, stub Dialog).
 
 ### 7.3 Regola Firestore
 
@@ -926,7 +926,7 @@ stesso mese sommati; id già collegato escluso; `lostLink`; `late`; confine di m
   forma di regole, le correzioni di §2 (perché `compare` è iniettato, perché la banda arriva dalla
   pagina), il deploy delle regole Firestore, i limiti noti (asset a 0 quote visibili in Patrimonio;
   `frozen` fuori dalla base del piano).
-- `AGENTS.md` §3: stub di 3–4 righe "Allocazione — Accumulo → `doc/guide/accumulo.md`".
+- `doc/guide/convenzioni.md` §3: stub di 3–4 righe "Allocazione — Accumulo → `doc/guide/accumulo.md`".
 - `CLAUDE.md`: una riga in Key Features, i nuovi file in Key Files.
 - `DESIGN.md` § Tile Grid: "Allocazione: Bilanciamento 5 · Piano 7 / Accumulo 12 / Per classe 6 ·
   Esposizione 6 / Previdenza 12".

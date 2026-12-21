@@ -104,7 +104,7 @@ export function describeBudgetDuplicateRefusal(label: string): string {
 
 /**
  * What the second press of an armed delete does, printed IN the row while it is armed
- * (AGENTS.md → Accessibility): a budget is a limit, not money — the expenses stay.
+ * (doc/guide/convenzioni.md → Accessibility): a budget is a limit, not money — the expenses stay.
  */
 export function describeBudgetDeleteConsequence(kind: BudgetKind, label: string): string {
   return kind === 'income'

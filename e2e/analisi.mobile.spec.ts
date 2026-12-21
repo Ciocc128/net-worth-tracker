@@ -38,7 +38,7 @@ async function openRow(page: Page, id: string): Promise<void> {
 }
 
 /**
- * `main` is the horizontal scroll container (AGENTS.md → Tailwind Breakpoints), and an overflow
+ * `main` is the horizontal scroll container (doc/guide/convenzioni.md → Tailwind Breakpoints), and an overflow
  * INSIDE a tile never reaches it — so the Flusso section is also walked against its own two edges,
  * every descendant but the visually hidden ones (`.sr-only` keeps its geometric box) and the ones
  * not rendered at all (a zero box sits at x = 0, left of any tile).
@@ -76,7 +76,7 @@ test('stacks the tiles in the DOM\'s order with no horizontal overflow', async (
   );
   expect(order).toEqual(['Periodo', 'Spese per categoria', 'Entrate per categoria', 'Fuori scala', 'Spese maggiori', 'Calendario delle spese', 'Flusso']);
 
-  // `main` is the horizontal scroll container (AGENTS.md): measure it and every element in it.
+  // `main` is the horizontal scroll container (doc/guide/convenzioni.md): measure it and every element in it.
   const overflow = await page.evaluate(() => {
     const main = document.querySelector('main')!;
     const limit = main.getBoundingClientRect().left + main.clientWidth + 1;

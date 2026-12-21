@@ -292,7 +292,7 @@ export function EvoluzioneTile({ aside, reading, growth, pace, points, noteCount
         )}
         {pace.trailingDelta !== null && (
           // The euro is the strip's «Ultimi 12 mesi» cell: ONE formatter with it, a printed zero
-          // unsigned and uncoloured (the printed-zero rule, AGENTS.md § Layout and Color Tokens; at
+          // unsigned and uncoloured (the printed-zero rule, doc/guide/convenzioni.md § Layout and Color Tokens; at
           // every width since 2026-10-14, the percentage beside it since 2026-10-15 — it read
           // «0 € (+0,0%)»); lifted on a phone, where the percentage stays alone.
           <Chip value={printedSign(pace.trailingDelta, 0) === 0 ? null : pace.trailingDelta} caption="ultimi 12 mesi" keepCaptionWhole className={trailingChipLifted ? LIFTED_FIGURE_CLASS : undefined}>

@@ -10,7 +10,7 @@
  * doc/guide/impostazioni.md § Settings — the FIVE places) invalidates `queryKeys.settings.all`.
  *
  * No local `staleTime`: the global five minutes apply, and a write invalidates. `placeholderData`
- * never `initialData` (AGENTS.md § React Query and Derived State).
+ * never `initialData` (doc/guide/convenzioni.md § React Query and Derived State).
  */
 
 import { queryOptions, useQuery } from '@tanstack/react-query';

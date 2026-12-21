@@ -7,7 +7,7 @@
  * property to CSS `lab()` — `--chart-3`, authored `oklch(0.700 0.160 72)`, comes back as
  * `lab(64.8793% 25.0679 78.4211)`. The regex therefore never matched, `clampLightness` returned
  * its input untouched, and the clamp had been dead code since it was written (measured on the
- * mirror, 2026-09-21). AGENTS.md records the same trap for `useChartColors` — «the browser RETURNS
+ * mirror, 2026-09-21). doc/guide/convenzioni.md records the same trap for `useChartColors` — «the browser RETURNS
  * `lab(…)`, not the `oklch()` you authored» — and this hook was written against the assumption it
  * does not.
  *

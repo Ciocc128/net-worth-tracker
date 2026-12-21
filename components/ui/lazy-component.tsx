@@ -13,7 +13,7 @@
  * not yet → the caller's `fallback`, replaced the moment the module arrives.
  *
  * Contract:
- * - Call `lazyComponent` at MODULE level, never in a render (AGENTS.md § Dynamic Imports and Module
+ * - Call `lazyComponent` at MODULE level, never in a render (doc/guide/convenzioni.md § Dynamic Imports and Module
  *   Hygiene): the component it returns is one stable type.
  * - `preload()` starts the download (idempotent; one promise until it settles, forgotten on failure
  *   so the next call retries). A first render starts it too.

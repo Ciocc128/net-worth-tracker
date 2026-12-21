@@ -9,7 +9,7 @@
  * in the header while the fresh read is in flight (`lib/hooks/useFreshness.ts`).
  *
  * The ALLOWLIST is the safety: only the owner's own collections, read through the hooks of
- * AGENTS.md § React Query and Derived State, are persisted. What stays out: the assistant's threads
+ * doc/guide/convenzioni.md § React Query and Derived State, are persisted. What stays out: the assistant's threads
  * and contexts (they change on every message), the benchmark/FX/ECB rate series (a server cache already
  * holds them), the Esposizione's Yahoo profiles (same), the budget history — and EVERYTHING of
  * the demo account, whose data is shared by every visitor and must not land in a visitor's browser
@@ -24,7 +24,7 @@
  * of Fame rankings, a goal, a dividend receipt, the overview payload, Rendimenti's
  * `PerformanceData` and its dividend yields, the ECB market anchors. A client that restores an
  * older shape would read it as truth until the refetch lands. A new optional field whose absence means the default does not need it
- * (AGENTS.md § Caching, beside `CACHE_MATH_VERSION`).
+ * (doc/guide/convenzioni.md § Caching, beside `CACHE_MATH_VERSION`).
  */
 
 import { isDemoUid } from '@/lib/utils/demoAccount';

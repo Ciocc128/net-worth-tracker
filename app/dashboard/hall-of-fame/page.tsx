@@ -171,7 +171,7 @@ export default function HallOfFamePage() {
   const data = loadedData ?? null;
   const [recalculating, setRecalculating] = useState(false);
 
-  /** «Aggiorna» and every note write: invalidate the key, never a bare refetch (AGENTS.md § Caching). */
+  /** «Aggiorna» and every note write: invalidate the key, never a bare refetch (doc/guide/convenzioni.md § Caching). */
   const reloadData = () => queryClient.invalidateQueries({ queryKey: queryKeys.hallOfFame.all(ownerId || '') });
 
   const [noteViewOpen, setNoteViewOpen] = useState(false);

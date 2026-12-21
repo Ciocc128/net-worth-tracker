@@ -31,7 +31,7 @@ interface PagamentiTileProps {
  * largest row, then the toolbar that narrows the list and the list itself.
  *
  * The toolbar narrows ONLY this tile. The verdict and every other tile read the period slice,
- * because a yield computed over one instrument is not the portfolio's yield (AGENTS.md →
+ * because a yield computed over one instrument is not the portfolio's yield (doc/guide/convenzioni.md →
  * Cashflow › Tracciamento, the same rule).
  */
 export function PagamentiTile({

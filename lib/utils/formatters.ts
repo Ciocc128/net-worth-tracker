@@ -12,7 +12,7 @@ import { TimePeriod } from '@/types/performance';
 // WARNING: If you add a new cached formatter here, update cachedFormatCurrency
 // below so callers can access it through a unified entry point.
 
-/** The app always separates the thousands (`useGrouping: 'always'`, AGENTS.md D-SM1): CLDR alone groups from five digits. */
+/** The app always separates the thousands (`useGrouping: 'always'`, doc/guide/convenzioni.md D-SM1): CLDR alone groups from five digits. */
 
 /** Standard EUR, 2 decimal places — used by all Overview KPI cards. */
 const _fmtEUR = new Intl.NumberFormat('it-IT', { useGrouping: 'always', style: 'currency', currency: 'EUR' });
@@ -42,7 +42,7 @@ export function cachedFormatCurrencyEUR(amount: number, compact = false): string
 
 /**
  * True when a formatted figure prints as a zero: the sign is decided on the TEXT (The Comma
- * Rule), so «−0,004» is a zero too. A printed zero takes no sign anywhere (AGENTS.md §
+ * Rule), so «−0,004» is a zero too. A printed zero takes no sign anywhere (doc/guide/convenzioni.md §
  * Layout and Color Tokens, 2026-10-10): the verdict strip, the Panoramica's `signedCurrency`/`signedPercent` and the
  * shared `salesNarrative` since 2026-10-11, the Cashflow trio, the Risparmio rate and Divisione's
  * residual since 2026-10-12 (the strip's cell printed «0 €» while the tile printed «−0 €»).

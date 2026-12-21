@@ -2,7 +2,7 @@
 // achromatic and only the fill / percentage text carries meaning.
 //
 // A spending budget under its limit is NOT a gain — the sign tokens mean gain and loss and
-// nothing else (AGENTS.md → Layout and Color Tokens) — so the fill stays `--foreground`
+// nothing else (doc/guide/convenzioni.md → Layout and Color Tokens) — so the fill stays `--foreground`
 // until the budget is nearly used (`--warning-foreground` from 90%) or exceeded
 // (`--destructive`). An income target is the inverse: reaching it is good, and only then
 // does it take the positive token; before that it is simply muted.

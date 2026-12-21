@@ -302,7 +302,7 @@ export interface TypeShare {
   percentage: number;
   /**
    * The same share as printed — a whole percent, rounded ONCE here so the reading and the phone's
-   * legend print the same figure and the list adds up to exactly 100 (AGENTS.md → «A list that
+   * legend print the same figure and the list adds up to exactly 100 (doc/guide/convenzioni.md → «A list that
    * must add up adds up ON SCREEN»). No type is a remainder by definition, so the drift goes to the
    * largest, where one point is the smallest relative error.
    */

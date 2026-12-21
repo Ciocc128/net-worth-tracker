@@ -35,7 +35,7 @@ interface NoteTriggerProps {
 /**
  * The 44px-on-touch, 28px-on-pointer box of both markers: a row is 47px tall on a phone, so the
  * thumb target fits it. The 28px is this row's own exception, gated on the POINTER and not on the
- * width: AGENTS.md § Accessibility names `h-11 → desktop:h-8` as the idiom and `desktop:h-7` as
+ * width: doc/guide/convenzioni.md § Accessibility names `h-11 → desktop:h-8` as the idiom and `desktop:h-7` as
  * never a target.
  */
 const MARKER_CLASS =
@@ -56,7 +56,7 @@ const HOVER_ONLY_CLASS =
  * draws it always, in its «Nota» column, so touch has one place to add a note from a row.
  *
  * The amber is `--warning-foreground`, the app's semantic amber; a chart slot is not a text
- * colour (AGENTS.md → Layout and Color Tokens).
+ * colour (doc/guide/convenzioni.md → Layout and Color Tokens).
  */
 export function NoteTrigger({
   notes,

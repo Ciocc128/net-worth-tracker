@@ -10,7 +10,7 @@
  * (a month that fell while the market gained is not "the market's fault").
  *
  * Percentages go through chartService's it-IT formatter (comma decimals) like every other
- * pure module that feeds a screen — see AGENTS.md → Italian Localization.
+ * pure module that feeds a screen — see doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
@@ -130,7 +130,7 @@ const prose = (text: string): NarrativeSegment => ({ text });
 /**
  * A signed figure, or a bare one when it prints as zero: «0,00 €» and «0,00%» take no sign and no
  * colour whatever the sign of the raw value (−0,004 is a zero as printed; `isPrintedZero`, the
- * strip's rule — the printed-zero rule, AGENTS.md § Layout and Color Tokens, since 2026-10-11, at 1440 too).
+ * strip's rule — the printed-zero rule, doc/guide/convenzioni.md § Layout and Color Tokens, since 2026-10-11, at 1440 too).
  */
 function signed(value: number, unsigned: string): NarrativeSegment {
   if (isPrintedZero(unsigned)) return { text: unsigned, mono: true };

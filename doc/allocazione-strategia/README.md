@@ -250,7 +250,7 @@ Una task, **RU8**, una PR (Opus 5.5). Ordine interno consigliato, con commit int
    testata); i link di `fireAssumptionsNarrative` e `weightOptimizerNarrative` a `?tab=strategia`.
 5. P6: `lazyComponent` per Accumulo e Strategia; tetto di `/dashboard/allocation` e `/dashboard/settings` abbassati sul Mac.
 6. Guide: `doc/guide/allocazione.md`, `accumulo.md`, `ottimizzatore.md`, `impostazioni.md` (§ the FIVE places: il quinto posto
-   dei target è Strategia), CLAUDE.md (una riga), AGENTS.md § 3 se serve uno stub nuovo.
+   dei target è Strategia), CLAUDE.md (una riga), doc/guide/convenzioni.md § 3 se serve uno stub nuovo.
 
 **Prove**: `__tests__/{targetsDraft,allocationChain,allocazioneNarrative,settingsDraft,settingsRoundTrip}.test.ts`;
 `e2e/allocation{,.mobile}.spec.ts` e `e2e/settings*.spec.ts` (oggi aprono Impostazioni › Allocazione: passano a Strategia);

@@ -134,7 +134,7 @@ interface CategoryRowProps {
  * One category of the Categorie tile. Module-level because the armed state of its delete lives
  * here (`useArmedDelete`: no timer — the 3-second auto-disarm this row used to have was a WCAG
  * 2.2.1 time limit and announced nothing); the button stays a compact «Conferma» and the ROW
- * prints what the second press does (AGENTS.md → Accessibility).
+ * prints what the second press does (doc/guide/convenzioni.md → Accessibility).
  */
 function CategoryRow({ category, onEdit, onMove, onRequestDelete, onConfirmDelete, announce, spendingRolesEnabled }: CategoryRowProps) {
   const deleteRef = useRef<HTMLButtonElement | null>(null);

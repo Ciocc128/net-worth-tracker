@@ -127,7 +127,7 @@ resource** (the test — must fail), with the same identical file or record.
 ### Closing a verification
 
 Restore any configuration that was changed, remove fixtures and test attachments, delete the script,
-and **record the outcome somewhere that survives the session** (`CLAUDE.md` or equivalent).
+and **record the outcome somewhere that survives the session** (`doc/STATUS.md`, and the dossier's index when there is one).
 *A verification that was not recorded counts as not done.*
 
 ---
@@ -157,13 +157,13 @@ not merged; a lint warning is red. The e2e is not in CI yet.
 | Check | Where |
 | --- | --- |
 | `tsc`, lint, Vitest | the cloud thread, and CI on the PR |
-| E2E on the emulators with invented data (`test:e2e`, `e2e:seed*`) | the cloud thread can run it (Java ≥ 21); mind the four base specs that are red only there (CLAUDE.md → Known Issues) |
+| E2E on the emulators with invented data (`test:e2e`, `e2e:seed*`) | the cloud thread can run it (Java ≥ 21); mind the four base specs that are red only there (doc/indice.md → Known Issues) |
 | Copy of production data (`mirror:seed`/`mirror:remove`), `perf:build` + `perf:budget`, `mobile:census`/`mobile:budget` | the owner's Mac |
 | Visual and aesthetic judgement | the owner |
 
 npm is the package manager (`package-lock.json`; there is no Makefile, no pnpm/yarn lockfile).
 **Phantom `tsc` errors** clustered in `e2e/` and `lib/utils/expenseImport.ts` after a branch switch
-mean stale artifacts: run `npm install` first (AGENTS.md → *Commands*).
+mean stale artifacts: run `npm install` first (doc/guide/convenzioni.md → *Commands*).
 
 ### The isolated environment (there is one — never verify against production Firebase)
 
@@ -297,10 +297,10 @@ The app **is** locally runnable; there is no fallback to declare.
   Cloud project threads: see § 1 rule 6.
 - **A spec is retired by a session of its own** (since 2026-09-28: the fourteen PERF specs, then the nine MOB ones —
   their history in README.md § Documentation): the code is read against the
-  spec, every divergence gets a verdict, the lessons go home (AGENTS.md, the guide, a comment at the line, CLAUDE.md),
+  spec, every divergence gets a verdict, the lessons go home (doc/guide/convenzioni.md, the guide, a comment at the line, `doc/STATUS.md`),
   then the spec and every pointer to it go. **The LAST spec of a series retires its whole folder** (`doc/perf/` on
   2026-10-08, `doc/mobile/` on 2026-10-17): before the delete, each operative piece of the index goes to ONE home — a rule
-  to AGENTS.md or the guide, a measure table to a guide, a live artefact (a budget file) moved with `git mv` and never
+  to doc/guide/convenzioni.md or the guide, a measure table to a guide, a live artefact (a budget file) moved with `git mv` and never
   deleted —, every numbered decision cited in code, tests and guides is rewritten as its rule and date (a number outlives
   the document that numbered it), and the series' history goes to README.md § Documentation. A text-only defect found there is fixed in the retirement with `tsc`, lint
   and Vitest, no Playwright; a runtime one only on the owner's call, with the area suite and the full Playwright; a
@@ -308,13 +308,13 @@ The app **is** locally runnable; there is no fallback to declare.
   implementation session is recorded by the dossier's index. **`Draft Release Temp.md` never says a spec was retired**
   (owner, 2026-10-08): its § Documentation line names what the guides now say, surface by surface. **The draft carries
   user-visible changes only** (owner, 2026-10-10): a developer tool — a census, a budget, a seed, a script — gets no
-  row, not even a «dev» one; its home is the guide and CLAUDE.md «Latest».
+  row, not even a «dev» one; its home is the guide and `doc/cronologia.md`.
 - **The outcome of a verification**: `SESSION_NOTES.md` during the session (untracked — delete it
-  before the commit); it is folded into `CLAUDE.md` (the "Latest" entry) and `Draft Release Temp.md`
+  before the commit); it is folded into `doc/cronologia.md` (a new entry at the top), `doc/STATUS.md` and `Draft Release Temp.md`
   before the PR. **Before the closing prompt it ends with one block** (owner, 2026-09-27): *Cosa* (what
   was implemented), *Perché* (the decision behind it), *Nota* (gotchas and measures, each with its date),
-  *Dove va a fine sessione* (AGENTS.md if repo-wide · `doc/guide/<tema>.md` if a domain lesson ·
-  WORKFLOW.md if a session rule · CLAUDE.md if project state · a comment at the right line if it is the
+  *Dove va a fine sessione* (doc/guide/convenzioni.md if repo-wide · `doc/guide/<tema>.md` if a domain lesson ·
+  WORKFLOW.md if a session rule · `doc/STATUS.md` if project state · `doc/decisions.md` or the dossier if a decision · a comment at the right line if it is the
   why of one line) — the closing prompt reads that block, so a note that names no destination is lost. **The draft ACCUMULATES until a release is tagged**: a session PREPENDS its entries to the
   existing sections and never rewrites the file from scratch — on 2026-09-11 a session replaced 534 lines with 5
   and 308 commits of draft had to be recovered from git two days later. **The owner DELETES the file when cutting
@@ -357,6 +357,6 @@ The app **is** locally runnable; there is no fallback to declare.
   CRLF fingerprint always match the checkout that reads them. Every snapshot was deleted that day (the owner, closing the mobile-composition series), so the history
   starts on Windows; the Mac-stamped snapshots before it are in `git log`.
 - **Do not duplicate project conventions here.** Code and comment conventions live in
-  `DEVELOPMENT_GUIDELINES.md` and `COMMENTS.md`, repo-wide patterns and traps in `AGENTS.md`, the
+  `DEVELOPMENT_GUIDELINES.md` and `COMMENTS.md`, repo-wide patterns and traps in `doc/guide/convenzioni.md`, the
   per-area rules in `doc/guide/<tema>.md`, the aesthetic in `DESIGN.md`, environment and emulators
   in `SETUP.md`. This file holds only the portable standard and its local translation.

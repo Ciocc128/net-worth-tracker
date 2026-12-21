@@ -1,0 +1,115 @@
+# Registro delle decisioni
+
+> **Cosa vale come decisione** (D-EXP-06): una decisione è valida solo se è scritta in questo file o in un dossier
+> indicizzato qui sotto, con il suo ID. Una chat, un thread, la memoria di un agente o un commento Todoist non lo sono.
+> Questo file **non copia** le decisioni dei dossier: è l'indice che dice dove sta ciascuna serie. Il testo che fa fede
+> è quello del dossier (decisione, alternative scartate, motivo).
+>
+> **Come si aggiunge una decisione**: nella sezione Decisioni del dossier della feature, con il prefisso della sua serie
+> e il numero successivo. Una serie nuova aggiunge una riga alla tabella § 1 nello stesso commit. Una decisione di
+> processo che non appartiene a nessun dossier va in § 2 con un prefisso proprio. Una decisione superata resta dov'è,
+> con «superata da D-…» accanto.
+>
+> **ID semplici** (`D1`, `D5`…) esistono in quattro dossier diversi e si ripetono: si citano sempre con il dossier
+> («D5 di montecarlo»). Non esistono in repo né un registro `decisioni-sessione-2026-07-28.md` né una serie `D27`.
+
+## 1. Indice delle serie
+
+Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = scritte ma non ancora prese.
+
+| Serie | Intervallo | Dossier · sezione | Data | Stato |
+| --- | --- | --- | --- | --- |
+| D-A | 1–9 | [pac-ottimizzatore](pac-ottimizzatore/README.md) § 5.2 Default dell'agente | 2026-10-07 | prese |
+| D1–D12 (PAC) | 1–12 | [guide/accumulo](guide/accumulo.md) § Le 12 decisioni; prima in [pac-ate](pac-ate.md) § 1 | 2026-09-18 | prese, D2 e D5 superate da PO1 e PO8 ([pac-ottimizzatore](pac-ottimizzatore/README.md) § 5) |
+| D1–D8 (AI e Wiki) | 1–8 | [ai-open-models-wiki](ai-open-models-wiki.md) § 1 | 2026-09-28 | prese |
+| D1–D11 (Monte Carlo) | 1–11 | [montecarlo](montecarlo/README.md) § 3 | 2026-10-03 | prese |
+| DF | 1–9 | [montecarlo](montecarlo/README.md) § 12.8 «Dopo il FIRE» | 2026-10-05 | prese |
+| DN | 1–5 | [montecarlo](montecarlo/README.md) § 13.8 Proiezione | 2026-10-05 | prese |
+| V-D | 1–13 | [montecarlo](montecarlo/README.md) § 14.7 | 2026-10-08/10 | prese |
+| DQ | 1–5 | [montecarlo](montecarlo/README.md) § 14.7 | 2026-10-10 | DQ1–DQ4 prese, DQ5 proposta (§ 14.8) |
+| D1–D8 (FIRE ipotesi) | 1–8 | [fire-ipotesi](fire-ipotesi/README.md) § 3 | 2026-10-03 | prese |
+| D-C · D-S · D-E · D-P · D-F · D-G · D-T · D-W · D-CO · D-M · D-N · D-CG · D-FC | vedi sezione | [fire-ipotesi](fire-ipotesi/README.md) §§ 9.7, 10.7, 10.7/14.7, 11.7, 12.8, 13.8, 15.7, 16.1/20.1, 17.7, 18, 19.2, 21.7, 23.8 | 2026-10-04 → 2026-11-15 | prese |
+| D-AL | 1–8 | [allineamento](allineamento/README.md) § 8 | 2026-10-16 | prese |
+| D-UP | 1–5 | [allineamento-upstream](allineamento-upstream/README.md) § 6 | 2026-10-17 | prese |
+| D-R11- | 1–5 | [allineamento-upstream/undicesimo](allineamento-upstream/undicesimo.md) § 5 | 2026-10-18 | prese |
+| D-CU | 1–12 · 13–20 | [contributi-upstream](contributi-upstream/README.md) § 7 · [composizione-mobile](contributi-upstream/composizione-mobile.md) § 10 | 2026-10-18 | prese |
+| D-AN | 1–15 | [animazioni](animazioni/README.md) § 8 | 2026-10-23 | prese |
+| D-AM | 1–11 | [andamento-spese](andamento-spese/README.md) § 8 | 2026-10-25 | prese |
+| D-AS | 1–31 | [unslop](unslop/README.md) § Decisions | 2026-11-02/04 | prese |
+| D-CS (calendario) | 1–8 | [calendario-spese](calendario-spese/README.md) § 8 | 2026-11-03 | prese |
+| D-FA | 1–13 | [fascia](fascia/README.md) § Decisioni | 2026-11-06 | prese |
+| D-PV | 1–5 | [previdenza-competenza](previdenza-competenza/README.md) § Decisioni | 2026-11-06 | prese |
+| D-SI | 1–9 · 10–20 | [sicurezza](sicurezza/README.md) § 7 · [S2-utenti-ammessi](sicurezza/S2-utenti-ammessi.md) § 7 | 2026-11-15/16 | prese |
+| D-RG | 1–3 | [sicurezza/S3-regole](sicurezza/S3-regole.md) § 4 | 2026-11-17 | prese |
+| D-RM | 1–7 | [rendimenti-misura](rendimenti-misura/README.md) § 8 | 2026-11-15 | prese |
+| D-DV | 1–8 | [dividendi-quantita](dividendi-quantita/README.md) § 8 | 2026-11-15 | prese |
+| D-SN | 1–12 | [snapshot-integri](snapshot-integri/README.md) § 8 (D-SN12 attuata in [cron-serale](cron-serale/README.md)) | 2026-11-15 | prese |
+| D-RU | 1–14 · 15–24 · 25–35 | [riordino-ui](riordino-ui/README.md) § 8 · [ondata-2](riordino-ui/ondata-2.md) § 8 · [ondata-3](riordino-ui/ondata-3.md) § 8 | 2026-11-12 → 11-25 | prese |
+| D-FD | 1–22 | [fascia-desktop](fascia-desktop/README.md) § Decisioni | 2026-11-20 | prese |
+| D-CA | 1–12 | [cancellazione-strumenti](cancellazione-strumenti/README.md) § 8 | 2026-11-21 | prese |
+| D-BK | 0–8 | [backup](backup/README.md) § 11 | 2026-11-22 | prese |
+| D-TM | 1–21 | [totali-mensili](totali-mensili/README.md) § 9 | 2026-11-23 | prese |
+| D-ST | 1–9 | [allocazione-strategia](allocazione-strategia/README.md) § 8 | 2026-11-23 | prese |
+| D-UM | 1–14 | [ui-movimento](ui-movimento/README.md) § 8 | 2026-11 | **da confermare** (titolo della sezione) |
+| D-CS (cron) | 1–9 | [cron-serale](cron-serale/README.md) § 8 | 2026-11-24 | prese |
+| D-SW | 1–6 | [simulazioni-worker](simulazioni-worker/README.md) § 7 | 2026-11-24 | prese |
+| D-ES | 1–19 | [essenziale](essenziale/README.md) § 8 | 2026-11-24/26 | prese, D-ES9 superata ([ondata-3](riordino-ui/ondata-3.md) § 12) |
+| D-CD | 1–8 | [calendario-campi-data](calendario-campi-data/README.md) § 8 | 2026-12-07 | prese |
+| D1–D5 (Buste paga AFU) | 1–5 | [buste-paga](buste-paga/README.md) § 1.3 | 2026-12-08 | prese |
+| D-BP | 0–79 | [buste-paga](buste-paga/README.md) §§ 3, 16.6, 19.2, 20.5, 21.7 | 2026-12-08 → 12-18 | prese |
+| D-BU | 1–18 | [buste-paga](buste-paga/README.md) § 17.6 | 2026-12-10 | prese |
+| D-PA | 1–10 | [buste-paga](buste-paga/README.md) § 18.5 | 2026-12-10 | prese |
+| D-RA · D-SE · D-AR | 1–8 · 1 · 1–9 | [allocazione-revisione](allocazione-revisione/README.md) § 8 | 2026-12-08/09 | prese, D-RA8 aperta (§ 9) |
+| D-NI | 1–7 | [nuova-istanza](nuova-istanza/README.md) § 9 | 2026-12-13 | prese |
+| D-SM1 | 1 | [guide/convenzioni](guide/convenzioni.md) § Italian Localization | 2026-12-13 | presa |
+| D-CF | 1–40 | [cashflow-revisione](cashflow-revisione/README.md) § 8 | 2026-12-15/16 | prese |
+| D-PR | 1–17 | [promemoria-ricorrenze](promemoria-ricorrenze/README.md) § 8 | 2026-12-15 | prese |
+| D-RB | 1–14 | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 6 | 2026-12-19/20 | prese |
+| D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
+| D-PB | 1–16 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20 | prese |
+| D-EXP | 1–11 | questo file, § 2 | 2026-12-21 | prese |
+
+**Collisioni note.** `D-CS` è due serie (calendario delle spese e cron serale): si cita con il dossier. `D-T` di
+fire-ipotesi § 15.7 (2026-10-05) e `D-T2`/`D-T3` citate in WORKFLOW.md (review della salute dei test del
+2026-11-12/16) sono serie diverse; la seconda non ha un dossier in repo, la regola vive in WORKFLOW.md § 1 regola 9 e
+§ 3 «Where each check runs». `[da-confermare]` se il proprietario vuole rinominarla (per esempio `D-TS`).
+
+## 2. Decisioni di processo — esperimento Claude Code + Codex
+
+Prese dal proprietario il 21/12/2026 (handoff dell'esperimento, sessione di pianificazione dello stesso giorno).
+
+| ID | Data | Decisione | Motivo | Stato |
+| --- | --- | --- | --- | --- |
+| D-EXP-01 | 21/12/2026 | Esperimento di circa un mese con Claude Code e Codex CLI, reversibile per costruzione. Synara e altri harness sopra questi due sono fuori scope e rimandati. | Provare due harness senza perdere niente se non convince. | confermata |
+| D-EXP-02 | 21/12/2026 | La fonte di verità sta fuori dai provider: la repo (`AGENTS.md` e `doc/`) e Todoist (progetto Net-Worth-Tracker). La memoria del progetto claude.ai e le sessioni Codex non valgono come fonte. | Due agenti devono leggere la stessa verità. | confermata |
+| D-EXP-03 | 21/12/2026 | Il contenuto condiviso sta in `AGENTS.md`; `CLAUDE.md` contiene solo `@AGENTS.md` e le istruzioni specifiche di Claude; in `AGENTS.md` niente istruzioni specifiche di Codex. | Un solo testo per ogni agente, senza copie che divergono. | confermata |
+| D-EXP-04 | 21/12/2026 | I ruoli non dipendono dal provider: coordinatore, worker, revisore (definiti in `doc/roles/`). Base: Claude coordina, Codex lavora o revisiona; si può invertire per epic, mai a metà di un task. | Confrontare i provider nello stesso ruolo. | confermata |
+| D-EXP-05 | 21/12/2026 | Un solo coordinatore per epic, indicato su Todoist con `exp-coord:claude` o `exp-coord:codex`; chi esegue un task con `exp-agent:claude` o `exp-agent:codex`. | Sapere sempre chi decide e chi esegue. | confermata |
+| D-EXP-06 | 21/12/2026 | Una decisione è valida solo se è scritta in `doc/decisions.md` o in un dossier indicizzato da `doc/decisions.md`. Vale per ogni provider, anche per il progetto claude.ai. A fine sessione il coordinatore aggiorna `doc/STATUS.md`. | Le decisioni non restano nella memoria di un solo agente. | confermata |
+| D-EXP-07 | 21/12/2026 | Nessun agente fa push su `main`, perché `main` va in produzione su Vercel. Si lavora con branch o worktree e PR. | Proteggere la produzione. | confermata |
+| D-EXP-08 | 21/12/2026 | Resta comunque: `AGENTS.md`, `doc/decisions.md`, `doc/specs/`, `doc/STATUS.md`, il template di handoff. Solo per l'esperimento: configurazione Codex, `doc/roles/`, label `exp-*`, `doc/experiment-log.md`, in un unico commit `chore(exp): setup esperimento codex` annullabile con `git revert`. | Uscire dall'esperimento con un revert. | confermata |
+| D-EXP-09 | 21/12/2026 | `doc/experiment-log.md` raccoglie note libere quando succede qualcosa di significativo; nessuna metrica obbligatoria. | Poco attrito, abbastanza per la revisione. | confermata |
+| D-EXP-10 | 21/12/2026 | Nessuna fase pianificata: Codex si usa nel lavoro normale, nel ruolo che ha senso caso per caso. Unico punto fisso: la revisione a circa un mese, il 17/01/2027. | Provare l'uso reale, non uno scenario costruito. | confermata |
+| D-EXP-11 | 21/12/2026 | Regola di rientro: quando il progetto claude.ai riprende il coordinamento dopo un epic gestito da Codex, rilegge per prima cosa `doc/STATUS.md` e `doc/decisions.md`; se la sua memoria non coincide, valgono i file. | La memoria di un agente può essere vecchia. | confermata |
+
+Adattamenti approvati il 21/12/2026 nel thread «Portare memoria e decisioni nella repo (Step A)»: la cartella è
+`doc/`, non `docs/`; l'`AGENTS.md` lungo è diventato `doc/guide/convenzioni.md`; questo file è un indice e non copia i
+dossier; `doc/specs/` è un indice e non sposta AFU e ATE.
+
+## 3. Punti aperti
+
+Solo i punti che toccano più aree o che non hanno un dossier; quelli di una feature stanno nella sezione Punti aperti
+del suo dossier.
+
+| Punto | Dove | Fonte |
+| --- | --- | --- |
+| Attribuzione del TFR, variante A o B | non trovato né in repo né nella memoria del progetto; citato nell'handoff dell'esperimento | [da-confermare] |
+| Back-fill del ledger storico | non trovato né in repo né nella memoria del progetto; citato nell'handoff dell'esperimento (vicino: [ledger-reconciliation-issue](ledger-reconciliation-issue.md)) | [da-confermare] |
+| Fonti fiscali primarie non lette (zainetto dalla più vecchia, commissioni ETF, ETC e leva, BTP 1:1) | [revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 7, P-F1–P-F6 | [codice] |
+| Rilettura delle norme a gennaio 2027 (legge di bilancio, testo unico, addizionali) | revisione-trimestrale P-F5; [buste-paga](buste-paga/README.md) § 15 PA1, PA2 | [codice] |
+| Esposizione (D-RA8): aperta, serve un thread di ricerca | [allocazione-revisione](allocazione-revisione/README.md) § 9 | [codice] |
+| Minimo di vendita e leva; cascata sui pesi del modello | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 7, P2, P3 | [codice] |
+| Cashflow: opacità oltre il tetto, colori nei temi, trio a 390, tetto ad agosto | [cashflow-revisione](cashflow-revisione/README.md) § 9, P2–P4, P7 | [codice] |
+| Promemoria: letture a freddo di Cashflow con la finestra futura | [promemoria-ricorrenze](promemoria-ricorrenze/README.md) § 9, P3 | [codice] |
+| Sell to Cover: ricalcolo di dicembre sconosciuto («non stimato» nella stima 2027) | [buste-paga](buste-paga/README.md) § 21 | [memoria-hub] |
+| Serie `D-T` dei test senza dossier (vedi § 1, collisioni) | WORKFLOW.md | [da-confermare] |

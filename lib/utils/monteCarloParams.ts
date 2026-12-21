@@ -3,7 +3,7 @@
  * (doc/montecarlo/README.md § 1.5 rules RK and RG, § 5.2).
  *
  * Two call sites must stay identical, because the divergent copy is the one the user sees
- * (AGENTS.md → Quick-Fix Reference): the Monte Carlo tab seeds its form from this and the FIRE
+ * (doc/guide/convenzioni.md → Quick-Fix Reference): the Monte Carlo tab seeds its form from this and the FIRE
  * Ventaglio derives its exposure from it. Both go through `computeSimulatedCapital` and
  * `deriveMonteCarloWeights`.
  *
@@ -31,7 +31,7 @@ import { suggestIsLiquid } from './assetLiquidity';
  *
  * It lives here rather than in `MonteCarloTab` because a second surface states it in words:
  * the public landing tells a visitor what the FIRE section computes, and a copy of the
- * number there would drift from the one the tab actually seeds (AGENTS.md → Quick-Fix
+ * number there would drift from the one the tab actually seeds (doc/guide/convenzioni.md → Quick-Fix
  * Reference: the divergent copy is the one the user sees).
  */
 export const DEFAULT_MONTE_CARLO_SIMULATIONS = 10000;

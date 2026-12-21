@@ -101,7 +101,7 @@ export function BandToggle({ band, onChange, ruleBand, layoutId = 'rebalance-ban
       {selected === 'custom' && (
         // A naked number box with «pp» beside it told the eye nothing; the `aria-label` covered
         // only a screen reader. The visible label says what the figure is, and 32px is the
-        // desktop dense floor — `desktop:h-7` is 28px and is never a target (AGENTS.md).
+        // desktop dense floor — `desktop:h-7` is 28px and is never a target (doc/guide/convenzioni.md).
         <div className="flex items-center gap-1.5">
           <label htmlFor={customFieldId} className="text-[11px] text-muted-foreground">
             ±

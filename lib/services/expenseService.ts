@@ -117,7 +117,7 @@ export interface ExpenseDateBounds {
 export async function getExpenseDateBounds(userId: string): Promise<ExpenseDateBounds | null> {
   try {
     const expensesRef = collection(db, EXPENSES_COLLECTION);
-    // The `userId` filter is what the rules need on a list, at any size (AGENTS.md § Firestore Queries and the Rules).
+    // The `userId` filter is what the rules need on a list, at any size (doc/guide/convenzioni.md § Firestore Queries and the Rules).
     const readEdge = (direction: 'asc' | 'desc') =>
       getDocs(query(expensesRef, where('userId', '==', userId), orderBy('date', direction), limit(1)));
     const [oldest, newest] = await Promise.all([readEdge('asc'), readEdge('desc')]);

@@ -152,7 +152,7 @@ interface ExpenseTableRowProps {
 
 /**
  * A module-level row, because the armed state of its delete lives here: the button stays a
- * compact «Conferma» and the ROW prints what the second press does to the account (AGENTS.md →
+ * compact «Conferma» and the ROW prints what the second press does to the account (doc/guide/convenzioni.md →
  * Accessibility, the Versamenti precedent). A row of a series does not arm — its first click
  * opens the question the series adds — and says so in its name.
  */

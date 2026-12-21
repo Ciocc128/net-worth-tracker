@@ -4,7 +4,7 @@ import { describeFilteredMovements } from '@/lib/utils/cashflowNarrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 import type { Expense } from '@/types/expenses';
 
-// Today is 10 December 2026 at noon (every date fixture sits at noon, AGENTS.md § Commands).
+// Today is 10 December 2026 at noon (every date fixture sits at noon, doc/guide/convenzioni.md § Commands).
 const NOW = new Date(2026, 11, 10, 12);
 // The euro sign follows a no-break space (formatters.ts): the tests compare with a plain one.
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');

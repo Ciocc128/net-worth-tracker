@@ -7,7 +7,7 @@
  *
  * Both routines hold the tab's chunk, measure the first cell of the placeholder grid, then put the
  * tab itself in its loading state and measure the same cell again. A helper, not a spec: the
- * FILENAME chooses the account (AGENTS.md § 5), so each spec that runs one sits on the right
+ * FILENAME chooses the account (doc/guide/convenzioni.md § 5), so each spec that runs one sits on the right
  * fixture — Dividendi on the base account at 390 (`bundle.lazy.mobile.spec.ts`; at 1440 the
  * phone's axis row is not drawn — since 2026-10-12 the period pill and the «+» sit in the
  * verdict's `axis` slot, and the fallback draws them in `VerdictSkeleton.axis`), Divisione on the

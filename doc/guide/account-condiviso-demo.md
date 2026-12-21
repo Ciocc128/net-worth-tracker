@@ -1,6 +1,6 @@
 # Account condiviso e Demo Mode
 
-> **When to open this guide** — whoever touches `contexts/ActiveAccountContext.tsx`, `lib/services/accountAccessService.ts`, `app/api/account/members/route.ts`, `lib/server/apiAuth.ts` (`assertCanAccessAccount`), `firestore.rules`, `components/settings/AccountSharingSection.tsx`, `lib/hooks/useDemoMode.ts`, `app/page.tsx` or `app/dashboard/layout.tsx` (the demo banner). The prerequisites of a shared account (whitelist, guest registers first, rules deployed) are in `SETUP.md` → *Step 5b*. In `AGENTS.md` the stub with the essentials stays; here is the full rule. Files: § *Files* below.
+> **When to open this guide** — whoever touches `contexts/ActiveAccountContext.tsx`, `lib/services/accountAccessService.ts`, `app/api/account/members/route.ts`, `lib/server/apiAuth.ts` (`assertCanAccessAccount`), `firestore.rules`, `components/settings/AccountSharingSection.tsx`, `lib/hooks/useDemoMode.ts`, `app/page.tsx` or `app/dashboard/layout.tsx` (the demo banner). The prerequisites of a shared account (whitelist, guest registers first, rules deployed) are in `SETUP.md` → *Step 5b*. In `doc/guide/convenzioni.md` the stub with the essentials stays; here is the full rule. Files: § *Files* below.
 
 ## Files
 
@@ -16,7 +16,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **«Is this uid the demo?» is ONE pure rule, `isDemoUid(uid, demoUid?)`** (`lib/utils/demoAccount.ts`, 2026-09-29):
   `useDemoMode` asks it about the viewer, `AuthContext` about the profile it would backfill, and the query persister
   about the OWNER segment of every key it is about to write — the demo account's data is shared by every visitor and
-  must never land in a visitor's IndexedDB (`isPersistableQuery`, AGENTS.md § Caching). Nothing is persisted for it,
+  must never land in a visitor's IndexedDB (`isPersistableQuery`, doc/guide/convenzioni.md § Caching). Nothing is persisted for it,
   so the demo never shows «Aggiornato alle…» either. The env value is a parameter, so a test sets it; a fourth
   hand-written `=== process.env.NEXT_PUBLIC_DEMO_USER_ID` is the copy that will drift (the cron route still has six,
   server-side, out of this rule's reach on purpose: a server file must not import a client helper for it).

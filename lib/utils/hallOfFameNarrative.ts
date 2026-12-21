@@ -13,7 +13,7 @@
  * without a sign colour, because the sign tokens mean gain and loss and nothing else.
  *
  * Percentages go through chartService's it-IT formatter (comma decimals), currency through
- * `cachedFormatCurrencyEUR` (no-break space before €) — AGENTS.md → Italian Localization.
+ * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
 import { cachedFormatCurrencyEUR, formatDate } from '@/lib/utils/formatters';

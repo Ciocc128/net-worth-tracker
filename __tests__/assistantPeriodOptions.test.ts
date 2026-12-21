@@ -4,7 +4,7 @@
  * Time-dependent helpers are pinned with fake timers on explicit instants —
  * including a January boundary, where "previous completed month" must roll into
  * the previous year. Dates are built the way the app builds them (local time),
- * per the TZ guidance in AGENTS.md → Testing and Workflow.
+ * per the TZ guidance in doc/guide/convenzioni.md → Testing and Workflow.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
