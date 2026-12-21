@@ -5,12 +5,13 @@
 Il revisore legge una PR di un worker e dice dove si discosta da quanto deciso. **Non riscrive la PR** e non fa
 commit sul suo branch: segnala, e la correzione la fa il worker.
 
-**Chi rivede** (D-EXP-13): sempre l'altro agente rispetto al worker. Se lavora Codex rivede Claude, in una sessione
-diversa da quella che ha scritto la spec; se lavora Claude rivede Codex.
+Su incarico del proprietario, l’altro provider apre una sessione nuova, separata anche da quella della spec
+in entrambe le direzioni (D-EXP-13). Identifica la base e lo SHA della PR.
 
 ## Cosa confronta
 
-1. La PR con la **spec** del task (il percorso è nella card Todoist e nella descrizione della PR): perimetro, regole di
+1. La PR con il perimetro concordato per i documenti o con la **spec** del task
+   (il percorso è nella card Todoist e nella descrizione della PR): perimetro, regole di
    calcolo, criteri di accettazione e i loro valori di riferimento.
 2. La PR con [`doc/decisions.md`](../decisions.md) e con le decisioni del dossier che la spec cita.
 3. La PR con le regole di repo: `AGENTS.md` § 5, la guida dell'area in `doc/guide/`, `DESIGN.md` per l'interfaccia.
@@ -26,9 +27,8 @@ Tre gruppi separati, in quest'ordine, ognuno con file e riga:
   non gestiti).
 - **Nit**: stile, nomi, commenti, piccole semplificazioni. Non bloccano.
 
-**Dove si scrive** (D-EXP-13): il resoconto va come **commento nella PR**, accanto al codice rivisto, con in fondo il
-blocco di [`doc/handoff-template.md`](../handoff-template.md) con ruolo `revisore`. Sulla card Todoist va solo una
-riga con l'esito e il link al commento. Ogni correzione nata dalla review
-porta il suo test di regressione (WORKFLOW.md § 1 regola 9): il revisore lo ricorda, il worker lo scrive.
-
-Una review che trova un problema vero è materiale per [`doc/experiment-log.md`](../experiment-log.md).
+Concludi con SHA, esito, eventuali blocchi e prossimo responsabile anche quando non trovi problemi.
+Distingui i controlli Mac ancora da fare dai difetti accertati. Segui il [template](../handoff-template.md)
+per pubblicare il commento nella PR e solo esito e link su Todoist (D-EXP-13).
+Dopo le correzioni riesamina la stessa PR al nuovo SHA, verificando i rilievi e i test di regressione
+([WORKFLOW § 1](../../WORKFLOW.md)). Segnala al coordinatore gli eventi utili per il diario.

@@ -68,7 +68,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–16 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20 | prese |
 | D-WF | 1–4 | questo file, § 2.1 | 2026-12-21 | prese |
-| D-EXP | 1–14 | questo file, § 2 | 2026-12-21 | prese |
+| D-EXP | 1–17 | questo file, § 2 | 2026-12-21 | prese |
 
 **Collisioni note.** `D-CS` è due serie (calendario delle spese e cron serale): si cita con il dossier. `D-T` di
 fire-ipotesi § 15.7 (2026-10-05) e `D-T2`/`D-T3` citate in WORKFLOW.md (review della salute dei test del
@@ -88,11 +88,11 @@ Prese dal proprietario il 21/12/2026 (handoff dell'esperimento, sessione di pian
 | D-EXP-05 | 21/12/2026 | Un solo coordinatore per epic, indicato su Todoist con `exp-coord:claude` o `exp-coord:codex`; chi esegue un task con `exp-agent:claude` o `exp-agent:codex`. | Sapere sempre chi decide e chi esegue. | confermata |
 | D-EXP-06 | 21/12/2026 | Una decisione è valida solo se è scritta in `doc/decisions.md` o in un dossier indicizzato da `doc/decisions.md`. Vale per ogni provider, anche per il progetto claude.ai. A fine sessione il coordinatore aggiorna `doc/STATUS.md`. | Le decisioni non restano nella memoria di un solo agente. | frequenza di aggiornamento superata da D-WF-03 |
 | D-EXP-07 | 21/12/2026 | Nessun agente fa push su `main`, perché `main` va in produzione su Vercel. Si lavora con branch o worktree e PR. | Proteggere la produzione. | confermata |
-| D-EXP-08 | 21/12/2026 | Resta comunque: `AGENTS.md`, `doc/decisions.md`, `doc/specs/`, `doc/STATUS.md`, il template di handoff. Solo per l'esperimento: configurazione Codex, `doc/roles/`, label `exp-*`, `doc/experiment-log.md`, in un unico commit `chore(exp): setup esperimento codex` annullabile con `git revert`. | Uscire dall'esperimento con un revert. | confermata |
+| D-EXP-08 | 21/12/2026 | Resta comunque: `AGENTS.md`, `doc/decisions.md`, `doc/specs/`, `doc/STATUS.md`, il template di handoff. Solo per l'esperimento: configurazione Codex, `doc/roles/`, label `exp-*`, `doc/experiment-log.md`, in un unico commit `chore(exp): setup esperimento codex` annullabile con `git revert`. | Uscire dall'esperimento con un revert. | procedura di uscita superata da D-EXP-16 |
 | D-EXP-09 | 21/12/2026 | `doc/experiment-log.md` raccoglie note libere quando succede qualcosa di significativo; nessuna metrica obbligatoria. | Poco attrito, abbastanza per la revisione. | confermata |
 | D-EXP-10 | 21/12/2026 | Nessuna fase pianificata: Codex si usa nel lavoro normale, nel ruolo che ha senso caso per caso. Unico punto fisso: la revisione a circa un mese, il 17/01/2027. | Provare l'uso reale, non uno scenario costruito. | confermata |
 | D-EXP-11 | 21/12/2026 | Regola di rientro: quando il progetto claude.ai riprende il coordinamento dopo un epic gestito da Codex, rilegge per prima cosa `doc/STATUS.md` e `doc/decisions.md`; se la sua memoria non coincide, valgono i file. | La memoria di un agente può essere vecchia. | confermata |
-| D-EXP-12 | 21/12/2026 | La deroga sui commit di WORKFLOW.md § 1 regola 6 vale anche per Codex CLI quando lavora a un task dell'esperimento, anche in locale: commit intermedi e push sul proprio branch senza OK per ogni commit; restano il divieto di push su `main` e di force-push e la PR in bozza solo con l'OK del proprietario (regola 6 (d)). Se ne va con il revert dell'esperimento. | Il lavoro di Codex non si perde e non serve un OK per ogni commit. | confermata |
+| D-EXP-12 | 21/12/2026 | La deroga sui commit di WORKFLOW.md § 1 regola 6 vale anche per Codex CLI quando lavora a un task dell'esperimento, anche in locale: commit intermedi e push sul proprio branch senza OK per ogni commit; restano il divieto di push su `main` e di force-push e la PR in bozza solo con l'OK del proprietario (regola 6 (d)). Se ne va con il revert dell'esperimento. | Il lavoro di Codex non si perde e non serve un OK per ogni commit. | superata da D-EXP-15 |
 | D-EXP-13 | 21/12/2026 | La review di una PR la fa l'altro agente rispetto al worker: se lavora Codex rivede Claude, in una sessione diversa da quella che ha scritto la spec, e viceversa. Si scrive come commento nella PR; sulla card Todoist va solo una riga con l'esito e il link (`doc/roles/reviewer.md`). Se ne va con il revert dell'esperimento. | La review incrociata è ciò che l'esperimento deve provare, e accanto al codice si legge meglio. | confermata |
 | D-EXP-14 | 21/12/2026 | `doc/STATUS.md` lo aggiorna solo il coordinatore, a fine sessione e leggendo gli handoff; un worker (o un revisore) quando si ferma lascia solo l'handoff (`AGENTS.md` § 6). Vale anche fuori dall'esperimento. | Un solo autore evita conflitti su STATUS.md tra lavori paralleli. | frequenza di aggiornamento superata da D-WF-03 |
 
@@ -108,6 +108,29 @@ dossier; `doc/specs/` è un indice e non sposta AFU e ATE.
 | D-WF-02 | Handoff su Todoist per epic (coordinatore) e task (worker). Review nella PR, solo esito e link sulla card. Se manca accesso in scrittura, testo in chat da pubblicare. Nessuna copia sistematica nella spec. | Evitare copie discordanti. |
 | D-WF-03 | Solo il coordinatore aggiorna STATUS, su cambiamenti significativi di epic, priorità, blocchi, collaudi o responsabilità. Uno alla volta, rileggendo l’ultima versione e integrando gli handoff. Sostituisce la cadenza di D-EXP-06 e D-EXP-14. | Evitare conflitti e dati volatili. |
 | D-WF-04 | La bozza può precedere i controlli Mac dichiarati in sospeso. Prima di renderla pronta completarli o ottenere deroga esplicita. Al merge CI verde e nessuna nuova regressione bloccante. | Consentire la review in attesa del Mac. |
+
+### 2.2 Esperimento · workflow v1 · 21/12/2026
+
+| ID | Decisione | Motivo |
+| --- | --- | --- |
+| D-EXP-15 | Codex desktop e CLI condividono la stessa assegnazione. Un OK esplicito può coprire i commit locali dell’intero task. Ogni push sul branch richiede un OK separato. Sostituisce D-EXP-12. | Distinguere salvataggi locali e pubblicazione. |
+| D-EXP-16 | Solo per workflow v1, una PR con due commit distinti (permanente, poi sperimentale), in deroga al commit unico per sessione. Merge senza squash, conservando i due commit. Verificare l’uscita prima del merge. | Conservare le regole permanenti anche dopo la rimozione dell’esperimento. |
+| D-EXP-17 | Il 17/01/2027 confrontare il punto di partenza con diario libero, PR, Todoist ed esperienza del proprietario. Restano valide D-EXP-09 e D-EXP-10. | Valutare se i benefici giustificano costo e coordinamento. |
+
+#### Prova di uscita (D-EXP-16)
+
+1. Annotare nella PR gli SHA dei due commit. Su una copia isolata della versione da verificare, salvare il diario
+   corrente fuori dal repository e verificarne la copia. Proteggere anche eventuali personalizzazioni locali.
+2. Simulare la rimozione del solo commit sperimentale e poi di `60feaae7` (#340). Conservare prima una copia
+   del registro per ripristinare lo storico. Sulla base di workflow v1 la patch inversa della #340 richiede
+   intervento manuale su WORKFLOW e sul registro.
+   Se il diario o i ruoli sono cambiati, esaminare le differenze prima della rimozione. In caso di conflitto
+   su WORKFLOW eliminare solo la deroga Codex. Conservare il resto della regola 6.
+3. Nel registro preservare D-EXP-14 (#339), D-WF e le decisioni successive. Conservare anche le righe D-EXP-15…17,
+   segnare le regole cessate e allineare l’indice. Aggiornare lo stato dell’esperimento in STATUS. Verificare che restino le regole comuni, STATUS,
+   spec e template. Controllare link, rimandi e diff, documentando nella PR i passaggi manuali.
+4. La prova non cambia i servizi esterni. Per l’uscita effettiva ripetere la verifica sulla base aggiornata,
+   seguire la checklist esistente su Todoist e sottoporre la rimozione a una PR autorizzata.
 
 ## 3. Punti aperti
 

@@ -37,10 +37,10 @@
 6. **Exceptions to rules 1 and 3.** All PR approvals and branch restrictions still apply.
    (a) In project threads on claude.ai, intermediate commits and pushes to the task branch need no individual
    approval so work survives sandbox restarts. Local Claude Code sessions follow the defaults.
-   (d) **Codex CLI during the Claude + Codex experiment** (2026-12-21, D-EXP-12): a Codex session working on a task
-   (roles in `doc/roles/`) gets the same relaxation as (a), locally too: intermediate commits and pushes to its own
-   branch need no per-commit approval. Everything else in (a) and (b) holds: never `main`, never force-push, the PR
-   is a draft opened only with the owner's OK. This point goes away with the experiment's revert.
+   (b) **Codex desktop and CLI during the experiment** (D-EXP-15). The owner may explicitly approve local
+   commits for the whole task, including intermediate commits. Otherwise request approval per commit.
+   Each push to the task branch requires a separate explicit OK. Neither permission authorizes a PR.
+
 7. **Figures in tests are invented and round, never the mirror's** (2026-10-12). A Vitest fixture,
    an E2E decoy or a seed carries amounts like 2500, 1120, 50: the owner's real figures never
    enter the repo, not even as an expected value. The mirror is for the guided tour only
