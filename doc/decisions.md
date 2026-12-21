@@ -67,7 +67,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RB | 1–14 | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 6 | 2026-12-19/20 | prese |
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–16 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20 | prese |
-| D-EXP | 1–11 | questo file, § 2 | 2026-12-21 | prese |
+| D-EXP | 1–11, 14 | questo file, § 2 | 2026-12-21 | prese |
 
 **Collisioni note.** `D-CS` è due serie (calendario delle spese e cron serale): si cita con il dossier. `D-T` di
 fire-ipotesi § 15.7 (2026-10-05) e `D-T2`/`D-T3` citate in WORKFLOW.md (review della salute dei test del
@@ -91,6 +91,7 @@ Prese dal proprietario il 21/12/2026 (handoff dell'esperimento, sessione di pian
 | D-EXP-09 | 21/12/2026 | `doc/experiment-log.md` raccoglie note libere quando succede qualcosa di significativo; nessuna metrica obbligatoria. | Poco attrito, abbastanza per la revisione. | confermata |
 | D-EXP-10 | 21/12/2026 | Nessuna fase pianificata: Codex si usa nel lavoro normale, nel ruolo che ha senso caso per caso. Unico punto fisso: la revisione a circa un mese, il 17/01/2027. | Provare l'uso reale, non uno scenario costruito. | confermata |
 | D-EXP-11 | 21/12/2026 | Regola di rientro: quando il progetto claude.ai riprende il coordinamento dopo un epic gestito da Codex, rilegge per prima cosa `doc/STATUS.md` e `doc/decisions.md`; se la sua memoria non coincide, valgono i file. | La memoria di un agente può essere vecchia. | confermata |
+| D-EXP-14 | 21/12/2026 | `doc/STATUS.md` lo aggiorna solo il coordinatore, a fine sessione e leggendo gli handoff; un worker (o un revisore) quando si ferma lascia solo l'handoff (`AGENTS.md` § 6). Vale anche fuori dall'esperimento. | Un solo autore evita conflitti su STATUS.md tra lavori paralleli. | confermata |
 
 Adattamenti approvati il 21/12/2026 nel thread «Portare memoria e decisioni nella repo (Step A)»: la cartella è
 `doc/`, non `docs/`; l'`AGENTS.md` lungo è diventato `doc/guide/convenzioni.md`; questo file è un indice e non copia i

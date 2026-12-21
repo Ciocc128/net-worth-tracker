@@ -110,8 +110,9 @@ The full set, with dates and where each rule is pinned, is `doc/guide/convenzion
    `doc/specs/README.md`. Decisions get an ID in the dossier's series (see `doc/decisions.md`).
 2. An **impl** takes ONE task of a spec, on its own branch, with tests, and opens a draft PR. An ambiguous spec is a
    question for the owner, not a decision to take alone.
-3. When it stops, the agent leaves a handoff (`doc/handoff-template.md`) and updates `doc/STATUS.md`; a shipped
-   change adds its entry at the top of `doc/cronologia.md` and its line in the area guide.
+3. When it stops, the agent leaves a handoff (`doc/handoff-template.md`); only the coordinator updates `doc/STATUS.md`,
+   from the handoffs (D-EXP-14). A shipped change adds its entry at the top of `doc/cronologia.md` and its line in the
+   area guide.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
