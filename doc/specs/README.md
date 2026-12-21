@@ -1,0 +1,59 @@
+# Indice delle spec
+
+> Dove sta la spec di ogni lavoro. Le AFU e le ATE **restano nei dossier** `doc/<feature>/README.md`, dove ogni sezione
+> è citata dal codice, dalle guide e dalle PR: questo file le indicizza senza spostarle. **Una spec nuova** può nascere
+> qui come file proprio (`doc/specs/<slug>.md`, slug legato alla card Todoist) quando non appartiene a un dossier
+> esistente; una feature grande resta un dossier (formato AFU: Obiettivo · Perimetro · Casi d'uso · Regole di calcolo ·
+> Decisioni · Punti aperti · Criteri di accettazione).
+>
+> **Stato**: *in corso* = task ancora da implementare; *implementata* = tutte le task su `main` (può restare un giro
+> Mac, vedi `doc/STATUS.md`); *chiusa* = nessun lavoro residuo. Le decisioni di ogni spec sono indicizzate in
+> `doc/decisions.md`. La card Todoist di una spec porta nella descrizione il percorso della riga qui sotto.
+
+## Spec in corso o con lavoro residuo
+
+| Spec | AFU | ATE · task | Stato |
+| --- | --- | --- | --- |
+| Pianificazione guidata dei budget | [pianificazione-budget](../pianificazione-budget/README.md) §§ 1–6, 10 | § 7: PB1 calcoli (Sonnet) → PB2 finestra (Opus), entro il 31/12/2026 | in corso, nessuna task su `main` |
+| Ribilanciamento 2027 — target, modello, regola (RB-A+B) | [ribilanciamento-2027](../ribilanciamento-2027/README.md) §§ 1–8 | § 9: RB1, RB2 | implementata; seguiti in § 10 |
+| Ribilanciamento 2027 — revisione trimestrale (RB-C) | [revisione-trimestrale](../ribilanciamento-2027/revisione-trimestrale.md) §§ 1–8 | § 9: RC1 fisco, RC2 motore, RC3 schermate | implementata; RB-I (zainetto per broker) da specificare |
+| Ribilanciamento 2027 — aree D–H dell'handoff | non ancora scritte | sotto-card dell'epic su Todoist (RB-D+E, RB-F, RB-G, RB-H) | da specificare |
+| Buste paga | [buste-paga](../buste-paga/README.md) §§ 1, 12, 15 | §§ 13 (BP1–BP8), 16 (BP10–BP16), 17 (BU1–BU3), 18 (PA1), 19 (BP16), 20 (CH1–CH3), 21 (DB1–DB3) | implementata; punti aperti § 15 (ricerca di gennaio 2027) |
+| Revisione di Cashflow | [cashflow-revisione](../cashflow-revisione/README.md) §§ 1–6, 10 | § 7: CF1–CF10 (+ CF6b, § 5.5.1) | implementata; punti aperti § 9 |
+| Promemoria delle ricorrenze | [promemoria-ricorrenze](../promemoria-ricorrenze/README.md) §§ 1–6, 10 | § 7: PR1–PR3 | implementata |
+| Revisione di Allocazione | [allocazione-revisione](../allocazione-revisione/README.md) §§ 1–6, 10 | § 7: AR1–AR6 | implementata; D-RA8 Esposizione aperta (§ 9) |
+| Nuova istanza da un fork | [nuova-istanza](../nuova-istanza/README.md) §§ 1–8 | guida operativa, nessun codice | chiusa lato repo; l'istanza si prepara fuori dal repo |
+| Riordino UI, ondate 1–3 | [riordino-ui](../riordino-ui/README.md), [ondata-2](../riordino-ui/ondata-2.md), [ondata-3](../riordino-ui/ondata-3.md) | RU1–RU12 | implementata; giri Mac in `doc/STATUS.md` |
+| Movimento della UI (F15) | [ui-movimento](../ui-movimento/README.md) | UM1–UM5 | in corso: UM1–UM5a su `main`, resta UM5b |
+| Contributi verso upstream | [contributi-upstream](../contributi-upstream/README.md), [composizione-mobile](../contributi-upstream/composizione-mobile.md) | M1–M5 (fatte), U1–U3, C1–C4, S1–S6 | in corso, una PR verso upstream alla volta |
+
+## Spec implementate (riferimento)
+
+| Spec | Dossier · sezioni |
+| --- | --- |
+| Essenziale (F17) | [essenziale](../essenziale/README.md) § 11 ES1, § 12 ES2 |
+| Allocazione › Strategia (RU8) | [allocazione-strategia](../allocazione-strategia/README.md) |
+| Calendario dei campi data | [calendario-campi-data](../calendario-campi-data/README.md) |
+| Calendario delle spese (CS1) | [calendario-spese](../calendario-spese/README.md) |
+| Andamento del mese (AM1) | [andamento-spese](../andamento-spese/README.md) |
+| Animazioni (AN1–AN3) | [animazioni](../animazioni/README.md) |
+| Fascia in alto · fascicolo desktop | [fascia](../fascia/README.md) · [fascia-desktop](../fascia-desktop/README.md) |
+| Cron serale | [cron-serale](../cron-serale/README.md) |
+| Totali mensili (fasi A e B) | [totali-mensili](../totali-mensili/README.md) |
+| Backup (F03) | [backup](../backup/README.md) |
+| Cancellare uno strumento (F14) | [cancellazione-strumenti](../cancellazione-strumenti/README.md) |
+| Snapshot integri (F07) | [snapshot-integri](../snapshot-integri/README.md) |
+| Dividendi alla quantità (F09) | [dividendi-quantita](../dividendi-quantita/README.md) |
+| Misura dei rendimenti (F08) | [rendimenti-misura](../rendimenti-misura/README.md) |
+| Sicurezza S1–S3 (F04, F11) | [sicurezza](../sicurezza/README.md), [S2-utenti-ammessi](../sicurezza/S2-utenti-ammessi.md), [S3-regole](../sicurezza/S3-regole.md) |
+| Simulazioni FIRE in un worker (F12) | [simulazioni-worker](../simulazioni-worker/README.md) |
+| Previdenza per data di competenza | [previdenza-competenza](../previdenza-competenza/README.md) |
+| FIRE: ipotesi, flussi, obiettivi, Coast, correzioni | [fire-ipotesi](../fire-ipotesi/README.md) §§ 9–23 |
+| Monte Carlo T1–T5, Q1–Q5 | [montecarlo](../montecarlo/README.md) §§ 3–14 |
+| PAC e ottimizzatore | [pac-ottimizzatore](../pac-ottimizzatore/README.md); storici [pac-ate](../pac-ate.md), [weight-optimizer-ate](../weight-optimizer-ate.md), [weight-optimizer-targeted-ate](../weight-optimizer-targeted-ate.md) |
+| Allineamento dei flussi PAC ↔ modello (AL1–AL6) | [allineamento](../allineamento/README.md) |
+| Riallineamenti con upstream (decimo, undicesimo) | [allineamento-upstream](../allineamento-upstream/README.md), [undicesimo](../allineamento-upstream/undicesimo.md) |
+| AI aperti e Wiki (F1–F6) | [ai-open-models-wiki](../ai-open-models-wiki.md) |
+| Revisione anti-slop della UI | [unslop](../unslop/README.md) |
+
+Le note di issue e PR scritte per upstream (`doc/*-pr.md`, `doc/*-issue.md`) non sono spec: sono testi da pubblicare.

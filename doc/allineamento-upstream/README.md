@@ -394,3 +394,12 @@ Merge di upstream fino a a66f822f (#470); circa 93 file in conflitto, risolti a 
   `cashflow.tablet`, `pension.mobile`, `settings.mobile`, i `mobile-composition.*`, poi `npm run test:e2e` intero e
   `npm run mobile:census`. A mano sul mirror: giro a 390, 768, 1024 e 1440 su Allocazione (due schede), le sei schede FIRE
   e le superfici del fork (Accumulo, Proiezione, «Il mio piano»).
+
+## Nota per i prossimi riallineamenti (2026-12-21)
+
+Dal 21/12/2026 l'`AGENTS.md` del fork è il punto d'ingresso breve per ogni agente e il testo lungo che prima era
+`AGENTS.md` sta in `doc/guide/convenzioni.md` (stesse intestazioni; `doc/decisions.md`, D-EXP-03). Allo stesso modo
+l'indice che era `CLAUDE.md` sta in `doc/indice.md` e le sue voci «Latest» in `doc/cronologia.md`. Upstream tiene i
+suoi `AGENTS.md` e `CLAUDE.md`: a un merge quei due file vanno **sempre in conflitto**. Si tiene la versione del fork e
+si portano a mano le modifiche di upstream nei file del fork che le contengono (`doc/guide/convenzioni.md`,
+`doc/indice.md`), come già si fa per le guide.
