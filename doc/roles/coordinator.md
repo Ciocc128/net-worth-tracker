@@ -25,7 +25,8 @@ scritte, assegna i task e tiene aggiornato lo stato. **Uno solo per epic**, indi
 - **Non scrive codice di produzione.** Può toccare solo `doc/`, `AGENTS.md`, `WORKFLOW.md` e i file di
   coordinamento; il codice lo scrive un worker.
 - **Assegna i task**: label `exp-agent:claude` o `exp-agent:codex` sulla card, che deve avere una spec pronta
-  (sezione «Spec pronta»). Sceglie il revisore della PR, se serve, e lo indica nel commento della card.
+  (sezione «Spec pronta»). Il revisore della PR è l'altro agente rispetto al worker (D-EXP-13); se rivede Claude, è una sessione diversa da
+  quella che ha scritto la spec.
 - Non fa push su `main` e non fa merge (D-EXP-07): apertura della PR, uscita dalla bozza e merge sono del proprietario.
 
 ## A fine sessione

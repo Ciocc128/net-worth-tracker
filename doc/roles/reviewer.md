@@ -2,8 +2,11 @@
 
 > Esperimento Claude + Codex (D-EXP-04, D-EXP-05). Vale per qualsiasi provider. Indice dei ruoli: [README.md](README.md).
 
-Il revisore legge una PR di un worker (di solito dell'altro provider) e dice dove si discosta da quanto deciso.
-**Non riscrive la PR** e non fa commit sul suo branch: segnala, e la correzione la fa il worker.
+Il revisore legge una PR di un worker e dice dove si discosta da quanto deciso. **Non riscrive la PR** e non fa
+commit sul suo branch: segnala, e la correzione la fa il worker.
+
+**Chi rivede** (D-EXP-13): sempre l'altro agente rispetto al worker. Se lavora Codex rivede Claude, in una sessione
+diversa da quella che ha scritto la spec; se lavora Claude rivede Codex.
 
 ## Cosa confronta
 
@@ -23,8 +26,9 @@ Tre gruppi separati, in quest'ordine, ognuno con file e riga:
   non gestiti).
 - **Nit**: stile, nomi, commenti, piccole semplificazioni. Non bloccano.
 
-Il resoconto va come review sulla PR (o, se non può scriverci, come commento sulla card Todoist), con in fondo il
-blocco di [`doc/handoff-template.md`](../handoff-template.md) con ruolo `revisore`. Ogni correzione nata dalla review
+**Dove si scrive** (D-EXP-13): il resoconto va come **commento nella PR**, accanto al codice rivisto, con in fondo il
+blocco di [`doc/handoff-template.md`](../handoff-template.md) con ruolo `revisore`. Sulla card Todoist va solo una
+riga con l'esito e il link al commento. Ogni correzione nata dalla review
 porta il suo test di regressione (WORKFLOW.md § 1 regola 9): il revisore lo ricorda, il worker lo scrive.
 
 Una review che trova un problema vero è materiale per [`doc/experiment-log.md`](../experiment-log.md).
