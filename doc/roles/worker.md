@@ -17,9 +17,9 @@ Il worker implementa **un** task di **una** spec. Il task è una card Todoist in
 - **Un branch o una worktree dedicati**, creati dal `main` del fork; mai il checkout principale condiviso, mai push su
   `main`, mai force-push (D-EXP-07).
 - **Commit e push seguono [`WORKFLOW.md`](../../WORKFLOW.md) § 1** come sono, senza deroghe per l'esperimento: in una
-  sessione locale (Codex CLI o Claude Code sul Mac) servono l'OK del proprietario per ogni commit e un solo commit per
-  sessione (regole 1 e 3); la deroga dei commit intermedi vale solo per i thread cloud del progetto claude.ai
-  (regola 6).
+  sessione locale di Claude Code servono l'OK del proprietario per ogni commit e un solo commit per sessione (regole 1
+  e 3). I commit intermedi con push sul proprio branch, senza OK per ogni commit, valgono nei thread cloud del
+  progetto claude.ai (regola 6 (a)) e per Codex CLI anche in locale (regola 6 (d), D-EXP-12).
 - Implementa **solo** quello che la spec chiede. La logica va in funzioni pure in `lib/utils/` con il loro test
   Vitest; le cifre nei test sono inventate e tonde (`AGENTS.md` § 5).
 - **Se la spec è ambigua non decide da solo**: scrive la domanda come commento sulla card Todoist e, se può, va avanti

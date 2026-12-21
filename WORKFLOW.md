@@ -47,6 +47,10 @@
    branch starts from `main` of the fork and the PR targets `Ciocc128/net-worth-tracker:main`,
    never upstream and not `develop`. (c) rule 5: there is no interactive question tool in the
    cloud, so the question goes in the thread, one batch per topic, recommended option first.
+   (d) **Codex CLI during the Claude + Codex experiment** (2026-12-21, D-EXP-12): a Codex session working on a task
+   (roles in `doc/roles/`) gets the same relaxation as (a), locally too: intermediate commits and pushes to its own
+   branch need no per-commit approval. Everything else in (a) and (b) holds: never `main`, never force-push, the PR
+   is a draft opened only with the owner's OK. This point goes away with the experiment's revert.
 7. **Figures in tests are invented and round, never the mirror's** (2026-10-12). A Vitest fixture,
    an E2E decoy or a seed carries amounts like 2500, 1120, 50: the owner's real figures never
    enter the repo, not even as an expected value. The mirror is for the guided tour only
