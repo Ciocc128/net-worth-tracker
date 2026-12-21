@@ -415,10 +415,9 @@ Contributions are welcome! When contributing:
 3. Read [COMMENTS.md](COMMENTS.md) for the project's commenting philosophy
 4. Ensure `npm run build` passes before submitting a PR
 
-If you work on this repo with an AI coding agent, point it at [WORKFLOW.md](WORKFLOW.md) first: it
-holds the standing session rules (one branch and one commit per session, never commit without
-explicit approval) and the guided-verification protocol used here — including how to drive the
-Firebase emulator and the authenticated Playwright fixtures instead of testing by hand.
+If you work on this repo with an AI coding agent, start with [WORKFLOW.md](WORKFLOW.md).
+Section 1 covers branches, commits and approvals. Sections 2 and 3 explain guided verification
+with the Firebase emulator and authenticated Playwright fixtures.
 
 ### Reporting Issues
 
