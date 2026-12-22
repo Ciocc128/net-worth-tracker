@@ -56,6 +56,9 @@ Il proprietario decide la review caso per caso (D-WF-12); questo file dice solo 
 
 - 2-3 casi con risultato atteso **calcolato a mano o da fonte esterna**, mai dal modello che scrive il codice
   (con le cifre inventate e tonde di WORKFLOW § 1 regola 7).
+- I casi li prepara, prima del codice, chi critica la specifica (B nei flussi critici); se B scrive anche il
+  codice, li approva il proprietario prima che il codice parta. Forma: per una migrazione stato iniziale, stato
+  finale e invarianti; per i permessi accessi consentiti e negati; per la cache sequenza di eventi e valori attesi.
 - Specifica e merge li approva sempre il proprietario.
 
 ## Intestazione di ogni specifica
@@ -70,7 +73,15 @@ Verifica:
 ## Quota finita
 
 L'altro provider prende il ruolo scoperto, meglio tra un task e l'altro, con l'[handoff](handoff-template.md) di
-stato, decisioni e prossimi passi.
+stato, decisioni e prossimi passi. **L'indipendenza della review prevale sul subentro** (D-EXP-13): chi ha scritto
+una parte del codice non revisiona la PR, e una nuova sessione dello stesso provider non basta.
+
+- **Prima del codice**: il proprietario può invertire i ruoli con un handoff.
+- **A codice iniziato**: per conservare la review incrociata si sospende il task e si procede su un altro. Se il
+  proprietario sceglie il subentro, l'handoff registra entrambi gli autori e dice che manca un reviewer
+  indipendente tra i due.
+- **Manca solo il reviewer**: si attende il ripristino della quota. Rinunciare alla review è una decisione
+  esplicita del proprietario (D-WF-12).
 
 ## Todoist
 
@@ -81,5 +92,7 @@ Questo file è la sola documentazione delle label; creare o assegnare una label 
 ## Bilancio di fine mese
 
 Per ogni task, nella descrizione della PR (una riga): bug reali trovati in review · giri di correzione · tempo di
-coordinamento · bug emersi dopo il merge. Il coordinatore li somma una volta al mese nel diario
+coordinamento · bug emersi dopo il merge. Si distingue «review saltata» da «review con zero bug»; si annotano gli
+interventi manuali del proprietario e gli stop per quota. I bug dopo il merge li aggiunge il coordinatore, nella
+somma mensile, fino alla chiusura del mese successivo. Il coordinatore li somma una volta al mese nel diario
 ([experiment-log](experiment-log.md)) finché esiste; nessun campo è bloccante (D-EXP-09).
