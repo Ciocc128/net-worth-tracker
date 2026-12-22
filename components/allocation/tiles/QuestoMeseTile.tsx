@@ -17,6 +17,9 @@
  * Calendario on that rata). `todo`/`skipped` carry no action, on purpose: the tile nudges towards
  * recording the trade in the Registro rather than pre-empting it by hand. The same vocabulary
  * covers the disposals («Vendite fuori piano»).
+ *
+ * At `desktop:` the active tile ends on Classi del piano's line (TB2, doc/tile-senza-buchi/README.md § 5): a month with few
+ * purchases lists the coming installments in the room it is given, then its rows breathe.
  */
 import { useMemo, useRef, useState } from 'react';
 import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
@@ -36,7 +39,7 @@ import {
   shouldProposeRecalibration,
 } from '@/lib/utils/accumulationPlanUtils';
 import type { LineMatch, LineUiState } from '@/lib/utils/accumulationPlanMatching';
-import { isPlanDone } from '@/lib/utils/accumuloSummary';
+import { isPlanDone, selectUpcomingInstallments } from '@/lib/utils/accumuloSummary';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import {
@@ -52,12 +55,17 @@ import { validateDraftAgainstAssets } from '@/lib/utils/accumulationPlanSchema';
 import { toast } from 'sonner';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
-import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
+import { useFillRows } from '@/lib/hooks/useFillRows';
+import { cn } from '@/lib/utils';
+import { Tile, TILE_FILL_LIST_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { AccumulationPlanDialog } from '@/components/allocation/AccumulationPlanDialog';
 import { AccumulationCalendarDialog } from '@/components/allocation/AccumulationCalendarDialog';
+import { UpcomingInstallments, upcomingRowHeights } from '@/components/allocation/tiles/UpcomingInstallments';
 import { TransactionDialog } from '@/components/assets/TransactionDialog';
 import { DEPS, DraftBox, ROW_ACTION_CLASS, ROW_UNDO_CLASS, LineStateChip, TILE_ACTION_CLASS, effectiveLineState } from '@/components/allocation/tiles/accumuloShared';
 import { cachedFormatCurrencyEUR, formatNumberIt } from '@/lib/utils/formatters';
@@ -182,6 +190,12 @@ export function QuestoMeseTile({
   const closeArmed = useArmedDelete(closeRef, () => {
     void closeMutation.mutateAsync({ planId: plan.id, status: 'completed' });
   });
+
+  // Only the active tile has a neighbour to end with; in the other states the box is not drawn and the room stays 0.
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const upcoming = selectUpcomingInstallments(plan, currentIndex);
+  const [fillBoxRef, fill] = useFillRows([isDesktop ? upcomingRowHeights(upcoming) : []]);
+  const upcomingShown = fill.counts[0];
 
   const assetsById = useMemo(() => new Map(allAssets.map((asset) => [asset.id, asset])), [allAssets]);
 
@@ -610,9 +624,10 @@ export function QuestoMeseTile({
           </div>
         )}
 
-        <div className="mt-3 min-w-0">
+        <div ref={fillBoxRef} className="mt-3 flex min-w-0 flex-1 flex-col">
+        <div style={fill.contentStyle} className="flex min-w-0 flex-col">
         {/* Lines of the current installment, late lines first (§10.2 point 4). */}
-        <ul className="divide-y divide-border">
+        <ul style={{ flex: `${orderedLines.length} 0 auto` }} className={cn(TILE_FILL_LIST_CLASS, 'divide-y divide-border')}>
           {orderedLines.map(
             ({ installmentIndex, line }) => {
               const key = `${installmentIndex}:${line.positionId}`;
@@ -836,6 +851,10 @@ export function QuestoMeseTile({
             </ul>
           </div>
         )}
+
+        <UpcomingInstallments upcoming={upcoming} shown={upcomingShown} />
+        </div>
+        <div style={fill.creditStyle} data-fill-credit="" aria-hidden="true" />
         </div>
 
         {/* Months bar (§10.2 point 3): one 3px segment per month. A closed month takes the theme's
@@ -854,8 +873,7 @@ export function QuestoMeseTile({
             );
           })}
         </div>
-        <p className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">{monthsCaption}</p>
-
+        <p className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground desktop:mb-3.5">{monthsCaption}</p>
 
         <div className="mt-auto border-t border-border pt-3.5">
           <NarrativeText segments={describeAccumulationOutcomeFooter({ maxDrift, residualEur: outcome.residualEur, reserve: { eur: plan.liquidity.reserveEur, intact: !belowReserve } })} className="text-[11px] leading-[1.5] text-muted-foreground" />

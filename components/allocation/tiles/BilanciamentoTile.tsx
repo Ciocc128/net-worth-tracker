@@ -15,7 +15,10 @@
  *
  * Two bars over one legend, rather than a legend per bar: the question is the DISTANCE between
  * the two mixes, and two tracks sharing a left edge show it as a misalignment of segment
- * boundaries; «58,3% → 55%» beside each swatch says the same distance in numbers, once. The tile
+ * boundaries; «58,3% → 55%» beside each swatch says the same distance in numbers, once.
+ *
+ * At `desktop:` the tile ends on Per classe's line (TB2, doc/tile-senza-buchi/README.md § 5). In the room it is given the
+ * legend becomes one row a class, with the euro of both sides, then the ring and the two bars grow. The tile
  * computes nothing: figures come from `allocazioneSummary.ts`, words from `allocazioneNarrative.ts`.
  */
 
@@ -36,6 +39,11 @@ import { CompositionBar, type CompositionBarSegment } from '@/components/ui/comp
 import { BandToggle } from '@/components/allocation/BandToggle';
 import { BandRing, BAND_STATE_ACTION, type BandRingArc } from '@/components/allocation/BandRing';
 import { useActionColors } from '@/lib/hooks/useActionColors';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
+import { useElementHeight } from '@/lib/hooks/useElementWidth';
+import { useFillRows } from '@/lib/hooks/useFillRows';
+import { GROW_STEP, growSteps } from '@/lib/utils/tileFill';
 
 /** The one block of this tile a strip cell can lift: the «Fuori posizione» KPI (its value; the caption stays). */
 export type BilanciamentoLiftedBlock = typeof BILANCIAMENTO_MISALLOCATION_BLOCK;
@@ -75,12 +83,26 @@ interface BilanciamentoTileProps {
   untargeted?: UntargetedWealth | null;
   /** `buildCompositionPair(...)`. */
   composition: CompositionPair;
+  /** Each class's euro today and at its target, for the legend's rows; the page's banded allocation. */
+  classValues?: Record<string, { currentValue: number; targetValue: number }>;
   /** `describeBalanceFooter(...)`; null when nothing is frozen or excluded. */
   footer: Narrative | null;
   className?: string;
 }
 
 const BAND_STATE_WORD = { in: 'in banda', above: 'sopra', below: 'sotto' } as const;
+
+/** One class of the legend as a row (`useFillRows`). */
+const LEGEND_ROW_HEIGHT = 30;
+/** The two bars together (10px each) may grow by this much in the tile's room. */
+const BARS_GROW_MAX = 32;
+/**
+ * The ring, 84px: at `desktop:` it is drawn at `RING_DESKTOP` where the figures beside it are at least that tall, which
+ * costs the tile nothing, and in the room it goes on past their height up to `RING_MAX`.
+ */
+const RING_SIZE = 84;
+const RING_DESKTOP = 132;
+const RING_MAX = 200;
 
 const KPI_VALUE_CLASS = 'mt-1.5 font-mono text-[22px] font-bold leading-none tracking-[0.01em] tabular-nums text-foreground';
 
@@ -99,12 +121,12 @@ function describeBar(kind: string, segments: CompositionBarSegment[]): string {
 }
 
 /** A label in the sub-eyebrow register and the bar; the two rows share the label width so the tracks align. */
-function BarRow({ label, segments, ariaLabel }: { label: string; segments: CompositionBarSegment[]; ariaLabel: string }) {
+function BarRow({ label, segments, ariaLabel, extraHeight }: { label: string; segments: CompositionBarSegment[]; ariaLabel: string; extraHeight: number }) {
   return (
     <div className="flex items-center gap-3">
       <span className={cn(TILE_SUB_EYEBROW_CLASS, 'w-14 shrink-0')}>{label}</span>
       <div className="min-w-0 flex-1">
-        <CompositionBar segments={segments} ariaLabel={ariaLabel} showLegend={false} />
+        <CompositionBar segments={segments} ariaLabel={ariaLabel} showLegend={false} extraHeight={extraHeight} />
       </div>
     </div>
   );
@@ -126,6 +148,7 @@ export function BilanciamentoTile({
   leverage,
   untargeted = null,
   composition,
+  classValues,
   footer,
   className,
 }: BilanciamentoTileProps) {
@@ -150,6 +173,32 @@ export function BilanciamentoTile({
   const targetSegments = composition.target.map(toBarSegment);
   const hasTarget = targetSegments.length > 0;
   const legend = buildCompositionLegend(composition);
+  const legendLabel = hasTarget ? 'Classi: corrente → target' : 'Classi: corrente';
+  const legendFigures = (entry: (typeof legend)[number]) =>
+    `${entry.current === null ? '—' : formatPercentage(entry.current, 1)}${hasTarget ? ` → ${entry.target === null ? '—' : formatPercentage(entry.target, 0)}` : ''}`;
+
+  // The room beside a taller Per classe (D-TL2): the legend in rows on two columns, then on one with the euro, then the
+  // charts. The wrapped legend keeps its place under the rows, so what they take is only what they add to it.
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const [legendRef, legendHeight] = useElementHeight();
+  const [figuresRef, figuresHeight] = useElementHeight();
+  const extraOf = (rows: number) => (legendHeight === null ? 0 : Math.max(0, rows * LEGEND_ROW_HEIGHT - legendHeight));
+  const oneColumn = extraOf(legend.length);
+  const twoColumns = legend.length > 2 ? extraOf(Math.ceil(legend.length / 2)) : 0;
+  const legendForms = twoColumns > 0 ? [twoColumns, oneColumn - twoColumns] : oneColumn > 0 ? [oneColumn] : [];
+  const ringOwn = isDesktop && figuresHeight !== null && figuresHeight >= RING_DESKTOP ? RING_DESKTOP : RING_SIZE;
+  const ringBlock = Math.max(ringOwn, figuresHeight ?? 0);
+  const [fillBoxRef, fill] = useFillRows(
+    isDesktop
+      ? [legendForms, currentSegments.length > 0 && hasTarget ? growSteps(BARS_GROW_MAX) : [], growSteps(RING_MAX - ringBlock)]
+      : [[], [], []],
+  );
+  const legendInRows = fill.counts[0] > 0;
+  const legendOnTwo = legendInRows && fill.counts[0] < legendForms.length;
+  const rowsExtra = legendOnTwo ? twoColumns : oneColumn;
+  const barsGrow = fill.counts[1] * GROW_STEP;
+  const ringGrow = fill.counts[2] * GROW_STEP;
+  const ringSize = ringGrow > 0 ? ringBlock + ringGrow : ringOwn;
 
   return (
     <Tile
@@ -159,9 +208,11 @@ export function BilanciamentoTile({
       className={className}
       ariaLabel="Bilanciamento dell'allocazione"
     >
-      <div className="mt-4 flex items-center gap-5">
-        <BandRing arcs={bandArcs} label={ringLabel} />
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3">
+      <div ref={fillBoxRef} className="mt-4 flex flex-1 flex-col">
+      <div style={fill.contentStyle} className="flex flex-col desktop:justify-between">
+      <div data-fill-grow={ringGrow} className="flex items-center gap-5">
+        <BandRing arcs={bandArcs} label={ringLabel} extraSize={ringSize - RING_SIZE} />
+        <div ref={figuresRef} className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3">
           <Kpi
             label="Fuori posizione"
             value={formatPercentage(misallocationPct, 1)}
@@ -206,23 +257,50 @@ export function BilanciamentoTile({
       )}
 
       {currentSegments.length > 0 && (
-        <div className="mt-4 flex flex-col gap-2.5">
-          <BarRow label="Corrente" segments={currentSegments} ariaLabel={describeBar('corrente', currentSegments)} />
-          {hasTarget && <BarRow label="Target" segments={targetSegments} ariaLabel={describeBar('target', targetSegments)} />}
-          <ul className="flex flex-wrap gap-x-4 gap-y-1.5" aria-label={hasTarget ? 'Classi: corrente → target' : 'Classi: corrente'}>
+        <div className={cn('mt-4 flex flex-col gap-2.5', legendInRows && 'flex-auto')}>
+          <div data-fill-grow={barsGrow} className="flex flex-col gap-2.5">
+            <BarRow label="Corrente" segments={currentSegments} ariaLabel={describeBar('corrente', currentSegments)} extraHeight={barsGrow / 2} />
+            {hasTarget && <BarRow label="Target" segments={targetSegments} ariaLabel={describeBar('target', targetSegments)} extraHeight={barsGrow / 2} />}
+          </div>
+          <div className={cn('relative', legendInRows && 'flex-auto')}>
+          <ul ref={legendRef} className={cn('flex flex-wrap gap-x-4 gap-y-1.5', legendInRows && 'invisible')} aria-label={legendLabel} aria-hidden={legendInRows || undefined}>
             {legend.map((entry) => (
               <li key={entry.key} className="flex items-center gap-1.5">
                 <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: colorOf(entry) }} aria-hidden="true" />
                 <span className="text-[11px] text-muted-foreground">{entry.label}</span>
-                <span className="font-mono text-[11px] tabular-nums text-foreground">
-                  {entry.current === null ? '—' : formatPercentage(entry.current, 1)}
-                  {hasTarget && ` → ${entry.target === null ? '—' : formatPercentage(entry.target, 0)}`}
-                </span>
+                <span className="font-mono text-[11px] tabular-nums text-foreground">{legendFigures(entry)}</span>
               </li>
             ))}
           </ul>
+          {legendInRows && (
+            <>
+              <div data-fill-row="" style={{ height: rowsExtra }} aria-hidden="true" />
+              <ul className={cn('absolute inset-0', legendOnTwo ? 'grid auto-rows-fr grid-cols-2 gap-x-6' : 'flex flex-col')} aria-label={legendLabel} data-testid="bilanciamento-legend-rows">
+                {legend.map((entry, index) => {
+                  const values = legendOnTwo ? undefined : classValues?.[entry.key];
+                  return (
+                    <li key={entry.key} className={cn('flex min-h-0 min-w-0 flex-1 items-center gap-2 border-border text-[12px]', index >= (legendOnTwo ? 2 : 1) && 'border-t')}>
+                      <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: colorOf(entry) }} aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate text-foreground">{entry.label}</span>
+                      <span className="shrink-0 font-mono tabular-nums text-foreground">{legendFigures(entry)}</span>
+                      {values && (
+                        <span className="w-[176px] shrink-0 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {cachedFormatCurrencyEUR(values.currentValue, true)}
+                          {hasTarget && ` → ${entry.target === null ? '—' : cachedFormatCurrencyEUR(values.targetValue, true)}`}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+          </div>
         </div>
       )}
+      </div>
+      <div style={fill.creditStyle} data-fill-credit="" aria-hidden="true" />
+      </div>
 
       {footer && (
         <div className="mt-auto border-t border-border pt-3.5">

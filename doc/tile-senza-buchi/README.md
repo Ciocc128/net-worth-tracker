@@ -75,14 +75,24 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Pagina | Disposizione | Chi assorbe |
 | --- | --- | --- |
 | Strategia | Una sola: Target, Modello \| Regola, Effetto, Criteri | Modello: strumenti fuori dal modello e, se è lungo, altri pesi; poi le righe di Modello ed Effetto |
-| Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | righe di Bilanciamento e Per classe |
-| Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | grafico di Classi del piano (oggi `height={180}`) |
+| Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | Bilanciamento: legenda in righe, barre, anello; Per classe: respiro |
+| Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | Classi del piano: grafico, da 200 a 520 px; il più corto dei due: «Le prossime rate» |
 | FIRE › E se | Evento 5 \| Prima e dopo 7, con Delta sotto il grafico. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8) | grafico, da 180 a 560 px |
 | Analisi | Come oggi | Fuori scala: altre categorie vicine alla soglia, etichettate come riferimento |
 | Panoramica | Le due colonne di D-RU5 | Asset principali (il dato ne porta già 15), poi le liste di categorie (TB7) |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
+
+Com'è uscito da TB2: nello spazio accanto a un Per classe più alto, Bilanciamento mette la legenda delle classi in righe
+(prima su due colonne, poi su una con gli euro di oggi e del target), alza le due barre e ingrandisce l'anello fino a
+200 px. Da 5 classi in su i limiti del § 6 sono rispettati; con 1–4 classi Per classe finisce le righe vere (D-TL9).
+
+**Accumulo**, com'è uscito da TB2. Classi del piano alza il grafico fino a 520 px. La **seconda disposizione** scatta
+quando, con il grafico al massimo, restano più di 48 px (il limite di D-TL5) e c'è almeno un piano concluso da spostare.
+Con i dati di prova succede da 11 acquisti nel mese a 1440 e da 12 a 1920. Si sceglie alla prima misura a desktop di ogni
+piano e resta quella finché la pagina è aperta. Lo spazio che avanza va a «Le prossime rate» (mese, acquisti, importo):
+in Questo mese quando il mese ha pochi acquisti, in Classi del piano quando ne ha molti e non ci sono piani conclusi.
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
@@ -115,8 +125,10 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
   loro altezza. Il tile chiede sempre l'altezza che avrebbe senza, quindi non c'è ciclo e lo spazio si segue nei due
   sensi. Sostituisce la zona `contain: size` della prova, che separava le righe in più dalla tabella.
 - **Una sola riga `1fr`** nella griglia: con righe tutte `auto` il browser divideva lo spazio anche con Target.
-- **Quante righe** è una funzione pura in `lib/utils/tileFill.ts` (la scelta della disposizione vi entra con TB2), con
+- **Quante righe** è una funzione pura in `lib/utils/tileFill.ts` (con `chooseArrangement`, la scelta della disposizione), con
   `__tests__/tileFill.test.ts`. I componenti misurano e basta.
+- **Un grafico che cresce** (TB2) prende lo spazio dopo le righe, a passi di 8 px (`growSteps`), e dichiara in
+  `data-fill-grow` di quanto è cresciuto, così l'altezza propria del tile non cambia.
 - Le righe nascoste non si montano: focus e screen reader vedono solo quelle mostrate.
 
 ### 7.2 La sonda «niente buchi»
@@ -164,10 +176,11 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL8 | **Presa** (22/12) | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
 | D-TL9 | **Presa** (22/12) | Con un portafoglio piccolo, mostrate tutte le righe vere, il bianco in Modello può superare i limiti di D-TL5. Nella prova con 4 strumenti nel modello e 2 fuori: 167 px a 1440, 113 a 1920. | Le due disposizioni alternative: più bianco. Righe finte o testo di riempimento: vietati dal § 4. |
 | D-TL10 | **Presa** (22/12) | A 1024 Strategia passa da 3,28 a 3,43 schermate: accettato. Il tetto di `mobile:budget` resta 2,78, quindi la voce resta rossa come su `main`, finché la pagina non si alleggerisce. | Modello e Criteri affiancati a 1024: può tornare il bianco accanto a Criteri. Alzare il tetto: toglierebbe il promemoria. |
+| D-TL11 | **Proposta** (TB2) | In Accumulo il tile più corto elenca «Le prossime rate», solo a desktop e solo dove c'è posto. | Solo respiro: con 2 acquisti resterebbero circa 130 px bianchi in Questo mese; con 14 e nessun piano concluso, 228 in Classi del piano. |
+| D-TL12 | **Proposta** (TB2) | La seconda disposizione di Accumulo scatta quando, con il grafico a 520 px, restano più di 48 px. | Un numero fisso di acquisti: l'altezza dipende anche da avvisi, vendite e larghezza. |
 
 ## 9. Punti aperti
 
-- Accumulo: quando usare la seconda disposizione si misura in TB2, la prima pagina che la usa.
 - Sulla copia dei dati del proprietario, a 1440, restano 77 px in Modello, 8 per riga: rientra in D-TL9, perché le righe
   fuori dal modello sono già tutte mostrate. A 1920, 12 px.
 - Effetto ripete quasi uguale l'avviso «Il portafoglio modello pesa…»: accorparlo ridurrebbe l'altezza, ma cambia un

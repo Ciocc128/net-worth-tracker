@@ -7,6 +7,9 @@
  * height it has without them, the room is what the neighbours leave, and it is followed both ways, up and
  * down, with no loop.
  *
+ * A chart takes the room the same way, after the rows (§ 4, step 2): its list is of equal steps (`growSteps`), and the
+ * element that grew says by how much in `data-fill-grow`, so the pixels count as extra, not as its own height.
+ *
  * What is left under one row's height goes to the content, whose rows breathe (`contentStyle`).
  */
 
@@ -22,11 +25,14 @@ export interface FillRows {
   creditStyle: CSSProperties;
   /** Per list, how many of its rows are drawn. */
   counts: number[];
+  /** px no row and no step took; null until the box is measured. */
+  left: number | null;
 }
 
 /** `lists`: per list, in the order they take the room, the height of each row (`planFill`). */
 export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
-  const [room, setRoom] = useState(0);
+  const [measured, setRoom] = useState<number | null>(null);
+  const room = measured ?? 0;
   // The words around the rows can wrap differently with one row more: past a few readings of the SAME box only a
   // smaller room is believed, so a count that would swing between two values settles on the lower one.
   const settled = useRef({ height: -1, room: 0, reads: 0 });
@@ -42,7 +48,8 @@ export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | nu
       const grow = content.style.flexGrow;
       content.style.flexGrow = '0';
       const natural = content.getBoundingClientRect().height;
-      const extra = Array.from(content.querySelectorAll('[data-fill-row]')).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0);
+      const extra = Array.from(content.querySelectorAll('[data-fill-row]')).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+        + Array.from(content.querySelectorAll<HTMLElement>('[data-fill-grow]')).reduce((sum, el) => sum + Number(el.dataset.fillGrow), 0);
       content.style.flexGrow = grow;
       const height = Math.round(box.getBoundingClientRect().height);
       const next = Math.max(0, Math.round((height - natural + extra) * 2) / 2);
@@ -66,6 +73,7 @@ export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | nu
   // (`flex flex-1 flex-col`).
   return [boxRef, {
     counts,
+    left: measured === null ? null : Math.max(0, room - taken),
     // A sum of grow factors under 1 hands out only that share of the free space: the part no row took.
     contentStyle: { flexGrow: room > taken ? (room - taken) / room : 0, flexShrink: 0, flexBasis: 'auto' },
     creditStyle: { flex: 'none', marginTop: -taken },

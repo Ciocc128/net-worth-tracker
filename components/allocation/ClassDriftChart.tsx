@@ -38,6 +38,11 @@ interface ClassDriftChartProps {
   startMonth?: MonthKey;
   /** Minimum height of the plot; the tile's flex column lets it stretch past it. */
   height?: number;
+  /**
+   * px the plot is drawn at (The No-Holes Rule): Classi del piano's chart grows in its tile's room. The type keeps its
+   * size, only the plot gets taller; it needs the drawn width, so `width` goes with it. Absent = `height`, scaled.
+   */
+  drawn?: { width: number; height: number };
   className?: string;
   /**
    * The month the cursor sits on (RV5, PO15). Absent = no cursor: the chart is the plain plot the
@@ -74,13 +79,13 @@ function driftExtent(drifts: number[], bandPp: number): { lo: number; hi: number
   };
 }
 
-export function ClassDriftChart({ points, band, startMonth, height = 160, className, selectedIndex, onSelect }: ClassDriftChartProps) {
+export function ClassDriftChart({ points, band, startMonth, height = 160, drawn, className, selectedIndex, onSelect }: ClassDriftChartProps) {
   const chartColors = useChartColors();
   const colorOf = (assetClass: AssetClass): string => {
     const idx = ASSET_CLASS_CHART_INDEX[assetClass] ?? 0;
     return chartColors[idx] ?? CHART_COLORS[idx] ?? CHART_COLORS[0];
   };
-  const viewH = height + 30;
+  const viewH = drawn ? (drawn.height * VIEW_W) / drawn.width : height + 30;
 
   // Every class ANY point names — a point missing one (e.g. a class with no notional that month)
   // leaves a gap in that class's line rather than a false zero.

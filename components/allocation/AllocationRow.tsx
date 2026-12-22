@@ -208,8 +208,13 @@ export function AllocationRow({
       </div>
 
       {/* What happens to the class, under its name (D-RB5): «la correggono i versamenti». */}
-      {!withoutVerdict && bandState?.cure && <p className="mt-0.5 text-[11px] leading-[1.4] text-muted-foreground">{bandState.cure}</p>}
-      {!withoutVerdict && outsideModel && <p className="mt-0.5 text-[11px] leading-[1.4] text-muted-foreground">{outsideModel}</p>}
+      {!withoutVerdict && (bandState?.cure || outsideModel) && (
+        // Two lines, side by side where the tile is wide enough for both (TB2: Per classe takes 7 columns at `desktop:`).
+        <div className="mt-0.5 flex flex-col gap-y-0.5 text-[11px] leading-[1.4] text-muted-foreground desktop:flex-row desktop:flex-wrap desktop:gap-x-4">
+          {bandState?.cure && <p>{bandState.cure}</p>}
+          {outsideModel && <p>{outsideModel}</p>}
+        </div>
+      )}
 
       {!theoretical && !withoutVerdict && (
         <TargetTick

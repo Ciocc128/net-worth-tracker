@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planFill } from '@/lib/utils/tileFill';
+import { chooseArrangement, growSteps, MAX_TILE_AIR, planFill } from '@/lib/utils/tileFill';
 
 const rows = (height: number, n: number) => Array<number>(n).fill(height);
 
@@ -27,5 +27,30 @@ describe('planFill', () => {
   it('hands to the next list what the first one leaves', () => {
     expect(planFill(140, [[50, 100], rows(40, 9)])).toEqual({ counts: [1, 2], taken: 130 });
     expect(planFill(140, [[], rows(40, 2)])).toEqual({ counts: [0, 2], taken: 80 });
+  });
+});
+
+describe('growSteps', () => {
+  it('is whole steps up to the ceiling, and none without one', () => {
+    expect(growSteps(20)).toEqual([8, 8]);
+    expect(growSteps(320)).toHaveLength(40);
+    expect(growSteps(0)).toEqual([]);
+    expect(growSteps(-30)).toEqual([]);
+  });
+
+  it('takes what the rows before it left', () => {
+    expect(planFill(100, [rows(36, 1), growSteps(320)])).toEqual({ counts: [1, 8], taken: 100 });
+  });
+});
+
+describe('chooseArrangement (D-TL3)', () => {
+  it('is the second only past the air a tile may hold', () => {
+    expect(chooseArrangement(0, true)).toBe('first');
+    expect(chooseArrangement(MAX_TILE_AIR, true)).toBe('first');
+    expect(chooseArrangement(MAX_TILE_AIR + 1, true)).toBe('second');
+  });
+
+  it('stays the first with no tile to move', () => {
+    expect(chooseArrangement(300, false)).toBe('first');
   });
 });

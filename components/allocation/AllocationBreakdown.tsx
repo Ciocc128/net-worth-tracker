@@ -29,7 +29,7 @@
 import { type ReactNode, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
+import { TILE_FILL_LIST_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { useActionColors } from '@/lib/hooks/useActionColors';
 import { useRovingFocus } from '@/lib/hooks/useRovingFocus';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
@@ -160,7 +160,7 @@ export function AllocationBreakdown({ allocation, targets, excludedByClass, clas
   }
 
   return (
-    <div className={cn('flex flex-col divide-y divide-border', className)} {...roving.containerProps}>
+    <div className={cn(TILE_FILL_LIST_CLASS, 'divide-y divide-border', className)} {...roving.containerProps}>
       {assetClasses.map(([assetClass, data]) => {
         const subs = subCategoriesByClass[assetClass];
         const hasSubs = !!subs && Object.keys(subs).length > 0;

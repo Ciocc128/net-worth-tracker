@@ -26,3 +26,24 @@ export function planFill(room: number, lists: number[][]): FillPlan {
   });
   return { counts, taken };
 }
+
+/** px a chart grows by at a time: small enough that what is left is under one step a tile's rows never notice. */
+export const GROW_STEP = 8;
+
+/** The list of a chart that may grow by at most `max` px, for `planFill`: whole steps, taken from the first. */
+export function growSteps(max: number): number[] {
+  return Array<number>(Math.max(0, Math.floor(max / GROW_STEP))).fill(GROW_STEP);
+}
+
+/** D-TL5: the air a tile may hold. */
+export const MAX_TILE_AIR = 48;
+
+export type Arrangement = 'first' | 'second';
+
+/**
+ * The page's arrangement (D-TL3), from what the shorter column could not fill in the first one: the second only when it
+ * is more than the air a tile may hold and the page has the tile that moves.
+ */
+export function chooseArrangement(left: number, hasMovingTile: boolean): Arrangement {
+  return hasMovingTile && left > MAX_TILE_AIR ? 'second' : 'first';
+}

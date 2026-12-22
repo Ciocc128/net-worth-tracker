@@ -29,8 +29,8 @@
  * below `desktop:` (strip, THE tile, closed rows; tappa A, doc/guide/accumulo.md § Composizione mobile).
  *
  * Bilanciamento:
- *   Desktop (12 col): Bilanciamento(5) | Piano(7)
- *                     Per classe(5)    |
+ *   Desktop (12 col): Bilanciamento(5) | Per classe(7), ending on the same line (The No-Holes Rule)
+ *                     Piano(12)
  *                     Esposizione(12)
  *                     Previdenza(12, only with a pension fund)
  *   Below desktop:    ONE sequence, the DOM above (DESIGN.md → The First-Screen Rule,
@@ -1010,25 +1010,16 @@ export default function AllocationPage() {
         </p>
       </div>
 
-      {/* Two columns from `desktop:`: Bilanciamento at its own height, Per classe under it
-          stretched to the Piano's bottom edge when the Piano is the taller (owner, 2026-10-17 — the
-          `1fr` second row takes the Piano's extra height and the cell no longer `self-start`s, so
-          Per classe's rows stay at the top and its footer sits on the Piano's last line; with a
-          shorter Piano everything is at natural height). Until that day both columns sat at
-          natural height, by the 2026-09-21 reading of doc/guide/convenzioni.md → a tile stretched beside a taller
-          neighbour is cured in the GRID: the owner preferred the aligned edges to the void under
-          Per classe. Esposizione takes the full width below. Below `desktop:` the tiles are items of the grid in the DOM's order — ONE
-          sequence, no `order-*` (The First-Screen Rule): Bilanciamento, «Il resto della pagina», Per classe,
-          Piano, Esposizione, Previdenza.
-          At 768 Bilanciamento on two columns, the closed rows two by two, an open row on the whole
-          grid row; on a tablet in landscape the index beside the verdict and Bilanciamento. */}
+      {/* At `desktop:` ONE arrangement, whatever the data (TB2, D-TL4, doc/tile-senza-buchi/README.md § 5): Bilanciamento
+          beside Per classe, both stretched to the taller one's line (Bilanciamento fills its room with its legend in rows
+          and its charts, Per classe spreads its rows), then Piano and Esposizione across the page. Beside a Piano whose
+          length follows the orders any column was left short. Below `desktop:` the tiles are items of the grid in the
+          DOM's order, ONE sequence, no `order-*` (The First-Screen Rule): Bilanciamento, «Il resto della pagina», Per
+          classe, Piano, Esposizione, Previdenza. At 768 Bilanciamento on two columns, the closed rows two by two, an
+          open row on the whole grid row; on a tablet in landscape the index beside the verdict and Bilanciamento. */}
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
-      {/* At 1440 the left column is placed on the grid, not wrapped (since 2026-10-16, so that «Il resto»
-          and the rows fit ONE index on a tablet in landscape): Bilanciamento on row 1, Per classe under it
-          on row 2, Piano across both; the `1fr` second row takes Piano's extra height, and Per classe
-          fills it (no `desktop:self-start` on its cell, 2026-10-17). */}
-      <div className={cn(COMPACT_GRID_CLASS, 'desktop:grid-rows-[auto_1fr]')}>
-        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-start-1 desktop:self-start')}>
+      <div data-testid="bilanciamento-grid" className={COMPACT_GRID_CLASS}>
+        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5')}>
           <BilanciamentoTile
             liftedFigures={bilanciamentoLifted}
             reading={describeBalance({
@@ -1055,6 +1046,7 @@ export default function AllocationPage() {
             leverage={leverageReading}
             untargeted={untargeted}
             composition={composition}
+            classValues={bandedAllocation.byAssetClass}
             footer={describeBalanceFooter({
               frozen: frozenGroup,
               excluded: excludedGroup,
@@ -1066,7 +1058,7 @@ export default function AllocationPage() {
         <div className={INDEX_CLASS}>
         <PageRest sections={sections} className={REST_CELL_CLASS} />
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ALLOCAZIONE_SECTION_IDS.perClasse), 'desktop:col-span-5 desktop:col-start-1 desktop:row-start-2')}>
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ALLOCAZIONE_SECTION_IDS.perClasse), 'desktop:col-span-7')}>
           <PerClasseTile
             collapse={sections.collapse(ALLOCAZIONE_SECTION_IDS.perClasse)}
             asideWhenClosed={ALLOCAZIONE_CLOSED_ASIDES[ALLOCAZIONE_SECTION_IDS.perClasse]}
@@ -1084,7 +1076,7 @@ export default function AllocationPage() {
           />
         </div>
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ALLOCAZIONE_SECTION_IDS.piano), 'desktop:col-span-7 desktop:col-start-6 desktop:row-span-2 desktop:row-start-1 desktop:self-start')}>
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ALLOCAZIONE_SECTION_IDS.piano), 'desktop:col-span-12')}>
           <PianoTile
             collapse={sections.collapse(ALLOCAZIONE_SECTION_IDS.piano)}
             asideWhenClosed={ALLOCAZIONE_CLOSED_ASIDES[ALLOCAZIONE_SECTION_IDS.piano]}

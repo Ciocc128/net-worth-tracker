@@ -50,7 +50,9 @@ export interface TileReport {
 export async function measureTiles(page: Page, gridTestId: string): Promise<TileReport[]> {
   return page.getByTestId(gridTestId).evaluate((grid) => {
     const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
-    const cells = Array.from(grid.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el.getBoundingClientRect().height > 0);
+    // A `sr-only` line is no cell, and a wrapper that is `display: contents` at this width (the index of the landscape stage) stands for its children.
+    const laidOut = (el: Element): Element[] => (getComputedStyle(el).display === 'contents' ? Array.from(el.children).flatMap(laidOut) : [el]);
+    const cells = Array.from(grid.children).flatMap(laidOut).filter((el): el is HTMLElement => el instanceof HTMLElement && el.getBoundingClientRect().height > 0 && getComputedStyle(el).position !== 'absolute');
     const tileOf = (cell: HTMLElement) => cell.querySelector<HTMLElement>(':scope > section') ?? cell;
     // The blank bands of a tile, top to bottom: what no text, control or drawn bar covers. Only what is SEEN inside the
     // tile counts: a `sr-only` line is absolute, stays behind when the page scrolls and would read as ink far below it.

@@ -29,7 +29,7 @@ const trigger = (page: Page, id: string) => page.locator(`#${id}-trigger`);
 const panel = (page: Page, id: string) => page.locator(`#${id}-panel`);
 const stripOf = (page: Page) => page.getByRole('list', { name: 'Le cifre del verdetto' });
 
-test.beforeAll(seedAccumuloFixture);
+test.beforeAll(() => seedAccumuloFixture());
 test.afterAll(removeAccumuloFixture);
 
 async function openAccumulo(page: Page): Promise<void> {

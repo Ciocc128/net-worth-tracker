@@ -9,19 +9,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * `null` until the element is measured: the caller falls back to its viewport guess for that frame.
  */
 export function useElementWidth(): [ref: (node: HTMLElement | null) => void, width: number | null] {
-  const [width, setWidth] = useState<number | null>(null);
+  return useElementSide('width');
+}
+
+/** The height, the same way: what a tile gives back when a list takes another form (`BilanciamentoTile`). */
+export function useElementHeight(): [ref: (node: HTMLElement | null) => void, height: number | null] {
+  return useElementSide('height');
+}
+
+function useElementSide(side: 'width' | 'height'): [ref: (node: HTMLElement | null) => void, size: number | null] {
+  const [size, setSize] = useState<number | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
 
   const ref = useCallback((node: HTMLElement | null) => {
     observer.current?.disconnect();
     observer.current = null;
     if (!node) return;
-    setWidth(node.getBoundingClientRect().width);
-    observer.current = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    setSize(node.getBoundingClientRect()[side]);
+    observer.current = new ResizeObserver(([entry]) => setSize(entry.contentRect[side]));
     observer.current.observe(node);
-  }, []);
+  }, [side]);
   useEffect(() => () => observer.current?.disconnect(), []);
 
   // A pair, not an object: an object holding a callback ref reads as a ref to the React Compiler, and its other fields with it.
-  return [ref, width];
+  return [ref, size];
 }
