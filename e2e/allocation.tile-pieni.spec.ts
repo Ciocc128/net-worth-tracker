@@ -78,6 +78,17 @@ test('sotto desktop un modello lungo mostra tutti i pesi, senza «Mostra tutti»
   }
 });
 
+test('la sonda dà lo stesso esito dopo aver aperto e richiuso il modello, con la pagina scorsa', async ({ page }) => {
+  await writeStrategia(20, { grouped: 6, groupAt: 8 });
+  await openStrategia(page);
+  const before = await expectNoHoles(page, GRID, 'in cima', COLUMNS);
+  const model = page.locator('section[aria-label="Portafoglio modello"]');
+  await model.getByRole('button', { name: /^Mostra tutti i \d+ pesi$/ }).click();
+  await model.getByRole('button', { name: 'Mostra meno' }).click();
+  expect(await page.getByTestId(GRID).evaluate((grid) => grid.getBoundingClientRect().top)).toBeLessThan(0);
+  expect(await expectNoHoles(page, GRID, 'dopo lo scorrimento', COLUMNS)).toEqual(before);
+});
+
 test('la sonda si accorge di un vuoto, di un tile gonfiato e di una colonna sola', async ({ page }) => {
   await writeStrategia(10);
   await openStrategia(page);

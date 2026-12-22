@@ -52,20 +52,24 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
     const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
     const cells = Array.from(grid.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el.getBoundingClientRect().height > 0);
     const tileOf = (cell: HTMLElement) => cell.querySelector<HTMLElement>(':scope > section') ?? cell;
-    // The blank bands of a tile, top to bottom: what no text, control or drawn bar covers.
+    // The blank bands of a tile, top to bottom: what no text, control or drawn bar covers. Only what is SEEN inside the
+    // tile counts: a `sr-only` line is absolute, stays behind when the page scrolls and would read as ink far below it.
     const bands = (tile: HTMLElement): number[] => {
       const box = tile.getBoundingClientRect();
       const inked: Array<[number, number]> = [];
+      const ink = (r: DOMRect) => {
+        if (r.height <= 1 || r.width <= 1 || r.bottom <= box.top || r.top >= box.bottom) return;
+        inked.push([Math.max(r.top, box.top) - box.top, Math.min(r.bottom, box.bottom) - box.top]);
+      };
       const walker = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.textContent?.trim()) continue;
+        if (!node.textContent?.trim() || node.parentElement?.closest('.sr-only')) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
-        for (const r of Array.from(range.getClientRects())) if (r.height > 1 && r.width > 1) inked.push([r.top - box.top, r.bottom - box.top]);
+        Array.from(range.getClientRects()).forEach(ink);
       }
       for (const el of Array.from(tile.querySelectorAll('button, input, svg, [role="switch"]'))) {
-        const r = el.getBoundingClientRect();
-        if (r.height > 1 && r.width > 1) inked.push([r.top - box.top, r.bottom - box.top]);
+        if (!el.closest('.sr-only')) ink(el.getBoundingClientRect());
       }
       inked.sort((a, b) => a[0] - b[0]);
       const out: number[] = [];
