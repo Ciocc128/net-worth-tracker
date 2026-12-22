@@ -280,7 +280,7 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
                         currentIndex={currentIndex}
                         band={band}
                         onUnfilled={handleUnfilled}
-                        upcoming={hasClosedPlans ? undefined : selectUpcomingInstallments(plan, currentIndex)}
+                        upcoming={selectUpcomingInstallments(plan, currentIndex)}
                         collapse={sections.collapse(ACCUMULO_SECTION_IDS.classi)}
                         asideWhenClosed={ACCUMULO_CLOSED_ASIDES[ACCUMULO_SECTION_IDS.classi]}
                       />

@@ -91,8 +91,10 @@ Com'è uscito da TB2: nello spazio accanto a un Per classe più alto, Bilanciame
 **Accumulo**, com'è uscito da TB2. Classi del piano alza il grafico fino a 520 px. La **seconda disposizione** scatta
 quando, con il grafico al massimo, restano più di 48 px (il limite di D-TL5) e c'è almeno un piano concluso da spostare.
 Con i dati di prova succede da 11 acquisti nel mese a 1440 e da 12 a 1920. Si sceglie alla prima misura a desktop di ogni
-piano e resta quella finché la pagina è aperta. Lo spazio che avanza va a «Le prossime rate» (mese, acquisti, importo):
-in Questo mese quando il mese ha pochi acquisti, in Classi del piano quando ne ha molti e non ci sono piani conclusi.
+piano, mai su quella di una pagina aperta più stretta, e resta quella finché la pagina è aperta. Lo spazio che avanza va
+a «Le prossime rate» (mese, acquisti, importo): in Questo mese quando il mese ha pochi acquisti; in Classi del piano, in
+entrambe le disposizioni, quando il grafico al massimo non basta. Lì la prima riga può non starci intera: entra lo stesso
+e il grafico le cede il posto (`rowsBesideChart`).
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
@@ -135,7 +137,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 
 Un helper e2e misura, a 1440 e 1920, i fondi delle colonne e il bianco sotto l'ultimo contenuto di ogni tile, e fallisce
 oltre le soglie del § 6. Controlla anche che le colonne ci siano e che nessuna fascia bianca superi 56 px, chiunque
-l'abbia chiesta. Deve fallire sulla disposizione di oggi prima di essere accettata. Dati inventati.
+l'abbia chiesta. Quello che occupa posto senza vedersi (`visibility: hidden`, `opacity: 0`) conta come bianco. Deve fallire sulla disposizione di oggi prima di essere accettata. Dati inventati.
 
 ### 7.3 Regole da unificare
 

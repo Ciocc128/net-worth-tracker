@@ -25,14 +25,21 @@ export interface FillRows {
   creditStyle: CSSProperties;
   /** Per list, how many of its rows are drawn. */
   counts: number[];
-  /** px no row and no step took; null until the box is measured. */
-  left: number | null;
+  /** px the neighbours leave, rows and steps included; null until the box is measured with the current `measureKey`. */
+  room: number | null;
 }
 
-/** `lists`: per list, in the order they take the room, the height of each row (`planFill`). */
-export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
-  const [measured, setRoom] = useState<number | null>(null);
-  const room = measured ?? 0;
+/**
+ * `lists`: per list, in the order they take the room, the height of each row (`planFill`); a function of the room when
+ * what a list may take depends on it.
+ *
+ * `measureKey` names the layout the caller reads `room` in: a new key measures again in the commit that brings it, and
+ * until then `room` is null. A choice made once on `room` (the page's arrangement) needs it, or it would be made on the
+ * measure of the layout before.
+ */
+export function useFillRows(lists: number[][] | ((room: number) => number[][]), measureKey = ''): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
+  const [measured, setMeasured] = useState<{ key: string; room: number } | null>(null);
+  const room = measured?.room ?? 0;
   // The words around the rows can wrap differently with one row more: past a few readings of the SAME box only a
   // smaller room is believed, so a count that would swing between two values settles on the lower one.
   const settled = useRef({ height: -1, room: 0, reads: 0 });
@@ -43,6 +50,7 @@ export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | nu
     observer.current = null;
     const content = box?.firstElementChild;
     if (!box || !(content instanceof HTMLElement)) return;
+    settled.current = { height: -1, room: 0, reads: 0 };
     const read = () => {
       // The content's own height, without the share of the room it is drawn with. Same task, never painted.
       const grow = content.style.flexGrow;
@@ -59,21 +67,21 @@ export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | nu
         if (last.reads >= MAX_REREADS && next > last.room) return;
         settled.current = { height, room: next, reads: last.reads + 1 };
       }
-      setRoom(next);
+      setMeasured((current) => (current?.key === measureKey && current.room === next ? current : { key: measureKey, room: next }));
     };
     read();
     observer.current = new ResizeObserver(read);
     observer.current.observe(box);
     observer.current.observe(content);
-  }, []);
+  }, [measureKey]);
   useEffect(() => () => observer.current?.disconnect(), []);
 
-  const { counts, taken } = planFill(room, lists);
+  const { counts, taken } = planFill(room, typeof lists === 'function' ? lists(room) : lists);
   // A pair, for the reason `useElementWidth` gives. `boxRef` goes on the box that takes the tile's free height
   // (`flex flex-1 flex-col`).
   return [boxRef, {
     counts,
-    left: measured === null ? null : Math.max(0, room - taken),
+    room: measured?.key === measureKey ? room : null,
     // A sum of grow factors under 1 hands out only that share of the free space: the part no row took.
     contentStyle: { flexGrow: room > taken ? (room - taken) / room : 0, flexShrink: 0, flexBasis: 'auto' },
     creditStyle: { flex: 'none', marginTop: -taken },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseArrangement, growSteps, MAX_TILE_AIR, planFill } from '@/lib/utils/tileFill';
+import { chooseArrangement, growSteps, MAX_TILE_AIR, planFill, rowsBesideChart } from '@/lib/utils/tileFill';
 
 const rows = (height: number, n: number) => Array<number>(n).fill(height);
 
@@ -40,6 +40,35 @@ describe('growSteps', () => {
 
   it('takes what the rows before it left', () => {
     expect(planFill(100, [rows(36, 1), growSteps(320)])).toEqual({ counts: [1, 8], taken: 100 });
+  });
+});
+
+describe('rowsBesideChart', () => {
+  // «Le prossime rate»: the first row brings its title (36 + 32), the others are 32.
+  const upcoming = [68, ...rows(32, 8)];
+
+  it('draws none while the chart alone fills the room, less than a step apart', () => {
+    expect(rowsBesideChart(333, 333, upcoming)).toEqual([]);
+    expect(rowsBesideChart(340, 333, upcoming)).toEqual([]);
+  });
+
+  it('takes one row as soon as a step is left, even where the rest is shorter than the row', () => {
+    // 187 px of chart may grow by 333; in a room of 387 it leaves 54, less than the 68 of a row: the chart gives way.
+    const beside = rowsBesideChart(387, 333, upcoming);
+    expect(beside).toEqual([68]);
+    // 387 - 68 = 319: 39 steps of 8 are 312, and 7 px are left.
+    expect(planFill(387, [beside, growSteps(333)])).toEqual({ counts: [1, 39], taken: 380 });
+  });
+
+  it('takes the fewest that bring the chart under its ceiling', () => {
+    // 600 - 333 = 267 too many: 68 + 32 × 6 = 260 leaves 7, under a step; one row less leaves 39.
+    expect(rowsBesideChart(600, 333, upcoming)).toHaveLength(7);
+  });
+
+  it('never asks for more than the rows there are, nor for a row taller than the room', () => {
+    expect(rowsBesideChart(600, 333, [68])).toEqual([68]);
+    expect(rowsBesideChart(60, 0, upcoming)).toEqual([]);
+    expect(rowsBesideChart(0, 333, upcoming)).toEqual([]);
   });
 });
 

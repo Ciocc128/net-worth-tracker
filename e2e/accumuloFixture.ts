@@ -72,10 +72,16 @@ export interface AccumuloShape {
   purchases?: number;
   /** How many finished plans «Piani conclusi» lists. */
   closedPlans?: number;
+  /** The last of them stopped after two installments and has a name as long as a person may write one. */
+  interrupted?: boolean;
 }
 
+/** 55 characters, under the 60 the plan's dialog accepts. */
+export const LONG_PLAN_NAME = 'PIANO DI ACCUMULO PER LA CASA E LA PENSIONE INTEGRATIVA';
+const INTERRUPTED_AFTER = 2;
+
 /** Writes the model and the active plan (installment 3 of 12 open). */
-export async function seedAccumuloFixture({ purchases, closedPlans = 0 }: AccumuloShape = {}): Promise<void> {
+export async function seedAccumuloFixture({ purchases, closedPlans = 0, interrupted = false }: AccumuloShape = {}): Promise<void> {
   const now = new Date();
   const WEIGHTS = purchases
     ? Array.from({ length: purchases }, (_, i) => ({ assetId: purchaseId(i + 1), targetPercentage: 100 / purchases, label: `Strumento inventato ${i + 1}`, price: TILE_PRICE, quantity: 1 }))
@@ -151,16 +157,20 @@ export async function seedAccumuloFixture({ purchases, closedPlans = 0 }: Accumu
   };
   await write(`accumulationPlans/${PLAN_ID}`, planDocument);
   await Promise.all(
-    Array.from({ length: closedPlans }, (_, k) =>
-      write(`accumulationPlans/${closedPlanId(k + 1)}`, {
-        ...planDocument, name: `Piano concluso ${k + 1}`, status: 'completed', startMonth: monthKeyAt(-14 - 12 * k), closedAt: now,
+    Array.from({ length: closedPlans }, (_, k) => {
+      const stopped = interrupted && k === closedPlans - 1;
+      const executed = stopped ? INTERRUPTED_AFTER : installments.length;
+      return write(`accumulationPlans/${closedPlanId(k + 1)}`, {
+        ...planDocument, name: stopped ? LONG_PLAN_NAME : `Piano concluso ${k + 1}`, status: stopped ? 'cancelled' : 'completed', startMonth: monthKeyAt(-14 - 12 * k), closedAt: now,
         installments: installments.map((installment, i) => ({
           ...installment, month: monthKeyAt(-14 - 12 * k + i),
-          ...(i === 11 ? { measurement: planDocument.baseline.measurement } : {}),
-          lines: installment.lines.map((line) => ({ ...line, status: 'executed', executedQuantity: line.plannedQuantity, executedAmountEur: line.plannedAmountEur })),
+          ...(i === executed - 1 ? { measurement: planDocument.baseline.measurement } : {}),
+          lines: installment.lines.map((line) => (i < executed
+            ? { ...line, status: 'executed', executedQuantity: line.plannedQuantity, executedAmountEur: line.plannedAmountEur }
+            : { ...line, status: 'planned', executedQuantity: undefined, executedAmountEur: undefined })),
         })),
-      }),
-    ),
+      });
+    }),
   );
 }
 

@@ -14,7 +14,7 @@
  * up to `CHART_MAX_HEIGHT`, then the class rows breathe. What it cannot take is told to the tab (`onUnfilled`), which
  * moves Piani conclusi under it or, with none to move, hands it the coming installments (`upcoming`).
  */
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
@@ -24,7 +24,7 @@ import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
 import { useFillRows } from '@/lib/hooks/useFillRows';
-import { GROW_STEP, growSteps } from '@/lib/utils/tileFill';
+import { GROW_STEP, growSteps, rowsBesideChart } from '@/lib/utils/tileFill';
 import { cn } from '@/lib/utils';
 import type { UpcomingInstallment } from '@/lib/utils/accumuloSummary';
 import { UpcomingInstallments, upcomingRowHeights } from '@/components/allocation/tiles/UpcomingInstallments';
@@ -55,9 +55,9 @@ interface ClassiDelPianoTileProps {
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. */
   collapse?: TileCollapse;
   asideWhenClosed?: string;
-  /** At `desktop:`, the px of the room nothing here could take, as soon as the tile is measured and at every change. */
+  /** At `desktop:`, the px of the room the chart cannot take at its ceiling, once this layout is measured and at every change. */
   onUnfilled?: (left: number) => void;
-  /** «Le prossime rate», for the room the chart leaves when no other tile can come under this one. */
+  /** «Le prossime rate», for the room the chart cannot take. */
   upcoming?: readonly UpcomingInstallment[];
 }
 
@@ -87,18 +87,27 @@ export function ClassiDelPianoTile({ plan, trajectory, currentIndex, band, colla
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const hasChart = trajectory.length > 1;
   const [chartRef, chartWidth] = useElementWidth();
-  const [fillBoxRef, fill] = useFillRows([isDesktop && hasChart ? growSteps(CHART_MAX_HEIGHT - CHART_OWN_HEIGHT) : [], isDesktop ? upcomingRowHeights(upcoming) : []]);
-  const chartGrow = fill.counts[0] * GROW_STEP;
   const ownHeight = chartWidth === null ? CHART_OWN_HEIGHT : Math.min(CHART_OWN_HEIGHT, chartWidth * CHART_RATIO);
-  const { left } = fill;
+  const chartMax = hasChart ? CHART_MAX_HEIGHT - ownHeight : 0;
+  const [fillBoxRef, fill] = useFillRows(
+    (room) => (isDesktop ? [rowsBesideChart(room, chartMax, upcomingRowHeights(upcoming)), growSteps(chartMax)] : [[], []]),
+    `${isDesktop}|${plan.id}|${chartWidth}`,
+  );
+  const chartGrow = fill.counts[1] * GROW_STEP;
+  const { room } = fill;
+  // The page chooses its arrangement once on this figure: never on the measure of a compact layout, of another plan, or
+  // of a chart still drawn at the width it had before.
+  const contentRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (isDesktop && left !== null) onUnfilled?.(left);
-  }, [isDesktop, left, onUnfilled]);
+    if (!isDesktop || room === null) return;
+    if (hasChart && (chartWidth === null || Math.abs((contentRef.current?.getBoundingClientRect().width ?? 0) - chartWidth) > 1)) return;
+    onUnfilled?.(Math.max(0, room - chartMax));
+  }, [isDesktop, room, hasChart, chartWidth, chartMax, onUnfilled]);
 
   return (
     <Tile eyebrow={ACCUMULO_CLASSES_TILE_EYEBROW} aside={ACCUMULO_CLASSES_TILE_ASIDE} asideWhenClosed={asideWhenClosed} collapse={collapse}>
       <div ref={fillBoxRef} className="flex flex-1 flex-col">
-      <div style={fill.contentStyle} className="flex flex-col">
+      <div ref={contentRef} style={fill.contentStyle} className="flex flex-col">
       {hasChart && (
         <div ref={chartRef} data-fill-grow={chartGrow} className="mt-3">
           <ClassDriftChart
@@ -143,7 +152,7 @@ export function ClassiDelPianoTile({ plan, trajectory, currentIndex, band, colla
           </ul>
         </div>
       )}
-      <UpcomingInstallments upcoming={upcoming} shown={fill.counts[1]} />
+      <UpcomingInstallments upcoming={upcoming} shown={fill.counts[0]} />
       </div>
       <div style={fill.creditStyle} data-fill-credit="" aria-hidden="true" />
       </div>

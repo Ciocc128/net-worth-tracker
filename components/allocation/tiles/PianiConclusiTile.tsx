@@ -103,7 +103,7 @@ export function PianiConclusiTile({ ownerId, plans, allPlans, targets, collapse,
               return (
                 <tr key={plan.id} className="border-b border-border last:border-0">
                   <th scope="row" className="py-1.5 pr-2 text-left font-normal text-foreground">
-                    <span className="line-clamp-2 break-words">{row.name}</span>
+                    <span className={`line-clamp-2 break-words ${narrow ? 'desktop:line-clamp-none' : ''}`}>{row.name}</span>
                     {narrow && (
                       <span className="mt-0.5 hidden font-mono text-[11px] tabular-nums text-muted-foreground desktop:block">
                         {describeClosedPlanPeriod(row.startMonth, row.endMonth)}
