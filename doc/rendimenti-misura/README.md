@@ -414,6 +414,8 @@ vuota.
 
 ### D-RM1 — Lordo d'imposta, netto di commissioni · **presa** (proprietario, 2026-11-14)
 
+> [Revisione del 22/12/2026](../rendimenti-review/README.md) · Estesa da D-REN1 e D-REN21–24 per strumento e costi espliciti.
+
 Il rendimento è uno solo, lordo d'imposta e netto delle commissioni di negoziazione, nelle due modalità.
 Riferimento T6: 15.000 €, 10 € di commissioni e 260 € di tassa → pesano i 10 €, non i 260 €.
 
@@ -444,6 +446,8 @@ categoria dei dividendi senza record nel registro è l'interesse del suo conto.
 
 ### D-RM4 — Nel mese in corso il flusso si ferma al giorno di cattura dello snapshot · **presa** (proprietario, 2026-11-14)
 
+> [Revisione del 22/12/2026](../rendimenti-review/README.md) · Superata in parte da D-REN8. Il solo giorno di cattura non garantisce che il movimento sia incluso nel mese in corso. I mesi chiusi restano interi.
+
 § 5.4. I mesi chiusi restano interi.
 
 - *Alternativa B: fermarsi a oggi.* Sbaglia quando lo snapshot è di un giorno precedente (cron fermo, o prima
@@ -452,6 +456,8 @@ categoria dei dividendi senza record nel registro è l'interesse del suo conto.
 - Scelta la prima.
 
 ### D-RM5 — Un buco è un solo sotto-periodo · **presa** (proprietario, 2026-11-14)
+
+> [Revisione del 22/12/2026](../rendimenti-review/README.md) · Estesa da D-REN9 e D-REN17 per statistiche e finestre mobili.
 
 § 5.5: flussi sommati, rendimento nella cella del mese che chiude, una osservazione mensile equivalente per la
 volatilità.
@@ -462,6 +468,8 @@ volatilità.
 - Scelta la prima.
 
 ### D-RM6 — Flusso a metà mese (Dietz modificato) · **presa** (proprietario, 2026-11-14)
+
+> [Revisione del 22/12/2026](../rendimenti-review/README.md) · Superata da D-REN5, D-REN6 e D-REN10 per pesi, XIRR e intervalli non misurabili.
 
 § 5.6, con le tre guardie e l'IRR sugli stessi istanti. **Sposta di poco ogni cifra già pubblicata** (T1: TWR
 annualizzato da 8,243% a 7,977%).

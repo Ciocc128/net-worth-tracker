@@ -1,6 +1,6 @@
 # Stato del progetto
 
-> **Aggiornato il 21/12/2026** dal coordinatore. Per cambiamenti significativi, un coordinatore alla volta
+> **Aggiornato il 22/12/2026** dal coordinatore. Per cambiamenti significativi, un coordinatore alla volta
 > integra gli handoff nella versione più recente (D-WF-03). Le altre voci conservano le fonti originali.
 >
 > **Fonte di ogni voce**: `[codice]` verificata nella repo o su GitHub (commit, PR, dossier) · `[memoria-hub]` nota
@@ -21,6 +21,7 @@
 
 | Lavoro | Stato | Prossimo passo | Fonte |
 | --- | --- | --- | --- |
+| **Rendimenti · review calcoli** | [D-REN1–32](rendimenti-review/README.md) prese, critica di Claude recepita da Codex, 64 casi indipendenti verificati a mano. Nessuna correzione applicata | Validare [25 task](rendimenti-review/tasks.md) e prove delle parti divise. Nucleo su branch di integrazione, rilascio unico. FIX Movimenti separato prima di REN5 | `[codice]` |
 | **Esperimento Claude + Codex** | Step A e B integrati (#338, #340), responsabilità su STATUS chiarita (#339). Step C completato secondo l’handoff del 21/12 | Workflow v1 e prima review incrociata nella [PR #341](https://github.com/Ciocc128/net-worth-tracker/pull/341#issuecomment-7928569141). Valutazione il **17/01/2027** | `[codice]` · Step C da handoff, senza nuova verifica Todoist |
 | **Pianificazione guidata dei budget** (p1, entro il 31/12/2026) | Dossier su `main` (#337), D-PB1–D-PB16 prese | PB1 calcoli → PB2 finestra → giro Mac | `[codice]` |
 | **Alleggerire Cashflow, Allocazione e Panoramica** (p1) | Dopo #336 restano rossi `perf:budget` di Cashflow, Allocazione, Panoramica e la prima schermata a 390 di Allocazione, Strategia, Tracciamento | Thread da proporre: alleggerire, non alzare i tetti | `[memoria-hub]` |

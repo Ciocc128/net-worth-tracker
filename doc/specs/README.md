@@ -14,6 +14,7 @@
 
 | Spec | AFU | ATE · task | Stato |
 | --- | --- | --- | --- |
+| Rendimenti — revisione calcoli | [rendimenti-review](../rendimenti-review/README.md) §§ 1–3, 5–6 · [audit](../rendimenti-review/audit.md) | § 4 · [25 task](../rendimenti-review/tasks.md) | D-REN1–32 prese, critica recepita, specifiche e categorie residue da approvare |
 | Pianificazione guidata dei budget | [pianificazione-budget](../pianificazione-budget/README.md) §§ 1–6, 10 | § 7: PB1 calcoli → PB2 finestra, entro il 31/12/2026 | PB1 su main (#343), PB2 in PR |
 | Ribilanciamento 2027 — target, modello, regola (RB-A+B) | [ribilanciamento-2027](../ribilanciamento-2027/README.md) §§ 1–8 | § 9: RB1, RB2 | implementata; seguiti in § 10 |
 | Ribilanciamento 2027 — revisione trimestrale (RB-C) | [revisione-trimestrale](../ribilanciamento-2027/revisione-trimestrale.md) §§ 1–8 | § 9: RC1 fisco, RC2 motore, RC3 schermate | implementata; RB-I (zainetto per broker) da specificare |
