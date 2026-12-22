@@ -6,11 +6,21 @@
 
 ## Ruoli
 
-**A = Claude, B = Codex.** Sono etichette di un flusso, non una gerarchia: nelle tabelle sotto A e B indicano chi fa
-il passo. Sceglie il proprietario a chi delegare ogni task e quali ruoli assegnare; il flusso dà il punto di partenza.
-Si invertono sul singolo task motivandolo nell'intestazione della specifica. Chi scrive il codice non fa la review dello stesso
-task; chi scrive la specifica fa il codice solo in una sessione diversa da quella che coordina l'epic. Il passaggio
-da un provider all'altro lo avvia il proprietario.
+**A è il provider che coordina l'epic, B è l'altro** (D-WF-14, 22/12). Sono etichette di un flusso, non una
+gerarchia: nelle tabelle sotto indicano chi fa il passo.
+
+| Epic | A | B | Flusso Normale: specifica → codice → review |
+| --- | --- | --- | --- |
+| Coordinata da Claude | Claude | Codex | Claude → Codex → Claude |
+| Coordinata da Codex | Codex | Claude | Codex → Claude → Codex |
+
+- Un task senza epic: A e B si indicano esplicitamente all'assegnazione.
+- Sceglie il proprietario a chi delegare ogni task e quali ruoli assegnare; il flusso dà il punto di partenza.
+  Si può derogare sul singolo task motivandolo nell'intestazione della specifica.
+- L'intestazione registra i nomi effettivi dei provider, non solo A e B, così lo storico resta leggibile anche se
+  il coordinatore cambia.
+- Chi scrive il codice non fa la review dello stesso task; chi coordina l'epic scrive il codice solo in una sessione
+  diversa da quella che coordina. Il passaggio da un provider all'altro lo avvia il proprietario.
 
 ## Come si classifica
 
@@ -66,7 +76,7 @@ Il proprietario decide la review caso per caso (D-WF-12); questo file dice solo 
 ```
 Categoria:
 Motivo:            (prove: file, funzioni, chiamanti; inversione di ruolo, se c'è, e perché)
-Specifica: | Critica: | Codice: | Review:
+Specifica: | Critica: | Codice: | Review:     (nomi dei provider: Claude o Codex)
 Verifica:
 ```
 

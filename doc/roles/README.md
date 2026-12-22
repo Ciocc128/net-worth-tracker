@@ -3,7 +3,7 @@
 > Materiale sperimentale. Per l’uscita seguire [D-EXP-16](../decisions.md), anche per il diario.
 
 Claude Code e Codex (desktop o CLI) possono ricoprire ogni ruolo (D-EXP-04). Il proprietario decide a chi delegare
-ogni task e i ruoli; il punto di partenza per categoria è in [workflow-classificazione](../workflow-classificazione.md).
+ogni task e i ruoli; il punto di partenza per categoria è in [workflow-classificazione](../workflow-classificazione.md), dove A è chi coordina l'epic e B l'altro provider.
 I ruoli si possono invertire anche sul singolo task, motivandolo (D-WF-14). Il Piccolo parte da un prompt breve; il
 provider del coordinatore può scrivere il codice in una sessione worker separata (D-WF-15). Al cambio di sessione o agente rileggere
 [STATUS](../STATUS.md), [decisioni](../decisions.md) e ultimo handoff prima di riprendere.
