@@ -67,7 +67,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RB | 1–14 | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 6 | 2026-12-19/20 | prese |
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–24 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20/21 | prese |
-| D-WF | 1–12 | questo file, § 2.1 | 2026-12-21 | prese |
+| D-WF | 1–24 | questo file, § 2.1 | 2026-12-21/22 | prese |
 | D-EXP | 1–17 | § 2 (1–14), § 2.2 (15–17) | 2026-12-21 | prese |
 
 **Collisioni note.** `D-CS` è due serie (calendario delle spese e cron serale): si cita con il dossier. `D-T` di
@@ -84,7 +84,7 @@ Prese dal proprietario il 21/12/2026 (handoff dell'esperimento, sessione di pian
 | D-EXP-01 | 21/12/2026 | Esperimento di circa un mese con Claude Code e Codex CLI, reversibile per costruzione. Synara e altri harness sopra questi due sono fuori scope e rimandati. | Provare due harness senza perdere niente se non convince. | confermata |
 | D-EXP-02 | 21/12/2026 | La fonte di verità sta fuori dai provider: la repo (`AGENTS.md` e `doc/`) e Todoist (progetto Net-Worth-Tracker). La memoria del progetto claude.ai e le sessioni Codex non valgono come fonte. | Due agenti devono leggere la stessa verità. | confermata |
 | D-EXP-03 | 21/12/2026 | Il contenuto condiviso sta in `AGENTS.md`; `CLAUDE.md` contiene solo `@AGENTS.md` e le istruzioni specifiche di Claude; in `AGENTS.md` niente istruzioni specifiche di Codex. | Un solo testo per ogni agente, senza copie che divergono. | confermata |
-| D-EXP-04 | 21/12/2026 | I ruoli non dipendono dal provider: coordinatore, worker, revisore (definiti in `doc/roles/`). Base: Claude coordina, Codex lavora o revisiona; si può invertire per epic, mai a metà di un task. | Confrontare i provider nello stesso ruolo. | confermata |
+| D-EXP-04 | 21/12/2026 | I ruoli non dipendono dal provider: coordinatore, worker, revisore (definiti in `doc/roles/`). Base: Claude coordina, Codex lavora o revisiona; si può invertire per epic, mai a metà di un task. | Confrontare i provider nello stesso ruolo. | confermata; «mai a metà task» e «di base» sostituiti da D-WF-14 e D-WF-15 (22/12) |
 | D-EXP-05 | 21/12/2026 | Un solo coordinatore per epic, indicato su Todoist con `exp-coord:claude` o `exp-coord:codex`; chi esegue un task con `exp-agent:claude` o `exp-agent:codex`. | Sapere sempre chi decide e chi esegue. | confermata |
 | D-EXP-06 | 21/12/2026 | Una decisione è valida solo se è scritta in `doc/decisions.md` o in un dossier indicizzato da `doc/decisions.md`. Vale per ogni provider, anche per il progetto claude.ai. A fine sessione il coordinatore aggiorna `doc/STATUS.md`. | Le decisioni non restano nella memoria di un solo agente. | frequenza di aggiornamento superata da D-WF-03 |
 | D-EXP-07 | 21/12/2026 | Nessun agente fa push su `main`, perché `main` va in produzione su Vercel. Si lavora con branch o worktree e PR. | Proteggere la produzione. | confermata |
@@ -116,6 +116,18 @@ dossier; `doc/specs/` è un indice e non sposta AFU e ATE.
 | D-WF-10 | L’incarico esplicito autorizza solo gli aggiornamenti ordinari della card indicati in WORKFLOW § 1, salvo limiti più restrittivi. Indicare lo stato Git nell’handoff di ogni task con branch. | Rendere prevedibili i passaggi tra agenti. |
 | D-WF-11 | Per tutti gli agenti prevalgono le decisioni registrate sulla memoria. Verificare lo stato nelle fonti operative. Coordinare STATUS controllando PR, handoff, worktree e base prima del push. | Evitare dati superati e aggiornamenti concorrenti. |
 | D-WF-12 | Ruoli e prerequisiti restano in WORKFLOW § 1. Sequenziare dipendenze e sovrapposizioni sostanziali. Il proprietario decide sulla review caso per caso prima di rendere pronta la PR. Risposte nella stessa PR previa autorizzazione. | Consentire lavoro indipendente e rendere verificabile la review. |
+| D-WF-13 | Classificazione del task (critico, diffuso, piccolo, normale) e flussi A/B in [workflow-classificazione](workflow-classificazione.md), unica fonte. Il rimando sta solo in `AGENTS.md`. | Un solo testo per ogni agente. |
+| D-WF-14 | A è il provider che coordina l'epic e B l'altro; senza epic, A e B si nominano all'assegnazione. Il proprietario decide a chi delegare ogni task e i ruoli; si può derogare sul singolo task, motivando nell'intestazione della specifica, che registra i nomi effettivi dei provider. Sostituisce «mai a metà task» e «di base Claude coordina» di D-EXP-04 e la prima versione di D-WF-14 (A = Claude, B = Codex, 22/12). | La matrice resta, ma si può provare ogni provider in ogni ruolo senza una deroga per task. |
+| D-WF-15 | Chi scrive il codice può essere A, ma in una sessione diversa da quella che coordina l'epic. Sostituisce «non scrive codice» di `doc/roles/coordinator.md`. | Separare coordinamento ed esecuzione. |
+| D-WF-16 | Il task Piccolo parte da un prompt breve senza dossier; l'intestazione della specifica va nella PR. Deroga a `AGENTS.md` § 6 punto 2. | Evitare un dossier per una riga di codice. |
+| D-WF-17 | Il coordinatore propone la categoria dopo aver letto il codice, con prove. Può alzarla; per abbassarla serve l'OK del proprietario. Nel dubbio: più alta se tocca dati o calcoli, altrimenti più bassa. Un numero giusto ma mostrato sbagliato o in ritardo conta come «cambia un numero» (22/12). | Errare dal lato sicuro dove i numeri contano. |
+| D-WF-18 | Piccoli e normali: dichiarare la categoria e procedere, senza togliere gli OK di WORKFLOW § 1. Critici, diffusi e dubbi attendono l'approvazione. | Rapidità senza perdere i permessi. |
+| D-WF-19 | Chi scopre che la categoria non regge si ferma e lo segnala. Più di due domande sostanziali o più di due giri di correzione: il task è rivalutato come diffuso. | Il costo di una categoria sbagliata emerge presto. |
+| D-WF-20 | Il reviewer segnala e non modifica il codice. Per i Piccoli la verifica è il test più il proprietario sul diff. La review resta decisa caso per caso (D-WF-12). | Coerenza con D-EXP-13. |
+| D-WF-21 | I task critici hanno 2-3 casi con risultato atteso calcolato a mano o da fonte esterna, mai dal modello che scrive il codice. Specifica e merge li approva il proprietario. | Estende la regola 9 di WORKFLOW § 1. |
+| D-WF-22 | Ogni specifica comincia con l'intestazione: categoria, motivo, ruoli, verifica. | Rendere la classificazione verificabile. |
+| D-WF-23 | Quota finita: l'altro provider prende il ruolo scoperto, meglio tra un task e l'altro, con l'handoff. Il passaggio lo avvia il proprietario. | Continuità senza perdere decisioni. |
+| D-WF-24 | Label `flusso-piccolo`, `flusso-normale`, `flusso-diffuso`, `flusso-critico`, permanenti, indipendenti dalle label `exp-*`. Bilancio di fine mese: una riga per task nella PR, somma mensile del coordinatore. | Misurare con il minimo attrito. |
 
 ### 2.2 Esperimento · workflow v1 · 21/12/2026
 

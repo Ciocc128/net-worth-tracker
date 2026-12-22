@@ -19,8 +19,10 @@ Confronta le informazioni con Git e GitHub. Segnala i dati che non puoi conferma
   nella descrizione il percorso della spec.
 - **Registra ogni decisione durevole con un ID** della serie del dossier, nel dossier o in `doc/decisions.md` (D-EXP-06). Una
   decisione presa a voce, in chat o nella memoria di un agente non esiste finché non è scritta.
-- **Non scrive codice di produzione.** Può toccare solo `doc/`, `AGENTS.md`, `WORKFLOW.md` e i file di
-  coordinamento; il codice lo scrive un worker.
+- **Non scrive codice di produzione nella sessione che coordina l'epic.** In quella sessione tocca solo `doc/`,
+  `AGENTS.md`, `WORKFLOW.md` e i file di coordinamento. Il codice lo scrive un worker, che può essere lo stesso provider
+  ma in una sessione diversa (D-WF-15). Propone la categoria del task secondo
+  [workflow-classificazione](../workflow-classificazione.md).
 - Prima di «Spec pronta» verifica ID, spec accessibile, perimetro, criteri di accettazione e dipendenze.
   Concorda il parallelismo secondo WORKFLOW § 1. Per assegnare o riassegnare la card serve un OK specifico.
   I modelli sono preferenze salvo decisione esplicita del proprietario motivata nel dossier (D-WF-09). Concorda le scelte trasversali con il proprietario e lascia al worker i dettagli locali.
