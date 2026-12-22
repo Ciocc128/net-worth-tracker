@@ -15,7 +15,7 @@
 | Spec | AFU | ATE · task | Stato |
 | --- | --- | --- | --- |
 | Pianificazione guidata dei budget | [pianificazione-budget](../pianificazione-budget/README.md) §§ 1–6, 10 | § 7: PB1 calcoli → PB2 finestra, entro il 31/12/2026 | PB1 su main (#343), PB2 in PR |
-| Tile senza buchi | [tile-senza-buchi](../tile-senza-buchi/README.md) §§ 1–6 | § 7: TB1 pilota Strategia → TB2–TB8 | da implementare; D-TL4–8 e categoria da confermare |
+| Tile senza buchi | [tile-senza-buchi](../tile-senza-buchi/README.md) §§ 1–6 | § 7: TB1 pilota Strategia → TB2–TB8 | in corso: TB1 |
 | Ribilanciamento 2027 — target, modello, regola (RB-A+B) | [ribilanciamento-2027](../ribilanciamento-2027/README.md) §§ 1–8 | § 9: RB1, RB2 | implementata; seguiti in § 10 |
 | Ribilanciamento 2027 — revisione trimestrale (RB-C) | [revisione-trimestrale](../ribilanciamento-2027/revisione-trimestrale.md) §§ 1–8 | § 9: RC1 fisco, RC2 motore, RC3 schermate | implementata; RB-I (zainetto per broker) da specificare |
 | Ribilanciamento 2027 — aree D–H dell'handoff | non ancora scritte | sotto-card dell'epic su Todoist (RB-D+E, RB-F, RB-G, RB-H) | da specificare |

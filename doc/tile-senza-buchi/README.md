@@ -1,7 +1,7 @@
 # Tile senza buchi (dossier)
 
 ```
-Categoria: diffuso (TB1–TB6, TB8); critico e diffuso solo TB7 — da confermare dal proprietario (D-WF-18)
+Categoria: diffuso (TB1–TB6, TB8); critico e diffuso solo TB7 — confermata dal proprietario il 22/12/2026
 Motivo: cambia la disposizione, non i numeri, su 13 pagine; regole implicite in `TILE_CELL_CLASS`, nelle griglie di
         pagina e nelle prove che misurano le posizioni (`e2e/allocation.effetto.spec.ts`). TB7 tocca un riepilogo in
         cache e un residuo mostrato (`buildTopCategories`, `DASHBOARD_OVERVIEW_SOURCE_VERSION`, `CategoryTile`).
@@ -10,8 +10,8 @@ Verifica: sonda «niente buchi» (§ 7.2) in e2e, più giudizio visivo e budget 
 ```
 
 > Card Todoist «tile senza buchi» (`6jFGc33mphqVfg2J`, p1). Review di progettazione del 22 dicembre 2026 su una copia
-> locale dei dati del proprietario; D-TL1–D-TL3 prese dal proprietario lo stesso giorno («ok si a tutte»). Le altre
-> sono scelte di dettaglio di questa specifica, **da confermare** (§ 8).
+> locale dei dati del proprietario; D-TL1–D-TL3 prese dal proprietario lo stesso giorno («ok si a tutte»);
+> la categoria e D-TL4–D-TL8 confermate alle 14:53 dello stesso giorno («confermo»).
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/5u3wLbVi1oSUCwKfc7bRUQ, oggi e proposta
 > per sei pagine con pochi, medi e molti dati. Cifre e righe sono inventate; le altezze sono simulate. Dove schizzo e
@@ -151,11 +151,11 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL1 | **Presa** (22/12) | La regola in quattro passi del § 4 vale per tutte le pagine. | Solo stirare i tile: sposta il vuoto dentro. Incastro automatico: l'ordine cambia con i dati. Altezze fisse con scorrimento interno: nasconde i dati. Colonna unica: pagina molto più lunga. |
 | D-TL2 | **Presa** (22/12) | Le liste mostrano più righe quando c'è posto. Il numero di righe cambia da un mese all'altro. | Numero fisso: è la causa di parte dei vuoti. |
 | D-TL3 | **Presa** (22/12) | Un tile cambia posto solo fra due disposizioni previste, scelte all'apertura. | Posto sempre fisso: con pochi o molti dati il vuoto torna. Posto libero: la pagina non si impara. |
-| D-TL4 | Da confermare | Bilanciamento ha una disposizione sola, con Ordini a tutta larghezza sotto. | Ordini a destra, come oggi: vuoto fino a circa 10 ordini. |
-| D-TL5 | Da confermare | Respiro massimo 8 px per riga e 48 px per tile. | Nessun limite: le righe si staccano e la lista non si legge più come una lista. |
-| D-TL6 | Da confermare | Pagina pilota: Strategia. | Bilanciamento: vuoto più alto, ma non prova la seconda disposizione. |
-| D-TL7 | Da confermare | TB7 è separato e segue il flusso critico e diffuso. | Dentro TB5: porterebbe la critica di Codex su tutta la Panoramica. |
-| D-TL8 | Da confermare | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
+| D-TL4 | **Presa** (22/12) | Bilanciamento ha una disposizione sola, con Ordini a tutta larghezza sotto. | Ordini a destra, come oggi: vuoto fino a circa 10 ordini. |
+| D-TL5 | **Presa** (22/12) | Respiro massimo 8 px per riga e 48 px per tile. | Nessun limite: le righe si staccano e la lista non si legge più come una lista. |
+| D-TL6 | **Presa** (22/12) | Pagina pilota: Strategia. | Bilanciamento: vuoto più alto, ma non prova la seconda disposizione. |
+| D-TL7 | **Presa** (22/12) | TB7 è separato e segue il flusso critico e diffuso. | Dentro TB5: porterebbe la critica di Codex su tutta la Panoramica. |
+| D-TL8 | **Presa** (22/12) | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
 
 ## 9. Punti aperti
 
