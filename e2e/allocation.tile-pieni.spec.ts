@@ -9,6 +9,7 @@ import { restoreStrategia, writeStrategia } from './strategiaFixture';
 
 const GRID = 'strategia-grid';
 const COLUMNS = { columns: 2 };
+const MODEL_TILE = 'Portafoglio modello';
 
 async function openStrategia(page: Page) {
   await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
@@ -29,18 +30,24 @@ for (const instruments of [4, 10, 16, 20]) {
   });
 }
 
-for (const [instruments, grouped] of [[20, 2], [20, 6], [16, 3]]) {
-  test(`nessun buco con ${instruments} strumenti, gli ultimi ${grouped} un gruppo solo`, async ({ page }) => {
-    await writeStrategia(instruments, { grouped });
-    const rows = page.locator('section[aria-label="Portafoglio modello"] tbody tr');
+// Il gruppo in fondo, a cavallo dell'ottava riga, in mezzo alla lista e in testa.
+for (const [instruments, grouped, groupAt] of [[20, 2, 19], [20, 6, 15], [16, 3, 14], [20, 6, 8], [20, 6, 5], [20, 6, 1]]) {
+  test(`nessun buco con ${instruments} strumenti e un gruppo di ${grouped} dalla riga ${groupAt}`, async ({ page }) => {
+    await writeStrategia(instruments, { grouped, groupAt });
+    const model = page.locator('section[aria-label="Portafoglio modello"]');
+    const rows = model.locator('tbody tr');
     for (const width of [1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await openStrategia(page);
-      await expectNoHoles(page, GRID, `${instruments} strumenti, gruppo di ${grouped}, a ${width}`, COLUMNS);
-      // Il gruppo in fondo non obbliga a mostrare tutto ciò che lo precede.
+      await expectNoHoles(page, GRID, `${instruments} strumenti, gruppo di ${grouped} dalla riga ${groupAt}, a ${width}`, COLUMNS);
+      // Chiuso, il gruppo è una riga sola: né obbliga a mostrare il resto, né toglie pesi dagli otto minimi.
+      expect(await rows.count()).toBeGreaterThanOrEqual(8);
       expect(await rows.count()).toBeLessThan(instruments);
-      await expect(page.getByRole('button', { name: /^Mostra tutti i \d+ pesi$/ })).toBeVisible();
     }
+    if (groupAt <= 8) await expect(model.getByText(`INV${groupAt} · con altri ${grouped - 1} equivalenti`)).toBeVisible();
+    await model.getByRole('button', { name: /^Mostra tutti i \d+ pesi$/ }).click();
+    await expect(rows).toHaveCount(instruments);
+    await expect(model.getByText(/non riceve acquisti/)).toHaveCount(grouped - 1);
   });
 }
 
@@ -49,10 +56,14 @@ test('un portafoglio di quattro strumenti: bordi allineati e nessuna riga vera l
   for (const width of [1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await openStrategia(page);
-    await expectNoHoles(page, GRID, `portafoglio piccolo a ${width}`, { ...COLUMNS, outOfRows: true });
+    await expectNoHoles(page, GRID, `portafoglio piccolo a ${width}`, { ...COLUMNS, outOfRows: MODEL_TILE });
     await expect(page.locator('section[aria-label="Portafoglio modello"] tbody tr')).toHaveCount(4);
     // I due strumenti fuori dal modello hanno la loro riga: non resta altro da mostrare.
     await expect(page.getByTestId('model-outside-rows').locator('li')).toHaveCount(2);
+    // Il limite vale per il solo Portafoglio modello: un altro tile gonfiato si vede ancora.
+    const style = await page.addStyleTag({ content: '[data-tile="rule"] > section { padding-bottom: 144px !important }' });
+    await expect(expectNoHoles(page, GRID, `Regola gonfiata a ${width}`, { ...COLUMNS, outOfRows: MODEL_TILE })).rejects.toThrow('fascia bianca');
+    await style.evaluate((node) => (node as Element).remove());
   }
 });
 

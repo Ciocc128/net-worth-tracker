@@ -46,20 +46,22 @@ const objective = (id: string, kind: string, label: string, targetValue: number,
 let savedSettings: Json | null = null;
 
 export interface StrategiaShape {
-  /** How many of the last instruments of the model are one group of equivalents (AL16). */
+  /** How many instruments of the model are one group of equivalents (AL16): the last ones, or from `groupAt`. */
   grouped?: number;
+  /** The row of the tile the group starts on, from 1. */
+  groupAt?: number;
   /** A small portfolio: no invented instruments, the model holds the base account's four. */
   small?: boolean;
 }
 
 const SMALL_PORTFOLIO = ['seed-vwce', 'seed-aapl', 'seed-btp', 'seed-btc'];
 
-export async function writeStrategia(instruments: number, { grouped = 0, small = false }: StrategiaShape = {}): Promise<void> {
+export async function writeStrategia(instruments: number, { grouped = 0, groupAt, small = false }: StrategiaShape = {}): Promise<void> {
   const ids = small ? SMALL_PORTFOLIO : Array.from({ length: instruments }, (_, i) => instrumentId(i));
-  const alone = grouped > 1 ? ids.slice(0, -grouped) : ids;
-  const group = grouped > 1 ? ids.slice(-grouped) : [];
-  // Equal weights keep this order in the tile, so the group is its last row.
-  const each = 100 / (alone.length + (group.length > 0 ? 1 : 0));
+  // Equal weights keep this order in the tile.
+  const start = grouped > 1 ? (groupAt ?? ids.length - grouped + 1) - 1 : ids.length;
+  const group = ids.slice(start, start + grouped);
+  const units = [...ids.slice(0, start).map((id) => [id]), ...(group.length > 0 ? [group] : []), ...ids.slice(start + group.length).map((id) => [id])];
   if (!savedSettings) savedSettings = ((await (await fetch(`${FIRESTORE}/${SETTINGS}`, { headers: HEADERS })).json()) as { fields: Json }).fields;
   await patch(SETTINGS, {
     ...savedSettings,
@@ -86,10 +88,7 @@ export async function writeStrategia(instruments: number, { grouped = 0, small =
   );
   await patch(MODEL, toFields({
     userId: OWNER,
-    weights: [
-      ...alone.map((assetId) => ({ assetId, targetPercentage: each })),
-      ...(group.length > 0 ? [{ assetId: group[0], memberAssetIds: group, targetPercentage: each }] : []),
-    ],
+    weights: units.map((unit) => ({ assetId: unit[0], ...(unit.length > 1 ? { memberAssetIds: unit } : {}), targetPercentage: 100 / units.length })),
     origin: 'optimizer',
     updatedAt: new Date(),
     optimizerSnapshot: {

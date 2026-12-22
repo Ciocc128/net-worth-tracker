@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeModelOutsideNames, describeModelShowAll } from '@/lib/utils/weightOptimizerNarrative';
+import { describeModelClosedGroup, describeModelOutsideNames, describeModelShowAll } from '@/lib/utils/weightOptimizerNarrative';
 
 describe('describeModelOutsideNames', () => {
   const labels = ['AAA', 'BBB', 'CCC'];
@@ -21,4 +21,11 @@ describe('describeModelOutsideNames', () => {
 
 it('describeModelShowAll says how many weights the model has', () => {
   expect(describeModelShowAll(16)).toBe('Mostra tutti i 16 pesi');
+});
+
+describe('describeModelClosedGroup', () => {
+  it('says how many instruments the one row stands for', () => {
+    expect(describeModelClosedGroup('AAA', 2)).toBe('AAA · con un altro equivalente');
+    expect(describeModelClosedGroup('AAA', 6)).toBe('AAA · con altri 5 equivalenti');
+  });
 });

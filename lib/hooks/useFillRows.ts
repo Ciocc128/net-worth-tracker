@@ -20,11 +20,11 @@ export interface FillRows {
   contentStyle: CSSProperties;
   /** On its second and last child, an empty `div`. */
   creditStyle: CSSProperties;
-  /** Per list, how many of its units are drawn. */
+  /** Per list, how many of its rows are drawn. */
   counts: number[];
 }
 
-/** `lists`: per list, in the order they take the room, the height of each unit (`planFill`). */
+/** `lists`: per list, in the order they take the room, the height of each row (`planFill`). */
 export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
   const [room, setRoom] = useState(0);
   // The words around the rows can wrap differently with one row more: past a few readings of the SAME box only a

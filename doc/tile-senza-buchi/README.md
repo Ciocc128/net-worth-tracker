@@ -85,9 +85,10 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
-riga ciascuno. Un modello oltre 12 righe ne mostra 8 più quelle che ci stanno, con «Mostra
-tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. Un gruppo di equivalenti è un blocco solo: entra
-intero o resta chiuso. Sotto `desktop:` si vedono sempre tutti i pesi. La seconda disposizione non c'è: con le altezze misurate nel browser le due candidate (Criteri a tutta
+riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
+tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. A lista chiusa un gruppo di
+equivalenti è una riga sola, «con altri N equivalenti», e conta come un peso ovunque si trovi; i membri si vedono con
+la lista aperta. Sotto `desktop:` si vedono sempre tutti i pesi. La seconda disposizione non c'è: con le altezze misurate nel browser le due candidate (Criteri a tutta
 larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della prima anche con 4 strumenti. A 768 e 1024 la pagina è in una colonna.
 
 ## 6. Criteri di accettazione

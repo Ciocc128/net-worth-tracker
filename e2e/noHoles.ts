@@ -25,10 +25,11 @@ export interface NoHolesOptions {
   /** The columns the page is drawn on at `desktop:`. A page fallen back to one column has no hole, and is not the page. */
   columns: number;
   /**
-   * The accepted limit of a small portfolio (D-TL9): the caps inside a tile fall, the columns still end together. Only
-   * for a case whose spec also asserts that every real row is already drawn.
+   * The one tile (by its label) that has run out of real rows, the accepted limit of a small portfolio (D-TL9): the caps
+   * on its inside fall, every other tile keeps them and the columns still end together. Only for a case whose spec also
+   * asserts that every real row is already drawn.
    */
-  outOfRows?: boolean;
+  outOfRows?: string;
 }
 
 export interface TileReport {
@@ -106,7 +107,7 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
 }
 
 /** Waits for the layout to hold still, then asserts the rule on every tile of the grid. */
-export async function expectNoHoles(page: Page, gridTestId: string, context: string, { columns, outOfRows = false }: NoHolesOptions): Promise<TileReport[]> {
+export async function expectNoHoles(page: Page, gridTestId: string, context: string, { columns, outOfRows }: NoHolesOptions): Promise<TileReport[]> {
   let last = '';
   await expect
     .poll(async () => {
@@ -120,9 +121,10 @@ export async function expectNoHoles(page: Page, gridTestId: string, context: str
   const table = `${context}\n${tiles.map((t) => `  ${t.label}: sotto ${t.below}, aria ${t.air}, fascia +${t.band}, bianco ${t.blank}, alto ${t.height}`).join('\n')}`;
   expect(new Set(tiles.map((t) => t.left)).size, `colonne · ${table}`).toBe(columns);
   expect(Math.max(...tiles.map((t) => t.below)), `vuoto fra i tile · ${table}`).toBeLessThanOrEqual(1);
-  if (outOfRows) return tiles;
-  expect(Math.max(...tiles.map((t) => t.blank)), `fascia bianca · ${table}`).toBeLessThanOrEqual(MAX_BLANK);
-  expect(Math.max(...tiles.map((t) => t.air)), `bianco dentro un tile · ${table}`).toBeLessThanOrEqual(MAX_TILE_AIR + 1);
-  expect(Math.max(...tiles.map((t) => t.band)), `respiro fra due righe · ${table}`).toBeLessThanOrEqual(MAX_ROW_AIR + 1);
+  const capped = tiles.filter((t) => t.label !== outOfRows);
+  if (outOfRows) expect(capped.length, `tile senza limiti: ${outOfRows} · ${table}`).toBe(tiles.length - 1);
+  expect(Math.max(...capped.map((t) => t.blank)), `fascia bianca · ${table}`).toBeLessThanOrEqual(MAX_BLANK);
+  expect(Math.max(...capped.map((t) => t.air)), `bianco dentro un tile · ${table}`).toBeLessThanOrEqual(MAX_TILE_AIR + 1);
+  expect(Math.max(...capped.map((t) => t.band)), `respiro fra due righe · ${table}`).toBeLessThanOrEqual(MAX_ROW_AIR + 1);
   return tiles;
 }
