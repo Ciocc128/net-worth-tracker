@@ -74,7 +74,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 
 | Pagina | Disposizione | Chi assorbe |
 | --- | --- | --- |
-| Strategia | A: Target, Modello \| Regola, Effetto, Criteri. B: Target, Modello \| Regola, Effetto, con Criteri sotto a 12 colonne | righe di Modello ed Effetto |
+| Strategia | Una sola: Target, Modello \| Regola, Effetto, Criteri | Modello: strumenti fuori dal modello e, se è lungo, altri pesi; poi le righe di Modello ed Effetto |
 | Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | righe di Bilanciamento e Per classe |
 | Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | grafico di Classi del piano (oggi `height={180}`) |
 | FIRE › E se | Evento 5 \| Prima e dopo 7, con Delta sotto il grafico. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8) | grafico, da 180 a 560 px |
@@ -84,8 +84,10 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
 
-**Strategia B** serve ai modelli molto corti o molto lunghi: nella prova (§ 7.1) con 4 righe il respiro sale a 98 px
-per riga, con 16 a 41. La soglia si fissa in TB1 sulla pagina vera.
+**Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
+riga ciascuno. Un modello oltre 12 pesi ne mostra 8 più quelli che ci stanno, con «Mostra
+tutti i N pesi». La seconda disposizione non c'è: con le altezze misurate nel browser le due candidate (Criteri a tutta
+larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della prima anche con 4 strumenti. A 768 e 1024 la pagina è in una colonna.
 
 ## 6. Criteri di accettazione
 
@@ -106,11 +108,11 @@ per riga, con 16 a 41. La soglia si fissa in TB1 sulla pagina vera.
 - **Una griglia sola con `row-span`** per le due colonne, senza cambiare il DOM. Per Strategia A: Target righe 1–2,
   Regola 1, Effetto 2–3, Modello 3–4, Criteri 4. I fondi coincidono in tutte le quantità provate.
 - **Respiro**: lista `flex flex-col` che cresce, righe `flex: 1 1 auto`.
-- **Righe in più**: una zona `flex: 1 1 0; min-height: 0; contain: size; overflow: hidden` misurata con
-  `ResizeObserver`. Il contenuto della zona non ne cambia l'altezza, quindi non c'è ciclo: provato con il vicino che
-  cresce e che si accorcia. Prima misura in un layout effect, per non mostrare un salto. Le righe su due linee si
-  misurano davvero, non con un'altezza fissa.
-- **Quante righe e quale disposizione** sono funzioni pure in `lib/utils/tileFill.ts`, con
+- **Righe in più** (`useFillRows`): righe normali, con un ultimo elemento vuoto il cui margine negativo restituisce la
+  loro altezza. Il tile chiede sempre l'altezza che avrebbe senza, quindi non c'è ciclo e lo spazio si segue nei due
+  sensi. Sostituisce la zona `contain: size` della prova, che separava le righe in più dalla tabella.
+- **Una sola riga `1fr`** nella griglia: con righe tutte `auto` il browser divideva lo spazio anche con Target.
+- **Quante righe** è una funzione pura in `lib/utils/tileFill.ts` (la scelta della disposizione vi entra con TB2), con
   `__tests__/tileFill.test.ts`. I componenti misurano e basta.
 - Le righe nascoste non si montano: focus e screen reader vedono solo quelle mostrate.
 
@@ -153,13 +155,16 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL3 | **Presa** (22/12) | Un tile cambia posto solo fra due disposizioni previste, scelte all'apertura. | Posto sempre fisso: con pochi o molti dati il vuoto torna. Posto libero: la pagina non si impara. |
 | D-TL4 | **Presa** (22/12) | Bilanciamento ha una disposizione sola, con Ordini a tutta larghezza sotto. | Ordini a destra, come oggi: vuoto fino a circa 10 ordini. |
 | D-TL5 | **Presa** (22/12) | Respiro massimo 8 px per riga e 48 px per tile. | Nessun limite: le righe si staccano e la lista non si legge più come una lista. |
-| D-TL6 | **Presa** (22/12) | Pagina pilota: Strategia. | Bilanciamento: vuoto più alto, ma non prova la seconda disposizione. |
+| D-TL6 | **Presa** (22/12) | Pagina pilota: Strategia. | Bilanciamento: vuoto più alto, ma non prova le righe che riempiono lo spazio. |
 | D-TL7 | **Presa** (22/12) | TB7 è separato e segue il flusso critico e diffuso. | Dentro TB5: porterebbe la critica di Codex su tutta la Panoramica. |
 | D-TL8 | **Presa** (22/12) | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
 
 ## 9. Punti aperti
 
-- La soglia fra le disposizioni A e B di Strategia e Accumulo si fissa sulla pagina vera.
+- Accumulo: quando usare la seconda disposizione si misura in TB2, la prima pagina che la usa.
+- **Limite noto di Strategia**: con meno di una decina di strumenti in tutto il portafoglio, quasi tutti nel modello, il
+  bianco resta sopra soglia (118 px su 5 righe, 167 su 4). Sulla copia dei dati del proprietario, a 1440, 77 px in Modello:
+  8 per riga, entro il limite di riga ma oltre i 48 per tile. A 1920, 12 px.
 - Effetto ripete quasi uguale l'avviso «Il portafoglio modello pesa…»: accorparlo ridurrebbe l'altezza, ma cambia un
-  testo. Si valuta in TB1 con uno schizzo.
+  testo. In TB1 non è servito: resta com'è.
 - I minimi e i massimi dei grafici, uno per grafico: `AndamentoTile` ha già un tetto voluto di 520 px, che resta.

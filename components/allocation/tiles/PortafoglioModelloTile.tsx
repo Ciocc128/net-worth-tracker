@@ -263,7 +263,7 @@ export function PortafoglioModelloTile({
         )}
 
         {comparison && comparison.rows.length > 0 && (
-          <div ref={fillBoxRef} data-fill-capacity={fillAvailable * fillRowHeight} className="mt-3 flex flex-1 flex-col">
+          <div ref={fillBoxRef} className="mt-3 flex flex-1 flex-col">
           <div style={fill.contentStyle} className="flex flex-col">
             <div className="flex flex-auto flex-col overflow-x-auto">
             <table className="w-full flex-auto text-[13px]">

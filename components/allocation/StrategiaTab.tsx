@@ -8,7 +8,7 @@
  *   Portafoglio modello (7)    | Effetto dei target (5, AR6)   id="portafoglio-modello"
  *                              | Criteri del modello (5)
  *
- * One grid, two columns that end on the same line (TB1, doc/tile-senza-buchi/README.md; `ARRANGEMENTS` below).
+ * One grid, two columns that end on the same line (TB1, doc/tile-senza-buchi/README.md; `CELL_CLASS` below).
  *
  * No verdict: a surface of settings (The Declaration-Tile Rule); the strip is its summary. Below
  * `desktop:` one column with no composition (every tile is a form); «Effetto dei target» is a closed row there (`useMobileSections`, AR6).
@@ -69,7 +69,6 @@ import { STRATEGIA_ANCHORS } from '@/lib/utils/allocationChain';
 import { isPlanDone } from '@/lib/utils/accumuloSummary';
 import type { TargetsDraftController } from '@/lib/hooks/useTargetsDraft';
 import { useOpenAccumuloPlan } from '@/lib/hooks/useOpenAccumuloPlan';
-import { useTileArrangement, type TileColumns } from '@/lib/hooks/useTileArrangement';
 import { useModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { cn } from '@/lib/utils';
@@ -91,30 +90,16 @@ import { ObiettiviDialog } from '@/components/allocation/ObiettiviDialog';
 const STRATEGIA_SECTIONS = [{ id: STRATEGIA_EFFECT_SECTION_ID, eyebrow: 'Effetto dei target' }] as const;
 
 /**
- * The two arrangements at `desktop:` (D-TL1, D-TL3, doc/tile-senza-buchi/README.md § 5), chosen when the page
- * opens: two columns that end on the same line. A · the model under the targets; B · for a portfolio too short to
- * reach the right column's end, the effect under the targets and the model beside it. The DOM never moves:
- * its order reads left to right and down in both.
- */
-const ARRANGEMENTS: readonly TileColumns[] = [
-  [['target', 'model'], ['rule', 'effect', 'criteria']],
-  [['target', 'effect'], ['rule', 'model', 'criteria']],
-];
-/** The only two tiles that ever stretch: the ones on the grid's third row, its one `1fr`. */
-const ABSORBING = ['effect', 'model'] as const;
-
-/**
- * Each tile's rows in the grid. `rule` and `criteria` own the first and the last, `target` ends with the second: each
- * keeps its height, and the slack falls on the third, where the effect and the model are (all `auto`, the browser
- * would split it between the second and the third and stretch the targets beside a model that needed the room).
+ * Each tile's rows in the grid at `desktop:` (D-TL1, doc/tile-senza-buchi/README.md § 5): two columns that end on the
+ * same line. `rule` and `criteria` own the first and the last row, `target` ends with the second: each keeps its
+ * height, and the slack falls on the third, the grid's one `1fr`, where the effect and the model are (all `auto`, the
+ * browser would split it with the second and stretch the targets beside a model that needed the room).
  */
 const CELL_CLASS = {
   target: 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-1 desktop:row-span-2',
   rule: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-1',
-  effect:
-    'desktop:col-span-5 desktop:col-start-8 desktop:row-start-2 desktop:row-span-2 desktop:group-data-[arrangement=1]/tiles:col-span-7 desktop:group-data-[arrangement=1]/tiles:col-start-1 desktop:group-data-[arrangement=1]/tiles:row-start-3',
-  model:
-    'desktop:col-span-7 desktop:col-start-1 desktop:row-start-3 desktop:row-span-2 desktop:group-data-[arrangement=1]/tiles:col-span-5 desktop:group-data-[arrangement=1]/tiles:col-start-8 desktop:group-data-[arrangement=1]/tiles:row-start-2',
+  effect: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-2 desktop:row-span-2',
+  model: 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-3 desktop:row-span-2',
   criteria: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-4',
 } as const;
 
@@ -187,7 +172,6 @@ export function StrategiaTab({
   const liveCriteriaPlan = plan && plan.status === 'active' && !isPlanDone(plan, currentIndex) ? plan : null;
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
-  const gridRef = useTileArrangement({ arrangements: ARRANGEMENTS, absorbing: ABSORBING, ready: !modelQuery.isPending });
 
   // `?obiettivi=1` (the link Impostazioni, the optimizer's panels and the model carry) opens the
   // criteria's dialog once, and is dropped from the URL.
@@ -326,7 +310,7 @@ export function StrategiaTab({
     <div className="mt-4 flex flex-col gap-3">
       <RowAnswers value={effectRowAnswers}>
       {/* One column below `desktop:`, in the DOM's order (AR6, D-RA5, D-AR7). */}
-      <div ref={gridRef} data-testid="strategia-grid" className="group/tiles grid grid-cols-1 gap-3 desktop:grid-cols-12 desktop:grid-rows-[auto_auto_1fr_auto]">
+      <div data-testid="strategia-grid" className="grid grid-cols-1 gap-3 desktop:grid-cols-12 desktop:grid-rows-[auto_auto_1fr_auto]">
       <div id={STRATEGIA_ANCHORS.target} data-tile="target" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.target)}>
         <Tile
           eyebrow="Target per classe"

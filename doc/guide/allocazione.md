@@ -251,6 +251,12 @@ weights are DECIDED; Bilanciamento reads them, Accumulo spends them.
   once the page has read (`usePreloadWhenIdle`).
 - **Impostazioni** has no Allocazione tab: `/dashboard/settings?tab=allocazione` replaces itself with
   `STRATEGIA_TARGET_HREF` (doc/guide/impostazioni.md).
+- **One grid, no holes (TB1, 2026-12-22; `doc/tile-senza-buchi/README.md` § 5)**: at `desktop:` Target over Portafoglio
+  modello (7) beside Regola, Effetto, Criteri (5), one grid whose third row is the only `1fr` (`CELL_CLASS` in
+  `StrategiaTab`); one arrangement, whatever the data.
+  `#portafoglio-modello` is now the model's cell. The model tile fills its column's room: the largest instruments «Fuori
+  dal modello» get a row each, and a model over 12 weights opens on 8 plus what fits, «Mostra tutti i N pesi» for the
+  rest. Below `desktop:` one column, 768 included. Probe: `e2e/allocation.tile-pieni.spec.ts` with `strategiaFixture.ts`.
 - **Specs**: `e2e/allocation.spec.ts` › «Strategia e la catena dei pesi (RU8)» (the chain, the pencil, the dirty bar and
   «Annulla», a total under 100, a sub-group under 100 with the focus, the old settings URL), `e2e/allocation.mobile.spec.ts`
   (the 44px chain). Vitest: `allocationChain`, `targetsDraft`, `riskFreeRate`, `describeStrategiaTargets` in `settingsNarrative`.
@@ -312,7 +318,7 @@ The Esposizione's view switch transforms the list (DESIGN.md → The View-Transf
 
 ## AR6 «Target 7 + Effetto 5» (2026-12-09)
 
-`doc/allocazione-revisione/README.md` § 5.5, D-RA5, D-AR7. Block 1 of Strategia is a `desktop:grid-cols-12` grid: Target per classe takes 7 columns (its field rows, the formula block and «Residuo da allocare» lost `max-w-[720px] mx-auto` and fill the tile), the right column (5) is two tiles — «Regola di ribilanciamento» over «Effetto dei target». The grid cells are `desktop:self-start`; below `desktop:` one column in the DOM's order (Target, Regola, Effetto). `RegolaTile`'s two rows stack (label over pill) at every width: a 5-column tile has no room for the side-by-side form.
+`doc/allocazione-revisione/README.md` § 5.5, D-RA5, D-AR7. (Since TB1 the two blocks are one grid, see § Strategia.) Block 1 of Strategia is a `desktop:grid-cols-12` grid: Target per classe takes 7 columns (its field rows, the formula block and «Residuo da allocare» lost `max-w-[720px] mx-auto` and fill the tile), the right column (5) is two tiles — «Regola di ribilanciamento» over «Effetto dei target». The grid cells are `desktop:self-start`; below `desktop:` one column in the DOM's order (Target, Regola, Effetto). `RegolaTile`'s two rows stack (label over pill) at every width: a 5-column tile has no room for the side-by-side form.
 
 - **The reading** (`EffettoTile`, `lib/utils/targetsEffect.ts` `buildTargetsEffect`): what Bilanciamento WOULD do with the draft. NO new engine: `compareAllocations` (injected) → `applyRebalanceBand` (the draft's band, `normalizeRebalanceRule`) → `buildRebalancePlan` (sales capped at what is tradable, `sumTradableByClass`) on the class level, over the same `partitionByAllocationRole` assets as Bilanciamento. Targets: `composeTargets(slice)`, or the goals' targets under «Dai traguardi». Memoised on the draft: it moves at every keystroke and writes nothing (a pure read; the page's one filled button stays «Salva i target»).
 - **Words** (`allocazioneNarrative.ts`): `describeTargetsEffect` («Con questi target, con la regola 5/25, Bilanciamento venderebbe 20.000 € di azioni e comprerebbe 20.000 € di obbligazioni.» / «… non muoverebbe nulla.»), `describeTargetsEffectProblem` (a draft «Salva i target» would refuse: «Il totale è 95%: l'effetto si calcola quando arriva a 100.», no rows), `describeModelGap` (a model class ≥ 1 point (`MODEL_GAP_PP`) away from the new target: «Il portafoglio modello pesa Azioni 60%, 10 punti sopra il nuovo target: ricalcolalo dopo il salvataggio.» + a link to the model tile), `describeTargetsEffectAnswer`. Each row: class, «oggi → target», `ActionChip`, the amount, a `TargetTick` (the review's sketch).

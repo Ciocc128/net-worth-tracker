@@ -1,7 +1,7 @@
 /**
  * Strategia with a FULL page on the base account (doc/tile-senza-buchi/README.md § 6): six classes with a
  * target, the optimizer's criteria on, twenty invented
- * instruments of value 100 each (or fewer: `portfolio`), and a model of the first N (the others stay outside it, as in a real portfolio). Written to
+ * instruments of value 100 each, and a model of the first N (the others stay outside it, as in a real portfolio). Written to
  * the Firestore emulator on the wire (the pattern of `accumuloFixture.ts`) and undone by `restoreStrategia`,
  * which puts the account's own settings back: the suite runs on ONE worker, so no other spec sees it.
  *
@@ -45,10 +45,7 @@ const objective = (id: string, kind: string, label: string, targetValue: number,
 
 let savedSettings: Json | null = null;
 
-/** The base seed's instruments: outside the model, unless a small portfolio is all in it (`whole`). */
-const SEED_INSTRUMENTS = ['seed-vwce', 'seed-aapl', 'seed-btp', 'seed-btc'];
-
-export async function writeStrategia(instruments: number, { portfolio = MAX_INSTRUMENTS, whole = false } = {}): Promise<void> {
+export async function writeStrategia(instruments: number): Promise<void> {
   if (!savedSettings) savedSettings = ((await (await fetch(`${FIRESTORE}/${SETTINGS}`, { headers: HEADERS })).json()) as { fields: Json }).fields;
   await patch(SETTINGS, {
     ...savedSettings,
@@ -66,17 +63,16 @@ export async function writeStrategia(instruments: number, { portfolio = MAX_INST
   });
   await Promise.all(
     Array.from({ length: MAX_INSTRUMENTS }, (_, i) =>
-      i >= portfolio ? remove(`assets/${instrumentId(i)}`) : patch(`assets/${instrumentId(i)}`, toFields({
+      patch(`assets/${instrumentId(i)}`, toFields({
         userId: OWNER, ticker: `INV${i + 1}`, name: `Strumento inventato ${i + 1}`, type: 'etf', assetClass: CLASSES[i % CLASSES.length],
         currency: 'EUR', quantity: 1, currentPrice: 100, averageCost: 100, isLiquid: true, autoUpdatePrice: false,
         createdAt: new Date(), updatedAt: new Date(), lastPriceUpdate: new Date(),
       })),
     ),
   );
-  const weighted = [...(whole ? SEED_INSTRUMENTS : []), ...Array.from({ length: instruments }, (_, i) => instrumentId(i))];
   await patch(MODEL, toFields({
     userId: OWNER,
-    weights: weighted.map((assetId) => ({ assetId, targetPercentage: 100 / weighted.length })),
+    weights: Array.from({ length: instruments }, (_, i) => ({ assetId: instrumentId(i), targetPercentage: 100 / instruments })),
     origin: 'optimizer',
     updatedAt: new Date(),
     optimizerSnapshot: {
