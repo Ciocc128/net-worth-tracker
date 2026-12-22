@@ -102,7 +102,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
 5. Aprire un dettaglio o ridimensionare non cambia disposizione e non produce cicli di misura né salti visibili.
 6. Le righe in più sono dati veri e i totali tornano a schermo: mostrate più «Altre» uguale totale.
-7. `perf:budget` e `mobile:budget` entro i tetti.
+7. `perf:budget` e `mobile:budget` entro i tetti, salvo le voci già rosse su `main`; per Strategia a 1024 vale D-TL10.
 
 ## 7. Specifica tecnica (ATE)
 
@@ -163,6 +163,7 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL7 | **Presa** (22/12) | TB7 è separato e segue il flusso critico e diffuso. | Dentro TB5: porterebbe la critica di Codex su tutta la Panoramica. |
 | D-TL8 | **Presa** (22/12) | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
 | D-TL9 | **Presa** (22/12) | Con un portafoglio piccolo, mostrate tutte le righe vere, il bianco in Modello può superare i limiti di D-TL5. Nella prova con 4 strumenti nel modello e 2 fuori: 167 px a 1440, 113 a 1920. | Le due disposizioni alternative: più bianco. Righe finte o testo di riempimento: vietati dal § 4. |
+| D-TL10 | **Presa** (22/12) | A 1024 Strategia passa da 3,28 a 3,43 schermate: accettato. Il tetto di `mobile:budget` resta 2,78, quindi la voce resta rossa come su `main`, finché la pagina non si alleggerisce. | Modello e Criteri affiancati a 1024: può tornare il bianco accanto a Criteri. Alzare il tetto: toglierebbe il promemoria. |
 
 ## 9. Punti aperti
 
