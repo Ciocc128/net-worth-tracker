@@ -162,7 +162,7 @@ export function PortafoglioModelloTile({
   // The rows that fill the column's room (D-TL2): a long model's own weights, or else what is outside the model.
   const fillRowHeight = longModel ? MODEL_ROW_HEIGHT : OUTSIDE_ROW_HEIGHT;
   const fillAvailable = !longModel ? outsideRows.length : showAll ? 0 : modelRows.length - minRows;
-  const fill = useFillRows({ available: fillAvailable, rowHeight: fillRowHeight });
+  const [fillBoxRef, fill] = useFillRows({ available: fillAvailable, rowHeight: fillRowHeight });
   const outsideShown = longModel ? 0 : fill.count;
   const shownRows = longModel && !showAll ? modelRows.slice(0, minRows + fill.count) : modelRows;
   const isFillRow = (index: number) => longModel && !showAll && index >= minRows;
@@ -263,7 +263,7 @@ export function PortafoglioModelloTile({
         )}
 
         {comparison && comparison.rows.length > 0 && (
-          <div ref={fill.boxRef} data-fill-capacity={fillAvailable * fillRowHeight} className="mt-3 flex flex-1 flex-col">
+          <div ref={fillBoxRef} data-fill-capacity={fillAvailable * fillRowHeight} className="mt-3 flex flex-1 flex-col">
           <div style={fill.contentStyle} className="flex flex-col">
             <div className="flex flex-auto flex-col overflow-x-auto">
             <table className="w-full flex-auto text-[13px]">

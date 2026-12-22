@@ -16,16 +16,14 @@ import { rowsThatFit } from '@/lib/utils/tileFill';
 const MAX_REREADS = 4;
 
 export interface FillRows {
-  /** On the box that takes the tile's free height (`flex flex-1 flex-col`). */
-  boxRef: (node: HTMLElement | null) => void;
-  /** On its first child, which holds everything, the extra rows included. */
+  /** On the box's first child, which holds everything, the extra rows included. */
   contentStyle: CSSProperties;
   /** On its second and last child, an empty `div`. */
   creditStyle: CSSProperties;
   count: number;
 }
 
-export function useFillRows({ available, rowHeight }: { available: number; rowHeight: number }): FillRows {
+export function useFillRows({ available, rowHeight }: { available: number; rowHeight: number }): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
   const [room, setRoom] = useState(0);
   // The words around the rows can wrap differently with one row more: past a few readings of the SAME box only a
   // smaller room is believed, so a count that would swing between two values settles on the lower one.
@@ -63,11 +61,12 @@ export function useFillRows({ available, rowHeight }: { available: number; rowHe
 
   const count = rowsThatFit(room, rowHeight, available);
   const taken = count * rowHeight;
-  return {
-    boxRef,
+  // A pair, for the reason `useElementWidth` gives. `boxRef` goes on the box that takes the tile's free height
+  // (`flex flex-1 flex-col`).
+  return [boxRef, {
     count,
     // A sum of grow factors under 1 hands out only that share of the free space: the part no row took.
     contentStyle: { flexGrow: room > taken ? (room - taken) / room : 0, flexShrink: 0, flexBasis: 'auto' },
     creditStyle: { flex: 'none', marginTop: -taken },
-  };
+  }];
 }
