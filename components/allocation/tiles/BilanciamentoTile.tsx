@@ -219,7 +219,7 @@ export function BilanciamentoTile({
       className={className}
       ariaLabel="Bilanciamento dell'allocazione"
     >
-      <div ref={fillBoxRef} className="mt-4 flex flex-1 flex-col">
+      <div ref={fillBoxRef} className="mt-4 flex flex-1 flex-col desktop:mb-3.5">
       <div style={fill.contentStyle} className="flex flex-col">
       <div ref={blockRef} data-fill-grow={ringGrow} className="flex items-center gap-5 desktop:flex-[2_0_auto]">
         <div className="flex shrink-0 justify-center" style={ringColumn === null ? undefined : { width: ringColumn }}>

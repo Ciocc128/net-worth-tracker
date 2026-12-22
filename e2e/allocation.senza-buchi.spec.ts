@@ -103,6 +103,10 @@ test.describe('Accumulo', () => {
         await openAccumulo(page, { purchases, closedPlans });
         const tiles = await expectNoHoles(page, GRID, `${purchases} acquisti, ${closedPlans} conclusi a ${width}`, COLUMNS);
         expect(tiles.map((tile) => tile.label)).toEqual(closedPlans > 0 ? [MONTH, CLASSES, CLOSED] : [MONTH, CLASSES]);
+        // Nella colonna stretta nessun nome tagliato e nessuno scorrimento orizzontale.
+        const cut = await page.locator(`section[aria-label="${CLOSED}"]`).locator('th span, div').evaluateAll((els) =>
+          els.filter((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1).filter((el) => !el.classList.contains('sr-only') && getComputedStyle(el).display !== 'none').length);
+        expect(cut, 'testo tagliato in Piani conclusi').toBe(0);
         if (closedPlans > 0) expect(byLabel(tiles, CLOSED).left).toBe(byLabel(tiles, arrangement === 'second' ? CLASSES : MONTH).left);
       }
     });

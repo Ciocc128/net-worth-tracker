@@ -43,6 +43,8 @@ interface PianiConclusiTileProps {
   /** The row of the phone composition (The Closed-Row Rule); absent at 1440. */
   collapse?: TileCollapse;
   asideWhenClosed?: string;
+  /** The page's second arrangement (D-TL3): five columns wide at `desktop:`, the period goes under the name so no name is cut. */
+  narrow?: boolean;
 }
 
 /** The row's armed «Riattiva» (AL12): one click arms, the second reactivates; the row says why it failed. */
@@ -74,7 +76,7 @@ function ReactivateButton({ ownerId, plan }: { ownerId: string; plan: Accumulati
   );
 }
 
-export function PianiConclusiTile({ ownerId, plans, allPlans, targets, collapse, asideWhenClosed }: PianiConclusiTileProps) {
+export function PianiConclusiTile({ ownerId, plans, allPlans, targets, collapse, asideWhenClosed, narrow = false }: PianiConclusiTileProps) {
   const now = new Date();
   const anyReactivable = plans.some((plan) => canReactivatePlan(plan, allPlans, now));
   return (
@@ -84,7 +86,7 @@ export function PianiConclusiTile({ ownerId, plans, allPlans, targets, collapse,
           <thead>
             <tr className="border-b border-border text-left">
               {ACCUMULO_CLOSED_PLANS_COLUMNS.map((column, index) => (
-                <th key={column} scope="col" className={`${HEAD_CLASS} ${index === 0 ? '' : 'text-right'} ${index === ACCUMULO_CLOSED_PLANS_COLUMNS.length - 1 ? 'pr-0' : ''}`}>
+                <th key={column} scope="col" className={`${HEAD_CLASS} ${index === 0 ? '' : 'text-right'} ${index === ACCUMULO_CLOSED_PLANS_COLUMNS.length - 1 ? 'pr-0' : ''} ${narrow && index === 1 ? 'desktop:hidden' : ''}`}>
                   {column}
                 </th>
               ))}
@@ -102,11 +104,16 @@ export function PianiConclusiTile({ ownerId, plans, allPlans, targets, collapse,
                 <tr key={plan.id} className="border-b border-border last:border-0">
                   <th scope="row" className="py-1.5 pr-2 text-left font-normal text-foreground">
                     <span className="line-clamp-2 break-words">{row.name}</span>
+                    {narrow && (
+                      <span className="mt-0.5 hidden font-mono text-[11px] tabular-nums text-muted-foreground desktop:block">
+                        {describeClosedPlanPeriod(row.startMonth, row.endMonth)}
+                      </span>
+                    )}
                   </th>
-                  <td className={CELL_CLASS}>{describeClosedPlanPeriod(row.startMonth, row.endMonth)}</td>
+                  <td className={`${CELL_CLASS} ${narrow ? 'desktop:hidden' : ''}`}>{describeClosedPlanPeriod(row.startMonth, row.endMonth)}</td>
                   <td className={CELL_CLASS}>{describeClosedPlanInstallments(row.closedCount, row.totalMonths, row.interrupted)}</td>
                   <td className={CELL_CLASS}>{describeClosedPlanInvested(row.investedEur, row.plannedEur)}</td>
-                  <td className={`${CELL_CLASS} ${anyReactivable ? '' : 'pr-0'}`}>{describeClosedPlanDrift(row.finalDrift)}</td>
+                  <td className={`${CELL_CLASS} ${anyReactivable ? '' : 'pr-0'} ${narrow ? 'desktop:whitespace-normal' : ''}`}>{describeClosedPlanDrift(row.finalDrift)}</td>
                   {anyReactivable && (
                     <td className="py-1.5 text-right">
                       {canReactivatePlan(plan, allPlans, now) && <ReactivateButton ownerId={ownerId} plan={plan} />}

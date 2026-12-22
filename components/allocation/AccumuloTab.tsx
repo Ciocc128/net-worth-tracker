@@ -294,6 +294,7 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
                         plans={closedPlans}
                         allPlans={plansQuery.data ?? []}
                         targets={targets}
+                        narrow={closedUnderClasses}
                         collapse={sections.collapse(ACCUMULO_SECTION_IDS.conclusi)}
                         asideWhenClosed={ACCUMULO_CLOSED_ASIDES[ACCUMULO_SECTION_IDS.conclusi]}
                       />
