@@ -13,8 +13,9 @@
 import { ActionChip } from '@/components/allocation/ActionChip';
 import { TargetTick } from '@/components/allocation/TargetTick';
 import { NarrativeSegments } from '@/components/ui/narrative-text';
-import { Tile, TILE_FOOTER_ACTION_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { Tile, TILE_FILL_LIST_CLASS, TILE_FOOTER_ACTION_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { useActionColors } from '@/lib/hooks/useActionColors';
+import { cn } from '@/lib/utils';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
 import { STRATEGIA_ANCHORS } from '@/lib/utils/allocationChain';
 import { describeModelGap, describeTargetsEffect, describeTargetsEffectProblem } from '@/lib/utils/allocazioneNarrative';
@@ -36,7 +37,7 @@ export function EffettoTile({ effect, band, collapse }: EffettoTileProps) {
   const body = (
     <>
       {measured && measured.rows.length > 0 && (
-        <ul className="mt-3 flex flex-col divide-y divide-border" aria-label="Effetto per classe">
+        <ul className={cn(TILE_FILL_LIST_CLASS, 'mt-3 divide-y divide-border')} aria-label="Effetto per classe">
           {measured.rows.map((row) => (
             <li key={row.assetClass} className="py-2.5">
               <div className="flex items-center justify-between gap-3">

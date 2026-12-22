@@ -1,0 +1,73 @@
+'use client';
+
+/**
+ * How many extra rows a list draws in the room its tile was given (D-TL2, doc/tile-senza-buchi/README.md
+ * § 7.1). The rows are ordinary rows, marked `data-fill-row`; what keeps them from making the tile taller
+ * is the CREDIT, an empty last box whose negative margin takes back their height. So the tile always asks for the
+ * height it has without them, the room is what the neighbours leave, and it is followed both ways, up and
+ * down, with no loop.
+ *
+ * What is left under one row's height goes to the content, whose rows breathe (`contentStyle`).
+ */
+
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { rowsThatFit } from '@/lib/utils/tileFill';
+
+const MAX_REREADS = 4;
+
+export interface FillRows {
+  /** On the box that takes the tile's free height (`flex flex-1 flex-col`). */
+  boxRef: (node: HTMLElement | null) => void;
+  /** On its first child, which holds everything, the extra rows included. */
+  contentStyle: CSSProperties;
+  /** On its second and last child, an empty `div`. */
+  creditStyle: CSSProperties;
+  count: number;
+}
+
+export function useFillRows({ available, rowHeight }: { available: number; rowHeight: number }): FillRows {
+  const [room, setRoom] = useState(0);
+  // The words around the rows can wrap differently with one row more: past a few readings of the SAME box only a
+  // smaller room is believed, so a count that would swing between two values settles on the lower one.
+  const settled = useRef({ height: -1, room: 0, reads: 0 });
+  const observer = useRef<ResizeObserver | null>(null);
+
+  const boxRef = useCallback((box: HTMLElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    const content = box?.firstElementChild;
+    if (!box || !(content instanceof HTMLElement)) return;
+    const read = () => {
+      // The content's own height, without the share of the room it is drawn with. Same task, never painted.
+      const grow = content.style.flexGrow;
+      content.style.flexGrow = '0';
+      const natural = content.getBoundingClientRect().height;
+      const extra = Array.from(content.querySelectorAll('[data-fill-row]')).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0);
+      content.style.flexGrow = grow;
+      const height = Math.round(box.getBoundingClientRect().height);
+      const next = Math.max(0, Math.round((height - natural + extra) * 2) / 2);
+      const last = settled.current;
+      if (height !== last.height) settled.current = { height, room: next, reads: 0 };
+      else if (next !== last.room) {
+        if (last.reads >= MAX_REREADS && next > last.room) return;
+        settled.current = { height, room: next, reads: last.reads + 1 };
+      }
+      setRoom(next);
+    };
+    read();
+    observer.current = new ResizeObserver(read);
+    observer.current.observe(box);
+    observer.current.observe(content);
+  }, []);
+  useEffect(() => () => observer.current?.disconnect(), []);
+
+  const count = rowsThatFit(room, rowHeight, available);
+  const taken = count * rowHeight;
+  return {
+    boxRef,
+    count,
+    // A sum of grow factors under 1 hands out only that share of the free space: the part no row took.
+    contentStyle: { flexGrow: room > taken ? (room - taken) / room : 0, flexShrink: 0, flexBasis: 'auto' },
+    creditStyle: { flex: 'none', marginTop: -taken },
+  };
+}

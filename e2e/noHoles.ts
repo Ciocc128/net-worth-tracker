@@ -1,0 +1,107 @@
+/**
+ * The «no holes» probe (doc/tile-senza-buchi/README.md § 7.2, D-TL1, D-TL5), shared by the specs of the
+ * pages the tile rule reaches. Geometry only, on a grid of tiles at `desktop:`:
+ *
+ *   - OUTSIDE: under every tile there is another tile, one grid gap below, or the bottom of the grid;
+ *   - INSIDE: a tile is taller than its content by at most `maxTile` px, and no blank band inside it
+ *     grew by more than `maxRow` px: the slack is spread over the rows, never piled above the footer.
+ *
+ * «Taller than its content» is measured, not inferred: the cells are un-stretched for an instant
+ * (`align-self: start`) and measured again in the same task, so nothing is painted in between.
+ *
+ * A helper, not a spec: no project collects it (`testMatch`), it only exports.
+ */
+
+import { expect, type Page } from '@playwright/test';
+
+/** D-TL5, as the owner confirmed it on 2026-12-22. */
+export const MAX_ROW_AIR = 8;
+export const MAX_TILE_AIR = 48;
+
+export interface TileReport {
+  label: string;
+  /** px of empty grid under the tile. */
+  below: number;
+  /** px the tile is taller than its content. */
+  air: number;
+  /** px the blank band that grew the most gained. */
+  band: number;
+  height: number;
+}
+
+export async function measureTiles(page: Page, gridTestId: string): Promise<TileReport[]> {
+  return page.getByTestId(gridTestId).evaluate((grid) => {
+    const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+    const cells = Array.from(grid.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el.getBoundingClientRect().height > 0);
+    const tileOf = (cell: HTMLElement) => cell.querySelector<HTMLElement>(':scope > section') ?? cell;
+    // The blank bands of a tile, top to bottom: what no text, control or drawn bar covers.
+    const bands = (tile: HTMLElement): number[] => {
+      const box = tile.getBoundingClientRect();
+      const inked: Array<[number, number]> = [];
+      const walker = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent?.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const r of Array.from(range.getClientRects())) if (r.height > 1 && r.width > 1) inked.push([r.top - box.top, r.bottom - box.top]);
+      }
+      for (const el of Array.from(tile.querySelectorAll('button, input, svg, [role="switch"]'))) {
+        const r = el.getBoundingClientRect();
+        if (r.height > 1 && r.width > 1) inked.push([r.top - box.top, r.bottom - box.top]);
+      }
+      inked.sort((a, b) => a[0] - b[0]);
+      const out: number[] = [];
+      let bottom = 0;
+      for (const [top, end] of inked) {
+        if (top > bottom + 0.5) out.push(top - bottom);
+        bottom = Math.max(bottom, end);
+      }
+      out.push(box.height - bottom);
+      return out;
+    };
+    const rects = cells.map((cell) => tileOf(cell).getBoundingClientRect());
+    const gridBottom = grid.getBoundingClientRect().bottom;
+    const laid = cells.map((cell) => bands(tileOf(cell)));
+    const before = cells.map((cell) => cell.style.alignSelf);
+    // The rows a list added in its room are content, not air (D-TL2): without the credit the tile asks for them too.
+    const credits = Array.from(grid.querySelectorAll<HTMLElement>('[data-fill-credit]')).map((credit) => ({ credit, margin: credit.style.marginTop }));
+    credits.forEach(({ credit }) => (credit.style.marginTop = '0px'));
+    cells.forEach((cell) => (cell.style.alignSelf = 'start'));
+    const natural = cells.map((cell) => ({ height: tileOf(cell).getBoundingClientRect().height, bands: bands(tileOf(cell)) }));
+    cells.forEach((cell, i) => (cell.style.alignSelf = before[i]));
+    credits.forEach(({ credit, margin }) => (credit.style.marginTop = margin));
+    return cells.map((cell, i) => {
+      const r = rects[i];
+      const under = rects.filter((o, j) => j !== i && o.top >= r.bottom - 1 && o.left < r.right - 1 && o.right > r.left + 1).map((o) => o.top - gap);
+      const floor = under.length > 0 ? Math.min(...under) : gridBottom;
+      const sameBands = laid[i].length === natural[i].bands.length;
+      return {
+        label: tileOf(cell).getAttribute('aria-label') ?? '',
+        below: Math.round(floor - r.bottom),
+        air: Math.round(r.height - natural[i].height),
+        band: Math.round(sameBands ? Math.max(0, ...laid[i].map((b, k) => b - natural[i].bands[k])) : Math.max(...laid[i]) - Math.max(...natural[i].bands)),
+        height: Math.round(r.height),
+      };
+    });
+  });
+}
+
+/** Waits for the layout to hold still, then asserts the rule on every tile of the grid. */
+export async function expectNoHoles(page: Page, gridTestId: string, context: string): Promise<TileReport[]> {
+  let last = '';
+  await expect
+    .poll(async () => {
+      const now = JSON.stringify(await measureTiles(page, gridTestId));
+      const still = now === last;
+      last = now;
+      return still;
+    }, { intervals: [300], timeout: 20_000 })
+    .toBe(true);
+  const tiles = JSON.parse(last) as TileReport[];
+  const table = `${context}\n${tiles.map((t) => `  ${t.label}: sotto ${t.below}, aria ${t.air}, fascia +${t.band}, alto ${t.height}`).join('\n')}`;
+  expect(tiles.length, table).toBeGreaterThan(1);
+  expect(Math.max(...tiles.map((t) => t.below)), `vuoto fra i tile · ${table}`).toBeLessThanOrEqual(1);
+  expect(Math.max(...tiles.map((t) => t.air)), `bianco dentro un tile · ${table}`).toBeLessThanOrEqual(MAX_TILE_AIR + 1);
+  expect(Math.max(...tiles.map((t) => t.band)), `respiro fra due righe · ${table}`).toBeLessThanOrEqual(MAX_ROW_AIR + 1);
+  return tiles;
+}

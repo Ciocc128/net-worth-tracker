@@ -387,6 +387,18 @@ export const MODEL_COL_TODAY = 'Oggi';
 export const MODEL_COL_MODEL = 'Modello';
 export const MODEL_COL_DIFF = 'Differenza';
 export const MODEL_CANDIDATE_TAG = 'da valutare';
+/** The model's closed list (TB1): the toggle under a model longer than its column's room. */
+export const MODEL_SHOW_LESS = 'Mostra meno';
+export const describeModelShowAll = (count: number): string => `Mostra tutti i ${count} pesi`;
+/**
+ * The names after «Fuori dal modello»: all of them, or, once the first `shown` have a row of their own under the
+ * line, the ones that do not («9 qui sotto, poi AAA, BBB»).
+ */
+export function describeModelOutsideNames(labels: readonly string[], shown: number): string {
+  if (shown <= 0) return labels.join(', ');
+  if (shown >= labels.length) return labels.length === 1 ? '1 strumento' : `${labels.length} strumenti`;
+  return `${shown} qui sotto, poi ${labels.slice(shown).join(', ')}`;
+}
 export const MODEL_OUTSIDE_LABEL = 'Fuori dal modello';
 /** AL16: a group's other members, under the buyer in the tile and in «Modifica a mano». */
 export const MODEL_GROUP_NO_BUY = 'non riceve acquisti';
