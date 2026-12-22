@@ -578,6 +578,36 @@ export function computeBudgetPlan({ lines, remaining, income, savings, outside, 
   };
 }
 
+export type PlanBarPart = 'spent' | 'monthly' | 'annual' | 'unbudgeted' | 'over';
+
+export interface PlanBar {
+  /** In drawing order; `percent` is the part's width, cut at the line of the limit. */
+  parts: Array<{ id: PlanBarPart; value: number; percent: number }>;
+  /** Where the line of `L` stands. */
+  limitPercent: number;
+}
+
+/**
+ * The bar of the plan (§ 6.1): on a scale of `max(A, L)`, the parts in order up to the line of `L`,
+ * and what passes it as one part of its own. A part's `value` is always whole — the legend prints it —
+ * while its width stops at the line. Null when the plan cannot be computed.
+ */
+export function buildPlanBar(plan: BudgetPlan): PlanBar | null {
+  if (plan.over === null || plan.limit === null) return null;
+  const scale = Math.max(plan.expected, plan.limit);
+  let room = plan.limit;
+  const parts: PlanBar['parts'] = (['spent', 'monthly', 'annual', 'unbudgeted'] as const)
+    .map((id) => {
+      const value = plan.bar[id];
+      const drawn = Math.max(0, Math.min(value, room));
+      room -= drawn;
+      return { id, value, percent: (drawn / scale) * 100 };
+    })
+    .filter((part) => part.value > EPSILON);
+  if (plan.over > EPSILON) parts.push({ id: 'over', value: plan.over, percent: (plan.over / scale) * 100 });
+  return { parts, limitPercent: (plan.limit / scale) * 100 };
+}
+
 // ─── «Adatta le variabili» (§ 5.7) ────────────────────────────────────────────
 
 export type VariableFit =

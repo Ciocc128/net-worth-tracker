@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import type { BudgetKind } from '@/types/budget';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -18,10 +18,14 @@ interface BudgetDeleteButtonProps {
   announce: (text: string) => void;
   /** The tile prints the consequence IN the row while the button is armed. */
   onArmedChange: (armed: boolean) => void;
-  /** `icon` in a dense row (32px with a mouse, 44 on touch); `wide` in the phone's expanded row. */
-  variant: 'icon' | 'wide';
+  /** `icon` in a dense row (32px with a mouse, 44 on touch); `wide` in the phone's expanded row; `field` is the × inside an amount field. */
+  variant: 'icon' | 'wide' | 'field';
   className?: string;
 }
+
+/** The × inside an amount field, at its left end: as tall as the field, muted until it is wanted. */
+export const FIELD_CLEAR_CLASS =
+  'absolute inset-y-0 left-0 flex w-11 items-center justify-center rounded-md text-muted-foreground/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:hidden pointer-fine:w-7';
 
 /**
  * The two-click delete of a budget row (`useArmedDelete`, no timer): the armed button reads
@@ -68,6 +72,23 @@ export function BudgetDeleteButton({ label, kind, disabled, onDelete, announce, 
         <Trash2 className="h-4 w-4" aria-hidden="true" />
         {armed ? 'Conferma' : 'Elimina'}
       </Button>
+    );
+  }
+
+  if (variant === 'field') {
+    return (
+      <button
+        ref={ref}
+        type="button"
+        className={cn(FIELD_CLEAR_CLASS, armed && 'w-auto bg-card px-2 text-[12px] font-medium text-destructive hover:text-destructive', className)}
+        disabled={disabled}
+        aria-pressed={armed}
+        aria-label={name}
+        onClick={onClick}
+        onBlur={onBlur}
+      >
+        {armed ? 'Conferma' : <X className="h-3.5 w-3.5" aria-hidden="true" />}
+      </button>
     );
   }
 

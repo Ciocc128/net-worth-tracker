@@ -69,6 +69,11 @@ export const ESSENZIALE_STORAGE_STATE = 'e2e/.auth/essenziale.json';
  * targets Σ 130 and a carry-forward, which on the base account would move every other Allocazione spec.
  */
 export const REVISIONE_STORAGE_STATE = 'e2e/.auth/revisione.json';
+/**
+ * Session of the budget plan's fixture account (scripts/seedPianoE2E.mts, PB2): thirteen categories and a year of rows
+ * on fixed dates, read with the browser's clock at 20/12/2026.
+ */
+export const PIANO_STORAGE_STATE = 'e2e/.auth/piano.json';
 
 /** The `desktop:` width, where the sidebar — and the profile the setups wait for — is a fixed column. */
 const SETUP_VIEWPORT = { viewport: { width: 1440, height: 900 } };
@@ -101,6 +106,7 @@ export default defineConfig({
     { name: 'setup-hof', testMatch: /auth\.hof\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-essenziale', testMatch: /auth\.essenziale\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-revisione', testMatch: /auth\.revisione\.setup\.ts/, use: SETUP_VIEWPORT },
+    { name: 'setup-piano', testMatch: /auth\.piano\.setup\.ts/, use: SETUP_VIEWPORT },
     {
       name: 'desktop',
       // 1440px is the project's `desktop:` breakpoint — the width where the layout switches.
@@ -108,7 +114,7 @@ export default defineConfig({
       dependencies: ['setup'],
       // analisi.* runs in its own projects on the dedicated fixture account; *.tablet.* in the two
       // tablet projects only (since 2026-10-16), or it would run at 1440 as well.
-      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./, /revisione\./],
+      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./, /revisione\./, /piano\./],
     },
     {
       // The rebalance review (RC3) on its own fixture account: confirms a review and registers a sale.
@@ -116,6 +122,25 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: REVISIONE_STORAGE_STATE },
       dependencies: ['setup-revisione'],
       testMatch: /revisione\.spec\.ts/,
+    },
+    {
+      // «Piano dei budget» on its own fixture account (doc/pianificazione-budget/README.md § 10.6): 1440 and 390.
+      name: 'piano',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: PIANO_STORAGE_STATE },
+      dependencies: ['setup-piano'],
+      testMatch: /piano\.spec\.ts/,
+    },
+    {
+      name: 'piano-mobile',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+        storageState: PIANO_STORAGE_STATE,
+      },
+      dependencies: ['setup-piano'],
+      testMatch: /piano\.mobile\.spec\.ts/,
     },
     {
       // The Essenziale view on its own fixture account (doc/essenziale/README.md acceptance 4–6), 1440 and 390.
@@ -257,7 +282,7 @@ export default defineConfig({
       },
       dependencies: ['setup'],
       testMatch: /\.mobile\.spec\.ts/,
-      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./],
+      testIgnore: [/analisi\./, /centri\./, /split\./, /hof\./, /degraded\./, /essenziale\./, /piano\./],
     },
     {
       // The small-screen composition on a tablet (since 2026-10-16): 768 in portrait, two

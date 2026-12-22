@@ -226,7 +226,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 Dossier `doc/cashflow-revisione/README.md` § 6.1–6.2. The Budget tab is gone (D-CF1): `?tab=budget` is an alias of
 Tracciamento (`CASHFLOW_TAB_ALIASES` in `app/dashboard/cashflow/page.tsx`), the tabs run Tracciamento · Divisione · Centri
-di costo · Dividendi, the ceiling and the budgets are read here and edited in «Tetto e budget» from the mosaic's pencil
+di costo · Dividendi, the ceiling and the budgets are read here and edited in «Piano dei budget» from the mosaic's pencil
 (doc/guide/cashflow-budget.md).
 
 - **1440 with a month**: verdict; **Andamento del mese** 6 + **Spese e budget per categoria** (the mosaic) 6, the same

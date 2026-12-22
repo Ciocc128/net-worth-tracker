@@ -102,4 +102,10 @@ export default async function globalSetup(): Promise<void> {
   if (revisioneSeed.status !== 0) {
     throw new Error('The review E2E fixture failed to seed — see the output above.');
   }
+
+  // The budget plan (PB2): its own account with the sketches' ledger, seeded before its session is parked.
+  const pianoSeed = spawnSync('npm', ['run', 'e2e:seed:piano'], { stdio: 'inherit', shell: true });
+  if (pianoSeed.status !== 0) {
+    throw new Error('The budget plan E2E fixture failed to seed — see the output above.');
+  }
 }

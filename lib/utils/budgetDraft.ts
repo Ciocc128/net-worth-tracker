@@ -1,5 +1,5 @@
 /**
- * The draft behind the «Tetto e budget» window (CF5, doc/cashflow-revisione/README.md § 5.9): pure
+ * What the «Piano dei budget» window lists (CF5, doc/cashflow-revisione/README.md § 5.9; the typed draft is budgetPlanDraft.ts): pure
  * helpers that list what a new budget can point at, order the rows the window prints, build a new
  * item and work out what a «Salva» must write. The window edits a LOCAL copy of the whole
  * configuration; nothing here touches Firestore, so every rule is testable on plain objects.

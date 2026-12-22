@@ -107,7 +107,8 @@ import { EntrateSpeseRisparmioTile, isCashflowPeriodoLiftedBlock, type FlowsView
 import { MovimentiTile } from '@/components/cashflow/tiles/MovimentiTile';
 import { MosaicoTile } from '@/components/cashflow/tiles/MosaicoTile';
 import { buildAnnualQuota } from '@/lib/utils/annualQuota';
-import { TettoEBudgetDialog, type BudgetWindowValues } from '@/components/cashflow/budget/TettoEBudgetDialog';
+import type { BudgetWindowValues } from '@/components/cashflow/budget/BudgetPlanDialog';
+import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import {
   NO_SUBCATEGORY_ID,
   buildAnnualMosaic,
@@ -187,6 +188,10 @@ import {
   describeCeilingClosing,
 } from '@/lib/utils/cashflowNarrative';
 import { RowAnswers } from '@/components/ui/row-answers';
+
+/** The budget window is a chunk of its own, fetched while the page is idle: opened a few times a year, it is not the page's weight. */
+const BudgetPlanDialog = lazyComponent(() => import('@/components/cashflow/budget/BudgetPlanDialog').then((m) => m.BudgetPlanDialog));
+const IDLE_CHUNKS = [BudgetPlanDialog];
 
 /**
  * The rows of the phone composition, in the DOM's order (The Closed-Row Rule; CF10, D-CF17): with a month
@@ -1017,7 +1022,8 @@ export function ExpenseTrackingTab({
     queryKey: ['budget-config', ownerId],
     queryFn: () => getBudgetConfig(ownerId as string),
     // A month for the ceiling and the budgets; the running year for its «Budget dell'anno» block (D-CF40).
-    enabled: !!ownerId && (period.kind === 'month' || currentYearView),
+    // Any other period asks it for the pencil alone: a window opened on a configuration not read would erase it.
+    enabled: !!ownerId,
     staleTime: 5 * 60 * 1000,
   });
   const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
@@ -1129,21 +1135,16 @@ export function ExpenseTrackingTab({
   const mosaicSelectedKey = effectiveDrill ? (mosaicFilterSub ?? null) : mosaicFilterCategory;
   const drilledCategory = effectiveDrill ? mosaicSpending.categories.find((c) => c.id === effectiveDrill) : null;
 
-  // «Tetto e budget» from the mosaic's pencil (D-CF11), the one place the budgets are edited, written on «Salva».
+  // «Piano dei budget» from the mosaic's pencil (D-CF11, D-PB1), the one place the budgets are edited, written on «Salva».
   const [budgetWindowOpen, setBudgetWindowOpen] = useState(false);
+  usePreloadWhenIdle(IDLE_CHUNKS, budgetConfigRead);
   const budgetWindowOpenerRef = useRef<HTMLButtonElement | null>(null);
+  // A refused write rejects: the window stays open with its draft and says why (D-PB24).
   const saveBudgetWindow = async (values: BudgetWindowValues) => {
     if (!ownerId) return;
-    try {
-      await saveBudgetConfig(ownerId, values.items, {
-        overallMonthlyAmount: values.overallMonthlyAmount,
-        alertsEnabled: values.alertsEnabled,
-        alertThresholds: values.alertThresholds,
-      });
-      await queryClient.invalidateQueries({ queryKey: ['budget-config', ownerId] });
-    } catch {
-      toast.error('Errore nel salvataggio del budget');
-    }
+    const { items, ...settings } = values;
+    await saveBudgetConfig(ownerId, items, settings);
+    await queryClient.invalidateQueries({ queryKey: ['budget-config', ownerId] });
   };
 
   // The verdict on the monthly ceiling (CF4, D-CF3, D-CF5): a running or future month under it says what
@@ -1422,7 +1423,8 @@ export function ExpenseTrackingTab({
   const dialogs = (
     <>
       {budgetWindowOpen && (
-        <TettoEBudgetDialog
+        <BudgetPlanDialog
+          fallback={null}
           open={budgetWindowOpen}
           onClose={() => setBudgetWindowOpen(false)}
           returnFocusTo={budgetWindowOpenerRef}
@@ -1435,6 +1437,7 @@ export function ExpenseTrackingTab({
             overallMonthlyAmount: budgetConfig?.overallMonthlyAmount,
             alertsEnabled: budgetConfig?.alertsEnabled ?? true,
             alertThresholds: budgetConfig?.alertThresholds ?? DEFAULT_ALERT_THRESHOLDS,
+            yearPlans: budgetConfig?.yearPlans,
           }}
           isDemo={isDemo}
           onSave={saveBudgetWindow}
@@ -1834,6 +1837,7 @@ export function ExpenseTrackingTab({
             onClearFilter={clearMosaicFilter}
             filterLabel={mosaicFilterLabel}
             onEdit={() => setBudgetWindowOpen(true)}
+            editReady={budgetConfigRead}
             editRef={budgetWindowOpenerRef}
             editDisabledReason={isDemo ? 'Modifica — non disponibile in modalità demo' : null}
             collapse={sections.collapse(TRACKING_SECTION_IDS.spese)}

@@ -74,6 +74,8 @@ export const queryKeys = {
     // Under `all` like every expense key, so a write's invalidation reaches it after the rebuild.
     flows: (userId: string, fromIso: string, realRowsCategoryId: string) =>
       ['expenses', userId, 'flows', fromIso, realRowsCategoryId] as const,
+    // One closed year's income from its totals document (the budget plan's «Nel 2025 …»).
+    yearIncome: (userId: string, year: number) => ['expenses', userId, 'year-income', year] as const,
     month: (userId: string, year: number, month: number) =>
       ['expenses', userId, year, month] as const,
     categories: (userId: string) => ['expense-categories', userId] as const,

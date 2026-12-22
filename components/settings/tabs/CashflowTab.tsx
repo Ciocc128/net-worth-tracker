@@ -1050,7 +1050,7 @@ export function CashflowTab({
       </div>
 
       <ElsewhereLine
-        items={[{ what: 'Tetto e budget', where: 'Cashflow › Tracciamento', href: '/dashboard/cashflow' }]}
+        items={[{ what: 'Piano dei budget', where: 'Cashflow › Tracciamento', href: '/dashboard/cashflow' }]}
       />
 
       {/* The three category dialogs live with the list that opens them. */}
