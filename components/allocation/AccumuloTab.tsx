@@ -10,7 +10,8 @@
  *   plan open:   Questo mese (7) | Classi del piano (5)     — a draft or a finished plan has no
  *                                                              trajectory: Questo mese takes the row
  *   no plan:     Accumulo (12)                              — the empty state, RV4
- *   closed plans: Piani conclusi (12)
+ *   closed plans: Piani conclusi (12); with a month too long for Classi del piano to match, under it (5):
+ *                 the page's second arrangement (TB2, D-TL3), chosen when it opens and kept
  * The model portfolio and the criteria moved to Allocazione › Strategia with RU8 (D-ST8): this tab is
  * the plan and its month only.
  * Below `desktop:` ONE sequence, the DOM's (doc/contributi-upstream/composizione-mobile.md § 3, 2026-10-18;
@@ -19,7 +20,7 @@
  * «Il resto della pagina» → Classi del piano, Piani conclusi as closed rows (`useMobileSections`, memory
  * `mobile-sections:allocation:accumulo`; the keys of the rows that left are ignored). No `order-*`.
  */
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
 import type { RebalanceBand, RebalanceMethod } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
@@ -34,6 +35,7 @@ import {
   selectAccumuloStrip,
   selectClosedPlans,
   summarizeDraftTotal,
+  selectUpcomingInstallments,
 } from '@/lib/utils/accumuloSummary';
 import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeAccumuloVerdict, describeBandReentry } from '@/lib/utils/accumulationNarrative';
 import { selectClassStripRows } from '@/lib/utils/accumulationPlanUtils';
@@ -55,6 +57,7 @@ import { useModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { resolveSurfaceState, describeReadFailure } from '@/lib/utils/statesNarrative';
 import { describeAccumulationReadFailure, ACCUMULO_TILE_EYEBROW } from '@/lib/utils/accumulationNarrative';
+import { chooseArrangement, type Arrangement } from '@/lib/utils/tileFill';
 import { cn } from '@/lib/utils';
 import { PageVerdict } from '@/components/ui/page-verdict';
 import { TILE_CELL_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
@@ -147,6 +150,19 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
     [plan, trajectory, clampedIndex, closedPlans],
   );
 
+  // The page's arrangement (D-TL3, doc/tile-senza-buchi/README.md § 5): chosen on the first measure of a plan, before
+  // the first paint, and kept while the page is open, whatever is registered or resized afterwards.
+  const [arranged, setArranged] = useState<{ planId: string; arrangement: Arrangement } | null>(null);
+  const planId = plan?.id;
+  const hasClosedPlans = closedPlans.length > 0;
+  const handleUnfilled = useCallback(
+    (left: number) => {
+      if (planId) setArranged((current) => (current?.planId === planId ? current : { planId, arrangement: chooseArrangement(left, hasClosedPlans) }));
+    },
+    [planId, hasClosedPlans],
+  );
+  const closedUnderClasses = hasClasses && hasClosedPlans && arranged?.planId === planId && arranged?.arrangement === 'second';
+
   /**
    * What a strip cell opens: «Rata» THE tile (it never closes: the page scrolls to it), «Investito» the
    * Classi del piano row through the controller, the class cell the verdict's «Il perché».
@@ -210,10 +226,11 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
             </div>
 
             <div className={COMPACT_GRID_WRAPPER_CLASS}>
-              {/* At 1440 Questo mese (7) and Classi del piano (5) share row 1, Piani conclusi takes row 2; a
+              {/* At 1440 Questo mese (7) and Classi del piano (5) share row 1 and end together (The No-Holes Rule),
+                  Piani conclusi takes row 2, or closes the right column in the second arrangement; a
                   draft or a finished plan has no trajectory, so Questo mese takes the whole row. «Il resto» and
                   the rows are ONE index on a tablet in landscape. */}
-              <div className={COMPACT_GRID_CLASS}>
+              <div data-testid="accumulo-grid" className={cn(COMPACT_GRID_CLASS, closedUnderClasses && 'desktop:grid-rows-[1fr_auto]')}>
                 {!plan && (
                   <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-12 desktop:row-start-1')}>
                     <AccumuloVuotoTile
@@ -234,7 +251,7 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
                   <div
                     id={ACCUMULO_SECTION_IDS.mese}
                     data-stage="lead"
-                    className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'scroll-mt-24 desktop:row-start-1 desktop:self-start', showTrajectory ? 'desktop:col-span-7' : 'desktop:col-span-12')}
+                    className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'scroll-mt-24 desktop:row-start-1', showTrajectory ? 'desktop:col-span-7' : 'desktop:col-span-12', closedUnderClasses && 'desktop:row-span-2')}
                   >
                     <QuestoMeseTile
                       ownerId={ownerId}
@@ -256,12 +273,14 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
                   <PageRest sections={sections} className={REST_CELL_CLASS} />
 
                   {plan && showTrajectory && (
-                    <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ACCUMULO_SECTION_IDS.classi), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-1 desktop:self-start')}>
+                    <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ACCUMULO_SECTION_IDS.classi), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-1')}>
                       <ClassiDelPianoTile
                         plan={plan}
                         trajectory={trajectory}
                         currentIndex={currentIndex}
                         band={band}
+                        onUnfilled={handleUnfilled}
+                        upcoming={selectUpcomingInstallments(plan, currentIndex)}
                         collapse={sections.collapse(ACCUMULO_SECTION_IDS.classi)}
                         asideWhenClosed={ACCUMULO_CLOSED_ASIDES[ACCUMULO_SECTION_IDS.classi]}
                       />
@@ -269,12 +288,13 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
                   )}
 
                   {closedPlans.length > 0 && (
-                    <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ACCUMULO_SECTION_IDS.conclusi), 'desktop:col-span-12 desktop:row-start-2')}>
+                    <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ACCUMULO_SECTION_IDS.conclusi), 'desktop:row-start-2', closedUnderClasses ? 'desktop:col-span-5 desktop:col-start-8' : 'desktop:col-span-12')}>
                       <PianiConclusiTile
                         ownerId={ownerId}
                         plans={closedPlans}
                         allPlans={plansQuery.data ?? []}
                         targets={targets}
+                        narrow={closedUnderClasses}
                         collapse={sections.collapse(ACCUMULO_SECTION_IDS.conclusi)}
                         asideWhenClosed={ACCUMULO_CLOSED_ASIDES[ACCUMULO_SECTION_IDS.conclusi]}
                       />

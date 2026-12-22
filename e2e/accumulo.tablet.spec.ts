@@ -29,7 +29,7 @@ const LEAD_ID = 'acc-mese';
 const ROW_IDS = ['acc-classi'] as const;
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
-test.beforeAll(seedAccumuloFixture);
+test.beforeAll(() => seedAccumuloFixture());
 test.afterAll(removeAccumuloFixture);
 
 const lead = (page: Page) => page.locator(`#${LEAD_ID}`);

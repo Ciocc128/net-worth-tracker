@@ -50,10 +50,14 @@ export interface TileReport {
 export async function measureTiles(page: Page, gridTestId: string): Promise<TileReport[]> {
   return page.getByTestId(gridTestId).evaluate((grid) => {
     const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
-    const cells = Array.from(grid.children).filter((el): el is HTMLElement => el instanceof HTMLElement && el.getBoundingClientRect().height > 0);
+    // A `sr-only` line is no cell, and a wrapper that is `display: contents` at this width (the index of the landscape stage) stands for its children.
+    const laidOut = (el: Element): Element[] => (getComputedStyle(el).display === 'contents' ? Array.from(el.children).flatMap(laidOut) : [el]);
+    const cells = Array.from(grid.children).flatMap(laidOut).filter((el): el is HTMLElement => el instanceof HTMLElement && el.getBoundingClientRect().height > 0 && getComputedStyle(el).position !== 'absolute');
     const tileOf = (cell: HTMLElement) => cell.querySelector<HTMLElement>(':scope > section') ?? cell;
     // The blank bands of a tile, top to bottom: what no text, control or drawn bar covers. Only what is SEEN inside the
     // tile counts: a `sr-only` line is absolute, stays behind when the page scrolls and would read as ink far below it.
+    // What keeps its place without being drawn (`visibility: hidden`, `opacity: 0`) is blank too.
+    const seen = (el: Element) => !el.closest('.sr-only') && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     const bands = (tile: HTMLElement): number[] => {
       const box = tile.getBoundingClientRect();
       const inked: Array<[number, number]> = [];
@@ -63,13 +67,13 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
       };
       const walker = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.textContent?.trim() || node.parentElement?.closest('.sr-only')) continue;
+        if (!node.textContent?.trim() || !node.parentElement || !seen(node.parentElement)) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         Array.from(range.getClientRects()).forEach(ink);
       }
       for (const el of Array.from(tile.querySelectorAll('button, input, svg, [role="switch"]'))) {
-        if (!el.closest('.sr-only')) ink(el.getBoundingClientRect());
+        if (seen(el)) ink(el.getBoundingClientRect());
       }
       inked.sort((a, b) => a[0] - b[0]);
       const out: number[] = [];

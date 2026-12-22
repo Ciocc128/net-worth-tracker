@@ -165,6 +165,12 @@ export function describeDraftIssue(context: DraftIssueContext): string {
 
 export const ACCUMULO_TILE_EYEBROW = 'Accumulo';
 export const ACCUMULO_MONTH_TILE_EYEBROW = 'Questo mese';
+/** The coming installments, drawn in the room beside a taller Classi del piano (doc/tile-senza-buchi/README.md § 5). */
+export const ACCUMULO_UPCOMING_TITLE = 'Le prossime rate';
+/** «3 acquisti» on a coming installment's row. */
+export function describeUpcomingPurchases(count: number): string {
+  return count === 1 ? '1 acquisto' : `${formatNumberIt(count, 0)} acquisti`;
+}
 export const ACCUMULO_MONTH_TILE_DRAFT_EYEBROW = 'Piano in bozza';
 export const ACCUMULO_MONTH_TILE_DONE_EYEBROW = 'Piano concluso';
 
