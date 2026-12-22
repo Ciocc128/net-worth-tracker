@@ -69,6 +69,16 @@ export function isSellAllOutdated(input: {
   return type === 'sell' && sellAllQuantity !== null && Math.abs(heldQuantity - sellAllQuantity) > 1e-9;
 }
 
+/**
+ * The instrument a ledger window computes with: the one in the SAME assets read its verdict judges.
+ * The caller's copy only names it (and stands in while the read does not hold it): the page renders
+ * on its own schedule, so for a frame its copy can still be the old holding while both of the
+ * window's reads are already new.
+ */
+export function resolveLiveInstrument<T extends { id: string }>(read: readonly T[] | undefined, named: T): T {
+  return read?.find((asset) => asset.id === named.id) ?? named;
+}
+
 /** A dialog keeps WHICH instrument it is about, never a copy of it. */
 export interface InstrumentSelection {
   ownerId: string;

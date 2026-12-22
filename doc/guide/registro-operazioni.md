@@ -126,6 +126,9 @@ assets and the instrument's trades, and a trade changes both.
   was typed. A failed ledger read is an `ErrorNotice` with «Riprova» (reads only), never «Nessuna operazione».
   A failed assets read is the page's own error (decision D1). The editor's own write reads as `submitting`, not as
   locked. The same editor serves Allocazione, so the rule holds there too.
+- **The instrument a window computes with comes from the same read it judges** (`resolveLiveInstrument`): the `asset`
+  prop only names it. The page renders on its own schedule, and for a frame its copy can be the old holding while
+  both of the window's reads are new. Pinned by `__tests__/ledgerWindowsInstrument.test.ts`.
 - **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
   open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
   typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode

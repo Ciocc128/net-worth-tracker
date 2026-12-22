@@ -44,7 +44,7 @@ import {
   type LedgerPositionState,
   type LedgerTransactionEffect,
 } from '@/lib/utils/assetTransactionUtils';
-import { resolveLedgerViewState } from '@/lib/utils/ledgerViewState';
+import { resolveLedgerViewState, resolveLiveInstrument } from '@/lib/utils/ledgerViewState';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import {
@@ -74,15 +74,17 @@ interface AssetMovementsDialogProps {
   asset: Asset;
 }
 
-export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDialogProps) {
+export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovementsDialogProps) {
   const { ownerId } = useActiveAccount();
   const isDemo = useDemoMode();
 
+  const assetsQuery = useAssets(ownerId);
+  // Memoised so that the figures' own memo (below) keeps a stable input.
+  const asset = useMemo(() => resolveLiveInstrument(assetsQuery.data, named), [assetsQuery.data, named]);
   const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
   });
   const { data: transactions = [] } = ledgerQuery;
-  const assetsQuery = useAssets(ownerId);
   const pendingWrites = usePendingTradeWrites(ownerId);
   const view = resolveLedgerViewState({
     assets: assetsQuery,

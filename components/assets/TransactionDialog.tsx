@@ -51,7 +51,7 @@ import {
   replayTransactionsWithEffects,
   LedgerValidationError,
 } from '@/lib/utils/assetTransactionUtils';
-import { isSellAllOutdated, resolveLedgerViewState } from '@/lib/utils/ledgerViewState';
+import { isSellAllOutdated, resolveLedgerViewState, resolveLiveInstrument } from '@/lib/utils/ledgerViewState';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
   isBondQuotedInPercent,
@@ -175,7 +175,7 @@ function previewSaleEffect(
   return { value: replayed.state.realizedPnlEur - without, taxableGain };
 }
 
-export function TransactionDialog({ open, onClose, asset, transaction, prefill, onCreated }: TransactionDialogProps) {
+export function TransactionDialog({ open, onClose, asset: named, transaction, prefill, onCreated }: TransactionDialogProps) {
   const { ownerId } = useActiveAccount();
   const isDemo = useDemoMode();
   const reducedMotion = useReducedMotion();
@@ -186,6 +186,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const isBaseline = transaction?.isBaseline === true;
 
   const assetsQuery = useAssets(ownerId);
+  const asset = resolveLiveInstrument(assetsQuery.data, named);
   const { data: allAssets = [] } = assetsQuery;
   const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
