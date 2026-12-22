@@ -9,7 +9,7 @@
  * disable), like every other mutation — not here.
  */
 
-import { queryOptions, useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useMutation, useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   getAssetTransactions,
@@ -66,9 +66,18 @@ function invalidateTradeCaches(queryClient: QueryClient, ownerId: string): void 
   queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
 }
 
+/**
+ * Trade writes of this account still in flight. A window locks its trade actions on it: the editor
+ * can be closed while its write is still running, and the reads are idle (and old) until it lands.
+ */
+export function usePendingTradeWrites(ownerId: string | undefined): number {
+  return useIsMutating({ mutationKey: queryKeys.assetTransactions.all(ownerId || '') });
+}
+
 export function useCreateAssetTransaction(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: queryKeys.assetTransactions.all(ownerId),
     mutationFn: ({ withOpening, ...data }: AssetTransactionFormData & { withOpening?: boolean }) =>
       createAssetTransaction(ownerId, data, { withOpening }),
     onSuccess: () => invalidateTradeCaches(queryClient, ownerId),
@@ -78,6 +87,7 @@ export function useCreateAssetTransaction(ownerId: string) {
 export function useUpdateAssetTransaction(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: queryKeys.assetTransactions.all(ownerId),
     mutationFn: ({
       transactionId,
       updates,
@@ -92,6 +102,7 @@ export function useUpdateAssetTransaction(ownerId: string) {
 export function useDeleteAssetTransaction(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: queryKeys.assetTransactions.all(ownerId),
     mutationFn: (transactionId: string) => deleteAssetTransaction(ownerId, transactionId),
     onSuccess: () => invalidateTradeCaches(queryClient, ownerId),
   });

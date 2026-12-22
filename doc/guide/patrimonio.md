@@ -102,7 +102,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **The page owns every dialog** (`AssetDialog`, `TransactionDialog`, `AssetMovementsDialog`, `TaxCalculatorModal`,
   `CashAccountDialog`): the header's «Aggiungi asset», the Liquidità tile's «Aggiungi conto», the table's Modifica and
   the Movimenti tile's rows all go through the same instances, so the dual invalidation (`assets.all` +
-  `dashboard.overview`) happens in ONE `handleAssetDialogClose`. Tiles receive callbacks, never open dialogs.
+  `dashboard.overview`) happens in ONE `handleAssetDialogClose`. Tiles receive callbacks, never open dialogs. The two
+  ledger windows hold the instrument's ID, not the `Asset` (`useSelectedInstrument`, 2026-12-22): a copy is stale after
+  the first trade (`doc/guide/registro-operazioni.md` § The two ledger windows).
 - **Every number the page shows that is not in the overview payload is born in `lib/utils/patrimonioSummary.ts`**
   (`summarizeCashAccounts`, `summarizeMonthTrades`, `summarizeUnrealizedGains`, `rankInstrumentReturns`,
   `computeTopWeightShare`, `resolveLastPriceUpdate`, `computeUnrealizedGain`) or `assetPerformanceDeltas.ts`; the words in

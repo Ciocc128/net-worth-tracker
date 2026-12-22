@@ -14,6 +14,8 @@
  *     not computable — a placeholder would be a claim).
  *
  * Reads are lazy: the trade query fires only while the dialog is open (the exposure/lazy-load rule).
+ * The figures join two reads, the trades and the live instrument: while either is being reread they
+ * are hidden and the trade actions locked (`resolveLedgerViewState`, doc/rendimenti-review/fix-movimenti.md).
  * Deletes use the two-click confirm WITHOUT a timer (`useArmedDelete`); the baseline row cannot be
  * deleted, only edited (quantity/PMC/note) via TransactionDialog.
  */
@@ -26,7 +28,9 @@ import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import {
   useAssetTransactions,
   useDeleteAssetTransaction,
+  usePendingTradeWrites,
 } from '@/lib/hooks/useAssetTransactions';
+import { useAssets } from '@/lib/hooks/useAssets';
 import {
   replayTransactions,
   replayTransactionsWithEffects,
@@ -40,6 +44,8 @@ import {
   type LedgerPositionState,
   type LedgerTransactionEffect,
 } from '@/lib/utils/assetTransactionUtils';
+import { resolveLedgerViewState } from '@/lib/utils/ledgerViewState';
+import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import {
   cachedFormatCurrencyEUR,
@@ -50,6 +56,7 @@ import {
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { describeLedgerReturnVital, describeMovementsReading, describeWriteError } from '@/lib/utils/dialogNarrative';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
+import { ErrorNotice } from '@/components/ui/error-notice';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
 import { RestingBin } from '@/components/ui/resting-bin';
@@ -71,9 +78,19 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
   const { ownerId } = useActiveAccount();
   const isDemo = useDemoMode();
 
-  const { data: transactions = [], isLoading } = useAssetTransactions(ownerId, asset.id, {
+  const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
   });
+  const { data: transactions = [] } = ledgerQuery;
+  const assetsQuery = useAssets(ownerId);
+  const pendingWrites = usePendingTradeWrites(ownerId);
+  const view = resolveLedgerViewState({
+    assets: assetsQuery,
+    ledger: ledgerQuery,
+    pendingWrites,
+    tradeCount: transactions.length,
+  });
+  const isLocked = !view.canWrite;
   const deleteMutation = useDeleteAssetTransaction(ownerId || '');
 
   const [txDialogOpen, setTxDialogOpen] = useState(false);
@@ -146,11 +163,13 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
   };
 
   const openNewTrade = () => {
+    if (isLocked) return;
     setEditingTx(null);
     setTxDialogOpen(true);
   };
 
   const openEditTrade = (transaction: AssetTransaction) => {
+    if (isLocked) return;
     setEditingTx(transaction);
     setTxDialogOpen(true);
   };
@@ -168,13 +187,37 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
         onClose={onClose}
         eyebrow={`Registro operazioni · ${asset.ticker ? getAssetDisplayTicker(asset) : asset.name}`}
         title="Movimenti"
-        reading={isLoading ? 'Sto leggendo il registro.' : { narrative: reading, tone: 'neutral' }}
+        // No reading over a failed read: it would be a sentence about trades that were not reread.
+        reading={
+          view.read === 'loading'
+            ? 'Sto leggendo il registro.'
+            : view.read === 'ready'
+              ? { narrative: reading, tone: 'neutral' }
+              : null
+        }
         width="lg"
         footer={footer}
       >
         <div className="space-y-4">
+          {view.read === 'unreadable' && (
+            <ErrorNotice
+              notice={describeReadFailure({
+                subject: 'Registro',
+                consequence: 'Le operazioni di questo strumento non sono state rilette: cifre e operazioni restano nascoste.',
+                untouched: 'Le operazioni salvate non sono state toccate.',
+                canRetry: true,
+              })}
+              onRetry={() => {
+                void ledgerQuery.refetch();
+              }}
+            />
+          )}
+
+          {/* While a saved trade is being reread the figures' box holds its place, empty. */}
+          {view.read === 'loading' && transactions.length > 0 && <VitalsSkeleton />}
+
           {/* Vitals — a sub-tile on the muted surface, never a card inside a card. */}
-          {vitals && (
+          {view.read === 'ready' && vitals && (
             <div className="grid grid-cols-1 gap-3 rounded-xl bg-muted p-3.5 sm:grid-cols-3">
               <Vital
                 label="P&L realizzato"
@@ -215,6 +258,8 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
               variant="outline"
               onClick={openNewTrade}
               disabled={isDemo}
+              aria-disabled={isLocked || undefined}
+              className={LOCKED_CLASS}
               aria-label={isDemo ? 'Non disponibile in modalità demo' : 'Registra operazione'}
             >
               <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
@@ -222,13 +267,13 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
             </Button>
           </div>
 
-          {isLoading ? (
+          {view.read === 'unreadable' ? null : view.read === 'loading' && sortedDesc.length === 0 ? (
             <div className="space-y-2">
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} className="h-14 rounded-lg" />
               ))}
             </div>
-          ) : sortedDesc.length === 0 ? (
+          ) : view.isEmpty ? (
             <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-10 text-center">
               <ScrollText className="h-8 w-8 text-muted-foreground opacity-40" aria-hidden="true" />
               <p className="max-w-[280px] text-sm text-muted-foreground">
@@ -262,6 +307,7 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
                       currency={asset.currency || 'EUR'}
                       effect={effectsById[transaction.id]}
                       isDemo={isDemo}
+                      isLocked={isLocked}
                       onEdit={() => openEditTrade(transaction)}
                       onDelete={() => performDelete(transaction.id)}
                     />
@@ -277,6 +323,7 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
                     currency={asset.currency || 'EUR'}
                     effect={effectsById[transaction.id]}
                     isDemo={isDemo}
+                    isLocked={isLocked}
                     onEdit={() => openEditTrade(transaction)}
                     onDelete={() => performDelete(transaction.id)}
                   />
@@ -306,11 +353,35 @@ export function AssetMovementsDialog({ open, onClose, asset }: AssetMovementsDia
   );
 }
 
+// ── Locked while the reads are not current ──────────────────────────────────
+
+/**
+ * A lock that lasts a reread is `aria-disabled`, never `disabled`: the editor hands the focus back to
+ * the button that opened it just as the reread starts, and a disabled button cannot take it.
+ */
+const LOCKED_CLASS = 'aria-disabled:pointer-events-none aria-disabled:opacity-50';
+
+/** The three vitals' box at its own height, with no figure in it. */
+function VitalsSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-3 rounded-xl bg-muted p-3.5 sm:grid-cols-3" data-testid="vitals-pending">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="space-y-1.5">
+          <Skeleton className="h-4 w-24 bg-background" />
+          <Skeleton className="h-[22px] w-28 bg-background" />
+          <Skeleton className="h-4 w-20 bg-background" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ── The armed delete ────────────────────────────────────────────────────────
 
 interface DeleteButtonProps {
   transaction: AssetTransaction;
   isDemo: boolean;
+  isLocked: boolean;
   onDelete: () => void;
   className?: string;
 }
@@ -319,7 +390,7 @@ interface DeleteButtonProps {
  * Two clicks, no timer, and the armed label names what is about to be reversed — a settlement
  * storno is a second consequence the reader cannot see from the row.
  */
-function DeleteButton({ transaction, isDemo, onDelete, className }: DeleteButtonProps) {
+function DeleteButton({ transaction, isDemo, isLocked, onDelete, className }: DeleteButtonProps) {
   const ref = useRef<HTMLButtonElement | null>(null);
   const { armed, onClick, onBlur } = useArmedDelete(ref, onDelete);
   // Emptying a live region announces nothing, so the disarm is announced explicitly.
@@ -337,10 +408,12 @@ function DeleteButton({ transaction, isDemo, onDelete, className }: DeleteButton
         type="button"
         variant={armed ? 'destructive' : 'ghost'}
         size={armed ? 'sm' : 'icon'}
-        className={cn('group', armed ? 'h-8 px-2 text-[11px]' : 'h-8 w-8', className)}
-        onClick={onClick}
+        className={cn('group', LOCKED_CLASS, armed ? 'h-8 px-2 text-[11px]' : 'h-8 w-8', className)}
+        // Also an armed confirm: it was armed on rows that are being reread.
+        onClick={isLocked ? undefined : onClick}
         onBlur={onBlur}
         disabled={isDemo}
+        aria-disabled={isLocked || undefined}
         aria-pressed={armed}
         aria-label={armed ? `Premi di nuovo per ${consequence}` : 'Elimina operazione'}
       >
@@ -368,6 +441,7 @@ interface MovementRowProps {
   currency: string;
   effect: LedgerTransactionEffect | undefined;
   isDemo: boolean;
+  isLocked: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }
@@ -377,6 +451,7 @@ function MovementTableRow({
   currency,
   effect,
   isDemo,
+  isLocked,
   onEdit,
   onDelete,
 }: MovementRowProps) {
@@ -413,23 +488,24 @@ function MovementTableRow({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className={cn('h-8 w-8', LOCKED_CLASS)}
           onClick={onEdit}
           disabled={isDemo}
+          aria-disabled={isLocked || undefined}
           aria-label="Modifica operazione"
         >
           <Pencil className="h-4 w-4" aria-hidden="true" />
         </Button>
         {/* Baseline cannot be deleted — it is the frozen opening position. */}
         {!isBaseline && (
-          <DeleteButton transaction={transaction} isDemo={isDemo} onDelete={onDelete} className="ml-1" />
+          <DeleteButton transaction={transaction} isDemo={isDemo} isLocked={isLocked} onDelete={onDelete} className="ml-1" />
         )}
       </td>
     </tr>
   );
 }
 
-function MovementRow({ transaction, currency, effect, isDemo, onEdit, onDelete }: MovementRowProps) {
+function MovementRow({ transaction, currency, effect, isDemo, isLocked, onEdit, onDelete }: MovementRowProps) {
   const isBaseline = transaction.isBaseline === true;
   const fees = transaction.fees;
   const gross = transaction.quantity * transaction.priceEur;
@@ -471,15 +547,16 @@ function MovementRow({ transaction, currency, effect, isDemo, onEdit, onDelete }
           type="button"
           variant="ghost"
           size="icon"
-          className="h-11 w-11"
+          className={cn('h-11 w-11', LOCKED_CLASS)}
           onClick={onEdit}
           disabled={isDemo}
+          aria-disabled={isLocked || undefined}
           aria-label="Modifica operazione"
         >
           <Pencil className="h-4 w-4" aria-hidden="true" />
         </Button>
         {!isBaseline && (
-          <DeleteButton transaction={transaction} isDemo={isDemo} onDelete={onDelete} className="h-11 w-11" />
+          <DeleteButton transaction={transaction} isDemo={isDemo} isLocked={isLocked} onDelete={onDelete} className="h-11 w-11" />
         )}
       </div>
     </div>

@@ -20,6 +20,9 @@
  *     form asks for the indexation coefficient at the trade date and the trade remembers it.
  *   - Baseline trades are locked to quantity/PMC/note edits; the type selector is
  *     disabled in edit mode (changing a trade's type is a delete+recreate, kept out of v1).
+ *   - The held quantity, «Vendi tutto» and the submit wait for both reads (assets and this asset's
+ *     trades) to be current: a sale of an old quantity is a valid partial sale the reader did not
+ *     ask for (`resolveLedgerViewState`, doc/rendimenti-review/fix-movimenti.md).
  *   - The date has ONE floor, the asset's own baseline (a migrated asset), and the future as the
  *     only ceiling: any past purchase is recorded with its real date (2026-09-13). A date in a
  *     past month turns the settlement clause into a warning — the balance moves today, not then.
@@ -39,12 +42,15 @@ import {
   useAssetTransactions,
   useCreateAssetTransaction,
   useUpdateAssetTransaction,
+  usePendingTradeWrites,
 } from '@/lib/hooks/useAssetTransactions';
 import {
   replayTransactions,
   replayTransactionsWithEffects,
   LedgerValidationError,
 } from '@/lib/utils/assetTransactionUtils';
+import { resolveLedgerViewState } from '@/lib/utils/ledgerViewState';
+import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
   isBondQuotedInPercent,
   resolveBondPrice,
@@ -66,6 +72,7 @@ import {
 import { prefillWithheldTax, resolveWithheldTaxToSend } from '@/lib/utils/saleTax';
 import { roundToCents } from '@/lib/utils/cents';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
+import { ErrorNotice } from '@/components/ui/error-notice';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -176,10 +183,13 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const { type: prefillType, quantity: prefillQuantity, linkedCashAssetId: prefillCash, note: prefillNote, withheldTaxEur: prefillTax } = prefill ?? {};
   const isBaseline = transaction?.isBaseline === true;
 
-  const { data: allAssets = [] } = useAssets(ownerId);
-  const { data: existingTransactions = [], isSuccess: ledgerLoaded } = useAssetTransactions(ownerId, asset.id, {
+  const assetsQuery = useAssets(ownerId);
+  const { data: allAssets = [] } = assetsQuery;
+  const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
   });
+  const { data: existingTransactions = [], isSuccess: ledgerLoaded } = ledgerQuery;
+  const pendingWrites = usePendingTradeWrites(ownerId);
   // An asset with a tracked quantity and an empty ledger: its first operation would overwrite that
   // quantity, so the owner confirms registering it as the opening position (server guard, 409).
   const needsOpening = !transaction && ledgerLoaded && existingTransactions.length === 0 && Math.abs(asset.quantity) > 1e-9;
@@ -190,6 +200,16 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   // The modal's reading IS the status line, so a failure lands there and not in a paragraph of
   // its own at the bottom of the form (DESIGN.md → The Status-Is-The-Reading Rule).
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
+  const submitting = createMutation.isPending || updateMutation.isPending;
+  const view = resolveLedgerViewState({
+    assets: assetsQuery,
+    ledger: ledgerQuery,
+    pendingWrites,
+    tradeCount: existingTransactions.length,
+  });
+  // Its own write reads as «submitting», not as a lock; and a closing dialog keeps its last face
+  // instead of turning into the reread its save has just started.
+  const isLocked = open && !submitting && !view.canWrite;
   // True once the owner has typed in «Tasse trattenute»: from then on the estimate stops driving it.
   const [isTaxTyped, setIsTaxTyped] = useState(false);
 
@@ -407,7 +427,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const isLegacySettledSell = isEdit && transaction?.type === 'sell' && !!transaction.linkedCashAssetId && transaction.withheldTaxEur === undefined;
 
   const onSubmit = async (data: TransactionFormValues) => {
-    if (isDemo || !ownerId) return;
+    if (isDemo || !ownerId || isLocked) return;
 
     if (!data.date) {
       setStatus({ phase: 'error', message: 'Serve una data per registrare l’operazione.' });
@@ -516,12 +536,12 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       ? `Nuovo PMC (${currency})`
       : `Prezzo per unità (${currency})`;
 
-  const submitting = createMutation.isPending || updateMutation.isPending;
   const formId = 'transaction-form';
 
   // The reading: what this operation does while idle, what is happening while it saves, and why
-  // it failed if it did. One sentence, in the one place the reader is already looking.
-  const reading = describeModalStatus(submitting ? { phase: 'submitting' } : status, {
+  // it failed if it did. One sentence, in the one place the reader is already looking. While the
+  // holding is being reread it says that instead; over a failed read the notice below says it all.
+  const statusReading = describeModalStatus(submitting ? { phase: 'submitting' } : status, {
     idle: describeTradeIntent({
       type,
       isBaseline,
@@ -533,6 +553,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
         ? 'Sto registrando la vendita e aggiornando la posizione.'
         : 'Sto registrando l’operazione e aggiornando la posizione.',
   });
+  const reading = !isLocked ? statusReading : view.read === 'unreadable' ? null : 'Sto leggendo il registro.';
 
   const footer = (
     <>
@@ -542,7 +563,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       <Button
         type="submit"
         form={formId}
-        disabled={isDemo || submitting}
+        disabled={isDemo || submitting || isLocked}
         aria-label={isDemo ? 'Non disponibile in modalità demo' : undefined}
       >
         {submitting ? 'Salvataggio...' : isEdit ? 'Salva modifiche' : 'Registra operazione'}
@@ -561,6 +582,21 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       footer={footer}
     >
       <form id={formId} onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        {isLocked && view.read === 'unreadable' && (
+          <ErrorNotice
+            notice={describeReadFailure({
+              subject: 'Registro',
+              consequence: 'La posizione di questo strumento non è stata riletta: l’operazione non si può salvare.',
+              untouched: 'Le operazioni salvate non sono state toccate.',
+              canRetry: true,
+            })}
+            onRetry={() => {
+              void ledgerQuery.refetch();
+              if (assetsQuery.isError) void assetsQuery.refetch();
+            }}
+          />
+        )}
+
         {/* Type selector — segmented pill (DESIGN.md Variant B). Disabled in edit; locked for baseline. */}
         <div
           role="radiogroup"
@@ -657,7 +693,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
             <Label htmlFor="trade-quantity">
               {isAdjustment ? 'Nuova quantità' : 'Quantità'}
             </Label>
-            {type === 'sell' && heldQuantity > 0 && (
+            {type === 'sell' && heldQuantity > 0 && !isLocked && (
               <button
                 type="button"
                 onClick={() => setValue('quantity', heldQuantity)}
@@ -677,7 +713,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
           />
           {type === 'sell' && (
             <p className="text-xs text-muted-foreground">
-              Quantità posseduta: {formatQty(heldQuantity)}
+              Quantità posseduta: {isLocked ? '—' : formatQty(heldQuantity)}
             </p>
           )}
           {errors.quantity && <p className="text-sm text-destructive">{errors.quantity.message}</p>}
