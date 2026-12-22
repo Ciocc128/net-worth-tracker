@@ -176,8 +176,8 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL8 | **Presa** (22/12) | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
 | D-TL9 | **Presa** (22/12) | Con un portafoglio piccolo, mostrate tutte le righe vere, il bianco in Modello può superare i limiti di D-TL5. Nella prova con 4 strumenti nel modello e 2 fuori: 167 px a 1440, 113 a 1920. | Le due disposizioni alternative: più bianco. Righe finte o testo di riempimento: vietati dal § 4. |
 | D-TL10 | **Presa** (22/12) | A 1024 Strategia passa da 3,28 a 3,43 schermate: accettato. Il tetto di `mobile:budget` resta 2,78, quindi la voce resta rossa come su `main`, finché la pagina non si alleggerisce. | Modello e Criteri affiancati a 1024: può tornare il bianco accanto a Criteri. Alzare il tetto: toglierebbe il promemoria. |
-| D-TL11 | **Proposta** (TB2) | In Accumulo il tile più corto elenca «Le prossime rate», solo a desktop e solo dove c'è posto. | Solo respiro: con 2 acquisti resterebbero circa 130 px bianchi in Questo mese; con 14 e nessun piano concluso, 228 in Classi del piano. |
-| D-TL12 | **Proposta** (TB2) | La seconda disposizione di Accumulo scatta quando, con il grafico a 520 px, restano più di 48 px. | Un numero fisso di acquisti: l'altezza dipende anche da avvisi, vendite e larghezza. |
+| D-TL11 | **Presa** (22/12, TB2) | In Accumulo il tile più corto elenca «Le prossime rate», solo a desktop e solo dove c'è posto. | Solo respiro: con 2 acquisti resterebbero circa 130 px bianchi in Questo mese; con 14 e nessun piano concluso, 228 in Classi del piano. |
+| D-TL12 | **Presa** (22/12, TB2) | La seconda disposizione di Accumulo scatta quando, con il grafico a 520 px, restano più di 48 px. | Un numero fisso di acquisti: l'altezza dipende anche da avvisi, vendite e larghezza. |
 
 ## 9. Punti aperti
 
