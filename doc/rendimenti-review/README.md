@@ -1,0 +1,285 @@
+# Rendimenti — calculation review
+
+2026-12-22 · FEAT: review calcoli rendimenti · Coordinator Codex (A), counterpart Claude (B).
+The owner confirmed 24 initial decisions and eight follow-ups in § 3. Claude reviewed
+the first draft. See [review disposition](audit.md#4-independent-review) and the
+[25 revised tasks](tasks.md). Only the categories in D-REN32 are explicitly approved.
+Technical proposals and the remaining gates in § 5 still require review.
+
+## 1. Objective and scope (AFU)
+
+Give an Italian investor three answers in EUR. How did the portfolio perform independently
+of deposits? What did the investor earn given the timing of the money? Which positions and
+costs explain the gain in euros? Equal scope, dates, currency and method must give the same
+answer in Rendimenti, Patrimonio, Panoramica, Dividendi, Previdenza, the PDF, email and AI.
+Name any different basis next to the figure. Keep the wealth growth measure in Storico.
+
+The [audit](audit.md) describes the behaviour at `2e5903da`. The [current guide](../guide/rendimenti.md)
+describes the shipped implementation. This dossier specifies the target. No rewriting of
+historical transactions, tax accounting, inferred purchase dates or general layout redesign.
+The open Movimenti defect has its own card and investigation (audit § 3).
+
+## 2. Use cases
+
+- An investor buys from cash already inside the portfolio. A transfer between included
+  holdings must cancel even when trade dates are known and balances arrive later.
+- A saver compares the same holding across Patrimonio, Movimenti and Dividendi after a
+  sale, a distribution and a repurchase. Each figure identifies its holding period.
+- A reader opens a partial year with a missing snapshot and a lagging model. The page
+  keeps its own measured return and identifies the shorter comparison window separately.
+- A pension member checks a contribution against the fund's market gain and personal
+  benefit. A report reader can reconcile every euro to the same figures as the page.
+
+## 3. Decisions
+
+All taken by the owner on 2026-12-22. Letters identify the alternatives in the review.
+The operative rules below take precedence over conflicting parts of
+[F08 § 8](../rendimenti-misura/README.md). Historical examples there remain regression
+references only where their assumptions still hold.
+
+| ID | Choice | Rule and reason | Alternatives set aside |
+| --- | --- | --- | --- |
+| D-REN1 | A | Instrument total return includes gross dividends and coupons and deducts trading fees. Align with the portfolio before tax. | After-tax return or price-only total |
+| D-REN2 | A | Rebalance each model at the end of December. Let weights drift between resets to match the stated strategy. | Monthly reset or permanent buy-and-hold |
+| D-REN3 | B | Recompute both sides for their common window and show its dates. Preserve the portfolio headline on its full window. | Suppress every partial overlap or compare unequal spans |
+| D-REN4 | A | Compare in EUR only. Trim unavailable edges, suppress a comparison with an internal FX gap or unavailable service. Avoid invented rates. | Carry-forward, interpolation or USD fallback |
+| D-REN5 | B | Use dated Modified Dietz for known flows and a midpoint estimate for undated flows. Keep one observed valuation per month and improve flow timing within each interval. | Uniform midpoint or exact TWR requiring valuations at every flow |
+| D-REN6 | A | Use XIRR for the portfolio too, with actual dates, 365-day years and mid-month for month-only flows. Keep investor timing comparable. | Monthly IRR |
+| D-REN7 | A | Below 12 months show period returns only, including the period equivalent of XIRR. From 12 months show annualized and cumulative returns. Apply to instruments, portfolio, models, PDF, email and AI. | Six-month threshold or always showing both |
+| D-REN8 | A | End at the latest coherent snapshot. Include only operations reflected in that valuation and disclose the actual date. | Live repricing or closed months only |
+| D-REN9 | A | A gap is one observed interval. Count flows once, link one return, use one monthly equivalent for volatility and omit multi-month cells from best, worst and positive-month statistics. | Interpolation or breaking every chain at gaps |
+| D-REN10 | A | An unmeasurable interval invalidates the whole window's TWR. Preserve valid cells, euro amounts and independently valid XIRR. | Skipping the interval or restarting silently |
+| D-REN11 | A | Instrument total percentage divides economic gain by cumulative investment including purchase fees. Later purchases change that denominator. Keep XIRR and YOC separate. | Summed payment yields or two competing totals |
+| D-REN12 | A | Apply the same dated Dietz to Previdenza for equal fund, dates and valuations. Show employer benefit separately in personal return. | Retain separate formulas or always assume month-end flows |
+| D-REN13 | A | Retire ROI and CAGR from Rendimenti and related summaries. Replace rolling CAGR with rolling TWR. Preserve wealth CAGR in Storico and dividend-per-share growth CAGR in Dividendi. | Keep one or both in Dettaglio |
+| D-REN14 | A | Sharpe and Sortino use arithmetic monthly excess returns. Downside risk uses the same risk-free threshold. Make risk measures comparable. | Geometric numerator or removing ratios |
+| D-REN15 | B | Annualized volatility from six observations, indicative through eleven. Ratios require twelve monthly observations. No qualitative risk assessment before twelve. Drawdown from the first measurable interval. | Common 12-month floor, 24-month ratios or three observations |
+| D-REN16 | C | Default to historical risk-free rates for each period. Allow an explicit fixed override for a personal hurdle. | Mandatory historical series or one current rate for all history |
+| D-REN17 | A | Rolling windows span 12 calendar months. Require both endpoints. Allow internal gaps for TWR with complete flows, require 13 consecutive monthly valuations for 12 Sharpe observations. | Require all snapshots for both or interpolate |
+| D-REN18 | C | Patrimonio shows the current holding. Movimenti includes all cycles in historical total and XIRR. Dividendi keeps current-holding YOC and all receipts. | One scope for every question |
+| D-REN19 | B | Attribute by ledger where covered, with price-based fallback for incomplete history. Include partial and complete sales and gross distributions. Preserve unexplained residuals. | Price-only or ledger-only attribution |
+| D-REN20 | B | Show only reconstructible figures. Known basis supports a gain on cost. Withhold historical XIRR until actual dates and flows are reliable. | Treat migration as purchase or substitute first snapshot for purchase |
+| D-REN21 | B | Deduct all identified explicit investing costs before tax. Embedded costs such as TER are already in prices. | Trading fees alone or dual cost presentations |
+| D-REN22 | B | Configure expense categories and subcategories, including historical matches. Recognize linked trading fees automatically and exactly once. | One compulsory category or per-row tagging |
+| D-REN23 | B | Charge general investing costs even when paid outside the base. Specific fees follow the included instrument. Payment account must not change economic gain. | In-base payments only |
+| D-REN24 | A | Show general costs as a separate signed attribution row. Specific fees stay with the instrument. Keep management cost visible. | Allocate by weight or bury in residual |
+
+### 3.1 Follow-up decisions after independent review
+
+The numbers in the second column refer to the owner's eight replies, in order.
+
+| ID | Reply | Adopted scope and reason | Alternative set aside |
+| --- | --- | --- | --- |
+| D-REN25 | 1 | REN15a adds closed-month totals by Italian day and account. Preserve the existing dimensions and other readers' results. Dated flows need actual days. | Monthly-only cells or routinely rereading all expenses |
+| D-REN26 | 2 | Only the Rendimenti period «Storico» (ALL) opens at the first positive projected valuation. State its date. Keep D-REN10 for any later break. | Invalidating the entire leading history or fabricating an opening from a deposit |
+| D-REN27 | 3 | Release the calculation core once to the fork's main from an integration branch. Keep formulas, cache and consumers consistent at deploy. | Independent production releases of partial engine changes |
+| D-REN28 | 4 | Use the existing ECB deposit facility series for automatic historical rates. Store a separate Rendimenti override to preserve Allocazione. | Sharing Allocazione's current rate or setting |
+| D-REN29 | 5 | Treat «bollo» as tax, hence a withdrawal under F08. Warn when categories are selected to prevent classifying it as a general expense of investing. | Deducting it from gross performance |
+| D-REN30 | 6 | Dividendi total return spans every holding cycle like Movimenti. Keep YOC on the current holding to reflect its cost. | Filtering historical total receipts at the last repurchase |
+| D-REN31 | 7 | Identified refunds reduce general costs. Apply the current category selection to all history, including after a change. Keep source records intact. | Gross costs ignoring refunds or prospective-only selection |
+| D-REN32 | 8 | REN6, REN3a, REN17a and the separate FIX Movimenti are Critico. Each affects a decision figure and has a bounded contract in the revised plan. | Wider classification for the three scoped tasks or Normale for the FIX |
+
+F08 crosswalk. D-RM1 is extended by D-REN1 and D-REN21–24. D-RM2 and D-RM3 retain
+gross treatment, payer scope and the dividend-category interest rule. D-REN8 supersedes
+the day-only cutoff in D-RM4 where it admits unreflected rows. D-REN9 and D-REN17
+extend D-RM5. D-REN5, D-REN6 and D-REN10 supersede D-RM6 timing, monthly IRR and
+skipping invalid intervals. Keep the neutral pension opening. D-RM7 concerned F08 delivery only.
+
+## 4. Calculation rules and proposed technical design (ATE)
+
+### 4.1 Valuation, scope and flows
+
+Keep `resolvePerformanceBase` as the shared scope resolver. Select a baseline before
+the first measured month when available. Resolve scope and pension entry on full history
+before slicing a report. Expose requested dates, actual opening and closing valuations,
+coverage, source and reason for unavailable figures. Use Italian civil dates in every runtime.
+Keep a closed month's label separate from the actual capture timestamp.
+
+For ALL use the first strictly positive valuation **after** base projection. Exclude
+earlier flows already embodied in it. If there is no such value or no later valuation,
+report insufficient data. Never restart after a later invalid interval. This exception
+does not move fixed windows or change the separate Storico page. Use the same opening
+for charts, period labels, yields, comparisons and reports on that scope.
+
+**Capture.** Closed months remain whole under D-RM4. Late or backdated records may
+move gain between closed months because historical inclusion cannot be inferred.
+For the final snapshot of the current Italian month use actual capture metadata
+(`snapshotCapturedAt`) across ledger, expenses, pension, receipts, tax and attribution.
+Reject future dates, unapplied rows and operations known to post after capture.
+Creation time alone cannot establish inclusion. An import can represent an earlier
+balance, and edits may replace a previously included amount. On conflicting evidence
+retain the last coherent valuation or mark unavailable, never silently combine
+versions. Confirm the evidence rules in REN15b before code.
+
+**Dated totals.** Version `expenseTotals` for Italian day, settlement account (including
+an explicit unlinked bucket), transfer destination and existing type, category,
+subcategory, trade-fee flag and sign. Separate dates where precision matters. For
+identities use ledger records, real dividend rows and targeted source reads where a
+cell cannot distinguish events. In particular a grouped fee flag is not an operation ID.
+Keep the current month on original rows. Rebuild derived data server-side from originals,
+fall back to real rows for missing or incompatible months, never sum both representations.
+Test D-TM1 equivalence for all other readers, including row counts. See
+[monthly totals](../totali-mensili/README.md) and REN15a for migration and size gates.
+
+**Reconciliation algorithm (proposed).** Produce one ordered set of economic flows per
+pair of valuations. Keep signed EUR cents, effective day or known month, precision,
+source, scope and matching identity. Positive F adds capital, negative F withdraws it.
+Keep reported Cashflow savings and ledger purchases distinct from this stream.
+
+1. Choose measured coverage or the savings fallback for the whole interval and same
+   scope. Match every trade in the interval, including round trips. Use EUR unit values
+   for uncovered quantity changes. Preserve manual, excluded and pension boundaries.
+   A baseline or adjustment cannot manufacture an actual dated purchase.
+2. For each included cash account form signed dated legs L from linked deposits, payments,
+   both transfer sides, net receipts and actual trade settlements. Deduplicate linked
+   records first. Cash change ΔB = ΣL + residual. Put only ΔB − ΣL at the interval
+   midpoint. This replaces the raw balance change. A January deposit of 200 reflected
+   in March's +200 supplies a dated +200 and a zero residual.
+3. Combine legs with the securities and pension channels at identical times before
+   weighting. A buy of 200 plus 10 fee funded inside gives +210 and −210. Its linked
+   expense is informational. A sale for 200 less 10 fee and 20 tax gives −190 and
+   +170, leaving −20. Excluded cash provides no internal leg. Do not invent a debit
+   for an unlinked trade. Preserve observed residuals and flag unresolved matching.
+   An unlinked Cashflow row cannot be added again to a measured balance. Use it once
+   in a savings interval. Never assume equal amounts establish a link.
+4. Adjust distributions and costs once. Gross 100, withholding 20, included cash +80
+   gives F = −20 and gain 100. With cash outside and payer inside F = −100 for an
+   unchanged included position. Excluded payer receipts into the base are external.
+   Keep the linked dividend row out of a second count.
+5. For general costs let C = eligible costs − identified refunds. Add +C in both
+   branches to the unadjusted flow, at each event's date. Count each source row once
+   across parent/child matches. Exclude linked fees, taxes including bollo, transfers
+   and embedded costs. The adjustment itself needs no account lookup. The measured
+   balance already reflects whether cash was inside. At midpoint on 10000 with market
+   gain 500 and cost 100, inside ends 10400 with F = −100 + 100 = 0, outside ends
+   10500 with F = 0 + 100 = 100. Gain is 400 in both, Dietz is 4% versus 400/10050
+   (3.9801%). A savings-only fallback cannot infer a missing balance leg. Disclose
+   incomplete coverage instead of promising parity with inconsistent inputs.
+
+### 4.2 Portfolio and investor returns
+
+For interval opening V0, closing V1 and external flows Fi, gain G = V1 − V0 − ΣFi.
+Modified Dietz r = G / (V0 + ΣwiFi). A known date has weight equal to the fraction of
+the interval remaining. For the REN16 examples, a day-d flow in a D-day interval
+uses the end-of-day convention (D−d)/D. A month-only flow uses that month's midpoint,
+an interval-only estimate uses its midpoint. Pension entry at its opening valuation
+has zero exposure for the entry interval. The linked estimate is Π(1+r) − 1.
+Keep the distinction between estimated TWR and an exact flow-time valuation.
+
+If V0 or the weighted base is nonpositive, or 1+r ≤ 0, return an unavailable TWR for
+every containing window. Never link an empty product as 0% or draw a negative index.
+Retain valid standalone observations and F08's raw diagnostic cell where defined.
+Reconcile drawdown, growth of 100 and commentary on the same validity information.
+
+Dietz and XIRR consume the **same reconciled events at the same instants**,
+including estimates and the pension opening. Net simultaneous investor legs first.
+XIRR solves Σ Cj / (1+x)^(days_j/365) = 0 with −V0, −Fi and +V1 on investor dates.
+For an instrument use purchases including fees, sales net of fees before tax, gross
+distributions and the open position's terminal EUR value. A closed position has no
+fictitious terminal receipt. Solve for positive period factor q over D elapsed days
+using Σ Cj / q^(days_j/D) = 0. Period return is q − 1. Annual XIRR is q^(365/D) − 1
+when needed. Reject zero duration. Count distinct valid positive roots including
+tangencies and check residuals. Multiple roots yield «non univoco». Distinguish no
+solution, indeterminate zero stream, insufficient dates and unresolved numerical search.
+Never pick the first Newton result. Only show a rate when uniqueness is established.
+Compute linked cumulative TWR directly. For complete
+calendar months its annual equivalent is (1+TWR)^(12/months) − 1. Apply D-REN7 to
+presentation, including model deltas and narratives. Proposed instrument display floor
+is 365 elapsed civil days on the actual investment span, independent of dialog age.
+Never extrapolate a short period
+in a report. D-REN15 explicitly allows annualized volatility below one year.
+
+### 4.3 Instruments, attribution and pension
+
+In Movimenti and Dividendi use every holding cycle.
+For a complete ledger, total gain = open value + gross distributions + sales net of
+fees − purchases including fees. Divide by positive cumulative purchases for total
+percentage. A known opening cost supports a labelled gain on cost even when full
+history cannot be reconstructed. Keep fee-free fiscal PMC, taxable gain and realized
+reporting distinct. Do not change tax calculations. Use EUR on both sides. A native
+PMC without dependable conversion cannot serve as EUR cost.
+
+Respect the actual attributed interval and capture for receipts. Include only payments
+inside covered intervals, even when the selected period is longer. Read fees from the
+trade ledger once. Never allocate general costs to an instrument.
+
+For each covered instrument use closing value − opening value − buys including fees
++ sales net of fees + gross distributions. Include instruments present only in events.
+For uncovered periods use the existing opening quantity × EUR price change where
+available and count known receipts once. For pension funds subtract all contributions
+in the gap after entry, including employer payments. Market gain excludes employer
+benefit. Use the contribution's value-effect date (currently createdAt falling back
+to date in valueEffectMonth), in Italy. For comparison use the same fund opening and
+snapshot closing in both views. Keep a live balance separate from measured performance.
+Check Σinstrument contributions − general costs + signed residual = G
+on the same coverage. Keep the current YOC and current yield engines separate
+(annualized gross or net distributions per unit on today's quantity divided by cost
+or value). A repurchase starts a new YOC holding period.
+
+### 4.4 Risk and comparison
+
+Use monthly returns in decimals. For volatility use one equivalent (1+r)^(1/k) − 1
+per k-month gap. Annual volatility = sample standard deviation × √12.
+Require at least six observations for volatility.
+Proposed strict coverage for ratios requires twelve or more actual consecutive monthly
+returns and no gap anywhere in the requested window. A gap equivalent is eligible for
+volatility alone. For matched monthly observations use excess ei = ri − risk-free rate for month i.
+Proposed Sharpe = √12 × mean(e) / sample standard deviation of e. Proposed Sortino =
+√12 × mean(e) / √mean(min(e,0)²), including zeros. A zero denominator yields no
+ratio. Require full monthly observations for rolling Sharpe. Keep the separate
+Allocazione rate consumer intact. Count drawdown duration by calendar distance.
+
+Use ECBDFR from `lib/server/ecbRatesService.ts` and the existing deposit-rate cache.
+The service stores annual percentages. Proposed monthly hurdle for year rate p is
+(1+p/100)^(1/12) − 1 using the month's last valid rate, with the same conversion
+for a fixed override. This is a modelling convention for approval. Retain the source
+date and distinguish observed zero or negative, valid carry-forward and missing data.
+Never seed an unknown series with zero. Withhold affected ratios when coverage cannot
+be established. Clearing the independent Rendimenti override restores automatic mode.
+Keep Allocazione's saved rate and default unchanged.
+
+Reconstruct each benchmark's holdings from an anchored history before filtering.
+Chain adjusted component prices, let weights drift, reset after December's return.
+For each USD month multiply (1+rUSD) by current EUR per USD / previous EUR per USD,
+then subtract one. Require both quotes and every component. Recompute the portfolio
+on the same common endpoints, using full precision until display. No fabricated
+monthly portfolio point inside a gap. A shared ranking needs comparable dates.
+An unavailable FX series disables comparison, leaving the portfolio visible.
+
+### 4.5 Delivery and compatibility
+
+Use a shared period result from `performanceService` for standard and custom ranges,
+the page, `pdfDataService` and `monthlyEmailService`. Coordinate types, validation,
+AI request and prompt, persisted React Query payloads, Firestore metric cache and
+benchmark cache with every change of semantics or shape. Invalidate affected readers
+on writes. Version changed payloads in the task introducing the change. Verify warm,
+cold and forced reads. Preserve report sections unrelated to performance and the
+separate wealth series. Do not rewrite source history as part of a cache refresh.
+
+## 5. Open technical questions
+
+These are specification gates for the listed tasks. No defaults have been approved here.
+
+- REN15a/b and REN16 — measure worst-case yearly document size, fix evidence rules
+  for same-day edits, unresolved links and imports, and confirm day weights and partial
+  window annualization. Historical completeness remains a disclosed limitation.
+- REN17a/b and REN5 — prove root isolation and numerical bounds, settle closed-position
+  end dates and confirm the proposed 365-day instrument display threshold.
+- REN8/9 — select the model inception anchor, handling of missing model components,
+  different model horizons in one ranking and partial-month quotes.
+- REN18/19 — confirm monthly rate conversion, acceptable carry-forward, strict gap
+  rule for non-rolling ratios and recalibrated verdict thresholds. Actual series
+  availability and production credentials have not been checked.
+- REN20/21 — define refund identification and mixed tax/cost category handling.
+  Review settings and wording with before/after sketches.
+- Release gates — confirm the two proposed paired releases outside the approved
+  calculation core and complete independent coverage of the split tasks in addition to the 64 supplied cases.
+
+## 6. Acceptance and next step
+
+[Task specifications and verification](tasks.md) map the [audit findings](audit.md)
+to their owners in the plan. Validate one shared synthetic account across the page,
+custom range, PDF, email and AI payload, then compare the same single-fund scope in
+Previdenza. Run in Europe/Rome and UTC. Failure and stale-data paths must preserve
+the difference between zero, unavailable and incomplete. The owner approves critical
+scope and categories before implementation. No task has been moved on Todoist.
