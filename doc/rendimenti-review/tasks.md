@@ -46,7 +46,7 @@ regressions, coherent reports, compatibility and Mac checks. No independent depl
 of a reader expecting a new writer. Outside stage 2, coordinate shared files serially.
 Pairing the two later releases is proposed, not covered by the core branch approval.
 
-**Separate FIX Movimenti · Critico · D-REN32.** See [audit § 3](audit.md#3-separate-operation-defect).
+**Separate FIX Movimenti · Critico · D-REN32.** See [approved specification and cases](fix-movimenti.md) and [audit § 3](audit.md#3-separate-operation-defect).
 Verify live transaction data and selected asset freshness in the open dialog on an
 emulator. Buy two units at 100 on ten held at 100, then sell one at 100. Balances
 1200 then 1100, zero gain both before and after reopening. Repeat on edit. Keep
