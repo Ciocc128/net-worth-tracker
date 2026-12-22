@@ -10,10 +10,11 @@ import {
   resolveAccumuloSections,
   resolveAccumuloVerdictInput,
   selectAccumuloStrip,
+  selectUpcomingInstallments,
   stepTrajectoryCursor,
   summarizePacMonth,
 } from '@/lib/utils/accumuloSummary';
-import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers } from '@/lib/utils/accumulationNarrative';
+import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeUpcomingPurchases } from '@/lib/utils/accumulationNarrative';
 import { formatStripFigure, validateStrip } from '@/lib/utils/verdictStrip';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import type { ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
@@ -136,6 +137,33 @@ describe('summarizePacMonth', () => {
   it('is null without an active plan', () => {
     expect(summarizePacMonth(undefined, 3)).toBeNull();
     expect(summarizePacMonth(plan({ status: 'draft' }), 1)).toBeNull();
+  });
+});
+
+describe('selectUpcomingInstallments', () => {
+  const months = (...lines: InstallmentLine[][]) =>
+    plan({ installments: lines.map((l, k) => ({ index: k + 1, month: `2026-0${k + 1}` as const, lines: l, carryInEur: {} })) });
+
+  it('lists the months after the open one, with what is still to buy', () => {
+    const p = months([line('a', 1000)], [line('a', 1000)], [line('a', 1000), line('b', 500)], [line('a', 1000, 'skipped'), line('b', 500)]);
+    expect(selectUpcomingInstallments(p, 2)).toEqual([
+      { index: 3, month: '2026-03', purchases: 2, amountEur: 1500 },
+      { index: 4, month: '2026-04', purchases: 1, amountEur: 500 },
+    ]);
+  });
+
+  it('leaves out a month that buys nothing, and is empty at the last installment', () => {
+    const p = months([line('a', 1000)], [{ ...line('a', 0), plannedQuantity: 0 }], [line('a', 1000, 'executed')], [line('a', 1000)]);
+    expect(selectUpcomingInstallments(p, 1).map((i) => i.index)).toEqual([4]);
+    expect(selectUpcomingInstallments(p, 4)).toEqual([]);
+  });
+
+  it('before the plan starts the first installment is the open one', () => {
+    expect(selectUpcomingInstallments(months([line('a', 1000)], [line('a', 1000)]), 0).map((i) => i.index)).toEqual([2]);
+  });
+
+  it('says one purchase in the singular', () => {
+    expect([describeUpcomingPurchases(1), describeUpcomingPurchases(3)]).toEqual(['1 acquisto', '3 acquisti']);
   });
 });
 

@@ -64,6 +64,25 @@ export function summarizePacMonth(plan: AccumulationPlan | undefined, currentInd
   };
 }
 
+export interface UpcomingInstallment {
+  index: number;
+  month: Installment['month'];
+  /** Lines that buy something. */
+  purchases: number;
+  amountEur: number;
+}
+
+/** The installments after the open one, still to be bought: what «Le prossime rate» lists. A month that buys nothing is left out. */
+export function selectUpcomingInstallments(plan: AccumulationPlan, currentIndex: number): UpcomingInstallment[] {
+  return plan.installments
+    .filter((installment) => installment.index > Math.max(currentIndex, 1))
+    .map(({ index, month, lines }) => {
+      const due = lines.filter((line) => line.status === 'planned' && line.plannedQuantity > 0);
+      return { index, month, purchases: due.length, amountEur: due.reduce((sum, line) => sum + line.plannedAmountEur, 0) };
+    })
+    .filter(({ purchases }) => purchases > 0);
+}
+
 export interface AccumuloVerdictContext {
   plan: AccumulationPlan | undefined;
   /** `monthIndexOf(plan, today)`. */
