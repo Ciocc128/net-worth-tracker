@@ -1,0 +1,164 @@
+# Tile senza buchi (dossier)
+
+```
+Categoria: diffuso (TB1–TB6, TB8); critico e diffuso solo TB7 — da confermare dal proprietario (D-WF-18)
+Motivo: cambia la disposizione, non i numeri, su 13 pagine; regole implicite in `TILE_CELL_CLASS`, nelle griglie di
+        pagina e nelle prove che misurano le posizioni (`e2e/allocation.effetto.spec.ts`). TB7 tocca un riepilogo in
+        cache e un residuo mostrato (`buildTopCategories`, `DASHBOARD_OVERVIEW_SOURCE_VERSION`, `CategoryTile`).
+Specifica: Claude | Critica: nessuna; per TB7 Codex | Codice: Claude | Review: Codex, nella PR
+Verifica: sonda «niente buchi» (§ 7.2) in e2e, più giudizio visivo e budget sul Mac
+```
+
+> Card Todoist «tile senza buchi» (`6jFGc33mphqVfg2J`, p1). Review di progettazione del 22 dicembre 2026 su una copia
+> locale dei dati del proprietario; D-TL1–D-TL3 prese dal proprietario lo stesso giorno («ok si a tutte»). Le altre
+> sono scelte di dettaglio di questa specifica, **da confermare** (§ 8).
+>
+> **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/5u3wLbVi1oSUCwKfc7bRUQ, oggi e proposta
+> per sei pagine con pochi, medi e molti dati. Cifre e righe sono inventate; le altezze sono simulate. Dove schizzo e
+> testo dicono due cose diverse vale il testo, e la differenza va segnalata prima di implementarla.
+
+## 1. Obiettivo
+
+A desktop una pagina finisce sempre con i bordi allineati e senza zone vuote, qualunque sia la quantità di dati.
+
+Oggi due tile vicini hanno altezze diverse e nessuno assorbe la differenza. Il vuoto finisce **fra** i tile
+(`desktop:self-start`) o **dentro** il tile più corto (stiramento della riga). Vuoto più alto per pagina a 1440:
+
+| Pagina | Vuoto | Dove |
+| --- | --- | --- |
+| Allocazione › Bilanciamento | 711 px | sotto Ordini |
+| FIRE › E se | 633 px | dentro Delta |
+| Panoramica | 408 px | dentro Spese per categoria |
+| Allocazione › Strategia | 370 px, più 220 | sotto i target; accanto a Modello |
+| Allocazione › Accumulo | 293 px | sotto Classi del piano |
+| Cashflow › Analisi | 246 px | dentro Fuori scala |
+| Impostazioni | 156 px (Investimenti), 140 (Cashflow) | fuori; dentro |
+| Rendimenti · Tracciamento · Centri · Previdenza · FIRE Approfondimenti | 142 · 119 · 114 · 80 · 74 px | dentro |
+
+Con i dati inventati di `mobile:census` i vuoti cambiano pagina (Patrimonio 285, Approfondimenti 397): il difetto è
+della regola, non della singola pagina. A 1920 il quadro è simile. A 390 non ce ne sono; a 768 solo in Strategia.
+
+## 2. Perimetro
+
+**Incluso**: le griglie di tile da `desktop:` in su nelle pagine della tabella; la riga di Strategia a 768; le regole
+in `DESIGN.md` e `doc/guide/convenzioni.md`.
+
+**Escluso**: composizione sotto `desktop:` (salvo Strategia a 768); ordine di lettura; formule e testi dei tile;
+finestre e menu. **Non misurati**: Buste paga e Dividendi. Il mirror non copia i cedolini e la seconda era vuota: si
+misurano in TB8.
+
+## 3. Casi d'uso
+
+1. Apro Strategia: le due colonne finiscono sulla stessa riga, con un modello di 4 strumenti come di 20.
+2. Un mese ho 3 categorie di spesa, il mese dopo 12: la lista mostra più righe dove c'è posto.
+3. In Bilanciamento non ho ordini, ne ho 5 o ne ho 12: nessun tile cambia posto e non ci sono vuoti.
+4. Apro un dettaglio dentro un tile: la pagina si allunga, nessun tile cambia posto.
+5. Da tastiera e con lo screen reader l'ordine è quello di oggi.
+
+## 4. La regola
+
+Si applica in quest'ordine, e ci si ferma al primo passo che basta.
+
+1. **Colonne indipendenti.** I tile accanto stanno in colonne che partono e finiscono sulla stessa riga. Un tile non è
+   legato all'altezza del vicino di riga.
+2. **Contenuto vero.** Nella colonna più corta si mostrano altre righe delle liste che ne hanno, poi si alzano i
+   grafici fino al massimo dichiarato. Mai righe finte, mai testo aggiunto per riempire.
+3. **Respiro.** Il resto si distribuisce fra le righe: al massimo **8 px per riga e 48 px per tile**.
+4. **Seconda disposizione.** Se il respiro non basta, la pagina usa l'altra disposizione prevista. Sono al massimo due
+   per pagina, scritte prima. Si sceglie all'apertura, quando i dati sono arrivati, e non cambia durante l'uso.
+
+**Che cosa è garantito.** Nessun vuoto fra i tile, sempre. Il bianco dentro un tile resta entro la soglia nei casi
+dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiungendo il caso, non un'eccezione.
+
+## 5. Le pagine
+
+| Pagina | Disposizione | Chi assorbe |
+| --- | --- | --- |
+| Strategia | A: Target, Modello \| Regola, Effetto, Criteri. B: Target, Modello \| Regola, Effetto, con Criteri sotto a 12 colonne | righe di Modello ed Effetto |
+| Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | righe di Bilanciamento e Per classe |
+| Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | grafico di Classi del piano (oggi `height={180}`) |
+| FIRE › E se | Come lo schizzo, tile invariati | grafico, minimo 180 px |
+| Analisi | Come oggi | Fuori scala: altre categorie vicine alla soglia, etichettate come riferimento |
+| Panoramica | Le due colonne di D-RU5 | Asset principali (il dato ne porta già 15), poi le liste di categorie (TB7) |
+
+**Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
+Ordini scende sotto la prima schermata a 1440, a circa 920 px.
+
+**Strategia B** serve ai modelli molto corti o molto lunghi: nella prova (§ 7.1) con 4 righe il respiro sale a 98 px
+per riga, con 16 a 41. La soglia si fissa in TB1 sulla pagina vera.
+
+## 6. Criteri di accettazione
+
+1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
+2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
+   strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
+   e 12 voci.
+3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
+4. A 390 nessuna differenza; a 768 cambia solo Strategia.
+5. Aprire un dettaglio o ridimensionare non cambia disposizione e non produce cicli di misura né salti visibili.
+6. Le righe in più sono dati veri e i totali tornano a schermo: mostrate più «Altre» uguale totale.
+7. `perf:budget` e `mobile:budget` entro i tetti.
+
+## 7. Specifica tecnica (ATE)
+
+### 7.1 Tecnica, provata in Chromium con tile finti
+
+- **Una griglia sola con `row-span`** per le due colonne, senza cambiare il DOM. Per Strategia A: Target righe 1–2,
+  Regola 1, Effetto 2–3, Modello 3–4, Criteri 4. I fondi coincidono in tutte le quantità provate.
+- **Respiro**: lista `flex flex-col` che cresce, righe `flex: 1 1 auto`.
+- **Righe in più**: una zona `flex: 1 1 0; min-height: 0; contain: size; overflow: hidden` misurata con
+  `ResizeObserver`. Il contenuto della zona non ne cambia l'altezza, quindi non c'è ciclo: provato con il vicino che
+  cresce e che si accorcia. Prima misura in un layout effect, per non mostrare un salto. Le righe su due linee si
+  misurano davvero, non con un'altezza fissa.
+- **Quante righe e quale disposizione** sono funzioni pure in `lib/utils/tileFill.ts`, con
+  `__tests__/tileFill.test.ts`. I componenti misurano e basta.
+- Le righe nascoste non si montano: focus e screen reader vedono solo quelle mostrate.
+
+### 7.2 La sonda «niente buchi»
+
+Un helper e2e misura, a 1440 e 1920, i fondi delle colonne e il bianco sotto l'ultimo contenuto di ogni tile, e fallisce
+oltre le soglie del § 6. Deve fallire sulla disposizione di oggi prima di essere accettata. Dati inventati.
+
+### 7.3 Regole da unificare
+
+`DESIGN.md` («ragged row bottoms are worse than the stretch») e `doc/guide/convenzioni.md` («cured in the GRID, never
+in the tile») oggi si contraddicono. TB1 le sostituisce con il § 4, inclusa l'eccezione di Per classe, e tiene
+**The Empty-Tile-Has-A-Reference Rule**.
+
+### 7.4 Task
+
+Una PR per task, in quest'ordine. TB1 è il pilota: le altre partono dopo che il proprietario l'ha vista sul Mac.
+
+| Task | Cosa | Categoria |
+| --- | --- | --- |
+| TB1 | Strategia, `tileFill`, sonda, regole del § 7.3, `e2e/allocation.effetto.spec.ts` | diffuso |
+| TB2 | Bilanciamento e Accumulo | diffuso |
+| TB3 | FIRE › E se | diffuso |
+| TB4 | Analisi: Fuori scala con più riferimenti (`nearestToAnomaly` restituisce una lista) | diffuso |
+| TB5 | Panoramica, solo disposizione e Asset principali | diffuso |
+| TB6 | Tracciamento, Centri, Previdenza, Approfondimenti, Impostazioni, Patrimonio | diffuso |
+| TB7 | Panoramica: più categorie dal server | critico e diffuso |
+| TB8 | Rendimenti, dopo la review dei calcoli; misura di Buste paga e Dividendi | diffuso |
+
+**TB7.** `buildTopCategories` taglia a 5 sul server e il risultato sta in un riepilogo salvato. Servono un limite più
+alto, `DASHBOARD_OVERVIEW_SOURCE_VERSION` da 26 a 27 e «Altre categorie» calcolata sulle righe davvero mostrate. Se una
+parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepara Codex prima del codice (D-WF-21).
+
+## 8. Decisioni
+
+| ID | Stato | Decisione | Alternative scartate e motivo |
+| --- | --- | --- | --- |
+| D-TL1 | **Presa** (22/12) | La regola in quattro passi del § 4 vale per tutte le pagine. | Solo stirare i tile: sposta il vuoto dentro. Incastro automatico: l'ordine cambia con i dati. Altezze fisse con scorrimento interno: nasconde i dati. Colonna unica: pagina molto più lunga. |
+| D-TL2 | **Presa** (22/12) | Le liste mostrano più righe quando c'è posto. Il numero di righe cambia da un mese all'altro. | Numero fisso: è la causa di parte dei vuoti. |
+| D-TL3 | **Presa** (22/12) | Un tile cambia posto solo fra due disposizioni previste, scelte all'apertura. | Posto sempre fisso: con pochi o molti dati il vuoto torna. Posto libero: la pagina non si impara. |
+| D-TL4 | Da confermare | Bilanciamento ha una disposizione sola, con Ordini a tutta larghezza sotto. | Ordini a destra, come oggi: vuoto fino a circa 10 ordini. |
+| D-TL5 | Da confermare | Respiro massimo 8 px per riga e 48 px per tile. | Nessun limite: le righe si staccano e la lista non si legge più come una lista. |
+| D-TL6 | Da confermare | Pagina pilota: Strategia. | Bilanciamento: vuoto più alto, ma non prova la seconda disposizione. |
+| D-TL7 | Da confermare | TB7 è separato e segue il flusso critico e diffuso. | Dentro TB5: porterebbe la critica di Codex su tutta la Panoramica. |
+
+## 9. Punti aperti
+
+- La soglia fra le disposizioni A e B di Strategia e Accumulo si fissa sulla pagina vera.
+- Effetto ripete quasi uguale l'avviso «Il portafoglio modello pesa…»: accorparlo ridurrebbe l'altezza, ma cambia un
+  testo. Si valuta in TB1 con uno schizzo.
+- I minimi e i massimi dei grafici, uno per grafico: `AndamentoTile` ha già un tetto voluto di 520 px, che resta.
