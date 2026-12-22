@@ -2,8 +2,9 @@
 
 > Materiale sperimentale. Per l’uscita seguire [D-EXP-16](../decisions.md), anche per il diario.
 
-Claude Code e Codex (desktop o CLI) possono ricoprire ogni ruolo (D-EXP-04). Di base Claude coordina e Codex
-lavora o revisiona. I ruoli si invertono per epic, mai a metà task. Al cambio di sessione o agente rileggere
+Claude Code e Codex (desktop o CLI) possono ricoprire ogni ruolo (D-EXP-04). Il proprietario decide a chi delegare
+ogni task e i ruoli; il punto di partenza per categoria è in [workflow-classificazione](../workflow-classificazione.md).
+I ruoli si possono invertire anche sul singolo task, motivandolo (D-WF-14). Al cambio di sessione o agente rileggere
 [STATUS](../STATUS.md), [decisioni](../decisions.md) e ultimo handoff prima di riprendere.
 
 | Ruolo | File | In una riga |

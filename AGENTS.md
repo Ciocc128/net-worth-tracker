@@ -34,6 +34,7 @@ for every review fix, the guided verification) are in **WORKFLOW.md**. Read it b
 | `doc/decisions.md` | The register of decisions: one row per dossier series, the D-EXP decisions, open points |
 | `doc/specs/README.md` | Spec → dossier and section (AFU, ATE, tasks), with state |
 | `doc/handoff-template.md` | The handoff block an agent leaves when it stops |
+| `doc/workflow-classificazione.md` | How a task is classified (piccolo, normale, diffuso, critico) and who does spec, code and review (D-WF-13…24) |
 | `doc/roles/` · `doc/experiment-log.md` | Claude + Codex experiment only (D-EXP-04, D-EXP-09): coordinator, worker, reviewer; the experiment diary |
 | `doc/indice.md` | What each feature is and where it lives; architecture, Key Files, cross-cutting Known Issues |
 | `doc/cronologia.md` | What shipped and when, newest first |
@@ -115,6 +116,8 @@ The full set, with dates and where each rule is pinned, is `doc/guide/convenzion
 3. When it stops, the agent leaves a handoff (`doc/handoff-template.md`); only the coordinator updates `doc/STATUS.md`,
    for significant changes (D-WF-03). A shipped change adds its entry at the top of `doc/cronologia.md` and its line in the
    area guide.
+4. **Before starting any task, read `doc/workflow-classificazione.md`**: it classifies the task (piccolo, normale,
+   diffuso, critico) and says who writes the spec, the code and the review.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

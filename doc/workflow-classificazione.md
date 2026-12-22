@@ -1,0 +1,84 @@
+# Classificazione dei task e assegnazione dei ruoli
+
+> **Regole permanenti** (D-WF-13…D-WF-24, `doc/decisions.md` § 2.1). Unica fonte per categoria di un task, flusso e
+> ruoli A/B. Le regole di sessione (commit, push, bozza, merge, Todoist) restano in [WORKFLOW § 1](../WORKFLOW.md) e
+> **non** cambiano. Prima di iniziare un task leggi questo file.
+
+## Ruoli
+
+**A = Claude, B = Codex.** Sono etichette di un flusso, non una gerarchia: nelle tabelle sotto A e B indicano chi fa
+il passo. Sceglie il proprietario a chi delegare ogni task e quali ruoli assegnare; il flusso dà il punto di partenza.
+Si invertono sul singolo task motivandolo nell'intestazione della specifica. Chi scrive il codice non fa la review dello stesso
+task; chi scrive la specifica fa il codice solo in una sessione diversa da quella che coordina l'epic. Il passaggio
+da un provider all'altro lo avvia il proprietario.
+
+## Come si classifica
+
+Domande in ordine. La dimensione del diff non è un criterio.
+
+1. **CRITICO**: basta un sì.
+   - cambia un numero usato per decidere (tasse, rendimenti, allocazione);
+   - scrive, migra o ricalcola dati storici;
+   - tocca autenticazione, permessi o dati personali.
+2. **DIFFUSO**: chi non conosce la repo non potrebbe implementarlo da una pagina di specifica (funzioni condivise,
+   comportamento da preservare, regole implicite nel codice). Può sommarsi a CRITICO.
+3. **PICCOLO**, solo se valgono tutte: descrivibile in 2-3 frasi, nessuna decisione di design, errore subito visibile,
+   annullabile con un revert.
+4. Altrimenti **NORMALE**.
+
+## Flussi
+
+| Categoria | Specifica | Critica specifica | Codice | Review |
+| --- | --- | --- | --- | --- |
+| Piccolo | prompt breve | - | A | test + proprietario sul diff |
+| Normale | A | - | B | A, sessione nuova |
+| Diffuso | A | - | A | B |
+| Critico | A | B | B | A, sessione nuova |
+| Critico e diffuso | A | B | A | B, sessione nuova |
+
+Il prompt breve del Piccolo non richiede un dossier: l'intestazione sotto va nella descrizione della PR.
+Il reviewer segnala i problemi e non modifica il codice ([roles/reviewer.md](roles/reviewer.md)).
+Il proprietario decide la review caso per caso (D-WF-12); questo file dice solo chi la farebbe.
+
+## Chi decide la categoria
+
+- Il coordinatore propone la categoria **dopo aver letto il codice**, citando prove concrete: file, funzioni, chiamanti.
+- Può alzarla da solo. Per abbassarla serve l'OK del proprietario.
+- **Piccoli e normali**: dichiara la categoria e procedi. Questo vale solo per la categoria: commit, push, bozza e merge
+  restano soggetti agli OK di WORKFLOW § 1.
+- **Critici, diffusi e dubbi**: aspetta l'approvazione del proprietario.
+- Nel dubbio: la categoria più alta se il task tocca dati o calcoli, altrimenti la più bassa.
+- Chi scopre che la categoria non regge si ferma e lo segnala.
+- Più di due domande sostanziali dal worker, o più di due giri di correzione: rivaluta il task come diffuso.
+
+## Task critici
+
+- 2-3 casi con risultato atteso **calcolato a mano o da fonte esterna**, mai dal modello che scrive il codice
+  (con le cifre inventate e tonde di WORKFLOW § 1 regola 7).
+- Specifica e merge li approva sempre il proprietario.
+
+## Intestazione di ogni specifica
+
+```
+Categoria:
+Motivo:            (prove: file, funzioni, chiamanti; inversione di ruolo, se c'è, e perché)
+Specifica: | Critica: | Codice: | Review:
+Verifica:
+```
+
+## Quota finita
+
+L'altro provider prende il ruolo scoperto, meglio tra un task e l'altro, con l'[handoff](handoff-template.md) di
+stato, decisioni e prossimi passi.
+
+## Todoist
+
+Label di flusso: `flusso-piccolo`, `flusso-normale`, `flusso-diffuso`, `flusso-critico` (le ultime due si
+combinano). Sono permanenti e indipendenti dalle label `exp-agent:*` e `exp-coord:*` dell'esperimento (D-EXP-05).
+Questo file è la sola documentazione delle label; creare o assegnare una label richiede l'OK del proprietario.
+
+## Bilancio di fine mese
+
+Per ogni task, nella descrizione della PR (una riga): bug reali trovati in review · giri di correzione · tempo di
+coordinamento · bug emersi dopo il merge. Il coordinatore li somma una volta al mese nel diario
+([experiment-log](experiment-log.md)) finché esiste; nessun campo è bloccante (D-EXP-09).
