@@ -8,6 +8,7 @@ import { expectNoHoles, measureTiles } from './noHoles';
 import { restoreStrategia, writeStrategia } from './strategiaFixture';
 
 const GRID = 'strategia-grid';
+const COLUMNS = { columns: 2 };
 
 async function openStrategia(page: Page) {
   await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
@@ -23,10 +24,63 @@ for (const instruments of [4, 10, 16, 20]) {
     for (const width of [1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await openStrategia(page);
-      await expectNoHoles(page, GRID, `${instruments} strumenti a ${width}`);
+      await expectNoHoles(page, GRID, `${instruments} strumenti a ${width}`, COLUMNS);
     }
   });
 }
+
+for (const [instruments, grouped] of [[20, 2], [20, 6], [16, 3]]) {
+  test(`nessun buco con ${instruments} strumenti, gli ultimi ${grouped} un gruppo solo`, async ({ page }) => {
+    await writeStrategia(instruments, { grouped });
+    const rows = page.locator('section[aria-label="Portafoglio modello"] tbody tr');
+    for (const width of [1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openStrategia(page);
+      await expectNoHoles(page, GRID, `${instruments} strumenti, gruppo di ${grouped}, a ${width}`, COLUMNS);
+      // Il gruppo in fondo non obbliga a mostrare tutto ciò che lo precede.
+      expect(await rows.count()).toBeLessThan(instruments);
+      await expect(page.getByRole('button', { name: /^Mostra tutti i \d+ pesi$/ })).toBeVisible();
+    }
+  });
+}
+
+test('un portafoglio di quattro strumenti: bordi allineati e nessuna riga vera lasciata fuori (D-TL9)', async ({ page }) => {
+  await writeStrategia(4, { small: true });
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await openStrategia(page);
+    await expectNoHoles(page, GRID, `portafoglio piccolo a ${width}`, { ...COLUMNS, outOfRows: true });
+    await expect(page.locator('section[aria-label="Portafoglio modello"] tbody tr')).toHaveCount(4);
+    // I due strumenti fuori dal modello hanno la loro riga: non resta altro da mostrare.
+    await expect(page.getByTestId('model-outside-rows').locator('li')).toHaveCount(2);
+  }
+});
+
+test('sotto desktop un modello lungo mostra tutti i pesi, senza «Mostra tutti»', async ({ page }) => {
+  await writeStrategia(20);
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
+    const model = page.locator('section[aria-label="Portafoglio modello"]');
+    await expect(model.locator('tbody tr')).toHaveCount(20, { timeout: 60_000 });
+    await expect(model.getByRole('button', { name: /^Mostra tutti/ })).toHaveCount(0);
+  }
+});
+
+test('la sonda si accorge di un vuoto, di un tile gonfiato e di una colonna sola', async ({ page }) => {
+  await writeStrategia(10);
+  await openStrategia(page);
+  await expectNoHoles(page, GRID, 'pagina sana', COLUMNS);
+  for (const [css, reason] of [
+    ['[data-tile="criteria"] { margin-top: 100px }', 'vuoto fra i tile'],
+    ['[data-tile="rule"] > section { padding-bottom: 144px !important }', 'fascia bianca'],
+    ['[data-tile] { grid-column: 1 / -1 !important; grid-row: auto !important }', 'colonne'],
+  ]) {
+    const style = await page.addStyleTag({ content: css });
+    await expect(expectNoHoles(page, GRID, css, COLUMNS)).rejects.toThrow(reason);
+    await style.evaluate((node) => (node as Element).remove());
+  }
+});
 
 test('aprire un gruppo allunga la pagina: bordi allineati, ordine del DOM invariato', async ({ page }) => {
   await writeStrategia(4);
@@ -61,5 +115,13 @@ test('un modello lungo mostra le righe che ci stanno e le altre a richiesta; «F
   await openStrategia(page);
   const outside = page.getByTestId('model-outside-rows').locator('li');
   await expect.poll(() => outside.count()).toBeGreaterThan(0);
-  await expect(model.getByText(/\d+ qui sotto, poi .*INV/)).toBeVisible();
+  const line = model.getByText(/\d+ qui sotto, poi .*INV/);
+  await expect(line).toBeVisible();
+  // Ognuno dei sedici strumenti lasciati fuori sta in una riga o nella frase, una volta sola.
+  const [names, sentence] = [await outside.allInnerTexts(), await line.innerText()];
+  for (let n = 5; n <= 20; n += 1) {
+    const inRow = names.some((name) => name.split('\n')[0] === `Strumento inventato ${n}`);
+    const inSentence = new RegExp(`\\bINV${n}\\b`).test(sentence);
+    expect([inRow, inSentence].filter(Boolean), `INV${n} · ${sentence} · ${names.join(' | ')}`).toHaveLength(1);
+  }
 });

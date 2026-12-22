@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * How many extra rows a list draws in the room its tile was given (D-TL2, doc/tile-senza-buchi/README.md
+ * How many extra rows a tile's lists draw in the room it was given (D-TL2, doc/tile-senza-buchi/README.md
  * § 7.1). The rows are ordinary rows, marked `data-fill-row`; what keeps them from making the tile taller
  * is the CREDIT, an empty last box whose negative margin takes back their height. So the tile always asks for the
  * height it has without them, the room is what the neighbours leave, and it is followed both ways, up and
@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { rowsThatFit } from '@/lib/utils/tileFill';
+import { planFill } from '@/lib/utils/tileFill';
 
 const MAX_REREADS = 4;
 
@@ -20,10 +20,12 @@ export interface FillRows {
   contentStyle: CSSProperties;
   /** On its second and last child, an empty `div`. */
   creditStyle: CSSProperties;
-  count: number;
+  /** Per list, how many of its units are drawn. */
+  counts: number[];
 }
 
-export function useFillRows({ available, rowHeight }: { available: number; rowHeight: number }): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
+/** `lists`: per list, in the order they take the room, the height of each unit (`planFill`). */
+export function useFillRows(lists: number[][]): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
   const [room, setRoom] = useState(0);
   // The words around the rows can wrap differently with one row more: past a few readings of the SAME box only a
   // smaller room is believed, so a count that would swing between two values settles on the lower one.
@@ -59,12 +61,11 @@ export function useFillRows({ available, rowHeight }: { available: number; rowHe
   }, []);
   useEffect(() => () => observer.current?.disconnect(), []);
 
-  const count = rowsThatFit(room, rowHeight, available);
-  const taken = count * rowHeight;
+  const { counts, taken } = planFill(room, lists);
   // A pair, for the reason `useElementWidth` gives. `boxRef` goes on the box that takes the tile's free height
   // (`flex flex-1 flex-col`).
   return [boxRef, {
-    count,
+    counts,
     // A sum of grow factors under 1 hands out only that share of the free space: the part no row took.
     contentStyle: { flexGrow: room > taken ? (room - taken) / room : 0, flexShrink: 0, flexBasis: 'auto' },
     creditStyle: { flex: 'none', marginTop: -taken },

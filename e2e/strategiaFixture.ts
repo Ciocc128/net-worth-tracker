@@ -45,7 +45,21 @@ const objective = (id: string, kind: string, label: string, targetValue: number,
 
 let savedSettings: Json | null = null;
 
-export async function writeStrategia(instruments: number): Promise<void> {
+export interface StrategiaShape {
+  /** How many of the last instruments of the model are one group of equivalents (AL16). */
+  grouped?: number;
+  /** A small portfolio: no invented instruments, the model holds the base account's four. */
+  small?: boolean;
+}
+
+const SMALL_PORTFOLIO = ['seed-vwce', 'seed-aapl', 'seed-btp', 'seed-btc'];
+
+export async function writeStrategia(instruments: number, { grouped = 0, small = false }: StrategiaShape = {}): Promise<void> {
+  const ids = small ? SMALL_PORTFOLIO : Array.from({ length: instruments }, (_, i) => instrumentId(i));
+  const alone = grouped > 1 ? ids.slice(0, -grouped) : ids;
+  const group = grouped > 1 ? ids.slice(-grouped) : [];
+  // Equal weights keep this order in the tile, so the group is its last row.
+  const each = 100 / (alone.length + (group.length > 0 ? 1 : 0));
   if (!savedSettings) savedSettings = ((await (await fetch(`${FIRESTORE}/${SETTINGS}`, { headers: HEADERS })).json()) as { fields: Json }).fields;
   await patch(SETTINGS, {
     ...savedSettings,
@@ -63,7 +77,7 @@ export async function writeStrategia(instruments: number): Promise<void> {
   });
   await Promise.all(
     Array.from({ length: MAX_INSTRUMENTS }, (_, i) =>
-      patch(`assets/${instrumentId(i)}`, toFields({
+      small ? remove(`assets/${instrumentId(i)}`) : patch(`assets/${instrumentId(i)}`, toFields({
         userId: OWNER, ticker: `INV${i + 1}`, name: `Strumento inventato ${i + 1}`, type: 'etf', assetClass: CLASSES[i % CLASSES.length],
         currency: 'EUR', quantity: 1, currentPrice: 100, averageCost: 100, isLiquid: true, autoUpdatePrice: false,
         createdAt: new Date(), updatedAt: new Date(), lastPriceUpdate: new Date(),
@@ -72,7 +86,10 @@ export async function writeStrategia(instruments: number): Promise<void> {
   );
   await patch(MODEL, toFields({
     userId: OWNER,
-    weights: Array.from({ length: instruments }, (_, i) => ({ assetId: instrumentId(i), targetPercentage: 100 / instruments })),
+    weights: [
+      ...alone.map((assetId) => ({ assetId, targetPercentage: each })),
+      ...(group.length > 0 ? [{ assetId: group[0], memberAssetIds: group, targetPercentage: each }] : []),
+    ],
     origin: 'optimizer',
     updatedAt: new Date(),
     optimizerSnapshot: {

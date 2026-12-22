@@ -4,7 +4,8 @@
  *
  *   - OUTSIDE: under every tile there is another tile, one grid gap below, or the bottom of the grid;
  *   - INSIDE: a tile is taller than its content by at most `maxTile` px, and no blank band inside it
- *     grew by more than `maxRow` px: the slack is spread over the rows, never piled above the footer.
+ *     grew by more than `maxRow` px: the slack is spread over the rows, never piled above the footer;
+ *   - whatever a tile asks for, no blank band is taller than `MAX_BLANK`, and the page has its columns.
  *
  * «Taller than its content» is measured, not inferred: the cells are un-stretched for an instant
  * (`align-self: start`) and measured again in the same task, so nothing is painted in between.
@@ -17,6 +18,18 @@ import { expect, type Page } from '@playwright/test';
 /** D-TL5, as the owner confirmed it on 2026-12-22. */
 export const MAX_ROW_AIR = 8;
 export const MAX_TILE_AIR = 48;
+/** The tallest blank band a tile may show, whoever asked for it: the widest one of Strategia's tiles is 45, plus a breath. */
+export const MAX_BLANK = 56;
+
+export interface NoHolesOptions {
+  /** The columns the page is drawn on at `desktop:`. A page fallen back to one column has no hole, and is not the page. */
+  columns: number;
+  /**
+   * The accepted limit of a small portfolio (D-TL9): the caps inside a tile fall, the columns still end together. Only
+   * for a case whose spec also asserts that every real row is already drawn.
+   */
+  outOfRows?: boolean;
+}
 
 export interface TileReport {
   label: string;
@@ -26,6 +39,10 @@ export interface TileReport {
   air: number;
   /** px the blank band that grew the most gained. */
   band: number;
+  /** px of the tallest blank band, bottom padding included, as it is drawn: what `band` cannot see when the tile asks for it. */
+  blank: number;
+  /** px from the left of the page: tiles of one column share it. */
+  left: number;
   height: number;
 }
 
@@ -80,6 +97,8 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
         below: Math.round(floor - r.bottom),
         air: Math.round(r.height - natural[i].height),
         band: Math.round(sameBands ? Math.max(0, ...laid[i].map((b, k) => b - natural[i].bands[k])) : Math.max(...laid[i]) - Math.max(...natural[i].bands)),
+        blank: Math.round(Math.max(...laid[i])),
+        left: Math.round(r.left),
         height: Math.round(r.height),
       };
     });
@@ -87,7 +106,7 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
 }
 
 /** Waits for the layout to hold still, then asserts the rule on every tile of the grid. */
-export async function expectNoHoles(page: Page, gridTestId: string, context: string): Promise<TileReport[]> {
+export async function expectNoHoles(page: Page, gridTestId: string, context: string, { columns, outOfRows = false }: NoHolesOptions): Promise<TileReport[]> {
   let last = '';
   await expect
     .poll(async () => {
@@ -98,9 +117,11 @@ export async function expectNoHoles(page: Page, gridTestId: string, context: str
     }, { intervals: [300], timeout: 20_000 })
     .toBe(true);
   const tiles = JSON.parse(last) as TileReport[];
-  const table = `${context}\n${tiles.map((t) => `  ${t.label}: sotto ${t.below}, aria ${t.air}, fascia +${t.band}, alto ${t.height}`).join('\n')}`;
-  expect(tiles.length, table).toBeGreaterThan(1);
+  const table = `${context}\n${tiles.map((t) => `  ${t.label}: sotto ${t.below}, aria ${t.air}, fascia +${t.band}, bianco ${t.blank}, alto ${t.height}`).join('\n')}`;
+  expect(new Set(tiles.map((t) => t.left)).size, `colonne · ${table}`).toBe(columns);
   expect(Math.max(...tiles.map((t) => t.below)), `vuoto fra i tile · ${table}`).toBeLessThanOrEqual(1);
+  if (outOfRows) return tiles;
+  expect(Math.max(...tiles.map((t) => t.blank)), `fascia bianca · ${table}`).toBeLessThanOrEqual(MAX_BLANK);
   expect(Math.max(...tiles.map((t) => t.air)), `bianco dentro un tile · ${table}`).toBeLessThanOrEqual(MAX_TILE_AIR + 1);
   expect(Math.max(...tiles.map((t) => t.band)), `respiro fra due righe · ${table}`).toBeLessThanOrEqual(MAX_ROW_AIR + 1);
   return tiles;

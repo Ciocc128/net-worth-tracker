@@ -255,8 +255,9 @@ weights are DECIDED; Bilanciamento reads them, Accumulo spends them.
   modello (7) beside Regola, Effetto, Criteri (5), one grid whose third row is the only `1fr` (`CELL_CLASS` in
   `StrategiaTab`); one arrangement, whatever the data.
   `#portafoglio-modello` is now the model's cell. The model tile fills its column's room: the largest instruments «Fuori
-  dal modello» get a row each, and a model over 12 weights opens on 8 plus what fits, «Mostra tutti i N pesi» for the
-  rest. Below `desktop:` one column, 768 included. Probe: `e2e/allocation.tile-pieni.spec.ts` with `strategiaFixture.ts`.
+  dal modello» get a row each, and a model over 12 rows opens on 8 plus what fits, «Mostra tutti i N pesi» for the
+  rest (a group of equivalents is one block, whole or closed; below `desktop:` every weight is drawn). A small portfolio
+  runs out of rows and keeps some air (D-TL9). Below `desktop:` one column, 768 included. Probe: `e2e/allocation.tile-pieni.spec.ts` with `strategiaFixture.ts`.
 - **Specs**: `e2e/allocation.spec.ts` › «Strategia e la catena dei pesi (RU8)» (the chain, the pencil, the dirty bar and
   «Annulla», a total under 100, a sub-group under 100 with the focus, the old settings URL), `e2e/allocation.mobile.spec.ts`
   (the 44px chain). Vitest: `allocationChain`, `targetsDraft`, `riskFreeRate`, `describeStrategiaTargets` in `settingsNarrative`.

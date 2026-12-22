@@ -85,8 +85,9 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
-riga ciascuno. Un modello oltre 12 pesi ne mostra 8 più quelli che ci stanno, con «Mostra
-tutti i N pesi». La seconda disposizione non c'è: con le altezze misurate nel browser le due candidate (Criteri a tutta
+riga ciascuno. Un modello oltre 12 righe ne mostra 8 più quelle che ci stanno, con «Mostra
+tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. Un gruppo di equivalenti è un blocco solo: entra
+intero o resta chiuso. Sotto `desktop:` si vedono sempre tutti i pesi. La seconda disposizione non c'è: con le altezze misurate nel browser le due candidate (Criteri a tutta
 larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della prima anche con 4 strumenti. A 768 e 1024 la pagina è in una colonna.
 
 ## 6. Criteri di accettazione
@@ -94,7 +95,8 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
 2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
    strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
-   e 12 voci.
+   e 12 voci. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
+   limite accettato (D-TL9), e i fondi delle colonne coincidono comunque.
 3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
 5. Aprire un dettaglio o ridimensionare non cambia disposizione e non produce cicli di misura né salti visibili.
@@ -119,7 +121,8 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 ### 7.2 La sonda «niente buchi»
 
 Un helper e2e misura, a 1440 e 1920, i fondi delle colonne e il bianco sotto l'ultimo contenuto di ogni tile, e fallisce
-oltre le soglie del § 6. Deve fallire sulla disposizione di oggi prima di essere accettata. Dati inventati.
+oltre le soglie del § 6. Controlla anche che le colonne ci siano e che nessuna fascia bianca superi 56 px, chiunque
+l'abbia chiesta. Deve fallire sulla disposizione di oggi prima di essere accettata. Dati inventati.
 
 ### 7.3 Regole da unificare
 
@@ -158,13 +161,13 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL6 | **Presa** (22/12) | Pagina pilota: Strategia. | Bilanciamento: vuoto più alto, ma non prova le righe che riempiono lo spazio. |
 | D-TL7 | **Presa** (22/12) | TB7 è separato e segue il flusso critico e diffuso. | Dentro TB5: porterebbe la critica di Codex su tutta la Panoramica. |
 | D-TL8 | **Presa** (22/12) | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
+| D-TL9 | **Presa** (22/12) | Con un portafoglio piccolo, mostrate tutte le righe vere, il bianco in Modello può superare i limiti di D-TL5. Nella prova con 4 strumenti nel modello e 2 fuori: 167 px a 1440, 113 a 1920. | Le due disposizioni alternative: più bianco. Righe finte o testo di riempimento: vietati dal § 4. |
 
 ## 9. Punti aperti
 
 - Accumulo: quando usare la seconda disposizione si misura in TB2, la prima pagina che la usa.
-- **Limite noto di Strategia**: con meno di una decina di strumenti in tutto il portafoglio, quasi tutti nel modello, il
-  bianco resta sopra soglia (118 px su 5 righe, 167 su 4). Sulla copia dei dati del proprietario, a 1440, 77 px in Modello:
-  8 per riga, entro il limite di riga ma oltre i 48 per tile. A 1920, 12 px.
+- Sulla copia dei dati del proprietario, a 1440, restano 77 px in Modello, 8 per riga: rientra in D-TL9, perché le righe
+  fuori dal modello sono già tutte mostrate. A 1920, 12 px.
 - Effetto ripete quasi uguale l'avviso «Il portafoglio modello pesa…»: accorparlo ridurrebbe l'altezza, ma cambia un
   testo. In TB1 non è servito: resta com'è.
 - I minimi e i massimi dei grafici, uno per grafico: `AndamentoTile` ha già un tetto voluto di 520 px, che resta.
