@@ -26,7 +26,11 @@ export interface LedgerViewState {
 }
 
 function resolveRead(assets: ReadStatus, ledger: ReadStatus): LedgerReadState {
-  // A read in flight or paused (offline) comes first, cached data or not: the figures join both
+  // A ledger read that has already failed is said at once, with its «Riprova»: it does not wait
+  // for the assets read, which may stay paused as long as the reader is offline. (A failed assets
+  // read is the page's own error, decision D1.)
+  if (ledger.isError && ledger.fetchStatus === 'idle') return 'unreadable';
+  // Then a read in flight or paused (offline) comes first, cached data or not: the figures join both
   // reads, and after a trade either one alone is still the old world. Matching quantities would
   // not prove the pair current (a price edit moves no quantity).
   if (assets.fetchStatus !== 'idle' || ledger.fetchStatus !== 'idle') return 'loading';
@@ -49,6 +53,20 @@ export function resolveLedgerViewState(input: {
     canWrite: read === 'ready' && input.pendingWrites === 0,
     isEmpty: read === 'ready' && input.tradeCount === 0,
   };
+}
+
+/**
+ * «Vendi tutto» is an intent, but the form keeps a number. When the position changes under an open
+ * editor, that number is no longer «everything», and saving it would be a partial sale nobody
+ * asked for. `sellAllQuantity` is what the shortcut wrote, null once the reader types their own.
+ */
+export function isSellAllOutdated(input: {
+  type: string;
+  sellAllQuantity: number | null;
+  heldQuantity: number;
+}): boolean {
+  const { type, sellAllQuantity, heldQuantity } = input;
+  return type === 'sell' && sellAllQuantity !== null && Math.abs(heldQuantity - sellAllQuantity) > 1e-9;
 }
 
 /** A dialog keeps WHICH instrument it is about, never a copy of it. */

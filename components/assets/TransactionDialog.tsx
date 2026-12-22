@@ -22,7 +22,9 @@
  *     disabled in edit mode (changing a trade's type is a delete+recreate, kept out of v1).
  *   - The held quantity, «Vendi tutto» and the submit wait for both reads (assets and this asset's
  *     trades) to be current: a sale of an old quantity is a valid partial sale the reader did not
- *     ask for (`resolveLedgerViewState`, doc/rendimenti-review/fix-movimenti.md).
+ *     ask for (`resolveLedgerViewState`, doc/rendimenti-review/fix-movimenti.md). For the same
+ *     reason a «Vendi tutto» number that the position has since left behind cannot be saved
+ *     (`isSellAllOutdated`, D3); a quantity typed by hand is the reader's and stays.
  *   - The date has ONE floor, the asset's own baseline (a migrated asset), and the future as the
  *     only ceiling: any past purchase is recorded with its real date (2026-09-13). A date in a
  *     past month turns the settlement clause into a warning — the balance moves today, not then.
@@ -49,7 +51,7 @@ import {
   replayTransactionsWithEffects,
   LedgerValidationError,
 } from '@/lib/utils/assetTransactionUtils';
-import { resolveLedgerViewState } from '@/lib/utils/ledgerViewState';
+import { isSellAllOutdated, resolveLedgerViewState } from '@/lib/utils/ledgerViewState';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
   isBondQuotedInPercent,
@@ -62,7 +64,7 @@ import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 
 import { cachedFormatCurrencyEUR, formatCurrency } from '@/lib/utils/formatters';
 import {
-  describeModalStatus,
+  describeModalStatus, describeOutdatedSellAll,
   describeSettlementTiming,
   describeTradeIntent,
   describeWithheldTaxField,
@@ -212,6 +214,8 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const isLocked = open && !submitting && !view.canWrite;
   // True once the owner has typed in «Tasse trattenute»: from then on the estimate stops driving it.
   const [isTaxTyped, setIsTaxTyped] = useState(false);
+  // What «Vendi tutto» wrote in the quantity, until the owner types their own.
+  const [sellAllQuantity, setSellAllQuantity] = useState<number | null>(null);
 
   // Cash accounts eligible as a settlement target.
   const cashAssets = useMemo(
@@ -307,6 +311,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
     if (open) {
       setStatus({ phase: 'idle' });
       setIsTaxTyped(false);
+      setSellAllQuantity(null);
     }
   }
 
@@ -349,6 +354,8 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
 
   const isAdjustment = type === 'adjustment';
   const heldQuantity = asset.quantity;
+  // Judged only on current reads: during a reread or our own save the holding is in motion.
+  const isSellAllStale = open && !submitting && !isLocked && isSellAllOutdated({ type, sellAllQuantity, heldQuantity });
 
   // Native price the engine sees (bond BI quote → EUR-per-unit; everything else passthrough).
   const resolvedPricePerUnit = useMemo(() => {
@@ -427,7 +434,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const isLegacySettledSell = isEdit && transaction?.type === 'sell' && !!transaction.linkedCashAssetId && transaction.withheldTaxEur === undefined;
 
   const onSubmit = async (data: TransactionFormValues) => {
-    if (isDemo || !ownerId || isLocked) return;
+    if (isDemo || !ownerId || isLocked || isSellAllStale) return;
 
     if (!data.date) {
       setStatus({ phase: 'error', message: 'Serve una data per registrare l’operazione.' });
@@ -553,7 +560,13 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
         ? 'Sto registrando la vendita e aggiornando la posizione.'
         : 'Sto registrando l’operazione e aggiornando la posizione.',
   });
-  const reading = !isLocked ? statusReading : view.read === 'unreadable' ? null : 'Sto leggendo il registro.';
+  const reading = isLocked
+    ? view.read === 'unreadable'
+      ? null
+      : 'Sto leggendo il registro.'
+    : isSellAllStale
+      ? describeOutdatedSellAll(heldQuantity, formatQty(heldQuantity))
+      : statusReading;
 
   const footer = (
     <>
@@ -563,7 +576,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       <Button
         type="submit"
         form={formId}
-        disabled={isDemo || submitting || isLocked}
+        disabled={isDemo || submitting || isLocked || isSellAllStale}
         aria-label={isDemo ? 'Non disponibile in modalità demo' : undefined}
       >
         {submitting ? 'Salvataggio...' : isEdit ? 'Salva modifiche' : 'Registra operazione'}
@@ -696,7 +709,10 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
             {type === 'sell' && heldQuantity > 0 && !isLocked && (
               <button
                 type="button"
-                onClick={() => setValue('quantity', heldQuantity)}
+                onClick={() => {
+                  setValue('quantity', heldQuantity);
+                  setSellAllQuantity(heldQuantity);
+                }}
                 className="text-xs font-medium text-primary hover:text-primary/80 transition-colors"
               >
                 Vendi tutto ({formatQty(heldQuantity)})
@@ -709,7 +725,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
             step="0.00000001"
             min="0"
             placeholder={isAdjustment ? 'es. 10' : 'es. 5'}
-            {...register('quantity', { valueAsNumber: true })}
+            {...register('quantity', { valueAsNumber: true, onChange: () => setSellAllQuantity(null) })}
           />
           {type === 'sell' && (
             <p className="text-xs text-muted-foreground">

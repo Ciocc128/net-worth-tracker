@@ -117,15 +117,19 @@ assets and the instrument's trades, and a trade changes both.
   the old quantity (10 units bought, 5 more added: −350 € where the truth is +250 €) and «Vendi tutto» saved a partial
   sale. A zero quantity is a position; the window closes only when the account changes or a successful read no longer
   holds the instrument.
-- **`resolveLedgerViewState` is the one rule**: figures and trade actions only when BOTH reads are idle and
-  successful (in flight or paused = waiting, then an error, cached data or not) and no trade write of the account is
-  running (`usePendingTradeWrites`, keyed by the `mutationKey` the three trade mutations carry). Never infer that the
+- **`resolveLedgerViewState` is the one rule**: a ledger failure that has settled is said at once, whatever the
+  assets read is doing; otherwise figures and trade actions only when BOTH reads are idle and successful (in flight
+  or paused = waiting, then an error, cached data or not) and no trade write of the account is running (`usePendingTradeWrites`, keyed by the `mutationKey` the three trade mutations carry). Never infer that the
   two reads agree from their quantities: a price edit moves none.
 - **While locked**: Movimenti hides the three figures (a skeleton in their place), keeps the rows, locks Registra,
   Modifica and Elimina; the editor shows «Quantità posseduta: —», no «Vendi tutto», and cannot submit, keeping what
   was typed. A failed ledger read is an `ErrorNotice` with «Riprova» (reads only), never «Nessuna operazione».
   A failed assets read is the page's own error (decision D1). The editor's own write reads as `submitting`, not as
   locked. The same editor serves Allocazione, so the rule holds there too.
+- **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
+  open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
+  typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode
+  the shortcut still offers only today's remainder (Todoist card, not part of this fix).
 - **Locked buttons use `aria-disabled`, not `disabled`**: a disabled «Registra operazione» cannot take focus back
   from the editor that just saved. Demo mode stays `disabled`.
 - **Limit**: `getDocs` can answer from the Firestore cache when offline, and the window cannot tell.

@@ -29,7 +29,7 @@ import {
   useUpdateAssetTransaction,
 } from '@/lib/hooks/useAssetTransactions';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { resolveLedgerViewState, resolveSelectedInstrument, type ReadStatus } from '@/lib/utils/ledgerViewState';
+import { isSellAllOutdated, resolveLedgerViewState, resolveSelectedInstrument, type ReadStatus } from '@/lib/utils/ledgerViewState';
 
 const OWNER = 'u1';
 
@@ -66,6 +66,11 @@ describe('resolveLedgerViewState', () => {
     expect(resolve(read(), failed)).toEqual(unreadable);
   });
 
+  it.each(['fetching', 'paused'] as const)('should report a settled ledger failure while the assets read is %s', (fetchStatus) => {
+    const failed = read({ isError: true, isSuccess: false });
+    expect(resolve(read({ fetchStatus }), failed)).toEqual({ read: 'unreadable', canWrite: false, isEmpty: false });
+  });
+
   it('should keep the actions locked while a trade is being written', () => {
     expect(resolve(read(), read(), 1)).toEqual({ read: 'ready', canWrite: false, isEmpty: false });
   });
@@ -74,6 +79,23 @@ describe('resolveLedgerViewState', () => {
     expect(resolve(read(), read(), 0, 0).isEmpty).toBe(true);
     expect(resolve(read(), read({ fetchStatus: 'fetching' }), 0, 0).isEmpty).toBe(false);
     expect(resolve(read(), read({ isError: true, isSuccess: false }), 0, 0).isEmpty).toBe(false);
+  });
+});
+
+describe('isSellAllOutdated', () => {
+  const pressed = { type: 'sell', sellAllQuantity: 10, heldQuantity: 10 };
+
+  it('should accept the number the shortcut wrote while it is still the whole position', () => {
+    expect(isSellAllOutdated(pressed)).toBe(false);
+  });
+
+  it.each([12, 8, 0])('should refuse it once the holding is %s', (heldQuantity) => {
+    expect(isSellAllOutdated({ ...pressed, heldQuantity })).toBe(true);
+  });
+
+  it('should leave a quantity typed by hand, and another type of trade, alone', () => {
+    expect(isSellAllOutdated({ ...pressed, sellAllQuantity: null, heldQuantity: 12 })).toBe(false);
+    expect(isSellAllOutdated({ ...pressed, type: 'buy', heldQuantity: 12 })).toBe(false);
   });
 });
 
@@ -250,6 +272,43 @@ describe('the two reads behind a ledger window', () => {
     expect(window.view()).toEqual(waiting);
     window.ledgerRead.last().resolve([{ price: 100 }, { price: 110 }]);
     await window.settled(window.ledger);
+    expect(window.view()).toEqual(ready);
+  });
+
+  it('should show a failed re-read of the trades while the assets are still being read', async () => {
+    const window = await mountRead();
+    invalidate();
+    window.ledgerRead.last().reject(new Error('denied'));
+    await window.settled(window.ledger);
+    expect(window.assets.getCurrentResult().fetchStatus).toBe('fetching');
+    expect(window.view()).toEqual({ read: 'unreadable', canWrite: false, isEmpty: false });
+  });
+
+  it.each(['assets', 'ledger'] as const)('should stay locked from a saved write until both re-reads land, %s first', async (first) => {
+    const window = await mountRead();
+    const write = controlled<void>();
+    const mutation = new MutationObserver(client, { mutationKey: queryKeys.assetTransactions.all(OWNER), mutationFn: write.queryFn, onSuccess: invalidate });
+    const saving = mutation.mutate(undefined);
+    await vi.waitFor(() => expect(write.calls).toHaveLength(1));
+    write.last().resolve();
+    await saving;
+    // The write is over and no longer counted: the re-reads it started must already hold the lock.
+    expect(window.pendingWrites()).toBe(0);
+    expect(window.view()).toEqual(waiting);
+
+    const answer = {
+      assets: async () => {
+        window.assetsRead.last().resolve({ quantity: 15 });
+        await window.settled(window.assets);
+      },
+      ledger: async () => {
+        window.ledgerRead.last().resolve([{ price: 100 }, { price: 110 }]);
+        await window.settled(window.ledger);
+      },
+    };
+    await answer[first]();
+    expect(window.view()).toEqual(waiting);
+    await answer[first === 'assets' ? 'ledger' : 'assets']();
     expect(window.view()).toEqual(ready);
   });
 

@@ -364,3 +364,75 @@ for (const reopenEachStep of [false, true]) {
     });
   });
 }
+
+/**
+ * A purchase of 2 recorded on another device (trade and holding written past this tab), then the reread this tab does
+ * on its own: ten minutes later (past the 5-minute stale time) the connection drops and comes back.
+ */
+async function boughtElsewhere(page: Page, db: Db) {
+  const now = new Date();
+  await db.collection('assetTransactions').doc(`${ASSET_ID}-elsewhere`).set({
+    userId: UID, assetId: ASSET_ID, type: 'buy', date: new Date('2026-11-02T00:00:00Z'), quantity: 2, pricePerUnit: 110, priceEur: 110,
+    createdAt: now, updatedAt: now,
+  });
+  // (10 × 100 + 2 × 110) / 12.
+  await db.collection('assets').doc(ASSET_ID).update({ quantity: 12, averageCost: 1220 / 12, averageCostEur: 1220 / 12 });
+  await page.clock.setFixedTime(new Date(CLOCK.getTime() + 10 * 60_000));
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+}
+
+async function openSale(page: Page) {
+  await openPatrimonio(page);
+  await openMovements(page);
+  await movements(page).getByRole('button', { name: 'Registra operazione' }).click();
+  await editor(page).getByRole('radio', { name: 'Vendi' }).click();
+  await editor(page).locator('#trade-price').fill('125');
+  return editor(page);
+}
+
+const savedSales = async (db: Db) =>
+  (await db.collection('assetTransactions').where('userId', '==', UID).where('assetId', '==', ASSET_ID).where('type', '==', 'sell').get()).docs.map((d) => d.data().quantity);
+
+const storedQuantity = async (db: Db) => (await db.collection('assets').doc(ASSET_ID).get()).data()!.quantity;
+
+const tenUnits = { quote: 120, held: 10, averageCost: 100, trades: [{ type: 'buy' as const, date: '2026-10-01', quantity: 10, price: 100 }] };
+
+test('«Vendi tutto» is not saved once the position has changed under the open editor', async ({ page }) => {
+  await withPlanted(tenUnits, async (db) => {
+    const form = await openSale(page);
+    await form.getByRole('button', { name: /^Vendi tutto/ }).click();
+    await boughtElsewhere(page, db);
+    await expect(form.getByText('Quantità posseduta: 12')).toBeVisible({ timeout: 30_000 });
+
+    // The field still says 10: saving it would leave 2 units the reader meant to sell.
+    await expect(form.locator('#trade-quantity')).toHaveValue('10');
+    const submit = form.getByRole('button', { name: 'Registra operazione' });
+    await expect(submit).toBeDisabled();
+    await expect(form.getByText('La posizione è cambiata: ora la quantità posseduta è 12.', { exact: false })).toBeVisible();
+
+    await form.getByRole('button', { name: 'Vendi tutto (12)' }).click();
+    await expect(form.locator('#trade-quantity')).toHaveValue('12');
+    await submit.click();
+    await expect(form).toBeHidden({ timeout: 60_000 });
+    expect(await savedSales(db)).toEqual([12]);
+    expect(await storedQuantity(db)).toBe(0);
+  });
+});
+
+test('a quantity typed by hand is kept and saved when the position changes', async ({ page }) => {
+  await withPlanted(tenUnits, async (db) => {
+    const form = await openSale(page);
+    // The shortcut first, then an edit: what is left in the field is the reader's own number.
+    await form.getByRole('button', { name: /^Vendi tutto/ }).click();
+    await form.locator('#trade-quantity').fill('4');
+    await boughtElsewhere(page, db);
+    await expect(form.getByText('Quantità posseduta: 12')).toBeVisible({ timeout: 30_000 });
+
+    await expect(form.locator('#trade-quantity')).toHaveValue('4');
+    await form.getByRole('button', { name: 'Registra operazione' }).click();
+    await expect(form).toBeHidden({ timeout: 60_000 });
+    expect(await savedSales(db)).toEqual([4]);
+    expect(await storedQuantity(db)).toBe(8);
+  });
+});

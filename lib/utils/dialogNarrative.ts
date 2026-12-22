@@ -72,6 +72,15 @@ export function describeModalStatus(status: ModalStatus, copy: ModalStatusCopy):
   }
 }
 
+/** The reading of a sale whose «Vendi tutto» number no longer matches the holding: it cannot be saved. */
+export function describeOutdatedSellAll(heldQuantity: number, heldLabel: string): ModalReading {
+  return negative(
+    heldQuantity > 0
+      ? `La posizione è cambiata: ora la quantità posseduta è ${heldLabel}. Premi di nuovo «Vendi tutto» o correggi la quantità.`
+      : 'La posizione è cambiata: non c’è più nulla da vendere.'
+  );
+}
+
 // ── Failures ────────────────────────────────────────────────────────────────
 
 const USER_FACING_ERROR = Symbol.for('nwt.userFacingError');
