@@ -583,8 +583,9 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
         ) : (
           <>
             {phoneViewport && <p className="text-[13px] leading-[1.45]">{describePlanOpening(now, true)}</p>}
+            {/* z-20: a segmented pill's label is `z-10` itself and, coming later in the DOM, painted over the strip. */}
             {phone && (
-              <div className="sticky -top-4 z-10 -mx-4 -mt-3 bg-card px-4 pb-1 pt-3" data-plan-strip>
+              <div className="sticky -top-4 z-20 -mx-4 -mt-3 bg-card px-4 pb-1 pt-3" data-plan-strip>
                 <dl className="grid grid-cols-3 divide-x divide-border rounded-xl border border-border">
                   <StripCell label="Entrate" value={income} />
                   <StripCell label="Risparmio" value={savings} />

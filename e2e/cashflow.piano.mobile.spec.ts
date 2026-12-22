@@ -17,6 +17,25 @@ test('the strip stays in view over the categories, and every target is 44px tall
   await dialog.locator('[data-voice="Corso di inglese"]').scrollIntoViewIfNeeded();
   await expect(strip).toBeInViewport({ ratio: 1 });
 
+  // Nothing paints over the strip at any scroll position: the pills' labels, `z-10` like it, did.
+  const covered = await strip.evaluate((el) => {
+    let scroller = el.parentElement!;
+    while (!/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement!;
+    const found = new Set<string>();
+    for (let top = 0; top <= scroller.scrollHeight - scroller.clientHeight; top += 8) {
+      scroller.scrollTop = top;
+      const box = el.getBoundingClientRect();
+      for (let x = box.left + 20; x < box.right - 20; x += 10) {
+        for (let y = box.top + 2; y < box.bottom - 2; y += 4) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit && !el.contains(hit)) found.add(hit.textContent?.slice(0, 20) || hit.tagName);
+        }
+      }
+    }
+    return [...found];
+  });
+  expect(covered).toEqual([]);
+
   const small = await dialog.locator('button, [role="radio"], input').evaluateAll((nodes) =>
     nodes
       // An input inside a bordered field is measured by its field, a drawn control by itself.
