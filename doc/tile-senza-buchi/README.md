@@ -77,7 +77,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Strategia | A: Target, Modello \| Regola, Effetto, Criteri. B: Target, Modello \| Regola, Effetto, con Criteri sotto a 12 colonne | righe di Modello ed Effetto |
 | Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | righe di Bilanciamento e Per classe |
 | Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | grafico di Classi del piano (oggi `height={180}`) |
-| FIRE › E se | Come lo schizzo, tile invariati | grafico, minimo 180 px |
+| FIRE › E se | Evento 5 \| Prima e dopo 7, con Delta sotto il grafico. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8) | grafico, da 180 a 560 px |
 | Analisi | Come oggi | Fuori scala: altre categorie vicine alla soglia, etichettate come riferimento |
 | Panoramica | Le due colonne di D-RU5 | Asset principali (il dato ne porta già 15), poi le liste di categorie (TB7) |
 
@@ -155,6 +155,7 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL5 | Da confermare | Respiro massimo 8 px per riga e 48 px per tile. | Nessun limite: le righe si staccano e la lista non si legge più come una lista. |
 | D-TL6 | Da confermare | Pagina pilota: Strategia. | Bilanciamento: vuoto più alto, ma non prova la seconda disposizione. |
 | D-TL7 | Da confermare | TB7 è separato e segue il flusso critico e diffuso. | Dentro TB5: porterebbe la critica di Codex su tutta la Panoramica. |
+| D-TL8 | Da confermare | In FIRE › E se l'elenco delle entrate mostra 12 righe e «Mostra tutte». | Elenco intero, come oggi: con molte entrate il modulo supera ogni vicino e il vuoto torna. |
 
 ## 9. Punti aperti
 
