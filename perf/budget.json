@@ -18,7 +18,7 @@
     },
     "/dashboard/assets": {
       "initialJsGzKB": 772,
-      "raisedBy": "FIX Movimenti (D-REN32): misura 771.5 KB gz su perf:build (Mac), tetto 770 → 772 = misura arrotondata su; +2,3 KB contro i 769.2 della stessa base (main 0add19a2): stati di attesa ed errore e lettura viva dello strumento nelle finestre Movimenti e operazione, che la pagina importa staticamente; confermato dal proprietario il 2026-12-22"
+      "raisedBy": "#350 (FIX Movimenti, D-REN32): misura 771.5 KB gz su perf:build (Mac), tetto 770 → 772 = misura arrotondata su; +2,3 KB contro i 769.2 della stessa base (main 0add19a2): stati di attesa ed errore e lettura viva dello strumento nelle finestre Movimenti e operazione, che la pagina importa staticamente; confermato dal proprietario il 2026-12-22"
     },
     "/dashboard/assistant": {
       "initialJsGzKB": 720,
