@@ -17,7 +17,8 @@ da un provider all'altro lo avvia il proprietario.
 Domande in ordine. La dimensione del diff non è un criterio.
 
 1. **CRITICO**: basta un sì.
-   - cambia un numero usato per decidere (tasse, rendimenti, allocazione);
+   - cambia un numero usato per decidere (tasse, rendimenti, allocazione), o lo mostra sbagliato o in ritardo
+     (per esempio una cache non invalidata dopo una scrittura): su quel numero si decide comunque;
    - scrive, migra o ricalcola dati storici;
    - tocca autenticazione, permessi o dati personali.
 2. **DIFFUSO**: chi non conosce la repo non potrebbe implementarlo da una pagina di specifica (funzioni condivise,
