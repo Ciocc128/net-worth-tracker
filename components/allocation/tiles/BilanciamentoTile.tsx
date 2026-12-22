@@ -41,7 +41,7 @@ import { BandRing, BAND_STATE_ACTION, type BandRingArc } from '@/components/allo
 import { useActionColors } from '@/lib/hooks/useActionColors';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
-import { useElementHeight } from '@/lib/hooks/useElementWidth';
+import { useElementHeight, useElementWidth } from '@/lib/hooks/useElementWidth';
 import { useFillRows } from '@/lib/hooks/useFillRows';
 import { GROW_STEP, growSteps } from '@/lib/utils/tileFill';
 
@@ -93,16 +93,23 @@ interface BilanciamentoTileProps {
 const BAND_STATE_WORD = { in: 'in banda', above: 'sopra', below: 'sotto' } as const;
 
 /** One class of the legend as a row (`useFillRows`). */
-const LEGEND_ROW_HEIGHT = 30;
-/** The two bars together (10px each) may grow by this much in the tile's room. */
+const LEGEND_ROW_HEIGHT = 32;
+/**
+ * The two bars together may grow by this much in the tile's room. A bar (10px) is shorter than its label's line (16px),
+ * and what it grows up to there costs the tile nothing: only the rest is asked of the room, or it would never settle.
+ */
 const BARS_GROW_MAX = 32;
+const BAR_FREE_GROWTH = 6;
 /**
  * The ring, 84px: at `desktop:` it is drawn at `RING_DESKTOP` where the figures beside it are at least that tall, which
- * costs the tile nothing, and in the room it goes on past their height up to `RING_MAX`.
+ * costs the tile nothing, and in the room it goes on past their height up to `RING_MAX`. Its column is as wide as the
+ * ring can get (`RING_SHARE` of the tile), whatever its size now: were it to follow the ring, the figures beside it
+ * would wrap differently at every step and the room would never settle.
  */
 const RING_SIZE = 84;
 const RING_DESKTOP = 132;
 const RING_MAX = 200;
+const RING_SHARE = 0.28;
 
 const KPI_VALUE_CLASS = 'mt-1.5 font-mono text-[22px] font-bold leading-none tracking-[0.01em] tabular-nums text-foreground';
 
@@ -182,6 +189,8 @@ export function BilanciamentoTile({
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [legendRef, legendHeight] = useElementHeight();
   const [figuresRef, figuresHeight] = useElementHeight();
+  const [blockRef, blockWidth] = useElementWidth();
+  const ringColumn = isDesktop && blockWidth !== null ? Math.max(RING_DESKTOP, Math.min(RING_MAX, Math.round(blockWidth * RING_SHARE))) : null;
   const extraOf = (rows: number) => (legendHeight === null ? 0 : Math.max(0, rows * LEGEND_ROW_HEIGHT - legendHeight));
   const oneColumn = extraOf(legend.length);
   const twoColumns = legend.length > 2 ? extraOf(Math.ceil(legend.length / 2)) : 0;
@@ -190,13 +199,15 @@ export function BilanciamentoTile({
   const ringBlock = Math.max(ringOwn, figuresHeight ?? 0);
   const [fillBoxRef, fill] = useFillRows(
     isDesktop
-      ? [legendForms, currentSegments.length > 0 && hasTarget ? growSteps(BARS_GROW_MAX) : [], growSteps(RING_MAX - ringBlock)]
+      ? [legendForms, currentSegments.length > 0 && hasTarget ? growSteps(BARS_GROW_MAX) : [], growSteps((ringColumn ?? 0) - ringBlock)]
       : [[], [], []],
   );
   const legendInRows = fill.counts[0] > 0;
   const legendOnTwo = legendInRows && fill.counts[0] < legendForms.length;
+  const legendRows = legendOnTwo ? Math.ceil(legend.length / 2) : legend.length;
   const rowsExtra = legendOnTwo ? twoColumns : oneColumn;
   const barsGrow = fill.counts[1] * GROW_STEP;
+  const barExtra = barsGrow > 0 ? BAR_FREE_GROWTH + barsGrow / 2 : 0;
   const ringGrow = fill.counts[2] * GROW_STEP;
   const ringSize = ringGrow > 0 ? ringBlock + ringGrow : ringOwn;
 
@@ -209,9 +220,11 @@ export function BilanciamentoTile({
       ariaLabel="Bilanciamento dell'allocazione"
     >
       <div ref={fillBoxRef} className="mt-4 flex flex-1 flex-col">
-      <div style={fill.contentStyle} className="flex flex-col desktop:justify-between">
-      <div data-fill-grow={ringGrow} className="flex items-center gap-5">
-        <BandRing arcs={bandArcs} label={ringLabel} extraSize={ringSize - RING_SIZE} />
+      <div style={fill.contentStyle} className="flex flex-col">
+      <div ref={blockRef} data-fill-grow={ringGrow} className="flex items-center gap-5 desktop:flex-[2_0_auto]">
+        <div className="flex shrink-0 justify-center" style={ringColumn === null ? undefined : { width: ringColumn }}>
+          <BandRing arcs={bandArcs} label={ringLabel} extraSize={ringSize - RING_SIZE} />
+        </div>
         <div ref={figuresRef} className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3">
           <Kpi
             label="Fuori posizione"
@@ -241,7 +254,7 @@ export function BilanciamentoTile({
       </div>
 
       {legendStates.length > 0 && (
-        <div className="mt-3">
+        <div className="mt-3 desktop:flex-[1_0_auto]">
           <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Stati delle classi nell'anello">
             {legendStates.map((entry) => (
               <li key={entry.state} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -257,10 +270,10 @@ export function BilanciamentoTile({
       )}
 
       {currentSegments.length > 0 && (
-        <div className={cn('mt-4 flex flex-col gap-2.5', legendInRows && 'flex-auto')}>
+        <div className="mt-4 flex flex-col gap-2.5" style={legendInRows ? { flex: `${legendRows} 0 auto` } : undefined}>
           <div data-fill-grow={barsGrow} className="flex flex-col gap-2.5">
-            <BarRow label="Corrente" segments={currentSegments} ariaLabel={describeBar('corrente', currentSegments)} extraHeight={barsGrow / 2} />
-            {hasTarget && <BarRow label="Target" segments={targetSegments} ariaLabel={describeBar('target', targetSegments)} extraHeight={barsGrow / 2} />}
+            <BarRow label="Corrente" segments={currentSegments} ariaLabel={describeBar('corrente', currentSegments)} extraHeight={barExtra} />
+            {hasTarget && <BarRow label="Target" segments={targetSegments} ariaLabel={describeBar('target', targetSegments)} extraHeight={barExtra} />}
           </div>
           <div className={cn('relative', legendInRows && 'flex-auto')}>
           <ul ref={legendRef} className={cn('flex flex-wrap gap-x-4 gap-y-1.5', legendInRows && 'invisible')} aria-label={legendLabel} aria-hidden={legendInRows || undefined}>
