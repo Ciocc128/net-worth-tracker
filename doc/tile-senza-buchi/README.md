@@ -188,7 +188,7 @@ Una PR per task, in quest'ordine. TB1 è il pilota: le altre partono dopo che il
 | TB8 | Rendimenti, dopo la review dei calcoli; misura di Buste paga e Dividendi | diffuso |
 
 **TB7.** `buildTopCategories` taglia a 5 sul server e il risultato sta in un riepilogo salvato. Servono un limite più
-alto, `DASHBOARD_OVERVIEW_SOURCE_VERSION` da 26 a 27 e «Altre categorie» calcolata sulle righe davvero mostrate. Se una
+alto, `DASHBOARD_OVERVIEW_SOURCE_VERSION` da 27 a 28 e «Altre categorie» calcolata sulle righe davvero mostrate. Se una
 parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepara Codex prima del codice (D-WF-21).
 
 ## 8. Decisioni
