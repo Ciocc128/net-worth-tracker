@@ -40,12 +40,13 @@ interface PlantedTrade {
 }
 
 /** A EUR instrument at a fixed quote, with its recorded trades. `held` and `averageCost` are what the ledger says. */
-async function plant(db: Db, input: { quote: number; held: number; averageCost: number; trades: PlantedTrade[] }) {
+async function plant(db: Db, input: { quote: number; held: number; averageCost: number; trades: PlantedTrade[]; extra?: Record<string, unknown> }) {
   const now = new Date();
   await db.collection('assets').doc(ASSET_ID).set({
     userId: UID, ticker: 'PANGOLINO', name: ASSET_NAME, type: 'etf', assetClass: 'equity', currency: 'EUR',
     quantity: input.held, averageCost: input.averageCost, averageCostEur: input.averageCost, currentPrice: input.quote,
     isLiquid: true, autoUpdatePrice: false, taxRate: 26, createdAt: now, updatedAt: now, lastPriceUpdate: now,
+    ...input.extra,
   });
   for (const [index, trade] of input.trades.entries()) {
     await db.collection('assetTransactions').doc(`${ASSET_ID}-${index}`).set({
@@ -436,3 +437,47 @@ test('a quantity typed by hand is kept and saved when the position changes', asy
     expect(await storedQuantity(db)).toBe(8);
   });
 });
+
+/** The same instrument as a BTP€i: the editor's fields also depend on its coefficient, which a reread can change. */
+const linker = (coefficients: { date: Date; coefficient: number }[]) => ({
+  type: 'bond', assetClass: 'bonds', isin: 'IT0005387052',
+  bondDetails: {
+    couponRate: 0.4, couponFrequency: 'semiannual', issueDate: new Date('2019-11-15'), maturityDate: new Date('2030-05-15'),
+    inflationIndexation: 'euro', indexationCoefficients: coefficients,
+  },
+});
+const MAY = { date: new Date('2026-05-15'), coefficient: 1.25 };
+const JUNE = { date: new Date('2026-06-15'), coefficient: 1.3 };
+
+for (const shortcut of [false, true]) {
+  test(`a draft keeps its type and fields when a reread changes the instrument — ${shortcut ? '«Vendi tutto»' : 'typed quantity'}`, async ({ page }) => {
+    await withPlanted({ ...tenUnits, extra: linker([MAY]) }, async (db) => {
+      const form = await openSale(page);
+      if (shortcut) await form.getByRole('button', { name: /^Vendi tutto/ }).click();
+      else await form.locator('#trade-quantity').fill('4');
+      await form.locator('#trade-note').fill('bozza da tenere');
+      await db.collection('assets').doc(ASSET_ID).update(linker([MAY, JUNE]));
+      await boughtElsewhere(page, db);
+      // The new trade behind the editor says the reread has landed, whatever the form shows now.
+      await expect(page.locator('tbody tr[data-row]').filter({ hasText: '02/11/2026' })).toHaveCount(1, { timeout: 30_000 });
+
+      await expect(form.getByRole('radio', { name: 'Vendi' })).toHaveAttribute('aria-checked', 'true');
+      await expect(form.locator('#trade-quantity')).toHaveValue(shortcut ? '10' : '4');
+      await expect(form.locator('#trade-price')).toHaveValue('125');
+      await expect(form.locator('#trade-note')).toHaveValue('bozza da tenere');
+      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1.25');
+      const submit = form.getByRole('button', { name: 'Registra operazione' });
+      if (shortcut) await expect(submit).toBeDisabled();
+      else await expect(submit).toBeEnabled();
+
+      // A real reopening starts clean, on what was just read.
+      await form.getByRole('button', { name: 'Annulla' }).click();
+      await expect(form).toBeHidden();
+      await movements(page).getByRole('button', { name: 'Registra operazione' }).click();
+      await expect(form.getByRole('radio', { name: 'Compra' })).toHaveAttribute('aria-checked', 'true');
+      await expect(form.locator('#trade-quantity')).toHaveValue('');
+      await expect(form.locator('#trade-note')).toHaveValue('');
+      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1.3');
+    });
+  });
+}

@@ -20,7 +20,8 @@ vi.mock('@/contexts/ActiveAccountContext', () => ({ useActiveAccount: () => ({ o
 vi.mock('@/lib/hooks/useDemoMode', () => ({ useDemoMode: () => false }));
 // The modal is a portal, which renders nothing on a server: its body is what is read here.
 vi.mock('@/components/ui/responsive-modal', () => ({
-  ResponsiveModal: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? children : null),
+  ResponsiveModal: ({ open, children, footer }: { open: boolean; children: ReactNode; footer?: ReactNode }) =>
+    open ? createElement('div', null, children, footer) : null,
 }));
 
 import { AssetMovementsDialog } from '@/components/assets/AssetMovementsDialog';
@@ -42,10 +43,10 @@ const buy = (id: string, date: string, quantity: number, price: number): AssetTr
     createdAt: new Date(date), updatedAt: new Date(date),
   }) as AssetTransaction;
 
-/** A window whose two reads have both landed with `asset` and `trades`, opened on the caller's `copy`. */
-function render(Window: typeof AssetMovementsDialog | typeof TransactionDialog, copy: Asset, asset: Asset, trades: AssetTransaction[]) {
+/** A window whose two reads have both landed with `assets` and `trades`, opened on the caller's `copy`. */
+function render(Window: typeof AssetMovementsDialog | typeof TransactionDialog, copy: Asset, assets: Asset | Asset[] | undefined, trades: AssetTransaction[]) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(queryKeys.assets.all('owner'), [asset]);
+  if (assets) client.setQueryData(queryKeys.assets.all('owner'), [assets].flat());
   client.setQueryData(queryKeys.assetTransactions.byAsset('owner', 'a1'), trades);
   return renderToStaticMarkup(
     createElement(QueryClientProvider, { client }, createElement(Window, { open: true, onClose: () => {}, asset: copy }))
@@ -71,5 +72,34 @@ describe('a ledger window opened on a copy that is a render behind', () => {
     // 10 units held and no trade: the first one must carry the opening; the copy still says none.
     expect(render(TransactionDialog, instrument(0, 100), instrument(10, 100), [])).toContain('trade-opening');
     expect(render(TransactionDialog, instrument(10, 100), instrument(0, 100), [])).not.toContain('trade-opening');
+  });
+
+  // The read succeeded and no longer holds the instrument: the caller's copy names it, and nothing
+  // is computed or allowed from that copy while the caller has yet to drop its selection.
+  const button = (html: string, label: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${label}</button>`))?.[0] ?? '';
+  const trades = [buy('t1', '2026-10-01T00:00:00Z', 10, 100)];
+
+  it.each([
+    ['an empty read', []],
+    ['a read holding only another instrument', [{ ...instrument(3, 50), id: 'a2' }]],
+    ['a read still waiting', undefined],
+  ])('should show no figure and allow no trade in Movimenti after %s', (_, read) => {
+    const html = render(AssetMovementsDialog, instrument(10, 100), read, trades);
+    expect(html).not.toContain('+200,00');
+    expect(button(html, 'Registra operazione')).toContain('aria-disabled="true"');
+  });
+
+  it.each([
+    ['an empty read', []],
+    ['a read still waiting', undefined],
+  ])('should derive no opening position and block the submit in the editor after %s', (_, read) => {
+    const html = render(TransactionDialog, instrument(10, 100), read, []);
+    expect(html).not.toContain('trade-opening');
+    expect(button(html, 'Registra operazione')).toContain('disabled=""');
+  });
+
+  it('should treat a position of zero as an instrument like any other', () => {
+    const html = render(AssetMovementsDialog, instrument(0, 0), instrument(0, 0), []);
+    expect(button(html, 'Registra operazione')).not.toContain('aria-disabled="true"');
   });
 });

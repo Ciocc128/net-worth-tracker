@@ -31,7 +31,7 @@
  */
 
 import type { AssetTransactionMutationResult } from '@/lib/services/assetTransactionService';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -186,7 +186,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const isBaseline = transaction?.isBaseline === true;
 
   const assetsQuery = useAssets(ownerId);
-  const asset = resolveLiveInstrument(assetsQuery.data, named);
+  const { asset, isHeld } = resolveLiveInstrument(assetsQuery.data, named);
   const { data: allAssets = [] } = assetsQuery;
   const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
@@ -195,7 +195,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const pendingWrites = usePendingTradeWrites(ownerId);
   // An asset with a tracked quantity and an empty ledger: its first operation would overwrite that
   // quantity, so the owner confirms registering it as the opening position (server guard, 409).
-  const needsOpening = !transaction && ledgerLoaded && existingTransactions.length === 0 && Math.abs(asset.quantity) > 1e-9;
+  const needsOpening = !transaction && isHeld && ledgerLoaded && existingTransactions.length === 0 && Math.abs(asset.quantity) > 1e-9;
   const [withOpening, setWithOpening] = useState(true);
 
   const createMutation = useCreateAssetTransaction(ownerId || '');
@@ -207,6 +207,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const view = resolveLedgerViewState({
     assets: assetsQuery,
     ledger: ledgerQuery,
+    isInstrumentHeld: isHeld,
     pendingWrites,
     tradeCount: existingTransactions.length,
   });
@@ -291,35 +292,30 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     [bondNominal, isEuroIndexed, indexationCoefficient]
   );
 
-  // The status line belongs to one opening over one trade: it goes back to idle during render
-  // when that subject changes (React's "adjusting state when a prop changes") — the same
-  // moments the reset effect below fires — never from the effect itself
-  // (`react-hooks/set-state-in-effect`).
-  const [statusSubject, setStatusSubject] = useState<{
-    open: boolean;
-    transaction: AssetTransaction | null | undefined;
-    isBondPctMode: boolean;
-    bondNominal: number | undefined;
-  } | null>(null);
-  if (
-    !statusSubject ||
-    statusSubject.open !== open ||
-    statusSubject.transaction !== transaction ||
-    statusSubject.isBondPctMode !== isBondPctMode ||
-    statusSubject.bondNominal !== bondNominal
-  ) {
-    setStatusSubject({ open, transaction, isBondPctMode, bondNominal });
-    if (open) {
+  // One opening over one trade. A reread of the instrument (a new coefficient, a new bond detail) or a
+  // recomputed prefill is not a new subject: it must not rewrite what the reader has typed.
+  const formSubject = open ? `${asset.id}|${transaction?.id ?? 'new'}` : null;
+
+  // The status line belongs to that subject: it goes back to idle during render when the subject
+  // changes (React's «adjusting state when a prop changes») — the same moment the reset effect below
+  // fires — never from the effect itself (`react-hooks/set-state-in-effect`).
+  const [statusSubject, setStatusSubject] = useState<string | null>(null);
+  if (statusSubject !== formSubject) {
+    setStatusSubject(formSubject);
+    if (formSubject) {
       setStatus({ phase: 'idle' });
       setIsTaxTyped(false);
       setSellAllQuantity(null);
     }
   }
 
-  // Reset on open (Dialog Form Reset Pattern): include `open` in deps + `if (!open) return`, and
-  // enumerate EVERY field in the new-record branch so stale values never carry across opens.
+  // Reset on open (Dialog Form Reset Pattern), once per subject, and enumerate EVERY field in the
+  // new-record branch so stale values never carry across opens.
+  const filledSubject = useRef<string | null>(null);
   useEffect(() => {
-    if (!open) return;
+    if (filledSubject.current === formSubject) return;
+    filledSubject.current = formSubject;
+    if (!formSubject) return;
     if (transaction) {
       // Back-convert the stored euro to the quote the user typed, with the coefficient the trade
       // remembers (or the latest known, for a trade saved before the field existed).
@@ -351,7 +347,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
         note: prefillNote ?? '',
       });
     }
-  }, [open, transaction, prefillType, prefillQuantity, prefillCash, prefillNote, reset, todayIso, isBondPctMode, bondNominal, knownCoefficient]);
+  }, [formSubject, transaction, prefillType, prefillQuantity, prefillCash, prefillNote, reset, todayIso, isBondPctMode, bondNominal, knownCoefficient]);
 
   const isAdjustment = type === 'adjustment';
   const heldQuantity = asset.quantity;

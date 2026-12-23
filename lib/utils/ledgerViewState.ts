@@ -25,7 +25,7 @@ export interface LedgerViewState {
   isEmpty: boolean;
 }
 
-function resolveRead(assets: ReadStatus, ledger: ReadStatus): LedgerReadState {
+function resolveRead(assets: ReadStatus, ledger: ReadStatus, isInstrumentHeld: boolean): LedgerReadState {
   // A ledger read that has already failed is said at once, with its «Riprova»: it does not wait
   // for the assets read, which may stay paused as long as the reader is offline. (A failed assets
   // read is the page's own error, decision D1.)
@@ -37,17 +37,21 @@ function resolveRead(assets: ReadStatus, ledger: ReadStatus): LedgerReadState {
   if (assets.isError || ledger.isError) return 'unreadable';
   // Idle is not enough: a disabled query is idle and has read nothing.
   if (!assets.isSuccess || !ledger.isSuccess) return 'loading';
-  return 'ready';
+  // A read that no longer holds the instrument authorizes nothing: the caller drops its selection on
+  // its next render, and until then the window has only the caller's old copy to compute with.
+  return isInstrumentHeld ? 'ready' : 'loading';
 }
 
 export function resolveLedgerViewState(input: {
   assets: ReadStatus;
   ledger: ReadStatus;
+  /** The assets read holds the instrument this window is about (`resolveLiveInstrument`). */
+  isInstrumentHeld: boolean;
   /** Trade writes of this account still in flight, whichever dialog started them. */
   pendingWrites: number;
   tradeCount: number;
 }): LedgerViewState {
-  const read = resolveRead(input.assets, input.ledger);
+  const read = resolveRead(input.assets, input.ledger, input.isInstrumentHeld);
   return {
     read,
     canWrite: read === 'ready' && input.pendingWrites === 0,
@@ -71,12 +75,13 @@ export function isSellAllOutdated(input: {
 
 /**
  * The instrument a ledger window computes with: the one in the SAME assets read its verdict judges.
- * The caller's copy only names it (and stands in while the read does not hold it): the page renders
- * on its own schedule, so for a frame its copy can still be the old holding while both of the
- * window's reads are already new.
+ * The caller's copy only names it: the page renders on its own schedule, so for a frame its copy can
+ * still be the old holding while both of the window's reads are already new. When the read does not
+ * hold it (`isHeld` false), the copy stands in for the window's labels only: no figure or action.
  */
-export function resolveLiveInstrument<T extends { id: string }>(read: readonly T[] | undefined, named: T): T {
-  return read?.find((asset) => asset.id === named.id) ?? named;
+export function resolveLiveInstrument<T extends { id: string }>(read: readonly T[] | undefined, named: T): { asset: T; isHeld: boolean } {
+  const live = read?.find((asset) => asset.id === named.id);
+  return { asset: live ?? named, isHeld: live !== undefined };
 }
 
 /** A dialog keeps WHICH instrument it is about, never a copy of it. */

@@ -80,7 +80,7 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
 
   const assetsQuery = useAssets(ownerId);
   // Memoised so that the figures' own memo (below) keeps a stable input.
-  const asset = useMemo(() => resolveLiveInstrument(assetsQuery.data, named), [assetsQuery.data, named]);
+  const { asset, isHeld } = useMemo(() => resolveLiveInstrument(assetsQuery.data, named), [assetsQuery.data, named]);
   const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
   });
@@ -89,6 +89,7 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
   const view = resolveLedgerViewState({
     assets: assetsQuery,
     ledger: ledgerQuery,
+    isInstrumentHeld: isHeld,
     pendingWrites,
     tradeCount: transactions.length,
   });

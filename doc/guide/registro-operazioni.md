@@ -128,7 +128,10 @@ assets and the instrument's trades, and a trade changes both.
   locked. The same editor serves Allocazione, so the rule holds there too.
 - **The instrument a window computes with comes from the same read it judges** (`resolveLiveInstrument`): the `asset`
   prop only names it. The page renders on its own schedule, and for a frame its copy can be the old holding while
-  both of the window's reads are new. Pinned by `__tests__/ledgerWindowsInstrument.test.ts`.
+  both of the window's reads are new. Pinned by `__tests__/ledgerWindowsInstrument.test.ts`. A successful read that no longer holds the instrument
+  authorizes nothing (no figure, no action, no opening position) until the caller drops its selection.
+- **The editor is filled once per opening** (instrument and trade): a reread of the instrument or a recomputed prefill
+  never rewrites a draft. Reset the form and the «Vendi tutto» indicator on the same subject, never on derived values.
 - **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
   open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
   typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode

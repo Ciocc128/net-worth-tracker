@@ -41,7 +41,7 @@ const read = (overrides: Partial<ReadStatus> = {}): ReadStatus => ({
 });
 
 const resolve = (assets: ReadStatus, ledger: ReadStatus, pendingWrites = 0, tradeCount = 1) =>
-  resolveLedgerViewState({ assets, ledger, pendingWrites, tradeCount });
+  resolveLedgerViewState({ assets, ledger, isInstrumentHeld: true, pendingWrites, tradeCount });
 
 describe('resolveLedgerViewState', () => {
   it('should show and allow everything only when both reads settled', () => {
@@ -164,7 +164,7 @@ describe('the two reads behind a ledger window', () => {
     const pendingWrites = () => client.isMutating({ mutationKey: queryKeys.assetTransactions.all(OWNER) });
     const view = () => {
       const trades = ledger.getCurrentResult().data ?? [];
-      return resolveLedgerViewState({ assets: assets.getCurrentResult(), ledger: ledger.getCurrentResult(), pendingWrites: pendingWrites(), tradeCount: trades.length });
+      return resolveLedgerViewState({ assets: assets.getCurrentResult(), ledger: ledger.getCurrentResult(), isInstrumentHeld: true, pendingWrites: pendingWrites(), tradeCount: trades.length });
     };
     const settled = (observer: typeof assets | typeof ledger) => vi.waitFor(() => expect(observer.getCurrentResult().fetchStatus).toBe('idle'));
     return { assets, ledger, assetsRead, ledgerRead, view, settled, pendingWrites };
