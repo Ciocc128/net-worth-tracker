@@ -3,7 +3,7 @@ import type { TopExpenseRow, TopExpenses } from '@/lib/utils/analisiSummary';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { RankedRows, type RankedRow } from '@/components/ui/ranked-rows';
 import { useFillRows } from '@/lib/hooks/useFillRows';
-import { BreathingRows } from './BreathingRows';
+import { BreathingRows } from '@/components/ui/breathing-rows';
 
 const NO_EXTRA_ROWS: number[][] = [];
 

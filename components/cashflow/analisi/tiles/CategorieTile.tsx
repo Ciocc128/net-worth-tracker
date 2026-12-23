@@ -11,7 +11,7 @@ import { RankedRows } from '@/components/ui/ranked-rows';
 import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { useFillRows, type DrawnHeights } from '@/lib/hooks/useFillRows';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
-import { BreathingRows } from './BreathingRows';
+import { BreathingRows } from '@/components/ui/breathing-rows';
 
 /** Rows shown before «Mostra tutte» takes over — enough for the shape, not a whole taxonomy. At `desktop:` the room beside a taller neighbour shows more. */
 const VISIBLE_ROWS = 8;

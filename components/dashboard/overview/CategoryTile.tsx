@@ -4,6 +4,7 @@ import type { Narrative } from '@/lib/utils/narrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import type { TileCollapse } from '@/components/ui/tile';
+import type { WrapRows } from '@/components/ui/breathing-rows';
 import { OverviewTile } from './OverviewTile';
 import { RankedRows } from './RankedRows';
 import { CategoryIconSquare } from '@/components/ui/category-icon-square';
@@ -41,7 +42,19 @@ interface CategoryTileProps {
   activeCategoryKey?: string | null;
   /** The icon name a category carries (`Category.icon`), drawn on a neutral square before its name. */
   iconOf?: (categoryKey: string) => string | undefined;
+  /** `breathingRows` on a page whose columns end on the same line (The No-Holes Rule). */
+  wrapRows?: WrapRows;
   className?: string;
+}
+
+/** What the rows leave of the total; under one euro it takes no row. */
+function remainderOf(categories: DashboardOverviewCategoryAmount[], total: number): number {
+  return Math.max(0, total - categories.reduce((sum, c) => sum + c.amount, 0));
+}
+
+/** The rows the tile draws, «Altre categorie» included. */
+export function categoryRowCount(categories: DashboardOverviewCategoryAmount[], total: number): number {
+  return categories.length + (categories.length > 0 && remainderOf(categories, total) >= 1 ? 1 : 0);
 }
 
 /**
@@ -65,10 +78,10 @@ export function CategoryTile({
   onSelectCategory,
   activeCategoryKey,
   iconOf,
+  wrapRows = (rows) => rows,
   className,
 }: CategoryTileProps) {
-  const shown = categories.reduce((sum, c) => sum + c.amount, 0);
-  const remainderAmount = Math.max(0, total - shown);
+  const remainderAmount = remainderOf(categories, total);
   const rowKey = (c: DashboardOverviewCategoryAmount) => c.categoryKey ?? c.category;
   const handleRowClick = onSelectCategory
     ? (row: { key: string }) => {
@@ -93,8 +106,8 @@ export function CategoryTile({
       {categories.length === 0 ? (
         <p className="mt-3 text-[13px] text-muted-foreground">{emptyCopy}</p>
       ) : (
-        <div className="mt-2">
-          <RankedRows
+        <div className="mt-2 flex flex-1 flex-col">
+          {wrapRows(<RankedRows
             rows={categories.map((c) => ({
               key: rowKey(c),
               label: c.category,
@@ -120,7 +133,7 @@ export function CategoryTile({
                   ]
                 : null
             }
-          />
+          />, categoryRowCount(categories, total))}
         </div>
       )}
       {footer && <div className="mt-auto border-t border-border pt-3.5 text-[11px] text-muted-foreground">{footer}</div>}

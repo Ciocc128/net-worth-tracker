@@ -7,7 +7,7 @@ import { cachedFormatCurrencyEUR, formatPercentageIt, formatSignedPercentIt } fr
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
 import { cn } from '@/lib/utils';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
-import { breathingStyle } from './BreathingRows';
+import { breathingStyle } from '@/components/ui/breathing-rows';
 
 interface FuoriScalaTileProps {
   anomalies: SpendingAnomaly[];
