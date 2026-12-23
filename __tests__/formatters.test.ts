@@ -36,6 +36,10 @@ describe('printedSign / formatSignedPercentIt / formatSignedPoints', () => {
     expect(formatSignedPercentIt(-4.12)).toBe('−4,1%')
     expect(formatSignedPercentIt(0.03)).toBe('0,0%')
     expect(formatSignedPercentIt(-0.04)).toBe('0,0%')
+    // Whole, as Fuori scala prints it: the half goes away from zero, and keeps its sign (review of TB4).
+    expect(formatSignedPercentIt(-0.5, 0)).toBe('−1%')
+    expect(formatSignedPercentIt(-0.4, 0)).toBe('0%')
+    expect(formatSignedPercentIt(0.5, 0)).toBe('+1%')
   })
 
   it('prints a gap in points to one decimal, whole when it prints whole, unsigned when it prints zero', () => {
