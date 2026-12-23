@@ -2,6 +2,10 @@ import type { Narrative } from '@/lib/utils/narrative';
 import type { TopExpenseRow, TopExpenses } from '@/lib/utils/analisiSummary';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { RankedRows, type RankedRow } from '@/components/ui/ranked-rows';
+import { useFillRows } from '@/lib/hooks/useFillRows';
+import { BreathingRows } from './BreathingRows';
+
+const NO_EXTRA_ROWS: number[][] = [];
 
 interface SpeseMaggioriTileProps {
   top: TopExpenses;
@@ -23,6 +27,8 @@ interface SpeseMaggioriTileProps {
 export function SpeseMaggioriTile({ top, reading, onSelect, collapse, asideWhenClosed, className }: SpeseMaggioriTileProps) {
   const byKey = new Map(top.rows.map((row) => [row.key, row]));
   const rows: RankedRow[] = top.rows.map((row) => ({ key: row.key, label: row.label, caption: row.caption, amount: row.amount, percentage: row.percentage }));
+  // Another number of rows is another list: measured afresh, or a change of period would keep the room of the one before.
+  const [boxRef, fill] = useFillRows(NO_EXTRA_ROWS, String(rows.length));
 
   return (
     <Tile
@@ -46,6 +52,7 @@ export function SpeseMaggioriTile({ top, reading, onSelect, collapse, asideWhenC
         <p className="mt-3 text-[13px] text-muted-foreground">Nessuna spesa registrata nel periodo.</p>
       ) : (
         <div className="mt-2 flex flex-1 flex-col">
+          <BreathingRows boxRef={boxRef} fill={fill} lines={rows.length}>
           <RankedRows
             rows={rows}
             color="var(--flow-out)"
@@ -59,6 +66,7 @@ export function SpeseMaggioriTile({ top, reading, onSelect, collapse, asideWhenC
               if (source) onSelect(source);
             }}
           />
+          </BreathingRows>
           <p className="mt-auto border-t border-border pt-3.5 text-[11px] text-muted-foreground">Quota sulle spese del periodo; una serie che si ripete conta una volta; una riga apre la scheda della voce.</p>
         </div>
       )}

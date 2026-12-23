@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseArrangement, growSteps, MAX_TILE_AIR, planFill, rowsBesideChart } from '@/lib/utils/tileFill';
+import { breathingShare, chooseArrangement, growSteps, MAX_TILE_AIR, planFill, rowsBesideChart } from '@/lib/utils/tileFill';
 
 const rows = (height: number, n: number) => Array<number>(n).fill(height);
 
@@ -81,5 +81,14 @@ describe('chooseArrangement (D-TL3)', () => {
 
   it('stays the first with no tile to move', () => {
     expect(chooseArrangement(300, false)).toBe('first');
+  });
+});
+
+describe('breathingShare', () => {
+  it('gives all the air to the rows while it is under 8px each, and only 8px each past that', () => {
+    expect(breathingShare(24, 5)).toBe(1); // 24 < 5 × 8
+    expect(breathingShare(80, 5)).toBe(0.5); // 40 of 80
+    expect(breathingShare(0, 5)).toBe(0);
+    expect(breathingShare(30, 0)).toBe(0);
   });
 });

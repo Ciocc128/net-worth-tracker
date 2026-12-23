@@ -125,7 +125,7 @@ function readAnalisi(all: Expense[], period: AnalisiPeriod, now: Date, floor: nu
         : buildMonthlySpending(base, period.year, period.mode === 'ytd' ? today.month : 12, floor, monthOf, today),
     // Fuori scala.
     anomalies: single ? detectSpendingAnomalies(all, single.year, single.month, monthOf) : [],
-    nearest: single ? nearestToAnomaly(all, single.year, single.month, monthOf) : null,
+    nearest: single ? nearestToAnomaly(all, single.year, single.month, monthOf) : [],
     // Ritmo, categorie che cambiano, Confronto (every comparison year the page or the disclosure can pick).
     comparisons: comparisonYears.map((comparisonYear) =>
       period.year === null || !scope

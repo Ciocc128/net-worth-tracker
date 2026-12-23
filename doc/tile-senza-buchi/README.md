@@ -78,7 +78,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | Bilanciamento: legenda in righe, barre, anello; Per classe: respiro |
 | Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | Classi del piano: grafico, da 200 a 520 px; il più corto dei due: «Le prossime rate» |
 | FIRE › E se | A: Evento 5 \| Prima e dopo 7, Delta 12. B: Delta sale sotto Prima e dopo. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8, D-TL14) | grafico, da 180 a 560 px |
-| Analisi | Come oggi | Fuori scala: altre categorie vicine alla soglia, etichettate come riferimento |
+| Analisi | Come oggi | Fuori scala: le categorie più vicine alla soglia, etichettate come riferimento; Spese ed Entrate per categoria: altre righe oltre le otto, poi respiro; Spese maggiori: respiro |
 | Panoramica | Le due colonne di D-RU5 | Asset principali (il dato ne porta già 15), poi le liste di categorie (TB7) |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
@@ -106,6 +106,13 @@ in Prima e dopo, con i bordi comunque allineati: l'elenco aperto con «Mostra tu
 elenco lungo con un evento che non cambia niente (circa 200 px con 19 righe), perché Delta si riduce a una frase: nessuna
 voce scelta, oppure zero mesi o il campo dei mesi vuoto (D-TL15).
 
+**Analisi**, com'è uscita da TB4. `nearestToAnomaly` restituisce tutte le categorie non segnalate, dalla più vicina alla
+soglia; Fuori scala ne mostra quante ne entrano sotto quelle fuori scala, con il titolo «Le più vicine alla soglia».
+Senza categorie fuori scala la prima c'è sempre, a ogni larghezza, come prima (D-AS10); sotto `desktop:` non ce ne sono
+altre. Spese ed Entrate per categoria mostrano otto righe; il tile più corto ne aggiunge quante ne entrano, e ciò che resta
+fuori è nella riga «Altre N categorie» (dalla review; sotto `desktop:` restano otto). Il respiro di Fuori scala e delle tre liste accanto si ferma a 8 px per riga (`breathingShare`). Con i dati di prova
+i limiti del § 6 sono rispettati da 0 a 8 categorie fuori scala a 1440 e da 0 a 5 a 1920. Restano due casi, al § 9.
+
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
 tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. A lista chiusa un gruppo di
@@ -118,7 +125,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
 2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
    strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
-   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
+   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
    limite accettato (D-TL9), e i fondi delle colonne coincidono comunque.
 3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
@@ -196,6 +203,9 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 
 ## 9. Punti aperti
 
+- Analisi, trovati in TB4 con dati inventati. (a) Con molte categorie fuori scala il tile corto diventa Spese maggiori, che
+  si ferma a 5 righe: 53 px con 6 a 1920, 126 con 8. Mostrarne altre cambia anche la frase «Le cinque più grandi». (b) Con
+  poche entrate accanto a molte spese, Entrate per categoria finisce le righe vere (D-TL9): 110 px con 6 righe.
 - Sulla copia dei dati del proprietario, a 1440, restano 77 px in Modello, 8 per riga: rientra in D-TL9, perché le righe
   fuori dal modello sono già tutte mostrate. A 1920, 12 px.
 - Effetto ripete quasi uguale l'avviso «Il portafoglio modello pesa…»: accorparlo ridurrebbe l'altezza, ma cambia un

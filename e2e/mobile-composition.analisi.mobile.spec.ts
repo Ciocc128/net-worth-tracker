@@ -17,6 +17,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { failChunks, holdChunks, SCHEDA_SIGNATURE } from './chunkProbe';
 
 test.setTimeout(90_000);
 
@@ -41,6 +42,34 @@ test.describe('Analisi, composed for a phone', () => {
     await expect(trigger(page, 'analisi-scheda')).toBeFocused();
     await expect(trigger(page, 'analisi-scheda')).toContainText('Alimentari');
     await expect(page.locator('#analisi-scheda-panel')).toContainText('Alimentari');
+  });
+
+  test('a Scheda whose body cannot be loaded says so, and Escape closes it while it is tried again', async ({ page }) => {
+    const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+    await openAnalisi(page, '?focusType=variable&focusCat=e2e-cat-alimentari');
+    await expect(page.locator('#analisi-scheda-trigger')).toBeFocused();
+    const scheda = page.getByRole('region', { name: /^Scheda di / });
+    await expect(scheda.getByRole('alert')).toContainText('Non è stato possibile caricare');
+    // From the keyboard, while it is tried again: Escape closes only from inside the panel, where the focus is kept.
+    const held = await holdChunks(page, SCHEDA_SIGNATURE);
+    chunk.restore();
+    await scheda.getByRole('button', { name: 'Riprova' }).press('Enter');
+    await expect(scheda.getByRole('group', { name: 'Dettaglio di Alimentari' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(scheda).toHaveCount(0);
+    held.release();
+  });
+
+  test('«Riprova» loads the body of the Scheda, «Chiudi» closes it', async ({ page }) => {
+    const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+    await openAnalisi(page, '?focusType=variable&focusCat=e2e-cat-alimentari');
+    const scheda = page.getByRole('region', { name: /^Scheda di / });
+    await expect(scheda.getByRole('alert')).toBeVisible();
+    chunk.restore();
+    await scheda.getByRole('button', { name: 'Riprova' }).click();
+    await expect(scheda.getByText('Per anno', { exact: true })).toBeVisible();
+    await scheda.getByRole('button', { name: 'Chiudi la scheda' }).click();
+    await expect(scheda).toHaveCount(0);
   });
 
   test('the chevron closes the row, not the focus: a reload opens it again', async ({ page }) => {
@@ -76,6 +105,24 @@ test.describe('Analisi, composed for a phone', () => {
     await page.keyboard.press('Escape');
     await expect(trigger(page, 'analisi-scheda')).toHaveCount(0);
   });
+
+  for (const width of [390, 1024]) {
+    test(`closing after a drill into a subcategory gives the focus back to the category row, at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+      await openAnalisi(page);
+      await trigger(page, 'analisi-spese').press('Enter');
+      const row = page.locator('#analisi-spese-panel').getByRole('button', { name: /^Casa, / });
+      const panel = page.locator('#analisi-scheda-panel');
+      for (const key of ['Enter', 'Escape']) {
+        await row.press('Enter');
+        await panel.getByRole('list', { name: 'Sottocategorie di Casa' }).getByRole('button', { name: /^Condominio, / }).press('Enter');
+        await expect(page).toHaveURL(/focusSub/);
+        await panel.getByRole('button', { name: 'Chiudi la scheda' }).press(key);
+        await expect(trigger(page, 'analisi-scheda')).toHaveCount(0);
+        await expect(row).toBeFocused();
+      }
+    });
+  }
 
   test('the first screen: the first sentence, Entrate and Risparmio, the Periodo trio lifted, the rows closed in DOM order', async ({ page }) => {
     await openAnalisi(page);

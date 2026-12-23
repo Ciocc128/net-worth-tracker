@@ -30,6 +30,11 @@ export interface NoHolesOptions {
    * asserts that every real row is already drawn.
    */
   outOfRows?: string;
+  /**
+   * The one tile (by its label) whose chart takes all the room by itself, with no `data-fill-grow` to say by how much: it is
+   * taller than it would be alone because the chart is, which is not air. Its blank bands keep both caps.
+   */
+  stretchedChart?: string;
 }
 
 export interface TileReport {
@@ -115,7 +120,7 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
 }
 
 /** Waits for the layout to hold still, then asserts the rule on every tile of the grid. */
-export async function expectNoHoles(page: Page, gridTestId: string, context: string, { columns, outOfRows }: NoHolesOptions): Promise<TileReport[]> {
+export async function expectNoHoles(page: Page, gridTestId: string, context: string, { columns, outOfRows, stretchedChart }: NoHolesOptions): Promise<TileReport[]> {
   let last = '';
   await expect
     .poll(async () => {
@@ -132,7 +137,9 @@ export async function expectNoHoles(page: Page, gridTestId: string, context: str
   const capped = tiles.filter((t) => t.label !== outOfRows);
   if (outOfRows) expect(capped.length, `tile senza limiti: ${outOfRows} · ${table}`).toBe(tiles.length - 1);
   expect(Math.max(...capped.map((t) => t.blank)), `fascia bianca · ${table}`).toBeLessThanOrEqual(MAX_BLANK);
-  expect(Math.max(...capped.map((t) => t.air)), `bianco dentro un tile · ${table}`).toBeLessThanOrEqual(MAX_TILE_AIR + 1);
+  const measured = capped.filter((t) => t.label !== stretchedChart);
+  if (stretchedChart) expect(measured.length, `tile col grafico: ${stretchedChart} · ${table}`).toBe(capped.length - 1);
+  expect(Math.max(...measured.map((t) => t.air)), `bianco dentro un tile · ${table}`).toBeLessThanOrEqual(MAX_TILE_AIR + 1);
   expect(Math.max(...capped.map((t) => t.band)), `respiro fra due righe · ${table}`).toBeLessThanOrEqual(MAX_ROW_AIR + 1);
   return tiles;
 }
