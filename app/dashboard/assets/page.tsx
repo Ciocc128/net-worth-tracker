@@ -46,6 +46,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { calculateAssetValue, calculateTotalValue } from '@/lib/services/assetService';
 import { summarizeOwnership } from '@/lib/utils/assetOwnership';
 import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
+import { useSelectedInstrument } from '@/lib/hooks/useSelectedInstrument';
 import { migrateAssetLedger, backfillAverageCostEur } from '@/lib/services/assetTransactionService';
 import { useSnapshots } from '@/lib/hooks/useSnapshots';
 import { DASHBOARD_OVERVIEW_STALE_TIME_MS, useDashboardOverview } from '@/lib/hooks/useDashboardOverview';
@@ -314,8 +315,6 @@ export default function AssetsPage() {
   // mounted twice, and Safari never focuses a pressed button), where its close returns the focus.
   const assetOpenerRef = useRef<HTMLElement | null>(null);
   const cashOpenerRef = useRef<HTMLElement | null>(null);
-  const [tradeAsset, setTradeAsset] = useState<Asset | null>(null);
-  const [movementsAsset, setMovementsAsset] = useState<Asset | null>(null);
   const [taxAsset, setTaxAsset] = useState<Asset | null>(null);
   const [updatingPrices, setUpdatingPrices] = useState(false);
   const [sparklinePeriod, setSparklinePeriod] = useState<SparklinePeriod>('1A');
@@ -342,6 +341,10 @@ export default function AssetsPage() {
   const heldInstruments = useMemo(() => instruments.filter((a) => isHeld(a) && !isLoanAsset(a)), [instruments]);
   const heldLoans = useMemo(() => assets.filter((a) => isLoanAsset(a) && isHeld(a)), [assets]);
   const assetsById = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
+  // The two ledger dialogs keep an ID and read the live instrument: an object kept from the opening
+  // valued the reread ledger with the old quantity, and offered the old one to «Vendi tutto».
+  const tradeSelection = useSelectedInstrument(ownerId, assetsById, assetsQuery.isSuccess);
+  const movementsSelection = useSelectedInstrument(ownerId, assetsById, assetsQuery.isSuccess);
 
   // «Mutuo»: every loan — and, until the migration below reaches it, every property still carrying
   // a legacy debt — is asked for its linked instalments (a repaid one keeps its history); a tile
@@ -532,7 +535,7 @@ export default function AssetsPage() {
   // not go back to the table behind a modal that is opening.
   const handleRegisterTradeFromDialog = (asset: Asset) => {
     assetOpenerRef.current = null;
-    setTradeAsset(asset);
+    tradeSelection.select(asset);
   };
 
   const openCashDetail = (asset: Asset, opener: HTMLElement) => {
@@ -775,7 +778,7 @@ export default function AssetsPage() {
                 ledgerReady={ledgerReady}
                 loading={ledgerReady && loadingTrades}
                 assetsById={assetsById}
-                onOpenMovements={setMovementsAsset}
+                onOpenMovements={movementsSelection.select}
                 collapse={sections.collapse(PATRIMONIO_SECTION_IDS.movimenti)}
                 asideWhenClosed={monthName}
                 scrollBody={!overviewUnavailable}
@@ -818,8 +821,8 @@ export default function AssetsPage() {
               ownerId={ownerId}
               onAdd={openCreate}
               onEdit={openEdit}
-              onRegisterTrade={setTradeAsset}
-              onMovements={setMovementsAsset}
+              onRegisterTrade={tradeSelection.select}
+              onMovements={movementsSelection.select}
               onCalculateTaxes={setTaxAsset}
               members={familyMembers}
               allAssets={assets}
@@ -953,9 +956,9 @@ export default function AssetsPage() {
         successMessage="Conto eliminato"
       />
 
-      {tradeAsset && <TransactionDialog open onClose={() => setTradeAsset(null)} asset={tradeAsset} />}
+      {tradeSelection.asset && <TransactionDialog open onClose={tradeSelection.clear} asset={tradeSelection.asset} />}
 
-      {movementsAsset && <AssetMovementsDialog open onClose={() => setMovementsAsset(null)} asset={movementsAsset} />}
+      {movementsSelection.asset && <AssetMovementsDialog open onClose={movementsSelection.clear} asset={movementsSelection.asset} />}
 
       {taxAsset && <TaxCalculatorModal open onClose={() => setTaxAsset(null)} asset={taxAsset} />}
     </PageContainer>

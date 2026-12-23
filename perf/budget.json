@@ -17,8 +17,8 @@
       "raisedBy": "#344 (PB2, Piano dei budget): misura 705.8 KB gz su perf:build (Mac), tetto 705 → 706 = misura arrotondata su; crescita del codice condiviso e dei chunk con la finestra nuova, non bisecata; confermato dal proprietario il 2026-12-22"
     },
     "/dashboard/assets": {
-      "initialJsGzKB": 770,
-      "raisedBy": "#344 (PB2, Piano dei budget): misura 769.2 KB gz su perf:build (Mac), tetto 768 → 770 = misura arrotondata su; crescita del codice condiviso e dei chunk con la finestra nuova, non bisecata; confermato dal proprietario il 2026-12-22"
+      "initialJsGzKB": 773,
+      "raisedBy": "#350 (FIX Movimenti, D-REN32): misura 772.1 KB gz dopo la seconda review (R3 e R4, sopra main 2680311f, che da solo portava la route a 772.0), tetto 772 → 773 = misura arrotondata su; confermato dal proprietario il 2026-12-23. Prima: misura 771.5 KB gz su perf:build (Mac), tetto 770 → 772 = misura arrotondata su; +2,3 KB contro i 769.2 della stessa base (main 0add19a2): stati di attesa ed errore e lettura viva dello strumento nelle finestre Movimenti e operazione, che la pagina importa staticamente; confermato dal proprietario il 2026-12-22"
     },
     "/dashboard/assistant": {
       "initialJsGzKB": 720,

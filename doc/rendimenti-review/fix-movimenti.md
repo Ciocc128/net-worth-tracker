@@ -76,6 +76,13 @@ the open window or unsaved form through that error.
 **D2 (Giorgio, FIX Movimenti).** Hide all three summary figures during refresh.
 The following action and recovery rules are part of the proposed spec (F6).
 
+**D3 (Giorgio, FIX Movimenti, review of PR #350).** «Vendi tutto» writes a number
+in the form. If the held quantity changes before saving, the editor does not
+save: it says so and asks to press Vendi tutto again or to correct the quantity.
+A quantity typed by hand is kept. Discarded: rewriting the field by itself, which
+changes the proceeds and taxes under the reader's eyes. Not covered: a tab that
+never rereads; that needs a server-side sell-all intent, outside this FIX.
+
 Resolve both Movimenti and the standalone trade selection from the active
 owner's existing `assetsById` by ID. Clear selection on owner change or when the
 instrument disappears from a successful read. Zero quantity is a valid holding.
