@@ -79,7 +79,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | Classi del piano: grafico, da 200 a 520 px; il più corto dei due: «Le prossime rate» |
 | FIRE › E se | A: Evento 5 \| Prima e dopo 7, Delta 12. B: Delta sale sotto Prima e dopo. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8, D-TL14) | grafico, da 180 a 560 px |
 | Analisi | Come oggi | Fuori scala: le categorie più vicine alla soglia, etichettate come riferimento; Spese ed Entrate per categoria: altre righe oltre le otto, poi respiro; Spese maggiori: respiro |
-| Panoramica | Le due colonne di D-RU5 | Asset principali (il dato ne porta già 15), poi le liste di categorie (TB7) |
+| Panoramica | Prima (poche categorie): Patrimonio 7 \| Cashflow · Entrate · Spese 5, poi Composizione 5 \| Asset 7. Seconda (molte categorie): le due colonne di D-RU5. In entrambe Sintesi e Costi in una fascia a 12 | Prima: grafico di Patrimonio; Seconda: grafico, poi respiro delle categorie. Asset principali e Costi: altre righe vere, poi respiro (altre categorie: TB7) |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
@@ -113,6 +113,15 @@ altre. Spese ed Entrate per categoria mostrano otto righe; il tile più corto ne
 fuori è nella riga «Altre N categorie» (dalla review; sotto `desktop:` restano otto). Il respiro di Fuori scala e delle tre liste accanto si ferma a 8 px per riga (`breathingShare`). Con i dati di prova
 i limiti del § 6 sono rispettati da 0 a 8 categorie fuori scala a 1440 e da 0 a 5 a 1920. Restano due casi, al § 9.
 
+**Panoramica**, com'è uscita da TB5. Lo schizzo aveva solo le due colonne di D-RU5, e con poche categorie lascia un
+vuoto sotto Spese: a inizio mese la colonna del mese è molto più corta di Patrimonio, Composizione e Asset. Lì vale la
+**prima disposizione**: Patrimonio pareggia la colonna del mese con il grafico, e Composizione e Asset scendono sotto. La
+**seconda** scatta quando ciò che manca alla colonna del mese sta nel respiro delle righe di Spese (8 px per riga, 48 in
+tutto). Senza le cifre del mese Patrimonio e Cashflow vanno a tutta larghezza. Si sceglie all'apertura; si sceglie di
+nuovo solo se la pagina si era aperta su dati in memoria e arrivano quelli freschi, se cambia l'intestatario o se
+compaiono le cifre del mese. Sintesi, Costi, Traguardi e «Verso il FIRE» si dividono la fascia sotto, e Costi non sparisce
+più quando ci sono tutti e quattro. Asset principali mostra da 5 a 15 righe e Costi altri strumenti oltre i primi tre, solo a desktop.
+
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
 tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. A lista chiusa un gruppo di
@@ -125,7 +134,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
 2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
    strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
-   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
+   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala; Panoramica con 1, 2, 6 e 12 categorie e senza cifre del mese. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
    limite accettato (D-TL9), e i fondi delle colonne coincidono comunque.
 3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
@@ -200,8 +209,15 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL13 | **Presa** (23/12, TB3) | In FIRE › E se la disposizione si sceglie per evento: alla prima apertura di ognuno dei quattro, poi resta. Cambiare evento può spostare Delta; scrivere nel modulo no. | Una scelta sola all'apertura (D-TL3 alla lettera): passando da una perdita di lavoro con molte entrate a un acquisto resterebbero circa 250 px bianchi in Evento. |
 | D-TL14 | **Presa** (23/12, TB3) | Se le voci scelte da sole superano le 12 righe, l'elenco resta a 12 e dice quante sono fuori: «altre 14 voci, tutte scelte». | Mostrarle tutte (D-TL8 alla lettera): senza categorie di lavoro in Impostazioni la pagina le sceglie tutte, quindi l'elenco non si fermerebbe mai. |
 | D-TL15 | **Presa** (23/12, TB3) | In FIRE › E se, con un elenco lungo e una perdita di lavoro che non cambia niente (nessuna voce scelta, zero mesi o campo vuoto), il bianco in Prima e dopo può superare D-TL5: circa 200 px a 1440 e 1920, con i bordi allineati. | Grafico oltre 560 px: molto alto, con due linee sovrapposte. Riportare Delta a tutta larghezza: scrivere nel modulo sposterebbe un tile (D-TL13). |
+| D-TL16 | Proposta (23/12, TB5) | Panoramica ha due disposizioni: con poche categorie Patrimonio pareggia da solo la colonna del mese, e Composizione e Asset stanno sotto. | Solo le due colonne di D-RU5, come nello schizzo: a inizio mese restano fino a 544 px vuoti in Spese. |
+| D-TL17 | Proposta (23/12, TB5) | Panoramica pesa 2,3 KB in più (da 661,0 a 663,3): il tetto resta 644 e la voce resta rossa, come su `main`, finché la card dedicata non la alleggerisce. | Alzare il tetto: toglierebbe il promemoria. Intestatari in un chunk a parte: risparmia solo 0,6 KB. Aspettare l'alleggerimento: i vuoti restano. |
 
 ## 9. Punti aperti
+
+- Panoramica, trovati in TB5 con dati inventati; i bordi sono comunque allineati. (a) Con meno di due snapshot non c'è grafico:
+  da 226 a 409 px in Patrimonio. (b) Un solo traguardo accanto a Costi: circa 80 px in Traguardo; tre traguardi:
+  circa 80 px in Sintesi. (c) Con 3 asset in tutto, 57 px in Asset principali (D-TL9). (d) «Verso il FIRE» accanto a Costi
+  non è misurato: attesi circa 100 px.
 
 - Analisi, trovati in TB4 con dati inventati. (a) Con molte categorie fuori scala il tile corto diventa Spese maggiori, che
   si ferma a 5 righe: 53 px con 6 a 1920, 126 con 8. Mostrarne altre cambia anche la frase «Le cinque più grandi». (b) Con
