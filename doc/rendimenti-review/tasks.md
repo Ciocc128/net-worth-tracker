@@ -10,6 +10,7 @@ REN17 each split into a and b. Original case IDs below remain searchable.
 Each task inherits its provider line below. Names are proposed roles pending owner
 assignment. The cited function, callers and impact give the classification reason.
 D-REN32 confirms Critico for REN3a, REN6, REN17a and the separate FIX only.
+D-REN36 confirms Critico e diffuso and the provider assignments for REN11.
 Other categories and all implementation starts await approval.
 
 | Category | Specification | Critique | Code | Independent review |
@@ -56,7 +57,11 @@ silently change realized fiscal results or per-share yield annualization.
 
 ## REN11 — Italian measurement boundaries
 
-**Critico e diffuso** · D-REN8 · R15 · No prerequisites.
+[Detailed draft and acceptance cases](ren11.md)
+
+**Critico e diffuso** · D-REN8, D-REN36–41 · R15 · No prerequisites.
+Claude’s critique integrated. See the draft for approved variants and C1–C9,
+periodic comparisons, AI context, cache rollover and the weekly budget exclusion.
 
 Use Italian civil months for selection, cutoffs and IRR across performanceService,
 monthlyEmailService, indexLedger, cashFlowMap.monthKeyOf and valueEffectMonth.

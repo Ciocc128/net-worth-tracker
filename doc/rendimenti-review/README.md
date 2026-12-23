@@ -3,7 +3,7 @@
 2026-12-22 · FEAT: review calcoli rendimenti · Coordinator Codex (A), counterpart Claude (B).
 The owner confirmed 24 initial decisions and eight follow-ups in § 3. Claude reviewed
 the first draft. See [review disposition](audit.md#4-independent-review) and the
-[25 revised tasks](tasks.md). Only the categories in D-REN32 are explicitly approved.
+[25 revised tasks](tasks.md). D-REN32 and D-REN36 record approved classifications.
 D-REN33–35 cover the XIRR input, root domain and REN17a approval. Remaining proposals in § 5 still require review.
 
 ## 1. Objective and scope (AFU)
@@ -94,6 +94,19 @@ skipping invalid intervals. Keep the neutral pension opening. D-RM7 concerned F0
 | D-REN33 | REN5 and REN17b supply signed safe integer EUR cents (`amountCents`). Convert once in the adapters and reuse reconciled cents. Exact netting prevents floating-point noise from creating a spurious root. | Decimal EUR at the solver boundary |
 | D-REN34 | Count all distinct positive factors after exact netting, including extreme ones. Two certified distinct factors suffice for «non univoco». A repeated root counts once. | Filtering by economic plausibility or rate caps |
 | D-REN35 | Giorgio approved the revised REN17a specification, REN17.1–3, N1–N6 and all additional regression cases. Verify performance limits during implementation. Approval covers specification and tests only. | Deferring specification approval |
+
+### 3.3 REN11 decisions
+
+2026-12-23 · [Revised specification and critique disposition](ren11.md).
+
+| ID | Adopted scope and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN36 | Giorgio confirmed [REN11](ren11.md) as Critico e diffuso. Calendar boundaries affect returns across the page, email, ledger and pension flows. Codex writes the specification and implementation. Claude critiques the specification and independently reviews the implementation in a fresh session. | Critico with a single bounded calculation path |
+| D-REN37 | Giorgio approved the REN11 functional specification, all seven cases in § 4 and the +5% control. The current caps remain in place pending REN15b. Implementation needs separate approval. | Expanding REN11 to decide same-day valuation evidence |
+| D-REN38 | Include the periodic email comparisons and the data context used for its AI commentary. All three views must use the same Italian boundaries. | Correcting the main table alone |
+| D-REN39 | Include the reference month in Europe/Rome in the performance cache key. A rollover changes the requested windows even with unchanged inputs. | Waiting for the six-hour TTL |
+| D-REN40 | Track the weekly budget email calendar correction separately. Its year boundary is outside REN11. | Broadening REN11 to weekly budget delivery |
+| D-REN41 | Giorgio approved the variants and Claude’s C1–C9 in addition to D-REN37. Retain the original controls and assert intermediate keys and flows. Implementation still requires authorization. | Relying on final percentages alone |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 
