@@ -72,6 +72,28 @@ test('Costi mostra altri strumenti accanto a un tile più alto; Sintesi ha finit
   expect(await tile(page, 'Costi').getByText(/^Ornitorinco/).count()).toBeGreaterThan(3);
 });
 
+test('Costi largo: con più di tre strumenti le cifre stanno a sinistra della lista (D-TL18); con tre, o stretto, sopra', async ({ page }) => {
+  const box = async (text: string) => (await tile(page, 'Costi').getByText(text, { exact: true }).boundingBox())!;
+  const beside = async () => (await box('Pesano di più')).x > (await box('Costo annuo')).x + (await box('Costo annuo')).width;
+  for (const width of WIDTHS) {
+    for (const drivers of [4, 6, 12]) {
+      await open(page, width, { drivers });
+      await expectNoHoles(page, GRID, `${drivers} strumenti a ${width}`, SECOND);
+      expect(await beside(), `${drivers} strumenti a ${width}`).toBe(true);
+      expect(await tile(page, 'Costi').getByText(/^Ornitorinco/).count()).toBeGreaterThan(3);
+    }
+    await open(page, width, { drivers: 3 });
+    expect(await beside(), `tre strumenti a ${width}`).toBe(false);
+  }
+  await open(page, 1440, { drivers: 6, goals: 1 });
+  expect(await beside(), 'accanto a un traguardo').toBe(false);
+  // Aperta stretta e poi allargata: la stessa di chi la apre larga.
+  await open(page, 1024, { drivers: 6 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(beside).toBe(true);
+  await expectNoHoles(page, GRID, 'allargata', SECOND);
+});
+
 test('sotto desktop cinque asset come prima; allargando, la pagina è quella di chi la apre larga', async ({ page }) => {
   for (const [shape, options] of [[{}, SECOND], [{ expenses: 2, incomes: 1 }, FIRST]] as const) {
     await open(page, 1440, shape);

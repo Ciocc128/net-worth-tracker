@@ -686,6 +686,7 @@ export default function DashboardPage() {
                 metrics={overview.metrics}
                 flags={overview.flags}
                 costDrivers={overview.costDrivers ?? []}
+                wide={band.length === 2}
                 collapse={sections.collapse(OVERVIEW_SECTION_IDS.costi)}
                 asideWhenClosed={asides[OVERVIEW_SECTION_IDS.costi]}
               />

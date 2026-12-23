@@ -67,7 +67,7 @@ export async function patchPanoramica(page: Page, shape: PanoramicaShape = {}): 
       assetType: 'etf', assetClass: 'equity', totalValue: 30000 - i * 1500, portfolioPercent: 15 - i * 0.8, returnPercent: i % 4 === 3 ? null : 12 - i * 2,
       ...(i < mortgages ? { debtNetted: 50000 } : {}),
     })),
-    costDrivers: Array.from({ length: drivers ?? 0 }, (_, i) => ({ id: `cost-${i + 1}`, name: `Ornitorinco ${i + 1}`, totalExpenseRatio: 0.2, annualCost: 100 - i * 20 })),
+    costDrivers: Array.from({ length: drivers ?? 0 }, (_, i) => ({ id: `cost-${i + 1}`, name: `Ornitorinco ${i + 1}`, totalExpenseRatio: 0.2, annualCost: Math.max(10, 100 - i * 20) })),
     topMovers: CLASSES.slice(0, movers).map(([assetClass, label], i) => ({ assetClass, label, delta: 1500 - i * 500 })),
     goalProgressList: Array.from({ length: goals }, (_, i) => ({ goalId: `goal-${i + 1}`, goalName: `Traguardo ${i + 1}`, goalColor: '#888888', currentValue: 5000, targetAmount: 20000, progressPercentage: 25 })),
     sparklineData: Array.from({ length: points }, (_, i) => {

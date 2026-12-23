@@ -121,6 +121,7 @@ tutto). Senza le cifre del mese Patrimonio e Cashflow vanno a tutta larghezza. S
 nuovo solo se la pagina si era aperta su dati in memoria e arrivano quelli freschi, se cambia l'intestatario o se
 compaiono le cifre del mese. Sintesi, Costi, Traguardi e «Verso il FIRE» si dividono la fascia sotto, e Costi non sparisce
 più quando ci sono tutti e quattro. Asset principali mostra da 5 a 15 righe e Costi altri strumenti oltre i primi tre, solo a desktop.
+Quando è largo, Costi mette le cifre accanto alla lista (D-TL18).
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
@@ -211,6 +212,7 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL15 | **Presa** (23/12, TB3) | In FIRE › E se, con un elenco lungo e una perdita di lavoro che non cambia niente (nessuna voce scelta, zero mesi o campo vuoto), il bianco in Prima e dopo può superare D-TL5: circa 200 px a 1440 e 1920, con i bordi allineati. | Grafico oltre 560 px: molto alto, con due linee sovrapposte. Riportare Delta a tutta larghezza: scrivere nel modulo sposterebbe un tile (D-TL13). |
 | D-TL16 | **Presa** (23/12, TB5) | Panoramica ha due disposizioni: con poche categorie Patrimonio pareggia da solo la colonna del mese, e Composizione e Asset stanno sotto. | Solo le due colonne di D-RU5, come nello schizzo: a inizio mese restano fino a 544 px vuoti in Spese. |
 | D-TL17 | **Presa** (23/12, TB5) | Panoramica pesa 2,3 KB in più (da 661,0 a 663,3): il tetto resta 644 e la voce resta rossa, come su `main`, finché la card dedicata non la alleggerisce. | Alzare il tetto: toglierebbe il promemoria. Intestatari in un chunk a parte: risparmia solo 0,6 KB. Aspettare l'alleggerimento: i vuoti restano. |
+| D-TL18 | **Presa** (23/12, TB5) | Quando nella fascia ci sono solo Sintesi e Costi, Costi mette le cifre a sinistra e gli strumenti che pesano di più a destra, se sono più di tre. | Costi a 5 colonne: lo spazio va a Sintesi, che ha tre righe sole. Lasciarlo com'era: largo per quello che dice. Le cifre a sinistra anche con tre strumenti o meno: la lista finirebbe molto prima di Sintesi. |
 
 ## 9. Punti aperti
 
