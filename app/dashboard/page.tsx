@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useViewArea } from '@/contexts/ViewAreasContext';
 import { useRouter } from 'next/navigation';
@@ -54,6 +54,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { OVERVIEW_VERDICT_ID, OverviewVerdict } from '@/components/dashboard/overview/OverviewVerdict';
 import {
   isPatrimonioLiftedBlock,
+  PATRIMONIO_CURVE_ATTRIBUTE,
   PATRIMONIO_CURVE_ID_SUFFIX,
   PatrimonioTile,
   resolveHeroValueClass,
@@ -68,7 +69,7 @@ import { VersoIlFireTileSkeleton } from '@/components/dashboard/overview/VersoIl
 import { lazyComponent } from '@/components/ui/lazy-component';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { isFirePlanFilled } from '@/lib/utils/fireProgress';
-import { CategoryTile } from '@/components/dashboard/overview/CategoryTile';
+import { categoryRowCount, CategoryTile } from '@/components/dashboard/overview/CategoryTile';
 import { AssetPrincipaliTile } from '@/components/dashboard/overview/AssetPrincipaliTile';
 import { IntestatariTile } from '@/components/dashboard/overview/IntestatariTile';
 import { OverviewTile, TILE_CELL_CLASS } from '@/components/dashboard/overview/OverviewTile';
@@ -87,6 +88,10 @@ import {
   STAGE_WRAPPER_CLASS,
   VERDICT_CELL_CLASS,
 } from '@/lib/utils/tabletComposition';
+import { breathingRows } from '@/components/ui/breathing-rows';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { choosePanoramicaArrangement, panoramicaBand, panoramicaCells, type FirstArrangementMeasure, type PanoramicaArrangement } from '@/lib/utils/panoramicaLayout';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
@@ -99,13 +104,10 @@ import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarr
  * each answering ONE question with a one-line reading above its figures. Dense, but it scrolls:
  * the third row (categories, top assets) sits below the fold at 1440×900 by design.
  *
- *   Desktop (12 col, R3 2026-11-21): «Quanto ho» (7) | «Come va il mese» (5), each with its label
- *                     Patrimonio(7, 2 rows)              | Cashflow(5)
- *                                                        | Entrate(5)
- *                     Composizione(3) | Asset principali(4) | Spese(5, 2 rows)
- *                     Sintesi(3) | Costi(2) | Obiettivo(2)  |
- *                     Intestatari(12, a closed row)
- *                     Placed with `col-start`/`row-start`, never `order-*`: the DOM is unchanged.
+ *   Desktop (12 col):  «Quanto ho» (7) | «Come va il mese» (5), each with its label, then full rows;
+ *                     the two columns end on the same line, in one of two arrangements
+ *                     (lib/utils/panoramicaLayout.ts; TB5, The No-Holes Rule). Placed with
+ *                     `col-start`/`row-start`, never `order-*`: the DOM is unchanged.
  *   Below desktop:    ONE sequence, the DOM above (DESIGN.md → The First-Screen Rule;
  *                     since 2026-10-11): title → the strip of three figures → «Il perché» →
  *                     Patrimonio, open, its chips lifted and its curve at 120px → «Il resto della
@@ -135,10 +137,6 @@ const CELL_CLASS = TILE_CELL_CLASS;
 const VersoIlFireTile = lazyComponent<{ collapse?: TileCollapse; asideWhenClosed?: string }>(() =>
   import('@/components/dashboard/overview/VersoIlFireTile').then((module) => module.VersoIlFireTile),
 );
-
-/** Row 5 of the 1440 grid holds seven columns: Sintesi, then the tiles beside it share the other four. */
-const ROW5_SPAN = { 4: 'desktop:col-span-4', 2: 'desktop:col-span-2' } as const;
-const ROW5_START = { 4: 'desktop:col-start-4', 6: 'desktop:col-start-6' } as const;
 
 /**
  * Every row of the phone composition, in the DOM's order (The Closed-Row Rule): every tile but
@@ -193,6 +191,20 @@ function showSnapshotResultToast(result: CreateSnapshotResponse): void {
 
 function resolveSnapshotDialogOrigin(reducedMotion: boolean | null, trigger: HTMLElement): string | undefined {
   return reducedMotion ? undefined : resolveCenteredModalOrigin(trigger.getBoundingClientRect());
+}
+
+/** The first arrangement as laid out (`choosePanoramicaArrangement`); null without its tiles. */
+function measureFirstArrangement(grid: HTMLElement): Omit<FirstArrangementMeasure, 'expenseRows'> | null {
+  const box = (cell: string) => grid.querySelector(`[data-cell="${cell}"]`)?.getBoundingClientRect();
+  const [patrimonio, incomes, classes] = [box('patrimonio'), box('entrate'), box('composizione')];
+  if (!patrimonio || !incomes || !classes) return null;
+  const curve = grid.querySelector(`[${PATRIMONIO_CURVE_ATTRIBUTE}]`);
+  return {
+    patrimonio: patrimonio.height,
+    curve: curve ? curve.getBoundingClientRect().height : null,
+    classes: classes.height,
+    incomesBottom: incomes.bottom - patrimonio.top,
+  };
 }
 
 export default function DashboardPage() {
@@ -286,19 +298,17 @@ export default function DashboardPage() {
     () => overview?.goalProgressList ?? (overview?.goalProgress ? [overview.goalProgress] : []),
     [overview],
   );
-  const hasExpenseStats = Boolean(overview?.expenseStats);
+  const expenseStats = overview?.expenseStats ?? null;
+  const hasExpenseStats = expenseStats !== null;
   const hasGoals = goals.length > 0;
   // «Verso il FIRE»: FIRE off AND a plan written (§ 5.7). The settings are read only for a viewer with FIRE off — with it on,
   // Panoramica reads what it always did.
   const { data: planSettings } = useSettings(ownerId, { enabled: !showFireArea });
   const hasVersoIlFire = !showFireArea && isFirePlanFilled(planSettings);
-  // Four tiles do not fit the row's four columns: Costi gives way to «Verso il FIRE» at 1440 (it stays a closed row below).
-  const costsShownAtDesktop = costsVisible && !(hasGoals && hasVersoIlFire);
-  const row5Tiles = [costsShownAtDesktop, hasGoals, hasVersoIlFire].filter(Boolean).length;
-  const row5Span = row5Tiles === 1 ? 4 : 2;
-  const row5Start = (position: number) => (position === 0 ? 4 : 6) as 4 | 6;
-  const goalsPosition = costsShownAtDesktop ? 1 : 0;
-  const firePosition = (costsShownAtDesktop ? 1 : 0) + (hasGoals ? 1 : 0);
+  // The last band: Sintesi, then the tiles this account has, in the DOM's order.
+  const band = panoramicaBand(1 + [costsVisible, hasGoals, hasVersoIlFire].filter(Boolean).length);
+  const goalsCell = band[costsVisible ? 2 : 1];
+  const fireCell = band[band.length - 1];
   // The Intestatari tile exists only when a held asset names a person (2026-10-17).
   const hasOwnership = Boolean(overview?.ownership);
   const overviewSections = useMemo(
@@ -355,6 +365,32 @@ export default function DashboardPage() {
     };
   }, [overview, today.month, totalValue, savingsRate]);
   const verdict = useMemo(() => (verdictInput ? buildOverviewVerdict(verdictInput) : null), [verdictInput]);
+
+  // ─── Loading, then failure — never the two collapsed into one ─────────────────
+  // `loadingOverview || !overview` used to be ONE branch, so a failed read pulsed forever: the
+  // skeleton is a WAIT, and a wait that cannot end is a lie (lib/utils/statesNarrative.ts).
+  const overviewState = resolveSurfaceState({
+    loading: loadingOverview,
+    failed: overviewError || !overview || !verdict,
+  });
+
+  // ─── The arrangement at `desktop:` (D-TL3, doc/tile-senza-buchi/README.md § 5) ──
+  // Chosen on the first layout at this width, before it is painted, and kept while the page is open. Another account
+  // is a page of its own, and so is the reread of a cached payload: it may be of last month, with other quantities.
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [arranged, setArranged] = useState<{ key: string; arrangement: PanoramicaArrangement } | null>(null);
+  const [staleAtOpening] = useState(overviewQuery.isStale);
+  const rereading = staleAtOpening && !overviewQuery.isFetchedAfterMount;
+  // Null until the grid is drawn, a failed read included: a key that changed without a grid would never be measured.
+  const layoutKey = overviewState === 'ready' ? `${ownerId}|${hasExpenseStats}|${rereading}` : null;
+  const expenseRows = expenseStats ? categoryRowCount(expenseStats.topExpenseCategories, expenseStats.currentMonth.expenses) : 0;
+  useLayoutEffect(() => {
+    if (!isDesktop || layoutKey === null || arranged?.key === layoutKey) return;
+    const measure = gridRef.current && measureFirstArrangement(gridRef.current);
+    if (measure) setArranged({ key: layoutKey, arrangement: choosePanoramicaArrangement({ ...measure, expenseRows }) });
+  }, [isDesktop, layoutKey, arranged, expenseRows]);
+  const cells = panoramicaCells(arranged && arranged.key === layoutKey ? arranged.arrangement : 'first', hasExpenseStats);
 
   // ─── Snapshot handlers ────────────────────────────────────────────────────────
   const snapshotOverwrite = useMemo(
@@ -425,14 +461,6 @@ export default function DashboardPage() {
     </Button>
   );
 
-  // ─── Loading, then failure — never the two collapsed into one ─────────────────
-  // `loadingOverview || !overview` used to be ONE branch, so a failed read pulsed forever: the
-  // skeleton is a WAIT, and a wait that cannot end is a lie (lib/utils/statesNarrative.ts).
-  const overviewState = resolveSurfaceState({
-    loading: loadingOverview,
-    failed: overviewError || !overview || !verdict,
-  });
-
   const pageChrome = (
     <PageHeader title={header.title} description={header.date} freshness={freshness} />
   );
@@ -467,7 +495,6 @@ export default function DashboardPage() {
     );
   }
 
-  const expenseStats = overview.expenseStats;
   // The two category tiles read the concentration the way Tracciamento does («Il 29% va in
   // Mutuo; le prime tre fanno il 68%»), and each closes on the page that owns the depth.
   const expenseReading = expenseStats
@@ -571,16 +598,15 @@ export default function DashboardPage() {
         {/* ONE sequence: the DOM order is the reading order at every width, no `order-*`
             (The First-Screen Rule); a new tile takes its place in the JSX — inside the index if it is a row. */}
         <div className={COMPACT_GRID_WRAPPER_CLASS}>
-        <div
-          className={COMPACT_GRID_CLASS}
-        >
+        <div ref={gridRef} data-testid="panoramica-grid" className={cn(COMPACT_GRID_CLASS, cells.grid)}>
           {/* The two columns' labels (R3, D-RU5): desktop only, `h3` like every eyebrow, row 1 of the grid. */}
           <h3 className={cn(TILE_EYEBROW_CLASS, 'hidden desktop:block desktop:col-span-7 desktop:col-start-1 desktop:row-start-1')}>Quanto ho</h3>
-          <h3 className={cn(TILE_EYEBROW_CLASS, 'hidden desktop:block desktop:col-span-5 desktop:col-start-8 desktop:row-start-1')}>Come va il mese</h3>
+          <h3 className={cn(TILE_EYEBROW_CLASS, 'hidden desktop:col-span-5 desktop:col-start-8 desktop:row-start-1', cells.monthLabel)}>Come va il mese</h3>
 
           <div
             data-stage="lead"
-            className={cn(CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-2 desktop:row-span-2')}
+            data-cell="patrimonio"
+            className={cn(CELL_CLASS, LEAD_CELL_CLASS, cells.patrimonio)}
           >
             <PatrimonioTile
               id={OVERVIEW_PATRIMONIO_ID}
@@ -603,7 +629,7 @@ export default function DashboardPage() {
           <PageRest sections={sections} className={REST_CELL_CLASS} />
 
           <div
-            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.sintesi), 'desktop:col-start-1 desktop:row-start-5', row5Tiles > 0 ? 'desktop:col-span-3' : 'desktop:col-span-7')}
+            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.sintesi), cells.bandRow, band[0])}
           >
             <SintesiTile
               metrics={overview.metrics}
@@ -614,7 +640,7 @@ export default function DashboardPage() {
           </div>
 
           <div
-            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.cashflow), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-2', !expenseStats && 'desktop:row-span-2')}
+            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.cashflow), cells.cashflow)}
           >
             {expenseStats ? (
               <CashflowTile
@@ -641,11 +667,13 @@ export default function DashboardPage() {
           </div>
 
           <div
-            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.composizione), 'desktop:col-span-3 desktop:col-start-1 desktop:row-start-4')}
+            data-cell="composizione"
+            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.composizione), cells.composizione)}
           >
             <ComposizioneTile
               data={assetClassData}
               footer={allocazioneFooter}
+              wrapRows={breathingRows}
               collapse={sections.collapse(OVERVIEW_SECTION_IDS.composizione)}
               asideWhenClosed={asides[OVERVIEW_SECTION_IDS.composizione]}
             />
@@ -653,12 +681,13 @@ export default function DashboardPage() {
 
           {costsVisible && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.costi), 'desktop:row-start-5', !costsShownAtDesktop && 'desktop:hidden', ROW5_START[row5Start(0)], ROW5_SPAN[row5Span])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.costi), cells.bandRow, band[1])}
             >
               <CostiTile
                 metrics={overview.metrics}
                 flags={overview.flags}
                 costDrivers={overview.costDrivers ?? []}
+                wide={band.length === 2}
                 collapse={sections.collapse(OVERVIEW_SECTION_IDS.costi)}
                 asideWhenClosed={asides[OVERVIEW_SECTION_IDS.costi]}
               />
@@ -667,7 +696,7 @@ export default function DashboardPage() {
 
           {hasGoals && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.obiettivo), 'desktop:row-start-5', ROW5_START[row5Start(goalsPosition)], ROW5_SPAN[row5Span])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.obiettivo), cells.bandRow, goalsCell)}
             >
               <ObiettivoTile
                 goals={goals}
@@ -679,7 +708,7 @@ export default function DashboardPage() {
 
           {hasVersoIlFire && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.fire), 'desktop:row-start-5', ROW5_START[row5Start(firePosition)], ROW5_SPAN[row5Span])}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.fire), cells.bandRow, fireCell)}
             >
               <VersoIlFireTile
                 collapse={sections.collapse(OVERVIEW_SECTION_IDS.fire)}
@@ -692,7 +721,7 @@ export default function DashboardPage() {
           {expenseStats && (
             <>
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.spese), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-4 desktop:row-span-2')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.spese), cells.spese)}
               >
                 <CategoryTile
                   eyebrow="Spese per categoria"
@@ -704,12 +733,14 @@ export default function DashboardPage() {
                   emptyCopy="Nessuna spesa registrata questo mese."
                   onSelectCategory={openCategoryInAnalisi}
                   footer={analisiFooter}
+                  wrapRows={breathingRows}
                   collapse={sections.collapse(OVERVIEW_SECTION_IDS.spese)}
                   asideWhenClosed={asides[OVERVIEW_SECTION_IDS.spese]}
                 />
               </div>
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.entrate), 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-3')}
+                data-cell="entrate"
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.entrate), cells.entrate)}
               >
                 <CategoryTile
                   eyebrow="Entrate per categoria"
@@ -721,6 +752,7 @@ export default function DashboardPage() {
                   emptyCopy="Nessuna entrata registrata questo mese."
                   onSelectCategory={openCategoryInAnalisi}
                   footer={analisiFooter}
+                  wrapRows={breathingRows}
                   collapse={sections.collapse(OVERVIEW_SECTION_IDS.entrate)}
                   asideWhenClosed={asides[OVERVIEW_SECTION_IDS.entrate]}
                 />
@@ -729,12 +761,7 @@ export default function DashboardPage() {
           )}
 
           <div
-            className={cn(
-              TILE_ROW_CELL_CLASS,
-              tablet.cellClass(OVERVIEW_SECTION_IDS.asset),
-              // Never under 4 columns (R3, D-RU5): at 3 the names shrink to one letter.
-              'desktop:col-span-4 desktop:col-start-4 desktop:row-start-4',
-            )}
+            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.asset), cells.asset)}
           >
             <AssetPrincipaliTile
               topAssets={overview.topAssets ?? []}
@@ -748,7 +775,7 @@ export default function DashboardPage() {
               absent when no held asset names a person. */}
           {overview.ownership && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.intestatari), 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-6')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.intestatari), cells.intestatari)}
             >
               <IntestatariTile
                 summary={overview.ownership}
