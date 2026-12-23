@@ -5,7 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { expectNoHoles, measureTiles, type TileReport } from './noHoles';
-import { LONG_CATEGORY, LONG_SUBCATEGORY, removeWhatIfFixture, seedWhatIfFixture, subCategoryName, type WhatIfShape } from './whatIfFixture';
+import { categoryName, LONG_CATEGORY, LONG_SUBCATEGORY, removeWhatIfFixture, seedWhatIfFixture, subCategoryName, type WhatIfShape } from './whatIfFixture';
 
 const GRID = 'whatif-grid';
 const COLUMNS = { columns: 2 };
@@ -138,6 +138,24 @@ test('sotto desktop l\'elenco è intero; allargando, la pagina è quella di chi 
   await expect(page.getByTestId('whatif-chart')).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   expect(await expectNoHoles(page, GRID, 'aperta a 768 e allargata', COLUMNS)).toEqual(direct);
+});
+
+test('allargando la pagina, l\'unica entrata scelta da stretto resta visibile (review di TB3)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await seedWhatIfFixture(MANY);
+  const last = categoryName(MANY.groups.length - 1);
+  const row = sources(page).locator('label', { hasText: last });
+  for (const width of [390, 768, 1024]) {
+    await visit(page, width);
+    await page.getByRole('button', { name: 'Nessuna', exact: true }).click();
+    await row.click();
+    for (const wide of WIDTHS) {
+      await page.setViewportSize({ width: wide, height: 900 });
+      await expect(sources(page).getByRole('checkbox')).toHaveCount(12);
+      await expect(row.getByRole('checkbox'), `da ${width} a ${wide}`).toBeChecked();
+      await expect(page.getByText(/altre \d+ voci/)).not.toContainText('scelta');
+    }
+  }
 });
 
 test('la sonda si accorge del vuoto che c\'era prima', async ({ page }) => {

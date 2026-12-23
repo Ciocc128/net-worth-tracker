@@ -102,20 +102,19 @@ function describeHiddenIncome(hidden: number, ticked: number): string {
 // Category → subcategory checkbox tree. A category with a single (unnamed) subcategory collapses
 // to one row, so users with simple income tagging don't see a redundant «Generale» sub-line.
 // At `desktop:` a long list stops at `MAX_INCOME_LINES` with «Mostra tutte» (D-TL8). Which lines stay is decided on what
-// is ticked when the list closes, never at a tick: a row must not leave from under the pointer.
+// is ticked when the list closes («Mostra meno», or a narrow page made wide), never at a tick: a row must not leave from
+// under the pointer.
 function IncomeSourcePicker({ sources, selected, onToggleLeaf, onToggleCategory, onSelectAll, onSelectNone }: IncomeSelectionProps) {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [expanded, setExpanded] = useState(false);
   const [pinned, setPinned] = useState(selected);
+  // While the whole list is drawn the pins follow the ticks, so whatever closes it finds the current ones.
+  if ((!isDesktop || expanded) && pinned !== selected) setPinned(selected);
   const closed = isDesktop ? closeIncomeList(sources, pinned) : null;
   const hasMore = closed !== null && closed.hiddenKeys.length > 0;
   const shown = hasMore && !expanded ? closed.sources : sources;
   const shownSubs = new Map(shown.map((category) => [category.categoryId, category.subCategories]));
   const hiddenTicked = hasMore ? closed.hiddenKeys.filter((key) => selected.has(key)).length : 0;
-  const toggleExpanded = () => {
-    if (expanded) setPinned(selected);
-    setExpanded(!expanded);
-  };
   return (
     <div style={isDesktop ? { flexGrow: shown.length } : undefined} className="mt-4 flex flex-col">
       <div className="flex items-baseline justify-between gap-3">
@@ -169,7 +168,7 @@ function IncomeSourcePicker({ sources, selected, onToggleLeaf, onToggleCategory,
       </ul>
       {hasMore && (
         <p className="border-t border-border pt-3 text-[11px] text-muted-foreground">
-          <button type="button" className={cn(TILE_FOOTER_ACTION_CLASS, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')} aria-expanded={expanded} aria-controls="whatif-income-sources" onClick={toggleExpanded}>
+          <button type="button" className={cn(TILE_FOOTER_ACTION_CLASS, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')} aria-expanded={expanded} aria-controls="whatif-income-sources" onClick={() => setExpanded(!expanded)}>
             {expanded ? 'Mostra meno' : 'Mostra tutte'}
           </button>
           {!expanded && ` · ${describeHiddenIncome(closed.hiddenKeys.length, hiddenTicked)}`}

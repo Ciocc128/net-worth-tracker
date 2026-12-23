@@ -45,4 +45,15 @@ describe('closeIncomeList', () => {
     // 20 entries, 11 drawn under a's own line.
     expect(closed.hiddenKeys).toHaveLength(9);
   });
+
+  it('fills the twelfth line with a one-line entry when the next category needs two', () => {
+    // a: 11 lines; b needs its own and one more; c fits in the one left.
+    const sources = [source('a', 10), source('b', 1), source('c', 0)];
+    for (const pinned of [new Set(collectLeafKeys(sources)), NONE]) {
+      const closed = closeIncomeList(sources, pinned);
+      expect(countIncomeLines(closed.sources)).toBe(12);
+      expect(closed.sources.map((c) => c.categoryId)).toEqual(['a', 'c']);
+      expect(closed.hiddenKeys).toEqual(['b::s1']);
+    }
+  });
 });

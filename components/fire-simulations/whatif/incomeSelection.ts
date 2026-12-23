@@ -44,7 +44,7 @@ export interface ClosedIncomeList {
 
 /**
  * The picker closed on `max` lines, a category's own line included. The leaves of `pinned` come first, each with its
- * category's line, then the others from the top; the order on screen never changes. A pinned leaf is left out only when
+ * category's line, then the others from the top, passing over what does not fit; the order on screen never changes. A pinned leaf is left out only when
  * the pinned ones alone are more than the lines there are.
  */
 export function closeIncomeList(sources: IncomeSourceCategory[], pinned: Set<string>, max: number = MAX_INCOME_LINES): ClosedIncomeList {
@@ -57,7 +57,8 @@ export function closeIncomeList(sources: IncomeSourceCategory[], pinned: Set<str
         const own = drawn.get(category.categoryId);
         if (!wanted(key) || own?.has(key)) continue;
         const cost = (own ? 0 : 1) + (isSingleLeafCategory(category) ? 0 : 1);
-        if (lines + cost > max) return;
+        // Not the end: a later entry may cost one line where this one costs two.
+        if (lines + cost > max) continue;
         lines += cost;
         if (own) own.add(key);
         else drawn.set(category.categoryId, new Set([key]));
