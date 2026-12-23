@@ -3,12 +3,11 @@ import { useFillRows } from '@/lib/hooks/useFillRows';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import type { Narrative } from '@/lib/utils/narrative';
 import type { SpendingAnomaly } from '@/lib/utils/cashflowComposition';
-import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { formatPercentage } from '@/lib/services/chartService';
+import { cachedFormatCurrencyEUR, formatPercentageIt, formatSignedPercentIt } from '@/lib/utils/formatters';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
-import { breathingShare } from '@/lib/utils/tileFill';
 import { cn } from '@/lib/utils';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
+import { breathingStyle } from './BreathingRows';
 
 interface FuoriScalaTileProps {
   anomalies: SpendingAnomaly[];
@@ -41,21 +40,19 @@ const TITLE_HEIGHT = 20.5;
 const LIST_CLASS = 'flex flex-col divide-y divide-border';
 
 function CategoryRow({ row, flagged = false, onSelect }: { row: SpendingAnomaly; flagged?: boolean; onSelect: (row: SpendingAnomaly) => void }) {
-  const percent = formatPercentage(Math.abs(row.deltaPercent), 0);
-  // On its average as printed: «0%», with no sign.
-  const sign = Math.round(row.deltaPercent) === 0 ? '' : row.deltaPercent > 0 ? '+' : '−';
+  // Signed on the printed value: «−1%» at −0,5, «0%» at −0,4.
+  const delta = formatSignedPercentIt(row.deltaPercent, 0);
   const [average, current] = [cachedFormatCurrencyEUR(row.referenceAverage, true), cachedFormatCurrencyEUR(row.currentTotal, true)];
   return (
     <button
       type="button"
       onClick={() => onSelect(row)}
-      aria-label={`${row.categoryLabel}, ${flagged ? `${articleForPercent(row.deltaPercent, 0)}${percent} sopra la` : `${sign}${percent} sulla`} media: da ${average} a ${current}`}
+      aria-label={`${row.categoryLabel}, ${flagged ? `${articleForPercent(row.deltaPercent, 0)}${formatPercentageIt(row.deltaPercent, 0)} sopra la` : `${delta} sulla`} media: da ${average} a ${current}`}
       className="flex min-h-[44px] w-full items-center gap-2.5 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset desktop:-mx-2 desktop:min-h-0 desktop:w-[calc(100%+16px)] desktop:rounded-md desktop:px-2"
     >
       <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">{row.categoryLabel}</span>
       <span className={cn('shrink-0 font-mono text-[13px] tabular-nums', flagged ? 'font-semibold text-destructive' : 'text-foreground')}>
-        {sign}
-        {percent}
+        {delta}
       </span>
       <span className="shrink-0 whitespace-nowrap text-right font-mono text-[11px] tabular-nums text-muted-foreground">
         {average} → {current}
@@ -85,13 +82,11 @@ export function FuoriScalaTile({ anomalies, nearest, monthLabel, reading, follow
   const references = nearest.slice(0, own + fill.counts[0]);
   // What no row took goes to the rows and the title, 8px each: the content grows by that and no more.
   const lines = anomalies.length + references.length + (references.length > 0 ? 1 : 0);
-  const { flexGrow } = fill.contentStyle;
-  const contentStyle = { ...fill.contentStyle, flexGrow: Number(flexGrow) * breathingShare((fill.room ?? 0) * Number(flexGrow), lines) };
 
   return (
     <Tile eyebrow="Fuori scala" aside={monthLabel} collapse={collapse} asideWhenClosed={asideWhenClosed} reading={reading} className={className}>
       <div ref={fillBoxRef} className="flex flex-1 flex-col">
-        <div style={contentStyle} className="flex flex-col">
+        <div style={breathingStyle(fill, lines)} className="flex flex-col">
           {anomalies.length > 0 && (
             <ul style={{ flex: `${anomalies.length} 0 auto` }} className={cn(LIST_CLASS, 'mt-2')} aria-label={`Categorie fuori scala, ${monthLabel}`}>
               {anomalies.map((anomaly) => (

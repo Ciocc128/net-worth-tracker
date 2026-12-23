@@ -78,7 +78,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | Bilanciamento: legenda in righe, barre, anello; Per classe: respiro |
 | Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | Classi del piano: grafico, da 200 a 520 px; il più corto dei due: «Le prossime rate» |
 | FIRE › E se | A: Evento 5 \| Prima e dopo 7, Delta 12. B: Delta sale sotto Prima e dopo. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8, D-TL14) | grafico, da 180 a 560 px |
-| Analisi | Come oggi | Fuori scala: le categorie più vicine alla soglia, etichettate come riferimento; Spese ed Entrate per categoria, Spese maggiori: respiro |
+| Analisi | Come oggi | Fuori scala: le categorie più vicine alla soglia, etichettate come riferimento; Spese ed Entrate per categoria: altre righe oltre le otto, poi respiro; Spese maggiori: respiro |
 | Panoramica | Le due colonne di D-RU5 | Asset principali (il dato ne porta già 15), poi le liste di categorie (TB7) |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
@@ -109,7 +109,8 @@ voce scelta, oppure zero mesi o il campo dei mesi vuoto (D-TL15).
 **Analisi**, com'è uscita da TB4. `nearestToAnomaly` restituisce tutte le categorie non segnalate, dalla più vicina alla
 soglia; Fuori scala ne mostra quante ne entrano sotto quelle fuori scala, con il titolo «Le più vicine alla soglia».
 Senza categorie fuori scala la prima c'è sempre, a ogni larghezza, come prima (D-AS10); sotto `desktop:` non ce ne sono
-altre. Il respiro di Fuori scala e delle tre liste accanto si ferma a 8 px per riga (`breathingShare`). Con i dati di prova
+altre. Spese ed Entrate per categoria mostrano otto righe; il tile più corto ne aggiunge quante ne entrano, e ciò che resta
+fuori è nella riga «Altre N categorie» (dalla review; sotto `desktop:` restano otto). Il respiro di Fuori scala e delle tre liste accanto si ferma a 8 px per riga (`breathingShare`). Con i dati di prova
 i limiti del § 6 sono rispettati da 0 a 8 categorie fuori scala a 1440 e da 0 a 5 a 1920. Restano due casi, al § 9.
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una

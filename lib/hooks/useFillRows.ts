@@ -18,6 +18,10 @@ import { planFill } from '@/lib/utils/tileFill';
 
 const MAX_REREADS = 4;
 
+/** The heights of the marked rows as drawn, by the id in `data-fill-row`; a row not drawn yet is absent. */
+export type DrawnHeights = Readonly<Record<string, number>>;
+const NONE_DRAWN: DrawnHeights = {};
+
 export interface FillRows {
   /** On the box's first child, which holds everything, the extra rows included. */
   contentStyle: CSSProperties;
@@ -31,18 +35,22 @@ export interface FillRows {
 
 /**
  * `lists`: per list, in the order they take the room, the height of each row (`planFill`); a function of the room when
- * what a list may take depends on it.
+ * what a list may take depends on it, and of the rows already drawn when a height is only an estimate (a name that may
+ * wrap): the row carries its id in `data-fill-row`, and from its first draw the plan counts what it really takes.
  *
  * `measureKey` names the layout the caller reads `room` in: a new key measures again in the commit that brings it, and
  * until then `room` is null. A choice made once on `room` (the page's arrangement) needs it, or it would be made on the
  * measure of the layout before.
  */
-export function useFillRows(lists: number[][] | ((room: number) => number[][]), measureKey = ''): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
-  const [measured, setMeasured] = useState<{ key: string; room: number } | null>(null);
+export function useFillRows(lists: number[][] | ((room: number, drawn: DrawnHeights) => number[][]), measureKey = ''): [boxRef: (node: HTMLElement | null) => void, fill: FillRows] {
+  const [measured, setMeasured] = useState<{ key: string; room: number; drawn: DrawnHeights } | null>(null);
   const room = measured?.room ?? 0;
+  const drawn = measured?.drawn ?? NONE_DRAWN;
   // The words around the rows can wrap differently with one row more: past a few readings of the SAME box only a
   // smaller room is believed, so a count that would swing between two values settles on the lower one.
   const settled = useRef({ height: -1, room: 0, reads: 0 });
+  // Of one width: names wrap differently at another.
+  const heights = useRef<{ width: number; drawn: DrawnHeights }>({ width: -1, drawn: NONE_DRAWN });
   const observer = useRef<ResizeObserver | null>(null);
 
   const boxRef = useCallback((box: HTMLElement | null) => {
@@ -56,7 +64,16 @@ export function useFillRows(lists: number[][] | ((room: number) => number[][]), 
       const grow = content.style.flexGrow;
       content.style.flexGrow = '0';
       const natural = content.getBoundingClientRect().height;
-      const extra = Array.from(content.querySelectorAll('[data-fill-row]')).reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+      // A row on its way out (`popLayout`) is still in the DOM, out of the flow: it takes no height.
+      const rows = Array.from(content.querySelectorAll<HTMLElement>('[data-fill-row]')).filter((row) => getComputedStyle(row).position !== 'absolute');
+      const width = Math.round(box.getBoundingClientRect().width);
+      const known: Record<string, number> = heights.current.width === width ? { ...heights.current.drawn } : {};
+      rows.forEach((row) => {
+        if (row.dataset.fillRow) known[row.dataset.fillRow] = row.getBoundingClientRect().height;
+      });
+      heights.current = { width, drawn: sameHeights(known, heights.current.drawn) ? heights.current.drawn : known };
+      const nextDrawn = heights.current.drawn;
+      const extra = rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
         + Array.from(content.querySelectorAll<HTMLElement>('[data-fill-grow]')).reduce((sum, el) => sum + Number(el.dataset.fillGrow), 0);
       content.style.flexGrow = grow;
       const height = Math.round(box.getBoundingClientRect().height);
@@ -67,7 +84,7 @@ export function useFillRows(lists: number[][] | ((room: number) => number[][]), 
         if (last.reads >= MAX_REREADS && next > last.room) return;
         settled.current = { height, room: next, reads: last.reads + 1 };
       }
-      setMeasured((current) => (current?.key === measureKey && current.room === next ? current : { key: measureKey, room: next }));
+      setMeasured((current) => (current?.key === measureKey && current.room === next && current.drawn === nextDrawn ? current : { key: measureKey, room: next, drawn: nextDrawn }));
     };
     read();
     observer.current = new ResizeObserver(read);
@@ -76,7 +93,7 @@ export function useFillRows(lists: number[][] | ((room: number) => number[][]), 
   }, [measureKey]);
   useEffect(() => () => observer.current?.disconnect(), []);
 
-  const { counts, taken } = planFill(room, typeof lists === 'function' ? lists(room) : lists);
+  const { counts, taken } = planFill(room, typeof lists === 'function' ? lists(room, drawn) : lists);
   // A pair, for the reason `useElementWidth` gives. `boxRef` goes on the box that takes the tile's free height
   // (`flex flex-1 flex-col`).
   return [boxRef, {
@@ -86,4 +103,9 @@ export function useFillRows(lists: number[][] | ((room: number) => number[][]), 
     contentStyle: { flexGrow: room > taken ? (room - taken) / room : 0, flexShrink: 0, flexBasis: 'auto' },
     creditStyle: { flex: 'none', marginTop: -taken },
   }];
+}
+
+function sameHeights(a: DrawnHeights, b: DrawnHeights): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }

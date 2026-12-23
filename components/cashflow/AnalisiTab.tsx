@@ -159,16 +159,8 @@ import { CategorieTile } from '@/components/cashflow/analisi/tiles/CategorieTile
 import { FlussoTile, isFlussoLiftedBlock } from '@/components/cashflow/analisi/tiles/FlussoTile';
 import { summarizeSpendingRoles } from '@/lib/utils/spendingRoles';
 import { CalendarioTile } from '@/components/cashflow/analisi/tiles/CalendarioTile';
-import type { SchedaFocus } from '@/components/cashflow/analisi/tiles/SchedaTile';
-import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
-
-/** The Scheda exists only with a focus: its code is a chunk, fetched once the page is idle (TB4, doc/guide/velocita.md). */
-const SchedaTile = lazyComponent(() => import('@/components/cashflow/analisi/tiles/SchedaTile').then((m) => m.SchedaTile));
-/** Then the charts of its dossier. */
-const DOSSIER_CHARTS = {
-  preload: () => import('@/components/cashflow/EntityDossier').then(async (m) => void (await Promise.all(m.ENTITY_DOSSIER_LAZY_CHARTS.map((chart) => chart.preload())))),
-};
-const IDLE_CHUNKS = [SchedaTile, DOSSIER_CHARTS];
+import { SCHEDA_LAZY_CHUNKS, SchedaTile, type SchedaFocus } from '@/components/cashflow/analisi/tiles/SchedaTile';
+import { usePreloadWhenIdle } from '@/components/ui/lazy-component';
 
 type DrillDownLevel = 'category' | 'subcategory' | 'expenseList';
 type ChartType = 'expenses' | 'income';
@@ -367,9 +359,6 @@ function writeStoredCalendarFilter(filter: SpendingCalendarFilter): void {
 }
 
 export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, loadFailed: taxonomyFailed, historyStartYear = 2024, spendingRolesEnabled = false, freshnessQueries }: AnalisiTabProps) {
-  // The Scheda's trend plot is lazy: fetched when the page is idle AFTER its data, so a
-  // Scheda draws it at once and the preload never competes with the first figures.
-  usePreloadWhenIdle(IDLE_CHUNKS, !taxonomyLoading && !taxonomyFailed);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -412,6 +401,9 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   const selectedMonth = shown ? shown.period.month : requestedMonth;
   const loading = taxonomyLoading || shown === null;
   const loadFailed = taxonomyFailed || expensesRead.failed;
+  // The Scheda's body and its trend plot are lazy: fetched when the page is idle AFTER its data, movements included, so a
+  // Scheda draws them at once and the preload never competes with the first figures.
+  usePreloadWhenIdle(SCHEDA_LAZY_CHUNKS, !loading && !loadFailed);
   const freshness = useFreshness([...(freshnessQueries ?? []), ...expensesRead.queries]);
   const [drillDown, setDrillDown] = useState<DrillDownState>(NO_FOCUS);
 
@@ -428,8 +420,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   // and the timer is the effect's async callback, never a `setState` in an effect's body. The width
   // is read at that moment too: a restore can run before the first render after hydration knows it.
   const landOnScheda = useCallback((reveal: (id: string) => void) => {
-    // Its code first: a link opened cold has a placeholder there, with no row to open or focus.
-    const land = () => setTimeout(() => {
+    setTimeout(() => {
       if (document.getElementById(sectionTriggerId(ANALISI_SECTION_IDS.scheda)) || window.matchMedia(COMPACT_QUERY).matches) {
         reveal(ANALISI_SECTION_IDS.scheda);
         return;
@@ -440,7 +431,6 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
       // Keyboard and screen-reader focus follow the visual jump.
       cell.focus({ preventScroll: true });
     }, 50);
-    void SchedaTile.preload().then(land, land);
   }, []);
 
   // Closing the Scheda hands the focus back to what opened it (if it is still on the page),
@@ -1055,7 +1045,6 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
              
             >
               <SchedaTile
-                fallback={<Skeleton className="h-[52px] w-full rounded-2xl desktop:h-[480px]" />}
                 collapse={sections.collapse(ANALISI_SECTION_IDS.scheda)}
                 asideWhenClosed={focus.subCategory?.label ?? focus.category.label}
                 focus={focus}

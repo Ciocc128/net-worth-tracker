@@ -66,8 +66,10 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   by listing the categories closest to their threshold (`nearestToAnomaly`: every category NOT flagged, highest delta first)
   through `useFillRows`, under «Le più vicine alla soglia». The first is there at every width when nothing is flagged (D-AS10);
   the others only at `desktop:`. The row heights the hook counts with are constants in `FuoriScalaTile`: a change to the
-  row's padding or text size changes them too. `BreathingRows` lets the category lists and Spese maggiori breathe up to 8px
-  a row. Both pass a `measureKey` that names the list, or a change of period keeps the room of the one before. Proof:
+  row's padding or text size changes them too. The two category lists draw more
+  than their eight rows in the same way (`CategorieTile`; a name that wraps is counted as drawn, by its key in
+  `data-fill-row`), and the residual row says what is left. Then `BreathingRows` lets them and Spese maggiori breathe up to
+  8px a row. All pass a `measureKey` that names the list, or a change of period keeps the room of the one before. Proof:
   `e2e/analisi.senza-buchi.spec.ts` with `analisiFixture.ts`.
 - **The Scheda's pace is measured on the months LIVED, never a calendar total over the months lived** (2026-09-14, the P0 of the
   Impeccable critique): `computeEntityRunRate` splits `periodTotal` at `now` into `livedTotal` and the calendar ahead, and
@@ -166,11 +168,12 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   holds the Sankey's chunk until the placeholder is measured (`holdChunks`: a fixed delay lost the race to the preload)
   and asserts `layout-shift` 0 and equal heights, each seen red alone; it navigates to `domcontentloaded`, since the
   held chunk is requested before `load`.
-- **The Scheda is a chunk of its own** (TB4, 2026-12-23): it exists only with a focus, so `SchedaTile` is a `lazyComponent`
-  at the top of `AnalisiTab.tsx`, preloaded when the page is idle after its data together with its dossier's plot.
-  `AnalisiTab` may import only TYPES from `SchedaTile.tsx`, and nothing static from `EntityDossier.tsx`: a value import
-  puts it back in the initial JavaScript. `landOnScheda` waits for `SchedaTile.preload()` before it scrolls, opens the
-  row or takes the focus, or a bookmarked URL would land on the placeholder (`e2e/analisi.spec.ts`, chunk held back).
+- **The body of the Scheda is a chunk of its own** (TB4, 2026-12-23): it exists only with a focus, so `SchedaBody` (the
+  dossier, the subcategories, the transactions) is a `lazyComponent` in `SchedaTile.tsx`, preloaded with its plot by
+  `SCHEDA_LAZY_CHUNKS` when the page is idle after its data, **the movements included** (`!loading`, not the taxonomy's
+  alone). The tile AROUND it is in the page: breadcrumb, «Chiudi» and the place the focus lands on are there at once,
+  so a late body never moves the focus and a body that cannot be loaded says so, with «Riprova». Nothing static may
+  import `EntityDossier.tsx` or `SchedaBody.tsx`. Held in `e2e/analisi.spec.ts` (chunk late, chunk lost, read late).
 - **Every other plot of the page is lazy too** (2026-09-30): the three disclosures' (`ConfrontoAnnualeCharts.tsx`,
   `SavingsRateLineChart.tsx`, `AndamentoStoricoCharts.tsx`) and the Scheda's trend (`EntityTrendChart.tsx`) are
   `lazyComponent`s in the component that owns them, each in a box of its height (the Andamento's B and C change

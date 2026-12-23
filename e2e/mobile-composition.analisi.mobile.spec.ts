@@ -17,6 +17,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { failChunks, SCHEDA_SIGNATURE } from './chunkProbe';
 
 test.setTimeout(90_000);
 
@@ -41,6 +42,19 @@ test.describe('Analisi, composed for a phone', () => {
     await expect(trigger(page, 'analisi-scheda')).toBeFocused();
     await expect(trigger(page, 'analisi-scheda')).toContainText('Alimentari');
     await expect(page.locator('#analisi-scheda-panel')).toContainText('Alimentari');
+  });
+
+  test('a Scheda whose body cannot be loaded says so: «Riprova» loads it, «Chiudi» closes it', async ({ page }) => {
+    const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+    await openAnalisi(page, '?focusType=variable&focusCat=e2e-cat-alimentari');
+    await expect(page.locator('#analisi-scheda-trigger')).toBeFocused();
+    const scheda = page.getByRole('region', { name: /^Scheda di / });
+    await expect(scheda.getByRole('alert')).toContainText('Non è stato possibile caricare');
+    chunk.restore();
+    await scheda.getByRole('button', { name: 'Riprova' }).click();
+    await expect(scheda.getByText('Per anno', { exact: true })).toBeVisible();
+    await scheda.getByRole('button', { name: 'Chiudi la scheda' }).click();
+    await expect(scheda).toHaveCount(0);
   });
 
   test('the chevron closes the row, not the focus: a reload opens it again', async ({ page }) => {

@@ -5,7 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { expectNoHoles, MAX_ROW_AIR, measureTiles, type TileReport } from './noHoles';
-import { hotName, LONG_NAME, nearName, removeAnalisiFixture, seedAnalisiFixture } from './analisiFixture';
+import { hotName, LONG_NAME, nearName, removeAnalisiFixture, seedAnalisiFixture, wrappedName } from './analisiFixture';
 
 const GRID = 'analisi-grid';
 // Il grafico di Periodo si stira da solo sulle due righe accanto, da prima di TB4.
@@ -83,6 +83,54 @@ test('dati nuovi su una pagina già vista: le righe respirano al massimo di 8 px
   await expect(rows).toHaveCount(6);
   await expect.poll(async () => (await rows.nth(1).boundingBox())!.height).toBeGreaterThan(40);
   await expect.poll(async () => (await rows.nth(1).boundingBox())!.height).toBeLessThanOrEqual(36.5 + MAX_ROW_AIR + 0.5);
+});
+
+for (const income of [9, 11, 17]) {
+  test(`${income + 1} entrate accanto a 12 spese dal nome lungo: prima le righe vere, poi il respiro (D-TL2)`, async ({ page }) => {
+    await seedAnalisiFixture({ hot: 0, near: 10, income, wrapped: true });
+    for (const width of WIDTHS) {
+      await open(page, width);
+      await expectNoHoles(page, GRID, `${income + 1} entrate a ${width}`, { ...COLUMNS, outOfRows: income < 17 ? 'Entrate per categoria' : undefined });
+      const entrate = tile(page, 'Entrate per categoria');
+      const shown = await entrate.getByRole('button', { name: /, [\d.]+\s€, / }).count();
+      // Più delle otto di base; le altre sono nella riga che chiude, contate.
+      expect(shown).toBeGreaterThan(8);
+      if (shown < income + 1) await expect(entrate).toContainText(income + 1 - shown === 1 ? "Un'altra categoria" : `Altre ${income + 1 - shown} categorie`);
+      else await expect(entrate.getByRole('button', { name: /^Mostra/ })).toHaveCount(0);
+      // Con 10 e 12 finiscono: solo allora il bianco è ammesso (D-TL9).
+      if (income < 17) expect(shown).toBe(income + 1);
+      else expect(shown).toBeLessThan(18);
+      // −0,5% si stampa −1%, con il segno (review di TB4).
+      await expect(tile(page, OUT_OF_SCALE).getByRole('button', { name: new RegExp(`^${wrappedName(0)}, −1% sulla media`) })).toBeVisible();
+    }
+  });
+}
+
+test('sotto desktop le liste restano a otto righe', async ({ page }) => {
+  await seedAnalisiFixture({ hot: 0, near: 10, income: 17, wrapped: true });
+  await open(page, 1440);
+  const direct = await expectNoHoles(page, GRID, 'aperta a 1440', COLUMNS);
+  await open(page, 390);
+  await page.locator('#analisi-entrate-trigger').click();
+  await expect(tile(page, 'Entrate per categoria')).toContainText('Altre 10 categorie');
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expectNoHoles(page, GRID, 'allargata a 1920', COLUMNS);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(await expectNoHoles(page, GRID, 'poi a 1440', COLUMNS)).toEqual(direct);
+});
+
+test('cambiare periodo senza ricaricare: con meno righe nella stessa altezza il respiro si rimisura', async ({ page }) => {
+  test.skip(new Date().getMonth() === 0, 'a gennaio il mese prima è di un altro anno');
+  await seedAnalisiFixture({ hot: 1, near: 8, income: 6, incomeBefore: 1 });
+  await open(page, 1440);
+  const rows = tile(page, 'Entrate per categoria').getByRole('listitem');
+  // L'anno riempie il tile con otto righe; nel mese sono sei, e la lista resta alta uguale: nessuna misura nuova da sola.
+  await expect(rows).toHaveCount(8);
+  await page.getByRole('combobox', { name: 'Mese' }).filter({ visible: true }).click();
+  await page.getByRole('option').nth(new Date().getMonth() + 1).click();
+  await expect(rows).toHaveCount(6);
+  await page.waitForTimeout(800);
+  for (let n = 0; n < 6; n++) expect((await rows.nth(n).boundingBox())!.height).toBeLessThanOrEqual(36.5 + MAX_ROW_AIR + 0.5);
 });
 
 test('un riferimento apre la sua scheda; aprirla e allungare Spese per categoria non sposta le righe', async ({ page }) => {
