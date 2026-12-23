@@ -10,6 +10,9 @@
  * Only the rows that change are shown (FEAT FIRE 2026-10-05, `buildDeltaView`): the others are one
  * closing line, and when nothing moves the tile is one sentence. The order never reshuffles, the
  * rows only disappear. For a job loss of today the decomposed hit sits under the rows (`effect`).
+ *
+ * At `desktop:` the blocks run in balanced columns (TB3, doc/tile-senza-buchi/README.md § 5): two under the chart, three
+ * on the whole row. A block is never cut, except the FIRE list, between two rows.
  */
 
 import type { ReactNode } from 'react';
@@ -37,12 +40,12 @@ interface DeltaTileProps {
 
 function RowList({ rows, ariaLabel }: { rows: DeltaRow[]; ariaLabel: string }) {
   return (
-    <ul className="mt-1 flex flex-col divide-y divide-border" aria-label={ariaLabel}>
+    <ul className="mt-1 flex flex-col divide-y divide-border desktop:block" aria-label={ariaLabel}>
       {/* The label keeps its line; when the values need the room («Raggiunto → Raggiunto» in a
           3-column tile) they drop to a second line, right-aligned, instead of splitting the label
           in three (the Per classe row's rule). */}
       {rows.map((row) => (
-        <li key={row.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
+        <li key={row.key} className="flex break-inside-avoid flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2">
           <span className="min-w-0 text-[13px] text-muted-foreground">{row.label}</span>
           <span className="ml-auto flex shrink-0 flex-col items-end">
             <span className="font-mono text-[13px] tabular-nums">
@@ -78,25 +81,29 @@ export function DeltaTile({ reading, view, coastRetirementAge, footer, effect, c
   }
   return (
     <Tile eyebrow="Delta" aside="prima → dopo" asideWhenClosed={asideWhenClosed} reading={reading} ariaLabel="Delta dell'evento" className={className} collapse={collapse}>
-      {view.fire.length > 0 && (
-        <>
-          <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mt-3.5')}>FIRE</p>
-          <RowList rows={view.fire} ariaLabel="Prima e dopo per il FIRE" />
-        </>
-      )}
+      <div className="mt-3.5 desktop:columns-[340px] desktop:gap-8">
+        {view.fire.length > 0 && (
+          <div>
+            <p className={cn(TILE_SUB_EYEBROW_CLASS, 'break-after-avoid')}>FIRE</p>
+            <RowList rows={view.fire} ariaLabel="Prima e dopo per il FIRE" />
+          </div>
+        )}
 
-      {view.coast && (
-        <>
-          <p className={cn(TILE_SUB_EYEBROW_CLASS, view.fire.length > 0 ? 'mt-4' : 'mt-3.5')}>Coast FIRE{coastRetirementAge !== null && ` · a ${coastRetirementAge} anni`}</p>
-          <RowList rows={view.coast} ariaLabel="Prima e dopo per il Coast FIRE" />
-        </>
-      )}
+        {view.coast && (
+          <div className={cn('break-inside-avoid', view.fire.length > 0 && 'mt-4')}>
+            <p className={TILE_SUB_EYEBROW_CLASS}>Coast FIRE{coastRetirementAge !== null && ` · a ${coastRetirementAge} anni`}</p>
+            <RowList rows={view.coast} ariaLabel="Prima e dopo per il Coast FIRE" />
+          </div>
+        )}
 
-      {view.unchangedLine && <p className="mt-3 text-[12px] leading-[1.45] text-muted-foreground">{view.unchangedLine}</p>}
+        {view.unchangedLine && <p className="mt-3 break-inside-avoid text-[12px] leading-[1.45] text-muted-foreground">{view.unchangedLine}</p>}
 
-      {effect}
+        {effect && <div className="break-inside-avoid">{effect}</div>}
+      </div>
 
-      <NarrativeText segments={footer} className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground" />
+      <div className="mt-auto desktop:pt-3.5">
+        <NarrativeText segments={footer} className="border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground" />
+      </div>
     </Tile>
   );
 }

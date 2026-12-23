@@ -77,7 +77,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Strategia | Una sola: Target, Modello \| Regola, Effetto, Criteri | Modello: strumenti fuori dal modello e, se è lungo, altri pesi; poi le righe di Modello ed Effetto |
 | Bilanciamento | Una sola: Bilanciamento 5 \| Per classe 7, poi Ordini a 12, Esposizione, Previdenza | Bilanciamento: legenda in righe, barre, anello; Per classe: respiro |
 | Accumulo | A: Questo mese 7 \| Classi del piano 5, Conclusi 12. B: Conclusi sale sotto Classi del piano | Classi del piano: grafico, da 200 a 520 px; il più corto dei due: «Le prossime rate» |
-| FIRE › E se | Evento 5 \| Prima e dopo 7, con Delta sotto il grafico. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8) | grafico, da 180 a 560 px |
+| FIRE › E se | A: Evento 5 \| Prima e dopo 7, Delta 12. B: Delta sale sotto Prima e dopo. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8, D-TL14) | grafico, da 180 a 560 px |
 | Analisi | Come oggi | Fuori scala: altre categorie vicine alla soglia, etichettate come riferimento |
 | Panoramica | Le due colonne di D-RU5 | Asset principali (il dato ne porta già 15), poi le liste di categorie (TB7) |
 
@@ -96,6 +96,15 @@ a «Le prossime rate» (mese, acquisti, importo): in Questo mese quando il mese 
 entrambe le disposizioni, quando il grafico al massimo non basta. Lì la prima riga può non starci intera: entra lo stesso
 e il grafico le cede il posto (`rowsBesideChart`).
 
+**FIRE › E se**, com'è uscita da TB3. Lo schizzo aveva solo Delta sotto il grafico, e regge con un modulo lungo. Con un
+modulo corto (un acquisto, o una o due entrate) il grafico al minimo e Delta superano Evento di circa 250 px: lì Delta sta a
+tutta larghezza sotto i due, su tre colonne, e il grafico pareggia Evento. La seconda disposizione scatta quando, con il
+grafico a 560 px, restano più di 24 px (8 per ciascuno dei tre spazi di Prima e dopo, che non ha righe). Con i dati di
+prova succede da circa 6 righe di entrate. La scelta è per evento (D-TL13). Le righe dell'elenco si contano con quella
+della categoria; quelle visibili si decidono quando l'elenco si chiude, mai a una spunta. Due stati lasciano più bianco
+in Prima e dopo, con i bordi comunque allineati: l'elenco aperto con «Mostra tutte» (circa 390 px con 26 righe) e un
+elenco lungo senza nessuna voce scelta (circa 180 px), perché Delta si riduce a una frase.
+
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
 tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. A lista chiusa un gruppo di
@@ -108,7 +117,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
 2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
    strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
-   e 12 voci. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
+   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
    limite accettato (D-TL9), e i fondi delle colonne coincidono comunque.
 3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
@@ -180,6 +189,8 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL10 | **Presa** (22/12) | A 1024 Strategia passa da 3,28 a 3,43 schermate: accettato. Il tetto di `mobile:budget` resta 2,78, quindi la voce resta rossa come su `main`, finché la pagina non si alleggerisce. | Modello e Criteri affiancati a 1024: può tornare il bianco accanto a Criteri. Alzare il tetto: toglierebbe il promemoria. |
 | D-TL11 | **Presa** (22/12, TB2) | In Accumulo il tile più corto elenca «Le prossime rate», solo a desktop e solo dove c'è posto. | Solo respiro: con 2 acquisti resterebbero circa 130 px bianchi in Questo mese; con 14 e nessun piano concluso, 228 in Classi del piano. |
 | D-TL12 | **Presa** (22/12, TB2) | La seconda disposizione di Accumulo scatta quando, con il grafico a 520 px, restano più di 48 px. | Un numero fisso di acquisti: l'altezza dipende anche da avvisi, vendite e larghezza. |
+| D-TL13 | **Proposta** (23/12, TB3) | In FIRE › E se la disposizione si sceglie per evento: alla prima apertura di ognuno dei quattro, poi resta. Cambiare evento può spostare Delta; scrivere nel modulo no. | Una scelta sola all'apertura (D-TL3 alla lettera): passando da una perdita di lavoro con molte entrate a un acquisto resterebbero circa 250 px bianchi in Evento. |
+| D-TL14 | **Proposta** (23/12, TB3) | Se le voci scelte da sole superano le 12 righe, l'elenco resta a 12 e dice quante sono fuori: «altre 14 voci, tutte scelte». | Mostrarle tutte (D-TL8 alla lettera): senza categorie di lavoro in Impostazioni la pagina le sceglie tutte, quindi l'elenco non si fermerebbe mai. |
 
 ## 9. Punti aperti
 
