@@ -60,6 +60,8 @@ export interface NumberFieldProps {
   readonly describeChoice?: (choice: ReadingChoice) => string;
 }
 
+const choiceLabel = (choice: ReadingChoice) => choice.label;
+
 const sameFigure = (typed: string, copied: string) => typed.trim() === copied.replace(/\r?\n$/, '').trim();
 
 export function NumberField({
@@ -81,7 +83,7 @@ export function NumberField({
   children,
   externalMessage,
   refused = false,
-  describeChoice = (choice) => choice.label,
+  describeChoice = choiceLabel,
 }: NumberFieldProps) {
   const ownId = React.useId();
   const messageId = externalMessage?.id ?? `${id ?? ownId}-error`;
