@@ -127,7 +127,7 @@ test('Buste paga: chiudere e riaprire il 2026', async ({ page, request }) => {
   await reopen.click();
   await expect(page.getByTestId('close-proposal')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('closed-chip')).toHaveCount(0);
-  await expect(verdict).toContainText(/A dicembre il conguaglio ti ha trattenuto/);
+  await expect(verdict).toContainText(/A dicembre il conguaglio ti ha rimborsato/);
 
   await deleteMyPayslips(request);
   await request.delete(`${DOCS}/payslipSettings/${UID}`, { headers: AUTH });

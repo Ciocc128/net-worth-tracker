@@ -252,6 +252,15 @@ describe('R10: the verdict and the strip of a closed year', () => {
     expect(nb(v.headline)).toBe('Il 2026 è chiuso: il conguaglio ti ha trattenuto 100,00 €.');
     expect(nb(v.sentence[0].text)).toBe('Cifre fissate il 18/01/2027 con i parametri IRPEF 2026.');
   });
+  it('D-BP80: the conguaglio is the consuntivo’s (row C less the further deduction’s), and the row C without one', () => {
+    const closed = close(variantD(), baseSettings());
+    const model = readClosedModel(closed)!;
+    // A further deduction settled for 20,00 in December: the conguaglio is −100,00 − 20,00 = −120,00.
+    const settled = { ...model, actual: { ...model.actual!, settlement: -120 } };
+    expect(nb(buildClosedVerdict(closed, settled).headline)).toBe('Il 2026 è chiuso: il conguaglio ti ha rimborsato 120,00 €.');
+    expect(selectClosedStrip(closed, settled)[0].value).toBe(120);
+    expect(selectClosedStrip(closed, { ...model, actual: null })[0].value).toBe(100);
+  });
   it('the strip: Conguaglio from the person’s side · IRPEF netta · Reddito · Rate 2027', () => {
     const closed = close(variantD(), baseSettings());
     const strip = selectClosedStrip(closed, readClosedModel(closed)!);

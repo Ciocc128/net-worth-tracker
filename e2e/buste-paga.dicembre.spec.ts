@@ -5,7 +5,7 @@
  * What it pins down (the figures are worked by hand in `__tests__/payslipDecemberEngine.test.ts`):
  *   - Cedolini: December is a full row of the Esploso, with no «Totale anno (con dicembre stimato)», and the thin row under it says
  *     the conguaglio +430,00 € in favour (row C and the further deduction's) against the November estimate +1.398,79 €;
- *   - Anno fiscale: the verdict in the past tense («ti ha trattenuto 348,22 €»), the tile «Conguaglio di dicembre» with the
+ *   - Anno fiscale: the verdict in the past tense («ti ha rimborsato 430,00 €», the saldo −348,22 in the sentence), the tile «Conguaglio di dicembre» with the
  *     «consuntivo» chip, the saldo −348,22 € from the person's side, the row «Stimato a novembre · scarto» and December's net,
  *     estimated 5.473,35 € against 3.593,51 € real, with 9R62 and 1137 named in its «Perché»;
  *   - the July payslip's plan block as printed: the recalculation 100,00 € and the saldo −1.653,77 €.
@@ -92,9 +92,13 @@ test('Buste paga: il cedolino di dicembre a consuntivo', async ({ page, request 
   await page.getByRole('tab', { name: 'Anno fiscale' }).first().click();
   await expect(page).toHaveURL(/tab=anno/);
   const verdict = page.locator('[aria-label="Verdetto sull’anno fiscale"]');
-  await expect(verdict).toContainText(/A dicembre il conguaglio ti ha trattenuto 348,22\s?€\./, { timeout: 30_000 });
-  await expect(verdict).toContainText(/Consuntivo dal cedolino di dicembre 2026\. La stima di novembre diceva 1\.?398,79\s?€ a tuo favore\./);
-  await expect(page.getByTestId('consuntivo-chip')).toBeVisible();
+  await expect(verdict).toContainText(/A dicembre il conguaglio ti ha rimborsato 430,00\s?€\./, { timeout: 30_000 });
+  await expect(verdict).toContainText(/Consuntivo dal cedolino di dicembre 2026\. Saldo di dicembre: 348,22\s?€ trattenuti/);
+  await expect(verdict).toContainText(/La stima di novembre per il saldo diceva 1\.?398,79\s?€ a tuo favore\./);
+  await expect(page.getByTestId('consuntivo-chip').first()).toBeVisible();
+  // D-BP81: at 1440 the strip is hidden, so the year's real income is on the Reddito tile.
+  await expect(page.getByTestId('income-tile')).toContainText('Reddito dell’anno · reale');
+  await expect(page.getByTestId('income-estimated')).toContainText('A novembre ne stimavamo');
   await expect(page.getByTestId('settlement-saldo')).toContainText(/−348,22\s?€/);
   await expect(page.getByTestId('settlement-gap')).toContainText('Stimato a novembre');
   const net = page.getByTestId('settlement-net');
@@ -107,7 +111,7 @@ test('Buste paga: il cedolino di dicembre a consuntivo', async ({ page, request 
   if (SHOTS) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await expect(verdict).toContainText(/A dicembre il conguaglio ti ha trattenuto/, { timeout: 30_000 });
+    await expect(verdict).toContainText(/A dicembre il conguaglio ti ha rimborsato/, { timeout: 30_000 });
     await page.screenshot({ path: `${SHOTS}/anno-fiscale-390.png`, fullPage: true });
     await page.getByRole('tab', { name: 'Cedolini' }).first().click();
     await expect(page.getByTestId('esploso-december-settlement-compact').or(page.getByTestId('esploso-december-settlement')).first()).toBeAttached({ timeout: 30_000 });

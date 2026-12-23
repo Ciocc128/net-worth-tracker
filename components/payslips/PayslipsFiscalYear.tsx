@@ -41,8 +41,10 @@ import { useReopenYear } from '@/lib/hooks/usePayslips';
 import { describeTileSources, type SourceTile, type TileSources } from '@/lib/payslips/summary/fiscalSources';
 import {
   buildFiscalVerdict,
+  describeEstimatedIncome,
   describeIncomeBridge,
   describeIncomeScarto,
+  shownIncome,
   describeJump,
   describeLaterPeriods,
   FISCAL_TILE_TARGETS,
@@ -274,7 +276,7 @@ function OpenFiscalYear({ view, year, payslips, settings, uid, isDemo }: Props) 
             </Tile>
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
-            <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Stima />} asideWhenClosed={answerIncome(model.impliedNow, model.projection.R)} collapse={sections.collapse('bustepaga-reddito')}>
+            <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={model.actual ? <Consuntivo /> : <Stima />} asideWhenClosed={answerIncome(model.impliedNow, shownIncome(model).value, shownIncome(model).real)} collapse={sections.collapse('bustepaga-reddito')}>
               <RedditoBody model={model} />
             </Tile>
           </div>
@@ -531,12 +533,14 @@ function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok'
   const { projection, impliedNow } = model;
   const scarto = describeIncomeScarto(model);
   const bridge = describeIncomeBridge(model);
-  const hi = Math.max(projection.R, impliedNow ?? 0, 1);
-  const common = Math.min(projection.R, impliedNow ?? projection.R);
+  const income = shownIncome(model);
+  const estimated = describeEstimatedIncome(model);
+  const hi = Math.max(income.value, impliedNow ?? 0, 1);
+  const common = Math.min(income.value, impliedNow ?? income.value);
   return (
     <div className="text-[13.5px]" data-testid="income-tile">
       <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-2">
-        <Fig label="Proiettato" value={wholeEuro(Math.round(projection.R))} />
+        <Fig label={income.real ? 'Reddito dell’anno · reale' : 'Proiettato'} value={wholeEuro(Math.round(income.value))} />
         {impliedNow !== null && (
           <div>
             <p className="text-[12.5px] text-muted-foreground">Visto dal sistema paghe</p>
@@ -548,7 +552,7 @@ function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok'
         <div className="mt-3" data-testid="income-gap-bar">
           <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <span className="block h-full bg-foreground/70" style={{ width: `${(common / hi) * 100}%` }} />
-            <span className="block h-full bg-muted-foreground/40" style={{ width: `${(Math.abs(projection.R - impliedNow) / hi) * 100}%` }} />
+            <span className="block h-full bg-muted-foreground/40" style={{ width: `${(Math.abs(income.value - impliedNow) / hi) * 100}%` }} />
           </div>
           <p className="mt-1 text-[12.5px] font-medium tabular-nums">{scarto}</p>
         </div>
@@ -558,9 +562,15 @@ function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok'
           {bridge}
         </p>
       )}
+      {estimated && (
+        <p className="mt-1 text-[12.5px] text-muted-foreground" data-testid="income-estimated">
+          {estimated}
+        </p>
+      )}
       {model.implied.length > 0 && <ImpliedChart model={model} />}
-      <SourcesNote model={model} tile="income" subject="Il reddito proiettato">
+      <SourcesNote model={model} tile="income" subject={income.real ? 'Il reddito dell’anno' : 'Il reddito proiettato'}>
         <span>
+          {income.real && 'Il reddito reale è la riga A di dicembre più la riga C. La stima: '}
           Imponibile fino a {periodLabel(projection.lastPeriod)} {eur(projection.progressive)} + {projection.remaining} {projection.remaining === 1 ? 'mese' : 'mesi'} a {eur(projection.ordinary)} (media di {projection.window.map(monthShort).join(', ')}) + tredicesima netta {eur(projection.thirteenthNet)}.
         </span>
       </SourcesNote>
@@ -1197,7 +1207,7 @@ function ClosedFiscalYear({ model, closed, view, year, payslips, uid, isDemo }: 
           </Tile>
         </div>
         <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
-          <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Fixed on={fixedOn} />} asideWhenClosed={answerIncome(model.impliedNow, model.projection.R)} collapse={sections.collapse(CLOSED_SECTIONS.income)}>
+          <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Fixed on={fixedOn} />} asideWhenClosed={answerIncome(model.impliedNow, shownIncome(model).value, shownIncome(model).real)} collapse={sections.collapse(CLOSED_SECTIONS.income)}>
             <RedditoBody model={model} />
           </Tile>
         </div>
