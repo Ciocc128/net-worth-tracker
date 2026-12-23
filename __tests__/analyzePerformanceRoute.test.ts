@@ -41,6 +41,8 @@ function buildRequest(
       timePeriod: overrides.timePeriod ?? '1Y',
       metrics: {
         startDate: '2025-01-01T12:00:00.000Z',
+        startMonth: { year: 2025, month: 1 },
+        endMonth: { year: 2025, month: 12 },
         endDate: '2025-12-31T12:00:00.000Z',
         startNetWorth: 100000,
         endNetWorth: 110000,
@@ -279,6 +281,19 @@ describe('POST /api/ai/analyze-performance input (S2 RU10, A3)', () => {
 
     expect(create).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(create.mock.calls[0][0])).not.toContain('Fenicottero');
+  });
+
+  it('REN11 C1 sends the Italian March label and boundary dates to the model', async () => {
+    const create = vi.spyOn(Anthropic.Beta.Messages.prototype, 'create').mockResolvedValue((async function* () {
+      yield { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } };
+    })() as never);
+    const response = await POST(buildRequest({ timePeriod: 'CUSTOM', metrics: {
+      startDate: '2025-02-28T23:00:00.000Z', endDate: '2025-03-31T21:59:59.999Z',
+      startMonth: { year: 2025, month: 3 }, endMonth: { year: 2025, month: 3 }, numberOfMonths: 1,
+    } }));
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(JSON.stringify(create.mock.calls[0][0])).toContain('mar 25 - mar 25 (01/03/2025 - 31/03/2025)');
   });
 
   it.each([

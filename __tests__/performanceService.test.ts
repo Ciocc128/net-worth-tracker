@@ -41,7 +41,7 @@ function makeSnapshot(year: number, month: number, totalNetWorth: number): Month
 // Helper to create cash flow data
 function makeCashFlow(year: number, month: number, netCashFlow: number): CashFlowData {
   return {
-    date: new Date(year, month - 1, 1),
+    month: `${year}-${String(month).padStart(2, '0')}`, date: new Date(year, month - 1, 1),
     income: netCashFlow > 0 ? netCashFlow : 0,
     expenses: netCashFlow < 0 ? Math.abs(netCashFlow) : 0,
     dividendIncome: 0,
@@ -421,8 +421,7 @@ describe('getSnapshotsForPeriod', () => {
     const result = getSnapshotsForPeriod(
       allSnapshots,
       'CUSTOM',
-      new Date(2024, 0, 1),
-      new Date(2024, 11, 31)
+      { year: 2024, month: 1 }, { year: 2024, month: 12 }
     )
     // Should include 2024-01 and 2024-06
     expect(result.length).toBe(2)
@@ -442,8 +441,7 @@ describe('getSnapshotsForPeriod', () => {
     const result = getSnapshotsForPeriod(
       monthly,
       'CUSTOM',
-      new Date(2026, 0, 1),
-      new Date(2026, 2, 31)
+      { year: 2026, month: 1 }, { year: 2026, month: 3 }
     )
     // Dec 2025 (baseline) + Jan, Feb, Mar 2026
     expect(result.map(s => `${s.year}-${s.month}`)).toEqual([
@@ -639,7 +637,7 @@ describe('calculateTimeWeightedReturn', () => {
 
 describe('calculateIRR', () => {
   // Il periodo misurato parte a gennaio 2025: un flusso di gennaio sta a t=0, uno di luglio a t=6.
-  const PERIOD_START = new Date(2025, 0, 1)
+  const PERIOD_START = { year: 2025, month: 1 }
 
   it('should return null when numberOfMonths < 1', () => {
     expect(calculateIRR(100000, 110000, [], 0, PERIOD_START)).toBeNull()
@@ -1115,8 +1113,8 @@ describe('buildCacheKey', () => {
     // l'utente continua a leggere numeri pre-fix per 6 ore. Il test è qui perché il bump è manuale
     // e va ricordato — se questa asserzione fallisce dopo un cambio di matematica, è corretto
     // aggiornarla; se fallisce senza, qualcuno ha rotto il prefisso.
-    expect(buildCacheKey(baseline).startsWith('v10-')).toBe(true)
-    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v10-')).toBe(true)
+    expect(buildCacheKey(baseline).startsWith('v11-')).toBe(true)
+    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v11-')).toBe(true)
   })
 
   it('ignores the order snapshots arrive in', () => {
@@ -1279,7 +1277,7 @@ describe('calculatePerformanceForPeriod with pension boundary flows', () => {
   ]
 
   it('neutralises the entry and the contribution: a portfolio that only received capital rends 0', async () => {
-    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, new Date(2026, 6, 1), new Date(2026, 7, 31, 23, 59, 59), expenses, undefined, flows)
+    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, { year: 2026, month: 7 }, { year: 2026, month: 8 }, expenses, undefined, flows)
 
     expect(m.hasInsufficientData).toBe(false)
     expect(m.timeWeightedReturn).toBeCloseTo(0, 6)
@@ -1288,7 +1286,7 @@ describe('calculatePerformanceForPeriod with pension boundary flows', () => {
   })
 
   it('keeps netCashFlow as the cashflow savings and reports the pension channel apart', async () => {
-    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, new Date(2026, 6, 1), new Date(2026, 7, 31, 23, 59, 59), expenses, undefined, flows)
+    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, { year: 2026, month: 7 }, { year: 2026, month: 8 }, expenses, undefined, flows)
 
     expect(m.netCashFlow).toBe(500)
     expect(m.totalIncome).toBe(500)
@@ -1301,7 +1299,7 @@ describe('calculatePerformanceForPeriod with pension boundary flows', () => {
   })
 
   it('without the flows the same history reads the fund as a +31% return (the naive inclusion)', async () => {
-    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, new Date(2026, 6, 1), new Date(2026, 7, 31, 23, 59, 59), expenses)
+    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, { year: 2026, month: 7 }, { year: 2026, month: 8 }, expenses)
 
     expect(m.pensionFlow).toBe(0)
     expect(m.pensionEntryFlow).toBe(0)
@@ -1309,7 +1307,7 @@ describe('calculatePerformanceForPeriod with pension boundary flows', () => {
   })
 
   it('leaves an entry outside the window out of pensionEntryFlow', async () => {
-    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, new Date(2026, 7, 1), new Date(2026, 7, 31, 23, 59, 59), expenses, undefined, flows)
+    const m = await calculatePerformanceForPeriod('u', snapshots, 'CUSTOM', 2.5, { year: 2026, month: 8 }, { year: 2026, month: 8 }, expenses, undefined, flows)
 
     expect(m.pensionFlow).toBe(10)
     expect(m.pensionEntryFlow).toBe(0)
@@ -1321,7 +1319,7 @@ describe('calculatePerformanceForPeriod with measured boundary flows', () => {
   // (il cashflow salta il trasferimento e vede solo 500 di risparmio); ad agosto non si muove nulla.
   const snapshots = [makeSnapshot(2026, 6, 100000), makeSnapshot(2026, 7, 101000), makeSnapshot(2026, 8, 101000)]
   const expenses = [makeExpense(2026, 7, 10, 'income', 500)]
-  const window = [new Date(2026, 6, 1), new Date(2026, 7, 31, 23, 59, 59)] as const
+  const window = [{ year: 2026, month: 7 }, { year: 2026, month: 8 }] as const
   const measured: PortfolioBoundaryFlow[] = [{ month: '2026-07', amount: 1000, source: 'ledger' }]
 
   it('neutralises the measured flow instead of the savings: capital that entered the base is not return', async () => {

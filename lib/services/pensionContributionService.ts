@@ -87,7 +87,7 @@ function docToPensionContribution(id: string, data: Record<string, unknown>): Pe
     notes: data.notes as string | undefined,
     linkedExpenseId: data.linkedExpenseId as string | undefined,
     sourceCashAssetId: data.sourceCashAssetId as string | undefined,
-    createdAt: toDate(data.createdAt as never),
+    createdAt: data.createdAt ? toDate(data.createdAt as never) : undefined,
   };
 }
 
@@ -111,7 +111,7 @@ export async function getPensionContributions(
   return snapshot.docs
     .map((snap) => docToPensionContribution(snap.id, snap.data() as Record<string, unknown>))
     .sort(
-      (a, b) => b.date.getTime() - a.date.getTime() || b.createdAt.getTime() - a.createdAt.getTime()
+      (a, b) => b.date.getTime() - a.date.getTime() || (b.createdAt ?? b.date).getTime() - (a.createdAt ?? a.date).getTime()
     );
 }
 

@@ -178,8 +178,8 @@ export interface PerformancePeriodInput {
   period: TimePeriod;
   nominalPeriodStart: PeriodMonth | null;
   /** First month actually measured (the 1st of the month after the starting valuation). */
-  startDate: Date;
-  endDate: Date;
+  startMonth: PeriodMonth | null;
+  endMonth: PeriodMonth | null;
   numberOfMonths: number;
 }
 
@@ -208,7 +208,7 @@ export function describePerformancePeriod(input: PerformancePeriodInput): Perfor
   const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
   switch (input.period) {
     case 'YTD': {
-      const firstMonth = input.startDate.getMonth() + 1;
+      const firstMonth = input.startMonth?.month ?? input.nominalPeriodStart?.month ?? 1;
       const subject = firstMonth === 1 ? 'Da inizio anno' : `Da ${monthInSentence(firstMonth)}`;
       return { subject, inPeriod: lower(subject) };
     }
@@ -237,16 +237,16 @@ const PERIOD_LABELS: Record<TimePeriod, string> = {
 };
 
 /** «ago 2025 – lug 2026», or «gen – lug 2026» inside one year. */
-export function describeWindow(startDate: Date, endDate: Date): string {
-  const from = MONTH_NAMES_SHORT[startDate.getMonth()].toLowerCase();
-  const to = MONTH_NAMES_SHORT[endDate.getMonth()].toLowerCase();
-  if (startDate.getFullYear() === endDate.getFullYear()) return `${from} – ${to} ${endDate.getFullYear()}`;
-  return `${from} ${startDate.getFullYear()} – ${to} ${endDate.getFullYear()}`;
+export function describeWindow(startMonth: PeriodMonth, endMonth: PeriodMonth): string {
+  const from = MONTH_NAMES_SHORT[startMonth.month - 1].toLowerCase();
+  const to = MONTH_NAMES_SHORT[endMonth.month - 1].toLowerCase();
+  if (startMonth.year === endMonth.year) return `${from} – ${to} ${endMonth.year}`;
+  return `${from} ${startMonth.year} – ${to} ${endMonth.year}`;
 }
 
 /** «1 anno · ago 2025 – lug 2026» — the Rendimento tile's aside: the axis, then the window. */
 export function describePeriodAside(input: PerformancePeriodInput): string {
-  return `${PERIOD_LABELS[input.period]} · ${describeWindow(input.startDate, input.endDate)}`;
+  return input.startMonth && input.endMonth ? `${PERIOD_LABELS[input.period]} · ${describeWindow(input.startMonth, input.endMonth)}` : PERIOD_LABELS[input.period];
 }
 
 // ─── Verdict ──────────────────────────────────────────────────────────────────

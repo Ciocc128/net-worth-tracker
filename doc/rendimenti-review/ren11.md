@@ -208,3 +208,126 @@ arithmetic in comments. Run the four zones in separate processes in CI
 (the existing job sets Europe/Rome). Use emulators for Admin windows,
 account isolation, linked receipts and cache round trips. Capture report
 data and prompts locally. No live AI, email or production access is needed.
+
+## 6. Implementation evidence (Codex)
+
+The implementation started from `b97f6768` (PR #356 merged, all checks green).
+Before editing production code, a regression suite reproduced the lost March income,
+R15's lost January income, the August ledger month, the shifted month label,
+CUSTOM baseline selection, IRR anchor and the unchanged cache key in UTC and
+America/New_York. The Tokyo process also reproduced the shifted bounds and
+CUSTOM selection. The pension test's argument order was corrected so the
+Rome run's initial pension assertion is excluded from that evidence.
+The branch was fast-forwarded to `5d814c2c` after subsequent merges into `origin/main`; their changed files did not overlap the REN11 implementation.
+
+The later emulator regressions were also run against the untouched updated base
+under `TZ=UTC`. C3 returned March expenses 0 instead of 50. R9 lost the
+unlinked interest adjustment (absent instead of −100). C6 fabricated a
+creation date at read time instead of preserving absence. All three are
+independent red reproductions of the old runtime behavior.
+
+Regression destinations:
+
+- `__tests__/ren11.test.ts`: arithmetic, explicit measured months, Italian
+  boundary/rollover instants, trade source, pension entry and accounting month,
+  heatmap, midpoint IRR, cache-key rollover and rolling gaps.
+- `__tests__/ren11Emulator.test.ts`: real Admin expense/dividend windows and
+  sub-ms precision, inclusive client distinction, both comparisons, assistant
+  context, report lengths, isolated dividend links and legacy pension readers.
+- `__tests__/ren11CacheEmulator.test.ts` and `scripts/checkRen11Emulator.sh`:
+  old/cold/warm/forced cache paths and a Rome write read by separate UTC and
+  New York processes using Firestore and the persisted-query codec.
+- `__tests__/performanceQueries.test.ts` and `__tests__/analyzePerformanceRoute.test.ts`:
+  shared clock and placeholders, measured month labels and actual AI prompt
+  dates. The provider is mocked.
+- `e2e/performance.degraded.spec.ts`: mounted rollover, Tokyo picker selection
+  and restoration of the real IndexedDB payload in UTC and New York.
+
+The additional integration tests exercise the periodic report B5 scope,
+including the comparisons and its commentary context. No mail is sent and no
+AI provider is called in these regression tests. Weekly budget remains D-REN40.
+
+### Verification on the implementation worktree
+
+- Dependencies: Node 24, Java 21, clean `npm ci`; dependency tree valid.
+  The #356 checks (CI, rules and Vercel) passed.
+- `tsc --noEmit` and ESLint over the workflow's source directories: passed.
+- Full Vitest under `TZ=Europe/Rome`: 9,351 passed, 8 skipped (461 files
+  passed, 3 skipped). The focused suite passed all 39 tests in each of the
+  four separate timezone processes.
+- Firestore rules: 57 passed. REN11 emulator integration: three tests in
+  Rome, three in UTC, then one Rome writer and one reader each in UTC and
+  New York, all passed. Browser persistence is covered separately in Playwright.
+- Production build with demo configuration and `perf:build`: passed.
+- Full emulator Playwright pass before the final clock/placeholder refinements:
+  479 passed, 1 skipped, 6 failed. All Rendimenti and Previdenza tests passed.
+  The final focused run (including all six previously failing cases) recorded
+  26 passed and 1 failed. All tested Rendimenti and Previdenza cases passed,
+  including the three new browser regressions.
+- The remaining failure was the advanced settings legacy format notice after
+  a successful v2 write. A repeated run on the unchanged base `5d814c2c`
+  reproduced the exact assertion failure once in four attempts. The other
+  five failures passed individually both on the base and in the final run.
+  Two of the full-run mobile failures followed the desktop dividend test's
+  focus assertion failure, which left a synthetic paid dividend in the seed
+  account (28.44 EUR), changing the row count and cashflow total. The FIRE
+  geometry and settings dividend-sync timeout also passed on both replays;
+  their intermittent full-run failures were not reproduced on the base.
+- Bundle budget on the updated base already exceeded the ceilings for
+  Panoramica (660.8 / 644 KB gz), Allocazione (716.5 / 688) and Cashflow
+  (840.8 / 804). The implementation measures 660.7, 716.6 and 841.3 KB
+  respectively. The three ceilings already belong to the outstanding slimming
+  work (see `doc/cronologia.md`, 2026-12-20). Five newly crossed ceilings
+  were adjusted with `raisedBy` and recorded in the speed guide; after the
+  adjustment, only those three pre-existing budget violations remain.
+- Mobile census on the same implementation snapshot (production-format emulator
+  build): all 66 measurements, 390/768/1024, completed. Rendimenti and Previdenza
+  passed at every viewport. Mobile budget remains red in Cashflow › Tracciamento,
+  Allocazione and Allocazione › Strategia, the three surfaces recorded on
+  2026-12-20. The mobile ceilings were left at their existing values.
+
+During the subsequent pause #355 (TB4, Analisi) and #360 (Buste paga) landed.
+The branch was fast-forwarded to `6b360c17` and the three overlapping local
+changes (one formatter test and two documentation files) were reapplied,
+retaining the additions from main. The REN11 production changes are unchanged.
+The new baseline was also built and measured independently. On `6b360c17`
+Panoramica, Allocazione and Cashflow already measure 661.0, 717.0 and 840.9 KB
+gz. REN11 measures 661.0, 717.1 and 840.5 KB gz respectively. The final budget
+ratchet replaces the earlier snapshot's five increases: Analisi stays within
+706 KB after TB4; Settings instead crosses its ceiling by 0.2 KB. Traguardi,
+Hall of Fame, Storico and Rendimenti still need their 1 KB ceiling increases.
+The final gzip check is red only on the same three pre-existing routes.
+
+On the new baseline, TypeScript, ESLint, full Vitest (9,356 passed, 8 skipped),
+the 39 focused tests in each of the four timezone processes, and `perf:build`
+were repeated successfully. The emulator and browser results above refer to
+`5d814c2c` plus the same REN11 runtime changes. The owner's guided Mac tour
+is still outstanding. The final base `6595d0e3` incorporates #363, a
+documentation-only change with no overlap with REN11. On 2026-12-23 Giorgio authorized the implementation commit, push
+and draft PR for Opus review (D-REN42), keeping the pre-existing gzip and mobile
+budget violations in the separate slimming work. No existing red ceiling is
+increased by this implementation.
+
+### Independent implementation review (Opus, round 1)
+
+[PR #364 review](https://github.com/Ciocc128/net-worth-tracker/pull/364#issuecomment-8005927595)
+reviewed `7f52779e` on base `6595d0e3`: no blocking findings. TypeScript and
+24 focused tests each in UTC and Asia/Tokyo were independently rerun. The PR's
+`check`, `rules` and Vercel checks subsequently passed on that SHA.
+
+1. Rolling CAGR and Sharpe annualize over the actual calendar-month span of
+   the selected snapshots, which can exceed 12 months if a snapshot is
+   missing. The reviewer reproduced R06 with December 1000, January 1100,
+   then flat, June missing, and next January 1210, at zero risk-free rate:
+   CAGR 21.00% → 19.24%, Sharpe 1.56 → 1.43. With complete histories the
+   values are unchanged. Keep this calendar correction; selecting the actual
+   last 12 calendar months (10% in R06) remains REN4.
+2. If a system clock correction makes the midnight timer fire before Italian
+   midnight, the unchanged clock can prevent rescheduling until focus,
+   visibility change or reopening. Inferred from source, not reproduced. The
+   existing browser rollover test uses focus. A fake-clock regression and
+   rescheduling are tracked separately in [the backlog](https://app.todoist.com/app/task/6jFcHV8vqf738JPr).
+3. The specification index and decision register now reflect D-REN42.
+
+The review calls for documentation changes only in this PR, with no second
+review round. The owner's guided Mac tour remains open.

@@ -71,10 +71,10 @@ export function expenseFlowSourceClient(ownerId: string): ExpenseFlowSource {
  */
 export async function readExpenseFlows(
   ownerId: string,
-  options: { from?: Date | null; realRowsCategoryId?: string } = {},
+  options: { from?: Date | null; realRowsCategoryId?: string; now?: Date } = {},
 ): Promise<Expense[]> {
   return loadExpenseFlows(ownerId, expenseFlowSourceClient(ownerId), {
-    now: new Date(),
+    now: options.now ?? new Date(),
     from: options.from ?? null,
     realRowsCategoryId: options.realRowsCategoryId,
   });

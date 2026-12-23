@@ -31,7 +31,7 @@ const snap = (year: number, month: number, netWorth: number): MonthlySnapshot =>
   ({ userId: 'u', year, month, totalNetWorth: netWorth, liquidNetWorth: netWorth, illiquidNetWorth: 0, createdAt: new Date(year, month - 1, 28, 19) }) as unknown as MonthlySnapshot;
 
 const flow = (year: number, month: number, amount: number, extra: Partial<CashFlowData> = {}): CashFlowData => ({
-  date: new Date(year, month - 1, 1),
+  month: `${year}-${String(month).padStart(2, '0')}`, date: new Date(year, month - 1, 1),
   income: Math.max(amount, 0),
   expenses: Math.max(-amount, 0),
   dividendIncome: 0,
@@ -83,14 +83,14 @@ describe('B9 — the flow at mid-period (modified Dietz)', () => {
   });
 
   it('T2 — IRR: 1.200 € paid in July (t = 6,5): 7,590771%', () => {
-    const irr = calculateIRR(10000, 12000, [flow(2026, 7, 1200)], 12, new Date(2026, 0, 1));
+    const irr = calculateIRR(10000, 12000, [flow(2026, 7, 1200)], 12, { year: 2026, month: 1 });
     expect(irr).toBeCloseTo(7.590771, 5);
   });
 
   it('T2b — one month, TWR 1,047619% and IRR 1,047749% agree on the instant', () => {
     const twr = calculateTimeWeightedReturn([snap(2025, 12, 10000), snap(2026, 1, 11110)], [flow(2026, 1, 1000)], 1)!;
     expect(periodOf(twr, 1)).toBeCloseTo((110 / 10500) * 100, 6);
-    const irr = calculateIRR(10000, 11110, [flow(2026, 1, 1000)], 1, new Date(2026, 0, 1))!;
+    const irr = calculateIRR(10000, 11110, [flow(2026, 1, 1000)], 1, { year: 2026, month: 1 })!;
     expect(periodOf(irr, 1)).toBeCloseTo(1.047749, 5);
   });
 
@@ -124,7 +124,7 @@ describe('B9 — the flow at mid-period (modified Dietz)', () => {
     const entry = [flow(2026, 1, 0, { pensionFlow: 5000, pensionEntryFlow: 5000 })];
     expect(cell(prepareMonthlyReturnsHeatmap(snapshots, entry), 2026, 1)?.return).toBeCloseTo(0, 9);
     expect(calculateTimeWeightedReturn(snapshots, entry, 1)).toBeCloseTo(0, 9);
-    expect(calculateIRR(10000, 15000, entry, 1, new Date(2026, 0, 1))).toBeCloseTo(0, 6);
+    expect(calculateIRR(10000, 15000, entry, 1, { year: 2026, month: 1 })).toBeCloseTo(0, 6);
   });
 });
 

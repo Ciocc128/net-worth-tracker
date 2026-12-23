@@ -81,7 +81,7 @@ import type { MonthlySnapshot } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { PortfolioBoundaryFlow, PortfolioFlowSource } from '@/types/performance';
 import { hasAssetBreakdown } from '@/lib/utils/snapshotAssetBreakdown';
-import { monthKey } from '@/lib/utils/cashFlowMap';
+import { monthKey, monthKeyOf } from '@/lib/utils/cashFlowMap';
 
 /** The ledger indexed for the flow: euro moved per instrument and month, and each instrument's first covered month. */
 export interface LedgerIndex {
@@ -114,7 +114,7 @@ export function indexLedger(trades: AssetTransaction[]): LedgerIndex {
   const coveredFrom = new Map<string, string>();
 
   for (const trade of trades) {
-    const month = monthKey(trade.date.getFullYear(), trade.date.getMonth() + 1);
+    const month = monthKeyOf(trade.date);
     const since = coveredFrom.get(trade.assetId);
     if (since === undefined || month < since) coveredFrom.set(trade.assetId, month);
     if (trade.type === 'adjustment' || trade.isBaseline) continue;

@@ -74,7 +74,7 @@ export function CustomPeriodChip({ startDate, endDate, onClear }: CustomPeriodCh
     <div className="flex w-fit items-center gap-2 rounded-full border border-border bg-muted/40 pl-3 text-xs font-medium text-foreground">
       <CalendarDays className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="font-mono tabular-nums">
-        {startDate.toLocaleDateString('it-IT')} – {endDate.toLocaleDateString('it-IT')}
+        {startDate.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })} – {endDate.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })}
       </span>
       <button
         type="button"
