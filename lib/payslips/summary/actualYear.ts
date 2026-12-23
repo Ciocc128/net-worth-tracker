@@ -76,16 +76,20 @@ const sumC = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const linesOf = (p: Payslip, pick: (l: PayslipLine) => boolean) => p.lines.filter((l) => l.amount !== undefined && pick(l));
 const sumLines = (ps: readonly Payslip[], pick: (l: PayslipLine) => boolean) => sumC(ps.flatMap((p) => linesOf(p, pick).map((l) => toCents(lineAmount(l)))));
 
+/** Intesa's monthly further deduction: ordinary pay of its month, never a conguaglio (that is `/4Y8`). */
+const ORDINARY_FURTHER_CODE = '/4W7';
+
 /**
  * The further deduction's conguaglio, in cents: December's further-deduction lines whose code no payslip of the year before
- * December carries. With no payslip before December nothing is a conguaglio.
+ * December carries, the ordinary one aside (it can appear for the first time in December). With no payslip before December
+ * nothing is a conguaglio.
  */
 export function furtherSettlementCents(inYear: readonly Payslip[], year: number): number {
   const before = inYear.filter((p) => p.period < `${year}-12`);
   if (before.length === 0) return 0;
   const codes = new Set(before.flatMap((p) => linesOf(p, (l) => l.category === 'furtherDeduction').map((l) => l.code)));
   const december = inYear.filter((p) => p.period === `${year}-12`);
-  return sumLines(december, (l) => l.category === 'furtherDeduction' && !codes.has(l.code));
+  return sumLines(december, (l) => l.category === 'furtherDeduction' && l.code !== ORDINARY_FURTHER_CODE && !codes.has(l.code));
 }
 
 /**
@@ -135,6 +139,8 @@ export function buildActualYear(
     equityPlan: equityPlan / 100,
     deductions: deductions / 100,
     decemberAndThirteenth: rest / 100,
+    // D-BP82: December's own IRPEF is the saldo less the conguaglio.
+    decemberTax: (decemberC - settlementC) / 100,
     residual: 0,
     unexplained: false,
     planCost: planCost / 100,

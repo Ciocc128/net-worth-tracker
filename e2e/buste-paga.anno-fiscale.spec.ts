@@ -61,7 +61,7 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   await expect(page.locator('[aria-label="Verdetto sui cedolini"]')).toContainText(/hai incassato 13\.?833,51\s?€; lo stipendio ha reso 16\.?333,51\s?€ netti su 22\.?500,00\s?€ lordi, il 72,6%/);
   await expect(page.getByLabel('Le cifre del verdetto')).toBeHidden();
   // U7: December's IRPEF from the person's side, not the engine's «−1.398,79».
-  await expect(page.getByTestId('december-irpef')).toHaveText(/\+1\.?398,79 · conguaglio a tuo favore/);
+  await expect(page.getByTestId('december-irpef')).toHaveText(/\+1\.?398,79 · di cui conguaglio \+2\.?383,54/);
   // The gross, the retribuzione alone (D-BP29): 9 × 2.500,00; the Sankey names it on the left.
   // PA1 (D-PA5): the chart is Analisi's thin Sankey, in whole euros and whole shares.
   await expect(flow.locator('svg').first()).toBeVisible();
@@ -151,18 +151,21 @@ test('Buste paga: Anno fiscale e tile dello storico sui nove scenari', async ({ 
   // ── Anno fiscale ──────────────────────────────────────────────────────────────────────────────────────────
   await page.getByRole('tab', { name: 'Anno fiscale' }).first().click();
   await expect(page).toHaveURL(/tab=anno/);
-  await expect(page.getByRole('heading', { name: /A dicembre il conguaglio ti rimborserà circa 1\.?400/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: /A dicembre il conguaglio ti rimborserà circa 2\.?385/ })).toBeVisible({ timeout: 30_000 });
   const saldo = page.getByTestId('settlement-saldo');
   await expect(saldo).toContainText(/\+1\.?398,79/);
   // BU1 (AF2): the account in two sentences, and no rounding row when it prints zero (D-BU18).
   await expect(page.getByTestId('settlement-account')).toContainText(/Il conto: IRPEF dovuta sull’anno 4\.?469,95\s€\s−\sgià trattenuta 5\.?868,74\s€\s=\s\+1\.?398,79\s€\sa tuo favore\./);
   await expect(page.getByTestId('settlement-causes')).not.toContainText('Arrotondamenti e altro');
-  // The four rows add up to the saldo (D-BP31): plan, deductions recovered, December and the thirteenth, the residual.
+  // D-BP82: the causes add up to the conguaglio; December’s IRPEF is apart and makes the saldo.
+  await expect(page.getByTestId('settlement-conguaglio')).toContainText(/\+2\.?383,54/);
+  await expect(page.getByTestId('settlement-month')).toContainText(/−984,75/);
+  // The rows of the conguaglio (D-BP31, D-BP82): plan, deductions recovered, the brackets of the whole year, the residual.
   const causes = page.getByTestId('settlement-causes');
   await expect(causes).toContainText('Piano azionario');
   await expect(causes).toContainText(/\+1\.?217,32/); // PA1: plan taxes withheld 2.500,00 minus the extra IRPEF by brackets 1.282,68
   await expect(causes).toContainText(/\+986,58/); // the deductions received against those due WITH the plan
-  await expect(causes).toContainText(/−805,11/); // to pay: ink, with the minus sign
+  await expect(causes).toContainText(/\+179,64/); // the brackets row, from the person’s side
   await expect(causes).not.toContainText('Anno incompleto');
   // BU2 (D-BU8): Reddito and the implied income are ONE tile, the gap tied to the Conguaglio's row of the deductions.
   await expect(page.getByTestId('income-gap')).toContainText(/Per questo ricevi meno detrazioni: le recuperi a dicembre, \+986,58\s€ nella riga Detrazioni recuperate/);

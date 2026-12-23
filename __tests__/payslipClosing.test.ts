@@ -14,7 +14,7 @@ import {
   variantG,
 } from './fixtures/payslips/closingYear';
 import { actualSettlement, decemberComparison, proposeSettlementYear, settlementYearOf, withoutPriorSettlement } from '@/lib/payslips/tax/settlement';
-import { buildFiscalVerdict, buildFiscalYear, describeEstimatedIncome, describeIncomeBridge, describeIncomeScarto, describeLaterPeriods, FISCAL_STRIP_SECTIONS, selectFiscalStrip, shownIncome } from '@/lib/payslips/summary/fiscalYear';
+import { buildCauses, buildFiscalVerdict, buildFiscalYear, describeEstimatedIncome, describeIncomeBridge, describeIncomeScarto, describeLaterPeriods, FISCAL_STRIP_SECTIONS, selectFiscalStrip, shownIncome, splitSaldo } from '@/lib/payslips/summary/fiscalYear';
 import { buildYearSummary } from '@/lib/payslips/summary/yearSummary';
 import { buildExplodedYear } from '@/lib/payslips/summary/exploded';
 import { buildCumulative, buildNetByMonth } from '@/lib/payslips/summary/history';
@@ -197,12 +197,13 @@ describe('CH1: the verdict, the strip and the words of an open year with Decembe
     // D-BP80: the headline is the conguaglio alone (row C −100,00); the saldo (450,00 − 100,00) is in the sentence.
     expect(nb(v.headline)).toBe('A dicembre il conguaglio ti ha rimborsato 100,00 €.');
     expect(nb(v.sentence[0].text)).toBe(
-      'Consuntivo dal cedolino di dicembre 2026. Saldo di dicembre: 350,00 € trattenuti, cioè 450,00 € di IRPEF del mese meno i 100,00 € di conguaglio. La stima di novembre per il saldo diceva 356,34 € da pagare.',
+      'Consuntivo dal cedolino di dicembre 2026. Saldo di dicembre: 350,00 € trattenuti, cioè 450,00 € di IRPEF del mese meno i 100,00 € di conguaglio. La stima di novembre diceva: conguaglio 898,20 € a tuo favore, saldo 356,34 € da pagare.',
     );
     const strip = selectFiscalStrip(model);
-    expect(strip.map((c) => c.label)).toEqual(['Saldo di dicembre · reale', 'Scarto sulla stima', 'Reddito dell’anno · reale', 'Su 100 € in più · stima']);
-    // From the person's side: 350,00 withheld → −350,00.
-    expect(strip[0].value).toBe(-350);
+    expect(strip.map((c) => c.label)).toEqual(['Conguaglio · reale', 'Scarto sulla stima', 'Reddito dell’anno · reale', 'Su 100 € in più · stima']);
+    // From the person's side: a conguaglio of −100,00 withheld → +100,00; the November estimate's was +898,20.
+    expect(strip[0].value).toBe(100);
+    expect(strip[1].value).toBeCloseTo(100 - 898.2, 2);
     expect(strip[1].opens).toBe(FISCAL_STRIP_SECTIONS.gap);
   });
   it('variant G confirmed: the headline names January', () => {
@@ -215,6 +216,18 @@ describe('CH1: the verdict, the strip and the words of an open year with Decembe
     const model = buildFiscalYear([...januaryToNovember(), decemberG()], 2026);
     if (model.status !== 'ok') throw new Error(model.status);
     expect(nb(buildFiscalVerdict(model).headline)).toBe('A dicembre ti hanno trattenuto 450,00 € di IRPEF, senza conguaglio.');
+    // D-BP82: with nothing settled there are no causes of a conguaglio, and the strip names the saldo.
+    expect(model.actual!.causes).toEqual([]);
+    expect(selectFiscalStrip(model)[0].label).toBe('Saldo di dicembre · reale');
+  });
+  it('D-BP82: an older snapshot, without December’s IRPEF apart, keeps the old third row', () => {
+    const model = buildFiscalYear(variantD(), 2026);
+    if (model.status !== 'ok') throw new Error(model.status);
+    const { decemberTax: _tax, ...older } = model.breakdown!;
+    void _tax;
+    expect(buildCauses(older).map((c) => c.id)).toContain('decemberAndThirteenth');
+    expect(splitSaldo(350, undefined)).toBeNull();
+    expect(splitSaldo(350, 450)).toEqual({ conguaglio: -100, decemberTax: 450 });
   });
   it('no sentence on deductions given back when the row «Detrazioni recuperate» is 0,00', () => {
     // Variant D: the income gap is above 100 € but row C moved no deduction.
@@ -228,7 +241,7 @@ describe('CH1: the verdict, the strip and the words of an open year with Decembe
     if (model.status !== 'ok') throw new Error(model.status);
     expect(model.comparison).toBeNull();
     expect(buildFiscalVerdict(model).headline).toMatch(/^A dicembre il conguaglio ti /);
-    expect(selectFiscalStrip(model)[0].label).toBe('Saldo di dicembre · stima');
+    expect(selectFiscalStrip(model)[0].label).toBe('Conguaglio · stima');
   });
   it('describeLaterPeriods', () => {
     expect(describeLaterPeriods(['2027-01'])).toBe('il cedolino di gennaio 2027');

@@ -16,6 +16,8 @@ export type DecemberTotals = { [K in keyof ExplodedTotals]: ExplodedTotals[K] | 
 export interface DecemberView {
   /** The estimated December, in euros. */
   row: DecemberTotals;
+  /** D-BP82: the conguaglio inside the row's IRPEF (engine sign). */
+  conguaglio?: number;
   /** The year: the payslips read plus the estimated December. */
   yearTotals: DecemberTotals;
 }
@@ -39,31 +41,39 @@ export function buildDecemberView(totals: ExplodedTotals, december: December): D
   };
   const sum = (k: keyof ExplodedTotals) => (row[k] === null ? null : (toCents(totals[k]) + toCents(row[k] as number)) / 100);
   const yearTotals = Object.fromEntries((Object.keys(totals) as (keyof ExplodedTotals)[]).map((k) => [k, sum(k)])) as DecemberTotals;
-  return { row, yearTotals };
+  return { row, yearTotals, conguaglio: december.estimate.conguaglio };
 }
 
 /**
- * U7 (R8): the IRPEF cell of the estimated December. The engine says «+ = withheld» and December's figure is the ordinary
- * IRPEF PLUS the settlement; the page says it from the person's side (D-BP21 a): a refund is «+1.385,32 · conguaglio a tuo
- * favore» (positive green), what is owed «−X · conguaglio da pagare» (the ink). A zero says nothing.
+ * U7 (R8): the IRPEF cell of the estimated December, said from the person's side (D-BP21 a; the engine says «+ = withheld»).
+ * The cell is December's whole IRPEF. With the estimate's conguaglio apart (D-BP82) it is named inside it: «−1.200,00 · di cui
+ * conguaglio −800,00»; a cell that is zero because the conguaglio offsets the month still says so. A conguaglio of zero is not
+ * named: the plain figure is all IRPEF of the month. Without `conguaglio` (an older estimate) the whole cell is the settlement.
  */
-export function describeDecemberIrpef(netTax: number | null): { text: string; favour: boolean } | null {
-  if (netTax === null || toCents(netTax) === 0) return null;
-  const cents = Math.abs(toCents(netTax));
-  const amount = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(cents / 100);
-  return netTax < 0 ? { text: `+${amount} · conguaglio a tuo favore`, favour: true } : { text: `−${amount} · conguaglio da pagare`, favour: false };
+export function describeDecemberIrpef(netTax: number | null, conguaglio?: number): { text: string; favour: boolean } | null {
+  if (netTax === null) return null;
+  const amount = (n: number) => new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(Math.abs(toCents(n)) / 100);
+  const signed = (n: number) => (toCents(n) === 0 ? amount(0) : `${n > 0 ? '−' : '+'}${amount(n)}`);
+  if (conguaglio !== undefined) {
+    if (toCents(conguaglio) === 0) return null;
+    return { text: `${signed(netTax)} · di cui conguaglio ${signed(conguaglio)}`, favour: conguaglio < 0 };
+  }
+  if (toCents(netTax) === 0) return null;
+  return netTax < 0 ? { text: `+${amount(netTax)} · conguaglio a tuo favore`, favour: true } : { text: `−${amount(netTax)} · conguaglio da pagare`, favour: false };
 }
 
 /**
- * § 21.5 R13: the thin row under the real December of the Esploso. The conguaglio alone (row C, plus the further deduction's own
- * conguaglio when there is one) and the November estimate of December's whole IRPEF cell, both from the person's side (D-BP21 a):
- * «di cui conguaglio +430,00 € a tuo favore (riga C del cedolino) · IRPEF di dicembre stimata a novembre +1.398,79 € a tuo favore».
- * The estimate does not split the conguaglio from the thirteenth's IRPEF: it is compared with the cell, not with the row C.
+ * § 21.5 R13: the thin row under the real December of the Esploso: the conguaglio alone (row C, plus the further deduction's own
+ * conguaglio when there is one) and the November estimate of the same figure (D-BP82), both from the person's side (D-BP21 a):
+ * «di cui conguaglio +430,00 € a tuo favore (riga C del cedolino) · conguaglio stimato a novembre +800,00 € a tuo favore».
+ * A December that printed no conguaglio has no such row.
  */
 export function describeDecemberSettlement(
-  actual: { settlement: number; furtherSettlement: number },
+  actual: { settlement: number; furtherSettlement: number; hasConguaglio: boolean },
   estimatedDecember: number | null,
-): { text: string; favour: boolean } {
+  estimatedConguaglio?: number,
+): { text: string; favour: boolean } | null {
+  if (!actual.hasConguaglio) return null;
   const fmt = (n: number) => new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n);
   const side = (favour: number) => {
     const c = toCents(favour);
@@ -72,6 +82,11 @@ export function describeDecemberSettlement(
   };
   const favour = -actual.settlement;
   const where = toCents(actual.furtherSettlement) !== 0 ? 'riga C e conguaglio dell’ulteriore detrazione' : 'riga C del cedolino';
-  const estimate = estimatedDecember === null ? '' : ` · IRPEF di dicembre stimata a novembre ${side(-estimatedDecember)}`;
+  const estimate =
+    estimatedConguaglio !== undefined
+      ? ` · conguaglio stimato a novembre ${side(-estimatedConguaglio)}`
+      : estimatedDecember === null
+        ? ''
+        : ` · IRPEF di dicembre stimata a novembre ${side(-estimatedDecember)}`;
   return { text: `di cui conguaglio ${side(favour)} (${where})${estimate}`, favour: toCents(favour) > 0 };
 }
