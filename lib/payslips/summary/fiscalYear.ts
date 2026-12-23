@@ -332,8 +332,12 @@ export function shownCauses(model: Extract<FiscalYearModel, { status: 'ok' }>): 
 export function describeActualYear(actual: ActualYear, comparison: DecemberComparison | null, year: number): PageVerdictModel {
   const saldo = actual.december;
   const where = actual.laterPeriods.length > 0 ? `Fra dicembre e ${describeLaterPeriods(actual.laterPeriods)}` : 'A dicembre';
-  const headline =
-    toCents(saldo) === 0
+  // Without a conguaglio the saldo is December's ordinary IRPEF: the headline must not call it a settlement.
+  const headline = !actual.hasConguaglio
+    ? toCents(saldo) === 0
+      ? 'A dicembre non ti hanno trattenuto IRPEF e non c’è conguaglio.'
+      : `A dicembre ti hanno ${saldo < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(saldo))} di IRPEF, senza conguaglio.`
+    : toCents(saldo) === 0
       ? `${where} il conguaglio non ti ha né rimborsato né trattenuto niente.`
       : `${where} il conguaglio ti ha ${saldo < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(saldo))}.`;
   const source = actual.laterPeriods.length > 0 ? `Consuntivo dai cedolini di dicembre ${year} e ${describeLaterPeriods(actual.laterPeriods)}.` : `Consuntivo dal cedolino di dicembre ${year}.`;
@@ -483,12 +487,13 @@ export function describeIncomeScarto(model: FiscalYearModel): string | null {
 
 /**
  * AF3: the sentence that ties the gap to the Conguaglio's row «Detrazioni recuperate» (the same figure the row prints).
- * Null when the payroll system's income is unknown.
+ * Null when the payroll system's income is unknown, or when that row is 0,00: there is nothing to give back or recover.
  */
 export function describeIncomeBridge(model: FiscalYearModel): string | null {
   if (model.status !== 'ok' || model.incomeGap === null || model.impliedNow === null) return null;
   if (Math.abs(model.incomeGap) < 100) return 'Il sistema paghe e il tuo reddito proiettato coincidono: le detrazioni sono quelle giuste.';
   const row = shownCauses(model).find((c) => c.id === 'deductions');
+  if (row && toCents(row.favour) === 0) return null;
   const where = row ? `, ${formatFavour(row.favour)} nella riga Detrazioni recuperate` : '';
   return model.incomeGap < 0
     ? `Per questo ricevi meno detrazioni: le recuperi a dicembre${where}.`

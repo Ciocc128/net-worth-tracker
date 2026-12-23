@@ -6,7 +6,7 @@
 
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
-- **Asset trade ledger**: engine `lib/utils/assetTransactionUtils.ts` + `types/assetTransactions.ts`; server `lib/server/{assetTransactionUseCase,tradeFxService}.ts` (+ `backfillAverageCostEur`) + `app/api/asset-transactions/*` (incl. `backfill-average-cost-eur`); client `lib/services/assetTransactionService.ts`, UI `components/assets/{TransactionDialog,AssetMovementsDialog}.tsx`; collections `assetTransactions`/`assetTransactionsMeta`
+- **Asset trade ledger**: engine `lib/utils/assetTransactionUtils.ts` + `types/assetTransactions.ts`; server `lib/server/{assetTransactionUseCase,tradeFxService}.ts` (+ `backfillAverageCostEur`) + `app/api/asset-transactions/*` (incl. `backfill-average-cost-eur`); client `lib/services/assetTransactionService.ts`, UI `components/assets/{TransactionDialog,AssetMovementsDialog}.tsx` (+ pure `lib/utils/ledgerViewState.ts`, `lib/hooks/useSelectedInstrument.ts`; tests `__tests__/ledgerViewState.test.ts`, `e2e/assets.movements.spec.ts`); collections `assetTransactions`/`assetTransactionsMeta`
 - **Suites to run after a change here — Asset Trade Ledger** (moved from `AGENTS.md` § Commands on 2026-09-30): **Ledger** `assetTransactionUtils`, `assetTransactionsRoutes`, `assetTransactionWriteTx`, `saleTax`, `cents`, `periodSales` · **Browser** `e2e/assets.sale-tax.spec.ts`
 
 ## Asset Trade Ledger
@@ -106,6 +106,41 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **`updateAssetMetadata` closes the `deleteField()` trap** — ledger-type edits go through it, never `updateAsset`.
   **Testing the atomic write**: the in-memory Admin fake is built inside the hoisted `vi.mock` factory, so reference
   `vi.hoisted(...)` state, never a plain const.
+
+### The two ledger windows: live instrument, both reads (FIX Movimenti, D-REN32, 2026-12-22)
+
+Contract: `doc/rendimenti-review/fix-movimenti.md`. Both windows value the instrument with TWO reads, the owner's
+assets and the instrument's trades, and a trade changes both.
+
+- **Never keep an `Asset` copy for a window that outlives a write**: Patrimonio holds the instrument's ID and owner
+  (`useSelectedInstrument`) and resolves it from `assetsById` on every render. A copy replayed the new ledger against
+  the old quantity (10 units bought, 5 more added: −350 € where the truth is +250 €) and «Vendi tutto» saved a partial
+  sale. A zero quantity is a position; the window closes only when the account changes or a successful read no longer
+  holds the instrument.
+- **`resolveLedgerViewState` is the one rule**: a ledger failure that has settled is said at once, whatever the
+  assets read is doing; otherwise figures and trade actions only when BOTH reads are idle and successful (in flight
+  or paused = waiting, then an error, cached data or not) and no trade write of the account is running (`usePendingTradeWrites`, keyed by the `mutationKey` the three trade mutations carry). Never infer that the
+  two reads agree from their quantities: a price edit moves none.
+- **While locked**: Movimenti hides the three figures (a skeleton in their place), keeps the rows, locks Registra,
+  Modifica and Elimina; the editor shows «Quantità posseduta: —», no «Vendi tutto», and cannot submit, keeping what
+  was typed. A failed ledger read is an `ErrorNotice` with «Riprova» (reads only), never «Nessuna operazione».
+  A failed assets read is the page's own error (decision D1). The editor's own write reads as `submitting`, not as
+  locked. The same editor serves Allocazione, so the rule holds there too.
+- **The instrument a window computes with comes from the same read it judges** (`resolveLiveInstrument`): the `asset`
+  prop only names it. The page renders on its own schedule, and for a frame its copy can be the old holding while
+  both of the window's reads are new. Pinned by `__tests__/ledgerWindowsInstrument.test.ts`. A successful read that no longer holds the instrument
+  authorizes nothing (no figure, no action, no opening position) until the caller drops its selection.
+- **The editor is filled once per opening** (instrument and trade): a reread of the instrument or a recomputed prefill
+  never rewrites a draft. Reset the form and the «Vendi tutto» indicator on the same subject, never on derived values.
+- **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
+  open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
+  typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode
+  the shortcut still offers only today's remainder (Todoist card, not part of this fix).
+- **Locked buttons use `aria-disabled`, not `disabled`**: a disabled «Registra operazione» cannot take focus back
+  from the editor that just saved. Demo mode stays `disabled`.
+- **Limit**: `getDocs` can answer from the Firestore cache when offline, and the window cannot tell.
+- **Blind spot of the suites**: Vitest holds the rule and both completion orders but not the wiring; only
+  `e2e/assets.movements.spec.ts` (1440) sees a page that goes back to holding a copy.
 
 ### UI and Rendimenti/Dividendi surfaces
 - `resolveBondPrice` lives in `lib/utils/bondPricing.ts` (since 2026-09-11; it used to be exported from

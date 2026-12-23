@@ -2261,6 +2261,18 @@ una riga sotto la cifra; (5) `ClosedTaxYear.cu` è il tipo `CuFigures`, non più
 `mobile:budget` della scheda con la riga «Rate delle addizionali» e il giudizio visivo a 1440 e 390 della tile delle rate e del dialogo
 della CU.
 
+**Giro Mac di CH1–CH3 e PA1 (23/12/2026, main b97f6768).** `perf:budget`: `/dashboard/buste-paga` 693,4 KB (tetto 695) e 693,5
+dopo le correzioni. PA1 non ha appesantito Cashflow: 803,5 KB sul genitore del merge #295 e 803,7 dopo, tetto 804.
+`mobile:budget`: Cedolini verde; la scheda Anno fiscale non ha una voce (a 390: 11 cifre fuori dal verdetto con l'anno aperto,
+8 con l'anno chiuso). e2e `buste-paga*` 8/8 verdi sul Mac. Suite privata sui dieci cedolini anonimizzati: 21 verdi, 1 saltato
+(manca il blocco `surtaxes` di `review-2026-12.json`). Giudizio visivo a 1440 e 390, sintetici e anonimizzati. **Corretti**, ognuno
+con il suo test: (1) un dicembre senza riga C non chiama più «conguaglio» l'IRPEF del mese («A dicembre ti hanno trattenuto
+450,00 € di IRPEF, senza conguaglio.», `ActualYear.hasConguaglio`); (2) sotto il Reddito la frase sulle detrazioni non esce se la riga
+«Detrazioni recuperate» è 0,00; (3) le caselle delle rate non toccano l'intestazione. **Aperto, da decidere**: il verdetto
+dell'anno aperto chiama «conguaglio» il saldo di dicembre (scelta CH1 (2)), quello dell'anno chiuso la sola riga C, e l'Esploso
+la riga C più il conguaglio dell'ulteriore detrazione: tre importi diversi con lo stesso nome (sulla variante D: 350,00 trattenuti
+da aperto, 100,00 rimborsati da chiuso). PA11 resta aperto fino al cedolino di gennaio 2027.
+
 ---
 
 ## 21. Il cedolino di dicembre e l'entrata dello stipendio in Cashflow (18/12/2026): DB1–DB3
