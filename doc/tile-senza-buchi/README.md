@@ -173,7 +173,7 @@ Una PR per task, in quest'ordine. TB1 è il pilota: le altre partono dopo che il
 | TB3 | FIRE › E se | diffuso |
 | TB4 | Analisi: Fuori scala con più riferimenti (`nearestToAnomaly` restituisce una lista) | diffuso |
 | TB5 | Panoramica, solo disposizione e Asset principali | diffuso |
-| TB6 | Tracciamento, Centri, Previdenza, Approfondimenti, Impostazioni, Patrimonio | diffuso |
+| TB6 | Tracciamento, Centri, Approfondimenti, Impostazioni, Patrimonio. Previdenza è uscita: la fanno PD1 e PD3 ([previdenza-desktop](../previdenza-desktop/README.md) § 8) | diffuso |
 | TB7 | Panoramica: più categorie dal server | critico e diffuso |
 | TB8 | Rendimenti, dopo la review dei calcoli; misura di Buste paga e Dividendi | diffuso |
 
