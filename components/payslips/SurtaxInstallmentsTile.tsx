@@ -34,7 +34,7 @@ export function SurtaxInstallmentsBody({ comparison, closed, wide, source, cuRow
   const year = comparison.year;
   return (
     <div className="text-[13.5px]" data-testid="surtax-installments">
-      <ul className={cn('m-0 grid list-none grid-cols-4 gap-2 p-0 sm:grid-cols-6', wide && 'desktop:grid-cols-11')}>
+      <ul className={cn('m-0 mt-2 grid list-none grid-cols-4 gap-2 p-0 sm:grid-cols-6', wide && 'desktop:grid-cols-11')}>
         {comparison.cells.map((c) => (
           <li key={c.period} className="rounded-xl border border-border px-2.5 py-2" data-period={c.period}>
             <span className="block text-[11.5px] text-muted-foreground">{monthShort(c.period)}</span>

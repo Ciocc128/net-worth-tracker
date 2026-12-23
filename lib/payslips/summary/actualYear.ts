@@ -44,6 +44,8 @@ export interface ActualYear {
   settlement: number;
   /** The further deduction's own conguaglio (the line December prints for the first time). */
   furtherSettlement: number;
+  /** False when no payslip of the year printed a conguaglio: `december` is then only December's ordinary IRPEF. */
+  hasConguaglio: boolean;
   /** The periods of the later payslips whose row C is inside (R1 of § 20.4). */
   laterPeriods: string[];
   /** The three causes, in the estimate's shape (`buildCauses` reads it); `residual` is 0. */
@@ -148,6 +150,7 @@ export function buildActualYear(
     december: decemberC / 100,
     settlement: settlementC / 100,
     furtherSettlement: furtherSettlement / 100,
+    hasConguaglio: withC.some((p) => p.fiscal.C) || furtherSettlement !== 0,
     laterPeriods: later.map((p) => p.period),
     breakdown,
     net: estimate ? compareDecemberNet(estimate, december.find((p) => (p.sequence ?? 1) === 1) ?? december[0]) : null,

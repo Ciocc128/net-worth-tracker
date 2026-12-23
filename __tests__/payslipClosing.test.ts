@@ -14,7 +14,7 @@ import {
   variantG,
 } from './fixtures/payslips/closingYear';
 import { actualSettlement, decemberComparison, proposeSettlementYear, settlementYearOf, withoutPriorSettlement } from '@/lib/payslips/tax/settlement';
-import { buildFiscalVerdict, buildFiscalYear, describeLaterPeriods, FISCAL_STRIP_SECTIONS, selectFiscalStrip } from '@/lib/payslips/summary/fiscalYear';
+import { buildFiscalVerdict, buildFiscalYear, describeIncomeBridge, describeLaterPeriods, FISCAL_STRIP_SECTIONS, selectFiscalStrip } from '@/lib/payslips/summary/fiscalYear';
 import { buildYearSummary } from '@/lib/payslips/summary/yearSummary';
 import { buildExplodedYear } from '@/lib/payslips/summary/exploded';
 import { buildCumulative, buildNetByMonth } from '@/lib/payslips/summary/history';
@@ -186,6 +186,19 @@ describe('CH1: the verdict, the strip and the words of an open year with Decembe
     const model = buildFiscalYear(variantG(2026), 2026);
     if (model.status !== 'ok') throw new Error(model.status);
     expect(nb(buildFiscalVerdict(model).headline)).toBe('Fra dicembre e il cedolino di gennaio 2027 il conguaglio ti ha trattenuto 350,00 €.');
+  });
+  it('a December without a row C does not call its IRPEF a conguaglio', () => {
+    // Variant G before the January row C is confirmed: December withheld its ordinary 450,00 and settled nothing.
+    const model = buildFiscalYear([...januaryToNovember(), decemberG()], 2026);
+    if (model.status !== 'ok') throw new Error(model.status);
+    expect(nb(buildFiscalVerdict(model).headline)).toBe('A dicembre ti hanno trattenuto 450,00 € di IRPEF, senza conguaglio.');
+  });
+  it('no sentence on deductions given back when the row «Detrazioni recuperate» is 0,00', () => {
+    // Variant D: the income gap is above 100 € but row C moved no deduction.
+    const model = buildFiscalYear(variantD(), 2026);
+    if (model.status !== 'ok') throw new Error(model.status);
+    expect(Math.abs(model.incomeGap ?? 0)).toBeGreaterThanOrEqual(100);
+    expect(describeIncomeBridge(model)).toBeNull();
   });
   it('a year without December keeps the estimate', () => {
     const model = buildFiscalYear(januaryToNovember(), 2026);
