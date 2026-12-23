@@ -33,7 +33,8 @@ sotto; note finali di 3–4 righe contro la regola di una; bianco in Anno fiscal
 
 **Incluso**: la griglia di Previdenza da `desktop:` in su; i tile Il fondo oggi, Rendimento, Anno fiscale, Versato e
 Versamenti; Dettaglio; le loro frasi in `pensionNarrative.ts`.
-**Escluso**: le finestre «Registra versamento» e «Aggiorna valore»; il tastierino con la virgola (card madre); le formule
+**Escluso**: campi e salvataggio delle finestre «Registra versamento» e «Aggiorna valore» (nella seconda entrano solo le
+istruzioni di D-PD4); il tastierino con la virgola (card madre); le formule
 di rendimento e fisco; il verdetto.
 
 **Effetti sotto `desktop:`**: la riga chiusa «Versato» si unisce a «Versamenti», che si apre con i totali per natura e poi
