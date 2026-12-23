@@ -522,7 +522,7 @@ export function describeSettlementAccount(model: Extract<FiscalYearModel, { stat
   const { estimate } = model;
   if (!estimate) return null;
   const favour = (toCents(estimate.borne) - toCents(estimate.due.net)) / 100;
-  const side = toCents(favour) >= 0 ? 'a tuo favore' : 'da pagare';
+  const side = toCents(favour) === 0 ? '' : toCents(favour) > 0 ? ' a tuo favore' : ' da pagare';
   // D-BP82: the two parts are the engine's. `due − borne` is the year's account, which before November also holds what the
   // employer still withholds between the last payslip and December: it is named, or the parts would not be the headline's.
   let apart = '';
@@ -535,7 +535,7 @@ export function describeSettlementAccount(model: Extract<FiscalYearModel, { stat
         : ` Fra l’ultimo cedolino e dicembre l’azienda ${between > 0 ? 'tratterrà' : 'restituirà'} ancora ${eur(Math.abs(between))}, così il saldo di dicembre è ${formatFavour(-estimate.december)}: ${parts}.`;
   }
   return {
-    account: `Il conto: IRPEF dovuta sull’anno ${eur(estimate.due.net)} − già trattenuta ${eur(estimate.borne)} = ${formatFavour(favour)} ${side}.${apart}`,
+    account: `Il conto: IRPEF dovuta sull’anno ${eur(estimate.due.net)} − già trattenuta ${eur(estimate.borne)} = ${formatFavour(favour)}${side}.${apart}`,
     december: `A dicembre ti arriveranno circa ${eur(estimate.decemberNet)}: stipendio e tredicesima, meno le trattenute, ${estimate.december <= 0 ? 'più' : 'meno'} il saldo${estimate.planRecalc === 'notEstimated' ? '; il ricalcolo del piano non è stimato e può spostare la cifra' : ''}.`,
   };
 }

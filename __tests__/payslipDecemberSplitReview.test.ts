@@ -7,7 +7,7 @@ import { decemberG, januaryToNovember, variantD } from './fixtures/payslips/clos
 import { buildScenarios } from './fixtures/payslips/scenarios';
 import { eur } from '@/lib/payslips/payslipNarrative';
 import { describeDecemberIrpef, describeDecemberSettlement } from '@/lib/payslips/summary/decemberRow';
-import { buildFiscalYear, comparedFigures, describeActualYear, describeSettlementAccount } from '@/lib/payslips/summary/fiscalYear';
+import { buildFiscalYear, buildFiscalVerdict, comparedFigures, describeActualYear, describeSettlementAccount } from '@/lib/payslips/summary/fiscalYear';
 import { PAYSLIP_ENGINE_VERSION } from '@/lib/payslips/tax/version';
 import type { Payslip } from '@/types/payslip';
 
@@ -64,6 +64,27 @@ describe('a zero has no side', () => {
     const model = ok(variantD());
     const text = describeActualYear(model.actual!, { ...model.comparison!, estimate: 0 }, 2026, 0).sentence[0].text;
     expect(text).toContain(`La stima di novembre diceva: conguaglio ${eur(0)}, saldo ${eur(0)}.`);
+  });
+});
+
+describe('the ordinary further deduction is not a conguaglio', () => {
+  // decemberG withholds 450,00; a 40,00 /4W7 paid for the first time in December leaves 410,00 withheld and no conguaglio.
+  it('/4W7 first seen in December, no row C: no refund in the verdict, no row in the Esploso', () => {
+    const december = decemberG();
+    december.lines.push({ code: '/4W7', description: 'Ult.detraz', column: 'earning', category: 'furtherDeduction', amount: 40, oneOff: false });
+    const model = ok([...januaryToNovember(), december]);
+    expect(model.actual!.december).toBe(410);
+    expect(model.actual!.hasConguaglio).toBe(false);
+    expect(buildFiscalVerdict(model).headline).toBe(`A dicembre ti hanno trattenuto ${eur(410)} di IRPEF, senza conguaglio.`);
+    expect(describeDecemberSettlement(model.actual!, model.comparison!.estimate, model.estimate!.conguaglio)).toBeNull();
+  });
+});
+
+describe('the account gives a zero no side', () => {
+  it('due equal to borne: «= 0,00 €.»', () => {
+    const model = ok(januaryToNovember());
+    const estimate = { ...model.estimate!, borne: model.estimate!.due.net, decemberTax: undefined, conguaglio: undefined };
+    expect(describeSettlementAccount({ ...model, estimate })!.account.endsWith(`= ${eur(0)}.`)).toBe(true);
   });
 });
 
