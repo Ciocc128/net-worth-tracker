@@ -54,6 +54,8 @@ interface CompositionBarProps {
   legendDecimals?: number;
   /** Names the legend list, when a page's other words refer to it. */
   legendAriaLabel?: string;
+  /** px the bar is taller than its 10 (The No-Holes Rule: a tile grows its charts in the room it was given). */
+  extraHeight?: number;
 }
 
 /**
@@ -70,7 +72,7 @@ const EDGE_LABEL_FLIP_AT = 50;
  * legend keeps its classes and carries no aria-label. Keep it that way; Bilanciamento, Previdenza,
  * Composizione and the goals' Allocazione derivata never asked for ticks.
  */
-export function CompositionBar({ segments, ariaLabel, showLegend = true, ticks, edge, legendDecimals, legendAriaLabel }: CompositionBarProps) {
+export function CompositionBar({ segments, ariaLabel, showLegend = true, ticks, edge, legendDecimals, legendAriaLabel, extraHeight = 0 }: CompositionBarProps) {
   const reducedMotion = useReducedMotion();
 
   if (segments.length === 0) return null;
@@ -83,6 +85,7 @@ export function CompositionBar({ segments, ariaLabel, showLegend = true, ticks, 
   const bar = (
     <div
       className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted"
+      style={extraHeight > 0 ? { height: 10 + extraHeight } : undefined}
       role="img"
       aria-label={ariaLabel}
     >

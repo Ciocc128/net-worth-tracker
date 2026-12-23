@@ -159,8 +159,7 @@ import { CategorieTile } from '@/components/cashflow/analisi/tiles/CategorieTile
 import { FlussoTile, isFlussoLiftedBlock } from '@/components/cashflow/analisi/tiles/FlussoTile';
 import { summarizeSpendingRoles } from '@/lib/utils/spendingRoles';
 import { CalendarioTile } from '@/components/cashflow/analisi/tiles/CalendarioTile';
-import { SchedaTile, type SchedaFocus } from '@/components/cashflow/analisi/tiles/SchedaTile';
-import { ENTITY_DOSSIER_LAZY_CHARTS } from '@/components/cashflow/EntityDossier';
+import { SCHEDA_LAZY_CHUNKS, SchedaTile, type SchedaFocus } from '@/components/cashflow/analisi/tiles/SchedaTile';
 import { usePreloadWhenIdle } from '@/components/ui/lazy-component';
 
 type DrillDownLevel = 'category' | 'subcategory' | 'expenseList';
@@ -360,9 +359,6 @@ function writeStoredCalendarFilter(filter: SpendingCalendarFilter): void {
 }
 
 export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, loadFailed: taxonomyFailed, historyStartYear = 2024, spendingRolesEnabled = false, freshnessQueries }: AnalisiTabProps) {
-  // The Scheda's trend plot is lazy: fetched when the page is idle AFTER its data, so a
-  // Scheda draws it at once and the preload never competes with the first figures.
-  usePreloadWhenIdle(ENTITY_DOSSIER_LAZY_CHARTS, !taxonomyLoading && !taxonomyFailed);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -405,6 +401,9 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   const selectedMonth = shown ? shown.period.month : requestedMonth;
   const loading = taxonomyLoading || shown === null;
   const loadFailed = taxonomyFailed || expensesRead.failed;
+  // The Scheda's body and its trend plot are lazy: fetched when the page is idle AFTER its data, movements included, so a
+  // Scheda draws them at once and the preload never competes with the first figures.
+  usePreloadWhenIdle(SCHEDA_LAZY_CHUNKS, !loading && !loadFailed);
   const freshness = useFreshness([...(freshnessQueries ?? []), ...expensesRead.queries]);
   const [drillDown, setDrillDown] = useState<DrillDownState>(NO_FOCUS);
 
@@ -412,6 +411,8 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   // The element that opened the Scheda (a row, a node's tile, the search's trigger): where the
   // keyboard focus returns when the Scheda closes. Closing left it on `body` until 2026-09-14.
   const focusTriggerRef = useRef<HTMLElement | null>(null);
+  // Its tile, for an opener that is gone when the Scheda closes (a reference of Fuori scala after a resize).
+  const focusTileRef = useRef<HTMLElement | null>(null);
 
   // The ONE landing on entity focus — owned by the landing path (handleEntitySelect and the URL
   // restore), never by a parallel effect. Deferred one tick so the Scheda cell exists. Below
@@ -440,8 +441,10 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   const restoreFocusToTrigger = useCallback((): boolean => {
     const trigger = focusTriggerRef.current;
     focusTriggerRef.current = null;
-    if (!trigger || !trigger.isConnected) return false;
-    trigger.focus();
+    const target = trigger?.isConnected ? trigger : focusTileRef.current?.querySelector<HTMLElement>('ul button, button');
+    focusTileRef.current = null;
+    if (!target?.isConnected) return false;
+    target.focus();
     return true;
   }, []);
 
@@ -572,10 +575,10 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
     () => (singleMonth ? detectSpendingAnomalies(allExpenses, singleMonth.year, singleMonth.month, monthOf) : []),
     [allExpenses, singleMonth],
   );
-  // The reference when nothing is flagged: the category closest to its threshold (D-AS10).
-  const nearest = useMemo<SpendingAnomaly | null>(
-    () => (singleMonth && anomalies.length === 0 ? nearestToAnomaly(allExpenses, singleMonth.year, singleMonth.month, monthOf) : null),
-    [allExpenses, singleMonth, anomalies],
+  // The references: the categories not flagged, from the closest to its threshold (D-AS10, D-TL2).
+  const nearest = useMemo<SpendingAnomaly[]>(
+    () => (singleMonth ? nearestToAnomaly(allExpenses, singleMonth.year, singleMonth.month, monthOf) : []),
+    [allExpenses, singleMonth],
   );
 
   // ─── Calendario delle spese (2026-11-03): the days of the period, from the whole collection ─────
@@ -717,8 +720,12 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
       if (!resolved) return;
       // Remember the opener only when it is a real control on the page (the search's modal has
       // its own trigger, and a click on the Sankey lands on the svg — neither is a stop to return to).
+      // Nor is a subcategory's row inside the Scheda, which goes with it: the opener stays the one before.
       const active = document.activeElement;
-      focusTriggerRef.current = active instanceof HTMLElement && active !== document.body && !active.closest('[role="dialog"]') && !active.closest('svg') ? active : focusTriggerRef.current;
+      if (active instanceof HTMLElement && active !== document.body && !active.closest('[role="dialog"]') && !active.closest('svg') && !schedaRef.current?.contains(active)) {
+        focusTriggerRef.current = active;
+        focusTileRef.current = active.closest('section');
+      }
       setDrillDown({
         level: resolved.subCategory ? 'expenseList' : 'subcategory',
         chartType: target.expenseType === 'income' ? 'income' : 'expenses',
@@ -939,7 +946,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
 
         {/* ── Tile grid ───────────────────────────────────────────────────────────── */}
         <div className={COMPACT_GRID_WRAPPER_CLASS}>
-        <div className={COMPACT_GRID_CLASS}>
+        <div className={COMPACT_GRID_CLASS} data-testid="analisi-grid">
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2')}>
             <PeriodoTile
               id={ANALISI_PERIODO_ID}

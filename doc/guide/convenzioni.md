@@ -311,7 +311,7 @@ holds it): how it was learned is `git log`'s.
   snapshot series, the base signature, the risk-free rate, the dividend category; a 6h TTL covers what the key cannot;
   reads/writes `try/catch` fire-and-forget; `Date` ↔ `Timestamp` field-by-field, never JSON). **A figure whose inputs
   the key does not cover stays OUT of the document** (2026-10-04, Rendimenti's dividend yields —
-  doc/guide/rendimenti.md). **A changed FORMULA is the one input no signature sees — bump `CACHE_MATH_VERSION`** (`v10`);
+  doc/guide/rendimenti.md). **A changed FORMULA is the one input no signature sees — bump `CACHE_MATH_VERSION`** (`v11-fork`);
   verifying by hand, press **Aggiorna** (`forceRefresh`) first; a new optional field needs no bump if paired with
   `?force=true`; wire «Aggiorna» to `refresh()`, never to a bare `refetch()`.
 - **Global shared cache** (benchmark, FX, ECB): natural key as doc id, no `userId`, `read: isAuthenticated(); write:
@@ -776,6 +776,12 @@ file used to carry.
   95–130 characters a line (the detector's `line-length`); the line that stays says what the figures ARE, the trigger
   is named after its subject. **A list that must add up adds up ON SCREEN**: round every row to the printed unit and
   give the drift to the row that is a remainder by definition.
+- **Columns end on the same line: The No-Holes Rule** (TB1, 2026-12-22; DESIGN.md, `doc/tile-senza-buchi/README.md`).
+  One grid with `row-span`s and ONE `1fr` row, where the tiles that may stretch are; `desktop:self-start` leaves a hole
+  outside. The pieces: `TILE_FILL_LIST_CLASS` (rows that breathe), `useFillRows` (more real rows in the room the
+  neighbours leave, asking for no height of their own; `lib/utils/tileFill.ts`), `growSteps` + `data-fill-grow` (a chart that
+  takes what the rows left), `chooseArrangement` (the second arrangement, chosen once), `breathingShare` (8px a row at most, the rest blank at the end). Proof: `expectNoHoles` (`e2e/noHoles.ts`). The bullet below is the reasoning the rule starts from, and
+  still holds for the pages the dossier's tasks have not reached.
 - **A tile stretched beside a taller neighbour is cured in the GRID, never in the tile** (2026-09-20, Rendimenti:
   moving eight method footers behind «Come si calcola» made the voids BIGGER, Benchmark ~170 → ~215px, Plusvalenze ~280
   → ~380px). Tiles share a row only with tiles of their own height; below that row two columns at natural height —

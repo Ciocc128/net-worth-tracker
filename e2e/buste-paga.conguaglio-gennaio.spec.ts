@@ -87,7 +87,7 @@ test('Buste paga: il conguaglio del 2026 nel cedolino di gennaio 2027', async ({
   await page.getByRole('radio', { name: '2026' }).first().click();
   const verdict = page.locator('[aria-label="Verdetto sull’anno fiscale"]');
   // R3: December's net tax M 450,00 + January's row C −100,00 = 350,00 withheld.
-  await expect(verdict).toContainText(/Fra dicembre e il cedolino di gennaio 2027 il conguaglio ti ha trattenuto 350,00\s?€\./, { timeout: 30_000 });
+  await expect(verdict).toContainText(/Fra dicembre e il cedolino di gennaio 2027 il conguaglio ti ha rimborsato 100,00\s?€\./, { timeout: 30_000 });
   await expect(verdict).toContainText('Consuntivo dai cedolini di dicembre 2026 e il cedolino di gennaio 2027.');
   await expect(page.getByText('Conguaglio di dicembre')).toBeVisible();
   await expect(page.getByTestId('settlement-saldo')).toContainText(/−350,00\s?€/);
@@ -103,7 +103,7 @@ test('Buste paga: il conguaglio del 2026 nel cedolino di gennaio 2027', async ({
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Anno fiscale' }).first().click();
   await page.getByRole('radio', { name: '2026' }).first().click();
-  await expect(verdict).toContainText(/A dicembre il conguaglio ti ha trattenuto 450,00\s?€\./, { timeout: 30_000 });
+  await expect(verdict).toContainText(/A dicembre ti hanno trattenuto 450,00\s?€ di IRPEF, senza conguaglio\./, { timeout: 30_000 });
 
   await deleteMyPayslips(request);
 });

@@ -2070,13 +2070,13 @@ F = (1 − q/100) · L          // L di oggi, alla lettura
 ```
 
 e il capitale di RE1 è identico a quello di RK4 con la stessa `q`. Il valore è **derivato** finché l'utente non salva
-i Parametri del Calcolatore: il salvataggio scrive `fireEmergencyFund` (arrotondato all'euro) e **cancella**
-`fireCashToInvestPct` nello stesso aggiornamento. Fino ad allora segue il saldo come la quota di oggi, e il campo lo
+i Parametri del Calcolatore: il salvataggio scrive `fireEmergencyFund` (il valore derivato è arrotondato all'euro; una
+cifra scritta dall'utente segue RE6) e **cancella** `fireCashToInvestPct` nello stesso aggiornamento. Fino ad allora segue il saldo come la quota di oggi, e il campo lo
 dice (§ 14.6, D-E4). Con `fireEmergencyFund` presente `fireCashToInvestPct` è ignorato. Il codice di lettura di
 `fireCashToInvestPct` resta solo per questa conversione.
 
-**RE6 — Validazione.** Il campo accetta un importo `≥ 0` (virgola o punto decimale, arrotondato all'euro al
-salvataggio) o il vuoto (= non impostato, cancella il campo come `plannedAnnualExpenses`). Negativo o non numerico:
+**RE6 — Validazione.** Il campo accetta un importo `≥ 0` (virgola o punto decimale, centesimi conservati: D-VI7 di
+[virgola-importi](../specs/virgola-importi.md), 23/12/2026; il codice arrotonda all'euro fino a VI3b) o il vuoto (= non impostato, cancella il campo come `plannedAnnualExpenses`). Negativo o non numerico:
 «Serve un importo da 0 in su, oppure lascia vuoto.» e «Salva» disattivato come per la spesa.
 
 ### 14.6 Cosa vede l'utente

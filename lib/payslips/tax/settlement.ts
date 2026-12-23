@@ -11,7 +11,7 @@
  * withholds). With `k` = November and a 30-day November, `december = due − borne` (criterion E5).
  */
 import type { TaxYearParams } from '@/types/payslip';
-import { netTaxDue, round2, type DeductionOptions, type NetTaxDue } from './formulas';
+import { grossTax, netTaxDue, round2, type DeductionOptions, type NetTaxDue } from './formulas';
 import { linesOf, projectAnnualIncome, sortPayslips, sumCategory, type ExpectedAmount, type IncomeProjection, type TaxPayslip } from './projection';
 
 export interface SettlementEstimate {
@@ -22,6 +22,12 @@ export interface SettlementEstimate {
   ordinaryMonthTax: number;
   /** Positive = withheld in December, negative = refunded. */
   december: number;
+  /**
+   * D-BP82: the IRPEF of December as row M will print it (salary and thirteenth at the monthly brackets, less December's
+   * deductions), and the conguaglio, what is left of `december`. Optional: an older closed year's snapshot has neither.
+   */
+  decemberTax?: number;
+  conguaglio?: number;
   pureSettlement: number;
   thirteenthGross: number;
   /** Estimated net pay of December: `decemberParts` added up, to the cent. */
@@ -122,11 +128,22 @@ export function estimateSettlement(
   const decemberNet = (gross - inps - funds - irpef - surtaxes + expected) / 100;
   const hasPlan = slips.some((p) => linesOf(p, 'equityPlanTaxable').length > 0);
 
+  // D-BP82: the payroll taxes December's salary and thirteenth together, at the monthly brackets (a twelfth of the year's).
+  // The thirteenth raises the ordinary month's tax by the difference of the two; without it this is `ordinaryMonthTax`.
+  const monthlyTax = (taxable: number) => grossTax(taxable * 12, params) / 12;
+  const monthTaxable = ordinarySlip.fiscal.M?.taxable;
+  const thirteenthTaxable = thirteenthGross - (thirteenthGross * projection.inpsRate) - thirteenthHealth / 100;
+  const thirteenthTax = monthTaxable === undefined ? 0 : monthlyTax(monthTaxable + thirteenthTaxable) - monthlyTax(monthTaxable);
+  const decemberTax = round2(ordinaryMonthTax + thirteenthTax);
+  const conguaglio = round2(december - decemberTax);
+
   return {
     due,
     borne,
     ordinaryMonthTax,
     december,
+    decemberTax,
+    conguaglio,
     pureSettlement,
     thirteenthGross: round2(thirteenthGross),
     decemberNet,

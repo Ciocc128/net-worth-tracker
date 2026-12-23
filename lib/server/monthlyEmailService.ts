@@ -118,6 +118,7 @@ import { resolvePensionReturnStart } from '@/lib/utils/pensionReturn';
 import { resolvePerformanceBase } from '@/lib/utils/performanceBase';
 import { describeMeasurementBase } from '@/lib/utils/performanceNarrative';
 import { calculatePerformanceForPeriod } from '@/lib/services/performanceService';
+import { italyMonthStart, italyMonthEnd, monthIndex, monthFromIndex } from '@/lib/utils/expenseTotals';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import {
   describeCommonIncome,
@@ -1434,9 +1435,9 @@ export async function buildPeriodEmailData(
   }
 
   const windowStartMonth = getPeriodWindowStartMonth(periodType, month);
-  const windowStart = new Date(year, windowStartMonth - 1, 1);
-  // Last day of the period end month
-  const windowEnd = new Date(year, month, 0, 23, 59, 59);
+  const windowStart = italyMonthStart({ year, month: windowStartMonth });
+  const windowEnd = italyMonthEnd({ year, month });
+  const nextStart = italyMonthStart(monthFromIndex(monthIndex({ year, month }) + 1));
 
   const [currentSnap, prevSnap, expensesSnap, dividendsSnap] = await Promise.all([
     // isDummy filter omitted from query — handled in code to stay within 3 Firestore conditions
@@ -1460,14 +1461,14 @@ export async function buildPeriodEmailData(
       .collection('expenses')
       .where('userId', '==', userId)
       .where('date', '>=', Timestamp.fromDate(windowStart))
-      .where('date', '<=', Timestamp.fromDate(windowEnd))
+      .where('date', '<', Timestamp.fromDate(nextStart))
       .get(),
 
     adminDb
       .collection('dividends')
       .where('userId', '==', userId)
       .where('paymentDate', '>=', Timestamp.fromDate(windowStart))
-      .where('paymentDate', '<=', Timestamp.fromDate(windowEnd))
+      .where('paymentDate', '<', Timestamp.fromDate(nextStart))
       .get(),
   ]);
 
@@ -1557,6 +1558,38 @@ export async function buildPeriodEmailData(
 
 type EmailPortfolioSection = Pick<MonthlyEmailData, 'periodSales' | 'drivers' | 'classMoves' | 'allocation' | 'trades' | 'periodReturn' | 'reviewDue'>;
 
+/** Convert only after the half-open Admin query. Flooring preserves the last sub-ms of a month. */
+function reportDate(timestamp: Timestamp | undefined): Date | undefined {
+  if (!timestamp) return undefined;
+  return typeof timestamp.toMillis === 'function' ? new Date(timestamp.toMillis()) : timestamp.toDate?.();
+}
+
+/** Resolve registry links from this owner's income rows, even when the payment is outside the report. */
+async function readReturnReceipts(
+  userId: string,
+  windowDocs: FirebaseFirestore.QueryDocumentSnapshot[],
+  expenses: Expense[],
+  categoryId: string | undefined,
+): Promise<DividendReceipt[]> {
+  const byId = new Map(windowDocs.map(doc => [doc.id, doc]));
+  const alreadyNamed = new Set(windowDocs.map(doc => doc.data().expenseId));
+  const ids = categoryId
+    ? expenses.filter(row => row.type === 'income' && row.categoryId === categoryId && !alreadyNamed.has(row.id)).map(row => row.id)
+    : [];
+  for (let offset = 0; offset < ids.length; offset += 30) {
+    const matches = await adminDb.collection('dividends')
+      .where('userId', '==', userId)
+      .where('expenseId', 'in', ids.slice(offset, offset + 30))
+      .get();
+    for (const doc of matches.docs) byId.set(doc.id, doc);
+  }
+  return [...byId.values()].flatMap(doc => {
+    const data = doc.data();
+    const paymentDate = reportDate(data.paymentDate);
+    return paymentDate ? [{ ...data, paymentDate } as DividendReceipt] : [];
+  });
+}
+
 /**
  * The portfolio half of the email, measured with the pages' own functions (F1b,
  * lib/utils/emailPortfolio.ts): Storico's Driver over the window, the Allocazione comparison on
@@ -1610,7 +1643,7 @@ async function buildEmailPortfolio(input: {
   const contributions = contributionsRead.value;
   const expenses = input.expenseDocs.map((doc) => {
     const data = doc.data();
-    return { ...data, id: doc.id, date: data.date?.toDate?.() ?? new Date() } as Expense;
+    return { ...data, id: doc.id, date: reportDate(data.date) ?? new Date() } as Expense;
   });
 
   // Storico's Driver over the window: the email's own two snapshots and every real one between.
@@ -1667,18 +1700,14 @@ async function buildEmailPortfolio(input: {
       base.snapshots,
       'CUSTOM',
       resolveRiskFreeRate(settings?.riskFreeRate, toMonteCarloAnchors(stored)).value,
-      windowStart,
-      windowEnd,
+      { year, month: input.windowStartMonth },
+      { year, month },
       expenses,
       settings?.dividendIncomeCategoryId,
       base.pensionFlows,
       base.portfolioFlows,
       {
-        dividends: input.dividendDocs.flatMap((doc) => {
-          const data = doc.data();
-          const paymentDate = data.paymentDate?.toDate?.();
-          return paymentDate instanceof Date ? [{ ...data, paymentDate } as DividendReceipt] : [];
-        }),
+        dividends: await readReturnReceipts(userId, input.dividendDocs, expenses, settings?.dividendIncomeCategoryId),
         trades: transactions,
         excludedAssetIds: base.excludedAssetIds,
       },
@@ -1751,7 +1780,7 @@ async function buildExpenseSplitForPeriod(
       return {
         ...data,
         id: doc.id,
-        date: data.date?.toDate?.() ?? new Date(),
+        date: reportDate(data.date) ?? new Date(),
       } as Expense;
     });
 

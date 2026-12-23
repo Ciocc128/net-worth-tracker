@@ -62,6 +62,11 @@ import {
   MODEL_GROUP_NO_BUY,
   MODEL_OUTSIDE_LABEL,
   MODEL_RECALCULATE_NEEDS_OBJECTIVES,
+  MODEL_SHOW_LESS,
+  describeModelOutsideNames,
+  describeModelClosedGroup,
+  describeModelShowAll,
+  MODEL_SHOW_MEMBERS,
   MODEL_TILE_EMPTY_READING,
   MODEL_TILE_EYEBROW,
   MODEL_TILE_READ_FAILURE_READING,
@@ -69,9 +74,13 @@ import {
   OPTIMIZER_OBJECTIVES_HREF,
 } from '@/lib/utils/weightOptimizerNarrative';
 import type { Narrative } from '@/lib/utils/narrative';
+import { cn } from '@/lib/utils';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
+import { useFillRows } from '@/lib/hooks/useFillRows';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { useSaveModelPortfolio } from '@/lib/hooks/useModelPortfolio';
-import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
 import { AssetDialog } from '@/components/assets/AssetDialog';
 import { IdealCompositionDialog } from '@/components/allocation/IdealCompositionDialog';
@@ -101,6 +110,13 @@ type View = 'closed' | 'composition' | 'pac' | 'edit' | 'candidate';
 
 const HEAD_CLASS = 'py-1.5 pr-2 text-xs font-medium text-muted-foreground';
 const NUM_CELL_CLASS = 'py-1.5 pr-2 text-right font-mono tabular-nums';
+
+/** At `desktop:` a model of more rows than this opens on `MODEL_ROWS_CLOSED` weights, a group in one row, and as many more as the column has room for. */
+const MODEL_ROWS_WHOLE = 12;
+const MODEL_ROWS_CLOSED = 8;
+/** The height of an extra row (`useFillRows`): a weight (name and ticker, one line each) and an instrument outside the model. */
+const MODEL_ROW_HEIGHT = 49;
+const OUTSIDE_ROW_HEIGHT = 36;
 
 function signedEur(value: number): string {
   const rounded = Math.round(value);
@@ -135,6 +151,32 @@ export function PortafoglioModelloTile({
   };
 
   const comparison = useMemo(() => (model ? describeModelVsToday(model.weights, allAssets, calculateAssetValue) : null), [model, allAssets]);
+  const [showAll, setShowAll] = useState(false);
+  const modelRows = comparison?.rows ?? [];
+  // Below `desktop:` there is one column and no room to share: every weight is drawn (D-TL, § 6.4).
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const longModel = isDesktop && modelRows.reduce((sum, row) => sum + row.memberAssetIds.length, 0) > MODEL_ROWS_WHOLE;
+  // Closed, a group of equivalent instruments is ONE row that says how many it stands for: every weight then takes the
+  // same height wherever a group sits, and no group can ask for more rows than the column has (D-TL2).
+  const closed = longModel && !showAll;
+  const minRows = closed ? Math.min(MODEL_ROWS_CLOSED, modelRows.length) : modelRows.length;
+  // Largest first.
+  const outsideRows = useMemo(() => {
+    if (!comparison) return [];
+    return comparison.outside.assetIds
+      .map((id) => ({ id, valueEur: calculateAssetValue(assetsById.get(id)!) }))
+      .sort((a, b) => b.valueEur - a.valueEur);
+  }, [comparison, assetsById]);
+  // The rows that fill the column's room (D-TL2): a closed model's own weights, then what is outside the model.
+  const [fillBoxRef, fill] = useFillRows([
+    modelRows.slice(minRows).map(() => MODEL_ROW_HEIGHT),
+    outsideRows.map(() => OUTSIDE_ROW_HEIGHT),
+  ]);
+  const [weightsAdded, outsideShown] = fill.counts;
+  const shownRows = modelRows.slice(0, minRows + weightsAdded);
+  const isFillRow = (index: number) => index >= minRows;
+  const allWeightsShown = shownRows.length === modelRows.length;
+  const nothingClosed = closed && allWeightsShown && modelRows.every((row) => row.memberAssetIds.length === 1);
   const debtNote = useMemo(() => describeModelDebtNote(allAssets, calculateAssetValue), [allAssets]);
   const toBuyEur = comparison ? comparison.rows.reduce((sum, row) => sum + Math.max(0, row.diffEur), 0) : 0;
 
@@ -232,8 +274,10 @@ export function PortafoglioModelloTile({
         )}
 
         {comparison && comparison.rows.length > 0 && (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-[13px]">
+          <div ref={fillBoxRef} className="mt-3 flex flex-1 flex-col">
+          <div style={fill.contentStyle} className="flex flex-col">
+            <div className="flex flex-auto flex-col overflow-x-auto">
+            <table className="w-full flex-auto text-[13px]">
               <thead>
                 <tr className="border-b border-border text-left">
                   <th scope="col" className={HEAD_CLASS}>
@@ -251,13 +295,14 @@ export function PortafoglioModelloTile({
                 </tr>
               </thead>
               <tbody>
-                {comparison.rows.map((row) => (
+                {shownRows.map((row, index) => (
                   <Fragment key={row.assetId}>
-                  <tr className="border-b border-border last:border-0">
-                    <th scope="row" className="py-1.5 pr-2 text-left font-normal text-foreground">
-                      {nameOf(row.assetId)}
-                      <span className="block text-[11px] text-muted-foreground">
-                        {labelOf(row.assetId)}
+                  <tr data-fill-row={isFillRow(index) ? '' : undefined} className="border-b border-border last:border-0">
+                    {/* A row that fills the room keeps to one line: its height is what the count divides by. */}
+                    <th scope="row" className={cn('py-1.5 pr-2 text-left font-normal text-foreground', isFillRow(index) && 'w-full max-w-0')}>
+                      <span className={cn('block', isFillRow(index) && 'truncate')}>{nameOf(row.assetId)}</span>
+                      <span className={cn('block text-[11px] text-muted-foreground', isFillRow(index) && 'truncate')}>
+                        {closed && row.memberAssetIds.length > 1 ? describeModelClosedGroup(labelOf(row.assetId), row.memberAssetIds.length) : labelOf(row.assetId)}
                         {row.candidate && (
                           <span className="ml-1.5 rounded-full bg-muted px-2 py-0.5 text-[11px]">{MODEL_CANDIDATE_TAG}</span>
                         )}
@@ -276,7 +321,7 @@ export function PortafoglioModelloTile({
                     <td className={`${NUM_CELL_CLASS} pr-0 ${row.diffEur >= 1 ? 'text-positive' : 'text-muted-foreground'}`}>{signedEur(row.diffEur)}</td>
                   </tr>
                   {/* AL16: a group is drawn as in the Target step — the buyer is the head, the others indented. */}
-                  {row.memberAssetIds.slice(1).map((memberId) => (
+                  {!closed && row.memberAssetIds.slice(1).map((memberId) => (
                     <tr key={memberId} className="border-b border-border last:border-0">
                       <th scope="row" className="py-1.5 pl-5 pr-2 text-left font-normal text-foreground">
                         {nameOf(memberId)}
@@ -291,16 +336,45 @@ export function PortafoglioModelloTile({
                 ))}
               </tbody>
             </table>
+            </div>
+            {longModel && (
+              <button
+                type="button"
+                aria-expanded={showAll}
+                onClick={() => setShowAll((open) => !open)}
+                // Nothing is closed: nothing to ask for, but the line stays, or its height would make room for one row less.
+                className={cn(TILE_FOOTER_ACTION_CLASS, 'mt-2 self-start text-[11px]', nothingClosed && 'invisible')}
+              >
+                {showAll ? MODEL_SHOW_LESS : allWeightsShown ? MODEL_SHOW_MEMBERS : describeModelShowAll(modelRows.length)}
+              </button>
+            )}
             {comparison.outside.assetIds.length > 0 && (
               <p className="mt-2 text-[12px] text-muted-foreground">
                 <span className={TILE_SUB_EYEBROW_CLASS}>{MODEL_OUTSIDE_LABEL}</span>{' '}
-                {comparison.outside.assetIds.map(labelOf).join(', ')} ·{' '}
+                {describeModelOutsideNames(outsideRows.map((row) => labelOf(row.id)), outsideShown)} ·{' '}
                 <span className="font-mono tabular-nums">{cachedFormatCurrencyEUR(comparison.outside.valueEur, true)}</span>
               </p>
             )}
+            {/* One a row where the column has room; the line above names the rest. */}
+            {outsideShown > 0 && (
+              <ul aria-label={MODEL_OUTSIDE_LABEL} data-testid="model-outside-rows">
+                {outsideRows.slice(0, outsideShown).map((row) => (
+                  <li key={row.id} data-fill-row="" style={{ height: OUTSIDE_ROW_HEIGHT }} className="flex items-center justify-between gap-3 border-t border-border text-[13px] first:border-t-0">
+                    <span className="min-w-0 truncate text-foreground">{nameOf(row.id)}</span>
+                    <span className="shrink-0 font-mono tabular-nums text-muted-foreground">{cachedFormatCurrencyEUR(row.valueEur, true)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div style={fill.creditStyle} data-fill-credit="" aria-hidden="true" />
+          </div>
+        )}
+        {comparison && comparison.rows.length > 0 && (
+          <>
             <p className="mt-2 text-[11px] text-muted-foreground">{describeModelSalesHint(overweightLabels)}</p>
             {debtNote && <p className="mt-1 text-[11px] text-muted-foreground">{debtNote}</p>}
-          </div>
+          </>
         )}
 
         {!objectivesOn && (

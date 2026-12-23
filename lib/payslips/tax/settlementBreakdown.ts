@@ -33,6 +33,8 @@ export interface SettlementBreakdown {
   deductions: number;
   /** 3. The incomplete year, the thirteenth's brackets and December's ordinary IRPEF. */
   decemberAndThirteenth: number;
+  /** D-BP82: the part of row 3 that is December's own IRPEF; the rest of it belongs to the conguaglio. Absent in an older snapshot. */
+  decemberTax?: number;
   /** 4. Rounding and what the estimate does not explain. */
   residual: number;
   /** |residual| > 50 €. */
@@ -88,6 +90,7 @@ export function breakdownSettlement(
     equityPlan: c1 / 100,
     deductions: c2 / 100,
     decemberAndThirteenth: c3 / 100,
+    decemberTax: estimate.decemberTax,
     residual: residual / 100,
     unexplained: Math.abs(residual) > UNEXPLAINED_THRESHOLD * 100,
     planCost: toCents(planCost) / 100,

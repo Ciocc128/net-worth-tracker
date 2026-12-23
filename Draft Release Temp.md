@@ -98,6 +98,10 @@
 
 ## 🐛 Bug Fixes
 
+- **Rendimenti, Storico, Previdenza and periodic emails** — Measures use the Italian calendar, including purchases, payments and pension contributions recorded near midnight. The page and the report agree on the measured months and their comparisons, and the year-to-date switches at Italian midnight even if the page stays open.
+
+- **Patrimonio — Movimenti** — Fixed the return figures of an instrument going wrong right after you added, changed or removed a trade from the window, until you closed and reopened it (buying 5 more units on a position of 10 could show a loss of 350 € where there was a gain of 250 €), and «Vendi tutto» offering the quantity you held before, which saved a partial sale. While the registry is being read again the three figures are hidden and the trade buttons wait; if the reading fails, the window says so and offers «Riprova». If the position changes after you press «Vendi tutto» and before you save, the sale waits until you press it again or correct the quantity.
+
 - **Patrimonio — Elimina** — Fixed the confirmation of a pension fund, a property or an account, which read its value in euro as a number of shares («12000 quote»); on a phone the choices and the links of the same window are now easy to tap.
 
 - Allocazione › Accumulo: in a group of equivalent instruments the target step now shows the figures (today's share, target, amount and shares to buy) on the instrument that buys, at its own price — it used to show them on the first of the list; the Calendario names the asset classes instead of printing their internal keys and its row buttons are 44px on touch.

@@ -192,25 +192,25 @@ export function detectSpendingAnomalies(
   month: number,
   monthOf: (expense: Expense) => { year: number; month: number }
 ): SpendingAnomaly[] {
-  return measureSpendingCategories(expenses, year, month, monthOf)
-    // Only increases: spending less is good news, not an anomaly.
-    .filter((m) => m.deltaPercent > ANOMALY_DELTA_PERCENT && m.absoluteDelta > ANOMALY_DELTA_ABSOLUTE)
-    .sort((a, b) => b.deltaPercent - a.deltaPercent);
+  return measureSpendingCategories(expenses, year, month, monthOf).filter(isAnomaly).sort(byDeltaDesc);
 }
 
+/** Only increases: spending less is good news, not an anomaly. */
+const isAnomaly = (m: SpendingAnomaly) => m.deltaPercent > ANOMALY_DELTA_PERCENT && m.absoluteDelta > ANOMALY_DELTA_ABSOLUTE;
+const byDeltaDesc = (a: SpendingAnomaly, b: SpendingAnomaly) => b.deltaPercent - a.deltaPercent;
+
 /**
- * The category that ran closest to being flagged: the highest delta against its own average among those that
- * have a baseline, whether or not it crossed the thresholds. The «Fuori scala» tile shows it when nothing is
- * flagged, so the tile is never only an absence (D-AS10). Null when no category has a baseline.
+ * The categories NOT flagged, from the one that ran closest to it: the highest delta against its own average first,
+ * among those that have a baseline. The «Fuori scala» tile shows the first when nothing is flagged, so it is never
+ * only an absence (D-AS10), and as many as fit beside a taller neighbour (D-TL2). Empty when no category has a baseline.
  */
 export function nearestToAnomaly(
   expenses: Expense[],
   year: number,
   month: number,
   monthOf: (expense: Expense) => { year: number; month: number }
-): SpendingAnomaly | null {
-  const measured = measureSpendingCategories(expenses, year, month, monthOf);
-  return measured.reduce<SpendingAnomaly | null>((best, m) => (best === null || m.deltaPercent > best.deltaPercent ? m : best), null);
+): SpendingAnomaly[] {
+  return measureSpendingCategories(expenses, year, month, monthOf).filter((m) => !isAnomaly(m)).sort(byDeltaDesc);
 }
 
 /** Every category of the month that has a baseline (3+ of the 6 reference months with spending), with its delta. */

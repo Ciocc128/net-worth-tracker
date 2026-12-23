@@ -4,12 +4,14 @@
  * StrategiaTab — Allocazione's third tab (RU8, doc/allocazione-strategia/README.md § 5.3, D-ST3):
  * where the weights are SET, named as the strip above it.
  *
- *   1  Target per classe (7) | Regola (5, AR4) over Effetto dei target (5, AR6)   id="target" | id="regola"
- *   2  Portafoglio modello (7) | Criteri del modello (5)                           id="portafoglio-modello"
+ *   Target per classe (7)      | Regola (5, AR4)            id="target" | id="regola"
+ *   Portafoglio modello (7)    | Effetto dei target (5, AR6)   id="portafoglio-modello"
+ *                              | Criteri del modello (5)
+ *
+ * One grid, two columns that end on the same line (TB1, doc/tile-senza-buchi/README.md; `CELL_CLASS` below).
  *
  * No verdict: a surface of settings (The Declaration-Tile Rule); the strip is its summary. Below
- * `desktop:` one column with no composition (every tile is a form), two columns from `tablet:` for
- * block 2 only; «Effetto dei target» is a closed row there (`useMobileSections`, AR6).
+ * `desktop:` one column with no composition (every tile is a form); «Effetto dei target» is a closed row there (`useMobileSections`, AR6).
  *
  * Block 1 replaces the three tiles Impostazioni › Allocazione had (total, formula, list): the source
  * pill in the aside (A mano · Formula per età · Dai traguardi, D-ST4), ONE reading, the total, the
@@ -72,7 +74,7 @@ import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
-import { Tile, TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
+import { Tile, TILE_CELL_CLASS, TILE_FILL_LIST_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { SAVED_BUTTON_CLASS, SaveButtonContent } from '@/components/ui/save-button-content';
@@ -86,6 +88,20 @@ import { ObiettiviDialog } from '@/components/allocation/ObiettiviDialog';
 
 /** Below `desktop:` «Effetto dei target» is the page's one closed row. A module constant (see `useMobileSections`). */
 const STRATEGIA_SECTIONS = [{ id: STRATEGIA_EFFECT_SECTION_ID, eyebrow: 'Effetto dei target' }] as const;
+
+/**
+ * Each tile's rows in the grid at `desktop:` (D-TL1, doc/tile-senza-buchi/README.md § 5): two columns that end on the
+ * same line. `rule` and `criteria` own the first and the last row, `target` ends with the second: each keeps its
+ * height, and the slack falls on the third, the grid's one `1fr`, where the effect and the model are (all `auto`, the
+ * browser would split it with the second and stretch the targets beside a model that needed the room).
+ */
+const CELL_CLASS = {
+  target: 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-1 desktop:row-span-2',
+  rule: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-1',
+  effect: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-2 desktop:row-span-2',
+  model: 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-3 desktop:row-span-2',
+  criteria: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-4',
+} as const;
 
 const SOURCE_LABELS: Record<TargetSource, string> = {
   manual: 'A mano',
@@ -293,10 +309,9 @@ export function StrategiaTab({
   return (
     <div className="mt-4 flex flex-col gap-3">
       <RowAnswers value={effectRowAnswers}>
-      {/* 1 · Target per classe (7) | Regola di ribilanciamento + Effetto dei target (5): one column below
-          `desktop:`, in the DOM's order (AR6, D-RA5, D-AR7). */}
-      <div className="grid grid-cols-1 gap-3 desktop:grid-cols-12">
-      <div id={STRATEGIA_ANCHORS.target} className={cn(TILE_CELL_CLASS, 'scroll-mt-4 desktop:col-span-7 desktop:self-start')}>
+      {/* One column below `desktop:`, in the DOM's order (AR6, D-RA5, D-AR7). */}
+      <div data-testid="strategia-grid" className="grid grid-cols-1 gap-3 desktop:grid-cols-12 desktop:grid-rows-[auto_auto_1fr_auto]">
+      <div id={STRATEGIA_ANCHORS.target} data-tile="target" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.target)}>
         <Tile
           eyebrow="Target per classe"
           aside={
@@ -372,7 +387,7 @@ export function StrategiaTab({
             </div>
           )}
 
-          <div className="mt-1 flex w-full flex-col divide-y divide-border">
+          <div className={cn(TILE_FILL_LIST_CLASS, 'mt-1 w-full divide-y divide-border')}>
             {goalTargets
               ? TARGET_CLASS_ORDER.filter((assetClass) => (goalTargets[assetClass]?.targetPercentage ?? 0) > 0).map((assetClass) => (
                   <GoalClassRow key={assetClass} assetClass={assetClass} percentage={goalTargets[assetClass]?.targetPercentage ?? 0} />
@@ -439,8 +454,7 @@ export function StrategiaTab({
       </div>
 
       {/* Regola — in the targets' draft: «Salva i target» writes it (AR4, D-AR8) — over Effetto dei target. */}
-      <div className="flex flex-col gap-3 desktop:col-span-5 desktop:self-start">
-        <div id={STRATEGIA_ANCHORS.rule} className={cn(TILE_CELL_CLASS, 'scroll-mt-4')}>
+        <div id={STRATEGIA_ANCHORS.rule} data-tile="rule" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.rule)}>
           <RegolaTile
             rule={slice.rebalanceRule}
             onChange={(rebalanceRule) => dispatch({ type: 'set', patch: { rebalanceRule } })}
@@ -450,15 +464,12 @@ export function StrategiaTab({
             lastReviewDate={lastReviewDate}
           />
         </div>
-        <div className={sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS}>
+        <div data-tile="effect" className={cn(sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS, CELL_CLASS.effect)}>
           <EffettoTile effect={effect} band={effectBand} collapse={sections.collapse(STRATEGIA_EFFECT_SECTION_ID)} />
         </div>
-      </div>
-      </div>
 
-      {/* 2 · Portafoglio modello | Criteri del modello — moved from Accumulo as they were (D-ST3). */}
-      <div id={STRATEGIA_ANCHORS.model} className="grid scroll-mt-4 grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-12">
-        <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-7 desktop:self-start')}>
+      {/* Portafoglio modello, then Criteri del modello — moved from Accumulo as they were (D-ST3). */}
+        <div id={STRATEGIA_ANCHORS.model} data-tile="model" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.model)}>
           <PortafoglioModelloTile
             ownerId={ownerId}
             allAssets={allAssets}
@@ -472,7 +483,7 @@ export function StrategiaTab({
             onAssetsChanged={onAssetsChanged}
           />
         </div>
-        <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-5 desktop:self-start')}>
+        <div data-tile="criteria" className={cn(TILE_CELL_CLASS, CELL_CLASS.criteria)}>
           <ObiettiviTile
             idealAllocation={idealAllocation}
             targetLeverageRatio={targetLeverageRatio}

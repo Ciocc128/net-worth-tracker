@@ -17,8 +17,8 @@
 
 import { expect } from '@playwright/test';
 
-const FIRESTORE = 'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents';
-const HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+export const FIRESTORE = 'http://127.0.0.1:8080/v1/projects/demo-net-worth/databases/(default)/documents';
+export const HEADERS = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
 const OWNER = 'test-user-1';
 const PLAN_ID = 'e2e-accumulo-plan';
 
@@ -39,12 +39,12 @@ function toFields(object: Json): Json {
   return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined).map(([key, value]) => [key, toValue(value)]));
 }
 
-async function write(path: string, data: Json): Promise<void> {
+export async function write(path: string, data: Json): Promise<void> {
   const res = await fetch(`${FIRESTORE}/${path}`, { method: 'PATCH', headers: HEADERS, body: JSON.stringify({ fields: toFields(data) }) });
   expect(res.ok, `${path}: ${res.status}`).toBe(true);
 }
 
-async function remove(path: string): Promise<void> {
+export async function remove(path: string): Promise<void> {
   await fetch(`${FIRESTORE}/${path}`, { method: 'DELETE', headers: HEADERS });
 }
 
@@ -54,15 +54,48 @@ function monthKeyAt(offset: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-const WEIGHTS = [
+const SEED_WEIGHTS = [
   { assetId: 'seed-vwce', targetPercentage: 50, label: 'Vanguard FTSE All-World', price: 110, quantity: 3 },
   { assetId: 'seed-aapl', targetPercentage: 20, label: 'Apple Inc.', price: 175, quantity: 1 },
   { assetId: 'seed-btp', targetPercentage: 30, label: 'BTP Valore 2030', price: 101, quantity: 1 },
 ];
 
+const TILE_PRICE = 100;
+const MAX_PURCHASES = 14;
+const MAX_CLOSED_PLANS = 6;
+const TILE_CLASSES = ['equity', 'bonds', 'commodity', 'crypto'] as const;
+const purchaseId = (n: number) => `e2e-pac-${n}`;
+const closedPlanId = (n: number) => `e2e-accumulo-closed-${n}`;
+
+export interface AccumuloShape {
+  /** The month's purchases (TB2): the first of `MAX_PURCHASES` invented instruments instead of the seed's three. */
+  purchases?: number;
+  /** How many finished plans «Piani conclusi» lists. */
+  closedPlans?: number;
+  /** The last of them stopped after two installments and has a name as long as a person may write one. */
+  interrupted?: boolean;
+}
+
+/** 55 characters, under the 60 the plan's dialog accepts. */
+export const LONG_PLAN_NAME = 'PIANO DI ACCUMULO PER LA CASA E LA PENSIONE INTEGRATIVA';
+const INTERRUPTED_AFTER = 2;
+
 /** Writes the model and the active plan (installment 3 of 12 open). */
-export async function seedAccumuloFixture(): Promise<void> {
+export async function seedAccumuloFixture({ purchases, closedPlans = 0, interrupted = false }: AccumuloShape = {}): Promise<void> {
   const now = new Date();
+  const WEIGHTS = purchases
+    ? Array.from({ length: purchases }, (_, i) => ({ assetId: purchaseId(i + 1), targetPercentage: 100 / purchases, label: `Strumento inventato ${i + 1}`, price: TILE_PRICE, quantity: 1 }))
+    : SEED_WEIGHTS;
+  if (purchases) {
+    await Promise.all(
+      WEIGHTS.map(({ assetId, label }, i) =>
+        write(`assets/${assetId}`, {
+          userId: OWNER, ticker: `PAC${i + 1}`, name: label, type: 'etf', assetClass: TILE_CLASSES[i % TILE_CLASSES.length], currency: 'EUR',
+          quantity: 10, currentPrice: TILE_PRICE, averageCost: TILE_PRICE, isLiquid: true, autoUpdatePrice: false, createdAt: now, updatedAt: now, lastPriceUpdate: now,
+        }),
+      ),
+    );
+  }
   await write(`modelPortfolios/${OWNER}`, {
     userId: OWNER,
     weights: WEIGHTS.map(({ assetId, targetPercentage }) => ({ assetId, targetPercentage })),
@@ -92,7 +125,7 @@ export async function seedAccumuloFixture(): Promise<void> {
   });
   // Two months ago: the seed's portfolio minus the two installments' purchases, the cash back.
   const baselineClasses = { equity: 14940, bonds: 303, crypto: 27500, cash: 9212 };
-  await write(`accumulationPlans/${PLAN_ID}`, {
+  const planDocument = {
     userId: OWNER,
     name: 'Piano E2E',
     status: 'active',
@@ -109,9 +142,11 @@ export async function seedAccumuloFixture(): Promise<void> {
     disposals: [],
     baseline: {
       capturedAt: now,
-      positionValuesEur: { [positionId('seed-vwce')]: 1540, [positionId('seed-aapl')]: 1400, [positionId('seed-btp')]: 303 },
+      positionValuesEur: purchases
+        ? Object.fromEntries(WEIGHTS.map(({ assetId }) => [positionId(assetId), 800]))
+        : { [positionId('seed-vwce')]: 1540, [positionId('seed-aapl')]: 1400, [positionId('seed-btp')]: 303 },
       sourceCashEur: 9212,
-      pricesEur: { 'seed-vwce': 110, 'seed-aapl': 175, 'seed-btp': 101 },
+      pricesEur: Object.fromEntries(WEIGHTS.map(({ assetId, price }) => [assetId, price])),
       measurement: { measuredAt: now, classNotionalEur: baselineClasses, marketBaseEur: 51955 },
     },
     installments,
@@ -119,11 +154,32 @@ export async function seedAccumuloFixture(): Promise<void> {
     createdAt: now,
     updatedAt: now,
     activatedAt: now,
-  });
+  };
+  await write(`accumulationPlans/${PLAN_ID}`, planDocument);
+  await Promise.all(
+    Array.from({ length: closedPlans }, (_, k) => {
+      const stopped = interrupted && k === closedPlans - 1;
+      const executed = stopped ? INTERRUPTED_AFTER : installments.length;
+      return write(`accumulationPlans/${closedPlanId(k + 1)}`, {
+        ...planDocument, name: stopped ? LONG_PLAN_NAME : `Piano concluso ${k + 1}`, status: stopped ? 'cancelled' : 'completed', startMonth: monthKeyAt(-14 - 12 * k), closedAt: now,
+        installments: installments.map((installment, i) => ({
+          ...installment, month: monthKeyAt(-14 - 12 * k + i),
+          ...(i === executed - 1 ? { measurement: planDocument.baseline.measurement } : {}),
+          lines: installment.lines.map((line) => (i < executed
+            ? { ...line, status: 'executed', executedQuantity: line.plannedQuantity, executedAmountEur: line.plannedAmountEur }
+            : { ...line, status: 'planned', executedQuantity: undefined, executedAmountEur: undefined })),
+        })),
+      });
+    }),
+  );
 }
 
-/** Removes both documents; safe to call when they are not there. */
+/** Removes everything a shape may have written; safe to call when it is not there. */
 export async function removeAccumuloFixture(): Promise<void> {
-  await remove(`accumulationPlans/${PLAN_ID}`);
-  await remove(`modelPortfolios/${OWNER}`);
+  await Promise.all([
+    remove(`accumulationPlans/${PLAN_ID}`),
+    remove(`modelPortfolios/${OWNER}`),
+    ...Array.from({ length: MAX_CLOSED_PLANS }, (_, k) => remove(`accumulationPlans/${closedPlanId(k + 1)}`)),
+    ...Array.from({ length: MAX_PURCHASES }, (_, i) => remove(`assets/${purchaseId(i + 1)}`)),
+  ]);
 }

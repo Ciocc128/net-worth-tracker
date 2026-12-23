@@ -121,9 +121,15 @@ describe('DB-K9: the consuntivo adds up (R10, R11)', () => {
     expect(actual.breakdown.deductions).toBe(-230);
     expect(actual.breakdown.decemberAndThirteenth).toBe(1830.83);
     const sum = actual.causes.reduce((s, c) => s + toCents(c.engine), 0);
-    expect(Math.abs(sum - toCents(actual.december))).toBeLessThanOrEqual(5);
-    expect(sum).toBe(34822);
-    expect(describeActualYear(actual, m.comparison, 2026).headline).toBe('A dicembre il conguaglio ti ha trattenuto 348,22\u00a0€.');
+    // D-BP82: the rows are the conguaglio (−430,00); December's IRPEF, 818,22 − 40,00 = 778,22, is apart and makes the saldo.
+    expect(actual.breakdown.decemberTax).toBe(778.22);
+    expect(sum).toBe(-43000);
+    expect(sum + toCents(actual.breakdown.decemberTax!)).toBe(34822);
+    // D-BP80: the headline is the conguaglio alone; the saldo, 348,22 withheld, is in the sentence.
+    const verdict = describeActualYear(actual, m.comparison, 2026);
+    expect(verdict.headline).toBe('A dicembre il conguaglio ti ha rimborsato 430,00\u00a0€.');
+    expect(verdict.sentence[0].text).toContain('Saldo di dicembre: 348,22\u00a0€ trattenuti, cioè');
+    expect(verdict.sentence[0].text).toContain('di IRPEF del mese meno i 430,00\u00a0€ di conguaglio.');
   });
 
   it('the net’s items add up to the gap to the cent, 9R62 and 1137 by name', () => {
@@ -186,8 +192,8 @@ describe('R13: the conguaglio in the Esploso', () => {
 
   it('the thin row under December', () => {
     const m = ok(buildFiscalYear(year(), 2026, settings()));
-    expect(describeDecemberSettlement(m.actual!, m.estimate!.december)).toEqual({
-      text: 'di cui conguaglio +430,00\u00a0€ a tuo favore (riga C e conguaglio dell’ulteriore detrazione) · IRPEF di dicembre stimata a novembre +1.398,79\u00a0€ a tuo favore',
+    expect(describeDecemberSettlement(m.actual!, m.estimate!.december, m.estimate!.conguaglio)).toEqual({
+      text: 'di cui conguaglio +430,00\u00a0€ a tuo favore (riga C e conguaglio dell’ulteriore detrazione) · conguaglio stimato a novembre +2.383,54\u00a0€ a tuo favore',
       favour: true,
     });
   });

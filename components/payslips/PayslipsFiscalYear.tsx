@@ -41,8 +41,12 @@ import { useReopenYear } from '@/lib/hooks/usePayslips';
 import { describeTileSources, type SourceTile, type TileSources } from '@/lib/payslips/summary/fiscalSources';
 import {
   buildFiscalVerdict,
+  describeEstimatedIncome,
   describeIncomeBridge,
   describeIncomeScarto,
+  shownIncome,
+  splitSaldo,
+  comparedFigures,
   describeJump,
   describeLaterPeriods,
   FISCAL_TILE_TARGETS,
@@ -274,7 +278,7 @@ function OpenFiscalYear({ view, year, payslips, settings, uid, isDemo }: Props) 
             </Tile>
           </div>
           <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
-            <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Stima />} asideWhenClosed={answerIncome(model.impliedNow, model.projection.R)} collapse={sections.collapse('bustepaga-reddito')}>
+            <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={model.actual ? <Consuntivo /> : <Stima />} asideWhenClosed={answerIncome(model.impliedNow, shownIncome(model).value, shownIncome(model).real)} collapse={sections.collapse('bustepaga-reddito')}>
               <RedditoBody model={model} />
             </Tile>
           </div>
@@ -316,6 +320,7 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
   if (!estimate) return null;
   const maxAbs = Math.max(...causes.map((c) => Math.abs(c.favour)), Math.abs(estimate.december), 1);
   const favourSaldo = -estimate.december;
+  const parts = splitSaldo(estimate.december, estimate.decemberTax);
   const sentences = describeSettlementAccount(model);
   // CH1 (§ 20.4 R3, R11): with December in hand the tile is «stima e reale»: the causes and the saldo as estimated in November,
   // then what was withheld (a later row C confirmed as this year's included) and the gap, from the person's side.
@@ -334,6 +339,7 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
         {causes.map((c) => (
           <CauseRow key={c.id} cause={c} maxAbs={maxAbs} />
         ))}
+        {parts && <SplitRows parts={parts} estimated />}
         <li
           className={cn('flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2', comparison ? 'text-[14px]' : 'text-[16px] font-semibold')}
           data-testid="settlement-saldo"
@@ -375,8 +381,8 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
       </ul>
       <p className="mb-2 mt-2 text-[12px] text-muted-foreground">
         {comparison
-          ? 'Le righe sommano al saldo stimato con i cedolini fino a novembre, IRPEF ordinaria di dicembre compresa; il saldo reale si legge dai cedolini.'
-          : 'Le righe sommano al saldo, che comprende l’IRPEF ordinaria di dicembre.'}
+          ? 'La stima è sui cedolini fino a novembre; il saldo reale si legge dai cedolini.'
+          : 'Le prime righe sommano al conguaglio; con l’IRPEF di dicembre fanno il saldo.'}
       </p>
       {sentences && (
         <div className="space-y-1 text-[13.5px]" data-testid="settlement-account">
@@ -415,6 +421,8 @@ function CongaglioTile({ model }: { model: Extract<FiscalYearModel, { status: 'o
 function ActualSettlementTile({ model, actual }: { model: Extract<FiscalYearModel, { status: 'ok' }>; actual: NonNullable<Extract<FiscalYearModel, { status: 'ok' }>['actual']> }) {
   const { causes } = actual;
   const favourSaldo = -actual.december;
+  const parts = actual.hasConguaglio ? splitSaldo(actual.december, actual.breakdown.decemberTax) : null;
+  const estimatedConguaglio = actual.hasConguaglio ? model.estimate?.conguaglio : undefined;
   const maxAbs = Math.max(...causes.map((c) => Math.abs(c.favour)), Math.abs(favourSaldo), 1);
   const comparison = model.comparison;
   const net = actual.net;
@@ -433,6 +441,7 @@ function ActualSettlementTile({ model, actual }: { model: Extract<FiscalYearMode
         {causes.map((c) => (
           <CauseRow key={c.id} cause={c} maxAbs={maxAbs} />
         ))}
+        {parts && <SplitRows parts={parts} />}
         <li className="flex min-h-[44px] items-center justify-between gap-3 border-t border-foreground py-2 text-[16px] font-semibold" data-testid="settlement-saldo">
           <span>
             Saldo di dicembre
@@ -443,14 +452,23 @@ function ActualSettlementTile({ model, actual }: { model: Extract<FiscalYearMode
           <span className={cn('tabular-nums', toCentsSafe(favourSaldo) > 0 && 'text-positive')}>{formatFavour(favourSaldo)}</span>
         </li>
       </ul>
-      <p className="mb-2 mt-2 text-[12px] text-muted-foreground">Le righe sommano al saldo del cedolino, che comprende l’IRPEF ordinaria di dicembre.</p>
+      <p className="mb-2 mt-2 text-[12px] text-muted-foreground">{parts ? 'Le prime righe sommano al conguaglio; con l’IRPEF di dicembre fanno il saldo del cedolino.' : 'Il saldo del cedolino è l’IRPEF ordinaria di dicembre.'}</p>
       <p className="m-0 text-[13.5px]" data-testid="settlement-account">
         {describeActualAccount(actual)}
       </p>
       <ul className="m-0 mt-2 list-none p-0 text-[13.5px]">
+        {comparison && estimatedConguaglio !== undefined && (
+          <li id={FISCAL_STRIP_SECTIONS.gap} className="flex min-h-[44px] scroll-mt-24 flex-wrap items-center justify-between gap-x-3 border-t border-border py-2" data-testid="settlement-conguaglio-gap">
+            <span>Conguaglio stimato a novembre</span>
+            <span className="tabular-nums">
+              {formatFavour(-estimatedConguaglio)} · scarto{' '}
+              <span className={cn(toCentsSafe(estimatedConguaglio - actual.settlement) > 0 && 'text-positive')}>{formatFavour(estimatedConguaglio - actual.settlement)}</span>
+            </span>
+          </li>
+        )}
         {comparison && (
-          <li id={FISCAL_STRIP_SECTIONS.gap} className="flex min-h-[44px] scroll-mt-24 flex-wrap items-center justify-between gap-x-3 border-t border-border py-2" data-testid="settlement-gap">
-            <span>Stimato a novembre</span>
+          <li id={estimatedConguaglio === undefined ? FISCAL_STRIP_SECTIONS.gap : undefined} className="flex min-h-[44px] scroll-mt-24 flex-wrap items-center justify-between gap-x-3 border-t border-border py-2" data-testid="settlement-gap">
+            <span>{estimatedConguaglio === undefined ? 'Stimato a novembre' : 'Saldo stimato a novembre'}</span>
             <span className="tabular-nums">
               {formatFavour(-comparison.estimate)} · scarto <span className={cn(toCentsSafe(-comparison.difference) > 0 && 'text-positive')}>{formatFavour(-comparison.difference)}</span>
             </span>
@@ -482,13 +500,37 @@ function ActualSettlementTile({ model, actual }: { model: Extract<FiscalYearMode
               Consuntivo dal cedolino: l’IRPEF dell’anno è la riga A più la riga C (il conguaglio), {eur(actual.due.grossTax)} di IRPEF lorda − {eur(actual.due.deductions)} di detrazioni − {eur(actual.due.further)} di ulteriore detrazione = {eur(actual.due.net)}.
             </span>
             <span>
-              Il piano azionario è l’IRPEF a scaglioni che il piano aggiunge contro le imposte trattenute; le detrazioni recuperate sono la riga C delle detrazioni più il conguaglio dell’ulteriore detrazione; l’IRPEF di dicembre e tredicesima è il resto, cioè l’IRPEF ordinaria del mese e il conguaglio dell’IRPEF lorda.
+              Il piano azionario è l’IRPEF a scaglioni che il piano aggiunge contro le imposte trattenute; le detrazioni recuperate sono la riga C delle detrazioni più il conguaglio dell’ulteriore detrazione; gli scaglioni sull’anno intero sono il resto del conguaglio. L’IRPEF di dicembre è il saldo meno il conguaglio.
             </span>
             {comparison && <span>La stima è quella fatta con i cedolini fino a novembre, ricalcolata con il motore di oggi.</span>}
           </>
         }
       />
     </Tile>
+  );
+}
+
+/** D-BP82: the subtotal the causes add up to, then December's own IRPEF: with it they make the saldo. */
+function SplitRows({ parts, estimated }: { parts: { conguaglio: number; decemberTax: number }; estimated?: boolean }) {
+  const figure = (favour: number) => (
+    <span className={cn('tabular-nums', toCentsSafe(favour) > 0 && 'text-positive')}>
+      <span className={cn(estimated && 'border-b border-dashed border-muted-foreground')}>{formatFavour(favour)}</span>
+    </span>
+  );
+  return (
+    <>
+      <li className="flex min-h-[44px] items-center justify-between gap-3 border-b border-border py-2 text-[14px] font-semibold" data-testid="settlement-conguaglio">
+        <span>Conguaglio</span>
+        {figure(-parts.conguaglio)}
+      </li>
+      <li className="flex min-h-[44px] items-center justify-between gap-3 py-2 text-[13.5px]" data-testid="settlement-month">
+        <span>
+          IRPEF di dicembre e tredicesima
+          <span className="block text-[12px] text-muted-foreground">la trattenuta del mese, agli scaglioni mensili</span>
+        </span>
+        {figure(-parts.decemberTax)}
+      </li>
+    </>
   );
 }
 
@@ -531,12 +573,14 @@ function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok'
   const { projection, impliedNow } = model;
   const scarto = describeIncomeScarto(model);
   const bridge = describeIncomeBridge(model);
-  const hi = Math.max(projection.R, impliedNow ?? 0, 1);
-  const common = Math.min(projection.R, impliedNow ?? projection.R);
+  const income = shownIncome(model);
+  const estimated = describeEstimatedIncome(model);
+  const hi = Math.max(income.value, impliedNow ?? 0, 1);
+  const common = Math.min(income.value, impliedNow ?? income.value);
   return (
     <div className="text-[13.5px]" data-testid="income-tile">
       <div className="mt-3 flex flex-wrap items-end gap-x-8 gap-y-2">
-        <Fig label="Proiettato" value={wholeEuro(Math.round(projection.R))} />
+        <Fig label={income.real ? 'Reddito dell’anno · reale' : 'Proiettato'} value={wholeEuro(Math.round(income.value))} />
         {impliedNow !== null && (
           <div>
             <p className="text-[12.5px] text-muted-foreground">Visto dal sistema paghe</p>
@@ -548,7 +592,7 @@ function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok'
         <div className="mt-3" data-testid="income-gap-bar">
           <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <span className="block h-full bg-foreground/70" style={{ width: `${(common / hi) * 100}%` }} />
-            <span className="block h-full bg-muted-foreground/40" style={{ width: `${(Math.abs(projection.R - impliedNow) / hi) * 100}%` }} />
+            <span className="block h-full bg-muted-foreground/40" style={{ width: `${(Math.abs(income.value - impliedNow) / hi) * 100}%` }} />
           </div>
           <p className="mt-1 text-[12.5px] font-medium tabular-nums">{scarto}</p>
         </div>
@@ -558,9 +602,15 @@ function RedditoBody({ model }: { model: Extract<FiscalYearModel, { status: 'ok'
           {bridge}
         </p>
       )}
+      {estimated && (
+        <p className="mt-1 text-[12.5px] text-muted-foreground" data-testid="income-estimated">
+          {estimated}
+        </p>
+      )}
       {model.implied.length > 0 && <ImpliedChart model={model} />}
-      <SourcesNote model={model} tile="income" subject="Il reddito proiettato">
+      <SourcesNote model={model} tile="income" subject={income.real ? 'Il reddito dell’anno' : 'Il reddito proiettato'}>
         <span>
+          {income.real && 'Il reddito reale è la riga A di dicembre più la riga C. La stima: '}
           Imponibile fino a {periodLabel(projection.lastPeriod)} {eur(projection.progressive)} + {projection.remaining} {projection.remaining === 1 ? 'mese' : 'mesi'} a {eur(projection.ordinary)} (media di {projection.window.map(monthShort).join(', ')}) + tredicesima netta {eur(projection.thirteenthNet)}.
         </span>
       </SourcesNote>
@@ -1057,14 +1107,15 @@ function ClosedSettlementBody({ model, fixedOn }: { model: OkFiscalYear; fixedOn
   const { comparison } = model;
   // § 21.5 R10: a year closed after DB2 keeps the causes of the saldo as printed; one closed before keeps November's.
   const causes = model.actual?.causes ?? model.causes;
-  if (!comparison) return <p className="m-0 text-[13.5px] text-muted-foreground">Senza i cedolini fino a novembre non c’era una stima da confrontare.</p>;
-  const estimate = -comparison.estimate;
-  const real = -comparison.actual;
-  const gap = -comparison.difference;
+  // D-BP82: a snapshot that kept December's IRPEF apart shows the two parts under the causes.
+  const parts = model.actual ? splitSaldo(model.actual.december, model.actual.breakdown.decemberTax) : splitSaldo(model.estimate?.december ?? 0, model.breakdown?.decemberTax);
+  const compared = comparedFigures(model);
+  if (!comparison || !compared) return <p className="m-0 text-[13.5px] text-muted-foreground">Senza i cedolini fino a novembre non c’era una stima da confrontare.</p>;
+  const { estimate, real, gap } = compared;
   return (
     <div className="text-[13.5px]" data-testid="closed-settlement">
       <ul className="m-0 list-none p-0">
-        <SettlementLine label="Stima" hint="sui cedolini fino a novembre" value={estimate} testId="closed-settlement-estimate" />
+        <SettlementLine label="Stima" hint={compared.basis === 'conguaglio' ? 'il conguaglio, sui cedolini fino a novembre' : 'sui cedolini fino a novembre'} value={estimate} testId="closed-settlement-estimate" />
         <SettlementLine
           label="Reale"
           hint={comparison.laterPeriods.length > 0 ? `dicembre e ${describeLaterPeriods(comparison.laterPeriods)}` : 'dal cedolino di dicembre'}
@@ -1087,6 +1138,7 @@ function ClosedSettlementBody({ model, fixedOn }: { model: OkFiscalYear; fixedOn
                 <span className={cn('whitespace-nowrap tabular-nums', toCentsSafe(c.favour) > 0 && 'text-positive')}>{formatFavour(c.favour)}</span>
               </li>
             ))}
+            {parts && <SplitRows parts={parts} />}
           </ul>
         </>
       )}
@@ -1131,7 +1183,7 @@ function ClosedFiscalYear({ model, closed, view, year, payslips, uid, isDemo }: 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   };
-  const gap = model.comparison ? -model.comparison.difference : null;
+  const gap = comparedFigures(model)?.gap ?? null;
 
   return (
     <div className="space-y-4" data-testid="closed-year">
@@ -1197,7 +1249,7 @@ function ClosedFiscalYear({ model, closed, view, year, payslips, uid, isDemo }: 
           </Tile>
         </div>
         <div className={cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-8')}>
-          <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Fixed on={fixedOn} />} asideWhenClosed={answerIncome(model.impliedNow, model.projection.R)} collapse={sections.collapse(CLOSED_SECTIONS.income)}>
+          <Tile eyebrow="Reddito: come ti vede il sistema paghe" aside={<Fixed on={fixedOn} />} asideWhenClosed={answerIncome(model.impliedNow, shownIncome(model).value, shownIncome(model).real)} collapse={sections.collapse(CLOSED_SECTIONS.income)}>
             <RedditoBody model={model} />
           </Tile>
         </div>

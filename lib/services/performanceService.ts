@@ -53,7 +53,8 @@ import {
 import { getDividendReceipts } from './dividendReceiptsService';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
-import { endOfMonthBound, getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { italyMonthStart, italyMonthEnd, monthIndex, monthFromIndex, parseItalyMonthLabel } from '@/lib/utils/expenseTotals';
 import { buildTwrIndex, computeDrawdownSeries, findMaxDrawdown } from '@/lib/utils/drawdownSeries';
 import { resolvePerformanceBase, type PerformanceBaseResolution } from '@/lib/utils/performanceBase';
 import type { PerformanceYieldPeriod } from '@/lib/utils/dividendYield';
@@ -84,7 +85,8 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * month's rows stop at the snapshot's capture day (`lib/utils/returnFlows.ts`,
  * doc/rendimenti-misura § 5.1–5.4); v10 = one formula per sub-period, the flow at mid-period
  * (modified Dietz, three guards) and every month of a snapshot gap in its flow, the IRR on the same
- * instants (`subPeriodFlow`/`subPeriodReturn` in `lib/utils/cashFlowMap.ts`, § 5.5–5.6).
+ * instants (`subPeriodFlow`/`subPeriodReturn` in `lib/utils/cashFlowMap.ts`, § 5.5–5.6);
+ * v11 = Italian measurement boundaries, explicit month labels and reference-month cache keys (REN11).
  *
  * FORK NOTE (2026-09-12): upstream reached its own `'v7'` independently, for a different math —
  * the two only fail to collide today because the two sides append a different SHAPE to the key
@@ -93,7 +95,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * The `-fork` suffix makes this fork's key permanently distinct from upstream's, regardless of
  * shape, so a merge can never read a stale cache entry as fresh; an upstream bump is carried as `v{n}-fork`.
  */
-const CACHE_MATH_VERSION = 'v10-fork';
+const CACHE_MATH_VERSION = 'v11-fork';
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -240,9 +242,7 @@ export function calculateTimeWeightedReturn(
   } else {
     const firstSnap = snapshots[0];
     const lastSnap = snapshots[snapshots.length - 1];
-    const periodStart = new Date(firstSnap.year, firstSnap.month - 1, 1);
-    const periodEnd = endOfMonthBound(lastSnap.year, lastSnap.month);
-    totalMonths = monthsElapsed(periodStart, periodEnd);
+    totalMonths = monthIndex(lastSnap) - monthIndex(firstSnap);
   }
   if (totalMonths <= 0) return null;
 
@@ -337,7 +337,7 @@ function solveIrrByBisection(flows: DatedFlow[]): number | null {
  * @param endNW - Ending net worth (inflow at t=numberOfMonths)
  * @param cashFlows - Monthly net cash flows during the period (positive = paid in)
  * @param numberOfMonths - Duration in months
- * @param periodStart - First day of the first MEASURED month; the anchor for every flow's date
+ * @param periodStart - First measured civil month; the anchor for every monthly flow
  * @returns Annualized IRR percentage, or null when no rate can explain the stream
  */
 export function calculateIRR(
@@ -345,14 +345,16 @@ export function calculateIRR(
   endNW: number,
   cashFlows: CashFlowData[],
   numberOfMonths: number,
-  periodStart: Date
+  periodStart: PeriodMonth
 ): number | null {
   if (numberOfMonths < 1 || startNW <= 0) return null;
 
   const flows: DatedFlow[] = [{ amount: -startNW, monthsFromStart: 0 }];
 
   for (const cf of cashFlows) {
-    const monthStart = monthsElapsed(periodStart, cf.date);
+    const flowMonth = parseItalyMonthLabel(cf.month);
+    if (!flowMonth) continue;
+    const monthStart = monthIndex(flowMonth) - monthIndex(periodStart);
     // A flow dated outside the measured window would be discounted over a time it did not spend
     // invested; the callers already filter by the same window, so this is a guard, not a policy.
     if (monthStart < 0 || monthStart >= numberOfMonths) continue;
@@ -590,35 +592,6 @@ export function calculateRecoveryTime(
 }
 
 /**
- * Whole months elapsed from one date to another — month boundaries crossed, days ignored.
- *
- * The measure of DISTANCE between two months: Jan → Mar is 2. Use it whenever the question is
- * "how long", as opposed to "how many months does this range cover" (that is
- * `calculateMonthsDifference`, which counts both ends). Mixing the two is a systematic off-by-one.
- *
- * @param from - Earlier date
- * @param to - Later date
- * @returns Months from `from` to `to`; negative when `to` precedes `from`
- */
-function monthsElapsed(from: Date, to: Date): number {
-  return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
-}
-
-/**
- * Calculate number of months a range COVERS, both ends included
- *
- * @param date1 - End date
- * @param date2 - Start date
- * @returns Number of months including both start and end months
- *
- * @example
- * calculateMonthsDifference(new Date(2025, 11), new Date(2025, 0)) // 12 months (Jan to Dec inclusive)
- */
-function calculateMonthsDifference(date1: Date, date2: Date): number {
-  return monthsElapsed(date2, date1) + 1; // +1 to include both start and end month
-}
-
-/**
  * The FIRST month the user asked for, per period — the "nominal" start.
  *
  * Nominal, not effective: it is what the selector means (January for YTD, eleven months ago for 1Y),
@@ -630,31 +603,28 @@ function calculateMonthsDifference(date1: Date, date2: Date): number {
  * rolling pseudo-periods are not selectable ranges: both return null.
  *
  * @param timePeriod - Period selector
- * @param customStartDate - First month the user picked, required for CUSTOM
+ * @param customStartMonth - First month the user picked, required for CUSTOM
  * @param referenceDate - "Today"; injectable so callers within one computation share a single clock
  */
 export function resolveNominalPeriodStart(
   timePeriod: TimePeriod,
-  customStartDate?: Date,
+  customStartMonth?: PeriodMonth,
   referenceDate: Date = new Date()
 ): PeriodMonth | null {
-  const toMonth = (date: Date): PeriodMonth => ({
-    year: date.getFullYear(),
-    month: date.getMonth() + 1,
-  });
+  const referenceMonth = getItalyMonthYear(referenceDate);
 
   switch (timePeriod) {
     case 'YTD':
-      return { year: referenceDate.getFullYear(), month: 1 };
+      return { year: referenceMonth.year, month: 1 };
     case '1Y':
       // 12 months of returns ending with the current month → starts 11 months ago
-      return toMonth(new Date(referenceDate.getFullYear(), referenceDate.getMonth() - 11, 1));
+      return monthFromIndex(monthIndex(referenceMonth) - 11);
     case '3Y':
-      return toMonth(new Date(referenceDate.getFullYear(), referenceDate.getMonth() - 35, 1));
+      return monthFromIndex(monthIndex(referenceMonth) - 35);
     case '5Y':
-      return toMonth(new Date(referenceDate.getFullYear(), referenceDate.getMonth() - 59, 1));
+      return monthFromIndex(monthIndex(referenceMonth) - 59);
     case 'CUSTOM':
-      return customStartDate ? toMonth(customStartDate) : null;
+      return customStartMonth ?? null;
     default:
       return null;
   }
@@ -672,22 +642,18 @@ export function resolveNominalPeriodStart(
  *
  * @param allSnapshots - All available snapshots
  * @param nominalPeriodStart - First month of the period; null means "no lower bound" (ALL)
- * @param endDate - Upper bound, inclusive
+ * @param endMonth - Closing month, inclusive
  */
 function selectSnapshotWindow(
   allSnapshots: MonthlySnapshot[],
   nominalPeriodStart: PeriodMonth | null,
-  endDate: Date
+  endMonth: PeriodMonth
 ): MonthlySnapshot[] {
-  // month - 2 in a 0-based Date index = the month BEFORE the period start; the Date constructor
-  // rolls a negative index over to the previous year.
-  const lowerBound = nominalPeriodStart
-    ? new Date(nominalPeriodStart.year, nominalPeriodStart.month - 2, 1)
-    : null;
-
+  const lowerBound = nominalPeriodStart ? monthIndex(nominalPeriodStart) - 1 : -Infinity;
+  const upperBound = monthIndex(endMonth);
   return allSnapshots.filter(snapshot => {
-    const snapshotDate = new Date(snapshot.year, snapshot.month - 1, 1);
-    return (lowerBound === null || snapshotDate >= lowerBound) && snapshotDate <= endDate;
+    const index = monthIndex(snapshot);
+    return index >= lowerBound && index <= upperBound;
   });
 }
 
@@ -696,27 +662,27 @@ function selectSnapshotWindow(
  *
  * @param allSnapshots - All available snapshots (including dummy data)
  * @param timePeriod - Time period selector (YTD, 1Y, 3Y, 5Y, ALL, CUSTOM)
- * @param customStartDate - Start date for CUSTOM period
- * @param customEndDate - End date for CUSTOM period
+ * @param customStartMonth - Start date for CUSTOM period
+ * @param customEndMonth - End date for CUSTOM period
  * @param referenceDate - "Today"; injectable so one computation uses a single clock
  * @returns Filtered snapshots for the period (empty when CUSTOM is missing its dates)
  */
 export function getSnapshotsForPeriod(
   allSnapshots: MonthlySnapshot[],
   timePeriod: TimePeriod,
-  customStartDate?: Date,
-  customEndDate?: Date,
+  customStartMonth?: PeriodMonth,
+  customEndMonth?: PeriodMonth,
   referenceDate: Date = new Date()
 ): MonthlySnapshot[] {
   // ALL is the whole history — no lower bound to reach back from, and no upper bound to apply.
   if (timePeriod === 'ALL') return allSnapshots;
 
-  const nominalPeriodStart = resolveNominalPeriodStart(timePeriod, customStartDate, referenceDate);
+  const nominalPeriodStart = resolveNominalPeriodStart(timePeriod, customStartMonth, referenceDate);
   if (!nominalPeriodStart) return []; // CUSTOM without dates, or a non-selectable period
-  if (timePeriod === 'CUSTOM' && !customEndDate) return [];
+  if (timePeriod === 'CUSTOM' && !customEndMonth) return [];
 
-  const endDate = timePeriod === 'CUSTOM' ? customEndDate! : referenceDate;
-  return selectSnapshotWindow(allSnapshots, nominalPeriodStart, endDate);
+  const endMonth = timePeriod === 'CUSTOM' ? customEndMonth! : getItalyMonthYear(referenceDate);
+  return selectSnapshotWindow(allSnapshots, nominalPeriodStart, endMonth);
 }
 
 /**
@@ -730,9 +696,9 @@ export function getSnapshotsForPeriod(
  */
 export function selectSnapshotsForMetrics(
   allSnapshots: MonthlySnapshot[],
-  metrics: Pick<PerformanceMetrics, 'nominalPeriodStart' | 'endDate'>
+  metrics: Pick<PerformanceMetrics, 'nominalPeriodStart' | 'endMonth'>
 ): MonthlySnapshot[] {
-  return selectSnapshotWindow(allSnapshots, metrics.nominalPeriodStart ?? null, metrics.endDate);
+  return metrics.endMonth ? selectSnapshotWindow(allSnapshots, metrics.nominalPeriodStart ?? null, metrics.endMonth) : [];
 }
 
 /**
@@ -769,8 +735,7 @@ export function getCashFlowsFromExpenses(
     // The ITALIAN month (D-TM6, doc/totali-mensili § 6.4): the month every other page buckets by,
     // and the one an aggregated row of the monthly totals stands in. On a server in UTC the local
     // month put a row saved at Italian midnight on the 1st into the month before.
-    const { year: italyYear, month: italyMonth } = getItalyMonthYear(expense.date);
-    const key = `${italyYear}-${String(italyMonth).padStart(2, '0')}`;
+    const key = monthKeyOf(expense.date);
 
     if (!monthlyMap.has(key)) {
       monthlyMap.set(key, { income: 0, expenses: 0, dividendIncome: 0 });
@@ -797,7 +762,8 @@ export function getCashFlowsFromExpenses(
   monthlyMap.forEach((value, key) => {
     const [year, month] = key.split('-').map(Number);
     cashFlows.push({
-      date: new Date(year, month - 1, 1),
+      month: key,
+      date: italyMonthStart({ year, month }),
       income: value.income,
       expenses: value.expenses,
       dividendIncome: value.dividendIncome,
@@ -805,11 +771,13 @@ export function getCashFlowsFromExpenses(
     });
   });
 
-  return cashFlows.sort((a, b) => a.date.getTime() - b.date.getTime());
+  return cashFlows.sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /** The measured span of a period: where it opens, where it closes, and how many months it links. */
 interface MeasuredWindow {
+  startMonth: PeriodMonth;
+  endMonth: PeriodMonth;
   /** The 1st of the month AFTER the starting valuation. */
   startDate: Date;
   /** The last instant of the closing snapshot's month. */
@@ -830,12 +798,13 @@ interface MeasuredWindow {
  * @param now - "Today", the cap of the dividend window
  */
 function resolveMeasuredWindow(startSnapshot: MonthlySnapshot, endSnapshot: MonthlySnapshot, now: Date): MeasuredWindow {
-  // month index (0-based) === month number (1-based) → the first day of the FOLLOWING month
-  const startDate = new Date(startSnapshot.year, startSnapshot.month, 1);
-  const endDate = endOfMonthBound(endSnapshot.year, endSnapshot.month);
+  const startMonth = monthFromIndex(monthIndex(startSnapshot) + 1);
+  const endMonth = { year: endSnapshot.year, month: endSnapshot.month };
+  const startDate = italyMonthStart(startMonth);
+  const endDate = italyMonthEnd(endMonth);
   // For dividend calculations, cap at today to exclude future dividends not yet received
   const dividendEndDate = endDate > now ? now : endDate;
-  return { startDate, endDate, dividendEndDate, numberOfMonths: calculateMonthsDifference(endDate, startDate) };
+  return { startMonth, endMonth, startDate, endDate, dividendEndDate, numberOfMonths: monthIndex(endMonth) - monthIndex(startMonth) + 1 };
 }
 
 /** The five pre-computed periods, by their key in `PerformanceData`. */
@@ -878,10 +847,10 @@ export function resolveYieldPeriods(snapshots: MonthlySnapshot[], now: Date): Pe
  * closed months as the aggregated rows of their totals, WITHOUT the dividend category's cells; that
  * category from its real rows in every month (`buildReturnFlowAdjustments` matches them to the
  * ledger by id and reads `linkedCashAssetId`); the running month from its rows, which the B3 cutoff
- * cuts at the snapshot's day. Same figures as the rows (CA5), `CACHE_MATH_VERSION` unchanged.
+ * cuts at the snapshot's day. Same figures as the rows (CA5).
  */
-async function readPerformanceExpenses(userId: string, from: Date, to: Date, dividendCategoryId?: string): Promise<Expense[]> {
-  const rows = await readExpenseFlows(userId, { from, realRowsCategoryId: dividendCategoryId });
+async function readPerformanceExpenses(userId: string, from: Date, to: Date, dividendCategoryId: string | undefined, now: Date): Promise<Expense[]> {
+  const rows = await readExpenseFlows(userId, { from, realRowsCategoryId: dividendCategoryId, now });
   return rows.filter((row) => row.date >= from && row.date <= to);
 }
 
@@ -906,35 +875,36 @@ export async function calculatePerformanceForPeriod(
   allSnapshots: MonthlySnapshot[],
   timePeriod: TimePeriod,
   riskFreeRate: number,
-  customStartDate?: Date,
-  customEndDate?: Date,
+  customStartMonth?: PeriodMonth,
+  customEndMonth?: PeriodMonth,
   preFetchedExpenses?: Expense[],
   dividendCategoryId?: string,
   pensionFlows: PensionBoundaryFlow[] = [],
   portfolioFlows: PortfolioBoundaryFlow[] = [],
-  returnFlows: ReturnFlowContext = EMPTY_RETURN_FLOW_CONTEXT
+  returnFlows: ReturnFlowContext = EMPTY_RETURN_FLOW_CONTEXT,
+  now: Date = new Date()
 ): Promise<PerformanceMetrics> {
   // One clock for the whole computation: period selection, the nominal start recorded in the
   // payload and the dividend cap must not disagree because they each called new Date().
-  const now = new Date();
-
   // Get snapshots for period
   const snapshots = getSnapshotsForPeriod(
     allSnapshots,
     timePeriod,
-    customStartDate,
-    customEndDate,
+    customStartMonth,
+    customEndMonth,
     now
   );
-  const nominalPeriodStart = resolveNominalPeriodStart(timePeriod, customStartDate, now);
+  const nominalPeriodStart = resolveNominalPeriodStart(timePeriod, customStartMonth, now);
 
   // Base metrics object (in case of errors)
   const baseMetrics: PerformanceMetrics = {
     timePeriod,
     nominalPeriodStart,
-    startDate: customStartDate || new Date(),
-    endDate: customEndDate || new Date(),
-    dividendEndDate: new Date(),  // Default to now for error cases
+    startMonth: null,
+    endMonth: null,
+    startDate: customStartMonth ? italyMonthStart(customStartMonth) : now,
+    endDate: customEndMonth ? italyMonthEnd(customEndMonth) : now,
+    dividendEndDate: now,  // Default to now for error cases
     startNetWorth: 0,
     endNetWorth: 0,
     cashFlows: [],
@@ -1008,7 +978,7 @@ export async function calculatePerformanceForPeriod(
   // affect that return), where taking sortedSnapshots[1] would have opened it in March.
   const startSnapshot = sortedSnapshots[0];
   const endSnapshot = sortedSnapshots[sortedSnapshots.length - 1];
-  const { startDate, endDate, dividendEndDate, numberOfMonths } = resolveMeasuredWindow(startSnapshot, endSnapshot, now);
+  const { startMonth, endMonth, startDate, endDate, dividendEndDate, numberOfMonths } = resolveMeasuredWindow(startSnapshot, endSnapshot, now);
   if (numberOfMonths < 1) {
     // Two snapshots in the same month (duplicates): there is no measurable span, and every
     // annualized metric would divide by zero years.
@@ -1022,7 +992,7 @@ export async function calculatePerformanceForPeriod(
   // § 5.4): a salary in the calendar for the 27th is not in the balances of the 10th. A closed
   // month counts whole. The measured and the pension flows come from the snapshots: no cap.
   const flowEndDate = capAtCutoff(endDate, resolveFlowCutoff(allSnapshots, now));
-  const expenses = preFetchedExpenses ?? (await readPerformanceExpenses(userId, startDate, endDate, dividendCategoryId));
+  const expenses = preFetchedExpenses ?? (await readPerformanceExpenses(userId, startDate, endDate, dividendCategoryId, now));
   const expenseCashFlows = getCashFlowsFromExpenses(expenses, startDate, flowEndDate, dividendCategoryId);
   // The measured boundary flows first (they replace the savings month by month), then each
   // branch's correction (gross of tax, net of fees, a distribution inside the base is return), then
@@ -1061,8 +1031,8 @@ export async function calculatePerformanceForPeriod(
   // is the funds' own entry. Kept apart from netCashFlow (the Contributi tile's figure), summed
   // with it for every formula that neutralises external capital.
   const pensionFlow = cashFlows.reduce((sum, cf) => sum + (cf.pensionFlow ?? 0), 0);
-  const firstMonthKey = monthKeyOf(startDate);
-  const lastMonthKey = monthKeyOf(endDate);
+  const firstMonthKey = monthKey(startMonth.year, startMonth.month);
+  const lastMonthKey = monthKey(endMonth.year, endMonth.month);
   const inWindow = (flow: { month: string }) => flow.month >= firstMonthKey && flow.month <= lastMonthKey;
   const pensionEntryFlow = pensionFlows.filter((flow) => flow.kind === 'entry' && inWindow(flow)).reduce((sum, flow) => sum + flow.amount, 0);
   const pensionInternalFlow = pensionFlows.filter((flow) => flow.kind === 'transfer' && inWindow(flow)).reduce((sum, flow) => sum + flow.amount, 0);
@@ -1104,7 +1074,7 @@ export async function calculatePerformanceForPeriod(
     endSnapshot.totalNetWorth,
     cashFlows,
     numberOfMonths,
-    startDate
+    startMonth
   );
 
   const volatility = calculateVolatility(sortedSnapshots, cashFlows);
@@ -1142,6 +1112,8 @@ export async function calculatePerformanceForPeriod(
   return {
     timePeriod,
     nominalPeriodStart,
+    startMonth,
+    endMonth,
     startDate,
     endDate,
     dividendEndDate,
@@ -1197,7 +1169,7 @@ function serializeMetrics(m: PerformanceMetrics): FirestorePerformanceMetrics {
     startDate: Timestamp.fromDate(m.startDate),
     endDate: Timestamp.fromDate(m.endDate),
     dividendEndDate: Timestamp.fromDate(m.dividendEndDate),
-    cashFlows: m.cashFlows.map(serializeCashFlow),
+    cashFlows: [...m.cashFlows].sort((a, b) => a.month.localeCompare(b.month)).map(serializeCashFlow),
   };
 }
 
@@ -1207,7 +1179,7 @@ function deserializeMetrics(m: FirestorePerformanceMetrics): PerformanceMetrics 
     startDate: m.startDate.toDate(),
     endDate: m.endDate.toDate(),
     dividendEndDate: m.dividendEndDate.toDate(),
-    cashFlows: m.cashFlows.map(deserializeCashFlow),
+    cashFlows: m.cashFlows.map(deserializeCashFlow).sort((a, b) => a.month.localeCompare(b.month)),
   };
 }
 
@@ -1341,15 +1313,14 @@ function hashTokens(tokens: string[]): string {
  *  - the dividend registry (payer, gross, tax, synced row, by month), the sales' withheld tax, the
  *    base's exclusions and the running month's capture day — what the two branch corrections read
  *    (`returnFlowTokens`, doc/rendimenti-misura § 6);
+ *  - the Italian reference month, which changes the preset windows even without new inputs;
  *  - `CACHE_MATH_VERSION`, the manual lever for when the MATH changes but the inputs do not — the
  *    only case no input signature can detect. See its declaration for when to bump it.
  *
  * WHAT STALE COSTS: nothing is corrupted — the payload is only ever a recomputable projection of
  * Firestore data, and the 6h TTL in `getAllPerformanceData` bounds any miss of this list. The user
  * sees numbers that are internally consistent but computed from a previous input, and the Aggiorna
- * button (`forceRefresh`) always bypasses the cache. Known residual: the period boundaries depend on
- * TODAY, so on the first visit after a month rollover the cached YTD/1Y/3Y/5Y still describe the
- * previous month's window until the TTL expires or a new snapshot lands.
+ * button (`forceRefresh`) always bypasses the cache.
  *
  * A 32-bit hash can in principle collide; the key also carries the snapshot count and the last
  * month's value, so a collision would have to match all of them at once.
@@ -1362,8 +1333,10 @@ export function buildCacheKey(inputs: {
   /** The registry, the sale taxes and the running month's cap the branch corrections read (F08). */
   returnFlows?: ReturnFlowContext;
   cutoff?: Date | null;
+  now?: Date;
 }): string {
   const { snapshots, base, riskFreeRate, dividendCategoryId } = inputs;
+  const referenceMonth = monthKeyOf(inputs.now ?? new Date());
 
   // The three toggles, the month the funds enter, and every boundary flow of both channels (a
   // contribution recorded today, or a trade recorded in the ledger, rewrites the flows while the
@@ -1374,7 +1347,7 @@ export function buildCacheKey(inputs: {
   const baseSignature = `p${base.options.includePensionFunds ? 1 : 0}e${base.options.includeExcludedAssets ? 1 : 0}c${base.options.excludeCash ? 1 : 0}-pe${base.pensionEntryMonth ?? 'none'}-pf${flowsSignature}-mf${base.portfolioFlows.length}${measuredSignature}`;
   const settingsSignature = `r${riskFreeRate}d${dividendCategoryId ?? 'none'}-rf${hashTokens(returnFlowTokens(inputs.returnFlows ?? EMPTY_RETURN_FLOW_CONTEXT, inputs.cutoff ?? null))}`;
 
-  if (snapshots.length === 0) return `${CACHE_MATH_VERSION}-0-${baseSignature}-${settingsSignature}`;
+  if (snapshots.length === 0) return `${CACHE_MATH_VERSION}-${referenceMonth}-0-${baseSignature}-${settingsSignature}`;
 
   const last = snapshots.reduce((latest, s) =>
     s.year !== latest.year ? (s.year > latest.year ? s : latest) : s.month > latest.month ? s : latest
@@ -1382,6 +1355,7 @@ export function buildCacheKey(inputs: {
 
   return [
     CACHE_MATH_VERSION,
+    referenceMonth,
     snapshots.length,
     `${last.year}-${last.month}`,
     Math.round(last.totalNetWorth),
@@ -1435,6 +1409,7 @@ export interface PerformanceSetup {
   returnFlows: ReturnFlowContext;
   /** `buildCacheKey` over the above: equal keys mean equal pre-computed metrics. */
   cacheKey: string;
+  now: Date;
 }
 
 /**
@@ -1451,7 +1426,7 @@ export interface PerformanceSetup {
  * WARNING: lib/services/pdfDataService.ts resolves the same base through the SAME function. Keep
  * every call site on `resolvePerformanceBase` or the report silently disagrees with the page.
  */
-export function resolvePerformanceSetup(inputs: PerformanceInputs): PerformanceSetup {
+export function resolvePerformanceSetup(inputs: PerformanceInputs, now: Date = new Date()): PerformanceSetup {
   const { snapshots, assets, contributions, settings, trades } = inputs;
   const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades });
 
@@ -1461,10 +1436,10 @@ export function resolvePerformanceSetup(inputs: PerformanceInputs): PerformanceS
   const dividendCategoryId = settings?.dividendIncomeCategoryId;
 
   const returnFlows: ReturnFlowContext = { dividends: inputs.dividends ?? [], trades, excludedAssetIds: base.excludedAssetIds };
-  const cutoff = resolveFlowCutoff(base.snapshots, new Date());
+  const cutoff = resolveFlowCutoff(base.snapshots, now);
 
-  const cacheKey = buildCacheKey({ snapshots: base.snapshots, base, riskFreeRate, dividendCategoryId, returnFlows, cutoff });
-  return { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKey };
+  const cacheKey = buildCacheKey({ snapshots: base.snapshots, base, riskFreeRate, dividendCategoryId, returnFlows, cutoff, now });
+  return { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKey, now };
 }
 
 /**
@@ -1484,11 +1459,11 @@ export function resolvePerformanceSetup(inputs: PerformanceInputs): PerformanceS
  *   its hooks, once for the whole app). Absent, they are read here — the result is the same.
  * @returns Complete performance data for all periods
  */
-export async function getAllPerformanceData(userId: string, forceRefresh = false, inputs?: PerformanceInputs): Promise<PerformanceData> {
+export async function getAllPerformanceData(userId: string, forceRefresh = false, inputs?: PerformanceInputs, now: Date = new Date()): Promise<PerformanceData> {
   // ==== STEP 1: The inputs — the caller's, or read here in parallel ====
   const resolvedInputs = inputs ?? (await readPerformanceInputs(userId));
 
-  const { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKey } = resolvePerformanceSetup(resolvedInputs);
+  const { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKey } = resolvePerformanceSetup(resolvedInputs, now);
   const { snapshots, pensionFlows, portfolioFlows } = base;
 
   // ==== STEP 2: Check cache before fetching expenses ====
@@ -1518,18 +1493,18 @@ export async function getAllPerformanceData(userId: string, forceRefresh = false
   if (sortedSnapshots.length > 0) {
     const firstSnapshot = sortedSnapshots[0];
     const lastSnapshot = sortedSnapshots[sortedSnapshots.length - 1];
-    const overallStartDate = new Date(firstSnapshot.year, firstSnapshot.month - 1, 1);
-    const overallEndDate = endOfMonthBound(lastSnapshot.year, lastSnapshot.month);
-    allExpenses = await readPerformanceExpenses(userId, overallStartDate, overallEndDate, dividendCategoryId);
+    const overallStartDate = italyMonthStart(firstSnapshot);
+    const overallEndDate = italyMonthEnd(lastSnapshot);
+    allExpenses = await readPerformanceExpenses(userId, overallStartDate, overallEndDate, dividendCategoryId, now);
   }
 
   // ==== STEP 4: Calculate metrics for all time periods ====
   const periodOf = (period: TimePeriod) =>
-    calculatePerformanceForPeriod(userId, snapshots, period, riskFreeRate, undefined, undefined, allExpenses, dividendCategoryId, pensionFlows, portfolioFlows, returnFlows);
+    calculatePerformanceForPeriod(userId, snapshots, period, riskFreeRate, undefined, undefined, allExpenses, dividendCategoryId, pensionFlows, portfolioFlows, returnFlows, now);
   const [ytd, oneYear, threeYear, fiveYear, allTime] = await Promise.all([periodOf('YTD'), periodOf('1Y'), periodOf('3Y'), periodOf('5Y'), periodOf('ALL')]);
 
   // ==== STEP 5: Calculate the rolling 12-month windows (reuse allExpenses — no extra Firestore queries) ====
-  const rolling12M = await calculateRollingPeriods(userId, snapshots, 12, riskFreeRate, dividendCategoryId, allExpenses, pensionFlows, portfolioFlows, returnFlows);
+  const rolling12M = await calculateRollingPeriods(userId, snapshots, 12, riskFreeRate, dividendCategoryId, allExpenses, pensionFlows, portfolioFlows, returnFlows, now);
 
   const result: PerformanceData = {
     ytd,
@@ -1539,7 +1514,7 @@ export async function getAllPerformanceData(userId: string, forceRefresh = false
     allTime,
     custom: null,
     rolling12M,
-    lastUpdated: new Date(),
+    lastUpdated: now,
     snapshotCount: snapshots.length,
   };
 
@@ -1563,9 +1538,8 @@ export async function getAllPerformanceData(userId: string, forceRefresh = false
  *
  * Uses in-memory filtering of pre-fetched expenses to avoid N Firestore queries.
  *
- * ASSUMPTION: snapshots are monthly and contiguous, so `windowMonths + 1` snapshots span
- * `windowMonths` measured months. It is the same assumption the index arithmetic below already
- * makes; with a hole in the series a window would cover more calendar time than its name says.
+ * The rolling selection takes `windowMonths + 1` observations. If snapshots have a gap, their
+ * actual calendar span is longer and supplies the annualization denominator.
  *
  * @param userId - User ID for data fetching
  * @param allSnapshots - All snapshots
@@ -1587,7 +1561,8 @@ export async function calculateRollingPeriods(
   prefetchedExpenses?: Expense[],
   pensionFlows: PensionBoundaryFlow[] = [],
   portfolioFlows: PortfolioBoundaryFlow[] = [],
-  returnFlows: ReturnFlowContext = EMPTY_RETURN_FLOW_CONTEXT
+  returnFlows: ReturnFlowContext = EMPTY_RETURN_FLOW_CONTEXT,
+  now: Date = new Date()
 ): Promise<RollingPeriodPerformance[]> {
   const sortedSnapshots = [...allSnapshots]
     .sort((a, b) => {
@@ -1601,16 +1576,16 @@ export async function calculateRollingPeriods(
 
   const firstSnapshot = sortedSnapshots[0];
   const lastSnapshot = sortedSnapshots[sortedSnapshots.length - 1];
-  const overallStartDate = new Date(firstSnapshot.year, firstSnapshot.month - 1, 1);
-  const overallEndDate = endOfMonthBound(lastSnapshot.year, lastSnapshot.month);
+  const overallStartDate = italyMonthStart(firstSnapshot);
+  const overallEndDate = italyMonthEnd(lastSnapshot);
 
   // Reuse caller-supplied expenses to avoid a redundant Firestore query
-  const allExpenses = prefetchedExpenses ?? await readPerformanceExpenses(userId, overallStartDate, overallEndDate, dividendCategoryId);
+  const allExpenses = prefetchedExpenses ?? await readPerformanceExpenses(userId, overallStartDate, overallEndDate, dividendCategoryId, now);
 
   const rollingPeriods: RollingPeriodPerformance[] = [];
   // The running month's cap (doc/rendimenti-misura § 5.4), one for every window: only the last
   // window can reach the running month.
-  const cutoff = resolveFlowCutoff(sortedSnapshots, new Date());
+  const cutoff = resolveFlowCutoff(sortedSnapshots, now);
 
   for (let i = windowMonths; i < sortedSnapshots.length; i++) {
     const endSnapshot = sortedSnapshots[i];
@@ -1620,8 +1595,13 @@ export async function calculateRollingPeriods(
     // already inside its value, so counting its cash flows again would subtract them twice — and
     // closes at the LAST INSTANT of the end month: bounded at midnight on the 1st, the filter in
     // getCashFlowsFromExpenses (`date <= endDate`) threw away every movement of the closing month.
-    const periodStartDate = new Date(valuationSnapshot.year, valuationSnapshot.month, 1);
-    const periodEndDate = endOfMonthBound(endSnapshot.year, endSnapshot.month);
+    const {
+      startMonth: periodStartMonth,
+      endMonth: periodEndMonth,
+      startDate: periodStartDate,
+      endDate: periodEndDate,
+      numberOfMonths: measuredMonths,
+    } = resolveMeasuredWindow(valuationSnapshot, endSnapshot, now);
 
     // Get snapshots and cash flows for this window
     const windowSnapshots = sortedSnapshots.slice(i - windowMonths, i + 1);
@@ -1643,19 +1623,20 @@ export async function calculateRollingPeriods(
       valuationSnapshot.totalNetWorth,
       endSnapshot.totalNetWorth,
       netCashFlow,
-      windowMonths
+      measuredMonths
     );
 
-    // Calculate volatility and Sharpe. windowMonths is passed explicitly so TWR and CAGR annualize
-    // over the SAME span — the derived length would be read off the snapshots, and a rolling Sharpe
-    // built on one basis while its CAGR sits on another is two answers to one question.
+    // The calendar span can exceed the requested number of observations when snapshots have gaps.
+    // Both rates annualize the same measured months.
     const volatility = calculateVolatility(windowSnapshots, cashFlows);
-    const twr = calculateTimeWeightedReturn(windowSnapshots, cashFlows, windowMonths);
+    const twr = calculateTimeWeightedReturn(windowSnapshots, cashFlows, measuredMonths);
     const sharpeRatio = twr !== null && volatility !== null
       ? calculateSharpeRatio(twr, riskFreeRate, volatility)
       : null;
 
     rollingPeriods.push({
+      periodStartMonth,
+      periodEndMonth,
       periodEndDate,
       periodStartDate,
       // `?? null`, never `|| 0`: a window that ends where it started is a real 0%, a window with no

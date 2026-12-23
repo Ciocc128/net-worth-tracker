@@ -21,6 +21,8 @@ export const SANKEY_SIGNATURE = 'node_modules/d3-sankey/';
  * module's PATH: the importer's chunk names it too, in the loader of its `import()`.
  */
 export const UNDERWATER_CHART_SIGNATURE = 'function describeUnderwaterChart';
+/** The body of the Scheda, a chunk of its own since 2026-12-23 (TB4). */
+export const SCHEDA_SIGNATURE = 'function SchedaBody(';
 
 const CHUNK_URL = /\/_next\/static\/chunks\/.+\.js(\?|$)/;
 
@@ -63,6 +65,20 @@ export async function holdChunks(page: Page, signature: string): Promise<{ relea
     await route.fulfill({ response, body });
   });
   return { release };
+}
+
+/** Fail every chunk whose body carries the signature, as a lost connection does, until `restore()`. */
+export async function failChunks(page: Page, signature: string): Promise<{ restore: () => void; failed: () => number }> {
+  let failing = true;
+  let failed = 0;
+  await page.route(CHUNK_URL, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (!failing || !body.includes(signature)) return route.fulfill({ response, body });
+    failed += 1;
+    return route.abort('internetdisconnected');
+  });
+  return { restore: () => (failing = false), failed: () => failed };
 }
 
 /**

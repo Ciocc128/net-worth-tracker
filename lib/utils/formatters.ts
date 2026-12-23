@@ -1,6 +1,8 @@
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
-import { TimePeriod } from '@/types/performance';
+import { getItalyYear } from '@/lib/utils/dateHelpers';
+import { MONTH_NAMES } from '@/lib/constants/months';
+import { TimePeriod, type PeriodMonth } from '@/types/performance';
 
 // === Formatter Cache ===
 //
@@ -251,13 +253,13 @@ export function formatNumber(value: number): string {
  */
 export function formatTimePeriodLabel(
   timePeriod: TimePeriod,
-  metrics?: { startDate: Date; endDate: Date }
+  metrics?: { startMonth: PeriodMonth | null; endMonth: PeriodMonth | null }
 ): string {
   // Return generic label if no metrics provided
-  if (!metrics) {
+  if (!metrics?.startMonth || !metrics.endMonth) {
     switch (timePeriod) {
       case 'YTD':
-        return `Anno Corrente ${new Date().getFullYear()}`;
+        return `Anno Corrente ${getItalyYear()}`;
       case '1Y':
         return 'Ultimo Anno';
       case '3Y':
@@ -275,7 +277,8 @@ export function formatTimePeriodLabel(
 
   // Format date range for all period types (YTD, 1Y, 3Y, 5Y, ALL, CUSTOM)
   // Format: "gen 25 - apr 25" (abbreviated month + 2-digit year)
-  const start = format(metrics.startDate, 'MMM yy', { locale: it });
-  const end = format(metrics.endDate, 'MMM yy', { locale: it });
+  const label = (m: PeriodMonth) => `${MONTH_NAMES[m.month - 1].slice(0, 3).toLowerCase()} ${String(m.year).slice(-2)}`;
+  const start = label(metrics.startMonth);
+  const end = label(metrics.endMonth);
   return `${start} - ${end}`;
 }

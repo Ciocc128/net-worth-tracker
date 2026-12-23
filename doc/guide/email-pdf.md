@@ -62,6 +62,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 ## Periodic Emails (`lib/server/monthlyEmailService.ts`, `weeklyBudgetEmailService.ts`)
 
+- **Italian calendar (REN11, 2026-12-23).** The periodic report, both comparisons and `buildAssistantPeriodRangeContext`
+  use the Italian month start and the next month start (exclusive) before Admin Timestamp conversion. The sales summary
+  uses the inclusive Date adapter. The report's return receives civil month coordinates, with out-of-window linked
+  receipts read for classification; totals include only payments in the report window. See [Rendimenti](rendimenti.md).
+
 - **A verdict over tiles, out of the DOM** (2026-09-01). Both messages open on a RULE-GENERATED
   verdict from `lib/utils/emailNarrative.ts` — never on the AI comment, whose generation is
   non-blocking and can simply be absent, which is why an email that opened on it opened on a number

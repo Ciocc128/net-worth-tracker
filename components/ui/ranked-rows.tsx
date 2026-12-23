@@ -23,6 +23,10 @@ export interface RankedRow {
   leading?: ReactNode;
   /** A second line under the label, muted («3 voci», «in calendario il 27»); unlike `caption` it never sits beside the name. */
   subline?: string;
+  /** Drawn in the room a taller neighbour leaves (`useFillRows`): the row says so, with its key. */
+  fill?: boolean;
+  /** px of the closing row a `fill` row takes the place of. */
+  fillReplaces?: number;
 }
 
 /**
@@ -149,6 +153,8 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
         return (
           <motion.li
             key={slot}
+            data-fill-row={row.fill ? row.key : undefined}
+            data-fill-replaces={row.fill ? row.fillReplaces : undefined}
             layout={morph.animate ? 'position' : false}
             transition={RERANK_SPRING}
             exit={ROW_EXIT}

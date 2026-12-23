@@ -79,6 +79,13 @@ export const TILE_SUB_EYEBROW_CLASS =
 export const TILE_CELL_CLASS = 'flex min-w-0 [&>section]:flex-1';
 
 /**
+ * A list whose rows share the height its tile was given: the breathing of the tile rule (D-TL5,
+ * doc/tile-senza-buchi/README.md § 4). Its tile sits in a column that ends on its neighbour's line, so the
+ * slack is a few px a row instead of a blank above the footer. In a tile nothing stretches it changes nothing.
+ */
+export const TILE_FILL_LIST_CLASS = 'flex flex-1 flex-col [&>*]:flex [&>*]:flex-auto [&>*]:flex-col [&>*]:justify-center';
+
+/**
  * The cell of a ROW of the composition: below `desktop:` it does not stretch, or at 768 a closed
  * row beside an open one would be pulled to the open one's height and read as an empty card
  * (2026-10-10). At 1440 it is `TILE_CELL_CLASS`.

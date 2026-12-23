@@ -349,13 +349,14 @@ describe('nearestToAnomaly', () => {
   const steady = (categoryId: string, categoryName: string): Expense[] =>
     [1, 2, 3, 4, 5, 6].map((month) => inMonth(month, { id: `${categoryId}-${month}`, type: 'variable', amount: -100, categoryId, categoryName }));
 
-  it('should return the category with the highest delta even when nothing is flagged', () => {
-    // Arrange — Casa at 110 (+10%), Svago at 90 (-10%): both under the thresholds
+  const july = (categoryId: string, categoryName: string, amount: number) =>
+    inMonth(7, { id: `${categoryId}-7`, type: 'variable', amount: -amount, categoryId, categoryName });
+
+  it('should list the categories not flagged, from the closest to its threshold', () => {
+    // Arrange — averages of 100: Casa at 110 (+10%), Svago at 90 (−10%), Auto at 125 (+25%, at the threshold, not over it)
     const expenses = [
-      ...steady('cat-casa', 'Casa'),
-      ...steady('cat-svago', 'Svago'),
-      inMonth(7, { id: 'casa-7', type: 'variable', amount: -110, categoryId: 'cat-casa', categoryName: 'Casa' }),
-      inMonth(7, { id: 'svago-7', type: 'variable', amount: -90, categoryId: 'cat-svago', categoryName: 'Svago' }),
+      ...steady('cat-svago', 'Svago'), ...steady('cat-casa', 'Casa'), ...steady('cat-auto', 'Auto'),
+      july('cat-svago', 'Svago', 90), july('cat-casa', 'Casa', 110), july('cat-auto', 'Auto', 125),
     ];
 
     // Act
@@ -363,12 +364,24 @@ describe('nearestToAnomaly', () => {
 
     // Assert
     expect(detectSpendingAnomalies(expenses, 2025, 7, monthOf)).toEqual([]);
-    expect(nearest?.categoryLabel).toBe('Casa');
-    expect(nearest?.deltaPercent).toBeCloseTo(10, 6);
+    expect(nearest.map((row) => row.categoryLabel)).toEqual(['Auto', 'Casa', 'Svago']);
+    expect(nearest[1].deltaPercent).toBeCloseTo(10, 6);
   });
 
-  it('should be null when no category has a baseline', () => {
-    const expenses = [inMonth(7, { id: 'solo', type: 'variable', amount: -50, categoryId: 'cat-x', categoryName: 'X' })];
-    expect(nearestToAnomaly(expenses, 2025, 7, monthOf)).toBeNull();
+  it('should never list a flagged category, so with the anomalies each category appears once', () => {
+    // Arrange — Auto at 200 (+100%, +100 €) is flagged; Bar at 140 (+40% but only +40 €) is not, and is the closest
+    const expenses = [
+      ...steady('cat-auto', 'Auto'), ...steady('cat-bar', 'Bar'), ...steady('cat-casa', 'Casa'),
+      july('cat-casa', 'Casa', 100), july('cat-auto', 'Auto', 200), july('cat-bar', 'Bar', 140),
+    ];
+
+    // Act + Assert
+    expect(detectSpendingAnomalies(expenses, 2025, 7, monthOf).map((row) => row.categoryLabel)).toEqual(['Auto']);
+    expect(nearestToAnomaly(expenses, 2025, 7, monthOf).map((row) => row.categoryLabel)).toEqual(['Bar', 'Casa']);
+  });
+
+  it('should leave out a category with nothing spent this month or without a baseline', () => {
+    const expenses = [...steady('cat-casa', 'Casa'), july('cat-x', 'X', 50)];
+    expect(nearestToAnomaly(expenses, 2025, 7, monthOf)).toEqual([]);
   });
 });

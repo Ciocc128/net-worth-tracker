@@ -337,3 +337,82 @@ test('a refused report says so, with «Rigenera» beside it even when no text wa
   await expect(dialog.getByRole('button', { name: 'Rigenera', exact: true })).toBeVisible();
   expect(calls).toBe(2);
 });
+
+// REN11 C8: a mounted browser must change its year and cache key at midnight in Italy,
+// including when the host still sees 31 December. The fixture has no snapshots in 2027.
+test('Italian year rollover on a mounted Rendimenti invalidates the warm YTD reading', async ({ browser, page, baseURL }) => {
+  await setPensionToggle(false);
+  const context = await browser.newContext({ baseURL, storageState: await page.context().storageState({ indexedDB: true }), timezoneId: 'America/New_York', viewport: { width: 1440, height: 900 } });
+  try {
+    const view = await context.newPage();
+    await view.clock.setFixedTime(new Date('2026-12-31T22:58:00Z'));
+    await gotoPerformance(view);
+    await expect.poll(async () => (await readDoc(`performance-cache/${UID}`))?.cacheKey?.stringValue ?? '').toContain('-2026-12-');
+    await view.clock.setFixedTime(new Date('2026-12-31T23:00:00Z'));
+    await view.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(view.getByText('Servono almeno due snapshot mensili per misurare un rendimento.').locator('visible=true')).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await readDoc(`performance-cache/${UID}`))?.cacheKey?.stringValue ?? '').toContain('-2027-01-');
+  } finally {
+    await context.close();
+  }
+});
+
+test('Tokyo CUSTOM picker passes August as a civil month, with an Italian measurement window', async ({ browser, page, baseURL }) => {
+  await setPensionToggle(false);
+  const context = await browser.newContext({ baseURL, storageState: await page.context().storageState({ indexedDB: true }), timezoneId: 'Asia/Tokyo', viewport: { width: 1440, height: 900 } });
+  try {
+    const view = await context.newPage();
+    await gotoPerformance(view);
+    await view.getByRole('button', { name: 'Periodo personalizzato' }).locator('visible=true').click();
+    const dialog = view.getByRole('dialog', { name: 'Periodo personalizzato' });
+    await dialog.getByLabel('Data di inizio *').fill('01/08/2026');
+    await dialog.getByLabel('Data di fine *').fill('31/08/2026');
+    const yields = view.waitForRequest(request => new URL(request.url()).pathname === '/api/performance/yields' &&
+      (request.postDataJSON() as { periods: { key: string }[] }).periods.some(period => period.key === 'custom'));
+    await dialog.getByRole('button', { name: 'Calcola' }).click();
+    const body = (await yields).postDataJSON() as { periods: { key: string; startDate: string; numberOfMonths: number }[] };
+    expect(body.periods.find(period => period.key === 'custom')).toMatchObject({ startDate: '2026-07-31T22:00:00.000Z', numberOfMonths: 1 });
+    await expect(view.getByText(/0?1\/0?8\/2026 – 31\/0?8\/2026/).locator('visible=true')).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+// C9: the real IndexedDB record (which the unit-level cross-process test exercises with
+// the exact 1000/1200/200 numbers) must be usable by React Query in a different browser zone.
+test('Rendimenti restores its Italian monthly cash flows from IndexedDB in UTC and New York', async ({ browser, page, baseURL }) => {
+  await setPensionToggle(true);
+  const rome = await browser.newContext({ baseURL, storageState: await page.context().storageState({ indexedDB: true }), timezoneId: 'Europe/Rome', viewport: { width: 1440, height: 900 } });
+  try {
+    const writer = await rome.newPage();
+    await gotoPerformance(writer);
+    const readFlowMonths = async (target: Page): Promise<string[]> => {
+      const record = await readPersistedRecord(target);
+      if (!record) return [];
+      const parsed = JSON.parse(record) as { clientState: { queries: Array<{ queryKey: unknown[]; state: { data?: { ytd?: { cashFlows?: { month: string }[] } } } }> } };
+      const entry = parsed.clientState.queries.find(q => q.queryKey[0] === 'performance' && q.queryKey[1] === 'data' && q.queryKey[2] === UID);
+      return entry?.state.data?.ytd?.cashFlows?.map(flow => flow.month) ?? [];
+    };
+    await expect.poll(() => readFlowMonths(writer)).toContain('2026-07');
+    const expected = await readFlowMonths(writer);
+    expect(expected).toContain('2026-06');
+    const savedState = await rome.storageState({ indexedDB: true });
+    const title = await writer.getByRole('region', { name: 'Verdetto sui rendimenti' }).locator('h2').textContent();
+    for (const timezoneId of ['UTC', 'America/New_York']) {
+      const restored = await browser.newContext({ baseURL, storageState: savedState, timezoneId, viewport: { width: 1440, height: 900 } });
+      try {
+        const reader = await restored.newPage();
+        await recordLoad(reader);
+        await gotoPerformance(reader);
+        await expect(reader.getByRole('region', { name: 'Verdetto sui rendimenti' }).locator('h2')).toHaveText(title ?? '');
+        expect((await readRecording(reader)).pageSkeletonSeen).toBe(false);
+        expect(await readFlowMonths(reader)).toEqual(expected);
+      } finally {
+        await restored.close();
+      }
+    }
+  } finally {
+    await rome.close();
+    await setPensionToggle(false);
+  }
+});

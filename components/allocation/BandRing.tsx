@@ -36,15 +36,18 @@ interface BandRingProps {
   arcs: BandRingArc[];
   /** `describeBandRing(...)`: «3 classi su 5 in banda: Obbligazioni sopra, Azioni sotto». */
   label: string;
+  /** px the ring is wider than its 84, when its tile has room (The No-Holes Rule); the drawing scales, the block does not. */
+  extraSize?: number;
 }
 
 /** The action whose hue each state wears — the chips' mapping. */
 export const BAND_STATE_ACTION = { in: 'OK', above: 'VENDI', below: 'COMPRA' } as const;
 
-export function BandRing({ arcs, label }: BandRingProps) {
+export function BandRing({ arcs, label, extraSize = 0 }: BandRingProps) {
   const actionColors = useActionColors();
   const titleId = useId();
 
+  const size = SIZE + extraSize;
   const withTarget = arcs.filter((arc) => arc.targetPercentage > 0);
   const total = withTarget.reduce((sum, arc) => sum + arc.targetPercentage, 0);
   const inBand = arcs.filter((arc) => arc.state === 'in').length;
@@ -59,8 +62,8 @@ export function BandRing({ arcs, label }: BandRingProps) {
   }));
 
   return (
-    <div className="relative h-[84px] w-[84px] shrink-0" data-testid="band-ring">
-      <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-labelledby={titleId} className="-rotate-90">
+    <div className="relative h-[84px] w-[84px] shrink-0" style={extraSize > 0 ? { width: size, height: size } : undefined} data-testid="band-ring">
+      <svg width={size} height={size} viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-labelledby={titleId} className="-rotate-90">
         <title id={titleId}>{label}</title>
         {segments.length === 0 && <circle cx={SIZE / 2} cy={SIZE / 2} r={RADIUS} fill="none" stroke="var(--muted)" strokeWidth={STROKE} />}
         {segments.map(({ arc, length, offset }) => (
