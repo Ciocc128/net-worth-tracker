@@ -22,6 +22,7 @@ import {
   readingChoices,
   refuseCells,
   restingText,
+  restoresPaste,
   toggleSign,
   typeDraft,
   type NumberDraft,
@@ -93,8 +94,8 @@ export function NumberField({
   const [revealed, setRevealed] = React.useState(false);
   /** A paste or drop whose `input` event has not arrived yet. */
   const pending = React.useRef<string | null>(null);
-  /** The last text that came whole from a paste, to know it again after an undo. */
-  const pastedText = React.useRef<string | null>(null);
+  /** The texts that came whole from a paste, to know them again after an undo. */
+  const pastedTexts = React.useRef<Set<string> | null>(null);
 
   // Rewriting the text on entry drops the selection Tab had made, and typing would append to the old figure.
   React.useLayoutEffect(() => {
@@ -112,7 +113,7 @@ export function NumberField({
 
   const write = (text: string, pasted: boolean) => {
     setFace('writing');
-    pastedText.current = pasted ? text : pastedText.current;
+    if (pasted) pastedTexts.current = new Set(pastedTexts.current).add(text);
     const next = typeDraft(value, text, rule, { pasted });
     change(next, pasted && isAmbiguous(next));
   };
@@ -125,7 +126,7 @@ export function NumberField({
     const copied = pending.current;
     pending.current = null;
     const inserted = copied !== null || inputType === 'insertFromPaste' || inputType === 'insertFromDrop';
-    const restored = inputType.startsWith('history') && text === pastedText.current;
+    const restored = pastedTexts.current !== null && restoresPaste(inputType, text, pastedTexts.current);
     write(text, restored || (inserted && (copied === null || sameFigure(text, copied))));
   };
 
@@ -147,7 +148,6 @@ export function NumberField({
   };
 
   const choose = (choice: ReadingChoice) => {
-    pastedText.current = null;
     change(typeDraft(value, choice.text, rule), false);
     input.current?.focus();
   };

@@ -1,7 +1,7 @@
 /** The euro figures of the expense form and its instalments (doc/specs/virgola-importi.md § 4.3, 6.2.11, D-VI8). */
 import { describe, expect, it } from 'vitest';
 
-import { readExpenseFigures, type ExpenseFigureDrafts } from '@/lib/utils/expenseFigures';
+import { readExpenseFigures, shownInstallments, type ExpenseFigureDrafts } from '@/lib/utils/expenseFigures';
 import { splitIntoInstallments, sumInstallments } from '@/lib/utils/installments';
 import { EMPTY_DRAFT, EURO, seedDraft, typeDraft } from '@/lib/utils/numberInput';
 
@@ -71,6 +71,26 @@ describe('the instalments typed one by one', () => {
     expect(plan('200', ['100', '100', '90'], 2)).toMatchObject({ problems: [], figures: { installmentAmounts: [100, 100] } });
     expect(paths(plan('200', ['100', '100'], 3))).toEqual(['installmentAmounts.2']);
     expect(paths(plan('200', [], 2))).toEqual(['installmentAmounts']);
+  });
+
+  it('leaves an instalment never written empty, whatever is written after it', () => {
+    // Four instalments, the fourth typed before the third: the form holds a hole.
+    const holed = [typed('50'), typed('50'), undefined, typed('20')];
+    expect(shownInstallments(holed, 4).map((draft) => draft.reading.status)).toEqual(['value', 'value', 'empty', 'value']);
+    const result = readExpenseFigures(
+      form({ isInstallment: true, installmentMode: 'manual', installmentCount: 4, installmentTotalAmount: typed('100'), installmentAmounts: holed }),
+    );
+    expect(paths(result)).toEqual(['installmentAmounts.2']);
+  });
+
+  it('wants a whole number of instalments, from 2 to 60', () => {
+    // 2,5 used to pass with two amounts, and the write went looking for a third.
+    expect(paths(plan('100', ['50', '50'], 2.5))).toEqual(['installmentCount']);
+    for (const count of [NaN, 0, 1, 61]) expect(paths(plan('100', ['50', '50'], count))).toEqual(['installmentCount']);
+  });
+
+  it('does not ask how many instalments when there is no plan', () => {
+    expect(readExpenseFigures(form({ amount: typed('100'), isInstallment: false, installmentCount: NaN })).problems).toEqual([]);
   });
 
   it('splits a total with the rest on the last', () => {

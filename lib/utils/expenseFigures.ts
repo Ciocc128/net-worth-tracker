@@ -15,6 +15,8 @@ export const INSTALLMENT_TOTAL_LIMITS: NumberLimits = {
   positive: "L'importo totale deve essere positivo",
 };
 
+const MAX_INSTALLMENTS = 60;
+
 export interface ExpenseFigureDrafts {
   amount: NumberDraft;
   fee: NumberDraft;
@@ -22,7 +24,8 @@ export interface ExpenseFigureDrafts {
   installmentMode?: 'auto' | 'manual';
   installmentCount?: number;
   installmentTotalAmount: NumberDraft;
-  installmentAmounts?: NumberDraft[];
+  /** An instalment added by raising their number has no draft until it is written, and can leave a hole. */
+  installmentAmounts?: (NumberDraft | undefined)[];
 }
 
 export interface ExpenseFigures {
@@ -35,6 +38,20 @@ export interface ExpenseFigures {
 export interface ExpenseFigureProblem {
   path: (string | number)[];
   message: string;
+}
+
+/** From 2 to 60, whole; `NaN` is a field left empty. */
+function installmentCountProblem(count: number | undefined): string | null {
+  if (count === undefined || Number.isNaN(count)) return 'Inserisci il numero di rate';
+  if (!Number.isInteger(count)) return 'Il numero di rate deve essere intero';
+  if (count < 2) return 'Almeno 2 rate';
+  return count > MAX_INSTALLMENTS ? `Al massimo ${MAX_INSTALLMENTS} rate` : null;
+}
+
+/** The instalments on screen, as many as the plan says: a higher number adds empty ones, a lower one leaves the rest behind. */
+export function shownInstallments(drafts: readonly (NumberDraft | undefined)[] | undefined, count: number | undefined): NumberDraft[] {
+  const length = Math.min(Math.max(Math.floor(count || 0), 0), MAX_INSTALLMENTS);
+  return drafts && drafts.length > 0 ? Array.from({ length }, (_, i) => drafts[i] ?? EMPTY_DRAFT) : [];
 }
 
 export function readExpenseFigures(data: ExpenseFigureDrafts): { figures: ExpenseFigures; problems: ExpenseFigureProblem[] } {
@@ -58,18 +75,16 @@ export function readExpenseFigures(data: ExpenseFigureDrafts): { figures: Expens
 
   const total = read(data.installmentTotalAmount, INSTALLMENT_TOTAL_LIMITS, 'installmentTotalAmount');
   figures.installmentTotalAmount = total;
-  if (data.installmentCount === undefined) problems.push({ path: ['installmentCount'], message: 'Inserisci il numero di rate' });
-  if (data.installmentMode !== 'manual' || !data.installmentCount) return { figures, problems };
+  const countProblem = installmentCountProblem(data.installmentCount);
+  if (countProblem !== null) problems.push({ path: ['installmentCount'], message: countProblem });
+  if (data.installmentMode !== 'manual' || countProblem !== null) return { figures, problems };
 
-  const drafts = data.installmentAmounts ?? [];
+  const drafts = shownInstallments(data.installmentAmounts, data.installmentCount);
   if (drafts.length === 0) {
     problems.push({ path: ['installmentAmounts'], message: 'Premi «Genera campi rate» e controlla gli importi' });
     return { figures, problems };
   }
-  // As many as the plan says, the ones on screen: lowering the number leaves the others behind.
-  const amounts = Array.from({ length: Math.floor(data.installmentCount) }, (_, i) =>
-    read(drafts[i] ?? EMPTY_DRAFT, INSTALLMENT_LIMITS, 'installmentAmounts', i),
-  );
+  const amounts = drafts.map((draft, i) => read(draft, INSTALLMENT_LIMITS, 'installmentAmounts', i));
   if (!amounts.every((amount) => amount !== undefined)) return { figures, problems };
   figures.installmentAmounts = amounts;
   if (total !== undefined && !installmentsMatch(amounts, total)) {

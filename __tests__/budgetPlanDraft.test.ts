@@ -30,6 +30,7 @@ import {
   describeSpendable,
   describeVoiceNote,
 } from '@/lib/utils/budgetPlanNarrative';
+import { describePlanVerdict } from '@/lib/utils/budgetNarrative';
 import { EMPTY_DRAFT, EURO, isUnreadable, readNumber, typeDraft } from '@/lib/utils/numberInput';
 import { narrativeToText, type Narrative } from '@/lib/utils/narrative';
 
@@ -122,6 +123,18 @@ describe('the bar', () => {
       lines: [line(item('a', 200)), line(item('b', 600, { period: 'annual' })), line(null)],
       remaining: 12, income, savings: 0, outside: 0, ceiling: undefined,
     });
+
+  it('says nothing computed from a budget that cannot be read', () => {
+    const input = { lines: [line(item('a', 200))], remaining: 12, income: 36000, savings: 0, outside: 0, ceiling: 100 };
+    const read = computeBudgetPlan(input);
+    const unread = computeBudgetPlan({ ...input, unread: true });
+    expect(read).toMatchObject({ status: 'ok', over: 2400 - 36000 });
+    expect(unread).toMatchObject({ status: 'unread-budget', over: null, monthlyOverCeiling: null, annualShare: null });
+    expect(buildPlanBar(unread)).toBeNull();
+    expect(describePlanVerdict(unread)).toMatchObject({ tone: 'neutral', canFit: false });
+    // What does not come from the budgets stays.
+    expect(unread.proposedCeiling).toBe(read.proposedCeiling);
+  });
 
   it('cuts the parts at the line and draws the rest as the overrun', () => {
     // L = 3.360 of A = 4.200: the line at 80%, the overrun 840 = 20%; without a budget 1.200 drawn for 360.

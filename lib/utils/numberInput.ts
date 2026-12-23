@@ -221,6 +221,8 @@ export function refuseCells(draft: NumberDraft): NumberDraft {
 /** The ± button; on an empty field it prepares the minus of the figure to come. */
 export function toggleSign(draft: NumberDraft, rule: NumberRule): NumberDraft {
   const text = draft.text.trim().replace(/[−–]/g, '-');
+  // A minus between two digits is not a sign: «12-50» stays what it is, unreadable.
+  if (/\d\s*-\s*\d/.test(text)) return typeDraft(draft, draft.text, rule);
   const toggled = text.includes('-') ? text.replace('-', '').trim() : `-${text}`;
   // A pasted figure still waiting for its reading keeps waiting: ± does not answer the question.
   return typeDraft(draft, toggled, rule, { pasted: isAmbiguous(draft) });
@@ -228,6 +230,8 @@ export function toggleSign(draft: NumberDraft, rule: NumberRule): NumberDraft {
 
 /** The same text under another rule (€ ↔ %): what it reads as may change, who wrote it does not. */
 export function rereadDraft(draft: NumberDraft, rule: NumberRule): NumberDraft {
+  // Refused cells are not in the text: only something new written there ends the refusal.
+  if (draft.reading.status === 'invalid' && draft.reading.reason === 'cells') return draft;
   return { ...typeDraft(draft, draft.text, rule, { pasted: isAmbiguous(draft) }), edited: draft.edited };
 }
 
@@ -258,6 +262,13 @@ export function editingText(draft: NumberDraft, rule: NumberRule): string {
   const value = readableValue(draft);
   return value === null ? draft.text : plainText(value, rule);
 }
+
+/**
+ * Whether an input brings back a figure that had been pasted: undo and redo return to ANY earlier paste, not
+ * only the last, and «1,234» is as ambiguous as it was then (D-VI6).
+ */
+export const restoresPaste = (inputType: string, text: string, pasted: ReadonlySet<string>): boolean =>
+  inputType.startsWith('history') && pasted.has(text);
 
 export interface ReadingChoice {
   /** The text the choice writes. */

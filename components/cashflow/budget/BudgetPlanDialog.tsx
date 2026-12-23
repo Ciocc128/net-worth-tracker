@@ -252,9 +252,11 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
       })),
     [forecasts, items],
   );
+  // Only the categories enter the account of the plan: a type or a subcategory does not blank it.
+  const unread = drafts.some(({ item, field }) => item.kind === 'expense' && item.scope === 'category' && isUnreadable(field));
   const plan = useMemo(
-    () => computeBudgetPlan({ lines, remaining, income, savings: savingsForPlan, outside, ceiling }),
-    [lines, remaining, income, savingsForPlan, outside, ceiling],
+    () => computeBudgetPlan({ lines, remaining, income, savings: savingsForPlan, outside, ceiling, unread }),
+    [lines, remaining, income, savingsForPlan, outside, ceiling, unread],
   );
   const verdict = describePlanVerdict(plan);
 
@@ -352,7 +354,8 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
       gap: describeForecastGap(
         expectedSpending({ categoryId: '', name: '', type: null, forecast, budget }, remaining),
         forecast.forecast,
-        budget?.period ?? null,
+        // The row keeps its last good figure, but nothing is said from it while the field cannot be read.
+        budget && !isUnreadable(draft!.field) ? budget.period : null,
       ),
     };
   };

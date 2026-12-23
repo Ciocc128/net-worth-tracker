@@ -570,7 +570,7 @@ questa PR. VI2 e VI3 non bloccano PD1. VI2 tocca `TransactionDialog`, appena cam
   browser fuori da Chromium non sono stati provati. **Esito iPhone, 23/12/2026** (iOS 18.7, lingua en-GB, il campo vero in
   una pagina di prova aperta nell'app Claude, che usa lo stesso WebKit di Safari): virgola, importo della banca, due
   celle, una cella con l'a capo finale, «1,234» ambiguo e ± danno il risultato atteso, con `paste` seguito da
-  `insertFromPaste`. D-VI6 resta com'è. Da provare: `drop`, Safari come app, Android.
+  `insertFromPaste`. La data resta nella sua colonna. D-VI6 resta com'è. Da provare: `drop`, Safari come app, Android.
 
 ## 10. Criteri di accettazione
 
@@ -601,3 +601,20 @@ Critica di Codex del 23/12/2026 su `cd9d73d1`. Ogni rilievo è stato riverificat
 | Casi indipendenti | recepiti | § 6.3 | |
 | Organizzazione | recepita | § 8 | D-VI9 |
 | D1 · D2 · D3 · D4 | decise da Giorgio | § 5.2 | D-VI6 · D-VI7 · D-VI8 · D-VI9 |
+
+## 12. Review del codice di VI1 (Codex, giro 1, 23/12/2026)
+
+Sette rilievi bloccanti sulla PR #367, tutti verificati e corretti, ognuno con un test che fallisce sul codice di prima.
+
+| Rilievo | Correzione |
+| --- | --- |
+| 1 · € / % annullava il rifiuto di più celle | `rereadDraft` conserva il motivo `cells` |
+| 2 · Annulla perdeva l'ambiguità di un incolla precedente | si ricordano tutti gli incolla (`restoresPaste`) |
+| 3 · il riepilogo del piano usava una cifra illeggibile | stato `unread-budget`: verdetto neutro, scarto «—», niente barra né margine |
+| 4 · numero di rate svuotato e poi disattivato | si controlla solo con le rate accese; lo stesso per giorno e volte di una ricorrenza |
+| 5 · riaprire una spesa poteva cancellarne la commissione | la lettura della commissione vale solo per quell'apertura |
+| 6 · scrivere l'ultima rata prima delle altre | le posizioni mai scritte sono vuote (`shownInstallments`) |
+| 7 · 2,5 rate accettate | numero intero da 2 a 60 |
+
+Non bloccanti: «12-50» con ± ora resta illeggibile. Mese / Anno: riscrivere la stessa cifra continua a valere come
+«non modificata» (D-PB22, comportamento precedente a VI1): da decidere in quel dossier se si vuole altro.

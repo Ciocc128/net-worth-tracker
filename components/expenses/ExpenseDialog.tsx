@@ -140,7 +140,7 @@ import {
   type ModalStatus,
 } from '@/lib/utils/dialogNarrative';
 import { cn } from '@/lib/utils';
-import { INSTALLMENT_TOTAL_LIMITS, readExpenseFigures } from '@/lib/utils/expenseFigures';
+import { INSTALLMENT_TOTAL_LIMITS, readExpenseFigures, shownInstallments } from '@/lib/utils/expenseFigures';
 import { splitIntoInstallments, sumInstallments } from '@/lib/utils/installments';
 import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
 import { EMPTY_DRAFT, EURO, draftProblem, isEmptyDraft, isUnreadable, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
@@ -165,13 +165,15 @@ const expenseSchema = z
     link: z.string().url({ message: 'Inserisci un URL valido' }).optional().or(z.literal('')),
     isRecurring: z.boolean().optional(),
     recurringFrequency: z.enum(['monthly', 'yearly']).optional(),
-    recurringDay: z.number({ error: 'Inserisci il giorno del mese' }).min(1, 'Un giorno tra 1 e 31').max(31, 'Un giorno tra 1 e 31').optional(),
-    recurringCount: z.number({ error: 'Inserisci quante volte si ripete' }).min(1, 'Inserisci almeno 1').optional(),
+    // Both checked below, and only for a series: switched off, their fields keep what they were left with.
+    recurringDay: z.number().or(z.nan()).optional(),
+    recurringCount: z.number().or(z.nan()).optional(),
     isInstallment: z.boolean().optional(),
     installmentMode: z.enum(['auto', 'manual']).optional(),
-    installmentCount: z.number({ error: 'Inserisci il numero di rate' }).min(2, 'Almeno 2 rate').max(60, 'Al massimo 60 rate').optional(),
+    // Checked by `readExpenseFigures`, and only with the plan on: switched off, the field keeps the `NaN` it was emptied to.
+    installmentCount: z.number().or(z.nan()).optional(),
     installmentTotalAmount: numberDraftSchema,
-    installmentAmounts: z.array(numberDraftSchema).optional(),
+    installmentAmounts: z.array(numberDraftSchema.optional()).optional(),
     installmentStartDate: z.date().optional(),
     linkedCashAssetId: z.string().optional(),
     transferCashAssetId: z.string().optional(),
@@ -211,7 +213,13 @@ const expenseSchema = z
     // and not a second .refine (whose params must be a literal in zod 4).
     // 360 monthly occurrences and 40 yearly ones both stay under the 500-operation limit of
     // the writeBatch that creates the series, and of the one that deletes it.
-    if (!data.isRecurring || !data.recurringCount) return;
+    if (!data.isRecurring) return;
+    const refuse = (path: 'recurringDay' | 'recurringCount', message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (Number.isNaN(data.recurringDay)) refuse('recurringDay', 'Inserisci il giorno del mese');
+    else if (data.recurringDay !== undefined && (data.recurringDay < 1 || data.recurringDay > 31)) refuse('recurringDay', 'Un giorno tra 1 e 31');
+    if (data.recurringCount === undefined) return;
+    if (Number.isNaN(data.recurringCount)) return refuse('recurringCount', 'Inserisci quante volte si ripete');
+    if (data.recurringCount < 1) return refuse('recurringCount', 'Inserisci almeno 1');
     const frequency = data.recurringFrequency ?? DEFAULT_RECURRENCE_FREQUENCY;
     const max = MAX_RECURRENCE_OCCURRENCES[frequency];
     if (data.recurringCount > max) {
@@ -503,7 +511,7 @@ interface FormBodyProps {
   watchedInstallmentMode: 'auto' | 'manual' | undefined;
   watchedInstallmentTotalAmount: NumberDraft;
   watchedInstallmentStartDate: Date | undefined;
-  watchedInstallmentAmounts: NumberDraft[] | undefined;
+  watchedInstallmentAmounts: (NumberDraft | undefined)[] | undefined;
   selectedIsRecurring: boolean | undefined;
   selectedRecurringFrequency: RecurrenceFrequency | undefined;
   /** One sentence naming how many rows the series will create and over which span, or null. */
@@ -621,9 +629,9 @@ function ExpenseFormBody({
   // linked to stays listed, or opening an old row would show «Nessun centro» and unlink it on save.
   const linkableCostCenters = costCenters.filter((center) => !center.archivedAt || center.id === selectedCostCenterId);
   const recurringFrequency = selectedRecurringFrequency ?? DEFAULT_RECURRENCE_FREQUENCY;
-  // Only the instalments on screen: lowering their number leaves the rest behind. «—» while one cannot be read.
-  const shownInstallments = (watchedInstallmentAmounts ?? []).slice(0, watchedInstallmentCount || 0);
-  const installmentSum = shownInstallments.length === 0 || shownInstallments.some(isUnreadable) ? null : sumInstallments(shownInstallments.map((draft) => readableValue(draft) ?? 0));
+  // «—» while one of the instalments on screen cannot be read.
+  const instalments = shownInstallments(watchedInstallmentAmounts, watchedInstallmentCount);
+  const installmentSum = instalments.length === 0 || instalments.some(isUnreadable) ? null : sumInstallments(instalments.map((draft) => readableValue(draft) ?? 0));
   // The error of the plan as a whole (its sum, or no instalments yet), not of one of them.
   // The sum's own refusal: the resolver files it under `root`, because the instalments are fields of their own.
   const installmentsError = errors.installmentAmounts?.root?.message ?? null;
@@ -1287,7 +1295,7 @@ function ExpenseFormBody({
                         {watchedInstallmentAmounts &&
                           watchedInstallmentAmounts.length > 0 && (
                             <div className="-m-1 max-h-[240px] space-y-2 overflow-y-auto p-1">
-                              {Array.from({ length: watchedInstallmentCount || 0 }).map(
+                              {instalments.map(
                                 (_, index) => {
                                   const installmentDate = calculateInstallmentDate(
                                     watchedInstallmentStartDate || new Date(),
@@ -1847,6 +1855,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       });
     return () => {
       cancelled = true;
+      // The reading belongs to this opening: the next one starts from «loading», or its empty field would delete the fee.
+      setSavedFeeRead(null);
     };
   }, [open, expense, setValue]);
 

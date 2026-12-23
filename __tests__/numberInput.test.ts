@@ -19,6 +19,7 @@ import {
   refuseCells,
   rereadDraft,
   restingText,
+  restoresPaste,
   seedDraft,
   submitValue,
   toggleSign,
@@ -210,6 +211,26 @@ describe('the draft of a field', () => {
     // The question of a pasted «1,234» is not answered by the sign.
     const pasted = typeDraft(EMPTY_DRAFT, '1,234', { kind: 'precise', signed: true }, { pasted: true });
     expect(isAmbiguous(toggleSign(pasted, { kind: 'precise', signed: true }))).toBe(true);
+  });
+
+  it('takes off a sign, never a minus between two digits', () => {
+    // «12-50» used to become 1250.
+    const typed = typeDraft(EMPTY_DRAFT, '12-50', SIGNED);
+    expect(toggleSign(typed, SIGNED)).toMatchObject({ text: '12-50', reading: { status: 'invalid' } });
+  });
+
+  it('knows any earlier paste again after an undo, not only the last', () => {
+    const pasted = new Set(['1,234', '2,345']);
+    expect(restoresPaste('historyUndo', '1,234', pasted)).toBe(true);
+    expect(restoresPaste('historyRedo', '2,345', pasted)).toBe(true);
+    expect(restoresPaste('historyUndo', '1,2', pasted)).toBe(false);
+    expect(restoresPaste('insertText', '1,234', pasted)).toBe(false);
+  });
+
+  it('keeps refused cells refused when the unit changes', () => {
+    const cells = refuseCells(seedDraft(20, EURO));
+    expect(submitValue(rereadDraft(cells, PERCENT))).toEqual({ status: 'invalid', reason: 'cells' });
+    expect(readableValue(typeDraft(cells, '30', PERCENT))).toBe(30);
   });
 
   it('reads the same text again under another unit', () => {

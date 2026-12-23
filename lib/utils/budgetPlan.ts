@@ -476,7 +476,7 @@ export function expectedSpending(line: PlanCategory, remaining: number): number 
   return forecast.spentInClosedMonths + budget.amount * remaining;
 }
 
-export type PlanStatus = 'missing-savings' | 'missing-income' | 'savings-exceed' | 'outside-exceed' | 'ok';
+export type PlanStatus = 'missing-savings' | 'missing-income' | 'savings-exceed' | 'outside-exceed' | 'unread-budget' | 'ok';
 
 export interface PlanInput {
   lines: readonly PlanCategory[];
@@ -488,6 +488,8 @@ export interface PlanInput {
   /** `F` (`outsideBudget`). */
   outside: number;
   ceiling: number | undefined;
+  /** A category's budget cannot be read: what is computed from the budgets is not said (D-VI, § 4.5). */
+  unread?: boolean;
 }
 
 export interface BudgetPlan {
@@ -518,7 +520,7 @@ export interface BudgetPlan {
   monthlyOverCeiling: { total: number; excess: number } | null;
 }
 
-export function computeBudgetPlan({ lines, remaining, income, savings, outside, ceiling }: PlanInput): BudgetPlan {
+export function computeBudgetPlan({ lines, remaining, income, savings, outside, ceiling, unread = false }: PlanInput): BudgetPlan {
   const bar = { spent: 0, monthly: 0, annual: 0, unbudgeted: 0 };
   let expected = 0;
   let spentSoFar = 0;
@@ -546,6 +548,7 @@ export function computeBudgetPlan({ lines, remaining, income, savings, outside, 
   else if (limit! <= EPSILON) status = 'outside-exceed';
 
   const computable = status === 'ok';
+  if (computable && unread) status = 'unread-budget';
   const excess = computable && ceiling !== undefined ? spentSoFar + remaining * ceiling - limit! : 0;
   const annual = lines
     .flatMap((line) => (line.budget?.period === 'annual' ? [{ name: line.name, amount: line.budget.amount }] : []))
@@ -560,19 +563,19 @@ export function computeBudgetPlan({ lines, remaining, income, savings, outside, 
     limit,
     spentSoFar,
     expected,
-    over: computable ? expected - limit! : null,
+    over: status === 'ok' ? expected - limit! : null,
     proposedCeiling: computable ? Math.max(0, Math.floor((limit! - spentSoFar) / remaining / 10) * 10) : null,
     bar,
     ceilingExcess: excess > 10 ? excess : null,
     annualShare:
-      annual.length > 0
+      annual.length > 0 && !unread
         ? {
             perMonth: annual.reduce((sum, a) => sum + a.amount, 0) / 12,
             names: annual.slice(0, 2).map((a) => a.name),
           }
         : null,
     monthlyOverCeiling:
-      ceiling !== undefined && monthlyBudgets > ceiling
+      ceiling !== undefined && !unread && monthlyBudgets > ceiling
         ? { total: monthlyBudgets, excess: monthlyBudgets - ceiling }
         : null,
   };

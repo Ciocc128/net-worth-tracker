@@ -243,4 +243,68 @@ export function defineImportiCases(language: string) {
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     expect((await newRows()).map((doc) => doc.data().amount).sort((a, b) => a - b)).toEqual([-100, -100, -90]);
   });
+  test('an emptied number of instalments blocks nothing once the plan is off', async ({ page }) => {
+    const dialog = await openNewExpense(page);
+    await type(page, dialog.locator('#amount'), '100');
+    await dialog.getByRole('button', { name: /Impostazioni avanzate/ }).click();
+    await dialog.locator('#isInstallment').click();
+    await dialog.locator('#installmentCount').fill('');
+    await dialog.locator('#isInstallment').click();
+    await dialog.locator('button[type=submit]').click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    expect((await newRows()).map((doc) => doc.data().amount)).toEqual([-100]);
+  });
+
+  test('the last instalment can be written before the others, and their number is whole', async ({ page }) => {
+    const dialog = await openNewExpense(page);
+    await type(page, dialog.locator('#amount'), '100');
+    await dialog.getByRole('button', { name: /Impostazioni avanzate/ }).click();
+    await dialog.locator('#isInstallment').click();
+    await dialog.getByRole('tab', { name: 'Importi personalizzati' }).click();
+    const count = dialog.locator('#installmentCountManual');
+    const rate = (n: number) => dialog.getByRole('textbox', { name: `Rata ${n}`, exact: true });
+    await count.fill('2');
+    await dialog.getByRole('button', { name: 'Genera campi rate' }).click();
+    await count.fill('4');
+    await type(page, rate(4), '20');
+    await expect(dialog.getByText(/Totale: 120,00/)).toBeVisible();
+    await dialog.locator('button[type=submit]').click();
+    await expect(rate(3)).toBeFocused();
+    await expect(dialog.getByText('Inserisci ogni rata')).toBeVisible();
+
+    await count.fill('2.5');
+    await dialog.getByRole('button', { name: /Impostazioni avanzate/ }).click();
+    await dialog.locator('button[type=submit]').click();
+    await expect(count).toBeFocused();
+    await expect(dialog.getByText('Un valore non è valido: Numero di rate.')).toBeVisible();
+    expect(await newRows()).toHaveLength(0);
+  });
+
+  test('a row opened again waits for its fee: a save before it is read cannot delete it', async ({ page }) => {
+    const db = await admin();
+    let dialog = await openRow(page);
+    await dialog.getByRole('button', { name: 'Annulla' }).click();
+    await expect(dialog).toBeHidden();
+
+    // The second reading of the fee is held on the wire.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/google\.firestore\.v1\.Firestore\/Listen/, async (route) => {
+      await held;
+      await route.continue().catch(() => {});
+    });
+    await page.getByRole('region', { name: 'Movimenti' }).getByRole('table').getByRole('button', { name: `Modifica ${NOTE}`, exact: true }).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog.locator('#fee-hint')).toHaveText(/Sto leggendo la commissione/);
+    await expect(dialog.locator('#fee')).toBeDisabled();
+    await dialog.locator('button[type=submit]').click();
+    await expect(dialog.getByText(/La commissione di questa voce non è stata letta/)).toBeVisible();
+    expect((await db.collection('expenses').doc(FEE_ID).get()).data()?.amount).toBe(-2);
+
+    release();
+    await expect(dialog.locator('#fee')).toHaveValue('2', { timeout: 20_000 });
+    await dialog.locator('button[type=submit]').click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    expect((await db.collection('expenses').doc(FEE_ID).get()).data()?.amount).toBe(-2);
+  });
 }
