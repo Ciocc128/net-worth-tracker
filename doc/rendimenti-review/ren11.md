@@ -301,10 +301,33 @@ The final gzip check is red only on the same three pre-existing routes.
 On the new baseline, TypeScript, ESLint, full Vitest (9,356 passed, 8 skipped),
 the 39 focused tests in each of the four timezone processes, and `perf:build`
 were repeated successfully. The emulator and browser results above refer to
-`5d814c2c` plus the same REN11 runtime changes. The independent implementation
-review and the owner's guided Mac tour are still outstanding. The final base
-`6595d0e3` incorporates #363, a documentation-only change with no overlap
-with REN11. On 2026-12-23 Giorgio authorized the implementation commit, push
+`5d814c2c` plus the same REN11 runtime changes. The owner's guided Mac tour
+is still outstanding. The final base `6595d0e3` incorporates #363, a
+documentation-only change with no overlap with REN11. On 2026-12-23 Giorgio authorized the implementation commit, push
 and draft PR for Opus review (D-REN42), keeping the pre-existing gzip and mobile
 budget violations in the separate slimming work. No existing red ceiling is
 increased by this implementation.
+
+### Independent implementation review (Opus, round 1)
+
+[PR #364 review](https://github.com/Ciocc128/net-worth-tracker/pull/364#issuecomment-8005927595)
+reviewed `7f52779e` on base `6595d0e3`: no blocking findings. TypeScript and
+24 focused tests each in UTC and Asia/Tokyo were independently rerun. The PR's
+`check`, `rules` and Vercel checks subsequently passed on that SHA.
+
+1. Rolling CAGR and Sharpe annualize over the actual calendar-month span of
+   the selected snapshots, which can exceed 12 months if a snapshot is
+   missing. The reviewer reproduced R06 with December 1000, January 1100,
+   then flat, June missing, and next January 1210, at zero risk-free rate:
+   CAGR 21.00% → 19.24%, Sharpe 1.56 → 1.43. With complete histories the
+   values are unchanged. Keep this calendar correction; selecting the actual
+   last 12 calendar months (10% in R06) remains REN4.
+2. If a system clock correction makes the midnight timer fire before Italian
+   midnight, the unchanged clock can prevent rescheduling until focus,
+   visibility change or reopening. Inferred from source, not reproduced. The
+   existing browser rollover test uses focus. A fake-clock regression and
+   rescheduling are tracked separately in [the backlog](https://app.todoist.com/app/task/6jFcHV8vqf738JPr).
+3. The specification index and decision register now reflect D-REN42.
+
+The review calls for documentation changes only in this PR, with no second
+review round. The owner's guided Mac tour remains open.
