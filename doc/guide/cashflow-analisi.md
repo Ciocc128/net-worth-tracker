@@ -62,6 +62,13 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   maggiori takes 7 columns — never an empty tile with a placeholder. A Spese maggiori row dated ahead ranks (it is in the
   total) and its caption says «· in calendario» (`rankTopExpenses`' `isScheduled`, fed with `isScheduledRow`); a long
   caption wraps in `RankedRows`, never truncates.
+- **No holes at `desktop:`** (TB4, 2026-12-23, `doc/tile-senza-buchi/README.md` § 5): Fuori scala ends on Spese maggiori's line
+  by listing the categories closest to their threshold (`nearestToAnomaly`: every category NOT flagged, highest delta first)
+  through `useFillRows`, under «Le più vicine alla soglia». The first is there at every width when nothing is flagged (D-AS10);
+  the others only at `desktop:`. The row heights the hook counts with are constants in `FuoriScalaTile`: a change to the
+  row's padding or text size changes them too. `BreathingRows` lets the category lists and Spese maggiori breathe up to 8px
+  a row. Both pass a `measureKey` that names the list, or a change of period keeps the room of the one before. Proof:
+  `e2e/analisi.senza-buchi.spec.ts` with `analisiFixture.ts`.
 - **The Scheda's pace is measured on the months LIVED, never a calendar total over the months lived** (2026-09-14, the P0 of the
   Impeccable critique): `computeEntityRunRate` splits `periodTotal` at `now` into `livedTotal` and the calendar ahead, and
   `periodMonthlyAverage = livedTotal / livedMonths` (12 for a closed year, today's month or the `throughMonth` cut for the running

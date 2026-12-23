@@ -780,7 +780,7 @@ file used to carry.
   One grid with `row-span`s and ONE `1fr` row, where the tiles that may stretch are; `desktop:self-start` leaves a hole
   outside. The pieces: `TILE_FILL_LIST_CLASS` (rows that breathe), `useFillRows` (more real rows in the room the
   neighbours leave, asking for no height of their own; `lib/utils/tileFill.ts`), `growSteps` + `data-fill-grow` (a chart that
-  takes what the rows left), `chooseArrangement` (the second arrangement, chosen once). Proof: `expectNoHoles` (`e2e/noHoles.ts`). The bullet below is the reasoning the rule starts from, and
+  takes what the rows left), `chooseArrangement` (the second arrangement, chosen once), `breathingShare` (8px a row at most, the rest blank at the end). Proof: `expectNoHoles` (`e2e/noHoles.ts`). The bullet below is the reasoning the rule starts from, and
   still holds for the pages the dossier's tasks have not reached.
 - **A tile stretched beside a taller neighbour is cured in the GRID, never in the tile** (2026-09-20, Rendimenti:
   moving eight method footers behind «Come si calcola» made the voids BIGGER, Benchmark ~170 → ~215px, Plusvalenze ~280
