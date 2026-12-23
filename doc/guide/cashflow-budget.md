@@ -41,7 +41,7 @@
   `saveBudgetWindow` awaits the write and rejects on failure; the window closes on success and otherwise stays open with
   its draft (D-PB24). It passes `yearPlans` back whole.
 - **An empty field is «no budget», an unreadable one is an error**: `itemsOf` keeps the last amount behind an unreadable
-  text and «Salva» is off. «Adatta» and «Riparti dalle previsioni» can be undone until something else is written.
+  text; «Salva» stays on, writes nothing, and goes to the field (VI1; before, it was off without saying why). «Adatta» and «Riparti dalle previsioni» can be undone until something else is written.
 - **Layout follows the window's width**, not the viewport's: table from 880px, cards below, the sticky strip and one
   button below 640px. On a phone the opening sentence is in the body, so that it scrolls away.
 - **The yearly plan's figures** (PB1, 2026-12-22, doc/pianificazione-budget/README.md § 5; `lib/utils/budgetPlan.ts`). The planned year is the next one from December on; the averages are on the 12 CLOSED

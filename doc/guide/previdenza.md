@@ -90,7 +90,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   the derived axis so no effect has to sync them. Every tile degrades to an `ErrorNotice` instead of zeros, and
   the copy agrees in number (`fundSubject()` in `pensionNarrative.ts`).
 - **Zod messages must be attached to the TYPE check, not only the constraint**: `valueAsNumber: true` turns an empty
-  input into `NaN`, which fails `z.number()` itself — use `z.number({ error: '…' }).positive('…')`.
+  input into `NaN`, which fails `z.number()` itself — use `z.number({ error: '…' }).positive('…')`. The fund's two
+  windows left `valueAsNumber` with VI1: their amounts are `NumberField`s (doc/guide/dialog.md).
 - **A derived split that a later edit can invalidate must be FROZEN at write time.**
   `MonthlySnapshot.pension` stores what the funds contributed to that month's `byAssetClass`,
   written by re-running `calculateCurrentAllocation` over just the funds — the same function that
