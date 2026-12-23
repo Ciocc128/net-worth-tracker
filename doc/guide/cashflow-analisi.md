@@ -166,6 +166,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   holds the Sankey's chunk until the placeholder is measured (`holdChunks`: a fixed delay lost the race to the preload)
   and asserts `layout-shift` 0 and equal heights, each seen red alone; it navigates to `domcontentloaded`, since the
   held chunk is requested before `load`.
+- **The Scheda is a chunk of its own** (TB4, 2026-12-23): it exists only with a focus, so `SchedaTile` is a `lazyComponent`
+  at the top of `AnalisiTab.tsx`, preloaded when the page is idle after its data together with its dossier's plot.
+  `AnalisiTab` may import only TYPES from `SchedaTile.tsx`, and nothing static from `EntityDossier.tsx`: a value import
+  puts it back in the initial JavaScript. `landOnScheda` waits for `SchedaTile.preload()` before it scrolls, opens the
+  row or takes the focus, or a bookmarked URL would land on the placeholder (`e2e/analisi.spec.ts`, chunk held back).
 - **Every other plot of the page is lazy too** (2026-09-30): the three disclosures' (`ConfrontoAnnualeCharts.tsx`,
   `SavingsRateLineChart.tsx`, `AndamentoStoricoCharts.tsx`) and the Scheda's trend (`EntityTrendChart.tsx`) are
   `lazyComponent`s in the component that owns them, each in a box of its height (the Andamento's B and C change

@@ -21,6 +21,8 @@ export const SANKEY_SIGNATURE = 'node_modules/d3-sankey/';
  * module's PATH: the importer's chunk names it too, in the loader of its `import()`.
  */
 export const UNDERWATER_CHART_SIGNATURE = 'function describeUnderwaterChart';
+/** The Scheda's tile, a chunk of its own since 2026-12-23 (TB4). */
+export const SCHEDA_SIGNATURE = 'function SchedaTile(';
 
 const CHUNK_URL = /\/_next\/static\/chunks\/.+\.js(\?|$)/;
 

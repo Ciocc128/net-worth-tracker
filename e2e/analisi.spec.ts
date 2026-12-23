@@ -14,6 +14,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { holdChunks, SCHEDA_SIGNATURE } from './chunkProbe';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const PREVIOUS_YEAR = CURRENT_YEAR - 1;
@@ -151,6 +152,23 @@ test('cold-loads a bookmarked focus URL straight into the open Scheda', async ({
   await expect(page.getByLabel('Posizione nel drill-down').getByText('Condominio')).toBeVisible();
   await expect(dossierHero(page, String(CURRENT_YEAR)).getByText(/^300(,00)?[\s ]*€$/)).toBeVisible();
   await expect(perYearTable(page).getByText(/\+50[\s ]*€ \(\+20,0%\)/)).toBeVisible();
+});
+
+test('lands on the Scheda of a bookmarked URL even when its code arrives late', async ({ page }) => {
+  // The Scheda is a chunk: the landing must wait for it, not run on the placeholder.
+  test.setTimeout(120_000);
+  const chunk = await holdChunks(page, SCHEDA_SIGNATURE);
+  await page.goto('/dashboard/analisi?focusType=fixed&focusCat=e2e-cat-casa', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 60_000 });
+  // Longer than the landing's own 50 ms: an early landing would have happened by now.
+  await page.waitForTimeout(500);
+  await expect(scheda(page)).toHaveCount(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  chunk.release();
+  await expect(scheda(page)).toBeVisible();
+  await expect(scheda(page).locator('xpath=ancestor-or-self::*[@tabindex="-1"][1]')).toBeFocused();
+  await expect(scheda(page)).toBeInViewport();
 });
 
 test('keeps the focus across a period switch — the period is a cursor, not a cage', async ({ page }) => {
