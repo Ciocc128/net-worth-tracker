@@ -5,8 +5,8 @@
 Il revisore legge una PR di un worker e dice dove si discosta da quanto deciso. **Non riscrive la PR** e non fa
 commit sul suo branch: segnala, e la correzione la fa il worker.
 
-Su incarico del proprietario, l’altro provider apre una sessione nuova, separata anche da quella della spec
-in entrambe le direzioni (D-EXP-13). Identifica la base e lo SHA della PR.
+Su incarico del proprietario, il revisore apre una sessione nuova, separata anche da quella della spec: Codex per i
+Critici, Claude per Normale e Diffuso (D-WF-26). Identifica la base e lo SHA della PR.
 
 ## Cosa confronta
 
@@ -30,5 +30,6 @@ Tre gruppi separati, in quest'ordine, ognuno con file e riga:
 Concludi con SHA, esito, eventuali blocchi e prossimo responsabile anche quando non trovi problemi.
 Distingui i controlli Mac ancora da fare dai difetti accertati. Segui il [template](../handoff-template.md)
 per pubblicare il commento nella PR e solo esito e link su Todoist (D-EXP-13).
-Dopo le correzioni riesamina la stessa PR al nuovo SHA, verificando i rilievi e i test di regressione
-([WORKFLOW § 1](../../WORKFLOW.md)). Segnala al coordinatore gli eventi utili per il diario.
+Dopo le correzioni riesamina la stessa PR al nuovo SHA, una volta sola (D-WF-27): verifica i rilievi bloccanti, i
+test di regressione ([WORKFLOW § 1](../../WORKFLOW.md)) e il codice scritto dalle correzioni. Separa i rilievi
+che bloccano (D-WF-28) da quelli che non bloccano, e riproduce solo ciò che segnala. Segnala al coordinatore gli eventi utili per il diario.
