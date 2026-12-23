@@ -617,7 +617,7 @@ Con `R` e `daysWorked` della § 9.4, sull'ultimo cedolino `k`:
 - `due = netTaxDue(R, daysWorked)`;
 - `borne` = `fiscal.A.netTax` di `k` − Σ voci `furtherDeduction` dell'anno fino a `k` (l'ulteriore detrazione è pagata come
   competenza: riduce l'imposta effettivamente sostenuta);
-- `december = due − borne` (positivo = trattenuta a dicembre, negativo = rimborso). Comprende l'IRPEF ordinaria di
+- `december = due − borne` (positivo = trattenuta a dicembre, negativo = rimborso; dal 23/12/2026 si divide in `decemberTax` e `conguaglio`, D-BP82 in § 20). Comprende l'IRPEF ordinaria di
   dicembre e il conguaglio; `ordinaryDecemberTax` = IRPEF netta M dell'ultimo mese ordinario, `pureSettlement = december − ordinaryDecemberTax`;
 - `decemberNet = monthlySalary + thirteenthGross − INPS(stipendio + tredicesima) − fondi e cassa dell'ultimo mese − december − addizionali rata di dicembre`,
   con le rate di dicembre lette dall'ultimo cedolino (stessi importi).
@@ -1032,7 +1032,7 @@ D-BP22…D-BP26 (rami del Sankey, «Da sempre», aliquota media, netto ordinario
 | PA4 | ~~Layout e parole della pagina~~ chiuso da D-BP17…D-BP21 | BP5 (08/12/2026) |
 | PA6 | ~~Chiave della serie HICP Italia~~ chiuso in BP8: `HICP/A.IT.N.000000.4D0.AVR` (ricerca dell'08/12/2026, `/mnt/project-files/buste-paga/inflazione-hicp.md`); il cron serale la scrive (fase `hicp-italy`). Il dato 2026 compare dal ~19/01/2027 | BP8 (08/12/2026) |
 | PA5 | Contributo del dipendente al fondo: `voluntary` o una natura nuova in Previdenza | Spec dell'integrazione Previdenza |
-| PA7 | Ritenuta della tredicesima nel cedolino di dicembre (DPR 600/1973 art. 23 c. 2): con gli scaglioni del mese insieme allo stipendio o a parte. Serve solo alla riga facoltativa «con il calcolo mensile» di D-BP31 | BP10, sulla norma (Normattiva dal Mac) e con BP9 |
+| PA7 | **Chiuso il 23/12/2026** (D-BP82, § 20: scaglioni del mese insieme allo stipendio). Ritenuta della tredicesima nel cedolino di dicembre (DPR 600/1973 art. 23 c. 2): con gli scaglioni del mese insieme allo stipendio o a parte. Serve solo alla riga facoltativa «con il calcolo mensile» di D-BP31 | BP10, sulla norma (Normattiva dal Mac) e con BP9 |
 | PA8 | **Chiuso con BP14** (09/12/2026, art. 1 c. 4 riletto su Normattiva): l'acconto del N+1 usa aliquota e soglia «vigenti nell'anno precedente», cioè di N, per il comune del domicilio al 1° gennaio N+1 (la clausola sulle delibere pubblicate in tempo non è più nel testo vigente) | BP14 |
 | PA9 | Segno e natura della voce `4CLT Long Term Care` (figurativa negativa nel primo mese): finché non è chiarita non entra nei benefit | Giorgio, dall'ufficio del personale |
 | PA10 | Le azioni vendute con il Sell to Cover sono comprese nel valore assegnato (`923D`)? D-BP32 assume di sì (è il meccanismo del Sell to Cover); un interruttore sull'evento copre il caso opposto | Giorgio, sul deposito titoli |
@@ -2283,9 +2283,17 @@ invece di 30.000). Decisioni di Giorgio sullo schizzo mostrato nel thread:
 | D-BP80 | **«Conguaglio» è la riga C meno il conguaglio dell'ulteriore detrazione** nel verdetto dell'anno aperto, in quello dell'anno chiuso (e nella sua striscia) e nell'Esploso. Il saldo di dicembre (conguaglio e IRPEF del mese) sta nella frase sotto il titolo («Saldo di dicembre: 350,00 € trattenuti, cioè 450,00 € di IRPEF del mese meno i 100,00 € di conguaglio.») e nella striscia | Tenere nel titolo il saldo, chiamandolo «saldo di dicembre» | Una parola, un importo: chiudendo l'anno il titolo non cambia più cifra |
 | D-BP81 | Con dicembre caricato il riquadro «Reddito» mostra **«Reddito dell'anno · reale»** (riga A + riga C) e la riga «A novembre ne stimavamo X»; il confronto con il sistema paghe e la frase sulle detrazioni (al passato) partono dal reale | Mostrare la striscia anche a 1440 | D-BU5 evita cifre ripetute; il reddito va nel riquadro che lo racconta |
 
-La riga del Riepilogo si chiama «Conguaglio (riga C)», perché lì «IRPEF netta = trattenuta nei mesi + riga C». **Aperto**: prima
-di dicembre il verdetto dice ancora «il conguaglio ti rimborserà/tratterrà circa X» sul saldo stimato, perché la stima non
-separa il conguaglio dall'IRPEF di dicembre e tredicesima.
+La riga del Riepilogo si chiama «Conguaglio (riga C)», perché lì «IRPEF netta = trattenuta nei mesi + riga C».
+
+**Conguaglio e IRPEF di dicembre separati anche nella stima (23/12/2026).** Richiesta di Giorgio: vedere sempre quanto è stato
+trattenuto in più o in meno durante l'anno, distinto dalla trattenuta del mese. Schizzo approvato nel thread.
+
+| # | Decisione | Scartata | Perché |
+|---|---|---|---|
+| D-BP82 | **La stima separa il saldo in due.** IRPEF di dicembre = IRPEF lorda agli scaglioni mensili (un dodicesimo di quelli annui) su imponibile del mese ordinario + tredicesima al netto di INPS e cassa, meno le detrazioni di 31 giorni; **conguaglio = saldo − IRPEF di dicembre**. Il titolo, la striscia, la tabella («Piano», «Detrazioni», «Scaglioni sull'anno intero» → «Conguaglio», poi «IRPEF di dicembre e tredicesima» → «Saldo di dicembre»), l'Esploso e il confronto con novembre usano il conguaglio. Il saldo non cambia | Rinominare il titolo in «saldo di dicembre»; usare `pureSettlement` come conguaglio | Il cedolino di dicembre calcola la riga M sugli scaglioni mensili di stipendio e tredicesima insieme (al centesimo sui cedolini anonimizzati, un solo dicembre); `pureSettlement` contiene l'IRPEF della tredicesima e si scosta di centinaia di euro |
+
+Chiude **PA7** (la tredicesima è tassata con gli scaglioni del mese insieme allo stipendio, su un dicembre osservato). Uno scatto
+chiuso prima di D-BP82 non ha `decemberTax` e mostra la vecchia riga unica. Un dicembre senza riga C non ha cause del conguaglio.
 
 ---
 

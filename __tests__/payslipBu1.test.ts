@@ -113,6 +113,8 @@ describe('K6 (U7, R8): December’s IRPEF says it from the person’s side', () 
     expect(describeDecemberIrpef(911.6)).toEqual({ text: '−911,60 · conguaglio da pagare', favour: false });
     expect(describeDecemberIrpef(0)).toBeNull();
     expect(describeDecemberIrpef(null)).toBeNull();
+    // D-BP82: with the conguaglio apart, the cell is December's whole IRPEF and the conguaglio is named inside it.
+    expect(describeDecemberIrpef(800, -100)).toEqual({ text: '−800,00 · di cui conguaglio +100,00', favour: true });
   });
 });
 

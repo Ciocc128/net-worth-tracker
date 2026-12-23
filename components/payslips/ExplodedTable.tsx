@@ -163,7 +163,7 @@ export function ExplodedTable({ rows, totals, onOpen, firstYearOfWork = false, d
                   Dicembre <span className="text-[11px]">(stima)</span>
                 </th>
                 {COLUMNS.map((c) => {
-                  const settlement = c.head === 'IRPEF' ? describeDecemberIrpef(december.row.netTax) : null;
+                  const settlement = c.head === 'IRPEF' ? describeDecemberIrpef(december.row.netTax, december.conguaglio) : null;
                   return (
                     <td key={c.head} className={CELL_CLASS}>
                       {settlement ? <span className={cn('not-italic', settlement.favour && 'text-positive')} data-testid="december-irpef">{settlement.text}</span> : c.pick(december.row, firstYearOfWork)}

@@ -135,6 +135,8 @@ export function buildActualYear(
     equityPlan: equityPlan / 100,
     deductions: deductions / 100,
     decemberAndThirteenth: rest / 100,
+    // D-BP82: December's own IRPEF is the saldo less the conguaglio.
+    decemberTax: (decemberC - settlementC) / 100,
     residual: 0,
     unexplained: false,
     planCost: planCost / 100,

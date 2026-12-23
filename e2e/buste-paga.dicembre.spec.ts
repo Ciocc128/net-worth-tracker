@@ -74,7 +74,7 @@ test('Buste paga: il cedolino di dicembre a consuntivo', async ({ page, request 
   await expect(page.getByText('Totale anno (con dicembre stimato)')).toHaveCount(0);
   const thin = page.getByTestId('esploso-december-settlement');
   await expect(thin).toContainText(/di cui conguaglio \+430,00\s?€ a tuo favore \(riga C e conguaglio dell’ulteriore detrazione\)/);
-  await expect(thin).toContainText(/IRPEF di dicembre stimata a novembre \+1\.?398,79\s?€ a tuo favore/);
+  await expect(thin).toContainText(/conguaglio stimato a novembre \+2\.?383,54\s?€ a tuo favore/);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/cedolini-1440.png`, fullPage: true });
 
   // ── the plan block of July, as printed ───────────────────────────────────────────────────────────────────
@@ -94,13 +94,16 @@ test('Buste paga: il cedolino di dicembre a consuntivo', async ({ page, request 
   const verdict = page.locator('[aria-label="Verdetto sull’anno fiscale"]');
   await expect(verdict).toContainText(/A dicembre il conguaglio ti ha rimborsato 430,00\s?€\./, { timeout: 30_000 });
   await expect(verdict).toContainText(/Consuntivo dal cedolino di dicembre 2026\. Saldo di dicembre: 348,22\s?€ trattenuti/);
-  await expect(verdict).toContainText(/La stima di novembre per il saldo diceva 1\.?398,79\s?€ a tuo favore\./);
+  await expect(verdict).toContainText(/La stima di novembre diceva: conguaglio 2\.?383,54\s?€ a tuo favore, saldo 1\.?398,79\s?€ a tuo favore\./);
   await expect(page.getByTestId('consuntivo-chip').first()).toBeVisible();
   // D-BP81: at 1440 the strip is hidden, so the year's real income is on the Reddito tile.
   await expect(page.getByTestId('income-tile')).toContainText('Reddito dell’anno · reale');
   await expect(page.getByTestId('income-estimated')).toContainText('A novembre ne stimavamo');
   await expect(page.getByTestId('settlement-saldo')).toContainText(/−348,22\s?€/);
-  await expect(page.getByTestId('settlement-gap')).toContainText('Stimato a novembre');
+  await expect(page.getByTestId('settlement-gap')).toContainText('Saldo stimato a novembre');
+  await expect(page.getByTestId('settlement-conguaglio-gap')).toContainText(/\+2\.?383,54/);
+  await expect(page.getByTestId('settlement-conguaglio')).toContainText(/\+430,00/);
+  await expect(page.getByTestId('settlement-month')).toContainText(/−778,22/);
   const net = page.getByTestId('settlement-net');
   await expect(net).toContainText(/stimato 5\.?473,35\s?€/);
   await expect(net).toContainText(/reale 3\.?593,51\s?€/);

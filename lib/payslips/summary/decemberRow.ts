@@ -16,6 +16,8 @@ export type DecemberTotals = { [K in keyof ExplodedTotals]: ExplodedTotals[K] | 
 export interface DecemberView {
   /** The estimated December, in euros. */
   row: DecemberTotals;
+  /** D-BP82: the conguaglio inside the row's IRPEF (engine sign). */
+  conguaglio?: number;
   /** The year: the payslips read plus the estimated December. */
   yearTotals: DecemberTotals;
 }
@@ -39,7 +41,7 @@ export function buildDecemberView(totals: ExplodedTotals, december: December): D
   };
   const sum = (k: keyof ExplodedTotals) => (row[k] === null ? null : (toCents(totals[k]) + toCents(row[k] as number)) / 100);
   const yearTotals = Object.fromEntries((Object.keys(totals) as (keyof ExplodedTotals)[]).map((k) => [k, sum(k)])) as DecemberTotals;
-  return { row, yearTotals };
+  return { row, yearTotals, conguaglio: december.estimate.conguaglio };
 }
 
 /**
@@ -47,8 +49,13 @@ export function buildDecemberView(totals: ExplodedTotals, december: December): D
  * IRPEF PLUS the settlement; the page says it from the person's side (D-BP21 a): a refund is «+1.385,32 · conguaglio a tuo
  * favore» (positive green), what is owed «−X · conguaglio da pagare» (the ink). A zero says nothing.
  */
-export function describeDecemberIrpef(netTax: number | null): { text: string; favour: boolean } | null {
+export function describeDecemberIrpef(netTax: number | null, conguaglio?: number): { text: string; favour: boolean } | null {
   if (netTax === null || toCents(netTax) === 0) return null;
+  // D-BP82: the cell is December's whole IRPEF; the conguaglio inside it is named apart, from the person's side.
+  if (conguaglio !== undefined && toCents(conguaglio) !== 0) {
+    const fmt = (n: number) => `${n > 0 ? '−' : '+'}${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(Math.abs(toCents(n)) / 100)}`;
+    return { text: `${fmt(netTax)} · di cui conguaglio ${fmt(conguaglio)}`, favour: conguaglio < 0 };
+  }
   const cents = Math.abs(toCents(netTax));
   const amount = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(cents / 100);
   return netTax < 0 ? { text: `+${amount} · conguaglio a tuo favore`, favour: true } : { text: `−${amount} · conguaglio da pagare`, favour: false };
@@ -58,11 +65,12 @@ export function describeDecemberIrpef(netTax: number | null): { text: string; fa
  * § 21.5 R13: the thin row under the real December of the Esploso. The conguaglio alone (row C, plus the further deduction's own
  * conguaglio when there is one) and the November estimate of December's whole IRPEF cell, both from the person's side (D-BP21 a):
  * «di cui conguaglio +430,00 € a tuo favore (riga C del cedolino) · IRPEF di dicembre stimata a novembre +1.398,79 € a tuo favore».
- * The estimate does not split the conguaglio from the thirteenth's IRPEF: it is compared with the cell, not with the row C.
+ * D-BP82: the estimate keeps its conguaglio apart, so like is compared with like.
  */
 export function describeDecemberSettlement(
   actual: { settlement: number; furtherSettlement: number },
   estimatedDecember: number | null,
+  estimatedConguaglio?: number,
 ): { text: string; favour: boolean } {
   const fmt = (n: number) => new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' }).format(n);
   const side = (favour: number) => {
@@ -72,6 +80,11 @@ export function describeDecemberSettlement(
   };
   const favour = -actual.settlement;
   const where = toCents(actual.furtherSettlement) !== 0 ? 'riga C e conguaglio dell’ulteriore detrazione' : 'riga C del cedolino';
-  const estimate = estimatedDecember === null ? '' : ` · IRPEF di dicembre stimata a novembre ${side(-estimatedDecember)}`;
+  const estimate =
+    estimatedConguaglio !== undefined
+      ? ` · conguaglio stimato a novembre ${side(-estimatedConguaglio)}`
+      : estimatedDecember === null
+        ? ''
+        : ` · IRPEF di dicembre stimata a novembre ${side(-estimatedDecember)}`;
   return { text: `di cui conguaglio ${side(favour)} (${where})${estimate}`, favour: toCents(favour) > 0 };
 }

@@ -35,7 +35,7 @@ import { breakdownSettlement, type SettlementBreakdown } from '../tax/settlement
 import { surtaxesNextYearTotal } from './answers';
 import { estimateSurtaxes, resolveResidence, type ResolvedResidence, type SurtaxResult } from '../tax/surtaxes';
 
-export type CauseId = 'equityPlan' | 'deductions' | 'decemberAndThirteenth' | 'residual';
+export type CauseId = 'equityPlan' | 'deductions' | 'decemberAndThirteenth' | 'brackets' | 'residual';
 
 export interface SettlementCause {
   id: CauseId;
@@ -120,6 +120,11 @@ const CAUSE_TEXT: Record<Exclude<CauseId, 'residual'>, { label: string; main: st
     main: 'l’IRPEF di dicembre e della tredicesima',
     hint: 'l’IRPEF del mese e la tredicesima, a scaglioni sull’anno intero',
   },
+  brackets: {
+    label: 'Scaglioni sull’anno intero',
+    main: 'gli scaglioni sull’anno intero',
+    hint: 'l’IRPEF dell’anno contro quella presa mese per mese, tredicesima compresa',
+  },
 };
 
 /** The engine's tax payslips: every payslip carries its employer and its sequence. */
@@ -132,7 +137,10 @@ export function resolveYearParams(year: number, settings?: Pick<PayslipSettings,
   return { ...resolved, userCorrected: !!overrides && Object.keys(overrides).length > 0 };
 }
 
-/** Rows of the settlement table, in cents (so the sum is exact), then returned as euros. */
+/**
+ * Rows of the settlement table, in cents (so the sum is exact), then returned as euros. With `decemberTax` (D-BP82) the rows add
+ * up to the CONGUAGLIO, December's own IRPEF apart; an older snapshot's add up to the saldo.
+ */
 export function buildCauses(breakdown: SettlementBreakdown): SettlementCause[] {
   const make = (id: CauseId, label: string, hint: string, euros: number): SettlementCause => {
     const cents = toCents(euros);
@@ -145,7 +153,9 @@ export function buildCauses(breakdown: SettlementBreakdown): SettlementCause[] {
   const rows: SettlementCause[] = [
     make('equityPlan', CAUSE_TEXT.equityPlan.label, planHint, breakdown.equityPlan),
     make('deductions', CAUSE_TEXT.deductions.label, CAUSE_TEXT.deductions.hint, breakdown.deductions),
-    make('decemberAndThirteenth', CAUSE_TEXT.decemberAndThirteenth.label, CAUSE_TEXT.decemberAndThirteenth.hint, breakdown.decemberAndThirteenth),
+    breakdown.decemberTax === undefined
+      ? make('decemberAndThirteenth', CAUSE_TEXT.decemberAndThirteenth.label, CAUSE_TEXT.decemberAndThirteenth.hint, breakdown.decemberAndThirteenth)
+      : make('brackets', CAUSE_TEXT.brackets.label, CAUSE_TEXT.brackets.hint, (toCents(breakdown.decemberAndThirteenth) - toCents(breakdown.decemberTax)) / 100),
     make('residual', 'Arrotondamenti e altro', breakdown.unexplained ? 'la stima non spiega questa parte' : '', breakdown.residual),
   ];
   // Without a plan its row is 0,00 by construction: it says nothing. Same for the rounding row (D-BU18): shown only when it
@@ -195,7 +205,7 @@ export function buildFiscalYear(payslips: readonly Payslip[], year: number, sett
   const comparison = hasDecember ? decemberComparison([...taxSlips, ...laterSettlements(payslips, year)], year, params, {}, expected) : null;
   // R10–R11: the consuntivo, on the payslips as printed; the November estimate beside it.
   const printed = hasDecember ? buildActualYear(inYear, payslips, year, params, estimate) : null;
-  const actual: ActualFiscalYear | null = printed ? { ...printed, causes: buildCauses(printed.breakdown) } : null;
+  const actual: ActualFiscalYear | null = printed ? { ...printed, causes: printed.hasConguaglio ? buildCauses(printed.breakdown) : [] } : null;
 
   // RF-11, RF-12, RF-13: month by month, what the payroll assumed against what the payslips so far project.
   const mainSlips = taxSlips.filter((p) => (p.sequence ?? 1) === 1);
@@ -283,7 +293,7 @@ export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
     };
   }
   const { estimate, causes, comparison, year } = model;
-  if (model.actual) return describeActualYear(model.actual, comparison, year);
+  if (model.actual) return describeActualYear(model.actual, comparison, year, estimate?.conguaglio);
   if (comparison) return describeActualSettlement(comparison, year);
   if (!estimate) {
     return {
@@ -292,17 +302,31 @@ export function buildFiscalVerdict(model: FiscalYearModel): PageVerdictModel {
       sentence: [{ text: 'Non resta niente da stimare per quest’anno.' }],
     };
   }
-  const saldo = estimate.december;
-  const verb = saldo < 0 ? 'rimborserà' : 'tratterrà';
-  const approx = wholeEuro(Math.abs(round5(saldo)));
+  // D-BP82: the headline is the conguaglio alone, as once December is in; the saldo of December is named in the sentence.
+  const conguaglio = estimate.conguaglio ?? estimate.december;
+  const approx = Math.abs(round5(conguaglio));
   const main = mainCause(causes);
-  const sameDirection = main && Math.sign(main.engine) === Math.sign(saldo) && Math.abs(main.engine) >= 1;
+  const sameDirection = main && Math.sign(main.engine) === Math.sign(conguaglio) && Math.abs(main.engine) >= 1;
   const since = `Stima sui cedolini fino a ${periodLabel(model.projection.lastPeriod)}.`;
   return {
-    headline: `A dicembre il conguaglio ti ${verb} circa ${approx}.`,
+    headline:
+      approx === 0
+        ? 'A dicembre il conguaglio non ti rimborserà né tratterrà quasi niente.'
+        : `A dicembre il conguaglio ti ${conguaglio < 0 ? 'rimborserà' : 'tratterrà'} circa ${wholeEuro(approx)}.`,
     tone: 'neutral',
-    sentence: [{ text: `${describeMainCause(model, sameDirection ? main : null)} ${since}`, binding: true }],
+    sentence: [{ text: `${describeMainCause(model, sameDirection ? main : null)}${describeEstimatedSaldo(estimate.december, estimate.decemberTax)} ${since}`, binding: true }],
   };
+}
+
+/** D-BP82: « Con l’IRPEF del mese, circa 900 €, il saldo di dicembre è circa 800 € trattenuti.» */
+function describeEstimatedSaldo(saldo: number, decemberTax: number | undefined): string {
+  if (decemberTax === undefined) return '';
+  const tax = `circa ${wholeEuro(Math.abs(round5(decemberTax)))}`;
+  const total = Math.abs(round5(saldo));
+  const month = decemberTax < 0 ? `${tax} a tuo favore` : tax;
+  return total === 0
+    ? ` Con l’IRPEF del mese, ${month}, il saldo di dicembre è quasi zero.`
+    : ` Con l’IRPEF del mese, ${month}, il saldo di dicembre è circa ${wholeEuro(total)} ${saldo < 0 ? 'rimborsati' : 'trattenuti'}.`;
 }
 
 /**
@@ -319,6 +343,12 @@ export function describeLaterPeriods(periods: readonly string[], form: 'the' | '
   return `${article} ${one ? 'cedolino' : 'cedolini'} di ${list} ${y}`;
 }
 
+/** D-BP82: the two parts of a saldo (engine sign), or null for an older snapshot that did not keep them apart. */
+export function splitSaldo(saldo: number, decemberTax: number | undefined): { conguaglio: number; decemberTax: number } | null {
+  if (decemberTax === undefined) return null;
+  return { conguaglio: (toCents(saldo) - toCents(decemberTax)) / 100, decemberTax };
+}
+
 /** The causes the page shows: the consuntivo's once December is in (§ 21.5 R10), the estimate's before. */
 export function shownCauses(model: Extract<FiscalYearModel, { status: 'ok' }>): SettlementCause[] {
   return model.actual?.causes ?? model.causes;
@@ -329,7 +359,7 @@ export function shownCauses(model: Extract<FiscalYearModel, { status: 'ok' }>): 
  * means the same as in the Esploso and in a closed year). The saldo of December (conguaglio and the month's IRPEF, the figure that
  * compares with the estimate) is named in the sentence, after the source and before the November estimate (D-BP21 a for the side).
  */
-export function describeActualYear(actual: ActualYear, comparison: DecemberComparison | null, year: number): PageVerdictModel {
+export function describeActualYear(actual: ActualYear, comparison: DecemberComparison | null, year: number, estimatedConguaglio?: number): PageVerdictModel {
   const saldo = actual.december;
   const where = actual.laterPeriods.length > 0 ? `Fra dicembre e ${describeLaterPeriods(actual.laterPeriods)}` : 'A dicembre';
   const conguaglio = actual.settlement;
@@ -343,9 +373,12 @@ export function describeActualYear(actual: ActualYear, comparison: DecemberCompa
       : `${where} il conguaglio ti ha ${conguaglio < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(conguaglio))}.`;
   const saldoText = actual.hasConguaglio ? describeSaldo(saldo, conguaglio) : '';
   const source = actual.laterPeriods.length > 0 ? `Consuntivo dai cedolini di dicembre ${year} e ${describeLaterPeriods(actual.laterPeriods)}.` : `Consuntivo dal cedolino di dicembre ${year}.`;
-  const estimateText = comparison
-    ? ` La stima di novembre ${saldoText ? 'per il saldo ' : ''}diceva ${eur(Math.abs(comparison.estimate))} ${comparison.estimate <= 0 ? 'a tuo favore' : 'da pagare'}.`
-    : '';
+  const sideOf = (n: number) => `${eur(Math.abs(n))} ${n <= 0 ? 'a tuo favore' : 'da pagare'}`;
+  const estimateText = !comparison
+    ? ''
+    : estimatedConguaglio === undefined
+      ? ` La stima di novembre ${saldoText ? 'per il saldo ' : ''}diceva ${sideOf(comparison.estimate)}.`
+      : ` La stima di novembre diceva: conguaglio ${sideOf(estimatedConguaglio)}, saldo ${sideOf(comparison.estimate)}.`;
   return { headline, tone: 'neutral', sentence: [{ text: `${source}${saldoText}${estimateText}`, binding: true }] };
 }
 
@@ -449,12 +482,17 @@ export function selectFiscalStrip(model: FiscalYearModel): StripFigure[] {
   const cells: StripFigure[] = [];
   if (model.actual || comparison) {
     // CH1: December is in hand, the saldo is no longer an estimate and December's net is printed on its payslip.
-    const real = model.actual ? model.actual.december : comparison!.actual;
-    cells.push({ label: 'Saldo di dicembre · reale', value: -real, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
-    if (comparison) cells.push({ label: 'Scarto sulla stima', value: -comparison.difference, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.gap });
+    // D-BP82: the conguaglio when December printed one and the November estimate kept it apart, else the saldo.
+    const conguaglio = model.actual?.hasConguaglio && estimate?.conguaglio !== undefined ? { real: model.actual.settlement, estimated: estimate.conguaglio } : null;
+    const real = conguaglio?.real ?? (model.actual ? model.actual.december : comparison!.actual);
+    cells.push({ label: conguaglio ? 'Conguaglio · reale' : 'Saldo di dicembre · reale', value: -real, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
+    if (comparison) {
+      const difference = conguaglio ? (toCents(conguaglio.real) - toCents(conguaglio.estimated)) / 100 : comparison.difference;
+      cells.push({ label: 'Scarto sulla stima', value: -difference, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.gap });
+    }
   } else if (estimate) {
-    const favour = -estimate.december;
-    cells.push({ label: 'Saldo di dicembre · stima', value: favour, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
+    const favour = -(estimate.conguaglio ?? estimate.december);
+    cells.push({ label: estimate.conguaglio === undefined ? 'Saldo di dicembre · stima' : 'Conguaglio · stima', value: favour, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
     cells.push({ label: 'Netto di dicembre · stima', value: estimate.decemberNet, format: 'currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.decemberNet });
   }
   // § 21.5 R13 (D-BP64): with the consuntivo the year's income is printed (row A + row C), no longer projected.
@@ -473,8 +511,10 @@ export function describeSettlementAccount(model: Extract<FiscalYearModel, { stat
   if (!estimate) return null;
   const favour = (toCents(estimate.borne) - toCents(estimate.due.net)) / 100;
   const side = toCents(favour) >= 0 ? 'a tuo favore' : 'da pagare';
+  const parts = splitSaldo(-favour, estimate.decemberTax);
+  const apart = parts ? ` Di questi, l’IRPEF del mese è ${formatFavour(-parts.decemberTax)} e il conguaglio ${formatFavour(-parts.conguaglio)}.` : '';
   return {
-    account: `Il conto: IRPEF dovuta sull’anno ${eur(estimate.due.net)} − già trattenuta ${eur(estimate.borne)} = ${formatFavour(favour)} ${side}.`,
+    account: `Il conto: IRPEF dovuta sull’anno ${eur(estimate.due.net)} − già trattenuta ${eur(estimate.borne)} = ${formatFavour(favour)} ${side}.${apart}`,
     december: `A dicembre ti arriveranno circa ${eur(estimate.decemberNet)}: stipendio e tredicesima, meno le trattenute, ${estimate.december <= 0 ? 'più' : 'meno'} il saldo${estimate.planRecalc === 'notEstimated' ? '; il ricalcolo del piano non è stimato e può spostare la cifra' : ''}.`,
   };
 }
@@ -538,7 +578,7 @@ export function describeIncomeBridge(model: FiscalYearModel): string | null {
   const where = row ? `, ${formatFavour(row.favour)} nella riga Detrazioni recuperate` : '';
   if (real) {
     // December is done: past tense, and no sentence when the row moved the other way from the gap.
-    if (row && row.favour > 0 !== gap < 0) return null;
+    if (!row || row.favour > 0 !== gap < 0) return null;
     return gap < 0
       ? `Per questo hai ricevuto meno detrazioni: le hai recuperate a dicembre${where}.`
       : `Per questo hai ricevuto più detrazioni di quelle dovute: le hai restituite a dicembre${where}.`;

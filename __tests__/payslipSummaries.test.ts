@@ -194,7 +194,7 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     expect(model.estimate!.december).toBeCloseTo(-1398.79, 2);
   });
 
-  it('the four rows of the table add up to the saldo of December to the cent (D-BP31)', () => {
+  it('the rows add up to the conguaglio, December’s IRPEF apart, and the two make the saldo (D-BP31, D-BP82)', () => {
     // R = 29.326,8075, T = 5.000,00 (the plan), 306 days. netTaxDue(R) = 6.877,85 − 1.569,54 − 838,36 = 4.469,95;
     // netTaxDue(R − T = 24.326,8075) = 5.595,17 − 1.883,09 − 838,36 = 2.873,72
     //   (5.595,17 = 24.326,8075 × 23%; art. 13 = (1.910 + 1.190 × trunc4(3.673,1925 / 13.000 = 0,2825)) × 306/365 = 1.883,09).
@@ -205,15 +205,21 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     // 3. IRPEF di dicembre e tredicesima: 433,37 (5.595,17 − the gross tax so far and November's, BP4's 435,11 less the 1,74 of a
     //    lower R) + 371,74 (December's ordinary) = 805,11.
     // 4. Residual 0,00. Sum: −1.217,32 − 986,58 + 805,11 = −1.398,79 = the saldo.
+    // D-BP82. December's IRPEF at the monthly brackets: November's taxable 2.245,25 + the thirteenth's 1.884,3075 = 4.129,5575 →
+    //   2.333,33 × 23% + 1.796,22 × 33% = 1.129,42, that is 613,01 more than on 2.245,25 alone; 371,74 + 613,01 = 984,75.
+    //   Row 3 becomes 805,11 − 984,75 = −179,64, and the rows add up to the conguaglio: −1.398,79 − 984,75 = −2.383,54.
     const byId = Object.fromEntries(model.causes.map((c) => [c.id, c.engine]));
     // D-BU18: the rounding row prints 0,00 here, so it does not show.
-    expect(model.causes.map((c) => c.id)).toEqual(['equityPlan', 'deductions', 'decemberAndThirteenth']);
+    expect(model.causes.map((c) => c.id)).toEqual(['equityPlan', 'deductions', 'brackets']);
     expect(byId.equityPlan).toBe(-1217.32);
     expect(byId.deductions).toBe(-986.58);
-    expect(byId.decemberAndThirteenth).toBe(805.11);
+    expect(byId.brackets).toBe(-179.64);
+    expect(model.estimate!.decemberTax).toBe(984.75);
+    expect(model.estimate!.conguaglio).toBe(-2383.54);
     expect(byId.residual).toBeUndefined();
     const sum = model.causes.reduce((s, c) => s + toCents(c.engine), 0);
-    expect(sum).toBe(toCents(model.estimate!.december));
+    expect(sum).toBe(toCents(model.estimate!.conguaglio!));
+    expect(sum + toCents(model.estimate!.decemberTax!)).toBe(toCents(model.estimate!.december));
   });
 
   it('the signs read from the person’s side: a refund and what lowers the tax are «a tuo favore»', () => {
@@ -222,18 +228,17 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
     expect(formatFavour(plan.favour).replace('.', '').replace(/\u00a0/g, ' ')).toBe('+1217,32 €'); // the thousands dot depends on the ICU build
     expect(plan.hint).toBe(`trattenuti ${eur(2500)} sul piano, l’IRPEF in più è ${eur(1282.68)}`);
     expect(formatFavour(-911.6)).toBe('−911,60 €');
-    const december = model.causes.find((c) => c.id === 'decemberAndThirteenth')!;
-    expect(december.favour).toBe(-805.11); // to pay: negative, never red
+    expect(model.causes.find((c) => c.id === 'brackets')!.favour).toBe(179.64);
   });
 
   it('the verdict says refund or withholding and names the heaviest cause that goes the same way', () => {
     expect(mainCause(model.causes)?.id).toBe('equityPlan'); // |−1.217,32| is the largest of the three (PA-K5; the deductions are |−986,58|)
     const v = buildFiscalVerdict(model);
-    // DF2: whole euros with their thousands dot (1.398,79 rounded to 5: 1.400).
-    expect(v.headline.replace(/\u00a0/g, ' ')).toBe('A dicembre il conguaglio ti rimborserà circa 1.400 €.');
+    // DF2: whole euros with their thousands dot (the conguaglio 2.383,54 rounded to 5: 2.385).
+    expect(v.headline.replace(/\u00a0/g, ' ')).toBe('A dicembre il conguaglio ti rimborserà circa 2.385 €.');
     // PA1 (K7): the heaviest is the plan's row (1.217,32 against the deductions' 986,58), whose sentence has no AF1 gap clause.
     expect(v.sentence.map((s) => s.text).join('').replace(/\u00a0/g, ' ')).toBe(
-      'Soprattutto per il piano azionario. Stima sui cedolini fino a novembre 2026.',
+      'Soprattutto per il piano azionario. Con l’IRPEF del mese, circa 985 €, il saldo di dicembre è circa 1.400 € rimborsati. Stima sui cedolini fino a novembre 2026.',
     );
   });
 
@@ -265,21 +270,21 @@ describe('buildFiscalYear — Anno fiscale (D-BP19, D-BP21)', () => {
 
   it('the strip carries the four cells, the four marked «stima», the two of December on the Conguaglio (D-BU17)', () => {
     const strip = selectFiscalStrip(model);
-    expect(strip.map((c) => c.label)).toEqual(['Saldo di dicembre · stima', 'Netto di dicembre · stima', 'Reddito proiettato · stima', 'Su 100 € in più · stima']);
+    expect(strip.map((c) => c.label)).toEqual(['Conguaglio · stima', 'Netto di dicembre · stima', 'Reddito proiettato · stima', 'Su 100 € in più · stima']);
     expect(strip.map((c) => c.opens)).toEqual(['bustepaga-conguaglio', 'bustepaga-conguaglio-netto', 'bustepaga-reddito', 'bustepaga-marginale']);
     expect(validateStrip(strip, ['bustepaga-conguaglio', 'bustepaga-conguaglio-netto', 'bustepaga-reddito', 'bustepaga-marginale'])).toEqual([]);
-    // Saldo −1.398,79 withheld = +1.398,79 in the person's favour; R = 29.326,81. A cell wider than nine characters drops its
+    // Conguaglio −2.383,54 withheld = +2.383,54 in the person's favour; R = 29.326,81. A cell wider than nine characters drops its
     // cents (the shared strip's rule since 2026-11-25: the tile keeps them); the dot of the thousands depends on the ICU build.
     // December's net: 4.575,00 − INPS 420,44 − funds 25,00 + 1.398,79 − surtaxes 55,00 = 5.473,35.
     const text = (c: (typeof strip)[number]) => formatStripFigure(c)!.text.replace(/\./g, '').replace(/\u00a0/g, ' ');
-    expect(strip.map(text)).toEqual(['+1399 €', expect.stringMatching(/^5473(,35)? €$/), '29327 €', '50,88 €']);
+    expect(strip.map(text)).toEqual(['+2384 €', expect.stringMatching(/^5473(,35)? €$/), '29327 €', '50,88 €']);
     expect(strip[3].value).toBe(model.kept.kept);
   });
 
   it('AF2: the account is two sentences with the figures, 4.469,95 − 5.868,74 = +1.398,79 in favour', () => {
     const s = describeSettlementAccount(model)!;
     // eur() groups four digits or not depending on the ICU build, so the amounts are written through it.
-    expect(s.account).toBe(`Il conto: IRPEF dovuta sull’anno ${eur(4469.95)} − già trattenuta ${eur(5868.74)} = +${eur(1398.79)} a tuo favore.`);
+    expect(s.account).toBe(`Il conto: IRPEF dovuta sull’anno ${eur(4469.95)} − già trattenuta ${eur(5868.74)} = +${eur(1398.79)} a tuo favore. Di questi, l’IRPEF del mese è −${eur(984.75)} e il conguaglio +${eur(2383.54)}.`);
     expect(s.december).toBe(`A dicembre ti arriveranno circa ${eur(5473.35)}: stipendio e tredicesima, meno le trattenute, più il saldo; il ricalcolo del piano non è stimato e può spostare la cifra.`);
   });
 
