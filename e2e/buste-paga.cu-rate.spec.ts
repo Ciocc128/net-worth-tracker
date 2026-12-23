@@ -88,6 +88,10 @@ test('Buste paga: rate del 2027 e cifre della CU nel 2026 chiuso', async ({ page
   await expect(rates.locator('[data-period="2027-01"] [data-testid="installment-withheld"]')).toHaveText('40,00');
   await expect(rates.locator('[data-period="2027-02"] [data-testid="installment-withheld"]')).toHaveText('40,00');
   await expect(rates.locator('[data-period="2027-03"] [data-testid="installment-withheld"]')).toHaveText('—');
+  // The month cells start below the «fissato il» chip of the header, they do not run under it.
+  const chip = await page.locator('section').filter({ has: rates }).getByTestId('fixed-chip').boundingBox();
+  const cell = await rates.locator('[data-period="2027-11"]').boundingBox();
+  expect(cell!.y - (chip!.y + chip!.height)).toBeGreaterThanOrEqual(4);
   await expect(rates.getByTestId('installments-sentence')).toContainText(/Previste .* nel 2027\. Finora trattenuti 80,00\s?€ in 2 mesi/);
 
   // ── R9: the CU's figures ───────────────────────────────────────────────────────────────────────────────────
