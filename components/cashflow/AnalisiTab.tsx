@@ -572,10 +572,10 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
     () => (singleMonth ? detectSpendingAnomalies(allExpenses, singleMonth.year, singleMonth.month, monthOf) : []),
     [allExpenses, singleMonth],
   );
-  // The reference when nothing is flagged: the category closest to its threshold (D-AS10).
-  const nearest = useMemo<SpendingAnomaly | null>(
-    () => (singleMonth && anomalies.length === 0 ? nearestToAnomaly(allExpenses, singleMonth.year, singleMonth.month, monthOf) : null),
-    [allExpenses, singleMonth, anomalies],
+  // The references: the categories not flagged, from the closest to its threshold (D-AS10, D-TL2).
+  const nearest = useMemo<SpendingAnomaly[]>(
+    () => (singleMonth ? nearestToAnomaly(allExpenses, singleMonth.year, singleMonth.month, monthOf) : []),
+    [allExpenses, singleMonth],
   );
 
   // ─── Calendario delle spese (2026-11-03): the days of the period, from the whole collection ─────
@@ -939,7 +939,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
 
         {/* ── Tile grid ───────────────────────────────────────────────────────────── */}
         <div className={COMPACT_GRID_WRAPPER_CLASS}>
-        <div className={COMPACT_GRID_CLASS}>
+        <div className={COMPACT_GRID_CLASS} data-testid="analisi-grid">
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2')}>
             <PeriodoTile
               id={ANALISI_PERIODO_ID}

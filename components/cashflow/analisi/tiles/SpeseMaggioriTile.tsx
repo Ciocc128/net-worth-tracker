@@ -2,6 +2,7 @@ import type { Narrative } from '@/lib/utils/narrative';
 import type { TopExpenseRow, TopExpenses } from '@/lib/utils/analisiSummary';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { RankedRows, type RankedRow } from '@/components/ui/ranked-rows';
+import { BreathingRows } from './BreathingRows';
 
 interface SpeseMaggioriTileProps {
   top: TopExpenses;
@@ -46,6 +47,7 @@ export function SpeseMaggioriTile({ top, reading, onSelect, collapse, asideWhenC
         <p className="mt-3 text-[13px] text-muted-foreground">Nessuna spesa registrata nel periodo.</p>
       ) : (
         <div className="mt-2 flex flex-1 flex-col">
+          <BreathingRows rows={rows.length}>
           <RankedRows
             rows={rows}
             color="var(--flow-out)"
@@ -59,6 +61,7 @@ export function SpeseMaggioriTile({ top, reading, onSelect, collapse, asideWhenC
               if (source) onSelect(source);
             }}
           />
+          </BreathingRows>
           <p className="mt-auto border-t border-border pt-3.5 text-[11px] text-muted-foreground">Quota sulle spese del periodo; una serie che si ripete conta una volta; una riga apre la scheda della voce.</p>
         </div>
       )}

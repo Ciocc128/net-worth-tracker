@@ -8,6 +8,7 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_FOOTER_ACTION_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { RankedRows } from '@/components/ui/ranked-rows';
+import { BreathingRows } from './BreathingRows';
 
 /** Rows shown before «Mostra tutte» takes over — enough for the shape, not a whole taxonomy. */
 const VISIBLE_ROWS = 8;
@@ -67,6 +68,7 @@ export function CategorieTile({ eyebrow, kind, slices, total, reading, activeKey
         <p className="mt-3 text-[13px] text-muted-foreground">{emptyCopy}</p>
       ) : (
         <div className="mt-2 flex flex-1 flex-col">
+          <BreathingRows rows={visible.length + (hidden.length > 0 ? 1 : 0)}>
           <RankedRows
             rows={visible.map((slice) => ({ key: slice.key, label: slice.name, amount: slice.value, percentage: slice.percentage }))}
             color={kind === 'income' ? 'var(--flow-in)' : 'var(--flow-out)'}
@@ -83,6 +85,7 @@ export function CategorieTile({ eyebrow, kind, slices, total, reading, activeKey
                 : null
             }
           />
+          </BreathingRows>
           {slices.length < SHORT_LIST_ROWS && reference && reference.amount > 0 && (
             <p className="mt-3 text-[11px] text-muted-foreground">
               Nello stesso periodo, {reference.label}: <span className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(reference.amount, true)}</span>
