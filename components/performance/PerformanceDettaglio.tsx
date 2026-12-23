@@ -331,7 +331,7 @@ export function PerformanceDettaglio({ metrics, periodAside, drawdown, rollingCa
                   valueClass={getMetricValueColor(metrics.moneyWeightedReturn, 'percentage')}
                   help="Il rendimento dell'investitore, che tiene conto di QUANDO hai versato o prelevato: investire prima di una crescita lo alza, prima di un calo lo abbassa. Null quando nessun tasso spiega il flusso, non quando il calcolo rinuncia."
                 />
-                <Row label="Durata" sub={`dal ${metrics.startDate.toLocaleDateString('it-IT')} al ${metrics.endDate.toLocaleDateString('it-IT')}`} value={months(metrics.numberOfMonths)} valueClass="text-foreground" />
+                <Row label="Durata" sub={`dal ${metrics.startDate.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })} al ${metrics.endDate.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })}`} value={months(metrics.numberOfMonths)} valueClass="text-foreground" />
               </div>
             </Tile>
           </div>

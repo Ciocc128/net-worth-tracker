@@ -311,7 +311,7 @@ holds it): how it was learned is `git log`'s.
   snapshot series, the base signature, the risk-free rate, the dividend category; a 6h TTL covers what the key cannot;
   reads/writes `try/catch` fire-and-forget; `Date` ↔ `Timestamp` field-by-field, never JSON). **A figure whose inputs
   the key does not cover stays OUT of the document** (2026-10-04, Rendimenti's dividend yields —
-  doc/guide/rendimenti.md). **A changed FORMULA is the one input no signature sees — bump `CACHE_MATH_VERSION`** (`v10`);
+  doc/guide/rendimenti.md). **A changed FORMULA is the one input no signature sees — bump `CACHE_MATH_VERSION`** (`v11-fork`);
   verifying by hand, press **Aggiorna** (`forceRefresh`) first; a new optional field needs no bump if paired with
   `?force=true`; wire «Aggiorna» to `refresh()`, never to a bare `refetch()`.
 - **Global shared cache** (benchmark, FX, ECB): natural key as doc id, no `userId`, `read: isAuthenticated(); write:

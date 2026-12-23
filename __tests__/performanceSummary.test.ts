@@ -295,6 +295,7 @@ describe('deannualizeReturn / resolveCompanionReturnChip', () => {
 
 describe('summarizeCapitalEntered', () => {
   const month = (m: number, flows: { net?: number; portfolio?: number | null; pension?: number }) => ({
+    month: `2026-${String(m).padStart(2, '0')}`,
     date: new Date(2026, m - 1, 1),
     income: 0,
     expenses: 0,
@@ -359,8 +360,8 @@ describe('selectPerformanceStrip', () => {
   const fourMonths: PerformanceVerdictInput = {
     period: 'YTD',
     nominalPeriodStart: { year: 2026, month: 1 },
-    startDate: new Date(2026, 0, 1, 12),
-    endDate: new Date(2026, 3, 30, 12),
+    startMonth: { year: 2026, month: 1 },
+    endMonth: { year: 2026, month: 4 },
     numberOfMonths: 4,
     heroReturn: resolveHeroReturn(6.4, 4),
     annualizedReturn: 6.4,

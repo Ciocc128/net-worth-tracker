@@ -11,6 +11,9 @@
 
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from '@/components/ui/charts/recharts';
 import { useChartMotion } from '@/lib/hooks/useChartMotion';
+import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
+import { MONTH_NAMES } from '@/lib/constants/months';
+import { italyMonthLabel, parseItalyMonthLabel } from '@/lib/utils/expenseTotals';
 import type { RollingPeriodPerformance } from '@/types/performance';
 import { CHART_TICK_STYLE } from '@/components/cashflow/costCenterStyles';
 
@@ -21,7 +24,10 @@ const TOOLTIP_CONTENT_STYLE = { backgroundColor: 'var(--card)', border: '1px sol
 const TOOLTIP_LABEL_STYLE = { color: 'var(--card-foreground)', fontWeight: 600 } as const;
 const TOOLTIP_ITEM_STYLE = { color: 'var(--card-foreground)' } as const;
 
-const shortDate = (date: Date | string) => new Date(date).toLocaleDateString('it-IT', { month: 'short', year: '2-digit' });
+const shortDate = (label: string) => {
+  const month = parseItalyMonthLabel(label);
+  return month ? `${MONTH_NAMES_SHORT[month.month - 1].toLowerCase()} ${String(month.year).slice(-2)}` : '';
+};
 
 export interface RollingLineChartProps {
   data: Array<RollingCagrPoint | RollingSharpePoint>;
@@ -43,11 +49,14 @@ export function RollingLineChart({ data, primaryKey, averageKey, primaryName, fo
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -12 }} role="img" aria-label={ariaLabel} accessibilityLayer={false}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-        <XAxis dataKey="periodEndDate" tickFormatter={shortDate} tick={CHART_TICK_STYLE} stroke="var(--border)" interval="preserveStartEnd" />
+        <XAxis dataKey={(point: RollingPeriodPerformance) => italyMonthLabel(point.periodEndMonth)} tickFormatter={shortDate} tick={CHART_TICK_STYLE} stroke="var(--border)" interval="preserveStartEnd" />
         <YAxis tickFormatter={(v: number) => formatValue(v)} tick={CHART_TICK_STYLE} stroke="var(--border)" width={56} />
         <Tooltip
           formatter={(value) => (typeof value === 'number' && Number.isFinite(value) ? formatValue(value) : '—')}
-          labelFormatter={(date) => new Date(date as string).toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}
+          labelFormatter={(label) => {
+            const month = parseItalyMonthLabel(String(label));
+            return month ? `${MONTH_NAMES[month.month - 1].toLowerCase()} ${month.year}` : '';
+          }}
           contentStyle={TOOLTIP_CONTENT_STYLE}
           labelStyle={TOOLTIP_LABEL_STYLE}
           itemStyle={TOOLTIP_ITEM_STYLE}

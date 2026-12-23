@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import type { PeriodMonth } from '@/types/performance';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -10,7 +11,7 @@ import { describeModalStatus, type ModalStatus } from '@/lib/utils/dialogNarrati
 interface CustomDateRangeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (startDate: Date, endDate: Date) => void;
+  onConfirm: (startMonth: PeriodMonth, endMonth: PeriodMonth) => void;
   triggerOrigin?: string;
   /**
    * The button that opened the dialog — the page writes `event.currentTarget` into this ref at the
@@ -49,16 +50,10 @@ export function CustomDateRangeDialog({
       return;
     }
 
-    // Create dates in local timezone (not UTC) to avoid offset issues.
-    // HTML date inputs return YYYY-MM-DD strings, which the Date constructor
-    // interprets as UTC midnight, causing timezone shift problems.
-    const [startYear, startMonth, startDay] = startDate.split('-').map(Number);
-    const start = new Date(startYear, startMonth - 1, startDay);
+    const [startYear, startMonth] = startDate.split('-').map(Number);
+    const [endYear, endMonth] = endDate.split('-').map(Number);
 
-    const [endYear, endMonth, endDay] = endDate.split('-').map(Number);
-    const end = new Date(endYear, endMonth - 1, endDay);
-
-    if (start >= end) {
+    if (startDate >= endDate) {
       setStatus({
         phase: 'error',
         message: 'La data di inizio deve venire prima di quella di fine.',
@@ -66,7 +61,7 @@ export function CustomDateRangeDialog({
       return;
     }
 
-    onConfirm(start, end);
+    onConfirm({ year: startYear, month: startMonth }, { year: endYear, month: endMonth });
     onOpenChange(false);
   };
 

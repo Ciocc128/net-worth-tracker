@@ -50,8 +50,9 @@ import type { MonthlySnapshot } from '@/types/assets';
 import type { CashFlowData } from '@/types/performance';
 import type { Expense } from '@/types/expenses';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
-import { getItalyDayBoundsUtc, getItalyMonthYear } from '@/lib/utils/dateHelpers';
-import { monthKey, monthKeyOf } from '@/lib/utils/cashFlowMap';
+import { italyMonthStart } from '@/lib/utils/expenseTotals';
+import { getItalyDateIso, getItalyDayBoundsUtc, getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { monthKeyOf } from '@/lib/utils/cashFlowMap';
 import { snapshotCapturedAt } from '@/lib/utils/snapshotDocument';
 
 /** What the corrections read besides the expenses: the dividend registry, the trade ledger, the base's exclusions. */
@@ -127,8 +128,7 @@ export function buildReturnFlowAdjustments(
     if (cashflow === 0 && measured === 0) return;
     // The ITALIAN month of the row (D-TM6, doc/totali-mensili § 6.4), as `getCashFlowsFromExpenses`
     // buckets it: the series' own dates are built from that month, so `mergeReturnAdjustments` meets it.
-    const italy = getItalyMonthYear(date);
-    const key = monthKey(italy.year, italy.month);
+    const key = monthKeyOf(date);
     const current = out.get(key) ?? { cashflowAdjustment: 0, measuredAdjustment: 0 };
     current.cashflowAdjustment += cashflow;
     current.measuredAdjustment += measured;
@@ -180,7 +180,7 @@ export function buildReturnFlowAdjustments(
  */
 export function mergeReturnAdjustments(cashFlows: CashFlowData[], adjustments: Map<string, MonthlyReturnAdjustment>): CashFlowData[] {
   if (adjustments.size === 0) return cashFlows;
-  const byMonth = new Map<string, CashFlowData>(cashFlows.map((cashFlow) => [monthKeyOf(cashFlow.date), { ...cashFlow }]));
+  const byMonth = new Map<string, CashFlowData>(cashFlows.map((cashFlow) => [cashFlow.month, { ...cashFlow }]));
   for (const [month, adjustment] of adjustments) {
     const existing = byMonth.get(month);
     if (existing) {
@@ -190,7 +190,8 @@ export function mergeReturnAdjustments(cashFlows: CashFlowData[], adjustments: M
     }
     const [year, monthNumber] = month.split('-').map(Number);
     byMonth.set(month, {
-      date: new Date(year, monthNumber - 1, 1),
+      month,
+      date: italyMonthStart({ year, month: monthNumber }),
       income: 0,
       expenses: 0,
       dividendIncome: 0,
@@ -199,7 +200,7 @@ export function mergeReturnAdjustments(cashFlows: CashFlowData[], adjustments: M
       measuredAdjustment: adjustment.measuredAdjustment,
     });
   }
-  return [...byMonth.values()].sort((a, b) => a.date.getTime() - b.date.getTime());
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /**
@@ -215,6 +216,6 @@ export function returnFlowTokens(context: ReturnFlowContext, cutoff: Date | null
   }
   tokens.sort();
   tokens.push(`x${[...context.excludedAssetIds].sort().join(',')}`);
-  tokens.push(`c${cutoff ? cutoff.toISOString().slice(0, 10) : 'none'}`);
+  tokens.push(`c${cutoff ? getItalyDateIso(cutoff) : 'none'}`);
   return tokens;
 }

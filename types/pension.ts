@@ -68,7 +68,8 @@ export interface PensionContribution {
   linkedExpenseId?: string;
   /** Origin cash account for a voluntary contribution — persisted so deletion can reverse the transfer. */
   sourceCashAssetId?: string;
-  createdAt: Date;
+  /** Historical documents without creation evidence use the accounting date for value effects. */
+  createdAt?: Date;
 }
 
 /**

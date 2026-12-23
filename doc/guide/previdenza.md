@@ -56,7 +56,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   leaves the TWR, returning in `personalReturn = (marketGain + employer) / (startValue + voluntary + tfr)`; TFR is
   deferred salary → denominator, never numerator; the IRPEF saving stays in its own per-taxpayer card.
 - **The window starts where the data is trustworthy, not where the snapshots start** (`resolvePensionReturnStart`), and
-  **a contribution is attributed to the month its VALUE MOVED (`createdAt`), not its accounting date**.
+  **a contribution is attributed to the month its VALUE MOVED (`createdAt`); legacy records without creation evidence
+  fall back to their accounting date**. Both months use Europe/Rome (REN11, 2026-12-23), with absence preserved by both readers.
 - **A contribution the fund credits LATE reads as a temporary market loss** (decided 2026-08-26: no change). The model
   moves the value on `createdAt` and the user overwrites the value monthly from the fund's site, which shows the
   contribution 1-2 months later: the recording month subtracts a contribution the snapshot does not yet contain

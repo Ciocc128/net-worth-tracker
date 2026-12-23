@@ -242,6 +242,8 @@ export const performanceAnalysisRequestSchema = z.object({
     measuredFlowMonths: finiteNumber,
     startDate: isoDateSchema,
     endDate: isoDateSchema,
+    startMonth: z.object({ year: z.number().int(), month: z.number().int().min(1).max(12) }),
+    endMonth: z.object({ year: z.number().int(), month: z.number().int().min(1).max(12) }),
     maxDrawdownDate: z.string().max(20).optional(),
     flowSource: z.enum(['cashflow', 'portfolio', 'mixed']),
   }),

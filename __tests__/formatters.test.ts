@@ -249,8 +249,8 @@ describe('formatTimePeriodLabel', () => {
   describe('with metrics (date range labels)', () => {
     it('should format date range with abbreviated month and 2-digit year', () => {
       const metrics = {
-        startDate: new Date(2025, 0, 1),  // Jan 2025
-        endDate: new Date(2025, 3, 1),    // Apr 2025
+        startMonth: { year: 2025, month: 1 },  // Jan 2025
+        endMonth: { year: 2025, month: 4 },    // Apr 2025
       }
       const result = formatTimePeriodLabel('YTD', metrics)
       // Italian abbreviated months: gen, feb, mar, apr...

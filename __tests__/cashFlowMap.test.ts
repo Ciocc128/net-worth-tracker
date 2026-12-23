@@ -11,7 +11,7 @@ import type { CashFlowData, PensionBoundaryFlow, PortfolioBoundaryFlow } from '@
 
 function cashFlow(year: number, month: number, netCashFlow: number, day = 1): CashFlowData {
   return {
-    date: new Date(year, month - 1, day),
+    month: `${year}-${String(month).padStart(2, '0')}`, date: new Date(year, month - 1, day),
     income: netCashFlow > 0 ? netCashFlow : 0,
     expenses: netCashFlow < 0 ? Math.abs(netCashFlow) : 0,
     dividendIncome: 0,
@@ -118,7 +118,7 @@ describe('buildCashFlowMap with the pension channel', () => {
     // does not know about would be read as return by TWR, volatility, drawdown and the chart at once.
     const map = buildCashFlowMap([
       { ...cashFlow(2026, 7, 300), pensionFlow: 1204 },
-      { date: new Date(2026, 7, 1), income: 0, expenses: 0, dividendIncome: 0, netCashFlow: 0, pensionFlow: 10 },
+      { month: '2026-08', date: new Date(2026, 7, 1), income: 0, expenses: 0, dividendIncome: 0, netCashFlow: 0, pensionFlow: 10 },
     ]);
 
     expect(map.get('2026-07')).toBe(1504);

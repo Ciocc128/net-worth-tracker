@@ -15,7 +15,7 @@
  * never enter `performance-cache`, whose key covers neither the dividends nor today's prices.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { snapshotsQueryOptions, useSnapshots } from '@/lib/hooks/useSnapshots';
 import { assetsQueryOptions, useAssets } from '@/lib/hooks/useAssets';
@@ -33,15 +33,16 @@ import {
   performanceYieldsQueryOptions,
 } from '@/lib/query/performanceQueries';
 import { queryKeys } from '@/lib/query/queryKeys';
+import { getItalyDayBoundsUtc, getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { composeReadState } from '@/lib/utils/readState';
 import type { PerformanceYieldPeriod } from '@/lib/utils/dividendYield';
 
 const NO_PERIODS: PerformanceYieldPeriod[] = [];
 
 // Module-level so `refresh`'s try block holds no conditional: keeps the hook compilable by the React Compiler.
-function refetchYields(queryClient: QueryClient, ownerId: string, periods: PerformanceYieldPeriod[]): Promise<unknown> | undefined {
+function refetchYields(queryClient: QueryClient, ownerId: string, periods: PerformanceYieldPeriod[], now: Date): Promise<unknown> | undefined {
   return periods.length > 0
-    ? queryClient.fetchQuery({ ...performanceYieldsQueryOptions(ownerId, periods), staleTime: 0 }).catch((error) => {
+    ? queryClient.fetchQuery({ ...performanceYieldsQueryOptions(ownerId, periods, now), staleTime: 0 }).catch((error) => {
         console.warn('Dividend yields not refreshed:', error);
       })
     : undefined;
@@ -60,10 +61,25 @@ export function usePerformanceData(ownerId: string | undefined) {
   // Not gated on the ledger's migration: the base resolution reads the ledger whatever its state.
   const tradesQuery = useAssetTransactions(ownerId);
 
-  // «Today» for the dividend windows, fixed for the life of the page and moved by a refresh: read
-  // on every render it would rename the yields query each time, and ask the route again.
+  // One clock names both reads. It changes at Italian midnight, on return to a suspended tab,
+  // and on an explicit refresh.
   const [clock, setClock] = useState(() => new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      setClock(previous => getItalyDateIso(previous) === getItalyDateIso(now) ? previous : now);
+    };
+    const nextDay = getItalyDayBoundsUtc(clock).end.getTime() + 1;
+    const timer = window.setTimeout(updateClock, Math.max(0, nextDay - Date.now()));
+    window.addEventListener('focus', updateClock);
+    document.addEventListener('visibilitychange', updateClock);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', updateClock);
+      document.removeEventListener('visibilitychange', updateClock);
+    };
+  }, [clock]);
 
   const snapshots = snapshotsQuery.data;
   const assets = assetsQuery.data;
@@ -84,7 +100,7 @@ export function usePerformanceData(ownerId: string | undefined) {
     [snapshots, assets, settings, contributions, trades, dividends, anchors, anchorsReady],
   );
   // The SAME resolution the service runs: the base the page's charts read and the key its payload is named by.
-  const setup = useMemo(() => (inputs ? resolvePerformanceSetup(inputs) : null), [inputs]);
+  const setup = useMemo(() => (inputs ? resolvePerformanceSetup(inputs, clock) : null), [inputs, clock]);
   const periods = useMemo(() => (setup ? resolveYieldPeriods(setup.base.snapshots, clock) : NO_PERIODS), [setup, clock]);
 
   const queries = buildPerformanceQueries({ ownerId, inputs, setup, periods, paused: isRefreshing });
@@ -144,11 +160,11 @@ export function usePerformanceData(ownerId: string | undefined) {
         dividends: freshDividends,
         anchors,
       };
-      const freshSetup = resolvePerformanceSetup(freshInputs);
+      const freshSetup = resolvePerformanceSetup(freshInputs, now);
       const freshPeriods = resolveYieldPeriods(freshSetup.base.snapshots, now);
       await Promise.all([
-        queryClient.fetchQuery({ ...performanceDataQueryOptions(ownerId, freshInputs, freshSetup.cacheKey, true), staleTime: 0 }),
-        refetchYields(queryClient, ownerId, freshPeriods),
+        queryClient.fetchQuery({ ...performanceDataQueryOptions(ownerId, freshInputs, freshSetup.cacheKey, true, now), staleTime: 0 }),
+        refetchYields(queryClient, ownerId, freshPeriods, now),
       ]);
       // The windows just asked become the page's: its queries find both answers under their keys.
       setClock(now);
@@ -179,6 +195,7 @@ export function usePerformanceData(ownerId: string | undefined) {
     /** A new set of inputs is being measured: the figures on screen are the previous set's. */
     isRecomputing: dataQuery.isPlaceholderData,
     refresh,
+    clock,
     /** For `useFreshness`: every query whose figure is on the page. */
     freshnessQueries: [...inputQueries, dataQuery, yieldsQuery] as const,
   };
