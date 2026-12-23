@@ -165,7 +165,9 @@ del campo): `decimals`, mai un arrotondamento. Se il numero convertito, riscritt
 cifre digitate (`100000000000,00000001`): `precision`. Un negativo senza ±: `negative`; `-0` è 0.
 
 **Proposta D-VI6**: con `pasted` (tutto il testo del campo viene da un incolla) la forma `G,ddd` in P e % è `ambiguous`,
-come F3. Digitata a mano resta decimale: è anche il modo di rispondere alla domanda del campo.
+come F3, ma solo se **entrambe** le letture rispettano i limiti fissi del campo (`min` e `max` del § 4.7). `12,500` in
+un'aliquota con massimo 100 vale 12,5 senza chiedere. Prezzo dello strumento, quantità posseduta, patrimonio e lingua del
+browser non contano. Digitata a mano la forma resta decimale. D-VI3 per il punto non cambia e non ha questo filtro.
 
 ## 4. Comportamento del campo (ATE)
 
@@ -240,8 +242,8 @@ derivate comprese: **una cifra derivata si ricalcola solo se è cambiato un camp
 | `resolveWithheldTaxToSend` | ritenuta ai centesimi | invariato: è un importo in euro |
 
 Gli arrotondamenti voluti sono nel § 4.7. In `firePlan.ts` il fondo di emergenza usa i centesimi nell'anteprima
-(`:276`) e l'euro intero nel salvataggio (`:335–341`). L'arrotondamento è già deciso (RE5 e RE6,
-[fire-ipotesi](../fire-ipotesi/README.md) § 14): il difetto è l'anteprima, che deve usare la stessa cifra.
+(`:276`) e l'euro intero nel salvataggio (`:335–341`), come scritto in RE5 e RE6
+([fire-ipotesi](../fire-ipotesi/README.md) § 14). D-VI7 propone di conservare i centesimi in entrambi.
 
 ### 4.3 Vuoto, zero, illeggibile
 
@@ -253,10 +255,16 @@ Illeggibile **blocca il salvataggio** in ogni campo: bordo rosso, `aria-invalid`
 | `unreadable` | Non riesco a leggere la cifra. Scrivila come 1234,50 |
 | `cells` | Hai incollato più celle. Copiane una sola |
 | `unit` | Qui serve un importo in euro (una percentuale; un numero senza unità) |
-| `ambiguous` | Scrivi 1234 oppure 1,234 (con le cifre digitate) |
+| `ambiguous` | La cifra ha due letture possibili. Scegli quella giusta (con i due pulsanti, sotto) |
 | `decimals` | Al massimo due decimali (quattro, otto; «Scrivi un numero intero» per N) |
 | `precision` | Troppe cifre: togli qualche decimale |
 | `negative` | Non può essere negativo |
+
+**Scelta della lettura.** Con `ambiguous` compaiono sotto il campo due pulsanti, alti 44 px sul telefono: «1,234 quote» e
+«1.234 quote». Nelle operazioni, se il prezzo è valido, ciascuno porta il controvalore («98,72 €» e «98.720,00 €» a 80 €).
+Il tocco vale come modifica dell'utente (`typeDraft` con `1,234` o `1234`, non più `pasted`). Finché manca la scelta il
+salvataggio è bloccato, anche con Invio. Dopo un incolla i pulsanti compaiono subito; con «1.234» digitato all'uscita o al
+salvataggio, perché può essere un passaggio.
 
 **Che cosa vuol dire vuoto.** Salvo dove è scritto, resta il significato di oggi.
 
@@ -352,7 +360,7 @@ regole. «Oggi» dice chi ferma il valore: S schema o codice, B solo browser, C 
 | Valore del fondo | E | ≥ 0 | S | |
 | Versamento, importo di spesa, totale a rate | E | > 0 | S | |
 | Commissione di spesa | E | ≥ 0 | S | 0 = nessuna |
-| Rate manuali | E | > 0 (D-VI8) | — | |
+| Rate manuali | E | > 0, somma uguale al totale (D-VI8) | — | |
 | Operazione: quantità, prezzo, coefficiente | P | quelli dello schema di oggi | S | |
 | Operazione: commissioni, tasse trattenute | E | ≥ 0 | S | |
 | Asset: importo o quantità | E o P | ≥ 0; ± per il conto | S | |
@@ -368,10 +376,10 @@ regole. «Oggi» dice chi ferma il valore: S schema o codice, B solo browser, C 
 | Tasso FOI · coefficiente | % ± · P | quelli di oggi | S | |
 | Centro di costo · obiettivo · versamento | E | > 0 se scritto | S | |
 | Obiettivo: classi % | % | 0–100, somma 100 ± 0,01 | B riga, S somma | |
-| Target di classe | % | ≥ 0, **senza massimo** (leva) | B | due decimali (D-VI7) |
-| Sottocategorie e strumenti specifici | % | 0–100 | B | due decimali (D-VI7) |
-| Pesi del modello | % | ≥ 0, somma 100 | C (illeggibile = 0) | due decimali (D-VI7) |
-| Soglia personalizzata | % | 0–50 | C | |
+| Target di classe | % | ≥ 0, **senza massimo** (leva); totale da 100 in su | B, S totale | quattro decimali (D-VI7) |
+| Sottocategorie e strumenti specifici | % | 0–100, somma 100 ± 0,01 | B, S somma | quattro decimali (D-VI7) |
+| Pesi del modello | % | ≥ 0, somma 100 ± 0,01 | C (illeggibile = 0) | quattro decimali; «Normalizza» calcola a due |
+| Soglia personalizzata | % | 0–50 | C | oltre: errore, non correzione (D-VI7) |
 | Ordine minimo | E | 0–100.000 | B | |
 | Versa, Preleva, liquidità, riserva, afflusso | E | ≥ 0 | B o C | |
 | Accumulo: vendita parziale | N | 0 fino a meno di tutte le quote | B, C verso il basso | quote intere (D9) |
@@ -383,9 +391,9 @@ regole. «Oggi» dice chi ferma il valore: S schema o codice, B solo browser, C 
 | Monte Carlo: ipotesi | % | CAGR −50…100, premio −20…30, volatilità 0…200, incertezza 0…20, inflazione −5…20, spread 0…20 | S | `MONTE_CARLO_BOUNDS` |
 | Correlazioni | P ± | −1…1 | S | mostrate a due decimali, salvate intere |
 | Pesi Monte Carlo e Proiezione | % | ogni riga ≥ 0, somma 100–300 | B riga, S somma | `max` 300 per riga non è una regola |
-| Numero di simulazioni | N | 1.000–50.000 | C | D-VI7 |
-| Capitale, prelievo e versamento annuo, soglia | E | capitale e prelievo > 0 per eseguire, versamento ≥ 0 | S, C | euro interi (D-VI7) |
-| Piano FIRE: spese · fondo · prelievo | E · E · % | > 0 · ≥ 0 · oltre 0 e fino a 100 | S | fondo a euro interi (RE6) |
+| Numero di simulazioni | N | 1.000–50.000 | C | oltre: errore ed esecuzione spenta (D-VI7) |
+| Capitale, prelievo e versamento annuo, soglia | E | capitale e prelievo > 0 per eseguire, versamento ≥ 0 | S, C | centesimi conservati (D-VI7) |
+| Piano FIRE: spese · fondo · prelievo | E · E · % | > 0 · ≥ 0 · oltre 0 e fino a 100 | S | fondo a centesimi (D-VI7, cambia RE6) |
 | Pensione lorda | E | ≥ 0 | B | |
 | Flussi datati | E | ≠ 0, ± solo `expense` | S | |
 | E se…: acquisto ed entrata · risparmi e spese | E · E ± | ≥ 0 · nessuno | B · — | |
@@ -394,11 +402,17 @@ regole. «Oggi» dice chi ferma il valore: S schema o codice, B solo browser, C 
 «Quelli di oggi»: il worker copia il limite dallo schema o dal controllo esistente, senza cambiarlo. Un limite B diventa
 un errore con messaggio.
 
-**Arrotondamenti voluti trovati** (D-VI7): euro intero in fondo di emergenza (`firePlan.ts:340–341`), capitale, prelievo
-e versamento delle simulazioni (`MonteCarloTab.tsx:369,375`, `ProjectionTab.tsx:269–270`); due decimali nei target
-(`SubTargetEditor.tsx:76,162`, `AllocationClassEditor.tsx:136`); quattro decimali nel prezzo medio di «Usa»
-(`AssetDialog.tsx:3219`) e nella ritenuta proposta (`DividendDialog.tsx:211`); quote intere in Accumulo
-(`AccumulationPlanDialog.tsx:522`, D9).
+**Arrotondamenti trovati e destino con D-VI7:**
+
+| Dove | Oggi | Proposta |
+| --- | --- | --- |
+| Fondo di emergenza digitato (`firePlan.ts:341`) | euro intero al salvataggio | centesimi. `fireCapital.ts` non chiede interi |
+| Fondo derivato dalla vecchia quota (RE5, `firePlan.ts:336–339`) | euro intero | invariato: lo calcola l'app e lo mostra già intero |
+| Capitale, prelievo e versamento (`MonteCarloTab.tsx:369,375`, `ProjectionTab.tsx:269–270`) | euro intero prima del calcolo | centesimi. Le cifre proposte dall'app restano intere e visibili |
+| Target (`SubTargetEditor.tsx:76,162`, `AllocationClassEditor.tsx:136`) | due decimali a ogni tasto | quattro. La tolleranza di 0,01 resta: 33,3333 × 3 passa, 33,33 × 3 oggi no (`allocationTargetValidation.ts:24,63`) |
+| Prezzo medio di «Usa» (`AssetDialog.tsx:3219`), ritenuta proposta (`DividendDialog.tsx:211`) | quattro decimali | otto |
+| Formula per età, «Normalizza» | due decimali | invariato: cifre dell'app, visibili |
+| Vendita parziale in Accumulo (`AccumulationPlanDialog.tsx:522`) | per difetto alla quota | intero dichiarato (D9): i decimali sono un errore |
 
 ### 4.8 Data su «Anno fiscale»
 
@@ -423,10 +437,12 @@ differenza coincide con padding e bordo (24+2 e 8+2), cioè iOS non applica `box
 
 | ID | Proposta | Alternative | Motivo |
 | --- | --- | --- | --- |
-| D-VI6 | «1,234» **incollato** in una quantità, un prezzo o una percentuale chiede «Scrivi 1234 oppure 1,234». **Digitato** resta 1,234 | (a) Sempre decimale: un foglio inglese può salvare 1,234 al posto di 1234 quote. (b) Chiedere anche quando si digita: sull'iPhone c'è solo la virgola e la risposta 1,234 riaprirebbe la domanda | L'evento `paste` distingue i due casi (misurato in Chromium, da provare su iPhone). Se il browser non lo segnala si torna ad (a), non a una cifra peggiore |
-| D-VI7 | Gli arrotondamenti di dominio restano, ma **si vedono**: uscendo, il campo mostra la cifra che l'app userà, e anteprima e salvataggio usano quella. Vale per fondo di emergenza e simulazioni (euro interi), soglia e numero di simulazioni (portati al limite). I target tengono **due decimali**: il terzo è un errore. Prezzo medio di «Usa» e ritenuta proposta passano da 4 a **8 decimali** | Tenere i centesimi ovunque: riapre RE6 e non cambia le simulazioni. Quattro decimali nei target: le somme a 100 e «Normalizza» lavorano a due. Lasciare 4 decimali nelle cifre proposte: su 3000 unità la ritenuta può scostarsi di 0,15 € | Nessuna cifra cambia di nascosto; il dominio non cambia dove è già deciso |
-| D-VI8 | Rate manuali: ogni rata **maggiore di zero**. Registrazione a mano di Accumulo: quote e controvalore obbligatori e **maggiori di zero**, come il ricavo di una vendita; ciò che non è stato eseguito si segna «Salta» | Rate a zero ammesse, per un mese sospeso. Accumulo com'è oggi: vuoto diventa 0 e la riga risulta eseguita per 0 € | Oggi le rate 50 e −20 mostrano un totale di 30 ma si salvano come spese da 50 e 20 (`expenseService.ts:670–673`). Per Accumulo il dato è «quantità × prezzo degli acquisti» (`doc/pac-ate.md:158`). Non ho trovato decisioni che regolano questi casi: D9 e D10 non li coprono |
-| D-VI9 | VI3 si divide in **VI3a, VI3b e VI3c** (§ 8) | VI3 unica: circa 20 componenti di quattro aree in una review sola | Ogni review resta in un'area; l'ultima PR toglie le letture vecchie quando nessuno le usa |
+| D-VI6 | «1,234» **incollato** in una quantità, un prezzo o una percentuale chiede quale lettura vale, con due pulsanti sotto il campo, se entrambe rispettano i limiti del campo. **Digitato** resta 1,234 | (a) Sempre decimale: un foglio inglese può salvare 1,234 al posto di 1234 quote. (b) Chiedere anche quando si digita: un tocco in più a ogni quantità con tre decimali. (c) Rispondere riscrivendo la cifra, senza pulsanti: meno immediato, e senza controvalore | L'evento `paste` distingue i due casi in Chromium; iPhone e Android si provano sull'anteprima di VI1. **Se non è affidabile si torna da Giorgio**, senza ripieghi automatici |
+| D-VI7 | Si conserva ciò che è scritto, entro il tipo: E 2 decimali, % 4, P 8, N interi. Nessun arrotondamento e nessuna correzione in silenzio: fuori dai limiti è un errore. **Cambia RE6**: il fondo di emergenza tiene i centesimi | Arrotondare mostrando la cifra nel campo (prima proposta di Claude): tiene RE6, ma aggiunge una regola speciale per pochi campi. Target a due decimali: tre sottocategorie da 33,33 fanno 99,99 e oggi il controllo le rifiuta; con 33,3333 passano | Una regola sola, e anteprima e salvataggio coincidono da soli. Nei calcoli letti non c'è un vincolo di interi |
+| D-VI8 | Rate manuali: ogni rata **maggiore di zero** e **somma uguale al totale**; se non torna, il salvataggio si ferma e offre «Usa la somma come totale». «Genera campi rate» mette il resto sull'ultima rata. Accumulo a mano: quote e controvalore obbligatori e **maggiori di zero**, come il ricavo di una vendita; ciò che non è stato eseguito si segna «Salta» | Rate a zero, per un mese sospeso. Somma diversa dal totale senza avviso, com'è oggi. Accumulo com'è oggi: vuoto diventa 0 e la riga risulta eseguita per 0 € | Oggi le rate 50 e −20 mostrano 30 ma salvano 50 e 20 (`expenseService.ts:670–673`), e il totale dichiarato si ignora (`:666–667`). Bloccare senza correggere il pulsante rifiuterebbe le rate che genera l'app: 100 in 3 dà 33,33 × 3 = 99,99. Nessuna eccezione a zero trovata nei documenti; «Salta» esiste per acquisti e vendite |
+| D-VI9 | Cinque PR in sequenza: **VI1 → VI2 → VI3a → VI3b → VI3c** (§ 8). PD1 dopo VI1 | VI3 unica: circa 20 componenti di quattro aree in una review sola | Ogni review resta in un'area; l'ultima PR toglie le letture vecchie quando nessuno le usa |
+
+Le quattro righe uniscono la proposta di Claude e il consiglio di Codex che Giorgio ha inoltrato il 23/12.
 
 ## 6. Casi attesi
 
@@ -443,6 +459,7 @@ Digitati, con `€` ammesso in E e nessuna unità in P.
 | `1.234` | 1234 | ambiguous |
 | `1,234` | decimals | 1,234 |
 | `1,234` incollato (D-VI6) | decimals | ambiguous |
+| `12,500` incollato, campo % con massimo 100 | — | 12,5 (in %) |
 | `0,125` · `1,2345` · `1234,567` incollati | decimals | 0,125 · 1,2345 · 1234,567 |
 | `1.234.567` | 1234567 | 1234567 |
 | `1.234.567,8` | 1234567,8 | 1234567,8 |
@@ -464,7 +481,8 @@ Digitati, con `€` ammesso in E e nessuna unità in P.
   `-50-` sono `unreadable`.
 - **Unità**: `26%` come commissione, `50 €` come aliquota, `10 €` come quote, `10%` come correlazione e `1.000 €` come
   numero di simulazioni sono `unit`. `85,1234 €` come prezzo in euro vale 85,1234. `€ 10 €` è `unreadable`.
-- **N e %**: `10.000` in N vale 10000. `12,5 %` in % vale 12,5; `1.234` è `ambiguous`. `33,333` in un target è `decimals`.
+- **N e %**: `10.000` in N vale 10000. `12,5 %` in % vale 12,5; `1.234` è `ambiguous`. `33,3333` in un target vale
+  33,3333; `33,33333` è `decimals`.
 
 ### 6.2 Dal campo al dato
 
@@ -484,7 +502,7 @@ Digitati, con `€` ammesso in E e nessuna unità in P.
    svuotata o portata a 0: dopo il salvataggio l'operazione non ha commissione.
 7. **Dividendo.** 3000 unità, ritenuta totale 10 €. Cambia solo la nota: salvati 10 €, non 0,0033 × 3000 = 9,90 €.
    Cambia solo il lordo per unità: la ritenuta resta 10 €. Porta le unità a 1500: ritenuta 10 / 3000 × 1500 = 5 €.
-8. **Fondo di emergenza.** Scrivi 2500,50 ed esci: il campo mostra 2.501, anteprima e salvataggio usano 2501 (D-VI7).
+8. **Fondo di emergenza.** Scrivi 2500,50: il campo mostra 2.500,50, anteprima e salvataggio usano 2500,5 (D-VI7).
 9. **Vendi tutto** (posseduti 15):
    - Vendi tutto, Tab, la disponibilità diventa 20: salvataggio bloccato con il messaggio di D3;
    - Vendi tutto, incolla `12,5`, disponibilità 20: resta 12,5 e si salva;
@@ -492,8 +510,11 @@ Digitati, con `€` ammesso in E e nessuna unità in P.
    - Vendi tutto, disponibilità 20, di nuovo Vendi tutto: quantità 20.
 10. **Invio senza uscire.** Commissione `1,5,0` e Invio dal campo: nessuna scrittura. Lo stesso con il campo in una
     sezione poi richiusa: la sezione si apre e il fuoco va sul campo.
-11. **Rate** (D-VI8). Rate manuali 50 e −20: salvataggio bloccato sulla seconda. Con 50 e 20: due righe da −50 e −20 €,
-    totale 70 €.
+11. **Rate** (D-VI8). Rate manuali 50 e −20: salvataggio bloccato sulla seconda. Totale 70, rate 50 e 20: due righe da
+    −50 e −20 €. Totale 300, rate 100, 100 e 90: bloccato, somma 290; con «Usa la somma» si salvano 290 €. Totale 100,
+    «Genera campi rate» per 3: 33,33 · 33,33 · 33,34.
+12. **Scelta della lettura.** Prezzo 80 €, incolla `1,234` nella quantità: due pulsanti, 1,234 × 80 = 98,72 € e
+    1234 × 80 = 98.720,00 €. Invio non salva. Toccato il primo, si salva 1,234. Digitato, `1,234` si salva senza domande.
 
 ### 6.3 Casi indipendenti di Codex
 
@@ -526,9 +547,9 @@ Una PR ciascuna, in quest'ordine, Codice Claude e Review Codex. La divisione di 
 | Task | Contenuto | Dipende da | Casi ed e2e propri |
 | --- | --- | --- | --- |
 | **VI1** | `readNumber`, `NumberDraft`, `NumberField`, aiuto zod, data § 4.8. Previdenza, Spese, **Piano dei budget completo** (`budgetPlanDraft`, `BudgetPlanDialog`, `IncomeTargets`, `PlanAmountField`) | specifica approvata | § 6.1; 6.2.2, 6.2.10, 6.2.11; 6.3.3 sulla commissione di una spesa; un budget con testo illeggibile |
-| **VI2** | Patrimonio, operazioni, calcolatore tasse, snapshot, dividendi | VI1 | 6.2.1, 6.2.3, **6.2.4**, 6.2.5, **6.2.6**, 6.2.7, 6.2.9; 6.3.1–3 |
-| **VI3a** | Allocazione, Accumulo, Obiettivi, centri di costo | VI2 | peso a tre decimali rifiutato; registrazione a mano vuota, zero e valida; quota % ↔ quote |
-| **VI3b** | FIRE, Monte Carlo, Proiezione, Impostazioni | VI2 | 6.2.8; sequenza del § 4.5 senza esecuzioni né scritture; correlazione −0,25 |
+| **VI2** | Patrimonio, operazioni, calcolatore tasse, snapshot, dividendi | VI1 | 6.2.1, 6.2.3, **6.2.4**, 6.2.5, **6.2.6**, 6.2.7, 6.2.9, 6.2.12; 6.3.1–3 |
+| **VI3a** | Allocazione, Accumulo, Obiettivi, centri di costo | VI2 | tre target da 33,3333 salvati interi; registrazione a mano vuota, zero e valida; quota % ↔ quote |
+| **VI3b** | FIRE, Monte Carlo, Proiezione, Impostazioni | VI2 | 6.2.8; 60.000 simulazioni rifiutate; sequenza del § 4.5 senza esecuzioni né scritture; correlazione −0,25 |
 | **VI3c** | Buste paga; via le letture duplicate; lint; guida `convenzioni.md` | VI3a, VI3b | importo illeggibile che resta visibile e blocca; nessun `type="number"` fuori elenco |
 
 VI3a e VI3b non dipendono l'una dall'altra: l'ordine si può invertire, ma una alla volta.
@@ -544,7 +565,8 @@ questa PR. VI2 e VI3 non bloccano PD1. VI2 tocca `TransactionDialog`, appena cam
   soluzione; serve a descrivere il difetto e il controllo di accettazione.
 - **P3** — Cifre già salvate sbagliate: la specifica non le cerca. Se P2 mostra una cifra cento volte più grande, si
   propone un controllo a parte. Vale anche per rate negative e registrazioni a 0 € già salvate.
-- **P4** — Eventi `paste` e `drop`, spazi e terminatore finale su Safari e Android: da provare sull'anteprima di VI1. I
+- **P4** — Se D-VI7 passa, RE6 di `doc/fire-ipotesi/README.md` si aggiorna subito, nella PR della specifica.
+- **P5** — Eventi `paste` e `drop`, spazi e terminatore finale su Safari e Android: da provare sull'anteprima di VI1. I
   browser fuori da Chromium non sono stati provati.
 
 ## 10. Criteri di accettazione
@@ -554,7 +576,7 @@ questa PR. VI2 e VI3 non bloccano PD1. VI2 tocca `TransactionDialog`, appena cam
 3. Aprire e salvare senza toccare una cifra non la cambia, comprese quelle derivate (§ 4.2).
 4. Sull'iPhone la virgola e il negativo si scrivono dal tastierino e la data non esce dalla colonna.
 5. Nessun incolla di più celle scrive qualcosa, e nessuna unità estranea si perde in silenzio.
-6. Ogni arrotondamento o correzione dell'app si vede nel campo prima del salvataggio.
+6. L'app non arrotonda e non corregge in silenzio ciò che l'utente ha scritto.
 
 ## 11. Recepimento della prima critica
 
@@ -564,7 +586,7 @@ Critica di Codex del 23/12/2026 su `cd9d73d1`. Ogni rilievo è stato riverificat
 | --- | --- | --- | --- |
 | B1 incolla di più celle | recepito | § 4.1 | Precisazione: in Chromium il campo di testo riceve «1 50», non «150». Il rischio resta, perché `1` e `500` diventano «1 500» |
 | B2 unità | recepito | § 3 | |
-| B3 identità del valore | recepito | § 4.2 | Trovate altre quattro trasformazioni. **Dissenso parziale** sul fondo di emergenza: l'euro intero è già deciso (RE5, RE6); il difetto è l'anteprima |
+| B3 identità del valore | recepito | § 4.2 | Trovate altre quattro trasformazioni. Il fondo a euro interi è scritto in RE5 e RE6: tenere i centesimi cambia RE6, quindi decide Giorgio (D-VI7) |
 | B4 stato del componente | recepito | §§ 4.1, 4.4 | In `BudgetPlanDialog` e `IncomeTargets` il blocco esiste già; in `PayslipFieldsPanel` manca |
 | C1 grammatica | recepito | § 3 | |
 | C2 precisione | recepito | § 3 | |
