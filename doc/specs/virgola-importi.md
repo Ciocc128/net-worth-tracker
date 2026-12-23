@@ -11,9 +11,9 @@ Verifica: casi a mano (§ 6), Vitest, e2e nelle due lingue del browser, prova su
 Scritta il 23/12/2026 su `1672f51c` (PR #350 unita). Card Todoist `6j9PRvJJFw4pQ8xJ`. Schizzo oggi/proposta con un
 campo da provare: <https://claude.ai/artifact/K4HZMv9N5a4HPvrGRmvmhE>.
 
-**Stato**: D-VI1–5 confermate da Giorgio il 23/12. Prima critica di Codex il 23/12 su `cd9d73d1`: approvabile con
-correzioni, recepite qui (§ 11). D-VI6–9 sono **proposte**: decide Giorgio. Poi seconda verifica di Codex e approvazione
-finale di Giorgio. **VI1 non parte prima.**
+**Stato**: D-VI1–9 confermate da Giorgio il 23/12. Prima critica di Codex il 23/12 su `cd9d73d1`: approvabile con
+correzioni, recepite qui (§ 11). Mancano la seconda verifica di Codex e l'approvazione finale di Giorgio. **VI1 non
+parte prima.**
 
 ## 1. Obiettivo e perimetro (AFU)
 
@@ -164,7 +164,7 @@ Ogni altro testo è `unreadable`: `1.234.56`, `1,234,567`, `1 50`, esponenti, le
 del campo): `decimals`, mai un arrotondamento. Se il numero convertito, riscritto con gli stessi decimali, non rende le
 cifre digitate (`100000000000,00000001`): `precision`. Un negativo senza ±: `negative`; `-0` è 0.
 
-**Proposta D-VI6**: con `pasted` (tutto il testo del campo viene da un incolla) la forma `G,ddd` in P e % è `ambiguous`,
+**D-VI6**: con `pasted` (tutto il testo del campo viene da un incolla) la forma `G,ddd` in P e % è `ambiguous`,
 come F3, ma solo se **entrambe** le letture rispettano i limiti fissi del campo (`min` e `max` del § 4.7). `12,500` in
 un'aliquota con massimo 100 vale 12,5 senza chiedere. Prezzo dello strumento, quantità posseduta, patrimonio e lingua del
 browser non contano. Digitata a mano la forma resta decimale. D-VI3 per il punto non cambia e non ha questo filtro.
@@ -243,7 +243,7 @@ derivate comprese: **una cifra derivata si ricalcola solo se è cambiato un camp
 
 Gli arrotondamenti voluti sono nel § 4.7. In `firePlan.ts` il fondo di emergenza usa i centesimi nell'anteprima
 (`:276`) e l'euro intero nel salvataggio (`:335–341`), come scritto in RE5 e RE6
-([fire-ipotesi](../fire-ipotesi/README.md) § 14). D-VI7 propone di conservare i centesimi in entrambi.
+([fire-ipotesi](../fire-ipotesi/README.md) § 14). Con D-VI7 i centesimi si conservano in entrambi.
 
 ### 4.3 Vuoto, zero, illeggibile
 
@@ -404,7 +404,7 @@ un errore con messaggio.
 
 **Arrotondamenti trovati e destino con D-VI7:**
 
-| Dove | Oggi | Proposta |
+| Dove | Oggi | Con D-VI7 |
 | --- | --- | --- |
 | Fondo di emergenza digitato (`firePlan.ts:341`) | euro intero al salvataggio | centesimi. `fireCapital.ts` non chiede interi |
 | Fondo derivato dalla vecchia quota (RE5, `firePlan.ts:336–339`) | euro intero | invariato: lo calcola l'app e lo mostra già intero |
@@ -433,9 +433,9 @@ differenza coincide con padding e bordo (24+2 e 8+2), cioè iOS non applica `box
 | D-VI4 | Pulsante ± sui dispositivi a tocco, nei soli campi che ammettono il negativo | Tastiera completa: ha il meno, ma perde i tasti grandi. Nessun pulsante: il negativo resta impossibile | Un tocco, solo dove serve |
 | D-VI5 | Un testo illeggibile blocca il salvataggio, anche nei campi facoltativi | Trattarlo come vuoto o zero, come oggi | Una commissione non sparisce in silenzio |
 
-### 5.2 Proposte, decide Giorgio
+### 5.2 Confermate dopo la prima critica (Giorgio, 23/12/2026)
 
-| ID | Proposta | Alternative | Motivo |
+| ID | Decisione | Alternative scartate | Motivo |
 | --- | --- | --- | --- |
 | D-VI6 | «1,234» **incollato** in una quantità, un prezzo o una percentuale chiede quale lettura vale, con due pulsanti sotto il campo, se entrambe rispettano i limiti del campo. **Digitato** resta 1,234 | (a) Sempre decimale: un foglio inglese può salvare 1,234 al posto di 1234 quote. (b) Chiedere anche quando si digita: un tocco in più a ogni quantità con tre decimali. (c) Rispondere riscrivendo la cifra, senza pulsanti: meno immediato, e senza controvalore | L'evento `paste` distingue i due casi in Chromium; iPhone e Android si provano sull'anteprima di VI1. **Se non è affidabile si torna da Giorgio**, senza ripieghi automatici |
 | D-VI7 | Si conserva ciò che è scritto, entro il tipo: E 2 decimali, % 4, P 8, N interi. Nessun arrotondamento e nessuna correzione in silenzio: fuori dai limiti è un errore. **Cambia RE6**: il fondo di emergenza tiene i centesimi | Arrotondare mostrando la cifra nel campo (prima proposta di Claude): tiene RE6, ma aggiunge una regola speciale per pochi campi. Target a due decimali: tre sottocategorie da 33,33 fanno 99,99 e oggi il controllo le rifiuta; con 33,3333 passano | Una regola sola, e anteprima e salvataggio coincidono da soli. Nei calcoli letti non c'è un vincolo di interi |
@@ -542,7 +542,7 @@ Digitati, con `€` ammesso in E e nessuna unità in P.
 
 ## 8. Task
 
-Una PR ciascuna, in quest'ordine, Codice Claude e Review Codex. La divisione di VI3 è la proposta D-VI9.
+Una PR ciascuna, in quest'ordine, Codice Claude e Review Codex. La divisione di VI3 è D-VI9.
 
 | Task | Contenuto | Dipende da | Casi ed e2e propri |
 | --- | --- | --- | --- |
@@ -560,12 +560,12 @@ questa PR. VI2 e VI3 non bloccano PD1. VI2 tocca `TransactionDialog`, appena cam
 
 ## 9. Punti aperti
 
-- **P1** — D-VI6–9 (§ 5.2): decide Giorgio.
+- **P1** — Chiuso: D-VI6–9 confermate il 23/12 (§ 5.2).
 - **P2** — Che cosa legge Safari sull'iPhone di Giorgio nel campo di oggi (primo campo dello schizzo). Non cambia la
   soluzione; serve a descrivere il difetto e il controllo di accettazione.
 - **P3** — Cifre già salvate sbagliate: la specifica non le cerca. Se P2 mostra una cifra cento volte più grande, si
   propone un controllo a parte. Vale anche per rate negative e registrazioni a 0 € già salvate.
-- **P4** — Se D-VI7 passa, RE6 di `doc/fire-ipotesi/README.md` si aggiorna subito, nella PR della specifica.
+- **P4** — Chiuso: RE5 e RE6 di `doc/fire-ipotesi/README.md` sono aggiornate in questa PR. Il codice le segue con VI3b.
 - **P5** — Eventi `paste` e `drop`, spazi e terminatore finale su Safari e Android: da provare sull'anteprima di VI1. I
   browser fuori da Chromium non sono stati provati.
 
@@ -586,7 +586,7 @@ Critica di Codex del 23/12/2026 su `cd9d73d1`. Ogni rilievo è stato riverificat
 | --- | --- | --- | --- |
 | B1 incolla di più celle | recepito | § 4.1 | Precisazione: in Chromium il campo di testo riceve «1 50», non «150». Il rischio resta, perché `1` e `500` diventano «1 500» |
 | B2 unità | recepito | § 3 | |
-| B3 identità del valore | recepito | § 4.2 | Trovate altre quattro trasformazioni. Il fondo a euro interi è scritto in RE5 e RE6: tenere i centesimi cambia RE6, quindi decide Giorgio (D-VI7) |
+| B3 identità del valore | recepito | § 4.2 | Trovate altre quattro trasformazioni. Il fondo a euro interi è scritto in RE5 e RE6: tenere i centesimi cambia RE6: Giorgio ha confermato (D-VI7) |
 | B4 stato del componente | recepito | §§ 4.1, 4.4 | In `BudgetPlanDialog` e `IncomeTargets` il blocco esiste già; in `PayslipFieldsPanel` manca |
 | C1 grammatica | recepito | § 3 | |
 | C2 precisione | recepito | § 3 | |
@@ -596,5 +596,5 @@ Critica di Codex del 23/12/2026 su `cd9d73d1`. Ogni rilievo è stato riverificat
 | C6 Vendi tutto | recepito | §§ 4.4, 6.2.9 | |
 | C7 simulazioni | recepito | § 4.5 | |
 | Casi indipendenti | recepiti | § 6.3 | |
-| Organizzazione | recepita | § 8 | D-VI9 da confermare |
-| D1 · D2 · D3 · D4 | da decidere | § 5.2 | D-VI6 · D-VI7 · D-VI8 · D-VI9 |
+| Organizzazione | recepita | § 8 | D-VI9 |
+| D1 · D2 · D3 · D4 | decise da Giorgio | § 5.2 | D-VI6 · D-VI7 · D-VI8 · D-VI9 |
