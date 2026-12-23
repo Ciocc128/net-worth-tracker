@@ -14,7 +14,7 @@
 
 | Spec | AFU | ATE · task | Stato |
 | --- | --- | --- | --- |
-| Virgola negli importi | [virgola-importi](virgola-importi.md) § 1 | §§ 2–7 · § 8: VI1 → VI2 → VI3a–c, VI1 prima di PD1 | Critico e diffuso, D-VI1–9 prese, prima critica recepita, seconda verifica di Codex da fare |
+| Virgola negli importi | [virgola-importi](virgola-importi.md) § 1 | §§ 2–7 · § 8: VI1 → VI2 → VI3a–c, VI1 prima di PD1 | Critico e diffuso, D-VI1–9 prese, prima critica recepita; seconda verifica saltata per scelta di Giorgio |
 | Patrimonio — FIX Movimenti | [Specifica](../rendimenti-review/fix-movimenti.md) § 1 | §§ 2–5 · fase 0, prima di REN5 | Critico (D-REN32), critica indipendente recepita, specifica e tre casi approvati, da implementare |
 | Rendimenti — REN11 · Calendario italiano | [Specifica](../rendimenti-review/ren11.md) § 1 | §§ 2–5 · fase 0, prima di REN3a e REN12a | Critico e diffuso · implementata (D-REN36–42), PR #364 in bozza; review indipendente Opus senza bloccanti, collaudo Mac da svolgere |
 | Rendimenti — REN17a · XIRR | [Specifica](../rendimenti-review/ren17a.md) § 1 | §§ 2–4 · fase 1, prima di REN5 e REN17b | Critico (D-REN32), critica di Claude recepita, specifica e tutti i casi approvati (D-REN35), da implementare |

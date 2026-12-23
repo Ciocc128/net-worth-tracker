@@ -12,8 +12,8 @@ Scritta il 23/12/2026 su `1672f51c` (PR #350 unita). Card Todoist `6j9PRvJJFw4pQ
 campo da provare: <https://claude.ai/artifact/K4HZMv9N5a4HPvrGRmvmhE>.
 
 **Stato**: D-VI1–9 confermate da Giorgio il 23/12. Prima critica di Codex il 23/12 su `cd9d73d1`: approvabile con
-correzioni, recepite qui (§ 11). Mancano la seconda verifica di Codex e l'approvazione finale di Giorgio. **VI1 non
-parte prima.**
+correzioni, recepite qui (§ 11). Giorgio ha rinunciato alla seconda verifica di Codex (23/12): la
+specifica vale dal merge della PR #359, e VI1 parte dopo. La review di Codex sul codice resta.
 
 ## 1. Obiettivo e perimetro (AFU)
 
