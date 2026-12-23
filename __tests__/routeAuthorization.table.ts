@@ -57,6 +57,7 @@ const analysisMetrics = {
   roi: 5, cagr: 5, timeWeightedReturn: 5, moneyWeightedReturn: 5, volatility: 10, sharpeRatio: 1, maxDrawdown: -10,
   drawdownDuration: 3, recoveryTime: 2, yocGross: null, yocNet: null, currentYield: null, currentYieldNet: null,
   startNetWorth: 2500, endNetWorth: 2600, netCashFlow: 50, numberOfMonths: 3, measuredFlowMonths: 0,
+  startMonth: { year: 2026, month: 1 }, endMonth: { year: 2026, month: 3 },
   startDate: '2026-01-31T12:00:00.000Z', endDate: '2026-03-31T12:00:00.000Z', maxDrawdownDate: '02/26', flowSource: 'cashflow',
 };
 

@@ -16,6 +16,7 @@
 
 import { adminDb } from '@/lib/firebase/admin';
 import { Timestamp } from 'firebase-admin/firestore';
+import { italyMonthStart, monthIndex, monthFromIndex } from '@/lib/utils/expenseTotals';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import {
   aggregateExpenses,
@@ -165,8 +166,8 @@ async function fetchPeriodMetrics(
   coords: PeriodCoords
 ): Promise<CashflowMetrics> {
   const startMonth = windowStartMonthFor(periodType, coords.endMonth);
-  const windowStart = new Date(coords.year, startMonth - 1, 1);
-  const windowEnd = new Date(coords.year, coords.endMonth, 0, 23, 59, 59);
+  const windowStart = italyMonthStart({ year: coords.year, month: startMonth });
+  const windowEnd = italyMonthStart(monthFromIndex(monthIndex({ year: coords.year, month: coords.endMonth }) + 1));
 
   const [snapSnap, expensesSnap] = await Promise.all([
     adminDb
@@ -180,7 +181,7 @@ async function fetchPeriodMetrics(
       .collection('expenses')
       .where('userId', '==', userId)
       .where('date', '>=', Timestamp.fromDate(windowStart))
-      .where('date', '<=', Timestamp.fromDate(windowEnd))
+      .where('date', '<', Timestamp.fromDate(windowEnd))
       .get(),
   ]);
 

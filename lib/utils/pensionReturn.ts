@@ -44,6 +44,7 @@
  * Zero import Firebase: funzione pura dei suoi input (invariante #4).
  */
 
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import type { MonthlySnapshot } from '@/types/assets';
 import type { PensionContribution, PensionContributionNature } from '@/types/pension';
 import { hasAssetBreakdown } from '@/lib/utils/snapshotAssetBreakdown';
@@ -209,7 +210,7 @@ function monthKey(year: number, month: number): string {
  */
 export function valueEffectMonth(contribution: PensionContribution): string {
   const effectDate = contribution.createdAt ?? contribution.date;
-  return monthKey(effectDate.getFullYear(), effectDate.getMonth() + 1);
+  return getItalyDateIso(effectDate).slice(0, 7);
 }
 
 /**
@@ -329,7 +330,7 @@ export function resolvePensionReturnStart(
   if (contributions.length === 0) return null;
 
   return contributions
-    .map((contribution) => monthKey(contribution.date.getFullYear(), contribution.date.getMonth() + 1))
+    .map((contribution) => getItalyDateIso(contribution.date).slice(0, 7))
     .sort()[0];
 }
 

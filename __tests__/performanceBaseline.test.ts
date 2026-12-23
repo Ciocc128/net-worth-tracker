@@ -86,8 +86,8 @@ function metricsFor(
     snapshots,
     timePeriod,
     RISK_FREE,
-    customStart,
-    customEnd,
+    customStart ? { year: customStart.getFullYear(), month: customStart.getMonth() + 1 } : undefined,
+    customEnd ? { year: customEnd.getFullYear(), month: customEnd.getMonth() + 1 } : undefined,
     expenses,
     undefined
   );
@@ -147,7 +147,7 @@ describe('resolveNominalPeriodStart', () => {
   });
 
   it('CUSTOM usa il mese scelto, ALL non ha inizio nominale', () => {
-    expect(resolveNominalPeriodStart('CUSTOM', new Date(2024, 5, 10), now)).toEqual({ year: 2024, month: 6 });
+    expect(resolveNominalPeriodStart('CUSTOM', { year: 2024, month: 6 }, now)).toEqual({ year: 2024, month: 6 });
     expect(resolveNominalPeriodStart('ALL', undefined, now)).toBeNull();
     expect(resolveNominalPeriodStart('CUSTOM', undefined, now)).toBeNull();
   });

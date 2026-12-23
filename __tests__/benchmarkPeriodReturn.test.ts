@@ -22,7 +22,7 @@ const series: MonthlyReturnPoint[] = [
 
 describe('buildIndexedSeries', () => {
   it('should filter to the window and index growth-of-100 from the first month', () => {
-    const out = buildIndexedSeries(series, new Date(2025, 0, 1), new Date(2025, 2, 31));
+    const out = buildIndexedSeries(series, { year: 2025, month: 1 }, { year: 2025, month: 3 });
     expect(out).toHaveLength(3);
     expect(out[0]).toEqual({ year: 2025, month: 1, indexed: 110 }); // 100 * 1.10
     expect(out[1].indexed).toBeCloseTo(104.5, 5); // 110 * 0.95
@@ -30,7 +30,7 @@ describe('buildIndexedSeries', () => {
   });
 
   it('should return [] when no month falls in the window', () => {
-    expect(buildIndexedSeries(series, new Date(2030, 0, 1), new Date(2030, 11, 31))).toEqual([]);
+    expect(buildIndexedSeries(series, { year: 2030, month: 1 }, { year: 2030, month: 12 })).toEqual([]);
   });
 });
 
@@ -71,13 +71,13 @@ describe('applyFxConversion', () => {
 describe('computeBenchmarkAnnualizedReturn', () => {
   it('should index the window then annualize over numberOfMonths', () => {
     // 3 months cumulative ≈ +6.59% → annualized over 3 months ≈ ((1.0659)^4 - 1).
-    const out = computeBenchmarkAnnualizedReturn(series, new Date(2025, 0, 1), new Date(2025, 2, 31), 3);
+    const out = computeBenchmarkAnnualizedReturn(series, { year: 2025, month: 1 }, { year: 2025, month: 3 }, 3);
     expect(out).not.toBeNull();
     expect(out!).toBeCloseTo((Math.pow(1.0659, 12 / 3) - 1) * 100, 1);
   });
 
   it('should return null when the window holds no months', () => {
-    expect(computeBenchmarkAnnualizedReturn(series, new Date(2030, 0, 1), new Date(2030, 11, 31), 12)).toBeNull();
+    expect(computeBenchmarkAnnualizedReturn(series, { year: 2030, month: 1 }, { year: 2030, month: 12 }, 12)).toBeNull();
   });
 
   it('should use the last AVAILABLE month when the window extends past the data (current incomplete month)', () => {
@@ -85,7 +85,7 @@ describe('computeBenchmarkAnnualizedReturn', () => {
     // current, still-incomplete month with no benchmark return yet). The result must
     // still be non-null, indexing through March — this is what keeps the benchmark
     // comparison table populated when a timeframe ends at the current month.
-    const out = computeBenchmarkAnnualizedReturn(series, new Date(2025, 0, 1), new Date(2025, 3, 30), 4);
+    const out = computeBenchmarkAnnualizedReturn(series, { year: 2025, month: 1 }, { year: 2025, month: 4 }, 4);
     expect(out).not.toBeNull();
     // Cumulative through March (1.10 * 0.95 * 1.02 ≈ 1.0659) annualized over 4 months.
     expect(out!).toBeCloseTo((Math.pow(1.0659, 12 / 4) - 1) * 100, 1);

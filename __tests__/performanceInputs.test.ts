@@ -139,6 +139,25 @@ describe('getAllPerformanceData with the inputs already read', () => {
     expect(data.allTime.endNetWorth).toBeCloseTo(10_000 * 1.01 ** 15, 2);
   });
 
+  it('REN11 uses the same reference instant even if reading the inputs crosses Italian midnight', async () => {
+    const before = new Date('2026-12-31T22:59:59.999Z');
+    const after = new Date('2026-12-31T23:00:00Z');
+    vi.setSystemTime(before);
+    let release!: (snapshots: MonthlySnapshot[]) => void;
+    readers.getUserSnapshots.mockImplementationOnce(() => new Promise<MonthlySnapshot[]>(resolve => { release = resolve; }));
+    const pending = getAllPerformanceData(UID);
+    vi.setSystemTime(after);
+    release(SNAPSHOTS);
+    const data = await pending;
+    // The request began in Italian December 2026. A second read from January would have no YTD history.
+    expect(data.ytd.nominalPeriodStart).toEqual({ year: 2026, month: 1 });
+    expect(data.lastUpdated).toEqual(before);
+    expect(setDocMock.mock.calls[0][1].cacheKey).toContain('-2026-12-');
+    expect(readers.readExpenseFlows).toHaveBeenCalledWith(UID, expect.objectContaining({ now: before }));
+    const newYear = await getAllPerformanceData(UID);
+    expect(newYear.ytd).toMatchObject({ nominalPeriodStart: { year: 2027, month: 1 }, numberOfMonths: 0, hasInsufficientData: true });
+  });
+
   it('should write the cache under the key the page names its query by', async () => {
     await getAllPerformanceData(UID, false, INPUTS);
 

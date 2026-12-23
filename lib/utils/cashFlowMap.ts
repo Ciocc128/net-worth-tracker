@@ -44,6 +44,8 @@
  * `lib/utils/returnFlows.ts`; `externalFlowOf` sceglie quella del ramo del mese.
  */
 
+import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { italyMonthStart, italyMonthLabel, monthIndex, monthFromIndex } from '@/lib/utils/expenseTotals';
 import type { CashFlowData, PensionBoundaryFlow, PortfolioBoundaryFlow } from '@/types/performance';
 
 /**
@@ -58,12 +60,13 @@ import type { CashFlowData, PensionBoundaryFlow, PortfolioBoundaryFlow } from '@
  * @param month - Mese 1-based (1 = gennaio)
  */
 export function monthKey(year: number, month: number): string {
-  return `${year}-${String(month).padStart(2, '0')}`;
+  return italyMonthLabel({ year, month });
 }
 
 /** La chiave `YYYY-MM` del mese in cui cade una data. */
 export function monthKeyOf(date: Date): string {
-  return monthKey(date.getFullYear(), date.getMonth() + 1);
+  const { year, month } = getItalyMonthYear(date);
+  return monthKey(year, month);
 }
 
 /**
@@ -94,7 +97,7 @@ export function externalFlowOf(cashFlow: CashFlowData): number {
 export function buildCashFlowMap(cashFlows: CashFlowData[]): Map<string, number> {
   const map = new Map<string, number>();
   for (const cashFlow of cashFlows) {
-    const key = monthKeyOf(cashFlow.date);
+    const key = cashFlow.month;
     map.set(key, (map.get(key) ?? 0) + externalFlowOf(cashFlow));
   }
   return map;
@@ -127,7 +130,7 @@ export function mergePensionFlows(
   if (inWindow.length === 0) return cashFlows;
 
   const byMonth = new Map<string, CashFlowData>(
-    cashFlows.map((cashFlow) => [monthKeyOf(cashFlow.date), { ...cashFlow }])
+    cashFlows.map((cashFlow) => [cashFlow.month, { ...cashFlow }])
   );
   for (const flow of inWindow) {
     const existing = byMonth.get(flow.month);
@@ -139,7 +142,8 @@ export function mergePensionFlows(
     }
     const [year, month] = flow.month.split('-').map(Number);
     byMonth.set(flow.month, {
-      date: new Date(year, month - 1, 1),
+      month: flow.month,
+      date: italyMonthStart({ year, month }),
       income: 0,
       expenses: 0,
       dividendIncome: 0,
@@ -149,7 +153,7 @@ export function mergePensionFlows(
     });
   }
 
-  return [...byMonth.values()].sort((a, b) => a.date.getTime() - b.date.getTime());
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /**
@@ -179,7 +183,7 @@ export function mergePortfolioFlows(
   if (inWindow.length === 0) return cashFlows;
 
   const byMonth = new Map<string, CashFlowData>(
-    cashFlows.map((cashFlow) => [monthKeyOf(cashFlow.date), { ...cashFlow }])
+    cashFlows.map((cashFlow) => [cashFlow.month, { ...cashFlow }])
   );
   for (const flow of inWindow) {
     const existing = byMonth.get(flow.month);
@@ -189,7 +193,8 @@ export function mergePortfolioFlows(
     }
     const [year, month] = flow.month.split('-').map(Number);
     byMonth.set(flow.month, {
-      date: new Date(year, month - 1, 1),
+      month: flow.month,
+      date: italyMonthStart({ year, month }),
       income: 0,
       expenses: 0,
       dividendIncome: 0,
@@ -198,7 +203,7 @@ export function mergePortfolioFlows(
     });
   }
 
-  return [...byMonth.values()].sort((a, b) => a.date.getTime() - b.date.getTime());
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /** What crossed the base in one month or sub-period: the whole flow, and the part that is the pension funds' entry. */
@@ -217,7 +222,7 @@ export interface PeriodFlow {
 export function buildFlowIndex(cashFlows: CashFlowData[]): Map<string, PeriodFlow> {
   const index = new Map<string, PeriodFlow>();
   for (const cashFlow of cashFlows) {
-    const key = monthKeyOf(cashFlow.date);
+    const key = cashFlow.month;
     const current = index.get(key) ?? { flow: 0, entry: 0 };
     current.flow += externalFlowOf(cashFlow);
     current.entry += cashFlow.pensionEntryFlow ?? 0;
@@ -234,7 +239,7 @@ export interface MonthRef {
 
 /** Months from `from` to `to` (0 when equal, negative when `to` comes first). */
 export function monthsBetween(from: MonthRef, to: MonthRef): number {
-  return (to.year - from.year) * 12 + (to.month - from.month);
+  return monthIndex(to) - monthIndex(from);
 }
 
 /**
@@ -254,8 +259,7 @@ export function subPeriodFlow(index: Map<string, PeriodFlow>, from: MonthRef, to
   let flow = 0;
   let entry = 0;
   for (let step = 1; step <= months; step++) {
-    const absolute = from.year * 12 + (from.month - 1) + step;
-    const found = index.get(monthKey(Math.floor(absolute / 12), (absolute % 12) + 1));
+    const found = index.get(italyMonthLabel(monthFromIndex(monthIndex(from) + step)));
     if (!found) continue;
     flow += found.flow;
     entry += found.entry;

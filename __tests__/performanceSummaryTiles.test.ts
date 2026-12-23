@@ -105,7 +105,7 @@ describe('resolveDrawdownStory', () => {
   it('neutralises a contribution before measuring the fall', () => {
     const story = resolveDrawdownStory(
       [snap(2026, 1, 100), snap(2026, 2, 100), snap(2026, 3, 100)],
-      [{ date: new Date(2026, 1, 15, 12), income: 20, expenses: 0, dividendIncome: 0, netCashFlow: 20 }],
+      [{ month: '2026-02', date: new Date(2026, 1, 15, 12), income: 20, expenses: 0, dividendIncome: 0, netCashFlow: 20 }],
     );
     // February: (100 − 100 − 20) / (100 + 20/2) = −18,18% — the mid-month Dietz (doc/rendimenti-misura
     // § 5.6): a 20 € deposit the value does not show is a loss, not a flat month.
@@ -115,15 +115,15 @@ describe('resolveDrawdownStory', () => {
 });
 
 describe('buildGrowthOfHundred', () => {
-  const start = new Date(2026, 0, 1, 12);
-  const end = new Date(2026, 2, 31, 12);
+  const start = { year: 2026, month: 1 };
+  const end = { year: 2026, month: 3 };
 
   it('starts both series at 100 on the base month and compounds the window', () => {
     const series = buildGrowthOfHundred({
       heatmap: heat([[2026, [10, -5, 2]]]),
       benchmarkReturns: [{ year: 2026, month: 1, return: 0.05 }, { year: 2026, month: 2, return: 0.05 }, { year: 2026, month: 3, return: 0 }],
-      startDate: start,
-      endDate: end,
+      startMonth: start,
+      endMonth: end,
     });
     expect(series.baseMonth).toEqual({ year: 2025, month: 12 });
     expect(series.points.map((p) => [p.year, p.month, p.portfolio, p.benchmark])).toEqual([
@@ -137,31 +137,31 @@ describe('buildGrowthOfHundred', () => {
   });
 
   it('leaves a benchmark gap null and reports no benchmark end without data', () => {
-    const series = buildGrowthOfHundred({ heatmap: heat([[2026, [1, 1, 1]]]), benchmarkReturns: [{ year: 2026, month: 1, return: 0.01 }], startDate: start, endDate: end });
+    const series = buildGrowthOfHundred({ heatmap: heat([[2026, [1, 1, 1]]]), benchmarkReturns: [{ year: 2026, month: 1, return: 0.01 }], startMonth: start, endMonth: end });
     expect(series.points.map((p) => p.benchmark)).toEqual([100, 101, null, null]);
     expect(series.benchmarkEnd).toBe(101);
-    const none = buildGrowthOfHundred({ heatmap: heat([[2026, [1, 1, 1]]]), benchmarkReturns: null, startDate: start, endDate: end });
+    const none = buildGrowthOfHundred({ heatmap: heat([[2026, [1, 1, 1]]]), benchmarkReturns: null, startMonth: start, endMonth: end });
     expect(none.benchmarkEnd).toBeNull();
     // No benchmark at all: not even a base point, or the chart would draw a lone dot at 100.
     expect(none.points.map((p) => p.benchmark)).toEqual([null, null, null, null]);
   });
 
   it('is empty without a measured month', () => {
-    expect(buildGrowthOfHundred({ heatmap: [], benchmarkReturns: null, startDate: start, endDate: end }).points).toEqual([]);
+    expect(buildGrowthOfHundred({ heatmap: [], benchmarkReturns: null, startMonth: start, endMonth: end }).points).toEqual([]);
   });
 });
 
 describe('computeBenchmarkRanking', () => {
-  const start = new Date(2026, 0, 1, 12);
-  const end = new Date(2026, 11, 31, 12);
+  const start = { year: 2026, month: 1 };
+  const end = { year: 2026, month: 12 };
   const flat = (r: number, months = 12) => Array.from({ length: months }, (_, i) => ({ year: 2026, month: i + 1, return: r }));
 
   it('ranks the models by annualised return, keeps each one its own last month, and counts the beaten', () => {
     const ranking = computeBenchmarkRanking({
       portfolioTWR: 7.3,
       numberOfMonths: 12,
-      startDate: start,
-      endDate: end,
+      startMonth: start,
+      endMonth: end,
       benchmarks: [
         { id: 'a', name: 'A' },
         { id: 'b', name: 'B' },
@@ -181,7 +181,7 @@ describe('computeBenchmarkRanking', () => {
   });
 
   it('counts no beaten model without a portfolio return', () => {
-    const ranking = computeBenchmarkRanking({ portfolioTWR: null, numberOfMonths: 12, startDate: start, endDate: end, benchmarks: [{ id: 'a', name: 'A' }], returnsById: { a: flat(0.01) } });
+    const ranking = computeBenchmarkRanking({ portfolioTWR: null, numberOfMonths: 12, startMonth: start, endMonth: end, benchmarks: [{ id: 'a', name: 'A' }], returnsById: { a: flat(0.01) } });
     expect(ranking.beaten).toBe(0);
     expect(ranking.tied).toBe(0);
     expect(ranking.rows[0].delta).toBeNull();
@@ -189,7 +189,7 @@ describe('computeBenchmarkRanking', () => {
 
   it('a gap that prints as 0,0 points is a tie, neither beaten nor above', () => {
     const annualized = (Math.pow(1.005, 12) - 1) * 100;
-    const ranking = computeBenchmarkRanking({ portfolioTWR: annualized + 0.03, numberOfMonths: 12, startDate: start, endDate: end, benchmarks: [{ id: 'a', name: 'A' }], returnsById: { a: flat(0.005) } });
+    const ranking = computeBenchmarkRanking({ portfolioTWR: annualized + 0.03, numberOfMonths: 12, startMonth: start, endMonth: end, benchmarks: [{ id: 'a', name: 'A' }], returnsById: { a: flat(0.005) } });
     expect(ranking.tied).toBe(1);
     expect(ranking.beaten).toBe(0);
   });
