@@ -219,7 +219,8 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 - Panoramica, trovati in TB5 con dati inventati; i bordi sono comunque allineati. (a) Con meno di due snapshot non c'è grafico:
   da 226 a 409 px in Patrimonio. (b) Un solo traguardo accanto a Costi: circa 80 px in Traguardo; tre traguardi:
   circa 80 px in Sintesi. (c) Con 3 asset in tutto, 57 px in Asset principali, 51 con uno solo
-  (D-TL9). Senza prezzi di carico, 120 px in Sintesi accanto a Costi. (d) «Verso il FIRE» accanto a Costi
+  (D-TL9). Senza prezzi di carico, 120 px in Sintesi accanto a Costi;
+  con la sola imposta di bollo, senza TER, 120 px in Costi. (d) «Verso il FIRE» accanto a Costi
   non è misurato: attesi circa 100 px.
 
 - Analisi, trovati in TB4 con dati inventati. (a) Con molte categorie fuori scala il tile corto diventa Spese maggiori, che

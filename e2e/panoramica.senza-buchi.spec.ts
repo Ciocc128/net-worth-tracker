@@ -73,24 +73,29 @@ test('Costi mostra altri strumenti accanto a un tile più alto; Sintesi ha finit
 });
 
 test('Costi largo: con più di tre strumenti le cifre stanno a sinistra della lista (D-TL18); con tre, o stretto, sopra', async ({ page }) => {
-  const box = async (text: string) => (await tile(page, 'Costi').getByText(text, { exact: true }).boundingBox())!;
-  const beside = async () => (await box('Pesano di più')).x > (await box('Costo annuo')).x + (await box('Costo annuo')).width;
+  // Una lettura sola: i dati salvati lasciano il posto ai nuovi mentre si misura, e il riquadro si ridisegna.
+  const costi = () => tile(page, 'Costi').evaluate((el) => {
+    const label = (text: string) => Array.from(el.querySelectorAll('p')).find((p) => p.textContent === text)?.getBoundingClientRect();
+    const [figure, list] = [label('Costo annuo'), label('Pesano di più')];
+    const instruments = Array.from(el.querySelectorAll('span')).filter((span) => span.children.length === 0 && span.textContent?.startsWith('Ornitorinco')).length;
+    return { beside: figure && list ? list.left > figure.right : null, moreThanThree: instruments > 3 };
+  });
   for (const width of WIDTHS) {
     for (const drivers of [4, 6, 12]) {
       await open(page, width, { drivers });
       await expectNoHoles(page, GRID, `${drivers} strumenti a ${width}`, SECOND);
-      expect(await beside(), `${drivers} strumenti a ${width}`).toBe(true);
-      expect(await tile(page, 'Costi').getByText(/^Ornitorinco/).count()).toBeGreaterThan(3);
+      await expect.poll(costi, `${drivers} strumenti a ${width}`).toEqual({ beside: true, moreThanThree: true });
     }
     await open(page, width, { drivers: 3 });
-    expect(await beside(), `tre strumenti a ${width}`).toBe(false);
+    await expect.poll(costi, `tre strumenti a ${width}`).toEqual({ beside: false, moreThanThree: false });
   }
   await open(page, 1440, { drivers: 6, goals: 1 });
-  expect(await beside(), 'accanto a un traguardo').toBe(false);
+  await expect(tile(page, /^Traguardo/)).toBeVisible();
+  await expect.poll(async () => (await costi()).beside, 'accanto a un traguardo').toBe(false);
   // Aperta stretta e poi allargata: la stessa di chi la apre larga.
   await open(page, 1024, { drivers: 6 });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(beside).toBe(true);
+  await expect.poll(costi, 'allargata').toEqual({ beside: true, moreThanThree: true });
   await expectNoHoles(page, GRID, 'allargata', SECOND);
 });
 
