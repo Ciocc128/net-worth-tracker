@@ -201,12 +201,20 @@ export function isoDay(iso: string): string {
 }
 
 /**
+ * D-BP80: a closed year's conguaglio means what the open year's does (row C less the further deduction's conguaglio), which its
+ * snapshot's consuntivo holds. A snapshot without it falls back to the Riepilogo's row C.
+ */
+function closedConguaglio(closed: ClosedTaxYear, model: OkFiscalYear): number {
+  return model.actual?.settlement ?? closed.summary.rows.settlement;
+}
+
+/**
  * R10: the verdict of a closed year. «Il 2026 è chiuso: il conguaglio ti ha rimborsato 1.402,10 €.» and «Cifre fissate il
  * 18/01/2027 con i parametri IRPEF 2026 e le aliquote di Bari.»
  */
 export function buildClosedVerdict(closed: ClosedTaxYear, model: OkFiscalYear): PageVerdictModel {
   const year = model.year;
-  const settlement = closed.summary.rows.settlement;
+  const settlement = closedConguaglio(closed, model);
   const cents = toCents(settlement);
   const headline =
     cents === 0
@@ -226,7 +234,7 @@ export function buildClosedVerdict(closed: ClosedTaxYear, model: OkFiscalYear): 
 export function selectClosedStrip(closed: ClosedTaxYear, model: OkFiscalYear): StripFigure[] {
   const { rows } = closed.summary;
   const cells: StripFigure[] = [
-    { label: 'Conguaglio', value: -rows.settlement, format: 'signed-currency', decimals: 2, opens: CLOSED_SECTIONS.settlement },
+    { label: 'Conguaglio', value: -closedConguaglio(closed, model), format: 'signed-currency', decimals: 2, opens: CLOSED_SECTIONS.settlement },
     { label: 'IRPEF netta', value: rows.netTax, format: 'currency', decimals: 2, opens: CLOSED_SECTIONS.summary },
     { label: 'Reddito', value: rows.taxable, format: 'currency', decimals: 0, opens: CLOSED_SECTIONS.income },
   ];

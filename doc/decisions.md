@@ -57,7 +57,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-ES | 1–19 | [essenziale](essenziale/README.md) § 8 | 2026-11-24/26 | prese, D-ES9 superata ([ondata-3](riordino-ui/ondata-3.md) § 12) |
 | D-CD | 1–8 | [calendario-campi-data](calendario-campi-data/README.md) § 8 | 2026-12-07 | prese |
 | D1–D5 (Buste paga AFU) | 1–5 | [buste-paga](buste-paga/README.md) § 1.3 | 2026-12-08 | prese |
-| D-BP | 0–79 | [buste-paga](buste-paga/README.md) §§ 3, 16.6, 19.2, 20.5, 21.7 | 2026-12-08 → 12-18 | prese |
+| D-BP | 0–81 | [buste-paga](buste-paga/README.md) §§ 3, 16.6, 19.2, 20.5, 21.7 (D-BP80–81 sotto § 20) | 2026-12-08 → 12-23 | prese |
 | D-BU | 1–18 | [buste-paga](buste-paga/README.md) § 17.6 | 2026-12-10 | prese |
 | D-PA | 1–10 | [buste-paga](buste-paga/README.md) § 18.5 | 2026-12-10 | prese |
 | D-RA · D-SE · D-AR | 1–8 · 1 · 1–9 | [allocazione-revisione](allocazione-revisione/README.md) § 8 | 2026-12-08/09 | prese, D-RA8 aperta (§ 9) |
