@@ -42,7 +42,8 @@ const LIST_CLASS = 'flex flex-col divide-y divide-border';
 
 function CategoryRow({ row, flagged = false, onSelect }: { row: SpendingAnomaly; flagged?: boolean; onSelect: (row: SpendingAnomaly) => void }) {
   const percent = formatPercentage(Math.abs(row.deltaPercent), 0);
-  const sign = row.deltaPercent >= 0 ? '+' : '−';
+  // On its average as printed: «0%», with no sign.
+  const sign = Math.round(row.deltaPercent) === 0 ? '' : row.deltaPercent > 0 ? '+' : '−';
   const [average, current] = [cachedFormatCurrencyEUR(row.referenceAverage, true), cachedFormatCurrencyEUR(row.currentTotal, true)];
   return (
     <button
