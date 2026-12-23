@@ -42,7 +42,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-SI | 1–9 · 10–20 | [sicurezza](sicurezza/README.md) § 7 · [S2-utenti-ammessi](sicurezza/S2-utenti-ammessi.md) § 7 | 2026-11-15/16 | prese |
 | D-RG | 1–3 | [sicurezza/S3-regole](sicurezza/S3-regole.md) § 4 | 2026-11-17 | prese |
 | D-RM | 1–7 | [rendimenti-misura](rendimenti-misura/README.md) § 8 | 2026-11-15 | prese · D-RM4 in parte e D-RM6 superate, vedi D-REN |
-| D-REN | 1–32 | [rendimenti-review](rendimenti-review/README.md) §§ 3, 3.1 | 2026-12-22 | prese · attuazione da approvare |
+| D-REN | 1–35 | [rendimenti-review](rendimenti-review/README.md) §§ 3–3.2 | 2026-12-23 | prese · attuazione da approvare |
 | D-DV | 1–8 | [dividendi-quantita](dividendi-quantita/README.md) § 8 | 2026-11-15 | prese |
 | D-SN | 1–12 | [snapshot-integri](snapshot-integri/README.md) § 8 (D-SN12 attuata in [cron-serale](cron-serale/README.md)) | 2026-11-15 | prese |
 | D-RU | 1–14 · 15–24 · 25–35 | [riordino-ui](riordino-ui/README.md) § 8 · [ondata-2](riordino-ui/ondata-2.md) § 8 · [ondata-3](riordino-ui/ondata-3.md) § 8 | 2026-11-12 → 11-25 | prese |
@@ -68,7 +68,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RB | 1–14 | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 6 | 2026-12-19/20 | prese |
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–24 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20/21 | prese |
-| D-TL | 1–12 | [tile-senza-buchi](tile-senza-buchi/README.md) § 8 | 2026-12-22 | prese |
+| D-TL | 1–15 | [tile-senza-buchi](tile-senza-buchi/README.md) § 8 | 2026-12-23 | prese |
 | D-WF | 1–24 | questo file, § 2.1 | 2026-12-21/22 | prese |
 | D-EXP | 1–17 | § 2 (1–14), § 2.2 (15–17) | 2026-12-21 | prese |
 

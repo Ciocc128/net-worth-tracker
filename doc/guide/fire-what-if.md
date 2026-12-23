@@ -1,6 +1,6 @@
 # FIRE › What If
 
-> **When to open this guide** — you are touching `components/fire-simulations/WhatIfAnalysisTab.tsx`, `components/fire-simulations/whatif/*` (`tiles/*`, `WhatIfProjectionChart`, `incomeSelection.ts`), `lib/utils/{whatIfSummary,whatIfNarrative}.ts`, `lib/services/whatIfService.ts` or `types/whatIf.ts`. The page-wide rules — the pension unlock, `respectPensionLockInFire`, the bridge model, the config-first collapse, the Ventaglio engine, `deriveMonteCarloAllocation`, the goal math — live in `doc/guide/fire.md § FIRE, What If and Goals` and are not repeated here. In `doc/guide/convenzioni.md` only the stub with the essentials remains (§ FIRE, What If and Goals); modules and files: `doc/guide/fire.md` § *Files*. No Playwright spec covers this tab.
+> **When to open this guide** — you are touching `components/fire-simulations/WhatIfAnalysisTab.tsx`, `components/fire-simulations/whatif/*` (`tiles/*`, `WhatIfProjectionChart`, `incomeSelection.ts`), `lib/utils/{whatIfSummary,whatIfNarrative}.ts`, `lib/services/whatIfService.ts` or `types/whatIf.ts`. The page-wide rules — the pension unlock, `respectPensionLockInFire`, the bridge model, the config-first collapse, the Ventaglio engine, `deriveMonteCarloAllocation`, the goal math — live in `doc/guide/fire.md § FIRE, What If and Goals` and are not repeated here. In `doc/guide/convenzioni.md` only the stub with the essentials remains (§ FIRE, What If and Goals); modules and files: `doc/guide/fire.md` § *Files*.
 
 ## FIRE › What If — a verdict over tiles (`components/fire-simulations/WhatIfAnalysisTab.tsx`, `components/fire-simulations/whatif/*`, `lib/utils/{whatIfSummary,whatIfNarrative}.ts`)
 
@@ -43,11 +43,19 @@
   cells in two columns (a cardified matrix needs its own labels). `summarizeSensitivity` reads the −10% row at the baseline column
   and the column right after the baseline (`+25%`, or `€5k` on the zero-savings fallback, whose label starts without `+`).
 - **Layout since 2026-10-09 (D-W7, revising D-W1; D-W2–D-W4)**: the verdict sits under «Ipotesi usate», full width and left-aligned as on every
-  other FIRE tab (beside the Evento it started at mid-page and read as centred); below, Evento (4) · Prima e dopo (5) · Delta (3), one column below `desktop:`.
+  other FIRE tab (beside the Evento it started at mid-page and read as centred); below, the tiles of «No holes at `desktop:`», one column below `desktop:`.
   The Prima e dopo Y axis is 80px, the Calcolatore's (at 64 «1,1 Mln €» lost its first digit). The event stays preset (6 months). The Delta shows only the rows that change (`buildDeltaView`: fixed order, an
   unchanged row leaves, one closing line «Invariati: …», a row with no computable delta stays, and when nothing moves the tile is `DELTA_NOTHING_MOVES`); the
   job-loss decomposition (`whatif/JobLossEffect.tsx`) lives in the Delta, drawn only for a job loss of today.
-- **Every Delta row is `flex-wrap`**: «Raggiunto → Raggiunto» in a 3-column tile drops under the label, right-aligned, instead of
+- **No holes at `desktop:`** (TB3, 2026-12-23, `doc/tile-senza-buchi/README.md` § 5): Evento (5) · Prima e dopo (7), Delta (12) under
+  them; when the Evento is taller than the chart at its ceiling can follow, Delta (7) climbs under Prima e dopo. The chart grows
+  from 180 to 560px (`useFillRows`, `PrimaDopoTile`) and tells the tab what it could not take (`onUnfilled`); the tab chooses once
+  per `layoutKey` — the event, plus the length of the income list — so typing never moves a tile and switching event may. Delta's
+  blocks run in CSS columns (`columns-[340px]`: two or three). The income picker closes on 12 lines (`closeIncomeList`, pure,
+  `__tests__/incomeSelection.test.ts`): the ticked entries first, the order unchanged, decided when the list closes and never at a
+  tick. The default selection is derived, not seeded by an effect: the first frame is the one that is measured. The grid is
+  `data-testid="whatif-grid"`. Proof: `e2e/fire.senza-buchi.spec.ts` with `e2e/whatIfFixture.ts` (last year's ledger, removed at the end).
+- **Every Delta row is `flex-wrap`**: «Raggiunto → Raggiunto» in a narrow column drops under the label, right-aligned, instead of
   splitting «Numero Coast oggi» over three lines (the Per classe row's rule).
 - Playwright locates the tiles by `role=region` + `aria-label` («Prima e dopo l'evento», «Delta dell'evento», «Evento simulato»), the verdict by «Verdetto sul What If» (its sentence is the `p` under the heading — the region's
   text starts with the headline), the event switch by `role=group` «Tipo di evento» (`aria-pressed` buttons), the rows by the lists
@@ -61,7 +69,7 @@
 
 - **The age it reads is the page's** (E1, 2026-10-04): the Coast block's target age (`coastFireRetirementAge`) can now also be written from the Calcolatore's Parametri; nothing changes here, the field is the same.
 
-- **FIRE › What If**: no Playwright spec; every event is a year-0 perturbation unless «Quando» puts it in a later year (then it is dated flows on the «dopo» side, `doc/guide/fire.md` § F3), nothing persisted; the Coast block reads the SAVED age and pensions (no age → no block); the job-loss picker seeds from `laborIncomeCategoryIds` once per mount; the «Prima e dopo» walk of today stops five years after its last scenario reaches FIRE (a gap after a big purchase, by design); with the bridge on the FIRE numbers are bridge numbers while the chart reads `baseNetWorth`; the Acquisto importante has no «abitazione principale» switch (D-W8, 2026-10-09: nothing read it, and the FIRE capital already excludes property).
+- **FIRE › What If**: Playwright covers the layout only (`e2e/fire.senza-buchi.spec.ts`), no figure; every event is a year-0 perturbation unless «Quando» puts it in a later year (then it is dated flows on the «dopo» side, `doc/guide/fire.md` § F3), nothing persisted; the Coast block reads the SAVED age and pensions (no age → no block); the job-loss picker reads `laborIncomeCategoryIds` until the reader ticks something; the «Prima e dopo» walk of today stops five years after its last scenario reaches FIRE (a gap after a big purchase, by design); with the bridge on the FIRE numbers are bridge numbers while the chart reads `baseNetWorth`; the Acquisto importante has no «abitazione principale» switch (D-W8, 2026-10-09: nothing read it, and the FIRE capital already excludes property).
 
 ## O1 — the baseline is a hook (2026-10-04)
 
@@ -91,4 +99,4 @@ Composed on 2026-10-15 (its spec, retired on 2026-10-16, is in `git log -- doc/m
 
 ## Per-page blind spots
 
-- **FIRE › What If**: no Playwright spec of its own (its composition in `fire{,.mobile}.spec.ts`); every event is a year-0 perturbation, nothing persisted; the Coast block reads the SAVED age and pensions (no age → no block); the job-loss picker seeds from `laborIncomeCategoryIds` once per mount; the «Prima e dopo» walk of today stops five years after its last scenario reaches FIRE (a gap after a big purchase, by design); with the bridge on the FIRE numbers are bridge numbers while the chart reads `baseNetWorth`; the Sensibilità reference expenses are session-only; `isPrimaryResidence` is informational.
+- **FIRE › What If**: the desktop layout in `fire.senza-buchi.spec.ts`, its composition in `fire{,.mobile}.spec.ts`; every event is a year-0 perturbation, nothing persisted; the Coast block reads the SAVED age and pensions (no age → no block); the job-loss picker reads `laborIncomeCategoryIds` until the reader ticks something; the «Prima e dopo» walk of today stops five years after its last scenario reaches FIRE (a gap after a big purchase, by design); with the bridge on the FIRE numbers are bridge numbers while the chart reads `baseNetWorth`; the Sensibilità reference expenses are session-only; `isPrimaryResidence` is informational.

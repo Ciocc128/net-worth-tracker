@@ -4,7 +4,7 @@
 The owner confirmed 24 initial decisions and eight follow-ups in § 3. Claude reviewed
 the first draft. See [review disposition](audit.md#4-independent-review) and the
 [25 revised tasks](tasks.md). Only the categories in D-REN32 are explicitly approved.
-Technical proposals and the remaining gates in § 5 still require review.
+D-REN33–35 cover the XIRR input, root domain and REN17a approval. Remaining proposals in § 5 still require review.
 
 ## 1. Objective and scope (AFU)
 
@@ -84,6 +84,16 @@ gross treatment, payer scope and the dividend-category interest rule. D-REN8 sup
 the day-only cutoff in D-RM4 where it admits unreflected rows. D-REN9 and D-REN17
 extend D-RM5. D-REN5, D-REN6 and D-REN10 supersede D-RM6 timing, monthly IRR and
 skipping invalid intervals. Keep the neutral pension opening. D-RM7 concerned F08 delivery only.
+
+### 3.2 REN17a decisions after independent critique
+
+2026-12-23 · Giorgio confirmed the following decisions for the [dated solver](ren17a.md).
+
+| ID | Adopted scope and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN33 | REN5 and REN17b supply signed safe integer EUR cents (`amountCents`). Convert once in the adapters and reuse reconciled cents. Exact netting prevents floating-point noise from creating a spurious root. | Decimal EUR at the solver boundary |
+| D-REN34 | Count all distinct positive factors after exact netting, including extreme ones. Two certified distinct factors suffice for «non univoco». A repeated root counts once. | Filtering by economic plausibility or rate caps |
+| D-REN35 | Giorgio approved the revised REN17a specification, REN17.1–3, N1–N6 and all additional regression cases. Verify performance limits during implementation. Approval covers specification and tests only. | Deferring specification approval |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 
@@ -258,13 +268,14 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 
 ## 5. Open technical questions
 
-These are specification gates for the listed tasks. No defaults have been approved here.
+The following items remain open for specification or implementation as indicated.
 
 - REN15a/b and REN16 — measure worst-case yearly document size, fix evidence rules
   for same-day edits, unresolved links and imports, and confirm day weights and partial
   window annualization. Historical completeness remains a disclosed limitation.
-- REN17a/b and REN5 — prove root isolation and numerical bounds, settle closed-position
-  end dates and confirm the proposed 365-day instrument display threshold.
+- [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
+  REN5 owns closed-position end dates and the proposed 365-day instrument display
+  threshold. REN17b must verify the shared flow timeline and portfolio eligibility.
 - REN8/9 — select the model inception anchor, handling of missing model components,
   different model horizons in one ranking and partial-month quotes.
 - REN18/19 — confirm monthly rate conversion, acceptable carry-forward, strict gap
