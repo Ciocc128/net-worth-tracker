@@ -10,6 +10,7 @@ import type { VoiceForecast } from '@/lib/utils/budgetPlan';
 import type { ForecastGap, VoiceNote } from '@/lib/utils/budgetPlanNarrative';
 import { describeBudgetDeleteConsequence } from '@/lib/utils/budgetNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
+import { EMPTY_DRAFT, EURO, isEmptyDraft, problemText, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
 import type { BudgetPeriod } from '@/types/budget';
 import { cn } from '@/lib/utils';
 
@@ -37,7 +38,7 @@ export interface VoiceRow {
 }
 
 export interface VoiceActions {
-  onAmount: (row: VoiceRow, text: string) => void;
+  onAmount: (row: VoiceRow, field: NumberDraft) => void;
   onPeriod: (row: VoiceRow, period: BudgetPeriod) => void;
   onToggle: (row: VoiceRow) => void;
   announce: (text: string) => void;
@@ -50,6 +51,8 @@ interface VoiceListProps extends VoiceActions {
   spentTitle: string;
   forecastTitle: string;
   disabled: boolean;
+  /** «Salva» was refused: every row says what it cannot read. */
+  refused: boolean;
 }
 
 const euro = (value: number) => cachedFormatCurrencyEUR(value, true);
@@ -132,22 +135,33 @@ function VoiceAmount({
   onAmount,
   announce,
   onArmedChange,
+  onReveal,
+  refused,
   disabled,
   className,
-}: Pick<VoiceActions, 'onAmount' | 'announce'> & { row: VoiceRow; onArmedChange: (armed: boolean) => void; disabled: boolean; className: string }) {
-  const text = row.draft?.text ?? '';
-  const clear = () => onAmount(row, '');
+}: Pick<VoiceActions, 'onAmount' | 'announce'> & {
+  row: VoiceRow;
+  onArmedChange: (armed: boolean) => void;
+  onReveal: (revealed: boolean) => void;
+  refused: boolean;
+  disabled: boolean;
+  className: string;
+}) {
+  const field = row.draft?.field ?? EMPTY_DRAFT;
+  const clear = () => onAmount(row, EMPTY_DRAFT);
   return (
     <PlanAmountField
       column
-      value={text}
+      value={field}
       onChange={(next) => onAmount(row, next)}
       ariaLabel={`Budget di ${row.fullName}`}
       placeholder="nessuno"
       disabled={disabled}
       className={className}
+      externalMessage={{ id: messageIdOf(row), onReveal }}
+      refused={refused}
     >
-      {text !== '' &&
+      {!isEmptyDraft(field) &&
         (row.draft?.saved ? (
           <BudgetDeleteButton variant="field" label={row.fullName} kind="expense" disabled={disabled} onDelete={clear} announce={announce} onArmedChange={onArmedChange} />
         ) : (
@@ -159,6 +173,9 @@ function VoiceAmount({
   );
 }
 
+/** The message of a figure that cannot be read stands in the row, where there is room for it. */
+const messageIdOf = (row: VoiceRow) => `budget-error-${row.key.replace(/[^\w-]/g, '-')}`;
+
 function UseForecast({ row, onAmount, disabled }: { row: VoiceRow; onAmount: VoiceActions['onAmount']; disabled: boolean }) {
   if (row.proposal === null) return null;
   return (
@@ -167,7 +184,7 @@ function UseForecast({ row, onAmount, disabled }: { row: VoiceRow; onAmount: Voi
       className={TEXT_ACTION_CLASS}
       disabled={disabled}
       aria-label={`Usa ${euro(row.proposal)} per ${row.fullName}`}
-      onClick={() => onAmount(row, String(row.proposal))}
+      onClick={() => onAmount(row, seedDraft(row.proposal, EURO))}
     >
       Usa&nbsp;<span className="font-mono tabular-nums">{euro(row.proposal)}</span>
     </button>
@@ -178,11 +195,28 @@ const HEAD_CLASS = 'whitespace-nowrap px-1 py-1.5 text-right text-[12px] font-me
 const FIGURE_CLASS = 'whitespace-nowrap px-1 text-right font-mono tabular-nums';
 
 /** «Categorie di spesa» (§ 6.1): a table from 880px of window, cards below it (§ 6.2). */
-export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disabled, onAmount, onPeriod, onToggle, announce }: VoiceListProps) {
+export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disabled, refused, onAmount, onPeriod, onToggle, announce }: VoiceListProps) {
   const [armedKey, setArmedKey] = useState<string | null>(null);
   const armedChange = (row: VoiceRow) => (armed: boolean) => setArmedKey((current) => (armed ? row.key : current === row.key ? null : current));
-  const consequence = (row: VoiceRow) =>
-    armedKey === row.key ? <span className="block text-[11px] text-destructive">{describeBudgetDeleteConsequence('expense', row.fullName)}</span> : null;
+  // The rows whose field was left (or took several cells): what they cannot read is said from then on.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  const revealChange = (row: VoiceRow) => (reveal: boolean) =>
+    setRevealed((current) => {
+      if (current.has(row.key) === reveal) return current;
+      const next = new Set(current);
+      if (reveal) next.add(row.key);
+      else next.delete(row.key);
+      return next;
+    });
+  const consequence = (row: VoiceRow) => {
+    if (armedKey === row.key) return <span className="block text-[11px] text-destructive">{describeBudgetDeleteConsequence('expense', row.fullName)}</span>;
+    const problem = row.draft && (refused || revealed.has(row.key)) ? problemText(row.draft.field, EURO) : null;
+    return problem === null ? null : (
+      <span id={messageIdOf(row)} role="alert" className="block text-[12px] text-destructive">
+        {problem}
+      </span>
+    );
+  };
 
   if (layout === 'table') {
     return (
@@ -217,6 +251,8 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
                     onAmount={onAmount}
                     announce={announce}
                     onArmedChange={armedChange(row)}
+                    onReveal={revealChange(row)}
+                    refused={refused}
                     disabled={disabled}
                     className="ml-auto h-11 w-[108px] pointer-fine:h-8"
                   />
@@ -265,6 +301,8 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
                 onAmount={onAmount}
                 announce={announce}
                 onArmedChange={armedChange(row)}
+                onReveal={revealChange(row)}
+                refused={refused}
                 disabled={disabled}
                 className="h-11 min-w-0 flex-1"
               />

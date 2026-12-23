@@ -33,9 +33,9 @@ import { useRecordPensionContribution } from '@/lib/hooks/usePensionContribution
 import type { ContributionSource } from '@/types/pension';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -44,6 +44,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { numberFieldSchema } from '@/lib/utils/numberFieldSchema';
+import { EMPTY_DRAFT, EURO } from '@/lib/utils/numberInput';
 import { getItalyDateIso, getItalyYear } from '@/lib/utils/dateHelpers';
 import {
   describeModalStatus,
@@ -79,10 +81,8 @@ function yearOfIso(iso: string | undefined): number | null {
 }
 
 /**
- * Every numeric field carries its OWN type-error message, not just a constraint message.
- * `valueAsNumber` turns an empty input into `NaN`, which fails the *type* check — and a message
- * attached only to `.positive()`/`.int()` leaves zod's English default ("Invalid input: expected
- * number, received NaN") to surface in an all-Italian form, on the most likely first mistake.
+ * The amount is a `NumberDraft` in the form and a number in the write (`numberFieldSchema`): empty,
+ * unreadable and not above zero are three different messages, all in Italian.
  *
  * The fiscal year is constrained to the date's year ±1 here too (the service enforces the same
  * rule), so the failure is named beside the field instead of arriving as a raw toast.
@@ -91,9 +91,7 @@ const contributionSchema = z
   .object({
     assetId: z.string().min(1, 'Seleziona un fondo pensione'),
     source: z.enum(['tfr', 'voluntary', 'employer']),
-    amount: z
-      .number({ error: 'Inserisci un importo' })
-      .positive('Inserisci un importo maggiore di zero'),
+    amount: numberFieldSchema(EURO, { required: 'Inserisci un importo', positive: 'Inserisci un importo maggiore di zero' }),
     date: z.string().min(1, 'Inserisci una data'),
     taxYear: z
       .number({ error: "Inserisci l'anno fiscale" })
@@ -108,7 +106,8 @@ const contributionSchema = z
     }
   });
 
-type ContributionFormValues = z.infer<typeof contributionSchema>;
+type ContributionFormInput = z.input<typeof contributionSchema>;
+type ContributionFormValues = z.output<typeof contributionSchema>;
 
 interface PensionContributionDialogProps {
   open: boolean;
@@ -140,12 +139,12 @@ export function PensionContributionDialog({ open, onClose, defaultAssetId, onRec
     setValue,
     control,
     formState: { errors, isSubmitting },
-  } = useForm<ContributionFormValues>({
+  } = useForm<ContributionFormInput, unknown, ContributionFormValues>({
     resolver: zodResolver(contributionSchema),
     defaultValues: {
       assetId: '',
       source: 'voluntary',
-      amount: undefined,
+      amount: EMPTY_DRAFT,
       date: todayIso,
       taxYear: currentTaxYear,
       sourceCashAssetId: '__none__',
@@ -165,7 +164,7 @@ export function PensionContributionDialog({ open, onClose, defaultAssetId, onRec
     reset({
       assetId: assetIdFromCaller ?? funds[0]?.id ?? '',
       source: 'voluntary',
-      amount: undefined,
+      amount: EMPTY_DRAFT,
       date: todayIso,
       taxYear: currentTaxYear,
       sourceCashAssetId: '__none__',
@@ -347,23 +346,24 @@ export function PensionContributionDialog({ open, onClose, defaultAssetId, onRec
 
           <div className="space-y-2">
             <Label htmlFor="pc-amount">Importo (€)</Label>
-            <Input
-              id="pc-amount"
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              disabled={isDemo}
-              aria-invalid={!!errors.amount}
-              aria-describedby={errors.amount ? 'pc-amount-error' : undefined}
-              {...register('amount', { valueAsNumber: true })}
-              placeholder="0,00"
+            <Controller
+              control={control}
+              name="amount"
+              render={({ field, fieldState }) => (
+                <NumberField
+                  id="pc-amount"
+                  name={field.name}
+                  inputRef={field.ref}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  rule={EURO}
+                  disabled={isDemo}
+                  error={fieldState.error?.message}
+                  placeholder="0,00"
+                />
+              )}
             />
-            {errors.amount && (
-              <p id="pc-amount-error" role="alert" className="text-sm text-destructive">
-                {errors.amount.message}
-              </p>
-            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -3,48 +3,26 @@
  * typed in its fields, turned into the budget items the plan is computed on and «Salva» writes. Pure
  * and SDK-free; the figures themselves are `budgetPlan.ts`'s.
  *
- * A draft is a budget item plus its typed text: an EMPTY text is «no budget» (the item is not
- * written), an unreadable one keeps the last good amount in the account and blocks «Salva».
+ * A draft is a budget item plus its field (`NumberDraft`): an EMPTY one is «no budget» (the item is not
+ * written), an unreadable one keeps the last good amount in the account and stops «Salva».
  */
 
-import type { BudgetItem, BudgetPeriod } from '@/types/budget';
+import type { BudgetItem, BudgetPeriod, BudgetYearPlan } from '@/types/budget';
 import { changeItemPeriod, forecastAmount, switchPeriod, type BudgetVoice, type PeriodDraft, type PlanCategory } from '@/lib/utils/budgetPlan';
-import { formatNumberIt } from '@/lib/utils/formatters';
+import { EMPTY_DRAFT, EURO, isEmptyDraft, readableValue, seedDraft, type NumberDraft, type NumberRule } from '@/lib/utils/numberInput';
 
-// ─── The text of an amount ────────────────────────────────────────────────────
+// ─── The rules of the fields ──────────────────────────────────────────────────
 
-const GROUPED = /^\d{1,3}(\.\d{3})+(,\d+)?$/;
-const PLAIN = /^\d+(,\d+)?$/;
-/** «99.5» from a keyboard with no comma; three digits after the dot are thousands (`GROUPED`). */
-const DOT_DECIMAL = /^\d+\.\d{1,2}$/;
-
-/** «36.000», «36000», «99,50» → a number; null when empty, negative or not a number. */
-export function parsePlanAmount(text: string): number | null {
-  const clean = text.replace(/[€%\s]/g, '');
-  if (GROUPED.test(clean) || PLAIN.test(clean)) return Number(clean.replace(/\./g, '').replace(',', '.'));
-  return DOT_DECIMAL.test(clean) ? Number(clean) : null;
-}
-
-/** The text of a field being edited: no thousands, so typing a digit never breaks a group. */
-export function plainAmountText(value: number): string {
-  return String(Math.round(value * 100) / 100).replace('.', ',');
-}
-
-/** The text of a field at rest: thousands grouped (D-SM1), the cents only when there are some. */
-export function restingAmountText(text: string): string {
-  const value = parsePlanAmount(text);
-  if (value === null) return text;
-  return formatNumberIt(value, Number.isInteger(value) ? 0 : 2);
-}
-
-export const isAmountInvalid = (text: string) => text.trim() !== '' && parsePlanAmount(text) === null;
+/** The savings follow their pill; as a percentage they stop at 100 with one decimal (`isValidSavings`). */
+export const savingsRule = (mode: BudgetYearPlan['savingsMode']): NumberRule =>
+  mode === 'percent' ? { kind: 'percent', decimals: 1, min: 0, max: 100 } : EURO;
 
 // ─── The budgets ──────────────────────────────────────────────────────────────
 
 export interface BudgetDraft {
-  /** `amount` is the last good figure; the text decides whether the budget exists. */
+  /** `amount` is the last good figure; the field decides whether the budget exists. */
   item: BudgetItem;
-  text: string;
+  field: NumberDraft;
   /** It was in the saved configuration: taking it off asks twice. */
   saved: boolean;
   origin?: PeriodDraft['origin'];
@@ -54,7 +32,7 @@ export interface BudgetDraft {
 export type DraftVoice = BudgetVoice & Pick<BudgetItem, 'categoryName' | 'subCategoryName'>;
 
 export function draftsOf(items: readonly BudgetItem[]): BudgetDraft[] {
-  return items.map((item) => ({ item, text: plainAmountText(item.amount), saved: true }));
+  return items.map((item) => ({ item, field: seedDraft(item.amount, EURO), saved: true }));
 }
 
 const sameVoice = (item: BudgetItem, voice: DraftVoice) =>
@@ -70,7 +48,7 @@ export function findDraft(drafts: readonly BudgetDraft[], voice: DraftVoice): Bu
 
 /** The items the drafts stand for: a budget with an empty field is not one. */
 export function itemsOf(drafts: readonly BudgetDraft[]): BudgetItem[] {
-  return drafts.filter((draft) => draft.text.trim() !== '').map((draft) => draft.item);
+  return drafts.filter((draft) => !isEmptyDraft(draft.field)).map((draft) => draft.item);
 }
 
 function withDraft(
@@ -85,29 +63,30 @@ function withDraft(
   const last = drafts
     .filter((d) => d.item.kind === voice.kind && d.item.period === period)
     .reduce((max, d) => Math.max(max, d.item.order), -1);
-  return [...drafts, change({ item: { ...voice, id: newId, amount: 0, period, order: last + 1 }, text: '', saved: false })];
+  return [...drafts, change({ item: { ...voice, id: newId, amount: 0, period, order: last + 1 }, field: EMPTY_DRAFT, saved: false })];
 }
 
-/** Types in a field; `period` is the one the row shows, for a budget born here. */
-export function writeAmount(drafts: readonly BudgetDraft[], voice: DraftVoice, period: BudgetPeriod, text: string, newId: string): BudgetDraft[] {
-  return withDraft(drafts, voice, period, newId, (draft) => ({
-    ...draft,
-    text,
-    item: { ...draft.item, amount: parsePlanAmount(text) ?? draft.item.amount },
-  }));
+/** A budget with its field rewritten: the amount follows it as long as it can be read. */
+export function withField(draft: BudgetDraft, field: NumberDraft): BudgetDraft {
+  return { ...draft, field, item: { ...draft.item, amount: readableValue(field) ?? draft.item.amount } };
+}
+
+/** Writes in a field; `period` is the one the row shows, for a budget born here. */
+export function writeAmount(drafts: readonly BudgetDraft[], voice: DraftVoice, period: BudgetPeriod, field: NumberDraft, newId: string): BudgetDraft[] {
+  return withDraft(drafts, voice, period, newId, (draft) => withField(draft, field));
 }
 
 /** The pill Mese · Anno: a figure is converted, and going back untouched restores it (D-PB22). */
 export function writePeriod(drafts: readonly BudgetDraft[], voice: DraftVoice, from: BudgetPeriod, to: BudgetPeriod, newId: string): BudgetDraft[] {
   const items = drafts.map((draft) => draft.item);
   return withDraft(drafts, voice, from, newId, (draft) => {
-    const readable = parsePlanAmount(draft.text) !== null;
+    const readable = readableValue(draft.field) !== null;
     if (!readable) return { ...draft, origin: undefined, item: changeItemPeriod(draft.item, to, draft.item.amount, items) };
     const next = switchPeriod({ period: draft.item.period, amount: draft.item.amount, origin: draft.origin }, to);
     return {
       ...draft,
       origin: next.origin,
-      text: plainAmountText(next.amount),
+      field: seedDraft(next.amount, EURO),
       item: changeItemPeriod(draft.item, next.period, next.amount, items),
     };
   });
@@ -117,7 +96,7 @@ export function writePeriod(drafts: readonly BudgetDraft[], voice: DraftVoice, f
 export function writeAmounts(drafts: readonly BudgetDraft[], amounts: Record<string, number>): BudgetDraft[] {
   return drafts.map((draft) => {
     const amount = amounts[draft.item.id];
-    return amount === undefined ? draft : { ...draft, item: { ...draft.item, amount }, text: plainAmountText(amount) };
+    return amount === undefined ? draft : { ...draft, item: { ...draft.item, amount }, field: seedDraft(amount, EURO) };
   });
 }
 

@@ -1,20 +1,20 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Input } from '@/components/ui/input';
-import { isAmountInvalid, parsePlanAmount, plainAmountText, restingAmountText } from '@/lib/utils/budgetPlanDraft';
+import type { ReactNode, Ref } from 'react';
+import { NumberField, type NumberFieldProps } from '@/components/ui/number-field';
+import { EURO, isEmptyDraft, unitOf, type NumberDraft, type NumberRule } from '@/lib/utils/numberInput';
 import { cn } from '@/lib/utils';
 
 interface PlanAmountFieldProps {
   id?: string;
-  /** The typed text, as the draft keeps it. */
-  value: string;
-  onChange: (text: string) => void;
+  value: NumberDraft;
+  onChange: (draft: NumberDraft) => void;
   ariaLabel: string;
-  unit?: '€' | '%';
+  /** Euro by default; the savings can be a percentage. */
+  rule?: NumberRule;
   placeholder?: string;
-  /** Beyond an unreadable text (a percentage above 100). */
-  invalid?: boolean;
+  /** Beyond a figure that cannot be read (a percentage above 100). */
+  error?: string;
   disabled?: boolean;
   /** A figure the window proposes, not one that was typed. */
   proposed?: boolean;
@@ -27,73 +27,45 @@ interface PlanAmountFieldProps {
   /** The × of a budget. */
   children?: ReactNode;
   inputRef?: Ref<HTMLInputElement>;
+  /** A column has no room under the field: the row prints the message. */
+  externalMessage?: NumberFieldProps['externalMessage'];
+  refused?: boolean;
 }
 
-/**
- * An amount of the «Piano dei budget» window: thousands grouped at rest (D-SM1), plain digits while it
- * is edited, so a digit typed at the end never lands inside a broken group. A text field, not
- * `type="number"`: the browser's number field cannot print «36.000».
- */
+/** An amount of the «Piano dei budget» window: the app's `NumberField` with its unit inside. */
 export function PlanAmountField({
-  id,
   value,
-  onChange,
-  ariaLabel,
-  unit = '€',
-  placeholder,
-  invalid,
-  disabled,
+  rule = EURO,
   proposed,
   column,
   bareWhenEmpty = column,
   className,
   inputClassName,
   children,
-  inputRef,
+  ...field
 }: PlanAmountFieldProps) {
-  const [editing, setEditing] = useState(false);
-  const focused = useRef<HTMLInputElement | null>(null);
-  // «1.500» becoming «1500» on focus drops the selection Tab had made, and typing would append to the old figure.
-  useLayoutEffect(() => {
-    if (editing) focused.current?.select();
-  }, [editing]);
-  const amount = parsePlanAmount(value);
-  const plain = editing && amount !== null && value.includes('.') ? plainAmountText(amount) : value;
-  const empty = value.trim() === '';
-
+  const bare = bareWhenEmpty && isEmptyDraft(value);
   return (
-    <span className={cn('relative block', className)}>
-      <Input
-        ref={inputRef}
-        id={id}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        value={editing ? plain : restingAmountText(value)}
-        onFocus={(event) => {
-          focused.current = event.currentTarget;
-          setEditing(true);
-        }}
-        onBlur={() => setEditing(false)}
-        onChange={(event) => onChange(event.target.value)}
-        aria-label={ariaLabel}
-        aria-invalid={invalid || isAmountInvalid(value) ? true : undefined}
-        placeholder={placeholder}
-        disabled={disabled}
-        className={cn(
-          'h-full bg-card font-mono tabular-nums placeholder:font-sans',
-          column && 'text-right',
-          bareWhenEmpty && empty ? 'pr-3' : 'pr-8',
-          proposed && 'border-dashed',
-          inputClassName,
-        )}
-      />
-      {!(bareWhenEmpty && empty) && (
+    <NumberField
+      {...field}
+      value={value}
+      rule={rule}
+      boxClassName={className}
+      className={cn(
+        'h-full bg-card font-mono tabular-nums placeholder:font-sans',
+        column && 'text-right',
+        bare ? 'pr-3' : 'pr-8',
+        proposed && 'border-dashed',
+        inputClassName,
+      )}
+      messageClassName="mt-1 w-full text-[12.5px]"
+    >
+      {!bare && (
         <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[12px] text-muted-foreground" aria-hidden="true">
-          {unit}
+          {unitOf(rule)}
         </span>
       )}
       {children}
-    </span>
+    </NumberField>
   );
 }

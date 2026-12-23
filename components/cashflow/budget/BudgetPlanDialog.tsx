@@ -43,12 +43,10 @@ import {
 import {
   draftsOf,
   findDraft,
-  isAmountInvalid,
   itemsOf,
-  parsePlanAmount,
-  plainAmountText,
   restartAmounts,
   sameBudgets,
+  savingsRule,
   writeAmount,
   writeAmounts,
   writePeriod,
@@ -75,6 +73,7 @@ import { describeModalStatus, describeWriteError, type ModalStatus } from '@/lib
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { planWindow } from '@/lib/utils/expenseWindows';
 import { cachedFormatCurrencyEUR, formatNumberIt } from '@/lib/utils/formatters';
+import { EURO, isEmptyDraft, isUnreadable, readableValue, rereadDraft, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
 import type { BudgetItem, BudgetYearPlan } from '@/types/budget';
 import type { ExpenseCategory } from '@/types/expenses';
 import { cn } from '@/lib/utils';
@@ -112,6 +111,7 @@ const whole = (value: number) => formatNumberIt(Math.abs(value), 0);
 const sameThresholds = (a: number[], b: number[]) => a.length === b.length && a.every((t, i) => t === b[i]);
 
 const TYPE_CHIP: Partial<Record<ExpenseCategory['type'], string>> = { fixed: 'fisso', variable: 'variabile', debt: 'debito' };
+const PLAN_BODY_ID = 'budget-plan-body';
 /** Layout follows the WINDOW's width (§ 6.2: 640 and 880px), read on its body, 48px narrower. */
 const TABLE_BODY_WIDTH = 880 - 48;
 const TABLET_BODY_WIDTH = 640 - 48;
@@ -128,7 +128,7 @@ const voiceKey = (voice: DraftVoice) => [voice.scope, voice.expenseType, voice.c
 interface IncomeDraft {
   source: BudgetYearPlan['incomeSource'];
   /** What is typed with «A mano». */
-  text: string;
+  field: NumberDraft;
   /** The figure saved from the history; null = today's proposal. */
   saved: { income: number; proposedAt: Date } | null;
 }
@@ -187,19 +187,19 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
 
   const savedPlan = saved.yearPlans?.[String(year)];
   const [drafts, setDrafts] = useState<BudgetDraft[]>(() => draftsOf(saved.items));
-  const [ceilingText, setCeilingText] = useState(saved.overallMonthlyAmount === undefined ? '' : plainAmountText(saved.overallMonthlyAmount));
+  const [ceilingField, setCeilingField] = useState(() => seedDraft(saved.overallMonthlyAmount, EURO));
   const [alertsEnabled, setAlertsEnabled] = useState(saved.alertsEnabled);
   const [thresholds, setThresholds] = useState<number[]>(saved.alertThresholds);
   const savedFromHistory =
     savedPlan?.incomeSource === 'history' ? { income: savedPlan.income, proposedAt: savedPlan.incomeProposedAt ?? savedPlan.savedAt } : null;
   const [incomeDraft, setIncomeDraft] = useState<IncomeDraft>(() => ({
     source: savedPlan?.incomeSource ?? 'history',
-    text: savedPlan?.incomeSource === 'manual' ? plainAmountText(savedPlan.income) : '',
+    field: seedDraft(savedPlan?.incomeSource === 'manual' ? savedPlan.income : null, EURO),
     saved: savedFromHistory,
   }));
   const [savingsMode, setSavingsMode] = useState<BudgetYearPlan['savingsMode']>(savedPlan?.savingsMode ?? 'amount');
-  const [savingsText, setSavingsText] = useState(savedPlan ? plainAmountText(savedPlan.savingsValue) : '');
-  const [savingsBefore, setSavingsBefore] = useState<{ mode: BudgetYearPlan['savingsMode']; text: string; converted: string } | null>(null);
+  const [savingsField, setSavingsField] = useState(() => seedDraft(savedPlan?.savingsValue, savingsRule(savedPlan?.savingsMode ?? 'amount')));
+  const [savingsBefore, setSavingsBefore] = useState<{ mode: BudgetYearPlan['savingsMode']; field: NumberDraft } | null>(null);
 
   const [rewrite, setRewrite] = useState<Rewrite | null>(null);
   const [shortfall, setShortfall] = useState<number | null>(null);
@@ -211,11 +211,14 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
   );
   const [announcement, setAnnouncement] = useState('');
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
+  /** «Salva» met a figure it cannot read: the fields say so until something is written. */
+  const [refused, setRefused] = useState(false);
 
   /** Anything written ends the undo of a rewrite, and an old refusal. */
   const touch = () => {
     setRewrite(null);
     setShortfall(null);
+    setRefused(false);
     if (status.phase === 'error') setStatus({ phase: 'idle' });
   };
   const editDrafts = (next: BudgetDraft[]) => {
@@ -224,15 +227,15 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
   };
 
   const items = useMemo(() => itemsOf(drafts), [drafts]);
-  const ceiling = parsePlanAmount(ceilingText) ?? undefined;
+  const ceiling = readableValue(ceilingField) ?? undefined;
 
   // The income: the saved figure, today's proposal in whole euros (as printed), or what is typed.
   const incomeSource = incomeDraft.source === 'history' && !incomeDraft.saved && !proposal ? 'manual' : incomeDraft.source;
-  const income = incomeSource === 'manual' ? parsePlanAmount(incomeDraft.text) : (incomeDraft.saved?.income ?? Math.round(proposal!.income));
-  const incomeInvalid = incomeSource === 'manual' && isAmountInvalid(incomeDraft.text);
+  const income = incomeSource === 'manual' ? readableValue(incomeDraft.field) : (incomeDraft.saved?.income ?? Math.round(proposal!.income));
+  const incomeInvalid = incomeSource === 'manual' && isUnreadable(incomeDraft.field);
 
-  const savingsValue = parsePlanAmount(savingsText);
-  const savingsEmpty = savingsText.trim() === '';
+  const savingsValue = readableValue(savingsField);
+  const savingsEmpty = isEmptyDraft(savingsField);
   const savingsInvalid = !savingsEmpty && (savingsValue === null || !isValidSavings(savingsMode, savingsValue));
   const savings =
     savingsEmpty || savingsInvalid || savingsValue === null || (savingsMode === 'percent' && income === null)
@@ -279,13 +282,27 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
     alertsEnabled === saved.alertsEnabled &&
     sameThresholds(thresholds, saved.alertThresholds) &&
     sameBudgets(items, saved.items);
-  const invalid = savingsInvalid || incomeInvalid || isAmountInvalid(ceilingText) || drafts.some((draft) => isAmountInvalid(draft.text));
+  const invalid = savingsInvalid || incomeInvalid || isUnreadable(ceilingField) || drafts.some((draft) => isUnreadable(draft.field));
   const ready = rows !== undefined;
   const saving = status.phase === 'submitting';
-  const canSave = ready && !isDemo && !invalid && !unchanged && !saving;
+  // With a figure it cannot read «Salva» stays on: pressed, it writes nothing and goes to that field.
+  const canSave = ready && !isDemo && (invalid || !unchanged) && !saving;
+
+  const unreadTarget = drafts.some((draft) => draft.item.kind === 'income' && isUnreadable(draft.field));
+  const revealUnread = () => {
+    setRefused(true);
+    // A subcategory in a closed row is not on screen: its category opens.
+    const hidden = drafts.flatMap(({ item, field }) => (item.scope === 'subcategory' && item.categoryId && isUnreadable(field) ? [item.categoryId] : []));
+    setExpanded((current) => new Set([...current, ...hidden]));
+    requestAnimationFrame(() => document.getElementById(PLAN_BODY_ID)?.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus());
+  };
 
   const handleSave = async () => {
     if (!canSave) return;
+    if (invalid) {
+      revealUnread();
+      return;
+    }
     setStatus({ phase: 'submitting' });
     const instant = new Date();
     try {
@@ -319,7 +336,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
     forecast: VoiceForecast,
   ): VoiceRow => {
     const draft = voice ? findDraft(drafts, voice) : null;
-    const budget = draft && draft.text.trim() !== '' ? draft.item : null;
+    const budget = draft && !isEmptyDraft(draft.field) ? draft.item : null;
     const proposed = proposePeriod(forecast);
     const period = draft?.item.period ?? proposed;
     return {
@@ -428,24 +445,27 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
 
   const changeIncomeSource = (source: BudgetYearPlan['incomeSource']) => {
     touch();
-    if (source === 'manual') setIncomeDraft((current) => ({ ...current, source, text: income === null ? '' : plainAmountText(income) }));
+    if (source === 'manual') setIncomeDraft((current) => ({ ...current, source, field: seedDraft(income, EURO) }));
     else setIncomeDraft((current) => ({ ...current, source, saved: savedFromHistory }));
   };
   // € ↔ %: the same savings in the other unit, and going back untouched restores what was written.
   const changeSavingsMode = (mode: BudgetYearPlan['savingsMode']) => {
     touch();
     setSavingsMode(mode);
-    if (savingsBefore && savingsBefore.mode === mode && savingsBefore.converted === savingsText) {
-      setSavingsText(savingsBefore.text);
+    if (savingsBefore && savingsBefore.mode === mode && !savingsField.edited) {
+      setSavingsField(savingsBefore.field);
       setSavingsBefore(null);
       return;
     }
-    if (savingsValue === null || !income) return;
-    const converted = plainAmountText(
-      mode === 'percent' ? Math.round((savingsValue / income) * 1000) / 10 : Math.round((income * savingsValue) / 100),
-    );
-    setSavingsBefore({ mode: savingsMode, text: savingsText, converted });
-    setSavingsText(converted);
+    // Nothing to convert: the text stays, and is read again as what the pill now says it is.
+    if (savingsValue === null || !income) {
+      setSavingsField(rereadDraft(savingsField, savingsRule(mode)));
+      return;
+    }
+    const converted =
+      mode === 'percent' ? Math.round((savingsValue / income) * 1000) / 10 : Math.round((income * savingsValue) / 100);
+    setSavingsBefore({ mode: savingsMode, field: savingsField });
+    setSavingsField(seedDraft(converted, savingsRule(mode)));
   };
 
   // ─── Render ─────────────────────────────────────────────────────────────────
@@ -463,11 +483,12 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
         id="overall-budget"
         className="h-11 w-[104px] pointer-fine:h-8 sm:w-[120px]"
         inputClassName="text-foreground"
-        value={ceilingText}
-        onChange={(text) => {
+        value={ceilingField}
+        onChange={(field) => {
           touch();
-          setCeilingText(text);
+          setCeilingField(field);
         }}
+        refused={refused}
         ariaLabel="Tetto del mese"
         placeholder="nessuno"
         bareWhenEmpty
@@ -486,7 +507,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
               disabled={isDemo}
               onClick={() => {
                 touch();
-                setCeilingText(String(plan.proposedCeiling));
+                setCeilingField(seedDraft(plan.proposedCeiling, EURO));
               }}
             >
               Usa
@@ -564,7 +585,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
         </>
       }
     >
-      <div ref={bodyRef} className={cn('flex flex-col', phone ? 'gap-4' : 'gap-6')}>
+      <div ref={bodyRef} id={PLAN_BODY_ID} className={cn('flex flex-col', phone ? 'gap-4' : 'gap-6')}>
         {!ready ? (
           history.isError ? (
             <div className="flex flex-col items-start gap-3 text-[13px]">
@@ -608,15 +629,16 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
                 lastYear={lastYearIncome === null ? null : { year: lastYearNumber, income: lastYearIncome }}
                 layout={layout}
                 disabled={isDemo}
+                refused={refused}
                 income={{
                   source: incomeSource,
-                  text: incomeSource === 'manual' ? incomeDraft.text : plainAmountText(income ?? 0),
+                  field: incomeSource === 'manual' ? incomeDraft.field : seedDraft(income ?? 0, EURO),
                   value: income,
                   proposedOn: incomeDraft.saved?.proposedAt ?? null,
                   onSource: changeIncomeSource,
-                  onText: (text) => {
+                  onField: (field) => {
                     touch();
-                    setIncomeDraft((current) => ({ ...current, source: 'manual', text }));
+                    setIncomeDraft((current) => ({ ...current, source: 'manual', field }));
                   },
                   onRecalculate: () => {
                     touch();
@@ -625,12 +647,12 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
                 }}
                 savings={{
                   mode: savingsMode,
-                  text: savingsText,
-                  invalid: savingsInvalid,
+                  field: savingsField,
+                  error: savingsInvalid && !isUnreadable(savingsField) ? 'Al massimo 100%' : undefined,
                   onMode: changeSavingsMode,
-                  onText: (text) => {
+                  onField: (field) => {
                     touch();
-                    setSavingsText(text);
+                    setSavingsField(field);
                   },
                   inputRef: savingsRef,
                 }}
@@ -683,7 +705,8 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
                 spentTitle={remaining < 12 ? `Speso nel ${year}` : months === 1 ? 'Ultimo mese' : `Ultimi ${months || 12} mesi`}
                 forecastTitle={`Previsione ${year}`}
                 disabled={isDemo}
-                onAmount={(row, text) => row.voice && editDrafts(writeAmount(drafts, row.voice, row.period, text, crypto.randomUUID()))}
+                refused={refused}
+                onAmount={(row, field) => row.voice && editDrafts(writeAmount(drafts, row.voice, row.period, field, crypto.randomUUID()))}
                 onPeriod={(row, period) => row.voice && editDrafts(writePeriod(drafts, row.voice, row.period, period, crypto.randomUUID()))}
                 onToggle={(row) =>
                   setExpanded((current) => {
@@ -734,12 +757,13 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
                 ))}
             </section>
 
-            <PlanDisclosure title="Obiettivi di entrata" answer={describeIncomeTargets(incomeTargets)}>
+            <PlanDisclosure title="Obiettivi di entrata" answer={describeIncomeTargets(incomeTargets)} forceOpen={refused && unreadTarget}>
               <IncomeTargets
                 drafts={drafts}
                 onChange={editDrafts}
                 categories={categories}
                 disabled={isDemo}
+                refused={refused}
                 announce={setAnnouncement}
               />
             </PlanDisclosure>

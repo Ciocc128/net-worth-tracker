@@ -15,7 +15,7 @@
  */
 
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from 'sonner';
@@ -28,18 +28,21 @@ import { valueEffectMonth } from '@/lib/utils/pensionReturn';
 import { isPensionValueStale, resolveLastFundUpdate } from '@/lib/utils/pensionSummary';
 import { getItalyMonth, getItalyYear } from '@/lib/utils/dateHelpers';
 import { describeModalStatus, describePensionValueCopy, describeWriteError, type ModalStatus } from '@/lib/utils/dialogNarrative';
+import { numberFieldSchema } from '@/lib/utils/numberFieldSchema';
+import { EMPTY_DRAFT, EURO, seedDraft } from '@/lib/utils/numberInput';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const valueSchema = z.object({
   assetId: z.string().min(1, 'Seleziona un fondo pensione'),
-  value: z.number({ error: 'Inserisci il valore dell’estratto conto' }).min(0, 'Il valore non può essere negativo'),
+  value: numberFieldSchema(EURO, { required: 'Inserisci il valore dell’estratto conto', nonnegative: 'Il valore non può essere negativo' }),
 });
 
-type ValueFormValues = z.infer<typeof valueSchema>;
+type ValueFormInput = z.input<typeof valueSchema>;
+type ValueFormValues = z.output<typeof valueSchema>;
 
 interface PensionValueDialogProps {
   open: boolean;
@@ -59,15 +62,14 @@ export function PensionValueDialog({ open, onClose, defaultAssetId }: PensionVal
   const funds = useMemo(() => assets.filter((asset) => asset.type === 'pensionFund'), [assets]);
 
   const {
-    register,
     handleSubmit,
     reset,
     setValue,
     control,
     formState: { errors, isSubmitting },
-  } = useForm<ValueFormValues>({
+  } = useForm<ValueFormInput, unknown, ValueFormValues>({
     resolver: zodResolver(valueSchema),
-    defaultValues: { assetId: '', value: undefined },
+    defaultValues: { assetId: '', value: EMPTY_DRAFT },
   });
 
   const watchAssetId = useWatch({ control, name: 'assetId' });
@@ -77,7 +79,7 @@ export function PensionValueDialog({ open, onClose, defaultAssetId }: PensionVal
   // The funds are read once per opening, never a trigger of their own.
   const resetForOpening = useEffectEvent((assetIdFromCaller: string | undefined) => {
     const initial = funds.find((candidate) => candidate.id === assetIdFromCaller) ?? funds[0];
-    reset({ assetId: initial?.id ?? '', value: initial ? Math.round(calculateAssetValue(initial) * 100) / 100 : undefined });
+    reset({ assetId: initial?.id ?? '', value: seedDraft(initial && calculateAssetValue(initial), EURO) });
   });
   useEffect(() => {
     if (!open) return;
@@ -149,7 +151,7 @@ export function PensionValueDialog({ open, onClose, defaultAssetId }: PensionVal
                 onValueChange={(value) => {
                   const next = funds.find((candidate) => candidate.id === value);
                   setValue('assetId', value);
-                  if (next) setValue('value', Math.round(calculateAssetValue(next) * 100) / 100);
+                  if (next) setValue('value', seedDraft(calculateAssetValue(next), EURO));
                 }}
               >
                 <SelectTrigger id="pv-fund" aria-label="Fondo pensione" disabled={isDemo} aria-invalid={!!errors.assetId} aria-describedby={errors.assetId ? 'pv-fund-error' : undefined}>
@@ -173,26 +175,27 @@ export function PensionValueDialog({ open, onClose, defaultAssetId }: PensionVal
 
           <div className="space-y-2">
             <Label htmlFor="pv-value">Valore dall’estratto conto (€)</Label>
-            <Input
-              id="pv-value"
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              disabled={isDemo}
-              aria-invalid={!!errors.value}
-              aria-describedby={errors.value ? 'pv-value-error' : 'pv-value-hint'}
-              {...register('value', { valueAsNumber: true })}
+            <Controller
+              control={control}
+              name="value"
+              render={({ field, fieldState }) => (
+                <NumberField
+                  id="pv-value"
+                  name={field.name}
+                  inputRef={field.ref}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  rule={EURO}
+                  disabled={isDemo}
+                  error={fieldState.error?.message}
+                  describedBy="pv-value-hint"
+                />
+              )}
             />
-            {errors.value ? (
-              <p id="pv-value-error" role="alert" className="text-sm text-destructive">
-                {errors.value.message}
-              </p>
-            ) : (
-              <p id="pv-value-hint" className="text-xs text-muted-foreground">
-                Versato più rendimento, come lo riporta il fondo. Sostituisce il valore attuale.
-              </p>
-            )}
+            <p id="pv-value-hint" className="text-xs text-muted-foreground">
+              Versato più rendimento, come lo riporta il fondo. Sostituisce il valore attuale.
+            </p>
           </div>
         </form>
       )}
