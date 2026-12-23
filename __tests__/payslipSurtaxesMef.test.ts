@@ -58,7 +58,9 @@ describe('the MEF list reader', () => {
 
 describe('the update proposal', () => {
   const d = SURTAX_DATASETS[2026];
-  const only = (...codes: string[]) => Object.fromEntries(codes.map((c) => [c, d.municipalities[c]]));
+  // Bari as the file had it before the MEF's confirmation of 2026 (2025 rates, presumed): the state the update starts from.
+  const bariBefore = { ...d.municipalities.A662, dataYear: 2025, status: 'presumed' as const, collectedOn: '2026-12-09' };
+  const only = (...codes: string[]) => Object.fromEntries(codes.map((c) => [c, c === 'A662' ? bariBefore : d.municipalities[c]]));
 
   it('proposes nothing when the lists say what the file says (Padova 2026 verified; Bari 2026 at 0* with 2025 rates, presumed)', () => {
     const plan = planMunicipalityUpdates(2026, only('G224', 'A662'), parse(PADOVA_26, BARI_26_EMPTY), parse(BARI_25), '2027-01-10');

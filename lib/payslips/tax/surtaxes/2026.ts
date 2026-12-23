@@ -125,7 +125,7 @@ export const SURTAXES_2026: SurtaxDataset = {
         { upTo: null, rate: 1.2 },
       ],
       exemptionThreshold: 11790,
-      act: 'Delibera n. 195 del 29/03/2022',
+      act: 'Delibera n. 195 del 29/03/2022, confermata',
       sources: [MEF('TO', 'L219')],
       collectedOn: '2026-12-22',
       status: 'verified',
