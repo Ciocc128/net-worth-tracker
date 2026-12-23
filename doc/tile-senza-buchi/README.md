@@ -103,7 +103,8 @@ grafico a 560 px, restano più di 24 px (8 per ciascuno dei tre spazi di Prima e
 prova succede da circa 6 righe di entrate. La scelta è per evento (D-TL13). Le righe dell'elenco si contano con quella
 della categoria; quelle visibili si decidono quando l'elenco si chiude, mai a una spunta. Due stati lasciano più bianco
 in Prima e dopo, con i bordi comunque allineati: l'elenco aperto con «Mostra tutte» (circa 390 px con 26 righe) e un
-elenco lungo senza nessuna voce scelta (circa 180 px), perché Delta si riduce a una frase.
+elenco lungo con un evento che non cambia niente (circa 200 px con 19 righe), perché Delta si riduce a una frase: nessuna
+voce scelta, oppure zero mesi o il campo dei mesi vuoto (D-TL15).
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
@@ -191,6 +192,7 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL12 | **Presa** (22/12, TB2) | La seconda disposizione di Accumulo scatta quando, con il grafico a 520 px, restano più di 48 px. | Un numero fisso di acquisti: l'altezza dipende anche da avvisi, vendite e larghezza. |
 | D-TL13 | **Presa** (23/12, TB3) | In FIRE › E se la disposizione si sceglie per evento: alla prima apertura di ognuno dei quattro, poi resta. Cambiare evento può spostare Delta; scrivere nel modulo no. | Una scelta sola all'apertura (D-TL3 alla lettera): passando da una perdita di lavoro con molte entrate a un acquisto resterebbero circa 250 px bianchi in Evento. |
 | D-TL14 | **Presa** (23/12, TB3) | Se le voci scelte da sole superano le 12 righe, l'elenco resta a 12 e dice quante sono fuori: «altre 14 voci, tutte scelte». | Mostrarle tutte (D-TL8 alla lettera): senza categorie di lavoro in Impostazioni la pagina le sceglie tutte, quindi l'elenco non si fermerebbe mai. |
+| D-TL15 | **Presa** (23/12, TB3) | In FIRE › E se, con un elenco lungo e una perdita di lavoro che non cambia niente (nessuna voce scelta, zero mesi o campo vuoto), il bianco in Prima e dopo può superare D-TL5: circa 200 px a 1440 e 1920, con i bordi allineati. | Grafico oltre 560 px: molto alto, con due linee sovrapposte. Riportare Delta a tutta larghezza: scrivere nel modulo sposterebbe un tile (D-TL13). |
 
 ## 9. Punti aperti
 
