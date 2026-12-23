@@ -102,6 +102,8 @@ test('Buste paga: il cedolino di dicembre a consuntivo', async ({ page, request 
   await expect(page.getByTestId('settlement-saldo')).toContainText(/−348,22\s?€/);
   await expect(page.getByTestId('settlement-gap')).toContainText('Saldo stimato a novembre');
   await expect(page.getByTestId('settlement-conguaglio-gap')).toContainText(/\+2\.?383,54/);
+  // The strip's «Scarto sulla stima» lands on the row that shows that gap, the conguaglio's.
+  await expect(page.getByTestId('settlement-conguaglio-gap')).toHaveAttribute('id', 'bustepaga-conguaglio-scarto');
   await expect(page.getByTestId('settlement-conguaglio')).toContainText(/\+430,00/);
   await expect(page.getByTestId('settlement-month')).toContainText(/−778,22/);
   const net = page.getByTestId('settlement-net');

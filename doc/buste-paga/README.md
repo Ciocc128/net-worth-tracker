@@ -2292,6 +2292,11 @@ trattenuto in più o in meno durante l'anno, distinto dalla trattenuta del mese.
 |---|---|---|---|
 | D-BP82 | **La stima separa il saldo in due.** IRPEF di dicembre = IRPEF lorda agli scaglioni mensili (un dodicesimo di quelli annui) su imponibile del mese ordinario + tredicesima al netto di INPS e cassa, meno le detrazioni di 31 giorni; **conguaglio = saldo − IRPEF di dicembre**. Il titolo, la striscia, la tabella («Piano», «Detrazioni», «Scaglioni sull'anno intero» → «Conguaglio», poi «IRPEF di dicembre e tredicesima» → «Saldo di dicembre»), l'Esploso e il confronto con novembre usano il conguaglio. Il saldo non cambia | Rinominare il titolo in «saldo di dicembre»; usare `pureSettlement` come conguaglio | Il cedolino di dicembre calcola la riga M sugli scaglioni mensili di stipendio e tredicesima insieme (al centesimo sui cedolini anonimizzati, un solo dicembre); `pureSettlement` contiene l'IRPEF della tredicesima e si scosta di centinaia di euro |
 
+**Due incertezze, accettate da Giorgio (23/12/2026, dopo la review).** La review legge nel DPR 600/1973 art. 23 c. 2 che le
+mensilità aggiuntive si tassano a parte, con scaglioni propri: la norma **non è stata riletta alla fonte** da chi ha scritto il
+codice, e il comportamento del cedolino è osservato su **un solo dicembre**. La stima imita il cedolino; il conguaglio annuale
+sistema comunque il totale. Da ricontrollare al prossimo dicembre reale.
+
 Chiude **PA7** (la tredicesima è tassata con gli scaglioni del mese insieme allo stipendio, su un dicembre osservato). Uno scatto
 chiuso prima di D-BP82 non ha `decemberTax` e mostra la vecchia riga unica. Un dicembre senza riga C non ha cause del conguaglio.
 

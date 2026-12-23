@@ -83,7 +83,8 @@ export function PayslipsCedolini() {
   const decemberView = useMemo(() => (december ? buildDecemberView(totals, december) : undefined), [december, totals]);
   const decemberSettlement = useMemo(() => {
     if (fiscal.status !== 'ok' || !fiscal.actual || year === undefined) return undefined;
-    return { period: `${year}-12`, ...describeDecemberSettlement(fiscal.actual, fiscal.comparison?.estimate ?? null, fiscal.estimate?.conguaglio) };
+    const row = describeDecemberSettlement(fiscal.actual, fiscal.comparison?.estimate ?? null, fiscal.estimate?.conguaglio);
+    return row ? { period: `${year}-12`, ...row } : undefined;
   }, [fiscal, year]);
   const flow = useMemo(() => (year === undefined ? null : buildGrossFlow(payslips, year, flowMode === 'withDecember' ? december : undefined)), [payslips, year, flowMode, december]);
   const periods = useMemo(() => rows.map((r) => r.period), [rows]);

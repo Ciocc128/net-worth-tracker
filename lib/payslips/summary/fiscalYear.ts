@@ -373,7 +373,7 @@ export function describeActualYear(actual: ActualYear, comparison: DecemberCompa
       : `${where} il conguaglio ti ha ${conguaglio < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(conguaglio))}.`;
   const saldoText = actual.hasConguaglio ? describeSaldo(saldo, conguaglio) : '';
   const source = actual.laterPeriods.length > 0 ? `Consuntivo dai cedolini di dicembre ${year} e ${describeLaterPeriods(actual.laterPeriods)}.` : `Consuntivo dal cedolino di dicembre ${year}.`;
-  const sideOf = (n: number) => `${eur(Math.abs(n))} ${n <= 0 ? 'a tuo favore' : 'da pagare'}`;
+  const sideOf = (n: number) => (toCents(n) === 0 ? eur(0) : `${eur(Math.abs(n))} ${n < 0 ? 'a tuo favore' : 'da pagare'}`);
   const estimateText = !comparison
     ? ''
     : estimatedConguaglio === undefined
@@ -476,6 +476,20 @@ export const FISCAL_STRIP_SECTIONS = {
 /** The strip ids that land on THE tile (the Conguaglio): the page scrolls to them, they never open a closed row. */
 export const FISCAL_TILE_TARGETS: readonly string[] = [FISCAL_STRIP_SECTIONS.settlement, FISCAL_STRIP_SECTIONS.decemberNet, FISCAL_STRIP_SECTIONS.gap];
 
+/**
+ * D-BP82: what «Stima», «Reale» and «Scarto» compare, on every surface (strip, open and closed year), from the person's side: the
+ * conguaglio when December printed one and the November estimate kept it apart, else December's saldo (a year closed before).
+ */
+export function comparedFigures(model: Extract<FiscalYearModel, { status: 'ok' }>): { basis: 'conguaglio' | 'saldo'; estimate: number; real: number; gap: number } | null {
+  const { actual, comparison, estimate } = model;
+  if (!comparison) return null;
+  if (actual?.hasConguaglio && estimate?.conguaglio !== undefined) {
+    const gap = (toCents(estimate.conguaglio) - toCents(actual.settlement)) / 100;
+    return { basis: 'conguaglio', estimate: -estimate.conguaglio, real: -actual.settlement, gap };
+  }
+  return { basis: 'saldo', estimate: -comparison.estimate, real: -comparison.actual, gap: -comparison.difference };
+}
+
 export function selectFiscalStrip(model: FiscalYearModel): StripFigure[] {
   if (model.status !== 'ok') return [];
   const { estimate, projection, kept, comparison } = model;
@@ -486,10 +500,8 @@ export function selectFiscalStrip(model: FiscalYearModel): StripFigure[] {
     const conguaglio = model.actual?.hasConguaglio && estimate?.conguaglio !== undefined ? { real: model.actual.settlement, estimated: estimate.conguaglio } : null;
     const real = conguaglio?.real ?? (model.actual ? model.actual.december : comparison!.actual);
     cells.push({ label: conguaglio ? 'Conguaglio · reale' : 'Saldo di dicembre · reale', value: -real, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
-    if (comparison) {
-      const difference = conguaglio ? (toCents(conguaglio.real) - toCents(conguaglio.estimated)) / 100 : comparison.difference;
-      cells.push({ label: 'Scarto sulla stima', value: -difference, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.gap });
-    }
+    const compared = comparedFigures(model);
+    if (compared) cells.push({ label: 'Scarto sulla stima', value: compared.gap, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.gap });
   } else if (estimate) {
     const favour = -(estimate.conguaglio ?? estimate.december);
     cells.push({ label: estimate.conguaglio === undefined ? 'Saldo di dicembre · stima' : 'Conguaglio · stima', value: favour, format: 'signed-currency', decimals: 2, opens: FISCAL_STRIP_SECTIONS.settlement });
@@ -511,8 +523,17 @@ export function describeSettlementAccount(model: Extract<FiscalYearModel, { stat
   if (!estimate) return null;
   const favour = (toCents(estimate.borne) - toCents(estimate.due.net)) / 100;
   const side = toCents(favour) >= 0 ? 'a tuo favore' : 'da pagare';
-  const parts = splitSaldo(-favour, estimate.decemberTax);
-  const apart = parts ? ` Di questi, l’IRPEF del mese è ${formatFavour(-parts.decemberTax)} e il conguaglio ${formatFavour(-parts.conguaglio)}.` : '';
+  // D-BP82: the two parts are the engine's. `due − borne` is the year's account, which before November also holds what the
+  // employer still withholds between the last payslip and December: it is named, or the parts would not be the headline's.
+  let apart = '';
+  if (estimate.decemberTax !== undefined && estimate.conguaglio !== undefined) {
+    const parts = `l’IRPEF del mese è ${formatFavour(-estimate.decemberTax)} e il conguaglio ${formatFavour(-estimate.conguaglio)}`;
+    const between = (toCents(-favour) - toCents(estimate.december)) / 100;
+    apart =
+      toCents(between) === 0
+        ? ` Di questi, ${parts}.`
+        : ` Fra l’ultimo cedolino e dicembre l’azienda ${between > 0 ? 'tratterrà' : 'restituirà'} ancora ${eur(Math.abs(between))}, così il saldo di dicembre è ${formatFavour(-estimate.december)}: ${parts}.`;
+  }
   return {
     account: `Il conto: IRPEF dovuta sull’anno ${eur(estimate.due.net)} − già trattenuta ${eur(estimate.borne)} = ${formatFavour(favour)} ${side}.${apart}`,
     december: `A dicembre ti arriveranno circa ${eur(estimate.decemberNet)}: stipendio e tredicesima, meno le trattenute, ${estimate.december <= 0 ? 'più' : 'meno'} il saldo${estimate.planRecalc === 'notEstimated' ? '; il ricalcolo del piano non è stimato e può spostare la cifra' : ''}.`,

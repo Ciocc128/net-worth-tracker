@@ -6,4 +6,4 @@
  * the builders in `lib/payslips/summary/fiscalYear.ts`, the parameter files, the surtax datasets' formulas). A change that moves
  * no figure (words, layout) leaves it as it is. Shape: `'YYYY.MM-n'`.
  */
-export const PAYSLIP_ENGINE_VERSION = '2026.12-2';
+export const PAYSLIP_ENGINE_VERSION = '2026.12-3';

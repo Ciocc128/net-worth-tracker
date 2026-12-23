@@ -46,6 +46,7 @@ import {
   describeIncomeScarto,
   shownIncome,
   splitSaldo,
+  comparedFigures,
   describeJump,
   describeLaterPeriods,
   FISCAL_TILE_TARGETS,
@@ -457,7 +458,7 @@ function ActualSettlementTile({ model, actual }: { model: Extract<FiscalYearMode
       </p>
       <ul className="m-0 mt-2 list-none p-0 text-[13.5px]">
         {comparison && estimatedConguaglio !== undefined && (
-          <li className="flex min-h-[44px] flex-wrap items-center justify-between gap-x-3 border-t border-border py-2" data-testid="settlement-conguaglio-gap">
+          <li id={FISCAL_STRIP_SECTIONS.gap} className="flex min-h-[44px] scroll-mt-24 flex-wrap items-center justify-between gap-x-3 border-t border-border py-2" data-testid="settlement-conguaglio-gap">
             <span>Conguaglio stimato a novembre</span>
             <span className="tabular-nums">
               {formatFavour(-estimatedConguaglio)} · scarto{' '}
@@ -466,7 +467,7 @@ function ActualSettlementTile({ model, actual }: { model: Extract<FiscalYearMode
           </li>
         )}
         {comparison && (
-          <li id={FISCAL_STRIP_SECTIONS.gap} className="flex min-h-[44px] scroll-mt-24 flex-wrap items-center justify-between gap-x-3 border-t border-border py-2" data-testid="settlement-gap">
+          <li id={estimatedConguaglio === undefined ? FISCAL_STRIP_SECTIONS.gap : undefined} className="flex min-h-[44px] scroll-mt-24 flex-wrap items-center justify-between gap-x-3 border-t border-border py-2" data-testid="settlement-gap">
             <span>{estimatedConguaglio === undefined ? 'Stimato a novembre' : 'Saldo stimato a novembre'}</span>
             <span className="tabular-nums">
               {formatFavour(-comparison.estimate)} · scarto <span className={cn(toCentsSafe(-comparison.difference) > 0 && 'text-positive')}>{formatFavour(-comparison.difference)}</span>
@@ -1108,14 +1109,13 @@ function ClosedSettlementBody({ model, fixedOn }: { model: OkFiscalYear; fixedOn
   const causes = model.actual?.causes ?? model.causes;
   // D-BP82: a snapshot that kept December's IRPEF apart shows the two parts under the causes.
   const parts = model.actual ? splitSaldo(model.actual.december, model.actual.breakdown.decemberTax) : splitSaldo(model.estimate?.december ?? 0, model.breakdown?.decemberTax);
-  if (!comparison) return <p className="m-0 text-[13.5px] text-muted-foreground">Senza i cedolini fino a novembre non c’era una stima da confrontare.</p>;
-  const estimate = -comparison.estimate;
-  const real = -comparison.actual;
-  const gap = -comparison.difference;
+  const compared = comparedFigures(model);
+  if (!comparison || !compared) return <p className="m-0 text-[13.5px] text-muted-foreground">Senza i cedolini fino a novembre non c’era una stima da confrontare.</p>;
+  const { estimate, real, gap } = compared;
   return (
     <div className="text-[13.5px]" data-testid="closed-settlement">
       <ul className="m-0 list-none p-0">
-        <SettlementLine label="Stima" hint="sui cedolini fino a novembre" value={estimate} testId="closed-settlement-estimate" />
+        <SettlementLine label="Stima" hint={compared.basis === 'conguaglio' ? 'il conguaglio, sui cedolini fino a novembre' : 'sui cedolini fino a novembre'} value={estimate} testId="closed-settlement-estimate" />
         <SettlementLine
           label="Reale"
           hint={comparison.laterPeriods.length > 0 ? `dicembre e ${describeLaterPeriods(comparison.laterPeriods)}` : 'dal cedolino di dicembre'}
@@ -1183,7 +1183,7 @@ function ClosedFiscalYear({ model, closed, view, year, payslips, uid, isDemo }: 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   };
-  const gap = model.comparison ? -model.comparison.difference : null;
+  const gap = comparedFigures(model)?.gap ?? null;
 
   return (
     <div className="space-y-4" data-testid="closed-year">
