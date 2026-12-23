@@ -12,7 +12,8 @@
  *
  * At `desktop:` the tile ends on Questo mese's line (TB2, doc/tile-senza-buchi/README.md § 5): the chart takes the room,
  * up to `CHART_MAX_HEIGHT`, then the class rows breathe. What it cannot take is told to the tab (`onUnfilled`), which
- * moves Piani conclusi under it or, with none to move, hands it the coming installments (`upcoming`).
+ * moves Piani conclusi under it when there is one; in both arrangements the coming installments (`upcoming`) take the
+ * room the chart at its ceiling leaves.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { AccumulationPlan } from '@/types/accumulationPlan';

@@ -16,9 +16,9 @@ export const COAST_TAB_SKELETON_CELLS: TileSkeletonCell[] = [
 ];
 
 export const WHAT_IF_TAB_SKELETON_CELLS: TileSkeletonCell[] = [
-  { span: 4, lines: 10 },
-  { span: 5, lines: 12 },
-  { span: 3, lines: 9 },
+  { span: 5, rows: 2, lines: 16 },
+  { span: 7, lines: 10 },
+  { span: 7, lines: 6 },
 ];
 
 export const MONTE_CARLO_TAB_SKELETON_CELLS: TileSkeletonCell[] = [
