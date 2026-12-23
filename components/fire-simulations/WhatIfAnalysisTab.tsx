@@ -9,7 +9,8 @@
  * to the capital, the FIRE number, the year, the passive income and the Coast plan, over a
  * 12-column grid of tiles that each answer one question with a reading line above their figures.
  *
- *   Desktop (12 col): Evento(4) | Prima e dopo(5) | Delta(3)  (under the verdict, full width)
+ *   Desktop (12 col): Evento(5) | Prima e dopo(7), Delta(12) under them; with an Evento taller than the chart can
+ *                     follow, Delta(7) climbs under Prima e dopo: the second arrangement (TB3, D-TL3)
  *   Below desktop:    ONE sequence, the DOM above (The First-Screen Rule, The Input Tile Rule,
  *                     since 2026-10-15): the verdict's title → the first sentence (the event
  *                     and its clauses) → the strip of two figures (the hit today, the hit at the
@@ -40,7 +41,7 @@
  * persisted settings.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useFirePlan } from '@/lib/hooks/useFirePlan';
 import { MAX_DATED_FLOWS } from '@/lib/utils/datedFlowValidation';
@@ -88,6 +89,7 @@ import {
 } from '@/lib/utils/whatIfNarrative';
 import type { WhatIfEventType, WhatIfScenario } from '@/types/whatIf';
 import { WHAT_IF_TAB_SKELETON_CELLS } from './tabSkeletons';
+import { chooseArrangement, type Arrangement } from '@/lib/utils/tileFill';
 import { cn } from '@/lib/utils';
 import { PageVerdict } from '@/components/ui/page-verdict';
 import { FireVerdictScope } from '@/components/fire-simulations/FireAssumptionsRow';
@@ -98,9 +100,9 @@ import { RowAnswers } from '@/components/ui/row-answers';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
-import { categoryLeafKeys, collectLeafKeys, sumSelectedIncome } from '@/components/fire-simulations/whatif/incomeSelection';
+import { categoryLeafKeys, collectLeafKeys, countIncomeLines, MAX_INCOME_LINES, sumSelectedIncome } from '@/components/fire-simulations/whatif/incomeSelection';
 import { WhatIfProjectionChart } from '@/components/fire-simulations/whatif/WhatIfProjectionChart';
-import { PrimaDopoTile } from '@/components/fire-simulations/whatif/tiles/PrimaDopoTile';
+import { PRIMA_DOPO_MAX_AIR, PrimaDopoTile } from '@/components/fire-simulations/whatif/tiles/PrimaDopoTile';
 import { DeltaTile } from '@/components/fire-simulations/whatif/tiles/DeltaTile';
 import { EventoTile, type WhatIfEventForm } from '@/components/fire-simulations/whatif/tiles/EventoTile';
 import { JobLossEffect } from '@/components/fire-simulations/whatif/JobLossEffect';
@@ -157,9 +159,9 @@ export function WhatIfAnalysisTab() {
   const [eventType, setEventType] = useState<WhatIfEventType>('jobLoss');
   const [form, setForm] = useState<WhatIfEventForm>(EMPTY_FORM);
   const onFormChange = useCallback((patch: Partial<WhatIfEventForm>) => setForm((prev) => ({ ...prev, ...patch })), []);
-  // Selected income-source leaves (`categoryId::subCategoryId`) that disappear on job loss.
-  const [selectedIncomeLeaves, setSelectedIncomeLeaves] = useState<Set<string>>(new Set());
-  const didInitIncomeSelection = useRef(false);
+  // The income-source leaves (`categoryId::subCategoryId`) that disappear on job loss, once the reader has touched them;
+  // null = the default below.
+  const [pickedIncomeLeaves, setPickedIncomeLeaves] = useState<Set<string> | null>(null);
 
   // ─── Income sources for the job-loss picker (UI-only) ────────────────────────
   const incomeSources = useMemo(() => cashflowData?.incomeSources ?? [], [cashflowData]);
@@ -174,39 +176,31 @@ export function WhatIfAnalysisTab() {
     return new Set(laborLeaves.length > 0 ? laborLeaves : collectLeafKeys(incomeSources));
   }, [incomeSources, laborIncomeCategoryIds]);
 
-  // Seed the selection once, after the data has loaded, without clobbering later user edits.
-  // Deferred so the effect body itself sets no state (react-hooks/set-state-in-effect).
-  useEffect(() => {
-    if (didInitIncomeSelection.current || isLoadingSettings || isLoadingCashflow) return;
-    const timer = setTimeout(() => {
-      didInitIncomeSelection.current = true;
-      setSelectedIncomeLeaves(defaultIncomeLeaves);
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [isLoadingSettings, isLoadingCashflow, defaultIncomeLeaves]);
+  // Read, not seeded by an effect: the first frame already has the selection the page is laid out for.
+  const selectedIncomeLeaves = pickedIncomeLeaves ?? defaultIncomeLeaves;
 
   const selectedAnnualIncome = useMemo(() => sumSelectedIncome(incomeSources, selectedIncomeLeaves), [incomeSources, selectedIncomeLeaves]);
 
   const toggleIncomeLeaf = useCallback((key: string) => {
-    setSelectedIncomeLeaves((prev) => {
-      const next = new Set(prev);
+    setPickedIncomeLeaves((prev) => {
+      const next = new Set(prev ?? defaultIncomeLeaves);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
-  }, []);
+  }, [defaultIncomeLeaves]);
   const toggleIncomeCategory = useCallback((category: IncomeSourceCategory) => {
     const keys = categoryLeafKeys(category);
-    setSelectedIncomeLeaves((prev) => {
-      const next = new Set(prev);
+    setPickedIncomeLeaves((prev) => {
+      const next = new Set(prev ?? defaultIncomeLeaves);
       const allSelected = keys.every((key) => next.has(key));
       // All selected → clear the category; otherwise select it fully.
       keys.forEach((key) => (allSelected ? next.delete(key) : next.add(key)));
       return next;
     });
-  }, []);
-  const selectAllIncome = useCallback(() => setSelectedIncomeLeaves(new Set(collectLeafKeys(incomeSources))), [incomeSources]);
-  const selectNoIncome = useCallback(() => setSelectedIncomeLeaves(new Set()), []);
+  }, [defaultIncomeLeaves]);
+  const selectAllIncome = useCallback(() => setPickedIncomeLeaves(new Set(collectLeafKeys(incomeSources))), [incomeSources]);
+  const selectNoIncome = useCallback(() => setPickedIncomeLeaves(new Set()), []);
 
   const whenYear = parseWhenYear(form.whenYear, currentYear) ?? undefined;
 
@@ -286,6 +280,19 @@ export function WhatIfAnalysisTab() {
   const strip = event && summary ? selectWhatIfStrip({ event, summary, divergence }) : [];
   const lockScope = sections.compact && summary?.isBridge ? describeFireLockScope(lock) : null;
 
+  // ─── The arrangement at `desktop:` (D-TL3, doc/tile-senza-buchi/README.md § 5) ──
+  // Chosen once per event, on its first measure and before it is painted, then kept: the form's height is the event's
+  // (a job loss lists the income sources, a windfall has one field), nothing typed in it moves a tile. The length of that
+  // list is in the key: a page opened on the persisted cache chooses again if the ledger it then reads is another. The Prima e dopo
+  // has three gaps to spread air over and no rows, so the Delta climbs before D-TL5's 48px.
+  const [arranged, setArranged] = useState<Record<string, Arrangement>>({});
+  const layoutKey = eventType === 'jobLoss' ? `${eventType}:${Math.min(countIncomeLines(incomeSources), MAX_INCOME_LINES)}` : eventType;
+  const handleUnfilled = useCallback(
+    (left: number) => setArranged((current) => (current[layoutKey] ? current : { ...current, [layoutKey]: chooseArrangement(left, true, PRIMA_DOPO_MAX_AIR) })),
+    [layoutKey],
+  );
+  const deltaUnderChart = arranged[layoutKey] === 'second';
+
   // ─── Loading ─────────────────────────────────────────────────────────────────
   // A failed read comes BEFORE the wait: these queries default to undefined, and a plan built
   // on a base that was never read is a number with nothing behind it.
@@ -342,8 +349,8 @@ export function WhatIfAnalysisTab() {
           Tablet: Evento on two columns, the closed rows two by two at 768, an open row on the whole
           grid row; in landscape the rows in the index beside the verdict and Evento. */}
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
-      <div className={COMPACT_GRID_CLASS}>
-        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-4')}>
+      <div data-testid="whatif-grid" className={cn(COMPACT_GRID_CLASS, deltaUnderChart && 'desktop:grid-rows-[1fr_auto]')}>
+        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5', deltaUnderChart && 'desktop:row-span-2')}>
           <EventoTile
             reading={describeEvent(event)}
             event={event}
@@ -376,8 +383,10 @@ export function WhatIfAnalysisTab() {
         <div className={INDEX_CLASS}>
         <PageRest sections={sections} className={REST_CELL_CLASS} />
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(WHAT_IF_SECTION_IDS.primaDopo), 'desktop:col-span-5')}>
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(WHAT_IF_SECTION_IDS.primaDopo), 'desktop:col-span-7')}>
           <PrimaDopoTile
+            layoutKey={layoutKey}
+            onUnfilled={handleUnfilled}
             collapse={sections.collapse(WHAT_IF_SECTION_IDS.primaDopo)}
             asideWhenClosed={WHAT_IF_CLOSED_ASIDES[WHAT_IF_SECTION_IDS.primaDopo]}
             reading={describeBeforeAfter(summary, divergence)}
@@ -397,7 +406,7 @@ export function WhatIfAnalysisTab() {
           />
         </div>
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(WHAT_IF_SECTION_IDS.delta), 'desktop:col-span-3')}>
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(WHAT_IF_SECTION_IDS.delta), deltaUnderChart ? 'desktop:col-span-7' : 'desktop:col-span-12')}>
           <DeltaTile
             collapse={sections.collapse(WHAT_IF_SECTION_IDS.delta)}
             asideWhenClosed={WHAT_IF_CLOSED_ASIDES[WHAT_IF_SECTION_IDS.delta]}

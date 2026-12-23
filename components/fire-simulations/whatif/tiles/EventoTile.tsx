@@ -16,20 +16,22 @@
  * (`incomeSelection.ts`), never the categories.
  */
 
-import type { ElementType } from 'react';
+import { useState, type ElementType } from 'react';
 import { ArrowDownUp, Briefcase, Gift, ShoppingBag } from 'lucide-react';
 import type { IncomeSourceCategory } from '@/lib/services/fireService';
 import type { Narrative } from '@/lib/utils/narrative';
 import type { WhatIfEvent } from '@/lib/utils/whatIfSummary';
 import type { WhatIfEventType } from '@/types/whatIf';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
-import { categoryLeafKeys, NO_SUBCATEGORY_ID } from '@/components/fire-simulations/whatif/incomeSelection';
+import { Tile, TILE_FILL_LIST_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
+import { categoryLeafKeys, closeIncomeList, isSingleLeafCategory } from '@/components/fire-simulations/whatif/incomeSelection';
 
 const CONTROL_CLASS =
   'mt-1 h-9 font-mono tabular-nums transition-[border-color,background-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-primary/25 motion-reduce:transition-none';
@@ -87,11 +89,34 @@ interface EventoTileProps {
   className?: string;
 }
 
+/** A name is cut on a phone, where the row is one line; at `desktop:` it wraps, so it is always read whole. */
+const NAME_CLASS = 'truncate desktop:overflow-visible desktop:whitespace-normal';
+
+/** «altre 9 voci», and how many of them count in the event though they are not on screen. */
+function describeHiddenIncome(hidden: number, ticked: number): string {
+  const rest = hidden === 1 ? "un'altra voce" : `altre ${hidden} voci`;
+  if (ticked === 0) return rest;
+  return `${rest}, ${ticked === hidden ? (hidden === 1 ? 'scelta' : 'tutte scelte') : ticked === 1 ? '1 scelta' : `${ticked} scelte`}`;
+}
+
 // Category → subcategory checkbox tree. A category with a single (unnamed) subcategory collapses
 // to one row, so users with simple income tagging don't see a redundant «Generale» sub-line.
+// At `desktop:` a long list stops at `MAX_INCOME_LINES` with «Mostra tutte» (D-TL8). Which lines stay is decided on what
+// is ticked when the list closes («Mostra meno», or a narrow page made wide), never at a tick: a row must not leave from
+// under the pointer.
 function IncomeSourcePicker({ sources, selected, onToggleLeaf, onToggleCategory, onSelectAll, onSelectNone }: IncomeSelectionProps) {
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const [expanded, setExpanded] = useState(false);
+  const [pinned, setPinned] = useState(selected);
+  // While the whole list is drawn the pins follow the ticks, so whatever closes it finds the current ones.
+  if ((!isDesktop || expanded) && pinned !== selected) setPinned(selected);
+  const closed = isDesktop ? closeIncomeList(sources, pinned) : null;
+  const hasMore = closed !== null && closed.hiddenKeys.length > 0;
+  const shown = hasMore && !expanded ? closed.sources : sources;
+  const shownSubs = new Map(shown.map((category) => [category.categoryId, category.subCategories]));
+  const hiddenTicked = hasMore ? closed.hiddenKeys.filter((key) => selected.has(key)).length : 0;
   return (
-    <div className="mt-4">
+    <div style={isDesktop ? { flexGrow: shown.length } : undefined} className="mt-4 flex flex-col">
       <div className="flex items-baseline justify-between gap-3">
         <p className={TILE_SUB_EYEBROW_CLASS}>Entrate che vengono a mancare</p>
         <span className="flex items-center gap-2 text-[11px]">
@@ -106,30 +131,30 @@ function IncomeSourcePicker({ sources, selected, onToggleLeaf, onToggleCategory,
           </button>
         </span>
       </div>
-      <ul className="mt-1 flex flex-col divide-y divide-border" aria-label="Fonti di reddito">
-        {sources.map((category) => {
+      <ul id="whatif-income-sources" className={cn(TILE_FILL_LIST_CLASS, 'mt-1 divide-y divide-border')} aria-label="Fonti di reddito">
+        {sources.filter((category) => shownSubs.has(category.categoryId)).map((category) => {
           const leafKeys = categoryLeafKeys(category);
           const selectedCount = leafKeys.filter((key) => selected.has(key)).length;
           const categoryState = selectedCount === 0 ? false : selectedCount === leafKeys.length ? true : 'indeterminate';
-          const isSingleLeaf = category.subCategories.length === 1 && category.subCategories[0].subCategoryId === NO_SUBCATEGORY_ID;
+          const isSingleLeaf = isSingleLeafCategory(category);
           return (
             <li key={category.categoryId} className="py-2">
               <label className="flex min-h-[30px] cursor-pointer items-center justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Checkbox checked={categoryState} onCheckedChange={() => onToggleCategory(category)} />
-                  <span className={cn('truncate text-[13px]', categoryState ? 'text-foreground' : 'text-muted-foreground')}>{category.categoryName}</span>
+                  <span className={cn(NAME_CLASS, 'text-[13px]', categoryState ? 'text-foreground' : 'text-muted-foreground')}>{category.categoryName}</span>
                 </span>
                 <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted-foreground">{compact(category.annualAmount)}/anno</span>
               </label>
               {!isSingleLeaf && (
                 <div className="mt-1.5 flex flex-col gap-1.5 pl-7">
-                  {category.subCategories.map((sub) => {
+                  {(shownSubs.get(category.categoryId) ?? []).map((sub) => {
                     const key = `${category.categoryId}::${sub.subCategoryId}`;
                     return (
                       <label key={key} className="flex min-h-[28px] cursor-pointer items-center justify-between gap-3">
                         <span className="flex min-w-0 items-center gap-2.5">
                           <Checkbox checked={selected.has(key)} onCheckedChange={() => onToggleLeaf(key)} />
-                          <span className="truncate text-[13px] text-muted-foreground">{sub.subCategoryName}</span>
+                          <span className={cn(NAME_CLASS, 'text-[13px] text-muted-foreground')}>{sub.subCategoryName}</span>
                         </span>
                         <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted-foreground/70">{compact(sub.annualAmount)}/anno</span>
                       </label>
@@ -141,6 +166,14 @@ function IncomeSourcePicker({ sources, selected, onToggleLeaf, onToggleCategory,
           );
         })}
       </ul>
+      {hasMore && (
+        <p className="border-t border-border pt-3 text-[11px] text-muted-foreground">
+          <button type="button" className={cn(TILE_FOOTER_ACTION_CLASS, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')} aria-expanded={expanded} aria-controls="whatif-income-sources" onClick={() => setExpanded(!expanded)}>
+            {expanded ? 'Mostra meno' : 'Mostra tutte'}
+          </button>
+          {!expanded && ` · ${describeHiddenIncome(closed.hiddenKeys.length, hiddenTicked)}`}
+        </p>
+      )}
     </div>
   );
 }
@@ -193,7 +226,8 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
         })}
       </div>
 
-      <div className="mt-4 max-w-[160px]">
+      {/* At `desktop:` a tile beside a taller column spreads the difference over its fields and its rows, one share each (D-TL5). */}
+      <div className="mt-4 max-w-[160px] desktop:grow">
         <Label htmlFor="whatIfWhenYear" className="text-[13px]">
           Quando (anno)
         </Label>
@@ -214,7 +248,7 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
 
       {eventType === 'jobLoss' && (
         <>
-          <div className="mt-4 max-w-[160px]">
+          <div className="mt-4 max-w-[160px] desktop:grow">
             <Label htmlFor="whatIfMonthsWithoutIncome" className="text-[13px]">
               Mesi senza reddito
             </Label>
@@ -288,7 +322,7 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
       )}
 
       {addToPlan && (
-        <div className="mt-4">
+        <div className="mt-4 desktop:grow">
           <Button type="button" variant="outline" size="sm" onClick={addToPlan.onAdd} disabled={event.isEmpty || addToPlan.disabledReason !== null} aria-describedby="whatif-add-to-plan-hint">
             Aggiungi al piano
           </Button>
@@ -297,7 +331,9 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
           </p>
         </div>
       )}
-      <p className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground">{footer.map((segment) => segment.text).join('')}</p>
+      <div className="mt-auto desktop:pt-3.5">
+        <p className="border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground">{footer.map((segment) => segment.text).join('')}</p>
+      </div>
     </Tile>
   );
 }

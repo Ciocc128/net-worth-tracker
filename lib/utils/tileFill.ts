@@ -53,8 +53,9 @@ export type Arrangement = 'first' | 'second';
 
 /**
  * The page's arrangement (D-TL3), from what the shorter column's chart could not fill at its ceiling in the first
- * one: the second only when it is more than the air a tile may hold and the page has the tile that moves.
+ * one: the second only when it is more than the air that tile may hold (`maxAir`: less where it has few rows to spread
+ * it over) and the page has the tile that moves.
  */
-export function chooseArrangement(left: number, hasMovingTile: boolean): Arrangement {
-  return hasMovingTile && left > MAX_TILE_AIR ? 'second' : 'first';
+export function chooseArrangement(left: number, hasMovingTile: boolean, maxAir: number = MAX_TILE_AIR): Arrangement {
+  return hasMovingTile && left > maxAir ? 'second' : 'first';
 }

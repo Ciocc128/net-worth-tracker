@@ -14,12 +14,28 @@
  *
  * The legend is HTML above the plot: the chart carries `role="img"`, which hides a Recharts
  * legend from assistive technology, so the colour→name mapping lives in the `aria-label` and here.
+ *
+ * At `desktop:` the tile ends on the Evento's line (TB3, doc/tile-senza-buchi/README.md § 5): the chart takes the room,
+ * from `CHART_OWN_HEIGHT` to `CHART_MAX_HEIGHT`. What it cannot take is told to the tab (`onUnfilled`), which moves the
+ * Delta under it.
  */
 
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
+import { useFillRows } from '@/lib/hooks/useFillRows';
+import { GROW_STEP, growSteps } from '@/lib/utils/tileFill';
+import { cn } from '@/lib/utils';
 import type { Narrative } from '@/lib/utils/narrative';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
+
+/** The chart's px at `desktop:`, on its own and with all the room it is given. */
+const CHART_OWN_HEIGHT = 180;
+const CHART_MAX_HEIGHT = 560;
+/** What the tile spreads over its three gaps (legend, chart, footer) before the Delta climbs: 8px each (D-TL5). */
+export const PRIMA_DOPO_MAX_AIR = 24;
+const CHART_STEPS = growSteps(CHART_MAX_HEIGHT - CHART_OWN_HEIGHT);
 
 interface PrimaDopoTileProps {
   /** `describeBeforeAfter(summary, divergence)`. */
@@ -36,12 +52,29 @@ interface PrimaDopoTileProps {
   collapse?: TileCollapse;
   asideWhenClosed?: string;
   className?: string;
+  /** Names what the page is laid out for: a new key measures the room again. */
+  layoutKey: string;
+  /** At `desktop:`, the px of the room the chart cannot take at its ceiling, on the first measure of a `layoutKey` and at every change. */
+  onUnfilled: (left: number) => void;
 }
 
-export function PrimaDopoTile({ reading, aside, chart, targetsDiffer, footer, collapse, asideWhenClosed, className }: PrimaDopoTileProps) {
+export function PrimaDopoTile({ reading, aside, chart, targetsDiffer, footer, collapse, asideWhenClosed, className, layoutKey, onUnfilled }: PrimaDopoTileProps) {
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const [fillBoxRef, fill] = useFillRows(isDesktop ? [CHART_STEPS] : [[]], `${isDesktop}|${layoutKey}`);
+  const chartGrow = fill.counts[0] * GROW_STEP;
+  const { room } = fill;
+  const contentRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // A hidden tab panel has no height, and its zero is not a measure.
+    if (!isDesktop || room === null || !contentRef.current?.getBoundingClientRect().height) return;
+    onUnfilled(Math.max(0, room - CHART_STEPS.length * GROW_STEP));
+  }, [isDesktop, room, onUnfilled]);
+
   return (
     <Tile eyebrow="Prima e dopo" aside={aside} asideWhenClosed={asideWhenClosed} reading={reading} ariaLabel="Prima e dopo l'evento" className={className} collapse={collapse}>
-      <div className="mt-3.5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[11px] text-muted-foreground" aria-hidden="true">
+      <div ref={fillBoxRef} className="flex flex-1 flex-col">
+      <div ref={contentRef} style={fill.contentStyle} className="flex flex-col">
+      <div className="mt-auto flex flex-wrap gap-x-3.5 gap-y-1.5 pt-3.5 text-[11px] text-muted-foreground" aria-hidden="true">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-[2px] w-3.5 rounded-full bg-muted-foreground" />
           Piano di oggi
@@ -56,13 +89,23 @@ export function PrimaDopoTile({ reading, aside, chart, targetsDiffer, footer, co
         </span>
       </div>
 
-      {/* The chart stretches with the tile's free height: the SVG's 100% height resolves
-          against the absolutely positioned box, never against its own ratio. */}
-      <div className="relative mt-3 min-h-[260px] flex-1">
+      <div className="mt-auto pt-3" aria-hidden="true" />
+      {/* The SVG's 100% height resolves against the absolutely positioned box, never against its own ratio. */}
+      <div
+        data-testid="whatif-chart"
+        data-fill-grow={chartGrow}
+        style={isDesktop ? { height: CHART_OWN_HEIGHT + chartGrow } : undefined}
+        className={cn('relative', !isDesktop && 'min-h-[260px] flex-1')}
+      >
         <div className="absolute inset-0">{chart}</div>
       </div>
 
-      <NarrativeText segments={footer} className="mt-3.5 border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground" figureClassName="font-medium" />
+      <div className="mt-auto pt-3.5">
+        <NarrativeText segments={footer} className="border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground" figureClassName="font-medium" />
+      </div>
+      </div>
+      <div style={fill.creditStyle} data-fill-credit="" aria-hidden="true" />
+      </div>
     </Tile>
   );
 }
