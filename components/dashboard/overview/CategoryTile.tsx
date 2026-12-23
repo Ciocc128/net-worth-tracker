@@ -9,6 +9,8 @@ import { OverviewTile } from './OverviewTile';
 import { RankedRows } from './RankedRows';
 import { CategoryIconSquare } from '@/components/ui/category-icon-square';
 
+const plainRows: WrapRows = (rows) => rows;
+
 interface CategoryTileProps {
   eyebrow: string;
   /** The period total the rows are a share of — shown beside the eyebrow and used for the residual. */
@@ -78,7 +80,7 @@ export function CategoryTile({
   onSelectCategory,
   activeCategoryKey,
   iconOf,
-  wrapRows = (rows) => rows,
+  wrapRows = plainRows,
   className,
 }: CategoryTileProps) {
   const remainderAmount = remainderOf(categories, total);

@@ -15,7 +15,7 @@ const FIRST = { columns: 3, stretchedChart: 'Patrimonio' };
 const SECOND = { columns: 4, stretchedChart: 'Patrimonio' };
 
 const tile = (page: Page, name: string | RegExp) => page.getByRole('region', { name, exact: typeof name === 'string' });
-const assetRows = (page: Page) => tile(page, 'Asset principali').getByText(/^Fenicottero .*\d$/).filter({ visible: true });
+const assetRows = (page: Page) => tile(page, 'Asset principali').locator('.divide-y > div > span:first-child').filter({ visible: true });
 
 const open = async (page: Page, width: number, shape: PanoramicaShape) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' });

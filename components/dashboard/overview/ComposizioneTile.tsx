@@ -10,6 +10,8 @@ import type { WrapRows } from '@/components/ui/breathing-rows';
 import type { TileCollapse } from '@/components/ui/tile';
 import { OverviewTile } from './OverviewTile';
 
+const plainRows: WrapRows = (rows) => rows;
+
 interface ComposizioneTileProps {
   /** Asset-class distribution with colours already remapped through ASSET_CLASS_CHART_INDEX. */
   data: PieChartData[];
@@ -27,7 +29,7 @@ interface ComposizioneTileProps {
 }
 
 /** "Dove sono i soldi?" — one stacked bar and a flat legend with value and share per class. */
-export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, collapse, asideWhenClosed, wrapRows = (rows) => rows, className }: ComposizioneTileProps) {
+export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, collapse, asideWhenClosed, wrapRows = plainRows, className }: ComposizioneTileProps) {
   const classes = data
     .filter((d) => d.percentage > 0)
     .map((d) => ({ assetClass: d.assetClass ?? d.name, percentage: d.percentage }));
