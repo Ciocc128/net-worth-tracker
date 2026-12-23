@@ -413,26 +413,27 @@ function countBySturm(polynomial: SparsePolynomial, one: bigint, limits: DatedXi
     dense[exponent] = polynomial.coefficients[i];
   });
   const cap = ONE << BigInt(limits.exactBits);
-  const bounded = (values: bigint[]): bigint[] => {
-    if (values.some((value) => absBig(value) >= cap)) throw new LimitReached();
-    return values;
+  /** Every product and sum passes here BEFORE the next step uses it: a later cancellation does not refund it. */
+  const exact: Exact = (value) => {
+    if (absBig(value) >= cap) throw new LimitReached();
+    return value;
   };
 
   const chainOf = (first: bigint[]): bigint[][] => {
-    const chain = [first, bounded(primitive(derivative(first)))];
+    const chain = [first, primitive(derivative(first, exact))];
     while (chain[chain.length - 1].length > 1) {
-      const rest = pseudoRemainder(chain[chain.length - 2], chain[chain.length - 1], bounded);
+      const rest = pseudoRemainder(chain[chain.length - 2], chain[chain.length - 1], exact);
       if (rest.length === 0) break;
       chain.push(primitive(rest.map((value) => -value)));
     }
     return chain;
   };
 
-  const start = bounded(primitive(dense));
+  const start = primitive(dense.map(exact));
   const firstChain = chainOf(start);
   const common = firstChain[firstChain.length - 1];
   // Dividing by gcd(P, P′) keeps every distinct root and makes it simple: a tangency becomes a sign change.
-  const squareFree = common.length > 1 ? bounded(exactQuotient(start, common)) : start;
+  const squareFree = common.length > 1 ? exactQuotient(start, common, exact) : start;
   const chain = common.length > 1 ? chainOf(squareFree) : firstChain;
 
   // V(0) − V(∞) counts the distinct roots in (0,∞); neither end is a root.
@@ -459,7 +460,11 @@ function variations(signs: Sign[]): number {
   return nonzero.filter((sign, i) => i > 0 && sign !== nonzero[i - 1]).length;
 }
 
-const derivative = (values: bigint[]) => values.slice(1).map((value, i) => value * BigInt(i + 1));
+/** Returns the integer, or stops the count when it outgrows the limit. */
+type Exact = (value: bigint) => bigint;
+
+const derivative = (values: bigint[], exact: Exact) =>
+  values.slice(1).map((value, i) => exact(value * BigInt(i + 1)));
 
 /** Divided by the (positive) common divisor of its coefficients, so signs are kept. */
 function primitive(values: bigint[]): bigint[] {
@@ -472,27 +477,29 @@ function primitive(values: bigint[]): bigint[] {
 }
 
 /** a mod b times a POSITIVE constant: the signs of a Sturm sequence survive. */
-function pseudoRemainder(a: bigint[], b: bigint[], bounded: (values: bigint[]) => bigint[]): bigint[] {
+function pseudoRemainder(a: bigint[], b: bigint[], exact: Exact): bigint[] {
   const lead = b[b.length - 1];
   let rest = a;
   while (rest.length >= b.length) {
     const offset = rest.length - b.length;
     const factor = lead > ZERO ? rest[rest.length - 1] : -rest[rest.length - 1];
-    rest = rest.map((value, i) => value * absBig(lead) - (i >= offset ? factor * b[i - offset] : ZERO));
+    rest = rest.map((value, i) => {
+      const scaled = exact(value * absBig(lead));
+      return i >= offset ? exact(scaled - exact(factor * b[i - offset])) : scaled;
+    });
     while (rest.length > 0 && rest[rest.length - 1] === ZERO) rest = rest.slice(0, -1);
-    bounded(rest);
   }
   return rest;
 }
 
 /** a / b when b is primitive and divides a: the quotient has integer coefficients (Gauss). */
-function exactQuotient(a: bigint[], b: bigint[]): bigint[] {
+function exactQuotient(a: bigint[], b: bigint[], exact: Exact): bigint[] {
   const quotient: bigint[] = new Array(a.length - b.length + 1).fill(ZERO);
   const rest = [...a];
   for (let k = quotient.length - 1; k >= 0; k -= 1) {
     quotient[k] = rest[k + b.length - 1] / b[b.length - 1];
     b.forEach((value, i) => {
-      rest[k + i] -= quotient[k] * value;
+      rest[k + i] = exact(rest[k + i] - exact(quotient[k] * value));
     });
   }
   return quotient;
@@ -751,6 +758,13 @@ function convert(located: Located & { at: 'below' | 'above' }, { numerator, deno
  * |Σ Cᵢ f^(−dᵢ/L)| ≤ 1e−10 · Σ|Cᵢ f^(−dᵢ/L)| at the internal estimate. Both sides carry the same power of f, so
  * the ratio is the one of the original polynomial at the matching x, for the period and for the year alike; no
  * factor is rebuilt from a rounded return.
+ *
+ * § 3 step 6 asks to refine further when this fails. With the ordinary limits it cannot fail, so there is no such
+ * loop (REN17A-R02). `refine` leaves |ln(x/ξ)| ≤ 2^−100·g/H around a root ξ of P, and the annual pass only narrows
+ * that bracket. Since d(x^e)/d(ln x) = e·x^e and e ≤ H/g, |P(x)| ≤ 2^−100·Σ|Cᵢ|x^eᵢ to first order, against the
+ * 2^−33 allowed. The fixed point adds at most Σ|Cᵢ|eᵢ·2^−256 ≤ 2^(32+53+17−256) = 2^−154 (array length, safe cents,
+ * tick limit) over a denominator of at least one cent, the constant term. With fewer `fractionBits` that second
+ * part can dominate; narrowing the bracket would not reduce it, and the answer is `unresolved`.
  */
 function residualHolds(original: SparsePolynomial, located: Located & { at: 'below' | 'above' }, budget: Budget): boolean {
   budget.charge(original.size);

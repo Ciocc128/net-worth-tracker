@@ -131,9 +131,11 @@ describe('solveDatedXirr — invariances', () => {
   });
 
   it('nets cents beyond the safe range exactly', () => {
-    // M + 2 is 2⁵³ + 1, which a double cannot hold; M + 2 − M − 2 is exactly zero.
+    // Day 100 is empty, so the running sum really is M + 2 = 2⁵³ + 1, which a double cannot hold: added as
+    // numbers the four legs leave −1. On day 365 the −100000 cents of REN17.1 would keep the sum in range.
     const M = Number.MAX_SAFE_INTEGER;
-    const noise = [M, 2, -M, -2].map((amountCents) => ({ offsetDays: 365, amountCents }));
+    const noise = [M, 2, -M, -2].map((amountCents) => ({ offsetDays: 100, amountCents }));
+    expect(noise.reduce((sum, { amountCents }) => sum + amountCents, 0)).toBe(-1);
     expect(solve(730, [...REN17_1, ...noise], true)).toEqual(solve(730, REN17_1, true));
   });
 });
@@ -327,6 +329,21 @@ describe('solveDatedXirr — resource limits (§ 4.2)', () => {
     const flows = triple(-1000, 2300, -1320);
     const input = { durationDays: 730, flows, includeAnnual: false };
     expect(solveDatedXirrWithin(input, { ...DATED_XIRR_LIMITS, exactBits: 8 })).toEqual({ status: 'unresolved' });
+  });
+
+  it.each<[string, number, number[], number]>([
+    // (6x − 5)² = 36x² − 60x + 25, P′/12 = 6x − 5. The division multiplies −60 × 6 = −360 (9 bits) before the
+    // subtraction brings it back to −180 (8 bits): the product alone breaks the limit. REN17A-R01.
+    ['a product of the division', 8, [36, -60, 25], 25 / 36 - 1],
+    // 2x³ − 9x² + 12x − 6 has P′ = 6x² − 18x + 12 = 6(x − 1)(x − 2). The 18 takes 5 bits; divided by 6 the
+    // sequence never exceeds 12 (4 bits). P(1) = −1 and P(2) = −2: both turning points are negative, one root.
+    ['a coefficient of the derivative', 4, [2, -9, 12, -6], NaN],
+  ])('%s beyond the exact bits is unresolved', (_name, exactBits, cents, periodReturn) => {
+    const flows = cents.map((amountCents, offsetDays) => ({ offsetDays, amountCents }));
+    const input = { durationDays: cents.length - 1, flows, includeAnnual: false };
+    const ordinary = expectUnique(solveDatedXirr(input));
+    if (!Number.isNaN(periodReturn)) expect(ordinary.periodReturn).toBeCloseTo(periodReturn, 14);
+    expect(solveDatedXirrWithin(input, { ...DATED_XIRR_LIMITS, exactBits })).toEqual({ status: 'unresolved' });
   });
 
   it('a high-degree tangency is never mistaken for zero or two roots', () => {
