@@ -1,26 +1,22 @@
 # Classificazione dei task e assegnazione dei ruoli
 
-> **Regole permanenti** (D-WF-13…D-WF-24, `doc/decisions.md` § 2.1). Unica fonte per categoria di un task, flusso e
+> **Regole permanenti** (D-WF-13…D-WF-31, `doc/decisions.md` § 2.1). Unica fonte per categoria di un task, flusso e
 > ruoli A/B. Le regole di sessione (commit, push, bozza, merge, Todoist) restano in [WORKFLOW § 1](../WORKFLOW.md) e
 > **non** cambiano. Prima di iniziare un task leggi questo file.
 
 ## Ruoli
 
-**A è il provider che coordina l'epic, B è l'altro** (D-WF-14, 22/12). Sono etichette di un flusso, non una
-gerarchia: nelle tabelle sotto indicano chi fa il passo.
+Dal 23/12/2026 (D-WF-25) i ruoli sono fissi per categoria, non per epic: **Claude scrive specifica e codice;
+Codex critica la specifica e rivede il diff dove la tabella sotto lo dice.** La matrice A/B per epic (D-WF-14) non
+si usa più. Il proprietario può comunque derogare sul singolo task, motivandolo nell'intestazione della specifica.
 
-| Epic | A | B | Flusso Normale: specifica → codice → review |
-| --- | --- | --- | --- |
-| Coordinata da Claude | Claude | Codex | Claude → Codex → Claude |
-| Coordinata da Codex | Codex | Claude | Codex → Claude → Codex |
-
-- Un task senza epic: A e B si indicano esplicitamente all'assegnazione.
-- Sceglie il proprietario a chi delegare ogni task e quali ruoli assegnare; il flusso dà il punto di partenza.
-  Si può derogare sul singolo task motivandolo nell'intestazione della specifica.
-- L'intestazione registra i nomi effettivi dei provider, non solo A e B, così lo storico resta leggibile anche se
-  il coordinatore cambia.
-- Chi scrive il codice non fa la review dello stesso task; chi coordina l'epic scrive il codice solo in una sessione
-  diversa da quella che coordina. Il passaggio da un provider all'altro lo avvia il proprietario.
+- Codex scrive codice solo come riserva (quota di Claude finita): task Piccoli o già specificati, mai la review del
+  proprio codice (D-WF-29).
+- Epic Rendimenti: Codex finisce la specifica REN11 già iniziata; dopo, specifiche e codice passano a Claude, con
+  Codex critico (D-WF-30).
+- L'intestazione della specifica registra i nomi effettivi dei provider, così lo storico resta leggibile.
+- Chi scrive il codice non fa la review dello stesso task. Una sessione nuova dello stesso provider vale come
+  review solo per Normale e Diffuso (D-WF-26).
 
 ## Come si classifica
 
@@ -41,11 +37,30 @@ Domande in ordine. La dimensione del diff non è un criterio.
 
 | Categoria | Specifica | Critica specifica | Codice | Review |
 | --- | --- | --- | --- | --- |
-| Piccolo | prompt breve | - | A | test + proprietario sul diff |
-| Normale | A | - | B | A, sessione nuova |
-| Diffuso | A | - | A | B |
-| Critico | A | B | B | A, sessione nuova |
-| Critico e diffuso | A | B | A | B, sessione nuova |
+| Piccolo | prompt breve | - | Claude | test + proprietario sul diff |
+| Normale | Claude | - | Claude | Claude, sessione nuova |
+| Diffuso | Claude | - | Claude | Claude, sessione nuova; Codex solo su richiesta del proprietario |
+| Critico | Claude | Codex, se tocca calcoli, regole fiscali, migrazioni, permessi o sicurezza | Claude | Codex: un giro sul diff, poi verifica delle correzioni |
+
+**Critico e diffuso** si tratta come Critico. Un Diffuso che tocca formatter condivisi, segni, arrotondamenti o un
+salvataggio si tratta come Critico (D-WF-17: una cifra mostrata sbagliata conta).
+
+## Review: un giro e cosa blocca il merge (D-WF-27, D-WF-28)
+
+- **Un solo giro.** Il revisore pubblica una volta. Dopo le correzioni verifica solo i rilievi bloccanti e il
+  codice che le correzioni hanno scritto o toccato. Nessun terzo giro: se resta un bloccante, ci si ferma e decide
+  il proprietario (anche rinunciare alla verifica, D-WF-12).
+- **Bloccano il merge** solo bug riproducibili con un caso concreto (passi, atteso, ottenuto): cifra sbagliata
+  mostrata o salvata, dati persi o sovrascritti, scrittura su stato superato, sicurezza o permessi, regressione di un
+  comportamento esistente.
+- **Non bloccano**: stile, nomi, layout o pixel entro tolleranza, focus e accessibilità senza una regola scritta
+  violata, casi senza un input realistico. Il revisore li elenca in un gruppo separato, una riga ciascuno; il
+  proprietario li manda in backlog o li scarta. Un test che non prova ciò che dichiara si corregge di passaggio se
+  costa pochi minuti.
+- **Costo del revisore**: riproduce solo ciò che segnala; non riesegue le suite che la CI già esegue e non estende le
+  prove ad altri motori o larghezze se il proprietario non lo chiede.
+- **Etichetta ogni segnalazione** con la classe (bloccante, corner case realistico, corner case improbabile,
+  stile) e il giro in cui è emersa: serve al bilancio e alla revisione del 17/01/2027 (D-WF-31).
 
 Il prompt breve del Piccolo non richiede un dossier: l'intestazione sotto va nella descrizione della PR.
 Il reviewer segnala i problemi e non modifica il codice ([roles/reviewer.md](roles/reviewer.md)).
@@ -60,14 +75,14 @@ Il proprietario decide la review caso per caso (D-WF-12); questo file dice solo 
 - **Critici, diffusi e dubbi**: aspetta l'approvazione del proprietario.
 - Nel dubbio: la categoria più alta se il task tocca dati o calcoli, altrimenti la più bassa.
 - Chi scopre che la categoria non regge si ferma e lo segnala.
-- Più di due domande sostanziali dal worker, o più di due giri di correzione: rivaluta il task come diffuso.
+- Più di due domande sostanziali dal worker: rivaluta il task come diffuso.
 
 ## Task critici
 
 - 2-3 casi con risultato atteso **calcolato a mano o da fonte esterna**, mai dal modello che scrive il codice
   (con le cifre inventate e tonde di WORKFLOW § 1 regola 7).
-- I casi li prepara, prima del codice, chi critica la specifica (B nei flussi critici); se B scrive anche il
-  codice, li approva il proprietario prima che il codice parta. Forma: per una migrazione stato iniziale, stato
+- I casi li prepara, prima del codice, chi critica la specifica (Codex nei flussi critici); se Codex scrive
+  anche il codice, li approva il proprietario prima che il codice parta. Forma: per una migrazione stato iniziale, stato
   finale e invarianti; per i permessi accessi consentiti e negati; per la cache sequenza di eventi e valori attesi.
 - Specifica e merge li approva sempre il proprietario.
 
@@ -83,8 +98,8 @@ Verifica:
 ## Quota finita
 
 L'altro provider prende il ruolo scoperto, meglio tra un task e l'altro, con l'[handoff](handoff-template.md) di
-stato, decisioni e prossimi passi. **L'indipendenza della review prevale sul subentro** (D-EXP-13): chi ha scritto
-una parte del codice non revisiona la PR, e una nuova sessione dello stesso provider non basta.
+stato, decisioni e prossimi passi. **L'indipendenza della review prevale sul subentro** (D-WF-26): chi ha scritto
+una parte del codice non revisiona la PR; per i Critici una nuova sessione dello stesso provider non basta.
 
 - **Prima del codice**: il proprietario può invertire i ruoli con un handoff.
 - **A codice iniziato**: per conservare la review incrociata si sospende il task e si procede su un altro. Se il
