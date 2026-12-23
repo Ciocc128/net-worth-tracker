@@ -45,7 +45,7 @@ describe('the 2026 dataset', () => {
     }
   });
 
-  it('§ 16.5: Piemonte 2,68% on 15–28k, Veneto 1,23% flat, Lazio with its two rules; Roma, Bari, Milano, Torino presumed', () => {
+  it('§ 16.5: Piemonte 2,68% on 15–28k, Veneto 1,23% flat, Lazio with its two rules; Roma, Bari, Milano, Torino verified by the MEF confirmation (D-BP41)', () => {
     const d = SURTAX_DATASETS[2026];
     expect(d.regions.piemonte.brackets.map((b) => b.rate)).toEqual([1.62, 2.68, 3.31, 3.33]);
     expect(d.regions.veneto.brackets).toEqual([{ upTo: null, rate: 1.23 }]);
@@ -54,9 +54,9 @@ describe('the 2026 dataset', () => {
       { kind: 'deduction', from: 28000, to: 30000, amount: 60 },
     ]);
     expect(Object.values(d.regions).every((r) => r.status === 'verified')).toBe(true);
-    expect(['A662', 'F205', 'H501', 'L219'].map((c) => d.municipalities[c].status)).toEqual(Array(4).fill('presumed'));
+    expect(['A662', 'F205', 'H501', 'L219'].map((c) => d.municipalities[c].status)).toEqual(Array(4).fill('verified'));
     expect(d.municipalities.G224.status).toBe('verified');
-    expect(ROMA.preset?.presumed).toBe(true);
+    expect(ROMA.preset?.presumed).toBe(false);
     expect(PADOVA.preset?.presumed).toBe(false);
   });
 
