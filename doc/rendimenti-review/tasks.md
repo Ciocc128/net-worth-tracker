@@ -112,11 +112,11 @@ Firestore. Invalidate the previous shape. REN16 adds exact dated-event precision
 
 ## REN17a — Independent XIRR solver
 
-**Critico** · D-REN6–7, D-REN32 · T08 · No prerequisites.
+**Critico** · D-REN6–7, D-REN32–34 · T08 · No prerequisites.
 
-Isolate a pure dated solver usable by computeAssetXirr and portfolio IRR. Follow
-README § 4.2 for period factor, domain, residual, multiplicity and missing results.
-Do not wire new portfolio behaviour here. The first two cases use days 0, 365, 730.
+[Detailed specification and additional regressions](ren17a.md) · Revised after Claude's
+critique. Spec and all cases approved (D-REN35). REN5 and REN17b own integration.
+The first two cases use days 0, 365, 730.
 
 - **REN17.1** −1000, −1000, +2310. At 10%, 1000 × 1.21 + 1000 × 1.10 = 2310.
   The other annual factor is negative. Unique annual rate 10%, period-equivalent return 21%.
@@ -135,6 +135,8 @@ T05 · After REN17a and FIX Movimenti.
 Share computeAssetTotalReturn and dated flows across Movimenti and future REN6.
 Use all reliable cycles and gross payouts. Preserve fiscal PMC, realized reporting
 and Patrimonio's open holding. Keep missing history distinct from zero.
+Supply integer cents to REN17a (D-REN33), preserve its classification (D-REN34)
+and run [N6](ren17a.md#41-independent-additions-from-claude) through the instrument adapter.
 
 - **REN5.1** Buy 10 at 100 plus 10, sell 4 at 120 less 5, remaining 6 at 110,
   gross coupon 30. Gain 660 + 475 + 30 − 1010 = 155. Return 155/1010 = 15.35%.
@@ -247,7 +249,9 @@ a negative index, restart after failure or turn an empty product into zero.
 **Critico e diffuso** · D-REN5–7, D-REN10, D-REN20 · T08 · After REN17a and REN10.
 
 Wire the solver into performanceService and standard/custom readers with the same
-effective dates as Dietz. Replace misleading failure labels now. Run REN17.1–3
+effective dates and reconciled cents as Dietz (D-REN33). Preserve the solver's
+classification (D-REN34). Replace misleading failure labels now. Run REN17.1–3
+and [N6](ren17a.md#41-independent-additions-from-claude)
 through the dated adapter where representable and check root residuals.
 
 - **Additional** At day 0 open 1000, day 365 contribute 100, day 730 close 1320.
