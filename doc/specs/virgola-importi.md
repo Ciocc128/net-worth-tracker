@@ -567,7 +567,10 @@ questa PR. VI2 e VI3 non bloccano PD1. VI2 tocca `TransactionDialog`, appena cam
   propone un controllo a parte. Vale anche per rate negative e registrazioni a 0 € già salvate.
 - **P4** — Chiuso: RE5 e RE6 di `doc/fire-ipotesi/README.md` sono aggiornate in questa PR. Il codice le segue con VI3b.
 - **P5** — Eventi `paste` e `drop`, spazi e terminatore finale su Safari e Android: da provare sull'anteprima di VI1. I
-  browser fuori da Chromium non sono stati provati.
+  browser fuori da Chromium non sono stati provati. **Esito iPhone, 23/12/2026** (iOS 18.7, lingua en-GB, il campo vero in
+  una pagina di prova aperta nell'app Claude, che usa lo stesso WebKit di Safari): virgola, importo della banca, due
+  celle, una cella con l'a capo finale, «1,234» ambiguo e ± danno il risultato atteso, con `paste` seguito da
+  `insertFromPaste`. D-VI6 resta com'è. Da provare: `drop`, Safari come app, Android.
 
 ## 10. Criteri di accettazione
 
