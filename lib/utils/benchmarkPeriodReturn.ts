@@ -8,6 +8,8 @@
  * unit-tested directly.
  */
 
+import type { PeriodMonth } from '@/types/performance';
+import { monthIndex, monthFromIndex, italyMonthLabel } from '@/lib/utils/expenseTotals';
 import type { FxMonthlyRate } from '@/types/benchmarks';
 
 /** A single month of decimal return (e.g. 0.02 = +2%). */
@@ -34,19 +36,15 @@ export interface IndexedPoint {
  */
 export function buildIndexedSeries(
   returns: MonthlyReturnPoint[],
-  startDate: Date,
-  endDate: Date
+  startMonth: PeriodMonth,
+  endMonth: PeriodMonth
 ): IndexedPoint[] {
-  const startYear = startDate.getFullYear();
-  const startMonth = startDate.getMonth() + 1;
-  const endYear = endDate.getFullYear();
-  const endMonth = endDate.getMonth() + 1;
+  const first = monthIndex(startMonth);
+  const last = monthIndex(endMonth);
 
   const filtered = returns.filter((r) => {
-    if (r.year < startYear || r.year > endYear) return false;
-    if (r.year === startYear && r.month < startMonth) return false;
-    if (r.year === endYear && r.month > endMonth) return false;
-    return true;
+    const index = monthIndex(r);
+    return index >= first && index <= last;
   });
 
   if (filtered.length === 0) return [];
@@ -91,8 +89,7 @@ export function applyFxConversion(
 
   return returns.map(r => {
     const currKey = `${r.year}-${String(r.month).padStart(2, '0')}`;
-    const prevDate = new Date(r.year, r.month - 2, 1); // month - 2 because Date month is 0-indexed
-    const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    const prevKey = italyMonthLabel(monthFromIndex(monthIndex(r) - 1));
 
     const currRate = fxMap.get(currKey);
     const prevRate = fxMap.get(prevKey);
@@ -113,11 +110,11 @@ export function applyFxConversion(
  */
 export function computeBenchmarkAnnualizedReturn(
   returns: MonthlyReturnPoint[],
-  startDate: Date,
-  endDate: Date,
+  startMonth: PeriodMonth,
+  endMonth: PeriodMonth,
   numberOfMonths: number
 ): number | null {
-  const indexed = buildIndexedSeries(returns, startDate, endDate);
+  const indexed = buildIndexedSeries(returns, startMonth, endMonth);
   if (indexed.length === 0) return null;
   return annualizeTWR(indexed[indexed.length - 1].indexed, numberOfMonths);
 }

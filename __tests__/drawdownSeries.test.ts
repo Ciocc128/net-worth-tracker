@@ -21,7 +21,7 @@ function snapshot(year: number, month: number, totalNetWorth: number): MonthlySn
 
 function cashFlow(year: number, month: number, netCashFlow: number): CashFlowData {
   return {
-    date: new Date(year, month - 1, 1),
+    month: `${year}-${String(month).padStart(2, '0')}`, date: new Date(year, month - 1, 1),
     income: netCashFlow > 0 ? netCashFlow : 0,
     expenses: netCashFlow < 0 ? -netCashFlow : 0,
     dividendIncome: 0,

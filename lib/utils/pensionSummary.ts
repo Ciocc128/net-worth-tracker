@@ -32,7 +32,7 @@ import {
   derivePensionDeductibleByYear,
 } from '@/lib/utils/pensionContributions';
 import { groupFundsByFamilyMember } from '@/lib/utils/pensionFamilyMembers';
-import { getItalyMonth, getItalyYear } from '@/lib/utils/dateHelpers';
+import { getItalyDateIso, getItalyMonth, getItalyYear } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 import type { SectionSpec } from '@/lib/hooks/useMobileSections';
@@ -101,7 +101,7 @@ function monthKey(year: number, month: number): string {
 }
 
 function accountingMonthKey(contribution: PensionContribution): string {
-  return monthKey(contribution.date.getFullYear(), contribution.date.getMonth() + 1);
+  return getItalyDateIso(contribution.date).slice(0, 7);
 }
 
 /** The month of `now` and the calendar month before it, as keys. */
@@ -652,7 +652,7 @@ export function summarizeLedger(
       sourceAccountName: c.sourceCashAssetId ? (assetNameById.get(c.sourceCashAssetId) ?? null) : null,
       recordedOn: c.createdAt ?? c.date,
       recordedInLaterMonth: valueEffectMonth(c) > accountingMonthKey(c),
-      isStraddling: c.date.getFullYear() !== c.taxYear,
+      isStraddling: getItalyYear(c.date) !== c.taxYear,
       notes: c.notes,
     }))
     .sort((a, b) => b.date.getTime() - a.date.getTime() || b.recordedOn.getTime() - a.recordedOn.getTime());

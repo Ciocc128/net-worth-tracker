@@ -26,6 +26,7 @@ import type {
 import type { MonthlySnapshot } from '@/types/assets';
 import type { AssetTransaction, AssetTransactionsMeta } from '@/types/assetTransactions';
 import { buildTwrIndex, findMaxDrawdown, type TwrIndexPoint } from '@/lib/utils/drawdownSeries';
+import { monthIndex, monthFromIndex } from '@/lib/utils/expenseTotals';
 import { annualizeTWR, buildIndexedSeries, type MonthlyReturnPoint } from '@/lib/utils/benchmarkPeriodReturn';
 import { externalFlowOf, monthlyEquivalentReturn } from '@/lib/utils/cashFlowMap';
 import { aggregateRealizedByYear } from '@/lib/utils/assetTransactionUtils';
@@ -600,9 +601,8 @@ export interface GrowthOfHundredSeries {
   benchmarkEnd: number | null;
 }
 
-function previousMonth(startDate: Date): PeriodMonth {
-  const month = startDate.getMonth() + 1;
-  return month === 1 ? { year: startDate.getFullYear() - 1, month: 12 } : { year: startDate.getFullYear(), month: month - 1 };
+function previousMonth(startMonth: PeriodMonth): PeriodMonth {
+  return monthFromIndex(monthIndex(startMonth) - 1);
 }
 
 /**
@@ -614,15 +614,15 @@ export function buildGrowthOfHundred(input: {
   heatmap: MonthlyReturnHeatmapData[];
   /** Already in the portfolio's currency (EUR-converted); null while loading or unavailable. */
   benchmarkReturns: MonthlyReturnPoint[] | null;
-  startDate: Date;
-  endDate: Date;
+  startMonth: PeriodMonth;
+  endMonth: PeriodMonth;
 }): GrowthOfHundredSeries {
-  const portfolio = buildIndexedSeries(flattenHeatmapReturns(input.heatmap), input.startDate, input.endDate);
+  const portfolio = buildIndexedSeries(flattenHeatmapReturns(input.heatmap), input.startMonth, input.endMonth);
   if (portfolio.length === 0) return { baseMonth: null, points: [], portfolioEnd: null, benchmarkEnd: null };
 
-  const benchmark = input.benchmarkReturns ? buildIndexedSeries(input.benchmarkReturns, input.startDate, input.endDate) : [];
+  const benchmark = input.benchmarkReturns ? buildIndexedSeries(input.benchmarkReturns, input.startMonth, input.endMonth) : [];
   const benchmarkByKey = new Map(benchmark.map((p) => [`${p.year}-${p.month}`, p.indexed]));
-  const baseMonth = previousMonth(input.startDate);
+  const baseMonth = previousMonth(input.startMonth);
 
   const points: GrowthPoint[] = [
     { ...baseMonth, portfolio: 100, benchmark: benchmark.length > 0 ? 100 : null },
@@ -671,15 +671,15 @@ export function printedGap(delta: number): number {
 export function computeBenchmarkRanking(input: {
   portfolioTWR: number | null;
   numberOfMonths: number;
-  startDate: Date;
-  endDate: Date;
+  startMonth: PeriodMonth;
+  endMonth: PeriodMonth;
   benchmarks: Array<{ id: string; name: string }>;
   /** Series already in the portfolio's currency; undefined while a model is loading. */
   returnsById: Record<string, MonthlyReturnPoint[] | undefined>;
 }): BenchmarkRanking {
   const rows: BenchmarkRankingRow[] = input.benchmarks.map((b) => {
     const returns = input.returnsById[b.id];
-    const indexed = returns ? buildIndexedSeries(returns, input.startDate, input.endDate) : [];
+    const indexed = returns ? buildIndexedSeries(returns, input.startMonth, input.endMonth) : [];
     if (indexed.length === 0) return { id: b.id, name: b.name, annualized: null, delta: null, lastMonth: null };
     const last = indexed[indexed.length - 1];
     const annualized = annualizeTWR(last.indexed, input.numberOfMonths);

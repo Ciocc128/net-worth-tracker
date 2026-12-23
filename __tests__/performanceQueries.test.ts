@@ -29,7 +29,7 @@ import type { PerformanceData, PerformanceMetrics } from '@/types/performance';
 
 const OWNER = 'u1';
 const INPUTS: PerformanceInputs = { snapshots: [], settings: null, assets: [], contributions: [], trades: [], dividends: [] };
-const SETUP = { cacheKey: 'v8-key' } as PerformanceSetup;
+const SETUP = { cacheKey: 'v11-fork-2026-10-key', now: new Date('2026-10-04T10:00:00Z') } as PerformanceSetup;
 const PERIODS: PerformanceYieldPeriod[] = [
   { key: 'ytd', startDate: new Date('2026-01-01T00:00:00.000Z'), dividendEndDate: new Date('2026-10-04T10:00:00.000Z'), numberOfMonths: 9 },
   { key: 'allTime', startDate: new Date('2023-02-01T00:00:00.000Z'), dividendEndDate: new Date('2026-10-04T10:00:00.000Z'), numberOfMonths: 44 },
@@ -75,7 +75,7 @@ describe('buildPerformanceQueries', () => {
     expect(fetchPerformanceYieldsMock).toHaveBeenCalledWith(OWNER, PERIODS);
     // Positive anchor: the metrics read did start, with the caller's inputs, and is still out.
     expect(getAllPerformanceDataMock).toHaveBeenCalledTimes(1);
-    expect(getAllPerformanceDataMock).toHaveBeenCalledWith(OWNER, false, INPUTS);
+    expect(getAllPerformanceDataMock).toHaveBeenCalledWith(OWNER, false, INPUTS, SETUP.now);
     expect(data.getCurrentResult().isLoading).toBe(true);
   });
 
@@ -110,18 +110,23 @@ describe('buildPerformanceQueries', () => {
   it('should name the metrics by owner and cache key, the yields by owner and windows', () => {
     const queries = buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false });
 
-    expect(queries.data.queryKey).toEqual(['performance', 'data', OWNER, 'v8-key']);
-    expect(queries.yields.queryKey).toEqual(['performance', 'yields', OWNER, describeYieldPeriods(PERIODS)]);
+    expect(queries.data.queryKey).toEqual(['performance', 'data', OWNER, SETUP.cacheKey]);
+    expect(queries.yields.queryKey).toEqual(['performance', 'yields', OWNER, `2026-10|${describeYieldPeriods(PERIODS)}`]);
   });
 
   it('should keep the previous payload on screen for the same account, never for another', () => {
-    const previous = { snapshotCount: 3 } as PerformanceData;
+    const previous = { snapshotCount: 3, lastUpdated: new Date('2026-10-04T10:00:00Z') } as PerformanceData;
     const sameOwner = buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false });
     const otherOwner = buildPerformanceQueries({ ownerId: 'u2', inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false });
-    const previousQuery = { queryKey: ['performance', 'data', OWNER, 'older-key'] };
+    const previousQuery = { queryKey: ['performance', 'data', OWNER, 'v11-fork-2026-10-older-key'] };
 
     expect(sameOwner.data.placeholderData(previous, previousQuery)).toBe(previous);
     expect(otherOwner.data.placeholderData(previous, previousQuery)).toBeUndefined();
+    // C8: the old month is never shown under the new month’s query.
+    expect(sameOwner.data.placeholderData({ ...previous, lastUpdated: new Date('2026-09-30T12:00:00Z') }, { queryKey: ['performance', 'data', OWNER, 'v11-fork-2026-09-older-key'] })).toBeUndefined();
+    const oldYields = { ytd: YIELDS };
+    expect(sameOwner.yields.placeholderData(oldYields, { queryKey: ['performance', 'yields', OWNER, '2026-10|old'] })).toBe(oldYields);
+    expect(sameOwner.yields.placeholderData(oldYields, { queryKey: ['performance', 'yields', OWNER, '2026-09|old'] })).toBeUndefined();
   });
 });
 

@@ -49,6 +49,8 @@ Moved here from `AGENTS.md` § Caching on 2026-09-30.
   centre, the Hall of Fame rankings, a goal, a receipt, the overview, Rendimenti's `PerformanceData` and its yields, the
   ECB anchors — or a client restores the old shape and reads it
   as truth until the refetch lands; a new optional field whose absence means the default does not need it.
+  REN11 (2026-12-23) bumped the buster to `2` for required civil month fields in the performance payload and the
+  changed query keys.
 
 ### Dates by value
 

@@ -80,7 +80,7 @@ import { performanceYieldsQueryOptions, withYields } from '@/lib/query/performan
 import { resolveHasBaseline, type PerformanceBaseResolution } from '@/lib/utils/performanceBase';
 import { resolveCenteredModalOrigin } from '@/lib/utils/modalOrigin';
 import { attributePeriodReturn, sumDividendsByAsset, type DividendReceipt } from '@/lib/utils/performanceAttribution';
-import type { PerformanceData, PerformanceMetrics, TimePeriod } from '@/types/performance';
+import type { PerformanceData, PerformanceMetrics, TimePeriod, PeriodMonth } from '@/types/performance';
 import type { PerformanceYields } from '@/lib/utils/dividendYield';
 import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { PensionContribution } from '@/types/pension';
@@ -139,6 +139,7 @@ import {
 } from '@/lib/utils/performanceNarrative';
 import { useAssetLedgerMeta } from '@/lib/hooks/useAssetTransactions';
 import { computeInvestedCapital, aggregateRealizedByYear } from '@/lib/utils/assetTransactionUtils';
+import { monthIndex } from '@/lib/utils/expenseTotals';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { CustomDateRangeDialog } from '@/components/performance/CustomDateRangeDialog';
@@ -231,6 +232,7 @@ async function readCustomRangeYields(
   queryClient: QueryClient,
   ownerId: string,
   measured: PerformanceMetrics,
+  now: Date,
 ): Promise<PerformanceYields | undefined> {
   const yields = measured.hasInsufficientData
     ? undefined
@@ -238,7 +240,7 @@ async function readCustomRangeYields(
         .fetchQuery(
           performanceYieldsQueryOptions(ownerId, [
             { key: CUSTOM_YIELD_KEY, startDate: measured.startDate, dividendEndDate: measured.dividendEndDate, numberOfMonths: measured.numberOfMonths },
-          ]),
+          ], now),
         )
         .catch((error) => {
           console.warn('Dividend yields not read for the custom range:', error);
@@ -249,7 +251,7 @@ async function readCustomRangeYields(
 
 /** «1 ago 2025» for the compact header's description. */
 function shortDate(date: Date): string {
-  return date.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** The measured window as a compact string: «misurati dal 1 ago 2025 al 31 lug 2026». */
@@ -439,7 +441,7 @@ export default function PerformancePage() {
   };
 
   /** A custom range recomputes from the base's snapshots — no round trip but the yields of its window. */
-  const handleCustomDateRange = async (startDate: Date, endDate: Date) => {
+  const handleCustomDateRange = async (startMonth: PeriodMonth, endMonth: PeriodMonth) => {
     if (!user || !ownerId || !performanceData || cachedSnapshots.length === 0) return;
     // Read before the try, which may hold no `?.`/`??` under the React Compiler.
     const pensionFlows = base?.pensionFlows ?? [];
@@ -451,15 +453,16 @@ export default function PerformancePage() {
         cachedSnapshots,
         'CUSTOM',
         performanceData.ytd.riskFreeRate,
-        startDate,
-        endDate,
+        startMonth,
+        endMonth,
         undefined,
         performanceData.ytd.dividendCategoryId,
         pensionFlows,
         portfolioFlows,
         rangeReturnFlows,
+        loaded.clock,
       );
-      setCustomMetrics(withYields(measured, await readCustomRangeYields(queryClient, ownerId, measured)));
+      setCustomMetrics(withYields(measured, await readCustomRangeYields(queryClient, ownerId, measured, loaded.clock)));
       handlePeriodChange('CUSTOM');
       toast.success('Periodo personalizzato calcolato');
     } catch (error) {
@@ -510,17 +513,17 @@ export default function PerformancePage() {
   const referenceReturns = eurReturnsById[REFERENCE_BENCHMARK.id] ?? null;
 
   const growthSeries = useMemo(() => {
-    if (!metrics) return { baseMonth: null, points: [], portfolioEnd: null, benchmarkEnd: null };
-    return buildGrowthOfHundred({ heatmap: heatmapData, benchmarkReturns: referenceReturns, startDate: metrics.startDate, endDate: metrics.endDate });
+    if (!metrics?.startMonth || !metrics.endMonth) return { baseMonth: null, points: [], portfolioEnd: null, benchmarkEnd: null };
+    return buildGrowthOfHundred({ heatmap: heatmapData, benchmarkReturns: referenceReturns, startMonth: metrics.startMonth, endMonth: metrics.endMonth });
   }, [metrics, heatmapData, referenceReturns]);
 
   const ranking = useMemo(() => {
-    if (!metrics) return { rows: [], beaten: 0, tied: 0, measured: 0 };
+    if (!metrics?.startMonth || !metrics.endMonth) return { rows: [], beaten: 0, tied: 0, measured: 0 };
     return computeBenchmarkRanking({
       portfolioTWR: metrics.timeWeightedReturn,
       numberOfMonths: metrics.numberOfMonths,
-      startDate: metrics.startDate,
-      endDate: metrics.endDate,
+      startMonth: metrics.startMonth,
+      endMonth: metrics.endMonth,
       benchmarks: BENCHMARKS,
       returnsById: eurReturnsById,
     });
@@ -645,8 +648,8 @@ export default function PerformancePage() {
     return buildPerformanceVerdict({
       period: selectedPeriod,
       nominalPeriodStart: metrics.nominalPeriodStart,
-      startDate: metrics.startDate,
-      endDate: metrics.endDate,
+      startMonth: metrics.startMonth,
+      endMonth: metrics.endMonth,
       numberOfMonths: metrics.numberOfMonths,
       heroReturn: resolveHeroReturn(metrics.timeWeightedReturn ?? null, metrics.numberOfMonths ?? 0),
       annualizedReturn: metrics.timeWeightedReturn,
@@ -661,10 +664,12 @@ export default function PerformancePage() {
   }, [metrics, selectedPeriod, referenceAnnualized, drawdownStory, drawdownStatus, consistency]);
 
   const rollingCagr = useMemo(() => {
-    if (!performanceData || !metrics) return [];
+    if (!performanceData || !metrics?.startMonth || !metrics.endMonth) return [];
+    const first = monthIndex(metrics.startMonth);
+    const last = monthIndex(metrics.endMonth);
     const rows = performanceData.rolling12M.filter((e) => {
-      const d = new Date(e.periodEndDate);
-      return d >= metrics.startDate && d <= metrics.endDate;
+      const index = monthIndex(e.periodEndMonth);
+      return index >= first && index <= last;
     });
     // A 3-month moving average smooths the month-to-month noise without lagging behind the trend.
     return rows.map((entry, index) => {
@@ -674,10 +679,12 @@ export default function PerformancePage() {
   }, [performanceData, metrics]);
 
   const rollingSharpe = useMemo(() => {
-    if (!performanceData || !metrics) return [];
+    if (!performanceData || !metrics?.startMonth || !metrics.endMonth) return [];
+    const first = monthIndex(metrics.startMonth);
+    const last = monthIndex(metrics.endMonth);
     const rows = performanceData.rolling12M.filter((e) => {
-      const d = new Date(e.periodEndDate);
-      return d >= metrics.startDate && d <= metrics.endDate;
+      const index = monthIndex(e.periodEndMonth);
+      return index >= first && index <= last;
     });
     return rows.map((entry, index) => {
       const window = rows.slice(Math.max(0, index - 2), index + 1).map((r) => r.sharpeRatio).filter((v): v is number => v !== null);
@@ -838,14 +845,14 @@ export default function PerformancePage() {
   const latestSnapshot = cachedSnapshots.length > 0 ? cachedSnapshots[cachedSnapshots.length - 1] : null;
   const lastPeriodSnapshot = periodSnapshots.length > 0 ? periodSnapshots[periodSnapshots.length - 1] : null;
   const windowEnd = {
-    endMonth: { year: metrics.endDate.getFullYear(), month: metrics.endDate.getMonth() + 1 },
+    endMonth: metrics.endMonth!,
     endsAtLatest: !!latestSnapshot && !!lastPeriodSnapshot && latestSnapshot.year === lastPeriodSnapshot.year && latestSnapshot.month === lastPeriodSnapshot.month,
   };
   const periodAside = describePeriodAside({
     period: selectedPeriod,
     nominalPeriodStart: metrics.nominalPeriodStart,
-    startDate: metrics.startDate,
-    endDate: metrics.endDate,
+    startMonth: metrics.startMonth,
+    endMonth: metrics.endMonth,
     numberOfMonths: metrics.numberOfMonths,
   });
   const portfolioLastMonth = growthSeries.points.length > 0 ? growthSeries.points[growthSeries.points.length - 1] : null;
@@ -1086,7 +1093,7 @@ export default function PerformancePage() {
       {/* ── Dettaglio, below the fold ───────────────────────────────────────────── */}
       <PerformanceDettaglio
         metrics={metrics}
-        periodAside={describeWindow(metrics.startDate, metrics.endDate)}
+        periodAside={describeWindow(metrics.startMonth!, metrics.endMonth!)}
         drawdown={drawdownStory}
         rollingCagr={rollingCagr}
         rollingSharpe={rollingSharpe}

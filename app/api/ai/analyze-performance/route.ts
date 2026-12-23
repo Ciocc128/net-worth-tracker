@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
+import { getItalyDate } from '@/lib/utils/dateHelpers';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { formatTimePeriodLabel } from '@/lib/utils/formatters';
@@ -352,10 +353,10 @@ function buildAnalysisPrompt(
 ): string {
   // Format period label in Italian with date range for context
   const periodLabel = formatTimePeriodLabel(timePeriod, performanceMetrics);
-  const dateRange = `(${format(performanceMetrics.startDate, 'dd/MM/yyyy', { locale: it })} - ${format(performanceMetrics.endDate, 'dd/MM/yyyy', { locale: it })})`;
+  const dateRange = `(${format(getItalyDate(performanceMetrics.startDate), 'dd/MM/yyyy', { locale: it })} - ${format(getItalyDate(performanceMetrics.endDate), 'dd/MM/yyyy', { locale: it })})`;
 
   // Include current date to help Claude contextualize the analysis period
-  const today = format(new Date(), 'dd/MM/yyyy', { locale: it });
+  const today = format(getItalyDate(new Date()), 'dd/MM/yyyy', { locale: it });
 
   return `Oggi è il ${today}. Sei un esperto analista finanziario italiano.
 

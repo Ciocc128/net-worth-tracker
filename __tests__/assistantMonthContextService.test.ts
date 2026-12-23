@@ -490,7 +490,7 @@ describe('buildAssistantPeriodRangeContext', () => {
 
   const Q3_2026 = { year: 2026, startMonth: 7, endMonth: 9, label: 'Q3 2026' };
 
-  it('queries exactly the window months (Q3 = 1 July → 30 September 23:59:59)', async () => {
+  it('queries exactly the window months (Q3 = Italian July start up to October start, exclusive)', async () => {
     mockSnapshots([]);
     mockExpenses([]);
 
@@ -501,12 +501,9 @@ describe('buildAssistantPeriodRangeContext', () => {
       .map((call) => (call.value as { toDate: () => Date }).toDate());
     expect(bounds).toHaveLength(2);
     const [start, end] = bounds;
-    expect(start.getMonth()).toBe(6); // July
-    expect(start.getDate()).toBe(1);
-    expect(end.getMonth()).toBe(8); // September
-    expect(end.getDate()).toBe(30);
-    expect(end.getHours()).toBe(23);
-    expect(end.getSeconds()).toBe(59);
+    expect(start.toISOString()).toBe('2026-06-30T22:00:00.000Z');
+    expect(end.toISOString()).toBe('2026-09-30T22:00:00.000Z');
+    expect(expenseWhereCalls.filter(call => call.field === 'date').map(call => call.op)).toEqual(['>=', '<']);
   });
 
   it('takes the closing snapshot of the window and the one before it opens as the baseline', async () => {
