@@ -8,8 +8,8 @@ Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex (sessione nu
 Verifica: casi a mano (§ 6), Vitest, e2e nelle due lingue del browser, prova su iPhone.
 ```
 
-Scritta il 23/12/2026 su `1672f51c` (PR #350 unita). Card Todoist `6j9PRvJJFw4pQ8xJ`. Le decisioni del § 5 sono
-**proposte**: valgono dopo la conferma di Giorgio. Schizzo oggi/proposta con un campo da provare:
+Scritta il 23/12/2026 su `1672f51c` (PR #350 unita). Card Todoist `6j9PRvJJFw4pQ8xJ`. Giorgio ha confermato le decisioni
+del § 5 il 23/12/2026; la critica di Codex è da fare. Schizzo oggi/proposta con un campo da provare:
 <https://claude.ai/artifact/K4HZMv9N5a4HPvrGRmvmhE>.
 
 ## 1. Obiettivo e perimetro (AFU)
@@ -186,7 +186,7 @@ differenza coincide con padding e bordo (24+2 e 8+2), cioè iOS non applica `box
 
 ## 5. Decisioni
 
-| ID | Proposta | Alternative scartate | Motivo |
+| ID | Decisione | Alternative scartate | Motivo |
 | --- | --- | --- | --- |
 | D-VI1 | Campo di testo con una lettura unica: virgola e punto accettati dovunque | Tenere `type="number"` e fissare la lingua: né Chromium né Safari la prendono dalla pagina. Convertire il tasto virgola in punto: non copre l'incolla | La cifra non dipende più dal browser |
 | D-VI2 | Migliaia fuori dal campo, cifre semplici mentre si scrive | Migliaia mentre si scrive: il cursore salta. Mai migliaia: contro D-SM1 | Comportamento già provato nel Piano dei budget |
@@ -266,7 +266,7 @@ tocca `TransactionDialog`, appena cambiato dalla #350: i suoi test restano verdi
 
 ## 9. Punti aperti
 
-- **P1** — D-VI1…D-VI5 da confermare.
+- **P1** — Chiuso il 23/12: D-VI1…D-VI5 confermate da Giorgio.
 - **P2** — Che cosa legge Safari sull'iPhone di Giorgio nel campo di oggi (primo campo dello schizzo). Non cambia la
   soluzione; serve a descrivere il difetto e il controllo di accettazione.
 - **P3** — Cifre già salvate sbagliate: la specifica non le cerca. Se P2 mostra una cifra cento volte più grande, si
