@@ -1,14 +1,15 @@
 # Previdenza su desktop (dossier)
 
 ```
-Categoria proposta: diffuso (PD1, PD3); critico PD2 — da confermare dal proprietario
+Categoria: diffuso (PD1, PD3); critico PD2 — confermata dal proprietario il 23/12/2026
 Motivo: PD1 e PD3 cambiano disposizione e testi su primitive condivise (`useFillRows`, `tileFill`, `PageVerdict`), non i
         numeri; PD2 mostra un numero nuovo su cui si giudica il fondo.
 ```
 
 > Card Todoist «review anche alla UI desktop della pagina Previdenza» (`6j9j8X382R2HVv9J`). Review di design del
 > 23 dicembre 2026. D-PD1–D-PD7 prese dal proprietario lo stesso giorno («Tutte e sette, con i miei consigli»).
-> Specifica tecnica (§ 8) scritta il 23/12/2026, dopo l'unione della PR #355 (TB4). D-PD8–D-PD11 sono proposte.
+> Specifica tecnica (§ 8) scritta il 23/12/2026, dopo l'unione della PR #355 (TB4). D-PD8–D-PD10 prese lo
+> stesso giorno; D-PD11 è una proposta.
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/9APieH3fXXN2vgwSqxDGyC, oggi e proposta. Le
 > proposte sono montate sulla pagina vera con dati inventati; i testi nuovi sono una prima stesura. Dove schizzo e testo
@@ -80,9 +81,9 @@ intero la pagina si allunga e il grafico con lei.
 | D-PD5 | **Presa** (23/12) | Il grafico mostra anche il capitale entrato; lo spazio fra le linee è il mercato. In una PR a parte. | Una curva sola: i versamenti sembrano rendimento. |
 | D-PD6 | **Presa** (23/12) | Con due contribuenti, Rendimento e Anno fiscale hanno una colonna per persona, senza la barra del tetto. Da tre in su, blocchi. | Blocchi impilati: 164 px vuoti in Anno fiscale. |
 | D-PD7 | **Presa** (23/12) | Su desktop «Aggiorna valore» sta solo nella fascia in alto, che non scorre. | Anche nel tile: doppione sempre visibile, che a 1440 va a capo. |
-| D-PD8 | Proposta | La riga «Contributo datoriale» esce da Rendimento e resta in «Come si calcola». | Tenerla: conta la finestra misurata (900 €), mentre verdetto e tabella contano l'anno (1.050 €). Due cifre del datore diverse nella stessa pagina. |
-| D-PD9 | Proposta | Rendimento e Anno fiscale aggiungono righe vere quando il vicino è più alto. Il numero di righe può cambiare con i dati (come D-TL2). | Righe fisse, come negli schizzi: fino a 89 px bianchi in Anno fiscale per chi non ha il plafond e 136–155 con un fondo non assegnato. |
-| D-PD10 | Proposta | Senza grafico (primo mese, storico non letto) Il fondo oggi sta su una riga sola e Versamenti va a tutta larghezza. Le istruzioni del primo uso stanno in Rendimento. | Disposizione unica: circa 500 px bianchi nel tile principale per ogni fondo nuovo. |
+| D-PD8 | **Presa** (23/12) | La riga «Contributo datoriale» esce da Rendimento e resta in «Come si calcola». | Tenerla: conta la finestra misurata (900 €), mentre verdetto e tabella contano l'anno (1.050 €). Due cifre del datore diverse nella stessa pagina. |
+| D-PD9 | **Presa** (23/12) | Rendimento e Anno fiscale aggiungono righe vere quando il vicino è più alto. Il numero di righe può cambiare con i dati (come D-TL2). | Righe fisse, come negli schizzi: fino a 89 px bianchi in Anno fiscale per chi non ha il plafond e 136–155 con un fondo non assegnato. |
+| D-PD10 | **Presa** (23/12) | Senza grafico (primo mese, storico non letto) Il fondo oggi sta su una riga sola e Versamenti va a tutta larghezza. Le istruzioni del primo uso stanno in Rendimento. | Disposizione unica: circa 500 px bianchi nel tile principale per ogni fondo nuovo. |
 | D-PD11 | Proposta | Con più contribuenti il capitale entrato si disegna solo se sono tutti misurati e dalla stessa data. | Disegnarlo sempre: con finestre diverse lo spazio fra le linee non è la somma dei guadagni nei tile. |
 
 ## 7. Criteri di accettazione
@@ -104,7 +105,7 @@ committato, in 17 situazioni inventate a 1280, 1440 e 1920 (§ 8.5).
 
 ### 8.1 Ordine, ruoli e vincoli
 
-| Task | Cosa | Decisioni | Categoria proposta | Specifica → critica → codice → review |
+| Task | Cosa | Decisioni | Categoria | Specifica → critica → codice → review |
 | --- | --- | --- | --- | --- |
 | PD1 | La pagina: tabella per mese, disposizione, testi, Dettaglio, pulsante | D-PD1–4, 7, 8–10 | diffuso | Claude → nessuna → Claude → Claude, sessione nuova |
 | PD2 | Il grafico con il capitale entrato; euro interi nelle sintesi | D-PD5 | critico | Claude → Codex, che prepara i casi → Claude → Codex |
@@ -292,9 +293,7 @@ Limiti della sonda: 48 px di bianco in più per tile, 8 px per riga, 56 px per l
 
 ## 9. Punti aperti
 
-- D-PD8, D-PD9 e D-PD10 aspettano il proprietario. La specifica di PD1 le dà per approvate: se una cambia, cambia il § 8.2.
 - D-PD11 si approva con la specifica di PD2, dopo la critica di Codex.
-- Le categorie del § 8.1 vanno confermate.
 
 Chiusi con questa stesura: etichetta di gennaio con competenza dell'anno prima (§ 8.2), testi stato per stato (§ 8.4), conto
 della crescita sotto `desktop:` (§ 8.2: «Come si calcola», a ogni larghezza).
