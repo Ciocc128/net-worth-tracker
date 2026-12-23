@@ -280,7 +280,7 @@ Giorgio lo chiede; UM2 sta per ultima del telefono perché richiede l'iPhone. Ne
   nascondere il titolo quando coincide (cambia l'altezza delle righe).
 - **D-UM12 — N5: contorno sulle righe, pieno solo sulla prima da fare.** *Scartato*: un solo «Registra tutto» (scrive più
   operazioni in un gesto: il PAC propone e mai scrive da solo).
-- **D-UM13 — N6: larghezza massima del feed.** *Scartato*: «Tabella» come vista iniziale su desktop (nasconde la lista).
+- **D-UM13 — N6: larghezza massima del feed** (per Versamenti superata da D-PD1, `doc/previdenza-desktop`)**.** *Scartato*: «Tabella» come vista iniziale su desktop (nasconde la lista).
 - **D-UM14 — N12/N14: Bear in ardesia, «vendi» resta viola (22/11/2026); N14 solo audit più regola.** *Scartato*: unificare le maiuscole con
   un cambio globale (tocca ogni etichetta e i test che le cercano).
 
