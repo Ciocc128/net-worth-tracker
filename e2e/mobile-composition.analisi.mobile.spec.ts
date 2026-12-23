@@ -106,6 +106,24 @@ test.describe('Analisi, composed for a phone', () => {
     await expect(trigger(page, 'analisi-scheda')).toHaveCount(0);
   });
 
+  for (const width of [390, 1024]) {
+    test(`closing after a drill into a subcategory gives the focus back to the category row, at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+      await openAnalisi(page);
+      await trigger(page, 'analisi-spese').press('Enter');
+      const row = page.locator('#analisi-spese-panel').getByRole('button', { name: /^Casa, / });
+      const panel = page.locator('#analisi-scheda-panel');
+      for (const key of ['Enter', 'Escape']) {
+        await row.press('Enter');
+        await panel.getByRole('list', { name: 'Sottocategorie di Casa' }).getByRole('button', { name: /^Condominio, / }).press('Enter');
+        await expect(page).toHaveURL(/focusSub/);
+        await panel.getByRole('button', { name: 'Chiudi la scheda' }).press(key);
+        await expect(trigger(page, 'analisi-scheda')).toHaveCount(0);
+        await expect(row).toBeFocused();
+      }
+    });
+  }
+
   test('the first screen: the first sentence, Entrate and Risparmio, the Periodo trio lifted, the rows closed in DOM order', async ({ page }) => {
     await openAnalisi(page);
     const verdict = verdictOf(page);

@@ -40,6 +40,8 @@ const expectListsFilled = async (page: Page, context: string) => {
 const chooseThisMonth = async (page: Page) => {
   await page.getByRole('combobox', { name: 'Mese' }).filter({ visible: true }).click();
   await page.getByRole('option').nth(new Date().getMonth() + 1).click();
+  // Il mese è letto quando Fuori scala non dice più di essere misurato su un altro periodo.
+  await expect(tile(page, OUT_OF_SCALE)).not.toContainText('non sul periodo scelto', { timeout: 30_000 });
 };
 
 test.afterAll(removeAnalisiFixture);

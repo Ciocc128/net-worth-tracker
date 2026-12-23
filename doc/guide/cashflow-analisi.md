@@ -122,7 +122,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   below `sm` ONE row of two menus, «Periodo» (a past year is its own item, `periodMenuValue`) and «Mese» (UM4 P13,
   2026-11-22: a scrolling pill clipped «Storico», the 2×2 grid after it took three rows); closing the
   Scheda — «Chiudi», «Indietro» at category level, or **Escape on the cell** — returns the focus to the control that opened it
-  (`focusTriggerRef`, captured in `handleEntitySelect` when the opener is a control on the page; a category's row that no
+  (`focusTriggerRef`, captured in `handleEntitySelect` when the opener is a control on the page and outside the Scheda, so a drill into a
+  subcategory keeps the first one; a category's row that no
   longer fits keeps its list open until «Mostra meno», and an opener that is gone gives the focus to its tile), and the search's modal names its
   trigger through `returnFocusTo` and its listbox in Italian (cmdk's default was «Suggestions»). The month names of the months
   still in the calendar keep the full muted token: `opacity-60` over it measured 3,30:1 dark / 2,30:1 light. `desktop:h-7` (28px)

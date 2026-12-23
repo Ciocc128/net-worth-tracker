@@ -720,9 +720,12 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
       if (!resolved) return;
       // Remember the opener only when it is a real control on the page (the search's modal has
       // its own trigger, and a click on the Sankey lands on the svg — neither is a stop to return to).
+      // Nor is a subcategory's row inside the Scheda, which goes with it: the opener stays the one before.
       const active = document.activeElement;
-      focusTriggerRef.current = active instanceof HTMLElement && active !== document.body && !active.closest('[role="dialog"]') && !active.closest('svg') ? active : focusTriggerRef.current;
-      focusTileRef.current = focusTriggerRef.current?.closest('section') ?? null;
+      if (active instanceof HTMLElement && active !== document.body && !active.closest('[role="dialog"]') && !active.closest('svg') && !schedaRef.current?.contains(active)) {
+        focusTriggerRef.current = active;
+        focusTileRef.current = active.closest('section');
+      }
       setDrillDown({
         level: resolved.subCategory ? 'expenseList' : 'subcategory',
         chartType: target.expenseType === 'income' ? 'income' : 'expenses',

@@ -253,6 +253,30 @@ test('«Riprova» che riesce lascia il focus nella Scheda', async ({ page }) => 
   await expect(page.getByRole('group', { name: 'Dettaglio di Casa' })).toBeFocused();
 });
 
+test('gives the focus back to the category row after a drill into a subcategory, on each way out', async ({ page }) => {
+  await gotoAnalisi(page);
+  const row = page.getByRole('region', { name: 'Spese per categoria' }).getByRole('button', { name: /^Casa, / });
+  const closeButton = page.getByRole('button', { name: 'Chiudi la scheda' });
+  const back = page.getByRole('button', { name: /^Indietro/ });
+  const ways = [
+    () => closeButton.press('Enter'),
+    () => closeButton.press('Escape'),
+    async () => {
+      await back.press('Enter');
+      await expect(page).not.toHaveURL(/focusSub/);
+      await back.press('Enter');
+    },
+  ];
+  for (const leave of ways) {
+    await row.press('Enter');
+    await scheda(page).getByRole('list', { name: 'Sottocategorie di Casa' }).getByRole('button', { name: /^Condominio, / }).press('Enter');
+    await expect(page).toHaveURL(/focusSub/);
+    await leave();
+    await expect(scheda(page)).toHaveCount(0);
+    await expect(row).toBeFocused();
+  }
+});
+
 test('fetches the body of the Scheda only after the movements have been read', async ({ page }) => {
   test.setTimeout(120_000);
   const chunk = probeChunks(page, SCHEDA_SIGNATURE);
