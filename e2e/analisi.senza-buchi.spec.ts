@@ -4,7 +4,7 @@
  * con `analisiFixture.ts`; solo geometria e struttura, mai una cifra della pagina.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { expectNoHoles, MAX_ROW_AIR, measureTiles, type TileReport } from './noHoles';
+import { expectNoHoles, MAX_ROW_AIR, MAX_TILE_AIR, measureTiles, type TileReport } from './noHoles';
 import { hotName, LONG_NAME, nearName, removeAnalisiFixture, seedAnalisiFixture, wrappedName } from './analisiFixture';
 
 const GRID = 'analisi-grid';
@@ -22,6 +22,24 @@ const open = async (page: Page, width: number) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto('/dashboard/analisi');
   await expect(tile(page, OUT_OF_SCALE)).toBeVisible({ timeout: 60_000 });
+};
+
+/** I limiti sulle due liste per categoria: con queste forme Fuori scala non ha medie, quindi nessuna riga (D-TL9). */
+const expectListsFilled = async (page: Page, context: string) => {
+  await page.waitForTimeout(800);
+  const lists = (await measureTiles(page, GRID)).filter((t) => t.label.endsWith('per categoria'));
+  expect(lists).toHaveLength(2);
+  for (const t of lists) {
+    expect(t.below, `${context} · ${t.label}`).toBeLessThanOrEqual(1);
+    expect(t.air, `${context} · ${t.label}`).toBeLessThanOrEqual(MAX_TILE_AIR + 1);
+    expect(t.band, `${context} · ${t.label}`).toBeLessThanOrEqual(MAX_ROW_AIR + 1);
+  }
+  return lists;
+};
+
+const chooseThisMonth = async (page: Page) => {
+  await page.getByRole('combobox', { name: 'Mese' }).filter({ visible: true }).click();
+  await page.getByRole('option').nth(new Date().getMonth() + 1).click();
 };
 
 test.afterAll(removeAnalisiFixture);
@@ -126,11 +144,63 @@ test('cambiare periodo senza ricaricare: con meno righe nella stessa altezza il 
   const rows = tile(page, 'Entrate per categoria').getByRole('listitem');
   // L'anno riempie il tile con otto righe; nel mese sono sei, e la lista resta alta uguale: nessuna misura nuova da sola.
   await expect(rows).toHaveCount(8);
-  await page.getByRole('combobox', { name: 'Mese' }).filter({ visible: true }).click();
-  await page.getByRole('option').nth(new Date().getMonth() + 1).click();
+  await chooseThisMonth(page);
   await expect(rows).toHaveCount(6);
   await page.waitForTimeout(800);
   for (let n = 0; n < 6; n++) expect((await rows.nth(n).boundingBox())!.height).toBeLessThanOrEqual(36.5 + MAX_ROW_AIR + 0.5);
+});
+
+test('l\'ultima riga vera è più alta di quella che sostituisce: si vede «Un\'altra categoria», non un vuoto (riesame di TB4)', async ({ page }) => {
+  await seedAnalisiFixture({ hot: 0, near: 12, income: 18, long: 'expenses' });
+  await open(page, 1440);
+  await chooseThisMonth(page);
+  const spese = tile(page, 'Spese per categoria');
+  await expect(spese).toContainText('Altre 4 categorie');
+  const before = await expectListsFilled(page, 'chiuse');
+  await tile(page, 'Entrate per categoria').getByRole('button', { name: /^Mostra tutte/ }).click();
+  await expect(spese.getByRole('button', { name: /^Manutenzione/ })).toHaveCount(11);
+  // La dodicesima: 2500 − 11 × 50.
+  await expect(spese.getByRole('listitem').last()).toContainText(/Un'altra categoria\s*1\.950\s€/);
+  await expectListsFilled(page, 'Entrate aperte');
+  await tile(page, 'Entrate per categoria').getByRole('button', { name: /^Mostra meno/ }).click();
+  expect(await expectListsFilled(page, 'richiuse')).toEqual(before);
+});
+
+test('chiudendo la Scheda il focus torna alla riga che l\'ha aperta, anche se allargando la pagina non ci starebbe più', async ({ page }) => {
+  await seedAnalisiFixture({ hot: 0, near: 18, income: 12, long: 'income' });
+  await open(page, 1440);
+  await chooseThisMonth(page);
+  const spese = tile(page, 'Spese per categoria');
+  const thirteenth = spese.getByRole('button', { name: /^Spesa 13, / });
+  await expect(thirteenth).toBeVisible();
+  await thirteenth.press('Enter');
+  const close = page.getByRole('button', { name: 'Chiudi la scheda' });
+  await expect(close).toBeVisible();
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.waitForTimeout(800);
+  await close.press('Enter');
+  await expect(close).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await expect(thirteenth).toBeFocused();
+  // «Mostra meno» la richiude, e il tasto resta.
+  await spese.getByRole('button', { name: /^Mostra meno/ }).press('Enter');
+  await expect(thirteenth).toHaveCount(0);
+  await expect(spese.getByRole('button', { name: /^Mostra tutte/ })).toBeFocused();
+  await expectListsFilled(page, 'richiusa a 1920');
+});
+
+test('se il riferimento che ha aperto la Scheda non c\'è più, il focus resta nel suo tile', async ({ page }) => {
+  await seedAnalisiFixture({ hot: 1, near: 12, income: 8 });
+  await open(page, 1440);
+  await expectNoHoles(page, GRID, 'a 1440', COLUMNS);
+  const count = await references(page).count();
+  await references(page).last().press('Enter');
+  const close = page.getByRole('button', { name: 'Chiudi la scheda' });
+  await expect(close).toBeVisible();
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect.poll(() => references(page).count()).toBeLessThan(count);
+  await close.press('Enter');
+  await expect(tile(page, OUT_OF_SCALE).locator(':focus')).toHaveCount(1);
 });
 
 test('un riferimento apre la sua scheda; aprirla e allungare Spese per categoria non sposta le righe', async ({ page }) => {

@@ -25,6 +25,8 @@ export interface RankedRow {
   subline?: string;
   /** Drawn in the room a taller neighbour leaves (`useFillRows`): the row says so, with its key. */
   fill?: boolean;
+  /** px of the closing row a `fill` row takes the place of. */
+  fillReplaces?: number;
 }
 
 /**
@@ -152,6 +154,7 @@ export function RankedRows({ rows, color, remainders, labelClassName, onRowClick
           <motion.li
             key={slot}
             data-fill-row={row.fill ? row.key : undefined}
+            data-fill-replaces={row.fill ? row.fillReplaces : undefined}
             layout={morph.animate ? 'position' : false}
             transition={RERANK_SPRING}
             exit={ROW_EXIT}

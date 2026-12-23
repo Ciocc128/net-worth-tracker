@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import { EXPENSE_TYPE_LABELS, type Expense, type ExpenseType } from '@/types/expenses';
 import type { Narrative } from '@/lib/utils/narrative';
@@ -8,7 +9,7 @@ import type { CompositionSlice } from '@/lib/utils/cashflowComposition';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { DrillBreadcrumb } from '@/components/ui/drill-breadcrumb';
 import { ErrorNotice } from '@/components/ui/error-notice';
-import { lazyComponent, type LazyLoadState } from '@/components/ui/lazy-component';
+import { lazyComponent } from '@/components/ui/lazy-component';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DrillSlide } from '@/components/ui/drill-slide';
 
@@ -24,17 +25,17 @@ const DOSSIER_CHARTS = {
 /** For `usePreloadWhenIdle`, once the page has its data. */
 export const SCHEDA_LAZY_CHUNKS = [SchedaBody, DOSSIER_CHARTS];
 
-const bodyFallback = ({ failed, retry }: LazyLoadState) =>
-  failed ? (
+function BodyFallback({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  if (!failed) return <Skeleton className="h-[320px] w-full rounded-lg" />;
+  return (
     <ErrorNotice
       notice={{ eyebrow: 'Dettaglio non caricato', message: 'Non è stato possibile caricare il dettaglio di questa voce.', reassurance: 'I tuoi dati non sono stati toccati.', retryLabel: 'Riprova' }}
-      onRetry={retry}
+      onRetry={onRetry}
       // Inside a tile already: the words and the button, no second surface.
       className="flex flex-col gap-3 border-0 bg-transparent p-0 shadow-none"
     />
-  ) : (
-    <Skeleton className="h-[320px] w-full rounded-lg" />
   );
+}
 
 export interface SchedaFocus {
   level: 'subcategory' | 'expenseList';
@@ -81,6 +82,7 @@ const ACTION_CLASS =
  * The tile is a grid cell like the others; the page scrolls to it on focus.
  */
 export function SchedaTile({ focus, scope, reading, allExpenses, color, period, periodLabel, historyStartYear, subcategoryRows, transactions, onBack, onClose, onCategoryCrumb, onSubcategorySelect, collapse, asideWhenClosed, className }: SchedaTileProps) {
+  const bodyRef = useRef<HTMLDivElement>(null);
   const isIncome = focus.kind === 'income';
   const title = focus.subCategory?.label ?? focus.category.label;
   const levelKey = `${focus.category.expenseType}:${focus.category.key}:${focus.subCategory?.key ?? ''}`;
@@ -126,8 +128,19 @@ export function SchedaTile({ focus, scope, reading, allExpenses, color, period, 
         {/* The level slides the way the reader went: down from the right, up from the left
             (doc/animazioni/README.md § 5.5); the breadcrumb above says where at once. */}
         <DrillSlide className="mt-4" levelKey={levelKey} depth={focus.subCategory ? 2 : 1}>
+          {/* Holds the focus while the body is tried again, inside the panel, so Escape still closes the Scheda. */}
+          <div ref={bodyRef} tabIndex={-1} role="group" aria-label={`Dettaglio di ${title}`} className="outline-none">
           <SchedaBody
-            fallback={bodyFallback}
+            fallback={({ failed, retry }) => (
+              <BodyFallback
+                failed={failed}
+                onRetry={() => {
+                  // Before the button goes: the focus it holds must have a place.
+                  bodyRef.current?.focus({ preventScroll: true });
+                  retry();
+                }}
+              />
+            )}
             focus={focus}
             scope={scope}
             allExpenses={allExpenses}
@@ -140,6 +153,7 @@ export function SchedaTile({ focus, scope, reading, allExpenses, color, period, 
             onSubcategorySelect={onSubcategorySelect}
             scopeKey={scopeKey}
           />
+          </div>
         </DrillSlide>
       </Tile>
   );

@@ -411,6 +411,8 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   // The element that opened the Scheda (a row, a node's tile, the search's trigger): where the
   // keyboard focus returns when the Scheda closes. Closing left it on `body` until 2026-09-14.
   const focusTriggerRef = useRef<HTMLElement | null>(null);
+  // Its tile, for an opener that is gone when the Scheda closes (a reference of Fuori scala after a resize).
+  const focusTileRef = useRef<HTMLElement | null>(null);
 
   // The ONE landing on entity focus — owned by the landing path (handleEntitySelect and the URL
   // restore), never by a parallel effect. Deferred one tick so the Scheda cell exists. Below
@@ -439,8 +441,10 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
   const restoreFocusToTrigger = useCallback((): boolean => {
     const trigger = focusTriggerRef.current;
     focusTriggerRef.current = null;
-    if (!trigger || !trigger.isConnected) return false;
-    trigger.focus();
+    const target = trigger?.isConnected ? trigger : focusTileRef.current?.querySelector<HTMLElement>('ul button, button');
+    focusTileRef.current = null;
+    if (!target?.isConnected) return false;
+    target.focus();
     return true;
   }, []);
 
@@ -718,6 +722,7 @@ export function AnalisiTab({ ownerId, categories, loading: taxonomyLoading, load
       // its own trigger, and a click on the Sankey lands on the svg — neither is a stop to return to).
       const active = document.activeElement;
       focusTriggerRef.current = active instanceof HTMLElement && active !== document.body && !active.closest('[role="dialog"]') && !active.closest('svg') ? active : focusTriggerRef.current;
+      focusTileRef.current = focusTriggerRef.current?.closest('section') ?? null;
       setDrillDown({
         level: resolved.subCategory ? 'expenseList' : 'subcategory',
         chartType: target.expenseType === 'income' ? 'income' : 'expenses',

@@ -29,6 +29,8 @@ export interface AnalisiShape {
   income: number;
   /** Every reference has a name on two lines, and spends 199 (the first: −0,5% on its average) or 150 this month. */
   wrapped?: boolean;
+  /** With `wrapped`, this month's amounts fall by 50 from 2.500 and the names may be short on one side: the reviewer's shape. */
+  long?: 'expenses' | 'income';
   /** Income categories of last month alone: in the year, not in this month. */
   incomeBefore?: number;
   /** The first of each kind has a name as long as a person may write one. */
@@ -40,7 +42,7 @@ export const hotName = (n: number) => `Sopra ${n + 1}`;
 export const wrappedName = (n: number) => `Manutenzione straordinaria dell'automobile e del giardino ${n}`;
 export const nearName = (n: number) => `Vicina ${n + 1}`;
 
-export async function seedAnalisiFixture({ hot, near, fresh = 0, income, longNames = false, wrapped = false, incomeBefore = 0 }: AnalisiShape): Promise<void> {
+export async function seedAnalisiFixture({ hot, near, fresh = 0, income, longNames = false, wrapped = false, incomeBefore = 0, long }: AnalisiShape): Promise<void> {
   await removeAnalisiFixture();
   const now = new Date();
   const day = (monthsAgo: number) => new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1, 12);
@@ -55,6 +57,11 @@ export async function seedAnalisiFixture({ hot, near, fresh = 0, income, longNam
   for (let n = 0; n < near; n++) category(`e2e-tb4-near-${n}`, wrapped ? wrappedName(n) : name(n, nearName(n)), wrapped ? (n === 0 ? 199 : 150) : AVERAGE * 1.2 - n * 10, AVERAGE);
   for (let n = 0; n < fresh; n++) category(`e2e-tb4-fresh-${n}`, `Nuova ${n + 1}`, 60 + n * 10, 0);
   for (let n = 0; n < income; n++) rows.push({ type: 'income', id: `e2e-tb4-income-${n}`, name: name(n, `Entrata ${n + 1}`), amount: 2500 - n * 100, date: day(0) });
+  if (long) {
+    rows.length = 0;
+    for (let n = 0; n < near; n++) category(`e2e-tb4-near-${n}`, long === 'expenses' ? wrappedName(n) : `Spesa ${n + 1}`, 2500 - n * 50, 0);
+    for (let n = 0; n < income; n++) rows.push({ type: 'income', id: `e2e-tb4-income-${n}`, name: long === 'income' ? wrappedName(n) : `Entrata ${n + 1}`, amount: 2500 - n * 50, date: day(0) });
+  }
   for (let n = 0; n < incomeBefore; n++) rows.push({ type: 'income', id: `e2e-tb4-before-${n}`, name: `Entrata di prima ${n + 1}`, amount: 1000 - n * 100, date: day(1) });
   if (rows.length > MAX_ROWS) throw new Error(`${rows.length} rows, more than the fixture removes`);
   await Promise.all(

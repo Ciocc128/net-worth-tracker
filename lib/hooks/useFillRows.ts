@@ -29,6 +29,8 @@ export interface FillRows {
   creditStyle: CSSProperties;
   /** Per list, how many of its rows are drawn. */
   counts: number[];
+  /** What the rows with an id took when they were drawn. */
+  drawn: DrawnHeights;
   /** px the neighbours leave, rows and steps included; null until the box is measured with the current `measureKey`. */
   room: number | null;
 }
@@ -73,7 +75,8 @@ export function useFillRows(lists: number[][] | ((room: number, drawn: DrawnHeig
       });
       heights.current = { width, drawn: sameHeights(known, heights.current.drawn) ? heights.current.drawn : known };
       const nextDrawn = heights.current.drawn;
-      const extra = rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0)
+      // A row that takes the place of a shorter one (a list's «Altre N») counts for what it adds to it.
+      const extra = rows.reduce((sum, row) => sum + row.getBoundingClientRect().height - Number(row.dataset.fillReplaces ?? 0), 0)
         + Array.from(content.querySelectorAll<HTMLElement>('[data-fill-grow]')).reduce((sum, el) => sum + Number(el.dataset.fillGrow), 0);
       content.style.flexGrow = grow;
       const height = Math.round(box.getBoundingClientRect().height);
@@ -98,6 +101,7 @@ export function useFillRows(lists: number[][] | ((room: number, drawn: DrawnHeig
   // (`flex flex-1 flex-col`).
   return [boxRef, {
     counts,
+    drawn,
     room: measured?.key === measureKey ? room : null,
     // A sum of grow factors under 1 hands out only that share of the free space: the part no row took.
     contentStyle: { flexGrow: room > taken ? (room - taken) / room : 0, flexShrink: 0, flexBasis: 'auto' },

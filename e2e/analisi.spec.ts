@@ -216,6 +216,43 @@ test('says when the body of the Scheda could not be loaded: it can be closed, an
   await expect(scheda(page)).toHaveCount(0);
 });
 
+test('«Riprova» da tastiera tiene il focus nella Scheda: nuovo errore, attesa con Esc, e caricamento', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+  const detail = page.getByRole('group', { name: 'Dettaglio di Casa' });
+  const retry = scheda(page).getByRole('button', { name: 'Riprova' });
+  await page.goto('/dashboard/analisi?focusType=fixed&focusCat=e2e-cat-casa', { waitUntil: 'domcontentloaded' });
+  await retry.press('Enter', { timeout: 60_000 });
+  await expect(detail).toBeFocused();
+  await expect(retry).toBeVisible();
+  await expect(detail).toBeFocused();
+
+  // La rete torna, ma il codice si fa attendere: Esc chiude, e il suo arrivo non riapre niente.
+  chunk.restore();
+  const held = await holdChunks(page, SCHEDA_SIGNATURE);
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+  await expect(detail).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(scheda(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/focusCat/);
+  held.release();
+  await page.waitForTimeout(500);
+  await expect(scheda(page)).toHaveCount(0);
+});
+
+test('«Riprova» che riesce lascia il focus nella Scheda', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+  await page.goto('/dashboard/analisi?focusType=fixed&focusCat=e2e-cat-casa', { waitUntil: 'domcontentloaded' });
+  const retry = scheda(page).getByRole('button', { name: 'Riprova' });
+  await expect(retry).toBeVisible({ timeout: 60_000 });
+  chunk.restore();
+  await retry.press('Enter');
+  await expect(perYearTable(page)).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Dettaglio di Casa' })).toBeFocused();
+});
+
 test('fetches the body of the Scheda only after the movements have been read', async ({ page }) => {
   test.setTimeout(120_000);
   const chunk = probeChunks(page, SCHEDA_SIGNATURE);

@@ -68,7 +68,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   the others only at `desktop:`. The row heights the hook counts with are constants in `FuoriScalaTile`: a change to the
   row's padding or text size changes them too. The two category lists draw more
   than their eight rows in the same way (`CategorieTile`; a name that wraps is counted as drawn, by its key in
-  `data-fill-row`), and the residual row says what is left. Then `BreathingRows` lets them and Spese maggiori breathe up to
+  `data-fill-row`), and the residual row says what is left;
+  the last real row takes its place, so it costs only what it is taller than it. Then `BreathingRows` lets them and Spese maggiori breathe up to
   8px a row. All pass a `measureKey` that names the list, or a change of period keeps the room of the one before. Proof:
   `e2e/analisi.senza-buchi.spec.ts` with `analisiFixture.ts`.
 - **The Scheda's pace is measured on the months LIVED, never a calendar total over the months lived** (2026-09-14, the P0 of the
@@ -121,7 +122,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   below `sm` ONE row of two menus, «Periodo» (a past year is its own item, `periodMenuValue`) and «Mese» (UM4 P13,
   2026-11-22: a scrolling pill clipped «Storico», the 2×2 grid after it took three rows); closing the
   Scheda — «Chiudi», «Indietro» at category level, or **Escape on the cell** — returns the focus to the control that opened it
-  (`focusTriggerRef`, captured in `handleEntitySelect` when the opener is a control on the page), and the search's modal names its
+  (`focusTriggerRef`, captured in `handleEntitySelect` when the opener is a control on the page; a category's row that no
+  longer fits keeps its list open until «Mostra meno», and an opener that is gone gives the focus to its tile), and the search's modal names its
   trigger through `returnFocusTo` and its listbox in Italian (cmdk's default was «Suggestions»). The month names of the months
   still in the calendar keep the full muted token: `opacity-60` over it measured 3,30:1 dark / 2,30:1 light. `desktop:h-7` (28px)
   is never a target here: the Scheda's exits, the Flusso's toggle and the Confronto's year select are `desktop:h-8`.
@@ -172,7 +174,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   dossier, the subcategories, the transactions) is a `lazyComponent` in `SchedaTile.tsx`, preloaded with its plot by
   `SCHEDA_LAZY_CHUNKS` when the page is idle after its data, **the movements included** (`!loading`, not the taxonomy's
   alone). The tile AROUND it is in the page: breadcrumb, «Chiudi» and the place the focus lands on are there at once,
-  so a late body never moves the focus and a body that cannot be loaded says so, with «Riprova». Nothing static may
+  so a late body never moves the focus and a body that cannot be loaded says so, with «Riprova», which leaves the focus on
+  the group around the body, inside the panel: Escape still closes. Nothing static may
   import `EntityDossier.tsx` or `SchedaBody.tsx`. Held in `e2e/analisi.spec.ts` (chunk late, chunk lost, read late).
 - **Every other plot of the page is lazy too** (2026-09-30): the three disclosures' (`ConfrontoAnnualeCharts.tsx`,
   `SavingsRateLineChart.tsx`, `AndamentoStoricoCharts.tsx`) and the Scheda's trend (`EntityTrendChart.tsx`) are
