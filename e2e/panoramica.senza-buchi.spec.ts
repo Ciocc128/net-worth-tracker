@@ -117,6 +117,25 @@ test('una lettura salvata lascia il posto ai dati nuovi: la disposizione è quel
   await expectNoHoles(page, GRID, 'inizio mese', FIRST);
 });
 
+test('dopo una lettura fallita, «Riprova» sceglie la disposizione dei dati riletti', async ({ page }) => {
+  await open(page, 1440, {});
+  const before = await expectNoHoles(page, GRID, 'prima', SECOND);
+  await page.waitForTimeout(1500); // il salvataggio della cache
+  // Due minuti dopo la lettura salvata è vecchia, e la rilettura fallisce.
+  await page.clock.install({ time: new Date(Date.now() + 2 * 60_000) });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.route('**/api/dashboard/overview*', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto('/dashboard');
+  const retry = page.getByRole('button', { name: 'Riprova' });
+  await retry.waitFor({ timeout: 45_000 });
+  await expect(page.getByTestId(GRID)).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await patchPanoramica(page, {});
+  await retry.click();
+  await expect(page.getByTestId(GRID)).toBeVisible();
+  expect(await expectNoHoles(page, GRID, 'dopo «Riprova»', SECOND)).toEqual(before);
+});
+
 test('la disposizione resta quella dell\'apertura: periodo del grafico, larghezza, Intestatari aperto', async ({ page }) => {
   await open(page, 1440, { ownership: true });
   const before = await expectNoHoles(page, GRID, 'aperta', SECOND);

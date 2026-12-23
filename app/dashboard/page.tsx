@@ -366,6 +366,14 @@ export default function DashboardPage() {
   }, [overview, today.month, totalValue, savingsRate]);
   const verdict = useMemo(() => (verdictInput ? buildOverviewVerdict(verdictInput) : null), [verdictInput]);
 
+  // ─── Loading, then failure — never the two collapsed into one ─────────────────
+  // `loadingOverview || !overview` used to be ONE branch, so a failed read pulsed forever: the
+  // skeleton is a WAIT, and a wait that cannot end is a lie (lib/utils/statesNarrative.ts).
+  const overviewState = resolveSurfaceState({
+    loading: loadingOverview,
+    failed: overviewError || !overview || !verdict,
+  });
+
   // ─── The arrangement at `desktop:` (D-TL3, doc/tile-senza-buchi/README.md § 5) ──
   // Chosen on the first layout at this width, before it is painted, and kept while the page is open. Another account
   // is a page of its own, and so is the reread of a cached payload: it may be of last month, with other quantities.
@@ -374,7 +382,8 @@ export default function DashboardPage() {
   const [arranged, setArranged] = useState<{ key: string; arrangement: PanoramicaArrangement } | null>(null);
   const [staleAtOpening] = useState(overviewQuery.isStale);
   const rereading = staleAtOpening && !overviewQuery.isFetchedAfterMount;
-  const layoutKey = overview ? `${ownerId}|${hasExpenseStats}|${rereading}` : null;
+  // Null until the grid is drawn, a failed read included: a key that changed without a grid would never be measured.
+  const layoutKey = overviewState === 'ready' ? `${ownerId}|${hasExpenseStats}|${rereading}` : null;
   const expenseRows = expenseStats ? categoryRowCount(expenseStats.topExpenseCategories, expenseStats.currentMonth.expenses) : 0;
   useLayoutEffect(() => {
     if (!isDesktop || layoutKey === null || arranged?.key === layoutKey) return;
@@ -451,14 +460,6 @@ export default function DashboardPage() {
       <span className="hidden desktop:inline tablet-landscape:inline">{creatingSnapshot ? 'Creazione...' : 'Crea snapshot'}</span>
     </Button>
   );
-
-  // ─── Loading, then failure — never the two collapsed into one ─────────────────
-  // `loadingOverview || !overview` used to be ONE branch, so a failed read pulsed forever: the
-  // skeleton is a WAIT, and a wait that cannot end is a lie (lib/utils/statesNarrative.ts).
-  const overviewState = resolveSurfaceState({
-    loading: loadingOverview,
-    failed: overviewError || !overview || !verdict,
-  });
 
   const pageChrome = (
     <PageHeader title={header.title} description={header.date} freshness={freshness} />
@@ -739,7 +740,7 @@ export default function DashboardPage() {
               </div>
               <div
                 data-cell="entrate"
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.entrate), cells.entrate)}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(OVERVIEW_SECTION_IDS.entrate), cells.entrate)}
               >
                 <CategoryTile
                   eyebrow="Entrate per categoria"
