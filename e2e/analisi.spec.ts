@@ -14,6 +14,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { failChunks, holdChunks, probeChunks, SCHEDA_SIGNATURE } from './chunkProbe';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const PREVIOUS_YEAR = CURRENT_YEAR - 1;
@@ -30,6 +31,11 @@ function euro(amount: string): RegExp {
 /** The Scheda tile — the one landing place of every entity entry point. */
 function scheda(page: Page) {
   return page.getByRole('region', { name: /^Scheda di / });
+}
+
+/** The grid cell around it, where the focus lands. */
+function schedaCell(page: Page) {
+  return scheda(page).locator('xpath=ancestor-or-self::*[@tabindex="-1"][1]');
 }
 
 /** The dossier's period-scoped hero block ("Totale · {finestra}" + the amount under it). */
@@ -151,6 +157,148 @@ test('cold-loads a bookmarked focus URL straight into the open Scheda', async ({
   await expect(page.getByLabel('Posizione nel drill-down').getByText('Condominio')).toBeVisible();
   await expect(dossierHero(page, String(CURRENT_YEAR)).getByText(/^300(,00)?[\s ]*€$/)).toBeVisible();
   await expect(perYearTable(page).getByText(/\+50[\s ]*€ \(\+20,0%\)/)).toBeVisible();
+});
+
+test('lands on the Scheda of a bookmarked URL while its body is still on its way, and the body arrives in place', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = await holdChunks(page, SCHEDA_SIGNATURE);
+  await page.goto('/dashboard/analisi?focusType=fixed&focusCat=e2e-cat-casa', { waitUntil: 'domcontentloaded' });
+  await expect(scheda(page)).toBeVisible({ timeout: 60_000 });
+  await expect(schedaCell(page)).toBeFocused();
+  await expect(scheda(page)).toBeInViewport();
+  await expect(perYearTable(page)).toHaveCount(0);
+
+  chunk.release();
+  await expect(perYearTable(page)).toBeVisible();
+  await expect(schedaCell(page)).toBeFocused();
+});
+
+test('closes a Scheda whose body has not arrived, and a late body never moves the focus', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = await holdChunks(page, SCHEDA_SIGNATURE);
+  await page.goto('/dashboard/analisi', { waitUntil: 'domcontentloaded' });
+  const row = page.getByRole('region', { name: 'Spese per categoria' }).getByRole('button', { name: /^Casa, / });
+  await row.press('Enter', { timeout: 60_000 });
+  await expect(schedaCell(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(scheda(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/focusCat/);
+  await expect(row).toBeFocused();
+
+  await row.press('Enter');
+  await expect(schedaCell(page)).toBeFocused();
+  const elsewhere = page.getByRole('radiogroup', { name: 'Periodo di analisi' }).getByRole('radio', { checked: true });
+  await elsewhere.focus();
+  chunk.release();
+  await expect(perYearTable(page)).toBeVisible();
+  // Longer than the landing's own 50 ms.
+  await page.waitForTimeout(300);
+  await expect(elsewhere).toBeFocused();
+});
+
+test('says when the body of the Scheda could not be loaded: it can be closed, and tried again', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+  await page.goto('/dashboard/analisi?focusType=fixed&focusCat=e2e-cat-casa', { waitUntil: 'domcontentloaded' });
+  await expect(scheda(page).getByRole('alert')).toContainText('Non è stato possibile caricare', { timeout: 60_000 });
+  await expect(schedaCell(page)).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Chiudi la scheda' })).toBeVisible();
+
+  const before = chunk.failed();
+  await scheda(page).getByRole('button', { name: 'Riprova' }).click();
+  await expect.poll(() => chunk.failed()).toBeGreaterThan(before);
+  await expect(scheda(page).getByRole('alert')).toBeVisible();
+
+  chunk.restore();
+  await scheda(page).getByRole('button', { name: 'Riprova' }).click();
+  await expect(perYearTable(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Chiudi la scheda' }).click();
+  await expect(scheda(page)).toHaveCount(0);
+});
+
+test('«Riprova» da tastiera tiene il focus nella Scheda: nuovo errore, attesa con Esc, e caricamento', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+  const detail = page.getByRole('group', { name: 'Dettaglio di Casa' });
+  const retry = scheda(page).getByRole('button', { name: 'Riprova' });
+  await page.goto('/dashboard/analisi?focusType=fixed&focusCat=e2e-cat-casa', { waitUntil: 'domcontentloaded' });
+  await retry.press('Enter', { timeout: 60_000 });
+  await expect(detail).toBeFocused();
+  await expect(retry).toBeVisible();
+  await expect(detail).toBeFocused();
+
+  // La rete torna, ma il codice si fa attendere: Esc chiude, e il suo arrivo non riapre niente.
+  chunk.restore();
+  const held = await holdChunks(page, SCHEDA_SIGNATURE);
+  await retry.press('Enter');
+  await expect(retry).toHaveCount(0);
+  await expect(detail).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(scheda(page)).toHaveCount(0);
+  await expect(page).not.toHaveURL(/focusCat/);
+  held.release();
+  await page.waitForTimeout(500);
+  await expect(scheda(page)).toHaveCount(0);
+});
+
+test('«Riprova» che riesce lascia il focus nella Scheda', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = await failChunks(page, SCHEDA_SIGNATURE);
+  await page.goto('/dashboard/analisi?focusType=fixed&focusCat=e2e-cat-casa', { waitUntil: 'domcontentloaded' });
+  const retry = scheda(page).getByRole('button', { name: 'Riprova' });
+  await expect(retry).toBeVisible({ timeout: 60_000 });
+  chunk.restore();
+  await retry.press('Enter');
+  await expect(perYearTable(page)).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Dettaglio di Casa' })).toBeFocused();
+});
+
+test('gives the focus back to the category row after a drill into a subcategory, on each way out', async ({ page }) => {
+  await gotoAnalisi(page);
+  const row = page.getByRole('region', { name: 'Spese per categoria' }).getByRole('button', { name: /^Casa, / });
+  const closeButton = page.getByRole('button', { name: 'Chiudi la scheda' });
+  const back = page.getByRole('button', { name: /^Indietro/ });
+  const ways = [
+    () => closeButton.press('Enter'),
+    () => closeButton.press('Escape'),
+    async () => {
+      await back.press('Enter');
+      await expect(page).not.toHaveURL(/focusSub/);
+      await back.press('Enter');
+    },
+  ];
+  for (const leave of ways) {
+    await row.press('Enter');
+    await scheda(page).getByRole('list', { name: 'Sottocategorie di Casa' }).getByRole('button', { name: /^Condominio, / }).press('Enter');
+    await expect(page).toHaveURL(/focusSub/);
+    await leave();
+    await expect(scheda(page)).toHaveCount(0);
+    await expect(row).toBeFocused();
+  }
+});
+
+test('fetches the body of the Scheda only after the movements have been read', async ({ page }) => {
+  test.setTimeout(120_000);
+  const chunk = probeChunks(page, SCHEDA_SIGNATURE);
+  // The monthly totals are one of the page's reads: their Firestore request is held back, the others go through.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held = 0;
+  await page.route(/google\.firestore\.v1\.Firestore/, async (route) => {
+    if (decodeURIComponent(route.request().postData() ?? '').includes('expense-totals')) {
+      held += 1;
+      await released;
+    }
+    await route.continue();
+  });
+  await page.goto('/dashboard/analisi', { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => held, { timeout: 60_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(3000);
+  expect(await chunk.matching()).toHaveLength(0);
+
+  release();
+  await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await chunk.matching()).length, { timeout: 15_000 }).toBeGreaterThan(0);
 });
 
 test('keeps the focus across a period switch — the period is a cursor, not a cage', async ({ page }) => {

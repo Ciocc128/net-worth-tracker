@@ -16,12 +16,12 @@
 | --- | --- | --- | --- |
 | Virgola negli importi | [virgola-importi](virgola-importi.md) § 1 | §§ 2–7 · § 8: VI1 → VI2 → VI3, VI1 prima di PD1 | Critico e diffuso, D-VI1–5 prese, critica di Codex da fare |
 | Patrimonio — FIX Movimenti | [Specifica](../rendimenti-review/fix-movimenti.md) § 1 | §§ 2–5 · fase 0, prima di REN5 | Critico (D-REN32), critica indipendente recepita, specifica e tre casi approvati, da implementare |
-| Rendimenti — REN11 · Calendario italiano | [Specifica](../rendimenti-review/ren11.md) § 1 | §§ 2–5 · fase 0, prima di REN3a e REN12a | Critico e diffuso · critica di Claude recepita, perimetro e casi approvati (D-REN36–41). Sviluppo da autorizzare |
+| Rendimenti — REN11 · Calendario italiano | [Specifica](../rendimenti-review/ren11.md) § 1 | §§ 2–5 · fase 0, prima di REN3a e REN12a | Critico e diffuso · implementata (D-REN36–42), PR #364 in bozza; review indipendente Opus senza bloccanti, collaudo Mac da svolgere |
 | Rendimenti — REN17a · XIRR | [Specifica](../rendimenti-review/ren17a.md) § 1 | §§ 2–4 · fase 1, prima di REN5 e REN17b | Critico (D-REN32), critica di Claude recepita, specifica e tutti i casi approvati (D-REN35), da implementare |
 | Rendimenti — revisione calcoli | [rendimenti-review](../rendimenti-review/README.md) §§ 1–3, 5–6 · [audit](../rendimenti-review/audit.md) | § 4 · [25 task](../rendimenti-review/tasks.md) | D-REN1–35 prese, critica recepita, specifiche e categorie residue da approvare |
 | Pianificazione guidata dei budget | [pianificazione-budget](../pianificazione-budget/README.md) §§ 1–6, 10 | § 7: PB1 calcoli → PB2 finestra, entro il 31/12/2026 | PB1 su main (#343), PB2 in PR |
-| Tile senza buchi | [tile-senza-buchi](../tile-senza-buchi/README.md) §§ 1–6 | § 7: TB1 pilota Strategia → TB2–TB8 | TB1 e TB2 unite (#346, #351), TB3 in review |
-| Previdenza su desktop | [previdenza-desktop](../previdenza-desktop/README.md) §§ 1–7 | § 8: PD1 pagina → PD2 grafico → PD3 due contribuenti; ATE da scrivere dopo #355 | D-PD1–7 prese, specifica tecnica da scrivere |
+| Tile senza buchi | [tile-senza-buchi](../tile-senza-buchi/README.md) §§ 1–6 | § 7: TB1 pilota Strategia → TB2–TB8 | TB1, TB2, TB3 e TB4 unite (#346, #351, #353, #355), TB5 in review |
+| Previdenza su desktop | [previdenza-desktop](../previdenza-desktop/README.md) §§ 1–7 | § 8: PD1 pagina → PD2 grafico → PD3 due contribuenti | D-PD1–10 prese, D-PD11 proposta; ATE scritta, categorie confermate, da implementare. PD1 dopo VI1 |
 | Ribilanciamento 2027 — target, modello, regola (RB-A+B) | [ribilanciamento-2027](../ribilanciamento-2027/README.md) §§ 1–8 | § 9: RB1, RB2 | implementata; seguiti in § 10 |
 | Ribilanciamento 2027 — revisione trimestrale (RB-C) | [revisione-trimestrale](../ribilanciamento-2027/revisione-trimestrale.md) §§ 1–8 | § 9: RC1 fisco, RC2 motore, RC3 schermate | implementata; RB-I (zainetto per broker) da specificare |
 | Ribilanciamento 2027 — aree D–H dell'handoff | non ancora scritte | sotto-card dell'epic su Todoist (RB-D+E, RB-F, RB-G, RB-H) | da specificare |

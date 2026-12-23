@@ -1,16 +1,41 @@
 'use client';
 
+import { useRef } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import { EXPENSE_TYPE_LABELS, type Expense, type ExpenseType } from '@/types/expenses';
 import type { Narrative } from '@/lib/utils/narrative';
 import type { EntityScope } from '@/lib/utils/expenseEntityStats';
 import type { CompositionSlice } from '@/lib/utils/cashflowComposition';
-import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { Tile, type TileCollapse } from '@/components/ui/tile';
 import { DrillBreadcrumb } from '@/components/ui/drill-breadcrumb';
-import { RankedRows } from '@/components/ui/ranked-rows';
+import { ErrorNotice } from '@/components/ui/error-notice';
+import { lazyComponent } from '@/components/ui/lazy-component';
+import { Skeleton } from '@/components/ui/skeleton';
 import { DrillSlide } from '@/components/ui/drill-slide';
-import { EntityDossier } from '@/components/cashflow/EntityDossier';
-import { FocusTransactions } from '@/components/cashflow/analisi/FocusTransactions';
+
+/**
+ * The body is a chunk of its own (TB4, doc/guide/velocita.md): it exists only with a focus. The tile around it is not, so
+ * the breadcrumb, «Chiudi» and the place the focus lands on are there at once, whether the code is late or never comes.
+ */
+const SchedaBody = lazyComponent(() => import('./SchedaBody').then((m) => m.SchedaBody));
+/** The dossier's own lazy plots, after it. */
+const DOSSIER_CHARTS = {
+  preload: () => import('@/components/cashflow/EntityDossier').then(async (m) => void (await Promise.all(m.ENTITY_DOSSIER_LAZY_CHARTS.map((chart) => chart.preload())))),
+};
+/** For `usePreloadWhenIdle`, once the page has its data. */
+export const SCHEDA_LAZY_CHUNKS = [SchedaBody, DOSSIER_CHARTS];
+
+function BodyFallback({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  if (!failed) return <Skeleton className="h-[320px] w-full rounded-lg" />;
+  return (
+    <ErrorNotice
+      notice={{ eyebrow: 'Dettaglio non caricato', message: 'Non è stato possibile caricare il dettaglio di questa voce.', reassurance: 'I tuoi dati non sono stati toccati.', retryLabel: 'Riprova' }}
+      onRetry={onRetry}
+      // Inside a tile already: the words and the button, no second surface.
+      className="flex flex-col gap-3 border-0 bg-transparent p-0 shadow-none"
+    />
+  );
+}
 
 export interface SchedaFocus {
   level: 'subcategory' | 'expenseList';
@@ -57,6 +82,7 @@ const ACTION_CLASS =
  * The tile is a grid cell like the others; the page scrolls to it on focus.
  */
 export function SchedaTile({ focus, scope, reading, allExpenses, color, period, periodLabel, historyStartYear, subcategoryRows, transactions, onBack, onClose, onCategoryCrumb, onSubcategorySelect, collapse, asideWhenClosed, className }: SchedaTileProps) {
+  const bodyRef = useRef<HTMLDivElement>(null);
   const isIncome = focus.kind === 'income';
   const title = focus.subCategory?.label ?? focus.category.label;
   const levelKey = `${focus.category.expenseType}:${focus.category.key}:${focus.subCategory?.key ?? ''}`;
@@ -102,40 +128,32 @@ export function SchedaTile({ focus, scope, reading, allExpenses, color, period, 
         {/* The level slides the way the reader went: down from the right, up from the left
             (doc/animazioni/README.md § 5.5); the breadcrumb above says where at once. */}
         <DrillSlide className="mt-4" levelKey={levelKey} depth={focus.subCategory ? 2 : 1}>
-          <EntityDossier
-            allExpenses={allExpenses}
+          {/* Holds the focus while the body is tried again, inside the panel, so Escape still closes the Scheda. */}
+          <div ref={bodyRef} tabIndex={-1} role="group" aria-label={`Dettaglio di ${title}`} className="outline-none">
+          <SchedaBody
+            fallback={({ failed, retry }) => (
+              <BodyFallback
+                failed={failed}
+                onRetry={() => {
+                  // Before the button goes: the focus it holds must have a place.
+                  bodyRef.current?.focus({ preventScroll: true });
+                  retry();
+                }}
+              />
+            )}
+            focus={focus}
             scope={scope}
+            allExpenses={allExpenses}
             color={color}
             period={period}
             periodLabel={periodLabel}
             historyStartYear={historyStartYear}
-            isIncome={isIncome}
-            columns
-            aside={
-              focus.level === 'subcategory' ? (
-                subcategoryRows.length > 0 ? (
-                  <div>
-                    <p className={TILE_SUB_EYEBROW_CLASS}>Sottocategorie · {periodLabel}</p>
-                    <div className="mt-1">
-                      <RankedRows
-                        rows={subcategoryRows.map((slice) => ({ key: slice.key, label: slice.name, amount: slice.value, percentage: slice.percentage }))}
-                        color={isIncome ? 'var(--flow-in)' : 'var(--flow-out)'}
-                        labelClassName="w-[38%] min-w-[110px]"
-                        ariaLabel={`Sottocategorie di ${focus.category.label}`}
-                        onRowClick={(row) => {
-                          const slice = subcategoryRows.find((candidate) => candidate.key === row.key);
-                          if (slice) onSubcategorySelect(slice);
-                        }}
-                      />
-                    </div>
-                  </div>
-                ) : null
-              ) : (
-                // Keyed on the subject: the «Mostra altre» window belongs to the entity it was opened on.
-                <FocusTransactions key={scopeKey} expenses={transactions} isIncome={isIncome} periodLabel={periodLabel} />
-              )
-            }
+            subcategoryRows={subcategoryRows}
+            transactions={transactions}
+            onSubcategorySelect={onSubcategorySelect}
+            scopeKey={scopeKey}
           />
+          </div>
         </DrillSlide>
       </Tile>
   );

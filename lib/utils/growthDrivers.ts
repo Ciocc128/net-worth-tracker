@@ -51,12 +51,12 @@
  * SDK-free and deterministic: `today` is a parameter.
  */
 
-import { fromZonedTime } from 'date-fns-tz';
+import { italyMonthStart, italyMonthEnd, italyMonthLabel, monthIndex, monthFromIndex } from '@/lib/utils/expenseTotals';
 import { isLoanAsset, type Asset, type MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { PensionContribution } from '@/types/pension';
-import { getItalyDateIso, getItalyMonth, getItalyYear, ITALY_TIMEZONE } from '@/lib/utils/dateHelpers';
+import { getItalyDateIso, getItalyMonth, getItalyYear } from '@/lib/utils/dateHelpers';
 import { attributeSelectedChange } from '@/lib/utils/snapshotAssetBreakdown';
 import { debtRepaymentsBetween, isLoanRowOf, pensionPaidInAcross, pensionPaidInBetween, tradeAwarePriceEffect, tradedMoney, type PositionValue } from '@/lib/utils/marketEffect';
 import { summarizePeriodSales } from '@/lib/utils/periodSales';
@@ -117,15 +117,14 @@ export interface YearlyGrowthDrivers extends GrowthDrivers {
 
 type SnapshotRow = MonthlySnapshot['byAsset'][number];
 
-const monthIndexOf = (year: number, month: number) => year * 12 + (month - 1);
-const monthKeyOfIndex = (index: number) => `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+const monthIndexOf = (year: number, month: number) => monthIndex({ year, month });
+const monthKeyOfIndex = (index: number) => italyMonthLabel(monthFromIndex(index));
 
 /** The first and last instant of an inclusive range of month indexes, in Italian time. */
 function italyRangeOf(fromIndex: number, toIndex: number): { start: Date; end: Date } {
-  const endNext = toIndex + 1;
   return {
-    start: fromZonedTime(`${monthKeyOfIndex(fromIndex)}-01T00:00:00.000`, ITALY_TIMEZONE),
-    end: new Date(fromZonedTime(`${monthKeyOfIndex(endNext)}-01T00:00:00.000`, ITALY_TIMEZONE).getTime() - 1),
+    start: italyMonthStart(monthFromIndex(fromIndex)),
+    end: italyMonthEnd(monthFromIndex(toIndex)),
   };
 }
 

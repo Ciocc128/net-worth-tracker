@@ -6,8 +6,11 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { formatPercentage } from '@/lib/services/chartService';
 import { describeComposition } from '@/lib/utils/overviewNarrative';
 import { CompositionBar } from '@/components/ui/composition-bar';
+import type { WrapRows } from '@/components/ui/breathing-rows';
 import type { TileCollapse } from '@/components/ui/tile';
 import { OverviewTile } from './OverviewTile';
+
+const plainRows: WrapRows = (rows) => rows;
 
 interface ComposizioneTileProps {
   /** Asset-class distribution with colours already remapped through ASSET_CLASS_CHART_INDEX. */
@@ -20,11 +23,13 @@ interface ComposizioneTileProps {
   collapse?: TileCollapse;
   /** What the closed row says beside its eyebrow (`describeOverviewAsides`). */
   asideWhenClosed?: string;
+  /** `breathingRows` on a page whose columns end on the same line (The No-Holes Rule). */
+  wrapRows?: WrapRows;
   className?: string;
 }
 
 /** "Dove sono i soldi?" — one stacked bar and a flat legend with value and share per class. */
-export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, collapse, asideWhenClosed, className }: ComposizioneTileProps) {
+export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, collapse, asideWhenClosed, wrapRows = plainRows, className }: ComposizioneTileProps) {
   const classes = data
     .filter((d) => d.percentage > 0)
     .map((d) => ({ assetClass: d.assetClass ?? d.name, percentage: d.percentage }));
@@ -51,7 +56,8 @@ export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, colla
               showLegend={false}
             />
           </div>
-          <div className="mt-2 flex flex-col divide-y divide-border">
+          <div className="mt-2 flex flex-1 flex-col">
+          {wrapRows(<div className="flex flex-col divide-y divide-border">
             {data.map((item) => (
               <div key={item.assetClass ?? item.name} className="flex items-center justify-between gap-2 py-[8px]">
                 <span className="flex min-w-0 items-center gap-2 text-[13px] text-foreground">
@@ -72,6 +78,7 @@ export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, colla
                 </span>
               </div>
             ))}
+          </div>, data.length)}
           </div>
         </>
       )}

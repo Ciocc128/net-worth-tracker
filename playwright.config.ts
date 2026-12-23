@@ -227,7 +227,7 @@ export default defineConfig({
         storageState: ANALISI_STORAGE_STATE,
       },
       dependencies: ['setup-analisi'],
-      testMatch: /analisi\.spec\.ts/,
+      testMatch: /analisi\.(senza-buchi\.)?spec\.ts/,
     },
     {
       name: 'analisi-mobile',

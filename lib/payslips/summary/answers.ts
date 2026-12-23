@@ -58,8 +58,9 @@ export function answerNetByMonth(months: readonly NetMonth[]): string | undefine
 const round100 = (n: number) => Math.round(n / 100) * 100;
 
 /** Reddito: what the payroll system sees, else the projection. */
-export function answerIncome(impliedNow: number | null, projected: number): string {
-  return impliedNow !== null ? `il sistema paghe ti vede a ${euros(round100(impliedNow))}` : `proiettato ${euros(projected)}`;
+export function answerIncome(impliedNow: number | null, income: number, real = false): string {
+  if (real) return `reale ${euros(income)}`;
+  return impliedNow !== null ? `il sistema paghe ti vede a ${euros(round100(impliedNow))}` : `proiettato ${euros(income)}`;
 }
 
 /** Marginale: «49,29 € su 100». */

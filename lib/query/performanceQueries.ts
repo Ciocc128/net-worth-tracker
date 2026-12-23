@@ -18,12 +18,8 @@ import { queryKeys } from '@/lib/query/queryKeys';
 import { getAllPerformanceData, type PerformanceInputs, type PerformanceSetup } from '@/lib/services/performanceService';
 import { fetchPerformanceYields } from '@/lib/services/performanceYieldsService';
 import { EMPTY_PERFORMANCE_YIELDS, type PerformanceYieldPeriod, type PerformanceYields } from '@/lib/utils/dividendYield';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import type { PerformanceData, PerformanceMetrics } from '@/types/performance';
-
-/** A date's calendar day in the browser's zone, «2026-10-04». */
-function localDay(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 /**
  * The windows as a string, the name of their answer in the cache.
@@ -35,14 +31,14 @@ function localDay(date: Date): string {
  */
 export function describeYieldPeriods(periods: PerformanceYieldPeriod[]): string {
   return periods
-    .map((period) => `${period.key}:${period.startDate.toISOString()}:${localDay(period.dividendEndDate)}:${period.numberOfMonths}`)
+    .map((period) => `${period.key}:${period.startDate.toISOString()}:${getItalyDateIso(period.dividendEndDate)}:${period.numberOfMonths}`)
     .join('|');
 }
 
 /** The yields query for a set of windows — also the imperative read of a custom range or a refresh. */
-export function performanceYieldsQueryOptions(ownerId: string, periods: PerformanceYieldPeriod[]) {
+export function performanceYieldsQueryOptions(ownerId: string, periods: PerformanceYieldPeriod[], now: Date = new Date()) {
   return queryOptions<Record<string, PerformanceYields>>({
-    queryKey: queryKeys.performance.yields(ownerId, describeYieldPeriods(periods)),
+    queryKey: queryKeys.performance.yields(ownerId, `${getItalyDateIso(now).slice(0, 7)}|${describeYieldPeriods(periods)}`),
     queryFn: () => fetchPerformanceYields(ownerId, periods),
     // A yield that cannot be read leaves the metrics without it (as the two old routes did): three
     // retries with backoff would hold the hero for seconds over a secondary figure.
@@ -51,10 +47,10 @@ export function performanceYieldsQueryOptions(ownerId: string, periods: Performa
 }
 
 /** The metrics query for a set of inputs, named by the cache key they resolve to. */
-export function performanceDataQueryOptions(ownerId: string, inputs: PerformanceInputs, cacheKey: string, forceRefresh = false) {
+export function performanceDataQueryOptions(ownerId: string, inputs: PerformanceInputs, cacheKey: string, forceRefresh = false, now: Date = new Date()) {
   return queryOptions<PerformanceData>({
     queryKey: queryKeys.performance.data(ownerId, cacheKey),
-    queryFn: () => getAllPerformanceData(ownerId, forceRefresh, inputs),
+    queryFn: () => getAllPerformanceData(ownerId, forceRefresh, inputs, now),
   });
 }
 
@@ -107,17 +103,25 @@ export function buildPerformanceQueries({ ownerId, inputs, setup, periods, pause
   const ready = !!ownerId && !!inputs && !!setup && !paused;
   // A disabled query still needs a key and a function of the right shape.
   const owner = ownerId ?? '';
+  const referenceMonth = setup ? getItalyDateIso(setup.now).slice(0, 7) : null;
   const emptyInputs: PerformanceInputs = { snapshots: [], settings: null, assets: [], contributions: [], trades: [], dividends: [] };
   return {
     data: {
-      ...performanceDataQueryOptions(owner, inputs ?? emptyInputs, setup?.cacheKey ?? ''),
+      ...performanceDataQueryOptions(owner, inputs ?? emptyInputs, setup?.cacheKey ?? '', false, setup?.now),
       enabled: ready,
-      placeholderData: keepSameOwner<PerformanceData>(ownerId),
+      placeholderData: (previous: PerformanceData | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined) => {
+        const sameMonth = previous?.lastUpdated instanceof Date && getItalyDateIso(previous.lastUpdated).slice(0, 7) === referenceMonth;
+        return sameMonth ? keepSameOwner<PerformanceData>(ownerId)(previous, previousQuery) : undefined;
+      },
     },
     yields: {
-      ...performanceYieldsQueryOptions(owner, periods),
+      ...performanceYieldsQueryOptions(owner, periods, setup?.now),
       enabled: ready && periods.length > 0,
-      placeholderData: keepSameOwner<Record<string, PerformanceYields>>(ownerId),
+      placeholderData: (previous: Record<string, PerformanceYields> | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined) => {
+        const previousKey = previousQuery?.queryKey[3];
+        const sameMonth = typeof previousKey === 'string' && previousKey.startsWith(`${referenceMonth}|`);
+        return sameMonth ? keepSameOwner<Record<string, PerformanceYields>>(ownerId)(previous, previousQuery) : undefined;
+      },
     },
   };
 }

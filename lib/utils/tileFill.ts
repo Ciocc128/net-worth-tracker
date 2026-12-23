@@ -46,8 +46,17 @@ export function rowsBesideChart(room: number, chartMax: number, rowHeights: numb
   return rowHeights.slice(0, count);
 }
 
-/** D-TL5: the air a tile may hold. */
+/** D-TL5: the air a tile may hold, and the most a row may breathe. */
 export const MAX_TILE_AIR = 48;
+export const MAX_ROW_AIR = 8;
+
+/**
+ * The share of the free `air` that goes to `rows` rows, 8px each at most (D-TL5), as a grow factor under 1: what is over it
+ * stays blank at the end of a list that has no more rows to show (D-TL9).
+ */
+export function breathingShare(air: number, rows: number): number {
+  return air > 0 ? Math.min(1, (rows * MAX_ROW_AIR) / air) : 0;
+}
 
 export type Arrangement = 'first' | 'second';
 

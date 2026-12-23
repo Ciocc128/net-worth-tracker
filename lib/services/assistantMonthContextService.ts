@@ -34,6 +34,7 @@
  */
 
 import { Timestamp } from 'firebase-admin/firestore';
+import { italyMonthStart, monthIndex, monthFromIndex } from '@/lib/utils/expenseTotals';
 import { adminDb } from '@/lib/firebase/admin';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { getItalyMonthYear, toDate } from '@/lib/utils/dateHelpers';
@@ -141,13 +142,14 @@ async function fetchSnapshots(userId: string): Promise<MonthlySnapshot[]> {
 async function fetchExpenses(
   userId: string,
   startDate: Date,
-  endDate: Date
+  endDate: Date,
+  exclusive = false
 ): Promise<Expense[]> {
   const snap = await adminDb
     .collection('expenses')
     .where('userId', '==', userId)
     .where('date', '>=', Timestamp.fromDate(startDate))
-    .where('date', '<=', Timestamp.fromDate(endDate))
+    .where('date', exclusive ? '<' : '<=', Timestamp.fromDate(endDate))
     .get();
 
   return snap.docs.map((doc) => {
@@ -155,7 +157,7 @@ async function fetchExpenses(
     return {
       id: doc.id,
       ...data,
-      date: toDate(data.date),
+      date: exclusive && typeof data.date?.toMillis === 'function' ? new Date(data.date.toMillis()) : toDate(data.date),
       createdAt: toDate(data.createdAt),
       updatedAt: toDate(data.updatedAt),
     } as Expense;
@@ -854,13 +856,13 @@ export async function buildAssistantPeriodRangeContext(
     );
   }
 
-  const windowStart = new Date(year, startMonth - 1, 1, 0, 0, 0);
-  const windowEnd = new Date(year, endMonth, 0, 23, 59, 59);
+  const windowStart = italyMonthStart({ year, month: startMonth });
+  const windowEnd = italyMonthStart(monthFromIndex(monthIndex({ year, month: endMonth }) + 1));
   const baseline = getPreviousMonth(year, startMonth);
 
   const [allSnapshots, windowExpenses, settings, assets, categories, goalData] = await Promise.all([
     fetchSnapshots(userId),
-    fetchExpenses(userId, windowStart, windowEnd),
+    fetchExpenses(userId, windowStart, windowEnd, true),
     fetchSettings(userId),
     fetchAssets(userId),
     fetchExpenseCategories(userId),

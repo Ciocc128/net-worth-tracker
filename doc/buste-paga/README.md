@@ -2261,6 +2261,32 @@ una riga sotto la cifra; (5) `ClosedTaxYear.cu` è il tipo `CuFigures`, non più
 `mobile:budget` della scheda con la riga «Rate delle addizionali» e il giudizio visivo a 1440 e 390 della tile delle rate e del dialogo
 della CU.
 
+**Giro Mac di CH1–CH3 e PA1 (23/12/2026, main b97f6768).** `perf:budget`: `/dashboard/buste-paga` 693,4 KB (tetto 695) e 693,5
+dopo le correzioni. PA1 non ha appesantito Cashflow: 803,5 KB sul genitore del merge #295 e 803,7 dopo, tetto 804.
+`mobile:budget`: Cedolini verde; la scheda Anno fiscale non ha una voce (a 390: 11 cifre fuori dal verdetto con l'anno aperto,
+8 con l'anno chiuso). e2e `buste-paga*` 8/8 verdi sul Mac. Suite privata sui dieci cedolini anonimizzati: 21 verdi, 1 saltato
+(manca il blocco `surtaxes` di `review-2026-12.json`). Giudizio visivo a 1440 e 390, sintetici e anonimizzati. **Corretti**, ognuno
+con il suo test: (1) un dicembre senza riga C non chiama più «conguaglio» l'IRPEF del mese («A dicembre ti hanno trattenuto
+450,00 € di IRPEF, senza conguaglio.», `ActualYear.hasConguaglio`); (2) sotto il Reddito la frase sulle detrazioni non esce se la riga
+«Detrazioni recuperate» è 0,00; (3) le caselle delle rate non toccano l'intestazione. **Trovato e deciso lo stesso giorno (D-BP80)**: il verdetto
+dell'anno aperto chiama «conguaglio» il saldo di dicembre (scelta CH1 (2)), quello dell'anno chiuso la sola riga C, e l'Esploso
+la riga C più il conguaglio dell'ulteriore detrazione: tre importi diversi con lo stesso nome (sulla variante D: 350,00 trattenuti
+da aperto, 100,00 rimborsati da chiuso). PA11 resta aperto fino al cedolino di gennaio 2027.
+
+**Il reddito reale a 1440 e un solo «conguaglio» (23/12/2026).** Card Todoist «FIX: nelle buste paghe a 1440 non si vede il
+reddito dell'anno reale». Con dicembre caricato il reddito reale stava solo nella striscia del verdetto, che da `desktop:` non
+c'è (D-BU5, invariata), e il riquadro «Reddito» mostrava ancora la stima di novembre come «Proiettato» (variante D: 32.270
+invece di 30.000). Decisioni di Giorgio sullo schizzo mostrato nel thread:
+
+| # | Decisione | Scartata | Perché |
+|---|---|---|---|
+| D-BP80 | **«Conguaglio» è la riga C meno il conguaglio dell'ulteriore detrazione** nel verdetto dell'anno aperto, in quello dell'anno chiuso (e nella sua striscia) e nell'Esploso. Il saldo di dicembre (conguaglio e IRPEF del mese) sta nella frase sotto il titolo («Saldo di dicembre: 350,00 € trattenuti, cioè 450,00 € di IRPEF del mese meno i 100,00 € di conguaglio.») e nella striscia | Tenere nel titolo il saldo, chiamandolo «saldo di dicembre» | Una parola, un importo: chiudendo l'anno il titolo non cambia più cifra |
+| D-BP81 | Con dicembre caricato il riquadro «Reddito» mostra **«Reddito dell'anno · reale»** (riga A + riga C) e la riga «A novembre ne stimavamo X»; il confronto con il sistema paghe e la frase sulle detrazioni (al passato) partono dal reale | Mostrare la striscia anche a 1440 | D-BU5 evita cifre ripetute; il reddito va nel riquadro che lo racconta |
+
+La riga del Riepilogo si chiama «Conguaglio (riga C)», perché lì «IRPEF netta = trattenuta nei mesi + riga C». **Aperto**: prima
+di dicembre il verdetto dice ancora «il conguaglio ti rimborserà/tratterrà circa X» sul saldo stimato, perché la stima non
+separa il conguaglio dall'IRPEF di dicembre e tredicesima.
+
 ---
 
 ## 21. Il cedolino di dicembre e l'entrata dello stipendio in Cashflow (18/12/2026): DB1–DB3

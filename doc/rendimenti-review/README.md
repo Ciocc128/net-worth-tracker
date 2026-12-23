@@ -107,6 +107,7 @@ skipping invalid intervals. Keep the neutral pension opening. D-RM7 concerned F0
 | D-REN39 | Include the reference month in Europe/Rome in the performance cache key. A rollover changes the requested windows even with unchanged inputs. | Waiting for the six-hour TTL |
 | D-REN40 | Track the weekly budget email calendar correction separately. Its year boundary is outside REN11. | Broadening REN11 to weekly budget delivery |
 | D-REN41 | Giorgio approved the variants and Claude’s C1–C9 in addition to D-REN37. Retain the original controls and assert intermediate keys and flows. Implementation still requires authorization. | Relying on final percentages alone |
+| D-REN42 | Giorgio authorized the REN11 implementation commit, push and draft PR for the independent Opus review. Keep the pre-existing gzip and mobile budget violations in their separate slimming work (2026-12-20). Retain justified ceiling increases introduced by REN11. | Expanding REN11 to fix the pre-existing performance budgets |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 

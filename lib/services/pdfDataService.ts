@@ -36,6 +36,7 @@ import type {
   PerformanceData,
   TimeFilter,
 } from '@/types/pdf';
+import { getItalyYear } from '@/lib/utils/dateHelpers';
 import type { TimePeriod } from '@/types/performance';
 import type { Asset, AssetAllocationTarget, MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
@@ -601,7 +602,8 @@ async function preparePerformanceData(
 
   // Snapshots arrive pre-filtered from the dialog, so use 'ALL' to avoid
   // double-filtering (YTD would filter to current year, breaking past-year exports)
-  const currentYear = new Date().getFullYear();
+  const now = new Date();
+  const currentYear = getItalyYear(now);
   const isPastYear = selectedYear != null && selectedYear < currentYear;
   const timePeriod: TimePeriod = (timeFilter === 'yearly' && !isPastYear) ? 'YTD' : 'ALL';
 
@@ -636,7 +638,8 @@ async function preparePerformanceData(
       base.pensionFlows,
       base.portfolioFlows,
       // The page's branch corrections (doc/rendimenti-misura § 5.2): registry, ledger, exclusions.
-      { dividends, trades, excludedAssetIds: base.excludedAssetIds }
+      { dividends, trades, excludedAssetIds: base.excludedAssetIds },
+      now
     );
 
     // Early exit if insufficient data (< 2 snapshots)
@@ -658,7 +661,7 @@ async function preparePerformanceData(
     }
 
     // Generate period label for display
-    const displayYear = selectedYear ?? new Date().getFullYear();
+    const displayYear = selectedYear ?? getItalyYear(now);
     const periodLabel = timeFilter === 'yearly'
       ? (isPastYear ? `Anno ${displayYear}` : `YTD ${displayYear}`)
       : 'Storico Totale';

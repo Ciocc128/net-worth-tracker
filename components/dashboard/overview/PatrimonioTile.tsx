@@ -31,6 +31,9 @@ export function isPatrimonioLiftedBlock(block: string): block is PatrimonioLifte
 /** The suffix of the «Andamento» row's id: where a strip cell that changes the curve's period scrolls to. */
 export const PATRIMONIO_CURVE_ID_SUFFIX = '-andamento';
 
+/** On the curve's box: the Panoramica reads its height to choose where its tiles stand (TB5). */
+export const PATRIMONIO_CURVE_ATTRIBUTE = 'data-patrimonio-curve';
+
 /**
  * The hero number's size class. A 7-8 figure total at 40px would wrap inside the tile, so
  * the step-down keys off the formatted string's length (the tile's width does not vary; the
@@ -239,6 +242,7 @@ export function PatrimonioTile({
               makes the stretch safe. Below `desktop:` the curve yields to 120px — the curve
               shortens, never the reading (The First-Screen Rule). */}
           <div
+            {...{ [PATRIMONIO_CURVE_ATTRIBUTE]: '' }}
             className={cn(
               'relative -mx-5 [&_svg]:absolute [&_svg]:inset-0 [&_svg]:h-full [&_svg]:w-full',
               compact ? 'mt-4 h-20 shrink-0' : 'mt-3 flex-1 max-desktop:min-h-[120px] desktop:min-h-[180px]',

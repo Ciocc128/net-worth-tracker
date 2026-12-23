@@ -63,8 +63,8 @@ const plain = (narrative: Narrative | null) => (narrative ? flat(narrativeToText
 const ONE_YEAR = {
   period: '1Y' as const,
   nominalPeriodStart: { year: 2025, month: 8 },
-  startDate: new Date(2025, 7, 1, 12),
-  endDate: new Date(2026, 6, 31, 12),
+  startMonth: { year: 2025, month: 8 },
+  endMonth: { year: 2026, month: 7 },
   numberOfMonths: 12,
 };
 
@@ -117,16 +117,16 @@ describe('describePerformancePeriod', () => {
   });
 
   it('says from which month a year-to-date really starts', () => {
-    const ytd = { ...ONE_YEAR, period: 'YTD' as const, nominalPeriodStart: { year: 2026, month: 1 }, startDate: new Date(2026, 0, 1, 12), numberOfMonths: 7 };
+    const ytd = { ...ONE_YEAR, period: 'YTD' as const, nominalPeriodStart: { year: 2026, month: 1 }, startMonth: { year: 2026, month: 1 }, numberOfMonths: 7 };
     expect(describePerformancePeriod(ytd).subject).toBe('Da inizio anno');
-    expect(describePerformancePeriod({ ...ytd, startDate: new Date(2026, 3, 1, 12), numberOfMonths: 4 }).subject).toBe('Da aprile');
+    expect(describePerformancePeriod({ ...ytd, startMonth: { year: 2026, month: 4 }, numberOfMonths: 4 }).subject).toBe('Da aprile');
   });
 });
 
 describe('describePeriodAside', () => {
   it('states the window as the tile aside', () => {
     expect(describePeriodAside(ONE_YEAR)).toBe('1 anno · ago 2025 – lug 2026');
-    expect(describePeriodAside({ ...ONE_YEAR, period: 'YTD', numberOfMonths: 7, startDate: new Date(2026, 0, 1, 12) })).toBe('YTD · gen – lug 2026');
+    expect(describePeriodAside({ ...ONE_YEAR, period: 'YTD', numberOfMonths: 7, startMonth: { year: 2026, month: 1 } })).toBe('YTD · gen – lug 2026');
     expect(describePeriodAside({ ...ONE_YEAR, period: 'CUSTOM' })).toBe('Personalizzato · ago 2025 – lug 2026');
   });
 });
@@ -238,8 +238,8 @@ describe('buildPerformanceVerdict', () => {
       ...baseInput,
       period: 'YTD',
       nominalPeriodStart: { year: 2026, month: 1 },
-      startDate: new Date(2026, 0, 1, 12),
-      endDate: new Date(2026, 3, 30, 12),
+      startMonth: { year: 2026, month: 1 },
+      endMonth: { year: 2026, month: 4 },
       numberOfMonths: 4,
       heroReturn: { value: 2.09, isPeriodReturn: true, label: 'nei 4 mesi' },
       annualizedReturn: 6.4,
@@ -258,7 +258,7 @@ describe('buildPerformanceVerdict', () => {
       ...baseInput,
       period: '3Y',
       numberOfMonths: 36,
-      startDate: new Date(2023, 7, 1, 12),
+      startMonth: { year: 2023, month: 8 },
       drawdown: { value: -12.4, peak: { year: 2024, month: 9 }, trough: { year: 2025, month: 4 }, recovery: null, monthsToRecover: null, durationMonths: 15 },
     });
     expect(plain(v.sentence)).toContain('il drawdown massimo è stato −12,4% ad aprile 2025, non ancora recuperato');

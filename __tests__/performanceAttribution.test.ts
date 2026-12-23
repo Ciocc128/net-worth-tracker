@@ -30,7 +30,7 @@ function snapshot(year: number, month: number, totalNetWorth: number, byAsset: R
 }
 
 function cashFlow(year: number, month: number, netCashFlow: number, pensionFlow?: number): CashFlowData {
-  return { date: new Date(year, month - 1, 1), income: Math.max(netCashFlow, 0), expenses: Math.max(-netCashFlow, 0), dividendIncome: 0, netCashFlow, ...(pensionFlow !== undefined ? { pensionFlow } : {}) };
+  return { month: `${year}-${String(month).padStart(2, '0')}`, date: new Date(year, month - 1, 1), income: Math.max(netCashFlow, 0), expenses: Math.max(-netCashFlow, 0), dividendIncome: 0, netCashFlow, ...(pensionFlow !== undefined ? { pensionFlow } : {}) };
 }
 
 const assets = [

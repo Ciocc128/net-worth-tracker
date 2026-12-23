@@ -19,13 +19,19 @@
  *   so the next call retries). A first render starts it too.
  * - The server and the hydration render the `fallback` (the store's server snapshot is `false`), so
  *   the HTML never disagrees with the first client frame.
- * - A failed load leaves the fallback on screen and logs; the next mount retries.
+ * - A failed load leaves the fallback on screen and logs; the next mount retries. A `fallback` that is a function is
+ *   told, and given a `retry`: for a surface the reader opened, which must not wait for ever on a skeleton.
  */
 import { useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 
+export interface LazyLoadState {
+  failed: boolean;
+  retry: () => void;
+}
+
 export type LazyComponentProps<P> = P & {
   /** What stands in for the component until its chunk has arrived — the same size, so nothing moves. */
-  fallback: ReactNode;
+  fallback: ReactNode | ((state: LazyLoadState) => ReactNode);
 };
 
 export interface LazyComponent<P> {
@@ -34,11 +40,13 @@ export interface LazyComponent<P> {
   preload: () => Promise<void>;
 }
 
-const serverSnapshot = () => false;
+type LoadStatus = 'waiting' | 'loaded' | 'failed';
+const serverSnapshot = (): LoadStatus => 'waiting';
 
 export function lazyComponent<P extends object>(load: () => Promise<ComponentType<P>>): LazyComponent<P> {
   let Loaded: ComponentType<P> | null = null;
   let pending: Promise<void> | null = null;
+  let status: LoadStatus = 'waiting';
   const listeners = new Set<() => void>();
 
   const subscribe = (listener: () => void) => {
@@ -47,29 +55,41 @@ export function lazyComponent<P extends object>(load: () => Promise<ComponentTyp
       listeners.delete(listener);
     };
   };
-  const isLoaded = () => Loaded !== null;
+  const currentStatus = () => status;
+  const settle = (next: LoadStatus) => {
+    if (status === next) return;
+    status = next;
+    listeners.forEach((listener) => listener());
+  };
 
   const preload = (): Promise<void> => {
-    pending ??= load().then(
+    if (pending) return pending;
+    if (Loaded === null) settle('waiting');
+    pending = load().then(
       (component) => {
         Loaded = component;
-        listeners.forEach((listener) => listener());
+        settle('loaded');
       },
       (error: unknown) => {
         pending = null;
+        settle('failed');
         throw error;
       },
     );
     return pending;
   };
+  const start = () => {
+    preload().catch((error: unknown) => console.error('[lazyComponent] chunk failed to load', error));
+  };
 
   function Lazy({ fallback, ...props }: LazyComponentProps<P>) {
-    const loaded = useSyncExternalStore(subscribe, isLoaded, serverSnapshot);
+    const shown = useSyncExternalStore(subscribe, currentStatus, serverSnapshot);
+    const loaded = shown === 'loaded';
     useEffect(() => {
-      if (!loaded) preload().catch((error: unknown) => console.error('[lazyComponent] chunk failed to load', error));
+      if (!loaded) start();
     }, [loaded]);
     const Component = Loaded;
-    if (!loaded || Component === null) return <>{fallback}</>;
+    if (!loaded || Component === null) return <>{typeof fallback === 'function' ? fallback({ failed: shown === 'failed', retry: start }) : fallback}</>;
     return <Component {...(props as P)} />;
   }
 
