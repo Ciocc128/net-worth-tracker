@@ -20,13 +20,18 @@
  *     form asks for the indexation coefficient at the trade date and the trade remembers it.
  *   - Baseline trades are locked to quantity/PMC/note edits; the type selector is
  *     disabled in edit mode (changing a trade's type is a delete+recreate, kept out of v1).
+ *   - The held quantity, «Vendi tutto» and the submit wait for both reads (assets and this asset's
+ *     trades) to be current: a sale of an old quantity is a valid partial sale the reader did not
+ *     ask for (`resolveLedgerViewState`, doc/rendimenti-review/fix-movimenti.md). For the same
+ *     reason a «Vendi tutto» number that the position has since left behind cannot be saved
+ *     (`isSellAllOutdated`, D3); a quantity typed by hand is the reader's and stays.
  *   - The date has ONE floor, the asset's own baseline (a migrated asset), and the future as the
  *     only ceiling: any past purchase is recorded with its real date (2026-09-13). A date in a
  *     past month turns the settlement clause into a warning — the balance moves today, not then.
  */
 
 import type { AssetTransactionMutationResult } from '@/lib/services/assetTransactionService';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -39,12 +44,15 @@ import {
   useAssetTransactions,
   useCreateAssetTransaction,
   useUpdateAssetTransaction,
+  usePendingTradeWrites,
 } from '@/lib/hooks/useAssetTransactions';
 import {
   replayTransactions,
   replayTransactionsWithEffects,
   LedgerValidationError,
 } from '@/lib/utils/assetTransactionUtils';
+import { isSellAllOutdated, resolveLedgerViewState, resolveLiveInstrument } from '@/lib/utils/ledgerViewState';
+import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
   isBondQuotedInPercent,
   resolveBondPrice,
@@ -56,7 +64,7 @@ import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 
 import { cachedFormatCurrencyEUR, formatCurrency } from '@/lib/utils/formatters';
 import {
-  describeModalStatus,
+  describeModalStatus, describeOutdatedSellAll,
   describeSettlementTiming,
   describeTradeIntent,
   describeWithheldTaxField,
@@ -66,6 +74,7 @@ import {
 import { prefillWithheldTax, resolveWithheldTaxToSend } from '@/lib/utils/saleTax';
 import { roundToCents } from '@/lib/utils/cents';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
+import { ErrorNotice } from '@/components/ui/error-notice';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -166,7 +175,7 @@ function previewSaleEffect(
   return { value: replayed.state.realizedPnlEur - without, taxableGain };
 }
 
-export function TransactionDialog({ open, onClose, asset, transaction, prefill, onCreated }: TransactionDialogProps) {
+export function TransactionDialog({ open, onClose, asset: named, transaction, prefill, onCreated }: TransactionDialogProps) {
   const { ownerId } = useActiveAccount();
   const isDemo = useDemoMode();
   const reducedMotion = useReducedMotion();
@@ -176,13 +185,17 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const { type: prefillType, quantity: prefillQuantity, linkedCashAssetId: prefillCash, note: prefillNote, withheldTaxEur: prefillTax } = prefill ?? {};
   const isBaseline = transaction?.isBaseline === true;
 
-  const { data: allAssets = [] } = useAssets(ownerId);
-  const { data: existingTransactions = [], isSuccess: ledgerLoaded } = useAssetTransactions(ownerId, asset.id, {
+  const assetsQuery = useAssets(ownerId);
+  const { asset, isHeld } = resolveLiveInstrument(assetsQuery.data, named);
+  const { data: allAssets = [] } = assetsQuery;
+  const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
   });
+  const { data: existingTransactions = [], isSuccess: ledgerLoaded } = ledgerQuery;
+  const pendingWrites = usePendingTradeWrites(ownerId);
   // An asset with a tracked quantity and an empty ledger: its first operation would overwrite that
   // quantity, so the owner confirms registering it as the opening position (server guard, 409).
-  const needsOpening = !transaction && ledgerLoaded && existingTransactions.length === 0 && Math.abs(asset.quantity) > 1e-9;
+  const needsOpening = !transaction && isHeld && ledgerLoaded && existingTransactions.length === 0 && Math.abs(asset.quantity) > 1e-9;
   const [withOpening, setWithOpening] = useState(true);
 
   const createMutation = useCreateAssetTransaction(ownerId || '');
@@ -190,8 +203,21 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   // The modal's reading IS the status line, so a failure lands there and not in a paragraph of
   // its own at the bottom of the form (DESIGN.md → The Status-Is-The-Reading Rule).
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
+  const submitting = createMutation.isPending || updateMutation.isPending;
+  const view = resolveLedgerViewState({
+    assets: assetsQuery,
+    ledger: ledgerQuery,
+    isInstrumentHeld: isHeld,
+    pendingWrites,
+    tradeCount: existingTransactions.length,
+  });
+  // Its own write reads as «submitting», not as a lock; and a closing dialog keeps its last face
+  // instead of turning into the reread its save has just started.
+  const isLocked = open && !submitting && !view.canWrite;
   // True once the owner has typed in «Tasse trattenute»: from then on the estimate stops driving it.
   const [isTaxTyped, setIsTaxTyped] = useState(false);
+  // What «Vendi tutto» wrote in the quantity, until the owner types their own.
+  const [sellAllQuantity, setSellAllQuantity] = useState<number | null>(null);
 
   // Cash accounts eligible as a settlement target.
   const cashAssets = useMemo(
@@ -266,34 +292,30 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
     [bondNominal, isEuroIndexed, indexationCoefficient]
   );
 
-  // The status line belongs to one opening over one trade: it goes back to idle during render
-  // when that subject changes (React's "adjusting state when a prop changes") — the same
-  // moments the reset effect below fires — never from the effect itself
-  // (`react-hooks/set-state-in-effect`).
-  const [statusSubject, setStatusSubject] = useState<{
-    open: boolean;
-    transaction: AssetTransaction | null | undefined;
-    isBondPctMode: boolean;
-    bondNominal: number | undefined;
-  } | null>(null);
-  if (
-    !statusSubject ||
-    statusSubject.open !== open ||
-    statusSubject.transaction !== transaction ||
-    statusSubject.isBondPctMode !== isBondPctMode ||
-    statusSubject.bondNominal !== bondNominal
-  ) {
-    setStatusSubject({ open, transaction, isBondPctMode, bondNominal });
-    if (open) {
+  // One opening over one trade. A reread of the instrument (a new coefficient, a new bond detail) or a
+  // recomputed prefill is not a new subject: it must not rewrite what the reader has typed.
+  const formSubject = open ? `${asset.id}|${transaction?.id ?? 'new'}` : null;
+
+  // The status line belongs to that subject: it goes back to idle during render when the subject
+  // changes (React's «adjusting state when a prop changes») — the same moment the reset effect below
+  // fires — never from the effect itself (`react-hooks/set-state-in-effect`).
+  const [statusSubject, setStatusSubject] = useState<string | null>(null);
+  if (statusSubject !== formSubject) {
+    setStatusSubject(formSubject);
+    if (formSubject) {
       setStatus({ phase: 'idle' });
       setIsTaxTyped(false);
+      setSellAllQuantity(null);
     }
   }
 
-  // Reset on open (Dialog Form Reset Pattern): include `open` in deps + `if (!open) return`, and
-  // enumerate EVERY field in the new-record branch so stale values never carry across opens.
+  // Reset on open (Dialog Form Reset Pattern), once per subject, and enumerate EVERY field in the
+  // new-record branch so stale values never carry across opens.
+  const filledSubject = useRef<string | null>(null);
   useEffect(() => {
-    if (!open) return;
+    if (filledSubject.current === formSubject) return;
+    filledSubject.current = formSubject;
+    if (!formSubject) return;
     if (transaction) {
       // Back-convert the stored euro to the quote the user typed, with the coefficient the trade
       // remembers (or the latest known, for a trade saved before the field existed).
@@ -325,10 +347,12 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
         note: prefillNote ?? '',
       });
     }
-  }, [open, transaction, prefillType, prefillQuantity, prefillCash, prefillNote, reset, todayIso, isBondPctMode, bondNominal, knownCoefficient]);
+  }, [formSubject, transaction, prefillType, prefillQuantity, prefillCash, prefillNote, reset, todayIso, isBondPctMode, bondNominal, knownCoefficient]);
 
   const isAdjustment = type === 'adjustment';
   const heldQuantity = asset.quantity;
+  // Judged only on current reads: during a reread or our own save the holding is in motion.
+  const isSellAllStale = open && !submitting && !isLocked && isSellAllOutdated({ type, sellAllQuantity, heldQuantity });
 
   // Native price the engine sees (bond BI quote → EUR-per-unit; everything else passthrough).
   const resolvedPricePerUnit = useMemo(() => {
@@ -407,7 +431,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
   const isLegacySettledSell = isEdit && transaction?.type === 'sell' && !!transaction.linkedCashAssetId && transaction.withheldTaxEur === undefined;
 
   const onSubmit = async (data: TransactionFormValues) => {
-    if (isDemo || !ownerId) return;
+    if (isDemo || !ownerId || isLocked || isSellAllStale) return;
 
     if (!data.date) {
       setStatus({ phase: 'error', message: 'Serve una data per registrare l’operazione.' });
@@ -516,12 +540,12 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       ? `Nuovo PMC (${currency})`
       : `Prezzo per unità (${currency})`;
 
-  const submitting = createMutation.isPending || updateMutation.isPending;
   const formId = 'transaction-form';
 
   // The reading: what this operation does while idle, what is happening while it saves, and why
-  // it failed if it did. One sentence, in the one place the reader is already looking.
-  const reading = describeModalStatus(submitting ? { phase: 'submitting' } : status, {
+  // it failed if it did. One sentence, in the one place the reader is already looking. While the
+  // holding is being reread it says that instead; over a failed read the notice below says it all.
+  const statusReading = describeModalStatus(submitting ? { phase: 'submitting' } : status, {
     idle: describeTradeIntent({
       type,
       isBaseline,
@@ -533,6 +557,13 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
         ? 'Sto registrando la vendita e aggiornando la posizione.'
         : 'Sto registrando l’operazione e aggiornando la posizione.',
   });
+  const reading = isLocked
+    ? view.read === 'unreadable'
+      ? null
+      : 'Sto leggendo il registro.'
+    : isSellAllStale
+      ? describeOutdatedSellAll(heldQuantity, formatQty(heldQuantity))
+      : statusReading;
 
   const footer = (
     <>
@@ -542,7 +573,7 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       <Button
         type="submit"
         form={formId}
-        disabled={isDemo || submitting}
+        disabled={isDemo || submitting || isLocked || isSellAllStale}
         aria-label={isDemo ? 'Non disponibile in modalità demo' : undefined}
       >
         {submitting ? 'Salvataggio...' : isEdit ? 'Salva modifiche' : 'Registra operazione'}
@@ -561,6 +592,21 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
       footer={footer}
     >
       <form id={formId} onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        {isLocked && view.read === 'unreadable' && (
+          <ErrorNotice
+            notice={describeReadFailure({
+              subject: 'Registro',
+              consequence: 'La posizione di questo strumento non è stata riletta: l’operazione non si può salvare.',
+              untouched: 'Le operazioni salvate non sono state toccate.',
+              canRetry: true,
+            })}
+            onRetry={() => {
+              void ledgerQuery.refetch();
+              if (assetsQuery.isError) void assetsQuery.refetch();
+            }}
+          />
+        )}
+
         {/* Type selector — segmented pill (DESIGN.md Variant B). Disabled in edit; locked for baseline. */}
         <div
           role="radiogroup"
@@ -657,10 +703,13 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
             <Label htmlFor="trade-quantity">
               {isAdjustment ? 'Nuova quantità' : 'Quantità'}
             </Label>
-            {type === 'sell' && heldQuantity > 0 && (
+            {type === 'sell' && heldQuantity > 0 && !isLocked && (
               <button
                 type="button"
-                onClick={() => setValue('quantity', heldQuantity)}
+                onClick={() => {
+                  setValue('quantity', heldQuantity);
+                  setSellAllQuantity(heldQuantity);
+                }}
                 className="text-xs font-medium text-primary hover:text-primary/80 transition-colors"
               >
                 Vendi tutto ({formatQty(heldQuantity)})
@@ -673,11 +722,11 @@ export function TransactionDialog({ open, onClose, asset, transaction, prefill, 
             step="0.00000001"
             min="0"
             placeholder={isAdjustment ? 'es. 10' : 'es. 5'}
-            {...register('quantity', { valueAsNumber: true })}
+            {...register('quantity', { valueAsNumber: true, onChange: () => setSellAllQuantity(null) })}
           />
           {type === 'sell' && (
             <p className="text-xs text-muted-foreground">
-              Quantità posseduta: {formatQty(heldQuantity)}
+              Quantità posseduta: {isLocked ? '—' : formatQty(heldQuantity)}
             </p>
           )}
           {errors.quantity && <p className="text-sm text-destructive">{errors.quantity.message}</p>}
