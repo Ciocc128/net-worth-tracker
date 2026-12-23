@@ -223,7 +223,7 @@ test('the fee is edited from its transfer: changed, cleared, then typed again', 
 
   // Changed: the same row, the new amount, the origin debited by the difference.
   let dialog = await editPlanted(page);
-  await expect(dialog.locator('#fee')).toHaveValue('1.5');
+  await expect(dialog.locator('#fee')).toHaveValue('1,50');
   await dialog.locator('#fee').fill('2');
   await dialog.locator('button[type=submit]').click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });

@@ -57,8 +57,8 @@ async function openNewExpense(page: Page) {
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
-  await dialog.getByRole('combobox', { name: /Categoria/ }).first().click();
-  await page.getByRole('option', { name: CATEGORY_NAME }).first().click();
+  await dialog.locator('#categoryId').click();
+  await dialog.getByRole('button', { name: CATEGORY_NAME, exact: true }).click();
   await dialog.locator('#notes').fill(NOTE);
   return dialog;
 }
@@ -94,7 +94,7 @@ export function defineImportiCases(language: string) {
     await db.collection('expenseCategories').doc(CATEGORY_ID).set({ userId: UID, name: CATEGORY_NAME, type: 'variable', subCategories: [], createdAt: now, updatedAt: now });
   });
 
-  test.beforeEach(async ({ page, context }) => {
+  test.beforeEach(async ({ context }) => {
     test.setTimeout(120_000);
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const db = await admin();
@@ -126,7 +126,8 @@ export function defineImportiCases(language: string) {
   test('a bank’s «12.345,60 €» becomes the value of the fund (6.2.2)', async ({ page }) => {
     const dialog = await openPensionValue(page);
     const field = dialog.locator('#pv-value');
-    await expect(field).toHaveValue('29.800');
+    // The dialog opens with the focus here: the figure to edit, without its dots.
+    await expect(field).toHaveValue('29800');
     await paste(page, field, '12.345,60 €');
     await page.keyboard.press('Tab');
     await expect(field).toHaveValue('12.345,60');
@@ -139,10 +140,9 @@ export function defineImportiCases(language: string) {
     await (await admin()).collection('assets').doc(FUND_ID).update({ quantity: 29800.123456 });
     const dialog = await openPensionValue(page);
     const field = dialog.locator('#pv-value');
-    await expect(field).toHaveValue('29.800,12');
-    await field.focus();
     await expect(field).toHaveValue('29800,12');
     await page.keyboard.press('Tab');
+    await expect(field).toHaveValue('29.800,12');
     await dialog.getByRole('button', { name: 'Aggiorna' }).click();
     await expect(dialog).toBeHidden();
     expect((await (await admin()).collection('assets').doc(FUND_ID).get()).data()!.quantity).toBe(29800.123456);
@@ -170,7 +170,7 @@ export function defineImportiCases(language: string) {
 
     // One cell copied from a sheet ends with a line break of its own.
     await paste(page, fee, '1,50\n');
-    await expect(fee).toHaveAttribute('aria-invalid', 'false').catch(() => expect(fee).not.toHaveAttribute('aria-invalid', 'true'));
+    await expect(fee).not.toHaveAttribute('aria-invalid', 'true');
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     expect(await saved()).toBe(-1.5);

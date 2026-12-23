@@ -625,7 +625,8 @@ function ExpenseFormBody({
   const shownInstallments = (watchedInstallmentAmounts ?? []).slice(0, watchedInstallmentCount || 0);
   const installmentSum = shownInstallments.length === 0 || shownInstallments.some(isUnreadable) ? null : sumInstallments(shownInstallments.map((draft) => readableValue(draft) ?? 0));
   // The error of the plan as a whole (its sum, or no instalments yet), not of one of them.
-  const installmentsError = typeof errors.installmentAmounts?.message === 'string' ? errors.installmentAmounts.message : null;
+  // The sum's own refusal: the resolver files it under `root`, because the instalments are fields of their own.
+  const installmentsError = errors.installmentAmounts?.root?.message ?? null;
   return (
     <form id="expense-form" onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5">
 
@@ -1285,7 +1286,7 @@ function ExpenseFormBody({
 
                         {watchedInstallmentAmounts &&
                           watchedInstallmentAmounts.length > 0 && (
-                            <div className="space-y-2 max-h-[240px] overflow-y-auto">
+                            <div className="-m-1 max-h-[240px] space-y-2 overflow-y-auto p-1">
                               {Array.from({ length: watchedInstallmentCount || 0 }).map(
                                 (_, index) => {
                                   const installmentDate = calculateInstallmentDate(

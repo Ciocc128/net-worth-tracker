@@ -104,3 +104,43 @@ test('below 880px the categories are cards and nothing leaves the side (29)', as
   );
   expect(overflowing).toBe(0);
 });
+
+test('a budget that cannot be read stops the save, says why in its row and takes the focus (VI1)', async ({ page }) => {
+  const dialog = await openPlan(page);
+  const food = dialog.getByRole('textbox', { name: 'Budget di Spesa alimentare' });
+  await food.fill('1,2,3');
+  await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).focus();
+  await expect(food).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByText('Non riesco a leggere la cifra. Scrivila come 1234,50')).toBeVisible();
+
+  const save = dialog.getByRole('button', { name: /^Salva/ });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(food).toBeFocused();
+  await expect(dialog).toBeVisible();
+  expect((await savedPlan()).budgets['Spesa alimentare']).toBe(350);
+
+  await food.fill('360,50');
+  await save.click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  expect((await savedPlan()).budgets['Spesa alimentare']).toBe(360.5);
+});
+
+
+test('«1.234» as a percentage is never guessed: the field asks which of the two it is (VI1, D-VI3)', async ({ page }) => {
+  const dialog = await openPlan(page);
+  await dialog.getByRole('radiogroup', { name: 'Risparmio in euro o in percentuale' }).getByRole('radio', { name: '%' }).click();
+  const savings = dialog.getByRole('textbox', { name: 'Risparmio che vuoi' });
+  await savings.fill('1.234');
+  await dialog.getByRole('textbox', { name: 'Budget di Affitto' }).focus();
+  await expect(savings).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByRole('button', { name: '1,234', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '1.234', exact: true })).toBeVisible();
+  // Neither fits a savings percentage (one decimal, up to 100): the choice is read, and refused for what it is.
+  await dialog.getByRole('button', { name: '1.234', exact: true }).click();
+  await expect(savings).toHaveAttribute('aria-invalid', 'true');
+  await savings.fill('12,5');
+  await dialog.getByRole('textbox', { name: 'Budget di Affitto' }).focus();
+  await expect(savings).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(savings).toHaveValue('12,5');
+});
