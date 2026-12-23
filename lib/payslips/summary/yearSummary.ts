@@ -31,7 +31,7 @@ export const YEAR_SUMMARY_ROWS: readonly { field: YearSummaryField; label: (year
   { field: 'grossTax', label: () => 'IRPEF lorda' },
   { field: 'deductions', label: () => 'Detrazioni' },
   { field: 'withheld', label: () => 'Trattenuta nei mesi' },
-  { field: 'settlement', label: () => 'Conguaglio' },
+  { field: 'settlement', label: () => 'Conguaglio (riga C)' },
   { field: 'netTax', label: () => 'IRPEF netta' },
   { field: 'regionalWithheld', label: () => 'Addizionale regionale trattenuta' },
   { field: 'municipalWithheld', label: () => 'Addizionale comunale trattenuta' },

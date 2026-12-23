@@ -123,7 +123,11 @@ describe('DB-K9: the consuntivo adds up (R10, R11)', () => {
     const sum = actual.causes.reduce((s, c) => s + toCents(c.engine), 0);
     expect(Math.abs(sum - toCents(actual.december))).toBeLessThanOrEqual(5);
     expect(sum).toBe(34822);
-    expect(describeActualYear(actual, m.comparison, 2026).headline).toBe('A dicembre il conguaglio ti ha trattenuto 348,22\u00a0€.');
+    // D-BP80: the headline is the conguaglio alone; the saldo, 348,22 withheld, is in the sentence.
+    const verdict = describeActualYear(actual, m.comparison, 2026);
+    expect(verdict.headline).toBe('A dicembre il conguaglio ti ha rimborsato 430,00\u00a0€.');
+    expect(verdict.sentence[0].text).toContain('Saldo di dicembre: 348,22\u00a0€ trattenuti, cioè');
+    expect(verdict.sentence[0].text).toContain('di IRPEF del mese meno i 430,00\u00a0€ di conguaglio.');
   });
 
   it('the net’s items add up to the gap to the cent, 9R62 and 1137 by name', () => {

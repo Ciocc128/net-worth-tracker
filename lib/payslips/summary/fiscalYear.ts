@@ -325,26 +325,47 @@ export function shownCauses(model: Extract<FiscalYearModel, { status: 'ok' }>): 
 }
 
 /**
- * § 21.5 R13 (D-BP64): with December in hand the verdict is in the past tense, on the saldo as printed (December's IRPEF with the
- * conguaglio, as the estimate's saldo, so the two compare): «A dicembre il conguaglio ti ha rimborsato 1.398,79 €.» The sentence
- * says where it comes from and the November estimate, from the person's side (D-BP21 a).
+ * § 21.5 R13 with D-BP80: with December in hand the verdict is in the past tense and its headline is the conguaglio ALONE (the word
+ * means the same as in the Esploso and in a closed year). The saldo of December (conguaglio and the month's IRPEF, the figure that
+ * compares with the estimate) is named in the sentence, after the source and before the November estimate (D-BP21 a for the side).
  */
 export function describeActualYear(actual: ActualYear, comparison: DecemberComparison | null, year: number): PageVerdictModel {
   const saldo = actual.december;
   const where = actual.laterPeriods.length > 0 ? `Fra dicembre e ${describeLaterPeriods(actual.laterPeriods)}` : 'A dicembre';
+  const conguaglio = actual.settlement;
   // Without a conguaglio the saldo is December's ordinary IRPEF: the headline must not call it a settlement.
   const headline = !actual.hasConguaglio
     ? toCents(saldo) === 0
       ? 'A dicembre non ti hanno trattenuto IRPEF e non c’è conguaglio.'
       : `A dicembre ti hanno ${saldo < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(saldo))} di IRPEF, senza conguaglio.`
-    : toCents(saldo) === 0
+    : toCents(conguaglio) === 0
       ? `${where} il conguaglio non ti ha né rimborsato né trattenuto niente.`
-      : `${where} il conguaglio ti ha ${saldo < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(saldo))}.`;
+      : `${where} il conguaglio ti ha ${conguaglio < 0 ? 'rimborsato' : 'trattenuto'} ${eur(Math.abs(conguaglio))}.`;
+  const saldoText = actual.hasConguaglio ? describeSaldo(saldo, conguaglio) : '';
   const source = actual.laterPeriods.length > 0 ? `Consuntivo dai cedolini di dicembre ${year} e ${describeLaterPeriods(actual.laterPeriods)}.` : `Consuntivo dal cedolino di dicembre ${year}.`;
   const estimateText = comparison
-    ? ` La stima di novembre diceva ${eur(Math.abs(comparison.estimate))} ${comparison.estimate <= 0 ? 'a tuo favore' : 'da pagare'}.`
+    ? ` La stima di novembre ${saldoText ? 'per il saldo ' : ''}diceva ${eur(Math.abs(comparison.estimate))} ${comparison.estimate <= 0 ? 'a tuo favore' : 'da pagare'}.`
     : '';
-  return { headline, tone: 'neutral', sentence: [{ text: `${source}${estimateText}`, binding: true }] };
+  return { headline, tone: 'neutral', sentence: [{ text: `${source}${saldoText}${estimateText}`, binding: true }] };
+}
+
+/**
+ * D-BP80: «Saldo di dicembre: 350,00 € trattenuti, cioè 450,00 € di IRPEF del mese meno i 100,00 € di conguaglio.» Empty when the
+ * saldo and the conguaglio are the same figure: the headline has already said it.
+ */
+function describeSaldo(saldo: number, conguaglio: number): string {
+  const irpef = (toCents(saldo) - toCents(conguaglio)) / 100;
+  if (toCents(irpef) === 0) return '';
+  const amount = (n: number) => eur(Math.abs(n));
+  if (toCents(conguaglio) === 0) return ` Saldo di dicembre: ${amount(saldo)} ${saldo < 0 ? 'rimborsati' : 'trattenuti'}, tutti di IRPEF del mese.`;
+  const month = `${amount(irpef)} di IRPEF del mese${irpef < 0 ? ' a tuo favore' : ''}`;
+  if (toCents(saldo) === 0) return ` Saldo di dicembre: zero, perché il conguaglio e i ${month} si compensano.`;
+  const head = ` Saldo di dicembre: ${amount(saldo)} ${saldo < 0 ? 'rimborsati' : 'trattenuti'}, cioè`;
+  // An ordinary month withholds; a conguaglio that refunds more than that leads the account.
+  if (irpef > 0 && conguaglio < 0) return saldo > 0 ? `${head} ${month} meno i ${amount(conguaglio)} di conguaglio.` : `${head} i ${amount(conguaglio)} di conguaglio meno ${month}.`;
+  if (irpef > 0) return `${head} ${month} più i ${amount(conguaglio)} di conguaglio.`;
+  // A month that refunds (rare): each part says its own side.
+  return `${head} ${amount(conguaglio)} di conguaglio ${conguaglio < 0 ? 'a tuo favore' : 'da pagare'} e ${month}.`;
 }
 
 /**
@@ -476,13 +497,31 @@ export function describeIncomeGap(model: FiscalYearModel): string | null {
 }
 
 /**
+ * D-BP81: the income the Reddito tile is about, and the payroll system's gap from it (positive = the system sees less). With December
+ * in hand it is the year's real income (row A + row C); before, the projection.
+ */
+export function shownIncome(model: Extract<FiscalYearModel, { status: 'ok' }>): { real: boolean; value: number; gap: number | null } {
+  const real = !!model.actual;
+  const value = model.actual?.R ?? model.projection.R;
+  return { real, value, gap: model.impliedNow === null ? null : value - model.impliedNow };
+}
+
+/** D-BP81: «A novembre ne stimavamo 32.270 €.» Null before December, or when no month before December feeds the projection. */
+export function describeEstimatedIncome(model: FiscalYearModel): string | null {
+  if (model.status !== 'ok' || !model.actual || model.projection.lastPeriod >= `${model.year}-12`) return null;
+  return `A novembre ne stimavamo ${wholeEuro(Math.round(model.projection.R))}.`;
+}
+
+/**
  * AF3 (D-BU8): the gap as a signed amount from the system's side, «+6.800 € di troppo» (it sees more income than the projection)
- * or «−1.200 € di meno». Null without a gap worth saying (< 100 €) or without an implied income.
+ * or «−1.200 € di meno», against the income the tile shows (D-BP81). Null without a gap worth saying (< 100 €) or without an implied income.
  */
 export function describeIncomeScarto(model: FiscalYearModel): string | null {
-  if (model.status !== 'ok' || model.incomeGap === null || model.impliedNow === null || Math.abs(model.incomeGap) < 100) return null;
-  const amount = wholeEuro(Math.abs(round100(model.incomeGap)));
-  return model.incomeGap < 0 ? `+${amount} di troppo` : `−${amount} di meno`;
+  if (model.status !== 'ok') return null;
+  const { gap } = shownIncome(model);
+  if (gap === null || Math.abs(gap) < 100) return null;
+  const amount = wholeEuro(Math.abs(round100(gap)));
+  return gap < 0 ? `+${amount} di troppo` : `−${amount} di meno`;
 }
 
 /**
@@ -490,12 +529,21 @@ export function describeIncomeScarto(model: FiscalYearModel): string | null {
  * Null when the payroll system's income is unknown, or when that row is 0,00: there is nothing to give back or recover.
  */
 export function describeIncomeBridge(model: FiscalYearModel): string | null {
-  if (model.status !== 'ok' || model.incomeGap === null || model.impliedNow === null) return null;
-  if (Math.abs(model.incomeGap) < 100) return 'Il sistema paghe e il tuo reddito proiettato coincidono: le detrazioni sono quelle giuste.';
+  if (model.status !== 'ok') return null;
+  const { real, gap } = shownIncome(model);
+  if (gap === null) return null;
+  if (Math.abs(gap) < 100) return `Il sistema paghe e il tuo reddito ${real ? 'reale' : 'proiettato'} coincidono: le detrazioni ${real ? 'erano' : 'sono'} quelle giuste.`;
   const row = shownCauses(model).find((c) => c.id === 'deductions');
   if (row && toCents(row.favour) === 0) return null;
   const where = row ? `, ${formatFavour(row.favour)} nella riga Detrazioni recuperate` : '';
-  return model.incomeGap < 0
+  if (real) {
+    // December is done: past tense, and no sentence when the row moved the other way from the gap.
+    if (row && row.favour > 0 !== gap < 0) return null;
+    return gap < 0
+      ? `Per questo hai ricevuto meno detrazioni: le hai recuperate a dicembre${where}.`
+      : `Per questo hai ricevuto più detrazioni di quelle dovute: le hai restituite a dicembre${where}.`;
+  }
+  return gap < 0
     ? `Per questo ricevi meno detrazioni: le recuperi a dicembre${where}.`
     : `Per questo ricevi più detrazioni di quelle dovute: le restituisci a dicembre${where}.`;
 }
