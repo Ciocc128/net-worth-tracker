@@ -12,7 +12,8 @@
  * rows only disappear. For a job loss of today the decomposed hit sits under the rows (`effect`).
  *
  * At `desktop:` the blocks run in balanced columns (TB3, doc/tile-senza-buchi/README.md § 5): two under the chart, three
- * on the whole row. A block is never cut, except the FIRE list, between two rows.
+ * on the whole row. A block is never cut, except the FIRE list when there is no
+ * `effect` to fill the third column, between two rows.
  */
 
 import type { ReactNode } from 'react';
@@ -83,7 +84,7 @@ export function DeltaTile({ reading, view, coastRetirementAge, footer, effect, c
     <Tile eyebrow="Delta" aside="prima → dopo" asideWhenClosed={asideWhenClosed} reading={reading} ariaLabel="Delta dell'evento" className={className} collapse={collapse}>
       <div className="mt-3.5 desktop:columns-[340px] desktop:gap-8">
         {view.fire.length > 0 && (
-          <div>
+          <div className={effect ? 'break-inside-avoid' : undefined}>
             <p className={cn(TILE_SUB_EYEBROW_CLASS, 'break-after-avoid')}>FIRE</p>
             <RowList rows={view.fire} ariaLabel="Prima e dopo per il FIRE" />
           </div>
