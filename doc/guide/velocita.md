@@ -75,7 +75,7 @@ aggiunta a Patrimonio alleggerisce qualcosa o alza il tetto.
 
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
-| 2026-12-23 | `/dashboard/buste-paga` (fork) | 695 → 696 (695.6) | D-BP82 | Conguaglio e IRPEF di dicembre separati nella stima: righe, frasi e calcolo nuovi nella tab Anno fiscale, importata dalla pagina. Da confermare dal proprietario |
+| 2026-12-23 | `/dashboard/buste-paga` (fork) | 695 → 696 (695.6) | #361 | Conguaglio e IRPEF di dicembre separati nella stima: righe, frasi e calcolo nuovi nella tab Anno fiscale, importata dalla pagina. Da confermare dal proprietario |
 | 2026-12-23 | `/dashboard/assets` (fork) | 772 → 773 (772.1) | #350 (FIX Movimenti) | Correzioni della seconda review (strumento assente nella lettura, modulo compilato una volta per apertura): +0,1 KB sopra i 772.0 del ramo con main 2680311f. Confermato dal proprietario |
 | 2026-12-22 | `/dashboard/assets` (fork) | 770 → 772 (771.5) | #350 (FIX Movimenti) | Le finestre Movimenti e operazione, importate staticamente dalla pagina, hanno ora lo stato di attesa, l’errore con «Riprova» e il blocco delle azioni: +2,3 KB contro i 769.2 di main 0add19a2 nella stessa sessione (+0,3–0,4 KB di `useIsMutating` anche su history e performance, sotto il tetto). Confermato dal proprietario |
 | 2026-12-22 | `/dashboard/performance` (fork) | 690 → 691 (690.1) | #346 (TB1) | «Strategia senza buchi»: +0,1 KB di codice condiviso (690.0 su main nella stessa sessione). Confermato dal proprietario |
