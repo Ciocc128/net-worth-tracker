@@ -86,6 +86,15 @@ test('sotto desktop cinque asset come prima; allargando, la pagina è quella di 
   }
 });
 
+test('una lettura salvata lascia il posto ai dati nuovi: la disposizione è quella dei dati nuovi', async ({ page }) => {
+  await open(page, 1440, {});
+  await expectNoHoles(page, GRID, 'tante categorie', SECOND);
+  await page.waitForTimeout(1500); // il salvataggio della cache
+  await open(page, 1440, { expenses: 2, incomes: 1 });
+  await expect(tile(page, 'Spese per categoria').getByRole('listitem')).toHaveCount(2);
+  await expectNoHoles(page, GRID, 'inizio mese', FIRST);
+});
+
 test('la disposizione resta quella dell\'apertura: periodo del grafico, larghezza, Intestatari aperto', async ({ page }) => {
   await open(page, 1440, { ownership: true });
   const before = await expectNoHoles(page, GRID, 'aperta', SECOND);

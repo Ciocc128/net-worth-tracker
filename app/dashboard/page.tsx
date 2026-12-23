@@ -193,12 +193,6 @@ function resolveSnapshotDialogOrigin(reducedMotion: boolean | null, trigger: HTM
   return reducedMotion ? undefined : resolveCenteredModalOrigin(trigger.getBoundingClientRect());
 }
 
-/** The Italian month a payload was computed in. */
-function monthKeyOf(computedAt: string): string {
-  const { year, month } = getItalyMonthYear(new Date(computedAt));
-  return `${year}-${month}`;
-}
-
 /** The first arrangement as laid out (`choosePanoramicaArrangement`); null without its tiles. */
 function measureFirstArrangement(grid: HTMLElement): Omit<FirstArrangementMeasure, 'expenseRows'> | null {
   const box = (cell: string) => grid.querySelector(`[data-cell="${cell}"]`)?.getBoundingClientRect();
@@ -373,12 +367,14 @@ export default function DashboardPage() {
   const verdict = useMemo(() => (verdictInput ? buildOverviewVerdict(verdictInput) : null), [verdictInput]);
 
   // ─── The arrangement at `desktop:` (D-TL3, doc/tile-senza-buchi/README.md § 5) ──
-  // Chosen on the first layout at this width, before it is painted, and kept while the page is open. Another account,
-  // or a cached payload of last month giving way to this one's, is a page of its own.
+  // Chosen on the first layout at this width, before it is painted, and kept while the page is open. Another account
+  // is a page of its own, and so is the reread of a cached payload: it may be of last month, with other quantities.
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const gridRef = useRef<HTMLDivElement>(null);
   const [arranged, setArranged] = useState<{ key: string; arrangement: PanoramicaArrangement } | null>(null);
-  const layoutKey = overview ? `${ownerId}|${hasExpenseStats}|${monthKeyOf(overview.freshness.computedAt)}` : null;
+  const [staleAtOpening] = useState(overviewQuery.isStale);
+  const rereading = staleAtOpening && !overviewQuery.isFetchedAfterMount;
+  const layoutKey = overview ? `${ownerId}|${hasExpenseStats}|${rereading}` : null;
   const expenseRows = expenseStats ? categoryRowCount(expenseStats.topExpenseCategories, expenseStats.currentMonth.expenses) : 0;
   useLayoutEffect(() => {
     if (!isDesktop || layoutKey === null || arranged?.key === layoutKey) return;
