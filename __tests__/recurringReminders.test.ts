@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { fromZonedTime } from 'date-fns-tz';
 
 import {
   addDaysIso,
@@ -285,16 +286,20 @@ describe('describeReminderReading (§ 5.8)', () => {
 
 describe('reminderWindow (§ 5.6)', () => {
   const now = new Date('2026-12-15T12:00:00');
-  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // The window covers the host's calendar and the Italian one, so its bounds are compared as instants:
+  // the local date of a bound is the day before on a host west of Italy (UTC included).
+  const rome = (stamp: string) => fromZonedTime(stamp, 'Europe/Rome').getTime();
+  const opens = (d: string) => Math.min(new Date(`${d}T00:00:00.000`).getTime(), rome(`${d}T00:00:00.000`));
+  const closes = (d: string) => Math.max(new Date(`${d}T23:59:59.999`).getTime(), rome(`${d}T23:59:59.999`));
 
   it('reaches 12 months back and 13 months ahead', () => {
     const w = reminderWindow(now, '2020-01-01');
-    expect(ymd(w.from)).toBe('2025-12-01');
-    expect(ymd(w.to)).toBe('2028-01-31');
+    expect(w.from.getTime()).toBe(opens('2025-12-01'));
+    expect(w.to.getTime()).toBe(closes('2028-01-31'));
   });
 
   it('starts at the release day when that is later than the lookback', () => {
-    expect(ymd(reminderWindow(now, '2026-12-10').from)).toBe('2026-12-10');
+    expect(reminderWindow(now, '2026-12-10').from.getTime()).toBe(opens('2026-12-10'));
   });
 });
 
