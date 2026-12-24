@@ -129,7 +129,7 @@ Quando è largo, Costi mette le cifre accanto alla lista (D-TL18).
 **TB6, prima parte.** Nessuna misura nel browser: la disposizione è fissa e «Operazioni del mese» conta le righe.
 
 - **Approfondimenti**: Scenari, con tre righe sole accanto a un grafico, lasciava fino a 379 px. Ora i tre scenari stanno in tre
-  colonne sotto il grafico. In Coast le tappe stanno una sotto l'altra, così cifre e curva finiscono quasi insieme.
+  colonne sotto il grafico. In Coast le tappe stanno una sotto l'altra, così con tre tappe cifre e curva finiscono quasi insieme (con meno, § 9).
 - **Impostazioni › Investimenti**: sotto Costi restavano 330 px.
 - **«Operazioni del mese»**: con poche operazioni elenca le più recenti dei undici mesi prima, con la loro etichetta: cinque righe in
   tutto, sei in un mese vuoto. Senza nessuna operazione restano 305 px (D-TL9).
@@ -233,6 +233,11 @@ Tracciamento, D-TL24–26 Patrimonio, D-TL27–29 Centri.
 
 ## 9. Punti aperti
 
+- Coast FIRE, limite accettato dal proprietario il 24/12/2026: senza pensioni le tappe sono due, o nessuna, e sotto le cifre di «Verso il
+  FIRE» resta bianco. Sono 82 px con due tappe e 211 con l'età del traguardo già raggiunta; i bordi dei tile sono allineati.
+- Coast FIRE, da fare dopo TB6 prima parte: «Afflussi» con una sola voce occupa tutta la riga. Prima uno schizzo oggi/proposta.
+- Patrimonio a 1920: l'ultima riga visibile di «Conti» è tagliata a metà apposta, per far capire che l'elenco scorre (proprietario,
+  24/12/2026). Non va corretta.
 - Impostazioni › Cashflow non è toccata: restano fino a 166 px bianchi in Reddito e storico, trovati in TB6.
 - «Operazioni del mese» con cinque operazioni esatte nel mese: 60 px in più del contenuto, una sesta riga con la sua etichetta non ci sta.
 - Panoramica, trovati in TB5 con dati inventati; i bordi sono comunque allineati. (a) Con meno di due snapshot non c'è grafico:
