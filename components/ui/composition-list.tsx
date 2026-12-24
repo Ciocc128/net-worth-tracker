@@ -13,8 +13,8 @@
  * would leave every bar looking short whenever no single item dominates the total —
  * exactly the empty-card problem this primitive replaces.
  *
- * Colors arrive pre-resolved from the caller (`useChartColors()` or a shading derivation
- * like `computeShadeOpacities`) — this component never invents a color. The share is printed
+ * Colors arrive pre-resolved from the caller (`useChartColors()` or a shading
+ * derivation) — this component never invents a color. The share is printed
  * through chartService's `formatPercentage` (`42,4%`), never `toFixed`: the row sits under a
  * reading formatted for it-IT, and a dot decimal would make the same tile — and the screen
  * reader, which reads the row's `aria-label` — announce two different figures.

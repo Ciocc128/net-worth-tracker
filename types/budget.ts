@@ -63,7 +63,6 @@ export interface BudgetConfig {
   userId: string;
   items: BudgetItem[];
   // Overall monthly spending ceiling across all expenses. undefined = not set.
-  // When set, the monthly Category budgets above it are flagged (validateBudgetAllocation).
   overallMonthlyAmount?: number;
   // Master switch for threshold alerts (in-app banner + monthly-email section).
   alertsEnabled?: boolean;

@@ -22,7 +22,6 @@
 
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
 import type { BudgetKind, BudgetPeriod } from '@/types/budget';
-import { type BudgetAllocationValidation } from '@/lib/utils/budgetUtils';
 import type { BudgetPlan } from '@/lib/utils/budgetPlan';
 
 import type { ModalStatusCopy } from '@/lib/utils/dialogNarrative';
@@ -32,7 +31,6 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 
 const prose = (text: string): NarrativeSegment => ({ text });
 const figure = (text: string): NarrativeSegment => ({ text, mono: true });
-const signed = (text: string, sign: 'positive' | 'negative'): NarrativeSegment => ({ text, mono: true, sign });
 
 /** A whole euro figure, compact (no decimals) — the verdict and the readings never need cents. */
 const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
@@ -91,11 +89,6 @@ export function describeBudgetItemCopy(facts: BudgetItemDialogFacts): ModalStatu
   return { idle, submitting: 'Salvataggio…' };
 }
 
-/** «L'importo supera i 2330 € disponibili sotto il tetto.» — the allocation rule, refused in the reading. */
-export function describeBudgetAmountRefusal(available: number): string {
-  return `L'importo supera i ${euro(Math.max(0, available))} disponibili sotto il tetto.`;
-}
-
 /** «Esiste già un budget per Abbonamenti.» */
 export function describeBudgetDuplicateRefusal(label: string): string {
   return `Esiste già un budget per ${label}.`;
@@ -111,17 +104,6 @@ export function describeBudgetDeleteConsequence(kind: BudgetKind, label: string)
   return kind === 'income'
     ? `Eliminando, l'obiettivo di ${label} sparisce; le entrate restano.`
     : `Eliminando, il budget di ${label} sparisce; le spese restano.`;
-}
-
-// ─── Impostazioni ─────────────────────────────────────────────────────────────
-
-/** The ceiling setting's reading: the allocation as a fact, the overrun as the reason nothing saves. */
-export function describeCeilingSetting(v: BudgetAllocationValidation): Narrative {
-  if (v.overall <= 0) return [prose('Un limite su tutte le spese del mese, sopra i budget per categoria.')];
-  if (!v.valid) {
-    return [prose('Assegnati '), signed(euro(v.allocated), 'negative'), prose(': la somma dei budget mensili supera il tetto di '), signed(euro(-v.available), 'negative'), prose('.')];
-  }
-  return [prose('Assegnati '), figure(euro(v.allocated)), prose(', disponibili '), figure(euro(v.available)), prose('.')];
 }
 
 // ─── Piano dei budget (doc/pianificazione-budget § 5.6, § 5.7) ────────────────
@@ -236,9 +218,7 @@ export function describeFitAnnouncement(count: number): string {
 export const ALERTS_SETTING_READING: Narrative = [prose('Un avviso quando una categoria o il tetto supera una soglia.')];
 export const ALERTS_SETTING_FOOTER: Narrative = [prose('Gli sforamenti previsti si vedono in Categorie a rischio anche senza avvisi.')];
 export const CEILING_SETTING_FOOTER: Narrative = [prose('«Assegnati» somma i budget mensili di spesa per categoria; annuali, entrate e sottocategorie restano fuori.')];
-export const CEILING_SETTING_INVALID: Narrative = [prose('La somma dei budget mensili supera il tetto: le modifiche non vengono salvate finché non rientri nel limite.')];
 
 // ─── Ultimi mesi ──────────────────────────────────────────────────────────────
 
 // ─── The closed rows' answers (2026-10-16) ────────────────────────────────────
-

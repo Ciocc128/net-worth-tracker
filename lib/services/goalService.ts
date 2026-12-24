@@ -6,7 +6,6 @@ import {
   GoalAssetAssignment,
   InvestmentGoal,
 } from '@/types/goals';
-import { calculateAssetValue } from './assetService';
 import { assignmentFraction, serializeAssignmentForFirestore, serializeGoalForFirestore } from '@/lib/utils/goalMath';
 import { invalidateDashboardOverviewSummary } from './dashboardOverviewInvalidation';
 
@@ -92,43 +91,6 @@ function assignedFractionOf(asset: Asset, assignments: GoalAssetAssignment[], ex
     }
   }
   return total;
-}
-
-/**
- * Calculate total portfolio value not assigned to any goal.
- *
- * For each asset, sums the assigned fractions across all goals,
- * then adds the unassigned portion to the total.
- */
-export function getUnassignedValue(
-  assets: Asset[],
-  assignments: GoalAssetAssignment[]
-): number {
-  let unassigned = 0;
-  for (const asset of assets) {
-    const assetValue = calculateAssetValue(asset);
-    const unassignedFraction = Math.max(0, 1 - assignedFractionOf(asset, assignments));
-    unassigned += assetValue * unassignedFraction;
-  }
-  return unassigned;
-}
-
-/**
- * Validate that no asset is over-assigned (its quotas past the whole of it).
- * Returns array of error messages, empty if valid.
- */
-export function validateAssignments(
-  assignments: GoalAssetAssignment[],
-  assets: Asset[]
-): string[] {
-  const errors: string[] = [];
-  for (const asset of assets) {
-    const totalPct = assignedFractionOf(asset, assignments) * 100;
-    if (totalPct > 100) {
-      errors.push(`${asset.name}: assegnato ${totalPct.toFixed(1)}% (max 100%)`);
-    }
-  }
-  return errors;
 }
 
 /**

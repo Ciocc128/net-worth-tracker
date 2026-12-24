@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  types:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -29,18 +29,60 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Types
         run: npx tsc --noEmit
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Lint
         run: npx eslint app components lib types e2e scripts __tests__ --max-warnings 0
+
+  # The unit suite in three parts: it is what a pull request waits for the longest.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Unit tests
-        run: npx vitest run
+        run: npx vitest run --project shared --project isolated --shard=${{ matrix.shard }}/3
         env:
           TZ: Europe/Rome
 
       - name: REN11 calendar in separate host timezones
+        if: matrix.shard == 1
         run: |
           for zone in Europe/Rome UTC America/New_York Asia/Tokyo; do
             TZ="$zone" npx vitest run __tests__/ren11.test.ts __tests__/analyzePerformanceRoute.test.ts __tests__/performanceQueries.test.ts
           done
+
+  # One test file that compiles every component (vitest.config.ts).
+  compiler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: React Compiler coverage
+        run: npx vitest run --project compiler
 
   # The rules suite (doc/sicurezza/S3-regole.md, D-RG1) is not part of `npm test`: it needs the
   # Firestore emulator, which runs on Java >= 21. A separate job, so a red suite names itself.

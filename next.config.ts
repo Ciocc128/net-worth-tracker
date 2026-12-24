@@ -30,6 +30,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Standalone mode copies only the files needed to run in production,
   // skipping the full node_modules — cuts Docker image size significantly.
+  // `next build` type-checks what this file includes. Tests and e2e specs stay out of it, so a type error there
+  // does not stop a deploy; CI runs `tsc` on the whole `tsconfig.json`.
+  typescript: { tsconfigPath: "tsconfig.build.json" },
   output: "standalone",
   // Next refuses to start a second `next dev` for the same project directory, whatever the port,
   // because the lock lives inside the build dir. The Playwright suite (`npm run dev:e2e`) sets this

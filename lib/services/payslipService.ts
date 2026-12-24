@@ -117,28 +117,6 @@ export async function getPayslipFile(fileId: string): Promise<PayslipFile | null
   return snap.exists() ? toPayslipFile(snap.id, snap.data()) : null;
 }
 
-/**
- * D-BP13: the same file (hash) or the same period of the same employer is already there.
- * Two equality queries, so no composite index: the uploader's `userId` is always part of both.
- */
-export async function findDuplicates(
-  uid: string,
-  employerId: string,
-  period: string,
-  hash?: string,
-): Promise<{ sameHash?: Payslip; samePeriod: Payslip[] }> {
-  const col = collection(db, PAYSLIPS_COLLECTION);
-  const [byHash, byPeriod] = await Promise.all([
-    hash ? getDocs(query(col, where('userId', '==', uid), where('fileHash', '==', hash))) : Promise.resolve(null),
-    getDocs(query(col, where('userId', '==', uid), where('employerId', '==', employerId), where('period', '==', period))),
-  ]);
-  const hashDoc = byHash?.docs[0];
-  return {
-    sameHash: hashDoc ? toPayslip(hashDoc.id, hashDoc.data()) : undefined,
-    samePeriod: sortPayslips(byPeriod.docs.map((d) => toPayslip(d.id, d.data()))),
-  };
-}
-
 /** The payslip saved from this very file, if any (the first thing checked on an upload: «già caricato»). */
 export async function findPayslipByHash(uid: string, hash: string): Promise<Payslip | undefined> {
   const snap = await getDocs(query(collection(db, PAYSLIPS_COLLECTION), where('userId', '==', uid), where('fileHash', '==', hash)));

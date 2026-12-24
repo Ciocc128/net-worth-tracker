@@ -30,7 +30,6 @@ import type { Expense } from '@/types/expenses';
 import type { MonthlySnapshot } from '@/types/assets';
 import {
   fireWindows,
-  listExpenseYears,
   planWindow,
   trackingWindow,
   type ExpenseWindow,
@@ -322,17 +321,6 @@ describe('fireWindows', () => {
 });
 
 // ─── The rest of the collection, and the keys ─────────────────────────────────
-
-describe('listExpenseYears', () => {
-  it('should offer every year from the newest row to the oldest, newest first', () => {
-    expect(listExpenseYears({ oldest: formDate('2023-12-31'), newest: formDate('2026-01-01') })).toEqual([2026, 2025, 2024, 2023]);
-  });
-
-  it('should offer nothing for an account with no row, or before the bounds are read', () => {
-    expect(listExpenseYears(null)).toEqual([]);
-    expect(listExpenseYears(undefined)).toEqual([]);
-  });
-});
 
 describe('the keys of a window', () => {
   it('should be reached by the invalidation every expense write makes: `expenses.all` is their prefix', () => {
