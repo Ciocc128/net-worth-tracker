@@ -17,7 +17,7 @@ import { Tile, TILE_FOOTER_ACTION_CLASS, type TileCollapse } from '@/components/
 
 /** Rows shown by default; beyond these the footer expands to the whole month in place. */
 const MAX_ROWS = 5;
-/** The rows the hero's height holds at 1440 (TB6): five under the label of the earlier ones and over the footer, six in an empty month. */
+/** The rows the hero's height holds at 1440 (TB6): five under the label of the earlier ones, one more where there is no label (an empty month, or six trades and more). */
 const FILL_ROWS = 5;
 /** px of a row at 1440: 36 asked, 32 to 44 drawn (D-TL5), so the list ends at the footer without scrolling for a few px. */
 const FILL_ROW_CLASS = 'desktop:max-h-[44px] desktop:min-h-[32px] desktop:flex-[1_1_36px] desktop:py-0';
@@ -60,10 +60,11 @@ export function MovimentiTile({ summary, month, ledgerReady, loading = false, as
   // The month's trades, the latest five by default — the footer expands to all of them in place.
   const [showAll, setShowAll] = useState(false);
   const actionColors = useActionColors();
-  const rows = showAll ? summary.rows : summary.rows.slice(0, MAX_ROWS);
   // At 1440, beside the hero, the rows the month leaves free go to the trades before it; elsewhere an empty month shows
   // three of the month before, and a month with trades shows its own alone.
   const fills = scrollBody && !collapse;
+  const latest = fills ? FILL_ROWS + 1 : MAX_ROWS;
+  const rows = showAll ? summary.rows : summary.rows.slice(0, latest);
   const previousMonth = ((month + 10) % 12) + 1;
   const reference = !ledgerReady || loading || showAll
     ? NO_ROWS
@@ -159,10 +160,10 @@ export function MovimentiTile({ summary, month, ledgerReady, loading = false, as
             {cachedFormatCurrencyEUR(Math.abs(summary.net), true)}
           </span>{' '}
           {summary.net >= 0 ? 'investiti' : 'disinvestiti'} {monthWithPrepositionA(month)}
-          {summary.count > MAX_ROWS && (
+          {summary.count > latest && (
             <>
               {' · '}
-              {showAll ? `tutte le ${summary.count}` : `qui le ultime ${MAX_ROWS} di ${summary.count}`}
+              {showAll ? `tutte le ${summary.count}` : `qui le ultime ${latest} di ${summary.count}`}
               {' · '}
               <button
                 type="button"
@@ -170,7 +171,7 @@ export function MovimentiTile({ summary, month, ledgerReady, loading = false, as
                 aria-expanded={showAll}
                 className={TILE_FOOTER_ACTION_CLASS}
               >
-                {showAll ? `Mostra le ultime ${MAX_ROWS}` : 'Mostra tutte'}
+                {showAll ? `Mostra le ultime ${latest}` : 'Mostra tutte'}
               </button>
             </>
           )}

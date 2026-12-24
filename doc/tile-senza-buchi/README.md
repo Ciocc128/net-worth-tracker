@@ -80,6 +80,11 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | FIRE › E se | A: Evento 5 \| Prima e dopo 7, Delta 12. B: Delta sale sotto Prima e dopo. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8, D-TL14) | grafico, da 180 a 560 px |
 | Analisi | Come oggi | Fuori scala: le categorie più vicine alla soglia, etichettate come riferimento; Spese ed Entrate per categoria: altre righe oltre le otto, poi respiro; Spese maggiori: respiro |
 | Panoramica | Prima (poche categorie): Patrimonio 7 \| Cashflow · Entrate · Spese 5, poi Composizione 5 \| Asset 7. Seconda (molte categorie): le due colonne di D-RU5. In entrambe Sintesi e Costi in una fascia a 12 | Prima: grafico di Patrimonio; Seconda: grafico, poi respiro delle categorie. Asset principali e Costi: altre righe vere, poi respiro (altre categorie: TB7) |
+| Tracciamento | Con un mese: Andamento 6 \| mosaico 6; poi Entrate, spese e risparmio 12, Entrate per categoria 12, Movimenti 12. Senza un mese: tutto a 12 (D-TL19) | grafico di Andamento, fino a 640 px (D-TL23) |
+| Centri | Elenco e dettaglio. Prima: Totale (o Costo) 5 \| gli altri tile 7. Seconda, con poche righe: un tile per riga (D-TL20) | Prima: grafico dei mesi. Seconda: nessuno, niente è accanto |
+| Approfondimenti | Un tile per riga in Coast, Dopo il FIRE e Proiezione (D-TL21) | nessuno; nel Traguardo di Coast la curva, accanto alle cifre |
+| Impostazioni | Investimenti: un tile per riga. Cashflow: Conti 6 \| Commissioni 6, gli altri a 12 (D-TL21) | nessuno |
+| Patrimonio | Totale 5 \| Conti 3 \| Operazioni 4, Strumenti 12, Classi 6 \| Guadagno 6, Intestatari 12 (D-TL22) | Operazioni: quelle dei mesi prima; Guadagno: altri strumenti; poi respiro |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
@@ -123,6 +128,20 @@ compaiono le cifre del mese. Sintesi, Costi, Traguardi e «Verso il FIRE» si di
 più quando ci sono tutti e quattro. Asset principali mostra da 5 a 15 righe e Costi altri strumenti oltre i primi tre, solo a desktop.
 Quando è largo, Costi mette le cifre accanto alla lista (D-TL18).
 
+**Le cinque pagine di TB6** non misurano niente: la disposizione dipende da quante righe ci sono, non da un'altezza letta
+nel browser, così Cashflow e Patrimonio non caricano `useFillRows`.
+
+- **Tracciamento**: Entrate per categoria ha spesso una o due righe, e accanto alle barre restavano fino a 313 px. Ora ha la sua
+  riga, e in Entrate, spese e risparmio le tre cifre stanno a sinistra e le barre a destra.
+- **Centri**: l'elenco sta accanto a Totale da 4 righe in su, contando insieme Centri e Dormienti (`centerListsBesideTotal`).
+  Nel dettaglio gli altri tile stanno accanto a Costo con due categorie o più; con una sola da 4 sottocategorie, 6 se c'è un
+  tetto (`centerTilesBesideCost`). Ciclo di vita mette le date in riga. Quando un tile è solo, le cifre stanno accanto ai mesi.
+- **Approfondimenti**: Scenari, con tre righe sole accanto a un grafico, lasciava fino a 379 px. Ora i tre scenari stanno in
+  tre colonne sotto il grafico.
+- **Impostazioni**: sotto Costi restavano 330 px, in Reddito e storico 166.
+- **Patrimonio**: con poche operazioni nel mese «Operazioni del mese» elenca, solo a desktop, le più recenti dei dodici mesi prima,
+  con la loro etichetta. Guadagno sul costo affianca i migliori e i peggiori, tanti quanti ne servono per pareggiare Classi.
+
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
 tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. A lista chiusa un gruppo di
@@ -135,7 +154,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
 2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
    strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
-   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala; Panoramica con 1, 2, 6 e 12 categorie e senza cifre del mese. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
+   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala; Panoramica con 1, 2, 6 e 12 categorie e senza cifre del mese; Patrimonio con 0, 1 e 12 operazioni nel mese; il dettaglio di un centro con 1, 3, 4, 5 e 6 sottocategorie e con 2 e 4 categorie. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
    limite accettato (D-TL9), e i fondi delle colonne coincidono comunque.
 3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
@@ -213,9 +232,18 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL16 | **Presa** (23/12, TB5) | Panoramica ha due disposizioni: con poche categorie Patrimonio pareggia da solo la colonna del mese, e Composizione e Asset stanno sotto. | Solo le due colonne di D-RU5, come nello schizzo: a inizio mese restano fino a 544 px vuoti in Spese. |
 | D-TL17 | **Presa** (23/12, TB5) | Panoramica pesa 2,3 KB in più (da 661,0 a 663,3): il tetto resta 644 e la voce resta rossa, come su `main`, finché la card dedicata non la alleggerisce. | Alzare il tetto: toglierebbe il promemoria. Intestatari in un chunk a parte: risparmia solo 0,6 KB. Aspettare l'alleggerimento: i vuoti restano. |
 | D-TL18 | **Presa** (23/12, TB5) | Quando nella fascia ci sono solo Sintesi e Costi, Costi mette le cifre a sinistra e gli strumenti che pesano di più a destra, se sono più di tre. | Costi a 5 colonne: lo spazio va a Sintesi, che ha tre righe sole. Lasciarlo com'era: largo per quello che dice. Le cifre a sinistra anche con tre strumenti o meno: la lista finirebbe molto prima di Sintesi. |
+| D-TL19 | **Proposta** (24/12, TB6) | In Tracciamento «Entrate, spese e risparmio» ed «Entrate per categoria» prendono una riga ciascuno. Sostituisce l'8 + 4 di D-CF16 e D-CF35. | Tenerli accanto: con una o due categorie restano da 240 a 313 px bianchi, e non ci sono altre righe vere da mostrare. |
+| D-TL20 | **Proposta** (24/12, TB6) | Centri di costo, elenco e dettaglio, ha due disposizioni scelte dal numero di righe: accanto al totale, o un tile per riga. | Sempre accanto, come oggi: con pochi centri o una sola categoria restano fino a 55 px in ogni tile. Sempre uno per riga: con molti centri la pagina si allunga senza motivo. |
+| D-TL21 | **Proposta** (24/12, TB6) | In Approfondimenti e in Impostazioni › Investimenti ogni tile prende una riga; gli scenari stanno in tre colonne. In Impostazioni › Cashflow restano affiancati solo Conti e Commissioni. | Alzare il grafico accanto non basta: il vuoto è nel tile degli scenari, che ha tre righe e basta. |
+| D-TL22 | **Proposta** (24/12, TB6) | In Patrimonio Intestatari scende su una riga sua e Classi e Guadagno stanno 6 · 6 anche con più persone. Sostituisce il 4 · 4 · 4 di D-RU16. «Operazioni del mese» mostra anche quelle dei mesi prima. | Tre tile per riga: con due intestatari restano 153 px, e una persona in più non si inventa. |
+| D-TL23 | **Proposta** (24/12, TB6) | Il grafico di Andamento cresce fino a 640 px, non più 520. | Lasciare 520 (era voluto, vedi § 9): con un budget annuale il mosaico è alto 784 px a 1440 e restano 73 px sotto la legenda. |
 
 ## 9. Punti aperti
 
+- TB6, limiti accettati (D-TL9), con dati inventati e i bordi comunque allineati. (a) Patrimonio: 145 px in Conti con un conto
+  solo, e Operazioni quasi vuoto (305 px) se non ce n'è nessuna in dodici mesi. Con cinque
+  operazioni esatte nel mese lo spazio in più è 60 px: una sesta riga con la sua etichetta non ci sta. (b) Tracciamento: nel mosaico l'area resta bianca
+  finché un mese non ha spese, se non c'è nemmeno un tetto.
 - Panoramica, trovati in TB5 con dati inventati; i bordi sono comunque allineati. (a) Con meno di due snapshot non c'è grafico:
   da 226 a 409 px in Patrimonio. (b) Un solo traguardo accanto a Costi: circa 80 px in Traguardo; tre traguardi:
   circa 80 px in Sintesi. (c) Con 3 asset in tutto, 57 px in Asset principali, 51 con uno solo
@@ -230,4 +258,4 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
   fuori dal modello sono già tutte mostrate. A 1920, 12 px.
 - Effetto ripete quasi uguale l'avviso «Il portafoglio modello pesa…»: accorparlo ridurrebbe l'altezza, ma cambia un
   testo. In TB1 non è servito: resta com'è.
-- I minimi e i massimi dei grafici, uno per grafico: `AndamentoTile` ha già un tetto voluto di 520 px, che resta.
+- I minimi e i massimi dei grafici, uno per grafico: `AndamentoTile` ha già un tetto voluto, 520 px, che TB6 propone di portare a 640 (D-TL23).

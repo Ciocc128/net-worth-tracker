@@ -15,9 +15,10 @@
  *                     Entrate, Andamento del mese (a month only), Risparmio nel tempo, Movimenti as closed rows (`useMobileSections`,
  *                     doc/guide/cashflow-tracciamento.md § Composizione mobile). The «+» saves and
  *                     opens Movimenti on the row it wrote, the focus on it.
- *   Desktop (12 col): Cashflow del periodo (5, 2 rows) | Spese (4) | Entrate (3)
- *                                                      | Andamento del mese (7, a month only)
- *                     Risparmio nel tempo (12; 7 beside the lead when the period is not a month)
+ *   Desktop (12 col): Andamento del mese (6) | Spese e budget per categoria (6), a month only
+ *                     Entrate, spese e risparmio (12: the figures beside the bars)
+ *                     Entrate per categoria (12)
+ *                     [Spese e budget per categoria (12), when the period is not a month]
  *                     Movimenti (12)
  *
  * ONE period axis governs the verdict and every tile — and what the tab READS: the page hands it
@@ -214,37 +215,36 @@ const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
 const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
 
 /**
- * Where each cell sits at 1440 (D-CF16): placed explicitly, because the DOM keeps the phone's order (Andamento,
- * the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria) and the grid reads otherwise.
+ * Where each cell sits at 1440: placed explicitly, because the DOM keeps the phone's order (Andamento, the mosaic,
+ * Entrate spese e risparmio, Movimenti, Entrate per categoria) and the grid reads otherwise. Only Andamento and the
+ * mosaic stand side by side, the plot as tall as the mosaic; the other tiles take a row each, because a list of one or two
+ * incomes beside a chart left half its tile blank (D-TL19, in place of the 8 + 4 of D-CF16 and D-CF35).
  */
 const LAYOUT_WITH_TREND = {
   spese: 'desktop:col-span-6 desktop:col-start-7 desktop:row-start-1',
-  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-2',
-  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-2',
-  movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
+  periodo: 'desktop:col-span-12 desktop:row-start-2',
+  entrate: 'desktop:col-span-12 desktop:row-start-3',
+  movimenti: 'desktop:col-span-12 desktop:row-start-4',
 } as const;
-/**
- * Not a month, no Andamento (D-CF35): «Entrate, spese e risparmio» 8 + «Entrate per categoria» 4 lead the page,
- * the mosaic takes row 2 whole, Movimenti row 3.
- */
+/** Not a month, no Andamento (D-CF35): «Entrate, spese e risparmio» leads, the mosaic takes a row of its own. */
 const LAYOUT_WITHOUT_TREND = {
-  spese: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-2',
-  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-1',
-  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-1',
-  movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
+  periodo: 'desktop:col-span-12 desktop:row-start-1',
+  entrate: 'desktop:col-span-12 desktop:row-start-2',
+  spese: 'desktop:col-span-12 desktop:row-start-3',
+  movimenti: 'desktop:col-span-12 desktop:row-start-4',
 } as const;
 
 const SKELETON_CELLS_WITH_TREND = [
   { span: 6, lines: 8 },
   { span: 6, lines: 8 },
-  { span: 8, lines: 6 },
-  { span: 4, lines: 4 },
+  { span: 12, lines: 6 },
+  { span: 12, lines: 2 },
   { span: 12, lines: 8 },
 ];
-/** Not a month (D-CF35): Entrate spese e risparmio 8 + Entrate 4, the mosaic 12, Movimenti 12. */
+/** Not a month (D-CF35): no Andamento, the mosaic after the income. */
 const SKELETON_CELLS = [
-  { span: 8, lines: 6 },
-  { span: 4, lines: 6 },
+  { span: 12, lines: 6 },
+  { span: 12, lines: 2 },
   { span: 12, lines: 6 },
   { span: 12, lines: 8 },
 ];
@@ -1745,10 +1745,10 @@ export function ExpenseTrackingTab({
       {/* ── Tile grid: ONE sequence, the DOM order is the reading order at every width
           (The First-Screen Rule) — THE tile, «Il resto della pagina», then the rows (inside the index) ── */}
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
-      <div className={COMPACT_GRID_CLASS}>
+      <div className={COMPACT_GRID_CLASS} data-testid="tracciamento-grid">
         {/* THE tile (D-CF17): «Andamento del mese» with a month, «Entrate, spese e risparmio» otherwise. At 1440
-            (D-CF16) row 1 is Andamento 6 + the mosaic 6, row 2 Entrate spese e risparmio 8 + Entrate per
-            categoria 4, row 3 Movimenti 12; the DOM keeps the phone's order and the grid places each cell. */}
+            row 1 is Andamento 6 + the mosaic 6 and the others take a row each (LAYOUT_WITH_TREND); the DOM
+            keeps the phone's order and the grid places each cell. */}
         {andamentoLeads && trend && trendReading ? (
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-6 desktop:col-start-1 desktop:row-start-1')}>
             <AndamentoTile
@@ -1934,6 +1934,8 @@ export function ExpenseTrackingTab({
             emptyCopy="Nessuna entrata registrata nel periodo."
             labelClassName="min-w-[72px]"
             footer={analisiLink}
+            // The footer is pushed down by the tile's free height, and a whole row has none.
+            className="desktop:[&>:last-child]:mt-3"
             iconOf={(key) => categoryMetaMap.get(key)?.icon}
             activeCategoryKey={mosaicFilterCategory}
             onSelectCategory={(row) => {

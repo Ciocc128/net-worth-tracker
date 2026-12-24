@@ -7,8 +7,10 @@
  * (lib/utils/costCenterNarrative.ts → buildCostCenterVerdict) with the actions beside it,
  * then a 12-column bento, each tile ONE question with a reading line over its figures:
  *
- *   Desktop (12 col): Costo (5, 2 rows) | Per categoria (4) | Ciclo di vita (3)
+ *   Desktop (12 col): Costo (5, 3 rows) | Per categoria (7)
+ *                                       | Ciclo di vita (7)
  *                                       | Per sottocategoria (7)
+ *                     or a row for each, when the column beside Costo would be short (`centerTilesBesideCost`)
  *                     Movimenti collegati (12)
  *   Below desktop:    ONE sequence, the desktop DOM (The First-Screen Rule; composed since
  *                     2026-10-12): ← Centri di costo → verdict (whole, no strip) →
@@ -50,7 +52,7 @@ import { assignExpensesToCostCenter } from '@/lib/services/costCenterService';
 import { buildUnlinkPlan, seriesKeyOf, seriesRowsOf, type LinkPlan } from '@/lib/utils/costCenterLinking';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { buildCategoryComposition, buildSubCategoryComposition } from '@/lib/utils/costCenterUtils';
-import { COST_CENTER_DETAIL_REST_ID, COST_CENTER_SECTION_IDS, buildCenterMonthStack, summarizeCenter } from '@/lib/utils/costCenterSummary';
+import { COST_CENTER_DETAIL_REST_ID, COST_CENTER_SECTION_IDS, buildCenterMonthStack, centerTilesBesideCost, summarizeCenter } from '@/lib/utils/costCenterSummary';
 import {
   CATEGORIE_CLOSED_ASIDE,
   CATEGORIE_FOOTER,
@@ -259,6 +261,8 @@ export function CostCenterDetail({
   const composition = useMemo(() => buildCategoryComposition(booked), [booked]);
   const hasCategorySplit = composition.length > 1;
   const subComposition = useMemo(() => buildSubCategoryComposition(booked), [booked]);
+  const beside = centerTilesBesideCost({ categories: composition.length, subCategories: subComposition.length, hasBudget: summary.budget !== null });
+  const sideCell = beside ? 'desktop:col-span-7' : 'desktop:col-span-12';
   const netSubTotal = useMemo(
     () => subComposition.filter((s) => !excludedKeys.has(s.key)).reduce((sum, s) => sum + s.total, 0),
     [subComposition, excludedKeys],
@@ -395,8 +399,8 @@ export function CostCenterDetail({
           the index). */}
       {(
         <div className={COMPACT_GRID_WRAPPER_CLASS}>
-        <div className={COMPACT_GRID_CLASS}>
-          <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2')}>
+        <div className={COMPACT_GRID_CLASS} data-testid="centro-grid">
+          <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, !beside ? 'desktop:col-span-12' : hasCategorySplit ? 'desktop:col-span-5 desktop:row-span-3' : 'desktop:col-span-5 desktop:row-span-2')}>
             <CostoTile
               id={COST_CENTER_SECTION_IDS.centro}
               summary={summary}
@@ -405,6 +409,7 @@ export function CostCenterDetail({
               aside={describeCostoAside(summary)}
               reading={describeCosto(summary, now)}
               footer={describeCostoFooter(summary)}
+              wide={!beside}
               kpis={{ month: describeMonthKpi(summary, now), year: describeYearKpi(summary), average: describeAverageKpi(summary) }}
               palette={chartColors}
               now={now}
@@ -413,10 +418,10 @@ export function CostCenterDetail({
           <RowAnswers value={rowAnswers}>
           <div className={INDEX_CLASS}>
           <PageRest key={active ? 'attiva' : 'inattiva'} sections={sections} className={REST_CELL_CLASS} />
-          {/* One category at 100% is the hero said again: the tile is not rendered and Ciclo
-              di vita takes its columns (a tile with nothing to say is not a tile). */}
+          {/* One category at 100% is the hero said again: the tile is not rendered (a tile with nothing
+              to say is not a tile). */}
           {hasCategorySplit && (
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroCategorie), 'desktop:col-span-4')}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroCategorie), sideCell)}>
               <CategorieTile
                 slices={composition}
                 reading={describeCategorie(composition)}
@@ -428,7 +433,7 @@ export function CostCenterDetail({
             </div>
           )}
           <div
-            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroCiclo), hasCategorySplit ? 'desktop:col-span-3' : 'desktop:col-span-7')}
+            className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroCiclo), sideCell)}
           >
             <CicloTile
               summary={summary}
@@ -438,7 +443,7 @@ export function CostCenterDetail({
               collapse={sections.collapse(COST_CENTER_SECTION_IDS.centroCiclo)}
             />
           </div>
-          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroSottocategorie), 'desktop:col-span-7')}>
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroSottocategorie), sideCell)}>
             <SottocategorieTile
               slices={subComposition}
               excludedKeys={excludedKeys}

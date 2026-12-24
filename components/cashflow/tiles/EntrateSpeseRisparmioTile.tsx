@@ -164,7 +164,7 @@ const CELL_VALUE_CLASS = 'font-mono text-[clamp(15px,5.8cqw,22px)] font-bold lea
 /** The Risparmio view's three figures: the period's rate, the mean (or the best month) and the deficit months. */
 function SavingsFigures({ cells }: { cells: SavingsCell[] }) {
   return (
-    <div className="@container grid grid-cols-3 gap-3.5">
+    <div className="@container grid grid-cols-3 gap-3.5 desktop:grid-cols-1 desktop:gap-5">
       {cells.map((cell, index) => {
         const value = cell.value ?? (cell.rate === null ? '—' : `${cell.approximate ? '~' : ''}${withTypographicMinus(cell.rate, formatPercentageIt(Math.abs(cell.rate), 0))}`);
         const tone = cell.value !== undefined ? 'text-foreground' : cell.rate === null ? 'text-muted-foreground' : index === 0 ? netFigureClass(cell.rate) : 'text-foreground';
@@ -217,6 +217,8 @@ export function EntrateSpeseRisparmioTile({
 
   return (
     <Tile {...(collapse ? { collapse } : { id })} eyebrow={eyebrow} aside={head} reading={reading} className={className} ariaLabel="Entrate, spese e risparmio" asideWhenClosed={asideWhenClosed}>
+      {/* At `desktop:` the tile is a whole row (TB6): the figures one under the other, the bars beside them. */}
+      <div className={cn('flex flex-1 flex-col', hasChart && 'desktop:grid desktop:grid-cols-[minmax(0,1fr)_minmax(0,4fr)] desktop:gap-x-10')}>
       {view === 'flussi' ? (
         <CashflowKpiTrio
           totals={totals}
@@ -225,7 +227,7 @@ export function EntrateSpeseRisparmioTile({
           previousLabel={previousLabel}
           lifted={liftedFigures.includes(TRACKING_TRIO_BLOCK)}
           showCoverage={false}
-          className="mt-4"
+          className="mt-4 desktop:grid-cols-1 desktop:content-start desktop:gap-5"
         />
       ) : (
         <div className="mt-4">
@@ -234,8 +236,8 @@ export function EntrateSpeseRisparmioTile({
       )}
 
       {hasChart && (
-        <>
-          <div className="mt-5 flex items-center justify-between gap-3">
+        <div className="flex flex-1 flex-col">
+          <div className="mt-5 flex items-center desktop:mt-4 justify-between gap-3">
             <p className={TILE_SUB_EYEBROW_CLASS}>{windowLabel}</p>
             <div className="flex gap-3 text-[11px] text-muted-foreground" aria-hidden="true">
               {view === 'flussi' ? (
@@ -258,8 +260,9 @@ export function EntrateSpeseRisparmioTile({
               <SavingsBars months={flows} highlightKey={highlightKey} onSelectMonth={onSelectMonth} />
             </div>
           )}
-        </>
+        </div>
       )}
+      </div>
     </Tile>
   );
 }

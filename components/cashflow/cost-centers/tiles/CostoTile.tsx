@@ -26,8 +26,12 @@ interface CostoTileProps {
   kpis: { month: KpiReading; year: KpiReading; average: KpiReading };
   palette: string[];
   now: Date;
+  /** A row of its own at `desktop:` (D-TL20): the figures on the left, the months on the right. */
+  wide?: boolean;
   className?: string;
 }
+
+const WIDE_CLASS = 'desktop:grid desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] desktop:gap-x-10';
 
 const KPI_VALUE_CLASS = 'font-mono text-[22px] font-bold leading-none tracking-[0.01em] tabular-nums';
 const KPI_TONE_CLASS: Record<KpiReading['tone'], string> = {
@@ -54,12 +58,14 @@ function Kpi({ label, reading }: { label: string; reading: KpiReading }) {
  * stretches when the tile spans two rows), and the fixed/one-off split as the footer.
  * Every figure is the `CenterSummary`'s; the tile computes nothing.
  */
-export function CostoTile({ id, summary, stack, stackCaption, aside, reading, footer, kpis, palette, now, className }: CostoTileProps) {
+export function CostoTile({ id, summary, stack, stackCaption, aside, reading, footer, kpis, palette, now, wide = false, className }: CostoTileProps) {
   const budget = summary.budget;
   const ratio = budget ? budget.spent / budget.amount : 0;
 
   return (
     <Tile id={id} eyebrow="Costo" aside={<NarrativeText segments={aside} figureClassName="font-medium" />} reading={reading} className={className} ariaLabel={`Costo di ${summary.center.name}`}>
+      <div className={cn('flex flex-1 flex-col', wide && WIDE_CLASS)}>
+      <div className="max-desktop:contents">
       <div className="mt-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <p className={resolveHeroValueClass(summary.total)}>{cachedFormatCurrencyEUR(summary.total, true)}</p>
         {summary.monthsSpan > 0 && (
@@ -89,13 +95,17 @@ export function CostoTile({ id, summary, stack, stackCaption, aside, reading, fo
         <Kpi label="Al mese" reading={kpis.average} />
       </div>
 
-      <div className="mt-5 flex items-baseline justify-between gap-3">
+      </div>
+      <div className="flex flex-1 flex-col">
+      <div className={cn('mt-5 flex items-baseline justify-between gap-3', wide && 'desktop:mt-4')}>
         <p className={TILE_SUB_EYEBROW_CLASS}>Ultimi {stack.months.length} mesi</p>
         <NarrativeText segments={stackCaption} className="text-[11px] text-muted-foreground" figureClassName="font-medium" />
       </div>
       <CenterStackBars stack={stack} palette={palette} legend={false} className="mt-2.5 flex-1" />
+      </div>
+      </div>
 
-      <div className="mt-auto border-t border-border pt-3.5">
+      <div className={cn('mt-auto border-t border-border pt-3.5', wide && 'desktop:mt-3.5')}>
         <NarrativeText segments={footer} className="text-[11px] text-muted-foreground" figureClassName="font-medium" />
       </div>
     </Tile>

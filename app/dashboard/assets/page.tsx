@@ -137,12 +137,12 @@ import { useViewArea } from '@/contexts/ViewAreasContext';
 
 /** The page's own skeleton spans — the grid above, no numbers. */
 const SKELETON_CELLS = [
-  { span: 5, rows: 2, lines: 8 },
-  { span: 3, lines: 4 },
-  { span: 4, lines: 4 },
+  { span: 5, lines: 8 },
   { span: 3, lines: 5 },
   { span: 4, lines: 5 },
   { span: 12, lines: 8 },
+  { span: 6, lines: 6 },
+  { span: 6, lines: 6 },
 ];
 
 /** How many instruments the hero footer names in its "Mercato:" digest. */

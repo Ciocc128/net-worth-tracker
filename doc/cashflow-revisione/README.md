@@ -474,6 +474,9 @@ scheda Budget (D-CF25: il cron continua a scrivere lo storico, nessuna superfici
 
 ### 6.1 Pagina a 1440 (D-CF16)
 
+> Dal 24/12/2026 TB6 propone una riga ciascuno per «Entrate, spese e risparmio» ed «Entrate per categoria», al posto
+> dell'8 + 4 qui sotto: D-TL19 in [tile-senza-buchi](../tile-senza-buchi/README.md) § 8.
+
 Righe della griglia a 12 colonne, in quest'ordine nel DOM:
 
 1. Verdetto (`PageVerdict`).

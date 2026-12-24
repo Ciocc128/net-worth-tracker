@@ -3,6 +3,8 @@ import type { Expense } from '@/types/expenses';
 import type { CostCenter } from '@/types/costCenters';
 import {
   buildCenterMonthStack,
+  centerListsBesideTotal,
+  centerTilesBesideCost,
   resolveYearCalendar,
   summarizeCenter,
   summarizeCostCenters,
@@ -301,5 +303,34 @@ describe('buildCenterMonthStack', () => {
     expect(stack.centers.map((c) => c.id)).toEqual(['casa', 'auto']);
     expect(stack.centers[1].color).toBe('chart-1');
     expect(stack.months[0].label).toBe('Set');
+  });
+});
+
+// ─── The two arrangements at 1440 (D-TL20) ────────────────────────────────────
+
+describe('centerListsBesideTotal', () => {
+  const lists = (active: number, dormant: number) =>
+    summarizeCostCenters(
+      Array.from({ length: active }, (_, i) => ({ center: center({ id: `c${i}` }), expenses: [expense({ date: day(i < dormant ? '2025-01-10' : '2026-08-10'), amount: -100 })] })),
+      NOW,
+    );
+
+  it('should count the rows of both lists: a dormant center has one in each', () => {
+    expect(centerListsBesideTotal(lists(3, 0))).toBe(false);
+    expect(centerListsBesideTotal(lists(3, 1))).toBe(true);
+    expect(centerListsBesideTotal(lists(4, 0))).toBe(true);
+    expect(centerListsBesideTotal(lists(1, 1))).toBe(false);
+  });
+});
+
+describe('centerTilesBesideCost', () => {
+  it('should stack the tiles until the column beside Costo is full, later with a ceiling', () => {
+    const one = (subCategories: number, hasBudget: boolean) => centerTilesBesideCost({ categories: 1, subCategories, hasBudget });
+    expect([one(3, false), one(4, false)]).toEqual([false, true]);
+    expect([one(5, true), one(6, true)]).toEqual([false, true]);
+  });
+
+  it('should always stand beside with two categories: the third tile fills the column', () => {
+    expect(centerTilesBesideCost({ categories: 2, subCategories: 2, hasBudget: true })).toBe(true);
   });
 });

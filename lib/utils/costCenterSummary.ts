@@ -385,6 +385,24 @@ export function summarizeCostCenters(rows: ReadonlyArray<{ center: CostCenter; e
 
 // ─── The bars ─────────────────────────────────────────────────────────────────
 
+/** Rows of Centri and Dormienti together from which the two tiles are at least as tall as Totale beside them. */
+const LIST_ROWS_BESIDE_TOTAL = 4;
+
+/** The list at 1440 (D-TL20): Totale beside the two lists, or, with fewer rows than it is tall, a row for each tile. */
+export function centerListsBesideTotal(summary: Pick<CostCentersSummary, 'active' | 'dormant'>): boolean {
+  return summary.active.length + summary.dormant.length >= LIST_ROWS_BESIDE_TOTAL;
+}
+
+/** Subcategories from which a centre of ONE category fills the column beside Costo; the ceiling makes Costo taller. */
+const SUBCATEGORIES_BESIDE_COST = 4;
+const SUBCATEGORIES_BESIDE_COST_WITH_BUDGET = 6;
+
+/** The detail at 1440 (D-TL20): Costo beside the other tiles, or a row for each. «Per categoria» alone fills the column. */
+export function centerTilesBesideCost({ categories, subCategories, hasBudget }: { categories: number; subCategories: number; hasBudget: boolean }): boolean {
+  if (categories > 1) return true;
+  return subCategories >= (hasBudget ? SUBCATEGORIES_BESIDE_COST_WITH_BUDGET : SUBCATEGORIES_BESIDE_COST);
+}
+
 export interface MonthRef {
   key: string;
   year: number;
