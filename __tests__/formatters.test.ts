@@ -5,7 +5,6 @@ import {
   formatEuroMinus,
   formatPercentage,
   formatDate,
-  formatDateTime,
   formatNumber,
   formatSignedPercentIt,
   formatSignedPoints,
@@ -180,18 +179,6 @@ describe('formatDate', () => {
   it('should handle leap year (Feb 29)', () => {
     const date = new Date(2024, 1, 29)
     expect(formatDate(date)).toBe('29/02/2024')
-  })
-})
-
-describe('formatDateTime', () => {
-  it('should format with time', () => {
-    const date = new Date(2025, 2, 15, 14, 30)
-    expect(formatDateTime(date)).toBe('15/03/2025 14:30')
-  })
-
-  it('should handle midnight', () => {
-    const date = new Date(2025, 0, 1, 0, 0)
-    expect(formatDateTime(date)).toBe('01/01/2025 00:00')
   })
 })
 

@@ -22,7 +22,6 @@ vi.mock('firebase/firestore', () => ({
 import { narrativeToText, type Narrative } from '@/lib/utils/narrative';
 
 import {
-  describeBudgetAmountRefusal,
   describeBudgetDeleteConsequence,
   describeBudgetDuplicateRefusal,
   describeBudgetItemCopy,
@@ -52,9 +51,7 @@ describe('the budget dialog speaks through its reading line', () => {
     expect(describeBudgetItemCopy({ kind: 'expense', period: 'monthly', editingLabel: null }).submitting).toBe('Salvataggio…');
   });
 
-  it('refusals: the allocation rule and the duplicate, in Italian, with the figure', () => {
-    expect(describeBudgetAmountRefusal(2330)).toMatch(/^L'importo supera i 2\.330[\s\u00a0\u202f]€ disponibili sotto il tetto\.$/);
-    expect(describeBudgetAmountRefusal(-40)).toMatch(/^L'importo supera i 0[\s\u00a0\u202f]€ disponibili sotto il tetto\.$/);
+  it('refusal: the duplicate, in Italian', () => {
     expect(describeBudgetDuplicateRefusal('Abbonamenti')).toBe('Esiste già un budget per Abbonamenti.');
   });
 

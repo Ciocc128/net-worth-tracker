@@ -453,7 +453,7 @@ file used to carry.
 ### Centri di Costo → `doc/guide/centri-di-costo.md`
 - NO period axis, by decision (2026-08-23): a project's cost is its whole cost; every figure is lifetime («in totale») unless the tile names its window.
 - `summarizeCenter` splits rows at today: booked ones are the cost; scheduled ones get an «in calendario» chip, feed a window's end and a ceiling's `spent`, and are NEVER summed into the total.
-- A CENTER HAS NO PACE (2026-09-18): a window's end is booked + calendar (`ytd + yearScheduled`), never `projectWindowEndWithScheduled`. Budget keeps its pace — do not unify; a monthly ceiling reads Budget's `summarizeCeiling` but re-derives `exceeded`.
+- A CENTER HAS NO PACE (2026-09-18): a window's end is booked + calendar (`ytd + yearScheduled`), never a pace projection. Budget keeps its pace — do not unify; a monthly ceiling reads Budget's `summarizeCeiling` but re-derives `exceeded`.
 - The open center lives in the URL (`?tab=cost-centers&center=<id>`); a new center opens on `firstFreeColorKey`, and existing documents are never re-coloured.
 - Every number from `costCenterSummary.ts`, every sentence from `costCenterNarrative.ts`. Any count next to a destructive action comes from the same read the mutation runs (the rows are grouped in memory from the expenses key since 2026-09-29).
 - Il resto — the mobile composition (§ Composizione mobile), risk vs fact (`exceeded`/`atRisk`) and the detail's ranking, the retired picker, the backdated row, how the detail lands and refocuses (`data-center-row`), `CenterStackBars`, «Collega spese…», session-only lenses — in `doc/guide/centri-di-costo.md`.
@@ -883,6 +883,12 @@ file used to carry.
   line npm rewrote for the platform (`fsevents`'s `dev`). **A dependency RANGE alone is changed by hand in both files**
   (2026-09-30: `npm install --package-lock-only` rewrote 66 unrelated lock lines): `package.json` + the lock's root
   entry, then `git diff --stat`.
+- **The unit suite runs in three Vitest projects** (`vitest.config.ts`, 2026-12-24): `shared` reuses a loaded worker
+  between files, `isolated` gets a fresh one per file, `compiler` is `reactCompilerCoverage` alone. A file goes to
+  `isolated` by itself when its source, or a helper it imports by a relative path, names `vi.<something>` (other
+  than `fn`/`mocked`), `process.env`, `globalThis`, `global.` or assigns to a built-in (`Date.now =`); a test that
+  changes shared state some other way (a module-level cache of the code under test, a prototype) must be added to
+  that rule.
 - `npm test -- <file>` / `npx vitest run <file>` for targeted tests; **`npx tsc --noEmit` before any PR**, re-run AFTER
   writing the tests. **Never `git checkout <file>` to undo ONE edit on uncommitted work** (2026-09-24): it throws away
   the session's rewrite of it — undo a falsification with the tool that made it, then `tsc` again. **`next dev`

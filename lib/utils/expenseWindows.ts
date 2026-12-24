@@ -184,22 +184,6 @@ export function fireWindows(now: Date, firstSnapshot: { year: number; month: num
 }
 
 /**
- * The years a period picker offers, newest first: every year from the oldest row's to the
- * newest's, in the browser's calendar (the one the period slice compares in).
- *
- * A page that reads a window cannot list the years its rows fall in — the rows outside the
- * window are not there — so the list comes from the two ends of the collection
- * (`useExpenseBounds`). It is CONTIGUOUS: a year between the two with no row at all is offered
- * too, and opens on an empty period like an empty month does.
- */
-export function listExpenseYears(bounds: { oldest: Date; newest: Date } | null | undefined): number[] {
-  if (!bounds) return [];
-  const years: number[] = [];
-  for (let year = bounds.newest.getFullYear(); year >= bounds.oldest.getFullYear(); year--) years.push(year);
-  return years;
-}
-
-/**
  * Analisi (2026-11-23, totali mensili Fase B — doc/totali-mensili/README.md § 6.5): the REAL rows of
  * one year, January → December. Every other month reaches the page from the monthly totals
  * (`useExpenseFlows`); the year the period is about is read from its rows, because its tiles look at

@@ -188,7 +188,8 @@ changes from repo to repo and is the only part to rewrite when the tooling chang
 
 **CI** (`.github/workflows/ci.yml`, since 2026-11-16, D-T1): on every pull request to `main` and every push to
 `main` GitHub Actions runs `npx tsc --noEmit`, `npx eslint app components lib types e2e scripts __tests__
---max-warnings 0` and `TZ=Europe/Rome npx vitest run` on Node 24 (about 4 minutes, public repo, no cost). A red CI is
+--max-warnings 0` and `TZ=Europe/Rome npx vitest run` on Node 24, in parallel jobs (types, lint, the unit suite in three
+shards, the React Compiler file apart; public repo, no cost). A red CI is
 not merged; a lint warning is red. CI also runs the Firestore rules suite. E2E runs separately.
 
 ### Where each check runs (D-T2)

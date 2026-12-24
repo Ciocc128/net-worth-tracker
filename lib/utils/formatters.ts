@@ -219,15 +219,6 @@ export function formatDate(date: Date): string {
 }
 
 /**
- * Format a date with time
- * @param date - The date to format
- * @returns Formatted date and time string
- */
-export function formatDateTime(date: Date): string {
-  return format(date, 'dd/MM/yyyy HH:mm', { locale: it });
-}
-
-/**
  * Format a large number with thousand separators
  * @param value - The number to format
  * @returns Formatted number string

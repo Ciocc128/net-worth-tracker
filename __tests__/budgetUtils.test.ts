@@ -20,7 +20,6 @@ import {
   getPeriodExpensesForItem,
   buildBudgetComparison,
   reconcileBudgetItems,
-  validateBudgetAllocation,
   buildSpendingForecast,
   collectMonthItemSpending,
   collectMonthSpending,
@@ -308,52 +307,6 @@ describe('reconcileBudgetItems', () => {
 
   it('always keeps type-scope items', () => {
     expect(reconcileBudgetItems(categories, [TYPE_ITEM])).toHaveLength(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-describe('validateBudgetAllocation', () => {
-  const groceries = makeItem({ id: 'g', categoryId: 'c1', amount: 700 });
-  const dining = makeItem({ id: 'd', categoryId: 'c2', amount: 500, order: 1 });
-  const transport = makeItem({ id: 't', categoryId: 'c3', amount: 300, order: 2 });
-  const salary = makeItem({ id: 's', kind: 'income', categoryId: 'c4', amount: 2500 });
-  const vacationsAnnual = makeItem({ id: 'v', categoryId: 'c5', amount: 2000, period: 'annual' });
-
-  it('is valid when allocation is within the overall budget', () => {
-    const result = validateBudgetAllocation([groceries, dining, transport], 2000);
-    expect(result.valid).toBe(true);
-    expect(result.allocated).toBe(1500);
-    expect(result.available).toBe(500);
-  });
-
-  it('is invalid when category budgets exceed the overall budget', () => {
-    const result = validateBudgetAllocation([groceries, dining, transport], 1000);
-    expect(result.valid).toBe(false);
-    expect(result.available).toBe(-500);
-  });
-
-  it('ignores income budgets in the allocation', () => {
-    expect(validateBudgetAllocation([groceries, salary], 2000).allocated).toBe(700);
-  });
-
-  it('excludes subcategory budgets from the allocation sum', () => {
-    expect(validateBudgetAllocation([groceries, SUB_ITEM], 1000).allocated).toBe(700);
-  });
-
-  it('excludes type budgets from the allocation sum: they are limits across the categories (D-PB21)', () => {
-    // 700 of the category; the 1400 type budget over all variable spending is not added.
-    const allVariable = makeItem({ id: 'all', scope: 'type', expenseType: 'variable', categoryId: undefined, amount: 1400 });
-    const result = validateBudgetAllocation([groceries, allVariable], 1000);
-    expect(result.allocated).toBe(700);
-    expect(result.valid).toBe(true);
-  });
-
-  it('excludes annual budgets from the monthly allocation sum', () => {
-    expect(validateBudgetAllocation([groceries, vacationsAnnual], 1000).allocated).toBe(700);
-  });
-
-  it('is always valid when no overall budget is set', () => {
-    expect(validateBudgetAllocation([groceries, dining], undefined).valid).toBe(true);
   });
 });
 
