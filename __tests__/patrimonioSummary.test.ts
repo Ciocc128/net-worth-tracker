@@ -677,8 +677,8 @@ describe('listEarlierTrades', () => {
     expect(listEarlierTrades(trades, JANUARY, 2).map((r) => r.id)).toEqual(['dec-late', 'dec-early']);
   });
 
-  it('should stop twelve months back, leave baselines out and give nothing for no room', () => {
-    const trades = [on('edge', 2025, 1), on('too-old', 2024, 12), { ...on('base', 2025, 12), isBaseline: true }];
+  it('should stop eleven months back, before the same month a year ago, leave baselines out and give nothing for no room', () => {
+    const trades = [on('edge', 2025, 2), on('same-month-last-year', 2025, 1, 28), { ...on('base', 2025, 12), isBaseline: true }];
     expect(listEarlierTrades(trades, JANUARY, 6).map((r) => r.id)).toEqual(['edge']);
     expect(listEarlierTrades(trades, JANUARY, 0)).toEqual([]);
   });

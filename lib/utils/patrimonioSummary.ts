@@ -465,12 +465,13 @@ function describePayoffAnswer(payoff: MortgageSummary['payoff']): Narrative | nu
 }
 
 /**
- * The trades of the twelve months before `period`, newest first: the reference rows under a month with few of its own
- * (The Empty-Tile-Has-A-Reference Rule). Twelve months because a row prints its day and month, not its year.
+ * The trades of the eleven months before `period`, newest first: the reference rows under a month with few of its own
+ * (The Empty-Tile-Has-A-Reference Rule). Eleven, because a row prints its day and month, not its year: a
+ * twelfth would be this same month a year ago, and «28/12» would read as a day of the current one.
  */
 export function listEarlierTrades(transactions: AssetTransaction[], period: { month: number; year: number }, limit: number): MonthTradeRow[] {
   const rows: MonthTradeRow[] = [];
-  for (let back = 1; back <= 12 && rows.length < limit; back++) {
+  for (let back = 1; back <= 11 && rows.length < limit; back++) {
     const index = period.year * 12 + (period.month - 1) - back;
     rows.push(...summarizeMonthTrades(transactions, { month: (index % 12) + 1, year: Math.floor(index / 12) }).rows);
   }

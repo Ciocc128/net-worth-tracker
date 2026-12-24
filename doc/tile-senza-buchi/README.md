@@ -131,7 +131,7 @@ Quando è largo, Costi mette le cifre accanto alla lista (D-TL18).
 - **Approfondimenti**: Scenari, con tre righe sole accanto a un grafico, lasciava fino a 379 px. Ora i tre scenari stanno in tre
   colonne sotto il grafico. In Coast le tappe stanno una sotto l'altra, così cifre e curva finiscono quasi insieme.
 - **Impostazioni › Investimenti**: sotto Costi restavano 330 px.
-- **«Operazioni del mese»**: con poche operazioni elenca le più recenti dei dodici mesi prima, con la loro etichetta: cinque righe in
+- **«Operazioni del mese»**: con poche operazioni elenca le più recenti dei undici mesi prima, con la loro etichetta: cinque righe in
   tutto, sei in un mese vuoto. Senza nessuna operazione restano 305 px (D-TL9).
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
@@ -225,7 +225,7 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL17 | **Presa** (23/12, TB5) | Panoramica pesa 2,3 KB in più (da 661,0 a 663,3): il tetto resta 644 e la voce resta rossa, come su `main`, finché la card dedicata non la alleggerisce. | Alzare il tetto: toglierebbe il promemoria. Intestatari in un chunk a parte: risparmia solo 0,6 KB. Aspettare l'alleggerimento: i vuoti restano. |
 | D-TL18 | **Presa** (23/12, TB5) | Quando nella fascia ci sono solo Sintesi e Costi, Costi mette le cifre a sinistra e gli strumenti che pesano di più a destra, se sono più di tre. | Costi a 5 colonne: lo spazio va a Sintesi, che ha tre righe sole. Lasciarlo com'era: largo per quello che dice. Le cifre a sinistra anche con tre strumenti o meno: la lista finirebbe molto prima di Sintesi. |
 | D-TL19 | **Presa** (24/12, TB6) | In Impostazioni › Investimenti ogni tile prende una riga; in Patrimonio «Operazioni del mese» mostra anche quelle dei mesi prima, solo a desktop. | Lasciare i due tile affiancati: 330 px bianchi sotto Costi. Lasciare la sola frase in un mese senza operazioni: 305 px. |
-| D-TL20 | **Proposta** (24/12, TB6) | In Approfondimenti ogni tile prende una riga, con gli scenari in tre colonne; i tre grafici sono alti almeno 340 px. Coast piace di base al proprietario, che ha chiesto il grafico più alto. | Alzare il grafico accanto: il vuoto è nel tile degli scenari, che ha tre righe e basta. I grafici a 240 px, prima versione: allargati a tutta la riga risultano schiacciati. |
+| D-TL20 | **Presa** (24/12, TB6) | In Approfondimenti ogni tile prende una riga, con gli scenari in tre colonne; i tre grafici sono alti almeno 340 px. Coast piace di base al proprietario, che ha chiesto il grafico più alto. | Alzare il grafico accanto: il vuoto è nel tile degli scenari, che ha tre righe e basta. I grafici a 240 px, prima versione: allargati a tutta la riga risultano schiacciati. |
 
 Tracciamento, il resto di Patrimonio e Centri di costo: la prima versione di TB6 dava una riga intera a tile con poche righe e il
 proprietario l'ha respinta il 24/12 («non riempiono bene lo spazio»). Si riprogettano una pagina per volta, con alternative: D-TL21–23

@@ -7,7 +7,7 @@ import { useScrollsVertically } from '@/lib/hooks/useScrollsVertically';
 import type { Asset } from '@/types/assets';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { MONTH_NAMES } from '@/lib/constants/months';
-import { describeMonthTrades, monthWithPrepositionA } from '@/lib/utils/patrimonioNarrative';
+import { describeEarlierTradesLabel, describeMonthTrades, monthWithPrepositionA } from '@/lib/utils/patrimonioNarrative';
 import type { MonthTradeRow, MonthTradesSummary } from '@/lib/utils/patrimonioSummary';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
@@ -112,9 +112,7 @@ export function MovimentiTile({ summary, month, ledgerReady, loading = false, as
   };
 
   const allPrevious = reference.every((row) => getItalyMonthYear(row.date).month === previousMonth);
-  const referenceLabel = allPrevious
-    ? `${summary.count === 0 ? 'Gli ultimi, di' : 'Prima, a'} ${MONTH_NAMES[previousMonth - 1].toLowerCase()}`
-    : 'Le ultime, prima di questo mese';
+  const referenceLabel = describeEarlierTradesLabel(allPrevious ? previousMonth : null, summary.count === 0);
 
   return (
     <Tile
