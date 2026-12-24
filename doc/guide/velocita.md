@@ -79,6 +79,7 @@ di proposito: si alleggerisce, non si alza.
 
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
+| 2026-12-24 | `/dashboard/pension` (fork) | 706 → 711 (710.4) | #367 (VI1) | Il campo degli importi e la sua lettura entrano nelle due finestre del fondo, importate dalla pagina: +4,7 KB contro i 705.7 di main 291f4759 nella stessa sessione. Confermato dal proprietario |
 | 2026-12-23 | `/dashboard/buste-paga` (fork) | 696 → 697 (696.3) | #361 | Correzioni della review: confronto sul conguaglio in ogni punto, ritenute prima di dicembre nel conto. Confermato dal proprietario |
 | 2026-12-23 | `/dashboard/buste-paga` (fork) | 695 → 696 (695.6) | #361 | Conguaglio e IRPEF di dicembre separati nella stima: righe, frasi e calcolo nuovi nella tab Anno fiscale, importata dalla pagina. Confermato dal proprietario |
 | 2026-12-23 | cinque route (fork) | traguardi 831 → 832 (831.7) · hall-of-fame 649 → 650 (649.2) · history 811 → 812 (811.2) · performance 691 → 692 (691.7) · settings 682 → 683 (682.2) | REN11 (D-REN36–41) | `perf:build` Mac, rispetto a main 6b360c17 (830.7 · 648.9 · 811.0 · 690.7 · 682.0 KB gz). Calendario e chiavi mensili, rollover della cache; crescita condivisa da 0,2 a 1 KB per route. Analisi resta sotto il tetto dopo TB4. |
