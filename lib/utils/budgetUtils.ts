@@ -370,15 +370,6 @@ export function reconcileBudgetItems(
 
 // ==================== Overall Budget Validation ====================
 
-export interface BudgetAllocationValidation {
-  valid: boolean;
-  overall: number;
-  // Sum of the monthly expense CATEGORY budgets: type and subcategory budgets are limits
-  // inside categories, so adding them would count the same spending twice (D-PB15, D-PB21).
-  allocated: number;
-  available: number; // overall − allocated (negative when over-allocated)
-}
-
 // ==================== Spending Forecast ====================
 
 // Below this many elapsed days the linear projection is too noisy to flag a

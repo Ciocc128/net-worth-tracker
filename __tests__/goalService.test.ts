@@ -153,4 +153,13 @@ describe('getAvailablePercentage', () => {
   });
 
   // A quota in UNITS (2026-10-17): 30 of asset1's 100 quote are 30 %, read on ITS quantity.
+
+  it('should read a units quota as its share of the asset\'s quantity', () => {
+    const assignments = [
+      { goalId: 'goal1', assetId: 'asset1', units: 30 },
+      { goalId: 'goal2', assetId: 'asset1', percentage: 25 },
+    ];
+
+    expect(getAvailablePercentage(asset1, assignments)).toBe(45);
+  });
 });

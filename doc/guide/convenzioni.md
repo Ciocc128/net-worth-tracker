@@ -885,8 +885,10 @@ file used to carry.
   entry, then `git diff --stat`.
 - **The unit suite runs in three Vitest projects** (`vitest.config.ts`, 2026-12-24): `shared` reuses a loaded worker
   between files, `isolated` gets a fresh one per file, `compiler` is `reactCompilerCoverage` alone. A file goes to
-  `isolated` by itself when its source names `vi.<something>` (other than `fn`/`mocked`), `process.env` or
-  `globalThis`; a test that changes shared state some other way must be added to that rule.
+  `isolated` by itself when its source, or a helper it imports by a relative path, names `vi.<something>` (other
+  than `fn`/`mocked`), `process.env`, `globalThis`, `global.` or assigns to a built-in (`Date.now =`); a test that
+  changes shared state some other way (a module-level cache of the code under test, a prototype) must be added to
+  that rule.
 - `npm test -- <file>` / `npx vitest run <file>` for targeted tests; **`npx tsc --noEmit` before any PR**, re-run AFTER
   writing the tests. **Never `git checkout <file>` to undo ONE edit on uncommitted work** (2026-09-24): it throws away
   the session's rewrite of it — undo a falsification with the tool that made it, then `tsc` again. **`next dev`
