@@ -31,7 +31,7 @@ async function seedIncome(extra: number): Promise<void> {
   for (let n = 0; n < extra; n++) await row(`e2e-tl21-${n}`, { type: 'income', categoryId: `e2e-tl21-cat-${n}`, categoryName: `Entrata ${n + 1}`, amount: 500 - n * 50 }, today);
 }
 async function removeIncome(): Promise<void> {
-  await Promise.all([...Array.from({ length: MAX_INCOME }, (_, n) => remove(`expenses/e2e-tl21-${n}`)), remove('expenses/e2e-tl21-before')]);
+  await Promise.all([...Array.from({ length: MAX_INCOME }, (_, n) => remove(`expenses/e2e-tl21-${n}`)), ...Array.from({ length: 11 }, (_, n) => remove(`expenses/e2e-tl21-deficit-${n}`)), ...Array.from({ length: 11 }, (_, n) => remove(`expenses/e2e-tl21-gain-${n}`)), remove('expenses/e2e-tl21-before')]);
 }
 
 async function visit(page: Page, width: number) {
@@ -69,6 +69,29 @@ for (const extra of [0, 1, 2, 4, 6]) {
     }
   });
 }
+
+test('undici mesi in deficit, una nota lunga sotto la cifra: cambiare vista non sposta Movimenti', async ({ page }) => {
+  await seedIncome(4);
+  for (let n = 1; n <= 11; n++) {
+    const date = new Date(NOW.getFullYear(), NOW.getMonth() - n, 1, 12);
+    await row(`e2e-tl21-deficit-${n - 1}`, { type: 'variable', categoryId: 'seed-cat-food', categoryName: 'Alimentari', amount: -1500 }, date);
+    await row(`e2e-tl21-gain-${n - 1}`, { type: 'income', categoryId: 'seed-cat-income', categoryName: 'Stipendio', amount: 1000 }, date);
+  }
+  for (const width of WIDTHS) {
+    await visit(page, width);
+    const flows = await expectNoHoles(page, GRID, `nota lunga a ${width}`, MONTH);
+    await flowsTile(page).getByRole('radio', { name: 'Risparmio' }).click();
+    await expect(flowsTile(page).getByText(/e altri \d+$/).filter({ visible: true })).toBeVisible();
+    const savings = await expectNoHoles(page, GRID, `nota lunga, vista Risparmio, a ${width}`, MONTH);
+    expect(height(savings, FLOWS)).toBe(height(flows, FLOWS));
+    // Anche con una nota più lunga di quelle di oggi, su tre righe: lo spazio è lo stesso nelle due viste.
+    await flowsTile(page).getByText(/e altri \d+$/).filter({ visible: true }).evaluate((el) => (el.textContent = 'settembre, novembre, dicembre e altri 8 mesi ancora in deficit'));
+    const tall = (await flowsTile(page).boundingBox())!.height;
+    expect(tall).toBeGreaterThan(height(savings, FLOWS));
+    await flowsTile(page).getByRole('radio', { name: 'Entrate e spese' }).click();
+    expect((await flowsTile(page).boundingBox())!.height).toBe(tall);
+  }
+});
 
 test('un mese senza entrate: la frase al posto della lista, e meno di 48 px sotto', async ({ page }) => {
   await seedIncome(0);

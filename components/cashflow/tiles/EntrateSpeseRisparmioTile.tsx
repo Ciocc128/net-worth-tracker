@@ -190,7 +190,18 @@ function SavingsFigures({ cells }: { cells: SavingsCell[] }) {
           <div key={cell.label} className="flex min-w-0 flex-col gap-1.5">
             <p className={TILE_SUB_EYEBROW_CLASS}>{cell.label}</p>
             <p className={cn(CELL_VALUE_CLASS, tone)}>{value}</p>
-            {cell.caption && <p className="text-[11px] text-muted-foreground">{cell.caption}</p>}
+            {cell.caption && (
+              <p className="text-[11px] text-muted-foreground">
+                {cell.shortCaption ? (
+                  <>
+                    <span className="desktop:hidden">{cell.caption}</span>
+                    <span className="max-desktop:hidden">{cell.shortCaption}</span>
+                  </>
+                ) : (
+                  cell.caption
+                )}
+              </p>
+            )}
           </div>
         );
       })}
@@ -271,6 +282,10 @@ export function EntrateSpeseRisparmioTile({
     </div>
   );
   const hasChart = flows.length >= 2;
+  const figuresOf = (which: FlowsView) => ({
+    className: cn('desktop:col-start-1 desktop:row-start-1', which !== view && 'max-desktop:hidden desktop:invisible'),
+    'aria-hidden': which !== view || undefined,
+  });
   // One floor for both views: switching the pill never moves what is under the tile (D-TL22).
   const plotMinHeight = flowsPlotMinHeight(sources.ranking.rows.length);
 
@@ -279,21 +294,23 @@ export function EntrateSpeseRisparmioTile({
       <div className={cn('flex flex-1 flex-col desktop:grid desktop:gap-x-10', hasChart ? 'desktop:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]' : 'desktop:grid-cols-2')}>
       {/* Without a chart (the first month of an account) the figures and the list are the two columns. */}
       <div className={hasChart ? 'flex flex-col' : 'contents'}>
-      {view === 'flussi' ? (
-        <CashflowKpiTrio
-          totals={totals}
-          incomeDelta={delta?.income ?? null}
-          expensesDelta={delta?.expenses ?? null}
-          previousLabel={previousLabel}
-          lifted={liftedFigures.includes(TRACKING_TRIO_BLOCK)}
-          showCoverage={false}
-          className="mt-4"
-        />
-      ) : (
-        <div className="mt-4">
+      {/* From `desktop:` the two views' figures share one cell, the other view's unseen: a note that wraps in one of them
+          holds the same room in both, and the pill moves nothing (D-TL22). */}
+      <div className="mt-4 desktop:grid">
+        <div {...figuresOf('flussi')}>
+          <CashflowKpiTrio
+            totals={totals}
+            incomeDelta={delta?.income ?? null}
+            expensesDelta={delta?.expenses ?? null}
+            previousLabel={previousLabel}
+            lifted={liftedFigures.includes(TRACKING_TRIO_BLOCK)}
+            showCoverage={false}
+          />
+        </div>
+        <div {...figuresOf('risparmio')}>
           <SavingsFigures cells={savingsCells} />
         </div>
-      )}
+      </div>
 
       <SourceList sources={sources} className={hasChart ? 'mt-5' : 'mt-4'} />
       </div>

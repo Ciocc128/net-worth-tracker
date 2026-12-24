@@ -351,7 +351,8 @@ test('«Entrate, spese e risparmio» (CF7): twelve columns, two views remembered
   const pill = tile.getByRole('radiogroup', { name: 'Vista del riquadro' });
   await expect(pill.getByRole('radio', { name: 'Entrate e spese' })).toHaveAttribute('aria-checked', 'true');
   await pill.getByRole('radio', { name: 'Risparmio' }).click();
-  await expect(tile).toContainText('In deficit');
+  // The other view's figures hold their room unseen (D-TL22): visible is what tells the views apart.
+  await expect(tile.getByText('In deficit')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('region', { name: 'Entrate, spese e risparmio' }).getByRole('radio', { name: 'Risparmio' })).toHaveAttribute('aria-checked', 'true');
