@@ -44,21 +44,3 @@ export function projectMonthEnd(split: MonthEndSplit, dayOfMonth: number, daysIn
   const fixed = split.fixedToDate ?? 0;
   return fixed + ((split.spentToDate - fixed) / dayOfMonth) * daysInMonth + split.scheduled;
 }
-
-/**
- * The same rule on ANY calendar window — a month (`dayOfMonth` / `daysInMonth`) or a year
- * (`dayOfYear` / `daysInYear`): the pace on what is booked up to today, times the window,
- * plus the rows already dated after today as they are. It fits SMOOTH spending only: Centri
- * di Costo used it until 2026-09-18 and gave it up, because a project spends in blocks and
- * its recurring series are already in the calendar (lib/utils/costCenterSummary.ts, header).
- * Null on a window that has not started or on a malformed calendar.
- */
-export function projectWindowEndWithScheduled(
-  spentToDate: number,
-  scheduled: number,
-  elapsedDays: number,
-  totalDays: number,
-): number | null {
-  if (elapsedDays < 1 || totalDays < 1) return null;
-  return (spentToDate / elapsedDays) * totalDays + scheduled;
-}

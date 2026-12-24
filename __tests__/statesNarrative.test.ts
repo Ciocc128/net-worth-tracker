@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   describeFailedSections,
   describeFreshness,
-  describeLastSuccessfulRead,
   describeReadFailure,
   resolveSurfaceState,
   READ_FAILURE_EYEBROW,
@@ -68,27 +67,6 @@ describe('describeReadFailure', () => {
   it('should offer the retry only when the caller can actually retry', () => {
     expect(describeReadFailure({ consequence: 'x' }).retryLabel).toBeNull();
     expect(describeReadFailure({ consequence: 'x', canRetry: true }).retryLabel).toBe(RETRY_LABEL);
-  });
-});
-
-describe('describeLastSuccessfulRead', () => {
-  const now = new Date(2026, 8, 1, 14, 30);
-
-  it('should say the hour when the last good read was today', () => {
-    expect(describeLastSuccessfulRead(new Date(2026, 8, 1, 9, 14), now)).toBe(
-      'Ultima lettura riuscita: oggi alle 09:14',
-    );
-  });
-
-  it('should say the day when the last good read was not today', () => {
-    expect(describeLastSuccessfulRead(new Date(2026, 7, 31, 22, 5), now)).toBe(
-      'Ultima lettura riuscita: 31 agosto alle 22:05',
-    );
-  });
-
-  it('should drop the clause entirely when there has never been a good read', () => {
-    // The Narrative Honesty Rule: a missing input removes its clause, it never pads it.
-    expect(describeLastSuccessfulRead(null, now)).toBeNull();
   });
 });
 

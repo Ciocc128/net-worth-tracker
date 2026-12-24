@@ -17,8 +17,6 @@ vi.mock('@/lib/services/assetService', () => ({
 }));
 
 import {
-  getUnassignedValue,
-  validateAssignments,
   cleanOrphanedAssignments,
   getAvailablePercentage,
 } from '@/lib/services/goalService';
@@ -76,86 +74,7 @@ const mockAssets = [
 
 // ==================== getUnassignedValue ====================
 
-describe('getUnassignedValue', () => {
-  it('should return total portfolio value when no assignments', () => {
-    const result = getUnassignedValue(mockAssets, []);
-
-    expect(result).toBe(25000); // 10000 + 10000 + 5000
-  });
-
-  it('should subtract assigned portions', () => {
-    const assignments = [
-      { goalId: 'goal1', assetId: 'asset1', percentage: 50 }, // 50% of €10,000 assigned
-      { goalId: 'goal1', assetId: 'asset2', percentage: 100 }, // 100% of €10,000 assigned
-    ];
-
-    const result = getUnassignedValue(mockAssets, assignments);
-
-    // asset1: 50% unassigned = €5,000
-    // asset2: 0% unassigned = €0
-    // asset3: 100% unassigned = €5,000
-    expect(result).toBe(10000);
-  });
-
-  it('should handle multiple goals assigning same asset', () => {
-    const assignments = [
-      { goalId: 'goal1', assetId: 'asset1', percentage: 30 },
-      { goalId: 'goal2', assetId: 'asset1', percentage: 40 },
-    ];
-
-    const result = getUnassignedValue(mockAssets, assignments);
-
-    // asset1: 30% unassigned = €3,000
-    // asset2 + asset3 fully unassigned = €15,000
-    expect(result).toBe(18000);
-  });
-
-  it('should cap unassigned at 0 when over-assigned', () => {
-    const assignments = [
-      { goalId: 'goal1', assetId: 'asset1', percentage: 60 },
-      { goalId: 'goal2', assetId: 'asset1', percentage: 60 },
-    ];
-
-    const result = getUnassignedValue(mockAssets, assignments);
-
-    // asset1: over-assigned (120%), unassigned = 0
-    // asset2 + asset3 = €15,000
-    expect(result).toBe(15000);
-  });
-});
-
 // ==================== validateAssignments ====================
-
-describe('validateAssignments', () => {
-  it('should return empty array for valid assignments', () => {
-    const assignments = [
-      { goalId: 'goal1', assetId: 'asset1', percentage: 50 },
-      { goalId: 'goal2', assetId: 'asset1', percentage: 50 },
-    ];
-
-    const errors = validateAssignments(assignments, mockAssets);
-
-    expect(errors).toHaveLength(0);
-  });
-
-  it('should detect over-assigned assets', () => {
-    const assignments = [
-      { goalId: 'goal1', assetId: 'asset1', percentage: 60 },
-      { goalId: 'goal2', assetId: 'asset1', percentage: 50 },
-    ];
-
-    const errors = validateAssignments(assignments, mockAssets);
-
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('Vanguard FTSE All-World');
-    expect(errors[0]).toContain('110.0%');
-  });
-
-  it('should return empty for no assignments', () => {
-    const errors = validateAssignments([], mockAssets);
-    expect(errors).toHaveLength(0);
-  });
-});
 
 // ==================== cleanOrphanedAssignments ====================
 
@@ -234,6 +153,7 @@ describe('getAvailablePercentage', () => {
   });
 
   // A quota in UNITS (2026-10-17): 30 of asset1's 100 quote are 30 %, read on ITS quantity.
+
   it('should read a units quota as its share of the asset\'s quantity', () => {
     const assignments = [
       { goalId: 'goal1', assetId: 'asset1', units: 30 },
@@ -241,9 +161,5 @@ describe('getAvailablePercentage', () => {
     ];
 
     expect(getAvailablePercentage(asset1, assignments)).toBe(45);
-    // asset1: 45 % free of 10.000 = 4.500; asset2 and asset3 whole = 15.000.
-    expect(getUnassignedValue(mockAssets, assignments)).toBe(19500);
-    // 80 + 30 quote on 100: over, in the same words.
-    expect(validateAssignments([{ goalId: 'goal1', assetId: 'asset1', units: 80 }, { goalId: 'goal2', assetId: 'asset1', units: 30 }], mockAssets)).toEqual(['Vanguard FTSE All-World: assegnato 110.0% (max 100%)']);
   });
 });

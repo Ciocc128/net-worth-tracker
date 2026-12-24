@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { EXPENSE_TYPE_BADGE_CLASS, EXPENSE_TYPE_COLOR_VAR, EXPENSE_TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
+import { EXPENSE_TYPE_COLOR_VAR, EXPENSE_TYPE_DOT_CLASS } from '@/lib/constants/expenseTypeColors';
 import type { ExpenseType } from '@/types/expenses';
 
 const TYPES: ExpenseType[] = ['income', 'fixed', 'variable', 'debt', 'transfer'];
@@ -23,9 +23,4 @@ describe('EXPENSE_TYPE_COLOR_VAR', () => {
     expect(colorOfDotClass(EXPENSE_TYPE_DOT_CLASS[type])).toBe(EXPENSE_TYPE_COLOR_VAR[type]);
   });
 
-  it.each(TYPES)('paints %s on the same token as its badge text', (type) => {
-    const token = EXPENSE_TYPE_COLOR_VAR[type].replace(/^var\(--([\w-]+)\)$/, '$1');
-    const badgeText = EXPENSE_TYPE_BADGE_CLASS[type].split(' ').find((cls) => cls.startsWith('text-'));
-    expect([`text-${token}`, `text-[var(--${token})]`]).toContain(badgeText);
-  });
 });

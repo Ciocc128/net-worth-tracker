@@ -370,39 +370,6 @@ export function reconcileBudgetItems(
 
 // ==================== Overall Budget Validation ====================
 
-export interface BudgetAllocationValidation {
-  valid: boolean;
-  overall: number;
-  // Sum of the monthly expense CATEGORY budgets: type and subcategory budgets are limits
-  // inside categories, so adding them would count the same spending twice (D-PB15, D-PB21).
-  allocated: number;
-  available: number; // overall − allocated (negative when over-allocated)
-}
-
-/**
- * Validates that the sum of expense budgets does not exceed the overall budget.
- * Income budgets are never counted — the overall budget is a spending ceiling.
- * When no overall budget is set, the allocation is always valid.
- */
-export function validateBudgetAllocation(
-  items: BudgetItem[],
-  overallMonthlyAmount: number | undefined
-): BudgetAllocationValidation {
-  const overall = overallMonthlyAmount ?? 0;
-  // Only monthly expense ceilings consume the monthly overall budget. Annual
-  // budgets are a different unit.
-  const allocated = items
-    .filter((i) => i.kind === 'expense' && i.scope === 'category' && i.period === 'monthly')
-    .reduce((sum, i) => sum + i.amount, 0);
-  const available = overall - allocated;
-  return {
-    valid: overall <= 0 || allocated <= overall,
-    overall,
-    allocated,
-    available,
-  };
-}
-
 // ==================== Spending Forecast ====================
 
 // Below this many elapsed days the linear projection is too noisy to flag a

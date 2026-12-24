@@ -112,27 +112,6 @@ export function describeFailedSections(eyebrows: readonly string[]): string | nu
   return `${eyebrows.length} sezioni non sono state lette: ${eyebrows.join(', ')}.`;
 }
 
-const TIME_FORMAT = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' });
-const DAY_FORMAT = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long' });
-
-/**
- * When the surface last held real figures — the footer of a failed read.
- *
- * `null` when there has never been a successful read: the clause disappears rather than
- * printing «mai» beside a failure, which reads as a second fault (the Narrative Honesty Rule).
- */
-export function describeLastSuccessfulRead(at: Date | null, now: Date): string | null {
-  if (!at) return null;
-
-  const sameDay =
-    at.getFullYear() === now.getFullYear() &&
-    at.getMonth() === now.getMonth() &&
-    at.getDate() === now.getDate();
-
-  const when = sameDay ? 'oggi' : DAY_FORMAT.format(at);
-  return `Ultima lettura riuscita: ${when} alle ${TIME_FORMAT.format(at)}`;
-}
-
 // ── The last known figures, while the fresh ones are in flight ──────────────
 
 /** Italy's clock and calendar for the freshness reading, whatever the machine's zone. */

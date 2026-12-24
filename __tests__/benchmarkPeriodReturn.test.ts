@@ -8,7 +8,6 @@ import {
   buildIndexedSeries,
   annualizeTWR,
   applyFxConversion,
-  computeBenchmarkAnnualizedReturn,
   type MonthlyReturnPoint,
 } from '@/lib/utils/benchmarkPeriodReturn';
 import type { FxMonthlyRate } from '@/types/benchmarks';
@@ -65,29 +64,5 @@ describe('applyFxConversion', () => {
   it('should pass a month through unchanged when FX data is missing', () => {
     const usd: MonthlyReturnPoint[] = [{ year: 2025, month: 1, return: 0.05 }]; // no prior month rate
     expect(applyFxConversion(usd, fx)[0].return).toBe(0.05);
-  });
-});
-
-describe('computeBenchmarkAnnualizedReturn', () => {
-  it('should index the window then annualize over numberOfMonths', () => {
-    // 3 months cumulative ≈ +6.59% → annualized over 3 months ≈ ((1.0659)^4 - 1).
-    const out = computeBenchmarkAnnualizedReturn(series, { year: 2025, month: 1 }, { year: 2025, month: 3 }, 3);
-    expect(out).not.toBeNull();
-    expect(out!).toBeCloseTo((Math.pow(1.0659, 12 / 3) - 1) * 100, 1);
-  });
-
-  it('should return null when the window holds no months', () => {
-    expect(computeBenchmarkAnnualizedReturn(series, { year: 2030, month: 1 }, { year: 2030, month: 12 }, 12)).toBeNull();
-  });
-
-  it('should use the last AVAILABLE month when the window extends past the data (current incomplete month)', () => {
-    // Window Jan→Apr 2025 but the series only has data through March (April is the
-    // current, still-incomplete month with no benchmark return yet). The result must
-    // still be non-null, indexing through March — this is what keeps the benchmark
-    // comparison table populated when a timeframe ends at the current month.
-    const out = computeBenchmarkAnnualizedReturn(series, { year: 2025, month: 1 }, { year: 2025, month: 4 }, 4);
-    expect(out).not.toBeNull();
-    // Cumulative through March (1.10 * 0.95 * 1.02 ≈ 1.0659) annualized over 4 months.
-    expect(out!).toBeCloseTo((Math.pow(1.0659, 12 / 4) - 1) * 100, 1);
   });
 });

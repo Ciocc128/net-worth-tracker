@@ -48,18 +48,3 @@ export function expandAssetExposure(asset: Asset): ExposureComponent[] {
     notionalValue: (marketValue * comp.percentage * leverage) / 100,
   }));
 }
-
-/** Portfolio-wide leverage: Σnotional / Σmarket across all components (1 if market total is 0). */
-export function calculatePortfolioLeverage(assets: Asset[]): number {
-  let totalMarketValue = 0;
-  let totalNotionalValue = 0;
-
-  for (const asset of assets) {
-    for (const component of expandAssetExposure(asset)) {
-      totalMarketValue += component.marketValue;
-      totalNotionalValue += component.notionalValue;
-    }
-  }
-
-  return totalMarketValue > 0 ? totalNotionalValue / totalMarketValue : 1;
-}
