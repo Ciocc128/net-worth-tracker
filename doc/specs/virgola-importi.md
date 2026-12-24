@@ -618,3 +618,6 @@ Sette rilievi bloccanti sulla PR #367, tutti verificati e corretti, ognuno con u
 
 Non bloccanti: «12-50» con ± ora resta illeggibile. Mese / Anno: riscrivere la stessa cifra continua a valere come
 «non modificata» (D-PB22, comportamento precedente a VI1): da decidere in quel dossier se si vuole altro.
+
+Secondo giro (24/12, `fc525dd..7fce25b`): approvabile, sette su sette chiusi. Il suggerimento sulle 61 rate è recepito:
+«Genera campi rate» rifiuta subito un numero fuori da 2–60 o non intero.

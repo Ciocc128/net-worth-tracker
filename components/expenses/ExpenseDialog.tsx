@@ -140,7 +140,7 @@ import {
   type ModalStatus,
 } from '@/lib/utils/dialogNarrative';
 import { cn } from '@/lib/utils';
-import { INSTALLMENT_TOTAL_LIMITS, readExpenseFigures, shownInstallments } from '@/lib/utils/expenseFigures';
+import { INSTALLMENT_TOTAL_LIMITS, installmentCountProblem, readExpenseFigures, shownInstallments } from '@/lib/utils/expenseFigures';
 import { splitIntoInstallments, sumInstallments } from '@/lib/utils/installments';
 import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
 import { EMPTY_DRAFT, EURO, draftProblem, isEmptyDraft, isUnreadable, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
@@ -1190,7 +1190,11 @@ function ExpenseFormBody({
                           placeholder="5"
                           {...register('installmentCount', { valueAsNumber: true })}
                           aria-invalid={errors.installmentCount ? true : undefined}
+                          aria-describedby={errors.installmentCount ? 'installmentCount-error' : undefined}
                         />
+                        {errors.installmentCount && (
+                          <p id="installmentCount-error" role="alert" className="text-sm text-destructive">{errors.installmentCount.message}</p>
+                        )}
                       </div>
                     </div>
 
@@ -1246,7 +1250,11 @@ function ExpenseFormBody({
                           placeholder="5"
                           {...register('installmentCount', { valueAsNumber: true })}
                           aria-invalid={errors.installmentCount ? true : undefined}
+                          aria-describedby={errors.installmentCount ? 'installmentCountManual-error' : undefined}
                         />
+                        {errors.installmentCount && (
+                          <p id="installmentCountManual-error" role="alert" className="text-sm text-destructive">{errors.installmentCount.message}</p>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="installmentStartDateManual">Prima rata il *</Label>
@@ -1276,7 +1284,7 @@ function ExpenseFormBody({
                           variant="outline"
                           size="sm"
                           onClick={() => {
-                            const count = getValues('installmentCount') || 2;
+                            const count = getValues('installmentCount') ?? NaN;
                             const total = getValues('installmentTotalAmount');
                             const problem = draftProblem(total, EURO, INSTALLMENT_TOTAL_LIMITS);
                             const value = readableValue(total);
@@ -1284,8 +1292,12 @@ function ExpenseFormBody({
                               setError('installmentTotalAmount', { type: 'custom', message: problem ?? undefined }, { shouldFocus: true });
                               return;
                             }
-                            if (!Number.isInteger(count)) return;
-                            clearErrors(['installmentTotalAmount', 'installmentAmounts']);
+                            const countProblem = installmentCountProblem(count);
+                            if (countProblem !== null) {
+                              setError('installmentCount', { type: 'custom', message: countProblem }, { shouldFocus: true });
+                              return;
+                            }
+                            clearErrors(['installmentTotalAmount', 'installmentCount', 'installmentAmounts']);
                             setValue('installmentAmounts', splitIntoInstallments(value, count).map((each) => seedDraft(each, EURO)));
                           }}
                         >

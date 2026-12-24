@@ -265,6 +265,12 @@ export function defineImportiCases(language: string) {
     const rate = (n: number) => dialog.getByRole('textbox', { name: `Rata ${n}`, exact: true });
     await count.fill('2');
     await dialog.getByRole('button', { name: 'Genera campi rate' }).click();
+    // Refused before any field is generated: sixty would show, of the sixty-one asked for.
+    await count.fill('61');
+    await dialog.getByRole('button', { name: 'Genera campi rate' }).click();
+    await expect(dialog.getByText('Al massimo 60 rate')).toBeVisible();
+    await expect(count).toBeFocused();
+    await expect(rate(1)).toHaveValue('50');
     await count.fill('4');
     await type(page, rate(4), '20');
     await expect(dialog.getByText(/Totale: 120,00/)).toBeVisible();

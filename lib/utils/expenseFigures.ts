@@ -41,7 +41,7 @@ export interface ExpenseFigureProblem {
 }
 
 /** From 2 to 60, whole; `NaN` is a field left empty. */
-function installmentCountProblem(count: number | undefined): string | null {
+export function installmentCountProblem(count: number | undefined): string | null {
   if (count === undefined || Number.isNaN(count)) return 'Inserisci il numero di rate';
   if (!Number.isInteger(count)) return 'Il numero di rate deve essere intero';
   if (count < 2) return 'Almeno 2 rate';

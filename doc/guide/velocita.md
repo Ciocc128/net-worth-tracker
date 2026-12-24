@@ -73,6 +73,10 @@ stati verificati nell'analizzatore: il dubbio sul tree-shaking di `radix-ui` res
 **al tetto**: 757,9 KB gz su main, 758,0 su 758 con le correzioni della finestra di eliminazione dello stesso giorno. La prossima
 aggiunta a Patrimonio alleggerisce qualcosa o alza il tetto.
 
+**2026-12-24, giro Mac di VI1 (#367, `7fce25b` contro main 291f4759)**: `/dashboard/cashflow` passa da 840,6 a 846,3 KB gz,
++5,7 per il campo degli importi nella finestra Spese e nel piano dei budget. Era già rossa su main e il tetto resta 804
+di proposito: si alleggerisce, non si alza.
+
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
 | 2026-12-23 | `/dashboard/buste-paga` (fork) | 696 → 697 (696.3) | #361 | Correzioni della review: confronto sul conguaglio in ogni punto, ritenute prima di dicembre nel conto. Confermato dal proprietario |
