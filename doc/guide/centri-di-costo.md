@@ -103,7 +103,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   the list and of the detail comes from COUNTS, in `lib/utils/costCenterLayout.ts` (`centerListLayout`,
   `centerDetailLayout`), never from a measure. List: Totale beside Centri and Dormienti; from nine active centers Dormienti
   goes under Totale and shows the rows that fit. Detail: with more categories Costo (7) holds figures and months side by
-  side; with one, the months stand in Ciclo di vita under the dates. The months are in the DOM of both tiles and CSS
+  side; with one, or with no subcategory at all (Per categoria then stands under Costo), the months stand in Ciclo di vita
+  under the dates. The months are in the DOM of both tiles and CSS
   shows one (`display: none` on the other), so below `desktop:` nothing changes: every row, the legend, the months in Costo.
   The module holds the tiles' heights as constants: a tile that changes height updates them, and
   `e2e/senza-buchi.centri.spec.ts` (1440 and 1920) says so.

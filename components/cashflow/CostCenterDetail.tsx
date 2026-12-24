@@ -12,6 +12,7 @@
  *                       Per categoria (7)                        | Per sottocategoria (5)
  *     one category      Costo (5)              | Ciclo di vita (7, the months under the dates)
  *                       Per sottocategoria (5) |
+ *     more categories, no subcategory: as with one, Per categoria (5) under Costo
  *     then Movimenti collegati (12). One subcategory is Costo said again: no tile (D-TL29).
  *   Below desktop:    ONE sequence, the desktop DOM (The First-Screen Rule; composed since
  *                     2026-10-12): ← Centri di costo → verdict (whole, no strip) →
@@ -424,7 +425,7 @@ export function CostCenterDetail({
           {/* One category at 100% is the hero said again: the tile is not rendered (a tile with
               nothing to say is not a tile). The rows are named, so the DOM order stays the reading order. */}
           {hasCategorySplit && (
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroCategorie), 'desktop:col-span-7 desktop:row-start-3')}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroCategorie), wide ? 'desktop:col-span-7 desktop:row-start-3' : 'desktop:col-span-5 desktop:col-start-1 desktop:row-start-2')}>
               <CategorieTile
                 slices={composition}
                 reading={describeCategorie(composition)}
@@ -438,7 +439,7 @@ export function CostCenterDetail({
           <div
             className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centroCiclo), wide
                 ? cn('desktop:col-span-5 desktop:col-start-8 desktop:row-start-1', !layout.showSubCategories && 'desktop:row-span-3')
-                : cn('desktop:col-span-7 desktop:col-start-6 desktop:row-start-1', layout.showSubCategories && 'desktop:row-span-2'))}
+                : cn('desktop:col-span-7 desktop:col-start-6 desktop:row-start-1', (layout.showSubCategories || hasCategorySplit) && 'desktop:row-span-2'))}
           >
             <CicloTile
               summary={summary}

@@ -20,7 +20,7 @@ const DORMANT_UNDER_CHROME = 138;
 /** Totale without its chart, and the chart it is drawn with when it has a neighbour below. */
 const TOTAL_FIGURES = 338;
 const TOTAL_CHART = 104;
-/** Past this the twelve bars are a tower: nothing more is read in them, and the page is long for nothing. */
+/** Past this the twelve bars are a tower. Held up to about fifteen active centers: beyond, every row of Centri is drawn and the chart follows. */
 const MAX_CHART = 520;
 /** From this many active centers their list alone is as tall as Totale with Dormienti under it. */
 const CENTERS_WITH_DORMANT_UNDER = 9;
@@ -59,7 +59,7 @@ const COST_BREATH = 36;
 const MAX_ROWS_UNDER_COST = 6;
 
 export interface CenterDetailLayout {
-  /** `dates`: the months stand in Ciclo di vita, under the dates. `wide`: beside Costo's figures. */
+  /** `dates`: the months stand in Ciclo di vita, under the dates, with the one list there is under Costo. `wide`: beside Costo's figures. */
   months: 'dates' | 'wide';
   /** Costo's three figures one per line, to stand as tall as the two tiles on their right. Only for `wide`. */
   figuresInLines: boolean;
@@ -73,15 +73,16 @@ export interface CenterDetailLayout {
 
 export function centerDetailLayout({ categories, subCategories, hasBudget }: { categories: number; subCategories: number; hasBudget: boolean }): CenterDetailLayout {
   const showSubCategories = subCategories !== 1;
-  if (categories > 1) {
+  if (categories > 1 && showSubCategories) {
     const left = (hasBudget ? WIDE_COST_WITH_BUDGET : WIDE_COST) + GAP + CATEGORY_CHROME + Math.min(categories, MAX_CATEGORY_ROWS) * CATEGORY_ROW;
     const room = left + COST_BREATH - LIFECYCLE - GAP - SUBCATEGORY_CHROME;
     const rows = rowsThatFit(subCategories, room, SUBCATEGORY_ROW);
     const datesInTwoColumns = rows < subCategories || rows * SUBCATEGORY_ROW + LIFECYCLE_ONE_COLUMN > room;
     return { months: 'wide', figuresInLines: true, datesInTwoColumns, showSubCategories, subCategoryRows: rows };
   }
-  // Without a second list and without a ceiling Costo is too short to stand beside dates and months.
-  const months = subCategories > 1 || (subCategories === 1 && hasBudget) ? 'dates' : 'wide';
+  // One list at most: Per sottocategoria, or Per categoria when no row has a subcategory. It stands under Costo. Without
+  // a list and without a ceiling Costo is too short to stand beside dates and months.
+  const months = categories > 1 || subCategories > 1 || (subCategories === 1 && hasBudget) ? 'dates' : 'wide';
   return { months, figuresInLines: false, datesInTwoColumns: false, showSubCategories, subCategoryRows: subCategories <= MAX_ROWS_UNDER_COST ? subCategories : MAX_ROWS_UNDER_COST - 1 };
 }
 

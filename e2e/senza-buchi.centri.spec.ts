@@ -11,7 +11,7 @@ import { expectNoHoles } from './noHoles';
 const OWNER = 'test-user-centri';
 const CENTER = 'e2e-sb-centro-0';
 const NAME = 'Pangolino 0';
-const MAX_CENTERS = 10;
+const MAX_CENTERS = 20;
 const MAX_ROWS = 20;
 const WIDTHS = [1440, 1920];
 const TOTAL = 'Totale dei centri di costo';
@@ -29,11 +29,11 @@ async function writeCenter(n: number, extra: Record<string, unknown> = {}) {
   await write(`costCenters/${centerId(n)}`, { userId: OWNER, name: `Pangolino ${n}`, color: `chart-${(n % 8) + 1}`, archivedAt: null, createdAt: date, updatedAt: date, ...extra });
 }
 
-async function writeRow(n: number, center: number, date: Date, category: number, sub: number) {
+async function writeRow(n: number, center: number, date: Date, category: number, sub: number | null) {
   await write(`expenses/${rowId(n)}`, {
     userId: OWNER, type: 'variable', currency: 'EUR', amount: -(100 + 50 * n), date, createdAt: date, updatedAt: date,
     categoryId: `e2e-sb-cat-${category}`, categoryName: `Voce ${category + 1}`,
-    subCategoryId: `e2e-sb-sub-${category}-${sub}`, subCategoryName: `Parte ${category + 1}.${sub + 1}`,
+    ...(sub === null ? {} : { subCategoryId: `e2e-sb-sub-${category}-${sub}`, subCategoryName: `Parte ${category + 1}.${sub + 1}` }),
     costCenterId: centerId(center), costCenterName: `Pangolino ${center}`,
   });
 }
@@ -42,11 +42,11 @@ async function writeRow(n: number, center: number, date: Date, category: number,
 const thisMonth = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
 const longAgo = () => new Date(new Date().getFullYear(), new Date().getMonth() - 7, 1, 12);
 
-/** `subs`: how many subcategories each category holds. */
+/** `subs`: how many subcategories each category holds; 0, one expense without a subcategory. */
 async function seedDetail(subs: readonly number[], budget: boolean) {
   await clear();
   await writeCenter(0, budget ? { budgetAmount: 9000, budgetPeriod: 'annual' } : {});
-  const rows = subs.flatMap((count, category) => range(count).map((sub) => ({ category, sub })));
+  const rows = subs.flatMap<{ category: number; sub: number | null }>((count, category) => (count === 0 ? [{ category, sub: null }] : range(count).map((sub) => ({ category, sub }))));
   await Promise.all(rows.map(({ category, sub }, n) => writeRow(n, 0, thisMonth(), category, sub)));
 }
 
@@ -64,16 +64,16 @@ test.afterAll(clear);
 // ─── The list ─────────────────────────────────────────────────────────────────
 // The account's own two centres are always there: Fenicottero (idle or not with the day of the year) and Ornitorinco, idle.
 
-for (const [added, idle] of [[1, 0], [3, 1], [5, 2], [8, 0], [10, 3]] as const) {
-  test(`l'elenco con ${added + 2} centri, ${idle} fermi in più`, async ({ page }) => {
+for (const [added, idle, budget] of [[1, 0, false], [3, 1, false], [3, 1, true], [5, 2, false], [8, 0, false], [10, 3, false], [10, 3, true], [16, 0, false], [20, 4, false]] as const) {
+  test(`l'elenco con ${added + 2} centri, ${idle} fermi in più${budget ? ', col tetto' : ''}`, async ({ page }) => {
     await clear();
-    await Promise.all(range(added).flatMap((n) => [writeCenter(n), writeRow(n, n, n < idle ? longAgo() : thisMonth(), 0, 0)]));
+    await Promise.all(range(added).flatMap((n) => [writeCenter(n, budget ? { budgetAmount: 9000, budgetPeriod: 'annual' } : {}), writeRow(n, n, n < idle ? longAgo() : thisMonth(), 0, 0)]));
     for (const width of WIDTHS) {
       await visit(page, width);
       await expect(page.getByTestId('centri-grid')).toContainText(`Pangolino ${added - 1}`);
       const direct = await expectNoHoles(page, 'centri-grid', `${added + 2} centri a ${width}`, { columns: 2, stretchedChart: TOTAL });
-      // The chart is no tower: 336px of figures and at most 520 of bars (D-TL27).
-      expect(direct.find((tile) => tile.label === TOTAL)?.height).toBeLessThanOrEqual(900);
+      // The chart is no tower: 336px of figures and at most 520 of bars (D-TL27). With many more centers their list sets the height.
+      if (added <= 10) expect(direct.find((tile) => tile.label === TOTAL)?.height).toBeLessThanOrEqual(900);
       // Every active centre is on screen, whatever Dormienti shows.
       await expect(page.getByRole('region', { name: 'Centri', exact: true }).locator('[data-center-row]')).toHaveCount(added + 2);
       await page.setViewportSize({ width: 768, height: 1024 });
@@ -93,6 +93,12 @@ for (const [name, subs, budget, months, outOfRows] of [
   ['una categoria, due sottocategorie', [2], false, 'Ciclo di vita', false],
   ['una categoria, quattro sottocategorie e il tetto', [4], true, 'Ciclo di vita', false],
   ['una categoria, dodici sottocategorie', [12], false, 'Ciclo di vita', false],
+  ['nessuna spesa', [], false, 'Costo', true],
+  ['nessuna spesa e il tetto', [], true, 'Costo', true],
+  ['due categorie senza sottocategorie', [0, 0], false, 'Ciclo di vita', false],
+  ['tre categorie senza sottocategorie', [0, 0, 0], false, 'Ciclo di vita', false],
+  ['tre categorie senza sottocategorie e il tetto', [0, 0, 0], true, 'Ciclo di vita', false],
+  ['sei categorie senza sottocategorie', [0, 0, 0, 0, 0, 0], false, 'Ciclo di vita', false],
   ['due categorie', [1, 2], false, 'Costo', true],
   ['due categorie e il tetto', [2, 2], true, 'Costo', true],
   ['tre categorie, cinque sottocategorie', [3, 1, 1], false, 'Costo', false],
@@ -100,10 +106,12 @@ for (const [name, subs, budget, months, outOfRows] of [
 ] as const) {
   test(`il dettaglio con ${name}`, async ({ page }) => {
     await seedDetail(subs, budget);
-    const total = subs.reduce((sum, count) => sum + count, 0);
+    const booked = subs.reduce<number>((sum, count) => sum + Math.max(count, 1), 0);
+    // The expenses without a subcategory are one entry together.
+    const total = subs.reduce<number>((sum, count) => sum + count, 0) + (subs.some((count) => count === 0) ? 1 : 0);
     for (const width of WIDTHS) {
       await visit(page, width, CENTER);
-      await expect(page.getByRole('region', { name: 'Movimenti collegati', exact: true })).toContainText(new RegExp(`(^|\\D)${total} voc[ei]`));
+      await expect(page.getByRole('region', { name: 'Movimenti collegati', exact: true })).toContainText(new RegExp(`(^|\\D)${booked} voc[ei]`));
       await expectNoHoles(page, 'centro-grid', `${name} a ${width}`, { columns: 2, stretchedChart: months === 'Costo' ? `Costo di ${NAME}` : months, ...(outOfRows ? { outOfRows: 'Per sottocategoria' } : {}) });
       const tile = page.getByRole('region', { name: 'Per sottocategoria', exact: true });
       // The months are drawn once, in the tile the arrangement gives them to.

@@ -42,6 +42,14 @@ describe('centerDetailLayout', () => {
     expect(layout(0, 0)).toMatchObject({ months: 'wide', figuresInLines: false, showSubCategories: true });
   });
 
+  it('should put Per categoria under Costo, the months beside, when no expense has a subcategory', () => {
+    // «Senza sottocategoria» is one entry: its tile is dropped, and the wide arrangement would leave Ciclo di vita alone on its column.
+    for (const categories of [2, 3, 6]) {
+      expect(layout(categories, 1)).toMatchObject({ months: 'dates', showSubCategories: false });
+      expect(layout(categories, 1, true)).toMatchObject({ months: 'dates', showSubCategories: false });
+    }
+  });
+
   it('should drop the tile of the only subcategory, and only that one', () => {
     expect([layout(1, 1), layout(1, 2), layout(2, 2)].map((l) => l.showSubCategories)).toEqual([false, true, true]);
   });
