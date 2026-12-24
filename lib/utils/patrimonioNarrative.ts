@@ -111,6 +111,12 @@ export function monthWithPrepositionA(month: number): string {
   return withPrepositionA(monthInSentence(month));
 }
 
+/** The label over the trades of the months before in «Operazioni del mese»; `previousMonth` is null when they span more than that one. */
+export function describeEarlierTradesLabel(previousMonth: number | null, monthIsEmpty: boolean): string {
+  if (previousMonth === null) return 'Le ultime, prima di questo mese';
+  return monthIsEmpty ? `Gli ultimi, di ${monthInSentence(previousMonth)}` : `Prima, ${monthWithPrepositionA(previousMonth)}`;
+}
+
 function previousMonthIndex(month: number): number {
   return month === 1 ? 12 : month - 1;
 }

@@ -131,7 +131,7 @@ Quando è largo, Costi mette le cifre accanto alla lista (D-TL18).
 - **Approfondimenti**: Scenari, con tre righe sole accanto a un grafico, lasciava fino a 379 px. Ora i tre scenari stanno in tre
   colonne sotto il grafico. In Coast le tappe stanno una sotto l'altra, così cifre e curva finiscono quasi insieme.
 - **Impostazioni › Investimenti**: sotto Costi restavano 330 px.
-- **«Operazioni del mese»**: con poche operazioni elenca le più recenti dei dodici mesi prima, con la loro etichetta: cinque righe in
+- **«Operazioni del mese»**: con poche operazioni elenca le più recenti dei undici mesi prima, con la loro etichetta: cinque righe in
   tutto, sei in un mese vuoto. Senza nessuna operazione restano 305 px (D-TL9).
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
