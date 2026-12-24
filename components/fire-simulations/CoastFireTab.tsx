@@ -10,9 +10,11 @@
  * bridge model on — the locked fund, over a 12-column grid of tiles that each answer one
  * question with a reading line above their figures.
  *
- *   Desktop (12 col): Traguardo(5, 2 rows) | Afflussi(7)
- *                                          | Scenari(7)
- *   Without any inflow (§ 17 RCO7–RCO8) the Afflussi tile is not drawn: Traguardo(5) | Scenari(7).
+ *   Desktop (12 col): Traguardo(12, the figures beside the curve)
+ *                     Afflussi(12)
+ *                     Scenari(12, three columns)
+ *                     (TB6, 2026-12-24, doc/tile-senza-buchi/README.md § 5: 5 | 7 until then)
+ *   Without any inflow (§ 17 RCO7–RCO8) the Afflussi tile is not drawn.
  *   Below desktop:    ONE sequence, the DOM above (DESIGN.md → The First-Screen Rule,
  *                     since 2026-10-15): the verdict's title → the first sentence (the gap and the
  *                     walk) → the strip of two figures («Ti mancano» or «Margine», «Nell'orso») →
@@ -141,13 +143,12 @@ const SKELETON_CELLS = COAST_TAB_SKELETON_CELLS;
  * The cells of the grid: one class per tile, shared by the data and the empty branches. ONE
  * sequence, no `order-*` (The First-Screen Rule); on a tablet a row cell adds the place
  * `useTabletComposition` gives it at 768 (in landscape the rows sit in the index beside the verdict
- * and THE tile, lib/utils/tabletComposition.ts). Without the Afflussi tile (§ 17 RCO7) the Traguardo
- * is one row tall and the Scenari sits beside it.
+ * and THE tile, lib/utils/tabletComposition.ts). At `desktop:` every tile is a whole row (TB6,
+ * doc/tile-senza-buchi/README.md § 5): three scenarios never were as tall as the figures and the curve beside them.
  */
-const TRAGUARDO_CELL = cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2');
-const TRAGUARDO_ALONE_CELL = cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5');
-const AFFLUSSI_CELL = cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-7');
-const SCENARI_CELL = cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-7');
+const TRAGUARDO_CELL = cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-12');
+const AFFLUSSI_CELL = cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12');
+const SCENARI_CELL = cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12');
 
 /** The rows below `desktop:`, in the DOM's order: every tile but Traguardo, THE tile (The First-Screen Rule). No row carries `failed`. */
 const COAST_SECTIONS: readonly SectionSpec[] = [
@@ -382,7 +383,7 @@ export function CoastFireTab() {
           <PageVerdict verdict={verdict} ariaLabel="Verdetto sul Coast FIRE" scope={<FireVerdictScope lockText={lockScope} assumptions={flowAssumptions} />} restCollapse={sections.collapse(VERDICT_REST_SECTION)} />
         </div>
         <div className={COMPACT_GRID_WRAPPER_CLASS}>
-        <div className={COMPACT_GRID_CLASS}>
+        <div className={COMPACT_GRID_CLASS} data-testid="coast-grid">
           <div data-stage="lead" className={TRAGUARDO_CELL}>
             <Tile eyebrow="Verso il FIRE" ariaLabel="Verso il FIRE (Coast)">
               <EmptyState className="mt-2" message={empty.traguardo} action={action} />
@@ -428,8 +429,8 @@ export function CoastFireTab() {
       </div>
 
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
-      <div className={COMPACT_GRID_CLASS}>
-        <div data-stage="lead" className={hasInflows ? TRAGUARDO_CELL : TRAGUARDO_ALONE_CELL}>
+      <div className={COMPACT_GRID_CLASS} data-testid="coast-grid">
+        <div data-stage="lead" className={TRAGUARDO_CELL}>
           <CoastTraguardoTile
             stagesMethod={describeCoastRegimeMethod(target)}
             reading={describeCoastTarget(target)}
