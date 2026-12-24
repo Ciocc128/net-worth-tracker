@@ -91,11 +91,6 @@ export function describeBudgetItemCopy(facts: BudgetItemDialogFacts): ModalStatu
   return { idle, submitting: 'Salvataggio…' };
 }
 
-/** «L'importo supera i 2330 € disponibili sotto il tetto.» — the allocation rule, refused in the reading. */
-export function describeBudgetAmountRefusal(available: number): string {
-  return `L'importo supera i ${euro(Math.max(0, available))} disponibili sotto il tetto.`;
-}
-
 /** «Esiste già un budget per Abbonamenti.» */
 export function describeBudgetDuplicateRefusal(label: string): string {
   return `Esiste già un budget per ${label}.`;
@@ -241,4 +236,3 @@ export const CEILING_SETTING_INVALID: Narrative = [prose('La somma dei budget me
 // ─── Ultimi mesi ──────────────────────────────────────────────────────────────
 
 // ─── The closed rows' answers (2026-10-16) ────────────────────────────────────
-

@@ -35,7 +35,6 @@ vi.mock('firebase/firestore', () => ({
 
 import {
   deletePayslip,
-  findDuplicates,
   listPayslips,
   savePayslip,
   setPayslipSettlementYear,
@@ -103,26 +102,6 @@ describe('deletePayslip', () => {
     getDocMock.mockResolvedValue(snapDoc('p2', {}));
     await deletePayslip('p2');
     expect(batchDelete).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('findDuplicates', () => {
-  it('finds the same file by hash and the same period of the same employer', async () => {
-    getDocsMock
-      .mockResolvedValueOnce({ docs: [row('h1', '2026-02', 1, { fileHash: 'abc' })] })
-      .mockResolvedValueOnce({ docs: [row('s2', '2026-03', 2), row('s1', '2026-03', 1)] });
-    const result = await findDuplicates('u1', 'acme', '2026-03', 'abc');
-    expect(result.sameHash?.id).toBe('h1');
-    expect(result.samePeriod.map((p) => p.id)).toEqual(['s1', 's2']); // by sequence
-    const filters = getDocsMock.mock.calls.map(([q]) => q.constraints.map((c: { field: string }) => c.field));
-    expect(filters).toEqual([['userId', 'fileHash'], ['userId', 'employerId', 'period']]);
-  });
-
-  it('without a hash asks only for the period', async () => {
-    getDocsMock.mockResolvedValueOnce({ docs: [] });
-    const result = await findDuplicates('u1', 'acme', '2026-03');
-    expect(getDocsMock).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ sameHash: undefined, samePeriod: [] });
   });
 });
 

@@ -724,13 +724,6 @@ export function describeUnpricedWarning(labels: string[]): string {
     : `${who} non hanno un prezzo disponibile: non ricevono acquisti finché non li aggiorni.`;
 }
 
-export function describeAboveTargetWarning(labels: string[]): string {
-  const who = listInItalian(labels);
-  return labels.length === 1
-    ? `${who} è già sopra il target: il piano non la vende, il peso resta più alto del previsto.`
-    : `${who} sono già sopra il target: il piano non le vende, i pesi restano più alti del previsto.`;
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 // Secondary modals
 // ─────────────────────────────────────────────────────────────────────────
@@ -744,10 +737,6 @@ export const ACCUMULO_CALENDAR_TITLE = 'Calendario';
 /** «misurato il 10/01» under a closed installment's row. */
 export function describeMeasuredOn(date: Date): string {
   return `misurato il ${formatDate(date)}`;
-}
-
-export function describeRecalibrateTitle(monthKey: MonthKey): string {
-  return `Ricalibra rata di ${monthLabelLong(monthKey, false)}`;
 }
 
 export const ACCUMULO_RECALIBRATE_COL_INSTRUMENT = 'Strumento';

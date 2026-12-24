@@ -102,19 +102,3 @@ export function applyFxConversion(
     return { ...r, return: returnEur };
   });
 }
-
-/**
- * End-to-end: annualized TWR (%) of a monthly return series over [startDate, endDate].
- * Convenience used by the hero to get one benchmark number; null when the window holds
- * no months. The portfolio TWR it is compared against is annualized the same way.
- */
-export function computeBenchmarkAnnualizedReturn(
-  returns: MonthlyReturnPoint[],
-  startMonth: PeriodMonth,
-  endMonth: PeriodMonth,
-  numberOfMonths: number
-): number | null {
-  const indexed = buildIndexedSeries(returns, startMonth, endMonth);
-  if (indexed.length === 0) return null;
-  return annualizeTWR(indexed[indexed.length - 1].indexed, numberOfMonths);
-}

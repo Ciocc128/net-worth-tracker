@@ -8,7 +8,7 @@ interface ErrorNoticeProps {
   notice: ReadFailureNotice;
   /** Wired only where the surface can genuinely re-run the query. */
   onRetry?: () => void;
-  /** A fact under the rule — usually `describeLastSuccessfulRead`; absent drops the line. */
+  /** A fact under the rule; absent drops the line. */
   footNote?: string | null;
   /**
    * Drop the "what was not touched" line, for a cell too narrow to carry three lines without

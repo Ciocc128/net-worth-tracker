@@ -28,8 +28,8 @@ import type { ExpenseType } from '@/types/expenses';
  * class it finds written out literally in the source, so the classes must stay literals and the
  * two maps are kept in step by hand.
  *
- * CHECKLIST: moving a slot here means moving it in EXPENSE_TYPE_DOT_CLASS and
- * EXPENSE_TYPE_BADGE_CLASS in the same commit; __tests__/expenseTypeColors.test.ts fails otherwise.
+ * CHECKLIST: moving a slot here means moving it in EXPENSE_TYPE_DOT_CLASS in the
+ * same commit; __tests__/expenseTypeColors.test.ts fails otherwise.
  */
 export const EXPENSE_TYPE_COLOR_VAR: Record<ExpenseType, string> = {
   income: 'var(--flow-in)',
@@ -45,19 +45,6 @@ export const EXPENSE_TYPE_DOT_CLASS: Record<ExpenseType, string> = {
   variable: 'bg-[var(--chart-4)]',
   debt: 'bg-[var(--chart-3)]',
   transfer: 'bg-[var(--chart-5)]',
-};
-
-/**
- * The table's type badge: 12% fill, 35% border, the colour itself as text. The chart-slot text
- * is the declared exception to «a chart slot is not a text colour» (doc/guide/convenzioni.md); income takes the
- * flow token like the dot, so a badge and a dot never disagree on what a row is.
- */
-export const EXPENSE_TYPE_BADGE_CLASS: Record<ExpenseType, string> = {
-  income: 'bg-[color-mix(in_oklch,var(--flow-in)_12%,transparent)] border-[color-mix(in_oklch,var(--flow-in)_35%,transparent)] text-[var(--flow-in)]',
-  fixed: 'bg-[color-mix(in_oklch,var(--chart-1)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-1)_35%,transparent)] text-[var(--chart-1)]',
-  variable: 'bg-[color-mix(in_oklch,var(--chart-4)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-4)_35%,transparent)] text-[var(--chart-4)]',
-  debt: 'bg-[color-mix(in_oklch,var(--chart-3)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-3)_35%,transparent)] text-[var(--chart-3)]',
-  transfer: 'bg-[color-mix(in_oklch,var(--chart-5)_12%,transparent)] border-[color-mix(in_oklch,var(--chart-5)_35%,transparent)] text-[var(--chart-5)]',
 };
 
 /** The two series of the income-vs-spending bars, and the legend that names them. */

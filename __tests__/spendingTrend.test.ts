@@ -10,7 +10,6 @@ import type { Period } from '@/lib/utils/period';
 import {
   buildSpendingTrend,
   splitNormalMonths,
-  cumulativeByDay,
   parseTrendChoice,
   readSpendingTrend,
   resolveTrendComparison,
@@ -79,23 +78,6 @@ const D = OCTOBER_ROWS;
 
 const last = (series: number[]) => series[series.length - 1];
 const option = (trend: ReturnType<typeof buildSpendingTrend>, id: string) => trend.comparisons.find((c) => c.id === id)!;
-
-describe('cumulativeByDay', () => {
-  it('should add the rows day by day, counting every spending type and no transfer or income', () => {
-    const c = cumulativeByDay(OCTOBER_ROWS, 2026, 10);
-    expect(c).toHaveLength(31);
-    expect(c[0]).toBe(900);
-    expect(c[9]).toBe(1040);
-    expect(c[11]).toBe(1070);
-    expect(c[14]).toBe(1070); // the transfer on the 15th is not spending
-    expect(c[19]).toBe(1132); // 60 + the fee row of 2
-    expect(c[27]).toBe(1502);
-  });
-
-  it('should count a negative-amount and a positive-amount spending row alike, as a magnitude', () => {
-    expect(last(cumulativeByDay([row({ amount: 40, date: at(2026, 10, 3) }), row({ amount: -10, date: at(2026, 10, 3) })], 2026, 10))).toBe(50);
-  });
-});
 
 describe('buildSpendingTrend — fixture A', () => {
   const trend = buildSpendingTrend(A, OCTOBER, NOW);

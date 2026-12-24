@@ -43,9 +43,6 @@ vi.mock('@/lib/services/hallOfFameService.server', () => ({
 
 vi.mock('@/lib/server/monthlyEmailService', () => ({
   isLastDayOfMonthItaly: vi.fn(() => false),
-  isLastDayOfQuarterItaly: vi.fn(() => false),
-  isLastDayOfHalfYearItaly: vi.fn(() => false),
-  isLastDayOfYearItaly: vi.fn(() => false),
   monthToQuarter: vi.fn(),
   monthToSemester: vi.fn(),
   getSettingsAdmin: vi.fn(),
@@ -57,7 +54,6 @@ vi.mock('@/lib/server/ecbRatesService', () => ({
 }));
 
 vi.mock('@/lib/server/weeklyBudgetEmailService', () => ({
-  isWeeklyBudgetDayItaly: vi.fn(() => false),
   buildAndSendWeeklyBudget: vi.fn(),
 }));
 

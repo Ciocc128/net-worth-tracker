@@ -84,11 +84,6 @@ export function formatObjectiveGap(objective: ObjectiveReport): string {
   return `${amount}${suffix}`;
 }
 
-/** «Azioni 102,0% → 101,6% (−0,4 pp)» — one line of the optimizer's report (§9.2 point 6). */
-export function describeObjectiveRow(objective: ObjectiveReport): string {
-  return `${objective.label} ${formatObjectiveTarget(objective)} → ${formatObjectiveAchieved(objective)} (${formatObjectiveGap(objective)})`;
-}
-
 // ---------------------------------------------------------------------------
 // Conflicts
 // ---------------------------------------------------------------------------

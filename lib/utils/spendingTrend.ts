@@ -168,21 +168,6 @@ function accumulate(daily: readonly number[]): number[] {
   return daily.map((value) => (running += value));
 }
 
-/**
- * The month's cumulative spending by day: `c[d - 1]` is the sum of the rows dated on or before day
- * `d`. Length `daysInMonth`.
- */
-export function cumulativeByDay(rows: readonly Expense[], year: number, month: number): number[] {
-  const daily = new Array<number>(daysIn(year, month)).fill(0);
-  for (const row of rows) {
-    if (!isSpendingRow(row)) continue;
-    const date = getItalyDate(getExpenseDate(row.date));
-    if (date.getFullYear() !== year || date.getMonth() + 1 !== month) continue;
-    daily[date.getDate() - 1] += Math.abs(row.amount);
-  }
-  return accumulate(daily);
-}
-
 interface Buckets {
   /** Daily spending per month index, summed in ONE pass over the window. */
   daily: Map<number, number[]>;

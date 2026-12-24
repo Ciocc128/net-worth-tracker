@@ -44,7 +44,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `scrollIntoView` + focus on the first): `AssetDialog` since 2026-09-14 morning, `ExpenseDialog` since the afternoon,
   `BudgetItemDialog` since the evening (its submit was `disabled` until the form was valid, so a keyboard reader
   pressed Enter on a dead button and nothing said why; the two rule refusals — the allocation ceiling and the
-  duplicate — are `describeBudgetAmountRefusal` / `describeBudgetDuplicateRefusal` in `budgetNarrative.ts`).
+  duplicate — are `describeBudgetDuplicateRefusal` in `budgetNarrative.ts`).
   **And the refusal is red only since that evening, on EVERY modal**: `ModalStatusLine` merged its classes BEFORE
   the ones Radix's `Description` hands down through `asChild` (`text-sm text-muted-foreground` from shadcn's
   wrapper), and `tailwind-merge` kept the last — so the reading was 14px muted in both tones and a refusal never

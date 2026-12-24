@@ -109,7 +109,7 @@ Cross-cutting entry points only: each area's files open its guide (`doc/guide/<t
   `lib/server/exposure/{profileResolver,yahooSource,issuerResolver}.ts`, `lib/constants/instrumentProfiles.ts`
   (`npm run exposure:report`/`exposure:refresh`); Accumulo `lib/utils/accumulationPlan{Utils,Schema,Matching}.ts`,
   `components/allocation/AccumuloTab.tsx` + `tiles/{QuestoMese,ClassiDelPiano,AccumuloVuoto,Obiettivi}Tile.tsx`, `lib/utils/accumuloSummary.ts`; Ottimizzatore `lib/utils/{boxProjection,activeSetQP,weightOptimizer,weightOptimizerNarrative}.ts`,
-  `components/allocation/tiles/PortafoglioModelloTile.tsx` + `ModelEditDialog.tsx`, `lib/utils/modelPortfolio.ts`, `lib/services/modelPortfolioService.ts`, `types/modelPortfolio.ts`; temi `lib/utils/{colorLightness,actionColor}.ts` (i colori
+  `components/allocation/tiles/PortafoglioModelloTile.tsx` + `ModelEditDialog.tsx`, `lib/utils/modelPortfolio.ts`, `lib/services/modelPortfolioService.ts`, `types/modelPortfolio.ts`; temi `lib/utils/actionColor.ts` (i colori
   serviti sono `#hex`/`lab()`), il blocco Lime Frost in `app/globals.css`; Storico `lib/utils/storicoScrub.ts`
   (`resolveScrubView`); 50/30/20 `lib/utils/spendingRoles.ts`.
 - **E2E**: `playwright.config.ts`, `e2e/*.ts`, `e2e/global-setup.ts`, fixtures `scripts/{seedEmulator.ts,seedPensionE2E,seedAnalisiE2E,seedCoastFireE2E,seedCostCentersE2E,seedSplitE2E,seedHallOfFameE2E}.mts`; scripts `test:e2e`/`e2e:seed*`/`dev:e2e`; the production mirror `scripts/mirrorProdAccount.mts` (`mirror:seed`/`mirror:remove`)
