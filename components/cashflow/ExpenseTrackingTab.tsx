@@ -74,7 +74,7 @@ import Link from 'next/link';
 import { ExpenseDialog, type SavedExpense } from '@/components/expenses/ExpenseDialog';
 import { ExpenseTable } from '@/components/expenses/ExpenseTable';
 import { SeriesDeleteDialog, resolveSeriesDeleteMode, type SeriesDeleteRequest } from '@/components/expenses/SeriesDeleteDialog';
-import { LinkSeriesDialog, type LinkSeriesRequest } from '@/components/expenses/LinkSeriesDialog';
+import type { LinkSeriesRequest } from '@/components/expenses/LinkSeriesDialog';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { TransactionFeed } from '@/components/cashflow/TransactionFeed';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
@@ -190,7 +190,9 @@ import { RowAnswers } from '@/components/ui/row-answers';
 
 /** The budget window is a chunk of its own, fetched while the page is idle: opened a few times a year, it is not the page's weight. */
 const BudgetPlanDialog = lazyComponent(() => import('@/components/cashflow/budget/BudgetPlanDialog').then((m) => m.BudgetPlanDialog));
-const IDLE_CHUNKS = [BudgetPlanDialog];
+/** «Collega la serie…» too: opened from one row's detail, once per series. */
+const LinkSeriesDialog = lazyComponent(() => import('@/components/expenses/LinkSeriesDialog').then((m) => m.LinkSeriesDialog));
+const IDLE_CHUNKS = [BudgetPlanDialog, LinkSeriesDialog];
 
 /**
  * The rows of the phone composition, in the DOM's order (The Closed-Row Rule; CF10, D-CF17): with a month
@@ -1472,6 +1474,7 @@ export function ExpenseTrackingTab({
       {/* «Collega la serie a un conto» — the occurrences still to come move the account on their date */}
       {ownerId && (
         <LinkSeriesDialog
+          fallback={null}
           request={linkRequest}
           ownerId={ownerId}
           cashAccounts={cashAccounts}
@@ -1550,6 +1553,36 @@ export function ExpenseTrackingTab({
       </Link>
     ),
   };
+
+  // One element, two places: it leads the page when the period is not a month, and is a row of the index otherwise.
+  const flowsTile = (
+    <EntrateSpeseRisparmioTile
+      id={TRACKING_SECTION_IDS.periodo}
+      eyebrow="Entrate, spese e risparmio"
+      aside={
+        calendar ? (
+          <span className="font-mono tabular-nums">
+            giorno {calendar.dayOfMonth} di {calendar.daysInMonth}
+          </span>
+        ) : undefined
+      }
+      view={flowsView}
+      onViewChange={chooseFlowsView}
+      reading={flowsReading}
+      totals={totals}
+      delta={delta}
+      previousLabel={previousLabel}
+      flows={flows}
+      highlightKey={highlightKey}
+      windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
+      savingsCells={savingsCells}
+      liftedFigures={liftedFigures}
+      sources={incomeSources}
+      onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
+      collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
+      asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
+    />
+  );
 
   // The phone's filters sit INSIDE the tile they narrow, and so does a second handle on the
   // period: a search is read over a window ("quanto ho speso di caffè quest'anno?"), and with
@@ -1780,32 +1813,7 @@ export function ExpenseTrackingTab({
           </div>
         ) : (
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, LAYOUT.periodo)}>
-          <EntrateSpeseRisparmioTile
-            id={TRACKING_SECTION_IDS.periodo}
-            eyebrow="Entrate, spese e risparmio"
-            aside={
-              calendar ? (
-                <span className="font-mono tabular-nums">
-                  giorno {calendar.dayOfMonth} di {calendar.daysInMonth}
-                </span>
-              ) : undefined
-            }
-            view={flowsView}
-            onViewChange={chooseFlowsView}
-            reading={flowsReading}
-            totals={totals}
-            delta={delta}
-            previousLabel={previousLabel}
-            flows={flows}
-            highlightKey={highlightKey}
-            windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
-            savingsCells={savingsCells}
-            liftedFigures={liftedFigures}
-            sources={incomeSources}
-            onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
-            collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
-            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
-          />
+          {flowsTile}
           </div>
         )}
 
@@ -1865,32 +1873,7 @@ export function ExpenseTrackingTab({
 
         {andamentoLeads && (
           <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.periodo), LAYOUT.periodo)}>
-          <EntrateSpeseRisparmioTile
-            id={TRACKING_SECTION_IDS.periodo}
-            eyebrow="Entrate, spese e risparmio"
-            aside={
-              calendar ? (
-                <span className="font-mono tabular-nums">
-                  giorno {calendar.dayOfMonth} di {calendar.daysInMonth}
-                </span>
-              ) : undefined
-            }
-            view={flowsView}
-            onViewChange={chooseFlowsView}
-            reading={flowsReading}
-            totals={totals}
-            delta={delta}
-            previousLabel={previousLabel}
-            flows={flows}
-            highlightKey={highlightKey}
-            windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
-            savingsCells={savingsCells}
-            liftedFigures={liftedFigures}
-            sources={incomeSources}
-            onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
-            collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
-            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
-          />
+          {flowsTile}
           </div>
         )}
 
