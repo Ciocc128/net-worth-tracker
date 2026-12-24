@@ -713,6 +713,15 @@ export function rankCategories(
 }
 
 /**
+ * The floor in px, from `desktop:`, of the months' chart beside «Da dove entrano» (D-TL22): it follows how many categories
+ * the list draws, so a short list never leaves a blank under it. Counted, not measured.
+ */
+export function flowsPlotMinHeight(incomeCategories: number): number {
+  if (incomeCategories === 0) return 110;
+  return incomeCategories <= 2 ? 130 : 150;
+}
+
+/**
  * The second line of a category row (CF9, D-CF15): «3 voci» when everything has happened,
  * «in calendario il 27» (more days: «il 20 e il 27») when every row is still in the calendar,
  * «2 voci · il 27» when some have arrived and others have not. `scheduledDays` are the distinct

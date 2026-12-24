@@ -1,9 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Narrative } from '@/lib/utils/narrative';
 import {
+  flowsPlotMinHeight,
   TRACKING_TRIO_BLOCK,
+  type CategoryRanking,
   type MonthFlow,
   type PeriodCashflowTotals,
   type PeriodDelta,
@@ -13,6 +15,8 @@ import { formatPercentageIt, withTypographicMinus } from '@/lib/utils/formatters
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { CategoryIconSquare } from '@/components/ui/category-icon-square';
+import { RankedRows } from '@/components/ui/ranked-rows';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { ChartHoverTip, CURRENT_SLOT_LABEL_CLASS, CurrentSlotBand, useChartHover } from '@/components/ui/chart-hover';
 import { CashflowKpiTrio, netFigureClass } from './CashflowKpiTrio';
@@ -32,6 +36,17 @@ const VIEW_OPTIONS = [
   { value: 'flussi', label: 'Entrate e spese' },
   { value: 'risparmio', label: 'Risparmio' },
 ] as const;
+
+/** «Da dove entrano» (D-TL21): the period's income by category, drawn inside the tile from `desktop:` only. */
+export interface IncomeSources {
+  ranking: CategoryRanking;
+  iconOf: (categoryKey: string) => string | undefined;
+  /** The category that filters Movimenti: its row is lit and wears a ×. */
+  activeKey: string | null;
+  onSelect: (categoryKey: string) => void;
+  /** «Tutte in Analisi →», on the heading's line. */
+  link: ReactNode;
+}
 
 interface EntrateSpeseRisparmioTileProps {
   /**
@@ -68,6 +83,8 @@ interface EntrateSpeseRisparmioTileProps {
    * the trio's three values hide below `desktop:`, its rate and deltas stay (The Lifted-Figure Rule).
    */
   liftedFigures?: readonly CashflowPeriodoLiftedBlock[];
+  /** Below `desktop:` the same list is its own row, «Entrate per categoria». */
+  sources: IncomeSources;
   /** A month clicked in a chart opens that month as the page's period. */
   onSelectMonth?: (month: { year: number; month: number }) => void;
   className?: string;
@@ -82,7 +99,7 @@ const BAR_SHARE = 0.62;
  * without income draw no bar (a missing denominator is not a zero); a month still in the calendar is drawn
  * lighter. NO line for the mean: it is a figure of the tile (D-CF12). Hand-written SVG like `FlowBarsChart`.
  */
-function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlow[]; highlightKey: string | null; onSelectMonth?: EntrateSpeseRisparmioTileProps['onSelectMonth'] }) {
+function SavingsBars({ months, highlightKey, minHeight, onSelectMonth }: { months: MonthFlow[]; highlightKey: string | null; minHeight: number; onSelectMonth?: EntrateSpeseRisparmioTileProps['onSelectMonth'] }) {
   const rates = months.map((m) => m.savingsRate ?? 0);
   const top = Math.max(...rates, 1);
   const bottom = Math.min(...rates, 0);
@@ -101,7 +118,8 @@ function SavingsBars({ months, highlightKey, onSelectMonth }: { months: MonthFlo
   return (
     <div className="flex flex-1 flex-col">
       <div
-        className={cn('relative min-h-[88px] flex-1 desktop:min-h-[120px]', onSelectMonth && 'cursor-pointer')}
+        className={cn('relative min-h-[88px] flex-1 desktop:min-h-[var(--savings-min-h)]', onSelectMonth && 'cursor-pointer')}
+        style={{ '--savings-min-h': `${minHeight}px` } as CSSProperties}
         onClick={
           onSelectMonth
             ? (event) => {
@@ -180,12 +198,50 @@ function SavingsFigures({ cells }: { cells: SavingsCell[] }) {
   );
 }
 
+/** Up to this many categories the rows keep the icon and the «3 voci» line; past it they are one line each (D-TL22). */
+const ROOMY_ROWS = 2;
+
+function SourceList({ sources: { ranking, iconOf, activeKey, onSelect, link }, className }: { sources: IncomeSources; className?: string }) {
+  const roomy = ranking.rows.length <= ROOMY_ROWS;
+  return (
+    <div className={cn('max-desktop:hidden', className)}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className={TILE_SUB_EYEBROW_CLASS}>Da dove entrano</p>
+        <span className="text-[11px] text-muted-foreground">{link}</span>
+      </div>
+      {ranking.rows.length === 0 ? (
+        <p className="mt-2 text-[13px] text-muted-foreground">Nessuna entrata registrata nel periodo.</p>
+      ) : (
+        <div className="mt-1">
+          <RankedRows
+            rows={ranking.rows.map((row) => ({
+              key: row.categoryKey,
+              label: row.category,
+              amount: row.amount,
+              percentage: row.percentage,
+              subline: roomy ? row.detail : undefined,
+              leading: roomy ? <CategoryIconSquare iconName={iconOf(row.categoryKey)} /> : undefined,
+            }))}
+            color="var(--flow-in)"
+            activeKey={activeKey}
+            activeIsFilter
+            onRowClick={(row) => onSelect(row.key)}
+            ariaLabel="Da dove entrano"
+            remainders={ranking.remainder && ranking.remainder.amount >= 1 ? [{ label: 'Altre categorie', ...ranking.remainder }] : null}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * «Quanto entra, quanto esce e quanto resta, questo mese e mese dopo mese?» — the dominant tile of Tracciamento
  * (D-CF12): `CashflowPeriodoTile` and `RisparmioTile` in one, a pill in the head choosing between the bars of
  * entrate (green) and spese (blue) with the period's trio, and the savings rate per month with its three figures.
  * ONE window of months serves both; a click on a column opens that month. The rules are in
- * doc/cashflow-revisione/README.md § 5.6.
+ * doc/cashflow-revisione/README.md § 5.6. From `desktop:` the tile is 12 columns wide: the figures and «Da dove
+ * entrano» on the left, the months on the right (D-TL21, doc/tile-senza-buchi/README.md § 8).
  */
 export function EntrateSpeseRisparmioTile({
   id,
@@ -202,6 +258,7 @@ export function EntrateSpeseRisparmioTile({
   windowLabel,
   savingsCells,
   liftedFigures = [],
+  sources,
   onSelectMonth,
   className,
   collapse,
@@ -214,9 +271,14 @@ export function EntrateSpeseRisparmioTile({
     </div>
   );
   const hasChart = flows.length >= 2;
+  // One floor for both views: switching the pill never moves what is under the tile (D-TL22).
+  const plotMinHeight = flowsPlotMinHeight(sources.ranking.rows.length);
 
   return (
     <Tile {...(collapse ? { collapse } : { id })} eyebrow={eyebrow} aside={head} reading={reading} className={className} ariaLabel="Entrate, spese e risparmio" asideWhenClosed={asideWhenClosed}>
+      <div className={cn('flex flex-1 flex-col desktop:grid desktop:gap-x-10', hasChart ? 'desktop:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]' : 'desktop:grid-cols-2')}>
+      {/* Without a chart (the first month of an account) the figures and the list are the two columns. */}
+      <div className={hasChart ? 'flex flex-col' : 'contents'}>
       {view === 'flussi' ? (
         <CashflowKpiTrio
           totals={totals}
@@ -233,9 +295,12 @@ export function EntrateSpeseRisparmioTile({
         </div>
       )}
 
+      <SourceList sources={sources} className={hasChart ? 'mt-5' : 'mt-4'} />
+      </div>
+
       {hasChart && (
-        <>
-          <div className="mt-5 flex items-center justify-between gap-3">
+        <div className="flex flex-1 flex-col">
+          <div className="mt-5 flex items-center justify-between gap-3 desktop:mt-4">
             <p className={TILE_SUB_EYEBROW_CLASS}>{windowLabel}</p>
             <div className="flex gap-3 text-[11px] text-muted-foreground" aria-hidden="true">
               {view === 'flussi' ? (
@@ -252,14 +317,15 @@ export function EntrateSpeseRisparmioTile({
             </div>
           </div>
           {view === 'flussi' ? (
-            <FlowBarsChart flows={flows} highlightKey={highlightKey} onSelectMonth={onSelectMonth} className="mt-2.5 flex-1" />
+            <FlowBarsChart minHeight={plotMinHeight} flows={flows} highlightKey={highlightKey} onSelectMonth={onSelectMonth} className="mt-2.5 flex-1" />
           ) : (
             <div className="mt-2.5 flex flex-1 flex-col">
-              <SavingsBars months={flows} highlightKey={highlightKey} onSelectMonth={onSelectMonth} />
+              <SavingsBars months={flows} minHeight={plotMinHeight} highlightKey={highlightKey} onSelectMonth={onSelectMonth} />
             </div>
           )}
-        </>
+        </div>
       )}
+      </div>
     </Tile>
   );
 }

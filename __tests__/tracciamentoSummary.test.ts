@@ -34,6 +34,7 @@ import {
   previousComparisonWindow,
   previousPeriod,
   describeCategoryRowDetail,
+  flowsPlotMinHeight,
   rankCategories,
   resolveAnchorMonth,
   resolveFlowWindow,
@@ -852,5 +853,11 @@ describe('CF9 — the second line of an income row (D-CF15)', () => {
 
   it('gives no detail unless the caller asks for it', () => {
     expect(rankCategories([income(1000, 3, 'Stipendio')], 'income').rows[0].detail).toBeUndefined();
+  });
+});
+
+describe('flowsPlotMinHeight', () => {
+  it('gives the months’ chart a lower floor beside a short income list (D-TL22)', () => {
+    expect([0, 1, 2, 3, 5].map(flowsPlotMinHeight)).toEqual([110, 130, 130, 150, 150]);
   });
 });
