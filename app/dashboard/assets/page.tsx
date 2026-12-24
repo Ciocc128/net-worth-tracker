@@ -46,7 +46,7 @@ import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { calculateAssetValue, calculateTotalValue } from '@/lib/services/assetService';
-import { summarizeOwnership } from '@/lib/utils/assetOwnership';
+import { resolveAssetOwnership, summarizeOwnership } from '@/lib/utils/assetOwnership';
 import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { useSelectedInstrument } from '@/lib/hooks/useSelectedInstrument';
 import { migrateAssetLedger, backfillAverageCostEur } from '@/lib/services/assetTransactionService';
@@ -133,6 +133,7 @@ import { TaxCalculatorModal } from '@/components/assets/TaxCalculatorModal';
 import { CashAccountDialog } from '@/components/assets/CashAccountDialog';
 import { AssetDeleteDialog } from '@/components/assets/AssetDeleteDialog';
 import Link from 'next/link';
+import { ZOwners } from '@/components/dashboard/overview/IntestatariTile';
 import { useViewArea } from '@/contexts/ViewAreasContext';
 
 /** The page's own skeleton spans — the grid above, no numbers. */
@@ -202,6 +203,13 @@ function describePriceUpdate(data: { updated: number; failed: unknown[] }): stri
   return `Aggiornati ${data.updated} prezzi${data.failed.length > 0 ? `, ${data.failed.length} falliti` : ''}`;
 }
 
+const ZV = typeof window === 'undefined' ? 'oggi' : (new URLSearchParams(window.location.search).get('v') ?? 'oggi');
+const zsplit = (top: any[], m: number, cols: boolean) => {
+  const ms = top.filter((a) => a.returnPercent !== null && a.assetType !== 'pensionFund' && a.assetType !== 'cash').sort((a, b) => b.returnPercent - a.returnPercent);
+  const total = Math.min(ms.length, cols ? m * 2 : m);
+  const b = Math.ceil(total / 2);
+  return { best: ms.slice(0, b), worst: b < total ? ms.slice(-(total - b)).reverse() : [], stacked: !cols };
+};
 export default function AssetsPage() {
   // The viewer's view: door P2 goes with its sentence when Allocazione is off (doc/essenziale/README.md § 5.5).
   const showAllocazione = useViewArea('allocazione');
@@ -486,7 +494,22 @@ export default function AssetsPage() {
     defaultOpen: overviewUnavailable ? OVERVIEW_FAILED_DEFAULT_OPEN : NO_DEFAULT_OPEN,
   });
   // Best and worst side by side, as many as Classi beside them has rows; below `desktop:` the tile keeps its short ranking.
-  const returnColumns = sections.compact ? null : splitInstrumentReturns(overview?.topAssets ?? [], returnRowsBeside(assetClassData.length));
+  const zn = assetClassData.length;
+  const zm = ranking.measuredCount;
+  const zclassi = 148 + 36.5 * zn;
+  const zguad = zm >= 4 ? 399 : 318 - (2 - Math.min(zm, 2)) * 36;
+  const zbest = 3 + (zm > 4 ? Math.max(0, Math.floor((zclassi - 399) / 36.5)) : 0);
+  const zbudget = zn - 1.6 + (ownership ? 2.4 : 0);
+  const returnColumns: any = sections.compact || ZV !== 'a' ? null : zbudget < 5.6 ? zsplit(overview?.topAssets ?? [], Math.max(1, Math.round(zbudget - 0.9)), true) : zsplit(overview?.topAssets ?? [], Math.floor(zbudget - 1.6), false);
+  const zowned = useMemo(() => {
+    const out: Record<string, { name: string; value: number }[]> = {};
+    for (const a of assets) for (const sl of resolveAssetOwnership(a, assets).slices) {
+      const v = calculateAssetValue(a) * sl.fraction; if (!(v > 0)) continue;
+      (out[sl.memberId ?? 'c'] ??= []).push({ name: a.name, value: v });
+    }
+    Object.values(out).forEach((l) => l.sort((x, y) => y.value - x.value));
+    return out;
+  }, [assets]);
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
   // THE tile (lib/utils/tabletComposition.ts). The specs ARE the DOM's rows. With the overview unread
   // there is no THE tile and no stage: the plain grid, every wide row on both columns at 768.
@@ -841,14 +864,15 @@ export default function AssetsPage() {
           {!overviewUnavailable && (
             <>
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), ownership && ZV !== 'a' ? 'desktop:col-span-4' : 'desktop:col-span-6')}
               >
                 <ComposizioneTile
                   eyebrow="Classi"
                   collapse={sections.collapse(PATRIMONIO_SECTION_IDS.classi)}
                   asideWhenClosed="per asset class"
                   data={assetClassData}
-                  wrapRows={cappedRows}
+                  wrapRows={ZV === 'oggi' ? undefined : cappedRows}
+                  extra={ZV === 'a' && ownership ? <ZOwners summary={ownership} /> : undefined}
                   footer={
                     showAllocazione ? (
                       <>
@@ -864,11 +888,11 @@ export default function AssetsPage() {
               </div>
 
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), ownership && ZV !== 'a' ? 'desktop:col-span-4' : 'desktop:col-span-6')}
               >
                 <RendimentoTile
                   gains={gains}
-                  ranking={ranking}
+                  ranking={ZV === 'b' ? rankInstrumentReturns(overview?.topAssets ?? [], zbest) : ranking}
                   rankedFrom={ranking.rankedFrom}
                   collapse={sections.collapse(PATRIMONIO_SECTION_IDS.rendimento)}
                   asideWhenClosed="vs PMC"
@@ -882,11 +906,14 @@ export default function AssetsPage() {
           {/* «Di chi è?» — the net worth by Intestatario (owner, 2026-10-17), a full row before the
               loans; absent when no held asset names a person. The same tile as the Panoramica's, on
               the live assets here. */}
-          {ownership && (
+          {ownership && ZV !== 'a' && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', 'desktop:col-span-12')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), 'desktop:col-span-4')}
             >
               <IntestatariTile
+                dense
+                owned={ZV === 'b' ? zowned : undefined}
+                listPx={Math.max(zguad, zclassi) - 142}
                 summary={ownership}
                 collapse={sections.collapse(PATRIMONIO_SECTION_IDS.intestatari)}
                 asideWhenClosed="quote per persona"
