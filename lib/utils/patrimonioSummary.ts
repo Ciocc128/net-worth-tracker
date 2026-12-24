@@ -235,6 +235,8 @@ export function summarizeUnrealizedGains(assets: Asset[]): UnrealizedGainsSummar
 export interface InstrumentReturnRanking {
   /** Highest `returnPercent` first, at most `bestCount`. */
   best: DashboardOverviewTopAsset[];
+  /** Between `best` and `worst`, highest first: the ones a tile with room to spare lists after the best (D-TL2). */
+  next: DashboardOverviewTopAsset[];
   /** The lowest `returnPercent`, when it is not already among the best. */
   worst: DashboardOverviewTopAsset | null;
   /** Positions with a measured return (a cost basis). */
@@ -259,7 +261,7 @@ export function rankInstrumentReturns(topAssets: DashboardOverviewTopAsset[], be
   const best = measured.slice(0, bestCount);
   const last = measured[measured.length - 1];
   const worst = last && !best.includes(last) ? last : null;
-  return { best, worst, measuredCount: measured.length, rankedFrom: instruments.length };
+  return { best, next: measured.slice(bestCount, -1), worst, measuredCount: measured.length, rankedFrom: instruments.length };
 }
 
 // ─── Concentration ────────────────────────────────────────────────────────────

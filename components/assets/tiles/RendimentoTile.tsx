@@ -9,6 +9,8 @@ import { describeInstrumentReturns, pluralArticleFor } from '@/lib/utils/patrimo
 import type { InstrumentReturnRanking, UnrealizedGainsSummary } from '@/lib/utils/patrimonioSummary';
 import { signTextClass } from '@/lib/utils/metricColors';
 import { cn } from '@/lib/utils';
+import { useFillRows } from '@/lib/hooks/useFillRows';
+import { BreathingRows } from '@/components/ui/breathing-rows';
 import { LIFTED_FIGURE_CLASS, Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 
 /**
@@ -22,6 +24,9 @@ export type AssetRendimentoLiftedBlock = 'gain';
 export function isAssetRendimentoLiftedBlock(block: string): block is AssetRendimentoLiftedBlock {
   return block === 'gain';
 }
+
+/** px of a position's row with its hairline at `desktop:`. */
+const ROW_HEIGHT = 36.5;
 
 interface RendimentoTileProps {
   gains: UnrealizedGainsSummary;
@@ -37,10 +42,10 @@ interface RendimentoTileProps {
   className?: string;
 }
 
-function ReturnRow({ asset }: { asset: DashboardOverviewTopAsset }) {
+function ReturnRow({ asset, fill = false }: { asset: DashboardOverviewTopAsset; fill?: boolean }) {
   const value = asset.returnPercent ?? 0;
   return (
-    <div className="flex items-center gap-3 py-2">
+    <div data-fill-row={fill ? '' : undefined} className="flex items-center gap-3 py-2">
       <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">{asset.name}</span>
       <span className="w-[84px] shrink-0 text-right font-mono text-[13px] tabular-nums text-foreground">
         {cachedFormatCurrencyEUR(asset.totalValue, true)}
@@ -55,10 +60,14 @@ function ReturnRow({ asset }: { asset: DashboardOverviewTopAsset }) {
 
 /**
  * "Cosa rende?" — the unrealized gain over the cost basis as the KPI, then the best positions
- * and the worst one by return over PMC. Returns come from the overview's `topAssets`, computed
+ * and the worst one by return over PMC; at 1440 a taller neighbour makes room for more of the best (D-TL2). Returns come from the overview's `topAssets`, computed
  * server-side: the tile never recomputes a return.
  */
 export function RendimentoTile({ gains, ranking, rankedFrom, collapse, asideWhenClosed, liftedFigures = [], className }: RendimentoTileProps) {
+  // `collapse` is there below `desktop:` only, where nothing stretches the tile.
+  const next = collapse ? [] : ranking.next;
+  const [boxRef, fill] = useFillRows([next.map(() => ROW_HEIGHT)], `${ranking.best.length}|${next.length}`);
+  const listed = [...ranking.best, ...next.slice(0, fill.counts[0])];
   const best = ranking.best[0]
     ? { name: ranking.best[0].name, returnPercent: ranking.best[0].returnPercent ?? 0 }
     : null;
@@ -123,10 +132,14 @@ export function RendimentoTile({ gains, ranking, rankedFrom, collapse, asideWhen
               <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mt-3')}>
                 {ranking.best.length === 1 ? 'Migliore' : 'Migliori'}
               </p>
-              <div className="mt-0.5 flex flex-col divide-y divide-border">
-                {ranking.best.map((asset) => (
-                  <ReturnRow key={asset.id} asset={asset} />
-                ))}
+              <div className="mt-0.5 flex flex-1 flex-col">
+                <BreathingRows boxRef={boxRef} fill={fill} lines={listed.length}>
+                  <div className="flex flex-col divide-y divide-border">
+                    {listed.map((asset, i) => (
+                      <ReturnRow key={asset.id} asset={asset} fill={i >= ranking.best.length} />
+                    ))}
+                  </div>
+                </BreathingRows>
               </div>
             </>
           )}
