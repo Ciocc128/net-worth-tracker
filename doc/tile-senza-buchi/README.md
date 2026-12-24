@@ -80,7 +80,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | FIRE › E se | A: Evento 5 \| Prima e dopo 7, Delta 12. B: Delta sale sotto Prima e dopo. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8, D-TL14) | grafico, da 180 a 560 px |
 | Analisi | Come oggi | Fuori scala: le categorie più vicine alla soglia, etichettate come riferimento; Spese ed Entrate per categoria: altre righe oltre le otto, poi respiro; Spese maggiori: respiro |
 | Panoramica | Prima (poche categorie): Patrimonio 7 \| Cashflow · Entrate · Spese 5, poi Composizione 5 \| Asset 7. Seconda (molte categorie): le due colonne di D-RU5. In entrambe Sintesi e Costi in una fascia a 12 | Prima: grafico di Patrimonio; Seconda: grafico, poi respiro delle categorie. Asset principali e Costi: altre righe vere, poi respiro (altre categorie: TB7) |
-| Approfondimenti | Un tile per riga in Coast, Dopo il FIRE e Proiezione (D-TL20) | nessuno; i tre grafici sono alti almeno 340 px, e in Coast la curva sta accanto alle cifre |
+| Approfondimenti | Un tile per riga in Coast, Dopo il FIRE e Proiezione (D-TL20); in Coast, Afflussi con una o due voci sta accanto a Scenari (D-TL30) | nessuno; i tre grafici sono alti almeno 340 px, e in Coast la curva sta accanto alle cifre |
 | Impostazioni › Investimenti | Calcolo dei rendimenti e Costi, un tile per riga (D-TL19) | nessuno |
 | Patrimonio, «Operazioni del mese» | Accanto al totale, come oggi (D-TL19) | le operazioni dei mesi prima, solo a desktop |
 | Tracciamento | Mese: Andamento 6 \| Spese e budget 6, poi Entrate, spese e risparmio 12, Movimenti 12. Senza Andamento: Entrate, spese e risparmio 12, Spese e budget 12, Movimenti 12 (D-TL21) | il grafico di Andamento, fino a 640 px; il grafico dei mesi accanto a «Da dove entrano» |
@@ -260,6 +260,7 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL27 | **Presa** (24/12, TB6) | Nell'elenco dei Centri Dormienti passa sotto Totale quando i centri sono molti (da 9), con i più fermi in alto e la riga «Altri N centri fermi, segnati in Centri». A desktop il grafico di Totale non ha la legenda: i colori sono in Centri. | Una riga intera per tile con pochi centri (prima versione): spazio non riempito. Grafico in un tile suo: schiacciato a 120 px con 5 centri. |
 | D-TL28 | **Presa** (24/12, TB6) | Il dettaglio di un centro ha due disposizioni, scelte dal numero di categorie: i mesi accanto alle cifre di Costo, o in Ciclo di vita sotto le date. Una sola sottocategoria senza tetto usa la prima; più categorie senza nessuna sottocategoria usano la seconda, con Per categoria sotto Costo (aggiunto dopo la review). | Una riga intera per tile. La disposizione larga per tutti: con una categoria le tre cifre restano troppo distanziate. |
 | D-TL29 | **Presa** (24/12, TB6) | A desktop Per sottocategoria non compare quando una sola voce fa il 100%, e con molte voci mostra quelle che stanno nella colonna, poi «Mostra tutte». | Tenerlo sempre: ripete la cifra di Costo. Elenco intero: il grafico accanto diventa una torre. |
+| D-TL30 | **Presa** (24/12, dopo TB6) | In Coast FIRE «Afflussi» divide la riga con «Scenari» quando ha poche voci: 4 \| 8 con una, 6 \| 6 con due, e gli scenari tornano in righe. Da tre voci resta un tile per riga (D-TL20). | Sempre la riga intera: una voce sola ne riempie un terzo. Solo con una voce: con due la riga resta mezza vuota. |
 
 Tracciamento, la terza riga di Patrimonio e Centri di costo: la prima versione di TB6 dava una riga intera a tile con poche righe e il
 proprietario l'ha respinta il 24/12 («non riempiono bene lo spazio»). Si riprogettano una pagina per volta, con alternative: D-TL21–23
@@ -269,7 +270,8 @@ Tracciamento, D-TL24 Patrimonio (25 e 26 non usati), D-TL27–29 Centri: tutte p
 
 - Coast FIRE, limite accettato dal proprietario il 24/12/2026: senza pensioni le tappe sono due, o nessuna, e sotto le cifre di «Verso il
   FIRE» resta bianco. Sono 82 px con due tappe e 211 con l'età del traguardo già raggiunta; i bordi dei tile sono allineati.
-- Coast FIRE, da fare dopo TB6 prima parte: «Afflussi» con una sola voce occupa tutta la riga. Prima uno schizzo oggi/proposta.
+- Coast FIRE, «Afflussi» accanto a «Scenari» (D-TL30): le voci sono finite (D-TL9), quindi sotto resta bianco: fino a 47 px con le
+  pensioni, fino a 85 con due spese o entrate una tantum del piano, che hanno una riga in meno. I fondi coincidono.
 - Patrimonio a 1920: l'ultima riga visibile di «Conti» è tagliata a metà apposta, per far capire che l'elenco scorre (proprietario,
   24/12/2026). Non va corretta.
 - Impostazioni › Cashflow non è toccata: restano fino a 166 px bianchi in Reddito e storico, trovati in TB6.
