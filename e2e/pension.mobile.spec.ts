@@ -19,7 +19,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** `Intl` puts a non-breaking space before the €; anchoring avoids a partial match too. */
 const FUND_VALUE = /^29\.800,00[\s ]*€$/;
-const ROW_IDS = ['prev-rendimento', 'prev-anno-fiscale', 'prev-versato', 'prev-versamenti'] as const;
+const ROW_IDS = ['prev-rendimento', 'prev-anno-fiscale', 'prev-versamenti'] as const;
 
 const trigger = (page: Page, id: string) => page.locator(`#${id}-trigger`);
 const verdictOf = (page: Page) => page.getByRole('region', { name: 'Verdetto sul fondo pensione' });
@@ -35,15 +35,13 @@ test('stacks THE tile and the closed rows in the DOM order, the axis inside the 
   const hero = await rect('Il fondo oggi');
   const rendimento = await rect('Rendimento del fondo');
   const annoFiscale = await rect(/^Anno fiscale 20[0-9][0-9]$/);
-  const versato = await rect(/^Versato nel 20[0-9][0-9]$/);
   const versamenti = await rect(/^Versamenti 20[0-9][0-9]$/);
 
   // One column: each tile starts where the previous one ends, at the same x — the rows closed.
   expect(hero.y).toBeGreaterThan(verdict.y + verdict.height - 1);
   expect(rendimento.y).toBeGreaterThan(hero.y + hero.height - 1);
   expect(annoFiscale.y).toBeGreaterThan(rendimento.y + rendimento.height - 1);
-  expect(versato.y).toBeGreaterThan(annoFiscale.y + annoFiscale.height - 1);
-  expect(versamenti.y).toBeGreaterThan(versato.y + versato.height - 1);
+  expect(versamenti.y).toBeGreaterThan(annoFiscale.y + annoFiscale.height - 1);
   expect(Math.abs(rendimento.x - hero.x)).toBeLessThan(2);
   for (const id of ROW_IDS) await expect(trigger(page, id)).toHaveAttribute('aria-expanded', 'false');
 
@@ -66,7 +64,7 @@ test('with one contributor measured: title only, three causes in the strip, the 
   await expect(cells.nth(0)).toContainText(/^Mercato da [a-z]{3} \d{4}/);
   await expect(cells.nth(0)).toHaveAccessibleName(/, apre Rendimento$/);
   await expect(cells.nth(1)).toContainText(/^Datore nel \d{4}/);
-  await expect(cells.nth(1)).toHaveAccessibleName(/, apre Versato$/);
+  await expect(cells.nth(1)).toHaveAccessibleName(/, apre Versamenti$/);
   await expect(cells.nth(2)).toContainText(/^Fisco nel \d{4}, circa/);
   await expect(cells.nth(2)).toHaveAccessibleName(/, apre Anno fiscale$/);
   for (let i = 0; i < 3; i++) expect((await cells.nth(i).boundingBox())!.height, `cell ${i}`).toBeGreaterThanOrEqual(44);
@@ -116,6 +114,8 @@ test('keeps the ledger rows and their delete targets at 44px, once the row is op
   const versamenti = page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ });
   const deletes = versamenti.getByRole('button', { name: /^Elimina versamento/ }).filter({ visible: true });
   await expect(deletes).toHaveCount(3);
+  // The former «Versato» tile: the year's totals by nature open the row (D-PD2).
+  await expect(versamenti.getByLabel('Totale per natura')).toContainText('TFR');
   const box = (await deletes.first().boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect(box.width).toBeGreaterThanOrEqual(44);
