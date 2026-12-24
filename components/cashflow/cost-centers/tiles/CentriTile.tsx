@@ -9,6 +9,7 @@ import { resolveCostCenterColor } from '@/lib/utils/costCenterColors';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { formatPercentage } from '@/lib/services/chartService';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
+import { breathingRows } from '@/components/ui/breathing-rows';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { CenterChip } from '@/components/cashflow/cost-centers/CenterChip';
 
@@ -96,11 +97,14 @@ export function CentriTile({ rows, aside, reading, footer, palette, now, onOpen,
   return (
     <Tile eyebrow="Centri" aside={<NarrativeText segments={aside} figureClassName="font-medium" />} reading={reading} collapse={collapse} asideWhenClosed={asideWhenClosed} className={className}>
       {rows.length > 0 ? (
-        <ul className="mt-2 flex flex-col divide-y divide-border">
-          {rows.map((row) => (
-            <CenterRow key={row.summary.center.id} row={row} palette={palette} now={now} onOpen={onOpen} />
-          ))}
-        </ul>
+        breathingRows(
+          <ul className="mt-2 flex flex-col divide-y divide-border">
+            {rows.map((row) => (
+              <CenterRow key={row.summary.center.id} row={row} palette={palette} now={now} onOpen={onOpen} />
+            ))}
+          </ul>,
+          rows.length,
+        )
       ) : (
         <p className="mt-3 text-[13px] text-muted-foreground">Nessun centro attivo.</p>
       )}

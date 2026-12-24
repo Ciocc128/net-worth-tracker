@@ -3,6 +3,7 @@
 import type { Narrative } from '@/lib/utils/narrative';
 import type { CostCenterCategorySlice } from '@/types/costCenters';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
+import { breathingRows } from '@/components/ui/breathing-rows';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { RankedRows } from '@/components/ui/ranked-rows';
 
@@ -34,12 +35,12 @@ export function CategorieTile({ slices, reading, footer, color, collapse, asideW
   return (
     <Tile eyebrow="Per categoria" aside="in totale" reading={reading} collapse={collapse} asideWhenClosed={asideWhenClosed} className={className}>
       {named.length > 0 && (
-        <div className="mt-2">
-          <RankedRows
+        <div className="mt-2 flex flex-1 flex-col [&_li>div]:w-full">
+          {breathingRows(<RankedRows
             rows={named.map((slice) => ({ key: slice.key, label: slice.categoryName, amount: slice.total, percentage: slice.pct * 100 }))}
             color={color}
             remainders={other ? [{ label: other.categoryName, amount: other.total, percentage: other.pct * 100 }] : null}
-          />
+          />, slices.length)}
         </div>
       )}
       <div className="mt-auto border-t border-border pt-3.5">

@@ -85,6 +85,8 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Patrimonio, «Operazioni del mese» | Accanto al totale, come oggi (D-TL19) | le operazioni dei mesi prima, solo a desktop |
 | Tracciamento | Mese: Andamento 6 \| Spese e budget 6, poi Entrate, spese e risparmio 12, Movimenti 12. Senza Andamento: Entrate, spese e risparmio 12, Spese e budget 12, Movimenti 12 (D-TL21) | il grafico di Andamento, fino a 640 px; il grafico dei mesi accanto a «Da dove entrano» |
 | Patrimonio, terza riga | Classi · Guadagno · Intestatari 4 · 4 · 4, come oggi; senza Intestatari 6 · 6 (D-TL24) | Intestatari: gli asset più grandi di ognuno; Guadagno: altri «Migliori»; poi respiro, anche in Classi |
+| Centri di costo, elenco | Come oggi fino a 8 centri attivi: Totale 5 \| Centri 7, Dormienti 7. Da 9: Totale 5, Dormienti 5 \| Centri 7 | Totale: grafico, fino a 520 px con meno di circa 15 centri attivi; Dormienti: meno righe; Centri: respiro |
+| Centri di costo, dettaglio | Più categorie: Costo 7 (mesi accanto alle cifre), Per categoria 7 \| Ciclo di vita 5, Per sottocategoria 5. Una: Costo 5, Per sottocategoria 5 \| Ciclo di vita 7 (mesi sotto le date). Più categorie senza nessuna sottocategoria: come con una, con Per categoria 5 sotto Costo. Poi Movimenti 12 | Il grafico dei mesi; Per sottocategoria: righe fino a dove arriva la colonna, poi «Mostra tutte» |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
@@ -147,6 +149,18 @@ proprietario. Ora a desktop le entrate stanno **dentro** Entrate, spese e rispar
 destra i mesi. Una riga filtra Movimenti come prima. Sotto `desktop:` Entrate per categoria resta la riga di sempre. Con dati di
 prova, a 1440 e a 1920, sotto la lista restano al massimo 37 px (nessuna entrata), 30 con una e zero da tre in su.
 
+**Centri di costo**, come sono usciti dal rifacimento di TB6. La prima versione dava una riga intera a ogni tile con pochi dati:
+il proprietario l'ha bocciata il 24/12, perché toglieva il buco senza riempire lo spazio. I buchi erano piccoli (55 px in due
+tile del dettaglio); il difetto più grande era il grafico, alto 760 px con 10 centri e 796 con 14 sottocategorie. Le
+disposizioni si scelgono sui conteggi (`lib/utils/costCenterLayout.ts`), non su una misura: la pagina si disegna una volta
+sola. Le altezze che il modulo usa sono stime, e la sonda fallisce se un tile cambia altezza. Nell'elenco la soglia è 9
+centri attivi, non 8 come nello schizzo: con 8 Centri è ancora più corto di Totale con Dormienti sotto. Con due categorie e
+poche sottocategorie le righe vere finiscono: restano fino a 84 px bianchi in Per sottocategoria (D-TL9), e circa 100 in un centro senza spese con un tetto. L'elenco
+aperto con «Mostra tutte» allunga la pagina, e il grafico con lei. Con più categorie e nessuna sottocategoria la disposizione larga
+lasciava 285–431 px bianchi in Ciclo di vita (trovato dalla review): Per categoria va sotto Costo e i mesi sotto le date. Oltre circa
+15 centri attivi le righe di Centri decidono l'altezza e il grafico di Totale torna alto (circa 750 px con 22): nessun centro si
+nasconde per accorciarlo.
+
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
 tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. A lista chiusa un gruppo di
@@ -159,7 +173,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
 2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
    strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
-   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala; Panoramica con 1, 2, 6 e 12 categorie e senza cifre del mese. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
+   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala; Panoramica con 1, 2, 6 e 12 categorie e senza cifre del mese; Centri con 3, 5, 7, 10, 12, 18 e 22 centri e, nel dettaglio, da 0 a 6 categorie e da 0 a 14 sottocategorie, con e senza tetto. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
    limite accettato (D-TL9), e i fondi delle colonne coincidono comunque.
 3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
@@ -243,11 +257,14 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL22 | **Presa** (24/12, TB6) | Fino a due categorie le righe hanno icona e «N voci»; da tre in su sono di una riga, fino a cinque più «Altre categorie». L'altezza minima del grafico segue quante sono (110, 130, 150 px) ed è uguale nelle due viste: cambiare vista non sposta la pagina. Le frasi e le cifre delle due viste occupano lo stesso spazio (a 1280 una frase su due righe spostava la pagina di 19 px, trovato dalla review), e i mesi in deficit sono in tre lettere («mar, lug e ago»): sul Mac una nota su tre righe alzava il tile di 16 px. | Righe sempre complete: con sei entrate il tile cresce di circa 100 px. Altezza misurata nel browser: contare le righe basta. |
 | D-TL23 | **Presa** (24/12, TB6) | Il grafico di Andamento cresce fino a 640 px (era 520), per pareggiare Spese e budget con i budget dell'anno. | 520 px: accanto ai budget dell'anno restavano 98 px bianchi. |
 | D-TL24 | **Presa** (24/12, TB6) | In Patrimonio Intestatari resta dov'è e sotto ogni persona elenca gli asset più grandi che possiede, quanti ne entrano, solo a desktop; «e altri N» conta il resto. | Gli intestatari come barra dentro Classi, con due tile: la pagina si allunga da 42 a 102 px. Lasciare com'è: 97 px bianchi con dati medi, 137 con molti. Una riga intera a Intestatari, prima versione di TB6: larga per quello che dice. |
+| D-TL27 | **Presa** (24/12, TB6) | Nell'elenco dei Centri Dormienti passa sotto Totale quando i centri sono molti (da 9), con i più fermi in alto e la riga «Altri N centri fermi, segnati in Centri». A desktop il grafico di Totale non ha la legenda: i colori sono in Centri. | Una riga intera per tile con pochi centri (prima versione): spazio non riempito. Grafico in un tile suo: schiacciato a 120 px con 5 centri. |
+| D-TL28 | **Presa** (24/12, TB6) | Il dettaglio di un centro ha due disposizioni, scelte dal numero di categorie: i mesi accanto alle cifre di Costo, o in Ciclo di vita sotto le date. Una sola sottocategoria senza tetto usa la prima; più categorie senza nessuna sottocategoria usano la seconda, con Per categoria sotto Costo (aggiunto dopo la review). | Una riga intera per tile. La disposizione larga per tutti: con una categoria le tre cifre restano troppo distanziate. |
+| D-TL29 | **Presa** (24/12, TB6) | A desktop Per sottocategoria non compare quando una sola voce fa il 100%, e con molte voci mostra quelle che stanno nella colonna, poi «Mostra tutte». | Tenerlo sempre: ripete la cifra di Costo. Elenco intero: il grafico accanto diventa una torre. |
 | D-TL30 | **Presa** (24/12, dopo TB6) | In Coast FIRE «Afflussi» divide la riga con «Scenari» quando ha poche voci: 4 \| 8 con una, 6 \| 6 con due, e gli scenari tornano in righe. Da tre voci resta un tile per riga (D-TL20). | Sempre la riga intera: una voce sola ne riempie un terzo. Solo con una voce: con due la riga resta mezza vuota. |
 
 Tracciamento, la terza riga di Patrimonio e Centri di costo: la prima versione di TB6 dava una riga intera a tile con poche righe e il
 proprietario l'ha respinta il 24/12 («non riempiono bene lo spazio»). Si riprogettano una pagina per volta, con alternative: D-TL21–23
-Tracciamento e D-TL24 Patrimonio (prese, qui sopra; 25 e 26 non usati), D-TL27–29 Centri.
+Tracciamento, D-TL24 Patrimonio (25 e 26 non usati), D-TL27–29 Centri: tutte prese, qui sopra.
 
 ## 9. Punti aperti
 
