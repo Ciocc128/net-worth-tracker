@@ -1,8 +1,8 @@
 /**
  * TB6 «Patrimonio senza buchi» (doc/tile-senza-buchi/README.md §§ 5–6): a 1440 e a 1920 «Operazioni del mese» riempie il
  * posto accanto al totale con le operazioni dei mesi prima. Account base, con le operazioni scritte qui; importi
- * inventati e tondi. Il conto è uno solo: «Conti» non ha altre righe da mostrare (D-TL9). «Classi» ha ancora il suo
- * bianco in fondo: la terza riga si rifà a parte (§ 7.4), e chi la rifà la toglie da `OTHERS`.
+ * inventati e tondi. Il conto è uno solo: «Conti» non ha altre righe da mostrare (D-TL9). La terza riga
+ * con «Intestatari» ha la sua prova: `patrimonio.intestatari.spec.ts`.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { remove, write } from './accumuloFixture';
@@ -10,7 +10,7 @@ import { expectNoHoles } from './noHoles';
 
 const GRID = 'patrimonio-grid';
 const TRADES = 'Operazioni del mese';
-const OTHERS = ['Conti', 'Classi'];
+const OTHERS = ['Conti'];
 const COLUMNS = { columns: 4 };
 const WIDTHS = [1440, 1920];
 const MAX_TRADES = 24;

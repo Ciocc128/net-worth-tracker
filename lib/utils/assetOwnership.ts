@@ -201,6 +201,12 @@ export interface OwnershipSummary {
   reassign: { assetId: string; name: string }[];
 }
 
+/** The group a slice counts in: a member, «In comune», or «Senza intestatario» for an id whose member was deleted. */
+function ownerGroupKey(memberId: string | null, known: { has(id: string): boolean }): string {
+  if (memberId === null) return OWNER_FILTER_COMMON;
+  return known.has(memberId) ? memberId : OWNER_FILTER_UNASSIGNED;
+}
+
 /**
  * The household's wealth by owner. Held assets only (`isOwnedHolding`; a repaid loan or a sold
  * position is nobody's), each split by the parts `resolveAssetOwnership` names; the shares are
@@ -223,7 +229,7 @@ export function summarizeOwnership(
     const value = valueOf(asset);
     for (const slice of ownership.slices) {
       if (!(slice.fraction > 0)) continue;
-      const key = slice.memberId === null ? OWNER_FILTER_COMMON : known.has(slice.memberId) ? slice.memberId : OWNER_FILTER_UNASSIGNED;
+      const key = ownerGroupKey(slice.memberId, known);
       const group = groups.get(key) ?? { value: 0, assetCount: 0 };
       group.value += value * slice.fraction;
       group.assetCount += 1;
@@ -250,6 +256,54 @@ export function summarizeOwnership(
   const rows = [...memberRows, ...(common ? [common] : []), ...(unassigned ? [unassigned] : [])];
 
   return { rows, total, assetCount, hasOwners: isOwnershipEnabled(members) && rows.some((r) => r.kind !== 'common'), reassign };
+}
+
+/** What a group holds of one asset: the whole of it, or its quota. */
+export interface OwnerHolding {
+  /** The asset's id. */
+  id: string;
+  name: string;
+  /** The group's part in EUR; negative for a debt. */
+  value: number;
+}
+
+/**
+ * What each row of `summarizeOwnership` is made of, by its `key`, the largest amount first (a debt by its size), adding
+ * up to its `value`. An asset is in a group once, two quotas of deleted members included. Not a field of the summary, which the Panoramica's
+ * payload carries.
+ */
+export function listOwnerHoldings(assets: readonly Asset[], members: readonly FamilyMember[], valueOf: (asset: Asset) => number): Map<string, OwnerHolding[]> {
+  const known = new Set(members.map((member) => member.id));
+  const groups = new Map<string, Map<string, OwnerHolding>>();
+  for (const asset of assets) {
+    if (!isOwnedHolding(asset)) continue;
+    const value = valueOf(asset);
+    for (const slice of resolveAssetOwnership(asset, assets).slices) {
+      if (!(slice.fraction > 0)) continue;
+      const key = ownerGroupKey(slice.memberId, known);
+      const group = groups.get(key) ?? new Map<string, OwnerHolding>();
+      group.set(asset.id, { id: asset.id, name: asset.name, value: (group.get(asset.id)?.value ?? 0) + value * slice.fraction });
+      groups.set(key, group);
+    }
+  }
+  return new Map([...groups].map(([key, group]) => [key, [...group.values()].sort((a, b) => Math.abs(b.value) - Math.abs(a.value))]));
+}
+
+/**
+ * The order in which the holdings of several groups take the free lines of the Intestatari tile (D-TL24): one each in
+ * turn, so a long list never takes the room of a short one. A group's last holding comes right after the one before it,
+ * because it takes the line that would only say «e un altro».
+ */
+export function dealOwnerHoldings(groups: { key: string; count: number }[]): { key: string; index: number; last: boolean }[] {
+  const deal: { key: string; index: number; last: boolean }[] = [];
+  const longest = Math.max(0, ...groups.map((group) => group.count));
+  for (let index = 0; index < longest; index++) {
+    for (const { key, count } of groups) {
+      if (index < count - 1 || (count === 1 && index === 0)) deal.push({ key, index, last: index === count - 1 });
+      if (index === count - 2) deal.push({ key, index: index + 1, last: true });
+    }
+  }
+  return deal;
 }
 
 // ─── The Strumenti filter ─────────────────────────────────────────────────────

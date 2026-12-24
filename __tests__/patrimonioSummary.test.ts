@@ -308,6 +308,10 @@ describe('rankInstrumentReturns', () => {
     ];
     const ranked = rankInstrumentReturns(top);
     expect(ranked.best.map((a) => a.id)).toEqual(['race', 'aapl', 'vuaa']);
+    // The one left between the three best and the worst: never the worst again, nothing when there are four or fewer.
+    expect(ranked.next.map((a) => a.id)).toEqual(['vwce']);
+    expect(rankInstrumentReturns(top.slice(1)).next).toEqual([]);
+    expect(rankInstrumentReturns(top.slice(0, 2)).next).toEqual([]);
     expect(ranked.worst?.id).toBe('xmme');
     expect(ranked.measuredCount).toBe(5);
   });
@@ -339,7 +343,7 @@ describe('rankInstrumentReturns', () => {
   });
 
   it('should return empty rankings when no position has a measured return', () => {
-    expect(rankInstrumentReturns([topAsset({ returnPercent: null })])).toEqual({ best: [], worst: null, measuredCount: 0, rankedFrom: 1 });
+    expect(rankInstrumentReturns([topAsset({ returnPercent: null })])).toEqual({ best: [], next: [], worst: null, measuredCount: 0, rankedFrom: 1 });
   });
 });
 
