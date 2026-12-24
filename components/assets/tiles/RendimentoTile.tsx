@@ -6,10 +6,10 @@ import type { DashboardOverviewTopAsset } from '@/types/dashboardOverview';
 import { cachedFormatCurrencyEUR, formatSignedEuro, printedSign } from '@/lib/utils/formatters';
 import { formatPercentage } from '@/lib/services/chartService';
 import { describeInstrumentReturns, pluralArticleFor } from '@/lib/utils/patrimonioNarrative';
-import type { InstrumentReturnColumns, InstrumentReturnRanking, UnrealizedGainsSummary } from '@/lib/utils/patrimonioSummary';
+import type { InstrumentReturnRanking, UnrealizedGainsSummary } from '@/lib/utils/patrimonioSummary';
 import { signTextClass } from '@/lib/utils/metricColors';
 import { cn } from '@/lib/utils';
-import { LIFTED_FIGURE_CLASS, Tile, TILE_CAPPED_ROWS_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { LIFTED_FIGURE_CLASS, Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 
 /**
  * The block of this tile a phone's strip repeats (The Lifted-Figure Rule; since 2026-10-14): the
@@ -34,8 +34,6 @@ interface RendimentoTileProps {
   asideWhenClosed?: string;
   /** The blocks the page's strip prints, hidden below `desktop:`. Default none. */
   liftedFigures?: readonly AssetRendimentoLiftedBlock[];
-  /** Best and worst side by side, as many rows as «Classi» beside it asks for (`splitInstrumentReturns`); only at `desktop:` (TB6). */
-  columns?: InstrumentReturnColumns | null;
   className?: string;
 }
 
@@ -55,27 +53,12 @@ function ReturnRow({ asset }: { asset: DashboardOverviewTopAsset }) {
   );
 }
 
-function ReturnColumn({ title, assets }: { title: string; assets: DashboardOverviewTopAsset[] }) {
-  return (
-    <div className="flex min-w-0 flex-col">
-      <p className={TILE_SUB_EYEBROW_CLASS}>{title}</p>
-      <div className={TILE_CAPPED_ROWS_CLASS}>
-        <div className="mt-0.5 flex flex-col divide-y divide-border">
-          {assets.map((asset) => (
-            <ReturnRow key={asset.id} asset={asset} />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /**
  * "Cosa rende?" — the unrealized gain over the cost basis as the KPI, then the best positions
  * and the worst one by return over PMC. Returns come from the overview's `topAssets`, computed
  * server-side: the tile never recomputes a return.
  */
-export function RendimentoTile({ gains, ranking, rankedFrom, collapse, asideWhenClosed, liftedFigures = [], columns = null, className }: RendimentoTileProps) {
+export function RendimentoTile({ gains, ranking, rankedFrom, collapse, asideWhenClosed, liftedFigures = [], className }: RendimentoTileProps) {
   const best = ranking.best[0]
     ? { name: ranking.best[0].name, returnPercent: ranking.best[0].returnPercent ?? 0 }
     : null;
@@ -135,13 +118,7 @@ export function RendimentoTile({ gains, ranking, rankedFrom, collapse, asideWhen
               </p>
             )}
           </div>
-          {columns && columns.best.length > 0 && (
-            <div className={cn('mt-3 grid flex-1 gap-x-10', columns.worst.length > 0 && 'grid-cols-2')}>
-              <ReturnColumn title={columns.best.length === 1 ? 'Migliore' : 'Migliori'} assets={columns.best} />
-              {columns.worst.length > 0 && <ReturnColumn title={columns.worst.length === 1 ? 'Peggiore' : 'Peggiori'} assets={columns.worst} />}
-            </div>
-          )}
-          {!columns && ranking.best.length > 0 && (
+          {ranking.best.length > 0 && (
             <>
               <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mt-3')}>
                 {ranking.best.length === 1 ? 'Migliore' : 'Migliori'}
@@ -153,7 +130,7 @@ export function RendimentoTile({ gains, ranking, rankedFrom, collapse, asideWhen
               </div>
             </>
           )}
-          {!columns && ranking.worst && (
+          {ranking.worst && (
             <>
               <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mt-2.5')}>Peggiore</p>
               <div className="mt-0.5 flex flex-col">

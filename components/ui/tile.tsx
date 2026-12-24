@@ -86,13 +86,6 @@ export const TILE_CELL_CLASS = 'flex min-w-0 [&>section]:flex-1';
 export const TILE_FILL_LIST_CLASS = 'flex flex-1 flex-col [&>*]:flex [&>*]:flex-auto [&>*]:flex-col [&>*]:justify-center';
 
 /**
- * A box around a list of ~36px rows, one line each, that end up taller by 8px at most (D-TL5) when the tile is given more
- * height than it asks: the cap of `components/ui/breathing-rows.tsx` with no measuring, for a list whose row count
- * already follows its neighbour's.
- */
-export const TILE_CAPPED_ROWS_CLASS = 'desktop:flex desktop:flex-1 desktop:flex-col desktop:[&>*]:flex-1 desktop:[&>*>*]:max-h-[44px] desktop:[&>*>*]:flex-auto';
-
-/**
  * The cell of a ROW of the composition: below `desktop:` it does not stretch, or at 768 a closed
  * row beside an open one would be pulled to the open one's height and read as an empty card
  * (2026-10-10). At 1440 it is `TILE_CELL_CLASS`.

@@ -7,9 +7,7 @@
  *
  *   Desktop (12 col): Patrimonio(5, low) | Conti(3) | Operazioni del mese(4)
  *                     Strumenti(12)
- *                     Classi(6) | Rendimento(6)
- *                     [Intestatari(12)]   (4 | 4 | 4 until TB6, 2026-12-24: a list of two or three
- *                     names never was as tall as its neighbours)
+ *                     Classi(4) | Rendimento(4) | Intestatari(4)   (6 | 6 without Intestatari)
  *                     [Mutuo(12) — one per loan with instalments linked to it]
  *                     (R4, RU7, 2026-11-23: the table is the second row)
  *   Below desktop:    ONE sequence, the DOM above (The First-Screen Rule; since 2026-10-14):
@@ -37,7 +35,7 @@
 
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -88,9 +86,7 @@ import {
   patrimonioMutuoSectionId,
   patrimonioVerdictNamesMarket,
   rankInstrumentReturns,
-  returnRowsBeside,
   selectPatrimonioStrip,
-  splitInstrumentReturns,
   resolveLastPriceUpdate,
   summarizeCashAccounts,
   summarizeMonthTrades,
@@ -109,7 +105,7 @@ import { resolveLivedCashflow } from '@/lib/utils/overviewNarrative';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PageVerdict } from '@/components/ui/page-verdict';
-import { TILE_CAPPED_ROWS_CLASS, TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
+import { TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { PageRest } from '@/components/ui/page-rest';
 import { RowAnswers } from '@/components/ui/row-answers';
@@ -137,20 +133,18 @@ import { useViewArea } from '@/contexts/ViewAreasContext';
 
 /** The page's own skeleton spans — the grid above, no numbers. */
 const SKELETON_CELLS = [
-  { span: 5, lines: 8 },
+  { span: 5, rows: 2, lines: 8 },
+  { span: 3, lines: 4 },
+  { span: 4, lines: 4 },
   { span: 3, lines: 5 },
   { span: 4, lines: 5 },
   { span: 12, lines: 8 },
-  { span: 6, lines: 6 },
-  { span: 6, lines: 6 },
 ];
 
 /** How many instruments the hero footer names in its "Mercato:" digest. */
 const DIGEST_INSTRUMENTS = 3;
 /** The most «Operazioni del mese» has room for beside the hero, in a month with none (MovimentiTile). */
 const EARLIER_TRADES = 6;
-/** The rows of Classi end on Guadagno's line (TB6): a row more or less between the two is spread over them. */
-const cappedRows = (rows: ReactNode) => <div className={TILE_CAPPED_ROWS_CLASS}>{rows}</div>;
 
 /** The rows' eyebrows, as the controller announces them (a failed read, a strip cell's «apre …»). */
 const ROW_EYEBROWS = {
@@ -485,8 +479,6 @@ export default function AssetsPage() {
     sections: sectionSpecs,
     defaultOpen: overviewUnavailable ? OVERVIEW_FAILED_DEFAULT_OPEN : NO_DEFAULT_OPEN,
   });
-  // Best and worst side by side, as many as Classi beside them has rows; below `desktop:` the tile keeps its short ranking.
-  const returnColumns = sections.compact ? null : splitInstrumentReturns(overview?.topAssets ?? [], returnRowsBeside(assetClassData.length));
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
   // THE tile (lib/utils/tabletComposition.ts). The specs ARE the DOM's rows. With the overview unread
   // there is no THE tile and no stage: the plain grid, every wide row on both columns at 768.
@@ -841,14 +833,13 @@ export default function AssetsPage() {
           {!overviewUnavailable && (
             <>
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), ownership ? 'desktop:col-span-4' : 'desktop:col-span-6')}
               >
                 <ComposizioneTile
                   eyebrow="Classi"
                   collapse={sections.collapse(PATRIMONIO_SECTION_IDS.classi)}
                   asideWhenClosed="per asset class"
                   data={assetClassData}
-                  wrapRows={cappedRows}
                   footer={
                     showAllocazione ? (
                       <>
@@ -864,7 +855,7 @@ export default function AssetsPage() {
               </div>
 
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), ownership ? 'desktop:col-span-4' : 'desktop:col-span-6')}
               >
                 <RendimentoTile
                   gains={gains}
@@ -873,7 +864,6 @@ export default function AssetsPage() {
                   collapse={sections.collapse(PATRIMONIO_SECTION_IDS.rendimento)}
                   asideWhenClosed="vs PMC"
                   liftedFigures={rendimentoLifted}
-                  columns={returnColumns}
                 />
               </div>
             </>
@@ -884,12 +874,13 @@ export default function AssetsPage() {
               the live assets here. */}
           {ownership && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', 'desktop:col-span-12')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', overviewUnavailable ? 'desktop:col-span-12' : 'desktop:col-span-4')}
             >
               <IntestatariTile
                 summary={ownership}
                 collapse={sections.collapse(PATRIMONIO_SECTION_IDS.intestatari)}
                 asideWhenClosed="quote per persona"
+                dense={!overviewUnavailable && !sections.compact}
               />
             </div>
           )}

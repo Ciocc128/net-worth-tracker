@@ -12,8 +12,8 @@ export const CASHFLOW_SETTINGS_SKELETON_CELLS: TileSkeletonCell[] = [
   { span: 12, lines: 8 },
   { span: 6, lines: 5 },
   { span: 6, lines: 5 },
-  { span: 12, lines: 4 },
-  { span: 12, lines: 6 },
+  { span: 6, lines: 5 },
+  { span: 6, lines: 5 },
   { span: 12, lines: 5 },
 ];
 

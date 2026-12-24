@@ -17,7 +17,6 @@
  *                     (`CostCenterDetail`), its memory per page, never per centre.
  *   Desktop (12 col): Totale (5, 2 rows) | Centri (7)
  *                                        | Dormienti (7)
- *                     with fewer than four rows in the two lists, a row for each (`centerListsBesideTotal`)
  *                     Archiviati (disclosure, below the fold)
  *
  * Every number is born in costCenterSummary.ts, every sentence in costCenterNarrative.ts.
@@ -49,7 +48,7 @@ import type { CostCenter } from '@/types/costCenters';
 import type { Expense } from '@/types/expenses';
 import { deleteCostCenter, setCostCenterArchived } from '@/lib/services/costCenterService';
 import { groupExpensesByCostCenter } from '@/lib/utils/costCenterUtils';
-import { COST_CENTER_SECTION_IDS, COST_CENTERS_REST_ID, buildCenterMonthStack, centerListsBesideTotal, summarizeCostCenters } from '@/lib/utils/costCenterSummary';
+import { COST_CENTER_SECTION_IDS, COST_CENTERS_REST_ID, buildCenterMonthStack, summarizeCostCenters } from '@/lib/utils/costCenterSummary';
 import {
   CENTRI_ASIDE,
   CENTRI_CLOSED_ASIDE,
@@ -302,8 +301,6 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
   // The grid is drawn only with centers read and held: a failed read and «nothing recorded» keep
   // the stage a plain column (no THE tile to stand beside an index).
   const composed = !isError && centers.length > 0;
-  const beside = centerListsBesideTotal(summary);
-  const listCell = beside ? 'desktop:col-span-7' : 'desktop:col-span-12';
   return (
     <div className="space-y-4 max-desktop:portrait:pb-20">
       {/* The stage: the verdict over the grid; on a tablet in landscape the answer on the left
@@ -363,8 +360,8 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
               (The First-Screen Rule; the `order-*` went on 2026-10-12) — THE tile, then «Il resto» and the
               rows inside the index ───────────────────────────────────────────────── */}
           <div className={COMPACT_GRID_WRAPPER_CLASS}>
-          <div className={COMPACT_GRID_CLASS} data-testid="centri-grid">
-            <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, beside ? 'desktop:col-span-5 desktop:row-span-2' : 'desktop:col-span-12')}>
+          <div className={COMPACT_GRID_CLASS}>
+            <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2')}>
               <TotaleTile
                 id={COST_CENTER_SECTION_IDS.totale}
                 summary={summary}
@@ -374,14 +371,13 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
                 reading={describeTotale(summary, stack, now)}
                 lastYearCaption={describeLastYearCaption(now, summary.firstDate)}
                 footer={describeTotaleFooter(summary)}
-                wide={!beside}
                 palette={chartColors}
               />
             </div>
             <RowAnswers value={rowAnswers}>
             <div className={INDEX_CLASS}>
             <PageRest key={active ? 'attiva' : 'inattiva'} sections={sections} className={REST_CELL_CLASS} />
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centri), listCell)}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centri), 'desktop:col-span-7')}>
               <CentriTile
                 rows={summary.active}
                 aside={CENTRI_ASIDE}
@@ -394,7 +390,7 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
                 asideWhenClosed={CENTRI_CLOSED_ASIDE}
               />
             </div>
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.dormienti), listCell)}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.dormienti), 'desktop:col-span-7')}>
               <DormientiTile
                 centers={summary.dormant}
                 aside={DORMIENTI_ASIDE}
