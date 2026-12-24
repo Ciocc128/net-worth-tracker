@@ -51,6 +51,7 @@ import {
   hasCostBasis,
   isCashAccount,
   isHeld,
+  listEarlierTrades,
   rankInstrumentReturns,
   resolveBondRowFacts,
   resolveLastPriceUpdate,
@@ -655,5 +656,26 @@ describe('describePatrimonioClosedAnswers (the landscape index)', () => {
   it('should leave Strumenti its count when the largest three are the whole table', () => {
     const three = describePatrimonioClosedAnswers(input({ instruments: INSTRUMENTS.slice(0, 3), totalValue: 3000 }));
     expect(three[PATRIMONIO_SECTION_IDS.strumenti]).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The rows that fill «Operazioni del mese» at 1440 (TB6, doc/tile-senza-buchi/README.md)
+// ---------------------------------------------------------------------------
+
+describe('listEarlierTrades', () => {
+  const JANUARY = { month: 1, year: 2026 };
+  const on = (id: string, year: number, month: number, day = 10) => makeTrade({ id, date: new Date(year, month - 1, day, 12) });
+
+  it('should list the trades before the month, newest first and across the year, without the month itself', () => {
+    const trades = [on('this', 2026, 1), on('nov', 2025, 11), on('dec-early', 2025, 12, 2), on('dec-late', 2025, 12, 20)];
+    expect(listEarlierTrades(trades, JANUARY, 6).map((r) => r.id)).toEqual(['dec-late', 'dec-early', 'nov']);
+    expect(listEarlierTrades(trades, JANUARY, 2).map((r) => r.id)).toEqual(['dec-late', 'dec-early']);
+  });
+
+  it('should stop eleven months back, before the same month a year ago, leave baselines out and give nothing for no room', () => {
+    const trades = [on('edge', 2025, 2), on('same-month-last-year', 2025, 1, 28), { ...on('base', 2025, 12), isBaseline: true }];
+    expect(listEarlierTrades(trades, JANUARY, 6).map((r) => r.id)).toEqual(['edge']);
+    expect(listEarlierTrades(trades, JANUARY, 0)).toEqual([]);
   });
 });
