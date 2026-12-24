@@ -242,7 +242,9 @@ function MonthTable({ rows, table, natures, visibleMonths, taxYear, showFund, on
     const outcome = resolveLedgerFocus(pending, rows, taxYear);
     if (outcome === 'wait') return;
     pendingFocus.current = null;
-    if (outcome === 'drop') return;
+    // Another year: either a delete that failed (the reader is on the year axis, leave them there) or the
+    // year's only row, which took its year with it — then the focus is on nothing and goes to the heading.
+    if (outcome === 'drop' && document.activeElement !== document.body) return;
     const next = pending.monthKey ? boxRef.current?.querySelector<HTMLElement>(`[data-month="${pending.monthKey}"]`) : null;
     if (next) {
       next.focus();

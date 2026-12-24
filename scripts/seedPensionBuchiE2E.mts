@@ -43,6 +43,8 @@ interface Scenario {
   wild?: boolean;
   /** The fund is linked to no member. */
   unassigned?: boolean;
+  /** One contribution of the year before, alone in its year. */
+  pastYear?: boolean;
 }
 
 const BOTH: Nature[] = ['tfr', 'employer'];
@@ -57,6 +59,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'senza-grafico': { months: 1, natures: BOTH, noHistory: true },
   'non-misurabile': { months: 7, natures: BOTH, wild: true },
   'non-assegnato': { months: 7, natures: BOTH, unassigned: true },
+  'anno-passato': { months: 1, natures: BOTH, pastYear: true },
 };
 
 const AMOUNTS: Record<Nature, number> = { voluntary: 100, tfr: 200, employer: 150 };
@@ -139,6 +142,15 @@ async function seedScenario(scenario: Scenario): Promise<void> {
         }),
       );
     }
+  }
+
+  if (scenario.pastYear) {
+    const date = new Date(Date.UTC(YEAR - 1, 10, 10, 11));
+    writes.push(
+      db.collection('pensionContributions').doc('e2e-buchi-past').set({
+        userId: UID, assetId: FUND_ID, source: 'voluntary', amount: 1_000, date, taxYear: YEAR - 1, deductible: true, createdAt: date,
+      }),
+    );
   }
 
   if (!scenario.noHistory) {

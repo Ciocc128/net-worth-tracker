@@ -108,3 +108,14 @@ test('eliminato l’ultimo versamento di un mese, il focus va alla freccia del m
   await expect(ledger(page).getByRole('button', { name: 'Apri novembre 2026' })).toHaveCount(0, { timeout: 15_000 });
   await expect(ledger(page).getByRole('button', { name: 'Apri ottobre 2026' })).toBeFocused();
 });
+
+test('eliminato l’unico versamento di un anno passato, la pagina torna all’anno in corso e il focus al titolo', async ({ page }) => {
+  seed('anno-passato');
+  await open(page, 1440);
+  await page.getByRole('radio', { name: '2025' }).filter({ visible: true }).click();
+  const past = page.getByRole('region', { name: 'Versamenti 2025' });
+  await past.getByRole('button', { name: 'Apri novembre 2025' }).press('Enter');
+  await past.getByRole('button', { name: /^Elimina versamento/ }).press('Enter');
+  await past.getByRole('button', { name: /^Conferma eliminazione/ }).press('Enter');
+  await expect(ledger(page).getByRole('heading', { level: 3 })).toBeFocused({ timeout: 15_000 });
+});
