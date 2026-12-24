@@ -6,8 +6,8 @@
 
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
-- **Centri di Costo**: Centri di Costo `components/cashflow/{CostCentersTab,CostCenterDetail,CostCenterDialog}.tsx` + `cost-centers/*`, pure `lib/utils/{costCenterSummary,costCenterNarrative,costCenterUtils,costCenterColors,costCenterLinking}.ts` (`firstFreeColorKey`/`mapColorSlotUsage` = who wears which slot; `buildLinkCandidates`/`buildLinkPlan` = bulk link with its undo, UI `cost-centers/{LinkExpensesDialog,UnlinkSeriesDialog}.tsx`), `costCenterStyles.ts` (`CHART_TICK_STYLE`), specs `e2e/cashflow.centri{,.mobile}.spec.ts` on `npm run e2e:seed:centri`
-- **Suites to run after a change here — Centri di costo** (moved from `AGENTS.md` § Commands on 2026-09-30): `costCenterSummary`, `costCenterNarrative` (with `describeCostCenters{,Detail}ClosedAnswers`, the landscape index), `tabletComposition` (+ `patrimonioNarrative` for the articles, `budgetNarrative` for `dayRef`), `costCenterUtils`, `costCenterColors` · **Browser** `e2e/cashflow.centri{,.mobile}.spec.ts` (own account, `npm run e2e:seed:centri`)
+- **Centri di Costo**: Centri di Costo `components/cashflow/{CostCentersTab,CostCenterDetail,CostCenterDialog}.tsx` + `cost-centers/*`, pure `lib/utils/{costCenterSummary,costCenterNarrative,costCenterUtils,costCenterColors,costCenterLinking}.ts` (`firstFreeColorKey`/`mapColorSlotUsage` = who wears which slot; `buildLinkCandidates`/`buildLinkPlan` = bulk link with its undo, UI `cost-centers/{LinkExpensesDialog,UnlinkSeriesDialog}.tsx`), `costCenterStyles.ts` (`CHART_TICK_STYLE`), specs `e2e/cashflow.centri{,.mobile}.spec.ts` and `e2e/senza-buchi.centri.spec.ts` on `npm run e2e:seed:centri`; the arrangements at `desktop:` in `lib/utils/costCenterLayout.ts`
+- **Suites to run after a change here — Centri di costo** (moved from `AGENTS.md` § Commands on 2026-09-30): `costCenterSummary`, `costCenterNarrative` (with `describeCostCenters{,Detail}ClosedAnswers`, the landscape index), `tabletComposition` (+ `patrimonioNarrative` for the articles, `budgetNarrative` for `dayRef`), `costCenterUtils`, `costCenterColors`, `costCenterLayout` · **Browser** `e2e/cashflow.centri{,.mobile}.spec.ts`, `e2e/senza-buchi.centri.spec.ts` (own account, `npm run e2e:seed:centri`)
 
 ## Centri di Costo (`CostCentersTab`, `CostCenterDetail`, `components/cashflow/cost-centers/*`, `lib/utils/{costCenterSummary,costCenterNarrative,costCenterUtils,costCenterColors}.ts`)
 - **NO period axis, by decision (2026-08-23).** A project's cost is its whole cost: every figure is lifetime («in
@@ -99,6 +99,14 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   X, il 100%» from its verdict and its Costo reading.
 - **A lifecycle threshold is fed an UNSCOPED date** — `resolveLastActivityDate(booked)`; `idleDays` is whole days
   between that date and today. Dormancy is a fact about the center, not about any window.
+- **No holes at `desktop:`** (TB6, 2026-12-24, `doc/tile-senza-buchi/README.md` § 5, D-TL27–D-TL29): the arrangement of
+  the list and of the detail comes from COUNTS, in `lib/utils/costCenterLayout.ts` (`centerListLayout`,
+  `centerDetailLayout`), never from a measure. List: Totale beside Centri and Dormienti; from nine active centers Dormienti
+  goes under Totale and shows the rows that fit. Detail: with more categories Costo (7) holds figures and months side by
+  side; with one, the months stand in Ciclo di vita under the dates. The months are in the DOM of both tiles and CSS
+  shows one (`display: none` on the other), so below `desktop:` nothing changes: every row, the legend, the months in Costo.
+  The module holds the tiles' heights as constants: a tile that changes height updates them, and
+  `e2e/senza-buchi.centri.spec.ts` (1440 and 1920) says so.
 - **Every number is born in `costCenterSummary.ts`** (`summarizeCenter`, `summarizeCostCenters`,
   `buildCenterMonthStack`, `trailingMonthRefs`, `resolveYearCalendar`), every sentence in
   `costCenterNarrative.ts` (`buildCostCentersVerdict`, `buildCostCenterVerdict`, the `describe*` readings, asides,

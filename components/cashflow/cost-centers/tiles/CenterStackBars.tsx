@@ -11,9 +11,11 @@ interface CenterStackBarsProps {
   /** `useChartColors()`'s palette — a center's slot is resolved against it at render time. */
   palette: string[];
   /** Minimum height of the plot; the tile's flex column lets it stretch past it. */
-  minHeight?: number;
+  plotClassName?: string;
   /** The swatch legend under the axis; off when the stack has one series (the detail's bars). */
   legend?: boolean;
+  /** Where the legend is hidden: the list's stack at `desktop:`, beside the swatches of Centri. */
+  legendClassName?: string;
   className?: string;
 }
 
@@ -30,7 +32,7 @@ const BAR_SHARE = 0.68;
  * replaced the Recharts line chart of the old «Confronta l'andamento» disclosure, and with a
  * one-center stack it is also the detail's bars — one implementation of the same quantity.
  */
-export function CenterStackBars({ stack, palette, minHeight = 120, legend = true, className }: CenterStackBarsProps) {
+export function CenterStackBars({ stack, palette, plotClassName = 'min-h-[120px]', legend = true, legendClassName, className }: CenterStackBarsProps) {
   const { months, centers } = stack;
   const max = Math.max(...months.map((month) => month.total), 1) * 1.08;
   const slot = VIEW_W / months.length;
@@ -45,7 +47,7 @@ export function CenterStackBars({ stack, palette, minHeight = 120, legend = true
 
   return (
     <div className={cn('flex flex-col', className)}>
-      <div className="relative flex-1" style={{ minHeight }} {...(hover.enabled ? hover.handlers : {})}>
+      <div className={cn('relative flex-1', plotClassName)} {...(hover.enabled ? hover.handlers : {})}>
         <svg
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
           preserveAspectRatio="none"
@@ -109,7 +111,7 @@ export function CenterStackBars({ stack, palette, minHeight = 120, legend = true
         ))}
       </div>
       {legend && centers.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1.5" aria-hidden="true">
+        <div className={cn('mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1.5', legendClassName)} aria-hidden="true">
           {centers.map((center) => (
             <span key={center.id} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: colorOf.get(center.id) }} />

@@ -80,6 +80,8 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | FIRE › E se | A: Evento 5 \| Prima e dopo 7, Delta 12. B: Delta sale sotto Prima e dopo. L'elenco delle entrate si ferma a 12 righe con «Mostra tutte»; le voci scelte restano visibili (D-TL8, D-TL14) | grafico, da 180 a 560 px |
 | Analisi | Come oggi | Fuori scala: le categorie più vicine alla soglia, etichettate come riferimento; Spese ed Entrate per categoria: altre righe oltre le otto, poi respiro; Spese maggiori: respiro |
 | Panoramica | Prima (poche categorie): Patrimonio 7 \| Cashflow · Entrate · Spese 5, poi Composizione 5 \| Asset 7. Seconda (molte categorie): le due colonne di D-RU5. In entrambe Sintesi e Costi in una fascia a 12 | Prima: grafico di Patrimonio; Seconda: grafico, poi respiro delle categorie. Asset principali e Costi: altre righe vere, poi respiro (altre categorie: TB7) |
+| Centri di costo, elenco | Come oggi fino a 8 centri attivi: Totale 5 \| Centri 7, Dormienti 7. Da 9: Totale 5, Dormienti 5 \| Centri 7 | Totale: grafico, fino a 520 px; Dormienti: meno righe; Centri: respiro |
+| Centri di costo, dettaglio | Più categorie: Costo 7 (mesi accanto alle cifre), Per categoria 7 \| Ciclo di vita 5, Per sottocategoria 5. Una: Costo 5, Per sottocategoria 5 \| Ciclo di vita 7 (mesi sotto le date). Poi Movimenti 12 | Il grafico dei mesi; Per sottocategoria: righe fino a dove arriva la colonna, poi «Mostra tutte» |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
@@ -123,6 +125,15 @@ compaiono le cifre del mese. Sintesi, Costi, Traguardi e «Verso il FIRE» si di
 più quando ci sono tutti e quattro. Asset principali mostra da 5 a 15 righe e Costi altri strumenti oltre i primi tre, solo a desktop.
 Quando è largo, Costi mette le cifre accanto alla lista (D-TL18).
 
+**Centri di costo**, come sono usciti dal rifacimento di TB6. La prima versione dava una riga intera a ogni tile con pochi dati:
+il proprietario l'ha bocciata il 24/12, perché toglieva il buco senza riempire lo spazio. I buchi erano piccoli (55 px in due
+tile del dettaglio); il difetto più grande era il grafico, alto 760 px con 10 centri e 796 con 14 sottocategorie. Le
+disposizioni si scelgono sui conteggi (`lib/utils/costCenterLayout.ts`), non su una misura: la pagina si disegna una volta
+sola. Le altezze che il modulo usa sono stime, e la sonda fallisce se un tile cambia altezza. Nell'elenco la soglia è 9
+centri attivi, non 8 come nello schizzo: con 8 Centri è ancora più corto di Totale con Dormienti sotto. Con due categorie e
+poche sottocategorie le righe vere finiscono: restano fino a 49 px in Per sottocategoria (D-TL9). L'elenco aperto con «Mostra
+tutte» allunga la pagina, e il grafico con lei.
+
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
 tutti i N pesi»; ciò che avanza va agli strumenti fuori dal modello. A lista chiusa un gruppo di
@@ -135,7 +146,7 @@ larghezza; Effetto a sinistra e Modello a destra) lasciano più bianco della pri
 1. A 1440 e 1920, nessun vuoto fra i tile oltre lo spazio della griglia: i fondi delle colonne coincidono entro 1 px.
 2. Dentro un tile, il bianco sopra la norma è al massimo 48 px, e 8 px per riga, nei casi: Strategia con 4, 10, 16 e 20
    strumenti; Bilanciamento con 0, 1, 5, 10 e 12 ordini; Accumulo con 2, 8 e 14 acquisti; liste di categorie con 2, 5
-   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala; Panoramica con 1, 2, 6 e 12 categorie e senza cifre del mese. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
+   e 12 voci; FIRE › E se con 1, 8, 19 e 26 righe di entrate e con i quattro eventi; Analisi con 0, 1, 3 e 5 categorie fuori scala; Panoramica con 1, 2, 6 e 12 categorie e senza cifre del mese; Centri con 3, 5, 7, 10 e 12 centri e, nel dettaglio, da 1 a 6 categorie e da 1 a 14 sottocategorie, con e senza tetto. I due limiti valgono finché ci sono righe vere da aggiungere: finite quelle, il bianco che resta è un
    limite accettato (D-TL9), e i fondi delle colonne coincidono comunque.
 3. Ordine nel DOM, ancore (`target`, `regola`, `portafoglio-modello`) e focus da tastiera invariati.
 4. A 390 nessuna differenza; a 768 cambia solo Strategia.
@@ -213,6 +224,9 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL16 | **Presa** (23/12, TB5) | Panoramica ha due disposizioni: con poche categorie Patrimonio pareggia da solo la colonna del mese, e Composizione e Asset stanno sotto. | Solo le due colonne di D-RU5, come nello schizzo: a inizio mese restano fino a 544 px vuoti in Spese. |
 | D-TL17 | **Presa** (23/12, TB5) | Panoramica pesa 2,3 KB in più (da 661,0 a 663,3): il tetto resta 644 e la voce resta rossa, come su `main`, finché la card dedicata non la alleggerisce. | Alzare il tetto: toglierebbe il promemoria. Intestatari in un chunk a parte: risparmia solo 0,6 KB. Aspettare l'alleggerimento: i vuoti restano. |
 | D-TL18 | **Presa** (23/12, TB5) | Quando nella fascia ci sono solo Sintesi e Costi, Costi mette le cifre a sinistra e gli strumenti che pesano di più a destra, se sono più di tre. | Costi a 5 colonne: lo spazio va a Sintesi, che ha tre righe sole. Lasciarlo com'era: largo per quello che dice. Le cifre a sinistra anche con tre strumenti o meno: la lista finirebbe molto prima di Sintesi. |
+| D-TL27 | **Presa** (24/12, TB6) | Nell'elenco dei Centri Dormienti passa sotto Totale quando i centri sono molti (da 9), con i più fermi in alto e la riga «Altri N centri fermi, segnati in Centri». A desktop il grafico di Totale non ha la legenda: i colori sono in Centri. | Una riga intera per tile con pochi centri (prima versione): spazio non riempito. Grafico in un tile suo: schiacciato a 120 px con 5 centri. |
+| D-TL28 | **Presa** (24/12, TB6) | Il dettaglio di un centro ha due disposizioni, scelte dal numero di categorie: i mesi accanto alle cifre di Costo, o in Ciclo di vita sotto le date. Una sola sottocategoria senza tetto usa la prima. | Una riga intera per tile. La disposizione larga per tutti: con una categoria le tre cifre restano troppo distanziate. |
+| D-TL29 | **Presa** (24/12, TB6) | A desktop Per sottocategoria non compare quando una sola voce fa il 100%, e con molte voci mostra quelle che stanno nella colonna, poi «Mostra tutte». | Tenerlo sempre: ripete la cifra di Costo. Elenco intero: il grafico accanto diventa una torre. |
 
 ## 9. Punti aperti
 

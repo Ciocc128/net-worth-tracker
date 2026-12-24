@@ -16,7 +16,8 @@
  *                     closed rows → Archiviati as it is. The detail is composed the same way
  *                     (`CostCenterDetail`), its memory per page, never per centre.
  *   Desktop (12 col): Totale (5, 2 rows) | Centri (7)
- *                                        | Dormienti (7)
+ *                                        | Dormienti (7); from nine active centers Dormienti goes under
+ *                     Totale and Centri takes the right alone (`centerListLayout`, D-TL27)
  *                     Archiviati (disclosure, below the fold)
  *
  * Every number is born in costCenterSummary.ts, every sentence in costCenterNarrative.ts.
@@ -49,6 +50,7 @@ import type { Expense } from '@/types/expenses';
 import { deleteCostCenter, setCostCenterArchived } from '@/lib/services/costCenterService';
 import { groupExpensesByCostCenter } from '@/lib/utils/costCenterUtils';
 import { COST_CENTER_SECTION_IDS, COST_CENTERS_REST_ID, buildCenterMonthStack, summarizeCostCenters } from '@/lib/utils/costCenterSummary';
+import { centerListLayout } from '@/lib/utils/costCenterLayout';
 import {
   CENTRI_ASIDE,
   CENTRI_CLOSED_ASIDE,
@@ -301,6 +303,7 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
   // The grid is drawn only with centers read and held: a failed read and «nothing recorded» keep
   // the stage a plain column (no THE tile to stand beside an index).
   const composed = !isError && centers.length > 0;
+  const layout = centerListLayout({ active: summary.active.length, dormant: summary.dormant.length });
   return (
     <div className="space-y-4 max-desktop:portrait:pb-20">
       {/* The stage: the verdict over the grid; on a tablet in landscape the answer on the left
@@ -360,8 +363,8 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
               (The First-Screen Rule; the `order-*` went on 2026-10-12) — THE tile, then «Il resto» and the
               rows inside the index ───────────────────────────────────────────────── */}
           <div className={COMPACT_GRID_WRAPPER_CLASS}>
-          <div className={COMPACT_GRID_CLASS}>
-            <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2')}>
+          <div className={cn(COMPACT_GRID_CLASS, layout.dormantUnderTotal && 'desktop:grid-rows-[1fr_auto]')} data-testid="centri-grid">
+            <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5', !layout.dormantUnderTotal && 'desktop:row-span-2')}>
               <TotaleTile
                 id={COST_CENTER_SECTION_IDS.totale}
                 summary={summary}
@@ -372,12 +375,13 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
                 lastYearCaption={describeLastYearCaption(now, summary.firstDate)}
                 footer={describeTotaleFooter(summary)}
                 palette={chartColors}
+                dormantUnder={layout.dormantUnderTotal}
               />
             </div>
             <RowAnswers value={rowAnswers}>
             <div className={INDEX_CLASS}>
             <PageRest key={active ? 'attiva' : 'inattiva'} sections={sections} className={REST_CELL_CLASS} />
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centri), 'desktop:col-span-7')}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.centri), 'desktop:col-span-7', layout.dormantUnderTotal && 'desktop:row-span-2')}>
               <CentriTile
                 rows={summary.active}
                 aside={CENTRI_ASIDE}
@@ -390,9 +394,10 @@ export function CostCentersTab({ active }: CostCentersTabProps) {
                 asideWhenClosed={CENTRI_CLOSED_ASIDE}
               />
             </div>
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.dormienti), 'desktop:col-span-7')}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(COST_CENTER_SECTION_IDS.dormienti), layout.dormantUnderTotal ? 'desktop:col-span-5' : 'desktop:col-span-7')}>
               <DormientiTile
                 centers={summary.dormant}
+                desktopRows={layout.dormantRows}
                 aside={DORMIENTI_ASIDE}
                 reading={describeDormienti(summary)}
                 footer={DORMIENTI_FOOTER}
