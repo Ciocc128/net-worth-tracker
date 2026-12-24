@@ -15,9 +15,8 @@
  *                     Entrate, Andamento del mese (a month only), Risparmio nel tempo, Movimenti as closed rows (`useMobileSections`,
  *                     doc/guide/cashflow-tracciamento.md § Composizione mobile). The «+» saves and
  *                     opens Movimenti on the row it wrote, the focus on it.
- *   Desktop (12 col): Cashflow del periodo (5, 2 rows) | Spese (4) | Entrate (3)
- *                                                      | Andamento del mese (7, a month only)
- *                     Risparmio nel tempo (12; 7 beside the lead when the period is not a month)
+ *   Desktop (12 col): Andamento del mese (6) | Spese e budget per categoria (6; 12 when the period is not a month)
+ *                     Entrate, spese e risparmio (12, «Da dove entrano» inside; first when the period is not a month)
  *                     Movimenti (12)
  *
  * ONE period axis governs the verdict and every tile — and what the tab READS: the page hands it
@@ -75,7 +74,7 @@ import Link from 'next/link';
 import { ExpenseDialog, type SavedExpense } from '@/components/expenses/ExpenseDialog';
 import { ExpenseTable } from '@/components/expenses/ExpenseTable';
 import { SeriesDeleteDialog, resolveSeriesDeleteMode, type SeriesDeleteRequest } from '@/components/expenses/SeriesDeleteDialog';
-import { LinkSeriesDialog, type LinkSeriesRequest } from '@/components/expenses/LinkSeriesDialog';
+import type { LinkSeriesRequest } from '@/components/expenses/LinkSeriesDialog';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { TransactionFeed } from '@/components/cashflow/TransactionFeed';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
@@ -103,7 +102,7 @@ import { liftedBlocks } from '@/lib/utils/verdictStrip';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { describeReadFailure, resolveSurfaceState } from '@/lib/utils/statesNarrative';
 import { CategoryTile } from '@/components/dashboard/overview/CategoryTile';
-import { EntrateSpeseRisparmioTile, isCashflowPeriodoLiftedBlock, type FlowsView } from '@/components/cashflow/tiles/EntrateSpeseRisparmioTile';
+import { EntrateSpeseRisparmioTile, isCashflowPeriodoLiftedBlock, type FlowsView, type IncomeSources } from '@/components/cashflow/tiles/EntrateSpeseRisparmioTile';
 import { MovimentiTile } from '@/components/cashflow/tiles/MovimentiTile';
 import { MosaicoTile } from '@/components/cashflow/tiles/MosaicoTile';
 import { buildAnnualQuota } from '@/lib/utils/annualQuota';
@@ -191,7 +190,9 @@ import { RowAnswers } from '@/components/ui/row-answers';
 
 /** The budget window is a chunk of its own, fetched while the page is idle: opened a few times a year, it is not the page's weight. */
 const BudgetPlanDialog = lazyComponent(() => import('@/components/cashflow/budget/BudgetPlanDialog').then((m) => m.BudgetPlanDialog));
-const IDLE_CHUNKS = [BudgetPlanDialog];
+/** «Collega la serie…» too: opened from one row's detail, once per series. */
+const LinkSeriesDialog = lazyComponent(() => import('@/components/expenses/LinkSeriesDialog').then((m) => m.LinkSeriesDialog));
+const IDLE_CHUNKS = [BudgetPlanDialog, LinkSeriesDialog];
 
 /**
  * The rows of the phone composition, in the DOM's order (The Closed-Row Rule; CF10, D-CF17): with a month
@@ -214,37 +215,39 @@ const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
 const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
 
 /**
- * Where each cell sits at 1440 (D-CF16): placed explicitly, because the DOM keeps the phone's order (Andamento,
- * the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria) and the grid reads otherwise.
+ * Where each cell sits at 1440 (D-CF16, D-TL21): placed explicitly, because the DOM keeps the phone's order (Andamento,
+ * the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria) and the grid reads otherwise. «Entrate per
+ * categoria» is a row below `desktop:` only: from there up it is «Da dove entrano», inside Entrate, spese e risparmio.
  */
 const LAYOUT_WITH_TREND = {
   spese: 'desktop:col-span-6 desktop:col-start-7 desktop:row-start-1',
-  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-2',
-  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-2',
+  periodo: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-2',
+  entrate: 'desktop:hidden',
   movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
 } as const;
 /**
- * Not a month, no Andamento (D-CF35): «Entrate, spese e risparmio» 8 + «Entrate per categoria» 4 lead the page,
- * the mosaic takes row 2 whole, Movimenti row 3.
+ * Not a month, no Andamento (D-CF35, D-TL21): «Entrate, spese e risparmio» leads the page, the mosaic takes row 2,
+ * Movimenti row 3, each of them whole.
  */
 const LAYOUT_WITHOUT_TREND = {
   spese: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-2',
-  periodo: 'desktop:col-span-8 desktop:col-start-1 desktop:row-start-1',
-  entrate: 'desktop:col-span-4 desktop:col-start-9 desktop:row-start-1',
+  periodo: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-1',
+  entrate: 'desktop:hidden',
   movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
 } as const;
 
 const SKELETON_CELLS_WITH_TREND = [
   { span: 6, lines: 8 },
   { span: 6, lines: 8 },
-  { span: 8, lines: 6 },
-  { span: 4, lines: 4 },
+  { span: 12, lines: 6 },
+  // «Entrate per categoria», a tile of its own below `desktop:` only.
+  { span: 4, lines: 4, belowDesktop: true },
   { span: 12, lines: 8 },
 ];
-/** Not a month (D-CF35): Entrate spese e risparmio 8 + Entrate 4, the mosaic 12, Movimenti 12. */
+/** Not a month (D-CF35, D-TL21): Entrate spese e risparmio 12, the mosaic 12, Movimenti 12. */
 const SKELETON_CELLS = [
-  { span: 8, lines: 6 },
-  { span: 4, lines: 6 },
+  { span: 12, lines: 6 },
+  { span: 4, lines: 6, belowDesktop: true },
   { span: 12, lines: 6 },
   { span: 12, lines: 8 },
 ];
@@ -996,10 +999,10 @@ export function ExpenseTrackingTab({
   const savingsHistory = useMemo(() => summarizeSavingsHistory(flows, now), [flows, now]);
   const hasCalendar = scheduled.count > 0;
   const savingsCells = useMemo(() => selectSavingsCells({ period, totals, history: savingsHistory, hasCalendar }), [period, totals, savingsHistory, hasCalendar]);
-  const flowsReading = useMemo(
-    () => (flowsView === 'flussi' ? describeFlowsReading({ period, now, totals, history: savingsHistory, hasCalendar }) : describeSavingsViewReading({ period, now, totals, history: savingsHistory, hasCalendar })),
-    [flowsView, period, now, totals, savingsHistory, hasCalendar],
-  );
+  const flowsReadings = useMemo(() => {
+    const read = { period, now, totals, history: savingsHistory, hasCalendar };
+    return { flussi: describeFlowsReading(read), risparmio: describeSavingsViewReading(read) };
+  }, [period, now, totals, savingsHistory, hasCalendar]);
 
   // Where spending lands at the current pace — only while the month is still running (the strip's «Fine mese» cell).
   const calendar = resolvePeriodCalendar(period, now);
@@ -1474,6 +1477,7 @@ export function ExpenseTrackingTab({
       {/* «Collega la serie a un conto» — the occurrences still to come move the account on their date */}
       {ownerId && (
         <LinkSeriesDialog
+          fallback={null}
           request={linkRequest}
           ownerId={ownerId}
           cashAccounts={cashAccounts}
@@ -1532,6 +1536,55 @@ export function ExpenseTrackingTab({
       Tutte le categorie in Analisi
       <ArrowRight className="h-3 w-3" aria-hidden="true" />
     </Link>
+  );
+
+  const selectIncomeCategory = (id: string | undefined) => {
+    if (!id || !categories.some((c) => c.id === id)) return;
+    setCategoryFilter(mosaicFilterCategory === id && !mosaicFilterSub ? null : id);
+  };
+  // «Da dove entrano» inside Entrate, spese e risparmio from `desktop:` (D-TL21), «Entrate per categoria» below it: the
+  // same ranking and the same filter on Movimenti.
+  const incomeSources: IncomeSources = {
+    ranking: incomeRanking,
+    iconOf: (key) => categoryMetaMap.get(key)?.icon,
+    activeKey: mosaicFilterCategory,
+    onSelect: selectIncomeCategory,
+    link: (
+      <Link href="/dashboard/analisi" aria-label="Tutte le categorie in Analisi" className={cn(TILE_FOOTER_ACTION_CLASS, 'gap-1 text-muted-foreground hover:text-foreground')}>
+        Tutte in Analisi
+        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+      </Link>
+    ),
+  };
+
+  // One element, two places: it leads the page when the period is not a month, and is a row of the index otherwise.
+  const flowsTile = (
+    <EntrateSpeseRisparmioTile
+      id={TRACKING_SECTION_IDS.periodo}
+      eyebrow="Entrate, spese e risparmio"
+      aside={
+        calendar ? (
+          <span className="font-mono tabular-nums">
+            giorno {calendar.dayOfMonth} di {calendar.daysInMonth}
+          </span>
+        ) : undefined
+      }
+      view={flowsView}
+      onViewChange={chooseFlowsView}
+      readings={flowsReadings}
+      totals={totals}
+      delta={delta}
+      previousLabel={previousLabel}
+      flows={flows}
+      highlightKey={highlightKey}
+      windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
+      savingsCells={savingsCells}
+      liftedFigures={liftedFigures}
+      sources={incomeSources}
+      onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
+      collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
+      asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
+    />
   );
 
   // The phone's filters sit INSIDE the tile they narrow, and so does a second handle on the
@@ -1745,10 +1798,10 @@ export function ExpenseTrackingTab({
       {/* ── Tile grid: ONE sequence, the DOM order is the reading order at every width
           (The First-Screen Rule) — THE tile, «Il resto della pagina», then the rows (inside the index) ── */}
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
-      <div className={COMPACT_GRID_CLASS}>
+      <div className={COMPACT_GRID_CLASS} data-testid="tracciamento-grid">
         {/* THE tile (D-CF17): «Andamento del mese» with a month, «Entrate, spese e risparmio» otherwise. At 1440
-            (D-CF16) row 1 is Andamento 6 + the mosaic 6, row 2 Entrate spese e risparmio 8 + Entrate per
-            categoria 4, row 3 Movimenti 12; the DOM keeps the phone's order and the grid places each cell. */}
+            (D-CF16, D-TL21) row 1 is Andamento 6 + the mosaic 6, row 2 Entrate spese e risparmio 12, row 3
+            Movimenti 12; the DOM keeps the phone's order and the grid places each cell. */}
         {andamentoLeads && trend && trendReading ? (
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-6 desktop:col-start-1 desktop:row-start-1')}>
             <AndamentoTile
@@ -1763,31 +1816,7 @@ export function ExpenseTrackingTab({
           </div>
         ) : (
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, LAYOUT.periodo)}>
-          <EntrateSpeseRisparmioTile
-            id={TRACKING_SECTION_IDS.periodo}
-            eyebrow="Entrate, spese e risparmio"
-            aside={
-              calendar ? (
-                <span className="font-mono tabular-nums">
-                  giorno {calendar.dayOfMonth} di {calendar.daysInMonth}
-                </span>
-              ) : undefined
-            }
-            view={flowsView}
-            onViewChange={chooseFlowsView}
-            reading={flowsReading}
-            totals={totals}
-            delta={delta}
-            previousLabel={previousLabel}
-            flows={flows}
-            highlightKey={highlightKey}
-            windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
-            savingsCells={savingsCells}
-            liftedFigures={liftedFigures}
-            onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
-            collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
-            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
-          />
+          {flowsTile}
           </div>
         )}
 
@@ -1847,31 +1876,7 @@ export function ExpenseTrackingTab({
 
         {andamentoLeads && (
           <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.periodo), LAYOUT.periodo)}>
-          <EntrateSpeseRisparmioTile
-            id={TRACKING_SECTION_IDS.periodo}
-            eyebrow="Entrate, spese e risparmio"
-            aside={
-              calendar ? (
-                <span className="font-mono tabular-nums">
-                  giorno {calendar.dayOfMonth} di {calendar.daysInMonth}
-                </span>
-              ) : undefined
-            }
-            view={flowsView}
-            onViewChange={chooseFlowsView}
-            reading={flowsReading}
-            totals={totals}
-            delta={delta}
-            previousLabel={previousLabel}
-            flows={flows}
-            highlightKey={highlightKey}
-            windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
-            savingsCells={savingsCells}
-            liftedFigures={liftedFigures}
-            onSelectMonth={({ year, month }) => onPeriodChange({ kind: 'month', year, month })}
-            collapse={andamentoLeads ? sections.collapse(TRACKING_SECTION_IDS.periodo) : undefined}
-            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.periodo, 'il periodo')}
-          />
+          {flowsTile}
           </div>
         )}
 
@@ -1934,13 +1939,9 @@ export function ExpenseTrackingTab({
             emptyCopy="Nessuna entrata registrata nel periodo."
             labelClassName="min-w-[72px]"
             footer={analisiLink}
-            iconOf={(key) => categoryMetaMap.get(key)?.icon}
+            iconOf={incomeSources.iconOf}
             activeCategoryKey={mosaicFilterCategory}
-            onSelectCategory={(row) => {
-              const id = row.categoryKey;
-              if (!id || !categories.some((c) => c.id === id)) return;
-              setCategoryFilter(mosaicFilterCategory === id && !mosaicFilterSub ? null : id);
-            }}
+            onSelectCategory={(row) => selectIncomeCategory(row.categoryKey)}
             collapse={sections.collapse(TRACKING_SECTION_IDS.entrate)}
             asideWhenClosed={closedAside(TRACKING_SECTION_IDS.entrate, TRACKING_CLOSED_ASIDES.entrate)}
           />

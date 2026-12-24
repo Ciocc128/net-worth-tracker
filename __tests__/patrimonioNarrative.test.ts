@@ -26,6 +26,7 @@ import {
   describeInstruments,
   describeLastPriceUpdate,
   describeManualValuation,
+  describeEarlierTradesLabel,
   describeMonthTrades,
   describeMortgage,
   describeMortgageScope,
@@ -236,6 +237,13 @@ describe('tile readings', () => {
     expect(plain(describeCashAccounts(0.5, { name: 'Revolut', balance: 100 }, 1)!)).toBe('Lo 0,5% del patrimonio è su Revolut.');
     expect(plain(describeCashAccounts(10.97, { name: 'Revolut', balance: 100 }, 1)!)).toBe("L'11,0% del patrimonio è su Revolut.");
     expect(describeCashAccounts(0, null, 0)).toBeNull();
+  });
+
+  it('describeEarlierTradesLabel should name the month before with the preposition its vowel asks for', () => {
+    expect(describeEarlierTradesLabel(8, false)).toBe('Prima, ad agosto');
+    expect(describeEarlierTradesLabel(11, false)).toBe('Prima, a novembre');
+    expect(describeEarlierTradesLabel(8, true)).toBe('Gli ultimi, di agosto');
+    expect(describeEarlierTradesLabel(null, true)).toBe('Le ultime, prima di questo mese');
   });
 
   it('describeMonthTrades should read what was bought and sold, or the absence of trades', () => {

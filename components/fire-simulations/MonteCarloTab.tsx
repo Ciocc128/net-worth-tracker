@@ -11,7 +11,8 @@
  * the year the worst tenth runs out, the bear and bull probabilities, the pension bridge — over a
  * 12-column grid of tiles that each answer one question with a reading line above their figures.
  *
- *   Desktop (12 col): Probabilità(8) | Scenari a confronto(4)
+ *   Desktop (12 col): Probabilità(12)
+ *                     Scenari a confronto(12, three columns; 8 | 4 until TB6, 2026-12-24)
  *                     Parametri(12)
  *                     Spesa sostenibile(12)
  *   Below desktop:    ONE sequence, the DOM above (DESIGN.md → The First-Screen Rule,
@@ -546,9 +547,9 @@ export function MonteCarloTab() {
           rows two by two at 768, an open row on the whole grid row; in landscape the rows in the
           index beside the verdict and Probabilità. */}
       <div className={run ? COMPACT_GRID_WRAPPER_CLASS : undefined}>
-      <div className={run ? COMPACT_GRID_CLASS : PLAIN_GRID_CLASS}>
+      <div className={run ? COMPACT_GRID_CLASS : PLAIN_GRID_CLASS} data-testid="dopo-grid">
         {run && lastRun && (
-          <div id={MONTE_CARLO_SECTION_IDS.probabilita} data-stage="lead" className={cn('scroll-mt-24', TILE_CELL_CLASS, leadCellClass(Boolean(run)), 'desktop:col-span-8')}>
+          <div id={MONTE_CARLO_SECTION_IDS.probabilita} data-stage="lead" className={cn('scroll-mt-24', TILE_CELL_CLASS, leadCellClass(Boolean(run)), 'desktop:col-span-12')}>
             <ProbabilitaTile
               reading={describeProbabilita(run)}
               aside={describeProbabilitaAside(run)}
@@ -574,7 +575,7 @@ export function MonteCarloTab() {
         {run && <PageRest sections={sections} className={REST_CELL_CLASS} />}
 
         {comparison && (
-          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(MONTE_CARLO_SECTION_IDS.scenari), 'desktop:col-span-4')}>
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(MONTE_CARLO_SECTION_IDS.scenari), 'desktop:col-span-12')}>
             <ScenariConfrontoTile
               collapse={sections.collapse(MONTE_CARLO_SECTION_IDS.scenari)}
               asideWhenClosed={MONTE_CARLO_CLOSED_ASIDES[MONTE_CARLO_SECTION_IDS.scenari]}

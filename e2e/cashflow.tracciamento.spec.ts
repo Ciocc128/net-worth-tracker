@@ -4,7 +4,8 @@
  * 1. No ranked list paints outside its tile: «Entrate per categoria» is a `col-span-3` tile whose
  *    list floors added up to 246px against 235px of room, so «89% · 9% · 2%» sat 37px past the
  *    border (neither the tile nor the list clips, so `main` measured no overflow). Measured on
- *    the list and its rows, at 1440 and at 1024.
+ *    the list and its rows, at 1440 and at 1024. Since D-TL21 the list at 1440 is «Da dove entrano», inside
+ *    Entrate, spese e risparmio, and the tile of its own is below `desktop:` only.
  * 2. The expense form refuses in Italian, in the reading line: an empty submit used to print
  *    «Invalid input» under the amount and leave the status line on its idle sentence.
  * 3. The «Tabella» view: every header names its column, the figures are mono, a plain row's
@@ -94,7 +95,7 @@ async function removeDecoyRows(movimenti: Locator, amount: RegExp): Promise<void
 
 async function measureRankedLists(page: Page) {
   return page.evaluate(() => {
-    const lists = Array.from(document.querySelectorAll<HTMLUListElement>('section[aria-label="Entrate per categoria"] ul'));
+    const lists = Array.from(document.querySelectorAll<HTMLUListElement>('section[aria-label="Entrate per categoria"] ul, ul[aria-label="Da dove entrano"]')).filter((ul) => ul.getBoundingClientRect().height > 0);
     return lists.map((ul) => {
       const box = ul.getBoundingClientRect();
       const tile = ul.closest('section')!.getBoundingClientRect();
@@ -350,7 +351,8 @@ test('«Entrate, spese e risparmio» (CF7): twelve columns, two views remembered
   const pill = tile.getByRole('radiogroup', { name: 'Vista del riquadro' });
   await expect(pill.getByRole('radio', { name: 'Entrate e spese' })).toHaveAttribute('aria-checked', 'true');
   await pill.getByRole('radio', { name: 'Risparmio' }).click();
-  await expect(tile).toContainText('In deficit');
+  // The other view's figures hold their room unseen (D-TL22): visible is what tells the views apart.
+  await expect(tile.getByText('In deficit')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('region', { name: 'Verdetto del periodo' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('region', { name: 'Entrate, spese e risparmio' }).getByRole('radio', { name: 'Risparmio' })).toHaveAttribute('aria-checked', 'true');
@@ -466,7 +468,7 @@ test('the feed’s detail arms its delete in the footer: one dialog, the consequ
   await expect(movimenti.getByRole('button', { name: /Alimentari/ }).filter({ visible: true })).toHaveCount(rowsBefore);
 });
 
-test('the page at 1440 (CF10, D-CF16): Andamento + mosaic, Entrate spese e risparmio 8 + Entrate 4, Movimenti whole', async ({ page }) => {
+test('the page at 1440 (CF10, D-CF16, D-TL21): Andamento + mosaic, Entrate spese e risparmio with its income list, Movimenti whole', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/dashboard/cashflow?tab=tracking');
   const movimenti = page.getByRole('region', { name: 'Movimenti' });
@@ -475,16 +477,17 @@ test('the page at 1440 (CF10, D-CF16): Andamento + mosaic, Entrate spese e rispa
   const a = await box('Andamento del mese');
   const s = await box('Spese e budget per categoria');
   const f = await box('Entrate, spese e risparmio');
-  const e = await box('Entrate per categoria');
+  const list = (await page.getByRole('list', { name: 'Da dove entrano' }).boundingBox())!;
   const m = (await movimenti.boundingBox())!;
 
-  // Row 1: two halves; row 2: 8 + 4 under them; row 3: Movimenti across the page.
+  // Row 1: two halves; row 2: the flows, the income list on their left; row 3: Movimenti across the page.
   expect(Math.abs(a.width - s.width)).toBeLessThan(2);
   expect(Math.abs(a.y - s.y)).toBeLessThan(2);
   expect(f.y).toBeGreaterThanOrEqual(a.y + a.height);
-  expect(Math.abs(f.y - e.y)).toBeLessThan(2);
-  expect(f.width / e.width).toBeGreaterThan(1.8);
-  expect(Math.abs(f.height - e.height)).toBeLessThan(2);
+  expect(Math.abs(f.width - m.width)).toBeLessThan(2);
+  await expect(page.getByRole('region', { name: 'Entrate per categoria' })).toHaveCount(0);
+  expect(list.y + list.height).toBeLessThanOrEqual(f.y + f.height);
+  expect(list.x + list.width).toBeLessThan(f.x + f.width / 2);
   expect(m.y).toBeGreaterThanOrEqual(f.y + f.height);
   expect(m.width).toBeGreaterThan(a.width + s.width);
 

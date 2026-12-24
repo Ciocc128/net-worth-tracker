@@ -38,11 +38,11 @@ interface ScenariTileProps {
 export function ScenariTile({ reading, aside, rows, footer, collapse, asideWhenClosed, className }: ScenariTileProps) {
   return (
     <Tile eyebrow="Scenari a confronto" aside={aside} asideWhenClosed={asideWhenClosed} reading={reading} ariaLabel="Scenari a confronto" className={className} collapse={collapse}>
-      <ul className="mt-3.5 flex flex-col divide-y divide-border" aria-label="Mediana per scenario">
+      <ul className="mt-3.5 flex flex-col divide-y divide-border desktop:grid desktop:grid-cols-3 desktop:gap-x-10 desktop:divide-y-0" aria-label="Mediana per scenario">
         {rows.map((row) => {
           const color = SCENARIO_COLOR[row.key];
           return (
-            <li key={row.key} className="flex flex-col py-2.5 first:pt-0 last:pb-0">
+            <li key={row.key} className="flex flex-col py-2.5 first:pt-0 last:pb-0 desktop:py-0">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="inline-flex items-center gap-1.5 text-[13px] text-foreground">
                   <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: color }} aria-hidden="true" />
@@ -61,7 +61,7 @@ export function ScenariTile({ reading, aside, rows, footer, collapse, asideWhenC
         })}
       </ul>
 
-      <NarrativeText segments={footer} className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground" figureClassName="font-medium" />
+      <NarrativeText segments={footer} className="mt-auto border-t border-border pt-3.5 text-[11px] desktop:mt-3.5 leading-[1.45] text-muted-foreground" figureClassName="font-medium" />
     </Tile>
   );
 }
