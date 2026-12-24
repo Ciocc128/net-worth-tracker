@@ -83,7 +83,8 @@ export const DateField = React.forwardRef<HTMLInputElement, DateFieldProps>(func
         onBlur={onBlur}
         aria-invalid={props['aria-invalid']}
         aria-describedby={props['aria-describedby']}
-        className={cn(containerClassName, className)}
+        // iOS ignores `box-sizing` on the native look and draws the field wider and taller than its column.
+        className={cn('appearance-none text-left [&::-webkit-date-and-time-value]:text-left', containerClassName, className)}
       />
     );
   }

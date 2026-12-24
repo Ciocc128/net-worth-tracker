@@ -10,13 +10,10 @@ import { buildPlanBar, computeBudgetPlan, type IncomeProposal, type PlanCategory
 import {
   draftsOf,
   findDraft,
-  isAmountInvalid,
   itemsOf,
-  parsePlanAmount,
-  plainAmountText,
   restartAmounts,
-  restingAmountText,
   sameBudgets,
+  savingsRule,
   writeAmount,
   writeAmounts,
   writePeriod,
@@ -33,6 +30,8 @@ import {
   describeSpendable,
   describeVoiceNote,
 } from '@/lib/utils/budgetPlanNarrative';
+import { describePlanVerdict } from '@/lib/utils/budgetNarrative';
+import { EMPTY_DRAFT, EURO, isUnreadable, readNumber, typeDraft } from '@/lib/utils/numberInput';
 import { narrativeToText, type Narrative } from '@/lib/utils/narrative';
 
 const DECEMBER = new Date(2026, 11, 20, 12);
@@ -52,26 +51,15 @@ const line = (budget: BudgetItem | null, voiceForecast = forecast()): PlanCatego
   categoryId: budget?.id ?? 'x', name: budget?.id ?? 'x', type: 'variable', forecast: voiceForecast, budget,
 });
 
-describe('the text of an amount', () => {
-  it('reads thousands, a comma and a keyboard with no comma', () => {
-    expect(parsePlanAmount('36.000')).toBe(36000);
-    expect(parsePlanAmount('36000')).toBe(36000);
-    expect(parsePlanAmount('1.234,5 €')).toBe(1234.5);
-    expect(parsePlanAmount('99.5')).toBe(99.5);
-    expect(parsePlanAmount('0')).toBe(0);
-  });
+/** A figure typed in a field that was empty. */
+const typed = (value: string) => typeDraft(EMPTY_DRAFT, value, EURO);
 
-  it('refuses what is not an amount, never guessing', () => {
-    for (const bad of ['', '-5', 'abc', '36.0000', '1,2,3', '1.23.456']) expect(parsePlanAmount(bad)).toBeNull();
-    expect(isAmountInvalid('')).toBe(false);
-    expect(isAmountInvalid('abc')).toBe(true);
-  });
-
-  it('groups the thousands at rest and prints cents only when there are some', () => {
-    expect(restingAmountText('2400')).toBe('2.400');
-    expect(restingAmountText('99,5')).toBe('99,50');
-    expect(restingAmountText('abc')).toBe('abc');
-    expect(plainAmountText(99.5)).toBe('99,5');
+describe('the savings', () => {
+  it('reads a percentage with one decimal, within 100', () => {
+    expect(readNumber('12,5 %', savingsRule('percent'))).toEqual({ status: 'value', value: 12.5 });
+    expect(readNumber('12,55', savingsRule('percent'))).toEqual({ status: 'invalid', reason: 'decimals' });
+    expect(readNumber('50 €', savingsRule('percent'))).toEqual({ status: 'invalid', reason: 'unit' });
+    expect(readNumber('1.234,56 €', savingsRule('amount'))).toEqual({ status: 'value', value: 1234.56 });
   });
 });
 
@@ -79,14 +67,15 @@ describe('the budgets of the draft', () => {
   const saved = [item('viaggi', 2500, { period: 'annual' }), item('spesa', 350)];
 
   it('takes an emptied field as no budget, and keeps the last amount behind an unreadable one', () => {
-    const emptied = writeAmount(draftsOf(saved), voice('spesa'), 'monthly', '', 'new');
+    const emptied = writeAmount(draftsOf(saved), voice('spesa'), 'monthly', typed(''), 'new');
     expect(itemsOf(emptied).map((i) => i.id)).toEqual(['viaggi']);
-    const broken = writeAmount(draftsOf(saved), voice('spesa'), 'monthly', '35x', 'new');
+    const broken = writeAmount(draftsOf(saved), voice('spesa'), 'monthly', typed('35x'), 'new');
     expect(itemsOf(broken).find((i) => i.id === 'spesa')?.amount).toBe(350);
+    expect(isUnreadable(findDraft(broken, voice('spesa'))!.field)).toBe(true);
   });
 
   it('creates a budget after the last of its period', () => {
-    const drafts = writeAmount(draftsOf([item('spesa', 350, { order: 4 })]), voice('svago'), 'monthly', '250', 'new');
+    const drafts = writeAmount(draftsOf([item('spesa', 350, { order: 4 })]), voice('svago'), 'monthly', typed('250'), 'new');
     expect(itemsOf(drafts)[1]).toMatchObject({ id: 'new', categoryId: 'svago', categoryName: 'svago', amount: 250, period: 'monthly', order: 5 });
     expect(findDraft(drafts, voice('svago'))?.saved).toBe(false);
   });
@@ -94,16 +83,24 @@ describe('the budgets of the draft', () => {
   it('converts with the pill and gives the figure back untouched', () => {
     // 2.500 ÷ 12 = 208,33 → 210 a month (§ 10.3, 16e).
     const monthly = writePeriod(draftsOf(saved), voice('viaggi'), 'annual', 'monthly', 'new');
-    expect(findDraft(monthly, voice('viaggi'))).toMatchObject({ text: '210', item: { amount: 210, period: 'monthly', order: 1 } });
+    expect(findDraft(monthly, voice('viaggi'))).toMatchObject({ field: { text: '210' }, item: { amount: 210, period: 'monthly', order: 1 } });
     const back = writePeriod(monthly, voice('viaggi'), 'monthly', 'annual', 'new');
-    expect(findDraft(back, voice('viaggi'))).toMatchObject({ text: '2500', item: { amount: 2500, period: 'annual' } });
+    expect(findDraft(back, voice('viaggi'))).toMatchObject({ field: { text: '2500' }, item: { amount: 2500, period: 'annual' } });
     expect(sameBudgets(itemsOf(back), saved)).toBe(true);
   });
 
   it('keeps the chosen period of a row that has no figure yet', () => {
     const drafts = writePeriod([], voice('svago'), 'monthly', 'annual', 'new');
     expect(itemsOf(drafts)).toEqual([]);
-    expect(itemsOf(writeAmount(drafts, voice('svago'), 'annual', '900', 'other'))).toMatchObject([{ amount: 900, period: 'annual' }]);
+    expect(itemsOf(writeAmount(drafts, voice('svago'), 'annual', typed('900'), 'other'))).toMatchObject([{ amount: 900, period: 'annual' }]);
+  });
+
+  it('saves the cents nobody touched, and the ones typed', () => {
+    // A budget born from an import with three decimals reads «99,99» and stays 99,987 until it is written.
+    const drafts = draftsOf([item('spesa', 99.987)]);
+    expect(drafts[0].field.text).toBe('99,99');
+    expect(sameBudgets(itemsOf(drafts), [item('spesa', 99.987)])).toBe(true);
+    expect(itemsOf(writeAmount(drafts, voice('spesa'), 'monthly', typeDraft(drafts[0].field, '1.234,50', EURO), 'new'))[0].amount).toBe(1234.5);
   });
 
   it('sees a change of period alone', () => {
@@ -126,6 +123,18 @@ describe('the bar', () => {
       lines: [line(item('a', 200)), line(item('b', 600, { period: 'annual' })), line(null)],
       remaining: 12, income, savings: 0, outside: 0, ceiling: undefined,
     });
+
+  it('says nothing computed from a budget that cannot be read', () => {
+    const input = { lines: [line(item('a', 200))], remaining: 12, income: 36000, savings: 0, outside: 0, ceiling: 100 };
+    const read = computeBudgetPlan(input);
+    const unread = computeBudgetPlan({ ...input, unread: true });
+    expect(read).toMatchObject({ status: 'ok', over: 2400 - 36000 });
+    expect(unread).toMatchObject({ status: 'unread-budget', over: null, monthlyOverCeiling: null, annualShare: null });
+    expect(buildPlanBar(unread)).toBeNull();
+    expect(describePlanVerdict(unread)).toMatchObject({ tone: 'neutral', canFit: false });
+    // What does not come from the budgets stays.
+    expect(unread.proposedCeiling).toBe(read.proposedCeiling);
+  });
 
   it('cuts the parts at the line and draws the rest as the overrun', () => {
     // L = 3.360 of A = 4.200: the line at 80%, the overrun 840 = 20%; without a budget 1.200 drawn for 360.

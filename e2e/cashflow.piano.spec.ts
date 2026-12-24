@@ -104,3 +104,75 @@ test('below 880px the categories are cards and nothing leaves the side (29)', as
   );
   expect(overflowing).toBe(0);
 });
+
+test('a budget that cannot be read stops the save, says why in its row and takes the focus (VI1)', async ({ page }) => {
+  const dialog = await openPlan(page);
+  const food = dialog.getByRole('textbox', { name: 'Budget di Spesa alimentare' });
+  await food.fill('1,2,3');
+  await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).focus();
+  await expect(food).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByText('Non riesco a leggere la cifra. Scrivila come 1234,50')).toBeVisible();
+  // Its row keeps the last good figure for later, but nothing is said from it.
+  await expect(dialog.locator('tr[data-voice="Spesa alimentare"] td').last()).toHaveText('—');
+
+  const save = dialog.getByRole('button', { name: /^Salva/ });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(food).toBeFocused();
+  await expect(dialog).toBeVisible();
+  expect((await savedPlan()).budgets['Spesa alimentare']).toBe(350);
+
+  await food.fill('360,50');
+  await save.click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  expect((await savedPlan()).budgets['Spesa alimentare']).toBe(360.5);
+});
+
+
+test('«1.234» as a percentage is never guessed: the field asks which of the two it is (VI1, D-VI3)', async ({ page }) => {
+  const dialog = await openPlan(page);
+  await dialog.getByRole('radiogroup', { name: 'Risparmio in euro o in percentuale' }).getByRole('radio', { name: '%' }).click();
+  const savings = dialog.getByRole('textbox', { name: 'Risparmio che vuoi' });
+  await savings.fill('1.234');
+  await dialog.getByRole('textbox', { name: 'Budget di Affitto' }).focus();
+  await expect(savings).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByRole('button', { name: '1,234', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '1.234', exact: true })).toBeVisible();
+  // Neither fits a savings percentage (one decimal, up to 100): the choice is read, and refused for what it is.
+  await dialog.getByRole('button', { name: '1.234', exact: true }).click();
+  await expect(savings).toHaveAttribute('aria-invalid', 'true');
+  await savings.fill('12,5');
+  await dialog.getByRole('textbox', { name: 'Budget di Affitto' }).focus();
+  await expect(savings).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(savings).toHaveValue('12,5');
+});
+
+test('several pasted cells stay refused when the savings change unit (VI1)', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const dialog = await openPlan(page);
+  const savings = dialog.getByRole('textbox', { name: 'Risparmio che vuoi' });
+  await savings.fill('20');
+  await page.evaluate(() => navigator.clipboard.writeText('1\n50'));
+  await savings.focus();
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(dialog.getByText('Hai incollato più celle. Copiane una sola')).toBeVisible();
+  await dialog.getByRole('radiogroup', { name: 'Risparmio in euro o in percentuale' }).getByRole('radio', { name: '%' }).click();
+  await expect(savings).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByRole('button', { name: /^Salva/ }).click();
+  await expect(dialog).toBeVisible();
+  await expect(savings).toBeFocused();
+  expect((await savedPlan()).plan).toBeNull();
+});
+
+test('a budget that cannot be read blanks the account of the plan until it is corrected (VI1)', async ({ page }) => {
+  const dialog = await openPlan(page);
+  await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
+  const verdict = dialog.locator('[data-plan-verdict]');
+  await expect(verdict).toHaveAttribute('data-plan-verdict', 'warning');
+  const food = dialog.getByRole('textbox', { name: 'Budget di Spesa alimentare' });
+  await food.fill('350x');
+  await expect(verdict).toHaveText('Un budget non si legge: correggilo per vedere se il piano torna.');
+  await expect(verdict).toHaveAttribute('data-plan-verdict', 'neutral');
+  await food.fill('350');
+  await expect(verdict).toContainText(/2\.700\s*€ oltre i 26\.400\s*€/);
+});

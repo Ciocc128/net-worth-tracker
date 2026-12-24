@@ -8,6 +8,8 @@ import { TEXT_ACTION_CLASS, TOUCH_PILL_CLASS } from '@/components/cashflow/budge
 import type { BudgetPlan, IncomeProposal } from '@/lib/utils/budgetPlan';
 import { describeIncomeHistory, describeIncomeProposedOn, describeSavings, describeSpendable } from '@/lib/utils/budgetPlanNarrative';
 import { describeOutsideInManualIncome } from '@/lib/utils/budgetNarrative';
+import { savingsRule } from '@/lib/utils/budgetPlanDraft';
+import type { NumberDraft } from '@/lib/utils/numberInput';
 import { formatEuroMinus } from '@/lib/utils/formatters';
 import type { BudgetYearPlan } from '@/types/budget';
 import { cn } from '@/lib/utils';
@@ -19,24 +21,27 @@ interface PlanLedgerProps {
   lastYear: { year: number; income: number } | null;
   income: {
     source: BudgetYearPlan['incomeSource'];
-    text: string;
+    field: NumberDraft;
     value: number | null;
     /** Set when the figure is the one saved from the history on that day. */
     proposedOn: Date | null;
     onSource: (source: BudgetYearPlan['incomeSource']) => void;
-    onText: (text: string) => void;
+    onField: (draft: NumberDraft) => void;
     onRecalculate: () => void;
   };
   savings: {
     mode: BudgetYearPlan['savingsMode'];
-    text: string;
-    invalid: boolean;
+    field: NumberDraft;
+    /** A figure that reads but is no savings (a percentage above 100). */
+    error?: string;
     onMode: (mode: BudgetYearPlan['savingsMode']) => void;
-    onText: (text: string) => void;
+    onField: (draft: NumberDraft) => void;
     inputRef: Ref<HTMLInputElement>;
   };
   layout: 'phone' | 'tablet' | 'table';
   disabled: boolean;
+  /** «Salva» was refused: the fields say what they cannot read. */
+  refused: boolean;
 }
 
 const CELL_CLASS = 'min-w-0 rounded-xl border border-border px-4 py-3.5';
@@ -45,7 +50,7 @@ const NOTE_CLASS = 'mt-2 text-[12.5px] leading-[1.45] text-muted-foreground';
 const FIELD_INPUT_CLASS = 'text-[20px] md:text-[20px]';
 
 /** Income − savings = what one can spend (§ 6.1, step 1). */
-export function PlanLedger({ year, plan, proposal, lastYear, income, savings, layout, disabled }: PlanLedgerProps) {
+export function PlanLedger({ year, plan, proposal, lastYear, income, savings, layout, disabled, refused }: PlanLedgerProps) {
   const stacked = layout === 'phone';
   const written = plan.savings === null ? null : { mode: savings.mode, euro: plan.savings, income: income.value };
   return (
@@ -77,12 +82,13 @@ export function PlanLedger({ year, plan, proposal, lastYear, income, savings, la
         <PlanAmountField
           className="mt-1.5 h-11 pointer-fine:h-10"
           inputClassName={FIELD_INPUT_CLASS}
-          value={income.text}
-          onChange={income.onText}
+          value={income.field}
+          onChange={income.onField}
           ariaLabel={`Entrate ${year}`}
           placeholder={`quanto, nel ${year}?`}
           proposed={income.source === 'history'}
           disabled={disabled}
+          refused={refused}
         />
         {income.source === 'history' && income.proposedOn ? (
           <p className={NOTE_CLASS}>
@@ -130,13 +136,14 @@ export function PlanLedger({ year, plan, proposal, lastYear, income, savings, la
           className="mt-1.5 h-11 pointer-fine:h-10"
           inputClassName={cn(FIELD_INPUT_CLASS, 'placeholder:text-[15px]')}
           inputRef={savings.inputRef}
-          value={savings.text}
-          onChange={savings.onText}
+          value={savings.field}
+          onChange={savings.onField}
           ariaLabel="Risparmio che vuoi"
-          unit={savings.mode === 'percent' ? '%' : '€'}
+          rule={savingsRule(savings.mode)}
           placeholder={`quanto, nel ${year}?`}
-          invalid={savings.invalid}
+          error={savings.error}
           disabled={disabled}
+          refused={refused}
         />
         <NarrativeText segments={describeSavings(written, proposal)} className={NOTE_CLASS} figureClassName="font-semibold" />
       </div>

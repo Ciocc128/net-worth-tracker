@@ -150,6 +150,7 @@ export function describePlanVerdict(plan: BudgetPlan): PlanVerdict {
   }
   if (plan.status === 'missing-income') return quiet([prose("Scrivi le entrate dell'anno.")]);
   if (plan.status === 'savings-exceed') return amber([prose('Il risparmio supera le entrate.')]);
+  if (plan.status === 'unread-budget') return quiet([prose('Un budget non si legge: correggilo per vedere se il piano torna.')]);
   if (plan.status === 'outside-exceed') return amber([prose('Le spese «fuori dal budget» superano la spesa possibile.')]);
 
   const over = plan.over!;

@@ -79,6 +79,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
+import { NumberField, type NumberFieldProps } from '@/components/ui/number-field';
 import {
   Select,
   SelectContent,
@@ -139,6 +140,10 @@ import {
   type ModalStatus,
 } from '@/lib/utils/dialogNarrative';
 import { cn } from '@/lib/utils';
+import { INSTALLMENT_TOTAL_LIMITS, installmentCountProblem, readExpenseFigures, shownInstallments } from '@/lib/utils/expenseFigures';
+import { splitIntoInstallments, sumInstallments } from '@/lib/utils/installments';
+import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
+import { EMPTY_DRAFT, EURO, draftProblem, isEmptyDraft, isUnreadable, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
 
 
 // ---------------------------------------------------------------------------
@@ -152,26 +157,29 @@ const expenseSchema = z
     subCategoryId: z.string().optional(),
     // Optional here, required by the superRefine below — an instalment plan states its cost in
     // its own fields («Importo totale»), and this one is neither read nor saved for it.
-    amount: z.number({ error: "L'importo è obbligatorio" }).positive("L'importo deve essere positivo").optional(),
+    // Every euro here is a `NumberDraft`: `readExpenseFigures` says which count and what they read as.
+    amount: numberDraftSchema,
     currency: z.string().min(1, "Valuta è obbligatoria"),
     date: z.date(),
     notes: z.string().optional(),
     link: z.string().url({ message: 'Inserisci un URL valido' }).optional().or(z.literal('')),
     isRecurring: z.boolean().optional(),
     recurringFrequency: z.enum(['monthly', 'yearly']).optional(),
-    recurringDay: z.number({ error: 'Inserisci il giorno del mese' }).min(1, 'Un giorno tra 1 e 31').max(31, 'Un giorno tra 1 e 31').optional(),
-    recurringCount: z.number({ error: 'Inserisci quante volte si ripete' }).min(1, 'Inserisci almeno 1').optional(),
+    // Both checked below, and only for a series: switched off, their fields keep what they were left with.
+    recurringDay: z.number().or(z.nan()).optional(),
+    recurringCount: z.number().or(z.nan()).optional(),
     isInstallment: z.boolean().optional(),
     installmentMode: z.enum(['auto', 'manual']).optional(),
-    installmentCount: z.number({ error: 'Inserisci il numero di rate' }).min(2, 'Almeno 2 rate').max(60, 'Al massimo 60 rate').optional(),
-    installmentTotalAmount: z.number({ error: "L'importo totale è obbligatorio" }).positive("L'importo totale deve essere positivo").optional(),
-    installmentAmounts: z.array(z.number({ error: 'Inserisci ogni rata' })).optional(),
+    // Checked by `readExpenseFigures`, and only with the plan on: switched off, the field keeps the `NaN` it was emptied to.
+    installmentCount: z.number().or(z.nan()).optional(),
+    installmentTotalAmount: numberDraftSchema,
+    installmentAmounts: z.array(numberDraftSchema.optional()).optional(),
     installmentStartDate: z.date().optional(),
     linkedCashAssetId: z.string().optional(),
     transferCashAssetId: z.string().optional(),
-    // The row's fee (lib/utils/expenseFee.ts). Empty reads as NaN through `valueAsNumber`,
-    // which means «no fee», like zero — `normalizeExpenseFee` decides.
-    fee: z.number().nonnegative('La commissione non può essere negativa').optional().or(z.nan()),
+    // The row's fee (lib/utils/expenseFee.ts). Empty means «no fee», like zero — `normalizeExpenseFee`
+    // decides; a text that cannot be read is neither, and stops the save.
+    fee: numberDraftSchema,
     // A debt row's loan (lib/utils/mortgageRepayment.ts); '__none__' = none, like the accounts.
     debtAssetId: z.string().optional(),
     // «Estinzione anticipata»: the whole amount is principal (lib/utils/mortgageRepayment.ts).
@@ -181,28 +189,9 @@ const expenseSchema = z
     // «Chiedimi se è arrivato» (doc/promemoria-ricorrenze § 5.7): on unless switched off.
     askDebitCheck: z.boolean().optional(),
   })
-  .refine(
-    (data) => {
-      if (data.isInstallment) {
-        if (!data.installmentCount || data.installmentCount < 2) return false;
-        if (!data.installmentTotalAmount) return false;
-        if (
-          data.installmentMode === 'manual' &&
-          data.installmentAmounts?.length !== data.installmentCount
-        )
-          return false;
-      }
-      return true;
-    },
-    { message: 'Campi rate incompleti o non validi' }
-  )
   .superRefine((data, ctx) => {
-    // The cost of the thing is declared ONCE. Without an instalment plan that place is this
-    // field; with one it is «Importo totale», and this field is hidden rather than asked for
-    // and ignored (it used to be required and then overwritten by the plan).
-    if (!data.isInstallment && (data.amount === undefined || Number.isNaN(data.amount))) {
-      ctx.addIssue({ code: 'custom', path: ['amount'], message: "L'importo è obbligatorio" });
-    }
+    // The cost of the thing is declared ONCE: here, or in the instalment plan's own fields.
+    for (const { path, message } of readExpenseFigures(data).problems) ctx.addIssue({ code: 'custom', path, message });
   })
   .superRefine((data, ctx) => {
     // A transfer IS the pair of accounts: the two labels carried an asterisk the schema did
@@ -224,7 +213,13 @@ const expenseSchema = z
     // and not a second .refine (whose params must be a literal in zod 4).
     // 360 monthly occurrences and 40 yearly ones both stay under the 500-operation limit of
     // the writeBatch that creates the series, and of the one that deletes it.
-    if (!data.isRecurring || !data.recurringCount) return;
+    if (!data.isRecurring) return;
+    const refuse = (path: 'recurringDay' | 'recurringCount', message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (Number.isNaN(data.recurringDay)) refuse('recurringDay', 'Inserisci il giorno del mese');
+    else if (data.recurringDay !== undefined && (data.recurringDay < 1 || data.recurringDay > 31)) refuse('recurringDay', 'Un giorno tra 1 e 31');
+    if (data.recurringCount === undefined) return;
+    if (Number.isNaN(data.recurringCount)) return refuse('recurringCount', 'Inserisci quante volte si ripete');
+    if (data.recurringCount < 1) return refuse('recurringCount', 'Inserisci almeno 1');
     const frequency = data.recurringFrequency ?? DEFAULT_RECURRENCE_FREQUENCY;
     const max = MAX_RECURRENCE_OCCURRENCES[frequency];
     if (data.recurringCount > max) {
@@ -234,9 +229,41 @@ const expenseSchema = z
         message: `Massimo ${max} ${frequency === 'yearly' ? 'anni' : 'mesi'}`,
       });
     }
-  });
+  })
+  .transform((data) => ({ ...data, ...readExpenseFigures(data).figures }));
 
-type ExpenseFormValues = z.infer<typeof expenseSchema>;
+/** What the fields hold (drafts) and what a save receives (numbers). */
+type ExpenseFormInput = z.input<typeof expenseSchema>;
+type ExpenseFormValues = z.output<typeof expenseSchema>;
+type ExpenseForm = UseFormReturn<ExpenseFormInput, unknown, ExpenseFormValues>;
+
+type FigureName = 'amount' | 'fee' | 'installmentTotalAmount' | `installmentAmounts.${number}`;
+
+/** A euro field of the form: the draft in the form's state, the error under it. */
+function EuroField({ control, name, ...props }: { control: ExpenseForm['control']; name: FigureName } & Pick<NumberFieldProps, 'id' | 'placeholder' | 'disabled' | 'describedBy' | 'ariaLabel' | 'boxClassName'>) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field, fieldState }) => (
+        <NumberField
+          {...props}
+          name={field.name}
+          inputRef={field.ref}
+          // An instalment added by raising their number has no draft yet.
+          value={(field.value as NumberDraft | undefined) ?? EMPTY_DRAFT}
+          onChange={field.onChange}
+          onBlur={field.onBlur}
+          rule={EURO}
+          error={fieldState.error?.message}
+        />
+      )}
+    />
+  );
+}
+
+/** The fields behind «Impostazioni avanzate»: a refusal on one of them opens the section. */
+const ADVANCED_FIELDS = new Set(['link', 'installmentTotalAmount', 'installmentCount', 'installmentStartDate', 'installmentAmounts', 'recurringCount', 'recurringDay']);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -336,11 +363,13 @@ function describeSeries(expense: Expense): string {
 // ---------------------------------------------------------------------------
 
 interface InstallmentPreviewProps {
-  total: number;
+  /** Null while the total cannot be read: the split is «—», never the last one that could. */
+  total: number | null;
   count: number;
 }
 
 function InstallmentPreview({ total, count }: Readonly<InstallmentPreviewProps>) {
+  if (total === null) return <p className="text-sm text-foreground/80">—</p>;
   const base = Math.floor((total / count) * 100) / 100;
   const remainder = total - base * count;
   const last = base + remainder;
@@ -468,10 +497,10 @@ interface ExpenseDialogProps {
 // ---------------------------------------------------------------------------
 
 interface FormBodyProps {
-  form: UseFormReturn<ExpenseFormValues>;
+  form: ExpenseForm;
   onSubmit: (data: ExpenseFormValues) => Promise<void>;
   /** The refusal: names the fields in the reading line and brings the first into view. */
-  onInvalid: (errors: FieldErrors<ExpenseFormValues>) => void;
+  onInvalid: (errors: FieldErrors<ExpenseFormInput>) => void;
   selectedType: ExpenseType;
   selectedCategoryId: string | undefined;
   watchedSubCategoryId: string | undefined;
@@ -479,9 +508,10 @@ interface FormBodyProps {
   watchedTransferCashAssetId: string | undefined;
   watchedIsInstallment: boolean | undefined;
   watchedInstallmentCount: number | undefined;
-  watchedInstallmentTotalAmount: number | undefined;
+  watchedInstallmentMode: 'auto' | 'manual' | undefined;
+  watchedInstallmentTotalAmount: NumberDraft;
   watchedInstallmentStartDate: Date | undefined;
-  watchedInstallmentAmounts: number[] | undefined;
+  watchedInstallmentAmounts: (NumberDraft | undefined)[] | undefined;
   selectedIsRecurring: boolean | undefined;
   selectedRecurringFrequency: RecurrenceFrequency | undefined;
   /** One sentence naming how many rows the series will create and over which span, or null. */
@@ -550,6 +580,7 @@ function ExpenseFormBody({
   watchedTransferCashAssetId,
   watchedIsInstallment,
   watchedInstallmentCount,
+  watchedInstallmentMode,
   watchedInstallmentTotalAmount,
   watchedInstallmentStartDate,
   watchedInstallmentAmounts,
@@ -588,7 +619,7 @@ function ExpenseFormBody({
   advancedOpen,
   setAdvancedOpen,
 }: Readonly<FormBodyProps>) {
-  const { register, control, handleSubmit, setValue, getValues } = form;
+  const { register, control, handleSubmit, setValue, setError, clearErrors, getValues } = form;
   // Subscribed HERE, not read off `form.formState`: `form` is the same object on every render, so
   // under the React Compiler the parent hands down unchanged props and this body would never
   // re-render to show a field's error (seen in e2e/cashflow.tracciamento.spec.ts, 2026-10-05).
@@ -598,6 +629,12 @@ function ExpenseFormBody({
   // linked to stays listed, or opening an old row would show «Nessun centro» and unlink it on save.
   const linkableCostCenters = costCenters.filter((center) => !center.archivedAt || center.id === selectedCostCenterId);
   const recurringFrequency = selectedRecurringFrequency ?? DEFAULT_RECURRENCE_FREQUENCY;
+  // «—» while one of the instalments on screen cannot be read.
+  const instalments = shownInstallments(watchedInstallmentAmounts, watchedInstallmentCount);
+  const installmentSum = instalments.length === 0 || instalments.some(isUnreadable) ? null : sumInstallments(instalments.map((draft) => readableValue(draft) ?? 0));
+  // The error of the plan as a whole (its sum, or no instalments yet), not of one of them.
+  // The sum's own refusal: the resolver files it under `root`, because the instalments are fields of their own.
+  const installmentsError = errors.installmentAmounts?.root?.message ?? null;
   return (
     <form id="expense-form" onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-5">
 
@@ -671,21 +708,9 @@ function ExpenseFormBody({
         {!watchedIsInstallment && (
           <div className="space-y-2 min-w-0">
             <Label htmlFor="amount">Importo (euro) *</Label>
-            <Input
-              id="amount"
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="0,00"
-              {...register('amount', { valueAsNumber: true })}
-              aria-invalid={errors.amount ? true : undefined}
-              className={errors.amount ? 'border-destructive' : ''}
-            />
+            <EuroField control={control} name="amount" id="amount" placeholder="0,00" />
             {selectedType !== 'income' && selectedType !== 'transfer' && (
               <p className="text-xs text-muted-foreground">Salvato come negativo</p>
-            )}
-            {errors.amount && (
-              <p className="text-sm text-destructive">{errors.amount.message}</p>
             )}
           </div>
         )}
@@ -902,21 +927,7 @@ function ExpenseFormBody({
           <Label htmlFor="fee">
             Commissione <span className="text-muted-foreground font-normal">(opzionale)</span>
           </Label>
-          <Input
-            id="fee"
-            type="number"
-            step="0.01"
-            min="0"
-            placeholder="0,00"
-            disabled={!feeEnabled}
-            aria-describedby="fee-hint"
-            {...register('fee', { valueAsNumber: true })}
-            aria-invalid={errors.fee ? true : undefined}
-            className={errors.fee ? 'border-destructive' : ''}
-          />
-          {errors.fee && (
-            <p role="alert" className="text-sm text-destructive">{errors.fee.message}</p>
-          )}
+          <EuroField control={control} name="fee" id="fee" placeholder="0,00" disabled={!feeEnabled} describedBy="fee-hint" />
           <p id="fee-hint" className="text-xs text-muted-foreground">
             {feeHint ?? (
               <>
@@ -1145,9 +1156,7 @@ function ExpenseFormBody({
                       // the field is hidden from here on, so this is its last chance to
                       // become the plan's total instead of being silently dropped.
                       const currentAmount = getValues('amount');
-                      if (currentAmount && currentAmount > 0) {
-                        setValue('installmentTotalAmount', currentAmount);
-                      }
+                      if (!isEmptyDraft(currentAmount)) setValue('installmentTotalAmount', currentAmount);
                     }
                   }}
                 />
@@ -1155,7 +1164,7 @@ function ExpenseFormBody({
 
               {watchedIsInstallment && (
                 <Tabs
-                  defaultValue="auto"
+                  value={watchedInstallmentMode ?? 'auto'}
                   onValueChange={(mode) =>
                     setValue('installmentMode', mode as 'auto' | 'manual')
                   }
@@ -1169,15 +1178,7 @@ function ExpenseFormBody({
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label htmlFor="installmentTotalAmount">Importo totale *</Label>
-                        <Input
-                          id="installmentTotalAmount"
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          placeholder="333.41"
-                          {...register('installmentTotalAmount', { valueAsNumber: true })}
-                          aria-invalid={errors.installmentTotalAmount ? true : undefined}
-                        />
+                        <EuroField control={control} name="installmentTotalAmount" id="installmentTotalAmount" placeholder="333,41" />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="installmentCount">Numero di rate *</Label>
@@ -1189,7 +1190,11 @@ function ExpenseFormBody({
                           placeholder="5"
                           {...register('installmentCount', { valueAsNumber: true })}
                           aria-invalid={errors.installmentCount ? true : undefined}
+                          aria-describedby={errors.installmentCount ? 'installmentCount-error' : undefined}
                         />
+                        {errors.installmentCount && (
+                          <p id="installmentCount-error" role="alert" className="text-sm text-destructive">{errors.installmentCount.message}</p>
+                        )}
                       </div>
                     </div>
 
@@ -1213,13 +1218,13 @@ function ExpenseFormBody({
                       />
                     </div>
 
-                    {watchedInstallmentTotalAmount && (watchedInstallmentCount ?? 0) > 1 && (
+                    {!isEmptyDraft(watchedInstallmentTotalAmount) && (watchedInstallmentCount ?? 0) > 1 && (
                       <div className="p-3 rounded-lg bg-primary/5 border border-primary/10">
                         <p className="text-xs font-medium text-muted-foreground mb-1.5">
                           Divisione
                         </p>
                         <InstallmentPreview
-                          total={watchedInstallmentTotalAmount}
+                          total={readableValue(watchedInstallmentTotalAmount)}
                           count={watchedInstallmentCount ?? 2}
                         />
                       </div>
@@ -1232,15 +1237,7 @@ function ExpenseFormBody({
                         divides. The per-instalment fields below still win on save. */}
                     <div className="space-y-2">
                       <Label htmlFor="installmentTotalAmountManual">Importo totale *</Label>
-                      <Input
-                        id="installmentTotalAmountManual"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="333.41"
-                        {...register('installmentTotalAmount', { valueAsNumber: true })}
-                        aria-invalid={errors.installmentTotalAmount ? true : undefined}
-                      />
+                      <EuroField control={control} name="installmentTotalAmount" id="installmentTotalAmountManual" placeholder="333,41" />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
@@ -1253,7 +1250,11 @@ function ExpenseFormBody({
                           placeholder="5"
                           {...register('installmentCount', { valueAsNumber: true })}
                           aria-invalid={errors.installmentCount ? true : undefined}
+                          aria-describedby={errors.installmentCount ? 'installmentCountManual-error' : undefined}
                         />
+                        {errors.installmentCount && (
+                          <p id="installmentCountManual-error" role="alert" className="text-sm text-destructive">{errors.installmentCount.message}</p>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="installmentStartDateManual">Prima rata il *</Label>
@@ -1283,13 +1284,21 @@ function ExpenseFormBody({
                           variant="outline"
                           size="sm"
                           onClick={() => {
-                            const count = getValues('installmentCount') || 2;
-                            const baseAmount = getValues('installmentTotalAmount') || 0;
-                            const perInstallment = Number((baseAmount / count).toFixed(2));
-                            setValue(
-                              'installmentAmounts',
-                              new Array(count).fill(perInstallment)
-                            );
+                            const count = getValues('installmentCount') ?? NaN;
+                            const total = getValues('installmentTotalAmount');
+                            const problem = draftProblem(total, EURO, INSTALLMENT_TOTAL_LIMITS);
+                            const value = readableValue(total);
+                            if (problem !== null || value === null) {
+                              setError('installmentTotalAmount', { type: 'custom', message: problem ?? undefined }, { shouldFocus: true });
+                              return;
+                            }
+                            const countProblem = installmentCountProblem(count);
+                            if (countProblem !== null) {
+                              setError('installmentCount', { type: 'custom', message: countProblem }, { shouldFocus: true });
+                              return;
+                            }
+                            clearErrors(['installmentTotalAmount', 'installmentCount', 'installmentAmounts']);
+                            setValue('installmentAmounts', splitIntoInstallments(value, count).map((each) => seedDraft(each, EURO)));
                           }}
                         >
                           Genera campi rate
@@ -1297,8 +1306,8 @@ function ExpenseFormBody({
 
                         {watchedInstallmentAmounts &&
                           watchedInstallmentAmounts.length > 0 && (
-                            <div className="space-y-2 max-h-[240px] overflow-y-auto">
-                              {Array.from({ length: watchedInstallmentCount || 0 }).map(
+                            <div className="-m-1 max-h-[240px] space-y-2 overflow-y-auto p-1">
+                              {instalments.map(
                                 (_, index) => {
                                   const installmentDate = calculateInstallmentDate(
                                     watchedInstallmentStartDate || new Date(),
@@ -1313,14 +1322,9 @@ function ExpenseFormBody({
                                         })}
                                         ):
                                       </Label>
-                                      <Input
-                                        type="number"
-                                        step="0.01"
-                                        placeholder="0.00"
-                                        {...register(`installmentAmounts.${index}`, {
-                                          valueAsNumber: true,
-                                        })}
-                                      />
+                                      <div className="min-w-0 flex-1 space-y-1">
+                                        <EuroField control={control} name={`installmentAmounts.${index}`} ariaLabel={`Rata ${index + 1}`} placeholder="0,00" />
+                                      </div>
                                     </div>
                                   );
                                 }
@@ -1332,16 +1336,29 @@ function ExpenseFormBody({
                           watchedInstallmentAmounts.length > 0 && (
                             <div className="flex justify-end px-1">
                               <span className="text-sm font-medium font-mono">
-                                Totale:{' '}
-                                {formatCurrency(
-                                  (watchedInstallmentAmounts || []).reduce(
-                                    (sum: number, amt: number) => sum + (amt || 0),
-                                    0
-                                  )
-                                )}
+                                Totale: {installmentSum === null ? '—' : formatCurrency(installmentSum)}
                               </span>
                             </div>
                           )}
+                        {installmentsError && (
+                          <div role="alert" className="space-y-2">
+                            <p className="text-sm text-destructive">{installmentsError}</p>
+                            {installmentSum !== null && installmentSum > 0 && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-11 pointer-fine:h-8"
+                                onClick={() => {
+                                  setValue('installmentTotalAmount', seedDraft(installmentSum, EURO));
+                                  clearErrors(['installmentTotalAmount', 'installmentAmounts']);
+                                }}
+                              >
+                                Usa la somma come totale
+                              </Button>
+                            )}
+                          </div>
+                        )}
                       </>
                     )}
                   </TabsContent>
@@ -1566,7 +1583,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   // 1 = type picker, 2 = form. Edit mode never leaves step 2 (see the file header).
   const [step, setStep] = useState<1 | 2>(() => (expense || renewalOf ? 2 : 1));
 
-  const form = useForm<ExpenseFormValues>({
+  const form = useForm<ExpenseFormInput, unknown, ExpenseFormValues>({
     resolver: zodResolver(expenseSchema),
     defaultValues: {
       type: 'variable',
@@ -1578,10 +1595,12 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       isInstallment: false,
       installmentMode: 'auto',
       installmentCount: 2,
+      amount: EMPTY_DRAFT,
+      installmentTotalAmount: EMPTY_DRAFT,
       installmentAmounts: [],
       linkedCashAssetId: '__none__',
       transferCashAssetId: '__none__',
-      fee: Number.NaN,
+      fee: EMPTY_DRAFT,
       debtAssetId: '__none__',
       isDebtPayoff: false,
     },
@@ -1597,6 +1616,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const selectedDate = useWatch({ control, name: 'date' });
   const watchedIsInstallment = useWatch({ control, name: 'isInstallment' });
   const watchedInstallmentCount = useWatch({ control, name: 'installmentCount' });
+  const watchedInstallmentMode = useWatch({ control, name: 'installmentMode' });
   const watchedInstallmentTotalAmount = useWatch({ control, name: 'installmentTotalAmount' });
   const watchedInstallmentStartDate = useWatch({ control, name: 'installmentStartDate' });
   const watchedInstallmentAmounts = useWatch({ control, name: 'installmentAmounts' });
@@ -1732,7 +1752,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         type: expense.type,
         categoryId: expense.categoryId,
         subCategoryId: expense.subCategoryId || '',
-        amount: Math.abs(expense.amount),
+        amount: seedDraft(Math.abs(expense.amount), EURO),
+        installmentTotalAmount: EMPTY_DRAFT,
         currency: expense.currency,
         date: expense.date,
         notes: expense.notes || '',
@@ -1746,7 +1767,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         linkedCashAssetId: expense.linkedCashAssetId || '__none__',
         transferCashAssetId: expense.transferCashAssetId || '__none__',
         // Filled in when the fee row has been read (the effect below).
-        fee: Number.NaN,
+        fee: EMPTY_DRAFT,
         debtAssetId: expense.debtAssetId || '__none__',
         isDebtPayoff: expense.isDebtPayoff === true,
         excludeFromBudget: expense.excludeFromBudget === true,
@@ -1759,7 +1780,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         type: template.type,
         categoryId: template.categoryId,
         subCategoryId: template.subCategoryId || '',
-        amount: Math.abs(template.amount),
+        amount: seedDraft(Math.abs(template.amount), EURO),
+        installmentTotalAmount: EMPTY_DRAFT,
         currency: template.currency,
         date: renewalOf.startDate,
         notes: template.notes || '',
@@ -1771,7 +1793,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         linkedCashAssetId: template.linkedCashAssetId || '__none__',
         transferCashAssetId: '__none__',
         // Filled in when the template's fee row has been read (the effect below).
-        fee: Number.NaN,
+        fee: EMPTY_DRAFT,
         debtAssetId: template.debtAssetId || '__none__',
         isDebtPayoff: false,
         excludeFromBudget: template.excludeFromBudget === true,
@@ -1782,7 +1804,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         type: 'variable',
         categoryId: '',
         subCategoryId: '',
-        amount: undefined as unknown as number,
+        amount: EMPTY_DRAFT,
+        installmentTotalAmount: EMPTY_DRAFT,
         currency: 'EUR',
         date: new Date(),
         notes: '',
@@ -1793,7 +1816,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         recurringCount: DEFAULT_RECURRENCE_COUNT[DEFAULT_RECURRENCE_FREQUENCY],
         linkedCashAssetId: '__none__',
         transferCashAssetId: '__none__',
-        fee: Number.NaN,
+        fee: EMPTY_DRAFT,
         debtAssetId: '__none__',
         isDebtPayoff: false,
         excludeFromBudget: false,
@@ -1820,13 +1843,14 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     let cancelled = false;
     getFeeOf(renewalOf.template)
       .then((fee) => {
-        if (!cancelled && fee) setValue('fee', Math.abs(fee.amount));
+        // The field is open while the series' fee is read: a figure already typed stays.
+        if (!cancelled && fee && !getValues('fee').edited) setValue('fee', seedDraft(Math.abs(fee.amount), EURO));
       })
       .catch((error) => console.error('Error loading the fee row of the series:', error));
     return () => {
       cancelled = true;
     };
-  }, [open, expense, renewalOf, setValue]);
+  }, [open, expense, renewalOf, getValues, setValue]);
 
   useEffect(() => {
     if (!open || !expense || !expense.transferFeeExpenseId) return;
@@ -1835,7 +1859,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       .then((fee) => {
         if (cancelled) return;
         setSavedFeeRead({ expenseId: expense.id, failed: false, fee });
-        if (fee) setValue('fee', Math.abs(fee.amount));
+        if (fee) setValue('fee', seedDraft(Math.abs(fee.amount), EURO));
       })
       .catch((error) => {
         console.error('Error loading the fee row:', error);
@@ -1843,6 +1867,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       });
     return () => {
       cancelled = true;
+      // The reading belongs to this opening: the next one starts from «loading», or its empty field would delete the fee.
+      setSavedFeeRead(null);
     };
   }, [open, expense, setValue]);
 
@@ -1923,19 +1949,21 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   // A saved fee keeps its own category, so it stays editable (and clearable) even after the
   // setting is removed; a new one needs the setting.
   const feeEnabled = savedFee.state === 'ready' && (savedFee.fee !== null || feeCategory !== null);
+  const savedFeeAmount = savedFee.fee ? Math.abs(savedFee.fee.amount) : null;
   const feeHint =
     savedFee.state === 'loading'
       ? EXPENSE_FEE_READING
       : savedFee.state === 'failed'
         ? EXPENSE_FEE_UNREAD
         : describeExpenseFeeField({
-            amount: normalizeExpenseFee(watchedFee),
+            // Unreadable is not empty: the line keeps the saved fee instead of announcing its removal.
+            amount: isUnreadable(watchedFee) ? savedFeeAmount : normalizeExpenseFee(readableValue(watchedFee)),
             categoryLabel: savedFee.fee
               ? expenseFeeCategoryLabel(savedFee.fee)
               : feeCategory
                 ? expenseFeeCategoryLabel(feeCategory)
                 : null,
-            savedAmount: savedFee.fee ? Math.abs(savedFee.fee.amount) : null,
+            savedAmount: savedFeeAmount,
             type: selectedType,
             isSeries: !isEdit && (!!selectedIsRecurring || !!watchedIsInstallment),
           });
@@ -1944,7 +1972,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     const loan = loans.find((asset) => asset.id === watchedDebtAssetId);
     if (!loan) return describeDebtRepaymentField({ loanName: null, debt: 0, instalment: null, split: null });
     const debt = debtBalanceOf(loan);
-    const instalment = typeof watchedAmount === 'number' && Number.isFinite(watchedAmount) && watchedAmount > 0 ? watchedAmount : null;
+    const typed = readableValue(watchedAmount);
+    const instalment = typed !== null && typed > 0 ? typed : null;
     const isPayoff = watchedIsDebtPayoff === true;
     return describeDebtRepaymentField({
       loanName: loan.name,
@@ -2007,10 +2036,13 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
    * view — until 2026-09-14 the reading kept its idle sentence, zod said «Invalid input» in
    * English under the amount, and nothing scrolled.
    */
-  const onInvalid = (fieldErrors: FieldErrors<ExpenseFormValues>) => {
+  const onInvalid = (fieldErrors: FieldErrors<ExpenseFormInput>) => {
     const values = getValues();
     const formEl = document.getElementById('expense-form');
-    const fieldOf = (key: string) => (key ? formEl?.querySelector<HTMLElement>(`[name="${key}"], #${key}`) ?? null : null);
+    // The instalments share one key: the field is the first of them in error.
+    const firstInstallment = Array.isArray(fieldErrors.installmentAmounts) ? fieldErrors.installmentAmounts.findIndex(Boolean) : 0;
+    const nameOf = (key: string) => (key === 'installmentAmounts' ? `installmentAmounts.${firstInstallment}` : key);
+    const fieldOf = (key: string) => (key ? formEl?.querySelector<HTMLElement>(`[name="${nameOf(key)}"], #${key}`) ?? null : null);
     // Named in the order the reader meets the fields, not in zod's.
     const keys = Object.keys(fieldErrors).sort((a, b) => {
       const ea = fieldOf(a);
@@ -2023,16 +2055,24 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     for (const key of keys) {
       const label = FIELD_LABELS[key] ?? key;
       const value = (values as Record<string, unknown>)[key];
-      const isEmpty = value === undefined || value === '' || value === '__none__' || (typeof value === 'number' && Number.isNaN(value));
+      const isEmpty =
+        (typeof value === 'object' && value !== null && 'reading' in value && isEmptyDraft(value as NumberDraft)) || value === undefined || value === '' || value === '__none__' || (typeof value === 'number' && Number.isNaN(value));
       (isEmpty ? missing : invalid).push(label);
     }
     setStatus({ phase: 'error', message: describeFormRefusal(missing, invalid) });
 
-    const target = keys.length > 0 ? fieldOf(keys[0]) : null;
-    if (target) {
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      target.focus({ preventScroll: true });
-    }
+    const reveal = () => {
+      const target = keys.length > 0 ? fieldOf(keys[0]) : null;
+      if (target) {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        target.focus({ preventScroll: true });
+      }
+    };
+    // A refused field in the closed section is not on the page yet: open it, then go there.
+    if (!advancedOpen && keys.some((key) => ADVANCED_FIELDS.has(key))) {
+      setAdvancedOpen(true);
+      requestAnimationFrame(reveal);
+    } else reveal();
   };
 
   const onSubmit = async (data: ExpenseFormValues) => {
@@ -2084,7 +2124,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     // «Fuori dal budget» is a spending row's flag: re-typed to income or transfer, it goes.
     const resolvedExcludeFromBudget = data.type !== 'income' && data.type !== 'transfer' && data.excludeFromBudget === true;
     // A fee row takes no fee of its own; any other row may carry one (lib/utils/expenseFee.ts).
-    const requestedFee = isFeeRowEdit ? null : normalizeExpenseFee(data.fee);
+    // A saved fee left alone is sent back as it is, not rounded.
+    const requestedFee = isFeeRowEdit ? null : data.fee !== undefined && data.fee === savedFeeAmount ? savedFeeAmount : normalizeExpenseFee(data.fee);
     const feeNote = describeExpenseFeeNote({
       type: data.type,
       destinationName: allAssets.find((asset) => asset.id === transferCashAssetId)?.name,
@@ -2404,6 +2445,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       if (!canTypeRecur(nextType)) {
         setValue('isRecurring', false);
       }
+      // Only a purchase has an instalment plan: left on, it would hide the amount of every other type.
+      if (nextType !== 'variable' && nextType !== 'fixed') setValue('isInstallment', false);
       setStep(2);
     },
     [handleTypeChange, setValue]
@@ -2466,6 +2509,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     watchedTransferCashAssetId,
     watchedIsInstallment,
     watchedInstallmentCount,
+    watchedInstallmentMode,
     watchedInstallmentTotalAmount,
     watchedInstallmentStartDate,
     watchedInstallmentAmounts,

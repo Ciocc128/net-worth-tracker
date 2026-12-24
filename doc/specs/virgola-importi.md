@@ -567,7 +567,10 @@ questa PR. VI2 e VI3 non bloccano PD1. VI2 tocca `TransactionDialog`, appena cam
   propone un controllo a parte. Vale anche per rate negative e registrazioni a 0 € già salvate.
 - **P4** — Chiuso: RE5 e RE6 di `doc/fire-ipotesi/README.md` sono aggiornate in questa PR. Il codice le segue con VI3b.
 - **P5** — Eventi `paste` e `drop`, spazi e terminatore finale su Safari e Android: da provare sull'anteprima di VI1. I
-  browser fuori da Chromium non sono stati provati.
+  browser fuori da Chromium non sono stati provati. **Esito iPhone, 23/12/2026** (iOS 18.7, lingua en-GB, il campo vero in
+  una pagina di prova aperta nell'app Claude, che usa lo stesso WebKit di Safari): virgola, importo della banca, due
+  celle, una cella con l'a capo finale, «1,234» ambiguo e ± danno il risultato atteso, con `paste` seguito da
+  `insertFromPaste`. La data resta nella sua colonna. D-VI6 resta com'è. Da provare: `drop`, Safari come app, Android.
 
 ## 10. Criteri di accettazione
 
@@ -598,3 +601,23 @@ Critica di Codex del 23/12/2026 su `cd9d73d1`. Ogni rilievo è stato riverificat
 | Casi indipendenti | recepiti | § 6.3 | |
 | Organizzazione | recepita | § 8 | D-VI9 |
 | D1 · D2 · D3 · D4 | decise da Giorgio | § 5.2 | D-VI6 · D-VI7 · D-VI8 · D-VI9 |
+
+## 12. Review del codice di VI1 (Codex, giro 1, 23/12/2026)
+
+Sette rilievi bloccanti sulla PR #367, tutti verificati e corretti, ognuno con un test che fallisce sul codice di prima.
+
+| Rilievo | Correzione |
+| --- | --- |
+| 1 · € / % annullava il rifiuto di più celle | `rereadDraft` conserva il motivo `cells` |
+| 2 · Annulla perdeva l'ambiguità di un incolla precedente | si ricordano tutti gli incolla (`restoresPaste`) |
+| 3 · il riepilogo del piano usava una cifra illeggibile | stato `unread-budget`: verdetto neutro, scarto «—», niente barra né margine |
+| 4 · numero di rate svuotato e poi disattivato | si controlla solo con le rate accese; lo stesso per giorno e volte di una ricorrenza |
+| 5 · riaprire una spesa poteva cancellarne la commissione | la lettura della commissione vale solo per quell'apertura |
+| 6 · scrivere l'ultima rata prima delle altre | le posizioni mai scritte sono vuote (`shownInstallments`) |
+| 7 · 2,5 rate accettate | numero intero da 2 a 60 |
+
+Non bloccanti: «12-50» con ± ora resta illeggibile. Mese / Anno: riscrivere la stessa cifra continua a valere come
+«non modificata» (D-PB22, comportamento precedente a VI1): da decidere in quel dossier se si vuole altro.
+
+Secondo giro (24/12, `fc525dd..7fce25b`): approvabile, sette su sette chiusi. Il suggerimento sulle 61 rate è recepito:
+«Genera campi rate» rifiuta subito un numero fuori da 2–60 o non intero.
