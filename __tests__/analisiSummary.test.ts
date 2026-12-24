@@ -37,7 +37,6 @@ import {
   buildMonthlySpending,
   buildTypeFlowBreakdown,
   buildYearlySpending,
-  isPeriodOngoing,
   rankTopExpenses,
   resolveCategoryMovers,
   resolvePeriodThroughMonth,
@@ -114,19 +113,6 @@ describe('resolvePeriodThroughMonth', () => {
   it('should let a picked month win over the mode, and have none for the history', () => {
     expect(resolvePeriodThroughMonth(PAST_MONTH, TODAY)).toBe(PAST_MONTH.month);
     expect(resolvePeriodThroughMonth(HISTORY, TODAY)).toBeNull();
-  });
-});
-
-describe('isPeriodOngoing', () => {
-  it('should be ongoing for the running year, the running month and the history', () => {
-    expect(isPeriodOngoing(CURRENT, TODAY)).toBe(true);
-    expect(isPeriodOngoing(CURRENT_MONTH, TODAY)).toBe(true);
-    expect(isPeriodOngoing(HISTORY, TODAY)).toBe(true);
-  });
-
-  it('should be closed for a past month and a past year', () => {
-    expect(isPeriodOngoing(PAST_MONTH, TODAY)).toBe(false);
-    expect(isPeriodOngoing(PAST_YEAR, TODAY)).toBe(false);
   });
 });
 

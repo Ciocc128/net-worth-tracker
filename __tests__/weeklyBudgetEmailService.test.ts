@@ -53,7 +53,6 @@ vi.mock('@anthropic-ai/sdk', () => ({
 }));
 
 import {
-  isWeeklyBudgetDayItaly,
   buildWeeklyBudgetData,
   buildWeeklyBudgetEmailHtml,
   buildCommentContext,
@@ -71,13 +70,6 @@ function expenseDoc(
 ) {
   return { data: () => ({ type, categoryId, amount, notes, subCategoryName, date: { toDate: () => date } }) };
 }
-
-describe('isWeeklyBudgetDayItaly', () => {
-  it('is true on a Sunday and false otherwise', () => {
-    expect(isWeeklyBudgetDayItaly(new Date(2026, 2, 1, 12))).toBe(true); // 2026-03-01 is a Sunday
-    expect(isWeeklyBudgetDayItaly(new Date(2026, 2, 2, 12))).toBe(false); // Monday
-  });
-});
 
 describe('buildWeeklyBudgetData', () => {
   const now = new Date(2026, 5, 15, 12); // June 15 2026 (30-day month)

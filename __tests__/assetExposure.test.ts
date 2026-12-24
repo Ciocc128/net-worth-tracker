@@ -24,7 +24,7 @@ vi.mock('firebase/firestore', () => ({
   deleteField: vi.fn(),
 }));
 
-import { expandAssetExposure, calculatePortfolioLeverage } from '@/lib/utils/assetExposureUtils';
+import { expandAssetExposure, } from '@/lib/utils/assetExposureUtils';
 
 function makeAsset(overrides: Partial<Asset> = {}): Asset {
   return {
@@ -148,31 +148,5 @@ describe('expandAssetExposure', () => {
         { assetClass: 'equity', subCategory: undefined, marketValue: 10000, notionalValue: 10000 },
       ]);
     });
-  });
-});
-
-describe('calculatePortfolioLeverage', () => {
-  it('returns 1 when total market value is 0', () => {
-    expect(calculatePortfolioLeverage([])).toBe(1);
-    expect(calculatePortfolioLeverage([makeAsset({ quantity: 0, currentPrice: 0 })])).toBe(1);
-  });
-
-  it('returns 1 for a portfolio with no leveraged assets', () => {
-    const assets = [
-      makeAsset({ id: 'a1', quantity: 10, currentPrice: 100 }),
-      makeAsset({ id: 'a2', quantity: 5, currentPrice: 200, assetClass: 'bonds' }),
-    ];
-    expect(calculatePortfolioLeverage(assets)).toBe(1);
-  });
-
-  it('aggregates Σnotional / Σmarket across single-class and composite assets', () => {
-    const assets = [
-      // market 1000, notional 2000 (2x leveraged)
-      makeAsset({ id: 'a1', quantity: 10, currentPrice: 100, leverageRatio: 2 }),
-      // market 1000, notional 1000 (unleveraged)
-      makeAsset({ id: 'a2', quantity: 10, currentPrice: 100, assetClass: 'bonds' }),
-    ];
-    // total market = 2000, total notional = 3000 → leverage = 1.5
-    expect(calculatePortfolioLeverage(assets)).toBeCloseTo(1.5);
   });
 });

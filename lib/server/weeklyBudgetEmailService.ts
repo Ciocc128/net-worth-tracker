@@ -97,11 +97,6 @@ export interface WeeklyBudgetData {
 
 // ─── Date helper ────────────────────────────────────────────────────────────
 
-/** True when `now`, in Italy timezone, falls on a Sunday. Exported for testing. */
-export function isWeeklyBudgetDayItaly(now: Date): boolean {
-  return getItalyDate(now).getDay() === 0;
-}
-
 // ─── Status ─────────────────────────────────────────────────────────────────
 
 /**

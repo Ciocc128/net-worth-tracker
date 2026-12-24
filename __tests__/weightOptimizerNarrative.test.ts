@@ -5,7 +5,6 @@ import {
   describeConflict,
   describeModelDebtNote,
   describeObjectiveLabel,
-  describeObjectiveRow,
   describeOptimizerMode,
   describeOptimizerSnapshot,
   describeOptimizerWarning,
@@ -75,10 +74,6 @@ describe('gap / target / achieved formatting', () => {
     expect(formatObjectiveGap(o)).toBe('−0,04×');
   });
 
-  it('describeObjectiveRow composes target → achieved (gap)', () => {
-    const o = objective({ label: 'Azioni', targetValue: 102.0, achievedValue: 101.6, gapPp: -0.4 });
-    expect(describeObjectiveRow(o)).toBe('Azioni 102,0% → 101,6% (−0,4 pp)');
-  });
 });
 
 describe('describeConflict', () => {

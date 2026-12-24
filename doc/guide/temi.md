@@ -156,11 +156,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   dark. `--category-icon(-bg)` is the exception — undeclared in `:root` so `var(…, saved hue)` falls back; the dark
   block resets it with `initial`.
 - **The served CSS is `#hex` / `lab()`, never `oklch()`** (Lightning CSS down-levels it), and `getComputedStyle` hands
-  that form back. Any JS that parses a theme colour must handle all three: `lib/utils/colorLightness.ts` does, for the
-  action colours; the underwater chart now passes `var(--drawdown)` instead of wrapping a read value in `oklch(…)`
-  (which painted it black in every theme). **`useChartColors` reads L through `colorLightness`** since 2026-09-15, so
-  its too-light / too-dark fallback to `CHART_COLORS` now fires on the served forms too (before, it never did): a theme
-  whose served chart slot is above L 0.82 in light, or below 0.30 in dark, now paints the static slot instead.
+  that form back. Any JS that parses a theme colour must handle all three; the underwater chart now passes `var(--drawdown)` instead of wrapping a read value in `oklch(…)`
+  (which painted it black in every theme).
   **`colorToHex`** turns any served form into `#rrggbb` for Nivo, through `lib/hooks/useCssColorTokens.ts`.
 - **The 50/30/20 roles** (`--role-income · --role-budget · --role-need · --role-want · --role-saving ·
   --role-unclassified · --role-deficit`, Analisi's Flusso): aliases in `:root` (`--flow-in`, `--muted-foreground`,

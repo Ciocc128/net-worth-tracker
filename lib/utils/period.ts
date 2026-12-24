@@ -111,7 +111,7 @@ export interface PickerMonthRange { first: YearMonth; last: YearMonth }
  * The span of months the grid offers (D-CF2, D-CF22): from the month of the oldest row to the month of
  * the newest row — a row scheduled in the future counts, so a month with something in the calendar
  * opens — or to today's month when that is later. With no row at all only today's month is on.
- * The dates are read in the browser's calendar, the one `listExpenseYears` and the period slice use.
+ * The dates are read in the browser's calendar, the one the period slice uses.
  */
 export function pickerMonthRange(
   bounds: { oldest: Date; newest: Date } | null | undefined,

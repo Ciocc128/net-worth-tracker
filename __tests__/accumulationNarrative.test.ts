@@ -31,10 +31,8 @@ import {
   describeMeasuredOn,
   describeAccumuloDialogEyebrow,
   describeAccumuloModalEyebrow,
-  describeRecalibrateTitle,
   describeInsufficientLiquidityWarning,
   describeUnpricedWarning,
-  describeAboveTargetWarning,
   monthLabelShort,
   monthLabelLong,
   trajectoryPointLabel,
@@ -356,9 +354,6 @@ describe('modal and dialog eyebrows/titles', () => {
     expect(describeAccumuloModalEyebrow('Il mio piano')).toBe('Accumulo · Il mio piano');
   });
 
-  it('names the month being recalibrated', () => {
-    expect(describeRecalibrateTitle('2027-01')).toBe('Ricalibra rata di gennaio');
-  });
 });
 
 describe('editor warnings — the Italian singular/plural agreement', () => {
@@ -371,12 +366,6 @@ describe('editor warnings — the Italian singular/plural agreement', () => {
   it('names several unpriced positions with plural agreement and the Italian serial list', () => {
     expect(describeUnpricedWarning(['NTSG', 'VWCE', 'CL2'])).toBe(
       'NTSG, VWCE e CL2 non hanno un prezzo disponibile: non ricevono acquisti finché non li aggiorni.',
-    );
-  });
-
-  it('names a position already above target', () => {
-    expect(describeAboveTargetWarning(['CL2'])).toBe(
-      'CL2 è già sopra il target: il piano non la vende, il peso resta più alto del previsto.',
     );
   });
 

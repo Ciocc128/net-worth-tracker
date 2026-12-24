@@ -72,13 +72,6 @@ export function resolveSingleMonth(period: AnalisiPeriod, today: MonthRef): Mont
   return period.mode === 'current' || period.mode === 'ytd' ? { year: today.year, month: today.month } : null;
 }
 
-/** Whether the period is still running today — the tense of the verdict. */
-export function isPeriodOngoing(period: AnalisiPeriod, today: MonthRef): boolean {
-  if (period.mode === 'history' || period.year === null) return true;
-  if (period.year !== today.year) return false;
-  return period.month === null || period.month === today.month;
-}
-
 /** The last month a period covers, or null when it covers the whole year (or no year at all). */
 export function resolvePeriodThroughMonth(period: AnalisiPeriod, today: MonthRef): number | null {
   if (period.mode === 'history' || period.year === null) return null;

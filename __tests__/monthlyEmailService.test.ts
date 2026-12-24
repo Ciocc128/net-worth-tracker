@@ -115,9 +115,6 @@ import {
   buildEmailAiPrompt,
   resolveEmailPeriodRange,
   isLastDayOfMonthItaly,
-  isLastDayOfQuarterItaly,
-  isLastDayOfHalfYearItaly,
-  isLastDayOfYearItaly,
   monthToQuarter,
   monthToSemester,
   getQuarterStartMonth,
@@ -854,55 +851,7 @@ describe('isLastDayOfMonthItaly', () => {
 
 // ─── isLastDayOfQuarterItaly ──────────────────────────────────────────────────
 
-describe('isLastDayOfQuarterItaly', () => {
-  it('returns true on March 31 (end of Q1)', () => {
-    expect(isLastDayOfQuarterItaly(new Date('2026-03-31T10:00:00Z'))).toBe(true);
-  });
-
-  it('returns false on March 30', () => {
-    expect(isLastDayOfQuarterItaly(new Date('2026-03-30T10:00:00Z'))).toBe(false);
-  });
-
-  it('returns true on June 30 (end of Q2)', () => {
-    expect(isLastDayOfQuarterItaly(new Date('2026-06-30T10:00:00Z'))).toBe(true);
-  });
-
-  it('returns true on September 30 (end of Q3)', () => {
-    expect(isLastDayOfQuarterItaly(new Date('2026-09-30T10:00:00Z'))).toBe(true);
-  });
-
-  it('returns true on December 31 (end of Q4)', () => {
-    expect(isLastDayOfQuarterItaly(new Date('2026-12-31T10:00:00Z'))).toBe(true);
-  });
-
-  it('returns false on January 31 (last day of month but not quarter)', () => {
-    expect(isLastDayOfQuarterItaly(new Date('2026-01-31T10:00:00Z'))).toBe(false);
-  });
-
-  it('returns false on February 28', () => {
-    expect(isLastDayOfQuarterItaly(new Date('2026-02-28T10:00:00Z'))).toBe(false);
-  });
-});
-
 // ─── isLastDayOfYearItaly ─────────────────────────────────────────────────────
-
-describe('isLastDayOfYearItaly', () => {
-  it('returns true on December 31', () => {
-    expect(isLastDayOfYearItaly(new Date('2025-12-31T10:00:00Z'))).toBe(true);
-  });
-
-  it('returns false on December 30', () => {
-    expect(isLastDayOfYearItaly(new Date('2025-12-30T10:00:00Z'))).toBe(false);
-  });
-
-  it('returns false on November 30', () => {
-    expect(isLastDayOfYearItaly(new Date('2025-11-30T10:00:00Z'))).toBe(false);
-  });
-
-  it('returns false on January 1', () => {
-    expect(isLastDayOfYearItaly(new Date('2025-01-01T10:00:00Z'))).toBe(false);
-  });
-});
 
 // ─── monthToQuarter ───────────────────────────────────────────────────────────
 
@@ -982,32 +931,6 @@ describe('getMostRecentCompletedYearEnd', () => {
 });
 
 // ─── Semi-annual period helpers ──────────────────────────────────────────────
-
-describe('isLastDayOfHalfYearItaly', () => {
-  it('returns true on June 30 (end of H1)', () => {
-    expect(isLastDayOfHalfYearItaly(new Date('2026-06-30T10:00:00Z'))).toBe(true);
-  });
-
-  it('returns true on December 31 (end of H2)', () => {
-    expect(isLastDayOfHalfYearItaly(new Date('2026-12-31T10:00:00Z'))).toBe(true);
-  });
-
-  it('returns false on June 29', () => {
-    expect(isLastDayOfHalfYearItaly(new Date('2026-06-29T10:00:00Z'))).toBe(false);
-  });
-
-  it('returns false on March 31 (quarter end, not half-year end)', () => {
-    expect(isLastDayOfHalfYearItaly(new Date('2026-03-31T10:00:00Z'))).toBe(false);
-  });
-
-  it('returns false on September 30 (quarter end, not half-year end)', () => {
-    expect(isLastDayOfHalfYearItaly(new Date('2026-09-30T10:00:00Z'))).toBe(false);
-  });
-
-  it('returns false on July 31 (last day of month but not half-year)', () => {
-    expect(isLastDayOfHalfYearItaly(new Date('2026-07-31T10:00:00Z'))).toBe(false);
-  });
-});
 
 describe('monthToSemester', () => {
   it('maps June (6) to H1', () => {

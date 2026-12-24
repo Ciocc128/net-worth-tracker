@@ -27,9 +27,8 @@
   altrove» line says «Piano dei budget · Cashflow › Tracciamento».
 - **Opt-in**: `reconcileBudgetItems` only refreshes denormalized names and drops orphans, never auto-creates.
   `BudgetItem` fields are all required, fixtures included: `amount`, `period`, `kind`, `order`.
-- **Period semantics** (`getPeriodActual`): monthly = the month's spend, annual = year-to-date; annual budgets never
-  enter `validateBudgetAllocation`. The **overall** budget (the ceiling) is a cap on ALL the month's spending, while the
-  validator sums only the monthly expense *category* budgets (type budgets too left out since PB1, D-PB21) — the ceiling is not their sum (D-CF3).
+- **Period semantics** (`getPeriodActual`): monthly = the month's spend, annual = year-to-date; the **overall** budget (the ceiling) is a cap on ALL
+  the month's spending, not the sum of the category budgets (D-CF3).
 - **ONE window, «Piano dei budget · {year}»** (PB2, D-PB1–D-PB24; `BudgetPlanDialog`; it replaces «Tetto e budget»):
   opened by the mosaic's pencil («Modifica il piano dei budget»). Three steps: income − savings = what one can spend
   (`PlanLedger`), the ceiling with the bar and the verdict (`PlanBarChart`, `describePlanVerdict`), every spending category

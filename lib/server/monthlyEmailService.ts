@@ -226,28 +226,6 @@ export function isLastDayOfMonthItaly(now: Date): boolean {
 }
 
 /**
- * Returns true when the Italy-local date of `now` is the last day of a calendar quarter.
- * Quarter-end months: March (3), June (6), September (9), December (12).
- * Exported for testing.
- */
-export function isLastDayOfQuarterItaly(now: Date): boolean {
-  const italyDate = getItalyDate(now);
-  const month = italyDate.getMonth() + 1;
-  if (![3, 6, 9, 12].includes(month)) return false;
-  const lastDay = new Date(italyDate.getFullYear(), italyDate.getMonth() + 1, 0).getDate();
-  return italyDate.getDate() === lastDay;
-}
-
-/**
- * Returns true when the Italy-local date of `now` is December 31.
- * Exported for testing.
- */
-export function isLastDayOfYearItaly(now: Date): boolean {
-  const italyDate = getItalyDate(now);
-  return italyDate.getMonth() === 11 && italyDate.getDate() === 31;
-}
-
-/**
  * Returns the quarter number (1-4) for a given month (1-12).
  * Exported for testing.
  */
@@ -309,19 +287,6 @@ export function getMostRecentCompletedYearEnd(now: Date): { year: number; month:
   const italyDate = getItalyDate(now);
   // Dec 31 of the current year is still "this year", so always use year - 1
   return { year: italyDate.getFullYear() - 1, month: 12 };
-}
-
-/**
- * Returns true when the Italy-local date of `now` is the last day of a calendar half-year.
- * Half-year-end months: June (6) and December (12).
- * Exported for testing.
- */
-export function isLastDayOfHalfYearItaly(now: Date): boolean {
-  const italyDate = getItalyDate(now);
-  const month = italyDate.getMonth() + 1;
-  if (![6, 12].includes(month)) return false;
-  const lastDay = new Date(italyDate.getFullYear(), italyDate.getMonth() + 1, 0).getDate();
-  return italyDate.getDate() === lastDay;
 }
 
 /**
