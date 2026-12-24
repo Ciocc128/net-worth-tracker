@@ -14,7 +14,7 @@ Verifica: sonda «niente buchi» (§ 7.2) in e2e, più giudizio visivo e budget 
 > la categoria e D-TL4–D-TL8 confermate alle 14:53 dello stesso giorno («confermo»).
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/5u3wLbVi1oSUCwKfc7bRUQ, oggi e proposta
-> per sei pagine con pochi, medi e molti dati. Cifre e righe sono inventate; le altezze sono simulate. Dove schizzo e
+> per sei pagine con pochi, medi e molti dati. Per Tracciamento vale https://claude.ai/artifact/X9UEygWxUE8F8NDBmrwy2R (2A). Cifre e righe sono inventate; le altezze sono simulate. Dove schizzo e
 > testo dicono due cose diverse vale il testo, e la differenza va segnalata prima di implementarla.
 
 ## 1. Obiettivo
@@ -83,6 +83,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Approfondimenti | Un tile per riga in Coast, Dopo il FIRE e Proiezione (D-TL20) | nessuno; i tre grafici sono alti almeno 340 px, e in Coast la curva sta accanto alle cifre |
 | Impostazioni › Investimenti | Calcolo dei rendimenti e Costi, un tile per riga (D-TL19) | nessuno |
 | Patrimonio, «Operazioni del mese» | Accanto al totale, come oggi (D-TL19) | le operazioni dei mesi prima, solo a desktop |
+| Tracciamento | Mese: Andamento 6 \| Spese e budget 6, poi Entrate, spese e risparmio 12, Movimenti 12. Senza Andamento: Entrate, spese e risparmio 12, Spese e budget 12, Movimenti 12 (D-TL21) | il grafico di Andamento, fino a 640 px; il grafico dei mesi accanto a «Da dove entrano» |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
@@ -133,6 +134,12 @@ Quando è largo, Costi mette le cifre accanto alla lista (D-TL18).
 - **Impostazioni › Investimenti**: sotto Costi restavano 330 px.
 - **«Operazioni del mese»**: con poche operazioni elenca le più recenti dei undici mesi prima, con la loro etichetta: cinque righe in
   tutto, sei in un mese vuoto. Senza nessuna operazione restano 305 px (D-TL9).
+
+**Tracciamento**, com'è uscito da TB6. Entrate per categoria ha quasi sempre una o due righe: accanto al grafico dei dodici mesi
+lasciava fino a 119 px, e abbassando il grafico 219. Una riga intera tutta sua, la prima versione, è stata respinta dal
+proprietario. Ora a desktop le entrate stanno **dentro** Entrate, spese e risparmio: a sinistra le tre cifre e «Da dove entrano», a
+destra i mesi. Una riga filtra Movimenti come prima. Sotto `desktop:` Entrate per categoria resta la riga di sempre. Con dati di
+prova, a 1440 e a 1920, sotto la lista restano al massimo 37 px (nessuna entrata), 30 con una e zero da tre in su.
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
@@ -226,10 +233,13 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL18 | **Presa** (23/12, TB5) | Quando nella fascia ci sono solo Sintesi e Costi, Costi mette le cifre a sinistra e gli strumenti che pesano di più a destra, se sono più di tre. | Costi a 5 colonne: lo spazio va a Sintesi, che ha tre righe sole. Lasciarlo com'era: largo per quello che dice. Le cifre a sinistra anche con tre strumenti o meno: la lista finirebbe molto prima di Sintesi. |
 | D-TL19 | **Presa** (24/12, TB6) | In Impostazioni › Investimenti ogni tile prende una riga; in Patrimonio «Operazioni del mese» mostra anche quelle dei mesi prima, solo a desktop. | Lasciare i due tile affiancati: 330 px bianchi sotto Costi. Lasciare la sola frase in un mese senza operazioni: 305 px. |
 | D-TL20 | **Presa** (24/12, TB6) | In Approfondimenti ogni tile prende una riga, con gli scenari in tre colonne; i tre grafici sono alti almeno 340 px. Coast piace di base al proprietario, che ha chiesto il grafico più alto. | Alzare il grafico accanto: il vuoto è nel tile degli scenari, che ha tre righe e basta. I grafici a 240 px, prima versione: allargati a tutta la riga risultano schiacciati. |
+| D-TL21 | **Presa** (24/12, TB6) | A desktop Entrate per categoria entra in Entrate, spese e risparmio come «Da dove entrano», e il tile prende 12 colonne, con e senza Andamento. Sostituisce l'8 + 4 di D-CF16 e D-CF35. | Un tile per riga, prima versione: respinto («una riga così grande per quasi sempre solo 2 righe non ha senso»). Due colonne indipendenti: funziona, il proprietario ha preferito questa. Due barre «da dove entrano, dove vanno»: ripete spese e risparmio. 8 + 4 col grafico più basso: 219 px bianchi. |
+| D-TL22 | **Presa** (24/12, TB6) | Fino a due categorie le righe hanno icona e «N voci»; da tre in su sono di una riga, fino a cinque più «Altre categorie». L'altezza minima del grafico segue quante sono (110, 130, 150 px) ed è uguale nelle due viste: cambiare vista non sposta la pagina. Le frasi e le cifre delle due viste occupano lo stesso spazio (a 1280 una frase su due righe spostava la pagina di 19 px, trovato dalla review), e i mesi in deficit sono in tre lettere («mar, lug e ago»): sul Mac una nota su tre righe alzava il tile di 16 px. | Righe sempre complete: con sei entrate il tile cresce di circa 100 px. Altezza misurata nel browser: contare le righe basta. |
+| D-TL23 | **Presa** (24/12, TB6) | Il grafico di Andamento cresce fino a 640 px (era 520), per pareggiare Spese e budget con i budget dell'anno. | 520 px: accanto ai budget dell'anno restavano 98 px bianchi. |
 
 Tracciamento, il resto di Patrimonio e Centri di costo: la prima versione di TB6 dava una riga intera a tile con poche righe e il
 proprietario l'ha respinta il 24/12 («non riempiono bene lo spazio»). Si riprogettano una pagina per volta, con alternative: D-TL21–23
-Tracciamento, D-TL24–26 Patrimonio, D-TL27–29 Centri.
+Tracciamento (presa, qui sopra), D-TL24–26 Patrimonio, D-TL27–29 Centri.
 
 ## 9. Punti aperti
 
@@ -254,4 +264,8 @@ Tracciamento, D-TL24–26 Patrimonio, D-TL27–29 Centri.
   fuori dal modello sono già tutte mostrate. A 1920, 12 px.
 - Effetto ripete quasi uguale l'avviso «Il portafoglio modello pesa…»: accorparlo ridurrebbe l'altezza, ma cambia un
   testo. In TB1 non è servito: resta com'è.
-- I minimi e i massimi dei grafici, uno per grafico: `AndamentoTile` ha già un tetto voluto di 520 px, che resta.
+- I minimi e i massimi dei grafici, uno per grafico: `AndamentoTile` ha un tetto voluto di 640 px (D-TL23).
+- Tracciamento, trovato in TB6: in un mese senza nessuna spesa né budget Spese e budget per categoria mostra un riquadro vuoto di
+  circa 270 px. C'era già; il contenuto da mostrare lì è una scelta del proprietario.
+- Tracciamento: da tre entrate in su la riga non dice più «in calendario il 27» a desktop. Lo dicono Movimenti e, sotto `desktop:`,
+  Entrate per categoria.
