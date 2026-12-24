@@ -9,6 +9,7 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { describeMonthTrades, monthWithPrepositionA } from '@/lib/utils/patrimonioNarrative';
 import type { MonthTradeRow, MonthTradesSummary } from '@/lib/utils/patrimonioSummary';
+import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { useActionColors } from '@/lib/hooks/useActionColors';
 import { ActionChip } from '@/components/allocation/ActionChip';
@@ -16,6 +17,12 @@ import { Tile, TILE_FOOTER_ACTION_CLASS, type TileCollapse } from '@/components/
 
 /** Rows shown by default; beyond these the footer expands to the whole month in place. */
 const MAX_ROWS = 5;
+/** The rows the hero's height holds at 1440 (TB6): five under the label of the earlier ones and over the footer, six in an empty month. */
+const FILL_ROWS = 5;
+/** px of a row at 1440: 36 asked, 32 to 44 drawn (D-TL5), so the list ends at the footer without scrolling for a few px. */
+const FILL_ROW_CLASS = 'desktop:max-h-[44px] desktop:min-h-[32px] desktop:flex-[1_1_36px] desktop:py-0';
+
+const NO_ROWS: MonthTradeRow[] = [];
 
 const DAY_MONTH = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2-digit', timeZone: 'Europe/Rome' });
 
@@ -28,8 +35,8 @@ interface MovimentiTileProps {
   /** The ledger is still being fetched: say so instead of "Nessuna operazione". */
   loading?: boolean;
   assetsById: Map<string, Asset>;
-  /** The month before, for the empty month's reference rows (D-AS10); absent when its ledger is not read. */
-  previous?: MonthTradesSummary | null;
+  /** The trades before the month, newest first (`listEarlierTrades`): the reference rows of a month with few of its own (D-AS10, D-TL2). */
+  earlier?: MonthTradeRow[];
   /** A row opens the instrument's movements (AssetMovementsDialog). */
   onOpenMovements: (asset: Asset) => void;
   /** The row below `desktop:` (`useMobileSections().collapse(id)`); `undefined` at 1440. */
@@ -49,12 +56,23 @@ interface MovimentiTileProps {
  * first, and the net money that went into the portfolio. Adjustments and migration baselines
  * are not trades and never appear (see summarizeMonthTrades).
  */
-export function MovimentiTile({ summary, month, ledgerReady, loading = false, assetsById, previous = null, onOpenMovements, collapse, asideWhenClosed, scrollBody = false, className }: MovimentiTileProps) {
+export function MovimentiTile({ summary, month, ledgerReady, loading = false, assetsById, earlier = NO_ROWS, onOpenMovements, collapse, asideWhenClosed, scrollBody = false, className }: MovimentiTileProps) {
   // The month's trades, the latest five by default — the footer expands to all of them in place.
   const [showAll, setShowAll] = useState(false);
   const actionColors = useActionColors();
   const rows = showAll ? summary.rows : summary.rows.slice(0, MAX_ROWS);
-  const [bodyRef, bodyScrolls] = useScrollsVertically<HTMLDivElement>(`${rows.length}:${summary.count}`);
+  // At 1440, beside the hero, the rows the month leaves free go to the trades before it; elsewhere an empty month shows
+  // three of the month before, and a month with trades shows its own alone.
+  const fills = scrollBody && !collapse;
+  const previousMonth = ((month + 10) % 12) + 1;
+  const reference = !ledgerReady || loading || showAll
+    ? NO_ROWS
+    : fills
+      ? earlier.slice(0, summary.count === 0 ? FILL_ROWS + 1 : Math.max(0, FILL_ROWS - summary.count))
+      : summary.count === 0
+        ? earlier.filter((row) => getItalyMonthYear(row.date).month === previousMonth).slice(0, 3)
+        : NO_ROWS;
+  const [bodyRef, bodyScrolls] = useScrollsVertically<HTMLDivElement>(`${rows.length}:${reference.length}:${summary.count}`);
   const bodyClass = cn('flex flex-col divide-y divide-border', scrollBody && 'desktop:min-h-0 desktop:flex-1 desktop:overflow-y-auto desktop:overscroll-contain lime-quiet-scroll');
   const bodyScrollProps = bodyScrolls ? { tabIndex: 0, role: 'region', 'aria-label': 'Operazioni del mese, elenco scorrevole' } : {};
   const monthName = MONTH_NAMES[month - 1].toLowerCase();
@@ -69,7 +87,10 @@ export function MovimentiTile({ summary, month, ledgerReady, loading = false, as
             type="button"
             onClick={() => asset && onOpenMovements(asset)}
             disabled={!asset}
-            className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent"
+            className={cn(
+              '-mx-2 flex items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent',
+              fills && FILL_ROW_CLASS,
+            )}
             aria-label={`${DAY_MONTH.format(row.date)}, ${asset ? getAssetDisplayTicker(asset) : 'strumento eliminato'}, ${isBuy ? 'acquisto' : 'vendita'}, ${cachedFormatCurrencyEUR(row.amountEur)}`}
           >
             <span className="w-[38px] shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -89,8 +110,10 @@ export function MovimentiTile({ summary, month, ledgerReady, loading = false, as
         );
   };
 
-  const referenceRows = !loading && ledgerReady && summary.count === 0 && previous ? previous.rows.slice(0, 3) : [];
-  const previousName = MONTH_NAMES[(month + 10) % 12].toLowerCase();
+  const allPrevious = reference.every((row) => getItalyMonthYear(row.date).month === previousMonth);
+  const referenceLabel = allPrevious
+    ? `${summary.count === 0 ? 'Gli ultimi, di' : 'Prima, a'} ${MONTH_NAMES[previousMonth - 1].toLowerCase()}`
+    : 'Le ultime, prima di questo mese';
 
   return (
     <Tile
@@ -119,11 +142,13 @@ export function MovimentiTile({ summary, month, ledgerReady, loading = false, as
       ) : rows.length > 0 ? (
         <div ref={bodyRef} className={cn('mt-2.5', bodyClass)} {...bodyScrollProps}>
           {rows.map(renderRow)}
+          {reference.length > 0 && <p className="pb-1 pt-3 text-[11px] text-muted-foreground">{referenceLabel}</p>}
+          {reference.map(renderRow)}
         </div>
-      ) : referenceRows.length > 0 ? (
+      ) : reference.length > 0 ? (
         <div className={cn('mt-3', scrollBody && 'desktop:flex desktop:min-h-0 desktop:flex-1 desktop:flex-col')}>
-          <p className="text-[11px] text-muted-foreground">Gli ultimi, di {previousName}</p>
-          <div ref={bodyRef} className={cn('mt-1', bodyClass)} {...bodyScrollProps}>{referenceRows.map(renderRow)}</div>
+          <p className="text-[11px] text-muted-foreground">{referenceLabel}</p>
+          <div ref={bodyRef} className={cn('mt-1', bodyClass)} {...bodyScrollProps}>{reference.map(renderRow)}</div>
         </div>
       ) : null}
       {ledgerReady && !loading && summary.count > 0 && (

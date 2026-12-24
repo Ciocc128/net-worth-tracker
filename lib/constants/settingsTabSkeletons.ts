@@ -12,15 +12,14 @@ export const CASHFLOW_SETTINGS_SKELETON_CELLS: TileSkeletonCell[] = [
   { span: 12, lines: 8 },
   { span: 6, lines: 5 },
   { span: 6, lines: 5 },
-  { span: 6, lines: 5 },
-  { span: 6, lines: 5 },
+  { span: 12, lines: 4 },
+  { span: 12, lines: 6 },
   { span: 12, lines: 5 },
 ];
 
 export const INVESTIMENTI_SKELETON_CELLS: TileSkeletonCell[] = [
-  { span: 6, lines: 8 },
-  { span: 6, lines: 6 },
-  { span: 6, lines: 3 },
+  { span: 12, lines: 8 },
+  { span: 12, lines: 3 },
 ];
 
 export const AVANZATE_SKELETON_CELLS: TileSkeletonCell[] = [

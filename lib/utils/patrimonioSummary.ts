@@ -461,3 +461,37 @@ function describePayoffAnswer(payoff: MortgageSummary['payoff']): Narrative | nu
   if (payoff.kind === 'never') return [{ text: 'il debito non scende' }];
   return [{ text: 'fine prevista ' }, { text: shortMonthYear(payoff.date), mono: true }];
 }
+
+export interface InstrumentReturnColumns {
+  /** Highest return first. */
+  best: DashboardOverviewTopAsset[];
+  /** Lowest return first; no position is in both columns. */
+  worst: DashboardOverviewTopAsset[];
+}
+
+/** The rows of each column of «Guadagno sul costo» at `desktop:` that make it as tall as «Classi» with `classCount` rows. */
+export function returnRowsBeside(classCount: number): number {
+  // Both tiles are 6 columns wide: Classi has its bar where Guadagno has the KPI, two rows' height more.
+  return Math.max(1, classCount - 2);
+}
+
+/** The ranking of `rankInstrumentReturns` in two columns of at most `rows`: with few positions each column gets half. */
+export function splitInstrumentReturns(topAssets: DashboardOverviewTopAsset[], rows: number): InstrumentReturnColumns {
+  const measured = rankInstrumentReturns(topAssets, topAssets.length).best;
+  const best = measured.slice(0, Math.min(rows, Math.ceil(measured.length / 2)));
+  const worst = measured.slice(best.length).slice(-rows).reverse();
+  return { best, worst };
+}
+
+/**
+ * The trades of the twelve months before `period`, newest first: the reference rows under a month with few of its own
+ * (The Empty-Tile-Has-A-Reference Rule). Twelve months because a row prints its day and month, not its year.
+ */
+export function listEarlierTrades(transactions: AssetTransaction[], period: { month: number; year: number }, limit: number): MonthTradeRow[] {
+  const rows: MonthTradeRow[] = [];
+  for (let back = 1; back <= 12 && rows.length < limit; back++) {
+    const index = period.year * 12 + (period.month - 1) - back;
+    rows.push(...summarizeMonthTrades(transactions, { month: (index % 12) + 1, year: Math.floor(index / 12) }).rows);
+  }
+  return rows.slice(0, limit);
+}

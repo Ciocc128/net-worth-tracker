@@ -7,7 +7,9 @@
  *
  *   Desktop (12 col): Patrimonio(5, low) | Conti(3) | Operazioni del mese(4)
  *                     Strumenti(12)
- *                     Classi(4) | Rendimento(4) | Intestatari(4)   (6 | 6 without Intestatari)
+ *                     Classi(6) | Rendimento(6)
+ *                     [Intestatari(12)]   (4 | 4 | 4 until TB6, 2026-12-24: a list of two or three
+ *                     names never was as tall as its neighbours)
  *                     [Mutuo(12) — one per loan with instalments linked to it]
  *                     (R4, RU7, 2026-11-23: the table is the second row)
  *   Below desktop:    ONE sequence, the DOM above (The First-Screen Rule; since 2026-10-14):
@@ -35,7 +37,7 @@
 
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -80,12 +82,15 @@ import {
   isCashAccount,
   isHeld,
   isLiquidityRow,
+  listEarlierTrades,
   PATRIMONIO_PATRIMONIO_ID,
   PATRIMONIO_SECTION_IDS,
   patrimonioMutuoSectionId,
   patrimonioVerdictNamesMarket,
   rankInstrumentReturns,
+  returnRowsBeside,
   selectPatrimonioStrip,
+  splitInstrumentReturns,
   resolveLastPriceUpdate,
   summarizeCashAccounts,
   summarizeMonthTrades,
@@ -104,7 +109,7 @@ import { resolveLivedCashflow } from '@/lib/utils/overviewNarrative';
 import { PageContainer } from '@/components/layout/PageContainer';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PageVerdict } from '@/components/ui/page-verdict';
-import { TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
+import { TILE_CAPPED_ROWS_CLASS, TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { PageRest } from '@/components/ui/page-rest';
 import { RowAnswers } from '@/components/ui/row-answers';
@@ -142,6 +147,10 @@ const SKELETON_CELLS = [
 
 /** How many instruments the hero footer names in its "Mercato:" digest. */
 const DIGEST_INSTRUMENTS = 3;
+/** The most «Operazioni del mese» has room for beside the hero, in a month with none (MovimentiTile). */
+const EARLIER_TRADES = 6;
+/** The rows of Classi end on Guadagno's line (TB6): a row more or less between the two is spread over them. */
+const cappedRows = (rows: ReactNode) => <div className={TILE_CAPPED_ROWS_CLASS}>{rows}</div>;
 
 /** The rows' eyebrows, as the controller announces them (a failed read, a strip cell's «apre …»). */
 const ROW_EYEBROWS = {
@@ -393,11 +402,8 @@ export default function AssetsPage() {
 
   const cashSummary = useMemo(() => summarizeCashAccounts(liquidityRows, totalValue), [liquidityRows, totalValue]);
   const tradesSummary = useMemo(() => summarizeMonthTrades(trades, today), [trades, today]);
-  // The month before, only for the empty month's reference rows (MovimentiTile).
-  const previousTradesSummary = useMemo(
-    () => summarizeMonthTrades(trades, today.month === 1 ? { month: 12, year: today.year - 1 } : { month: today.month - 1, year: today.year }),
-    [trades, today],
-  );
+  // The trades before the month, for the rows a month with few trades leaves free (MovimentiTile).
+  const earlierTrades = useMemo(() => listEarlierTrades(trades, today, EARLIER_TRADES), [trades, today]);
   const gains = useMemo(() => summarizeUnrealizedGains(instruments), [instruments]);
   const ranking = useMemo(() => rankInstrumentReturns(overview?.topAssets ?? []), [overview]);
   const performance = useMemo(() => computeAssetPerformanceDeltas(instruments, snapshots, today), [instruments, snapshots, today]);
@@ -479,6 +485,8 @@ export default function AssetsPage() {
     sections: sectionSpecs,
     defaultOpen: overviewUnavailable ? OVERVIEW_FAILED_DEFAULT_OPEN : NO_DEFAULT_OPEN,
   });
+  // Best and worst side by side, as many as Classi beside them has rows; below `desktop:` the tile keeps its short ranking.
+  const returnColumns = sections.compact ? null : splitInstrumentReturns(overview?.topAssets ?? [], returnRowsBeside(assetClassData.length));
   // At 768 the same rows on two columns; on a tablet in landscape the index beside the verdict and
   // THE tile (lib/utils/tabletComposition.ts). The specs ARE the DOM's rows. With the overview unread
   // there is no THE tile and no stage: the plain grid, every wide row on both columns at 768.
@@ -700,6 +708,7 @@ export default function AssetsPage() {
         <div className={overviewUnavailable ? undefined : COMPACT_GRID_WRAPPER_CLASS}>
         <div
           className={overviewUnavailable ? PLAIN_GRID_CLASS : COMPACT_GRID_CLASS}
+          data-testid="patrimonio-grid"
         >
           {!overviewUnavailable && (
             <div data-stage="lead" className={cn(TILE_CELL_CLASS, leadCellClass(!overviewUnavailable), 'desktop:col-span-5')}>
@@ -773,7 +782,7 @@ export default function AssetsPage() {
             ) : (
               <MovimentiTile
                 summary={tradesSummary}
-                previous={previousTradesSummary}
+                earlier={earlierTrades}
                 month={today.month}
                 ledgerReady={ledgerReady}
                 loading={ledgerReady && loadingTrades}
@@ -832,13 +841,14 @@ export default function AssetsPage() {
           {!overviewUnavailable && (
             <>
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), ownership ? 'desktop:col-span-4' : 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.classi), 'desktop:col-span-6')}
               >
                 <ComposizioneTile
                   eyebrow="Classi"
                   collapse={sections.collapse(PATRIMONIO_SECTION_IDS.classi)}
                   asideWhenClosed="per asset class"
                   data={assetClassData}
+                  wrapRows={cappedRows}
                   footer={
                     showAllocazione ? (
                       <>
@@ -854,7 +864,7 @@ export default function AssetsPage() {
               </div>
 
               <div
-                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), ownership ? 'desktop:col-span-4' : 'desktop:col-span-6')}
+                className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.rendimento), 'desktop:col-span-6')}
               >
                 <RendimentoTile
                   gains={gains}
@@ -863,6 +873,7 @@ export default function AssetsPage() {
                   collapse={sections.collapse(PATRIMONIO_SECTION_IDS.rendimento)}
                   asideWhenClosed="vs PMC"
                   liftedFigures={rendimentoLifted}
+                  columns={returnColumns}
                 />
               </div>
             </>
@@ -873,13 +884,12 @@ export default function AssetsPage() {
               the live assets here. */}
           {ownership && (
             <div
-              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', overviewUnavailable ? 'desktop:col-span-12' : 'desktop:col-span-4')}
+              className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PATRIMONIO_SECTION_IDS.intestatari), overviewUnavailable && 'tablet:col-span-2', 'desktop:col-span-12')}
             >
               <IntestatariTile
                 summary={ownership}
                 collapse={sections.collapse(PATRIMONIO_SECTION_IDS.intestatari)}
                 asideWhenClosed="quote per persona"
-                dense={!overviewUnavailable && !sections.compact}
               />
             </div>
           )}

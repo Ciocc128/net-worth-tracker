@@ -58,6 +58,9 @@ export function CoastTraguardoTile({ reading, target, caption, chart, footer, st
       ariaLabel="Verso il FIRE (Coast)"
       className={className}
     >
+      {/* At `desktop:` the tile is a whole row (TB6): the figures beside the curve, which is as tall as they are. */}
+      <div className="flex flex-1 flex-col desktop:grid desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] desktop:gap-x-10">
+      <div className="max-desktop:contents">
       <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mt-3.5')}>
         {target.reached ? 'Oltre il numero Coast FIRE' : 'Mancano al numero Coast FIRE'}
         {target.isBridge && ' · modello ponte'}
@@ -102,11 +105,14 @@ export function CoastTraguardoTile({ reading, target, caption, chart, footer, st
         </div>
       )}
 
+      </div>
+
       {/* The chart stretches with the tile's free height: the SVG's 100% height resolves
           against the absolutely positioned box, never against its own ratio. */}
       {/* Below `desktop:` the plot yields to 120px, never the reading (The First-Screen Rule, since 2026-10-15). */}
       <div className="relative mt-4 flex-1 max-desktop:min-h-[120px] desktop:min-h-[240px]">
         <div className="absolute inset-0">{chart}</div>
+      </div>
       </div>
 
       <NarrativeText segments={footer} className="mt-3.5 border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground" figureClassName="font-medium" />
