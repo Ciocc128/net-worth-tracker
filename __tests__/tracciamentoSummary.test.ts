@@ -34,6 +34,7 @@ import {
   previousComparisonWindow,
   previousPeriod,
   describeCategoryRowDetail,
+  flowsPlotMinHeight,
   rankCategories,
   resolveAnchorMonth,
   resolveFlowWindow,
@@ -803,7 +804,14 @@ describe('selectSavingsCells (CF7, D-CF12)', () => {
     expect(cells[0].rate).toBeCloseTo(66.667, 2);
     expect(cells[1]).toMatchObject({ label: 'Media 3 mesi', caption: 'mesi chiusi' });
     expect(cells[1].rate).toBeCloseTo(5.556, 2);
-    expect(cells[2]).toEqual({ label: 'In deficit', rate: null, value: '1', caption: 'giugno' });
+    expect(cells[2]).toEqual({ label: 'In deficit', rate: null, value: '1', caption: 'giugno', shortCaption: 'giu' });
+  });
+
+  it('should name the deficit months in three letters too, three of them and the count of the rest (D-TL22)', () => {
+    // Five closed months, every one 3500 out of 3000 in; August is running and is never ranked.
+    const losing = summarizeSavingsHistory([...[3, 4, 5, 6, 7].map((n) => month(n, 3500)), month(8, 1000)], NOW);
+    const [, , deficit] = selectSavingsCells({ period: AUGUST, totals, history: losing, hasCalendar: false });
+    expect(deficit).toMatchObject({ value: '5', caption: 'marzo, aprile, maggio e altri 2', shortCaption: 'mar, apr, mag e altri 2' });
   });
 
   it('should give a year its rate, its best month and the deficit months', () => {
@@ -852,5 +860,11 @@ describe('CF9 — the second line of an income row (D-CF15)', () => {
 
   it('gives no detail unless the caller asks for it', () => {
     expect(rankCategories([income(1000, 3, 'Stipendio')], 'income').rows[0].detail).toBeUndefined();
+  });
+});
+
+describe('flowsPlotMinHeight', () => {
+  it('gives the months’ chart a lower floor beside a short income list (D-TL22)', () => {
+    expect([0, 1, 2, 3, 5].map(flowsPlotMinHeight)).toEqual([110, 130, 130, 150, 150]);
   });
 });

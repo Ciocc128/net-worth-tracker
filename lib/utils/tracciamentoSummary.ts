@@ -580,13 +580,16 @@ export interface SavingsCell {
   approximate?: boolean;
   /** The words under the figure: a month's name, «mesi chiusi», «aprile», the deficit months. */
   caption: string;
+  /** The deficit months in three letters («mar, lug e ago»), where the cell is a narrow column (from `desktop:`, D-TL22). */
+  shortCaption?: string;
   /** The deficit cell prints a count in `value` instead of a rate. */
   value?: string;
 }
 
 /** «marzo, luglio e agosto» — up to three names, the rest «un altro» / «altri N». */
-export function listMonthNames(months: MonthFlow[]): string {
-  const names = months.slice(0, 3).map((m) => MONTH_NAMES[m.month - 1].toLowerCase());
+export function listMonthNames(months: MonthFlow[], short = false): string {
+  const vocabulary = short ? MONTH_NAMES_SHORT : MONTH_NAMES;
+  const names = months.slice(0, 3).map((m) => vocabulary[m.month - 1].toLowerCase());
   const hidden = months.length - names.length;
   if (hidden > 0) names.push(hidden === 1 ? 'un altro' : `altri ${hidden}`);
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
@@ -606,6 +609,7 @@ export function selectSavingsCells({ period, totals, history, hasCalendar }: { p
     rate: null,
     value: String(history.deficitMonths.length),
     caption: history.deficitMonths.length > 0 ? listMonthNames(history.deficitMonths) : 'nessun mese',
+    ...(history.deficitMonths.length > 0 ? { shortCaption: listMonthNames(history.deficitMonths, true) } : {}),
   };
   if (period.kind === 'month') {
     const index = history.months.findIndex((m) => m.year === period.year && m.month === period.month);
@@ -710,6 +714,15 @@ export function rankCategories(
     total,
     remainder: ranked.length > limit && remainderAmount > 0 ? { amount: remainderAmount, percentage: (remainderAmount / total) * 100 } : null,
   };
+}
+
+/**
+ * The floor in px, from `desktop:`, of the months' chart beside «Da dove entrano» (D-TL22): it follows how many categories
+ * the list draws, so a short list never leaves a blank under it. Counted, not measured.
+ */
+export function flowsPlotMinHeight(incomeCategories: number): number {
+  if (incomeCategories === 0) return 110;
+  return incomeCategories <= 2 ? 130 : 150;
 }
 
 /**
