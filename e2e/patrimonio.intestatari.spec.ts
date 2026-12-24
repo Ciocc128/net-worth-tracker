@@ -79,22 +79,24 @@ async function groups(page: Page) {
   const list = page.getByRole('list', { name: LIST }).filter({ visible: true });
   return list.getByRole('listitem').evaluateAll((items) =>
     items.map((item) => {
-      const closing = item.innerText.match(/^(?:(\d+) asset|e altri (\d+)|(e un altro))$/m);
+      const closing = (item as HTMLElement).innerText.match(/^(?:(\d+) asset|e altri (\d+)|(e un altro))$/m);
       return { listed: item.querySelectorAll('[data-fill-row]').length, left: closing ? Number(closing[1] ?? closing[2] ?? 1) : 0 };
     }),
   );
 }
 
-for (const extra of [0, 4, 9]) {
+for (const extra of [0, 1, 9]) {
   test(`nessun buco nella terza riga con ${extra} strumenti in più, e i conti tornano`, async ({ page }) => {
     await seedAssets(extra);
     const { db } = await admin();
     const held = (await db.collection('assets').where('userId', '==', UID).get()).docs.filter((doc) => doc.data().quantity !== 0).length;
     for (const width of [1440, 1920]) {
       await visit(page, width);
-      const tiles = await expectNoHoles(page, GRID, `${extra} in più a ${width}`, { columns: 5, outOfRows: FIRST_ROW });
+      const tiles = await expectNoHoles(page, GRID, `${extra} in più a ${width}`, { columns: 4, outOfRows: extra === 0 ? [...FIRST_ROW, 'Classi'] : FIRST_ROW });
       const row = ['Classi', 'Guadagno sul costo', 'Intestatari'].map((label) => tiles.find((tile) => tile.label === label)!);
       expect(new Set(row.map((tile) => tile.height)).size).toBe(1);
+      // Con i soli asset del seme le classi sono cinque, tutte a schermo: Classi ha finito le righe (D-TL9).
+      if (extra === 0) await expect(page.getByRole('region', { name: 'Classi', exact: true }).locator('.divide-y > div')).toHaveCount(5);
       const people = await groups(page);
       expect(people.reduce((sum, person) => sum + person.listed, 0)).toBeGreaterThan(0);
       // Nessun asset è diviso: ognuno sta in un gruppo solo.
@@ -104,9 +106,9 @@ for (const extra of [0, 4, 9]) {
 }
 
 test('sotto desktop restano le righe con la barra; allargando, la riga è quella di chi apre la pagina larga', async ({ page }) => {
-  await seedAssets(4);
+  await seedAssets(3);
   await visit(page, 1440);
-  const options = { columns: 5, outOfRows: FIRST_ROW };
+  const options = { columns: 4, outOfRows: FIRST_ROW };
   const direct = await expectNoHoles(page, GRID, 'aperta a 1440', options);
   const people = await groups(page);
 
