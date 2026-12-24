@@ -141,6 +141,8 @@ nel browser, così Cashflow e Patrimonio non caricano `useFillRows`.
 - **Impostazioni**: sotto Costi restavano 330 px, in Reddito e storico 166.
 - **Patrimonio**: con poche operazioni nel mese «Operazioni del mese» elenca, solo a desktop, le più recenti dei dodici mesi prima,
   con la loro etichetta. Guadagno sul costo affianca i migliori e i peggiori, tanti quanti ne servono per pareggiare Classi.
+- **Peso**, misurato nel cloud contro `main`: Patrimonio da 772,8 a 773,0 KB (tetto 773), Cashflow da 846,4 a 846,6 (già rosso,
+  tetto 804 invariato), FIRE +0,1. Nessun tetto alzato.
 
 **Strategia**, com'è uscita da TB1. Un modello corto lascia di solito molti strumenti fuori: i più grandi prendono una
 riga ciascuno. Un modello oltre 12 righe mostra 8 pesi più quelli che ci stanno, con «Mostra
