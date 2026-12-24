@@ -13,6 +13,7 @@
  *   Desktop (12 col): Traguardo(12, the figures beside the curve)
  *                     Afflussi(12)
  *                     Scenari(12, three columns)
+ *                     With one event Afflussi(4) | Scenari(8, rows), with two 6 | 6 (D-TL30).
  *                     (TB6, 2026-12-24, doc/tile-senza-buchi/README.md § 5: 5 | 7 until then)
  *   Without any inflow (§ 17 RCO7–RCO8) the Afflussi tile is not drawn.
  *   Below desktop:    ONE sequence, the DOM above (DESIGN.md → The First-Screen Rule,
@@ -143,12 +144,17 @@ const SKELETON_CELLS = COAST_TAB_SKELETON_CELLS;
  * The cells of the grid: one class per tile, shared by the data and the empty branches. ONE
  * sequence, no `order-*` (The First-Screen Rule); on a tablet a row cell adds the place
  * `useTabletComposition` gives it at 768 (in landscape the rows sit in the index beside the verdict
- * and THE tile, lib/utils/tabletComposition.ts). At `desktop:` every tile is a whole row (TB6,
+ * and THE tile, lib/utils/tabletComposition.ts). At `desktop:` every tile is a whole row, but a short Afflussi (`SHORT_INFLOW_ROWS`) (TB6,
  * doc/tile-senza-buchi/README.md § 5): three scenarios never were as tall as the figures and the curve beside them.
  */
 const TRAGUARDO_CELL = cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-12');
 const AFFLUSSI_CELL = cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12');
 const SCENARI_CELL = cn(TILE_ROW_CELL_CLASS, 'desktop:col-span-12');
+/** By number of events: one or two do not fill a row, so Afflussi shares it with the Scenari, whose three rows are about as tall (D-TL30). */
+const SHORT_INFLOW_ROWS: Partial<Record<number, { afflussi: string; scenari: string }>> = {
+  1: { afflussi: 'desktop:col-span-4', scenari: 'desktop:col-span-8' },
+  2: { afflussi: 'desktop:col-span-6', scenari: 'desktop:col-span-6' },
+};
 
 /** The rows below `desktop:`, in the DOM's order: every tile but Traguardo, THE tile (The First-Screen Rule). No row carries `failed`. */
 const COAST_SECTIONS: readonly SectionSpec[] = [
@@ -322,6 +328,7 @@ export function CoastFireTab() {
   // and the scenario rows the tiles print; the lock as the scope line only below `desktop:`.
   // §17 RCO7: no event at all (pensions, fund, dated flows) = no Afflussi tile; its one line moves to the Traguardo's footer.
   const hasInflows = inflowEvents.length > 0;
+  const shortRow = SHORT_INFLOW_ROWS[inflowEvents.length];
   const drawsAfflussi = hasInflows || !coastProjection || !baseScenario || !target;
   const sections = useMobileSections({ route: 'fire-simulations', tab: 'coast', sections: drawsAfflussi ? COAST_SECTIONS : COAST_SECTIONS_NO_INFLOWS });
   const stageRef = useTabletStage();
@@ -464,7 +471,7 @@ export function CoastFireTab() {
         <PageRest sections={sections} className={REST_CELL_CLASS} />
 
         {hasInflows && (
-          <div className={cn(AFFLUSSI_CELL, tablet.cellClass(COAST_SECTION_IDS.afflussi))}>
+          <div className={cn(AFFLUSSI_CELL, shortRow?.afflussi, tablet.cellClass(COAST_SECTION_IDS.afflussi))}>
             <AfflussiTile
               collapse={sections.collapse(COAST_SECTION_IDS.afflussi)}
               asideWhenClosed={COAST_CLOSED_ASIDES[COAST_SECTION_IDS.afflussi]}
@@ -476,8 +483,9 @@ export function CoastFireTab() {
           </div>
         )}
 
-        <div className={cn(SCENARI_CELL, tablet.cellClass(COAST_SECTION_IDS.scenari))}>
+        <div className={cn(SCENARI_CELL, shortRow?.scenari, tablet.cellClass(COAST_SECTION_IDS.scenari))}>
           <CoastScenariTile
+            stacked={shortRow !== undefined}
             collapse={sections.collapse(COAST_SECTION_IDS.scenari)}
             asideWhenClosed={COAST_CLOSED_ASIDES[COAST_SECTION_IDS.scenari]}
             reading={describeCoastScenarios(scenarioRows)}
