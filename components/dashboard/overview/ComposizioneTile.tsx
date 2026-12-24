@@ -26,11 +26,10 @@ interface ComposizioneTileProps {
   /** `breathingRows` on a page whose columns end on the same line (The No-Holes Rule). */
   wrapRows?: WrapRows;
   className?: string;
-  extra?: ReactNode;
 }
 
 /** "Dove sono i soldi?" — one stacked bar and a flat legend with value and share per class. */
-export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, collapse, asideWhenClosed, wrapRows = plainRows, className, extra }: ComposizioneTileProps) {
+export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, collapse, asideWhenClosed, wrapRows = plainRows, className }: ComposizioneTileProps) {
   const classes = data
     .filter((d) => d.percentage > 0)
     .map((d) => ({ assetClass: d.assetClass ?? d.name, percentage: d.percentage }));
@@ -83,7 +82,6 @@ export function ComposizioneTile({ data, eyebrow = 'Composizione', footer, colla
           </div>
         </>
       )}
-      {extra}
       {footer && <div className="mt-auto border-t border-border pt-3.5 text-[11px] text-muted-foreground">{footer}</div>}
     </OverviewTile>
   );

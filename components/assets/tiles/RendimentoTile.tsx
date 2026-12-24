@@ -136,7 +136,7 @@ export function RendimentoTile({ gains, ranking, rankedFrom, collapse, asideWhen
             )}
           </div>
           {columns && columns.best.length > 0 && (
-            <div className={cn('mt-3 flex-1', (columns as any).stacked ? 'flex flex-col gap-2.5' : cn('grid gap-x-10', columns.worst.length > 0 && 'grid-cols-2'))}>
+            <div className={cn('mt-3 grid flex-1 gap-x-10', columns.worst.length > 0 && 'grid-cols-2')}>
               <ReturnColumn title={columns.best.length === 1 ? 'Migliore' : 'Migliori'} assets={columns.best} />
               {columns.worst.length > 0 && <ReturnColumn title={columns.worst.length === 1 ? 'Peggiore' : 'Peggiori'} assets={columns.worst} />}
             </div>
