@@ -13,7 +13,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset, FamilyMember } from '@/types/assets';
 import {
+  dealOwnerHoldings,
   isOwnershipEnabled,
+  listOwnerHoldings,
   describeAssetOwnerLabel,
   hasOwnOwnerField,
   isOwnedHolding,
@@ -226,6 +228,47 @@ describe('summarizeOwnership — the net worth by owner', () => {
     const underwater = summarizeOwnership([asset({ id: 'car', type: 'loan', assetClass: 'cash', quantity: 100, ownerMemberId: 'marco' })], MEMBERS, valueOf);
     expect(underwater.total).toBe(-100);
     expect(underwater.rows[0].sharePct).toBeNull();
+  });
+});
+
+describe('listOwnerHoldings — what each group is made of', () => {
+  it('should list each group\'s assets, the largest amount first with a debt by its size, adding up to the summary\'s rows', () => {
+    const holdings = listOwnerHoldings(ALL, MEMBERS, valueOf);
+    expect(Object.fromEntries([...holdings].map(([key, list]) => [key, list.map((h) => [h.id, h.value])]))).toEqual({
+      marco: [['house', 200_000], ['mortgage', -80_000]],
+      giulia: [['fund', 30_000], ['cash', 20_000]],
+      common: [['etf', 50_000]],
+      unassigned: [['ghost', 5_000]],
+    });
+    for (const row of summarizeOwnership(ALL, MEMBERS, valueOf).rows) {
+      expect(holdings.get(row.key)!.reduce((sum, h) => sum + h.value, 0)).toBe(row.value);
+    }
+  });
+
+  it('should give a split asset to every group with its own part, and once to a group with two quotas of it', () => {
+    // 100 quote at 1.000 €: 40 to Marco, 20 to Giulia, 40 in comune.
+    const holdings = listOwnerHoldings([SPLIT], MEMBERS, valueOf);
+    expect([...holdings].map(([key, list]) => [key, list.map((h) => h.value)])).toEqual([['marco', [40_000]], ['giulia', [20_000]], ['common', [40_000]]]);
+    // Giulia's 20 typed and the 40 left: one line of 60.000.
+    expect(listOwnerHoldings([SPLIT_REST_TO_GIULIA], MEMBERS, valueOf).get('giulia')).toEqual([{ id: SPLIT_REST_TO_GIULIA.id, name: SPLIT_REST_TO_GIULIA.name, value: 60_000 }]);
+  });
+});
+
+describe('dealOwnerHoldings — who takes the next free line', () => {
+  const order = (...counts: number[]) => dealOwnerHoldings(counts.map((count, i) => ({ key: 'abc'[i], count }))).map(({ key, index, last }) => `${key}${index}${last ? '.' : ''}`);
+
+  it('should give one line each in turn, a group\'s last holding right after the one before it', () => {
+    expect(order(4, 2, 1)).toEqual(['c0.', 'a0', 'b0', 'b1.', 'a1', 'a2', 'a3.']);
+  });
+
+  it('should put the only holding of a group before every turn: it takes the line that says «1 asset»', () => {
+    expect(order(3, 1, 1).slice(0, 2)).toEqual(['b0.', 'c0.']);
+  });
+
+  it('should deal every holding once, and nothing for empty groups', () => {
+    expect(order(3, 0, 5)).toHaveLength(8);
+    expect(order(0)).toEqual([]);
+    expect(order()).toEqual([]);
   });
 });
 

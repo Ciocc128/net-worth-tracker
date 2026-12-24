@@ -44,7 +44,7 @@ import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { calculateAssetValue, calculateTotalValue } from '@/lib/services/assetService';
-import { summarizeOwnership } from '@/lib/utils/assetOwnership';
+import { listOwnerHoldings, summarizeOwnership } from '@/lib/utils/assetOwnership';
 import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { useSelectedInstrument } from '@/lib/hooks/useSelectedInstrument';
 import { migrateAssetLedger, backfillAverageCostEur } from '@/lib/services/assetTransactionService';
@@ -108,6 +108,7 @@ import { PageVerdict } from '@/components/ui/page-verdict';
 import { TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { PageRest } from '@/components/ui/page-rest';
+import { breathingRows } from '@/components/ui/breathing-rows';
 import { RowAnswers } from '@/components/ui/row-answers';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { isPatrimonioLiftedBlock, PatrimonioTile, resolveHeroValueClass, type PatrimonioLiftedBlock } from '@/components/dashboard/overview/PatrimonioTile';
@@ -117,6 +118,7 @@ import type { SparklinePeriod } from '@/components/dashboard/PeriodSelector';
 import { LiquiditaTile } from '@/components/assets/tiles/LiquiditaTile';
 import { MovimentiTile } from '@/components/assets/tiles/MovimentiTile';
 import { isAssetRendimentoLiftedBlock, RendimentoTile } from '@/components/assets/tiles/RendimentoTile';
+import { OwnerHoldingsList } from '@/components/assets/tiles/OwnerHoldingsList';
 import { MutuoTile } from '@/components/assets/tiles/MutuoTile';
 import { useMortgageInstalments } from '@/lib/hooks/useMortgageInstalments';
 import { summarizeMortgage } from '@/lib/utils/mortgageSummary';
@@ -339,6 +341,7 @@ export default function AssetsPage() {
     const summary = summarizeOwnership(assets, familyMembers, calculateAssetValue);
     return summary.hasOwners ? summary : null;
   }, [assets, familyMembers]);
+  const ownerHoldings = useMemo(() => (ownership ? listOwnerHoldings(assets, familyMembers, calculateAssetValue) : null), [ownership, assets, familyMembers]);
   // Sold-out positions stay in the table («Azzerato») but are not owned: every count runs on these.
   // A loan is neither an instrument nor an account: counted apart («1 prestito»).
   const heldInstruments = useMemo(() => instruments.filter((a) => isHeld(a) && !isLoanAsset(a)), [instruments]);
@@ -840,6 +843,7 @@ export default function AssetsPage() {
                   collapse={sections.collapse(PATRIMONIO_SECTION_IDS.classi)}
                   asideWhenClosed="per asset class"
                   data={assetClassData}
+                  wrapRows={breathingRows}
                   footer={
                     showAllocazione ? (
                       <>
@@ -880,7 +884,7 @@ export default function AssetsPage() {
                 summary={ownership}
                 collapse={sections.collapse(PATRIMONIO_SECTION_IDS.intestatari)}
                 asideWhenClosed="quote per persona"
-                dense={!overviewUnavailable && !sections.compact}
+                desktopList={ownerHoldings && !overviewUnavailable && !sections.compact ? <OwnerHoldingsList rows={ownership.rows} holdings={ownerHoldings} /> : undefined}
               />
             </div>
           )}
