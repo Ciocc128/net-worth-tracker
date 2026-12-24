@@ -83,6 +83,7 @@ dichiarati al § 6; con quantità estreme può superarla, e si corregge aggiunge
 | Approfondimenti | Un tile per riga in Coast, Dopo il FIRE e Proiezione (D-TL20) | nessuno; i tre grafici sono alti almeno 340 px, e in Coast la curva sta accanto alle cifre |
 | Impostazioni › Investimenti | Calcolo dei rendimenti e Costi, un tile per riga (D-TL19) | nessuno |
 | Patrimonio, «Operazioni del mese» | Accanto al totale, come oggi (D-TL19) | le operazioni dei mesi prima, solo a desktop |
+| Patrimonio, terza riga | Classi · Guadagno · Intestatari 4 · 4 · 4, come oggi; senza Intestatari 6 · 6 (D-TL24) | Intestatari: gli asset più grandi di ognuno; Guadagno: altri «Migliori»; poi respiro, anche in Classi |
 
 **Bilanciamento** corregge il primo schizzo, che con pochi ordini (circa da 1 a 10) lasciava ancora un vuoto. Il prezzo:
 Ordini scende sotto la prima schermata a 1440, a circa 920 px.
@@ -115,6 +116,11 @@ Senza categorie fuori scala la prima c'è sempre, a ogni larghezza, come prima (
 altre. Spese ed Entrate per categoria mostrano otto righe; il tile più corto ne aggiunge quante ne entrano, e ciò che resta
 fuori è nella riga «Altre N categorie» (dalla review; sotto `desktop:` restano otto). Il respiro di Fuori scala e delle tre liste accanto si ferma a 8 px per riga (`breathingShare`). Con i dati di prova
 i limiti del § 6 sono rispettati da 0 a 8 categorie fuori scala a 1440 e da 0 a 5 a 1920. Restano due casi, al § 9.
+
+**Patrimonio, terza riga**, com'è uscita da TB6. Il vuoto c'è solo con il tile Intestatari, cioè con almeno due persone in
+Famiglia. Le righe libere si danno a turno, una per persona, così chi ha molti asset non toglie il posto a chi ne ha pochi;
+senza posto resta «N asset». Le somme sotto un nome, con quelle non elencate, fanno la sua cifra: di un asset diviso conta la
+sua quota.
 
 **Panoramica**, com'è uscita da TB5. Lo schizzo aveva solo le due colonne di D-RU5, e con poche categorie lascia un
 vuoto sotto Spese: a inizio mese la colonna del mese è molto più corta di Patrimonio, Composizione e Asset. Lì vale la
@@ -226,14 +232,16 @@ parte manca, la cifra è sbagliata o vecchia. I 2–3 casi con l'atteso li prepa
 | D-TL18 | **Presa** (23/12, TB5) | Quando nella fascia ci sono solo Sintesi e Costi, Costi mette le cifre a sinistra e gli strumenti che pesano di più a destra, se sono più di tre. | Costi a 5 colonne: lo spazio va a Sintesi, che ha tre righe sole. Lasciarlo com'era: largo per quello che dice. Le cifre a sinistra anche con tre strumenti o meno: la lista finirebbe molto prima di Sintesi. |
 | D-TL19 | **Presa** (24/12, TB6) | In Impostazioni › Investimenti ogni tile prende una riga; in Patrimonio «Operazioni del mese» mostra anche quelle dei mesi prima, solo a desktop. | Lasciare i due tile affiancati: 330 px bianchi sotto Costi. Lasciare la sola frase in un mese senza operazioni: 305 px. |
 | D-TL20 | **Presa** (24/12, TB6) | In Approfondimenti ogni tile prende una riga, con gli scenari in tre colonne; i tre grafici sono alti almeno 340 px. Coast piace di base al proprietario, che ha chiesto il grafico più alto. | Alzare il grafico accanto: il vuoto è nel tile degli scenari, che ha tre righe e basta. I grafici a 240 px, prima versione: allargati a tutta la riga risultano schiacciati. |
+| D-TL24 | **Presa** (24/12, TB6) | In Patrimonio Intestatari resta dov'è e sotto ogni persona elenca gli asset più grandi che possiede, quanti ne entrano, solo a desktop; «e altri N» conta il resto. | Gli intestatari come barra dentro Classi, con due tile: la pagina si allunga da 42 a 102 px. Lasciare com'è: 97 px bianchi con dati medi, 137 con molti. Una riga intera a Intestatari, prima versione di TB6: larga per quello che dice. |
 
-Tracciamento, il resto di Patrimonio e Centri di costo: la prima versione di TB6 dava una riga intera a tile con poche righe e il
+Tracciamento, la terza riga di Patrimonio e Centri di costo: la prima versione di TB6 dava una riga intera a tile con poche righe e il
 proprietario l'ha respinta il 24/12 («non riempiono bene lo spazio»). Si riprogettano una pagina per volta, con alternative: D-TL21–23
-Tracciamento, D-TL24–26 Patrimonio, D-TL27–29 Centri.
+Tracciamento, D-TL24 Patrimonio (25 e 26 non usati), D-TL27–29 Centri.
 
 ## 9. Punti aperti
 
 - Impostazioni › Cashflow non è toccata: restano fino a 166 px bianchi in Reddito e storico, trovati in TB6.
+- Patrimonio, terza riga: con cinque classi e un vicino più alto Classi ha finito le righe vere (D-TL9): 59 px bianchi a 1440 con i dati di prova.
 - «Operazioni del mese» con cinque operazioni esatte nel mese: 60 px in più del contenuto, una sesta riga con la sua etichetta non ci sta.
 - Panoramica, trovati in TB5 con dati inventati; i bordi sono comunque allineati. (a) Con meno di due snapshot non c'è grafico:
   da 226 a 409 px in Patrimonio. (b) Un solo traguardo accanto a Costi: circa 80 px in Traguardo; tre traguardi:

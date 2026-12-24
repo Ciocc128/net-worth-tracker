@@ -79,6 +79,7 @@ di proposito: si alleggerisce, non si alza.
 
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
+| 2026-12-24 | `/dashboard/assets` (fork) | 773 → 776 (775.4, cloud) | TB6, D-TL24 | La terza riga di Patrimonio misura lo spazio libero (`useFillRows`, `tileFill`, `BreathingRows`, che la route non caricava) ed elenca gli asset di ogni intestatario: +2,5 KB contro i 772.9 del ramo di partenza b1d0534d, stessa macchina. Da rimisurare sul Mac e da confermare dal proprietario |
 | 2026-12-24 | `/dashboard/pension` (fork) | 706 → 711 (710.4) | #367 (VI1) | Il campo degli importi e la sua lettura entrano nelle due finestre del fondo, importate dalla pagina: +4,7 KB contro i 705.7 di main 291f4759 nella stessa sessione. Confermato dal proprietario |
 | 2026-12-23 | `/dashboard/buste-paga` (fork) | 696 → 697 (696.3) | #361 | Correzioni della review: confronto sul conguaglio in ogni punto, ritenute prima di dicembre nel conto. Confermato dal proprietario |
 | 2026-12-23 | `/dashboard/buste-paga` (fork) | 695 → 696 (695.6) | #361 | Conguaglio e IRPEF di dicembre separati nella stima: righe, frasi e calcolo nuovi nella tab Anno fiscale, importata dalla pagina. Confermato dal proprietario |
