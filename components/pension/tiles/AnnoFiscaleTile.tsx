@@ -17,12 +17,17 @@
  */
 
 import Link from 'next/link';
+import { useFillRows } from '@/lib/hooks/useFillRows';
+import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
+import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
+import { ANNO_FISCALE_NOTE_SUMMARY } from '@/lib/utils/pensionNarrative';
 import type { Narrative } from '@/lib/utils/narrative';
 import type { PensionMemberBlock, PensionMemberTax } from '@/lib/utils/pensionSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
-import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
-import { NarrativeText } from '@/components/ui/narrative-text';
+import { Tile, TILE_FILL_LIST_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { TileMethodNote } from '@/components/ui/tile-method-note';
+import { NarrativeSegments } from '@/components/ui/narrative-text';
 import { ASIDE_LINK_CLASS } from '@/components/pension/pensionStyles';
 
 export interface AnnoFiscaleTileProps {
@@ -32,7 +37,7 @@ export interface AnnoFiscaleTileProps {
   reading: Narrative;
   /** The scope beside the eyebrow: «Mario · RAL 38.000 €», «per contribuente», «fondo non assegnato». */
   aside: string;
-  /** The disclaimer pinned to the bottom: an estimate, not tax advice. */
+  /** `ANNO_FISCALE_FOOTER` — the caveats behind the footer's «Come si calcola». */
   footer: Narrative;
   /** One block per contributor (or per unassigned fund), from `summarizePensionMembers`. */
   blocks: PensionMemberBlock[];
@@ -60,9 +65,13 @@ function MemberBlock({ block, tax, named }: { block: PensionMemberBlock; tax: Pe
   const share = deductedShare(tax);
 
   return (
-    <div>
-      <p className={TILE_SUB_EYEBROW_CLASS}>{named ? `${name} · Risparmio IRPEF stimato` : 'Risparmio IRPEF stimato'}</p>
-      <p className={cn('mt-1.5 text-estimate-figure', KPI_VALUE_CLASS)}>
+    // The free height is shared by the figure, the track and each row (D-TL5), never piled above the footer.
+    <div className={TILE_FILL_LIST_CLASS}>
+      <div>
+        <p className={TILE_SUB_EYEBROW_CLASS}>{named ? `${name} · Risparmio IRPEF stimato` : 'Risparmio IRPEF stimato'}</p>
+      </div>
+      <div>
+        <p className={cn('mt-1.5 text-estimate-figure', KPI_VALUE_CLASS)}>
         {tax.taxSaving !== null ? `~${cachedFormatCurrencyEUR(tax.taxSaving, true)}` : '—'}
       </p>
       {tax.ral === null && (
@@ -74,6 +83,7 @@ function MemberBlock({ block, tax, named }: { block: PensionMemberBlock; tax: Pe
           per stimare il risparmio IRPEF.
         </p>
       )}
+      </div>
 
       {/* The deducted share of the ceiling: the caption carries both figures, the track the ratio.
           The track is a `progressbar` like the Budget track — a bare div's aria-label is never
@@ -97,14 +107,17 @@ function MemberBlock({ block, tax, named }: { block: PensionMemberBlock; tax: Pe
         </div>
       </div>
 
-      <div className="mt-3 divide-y divide-border">
+      <div className={cn(TILE_FILL_LIST_CLASS, 'mt-3 divide-y divide-border')} style={{ flexGrow: tax.showPlafond ? (tax.isAccrualYear ? 3 : 2) : 1 }}>
+        <div>
         <div className={ROW_CLASS}>
           <span className="min-w-0 text-foreground">
             Deducibili<span className={HINT_CLASS}>volontario + datoriale</span>
           </span>
           <span className={VALUE_CLASS}>{cachedFormatCurrencyEUR(tax.deductible, true)}</span>
         </div>
+        </div>
         {tax.showPlafond && (
+          <div>
           <div className={ROW_CLASS}>
             <span className="min-w-0 text-foreground">
               Extra oltre il tetto
@@ -114,11 +127,14 @@ function MemberBlock({ block, tax, named }: { block: PensionMemberBlock; tax: Pe
             </span>
             <span className={VALUE_CLASS}>{cachedFormatCurrencyEUR(tax.extraAvailable, true)}</span>
           </div>
+          </div>
         )}
         {tax.showPlafond && tax.isAccrualYear && (
+          <div>
           <div className={ROW_CLASS}>
             <span className="min-w-0 text-foreground">{"Plafond creato quest'anno"}</span>
             <span className={VALUE_CLASS}>{cachedFormatCurrencyEUR(tax.plafondCreatedThisYear, true)}</span>
+          </div>
           </div>
         )}
       </div>
@@ -126,24 +142,51 @@ function MemberBlock({ block, tax, named }: { block: PensionMemberBlock; tax: Pe
   );
 }
 
+/** One row's height, the unit `useFillRows` hands out. */
+const FILL_ROW_HEIGHT = 37;
+
+/** What an unassigned fund has on record for the year: money registered, not a tax estimate. */
+function registeredRows(block: PensionMemberBlock): Array<[label: string, amount: number]> {
+  const { voluntary, employer, tfr } = block.registered;
+  return [
+    ['Deducibili', voluntary + employer],
+    ['TFR', tfr],
+    ['Versamenti', voluntary + employer + tfr],
+  ];
+}
+
 /**
- * A fund linked to no member: nothing to compute, one action to take. The button keeps its
- * fixed height at every width (44px, 28px from desktop), so the fund name — the one part of
- * the label that can be long — truncates instead of wrapping past the box; the reading above
- * names the fund in full. Each word group is its own flex item (an inline-flex chip drops the
- * space of a text node), spaced by the gap.
+ * A fund linked to no member: nothing to compute, one action to take, and — if the neighbours leave
+ * room — what was registered on it in the year. The button keeps its fixed height at every width
+ * (44px, 28px from desktop), so the fund name — the one part of the label that can be long —
+ * truncates instead of wrapping past the box; the reading above names the fund in full. Each word
+ * group is its own flex item (an inline-flex chip drops the space of a text node), spaced by the gap.
  */
-function UnassignedRow({ block }: { block: PensionMemberBlock }) {
+function UnassignedRow({ block, rows }: { block: PensionMemberBlock; rows: number }) {
   return (
-    <div className={ROW_CLASS}>
-      <Link
-        href="/dashboard/assets"
-        className={cn(ASIDE_LINK_CLASS, 'min-w-0 max-w-full text-muted-foreground')}
-      >
-        <span className="shrink-0">Collega</span>
-        <span className="min-w-0 truncate">{block.fundNames.join(', ')}</span>
-        <span className="shrink-0 whitespace-nowrap">a un contribuente in Patrimonio</span>
-      </Link>
+    <div className={cn(TILE_FILL_LIST_CLASS, 'divide-y divide-border')}>
+      <div>
+        <div className={ROW_CLASS}>
+          <Link
+            href="/dashboard/assets"
+            className={cn(ASIDE_LINK_CLASS, 'min-w-0 max-w-full text-muted-foreground')}
+          >
+            <span className="shrink-0">Collega</span>
+            <span className="min-w-0 truncate">{block.fundNames.join(', ')}</span>
+            <span className="shrink-0 whitespace-nowrap">a un contribuente in Patrimonio</span>
+          </Link>
+        </div>
+      </div>
+      {registeredRows(block)
+        .slice(0, rows)
+        .map(([label, value]) => (
+          <div key={label} data-fill-row="">
+            <div className={ROW_CLASS}>
+              <span className="min-w-0 text-muted-foreground">{label}</span>
+              <span className={cn(VALUE_CLASS, 'text-muted-foreground')}>{cachedFormatCurrencyEUR(value, true)}</span>
+            </div>
+          </div>
+        ))}
     </div>
   );
 }
@@ -154,24 +197,34 @@ function UnassignedRow({ block }: { block: PensionMemberBlock }) {
  */
 export function AnnoFiscaleTile({ taxYear, reading, aside, footer, blocks, collapse, asideWhenClosed, className }: AnnoFiscaleTileProps) {
   const named = blocks.length > 1;
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const unassigned = blocks.filter((block) => block.kind === 'unassigned');
+  const [boxRef, fill] = useFillRows(unassigned.map(() => (isDesktop ? Array<number>(3).fill(FILL_ROW_HEIGHT) : [])));
 
   return (
     // The accessible name carries the year the eyebrow shows: a name shorter than the visible
     // label is what a screen reader hears while a sighted reader sees more (WCAG 2.5.3).
     <Tile eyebrow={`Anno fiscale ${taxYear}`} aside={aside} asideWhenClosed={asideWhenClosed} reading={reading} ariaLabel={`Anno fiscale ${taxYear}`} className={className} collapse={collapse}>
-      <div className="mt-3.5 flex flex-col gap-4">
-        {blocks.map((block) => {
-          if (block.kind === 'unassigned') return <UnassignedRow key={block.key} block={block} />;
-          if (block.tax === null) return null;
-          return <MemberBlock key={block.key} block={block} tax={block.tax} named={named} />;
-        })}
+      <div ref={boxRef} className="mt-3.5 flex flex-1 flex-col">
+        <div style={fill.contentStyle} className="flex flex-col gap-4 [&>*]:flex-auto">
+          {blocks.map((block) => {
+            if (block.kind === 'unassigned') {
+              return <UnassignedRow key={block.key} block={block} rows={fill.counts[unassigned.indexOf(block)] ?? 0} />;
+            }
+            if (block.tax === null) return null;
+            return <MemberBlock key={block.key} block={block} tax={block.tax} named={named} />;
+          })}
+        </div>
+        <div style={fill.creditStyle} data-fill-credit="" aria-hidden="true" />
       </div>
 
-      <NarrativeText
-        segments={footer}
-        className="mt-auto border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground"
-        figureClassName="font-medium"
-      />
+      <div className="mt-auto pt-3.5">
+        <TileMethodNote subject="Anno fiscale" summary={ANNO_FISCALE_NOTE_SUMMARY}>
+          <span>
+            <NarrativeSegments segments={footer} figureClassName="font-medium" />
+          </span>
+        </TileMethodNote>
+      </div>
     </Tile>
   );
 }

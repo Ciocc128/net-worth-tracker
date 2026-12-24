@@ -2,8 +2,8 @@
  * Previdenza — i tre stati in cui il rendimento NON è una misura.
  *
  * La fixture principale descrive un fondo che va bene, e da quei dati i rami degradati sono
- * irraggiungibili: la tessera Rendimento mostra sempre una percentuale e il Dettaglio contiene
- * sempre la scomposizione. Sono però i rami dove vive la logica più delicata della pagina — quella
+ * irraggiungibili: la tessera Rendimento mostra sempre una percentuale e «Come si calcola» il conto
+ * della crescita. Sono però i rami dove vive la logica più delicata della pagina — quella
  * che decide di NON dare un numero, nel verdetto e nella tessera con lo STESSO predicato.
  *
  * Ogni test risemina il proprio scenario prima di navigare. Gira su un account separato
@@ -59,11 +59,9 @@ test('copertura sospetta: verdetto e tessera dichiarano il rendimento inattendib
 
   // IL PUNTO DI QUESTO TEST: nessun «Guadagno di mercato» sotto un avviso che dice che quella
   // differenza NON è guadagno di mercato — la scomposizione sparisce con la percentuale.
-  // Nulla è misurato: il Dettaglio è già aperto da solo (la guida «Come aggiornare» è l'unico testo che orienta).
-  await expect(page.getByRole('button', { name: /^Dettaglio/ })).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('region', { name: 'Da dove viene la crescita' })).toHaveCount(0);
+  // Nulla è misurato: le istruzioni stanno nella tessera, al posto del Dettaglio di prima (D-PD4).
+  await expect(rendimento(page)).toContainText('Ordine giusto ogni mese');
   await expect(page.getByText('Guadagno di mercato')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Come aggiornare il valore del fondo' })).toBeVisible();
 });
 
 test('finestra ferma: spiega invece di stampare +0,00% e NON scompone la crescita', async ({ page }) => {
@@ -74,9 +72,9 @@ test('finestra ferma: spiega invece di stampare +0,00% e NON scompone la crescit
   await expect(rendimento(page)).toContainText('non si è ancora mosso');
   await expect(rendimento(page).getByText(SIGNED_PCT)).toHaveCount(0);
 
-  // Nulla è misurato: il Dettaglio è già aperto da solo (la guida «Come aggiornare» è l'unico testo che orienta).
-  await expect(page.getByRole('button', { name: /^Dettaglio/ })).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('region', { name: 'Da dove viene la crescita' })).toHaveCount(0);
+  // Nulla è misurato: le istruzioni stanno nella tessera (D-PD4).
+  await expect(rendimento(page)).toContainText('Ordine giusto ogni mese');
+  await expect(page.getByText('Guadagno di mercato')).toHaveCount(0);
 });
 
 test('fondo appena creato: la tessera Rendimento spiega, e la riga non resta vuota a 1440px', async ({ page }) => {
@@ -95,7 +93,7 @@ test('fondo appena creato: la tessera Rendimento spiega, e la riga non resta vuo
   expect(returnBox.x).toBeGreaterThan(hero.x + hero.width - 1);
   expect(Math.abs(returnBox.y - hero.y)).toBeLessThan(2);
 
-  // Nulla è misurato: il Dettaglio è già aperto da solo (la guida «Come aggiornare» è l'unico testo che orienta).
-  await expect(page.getByRole('button', { name: /^Dettaglio/ })).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('region', { name: 'Da dove viene la crescita' })).toHaveCount(0);
+  // Nulla è misurato: le istruzioni stanno nella tessera (D-PD4).
+  await expect(rendimento(page)).toContainText('Ordine giusto ogni mese');
+  await expect(page.getByText('Guadagno di mercato')).toHaveCount(0);
 });

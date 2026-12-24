@@ -18,8 +18,11 @@ import {
   describeRendimentoAside,
   describeVersamenti,
   describeVersamentiAside,
-  describeVersato,
-  describeVersatoFooter,
+  describeVersamentiNote,
+  describeFondoOggiNoChart,
+  describeLedgerMonth,
+  describeShowAllMonths,
+  describeNatureShare,
   formatMonthKey,
   PENSION_CLOSED_ASIDES,
 } from '@/lib/utils/pensionNarrative';
@@ -89,6 +92,7 @@ const MARIO: PensionMemberBlock = {
   windowStart: '2025-11',
   hasConfiguredStart: false,
   tax: TAX,
+  registered: { voluntary: 652.02, employer: 134.11, tfr: 534.88 },
 };
 
 const TODAY: FundTodaySummary = {
@@ -231,10 +235,8 @@ describe('buildPensionVerdict', () => {
 });
 
 describe('Il fondo oggi', () => {
-  it('reads value, recorded contributions and this month’s market effect', () => {
-    expect(plain(describeFondoOggi(TODAY))).toBe(
-      'Il fondo vale 31.450 €, con 2.321 € di versamenti registrati da novembre 2025; questo mese il mercato ha aggiunto 300 €.'
-    );
+  it('reads what has been paid in, never the value the hero prints (D-PD3)', () => {
+    expect(plain(describeFondoOggi(TODAY))).toBe('Da novembre 2025 sono entrati 2.321 € di versamenti.');
     expect(describeFondoOggiAside(TODAY)).toBe('Fondo Cometa · oggi');
     expect(plain(describeFondoOggiFooter(TODAY))).toBe('1 fondo · valore aggiornato a mano dall’estratto conto · ultimo aggiornamento 12 ago 2026');
   });
@@ -244,52 +246,35 @@ describe('Il fondo oggi', () => {
     expect(plain(describeFondoOggiFooter({ ...TODAY, lastUpdated: null, valueIsStale: false }))).toBe('1 fondo · valore aggiornato a mano dall’estratto conto');
   });
 
-  it('drops the clauses it cannot support', () => {
-    expect(plain(describeFondoOggi({ ...TODAY, monthEffect: null, monthEffectPct: null }))).toBe(
-      'Il fondo vale 31.450 €, con 2.321 € di versamenti registrati da novembre 2025.'
-    );
-    expect(plain(describeFondoOggi({ ...TODAY, contributionsAllTime: 0, firstContributionMonth: null, monthEffect: null, monthEffectPct: null }))).toBe(
-      'Il fondo vale 31.450 €; nessun versamento registrato.'
-    );
-    expect(plain(describeFondoOggi({ ...TODAY, monthEffect: -120, monthEffectPct: -0.4 }))).toContain('questo mese il mercato ha tolto 120 €');
-    expect(plain(describeFondoOggi({ ...TODAY, monthEffect: 0.4, monthEffectPct: 0 }))).toContain('questo mese il mercato non ha mosso il valore');
+  it('says there is nothing paid in, and what stands where the curve would be', () => {
+    expect(plain(describeFondoOggi({ ...TODAY, contributionsAllTime: 0, firstContributionMonth: null }))).toBe('Nessun versamento registrato.');
+    expect(describeFondoOggiNoChart(false)).toBe('Il grafico parte dal secondo mese: a fine mese l’app salva il valore del fondo.');
+    expect(describeFondoOggiNoChart(true)).toBe('Lo storico mensile non si è caricato: il grafico torna quando ricarichi la pagina.');
   });
 
   it('agrees in number with two funds', () => {
     const two = { ...TODAY, fundCount: 2, fundNames: ['Fondo Cometa', 'PIP Vita'] };
-    expect(plain(describeFondoOggi(two))).toMatch(/^I fondi valgono 31\.450 €/);
     expect(describeFondoOggiAside(two)).toBe('2 fondi · oggi');
     expect(plain(describeFondoOggiFooter(two))).toMatch(/^2 fondi · /);
   });
 
-  it('builds the grouped chips: the month effect (signed, with its share) and the contributions ever recorded', () => {
+  it('keeps one chip, the month effect (signed, with its share): what was paid in is the reading’s', () => {
     const chips = buildFondoOggiChips(TODAY);
-    expect(chips).toHaveLength(2);
+    expect(chips).toHaveLength(1);
     expect(plain(chips[0].value)).toBe('+300 € (+0,98%)');
     expect(chips[0].sign).toBe('positive');
     expect(chips[0].caption).toBe('questo mese, effetto mercato');
-    expect(plain(chips[1].value)).toBe('2.321,01 €');
-    expect(chips[1].caption).toBe('versati in tutto, da novembre 2025');
-
-    expect(buildFondoOggiChips({ ...TODAY, monthEffect: null, monthEffectPct: null })).toHaveLength(1);
-    expect(buildFondoOggiChips({ ...TODAY, contributionsAllTime: 0, firstContributionMonth: null })).toHaveLength(1);
+    expect(buildFondoOggiChips({ ...TODAY, monthEffect: null, monthEffectPct: null })).toHaveLength(0);
   });
 });
 
 describe('Rendimento', () => {
-  it('reads the measured return with the annualised figure, the market gain and the personal return', () => {
-    expect(plain(describeRendimento([MARIO]))).toBe(
-      'Da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2.229 € di guadagno; con i 134 € del datore, il capitale di Mario ha reso +8,12%.'
-    );
+  it('answers in words which side the market is on, without the tile’s figures', () => {
+    expect(plain(describeRendimento([MARIO]))).toBe('Mercato in guadagno da novembre 2025.');
+    expect(plain(describeRendimento([{ ...MARIO, return: { ...RETURN, twr: -2.4 } }]))).toBe('Mercato in perdita da novembre 2025.');
+    // Decided on the printed figure, as the colour of the TWR is.
+    expect(plain(describeRendimento([{ ...MARIO, return: { ...RETURN, twr: -0.004 } }]))).toBe('Mercato fermo da novembre 2025.');
     expect(describeRendimentoAside([MARIO])).toBe('nov 2025 → ago 2026');
-  });
-
-  it('drops the employer clause without an employer share, and the annualisation under three months', () => {
-    const noEmployer = { ...MARIO, return: { ...RETURN, contributions: { ...RETURN.contributions, employer: 0 }, personalReturn: 7.9 } };
-    expect(plain(describeRendimento([noEmployer]))).toBe('Da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2.229 € di guadagno.');
-
-    const short = { ...MARIO, return: { ...RETURN, annualizedTwr: null, monthsCovered: 2 } };
-    expect(plain(describeRendimento([short]))).toContain('ha reso +7,96% (su 2 mesi, troppo pochi per annualizzare), 2.229 € di guadagno');
   });
 
   it('explains instead of printing a number in the degraded states', () => {
@@ -324,115 +309,115 @@ describe('Rendimento', () => {
     );
   });
 
-  it('names each member when there are two', () => {
-    const anna = { ...MARIO, key: 'm2', name: 'Anna', return: { ...RETURN, twr: -1.2, marketGain: -150, annualizedTwr: -1.6, personalReturn: -0.5, contributions: { ...RETURN.contributions, employer: 0 } } };
-    expect(plain(describeRendimento([MARIO, anna]))).toBe(
-      'Mario: da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2.229 € di guadagno; con i 134 € del datore, il capitale ha reso +8,12%. ' +
-        'Anna: da novembre 2025 il mercato ha reso −1,20% (−1,60% annualizzato), 150 € di perdita.'
-    );
+  it('answers once for two measured contributors, and names them when they differ', () => {
+    const anna = { ...MARIO, key: 'm2', name: 'Anna', return: { ...RETURN, twr: -1.2 } };
+    expect(plain(describeRendimento([MARIO, { ...anna, return: RETURN }]))).toBe('Mercato in guadagno per entrambi.');
+    expect(plain(describeRendimento([anna, { ...MARIO, return: { ...RETURN, twr: -3 } }]))).toBe('Mercato in perdita per entrambi.');
+    expect(plain(describeRendimento([MARIO, anna]))).toBe('Mario in guadagno, Anna in perdita.');
     expect(describeRendimentoAside([MARIO, anna])).toBe('una finestra per contribuente');
+  });
+
+  it('keeps the whole explanation, behind the name, when one of two is not measured', () => {
+    const anna = { ...MARIO, key: 'm2', name: 'Anna', returnState: 'no-contributions' as const, return: null, windowStart: null };
+    expect(plain(describeRendimento([MARIO, anna]))).toBe(
+      'Mario: mercato in guadagno da novembre 2025. Anna: registra il primo versamento per iniziare a misurare il rendimento: prima di quello la crescita del fondo e i versamenti sono indistinguibili.'
+    );
   });
 });
 
 describe('Anno fiscale', () => {
-  it('reads what was deducted against the ceiling, the saving, the headroom and the excluded TFR', () => {
-    expect(plain(describeAnnoFiscale([MARIO], 2026))).toBe(
-      'Nel 2026 Mario ha dedotto 786 € su un tetto di 7.950 €: circa 275 € di IRPEF in meno; restano 7.164 € deducibili, e il TFR (535 €) non conta.'
-    );
+  const read = (blocks: PensionMemberBlock[], year = 2026) => plain(describeAnnoFiscale(blocks, year, 2026));
+  const withTax = (over: Partial<PensionMemberTax>, name = 'Mario'): PensionMemberBlock => ({ ...MARIO, key: name, name, tax: { ...TAX, ...over } });
+  // 7950 − 786.13 = 7163.87 left; a ceiling of 5300 with 6500 deductible is 1200 over.
+  const OVER = { deductible: 6_500, deducted: 5_300, effectiveCeiling: 5_300, remaining: 0 };
+  const FULL = { deductible: 5_300, deducted: 5_300, effectiveCeiling: 5_300, remaining: 0 };
+  const NOTHING = { deductible: 0, deducted: 0, effectiveCeiling: 5_300, remaining: 5_300, taxSaving: 0 };
+
+  it('answers one taxpayer without the figures of the tile', () => {
+    expect(read([MARIO])).toBe('Puoi ancora dedurre 7.164 €; il TFR non conta.');
+    expect(read([withTax({ tfr: 0 })])).toBe('Puoi ancora dedurre 7.164 €.');
+    expect(read([withTax(FULL)])).toBe('Hai raggiunto il tetto deducibile.');
+    expect(read([withTax(OVER)])).toBe('1.200 € oltre il tetto non si deducono.');
+    expect(read([withTax(NOTHING)])).toBe('Il tetto di 5.300 € è tutto disponibile.');
     expect(plain(describeAnnoFiscaleAside([MARIO]))).toBe('Mario · RAL 38.000 €');
     expect(plain(ANNO_FISCALE_FOOTER)).toMatch(/^Stima informativa, non consulenza fiscale/);
   });
 
-  it('says what it cannot estimate, and drops the TFR aside when there is none', () => {
-    const noRal = { ...MARIO, tax: { ...TAX, ral: null, taxSaving: null, tfr: 0 } };
-    expect(plain(describeAnnoFiscale([noRal], 2026))).toBe(
-      'Nel 2026 Mario ha dedotto 786 € su un tetto di 7.950 €; senza la RAL il risparmio IRPEF non si stima. Restano 7.164 € deducibili.'
-    );
-    expect(describeAnnoFiscaleAside([noRal])).toBe('Mario · senza RAL');
-
-    const nothing = { ...MARIO, tax: { ...TAX, voluntary: 0, employer: 0, employerInYear: 0, tfr: 0, deductible: 0, deducted: 0, taxSaving: 0, remaining: 7_950 } };
-    expect(plain(describeAnnoFiscale([nothing], 2026))).toBe('Nel 2026 Mario non ha ancora versato contributi deducibili: il tetto di 7.950 € è tutto disponibile.');
+  it('says a closed year in the past', () => {
+    expect(read([MARIO], 2025)).toBe('Nel 2025 restavano 7.164 € deducibili.');
+    expect(read([withTax(FULL)], 2025)).toBe('Nel 2025 hai raggiunto il tetto deducibile.');
   });
 
-  it('names the part over the ceiling that is not deducted', () => {
-    const over = { ...MARIO, tax: { ...TAX, voluntary: 8_000, deductible: 8_134.11, deducted: 7_950, remaining: 0, taxSaving: 2_782.5 } };
-    expect(plain(describeAnnoFiscale([over], 2026))).toBe(
-      'Nel 2026 Mario ha versato 8.134 € deducibili, di cui 7.950 € entro il tetto: circa 2.783 € di IRPEF in meno; 184 € oltre il tetto non si deducono, e il TFR (535 €) non conta.'
-    );
+  it('never sums the headroom of two taxpayers', () => {
+    const anna = withTax({}, 'Anna');
+    expect(read([MARIO, anna])).toBe('Potete ancora dedurre entrambi.');
+    expect(read([MARIO, withTax(FULL, 'Anna')])).toBe('Mario può ancora dedurre, Anna ha raggiunto il tetto.');
+    expect(read([withTax(FULL), withTax(OVER, 'Anna')])).toBe('Avete raggiunto entrambi il tetto.');
+    expect(read([MARIO, anna], 2025)).toBe('Nel 2025 restavano deducibili per entrambi.');
+  });
+
+  it('keeps the sentence of before for a taxpayer without a RAL', () => {
+    const noRal = withTax({ ral: null, taxSaving: null, tfr: 0 });
+    expect(read([noRal])).toBe('Nel 2026 Mario ha dedotto 786 € su un tetto di 7.950 €; senza la RAL il risparmio IRPEF non si stima. Restano 7.164 € deducibili.');
+    expect(describeAnnoFiscaleAside([noRal])).toBe('Mario · senza RAL');
   });
 
   it('prompts to link an unassigned fund instead of computing on someone else’s RAL', () => {
     const orphan: PensionMemberBlock = { ...MARIO, key: 'u', kind: 'unassigned', name: null, fundNames: ['PIP Vita'], tax: null };
-    expect(plain(describeAnnoFiscale([orphan], 2026))).toBe(
-      'PIP Vita non è collegato a nessun contribuente: collega il fondo a un membro della famiglia dalla sua scheda in Patrimonio per stimare il beneficio fiscale.'
-    );
+    expect(read([orphan])).toBe('PIP Vita non è collegato a nessun contribuente: collega il fondo a un membro della famiglia dalla sua scheda in Patrimonio per stimare il beneficio fiscale.');
     expect(describeAnnoFiscaleAside([orphan])).toBe('fondo non assegnato');
-    expect(plain(describeAnnoFiscale([MARIO, orphan], 2026))).toMatch(/^Nel 2026 Mario ha dedotto .* PIP Vita non è collegato/);
-  });
-});
-
-describe('Versato', () => {
-  const VERSATO: VersatoSummary = {
-    year: 2026,
-    total: 1_321.01,
-    rows: [
-      { nature: 'voluntary', label: 'Volontario', amount: 652.02, percentage: 49.4, deductible: true },
-      { nature: 'tfr', label: 'TFR', amount: 534.88, percentage: 40.5, deductible: false },
-      { nature: 'employer', label: 'Datoriale', amount: 134.11, percentage: 10.2, deductible: true },
-    ],
-    previousYear: 2025,
-    previousYearTotal: 1_000,
-    previousYearSingleNature: 'voluntary',
-  };
-
-  it('reads the year total by nature, largest first', () => {
-    expect(plain(describeVersato(VERSATO))).toBe('Nel 2026 il fondo ha ricevuto 1.321 €: 652 € volontari, 535 € di TFR e 134 € dal datore.');
-    expect(plain(describeVersato(VERSATO, 2))).toMatch(/^Nel 2026 i fondi hanno ricevuto 1.321 €/);
-    expect(plain(describeVersatoFooter(VERSATO))).toBe('Nel 2025 aveva ricevuto 1.000 €, tutti volontari. Versamenti per anno d’imposta, non per data.');
-  });
-
-  it('handles one nature, no previous year and an empty year', () => {
-    const one = { ...VERSATO, rows: [VERSATO.rows[1]], total: 534.88, previousYear: null, previousYearTotal: null, previousYearSingleNature: null };
-    expect(plain(describeVersato(one))).toBe('Nel 2026 il fondo ha ricevuto 535 €, tutti di TFR.');
-    expect(plain(describeVersatoFooter(one))).toBe('Versamenti per anno d’imposta, non per data.');
-
-    const mixed = { ...VERSATO, previousYearSingleNature: null };
-    expect(plain(describeVersatoFooter(mixed))).toMatch(/^Nel 2025 aveva ricevuto 1.000 €\. /);
-
-    expect(plain(describeVersato({ ...VERSATO, rows: [], total: 0 }))).toBe('Nessun versamento con competenza 2026.');
+    expect(read([MARIO, orphan])).toMatch(/^Mario può ancora dedurre\. PIP Vita non è collegato/);
   });
 });
 
 describe('Versamenti', () => {
-  const row = (over: Partial<LedgerRow>): LedgerRow => ({
-    id: 'c',
-    date: new Date(2026, 7, 10),
+  const row = (month: number, over: Partial<LedgerRow> = {}): LedgerRow => ({
+    id: `c${month}-${over.nature ?? 'voluntary'}-${over.date?.getFullYear() ?? 2026}`,
+    date: new Date(2026, month - 1, 10, 12),
     taxYear: 2026,
     nature: 'voluntary',
     amount: 500,
     fundId: 'fund-1',
     fundName: 'Fondo Cometa',
-    sourceAccountName: 'Conto BancoPosta',
-    recordedOn: new Date(2026, 7, 10),
+    sourceAccountName: null,
+    recordedOn: new Date(2026, month - 1, 10, 12),
     recordedInLaterMonth: false,
     isStraddling: false,
     notes: undefined,
     ...over,
   });
-  const LEDGER: LedgerSummary = { year: 2026, count: 4, rows: [row({}), row({ id: 't', nature: 'tfr', amount: 534.88, date: new Date(2026, 5, 30), recordedOn: new Date(2026, 6, 5), recordedInLaterMonth: true, sourceAccountName: null })], latest: row({}) };
-  LEDGER.rows.push(row({ id: 'e', nature: 'employer', amount: 134.11, sourceAccountName: null }), row({ id: 'v', amount: 152.02, sourceAccountName: null }));
+  const ledger = (rows: LedgerRow[]): LedgerSummary => ({ year: 2026, count: rows.length, rows, latest: rows[0] ?? null });
+  const months = (n: number) => ledger(Array.from({ length: n }, (_, i) => row(n - i)));
 
-  it('counts the rows and names the latest with its source account', () => {
-    expect(plain(describeVersamenti(LEDGER))).toBe('4 versamenti con competenza 2026, l’ultimo il 10 agosto: 500 € volontari dal Conto BancoPosta.');
-    expect(describeVersamentiAside(LEDGER)).toBe('4 versamenti');
+  it('counts the months, in words below ten, and names the latest', () => {
+    expect(plain(describeVersamenti(months(7)))).toBe('Sette mesi versati, l’ultimo a luglio.');
+    expect(plain(describeVersamenti(months(11)))).toBe('11 mesi versati, l’ultimo a novembre.');
+    expect(plain(describeVersamenti(months(8)))).toBe('Otto mesi versati, l’ultimo ad agosto.');
+    expect(plain(describeVersamenti(months(1)))).toBe('Un mese versato: gennaio.');
+    expect(plain(describeVersamenti({ year: 2024, count: 0, rows: [], latest: null }))).toBe('Nessun versamento registrato con competenza 2024.');
   });
 
-  it('names the recording month when it differs from the date, and the empty year', () => {
-    const tfrLatest = { ...LEDGER, count: 1, rows: [LEDGER.rows[1]], latest: LEDGER.rows[1] };
-    expect(plain(describeVersamenti(tfrLatest))).toBe('1 versamento con competenza 2026, il 30 giugno: 535 € di TFR, registrati il 5 luglio.');
-    expect(describeVersamentiAside(tfrLatest)).toBe('1 versamento');
+  it('puts the months and the contributions beside the eyebrow', () => {
+    expect(describeVersamentiAside(ledger([row(7), row(7, { nature: 'tfr' }), row(6)]))).toBe('2 mesi · 3 versamenti');
+    expect(describeVersamentiAside(ledger([row(7)]))).toBe('1 mese · 1 versamento');
+  });
 
-    expect(plain(describeVersamenti({ year: 2024, count: 0, rows: [], latest: null }))).toBe('Nessun versamento registrato con competenza 2024.');
+  it('adds the year to a month outside the tax year', () => {
+    expect(describeLedgerMonth('2026-11', 2026)).toBe('novembre');
+    expect(describeLedgerMonth('2027-01', 2026)).toBe('gennaio 2027');
+  });
+
+  it('says «gli» before eight and eleven', () => {
+    expect(describeShowAllMonths(11)).toBe('Mostra tutti gli 11 mesi');
+    expect(describeShowAllMonths(8)).toBe('Mostra tutti gli 8 mesi');
+    expect(describeShowAllMonths(9)).toBe('Mostra tutti i 9 mesi');
+  });
+
+  it('keeps the previous year and the competence rule on the footer’s one line', () => {
+    const versato: VersatoSummary = { year: 2026, total: 0, rows: [], previousYear: 2025, previousYearTotal: 1_000, previousYearSingleNature: 'voluntary' };
+    expect(plain(describeVersamentiNote(versato))).toBe('Nel 2025: 1.000 €. Per anno d’imposta, non per data.');
+    expect(plain(describeVersamentiNote({ ...versato, previousYear: null, previousYearTotal: null }))).toBe('Per anno d’imposta, non per data.');
+    expect(describeNatureShare({ nature: 'tfr', label: 'TFR', amount: 1, percentage: 50.6, deductible: false })).toBe('51% · non deducibile');
   });
 });
 
@@ -485,8 +470,8 @@ describe('buildPensionVerdict — a market return that rounds to zero', () => {
 });
 
 describe('the closed rows\' asides — words, never a figure', () => {
-  it('names Anno fiscale and Versato without a digit; Rendimento and Versamenti have their own', () => {
-    expect(PENSION_CLOSED_ASIDES).toEqual({ [PENSION_SECTION_IDS.annoFiscale]: 'beneficio e plafond', [PENSION_SECTION_IDS.versato]: 'per natura' });
+  it('names Anno fiscale without a digit; Rendimento and Versamenti have their own', () => {
+    expect(PENSION_CLOSED_ASIDES).toEqual({ [PENSION_SECTION_IDS.annoFiscale]: 'beneficio e plafond' });
     for (const aside of Object.values(PENSION_CLOSED_ASIDES)) expect(aside).not.toMatch(/\d/);
   });
 });
@@ -517,27 +502,15 @@ describe('describePensionClosedAnswers', () => {
     notes: undefined,
   };
   const LEDGER: LedgerSummary = { year: 2026, count: 3, rows: [LEDGER_ROW], latest: LEDGER_ROW };
-  const VERSATO: VersatoSummary = {
-    year: 2026,
-    total: 2_000,
-    rows: [
-      { nature: 'tfr', label: 'TFR', amount: 1_200, percentage: 60, deductible: false },
-      { nature: 'voluntary', label: 'Volontario', amount: 800, percentage: 40, deductible: true },
-    ],
-    previousYear: null,
-    previousYearTotal: null,
-    previousYearSingleNature: null,
-  };
   const LOSS: PensionMemberBlock = { ...MARIO, return: { ...RETURN, marketGain: -1_500, twr: -10 } };
   const TAX_7000: PensionMemberTax = { ...TAX, deductible: 950, deducted: 950, effectiveCeiling: 7_950, remaining: 7_000 };
   const input = (over: Partial<Parameters<typeof describePensionClosedAnswers>[0]> = {}) =>
-    describePensionClosedAnswers({ blocks: [{ ...LOSS, tax: TAX_7000 }], versato: VERSATO, ledger: LEDGER, contributionsError: false, snapshotsError: false, ...over });
+    describePensionClosedAnswers({ blocks: [{ ...LOSS, tax: TAX_7000 }], ledger: LEDGER, contributionsError: false, snapshotsError: false, ...over });
 
   it('answers each row with a figure the strip and THE tile do not print, in at most 22 characters', () => {
     const answers = input();
     expect(visible(answers[PENSION_SECTION_IDS.rendimento])).toBe('perdita −1.500 €');
     expect(visible(answers[PENSION_SECTION_IDS.annoFiscale])).toBe('restano 7.000 €');
-    expect(visible(answers[PENSION_SECTION_IDS.versato])).toBe('TFR 60%');
     expect(visible(answers[PENSION_SECTION_IDS.versamenti])).toBe('ultimo il 20 settembre');
     for (const answer of Object.values(answers)) expect([...(visible(answer) ?? '')].length).toBeLessThanOrEqual(22);
   });
@@ -568,13 +541,12 @@ describe('describePensionClosedAnswers', () => {
   });
 
   it('keeps the scope on an empty year, and names the one contribution without «ultimo»', () => {
-    const empty = input({ versato: { ...VERSATO, rows: [], total: 0 }, ledger: { year: 2026, count: 0, rows: [], latest: null } });
-    expect(empty[PENSION_SECTION_IDS.versato]).toBeNull();
+    const empty = input({ ledger: { year: 2026, count: 0, rows: [], latest: null } });
     expect(empty[PENSION_SECTION_IDS.versamenti]).toBeNull();
     expect(visible(input({ ledger: { ...LEDGER, count: 1 } })[PENSION_SECTION_IDS.versamenti])).toBe('il 20 settembre');
   });
 
-  it('answers nothing on a failed read: Rendimento on either read, the other three on the contributions', () => {
+  it('answers nothing on a failed read: Rendimento on either read, the other two on the contributions', () => {
     const snapshots = input({ snapshotsError: true });
     expect(snapshots[PENSION_SECTION_IDS.rendimento]).toBeNull();
     expect(snapshots[PENSION_SECTION_IDS.annoFiscale]).not.toBeNull();

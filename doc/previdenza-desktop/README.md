@@ -275,6 +275,13 @@ Limiti della sonda: 48 px di bianco in più per tile, 8 px per riga, 56 px per l
   3. in Rendimento il bianco era diviso su due fasce da 18 px: va diviso su tutte le righe, entro 8 px ciascuna.
 - Se una situazione resta oltre i limiti dopo tutte le righe vere, vale D-TL9: si scrive qui con la misura, non si riempie.
 
+**Misure del codice (PD1, 24/12).** La sonda passa i limiti a 1280 (mouse), 1440 e 1920 con 1, 2, 7 e 11 mesi (con e
+senza plafond), solo TFR, non misurabile e fondo non assegnato. Le tre situazioni qui sopra sono chiuse. Il grafico è più
+alto del prototipo: a 7 mesi la griglia è di 833 px, a 11 di 870. Una situazione resta oltre il respiro di 8 px per riga e
+vale D-TL9: **senza grafico, un mese**, a 1440 e 1920, dove non ci sono altre righe vere. «Il fondo oggi» ha 36 px in più
+(fascia +18, la più alta 54) e a 1920 Rendimento ne ha 35 (fascia +20, la più alta 44). Restano entro 48 px per tile e 56
+per fascia.
+
 ### 8.6 Prove
 
 - **PD1, Vitest.** `pensionSummary`: raggruppamento per mese, gennaio con competenza dell'anno prima, due versamenti uguali

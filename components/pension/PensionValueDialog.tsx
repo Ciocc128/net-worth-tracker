@@ -27,6 +27,7 @@ import { calculateAssetValue } from '@/lib/services/assetService';
 import { valueEffectMonth } from '@/lib/utils/pensionReturn';
 import { isPensionValueStale, resolveLastFundUpdate } from '@/lib/utils/pensionSummary';
 import { getItalyMonth, getItalyYear } from '@/lib/utils/dateHelpers';
+import { COME_AGGIORNARE } from '@/lib/utils/pensionNarrative';
 import { describeModalStatus, describePensionValueCopy, describeWriteError, type ModalStatus } from '@/lib/utils/dialogNarrative';
 import { numberFieldSchema } from '@/lib/utils/numberFieldSchema';
 import { EMPTY_DRAFT, EURO, seedDraft } from '@/lib/utils/numberInput';
@@ -196,6 +197,11 @@ export function PensionValueDialog({ open, onClose, defaultAssetId }: PensionVal
             <p id="pv-value-hint" className="text-xs text-muted-foreground">
               Versato più rendimento, come lo riporta il fondo. Sostituisce il valore attuale.
             </p>
+            {COME_AGGIORNARE.map((paragraph) => (
+              <p key={paragraph} className="text-xs leading-[1.5] text-muted-foreground">
+                {paragraph}
+              </p>
+            ))}
           </div>
         </form>
       )}

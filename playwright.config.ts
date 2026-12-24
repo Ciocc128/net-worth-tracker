@@ -75,6 +75,12 @@ export const REVISIONE_STORAGE_STATE = 'e2e/.auth/revisione.json';
  */
 export const PIANO_STORAGE_STATE = 'e2e/.auth/piano.json';
 
+/**
+ * Session of the Previdenza «no holes» probe (scripts/seedPensionBuchiE2E.mts, PD1): every case rewrites the funds'
+ * history, which on the base account would move every other Previdenza spec.
+ */
+export const PENSION_BUCHI_STORAGE_STATE = 'e2e/.auth/pensione-buchi.json';
+
 /** The `desktop:` width, where the sidebar — and the profile the setups wait for — is a fixed column. */
 const SETUP_VIEWPORT = { viewport: { width: 1440, height: 900 } };
 
@@ -107,6 +113,7 @@ export default defineConfig({
     { name: 'setup-essenziale', testMatch: /auth\.essenziale\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-revisione', testMatch: /auth\.revisione\.setup\.ts/, use: SETUP_VIEWPORT },
     { name: 'setup-piano', testMatch: /auth\.piano\.setup\.ts/, use: SETUP_VIEWPORT },
+    { name: 'setup-pensione-buchi', testMatch: /auth\.pensione-buchi\.setup\.ts/, use: SETUP_VIEWPORT },
     {
       name: 'desktop',
       // 1440px is the project's `desktop:` breakpoint — the width where the layout switches.
@@ -114,7 +121,14 @@ export default defineConfig({
       dependencies: ['setup'],
       // analisi.* runs in its own projects on the dedicated fixture account; *.tablet.* in the two
       // tablet projects only (since 2026-10-16), or it would run at 1440 as well.
-      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./, /revisione\./, /piano\./],
+      testIgnore: [/\.(mobile|degraded|tablet)\.spec\.ts/, /analisi\./, /centri\./, /split\./, /hof\./, /essenziale\./, /revisione\./, /piano\./, /pension\.senza-buchi\./],
+    },
+    {
+      // Previdenza's «no holes» probe on its own account (doc/previdenza-desktop/README.md § 8.6).
+      name: 'pensione-buchi',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: PENSION_BUCHI_STORAGE_STATE },
+      dependencies: ['setup-pensione-buchi'],
+      testMatch: /pension\.senza-buchi\.spec\.ts/,
     },
     {
       // The rebalance review (RC3) on its own fixture account: confirms a review and registers a sale.

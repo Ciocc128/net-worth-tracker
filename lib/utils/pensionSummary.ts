@@ -282,6 +282,11 @@ export interface PensionMemberBlock {
   fundNames: string[];
   /** Live value of the block's funds. */
   value: number;
+  /**
+   * What the block's funds have on record for the axis year, by nature — registered money, not a tax
+   * estimate: it is what a fund linked to no member can still say about its year.
+   */
+  registered: { voluntary: number; employer: number; tfr: number };
   return: PensionReturnResult | null;
   returnState: PensionReturnState;
   /** Where the block's window starts ('YYYY-MM'); null when it cannot open. */
@@ -382,6 +387,7 @@ function summarizeBlock(
     key,
     kind,
     name,
+    registered: derivePensionContributionsByYearAndNature(blockContributions)[input.taxYear] ?? { tfr: 0, voluntary: 0, employer: 0 },
     fundIds,
     fundNames: blockFunds.map((fund) => fund.name),
     value,
@@ -426,7 +432,6 @@ export function summarizePensionMembers(input: PensionSummaryInput): PensionMemb
 export const PENSION_SECTION_IDS = {
   rendimento: 'prev-rendimento',
   annoFiscale: 'prev-anno-fiscale',
-  versato: 'prev-versato',
   versamenti: 'prev-versamenti',
 } as const;
 
@@ -438,7 +443,6 @@ export const PENSION_SECTION_IDS = {
 const PENSION_SECTIONS: readonly SectionSpec[] = [
   { id: PENSION_SECTION_IDS.rendimento, eyebrow: 'Rendimento' },
   { id: PENSION_SECTION_IDS.annoFiscale, eyebrow: 'Anno fiscale' },
-  { id: PENSION_SECTION_IDS.versato, eyebrow: 'Versato' },
   { id: PENSION_SECTION_IDS.versamenti, eyebrow: 'Versamenti' },
 ];
 
@@ -502,7 +506,7 @@ export function selectPensionStrip({ blocks, taxYear }: PensionStripInput): Stri
 
   const employerReason = tax === null ? 'fondo non assegnato' : 'nessun versamento';
   // «nessun versamento» only when the year has none: a year fed by TFR alone deducts nothing while
-  // the Versato row beside lists its TFR (owner, 2026-10-16: «solo TFR»); a deductible year without
+  // the Versamenti row lists its TFR (owner, 2026-10-16: «solo TFR»); a deductible year without
   // a saving (a RAL under the no-tax area) is «nessun beneficio».
   const contributed = tax ? tax.tfr + tax.voluntary + tax.employer : 0;
   const taxReason =
@@ -520,7 +524,7 @@ export function selectPensionStrip({ blocks, taxYear }: PensionStripInput): Stri
       label: `Datore nel ${taxYear}`,
       value: employer > 0 ? employer : null,
       format: 'currency',
-      opens: PENSION_SECTION_IDS.versato,
+      opens: PENSION_SECTION_IDS.versamenti,
       ...(employer > 0 ? {} : { reason: employerReason }),
     },
     {
@@ -658,4 +662,53 @@ export function summarizeLedger(
     .sort((a, b) => b.date.getTime() - a.date.getTime() || b.recordedOn.getTime() - a.recordedOn.getTime());
 
   return { year, count: rows.length, rows, latest: rows[0] ?? null };
+}
+
+// ─── Versamenti by month (the desktop table) ──────────────────────────────────
+
+/** The order of the table's columns; a nature absent from the year has none. */
+const NATURE_COLUMNS: readonly PensionContributionNature[] = ['voluntary', 'tfr', 'employer'];
+
+export interface PensionMonth {
+  /** 'YYYY-MM' of the ACCOUNTING date (`date`, Italian clock), never of the recording one. */
+  key: string;
+  byNature: Partial<Record<PensionContributionNature, number>>;
+  total: number;
+  /** The month's contributions, newest first. */
+  rows: LedgerRow[];
+}
+
+export interface PensionMonthTable {
+  natures: PensionContributionNature[];
+  /** Newest first. */
+  months: PensionMonth[];
+  /** Summed over every row of the year, never over the months a screen happens to show. */
+  totals: { byNature: Partial<Record<PensionContributionNature, number>>; total: number };
+}
+
+function addAmount(byNature: Partial<Record<PensionContributionNature, number>>, row: LedgerRow): void {
+  byNature[row.nature] = (byNature[row.nature] ?? 0) + row.amount;
+}
+
+/** One row per month of the axis year's ledger, one column per nature the year has (D-PD1). */
+export function groupLedgerByMonth(ledger: LedgerSummary): PensionMonthTable {
+  const byKey = new Map<string, PensionMonth>();
+  const totals: PensionMonthTable['totals'] = { byNature: {}, total: 0 };
+
+  for (const row of ledger.rows) {
+    const key = getItalyDateIso(row.date).slice(0, 7);
+    const month = byKey.get(key) ?? { key, byNature: {}, total: 0, rows: [] };
+    addAmount(month.byNature, row);
+    month.total += row.amount;
+    month.rows.push(row);
+    byKey.set(key, month);
+    addAmount(totals.byNature, row);
+    totals.total += row.amount;
+  }
+
+  return {
+    natures: NATURE_COLUMNS.filter((nature) => totals.byNature[nature] !== undefined),
+    months: [...byKey.values()].sort((a, b) => b.key.localeCompare(a.key)),
+    totals,
+  };
 }

@@ -108,4 +108,10 @@ export default async function globalSetup(): Promise<void> {
   if (pianoSeed.status !== 0) {
     throw new Error('The budget plan E2E fixture failed to seed — see the output above.');
   }
+
+  // Previdenza's «no holes» probe: the account only, each case writes its own data.
+  const pensionBuchiSeed = spawnSync('npm', ['run', 'e2e:seed:pensione-buchi', '--', 'user'], { stdio: 'inherit', shell: true });
+  if (pensionBuchiSeed.status !== 0) {
+    throw new Error('The Previdenza «no holes» account failed to seed — see the output above.');
+  }
 }

@@ -11,6 +11,7 @@ import {
   summarizeLedger,
   summarizePensionMembers,
   summarizeVersato,
+  groupLedgerByMonth,
   hasPensionStrip,
   PENSION_SECTION_IDS,
   selectPensionStrip,
@@ -491,6 +492,50 @@ describe('summarizeLedger', () => {
 // following the fiscal year (the axis test compared labels only); the sentence's sign decided on
 // the value («+0,00%» beside a «0,00%» cell).
 
+// PD1 (doc/previdenza-desktop/README.md § 8.2): one row per month of the ACCOUNTING date.
+describe('groupLedgerByMonth', () => {
+  const at = (id: string, source: ContributionSource, amount: number, date: Date, taxYear = 2026, createdAt = date) =>
+    contribution(id, 'fund-1', source, amount, date, taxYear, createdAt);
+  const table = (contributions: PensionContribution[]) => groupLedgerByMonth(summarizeLedger(contributions, [FUND], [FUND], 2026));
+
+  it('files a contribution under its own month, whenever it was recorded, newest first', () => {
+    const result = table([
+      at('a', 'tfr', 200, new Date(2026, 5, 30, 12), 2026, new Date(2026, 6, 5, 12)),
+      at('b', 'employer', 150, new Date(2026, 6, 27, 12)),
+    ]);
+    expect(result.months.map((month) => month.key)).toEqual(['2026-07', '2026-06']);
+    expect(result.natures).toEqual(['tfr', 'employer']);
+  });
+
+  it('sums two contributions of one nature in a month, and the totals are the sum of the months', () => {
+    // June: 200 + 100 voluntary, 500 TFR. July: 150 employer. Total 950.
+    const result = table([
+      at('a', 'voluntary', 200, new Date(2026, 5, 10, 12)),
+      at('b', 'voluntary', 100, new Date(2026, 5, 20, 12)),
+      at('c', 'tfr', 500, new Date(2026, 5, 30, 12)),
+      at('d', 'employer', 150, new Date(2026, 6, 27, 12)),
+    ]);
+    expect(result.months[1].byNature).toEqual({ voluntary: 300, tfr: 500 });
+    expect(result.months[1].total).toBe(800);
+    expect(result.months[1].rows.map((row) => row.id)).toEqual(['c', 'b', 'a']);
+    expect(result.natures).toEqual(['voluntary', 'tfr', 'employer']);
+    expect(result.totals).toEqual({ byNature: { voluntary: 300, tfr: 500, employer: 150 }, total: 950 });
+    expect(result.months.reduce((sum, month) => sum + month.total, 0)).toBe(result.totals.total);
+  });
+
+  it('keeps a January payment of the year before as a January of its own', () => {
+    const result = table([
+      at('jan', 'tfr', 200, new Date(2027, 0, 12, 12), 2026),
+      at('jan26', 'tfr', 200, new Date(2026, 0, 12, 12), 2026),
+    ]);
+    expect(result.months.map((month) => month.key)).toEqual(['2027-01', '2026-01']);
+  });
+
+  it('is empty for an empty year', () => {
+    expect(table([])).toEqual({ natures: [], months: [], totals: { byNature: {}, total: 0 } });
+  });
+});
+
 describe('selectPensionStrip', () => {
   const plain = (text: string) => text.replace(/[  ]/g, ' ');
   const cellText = (figure: StripFigure) => plain(narrativeToText([formatStripFigure(figure)!]));
@@ -504,7 +549,7 @@ describe('selectPensionStrip', () => {
   it('should lift the three causes of ONE measured contributor, each opening its row', () => {
     const strip = selectPensionStrip({ blocks: [measured()], taxYear: 2026 });
     expect(strip.map((figure) => figure.label)).toEqual(['Mercato da nov 2025', 'Datore nel 2026', 'Fisco nel 2026, circa']);
-    expect(strip.map((figure) => figure.opens)).toEqual([PENSION_SECTION_IDS.rendimento, PENSION_SECTION_IDS.versato, PENSION_SECTION_IDS.annoFiscale]);
+    expect(strip.map((figure) => figure.opens)).toEqual([PENSION_SECTION_IDS.rendimento, PENSION_SECTION_IDS.versamenti, PENSION_SECTION_IDS.annoFiscale]);
     expect(validateStrip(strip, KNOWN)).toEqual([]);
     expect(hasPensionStrip([measured()])).toBe(true);
   });

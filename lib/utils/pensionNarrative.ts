@@ -27,8 +27,7 @@ import type { RowAnswerMap } from '@/components/ui/row-answers';
 import { formatPercentage } from '@/lib/services/chartService';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
-import type { PensionContributionNature } from '@/types/pension';
-import { hasPensionStrip, PENSION_SECTION_IDS, type FundTodaySummary, type LedgerRow, type LedgerSummary, type PensionMemberBlock, type VersatoSummary } from '@/lib/utils/pensionSummary';
+import { groupLedgerByMonth, hasPensionStrip, PENSION_SECTION_IDS, type FundTodaySummary, type LedgerSummary, type PensionMemberBlock, type PensionMemberTax, type VersatoSummary } from '@/lib/utils/pensionSummary';
 
 // ─── Formatting helpers ───────────────────────────────────────────────────────
 
@@ -82,18 +81,6 @@ function joinList(items: Narrative[]): Narrative {
     out.push(...item);
   });
   return out;
-}
-
-/** The nature after an amount: «500 € volontari», «535 € di TFR», «134 € dal datore». */
-const NATURE_AFTER_AMOUNT: Record<PensionContributionNature, string> = {
-  voluntary: 'volontari',
-  tfr: 'di TFR',
-  employer: 'dal datore',
-};
-
-/** «Il fondo» / «I fondi» — the subject when the funds are the subject. */
-function fundSubject(count: number): { subject: string; verb: string; lower: string } {
-  return count > 1 ? { subject: 'I fondi', verb: 'valgono', lower: 'i fondi' } : { subject: 'Il fondo', verb: 'vale', lower: 'il fondo' };
 }
 
 // ─── Verdict ──────────────────────────────────────────────────────────────────
@@ -206,12 +193,10 @@ export function buildPensionVerdict({ blocks, taxYear, currentYear }: PensionVer
 /** What each closed row says beside its eyebrow — words, never a figure (The Closed-Row Rule); Rendimento and Versamenti take their own aside. */
 export const PENSION_CLOSED_ASIDES = {
   [PENSION_SECTION_IDS.annoFiscale]: 'beneficio e plafond',
-  [PENSION_SECTION_IDS.versato]: 'per natura',
 } as const;
 
 export interface PensionClosedAnswersInput {
   blocks: PensionMemberBlock[];
-  versato: VersatoSummary;
   ledger: LedgerSummary;
   contributionsError: boolean;
   snapshotsError: boolean;
@@ -247,17 +232,6 @@ function annoFiscaleAnswer(blocks: PensionMemberBlock[]): Narrative | null {
   return [prose('restano'), amount(tax.remaining)];
 }
 
-/**
- * «TFR 60%» — the largest nature's share, rounded as the ranked rows print it. A share and not the
- * year's total: the total sits too close to THE tile's «versati in tutto» chip, and the strip's
- * «Datore» cell is in euro, so even «Datoriale» never repeats it. Null on a year with nothing paid.
- */
-function versatoAnswer(versato: VersatoSummary): Narrative | null {
-  const top = versato.rows[0];
-  if (!top) return null;
-  return [prose(top.label), figure(`${Math.round(top.percentage)}%`)];
-}
-
 /** «ultimo il 20 settembre» — the latest contribution's day, in words as the reading says it; null on an empty year. */
 function versamentiAnswer(ledger: LedgerSummary): Narrative | null {
   if (ledger.count === 0 || !ledger.latest) return null;
@@ -268,38 +242,31 @@ function versamentiAnswer(ledger: LedgerSummary): Narrative | null {
  * What Previdenza's closed rows answer in the landscape index (components/ui/row-answers.tsx;
  * 2026-10-16): figures the strip (market, employer, IRPEF saving), THE tile and the verdict's title
  * never print. A row whose read failed keeps its red notice: Rendimento fails on the contributions
- * or the snapshots, the other three on the contributions — the same mapping as `resolvePensionSections`.
+ * or the snapshots, the other two on the contributions — the same mapping as `resolvePensionSections`.
  */
-export function describePensionClosedAnswers({ blocks, versato, ledger, contributionsError, snapshotsError }: PensionClosedAnswersInput): RowAnswerMap {
+export function describePensionClosedAnswers({ blocks, ledger, contributionsError, snapshotsError }: PensionClosedAnswersInput): RowAnswerMap {
   return {
     [PENSION_SECTION_IDS.rendimento]: contributionsError || snapshotsError ? null : rendimentoAnswer(blocks),
     [PENSION_SECTION_IDS.annoFiscale]: contributionsError ? null : annoFiscaleAnswer(blocks),
-    [PENSION_SECTION_IDS.versato]: contributionsError ? null : versatoAnswer(versato),
     [PENSION_SECTION_IDS.versamenti]: contributionsError ? null : versamentiAnswer(ledger),
   };
 }
 
 // ─── Il fondo oggi ────────────────────────────────────────────────────────────
 
-/** «Il fondo vale 31.450 €, con 2321 € di versamenti registrati da novembre 2025; questo mese il mercato ha aggiunto 300 €.» */
+/** «Da maggio 2026 sono entrati 2.450 € di versamenti.» — the value is the hero's figure, never repeated here. */
 export function describeFondoOggi(today: FundTodaySummary): Narrative {
-  const { subject, verb } = fundSubject(today.fundCount);
-  const out: Narrative = [prose(`${subject} ${verb} `), amount(today.value)];
-
   if (today.contributionsAllTime > 0 && today.firstContributionMonth) {
-    out.push(prose(', con '), amount(today.contributionsAllTime), prose(` di versamenti registrati da ${formatMonthKey(today.firstContributionMonth)}`));
-  } else {
-    out.push(prose('; nessun versamento registrato'));
+    return [prose(`Da ${formatMonthKey(today.firstContributionMonth)} sono entrati `), amount(today.contributionsAllTime), prose(' di versamenti.')];
   }
+  return [prose('Nessun versamento registrato.')];
+}
 
-  if (today.monthEffect !== null) {
-    if (today.monthEffect >= 1) out.push(prose('; questo mese il mercato ha aggiunto '), { ...amount(today.monthEffect), sign: 'positive' });
-    else if (today.monthEffect <= -1) out.push(prose('; questo mese il mercato ha tolto '), { ...amount(today.monthEffect), sign: 'negative' });
-    else out.push(prose('; questo mese il mercato non ha mosso il valore'));
-  }
-
-  out.push(prose('.'));
-  return out;
+/** What stands where the curve would be: the fund is new, or the monthly history was not read (D-PD10). */
+export function describeFondoOggiNoChart(snapshotsError: boolean): string {
+  return snapshotsError
+    ? 'Lo storico mensile non si è caricato: il grafico torna quando ricarichi la pagina.'
+    : 'Il grafico parte dal secondo mese: a fine mese l’app salva il valore del fondo.';
 }
 
 /** «Fondo Cometa · oggi» / «2 fondi · oggi». */
@@ -329,7 +296,7 @@ export interface FondoOggiChip {
   caption: string;
 }
 
-/** The grouped chips under the hero: this month's market effect (signed) and what was ever paid in. */
+/** The chip under the hero: this month's market effect (signed). What was paid in is the reading's. */
 export function buildFondoOggiChips(today: FundTodaySummary): FondoOggiChip[] {
   const chips: FondoOggiChip[] = [];
   if (today.monthEffect !== null) {
@@ -341,36 +308,21 @@ export function buildFondoOggiChips(today: FundTodaySummary): FondoOggiChip[] {
       caption: 'questo mese, effetto mercato',
     });
   }
-  if (today.contributionsAllTime > 0 && today.firstContributionMonth) {
-    chips.push({ value: cachedFormatCurrencyEUR(today.contributionsAllTime), caption: `versati in tutto, da ${formatMonthKey(today.firstContributionMonth)}` });
-  }
   return chips;
 }
 
 // ─── Rendimento ───────────────────────────────────────────────────────────────
 
-/** The reading of one block; `named` prefixes the member's name and drops it from the capital clause. */
-function rendimentoClause(block: PensionMemberBlock, named: boolean): Narrative {
+/** Why a block has no measure, whole: these sentences are the only place the page says it (D-PD3). */
+function unmeasuredClause(block: PensionMemberBlock, named: boolean): Narrative {
   const many = block.fundIds.length > 1;
   const start = block.windowStart ? formatMonthKey(block.windowStart) : null;
-  const capitalOwner = !named && block.name ? `il capitale di ${block.name}` : 'il capitale';
   const result = block.return;
 
   let body: Narrative;
   switch (block.returnState) {
-    case 'measured': {
-      const r = result!;
-      const annualised: Narrative =
-        r.annualizedTwr === null
-          ? [prose(`(su ${r.monthsCovered} ${r.monthsCovered === 1 ? 'mese' : 'mesi'}, troppo pochi per annualizzare)`)]
-          : [prose('('), signedPct(r.annualizedTwr), prose(' annualizzato)')];
-      body = [prose(`da ${start} il mercato ha reso `), signedPct(r.twr), prose(' '), ...annualised, prose(', '), amount(r.marketGain), prose(r.marketGain >= 0 ? ' di guadagno' : ' di perdita')];
-      if (r.contributions.employer > 0 && r.personalReturn !== null) {
-        body.push(prose('; con i '), amount(r.contributions.employer), prose(` del datore, ${capitalOwner} ha reso `), signedPct(r.personalReturn));
-      }
-      body.push(prose('.'));
-      break;
-    }
+    case 'measured':
+      return [];
     case 'suspicious': {
       const r = result!;
       body = [
@@ -410,16 +362,48 @@ function rendimentoClause(block: PensionMemberBlock, named: boolean): Narrative 
   return [prose(capitalize(body[0].text)), ...body.slice(1)];
 }
 
-/** «Da novembre 2025 il mercato ha reso +7,96% (+10,75% annualizzato), 2229 € di guadagno; con i 134 € del datore, il capitale di Mario ha reso +8,12%.» */
+/** The side of the market as printed: the same test that colours the TWR (`printedSign`). */
+function marketSide(block: PensionMemberBlock): 'in guadagno' | 'in perdita' | 'fermo' {
+  const sign = printedSign(block.return!.twr, 2);
+  return sign > 0 ? 'in guadagno' : sign < 0 ? 'in perdita' : 'fermo';
+}
+
+const blockName = (block: PensionMemberBlock): string => block.name ?? block.fundNames[0];
+
+/**
+ * «Mercato in guadagno da maggio 2026.» — the figures are the tile's, the reading only answers.
+ * With several contributors all measured it is one sentence; with any of them unmeasured, one per
+ * contributor, the unmeasured one keeping its whole explanation behind its name.
+ */
 export function describeRendimento(blocks: PensionMemberBlock[]): Narrative {
   const named = blocks.length > 1;
+  const measured = blocks.filter((block) => block.returnState === 'measured' && block.return);
+
+  if (named && measured.length === blocks.length) {
+    const sides = blocks.map(marketSide);
+    if (sides.every((side) => side === sides[0])) return [prose(`Mercato ${sides[0]} per ${blocks.length === 2 ? 'entrambi' : 'tutti'}.`)];
+    return [prose(`${blocks.map((block, i) => `${blockName(block)} ${sides[i]}`).join(', ')}.`)];
+  }
+
   const out: Narrative = [];
   blocks.forEach((block, index) => {
     if (index > 0) out.push(prose(' '));
-    out.push(...rendimentoClause(block, named));
+    if (block.returnState !== 'measured') {
+      out.push(...unmeasuredClause(block, named));
+      return;
+    }
+    const clause = `ercato ${marketSide(block)} da ${formatMonthKey(block.windowStart!)}.`;
+    out.push(prose(named ? `${blockName(block)}: m${clause}` : `M${clause}`));
   });
   return out;
 }
+
+/** Printed in the tile when nothing is measured: what to do, in place of the Dettaglio that used to open by itself (D-PD4). */
+export const RENDIMENTO_INSTRUCTIONS =
+  'Ordine giusto ogni mese: prima registra i versamenti, poi scrivi il valore dell’estratto conto con «Aggiorna valore». L’estratto li contiene già.';
+
+/** The one line of the Rendimento note; the method is behind «Come si calcola». */
+export const RENDIMENTO_NOTE_SUMMARY = 'Datore e TFR esclusi.';
 
 /** «nov 2025 → ago 2026» — the window actually measured, or why there is none yet. */
 export function describeRendimentoAside(blocks: PensionMemberBlock[]): string {
@@ -435,54 +419,101 @@ export const RENDIMENTO_FOOTER: Narrative = [
 
 // ─── Anno fiscale ─────────────────────────────────────────────────────────────
 
-function annoFiscaleClause(block: PensionMemberBlock, taxYear: number): Narrative {
+type CeilingState = 'open' | 'reached' | 'over' | 'untouched';
+
+function ceilingState(tax: PensionMemberTax): CeilingState {
+  if (tax.deductible <= 0) return 'untouched';
+  if (tax.deductible > tax.effectiveCeiling) return 'over';
+  return tax.remaining > 0 ? 'open' : 'reached';
+}
+
+/** The sentence of a taxpayer the page cannot estimate for, or of a fund nobody is linked to. */
+function fallbackClause(block: PensionMemberBlock, taxYear: number): Narrative {
   if (block.kind === 'unassigned' || !block.tax) {
     return [prose(`${block.fundNames.join(', ')} non è collegato a nessun contribuente: collega il fondo a un membro della famiglia dalla sua scheda in Patrimonio per stimare il beneficio fiscale.`)];
   }
   const tax = block.tax;
   const name = block.name ?? '';
-
-  if (tax.deductible <= 0) {
-    return [prose(`Nel ${taxYear} ${name} non ha ancora versato contributi deducibili: il tetto di `), amount(tax.effectiveCeiling), prose(' è tutto disponibile.')];
-  }
-
   const over = tax.deductible > tax.effectiveCeiling;
   const out: Narrative = over
-    ? [prose(`Nel ${taxYear} ${name} ha versato `), amount(tax.deductible), prose(' deducibili, di cui '), amount(tax.deducted), prose(' entro il tetto')]
-    : [prose(`Nel ${taxYear} ${name} ha dedotto `), amount(tax.deducted), prose(' su un tetto di '), amount(tax.effectiveCeiling)];
+    ? [prose(`Nel ${taxYear} ${name} ha versato `), amount(tax.deductible), prose(' deducibili, di cui '), amount(tax.deducted), prose(' entro il tetto; senza la RAL il risparmio IRPEF non si stima.')]
+    : [prose(`Nel ${taxYear} ${name} ha dedotto `), amount(tax.deducted), prose(' su un tetto di '), amount(tax.effectiveCeiling), prose('; senza la RAL il risparmio IRPEF non si stima.')];
 
-  const tail: Narrative[] = [];
-  if (over) tail.push([amount(tax.deductible - tax.effectiveCeiling), prose(' oltre il tetto non si deducono')]);
-  else if (tax.remaining > 0) tail.push([prose('restano '), amount(tax.remaining), prose(' deducibili')]);
-  const tfr: Narrative = tax.tfr > 0 ? [prose('il TFR ('), amount(tax.tfr), prose(') non conta')] : [];
-
-  if (tax.taxSaving !== null) {
-    out.push(prose(': circa '), amount(tax.taxSaving), prose(' di IRPEF in meno'));
-    if (tail.length) out.push(prose('; '), ...tail[0]);
-    if (tfr.length) out.push(prose(', e '), ...tfr);
-    out.push(prose('.'));
-    return out;
-  }
-
-  out.push(prose('; senza la RAL il risparmio IRPEF non si stima.'));
-  if (tail.length || tfr.length) {
-    const rest: Narrative[] = [];
-    if (tail.length) rest.push([prose(capitalize(tail[0][0].text)), ...tail[0].slice(1)]);
-    if (tfr.length) rest.push(tail.length ? tfr : [prose(capitalize(tfr[0].text)), ...tfr.slice(1)]);
-    out.push(prose(' '), ...joinList(rest), prose('.'));
-  }
+  const rest: Narrative[] = [];
+  if (over) rest.push([amount(tax.deductible - tax.effectiveCeiling), prose(' oltre il tetto non si deducono')]);
+  else if (tax.remaining > 0) rest.push([prose('Restano '), amount(tax.remaining), prose(' deducibili')]);
+  if (tax.tfr > 0) rest.push([prose(rest.length ? 'il TFR (' : 'Il TFR ('), amount(tax.tfr), prose(') non conta')]);
+  if (rest.length) out.push(prose(' '), ...joinList(rest), prose('.'));
   return out;
 }
 
-/** «Nel 2026 Mario ha dedotto 786 € su un tetto di 7950 €: circa 275 € di IRPEF in meno; restano 7164 € deducibili, e il TFR (535 €) non conta.» */
-export function describeAnnoFiscale(blocks: PensionMemberBlock[], taxYear: number): Narrative {
+/** True when the block has a sentence of its own that the short ones cannot replace: no taxpayer, or no RAL to estimate on. */
+function needsFallback(block: PensionMemberBlock): boolean {
+  return block.kind === 'unassigned' || !block.tax || (block.tax.ral === null && block.tax.deductible > 0);
+}
+
+/** One taxpayer, addressed as «tu»; the current year in the present, a closed one in the past. */
+function singleAnnoFiscale(tax: PensionMemberTax, taxYear: number, closed: boolean): Narrative {
+  const state = ceilingState(tax);
+  if (closed) {
+    if (state === 'over') return [prose(`Nel ${taxYear} `), amount(tax.deductible - tax.effectiveCeiling), prose(' oltre il tetto non si sono potuti dedurre.')];
+    if (state === 'reached') return [prose(`Nel ${taxYear} hai raggiunto il tetto deducibile.`)];
+    return [prose(`Nel ${taxYear} restavano `), amount(tax.remaining), prose(' deducibili.')];
+  }
+  switch (state) {
+    case 'over':
+      return [amount(tax.deductible - tax.effectiveCeiling), prose(' oltre il tetto non si deducono.')];
+    case 'reached':
+      return [prose('Hai raggiunto il tetto deducibile.')];
+    case 'untouched':
+      return [prose('Il tetto di '), amount(tax.effectiveCeiling), prose(' è tutto disponibile.')];
+    case 'open':
+      return [prose('Puoi ancora dedurre '), amount(tax.remaining), prose(tax.tfr > 0 ? '; il TFR non conta.' : '.')];
+  }
+}
+
+/** One named clause of several taxpayers: headroom or ceiling, never a sum — each has a ceiling of their own. */
+function namedAnnoFiscale(name: string, tax: PensionMemberTax, closed: boolean): string {
+  const full = tax.remaining <= 0;
+  if (closed) return full ? `${name} aveva raggiunto il tetto` : `a ${name} restavano deducibili`;
+  return full ? `${name} ha raggiunto il tetto` : `${name} può ancora dedurre`;
+}
+
+/**
+ * «Puoi ancora dedurre 4.250 €; il TFR non conta.» — the year's answer, without the figures the
+ * tile prints under it. With several taxpayers the names, and no sum of their headrooms.
+ */
+export function describeAnnoFiscale(blocks: PensionMemberBlock[], taxYear: number, currentYear: number): Narrative {
+  const closed = taxYear < currentYear;
+
+  if (blocks.length === 1) {
+    const [block] = blocks;
+    return needsFallback(block) ? fallbackClause(block, taxYear) : singleAnnoFiscale(block.tax!, taxYear, closed);
+  }
+
+  const estimable = blocks.filter((block) => !needsFallback(block));
+  if (estimable.length === blocks.length && estimable.length > 1) {
+    const full = estimable.map((block) => block.tax!.remaining <= 0);
+    const all = blocks.length === 2 ? 'entrambi' : 'tutti';
+    const prefix = closed ? `Nel ${taxYear} ` : '';
+    let sentence: string;
+    if (full.every(Boolean)) sentence = closed ? `avevate raggiunto ${all} il tetto.` : `Avete raggiunto ${all} il tetto.`;
+    else if (!full.some(Boolean)) sentence = closed ? `restavano deducibili per ${all}.` : `Potete ancora dedurre ${all}.`;
+    else sentence = `${estimable.map((block) => namedAnnoFiscale(block.name ?? '', block.tax!, closed)).join(', ')}.`;
+    return [prose(prefix ? prefix + sentence : capitalize(sentence))];
+  }
+
   const out: Narrative = [];
   blocks.forEach((block, index) => {
     if (index > 0) out.push(prose(' '));
-    out.push(...annoFiscaleClause(block, taxYear));
+    if (needsFallback(block)) out.push(...fallbackClause(block, taxYear));
+    else out.push(prose(`${closed ? `Nel ${taxYear} ` : ''}${namedAnnoFiscale(block.name ?? '', block.tax!, closed)}.`));
   });
   return out;
 }
+
+/** The one line of the Anno fiscale note; the caveats are behind «Come si calcola». */
+export const ANNO_FISCALE_NOTE_SUMMARY = 'Stima, non consulenza fiscale.';
 
 /** «Mario · RAL 38.000 €» / «Mario · senza RAL» / «fondo non assegnato» / «nessun fondo» / «per contribuente». */
 export function describeAnnoFiscaleAside(blocks: PensionMemberBlock[]): string {
@@ -498,62 +529,60 @@ export const ANNO_FISCALE_FOOTER: Narrative = [
   prose('Stima informativa, non consulenza fiscale: dipende dalla situazione di ciascun contribuente (altri oneri deducibili, incapienza, tetto). Verifica con un professionista.'),
 ];
 
-// ─── Versato per natura ───────────────────────────────────────────────────────
-
-/** «Nel 2026 il fondo ha ricevuto 1321 €: 652 € volontari, 535 € di TFR e 134 € dal datore.» */
-export function describeVersato(versato: VersatoSummary, fundCount = 1): Narrative {
-  if (versato.rows.length === 0) return [prose(`Nessun versamento con competenza ${versato.year}.`)];
-  const subject = fundCount > 1 ? 'i fondi hanno' : 'il fondo ha';
-  const out: Narrative = [prose(`Nel ${versato.year} ${subject} ricevuto `), amount(versato.total)];
-  if (versato.rows.length === 1) {
-    out.push(prose(`, tutti ${NATURE_AFTER_AMOUNT[versato.rows[0].nature]}.`));
-    return out;
-  }
-  out.push(prose(': '), ...joinList(versato.rows.map((row) => [amount(row.amount), prose(` ${NATURE_AFTER_AMOUNT[row.nature]}`)])), prose('.'));
-  return out;
-}
-
-/** «Nel 2025 aveva ricevuto 1000 €, tutti volontari. Versamenti per anno d’imposta, non per data.» */
-export function describeVersatoFooter(versato: VersatoSummary): Narrative {
-  const out: Narrative = [];
-  if (versato.previousYear !== null && versato.previousYearTotal !== null) {
-    out.push(prose(`Nel ${versato.previousYear} aveva ricevuto `), amount(versato.previousYearTotal));
-    if (versato.previousYearSingleNature) out.push(prose(`, tutti ${NATURE_AFTER_AMOUNT[versato.previousYearSingleNature]}`));
-    out.push(prose('. '));
-  }
-  out.push(prose('Versamenti per anno d’imposta, non per data.'));
-  return out;
-}
-
 // ─── Versamenti (the ledger) ──────────────────────────────────────────────────
 
-/** «500 € volontari dal Conto BancoPosta, registrati il 5 luglio» — the latest row in the prose. */
-function ledgerRowClause(row: LedgerRow): Narrative {
-  const out: Narrative = [amount(row.amount), prose(` ${NATURE_AFTER_AMOUNT[row.nature]}`)];
-  if (row.sourceAccountName) out.push(prose(` dal ${row.sourceAccountName}`));
-  if (row.recordedInLaterMonth) out.push(prose(`, registrati il ${formatDayLong(row.recordedOn)}`));
-  return out;
+/** 'YYYY-MM' → «novembre», or «gennaio 2027» for a month outside the tax year it is filed under. */
+export function describeLedgerMonth(key: string, taxYear: number): string {
+  const long = formatMonthKey(key);
+  return key.startsWith(`${taxYear}-`) ? long.slice(0, long.lastIndexOf(' ')) : long;
 }
 
-/** «4 versamenti con competenza 2026, l’ultimo il 10 agosto: 500 € volontari dal Conto BancoPosta.» */
+/** «Apri novembre 2026» — the name of a month's arrow, year always said. */
+export function describeLedgerMonthToggle(key: string): string {
+  return `Apri ${formatMonthKey(key)}`;
+}
+
+/** «Sette mesi versati, l’ultimo a novembre.» / «Un mese versato: novembre.» — in digits from ten up. */
 export function describeVersamenti(ledger: LedgerSummary): Narrative {
-  if (ledger.count === 0 || !ledger.latest) return [prose(`Nessun versamento registrato con competenza ${ledger.year}.`)];
-  const when = ledger.count === 1 ? `il ${formatDayLong(ledger.latest.date)}` : `l’ultimo il ${formatDayLong(ledger.latest.date)}`;
-  return [figure(String(ledger.count)), prose(` ${ledger.count === 1 ? 'versamento' : 'versamenti'} con competenza ${ledger.year}, ${when}: `), ...ledgerRowClause(ledger.latest), prose('.')];
+  const { months } = groupLedgerByMonth(ledger);
+  if (months.length === 0) return [prose(`Nessun versamento registrato con competenza ${ledger.year}.`)];
+  const latest = describeLedgerMonth(months[0].key, ledger.year);
+  if (months.length === 1) return [prose(`Un mese versato: ${latest}.`)];
+  const count = months.length < 10 ? prose(capitalize(numberWord(months.length))) : figure(String(months.length));
+  return [count, prose(` mesi versati, l’ultimo ${latest.startsWith('a') ? 'ad' : 'a'} ${latest}.`)];
 }
 
-/** «4 versamenti». */
+/** «7 mesi · 14 versamenti». */
 export function describeVersamentiAside(ledger: LedgerSummary): string {
-  return `${ledger.count} ${ledger.count === 1 ? 'versamento' : 'versamenti'}`;
+  const months = groupLedgerByMonth(ledger).months.length;
+  return `${months} ${months === 1 ? 'mese' : 'mesi'} · ${ledger.count} ${ledger.count === 1 ? 'versamento' : 'versamenti'}`;
+}
+
+/** «Mostra tutti gli 11 mesi» — «gli» before the numbers that start with a vowel (8, 11). */
+export function describeShowAllMonths(count: number): string {
+  return `Mostra tutti ${count === 8 || count === 11 ? 'gli' : 'i'} ${count} mesi`;
+}
+
+/** «51% · deducibile» — under a nature's total (the share and the fact `summarizeVersato` already holds). */
+export function describeNatureShare(row: VersatoSummary['rows'][number]): string {
+  return `${Math.round(row.percentage)}% · ${row.deductible ? 'deducibile' : 'non deducibile'}`;
+}
+
+/** «Nel 2025: 1.000 €. Per anno d’imposta, non per data.» */
+export function describeVersamentiNote(versato: VersatoSummary): Narrative {
+  const out: Narrative = [];
+  if (versato.previousYear !== null && versato.previousYearTotal !== null) {
+    out.push(prose(`Nel ${versato.previousYear}: `), amount(versato.previousYearTotal), prose('. '));
+  }
+  out.push(prose('Per anno d’imposta, non per data.'));
+  return out;
 }
 
 export const VERSAMENTI_FOOTER: Narrative = [
   prose('Eliminare un versamento annulla il suo effetto: il valore del fondo torna indietro e, per i volontari, il conto viene riaccreditato e il trasferimento rimosso. Un versamento di gennaio con competenza dell’anno prima resta sotto quell’anno.'),
 ];
 
-export const DETTAGLIO_DESCRIPTION = 'Da dove viene la crescita, euro per euro, e come aggiornare il valore del fondo';
-
-// ─── Load errors and the Dettaglio ────────────────────────────────────────────
+// ─── Load errors and the windows ────────────────────────────────────────────
 
 export type PensionLoadFailure = 'contributions' | 'snapshots';
 
@@ -582,12 +611,11 @@ export function describeFondoOggiSeriesAside(today: FundTodaySummary): string {
   return `${formatMonthKey(`${first.year}-${String(first.month).padStart(2, '0')}`, 'short')} → oggi · valore vivo`;
 }
 
-export const CRESCITA_FOOTER: Narrative = [
-  prose('Il rendimento isola il mercato: i versamenti spostano il valore, non la percentuale. Il contributo del datore è retribuzione — contarlo come rendimento farebbe risultare il fondo a doppia cifra ogni anno. Il risparmio IRPEF, la terza componente, è nella tessera «Anno fiscale».'),
-];
-
-/** How the fund's value is kept current — the paragraphs of the «Come aggiornare il valore» tile. */
+/**
+ * What «Aggiorna valore» adds to its reading and hint — only what they do not already say: the
+ * double count the order avoids, and why the month matters.
+ */
 export const COME_AGGIORNARE: readonly string[] = [
-  'Il valore del fondo (versato + rendimento) si aggiorna a mano con «Aggiorna valore», qui in alto, quando arriva l’estratto conto. Ordine corretto: registra prima tutti i versamenti del mese, poi il valore — l’estratto conto li include già, quindi aggiornarlo prima li farebbe contare due volte.',
-  'Fallo entro la fine del mese di competenza: lo storico salva una fotografia del patrimonio a fine mese e quella dei mesi passati non si riscrive più, quindi un versamento di giugno registrato a luglio compare nel valore di luglio. Il rendimento resta corretto — viene attribuito al mese in cui il valore si è mosso — ma il confronto mese per mese si legge meglio se le due cose coincidono.',
+  'Prima i versamenti del mese, poi il valore: al contrario verrebbero contati due volte.',
+  'Fallo entro la fine del mese di competenza: lo storico salva una fotografia a fine mese e quella dei mesi passati non si riscrive, quindi un versamento di giugno registrato a luglio compare nel valore di luglio. Il rendimento resta corretto, perché va al mese in cui il valore si è mosso.',
 ];

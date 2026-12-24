@@ -10,29 +10,30 @@
  * a reading line above their figures.
  *
  *   Desktop (12 col): Il fondo oggi(5, 2 rows) | Rendimento(3) | Anno fiscale(4)
- *                                              | Versato nel {anno}(7)
- *                     Versamenti {anno}(12)
+ *                                              | Versamenti {anno}(7)
+ *                     Without a curve (first month, history not read): Il fondo oggi(5) |
+ *                     Rendimento(3) | Anno fiscale(4), then Versamenti(12) (D-PD10)
  *   Below desktop:    ONE sequence, the DOM above (DESIGN.md → The First-Screen Rule,
  *                     since 2026-10-15): the verdict's title → the year in its `axis` slot → with
  *                     ONE contributor measured, no sentence but the strip of three causes («Mercato
  *                     da…», «Datore nel…», «Fisco nel…, circa»: the whole sentence behind «Il
  *                     perché»); with two or more, the whole verdict and no strip →
  *                     Il fondo oggi open, its curve at 120px → «Il resto della pagina» →
- *                     Rendimento, Anno fiscale, Versato, Versamenti as closed rows — a failed read
+ *                     Rendimento, Anno fiscale, Versamenti as closed rows — a failed read
  *                     a red row, silent (`useMobileSections`, doc/guide/previdenza.md
- *                     § Composizione mobile) → the Dettaglio. No `order-*`: the phone reads the DOM.
+ *                     § Composizione mobile). No `order-*`: the phone reads the DOM.
  *
  * THE PAGE'S ONE AXIS IS THE FISCAL YEAR, beside the verdict from `desktop:` and under its title
  * below (a second instance of the same control, DESIGN.md → Page Verdict).
  * It governs the verdict's two ANNUAL clauses (the employer's share, the IRPEF saving), «Anno
- * fiscale», «Versato» and «Versamenti». «Il fondo oggi» and «Rendimento» are OFF the axis — the
+ * fiscale» and «Versamenti». «Il fondo oggi» and «Rendimento» are OFF the axis — the
  * fund's value is a running total and its return has its own trust-derived window
  * (`resolvePensionReturnStart`) — and name their own window in their aside (The Off-Axis Tile
  * Rule). `resolveActivePensionYear` (pure) reconciles the selection with the derived axis so no
  * effect has to sync them.
  *
  * This file is the ORCHESTRATOR and computes nothing: the numbers come from
- * lib/utils/pensionSummary.ts (per-contributor blocks, the fund today, the natures, the ledger),
+ * lib/utils/pensionSummary.ts (per-contributor blocks, the fund today, the natures, the ledger by month),
  * the words from lib/utils/pensionNarrative.ts. «Registra versamento» stays in the compact
  * header (`PensionHeaderAction`, the Panoramica's «Crea snapshot» precedent); the ledger's
  * delete is a two-click confirm without a timer inside `VersamentiTile`.
@@ -59,6 +60,7 @@ import {
   PENSION_SECTION_IDS,
   resolvePensionSections,
   selectPensionStrip,
+  groupLedgerByMonth,
   summarizeFundToday,
   summarizeLedger,
   summarizePensionMembers,
@@ -85,22 +87,19 @@ import {
   buildFondoOggiChips,
   buildPensionLoadErrorVerdict,
   buildPensionVerdict,
-  COME_AGGIORNARE,
-  CRESCITA_FOOTER,
   describeAnnoFiscale,
   describeAnnoFiscaleAside,
   describePensionClosedAnswers,
   describeFondoOggi,
   describeFondoOggiAside,
   describeFondoOggiFooter,
+  describeFondoOggiNoChart,
   describeFondoOggiSeriesAside,
   describeRendimento,
   describeRendimentoAside,
   describeVersamenti,
   describeVersamentiAside,
-  describeVersato,
-  describeVersatoFooter,
-  DETTAGLIO_DESCRIPTION,
+  describeVersamentiNote,
   RENDIMENTO_FOOTER,
   VERSAMENTI_FOOTER,
   type PensionLoadFailure,
@@ -116,14 +115,12 @@ import { RowAnswers } from '@/components/ui/row-answers';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
-import { PensionDettaglio } from '@/components/pension/PensionDettaglio';
 import { PensionValueDialog } from '@/components/pension/PensionValueDialog';
 import { ASIDE_LINK_CLASS } from '@/components/pension/pensionStyles';
 import { indexPensionSnapshots } from '@/lib/utils/pensionReturn';
 import { FondoOggiTile } from '@/components/pension/tiles/FondoOggiTile';
 import { RendimentoTile } from '@/components/pension/tiles/RendimentoTile';
 import { AnnoFiscaleTile } from '@/components/pension/tiles/AnnoFiscaleTile';
-import { VersatoTile } from '@/components/pension/tiles/VersatoTile';
 import { VersamentiTile } from '@/components/pension/tiles/VersamentiTile';
 
 /** The grid's geometry, for the skeleton: the same spans as the tiles below. */
@@ -131,8 +128,7 @@ const SKELETON_CELLS: TileSkeletonCell[] = [
   { span: 5, rows: 2, lines: 12 },
   { span: 3, lines: 6 },
   { span: 4, lines: 6 },
-  { span: 7, lines: 4 },
-  { span: 12, lines: 6 },
+  { span: 7, lines: 6 },
 ];
 
 const VERDICT_LABEL = 'Verdetto sul fondo pensione';
@@ -194,6 +190,7 @@ export function PensionOverview() {
   const blocks = useMemo(() => summarizePensionMembers(summaryInput), [summaryInput]);
   const versato = useMemo(() => summarizeVersato(contributions, activeYear), [contributions, activeYear]);
   const ledger = useMemo(() => summarizeLedger(contributions, funds, assets, activeYear), [contributions, funds, assets, activeYear]);
+  const ledgerTable = useMemo(() => groupLedgerByMonth(ledger), [ledger]);
 
   // ─── The words ───────────────────────────────────────────────────────────────
   // Memoized on its two booleans, the verdict's real inputs, so the verdict below can list it.
@@ -227,8 +224,8 @@ export function PensionOverview() {
   // What each closed row answers in the landscape index (2026-10-16): read from the same blocks,
   // natures and ledger the tiles print, never a second computation.
   const rowAnswers = useMemo(
-    () => describePensionClosedAnswers({ blocks, versato, ledger, contributionsError, snapshotsError }),
-    [blocks, versato, ledger, contributionsError, snapshotsError],
+    () => describePensionClosedAnswers({ blocks, ledger, contributionsError, snapshotsError }),
+    [blocks, ledger, contributionsError, snapshotsError],
   );
 
   // ─── Delete: reverses the value/transfer effect (invariant #5) ───────────────
@@ -294,6 +291,10 @@ export function PensionOverview() {
       />
     ) : null;
 
+  // Whether there is a curve to draw decides the arrangement (D-PD10): from the data alone, so
+  // nothing is measured and nothing moves after the first paint. The DOM order is one.
+  const hasChart = !snapshotsError && today.series.length >= 2;
+
   // ─── Render ──────────────────────────────────────────────────────────────────
   return (
     <div className="space-y-4">
@@ -322,8 +323,8 @@ export function PensionOverview() {
           open on its own) on the whole grid row; on a tablet in landscape the index beside the
           verdict and Il fondo oggi. */}
       <div className={COMPACT_GRID_WRAPPER_CLASS}>
-      <div className={COMPACT_GRID_CLASS}>
-        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5 desktop:row-span-2')}>
+      <div className={COMPACT_GRID_CLASS} data-testid="pension-grid">
+        <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-5', hasChart && 'desktop:row-span-2')}>
           <FondoOggiTile
             reading={contributionsError ? null : describeFondoOggi(today)}
             aside={describeFondoOggiAside(today)}
@@ -332,6 +333,7 @@ export function PensionOverview() {
             chips={contributionsError ? [] : buildFondoOggiChips(today)}
             series={snapshotsError ? [] : today.series}
             seriesAside={describeFondoOggiSeriesAside(today)}
+            chartAbsence={describeFondoOggiNoChart(snapshotsError)}
             onUpdateValue={isDemo ? undefined : () => setValueDialogOpen(true)}
           />
         </div>
@@ -361,6 +363,7 @@ export function PensionOverview() {
               aside={describeRendimentoAside(blocks)}
               footer={RENDIMENTO_FOOTER}
               blocks={blocks}
+              contributionsAllTime={today.contributionsAllTime}
             />
           )}
         </div>
@@ -381,7 +384,7 @@ export function PensionOverview() {
               collapse={sections.collapse(PENSION_SECTION_IDS.annoFiscale)}
               asideWhenClosed={PENSION_CLOSED_ASIDES[PENSION_SECTION_IDS.annoFiscale]}
               taxYear={activeYear}
-              reading={describeAnnoFiscale(blocks, activeYear)}
+              reading={describeAnnoFiscale(blocks, activeYear, currentYear)}
               aside={describeAnnoFiscaleAside(blocks)}
               footer={ANNO_FISCALE_FOOTER}
               blocks={blocks}
@@ -389,31 +392,7 @@ export function PensionOverview() {
           )}
         </div>
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PENSION_SECTION_IDS.versato), 'desktop:col-span-7')}>
-          {contributionsError ? (
-            <ErrorNotice
-              collapse={sections.collapse(PENSION_SECTION_IDS.versato)}
-              live={!sections.compact}
-              notice={describeReadFailure({
-                subject: 'Versato',
-                consequence: "I versamenti dell'anno non sono stati letti.",
-                untouched: 'I versamenti registrati non sono stati toccati.',
-              })}
-            />
-          ) : (
-            <VersatoTile
-              collapse={sections.collapse(PENSION_SECTION_IDS.versato)}
-              asideWhenClosed={PENSION_CLOSED_ASIDES[PENSION_SECTION_IDS.versato]}
-              taxYear={activeYear}
-              reading={describeVersato(versato, funds.length)}
-              aside="per natura"
-              footer={describeVersatoFooter(versato)}
-              rows={versato.rows}
-            />
-          )}
-        </div>
-
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PENSION_SECTION_IDS.versamenti), 'desktop:col-span-12')}>
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PENSION_SECTION_IDS.versamenti), hasChart ? 'desktop:col-span-7' : 'desktop:col-span-12')}>
           {contributionsError ? (
             <ErrorNotice
               collapse={sections.collapse(PENSION_SECTION_IDS.versamenti)}
@@ -432,7 +411,11 @@ export function PensionOverview() {
               reading={describeVersamenti(ledger)}
               aside={describeVersamentiAside(ledger)}
               footer={VERSAMENTI_FOOTER}
+              note={describeVersamentiNote(versato)}
               rows={ledger.rows}
+              table={ledgerTable}
+              natures={versato.rows}
+              visibleMonths={blocks.length > 1 ? 5 : 7}
               showFund={funds.length > 1}
               onDelete={handleDelete}
               isDemo={isDemo}
@@ -446,7 +429,6 @@ export function PensionOverview() {
       </div>
       </div>
 
-      <PensionDettaglio description={DETTAGLIO_DESCRIPTION} blocks={contributionsError || snapshotsError ? [] : blocks} crescitaFooter={CRESCITA_FOOTER} comeAggiornare={COME_AGGIORNARE} />
       <PensionValueDialog open={valueDialogOpen} onClose={() => setValueDialogOpen(false)} />
     </div>
   );

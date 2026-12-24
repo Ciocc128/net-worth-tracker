@@ -5,11 +5,9 @@
  *
  * Same anatomy as the Patrimonio hero, on purpose: a pension fund is a net-worth position the
  * reader already knows how to read there — the live value as the hero figure, the month's market
- * effect and the paid-in total as grouped chips, the value series as an edge-to-edge sparkline
+ * effect as a chip, the value series as an edge-to-edge sparkline
  * that stretches with the tile's free height, the fund count and the last manual update pinned
- * as the footer. Two differences are the page's own. The neutral chip (what was ever paid in) is
- * `bg-muted text-foreground`, never a sign token: a contribution is a flow, not a gain, and only
- * the market effect carries a sign (doc/guide/convenzioni.md → Layout and Color Tokens). And the sparkline's
+ * as the footer. The difference that is the page's own: the sparkline's
  * window is named in the «Andamento» aside («nov 2025 → oggi · valore vivo») because the series
  * closes on today's live value, not on a snapshot — a reader who knows the last point is
  * hand-updated reads the curve correctly.
@@ -49,9 +47,11 @@ export interface FondoOggiTileProps {
   series: PensionValuePoint[];
   /** The sparkline's window, as the aside of «Andamento»: «nov 2025 → oggi · valore vivo». */
   seriesAside: string;
+  /** What stands in the curve's place when there is none (`describeFondoOggiNoChart`). */
+  chartAbsence: string;
   /**
-   * Opens «Aggiorna valore» from the footer, for the reader who scrolled past the header: the
-   * footer names how the value is kept, so the action to keep it sits beside those words.
+   * Opens «Aggiorna valore» from the footer below `desktop:`, for the reader who scrolled past the
+   * header; from `desktop:` the header's band does not scroll and the button is its only home (D-PD7).
    */
   onUpdateValue?: () => void;
   /** Passed through to the tile's `section`. */
@@ -97,6 +97,7 @@ export function FondoOggiTile({
   chips,
   series,
   seriesAside,
+  chartAbsence,
   onUpdateValue,
   className,
 }: FondoOggiTileProps) {
@@ -151,17 +152,24 @@ export function FondoOggiTile({
         </>
       )}
 
+      {/* Without the curve the tile has nothing to stretch: the words sit in the middle of the room left. */}
+      {!hasSparkline && (
+        <div className="flex flex-1 flex-col justify-center py-4">
+          <p className="text-[13px] leading-[1.45] text-muted-foreground">{chartAbsence}</p>
+        </div>
+      )}
+
       {/* Pinned with mt-auto only when nothing above stretches: with a sparkline the chart takes
           the free height and the footer follows it. */}
       <div
         className={cn(
           'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border pt-3.5 text-[11px] text-muted-foreground',
-          hasSparkline ? 'mt-3.5' : 'mt-auto pt-4',
+          hasSparkline ? 'mt-3.5' : 'pt-4',
         )}
       >
         <p className="min-w-0 font-mono tabular-nums">{footer}</p>
         {onUpdateValue && (
-          <button type="button" onClick={onUpdateValue} className={cn(ASIDE_LINK_CLASS, 'shrink-0')}>
+          <button type="button" onClick={onUpdateValue} className={cn(ASIDE_LINK_CLASS, 'shrink-0 desktop:hidden')}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Aggiorna valore
           </button>

@@ -12,9 +12,12 @@
  * annualised +0,003 and «−0,00 €» for a market gain of −0,004 €, each in a sign colour.
  * Rendered to a string with react-dom/server.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+// The tile's words come from `pensionNarrative`, whose percent formatter drags the Firebase client in.
+vi.mock('@/lib/firebase/config', () => ({ db: {}, auth: {} }));
 
 import { RendimentoTile } from '@/components/pension/tiles/RendimentoTile';
 import type { PensionMemberBlock } from '@/lib/utils/pensionSummary';
@@ -53,6 +56,7 @@ function makeBlock(result: PensionReturnResult): PensionMemberBlock {
     windowStart: '2025-01',
     hasConfiguredStart: true,
     tax: null,
+    registered: { voluntary: 0, employer: 1_000, tfr: 1_000 },
   };
 }
 
@@ -63,9 +67,23 @@ const render = (result: PensionReturnResult) =>
       reading: [{ text: 'Il mercato ha reso zero.' }],
       aside: 'gen 2025 → gen 2026',
       footer: [{ text: 'Nota.' }],
+      contributionsAllTime: 2_000,
       blocks: [makeBlock(result)],
     }),
   ).replace(/[  ]/g, ' ');
+
+describe('RendimentoTile — the rows of the tile (D-PD8, PD1)', () => {
+  it('keeps the employer’s contribution out of the rows, and the method behind «Come si calcola»', () => {
+    const html = render(makeResult({ twr: 5, marketGain: 500 }));
+    expect(html).not.toContain('Contributo datoriale');
+    expect(html).toContain('Guadagno di mercato');
+    expect(html).toContain('Ritorno sul tuo capitale');
+    expect(html).toContain('Datore e TFR esclusi.');
+    expect(html).toContain('aria-label="Come si calcola: Rendimento"');
+    // Extra rows are measured in the browser: none is drawn without a room to fill.
+    expect(html).not.toContain('Valore iniziale');
+  });
+});
 
 describe('RendimentoTile — a printed zero has no sign (2026-10-16)', () => {
   it('prints «0,00%» with no sign and no tone for a TWR that rounds to zero from below', () => {

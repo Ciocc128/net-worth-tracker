@@ -7,7 +7,7 @@
  * Deliberately NOT covered: anything a Vitest file already proves. `pensionSummary` decides the
  * numbers and `pensionNarrative` the words — those have unit tests. What is tested here is that the
  * page puts them in the right place, at the right size, under the right control: the verdict over
- * the tile grid, the two-row hero, the year axis beside the verdict, the «Dettaglio» disclosure.
+ * the tile grid, the two-row hero, the year axis beside the verdict, the ledger's months, «Come si calcola».
  *
  * The 1440 test of today's page (no closed row, no strip, the whole sentence) was seen red on
  * 2026-10-16 with `useCompactLayout` forced true.
@@ -58,8 +58,8 @@ async function fontSizePx(locator: Locator): Promise<number> {
  *
  * Polling after the fact would race the render. A MutationObserver installed before the first
  * script runs records the offending state even if it flashes for one frame. Two markers: the empty
- * state, and the reading a fund gets when the contributions have not been read («nessun versamento
- * registrato») — on a page that refuses to print «+0,00%» as a measure, a zero is a statement.
+ * state, and the reading a fund gets when the contributions have not been read («Nessun versamento
+ * registrato.») — on a page that refuses to print «+0,00%» as a measure, a zero is a statement.
  */
 test('never states, at any point in the load, something it has not read', async ({ page }) => {
   await page.addInitScript(() => {
@@ -73,7 +73,7 @@ test('never states, at any point in the load, something it has not read', async 
       // `innerText` applies `text-transform`; both markers are sentence-case prose, so it is safe.
       const text = document.body?.innerText ?? '';
       if (text.includes('Nessun fondo pensione ancora tracciato')) record('empty-state');
-      if (text.includes('nessun versamento registrato')) record('versamenti-non-letti');
+      if (text.includes('Nessun versamento registrato.')) record('versamenti-non-letti');
     };
 
     // `document`, NOT `document.documentElement`: when `addInitScript` runs the document has just
@@ -114,14 +114,13 @@ test('opens with the verdict: three causes, three numbers, the year axis beside 
   expect(Math.abs(axisBox.y - verdictBox.y)).toBeLessThan(40);
 });
 
-test('lays the grid out at 1440px: the hero spans two rows, Versato closes the second', async ({ page }) => {
+test('lays the grid out at 1440px: the hero spans two rows, Versamenti closes the second', async ({ page }) => {
   await gotoPension(page);
 
   const rect = async (name: string | RegExp) => (await page.getByRole('region', { name, exact: true }).boundingBox())!;
   const hero = await rect('Il fondo oggi');
   const rendimento = await rect('Rendimento del fondo');
   const annoFiscale = await rect(/^Anno fiscale 20[0-9][0-9]$/);
-  const versato = await rect(/^Versato nel 20[0-9][0-9]$/);
   const versamenti = await rect(/^Versamenti 20[0-9][0-9]$/);
 
   // Row 1: hero | Rendimento | Anno fiscale, on one line.
@@ -130,14 +129,11 @@ test('lays the grid out at 1440px: the hero spans two rows, Versato closes the s
   expect(Math.abs(rendimento.y - hero.y)).toBeLessThan(2);
   expect(Math.abs(annoFiscale.y - hero.y)).toBeLessThan(2);
 
-  // Row 2: Versato beside the hero's second row — the hero is as tall as both rows.
-  expect(versato.x).toBeGreaterThan(hero.x + hero.width - 1);
-  expect(versato.y).toBeGreaterThan(rendimento.y + rendimento.height - 1);
-  expect(hero.y + hero.height).toBeGreaterThan(versato.y + versato.height - 2);
-
-  // Row 3: the ledger takes the full width under everything.
-  expect(versamenti.y).toBeGreaterThan(hero.y + hero.height - 1);
-  expect(versamenti.width).toBeGreaterThan(hero.width + versato.width);
+  // Row 2: Versamenti beside the hero's second row — the hero is as tall as both rows.
+  expect(versamenti.x).toBeGreaterThan(hero.x + hero.width - 1);
+  expect(versamenti.y).toBeGreaterThan(rendimento.y + rendimento.height - 1);
+  expect(Math.abs(hero.y + hero.height - (versamenti.y + versamenti.height))).toBeLessThan(2);
+  expect(versamenti.width).toBeGreaterThan(rendimento.width + annoFiscale.width);
 
   // The hero figure steps up to 54px on desktop (DESIGN.md §3); the TWR is a 22px tile KPI.
   expect(await fontSizePx(heroValue(page))).toBe(40);
@@ -153,16 +149,16 @@ test('the year axis governs the annual tiles and the annual clauses, and leaves 
   // Opens on the current year.
   const annoFiscale = page.getByRole('region', { name: /^Anno fiscale 20[0-9][0-9]$/ });
   await expect(annoFiscale.getByText('Anno fiscale 2026')).toBeVisible();
-  await expect(page.getByRole('region', { name: /^Versato nel 20[0-9][0-9]$/ }).getByText('Versato nel 2026')).toBeVisible();
   await expect(page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ }).getByText('Versamenti 2026')).toBeVisible();
 
   await yearAxis.getByRole('radio', { name: '2025' }).click();
 
   await expect(annoFiscale.getByText('Anno fiscale 2025')).toBeVisible();
-  await expect(page.getByRole('region', { name: /^Versato nel 20[0-9][0-9]$/ }).getByText('Versato nel 2025')).toBeVisible();
   await expect(page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ }).getByText('Versamenti 2025')).toBeVisible();
-  // The single 2025 contribution: 1000 € voluntary — grouped since 2026-12-13 (useGrouping 'always').
-  await expect(page.getByRole('region', { name: /^Versato nel 20[0-9][0-9]$/ }).getByText(/1\.000[\s ]*€/).first()).toBeVisible();
+  // The single 2025 contribution: 1.000 € voluntary, one month, the totals row of the table.
+  const ledger = page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ });
+  await expect(ledger.getByText('Un mese versato: novembre.')).toBeVisible();
+  await expect(ledger.getByRole('row', { name: /^Totale 2025/ })).toContainText(/1\.000,00[\s\u00a0]*€/);
 
   // The verdict follows the axis for its annual clauses only: a closed year is said in the past.
   const sentence = (await page.getByRole('region', { name: 'Verdetto sul fondo pensione' }).textContent())?.replace(/ /g, ' ') ?? '';
@@ -175,7 +171,7 @@ test('the year axis governs the annual tiles and the annual clauses, and leaves 
   await expect(twrKpi(page)).toBeVisible();
 });
 
-test('states the return as a percentage and keeps its decomposition behind «Dettaglio»', async ({ page }) => {
+test('states the return as a percentage and keeps its account behind «Come si calcola»', async ({ page }) => {
   await gotoPension(page);
 
   // The fixture's series sits well inside the plausible band, so a percentage is shown rather than
@@ -186,17 +182,37 @@ test('states the return as a percentage and keeps its decomposition behind «Det
   // The Rendimento tile names the window it is measured on (off the axis).
   await expect(rendimento.getByText('gen 2026 →')).toBeVisible();
 
-  // The decomposition lives only in the Dettaglio: «Crescita del valore» appears nowhere above it.
-  const disclosure = page.getByRole('button', { name: /^Dettaglio/ });
-  await expect(page.getByText('Crescita del valore')).toBeHidden();
+  // The account of the growth is one press away and nowhere else: the Dettaglio is gone (D-PD4).
+  await expect(page.getByRole('button', { name: /^Dettaglio/ })).toHaveCount(0);
+  await expect(page.getByText('Valore iniziale').filter({ hasText: /^Valore iniziale$/ }).and(page.locator('[role="dialog"] *'))).toHaveCount(0);
 
-  await disclosure.click();
+  await rendimento.getByRole('button', { name: 'Come si calcola: Rendimento' }).click();
 
-  const crescita = page.getByRole('region', { name: 'Da dove viene la crescita' });
-  await expect(crescita.getByText('Crescita del valore')).toBeVisible();
+  const account = page.getByRole('dialog').filter({ hasText: 'Valore finale' });
+  await expect(account.getByText('Guadagno di mercato')).toBeVisible();
   // July's value jump is exactly the contributions recorded that month, so the market gain must
   // exclude them — the whole point of keeping the three causes apart.
-  await expect(crescita.getByText(MARKET_GAIN)).toBeVisible();
+  await expect(account.getByText(MARKET_GAIN)).toBeVisible();
+});
+
+test('one row per month, opened and closed from the keyboard, the delete inside it', async ({ page }) => {
+  await gotoPension(page);
+  const ledger = page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ });
+  // The three June contributions are one row; the deletes are inside it.
+  await expect(ledger.getByRole('button', { name: /^Elimina versamento/ })).toHaveCount(0);
+  const arrow = ledger.getByRole('button', { name: 'Apri giugno 2026' });
+  await expect(arrow).toHaveAttribute('aria-expanded', 'false');
+  await arrow.press('Enter');
+  await expect(arrow).toHaveAttribute('aria-expanded', 'true');
+  await expect(ledger.getByRole('button', { name: /^Elimina versamento/ })).toHaveCount(3);
+
+  // Armed from the keyboard, the row says the consequence; closing the month cancels it.
+  const voluntary = ledger.getByRole('button', { name: /^Elimina versamento volontario/i });
+  await voluntary.press('Enter');
+  await expect(ledger.getByText('eliminando, il conto verrà riaccreditato')).toBeVisible();
+  await arrow.press('Enter');
+  await arrow.press('Enter');
+  await expect(ledger.getByText('eliminando, il conto verrà riaccreditato')).toBeHidden();
 });
 
 test('keeps the primary action in the page header, above the verdict, and never scrolls sideways', async ({ page }) => {
@@ -241,10 +257,14 @@ test('«Aggiorna valore» overwrites the fund from the statement, on the page, a
   // fallback removed — the focus sat on `body`.
   await expect(action).toBeFocused();
   await expect(page.getByRole('region', { name: 'Il fondo oggi' }).getByText(euro('29.900,00'))).toBeVisible({ timeout: 15_000 });
-  // It is a value change, never a contribution: the ledger keeps its three rows.
-  await expect(page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ }).getByRole('button', { name: /^Elimina versamento/ })).toHaveCount(3);
+  // It is a value change, never a contribution: the month keeps its three rows.
+  const ledger = page.getByRole('region', { name: /^Versamenti 20[0-9][0-9]$/ });
+  await ledger.getByRole('button', { name: 'Apri giugno 2026' }).click();
+  await expect(ledger.getByRole('button', { name: /^Elimina versamento/ })).toHaveCount(3);
 
-  await page.getByRole('region', { name: 'Il fondo oggi' }).getByRole('button', { name: 'Aggiorna valore' }).click();
+  // From desktop the header's band is the one home of the button (D-PD7): none in the tile.
+  await expect(page.getByRole('region', { name: 'Il fondo oggi' }).getByRole('button', { name: 'Aggiorna valore' })).toBeHidden();
+  await action.click();
   const again = page.getByRole('dialog', { name: 'Aggiorna il valore del fondo' });
   await again.getByLabel('Valore dall’estratto conto (€)').fill('29800');
   await again.getByRole('button', { name: 'Aggiorna' }).click();
