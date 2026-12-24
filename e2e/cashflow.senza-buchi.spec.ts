@@ -8,7 +8,8 @@ import { remove, write } from './accumuloFixture';
 import { expectNoHoles, MAX_TILE_AIR, type TileReport } from './noHoles';
 
 const GRID = 'tracciamento-grid';
-const WIDTHS = [1440, 1920];
+/** 1280 è la larghezza più stretta di `desktop:` con un mouse. */
+const WIDTHS = [1280, 1440, 1920];
 const [TREND, FLOWS, INCOME, SOURCES] = ['Andamento del mese', 'Entrate, spese e risparmio', 'Entrate per categoria', 'Da dove entrano'];
 /** Il grafico di Andamento prende l'altezza del mosaico accanto. */
 const MONTH = { columns: 2, stretchedChart: TREND };
@@ -90,6 +91,50 @@ test('undici mesi in deficit, una nota lunga sotto la cifra: cambiare vista non 
     expect(tall).toBeGreaterThan(height(savings, FLOWS));
     await flowsTile(page).getByRole('radio', { name: 'Entrate e spese' }).click();
     expect((await flowsTile(page).boundingBox())!.height).toBe(tall);
+  }
+});
+
+/** Allunga una frase o una nota della vista mostrata, poi torna all'altra: il riquadro e Movimenti restano dove sono. */
+for (const width of [1280, 1440]) {
+  test(`a ${width} una frase su una riga in più, in una vista sola, non sposta Movimenti`, async ({ page }) => {
+    await seedIncome(4);
+    await visit(page, width);
+    const top = async () => (await page.getByRole('region', { name: 'Movimenti' }).boundingBox())!.y;
+    const reading = flowsTile(page).locator('p').filter({ visible: true }).first();
+    for (const [shown, other] of [['Entrate e spese', 'Risparmio'], ['Risparmio', 'Entrate e spese']]) {
+      await flowsTile(page).getByRole('radio', { name: shown }).click();
+      const before = await top();
+      await reading.evaluate((p) => p.append(` ${'parole in più '.repeat(20)}`));
+      const after = await top();
+      expect(after, `${shown}: la frase è andata a capo`).toBeGreaterThan(before);
+      await flowsTile(page).getByRole('radio', { name: other }).click();
+      expect(Math.abs((await top()) - after), `da ${shown} a ${other}`).toBeLessThan(1);
+      await page.reload();
+      await expect(flowsTile(page)).toBeVisible({ timeout: 60_000 });
+    }
+  });
+}
+
+test('accanto ai budget dell’anno il grafico di Andamento passa i 520 px e si ferma a 640 (D-TL23)', async ({ page }) => {
+  await seedIncome(0);
+  const budget = `budgets/test-user-1`;
+  const annual = (id: string, name: string, order: number) => ({ id: `e2e-tl23-${order}`, kind: 'expense', scope: 'category', period: 'annual', categoryId: id, categoryName: name, amount: 1200, order });
+  await write(budget, { userId: 'test-user-1', overallMonthlyAmount: 2000, alertsEnabled: false, items: [annual('seed-cat-food', 'Alimentari', 0)], updatedAt: NOW });
+  try {
+    await visit(page, 1440);
+    await expect(page.locator('[data-mosaic-year]').filter({ visible: true }).first()).toBeVisible();
+    const plot = page.getByRole('region', { name: TREND }).locator('.recharts-responsive-container').first();
+    const plotHeight = async () => Math.round((await plot.boundingBox())!.height);
+    const mosaic = page.getByRole('region', { name: 'Spese e budget per categoria' });
+    // Alto quanto lo farebbero più budget: sotto i 640 px il grafico prende tutto lo spazio, oltre si ferma.
+    await mosaic.evaluate((el) => (el.style.minHeight = '780px'));
+    await expect.poll(plotHeight).toBeGreaterThan(530);
+    expect(await plotHeight()).toBeLessThanOrEqual(641);
+    await expectNoHoles(page, GRID, 'budget dell’anno a 1440', { ...MONTH, outOfRows: 'Spese e budget per categoria' });
+    await mosaic.evaluate((el) => (el.style.minHeight = '1100px'));
+    await expect.poll(plotHeight).toBe(640);
+  } finally {
+    await remove(budget);
   }
 });
 

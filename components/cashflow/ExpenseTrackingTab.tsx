@@ -240,11 +240,14 @@ const SKELETON_CELLS_WITH_TREND = [
   { span: 6, lines: 8 },
   { span: 6, lines: 8 },
   { span: 12, lines: 6 },
+  // «Entrate per categoria», a tile of its own below `desktop:` only.
+  { span: 4, lines: 4, belowDesktop: true },
   { span: 12, lines: 8 },
 ];
 /** Not a month (D-CF35, D-TL21): Entrate spese e risparmio 12, the mosaic 12, Movimenti 12. */
 const SKELETON_CELLS = [
   { span: 12, lines: 6 },
+  { span: 4, lines: 6, belowDesktop: true },
   { span: 12, lines: 6 },
   { span: 12, lines: 8 },
 ];
@@ -996,10 +999,10 @@ export function ExpenseTrackingTab({
   const savingsHistory = useMemo(() => summarizeSavingsHistory(flows, now), [flows, now]);
   const hasCalendar = scheduled.count > 0;
   const savingsCells = useMemo(() => selectSavingsCells({ period, totals, history: savingsHistory, hasCalendar }), [period, totals, savingsHistory, hasCalendar]);
-  const flowsReading = useMemo(
-    () => (flowsView === 'flussi' ? describeFlowsReading({ period, now, totals, history: savingsHistory, hasCalendar }) : describeSavingsViewReading({ period, now, totals, history: savingsHistory, hasCalendar })),
-    [flowsView, period, now, totals, savingsHistory, hasCalendar],
-  );
+  const flowsReadings = useMemo(() => {
+    const read = { period, now, totals, history: savingsHistory, hasCalendar };
+    return { flussi: describeFlowsReading(read), risparmio: describeSavingsViewReading(read) };
+  }, [period, now, totals, savingsHistory, hasCalendar]);
 
   // Where spending lands at the current pace — only while the month is still running (the strip's «Fine mese» cell).
   const calendar = resolvePeriodCalendar(period, now);
@@ -1568,7 +1571,7 @@ export function ExpenseTrackingTab({
       }
       view={flowsView}
       onViewChange={chooseFlowsView}
-      reading={flowsReading}
+      readings={flowsReadings}
       totals={totals}
       delta={delta}
       previousLabel={previousLabel}

@@ -238,8 +238,8 @@ di costo · Dividendi, the ceiling and the budgets are read here and edited in �
   drawn inside `EntrateSpeseRisparmioTile` (`sources`, `SourceList`), under the figures and beside the months; the tile «Entrate per
   categoria» is `desktop:hidden` and stays the closed row below. One ranking and one filter on Movimenti serve both. Up to two
   categories a row has its icon and «N voci»; from three it is one line. The chart's floor follows the number of rows
-  (`flowsPlotMinHeight`), the SAME for the two views, so the pill never moves the page. The figures
-  of the view not shown stay in the same grid cell, `invisible` and `aria-hidden`, so a note that wraps holds its room in both; the
+  (`flowsPlotMinHeight`), the SAME for the two views, so the pill never moves the page. The reading
+  and the figures of the view not shown stay in the same grid cell, `invisible` and `aria-hidden`, so a line that wraps holds its room in both; the
   deficit months are in three letters there (`shortCaption`). Without a chart (a range of one month) the
   figures and the list are two columns. Pinned by `e2e/cashflow.senza-buchi.spec.ts`.
 - The cells are placed explicitly (`LAYOUT_WITH_TREND` / `LAYOUT_WITHOUT_TREND`, `desktop:col-start-* row-start-*`):

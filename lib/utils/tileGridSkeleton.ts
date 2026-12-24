@@ -13,6 +13,8 @@ export interface TileSkeletonCell {
   rows?: number;
   /** Muted text lines inside the cell, a proxy for the tile's height. */
   lines?: number;
+  /** A tile the page draws only below `desktop:`: there it takes the tablet width its `span` gives it. */
+  belowDesktop?: boolean;
 }
 
 const COL_SPAN_CLASS: Record<number, string> = {
@@ -42,6 +44,7 @@ export function tileSkeletonCellClass(cell: TileSkeletonCell): string {
   const classes = [COL_SPAN_CLASS[span]];
   if (span > 6 || isTall) classes.push('tablet:col-span-2');
   if (isTall) classes.push('desktop:row-span-2');
+  if (cell.belowDesktop) classes.push('desktop:hidden');
   return classes.join(' ');
 }
 

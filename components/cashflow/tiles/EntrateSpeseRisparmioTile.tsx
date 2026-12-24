@@ -14,6 +14,7 @@ import {
 import { formatPercentageIt, withTypographicMinus } from '@/lib/utils/formatters';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
+import { NarrativeText } from '@/components/ui/narrative-text';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { CategoryIconSquare } from '@/components/ui/category-icon-square';
 import { RankedRows } from '@/components/ui/ranked-rows';
@@ -63,8 +64,8 @@ interface EntrateSpeseRisparmioTileProps {
   aside?: ReactNode;
   view: FlowsView;
   onViewChange: (view: FlowsView) => void;
-  /** The reading of the view shown (`describeFlowsReading` / `describeSavingsViewReading`). */
-  reading: Narrative | null;
+  /** Each view's reading (`describeFlowsReading` / `describeSavingsViewReading`): from `desktop:` both hold their room (D-TL22). */
+  readings: Record<FlowsView, Narrative | null>;
   totals: PeriodCashflowTotals;
   /** Against the previous period; null when there is none (a custom range). */
   delta: PeriodDelta | null;
@@ -260,7 +261,7 @@ export function EntrateSpeseRisparmioTile({
   aside,
   view,
   onViewChange,
-  reading,
+  readings,
   totals,
   delta,
   previousLabel,
@@ -282,22 +283,35 @@ export function EntrateSpeseRisparmioTile({
     </div>
   );
   const hasChart = flows.length >= 2;
-  const figuresOf = (which: FlowsView) => ({
-    className: cn('desktop:col-start-1 desktop:row-start-1', which !== view && 'max-desktop:hidden desktop:invisible'),
+  const slotOf = (which: FlowsView, className?: string) => ({
+    className: cn(className, 'desktop:col-start-1 desktop:row-start-1', which !== view && 'max-desktop:hidden desktop:invisible'),
     'aria-hidden': which !== view || undefined,
   });
   // One floor for both views: switching the pill never moves what is under the tile (D-TL22).
   const plotMinHeight = flowsPlotMinHeight(sources.ranking.rows.length);
 
   return (
-    <Tile {...(collapse ? { collapse } : { id })} eyebrow={eyebrow} aside={head} reading={reading} className={className} ariaLabel="Entrate, spese e risparmio" asideWhenClosed={asideWhenClosed}>
+    <Tile {...(collapse ? { collapse } : { id })} eyebrow={eyebrow} aside={head} className={className} ariaLabel="Entrate, spese e risparmio" asideWhenClosed={asideWhenClosed}>
+      {/* From `desktop:` the two views' readings share one cell, and so do their figures, the other view's unseen: a line that
+          wraps in one of them holds the same room in both, and the pill moves nothing (D-TL22). The reading is drawn here and not
+          by the tile, with the tile's own classes. */}
+      <div className="desktop:grid">
+        {VIEW_OPTIONS.map(({ value }) => {
+          const reading = readings[value];
+          return (
+            reading && (
+              <div key={value} {...slotOf(value, collapse ? undefined : 'mt-2')}>
+                <NarrativeText segments={reading} className="text-[13px] leading-[1.45] text-foreground" />
+              </div>
+            )
+          );
+        })}
+      </div>
       <div className={cn('flex flex-1 flex-col desktop:grid desktop:gap-x-10', hasChart ? 'desktop:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]' : 'desktop:grid-cols-2')}>
       {/* Without a chart (the first month of an account) the figures and the list are the two columns. */}
       <div className={hasChart ? 'flex flex-col' : 'contents'}>
-      {/* From `desktop:` the two views' figures share one cell, the other view's unseen: a note that wraps in one of them
-          holds the same room in both, and the pill moves nothing (D-TL22). */}
       <div className="mt-4 desktop:grid">
-        <div {...figuresOf('flussi')}>
+        <div {...slotOf('flussi')}>
           <CashflowKpiTrio
             totals={totals}
             incomeDelta={delta?.income ?? null}
@@ -307,7 +321,7 @@ export function EntrateSpeseRisparmioTile({
             showCoverage={false}
           />
         </div>
-        <div {...figuresOf('risparmio')}>
+        <div {...slotOf('risparmio')}>
           <SavingsFigures cells={savingsCells} />
         </div>
       </div>
