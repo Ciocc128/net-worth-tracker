@@ -558,9 +558,6 @@ export function CashflowTab({
     });
   };
 
-  // With no account to choose from, «Conti di default» is one sentence beside two selects: each takes a whole row (TB6).
-  const accountsSpan = accountsState === 'ready' && cashAssets.length === 0 ? 'desktop:col-span-12' : 'desktop:col-span-6';
-
   return (
     <SettingsTabPanel tab="cashflow" label="Cashflow">
       {/* Categorie — the inventory every other tile of the tab picks from, so it comes first */}
@@ -628,7 +625,7 @@ export function CashflowTab({
       </div>
 
       {/* Conti di default — they act in the expense dialog */}
-      <div className={cn(TILE_CELL_CLASS, accountsSpan)}>
+      <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-6')}>
         {accountsState === 'failed' ? (
           <ErrorNotice
             onRetry={onRetryAccounts}
@@ -700,7 +697,7 @@ export function CashflowTab({
       </div>
 
       {/* Commissioni bancarie — where any row's fee lands (lib/utils/expenseFee.ts; the stored key keeps its transfer-era name) */}
-      <div className={cn(TILE_CELL_CLASS, accountsSpan)}>
+      <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-6')}>
         {categoriesState === 'failed' ? (
           <ErrorNotice
             onRetry={() => void onRetryCategories()}
@@ -812,7 +809,7 @@ export function CashflowTab({
       </div>
 
       {/* Reddito e storico — what counts as labor income, and since when the history reads */}
-      <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-12')}>
+      <div className={cn(TILE_CELL_CLASS, 'desktop:col-span-6')}>
         <Tile
           eyebrow="Reddito e storico"
           reading={describeIncomeHistory({
@@ -893,7 +890,7 @@ export function CashflowTab({
 
       {/* Dividendi — it reads the categories AND the accounts: either failing makes
           its selects empty for a reason that is not «none», so it steps aside for the notice. */}
-      <div id={DIVIDENDI_TILE_ID} className={cn(TILE_CELL_CLASS, 'desktop:col-span-12')}>
+      <div id={DIVIDENDI_TILE_ID} className={cn(TILE_CELL_CLASS, 'desktop:col-span-6')}>
         {categoriesState === 'failed' || accountsState === 'failed' ? (
           <ErrorNotice
             onRetry={() => {

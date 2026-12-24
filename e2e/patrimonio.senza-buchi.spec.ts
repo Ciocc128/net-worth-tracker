@@ -1,7 +1,8 @@
 /**
  * TB6 «Patrimonio senza buchi» (doc/tile-senza-buchi/README.md §§ 5–6): a 1440 e a 1920 «Operazioni del mese» riempie il
- * posto accanto al totale con le operazioni dei mesi prima, e Classi e Guadagno finiscono insieme. Account base, con le
- * operazioni scritte qui; importi inventati e tondi. Il conto è uno solo: «Conti» non ha altre righe da mostrare (D-TL9).
+ * posto accanto al totale con le operazioni dei mesi prima. Account base, con le operazioni scritte qui; importi
+ * inventati e tondi. Il conto è uno solo: «Conti» non ha altre righe da mostrare (D-TL9). «Classi» ha ancora il suo
+ * bianco in fondo: la terza riga si rifà a parte (§ 7.4), e chi la rifà la toglie da `OTHERS`.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { remove, write } from './accumuloFixture';
@@ -9,6 +10,7 @@ import { expectNoHoles } from './noHoles';
 
 const GRID = 'patrimonio-grid';
 const TRADES = 'Operazioni del mese';
+const OTHERS = ['Conti', 'Classi'];
 const COLUMNS = { columns: 4 };
 const WIDTHS = [1440, 1920];
 const MAX_TRADES = 24;
@@ -50,7 +52,7 @@ for (const [name, shape, drawn] of [
     for (const width of WIDTHS) {
       await visit(page, width);
       await expect(rows(page)).toHaveCount(drawn);
-      await expectNoHoles(page, GRID, `${name} a ${width}`, { ...COLUMNS, outOfRows: 'Conti' });
+      await expectNoHoles(page, GRID, `${name} a ${width}`, { ...COLUMNS, outOfRows: OTHERS });
     }
   });
 }
@@ -60,16 +62,16 @@ test('con poche operazioni in un anno si vedono tutte, e le colonne finiscono in
   for (const width of WIDTHS) {
     await visit(page, width);
     await expect(rows(page)).toHaveCount(2);
-    await expectNoHoles(page, GRID, `due operazioni a ${width}`, { ...COLUMNS, outOfRows: ['Conti', TRADES] });
+    await expectNoHoles(page, GRID, `due operazioni a ${width}`, { ...COLUMNS, outOfRows: [...OTHERS, TRADES] });
   }
 });
 
 test('le operazioni di prima ci sono solo a desktop; allargando, la pagina è quella di chi la apre larga', async ({ page }) => {
   await seedTrades({ now: 0, before: 9 });
   await visit(page, 1440);
-  const direct = await expectNoHoles(page, GRID, 'aperta a 1440', { ...COLUMNS, outOfRows: 'Conti' });
+  const direct = await expectNoHoles(page, GRID, 'aperta a 1440', { ...COLUMNS, outOfRows: OTHERS });
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.locator('#patrimonio-movimenti-trigger').waitFor({ timeout: 20_000 });
   await page.setViewportSize({ width: 1440, height: 900 });
-  expect(await expectNoHoles(page, GRID, 'stretta e riallargata', { ...COLUMNS, outOfRows: 'Conti' })).toEqual(direct);
+  expect(await expectNoHoles(page, GRID, 'stretta e riallargata', { ...COLUMNS, outOfRows: OTHERS })).toEqual(direct);
 });

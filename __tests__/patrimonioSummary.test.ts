@@ -55,8 +55,6 @@ import {
   rankInstrumentReturns,
   resolveBondRowFacts,
   resolveLastPriceUpdate,
-  returnRowsBeside,
-  splitInstrumentReturns,
   summarizeCashAccounts,
   summarizeMonthTrades,
   summarizeUnrealizedGains,
@@ -662,29 +660,8 @@ describe('describePatrimonioClosedAnswers (the landscape index)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The rows that fill Patrimonio's tiles at 1440 (TB6, doc/tile-senza-buchi/README.md)
+// The rows that fill «Operazioni del mese» at 1440 (TB6, doc/tile-senza-buchi/README.md)
 // ---------------------------------------------------------------------------
-
-describe('returnRowsBeside', () => {
-  it('should give two rows less than Classi, and never fewer than one', () => {
-    expect([0, 1, 2, 3, 5, 7].map(returnRowsBeside)).toEqual([1, 1, 1, 1, 3, 5]);
-  });
-});
-
-describe('splitInstrumentReturns', () => {
-  const positions = (...returns: Array<number | null>) => returns.map((returnPercent, i) => topAsset({ id: `p${i}`, name: `P${i}`, returnPercent }));
-  const ids = ({ best, worst }: ReturnType<typeof splitInstrumentReturns>) => [best.map((a) => a.returnPercent), worst.map((a) => a.returnPercent)];
-
-  it('should list the best from the top and the worst from the bottom, at most `rows` each', () => {
-    expect(ids(splitInstrumentReturns(positions(5, 40, -10, 20, 0, 30, 10), 2))).toEqual([[40, 30], [-10, 0]]);
-  });
-
-  it('should never put a position in both columns when there are few', () => {
-    expect(ids(splitInstrumentReturns(positions(5, 40, -10), 3))).toEqual([[40, 5], [-10]]);
-    expect(ids(splitInstrumentReturns(positions(5), 3))).toEqual([[5], []]);
-    expect(ids(splitInstrumentReturns(positions(null), 3))).toEqual([[], []]);
-  });
-});
 
 describe('listEarlierTrades', () => {
   const JANUARY = { month: 1, year: 2026 };

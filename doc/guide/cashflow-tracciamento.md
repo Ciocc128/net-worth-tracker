@@ -230,10 +230,10 @@ di costo · Dividendi, the ceiling and the budgets are read here and edited in �
 (doc/guide/cashflow-budget.md).
 
 - **1440 with a month**: verdict; **Andamento del mese** 6 + **Spese e budget per categoria** (the mosaic) 6, the same
-  height (Andamento's chart grows to the row the mosaic sets, up to 640px: beyond it the blank goes under the legend); then a row each (TB6, D-TL19; 8 + 4 before): **Entrate, spese e
-  risparmio** 12, its figures on the left and the bars on the right, **Entrate per categoria** 12, **Movimenti** 12 (feed and table alike; RU3's feed beside the categories is gone).
-- **1440 without a month** (year, «da inizio anno», a range; D-CF35): the same rows, with the mosaic 12 before Movimenti. No holes at 1440 and 1920:
-  `e2e/cashflow.senza-buchi.spec.ts`.
+  height (Andamento's chart grows to the row the mosaic sets, up to 520px: beyond it the blank goes under the legend); **Entrate, spese e risparmio** 8 + **Entrate per
+  categoria** 4; **Movimenti** 12 (feed and table alike; RU3's feed beside the categories is gone).
+- **1440 without a month** (year, «da inizio anno», a range; D-CF35): **Entrate, spese e risparmio** 8 + **Entrate per
+  categoria** 4; the mosaic 12; Movimenti 12.
 - The cells are placed explicitly (`LAYOUT_WITH_TREND` / `LAYOUT_WITHOUT_TREND`, `desktop:col-start-* row-start-*`):
   the DOM keeps the phone's order (THE tile, the mosaic, Entrate spese e risparmio, Movimenti, Entrate per categoria).
   The skeleton follows (`SKELETON_CELLS_WITH_TREND` / `SKELETON_CELLS`).

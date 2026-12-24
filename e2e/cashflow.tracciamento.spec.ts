@@ -466,7 +466,7 @@ test('the feed’s detail arms its delete in the footer: one dialog, the consequ
   await expect(movimenti.getByRole('button', { name: /Alimentari/ }).filter({ visible: true })).toHaveCount(rowsBefore);
 });
 
-test('the page at 1440 (CF10, D-TL19): Andamento + mosaic, then Entrate spese e risparmio, Entrate and Movimenti across the page', async ({ page }) => {
+test('the page at 1440 (CF10, D-CF16): Andamento + mosaic, Entrate spese e risparmio 8 + Entrate 4, Movimenti whole', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/dashboard/cashflow?tab=tracking');
   const movimenti = page.getByRole('region', { name: 'Movimenti' });
@@ -478,14 +478,14 @@ test('the page at 1440 (CF10, D-TL19): Andamento + mosaic, then Entrate spese e 
   const e = await box('Entrate per categoria');
   const m = (await movimenti.boundingBox())!;
 
-  // Row 1: two halves; under them a row each, as wide as the page.
+  // Row 1: two halves; row 2: 8 + 4 under them; row 3: Movimenti across the page.
   expect(Math.abs(a.width - s.width)).toBeLessThan(2);
   expect(Math.abs(a.y - s.y)).toBeLessThan(2);
   expect(f.y).toBeGreaterThanOrEqual(a.y + a.height);
-  expect(e.y).toBeGreaterThanOrEqual(f.y + f.height);
-  expect(Math.abs(f.width - m.width)).toBeLessThan(2);
-  expect(Math.abs(e.width - m.width)).toBeLessThan(2);
-  expect(m.y).toBeGreaterThanOrEqual(e.y + e.height);
+  expect(Math.abs(f.y - e.y)).toBeLessThan(2);
+  expect(f.width / e.width).toBeGreaterThan(1.8);
+  expect(Math.abs(f.height - e.height)).toBeLessThan(2);
+  expect(m.y).toBeGreaterThanOrEqual(f.y + f.height);
   expect(m.width).toBeGreaterThan(a.width + s.width);
 
   // The feed is as wide as the tile that holds it, less the row's padding and the pencil's gutter (CF8).

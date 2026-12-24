@@ -3,7 +3,6 @@
 import type { Narrative } from '@/lib/utils/narrative';
 import type { CenterMonthStack, CostCentersSummary } from '@/lib/utils/costCenterSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { cn } from '@/lib/utils';
 import { resolveHeroValueClass } from '@/components/dashboard/overview/PatrimonioTile';
 import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
@@ -23,12 +22,8 @@ interface TotaleTileProps {
   /** The archived centers the total leaves out; null when there are none. */
   footer: Narrative | null;
   palette: string[];
-  /** A row of its own at `desktop:` (D-TL20): the figures on the left, the months on the right. */
-  wide?: boolean;
   className?: string;
 }
-
-const WIDE_CLASS = 'desktop:grid desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] desktop:gap-x-10';
 
 const KPI_VALUE_CLASS = 'font-mono text-[22px] font-bold leading-none tracking-[0.01em] tabular-nums text-foreground';
 
@@ -49,11 +44,9 @@ function Kpi({ label, value, caption }: { label: string; value: string; caption:
  * element that stretches when the tile spans two rows), and the archived centers the total
  * leaves out as the footer. Every figure is the `CostCentersSummary`'s; the tile computes nothing.
  */
-export function TotaleTile({ id, summary, stack, stackCaption, aside, reading, lastYearCaption, footer, palette, wide = false, className }: TotaleTileProps) {
+export function TotaleTile({ id, summary, stack, stackCaption, aside, reading, lastYearCaption, footer, palette, className }: TotaleTileProps) {
   return (
     <Tile id={id} eyebrow="Totale" aside={<NarrativeText segments={aside} figureClassName="font-medium" />} reading={reading} className={className} ariaLabel="Totale dei centri di costo">
-      <div className={cn('flex flex-1 flex-col', wide && WIDE_CLASS)}>
-      <div className="max-desktop:contents">
       <div className="mt-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <p className={resolveHeroValueClass(summary.total)}>{cachedFormatCurrencyEUR(summary.total, true)}</p>
         <p className="text-[13px] text-muted-foreground">
@@ -74,18 +67,14 @@ export function TotaleTile({ id, summary, stack, stackCaption, aside, reading, l
         />
       </div>
 
-      </div>
-      <div className="flex flex-1 flex-col">
-      <div className={cn('mt-5 flex items-baseline justify-between gap-3', wide && 'desktop:mt-4')}>
+      <div className="mt-5 flex items-baseline justify-between gap-3">
         <p className={TILE_SUB_EYEBROW_CLASS}>Ultimi {stack.months.length} mesi</p>
         <NarrativeText segments={stackCaption} className="text-[11px] text-muted-foreground" figureClassName="font-medium" />
       </div>
       <CenterStackBars stack={stack} palette={palette} className="mt-2.5 flex-1" />
-      </div>
-      </div>
 
       {footer && (
-        <div className={cn('mt-auto border-t border-border pt-3.5', wide && 'desktop:mt-3.5')}>
+        <div className="mt-auto border-t border-border pt-3.5">
           <NarrativeText segments={footer} className="text-[11px] text-muted-foreground" figureClassName="font-medium" />
         </div>
       )}
