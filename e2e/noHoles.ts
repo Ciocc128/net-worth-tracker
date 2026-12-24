@@ -25,11 +25,11 @@ export interface NoHolesOptions {
   /** The columns the page is drawn on at `desktop:`. A page fallen back to one column has no hole, and is not the page. */
   columns: number;
   /**
-   * The one tile (by its label) that has run out of real rows, the accepted limit of a small portfolio (D-TL9): the caps
+   * The tile, or the tiles, (by label) that have run out of real rows, the accepted limit of a small portfolio (D-TL9): the caps
    * on its inside fall, every other tile keeps them and the columns still end together. Only for a case whose spec also
    * asserts that every real row is already drawn.
    */
-  outOfRows?: string;
+  outOfRows?: string | string[];
   /**
    * The one tile (by its label) whose chart takes all the room by itself, with no `data-fill-grow` to say by how much: it is
    * taller than it would be alone because the chart is, which is not air. Its blank bands keep both caps.
@@ -58,7 +58,10 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
     // A `sr-only` line is no cell, and a wrapper that is `display: contents` at this width (the index of the landscape stage) stands for its children.
     const laidOut = (el: Element): Element[] => (getComputedStyle(el).display === 'contents' ? Array.from(el.children).flatMap(laidOut) : [el]);
     const cells = Array.from(grid.children).flatMap(laidOut).filter((el): el is HTMLElement => el instanceof HTMLElement && el.getBoundingClientRect().height > 0 && getComputedStyle(el).position !== 'absolute');
-    const tileOf = (cell: HTMLElement) => cell.querySelector<HTMLElement>(':scope > section') ?? cell;
+    const tileOf = (cell: HTMLElement) => cell.querySelector<HTMLElement>(':scope > section') ?? cell.querySelector<HTMLElement>(':scope > :only-child > section') ?? cell;
+    // A tile taken out of the flow to be as tall as its neighbour (Patrimonio's Conti and Operazioni) asks for nothing:
+    // measured in the flow for the instant its own height is read.
+    const lifted = cells.flatMap((cell) => [tileOf(cell), tileOf(cell).parentElement!].filter((el) => cell.contains(el) && el !== cell && getComputedStyle(el).position === 'absolute')).map((el) => ({ el, position: el.style.position }));
     // The blank bands of a tile, top to bottom: what no text, control or drawn bar covers. Only what is SEEN inside the
     // tile counts: a `sr-only` line is absolute, stays behind when the page scrolls and would read as ink far below it.
     // What keeps its place without being drawn (`visibility: hidden`, `opacity: 0`) is blank too.
@@ -98,8 +101,10 @@ export async function measureTiles(page: Page, gridTestId: string): Promise<Tile
     const credits = Array.from(grid.querySelectorAll<HTMLElement>('[data-fill-credit]')).map((credit) => ({ credit, margin: credit.style.marginTop }));
     credits.forEach(({ credit }) => (credit.style.marginTop = '0px'));
     cells.forEach((cell) => (cell.style.alignSelf = 'start'));
+    lifted.forEach(({ el }) => (el.style.position = 'relative'));
     const natural = cells.map((cell) => ({ height: tileOf(cell).getBoundingClientRect().height, bands: bands(tileOf(cell)) }));
     cells.forEach((cell, i) => (cell.style.alignSelf = before[i]));
+    lifted.forEach(({ el, position }) => (el.style.position = position));
     credits.forEach(({ credit, margin }) => (credit.style.marginTop = margin));
     return cells.map((cell, i) => {
       const r = rects[i];
@@ -134,8 +139,9 @@ export async function expectNoHoles(page: Page, gridTestId: string, context: str
   const table = `${context}\n${tiles.map((t) => `  ${t.label}: sotto ${t.below}, aria ${t.air}, fascia +${t.band}, bianco ${t.blank}, alto ${t.height}`).join('\n')}`;
   expect(new Set(tiles.map((t) => t.left)).size, `colonne · ${table}`).toBe(columns);
   expect(Math.max(...tiles.map((t) => t.below)), `vuoto fra i tile · ${table}`).toBeLessThanOrEqual(1);
-  const capped = tiles.filter((t) => t.label !== outOfRows);
-  if (outOfRows) expect(capped.length, `tile senza limiti: ${outOfRows} · ${table}`).toBe(tiles.length - 1);
+  const free = outOfRows === undefined ? [] : [outOfRows].flat();
+  const capped = tiles.filter((t) => !free.includes(t.label));
+  expect(capped.length, `tile senza limiti: ${free.join(', ')} · ${table}`).toBe(tiles.length - free.length);
   expect(Math.max(...capped.map((t) => t.blank)), `fascia bianca · ${table}`).toBeLessThanOrEqual(MAX_BLANK);
   const measured = capped.filter((t) => t.label !== stretchedChart);
   if (stretchedChart) expect(measured.length, `tile col grafico: ${stretchedChart} · ${table}`).toBe(capped.length - 1);

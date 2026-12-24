@@ -80,6 +80,7 @@ import {
   isCashAccount,
   isHeld,
   isLiquidityRow,
+  listEarlierTrades,
   PATRIMONIO_PATRIMONIO_ID,
   PATRIMONIO_SECTION_IDS,
   patrimonioMutuoSectionId,
@@ -142,6 +143,8 @@ const SKELETON_CELLS = [
 
 /** How many instruments the hero footer names in its "Mercato:" digest. */
 const DIGEST_INSTRUMENTS = 3;
+/** The most «Operazioni del mese» has room for beside the hero, in a month with none (MovimentiTile). */
+const EARLIER_TRADES = 6;
 
 /** The rows' eyebrows, as the controller announces them (a failed read, a strip cell's «apre …»). */
 const ROW_EYEBROWS = {
@@ -393,11 +396,8 @@ export default function AssetsPage() {
 
   const cashSummary = useMemo(() => summarizeCashAccounts(liquidityRows, totalValue), [liquidityRows, totalValue]);
   const tradesSummary = useMemo(() => summarizeMonthTrades(trades, today), [trades, today]);
-  // The month before, only for the empty month's reference rows (MovimentiTile).
-  const previousTradesSummary = useMemo(
-    () => summarizeMonthTrades(trades, today.month === 1 ? { month: 12, year: today.year - 1 } : { month: today.month - 1, year: today.year }),
-    [trades, today],
-  );
+  // The trades before the month, for the rows a month with few trades leaves free (MovimentiTile).
+  const earlierTrades = useMemo(() => listEarlierTrades(trades, today, EARLIER_TRADES), [trades, today]);
   const gains = useMemo(() => summarizeUnrealizedGains(instruments), [instruments]);
   const ranking = useMemo(() => rankInstrumentReturns(overview?.topAssets ?? []), [overview]);
   const performance = useMemo(() => computeAssetPerformanceDeltas(instruments, snapshots, today), [instruments, snapshots, today]);
@@ -700,6 +700,7 @@ export default function AssetsPage() {
         <div className={overviewUnavailable ? undefined : COMPACT_GRID_WRAPPER_CLASS}>
         <div
           className={overviewUnavailable ? PLAIN_GRID_CLASS : COMPACT_GRID_CLASS}
+          data-testid="patrimonio-grid"
         >
           {!overviewUnavailable && (
             <div data-stage="lead" className={cn(TILE_CELL_CLASS, leadCellClass(!overviewUnavailable), 'desktop:col-span-5')}>
@@ -773,7 +774,7 @@ export default function AssetsPage() {
             ) : (
               <MovimentiTile
                 summary={tradesSummary}
-                previous={previousTradesSummary}
+                earlier={earlierTrades}
                 month={today.month}
                 ledgerReady={ledgerReady}
                 loading={ledgerReady && loadingTrades}

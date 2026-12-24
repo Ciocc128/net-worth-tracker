@@ -58,6 +58,10 @@ export function CoastTraguardoTile({ reading, target, caption, chart, footer, st
       ariaLabel="Verso il FIRE (Coast)"
       className={className}
     >
+      {/* At `desktop:` the tile is a whole row (TB6): the figures beside the curve. The stages stand one under
+          the other, their figures in three columns, so the column is tall enough for a curve that is not squashed. */}
+      <div className="flex flex-1 flex-col desktop:grid desktop:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] desktop:gap-x-10">
+      <div className="max-desktop:contents">
       <p className={cn(TILE_SUB_EYEBROW_CLASS, 'mt-3.5')}>
         {target.reached ? 'Oltre il numero Coast FIRE' : 'Mancano al numero Coast FIRE'}
         {target.isBridge && ' · modello ponte'}
@@ -91,7 +95,7 @@ export function CoastTraguardoTile({ reading, target, caption, chart, footer, st
       {/* §17.6: the same walk at three dates. One margin grows at the real return, so the cells agree; each is read for itself. */}
       {target.stages.length > 1 && (
         <div className="mt-4">
-          <ol aria-label="Tappe del Coast FIRE" className="grid grid-cols-1 gap-3 [@media(min-width:640px)]:grid-flow-col [@media(min-width:640px)]:auto-cols-fr [@media(min-width:640px)]:gap-4">
+          <ol aria-label="Tappe del Coast FIRE" className="grid grid-cols-1 gap-3 max-desktop:[@media(min-width:640px)]:grid-flow-col max-desktop:[@media(min-width:640px)]:auto-cols-fr max-desktop:[@media(min-width:640px)]:gap-4">
             {target.stages.map((stage) => (
               <StageCell key={stage.key} stage={stage} past={stage.key === 'today'} />
             ))}
@@ -102,11 +106,14 @@ export function CoastTraguardoTile({ reading, target, caption, chart, footer, st
         </div>
       )}
 
+      </div>
+
       {/* The chart stretches with the tile's free height: the SVG's 100% height resolves
           against the absolutely positioned box, never against its own ratio. */}
       {/* Below `desktop:` the plot yields to 120px, never the reading (The First-Screen Rule, since 2026-10-15). */}
-      <div className="relative mt-4 flex-1 max-desktop:min-h-[120px] desktop:min-h-[240px]">
+      <div className="relative mt-4 flex-1 max-desktop:min-h-[120px] desktop:min-h-[340px]">
         <div className="absolute inset-0">{chart}</div>
+      </div>
       </div>
 
       <NarrativeText segments={footer} className="mt-3.5 border-t border-border pt-3.5 text-[11px] leading-[1.45] text-muted-foreground" figureClassName="font-medium" />
@@ -116,8 +123,8 @@ export function CoastTraguardoTile({ reading, target, caption, chart, footer, st
 
 function StageCell({ stage, past }: { stage: CoastStage; past: boolean }) {
   return (
-    <li className="min-w-0 border-t border-border pt-2.5">
-      <p className={TILE_SUB_EYEBROW_CLASS}>{stage.label}</p>
+    <li className="min-w-0 border-t border-border pt-2.5 desktop:grid desktop:grid-cols-3 desktop:items-baseline desktop:gap-x-4">
+      <p className={cn(TILE_SUB_EYEBROW_CLASS, 'desktop:col-span-3')}>{stage.label}</p>
       <p className="mt-1 text-[11px] text-muted-foreground">
         servono <span className="font-mono text-[13px] font-semibold tabular-nums text-foreground">{formatCurrencyEUR(stage.required)}</span>
       </p>

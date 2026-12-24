@@ -6,7 +6,8 @@
  * 12-column grid of tiles, on the same hypotheses as the rest of the page (`useFireAssumptions`):
  *
  *   Desktop (12 col): Tappe(12)
- *                     Ventaglio(8) | Scenari(4)
+ *                     Ventaglio(12)
+ *                     Scenari(12, three columns; 8 | 4 until TB6, 2026-12-24)
  *                     Parametri(12)
  *   Phone (1 col):    verdict (cut at the first sentence, strip: the median, the threshold's
  *                     probability) → Tappe open → «Il resto della pagina» → Ventaglio (its fan at
@@ -480,7 +481,7 @@ export function ProjectionTab() {
             rows two by two at 768 (an open row on the whole grid row); in landscape the rows in the
             index beside the verdict and Tappe. */}
         <div className={COMPACT_GRID_WRAPPER_CLASS}>
-        <div className={COMPACT_GRID_CLASS}>
+        <div className={COMPACT_GRID_CLASS} data-testid="proiezione-grid">
           <div id={PROJECTION_SECTION_IDS.tappe} data-stage="lead" className={cn('scroll-mt-24', TILE_CELL_CLASS, leadCellClass(true), 'desktop:col-span-12')}>
             <TappeTile
               reading={describeTappe(summary.scenarios[tappeScenario].milestones)}
@@ -498,7 +499,7 @@ export function ProjectionTab() {
           <div className={INDEX_CLASS}>
             <PageRest sections={sections} className={REST_CELL_CLASS} />
 
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PROJECTION_SECTION_IDS.ventaglio), 'desktop:col-span-8')}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PROJECTION_SECTION_IDS.ventaglio), 'desktop:col-span-12')}>
               <VentaglioTile
                 collapse={sections.collapse(PROJECTION_SECTION_IDS.ventaglio)}
                 asideWhenClosed={PROJECTION_CLOSED_ASIDES[PROJECTION_SECTION_IDS.ventaglio]}
@@ -526,7 +527,7 @@ export function ProjectionTab() {
               />
             </div>
 
-            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PROJECTION_SECTION_IDS.scenari), 'desktop:col-span-4')}>
+            <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(PROJECTION_SECTION_IDS.scenari), 'desktop:col-span-12')}>
               <ScenariTile
                 collapse={sections.collapse(PROJECTION_SECTION_IDS.scenari)}
                 asideWhenClosed={PROJECTION_CLOSED_ASIDES[PROJECTION_SECTION_IDS.scenari]}
