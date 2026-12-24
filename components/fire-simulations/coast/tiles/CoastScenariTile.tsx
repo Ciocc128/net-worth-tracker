@@ -48,7 +48,7 @@ export function CoastScenariTile({ reading, rows, footer, method, collapse, asid
 
   return (
     <Tile eyebrow="Scenari" aside="rendimento reale" asideWhenClosed={asideWhenClosed} reading={reading} ariaLabel="Scenari Coast FIRE" className={className} collapse={collapse}>
-      <ul className="mt-2.5 flex flex-col divide-y divide-border" aria-label="Numero Coast FIRE per scenario">
+      <ul className="mt-2.5 flex flex-col divide-y divide-border desktop:grid desktop:grid-cols-3 desktop:gap-x-10 desktop:divide-y-0" aria-label="Numero Coast FIRE per scenario">
         {rows.map((row) => {
           const isBase = row.key === 'base';
           return (

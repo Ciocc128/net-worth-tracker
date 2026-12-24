@@ -52,7 +52,7 @@ export function SettingsTabPanel({ tab, label, children }: SettingsTabPanelProps
       aria-labelledby={undefined}
       className="mt-4"
     >
-      <div className="grid grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-12">{children}</div>
+      <div className="grid grid-cols-1 gap-3 tablet:grid-cols-2 desktop:grid-cols-12" data-testid={`impostazioni-${tab}-grid`}>{children}</div>
     </TabsContent>
   );
 }
