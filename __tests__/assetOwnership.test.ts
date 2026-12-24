@@ -258,7 +258,11 @@ describe('dealOwnerHoldings — who takes the next free line', () => {
   const order = (...counts: number[]) => dealOwnerHoldings(counts.map((count, i) => ({ key: 'abc'[i], count }))).map(({ key, index, last }) => `${key}${index}${last ? '.' : ''}`);
 
   it('should give one line each in turn, a group\'s last holding right after the one before it', () => {
-    expect(order(4, 2, 1)).toEqual(['a0', 'b0', 'b1.', 'c0.', 'a1', 'a2', 'a3.']);
+    expect(order(4, 2, 1)).toEqual(['c0.', 'a0', 'b0', 'b1.', 'a1', 'a2', 'a3.']);
+  });
+
+  it('should put the only holding of a group before every turn: it takes the line that says «1 asset»', () => {
+    expect(order(3, 1, 1).slice(0, 2)).toEqual(['b0.', 'c0.']);
   });
 
   it('should deal every holding once, and nothing for empty groups', () => {

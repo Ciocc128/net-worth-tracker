@@ -51,7 +51,7 @@ export function OwnerHoldingsList({ rows, holdings }: OwnerHoldingsListProps) {
                       data-fill-replaces={i === held.length - 1 ? CLOSING_HEIGHT : undefined}
                       className="flex h-[22px] items-end gap-3 text-[12px] leading-[18px] text-muted-foreground"
                     >
-                      <span className="min-w-0 flex-1 truncate">{holding.name}</span>
+                      <span className="min-w-0 flex-1 truncate" title={holding.name}>{holding.name}</span>
                       <span className="shrink-0 font-mono tabular-nums">{cachedFormatCurrencyEUR(holding.value, true)}</span>
                     </div>
                   ))}

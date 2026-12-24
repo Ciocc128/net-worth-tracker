@@ -120,7 +120,7 @@ i limiti del § 6 sono rispettati da 0 a 8 categorie fuori scala a 1440 e da 0 a
 **Patrimonio, terza riga**, com'è uscita da TB6. Il vuoto c'è solo con il tile Intestatari, cioè con almeno due persone in
 Famiglia. Le righe libere si danno a turno, una per persona, così chi ha molti asset non toglie il posto a chi ne ha pochi;
 senza posto resta «N asset». Le somme sotto un nome, con quelle non elencate, fanno la sua cifra: di un asset diviso conta la
-sua quota.
+sua quota. Chi ha un asset solo viene prima di ogni turno: il nome prende il posto di «1 asset» (dalla review).
 
 **Panoramica**, com'è uscita da TB5. Lo schizzo aveva solo le due colonne di D-RU5, e con poche categorie lascia un
 vuoto sotto Spese: a inizio mese la colonna del mese è molto più corta di Patrimonio, Composizione e Asset. Lì vale la
@@ -246,7 +246,8 @@ Tracciamento, D-TL24 Patrimonio (25 e 26 non usati), D-TL27–29 Centri.
 - Patrimonio a 1920: l'ultima riga visibile di «Conti» è tagliata a metà apposta, per far capire che l'elenco scorre (proprietario,
   24/12/2026). Non va corretta.
 - Impostazioni › Cashflow non è toccata: restano fino a 166 px bianchi in Reddito e storico, trovati in TB6.
-- Patrimonio, terza riga: con cinque classi e un vicino più alto Classi ha finito le righe vere (D-TL9): 59 px bianchi a 1440 con i dati di prova.
+- Patrimonio, terza riga: con cinque classi e un vicino più alto Classi ha finito le righe vere (D-TL9): 59 px bianchi a 1440 con i dati di prova. Con cinque persone più
+  «In comune» e «Senza intestatario» la riga passa da 572 a 596 px e il bianco cresce di circa 3,5 px per gruppo (dalla review).
 - «Operazioni del mese» con cinque operazioni esatte nel mese: 60 px in più del contenuto, una sesta riga con la sua etichetta non ci sta.
 - Panoramica, trovati in TB5 con dati inventati; i bordi sono comunque allineati. (a) Con meno di due snapshot non c'è grafico:
   da 226 a 409 px in Patrimonio. (b) Un solo traguardo accanto a Costi: circa 80 px in Traguardo; tre traguardi:

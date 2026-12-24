@@ -99,6 +99,9 @@ for (const extra of [0, 1, 9]) {
       if (extra === 0) await expect(page.getByRole('region', { name: 'Classi', exact: true }).locator('.divide-y > div')).toHaveCount(5);
       const people = await groups(page);
       expect(people.reduce((sum, person) => sum + person.listed, 0)).toBeGreaterThan(0);
+      // Un nome tagliato si legge per intero passandoci sopra.
+      const names = await page.getByRole('list', { name: LIST }).filter({ visible: true }).locator('[data-fill-row] > span:first-child').evaluateAll((spans) => spans.map((span) => [span.getAttribute('title'), span.textContent]));
+      for (const [title, text] of names) expect(title).toBe(text);
       // Nessun asset è diviso: ognuno sta in un gruppo solo.
       expect(people.reduce((sum, person) => sum + person.listed + person.left, 0)).toBe(held);
     }

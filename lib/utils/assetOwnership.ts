@@ -291,15 +291,16 @@ export function listOwnerHoldings(assets: readonly Asset[], members: readonly Fa
 
 /**
  * The order in which the holdings of several groups take the free lines of the Intestatari tile (D-TL24): one each in
- * turn, so a long list never takes the room of a short one. A group's last holding comes right after the one before it,
- * because it takes the line that would only say «e un altro».
+ * turn, so a long list never takes the room of a short one. A last holding takes the place of its group's closing line and
+ * costs next to nothing: the only one of a group (its line said «1 asset») comes before every turn, any other right after
+ * the one before it (its line would only say «e un altro»). The tile stops at the first line that does not fit.
  */
 export function dealOwnerHoldings(groups: { key: string; count: number }[]): { key: string; index: number; last: boolean }[] {
-  const deal: { key: string; index: number; last: boolean }[] = [];
+  const deal = groups.filter((group) => group.count === 1).map(({ key }) => ({ key, index: 0, last: true }));
   const longest = Math.max(0, ...groups.map((group) => group.count));
   for (let index = 0; index < longest; index++) {
     for (const { key, count } of groups) {
-      if (index < count - 1 || (count === 1 && index === 0)) deal.push({ key, index, last: index === count - 1 });
+      if (index < count - 1) deal.push({ key, index, last: false });
       if (index === count - 2) deal.push({ key, index: index + 1, last: true });
     }
   }
