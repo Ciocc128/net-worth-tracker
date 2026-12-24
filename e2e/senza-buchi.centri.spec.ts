@@ -54,6 +54,8 @@ async function visit(page: Page, width: number, center?: string) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`/dashboard/cashflow?tab=cost-centers${center ? `&center=${center}` : ''}`, { waitUntil: 'load' });
   await expect(page.getByTestId(center ? 'centro-grid' : 'centri-grid')).toBeVisible({ timeout: 90_000 });
+  // The page is drawn at once from the cached rows, then again from the server's: only the second is the seeded one.
+  await expect(page.getByText('sto rileggendo')).toHaveCount(0, { timeout: 30_000 });
 }
 
 test.setTimeout(120_000);
@@ -101,6 +103,7 @@ for (const [name, subs, budget, months, outOfRows] of [
     const total = subs.reduce((sum, count) => sum + count, 0);
     for (const width of WIDTHS) {
       await visit(page, width, CENTER);
+      await expect(page.getByRole('region', { name: 'Movimenti collegati', exact: true })).toContainText(new RegExp(`(^|\\D)${total} voc[ei]`));
       await expectNoHoles(page, 'centro-grid', `${name} a ${width}`, { columns: 2, stretchedChart: months === 'Costo' ? `Costo di ${NAME}` : months, ...(outOfRows ? { outOfRows: 'Per sottocategoria' } : {}) });
       const tile = page.getByRole('region', { name: 'Per sottocategoria', exact: true });
       // The months are drawn once, in the tile the arrangement gives them to.
