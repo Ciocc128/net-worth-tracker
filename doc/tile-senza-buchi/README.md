@@ -246,7 +246,8 @@ Tracciamento (presa, qui sopra), D-TL24–26 Patrimonio, D-TL27–29 Centri.
 
 - Coast FIRE, limite accettato dal proprietario il 24/12/2026: senza pensioni le tappe sono due, o nessuna, e sotto le cifre di «Verso il
   FIRE» resta bianco. Sono 82 px con due tappe e 211 con l'età del traguardo già raggiunta; i bordi dei tile sono allineati.
-- Coast FIRE, «Afflussi» accanto a «Scenari» (D-TL30): fino a 47 px sotto le voci, che sono finite (D-TL9); i fondi coincidono.
+- Coast FIRE, «Afflussi» accanto a «Scenari» (D-TL30): le voci sono finite (D-TL9), quindi sotto resta bianco: fino a 47 px con le
+  pensioni, fino a 85 con due spese o entrate una tantum del piano, che hanno una riga in meno. I fondi coincidono.
 - Patrimonio a 1920: l'ultima riga visibile di «Conti» è tagliata a metà apposta, per far capire che l'elenco scorre (proprietario,
   24/12/2026). Non va corretta.
 - Impostazioni › Cashflow non è toccata: restano fino a 166 px bianchi in Reddito e storico, trovati in TB6.
