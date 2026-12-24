@@ -35,6 +35,9 @@ import { ChevronDown, Trash2 } from 'lucide-react';
 import type { Narrative } from '@/lib/utils/narrative';
 import {
   NATURE_LABELS,
+  planLedgerFocus,
+  resolveLedgerFocus,
+  type LedgerFocus,
   type LedgerRow,
   type PensionMonth,
   type PensionMonthTable,
@@ -226,8 +229,8 @@ function MonthTable({ rows, table, natures, visibleMonths, taxYear, showFund, on
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
-  // The delete that will leave its month empty, and where the focus goes when the row is gone.
-  const pendingFocus = useRef<{ rowId: string; monthKey: string | null } | null>(null);
+  // The delete in flight, and where the focus goes when its row is gone.
+  const pendingFocus = useRef<LedgerFocus | null>(null);
 
   // One hidden month alone is not worth a press: it is shown.
   const canUnfold = table.months.length > visibleMonths + 1;
@@ -235,8 +238,11 @@ function MonthTable({ rows, table, natures, visibleMonths, taxYear, showFund, on
 
   useEffect(() => {
     const pending = pendingFocus.current;
-    if (!pending || rows.some((row) => row.id === pending.rowId)) return;
+    if (!pending) return;
+    const outcome = resolveLedgerFocus(pending, rows, taxYear);
+    if (outcome === 'wait') return;
     pendingFocus.current = null;
+    if (outcome === 'drop') return;
     const next = pending.monthKey ? boxRef.current?.querySelector<HTMLElement>(`[data-month="${pending.monthKey}"]`) : null;
     if (next) {
       next.focus();
@@ -245,7 +251,7 @@ function MonthTable({ rows, table, natures, visibleMonths, taxYear, showFund, on
     const heading = boxRef.current?.closest('section')?.querySelector<HTMLElement>('h3');
     heading?.setAttribute('tabindex', '-1');
     heading?.focus();
-  }, [rows]);
+  }, [rows, taxYear]);
 
   const toggle = (month: PensionMonth) => {
     const next = new Set(openKeys);
@@ -259,10 +265,7 @@ function MonthTable({ rows, table, natures, visibleMonths, taxYear, showFund, on
   };
 
   const handleDelete = (row: LedgerRow) => {
-    const index = table.months.findIndex((month) => month.rows.some((candidate) => candidate.id === row.id));
-    if (index >= 0 && table.months[index].rows.length === 1) {
-      pendingFocus.current = { rowId: row.id, monthKey: table.months[index + 1]?.key ?? null };
-    }
+    pendingFocus.current = planLedgerFocus(table, row.id, taxYear);
     onDelete(row);
   };
 

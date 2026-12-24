@@ -38,8 +38,9 @@ istruzioni di D-PD4); il tastierino con la virgola (card madre); le formule
 di rendimento e fisco; il verdetto.
 
 **Effetti sotto `desktop:`**: la riga chiusa «Versato» si unisce a «Versamenti», che si apre con i totali per natura e poi
-la lista di oggi; le celle della striscia che aprivano Versato aprono Versamenti; le frasi più corte valgono anche lì;
-Dettaglio sparisce; il pulsante «Aggiorna valore» nel tile resta.
+la lista di oggi; le celle della striscia che aprivano Versato aprono Versamenti; le frasi più corte valgono anche lì,
+e così le note di una riga; Il fondo oggi non stampa più «versati in tutto» (lo dice la frase) e Rendimento perde la riga
+«Contributo datoriale», che passa in «Come si calcola»; Dettaglio sparisce; il pulsante «Aggiorna valore» nel tile resta.
 
 ## 3. Casi d'uso
 

@@ -712,3 +712,29 @@ export function groupLedgerByMonth(ledger: LedgerSummary): PensionMonthTable {
     totals,
   };
 }
+
+/** Where the focus goes once a deleted contribution has left the ledger, and in which year that was asked. */
+export interface LedgerFocus {
+  rowId: string;
+  /** The month whose arrow takes the focus; null for the tile's heading. */
+  monthKey: string | null;
+  taxYear: number;
+}
+
+/** Its own month if something stays in it, else the month after it in the table. Null for a row the table does not hold. */
+export function planLedgerFocus(table: PensionMonthTable, rowId: string, taxYear: number): LedgerFocus | null {
+  const index = table.months.findIndex((month) => month.rows.some((row) => row.id === rowId));
+  if (index < 0) return null;
+  const month = table.months[index];
+  const monthKey = month.rows.length > 1 ? month.key : (table.months[index + 1]?.key ?? null);
+  return { rowId, monthKey, taxYear };
+}
+
+/**
+ * `wait` while the row is still listed, `move` once it is gone. A delete that failed leaves its row
+ * in place: on another year the row is gone for another reason, so the request is dropped.
+ */
+export function resolveLedgerFocus(pending: LedgerFocus, rows: ReadonlyArray<{ id: string }>, taxYear: number): 'wait' | 'move' | 'drop' {
+  if (pending.taxYear !== taxYear) return 'drop';
+  return rows.some((row) => row.id === pending.rowId) ? 'wait' : 'move';
+}

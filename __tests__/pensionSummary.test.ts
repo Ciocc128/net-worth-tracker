@@ -12,6 +12,10 @@ import {
   summarizePensionMembers,
   summarizeVersato,
   groupLedgerByMonth,
+  planLedgerFocus,
+  resolveLedgerFocus,
+  type LedgerRow,
+  type PensionMonthTable,
   hasPensionStrip,
   PENSION_SECTION_IDS,
   selectPensionStrip,
@@ -620,5 +624,31 @@ describe('resolvePensionSections', () => {
     expect(flagged(resolvePensionSections({ hasFund: true, contributionsError: true, snapshotsError: false }))).toEqual(Object.values(PENSION_SECTION_IDS));
     expect(resolvePensionSections({ hasFund: true, contributionsError: false, snapshotsError: false }).map((section) => section.id)).toEqual(Object.values(PENSION_SECTION_IDS));
     expect(resolvePensionSections({ hasFund: false, contributionsError: true, snapshotsError: true })).toEqual([]);
+  });
+});
+
+// PD1 review: the focus after a delete, and a delete that fails.
+describe('planLedgerFocus and resolveLedgerFocus', () => {
+  const row = (id: string) => ({ id }) as LedgerRow;
+  const table = {
+    months: [
+      { key: '2026-11', rows: [row('a'), row('b')] },
+      { key: '2026-10', rows: [row('c')] },
+      { key: '2026-09', rows: [row('d')] },
+    ],
+  } as unknown as PensionMonthTable;
+
+  it('stays on the month while it keeps a row, else goes to the next one, else to the heading', () => {
+    expect(planLedgerFocus(table, 'a', 2026)?.monthKey).toBe('2026-11');
+    expect(planLedgerFocus(table, 'c', 2026)?.monthKey).toBe('2026-09');
+    expect(planLedgerFocus(table, 'd', 2026)?.monthKey).toBeNull();
+    expect(planLedgerFocus(table, 'missing', 2026)).toBeNull();
+  });
+
+  it('waits while the row is listed, and drops a failed delete when the year changes', () => {
+    const pending = planLedgerFocus(table, 'c', 2026)!;
+    expect(resolveLedgerFocus(pending, [row('c')], 2026)).toBe('wait');
+    expect(resolveLedgerFocus(pending, [], 2026)).toBe('move');
+    expect(resolveLedgerFocus(pending, [row('z')], 2025)).toBe('drop');
   });
 });

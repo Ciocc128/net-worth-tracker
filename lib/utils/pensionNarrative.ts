@@ -616,6 +616,6 @@ export function describeFondoOggiSeriesAside(today: FundTodaySummary): string {
  * double count the order avoids, and why the month matters.
  */
 export const COME_AGGIORNARE: readonly string[] = [
-  'Prima i versamenti del mese, poi il valore: al contrario verrebbero contati due volte.',
+  'Un versamento registrato dopo il valore viene contato due volte.',
   'Fallo entro la fine del mese di competenza: lo storico salva una fotografia a fine mese e quella dei mesi passati non si riscrive, quindi un versamento di giugno registrato a luglio compare nel valore di luglio. Il rendimento resta corretto, perché va al mese in cui il valore si è mosso.',
 ];
