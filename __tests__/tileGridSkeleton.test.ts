@@ -21,6 +21,11 @@ describe('tileSkeletonCellClass', () => {
     expect(tileSkeletonCellClass({ span: 7 })).toContain('tablet:col-span-2');
   });
 
+  it('leaves out at desktop a tile that exists only below it (D-TL21)', () => {
+    expect(tileSkeletonCellClass({ span: 4, belowDesktop: true })).toContain('desktop:hidden');
+    expect(tileSkeletonCellClass({ span: 4 })).not.toContain('desktop:hidden');
+  });
+
   it('clamps an out-of-range span into 1..12', () => {
     expect(tileSkeletonCellClass({ span: 0 })).toBe('desktop:col-span-1');
     expect(tileSkeletonCellClass({ span: 40 })).toBe('desktop:col-span-12 tablet:col-span-2');

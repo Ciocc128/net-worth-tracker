@@ -84,9 +84,9 @@ export function AndamentoTile({ trend, chosen, onChoose, reading, id, collapse, 
         />
       </div>
 
-      {/* The plot is the element that stretches: absolute inside a flex-1 box (Evoluzione's way), up to 520px at
+      {/* The plot is the element that stretches: absolute inside a flex-1 box (Evoluzione's way), up to 640px at
           1440 (CF10): beside a taller mosaic the legend stays under the plot and the rest of the tile is blank. */}
-      <div className="relative mt-3 flex-1 max-desktop:min-h-[160px] desktop:min-h-[190px] desktop:max-h-[520px]">
+      <div className="relative mt-3 flex-1 max-desktop:min-h-[160px] desktop:min-h-[190px] desktop:max-h-[640px]">
         <div className="absolute inset-0">
           <AndamentoChart
             trend={trend}
