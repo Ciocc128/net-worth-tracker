@@ -530,6 +530,11 @@ export function describeDormantRow(center: CenterSummary): Narrative {
   return [prose('ultima spesa il '), figure(formatDate(center.lastDate)), prose(DOT), figure(euro(center.total)), prose(' in totale')];
 }
 
+/** The line under a shortened Dormienti: the others carry «fermo da N giorni» in Centri, on the same screen. */
+export function describeHiddenDormant(hidden: number): string {
+  return hidden === 1 ? 'Un altro centro fermo, segnato in Centri' : `Altri ${hidden} centri fermi, segnati in Centri`;
+}
+
 export function describeIdle(center: CenterSummary): { value: string; caption: string } {
   return center.idleDays === null ? { value: 'mai', caption: 'nessuna spesa' } : { value: `${center.idleDays} giorni`, caption: 'senza spese' };
 }

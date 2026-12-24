@@ -2,6 +2,7 @@
 
 import type { Narrative } from '@/lib/utils/narrative';
 import type { CenterMonthStack, CostCentersSummary } from '@/lib/utils/costCenterSummary';
+import { cn } from '@/lib/utils';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { resolveHeroValueClass } from '@/components/dashboard/overview/PatrimonioTile';
 import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
@@ -22,6 +23,8 @@ interface TotaleTileProps {
   /** The archived centers the total leaves out; null when there are none. */
   footer: Narrative | null;
   palette: string[];
+  /** Dormienti stands under this tile at `desktop:`: the chart keeps 104px. Beside two short lists it may go lower. */
+  dormantUnder: boolean;
   className?: string;
 }
 
@@ -41,10 +44,10 @@ function Kpi({ label, value, caption }: { label: string; value: string; caption:
  * «Quanto mi costano i progetti?» in figures — the dominant tile of the list: the lifetime
  * cost of the active centers (the hero), three windows that name themselves (this year, last
  * year, the trailing twelve months' average), the trailing months stacked by center (the
- * element that stretches when the tile spans two rows), and the archived centers the total
+ * element that takes what the lists beside it leave; at `desktop:` its legend is Centri's swatches), and the archived centers the total
  * leaves out as the footer. Every figure is the `CostCentersSummary`'s; the tile computes nothing.
  */
-export function TotaleTile({ id, summary, stack, stackCaption, aside, reading, lastYearCaption, footer, palette, className }: TotaleTileProps) {
+export function TotaleTile({ id, summary, stack, stackCaption, aside, reading, lastYearCaption, footer, palette, dormantUnder, className }: TotaleTileProps) {
   return (
     <Tile id={id} eyebrow="Totale" aside={<NarrativeText segments={aside} figureClassName="font-medium" />} reading={reading} className={className} ariaLabel="Totale dei centri di costo">
       <div className="mt-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
@@ -71,7 +74,7 @@ export function TotaleTile({ id, summary, stack, stackCaption, aside, reading, l
         <p className={TILE_SUB_EYEBROW_CLASS}>Ultimi {stack.months.length} mesi</p>
         <NarrativeText segments={stackCaption} className="text-[11px] text-muted-foreground" figureClassName="font-medium" />
       </div>
-      <CenterStackBars stack={stack} palette={palette} className="mt-2.5 flex-1" />
+      <CenterStackBars stack={stack} palette={palette} plotClassName={cn('min-h-[120px]', dormantUnder ? 'desktop:min-h-[104px]' : 'desktop:min-h-20')} legendClassName="desktop:hidden" className="mt-2.5 flex-1" />
 
       {footer && (
         <div className="mt-auto border-t border-border pt-3.5">

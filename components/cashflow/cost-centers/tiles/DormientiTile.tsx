@@ -3,14 +3,18 @@
 import type { Narrative } from '@/lib/utils/narrative';
 import type { CenterSummary } from '@/lib/utils/costCenterSummary';
 import type { CostCenter } from '@/types/costCenters';
-import { describeDormantRow, describeIdle } from '@/lib/utils/costCenterNarrative';
+import { describeDormantRow, describeHiddenDormant, describeIdle } from '@/lib/utils/costCenterNarrative';
 import { resolveCostCenterColor } from '@/lib/utils/costCenterColors';
+import { cn } from '@/lib/utils';
 import { Tile, type TileCollapse } from '@/components/ui/tile';
+import { breathingRows } from '@/components/ui/breathing-rows';
 import { NarrativeText } from '@/components/ui/narrative-text';
 
 interface DormientiTileProps {
   /** Longest idle first, never-used last — the pure layer's order. */
   centers: CenterSummary[];
+  /** Rows drawn at `desktop:`, the longest idle first (`centerListLayout`); below it every row is. */
+  desktopRows: number;
   aside: Narrative;
   reading: Narrative;
   footer: Narrative;
@@ -29,15 +33,16 @@ interface DormientiTileProps {
  * history (`resolveLastActivityDate`), never on a window. A row opens the detail, where
  * the center can be archived.
  */
-export function DormientiTile({ centers, aside, reading, footer, palette, onOpen, collapse, asideWhenClosed, className }: DormientiTileProps) {
+export function DormientiTile({ centers, desktopRows, aside, reading, footer, palette, onOpen, collapse, asideWhenClosed, className }: DormientiTileProps) {
+  const hidden = centers.length - desktopRows;
   return (
     <Tile eyebrow="Dormienti" aside={<NarrativeText segments={aside} figureClassName="font-medium" />} reading={reading} collapse={collapse} asideWhenClosed={asideWhenClosed} className={className}>
-      {centers.length > 0 && (
+      {centers.length > 0 && breathingRows(
         <ul className="mt-2 flex flex-col divide-y divide-border">
-          {centers.map((center) => {
+          {centers.map((center, index) => {
             const idle = describeIdle(center);
             return (
-              <li key={center.center.id}>
+              <li key={center.center.id} className={cn(index >= desktopRows && 'desktop:!hidden')}>
                 <button
                   type="button"
                   onClick={() => onOpen(center.center)}
@@ -64,7 +69,9 @@ export function DormientiTile({ centers, aside, reading, footer, palette, onOpen
               </li>
             );
           })}
-        </ul>
+          {hidden > 0 && <li className="py-2.5 text-[13px] text-muted-foreground max-desktop:!hidden">{describeHiddenDormant(hidden)}</li>}
+        </ul>,
+        desktopRows,
       )}
       <div className="mt-auto border-t border-border pt-3.5">
         <NarrativeText segments={footer} className="text-[11px] text-muted-foreground" figureClassName="font-medium" />
