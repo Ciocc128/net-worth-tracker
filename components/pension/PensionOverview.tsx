@@ -115,7 +115,7 @@ import { RowAnswers } from '@/components/ui/row-answers';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
-import { PensionValueDialog } from '@/components/pension/PensionValueDialog';
+import { LazyPensionValueDialog } from '@/components/pension/lazyPensionDialogs';
 import { ASIDE_LINK_CLASS } from '@/components/pension/pensionStyles';
 import { indexPensionSnapshots } from '@/lib/utils/pensionReturn';
 import { FondoOggiTile } from '@/components/pension/tiles/FondoOggiTile';
@@ -429,7 +429,7 @@ export function PensionOverview() {
       </div>
       </div>
 
-      <PensionValueDialog open={valueDialogOpen} onClose={() => setValueDialogOpen(false)} />
+      <LazyPensionValueDialog fallback={null} open={valueDialogOpen} onClose={() => setValueDialogOpen(false)} />
     </div>
   );
 }
