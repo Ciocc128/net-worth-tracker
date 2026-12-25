@@ -123,6 +123,10 @@ Codex, round 1 on `b7077b2`, 2026-12-25. Verdict: approvable with corrections. T
 Declared limit: a monthly bar does not state the day of its closing price. For months already closed the calculation
 trusts Yahoo's bar.
 
+Code review, 2026-12-25: a fresh Claude session instead of Codex, by the owner's waiver. No blocking finding. One
+corner case was there before and belongs to REN8: `fx-rate-cache` still lasts seven days across the month's end, so for
+the first days of a month the EUR figure can convert the closed month at a rate taken before its close.
+
 ## 6. Gates
 
 Failing regressions first. `tsc`, ESLint, Vitest, then compare the implementation with § 4 on fresh public

@@ -98,7 +98,7 @@
 
 ## 🐛 Bug Fixes
 
-- **Rendimenti — Benchmark** — Fixed the model portfolios (60/40, All Weather, Golden Butterfly and the others): they are now rebalanced once a year, after the December close, as the page says; until now the calculation reset their weights every month. Their returns move by up to about half a point a year, and with them «Tu − modello» and the ranking; the 100% ACWI does not change. A model whose prices are incomplete shows «—» instead of a figure computed on part of it, and in January last December is always the closed month, never an estimate taken before its end.
+- **Rendimenti — Benchmark** — Fixed the model portfolios (60/40, All Weather, Golden Butterfly and the others): they are now rebalanced once a year, after the December close, as the page says; until now the calculation reset their weights every month. Their returns move by up to about half a point a year, and with them «Tu − modello» and the ranking; the 100% ACWI does not change. A model whose prices are incomplete shows «—» instead of a figure computed on part of it, and a model's December saved before the month ended is no longer read in January as the closed one.
 
 - **Rendimenti, Storico, Previdenza and periodic emails** — Measures use the Italian calendar, including purchases, payments and pension contributions recorded near midnight. The page and the report agree on the measured months and their comparisons, and the year-to-date switches at Italian midnight even if the page stays open.
 
