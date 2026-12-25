@@ -145,7 +145,7 @@ export async function fetchPDFData(
       data.fire = await prepareFireData(userId, expenses, fireNetWorth);
     }
 
-    // Performance: calculate metrics for selected time period (yearly = YTD, total = ALL)
+    // Performance: calculate metrics for selected time period (current year = YTD, past year = CUSTOM January to December, total = ALL)
     if (sections.performance) {
       data.performance = await preparePerformanceData(
         userId,

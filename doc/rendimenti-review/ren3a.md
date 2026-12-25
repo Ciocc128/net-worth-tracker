@@ -4,14 +4,15 @@
 Categoria: Critico (D-REN32)
 Motivo: preparePerformanceData resolves the base on the sliced year. PerformanceSection prints
         index steps as months, raw capital flows and a net amount labelled gross.
-Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Specifica: Claude | Critica: Codex | Codice: Claude | Review: Claude (new session, waiver)
 Verifica: REN3.1–3 and the variants by hand, Vitest parity with the page, one export on the Mac.
 ```
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren3a--correct-current-annual-pdf) · After REN11 (merged) and REN12a (same file).
 [D-REN8, D-REN32](README.md) and [D-REN51–54](README.md#34-ren12a-ren9-and-ren3a-decisions) apply.
 Audit R03, R13, R14, T04. Codex's critique of 2026-12-25 is integrated (§ 6). Giorgio approved the specification
-and all cases on 2026-12-25. Code authorized and written on 2026-12-25; its review and the Mac round are due.
+and all cases on 2026-12-25. Code authorized and written on 2026-12-25 (#385). Giorgio waived Codex's review the same day, for its quota: a new Claude
+session reviewed the diff, with no blocking finding. The comparison of PDF and page on the Mac is due.
 
 ## 1. Outcome and scope (AFU)
 
@@ -105,7 +106,9 @@ before formatting. Run in Europe/Rome and UTC.
   of 37 print 87 and 74 (critique R6). The page's returns contain the same duplicate, so correcting only the PDF would make
   the two disagree. REN1 owns it, for both (D-REN54). Matching by date and amount alone stays excluded.
 - The annual AI commentary still reads snapshot steps for the drawdown until REN3b.
-- A year with fewer than two snapshots stays unavailable in the dialog, as today.
+- The dialog's checks are unchanged, but a year with ONE snapshot can now be measured: with Rendimenti alone selected, the
+  December before is enough (P1). One month is then printed annualised, as on the page: Dec 10000, Jan 10200 gives ROI
+  +2,00% and TWR 1.02¹² − 1 = +26,82%. The basis below a year belongs to REN14.
 
 ## 6. Critique and disposition
 
@@ -118,5 +121,5 @@ Codex, round 1 on `b7077b2`, 2026-12-25. Verdict: approvable with corrections.
 
 ## 7. Gates
 
-Failing regressions first. `tsc`, ESLint, Vitest in both timezones, `perf:build`, `perf:budget`. Codex reviews the diff.
+Failing regressions first. `tsc`, ESLint, Vitest in both timezones, `perf:build`, `perf:budget`. A new Claude session reviews the diff (waiver above).
 On the Mac: export the current and a past year, and compare them with the page.
