@@ -6,9 +6,9 @@ import { toast } from 'sonner';
 vi.mock('@/lib/services/assetAllocationService', () => ({ setSettings: vi.fn(), getSettings: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
-import { setSettings } from '@/lib/services/assetAllocationService';
+import { getSettings, setSettings } from '@/lib/services/assetAllocationService';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { trendMonthsMutation } from '@/lib/hooks/useTrendMonths';
+import { trendMonthsMutation, type TrendMonthsEdit } from '@/lib/hooks/useTrendMonths';
 import type { AssetAllocationSettings, SpendingTrendMonths } from '@/types/assets';
 
 const KEY = queryKeys.settings.all('owner-1');
@@ -18,11 +18,15 @@ const SECOND: SpendingTrendMonths = { out: ['2026-01', '2026-02', '2026-03'], in
 
 let client: QueryClient;
 const shown = () => client.getQueryData<AssetAllocationSettings>(KEY)?.spendingTrendMonths;
-const save = (choice: SpendingTrendMonths) => new MutationObserver(client, trendMonthsMutation(client, 'owner-1')).mutate(choice).catch(() => undefined);
+const save = (choice: SpendingTrendMonths, more: Partial<TrendMonthsEdit> = {}) => new MutationObserver(client, trendMonthsMutation(client, 'owner-1')).mutate({ choice, ...more }).catch(() => undefined);
+
+const account = (choice: SpendingTrendMonths) => vi.mocked(getSettings).mockResolvedValue({ spendingTrendMonths: choice } as AssetAllocationSettings);
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.mocked(setSettings).mockReset();
+  account(SAVED);
   client = new QueryClient();
   client.setQueryData(KEY, { userAge: 40, spendingTrendMonths: SAVED } as AssetAllocationSettings);
 });
@@ -62,5 +66,26 @@ describe('trendMonthsMutation', () => {
     await Promise.all([save(FIRST), save(SECOND)]);
     expect(shown()).toEqual(SAVED);
     expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a month taken out on another device after this page read the settings (review of CF13)', async () => {
+    account({ out: ['2026-01', '2026-11'], in: [] });
+    await save(FIRST);
+    expect(setSettings).toHaveBeenCalledWith('owner-1', { spendingTrendMonths: { out: ['2026-01', '2026-02', '2026-11'], in: [] } });
+    expect(shown()).toEqual({ out: ['2026-01', '2026-02', '2026-11'], in: [] });
+  });
+
+  it('writes nothing when the account cannot be read again', async () => {
+    vi.mocked(getSettings).mockRejectedValue(new Error('no'));
+    await save(FIRST);
+    expect(setSettings).not.toHaveBeenCalled();
+    expect(shown()).toEqual(SAVED);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('«Torna alla proposta» clears also what another device chose', async () => {
+    account({ out: ['2026-01', '2026-11'], in: [] });
+    await save({ out: [], in: [] }, { reset: true });
+    expect(setSettings).toHaveBeenCalledWith('owner-1', { spendingTrendMonths: { out: [], in: [] } });
   });
 });

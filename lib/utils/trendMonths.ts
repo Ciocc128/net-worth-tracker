@@ -62,6 +62,17 @@ export function toggleTrendMonth(choice: SpendingTrendMonths, resolved: Resolved
   return { out: next.out.sort(), in: next.in.sort() };
 }
 
+/**
+ * What the reader changed (`before` → `after`), laid over what the account holds NOW: a month chosen meanwhile on another
+ * device is not in either list and stays as it is there.
+ */
+export function rebaseTrendMonths(stored: SpendingTrendMonths, before: SpendingTrendMonths, after: SpendingTrendMonths): SpendingTrendMonths {
+  const side = (choice: SpendingTrendMonths, key: string) => (choice.out.includes(key) ? 'out' : choice.in.includes(key) ? 'in' : null);
+  const changed = [...new Set([...before.out, ...before.in, ...after.out, ...after.in])].filter((key) => side(before, key) !== side(after, key));
+  const list = (name: 'out' | 'in') => [...stored[name].filter((key) => !changed.includes(key)), ...changed.filter((key) => side(after, key) === name)].sort();
+  return { out: list('out'), in: list('in') };
+}
+
 /** What Firestore holds, read safely: anything but the two lists is no choice; a month in both lists contradicts itself and drops. */
 export function parseTrendMonths(raw: unknown): SpendingTrendMonths | undefined {
   if (!raw || typeof raw !== 'object') return undefined;

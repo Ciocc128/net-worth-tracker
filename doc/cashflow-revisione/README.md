@@ -255,6 +255,8 @@ la frase su minimo e massimo e chiude come gli altri due confronti: «… agli s
   sola. Un valore malformato si legge come assente.
 - Nessuna regola di Firestore da pubblicare. Il campo passa da tutti i posti di `doc/guide/impostazioni.md` § Settings e
   dal fixture `settingsRoundTrip`.
+- La scrittura rilegge il documento e vi applica solo i mesi toccati: una scelta fatta intanto su un altro dispositivo
+  resta. «Torna alla proposta» le toglie tutte.
 - Il tocco aggiorna subito lo schermo; se il salvataggio fallisce torna indietro e un avviso lo dice. La scrittura
   invalida `['settings', ownerId]`. Vale per mese di calendario: un mese tolto resta tolto con ogni periodo.
 - Finché le impostazioni non sono lette il riquadro tiene il suo scheletro, così le cifre non cambiano sotto gli occhi.

@@ -1069,8 +1069,8 @@ export function ExpenseTrackingTab({
       ? {
           line: trendMonthsLine,
           months: trend.months,
-          onToggle: (month: (typeof trend.months)[number]) => trendMonths.save(toggleTrendMonth(trendMonths.choice, trend, month)),
-          onReset: trend.choiceIgnored || trend.months.some((m) => m.manual !== null) ? () => trendMonths.save(NO_TREND_CHOICE) : null,
+          onToggle: (month: (typeof trend.months)[number]) => trendMonths.save({ choice: toggleTrendMonth(trendMonths.choice, trend, month) }),
+          onReset: trend.choiceIgnored || trend.months.some((m) => m.manual !== null) ? () => trendMonths.save({ choice: NO_TREND_CHOICE, reset: true }) : null,
           disabledReason: isDemo ? 'Non disponibile in modalità demo' : trendMonths.failed ? 'Le impostazioni non si sono caricate' : null,
         }
       : null;

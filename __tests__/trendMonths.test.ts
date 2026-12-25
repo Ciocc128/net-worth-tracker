@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { SpendingTrendMonths } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
 import { buildSpendingTrend, type SpendingTrend, type TrendMonthPeriod } from '@/lib/utils/spendingTrend';
-import { canToggleTrendMonth, parseTrendMonths, toggleTrendMonth, trendMonthKey } from '@/lib/utils/trendMonths';
+import { canToggleTrendMonth, parseTrendMonths, rebaseTrendMonths, toggleTrendMonth, trendMonthKey } from '@/lib/utils/trendMonths';
 import { describeMonthsComparison, describeTrendMonths } from '@/lib/utils/cashflowNarrative';
 import { monthsDomain } from '@/lib/utils/monthsComparisonLayout';
 import { narrativeToText } from '@/lib/utils/narrative';
@@ -130,5 +130,22 @@ describe('the line and the stored value', () => {
     expect(parseTrendMonths({ out: [], in: [] })).toEqual({ out: [], in: [] });
     for (const bad of [undefined, null, 'x', [], { out: ['2026-01'] }, { out: {}, in: [] }]) expect(parseTrendMonths(bad)).toBeUndefined();
     expect(parseTrendMonths({ out: ['2026-13', 7, '2026-1', '2026-04'], in: ['2026-04', '2026-02'] })).toEqual({ out: [], in: ['2026-02'] });
+  });
+});
+
+describe('rebaseTrendMonths', () => {
+  const before = { out: ['2026-01', '2026-05'], in: ['2026-03'] };
+  it('touches only the months the reader changed', () => {
+    // 2026-01 put back, 2026-04 taken out, 2026-03 back to the judgement; 2026-11 and 2026-08 came from another device.
+    const after = { out: ['2026-04', '2026-05'], in: [] };
+    expect(rebaseTrendMonths({ out: ['2026-01', '2026-05', '2026-11'], in: ['2026-03', '2026-08'] }, before, after)).toEqual({ out: ['2026-04', '2026-05', '2026-11'], in: ['2026-08'] });
+  });
+  it('leaves in the state of the other device a month the reader did not touch', () => {
+    expect(rebaseTrendMonths({ out: [], in: [] }, before, before)).toEqual({ out: [], in: [] });
+  });
+  it('is the choice itself when the account holds what the page read, and never repeats a month', () => {
+    const after = { out: ['2026-05'], in: ['2026-01', '2026-03'] };
+    expect(rebaseTrendMonths(before, before, after)).toEqual(after);
+    expect(rebaseTrendMonths(after, before, after)).toEqual(after);
   });
 });

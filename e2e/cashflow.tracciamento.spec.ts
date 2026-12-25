@@ -326,6 +326,8 @@ test('«Andamento del mese» opens the page beside the mosaic for a month, remem
     await page.reload();
     const line = tile.getByText(/^Media di \d+ mesi su \d+\./);
     await expect(line).toBeVisible({ timeout: 30_000 });
+    // The cache kept on disk shows two months first: the sentence to come back to is the one with the third.
+    await expect(line).toContainText(/ su 3\./, { timeout: 30_000 });
     const before = await line.textContent();
     await tile.getByRole('button', { name: 'Scegli i mesi' }).click();
     const cells = page.getByRole('group', { name: 'Mesi nella media' });
