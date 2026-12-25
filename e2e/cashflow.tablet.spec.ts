@@ -30,6 +30,9 @@ import {
   rectOf,
 } from './tabletLayout';
 
+process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+process.env.GCLOUD_PROJECT = 'demo-net-worth';
+
 /** THE tile of a month since CF10 (D-CF17): «Andamento del mese», the period the page opens on. */
 const LEAD_ID = 'trk-andamento';
 /** The four rows, in DOM order. */
@@ -121,6 +124,40 @@ test.describe('Cashflow › Tracciamento, composed for a tablet', () => {
     } else {
       await expect(fab).toBeVisible();
       await expect(add).toBeHidden();
+    }
+  });
+
+  test('Andamento is no taller with its two views than before them, and the switch does not move it (review of CF12)', async ({ page }) => {
+    // Closed months of its own: without them the mean, the second view and the line of the months are not drawn.
+    const { initializeApp, getApps } = await import('firebase-admin/app');
+    const { getFirestore, Timestamp, FieldValue } = await import('firebase-admin/firestore');
+    const db = getFirestore(getApps()[0] ?? initializeApp({ projectId: process.env.GCLOUD_PROJECT }));
+    const now = new Date();
+    const ids = [1, 2, 3].map((n) => `andamento-tablet-${n}`);
+    try {
+      for (const [i, id] of ids.entries()) {
+        const date = Timestamp.fromDate(new Date(now.getFullYear(), now.getMonth() - i - 1, 1, 12));
+        await db.collection('expenses').doc(id).set({
+          userId: 'test-user-1', type: 'variable', categoryId: 'seed-cat-food', categoryName: 'Alimentari', amount: -100, currency: 'EUR', notes: 'E2E Andamento tablet', date, createdAt: date, updatedAt: date,
+        });
+      }
+      await open(page);
+      const views = lead(page).getByRole('radiogroup', { name: 'Vista del riquadro' });
+      await expect(lead(page).getByRole('button', { name: 'Scegli i mesi' })).toBeVisible();
+      await expect(lead(page).getByRole('img', { name: /^Spesa cumulata di / })).toBeVisible();
+      const daily = (await rectOf(lead(page))).height;
+      const readingHeight = async () => (await rectOf(lead(page).locator('p').first())).height;
+      const dailyReading = await readingHeight();
+      // About 393px before the switch came (#378), 418px with it, 394px now that the margins gave the room back.
+      expect(daily, 'the day by day').toBeLessThanOrEqual(396);
+      await views.getByRole('radio', { name: 'Mesi a confronto' }).click();
+      await expect(lead(page).getByRole('img', { name: /Media .*, massimo .*, minimo / })).toBeVisible();
+      // The two sentences may wrap on a different number of lines: that is the account's text, not the layout.
+      const months = (await rectOf(lead(page))).height;
+      expect(Math.abs(months - (await readingHeight()) - (daily - dailyReading)), 'the switch moves the tile').toBeLessThanOrEqual(8);
+    } finally {
+      for (const id of ids) await db.collection('expenses').doc(id).delete().catch(() => undefined);
+      await db.collection('assetAllocationTargets').doc('test-user-1').set({ spendingTrendMonths: FieldValue.delete() }, { merge: true }).catch(() => undefined);
     }
   });
 

@@ -461,6 +461,15 @@ export type AssetAllocationSettingsWrite = Omit<AssetAllocationSettings, 'target
   coastFireTaxBrackets?: CoastFireTaxBracket[] | null;
 };
 
+/**
+ * The reader's own choice of months, `'YYYY-MM'` sorted, each in one list at most: only what differs from the app's
+ * proposal. Two lists and not a map, always written together: `setSettings` merges, and a merge keeps a map's removed keys.
+ */
+export interface SpendingTrendMonths {
+  out: string[];
+  in: string[];
+}
+
 /** One row of the tax-loss carry-forward: the year the loss was realised and what is still usable. Expires 31/12 of year + 4. */
 export interface TaxLossRow {
   id: string;
@@ -485,6 +494,9 @@ export interface AssetAllocationSettings {
   // RC1 (D-RC3): the tax-loss carry-forward («zainetto fiscale») typed from the broker's tax position, one per account.
   // Absent = none. Written only by the TaxLossesDialog (a key-only `setSettings`); read through `parseTaxLosses`.
   taxLosses?: TaxLosses;
+  // CF13 (D-CF45): the months the reader took out of, or put back into, the mean of Cashflow › «Andamento del mese».
+  // Absent = the app's proposal. Written only from that tile (a key-only `setSettings`); read through `parseTrendMonths`.
+  spendingTrendMonths?: SpendingTrendMonths;
   userAge?: number;
   riskFreeRate?: number;
   withdrawalRate?: number; // Safe withdrawal rate for FIRE calculations (e.g., 4.0 for 4%)
