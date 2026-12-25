@@ -297,7 +297,7 @@ budget valgono già da dicembre {anno di oggi}, anche per l'email di fine mese.�
    `--warning`, **anche in Graphite**: i token dell'avviso ci sono, e il blu si confonderebbe con i budget del mese.
    Sotto: l'etichetta di `L`, la legenda con le cifre, la riga del verdetto, la frase dei mesi di picco.
 3. **Categorie di spesa**: tabella Categoria (chip del tipo) · Media al mese · Ultimi 12 mesi · Previsione {anno} ·
-   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «vs previsione» sull'anno (`E − forecast`: verde se sotto,
+   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «vs previsione» sull'anno (budget scritto − previsione: `b` se annuale, `R + b × r` se mensile, D-IM17; ambra se è sotto il già speso o promesso, altrimenti verde se sotto,
    testo normale se sopra, «= previsione» entro l'arrotondamento di «Usa»: 60 € sull'anno per i mensili, 25 € per gli annuali; «—» senza
    budget). Durante l'anno «Ultimi 12 mesi» diventa «Speso nel {anno}». Senza budget: campo vuoto «nessuno» e «Usa X» a
    sinistra. Sotto il nome, una sola nota: «in calendario {X} € al mese» se una serie sposta la previsione dalla media

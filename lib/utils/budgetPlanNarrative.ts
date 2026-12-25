@@ -10,7 +10,7 @@
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { BudgetPeriod } from '@/types/budget';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
-import { PLAN_HISTORY_MONTHS, committedFloor, committedTotal, isBelowCommitted, planYear, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
+import { PLAN_HISTORY_MONTHS, committedFloor, committedTotal, isBelowCommitted, planYear, writtenSpending, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
 import { getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
@@ -165,15 +165,22 @@ export function describeVoiceNote(
   return { tone: 'muted', text: `${count} su ${voice.months}: meglio all'anno` };
 }
 
-export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above'; text: string };
+export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above' | 'short'; text: string };
 
 /**
  * «vs previsione», on the year: equal within what «Usa» rounds away (60 € a year for a monthly budget, 25 for
- * an annual one).
+ * an annual one). It reads the budget as written (D-IM17): `E` takes in what is already spent or promised, and
+ * would say «= previsione» of a budget too low to pay for it. That budget is `short`, never a saving.
  */
-export function describeForecastGap(expected: number, forecast: number, period: BudgetPeriod | null): ForecastGap {
-  if (period === null) return { tone: 'none', text: '—' };
-  const gap = expected - forecast;
+export function describeForecastGap(
+  voice: VoiceForecast,
+  budget: { amount: number; period: BudgetPeriod } | null,
+  remaining: number,
+): ForecastGap {
+  if (budget === null) return { tone: 'none', text: '—' };
+  const { period } = budget;
+  const gap = writtenSpending(budget, voice, remaining) - voice.forecast;
+  if (Math.round(gap) < 0 && isBelowCommitted(budget.amount, voice, period, remaining)) return { tone: 'short', text: `−${euro(gap)}` };
   if (Math.abs(gap) <= (period === 'monthly' ? 60 : 25)) return { tone: 'equal', text: '= previsione' };
   return gap < 0 ? { tone: 'below', text: `−${euro(gap)}` } : { tone: 'above', text: `+${euro(gap)}` };
 }

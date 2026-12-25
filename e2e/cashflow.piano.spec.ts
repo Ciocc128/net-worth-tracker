@@ -186,6 +186,8 @@ test('the expenses already in the calendar enter the plan, and «Aggiungili» pu
     await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
     await expect(dialog.locator('[data-plan-verdict]')).toContainText(/3\.000\s*€ oltre i 26\.400\s*€/);
     await expect(dialog.locator('[data-voice="Regali"]')).toContainText(/Già promessi 900\s*€: il budget è più basso\./);
+    // The column beside compares the 600 written, not the 900 the plan counts (D-IM17).
+    await expect(dialog.locator('tr[data-voice="Regali"] td').last()).toHaveText(/^−300\s*€$/);
 
     const trips = dialog.locator('[data-voice="Viaggi"]');
     await expect(trips).toContainText(/già promessi 500\s*€/);

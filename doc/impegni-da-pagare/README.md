@@ -272,6 +272,7 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM14 (presa, 18:47) | «Adatta le variabili» e il conto del piano non scendono sotto il già promesso. | Solo la nota: il piano direbbe «torna» con soldi già impegnati oltre il budget. |
 | D-IM15 (presa, 17:32) | IM3 va prima dell'elenco. | Dopo IM1 e IM2: arriverebbe a piano 2027 già fatto. |
 | D-IM16 (presa, 18:47) | La previsione comprende le spese singole già pagate nel mese in corso. | Contare solo le future: con 300 € spesi il 3 marzo e nessuno storico, il piano direbbe ancora 0 €. |
+| D-IM17 (presa, 23:31) | «vs previsione» confronta il budget come è scritto con la previsione: 600 € contro 900 € promessi dicono «−300 €», in ambra. Il conto del piano resta su `E`. | Confrontare `E`, come prima: diceva «= previsione» accanto alla nota «il budget è più basso». |
 
 ## 9. Evoluzioni e punti aperti
 

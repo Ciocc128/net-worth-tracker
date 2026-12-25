@@ -71,7 +71,7 @@ export const TOUCH_PILL_CLASS = 'pointer-coarse:gap-0 pointer-coarse:p-0 pointer
 const CARD_PILL_CLASS = 'gap-0 p-0 [&_.bg-segment-active]:inset-[3px]';
 const CARD_OPTION_CLASS = 'h-11 flex-1 text-[13px] [@media(hover:hover)_and_(pointer:fine)]:h-11';
 
-const GAP_TONE: Record<ForecastGap['tone'], string> = { none: 'text-muted-foreground', equal: '', below: 'text-positive', above: '' };
+const GAP_TONE: Record<ForecastGap['tone'], string> = { none: 'text-muted-foreground', equal: '', below: 'text-positive', above: '', short: 'text-warning-foreground' };
 
 function VoiceName({ row, onToggle, strong }: { row: VoiceRow; onToggle: VoiceActions['onToggle']; strong?: boolean }) {
   const name = (

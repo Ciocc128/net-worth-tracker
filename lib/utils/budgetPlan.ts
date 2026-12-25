@@ -544,6 +544,11 @@ export function outsideBudget({ rows, now, oldest = null }: PlanContext): number
   return closed + Math.max(n > 0 ? (history / n) * months.remaining : 0, singlesAhead);
 }
 
+/** What the year costs if the budget as WRITTEN is spent whole: the side of «vs previsione» (D-IM17), not `E`. */
+export function writtenSpending(budget: Pick<BudgetItem, 'amount' | 'period'>, forecast: VoiceForecast, remaining: number): number {
+  return budget.period === 'annual' ? budget.amount : forecast.spentInClosedMonths + budget.amount * remaining;
+}
+
 /** `E`: what the year will cost in a category, budget or not: never less than what is committed (D-IM14). */
 export function expectedSpending(line: PlanCategory, remaining: number): number {
   const { budget, forecast } = line;
