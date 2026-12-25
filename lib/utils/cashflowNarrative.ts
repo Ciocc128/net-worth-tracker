@@ -37,7 +37,8 @@ import { MONTH_NAMES } from '@/lib/constants/months';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { TRACKING_SECTION_IDS, comparedDaysOfPreviousMonth, isYearToDate, resolveAnchorMonth, settleTotals } from '@/lib/utils/tracciamentoSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
-import type { MonthsComparison, TrendReading } from '@/lib/utils/spendingTrend';
+import type { MonthsComparison, SpendingTrend, TrendReading } from '@/lib/utils/spendingTrend';
+import type { TrendMonthChoice } from '@/lib/utils/trendMonths';
 import type { AnnualQuota, AnnualQuotaPart } from '@/lib/utils/annualQuota';
 import { estimatedSavings, type TrackingBudgetReading, type TrackingCeilingState } from '@/lib/utils/trackingBudget';
 
@@ -1092,11 +1093,29 @@ function monthOfYear(month: { year: number; month: number }, periodYear: number)
   return month.year === periodYear ? monthInSentence(month.month) : `${monthInSentence(month.month)} ${month.year}`;
 }
 
-/** The line under the plot naming the months the mean left out; null when none was. */
-export function describeExcludedMonths(excluded: readonly { month: number; total: number }[]): string | null {
-  if (excluded.length === 0) return null;
-  const list = excluded.map((m) => `${MONTH_NAMES[m.month - 1].toLowerCase()} (${euro(m.total)})`).join(', ');
-  return `Fuori dalla media ${excluded.length} ${excluded.length === 1 ? 'mese fuori scala' : 'mesi fuori scala'}: ${list}.`;
+/**
+ * The line under the plot (§ 5.2.1, «Scegli i mesi» point 1): how many months the mean stands on, and who left out or
+ * put back which; null while the mean is off.
+ */
+export function describeTrendMonths(trend: SpendingTrend): string | null {
+  const { months, choiceIgnored } = trend;
+  if (months.length === 0) return null;
+  const named = (list: readonly TrendMonthChoice[]) => joinWords(list.map((m) => monthOfYear(m, trend.year)));
+  const outOfScale = months.filter((m) => m.outOfScale && !m.kept);
+  const takenOut = months.filter((m) => m.manual === 'out');
+  const putBack = months.filter((m) => m.manual === 'in');
+  const parts = [
+    ...(outOfScale.length ? [`Fuori scala: ${named(outOfScale)}.`] : []),
+    ...(takenOut.length ? [`${takenOut.length === 1 ? 'Tolto' : 'Tolti'} da te: ${named(takenOut)}.`] : []),
+    ...(putBack.length ? [`${putBack.length === 1 ? 'Rimesso' : 'Rimessi'} da te: ${named(putBack)}.`] : []),
+    ...(choiceIgnored ? ['La tua scelta lascerebbe meno di 2 mesi: qui vale la proposta.'] : []),
+  ];
+  return [`Media di ${months.filter((m) => m.kept).length} mesi su ${months.length}.`, ...(parts.length ? parts : ['Nessun mese escluso.'])].join(' ');
+}
+
+/** «marzo», «marzo e agosto», «marzo, maggio e agosto». */
+function joinWords(words: readonly string[]): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} e ${words[words.length - 1]}`;
 }
 
 /** The closed row's answer in the landscape index: «7 € sopra la media», «come settembre»; null without a comparison. */

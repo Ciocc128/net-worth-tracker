@@ -29,7 +29,7 @@
 | Ribilanciamento 2027 — revisione trimestrale (RB-C) | [revisione-trimestrale](../ribilanciamento-2027/revisione-trimestrale.md) §§ 1–8 | § 9: RC1 fisco, RC2 motore, RC3 schermate | implementata; RB-I (zainetto per broker) da specificare |
 | Ribilanciamento 2027 — aree D–H dell'handoff | non ancora scritte | sotto-card dell'epic su Todoist (RB-D+E, RB-F, RB-G, RB-H) | da specificare |
 | Buste paga | [buste-paga](../buste-paga/README.md) §§ 1, 12, 15 | §§ 13 (BP1–BP8), 16 (BP10–BP16), 17 (BU1–BU3), 18 (PA1), 19 (BP16), 20 (CH1–CH3), 21 (DB1–DB3) | implementata; punti aperti § 15 (ricerca di gennaio 2027) |
-| Revisione di Cashflow | [cashflow-revisione](../cashflow-revisione/README.md) §§ 1–6, 10 | § 7: CF1–CF11 (+ CF6b, § 5.5.1); CF12 → CF13 (Andamento, § 5.2.1) | CF1–CF12 implementate; CF13 (Normale) da implementare; punti aperti § 9 |
+| Revisione di Cashflow | [cashflow-revisione](../cashflow-revisione/README.md) §§ 1–6, 10 | § 7: CF1–CF11 (+ CF6b, § 5.5.1); CF12 → CF13 (Andamento, § 5.2.1) | CF1–CF13 implementate; punti aperti § 9 |
 | Promemoria delle ricorrenze | [promemoria-ricorrenze](../promemoria-ricorrenze/README.md) §§ 1–6, 10 | § 7: PR1–PR3 | implementata |
 | Impegni da pagare | [impegni-da-pagare](../impegni-da-pagare/README.md) §§ 1–6, 10 | § 7: IM1 elenco → IM2 spese senza un giorno certo, dopo CF13 | IM1 (Normale) e IM2 (Critico e diffuso) approvate, da implementare; D-IM7 da confermare, casi § 10.2 da approvare prima del codice di IM2 |
 | Revisione di Allocazione | [allocazione-revisione](../allocazione-revisione/README.md) §§ 1–6, 10 | § 7: AR1–AR6 | implementata; D-RA8 Esposizione aperta (§ 9) |

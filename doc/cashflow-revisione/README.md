@@ -255,6 +255,8 @@ la frase su minimo e massimo e chiude come gli altri due confronti: «… agli s
   sola. Un valore malformato si legge come assente.
 - Nessuna regola di Firestore da pubblicare. Il campo passa da tutti i posti di `doc/guide/impostazioni.md` § Settings e
   dal fixture `settingsRoundTrip`.
+- La scrittura rilegge il documento e vi applica solo i mesi toccati: una scelta fatta intanto su un altro dispositivo
+  resta. «Torna alla proposta» le toglie tutte.
 - Il tocco aggiorna subito lo schermo; se il salvataggio fallisce torna indietro e un avviso lo dice. La scrittura
   invalida `['settings', ownerId]`. Vale per mese di calendario: un mese tolto resta tolto con ogni periodo.
 - Finché le impostazioni non sono lette il riquadro tiene il suo scheletro, così le cifre non cambiano sotto gli occhi.
@@ -614,7 +616,7 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 
 | **CF11** · Ritocchi | § 5.2 punto 5 (forbice di oggi: `basso`/`alto` per giorno in `spendingTrend.ts`, capsula e etichette che non si tagliano in `AndamentoChart.tsx`, nulla sotto `desktop:`, lettura), § 5.3 (etichetta in basso a sinistra), § 5.6 (finestra e lettura, `resolveFlowWindow`), la legenda del mosaico con i soli segni disegnati (§ 5.5), il blocco «Budget dell'anno» con l'anno in corso (§ 5.5 regola 6, D-CF40). Prima del giro Mac. | D-CF36–D-CF40 | `spendingTrend.ts`, `AndamentoChart.tsx`, `AndamentoTile.tsx`, `cashflowNarrative.ts`, `tracciamentoSummary.ts`, `MosaicoTile.tsx` |
 | **CF12** · Due viste (fatto, 2026-12-25) | § 5.2.1: interruttore, «Giorno per giorno» senza capsula, «Mesi a confronto» sui mesi tenuti dal giudizio dell'app, nuove letture, via il codice della capsula e i suoi test. Senza scelta a mano. | D-CF41, D-CF42, D-CF46, D-CF47 | `spendingTrend.ts`, `cashflowNarrative.ts`, `AndamentoTile.tsx`, `AndamentoChart.tsx`, nuovo `MesiAConfrontoChart.tsx` |
-| **CF13** · Scegli i mesi | § 5.2.1: finestra, selezione a mano, salvataggio nelle impostazioni. Dopo CF12. | D-CF43, D-CF44, D-CF45 | `spendingTrend.ts`, `cashflowNarrative.ts`, `types/assets.ts`, `assetAllocationService.ts`, `ExpenseTrackingTab.tsx`, nuovo `ScegliMesi.tsx` |
+| **CF13** · Scegli i mesi (fatto, 2026-12-25) | § 5.2.1: finestra, selezione a mano, salvataggio nelle impostazioni. Dopo CF12. | D-CF43, D-CF44, D-CF45 | `spendingTrend.ts`, `cashflowNarrative.ts`, `types/assets.ts`, `assetAllocationService.ts`, `ExpenseTrackingTab.tsx`, nuovi `trendMonths.ts`, `useTrendMonths.ts`, `ScegliMesi.tsx` |
 
 Categoria di CF12 e CF13, approvata dal proprietario il 2026-12-25 alle 05:40 (`doc/workflow-classificazione.md`):
 
