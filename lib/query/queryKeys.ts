@@ -111,7 +111,9 @@ export const queryKeys = {
   },
   // Benchmarks
   benchmarks: {
-    returns: (benchmarkId: string) => ['benchmarks', 'returns', benchmarkId] as const,
+    // `month` is the one running on the exchange (`benchmarkMonthKey`): when it closes, the series
+    // held by an open tab still carries it as partial and must not be read as closed.
+    returns: (benchmarkId: string, month: string) => ['benchmarks', 'returns', benchmarkId, month] as const,
     fxRates: () => ['benchmarks', 'fx-rates'] as const,
     ecbRates: () => ['benchmarks', 'ecb-rates'] as const,
   },
