@@ -1,53 +1,23 @@
 /**
- * CF11 «Ritocchi» (doc/cashflow-revisione/README.md § 5.2 point 5, § 5.5 rule 10b; D-CF36): where the capsule's
- * labels sit (never clipped, never on each other), the y domain that keeps the scissors inside the plot, and the
- * mosaic legend that names only the marks drawn. Pure geometry and flags, no chart.
+ * CF11 «Ritocchi» (doc/cashflow-revisione/README.md § 5.2, § 5.5 rule 10b): the y domain that leaves the
+ * «oltre il tetto» zone its room, and the mosaic legend that names only the marks drawn. Pure, no chart.
  */
 
 import { describe, expect, it } from 'vitest';
-import { layoutScissorsLabels, trendYMax } from '@/components/cashflow/tiles/AndamentoChart';
+import { trendYMax } from '@/components/cashflow/tiles/AndamentoChart';
 import { mosaicMarks, placeAnnualBudgets } from '@/components/cashflow/tiles/MosaicoTile';
 import type { BudgetMosaic, MosaicCell } from '@/lib/utils/budgetMosaic';
 
-const PLOT = { left: 52, right: 600, top: 8, bottom: 300 };
+describe('trendYMax', () => {
+  const datum = (comparison: number | null) => ({ day: 1, spent: 100, calendar: null, comparison });
 
-describe('layoutScissorsLabels', () => {
-  it('puts the labels right of the capsule beside its two ends', () => {
-    const l = layoutScissorsLabels(200, 100, 200, PLOT, false);
-    expect(l).toMatchObject({ x: 208, anchor: 'start' });
-    expect(l.topY).toBeLessThan(100);
-    expect(l.bottomY).toBeGreaterThan(200);
-  });
-
-  it('puts them left of it in the last third of the month', () => {
-    expect(layoutScissorsLabels(500, 100, 200, PLOT, true)).toMatchObject({ x: 492, anchor: 'end' });
-  });
-
-  it('pushes two close ends apart by at least a line', () => {
-    const l = layoutScissorsLabels(200, 150, 152, PLOT, false);
-    expect(l.bottomY - l.topY).toBeGreaterThanOrEqual(14);
-  });
-
-  it('keeps both labels inside the plot at the top and at the bottom', () => {
-    const top = layoutScissorsLabels(200, 8, 12, PLOT, false);
-    expect(top.topY).toBeGreaterThanOrEqual(PLOT.top + 10);
-    expect(top.bottomY - top.topY).toBeGreaterThanOrEqual(14);
-    const bottom = layoutScissorsLabels(200, 296, 300, PLOT, false);
-    expect(bottom.bottomY).toBeLessThanOrEqual(PLOT.bottom - 3);
-    expect(bottom.bottomY - bottom.topY).toBeGreaterThanOrEqual(14);
-  });
-});
-
-describe('trendYMax with the scissors', () => {
-  const datum = (high: number | null) => ({ day: 1, spent: 100, calendar: null, comparison: 200, high });
-
-  it('lets the chart decide with neither a ceiling nor the scissors', () => {
+  it('lets the chart decide without a ceiling', () => {
     expect(trendYMax([datum(900)], null)).toBeNull();
   });
 
-  it('keeps the scissors\' top inside the domain when they are drawn', () => {
-    expect(trendYMax([datum(900)], null, true)).toBe(1000); // 900 × 1,08 = 972 → 1.000
-    expect(trendYMax([datum(900)], 500, false)).toBe(700); // the ceiling only (the scissors left out): 500 × 1,25 = 625 → 700
+  it('keeps room above the ceiling, or above the highest curve that passes it', () => {
+    expect(trendYMax([datum(200)], 500)).toBe(700); // 500 × 1,25 = 625 → 700
+    expect(trendYMax([datum(900)], 500)).toBe(1000); // 900 × 1,08 = 972 → 1.000
   });
 });
 

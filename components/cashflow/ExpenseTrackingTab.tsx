@@ -130,11 +130,14 @@ import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
 import {
   TREND_STORAGE_KEY,
+  TREND_VIEW_STORAGE_KEY,
   buildSpendingTrend,
   parseTrendChoice,
+  parseTrendView,
   readSpendingTrend,
   resolveTrendComparison,
   type TrendComparisonId,
+  type TrendView,
 } from '@/lib/utils/spendingTrend';
 
 import { format } from 'date-fns';
@@ -181,6 +184,7 @@ import {
   describeSavingsViewReading,
   describeSpendingTrend,
   describeExcludedMonths,
+  describeMonthsComparison,
   describeTrackingClosedAnswers,
   describeTrackingScope,
   buildTrackingBudgetVerdict,
@@ -414,6 +418,23 @@ function writeStoredTrendChoice(choice: TrendComparisonId): void {
   }
 }
 
+/** The view of «Andamento del mese» the reader chose on this device (`cashflow.andamento.vista`). */
+function readStoredTrendView(): TrendView {
+  try {
+    return parseTrendView(typeof window === 'undefined' ? null : window.localStorage.getItem(TREND_VIEW_STORAGE_KEY));
+  } catch {
+    return 'giorno';
+  }
+}
+
+function writeStoredTrendView(view: TrendView): void {
+  try {
+    window.localStorage.setItem(TREND_VIEW_STORAGE_KEY, view);
+  } catch {
+    // A blocked storage loses only the memory of the switch, never the switch.
+  }
+}
+
 /** The view of «Entrate, spese e risparmio» the reader chose on this device (`cashflow.periodo.vista`). */
 const FLOWS_VIEW_STORAGE_KEY = 'cashflow.periodo.vista';
 
@@ -540,6 +561,13 @@ export function ExpenseTrackingTab({
   const chooseTrend = (id: TrendComparisonId) => {
     setTrendChoice(id);
     writeStoredTrendChoice(id);
+  };
+
+  // «Giorno per giorno» or «Mesi a confronto» (D-CF42), remembered on this device.
+  const [trendView, setTrendView] = useState<TrendView>(() => readStoredTrendView());
+  const chooseTrendView = (view: TrendView) => {
+    setTrendView(view);
+    writeStoredTrendView(view);
   };
 
   // Which view of «Entrate, spese e risparmio» is open, remembered on this device (D-CF12).
@@ -1809,7 +1837,10 @@ export function ExpenseTrackingTab({
               trend={trend}
               chosen={trendChosen}
               onChoose={chooseTrend}
+              view={trendView}
+              onViewChange={chooseTrendView}
               reading={describeSpendingTrend(trendReading)}
+              monthsReading={trend.monthsComparison ? describeMonthsComparison(trend.monthsComparison) : null}
               cap={trendReading.cap}
               excludedLine={describeExcludedMonths(trend.excluded)}
             />
