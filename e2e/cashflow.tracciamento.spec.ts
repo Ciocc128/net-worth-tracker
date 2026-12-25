@@ -306,6 +306,19 @@ test('«Andamento del mese» opens the page beside the mosaic for a month, remem
       await expect(pill.getByRole('radio', { name: lastMonth, exact: true })).toHaveAttribute('aria-checked', 'true');
     }
 
+    // «Mesi a confronto» (D-CF42): two closed months are enough; the switch is remembered, the comparison pill leaves.
+    const views = tile.getByRole('radiogroup', { name: 'Vista del riquadro' });
+    await views.getByRole('radio', { name: 'Mesi a confronto' }).click();
+    await expect(tile.getByRole('img', { name: /Media .*, massimo .*, minimo / })).toBeVisible();
+    await expect(tile).toContainText(/della media|come la media/);
+    await expect(pill).toHaveCount(0);
+    expect(await tile.locator('[data-month-point]').count()).toBeGreaterThanOrEqual(3);
+    await page.reload();
+    await expect(views.getByRole('radio', { name: 'Mesi a confronto' })).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+    await views.getByRole('radio', { name: 'Giorno per giorno' }).click();
+    await expect(pill.getByRole('radio', { name: lastMonth, exact: true })).toHaveAttribute('aria-checked', 'true');
+    await expect(tile.getByText('Mesi normali a quel giorno')).toHaveCount(0);
+
     // A year has no such tile (D-CF35): «Entrate, spese e risparmio» leads row 1, the mosaic takes the whole
     // width under it.
     await pickYearByRange(page, now.getFullYear());

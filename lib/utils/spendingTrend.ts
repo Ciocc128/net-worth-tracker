@@ -1,7 +1,8 @@
 /**
  * The figures of «Andamento del mese» (Cashflow › Tracciamento, doc/andamento-spese/README.md): the
  * spending of ONE month accumulated day by day, against ONE comparison — the mean of the closed
- * months, last month, or the same month a year ago.
+ * months, last month, or the same month a year ago; and the same month beside each closed one, all
+ * read at the same day («Mesi a confronto», doc/cashflow-revisione/README.md § 5.2.1).
  *
  * Pure and read-free (D-AM10): it works on the rows `trackingWindow(period)` already holds (the
  * period and the twelve months before it). Day and month of a row are read in Italian time, like the
@@ -76,23 +77,28 @@ export interface TrendMonthTotal {
   total: number;
 }
 
-/** One end of the scissors on one day: the month that had spent the least (or the most) by then, and how much. */
-export interface TrendEnvelopePoint {
-  year: number;
-  month: number;
+/** One closed month of «Mesi a confronto»: what it had spent by the reading's day (D-CF42). */
+export interface TrendMonthPoint extends TrendMonthTotal {
+  /** Cumulative spending at the reading's day; the whole month when the period is a closed one. */
   value: number;
+  /** Behind the mean, the lowest and the highest; false = out of scale, drawn apart (D-CF46). */
+  kept: boolean;
 }
 
 /**
- * «La forbice di oggi» (D-CF36, § 5.2 point 5): for each day `d` of the axis the lowest and the highest cumulative
- * spending, among the months behind the mean, read at `d` (`readAt`), each with its month. Not the curves of the two
- * months with the smallest and the largest total: a light month can be the heaviest on the 10th.
+ * «Mesi a confronto» (doc/cashflow-revisione/README.md § 5.2.1): the period's month beside each closed month of the
+ * mean, all read at the same day. The mean, the lowest and the highest come from the kept months alone, and the
+ * period's month is never one of them.
  */
-export interface TrendEnvelope {
-  /** `daysInMonth` values: `low[d - 1]` is `basso(d)`. */
-  low: TrendEnvelopePoint[];
-  /** `daysInMonth` values: `high[d - 1]` is `alto(d)`. */
-  high: TrendEnvelopePoint[];
+export interface MonthsComparison {
+  /** Today's day in the running month; null in a closed one, which is judged whole. */
+  day: number | null;
+  /** The closed months (at most twelve), in calendar order, the out-of-scale ones included. */
+  months: TrendMonthPoint[];
+  current: { year: number; month: number; value: number };
+  average: number;
+  low: TrendMonthPoint;
+  high: TrendMonthPoint;
 }
 
 export interface SpendingTrend {
@@ -110,8 +116,8 @@ export interface SpendingTrend {
   scheduledTotal: number;
   /** The three comparisons, in the pill's order. */
   comparisons: TrendComparison[];
-  /** The scissors of the months behind the mean, day by day; null while the mean is off. */
-  envelope: TrendEnvelope | null;
+  /** The period's month beside each closed one (D-CF42); null while the mean is off and in a month ahead of today. */
+  monthsComparison: MonthsComparison | null;
   /** The closed months left out of the mean as out of scale, in calendar order (empty: none). */
   excluded: TrendMonthTotal[];
 }
@@ -244,23 +250,26 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
     for (let d = 1; d <= daysInMonth; d++) meanSeries[d - 1] += readAt(kept.monthly, d) / keptMonths.length;
     meanTotal += kept.total / keptMonths.length;
   }
-  const envelope: TrendEnvelope | null = (() => {
-    if (keptMonths.length === 0) return null;
-    const low: TrendEnvelopePoint[] = [];
-    const high: TrendEnvelopePoint[] = [];
-    for (let d = 1; d <= daysInMonth; d++) {
-      // Ties go to the earlier month for both ends: any pick is as good, and the same input always names the same month.
-      let lo: TrendEnvelopePoint | null = null;
-      let hi: TrendEnvelopePoint | null = null;
-      for (const kept of keptMonths) {
-        const value = readAt(kept.monthly, d);
-        if (lo === null || value < lo.value) lo = { year: kept.year, month: kept.month, value };
-        if (hi === null || value > hi.value) hi = { year: kept.year, month: kept.month, value };
-      }
-      low.push(lo as TrendEnvelopePoint);
-      high.push(hi as TrendEnvelopePoint);
-    }
-    return { low, high };
+  const monthsComparison: MonthsComparison | null = (() => {
+    if (keptMonths.length === 0 || relation === 'future') return null;
+    const keptIndexes = new Set(split.kept);
+    const months = closedMonths.map(({ year: y, month: m, total, monthly }, i): TrendMonthPoint => ({
+      year: y,
+      month: m,
+      total,
+      value: today === null ? total : readAt(monthly, today),
+      kept: keptIndexes.has(i),
+    }));
+    const kept = months.filter((m) => m.kept);
+    // Ties go to the earlier month for both ends: the same input always names the same month.
+    return {
+      day: today,
+      months,
+      current: { year, month, value: spent[spent.length - 1] ?? 0 },
+      average: kept.reduce((sum, m) => sum + m.value, 0) / kept.length,
+      low: kept.reduce((best, m) => (m.value < best.value ? m : best)),
+      high: kept.reduce((best, m) => (m.value > best.value ? m : best)),
+    };
   })();
 
   const average: TrendComparison = (() => {
@@ -312,7 +321,7 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
     withCalendar,
     scheduledTotal,
     comparisons: [average, single('precedente', previous), single('annoPrima', yearAgo)],
-    envelope,
+    monthsComparison,
     excluded,
   };
 }
@@ -350,26 +359,23 @@ export function resolveTrendComparison(trend: SpendingTrend, stored: TrendCompar
   return remembered ?? available[0] ?? null;
 }
 
-/** The scissors on one day, both ends with their month. */
-export interface TrendScissors {
-  day: number;
-  low: TrendEnvelopePoint;
-  high: TrendEnvelopePoint;
+// ─── The view the reader sees ─────────────────────────────────────────────────
+
+/** The two views of the tile (D-CF41, D-CF42). */
+export type TrendView = 'giorno' | 'mesi';
+
+/** Where the view is remembered on the device. */
+export const TREND_VIEW_STORAGE_KEY = 'cashflow.andamento.vista';
+
+/** The stored view if it is «Mesi a confronto», else the day by day. */
+export function parseTrendView(raw: string | null | undefined): TrendView {
+  return raw === 'mesi' ? 'mesi' : 'giorno';
 }
 
-/**
- * The scissors on `day` (1 … `daysInMonth`); null without an envelope or a day. Where the capsule stands at rest
- * (`scissorsRestDay`) and what the reading says both come from here.
- */
-export function scissorsAt(trend: SpendingTrend, day: number | null): TrendScissors | null {
-  if (!trend.envelope || day === null || day < 1 || day > trend.daysInMonth) return null;
-  return { day, low: trend.envelope.low[day - 1], high: trend.envelope.high[day - 1] };
-}
-
-/** Where the capsule rests (D-CF36): today in the running month, the last day in a closed one, nowhere ahead of today. */
-export function scissorsRestDay(trend: SpendingTrend): number | null {
-  if (trend.relation === 'current') return trend.today;
-  return trend.relation === 'past' ? trend.daysInMonth : null;
+/** Why «Mesi a confronto» is off (the pill's accessible name and title); null when it can be opened. */
+export function monthsViewUnavailableReason(trend: SpendingTrend): string | null {
+  if (trend.monthsComparison) return null;
+  return trend.relation === 'future' ? 'Il mese non è ancora iniziato' : `Servono almeno ${TREND_MIN_AVERAGE_MONTHS} mesi chiusi`;
 }
 
 /** What the tile reads: the figures behind the sentence, unrounded. */
@@ -382,11 +388,6 @@ export interface TrendReading {
   spent: number;
   /** The month's spending dated after today (a future month: everything). */
   scheduled: number;
-  /**
-   * The scissors at the reading's day (today, or the last day of a closed month) — only while the mean is the
-   * comparison drawn and the month is not ahead of today (D-CF36).
-   */
-  scissors: TrendScissors | null;
   /** The monthly ceiling, only for a running or a future month (D-CF8); null otherwise. */
   cap: number | null;
   comparison: {
@@ -402,14 +403,12 @@ export interface TrendReading {
 
 export function readSpendingTrend(trend: SpendingTrend, chosen: TrendComparison | null, cap: number | null = null): TrendReading {
   const spent = trend.spent[trend.spent.length - 1] ?? 0;
-  const scissors = chosen?.id === 'media' ? scissorsAt(trend, scissorsRestDay(trend)) : null;
   const base = {
     relation: trend.relation,
     month: trend.month,
     day: trend.today,
     spent,
     scheduled: trend.scheduledTotal,
-    scissors,
     cap: trend.relation === 'past' || !cap || cap <= 0 ? null : cap,
   };
   if (!chosen || !chosen.series || chosen.total === null) return { ...base, comparison: null };
