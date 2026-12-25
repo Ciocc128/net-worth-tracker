@@ -75,6 +75,24 @@ describe('trendMonthsMutation', () => {
     expect(shown()).toEqual({ out: ['2026-01', '2026-02', '2026-11'], in: [] });
   });
 
+  describe('a second tap that undoes the first while its write is in flight (review of CF13)', () => {
+    beforeEach(() => {
+      vi.mocked(setSettings).mockImplementation(async (_owner, patch) => void account(patch.spendingTrendMonths!));
+    });
+
+    it('leaves the month as it was', async () => {
+      await Promise.all([save(FIRST), save(SAVED)]);
+      expect(setSettings).toHaveBeenLastCalledWith('owner-1', { spendingTrendMonths: SAVED });
+      expect(shown()).toEqual(SAVED);
+    });
+
+    it('takes a month out again right after «Torna alla proposta»', async () => {
+      await Promise.all([save({ out: [], in: [] }, { reset: true }), save(SAVED)]);
+      expect(setSettings).toHaveBeenLastCalledWith('owner-1', { spendingTrendMonths: SAVED });
+      expect(shown()).toEqual(SAVED);
+    });
+  });
+
   it('writes nothing when the account cannot be read again', async () => {
     vi.mocked(getSettings).mockRejectedValue(new Error('no'));
     await save(FIRST);

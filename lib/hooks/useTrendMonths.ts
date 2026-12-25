@@ -4,7 +4,7 @@
  * The months the reader chose for the mean of «Andamento del mese», in the account's settings (D-CF45), so the Mac and
  * the phone say one mean. A tap shows at once in the settings cache; the write reads the document again and lays the
  * change over it, because the cache can be minutes old and the other device may have chosen meanwhile. Every write of a
- * burst carries all its taps, so the last one saved says it all, and only its failure puts the saved choice back.
+ * burst carries the taps not saved yet, so the last one says it all, and only its failure puts the saved choice back.
  */
 
 import { useMutation, useQueryClient, type MutationOptions, type QueryClient } from '@tanstack/react-query';
@@ -33,8 +33,8 @@ export interface TrendMonthsEdit {
 }
 
 /**
- * What the document held before the first tap of a burst, per client and owner, until the burst has settled. Not the
- * mutation's own context: two taps in one tick both start before either context exists.
+ * The last SAVED choice as the reader saw it, per client and owner, from the first tap of a burst until it has settled.
+ * Not the mutation's own context: two taps in one tick both start before either context exists.
  */
 const savedChoices = new WeakMap<QueryClient, Map<string, SpendingTrendMonths | undefined>>();
 
@@ -54,6 +54,9 @@ export function trendMonthsMutation(queryClient: QueryClient, ownerId: string): 
         ? NO_TREND_CHOICE
         : rebaseTrendMonths((await getSettings(ownerId))?.spendingTrendMonths ?? NO_TREND_CHOICE, saved.get(ownerId) ?? NO_TREND_CHOICE, choice);
       await setSettings(ownerId, { spendingTrendMonths: written });
+      // The next tap of the burst starts from here, or one that undoes this tap would look like no change. `choice`, not
+      // `written`: the taps are compared with what the reader saw, never with another device's months.
+      saved.set(ownerId, choice);
       return written;
     },
     onMutate: async ({ choice }) => {
