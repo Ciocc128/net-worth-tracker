@@ -8,7 +8,6 @@
  * Pure: the route (`app/api/benchmarks/returns`) owns Yahoo and the Firestore cache.
  */
 
-import { formatInTimeZone } from 'date-fns-tz';
 import type { BenchmarkMonthlyReturn } from '@/types/benchmarks';
 import { monthFromIndex, monthIndex } from '@/lib/utils/expenseTotals';
 
@@ -50,8 +49,12 @@ export interface BenchmarkComponentPrices {
   lastQuoteDay: string;
 }
 
+/**
+ * `YYYY-MM-DD` on the exchange's clock (`en-CA` writes it so). `Intl` and not date-fns-tz's
+ * `formatInTimeZone`: nothing else uses that one, and it would weigh on every page's shared bundle.
+ */
 function exchangeDay(date: Date, timeZone: string): string {
-  return formatInTimeZone(date, timeZone, 'yyyy-MM-dd');
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 }
 
 function monthIndexOfDay(day: string): number {
