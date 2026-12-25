@@ -111,11 +111,11 @@ skipping invalid intervals. Keep the neutral pension opening. D-RM7 concerned F0
 
 ### 3.4 REN12a, REN9 and REN3a decisions
 
-2026-12-24, revised 2026-12-25 after Codex's critique. **D-REN43–47 taken** by Giorgio on 2026-12-25: Codex checks the
-R1 correction in the code review, with its own sequence as a test (A4d). **D-REN48–54 proposed**, awaiting approval.
+2026-12-24, revised 2026-12-25 after Codex's critique. **D-REN43–54 taken** by Giorgio on 2026-12-25. For REN12a Codex checks the
+R1 correction in the code review, with its own sequence as a test (A4d).
 Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
-| ID | Decision or proposal, and reason | Alternative set aside |
+| ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
 | D-REN43 | REN12a is Critico e diffuso, REN9 is Critico. Order: REN12a before REN3a (shared PDF service), REN9 independent. | Starting REN12a and REN3a together |
 | D-REN44 | The cache key contains a fingerprint of the expenses: last nightly check, row count, content of the rows changed since, with a 24-hour margin for slow clocks. A server route returns fingerprint and rows from one read-only transaction, so the key always names the rows it was computed with. It finds edits and deletions with few reads and needs no new index. | Rereading all rows at every visit. A revision counter or server timestamps, which about twenty writers must adopt. Two fingerprints around the read, which compensating writes can deceive. Count plus latest `updatedAt`, which needs an index and misses an edit from a slow clock |
@@ -311,7 +311,7 @@ The following items remain open for specification or implementation as indicated
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
   REN5 owns closed-position end dates and the proposed 365-day instrument display
   threshold. REN17b must verify the shared flow timeline and portfolio eligibility.
-- REN9 — inception anchor and missing components are proposed in D-REN48–49.
+- REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.
 - REN18/19 — confirm monthly rate conversion, acceptable carry-forward, strict gap
   rule for non-rolling ratios and recalibrated verdict thresholds. Actual series

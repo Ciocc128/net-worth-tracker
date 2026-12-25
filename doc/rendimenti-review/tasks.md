@@ -76,7 +76,7 @@ Distinguish true instants from synthesized month labels. Exercise UTC and Europe
 
 ## REN3a — Correct current annual PDF
 
-[Detailed draft and acceptance cases](ren3a.md) · after REN12a, which changes the same `pdfDataService.ts`.
+[Approved specification and acceptance cases](ren3a.md) · after REN12a, which changes the same `pdfDataService.ts`.
 
 **Critico** · D-REN8, D-REN32 · R03, R13–14, T04 · After REN11.
 
@@ -91,7 +91,7 @@ Use existing calendar spans, adjusted capital and registry gross receipts.
 
 ## REN9 — Annual model rebalancing
 
-[Detailed draft and acceptance cases](ren9.md)
+[Approved specification and acceptance cases](ren9.md)
 
 **Critico** · D-REN2 · M04 · No prerequisites.
 
@@ -109,7 +109,7 @@ model, second leg flat. Refresh misleading cadence labels with the change.
 
 ## REN12a — Cache dependency on expenses
 
-[Detailed draft and acceptance cases](ren12a.md)
+[Approved specification and acceptance cases](ren12a.md)
 
 **Critico e diffuso** · D-REN8 · After REN11.
 
@@ -226,7 +226,7 @@ endpoints, FX, signed linked legs, residual timing, unlinked cash and legacy cov
 - **REN2.3** Add ten units at 2500 GBp worth EUR 30 each. F = EUR 300, never 25000.
 - **Additional** Check the R01 double count and R02 lost trade on both fallback paths.
   Unlinked events cannot be matched solely by amount.
-- **Additional (D-REN54, proposed)** Receipt gross 50, net 37 without `expenseId`, plus a manual dividend row of 37.
+- **Additional (D-REN54)** Receipt gross 50, net 37 without `expenseId`, plus a manual dividend row of 37.
   Require an explicit reconciliation. Once reconciled: gross 50, net 37, never 87 and 74, on the page and in the PDF.
 
 ## REN16 — Dated Modified Dietz and cache precision
