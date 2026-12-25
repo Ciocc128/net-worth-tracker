@@ -5,14 +5,14 @@
  *
  * Features:
  * - Modular data fetching: Only fetch data for selected PDF sections
- * - Performance optimization: Caches expenses to avoid duplicate fetches
+ * - One read of the expenses per export, shared by cashflow, FIRE, performance and summary (REN12a)
  * - Time filtering: Support for YTD, 1Y, 3Y, 5Y, All time views
  * - Section types: Portfolio, allocation, rebalancing, history, cashflow, FIRE metrics
  *
  * Architecture:
  * - Main orchestrator: fetchPDFData() routes to section-specific functions
  * - Each section function returns typed data matching PDF templates
- * - Expense caching per user: Reset when userId changes
+ * - Nothing is kept between two exports: a row edited in between is in the next one
  *
  * Used by: PDF export feature (/api/pdf/generate)
  */
@@ -59,22 +59,20 @@ import {
   compareAllocations,
   getSettings,
 } from './assetAllocationService';
-import { getAllExpenses } from './expenseService';
+import { calculateTotalIncome } from './expenseService';
+import { readPerformanceFlows } from './expenseTotalsClient';
 import { getPensionContributions } from './pensionContributionService';
 import { getAssetTransactions } from './assetTransactionService';
 import { resolvePerformanceBase } from '@/lib/utils/performanceBase';
 import { describeMeasurementBase } from '@/lib/utils/performanceNarrative';
-import { getAnnualExpenses, getAnnualIncome, calculateFIREMetrics } from './fireService';
+import { calculateFIREMetrics, computeLastYearExpenses, selectExpensesBetween } from './fireService';
+import { rowCountOf } from '@/lib/utils/expenseTotals';
 import { filterExpensesByTime, DEFAULT_CASHFLOW_HISTORY_START_YEAR } from '@/lib/utils/pdfTimeFilters';
 import { calculatePerformanceForPeriod } from './performanceService';
 import { getDividendReceipts } from './dividendReceiptsService';
 import { readMarketAnchors } from './marketAnchorsReadService';
 import { resolveRiskFreeRate } from '@/lib/utils/riskFreeRate';
 import { fetchPerformanceYields } from './performanceYieldsService';
-
-// Cached expenses to avoid duplicate fetching
-let cachedExpenses: Expense[] | null = null;
-let cachedUserId: string | null = null;
 
 /**
  * Main orchestrator: fetch and prepare data for selected PDF sections
@@ -89,13 +87,14 @@ export async function fetchPDFData(
 ): Promise<PDFSectionData> {
   const data: PDFSectionData = {};
 
-  // Reset cache if different user
-  if (cachedUserId !== userId) {
-    cachedExpenses = null;
-    cachedUserId = userId;
-  }
-
   try {
+    // The expenses, once per export and through the reader of Rendimenti: the closed months as
+    // verified totals, the running one as rows (REN12a, D-REN44). A monthly report has no performance.
+    const readsExpenses = sections.cashflow || sections.fire || (sections.performance && timeFilter !== 'monthly');
+    const expenses = readsExpenses
+      ? (await readPerformanceFlows(userId, { dividendCategoryId: (await getSettings(userId))?.dividendIncomeCategoryId })).rows
+      : [];
+
     // Portfolio: uses existing assets from context
     if (sections.portfolio) {
       data.portfolio = preparePortfolioData(context.assets);
@@ -113,13 +112,6 @@ export async function fetchPDFData(
       data.history = prepareHistoryData(context.snapshots);
     }
 
-    // Cashflow: fetch expenses if not cached, then filter by timeFilter
-    if (sections.cashflow || sections.fire) {
-      if (!cachedExpenses) {
-        cachedExpenses = await getAllExpenses(userId);
-      }
-    }
-
     if (sections.cashflow) {
       // Filter expenses for cashflow section based on timeFilter and user-selected period.
       // "Totale" has no period selection of its own to bound it, so it also applies the
@@ -127,7 +119,7 @@ export async function fetchPDFData(
       // bulk-imported older data (yearly/monthly exports are already bounded by the period).
       const settings = await getSettings(userId);
       const filteredExpenses = filterExpensesByTime(
-        cachedExpenses!,
+        expenses,
         timeFilter,
         selectedYear,
         selectedMonth,
@@ -148,7 +140,7 @@ export async function fetchPDFData(
       const settings = await getSettings(userId);
       const includePrimaryResidence = settings?.includePrimaryResidenceInFIRE ?? false;
       const fireNetWorth = calculateFIRENetWorth(context.assets, includePrimaryResidence);
-      data.fire = await prepareFireData(userId, cachedExpenses!, fireNetWorth);
+      data.fire = await prepareFireData(userId, expenses, fireNetWorth);
     }
 
     // Performance: calculate metrics for selected time period (yearly = YTD, total = ALL)
@@ -158,14 +150,14 @@ export async function fetchPDFData(
         context.snapshots,
         context.assets,
         timeFilter,
-        cachedExpenses ?? undefined,
+        expenses,
         selectedYear
       ) ?? undefined;
     }
 
     // Summary: aggregates all available data
     if (sections.summary) {
-      data.summary = prepareSummaryData(data, context, sections);
+      data.summary = prepareSummaryData(data, context, sections, expenses);
     }
 
   } catch (error) {
@@ -485,7 +477,7 @@ function prepareCashflowData(expenses: Expense[], historyFloorYear: number | nul
         };
       }
       categoryMap[key].amount += amount;
-      categoryMap[key].transactionCount += 1;
+      categoryMap[key].transactionCount += rowCountOf(expense);
     }
   });
 
@@ -543,8 +535,9 @@ async function prepareFireData(
   expenses: Expense[],
   currentNetWorth: number
 ): Promise<FireData> {
-  const annualExpenses = await getAnnualExpenses(userId);
-  const annualIncome = await getAnnualIncome(userId);
+  const now = new Date();
+  const annualExpenses = computeLastYearExpenses(expenses, now);
+  const annualIncome = calculateTotalIncome(selectExpensesBetween(expenses, new Date(getItalyYear(now), 0, 1), now));
 
   // Get user settings for safe withdrawal rate
   const settings = await getSettings(userId);
@@ -583,7 +576,7 @@ async function prepareFireData(
  * @param snapshots - Monthly snapshots for performance calculation (already pre-filtered)
  * @param assets - Every asset of the account, to resolve the base
  * @param timeFilter - Time filter ('yearly' or 'total', monthly returns null)
- * @param cachedExpenses - Optional pre-fetched expenses to avoid duplicate queries
+ * @param expenses - The export's one read of the expenses, closed months as totals
  * @param selectedYear - User-selected year for yearly exports (affects period label)
  * @returns PerformanceData with metrics, period label and base label, or null if insufficient data
  */
@@ -592,7 +585,7 @@ async function preparePerformanceData(
   snapshots: MonthlySnapshot[],
   assets: Asset[],
   timeFilter: TimeFilter = 'total',
-  cachedExpenses?: Expense[],
+  expenses: Expense[],
   selectedYear?: number
 ): Promise<PerformanceData | null> {
   // Early exit for monthly exports (performance metrics not meaningful for single month)
@@ -633,7 +626,7 @@ async function preparePerformanceData(
       riskFreeRate,
       undefined,
       undefined,
-      cachedExpenses,
+      expenses,
       dividendCategoryId,
       base.pensionFlows,
       base.portfolioFlows,
@@ -684,7 +677,8 @@ async function preparePerformanceData(
 function prepareSummaryData(
   data: PDFSectionData,
   context: PDFDataContext,
-  sections: SectionSelection
+  sections: SectionSelection,
+  expenses: Expense[]
 ): SummaryData {
   const portfolio = data.portfolio;
   const allocation = data.allocation;
@@ -730,7 +724,7 @@ function prepareSummaryData(
     dataCompleteness: {
       snapshotCount: context.snapshots.length,
       assetCount: context.assets.length,
-      expenseCount: cachedExpenses?.length || 0,
+      expenseCount: expenses.reduce((count, row) => count + rowCountOf(row), 0),
     },
   };
 }

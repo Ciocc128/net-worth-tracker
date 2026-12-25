@@ -345,6 +345,8 @@ export function defineImportiStrumentiCases(language: string) {
     await expect(dialog.getByText('Un valore non è valido: Composizione.')).toBeVisible();
     await expect(dialog.locator('#composition-1-error')).toHaveText('Non riesco a leggere la cifra. Scrivila come 1234,50');
     await expect(dialog.locator('#composition-1')).toBeFocused();
+    // Only the body scrolls: the window itself stays put, or its header leaves the screen.
+    expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
     expect((await stored('assets', ETF_ID))!.composition).toBeUndefined();
 
     await type(page, dialog.locator('#composition-1'), '39,5');

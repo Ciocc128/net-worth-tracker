@@ -634,3 +634,6 @@ gli anni della cedola a scalini, l'anno dello snapshot e il numero di mesi dei d
 - Trovato e non corretto, fuori da questa task: in modifica di un'operazione il conto di regolamento e la nota non si
   possono togliere, per lo stesso motivo della commissione (una chiave assente lascia il valore di prima). Letto nel
   codice (`lib/server/assetTransactionUseCase.ts`), non provato nell'app.
+- Corretto lungo la strada, difetto precedente a VI2: in una finestra lunga (strumento) mettere il focus su un campo in
+  basso faceva scorrere tutta la finestra, con l'intestazione fuori vista. Ora scorre solo il corpo
+  (`components/ui/responsive-modal.tsx`); il caso della composizione lo verifica.

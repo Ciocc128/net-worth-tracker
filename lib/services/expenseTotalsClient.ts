@@ -3,8 +3,12 @@
  *
  * READING: `readExpenseFlows` is `loadExpenseFlows` on the client SDK — the year documents of the
  * owner (one query, Y reads), the bounds (two one-document reads), the rows of the months § 4.3
- * reads live and, for Rendimenti, the real rows of one category. Storico, FIRE and Rendimenti read
- * through it (`useExpenseFlows`), so their closed months cost one document a year, not their rows.
+ * reads live. Storico and FIRE read through it (`useExpenseFlows`), so their closed months cost one
+ * document a year, not their rows.
+ *
+ * Rendimenti and the PDF read through `readPerformanceFlows` instead: the server returns the same list,
+ * its totals checked against the rows, with the fingerprint of the same instant
+ * (doc/rendimenti-review/ren12a.md § 2).
  *
  * WRITING:
  *
@@ -17,7 +21,7 @@
  * Never throws: a failure is logged and the write stands; the nightly check repairs it (CU5).
  */
 
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, getDocsFromServer, orderBy, query, Timestamp, where, type DocumentData } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { getExpenseDateBounds, getExpensesByDateRange } from '@/lib/services/expenseService';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
@@ -29,7 +33,18 @@ import {
   type ExpenseFlowSource,
 } from '@/lib/utils/expenseTotals';
 import { EXPENSE_TOTALS_COLLECTION, type ExpenseTotalsYear } from '@/types/expenseTotals';
+import { fromPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
 import type { Expense } from '@/types/expenses';
+
+function expenseFromData(id: string, data: DocumentData): Expense {
+  return {
+    id,
+    ...data,
+    date: data.date?.toDate() || new Date(),
+    createdAt: data.createdAt?.toDate() || new Date(),
+    updatedAt: data.updatedAt?.toDate() || new Date(),
+  } as Expense;
+}
 
 /** `loadExpenseFlows`' reads on the client SDK, for one owner. */
 export function expenseFlowSourceClient(ownerId: string): ExpenseFlowSource {
@@ -48,16 +63,7 @@ export function expenseFlowSourceClient(ownerId: string): ExpenseFlowSource {
       const snap = await getDocs(
         query(collection(db, 'expenses'), where('userId', '==', ownerId), where('categoryId', '==', categoryId)),
       );
-      return snap.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          ...data,
-          date: data.date?.toDate() || new Date(),
-          createdAt: data.createdAt?.toDate() || new Date(),
-          updatedAt: data.updatedAt?.toDate() || new Date(),
-        } as Expense;
-      });
+      return snap.docs.map((doc) => expenseFromData(doc.id, doc.data()));
     },
   };
 }
@@ -66,8 +72,8 @@ export function expenseFlowSourceClient(ownerId: string): ExpenseFlowSource {
  * Every movement of the owner as the readers of Fase A take it: aggregated rows for the months with
  * a trusted total, real rows for the others (§ 4.3), newest first.
  *
- * @param from - The reader's first instant (FIRE: the first snapshot; Rendimenti: the period's start), or null for all
- * @param realRowsCategoryId - A category read from its real rows in every month (Rendimenti's dividends, § 6.4)
+ * @param from - The reader's first instant (FIRE: the first snapshot), or null for all
+ * @param realRowsCategoryId - A category read from its real rows in every month (§ 6.4)
  */
 export async function readExpenseFlows(
   ownerId: string,
@@ -84,6 +90,62 @@ export async function readExpenseFlows(
 export async function readExpenseTotalsYear(ownerId: string, year: number): Promise<ExpenseTotalsYear | null> {
   const [doc] = await expenseFlowSourceClient(ownerId).readYears([year]);
   return doc ?? null;
+}
+
+// ─── Rendimenti ─────────────────────────────────────────────────────────────
+
+async function askPerformanceExpenses(body: Record<string, unknown>): Promise<PerformanceExpensesAnswer> {
+  const response = await authenticatedFetch('/api/performance/expenses', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Performance expenses not read: ${response.status}`);
+  return response.json();
+}
+
+/**
+ * The fingerprint of the owner's expenses, which Rendimenti's cache key carries. `null` = the server
+ * cannot vouch for the rows («unverified»). Rejects when the route does not answer.
+ */
+export async function fetchExpenseFingerprint(ownerId: string): Promise<string | null> {
+  return (await askPerformanceExpenses({ ownerId, mode: 'fingerprint' })).fingerprint;
+}
+
+export interface PerformanceFlows {
+  /** The fingerprint of the instant `rows` were read at; null = nothing computed from them may be cached. */
+  fingerprint: string | null;
+  rows: Expense[];
+}
+
+/**
+ * The movements from `from` on as Rendimenti and the PDF read them, with their fingerprint. When the route fails,
+ * every row through the client SDK and no fingerprint: right figures that nobody may store.
+ *
+ * `getDocsFromServer`, not `getDocs`: offline the second answers from an empty local cache, and no
+ * rows would read as «no contributions», a wrong return instead of a failed read.
+ *
+ * @param dividendCategoryId - Its rows arrive real in every month (doc/totali-mensili/README.md § 6.4)
+ */
+export async function readPerformanceFlows(
+  ownerId: string,
+  options: { from?: Date | null; dividendCategoryId?: string } = {},
+): Promise<PerformanceFlows> {
+  const from = options.from ?? undefined;
+  try {
+    const answer = await askPerformanceExpenses({ ownerId, mode: 'flows', from, dividendCategoryId: options.dividendCategoryId || undefined });
+    if (!answer.rows) throw new Error('Performance expenses not read: no rows in the answer');
+    return { fingerprint: answer.fingerprint, rows: answer.rows.map(fromPerformanceExpenseWire) };
+  } catch (error) {
+    console.warn('[expenseTotals] performance expenses read from the rows', error);
+    const mine = where('userId', '==', ownerId);
+    const newestFirst = orderBy('date', 'desc');
+    const rows = collection(db, 'expenses');
+    const snap = await getDocsFromServer(
+      from ? query(rows, mine, where('date', '>=', Timestamp.fromDate(from)), newestFirst) : query(rows, mine, newestFirst),
+    );
+    return { fingerprint: null, rows: snap.docs.map((doc) => expenseFromData(doc.id, doc.data())) };
+  }
 }
 
 type DateLike = Date | { toDate(): Date } | null | undefined;

@@ -27,6 +27,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   eyebrow · scope · reading · figures. Words from `lib/utils/pdfNarrative.ts`, chrome from
   `components/pdf/primitives/PDFTile.tsx` (`PDFPage`, `PDFSection`, `PDFMetrics`, `PDFRankedRows`, `PDFNarrative`,
   `PDFNote`, `PDFHero`, `PDFVerdict`), colours from `printTokens`. The `#3B82F6` accent is gone from every page.
+- **One read of the expenses per export** (REN12a, 2026-12-25): `fetchPDFData` asks `readPerformanceFlows` once and hands the
+  list to cashflow, FIRE, performance and summary. Closed months arrive as totals, so a COUNT of movements goes through
+  `rowCountOf`. No module-level list: the old one served the first export's rows to every later one.
 - **`PDF_RAMP` is DESIGN.md's ramp divided by 4/3**: react-pdf measures in POINTS (72/inch), the spec in CSS pixels
   (96/inch). A4 is 595×842pt on a 44pt margin, leaving a 507pt column.
 - **There is no monospace and no typographic minus.** react-pdf ships only the standard PDF families unless font

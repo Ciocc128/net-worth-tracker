@@ -231,7 +231,7 @@ export function ResponsiveModal({
             )}
           </DrawerHeader>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
 
           {(footer || footerNote) && (
             <DrawerFooter>
@@ -275,7 +275,10 @@ export function ResponsiveModal({
           )}
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        {/* `relative` keeps the body's absolutely positioned children (the hidden inputs Radix adds
+            to a Switch or a Select) inside this scroller. Without it they stretch the clipped
+            window, and focusing a field low in a long form scrolls its header out of sight. */}
+        <div className="relative min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
         {(footer || footerNote) && (
           <div className="flex shrink-0 items-center gap-3 border-t px-6 pb-6 pt-4">

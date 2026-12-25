@@ -107,6 +107,6 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Firestore rules
         run: npm run test:rules
-      - name: REN11 Admin and persisted cache round trips
+      - name: Rendimenti on the emulator (REN11 cache round trips, REN12a corrected expenses)
         run: |
           npx firebase emulators:exec --only firestore --project demo-net-worth 'bash scripts/checkRen11Emulator.sh'

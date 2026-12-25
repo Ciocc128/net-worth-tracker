@@ -20,7 +20,7 @@ import {
   FirestoreCashFlowData,
   FirestoreRollingPeriodPerformance,
 } from '@/types/performance';
-import { readExpenseFlows } from './expenseTotalsClient';
+import { fetchExpenseFingerprint, readPerformanceFlows, type PerformanceFlows } from './expenseTotalsClient';
 import { getUserSnapshots } from './snapshotService';
 import { getSettings } from './assetAllocationService';
 import { getAllAssets } from './assetService';
@@ -29,6 +29,7 @@ import { getAssetTransactions } from './assetTransactionService';
 import { readMarketAnchors } from './marketAnchorsReadService';
 import { resolveRiskFreeRate } from '@/lib/utils/riskFreeRate';
 import type { MonteCarloAnchors } from '@/lib/constants/monteCarloMarketDefaults';
+import { UNVERIFIED_EXPENSES_MARK } from '@/lib/constants/persistCache';
 import {
   buildCashFlowMap,
   buildFlowIndex,
@@ -86,7 +87,9 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * doc/rendimenti-misura § 5.1–5.4); v10 = one formula per sub-period, the flow at mid-period
  * (modified Dietz, three guards) and every month of a snapshot gap in its flow, the IRR on the same
  * instants (`subPeriodFlow`/`subPeriodReturn` in `lib/utils/cashFlowMap.ts`, § 5.5–5.6);
- * v11 = Italian measurement boundaries, explicit month labels and reference-month cache keys (REN11).
+ * v11 = Italian measurement boundaries, explicit month labels and reference-month cache keys (REN11);
+ * v12 = same formulas, but every payload before it may have been computed from expenses since
+ * corrected: the key now carries their fingerprint, and the older ones are dropped whole (REN12a).
  *
  * FORK NOTE (2026-09-12): upstream reached its own `'v7'` independently, for a different math —
  * the two only fail to collide today because the two sides append a different SHAPE to the key
@@ -95,7 +98,7 @@ const PERFORMANCE_CACHE_COLLECTION = 'performance-cache';
  * The `-fork` suffix makes this fork's key permanently distinct from upstream's, regardless of
  * shape, so a merge can never read a stale cache entry as fresh; an upstream bump is carried as `v{n}-fork`.
  */
-const CACHE_MATH_VERSION = 'v11-fork';
+const CACHE_MATH_VERSION = 'v12-fork';
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -847,11 +850,12 @@ export function resolveYieldPeriods(snapshots: MonthlySnapshot[], now: Date): Pe
  * closed months as the aggregated rows of their totals, WITHOUT the dividend category's cells; that
  * category from its real rows in every month (`buildReturnFlowAdjustments` matches them to the
  * ledger by id and reads `linkedCashAssetId`); the running month from its rows, which the B3 cutoff
- * cuts at the snapshot's day. Same figures as the rows (CA5).
+ * cuts at the snapshot's day. Same figures as the rows (CA5). A total that does not agree with its rows
+ * is not used, and the fingerprint is of the rows' own instant (doc/rendimenti-review/ren12a.md).
  */
-async function readPerformanceExpenses(userId: string, from: Date, to: Date, dividendCategoryId: string | undefined, now: Date): Promise<Expense[]> {
-  const rows = await readExpenseFlows(userId, { from, realRowsCategoryId: dividendCategoryId, now });
-  return rows.filter((row) => row.date >= from && row.date <= to);
+async function readPerformanceExpenses(userId: string, from: Date, to: Date, dividendCategoryId: string | undefined): Promise<PerformanceFlows> {
+  const { fingerprint, rows } = await readPerformanceFlows(userId, { from, dividendCategoryId });
+  return { fingerprint, rows: rows.filter((row) => row.date >= from && row.date <= to) };
 }
 
 /**
@@ -992,7 +996,7 @@ export async function calculatePerformanceForPeriod(
   // § 5.4): a salary in the calendar for the 27th is not in the balances of the 10th. A closed
   // month counts whole. The measured and the pension flows come from the snapshots: no cap.
   const flowEndDate = capAtCutoff(endDate, resolveFlowCutoff(allSnapshots, now));
-  const expenses = preFetchedExpenses ?? (await readPerformanceExpenses(userId, startDate, endDate, dividendCategoryId, now));
+  const expenses = preFetchedExpenses ?? (await readPerformanceExpenses(userId, startDate, endDate, dividendCategoryId)).rows;
   const expenseCashFlows = getCashFlowsFromExpenses(expenses, startDate, flowEndDate, dividendCategoryId);
   // The measured boundary flows first (they replace the savings month by month), then each
   // branch's correction (gross of tax, net of fees, a distribution inside the base is return), then
@@ -1313,6 +1317,8 @@ function hashTokens(tokens: string[]): string {
  *  - the dividend registry (payer, gross, tax, synced row, by month), the sales' withheld tax, the
  *    base's exclusions and the running month's capture day — what the two branch corrections read
  *    (`returnFlowTokens`, doc/rendimenti-misura § 6);
+ *  - the expenses, by the fingerprint the server gives (`expenseFingerprint`): a row added, corrected,
+ *    moved or deleted in any month (doc/rendimenti-review/ren12a.md § 2);
  *  - the Italian reference month, which changes the preset windows even without new inputs;
  *  - `CACHE_MATH_VERSION`, the manual lever for when the MATH changes but the inputs do not — the
  *    only case no input signature can detect. See its declaration for when to bump it.
@@ -1334,6 +1340,8 @@ export function buildCacheKey(inputs: {
   returnFlows?: ReturnFlowContext;
   cutoff?: Date | null;
   now?: Date;
+  /** The fingerprint of the rows the figures come from; null = unverified, a key `performance-cache` never holds. */
+  expenseFingerprint: string | null;
 }): string {
   const { snapshots, base, riskFreeRate, dividendCategoryId } = inputs;
   const referenceMonth = monthKeyOf(inputs.now ?? new Date());
@@ -1346,8 +1354,9 @@ export function buildCacheKey(inputs: {
   const measuredSignature = hashTokens(base.portfolioFlows.map((flow) => `${flow.month}:${Math.round(flow.amount)}${flow.source[0]}`));
   const baseSignature = `p${base.options.includePensionFunds ? 1 : 0}e${base.options.includeExcludedAssets ? 1 : 0}c${base.options.excludeCash ? 1 : 0}-pe${base.pensionEntryMonth ?? 'none'}-pf${flowsSignature}-mf${base.portfolioFlows.length}${measuredSignature}`;
   const settingsSignature = `r${riskFreeRate}d${dividendCategoryId ?? 'none'}-rf${hashTokens(returnFlowTokens(inputs.returnFlows ?? EMPTY_RETURN_FLOW_CONTEXT, inputs.cutoff ?? null))}`;
+  const expensesSignature = inputs.expenseFingerprint === null ? UNVERIFIED_EXPENSES_MARK : `x${inputs.expenseFingerprint}`;
 
-  if (snapshots.length === 0) return `${CACHE_MATH_VERSION}-${referenceMonth}-0-${baseSignature}-${settingsSignature}`;
+  if (snapshots.length === 0) return `${CACHE_MATH_VERSION}-${referenceMonth}-0-${baseSignature}-${settingsSignature}-${expensesSignature}`;
 
   const last = snapshots.reduce((latest, s) =>
     s.year !== latest.year ? (s.year > latest.year ? s : latest) : s.month > latest.month ? s : latest
@@ -1362,6 +1371,7 @@ export function buildCacheKey(inputs: {
     hashSnapshotSeries(snapshots),
     baseSignature,
     settingsSignature,
+    expensesSignature,
   ].join('-');
 }
 
@@ -1400,15 +1410,19 @@ async function readPerformanceInputs(userId: string): Promise<PerformanceInputs>
   return { snapshots, settings, assets, contributions, trades, dividends, anchors };
 }
 
-/** What the inputs decide before any metric is computed: the base, the two settings, the cache key. */
+/** What the inputs decide before any metric is computed: the base, the two settings, how the payload is named. */
 export interface PerformanceSetup {
   base: PerformanceBaseResolution;
   riskFreeRate: number;
   dividendCategoryId: string | undefined;
   /** What the two branch corrections read (`lib/utils/returnFlows.ts`): registry, ledger, the base's exclusions. */
   returnFlows: ReturnFlowContext;
-  /** `buildCacheKey` over the above: equal keys mean equal pre-computed metrics. */
-  cacheKey: string;
+  /**
+   * `buildCacheKey` over the above and the fingerprint of the expenses: equal keys mean equal pre-computed
+   * metrics. A function, so no caller can name a payload without saying which rows it comes from; the
+   * base does not wait for the fingerprint.
+   */
+  cacheKeyFor: (expenseFingerprint: string | null) => string;
   now: Date;
 }
 
@@ -1438,8 +1452,22 @@ export function resolvePerformanceSetup(inputs: PerformanceInputs, now: Date = n
   const returnFlows: ReturnFlowContext = { dividends: inputs.dividends ?? [], trades, excludedAssetIds: base.excludedAssetIds };
   const cutoff = resolveFlowCutoff(base.snapshots, now);
 
-  const cacheKey = buildCacheKey({ snapshots: base.snapshots, base, riskFreeRate, dividendCategoryId, returnFlows, cutoff, now });
-  return { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKey, now };
+  const cacheKeyFor = (expenseFingerprint: string | null) =>
+    buildCacheKey({ snapshots: base.snapshots, base, riskFreeRate, dividendCategoryId, returnFlows, cutoff, now, expenseFingerprint });
+  return { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKeyFor, now };
+}
+
+/** The payload and the rows it was computed from: it may be kept under `cacheKeyFor(expenseFingerprint)` only. */
+export interface PerformanceRead {
+  data: PerformanceData;
+  /** The fingerprint of the rows behind `data`, NOT of the ones the caller asked about; null = keep it nowhere. */
+  expenseFingerprint: string | null;
+}
+
+/** The first instant Rendimenti needs of the expenses: the month of the first snapshot. Null without snapshots. */
+export function performanceExpensesFrom(snapshots: MonthlySnapshot[]): Date | null {
+  if (snapshots.length === 0) return null;
+  return italyMonthStart(snapshots.reduce((first, snapshot) => (monthIndex(snapshot) < monthIndex(first) ? snapshot : first)));
 }
 
 /**
@@ -1447,37 +1475,49 @@ export function resolvePerformanceSetup(inputs: PerformanceInputs, now: Date = n
  *
  * Calculates performance metrics for multiple time periods:
  * - YTD, 1Y, 3Y, 5Y, ALL time periods
- * - Rolling 12M and 36M periods
+ * - Rolling 12M periods
  *
  * On repeated visits with unchanged inputs (snapshots, metrics base, risk-free rate, dividend
- * category), returns cached data from Firestore (performance-cache collection) to avoid re-reading
- * the whole expense history — see buildCacheKey for exactly what invalidates it.
+ * category, expenses), returns cached data from Firestore (performance-cache collection) to avoid
+ * re-reading the expense history — see buildCacheKey for exactly what invalidates it.
+ *
+ * On a miss the rows arrive with the fingerprint of their own instant. The payload is stored under THAT
+ * fingerprint, never under the one asked: if a row changed in between, the new key names the new rows.
  *
  * @param userId - User ID for fetching data
  * @param forceRefresh - Skip cache and recompute (used by the refresh button)
- * @param inputs - The five collections already read by the caller (the page reads them through
+ * @param inputs - The six collections already read by the caller (the page reads them through
  *   its hooks, once for the whole app). Absent, they are read here — the result is the same.
- * @returns Complete performance data for all periods
+ * @param expenseFingerprint - The caller's reading of the expenses; null = unverified, neither read nor
+ *   write the cache. Absent, it is asked here.
  */
-export async function getAllPerformanceData(userId: string, forceRefresh = false, inputs?: PerformanceInputs, now: Date = new Date()): Promise<PerformanceData> {
+export async function getAllPerformanceData(
+  userId: string,
+  forceRefresh = false,
+  inputs?: PerformanceInputs,
+  now: Date = new Date(),
+  expenseFingerprint?: string | null
+): Promise<PerformanceRead> {
   // ==== STEP 1: The inputs — the caller's, or read here in parallel ====
-  const resolvedInputs = inputs ?? (await readPerformanceInputs(userId));
+  const [resolvedInputs, askedFingerprint] = await Promise.all([
+    inputs ?? readPerformanceInputs(userId),
+    expenseFingerprint !== undefined ? expenseFingerprint : fetchExpenseFingerprint(userId).catch(() => null),
+  ]);
 
-  const { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKey } = resolvePerformanceSetup(resolvedInputs, now);
+  const { base, riskFreeRate, dividendCategoryId, returnFlows, cacheKeyFor } = resolvePerformanceSetup(resolvedInputs, now);
   const { snapshots, pensionFlows, portfolioFlows } = base;
 
   // ==== STEP 2: Check cache before fetching expenses ====
   // The key fingerprints every input the numbers depend on — see buildCacheKey for the full list
   // and for what a stale hit costs. On a hit we skip the expensive whole-history expense fetch.
-  if (!forceRefresh) {
+  if (!forceRefresh && askedFingerprint !== null) {
     const cached = await readPerformanceCache(userId);
-    if (cached && cached.cacheKey === cacheKey) {
-      // Expire cache after 6 hours so expense-only changes don't stay stale indefinitely.
-      // Snapshot changes still invalidate immediately via cacheKey mismatch.
+    if (cached && cached.cacheKey === cacheKeyFor(askedFingerprint)) {
+      // The safety net for a change the key cannot see (ren12a.md § 6): six hours at most.
       const ageMs = Date.now() - cached.cachedAt.toDate().getTime();
       const maxAgeMs = 6 * 60 * 60 * 1000;
       if (ageMs < maxAgeMs) {
-        return deserializePerformanceData(cached.data);
+        return { data: deserializePerformanceData(cached.data), expenseFingerprint: askedFingerprint };
       }
     }
   }
@@ -1490,12 +1530,14 @@ export async function getAllPerformanceData(userId: string, forceRefresh = false
   });
 
   let allExpenses: Expense[] = [];
+  // Without snapshots no row is read: the empty payload belongs to the fingerprint asked.
+  let rowsFingerprint = askedFingerprint;
   if (sortedSnapshots.length > 0) {
     const firstSnapshot = sortedSnapshots[0];
     const lastSnapshot = sortedSnapshots[sortedSnapshots.length - 1];
-    const overallStartDate = italyMonthStart(firstSnapshot);
-    const overallEndDate = italyMonthEnd(lastSnapshot);
-    allExpenses = await readPerformanceExpenses(userId, overallStartDate, overallEndDate, dividendCategoryId, now);
+    const read = await readPerformanceExpenses(userId, italyMonthStart(firstSnapshot), italyMonthEnd(lastSnapshot), dividendCategoryId);
+    allExpenses = read.rows;
+    rowsFingerprint = read.fingerprint;
   }
 
   // ==== STEP 4: Calculate metrics for all time periods ====
@@ -1518,11 +1560,13 @@ export async function getAllPerformanceData(userId: string, forceRefresh = false
     snapshotCount: snapshots.length,
   };
 
-  // Persist to cache so the next page load skips expense fetch when snapshots are unchanged.
-  // Fire-and-forget: cache write failure must not break the page.
-  void writePerformanceCache(userId, cacheKey, result);
+  // Persist to cache so the next page load skips expense fetch when nothing changed. Unverified on
+  // either side: nothing is stored. Fire-and-forget: cache write failure must not break the page.
+  if (askedFingerprint !== null && rowsFingerprint !== null) {
+    void writePerformanceCache(userId, cacheKeyFor(rowsFingerprint), result);
+  }
 
-  return result;
+  return { data: result, expenseFingerprint: rowsFingerprint };
 }
 
 /**
@@ -1580,7 +1624,7 @@ export async function calculateRollingPeriods(
   const overallEndDate = italyMonthEnd(lastSnapshot);
 
   // Reuse caller-supplied expenses to avoid a redundant Firestore query
-  const allExpenses = prefetchedExpenses ?? await readPerformanceExpenses(userId, overallStartDate, overallEndDate, dividendCategoryId, now);
+  const allExpenses = prefetchedExpenses ?? (await readPerformanceExpenses(userId, overallStartDate, overallEndDate, dividendCategoryId)).rows;
 
   const rollingPeriods: RollingPeriodPerformance[] = [];
   // The running month's cap (doc/rendimenti-misura § 5.4), one for every window: only the last

@@ -220,7 +220,7 @@ Nel cron serale, per ogni utente ammesso, **dopo** lo snapshot e **prima** della
 
 1. **Mese in corso**: `rebuildExpenseTotals(userId, [mese in corso])`. Em letture.
 2. **Righe modificate**: `expenses where userId == u and updatedAt > lastVerifiedAt` (indice nuovo
-   `userId, updatedAt`). Si ricostruiscono i mesi chiusi di quelle righe. Costa le righe cambiate, di solito
+   `userId, updatedAt`), con un margine di 24 ore per i dispositivi con l'orologio indietro (REN12a). Si ricostruiscono i mesi chiusi di quelle righe. Costa le righe cambiate, di solito
    poche. Prende le modifiche che non cambiano conteggio né somma (una spesa spostata di categoria).
 3. **Conteggio e somma per anno**: per ogni anno con un documento, **una** query di aggregazione
    `count()` + `sum('amount')` sull'intervallo dell'anno. Firestore la conta 1 lettura ogni 1.000 voci di
@@ -230,7 +230,8 @@ Nel cron serale, per ogni utente ammesso, **dopo** lo snapshot e **prima** della
    cancellazioni, che il punto 2 non vede.
 4. **Anni mancanti**: un anno con righe e senza documento (dai limiti `getExpenseDateBounds`, 2 letture) si
    costruisce per intero (migrazione pigra, § 7.1).
-5. `lastVerifiedAt = inizio del giro` in `expense-totals-meta/{userId}` (un documento piccolo, server).
+5. `lastVerifiedAt = inizio del giro` in `expense-totals-meta/{userId}` (un documento piccolo, server), **solo se il
+   passo 2 è riuscito** (D-REN46): Rendimenti cerca le righe cambiate da quell'istante in poi.
 
 Un errore in questi passi si registra e il cron passa comunque alla Hall of Fame, che legge i mesi secondo
 § 4.3: il mese in corso e quelli non ricostruiti dopo la loro chiusura dalle righe, gli altri dai totali così
@@ -294,7 +295,8 @@ test di invarianza delle finestre ed entrano in quello dei totali (§ 13).
 
 `lib/services/performanceService.ts`: le tre letture `getExpensesByDateRange(userId, start, end)` diventano
 `readPerformanceExpenses(userId, start, end, dividendCategoryId)` (`readExpenseFlows` con la categoria
-dividendi dalle righe vere, filtrata su `[start, end]`):
+dividendi dalle righe vere, filtrata su `[start, end]`). Dal 2026-12-25 (REN12a, `doc/rendimenti-review/ren12a.md` § 3)
+la lista arriva dal server, che usa un totale solo se le righe lo confermano; Storico e FIRE leggono come prima:
 
 - totali per i mesi chiusi dell'intervallo, **senza** le celle della categoria dividendi;
 - le **righe vere** della categoria dividendi (`userId ==`, `categoryId == dividendCategoryId`, poche: una per
