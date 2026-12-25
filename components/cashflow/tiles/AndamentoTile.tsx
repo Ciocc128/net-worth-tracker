@@ -138,7 +138,7 @@ export function AndamentoTile({ trend, chosen, onChoose, view, onViewChange, rea
       {/* The plot is the element that stretches: absolute inside a flex-1 box (Evoluzione's way), up to 640px at
           1440 (CF10): beside a taller mosaic the legend stays under the plot and the rest of the tile is blank.
           «Mesi a confronto» has no second pill: on a phone its plot takes that room, so the switch moves little. */}
-      <div className={cn('relative mt-3 flex-1 sm:max-desktop:mt-1 desktop:min-h-[190px] desktop:max-h-[640px]', months ? 'max-desktop:min-h-[208px]' : 'max-desktop:min-h-[160px]')}>
+      <div className={cn('relative mt-3 flex-1 sm:max-desktop:mt-1 desktop:min-h-[190px] desktop:max-h-[640px]', months ? 'max-sm:min-h-[224px] sm:max-desktop:min-h-[216px]' : 'max-desktop:min-h-[160px]')}>
         <div className="absolute inset-0">
           {months ? (
             <MesiAConfrontoChart comparison={months} readingText={narrativeToText(shownReading)} fallback={<div className="h-full w-full" aria-hidden="true" />} />
@@ -157,7 +157,7 @@ export function AndamentoTile({ trend, chosen, onChoose, view, onViewChange, rea
 
       {/* The line and its button; from `sm:` the legend stands under the line, beside the 44px button, so the row costs
           no height of its own. */}
-      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:max-desktop:mt-1">
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:max-desktop:mt-0">
         {monthChoice && (
           <>
             <p className="text-xs text-muted-foreground">{monthChoice.line}</p>
@@ -166,7 +166,7 @@ export function AndamentoTile({ trend, chosen, onChoose, view, onViewChange, rea
             </div>
           </>
         )}
-        {legend.length > 0 && <SeriesLegend items={legend} className="col-span-2 mt-2 sm:col-span-1" />}
+        {legend.length > 0 && <SeriesLegend items={legend} className="col-span-2 mt-2 sm:col-span-1 sm:max-desktop:mt-1" />}
       </div>
     </Tile>
   );
