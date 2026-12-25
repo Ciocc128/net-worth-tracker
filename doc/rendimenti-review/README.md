@@ -138,12 +138,12 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | --- | --- | --- |
 | D-REN55 | Distributions count gross from the first recorded operation to today. Earlier ones stay out and their sum is named: they may belong to units sold before the ledger existed. | Counting every receipt of the registry against a cost that covers only the units left |
 | D-REN56 | An instrument with an opening position shows «Guadagno sul costo» and no XIRR for the whole life of its ledger. Its cost has no purchase date. | Dating that cost to the migration, as today. XIRR on later trades only, which leaves most of the money out |
-| D-REN57 | XIRR is annual from 365 days with an open position. Below, «XIRR del periodo» only without idle days between holdings. | Elapsed days since the first trade, which annualize two short holdings far apart |
+| D-REN57 | XIRR is annual from 365 days with an open position. Below, «XIRR del periodo» only if the days without units, pauses and wait for a last payment included, are at most 10% of the span. | Elapsed days since the first trade, which annualize two short holdings far apart. No limit after the last sale |
 | D-REN58 | The measurement ends today for an open position, at the last sale or later distribution for a closed one. | The day the window is opened |
-| D-REN59 | An adjustment that keeps the native cost within 0.1% is a split and changes nothing. Any other corrects the cost and removes the XIRR. | Ignoring the cost it changes, as today |
-| D-REN60 | A missing exchange rate, EUR price or EUR cost withholds total and XIRR, with the reason. | Adding native amounts to euros, or silently leaving out the row |
+| D-REN59 | An adjustment that changes the quantity and keeps the native cost within 0.1% is a split and changes nothing. Any other corrects the cost in proportion, at the exchange rate paid, and removes the XIRR. One that clears the position also removes the total. | Ignoring the cost it changes, as today. The euro cost of the adjustment day |
+| D-REN60 | A missing, inconsistent or uncertain euro amount withholds total and XIRR, with the reason. An edited payment no longer keeps the euros of its old currency. | Adding native or net amounts to gross euros, or silently leaving out the row |
 | D-REN61 | Two possible rates, no rate or an unproven one give a line of text, never a number. | A dash or the total's percentage in the XIRR cell |
-| D-REN62 | Movimenti reads the receipts of Rendimenti's cache. Trades and dividend writes refresh them. If that read fails, total and XIRR are hidden and trades stay possible. | A total without dividends. Locking the trades too |
+| D-REN62 | Movimenti reads its receipts again at every opening, trade and change of day, never from a cache. If that read fails, total and XIRR are hidden and trades stay possible. If the server cannot update today's payment after a trade, a notice says so. | Rendimenti's cache with invalidations, which can return a request older than the trade. A live subscription |
 | D-REN63 | A new module serves Movimenti. The dividends route changes in REN6, which follows immediately. | Changing Movimenti and Dividendi together |
 | D-REN64 | XIRR runs on the main thread if every instrument fixture stays within 50 ms on Giorgio's iPhone, otherwise in a Web Worker. | A Web Worker regardless |
 

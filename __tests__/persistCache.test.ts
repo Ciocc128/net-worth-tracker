@@ -79,7 +79,7 @@ describe('isPersistableQuery', () => {
   it('should keep the assistant, the benchmarks, the FX rates and the Esposizione out', () => {
     expect(isPersistableQuery(queryKeys.assistant.threads(OWNER), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.assistant.context(OWNER, 2026, 9), DEMO)).toBe(false);
-    expect(isPersistableQuery(queryKeys.benchmarks.returns('sp500'), DEMO)).toBe(false);
+    expect(isPersistableQuery(queryKeys.benchmarks.returns('sp500', '2026-01'), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.benchmarks.fxRates(), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.instrumentProfiles.byAssets(OWNER, ['asset-1']), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.portfolio.exposure(OWNER), DEMO)).toBe(false);

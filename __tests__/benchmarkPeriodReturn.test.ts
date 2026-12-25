@@ -23,9 +23,16 @@ describe('buildIndexedSeries', () => {
   it('should filter to the window and index growth-of-100 from the first month', () => {
     const out = buildIndexedSeries(series, { year: 2025, month: 1 }, { year: 2025, month: 3 });
     expect(out).toHaveLength(3);
-    expect(out[0]).toEqual({ year: 2025, month: 1, indexed: 110 }); // 100 * 1.10
+    expect(out[0]).toMatchObject({ year: 2025, month: 1 });
+    expect(out[0].indexed).toBeCloseTo(110, 10); // 100 * 1.10
     expect(out[1].indexed).toBeCloseTo(104.5, 5); // 110 * 0.95
-    expect(out[2].indexed).toBeCloseTo(106.59, 2); // 104.5 * 1.02
+    expect(out[2].indexed).toBeCloseTo(106.59, 10); // 104.5 * 1.02
+  });
+
+  it('keeps the full precision of the index (REN9 B7)', () => {
+    // 100 × 1,00004 = 100,004; rounded to cents it was 100,00 and the month vanished.
+    const out = buildIndexedSeries([{ year: 2025, month: 1, return: 0.00004 }], { year: 2025, month: 1 }, { year: 2025, month: 1 });
+    expect(out[0].indexed).toBeCloseTo(100.004, 10);
   });
 
   it('should return [] when no month falls in the window', () => {
