@@ -1,14 +1,16 @@
 # Impegni da pagare (dossier)
 
 > Card Todoist «FEAT: Accantonamenti per le spese future» (`6jFqWQw2VpjVFv4J`). Nasce dal confronto sugli accantonamenti
-> del 24 e 25 dicembre 2026: prima l'elenco delle spese già decise e non ancora pagate, poi, solo se serve, il resto (§ 9).
+> del 24 e 25 dicembre 2026: prima l'elenco delle spese già decise e non ancora pagate, poi le evoluzioni di § 9.
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/SfKReZHRcRXFjcC6Ee16Bq, sezioni «1. La base» e «E
-> se non so quando pagherò?». Dove il testo e uno schizzo dicono due cose diverse vale il testo, e la differenza si segnala
+> se non so quando pagherò?» e «Nel piano dei budget». Dove il testo e uno schizzo dicono due cose diverse vale il testo, e la differenza si segnala
 > al proprietario prima di implementarla.
 >
 > **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8); da implementare. Resta da
-> confermare D-IM7, e i casi di § 10.2 si approvano prima del codice di IM2. Cifre inventate.
+> confermare D-IM7, e i casi di § 10.2 si approvano prima del codice di IM2.
+> IM3 (il piano dei budget) nasce da una sua richiesta delle 17:23: l'integrazione è decisa, le regole sono da confermare.
+> Cifre inventate.
 
 ## 1. Obiettivo
 
@@ -18,7 +20,8 @@ ad aprile è una voce con la data di aprile: dicembre non la nomina, e nessuna p
 ## 2. Perimetro
 
 **Incluso**: il riquadro «Impegni da pagare» in Cashflow › Tracciamento; una frase nel verdetto del mese in corso (IM1);
-la possibilità di registrare una spesa sapendo solo il mese o il periodo (IM2).
+la possibilità di registrare una spesa sapendo solo il mese o il periodo (IM2); la previsione del piano dei budget che tiene
+conto degli impegni (IM3).
 
 **Escluso**: ricorrenze, rate, entrate, trasferimenti; il tetto, le spese e il risparmio del mese in cui si decide la spesa
 (restano quelli di oggi); Panoramica, email, assistente, PDF; un importo incerto (si scrive una stima e si corregge al
@@ -141,6 +144,37 @@ maggio e settembre 2027»; nel mosaico «in calendario entro fine mese». Nel CS
 foglio di calcolo sa ordinare, e la nota aggiunge «(aprile 2027, giorno da definire)». Analisi e Centri di costo leggono la
 data tecnica: un limite accettato, da rivedere se dà fastidio.
 
+### 5.6 Nel piano dei budget (IM3)
+
+**Oggi** (`createPlanReader`, `lib/utils/budgetPlan.ts`; doc/pianificazione-budget § 5.3) la previsione di una voce è
+`R + O × r + Σ C(m)`: speso nei mesi chiusi, spesa ordinaria dello storico, serie in calendario. Una voce singola futura è
+esclusa di proposito, «è già nella spesa ordinaria». Non sempre è vero: con 900 € di Casa in calendario a marzo e nessuno
+storico, la categoria **non compare** nel piano. Lo stesso vale per `F`, le spese «fuori dal budget».
+
+**Definizioni**, per ogni voce, sulle righe che contano per il budget (`expenseMatchesItem`) e non sono di una serie:
+
+- `I` = voci singole con la data nei mesi che restano dell'anno del piano, passate o future (il mese di oggi conta intero);
+- `P` = la parte di `I` con la data dopo oggi: gli **impegni**. Una voce di IM2 vale con la sua data tecnica.
+
+**Previsione**: `forecast = R + Σ C(m) + max(O × r, I)`. L'impegno è di solito una delle spese che la categoria fa ogni anno, quindi
+sta dentro lo storico; quando lo supera, alza la previsione. Le righe sono già tutte in `planWindow`: nessuna lettura in più.
+
+- **«Usa X»**: all'anno come oggi, sulla previsione nuova; al mese `round((forecast − R) / r / 10) × 10`, uguale a oggi quando
+  `O × r ≥ I`. Mese o anno proposto: regola di oggi (D-PB6).
+- **Nota sotto il nome**, con `P > 0`: «già promessi 500 €». Prende il posto di «meglio all'anno»; se c'è anche una serie, «in
+  calendario 30 € al mese · già promessi 500 €».
+- **«Aggiungili»**, nella nota, solo con `O × r > 0`: scrive nel campo la cifra con gli impegni in più,
+  `R + Σ C(m) + O × r + P`, nel periodo della riga e con gli arrotondamenti di «Usa». Cambia solo la bozza; sparisce quando il budget
+  copre già quella cifra. Non si salva nessuna scelta: resta il budget.
+- **`E` di una categoria con budget** (§ 5.6 del piano) non scende sotto il promesso: annuale `max(b, speso fino a oggi + P)`,
+  mensile `R + max(b × r, I)`. Se il budget è più basso, nota ambra «Budget sotto i 900 € già promessi.».
+- **«Adatta le variabili»**: il minimo di un budget diventa, annuale, `speso fino a oggi + P` arrotondato per eccesso a 10; mensile,
+  `I / r` arrotondato per eccesso a 10. Mai sotto 10 €, mai sopra la cifra di partenza.
+- **`F`, «fuori dal budget»**: `speso nei mesi chiusi + max(media × r, I)` sulle sole righe «fuori dal budget».
+
+**Con l'accantonamento** (§ 9, passo 4) una spesa pagata nel 2027 ma assegnata a dicembre 2026 non entra in `I`, `P` e nello
+speso del 2027: i soldi sono già stati contati nel 2026. Da specificare lì.
+
 ## 6. Interfaccia
 
 - **1440**: riga intera tra «Entrate, spese e risparmio» e «Movimenti» (`desktop:row-start-3`, Movimenti alla riga 4), nei due
@@ -151,12 +185,15 @@ data tecnica: un limite accettato, da rivedere se dà fastidio.
 
 ## 7. Piano
 
-Due PR, IM1 poi IM2. Toccano `ExpenseTrackingTab.tsx` come CF13 («Scegli i mesi»): partono **dopo** il merge di CF13 (D-WF-12).
+Tre PR. **IM3 può andare per prima**: legge le voci future che l'app sa già registrare, non tocca `ExpenseTrackingTab.tsx` e
+serve per il piano 2027, da fare entro il 31/12/2026. Poi IM1 e IM2, che toccano `ExpenseTrackingTab.tsx` come CF13
+(«Scegli i mesi») e partono **dopo** il merge di CF13 (D-WF-12).
 
 | Task | Contenuto | File principali |
 | --- | --- | --- |
 | **IM1** · L'elenco | §§ 5.1, 5.2, 6 per le voci con una data | nuovi `lib/utils/commitments.ts`, `components/cashflow/tiles/ImpegniTile.tsx`; `useRecurringReminders.ts` (espone le righe della finestra), `ExpenseTrackingTab.tsx`, `cashflowNarrative.ts`, `tracciamentoSummary.ts` |
 | **IM2** · Senza un giorno certo | §§ 5.3–5.5 e le righe a periodo in elenco | `types/expenses.ts`, `ExpenseDialog.tsx`, `expenseService.ts`, `commitments.ts`, `TransactionFeed.tsx`, `ExpenseTable.tsx`, `SeriesDeleteDialog.tsx`, `budgetMosaic.ts`, `budgetMosaicNarrative.ts`, `ExpenseTrackingTab.tsx` (CSV) |
+| **IM3** · Il piano dei budget | § 5.6 | `lib/utils/budgetPlan.ts`, `lib/utils/budgetPlanNarrative.ts`, `components/cashflow/budget/BudgetVoiceList.tsx`, `BudgetPlanDialog.tsx`; §§ 5.3, 5.6, 5.7 di doc/pianificazione-budget |
 
 ```
 IM1
@@ -171,6 +208,13 @@ Motivo: cambia il salvataggio di una voce e quando si muove il saldo di un conto
   editedRowSettlement); la data tecnica è letta da tetto, mosaico, Movimenti e CSV.
 Specifica: Claude | Critica: nessuna (nessun calcolo nuovo, migrazione o permesso) | Codice: Claude | Review: Codex
 Verifica: § 10.2 (casi da approvare prima del codice); e2e sugli emulatori; sul Mac come IM1
+
+IM3
+Categoria: Critico (proposta, da approvare)
+Motivo: cambia le cifre proposte per i budget e il conto «il piano torna» (createPlanReader, outsideBudget,
+  expectedSpending, fitVariableBudgets), su cui si decide.
+Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Verifica: § 10.3 (casi da approvare prima del codice); e2e del piano; sul Mac sguardo a 1440/390
 ```
 
 Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM1 misura prima e dopo e riporta la differenza.
@@ -181,7 +225,7 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 
 | ID | Decisione | Alternative scartate e motivo |
 | --- | --- | --- |
-| D-IM1 | Si parte dal solo elenco; nessun totale cambia. | Accantonamento subito (voce che conta nel mese della decisione): i casi sono pochi e porta due risparmi diversi tra Cashflow e Storico. Resta possibile dopo (§ 9). |
+| D-IM1 | Si parte dal solo elenco; nessun totale cambia. | Accantonamento subito (voce che conta nel mese della decisione): è il lavoro più grosso e porta due risparmi diversi tra Cashflow e Storico. Arriva per ultimo (D-IM11). |
 | D-IM2 | Entrano le spese singole future, fino a 13 mesi avanti. | Anche ricorrenze e rate: riempirebbero l'elenco di cose già note. |
 | D-IM3 | Riquadro sopra Movimenti a 1440, riga chiusa sul telefono; solo se c'è almeno una voce. | Una scheda a parte: le voci sono poche. |
 | D-IM4 | Una frase nel verdetto del mese in corso, senza cambiare «puoi spendere ancora». | Togliere gli impegni dal tetto di dicembre: è il passo 4. |
@@ -197,13 +241,24 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM9 | Senza un giorno il conto non si sceglie e non si muove. | Muoverlo l'ultimo giorno del periodo: saldo sbagliato se non hai pagato. |
 | D-IM10 | A periodo passato la voce resta in cima all'elenco finché non le dai un giorno, la sposti o la elimini. | Spostarla da sola al mese dopo: riscrive un mese chiuso senza che tu lo sappia. |
 
-## 9. Evoluzione possibile e punti aperti
+**Integrazione e percorso** (2026-12-25, 17:23):
 
-Non decisi e non specificati; gli schizzi sono nella stessa pagina.
+| ID | Decisione | Alternative e motivo |
+| --- | --- | --- |
+| D-IM11 (presa) | Si fanno tutte le evoluzioni di § 9, accantonamento compreso. | Fermarsi all'elenco e aspettare almeno tre casi nel 2027: superata, il proprietario le vuole tutte. |
+| D-IM12 (presa) | Il piano dei budget tiene conto delle spese già in calendario o accantonate. | Lasciare fuori le voci singole future, come oggi: una spesa già decisa può mancare dal piano. |
+| D-IM13 (**da confermare**) | La previsione non scende mai sotto il già promesso, ma non lo somma allo storico; «Aggiungili» lo somma a richiesta. | Sommare sempre: un viaggio prenotato conterebbe due volte, nello storico e tra gli impegni. Precisa D-PB17. |
+| D-IM14 (**da confermare**) | «Adatta le variabili» e il conto del piano non scendono sotto il già promesso. | Solo la nota: il piano direbbe «torna» con soldi già impegnati oltre il budget. |
+| D-IM15 (**da confermare**) | IM3 va prima dell'elenco. | Dopo IM1 e IM2: arriverebbe a piano 2027 già fatto. |
+
+## 9. Evoluzioni e punti aperti
+
+Decise come direzione (D-IM11), in quest'ordine; ognuna va ancora specificata. Gli schizzi sono nella stessa pagina.
 
 - **«Hai pagato?» anche per le voci singole con un giorno** in «Da controllare» (cambierebbe D-PR8).
 - **Mese giudicato senza le spese «Fuori dal budget»**: Andamento, freccia sulle spese, nota sul risparmio.
-- **Accantonamento**, «È una spesa di dicembre» sulla stessa voce: si riapre se nel 2027 capitano almeno tre casi.
+- **Accantonamento**, «È una spesa di dicembre» sulla stessa voce. Tocca tetto, risparmio, Andamento, email e il piano dei budget
+  (§ 5.6); resta da scegliere quale dei due risparmi è la cifra grande.
 - **P1 · Doppia registrazione.** Chi paga e registra una spesa nuova invece di aprire l'impegno la conta due volte. In IM2 lo
   dice solo l'elenco. Un avviso nella finestra («Hai un impegno in Viaggi: è questa spesa?») è un seguito da valutare dopo l'uso.
 
@@ -242,3 +297,25 @@ Conto a 2.000 €, tetto 1.700 €.
 8. Movimenti, dettaglio, tabella e mosaico non mostrano mai «30 aprile» per il caso 1.
 9. Elenco con i tre casi di § 4 → «Hai promesso 900 €: 100 € a gennaio, 300 € ad aprile e 500 € tra maggio e settembre.»; il
    01/06/2027, con la sola Lisbona, «Hai promesso 500 € entro settembre.».
+
+### 10.3 IM3, casi da approvare prima del codice
+
+Oggi = 25/12/2026, piano 2027 (`r` = 12, `R` = 0), storico da dicembre 2025 a novembre 2026, nessuna serie.
+
+| Caso | Storico | In calendario nel 2027 | Oggi | Con IM3 |
+| --- | --- | --- | --- | --- |
+| 1. Viaggi | 800 + 400 = 1.200 | 500 | 1.200 | max(1.200, 500) = **1.200**; «già promessi 500 €»; «Aggiungili» scrive 1.700 |
+| 2. Regali | 400 | 100 + 300 = 400 | 400 | max(400, 400) = **400**; «Aggiungili» scrive 800 |
+| 3. Casa | 0 | 900 | la categoria non compare | max(0, 900) = **900**, all'anno, «Usa 900 €», senza «Aggiungili» |
+| 4. Ristoranti | 100 al mese = 1.200 | 1.800 | 1.200, «Usa 100 €» | **1.800**, al mese, «Usa 150 €» |
+| 5. Fuori dal budget | 0 | 250 | F = 0 | F = **250** |
+
+La colonna «Oggi» dei casi 1, 2, 3 e 5 è stata verificata eseguendo il codice di `main` con queste righe.
+
+6. **Durante l'anno**: oggi 10/03/2027, `r` = 10; Viaggi ha speso 300 a gennaio, storico 1.500 (125 al mese), 100 il 3 marzo e 2.000 in
+   calendario. `I` = 2.100, `P` = 2.000, `O × r` = 1.250 → 300 + 2.100 = **2.400** (oggi 1.550).
+7. **Budget sotto il promesso**: Casa con 600 € all'anno e 900 in calendario → `E` = **900**, nota «Budget sotto i 900 € già promessi.».
+8. **Adatta**: solo Viaggi, 1.200 all'anno, 500 promessi, 900 oltre → il minimo è 500, si riducono al massimo 700: «mancano 200 €».
+   Con 400 oltre → Viaggi **800**.
+9. Una voce del 28/12/2026 e una del 10/01/2028 non entrano nel piano 2027. Serie e rate danno le cifre di oggi al centesimo.
+10. Senza voci singole future ogni cifra del piano resta quella di oggi.

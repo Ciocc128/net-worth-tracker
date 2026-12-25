@@ -371,6 +371,8 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 
 ## 9. Punti aperti
 
+- **Spese singole già in calendario**: oggi la previsione le ignora (§ 5.3). Il cambio è deciso, le regole sono proposte in
+  doc/impegni-da-pagare/README.md § 5.6 (IM3, D-IM12–D-IM15); questo testo si aggiorna con quella PR.
 - Nessuno bloccante. Da rivedere al giro Mac: se la barra a 390 manca (§ 6.2) e se 960 px bastano alla tabella con
   nomi lunghi di categoria (taglio con `…` e nome intero al passaggio).
 
