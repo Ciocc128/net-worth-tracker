@@ -64,7 +64,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-NI | 1–7 | [nuova-istanza](nuova-istanza/README.md) § 9 | 2026-12-13 | prese |
 | D-SM1 | 1 | [guide/convenzioni](guide/convenzioni.md) § Italian Localization | 2026-12-13 | presa |
 | D-VI | 1–9 | [specs/virgola-importi](specs/virgola-importi.md) § 5 | 2026-12-23 | Prese; 7 cambia RE6 di fire-ipotesi |
-| D-CF | 1–40 | [cashflow-revisione](cashflow-revisione/README.md) § 8 | 2026-12-15/16 | prese |
+| D-CF | 1–47 | [cashflow-revisione](cashflow-revisione/README.md) § 8 | 2026-12-15/25 | prese |
 | D-PR | 1–17 | [promemoria-ricorrenze](promemoria-ricorrenze/README.md) § 8 | 2026-12-15 | prese |
 | D-RB | 1–14 | [ribilanciamento-2027](ribilanciamento-2027/README.md) § 6 | 2026-12-19/20 | prese |
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
