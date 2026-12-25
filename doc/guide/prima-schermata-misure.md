@@ -237,6 +237,7 @@ qui, la più recente in cima. Le eccezioni ammesse sono queste e nessun'altra: L
 prima riga chiusa resta sotto la pill (DESIGN.md → The First-Screen Rule), la pill di `PageTabBar` portata a 44 px
 (2026-10-10), la deriva del giorno o della macchina provata sul codice di develop dello stesso giorno.
 
+- **2026-12-26, IM1 «Impegni da pagare»** (PR #388; proprietario: scheda nel thread): `cashflow-tracciamento` a 390 `screens` 1,87 → 1,89 (misurato su d735a74d, `main` 1,82), a 1024 cifre sopra la piega 16 → 17 e fuori dal verdetto 10 → 11. È la riga chiusa dell'elenco, che risponde con il totale; c'è solo con almeno una spesa futura. A 768 i due rossi sulle cifre c'erano già su `main` e non sono stati toccati.
 - **2026-12-24, PD1 «Previdenza su desktop»** (proprietario: scheda nel thread): `previdenza` a 768 tessere che iniziano sopra la piega 5 → 4, a 1024 tessere che iniziano / stanno intere 5/4 → 4/3. La tessera «Versato» non c'è più (D-PD, `doc/previdenza-desktop/README.md`): la pagina ha quattro tessere in tutto, a 768 stanno intere tutte.
 - **`2026-12-10, giro Mac di BU1–BU3: …`** (main fa71f32a, census@example.com; proprietario: «ok vai» nel thread), il misurato fa da tetto: `buste-paga` a 390 · 768 · 1024 cifre sopra la piega 9 · 10 · 9 → 11 e cifre fuori dal verdetto 5 → 6 — la striscia nel verdetto (Incassato, Netto dello stipendio, Netto su lordo, Benefit; D-BU5) porta le sue cifre sopra la piega; gli schermi scendono (2,55 → 2,31 · 1,62 → 1,54 · 2,15 → 2,06), via la riga Straordinari (BU3). Impostazioni › Avanzate (R3) verde.
 
