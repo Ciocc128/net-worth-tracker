@@ -7,7 +7,8 @@
 > «E se non so quando pagherò?» e «Nel piano dei budget». Dove il testo e uno schizzo dicono due cose diverse vale il testo, e la
 > differenza si segnala al proprietario prima di implementarla.
 >
-> **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8); da implementare. Resta da
+> **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
+> (`lib/utils/commitments.ts`, `ImpegniTile.tsx`), IM2 da implementare. Resta da
 > confermare D-IM7, e i casi di § 10.2 si approvano prima del codice di IM2.
 > IM3 (il piano dei budget) nasce da una sua richiesta delle 17:23: integrazione, regola e ordine sono decisi (17:32);
 > regole e casi di § 10.3 approvati alle 18:47; **codice scritto** (§ 5.6 «Nel codice»). Critica di Codex del 25/12 su 830d80b: «approvabile con correzioni», recepite
