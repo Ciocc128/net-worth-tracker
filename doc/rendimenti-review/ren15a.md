@@ -10,7 +10,7 @@ Verifica: the cases of § 5 by hand, Vitest in Europe/Rome and UTC, emulator sui
 
 2026-12-25 · Base `855d98d` · [Phase 1](tasks.md#ren15a--closed-month-daily-totals-by-account) · After REN11 (#364) and REN12a (#382), both merged.
 [D-REN25](README.md#31-follow-up-decisions-after-independent-review) applies. [D-REN65–71](README.md#36-ren15a-decisions) are
-**proposed**: Giorgio confirms them and the cases, Codex critiques the specification before any code.
+**proposed**: on 2026-12-25 Giorgio chose to have Codex critique them first, then confirms them and the cases. No code before that.
 
 ## 1. Outcome and scope (AFU)
 

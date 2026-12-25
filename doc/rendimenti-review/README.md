@@ -132,7 +132,7 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
 ### 3.6 REN15a decisions
 
-2026-12-25 · **Proposed**, awaiting Giorgio. [Specification](ren15a.md). D-REN55–64 are reserved for REN5.
+2026-12-25 · **Proposed**. Codex critiques them first, then Giorgio confirms. [Specification](ren15a.md). D-REN55–64 are reserved for REN5.
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
