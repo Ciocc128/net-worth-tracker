@@ -10,8 +10,8 @@ Verifica: REN12.1–2 and the variants below by hand, Vitest, emulator suite, on
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren12a--cache-dependency-on-expenses) · After REN11 (merged, #364).
 [D-REN8](README.md) and the proposed [D-REN43–47](README.md#34-ren12a-ren9-and-ren3a-proposals) apply.
-Codex's critique of 2026-12-25 is integrated (§ 7). Its two blocking findings await a check by Codex, then
-Giorgio's approval. Implementation needs separate authorization.
+Codex's critique of 2026-12-25 is integrated (§ 7). Codex then confirmed R2 as solved and R1 as
+still open. The single snapshot of § 2 answers it. Giorgio decides how to proceed (D-WF-27). Implementation needs separate authorization.
 
 ## 1. Outcome and scope (AFU)
 
@@ -37,7 +37,7 @@ The last row matters most: a correct key alone would recompute the wrong number 
 
 ## 2. Expense fingerprint (ATE)
 
-`readExpenseFingerprint(ownerId)` runs before the cache decision and reads:
+`readExpenseFingerprint(ownerId)` runs on the server before the cache decision and reads, in one snapshot:
 
 1. **V** = `expense-totals-meta/{uid}.lastVerifiedAt`, the start of the last nightly check;
 2. **C** = the rows with `updatedAt > V − 24 h`, on the existing index `expenses(userId, updatedAt ASC)`;
@@ -59,22 +59,31 @@ one document, one count and a few rows, against the hundreds of rows of a full r
 - **Fingerprint read failed**: same treatment. Offline, the persisted payload stays visible with its age, as today.
 - The 6-hour limit stays as a safety net.
 
-### Storing only what was really read
+### One snapshot for key and data
 
-Equal fingerprints before and after are not enough: a row created and deleted between the two leaves no
-trace in either, yet the calculation may have read it (critique R1). Follow this order:
+Reading the key, then the rows, then checking again always leaves a gap: writes that compensate each other inside it
+go unseen (critique R1, both rounds). So the fingerprint and the rows come from **the same instant**.
 
-1. fingerprint F1; 2. totals and live rows; 3. calculation; 4. fingerprint F2; 5. validation, **after** F2.
+A route `POST /api/performance/expenses` runs one Firestore **read-only transaction** with the Admin SDK. Every query
+and count in it sees the database at a single time. The body is `{ ownerId, mode, from?, dividendCategoryId? }`:
 
-Write `performance-cache` only if all of these hold:
+| Mode | Reads in the transaction | Returns |
+| --- | --- | --- |
+| `fingerprint` | V, C, N | fingerprint |
+| `flows` | V, C, N, year totals, their counts, live rows, dividend category rows | fingerprint **and** rows |
 
-- F1 = F2;
-- every live row read with `updatedAt > V − 24 h` is in the C of F2 with the same content;
-- for each year taken from totals, a `count()` made after F2 equals Σ `rowCount` of the totals **as read in step 2**.
+1. The page asks for the fingerprint and compares the cache key.
+2. On a miss it asks for `flows` and calculates on those rows.
+3. It stores the result under the key built from the fingerprint **returned with the rows**, never the one of step 1.
 
-F1 = F2 means the rows are the same at both moments. A row that existed only in between is then either a live
-row missing from C, or one row too many in the totals, and the second and third tests find it. If validation fails,
-repeat once from step 1. If it fails again, show the result without storing it in Firestore and mark the query stale.
+If the data changed between 1 and 2, the new key names the new rows. The page moves to that key. A temporary row
+either is in both the fingerprint and the rows, or in neither. No second reading or final count is needed.
+
+- `transaction.get()` accepts queries and aggregate queries in the installed `@google-cloud/firestore` 9.3.1.
+- The transaction never retries and takes no locks. No write is allowed in it.
+- Authorization as in the other owner routes: `requireFirebaseAuth`, then `assertCanAccessAccount`. Body validated by schema.
+- The custom range and the PDF use `flows` too. The recap email reads its own rows and has no cache.
+- If the route fails, the page reads all rows through the client, shows the result and stores nothing.
 
 The fingerprint is a React Query entry under `queryKeys.expenses.all(ownerId)`, with `staleTime: 0`. Every
 expense writer already invalidates that prefix, so a mounted page updates too, and each page opening
@@ -82,12 +91,14 @@ reads it again. While it is being read, keep the current placeholder and `isReco
 
 ## 3. Totals that cannot be trusted
 
-On a cache miss `readPerformanceExpenses` passes `verify: { C }` to `loadExpenseFlows`. A year is read
+In `flows`, an Admin source bound to the transaction passes `verify: { C }` to `loadExpenseFlows`. A year is read
 **whole from its rows** when either condition holds:
 
 - C contains a row dated in one of that year's months other than the running one;
 - for the months the plan takes from the totals, `count()` of the rows differs from Σ `rowCount`
   (the running month is always read from its rows and stays out of both sides).
+
+Totals, counts and C belong to the same snapshot, so a row created or deleted meanwhile cannot make them agree by chance.
 
 The first test finds creations, edits and the destination of a move. The second finds deletions and the month a
 row left. The whole year is read because a moved row does not say where it came from.
@@ -111,9 +122,9 @@ Storico and FIRE do not pass `verify` and keep reading the totals as today. That
 - **Old payloads (REN12.2)**: `CACHE_MATH_VERSION` → `v12-fork`, `PERSIST_CACHE_VERSION` → `3`. The complete
   payload is rejected before the first render. No single field is migrated.
 - «Aggiorna» also refetches the fingerprint and still bypasses the cache.
-- A delegate on a shared account always uses `ownerId`. Rules already allow both reads.
+- A delegate on a shared account always passes `ownerId`, and the route checks the access.
 
-Files: `performanceService.ts`, `expenseTotals.ts`, `expenseTotalsClient.ts`, `server/expenseTotals.ts`,
+Files: `app/api/performance/expenses/route.ts` (new), `server/validation.ts`, `performanceService.ts`, `expenseTotals.ts`, `expenseTotalsClient.ts`, `server/expenseTotals.ts`,
 `usePerformanceData.ts`, `performanceQueries.ts`, `queryKeys.ts`, `persistCache.ts`, the Rendimenti page,
 `pdfDataService.ts`. No rules change and no new Firestore index.
 
@@ -131,9 +142,10 @@ All rows are in closed months, prices are unchanged, midpoint weighting applies.
 | A1b | Move it to Feb | Jan 100 / 1000 = 10%, Feb 0 / 1150 = 0%, **TWR 10%** |
 | A2 failed rebuild | REN12.1b with the rebuild returning 500 | Totals still say 200. Expected **0%**, not 9.09% |
 | A3 failed rebuild, move | A1b with the rebuild returning 500 | **10%**, whole year read from rows |
-| A4 race | The edit lands between the two fingerprint reads | Nothing written to the cache, next read 0% |
-| A4b transient row | 1000 → 1300, no income. A 300 row is created after F1, read, and deleted before F2 | F1 = F2 but validation fails. Never stored 0%, repeated read **30%** |
-| A4c transient, totals | A4b in a closed month whose totals were rebuilt with the row | Count after F2 differs from the totals read, **30%** |
+| A4 race | REN12.1b lands between the fingerprint and the rows | Stored under the new fingerprint: **0%**, never 9.09% under either key |
+| A4b transient row | 1000 → 1300, no income. A 300 row exists only while `flows` runs | Its 0% is stored under a key that contains the row. After the deletion the key differs: **30%** |
+| A4c transient, totals | A4b in a closed month whose totals were rebuilt with the row | Same, and a failed rebuild after the deletion is caught by the count: **30%** |
+| A4d compensation (Codex) | 1000 → 1300, two rows netting to zero. Create A 300 with its rebuild, read, delete A, create B 100, delete B | The key without A and B always gives **30%**, never 0% |
 | A5 nightly failure | «righe modificate» fails after A2 | V unchanged, next read still 0% |
 | A6 custom range | Same edit with a custom range open | The range moves from 9.09% to 0% |
 | A7 slow clock | V 00:00, totals rebuilt at 12:00 with 200. At 13:00 correct to 300, stamped 11:00, rebuild fails | C holds the row, year read from rows: **0%**, not 9.09% |
@@ -141,7 +153,7 @@ All rows are in closed months, prices are unchanged, midpoint weighting applies.
 | A7c compensation | Dec 1000, Jan 1100, Feb 1200. Delete a 100 income in Jan, create one in Feb stamped two hours early, both rebuilds fail | Count and sum of the year agree, C holds the new row: **10%**, not 9.09% |
 | A8 unchanged | Open twice with no edit | Second opening reads no expense history |
 
-Run A1–A4c and A7–A7c against the emulator, in Europe/Rome and UTC. The emulator does not enforce indexes:
+Run A1–A4d and A7–A7c against the emulator, in Europe/Rome and UTC. The emulator does not enforce indexes:
 confirm the `updatedAt` index is published in production before release.
 
 ## 6. Declared limits
@@ -157,11 +169,15 @@ Codex, round 1 on `b7077b2`, 2026-12-25. Verdict: approvable with corrections.
 
 | Finding | Class | Disposition |
 | --- | --- | --- |
-| R1 A transient row can be stored under a valid key | Blocking | Accepted. Validation after F2 (§ 2), A4b and A4c |
+| R1 A transient row can be stored under a valid key | Blocking | Accepted. Single snapshot (§ 2), A4b–A4d |
 | R2 A slow clock defeats the comparison with `builtAt` | Blocking | Accepted. Comparison removed, 24-hour margin (§§ 2–3), A7 corrected, A7b added |
 | R3 Two failed rebuilds can compensate | Realistic corner case | Accepted. Solved by the same rule, A7c |
 
-A revision counter and server timestamps were the critique's alternatives. Both need every expense writer to change
+Codex checked the first correction on `04129a6`: R2 solved, expected values correct, R1 **not** solved. Two
+fingerprints and a final count could still be deceived by a compensating creation (A4d). The single snapshot is
+one of the two remedies Codex proposed and replaces that validation. Codex has not reviewed this text yet.
+
+A revision counter and server timestamps were the other alternatives. Both need every expense writer to change
 and a missed one fails silently, so the check stays on the reading side.
 Codex found no ordinary writer that changes a field read by the returns without setting `updatedAt`. The reminder
 answers, the payslip unlink and the removal of a debt split stamp skip it, but touch no such field.
