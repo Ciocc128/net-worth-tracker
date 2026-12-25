@@ -7,16 +7,18 @@ REN17 each split into a and b. Original case IDs below remain searchable.
 
 ## Roles and evidence
 
-Each task inherits its provider line below. Names are proposed roles pending owner
-assignment. The cited function, callers and impact give the classification reason.
+Since 2026-12-23 the roles follow [D-WF-25…31](../workflow-classificazione.md): Claude writes
+specifications and code, Codex critiques the specification before any code, prepares cases with
+their expected results and reviews the diff. REN11 and REN17a were completed under the earlier split.
+The cited function, callers and impact give the classification reason.
 D-REN32 confirms Critico for REN3a, REN6, REN17a and the separate FIX only.
 D-REN36 confirms Critico e diffuso and the provider assignments for REN11.
 Other categories and all implementation starts await approval.
 
 | Category | Specification | Critique | Code | Independent review |
 | --- | --- | --- | --- | --- |
-| Critico e diffuso | Codex | Claude | Codex | Claude, fresh session |
-| Critico | Codex | Claude | Claude | Codex, fresh session |
+| Critico e diffuso | Claude | Codex | Claude | Codex |
+| Critico | Claude | Codex | Claude | Codex |
 
 The 64 numbered cases are Claude's independent examples, checked by Codex by hand.
 They specify target behaviour in EUR. Decimal results are rounded for display only.
@@ -57,7 +59,7 @@ silently change realized fiscal results or per-share yield annualization.
 
 ## REN11 — Italian measurement boundaries
 
-[Detailed draft and acceptance cases](ren11.md)
+**Merged 2026-12-23 (#364).** [Detailed specification and acceptance cases](ren11.md)
 
 **Critico e diffuso** · D-REN8, D-REN36–41 · R15 · No prerequisites.
 Claude’s critique integrated. See the draft for approved variants and C1–C9,
@@ -74,6 +76,8 @@ Distinguish true instants from synthesized month labels. Exercise UTC and Europe
 
 ## REN3a — Correct current annual PDF
 
+[Approved specification and acceptance cases](ren3a.md) · after REN12a, which changes the same `pdfDataService.ts`.
+
 **Critico** · D-REN8, D-REN32 · R03, R13–14, T04 · After REN11.
 
 Limit the change to the performance inputs and mapping in PDFExportDialog,
@@ -86,6 +90,8 @@ Use existing calendar spans, adjusted capital and registry gross receipts.
 - **REN3.3** Gross 50, tax 13, account +37. F = 37 − 50 = −13, gross 50, net 37.
 
 ## REN9 — Annual model rebalancing
+
+[Approved specification and acceptance cases](ren9.md)
 
 **Critico** · D-REN2 · M04 · No prerequisites.
 
@@ -102,6 +108,8 @@ model, second leg flat. Refresh misleading cadence labels with the change.
 - **REN9.3** Select July alone in case 1. Opening weights already drifted, 104/110 − 1 = −5.45%.
 
 ## REN12a — Cache dependency on expenses
+
+[Approved specification and acceptance cases](ren12a.md)
 
 **Critico e diffuso** · D-REN8 · After REN11.
 
@@ -218,6 +226,8 @@ endpoints, FX, signed linked legs, residual timing, unlinked cash and legacy cov
 - **REN2.3** Add ten units at 2500 GBp worth EUR 30 each. F = EUR 300, never 25000.
 - **Additional** Check the R01 double count and R02 lost trade on both fallback paths.
   Unlinked events cannot be matched solely by amount.
+- **Additional (D-REN54)** Receipt gross 50, net 37 without `expenseId`, plus a manual dividend row of 37.
+  Require an explicit reconciliation. Once reconciled: gross 50, net 37, never 87 and 74, on the page and in the PDF.
 
 ## REN16 — Dated Modified Dietz and cache precision
 
