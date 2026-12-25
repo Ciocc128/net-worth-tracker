@@ -1,7 +1,7 @@
 # REN12a — Returns follow every expense change
 
 ```
-Categoria: Critico e diffuso (proposed, D-REN43)
+Categoria: Critico e diffuso (D-REN43)
 Motivo: buildCacheKey is evaluated before the expenses are read and does not contain them.
         The same stale input reaches Firestore, React Query, IndexedDB, the custom range and the PDF.
 Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
@@ -9,9 +9,10 @@ Verifica: REN12.1–2 and the variants below by hand, Vitest, emulator suite, on
 ```
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren12a--cache-dependency-on-expenses) · After REN11 (merged, #364).
-[D-REN8](README.md) and the proposed [D-REN43–47](README.md#34-ren12a-ren9-and-ren3a-proposals) apply.
+[D-REN8](README.md) and [D-REN43–47](README.md#34-ren12a-ren9-and-ren3a-decisions) apply.
 Codex's critique of 2026-12-25 is integrated (§ 7). Codex then confirmed R2 as solved and R1 as
-still open. The single snapshot of § 2 answers it. Giorgio decides how to proceed (D-WF-27). Implementation needs separate authorization.
+still open. The single snapshot of § 2 answers it. Giorgio approved the specification and all cases on 2026-12-25:
+Codex checks R1 in the code review. Implementation needs separate authorization.
 
 ## 1. Outcome and scope (AFU)
 
@@ -175,7 +176,7 @@ Codex, round 1 on `b7077b2`, 2026-12-25. Verdict: approvable with corrections.
 
 Codex checked the first correction on `04129a6`: R2 solved, expected values correct, R1 **not** solved. Two
 fingerprints and a final count could still be deceived by a compensating creation (A4d). The single snapshot is
-one of the two remedies Codex proposed and replaces that validation. Codex has not reviewed this text yet.
+one of the two remedies Codex proposed and replaces that validation. Codex has not reviewed this text: it does so with the diff.
 
 A revision counter and server timestamps were the other alternatives. Both need every expense writer to change
 and a missed one fails silently, so the check stays on the reading side.

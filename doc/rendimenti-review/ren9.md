@@ -1,7 +1,7 @@
 # REN9 — Model portfolios rebalanced once a year
 
 ```
-Categoria: Critico (proposed, D-REN43)
+Categoria: Critico (D-REN43)
 Motivo: computeBenchmarkReturns applies the target weights every month. Every model figure,
         the ranking and «Tu − modello» read this one series.
 Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
@@ -9,7 +9,7 @@ Verifica: REN9.1–3 and the variants by hand, Vitest, comparison on public Yaho
 ```
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren9--annual-model-rebalancing) · No prerequisites.
-[D-REN2](README.md) and the proposed [D-REN43, D-REN48–50](README.md#34-ren12a-ren9-and-ren3a-proposals) apply.
+[D-REN2](README.md) and [D-REN43, with the proposed D-REN48–50](README.md#34-ren12a-ren9-and-ren3a-decisions) apply.
 Codex's critique of 2026-12-25 is integrated (§ 5). Awaiting Giorgio's approval. Implementation needs separate authorization.
 
 ## 1. Outcome and scope (AFU)

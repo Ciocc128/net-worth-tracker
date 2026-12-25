@@ -9,7 +9,7 @@ Verifica: REN3.1–3 and the variants by hand, Vitest parity with the page, one 
 ```
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren3a--correct-current-annual-pdf) · After REN11 (merged) and REN12a (same file).
-[D-REN8, D-REN32](README.md) and the proposed [D-REN51–53](README.md#34-ren12a-ren9-and-ren3a-proposals) apply.
+[D-REN8, D-REN32](README.md) and the proposed [D-REN51–53](README.md#34-ren12a-ren9-and-ren3a-decisions) apply.
 Audit R03, R13, R14, T04. Codex's critique of 2026-12-25 is integrated (§ 6). Awaiting Giorgio's approval. Implementation needs separate authorization.
 
 ## 1. Outcome and scope (AFU)
