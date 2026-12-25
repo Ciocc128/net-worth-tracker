@@ -31,8 +31,8 @@
  * CACHE_MATH_VERSION. Every collection is read ONCE, through the app's shared hooks
  * (lib/hooks/usePerformanceData.ts), and handed to the service; the snapshots are resolved onto
  * the configurable base (`resolvePerformanceBase`: which capital, from which month the pension
- * funds count, which boundary flows), so a period switch and a custom range recompute from
- * memory. The dividend yields of the five periods come from one route, asked together with the
+ * funds count, which boundary flows), so a period switch recomputes from memory; a custom range is
+ * measured on the same base with the rows of its own instant (performanceQueries.ts). The dividend yields of the five periods come from one route, asked together with the
  * metrics and merged in. The window is always read back off the payload (`nominalPeriodStart`,
  * `selectSnapshotsForMetrics`), never re-derived from today's date.
  *
@@ -51,13 +51,12 @@ import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  calculatePerformanceForPeriod,
   preparePerformanceChartData,
   selectSnapshotsForMetrics,
   prepareMonthlyReturnsHeatmap,
   prepareUnderwaterDrawdownData,
 } from '@/lib/services/performanceService';
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { usePerformanceData } from '@/lib/hooks/usePerformanceData';
 import { useFreshness } from '@/lib/hooks/useFreshness';
@@ -76,12 +75,11 @@ import {
 } from '@/lib/utils/tabletComposition';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import { liftedBlocks } from '@/lib/utils/verdictStrip';
-import { performanceYieldsQueryOptions, withYields } from '@/lib/query/performanceQueries';
+import type { PerformanceRange } from '@/lib/query/performanceQueries';
 import { resolveHasBaseline, type PerformanceBaseResolution } from '@/lib/utils/performanceBase';
 import { resolveCenteredModalOrigin } from '@/lib/utils/modalOrigin';
 import { attributePeriodReturn, sumDividendsByAsset, type DividendReceipt } from '@/lib/utils/performanceAttribution';
-import type { PerformanceData, PerformanceMetrics, TimePeriod, PeriodMonth } from '@/types/performance';
-import type { PerformanceYields } from '@/lib/utils/dividendYield';
+import type { PerformanceMetrics, TimePeriod, PeriodMonth } from '@/types/performance';
 import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { PensionContribution } from '@/types/pension';
 import type { AssetTransaction } from '@/types/assetTransactions';
@@ -184,9 +182,6 @@ const DEFAULT_BASE: Pick<PerformanceBaseResolution, 'options' | 'pensionEntryMon
 /** The reference model of the verdict: the first definition, the classic balanced allocation. */
 const REFERENCE_BENCHMARK = BENCHMARKS[0];
 
-/** The custom range's key in the yields request. */
-const CUSTOM_YIELD_KEY = 'custom';
-
 // Stable empties: a fresh `[]` per render would re-run every memo that reads it.
 const NO_SNAPSHOTS: MonthlySnapshot[] = [];
 const NO_ASSETS: Asset[] = [];
@@ -221,32 +216,6 @@ function resolvePerformanceSections(input: { hasAttribution: boolean; realized: 
     if (section.id === PERFORMANCE_SECTION_IDS.benchmark) return [{ ...section, failed: input.benchmarkFailed }];
     return [section];
   });
-}
-
-/**
- * The custom range's dividend yields. A yield that cannot be read leaves the range without it,
- * like the five periods. Module-level so the page's try block holds no conditional: keeps the page
- * compilable by the React Compiler.
- */
-async function readCustomRangeYields(
-  queryClient: QueryClient,
-  ownerId: string,
-  measured: PerformanceMetrics,
-  now: Date,
-): Promise<PerformanceYields | undefined> {
-  const yields = measured.hasInsufficientData
-    ? undefined
-    : await queryClient
-        .fetchQuery(
-          performanceYieldsQueryOptions(ownerId, [
-            { key: CUSTOM_YIELD_KEY, startDate: measured.startDate, dividendEndDate: measured.dividendEndDate, numberOfMonths: measured.numberOfMonths },
-          ], now),
-        )
-        .catch((error) => {
-          console.warn('Dividend yields not read for the custom range:', error);
-          return undefined;
-        });
-  return yields?.[CUSTOM_YIELD_KEY];
 }
 
 /** «1 ago 2025» for the compact header's description. */
@@ -326,27 +295,25 @@ export default function PerformancePage() {
   const [selectedPeriod, setSelectedPeriod] = useState<TimePeriod>('YTD');
   const [showCustomDateDialog, setShowCustomDateDialog] = useState(false);
   const [showAIAnalysisDialog, setShowAIAnalysisDialog] = useState(false);
-  /** The custom range's metrics, computed here on demand; the five periods come from the hook. */
-  const [customMetrics, setCustomMetrics] = useState<PerformanceMetrics | null>(null);
+  /** The MONTHS of the custom range, never its metrics: those follow the data, like the five periods'. */
+  const [customRange, setCustomRange] = useState<PerformanceRange | null>(null);
   // Every read of the page — the six collections once, then the metrics and the yields together
   // (lib/hooks/usePerformanceData.ts). A failed read is not an empty set: `loadFailed` gets an
   // alert, never a verdict about zeros.
-  const loaded = usePerformanceData(ownerId);
-  const { loading, loadFailed, isRefreshing, refresh } = loaded;
+  const loaded = usePerformanceData(ownerId, customRange);
+  const { performanceData, isRefreshing, refresh } = loaded;
+  const isCustomSelected = selectedPeriod === 'CUSTOM';
+  const loadFailed = loaded.loadFailed || (isCustomSelected && loaded.customFailed);
+  const loading = loaded.loading || (isCustomSelected && loaded.customLoading);
   // The resolved base (which capital, the pension entry month, the boundary flows) with its
-  // projected snapshots — what a period switch and a custom range recompute from, in memory — the
+  // projected snapshots — what a period switch recomputes from, in memory — the
   // inputs the attribution reads beside it, and the dividends it adds to each instrument.
   const base = loaded.base;
-  const returnFlows = loaded.returnFlows;
   const cachedSnapshots = base?.snapshots ?? NO_SNAPSHOTS;
   const assets = loaded.assets ?? NO_ASSETS;
   const pensionContributions = loaded.contributions ?? NO_CONTRIBUTIONS;
   const dividends = loaded.dividends ?? NO_DIVIDENDS;
   const trades = loaded.trades ?? NO_TRADES;
-  const performanceData = useMemo<PerformanceData | null>(
-    () => (loaded.performanceData ? { ...loaded.performanceData, custom: customMetrics } : null),
-    [loaded.performanceData, customMetrics],
-  );
   // «Aggiornato alle…» in the header while figures restored from the persisted cache are reread.
   const freshness = useFreshness(loaded.freshnessQueries);
   // Where each window grows from: the header button, resolved at the click
@@ -368,7 +335,6 @@ export default function PerformancePage() {
   const ledgerMeta = ledgerMetaQuery.data;
   const isLedgerMigrated = !!ledgerMeta;
   const ledgerTrades = isLedgerMigrated ? trades : NO_TRADES;
-  // The custom range asks its yields through the same query options as the five periods.
   const queryClient = useQueryClient();
 
   // The six model portfolios, one fixed hook each (React rules: a stable hook count), all enabled:
@@ -420,11 +386,11 @@ export default function PerformancePage() {
 
   /**
    * «Aggiorna» (and the retry of a failed read): the six collections read anew, the metrics
-   * recomputed past the Firestore cache, the yields asked again. A custom range was measured on
-   * the snapshots of before, so it goes: the page returns to the year to date.
+   * recomputed past the Firestore cache, the yields asked again. The page returns to the year to date
+   * from a custom range, as it always did.
    */
   const handleRefresh = async () => {
-    setCustomMetrics(null);
+    setCustomRange(null);
     if (selectedPeriod === 'CUSTOM') setSelectedPeriod('YTD');
     const refreshed = await refresh();
     if (!refreshed) toast.error('Errore nel caricamento delle metriche di performance');
@@ -440,29 +406,12 @@ export default function PerformancePage() {
     BENCHMARKS.forEach((model) => void queryClient.refetchQueries({ queryKey: queryKeys.benchmarks.returns(model.id) }));
   };
 
-  /** A custom range recomputes from the base's snapshots — no round trip but the yields of its window. */
-  const handleCustomDateRange = async (startMonth: PeriodMonth, endMonth: PeriodMonth) => {
-    if (!user || !ownerId || !performanceData || cachedSnapshots.length === 0) return;
-    // Read before the try, which may hold no `?.`/`??` under the React Compiler.
-    const pensionFlows = base?.pensionFlows ?? [];
-    const portfolioFlows = base?.portfolioFlows ?? [];
-    const rangeReturnFlows = returnFlows ?? undefined;
+  /** A custom range is measured first and shown after: the page keeps its period while it waits. */
+  const handleCustomDateRange = async (start: PeriodMonth, end: PeriodMonth) => {
+    if (!user || !performanceData || cachedSnapshots.length === 0) return;
     try {
-      const measured = await calculatePerformanceForPeriod(
-        ownerId,
-        cachedSnapshots,
-        'CUSTOM',
-        performanceData.ytd.riskFreeRate,
-        startMonth,
-        endMonth,
-        undefined,
-        performanceData.ytd.dividendCategoryId,
-        pensionFlows,
-        portfolioFlows,
-        rangeReturnFlows,
-        loaded.clock,
-      );
-      setCustomMetrics(withYields(measured, await readCustomRangeYields(queryClient, ownerId, measured, loaded.clock)));
+      await loaded.measureRange({ start, end });
+      setCustomRange({ start, end });
       handlePeriodChange('CUSTOM');
       toast.success('Periodo personalizzato calcolato');
     } catch (error) {
