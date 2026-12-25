@@ -7,11 +7,13 @@ import { describe, expect, it } from 'vitest';
 import type { BudgetItem, BudgetPeriod } from '@/types/budget';
 import type { Expense, ExpenseCategory, ExpenseType } from '@/types/expenses';
 import {
+  addPromisedAmount,
   buildPlanCategories,
   buildVoiceForecast,
   changeItemPeriod,
   computeBudgetPlan,
   coveredMonths,
+  expectedSpending,
   fitVariableBudgets,
   incomeOfYear,
   isValidSavings,
@@ -35,6 +37,7 @@ import {
   describeMonthlyOverCeiling,
   describePlanVerdict,
 } from '@/lib/utils/budgetNarrative';
+import { describeVoiceNote } from '@/lib/utils/budgetPlanNarrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 
 const DECEMBER = new Date(2026, 11, 20, 12);
@@ -455,6 +458,200 @@ describe('fitVariableBudgets', () => {
       }
       expect(over - cut).toBeLessThanOrEqual(0.005);
     }
+  });
+});
+
+// ─── Single expenses already in the calendar (IM3) ───────────────────────────
+
+/**
+ * doc/impegni-da-pagare/README.md § 10.3: the fourteen cases the owner approved before the code, each
+ * worked out by hand there. `R` spent in the closed months, `O × r` the usual spending of the months
+ * left, `I` the single rows dated in them, `G` the part of `I` after today.
+ */
+describe('the single expenses already in the calendar (IM3)', () => {
+  const CHRISTMAS = new Date(2026, 11, 25, 12);
+  const TENTH = new Date(2027, 2, 10, 12);
+  const on = (year: number, month: number, date: number, amount: number, category: string, extra: Partial<Expense> = {}) =>
+    row(year, month, amount, category, { ...extra, date: new Date(year, month - 1, date, 12) });
+  /** Makes the account a year old: twelve months of history, in another category. */
+  const old = row(2025, 12, 10, 'svago');
+  const noteOf = (...args: Parameters<typeof describeVoiceNote>) => describeVoiceNote(...args)?.text.replace(/\u00a0/g, ' ');
+  /** A category on its own, with or without a budget. */
+  const lineOf = (category: string, rows: Expense[], now: Date, items: BudgetItem[] = []) =>
+    buildPlanCategories(categories, items, { rows, now }).find((l) => l.categoryId === category)!;
+
+  const trips = [row(2026, 2, 800, 'viaggi'), row(2026, 8, 400, 'viaggi'), old, row(2027, 5, 500, 'viaggi')];
+
+  it('keeps a commitment inside the usual spending, and adds it only when asked (1)', () => {
+    const trip = forecastOf('viaggi', trips, CHRISTMAS);
+    expect([trip.singlesAhead, trip.promised, trip.forecast]).toEqual([500, 500, 1200]); // max(1200, 500)
+    expect(noteOf(trip, 12, 'annual')).toBe('già promessi 500 €');
+    expect(forecastAmount(trip, 'annual', 12)).toBe(1200);
+    expect(addPromisedAmount(trip, 'annual', 12, null)).toBe(1700); // 1200 + 500
+    // 1700 / 12 = 141.67 → 140: the commitment itself, 41.67 a month, is far below.
+    expect(addPromisedAmount(trip, 'monthly', 12, null)).toBe(140);
+    // Written already, there is nothing left to add.
+    expect(addPromisedAmount(trip, 'annual', 12, 1700)).toBeNull();
+    expect(addPromisedAmount(trip, 'annual', 12, 1200)).toBe(1700);
+  });
+
+  it('does not count twice commitments as large as the history (2)', () => {
+    const gifts = forecastOf('regali', [old, row(2026, 11, 400, 'regali'), row(2027, 1, 100, 'regali'), row(2027, 4, 300, 'regali')], CHRISTMAS);
+    expect(gifts.forecast).toBe(400);
+    expect(addPromisedAmount(gifts, 'annual', 12, null)).toBe(800);
+  });
+
+  it('lists a category that has only a commitment (3)', () => {
+    const promised = row(2027, 3, 900, 'casa');
+    const house = lineOf('casa', [old, promised], CHRISTMAS).forecast;
+    expect([house.total, house.forecast, proposePeriod(house)]).toEqual([0, 900, 'annual']);
+    expect(forecastAmount(house, 'annual', 12)).toBe(900);
+    expect(addPromisedAmount(house, 'annual', 12, null)).toBeNull(); // max(0, 0) + 900 = «Usa»
+    // Under six months of history the proposal is by the month.
+    expect(proposePeriod(lineOf('casa', [row(2026, 9, 10, 'svago'), promised], CHRISTMAS).forecast)).toBe('monthly');
+  });
+
+  it('raises the forecast to commitments larger than the history (4)', () => {
+    const dinners = forecastOf('ristoranti', [...monthly(2025, 12, 12, 100, 'ristoranti'), row(2027, 6, 1800, 'ristoranti')], CHRISTMAS);
+    expect([dinners.forecast, proposePeriod(dinners), forecastAmount(dinners, 'monthly', 12)]).toEqual([1800, 'monthly', 150]);
+  });
+
+  it('counts the commitments «fuori dal budget» in F, once on the whole (5)', () => {
+    const apart = (month: number, amount: number, extra: Partial<Expense> = {}) => row(2027, month, amount, 'casa', { excludeFromBudget: true, ...extra });
+    expect(outsideBudget({ rows: [old, apart(4, 250)], now: CHRISTMAS })).toBe(250);
+    // 600 of history in one category, 250 promised in another: max(600, 250), not 850.
+    const history = row(2026, 6, 600, 'ristoranti', { excludeFromBudget: true });
+    expect(outsideBudget({ rows: [old, history, apart(4, 250)], now: CHRISTMAS })).toBeCloseTo(600, 6);
+    // Income, transfers and series stay out of it, and so does a row of another year.
+    const not = [apart(4, 90, { type: 'income' }), apart(4, 90, { type: 'transfer' }), apart(4, 90, { isRecurring: true, recurringParentId: 's' }), row(2028, 1, 90, 'casa', { excludeFromBudget: true })];
+    expect(outsideBudget({ rows: [old, ...not], now: CHRISTMAS })).toBe(0);
+    // And none of it is a category's.
+    expect(forecastOf('casa', [old, apart(4, 250)], CHRISTMAS).forecast).toBe(0);
+  });
+
+  it('counts what this month already spent, during the year (6)', () => {
+    // History March 2026 → February 2027: 1200 + the 300 of January = 1500, 125 a month.
+    const rows = [row(2026, 3, 10, 'svago'), row(2026, 7, 1200, 'viaggi'), row(2027, 1, 300, 'viaggi'), on(2027, 3, 3, 100, 'viaggi'), on(2027, 7, 1, 2000, 'viaggi')];
+    const trip = forecastOf('viaggi', rows, TENTH);
+    expect([trip.spentInClosedMonths, trip.singlesAhead, trip.promised, trip.ordinaryMonthly]).toEqual([300, 2100, 2000, 125]);
+    expect(trip.forecast).toBe(2400); // 300 + max(1250, 2100)
+    expect(addPromisedAmount(trip, 'annual', 10, null)).toBe(3550); // 300 + max(1250, 100) + 2000
+  });
+
+  it('charges a budget below the commitment with the commitment, and says so (7)', () => {
+    const line = lineOf('casa', [old, row(2027, 3, 900, 'casa')], CHRISTMAS, [item('casa', 600, 'annual')]);
+    expect(expectedSpending(line, 12)).toBe(900);
+    expect(noteOf(line.forecast, 12, null, line.budget)).toBe('Già promessi 900 €: il budget è più basso.');
+    expect(noteOf(line.forecast, 12, null, item('casa', 900, 'annual'))).toBe('già promessi 900 €');
+    // 900,40 against 900: the figure goes up to the euro, or the sentence would contradict itself.
+    const cents = lineOf('casa', [old, row(2027, 3, 900.4, 'casa')], CHRISTMAS).forecast;
+    expect(noteOf(cents, 12, null, item('casa', 900, 'annual'))).toBe('Già promessi 901 €: il budget è più basso.');
+    // 900 / 12 = 75 a month, printed as the lowest budget that covers it.
+    expect(noteOf(line.forecast, 12, null, item('casa', 70))).toBe('Già promessi 80 € al mese: il budget è più basso.');
+    expect(noteOf(line.forecast, 12, null, item('casa', 75))).toBe('già promessi 900 €');
+  });
+
+  it('says «spesi o promessi» when part of it is already paid', () => {
+    // 300 in January and 500 in July: 800 against 600 a year. By the month only the 500 ahead weigh.
+    const trip = forecastOf('viaggi', [row(2026, 3, 10, 'svago'), row(2027, 1, 300, 'viaggi'), row(2027, 7, 500, 'viaggi')], TENTH);
+    expect(noteOf(trip, 10, null, item('viaggi', 600, 'annual'))).toBe('Già spesi o promessi 800 €: il budget è più basso.');
+    expect(noteOf(trip, 10, null, item('viaggi', 40))).toBe('Già promessi 50 € al mese: il budget è più basso.');
+  });
+
+  it('never cuts a budget below what is promised (8)', () => {
+    const line = lineOf('viaggi', trips, CHRISTMAS, [item('viaggi', 1200, 'annual')]);
+    expect(fitVariableBudgets([line], 900, 12)).toEqual({ status: 'insufficient', missing: 200 }); // 1200 − 500 = 700
+    expect(fitVariableBudgets([line], 400, 12)).toMatchObject({ amounts: { 'b-viaggi': 800 } });
+    expect(fitVariableBudgets([line], 700, 12)).toMatchObject({ amounts: { 'b-viaggi': 500 } });
+  });
+
+  it('leaves out the rows of the years beside, and the series as they were (9)', () => {
+    const beside = [on(2026, 12, 28, 400, 'corso'), on(2028, 1, 10, 400, 'corso')];
+    const course = forecastOf('corso', [old, ...series(2026, 9, 12, 100, 'corso'), ...beside], CHRISTMAS);
+    expect([course.singlesAhead, course.promised, course.seriesAhead, course.forecast]).toEqual([0, 0, 1200, 1200]);
+    // The edges of the planned year are inside.
+    const edges = forecastOf('casa', [old, on(2027, 1, 1, 30, 'casa'), on(2027, 12, 31, 40, 'casa')], CHRISTMAS);
+    expect(edges.promised).toBe(70);
+  });
+
+  it('splits today from tomorrow on the Italian calendar', () => {
+    const at = (iso: string, amount: number) => row(2027, 3, amount, 'casa', { date: new Date(iso) });
+    const now = new Date('2027-03-10T22:30:00Z'); // 23:30 in Italy
+    const house = forecastOf('casa', [at('2027-03-10T22:59:00Z', 100), at('2027-03-10T23:00:00Z', 200)], now);
+    expect([house.singlesAhead, house.promised, house.spentToDate]).toEqual([300, 200, 100]);
+  });
+
+  it('changes no figure without single rows in the months left (10)', () => {
+    for (const { rows, now } of [sketch, { rows: MARCH_LEDGER, now: MARCH }]) {
+      for (const line of buildPlanCategories(categories, BUDGETS, { rows, now })) {
+        const { forecast: f, budget } = line;
+        const remaining = remainingMonths(now);
+        expect([f.singlesAhead, f.promised]).toEqual([0, 0]);
+        expect(f.forecast).toBeCloseTo(f.spentInClosedMonths + f.ordinaryMonthly * remaining + f.seriesAhead, 9);
+        expect(addPromisedAmount(f, 'annual', remaining, null)).toBeNull();
+        if (budget?.period === 'annual') expect(expectedSpending(line, remaining)).toBe(Math.max(budget.amount, f.spentToDate));
+        if (budget?.period === 'monthly') expect(expectedSpending(line, remaining)).toBe(f.spentInClosedMonths + budget.amount * remaining);
+      }
+    }
+  });
+
+  it('counts the current month whole, paid and to pay (11)', () => {
+    // History 50 a month and nothing in 2027's closed months: March → December 2026, 60 each.
+    const past = monthly(2026, 3, 10, 60, 'casa');
+    const paid = on(2027, 3, 3, 800, 'casa');
+    const house = forecastOf('casa', [...past, paid, on(2027, 3, 20, 200, 'casa')], TENTH);
+    expect([house.ordinaryMonthly, house.singlesAhead, house.promised, house.forecast]).toEqual([50, 1000, 200, 1000]);
+    expect(forecastAmount(house, 'annual', 10)).toBe(1000);
+    expect(addPromisedAmount(house, 'annual', 10, null)).toBeNull(); // max(500, 800) + 200 = 1000
+    const alone = forecastOf('casa', [...past, paid], TENTH);
+    expect(alone.forecast).toBe(800);
+    expect(noteOf(alone, 10, null)).toBeUndefined();
+  });
+
+  it('adds series and instalments beside the maximum, and enters the category once (12)', () => {
+    const inSub = { subCategoryId: 'lavori' };
+    const rows = [
+      ...monthly(2025, 12, 12, 50, 'casa'),
+      row(2027, 5, 900, 'casa', inSub),
+      ...series(2027, 1, 12, 50, 'casa'),
+      ...monthly(2027, 1, 4, 50, 'casa', { isInstallment: true, installmentParentId: 'rate' }),
+    ];
+    const sub = item('casa', 300, 'annual', { scope: 'subcategory', subCategoryId: 'lavori' });
+    const { lines, plan } = planFor({ rows, now: CHRISTMAS }, [sub], 0);
+    const house = lines.find((l) => l.categoryId === 'casa')!;
+    expect([house.forecast.seriesAhead, house.forecast.forecast]).toEqual([800, 1700]); // 800 + max(600, 900)
+    expect(plan.expected).toBe(1700);
+    // (600 + 200) / 12 = 66.67 a month in the calendar, against an average of 50 without them.
+    expect(noteOf(house.forecast, 12, 'monthly')).toBe('in calendario 67 € al mese · già promessi 900 €');
+  });
+
+  it('stops a monthly budget at the month\'s share of the commitment (13)', () => {
+    const rows = [row(2026, 3, 10, 'svago'), on(2027, 3, 3, 300, 'viaggi'), on(2027, 8, 1, 750, 'viaggi')];
+    const at = (amount: number) => lineOf('viaggi', rows, TENTH, [item('viaggi', amount)]);
+    expect(at(150).forecast.singlesAhead).toBe(1050);
+    expect(expectedSpending(at(150), 10)).toBe(1500);
+    expect(expectedSpending(at(100), 10)).toBe(1050); // 100 × 10 would not pay for it
+    expect(fitVariableBudgets([at(150)], 500, 10)).toEqual({ status: 'insufficient', missing: 100 }); // (150 − 110) × 10 = 400
+    expect(fitVariableBudgets([at(150)], 400, 10)).toMatchObject({ amounts: { 'b-viaggi': 110 } });
+    expect(expectedSpending(at(110), 10)).toBe(1100);
+  });
+
+  it('rounds «Usa» up when rounding down would not cover the commitment (14)', () => {
+    const house = (amount: number) => forecastOf('casa', [old, row(2027, 5, amount, 'casa')], CHRISTMAS);
+    expect(forecastAmount(house(1000), 'monthly', 12)).toBe(90); // 83.33 → 80 would be 960 a year
+    expect(forecastAmount(house(1000), 'annual', 12)).toBe(1000);
+    expect(forecastAmount(house(1020), 'annual', 12)).toBe(1020);
+    const allVariable = { kind: 'expense', scope: 'type', expenseType: 'variable' } as const;
+    const context = { rows: [row(2025, 12, 0, 'svago'), row(2027, 5, 1000, 'casa')], now: CHRISTMAS };
+    expect(suggestBudgetAmount(allVariable, 'monthly', context)).toBe(90);
+  });
+
+  it('takes a sum of cents on a multiple of 10 as that multiple', () => {
+    // 68.39 + 24.59 + 74.19 + 2.83 = 170, but 170.00000000000003 in floats: the floor is 170, not 180.
+    const rows = [old, ...[68.39, 24.59, 74.19, 2.83].map((amount) => row(2027, 5, amount, 'casa'))];
+    const line = lineOf('casa', rows, CHRISTMAS, [item('casa', 250, 'annual')]);
+    expect(line.forecast.promised).toBeGreaterThan(170);
+    expect(fitVariableBudgets([line], 80, 12)).toMatchObject({ amounts: { 'b-casa': 170 } });
   });
 });
 

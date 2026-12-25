@@ -10,7 +10,7 @@
 > **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8); da implementare. Resta da
 > confermare D-IM7, e i casi di § 10.2 si approvano prima del codice di IM2.
 > IM3 (il piano dei budget) nasce da una sua richiesta delle 17:23: integrazione, regola e ordine sono decisi (17:32);
-> regole e casi di § 10.3 approvati alle 18:47, da implementare. Critica di Codex del 25/12 su 830d80b: «approvabile con correzioni», recepite
+> regole e casi di § 10.3 approvati alle 18:47; **codice scritto** (§ 5.6 «Nel codice»). Critica di Codex del 25/12 su 830d80b: «approvabile con correzioni», recepite
 > in §§ 5.6 e 10.3.
 > Cifre inventate.
 
@@ -148,7 +148,7 @@ data tecnica: un limite accettato, da rivedere se dà fastidio.
 
 ### 5.6 Nel piano dei budget (IM3)
 
-**Oggi** (`createPlanReader`, `lib/utils/budgetPlan.ts`; doc/pianificazione-budget § 5.3) la previsione di una voce è
+**Prima di IM3** (`createPlanReader`, `lib/utils/budgetPlan.ts`; doc/pianificazione-budget § 5.3) la previsione di una voce è
 `R + O × r + Σ C(m)`: speso nei mesi chiusi, spesa ordinaria dello storico, serie in calendario. Una voce singola futura è
 esclusa di proposito, «è già nella spesa ordinaria». Non sempre è vero: con 900 € di Casa in calendario a marzo e nessuno
 storico, la categoria **non compare** nel piano. Lo stesso vale per `F`, le spese «fuori dal budget».
@@ -185,6 +185,12 @@ Durante l'anno cambia anche una cosa di oggi: quello che hai già speso nel mese
 
 **Fuori da `M`**: ricorrenze e rate ancora da pagare. Sono già nella previsione, ma un budget scritto sotto le rate resta com'è oggi, senza
 avviso. Previsione delle sottocategorie: ognuna fa il suo massimo, quindi la somma può superare quella della categoria.
+
+**Nel codice** (`lib/utils/budgetPlan.ts`, `budgetPlanNarrative.ts`): `VoiceForecast.singlesAhead` è `I`, `promised` è `G`,
+`committedAmount` è `M`, `committedFloor` è `⌈M⌉`, `addPromisedAmount` è «Aggiungili». Tre dettagli che il testo sopra non diceva: la
+parte «in calendario» della nota c'è alla condizione di sempre (la serie sposta la previsione di oltre 10 € al mese); con un
+budget sotto `M` la nota ambra prende il posto di quella neutra e tiene «Aggiungili»; senza nessuno storico la previsione si
+stampa lo stesso se ci sono voci singole, invece di «—».
 
 **Con l'accantonamento** (§ 9, passo 4) una spesa pagata nel 2027 ma assegnata a dicembre 2026 non entra in `I`, `G` e nello
 speso del 2027: i soldi sono già stati contati nel 2026. Da specificare lì.

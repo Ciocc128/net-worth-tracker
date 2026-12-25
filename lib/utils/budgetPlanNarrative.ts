@@ -10,7 +10,7 @@
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { BudgetPeriod } from '@/types/budget';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
-import { PLAN_HISTORY_MONTHS, planYear, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
+import { PLAN_HISTORY_MONTHS, committedAmount, committedFloor, planYear, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
 import { getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
@@ -127,20 +127,39 @@ export function planBarLabel(part: PlanBarPart, remaining: number): string {
 }
 
 export interface VoiceNote {
-  tone: 'calendar' | 'muted';
+  tone: 'calendar' | 'muted' | 'warning';
   text: string;
 }
 
 /**
- * The one note under a row's name: a series that moves the forecast away from the average, or why a
- * voice without a budget is proposed «all'anno» — the few months, or the one that weighs too much
- * («9 mesi su 12» would not explain a peak).
+ * The one note under a row's name. First a budget below what is already spent or promised, in amber; then
+ * what the calendar holds: a series that moves the forecast away from the average, and the single expenses
+ * promised; last, why a voice without a budget is proposed «all'anno» — the few months, or the one that
+ * weighs too much («9 mesi su 12» would not explain a peak).
  */
-export function describeVoiceNote(voice: VoiceForecast, remaining: number, proposed: BudgetPeriod | null): VoiceNote | null {
-  const series = voice.seriesAhead / remaining;
-  if (series > 0 && Math.abs(voice.ordinaryMonthly + series - voice.monthly) > 10) {
-    return { tone: 'calendar', text: `in calendario ${euro(series)} al mese` };
+export function describeVoiceNote(
+  voice: VoiceForecast,
+  remaining: number,
+  proposed: BudgetPeriod | null,
+  budget: { amount: number; period: BudgetPeriod } | null = null,
+): VoiceNote | null {
+  const promised = voice.promised > 0;
+  if (budget && promised) {
+    const committed = committedAmount(voice, budget.period, remaining);
+    if (budget.amount < committed - 0.005) {
+      const annual = budget.period === 'annual';
+      const spent = annual ? voice.spentToDate > 0 : voice.singlesAhead - voice.promised > 0.005;
+      // Up to the euro: 900,40 promised against a budget of 900 must not read «già promessi 900».
+      const amount = annual ? euro(Math.ceil(committed - 0.005)) : `${euro(committedFloor(voice, 'monthly', remaining))} al mese`;
+      return { tone: 'warning', text: `${spent ? 'Già spesi o promessi' : 'Già promessi'} ${amount}: il budget è più basso.` };
+    }
   }
+  const series = voice.seriesAhead / remaining;
+  const calendar = [
+    ...(series > 0 && Math.abs(voice.ordinaryMonthly + series - voice.monthly) > 10 ? [`in calendario ${euro(series)} al mese`] : []),
+    ...(promised ? [`già promessi ${euro(voice.promised)}`] : []),
+  ];
+  if (calendar.length > 0) return { tone: 'calendar', text: calendar.join(' · ') };
   if (proposed !== 'annual' || voice.monthsWithSpending === 0) return null;
   if (voice.monthsWithSpending > 6) {
     return { tone: 'muted', text: `${formatPercentageIt(voice.peakShare * 100, 0)} in un mese: meglio all'anno` };
