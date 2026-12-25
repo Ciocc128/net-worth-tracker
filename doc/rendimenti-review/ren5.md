@@ -5,7 +5,7 @@ Categoria: Critico e diffuso
 Motivo: AssetMovementsDialog passes no dividends to computeAssetTotalReturn, which also drops purchase fees.
         computeAssetXirr counts those fees, returns the first root it meets and dates a migrated cost to the migration.
 Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
-Verifica: REN5.1–3 and the variants by hand, Vitest, e2e on emulators, XIRR timing on Giorgio's iPhone.
+Verifica: REN5.1–3 and the variants by hand, Vitest, e2e on emulators, XIRR timing on Giorgio's iPhone (done, § 7).
 ```
 
 2026-12-25 · Base `855d98d` · [Phase 1](tasks.md#ren5--economic-instrument-total-and-holding-cycles) · After [REN17a](ren17a.md) (#354) and [FIX Movimenti](fix-movimenti.md) (#350), both merged.
@@ -213,7 +213,7 @@ Case 3 has exactly 365 days and keeps its XIRR. Add one instrument with a fee, a
 **Refresh.** Record a purchase on an instrument with a payment due today, with the receipts read delayed, then failing: no stale or partial total is
 painted, and the next trade can be entered. Edit a coupon in Dividendi, go back to Movimenti: the new amount is there without a reload.
 
-## 7. Before the code: XIRR on Giorgio's iPhone (D-REN64)
+## 7. XIRR on Giorgio's iPhone (D-REN64)
 
 [Measurement page](https://claude.ai/artifact/9XYksKcZ3S51TiNHiyMpzF), private. It runs the merged `datedXirr.ts` on invented flows on the main thread, as the app would, and shows one
 verdict and a table to screenshot. Giorgio opens it on the iPhone and presses one button.
@@ -228,7 +228,10 @@ is part of REN5 and the third cell waits behind its skeleton. Record phone, iOS 
 
 | Device | Instrument, max | Portfolio, max | Outcome |
 | --- | --- | --- | --- |
-| _to be measured_ | | | |
+| Giorgio's iPhone, Claude app (web view), 2026-12-25, one run | **17 ms** | **54 ms** (30 years daily, cold; 27 ms warm) | REN5 computes synchronously, no Web Worker |
+
+The phone model and iOS version were not recorded, and the timer has a resolution of 1 ms. The portfolio result exceeds the limit on its
+first run: REN17b must choose between chunking, a Web Worker and a measure on its real number of flows.
 
 ## 8. Declared limits
 
