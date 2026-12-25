@@ -3,14 +3,15 @@
 > Card Todoist «FEAT: Accantonamenti per le spese future» (`6jFqWQw2VpjVFv4J`). Nasce dal confronto sugli accantonamenti
 > del 24 e 25 dicembre 2026: prima l'elenco delle spese già decise e non ancora pagate, poi le evoluzioni di § 9.
 >
-> **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/SfKReZHRcRXFjcC6Ee16Bq, sezioni «1. La base» e «E
-> se non so quando pagherò?» e «Nel piano dei budget». Dove il testo e uno schizzo dicono due cose diverse vale il testo, e la differenza si segnala
-> al proprietario prima di implementarla.
+> **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/SfKReZHRcRXFjcC6Ee16Bq, sezioni «1. La base»,
+> «E se non so quando pagherò?» e «Nel piano dei budget». Dove il testo e uno schizzo dicono due cose diverse vale il testo, e la
+> differenza si segnala al proprietario prima di implementarla.
 >
 > **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8); da implementare. Resta da
 > confermare D-IM7, e i casi di § 10.2 si approvano prima del codice di IM2.
 > IM3 (il piano dei budget) nasce da una sua richiesta delle 17:23: integrazione, regola e ordine sono decisi (17:32);
-> D-IM14 è da confermare e Codex deve ancora criticare la specifica.
+> D-IM14, D-IM16 e i casi di § 10.3 sono da confermare. Critica di Codex del 25/12 su 830d80b: «approvabile con correzioni», recepite
+> in §§ 5.6 e 10.3.
 > Cifre inventate.
 
 ## 1. Obiettivo
@@ -152,28 +153,40 @@ data tecnica: un limite accettato, da rivedere se dà fastidio.
 esclusa di proposito, «è già nella spesa ordinaria». Non sempre è vero: con 900 € di Casa in calendario a marzo e nessuno
 storico, la categoria **non compare** nel piano. Lo stesso vale per `F`, le spese «fuori dal budget».
 
-**Definizioni**, per ogni voce, sulle righe che contano per il budget (`expenseMatchesItem`) e non sono di una serie:
+**Definizioni**, per ogni voce, direttamente sulle sue righe che contano per il budget (`expenseMatchesItem`) e non sono di una serie:
 
-- `I` = voci singole con la data nei mesi che restano dell'anno del piano, passate o future (il mese di oggi conta intero);
-- `P` = la parte di `I` con la data dopo oggi: gli **impegni**. Una voce di IM2 vale con la sua data tecnica.
+- `I` = voci singole con la data nei mesi che restano dell'anno del piano, **già pagate o ancora da pagare**: il mese di oggi conta
+  intero (D-IM16). A dicembre il mese di oggi è fuori, perché il piano è dell'anno dopo;
+- `G` = la parte di `I` con la data dopo oggi (giorno italiano): il **già promesso**. Una voce di IM2 vale con la sua data tecnica;
+- `M` = la **soglia**, quanto è già speso o promesso nel periodo del budget: annuale `speso fino a oggi + G`, mensile `I / r`.
+- `⌈x⌉` = arrotondamento per eccesso a 10 €.
 
 **Previsione**: `forecast = R + Σ C(m) + max(O × r, I)`. L'impegno è di solito una delle spese che la categoria fa ogni anno, quindi
 sta dentro lo storico; quando lo supera, alza la previsione. Le righe sono già tutte in `planWindow`: nessuna lettura in più.
+Durante l'anno cambia anche una cosa di oggi: quello che hai già speso nel mese in corso non può più mancare dalla previsione.
 
-- **«Usa X»**: all'anno come oggi, sulla previsione nuova; al mese `round((forecast − R) / r / 10) × 10`, uguale a oggi quando
-  `O × r ≥ I`. Mese o anno proposto: regola di oggi (D-PB6).
-- **Nota sotto il nome**, con `P > 0`: «già promessi 500 €». Prende il posto di «meglio all'anno»; se c'è anche una serie, «in
+- **«Usa X»**: gli arrotondamenti di oggi sulla previsione nuova (all'anno a 50 €, al mese `round((forecast − R) / r / 10) × 10`); con
+  `I > 0` mai sotto `⌈M⌉`. Senza questo limite 1.000 € promessi darebbero 80 € al mese, cioè 960. Mese o anno proposto: regola di oggi
+  (D-PB6). Vale anche per il suggerimento di un budget per tipo o sottocategoria (`suggestBudgetAmount`).
+- **Nota sotto il nome**, con `G > 0`: «già promessi 500 €». Prende il posto di «meglio all'anno»; se c'è anche una serie, «in
   calendario 30 € al mese · già promessi 500 €».
-- **«Aggiungili»**, nella nota, solo con `O × r > 0`: scrive nel campo la cifra con gli impegni in più,
-  `R + Σ C(m) + O × r + P`, nel periodo della riga e con gli arrotondamenti di «Usa». Cambia solo la bozza; sparisce quando il budget
-  copre già quella cifra. Non si salva nessuna scelta: resta il budget.
-- **`E` di una categoria con budget** (§ 5.6 del piano) non scende sotto il promesso: annuale `max(b, speso fino a oggi + P)`,
-  mensile `R + max(b × r, I)`. Se il budget è più basso, nota ambra «Budget sotto i 900 € già promessi.».
-- **«Adatta le variabili»**: il minimo di un budget diventa, annuale, `speso fino a oggi + P` arrotondato per eccesso a 10; mensile,
-  `I / r` arrotondato per eccesso a 10. Mai sotto 10 €, mai sopra la cifra di partenza.
-- **`F`, «fuori dal budget»**: `speso nei mesi chiusi + max(media × r, I)` sulle sole righe «fuori dal budget».
+- **«Aggiungili»**, nella nota, con `G > 0`: scrive nel campo `R + Σ C(m) + max(O × r, I − G) + G`, nel periodo della riga e con le regole
+  di «Usa». Si vede solo se quella cifra, arrotondata, supera quella di «Usa» e il budget scritto. Cambia solo la bozza; non si salva
+  nessuna scelta: resta il budget.
+- **`E` di una categoria con budget** (§ 5.6 del piano; D-IM14): annuale `max(b, speso fino a oggi + G)`, mensile `R + max(b × r, I)`. In
+  `A` entrano solo le categorie, una volta, anche quando il budget è su una sottocategoria.
+- **Nota ambra**, con `G > 0` e budget sotto `M`: «Già promessi 900 €: il budget è più basso.»; se una parte di `M` è già spesa, «Già spesi
+  o promessi 800 €: il budget è più basso.»; al mese, `⌈M⌉` con «al mese» dopo la cifra.
+- **«Adatta le variabili»** (§ 5.7 del piano; D-IM14): cambia solo il minimo, `min(b, max(10, ⌈M⌉))`. Pesi, proporzione e giri restano
+  quelli di oggi.
+- **`F`, «fuori dal budget»**: `R_F + max(media × r, I_F)`. `R_F` e la media sono quelli di oggi (la media comprende le serie); `I_F` sono le
+  righe con `excludeFromBudget === true`, senza entrate, trasferimenti e serie, negli stessi mesi di `I`. Il massimo si fa una volta
+  sull'insieme, non per categoria.
 
-**Con l'accantonamento** (§ 9, passo 4) una spesa pagata nel 2027 ma assegnata a dicembre 2026 non entra in `I`, `P` e nello
+**Fuori da `M`**: ricorrenze e rate ancora da pagare. Sono già nella previsione, ma un budget scritto sotto le rate resta com'è oggi, senza
+avviso. Previsione delle sottocategorie: ognuna fa il suo massimo, quindi la somma può superare quella della categoria.
+
+**Con l'accantonamento** (§ 9, passo 4) una spesa pagata nel 2027 ma assegnata a dicembre 2026 non entra in `I`, `G` e nello
 speso del 2027: i soldi sono già stati contati nel 2026. Da specificare lì.
 
 ## 6. Interfaccia
@@ -251,6 +264,7 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM13 (presa, 17:32) | La previsione non scende mai sotto il già promesso, ma non lo somma allo storico; «Aggiungili» lo somma a richiesta. | Sommare sempre: un viaggio prenotato conterebbe due volte, nello storico e tra gli impegni. Precisa D-PB17. |
 | D-IM14 (**da confermare**) | «Adatta le variabili» e il conto del piano non scendono sotto il già promesso. | Solo la nota: il piano direbbe «torna» con soldi già impegnati oltre il budget. |
 | D-IM15 (presa, 17:32) | IM3 va prima dell'elenco. | Dopo IM1 e IM2: arriverebbe a piano 2027 già fatto. |
+| D-IM16 (**da confermare**) | La previsione comprende le spese singole già pagate nel mese in corso. | Contare solo le future: con 300 € spesi il 3 marzo e nessuno storico, il piano direbbe ancora 0 €. |
 
 ## 9. Evoluzioni e punti aperti
 
@@ -307,16 +321,28 @@ Oggi = 25/12/2026, piano 2027 (`r` = 12, `R` = 0), storico da dicembre 2025 a no
 | --- | --- | --- | --- | --- |
 | 1. Viaggi | 800 + 400 = 1.200 | 500 | 1.200 | max(1.200, 500) = **1.200**; «già promessi 500 €»; «Aggiungili» scrive 1.700 |
 | 2. Regali | 400 | 100 + 300 = 400 | 400 | max(400, 400) = **400**; «Aggiungili» scrive 800 |
-| 3. Casa | 0 | 900 | la categoria non compare | max(0, 900) = **900**, all'anno, «Usa 900 €», senza «Aggiungili» |
+| 3. Casa | 0 | 900 | la categoria non compare | max(0, 900) = **900**, all'anno (storico di 12 mesi; con meno di 6 mesi, al mese), «Usa 900 €», senza «Aggiungili» |
 | 4. Ristoranti | 100 al mese = 1.200 | 1.800 | 1.200, «Usa 100 €» | **1.800**, al mese, «Usa 150 €» |
 | 5. Fuori dal budget | 0 | 250 | F = 0 | F = **250** |
 
 La colonna «Oggi» dei casi 1, 2, 3 e 5 è stata verificata eseguendo il codice di `main` con queste righe.
 
 6. **Durante l'anno**: oggi 10/03/2027, `r` = 10; Viaggi ha speso 300 a gennaio, storico 1.500 (125 al mese), 100 il 3 marzo e 2.000 in
-   calendario. `I` = 2.100, `P` = 2.000, `O × r` = 1.250 → 300 + 2.100 = **2.400** (oggi 1.550).
-7. **Budget sotto il promesso**: Casa con 600 € all'anno e 900 in calendario → `E` = **900**, nota «Budget sotto i 900 € già promessi.».
+   calendario. `I` = 2.100, `G` = 2.000, `O × r` = 1.250 → 300 + 2.100 = **2.400** (oggi 1.550). «Aggiungili» all'anno
+   scrive 300 + 1.250 + 2.000 = 3.550 → 3.550.
+7. **Budget sotto il promesso**: Casa con 600 € all'anno e 900 in calendario → `E` = **900**, nota «Già promessi 900 €: il budget è più basso.».
 8. **Adatta**: solo Viaggi, 1.200 all'anno, 500 promessi, 900 oltre → il minimo è 500, si riducono al massimo 700: «mancano 200 €».
    Con 400 oltre → Viaggi **800**.
-9. Una voce del 28/12/2026 e una del 10/01/2028 non entrano nel piano 2027. Serie e rate danno le cifre di oggi al centesimo.
-10. Senza voci singole future ogni cifra del piano resta quella di oggi.
+9. Una voce del 28/12/2026 e una del 10/01/2028 non entrano nel piano 2027. Il contributo di serie e rate resta quello di oggi al
+   centesimo.
+10. Senza voci singole nei mesi che restano dell'anno del piano (`I` = 0 e `I_F` = 0) ogni cifra del piano resta quella di oggi.
+11. **Mese in corso**: oggi 10/03/2027, `r` = 10, `R` = 0, storico 600 (50 al mese), 800 spesi il 3 marzo e 200 il 20 marzo. `I` = 1.000,
+    `G` = 200 → previsione max(500, 1.000) = **1.000**, «Usa» 1.000 all'anno; «Aggiungili» darebbe max(500, 800) + 200 = 1.000, quindi non si
+    vede. Senza la riga futura: previsione **800**, nessuna nota.
+12. **Categoria mista**: piano 2027 da dicembre, storico ordinario 600, singola futura di 900 in una sottocategoria, una ricorrenza nuova da
+    50 per i 12 mesi del 2027 e 4 rate da 50. `Σ C(m)` = 800 → 800 + max(600, 900) = **1.700**. Con il solo budget di sottocategoria,
+    in `A` entrano 1.700 una volta.
+13. **Minimo mensile**: oggi 10/03/2027, `r` = 10, `R` = 0, una sola variabile a 150 al mese, 300 spesi a marzo e 750 futuri. `I` = 1.050,
+    `E` = 1.500, minimo ⌈105⌉ = 110, riducibile 400. Con 500 oltre: «mancano 100 €». Con 400 oltre: budget **110**, `E` = 1.100.
+14. **Arrotondamento**: 1.000 promessi, nessuno storico, `r` = 12, budget al mese → «Usa» **90** (non 80); all'anno 1.000. Con 1.020
+    all'anno → 1.020 (non 1.000).
