@@ -4,19 +4,33 @@ import { getApiAuthErrorResponse, requireFirebaseAuth } from '@/lib/server/apiAu
 import { adminDb } from '@/lib/firebase/admin';
 import { Timestamp } from 'firebase-admin/firestore';
 import { BENCHMARK_MAP } from '@/lib/constants/benchmarks';
-import { BenchmarkMonthlyReturn, BenchmarkReturnsResponse } from '@/types/benchmarks';
+import { BenchmarkDefinition, BenchmarkMonthlyReturn, BenchmarkReturnsResponse } from '@/types/benchmarks';
+import {
+  BENCHMARK_MATH_VERSION,
+  buildBenchmarkSeries,
+  isBenchmarkCopyFresh,
+  readComponentPrices,
+  usableMonthsOfExpiredCopy,
+} from '@/lib/utils/benchmarkSeries';
 
 const BENCHMARK_CACHE_COLLECTION = 'benchmark-cache';
-// Cache TTL: 7 days. Benchmark data changes only when new monthly closes are available.
-const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A copy written by the current calculation; anything else in the collection is a miss. */
+interface CachedSeries {
+  cachedAt: Date;
+  monthlyReturns: BenchmarkMonthlyReturn[];
+}
 
 /**
  * GET /api/benchmarks/returns?benchmarkId=60-40
  *
- * Returns historical monthly returns for a model portfolio benchmark.
+ * Returns the monthly returns of a model portfolio rebalanced at the end of each December
+ * (`lib/utils/benchmarkSeries.ts` holds the calculation).
  *
  * Data is computed server-side from Yahoo Finance ETF proxies and cached in
  * Firestore `benchmark-cache/{benchmarkId}` (shared across all users, Admin SDK write only).
+ * A model is complete or absent (D-REN49): when Yahoo gives no complete series, the last complete
+ * copy is served with its own date, and without one the answer is 503.
  *
  * The full historical series is returned; clients filter to the selected period.
  *
@@ -36,48 +50,46 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: `Unknown benchmarkId: ${benchmarkId}` }, { status: 404 });
     }
 
-    // Attempt to serve from cache
+    const respond = (monthlyReturns: BenchmarkMonthlyReturn[], cachedAt: Date) => {
+      const response: BenchmarkReturnsResponse = {
+        benchmarkId,
+        name: benchmark.name,
+        monthlyReturns,
+        cachedAt: cachedAt.toISOString(),
+      };
+      return NextResponse.json(response);
+    };
+
+    // Taken before Yahoo is asked: a request that straddles the month's end dates its copy to the old month.
+    const now = new Date();
     const cacheRef = adminDb.collection(BENCHMARK_CACHE_COLLECTION).doc(benchmarkId);
-    const cacheSnap = await cacheRef.get();
+    const cached = readCachedSeries((await cacheRef.get()).data());
+    if (cached && isBenchmarkCopyFresh(cached.cachedAt, now)) return respond(cached.monthlyReturns, cached.cachedAt);
 
-    if (cacheSnap.exists) {
-      const cached = cacheSnap.data()!;
-      const cachedAt: Timestamp = cached.cachedAt;
-      const ageMs = Date.now() - cachedAt.toMillis();
+    const computed = await computeBenchmarkReturns(benchmark, now);
 
-      if (ageMs < CACHE_TTL_MS) {
-        const response: BenchmarkReturnsResponse = {
-          benchmarkId,
-          name: benchmark.name,
-          monthlyReturns: cached.monthlyReturns as BenchmarkMonthlyReturn[],
-          cachedAt: cachedAt.toDate().toISOString(),
-        };
-        return NextResponse.json(response);
-      }
+    if (!computed) {
+      const usable = cached ? usableMonthsOfExpiredCopy(cached.monthlyReturns, cached.cachedAt, now) : [];
+      if (cached && usable.length > 0) return respond(usable, cached.cachedAt);
+      return NextResponse.json({ error: `Benchmark ${benchmarkId} is not available` }, { status: 503 });
     }
 
-    // Cache miss or stale — recompute from Yahoo Finance
-    const monthlyReturns = await computeBenchmarkReturns(benchmarkId);
+    // Doc shape (benchmark-cache/{benchmarkId}): { benchmarkId: string, mathVersion: number,
+    // cachedAt: Timestamp, monthlyReturns: BenchmarkMonthlyReturn[] } — full history from the first
+    // month common to all components. Fire-and-forget: a cache failure must never break the response.
+    // Prices of different days are served but not kept, so the next request asks again.
+    if (computed.aligned) {
+      cacheRef.set({
+        benchmarkId,
+        mathVersion: BENCHMARK_MATH_VERSION,
+        cachedAt: Timestamp.fromDate(now),
+        monthlyReturns: computed.monthlyReturns,
+      }).catch((err: unknown) => {
+        console.error(`[benchmarks] Failed to write cache for ${benchmarkId}:`, err);
+      });
+    }
 
-    // Persist to Firestore (fire-and-forget, cache failure must never break the response).
-    // Doc shape (benchmark-cache/{benchmarkId}): { benchmarkId: string, cachedAt: Timestamp,
-    // monthlyReturns: BenchmarkMonthlyReturn[] } — full history from earliest available ETF
-    // data through latest available month; clients filter to the selected period.
-    cacheRef.set({
-      benchmarkId,
-      cachedAt: Timestamp.now(),
-      monthlyReturns,
-    }).catch((err: unknown) => {
-      console.error(`[benchmarks] Failed to write cache for ${benchmarkId}:`, err);
-    });
-
-    const response: BenchmarkReturnsResponse = {
-      benchmarkId,
-      name: benchmark.name,
-      monthlyReturns,
-      cachedAt: new Date().toISOString(),
-    };
-    return NextResponse.json(response);
+    return respond(computed.monthlyReturns, now);
 
   } catch (error) {
     const authError = getApiAuthErrorResponse(error);
@@ -88,105 +100,39 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * Fetch monthly price history for each ETF component, compute weighted monthly
- * returns for the benchmark, and return the merged series.
- *
- * Monthly return formula per component: (adjClose[t] - adjClose[t-1]) / adjClose[t-1]
- * Benchmark return for month t: sum(component.weight * componentReturn[t])
- *
- * Only months where ALL components have data are included, which determines the
- * effective start date of the benchmark series (the ETF with the latest inception date
- * sets the floor).
- */
-async function computeBenchmarkReturns(benchmarkId: string): Promise<BenchmarkMonthlyReturn[]> {
-  const benchmark = BENCHMARK_MAP[benchmarkId];
+function readCachedSeries(data: FirebaseFirestore.DocumentData | undefined): CachedSeries | null {
+  if (!data || data.mathVersion !== BENCHMARK_MATH_VERSION) return null;
+  return {
+    cachedAt: (data.cachedAt as Timestamp).toDate(),
+    monthlyReturns: data.monthlyReturns as BenchmarkMonthlyReturn[],
+  };
+}
+
+/** The model's series from the current Yahoo prices, or null when any component is missing or has a gap. */
+async function computeBenchmarkReturns(
+  benchmark: BenchmarkDefinition,
+  now: Date
+): Promise<{ monthlyReturns: BenchmarkMonthlyReturn[]; aligned: boolean } | null> {
   const yahooFinance = new YahooFinance();
 
-  // Fetch historical monthly closes for every component ETF in parallel.
-  // We request from 2000-01-01 so the ETF's own inception date acts as the natural floor.
-  const etfSeriesResults = await Promise.allSettled(
-    benchmark.components.map(async (component) => {
-      const result = await yahooFinance.chart(component.ticker, {
-        period1: '2000-01-01',
-        interval: '1mo',
-      });
+  try {
+    // We request from 2000-01-01 so the ETF's own inception date acts as the natural floor.
+    const components = await Promise.all(
+      benchmark.components.map(async ({ ticker, weight }) => {
+        const { meta, quotes } = await yahooFinance.chart(ticker, { period1: '2000-01-01', interval: '1mo' });
+        return readComponentPrices(
+          weight,
+          { quotes, quotedAt: meta.regularMarketTime, timeZone: meta.exchangeTimezoneName },
+          now
+        );
+      })
+    );
 
-      // Build YYYY-MM → adjClose map from the chart quotes
-      const priceMap = new Map<string, number>();
-      for (const quote of result.quotes) {
-        const adjClose = (quote as { adjclose?: number | null }).adjclose ?? quote.close;
-        if (adjClose == null || adjClose <= 0) continue;
-        const d = new Date(quote.date);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        priceMap.set(key, adjClose);
-      }
-
-      return { ticker: component.ticker, weight: component.weight, priceMap };
-    })
-  );
-
-  // Collect successfully fetched series; log any failures
-  const etfSeries: Array<{ ticker: string; weight: number; priceMap: Map<string, number> }> = [];
-  for (const result of etfSeriesResults) {
-    if (result.status === 'fulfilled') {
-      etfSeries.push(result.value);
-    } else {
-      console.error(`[benchmarks/${benchmarkId}] Failed to fetch ETF data:`, result.reason);
-    }
+    const series = buildBenchmarkSeries(components);
+    if (series.ok) return series;
+    console.error(`[benchmarks/${benchmark.id}] No complete series: ${series.reason}`);
+  } catch (error) {
+    console.error(`[benchmarks/${benchmark.id}] Failed to fetch ETF data:`, error);
   }
-
-  if (etfSeries.length === 0) {
-    throw new Error(`No ETF data available for benchmark ${benchmarkId}`);
-  }
-
-  // Collect all months present across all ETF series
-  const allMonths = new Set<string>();
-  for (const series of etfSeries) {
-    for (const key of series.priceMap.keys()) {
-      allMonths.add(key);
-    }
-  }
-
-  // Sort chronologically
-  const sortedMonths = Array.from(allMonths).sort();
-
-  // For each consecutive month pair, compute the weighted benchmark return.
-  // A month is included only if every component has both the current and prior month's price.
-  const monthlyReturns: BenchmarkMonthlyReturn[] = [];
-
-  for (let i = 1; i < sortedMonths.length; i++) {
-    const prevKey = sortedMonths[i - 1];
-    const currKey = sortedMonths[i];
-
-    // Skip if this is not a true consecutive month pair (gap in data)
-    const [prevYear, prevMonth] = prevKey.split('-').map(Number);
-    const [currYear, currMonth] = currKey.split('-').map(Number);
-    const expectedNext = new Date(prevYear, prevMonth - 1 + 1, 1); // add 1 month
-    const actual = new Date(currYear, currMonth - 1, 1);
-    if (expectedNext.getFullYear() !== actual.getFullYear() || expectedNext.getMonth() !== actual.getMonth()) {
-      continue; // Gap in data — skip this pair
-    }
-
-    let benchmarkReturn = 0;
-    let totalWeight = 0;
-
-    for (const series of etfSeries) {
-      const prevPrice = series.priceMap.get(prevKey);
-      const currPrice = series.priceMap.get(currKey);
-      if (prevPrice == null || currPrice == null || prevPrice === 0) continue;
-
-      const componentReturn = (currPrice - prevPrice) / prevPrice;
-      benchmarkReturn += series.weight * componentReturn;
-      totalWeight += series.weight;
-    }
-
-    // Skip months where not all components have data (totalWeight well below 1 means missing ETFs)
-    if (totalWeight < 0.95) continue;
-
-    const [year, month] = currKey.split('-').map(Number);
-    monthlyReturns.push({ year, month, return: benchmarkReturn });
-  }
-
-  return monthlyReturns;
+  return null;
 }
