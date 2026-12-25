@@ -226,7 +226,8 @@ describe('the fingerprint of the expenses (REN12a)', () => {
 
   /**
    * Codex's review of REN12a. Capital 1000 -> 1300 in the month. The rows of the late read hold an income of 300, so
-   * its return is (1300 - 1000 - 300) / 1000 = 0%; the income is then deleted: (1300 - 1000) / 1000 = 30%.
+   * its return is (1300 - 1000 - 300) / (1000 + 300 / 2) = 0% (the flow weighs half the month); the income is then
+   * deleted: (1300 - 1000) / 1000 = 30%.
    * The fingerprint without the income is read, and finished, before the late answer lands.
    */
   describe('an answer that lands after a newer fingerprint was read', () => {
