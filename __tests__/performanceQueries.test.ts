@@ -224,6 +224,21 @@ describe('the fingerprint of the expenses (REN12a)', () => {
     expect(client.getQueryData(FINGERPRINT_KEY)).toBe('fp1');
   });
 
+  it('should fail for real, not as a move, when the rows never settle on the fingerprint that is still the one asked', async () => {
+    fetchExpenseFingerprintMock.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve('fp1'), 5); }));
+    getAllPerformanceDataMock.mockImplementation(async () => {
+      void client.fetchQuery(expenseFingerprintQueryOptions(OWNER));
+      return read(7, 'fp2');
+    });
+
+    // A move would leave the page waiting under a key that nothing fills: a skeleton with no way out.
+    const failure = await client.fetchQuery({ ...performanceDataQueryOptions(OWNER, INPUTS, SETUP, READING), retry: false }).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ExpensesMovedError);
+    expect(getAllPerformanceDataMock).toHaveBeenCalledTimes(3);
+  });
+
   it('should answer an unverified question with whatever rows it read', async () => {
     getAllPerformanceDataMock.mockResolvedValue(read(3, null));
 

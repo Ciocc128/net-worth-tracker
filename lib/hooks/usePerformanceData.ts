@@ -4,11 +4,12 @@
  * Everything Rendimenti reads, each collection ONCE (2026-10-04).
  *
  * Depth two: the fingerprint of the expenses (REN12a: one call to `POST /api/performance/expenses`, again at
- * every opening and after every expense write) and the six collections (the dividend registry among the metrics' inputs since F08) through the app's shared hooks (one round trip, cached across
+ * every opening and after every expense write) and the six collections (the dividend registry among
+ * the metrics' inputs since F08) through the app's shared hooks (one round trip, cached across
  * pages, restored from the persisted cache on a reload), then — together, as soon as the inputs
  * are in — the pre-computed metrics (`getAllPerformanceData` on those same inputs: one `getDoc` of
- * `performance-cache/{uid}`, the expenses only on a miss, from the same route) and the dividend yields of the five
- * periods (one call to `POST /api/performance/yields`). The page used to read five of the
+ * `performance-cache/{uid}`, the expenses only on a miss, from the same route) and the dividend
+ * yields of the five periods (one call to `POST /api/performance/yields`). The page used to read five of the
  * collections twice and call two yield routes per period AFTER the metrics.
  *
  * The metrics are named by the service's own cache key, so they are read again exactly when an
@@ -156,8 +157,8 @@ export function usePerformanceData(ownerId: string | undefined, range: Performan
   const loading = readState.loading || yieldsQuery.isLoading || (!loadFailed && !performanceData);
 
   /**
-   * «Aggiorna»: read the six collections and the fingerprint of the expenses anew, recompute the metrics past the Firestore cache
-   * (and rewrite it) and ask the yields again — the two together, as on a first load.
+   * «Aggiorna»: read the six collections and the fingerprint of the expenses anew, recompute the
+   * metrics past the Firestore cache (and rewrite it) and ask the yields again — the two together, as on a first load.
    *
    * @returns false when a read failed (the caller says so; the queries hold the failure)
    */

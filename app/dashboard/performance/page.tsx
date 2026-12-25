@@ -32,8 +32,8 @@
  * (lib/hooks/usePerformanceData.ts), and handed to the service; the snapshots are resolved onto
  * the configurable base (`resolvePerformanceBase`: which capital, from which month the pension
  * funds count, which boundary flows), so a period switch recomputes from memory; a custom range is
- * measured on the same base with the rows of its own instant (performanceQueries.ts). The dividend yields of the five periods come from one route, asked together with the
- * metrics and merged in. The window is always read back off the payload (`nominalPeriodStart`,
+ * measured on the same base with the rows of its own instant (performanceQueries.ts). The dividend
+ * yields of the five periods come from one route, asked together with the metrics and merged in. The window is always read back off the payload (`nominalPeriodStart`,
  * `selectSnapshotsForMetrics`), never re-derived from today's date.
  *
  * Every figure a tile shows that the payload does not carry is computed in a pure, tested util

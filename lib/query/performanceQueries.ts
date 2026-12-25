@@ -151,7 +151,8 @@ export async function readUnderKey<T>(
     if (latest !== asked.fingerprint) throw new ExpensesMovedError();
     // The rows are again those of the key asked (a temporary row came and went): read them.
   }
-  throw new ExpensesMovedError();
+  // Not a move: the key is still the one asked and holds nothing. A failure, so the page offers «Riprova».
+  throw new Error('The expenses kept changing while they were being read');
 }
 
 /**
@@ -292,9 +293,14 @@ export function buildPerformanceQueries({ ownerId, inputs, setup, periods, readi
   const measurable = ready && !!reading && !readingExpenses;
   const owner = ownerId ?? '';
   const referenceMonth = setup ? getItalyDateIso(setup.now).slice(0, 7) : null;
-  const data = inputs && setup && reading ? performanceDataQueryOptions(owner, inputs, setup, reading) : { queryKey: queryKeys.performance.data(owner, ''), queryFn: idle };
+  const data =
+    inputs && setup && reading
+      ? performanceDataQueryOptions(owner, inputs, setup, reading)
+      : { queryKey: queryKeys.performance.data(owner, ''), queryFn: idle };
   const custom =
-    range && setup && reading ? performanceRangeQueryOptions(owner, setup, reading, range) : { queryKey: queryKeys.performance.custom(owner, range ? describeRange(range) : '', ''), queryFn: idle };
+    range && setup && reading
+      ? performanceRangeQueryOptions(owner, setup, reading, range)
+      : { queryKey: queryKeys.performance.custom(owner, range ? describeRange(range) : '', ''), queryFn: idle };
   return {
     data: {
       ...data,
