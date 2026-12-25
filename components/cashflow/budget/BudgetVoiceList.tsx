@@ -194,7 +194,7 @@ function VoiceAmount({
 }
 
 /** Without history there is no forecast to print, unless the calendar already holds something. */
-const shownForecast = ({ forecast }: VoiceRow) => (forecast.months > 0 || forecast.singlesAhead > 0 ? forecast.forecast : null);
+const shownForecast = ({ forecast }: VoiceRow) => (forecast.months > 0 || forecast.singlesAhead > 0 || forecast.seriesAhead > 0 ? forecast.forecast : null);
 
 /** The message of a figure that cannot be read stands in the row, where there is room for it. */
 const messageIdOf = (row: VoiceRow) => `budget-error-${row.key.replace(/[^\w-]/g, '-')}`;

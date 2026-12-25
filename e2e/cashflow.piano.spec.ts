@@ -189,6 +189,14 @@ test('the expenses already in the calendar enter the plan, and «Aggiungili» pu
     // The column beside compares the 600 written, not the 900 the plan counts (D-IM17).
     await expect(dialog.locator('tr[data-voice="Regali"] td').last()).toHaveText(/^−300\s*€$/);
 
+    // A course of 100 a month in the calendar: 90 is short of it, not a saving (D-IM18).
+    await dialog.getByRole('textbox', { name: 'Budget di Corso di inglese' }).fill('90');
+    const course = dialog.locator('tr[data-voice="Corso di inglese"]');
+    await expect(course).toContainText(/In calendario 100\s*€ al mese: il budget è più basso\./);
+    await expect(course.locator('td').last()).toHaveText(/^−120\s*€$/);
+    await expect(dialog.locator('[data-plan-verdict]')).toContainText(/3\.000\s*€ oltre i 26\.400\s*€/);
+    await dialog.getByRole('textbox', { name: 'Budget di Corso di inglese' }).fill('');
+
     const trips = dialog.locator('[data-voice="Viaggi"]');
     await expect(trips).toContainText(/già promessi 500\s*€/);
     await trips.getByRole('button', { name: /^Aggiungili/ }).click();

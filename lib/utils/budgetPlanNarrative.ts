@@ -144,12 +144,19 @@ export function describeVoiceNote(
   budget: { amount: number; period: BudgetPeriod } | null = null,
 ): VoiceNote | null {
   const promised = voice.promised > 0;
-  if (budget && promised && isBelowCommitted(budget.amount, voice, budget.period, remaining)) {
+  if (budget && isBelowCommitted(budget.amount, voice, budget.period, remaining)) {
     const annual = budget.period === 'annual';
-    const spent = annual ? voice.spentToDate > 0 : voice.singlesAhead - voice.promised > 0.005;
+    const spent = voice.singlesAhead - voice.promised + (annual ? voice.spentInClosedMonths : 0) > 0.005;
+    const ahead = voice.seriesAhead > 0 ? 'in calendario' : promised ? 'promessi' : null;
+    let what = 'Già spesi';
+    if (ahead && spent) what = `Già spesi o ${ahead}`;
+    else if (ahead) what = voice.seriesAhead > 0 ? 'In calendario' : 'Già promessi';
     // Up to the euro: 900,40 promised against a budget of 900 must not read «già promessi 900».
-    const amount = annual ? euro(Math.ceil(committedTotal(voice, 'annual') - 0.005)) : `${euro(committedFloor(voice, 'monthly', remaining))} al mese`;
-    return { tone: 'warning', text: `${spent ? 'Già spesi o promessi' : 'Già promessi'} ${amount}: il budget è più basso.` };
+    const upToEuro = (value: number) => euro(Math.ceil(value - 0.005));
+    // Single expenses have no figure «al mese»: the lowest budget that covers them stands for it. A series has one.
+    const monthly = () => (voice.singlesAhead > 0 ? euro(committedFloor(voice, 'monthly', remaining)) : upToEuro(voice.seriesAhead / remaining));
+    const amount = annual ? upToEuro(committedTotal(voice, 'annual')) : `${monthly()} al mese`;
+    return { tone: 'warning', text: `${what} ${amount}: il budget è più basso.` };
   }
   const series = voice.seriesAhead / remaining;
   const calendar = [
@@ -169,7 +176,7 @@ export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above' | 'short'
 
 /**
  * «vs previsione», on the year: equal within what «Usa» rounds away (60 € a year for a monthly budget, 25 for
- * an annual one). It reads the budget as written (D-IM17): `E` takes in what is already spent or promised, and
+ * an annual one). It reads the budget as written (D-IM17): `E` takes in what is already spent or in the calendar, and
  * would say «= previsione» of a budget too low to pay for it. That budget is `short`, never a saving.
  */
 export function describeForecastGap(
