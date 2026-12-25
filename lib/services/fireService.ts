@@ -16,7 +16,7 @@ import { resolveGainShare, resolveTaxMultiplier } from '@/lib/utils/withdrawalTa
 import { buildFlowSchedule, flowsRequirementAdjustment, type DatedFlowsInput, type FlowSchedule } from '@/lib/utils/datedFlows';
 import { quotaAtTarget } from '@/lib/utils/fireDepletion';
 import { FIRE_HISTORY_LOOKBACK_MONTHS } from '@/lib/utils/expenseWindows';
-import { calculateTotalExpenses, calculateTotalIncome, getExpensesByDateRange } from './expenseService';
+import { calculateTotalExpenses, calculateTotalIncome } from './expenseService';
 
 export interface FIREMetrics {
   // Input values

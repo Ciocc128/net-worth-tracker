@@ -4,6 +4,8 @@
  * that changes shape turns this red before a page reads a stale one.
  */
 import { describe, expect, it } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+import { persistQueryClientRestore, type PersistedClient } from '@tanstack/react-query-persist-client';
 import {
   isPersistableQuery,
   isQueryPersistenceEnabled,
@@ -11,6 +13,7 @@ import {
   PERSIST_CACHE_KEY,
   PERSIST_CACHE_MAX_AGE_MS,
   PERSIST_CACHE_STORE_NAME,
+  PERSIST_CACHE_VERSION,
   PERSISTED_GC_TIME_MS,
   PERSISTED_QUERY_PREFIXES,
   resolvePersistedOwner,
@@ -165,6 +168,32 @@ describe('resolvePersistedOwner', () => {
   it('should answer null off the allowlist', () => {
     expect(resolvePersistedOwner(queryKeys.assistant.memory(OWNER))).toBeNull();
     expect(resolvePersistedOwner(['dashboard', OWNER])).toBeNull();
+  });
+});
+
+describe('the version', () => {
+  /** What a browser finds on disk: the metrics and the fingerprint of a store written under `buster`. */
+  async function restore(buster: string) {
+    const client = new QueryClient();
+    const state = (data: unknown) => ({ data, dataUpdatedAt: Date.now(), status: 'success', fetchStatus: 'idle' });
+    const entry = (queryKey: readonly unknown[], data: unknown) => ({ queryKey, queryHash: JSON.stringify(queryKey), state: state(data) });
+    const persisted = {
+      timestamp: Date.now(),
+      buster,
+      clientState: { mutations: [], queries: [entry(queryKeys.performance.data(OWNER, 'v11-fork-key'), { snapshotCount: 2 })] },
+    } as unknown as PersistedClient;
+    await persistQueryClientRestore({
+      queryClient: client,
+      persister: { persistClient: () => {}, restoreClient: () => persisted, removeClient: () => {} },
+      maxAge: PERSIST_CACHE_MAX_AGE_MS,
+      buster: PERSIST_CACHE_VERSION,
+    });
+    return client.getQueryCache().getAll().length;
+  }
+
+  it('REN12.2 — restores nothing of the store written before the figures carried the fingerprint of their expenses', async () => {
+    expect(await restore(PERSIST_CACHE_VERSION)).toBe(1); // the anchor: this store would be read
+    expect(await restore('2')).toBe(0);
   });
 });
 

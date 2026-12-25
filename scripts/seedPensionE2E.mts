@@ -31,6 +31,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { allowUser } from './lib/allowUser';
+import { rebuildExpenseTotalsFor } from './lib/rebuildExpenseTotals';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
   console.error(
@@ -519,6 +520,9 @@ async function seedPerformanceScenario(): Promise<void> {
         });
     }),
   ]);
+
+  // No expenses, but a check date: without it Rendimenti's fingerprint is «unverified» and nothing is cached.
+  await rebuildExpenseTotalsFor(db, [DEGRADED_UID]);
 
   console.info(`  ✓ ${DEGRADED_ETF_NAME} + ${DEGRADED_FUND_NAME} (excluded), ${PERFORMANCE_SERIES.length} snapshot, 1 TFR`);
   console.info('  → scenario «performance»: il fondo pensione dentro la base di Rendimenti, da giugno');

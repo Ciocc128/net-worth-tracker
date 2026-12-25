@@ -276,7 +276,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **The page reads FOUR keys in parallel and computes the rest in memory** (2026-09-29): `useAssets`,
   `useSettings`, `useSnapshots` and the expenses — and the pure twins in `fireService.ts` do what the readers did:
   `selectExpensesBetween` is `getExpensesByDateRange` on the list (both ends included, the same instants),
-  `computeLastYearExpenses` is `getAnnualExpenses` (which stays, for the PDF, implemented on the twin),
+  `computeLastYearExpenses` is the retired `getAnnualExpenses` (the PDF calls the twin too since REN12a),
   `computeAnnualCashflowData` is the retired `getAnnualCashflowData`, `buildFIREData(snapshots, expenses, …, now)` the
   retired `getFIREData` (the window from eleven months before the first snapshot to the end of the last). Until then
   the Calcolatore chained three round trips — assets → snapshots + last year → the snapshot window — and the What If

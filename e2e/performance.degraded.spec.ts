@@ -224,12 +224,14 @@ test('the controls answer to keyboard and touch: the axis is a radiogroup, a mon
 // taken off the persisted allowlist (nothing of Rendimenti on disk: red at the anchor that both
 // payloads are persisted, before the reload is even taken).
 
-test('the dividend yields of every period leave in ONE call, and nothing else is asked of /api/performance', async ({ page }) => {
+test('the dividend yields of every period leave in ONE call, beside one fingerprint and at most one read of the expenses', async ({ page }) => {
   await setPensionToggle(false);
   const performanceCalls: string[] = [];
+  const expenseModes: string[] = [];
   page.on('request', (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname.startsWith('/api/performance/')) performanceCalls.push(`${request.method()} ${pathname}`);
+    if (pathname === '/api/performance/expenses') expenseModes.push((request.postDataJSON() as { mode: string }).mode);
+    else if (pathname.startsWith('/api/performance/')) performanceCalls.push(`${request.method()} ${pathname}`);
   });
   const yieldsAnswer = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/performance/yields');
 
@@ -247,6 +249,9 @@ test('the dividend yields of every period leave in ONE call, and nothing else is
   // call would have left by now. An absence has no event to wait for, hence the one fixed wait.
   await page.waitForTimeout(1_000);
   expect(performanceCalls).toEqual(['POST /api/performance/yields']);
+  // REN12a: the fingerprint once, the rows only if no payload is stored under it.
+  expect(expenseModes.filter((mode) => mode === 'fingerprint')).toHaveLength(1);
+  expect(expenseModes.filter((mode) => mode === 'flows').length).toBeLessThanOrEqual(1);
 });
 
 test('a reload paints the last known figures — no page skeleton, the header says it is rereading, then falls silent', async ({ page }) => {
@@ -289,6 +294,72 @@ test('a reload paints the last known figures — no page skeleton, the header sa
   await expect(region.locator('h2')).toHaveText(headline);
   await expect(region.locator('p').first()).toHaveText(paragraph);
   await expect(page.locator('[data-freshness]')).toHaveText(['', '']);
+});
+
+// ─── A corrected expense (REN12a, doc/rendimenti-review/ren12a.md § 5) ───────────
+//
+// The cases and their arithmetic are the emulator suite's (`__tests__/ren12aEmulator.test.ts`). What only a
+// browser knows is that the PAGE follows: it asks the fingerprint at every opening, and the figures
+// move without «Aggiorna». This fixture's return is measured on the holdings, so an expense shows in
+// «Risparmio del cashflow» alone. The row is written straight to Firestore: its month's total is
+// never rebuilt (case A2).
+
+const CORRECTED = `expenses/${UID}-ren12a`;
+
+async function writeJulyIncome(amount: number): Promise<void> {
+  const timestampValue = (iso: string) => ({ timestampValue: iso });
+  const july = timestampValue('2026-07-15T10:00:00Z');
+  const response = await fetch(`${FIRESTORE}/${CORRECTED}`, {
+    method: 'PATCH',
+    headers: OWNER_HEADERS,
+    body: JSON.stringify({
+      fields: {
+        userId: { stringValue: UID }, type: { stringValue: 'income' }, categoryId: { stringValue: 'e2e' }, categoryName: { stringValue: 'E2E' },
+        amount: { doubleValue: amount }, currency: { stringValue: 'EUR' }, date: july, createdAt: july, updatedAt: timestampValue(new Date().toISOString()),
+      },
+    }),
+  });
+  if (!response.ok) throw new Error(`PATCH expense failed: ${response.status}`);
+}
+
+async function deleteJulyIncome(): Promise<void> {
+  await fetch(`${FIRESTORE}/${CORRECTED}`, { method: 'DELETE', headers: OWNER_HEADERS });
+}
+
+/** Leave Rendimenti and come back inside the app: the same React Query cache, a new opening. */
+async function reopenPerformance(page: Page): Promise<void> {
+  await page.getByRole('link', { name: 'Patrimonio', exact: true }).first().click();
+  await page.waitForURL('**/dashboard/assets');
+  await page.getByRole('link', { name: 'Rendimenti', exact: true }).first().click();
+  await expect(baseCaption(page)).toBeVisible({ timeout: 30_000 });
+}
+
+test('a corrected expense of a closed month reaches the page, a custom range and a deletion without «Aggiorna»', async ({ page }) => {
+  await setPensionToggle(false);
+  const income = (amount: number) => contributi(page).getByText(new RegExp(`entrate ${amount}[\\s\\u00a0]*€`));
+  try {
+    await writeJulyIncome(200);
+    await gotoPerformance(page);
+    await expect(income(200)).toBeVisible();
+
+    await writeJulyIncome(300);
+    await reopenPerformance(page);
+    await expect(income(300)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Periodo personalizzato' }).locator('visible=true').click();
+    const dialog = page.getByRole('dialog', { name: 'Periodo personalizzato' });
+    await dialog.getByLabel('Data di inizio *').fill('01/07/2026');
+    await dialog.getByLabel('Data di fine *').fill('31/07/2026');
+    await dialog.getByRole('button', { name: 'Calcola' }).click();
+    await expect(page.getByText(/0?1\/0?7\/2026 – 31\/0?7\/2026/).locator('visible=true')).toBeVisible();
+    await expect(income(300)).toBeVisible();
+
+    await deleteJulyIncome();
+    await reopenPerformance(page);
+    await expect(income(0)).toBeVisible();
+  } finally {
+    await deleteJulyIncome();
+  }
 });
 
 // ─── «Analizza con AI» when the model declines (2026-10-12) ──────────────────
