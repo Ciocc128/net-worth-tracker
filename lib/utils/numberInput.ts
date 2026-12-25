@@ -35,6 +35,22 @@ export const decimalsOf = (rule: NumberRule) => rule.decimals ?? KIND_DECIMALS[r
 export const unitOf = (rule: NumberRule) => (rule.unit === undefined ? KIND_UNIT[rule.kind] : rule.unit);
 
 export const EURO: NumberRule = { kind: 'euro' };
+/** Quantities, coefficients, a leverage: a figure with no unit. */
+export const PRECISE: NumberRule = { kind: 'precise' };
+/** A share from 0 to 100. */
+export const PERCENT: NumberRule = { kind: 'percent', min: 0, max: 100 };
+
+const isEur = (currency: string | undefined) => (currency || 'EUR').trim().toUpperCase() === 'EUR';
+// Module constants, so a rule is the same object at every render and an effect can depend on it.
+const PRICE_EUR: NumberRule = { kind: 'precise', unit: '€' };
+const PRICE_QUOTE: NumberRule = { kind: 'precise', unit: '%' };
+const AMOUNT_OTHER: NumberRule = { kind: 'euro', unit: null };
+
+/** A price: euro, a bond's quote in % of par, or another currency, which only the label names. */
+export const priceRule = (currency: string | undefined, isQuotedInPercent = false): NumberRule =>
+  isQuotedInPercent ? PRICE_QUOTE : isEur(currency) ? PRICE_EUR : PRECISE;
+/** An amount of money: two decimals, with «€» only where the money is euro. */
+export const amountRule = (currency: string | undefined): NumberRule => (isEur(currency) ? EURO : AMOUNT_OTHER);
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
 
@@ -235,6 +251,9 @@ export function rereadDraft(draft: NumberDraft, rule: NumberRule): NumberDraft {
   return { ...typeDraft(draft, draft.text, rule, { pasted: isAmbiguous(draft) }), edited: draft.edited };
 }
 
+/** The draft of a field whose rule changes under it: a figure of the app is written again, the user's text is read again. */
+export const adoptRule = (draft: NumberDraft, rule: NumberRule): NumberDraft => (draft.edited ? rereadDraft(draft, rule) : seedDraft(draft.origin, rule));
+
 /** What a save sends: the original figure when its text is untouched, otherwise the reading. */
 export function submitValue(draft: NumberDraft): NumberReading {
   if (draft.reading.status !== 'value') return draft.reading;
@@ -246,6 +265,12 @@ export function readableValue(draft: NumberDraft): number | null {
   const reading = submitValue(draft);
   return reading.status === 'value' ? reading.value : null;
 }
+
+/** The figure a PREVIEW computes with while one writes: the last one that could be read, null for an empty field (§ 4.5). */
+export const previewValue = (draft: NumberDraft): number | null => (isEmptyDraft(draft) ? null : (readableValue(draft) ?? draft.lastValid));
+
+/** Where empty means 0, leaving the field writes the 0 it is worth (§ 4.3). */
+export const zeroWhenEmpty = (draft: NumberDraft, rule: NumberRule): NumberDraft => (isEmptyDraft(draft) ? typeDraft(draft, '0', rule) : draft);
 
 export const isEmptyDraft = (draft: NumberDraft) => draft.reading.status === 'empty';
 export const isUnreadable = (draft: NumberDraft) => draft.reading.status === 'invalid';
@@ -333,6 +358,9 @@ export interface NumberLimits {
   positive?: string;
   /** The figure cannot be below zero (a seeded one: a typed one is refused by the reading). */
   nonnegative?: string;
+  /** The least and the most the figure can be. */
+  min?: { value: number; message: string };
+  max?: { value: number; message: string };
 }
 
 /** Why a draft cannot be saved, in the form's words; null when it can. */
@@ -342,5 +370,7 @@ export function draftProblem(draft: NumberDraft, rule: NumberRule, limits: Numbe
   if (reading.status === 'invalid') return describeNumberProblem(reading.reason, rule);
   if (limits.positive && reading.value <= 0) return limits.positive;
   if (limits.nonnegative && reading.value < 0) return limits.nonnegative;
+  if (limits.min && reading.value < limits.min.value) return limits.min.message;
+  if (limits.max && reading.value > limits.max.value) return limits.max.message;
   return null;
 }

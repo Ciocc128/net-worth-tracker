@@ -81,3 +81,31 @@ export function resolveBondPrice(
 export function toBorsaItalianaQuote(eurPerUnit: number, basis: BondQuoteBasis): number {
   return (eurPerUnit * 100) / effectiveBondNominal(basis.nominalValue) / effectiveIndexationCoefficient(basis.indexationCoefficient);
 }
+
+/** A stored euro price as a form opened on it: the quote it was shown as and the scaling that gave it. */
+export interface OpenedBondPrice {
+  eurPerUnit: number;
+  quote: number;
+  basis: BondQuoteBasis;
+}
+
+export const openBondPrice = (eurPerUnit: number, basis: BondQuoteBasis): OpenedBondPrice => ({
+  eurPerUnit,
+  basis,
+  quote: toBorsaItalianaQuote(eurPerUnit, basis),
+});
+
+/**
+ * `resolveBondPrice` for an edit: with the quote, the nominal and the coefficient it was opened with, the euro
+ * price goes back as it was read. Euro → quote → euro moves the last binary digit of about one price in three
+ * (doc/specs/virgola-importi.md § 4.2).
+ */
+export function resolveEditedBondPrice(rawPrice: number, basis: BondQuoteBasis, isBondWithIsin: boolean, opened: OpenedBondPrice | null): number {
+  const isUntouched =
+    opened !== null &&
+    isBondWithIsin &&
+    rawPrice === opened.quote &&
+    effectiveBondNominal(basis.nominalValue) === effectiveBondNominal(opened.basis.nominalValue) &&
+    effectiveIndexationCoefficient(basis.indexationCoefficient) === effectiveIndexationCoefficient(opened.basis.indexationCoefficient);
+  return isUntouched ? opened.eurPerUnit : resolveBondPrice(rawPrice, basis, isBondWithIsin);
+}

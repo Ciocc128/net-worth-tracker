@@ -25,6 +25,8 @@
  *     ask for (`resolveLedgerViewState`, doc/rendimenti-review/fix-movimenti.md). For the same
  *     reason a «Vendi tutto» number that the position has since left behind cannot be saved
  *     (`isSellAllOutdated`, D3); a quantity typed by hand is the reader's and stays.
+ *   - The figures are `NumberDraft`s (doc/specs/virgola-importi.md): `readTradeFigures` says which count, and a
+ *     draft's own `edited` tells what the reader wrote from what the app put there («Vendi tutto», the tax).
  *   - The date has ONE floor, the asset's own baseline (a migrated asset), and the future as the
  *     only ceiling: any past purchase is recorded with its real date (2026-09-13). A date in a
  *     past month turns the settlement clause into a warning — the balance moves today, not then.
@@ -32,7 +34,7 @@
 
 import type { AssetTransactionMutationResult } from '@/lib/services/assetTransactionService';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -55,8 +57,8 @@ import { isSellAllOutdated, resolveLedgerViewState, resolveLiveInstrument } from
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
   isBondQuotedInPercent,
-  resolveBondPrice,
-  toBorsaItalianaQuote,
+  openBondPrice,
+  resolveEditedBondPrice,
   type BondQuoteBasis,
 } from '@/lib/utils/bondPricing';
 import { latestIndexationCoefficient, resolveInflationIndexation } from '@/lib/utils/couponUtils';
@@ -64,6 +66,7 @@ import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 
 import { cachedFormatCurrencyEUR, formatCurrency } from '@/lib/utils/formatters';
 import {
+  describeFormRefusal,
   describeModalStatus, describeOutdatedSellAll,
   describeSettlementTiming,
   describeTradeIntent,
@@ -73,12 +76,15 @@ import {
 } from '@/lib/utils/dialogNarrative';
 import { prefillWithheldTax, resolveWithheldTaxToSend } from '@/lib/utils/saleTax';
 import { roundToCents } from '@/lib/utils/cents';
+import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
+import { EMPTY_DRAFT, EURO, PRECISE, isEmptyDraft, isUnreadable, priceRule, readableValue, seedDraft, type ReadingChoice } from '@/lib/utils/numberInput';
+import { readTradeFigures, resolveFeesToSend, shownTradeFigures, type TradeFigureContext } from '@/lib/utils/tradeFigures';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/ui/date-field';
+import { FormNumberField } from '@/components/ui/form-number-field';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -106,24 +112,41 @@ const TYPE_OPTIONS: { key: AssetTransactionType; label: string }[] = [
   { key: 'adjustment', label: 'Rettifica' },
 ];
 
-const transactionSchema = z.object({
-  type: z.enum(['buy', 'sell', 'adjustment']),
-  date: z.string(),
-  // Numeric fields validated in the submit handler (per-type rules), kept permissive here so an
-  // empty <input type="number"> (NaN) does not throw a raw zod error before the handler runs —
-  // mirrors AssetDialog's `.or(z.nan())` convention.
-  quantity: z.number().optional().or(z.nan()),
-  pricePerUnit: z.number().optional().or(z.nan()),
-  fees: z.number().min(0, 'Le commissioni non possono essere negative').optional().or(z.nan()),
-  linkedCashAssetId: z.string(),
-  // Sell only: the tax the broker withheld, prefilled with the estimate (lib/utils/saleTax.ts).
-  withheldTaxEur: z.number().min(0, 'Le tasse non possono essere negative').optional().or(z.nan()),
-  // BTP€i only: the indexation coefficient at the trade date (the quote is real, the euro is not).
-  indexationCoefficient: z.number().positive('Il coefficiente deve essere positivo').optional().or(z.nan()),
-  note: z.string().max(500, 'Massimo 500 caratteri').optional(),
-});
+/** The fields of a trade. Which figures count, and their limits, depend on the instrument: `readTradeFigures`. */
+const transactionSchema = (context: TradeFigureContext) =>
+  z
+    .object({
+      type: z.enum(['buy', 'sell', 'adjustment']),
+      date: z.string().min(1, 'Serve una data per registrare l’operazione'),
+      quantity: numberDraftSchema,
+      pricePerUnit: numberDraftSchema,
+      fees: numberDraftSchema,
+      linkedCashAssetId: z.string(),
+      // Sell only: the tax the broker withheld, prefilled with the estimate (lib/utils/saleTax.ts).
+      withheldTaxEur: numberDraftSchema,
+      // BTP€i only: the indexation coefficient at the trade date (the quote is real, the euro is not).
+      indexationCoefficient: numberDraftSchema,
+      note: z.string().max(500, 'Massimo 500 caratteri').optional(),
+    })
+    .superRefine((data, ctx) => {
+      for (const { field, message } of readTradeFigures(data, context).problems) ctx.addIssue({ code: 'custom', path: [field], message });
+    })
+    .transform((data) => ({ ...data, ...readTradeFigures(data, context).figures }));
 
-type TransactionFormValues = z.infer<typeof transactionSchema>;
+/** What the fields hold (drafts) and what a save receives (numbers). */
+type TransactionFormInput = z.input<ReturnType<typeof transactionSchema>>;
+type TransactionFormValues = z.output<ReturnType<typeof transactionSchema>>;
+
+/** The field names as the refusal sentence prints them, in the order the reader meets them. */
+const FIELD_LABELS: [keyof TransactionFormInput, string][] = [
+  ['date', 'Data'],
+  ['quantity', 'Quantità'],
+  ['pricePerUnit', 'Prezzo'],
+  ['indexationCoefficient', 'Coefficiente di indicizzazione'],
+  ['fees', 'Commissioni'],
+  ['withheldTaxEur', 'Tasse trattenute'],
+  ['note', 'Note'],
+];
 
 interface TransactionDialogProps {
   open: boolean;
@@ -160,10 +183,7 @@ function estimateTradePriceEur(asset: Asset, pricePerUnitNative: number): number
   return pricePerUnitNative;
 }
 
-/**
- * The sale's marginal realized P&L and its own taxable gain. Module-level so the component's
- * try/catch wraps a plain call: the React Compiler cannot lower `?.`/`??` inside a try block.
- */
+/** The sale's marginal realized P&L and its own taxable gain; throws on a sequence the ledger refuses. */
 function previewSaleEffect(
   base: AssetTransaction[],
   draft: AssetTransaction
@@ -173,6 +193,74 @@ function previewSaleEffect(
   // The tax base is the draft's own effect: the price difference, no commission on either side.
   const taxableGain = replayed.effects.find((effect) => effect.transactionId === draft.id)?.taxableGainEur ?? 0;
   return { value: replayed.state.realizedPnlEur - without, taxableGain };
+}
+
+interface TradeInWords {
+  type: AssetTransactionType;
+  asset: Asset;
+  quantity: number | null;
+  /** The native price the engine sees. */
+  pricePerUnit: number | undefined;
+  feesEur: number;
+}
+
+/** The euro a trade moves (an adjustment: the position's new value at the new PMC); null until quantity and price are there. */
+function tradeSummary({ type, asset, quantity, pricePerUnit, feesEur }: TradeInWords): { totalEur: number | null } | null {
+  if (pricePerUnit === undefined || quantity === null || quantity <= 0) return null;
+  const gross = quantity * estimateTradePriceEur(asset, pricePerUnit);
+  if (type === 'buy') return { totalEur: gross + feesEur };
+  if (type === 'sell') return { totalEur: gross - feesEur };
+  return { totalEur: gross };
+}
+
+/**
+ * Estimated realized P&L for a sell: replay the SAME engine on the prospective sequence and take the marginal
+ * realized versus the current sequence (delta of cumulative realized), so the preview always agrees with the
+ * server figure (up to the estimated FX).
+ */
+function previewSale({
+  type,
+  asset,
+  quantity,
+  pricePerUnit,
+  feesEur,
+  existingTransactions,
+  transaction,
+  ownerId,
+}: TradeInWords & {
+  existingTransactions: AssetTransaction[];
+  transaction: AssetTransaction | null | undefined;
+  ownerId: string | null | undefined;
+}): { value: number; taxableGain: number } | { error: string } | null {
+  if (type !== 'sell' || pricePerUnit === undefined || quantity === null || quantity <= 0) return null;
+  const draft: AssetTransaction = {
+    id: transaction?.id ?? '__draft__',
+    userId: ownerId || '',
+    assetId: asset.id,
+    type: 'sell',
+    date: new Date(),
+    quantity,
+    pricePerUnit,
+    priceEur: estimateTradePriceEur(asset, pricePerUnit),
+    fees: feesEur > 0 ? feesEur : undefined,
+    isBaseline: false,
+    createdAt: transaction?.createdAt ?? new Date(),
+    updatedAt: new Date(),
+  };
+  // Exclude the edited trade so an edit re-prices against the rest of the history.
+  const base = existingTransactions.filter((t) => t.id !== transaction?.id);
+  try {
+    return previewSaleEffect(base, draft);
+  } catch (error) {
+    if (error instanceof LedgerValidationError) return { error: error.userMessage };
+    return { error: 'Sequenza non valida.' };
+  }
+}
+
+/** «1,234 quote · 98,72 €»: a choice between two readings says what each is worth, when the other figure is there. */
+function describeTradeChoice(label: string, asset: Asset, units: number | null, price: number | undefined): string {
+  if (units === null || units <= 0 || price === undefined) return label;
+  return `${label} · ${cachedFormatCurrencyEUR(units * estimateTradePriceEur(asset, price))}`;
 }
 
 export function TransactionDialog({ open, onClose, asset: named, transaction, prefill, onCreated }: TransactionDialogProps) {
@@ -186,7 +274,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const isBaseline = transaction?.isBaseline === true;
 
   const assetsQuery = useAssets(ownerId);
-  const { asset, isHeld } = resolveLiveInstrument(assetsQuery.data, named);
+  const { asset, isHeld } = useMemo(() => resolveLiveInstrument(assetsQuery.data, named), [assetsQuery.data, named]);
   const { data: allAssets = [] } = assetsQuery;
   const ledgerQuery = useAssetTransactions(ownerId, asset.id, {
     enabled: open,
@@ -214,10 +302,8 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   // Its own write reads as «submitting», not as a lock; and a closing dialog keeps its last face
   // instead of turning into the reread its save has just started.
   const isLocked = open && !submitting && !view.canWrite;
-  // True once the owner has typed in «Tasse trattenute»: from then on the estimate stops driving it.
-  const [isTaxTyped, setIsTaxTyped] = useState(false);
-  // What «Vendi tutto» wrote in the quantity, until the owner types their own.
-  const [sellAllQuantity, setSellAllQuantity] = useState<number | null>(null);
+  // What «Vendi tutto» wrote in the quantity; it counts until the owner types their own.
+  const [soldAll, setSoldAll] = useState<number | null>(null);
 
   // Cash accounts eligible as a settlement target.
   const cashAssets = useMemo(
@@ -232,13 +318,9 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const isBondPctMode = isBondWithIsin;
   const isEuroIndexed = !!asset.bondDetails && resolveInflationIndexation(asset.bondDetails) === 'euro';
   // The coefficient the form proposes: the trade's own on edit, else the latest one known today.
-  const knownCoefficient = useMemo(
-    () =>
-      isEuroIndexed
-        ? (transaction?.indexationCoefficient ?? latestIndexationCoefficient(asset.bondDetails?.indexationCoefficients, new Date()) ?? undefined)
-        : undefined,
-    [isEuroIndexed, transaction, asset.bondDetails]
-  );
+  const knownCoefficient = isEuroIndexed
+    ? (transaction?.indexationCoefficient ?? latestIndexationCoefficient(asset.bondDetails?.indexationCoefficients, new Date()) ?? undefined)
+    : undefined;
 
   const todayIso = useMemo(() => new Date().toISOString().split('T')[0], []);
   // The only floor a trade date has is the asset's OWN opening position (a migrated asset; the
@@ -250,46 +332,55 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   );
   const minDateIso = ownBaseline ? getItalyDateIso(ownBaseline.date) : undefined;
 
+  const pricedIn = priceRule(asset.currency, isBondPctMode);
+  const figureContext = useMemo<TradeFigureContext>(() => ({ price: pricedIn, isBaseline, isEuroIndexed }), [pricedIn, isBaseline, isEuroIndexed]);
+  const resolver = useMemo(() => zodResolver(transactionSchema(figureContext)), [figureContext]);
+
   const {
     register,
     handleSubmit,
     reset,
     setValue,
+    getValues,
     control,
     formState: { errors },
-  } = useForm<TransactionFormValues>({
-    resolver: zodResolver(transactionSchema),
+  } = useForm<TransactionFormInput, unknown, TransactionFormValues>({
+    resolver,
     defaultValues: {
       type: 'buy',
       date: todayIso,
-      quantity: undefined,
-      pricePerUnit: undefined,
-      fees: undefined,
+      quantity: EMPTY_DRAFT,
+      pricePerUnit: EMPTY_DRAFT,
+      fees: EMPTY_DRAFT,
       linkedCashAssetId: NO_SETTLEMENT,
-      withheldTaxEur: undefined,
-      indexationCoefficient: undefined,
+      withheldTaxEur: EMPTY_DRAFT,
+      indexationCoefficient: EMPTY_DRAFT,
       note: '',
     },
   });
 
   const type = useWatch({ control, name: 'type' });
   const date = useWatch({ control, name: 'date' });
-  const quantity = useWatch({ control, name: 'quantity' });
-  const pricePerUnit = useWatch({ control, name: 'pricePerUnit' });
-  const fees = useWatch({ control, name: 'fees' });
+  const quantityDraft = useWatch({ control, name: 'quantity' });
+  const priceDraft = useWatch({ control, name: 'pricePerUnit' });
+  const feesDraft = useWatch({ control, name: 'fees' });
   const linkedCashAssetId = useWatch({ control, name: 'linkedCashAssetId' });
-  const withheldTaxEur = useWatch({ control, name: 'withheldTaxEur' });
-  const indexationCoefficient = useWatch({ control, name: 'indexationCoefficient' });
+  const taxDraft = useWatch({ control, name: 'withheldTaxEur' });
+  const coefficientDraft = useWatch({ control, name: 'indexationCoefficient' });
+  // What the fields read as now; null when empty or unreadable, and the summary then prints «—».
+  const quantity = readableValue(quantityDraft);
+  const pricePerUnit = readableValue(priceDraft);
+  const indexationCoefficient = readableValue(coefficientDraft) ?? undefined;
+  const sellAllQuantity = quantityDraft.edited ? null : soldAll;
   // The scaling of the typed quote, live: nominal per unit and (BTP€i) the typed coefficient.
   const quoteBasis = useMemo<BondQuoteBasis>(
-    () => ({
-      nominalValue: bondNominal,
-      indexationCoefficient:
-        isEuroIndexed && indexationCoefficient !== undefined && !isNaN(indexationCoefficient)
-          ? indexationCoefficient
-          : undefined,
-    }),
+    () => ({ nominalValue: bondNominal, indexationCoefficient: isEuroIndexed ? indexationCoefficient : undefined }),
     [bondNominal, isEuroIndexed, indexationCoefficient]
+  );
+  // The stored price with the quote it is shown as: an edit that leaves both alone sends it back as it was read.
+  const openedPrice = useMemo(
+    () => (transaction && isBondPctMode ? openBondPrice(transaction.pricePerUnit, { nominalValue: bondNominal, indexationCoefficient: knownCoefficient }) : null),
+    [transaction, isBondPctMode, bondNominal, knownCoefficient]
   );
 
   // One opening over one trade. A reread of the instrument (a new coefficient, a new bond detail) or a
@@ -304,8 +395,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     setStatusSubject(formSubject);
     if (formSubject) {
       setStatus({ phase: 'idle' });
-      setIsTaxTyped(false);
-      setSellAllQuantity(null);
+      setSoldAll(null);
     }
   }
 
@@ -319,35 +409,31 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     if (transaction) {
       // Back-convert the stored euro to the quote the user typed, with the coefficient the trade
       // remembers (or the latest known, for a trade saved before the field existed).
-      const toBI = (eurVal: number) =>
-        isBondPctMode
-          ? toBorsaItalianaQuote(eurVal, { nominalValue: bondNominal, indexationCoefficient: knownCoefficient })
-          : eurVal;
       reset({
         type: transaction.type,
         date: transaction.date.toISOString().split('T')[0],
-        quantity: transaction.quantity,
-        pricePerUnit: toBI(transaction.pricePerUnit),
-        fees: transaction.fees,
+        quantity: seedDraft(transaction.quantity, PRECISE),
+        pricePerUnit: seedDraft(openedPrice?.quote ?? transaction.pricePerUnit, pricedIn),
+        fees: seedDraft(transaction.fees, EURO),
         linkedCashAssetId: transaction.linkedCashAssetId ?? NO_SETTLEMENT,
-        withheldTaxEur: transaction.withheldTaxEur,
-        indexationCoefficient: knownCoefficient,
+        withheldTaxEur: seedDraft(transaction.withheldTaxEur, EURO),
+        indexationCoefficient: seedDraft(knownCoefficient, PRECISE),
         note: transaction.note ?? '',
       });
     } else {
       reset({
         type: prefillType ?? 'buy',
         date: todayIso,
-        quantity: prefillQuantity,
-        pricePerUnit: undefined,
-        fees: undefined,
+        quantity: seedDraft(prefillQuantity, PRECISE),
+        pricePerUnit: EMPTY_DRAFT,
+        fees: EMPTY_DRAFT,
         linkedCashAssetId: prefillCash ?? NO_SETTLEMENT,
-        withheldTaxEur: undefined,
-        indexationCoefficient: knownCoefficient,
+        withheldTaxEur: EMPTY_DRAFT,
+        indexationCoefficient: seedDraft(knownCoefficient, PRECISE),
         note: prefillNote ?? '',
       });
     }
-  }, [formSubject, transaction, prefillType, prefillQuantity, prefillCash, prefillNote, reset, todayIso, isBondPctMode, bondNominal, knownCoefficient]);
+  }, [formSubject, transaction, prefillType, prefillQuantity, prefillCash, prefillNote, reset, todayIso, openedPrice, pricedIn, knownCoefficient]);
 
   const isAdjustment = type === 'adjustment';
   const heldQuantity = asset.quantity;
@@ -356,59 +442,27 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
 
   // Native price the engine sees (bond BI quote → EUR-per-unit; everything else passthrough).
   const resolvedPricePerUnit = useMemo(() => {
-    if (pricePerUnit === undefined || isNaN(pricePerUnit)) return undefined;
-    return resolveBondPrice(pricePerUnit, quoteBasis, isBondWithIsin);
-  }, [pricePerUnit, quoteBasis, isBondWithIsin]);
+    if (pricePerUnit === null) return undefined;
+    return resolveEditedBondPrice(pricePerUnit, quoteBasis, isBondWithIsin, openedPrice);
+  }, [pricePerUnit, quoteBasis, isBondWithIsin, openedPrice]);
 
   // Live EUR figures for the summary (estimated for non-EUR assets — server resolves the real FX).
   const currency = asset.currency || 'EUR';
   const isEur = currency.toUpperCase() === 'EUR';
-  const feesEur = fees && !isNaN(fees) && fees > 0 ? fees : 0;
+  const shown = shownTradeFigures(type, { isBaseline, isEuroIndexed });
+  const areFeesUnread = shown.has('fees') && isUnreadable(feesDraft);
+  const isTaxUnread = shown.has('withheldTaxEur') && isUnreadable(taxDraft);
+  const feesEur = shown.has('fees') ? Math.max(readableValue(feesDraft) ?? 0, 0) : 0;
+  // One of the figures the total is made of cannot be read: the summary stays and prints «—».
+  const isTotalUnread =
+    areFeesUnread || isUnreadable(quantityDraft) || isUnreadable(priceDraft) || (isEuroIndexed && isUnreadable(coefficientDraft));
 
-  const summary = useMemo(() => {
-    if (resolvedPricePerUnit === undefined || quantity === undefined || isNaN(quantity) || quantity <= 0) {
-      return null;
-    }
-    const priceEur = estimateTradePriceEur(asset, resolvedPricePerUnit);
-    const gross = quantity * priceEur;
-    if (type === 'buy') return { totalEur: gross + feesEur };
-    if (type === 'sell') return { totalEur: gross - feesEur };
-    return { totalEur: gross }; // adjustment: new position value at the new PMC
-  }, [resolvedPricePerUnit, quantity, feesEur, type, asset]);
+  const summary = isTotalUnread ? { totalEur: null } : tradeSummary({ type, asset, quantity, pricePerUnit: resolvedPricePerUnit, feesEur });
+  const realizedPreview = isTotalUnread
+    ? null
+    : previewSale({ type, asset, quantity, pricePerUnit: resolvedPricePerUnit, feesEur, existingTransactions, transaction, ownerId });
 
-  // Estimated realized P&L for a sell: replay the SAME engine on the prospective sequence and take
-  // the marginal realized versus the current sequence (delta of cumulative realized). Reuses the one
-  // engine so the preview always agrees with the server figure (up to the estimated FX).
-  const realizedPreview = useMemo((): { value: number; taxableGain: number } | { error: string } | null => {
-    if (type !== 'sell') return null;
-    if (resolvedPricePerUnit === undefined || quantity === undefined || isNaN(quantity) || quantity <= 0) {
-      return null;
-    }
-    const priceEur = estimateTradePriceEur(asset, resolvedPricePerUnit);
-    const draft: AssetTransaction = {
-      id: transaction?.id ?? '__draft__',
-      userId: ownerId || '',
-      assetId: asset.id,
-      type: 'sell',
-      date: new Date(),
-      quantity,
-      pricePerUnit: resolvedPricePerUnit,
-      priceEur,
-      fees: feesEur > 0 ? feesEur : undefined,
-      isBaseline: false,
-      createdAt: transaction?.createdAt ?? new Date(),
-      updatedAt: new Date(),
-    };
-    // Exclude the edited trade so an edit re-prices against the rest of the history.
-    const base = existingTransactions.filter((t) => t.id !== transaction?.id);
-    try {
-      return previewSaleEffect(base, draft);
-    } catch (error) {
-      if (error instanceof LedgerValidationError) return { error: error.userMessage };
-      return { error: 'Sequenza non valida.' };
-    }
-  }, [type, resolvedPricePerUnit, quantity, feesEur, asset, existingTransactions, transaction, ownerId]);
-
+  const isTaxTyped = taxDraft.edited;
   // «Tasse trattenute» on a NEW sale follows the estimate until the owner types in it: the gain
   // moves with quantity, price and fees, and a prefill frozen at the first keystroke would be the
   // estimate of another trade. An edit never prefills — it shows what the trade stores, and an old
@@ -422,63 +476,58 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const estimatedTax = prefillTax !== undefined && quantity === prefillQuantity ? roundToCents(prefillTax) : plainEstimatedTax;
   useEffect(() => {
     if (!open || isEdit || type !== 'sell' || isTaxTyped) return;
-    setValue('withheldTaxEur', estimatedTax);
+    setValue('withheldTaxEur', seedDraft(estimatedTax, EURO));
   }, [open, isEdit, type, isTaxTyped, estimatedTax, setValue]);
 
-  const taxEur = type === 'sell' && withheldTaxEur !== undefined && !isNaN(withheldTaxEur) && withheldTaxEur > 0 ? withheldTaxEur : 0;
+  const taxEur = shown.has('withheldTaxEur') ? Math.max(readableValue(taxDraft) ?? 0, 0) : 0;
   const hasSettlement = linkedCashAssetId !== NO_SETTLEMENT;
   // An old sale credited its account gross: typing a tax now takes it out of the account TODAY.
   const isLegacySettledSell = isEdit && transaction?.type === 'sell' && !!transaction.linkedCashAssetId && transaction.withheldTaxEur === undefined;
 
+  /** A refused save is said in the reading line; react-hook-form takes the focus to the first refused field. */
+  const onInvalid = (fieldErrors: FieldErrors<TransactionFormInput>) => {
+    const values = getValues();
+    const refused = FIELD_LABELS.filter(([key]) => fieldErrors[key]);
+    const isEmpty = (value: TransactionFormInput[keyof TransactionFormInput]) => (typeof value === 'object' ? isEmptyDraft(value) : !value);
+    setStatus({
+      phase: 'error',
+      message: describeFormRefusal(
+        refused.filter(([key]) => isEmpty(values[key])).map(([, label]) => label),
+        refused.filter(([key]) => !isEmpty(values[key])).map(([, label]) => label)
+      ),
+    });
+  };
+
+  const inCurrency = isBondPctMode ? '%' : ` ${isEur ? '€' : currency}`;
+  const describeQuantityChoice = (choice: ReadingChoice) => describeTradeChoice(`${choice.label} quote`, asset, choice.value, resolvedPricePerUnit);
+  const describePriceChoice = (choice: ReadingChoice) =>
+    describeTradeChoice(`${choice.label}${inCurrency}`, asset, quantity, resolveEditedBondPrice(choice.value, quoteBasis, isBondWithIsin, null));
+
   const onSubmit = async (data: TransactionFormValues) => {
     if (isDemo || !ownerId || isLocked || isSellAllStale) return;
 
-    if (!data.date) {
-      setStatus({ phase: 'error', message: 'Serve una data per registrare l’operazione.' });
-      return;
-    }
-    const qty = data.quantity;
-    if (qty === undefined || isNaN(qty) || qty < 0) {
-      setStatus({ phase: 'error', message: 'La quantità non è un numero valido.' });
-      return;
-    }
-    if (data.type !== 'adjustment' && qty <= 0) {
-      setStatus({ phase: 'error', message: 'La quantità deve essere maggiore di zero.' });
-      return;
-    }
-    const rawPrice = data.pricePerUnit;
-    if (rawPrice === undefined || isNaN(rawPrice) || rawPrice < 0) {
-      setStatus({ phase: 'error', message: 'Il prezzo non è un numero valido.' });
-      return;
-    }
-
-    if (isEuroIndexed && (data.indexationCoefficient === undefined || isNaN(data.indexationCoefficient) || data.indexationCoefficient <= 0)) {
-      setStatus({ phase: 'error', message: 'Serve il coefficiente di indicizzazione alla data dell’operazione.' });
-      return;
-    }
+    const { quantity: qty, pricePerUnit: quote } = data;
+    // The schema has refused a trade without them: this only tells the types.
+    if (qty === undefined || quote === undefined) return;
 
     const taxValue =
       data.type === 'sell' && !isBaseline
         ? resolveWithheldTaxToSend({ fieldValue: data.withheldTaxEur, storedTax: transaction?.withheldTaxEur })
         : undefined;
-    if (taxValue !== undefined && summary && taxValue > summary.totalEur) {
+    if (taxValue !== undefined && summary && summary.totalEur !== null && taxValue > summary.totalEur) {
       setStatus({ phase: 'error', message: 'Le tasse trattenute superano il ricavato della vendita.' });
       return;
     }
 
     setStatus({ phase: 'submitting' });
-    const submitBasis: BondQuoteBasis = {
-      nominalValue: bondNominal,
-      indexationCoefficient: isEuroIndexed ? data.indexationCoefficient : undefined,
-    };
-    const price = resolveBondPrice(rawPrice, submitBasis, isBondWithIsin);
-    const coefficientValue = isEuroIndexed ? data.indexationCoefficient : undefined;
+    const coefficientValue = data.indexationCoefficient;
+    const price = resolveEditedBondPrice(quote, { nominalValue: bondNominal, indexationCoefficient: coefficientValue }, isBondWithIsin, openedPrice);
     const settlement =
       data.linkedCashAssetId && data.linkedCashAssetId !== NO_SETTLEMENT
         ? data.linkedCashAssetId
         : undefined;
     const noteValue = data.note?.trim() ? data.note.trim() : undefined;
-    const feeValue = data.fees && !isNaN(data.fees) && data.fees > 0 ? data.fees : undefined;
+    const feeValue = resolveFeesToSend(data.fees, transaction?.fees);
 
     // A nested function so the try below wraps ONE await: the React Compiler cannot lower
     // conditionals inside a try block.
@@ -591,7 +640,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
       width="md"
       footer={footer}
     >
-      <form id={formId} onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form id={formId} onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4">
         {isLocked && view.read === 'unreadable' && (
           <ErrorNotice
             notice={describeReadFailure({
@@ -688,6 +737,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
                 />
               )}
             />
+            {errors.date && <p className="text-sm text-destructive">{errors.date.message}</p>}
             {ownBaseline && (
               <p className="text-xs text-muted-foreground">
                 Le operazioni di questo asset partono dalla posizione iniziale del{' '}
@@ -707,8 +757,8 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
               <button
                 type="button"
                 onClick={() => {
-                  setValue('quantity', heldQuantity);
-                  setSellAllQuantity(heldQuantity);
+                  setValue('quantity', seedDraft(heldQuantity, PRECISE), { shouldValidate: !!errors.quantity });
+                  setSoldAll(heldQuantity);
                 }}
                 className="text-xs font-medium text-primary hover:text-primary/80 transition-colors"
               >
@@ -716,42 +766,37 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
               </button>
             )}
           </div>
-          <Input
+          <FormNumberField
+            control={control}
+            name="quantity"
             id="trade-quantity"
-            type="number"
-            step="0.00000001"
-            min="0"
+            rule={PRECISE}
             placeholder={isAdjustment ? 'es. 10' : 'es. 5'}
-            {...register('quantity', { valueAsNumber: true, onChange: () => setSellAllQuantity(null) })}
+            describedBy={type === 'sell' ? 'trade-quantity-hint' : undefined}
+            describeChoice={describeQuantityChoice}
           />
           {type === 'sell' && (
-            <p className="text-xs text-muted-foreground">
+            <p id="trade-quantity-hint" className="text-xs text-muted-foreground">
               Quantità posseduta: {isLocked ? '—' : formatQty(heldQuantity)}
             </p>
           )}
-          {errors.quantity && <p className="text-sm text-destructive">{errors.quantity.message}</p>}
         </div>
 
         {/* Prezzo / Nuovo PMC */}
         <div className="space-y-2">
           <Label htmlFor="trade-price">{priceLabel}</Label>
-          {/* `step="any"`: an edit prefills the stored euro back-converted to a quote (five decimals,
-              more after a BTP€i's coefficient); a fixed step would refuse the form's own value. */}
-          <Input
+          <FormNumberField
+            control={control}
+            name="pricePerUnit"
             id="trade-price"
-            type="number"
-            step="any"
-            min="0"
-            placeholder={isBondPctMode ? 'es. 100 (quotazione Borsa Italiana)' : 'es. 85.1234'}
-            {...register('pricePerUnit', { valueAsNumber: true })}
+            rule={pricedIn}
+            placeholder={isBondPctMode ? 'es. 100 (quotazione Borsa Italiana)' : 'es. 85,1234'}
+            describeChoice={describePriceChoice}
           />
           {isBondPctMode && resolvedPricePerUnit !== undefined && (
             <p className="text-xs font-medium text-primary">
               ≈ {formatCurrency(resolvedPricePerUnit)} per unità
             </p>
-          )}
-          {errors.pricePerUnit && (
-            <p className="text-sm text-destructive">{errors.pricePerUnit.message}</p>
           )}
         </div>
 
@@ -759,21 +804,17 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
         {isEuroIndexed && (
           <div className="space-y-2">
             <Label htmlFor="trade-indexation-coefficient">Coefficiente di indicizzazione alla data</Label>
-            <Input
+            <FormNumberField
+              control={control}
+              name="indexationCoefficient"
               id="trade-indexation-coefficient"
-              type="number"
-              step="0.00001"
-              min="0"
-              inputMode="decimal"
-              placeholder="es. 1.23456"
-              {...register('indexationCoefficient', { valueAsNumber: true })}
+              rule={PRECISE}
+              placeholder="es. 1,23456"
+              describedBy="trade-indexation-coefficient-hint"
             />
-            <p className="text-xs text-muted-foreground">
+            <p id="trade-indexation-coefficient-hint" className="text-xs text-muted-foreground">
               Dal contratto della banca o dalla tabella giornaliera del MEF per il giorno dell&apos;operazione.
             </p>
-            {errors.indexationCoefficient && (
-              <p className="text-sm text-destructive">{errors.indexationCoefficient.message}</p>
-            )}
           </div>
         )}
 
@@ -783,18 +824,10 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
           <>
             <div className="space-y-2">
               <Label htmlFor="trade-fees">Commissioni (€)</Label>
-              <Input
-                id="trade-fees"
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="es. 1.00"
-                {...register('fees', { valueAsNumber: true })}
-              />
-              <p className="text-xs text-muted-foreground">
+              <FormNumberField control={control} name="fees" id="trade-fees" rule={EURO} placeholder="es. 1,00" describedBy="trade-fees-hint" />
+              <p id="trade-fees-hint" className="text-xs text-muted-foreground">
                 Non entra nel PMC: va in Cashflow come spesa, nella categoria delle commissioni scelta in Impostazioni.
               </p>
-              {errors.fees && <p className="text-sm text-destructive">{errors.fees.message}</p>}
             </div>
 
             {type === 'sell' && (
@@ -803,21 +836,17 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
                   Tasse trattenute (€){' '}
                   <span className="font-normal text-muted-foreground">(opzionale)</span>
                 </Label>
-                <Input
+                <FormNumberField
+                  control={control}
+                  name="withheldTaxEur"
                   id="trade-withheld-tax"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  inputMode="decimal"
-                  placeholder="es. 26.00"
-                  {...register('withheldTaxEur', { valueAsNumber: true, onChange: () => setIsTaxTyped(true) })}
+                  rule={EURO}
+                  placeholder="es. 26,00"
+                  describedBy="trade-withheld-tax-hint"
                 />
-                <p className="text-xs text-muted-foreground">
+                <p id="trade-withheld-tax-hint" className="text-xs text-muted-foreground">
                   {describeWithheldTaxField({ isEdit, isLegacySettledSell, hasEstimate: estimatedTax !== undefined, isTyped: isTaxTyped })}
                 </p>
-                {errors.withheldTaxEur && (
-                  <p className="text-sm text-destructive">{errors.withheldTaxEur.message}</p>
-                )}
               </div>
             )}
 
@@ -874,7 +903,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
                 {isEur ? 'Totale' : 'Totale stimato'}
               </span>
               <span className="font-mono font-semibold tabular-nums text-foreground">
-                {cachedFormatCurrencyEUR(summary.totalEur)}
+                {summary.totalEur === null ? '—' : cachedFormatCurrencyEUR(summary.totalEur)}
               </span>
             </div>
             {type === 'sell' && realizedPreview && 'value' in realizedPreview && (
@@ -894,11 +923,11 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
                 </span>
               </div>
             )}
-            {type === 'sell' && taxEur > 0 && (
+            {type === 'sell' && (taxEur > 0 || isTaxUnread) && (
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="text-muted-foreground">Tasse trattenute</span>
                 <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {cachedFormatCurrencyEUR(-taxEur)}
+                  {isTaxUnread ? '—' : cachedFormatCurrencyEUR(-taxEur)}
                 </span>
               </div>
             )}
@@ -908,7 +937,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
                   {isEur ? 'Accredito sul conto' : 'Accredito sul conto stimato'}
                 </span>
                 <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {cachedFormatCurrencyEUR(roundToCents(summary.totalEur - taxEur))}
+                  {summary.totalEur === null || isTaxUnread ? '—' : cachedFormatCurrencyEUR(roundToCents(summary.totalEur - taxEur))}
                 </span>
               </div>
             )}

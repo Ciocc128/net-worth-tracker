@@ -42,7 +42,7 @@ import * as z from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
-import { Asset, AssetFormData, AssetType, AssetClass, AllocationRole, AssetComposition, CouponFrequency, BondDetails, BondInflationIndexation, type AssetOwnerShare, type FamilyMember } from '@/types/assets';
+import { Asset, AssetFormData, AssetType, AssetClass, AllocationRole, AssetComposition, CouponFrequency, BondDetails, BondInflationIndexation, type FamilyMember } from '@/types/assets';
 import type { PensionFundDetails } from '@/types/pension';
 import { createAsset, updateAsset, updateAssetMetadata } from '@/lib/services/assetService';
 import { isLedgerAssetType, type AssetTransactionFormData } from '@/types/assetTransactions';
@@ -58,15 +58,55 @@ import { hasOwnOwnerField, isOwnershipEnabled } from '@/lib/utils/assetOwnership
 import { suggestIsLiquid } from '@/lib/utils/assetLiquidity';
 import { hasMarketPrice } from '@/lib/utils/assetPricing';
 import { sliceBase, sliceUnit, sliceUnitLabel, summarizeSlices, type AssetSlice } from '@/lib/utils/assetSlice';
+import {
+  DEBT_RATE,
+  EMPTY_BROKER,
+  LEVERAGE,
+  SUM_TOLERANCE,
+  brokersAverage,
+  compositionRowProblem,
+  compositionTotal,
+  convertOwnerShares,
+  countedOwnerShares,
+  ownerShareRule,
+  quantityRule,
+  readAssetFigures,
+  readCouponSteps,
+  readOwnerShares,
+  type AssetFigureName,
+  type BrokerEntry,
+  type OwnerShareDraft,
+  type OwnerSharesMode,
+} from '@/lib/utils/assetFigures';
+import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
+import {
+  EMPTY_DRAFT,
+  PERCENT,
+  PRECISE,
+  adoptRule,
+  amountRule,
+  groupedText,
+  isEmptyDraft,
+  isUnreadable,
+  priceRule,
+  readableValue,
+  seedDraft,
+  problemText,
+  zeroWhenEmpty,
+  type NumberDraft,
+  type NumberRule,
+} from '@/lib/utils/numberInput';
 import { formatOwnerPercent, formatOwnerUnits, ownerShareSlice } from '@/lib/utils/assetOwnership';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { TAX_TREATMENT_OPTIONS, describeTaxTreatmentChoice, proposeTaxTreatment } from '@/lib/utils/taxTreatment';
 import {
   effectiveBondNominal,
   isBondQuotedInPercent,
+  openBondPrice,
   resolveBondPrice,
-  toBorsaItalianaQuote,
+  resolveEditedBondPrice,
   type BondQuoteBasis,
+  type OpenedBondPrice,
 } from '@/lib/utils/bondPricing';
 import { buildBondDetailsFromForm, NO_INFLATION_INDEXATION } from '@/lib/utils/bondDetailsForm';
 import {
@@ -93,6 +133,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/ui/date-field';
+import { FormNumberField } from '@/components/ui/form-number-field';
+import { NumberField } from '@/components/ui/number-field';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -127,13 +169,12 @@ function bondQuoteBasisOf(
   knownCoefficient: number | undefined
 ): BondQuoteBasis {
   const typed = data.bondIndexationCoefficient;
-  const hasTyped = typed !== undefined && !isNaN(typed) && typed > 0;
   return {
     nominalValue: data.bondNominalValue,
     // An empty field falls back to the latest coefficient the bond already knows: the price this
     // save stores must agree with what the nightly cron will store from the same list (owner's
     // tour, 2026-09-11: an emptied field saved a quote without its coefficient).
-    indexationCoefficient: data.bondInflationIndexation === 'euro' ? (hasTyped ? typed : knownCoefficient) : undefined,
+    indexationCoefficient: data.bondInflationIndexation === 'euro' ? (typed ?? knownCoefficient) : undefined,
   };
 }
 
@@ -184,6 +225,23 @@ async function fetchMarketPrice(
 }
 
 /**
+ * The two stored prices of a bond quoted in percent, with the quotes the form shows them as (§ 4.2 of
+ * doc/specs/virgola-importi.md); null for every other instrument, whose price is typed as it is stored.
+ * A BTP€i divides by its latest coefficient (the PMC by today's, an approximation the field says).
+ */
+function openedBondPrices(asset: Asset | null | undefined): { manualPrice: OpenedBondPrice; averageCost: OpenedBondPrice } | null {
+  if (!asset || !isBondQuotedInPercent(asset)) return null;
+  const basis: BondQuoteBasis = {
+    nominalValue: asset.bondDetails?.nominalValue,
+    indexationCoefficient:
+      asset.bondDetails && resolveInflationIndexation(asset.bondDetails) === 'euro'
+        ? (latestIndexationCoefficient(asset.bondDetails.indexationCoefficients, new Date()) ?? undefined)
+        : undefined,
+  };
+  return { manualPrice: openBondPrice(asset.currentPrice, basis), averageCost: openBondPrice(asset.averageCost ?? 0, basis) };
+}
+
+/**
  * Assembles a PensionFundDetails object from validated form values.
  * Returns undefined when the type isn't pensionFund or none of the fields were filled in — an empty
  * block is pointless noise on the asset doc (removeUndefinedDeep-equivalent restraint at the source).
@@ -209,9 +267,8 @@ function buildPensionFundDetailsFromForm(data: AssetFormValues): PensionFundDeta
 
 /**
  * Builds the AssetFormData payload from resolved form values and price data.
- * averageCost uses the same Borsa Italiana % of par convention as currentPrice:
- * entered as BI price, stored in EUR (e.g. user enters 100 → stored as nominalValue€ per unit,
- * 1 € per unit when the nominal is left empty).
+ * averageCost arrives like currentPrice, already in EUR per unit: a bond's is typed as a Borsa Italiana quote
+ * (100 → nominalValue€ per unit, 1 € per unit when the nominal is left empty).
  */
 function buildAssetFormDataFromValues(
   data: AssetFormValues,
@@ -219,8 +276,7 @@ function buildAssetFormDataFromValues(
   fetchedCurrentPriceEur: number | undefined,
   isComposite: boolean,
   composition: AssetComposition[],
-  isBondWithIsin: boolean,
-  knownCoefficient: number | undefined
+  averageCost: number | undefined
 ): AssetFormData {
   return {
     ticker: data.ticker,
@@ -233,20 +289,13 @@ function buildAssetFormDataFromValues(
     subCategory: data.subCategory || undefined,
     currency: data.currency,
     quantity: data.quantity,
-    averageCost:
-      data.averageCost && !isNaN(data.averageCost) && data.averageCost > 0
-        ? resolveBondPrice(data.averageCost, bondQuoteBasisOf(data, knownCoefficient), isBondWithIsin)
-        : undefined,
-    // `data.taxRate &&` would treat an explicit 0 as falsy and drop it like an empty field;
-    // `!== undefined` + `!isNaN` together already exclude the empty-input case (valueAsNumber → NaN).
-    taxRate: data.taxRate !== undefined && !isNaN(data.taxRate) && data.taxRate >= 0 ? data.taxRate : undefined,
-    totalExpenseRatio:
-      data.totalExpenseRatio && !isNaN(data.totalExpenseRatio) && data.totalExpenseRatio >= 0
-        ? data.totalExpenseRatio
-        : undefined,
+    averageCost,
+    // An explicit 0 is a rate; an empty field is undefined.
+    taxRate: data.taxRate,
+    totalExpenseRatio: data.totalExpenseRatio || undefined,
     // Leverage is an ETF-only concept; a value of exactly 1 means "no leverage" → store undefined.
     leverageRatio:
-      data.type === 'etf' && data.leverageRatio && !isNaN(data.leverageRatio) && data.leverageRatio > 1
+      data.type === 'etf' && data.leverageRatio && data.leverageRatio > 1
         ? data.leverageRatio
         : undefined,
     // AL20: only an ETF carries the flag; unchecked = absent (the metadata save deletes the key).
@@ -270,7 +319,7 @@ function buildAssetFormDataFromValues(
     outstandingDebt: undefined,
     // The TAN and the financed property belong to a loan (lib/utils/mortgageRepayment.ts).
     debtInterestRate:
-      data.type === 'loan' && data.debtInterestRate && !isNaN(data.debtInterestRate) && data.debtInterestRate > 0
+      data.type === 'loan' && data.debtInterestRate && data.debtInterestRate > 0
         ? data.debtInterestRate
         : undefined,
     financedAssetId: data.type === 'loan' && data.financedAssetId && data.financedAssetId !== '__none__' ? data.financedAssetId : undefined,
@@ -284,7 +333,7 @@ function buildAssetFormDataFromValues(
     // none typed and a rest member is the whole asset to that member, the shape of before.
     ...(() => {
       const owns = hasOwnOwnerField({ type: data.type, financedAssetId: data.type === 'loan' && data.financedAssetId !== '__none__' ? data.financedAssetId : undefined });
-      const shares = owns ? typedOwnerShares(data.ownerShares, data.ownerMemberId, resolveOwnerSharesMode(data)) : [];
+      const shares = owns ? data.ownerShares : [];
       return {
         ownerMemberId: owns && data.ownerMemberId && data.ownerMemberId !== '__none__' ? data.ownerMemberId : undefined,
         ownerShares: shares.length > 0 ? shares : undefined,
@@ -368,8 +417,8 @@ const TYPE_CARDS: { type: AssetType; label: string; title: string; Icon: React.E
   { type: 'loan', label: 'Prestito', title: 'Nuovo Prestito', Icon: HandCoins, description: 'Mutuo o prestito: il debito residuo, che le rate riducono' },
 ];
 
-// Zod validation schema for asset form
-// Note: .or(z.nan()) allows undefined values for optional numeric fields
+// Zod validation schema for asset form. Every typed figure is a `NumberDraft`: which ones count for the type, their
+// limits and their words are in lib/utils/assetFigures.ts.
 /**
  * Radix `Select` reserves the empty string for "no value", so the "Nessuna" item needs a sentinel
  * of its own; `onValueChange` maps it back to '' before the form ever sees it. The subcategory is
@@ -381,7 +430,7 @@ const NO_SUB_CATEGORY_VALUE = '__none__';
 /** The form's id, so the footer's submit can live outside the `<form>` in the modal's footer. */
 const ASSET_FORM_ID = 'asset-form';
 
-const assetSchema = z.object({
+const assetFields = z.object({
   ticker: z.string(),
   // User-facing alias for `ticker`. Purely cosmetic — never
   // touches price retrieval, which always reads `ticker`. Gated the same as `ticker` itself.
@@ -398,17 +447,16 @@ const assetSchema = z.object({
   assetClass: z.enum(['equity', 'bonds', 'crypto', 'realestate', 'cash', 'commodity', 'trendFollowing', 'carry']),
   subCategory: z.string().optional(),
   currency: z.string().min(1, 'Serve la valuta'),
-  // A cash account may go below zero (a credit card is an account in the red until it is debited);
-  // every other type is refused in the superRefine below.
-  quantity: z.number(),
-  manualPrice: z.number().positive('Il prezzo deve essere maggiore di zero').optional().or(z.nan()),
-  averageCost: z.number().positive('Il prezzo di carico deve essere maggiore di zero').optional().or(z.nan()),
-  taxRate: z.number().min(0, "L'aliquota non può essere negativa").max(100, "L'aliquota non può superare il 100%").optional().or(z.nan()),
-  totalExpenseRatio: z.number().min(0, 'Il TER non può essere negativo').max(100, 'Il TER non può superare il 100%').optional().or(z.nan()),
+  // A cash account may go below zero (a credit card is an account in the red until it is debited).
+  quantity: numberDraftSchema,
+  manualPrice: numberDraftSchema,
+  averageCost: numberDraftSchema,
+  taxRate: numberDraftSchema,
+  totalExpenseRatio: numberDraftSchema,
   // Leverage multiplier for a leveraged/composite ETF (2 = 2x). Empty/1 = no leverage. Shown for
   // type 'etf' only. It is metadata (multiplies notional
   // exposure), independent of quantity/PMC — so for ledger types it rides updateAssetMetadata.
-  leverageRatio: z.number().min(1, 'La leva deve essere almeno 1').max(10, 'Leva massima 10').optional().or(z.nan()),
+  leverageRatio: numberDraftSchema,
   currencyHedge: z.boolean().optional(),
   taxTreatment: z.enum(['fund', 'other', 'govBond', 'unsupported']).optional(),
   stampDutyExempt: z.boolean().optional(),
@@ -416,7 +464,7 @@ const assetSchema = z.object({
   autoUpdatePrice: z.boolean().optional(),
   isComposite: z.boolean().optional(),
   // A loan's TAN and the property it finances ('__none__' = a personal loan), type 'loan' only.
-  debtInterestRate: z.number().nonnegative('Il TAN non può essere negativo').max(30, 'Un TAN tra 0 e 30%').optional().or(z.nan()),
+  debtInterestRate: numberDraftSchema,
   financedAssetId: z.string().optional(),
   isPrimaryResidence: z.boolean().optional(),
   allocationRole: z.enum(['tradable', 'frozen', 'excluded']).optional(),
@@ -428,25 +476,25 @@ const assetSchema = z.object({
   // The cash account this instrument's dividends/coupons credit ('__none__' = the settings default).
   dividendCashAssetId: z.string().optional(),
   // Bond coupon details (optional, only shown for type=bond + assetClass=bonds)
-  bondCouponRate: z.number().min(0).max(100).optional().or(z.nan()),
+  bondCouponRate: numberDraftSchema,
   bondCouponFrequency: z.enum(['monthly', 'quarterly', 'semiannual', 'annual', 'maturity']).optional(),
   bondIssueDate: z.string().optional(),
   bondMaturityDate: z.string().optional(),
-  bondNominalValue: z.number().positive('Il valore nominale deve essere positivo').optional().or(z.nan()),
+  bondNominalValue: numberDraftSchema,
   // Step-up coupon rate tiers (optional, up to 5)
   bondCouponRateSchedule: z.array(z.object({
     yearFrom: z.number().int().min(1, 'Anno minimo 1'),
     yearTo: z.number().int().min(1, 'Anno minimo 1'),
-    rate: z.number().min(0).max(100),
+    rate: numberDraftSchema,
   })).optional(),
   // Final premium at maturity (optional, e.g. BTP Valore 0.8%)
-  bondFinalPremiumRate: z.number().min(0).max(100).optional().or(z.nan()),
+  bondFinalPremiumRate: numberDraftSchema,
   // Inflation mechanism: `italia` (BTP Italia: coupon = fixed minimum + announced FOI inflation),
   // `euro` (BTP€i: coupon = real rate × indexation coefficient), `none`. The announced figures
   // themselves are managed from the Dividendi tab, not this form — except the BTP€i's coefficient
   // read today, which the form takes so the price it saves carries the accrued revaluation.
   bondInflationIndexation: z.enum([NO_INFLATION_INDEXATION, 'italia', 'euro']).optional(),
-  bondIndexationCoefficient: z.number().positive('Il coefficiente deve essere positivo').optional().or(z.nan()),
+  bondIndexationCoefficient: numberDraftSchema,
   // Fondo pensione details (type 'pensionFund' only) — dates as ISO strings (types/pension.ts).
   // enrollmentDate/firstEmploymentDate/isFirstEmploymentPost2007 were removed from this form: they
   // were never read by any calculation (only unlockDate is, for the FIRE lock-in), and now that RAL
@@ -463,50 +511,118 @@ const assetSchema = z.object({
   // The rows' figures, read in `ownerSharesMode`: a percent of the asset, or units (quote, or
   // euro where the value lives in quantity at price 1). Absent mode = the type's default
   // (`defaultOwnerSharesMode`): % where the value is money, quote on a quoted instrument.
-  ownerShares: z.array(z.object({ memberId: z.string(), amount: z.number().min(0, 'Una quota non può essere negativa').or(z.nan()) })).optional(),
+  ownerShares: z.array(z.object({ memberId: z.string(), amount: numberDraftSchema, convertedFrom: z.object({ amount: numberDraftSchema, base: z.number() }).optional() })).optional(),
   ownerSharesMode: z.enum(['percent', 'units']).optional(),
-}).superRefine((data, ctx) => {
+  // Not fields: what the form is doing, which decides the figures that count (`shownAssetFigures`).
+  isLedgerEdit: z.boolean(),
+  isCreate: z.boolean(),
+  isCreatedEmpty: z.boolean(),
+});
+
+/** What the fields hold: drafts, not numbers yet. */
+type AssetFormInput = z.input<typeof assetFields>;
+
+const assetSchema = assetFields.superRefine((data, ctx) => {
   const tickerRequired = data.type !== 'cash' && data.type !== 'realestate' && data.type !== 'pensionFund' && data.type !== 'loan';
   if (tickerRequired && (!data.ticker || data.ticker.trim().length === 0)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Serve il ticker', path: ['ticker'] });
   }
-  if (data.type !== 'cash' && data.quantity < 0) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La quantità non può essere negativa', path: ['quantity'] });
-  }
+  const { figures, problems } = readFormFigures(data);
+  for (const { path, message } of problems) ctx.addIssue({ code: 'custom', path, message });
   // The typed quotas never exceed the quantity: a refusal in the reading line, never a save that
   // the row would then declare «da riassegnare» (lib/utils/assetSlice.ts).
-  const mode = resolveOwnerSharesMode(data);
-  const typed = typedOwnerShares(data.ownerShares, data.ownerMemberId, mode);
+  if (!ownsItsQuotas(data)) return;
+  if (countedOwnerShares(data.ownerShares, data.ownerMemberId).some((share) => isUnreadable(share.amount))) {
+    ctx.addIssue({ code: 'custom', message: 'Una quota non si legge', path: ['ownerShares'] });
+    return;
+  }
+  const typed = figures.ownerShares;
   if (typed.length > 0) {
-    if (mode === 'percent') {
+    if (resolveOwnerSharesMode(data) === 'percent') {
       const total = typed.reduce((sum, share) => sum + ('percent' in share ? share.percent : 0), 0);
-      if (total > 100 + 1e-9) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Le percentuali intestate superano il 100%', path: ['ownerShares'] });
-    } else if (!Number.isNaN(data.quantity) && summarizeSlices(typed.map(ownerShareSlice), data.quantity).needsReassignment) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Le quote intestate superano la quantità', path: ['ownerShares'] });
+      if (total > 100 + 1e-9) ctx.addIssue({ code: 'custom', message: 'Le percentuali intestate superano il 100%', path: ['ownerShares'] });
+    } else if (!problems.some(({ path }) => path[0] === 'quantity') && summarizeSlices(typed.map(ownerShareSlice), figures.quantity).needsReassignment) {
+      ctx.addIssue({ code: 'custom', message: 'Le quote intestate superano la quantità', path: ['ownerShares'] });
     }
   }
-});
+}).transform((data) => ({ ...data, ...readFormFigures(data).figures }));
 
-type OwnerSharesMode = 'percent' | 'units';
+/** What a save receives: numbers. */
+type AssetFormValues = z.output<typeof assetSchema>;
+
+/** A pension fund and a mortgage derive their owners and carry no quota of their own. */
+function ownsItsQuotas(data: Pick<AssetFormInput, 'type' | 'financedAssetId'>): boolean {
+  return hasOwnOwnerField({ type: data.type, financedAssetId: data.type === 'loan' && data.financedAssetId !== '__none__' ? data.financedAssetId : undefined });
+}
+
+/** The prices of the form are Borsa Italiana quotes: a bond with an ISIN. */
+const isFormQuotedInPercent = (data: Pick<AssetFormInput, 'type' | 'assetClass' | 'isin'>) =>
+  isBondQuotedInPercent({ type: data.type, assetClass: data.assetClass, isin: data.isin });
+
+/** Every typed figure of the form, read once for the refusals and once for the save. */
+function readFormFigures(data: AssetFormInput) {
+  const context = {
+    type: data.type,
+    assetClass: data.assetClass,
+    subCategory: data.subCategory,
+    isEuroIndexed: data.bondInflationIndexation === 'euro',
+    hasCouponSteps: data.bondCouponFrequency !== 'maturity',
+    isLedgerEdit: data.isLedgerEdit,
+    isCreate: data.isCreate,
+    isCreatedEmpty: data.isCreatedEmpty,
+  };
+  const { figures, problems } = readAssetFigures(data, context, { currency: data.currency, price: priceRule(data.currency, isFormQuotedInPercent(data)) });
+  const areStepsShown = data.type === 'bond' && data.assetClass === 'bonds' && context.hasCouponSteps;
+  const coupon = readCouponSteps(data.bondCouponRateSchedule, areStepsShown);
+  return {
+    problems: [...problems, ...coupon.problems],
+    figures: {
+      ...EMPTY_FIGURES,
+      ...figures,
+      bondCouponRateSchedule: coupon.steps,
+      ownerShares: readOwnerShares(data.ownerShares, data.ownerMemberId, resolveOwnerSharesMode(data)),
+    },
+  };
+}
+
+/** Spread first, so a figure left empty is `undefined` in the save and not the draft of its field. */
+const EMPTY_FIGURES: Record<Exclude<AssetFigureName, 'quantity'>, number | undefined> = {
+  manualPrice: undefined,
+  averageCost: undefined,
+  taxRate: undefined,
+  totalExpenseRatio: undefined,
+  leverageRatio: undefined,
+  debtInterestRate: undefined,
+  bondCouponRate: undefined,
+  bondNominalValue: undefined,
+  bondFinalPremiumRate: undefined,
+  bondIndexationCoefficient: undefined,
+};
 
 /** The default form of the quotas: % where the value is money (an account stays 50/50 as it moves), quote on a quoted instrument. */
 function defaultOwnerSharesMode(type: AssetType, subCategory: string | undefined): OwnerSharesMode {
   return hasMarketPrice(type, subCategory) ? 'units' : 'percent';
 }
 
-function resolveOwnerSharesMode(data: Pick<AssetFormValues, 'ownerSharesMode' | 'type' | 'subCategory'>): OwnerSharesMode {
+function resolveOwnerSharesMode(data: Pick<AssetFormInput, 'ownerSharesMode' | 'type' | 'subCategory'>): OwnerSharesMode {
   return data.ownerSharesMode ?? defaultOwnerSharesMode(data.type, data.subCategory || undefined);
 }
 
-/** The quota rows that count, in the block's form: a positive figure, not the rest member's (its row is computed). */
-function typedOwnerShares(shares: { memberId: string; amount: number }[] | undefined, restMemberId: string | undefined, mode: OwnerSharesMode): AssetOwnerShare[] {
-  const rest = restMemberId && restMemberId !== '__none__' ? restMemberId : null;
-  return (shares ?? [])
-    .filter((share) => share.memberId !== rest && !Number.isNaN(share.amount) && share.amount > 0)
-    .map((share) => (mode === 'percent' ? { memberId: share.memberId, percent: share.amount } : { memberId: share.memberId, units: share.amount }));
-}
+/** A row of the composition as the form holds it. */
+type CompositionRow = Omit<AssetComposition, 'percentage'> & { percentage: NumberDraft };
 
-type AssetFormValues = z.infer<typeof assetSchema>;
+const EMPTY_FIGURE_DRAFTS: Record<Exclude<AssetFigureName, 'quantity'>, NumberDraft> = {
+  manualPrice: EMPTY_DRAFT,
+  averageCost: EMPTY_DRAFT,
+  taxRate: EMPTY_DRAFT,
+  totalExpenseRatio: EMPTY_DRAFT,
+  leverageRatio: EMPTY_DRAFT,
+  debtInterestRate: EMPTY_DRAFT,
+  bondCouponRate: EMPTY_DRAFT,
+  bondNominalValue: EMPTY_DRAFT,
+  bondFinalPremiumRate: EMPTY_DRAFT,
+  bondIndexationCoefficient: EMPTY_DRAFT,
+};
 
 interface AssetDialogProps {
   open: boolean;
@@ -538,7 +654,7 @@ interface AssetDialogProps {
  * The words a refused submit names each field by, for the reading line («Mancano 2 campi:
  * Ticker e Nome»). A field absent here is named by its key, which is the bug to fix next.
  */
-const FIELD_LABELS: Partial<Record<keyof AssetFormValues, string>> = {
+const FIELD_LABELS: Partial<Record<keyof AssetFormInput, string>> = {
   ticker: 'Ticker',
   displayTicker: 'Alias',
   name: 'Nome',
@@ -630,13 +746,16 @@ const assetClasses: { value: AssetClass; label: string }[] = [
  * nominale». `useWatch` for the render, `getValues` in the handlers, never `watch()` (doc/guide/convenzioni.md
  * § Dialog Form Reset).
  */
-type AssetFormControl = Control<AssetFormValues>;
+type AssetFormControl = Control<AssetFormInput, unknown, AssetFormValues>;
+
+/** What a field reads as now; undefined when empty or unreadable. */
+const useFigure = (control: AssetFormControl, name: AssetFigureName): number | undefined => readableValue(useWatch({ control, name }) ?? EMPTY_DRAFT) ?? undefined;
 
 /** The scaling of a typed bond quote, from the three fields that decide it, watched here. */
 function useBondQuoteBasis(control: AssetFormControl, knownCoefficient: number | undefined): BondQuoteBasis {
-  const bondNominalValue = useWatch({ control, name: 'bondNominalValue' });
+  const bondNominalValue = useFigure(control, 'bondNominalValue');
   const bondInflationIndexation = useWatch({ control, name: 'bondInflationIndexation' });
-  const bondIndexationCoefficient = useWatch({ control, name: 'bondIndexationCoefficient' });
+  const bondIndexationCoefficient = useFigure(control, 'bondIndexationCoefficient');
   return bondQuoteBasisOf({ bondNominalValue, bondInflationIndexation, bondIndexationCoefficient }, knownCoefficient);
 }
 
@@ -645,7 +764,8 @@ function useBondQuoteBasis(control: AssetFormControl, knownCoefficient: number |
  * which the performance metrics only see through a cashflow entry.
  */
 function QuantityChangeNotice({ control, previousQuantity }: { control: AssetFormControl; previousQuantity: number }) {
-  const quantity = useWatch({ control, name: 'quantity' }) ?? 0;
+  const quantity = useFigure(control, 'quantity');
+  if (quantity === undefined) return null;
   if (quantity > previousQuantity) {
     return (
       <p className="text-xs text-warning-foreground">
@@ -673,9 +793,9 @@ function BondPurchasePricePreview({
   knownCoefficient: number | undefined;
   isEuroIndexed: boolean;
 }) {
-  const biPrice = useWatch({ control, name: 'averageCost' });
+  const biPrice = useFigure(control, 'averageCost');
   const bondQuoteBasis = useBondQuoteBasis(control, knownCoefficient);
-  if (!biPrice || isNaN(biPrice)) return null;
+  if (!biPrice) return null;
   const eurVal = resolveBondPrice(biPrice, bondQuoteBasis, true);
   return (
     <p className="text-xs font-medium text-primary">
@@ -707,21 +827,21 @@ function CouponPreview({
 }: {
   control: AssetFormControl;
   couponFrequency: CouponFrequency | undefined;
-  inflationIndexation: AssetFormValues['bondInflationIndexation'];
+  inflationIndexation: AssetFormInput['bondInflationIndexation'];
   isEuroIndexed: boolean;
   currency: string;
 }) {
-  const rate = useWatch({ control, name: 'bondCouponRate' });
-  const nominal = effectiveBondNominal(useWatch({ control, name: 'bondNominalValue' }));
-  const qty = useWatch({ control, name: 'quantity' });
-  const typedCoefficient = useWatch({ control, name: 'bondIndexationCoefficient' });
+  const rate = useFigure(control, 'bondCouponRate');
+  const nominal = effectiveBondNominal(useFigure(control, 'bondNominalValue'));
+  const qty = useFigure(control, 'quantity') ?? 0;
+  const typedCoefficient = useFigure(control, 'bondIndexationCoefficient');
   const issueDateStr = useWatch({ control, name: 'bondIssueDate' });
   const maturityDateStr = useWatch({ control, name: 'bondMaturityDate' });
   const atMaturity = couponFrequency ? isSingleCouponAtMaturity(couponFrequency) : false;
   const periods = couponFrequency && !atMaturity ? getPeriodsPerYear(couponFrequency) : null;
   const termYears = atMaturity && issueDateStr && maturityDateStr ? bondTermYears(new Date(issueDateStr), new Date(maturityDateStr)) : null;
-  if (rate && !isNaN(rate) && (periods || termYears) && qty > 0) {
-    const coefficient = isEuroIndexed && typedCoefficient && !isNaN(typedCoefficient) && typedCoefficient > 0
+  if (rate && (periods || termYears) && qty > 0) {
+    const coefficient = isEuroIndexed && typedCoefficient && typedCoefficient > 0
       ? typedCoefficient
       : 1;
     const perShare = termYears ? calculateMaturityCouponPerShare(rate, nominal, termYears) : (rate / 100 / (periods as number)) * nominal * coefficient;
@@ -756,10 +876,10 @@ function CouponPreview({
 
 /** The final premium a bond pays at maturity, on the quantity typed so far. */
 function FinalPremiumPreview({ control, currency }: { control: AssetFormControl; currency: string }) {
-  const premRate = useWatch({ control, name: 'bondFinalPremiumRate' });
-  const nominal = effectiveBondNominal(useWatch({ control, name: 'bondNominalValue' }));
-  const qty = useWatch({ control, name: 'quantity' });
-  if (premRate && !isNaN(premRate) && qty > 0) {
+  const premRate = useFigure(control, 'bondFinalPremiumRate');
+  const nominal = effectiveBondNominal(useFigure(control, 'bondNominalValue'));
+  const qty = useFigure(control, 'quantity') ?? 0;
+  if (premRate && qty > 0) {
     const perShare = (premRate / 100) * nominal;
     const total = perShare * qty;
     return (
@@ -770,7 +890,7 @@ function FinalPremiumPreview({ control, currency }: { control: AssetFormControl;
   }
   return (
     <p className="text-xs text-muted-foreground">
-      Bonus una-tantum pagato alla scadenza (es. 0.8% per BTP Valore)
+      Bonus una-tantum pagato alla scadenza (es. 0,8% per BTP Valore)
     </p>
   );
 }
@@ -798,27 +918,28 @@ function OwnerSharesRows({
   errorMessage,
 }: {
   control: AssetFormControl;
-  setValue: UseFormSetValue<AssetFormValues>;
+  setValue: UseFormSetValue<AssetFormInput>;
   members: readonly FamilyMember[];
   /** `ownerMemberId` as watched at the root: the member who takes the rest, '__none__' = in comune. */
   restMemberId: string;
   unitOf: { type: AssetType; subCategory?: string; currency: string };
   errorMessage?: string;
 }) {
-  const quantity = useWatch({ control, name: 'quantity' });
-  const shares = useWatch({ control, name: 'ownerShares' }) ?? [];
+  const quantity = useFigure(control, 'quantity');
+  const shares: OwnerShareDraft[] = useWatch({ control, name: 'ownerShares' }) ?? [];
   const chosenMode = useWatch({ control, name: 'ownerSharesMode' });
   const mode: OwnerSharesMode = chosenMode ?? defaultOwnerSharesMode(unitOf.type, unitOf.subCategory);
   const unit = sliceUnit(unitOf);
-  const base = Number.isNaN(quantity) ? 0 : sliceBase(quantity);
+  const base = quantity === undefined ? 0 : sliceBase(quantity);
+  const rule = ownerShareRule(mode, unitOf);
   const rest = restMemberId !== '__none__' ? restMemberId : null;
   const noCommon = rest !== null && members.some((member) => member.id === rest);
   // The rest member's row goes last; the others keep the settings' order.
   const typedMembers = members.filter((member) => member.id !== rest);
-  const amountOf = (memberId: string): number => {
-    const share = shares.find((s) => s.memberId === memberId);
-    return share && !Number.isNaN(share.amount) ? share.amount : 0;
-  };
+  const draftOf = (memberId: string): NumberDraft => shares.find((s) => s.memberId === memberId)?.amount ?? EMPTY_DRAFT;
+  const amountOf = (memberId: string): number => readableValue(draftOf(memberId)) ?? 0;
+  // While a row cannot be read the rest and the sum say «—», not a figure counted without it.
+  const isUnread = typedMembers.some((member) => isUnreadable(draftOf(member.id)));
   const sliceOf = (amount: number): AssetSlice => (mode === 'percent' ? { percent: amount } : { units: amount });
   const typedSlices = typedMembers.map((member) => sliceOf(amountOf(member.id)));
   const budget = summarizeSlices(typedSlices, base);
@@ -840,18 +961,13 @@ function OwnerSharesRows({
         ? formatOwnerPercent((amount / base) * 100)
         : '—';
 
-  const updateAmount = (memberId: string, raw: string) => {
-    const amount = raw === '' ? NaN : Number(raw);
+  const updateAmount = (memberId: string, amount: NumberDraft) => {
     const next = shares.filter((s) => s.memberId !== memberId);
-    setValue('ownerShares', Number.isNaN(amount) ? next : [...next, { memberId, amount }], { shouldValidate: !!errorMessage });
+    setValue('ownerShares', [...next, { memberId, amount }], { shouldValidate: !!errorMessage });
   };
   const switchMode = (next: OwnerSharesMode) => {
     if (next === mode) return;
-    // The figures follow the switch: 50 % of 100 quote becomes 50 quote, and back.
-    const converted = shares
-      .filter((s) => !Number.isNaN(s.amount))
-      .map((s) => ({ memberId: s.memberId, amount: Math.round((next === 'percent' ? (base > 0 ? (s.amount / base) * 100 : 0) : (s.amount / 100) * base) * 10000) / 10000 }));
-    setValue('ownerShares', converted, { shouldValidate: !!errorMessage });
+    setValue('ownerShares', convertOwnerShares(shares, next, base, ownerShareRule(next, unitOf)), { shouldValidate: !!errorMessage });
     setValue('ownerSharesMode', next, { shouldValidate: !!errorMessage });
   };
   const toggleNoCommon = (checked: boolean) => {
@@ -860,9 +976,9 @@ function OwnerSharesRows({
     setValue('ownerMemberId', checked && last ? last.id : '__none__', { shouldValidate: !!errorMessage });
   };
 
-  const restFigure = mode === 'percent' ? formatOwnerPercent(restPercent) : formatOwnerUnits(restUnits, unit);
+  const restFigure = isUnread ? '—' : mode === 'percent' ? formatOwnerPercent(restPercent) : formatOwnerUnits(restUnits, unit);
   const wholeFigure = mode === 'percent' ? formatOwnerPercent(100) : `${formatOwnerUnits(base, unit)}${unit.kind === 'units' ? ` ${unitWord}` : ''}`;
-  const sumWords = `${typedMembers.map((member) => primary(amountOf(member.id))).join(' + ')}${typedMembers.length > 0 ? ' + ' : ''}${restFigure} = ${wholeFigure}`;
+  const sumWords = isUnread ? 'Somma: —' : `${typedMembers.map((member) => primary(amountOf(member.id))).join(' + ')}${typedMembers.length > 0 ? ' + ' : ''}${restFigure} = ${wholeFigure}`;
   const overWords =
     mode === 'percent'
       ? `Le percentuali intestate (${formatOwnerPercent(typedPercent)}) superano il 100%.`
@@ -886,24 +1002,17 @@ function OwnerSharesRows({
           const id = `ownerShare-${member.id}`;
           const amount = amountOf(member.id);
           return (
-            <div key={member.id} className="grid grid-cols-[1fr_auto_4.5rem] items-center gap-2">
-              <Label htmlFor={id} className="truncate text-sm font-normal">{member.name}</Label>
-              <div className="flex items-center gap-1.5">
-                <Input
-                  id={id}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
-                  className="w-28 text-right font-mono tabular-nums"
-                  value={shares.find((s) => s.memberId === member.id && !Number.isNaN(s.amount)) ? amount : ''}
-                  onChange={(event) => updateAmount(member.id, event.target.value)}
-                  aria-describedby={`${id}-derived`}
-                />
-                <span className="w-10 text-xs text-muted-foreground">{modeWord}</span>
-              </div>
-              <span id={`${id}-derived`} className="truncate text-right font-mono text-xs tabular-nums text-muted-foreground">{derived(amount)}</span>
-            </div>
+            <OwnerShareRow
+              key={member.id}
+              id={id}
+              name={member.name}
+              value={draftOf(member.id)}
+              onChange={(draft) => updateAmount(member.id, draft)}
+              rule={rule}
+              unitWord={modeWord}
+              derived={isUnreadable(draftOf(member.id)) ? '—' : derived(amount)}
+              refused={!!errorMessage}
+            />
           );
         })}
         <div className="grid grid-cols-[1fr_auto_4.5rem] items-center gap-2" aria-live="polite">
@@ -914,7 +1023,7 @@ function OwnerSharesRows({
             </span>
             <span className="w-10 text-xs text-muted-foreground">{modeWord}</span>
           </div>
-          <span className="truncate text-right font-mono text-xs tabular-nums text-muted-foreground">{derived(mode === 'percent' ? restPercent : restUnits)}</span>
+          <span className="truncate text-right font-mono text-xs tabular-nums text-muted-foreground">{isUnread ? '—' : derived(mode === 'percent' ? restPercent : restUnits)}</span>
         </div>
       </div>
       <p className={over || errorMessage ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
@@ -928,6 +1037,56 @@ function OwnerSharesRows({
           </div>
           <Switch id="ownerNoCommon" checked={noCommon} onCheckedChange={toggleNoCommon} />
         </div>
+      )}
+    </div>
+  );
+}
+
+/** One member's quota; its message takes a line of its own under the row, which has no room for it. */
+function OwnerShareRow({
+  id,
+  name,
+  value,
+  onChange,
+  rule,
+  unitWord,
+  derived,
+  refused,
+}: {
+  id: string;
+  name: string;
+  value: NumberDraft;
+  onChange: (draft: NumberDraft) => void;
+  rule: NumberRule;
+  unitWord: string;
+  derived: string;
+  refused: boolean;
+}) {
+  const [isRevealed, setIsRevealed] = useState(false);
+  const message = isRevealed || refused ? problemText(value, rule) : null;
+  return (
+    <div className="space-y-1.5">
+      <div className="grid grid-cols-[1fr_auto_4.5rem] items-center gap-2">
+        <Label htmlFor={id} className="truncate text-sm font-normal">{name}</Label>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <NumberField
+            id={id}
+            value={value}
+            onChange={onChange}
+            rule={rule}
+            className="w-28 text-right font-mono tabular-nums"
+            describedBy={`${id}-derived`}
+            externalMessage={{ id: `${id}-error`, onReveal: setIsRevealed }}
+            refused={refused}
+          />
+          <span className="w-10 text-xs text-muted-foreground">{unitWord}</span>
+        </div>
+        <span id={`${id}-derived`} className="truncate text-right font-mono text-xs tabular-nums text-muted-foreground">{derived}</span>
+      </div>
+      {message && (
+        <p id={`${id}-error`} role="alert" className="text-right text-xs text-destructive">
+          {message}
+        </p>
       )}
     </div>
   );
@@ -966,7 +1125,9 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const [showNewSubCategory, setShowNewSubCategory] = useState(false);
   const [newSubCategoryName, setNewSubCategoryName] = useState('');
   const [isAddingSubCategory, setIsAddingSubCategory] = useState(false);
-  const [composition, setComposition] = useState<AssetComposition[]>([]);
+  const [composition, setComposition] = useState<CompositionRow[]>([]);
+  // A save refused by the composition: its rows then say what is wrong without waiting to be left.
+  const [isCompositionRefused, setIsCompositionRefused] = useState(false);
   // The properties a loan can finance («Immobile finanziato»): the owner's real estate.
   const financeableProperties = ledgerAllAssets.filter((a) => a.type === 'realestate' && a.assetClass === 'realestate');
   // True once the user has picked an allocation role by hand — from then on the type/sub-category
@@ -978,7 +1139,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const [showBondDetails, setShowBondDetails] = useState(false);
   const [showStepUp, setShowStepUp] = useState(false);
   const [showCostCalculator, setShowCostCalculator] = useState(false);
-  const [brokerEntries, setBrokerEntries] = useState<{ qty: string; price: string }[]>([{ qty: '', price: '' }]);
+  const [brokerEntries, setBrokerEntries] = useState<BrokerEntry[]>([EMPTY_BROKER]);
   const {
     register,
     handleSubmit,
@@ -987,21 +1148,24 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
     control,
     getValues,
     formState: { errors, isSubmitting },
-  } = useForm<AssetFormValues>({
+  } = useForm<AssetFormInput, unknown, AssetFormValues>({
     resolver: zodResolver(assetSchema),
     defaultValues: {
+      ...EMPTY_FIGURE_DRAFTS,
       currency: 'EUR',
-      quantity: 0,
+      quantity: seedDraft(0, PRECISE),
       isLiquid: true,
       autoUpdatePrice: true,
       isComposite: false,
-      debtInterestRate: undefined,
       financedAssetId: '__none__',
       isPrimaryResidence: false,
       allocationRole: 'tradable',
       openingCashAssetId: '__none__',
       dividendCashAssetId: NO_DIVIDEND_ACCOUNT,
       ownerShares: [],
+      isLedgerEdit: false,
+      isCreate: true,
+      isCreatedEmpty: false,
     },
   });
 
@@ -1057,6 +1221,21 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
     isin: watchIsin,
   });
   const isEuroIndexed = watchBondInflationIndexation === 'euro';
+  const quantityIn = quantityRule(selectedType, watchCurrency);
+  const pricedIn = priceRule(watchCurrency, isBondPctMode);
+
+  // Another type, currency or ISIN changes what a figure already written means: «1.234» is 1234 € on an account and
+  // two possible counts on an ETF. The user's text is read again, the app's own figure written again.
+  useEffect(() => {
+    const adopt = (name: 'quantity' | 'averageCost' | 'manualPrice', rule: NumberRule) => {
+      const draft = getValues(name);
+      const next = adoptRule(draft, rule);
+      if (JSON.stringify(next) !== JSON.stringify(draft)) setValue(name, next);
+    };
+    adopt('quantity', quantityIn);
+    adopt('averageCost', pricedIn);
+    adopt('manualPrice', pricedIn);
+  }, [quantityIn, pricedIn, getValues, setValue]);
   // The latest coefficient the saved bond already knows (today or earlier) — the fallback of every
   // price the form resolves when the coefficient field is left empty.
   const knownCoefficient =
@@ -1184,11 +1363,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
       setStep(asset || initialType ? 2 : 1);
       setAllocationRoleTouched(false);
       setIsLiquidTouched(false);
+      setIsCompositionRefused(false);
       // Reset calculator on every open to avoid stale data from previous session
       setShowCostCalculator(false);
-      setBrokerEntries([{ qty: '', price: '' }]);
+      setBrokerEntries([EMPTY_BROKER]);
       if (asset) {
-        setComposition(asset.composition && asset.composition.length > 0 ? asset.composition : []);
+        setComposition((asset.composition ?? []).map((row) => ({ ...row, percentage: seedDraft(row.percentage, PERCENT) })));
         setShowCostBasis(!!((asset.averageCost && asset.averageCost > 0) || (asset.taxRate && asset.taxRate > 0)));
         setShowTER(!!(asset.totalExpenseRatio && asset.totalExpenseRatio > 0));
         setShowBondDetails(!!asset.bondDetails);
@@ -1221,7 +1401,16 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         ? asset.isLiquid
         : suggestIsLiquid(asset.type, asset.subCategory, asset.financedAssetId);
 
+      const opened = openedBondPrices(asset);
+      const price = priceRule(asset.currency, opened !== null);
+      const storedShares = asset.ownerShares ?? [];
+      // The block's form follows the stored rows; none stored, the type's default decides.
+      const storedMode: OwnerSharesMode | undefined = storedShares.some((share) => 'percent' in share) ? 'percent' : storedShares.length > 0 ? 'units' : undefined;
       reset({
+        ...EMPTY_FIGURE_DRAFTS,
+        isLedgerEdit: isLedgerAssetType(asset.type),
+        isCreate: false,
+        isCreatedEmpty: false,
         ticker: asset.ticker,
         displayTicker: asset.displayTicker || undefined,
         name: asset.name,
@@ -1229,7 +1418,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         assetClass: asset.assetClass,
         subCategory: asset.subCategory || '',
         currency: asset.currency,
-        quantity: asset.quantity,
+        quantity: seedDraft(asset.quantity, quantityRule(asset.type, asset.currency)),
         // For bonds with ISIN, both currentPrice and averageCost are stored in EUR per unit but
         // both form fields use the Borsa Italiana convention (price per 100€ of nominal, same as
         // what the user sees on BI). Back-convert so the round-trip is consistent:
@@ -1237,37 +1426,19 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         // Example: currentPrice=1042€, nominalValue=1000 → show 104.2 in form;
         //          currentPrice=0.93€, no nominal → show 93. A BTP€i divides by its latest
         //          coefficient too (the PMC by today's, an approximation the field says).
-        ...((): { manualPrice: number | undefined; averageCost: number | undefined } => {
-          const isBondPct = isBondQuotedInPercent(asset);
-          const basis: BondQuoteBasis = {
-            nominalValue: asset.bondDetails?.nominalValue,
-            indexationCoefficient:
-              asset.bondDetails && resolveInflationIndexation(asset.bondDetails) === 'euro'
-                ? (latestIndexationCoefficient(asset.bondDetails.indexationCoefficients, new Date()) ?? undefined)
-                : undefined,
-          };
-          const toBI = (eurVal: number) => toBorsaItalianaQuote(eurVal, basis);
-          return {
-            manualPrice: asset.currentPrice > 0
-              ? (isBondPct ? toBI(asset.currentPrice) : asset.currentPrice)
-              : undefined,
-            averageCost: asset.averageCost
-              ? (isBondPct ? toBI(asset.averageCost) : asset.averageCost)
-              : undefined,
-          };
-        })(),
-        // `?? undefined`, not `||`: a saved taxRate of 0 is legitimate and must survive a
-        // round-trip through edit (`||` would treat 0 as falsy and blank the field).
-        taxRate: asset.taxRate ?? undefined,
-        totalExpenseRatio: asset.totalExpenseRatio || undefined,
-        leverageRatio: asset.leverageRatio || undefined,
+        manualPrice: asset.currentPrice > 0 ? seedDraft(opened?.manualPrice.quote ?? asset.currentPrice, price) : EMPTY_DRAFT,
+        averageCost: asset.averageCost ? seedDraft(opened?.averageCost.quote ?? asset.averageCost, price) : EMPTY_DRAFT,
+        // A saved taxRate of 0 is legitimate and must survive a round-trip through edit.
+        taxRate: seedDraft(asset.taxRate, PERCENT),
+        totalExpenseRatio: seedDraft(asset.totalExpenseRatio || null, PERCENT),
+        leverageRatio: seedDraft(asset.leverageRatio || null, LEVERAGE),
         currencyHedge: asset.currencyHedge === 'EUR',
         taxTreatment: asset.taxTreatment,
         stampDutyExempt: asset.stampDutyExempt || false,
         isLiquid: defaultIsLiquid,
         autoUpdatePrice: asset.autoUpdatePrice !== undefined ? asset.autoUpdatePrice : shouldUpdatePrice(asset.type, asset.subCategory),
         isComposite: !!(asset.composition && asset.composition.length > 0),
-        debtInterestRate: asset.debtInterestRate || undefined,
+        debtInterestRate: seedDraft(asset.debtInterestRate || null, DEBT_RATE),
         financedAssetId: asset.financedAssetId || '__none__',
         isPrimaryResidence: asset.isPrimaryResidence || false,
         allocationRole: resolveAllocationRole(asset),
@@ -1279,9 +1450,11 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         pensionUnlockDate: asset.pensionFundDetails?.unlockDate || undefined,
         pensionFamilyMemberId: asset.pensionFundDetails?.familyMemberId || '__none__',
         ownerMemberId: asset.ownerMemberId || '__none__',
-        ownerShares: (asset.ownerShares ?? []).map((share) => ({ memberId: share.memberId, amount: 'percent' in share ? share.percent : share.units })),
-        // The block's form follows the stored rows; none stored, the type's default decides.
-        ownerSharesMode: (asset.ownerShares ?? []).some((share) => 'percent' in share) ? 'percent' : (asset.ownerShares ?? []).length > 0 ? 'units' : undefined,
+        ownerShares: storedShares.map((share) => ({
+          memberId: share.memberId,
+          amount: seedDraft('percent' in share ? share.percent : share.units, ownerShareRule(storedMode ?? 'percent', asset)),
+        })),
+        ownerSharesMode: storedMode,
       });
 
       // Pre-fill the bond detail fields (the toggles were set during render, above)
@@ -1293,18 +1466,22 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
           const date = d instanceof Date ? d : d.toDate();
           return date.toISOString().split('T')[0];
         };
-        setValue('bondCouponRate', bd.couponRate);
+        setValue('bondCouponRate', seedDraft(bd.couponRate, PERCENT));
         setValue('bondCouponFrequency', bd.couponFrequency);
         setValue('bondIssueDate', toDateStr(bd.issueDate));
         setValue('bondMaturityDate', toDateStr(bd.maturityDate));
-        setValue('bondNominalValue', bd.nominalValue);
-        setValue('bondFinalPremiumRate', bd.finalPremiumRate);
+        setValue('bondNominalValue', seedDraft(bd.nominalValue, amountRule(asset.currency)));
+        setValue('bondFinalPremiumRate', seedDraft(bd.finalPremiumRate, PERCENT));
         setValue('bondInflationIndexation', resolveInflationIndexation(bd) ?? NO_INFLATION_INDEXATION);
-        setValue('bondIndexationCoefficient', latestIndexationCoefficient(bd.indexationCoefficients, new Date()) ?? undefined);
-        replaceTiers(bd.couponRateSchedule && bd.couponRateSchedule.length > 0 ? bd.couponRateSchedule : []);
+        setValue('bondIndexationCoefficient', seedDraft(latestIndexationCoefficient(bd.indexationCoefficients, new Date()), PRECISE));
+        replaceTiers((bd.couponRateSchedule ?? []).map((step) => ({ ...step, rate: seedDraft(step.rate, PERCENT) })));
       }
     } else {
       reset({
+        ...EMPTY_FIGURE_DRAFTS,
+        isLedgerEdit: false,
+        isCreate: true,
+        isCreatedEmpty: !!createEmpty,
         ticker: '',
         displayTicker: undefined,
         name: '',
@@ -1313,34 +1490,24 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         assetClass: TYPE_TO_CLASS[initialType ?? 'etf'],
         subCategory: '',
         currency: 'EUR',
-        quantity: 0,
-        manualPrice: undefined,
-        averageCost: undefined,
-        taxRate: undefined,
-        totalExpenseRatio: undefined,
-        leverageRatio: undefined,
+        quantity: seedDraft(0, quantityRule(initialType ?? 'etf', 'EUR')),
         currencyHedge: false,
         taxTreatment: undefined,
         stampDutyExempt: false,
         isLiquid: true,
         autoUpdatePrice: true,
         isComposite: false,
-        debtInterestRate: undefined,
         financedAssetId: '__none__',
         isPrimaryResidence: false,
         allocationRole: 'tradable',
         openingDate: todayIso,
         openingCashAssetId: '__none__',
         dividendCashAssetId: NO_DIVIDEND_ACCOUNT,
-        bondCouponRate: undefined,
         bondCouponFrequency: undefined,
         bondIssueDate: undefined,
         bondMaturityDate: undefined,
-        bondNominalValue: undefined,
         bondCouponRateSchedule: [],
-        bondFinalPremiumRate: undefined,
         bondInflationIndexation: NO_INFLATION_INDEXATION,
-        bondIndexationCoefficient: undefined,
         pensionProvider: undefined,
         pensionUnlockDate: undefined,
         pensionFamilyMemberId: '__none__',
@@ -1350,7 +1517,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
       });
       replaceTiers([]);
     }
-  }, [asset, reset, open, setValue, replaceTiers, initialType]);
+  }, [asset, reset, open, setValue, replaceTiers, initialType, createEmpty]);
 
   // Selects the asset type in step 1, auto-derives the class, and advances to step 2
   const handleTypeSelect = (type: AssetType) => {
@@ -1405,7 +1572,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   };
 
   const addCompositionEntry = () => {
-    setComposition([...composition, { assetClass: 'equity', percentage: 0 }]);
+    setComposition([...composition, { assetClass: 'equity', percentage: EMPTY_DRAFT }]);
   };
 
   const removeCompositionEntry = (index: number) => {
@@ -1415,7 +1582,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const updateCompositionEntry = <K extends 'assetClass' | 'percentage' | 'subCategory'>(
     index: number,
     field: K,
-    value: AssetComposition[K]
+    value: CompositionRow[K]
   ) => {
     const updated = [...composition];
     updated[index] = { ...updated[index], [field]: value };
@@ -1449,10 +1616,17 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const validateComposition = (): boolean => {
     if (!isComposite || composition.length === 0) return true;
 
-    const totalPercentage = composition.reduce((sum, comp) => sum + comp.percentage, 0);
+    const refusedRow = composition.findIndex((row) => compositionRowProblem(row.percentage) !== null);
+    if (refusedRow >= 0) {
+      setIsCompositionRefused(true);
+      setStatus({ phase: 'error', message: describeFormRefusal([], ['Composizione']) });
+      document.getElementById(`composition-${refusedRow}`)?.focus();
+      return false;
+    }
 
     // Check if total is within 0.01% of 100% to account for floating-point errors
-    if (Math.abs(totalPercentage - 100) > 0.01) {
+    const totalPercentage = compositionTotal(composition.map((row) => row.percentage)) ?? 0;
+    if (Math.abs(totalPercentage - 100) > SUM_TOLERANCE) {
       setStatus({
         phase: 'error',
         message: `Le percentuali della composizione devono sommare al 100%: adesso fanno ${formatPercentageIt(totalPercentage)}.`,
@@ -1461,22 +1635,6 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
     }
 
     return true;
-  };
-
-  // Weighted average cost across multiple broker positions.
-  // Returns null when no valid (qty > 0, price > 0) entries exist.
-  const calcWeightedAvg = (): number | null => {
-    let totalQty = 0;
-    let totalCost = 0;
-    for (const e of brokerEntries) {
-      const q = parseFloat(e.qty);
-      const p = parseFloat(e.price);
-      if (!isNaN(q) && q > 0 && !isNaN(p) && p > 0) {
-        totalQty += q;
-        totalCost += q * p;
-      }
-    }
-    return totalQty > 0 ? totalCost / totalQty : null;
   };
 
   /**
@@ -1494,13 +1652,24 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
    * The Status-Is-The-Reading Rule) and the first refused field has to come into view —
    * until 2026-09-14 the reading kept its idle sentence and `scrollTop` stayed at 0.
    */
-  const onInvalid = (fieldErrors: FieldErrors<AssetFormValues>) => {
+  const onInvalid = (fieldErrors: FieldErrors<AssetFormInput>) => {
     const values = getValues();
     const form = document.getElementById(ASSET_FORM_ID);
-    const fieldOf = (key: string) => form?.querySelector<HTMLElement>(`[name="${key}"], #${key}`) ?? null;
+    // A list of fields has one key: the field is the first of them in error.
+    const refusedStep = Array.isArray(fieldErrors.bondCouponRateSchedule) ? fieldErrors.bondCouponRateSchedule.findIndex(Boolean) : -1;
+    const refusedOwner = countedOwnerShares(values.ownerShares, values.ownerMemberId).find((share) => isUnreadable(share.amount));
+    const selectorOf = (key: string) => {
+      if (key === 'bondCouponRateSchedule' && refusedStep >= 0) {
+        const step = Object.keys(fieldErrors.bondCouponRateSchedule?.[refusedStep] ?? {})[0];
+        return `[name="${key}.${refusedStep}.${step}"]`;
+      }
+      if (key === 'ownerShares' && refusedOwner) return `[id="ownerShare-${refusedOwner.memberId}"]`;
+      return `[name="${key}"], #${key}`;
+    };
+    const fieldOf = (key: string) => form?.querySelector<HTMLElement>(selectorOf(key)) ?? null;
     // Named in the order the reader meets the fields, not in zod's (the custom ticker issue
     // comes last there while the Ticker input is the first on the form).
-    const keys = (Object.keys(fieldErrors) as (keyof AssetFormValues)[]).sort((a, b) => {
+    const keys = (Object.keys(fieldErrors) as (keyof AssetFormInput)[]).sort((a, b) => {
       const ea = fieldOf(a);
       const eb = fieldOf(b);
       if (!ea || !eb) return ea ? -1 : eb ? 1 : 0;
@@ -1511,7 +1680,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
     for (const key of keys) {
       const label = FIELD_LABELS[key] ?? key;
       const value = values[key];
-      const isEmpty = value === undefined || value === '' || (typeof value === 'number' && Number.isNaN(value));
+      const isEmpty = value === undefined || value === '' || (typeof value === 'object' && 'reading' in value && isEmptyDraft(value));
       (isEmpty ? missing : invalid).push(label);
     }
     setStatus({ phase: 'error', message: describeFormRefusal(missing, invalid) });
@@ -1543,6 +1712,11 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         data.type === 'bond' &&
         data.assetClass === 'bonds' &&
         !!(data.isin?.trim());
+      // A price left as the form opened it goes back as it was read, not through its quote and back.
+      const opened = openedBondPrices(asset);
+      const basis = bondQuoteBasisOf(data, knownCoefficient);
+      const averageCost =
+        data.averageCost !== undefined ? resolveEditedBondPrice(data.averageCost, basis, isBondWithIsin, opened?.averageCost ?? null) : undefined;
 
       // Ledger flows (Phase C): edit is metadata-only; create opens the position as a first buy.
       // Accumulo → Nuovo asset (D7): an empty create never opens a first buy, so it is excluded
@@ -1566,16 +1740,13 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
       let ledgerOpeningPrice = 0;
 
       if (ledgerCreateFlow) {
-        ledgerOpeningPrice =
-          data.averageCost && !isNaN(data.averageCost) && data.averageCost > 0
-            ? resolveBondPrice(data.averageCost, bondQuoteBasisOf(data, knownCoefficient), isBondWithIsin)
-            : 0;
+        ledgerOpeningPrice = averageCost ?? 0;
         if (ledgerOpeningPrice <= 0) {
           setStatus({ phase: 'error', message: 'Serve un prezzo di acquisto maggiore di zero.' });
           return;
         }
         if (shouldUpdatePrice(data.type, data.subCategory)) {
-          const fetched = await fetchMarketPrice(data.ticker, data.isin, bondQuoteBasisOf(data, knownCoefficient), isBondWithIsin);
+          const fetched = await fetchMarketPrice(data.ticker, data.isin, basis, isBondWithIsin);
           if (fetched.price > 0) {
             currentPrice = fetched.price;
             if (fetched.currency) data.currency = fetched.currency;
@@ -1586,11 +1757,11 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         } else {
           currentPrice = ledgerOpeningPrice;
         }
-      } else if (data.manualPrice && !isNaN(data.manualPrice) && data.manualPrice > 0) {
-        currentPrice = resolveBondPrice(data.manualPrice, bondQuoteBasisOf(data, knownCoefficient), isBondWithIsin);
+      } else if (data.manualPrice !== undefined) {
+        currentPrice = resolveEditedBondPrice(data.manualPrice, basis, isBondWithIsin, opened?.manualPrice ?? null);
         toast.success(`Prezzo manuale impostato: ${formatNumberIt(currentPrice)} ${data.currency}`);
       } else if (shouldUpdatePrice(data.type, data.subCategory)) {
-        const fetched = await fetchMarketPrice(data.ticker, data.isin, bondQuoteBasisOf(data, knownCoefficient), isBondWithIsin);
+        const fetched = await fetchMarketPrice(data.ticker, data.isin, basis, isBondWithIsin);
         currentPrice = fetched.price;
         if (fetched.currency) data.currency = fetched.currency;
         fetchedCurrentPriceEur = fetched.priceEur;
@@ -1599,7 +1770,14 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
       // Step 2: Assemble bond details and full form payload
       const bondDetailsValue = buildBondDetailsFromForm(data, showBondDetails, showStepUp, asset?.bondDetails, new Date());
       const formData: AssetFormData = {
-        ...buildAssetFormDataFromValues(data, currentPrice, fetchedCurrentPriceEur, isComposite, composition, isBondWithIsin, knownCoefficient),
+        ...buildAssetFormDataFromValues(
+          data,
+          currentPrice,
+          fetchedCurrentPriceEur,
+          isComposite,
+          composition.map((row) => ({ ...row, percentage: readableValue(row.percentage) ?? 0 })),
+          averageCost
+        ),
         bondDetails: bondDetailsValue,
       };
 
@@ -1656,7 +1834,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
         // design: if the buy fails, the asset survives at quantity 0 (recoverable) and the user
         // retries via «Registra operazione». We accept the two-step gap for a simpler create flow.
         const openingQty = data.quantity;
-        if (isNaN(openingQty) || openingQty <= 0) {
+        if (openingQty <= 0) {
           setStatus({ phase: 'error', message: 'Serve una quantità maggiore di zero.' });
           return;
         }
@@ -1673,7 +1851,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
           pricePerUnit: ledgerOpeningPrice, // the historical purchase price (bond/GBp-resolved in Step 1)
           linkedCashAssetId: settlement,
           // A BTP€i's opening price was scaled by the form's coefficient: the trade remembers it.
-          indexationCoefficient: isBondWithIsin ? bondQuoteBasisOf(data, knownCoefficient).indexationCoefficient : undefined,
+          indexationCoefficient: isBondWithIsin ? basis.indexationCoefficient : undefined,
         };
         try {
           await createTradeMutation.mutateAsync(firstBuy);
@@ -1724,25 +1902,19 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const renderTaxRateField = () => (
     <div className="space-y-2">
       <Label htmlFor="taxRate">Aliquota fiscale (%)</Label>
-      <Input
-        id="taxRate"
-        type="number"
-        step="0.01"
-        min="0"
-        max="100"
-        {...register('taxRate', { valueAsNumber: true })}
+      <FormNumberField
+        control={control}
+        name="taxRate"
+        rule={PERCENT}
         placeholder="es. 26"
       />
-      {errors.taxRate && (
-        <p className="text-sm text-destructive">{errors.taxRate.message}</p>
-      )}
       <p className="text-xs text-muted-foreground">
         Percentuale di tassazione su plusvalenze e proventi (dividendi/cedole) (es. 26 per 26%)
       </p>
       {(selectedType === 'bond' || selectedAssetClass === 'bonds') && (
         <button
           type="button"
-          onClick={() => setValue('taxRate', 12.5)}
+          onClick={() => setValue('taxRate', seedDraft(12.5, PERCENT))}
           className="text-xs text-primary underline hover:no-underline"
         >
           Titoli di Stato italiani (BTP, CCT, BOT): imposta 12,5%
@@ -1756,7 +1928,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   // chosen; the line under it says which of the two it is and what the choice changes (stored value and proposal stay distinct).
   const renderTaxTreatmentField = () => {
     if (!isLedgerAssetType(selectedType)) return null;
-    const rate = typeof watchTaxRate === 'number' && !Number.isNaN(watchTaxRate) ? watchTaxRate : undefined;
+    const rate = readableValue(watchTaxRate) ?? undefined;
     const proposed = proposeTaxTreatment({ type: selectedType, taxRate: rate });
     if (proposed === null) return null;
     const line = describeTaxTreatmentChoice({ type: selectedType, taxRate: rate }, watchTaxTreatment);
@@ -1778,6 +1950,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   };
 
   const isTypePicker = !isEdit && step === 1;
+  const compositionSum = compositionTotal(composition.map((row) => row.percentage));
 
   // The reading IS the status line: what the form wants, what it is doing, how it went.
   const reading = describeModalStatus(
@@ -2169,15 +2342,11 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
             <div className="space-y-2">
               {/* Label varies by type: cash = Saldo, realestate = Valore stimato, others = Quantità */}
               <Label htmlFor="quantity">{`${newAsset_quantityLabel} *`}</Label>
-              <Input
-                id="quantity"
-                type="number"
-                step="0.0001"
-                {...register('quantity', { valueAsNumber: true })}
+              <FormNumberField
+                control={control}
+                name="quantity"
+                rule={quantityIn}
               />
-              {errors.quantity && (
-                <p className="text-sm text-destructive">{errors.quantity.message}</p>
-              )}
               {selectedType === 'cash' && (
                 <p className="text-xs text-muted-foreground">
                   Può essere negativo: una carta di credito è un conto in rosso fino all&apos;addebito. Per non contarla nella liquidità fuori dal portafoglio, escludila dall&apos;allocazione.
@@ -2262,17 +2431,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="quantity">Quantità *</Label>
-                      <Input
-                        id="quantity"
-                        type="number"
-                        step="0.00000001"
-                        min="0"
-                        {...register('quantity', { valueAsNumber: true })}
+                      <FormNumberField
+                        control={control}
+                        name="quantity"
+                        rule={quantityIn}
                         placeholder="es. 5"
                       />
-                      {errors.quantity && (
-                        <p className="text-sm text-destructive">{errors.quantity.message}</p>
-                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="averageCost">
@@ -2280,17 +2444,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                           ? 'Prezzo di acquisto (quotazione Borsa Italiana) *'
                           : `Prezzo di acquisto per unità (${watchCurrency}) *`}
                       </Label>
-                      <Input
-                        id="averageCost"
-                        type="number"
-                        step="any"
-                        min="0"
-                        {...register('averageCost', { valueAsNumber: true })}
-                        placeholder={isBondPctMode ? 'es. 100' : 'es. 85.1234'}
+                      <FormNumberField
+                        control={control}
+                        name="averageCost"
+                        rule={pricedIn}
+                        placeholder={isBondPctMode ? 'es. 100' : 'es. 85,1234'}
                       />
-                      {errors.averageCost && (
-                        <p className="text-sm text-destructive">{errors.averageCost.message}</p>
-                      )}
                       {isBondPctMode && (
                         <BondPurchasePricePreview control={control} knownCoefficient={knownCoefficient} isEuroIndexed={isEuroIndexed} />
                       )}
@@ -2625,20 +2784,17 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                             ))}
                           </SelectContent>
                         </Select>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max="100"
+                        <NumberField
+                          id={`composition-${index}`}
+                          ariaLabel="Percentuale"
                           placeholder="%"
-                          value={comp.percentage || ''}
-                          onChange={(e) =>
-                            updateCompositionEntry(
-                              index,
-                              'percentage',
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
+                          value={comp.percentage}
+                          onChange={(draft) => updateCompositionEntry(index, 'percentage', draft)}
+                          // Empty is worth 0, and leaving the field says so.
+                          onBlur={() => updateCompositionEntry(index, 'percentage', zeroWhenEmpty(comp.percentage, PERCENT))}
+                          rule={PERCENT}
+                          refused={isCompositionRefused}
+                          externalMessage={{ id: `composition-${index}-error`, onReveal: () => {} }}
                         />
                         <Button
                           type="button"
@@ -2675,7 +2831,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
 
                 {composition.length > 0 && (
                   <p className="text-xs text-muted-foreground">
-                    Totale: {formatPercentageIt(composition.reduce((sum, c) => sum + c.percentage, 0))} (deve essere 100%)
+                    Totale: {compositionSum === null ? '—' : formatPercentageIt(compositionSum)} (deve essere 100%)
                   </p>
                 )}
               </div>
@@ -2691,17 +2847,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                 <Label htmlFor="debtInterestRate">
                   TAN (%) <span className="text-muted-foreground font-normal">(opzionale)</span>
                 </Label>
-                <Input
-                  id="debtInterestRate"
-                  type="number"
-                  step="any"
-                  min="0"
-                  {...register('debtInterestRate', { valueAsNumber: true })}
+                <FormNumberField
+                  control={control}
+                  name="debtInterestRate"
+                  rule={DEBT_RATE}
                   placeholder="es. 3,2"
                 />
-                {errors.debtInterestRate && (
-                  <p className="text-sm text-destructive">{errors.debtInterestRate.message}</p>
-                )}
                 <p className="text-xs text-muted-foreground">
                   Ogni rata «Debiti» collegata a questo prestito riduce il debito della sola quota capitale
                   (rata − debito × TAN / 12). Senza TAN, l&apos;intera rata riduce il debito. Un&apos;estinzione anticipata
@@ -2770,15 +2921,15 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                   onCheckedChange={(checked) => {
                     setShowBondDetails(checked);
                     if (!checked) {
-                      setValue('bondCouponRate', undefined);
+                      setValue('bondCouponRate', EMPTY_DRAFT);
                       setValue('bondCouponFrequency', undefined);
                       setValue('bondIssueDate', undefined);
                       setValue('bondMaturityDate', undefined);
-                      setValue('bondNominalValue', undefined);
+                      setValue('bondNominalValue', EMPTY_DRAFT);
                       setValue('bondCouponRateSchedule', []);
-                      setValue('bondFinalPremiumRate', undefined);
+                      setValue('bondFinalPremiumRate', EMPTY_DRAFT);
                       setValue('bondInflationIndexation', NO_INFLATION_INDEXATION);
-                      setValue('bondIndexationCoefficient', undefined);
+                      setValue('bondIndexationCoefficient', EMPTY_DRAFT);
                       setShowStepUp(false);
                     }
                   }}
@@ -2821,18 +2972,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                     {isEuroIndexed && (
                       <div className="space-y-2">
                         <Label htmlFor="bondIndexationCoefficient">Coefficiente di indicizzazione di oggi</Label>
-                        <Input
-                          id="bondIndexationCoefficient"
-                          type="number"
-                          step="0.00001"
-                          min="0"
-                          inputMode="decimal"
-                          {...register('bondIndexationCoefficient', { valueAsNumber: true })}
-                          placeholder="es. 1.23456"
+                        <FormNumberField
+                          control={control}
+                          name="bondIndexationCoefficient"
+                          rule={PRECISE}
+                          placeholder="es. 1,23456"
                         />
-                        {errors.bondIndexationCoefficient && (
-                          <p className="text-sm text-destructive">{errors.bondIndexationCoefficient.message}</p>
-                        )}
                         <p className="text-xs text-muted-foreground">
                           Dalla tabella giornaliera del MEF o dal contratto della banca. Moltiplica la quotazione di Borsa
                           Italiana (che è reale) per dare il valore in euro; vale anche per il prezzo di acquisto inserito
@@ -2851,18 +2996,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                             ? 'Tasso Reale Annuo (%)'
                             : 'Tasso Cedolare Annuo (%) — 0 per uno zero coupon'}
                       </Label>
-                      <Input
-                        id="bondCouponRate"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        max="100"
-                        {...register('bondCouponRate', { valueAsNumber: true })}
-                        placeholder="es. 4.00"
+                      <FormNumberField
+                        control={control}
+                        name="bondCouponRate"
+                        rule={PERCENT}
+                        placeholder="es. 4,00"
                       />
-                      {errors.bondCouponRate && (
-                        <p className="text-sm text-destructive">{errors.bondCouponRate.message}</p>
-                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="bondCouponFrequency">Periodicità delle cedole</Label>
@@ -2940,17 +3079,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                       Valore nominale per unità ({watchCurrency}){' '}
                       <span className="text-muted-foreground/70 font-normal">(opzionale, 1 se vuoto)</span>
                     </Label>
-                    <Input
-                      id="bondNominalValue"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      {...register('bondNominalValue', { valueAsNumber: true })}
+                    <FormNumberField
+                      control={control}
+                      name="bondNominalValue"
+                      rule={amountRule(watchCurrency)}
                       placeholder="es. 1000"
                     />
-                    {errors.bondNominalValue && (
-                      <p className="text-sm text-destructive">{errors.bondNominalValue.message}</p>
-                    )}
                     <CouponPreview
                       control={control}
                       couponFrequency={watchBondCouponFrequency}
@@ -3011,13 +3145,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                             </div>
                             <div className="space-y-1">
                               {index === 0 && <Label className="text-xs">Tasso (%)</Label>}
-                              <Input
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="0.01"
-                                placeholder="2.50"
-                                {...register(`bondCouponRateSchedule.${index}.rate`, { valueAsNumber: true })}
+                              <FormNumberField
+                                control={control}
+                                name={`bondCouponRateSchedule.${index}.rate`}
+                                ariaLabel={`Tasso della fascia ${index + 1}`}
+                                rule={PERCENT}
+                                placeholder="2,50"
                               />
                             </div>
                             <Button
@@ -3035,7 +3168,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => appendTier({ yearFrom: 1, yearTo: 2, rate: 0 })}
+                          onClick={() => appendTier({ yearFrom: 1, yearTo: 2, rate: seedDraft(0, PERCENT) })}
                           disabled={tierFields.length >= 5}
                           className="w-full"
                         >
@@ -3053,18 +3186,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                       Premio finale a scadenza (%){' '}
                       <span className="text-muted-foreground/70 font-normal">(opzionale)</span>
                     </Label>
-                    <Input
-                      id="bondFinalPremiumRate"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="100"
-                      {...register('bondFinalPremiumRate', { valueAsNumber: true })}
-                      placeholder="es. 0.80"
+                    <FormNumberField
+                      control={control}
+                      name="bondFinalPremiumRate"
+                      rule={PERCENT}
+                      placeholder="es. 0,80"
                     />
-                    {errors.bondFinalPremiumRate && (
-                      <p className="text-sm text-destructive">{errors.bondFinalPremiumRate.message}</p>
-                    )}
                     <FinalPremiumPreview control={control} currency={watchCurrency} />
                   </div>
                 </div>
@@ -3090,8 +3217,8 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                 onCheckedChange={(checked) => {
                   setShowCostBasis(checked);
                   if (!checked) {
-                    setValue('averageCost', undefined);
-                    setValue('taxRate', undefined);
+                    setValue('averageCost', EMPTY_DRAFT);
+                    setValue('taxRate', EMPTY_DRAFT);
                   }
                 }}
               />
@@ -3112,7 +3239,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                         onClick={() => {
                           setShowCostCalculator((prev) => !prev);
                           if (!showCostCalculator) {
-                            setBrokerEntries([{ qty: '', price: '' }]);
+                            setBrokerEntries([EMPTY_BROKER]);
                           }
                         }}
                         className="flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
@@ -3121,17 +3248,12 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                         Calcola PMC
                       </button>
                     </div>
-                    <Input
-                      id="averageCost"
-                      type="number"
-                      step="any"
-                      min="0"
-                      {...register('averageCost', { valueAsNumber: true })}
-                      placeholder={isBondPctMode ? 'es. 100 (acquistato a 100 su Borsa Italiana)' : 'es. 85.1234'}
+                    <FormNumberField
+                      control={control}
+                      name="averageCost"
+                      rule={pricedIn}
+                      placeholder={isBondPctMode ? 'es. 100 (acquistato a 100 su Borsa Italiana)' : 'es. 85,1234'}
                     />
-                    {errors.averageCost && (
-                      <p className="text-sm text-destructive">{errors.averageCost.message}</p>
-                    )}
                     <p className="text-xs text-muted-foreground">
                       {isBondPctMode
                         ? 'Inserire il prezzo di acquisto come riportato su Borsa Italiana (per 100€ di nominale).'
@@ -3156,30 +3278,26 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                         // Inner grid-cols-2 gives both inputs equal space on any screen size.
                         <div key={idx} className="flex gap-2 items-center">
                           <div className="grid grid-cols-2 gap-2 flex-1">
-                            <Input
-                              type="number"
-                              step="0.0001"
-                              min="0"
-                              placeholder="Quantità"
-                              value={entry.qty}
-                              onChange={(e) => {
-                                const updated = [...brokerEntries];
-                                updated[idx] = { ...updated[idx], qty: e.target.value };
-                                setBrokerEntries(updated);
-                              }}
-                            />
-                            <Input
-                              type="number"
-                              step="0.0001"
-                              min="0"
-                              placeholder={isBondPctMode ? 'Prezzo BI' : `Prezzo (${watchCurrency})`}
-                              value={entry.price}
-                              onChange={(e) => {
-                                const updated = [...brokerEntries];
-                                updated[idx] = { ...updated[idx], price: e.target.value };
-                                setBrokerEntries(updated);
-                              }}
-                            />
+                            <div>
+                              <NumberField
+                                ariaLabel={`Quantità, broker ${idx + 1}`}
+                                placeholder="Quantità"
+                                value={entry.qty}
+                                onChange={(draft) => setBrokerEntries(brokerEntries.map((row, i) => (i === idx ? { ...row, qty: draft } : row)))}
+                                rule={PRECISE}
+                                messageClassName="mt-1 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <NumberField
+                                ariaLabel={`Prezzo, broker ${idx + 1}`}
+                                placeholder={isBondPctMode ? 'Prezzo BI' : `Prezzo (${watchCurrency})`}
+                                value={entry.price}
+                                onChange={(draft) => setBrokerEntries(brokerEntries.map((row, i) => (i === idx ? { ...row, price: draft } : row)))}
+                                rule={pricedIn}
+                                messageClassName="mt-1 text-xs"
+                              />
+                            </div>
                           </div>
                           <button
                             type="button"
@@ -3195,7 +3313,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <button
                         type="button"
-                        onClick={() => setBrokerEntries([...brokerEntries, { qty: '', price: '' }])}
+                        onClick={() => setBrokerEntries([...brokerEntries, EMPTY_BROKER])}
                         className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
                       >
                         <Plus className="h-3 w-3" />
@@ -3203,20 +3321,23 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                       </button>
 
                       {(() => {
-                        const avg = calcWeightedAvg();
+                        const avg = brokersAverage(brokerEntries);
+                        if (avg === 'unread') {
+                          return <span className="text-xs text-muted-foreground">PMC: — · una cifra non si legge</span>;
+                        }
                         if (avg === null) {
                           return <span className="text-xs text-muted-foreground">Inserisci almeno una riga valida</span>;
                         }
                         return (
                           <div className="flex items-center gap-3">
                             <span className="text-sm font-semibold">
-                              PMC: {avg.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 4, maximumFractionDigits: 4 })}
+                              PMC: {groupedText(avg, pricedIn)}
                               {isBondPctMode ? '' : ` ${watchCurrency}`}
                             </span>
                             <button
                               type="button"
                               onClick={() => {
-                                setValue('averageCost', parseFloat(avg.toFixed(4)));
+                                setValue('averageCost', seedDraft(avg, pricedIn));
                                 setShowCostCalculator(false);
                               }}
                               className="text-sm bg-primary text-primary-foreground rounded px-3 py-1 hover:opacity-90"
@@ -3250,7 +3371,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                 onCheckedChange={(checked) => {
                   setShowTER(checked);
                   if (!checked) {
-                    setValue('totalExpenseRatio', undefined);
+                    setValue('totalExpenseRatio', EMPTY_DRAFT);
                   }
                 }}
               />
@@ -3259,20 +3380,14 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
             {showTER && (
               <div className="mt-4 space-y-2">
                 <Label htmlFor="totalExpenseRatio">TER (%)</Label>
-                <Input
-                  id="totalExpenseRatio"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="100"
-                  {...register('totalExpenseRatio', { valueAsNumber: true })}
-                  placeholder="es. 0.20"
+                <FormNumberField
+                  control={control}
+                  name="totalExpenseRatio"
+                  rule={PERCENT}
+                  placeholder="es. 0,20"
                 />
-                {errors.totalExpenseRatio && (
-                  <p className="text-sm text-destructive">{errors.totalExpenseRatio.message}</p>
-                )}
                 <p className="text-xs text-muted-foreground">
-                  Percentuale annuale dei costi di gestione (es. 0.20 per 0.20%)
+                  Percentuale annuale dei costi di gestione (es. 0,20 per 0,20%)
                 </p>
               </div>
             )}
@@ -3284,23 +3399,17 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
           <div className="space-y-2 rounded-lg border p-4">
             <Label htmlFor="leverageRatio">Leva</Label>
             <div className="relative max-w-[160px]">
-              <Input
-                id="leverageRatio"
-                type="number"
-                step="0.1"
-                min="1"
-                max="10"
+              <FormNumberField
+                control={control}
+                name="leverageRatio"
+                rule={LEVERAGE}
                 placeholder="1"
                 className="pr-7 font-mono tabular-nums"
-                {...register('leverageRatio', { valueAsNumber: true })}
               />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-sm text-muted-foreground">
                 ×
               </span>
             </div>
-            {errors.leverageRatio && (
-              <p className="text-sm text-destructive">{errors.leverageRatio.message}</p>
-            )}
             <p className="text-xs text-muted-foreground">
               Solo per ETF a leva (es. 2 = 2×): moltiplica l&apos;esposizione nozionale in
               Allocazione. Lascia vuoto per un ETF normale.
@@ -3346,24 +3455,20 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
               {/* `step="any"`: on edit the field is prefilled with the stored price back-converted to a
                   Borsa Italiana quote, which carries five decimals (97,38726) — a fixed step made the
                   browser's native validation refuse the form's own value (found 2026-09-11). */}
-              <Input
-                id="manualPrice"
-                type="number"
-                step="any"
-                {...register('manualPrice', { valueAsNumber: true })}
+              <FormNumberField
+                control={control}
+                name="manualPrice"
+                rule={pricedIn}
                 placeholder={
                   isBondPctMode
-                    ? 'es. 104.20 (% del nominale, lascia vuoto per auto-recupero)'
+                    ? 'es. 104,20 (% del nominale, lascia vuoto per auto-recupero)'
                     : `Lascia vuoto per recupero automatico da ${priceSource}`
                 }
               />
-              {errors.manualPrice && (
-                <p className="text-sm text-destructive">{errors.manualPrice.message}</p>
-              )}
               <p className="text-xs text-muted-foreground">
                 {isBondPctMode ? (
                   <>
-                    Inserire come % del nominale, come su Borsa Italiana (es. 104.20 →{' '}
+                    Inserire come % del nominale, come su Borsa Italiana (es. 104,20 →{' '}
                     <BondQuoteInEuro control={control} knownCoefficient={knownCoefficient} quote={104.2} /> € per unità con il
                     nominale indicato sotto{isEuroIndexed ? ' e il coefficiente di indicizzazione' : ''}). Lascia vuoto per recupero
                     automatico da {priceSource}.

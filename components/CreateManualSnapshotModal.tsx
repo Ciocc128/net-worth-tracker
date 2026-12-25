@@ -11,8 +11,8 @@
  * 3. Individual Assets: Optional granular detail per asset
  *
  * Validation: Three-stage pipeline ensures data integrity
- * - Stage 1: Parse inputs to numbers
- * - Stage 2: Validate individual fields
+ * - Stage 1: Read the typed figures (`readManualSnapshot`)
+ * - Stage 2: Refuse the fields that cannot be read, opening the tab of the first one
  * - Stage 3: Cross-validate sums (±0.01 floating-point tolerance) — the SAME check the server runs
  *   (`describeManualSnapshotIncoherence`, doc/snapshot-integri/README.md RI8)
  *
@@ -23,7 +23,7 @@
  */
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MonthlySnapshot, SnapshotWriter } from '@/types/assets';
 import {
   describeExistingSnapshot,
@@ -32,16 +32,27 @@ import {
   snapshotHasFigures,
 } from '@/lib/utils/snapshotDocument';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
-import { describeWriteError, userFacingError, type ModalStatus } from '@/lib/utils/dialogNarrative';
+import { describeFormRefusal, describeWriteError, userFacingError, type ModalStatus } from '@/lib/utils/dialogNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
 import { toast } from 'sonner';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ASSET_CLASS_LABELS, ASSET_CLASS_SEQUENCE } from '@/lib/utils/allocationUtils';
-import { describeManualSnapshotIncoherence, emptyClassAmounts, parseAmount, sumClassAmounts } from '@/lib/utils/manualSnapshotAmounts';
+import {
+  SNAPSHOT_PRICE,
+  describeManualSnapshotIncoherence,
+  emptyClassAmounts,
+  readManualSnapshot,
+  snapshotAssetValue,
+  sumClassAmounts,
+  type SnapshotAssetDraft,
+  type SnapshotTab,
+} from '@/lib/utils/manualSnapshotAmounts';
+import { EMPTY_DRAFT, EURO, PRECISE, seedDraft, zeroWhenEmpty, type NumberDraft } from '@/lib/utils/numberInput';
 import { Plus, Trash2 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MONTH_NAMES } from '@/lib/constants/months';
@@ -61,15 +72,6 @@ interface ExistingMonth {
   updatedAt?: unknown;
   createdAt?: unknown;
   previous?: MonthlySnapshot['previous'];
-}
-
-interface AssetEntry {
-  assetId: string;
-  ticker: string;
-  name: string;
-  quantity: number;
-  price: number;
-  totalValue: number;
 }
 
 type ManualSnapshotOutcome =
@@ -120,6 +122,12 @@ function findExistingMonth(snapshots: MonthlySnapshot[], year: number, month: nu
   return found && snapshotHasFigures(found as unknown as Record<string, unknown>) ? found : null;
 }
 
+/** The value of a row in euro, «—» while one of its figures cannot be read. */
+function formatAssetValue(row: SnapshotAssetDraft): string {
+  const value = snapshotAssetValue(row);
+  return value === null ? '—' : cachedFormatCurrencyEUR(value);
+}
+
 export function CreateManualSnapshotModal({
   open,
   onOpenChange,
@@ -130,15 +138,24 @@ export function CreateManualSnapshotModal({
   const currentDate = new Date();
   const [year, setYear] = useState<string>(currentDate.getFullYear().toString());
   const [month, setMonth] = useState<string>((currentDate.getMonth() + 1).toString());
-  const [totalNetWorth, setTotalNetWorth] = useState<string>('');
-  const [liquidNetWorth, setLiquidNetWorth] = useState<string>('');
-  const [illiquidNetWorth, setIlliquidNetWorth] = useState<string>('');
+  const [totalNetWorth, setTotalNetWorth] = useState<NumberDraft>(EMPTY_DRAFT);
+  const [liquidNetWorth, setLiquidNetWorth] = useState<NumberDraft>(EMPTY_DRAFT);
+  const [illiquidNetWorth, setIlliquidNetWorth] = useState<NumberDraft>(EMPTY_DRAFT);
 
   // Asset class values
-  const [byClass, setByClass] = useState<Record<string, string>>(emptyClassAmounts);
+  const [byClass, setByClass] = useState<Record<string, NumberDraft>>(emptyClassAmounts);
 
   // Asset entries
-  const [assets, setAssets] = useState<AssetEntry[]>([]);
+  const [assets, setAssets] = useState<SnapshotAssetDraft[]>([]);
+
+  const [tab, setTab] = useState<SnapshotTab>('general');
+  // After a refused save every field says what is wrong with it, until the form is right or closed.
+  const [isRefused, setIsRefused] = useState(false);
+  // The first refused field, a new object at every refusal: its tab may have to open before it can take the focus.
+  const [refusedField, setRefusedField] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (refusedField) document.getElementById(refusedField.id)?.focus();
+  }, [refusedField]);
 
   const [isCreating, setIsCreating] = useState(false);
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
@@ -160,9 +177,8 @@ export function CreateManualSnapshotModal({
         assetId: `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         ticker: '',
         name: '',
-        quantity: 0,
-        price: 0,
-        totalValue: 0,
+        quantity: seedDraft(0, PRECISE),
+        price: seedDraft(0, SNAPSHOT_PRICE),
       },
     ]);
   };
@@ -171,30 +187,18 @@ export function CreateManualSnapshotModal({
     setAssets(assets.filter((_, i) => i !== index));
   };
 
-  const updateAsset = (index: number, field: keyof AssetEntry, value: string | number) => {
-    const updatedAssets = [...assets];
-    updatedAssets[index] = {
-      ...updatedAssets[index],
-      [field]: value,
-    };
-
-    // Recalculate totalValue if quantity or price changes
-    if (field === 'quantity' || field === 'price') {
-      const qty = field === 'quantity' ? Number(value) : updatedAssets[index].quantity;
-      const prc = field === 'price' ? Number(value) : updatedAssets[index].price;
-      updatedAssets[index].totalValue = qty * prc;
-    }
-
-    setAssets(updatedAssets);
+  const updateAsset = (index: number, change: Partial<SnapshotAssetDraft>) => {
+    setAssets(assets.map((row, i) => (i === index ? { ...row, ...change } : row)));
   };
+
+  const { figures, problems } = readManualSnapshot({ totalNetWorth, liquidNetWorth, illiquidNetWorth, byClass, assets });
+  const errorOf = (field: string) => (isRefused ? problems.find((problem) => problem.field === field)?.message : undefined);
+  const classSum = sumClassAmounts(byClass);
 
   const handleCreate = async () => {
     // Validate inputs
     const yearNum = parseInt(year);
     const monthNum = parseInt(month);
-    const totalNW = parseFloat(totalNetWorth);
-    const liquidNW = parseFloat(liquidNetWorth);
-    const illiquidNW = parseFloat(illiquidNetWorth);
 
     if (isNaN(yearNum) || yearNum < 1900 || yearNum > 2100) {
       setStatus({ phase: 'error', message: 'L’anno non è valido.' });
@@ -206,37 +210,17 @@ export function CreateManualSnapshotModal({
       return;
     }
 
-    if (isNaN(totalNW) || totalNW < 0) {
-      setStatus({ phase: 'error', message: 'Il patrimonio totale non è un numero valido.' });
+    if (problems.length > 0) {
+      const labelsOf = (isMissing: boolean) => problems.filter((problem) => problem.isMissing === isMissing).map(({ label }) => label);
+      setStatus({ phase: 'error', message: describeFormRefusal(labelsOf(true), labelsOf(false)) });
+      setIsRefused(true);
+      setTab(problems[0].tab);
+      setRefusedField({ id: problems[0].field });
       return;
-    }
-
-    if (isNaN(liquidNW) || liquidNW < 0) {
-      setStatus({ phase: 'error', message: 'Il patrimonio liquido non è un numero valido.' });
-      return;
-    }
-
-    if (isNaN(illiquidNW) || illiquidNW < 0) {
-      setStatus({ phase: 'error', message: 'Il patrimonio illiquido non è un numero valido.' });
-      return;
-    }
-
-    // Build byAssetClass object
-    const byAssetClass: Record<string, number> = {};
-    // A class left at 0 is absent from the document, not stored as a zero: `byAssetClass` is
-    // read with `?? 0` everywhere, and an explicit zero would claim the user measured it.
-    for (const assetClass of ASSET_CLASS_SEQUENCE) {
-      const value = parseAmount(byClass[assetClass]);
-      if (value > 0) byAssetClass[assetClass] = value;
     }
 
     // The two sums, the same check (and sentence) as the server's (RI8)
-    const incoherence = describeManualSnapshotIncoherence({
-      totalNetWorth: totalNW,
-      liquidNetWorth: liquidNW,
-      illiquidNetWorth: illiquidNW,
-      byAssetClass,
-    });
+    const incoherence = describeManualSnapshotIncoherence(figures);
     if (incoherence) {
       setStatus({ phase: 'error', message: incoherence });
       return;
@@ -250,11 +234,7 @@ export function CreateManualSnapshotModal({
       userId,
       year: yearNum,
       month: monthNum,
-      totalNetWorth: totalNW,
-      liquidNetWorth: liquidNW,
-      illiquidNetWorth: illiquidNW,
-      byAssetClass,
-      byAsset: assets,
+      ...figures,
       ...(existing ? { replace: true } : {}),
     };
     const monthLabel = formatSnapshotMonth(yearNum, monthNum);
@@ -319,12 +299,15 @@ export function CreateManualSnapshotModal({
     const currentDate = new Date();
     setYear(currentDate.getFullYear().toString());
     setMonth((currentDate.getMonth() + 1).toString());
-    setTotalNetWorth('');
-    setLiquidNetWorth('');
-    setIlliquidNetWorth('');
+    setTotalNetWorth(EMPTY_DRAFT);
+    setLiquidNetWorth(EMPTY_DRAFT);
+    setIlliquidNetWorth(EMPTY_DRAFT);
     setByClass(emptyClassAmounts());
     setAssets([]);
     setServerExisting(null);
+    setIsRefused(false);
+    setRefusedField(null);
+    setTab('general');
     setStatus({ phase: 'idle' });
   };
 
@@ -353,7 +336,7 @@ export function CreateManualSnapshotModal({
         </>
       }
     >
-        <Tabs defaultValue="general" className="w-full">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as SnapshotTab)} className="w-full">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="general" className="text-xs sm:text-sm">Dati generali</TabsTrigger>
             <TabsTrigger value="assetclass" className="text-xs sm:text-sm">Asset class</TabsTrigger>
@@ -404,14 +387,13 @@ export function CreateManualSnapshotModal({
 
             <div className="grid gap-2">
               <Label htmlFor="total-net-worth">Patrimonio totale (€) *</Label>
-              <Input
+              <NumberField
                 id="total-net-worth"
-                type="number"
+                rule={EURO}
                 value={totalNetWorth}
-                onChange={(e) => setTotalNetWorth(e.target.value)}
-                placeholder="100000"
-                step="0.01"
-                min="0"
+                onChange={setTotalNetWorth}
+                error={errorOf('total-net-worth')}
+                placeholder="100.000"
               />
               <p className="text-xs text-muted-foreground">
                 Valore totale del patrimonio netto
@@ -421,27 +403,25 @@ export function CreateManualSnapshotModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="liquid-net-worth">Patrimonio liquido (€) *</Label>
-                <Input
+                <NumberField
                   id="liquid-net-worth"
-                  type="number"
+                  rule={EURO}
                   value={liquidNetWorth}
-                  onChange={(e) => setLiquidNetWorth(e.target.value)}
-                  placeholder="85000"
-                  step="0.01"
-                  min="0"
+                  onChange={setLiquidNetWorth}
+                  error={errorOf('liquid-net-worth')}
+                  placeholder="85.000"
                 />
               </div>
 
               <div className="grid gap-2">
                 <Label htmlFor="illiquid-net-worth">Patrimonio illiquido (€) *</Label>
-                <Input
+                <NumberField
                   id="illiquid-net-worth"
-                  type="number"
+                  rule={EURO}
                   value={illiquidNetWorth}
-                  onChange={(e) => setIlliquidNetWorth(e.target.value)}
-                  placeholder="15000"
-                  step="0.01"
-                  min="0"
+                  onChange={setIlliquidNetWorth}
+                  error={errorOf('illiquid-net-worth')}
+                  placeholder="15.000"
                 />
               </div>
             </div>
@@ -458,16 +438,15 @@ export function CreateManualSnapshotModal({
               {ASSET_CLASS_SEQUENCE.map((assetClass) => (
                 <div key={assetClass} className="grid gap-2">
                   <Label htmlFor={assetClass}>{ASSET_CLASS_LABELS[assetClass] ?? assetClass} (€)</Label>
-                  <Input
+                  <NumberField
                     id={assetClass}
-                    type="number"
-                    value={byClass[assetClass] ?? '0'}
-                    onChange={(e) =>
-                      setByClass((previous) => ({ ...previous, [assetClass]: e.target.value }))
-                    }
+                    rule={EURO}
+                    value={byClass[assetClass]}
+                    onChange={(draft) => setByClass((previous) => ({ ...previous, [assetClass]: draft }))}
+                    // Empty is worth 0, and leaving the field says so.
+                    onBlur={() => setByClass((previous) => ({ ...previous, [assetClass]: zeroWhenEmpty(previous[assetClass], EURO) }))}
+                    error={errorOf(assetClass)}
                     placeholder="0"
-                    step="0.01"
-                    min="0"
                   />
                 </div>
               ))}
@@ -477,7 +456,7 @@ export function CreateManualSnapshotModal({
               <p className="text-xs text-warning-foreground">
                 <strong>Attenzione:</strong> La somma di tutte le Asset Class deve essere uguale al Patrimonio Totale.
                 Somma attuale:{' '}
-                {cachedFormatCurrencyEUR(sumClassAmounts(byClass))}
+                {classSum === null ? '—' : cachedFormatCurrencyEUR(classSum)}
               </p>
             </div>
           </TabsContent>
@@ -520,7 +499,7 @@ export function CreateManualSnapshotModal({
                         <Input
                           id={`ticker-${index}`}
                           value={asset.ticker}
-                          onChange={(e) => updateAsset(index, 'ticker', e.target.value)}
+                          onChange={(e) => updateAsset(index, { ticker: e.target.value })}
                           placeholder="AAPL"
                         />
                       </div>
@@ -530,7 +509,7 @@ export function CreateManualSnapshotModal({
                         <Input
                           id={`name-${index}`}
                           value={asset.name}
-                          onChange={(e) => updateAsset(index, 'name', e.target.value)}
+                          onChange={(e) => updateAsset(index, { name: e.target.value })}
                           placeholder="Apple Inc."
                         />
                       </div>
@@ -539,31 +518,27 @@ export function CreateManualSnapshotModal({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="grid gap-2">
                         <Label htmlFor={`quantity-${index}`}>Quantità</Label>
-                        <Input
+                        <NumberField
                           id={`quantity-${index}`}
-                          type="number"
+                          rule={PRECISE}
                           value={asset.quantity}
-                          onChange={(e) =>
-                            updateAsset(index, 'quantity', parseFloat(e.target.value) || 0)
-                          }
+                          onChange={(draft) => updateAsset(index, { quantity: draft })}
+                          onBlur={() => updateAsset(index, { quantity: zeroWhenEmpty(asset.quantity, PRECISE) })}
+                          error={errorOf(`quantity-${index}`)}
                           placeholder="0"
-                          step="0.01"
-                          min="0"
                         />
                       </div>
 
                       <div className="grid gap-2">
                         <Label htmlFor={`price-${index}`}>Prezzo (€)</Label>
-                        <Input
+                        <NumberField
                           id={`price-${index}`}
-                          type="number"
+                          rule={SNAPSHOT_PRICE}
                           value={asset.price}
-                          onChange={(e) =>
-                            updateAsset(index, 'price', parseFloat(e.target.value) || 0)
-                          }
+                          onChange={(draft) => updateAsset(index, { price: draft })}
+                          onBlur={() => updateAsset(index, { price: zeroWhenEmpty(asset.price, SNAPSHOT_PRICE) })}
+                          error={errorOf(`price-${index}`)}
                           placeholder="0"
-                          step="0.01"
-                          min="0"
                         />
                       </div>
 
@@ -571,8 +546,7 @@ export function CreateManualSnapshotModal({
                         <Label htmlFor={`total-${index}`}>Valore totale</Label>
                         <Input
                           id={`total-${index}`}
-                          type="number"
-                          value={asset.totalValue.toFixed(2)}
+                          value={formatAssetValue(asset)}
                           readOnly
                           disabled
                           className="bg-muted"

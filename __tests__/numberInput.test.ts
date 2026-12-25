@@ -7,12 +7,16 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_DRAFT,
   EURO,
+  adoptRule,
+  amountRule,
   describeNumberProblem,
   draftProblem,
   editingText,
   groupedText,
   isAmbiguous,
   plainText,
+  previewValue,
+  priceRule,
   readNumber,
   readableValue,
   readingChoices,
@@ -24,6 +28,7 @@ import {
   submitValue,
   toggleSign,
   typeDraft,
+  zeroWhenEmpty,
   type NumberRule,
 } from '@/lib/utils/numberInput';
 
@@ -254,5 +259,60 @@ describe('the draft of a field', () => {
     expect(describeNumberProblem('decimals', EURO)).toBe('Al massimo due decimali');
     expect(describeNumberProblem('decimals', INTEGER)).toBe('Scrivi un numero intero');
     expect(describeNumberProblem('unit', PRECISE)).toBe('Qui serve un numero senza unità');
+  });
+});
+
+describe('the rules of a price and of an amount', () => {
+  it('carry «€» only where the money is euro, and «%» on a bond quote', () => {
+    expect(read('1.234,50 €', priceRule('EUR'))).toBe(1234.5);
+    expect(read('1.234,50 €', priceRule('USD'))).toBe('unit');
+    expect(read('97,38%', priceRule('EUR', true))).toBe(97.38);
+    expect(read('97,38 €', priceRule('EUR', true))).toBe('unit');
+    expect(read('50 €', amountRule(undefined))).toBe(50);
+    expect(read('50 €', amountRule('USD'))).toBe('unit');
+  });
+
+  it('are the same object at every call, so an effect can depend on them', () => {
+    expect(priceRule('EUR')).toBe(priceRule('eur'));
+    expect(priceRule('USD', true)).toBe(priceRule('EUR', true));
+    expect(amountRule('USD')).toBe(amountRule('CHF'));
+  });
+});
+
+describe('adoptRule', () => {
+  it('reads again what the user wrote: «1.234» is an amount, but two possible counts', () => {
+    const written = typeDraft(EMPTY_DRAFT, '1.234', EURO);
+    expect(readableValue(written)).toBe(1234);
+    expect(isAmbiguous(adoptRule(written, PRECISE))).toBe(true);
+  });
+
+  it('writes again a figure of the app, at full precision', () => {
+    const adopted = adoptRule(seedDraft(12.345678, EURO), PRECISE);
+    expect(adopted.text).toBe('12,345678');
+    expect(adopted.edited).toBe(false);
+    expect(readableValue(adoptRule(seedDraft(12.345678, PRECISE), EURO))).toBe(12.345678);
+  });
+});
+
+describe('previewValue and zeroWhenEmpty', () => {
+  it('keeps the last figure while the text cannot be read, and none when it is emptied', () => {
+    const ten = typeDraft(EMPTY_DRAFT, '10', PRECISE);
+    expect(previewValue(typeDraft(ten, '10,5x', PRECISE))).toBe(10);
+    expect(previewValue(typeDraft(ten, '', PRECISE))).toBeNull();
+  });
+
+  it('writes the 0 an empty field is worth, and nothing over a text that cannot be read', () => {
+    expect(readableValue(zeroWhenEmpty(EMPTY_DRAFT, EURO))).toBe(0);
+    const unreadable = typeDraft(EMPTY_DRAFT, '1,5,0', EURO);
+    expect(zeroWhenEmpty(unreadable, EURO)).toBe(unreadable);
+  });
+});
+
+describe('the limits of a field', () => {
+  it('names the least and the most, included', () => {
+    const limits = { min: { value: 1, message: 'troppo poco' }, max: { value: 10, message: 'troppo' } };
+    const check = (value: number) => draftProblem(seedDraft(value, PRECISE), PRECISE, limits);
+    expect([0.5, 1, 10, 10.5].map(check)).toEqual(['troppo poco', null, null, 'troppo']);
+    expect(draftProblem(EMPTY_DRAFT, PRECISE, limits)).toBeNull();
   });
 });

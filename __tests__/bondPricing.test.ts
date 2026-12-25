@@ -14,7 +14,9 @@ import {
   effectiveBondNominal,
   effectiveIndexationCoefficient,
   isBondQuotedInPercent,
+  openBondPrice,
   resolveBondPrice,
+  resolveEditedBondPrice,
   toBorsaItalianaQuote,
 } from '@/lib/utils/bondPricing';
 
@@ -95,5 +97,32 @@ describe('toBorsaItalianaQuote', () => {
 
   it('shows the owner’s stored 967,4843 € per lot as 96,74843 on the exchange', () => {
     expect(toBorsaItalianaQuote(967.4843, { nominalValue: 1000 })).toBeCloseTo(96.74843, 8);
+  });
+});
+
+describe('resolveEditedBondPrice', () => {
+  // 97 stored prices with a long binary tail: one in three moves through the quote and back.
+  const stored = Array.from({ length: 97 }, (_, i) => 0.9 + i / 997);
+  const basis = { nominalValue: 1, indexationCoefficient: 1.23456 };
+
+  it('gives back an untouched price as it was read, which the plain conversion does not', () => {
+    const back = stored.map((eur) => {
+      const opened = openBondPrice(eur, basis);
+      return { edited: resolveEditedBondPrice(opened.quote, basis, true, opened), plain: resolveBondPrice(opened.quote, basis, true) };
+    });
+    expect(back.map(({ edited }) => edited)).toEqual(stored);
+    expect(back.map(({ plain }) => plain)).not.toEqual(stored);
+  });
+
+  it('converts again when the quote, the nominal or the coefficient changes', () => {
+    const opened = openBondPrice(1.2, { nominalValue: 1, indexationCoefficient: 1.2 });
+    expect(opened.quote).toBeCloseTo(100, 10);
+    expect(resolveEditedBondPrice(50, opened.basis, true, opened)).toBeCloseTo(0.6, 10);
+    expect(resolveEditedBondPrice(opened.quote, { nominalValue: 1000, indexationCoefficient: 1.2 }, true, opened)).toBeCloseTo(1200, 8);
+    expect(resolveEditedBondPrice(opened.quote, { nominalValue: 1, indexationCoefficient: 1.5 }, true, opened)).toBeCloseTo(1.5, 10);
+  });
+
+  it('leaves alone a price that is not a quote', () => {
+    expect(resolveEditedBondPrice(85.1234, {}, false, null)).toBe(85.1234);
   });
 });
