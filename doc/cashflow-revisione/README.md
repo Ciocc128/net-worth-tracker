@@ -8,6 +8,8 @@
 > cornice) nello stesso thread il 2026-12-16 alle 09:02; D-CF35 (P1, 1440 senza Andamento) nel thread di CF10 il
 > 2026-12-16 alle 12:07. D-CF36–D-CF40 (ritocchi prima del giro Mac) nel thread «Rifinire Andamento e budget dei mesi
 > passati» il 2026-12-16 alle 23:09, 23:17 e 23:24, sugli schizzi https://claude.ai/artifact/2SjRzXd6NQWzPPVUK6uVAo.
+> D-CF41–D-CF43 («Mesi a confronto», scelta dei mesi; § 5.2.1) nel thread «Scegliere i mesi nell'Andamento» il
+> 2026-12-25 alle 05:24, sugli schizzi https://claude.ai/artifact/K62oDTxnTkW7WiwSSoE5gs; D-CF44–D-CF47 proposte.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): l'implementazione segue da vicino gli schizzi confermati.
 > - Pagina delle scelte prese, riquadri 1–6 e disposizione a 1440 e 390:
@@ -160,7 +162,7 @@ Sostituisce la media di `buildSpendingTrend` (`lib/utils/spendingTrend.ts`; doc/
 3. Con **2–5 mesi chiusi** nessun mese viene escluso; con meno di 2 la media è spenta, come oggi.
 4. Sui mesi tenuti: la **media** (la curva giorno per giorno e il totale, come oggi), il **mese più leggero** e il
    **più pesante** per totale. La pillola dice «Media N mesi» con N = mesi tenuti.
-5. **La forbice di oggi** (D-CF36, sostituisce la fascia di D-CF6): per ogni giorno `d` dell'asse, `basso(d)` e
+5. **Sostituito da D-CF41 (§ 5.2.1), in vigore finché CF12 non è su `main`.** **La forbice di oggi** (D-CF36, sostituisce la fascia di D-CF6): per ogni giorno `d` dell'asse, `basso(d)` e
    `alto(d)` sono il minimo e il massimo, tra i mesi tenuti, della spesa cumulata letta in `d` (`readAt`), ciascuno con
    il suo mese; non sono le curve dei due mesi con il totale più piccolo e più grande. A 1440 (da `desktop:`, con un
    mouse) il grafico disegna **una capsula verticale** da `basso(d)` ad `alto(d)` (8 px, estremi arrotondati,
@@ -181,6 +183,86 @@ Sostituisce la media di `buildSpendingTrend` (`lib/utils/spendingTrend.ts`; doc/
    (4.453 €), agosto (4.421 €).» Nessuna riga se non ne è escluso nessuno.
 7. Gli altri due confronti (mese scorso, stesso mese un anno prima) restano come sono, anche quando quel mese è fuori
    scala.
+
+### 5.2.1 Due viste e la scelta dei mesi (D-CF41–D-CF47)
+
+> Card Todoist 6jFqWQpQhWqGpxjJ. Schizzi vincolanti: https://claude.ai/artifact/K62oDTxnTkW7WiwSSoE5gs. Le regole
+> segnate **[proposta]** (D-CF44–D-CF47) attendono la conferma del proprietario.
+
+**Obiettivo.** Rispondere a «sto spendendo più o meno del solito, a questo punto del mese?» con un «solito» deciso dal
+proprietario, e far vedere dove sta il mese rispetto a ciascuno degli altri. **Fuori perimetro**: togliere singole
+spese (D-CF7), la stima di fine mese (§ 5.1), le medie di Analisi e di «Entrate, spese e risparmio», gli accantonamenti.
+
+**Casi d'uso.** (1) A metà mese guardo se sono sopra o sotto la media. (2) Guardo se mi capita spesso di essere a
+questo punto. (3) Un mese per me non è rappresentativo: lo tolgo. (4) L'app ne ha tolto uno che per me conta: lo rimetto.
+
+**Interruttore.** `SegmentedPill size="sm"` «Giorno per giorno · Mesi a confronto» nella testa del riquadro, come in
+«Entrate, spese e risparmio»; prende il posto di «Dicembre 2026», che il selettore del periodo e la legenda dicono già.
+Ricordato sul dispositivo (`cashflow.andamento.vista`); all'inizio «Giorno per giorno». In un mese futuro «Mesi a
+confronto» è spenta con il motivo «Il mese non è ancora iniziato»; con la media spenta, «Servono almeno 2 mesi chiusi».
+In entrambi i casi si disegna «Giorno per giorno» e la scelta ricordata non cambia.
+
+**Giorno per giorno** (D-CF41). Il grafico di oggi senza capsula, senza le sue etichette e senza la voce «Mesi normali a
+quel giorno» in legenda; il dominio dell'asse y non tiene più conto del massimo dei mesi. Con la media, la lettura perde
+la frase su minimo e massimo e chiude come gli altri due confronti: «… agli stessi giorni. Un mese normale chiude a
+2.245 €.»; in un mese chiuso si ferma a «… sull'intero mese.». Curva, calendario, tre confronti e zona del tetto non cambiano.
+
+**Mesi a confronto** (D-CF42).
+1. I mesi sono quelli candidati alla media (§ 5.2 punto 1: al più 12, chiusi, prima del periodo), in ordine di
+   calendario, più il mese del periodo a destra **[proposta: D-CF47]**.
+2. Il valore di un mese è la spesa cumulata al giorno `g` (`readAt`, quindi un mese più corto resta sul suo totale):
+   `g` = oggi nel mese in corso, il totale del mese intero in un mese chiuso.
+3. Media, minimo e massimo si calcolano **solo sui mesi tenuti**; il mese del periodo non vi entra mai.
+4. Ogni mese tenuto è un punto con un'asta fino alla linea della media: sopra ha speso di più, sotto di meno. Nessuna
+   linea unisce i punti. Il mese del periodo è nel colore `--hero-series`, gli altri in grigio.
+5. Tre linee orizzontali con nome e cifra al bordo destro: massimo, media (più marcata), minimo, in grigio **[proposta:
+   D-CF46]**. Le etichette non si sovrappongono: distanza minima 30 px, la media resta ferma.
+6. I mesi tolti sono punti tratteggiati in grigio, senza asta, con il nome barrato sull'asse. **Non entrano nel dominio
+   dell'asse y**: se ne escono, stanno al bordo con la freccia e la cifra («↑ 3.900») **[proposta: D-CF46]**.
+7. L'asse non parte da zero (sono posizioni, non lunghezze da zero) e non ha tacche. Dominio: minimo e massimo tra i
+   mesi tenuti e il mese del periodo, con un margine del 22% per lato; 200 € se coincidono; mai sotto zero.
+8. Cifra accanto a ogni punto a 1440; sotto `desktop:` solo quelle del mese del periodo e dei mesi fuori dall'asse, con
+   l'iniziale del mese. Un'etichetta non copre mai un'altra. Con il mouse un fumetto dice mese, anno, cifra e scarto.
+9. Nessuna zona del tetto: il tetto vale per il mese intero. Nessuna pillola dei tre confronti.
+10. Un clic su un punto non toglie il mese: si cambia solo dalla finestra.
+11. Lettura: «Al 24 dicembre hai speso 1.700 €, 195 € in meno della media.», poi una frase: nessun mese tenuto sotto →
+    «È il più basso di 10 mesi.»; tutti → «È il più alto di 10 mesi.»; uno → «Su 10 mesi solo settembre aveva speso meno
+    (1.650 €).»; altrimenti «4 mesi su 10 avevano speso meno.» «Meno» = strettamente, sugli euro stampati; un pareggio
+    non conta. In un mese chiuso l'apertura è «A novembre hai speso …».
+
+**Scegli i mesi** (D-CF43).
+1. Sotto il grafico, in entrambe le viste, la riga «Media di 10 mesi su 12. Fuori scala: marzo e agosto.» con il
+   pulsante «Scegli i mesi». Sostituisce la riga del punto 6 di § 5.2. Le parti, solo se non vuote: «Fuori scala: …»,
+   «Tolto/Tolti da te: …», «Rimesso/Rimessi da te: …»; senza nessuna, «Nessun mese escluso.». Un mese di un anno diverso
+   dal periodo porta l'anno. Con «Novembre» o «Dicembre 2025» scelti la riga resta: la scelta non li tocca.
+2. La finestra si apre vicino al pulsante (`Popover` a 1440, il foglio dal basso sotto `desktop:`), con un mese per
+   casella: barretta, nome e **totale del mese intero**, perché è su quello che si giudica il fuori scala. Un tocco
+   toglie o rimette (`aria-pressed`), bersaglio di almeno 44 px sul tocco. I grafici si aggiornano subito.
+3. In fondo: la media dei mesi tenuti, «Torna alla proposta» (solo se c'è una scelta a mano) e «Fatto».
+4. Una sola selezione per le due viste. Mese scorso e stesso mese un anno prima restano confrontabili anche se tolti.
+
+**Come convivono app e scelta a mano** **[proposta: D-CF44]**.
+- `escluso(mese)` = la scelta a mano se c'è, altrimenti il giudizio di § 5.2 punto 2.
+- Il giudizio si calcola **sempre su tutti i mesi candidati**, comprese le scelte a mano: togliere un mese non ne fa
+  uscire o rientrare un altro. Una scelta uguale al giudizio non si salva.
+- Devono restare almeno 2 mesi: con 2 tenuti, le loro caselle sono spente con il motivo. Se cambiando periodo le scelte
+  a mano ne lasciano meno di 2, per quel periodo vale la proposta dell'app e la riga lo dice: «La tua scelta lascerebbe
+  meno di 2 mesi: qui vale la proposta.» Le scelte salvate non si toccano.
+
+**Salvataggio** **[proposta: D-CF45]**.
+- Nel documento delle impostazioni dell'account (`assetAllocationTargets/{uid}`), campo
+  `spendingTrendMonths: { out: string[]; in: string[] }`, mesi `'YYYY-MM'` ordinati. Due liste, non una mappa: `setSettings`
+  usa `merge`, che terrebbe le chiavi tolte da una mappa. Si scrivono **sempre entrambe**, anche vuote; un mese sta in una
+  sola. Un valore malformato si legge come assente.
+- Nessuna regola di Firestore da pubblicare. Il campo passa da tutti i posti di `doc/guide/impostazioni.md` § Settings e
+  dal fixture `settingsRoundTrip`.
+- Il tocco aggiorna subito lo schermo; se il salvataggio fallisce torna indietro e un avviso lo dice. La scrittura
+  invalida `['settings', ownerId]`. Vale per mese di calendario: un mese tolto resta tolto con ogni periodo.
+- Finché le impostazioni non sono lette il riquadro tiene il suo scheletro, così le cifre non cambiano sotto gli occhi.
+  Se la lettura fallisce vale la proposta e «Scegli i mesi» è spento.
+
+**Peso.** Cashflow è al tetto di `perf:budget`: il grafico nuovo e la finestra sono due chunk a parte (`lazyComponent`),
+fuori dal primo caricamento. Il codice della capsula, che non ha altri lettori, si toglie.
 
 ### 5.3 Il tetto nell'Andamento (D-CF8)
 
@@ -532,6 +614,19 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 | **CF10** · Pagina e via la scheda Budget (fatto, 2026-12-16; P1 → D-CF35) | § 6.1–6.2: la griglia a 1440, la composizione a 390/768/tablet, `?tab=budget` alias, Impostazioni, rimozione di `BudgetTab` e dei moduli rimasti senza lettori (knip), spec e2e Budget riscritte in Tracciamento, voce `cashflow-budget` tolta da `perf/mobile-budget.json`, guide `cashflow-tracciamento.md` e `cashflow-budget.md` riscritte (la seconda ridotta alle regole che restano: config, cron, «Fuori dal budget», email), riga in CLAUDE.md. Poi il giro Mac. | D-CF1, D-CF16, D-CF17, D-CF35 | `app/dashboard/cashflow/page.tsx`, `ExpenseTrackingTab.tsx`, `tabletComposition.ts`, `components/settings/tabs/CashflowTab.tsx`, `e2e/cashflow.*` |
 
 | **CF11** · Ritocchi | § 5.2 punto 5 (forbice di oggi: `basso`/`alto` per giorno in `spendingTrend.ts`, capsula e etichette che non si tagliano in `AndamentoChart.tsx`, nulla sotto `desktop:`, lettura), § 5.3 (etichetta in basso a sinistra), § 5.6 (finestra e lettura, `resolveFlowWindow`), la legenda del mosaico con i soli segni disegnati (§ 5.5), il blocco «Budget dell'anno» con l'anno in corso (§ 5.5 regola 6, D-CF40). Prima del giro Mac. | D-CF36–D-CF40 | `spendingTrend.ts`, `AndamentoChart.tsx`, `AndamentoTile.tsx`, `cashflowNarrative.ts`, `tracciamentoSummary.ts`, `MosaicoTile.tsx` |
+| **CF12** · Due viste | § 5.2.1: interruttore, «Giorno per giorno» senza capsula, «Mesi a confronto» sui mesi tenuti dal giudizio dell'app, nuove letture, via il codice della capsula e i suoi test. Senza scelta a mano. | D-CF41, D-CF42, D-CF46, D-CF47 | `spendingTrend.ts`, `cashflowNarrative.ts`, `AndamentoTile.tsx`, `AndamentoChart.tsx`, nuovo `MesiAConfrontoChart.tsx` |
+| **CF13** · Scegli i mesi | § 5.2.1: finestra, selezione a mano, salvataggio nelle impostazioni. Dopo CF12. | D-CF43, D-CF44, D-CF45 | `spendingTrend.ts`, `cashflowNarrative.ts`, `types/assets.ts`, `assetAllocationService.ts`, `ExpenseTrackingTab.tsx`, nuovo `ScegliMesi.tsx` |
+
+Categoria di CF12 e CF13, **da approvare** (`doc/workflow-classificazione.md`):
+
+```
+Categoria: Normale (proposta, dubbio su CF13)
+Motivo: CF12 legge righe già caricate e ha un solo lettore (ExpenseTrackingTab). CF13 scrive un campo nuovo nelle
+  impostazioni condivise: nessun dato storico, nessuna cifra fiscale o di rendimento. Se il proprietario legge il
+  salvataggio come D-WF-17, CF13 è Critico e la review è di Codex.
+Specifica: Claude | Critica: nessuna | Codice: Claude | Review: Claude, sessione nuova
+Verifica: § 10.2.1; e2e Tracciamento; sul Mac perf:budget, mobile:budget e sguardo a 1440/390
+```
 
 **Dopo CF10, prima del giro Mac**: i promemoria delle spese ricorrenti (riquadro «Da controllare» sotto il verdetto,
 task PR1–PR3) hanno un dossier a sé, doc/promemoria-ricorrenze/README.md (D-PR9); il giro Mac unico misura anche
@@ -590,6 +685,13 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF39 | I mesi chiusi restano senza budget (regola 6, D-CF31): né zona del tetto, né cornice, né frase. 23:09. | Solo il tetto (zona e frase, dal `budgetHistory`); tetto e budget come a fine mese; il tetto di ogni mese sulle barre delle spese. |
 | D-CF40 | Con l'anno in corso il riquadro del mosaico mostra il blocco «Budget dell'anno» (mosaico degli annuali e fila delle quote senza mese acceso); un budget si mostra finché il suo periodo è aperto. Proprietario, 2026-12-16 alle 23:24 («mi hai convinto»). | Budget mensili ×12 nel mosaico dell'anno (cambiano significato: le compensazioni tra mesi nascondono la disciplina del mese; i mensili cambiano nell'anno e ×12 col valore di oggi è falso per i mesi passati; budget veri e sintetici nello stesso disegno). Conteggio dei mesi sopra il budget per categoria (uno storico, vicino a ciò che D-CF39 esclude). Niente budget nell'anno (oggi: l'annuale si vede da dicembre ma non da «2026»). |
 | D-CF35 | P1, 1440 senza Andamento (anno, «da inizio anno», periodo libero): riga 1 «Entrate, spese e risparmio» 8 + «Entrate per categoria» 4, riga 2 il mosaico a tutta larghezza, riga 3 Movimenti 12. Scelta dal proprietario il 2026-12-16 alle 12:07 sui render `review-cashflow/cf10/p1-*.png` (opzione B). **La riga 1 è sostituita da D-TL21**: Entrate, spese e risparmio a 12, con le entrate dentro. | A: mosaico in riga 1 a tutta larghezza (l'anno apre sui budget, ma il periodo lungo chiede prima entrate e spese). C: «Entrate, spese e risparmio» al posto dell'Andamento accanto al mosaico, Movimenti 8 + Entrate 4 (il grafico dei 12 mesi stretto a 6 colonne). |
+| D-CF41 | «Giorno per giorno» perde minimo e massimo, nel grafico e nella frase; resta la curva contro il confronto scelto. **Sostituisce D-CF36.** Proprietario, 2026-12-25 alle 05:24. | Tenere la capsula: minimo e massimo hanno ora una vista loro. |
+| D-CF42 | Nuova vista «Mesi a confronto»: la spesa di ogni mese allo stesso giorno, con media, minimo e massimo, disegnata come **scostamento dalla media**. Proprietario, 05:24. | Punti uniti da una linea: i mesi non dipendono l'uno dall'altro. Colonne da zero: le differenze tra mesi simili si notano poco. Spesa da oggi a fine mese contro ciò che manca al tetto: risponde a un'altra domanda, e aggiungerebbe una seconda stima di fine mese. |
+| D-CF43 | I mesi si tolgono da una finestra che si apre con «Scegli i mesi»; una sola selezione per le due viste. Proprietario, 05:24. | Fila di mesi sempre visibile: in «Mesi a confronto» ripete quelli del grafico. Una selezione per vista: due medie nello stesso riquadro. |
+| D-CF44 **proposta** | L'app propone (D-CF7), il tocco vince ed è reversibile; il giudizio non si ricalcola; almeno 2 mesi. | Tutto a mano: i mesi anomali li deve trovare il proprietario. Ricalcolo a ogni tocco: un tocco farebbe uscire altri mesi. |
+| D-CF45 **proposta** | La scelta si salva nell'account. | Sul dispositivo: Mac e iPhone direbbero due medie diverse. |
+| D-CF46 **proposta** | Mesi tolti in grigio e fuori dalla scala; massimo e minimo in grigio. | Farli sparire: si perde il confronto. Massimo rosso e minimo verde: sono riferimenti, non giudizi. |
+| D-CF47 **proposta** | Gli ultimi 12 mesi chiusi più il mese del periodo; in un mese chiuso si confronta il mese intero. | Da gennaio: a inizio anno non c'è quasi nulla da confrontare. |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
 fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,
@@ -667,6 +769,33 @@ di prima avrebbe letto al giorno 10 le curve di A (il totale più piccolo, 900 �
 intervallo rovesciato. Con 650 € spesi al 10: «sei sotto il più leggero»; 800 €: «sei dentro»; 1.050 €: «sei sopra il
 più pesante». Dati di prova al 16 dicembre: aprile 1.403 € · novembre 2.075 €, speso 1.268 € → «sei sotto il più
 leggero».
+
+### 10.2.1 Due viste e scelta dei mesi (CF12, CF13) — test di `spendingTrend` e `cashflowNarrative`
+
+Oggi = 24 dicembre 2026, speso 1.700 €. Mesi chiusi, `totale / speso al 24`: dic 2025 2.650 / 2.300 · gen 2.200 / 1.850 ·
+feb 2.100 / 1.800 · mar 4.200 / 3.900 · apr 2.050 / 1.700 · mag 2.300 / 1.950 · giu 2.150 / 1.750 · lug 2.400 / 2.050 ·
+ago 4.600 / 3.600 · set 2.000 / 1.650 · ott 2.350 / 2.000 · nov 2.250 / 1.900.
+
+A mano: m = (2.250 + 2.300) / 2 = 2.275; scarti ordinati 25, 25, 75, 75, 125, 125, 175, 225, 275, 375, 1.925, 2.325 → MAD
+= (125 + 175) / 2 = 150 (il 5% di m è 113,75); soglie 2.275 ± 778,35 = 1.496,65 – 3.053,35.
+
+| Caso | Tenuti | Media dei totali | Media al 24 | Scarto | Min · max al 24 |
+|---|---|---|---|---|---|
+| 1 · Proposta dell'app (fuori marzo e agosto) | 10 | 22.450 / 10 = **2.245** | 18.950 / 10 = **1.895** | **−195** | 1.650 set · 2.300 dic 2025 |
+| 2 · Tolto anche dicembre 2025 | 9 | 19.800 / 9 = **2.200** | 16.650 / 9 = **1.850** | **−150** | 1.650 set · 2.050 lug |
+| 3 · Come 2, con marzo rimesso | 10 | 24.000 / 10 = **2.400** | 20.550 / 10 = **2.055** | **−355** | 1.650 set · 3.900 mar |
+
+4. Nei casi 1–3 la lettura finisce con «Su {10, 9, 10} mesi solo settembre aveva speso meno (1.650 €).» Con 1.600 € spesi:
+   «È il più basso di 10 mesi.»; con 1.650 €: ancora «il più basso» (il pareggio non conta).
+5. Caso 2: agosto resta fuori scala e nessun altro mese cambia stato. Dominio dell'asse y nel caso 1: calcolato su 1.650 –
+   2.300, marzo e agosto fuori.
+6. «Dicembre 2025» resta disponibile come confronto anche nel caso 2: 600 € in meno.
+7. Riga nel caso 3: «Media di 10 mesi su 12. Fuori scala: agosto. Tolto da te: dicembre 2025. Rimesso da te: marzo.»
+8. Salvataggio nel caso 3: `{ out: ['2025-12'], in: ['2026-03'] }`; ritoccare marzo lo toglie da `in` e **non** lo mette in
+   `out`; «Torna alla proposta» scrive due liste vuote, e dopo una rilettura sono vuote. Salvare la pagina Impostazioni non
+   perde il campo.
+9. Con 2 mesi tenuti nessuno dei due si può togliere. Un mese futuro non ha «Mesi a confronto».
+10. Periodo novembre 2026: valori sul mese intero, dicembre 2026 non compare.
 
 ### 10.3 Il verdetto e la striscia (CF4) — test di `trackingBudget` e `cashflowNarrative`
 
