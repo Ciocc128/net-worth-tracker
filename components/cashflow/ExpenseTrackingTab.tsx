@@ -1863,7 +1863,7 @@ export function ExpenseTrackingTab({
             />
             ) : (
               // The mean waits for the chosen months: its figures never change under the reader's eyes.
-              <div className={cn(TILE_SURFACE_CLASS, 'min-h-[393px] flex-1 p-5')} role="status" aria-label="Caricamento di Andamento del mese">
+              <div className={cn(TILE_SURFACE_CLASS, 'min-h-[393px] max-sm:min-h-[480px] flex-1 p-5')} role="status" aria-label="Caricamento di Andamento del mese">
                 <Skeleton className="mb-3 h-2.5 w-24" />
                 <Skeleton className="h-[13px] w-4/5" />
               </div>
