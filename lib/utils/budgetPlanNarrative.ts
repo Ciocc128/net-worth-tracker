@@ -10,7 +10,7 @@
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { BudgetPeriod } from '@/types/budget';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
-import { PLAN_HISTORY_MONTHS, committedAmount, committedFloor, planYear, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
+import { PLAN_HISTORY_MONTHS, committedFloor, committedTotal, isBelowCommitted, planYear, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
 import { getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
@@ -144,15 +144,12 @@ export function describeVoiceNote(
   budget: { amount: number; period: BudgetPeriod } | null = null,
 ): VoiceNote | null {
   const promised = voice.promised > 0;
-  if (budget && promised) {
-    const committed = committedAmount(voice, budget.period, remaining);
-    if (budget.amount < committed - 0.005) {
-      const annual = budget.period === 'annual';
-      const spent = annual ? voice.spentToDate > 0 : voice.singlesAhead - voice.promised > 0.005;
-      // Up to the euro: 900,40 promised against a budget of 900 must not read «già promessi 900».
-      const amount = annual ? euro(Math.ceil(committed - 0.005)) : `${euro(committedFloor(voice, 'monthly', remaining))} al mese`;
-      return { tone: 'warning', text: `${spent ? 'Già spesi o promessi' : 'Già promessi'} ${amount}: il budget è più basso.` };
-    }
+  if (budget && promised && isBelowCommitted(budget.amount, voice, budget.period, remaining)) {
+    const annual = budget.period === 'annual';
+    const spent = annual ? voice.spentToDate > 0 : voice.singlesAhead - voice.promised > 0.005;
+    // Up to the euro: 900,40 promised against a budget of 900 must not read «già promessi 900».
+    const amount = annual ? euro(Math.ceil(committedTotal(voice, 'annual') - 0.005)) : `${euro(committedFloor(voice, 'monthly', remaining))} al mese`;
+    return { tone: 'warning', text: `${spent ? 'Già spesi o promessi' : 'Già promessi'} ${amount}: il budget è più basso.` };
   }
   const series = voice.seriesAhead / remaining;
   const calendar = [

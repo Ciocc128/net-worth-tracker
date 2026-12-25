@@ -646,6 +646,21 @@ describe('the single expenses already in the calendar (IM3)', () => {
     expect(suggestBudgetAmount(allVariable, 'monthly', context)).toBe(90);
   });
 
+  it('covers the last cent of a commitment split over the months (Codex review)', () => {
+    // 960.04 / 12 = 80.0033: 80 a month pay 960 and leave 4 cents out, so the lowest budget is 90.
+    const rows = [old, row(2027, 5, 960.04, 'casa')];
+    const at = (amount: number) => lineOf('casa', rows, CHRISTMAS, [item('casa', amount)]);
+    expect(forecastAmount(at(100).forecast, 'monthly', 12)).toBe(90);
+    expect(noteOf(at(80).forecast, 12, null, item('casa', 80))).toBe('Già promessi 90 € al mese: il budget è più basso.');
+    expect(noteOf(at(90).forecast, 12, null, item('casa', 90))).toBe('già promessi 960 €');
+    expect(fitVariableBudgets([at(100)], 240, 12)).toEqual({ status: 'insufficient', missing: 120 }); // (100 − 90) × 12
+    // A cent is enough, by the month and by the year; 960 on the dot stays at 80.
+    const promised = (amount: number) => forecastOf('casa', [old, row(2027, 5, amount, 'casa')], CHRISTMAS);
+    expect(forecastAmount(promised(960.01), 'monthly', 12)).toBe(90);
+    expect(forecastAmount(promised(1000.01), 'annual', 12)).toBe(1010);
+    expect(forecastAmount(promised(960), 'monthly', 12)).toBe(80);
+  });
+
   it('takes a sum of cents on a multiple of 10 as that multiple', () => {
     // 68.39 + 24.59 + 74.19 + 2.83 = 170, but 170.00000000000003 in floats: the floor is 170, not 180.
     const rows = [old, ...[68.39, 24.59, 74.19, 2.83].map((amount) => row(2027, 5, amount, 'casa'))];

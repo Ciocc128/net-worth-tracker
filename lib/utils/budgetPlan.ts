@@ -244,21 +244,31 @@ export function buildVoiceForecast(voice: BudgetVoice, context: PlanContext): Vo
 // ─── Month or year, «Usa», and the period switch (§ 5.4) ──────────────────────
 
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
-/** Up to the next 10 €; a float a hair above a multiple is that multiple. */
-const ceilToTen = (value: number) => Math.ceil((value - EPSILON) / 10) * 10;
 const MIN_BUDGET = 10;
 
 /**
- * `M`: what is already spent or promised in the period of a budget (impegni-da-pagare § 5.6). Series
- * rows still to pay are not in it: they are in the forecast, and a budget below them is not flagged.
+ * What is already spent or promised in the period of a budget, on the WHOLE period: `M` for an annual
+ * one, `M × r` for a monthly one (impegni-da-pagare § 5.6). Series rows still to pay are not in it:
+ * they are in the forecast, and a budget below them is not flagged.
  */
-export function committedAmount(voice: VoiceForecast, period: BudgetPeriod, remaining: number): number {
-  return period === 'annual' ? voice.spentToDate + voice.promised : voice.singlesAhead / remaining;
+export function committedTotal(voice: VoiceForecast, period: BudgetPeriod): number {
+  return period === 'annual' ? voice.spentToDate + voice.promised : voice.singlesAhead;
 }
 
-/** `⌈M⌉`: the lowest budget, to the 10 €, that covers what is committed. */
-export const committedFloor = (voice: VoiceForecast, period: BudgetPeriod, remaining: number) =>
-  ceilToTen(committedAmount(voice, period, remaining));
+// Compared in whole cents and before dividing by the months: a tolerance on the monthly share would be
+// worth `r` times as much on the year (960,04 € over 12 months is not covered by 80 € a month).
+const cents = (value: number) => Math.round(value * 100);
+const occurrences = (period: BudgetPeriod, remaining: number) => (period === 'annual' ? 1 : remaining);
+
+/** `⌈M⌉`: the lowest budget, to the 10 €, that covers what is committed to the cent. */
+export function committedFloor(voice: VoiceForecast, period: BudgetPeriod, remaining: number): number {
+  return Math.ceil(cents(committedTotal(voice, period)) / (occurrences(period, remaining) * 1000)) * 10;
+}
+
+/** Whether a budget is below `M`, to the cent. */
+export function isBelowCommitted(amount: number, voice: VoiceForecast, period: BudgetPeriod, remaining: number): boolean {
+  return cents(amount * occurrences(period, remaining)) < cents(committedTotal(voice, period));
+}
 
 /** The period proposed to a voice WITHOUT a budget (D-PB6). */
 export function proposePeriod(voice: VoiceForecast): BudgetPeriod {
@@ -538,7 +548,7 @@ export function outsideBudget({ rows, now, oldest = null }: PlanContext): number
 export function expectedSpending(line: PlanCategory, remaining: number): number {
   const { budget, forecast } = line;
   if (!budget) return forecast.forecast;
-  if (budget.period === 'annual') return Math.max(budget.amount, committedAmount(forecast, 'annual', remaining));
+  if (budget.period === 'annual') return Math.max(budget.amount, committedTotal(forecast, 'annual'));
   return forecast.spentInClosedMonths + Math.max(budget.amount * remaining, forecast.singlesAhead);
 }
 

@@ -187,10 +187,11 @@ Durante l'anno cambia anche una cosa di oggi: quello che hai già speso nel mese
 avviso. Previsione delle sottocategorie: ognuna fa il suo massimo, quindi la somma può superare quella della categoria.
 
 **Nel codice** (`lib/utils/budgetPlan.ts`, `budgetPlanNarrative.ts`): `VoiceForecast.singlesAhead` è `I`, `promised` è `G`,
-`committedAmount` è `M`, `committedFloor` è `⌈M⌉`, `addPromisedAmount` è «Aggiungili». Tre dettagli che il testo sopra non diceva: la
+`committedTotal` è `M` sull'intero periodo (al mese `M × r`), `committedFloor` è `⌈M⌉`, `addPromisedAmount` è «Aggiungili». Tre dettagli che il testo sopra non diceva: la
 parte «in calendario» della nota c'è alla condizione di sempre (la serie sposta la previsione di oltre 10 € al mese); con un
 budget sotto `M` la nota ambra prende il posto di quella neutra e tiene «Aggiungili»; senza nessuno storico la previsione si
-stampa lo stesso se ci sono voci singole, invece di «—».
+stampa lo stesso se ci sono voci singole, invece di «—». `⌈M⌉` e la nota si calcolano in centesimi sul totale, prima di dividere
+per i mesi: 960,04 € su 12 mesi chiedono 90 € al mese, non 80 (review di Codex, giro 1).
 
 **Con l'accantonamento** (§ 9, passo 4) una spesa pagata nel 2027 ma assegnata a dicembre 2026 non entra in `I`, `G` e nello
 speso del 2027: i soldi sono già stati contati nel 2026. Da specificare lì.

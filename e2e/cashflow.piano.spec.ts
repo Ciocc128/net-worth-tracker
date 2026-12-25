@@ -178,9 +178,9 @@ test('a budget that cannot be read blanks the account of the plan until it is co
 });
 
 test('the expenses already in the calendar enter the plan, and «Aggiungili» puts them on top (IM3)', async ({ page }) => {
-  await addCommitment('piano-im3-viaggi', { id: 'viaggi', name: 'Viaggi' }, 500, '2027-05-10');
-  await addCommitment('piano-im3-regali', { id: 'regali', name: 'Regali' }, 900, '2027-03-10');
   try {
+    await addCommitment('piano-im3-viaggi', { id: 'viaggi', name: 'Viaggi' }, 500, '2027-05-10');
+    await addCommitment('piano-im3-regali', { id: 'regali', name: 'Regali' }, 900, '2027-03-10');
     const dialog = await openPlan(page);
     // Regali has 600 of budget against 900 promised: the plan counts 900, 300 more than the 2.700 over of the fixture.
     await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
