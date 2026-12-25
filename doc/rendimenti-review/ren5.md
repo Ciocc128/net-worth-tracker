@@ -10,7 +10,7 @@ Verifica: REN5.1–3 and the variants by hand, Vitest, e2e on emulators, XIRR ti
 
 2026-12-25 · Base `855d98d` · [Phase 1](tasks.md#ren5--economic-instrument-total-and-holding-cycles) · After [REN17a](ren17a.md) (#354) and [FIX Movimenti](fix-movimenti.md) (#350), both merged.
 [D-REN1, D-REN6–7, D-REN11, D-REN18, D-REN20, D-REN33–34](README.md) apply. Audit R04, M02, T05, B7.
-**D-REN55–64 are proposals.** Codex's first critique is integrated (§ 9). Codex checks the corrections and Giorgio confirms decisions and cases. No code is authorized.
+**D-REN55–64 are proposals.** Codex's critique and the check of its corrections are integrated (§ 9). Giorgio confirms decisions and cases. No code is authorized.
 
 ## 1. Outcome and scope (AFU)
 
@@ -63,7 +63,7 @@ within one cent per leg. After the split of a foreign instrument the identity do
 
 - **Opening** is the first operation. **End** is today for an open position, otherwise the later of the last sale and the last
   counted distribution (D-REN58). A closed instrument therefore gives the same figure whenever the window is opened.
-- **Invested days** are the days that end with a positive quantity, by Italian date. A sale and a repurchase on the same day leave no
+- **Invested days** are the days that end with a positive quantity, by Italian date, the last day of the span excluded. A sale and a repurchase on the same day leave no
   day without units, and a purchase resold the same day adds none. The replay order does not change.
 - **Idle days** are the span minus the invested days: pauses between holdings and the wait for a distribution after the last sale.
 - `solveDatedXirr` receives the legs at their real dates, the full span and `includeAnnual`.
@@ -90,10 +90,13 @@ the ratio between the new and the old **native** cost (quantity × average cost)
 
 | Adjustment | Economic cost | Coverage |
 | --- | --- | --- |
-| Quantity changed, native cost unchanged within 0.1% (a split) | Unchanged, no correction | Unchanged |
-| Any other with a positive quantity, average cost alone included | × new / old native cost | `costOnly` |
-| Opens a position from zero, or the old native cost is zero | Quantity × `priceEur` of the adjustment | `costOnly` |
+| From zero to zero | None | Unchanged |
 | Clears a positive quantity | None | `unavailable` |
+| Opens a position from zero, or the old native cost is zero | Quantity × `priceEur` of the adjustment | `costOnly` |
+| Quantity **and** average cost both changed, native cost unchanged within 0.1% (a split) | Unchanged, no correction | Unchanged |
+| Any other | × new / old native cost | `costOnly` |
+
+The first row that applies wins.
 
 - The ratio keeps the exchange rate paid at purchase. The replay instead resets the cost at the rate of the adjustment day, so its euros cannot be the base.
 - Reducing the quantity to a positive number **corrects the record**: it is not a loss. The app defines an adjustment that way and books no result for it.
@@ -109,9 +112,18 @@ and their sum is named. They do not remove the XIRR of a complete ledger, which 
 1. Native gross: `grossAmount`, otherwise `netAmount + taxAmount` when the tax is recorded. The net alone is not a gross.
 2. In EUR the native gross **is** the amount, even if a `grossAmountEur` exists: it may be left over from another currency.
 3. In a foreign currency use `grossAmountEur`. If the record has an `exchangeRate`, gross × rate must agree within one cent.
+4. A record without a currency is inconsistent, not in euros.
 
-**Writer.** `updateDividend` drops undefined fields, so a payment moved from dollars to euros keeps its old euro amounts. Saving in EUR must delete the
-four conversion fields. If the conversion of a foreign amount fails, the save fails with a message, as for a trade. Today it stores new dollars beside old euros.
+**Writer.** `updateDividend` drops undefined fields, so a payment moved from dollars to euros keeps its old euro amounts. It also stores new dollars beside old euros
+when the conversion fails. The cron and the payment update after a trade use it too, so it must not stop them:
+
+| Save | Euro fields |
+| --- | --- |
+| In EUR | The four conversion fields are deleted |
+| Foreign, conversion available | Rewritten together, as today |
+| Foreign, conversion failed, same currency, rate stored | Recomputed with the stored `exchangeRate` |
+| Foreign, conversion failed, same currency, no rate | Deleted, as on creation. REN5 withholds the total |
+| Conversion failed and the currency changed, possible only from the form | The save fails: «Cambio non disponibile: il pagamento non è stato modificato. Riprova più tardi.» |
 
 The total and the XIRR are both withheld, with their reason, when:
 
@@ -141,25 +153,28 @@ Never fall back to the old solver or to the total's percentage under the XIRR la
 
 ## 3. Reads and refresh (D-REN62)
 
-**Rule: figures only use a receipts read that started after the window opened and after the ledger it is joined to was read.** Invalidating a shared query does
-not give this: React Query reuses a first request that is still pending, and a cached answer is fresh for five minutes.
+**Rule: total and XIRR come from one read of instrument, trades and payments, made on the server after the window opened and after the last trade.** The shared queries do
+not give this. React Query reuses a first request that is still pending and keeps answers fresh for five minutes. `getDocs` succeeds with the old documents on disk when
+the server is unreachable (`persistentLocalCache`).
 
-- Movimenti has its own receipts query, filtered by `userId` and `assetId` (equalities only, so no new index or rule). It runs once the ledger verdict is `ready`.
-- Its key holds owner, instrument, an identifier new at every opening, the ledger's `dataUpdatedAt` and today's Italian date. Every opening, trade or change of day
-  is therefore a **new key**: an answer to an older request lands on a key nobody reads. `gcTime` is 0.
-- The key must not start with `dividend-receipts`, which is written to IndexedDB. It has its own prefix, outside the persisted ones.
+- A new reader fetches the three together with `getDocFromServer` and `getDocsFromServer`, as `expenseTotalsClient.ts` does. Without a server it **fails**: line 2 with «Riprova».
+  Payments and trades are filtered by `userId` and `assetId`, equalities only, so no new index or rule.
+- It runs once the ledger verdict is `ready`. Its key holds owner, instrument, an identifier new at every opening, the ledger's `dataUpdatedAt` and today's Italian date.
+  Every opening, trade or change of day is a **new key**: an answer to an older request lands on a key nobody reads. `gcTime` is 0 and the prefix is outside the persisted ones.
+- If its trades differ from the rows on screen (ids and `updatedAt`), the rows are old: ledger and assets are invalidated, once per opening. If they still differ, line 2.
+- The three trade mutations invalidate in `onSettled`, not only `onSuccess`: a saved trade whose answer is lost is reread too.
 - Today's Italian date is state, updated at midnight and when the app becomes visible again. It also feeds the calculation.
 - The trade is saved and its payments are updated on the server **before** the response, so the read that follows sees both.
 
 | Writer | Why the next figure is right |
 | --- | --- |
 | Trade, from any dialog | Ledger reread, new key |
-| Dividendi, coupon scheduling in `AssetDialog`, cron, another device | New key at the next opening |
+| Dividendi, coupon scheduling in `AssetDialog`, cron, another device | New key at the next opening, trades and payments of the same moment |
 | First migration of the ledger | `assets/page.tsx` also invalidates `assetTransactions.all`: today the empty list can survive it |
 
 `resolveLedgerViewState` keeps deciding rows and trade actions from assets and trades alone. A separate verdict covers the figures:
 
-| Receipts read | «P&L realizzato» | Total and XIRR | Trade actions |
+| Read of the figures | «P&L realizzato» | Total and XIRR | Trade actions |
 | --- | --- | --- | --- |
 | In flight or paused | Hidden with the others | Hidden | Allowed |
 | Failed | Shown | Hidden, line with «Riprova» | Allowed |
@@ -170,9 +185,9 @@ The three figures appear together, once, after a trade. No old total may be pain
 **What is not guaranteed.**
 
 - A payment changed elsewhere while the window stays open on the same day appears at the next opening. A live subscription is not worth its cost here.
-- Figures describe the **recorded** payments. After a trade, the server updates the payments due today. If that step fails the trade is still valid: the response carries
-  `paymentsSynced: false` and a notice says «Operazione salvata. Il provento di oggi non è stato aggiornato: verrà ricontrollato stasera.»
-  Until the evening cron the total can use the old payment.
+- Figures describe the **recorded** payments. After a trade, the server updates the payments due today or later. If that step fails the trade is still valid: the response
+  carries `paymentsSynced: false` and a notice says «Operazione salvata. I proventi in calendario di questo strumento non sono stati aggiornati: controllali in Dividendi.»
+  The total can use the old payment until it is corrected. The evening cron rechecks it only when a dividend category is set.
 
 ## 4. Window and wording
 
@@ -196,7 +211,7 @@ Reasons go in **one** line under the cells, `text-xs text-muted-foreground`, joi
 | Order | Reason | Line |
 | --- | --- | --- |
 | 1 | Missing data | «Rendimento non disponibile: l’importo lordo in euro di un provento manca o non è coerente.» · «…manca un prezzo in euro.» · «…il cambio della posizione iniziale è incerto.» · «…una rettifica ha azzerato la posizione senza una vendita.» · «…il costo registrato è zero.» |
-| 2 | Receipts not read | «Rendimento non disponibile: i proventi non sono stati letti.» with «Riprova» |
+| 2 | Figures not read | «Rendimento non disponibile: operazioni e proventi non sono stati riletti.» with «Riprova» |
 | 3 | Opening position | «XIRR non disponibile: la posizione iniziale non ha la data d’acquisto.» |
 | 4 | Adjustment, `costOnly` | «XIRR non disponibile: una rettifica ha cambiato il costo senza un acquisto o una vendita.» |
 | 5 | Idle days over 10%, under 365 invested days | «XIRR non disponibile: meno di 365 giorni investiti e troppi giorni senza quote.» |
@@ -214,8 +229,8 @@ Only the first of rows 1–6 is shown. Row 7 can follow it.
 - `realizedPnlEur`, the average costs and `saleTax.ts` do not change by a cent. F1 in § 6 is run before and after the change.
 
 Files: `instrumentReturn.ts` (new), `assetTransactionUtils.ts`, `cents.ts`, `dialogNarrative.ts`, `ledgerViewState.ts`,
-`performanceAttribution.ts` (type), `dividendReceiptsService.ts`, `queryKeys.ts`, a receipts hook for the window, `dividendService.ts` (writer),
-`assetTransactionUseCase.ts` (`paymentsSynced`), `useAssetTransactions.ts` (notice), `app/dashboard/assets/page.tsx`,
+`performanceAttribution.ts` (type), `dividendReceiptsService.ts`, `queryKeys.ts`, a reader and hook for the figures, `dividendService.ts` (writer),
+`app/api/dividends/[dividendId]/route.ts` (message), `assetTransactionUseCase.ts` (`paymentsSynced`), `useAssetTransactions.ts` (`onSettled`, notice), `app/dashboard/assets/page.tsx`,
 `AssetMovementsDialog.tsx`, `doc/guide/registro-operazioni.md`, `doc/guide/patrimonio.md`.
 
 ## 6. Acceptance cases
@@ -239,6 +254,7 @@ EUR, day 0 is the first operation. «Total» is gain and percentage. XIRR is ann
 | A9 split | Buy 10 at 100, adjust to 20 at 50, 20 at 60 on 365 | 200 = **20%**, XIRR **20%** |
 | A9b split, dollars | Buy 10 at $100 worth €90. Adjust to 20 at $50 worth €40. Now 20 at €48 | 960 − 900 = **60, 6.67%**. Never 160 |
 | A9c small correction | Cost 100 000, average cost alone corrected so that it becomes 100 090, worth 100 090 | **0**, line 4. Not a split: the quantity did not change |
+| A9d small quantity correction | Buy 10 000 at 10, adjust to 10 009 at 10, price still 10 | 100 090 − 100 090 = **0**, line 4. Not a split: the average cost did not change. Never +90 |
 | A10 correction | Buy 10 at 100, adjust to 12 at 100, now 12 at 110 | 1320 − 1200 = **120, 10%** «sul costo», line 4. Never 32% |
 | A11 earlier coupon | REN5.3 with gross 50 the day before the opening position and gross 30 after it | 230 = **23%**, line 3 and «Esclusi 50,00 €…» |
 | A12 announced | REN5.1 with a coupon of 40 paid tomorrow | Unchanged, **155** |
@@ -253,10 +269,12 @@ EUR, day 0 is the first operation. «Total» is gain and percentage. XIRR is ann
 | A20 split, sale, correction | Buy 10 at $100 worth €90. Adjust to 20 at $50 worth €40. Sell 10 at €50. Adjust to 11 at $50 worth €40. Now 11 at €50 | Economic cost 900, 900, 450, 495: correction 45. 500 + 550 − 945 = **105, 11.11%** «sul costo» |
 | A20b same, no sale | Buy and split of A20, then adjust to 22 at $50 worth €40. Now 22 at €50 | 1100 − 990 = **110, 11.11%**. Never 120 or 220 |
 | A21 edited payment | On a cost of 1000 flat, gross $100 stored as €90, edited to €120 | **120, 12%**, also on a record that still holds the 90 |
+| A21b rate not available | Gross $100 stored as €90 at 0.90, edited to $120 while the conversion fails | Stored rate: €108. On a cost of 1000 flat **108, 10.8%**. From $ to £ instead: the save fails, nothing changes |
 | A22 gross absent | On a cost of 1000 flat, net 74 and tax 26 in EUR. Then net 74 alone | **100, 10%**. Then no total, line 1 |
 | A23 rate of 1 | Opening position of 10 at $100, `priceEur` 100, worth 1100 | No total, line «incerto» |
 | A24 earlier, no rate | A11 with the earlier coupon of $50 and no euros | 230 = **23%**, line 3 and «Escluso 1 provento incassato prima della prima operazione.» |
-| A25 flat every day | Buy and sell for 100 on day 0, again on day 10 | **0, 0%**, line «pareggiano» |
+| A25 resold every time | Buy and sell for 100 on day 0, again on day 10 | **0, 0%**. No invested day out of 10: line 5 |
+| A25b flat every day | Day 0 buy 20 at 10 and sell 10 at 20. Day 10 sell the other 10 at price 0 (unit test) | **0, 0%**, 10 invested days, line «pareggiano» |
 | I1 opening, tail, rebuy | Opening position 10 at 100. Sell all at 110 less 5 on 30, gross 50 on 40, buy 5 at 120 plus 5 on 100, now 5 at 130 | 1095 + 50 + 650 − 1605 = **190, 11.84%** «sul costo», line 3. Realized **+95** |
 | I2 split abroad, sale, fees | Buy 10 at $100 worth €90 plus 10. Adjust to 20 at $50 worth €40. On 365 sell 10 at €55 less 5, 10 left at €50 | 1045 − 910 = **135, 14.84%**, XIRR **14.84%**. Realized stays **+145** |
 | I3 same-day rebuy | Buy 1000, sell 1100 and rebuy 1100 on 365, worth 1210 on 730 | 210 / 2100 = **10%**, XIRR **10%**, 730 invested days |
@@ -281,6 +299,10 @@ Case 3 has exactly 365 days and keeps its XIRR. Add one instrument with a fee, a
 | Coupon 100 → 200 in Dividendi, immediate return to Movimenti | The old amount is never painted |
 | Payment changed by a server write within five minutes, window reopened | New amount |
 | Window open across Italian midnight, payment of 100 due the new day | Total moves by 100 without a reload |
+| Figures read with 100, server unreachable after a trade that makes it 200 | Only «P&L realizzato» and «Riprova». Never the 100 kept on disk |
+| Another device adds 10 backdated units and the payment goes 100 → 200, window reopened within five minutes | Rows and total both new: 200 / 2000 = 10%. Never 20% |
+| Trade saved, its answer lost | Ledger reread, new figures |
+| Cron on a payment in dollars with a new quantity, conversion down | Euros at the stored rate, Cashflow row created |
 | Trade saved, update of the payment fails | Trade valid, notice shown, figures on the recorded payment |
 
 ## 7. XIRR on Giorgio's iPhone (D-REN64)
@@ -324,7 +346,7 @@ Codex, round 1 on `31b610b`, 2026-12-26. Verdict: approvable with corrections. A
 | B1 Adjustment to zero | Blocking | Accepted. Coverage `unavailable`, A19. A reduction to a positive quantity stays a correction, now stated |
 | B2 Base of a correction after a split | Blocking | Accepted. Separate economic cost, scaled by the native cost, A20 and A20b |
 | B3 Old euros after an edit | Blocking | Accepted. Precedence and check in § 2.5, writer fixed, A21 |
-| B4 Pending first read reused | Blocking | Accepted. New key per opening and ledger read, instead of invalidations |
+| B4 Pending first read reused | Blocking | Accepted. New key per opening and ledger read. Completed by V1 |
 | B5 Payment update fails after a trade | Blocking | Accepted with the second remedy offered: guarantee limited to recorded payments, plus a notice |
 | B6 Cache and other writers | Blocking | Accepted. Read at every opening and change of day. No live subscription, declared in § 3 |
 | C1 Rate of exactly 1 | Realistic corner case | Accepted in the wording, A23. Provenance is **not** stored: opening positions come almost only from the migration, already run |
@@ -338,10 +360,23 @@ Codex, round 1 on `31b610b`, 2026-12-26. Verdict: approvable with corrections. A
 | C9 Midnight | Realistic corner case | Accepted. The Italian date is reactive |
 | N1, N2, N3 | Nit | Accepted: § 6 e2e, A15 and A15b, `indeterminate` in § 2.6 and A25 |
 
+**Check of the corrections**: Claude, new session, on `8b98da0`, 2026-12-26, chosen by Giorgio instead of Codex. B1, B2, B3 solved, B5 with another notice, B6 in part, B4 not. All recomputed figures confirmed.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| V1 `getDocs` answers from disk without a server | Blocking | Accepted. Server-only read |
+| V2 Small quantity correction taken for a split | Realistic corner case | Accepted. Both quantity and average cost must change, order of the rows stated, A9d |
+| V3 Fresh payments with a cached ledger | Realistic corner case | Accepted, with another remedy: the three are read together instead of rereading the shared queries at every opening |
+| V4 Notice names a payment that may not exist | Realistic corner case | Accepted. New text |
+| V5 A failing save stops the cron | Realistic corner case | Accepted, with another remedy: stored rate instead of an error, so the Cashflow row is still created. A21b |
+| Nits: A25, last day, missing currency | Nit | Accepted |
+
+This last text has not been reviewed: the review of the diff covers it.
+
 Answers to the four questions: the invested-days floor holds; the equality of prices can reject a legitimate position (C1); `noRoot` can occur with a small loss (A17);
 some writers were missing (§ 3). Rendimenti keeps its own cache of receipts and its five-minute freshness: REN17b must decide on it.
 
 ## 10. Gates
 
 Failing regressions first, with the arithmetic in comments. Then `tsc`, ESLint, Vitest in both timezones, `e2e/assets.movements.spec.ts`, `perf:build` and
-`perf:budget`. Codex checks these corrections, then reviews the diff. On the Mac: Movimenti at 1440 and 390 on a complete, a migrated and a closed instrument.
+`perf:budget`. Codex reviews the diff. On the Mac: Movimenti at 1440 and 390 on a complete, a migrated and a closed instrument.
