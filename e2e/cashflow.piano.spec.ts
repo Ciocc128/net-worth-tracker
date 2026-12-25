@@ -7,7 +7,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { PIANO_NOW, blockWrites, allowWrites, openPlan, planDocument, restorePlanBudgets, savedPlan } from './pianoFixture';
+import { PIANO_NOW, addCommitment, allowWrites, blockWrites, openPlan, planDocument, removeCommitment, restorePlanBudgets, savedPlan } from './pianoFixture';
 
 test.beforeAll(planDocument);
 test.beforeEach(async ({ page }) => {
@@ -175,4 +175,29 @@ test('a budget that cannot be read blanks the account of the plan until it is co
   await expect(verdict).toHaveAttribute('data-plan-verdict', 'neutral');
   await food.fill('350');
   await expect(verdict).toContainText(/2\.700\s*€ oltre i 26\.400\s*€/);
+});
+
+test('the expenses already in the calendar enter the plan, and «Aggiungili» puts them on top (IM3)', async ({ page }) => {
+  try {
+    await addCommitment('piano-im3-viaggi', { id: 'viaggi', name: 'Viaggi' }, 500, '2027-05-10');
+    await addCommitment('piano-im3-regali', { id: 'regali', name: 'Regali' }, 900, '2027-03-10');
+    const dialog = await openPlan(page);
+    // Regali has 600 of budget against 900 promised: the plan counts 900, 300 more than the 2.700 over of the fixture.
+    await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
+    await expect(dialog.locator('[data-plan-verdict]')).toContainText(/3\.000\s*€ oltre i 26\.400\s*€/);
+    await expect(dialog.locator('[data-voice="Regali"]')).toContainText(/Già promessi 900\s*€: il budget è più basso\./);
+
+    const trips = dialog.locator('[data-voice="Viaggi"]');
+    await expect(trips).toContainText(/già promessi 500\s*€/);
+    await trips.getByRole('button', { name: /^Aggiungili/ }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Budget di Viaggi' })).toHaveValue('2.900');
+    await expect(trips.getByRole('button', { name: /^Aggiungili/ })).toHaveCount(0);
+
+    await dialog.getByRole('button', { name: 'Salva il piano' }).click();
+    await expect(dialog).toBeHidden();
+    expect((await savedPlan()).budgets).toMatchObject({ Viaggi: 2900, Regali: 600 });
+  } finally {
+    await removeCommitment('piano-im3-viaggi');
+    await removeCommitment('piano-im3-regali');
+  }
 });

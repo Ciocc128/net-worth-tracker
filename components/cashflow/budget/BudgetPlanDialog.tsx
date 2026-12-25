@@ -23,6 +23,7 @@ import { readExpenseTotalsYear } from '@/lib/services/expenseTotalsClient';
 import { budgetRowLabel, listBudgetChoices, type BudgetChoice } from '@/lib/utils/budgetDraft';
 import {
   UNCATEGORIZED_ID,
+  addPromisedAmount,
   buildPlanCategories,
   computeBudgetPlan,
   createPlanReader,
@@ -341,21 +342,23 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
     const budget = draft && !isEmptyDraft(draft.field) ? draft.item : null;
     const proposed = proposePeriod(forecast);
     const period = draft?.item.period ?? proposed;
+    // The row keeps its last good figure, but nothing is said from it while the field cannot be read.
+    const readable = budget && !isUnreadable(draft!.field) ? budget : null;
     return {
       ...names,
       voice,
       indented: names.indented ?? false,
       forecast,
       spent: remaining < 12 ? forecast.spentInClosedMonths : forecast.total,
-      note: describeVoiceNote(forecast, remaining, voice && !budget ? proposed : null),
+      note: describeVoiceNote(forecast, remaining, voice && !budget ? proposed : null, readable),
       draft,
       period,
       proposal: voice && !budget ? forecastAmount(forecast, period, remaining) : null,
+      withPromised: voice ? addPromisedAmount(forecast, period, remaining, readable?.amount ?? null) : null,
       gap: describeForecastGap(
         expectedSpending({ categoryId: '', name: '', type: null, forecast, budget }, remaining),
         forecast.forecast,
-        // The row keeps its last good figure, but nothing is said from it while the field cannot be read.
-        budget && !isUnreadable(draft!.field) ? budget.period : null,
+        readable?.period ?? null,
       ),
     };
   };

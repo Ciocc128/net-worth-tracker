@@ -157,7 +157,11 @@ export interface VoiceForecast {
   ordinaryMonthly: number;
   /** `Σ C(m)`: what the series put in the months still to live. */
   seriesAhead: number;
-  /** `R + O × r + Σ C(m)`. */
+  /** `I`: single rows dated in the months still to live, paid or not — today's month whole (D-IM16). */
+  singlesAhead: number;
+  /** `G`: the part of `I` dated after today, «già promessi». */
+  promised: number;
+  /** `R + Σ C(m) + max(O × r, I)`: a commitment is one of the year's usual expenses until it exceeds them (D-IM13). */
   forecast: number;
   /** A monthly series of this voice is still open: it is proposed «al mese». */
   hasOpenMonthlySeries: boolean;
@@ -184,6 +188,8 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
     let seriesHistory = 0;
     let spentInClosedMonths = 0;
     let spentToDate = 0;
+    let singlesAhead = 0;
+    let promised = 0;
 
     for (const row of rows) {
       if (!expenseMatchesItem(row, item)) continue;
@@ -195,8 +201,13 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
         if (isSeriesRow(row)) seriesHistory += amount;
       }
       if (index >= months.yearFrom && index <= months.yearTo) {
+        const past = getItalyDateIso(toDate(row.date)) <= todayIso;
         if (index < months.remainingFrom) spentInClosedMonths += amount;
-        if (getItalyDateIso(toDate(row.date)) <= todayIso) spentToDate += amount;
+        else if (!isSeriesRow(row)) {
+          singlesAhead += amount;
+          if (!past) promised += amount;
+        }
+        if (past) spentToDate += amount;
       }
     }
 
@@ -216,7 +227,9 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       spentToDate,
       ordinaryMonthly,
       seriesAhead,
-      forecast: spentInClosedMonths + ordinaryMonthly * months.remaining + seriesAhead,
+      singlesAhead,
+      promised,
+      forecast: spentInClosedMonths + Math.max(ordinaryMonthly * months.remaining, singlesAhead) + seriesAhead,
       hasOpenMonthlySeries: openMonthly.some((row) => expenseMatchesItem(row, item)),
     };
   };
@@ -233,20 +246,78 @@ export function buildVoiceForecast(voice: BudgetVoice, context: PlanContext): Vo
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
 const MIN_BUDGET = 10;
 
+/**
+ * What is already spent or promised in the period of a budget, on the WHOLE period: `M` for an annual
+ * one, `M × r` for a monthly one (impegni-da-pagare § 5.6). Series rows still to pay are not in it:
+ * they are in the forecast, and a budget below them is not flagged.
+ */
+export function committedTotal(voice: VoiceForecast, period: BudgetPeriod): number {
+  return period === 'annual' ? voice.spentToDate + voice.promised : voice.singlesAhead;
+}
+
+// Compared in whole cents and before dividing by the months: a tolerance on the monthly share would be
+// worth `r` times as much on the year (960,04 € over 12 months is not covered by 80 € a month).
+const cents = (value: number) => Math.round(value * 100);
+const occurrences = (period: BudgetPeriod, remaining: number) => (period === 'annual' ? 1 : remaining);
+
+/** `⌈M⌉`: the lowest budget, to the 10 €, that covers what is committed to the cent. */
+export function committedFloor(voice: VoiceForecast, period: BudgetPeriod, remaining: number): number {
+  return Math.ceil(cents(committedTotal(voice, period)) / (occurrences(period, remaining) * 1000)) * 10;
+}
+
+/** Whether a budget is below `M`, to the cent. */
+export function isBelowCommitted(amount: number, voice: VoiceForecast, period: BudgetPeriod, remaining: number): boolean {
+  return cents(amount * occurrences(period, remaining)) < cents(committedTotal(voice, period));
+}
+
 /** The period proposed to a voice WITHOUT a budget (D-PB6). */
 export function proposePeriod(voice: VoiceForecast): BudgetPeriod {
   if (voice.months < 6 || voice.hasOpenMonthlySeries) return 'monthly';
   return voice.monthsWithSpending <= 6 || voice.peakShare > 0.4 ? 'annual' : 'monthly';
 }
 
+/**
+ * The single expenses of the months left (`year`, or `month` of them), plus the closed months and the
+ * series, to the 50 € a year or the 10 € a month. Never below what is committed: 1.000 € promised over 12 months would
+ * round to 80 a month, 960.
+ */
+function roundedBudget(
+  voice: VoiceForecast,
+  ordinary: { year: number; month: number },
+  period: BudgetPeriod,
+  remaining: number,
+): number {
+  const value =
+    period === 'annual'
+      ? roundTo(voice.spentInClosedMonths + ordinary.year + voice.seriesAhead, 50)
+      : roundTo(ordinary.month + voice.seriesAhead / remaining, 10);
+  return Math.max(MIN_BUDGET, value, voice.singlesAhead > 0 ? committedFloor(voice, period, remaining) : 0);
+}
+
 /** What «Usa» writes; null when there is nothing to expect. */
 export function forecastAmount(voice: VoiceForecast, period: BudgetPeriod, remaining: number): number | null {
   if (voice.forecast <= 0) return null;
-  const value =
-    period === 'annual'
-      ? roundTo(voice.forecast, 50)
-      : roundTo(voice.ordinaryMonthly + voice.seriesAhead / remaining, 10);
-  return Math.max(MIN_BUDGET, value);
+  const ordinary = {
+    year: Math.max(voice.ordinaryMonthly * remaining, voice.singlesAhead),
+    month: Math.max(voice.ordinaryMonthly, voice.singlesAhead / remaining),
+  };
+  return roundedBudget(voice, ordinary, period, remaining);
+}
+
+/**
+ * What «Aggiungili» writes: the promised expenses ON TOP of the usual ones instead of inside them.
+ * Null when that is no more than «Usa» proposes or than the budget already written.
+ */
+export function addPromisedAmount(
+  voice: VoiceForecast,
+  period: BudgetPeriod,
+  remaining: number,
+  budget: number | null,
+): number | null {
+  if (voice.promised <= 0) return null;
+  const year = Math.max(voice.ordinaryMonthly * remaining, voice.singlesAhead - voice.promised) + voice.promised;
+  const added = roundedBudget(voice, { year, month: year / remaining }, period, remaining);
+  return added > Math.max(forecastAmount(voice, period, remaining) ?? 0, budget ?? 0) ? added : null;
 }
 
 /**
@@ -452,28 +523,33 @@ export function buildPlanCategories(
   return list;
 }
 
-/** `F`: «Fuori dal budget», spent in the closed months plus the history's average for the rest. */
+/**
+ * `F`: «Fuori dal budget», spent in the closed months plus, for the rest, the history's average or
+ * the single rows dated there when they are more. One maximum on the whole, not one per category.
+ */
 export function outsideBudget({ rows, now, oldest = null }: PlanContext): number {
   const months = planMonths(now);
   const n = coveredMonths(rows, now, oldest);
   let history = 0;
   let closed = 0;
+  let singlesAhead = 0;
   for (const row of rows) {
     if (row.excludeFromBudget !== true || row.type === 'income' || row.type === 'transfer') continue;
     const index = monthIndexOf(row.date);
     const amount = Math.abs(row.amount);
     if (index >= months.historyFrom && index <= months.historyTo) history += amount;
     if (index >= months.yearFrom && index < months.remainingFrom) closed += amount;
+    if (index >= months.remainingFrom && index <= months.yearTo && !isSeriesRow(row)) singlesAhead += amount;
   }
-  return closed + (n > 0 ? (history / n) * months.remaining : 0);
+  return closed + Math.max(n > 0 ? (history / n) * months.remaining : 0, singlesAhead);
 }
 
-/** `E`: what the year will cost in a category, budget or not. */
+/** `E`: what the year will cost in a category, budget or not: never less than what is committed (D-IM14). */
 export function expectedSpending(line: PlanCategory, remaining: number): number {
   const { budget, forecast } = line;
   if (!budget) return forecast.forecast;
-  if (budget.period === 'annual') return Math.max(budget.amount, forecast.spentToDate);
-  return forecast.spentInClosedMonths + budget.amount * remaining;
+  if (budget.period === 'annual') return Math.max(budget.amount, committedTotal(forecast, 'annual'));
+  return forecast.spentInClosedMonths + Math.max(budget.amount * remaining, forecast.singlesAhead);
 }
 
 export type PlanStatus = 'missing-savings' | 'missing-income' | 'savings-exceed' | 'outside-exceed' | 'unread-budget' | 'ok';
@@ -620,7 +696,7 @@ export type VariableFit =
 
 /**
  * Cuts the variable category budgets in proportion until the plan holds (D-PB9, D-PB23): never
- * below 10 € (or what an annual budget already spent), never above where it started. Returns the
+ * below 10 € or what is already spent or promised (D-IM14), never above where it started. Returns the
  * new figures by item id, each in its own period; the caller writes them in the draft.
  */
 export function fitVariableBudgets(lines: readonly PlanCategory[], over: number, remaining: number): VariableFit {
@@ -629,7 +705,7 @@ export function fitVariableBudgets(lines: readonly PlanCategory[], over: number,
     if (!budget || line.type !== 'variable') return [];
     const annual = budget.period === 'annual';
     const spent = annual ? line.forecast.spentToDate : 0;
-    const floor = Math.min(budget.amount, annual ? Math.max(MIN_BUDGET, Math.ceil(spent / 10) * 10) : MIN_BUDGET);
+    const floor = Math.min(budget.amount, Math.max(MIN_BUDGET, committedFloor(line.forecast, budget.period, remaining)));
     /** What is left to spend under a figure `b`. */
     const weight = (b: number) => (annual ? Math.max(0, b - spent) : b * remaining);
     return [{ id: budget.id, start: budget.amount, spent, floor, weight, value: budget.amount }];

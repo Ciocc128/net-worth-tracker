@@ -46,7 +46,10 @@
 - **The yearly plan's figures** (PB1, 2026-12-22, doc/pianificazione-budget/README.md § 5; `lib/utils/budgetPlan.ts`). The planned year is the next one from December on; the averages are on the 12 CLOSED
   months before today's, from the account's first row on; a forecast is what is spent in the planned year, plus the
   ordinary monthly spending times the months left, plus the series in the calendar (an open recurring series continues
-  past its last row, instalments never). Only CATEGORY budgets enter the account of the plan. The rows are real rows
+  past its last row, instalments never). **Single expenses dated in the months left** (IM3, 2026-12-25,
+  doc/impegni-da-pagare/README.md § 5.6) are not added to the history: the forecast takes the larger of the two
+  (`singlesAhead`), «Aggiungili» adds them on request (`addPromisedAmount`), and no figure goes below what is already spent
+  or promised (`committedTotal`, compared in cents before dividing by the months: «Usa», `expectedSpending`, the floor of «Adatta», the amber note). Only CATEGORY budgets enter the account of the plan. The rows are real rows
   (`planWindow`), never the monthly totals. The plan is saved in `budgets/{uid}.yearPlans['YYYY']`: the document is
   REPLACED, so every writer of `saveBudgetConfig` passes back the plans it does not change; no savings = no plan
   (`upsertYearPlan`).
