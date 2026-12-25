@@ -20,6 +20,11 @@ const NEW_YEAR = new Date('2025-12-31T23:00:00Z');
 const { client } = vi.hoisted(() => ({ client: { db: undefined as ReturnType<RulesTestContext['firestore']> | undefined } }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/firebase/config', () => ({ get db() { return client.db; }, auth: { currentUser: null } }));
+// The expenses come from the app's route (REN12a), answered in process.
+vi.mock('@/lib/server/apiAuth', () => ({ requireFirebaseAuth: async () => ({ uid: OWNER }), assertCanAccessAccount: async () => undefined, getApiAuthErrorResponse: () => null }));
+vi.mock('@/lib/utils/authFetch', () => ({
+  authenticatedFetch: async (url: string, init: { body: string }) => (await import('./helpers/performanceExpensesRoute')).answerPerformanceExpenses(url, init),
+}));
 
 const snapshots = [
   { year: 2025, month: 7, totalNetWorth: 1000 },
@@ -49,7 +54,7 @@ describe.skipIf(!enabled)('REN11 C8/C9 cross-process performance cache', () => {
   afterAll(async () => {
     if (!admin) return;
     if (stage === 'last-read') {
-      await Promise.all(['allowed-users', 'performance-cache', 'expenses'].map(collection => admin.collection(collection).doc(OWNER).delete()));
+      await Promise.all(['allowed-users', 'performance-cache', 'expenses', 'expense-totals-meta'].map(collection => admin.collection(collection).doc(OWNER).delete()));
     }
     await env.cleanup();
     await admin.terminate();
@@ -59,7 +64,8 @@ describe.skipIf(!enabled)('REN11 C8/C9 cross-process performance cache', () => {
     const { getAllPerformanceData, prepareMonthlyReturnsHeatmap, resolvePerformanceSetup } = await import('@/lib/services/performanceService');
     const { queryKeys } = await import('@/lib/query/queryKeys');
     const setup = resolvePerformanceSetup(inputs, NOW);
-    const key = queryKeys.performance.data(OWNER, setup.cacheKey);
+    const keyOf = (fingerprint: string) => queryKeys.performance.data(OWNER, setup.cacheKeyFor(fingerprint));
+    const fingerprintKey = queryKeys.expenses.fingerprint(OWNER);
     const cache = admin.collection('performance-cache').doc(OWNER);
     const expense = admin.collection('expenses').doc(OWNER);
     const queryClient = new QueryClient();
@@ -69,37 +75,43 @@ describe.skipIf(!enabled)('REN11 C8/C9 cross-process performance cache', () => {
         await admin.collection('allowed-users').doc(OWNER).set({ allowedAt: Timestamp.now() });
         const date = Timestamp.fromDate(new Date('2025-07-31T22:00:00Z'));
         await expense.set({ userId: OWNER, date, createdAt: date, updatedAt: date, amount: 200, type: 'income', categoryId: 'income', categoryName: 'Test' });
-        // Pre-REN11 entry must be ignored, even though its age is within TTL.
-        await cache.set({ userId: OWNER, cacheKey: 'v10-fork-old', cachedAt: Timestamp.now(), data: {} });
-        const cold = await getAllPerformanceData(OWNER, false, inputs, NOW);
+        await admin.collection('expense-totals-meta').doc(OWNER).set({ userId: OWNER, lastVerifiedAt: Timestamp.fromMillis(Date.now() - 60_000) });
+        // An entry of an older formula must be ignored, even though its age is within TTL.
+        await cache.set({ userId: OWNER, cacheKey: 'v11-fork-old', cachedAt: Timestamp.now(), data: {} });
+        const { data: cold, expenseFingerprint } = await getAllPerformanceData(OWNER, false, inputs, NOW);
+        expect(expenseFingerprint).not.toBeNull();
         checkAugust(cold);
-        await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(setup.cacheKey), { timeout: 5000 });
-        queryClient.setQueryData(key, cold);
+        await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(setup.cacheKeyFor(expenseFingerprint)), { timeout: 5000 });
+        queryClient.setQueryData(fingerprintKey, expenseFingerprint);
+        queryClient.setQueryData(keyOf(expenseFingerprint!), cold);
         writeFileSync(artifact!, serializeForPersist({ timestamp: Date.now(), buster: PERSIST_CACHE_VERSION, clientState: dehydrate(queryClient) }));
-        // Remove the input: a warm read must still return the stored figures, while a forced read recomputes.
+        // Remove the input: under the fingerprint of its rows a warm read still returns the stored figures; asked
+        // again, the rows have another fingerprint.
         await expense.delete();
       } else {
         expect(['UTC', 'America/New_York']).toContain(process.env.TZ);
-        const warm = await getAllPerformanceData(OWNER, false, inputs, NOW);
-        checkAugust(warm);
         const persisted = deserializeFromPersist<{ buster: string; clientState: ReturnType<typeof dehydrate> }>(readFileSync(artifact!, 'utf8'));
         expect(persisted.buster).toBe(PERSIST_CACHE_VERSION);
         hydrate(queryClient, persisted.clientState);
-        const restored = queryClient.getQueryData<PerformanceData>(key)!;
+        const fingerprint = queryClient.getQueryData<string>(fingerprintKey)!;
+        const restored = queryClient.getQueryData<PerformanceData>(keyOf(fingerprint))!;
         checkAugust(restored);
+        const { data: warm } = await getAllPerformanceData(OWNER, false, inputs, NOW, fingerprint);
+        checkAugust(warm);
         for (const data of [warm, restored]) {
           expect(data.allTime.startDate).toBeInstanceOf(Date);
           const heatmap = prepareMonthlyReturnsHeatmap(snapshots, data.allTime.cashFlows);
           expect(heatmap[0].months.find(m => m.month === 8)?.return).toBeCloseTo(0);
         }
         if (stage === 'last-read') {
-          const next = await getAllPerformanceData(OWNER, false, inputs, NEW_YEAR);
+          const { data: next } = await getAllPerformanceData(OWNER, false, inputs, NEW_YEAR);
           expect(next.ytd).toMatchObject({ nominalPeriodStart: { year: 2026, month: 1 }, startMonth: null, endMonth: null, numberOfMonths: 0, hasInsufficientData: true });
-          expect(resolvePerformanceSetup(inputs, NEW_YEAR).cacheKey).not.toBe(setup.cacheKey);
+          const { cacheKeyFor } = resolvePerformanceSetup(inputs, NEW_YEAR);
+          expect(cacheKeyFor(fingerprint)).not.toBe(setup.cacheKeyFor(fingerprint));
           // Forced recalculation sees the removed deposit: (1200 − 1000) / 1000 = +20% ROI.
-          const forced = await getAllPerformanceData(OWNER, true, inputs, NEW_YEAR);
+          const { data: forced, expenseFingerprint } = await getAllPerformanceData(OWNER, true, inputs, NEW_YEAR);
           expect(forced.allTime.roi).toBeCloseTo(20);
-          await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(resolvePerformanceSetup(inputs, NEW_YEAR).cacheKey), { timeout: 5000 });
+          await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(cacheKeyFor(expenseFingerprint)), { timeout: 5000 });
         }
       }
     } finally {

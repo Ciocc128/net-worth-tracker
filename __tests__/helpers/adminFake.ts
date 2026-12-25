@@ -144,20 +144,31 @@ function query(collectionPath: string, filters: Filter[], max?: number, order: A
     const snaps = found.map(([path]) => snapshotOf(path));
     return { docs: snaps, empty: snaps.length === 0, size: snaps.length, forEach: (fn: (s: (typeof snaps)[number]) => void) => snaps.forEach(fn) };
   };
+  /** The rows an aggregation runs on, none of which is billed as a read. */
+  const uncounted = () => {
+    const before = reads.length;
+    const found = run();
+    reads.length = before;
+    return found;
+  };
   const chain = {
     where: (field: string, op: string, value: unknown) => query(collectionPath, [...filters, { field, op, value }], max, order),
     orderBy: (field: string, direction: 'asc' | 'desc' = 'asc') => query(collectionPath, filters, max, [...order, { field, direction }]),
     limit: (n: number) => query(collectionPath, filters, n, order),
     select: () => chain,
     get: async () => run(),
-    count: () => ({ get: async () => ({ data: () => ({ count: run().size }) }) }),
+    count: () => ({
+      get: async () => {
+        const count = uncounted().size;
+        reads.push(`aggregate:${collectionPath}`);
+        return { data: () => ({ count }) };
+      },
+    }),
     // `count()` and `sum(field)` (doc/totali-mensili § 5.3). Firestore bills one read per 1.000 index
     // entries, so the log gets ONE `aggregate:<collection>` entry, not the documents.
     aggregate: (spec: Record<string, { aggregateType: string; _field?: string }>) => ({
       get: async () => {
-        const before = reads.length;
-        const found = run();
-        reads.length = before;
+        const found = uncounted();
         reads.push(`aggregate:${collectionPath}`);
         const out: Record<string, number> = {};
         for (const [alias, field] of Object.entries(spec)) {
