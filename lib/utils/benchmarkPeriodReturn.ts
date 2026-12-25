@@ -33,6 +33,8 @@ export interface IndexedPoint {
  * NOTE: the first point is NOT 100 — it is 100 × (1 + return of the first month). The base sits
  * conceptually just before the window, exactly like the TWR index on the portfolio side, so the
  * first month of the benchmark counts as a month of return and the two sides stay comparable.
+ *
+ * The index keeps full precision (D-REN50): it is annualized and ranked, and the displays format it.
  */
 export function buildIndexedSeries(
   returns: MonthlyReturnPoint[],
@@ -52,7 +54,7 @@ export function buildIndexedSeries(
   let index = 100;
   return filtered.map((r) => {
     index = index * (1 + r.return);
-    return { year: r.year, month: r.month, indexed: Math.round(index * 100) / 100 };
+    return { year: r.year, month: r.month, indexed: index };
   });
 }
 

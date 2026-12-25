@@ -96,7 +96,7 @@ import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
-import { useBenchmarkReturns } from '@/lib/hooks/useBenchmarkReturns';
+import { useBenchmarkMonth, useBenchmarkReturns } from '@/lib/hooks/useBenchmarkReturns';
 import { useFxRates } from '@/lib/hooks/useFxRates';
 import { BENCHMARKS } from '@/lib/constants/benchmarks';
 import { applyFxConversion, type MonthlyReturnPoint } from '@/lib/utils/benchmarkPeriodReturn';
@@ -340,12 +340,13 @@ export default function PerformancePage() {
   // The six model portfolios, one fixed hook each (React rules: a stable hook count), all enabled:
   // the Benchmark tile is always on the page. The FX series is what makes them EUR — the portfolio is
   // EUR-denominated, so a USD return beside it would compare two currencies.
-  const b0 = useBenchmarkReturns(BENCHMARKS[0].id, true);
-  const b1 = useBenchmarkReturns(BENCHMARKS[1].id, true);
-  const b2 = useBenchmarkReturns(BENCHMARKS[2].id, true);
-  const b3 = useBenchmarkReturns(BENCHMARKS[3].id, true);
-  const b4 = useBenchmarkReturns(BENCHMARKS[4].id, true);
-  const b5 = useBenchmarkReturns(BENCHMARKS[5].id, true);
+  const benchmarkMonth = useBenchmarkMonth();
+  const b0 = useBenchmarkReturns(BENCHMARKS[0].id, benchmarkMonth, true);
+  const b1 = useBenchmarkReturns(BENCHMARKS[1].id, benchmarkMonth, true);
+  const b2 = useBenchmarkReturns(BENCHMARKS[2].id, benchmarkMonth, true);
+  const b3 = useBenchmarkReturns(BENCHMARKS[3].id, benchmarkMonth, true);
+  const b4 = useBenchmarkReturns(BENCHMARKS[4].id, benchmarkMonth, true);
+  const b5 = useBenchmarkReturns(BENCHMARKS[5].id, benchmarkMonth, true);
   const { data: fxRates, isLoading: isFxLoading, isError: isFxError } = useFxRates(true);
   const benchmarkResults = [b0, b1, b2, b3, b4, b5];
   const isAnyBenchmarkLoading = benchmarkResults.some((r) => r.isLoading) || isFxLoading;
@@ -403,7 +404,7 @@ export default function PerformancePage() {
    * memo, which hangs off the same results, lost its memoization («Compilation Skipped»).
    */
   const handleRetryBenchmarks = () => {
-    BENCHMARKS.forEach((model) => void queryClient.refetchQueries({ queryKey: queryKeys.benchmarks.returns(model.id) }));
+    BENCHMARKS.forEach((model) => void queryClient.refetchQueries({ queryKey: queryKeys.benchmarks.returns(model.id, benchmarkMonth) }));
   };
 
   /** A custom range is measured first and shown after: the page keeps its period while it waits. */
