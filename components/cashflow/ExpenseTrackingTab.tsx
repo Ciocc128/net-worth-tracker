@@ -80,7 +80,7 @@ import { TransactionFeed } from '@/components/cashflow/TransactionFeed';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { MobileFiltersDrawer } from '@/components/cashflow/MobileFiltersDrawer';
 import { PageVerdict, type PendingVerdict } from '@/components/ui/page-verdict';
-import { TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
+import { TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS, TILE_SURFACE_CLASS } from '@/components/ui/tile';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
@@ -128,6 +128,9 @@ import { buildRenewal, describeDebitRemoved, describeRenewed, periodContainsToda
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
 import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
+import { useTrendMonths } from '@/lib/hooks/useTrendMonths';
+import { NO_TREND_CHOICE, toggleTrendMonth } from '@/lib/utils/trendMonths';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   TREND_STORAGE_KEY,
   TREND_VIEW_STORAGE_KEY,
@@ -183,8 +186,8 @@ import {
   describePreviousPeriodLabel,
   describeSavingsViewReading,
   describeSpendingTrend,
-  describeExcludedMonths,
   describeMonthsComparison,
+  describeTrendMonths,
   describeTrackingClosedAnswers,
   describeTrackingScope,
   buildTrackingBudgetVerdict,
@@ -1045,8 +1048,10 @@ export function ExpenseTrackingTab({
   const currentYear = (period.kind === 'year' || period.kind === 'ytd') && period.year === getItalyMonthYear(now).year ? period.year : null;
   const currentYearView = currentYear !== null;
 
+  // The months the reader chose for the mean, from the account's settings (D-CF45).
+  const trendMonths = useTrendMonths(ownerId ?? undefined);
   // «Andamento del mese»: a month only, from the rows the tab already reads (no new read, D-AM10).
-  const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now) : null), [windowExpenses, period, now]);
+  const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now, trendMonths.choice) : null), [windowExpenses, period, now, trendMonths.choice]);
   const trendChosen = useMemo(() => (trend ? resolveTrendComparison(trend, trendChoice) : null), [trend, trendChoice]);
   // The monthly ceiling, drawn as the «oltre il tetto» zone in a running or future month (D-CF8, CF2).
   const { data: budgetConfig, isSuccess: budgetConfigRead } = useQuery({
@@ -1058,6 +1063,17 @@ export function ExpenseTrackingTab({
     staleTime: 5 * 60 * 1000,
   });
   const trendCap = budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0 ? budgetConfig.overallMonthlyAmount : null;
+  const trendMonthsLine = trend ? describeTrendMonths(trend) : null;
+  const trendMonthChoice =
+    trend && trendMonthsLine
+      ? {
+          line: trendMonthsLine,
+          months: trend.months,
+          onToggle: (month: (typeof trend.months)[number]) => trendMonths.save(toggleTrendMonth(trendMonths.choice, trend, month)),
+          onReset: trend.choiceIgnored || trend.months.some((m) => m.manual !== null) ? () => trendMonths.save(NO_TREND_CHOICE) : null,
+          disabledReason: isDemo ? 'Non disponibile in modalità demo' : trendMonths.failed ? 'Le impostazioni non si sono caricate' : null,
+        }
+      : null;
   const trendReading = useMemo(() => (trend ? readSpendingTrend(trend, trendChosen, trendCap) : null), [trend, trendChosen, trendCap]);
 
   // ─── The mosaic «Spese e budget per categoria» (CF6, § 5.5) ─────────────────────
@@ -1832,6 +1848,7 @@ export function ExpenseTrackingTab({
             Movimenti 12; the DOM keeps the phone's order and the grid places each cell. */}
         {andamentoLeads && trend && trendReading ? (
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, 'desktop:col-span-6 desktop:col-start-1 desktop:row-start-1')}>
+            {trendMonths.settled ? (
             <AndamentoTile
               id={TRACKING_SECTION_IDS.andamento}
               trend={trend}
@@ -1842,8 +1859,15 @@ export function ExpenseTrackingTab({
               reading={describeSpendingTrend(trendReading)}
               monthsReading={trend.monthsComparison ? describeMonthsComparison(trend.monthsComparison) : null}
               cap={trendReading.cap}
-              excludedLine={describeExcludedMonths(trend.excluded)}
+              monthChoice={trendMonthChoice}
             />
+            ) : (
+              // The mean waits for the chosen months: its figures never change under the reader's eyes.
+              <div className={cn(TILE_SURFACE_CLASS, 'min-h-[393px] flex-1 p-5')} role="status" aria-label="Caricamento di Andamento del mese">
+                <Skeleton className="mb-3 h-2.5 w-24" />
+                <Skeleton className="h-[13px] w-4/5" />
+              </div>
+            )}
           </div>
         ) : (
           <div data-stage="lead" className={cn(TILE_CELL_CLASS, LEAD_CELL_CLASS, LAYOUT.periodo)}>

@@ -14,6 +14,8 @@
  * The words live in `cashflowNarrative.ts` (`describeSpendingTrend`); this file prints nothing.
  */
 
+import { NO_TREND_CHOICE, TREND_MIN_AVERAGE_MONTHS, resolveTrendMonths, type TrendMonthChoice } from '@/lib/utils/trendMonths';
+import type { SpendingTrendMonths } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
 import type { Period } from '@/lib/utils/period';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
@@ -28,8 +30,6 @@ export const TREND_COMPARISON_IDS: readonly TrendComparisonId[] = ['media', 'pre
 
 /** The mean reaches back at most this many closed months. */
 export const TREND_MAX_AVERAGE_MONTHS = 12;
-/** A mean of one month is not a mean. */
-export const TREND_MIN_AVERAGE_MONTHS = 2;
 /** Below this many closed months no month is judged out of scale (D-CF6). */
 export const TREND_MIN_MONTHS_FOR_OUTLIERS = 6;
 /** The MAD never falls below this share of the median: near-identical months stay in (D-CF6). */
@@ -81,7 +81,7 @@ export interface TrendMonthTotal {
 export interface TrendMonthPoint extends TrendMonthTotal {
   /** Cumulative spending at the reading's day; the whole month when the period is a closed one. */
   value: number;
-  /** Behind the mean, the lowest and the highest; false = out of scale, drawn apart (D-CF46). */
+  /** Behind the mean, the lowest and the highest; false = out of scale or taken out by the reader, drawn apart (D-CF46). */
   kept: boolean;
 }
 
@@ -118,8 +118,10 @@ export interface SpendingTrend {
   comparisons: TrendComparison[];
   /** The period's month beside each closed one (D-CF42); null while the mean is off and in a month ahead of today. */
   monthsComparison: MonthsComparison | null;
-  /** The closed months left out of the mean as out of scale, in calendar order (empty: none). */
-  excluded: TrendMonthTotal[];
+  /** The closed months the mean can stand on, in calendar order, each kept or not (D-CF44); empty while the mean is off. */
+  months: TrendMonthChoice[];
+  /** The reader's choice would leave fewer than two months in THIS period: the app's proposal holds here. */
+  choiceIgnored: boolean;
 }
 
 export interface NormalMonthsSplit {
@@ -210,7 +212,7 @@ const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 // ─── The trend ────────────────────────────────────────────────────────────────
 
 /** Builds every figure of the tile for `period` (a month) from the rows of the tab's window. */
-export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthPeriod, now: Date): SpendingTrend {
+export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthPeriod, now: Date, choice: SpendingTrendMonths = NO_TREND_CHOICE): SpendingTrend {
   const { year, month } = period;
   const daysInMonth = daysIn(year, month);
   const buckets = bucketRows(rows);
@@ -235,15 +237,18 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
   const averageIndexes: number[] = [];
   for (let index = averageStart; index <= lastClosed; index++) averageIndexes.push(index);
 
-  // The closed months, whole: the out-of-scale ones are left out of the mean (D-CF6), kept for the sentence.
+  // The closed months, whole. The app judges all of them (D-CF7), then the reader's choice wins (D-CF44).
   const closedMonths = averageIndexes.map((index) => {
     const monthly = cumulativeOf(buckets, Math.floor(index / 12), (index % 12) + 1);
     return { year: Math.floor(index / 12), month: (index % 12) + 1, total: monthly[monthly.length - 1] ?? 0, monthly };
   });
   const enough = closedMonths.length >= TREND_MIN_AVERAGE_MONTHS;
   const split = splitNormalMonths(closedMonths.map((m) => m.total));
-  const keptMonths = enough ? split.kept.map((i) => closedMonths[i]) : [];
-  const excluded: TrendMonthTotal[] = enough ? split.excluded.map((i) => ({ year: closedMonths[i].year, month: closedMonths[i].month, total: closedMonths[i].total })) : [];
+  const { months: choices, choiceIgnored } = resolveTrendMonths(
+    enough ? closedMonths.map((m, i) => ({ year: m.year, month: m.month, total: m.total, outOfScale: split.excluded.includes(i) })) : [],
+    choice,
+  );
+  const keptMonths = closedMonths.filter((_, i) => choices[i]?.kept);
   const meanSeries = new Array<number>(daysInMonth).fill(0);
   let meanTotal = 0;
   for (const kept of keptMonths) {
@@ -252,13 +257,12 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
   }
   const monthsComparison: MonthsComparison | null = (() => {
     if (keptMonths.length === 0 || relation === 'future') return null;
-    const keptIndexes = new Set(split.kept);
     const months = closedMonths.map(({ year: y, month: m, total, monthly }, i): TrendMonthPoint => ({
       year: y,
       month: m,
       total,
       value: today === null ? total : readAt(monthly, today),
-      kept: keptIndexes.has(i),
+      kept: choices[i].kept,
     }));
     const kept = months.filter((m) => m.kept);
     // Ties go to the earlier month for both ends: the same input always names the same month.
@@ -322,7 +326,8 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
     scheduledTotal,
     comparisons: [average, single('precedente', previous), single('annoPrima', yearAgo)],
     monthsComparison,
-    excluded,
+    months: choices,
+    choiceIgnored,
   };
 }
 

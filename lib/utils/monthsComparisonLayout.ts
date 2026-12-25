@@ -35,7 +35,7 @@ export interface MonthMark {
   /** Off the scale: drawn at the edge of the plot with an arrow. Only a month out of the mean can be. */
   off: 'up' | 'down' | null;
   /** null = no room for the figure, which the hover and the accessible name still say. */
-  label: { x: number; y: number; anchor: 'middle' | 'end' } | null;
+  label: { x: number; y: number; anchor: 'middle' } | null;
 }
 
 export interface MonthsLayout {
@@ -124,12 +124,21 @@ export function layoutMonthsComparison(comparison: MonthsComparison, figures: re
     // Away from the mean, where the stem is not.
     const labelY = value < comparison.average ? y + (current ? 19 : 17) : y - (current ? 11 : 9);
     const label = current
-      ? { x: plotRight, y: labelY, anchor: 'end' as const }
+      ? // Under its own point; only a figure wider than its slot steps left of it, never into the gutter.
+        { x: Math.min(x, plotRight - widthOf(i) / 2), y: labelY, anchor: 'middle' as const }
       : !box.compact && widthOf(i) + 2 <= slot
         ? { x, y: labelY, anchor: 'middle' as const }
         : null;
     return { x, y, kept, current, off, label };
   });
+
+  // A wide figure of the period steps over the month before it: that one gives way.
+  const last = marks[marks.length - 1];
+  const before = marks[marks.length - 2];
+  if (last?.label && before?.label && !last.off && !before.off) {
+    const apart = last.label.x - before.label.x >= (widthOf(marks.length - 1) + widthOf(marks.length - 2)) / 2;
+    if (!apart && Math.abs(last.label.y - before.label.y) < LABEL_LINE) before.label = null;
+  }
 
   const [highY, averageY, lowY] = [comparison.high.value, comparison.average, comparison.low.value].map(yAt);
   const [highLabel, averageLabel, lowLabel] = spreadLabels(highY, averageY, lowY, box.height - LABEL_LINE);

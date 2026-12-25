@@ -44,6 +44,7 @@ import {
   STORED_IDEAL_ALLOCATION,
   STORED_REBALANCE_RULE,
   STORED_TAX_LOSSES,
+  STORED_TREND_MONTHS,
   STORED_MONTE_CARLO_MARKET,
   STORED_SETTINGS,
 } from './fixtures/storedSettings';
@@ -141,6 +142,7 @@ describe('getSettings — lettura', () => {
     const settings = await getSettings('user-1');
 
     expect(settings?.taxLosses).toEqual(STORED_TAX_LOSSES);
+    expect(settings?.spendingTrendMonths).toEqual(STORED_TREND_MONTHS);
   });
 
   it('returns idealAllocation instead of dropping it', async () => {
@@ -644,6 +646,30 @@ describe('M1 — a stale Impostazioni «Salva» keeps the targets saved in Strat
     } as AssetAllocationSettings);
     expect(stored.rebalanceRule).toEqual(STORED_REBALANCE_RULE);
     expect((stored.targets as Record<string, { targetPercentage: number }>).equity.targetPercentage).toBe(70);
+  });
+  // CF13 (D-CF45): the choice is Andamento's. «Torna alla proposta» writes two empty lists, and they must read back empty.
+  it('CF13: the chosen months survive a stale Impostazioni «Salva», and an emptied choice stays empty', async () => {
+    let stored: Doc = { ...STORED_SETTINGS };
+    delete stored.spendingTrendMonths;
+    vi.mocked(getDoc).mockImplementation(async () => ({ exists: () => true, data: () => stored }) as never);
+    vi.mocked(setDoc).mockImplementation(async (_ref, data, options) => {
+      stored = (options as { merge?: boolean } | undefined)?.merge ? mergeInto(stored, data as Doc) : (data as Doc);
+    });
+    const staleSlices = sliceSettings(stored as unknown as AssetAllocationSettings);
+
+    await setSettings('user-1', { spendingTrendMonths: STORED_TREND_MONTHS });
+    const edited = { ...staleSlices, account: { ...staleSlices.account, monthlyEmailEnabled: true } };
+    const result = composeSettingsDocument(edited, stored as unknown as AssetAllocationSettings, { saved: staleSlices, effectiveGoldSubCategory: null });
+    if (!result.ok) throw new Error('compose refused');
+    await setSettings('user-1', result.document);
+    expect(stored.spendingTrendMonths).toEqual(STORED_TREND_MONTHS);
+
+    // A write of the targets re-writes the document without merge.
+    await setSettings('user-1', { targets: { equity: { targetPercentage: 70 }, bonds: { targetPercentage: 30 } } as unknown as AssetAllocationTarget } as AssetAllocationSettings);
+    expect(stored.spendingTrendMonths).toEqual(STORED_TREND_MONTHS);
+
+    await setSettings('user-1', { spendingTrendMonths: { out: [], in: [] } });
+    expect((await getSettings('user-1'))?.spendingTrendMonths).toEqual({ out: [], in: [] });
   });
   // RC1: the carry-forward is the TaxLossesDialog's. A stale Impostazioni «Salva» carries it through from the
   // document read just before, and a key-only write of the dialog replaces the rows whole (an array is not merged).

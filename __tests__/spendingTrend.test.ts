@@ -23,7 +23,7 @@ import {
   previousComparisonWindow,
   currentComparisonWindow,
 } from '@/lib/utils/tracciamentoSummary';
-import { describeExcludedMonths, describeSpendingTrend, describeTrackingClosedAnswers } from '@/lib/utils/cashflowNarrative';
+import { describeTrendMonths, describeSpendingTrend, describeTrackingClosedAnswers } from '@/lib/utils/cashflowNarrative';
 import { narrativeToText as rawText, type Narrative } from '@/lib/utils/narrative';
 
 /** The sentence as typed: the euro sign's no-break space read as a space. */
@@ -296,9 +296,8 @@ describe('buildSpendingTrend — the mean, the excluded line and the ceiling', (
   });
 
   it('names the month left out whole, with its total', () => {
-    expect(trend.excluded).toEqual([{ year: 2026, month: 8, total: 4300 }]);
-    expect(describeExcludedMonths(trend.excluded)?.replace(/[\u00a0\u202f]/g, ' ')).toBe('Fuori dalla media 1 mese fuori scala: agosto (4.300 €).');
-    expect(describeExcludedMonths([])).toBeNull();
+    expect(trend.months.filter((m) => !m.kept)).toEqual([{ year: 2026, month: 8, total: 4300, outOfScale: true, kept: false, manual: null }]);
+    expect(describeTrendMonths(trend)).toBe('Media di 5 mesi su 6. Fuori scala: agosto.');
   });
 
   it('closes on the normal month and leaves the ceiling to the chart and the verdict (D-CF41)', () => {

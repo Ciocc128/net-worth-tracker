@@ -145,6 +145,13 @@ describe('the geometry', () => {
     expect(marks.filter((m) => m.off).every((m) => m.label)).toBe(true);
   });
 
+  it('keeps the period\'s figure under its point, also with few closed months (review of #378)', () => {
+    const c = comparisonWith(1700);
+    const few = { ...c, months: c.months.slice(-3) };
+    const current = layoutOf(few, 600, 300, false).marks.at(-1)!;
+    expect(current.label!.x).toBe(current.x);
+  });
+
   it.each([
     ['1440', 560, 300, false],
     ['a phone', 320, 208, true],
@@ -157,7 +164,7 @@ describe('the geometry', () => {
       const boxes = marks.flatMap((m, i) => {
         if (!m.label) return [];
         const w = (figures[i].length + (m.off ? 2 : 0)) * 6.6;
-        const left = m.label.anchor === 'end' ? m.label.x - w : m.label.x - w / 2;
+        const left = m.label.x - w / 2;
         return [{ left, right: left + w, top: m.label.y - 9, bottom: m.label.y + 2 }];
       });
       for (const [i, a] of boxes.entries()) {

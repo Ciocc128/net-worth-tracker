@@ -259,9 +259,9 @@ test('«Andamento del mese» opens the page beside the mosaic for a month, remem
   const monthsAgo = (n: number) => new Date(now.getFullYear(), now.getMonth() - n, 10, 12);
   const { db } = await admin();
   const { Timestamp } = await import('firebase-admin/firestore');
-  const ids = ['andamento-decoy-1', 'andamento-decoy-2'];
+  const ids = ['andamento-decoy-1', 'andamento-decoy-2', 'andamento-decoy-3'];
   const plant = async () => {
-    for (const [i, id] of ids.entries()) {
+    for (const [i, id] of ids.slice(0, 2).entries()) {
       const date = Timestamp.fromDate(monthsAgo(i + 1));
       await db.collection('expenses').doc(id).set({
         userId: UID, type: 'variable', categoryId: 'seed-cat-food', categoryName: 'Alimentari', amount: -100, currency: 'EUR', notes: DECOY, date, createdAt: date, updatedAt: date,
@@ -270,6 +270,8 @@ test('«Andamento del mese» opens the page beside the mosaic for a month, remem
   };
   const remove = async () => {
     for (const id of ids) await db.collection('expenses').doc(id).delete();
+    const { FieldValue } = await import('firebase-admin/firestore');
+    await db.collection('assetAllocationTargets').doc(UID).set({ spendingTrendMonths: FieldValue.delete() }, { merge: true });
   };
 
   try {
@@ -315,6 +317,36 @@ test('«Andamento del mese» opens the page beside the mosaic for a month, remem
     expect(await tile.locator('[data-month-point]').count()).toBeGreaterThanOrEqual(3);
     await page.reload();
     await expect(views.getByRole('radio', { name: 'Mesi a confronto' })).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+
+    // «Scegli i mesi» (CF13): a third closed month, so one can go; the choice is in the account, so it survives a reload.
+    const third = Timestamp.fromDate(monthsAgo(3));
+    await db.collection('expenses').doc(ids[2]).set({
+      userId: UID, type: 'variable', categoryId: 'seed-cat-food', categoryName: 'Alimentari', amount: -400, currency: 'EUR', notes: DECOY, date: third, createdAt: third, updatedAt: third,
+    });
+    await page.reload();
+    const line = tile.getByText(/^Media di \d+ mesi su \d+\./);
+    await expect(line).toBeVisible({ timeout: 30_000 });
+    const before = await line.textContent();
+    await tile.getByRole('button', { name: 'Scegli i mesi' }).click();
+    const cells = page.getByRole('group', { name: 'Mesi nella media' });
+    const target = cells.getByRole('button', { name: new RegExp(`^${MONTH_NAMES_IT[monthsAgo(3).getMonth()]} `) });
+    await expect(target).toHaveAttribute('aria-pressed', 'true');
+    await target.click();
+    await expect(target).toHaveAttribute('aria-pressed', 'false');
+    await expect(line).toContainText('Tolto da te:');
+    await page.getByRole('button', { name: 'Fatto' }).click();
+    await expect(cells).toHaveCount(0);
+    await expect.poll(async () => (await db.collection('assetAllocationTargets').doc(UID).get()).data()?.spendingTrendMonths?.out?.length).toBe(1);
+    await page.reload();
+    await expect(line).toContainText('Tolto da te:', { timeout: 30_000 });
+    await tile.getByRole('button', { name: 'Scegli i mesi' }).click();
+    await page.getByRole('button', { name: 'Torna alla proposta' }).click();
+    await expect(page.getByRole('button', { name: 'Torna alla proposta' })).toHaveCount(0);
+    await expect(line).toHaveText(before!);
+    await expect.poll(async () => (await db.collection('assetAllocationTargets').doc(UID).get()).data()?.spendingTrendMonths).toEqual({ out: [], in: [] });
+    await page.keyboard.press('Escape');
+    await expect(tile.getByRole('button', { name: 'Scegli i mesi' })).toBeFocused();
+
     await views.getByRole('radio', { name: 'Giorno per giorno' }).click();
     await expect(pill.getByRole('radio', { name: lastMonth, exact: true })).toHaveAttribute('aria-checked', 'true');
     await expect(tile.getByText('Mesi normali a quel giorno')).toHaveCount(0);
