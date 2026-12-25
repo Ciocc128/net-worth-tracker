@@ -7,8 +7,8 @@
 > se non so quando pagherò?». Dove il testo e uno schizzo dicono due cose diverse vale il testo, e la differenza si segnala
 > al proprietario prima di implementarla.
 >
-> **Stato**: IM1 approvata nella forma dal proprietario il 2026-12-25; IM2 (spese senza un giorno certo) è una proposta che
-> risponde a una sua domanda dello stesso giorno, da confermare (§ 8). Cifre inventate.
+> **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8); da implementare. Resta da
+> confermare D-IM7, e i casi di § 10.2 si approvano prima del codice di IM2. Cifre inventate.
 
 ## 1. Obiettivo
 
@@ -166,7 +166,7 @@ Specifica: Claude | Critica: nessuna | Codice: Claude | Review: Claude, sessione
 Verifica: § 10.1; e2e Tracciamento; sul Mac perf:budget, mobile:budget e sguardo a 1440/390
 
 IM2
-Categoria: Critico e diffuso (proposta, da approvare)
+Categoria: Critico e diffuso (presentata al proprietario il 2026-12-25 con la specifica)
 Motivo: cambia il salvataggio di una voce e quando si muove il saldo di un conto (ExpenseDialog → updateExpense →
   editedRowSettlement); la data tecnica è letta da tetto, mosaico, Movimenti e CSV.
 Specifica: Claude | Critica: nessuna (nessun calcolo nuovo, migrazione o permesso) | Codice: Claude | Review: Codex
@@ -187,12 +187,12 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM4 | Una frase nel verdetto del mese in corso, senza cambiare «puoi spendere ancora». | Togliere gli impegni dal tetto di dicembre: è il passo 4. |
 | D-IM5 | Si registra come una spesa normale con la data futura; il tocco apre la voce. | Una voce di tipo nuovo: due registrazioni per la stessa spesa. |
 
-**Proposte, da confermare** (IM2 e dettagli):
+**Prese** dal proprietario il 2026-12-25 alle 17:02 (IM2), tranne D-IM7:
 
-| ID | Proposta | Alternative e motivo |
+| ID | Decisione | Alternative e motivo |
 | --- | --- | --- |
 | D-IM6 | Le spese senza un giorno certo sono voci vere con un mese «Da» e uno «Entro»; il solo mese è «Da» = «Entro». | Una lista di promemoria separata, fuori dalle spese: non scenderebbe dal tetto del suo mese e andrebbe riscritta al pagamento. Preset come «primavera» o «estate»: confini ambigui. |
-| D-IM7 | L'elenco si ordina per primo mese possibile. | Per ultimo mese: direbbe tardi da quando i soldi devono essere pronti. |
+| D-IM7 (**da confermare**) | L'elenco si ordina per primo mese possibile. | Per ultimo mese: direbbe tardi da quando i soldi devono essere pronti. |
 | D-IM8 | Un periodo conta nel suo ultimo mese possibile. | Nel primo: segnerebbe come spesi soldi forse non ancora usciti. Diviso tra i mesi: importi che non pagherai mai così. |
 | D-IM9 | Senza un giorno il conto non si sceglie e non si muove. | Muoverlo l'ultimo giorno del periodo: saldo sbagliato se non hai pagato. |
 | D-IM10 | A periodo passato la voce resta in cima all'elenco finché non le dai un giorno, la sposti o la elimini. | Spostarla da sola al mese dopo: riscrive un mese chiuso senza che tu lo sappia. |
