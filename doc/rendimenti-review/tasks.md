@@ -175,6 +175,8 @@ native historical cost with EUR receipts. Preserve separate net components and D
 
 ## REN15a — Closed-month daily totals by account
 
+[Proposed specification and acceptance cases](ren15a.md)
+
 **Critico e diffuso** · D-REN25 · After REN11 and REN12a.
 
 Version types/expenseTotals.ts and expenseTotals builders, readers, server rebuild

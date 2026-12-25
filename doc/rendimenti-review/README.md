@@ -130,6 +130,20 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN53 | «Dividendi incassati» prints the registry gross, with the net in its note. | Relabelling today's net figure |
 | D-REN54 | An unlinked dividend receipt next to a manual row for the same payment is reconciled in REN1, for page and PDF together. | Correcting only the PDF in REN3a. Matching by date and amount |
 
+### 3.6 REN15a decisions
+
+2026-12-25 · **Proposed**, awaiting Giorgio. [Specification](ren15a.md). D-REN55–64 are reserved for REN5.
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN65 | REN15a is Critico e diffuso. It writes historical derived data and changes the shared rebuild. | Diffuso, because no figure changes in this task |
+| D-REN66 | Day and account live in a separate server-only collection, written in the same batch as the monthly totals. Existing pages keep their documents and download nothing more. | A new version of the monthly document, which reaches 952 KiB at 3,600 rows a year and sends every page back to the rows until rebuilt |
+| D-REN67 | REN15a writes and checks the data. Production readers start using it with the new core. | Feeding it to the current engine now, without any benefit to the figures |
+| D-REN68 | Any doubt about a month's daily data means reading its rows. Above 900 KiB a year keeps its monthly totals and gives up the daily ones. | Splitting a year into several documents now. Blocking the monthly write too |
+| D-REN69 | The nightly check creates the missing years after the merge. The Mac script only shows sizes. | A manual migration before use |
+| D-REN70 | The nightly check rebuilds each month once after it closes. Today a month without late changes stays on its rows forever. | A separate fix |
+| D-REN71 | Cells keep euro sums (D-TM10). The core groups first and converts to cents once, for totals and rows alike. | Cents in the cells, which can differ from the monthly totals on amounts with fractions of a cent |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows
@@ -156,7 +170,7 @@ balance, and edits may replace a previously included amount. On conflicting evid
 retain the last coherent valuation or mark unavailable, never silently combine
 versions. Confirm the evidence rules in REN15b before code.
 
-**Dated totals.** Version `expenseTotals` for Italian day, settlement account (including
+**Dated totals.** Proposed storage in [REN15a](ren15a.md), D-REN66. Extend the expense totals to Italian day, settlement account (including
 an explicit unlinked bucket), transfer destination and existing type, category,
 subcategory, trade-fee flag and sign. Separate dates where precision matters. For
 identities use ledger records, real dividend rows and targeted source reads where a
@@ -305,7 +319,8 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 
 The following items remain open for specification or implementation as indicated.
 
-- REN15a/b and REN16 — measure worst-case yearly document size, fix evidence rules
+- [REN15a](ren15a.md) — confirm D-REN65–71 and the measured sizes.
+- REN15b and REN16 — fix evidence rules
   for same-day edits, unresolved links and imports, and confirm day weights and partial
   window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
