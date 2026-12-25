@@ -9,7 +9,8 @@
 > 2026-12-16 alle 12:07. D-CF36–D-CF40 (ritocchi prima del giro Mac) nel thread «Rifinire Andamento e budget dei mesi
 > passati» il 2026-12-16 alle 23:09, 23:17 e 23:24, sugli schizzi https://claude.ai/artifact/2SjRzXd6NQWzPPVUK6uVAo.
 > D-CF41–D-CF43 («Mesi a confronto», scelta dei mesi; § 5.2.1) nel thread «Scegliere i mesi nell'Andamento» il
-> 2026-12-25 alle 05:24, sugli schizzi https://claude.ai/artifact/K62oDTxnTkW7WiwSSoE5gs; D-CF44–D-CF47 proposte.
+> 2026-12-25 alle 05:24, sugli schizzi https://claude.ai/artifact/K62oDTxnTkW7WiwSSoE5gs; D-CF44–D-CF47 e la
+> categoria di CF12–CF13 nello stesso thread alle 05:40.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): l'implementazione segue da vicino gli schizzi confermati.
 > - Pagina delle scelte prese, riquadri 1–6 e disposizione a 1440 e 390:
@@ -186,8 +187,7 @@ Sostituisce la media di `buildSpendingTrend` (`lib/utils/spendingTrend.ts`; doc/
 
 ### 5.2.1 Due viste e la scelta dei mesi (D-CF41–D-CF47)
 
-> Card Todoist 6jFqWQpQhWqGpxjJ. Schizzi vincolanti: https://claude.ai/artifact/K62oDTxnTkW7WiwSSoE5gs. Le regole
-> segnate **[proposta]** (D-CF44–D-CF47) attendono la conferma del proprietario.
+> Card Todoist 6jFqWQpQhWqGpxjJ. Schizzi vincolanti: https://claude.ai/artifact/K62oDTxnTkW7WiwSSoE5gs.
 
 **Obiettivo.** Rispondere a «sto spendendo più o meno del solito, a questo punto del mese?» con un «solito» deciso dal
 proprietario, e far vedere dove sta il mese rispetto a ciascuno degli altri. **Fuori perimetro**: togliere singole
@@ -209,16 +209,15 @@ la frase su minimo e massimo e chiude come gli altri due confronti: «… agli s
 
 **Mesi a confronto** (D-CF42).
 1. I mesi sono quelli candidati alla media (§ 5.2 punto 1: al più 12, chiusi, prima del periodo), in ordine di
-   calendario, più il mese del periodo a destra **[proposta: D-CF47]**.
+   calendario, più il mese del periodo a destra (D-CF47).
 2. Il valore di un mese è la spesa cumulata al giorno `g` (`readAt`, quindi un mese più corto resta sul suo totale):
    `g` = oggi nel mese in corso, il totale del mese intero in un mese chiuso.
 3. Media, minimo e massimo si calcolano **solo sui mesi tenuti**; il mese del periodo non vi entra mai.
 4. Ogni mese tenuto è un punto con un'asta fino alla linea della media: sopra ha speso di più, sotto di meno. Nessuna
    linea unisce i punti. Il mese del periodo è nel colore `--hero-series`, gli altri in grigio.
-5. Tre linee orizzontali con nome e cifra al bordo destro: massimo, media (più marcata), minimo, in grigio **[proposta:
-   D-CF46]**. Le etichette non si sovrappongono: distanza minima 30 px, la media resta ferma.
+5. Tre linee orizzontali con nome e cifra al bordo destro: massimo, media (più marcata), minimo, in grigio (D-CF46). Le etichette non si sovrappongono: distanza minima 30 px, la media resta ferma.
 6. I mesi tolti sono punti tratteggiati in grigio, senza asta, con il nome barrato sull'asse. **Non entrano nel dominio
-   dell'asse y**: se ne escono, stanno al bordo con la freccia e la cifra («↑ 3.900») **[proposta: D-CF46]**.
+   dell'asse y**: se ne escono, stanno al bordo con la freccia e la cifra («↑ 3.900») (D-CF46).
 7. L'asse non parte da zero (sono posizioni, non lunghezze da zero) e non ha tacche. Dominio: minimo e massimo tra i
    mesi tenuti e il mese del periodo, con un margine del 22% per lato; 200 € se coincidono; mai sotto zero.
 8. Cifra accanto a ogni punto a 1440; sotto `desktop:` solo quelle del mese del periodo e dei mesi fuori dall'asse, con
@@ -241,7 +240,7 @@ la frase su minimo e massimo e chiude come gli altri due confronti: «… agli s
 3. In fondo: la media dei mesi tenuti, «Torna alla proposta» (solo se c'è una scelta a mano) e «Fatto».
 4. Una sola selezione per le due viste. Mese scorso e stesso mese un anno prima restano confrontabili anche se tolti.
 
-**Come convivono app e scelta a mano** **[proposta: D-CF44]**.
+**Come convivono app e scelta a mano** (D-CF44).
 - `escluso(mese)` = la scelta a mano se c'è, altrimenti il giudizio di § 5.2 punto 2.
 - Il giudizio si calcola **sempre su tutti i mesi candidati**, comprese le scelte a mano: togliere un mese non ne fa
   uscire o rientrare un altro. Una scelta uguale al giudizio non si salva.
@@ -249,7 +248,7 @@ la frase su minimo e massimo e chiude come gli altri due confronti: «… agli s
   a mano ne lasciano meno di 2, per quel periodo vale la proposta dell'app e la riga lo dice: «La tua scelta lascerebbe
   meno di 2 mesi: qui vale la proposta.» Le scelte salvate non si toccano.
 
-**Salvataggio** **[proposta: D-CF45]**.
+**Salvataggio** (D-CF45).
 - Nel documento delle impostazioni dell'account (`assetAllocationTargets/{uid}`), campo
   `spendingTrendMonths: { out: string[]; in: string[] }`, mesi `'YYYY-MM'` ordinati. Due liste, non una mappa: `setSettings`
   usa `merge`, che terrebbe le chiavi tolte da una mappa. Si scrivono **sempre entrambe**, anche vuote; un mese sta in una
@@ -617,13 +616,13 @@ giro. Ogni correzione di calcolo porta il suo test con i valori di § 10 (WORKFL
 | **CF12** · Due viste | § 5.2.1: interruttore, «Giorno per giorno» senza capsula, «Mesi a confronto» sui mesi tenuti dal giudizio dell'app, nuove letture, via il codice della capsula e i suoi test. Senza scelta a mano. | D-CF41, D-CF42, D-CF46, D-CF47 | `spendingTrend.ts`, `cashflowNarrative.ts`, `AndamentoTile.tsx`, `AndamentoChart.tsx`, nuovo `MesiAConfrontoChart.tsx` |
 | **CF13** · Scegli i mesi | § 5.2.1: finestra, selezione a mano, salvataggio nelle impostazioni. Dopo CF12. | D-CF43, D-CF44, D-CF45 | `spendingTrend.ts`, `cashflowNarrative.ts`, `types/assets.ts`, `assetAllocationService.ts`, `ExpenseTrackingTab.tsx`, nuovo `ScegliMesi.tsx` |
 
-Categoria di CF12 e CF13, **da approvare** (`doc/workflow-classificazione.md`):
+Categoria di CF12 e CF13, approvata dal proprietario il 2026-12-25 alle 05:40 (`doc/workflow-classificazione.md`):
 
 ```
-Categoria: Normale (proposta, dubbio su CF13)
+Categoria: Normale
 Motivo: CF12 legge righe già caricate e ha un solo lettore (ExpenseTrackingTab). CF13 scrive un campo nuovo nelle
-  impostazioni condivise: nessun dato storico, nessuna cifra fiscale o di rendimento. Se il proprietario legge il
-  salvataggio come D-WF-17, CF13 è Critico e la review è di Codex.
+  impostazioni condivise: nessun dato storico, nessuna cifra fiscale o di rendimento. L'alternativa
+  Critico per il salvataggio (D-WF-17) è stata presentata al proprietario, che ha scelto Normale.
 Specifica: Claude | Critica: nessuna | Codice: Claude | Review: Claude, sessione nuova
 Verifica: § 10.2.1; e2e Tracciamento; sul Mac perf:budget, mobile:budget e sguardo a 1440/390
 ```
@@ -688,10 +687,10 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF41 | «Giorno per giorno» perde minimo e massimo, nel grafico e nella frase; resta la curva contro il confronto scelto. **Sostituisce D-CF36.** Proprietario, 2026-12-25 alle 05:24. | Tenere la capsula: minimo e massimo hanno ora una vista loro. |
 | D-CF42 | Nuova vista «Mesi a confronto»: la spesa di ogni mese allo stesso giorno, con media, minimo e massimo, disegnata come **scostamento dalla media**. Proprietario, 05:24. | Punti uniti da una linea: i mesi non dipendono l'uno dall'altro. Colonne da zero: le differenze tra mesi simili si notano poco. Spesa da oggi a fine mese contro ciò che manca al tetto: risponde a un'altra domanda, e aggiungerebbe una seconda stima di fine mese. |
 | D-CF43 | I mesi si tolgono da una finestra che si apre con «Scegli i mesi»; una sola selezione per le due viste. Proprietario, 05:24. | Fila di mesi sempre visibile: in «Mesi a confronto» ripete quelli del grafico. Una selezione per vista: due medie nello stesso riquadro. |
-| D-CF44 **proposta** | L'app propone (D-CF7), il tocco vince ed è reversibile; il giudizio non si ricalcola; almeno 2 mesi. | Tutto a mano: i mesi anomali li deve trovare il proprietario. Ricalcolo a ogni tocco: un tocco farebbe uscire altri mesi. |
-| D-CF45 **proposta** | La scelta si salva nell'account. | Sul dispositivo: Mac e iPhone direbbero due medie diverse. |
-| D-CF46 **proposta** | Mesi tolti in grigio e fuori dalla scala; massimo e minimo in grigio. | Farli sparire: si perde il confronto. Massimo rosso e minimo verde: sono riferimenti, non giudizi. |
-| D-CF47 **proposta** | Gli ultimi 12 mesi chiusi più il mese del periodo; in un mese chiuso si confronta il mese intero. | Da gennaio: a inizio anno non c'è quasi nulla da confrontare. |
+| D-CF44 | L'app propone (D-CF7), il tocco vince ed è reversibile; il giudizio non si ricalcola; almeno 2 mesi. Proprietario, 05:40. | Tutto a mano: i mesi anomali li deve trovare il proprietario. Ricalcolo a ogni tocco: un tocco farebbe uscire altri mesi. |
+| D-CF45 | La scelta si salva nell'account. Proprietario, 05:40. | Sul dispositivo: Mac e iPhone direbbero due medie diverse. |
+| D-CF46 | Mesi tolti in grigio e fuori dalla scala; massimo e minimo in grigio. Proprietario, 05:40. | Farli sparire: si perde il confronto. Massimo rosso e minimo verde: sono riferimenti, non giudizi. |
+| D-CF47 | Gli ultimi 12 mesi chiusi più il mese del periodo; in un mese chiuso si confronta il mese intero. Proprietario, 05:40. | Da gennaio: a inizio anno non c'è quasi nulla da confrontare. |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
 fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,
