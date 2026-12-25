@@ -171,6 +171,8 @@ oggi (`expenseMatchesItem`: stesso valore assoluto, stesso `countsTowardBudget`)
 
 - `R` = **speso** nei mesi chiusi di `Y` (a dicembre 0).
 - `O` = **spesa ordinaria al mese**: `total` senza le righe di una serie, ÷ `n`.
+- `I` = **voci singole** (non di una serie) con la data nei mesi che restano di `Y`, già pagate o ancora da pagare: il mese di
+  oggi conta intero. `G` = la parte di `I` con la data dopo oggi, il **già promesso** (IM3, doc/impegni-da-pagare § 5.6).
 - `C(m)` = **serie** nel mese `m` che resta: la somma delle loro righe in calendario.
   - *Riga di una serie*: `isRecurring` con `recurringParentId`, oppure `isInstallment` con `installmentParentId` (la regola 1 di
     doc/promemoria-ricorrenze § 5.2).
@@ -179,7 +181,9 @@ oggi (`expenseMatchesItem`: stesso valore assoluto, stesso `countsTowardBudget`)
     12 mesi (annuale): chi rinnova a gennaio non deve vedere sparire l'affitto. Le rate non continuano mai.
   - *Serie finita*: zero nei mesi che restano. Le sue righe restano nella media, non nella previsione.
 
-`forecast = R + O × r + Σ C(m)`. Una riga futura singola (non di una serie) non si somma: è già nella spesa ordinaria.
+`forecast = R + Σ C(m) + max(O × r, I)`. Una riga futura singola non si somma allo storico: di solito è una delle spese che la
+categoria fa ogni anno. Quando le voci singole lo superano, alzano la previsione (D-IM13). «Aggiungili», nella nota della riga,
+le somma a richiesta: `R + Σ C(m) + max(O × r, I − G) + G`.
 
 **Limite dichiarato**: una spesa nuova inserita a mano ogni mese, senza serie, resta alla sua media sui 12 mesi. Il
 proprietario la corregge scrivendo il budget.
@@ -195,7 +199,9 @@ mese». Con `n < 6`, e per una voce con una serie **mensile** aperta, sempre «a
 periodo.
 
 **«Usa X»** riempie il campo con la previsione arrotondata: al mese `round((O + Σ C(m) / r) / 10) × 10`, all'anno
-`round(forecast / 50) × 50`; mai sotto 10 €. Non c'è «Usa» con previsione 0.
+`round(forecast / 50) × 50`; mai sotto 10 €. Con voci singole nei mesi che restano (`I > 0`) la parte ordinaria al mese è
+`max(O, I / r)` e la cifra non scende mai sotto `⌈M⌉`, lo speso o promesso nel periodo arrotondato per eccesso a 10 €: all'anno
+`M = speso in Y + G`, al mese `M = I / r` (IM3). Non c'è «Usa» con previsione 0.
 
 **Cambiare la pillola** di una riga con una cifra la converte: Mese → Anno `× 12`; Anno → Mese `round(b / 12 / 10) × 10`, mai
 sotto 10. Tornare al periodo di prima senza aver scritto rimette la cifra di prima. Cambiare solo il periodo conta come
@@ -217,10 +223,10 @@ modifica («Salva» si accende) e la voce prende `order` in coda alla sezione nu
 ```
 S  = risparmio voluto (euro, § 5.1)
 P  = entrate − S                                   spesa possibile
-F  = «fuori dal budget»: speso nei mesi chiusi di Y + media al mese × r
+F  = «fuori dal budget»: speso nei mesi chiusi di Y + max(media al mese × r, voci singole nei mesi che restano)
 L  = P − F                                          sotto il tetto
-E  di una categoria con budget mensile b = R + b × r
-E  di una categoria con budget annuale b = max(b, speso in Y fino a oggi)
+E  di una categoria con budget mensile b = R + max(b × r, I)
+E  di una categoria con budget annuale b = max(b, speso in Y fino a oggi + G)
 E  di una categoria senza budget         = forecast
 A  = Σ E di tutte le categorie («Senza categoria» compresa)
 over = A − L
@@ -256,7 +262,8 @@ T* = floor((L − Σ R) / r / 10) × 10                 tetto proposto (mai < 0)
 Solo con `over > 0`. `V` = le categorie con budget e `category.type === 'variable'`. Per ognuna:
 
 - **peso** `a_i` = quanto resta da spendere: mensile `b × r`; annuale `max(0, b − speso in Y)`;
-- **minimo** `f_i`: mensile 10 €; annuale il più alto tra 10 € e lo speso in `Y` arrotondato per eccesso a 10; mai sopra `b`;
+- **minimo** `f_i`: il più alto tra 10 € e `⌈M⌉` (§ 5.4: lo speso o promesso nel periodo, per eccesso a 10 €; D-IM14); mai
+  sopra `b`;
 - **riducibile** = peso con `b` meno peso con `f_i`.
 
 1. Se `Σ riducibile < over`: non tocca nulla; frase «Anche al minimo i budget variabili non bastano: mancano {over −
@@ -294,7 +301,8 @@ budget valgono già da dicembre {anno di oggi}, anche per l'email di fine mese.�
    testo normale se sopra, «= previsione» entro l'arrotondamento di «Usa»: 60 € sull'anno per i mensili, 25 € per gli annuali; «—» senza
    budget). Durante l'anno «Ultimi 12 mesi» diventa «Speso nel {anno}». Senza budget: campo vuoto «nessuno» e «Usa X» a
    sinistra. Sotto il nome, una sola nota: «in calendario {X} € al mese» se una serie sposta la previsione dalla media
-   (oltre 10 € al mese), altrimenti «{k} mesi su 12: meglio all'anno». Un chevron sul nome apre le sottocategorie (stesse
+   (oltre 10 € al mese) e «già promessi {G} €» con «Aggiungili» se ci sono voci singole future (IM3), altrimenti «{k} mesi su 12:
+   meglio all'anno». In ambra, al loro posto, «Già promessi {M} €: il budget è più basso.» Un chevron sul nome apre le sottocategorie (stesse
    colonne, rientrate) dove si mette un budget di sottocategoria. «Riparti dalle previsioni» (testo, in testa a destra)
    mette ogni categoria con budget alla cifra di «Usa» nel suo periodo. In testa alla tabella, se esistono, le righe dei
    budget per tipo («Tutte le variabili»), con «+ Budget per tipo» come oggi.
@@ -371,8 +379,6 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 
 ## 9. Punti aperti
 
-- **Spese singole già in calendario**: oggi la previsione le ignora (§ 5.3). Il cambio è deciso, la regola è in
-  doc/impegni-da-pagare/README.md § 5.6 (IM3, D-IM12–D-IM16); questo testo si aggiorna con quella PR.
 - Nessuno bloccante. Da rivedere al giro Mac: se la barra a 390 manca (§ 6.2) e se 960 px bastano alla tabella con
   nomi lunghi di categoria (taglio con `…` e nome intero al passaggio).
 

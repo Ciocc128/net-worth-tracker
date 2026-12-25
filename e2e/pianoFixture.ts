@@ -16,6 +16,7 @@ interface Value {
   stringValue?: string;
   integerValue?: string;
   doubleValue?: number;
+  timestampValue?: string;
   mapValue?: { fields?: Fields };
   arrayValue?: { values?: Value[] };
 }
@@ -43,6 +44,25 @@ export async function planDocument(): Promise<void> {
 }
 
 export const restorePlanBudgets = () => writeFields(`budgets/${UID}`, seededBudgets!);
+
+/** A single expense already in the calendar of the planned year; the caller removes it. */
+export async function addCommitment(id: string, category: { id: string; name: string }, amount: number, day: string): Promise<void> {
+  const at = { timestampValue: `${day}T00:00:00Z` };
+  await writeFields(`expenses/${id}`, {
+    userId: { stringValue: UID },
+    type: { stringValue: 'variable' },
+    categoryId: { stringValue: `piano-cat-${category.id}` },
+    categoryName: { stringValue: category.name },
+    currency: { stringValue: 'EUR' },
+    amount: { integerValue: String(-amount) },
+    date: at,
+    createdAt: at,
+    updatedAt: at,
+  });
+}
+export async function removeCommitment(id: string): Promise<void> {
+  await fetch(`${DOCUMENTS}/expenses/${id}`, { method: 'DELETE', headers: OWNER });
+}
 
 /** Takes the account off the list: from here the rules refuse every write, as they would a removed user. */
 export async function blockWrites(): Promise<void> {

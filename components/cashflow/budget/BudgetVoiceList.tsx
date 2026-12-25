@@ -32,6 +32,8 @@ export interface VoiceRow {
   period: BudgetPeriod;
   /** The figure of «Usa»; null with a budget or nothing to expect. */
   proposal: number | null;
+  /** The figure of «Aggiungili»: the promised expenses on top of the usual ones; null when it adds nothing. */
+  withPromised: number | null;
   gap: ForecastGap;
   /** Undefined without subcategories. */
   expanded?: boolean;
@@ -101,14 +103,32 @@ function VoiceName({ row, onToggle, strong }: { row: VoiceRow; onToggle: VoiceAc
   );
 }
 
-function VoiceNoteLine({ note }: { note: VoiceNote | null }) {
+const NOTE_STYLE: Partial<Record<VoiceNote['tone'], React.CSSProperties>> = {
+  calendar: { color: 'color-mix(in oklab, var(--hero-series) 65%, var(--foreground))' },
+};
+
+function VoiceNoteLine({ row, onAmount, disabled }: { row: VoiceRow; onAmount: VoiceActions['onAmount']; disabled: boolean }) {
+  const { note, withPromised } = row;
   if (!note) return null;
   return (
-    <span
-      className="block text-[12px] text-muted-foreground"
-      style={note.tone === 'calendar' ? { color: 'color-mix(in oklab, var(--hero-series) 65%, var(--foreground))' } : undefined}
-    >
+    <span className={cn('block text-[12px]', note.tone === 'warning' ? 'text-warning-foreground' : 'text-muted-foreground')} style={NOTE_STYLE[note.tone]}>
       {note.text}
+      {withPromised !== null && (
+        <>
+          {note.tone === 'warning' ? ' ' : ' · '}
+          {/* The target is taller than the line it stands in: the margins give the height back. */}
+          <button
+            type="button"
+            className={cn(TEXT_ACTION_CLASS, '-my-3.5 pointer-fine:-my-2')}
+            disabled={disabled}
+            aria-label={`Aggiungili: budget di ${row.fullName} a ${euro(withPromised)}`}
+            title={`Somma le spese già promesse a quelle di sempre: ${euro(withPromised)}`}
+            onClick={() => onAmount(row, seedDraft(withPromised, EURO))}
+          >
+            Aggiungili
+          </button>
+        </>
+      )}
     </span>
   );
 }
@@ -172,6 +192,9 @@ function VoiceAmount({
     </PlanAmountField>
   );
 }
+
+/** Without history there is no forecast to print, unless the calendar already holds something. */
+const shownForecast = ({ forecast }: VoiceRow) => (forecast.months > 0 || forecast.singlesAhead > 0 ? forecast.forecast : null);
 
 /** The message of a figure that cannot be read stands in the row, where there is room for it. */
 const messageIdOf = (row: VoiceRow) => `budget-error-${row.key.replace(/[^\w-]/g, '-')}`;
@@ -238,11 +261,11 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
             <tr key={row.key} data-voice={row.fullName} className="border-b border-border">
               <th scope="row" className={cn('w-full max-w-0 px-1.5 py-1.5 text-left font-normal', row.indented && 'pl-6')}>
                 <VoiceName row={row} onToggle={onToggle} />
-                {consequence(row) ?? <VoiceNoteLine note={row.note} />}
+                {consequence(row) ?? <VoiceNoteLine row={row} onAmount={onAmount} disabled={disabled} />}
               </th>
               <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.forecast.monthly) : '—'}</td>
               <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.spent) : '—'}</td>
-              <td className={cn(FIGURE_CLASS, 'font-semibold')}>{row.forecast.months > 0 ? euro(row.forecast.forecast) : '—'}</td>
+              <td className={cn(FIGURE_CLASS, 'font-semibold')}>{shownForecast(row) === null ? '—' : euro(shownForecast(row)!)}</td>
               <td className="px-1 text-right">{row.voice && <UseForecast row={row} onAmount={onAmount} disabled={disabled} />}</td>
               <td className="px-1 py-1.5">
                 {row.voice && (
@@ -289,9 +312,9 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
             </div>
             <p className="text-[13px] text-muted-foreground">
               media <Figure value={row.forecast.months > 0 ? row.forecast.monthly : null} />
-              /mese · previsione <Figure value={row.forecast.months > 0 ? row.forecast.forecast : null} />
+              /mese · previsione <Figure value={shownForecast(row)} />
             </p>
-            {consequence(row) ?? <VoiceNoteLine note={row.note} />}
+            {consequence(row) ?? <VoiceNoteLine row={row} onAmount={onAmount} disabled={disabled} />}
           </div>
           {row.voice && (
             <div className={cn('flex gap-2.5', !tablet && 'mt-2')}>
