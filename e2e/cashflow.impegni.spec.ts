@@ -7,7 +7,7 @@
  * Vitest (`commitments.test.ts`).
  *
  * Runs on the base seed (`test@example.com`), which carries no future expense. Every row is written relative to
- * today and removed in `finally`. Invented decoy names.
+ * today and removed in `afterEach`. Invented decoy names.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -111,8 +111,18 @@ test('past five rows the rest comes on request; a past or future month has no ti
   await tile.getByRole('button', { name: 'Mostra le altre 3' }).click();
   await expect(tile.locator('[data-commitment-id]')).toHaveCount(8);
 
+  // The running year contains today: the tile stays, the verdict's clause belongs to the running month alone.
+  const thisYear = Number(italyDay().slice(0, 4));
+  const verdict = page.getByRole('region', { name: 'Verdetto del periodo' });
+  await expect(verdict).toContainText('da pagare più avanti');
+  await page.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first().click();
+  await page.getByRole('button', { name: `Tutto il ${thisYear}`, exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('combobox', { name: `Periodo selezionato: ${thisYear}` }).filter({ visible: true }).first()).toBeVisible();
+  await expect(tile).toBeVisible();
+  await expect(verdict).not.toContainText('da pagare più avanti');
+
   // A period that does not contain today: last year, whole.
-  const lastYear = Number(italyDay().slice(0, 4)) - 1;
+  const lastYear = thisYear - 1;
   await page.getByRole('combobox', { name: /Periodo selezionato/ }).filter({ visible: true }).first().click();
   await page.locator('#period-picker-from').filter({ visible: true }).first().fill(`01/01/${lastYear}`);
   await page.locator('#period-picker-to').filter({ visible: true }).first().fill(`31/12/${lastYear}`);

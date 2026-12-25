@@ -1,7 +1,7 @@
 /**
  * Cashflow › Tracciamento at 390px — «Impegni da pagare» (doc/impegni-da-pagare/README.md § 6): a closed row of
  * «Il resto della pagina», before Movimenti, answering the total; open, its rows are touch targets and open the
- * expense. A row planted on the base account, removed in `finally`.
+ * expense. A row planted on the base account, removed in `afterEach`.
  */
 import { test, expect } from '@playwright/test';
 

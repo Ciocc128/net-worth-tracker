@@ -488,7 +488,12 @@ export function buildCashflowVerdict(input: CashflowVerdictInput): PageVerdictMo
  */
 export function appendCommitmentsClause(verdict: PageVerdictModel, later: number): PageVerdictModel {
   if (later <= 0) return verdict;
-  return { ...verdict, sentence: [...verdict.sentence, prose(' Hai anche '), figure(euro(later)), prose(' da pagare più avanti.')] };
+  return {
+    ...verdict,
+    sentence: [...verdict.sentence, prose(' Hai anche '), figure(euro(later)), prose(' da pagare più avanti.')],
+    // A month with no movement at all has no `leadLength`: without one the clause would stay in view on a phone.
+    leadLength: verdict.leadLength ?? verdict.sentence.length,
+  };
 }
 
 /** «Con lo stipendio del 27 …» / «Con le entrate del mese …» / «Il mese chiude …» + the savings, or null. */

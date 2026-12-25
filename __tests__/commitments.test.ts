@@ -128,4 +128,11 @@ describe('the verdict', () => {
     expect(text(splitVerdict(out).lead)).toBe('Lead.');
     expect(appendCommitmentsClause(verdict, 0)).toBe(verdict);
   });
+
+  it('goes behind «Il perché» in a month with no movement, whose verdict has no split of its own', () => {
+    const empty = { headline: 'h', tone: 'neutral' as const, sentence: [{ text: 'Nessun movimento registrato.' }] };
+    const split = splitVerdict(appendCommitmentsClause(empty, 400));
+    expect(text(split.lead)).toBe('Nessun movimento registrato.');
+    expect(text(split.rest)).toBe(' Hai anche 400 € da pagare più avanti.');
+  });
 });
