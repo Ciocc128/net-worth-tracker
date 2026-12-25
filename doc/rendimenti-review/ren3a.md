@@ -10,7 +10,7 @@ Verifica: REN3.1–3 and the variants by hand, Vitest parity with the page, one 
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren3a--correct-current-annual-pdf) · After REN11 (merged) and REN12a (same file).
 [D-REN8, D-REN32](README.md) and the proposed [D-REN51–53](README.md#34-ren12a-ren9-and-ren3a-proposals) apply.
-Audit R03, R13, R14, T04. Awaiting Codex's critique and Giorgio's approval. Implementation needs separate authorization.
+Audit R03, R13, R14, T04. Codex's critique of 2026-12-25 is integrated (§ 6). Awaiting Giorgio's approval. Implementation needs separate authorization.
 
 ## 1. Outcome and scope (AFU)
 
@@ -88,6 +88,8 @@ Files: `types/pdf.ts`, `PDFExportDialog.tsx`, `pdfGenerator.tsx`, `pdfDataServic
 | P5 no gross | Receipt with net 37, tax 13, no gross | Gross 37, net 37, never 24 |
 | P6 interest | Interest row of 10, no receipt, added to REN3.3 | Gross **60**, net **47** |
 | P6b capital | Measured flow 1000, gross dividend 50, pension 200 | Capital **950**, pension **200**, sum **1150** as the page. Today 1000 |
+| P6c rounding | Channels 100.40 measured, 100.40 cashflow, 50.40 pension | 100 + 100 = **200** and **50**, total **250**. Rounding the sum would give 251 |
+| P6d opening flow | Prior Dec 1000 including an income of 100, Jan 1200 with income 200, Dec 1200 | **0%**, capital **200**, never 300 |
 | P7 cutoff | Current year, snapshot on the 10th, coupon paid on the 20th | Not counted, as on the page |
 | P8 other sections | Same export before and after | Every other section's data is identical |
 
@@ -98,14 +100,20 @@ before formatting. Run in Europe/Rome and UTC.
 ## 5. Declared limits
 
 - With no dividend category set, the registry still gives gross and net, but unnamed interest rows are not recognised.
+- A receipt without a link, next to a hand-written income row for the same payment, is counted twice: gross 50, net 37 and a row
+  of 37 print 87 and 74 (critique R6). The page's returns contain the same duplicate, so correcting only the PDF would make
+  the two disagree. REN1 owns it, for both (D-REN54). Matching by date and amount alone stays excluded.
 - The annual AI commentary still reads snapshot steps for the drawdown until REN3b.
 - A year with fewer than two snapshots stays unavailable in the dialog, as today.
 
-## 6. Questions for the critique
+## 6. Critique and disposition
 
-1. Does any metric besides the listed ones still see the sliced series?
-2. Can a past year pick up a flow of the prior December, which belongs to the opening value?
-3. Can a dividend be counted twice, as a receipt and as an unnamed row?
+Codex, round 1 on `b7077b2`, 2026-12-25. Verdict: approvable with corrections.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| R6 Unlinked receipt plus manual row counted twice | Realistic corner case | Confirmed. Existing behaviour shared with the page, assigned to REN1 with its case |
+| Two extra cases | — | Added as P6c and P6d |
 
 ## 7. Gates
 

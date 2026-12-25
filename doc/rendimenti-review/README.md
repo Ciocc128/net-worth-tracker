@@ -111,22 +111,23 @@ skipping invalid intervals. Keep the neutral pension opening. D-RM7 concerned F0
 
 ### 3.4 REN12a, REN9 and REN3a proposals
 
-2026-12-24 · **Proposed, not yet taken.** Awaiting Codex's critique and Giorgio's approval.
+2026-12-24, revised 2026-12-25 after Codex's critique · **Proposed, not yet taken.** Awaiting Giorgio's approval.
 Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
 | ID | Proposal and reason | Alternative set aside |
 | --- | --- | --- |
 | D-REN43 | REN12a is Critico e diffuso, REN9 is Critico. Order: REN12a before REN3a (shared PDF service), REN9 independent. | Starting REN12a and REN3a together |
-| D-REN44 | The cache key contains a fingerprint of the expenses: last nightly check, row count, content of the rows changed since. It finds edits and deletions with few reads and needs no new index. | Rereading all rows at every visit. A revision counter that about twenty writers must bump. Count plus latest `updatedAt`, which needs an index and misses an edit from a slow clock |
-| D-REN45 | Rendimenti uses a year's monthly totals only when count and rebuild times prove them current, otherwise it reads that year's rows. | Trusting the totals until the nightly check |
-| D-REN46 | The nightly check advances `lastVerifiedAt` only if it rebuilt the months of the changed rows. | Advancing it after a failure, as today |
+| D-REN44 | The cache key contains a fingerprint of the expenses: last nightly check, row count, content of the rows changed since, with a 24-hour margin for slow clocks. What was read is validated after the second fingerprint, before storing. It finds edits and deletions with few reads and needs no new index. | Rereading all rows at every visit. A revision counter or server timestamps, which about twenty writers must adopt. Count plus latest `updatedAt`, which needs an index and misses an edit from a slow clock |
+| D-REN45 | Rendimenti uses a year's monthly totals only when no closed month of it changed recently and the row count agrees, otherwise it reads that year's rows. Device and server clocks are never compared. | Trusting the totals until the nightly check. Comparing `updatedAt` with `builtAt` |
+| D-REN46 | The nightly check advances `lastVerifiedAt` only if it rebuilt the months of the changed rows, read with the same 24-hour margin. | Advancing it after a failure, as today |
 | D-REN47 | The custom range and the PDF follow expense changes in the same task. | Leaving them stale until REN12b |
 | D-REN48 | Models start at target weights in the first month common to all components and return to target after each December close. | Restarting the weights at the beginning of the selected window |
-| D-REN49 | A model with a missing component or an internal gap has no figure. An expired complete copy is served with its date. | Renormalizing the remaining weights |
-| D-REN50 | Index values keep full precision and the model cache carries a calculation version. | Two-decimal index values and expiry after seven days |
+| D-REN49 | A model with a missing component or an internal gap has no figure. If the latest quotes are of different days, the series stops at the last closed month they all cover. An expired complete copy is served with its date. | Renormalizing the remaining weights |
+| D-REN50 | Index values keep full precision and the model cache carries a calculation version and expires when the month changes. | Two-decimal index values and expiry after seven days |
 | D-REN51 | The annual PDF resolves the base on the full history, then selects the year. Without the prior December it opens on the first snapshot of the year. | Refusing the year, or opening on an older snapshot |
 | D-REN52 | The PDF takes drawdown months and capital entered from the page's own functions. | Correcting the service metric, which other readers use |
 | D-REN53 | «Dividendi incassati» prints the registry gross, with the net in its note. | Relabelling today's net figure |
+| D-REN54 | An unlinked dividend receipt next to a manual row for the same payment is reconciled in REN1, for page and PDF together. | Correcting only the PDF in REN3a. Matching by date and amount |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 

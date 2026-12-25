@@ -10,7 +10,7 @@ Verifica: REN9.1–3 and the variants by hand, Vitest, comparison on public Yaho
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren9--annual-model-rebalancing) · No prerequisites.
 [D-REN2](README.md) and the proposed [D-REN43, D-REN48–50](README.md#34-ren12a-ren9-and-ren3a-proposals) apply.
-Awaiting Codex's critique and Giorgio's approval. Implementation needs separate authorization.
+Codex's critique of 2026-12-25 is integrated (§ 5). Awaiting Giorgio's approval. Implementation needs separate authorization.
 
 ## 1. Outcome and scope (AFU)
 
@@ -37,10 +37,13 @@ Validate at the boundary that the weights are positive and sum to 1 within 1e−
 
 ### Prices
 
-- Use `adjclose`. Fall back to `close` only for the running month, where the two coincide. In an older month
+- Use `adjclose`. Fall back to `close` only for the live quote of the running month, where the two coincide. Elsewhere
   a raw close inside an adjusted series would create a false return, so treat it as missing.
 - Derive the month in the exchange time zone reported by Yahoo, never from the host's local clock.
 - Two quotes in the same month: the latest wins. The running month stays a partial month, as today.
+- **Same last day for every component.** Compare the exchange day of each component's latest quote
+  (`regularMarketTime`). If they differ, the series ends with the last month closed before the earliest of those days,
+  and the result is served but not cached. A model must not mix one price of the 20th with one of the 10th.
 
 ### Missing data (D-REN49)
 
@@ -57,10 +60,14 @@ an **empty series for seven days**. After REN9:
 - `buildIndexedSeries` rounds the index to two decimals before annualization and ranking. Return the
   full value. Displays already format it. This also affects the portfolio line of «Crescita di 100»,
   whose displayed value can change only in its last digit.
+- **A cached copy lasts at most until the month changes**, in the exchange time zone, and seven days within the
+  month. A copy of 28 December holds a partial December: served in January it would present that figure as the
+  closed year. If the January refresh fails, the old copy can still be served, but without the months that were not
+  closed when it was made. The client query key includes the same month, so an open tab follows the rule.
 - Add `mathVersion` to `benchmark-cache/{id}`. A document without it, or with another value, is a miss.
-  The client entry is not persisted, so it needs no migration. The deploy starts a new page session.
+  The client entry is not persisted, so it needs no migration.
 
-Files: `benchmarkSeries.ts` (new), `app/api/benchmarks/returns/route.ts`, `benchmarkPeriodReturn.ts`, the
+Files: `benchmarkSeries.ts` (new), `useBenchmarkReturns.ts`, `queryKeys.ts`, `app/api/benchmarks/returns/route.ts`, `benchmarkPeriodReturn.ts`, the
 comments that describe the monthly formula.
 
 ## 3. Acceptance cases
@@ -80,6 +87,10 @@ A synthetic 50/50 model, total 100, second leg always flat.
 | B6 old cache | Unversioned document one hour old | Recomputed |
 | B7 precision | One month of +0.004% | Index 100.004, not 100.00 |
 | B8 time zone | Quote at 1 July 00:00 New York, host in Los Angeles | July, not June |
+| B10 December closes | Copy of 28 Dec with the first leg at +20%. It closes at 0%. Read on 2 Jan | Copy refused, December **0%**, not +10% |
+| B10b refresh fails | As B10, Yahoo unavailable on 2 Jan | Old copy served up to **November** |
+| B11 misaligned quotes | First leg flat, quoted on the 20th. Second at 100 on the 10th, really 80 on the 20th | Running month **omitted**, never 0%. With both quotes of the 20th: −10% |
+| B12 unequal weights | 60/40, first leg +50% in Nov, −20% in Dec, +10% in Jan | Dec 72 + 40 = 112, reset 67.20 / 44.80, then 118.72: January **+6%** |
 | B9 single component | ACWI | Identical to the previous series |
 
 ## 4. Expected effect on real prices
@@ -98,11 +109,18 @@ All ten ETFs were complete, with no gaps. These are a plausibility check, not ac
 
 The largest shift is about half a point a year.
 
-## 5. Questions for the critique
+## 5. Critique and disposition
 
-1. Is the reset placed correctly between the December return and the January return?
-2. Can the running partial month, or a December still in progress, trigger an early reset?
-3. Is any reader of `buildIndexedSeries` relying on the two-decimal value?
+Codex, round 1 on `b7077b2`, 2026-12-25. Verdict: approvable with corrections. The reset is placed correctly.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| R4 A copy with a partial December survives into January | Realistic corner case | Accepted. Month rule for the cache (D-REN50), B10 and B10b |
+| R5 Components quoted on different days | Realistic corner case | Accepted. Same-day rule (D-REN49), B11 |
+| Extra 60/40 case | — | Added as B12 |
+
+Declared limit: a monthly bar does not state the day of its closing price. For months already closed the calculation
+trusts Yahoo's bar.
 
 ## 6. Gates
 

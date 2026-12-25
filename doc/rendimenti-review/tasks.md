@@ -226,6 +226,8 @@ endpoints, FX, signed linked legs, residual timing, unlinked cash and legacy cov
 - **REN2.3** Add ten units at 2500 GBp worth EUR 30 each. F = EUR 300, never 25000.
 - **Additional** Check the R01 double count and R02 lost trade on both fallback paths.
   Unlinked events cannot be matched solely by amount.
+- **Additional (D-REN54, proposed)** Receipt gross 50, net 37 without `expenseId`, plus a manual dividend row of 37.
+  Require an explicit reconciliation. Once reconciled: gross 50, net 37, never 87 and 74, on the page and in the PDF.
 
 ## REN16 — Dated Modified Dietz and cache precision
 

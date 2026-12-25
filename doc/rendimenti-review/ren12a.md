@@ -10,7 +10,8 @@ Verifica: REN12.1–2 and the variants below by hand, Vitest, emulator suite, on
 
 2026-12-24 · Base `2e2338d` · [Phase 0](tasks.md#ren12a--cache-dependency-on-expenses) · After REN11 (merged, #364).
 [D-REN8](README.md) and the proposed [D-REN43–47](README.md#34-ren12a-ren9-and-ren3a-proposals) apply.
-Awaiting Codex's critique and Giorgio's approval. Implementation needs separate authorization.
+Codex's critique of 2026-12-25 is integrated (§ 7). Its two blocking findings await a check by Codex, then
+Giorgio's approval. Implementation needs separate authorization.
 
 ## 1. Outcome and scope (AFU)
 
@@ -39,25 +40,41 @@ The last row matters most: a correct key alone would recompute the wrong number 
 `readExpenseFingerprint(ownerId)` runs before the cache decision and reads:
 
 1. **V** = `expense-totals-meta/{uid}.lastVerifiedAt`, the start of the last nightly check;
-2. **C** = the rows with `updatedAt > V`, on the existing index `expenses(userId, updatedAt ASC)`;
+2. **C** = the rows with `updatedAt > V − 24 h`, on the existing index `expenses(userId, updatedAt ASC)`;
 3. **N** = `count()` of the owner's rows.
 
 A pure function (`lib/utils/expenseFingerprint.ts`) returns `V | N | hash(C)`. The hash covers, for each
 row sorted by id: id, `updatedAt`, date, type, category, amount in cents and every field the return
 readers use (`linkedCashAssetId`, `feeOfTradeId`, transfer and debt links). `resolvePerformanceSetup`
-receives the result and `buildCacheKey` includes it.
+receives the result and `buildCacheKey` includes it. The 24-hour margin catches an edit stamped by a
+device whose clock is slow: without it, an edit made just after the nightly check could fall before V.
 
 **Why equal fingerprints mean equal rows.** With the same V, a created or edited row enters C with its
 content. A deletion lowers N, and compensating it needs a creation, which enters C. When V moves, the key
-changes and the figures are computed again once. C holds one day of edits, so the cost is
+changes and the figures are computed again once. C holds one or two days of edits, so the cost is
 one document, one count and a few rows, against the hundreds of rows of a full read.
 
 - **C above 200 rows** (a large import) or **V missing**, unreadable or in the future: the fingerprint is
   `unverified`. Compute from rows, show the result, do not read or write `performance-cache`.
 - **Fingerprint read failed**: same treatment. Offline, the persisted payload stays visible with its age, as today.
-- **Race**: read the fingerprint again after the expenses. Write `performance-cache` only if both are equal.
-  Otherwise figures of the old rows could be stored under the key of the new ones, or the reverse.
 - The 6-hour limit stays as a safety net.
+
+### Storing only what was really read
+
+Equal fingerprints before and after are not enough: a row created and deleted between the two leaves no
+trace in either, yet the calculation may have read it (critique R1). Follow this order:
+
+1. fingerprint F1; 2. totals and live rows; 3. calculation; 4. fingerprint F2; 5. validation, **after** F2.
+
+Write `performance-cache` only if all of these hold:
+
+- F1 = F2;
+- every live row read with `updatedAt > V − 24 h` is in the C of F2 with the same content;
+- for each year taken from totals, a `count()` made after F2 equals Σ `rowCount` of the totals **as read in step 2**.
+
+F1 = F2 means the rows are the same at both moments. A row that existed only in between is then either a live
+row missing from C, or one row too many in the totals, and the second and third tests find it. If validation fails,
+repeat once from step 1. If it fails again, show the result without storing it in Firestore and mark the query stale.
 
 The fingerprint is a React Query entry under `queryKeys.expenses.all(ownerId)`, with `staleTime: 0`. Every
 expense writer already invalidates that prefix, so a mounted page updates too, and each page opening
@@ -65,20 +82,24 @@ reads it again. While it is being read, keep the current placeholder and `isReco
 
 ## 3. Totals that cannot be trusted
 
-On a cache miss `readPerformanceExpenses` passes `verify: { V, C }` to `loadExpenseFlows`. A year is read
+On a cache miss `readPerformanceExpenses` passes `verify: { C }` to `loadExpenseFlows`. A year is read
 **whole from its rows** when either condition holds:
 
+- C contains a row dated in one of that year's months other than the running one;
 - for the months the plan takes from the totals, `count()` of the rows differs from Σ `rowCount`
-  (the running month is always read from its rows and stays out of both sides);
-- a row of C dated in a month other than the running one has `updatedAt` later than that month's `builtAt`.
+  (the running month is always read from its rows and stays out of both sides).
 
-The whole year, not the single month: a row moved inside the year does not say which month it left.
-The first test finds deletions and moves, the second finds edits and creations. `builtAt` is captured
-before the rebuild reads the rows, so a later write is never hidden. If verification fails, read all rows.
+The first test finds creations, edits and the destination of a move. The second finds deletions and the month a
+row left. The whole year is read because a moved row does not say where it came from.
+
+**No clock comparison.** `updatedAt` comes from the device and `builtAt` from the server, so their order proves
+nothing (critique R2). A recently changed closed month is therefore read from its rows even when its rebuild
+succeeded. The cost is that year's rows, once per change, until the change leaves C. The result is then cached.
+This also covers a slow rebuild that overwrites a newer one. If verification fails, read all rows.
 
 **Nightly check.** `verifyExpenseTotals` advances `lastVerifiedAt` even when its step «righe modificate»
 failed. C would then lose exactly the rows whose months were never rebuilt. Advance V only when that step
-completed (D-REN46). A failure in the later steps does not hold V back: the count test covers it.
+completed, and give its query the same 24-hour margin (D-REN46). A failure in the later steps does not hold V back: the count test covers it.
 
 Storico and FIRE do not pass `verify` and keep reading the totals as today. That is a declared limit.
 
@@ -111,28 +132,39 @@ All rows are in closed months, prices are unchanged, midpoint weighting applies.
 | A2 failed rebuild | REN12.1b with the rebuild returning 500 | Totals still say 200. Expected **0%**, not 9.09% |
 | A3 failed rebuild, move | A1b with the rebuild returning 500 | **10%**, whole year read from rows |
 | A4 race | The edit lands between the two fingerprint reads | Nothing written to the cache, next read 0% |
+| A4b transient row | 1000 → 1300, no income. A 300 row is created after F1, read, and deleted before F2 | F1 = F2 but validation fails. Never stored 0%, repeated read **30%** |
+| A4c transient, totals | A4b in a closed month whose totals were rebuilt with the row | Count after F2 differs from the totals read, **30%** |
 | A5 nightly failure | «righe modificate» fails after A2 | V unchanged, next read still 0% |
 | A6 custom range | Same edit with a custom range open | The range moves from 9.09% to 0% |
-| A7 slow clock | Edit stamped two hours early, still after V | Key changes, 0% |
+| A7 slow clock | V 00:00, totals rebuilt at 12:00 with 200. At 13:00 correct to 300, stamped 11:00, rebuild fails | C holds the row, year read from rows: **0%**, not 9.09% |
+| A7b slow clock near V | V 19:10, edit to 300 at 20:00 stamped 18:00, rebuild fails | Inside the margin: **0%** |
+| A7c compensation | Dec 1000, Jan 1100, Feb 1200. Delete a 100 income in Jan, create one in Feb stamped two hours early, both rebuilds fail | Count and sum of the year agree, C holds the new row: **10%**, not 9.09% |
 | A8 unchanged | Open twice with no edit | Second opening reads no expense history |
 
-Run A1–A4 against the emulator, in Europe/Rome and UTC. The emulator does not enforce indexes:
+Run A1–A4c and A7–A7c against the emulator, in Europe/Rome and UTC. The emulator does not enforce indexes:
 confirm the `updatedAt` index is published in production before release.
 
 ## 6. Declared limits
 
-- A device whose clock is behind V stamps an edit that C cannot see. The change appears after at most
-  6 hours. If the rebuild also failed and the amount alone changed, the nightly check's sum finds it.
+- A device whose clock is more than 24 hours slow can stamp an edit that C cannot see. The change then appears
+  within 6 hours if the rebuild succeeded, otherwise when the nightly sum finds the difference.
 - An edit made on another device appears at the next page opening, not live on a page already open.
-- A manual Admin edit that does not touch `updatedAt` has the same limit as the slow clock.
+- A manual Admin edit that does not touch `updatedAt` has the same limit.
 
-## 7. Questions for the critique
+## 7. Critique and disposition
 
-1. Some writers skip `updatedAt`: the reminder answers and series switch (`recurringReminderService.ts`), the unlink of a
-   payslip (`payslipService.ts`, `payslipIncome.ts`) and the removal of a debt split stamp (`debtRepaymentService.ts`).
-   None changes type, amount, date, category or a field the return formulas read. Is there one that does?
-2. Can two failed rebuilds compensate so that both tests of § 3 pass with a wrong month?
-3. Does the hash of C omit a field that a return reader uses?
+Codex, round 1 on `b7077b2`, 2026-12-25. Verdict: approvable with corrections.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| R1 A transient row can be stored under a valid key | Blocking | Accepted. Validation after F2 (§ 2), A4b and A4c |
+| R2 A slow clock defeats the comparison with `builtAt` | Blocking | Accepted. Comparison removed, 24-hour margin (§§ 2–3), A7 corrected, A7b added |
+| R3 Two failed rebuilds can compensate | Realistic corner case | Accepted. Solved by the same rule, A7c |
+
+A revision counter and server timestamps were the critique's alternatives. Both need every expense writer to change
+and a missed one fails silently, so the check stays on the reading side.
+Codex found no ordinary writer that changes a field read by the returns without setting `updatedAt`. The reminder
+answers, the payslip unlink and the removal of a debt split stamp skip it, but touch no such field.
 
 ## 8. Gates
 
