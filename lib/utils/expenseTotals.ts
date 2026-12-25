@@ -350,6 +350,8 @@ export interface ExpenseFlowSource {
   readRows(from: Date, to: Date): Promise<Expense[]>;
   /** Every row of one category (Rendimenti's dividends). */
   readCategoryRows?(categoryId: string): Promise<Expense[]>;
+  /** How many rows are dated inside `[from, to]`: what `verify` holds a total against. */
+  countRows?(from: Date, to: Date): Promise<number>;
 }
 
 export interface LoadExpenseFlowsOptions {
@@ -360,11 +362,72 @@ export interface LoadExpenseFlowsOptions {
   realRowsCategoryId?: string;
   /** See `planExpenseFlows`: the cron's Hall of Fame, after the nightly check. */
   trustRunningMonth?: boolean;
+  /**
+   * Rendimenti (doc/rendimenti-review/ren12a.md § 3, D-REN45): do not take a total on trust. A year is
+   * read whole from its rows when one of its closed or future months changed recently, or when the rows of
+   * the months the totals would give are not as many as the totals say. `changedRows` are the rows
+   * of the fingerprint, from the SAME snapshot as every read of `source`; null = not known, no total is used.
+   */
+  verify?: { changedRows: Expense[] | null };
+}
+
+/** Months (in order) as contiguous instants, both ends included. */
+function rangesOf(months: ItalyMonth[]): { from: Date; to: Date }[] {
+  const runs: [number, number][] = [];
+  for (const index of months.map(monthIndex)) {
+    const run = runs[runs.length - 1];
+    if (run && run[1] === index - 1) run[1] = index;
+    else runs.push([index, index]);
+  }
+  return runs.map(([first, last]) => ({ from: italyMonthStart(monthFromIndex(first)), to: italyMonthEnd(monthFromIndex(last)) }));
+}
+
+/**
+ * The years whose totals cannot vouch for their rows (`LoadExpenseFlowsOptions.verify`).
+ *
+ * The changed rows find a creation, an edit and the destination of a move; the count finds a
+ * deletion and the month a row left. The whole year goes, because a moved row does not say where it
+ * came from. `updatedAt` (the device's clock) is never compared with `builtAt` (the server's): so a
+ * month edited yesterday is read from its rows even when its rebuild went well.
+ */
+async function distrustedYears(
+  plan: ExpenseFlowPlan,
+  years: ExpenseTotalsYear[],
+  source: ExpenseFlowSource,
+  changedRows: Expense[] | null,
+  now: Date,
+): Promise<Set<number>> {
+  const every = new Set(years.map((doc) => doc.year));
+  const { countRows } = source;
+  if (changedRows === null || !countRows) return every;
+  const running = monthIndex(italyMonthOf(now));
+  const distrusted = new Set<number>();
+  for (const row of changedRows) {
+    const m = italyMonthOf(row.date);
+    if (monthIndex(m) !== running) distrusted.add(m.year);
+  }
+  try {
+    await Promise.all(
+      years
+        .filter((doc) => !distrusted.has(doc.year))
+        .map(async (doc) => {
+          const months = plan.totalsMonths.filter((m) => m.year === doc.year);
+          const expected = months.reduce((sum, m) => sum + (doc.months[monthKeyOf(m.month)]?.rowCount ?? 0), 0);
+          const counts = await Promise.all(rangesOf(months).map((range) => countRows(range.from, range.to)));
+          if (counts.reduce((sum, count) => sum + count, 0) !== expected) distrusted.add(doc.year);
+        }),
+    );
+  } catch (error) {
+    // A total that cannot be checked is not used: the rows say it.
+    console.warn('[expenseTotals] totals not verified, reading the rows', error);
+    return every;
+  }
+  return distrusted;
 }
 
 /**
  * THE reader of Fase A: bounds (2 reads) + the year documents (Y) + the live months' rows (the running
- * month: Em) + — Rendimenti — the dividend category's rows.
+ * month: Em) + — Rendimenti — the dividend category's rows, and one count per run of totals months.
  */
 export async function loadExpenseFlows(
   userId: string,
@@ -377,8 +440,16 @@ export async function loadExpenseFlows(
   const lastYear = Math.max(italyMonthOf(bounds.newest).year, italyMonthOf(options.now).year);
   const wanted: number[] = [];
   for (let year = firstYear; year <= lastYear; year++) wanted.push(year);
-  const years = await source.readYears(wanted);
-  const plan = planExpenseFlows(years, bounds, options.now, options.from, options.trustRunningMonth);
+  let years = await source.readYears(wanted);
+  let plan = planExpenseFlows(years, bounds, options.now, options.from, options.trustRunningMonth);
+  if (options.verify) {
+    const distrusted = await distrustedYears(plan, years, source, options.verify.changedRows, options.now);
+    if (distrusted.size > 0) {
+      // A year without its document is read from its rows (§ 4.3): dropping it is the whole fallback.
+      years = years.filter((doc) => !distrusted.has(doc.year));
+      plan = planExpenseFlows(years, bounds, options.now, options.from, options.trustRunningMonth);
+    }
+  }
   const realCategory = options.realRowsCategoryId && source.readCategoryRows ? options.realRowsCategoryId : undefined;
   const [liveChunks, categoryRows] = await Promise.all([
     Promise.all(plan.liveRanges.map((range) => source.readRows(range.from, range.to))),

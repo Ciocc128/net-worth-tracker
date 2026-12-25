@@ -30,7 +30,7 @@
 import { isDemoUid } from '@/lib/utils/demoAccount';
 
 /** Bump on any breaking change to a persisted payload's shape — see the header. */
-export const PERSIST_CACHE_VERSION = '2';
+export const PERSIST_CACHE_VERSION = '3';
 
 /** A persisted cache older than this is discarded whole on restore. */
 export const PERSIST_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -92,6 +92,18 @@ export const PERSISTED_QUERY_PREFIXES: readonly (readonly string[])[] = [
   ['market-anchors'],
 ];
 
+/**
+ * How a metrics key says «computed on expenses nobody could vouch for» (REN12a: never checked, too
+ * many changed rows, or the route down). Written by `buildCacheKey`, read below: such a payload is
+ * shown and stored nowhere, neither on Firestore nor here.
+ */
+export const UNVERIFIED_EXPENSES_MARK = 'xunverified';
+
+function isUnverifiedMetrics(queryKey: readonly unknown[]): boolean {
+  const name = queryKey[3];
+  return matchesPrefix(queryKey, ['performance', 'data']) && typeof name === 'string' && name.includes(UNVERIFIED_EXPENSES_MARK);
+}
+
 function matchesPrefix(queryKey: readonly unknown[], prefix: readonly string[]): boolean {
   return prefix.every((segment, index) => queryKey[index] === segment);
 }
@@ -110,7 +122,7 @@ export function resolvePersistedOwner(queryKey: readonly unknown[]): string | nu
 
 /**
  * Whether a query with this key may be written to IndexedDB: one of the persisted prefixes, with an
- * owner, and never the demo account's.
+ * owner, never the demo account's, never metrics computed on unverified expenses.
  *
  * @param queryKey - The React Query key
  * @param demoUid - The demo uid; defaults to the build-time env value (a parameter so a test can set it)
@@ -120,6 +132,6 @@ export function isPersistableQuery(
   demoUid: string | undefined = process.env.NEXT_PUBLIC_DEMO_USER_ID,
 ): boolean {
   const owner = resolvePersistedOwner(queryKey);
-  if (owner === null) return false;
+  if (owner === null || isUnverifiedMetrics(queryKey)) return false;
   return !isDemoUid(owner, demoUid);
 }

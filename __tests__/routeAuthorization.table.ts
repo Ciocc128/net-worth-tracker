@@ -122,6 +122,7 @@ export const ROUTE_TABLE: RouteRow[] = [
 
   { route: 'goals', method: 'POST', kind: 'owner', request: body({ goal: {} }) },
   { route: 'hall-of-fame/recalculate', method: 'POST', kind: 'owner', request: body({}) },
+  { route: 'performance/expenses', method: 'POST', kind: 'owner', request: (account) => ({ body: { ownerId: account, mode: 'fingerprint' } }) },
   { route: 'performance/yields', method: 'POST', kind: 'owner', request: body({ periods: [{ key: 'ytd', startDate: '2026-01-01T00:00:00.000Z', dividendEndDate: '2026-03-31T00:00:00.000Z', numberOfMonths: 3 }] }) },
 
   { route: 'portfolio/exposure', method: 'GET', kind: 'viewer', request: () => ({}), note: 'a delegate reads their own account (functional, out of S1)' },

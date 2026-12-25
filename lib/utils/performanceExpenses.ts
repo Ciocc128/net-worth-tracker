@@ -1,0 +1,48 @@
+/**
+ * The answer of `POST /api/performance/expenses`, as it travels (doc/rendimenti-review/ren12a.md § 2).
+ */
+
+import type { Expense } from '@/types/expenses';
+
+/**
+ * The fields of a row the readers of Rendimenti and of the PDF use. A list and not the whole
+ * document: notes, links and the settlement's bookkeeping stay on the server, and a nested
+ * Timestamp could not be told from an object at the other end.
+ */
+export const PERFORMANCE_EXPENSE_FIELDS = [
+  'id',
+  'userId',
+  'type',
+  'categoryId',
+  'categoryName',
+  'subCategoryId',
+  'subCategoryName',
+  'amount',
+  'currency',
+  'linkedCashAssetId',
+  'transferCashAssetId',
+  'feeOfTradeId',
+  'aggregateCount',
+] as const satisfies readonly (keyof Expense)[];
+
+const DATE_FIELDS = ['date', 'createdAt', 'updatedAt'] as const;
+
+/** A row on the wire: the fields above, the dates as ISO strings. */
+export type PerformanceExpenseWire = Pick<Expense, (typeof PERFORMANCE_EXPENSE_FIELDS)[number]> & Record<(typeof DATE_FIELDS)[number], string>;
+
+export interface PerformanceExpensesAnswer {
+  fingerprint: string | null;
+  /** Only in mode `flows`. */
+  rows?: PerformanceExpenseWire[];
+}
+
+export function toPerformanceExpenseWire(row: Expense): PerformanceExpenseWire {
+  const wire: Record<string, unknown> = {};
+  for (const field of PERFORMANCE_EXPENSE_FIELDS) if (row[field] !== undefined) wire[field] = row[field];
+  for (const field of DATE_FIELDS) wire[field] = row[field].toISOString();
+  return wire as unknown as PerformanceExpenseWire;
+}
+
+export function fromPerformanceExpenseWire(wire: PerformanceExpenseWire): Expense {
+  return { ...wire, date: new Date(wire.date), createdAt: new Date(wire.createdAt), updatedAt: new Date(wire.updatedAt) };
+}

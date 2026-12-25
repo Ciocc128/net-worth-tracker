@@ -38,12 +38,14 @@ export const queryKeys = {
   },
 
   // Rendimenti — the pre-computed metrics, named by the service's own cache key (every input they
-  // depend on: a changed snapshot, base or setting is a new key), and the dividend yields, named by
+  // depend on: a changed snapshot, base, setting or expense is a new key), and the dividend yields, named by
   // the windows asked. Both persisted (lib/constants/persistCache.ts): a reload paints the last
   // known figures and rereads behind them.
   performance: {
     data: (userId: string, cacheKey: string) => ['performance', 'data', userId, cacheKey] as const,
     yields: (userId: string, periodsSignature: string) => ['performance', 'yields', userId, periodsSignature] as const,
+    // A custom range, by its months and the same cache key. Not persisted.
+    custom: (userId: string, range: string, cacheKey: string) => ['performance', 'custom', userId, range, cacheKey] as const,
   },
 
   // Hall of Fame — the pre-computed rankings document (hall-of-fame/{uid}).
@@ -74,6 +76,9 @@ export const queryKeys = {
     // Under `all` like every expense key, so a write's invalidation reaches it after the rebuild.
     flows: (userId: string, fromIso: string, realRowsCategoryId: string) =>
       ['expenses', userId, 'flows', fromIso, realRowsCategoryId] as const,
+    // What Rendimenti's cache key says about the rows (doc/rendimenti-review/ren12a.md § 2). Under
+    // `all`, so every expense write makes a mounted Rendimenti ask it again.
+    fingerprint: (userId: string) => ['expenses', userId, 'fingerprint'] as const,
     // One closed year's income from its totals document (the budget plan's «Nel 2025 …»).
     yearIncome: (userId: string, year: number) => ['expenses', userId, 'year-income', year] as const,
     month: (userId: string, year: number, month: number) =>

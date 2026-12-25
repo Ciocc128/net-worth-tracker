@@ -16,7 +16,7 @@ import { resolveGainShare, resolveTaxMultiplier } from '@/lib/utils/withdrawalTa
 import { buildFlowSchedule, flowsRequirementAdjustment, type DatedFlowsInput, type FlowSchedule } from '@/lib/utils/datedFlows';
 import { quotaAtTarget } from '@/lib/utils/fireDepletion';
 import { FIRE_HISTORY_LOOKBACK_MONTHS } from '@/lib/utils/expenseWindows';
-import { calculateTotalExpenses, calculateTotalIncome, getExpensesByDateRange } from './expenseService';
+import { calculateTotalExpenses, calculateTotalIncome } from './expenseService';
 
 export interface FIREMetrics {
   // Input values
@@ -746,47 +746,13 @@ function lastFullYearBounds(now: Date): { lastYear: number; start: Date; end: Da
  * gives only 3 months of data, which dramatically understates annual spending and makes
  * FIRE metrics like "years of expenses" misleading. The last full year is the most
  * representative baseline for planning purposes. Coast FIRE computes it on the rows of the FIRE
- * page's recent window (`fireWindows`); `getAnnualExpenses` below is the same figure read by
- * range, for the PDF.
+ * page's recent window (`fireWindows`), the PDF on its one read of the expenses.
  *
  * @param expenses - Any list that holds the whole of last year
  */
 export function computeLastYearExpenses(expenses: Expense[], now: Date): number {
   const { start, end } = lastFullYearBounds(now);
   return calculateTotalExpenses(selectExpensesBetween(expenses, start, end));
-}
-
-/**
- * Calculate annual expenses for the last fully completed year (the PDF's reader; the pages
- * compute the same figure in memory with `computeLastYearExpenses`).
- */
-export async function getAnnualExpenses(userId: string): Promise<number> {
-  try {
-    const now = new Date();
-    const { start, end } = lastFullYearBounds(now);
-    const expenses = await getExpensesByDateRange(userId, start, end);
-    return computeLastYearExpenses(expenses, now);
-  } catch (error) {
-    console.error('Error calculating annual expenses:', error);
-    throw new Error('Failed to calculate annual expenses');
-  }
-}
-
-/**
- * Calculate annual income for current year (January 1st to today)
- */
-export async function getAnnualIncome(userId: string): Promise<number> {
-  try {
-    const now = new Date();
-    const { year: currentYear } = getItalyMonthYear(now);
-    const startDate = new Date(currentYear, 0, 1);
-
-    const expenses = await getExpensesByDateRange(userId, startDate, now);
-    return calculateTotalIncome(expenses);
-  } catch (error) {
-    console.error('Error calculating annual income:', error);
-    throw new Error('Failed to calculate annual income');
-  }
 }
 
 /**

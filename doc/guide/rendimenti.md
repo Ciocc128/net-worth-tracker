@@ -13,16 +13,34 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 ## Rendimenti — every collection read once (`lib/hooks/usePerformanceData.ts`, `lib/query/performanceQueries.ts`)
 
-- **Depth two, eight API calls** (2026-10-04; it was four to five round trips in series and seventeen calls). First the six
+- **The figures follow the expenses** (REN12a, 2026-12-25, D-REN43–47, `doc/rendimenti-review/ren12a.md`). Until then the cache key
+  did not hold them, and a corrected row waited six hours or «Aggiorna». Now the key carries the FINGERPRINT of the rows,
+  `V|N|hash(C)` (`lib/utils/expenseFingerprint.ts`: the last nightly check, the count, the rows changed since 24 hours before
+  it), given by `POST /api/performance/expenses` (`lib/server/performanceExpenses.ts`). Rules that hold it together:
+  - **Fingerprint and rows come from ONE read-only transaction**, and a payload is stored only under the fingerprint that
+    came WITH its rows, never the one asked (`readUnderKey`: it files the payload, moves the fingerprint, throws
+    `ExpensesMovedError`, which no reader shows as a failure). Reading them apart lets a temporary row be cached under a
+    key where it does not exist (A4d). Never split the two reads.
+  - **A late answer never moves the page back.** `readUnderKey` sets the fingerprint only when nobody read one since its own
+    read began; otherwise it asks the server again (Codex's review: an income deleted meanwhile came back as 0% over 30%).
+  - **`null` = unverified** (never checked, over 200 changed rows, route down): the figures are right, stored nowhere (nor in IndexedDB: `UNVERIFIED_EXPENSES_MARK`), and
+    named by the instant of the reading.
+  - **A total is used only when the rows confirm it** (`verify` in `loadExpenseFlows`): a year with a changed row outside the
+    running month, or whose count differs, is read whole from its rows.
+  - The fingerprint query has `staleTime: 0` and sits under `expenses.all`, so every opening and every expense write asks it again;
+    only the metrics wait for it, never the yields. A new reader of the page's expenses goes through `readPerformanceFlows`.
+  - Suites: `expenseFingerprint`, `performanceExpensesRoute`, `performanceQueries`, `expenseTotals` and, on the emulator,
+    `ren12aEmulator` (`scripts/checkRen11Emulator.sh`, in CI).
+- **Depth two** (2026-10-04; it was four to five round trips in series and seventeen calls). First the fingerprint and the six
   collections through the app's shared hooks — snapshots, assets, settings, pension contributions, dividend receipts, the
   ledger — then, TOGETHER, the pre-computed metrics and the dividend yields. The page never calls a read service and never
   holds the collections in state: `usePerformanceData(ownerId)` is its one door, and the base its charts read is
   `resolvePerformanceSetup(inputs).base`, the service's own resolution.
-- **`getAllPerformanceData(userId, forceRefresh, inputs?)` takes the inputs already read**: the page hands over what the
+- **`getAllPerformanceData(userId, forceRefresh, inputs?, now?, expenseFingerprint?)` takes the inputs already read** and returns `{ data, expenseFingerprint }`: the page hands over what the
   hooks hold, so the service reads only `performance-cache/{uid}` (one `getDoc`) and, on a miss, the expenses. Without
-  `inputs` it reads the five collections itself and computes the same payload (`__tests__/performanceInputs.test.ts`: the
+  `inputs` it reads the six collections itself and computes the same payload (`__tests__/performanceInputs.test.ts`: the
   equivalence, seen red with `assets: []` handed over). `resolvePerformanceSetup` is the pure head of that function — base,
-  risk-free rate, dividend category, cache key — and the page's metrics query is NAMED by that cache key
+  risk-free rate, dividend category, `cacheKeyFor(fingerprint)` — and the page's metrics query is NAMED by that cache key
   (`['performance', 'data', uid, cacheKey]`): the metrics are read again exactly when an input that decides them changes.
 - **The yields: one route, asked with the metrics, never after them.** `POST /api/performance/yields` takes the periods in
   its body and reads dividends, assets and snapshots ONCE (the two routes it replaced, `/api/performance/yoc` and
@@ -45,8 +63,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   said «sto rileggendo» over it. A change of shape of `PerformanceData` now owes a `PERSIST_CACHE_VERSION` bump.
 - **«Aggiorna» reads everything anew and stands the observers still** (`paused`): it invalidates the six keys, recomputes
   the metrics with `forceRefresh` on the fresh inputs and asks the yields again, the two together, then moves the page's
-  clock so its queries find both answers under their keys. A custom range is dropped by a refresh (it was measured on the
-  snapshots of before) and the page returns to the year to date — until 2026-10-04 the refresh left «CUSTOM» selected with
+  clock so its queries find both answers under their keys. A custom range is dropped by a refresh and the page returns to the year to date — until 2026-10-04 the refresh left «CUSTOM» selected with
   no metrics, which read as «servono almeno due snapshot».
 - **A yield that cannot be read is not a failed page**: the yields gate the WAIT (the hero appears with them) but not the
   failure — the metrics show without them, as with the old routes, and the query does not retry.
@@ -155,7 +172,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   IRR offsets. Its event instants come from `italyMonthStart` / `italyMonthEnd` in `expenseTotals`.
   The reference clock belongs to one read and names the metrics and yield query. Italian midnight
   refreshes the mounted page's clock. Cash flow rows persist their `YYYY-MM` key through both caches.
-  Version `v11-fork` and the browser cache buster discard old payloads. The periodic email and its
+  `CACHE_MATH_VERSION` (`v12-fork` since REN12a) and the browser cache buster (`3`) discard old payloads. The periodic email and its
   comparisons use half-open Admin windows, retaining sub-millisecond rows before conversion to Dates.
   Linked income rows resolve their owner's registry receipt even if its payment is outside the period.
 
@@ -214,7 +231,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Plusvalenze realizzate is off the axis** (`aggregateRealizedByYear` on ALL trades) and absent without a closed sale — then «Capitale e mercato» takes 12 columns (a conditional span, like the Panoramica's Costi/Obiettivi), never a hidden spacer for a tile that may exist. A failed read of the ledger's meta is an `ErrorNotice` in its cell since 2026-10-14 (`resolveRealizedGainsState`, § Composizione mobile), never a vanished tile.
 - **The heatmap is a `<table>`** (years are rows, months columns, `scope` on both) with sign-token fills at three alphas cut by ONE table, `HEATMAP_STEPS` (< 1 · < 2,5 · ≥ 2,5 — the cells through `heatmapCellStyle`, an inline `color-mix(in oklab, var(--positive) 30|55|85%, transparent)` because a class cannot cross-fade and an inline colour can; the legend prints the SAME thresholds, it said «−5% … 0 … +5%» until 2026-09-20). A measured month is a `<button>` inside its `td` and the grid is ONE Tab stop (`useRovingFocus`, Left/Right a month, Up/Down a year, Enter/tap pins, Escape releases); the figure is the reading line under the grid (`data-heatmap-reading`, `hovered ?? focused ?? pinned`), never a `title` and never a hover tip — on touch and for a sighted keyboard reader those were nothing. No figure is printed in a cell, so the AA text floor does not apply to the fills; cells are 44px tall below desktop (twelve columns leave ~21px of width).
 - **The period TRANSFORMS, it is not replaced (2026-09-12, DESIGN.md → The Period-Transforms Rule).** There is no `key` on the tile grid any more (`periodRenderKey` is gone, and with it `renderKey`/`revealKey` down to the underwater chart): a period switch keeps every tile mounted and each one carries its own change. The hero glides from the figure it showed (`useCountUp({ fromPrevious: true })`), the two hand-written plots glide index by index (`useMorphingSeries` over `lib/utils/seriesMorph.ts`: the series on screen is RESAMPLED onto the incoming length by linear interpolation, then every index eases to its target in 420 ms; a `null` is a gap from the first frame; the resampling only ever describes where the glide starts, never what is measured — the hover reads `points`, the landed data, not the frame), the heatmap fades cell by cell (`transition-colors` on the inline fill) and its years enter/leave on a 220 ms fade (`AnimatePresence` over `motion.tr`), Attribuzione's rows re-rank in place (`layout="position"`, the 400/35 spring) and their bars slide to the new width (`transition-[width]`), the underwater area interpolates through Recharts. Reduced motion jumps everywhere (`useMorphingSeries` and `useCountUp` read `matchMedia`, the CSS transitions carry `motion-safe:`, the Framer pieces sit under `MotionConfig`). Only a REFRESH — which re-reads the data — dims the grid; a period switch never does. Two series measured on the same window (the seed's YTD and Storico, both feb–set of one year) draw the same path and glide nowhere: that is correctness, not a missing animation.
-- **The page holds no loader and no effect for its reads** (2026-10-04): `usePerformanceData` derives everything from queries; the one state the page keeps beside the hook is the custom range's metrics.
+- **The page holds no loader and no effect for its reads** (2026-10-04): `usePerformanceData` derives everything from queries; the one state the page keeps beside the hook is the custom range's MONTHS (REN12a): its metrics are a query like the others (`performanceRangeQueryOptions`), so an open range follows a corrected expense too.
 - **recharts is not in Rendimenti's initial JavaScript** (2026-09-30): the tiles are hand-written SVG, and the Dettaglio's three plots — the two rolling charts (`components/performance/RollingLineChart.tsx`) and `UnderwaterDrawdownChart` — are `lazyComponent`s at module level in `PerformanceDettaglio` (`components/ui/lazy-component.tsx`, no Suspense), preloaded once the page is idle (`usePreloadWhenIdle`; the Dettaglio mounts after the data), so an opening draws them in that render (~4 ms on the mirror, 330 ms with `next/dynamic`); before the chunk each placeholder is 220px like the plot (`DETTAGLIO_CHART_HEIGHT`, `layout-shift` 0 at 1440 and 390). The initial JS went 686 → 566 KB gz; pinned by `e2e/bundle.lazy.spec.ts` (no placeholder ever seen after the chunk arrived; both halves seen red). An empty underwater series is decided in the Dettaglio (no chunk, no 220px box for one line); the rolling point types come from `RollingLineChart` as `import type` ONLY — a value import would put the module, and recharts, back in the page's graph.
 
 ## Rendimenti — Contributi: one answer (`summarizeCapitalEntered`, `components/performance/tiles/ContributiTile.tsx`)
@@ -306,7 +323,8 @@ Composed on 2026-10-14 (its spec, retired the same day, is in `git log -- doc/mo
   rows in every month (`buildReturnFlowAdjustments` matches them to the ledger by id and reads `linkedCashAssetId`), the
   running month from its rows (the B3 cutoff still cuts it at the snapshot's day). `getCashFlowsFromExpenses` and the
   adjustments group by the ITALIAN month (D-TM6): in a browser in Italy no figure moves, on a server in UTC a row saved at
-  midnight of the 1st stops falling in the month before. `CACHE_MATH_VERSION` unchanged: same figures (CA4, CA5).
+  midnight of the 1st stops falling in the month before. Same figures (CA4, CA5). Since REN12a the list comes from the server
+  (`readPerformanceFlows`), its totals checked against the rows.
 
 ## Per-page blind spots
 

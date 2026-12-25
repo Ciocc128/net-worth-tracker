@@ -251,7 +251,7 @@ async function main(): Promise<void> {
   check('expected (stripped) has sufficient data', !expected.hasInsufficientData);
 
   // "Actual": the real service, doing its own fetch + exclusion internally.
-  const actual = await getAllPerformanceData(TEST_UID, true);
+  const actual = (await getAllPerformanceData(TEST_UID, true)).data;
   check('actual (getAllPerformanceData) has sufficient data', !actual.allTime.hasInsufficientData);
   check(
     'TWR: actual matches hand-stripped expected',

@@ -12,7 +12,7 @@ Verifica: REN12.1–2 and the variants below by hand, Vitest, emulator suite, on
 [D-REN8](README.md) and [D-REN43–47](README.md#34-ren12a-ren9-and-ren3a-decisions) apply.
 Codex's critique of 2026-12-25 is integrated (§ 7). Codex then confirmed R2 as solved and R1 as
 still open. The single snapshot of § 2 answers it. Giorgio approved the specification and all cases on 2026-12-25:
-Codex checks R1 in the code review. Implementation needs separate authorization.
+Codex checks R1 in the code review. Code authorized and written on 2026-12-25; its review and the Mac round are due.
 
 ## 1. Outcome and scope (AFU)
 
