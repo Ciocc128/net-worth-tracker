@@ -154,7 +154,10 @@ export function CreateManualSnapshotModal({
   // The first refused field, a new object at every refusal: its tab may have to open before it can take the focus.
   const [refusedField, setRefusedField] = useState<{ id: string } | null>(null);
   useEffect(() => {
-    if (refusedField) document.getElementById(refusedField.id)?.focus();
+    if (!refusedField) return;
+    // A frame later: Radix mounts what the tab holds one render after it opens.
+    const frame = requestAnimationFrame(() => document.getElementById(refusedField.id)?.focus());
+    return () => cancelAnimationFrame(frame);
   }, [refusedField]);
 
   const [isCreating, setIsCreating] = useState(false);

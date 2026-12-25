@@ -98,6 +98,10 @@
 
 ## 🐛 Bug Fixes
 
+- **Patrimonio, Operazioni, Dividendi, Storico** — Fixed the figures typed with a comma: «12,5» units at «80,40 €» are read as written in any browser language, where an English one could turn them into 125 and 8040. A figure that cannot be read stays on screen, says why and blocks the save; a pasted «1,234» asks whether it is 1,234 or 1.234; on a phone a ± button writes a negative balance.
+- **Patrimonio › Operazioni** — Fixed the fee of a trade that could not be removed: emptying «Commissioni» now takes it off the trade and off Cashflow.
+- **Cashflow › Dividendi** — Fixed a payment whose withheld tax moved by a few cents when only its note was edited.
+
 - **Rendimenti, Storico, Previdenza and periodic emails** — Measures use the Italian calendar, including purchases, payments and pension contributions recorded near midnight. The page and the report agree on the measured months and their comparisons, and the year-to-date switches at Italian midnight even if the page stays open.
 
 - **Patrimonio — Movimenti** — Fixed the return figures of an instrument going wrong right after you added, changed or removed a trade from the window, until you closed and reopened it (buying 5 more units on a position of 10 could show a loss of 350 € where there was a gain of 250 €), and «Vendi tutto» offering the quantity you held before, which saved a partial sale. While the registry is being read again the three figures are hidden and the trade buttons wait; if the reading fails, the window says so and offers «Riprova». If the position changes after you press «Vendi tutto» and before you save, the sale waits until you press it again or correct the quantity.

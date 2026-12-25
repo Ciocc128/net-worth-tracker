@@ -465,7 +465,7 @@ for (const shortcut of [false, true]) {
       await expect(form.locator('#trade-quantity')).toHaveValue(shortcut ? '10' : '4');
       await expect(form.locator('#trade-price')).toHaveValue('125');
       await expect(form.locator('#trade-note')).toHaveValue('bozza da tenere');
-      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1.25');
+      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1,25');
       const submit = form.getByRole('button', { name: 'Registra operazione' });
       if (shortcut) await expect(submit).toBeDisabled();
       else await expect(submit).toBeEnabled();
@@ -477,7 +477,7 @@ for (const shortcut of [false, true]) {
       await expect(form.getByRole('radio', { name: 'Compra' })).toHaveAttribute('aria-checked', 'true');
       await expect(form.locator('#trade-quantity')).toHaveValue('');
       await expect(form.locator('#trade-note')).toHaveValue('');
-      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1.3');
+      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1,3');
     });
   });
 }

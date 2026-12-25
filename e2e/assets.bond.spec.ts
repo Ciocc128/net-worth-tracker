@@ -93,7 +93,7 @@ test('a BTP€i and a zero-coupon bond write what the pure layer promises', asyn
     await page.getByRole('row').filter({ hasText: 'Ornitorinco' }).getByRole('button', { name: /^Modifica / }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('combobox', { name: "Indicizzazione all'inflazione" })).toContainText('BTP€i');
-    await expect(dialog.locator('#bondIndexationCoefficient')).toHaveValue('1.25');
+    await expect(dialog.locator('#bondIndexationCoefficient')).toHaveValue('1,25');
     await dialog.getByRole('button', { name: 'Salva modifiche' }).click();
     await expect(dialog).toBeHidden({ timeout: 60_000 });
 
@@ -106,7 +106,7 @@ test('a BTP€i and a zero-coupon bond write what the pure layer promises', asyn
 
     // ── 2. A trade on the BTP€i: coefficient asked, quote × coefficient stored ──
     await page.getByRole('row').filter({ hasText: 'Ornitorinco' }).getByRole('button', { name: /^Registra operazione su / }).click();
-    await expect(dialog.locator('#trade-indexation-coefficient')).toHaveValue('1.25');
+    await expect(dialog.locator('#trade-indexation-coefficient')).toHaveValue('1,25');
     await dialog.locator('#trade-quantity').fill('1000');
     await dialog.locator('#trade-price').fill('97');
     await dialog.locator('#trade-indexation-coefficient').fill('1.26');
@@ -144,7 +144,7 @@ test('a BTP€i and a zero-coupon bond write what the pure layer promises', asyn
     // coupon date, so the asset form (and the cron, same rule) still read 1,25 (owner's tour, 2026-09-11).
     await openPatrimonio(page);
     await page.getByRole('row').filter({ hasText: 'Ornitorinco' }).getByRole('button', { name: /^Modifica / }).click();
-    await expect(dialog.locator('#bondIndexationCoefficient')).toHaveValue('1.25');
+    await expect(dialog.locator('#bondIndexationCoefficient')).toHaveValue('1,25');
     // Switching the mechanism away and back keeps the coefficient (it used to be cleared).
     const mechanism = dialog.getByRole('combobox', { name: "Indicizzazione all'inflazione" });
     await mechanism.click();
@@ -152,7 +152,7 @@ test('a BTP€i and a zero-coupon bond write what the pure layer promises', asyn
     await expect(dialog.locator('#bondIndexationCoefficient')).toHaveCount(0);
     await mechanism.click();
     await page.getByRole('option', { name: /BTP€i/ }).click();
-    await expect(dialog.locator('#bondIndexationCoefficient')).toHaveValue('1.25');
+    await expect(dialog.locator('#bondIndexationCoefficient')).toHaveValue('1,25');
     await dialog.getByRole('button', { name: 'Annulla' }).click();
     await expect(dialog).toBeHidden();
 

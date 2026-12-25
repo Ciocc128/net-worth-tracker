@@ -1042,6 +1042,55 @@ function OwnerSharesRows({
   );
 }
 
+/** The class of a composition row (`children`), its percentage and the delete; a message takes a line of its own under them. */
+function CompositionRowHead({
+  id,
+  percentage,
+  onChange,
+  isRefused,
+  onRemove,
+  children,
+}: {
+  id: string;
+  percentage: NumberDraft;
+  onChange: (draft: NumberDraft) => void;
+  isRefused: boolean;
+  onRemove: () => void;
+  children: React.ReactNode;
+}) {
+  const [isRevealed, setIsRevealed] = useState(false);
+  const message = isRevealed || isRefused ? compositionRowProblem(percentage) : null;
+  return (
+    <>
+      <div className="grid grid-cols-[1fr_5rem_auto] items-center gap-2">
+        {children}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <NumberField
+            id={id}
+            ariaLabel="Percentuale"
+            placeholder="%"
+            value={percentage}
+            onChange={onChange}
+            // Empty is worth 0, and leaving the field says so.
+            onBlur={() => onChange(zeroWhenEmpty(percentage, PERCENT))}
+            rule={PERCENT}
+            error={message ?? undefined}
+            externalMessage={{ id: `${id}-error`, onReveal: setIsRevealed }}
+          />
+        </div>
+        <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={onRemove} aria-label="Togli la riga">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+      {message && (
+        <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+          {message}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** One member's quota; its message takes a line of its own under the row, which has no room for it. */
 function OwnerShareRow({
   id,
@@ -2763,7 +2812,13 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                     // Each entry: asset class + % + delete on row 1; subcategory (full width) on row 2 if present.
                     // Two-call pattern for onValueChange was a stale-closure bug — batch both fields in one setComposition.
                     <div key={index} className="space-y-2">
-                      <div className="grid grid-cols-[1fr_5rem_auto] gap-2 items-center">
+                      <CompositionRowHead
+                        id={`composition-${index}`}
+                        percentage={comp.percentage}
+                        onChange={(draft) => updateCompositionEntry(index, 'percentage', draft)}
+                        isRefused={isCompositionRefused}
+                        onRemove={() => removeCompositionEntry(index)}
+                      >
                         <Select
                           value={comp.assetClass}
                           onValueChange={(value) => {
@@ -2784,28 +2839,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                             ))}
                           </SelectContent>
                         </Select>
-                        <NumberField
-                          id={`composition-${index}`}
-                          ariaLabel="Percentuale"
-                          placeholder="%"
-                          value={comp.percentage}
-                          onChange={(draft) => updateCompositionEntry(index, 'percentage', draft)}
-                          // Empty is worth 0, and leaving the field says so.
-                          onBlur={() => updateCompositionEntry(index, 'percentage', zeroWhenEmpty(comp.percentage, PERCENT))}
-                          rule={PERCENT}
-                          refused={isCompositionRefused}
-                          externalMessage={{ id: `composition-${index}-error`, onReveal: () => {} }}
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="shrink-0"
-                          onClick={() => removeCompositionEntry(index)}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </div>
+                      </CompositionRowHead>
                       {hasSubCategories && (
                         <Select
                           value={comp.subCategory || ''}

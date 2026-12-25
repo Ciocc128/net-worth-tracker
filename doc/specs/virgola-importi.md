@@ -621,3 +621,16 @@ Non bloccanti: «12-50» con ± ora resta illeggibile. Mese / Anno: riscrivere l
 
 Secondo giro (24/12, `fc525dd..7fce25b`): approvabile, sette su sette chiusi. Il suggerimento sulle 61 rate è recepito:
 «Genera campi rate» rifiuta subito un numero fuori da 2–60 o non intero.
+
+## 13. Esito di VI2 (25/12/2026)
+
+Finestre passate a `NumberField`: operazione, strumento (composizione, PMC da più broker e quote degli intestatari
+comprese), calcolatore tasse, snapshot a mano, dati di prova, pagamento, inflazione della cedola. Restano numerici solo
+gli anni della cedola a scalini, l'anno dello snapshot e il numero di mesi dei dati di prova.
+
+- Casi del § 8 in `e2e/importiStrumentiCases.ts`, eseguiti in un browser italiano e in uno inglese.
+- «Vendi tutto» con la disponibilità che cambia (6.2.9, primo e quarto punto) resta in `e2e/assets.movements.spec.ts`.
+- La ritenuta proposta su un pagamento nuovo ha otto decimali, quanti ne mostra il campo; prima ne aveva quattro.
+- Trovato e non corretto, fuori da questa task: in modifica di un'operazione il conto di regolamento e la nota non si
+  possono togliere, per lo stesso motivo della commissione (una chiave assente lascia il valore di prima). Letto nel
+  codice (`lib/server/assetTransactionUseCase.ts`), non provato nell'app.

@@ -127,7 +127,7 @@ test('the TAN typed on the loan is saved, and the loan reads as a negative row o
   await expect(row).toContainText('mutuo su Abitazione principale');
   await row.getByRole('button', { name: `Modifica ${LOAN_NAME}`, exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('#quantity')).toHaveValue(String(DEBT), { timeout: 30_000 });
+  await expect(dialog.locator('#quantity')).toHaveValue('200.000', { timeout: 30_000 });
   await dialog.locator('#debtInterestRate').fill('3.6');
   await dialog.locator('button[type=submit]').click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
