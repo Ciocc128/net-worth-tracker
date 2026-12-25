@@ -115,6 +115,12 @@ export class ExpensesMovedError extends Error {
 /** One retry, as every read of the app — but not when the page has already been sent to another key. */
 const retryUnlessMoved = (failures: number, error: Error) => !(error instanceof ExpensesMovedError) && failures < 1;
 
+/** How many times the fingerprint was read or set, failures included. A count, not an instant: two can share a millisecond. */
+function readingsOf(client: QueryClient, fingerprintKey: QueryKey): number {
+  const state = client.getQueryState(fingerprintKey);
+  return state ? state.dataUpdateCount + state.errorUpdateCount : 0;
+}
+
 /** How many times a read may chase a fingerprint that keeps changing under it. */
 const MAX_READS_UNDER_KEY = 3;
 
@@ -122,8 +128,11 @@ const MAX_READS_UNDER_KEY = 3;
  * Read something computed from the expenses and hand it back ONLY if it belongs to the key asked.
  *
  * Otherwise the value goes under the key of its own rows and the query is refused: resolving it
- * would keep, under a fingerprint without a row, figures that count it (case A4d). When a newer
- * fingerprint is already on its way it is waited for, never overwritten: it may know of a later write.
+ * would keep, under a fingerprint without a row, figures that count it (case A4d).
+ *
+ * The page moves to the fingerprint of these rows only when nobody read another one since this read
+ * began. A reading still out, or already in, may know of a later write: the server is asked which
+ * is current, or a late answer would bring back a row deleted meanwhile.
  *
  * @param read - Computes the value, with the fingerprint of the rows it used
  * @param keyOf - The query key of the same thing under another reading
@@ -137,13 +146,18 @@ export async function readUnderKey<T>(
 ): Promise<T> {
   const fingerprintKey = queryKeys.expenses.fingerprint(ownerId);
   for (let attempt = 0; attempt < MAX_READS_UNDER_KEY; attempt++) {
+    const before = readingsOf(client, fingerprintKey);
     const { value, fingerprint } = await read();
     // An unverified key names this read alone: whatever the rows were, they are its own.
     if (asked.fingerprint === null || fingerprint === asked.fingerprint) return value;
 
     const readAt = Date.now();
     client.setQueryData(keyOf({ fingerprint, readAt }), value, { updatedAt: readAt });
-    if (client.getQueryState(fingerprintKey)?.fetchStatus !== 'fetching') {
+    const known = client.getQueryState<string | null>(fingerprintKey);
+    const settled = known?.fetchStatus !== 'fetching';
+    // Another read (the custom range beside the periods) already moved the page to these rows.
+    if (settled && known?.status === 'success' && known.data === fingerprint) throw new ExpensesMovedError();
+    if (settled && readingsOf(client, fingerprintKey) === before) {
       client.setQueryData<string | null>(fingerprintKey, fingerprint, { updatedAt: readAt });
       throw new ExpensesMovedError();
     }
@@ -157,7 +171,8 @@ export async function readUnderKey<T>(
 
 /**
  * An unverified payload is new at every reading: kept in memory the global ten minutes, not the
- * 24 hours of the persisted keys, or a day of visits would pile up on disk.
+ * 24 hours of the persisted keys, or a day of visits would pile up. It never reaches the disk
+ * (`isPersistableQuery` knows its key by `UNVERIFIED_EXPENSES_MARK`).
  */
 const gcTimeOf = (reading: ExpenseReading | null) => (reading?.fingerprint === null ? { gcTime: QUERY_GC_TIME_MS } : {});
 

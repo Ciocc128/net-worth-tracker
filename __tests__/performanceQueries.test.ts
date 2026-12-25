@@ -224,6 +224,81 @@ describe('the fingerprint of the expenses (REN12a)', () => {
     expect(client.getQueryData(FINGERPRINT_KEY)).toBe('fp1');
   });
 
+  /**
+   * Codex's review of REN12a. Capital 1000 -> 1300 in the month. The rows of the late read hold an income of 300, so
+   * its return is (1300 - 1000 - 300) / 1000 = 0%; the income is then deleted: (1300 - 1000) / 1000 = 30%.
+   * The fingerprint without the income is read, and finished, before the late answer lands.
+   */
+  describe('an answer that lands after a newer fingerprint was read', () => {
+    const INCOME_200: ExpenseReading = { fingerprint: 'income-200', readAt: 1 };
+    const CLEAN: ExpenseReading = { fingerprint: 'clean', readAt: 2 };
+
+    /** The page's reading of the fingerprint: asked of the server, and finished. */
+    async function readFingerprint(answer: string) {
+      fetchExpenseFingerprintMock.mockResolvedValue(answer);
+      await client.fetchQuery(expenseFingerprintQueryOptions(OWNER));
+    }
+
+    it('should leave the periods on the newer fingerprint', async () => {
+      let answerLate!: (answer: ReturnType<typeof read>) => void;
+      const withReturn = (percent: number, fingerprint: string) => ({ data: { allTime: { timeWeightedReturn: percent } }, expenseFingerprint: fingerprint }) as unknown as ReturnType<typeof read>;
+      getAllPerformanceDataMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; })).mockResolvedValueOnce(withReturn(30, 'clean'));
+
+      await readFingerprint('income-200');
+      const late = fetchData(INCOME_200).catch((error) => error);
+      await readFingerprint('clean');
+      await fetchData(CLEAN);
+      answerLate(withReturn(0, 'income-300'));
+
+      expect(await late).toBeInstanceOf(ExpensesMovedError);
+      expect(client.getQueryState(FINGERPRINT_KEY)).toMatchObject({ data: 'clean', fetchStatus: 'idle' });
+      expect(client.getQueryData(dataKey(CLEAN))).toMatchObject({ allTime: { timeWeightedReturn: 30 } });
+      // The late payload is right for its own rows, and waits under their name only.
+      expect(client.getQueryData(dataKey({ fingerprint: 'income-300', readAt: 0 }))).toMatchObject({ allTime: { timeWeightedReturn: 0 } });
+    });
+
+    it('should leave the custom range on the newer fingerprint', async () => {
+      let answerLate!: (answer: { fingerprint: string; rows: never[] }) => void;
+      readPerformanceFlowsMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; }));
+      calculatePerformanceForPeriodMock.mockResolvedValue(metrics({ timeWeightedReturn: 0, hasInsufficientData: true }));
+
+      await readFingerprint('income-200');
+      const late = client.fetchQuery(performanceRangeQueryOptions(OWNER, SETUP, INCOME_200, RANGE)).catch((error) => error);
+      await readFingerprint('clean');
+      answerLate({ fingerprint: 'income-300', rows: [] });
+
+      expect(await late).toBeInstanceOf(ExpensesMovedError);
+      expect(client.getQueryData(FINGERPRINT_KEY)).toBe('clean');
+    });
+
+    it('should read the rows again when the newer reading is the fingerprint asked', async () => {
+      let answerLate!: (answer: ReturnType<typeof read>) => void;
+      getAllPerformanceDataMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; })).mockResolvedValueOnce(read(5, 'clean'));
+
+      await readFingerprint('clean');
+      const late = fetchData(CLEAN);
+      await readFingerprint('clean');
+      answerLate(read(7, 'income-300'));
+
+      expect(await late).toEqual({ snapshotCount: 5 });
+      expect(client.getQueryData(FINGERPRINT_KEY)).toBe('clean');
+    });
+
+    it('should not go back to a known fingerprint after a reading that failed', async () => {
+      let answerLate!: (answer: ReturnType<typeof read>) => void;
+      getAllPerformanceDataMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; }));
+
+      await readFingerprint('income-200');
+      const late = fetchData(INCOME_200).catch((error) => error);
+      fetchExpenseFingerprintMock.mockRejectedValue(new Error('route down'));
+      await client.fetchQuery(expenseFingerprintQueryOptions(OWNER)).catch(() => undefined);
+      answerLate(read(7, 'income-300'));
+
+      expect(await late).toBeInstanceOf(ExpensesMovedError);
+      expect(resolveExpenseReading(client.getQueryState<string | null>(FINGERPRINT_KEY))?.fingerprint).toBeNull();
+    });
+  });
+
   it('should fail for real, not as a move, when the rows never settle on the fingerprint that is still the one asked', async () => {
     fetchExpenseFingerprintMock.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve('fp1'), 5); }));
     getAllPerformanceDataMock.mockImplementation(async () => {

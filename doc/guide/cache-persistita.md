@@ -52,7 +52,7 @@ Moved here from `AGENTS.md` § Caching on 2026-09-30.
   REN11 (2026-12-23) bumped the buster to `2` for required civil month fields in the performance payload and the
   changed query keys. REN12a (2026-12-25) bumped it to `3`: same shape, but the older metrics may come from expenses since
   corrected. The expenses' fingerprint (`['expenses', uid, 'fingerprint']`) is persisted with its prefix; the custom range
-  (`['performance', 'custom', …]`) is not.
+  (`['performance', 'custom', …]`) is not, nor are metrics computed on unverified expenses (`UNVERIFIED_EXPENSES_MARK`).
 
 ### Dates by value
 

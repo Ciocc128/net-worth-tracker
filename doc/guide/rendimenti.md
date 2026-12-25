@@ -21,7 +21,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
     came WITH its rows, never the one asked (`readUnderKey`: it files the payload, moves the fingerprint, throws
     `ExpensesMovedError`, which no reader shows as a failure). Reading them apart lets a temporary row be cached under a
     key where it does not exist (A4d). Never split the two reads.
-  - **`null` = unverified** (never checked, over 200 changed rows, route down): the figures are right, stored nowhere, and
+  - **A late answer never moves the page back.** `readUnderKey` sets the fingerprint only when nobody read one since its own
+    read began; otherwise it asks the server again (Codex's review: an income deleted meanwhile came back as 0% over 30%).
+  - **`null` = unverified** (never checked, over 200 changed rows, route down): the figures are right, stored nowhere (nor in IndexedDB: `UNVERIFIED_EXPENSES_MARK`), and
     named by the instant of the reading.
   - **A total is used only when the rows confirm it** (`verify` in `loadExpenseFlows`): a year with a changed row outside the
     running month, or whose count differs, is read whole from its rows.

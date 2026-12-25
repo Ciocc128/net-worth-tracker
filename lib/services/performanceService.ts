@@ -29,6 +29,7 @@ import { getAssetTransactions } from './assetTransactionService';
 import { readMarketAnchors } from './marketAnchorsReadService';
 import { resolveRiskFreeRate } from '@/lib/utils/riskFreeRate';
 import type { MonteCarloAnchors } from '@/lib/constants/monteCarloMarketDefaults';
+import { UNVERIFIED_EXPENSES_MARK } from '@/lib/constants/persistCache';
 import {
   buildCashFlowMap,
   buildFlowIndex,
@@ -1353,7 +1354,7 @@ export function buildCacheKey(inputs: {
   const measuredSignature = hashTokens(base.portfolioFlows.map((flow) => `${flow.month}:${Math.round(flow.amount)}${flow.source[0]}`));
   const baseSignature = `p${base.options.includePensionFunds ? 1 : 0}e${base.options.includeExcludedAssets ? 1 : 0}c${base.options.excludeCash ? 1 : 0}-pe${base.pensionEntryMonth ?? 'none'}-pf${flowsSignature}-mf${base.portfolioFlows.length}${measuredSignature}`;
   const settingsSignature = `r${riskFreeRate}d${dividendCategoryId ?? 'none'}-rf${hashTokens(returnFlowTokens(inputs.returnFlows ?? EMPTY_RETURN_FLOW_CONTEXT, inputs.cutoff ?? null))}`;
-  const expensesSignature = `x${inputs.expenseFingerprint ?? 'unverified'}`;
+  const expensesSignature = inputs.expenseFingerprint === null ? UNVERIFIED_EXPENSES_MARK : `x${inputs.expenseFingerprint}`;
 
   if (snapshots.length === 0) return `${CACHE_MATH_VERSION}-${referenceMonth}-0-${baseSignature}-${settingsSignature}-${expensesSignature}`;
 

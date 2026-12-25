@@ -3,7 +3,7 @@
  * and that the demo account's never do. Pinned against `lib/query/queryKeys.ts` itself, so a key
  * that changes shape turns this red before a page reads a stale one.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { persistQueryClientRestore, type PersistedClient } from '@tanstack/react-query-persist-client';
 import {
@@ -18,12 +18,16 @@ import {
   PERSISTED_QUERY_PREFIXES,
   resolvePersistedOwner,
 } from '@/lib/constants/persistCache';
+import { performanceKeyOf } from '@/lib/query/performanceQueries';
 import { queryKeys } from '@/lib/query/queryKeys';
+import { buildCacheKey, type PerformanceSetup } from '@/lib/services/performanceService';
 import {
   PERSISTED_CACHE_DB_NAME,
   PERSISTED_CACHE_RECORD_KEY,
   PERSISTED_CACHE_STORE_NAME,
 } from '../e2e/persistedCache';
+
+vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
 
 const OWNER = 'owner-uid';
 const DEMO = 'demo-uid';
@@ -60,6 +64,16 @@ describe('isPersistableQuery', () => {
     expect(isPersistableQuery(queryKeys.expenses.range(OWNER, '2025-08-31T22:00:00.000Z', '2026-09-30T21:59:59.999Z'), DEMO)).toBe(true);
     expect(isPersistableQuery(queryKeys.expenses.bounds(OWNER), DEMO)).toBe(true);
     expect(isPersistableQuery(queryKeys.expenses.range(DEMO, '2025-08-31T22:00:00.000Z', '2026-09-30T21:59:59.999Z'), DEMO)).toBe(false);
+  });
+
+  it('should keep out the metrics computed on expenses nobody could vouch for (REN12a)', () => {
+    const inputs = { snapshots: [], base: { options: {}, pensionEntryMonth: null, pensionFlows: [], portfolioFlows: [] }, riskFreeRate: 2 } as unknown as Parameters<typeof buildCacheKey>[0];
+    const setup = { cacheKeyFor: (expenseFingerprint: string | null) => buildCacheKey({ ...inputs, expenseFingerprint }) } as unknown as PerformanceSetup;
+    const keyOf = (fingerprint: string | null) => queryKeys.performance.data(OWNER, performanceKeyOf(setup, { fingerprint, readAt: 123 }));
+
+    // The real key, not a copy of its text: renaming the mark on one side only turns this red.
+    expect(isPersistableQuery(keyOf(null), DEMO)).toBe(false);
+    expect(isPersistableQuery(keyOf('1767225600000|12|abc'), DEMO)).toBe(true);
   });
 
   it('should keep the assistant, the benchmarks, the FX rates and the Esposizione out', () => {
