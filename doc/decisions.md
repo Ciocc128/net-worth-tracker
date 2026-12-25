@@ -43,6 +43,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RG | 1–3 | [sicurezza/S3-regole](sicurezza/S3-regole.md) § 4 | 2026-11-17 | prese |
 | D-RM | 1–7 | [rendimenti-misura](rendimenti-misura/README.md) § 8 | 2026-11-15 | prese · D-RM4 in parte e D-RM6 superate, vedi D-REN |
 | D-REN | 1–54 | [rendimenti-review](rendimenti-review/README.md) §§ 3–3.4 | 2026-12-24 | prese · REN11 unita (#364) · REN12a, REN9 e REN3a specificate, da implementare |
+| D-REN | 55–64 | [rendimenti-review](rendimenti-review/README.md) § 3.5 | 2026-12-25 | da confermare · REN5 |
 | D-DV | 1–8 | [dividendi-quantita](dividendi-quantita/README.md) § 8 | 2026-11-15 | prese |
 | D-SN | 1–12 | [snapshot-integri](snapshot-integri/README.md) § 8 (D-SN12 attuata in [cron-serale](cron-serale/README.md)) | 2026-11-15 | prese |
 | D-RU | 1–14 · 15–24 · 25–35 | [riordino-ui](riordino-ui/README.md) § 8 · [ondata-2](riordino-ui/ondata-2.md) § 8 · [ondata-3](riordino-ui/ondata-3.md) § 8 | 2026-11-12 → 11-25 | prese |

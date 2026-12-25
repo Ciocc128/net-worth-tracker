@@ -130,6 +130,23 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN53 | «Dividendi incassati» prints the registry gross, with the net in its note. | Relabelling today's net figure |
 | D-REN54 | An unlinked dividend receipt next to a manual row for the same payment is reconciled in REN1, for page and PDF together. | Correcting only the PDF in REN3a. Matching by date and amount |
 
+### 3.5 REN5 proposals
+
+2026-12-25 · [Specification](ren5.md). **Proposed, not taken**: Codex's critique and Giorgio's confirmation are due.
+
+| ID | Proposal and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN55 | Distributions count gross from the first recorded operation to today. Earlier ones stay out and their sum is named: they may belong to units sold before the ledger existed. | Counting every receipt of the registry against a cost that covers only the units left |
+| D-REN56 | An instrument with an opening position shows «Guadagno sul costo» and no XIRR for the whole life of its ledger. Its cost has no purchase date. | Dating that cost to the migration, as today. XIRR on later trades only, which leaves most of the money out |
+| D-REN57 | XIRR is annual from 365 days with an open position. Below, «XIRR del periodo» only without idle days between holdings. | Elapsed days since the first trade, which annualize two short holdings far apart |
+| D-REN58 | The measurement ends today for an open position, at the last sale or later distribution for a closed one. | The day the window is opened |
+| D-REN59 | An adjustment that keeps the native cost within 0.1% is a split and changes nothing. Any other corrects the cost and removes the XIRR. | Ignoring the cost it changes, as today |
+| D-REN60 | A missing exchange rate, EUR price or EUR cost withholds total and XIRR, with the reason. | Adding native amounts to euros, or silently leaving out the row |
+| D-REN61 | Two possible rates, no rate or an unproven one give a line of text, never a number. | A dash or the total's percentage in the XIRR cell |
+| D-REN62 | Movimenti reads the receipts of Rendimenti's cache. Trades and dividend writes refresh them. If that read fails, total and XIRR are hidden and trades stay possible. | A total without dividends. Locking the trades too |
+| D-REN63 | A new module serves Movimenti. The dividends route changes in REN6, which follows immediately. | Changing Movimenti and Dividendi together |
+| D-REN64 | XIRR runs on the main thread if every instrument fixture stays within 50 ms on Giorgio's iPhone, otherwise in a Web Worker. | A Web Worker regardless |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows
@@ -309,8 +326,8 @@ The following items remain open for specification or implementation as indicated
   for same-day edits, unresolved links and imports, and confirm day weights and partial
   window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
-  REN5 owns closed-position end dates and the proposed 365-day instrument display
-  threshold. REN17b must verify the shared flow timeline and portfolio eligibility.
+  [REN5](ren5.md) proposes closed-position end dates (D-REN58) and the 365-day instrument display
+  threshold (D-REN57). REN17b must verify the shared flow timeline and portfolio eligibility.
 - REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.
 - REN18/19 — confirm monthly rate conversion, acceptable carry-forward, strict gap
