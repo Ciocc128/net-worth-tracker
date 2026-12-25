@@ -10,7 +10,7 @@
 > **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8); da implementare. Resta da
 > confermare D-IM7, e i casi di § 10.2 si approvano prima del codice di IM2.
 > IM3 (il piano dei budget) nasce da una sua richiesta delle 17:23: integrazione, regola e ordine sono decisi (17:32);
-> D-IM14, D-IM16 e i casi di § 10.3 sono da confermare. Critica di Codex del 25/12 su 830d80b: «approvabile con correzioni», recepite
+> regole e casi di § 10.3 approvati alle 18:47, da implementare. Critica di Codex del 25/12 su 830d80b: «approvabile con correzioni», recepite
 > in §§ 5.6 e 10.3.
 > Cifre inventate.
 
@@ -224,11 +224,11 @@ Specifica: Claude | Critica: nessuna (nessun calcolo nuovo, migrazione o permess
 Verifica: § 10.2 (casi da approvare prima del codice); e2e sugli emulatori; sul Mac come IM1
 
 IM3
-Categoria: Critico (proposta, da approvare)
+Categoria: Critico (presentata al proprietario il 2026-12-25 con la specifica)
 Motivo: cambia le cifre proposte per i budget e il conto «il piano torna» (createPlanReader, outsideBudget,
   expectedSpending, fitVariableBudgets), su cui si decide.
-Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
-Verifica: § 10.3 (casi da approvare prima del codice); e2e del piano; sul Mac sguardo a 1440/390
+Specifica: Claude | Critica: Codex (fatta il 2026-12-25) | Codice: Claude | Review: Codex
+Verifica: § 10.3 (casi approvati); e2e del piano; sul Mac sguardo a 1440/390
 ```
 
 Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM1 misura prima e dopo e riporta la differenza.
@@ -262,9 +262,9 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM11 (presa) | Si fanno tutte le evoluzioni di § 9, accantonamento compreso. | Fermarsi all'elenco e aspettare almeno tre casi nel 2027: superata, il proprietario le vuole tutte. |
 | D-IM12 (presa) | Il piano dei budget tiene conto delle spese già in calendario o accantonate. | Lasciare fuori le voci singole future, come oggi: una spesa già decisa può mancare dal piano. |
 | D-IM13 (presa, 17:32) | La previsione non scende mai sotto il già promesso, ma non lo somma allo storico; «Aggiungili» lo somma a richiesta. | Sommare sempre: un viaggio prenotato conterebbe due volte, nello storico e tra gli impegni. Precisa D-PB17. |
-| D-IM14 (**da confermare**) | «Adatta le variabili» e il conto del piano non scendono sotto il già promesso. | Solo la nota: il piano direbbe «torna» con soldi già impegnati oltre il budget. |
+| D-IM14 (presa, 18:47) | «Adatta le variabili» e il conto del piano non scendono sotto il già promesso. | Solo la nota: il piano direbbe «torna» con soldi già impegnati oltre il budget. |
 | D-IM15 (presa, 17:32) | IM3 va prima dell'elenco. | Dopo IM1 e IM2: arriverebbe a piano 2027 già fatto. |
-| D-IM16 (**da confermare**) | La previsione comprende le spese singole già pagate nel mese in corso. | Contare solo le future: con 300 € spesi il 3 marzo e nessuno storico, il piano direbbe ancora 0 €. |
+| D-IM16 (presa, 18:47) | La previsione comprende le spese singole già pagate nel mese in corso. | Contare solo le future: con 300 € spesi il 3 marzo e nessuno storico, il piano direbbe ancora 0 €. |
 
 ## 9. Evoluzioni e punti aperti
 
@@ -313,7 +313,7 @@ Conto a 2.000 €, tetto 1.700 €.
 9. Elenco con i tre casi di § 4 → «Hai promesso 900 €: 100 € a gennaio, 300 € ad aprile e 500 € tra maggio e settembre.»; il
    01/06/2027, con la sola Lisbona, «Hai promesso 500 € entro settembre.».
 
-### 10.3 IM3, casi da approvare prima del codice
+### 10.3 IM3, casi approvati dal proprietario il 2026-12-25
 
 Oggi = 25/12/2026, piano 2027 (`r` = 12, `R` = 0), storico da dicembre 2025 a novembre 2026, nessuna serie.
 
