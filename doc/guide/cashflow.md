@@ -22,7 +22,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `lib/utils/budgetUtils.ts`, the words `EXPENSE_BUDGET_EXCLUSION_*` in `dialogNarrative.ts`, the chip in
   `CompactExpenseRow` and `ExpenseTable`; the rule in doc/guide/cashflow-budget.md
 - **Analisi on the totals** (Fase B, 2026-11-23): `lib/utils/analisiExpenses.ts` (`resolveAnalisiReads`, `composeAnalisiExpenses`, `selectAnalisiPeriodRows`), `lib/hooks/useAnalisiExpenses.ts`, `analisiYearWindow`/`analisiMonthWindow` in `lib/utils/expenseWindows.ts`; test `__tests__/analisiExpensesInvariance.test.ts` (the history shared with Fase A in `__tests__/helpers/expenseHistoryFixture.ts`)
-- **Monthly totals** (2026-11-23, doc/totali-mensili/README.md): types `types/expenseTotals.ts`, pure `lib/utils/expenseTotals.ts` (builder, aggregated rows, `planExpenseFlows`, `loadExpenseFlows`, `monthsToRebuild`), server `lib/server/expenseTotals.ts` (rebuild, nightly check, Admin source) + `lib/server/expenseTotalsRebuildAll.ts`, client `lib/services/expenseTotalsClient.ts` (`markExpenseMonthsChanged`, `readExpenseFlows`), hook `lib/hooks/useExpenseFlows.ts`, route `app/api/expense-totals/rebuild/route.ts`, script `scripts/buildExpenseTotals.mts` (`npm run expense-totals:build`); tests `__tests__/expenseTotals{,Server,Invariance,Writers}.test.ts`, CA10 in `__tests__/rules/firestoreRules.rules.ts`
+- **Monthly totals** (2026-11-23, doc/totali-mensili/README.md): types `types/expenseTotals.ts`, pure `lib/utils/expenseTotals.ts` (builder, aggregated rows, `planExpenseFlows`, `loadExpenseFlows`, `monthsToRebuild`), server `lib/server/expenseTotals.ts` (rebuild, nightly check, Admin source) + `lib/server/expenseTotalsRebuildAll.ts`, client `lib/services/expenseTotalsClient.ts` (`markExpenseMonthsChanged`, `readExpenseFlows`), hook `lib/hooks/useExpenseFlows.ts`, route `app/api/expense-totals/rebuild/route.ts`, script `scripts/buildExpenseTotals.mts` (`npm run expense-totals:build`); tests `__tests__/expenseTotals{,Server,Invariance,Writers}.test.ts`, `expenseDays{,Server}`, `expenseServerTime` and, on the emulator, `ren15aEmulator`, CA10 in `__tests__/rules/firestoreRules.rules.ts`
 - **Expenses by window** (2026-09-30): pure `lib/utils/expenseWindows.ts` (`trackingWindow`, `budgetWindow`, `planWindow`, `fireWindows`), hooks `useExpensesInRange` / `useExpenseBounds` / `expensesInRangeQueryOptions` in `lib/hooks/useExpenses.ts`, readers `getExpensesByDateRange` / `getExpenseDateBounds` in `lib/services/expenseService.ts`, keys `queryKeys.expenses.{range,bounds}`; tests `__tests__/expenseWindows.test.ts` (bounds and invariance), `__tests__/persistCache.test.ts` (the two builders), `e2e/cashflow.tracciamento.spec.ts` (the second window)
 - **Tabs on demand** (2026-10-05): the four `lazyComponent`s at the top of `app/dashboard/cashflow/page.tsx`, their
   skeleton cells `lib/constants/cashflowTabSkeletons.ts`, the fallbacks of Dividendi and Divisione
@@ -99,6 +99,18 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **The nightly check repairs what a writer forgot** (cron, after the snapshot): the running month rebuilt, the rows with
   `updatedAt` after the last check, `count()` + `sum('amount')` per year then per month, missing years built whole. A
   failed rebuild call (offline) leaves a closed month old on the pages until that evening.
+- **Beside each year, `expense-days/{uid}_{year}`: the closed months by Italian day and account** (REN15a, 2026-12-26,
+  doc/rendimenti-review/ren15a.md; pure `lib/utils/expenseDays.ts`, `lib/server/expenseYearWrite.ts`). No page reads it and no
+  client can (no rule names it). **The two documents are one write**: same batch, same `rebuildId`, only if the monthly
+  one has not changed since it was read (`commitExpenseYear`). Never write either of them outside `rebuildExpenseYear` or
+  `rebuildAllExpenseTotalsIn`: a month written alone loses its `rebuildId` and is read from its rows until repaired.
+  A month with another currency or a pending row, and a year above 900 KiB, stay on their rows.
+- **Two more repairs at night**: the month that has just closed is rebuilt once (before, a quiet month stayed on its rows
+  forever), and the last phase of the snapshot cron (`expense-days`, `lib/server/expenseDaysRepair.ts`) builds or repairs the
+  daily cells, newest year first, at most 10,000 rows a night for all accounts, no new year after 180 s, over at 260 s.
+- **A browser write of an expense stamps `updatedAt: serverTimestamp()`**, never `new Date()` (D-REN72,
+  `__tests__/expenseServerTime.test.ts`): a change made offline and sent days later must look recent, or the night never
+  rebuilds its month.
 - **The key is `queryKeys.expenses.flows`, under `expenses.all`** (D-TM16): no new invalidation to remember.
 
 ## Category icons: one chunk per icon, by name (`components/expenses/categoryIconLoaders.ts`)

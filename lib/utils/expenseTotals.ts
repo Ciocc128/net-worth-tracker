@@ -429,7 +429,7 @@ function withLiveMonths(plan: ExpenseFlowPlan, months: ItalyMonth[]): ExpenseFlo
  *
  * The changed rows find a creation, an edit and the destination of a move; the count finds a
  * deletion and the month a row left. The whole year goes, because a moved row does not say where it
- * came from. `updatedAt` (the device's clock) is never compared with `builtAt` (the server's): so a
+ * came from. `updatedAt` can still carry a device's clock and is never compared with `builtAt`: so a
  * month edited yesterday is read from its rows even when its rebuild went well.
  */
 async function distrustedYears(

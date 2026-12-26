@@ -316,9 +316,9 @@ Files: `types/expenseTotals.ts`, `lib/utils/expenseDays.ts` (new), `lib/utils/ex
 - Changes already waiting on an offline device at the release, and pages still open on the old version, keep the device's time. T10c does not cover them.
 - An offline change that arrives after the server has settled the same row can mark it as waiting again. The data then
   shows what the row says. Preventing that conflict is outside this task.
-- Firestore limits, checked by Codex on the official [quota](https://firebase.google.com/docs/firestore/quotas) and
-  [size](https://firebase.google.com/docs/firestore/storage-size) pages, which this environment cannot open: 1 MiB per document, 40,000 index entries and
-  8 MiB of them. For a request the pages disagree, 10 or 18 MiB: **10** applies here. One year per batch stays far below it.
+- Firestore limits, read on 2026-12-26 on the official [quota](https://firebase.google.com/docs/firestore/quotas) and
+  [size](https://firebase.google.com/docs/firestore/storage-size) pages: 1 MiB per document, 40,000 index entries and 8 MiB of them, 10 MiB per
+  request, 50,000 free reads a day. One year per batch stays far below it.
 
 Found on the way and **not** part of this task:
 
@@ -360,3 +360,17 @@ the `rowsOnly` marker, new in that revision, are confirmed. All figures of the n
 | T10b, T12b, T13, T14d, T16, T18b, T19c, T19d | Precision | Accepted |
 
 This last text has not been reviewed again (D-WF-27): the review of the diff covers it, D-REN72 first.
+
+## 9. Implementation (2026-12-26)
+
+- **Files**. The pair of documents is read and written by `lib/server/expenseYearWrite.ts`, shared by the rebuild of single months and by the full one.
+  The nightly phase is `lib/server/expenseDaysRepair.ts`. The reader gets the daily rows through the Admin source (`readDatedRows`), so the rules of § 3
+  stay out of the pages.
+- **Cases**. T3, T5–T8e, T9b–T10c, T13–T13b, T14–T14f, T16 and T18b are written once (`__tests__/helpers/ren15aCases.ts`) and run both on the fake Admin SDK
+  and on the emulator. T17 is the existing invariance suites. The others are in `expenseDays`, `expenseDaysServer`, `expenseTotalsServer` and the rules suite.
+- **Time**, on the emulator and without network latency: 9,900 rows repaired in 2.2 seconds, also with a conflict. 180 and 260 seconds stay as they are.
+  An interruption at 260 seconds writes nothing (T19f).
+- **Size**. The threshold behaves as § 2 says: 12,000 rows, or 7,200 with two accounts on every row, leave the marker. The largest year
+  that fits is written for real on the emulator.
+- **D-REN72** also covers `loanMigration.ts`, a browser write of expenses that § 4.2 did not list.
+- A write that changes nothing keeps the document's `updateTime` in Firestore, so it is not a conflict. Every rebuild has a new `rebuildId`, so it always is.
