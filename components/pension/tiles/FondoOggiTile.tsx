@@ -14,7 +14,8 @@
  *
  * The component computes nothing: the figures, the chip strings and every sentence arrive from
  * `pensionSummary.ts` / `pensionNarrative.ts`, and the only work here is formatting the two
- * sparkline labels. `reading` is null when the contributions failed to load, and then the tile
+ * labels under the curve. With `paidIn` the curve gains the paid-in capital as a dashed line and those
+ * labels become its legend (D-PD5). `reading` is null when the contributions failed to load, and then the tile
  * simply shows no reading — the orchestrator says why elsewhere.
  */
 
@@ -24,8 +25,9 @@ import type { Narrative } from '@/lib/utils/narrative';
 import type { PensionValuePoint } from '@/lib/utils/pensionReturn';
 import type { FondoOggiChip } from '@/lib/utils/pensionNarrative';
 import type { DashboardOverviewSparklinePoint } from '@/types/dashboardOverview';
-import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { signTextClass } from '@/lib/utils/metricColors';
+import type { PaidInCapitalLine } from '@/lib/utils/pensionSummary';
+import { cachedFormatCurrencyEUR, formatSignedEuro, printedSign } from '@/lib/utils/formatters';
+import { getMetricValueColor, signTextClass } from '@/lib/utils/metricColors';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { OverviewAnimatedCurrency } from '@/components/dashboard/OverviewAnimatedCurrency';
@@ -47,6 +49,8 @@ export interface FondoOggiTileProps {
   series: PensionValuePoint[];
   /** The sparkline's window, as the aside of «Andamento»: «nov 2025 → oggi · valore vivo». */
   seriesAside: string;
+  /** The paid-in capital under the curve (`summarizePaidInCapital`); null draws the curve alone. */
+  paidIn: PaidInCapitalLine | null;
   /** What stands in the curve's place when there is none (`describeFondoOggiNoChart`). */
   chartAbsence: string;
   /**
@@ -85,6 +89,32 @@ function FondoChip({ chip }: { chip: FondoOggiChip }) {
 }
 
 /**
+ * The legend of the two lines, on the row the curve's end labels take otherwise, so the tile is no taller.
+ * The market's figure needs the width of a tablet; on a phone Rendimento says it.
+ */
+function PaidInLegend({ value, paidIn }: { value: number; paidIn: PaidInCapitalLine }) {
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] tabular-nums text-muted-foreground" data-testid="paid-in-legend">
+      <span className="flex items-center gap-1.5 whitespace-nowrap">
+        <span className="w-3.5 border-t-2 border-[var(--hero-series)]" aria-hidden="true" />
+        <span>
+          valore <span className="text-foreground">{cachedFormatCurrencyEUR(value, true)}</span>
+        </span>
+      </span>
+      <span className="flex items-center gap-1.5 whitespace-nowrap">
+        <span className="w-3.5 border-t-2 border-dashed border-muted-foreground" aria-hidden="true" />
+        <span>
+          entrato <span className="text-foreground">{cachedFormatCurrencyEUR(paidIn.paidIn, true)}</span>
+        </span>
+      </span>
+      <span className="ml-auto hidden whitespace-nowrap tablet:inline">
+        mercato <span className={getMetricValueColor(printedSign(paidIn.marketGain, 0), 'percentage')}>{formatSignedEuro(paidIn.marketGain)}</span>
+      </span>
+    </div>
+  );
+}
+
+/**
  * The dominant tile of Previdenza: the funds' live value, the two chips, the value series and
  * the footer. Spans two rows from `desktop:`, so the sparkline is the element that stretches
  * (`flex-1`) — the number and the chips keep their size.
@@ -97,6 +127,7 @@ export function FondoOggiTile({
   chips,
   series,
   seriesAside,
+  paidIn,
   chartAbsence,
   onUpdateValue,
   className,
@@ -143,12 +174,16 @@ export function FondoOggiTile({
               Rule, since 2026-10-15): THE tile stays open on a phone and the first closed row
               has to come into view. */}
           <div className="relative -mx-5 mt-3 flex-1 max-desktop:min-h-[120px] desktop:min-h-[180px] [&_svg]:absolute [&_svg]:inset-0 [&_svg]:h-full [&_svg]:w-full">
-            <NetWorthSparkline data={sparklineData} filled={true} color="var(--hero-series)" height={180} interactive />
+            <NetWorthSparkline data={sparklineData} filled={true} color="var(--hero-series)" height={180} interactive reference={paidIn ? { values: paidIn.capital, label: 'entrato', valueLabel: 'valore' } : undefined} />
           </div>
-          <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
-            <span>{cachedFormatCurrencyEUR(series[0].value, true)}</span>
-            <span>{cachedFormatCurrencyEUR(series[series.length - 1].value, true)}</span>
-          </div>
+          {paidIn ? (
+            <PaidInLegend value={series[series.length - 1].value} paidIn={paidIn} />
+          ) : (
+            <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span>{cachedFormatCurrencyEUR(series[0].value, true)}</span>
+              <span>{cachedFormatCurrencyEUR(series[series.length - 1].value, true)}</span>
+            </div>
+          )}
         </>
       )}
 

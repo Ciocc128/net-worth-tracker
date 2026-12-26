@@ -189,7 +189,8 @@ non si ripete.
 **PD2 · Capitale entrato.** Riverificata il 26/12/2026 su `main` 1bf3f0f, dopo PD1 e PD3. `computePensionReturn` e
 `valueEffectMonth` sono quelle attese: REN11 è già dentro, REN7 non è iniziata.
 
-*Un contribuente.* Nuova `buildPaidInCapitalSeries(series, contributions, startMonth)` in `pensionReturn.ts`, pura.
+*Un contribuente.* Nuova `buildPaidInCapitalSeries(result, contributions, months)` in `pensionReturn.ts`, pura: riceve la
+finestra già misurata da `computePensionReturn` e i mesi della curva.
 
 - La finestra e i versamenti contati sono gli stessi di `computePensionReturn`: mese di effetto dopo il primo punto e fino
   all'ultimo. Il filtro si estrae in una funzione usata da entrambe, non si copia.
@@ -266,6 +267,10 @@ Il caso 4 è l'esempio di Marco e Anna qui sopra. Nel caso 5 il primo fondo vale
 2.060, 2.070 e zero, con 50 € a maggio.
 
 I valori e i versamenti passati alle funzioni di oggi danno gli stessi guadagni, tutti misurabili: annualizzato sotto l'8%.
+
+*Come è stato scritto (PD2, 26/12).* La somma sui contribuenti e i casi senza linea stanno in `summarizePaidInCapital`
+(`pensionSummary.ts`). A 390 la legenda ha solo valore ed entrato: il mercato compare da 768 in su. I casi sono in
+`__tests__/pensionPaidIn.test.ts`; la sonda «niente buchi» ha un caso in più, due contribuenti con date diverse.
 
 **PD3 · Due contribuenti.** Quando i blocchi sono esattamente due, Rendimento e Anno fiscale stampano una `<table>` con una
 colonna per persona e `<th scope>` per righe e colonne. In Anno fiscale tutti e due devono avere un blocco fiscale;
@@ -377,7 +382,7 @@ per fascia.
 
 ## 9. Punti aperti
 
-- Approvazione dei casi di prova di PD2 (§ 8.3).
+- Altezza del grafico: il proprietario la riguarda con PD2 (scelta del 24/12).
 
 Chiusi con questa stesura: etichetta di gennaio con competenza dell'anno prima (§ 8.2), testi stato per stato (§ 8.4), conto
 della crescita sotto `desktop:` (§ 8.2: «Come si calcola», a ogni larghezza).

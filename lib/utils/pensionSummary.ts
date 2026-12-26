@@ -15,6 +15,7 @@
 import type { Asset, FamilyMember, MonthlySnapshot } from '@/types/assets';
 import type { PensionContribution, PensionContributionNature } from '@/types/pension';
 import {
+  buildPaidInCapitalSeries,
   buildPensionValueSeries,
   computePensionReturn,
   indexPensionSnapshots,
@@ -215,7 +216,7 @@ export function isPensionValueStale(lastUpdated: Date | null, now: Date): boolea
 }
 
 /** The page's memoized index, or one built here for a caller that passed only the snapshots. */
-function resolveSnapshotIndex(input: PensionSummaryInput): PensionSnapshotIndex {
+function resolveSnapshotIndex(input: Pick<PensionSummaryInput, 'funds' | 'snapshots' | 'snapshotIndex'>): PensionSnapshotIndex {
   return input.snapshotIndex ?? indexPensionSnapshots(input.snapshots, input.funds.map((fund) => fund.id));
 }
 
@@ -420,6 +421,60 @@ export function summarizePensionMembers(input: PensionSummaryInput): PensionMemb
   }
 
   return blocks;
+}
+
+// ─── The paid-in line of the chart ────────────────────────────────────────────
+
+export interface PaidInCapitalLine {
+  /** One entry per point of `FundTodaySummary.series`; null before the line starts. */
+  capital: Array<number | null>;
+  /** The capital at the last point. */
+  paidIn: number;
+  /** The room between the two lines at the last point: the sum of the blocks' `marketGain`. */
+  marketGain: number;
+}
+
+/**
+ * The capital paid in, drawn under the value curve of «Il fondo oggi» (D-PD5, D-PD11): each block's own
+ * capital from its own window, summed from the month the last window opens. Someone who started earlier
+ * brings the gain made until then, so the line may open already apart from the curve, and at the last
+ * point the room is the sum of the gains Rendimento prints.
+ *
+ * Null keeps the curve alone: a block that is not measured, or windows that end in different months (an
+ * emptied fund leaves the curve with its whole value while its contributions stay in the line). A block
+ * whose funds never appear in the curve has nothing to say about it and is left out.
+ */
+export function summarizePaidInCapital(
+  input: Pick<PensionSummaryInput, 'contributions' | 'funds' | 'snapshots' | 'snapshotIndex'>,
+  blocks: readonly PensionMemberBlock[],
+  series: readonly PensionValuePoint[]
+): PaidInCapitalLine | null {
+  if (series.length < 2) return null;
+  const index = resolveSnapshotIndex(input);
+  const drawn = blocks.filter(
+    (block) => block.value > 0 || index.some((month) => block.fundIds.some((id) => (month.values.get(id) ?? 0) > 0))
+  );
+  const last = series[series.length - 1];
+  const lastKey = monthKey(last.year, last.month);
+
+  const lines: Array<Array<number | null>> = [];
+  let marketGain = 0;
+  for (const block of drawn) {
+    if (block.returnState !== 'measured' || !block.return || block.return.windowEnd !== lastKey) return null;
+    const contributions = input.contributions.filter((c) => block.fundIds.includes(c.assetId));
+    lines.push(buildPaidInCapitalSeries(block.return, contributions, series));
+    marketGain += block.return.marketGain;
+  }
+  if (lines.length === 0) return null;
+
+  const capital = series.map((_, i) =>
+    lines.reduce<number | null>((sum, line) => {
+      const value = line[i];
+      return sum === null || value === null ? null : sum + value;
+    }, 0)
+  );
+  // Every window ends on the last point, so the last entry is always a number.
+  return { capital, paidIn: capital[capital.length - 1] ?? 0, marketGain };
 }
 
 // ─── The phone composition (2026-10-15) ───────────────────────────────────────

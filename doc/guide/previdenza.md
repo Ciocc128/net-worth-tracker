@@ -7,7 +7,7 @@
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 - **Previdenza** (the two windows are chunks of their own, `components/pension/lazyPensionDialogs.ts`: imported statically they put 66 KB gz back on the route): `types/pension.ts`, pure `lib/utils/{pensionSummary,pensionNarrative}.ts` over `lib/utils/{pensionDeduction,pensionContributions,pensionReturn,pensionFire,pensionFamilyMembers}.ts` (`indexPensionSnapshots` = the snapshots reduced ONCE to the funds; `isPensionValueStale` = the ONE age of a hand-kept value), `lib/services/pensionContributionService.ts` (`assertFundValueLivesInQuantity`, `updatePensionFundValue`), `app/dashboard/pension/page.tsx`, `components/pension/*` (`PensionValueDialog`, `pensionStyles.ts`); the two modals' words in `lib/utils/dialogNarrative.ts`; collection `pensionContributions`
-- **Suites to run after a change here — Fondo pensione** (moved from `AGENTS.md` § Commands on 2026-09-30): `pensionDeduction`, `pensionContributions`, `pensionReturn`, `pensionContributionService`, `performanceBase`, `pensionFire`, `pensionUnlock`, `pensionFamilyMembers` + the transfer trio · **Verdetto e letture** `pensionSummary`, `pensionNarrative` (with `describePensionClosedAnswers`, the landscape index), `pensionRendimentoTile` · **Composizione mobile** `tabletComposition`
+- **Suites to run after a change here — Fondo pensione** (moved from `AGENTS.md` § Commands on 2026-09-30): `pensionDeduction`, `pensionContributions`, `pensionReturn`, `pensionPaidIn`, `netWorthSparkline`, `pensionContributionService`, `performanceBase`, `pensionFire`, `pensionUnlock`, `pensionFamilyMembers` + the transfer trio · **Verdetto e letture** `pensionSummary`, `pensionNarrative` (with `describePensionClosedAnswers`, the landscape index), `pensionRendimentoTile` · **Composizione mobile** `tabletComposition`
 
 ## Fondo Pensione
 
@@ -135,6 +135,14 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   stay); Anno fiscale needs a tax recap on both (a fund linked to nobody keeps the blocks). The last tax row is the
   plafond when either has one, the TFR otherwise. Once either is past the
   ceiling «Versato deducibile» is a fixed row. One, three or more, and everything below `desktop:`: blocks.
+- **The chart separates what was paid in from the market** (PD2, 2026-12-26, D-PD5): `summarizePaidInCapital` hands «Il fondo
+  oggi» a second line, opening value plus every contribution in its `valueEffectMonth`, and at the last point value −
+  capital IS Rendimento's market gain (`buildPaidInCapitalSeries` takes the window from `computePensionReturn` and both
+  read `contributionsMovingValue`: never filter the contributions a second way). With several contributors each capital
+  counts from its own window and the line starts at the latest one, so it may open apart from the curve (D-PD11). No
+  line when a block is not measured, when the windows end in different months (an emptied fund) or when the
+  contributions were not read. `NetWorthSparkline` draws it only when given `reference`; Panoramica and Patrimonio pass
+  none.
 - **No holes** (D-TL, D-PD9): Rendimento takes extra real rows where the neighbours leave room (`useFillRows`; the
   credit box must carry `data-fill-credit`, or the probe reads the added rows as air). Where no real row is left the
   air stays and is measured in the dossier (D-TL9). Probe: `e2e/pension.senza-buchi.spec.ts`, own account

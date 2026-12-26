@@ -344,6 +344,44 @@ function sumByNature(contributions: PensionContribution[]): ContributionsByNatur
 }
 
 /**
+ * The contributions a measured window counts: those whose VALUE moved after its first month and up to
+ * its last (`valueEffectMonth`). The opening month's are already inside the opening value, so counting
+ * them would subtract them twice. One filter for the return and for the paid-in line of the chart.
+ */
+function contributionsMovingValue(
+  contributions: PensionContribution[],
+  afterMonth: string,
+  throughMonth: string
+): PensionContribution[] {
+  return contributions.filter((contribution) => {
+    const key = valueEffectMonth(contribution);
+    return key > afterMonth && key <= throughMonth;
+  });
+}
+
+/**
+ * The capital paid in along a measured window (D-PD5): the opening value plus every contribution, of any
+ * nature, in the month its value moved. At the last month `value − capital` is `result.marketGain`.
+ *
+ * @param result - The window, from `computePensionReturn` on the same contributions
+ * @param contributions - The same contributions handed to `computePensionReturn`
+ * @param months - The points of the curve the line is drawn over
+ * @returns One entry per month, null outside the window. A month with no snapshot has no entry; its
+ *   contributions are in the next one.
+ */
+export function buildPaidInCapitalSeries(
+  result: Pick<PensionReturnResult, 'windowStart' | 'windowEnd' | 'startValue'>,
+  contributions: PensionContribution[],
+  months: ReadonlyArray<Pick<PensionValuePoint, 'year' | 'month'>>
+): Array<number | null> {
+  return months.map(({ year, month }) => {
+    const key = monthKey(year, month);
+    if (key < result.windowStart || key > result.windowEnd) return null;
+    return result.startValue + sumByNature(contributionsMovingValue(contributions, result.windowStart, key)).total;
+  });
+}
+
+/**
  * Rendimento del fondo sulla finestra affidabile.
  *
  * Il TWR concatena `r_i = (V_i − versamenti_i) / V_{i-1} − 1`, la stessa forma usata per il
@@ -373,9 +411,8 @@ export function computePensionReturn(
   // Chiave: il mese in cui il valore si è mosso (vedi `valueEffectMonth`), non la data contabile.
   // I versamenti già dentro il valore di apertura sono esclusi — contarli sottrarrebbe due volte.
   const contributionsByMonth = new Map<string, PensionContribution[]>();
-  for (const contribution of contributions) {
+  for (const contribution of contributionsMovingValue(contributions, firstKey, lastKey)) {
     const key = valueEffectMonth(contribution);
-    if (key <= firstKey || key > lastKey) continue;
     contributionsByMonth.set(key, [...(contributionsByMonth.get(key) ?? []), contribution]);
   }
 

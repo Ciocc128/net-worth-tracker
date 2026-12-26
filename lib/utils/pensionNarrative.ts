@@ -22,7 +22,7 @@
  * `cachedFormatCurrencyEUR` (no-break space before €) — doc/guide/convenzioni.md → Italian Localization.
  */
 
-import { cachedFormatCurrencyEUR, formatSignedEuro, printedSign } from '@/lib/utils/formatters';
+import { cachedFormatCurrencyEUR, formatSignedEuro, formatSignedPercentIt, printedSign } from '@/lib/utils/formatters';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
 import { formatPercentage } from '@/lib/services/chartService';
 import { MONTH_NAMES } from '@/lib/constants/months';
@@ -203,7 +203,7 @@ export interface PensionClosedAnswersInput {
 }
 
 /**
- * «perdita −1527,00 €» — the market gain of the ONE block, in cents and signed on the printed value
+ * «perdita −1527 €» — the market gain of the ONE block, in whole euro and signed on the printed value
  * as the tile's «Guadagno di mercato» row prints it. Not the annualised TWR: over twelve exact months
  * it IS the strip's «Mercato da …» figure. Null with two or more blocks (one figure cannot say whose
  * it is) and on a return that is not a measure (the row's aside says why).
@@ -213,7 +213,7 @@ function rendimentoAnswer(blocks: PensionMemberBlock[]): Narrative | null {
   const [block] = blocks;
   if (block.returnState !== 'measured' || !block.return) return null;
   const gain = block.return.marketGain;
-  const sign = printedSign(gain, 2);
+  const sign = printedSign(gain, 0);
   const text = formatSignedEuro(gain);
   return [prose(sign < 0 ? 'perdita' : 'guadagno'), sign === 0 ? figure(text) : { text, mono: true, sign: sign > 0 ? 'positive' : 'negative' }];
 }
@@ -300,11 +300,12 @@ export interface FondoOggiChip {
 export function buildFondoOggiChips(today: FundTodaySummary): FondoOggiChip[] {
   const chips: FondoOggiChip[] = [];
   if (today.monthEffect !== null) {
-    const sign = today.monthEffect >= 0 ? '+' : TYPOGRAPHIC_MINUS;
-    const pct = today.monthEffectPct !== null ? ` (${sign}${formatPercentage(Math.abs(today.monthEffectPct), 2)})` : '';
+    // Each figure is signed on its own printed text; the chip's colour and arrow follow the euro.
+    const sign = printedSign(today.monthEffect, 0);
+    const pct = today.monthEffectPct !== null ? ` (${formatSignedPercentIt(today.monthEffectPct, 2)})` : '';
     chips.push({
-      value: `${sign}${cachedFormatCurrencyEUR(Math.abs(today.monthEffect), true)}${pct}`,
-      sign: today.monthEffect >= 0 ? 'positive' : 'negative',
+      value: `${formatSignedEuro(today.monthEffect)}${pct}`,
+      ...(sign === 0 ? {} : { sign: sign > 0 ? 'positive' : 'negative' }),
       caption: 'questo mese, effetto mercato',
     });
   }

@@ -50,6 +50,8 @@ interface Scenario {
   pastYear?: boolean;
   /** A second contributor with a fund of their own, on the same months (PD3). */
   two?: boolean;
+  /** With `two`: the second contributor's first recorded month, later than the first's (PD2, D-PD11). */
+  secondFrom?: number;
   /** The first contributor pays one large voluntary sum on top, past the ceiling. */
   overCeiling?: boolean;
 }
@@ -68,6 +70,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'non-assegnato': { months: 7, natures: BOTH, unassigned: true },
   'anno-passato': { months: 1, natures: BOTH, pastYear: true },
   'due-fondi': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true },
+  'due-fondi-date': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true, secondFrom: 8 },
   'due-fondi-oltre': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true, overCeiling: true },
   'due-fondi-plafond': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true, plafond: true },
 };
@@ -158,7 +161,7 @@ async function seedScenario(scenario: Scenario): Promise<void> {
         updatedAt: noon(12, 1),
       }),
     );
-    for (let month = first; month <= LAST_MONTH; month++) {
+    for (let month = scenario.secondFrom ?? first; month <= LAST_MONTH; month++) {
       for (const source of scenario.natures) {
         writes.push(
           db.collection('pensionContributions').doc(`e2e-buchi-2-${month}-${source}`).set({
