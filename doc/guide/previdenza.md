@@ -129,6 +129,12 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   column per nature the year has, totals over every row); each month opens on its contributions, where the delete is.
   7 months are drawn (5 with two contributors), then «Mostra tutti gli N mesi». Below `desktop:` the list stays one row
   per contribution under the totals by nature.
+- **Two contributors are columns from `desktop:`** (PD3, D-PD6): with exactly two blocks Rendimento and Anno fiscale
+  print one `<table>` with a column per person (`PensionPairTable`, rows from `buildPensionReturnPair` /
+  `buildPensionTaxPair`), with no ceiling bar. Rendimento needs at least one measured return (neither: the instructions
+  stay); Anno fiscale needs a tax recap on both (a fund linked to nobody keeps the blocks). The last tax row is the
+  plafond when either has one, the TFR otherwise. Once either is past the
+  ceiling «Versato deducibile» is a fixed row. One, three or more, and everything below `desktop:`: blocks.
 - **No holes** (D-TL, D-PD9): Rendimento takes extra real rows where the neighbours leave room (`useFillRows`; the
   credit box must carry `data-fill-credit`, or the probe reads the added rows as air). Where no real row is left the
   air stays and is measured in the dossier (D-TL9). Probe: `e2e/pension.senza-buchi.spec.ts`, own account

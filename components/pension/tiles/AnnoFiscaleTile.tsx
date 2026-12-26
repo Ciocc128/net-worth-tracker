@@ -22,7 +22,8 @@ import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { ANNO_FISCALE_NOTE_SUMMARY } from '@/lib/utils/pensionNarrative';
 import type { Narrative } from '@/lib/utils/narrative';
-import type { PensionMemberBlock, PensionMemberTax } from '@/lib/utils/pensionSummary';
+import { buildPensionTaxPair, type PensionMemberBlock, type PensionMemberTax } from '@/lib/utils/pensionSummary';
+import { PAIR_ROW_HEIGHT, PensionPairTable } from '@/components/pension/tiles/PensionPairTable';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_FILL_LIST_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
@@ -199,7 +200,12 @@ export function AnnoFiscaleTile({ taxYear, reading, aside, footer, blocks, colla
   const named = blocks.length > 1;
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const unassigned = blocks.filter((block) => block.kind === 'unassigned');
-  const [boxRef, fill] = useFillRows(unassigned.map(() => (isDesktop ? Array<number>(3).fill(FILL_ROW_HEIGHT) : [])));
+  // Two taxpayers are compared in columns from `desktop:`; below it they stay blocks.
+  const pair = isDesktop ? buildPensionTaxPair(blocks) : null;
+  const [boxRef, fill] = useFillRows(
+    pair ? [Array<number>(pair.extraRows.length).fill(PAIR_ROW_HEIGHT)] : unassigned.map(() => (isDesktop ? Array<number>(3).fill(FILL_ROW_HEIGHT) : [])),
+  );
+  const withoutRal = pair ? blocks.filter((block) => block.tax?.ral === null) : [];
 
   return (
     // The accessible name carries the year the eyebrow shows: a name shorter than the visible
@@ -207,13 +213,28 @@ export function AnnoFiscaleTile({ taxYear, reading, aside, footer, blocks, colla
     <Tile eyebrow={`Anno fiscale ${taxYear}`} aside={aside} asideWhenClosed={asideWhenClosed} reading={reading} ariaLabel={`Anno fiscale ${taxYear}`} className={className} collapse={collapse}>
       <div ref={boxRef} className="mt-3.5 flex flex-1 flex-col">
         <div style={fill.contentStyle} className="flex flex-col gap-4 [&>*]:flex-auto">
-          {blocks.map((block) => {
-            if (block.kind === 'unassigned') {
-              return <UnassignedRow key={block.key} block={block} rows={fill.counts[unassigned.indexOf(block)] ?? 0} />;
-            }
-            if (block.tax === null) return null;
-            return <MemberBlock key={block.key} block={block} tax={block.tax} named={named} />;
-          })}
+          {pair ? (
+            <div className="flex flex-col">
+              <PensionPairTable model={pair} extraRows={fill.counts[0] ?? 0} caption={`Anno fiscale ${taxYear} per contribuente`} estimateLead />
+              {withoutRal.length > 0 && (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Imposta la RAL di {withoutRal.map((block) => block.name).join(' e ')} in{' '}
+                  <Link href="/dashboard/settings" className="text-foreground underline hover:no-underline">
+                    Impostazioni → Preferenze → Famiglia
+                  </Link>{' '}
+                  per stimare il risparmio IRPEF.
+                </p>
+              )}
+            </div>
+          ) : (
+            blocks.map((block) => {
+              if (block.kind === 'unassigned') {
+                return <UnassignedRow key={block.key} block={block} rows={fill.counts[unassigned.indexOf(block)] ?? 0} />;
+              }
+              if (block.tax === null) return null;
+              return <MemberBlock key={block.key} block={block} tax={block.tax} named={named} />;
+            })
+          )}
         </div>
         <div style={fill.creditStyle} data-fill-credit="" aria-hidden="true" />
       </div>
