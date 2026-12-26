@@ -244,6 +244,31 @@ describe('the two reads behind a ledger window', () => {
     expect(window.view()).toEqual(ready);
   });
 
+  it('should never judge a new reading of the figures by the late answer of the one before (REN5)', async () => {
+    const reads: ReturnType<typeof controlled<{ gross: number }>>[] = [];
+    const reading = (id: string) => {
+      const read = controlled<{ gross: number }>();
+      reads.push(read);
+      return { queryKey: queryKeys.instrumentFigures.reading(OWNER, 'a1', id, '2026-12-22'), queryFn: read.queryFn, staleTime: Infinity, gcTime: 0 };
+    };
+    const figures = new QueryObserver(client, reading('1'));
+    const stop = figures.subscribe(() => {});
+    const state = () =>
+      resolveFiguresState({ ledgerRead: 'ready', figures: figures.getCurrentResult(), isMismatched: false, isRereadSpent: false });
+
+    // The payment was 100 when the first read left; a trade makes it 200 and the ledger is read again: a new reading.
+    figures.setOptions(reading('2'));
+    reads[0].last().resolve({ gross: 100 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(state()).toBe('hidden');
+    expect(figures.getCurrentResult().data).toBeUndefined();
+
+    reads[1].last().resolve({ gross: 200 });
+    await vi.waitFor(() => expect(state()).toBe('current'));
+    expect(figures.getCurrentResult().data).toEqual({ gross: 200 });
+    stop();
+  });
+
   it('should wait while the reads are paused offline, cached data or not', async () => {
     const window = await mountRead();
     onlineManager.setOnline(false);

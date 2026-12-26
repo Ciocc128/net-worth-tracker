@@ -199,10 +199,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   READING carries the consequence while armed («Elimini Conto BNL e il suo saldo di 6044,37 €: i movimenti
   collegati restano nel cashflow senza conto. Non è reversibile.», `describeCashAccountReading`) — before, the page
   held the armed state on a timer, `hasArmedConfirm()` was false and Escape CLOSED the modal with the row armed.
-- **The ledger's third vital is annualised only past six months** (`MIN_ANNUALIZABLE_DAYS` = 180,
-  `ledgerSpanDays`, both in `assetTransactionUtils.ts`; the words in `describeLedgerReturnVital`): under the floor
-  it is «Rendimento sul periodo · +66,92% · in 53 giorni, non annualizzato», never an XIRR — VWCE's ledger, opened
-  47 days earlier, printed «XIRR +4388,68% annualizzato» in green beside two real figures.
+- **The ledger's total and XIRR** follow REN5 (doc/guide/registro-operazioni.md § What an instrument earned): annual only
+  from 365 invested days, otherwise «XIRR del periodo · in 53 giorni, non annualizzato» — a ledger opened 47 days earlier
+  once printed «XIRR +4388,68% annualizzato» in green beside two real figures.
 - **A refused submit of the asset form lands in the reading line** (`onInvalid` in `AssetDialog.tsx`,
   `describeFormRefusal`): «Mancano 2 campi: Ticker e Nome.» — the fields named in FORM order (sorted by DOM
   position, not zod's, whose custom ticker issue comes last), the first refused field scrolled into view and
