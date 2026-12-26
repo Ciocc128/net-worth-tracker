@@ -13,9 +13,15 @@
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 - **Cashflow**: `app/dashboard/cashflow/page.tsx`; Tracciamento `components/cashflow/ExpenseTrackingTab.tsx` + `components/cashflow/{TransactionFeed,CompactExpenseRow,MobileFiltersDrawer}.tsx` + `components/expenses/ExpenseTable.tsx` (the «Tabella» view: armed row delete, `SeriesDeleteDialog`), pure `lib/utils/{tracciamentoSummary,cashflowNarrative,movementsOwnerFilter}.ts` (`settleTotals` = the lived part the verdict judges; `currentComparisonWindow`/`previousComparisonWindow` = the two comparable windows, same days of the previous month for the month in progress; the «Intestatario» filter and the owner chip), `lib/constants/expenseTypeColors.ts` (the ONE type→colour map: dot, badge, flow series), specs `e2e/cashflow.{tracciamento,mobile,owner,accounts,budget,tablet}.spec.ts`
-- **Suites to run after a change here — Cashflow › Tracciamento** (moved from `AGENTS.md` § Commands on 2026-09-30): `tracciamentoSummary`, `spendingTrend`, `cashflowNarrative` (with `describeTrackingClosedAnswers`, the landscape index), `tabletComposition` (+ `overviewNarrative` for `projectMonthEndSpending`, `patrimonioNarrative` for the articles)
+- **Suites to run after a change here — Cashflow › Tracciamento** (moved from `AGENTS.md` § Commands on 2026-09-30): `tracciamentoSummary`, `commitments`, `spendingTrend`, `cashflowNarrative` (with `describeTrackingClosedAnswers`, the landscape index), `tabletComposition` (+ `overviewNarrative` for `projectMonthEndSpending`, `patrimonioNarrative` for the articles)
 
 ## Cashflow › Tracciamento (`components/cashflow/ExpenseTrackingTab.tsx`, `components/cashflow/tiles/*`)
+- **«Impegni da pagare»** (IM1, doc/impegni-da-pagare §§ 5.1, 5.2, 6; `lib/utils/commitments.ts`,
+  `tiles/ImpegniTile.tsx`, e2e `cashflow.impegni{,.mobile}.spec.ts`): single expenses dated after today, no series and
+  no fee row. It reads the rows `useRecurringReminders` already holds (`rows`), so it exists only while the period
+  contains today and costs no read. With nothing promised the tile, its closed row and the grid's fourth row are not
+  there at all. The running month's verdict adds `appendCommitmentsClause` with what is dated AFTER the month: this
+  month's rows are already inside the ceiling.
 - **ONE period axis, two slices.** `expenses` = `filterExpensesByPeriod(allExpenses, period)` feeds the verdict and
   every tile; `filteredExpenses` = `applyListFilters(expenses, …)` feeds ONLY the Movimenti list (its aside says
   «12 di 47 voci» while narrowed, its reading counts the filtered rows). Before the redesign the toolbar also

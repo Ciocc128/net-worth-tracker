@@ -481,6 +481,21 @@ export function buildCashflowVerdict(input: CashflowVerdictInput): PageVerdictMo
 
 // ─── The budget verdict (CF4, doc/cashflow-revisione/README.md § 5.4) ────────────────
 
+/**
+ * «Hai anche 400 € da pagare più avanti.» at the end of the running month's verdict, with or without a
+ * ceiling (doc/impegni-da-pagare § 5.2): the commitments dated after the month, since the ceiling already
+ * counts this month's. Appended past `leadLength`, so on a phone it sits behind «Il perché» with the rest.
+ */
+export function appendCommitmentsClause(verdict: PageVerdictModel, later: number): PageVerdictModel {
+  if (later <= 0) return verdict;
+  return {
+    ...verdict,
+    sentence: [...verdict.sentence, prose(' Hai anche '), figure(euro(later)), prose(' da pagare più avanti.')],
+    // A month with no movement at all has no `leadLength`: without one the clause would stay in view on a phone.
+    leadLength: verdict.leadLength ?? verdict.sentence.length,
+  };
+}
+
 /** «Con lo stipendio del 27 …» / «Con le entrate del mese …» / «Il mese chiude …» + the savings, or null. */
 function savingsLine(reading: TrackingBudgetReading): Narrative | null {
   const savings = estimatedSavings(reading);
@@ -861,6 +876,7 @@ export function describeTrackingClosedAnswers({ expenseRanking, incomeRanking, s
     [TRACKING_SECTION_IDS.entrate]: flows
       ? describeIncomeAnswer(incomeRanking, flows.totals.income, flows.scheduled.income)
       : describeCategoryShareAnswer(incomeRanking, 'income'),
+    [TRACKING_SECTION_IDS.impegni]: null,
     [TRACKING_SECTION_IDS.movimenti]: null,
   };
 }

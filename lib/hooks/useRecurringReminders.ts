@@ -16,6 +16,8 @@ export interface RecurringReminders {
   /** The series that ask «la rinnovi?», soonest end first. */
   ends: SeriesEnd[];
   todayIso: string;
+  /** Every row of the window: «Impegni da pagare» reads them too, so it costs no read of its own. */
+  rows: Expense[];
 }
 
 /**
@@ -56,6 +58,10 @@ export function useRecurringReminders(ownerId: string | undefined, now: Date, en
     [rows, todayIso, firstDaysQuery.data],
   );
 
-  if (!enabled || !rows || query.isError) return null;
-  return { checks, ends, todayIso };
+  const failed = query.isError;
+  // One object until a read changes, so a reader can memoise on it.
+  return useMemo(
+    () => (!enabled || !rows || failed ? null : { checks, ends, todayIso, rows }),
+    [enabled, rows, failed, checks, ends, todayIso],
+  );
 }
