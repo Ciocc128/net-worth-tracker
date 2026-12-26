@@ -386,7 +386,7 @@ describe('a correction in March (16c)', () => {
 function variable(id: string, amount: number, period: BudgetPeriod = 'monthly', spentToDate = 0): PlanCategory {
   return {
     categoryId: id, name: id, type: 'variable', budget: item(id, amount, period),
-    forecast: { ...forecastOf(id, []), spentToDate },
+    forecast: { ...forecastOf(id, []), spentInClosedMonths: spentToDate, spentToDate },
   };
 }
 
@@ -589,8 +589,8 @@ describe('the single expenses already in the calendar (IM3)', () => {
         expect([f.singlesAhead, f.promised]).toEqual([0, 0]);
         expect(f.forecast).toBeCloseTo(f.spentInClosedMonths + f.ordinaryMonthly * remaining + f.seriesAhead, 9);
         expect(addPromisedAmount(f, 'annual', remaining, null)).toBeNull();
-        if (budget?.period === 'annual') expect(expectedSpending(line, remaining)).toBe(Math.max(budget.amount, f.spentToDate));
-        if (budget?.period === 'monthly') expect(expectedSpending(line, remaining)).toBe(f.spentInClosedMonths + budget.amount * remaining);
+        if (budget?.period === 'annual') expect(expectedSpending(line, remaining)).toBe(Math.max(budget.amount, f.spentInClosedMonths + f.seriesAhead));
+        if (budget?.period === 'monthly') expect(expectedSpending(line, remaining)).toBe(f.spentInClosedMonths + Math.max(budget.amount * remaining, f.seriesAhead));
       }
     }
   });
@@ -659,6 +659,43 @@ describe('the single expenses already in the calendar (IM3)', () => {
     expect(forecastAmount(promised(960.01), 'monthly', 12)).toBe(90);
     expect(forecastAmount(promised(1000.01), 'annual', 12)).toBe(1010);
     expect(forecastAmount(promised(960), 'monthly', 12)).toBe(80);
+  });
+
+  it('treats a series in the calendar as money already committed (D-IM18)', () => {
+    // A rent of 800 a month against a budget of 700: 9600 to pay, 8400 written.
+    const rent = (amount: number, budget?: BudgetItem) => lineOf('casa', series(2025, 12, 25, amount, 'casa'), CHRISTMAS, budget ? [budget] : []);
+    const short = rent(800, item('casa', 700));
+    expect(expectedSpending(short, 12)).toBe(9600);
+    expect(noteOf(short.forecast, 12, null, short.budget)).toBe('In calendario 800 € al mese: il budget è più basso.');
+    expect(noteOf(short.forecast, 12, null, item('casa', 9000, 'annual'))).toBe('In calendario 9.600 €: il budget è più basso.');
+    expect(noteOf(short.forecast, 12, null, item('casa', 800))).toBeUndefined();
+    // «Adatta» stops at the rent, and «Usa» never proposes less than it.
+    expect(fitVariableBudgets([{ ...rent(800, item('casa', 850)), type: 'variable' }], 1000, 12)).toEqual({ status: 'insufficient', missing: 400 });
+    expect(forecastAmount(rent(804.5).forecast, 'monthly', 12)).toBe(810);
+    expect(noteOf(rent(804.5).forecast, 12, null, item('casa', 800))).toBe('In calendario 805 € al mese: il budget è più basso.');
+  });
+
+  it('never prints as short the very figure of the budget (Codex review)', () => {
+    // 960,04 once a year is 80,0033 a month: 80 leaves 4 cents out, so the sentence says 81.
+    const yearly = row(2026, 5, 960.04, 'casa', { isRecurring: true, recurringParentId: 'polizza', recurringFrequency: 'yearly' });
+    const line = lineOf('casa', [old, yearly], CHRISTMAS, [item('casa', 80)]);
+    expect(line.forecast.seriesAhead).toBe(960.04);
+    expect(noteOf(line.forecast, 12, null, line.budget)).toBe('In calendario 81 € al mese: il budget è più basso.');
+    expect(noteOf(line.forecast, 12, null, item('casa', 960, 'annual'))).toBe('In calendario 961 €: il budget è più basso.');
+  });
+
+  it('counts a series row already paid this month once', () => {
+    // March: January and February paid, March paid on the 1st, nine more until December: 12 × 50, not 13.
+    const line = lineOf('casa', series(2027, 1, 12, 50, 'casa'), TENTH, [item('casa', 500, 'annual')]);
+    expect(expectedSpending(line, 10)).toBe(600);
+    expect(noteOf(line.forecast, 10, null, line.budget)).toBe('Già spesi o in calendario 600 €: il budget è più basso.');
+  });
+
+  it('says why an annual budget already overspent is short, with nothing promised', () => {
+    const line = lineOf('viaggi', [row(2026, 3, 10, 'svago'), row(2027, 1, 620, 'viaggi')], TENTH, [item('viaggi', 500, 'annual')]);
+    expect(expectedSpending(line, 10)).toBe(620);
+    expect(noteOf(line.forecast, 10, null, line.budget)).toBe('Già spesi 620 €: il budget è più basso.');
+    expect(noteOf(line.forecast, 10, null, item('viaggi', 620, 'annual'))).toBeUndefined();
   });
 
   it('takes a sum of cents on a multiple of 10 as that multiple', () => {
