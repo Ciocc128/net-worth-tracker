@@ -126,12 +126,16 @@ import { debtAssetIdsOf } from '@/lib/utils/fireMortgages';
 import { StrumentiTile } from '@/components/assets/StrumentiTile';
 import { AssetDialog } from '@/components/assets/AssetDialog';
 import { TransactionDialog } from '@/components/assets/TransactionDialog';
-import { AssetMovementsDialog } from '@/components/assets/AssetMovementsDialog';
+import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import { TaxCalculatorModal } from '@/components/assets/TaxCalculatorModal';
 import { CashAccountDialog } from '@/components/assets/CashAccountDialog';
 import { AssetDeleteDialog } from '@/components/assets/AssetDeleteDialog';
 import Link from 'next/link';
 import { useViewArea } from '@/contexts/ViewAreasContext';
+
+// Movimenti brings the XIRR solver with it (REN5): a chunk of its own, preloaded once the assets are in.
+const AssetMovementsDialog = lazyComponent(() => import('@/components/assets/AssetMovementsDialog').then((m) => m.AssetMovementsDialog));
+const LAZY_WINDOWS = [AssetMovementsDialog];
 
 /** The page's own skeleton spans — the grid above, no numbers. */
 const SKELETON_CELLS = [
@@ -234,6 +238,8 @@ export default function AssetsPage() {
     migrateAssetLedger(ownerId)
       .then(() => {
         queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.meta(ownerId) });
+        // The opening positions it just wrote: an empty list read before it would survive five minutes.
+        queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(ownerId) });
         queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
       })
       .catch((error) => {
@@ -351,6 +357,7 @@ export default function AssetsPage() {
   // valued the reread ledger with the old quantity, and offered the old one to «Vendi tutto».
   const tradeSelection = useSelectedInstrument(ownerId, assetsById, assetsQuery.isSuccess);
   const movementsSelection = useSelectedInstrument(ownerId, assetsById, assetsQuery.isSuccess);
+  usePreloadWhenIdle(LAZY_WINDOWS, assetsQuery.isSuccess);
 
   // «Mutuo»: every loan — and, until the migration below reaches it, every property still carrying
   // a legacy debt — is asked for its linked instalments (a repaid one keeps its history); a tile
@@ -963,7 +970,7 @@ export default function AssetsPage() {
 
       {tradeSelection.asset && <TransactionDialog open onClose={tradeSelection.clear} asset={tradeSelection.asset} />}
 
-      {movementsSelection.asset && <AssetMovementsDialog open onClose={movementsSelection.clear} asset={movementsSelection.asset} />}
+      {movementsSelection.asset && <AssetMovementsDialog fallback={null} open onClose={movementsSelection.clear} asset={movementsSelection.asset} />}
 
       {taxAsset && <TaxCalculatorModal open onClose={() => setTaxAsset(null)} asset={taxAsset} />}
     </PageContainer>

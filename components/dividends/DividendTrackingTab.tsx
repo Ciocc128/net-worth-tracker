@@ -250,7 +250,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
 
   const now = useMemo(() => new Date(), []);
 
-  // The server block: YOC, DPS growth, per-instrument total return. Range-free by design.
+  // The server block: YOC and DPS growth. Range-free by design.
   const { data: stats, isLoading: statsLoading, isError: statsError } = useDividendStats(ownerId);
 
   // The instruments still in the portfolio — the population Affidabilità and Chi paga measure.
@@ -921,7 +921,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
             compact
             live={!sections.compact}
             notice={describeReadFailure({
-              consequence: 'Il dettaglio per strumento non è stato letto: crescita del dividendo e rendimento totale restano fuori.',
+              consequence: 'Il dettaglio per strumento non è stato letto: la crescita del dividendo resta fuori.',
             })}
           />
         ) : (

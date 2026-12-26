@@ -7,19 +7,15 @@ const {
   scrapeDividendsByIsinMock,
   createDividendMock,
   isDuplicateDividendMock,
-  createExpenseFromDividendMock,
-  getDividendByIdMock,
-  updateDividendMock,
-  deleteDividendMock,
+  payDividendMock,
+  recalculateMock,
   getTransactionsMock,
 } = vi.hoisted(() => ({
   scrapeDividendsByIsinMock: vi.fn(),
   createDividendMock: vi.fn(),
   isDuplicateDividendMock: vi.fn(),
-  createExpenseFromDividendMock: vi.fn(),
-  getDividendByIdMock: vi.fn(),
-  updateDividendMock: vi.fn(),
-  deleteDividendMock: vi.fn(),
+  payDividendMock: vi.fn(),
+  recalculateMock: vi.fn(),
   getTransactionsMock: vi.fn(),
 }));
 
@@ -42,17 +38,18 @@ vi.mock('@/lib/services/borsaItalianaScraperService', () => ({
 vi.mock('@/lib/services/dividendService', () => ({
   createDividend: createDividendMock,
   isDuplicateDividend: isDuplicateDividendMock,
-  getDividendById: getDividendByIdMock,
-  updateDividend: updateDividendMock,
-  deleteDividend: deleteDividendMock,
 }));
+
+// What the re-check does to a payment is `dividendLedgerSync.test.ts`; what the cron pays after it,
+// `dividendPaymentDay.test.ts`.
+vi.mock('@/lib/server/dividendLedgerSync', () => ({ recalculateOpenPayment: recalculateMock }));
 
 vi.mock('@/lib/server/assetAdminRepository', () => ({
   getAssetTransactionsForAssetAdmin: getTransactionsMock,
 }));
 
 vi.mock('@/lib/services/dividendIncomeService', () => ({
-  createExpenseFromDividend: createExpenseFromDividendMock,
+  payDividend: payDividendMock,
 }));
 
 // The entitlement rule reads the real Italian-day helpers; only the eligibility check is stubbed.
@@ -277,6 +274,7 @@ describe('runDividendScraping — the quantity entitled at the ex-date (D1, D6)'
 describe('runExpenseCreation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    recalculateMock.mockResolvedValue('unchanged');
     getTransactionsMock.mockResolvedValue([]);
     collectionMocks['assets'] = { doc: vi.fn(() => makeDocRef({ exists: false })) };
   });
@@ -299,27 +297,26 @@ describe('runExpenseCreation', () => {
   }
 
   function makeDividendDoc(overrides: Record<string, unknown>) {
-    return {
-      id: overrides.id ?? 'div-1',
-      data: () => ({
-        assetTicker: 'ENI',
-        assetName: 'Eni',
-        assetId: 'a1',
-        isin: 'IT0003',
-        currency: 'EUR',
-        dividendType: 'dividend',
-        grossAmount: 50,
-        taxAmount: 13,
-        netAmount: 37,
-        dividendPerShare: 0.5,
-        quantity: 100,
-        exDate: { toDate: dueTodayInstant },
-        paymentDate: { toDate: dueTodayInstant },
-        createdAt: { toDate: dueTodayInstant },
-        updatedAt: { toDate: dueTodayInstant },
-        ...overrides,
-      }),
+    const id = (overrides.id as string | undefined) ?? 'div-1';
+    const data = {
+      assetTicker: 'ENI',
+      assetName: 'Eni',
+      assetId: 'a1',
+      isin: 'IT0003',
+      currency: 'EUR',
+      dividendType: 'dividend',
+      grossAmount: 50,
+      taxAmount: 13,
+      netAmount: 37,
+      dividendPerShare: 0.5,
+      quantity: 100,
+      exDate: { toDate: dueTodayInstant },
+      paymentDate: { toDate: dueTodayInstant },
+      createdAt: { toDate: dueTodayInstant },
+      updatedAt: { toDate: dueTodayInstant },
+      ...overrides,
     };
+    return { id, data: () => data };
   }
 
   it('skips dividends that already have an expenseId (idempotency)', async () => {
@@ -330,7 +327,7 @@ describe('runExpenseCreation', () => {
 
     const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-    expect(createExpenseFromDividendMock).not.toHaveBeenCalled();
+    expect(payDividendMock).not.toHaveBeenCalled();
     expect(result.processedCount).toBe(0);
   });
 
@@ -341,18 +338,18 @@ describe('runExpenseCreation', () => {
 
     const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-    expect(createExpenseFromDividendMock).not.toHaveBeenCalled();
+    expect(payDividendMock).not.toHaveBeenCalled();
     expect(result.processedCount).toBe(0);
   });
 
   it('creates expense for a dividend due today', async () => {
     configureUserCategory();
     collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([makeDividendDoc({})]));
-    createExpenseFromDividendMock.mockResolvedValue('new-expense-id');
+    payDividendMock.mockResolvedValue({ kind: 'written', expenseId: 'new-expense-id', amount: 37 });
 
     const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-    expect(createExpenseFromDividendMock).toHaveBeenCalledOnce();
+    expect(payDividendMock).toHaveBeenCalledOnce();
     expect(result.processedCount).toBe(1);
     expect(result.processedDividends[0].expenseId).toBe('new-expense-id');
   });
@@ -369,106 +366,12 @@ describe('runExpenseCreation', () => {
         }),
       ])
     );
-    createExpenseFromDividendMock.mockResolvedValue('catchup-expense-id');
+    payDividendMock.mockResolvedValue({ kind: 'written', expenseId: 'catchup-expense-id', amount: 37 });
 
     const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-    expect(createExpenseFromDividendMock).toHaveBeenCalledOnce();
+    expect(payDividendMock).toHaveBeenCalledOnce();
     expect(result.processedCount).toBe(1);
-  });
-
-  describe('the payment-day re-check against the ledger (RQ9, CQ7)', () => {
-    const ledgerBuy = (iso: string, quantity: number, id: string) => ({
-      id,
-      userId: 'u1',
-      assetId: 'a1',
-      type: 'buy',
-      date: new Date(iso),
-      quantity,
-      pricePerUnit: 1,
-      priceEur: 1,
-      createdAt: new Date(iso),
-      updatedAt: new Date(iso),
-    });
-    const sellAll = (iso: string, quantity: number) => ({ ...ledgerBuy(iso, quantity, 'sx'), type: 'sell' });
-
-    function staleCoupon(extra: Record<string, unknown> = {}) {
-      return makeDividendDoc({
-        dividendType: 'coupon',
-        isAutoGenerated: true,
-        dividendPerShare: 0.01,
-        quantity: 5000,
-        grossAmount: 50,
-        taxAmount: 6.25,
-        netAmount: 43.75,
-        ...extra,
-      });
-    }
-    function bondAsset() {
-      collectionMocks['assets'] = {
-        doc: vi.fn(() => makeDocRef({ exists: true, data: () => ({ quantity: 10000, taxRate: 12.5 }) })),
-      };
-    }
-
-    it('CQ7: a stale coupon is updated to the entitled quantity and pays that', async () => {
-      configureUserCategory();
-      bondAsset();
-      collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon()]));
-      getTransactionsMock.mockResolvedValue([
-        ledgerBuy('2025-01-10T10:00:00Z', 5000, 't1'),
-        ledgerBuy('2026-04-10T10:00:00Z', 5000, 't2'),
-      ]);
-      getDividendByIdMock.mockResolvedValue({
-        quantity: 10000,
-        grossAmount: 100,
-        taxAmount: 12.5,
-        netAmount: 87.5,
-      });
-      createExpenseFromDividendMock.mockResolvedValue('exp-1');
-
-      const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
-
-      expect(updateDividendMock).toHaveBeenCalledOnce();
-      const updates = updateDividendMock.mock.calls[0][1];
-      expect(updates.quantity).toBe(10000);
-      expect(updates.grossAmount).toBeCloseTo(100, 10);
-      expect(updates.netAmount).toBeCloseTo(87.5, 10);
-      const paid = createExpenseFromDividendMock.mock.calls[0][0];
-      expect(paid.netAmount).toBe(87.5);
-      expect(result.processedCount).toBe(1);
-    });
-
-    it('CQ3: sold before the payment — the record goes and no row is written', async () => {
-      configureUserCategory();
-      bondAsset();
-      collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon()]));
-      getTransactionsMock.mockResolvedValue([
-        ledgerBuy('2025-01-10T10:00:00Z', 5000, 't1'),
-        sellAll('2026-04-10T10:00:00Z', 5000),
-      ]);
-
-      const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
-
-      expect(deleteDividendMock).toHaveBeenCalledOnce();
-      expect(createExpenseFromDividendMock).not.toHaveBeenCalled();
-      expect(result.processedCount).toBe(0);
-    });
-
-    it('CQ5: a hand-corrected record is paid as it is', async () => {
-      configureUserCategory();
-      bondAsset();
-      collectionMocks['dividends'] = makeCollection(
-        makeQuerySnapshot([staleCoupon({ manuallyEdited: true, grossAmount: 60 })])
-      );
-      getTransactionsMock.mockResolvedValue([ledgerBuy('2025-01-10T10:00:00Z', 5000, 't1')]);
-      createExpenseFromDividendMock.mockResolvedValue('exp-1');
-
-      await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
-
-      expect(updateDividendMock).not.toHaveBeenCalled();
-      expect(deleteDividendMock).not.toHaveBeenCalled();
-      expect(createExpenseFromDividendMock.mock.calls[0][0].grossAmount).toBe(60);
-    });
   });
 
   it('does not back-date a past equity dividend without an expense', async () => {
@@ -486,7 +389,7 @@ describe('runExpenseCreation', () => {
 
     const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-    expect(createExpenseFromDividendMock).not.toHaveBeenCalled();
+    expect(payDividendMock).not.toHaveBeenCalled();
     expect(result.processedCount).toBe(0);
   });
 });

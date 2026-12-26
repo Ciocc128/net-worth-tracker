@@ -24,7 +24,6 @@ import type {
   CoverageMonth,
   DividendNetComparison,
   DpsGrowthSummary,
-  TotalReturnSummary,
   DividendPeriod,
   DividendPeriodSummary,
   DividendReliability,
@@ -788,48 +787,6 @@ export function describeDpsGrowth(summary: DpsGrowthSummary): Narrative | null {
       prose(' sull’ultimo anno chiuso'),
     );
   }
-  narrative.push(prose('.'));
-  return narrative;
-}
-
-/**
- * "In media +25,6% sul capitale investito; VWCE è il migliore (+62,4%), iShares Core Global
- * Aggregate il solo sotto zero (−3,1%)." — the total-return table's reading. The worst row is
- * called "sotto zero" only when it actually is, and "il solo" only when it is alone there.
- */
-export function describeTotalReturn(summary: TotalReturnSummary): Narrative | null {
-  if (summary.count === 0) return null;
-
-  const narrative: Narrative = [
-    prose('In media '),
-    signed(
-      `${summary.average >= 0 ? '+' : '−'}${formatPercentage(Math.abs(summary.average), 1)}`,
-      summary.average >= 0 ? 'positive' : 'negative',
-    ),
-    prose(' sul capitale investito'),
-  ];
-
-  if (summary.count === 1) {
-    narrative.push(prose('.'));
-    return narrative;
-  }
-
-  const signOf = (value: number): 'positive' | 'negative' => (value >= 0 ? 'positive' : 'negative');
-  const printed = (value: number) => `${value >= 0 ? '+' : '−'}${formatPercentage(Math.abs(value), 1)}`;
-
-  narrative.push(
-    prose(`; ${summary.best.assetTicker} è il migliore (`),
-    signed(printed(summary.best.totalReturnPercentage), signOf(summary.best.totalReturnPercentage)),
-    prose(')'),
-  );
-
-  const worstLabel =
-    summary.negativeCount === 1 ? 'il solo sotto zero' : summary.negativeCount > 1 ? 'il peggiore' : 'il peggiore';
-  narrative.push(
-    prose(`, ${summary.worst.assetTicker} ${worstLabel} (`),
-    signed(printed(summary.worst.totalReturnPercentage), signOf(summary.worst.totalReturnPercentage)),
-    prose(')'),
-  );
   narrative.push(prose('.'));
   return narrative;
 }

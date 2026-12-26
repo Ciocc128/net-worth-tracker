@@ -15,7 +15,9 @@ import {
   describeFormRefusal,
   describeSeriesDeleteReading,
   describeLinkSeriesReading,
-  describeLedgerReturnVital,
+  describeInstrumentReasons,
+  describeInstrumentTotal,
+  describeInstrumentXirr,
   describeModalStatus,
   describeMovementDetailReading,
   describeMovementsFilterAction,
@@ -38,6 +40,7 @@ import {
   PENSION_CONTRIBUTION_RECORDED,
   type ModalStatusCopy,
 } from '@/lib/utils/dialogNarrative';
+import type { InstrumentReturn, InstrumentTotal } from '@/lib/utils/instrumentReturn';
 import { narrativeToText, type Narrative } from '@/lib/utils/narrative';
 
 /**
@@ -525,25 +528,68 @@ describe('describeCashAccountReading — the consequence lands in the reading wh
   });
 });
 
-describe('describeLedgerReturnVital — an XIRR only once the ledger spans six months', () => {
-  it('annualises at or past the floor', () => {
-    const vital = describeLedgerReturnVital({ xirr: 0.0812, totalReturnPct: 0.05, spanDays: 180, minAnnualizableDays: 180 });
-    expect(vital).toMatchObject({ label: 'XIRR', sub: 'annualizzato' });
-    expect(vital?.percent).toBeCloseTo(8.12, 6);
+describe('what an instrument earned (REN5, doc/rendimenti-review/ren5.md § 4)', () => {
+  const total: InstrumentTotal = {
+    basis: 'history', gainCents: 15500, percentage: 0.15, incomeCents: 3000, feeCents: 1500, hasOpening: false, isOpeningCostApproximate: false,
+  };
+  const nbsp = (text: string | null) => text?.replace(/\u00a0/g, ' ');
+  const result = (part: Partial<InstrumentReturn>): InstrumentReturn => ({ total, missingData: null, xirr: null, missingXirr: null, earlierReceipts: null, ...part });
+
+  it('names what the total includes and drops a clause at zero', () => {
+    expect(describeInstrumentTotal(total).label).toBe('Rendimento totale');
+    expect(nbsp(describeInstrumentTotal(total).info)).toBe(
+      'Valore attuale, vendite e proventi lordi, meno tutti gli acquisti. Comprende 30,00 € di proventi e 15,00 € di commissioni. Al lordo delle tasse. La percentuale è sul totale speso negli acquisti, riacquisti compresi.',
+    );
+    expect(nbsp(describeInstrumentTotal({ ...total, incomeCents: 0 }).info)).toContain('Comprende 15,00 € di commissioni.');
+    expect(describeInstrumentTotal({ ...total, incomeCents: 0, feeCents: 0 }).info).not.toContain('Comprende');
   });
 
-  it('prints the period return with its window under the floor — never +4.388% on 47 days', () => {
-    const vital = describeLedgerReturnVital({ xirr: 43.8868, totalReturnPct: 0.669, spanDays: 47.4, minAnnualizableDays: 180 });
-    expect(vital).toMatchObject({ label: 'Rendimento sul periodo', sub: 'in 47 giorni, non annualizzato' });
-    expect(vital?.percent).toBeCloseTo(66.9, 6);
-    expect(vital?.info).toContain('180 giorni');
-    expect(describeLedgerReturnVital({ xirr: 1, totalReturnPct: 0.1, spanDays: 1, minAnnualizableDays: 180 })?.sub).toBe('in 1 giorno, non annualizzato');
+  it('calls it a gain on the cost, and says which cost', () => {
+    const opening = describeInstrumentTotal({ ...total, basis: 'cost', hasOpening: true });
+    expect(opening.label).toBe('Guadagno sul costo');
+    expect(opening.info).toMatch(/^Parte dal costo della posizione iniziale\. Valore attuale/);
+    expect(opening.info).not.toContain('approssimato');
+    expect(describeInstrumentTotal({ ...total, basis: 'cost', hasOpening: true, isOpeningCostApproximate: true }).info).toMatch(
+      /Quel costo in euro è approssimato: il cambio dell’acquisto non è noto\.$/,
+    );
+    expect(describeInstrumentTotal({ ...total, basis: 'cost' }).info).toMatch(/^Tiene conto del costo corretto con una rettifica\./);
   });
 
-  it('falls back to the period return when the XIRR did not converge, and to nothing without a window', () => {
-    expect(describeLedgerReturnVital({ xirr: null, totalReturnPct: 0.2, spanDays: 400, minAnnualizableDays: 180 })?.label).toBe('Rendimento sul periodo');
-    expect(describeLedgerReturnVital({ xirr: null, totalReturnPct: null, spanDays: 400, minAnnualizableDays: 180 })).toBeNull();
-    expect(describeLedgerReturnVital({ xirr: 0.1, totalReturnPct: 0.1, spanDays: null, minAnnualizableDays: 180 })).toBeNull();
+  it('annualises only an annual rate — never +4388% on a few weeks', () => {
+    expect(describeInstrumentXirr({ kind: 'annual', rate: 0.1, spanDays: 400 })).toMatchObject({ label: 'XIRR', sub: 'annualizzato' });
+    expect(describeInstrumentXirr({ kind: 'period', rate: 0.1, spanDays: 47 })).toMatchObject({ label: 'XIRR del periodo', sub: 'in 47 giorni, non annualizzato' });
+    expect(describeInstrumentXirr({ kind: 'period', rate: 0.1, spanDays: 1 }).sub).toBe('in 1 giorno, non annualizzato');
+  });
+
+  it.each([
+    ['receiptAmount', 'Rendimento non disponibile: l’importo lordo in euro di un provento manca o non è coerente.'],
+    ['price', 'Rendimento non disponibile: manca un prezzo in euro.'],
+    ['openingRate', 'Rendimento non disponibile: il cambio della posizione iniziale è incerto.'],
+    ['clearedPosition', 'Rendimento non disponibile: una rettifica ha azzerato la posizione senza una vendita.'],
+    ['zeroCost', 'Rendimento non disponibile: il costo registrato è zero.'],
+  ] as const)('says why there is no figure: %s', (missingData, line) => {
+    expect(describeInstrumentReasons(result({ total: null, missingData }))).toBe(line);
+  });
+
+  it.each([
+    ['opening', 'XIRR non disponibile: la posizione iniziale non ha la data d’acquisto.'],
+    ['adjustment', 'XIRR non disponibile: una rettifica ha cambiato il costo senza un acquisto o una vendita.'],
+    ['idle', 'XIRR non disponibile: meno di 365 giorni investiti e troppi giorni senza quote.'],
+    ['multiple', 'XIRR non univoco: più di un tasso spiega questi movimenti.'],
+    ['noRoot', 'XIRR non calcolabile: nessun tasso spiega questi movimenti.'],
+    ['unresolved', 'XIRR non disponibile: il calcolo non ha raggiunto un risultato certo.'],
+    ['indeterminate', 'XIRR non calcolabile: ogni giorno le entrate pareggiano le uscite.'],
+  ] as const)('says why there is no rate: %s', (missingXirr, line) => {
+    expect(describeInstrumentReasons(result({ missingXirr }))).toBe(line);
+  });
+
+  it('closes with what was paid before the first operation, and is silent with nothing to say', () => {
+    expect(describeInstrumentReasons(result({}))).toBeNull();
+    expect(nbsp(describeInstrumentReasons(result({ missingXirr: 'opening', earlierReceipts: { count: 1, cents: 5000 } })))).toBe(
+      'XIRR non disponibile: la posizione iniziale non ha la data d’acquisto. Esclusi 50,00 € di proventi incassati prima della prima operazione.',
+    );
+    expect(describeInstrumentReasons(result({ earlierReceipts: { count: 1, cents: null } }))).toBe('Escluso 1 provento incassato prima della prima operazione.');
+    expect(describeInstrumentReasons(result({ earlierReceipts: { count: 3, cents: null } }))).toBe('Esclusi 3 proventi incassati prima della prima operazione.');
   });
 });
 
