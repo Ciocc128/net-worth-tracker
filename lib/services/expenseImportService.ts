@@ -48,11 +48,26 @@ const genImportBatchId = (): string =>
     : `import-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
 /**
+ * A bulk write that stopped part-way. Some rows may be saved, so the error carries the batch id
+ * the UI needs to remove them.
+ */
+export class ImportCommitError extends Error {
+  constructor(
+    readonly importBatchId: string,
+    options?: { cause?: unknown }
+  ) {
+    super('Import interrupted while writing expenses', options);
+    this.name = 'ImportCommitError';
+  }
+}
+
+/**
  * Commit a validated ImportPlan for a user.
  *
  * Creates missing categories/subcategories, then writes plan.validRows as expense
  * documents tagged with a fresh importBatchId. Returns the batch id and the number
- * of expenses created (so the UI can offer "undo import").
+ * of expenses created (so the UI can offer "undo import"). If a write chunk fails it
+ * throws ImportCommitError with the same id (D-CSV3).
  */
 export async function commitImportPlan(
   userId: string,
@@ -155,10 +170,18 @@ export async function commitImportPlan(
   }
   if (opCount > 0) batches.push(currentBatch);
 
-  await Promise.all(batches.map((b) => b.commit()));
-  await invalidateDashboardOverviewSummary(userId, 'expense_created');
-  // A historical import touches many months: every one is rebuilt (doc/totali-mensili § 5.2).
-  await markExpenseMonthsChanged(userId, 'all', 'expense_import');
+  // `allSettled`, not `all`: an undo started while other chunks are still in flight would miss them.
+  const results = await Promise.allSettled(batches.map((b) => b.commit()));
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  try {
+    await invalidateDashboardOverviewSummary(userId, 'expense_created');
+    // A historical import touches many months: every one is rebuilt (doc/totali-mensili § 5.2).
+    // Also after a failure: the chunks that went through changed their months.
+    await markExpenseMonthsChanged(userId, 'all', 'expense_import');
+  } catch (error) {
+    throw new ImportCommitError(importBatchId, { cause: error });
+  }
+  if (failed) throw new ImportCommitError(importBatchId, { cause: failed.reason });
 
   return { importBatchId, created };
 }
