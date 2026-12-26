@@ -37,6 +37,7 @@ export const TRACKING_SECTION_IDS = {
   spese: 'trk-spese',
   entrate: 'trk-entrate',
   andamento: 'trk-andamento',
+  impegni: 'trk-impegni',
   movimenti: 'trk-movimenti',
 } as const;
 

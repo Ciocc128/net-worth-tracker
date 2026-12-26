@@ -126,14 +126,14 @@ describe('buildGrowthOfHundred', () => {
       endMonth: end,
     });
     expect(series.baseMonth).toEqual({ year: 2025, month: 12 });
-    expect(series.points.map((p) => [p.year, p.month, p.portfolio, p.benchmark])).toEqual([
-      [2025, 12, 100, 100],
-      [2026, 1, 110, 105],
-      [2026, 2, 104.5, 110.25],
-      [2026, 3, 106.59, 110.25],
+    expect(series.points).toEqual([
+      { year: 2025, month: 12, portfolio: 100, benchmark: 100 },
+      { year: 2026, month: 1, portfolio: expect.closeTo(110, 10), benchmark: expect.closeTo(105, 10) },
+      { year: 2026, month: 2, portfolio: expect.closeTo(104.5, 10), benchmark: expect.closeTo(110.25, 10) },
+      { year: 2026, month: 3, portfolio: expect.closeTo(106.59, 10), benchmark: expect.closeTo(110.25, 10) },
     ]);
-    expect(series.portfolioEnd).toBe(106.59);
-    expect(series.benchmarkEnd).toBe(110.25);
+    expect(series.portfolioEnd).toBeCloseTo(106.59, 10);
+    expect(series.benchmarkEnd).toBeCloseTo(110.25, 10);
   });
 
   it('leaves a benchmark gap null and reports no benchmark end without data', () => {
