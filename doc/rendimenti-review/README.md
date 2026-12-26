@@ -149,7 +149,7 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
 ### 3.7 REN6 decisions
 
-2026-12-26 · **Proposed**, to be confirmed by Giorgio after Codex's critique of [REN6](ren6.md).
+2026-12-26 · Giorgio confirmed the following decisions for [REN6](ren6.md) and waived Codex's critique and review for it.
 
 | ID | Adopted scope and reason | Alternative set aside |
 | --- | --- | --- |

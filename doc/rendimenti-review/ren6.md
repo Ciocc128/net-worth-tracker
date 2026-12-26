@@ -4,13 +4,14 @@
 Categoria: Critico (D-REN32)
 Motivo: app/api/dividends/stats/route.ts sums net payments, each over its own cost, and drops purchase fees and every
         earlier holding. computeDividendReturnPercentage divides euros by a cost in the native currency.
-Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Specifica: Claude | Critica: none (owner's waiver) | Codice: Claude | Review: Claude (new session, waiver)
 Verifica: REN6.1–3 and the variants by hand, Vitest on the route, one e2e that reads both screens on the emulators.
 ```
 
 2026-12-26 · Base `8d7c9243` · [Phase 1](tasks.md#ren6--dividendi-totals-in-eur) · After [REN5](ren5.md), which must be merged first. Its code was read on `7edb8a0d`, not yet reviewed.
 [D-REN1, D-REN11, D-REN18, D-REN20, D-REN30](README.md) and [D-REN55–60](README.md#35-ren5-decisions) apply. Audit R08, M03, T06.
-**D-REN73–79 are proposed**, not taken: Giorgio confirms them after Codex's critique.
+**D-REN73–79 are taken**: Giorgio approved the specification on 2026-12-26 and waived Codex for this task, because he does not use this tile.
+Nobody has checked § 6 independently: the review of the diff recomputes its cases. The code waits for REN5 and for his go.
 
 ## 1. Outcome and scope (AFU)
 
@@ -197,9 +198,9 @@ Docs: `doc/guide/cashflow-dividendi.md` (the total is no longer scoped to the cu
 
 Before the code: reread REN5 as merged. If its names or rules differ from § 2, update this file first.
 Failing regressions first, with the arithmetic in comments. Then `tsc`, ESLint, Vitest in both timezones, `e2e/cashflow.dividendi*.spec.ts`, `perf:build` and `perf:budget` (Cashflow is close to its cap).
-Codex reviews the diff. On the Mac: the tile at 1440, 768 and 390 with a migrated, a closed and an unavailable instrument.
+A new Claude session reviews the diff. On the Mac: the tile at 1440, 768 and 390 with a migrated, a closed and an unavailable instrument.
 
-## 9. Questions for the critique
+## 9. Questions for the review of the diff
 
 1. Is there a history where `computeInstrumentTotal` is right for Movimenti and misleading as a row of this list?
 2. Is Σ gain / Σ spent the honest single figure for the list, or should the line have none?
