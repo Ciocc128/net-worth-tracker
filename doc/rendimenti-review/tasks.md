@@ -192,6 +192,8 @@ Validate the migration on emulators only. Preserve D-TM1 for unrelated readers.
 
 ## REN15b — Current snapshot coherence
 
+[Specification and acceptance cases](ren15b.md) · written on 2026-12-26, D-REN74–82 to be approved. Where they differ, the specification prevails.
+
 **Critico e diffuso** · D-REN8 · M05, T07 · After REN15a, REN12a.
 
 First core task. Resolve evidence consistently for expenses, ledger, tax, receipts,
