@@ -341,7 +341,7 @@ REN22 row. Test both payment paths with opening 10000 and market gain 300.
 
 ## REN18 — Historical ECB deposit rate
 
-[Specification and acceptance cases](ren18.md) · written on 2026-12-26, D-REN84–90 to be approved. Where they differ, the specification prevails.
+[Approved specification and acceptance cases](ren18.md) · 2026-12-26, D-REN84–90. Where they differ, the specification prevails.
 
 **Critico e diffuso** · D-REN16, D-REN28 · After REN11.
 

@@ -9,7 +9,7 @@ Verifica: the cases of § 5 by hand, Vitest in Europe/Rome and UTC, emulator rul
 ```
 
 2026-12-26, revised the same day after Codex's critique (§ 9) · [Phase 4](tasks.md#ren18--historical-ecb-deposit-rate) · After REN11 (merged). [D-REN16 and D-REN28](README.md#3-decisions) apply.
-**[D-REN84–90](README.md#39-ren18-decisions-proposed) are proposed**: Codex has checked the corrections, Giorgio's approval is missing. No code before then.
+**[D-REN84–90](README.md#39-ren18-decisions) are taken**: Giorgio approved them and the cases on 2026-12-26. The code starts on his go.
 
 ## 1. Outcome and scope (AFU)
 

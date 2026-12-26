@@ -170,9 +170,9 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | --- | --- | --- |
 | D-REN73 | «Rendimento totale per strumento» is removed from Dividendi. He does not use it, and Movimenti gives the correct total. Supersedes the first half of D-REN30; YOC stays on the current holding. | Aligning the tile to REN5, specified in detail and then set aside: more code to maintain for the same figure in two places |
 
-### 3.9 REN18 decisions (proposed)
+### 3.9 REN18 decisions
 
-2026-12-26 · [Specification](ren18.md). **Not taken yet**: revised after the critique of Codex, which has checked the corrections too. Giorgio's approval is missing. D-REN74–83 are reserved for REN15b.
+2026-12-26 · [Specification](ren18.md). Taken by Giorgio after Codex's critique and its check of the corrections.
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
@@ -328,7 +328,7 @@ Proposed Sharpe = √12 × mean(e) / sample standard deviation of e. Proposed So
 ratio. Require full monthly observations for rolling Sharpe. Keep the separate
 Allocazione rate consumer intact. Count drawdown duration by calendar distance.
 
-Use the ECB deposit facility rate as specified in [REN18](ren18.md) (D-REN84–90, proposed):
+Use the ECB deposit facility rate as specified in [REN18](ren18.md) (D-REN84–90):
 monthly hurdle (1+p/100)^(1/12) − 1 on the mean p of the month's daily rates, with the same
 conversion for a fixed override. Distinguish observed zero or negative, limited carry-forward
 and missing data.
@@ -367,7 +367,7 @@ The following items remain open for specification or implementation as indicated
   threshold (D-REN57). REN17b must verify the shared flow timeline and portfolio eligibility.
 - REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.
-- [REN18](ren18.md) — specified, D-REN84–90 to be approved. It settles conversion, carry-forward and source.
+- [REN18](ren18.md) — specified (D-REN84–90). It settles conversion, carry-forward and source.
 - REN19 — strict gap rule for non-rolling ratios, running month proposed out of the ratios and recalibrated verdict thresholds.
 - REN20/21 — define refund identification and mixed tax/cost category handling.
   Review settings and wording with before/after sketches.
