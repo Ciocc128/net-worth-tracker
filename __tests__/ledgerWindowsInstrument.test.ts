@@ -24,6 +24,14 @@ vi.mock('@/components/ui/responsive-modal', () => ({
     open ? createElement('div', null, children, footer) : null,
 }));
 
+/** The records of the figures' own read, as `useInstrumentFigures` hands them over; null while they are on their way. */
+const figures = vi.hoisted(() => ({ records: null as unknown, state: 'hidden' }));
+vi.mock('@/lib/hooks/useInstrumentFigures', () => ({
+  useInstrumentFigures: ({ ledgerRead }: { ledgerRead: string }) => ({
+    ...(ledgerRead === 'ready' ? figures : { records: null, state: 'hidden' }), todayIso: '2026-12-22', retry: () => {},
+  }),
+}));
+
 import { AssetMovementsDialog } from '@/components/assets/AssetMovementsDialog';
 import { TransactionDialog } from '@/components/assets/TransactionDialog';
 import { queryKeys } from '@/lib/query/queryKeys';
@@ -57,15 +65,48 @@ beforeAll(() => vi.useFakeTimers({ now: new Date('2026-12-22T00:00:00Z'), toFake
 afterAll(() => vi.useRealTimers());
 
 describe('a ledger window opened on a copy that is a render behind', () => {
+  const ledger = [buy('t1', '2026-10-01T00:00:00Z', 10, 100), buy('t2', '2026-11-02T00:00:00Z', 5, 110)];
+
   it('should value the new ledger with the new holding in Movimenti', () => {
-    // 10 × 100 + 5 × 110 = 1550 paid, 15 × 120 = 1800 held: +250,00 €, +16,13%.
-    const html = render(AssetMovementsDialog, instrument(10, 100), instrument(15, 1550 / 15), [
-      buy('t1', '2026-10-01T00:00:00Z', 10, 100),
-      buy('t2', '2026-11-02T00:00:00Z', 5, 110),
-    ]);
+    // 10 × 100 + 5 × 110 = 1550 paid, 15 × 120 = 1800 held: +250,00 €, +16,13%. The quantity is the trades' own.
+    Object.assign(figures, { state: 'current', records: { price: { currency: 'EUR', currentPrice: 120 }, transactions: ledger, receipts: [] } });
+    const html = render(AssetMovementsDialog, instrument(10, 100), instrument(15, 1550 / 15), ledger);
     expect(html).toContain('+250,00');
     expect(html).toContain('+16,13%');
     expect(html).not.toContain('350,00');
+  });
+
+  it('should keep the three figures waiting together, with the trade actions free, while their records are read', () => {
+    Object.assign(figures, { state: 'hidden', records: null });
+    const html = render(AssetMovementsDialog, instrument(15, 1550 / 15), instrument(15, 1550 / 15), ledger);
+    expect(html).toContain('vitals-pending');
+    expect(html).not.toContain('P&amp;L realizzato');
+    expect(button(html, 'Registra operazione')).not.toContain('aria-disabled="true"');
+  });
+
+  it('should show the realized P&L alone, with «Riprova», when those records cannot be read', () => {
+    Object.assign(figures, { state: 'failed', records: null });
+    const html = render(AssetMovementsDialog, instrument(15, 1550 / 15), instrument(15, 1550 / 15), ledger);
+    expect(html).toContain('P&amp;L realizzato');
+    expect(html).toContain('Rendimento non disponibile: operazioni e proventi non sono stati riletti.');
+    expect(button(html, 'Riprova')).not.toBe('');
+    expect(html).not.toContain('Rendimento totale');
+    expect(button(html, 'Registra operazione')).not.toContain('aria-disabled="true"');
+  });
+
+  it('should say that there are no trades only after the server confirms the empty ledger (REN5 review, B3)', () => {
+    const none = 'Nessuna operazione registrata';
+    const empty = () => render(AssetMovementsDialog, instrument(0, 0), instrument(0, 0), []);
+
+    Object.assign(figures, { state: 'hidden', records: null });
+    expect(empty()).not.toContain(none);
+
+    Object.assign(figures, { state: 'failed', records: null });
+    expect(empty()).not.toContain(none);
+    expect(button(empty(), 'Riprova')).not.toBe('');
+
+    Object.assign(figures, { state: 'current', records: { price: { currency: 'EUR', currentPrice: 120 }, transactions: [], receipts: [] } });
+    expect(empty()).toContain(none);
   });
 
   it('should decide the opening position of an empty ledger from the holding just read, in the editor', () => {

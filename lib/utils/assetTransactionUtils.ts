@@ -3,8 +3,9 @@
  *
  * This module is the mathematical core of the "Registro operazioni asset" feature: it folds an
  * asset's BUY/SELL/ADJUSTMENT transactions into a position state (quantity, PMC, cost basis,
- * realized P&L, holding start) and derives the money-weighted metrics (XIRR, total return,
- * invested capital) on top of that state.
+ * realized P&L, holding start) and derives the per-asset total return and the invested capital on
+ * top of that state. What an instrument earned over its whole history, XIRR included, is
+ * `instrumentReturn.ts`.
  *
  * Design constraints (repo conventions — do not break):
  *   - ZERO Firebase imports. Types only, plus getItalyYear from dateHelpers (itself pure). The
@@ -36,9 +37,6 @@ function formatItalyDay(date: Date): string {
   const [year, month, day] = getItalyDateIso(date).split('-');
   return `${day}/${month}/${year}`;
 }
-
-/** Milliseconds in one day; used for the day-exact XIRR discounting. */
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -362,177 +360,6 @@ export function computeCashDelta(t: AssetTransaction): number {
 }
 
 // ---------------------------------------------------------------------------
-// XIRR (money-weighted, date-exact)
-// ---------------------------------------------------------------------------
-
-export interface XirrFlow {
-  date: Date;
-  amountEur: number;
-}
-
-/**
- * Build the dated EUR cash-flow series for an asset's XIRR, sorted ascending by date.
- *
- *   buy        → −(quantity·priceEur + fees) at t.date   (baseline included — the opening outlay)
- *   sell       → +(quantity·priceEur − fees) at t.date
- *   adjustment → NO flow. Splits are value-neutral, so a quantity-correcting adjustment slightly
- *                distorts XIRR — accepted v1 limitation.
- *   dividend   → +amountEur at its payment date (the CALLER scopes dividends to
- *                paymentDate >= first ledger date AND >= holdingStartDate, and passes NET EUR).
- *   terminal   → +currentValueEur at `now`, ONLY if the current quantity > 0 (a closed position's
- *                last real flow is its final sell).
- */
-export function buildXirrFlows(input: {
-  transactions: AssetTransaction[];
-  dividendsNetEur: { date: Date; amountEur: number }[];
-  currentValueEur: number;
-  now: Date;
-}): XirrFlow[] {
-  const flows: XirrFlow[] = [];
-
-  for (const t of input.transactions) {
-    if (t.type === 'buy') {
-      flows.push({ date: t.date, amountEur: -(t.quantity * t.priceEur + (t.fees ?? 0)) });
-    } else if (t.type === 'sell') {
-      flows.push({ date: t.date, amountEur: t.quantity * t.priceEur - (t.fees ?? 0) });
-    }
-    // adjustment → intentionally no flow
-  }
-
-  for (const dividend of input.dividendsNetEur) {
-    flows.push({ date: dividend.date, amountEur: dividend.amountEur });
-  }
-
-  // Only an open position has a terminal (mark-to-market) inflow.
-  const state = replayTransactions(input.transactions);
-  if (state.quantity > 0) {
-    flows.push({ date: input.now, amountEur: input.currentValueEur });
-  }
-
-  flows.sort((a, b) => a.date.getTime() - b.date.getTime());
-  return flows;
-}
-
-/**
- * The shortest holding a money-weighted return may be ANNUALISED over, in days. The same floor
- * Rendimenti applies to the portfolio (below six months the hero is the period return): a
- * position opened 47 days ago compounded to a year reads «+4388%», a figure nobody can use.
- */
-export const MIN_ANNUALIZABLE_DAYS = 180;
-
-/**
- * How many days the ledger covers — the earliest real flow (a buy or a sell, the baseline
- * included since it opens the position) to `now`. Null with no flow at all.
- */
-export function ledgerSpanDays(transactions: AssetTransaction[], now: Date): number | null {
-  const times = transactions.filter((t) => t.type !== 'adjustment').map((t) => t.date.getTime());
-  if (times.length === 0) return null;
-  return (now.getTime() - Math.min(...times)) / MS_PER_DAY;
-}
-
-/**
- * Internal net-present-value of a flow series at annual rate `r`, discounting each flow by the
- * actual day count since the earliest flow: NPV(r) = Σ amount_i / (1 + r)^(days_i / 365).
- */
-function computeNpv(amounts: number[], years: number[], r: number): number {
-  let sum = 0;
-  for (let i = 0; i < amounts.length; i++) {
-    sum += amounts[i] / Math.pow(1 + r, years[i]);
-  }
-  return sum;
-}
-
-/** Analytic derivative of computeNpv with respect to `r` (for Newton–Raphson). */
-function computeNpvDerivative(amounts: number[], years: number[], r: number): number {
-  let sum = 0;
-  for (let i = 0; i < amounts.length; i++) {
-    sum += amounts[i] * -years[i] * Math.pow(1 + r, -years[i] - 1);
-  }
-  return sum;
-}
-
-/** Bisection fallback on [−0.9999, 10]; null when the bracket shows no sign change. */
-function solveXirrByBisection(amounts: number[], years: number[]): number | null {
-  let lo = -0.9999;
-  let hi = 10;
-  let fLo = computeNpv(amounts, years, lo);
-  let fHi = computeNpv(amounts, years, hi);
-  if (!isFinite(fLo) || !isFinite(fHi)) return null;
-  if (Math.abs(fLo) < 1e-7) return lo;
-  if (Math.abs(fHi) < 1e-7) return hi;
-  if (fLo * fHi > 0) return null; // no root bracketed
-
-  for (let iter = 0; iter < 200; iter++) {
-    const mid = (lo + hi) / 2;
-    const fMid = computeNpv(amounts, years, mid);
-    if (Math.abs(fMid) < 1e-7 || (hi - lo) / 2 < EPSILON) return mid;
-    if (fLo * fMid < 0) {
-      hi = mid;
-      fHi = fMid;
-    } else {
-      lo = mid;
-      fLo = fMid;
-    }
-  }
-  return (lo + hi) / 2;
-}
-
-/**
- * Solve the money-weighted internal rate of return for a dated flow series.
- *
- * The result is the ANNUALIZED rate as a FRACTION (e.g. 0.10 == 10%/yr); multiply by 100 for
- * display. Stated explicitly to prevent the ×100 drift bugs the repo has seen with TWR. The UI
- * renders `null` as "–", never 0.
- *
- * Newton–Raphson from r₀ = 0.1 (max 100 iterations, tolerance 1e-7); on non-convergence, a near-zero
- * derivative, or a step leaving the valid domain, it falls back to bisection on [−0.9999, 10].
- * Returns null when: fewer than 2 flows, all flows the same sign, total span < 1 day, or the
- * bisection bracket shows no sign change.
- *
- * This is deliberately SEPARATE from calculateIRR in performanceService.ts, which is
- * monthly-bucketed and snapshot-based. Both are kept; they answer different questions.
- */
-export function computeAssetXirr(flows: XirrFlow[]): number | null {
-  if (flows.length < 2) return null;
-
-  const hasPositive = flows.some((f) => f.amountEur > 0);
-  const hasNegative = flows.some((f) => f.amountEur < 0);
-  if (!hasPositive || !hasNegative) return null; // no sign change → no root
-
-  const times = flows.map((f) => f.date.getTime());
-  const t0 = Math.min(...times);
-  const tEnd = Math.max(...times);
-  if ((tEnd - t0) / MS_PER_DAY < 1) return null; // span shorter than a day is not annualizable
-
-  const amounts = flows.map((f) => f.amountEur);
-  const years = flows.map((f) => (f.date.getTime() - t0) / MS_PER_DAY / 365);
-
-  // Newton–Raphson.
-  let r = 0.1;
-  let converged = false;
-  for (let iter = 0; iter < 100; iter++) {
-    const value = computeNpv(amounts, years, r);
-    if (Math.abs(value) < 1e-7) {
-      converged = true;
-      break;
-    }
-    const derivative = computeNpvDerivative(amounts, years, r);
-    if (!isFinite(derivative) || Math.abs(derivative) < 1e-12) break; // flat → bisection
-    const next = r - value / derivative;
-    if (!isFinite(next) || next <= -0.9999 || next > 1e6) break; // left the domain → bisection
-    if (Math.abs(next - r) < 1e-10) {
-      r = next;
-      converged = Math.abs(computeNpv(amounts, years, r)) < 1e-7;
-      break;
-    }
-    r = next;
-  }
-  if (converged) return r;
-
-  return solveXirrByBisection(amounts, years);
-}
-
-// ---------------------------------------------------------------------------
 // Per-asset total return
 // ---------------------------------------------------------------------------
 
@@ -540,7 +367,7 @@ export interface AssetTotalReturn {
   investedEur: number;          // state.investedEur (denominator)
   realizedPnlEur: number;
   unrealizedPnlEur: number;     // currentValueEur − state.costBasisEur (0 when closed)
-  dividendsNetEur: number;      // same scoped set used for XIRR
+  dividendsNetEur: number;
   totalReturnEur: number;       // realized + unrealized + dividends
   totalReturnPct: number | null; // totalReturnEur / investedEur; null when investedEur === 0
   isClosed: boolean;            // quantity === 0 with a non-empty ledger
@@ -550,6 +377,9 @@ export interface AssetTotalReturn {
  * Ledger-based total return for one asset, including closed positions and partial sells, with BOTH
  * sides of the ratio in EUR. Replaces the static price-vs-PMC `totalReturnAssets` figure (which
  * excludes sold positions and mixes native price with EUR dividends).
+ *
+ * Its one caller is the Dividendi stats route, until REN6 moves it to `computeInstrumentReturn`
+ * (gross receipts, purchase fees counted): until then the two can print different totals.
  */
 export function computeAssetTotalReturn(
   state: LedgerPositionState,
