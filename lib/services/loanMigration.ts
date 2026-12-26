@@ -16,7 +16,7 @@
  * operations, so they go in chunks.
  */
 
-import { collection, deleteField, doc, getDocs, query, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocs, query, serverTimestamp, where, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { createAsset } from '@/lib/services/assetService';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
@@ -61,7 +61,7 @@ export async function migratePropertyDebtsToLoans(ownerId: string, assets: Asset
     for (let start = 0; start < step.rowIds.length; start += ROWS_PER_BATCH) {
       const batch = writeBatch(db);
       for (const rowId of step.rowIds.slice(start, start + ROWS_PER_BATCH)) {
-        batch.update(doc(db, EXPENSES_COLLECTION, rowId), { debtAssetId: loanId, updatedAt: new Date() });
+        batch.update(doc(db, EXPENSES_COLLECTION, rowId), { debtAssetId: loanId, updatedAt: serverTimestamp() });
       }
       await batch.commit();
     }
