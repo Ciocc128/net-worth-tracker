@@ -374,3 +374,5 @@ This last text has not been reviewed again (D-WF-27): the review of the diff cov
   that fits is written for real on the emulator.
 - **D-REN72** also covers `loanMigration.ts`, a browser write of expenses that § 4.2 did not list.
 - A write that changes nothing keeps the document's `updateTime` in Firestore, so it is not a conflict. Every rebuild has a new `rebuildId`, so it always is.
+- **Review**: on 2026-12-26 Giorgio chose a fresh Claude review for this code instead of Codex, because no page reads the daily totals yet and every total
+  can be rebuilt from the expenses. Codex is proposed for REN1, which turns `dated` on.
