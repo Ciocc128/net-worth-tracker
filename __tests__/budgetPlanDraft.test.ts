@@ -233,6 +233,9 @@ describe('the words of the window', () => {
     const spent = forecast({ spentInClosedMonths: 200, spentToDate: 800, singlesAhead: 600, forecast: 800 });
     expect(gap(40, 'monthly', spent, 10)).toEqual(['short', '−200 €']);
     expect(gap(500, 'annual', spent, 10)).toEqual(['short', '−300 €']);
+    // 80,01 a month against 80: 12 cents a year short, never «= previsione» (Codex review).
+    const fee = forecast({ ordinaryMonthly: 0, seriesAhead: 960.12, forecast: 960.12 });
+    expect(gap(80, 'monthly', fee)).toEqual(['short', '−0,12 €']);
     // A rent of 800 a month in the calendar: 700 is not a saving (D-IM18).
     const rent = forecast({ ordinaryMonthly: 0, seriesAhead: 9600, forecast: 9600 });
     expect(gap(700, 'monthly', rent)).toEqual(['short', '−1.200 €']);

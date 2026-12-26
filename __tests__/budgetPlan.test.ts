@@ -675,6 +675,15 @@ describe('the single expenses already in the calendar (IM3)', () => {
     expect(noteOf(rent(804.5).forecast, 12, null, item('casa', 800))).toBe('In calendario 805 € al mese: il budget è più basso.');
   });
 
+  it('never prints as short the very figure of the budget (Codex review)', () => {
+    // 960,04 once a year is 80,0033 a month: 80 leaves 4 cents out, so the sentence says 81.
+    const yearly = row(2026, 5, 960.04, 'casa', { isRecurring: true, recurringParentId: 'polizza', recurringFrequency: 'yearly' });
+    const line = lineOf('casa', [old, yearly], CHRISTMAS, [item('casa', 80)]);
+    expect(line.forecast.seriesAhead).toBe(960.04);
+    expect(noteOf(line.forecast, 12, null, line.budget)).toBe('In calendario 81 € al mese: il budget è più basso.');
+    expect(noteOf(line.forecast, 12, null, item('casa', 960, 'annual'))).toBe('In calendario 961 €: il budget è più basso.');
+  });
+
   it('counts a series row already paid this month once', () => {
     // March: January and February paid, March paid on the 1st, nine more until December: 12 × 50, not 13.
     const line = lineOf('casa', series(2027, 1, 12, 50, 'casa'), TENTH, [item('casa', 500, 'annual')]);

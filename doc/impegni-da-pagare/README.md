@@ -179,7 +179,8 @@ Durante l'anno cambia anche una cosa di oggi: quello che hai già speso nel mese
   `A` entrano solo le categorie, una volta, anche quando il budget è su una sottocategoria.
 - **Nota ambra**, con il budget sotto `M`: «Già promessi 900 €: il budget è più basso.»; se una parte di `M` è già spesa, «Già spesi
   o promessi 800 €: …»; se è tutta spesa, «Già spesi 620 €: …»; con una serie, «In calendario 9.600 €: …» o «Già spesi o in calendario
-  …». Al mese la cifra è `⌈M⌉` con «al mese»; con le sole serie è la loro quota mensile, per eccesso all'euro.
+  …». Al mese la cifra è `⌈M⌉` con «al mese»; con le sole serie è la loro quota mensile, per eccesso all'euro
+  (in centesimi sul totale, prima di dividere: 960,04 € l'anno danno 81). In «vs previsione» uno scarto sotto l'euro si scrive coi centesimi.
 - **«Adatta le variabili»** (§ 5.7 del piano; D-IM14): cambia solo il minimo, `min(b, max(10, ⌈M⌉))`. Pesi, proporzione e giri restano
   quelli di oggi.
 - **`F`, «fuori dal budget»**: `R_F + max(media × r, I_F)`. `R_F` e la media sono quelli di oggi (la media comprende le serie); `I_F` sono le

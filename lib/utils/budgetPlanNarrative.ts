@@ -152,10 +152,11 @@ export function describeVoiceNote(
     if (ahead && spent) what = `Già spesi o ${ahead}`;
     else if (ahead) what = voice.seriesAhead > 0 ? 'In calendario' : 'Già promessi';
     // Up to the euro: 900,40 promised against a budget of 900 must not read «già promessi 900».
-    const upToEuro = (value: number) => euro(Math.ceil(value - 0.005));
+    // Cents on the whole, before dividing: 960,04 a year is above 80 a month, and must print 81.
+    const upToEuro = (total: number, months: number) => euro(Math.ceil(Math.round(total * 100) / (months * 100)));
     // Single expenses have no figure «al mese»: the lowest budget that covers them stands for it. A series has one.
-    const monthly = () => (voice.singlesAhead > 0 ? euro(committedFloor(voice, 'monthly', remaining)) : upToEuro(voice.seriesAhead / remaining));
-    const amount = annual ? upToEuro(committedTotal(voice, 'annual')) : `${monthly()} al mese`;
+    const monthly = () => (voice.singlesAhead > 0 ? euro(committedFloor(voice, 'monthly', remaining)) : upToEuro(voice.seriesAhead, remaining));
+    const amount = annual ? upToEuro(committedTotal(voice, 'annual'), 1) : `${monthly()} al mese`;
     return { tone: 'warning', text: `${what} ${amount}: il budget è più basso.` };
   }
   const series = voice.seriesAhead / remaining;
@@ -187,7 +188,10 @@ export function describeForecastGap(
   if (budget === null) return { tone: 'none', text: '—' };
   const { period } = budget;
   const gap = writtenSpending(budget, voice, remaining) - voice.forecast;
-  if (Math.round(gap) < 0 && isBelowCommitted(budget.amount, voice, period, remaining)) return { tone: 'short', text: `−${euro(gap)}` };
+  if (isBelowCommitted(budget.amount, voice, period, remaining)) {
+    // Short by less than a euro is still short: in cents, or it would print «−0 €».
+    return { tone: 'short', text: `−${cachedFormatCurrencyEUR(Math.abs(gap), Math.abs(gap) >= 1)}` };
+  }
   if (Math.abs(gap) <= (period === 'monthly' ? 60 : 25)) return { tone: 'equal', text: '= previsione' };
   return gap < 0 ? { tone: 'below', text: `−${euro(gap)}` } : { tone: 'above', text: `+${euro(gap)}` };
 }
