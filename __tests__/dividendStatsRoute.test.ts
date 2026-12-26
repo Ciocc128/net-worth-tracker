@@ -2,11 +2,12 @@
  * Tests for app/api/dividends/stats/route.ts — the route's ANSWER, pinned on a fixture.
  *
  * The fixture is the mirror's shape (2026-10-05: 7 dividends, received and announced, a coupon, a
- * dividend in USD with its EUR fields, an instrument already sold, a ledger and a static position),
+ * dividend in USD with its EUR fields, an instrument already sold, a trade ledger the route no longer reads),
  * served by an in-memory Admin Firestore that honours `where` and `orderBy` — so the route runs its
  * REAL readers, whatever they are. CAPTURED_ANSWER below is the JSON the route answered while it
  * still made seven serial reads, the dividends four times — captured on 2026-10-05 from this very
  * file: the route that reads once must answer the same `success`, `stats` and `period`.
+ * REN6 (D-REN73, 2026-12-26) removed the total return per instrument: the captured answer lost that one key.
  *
  * Since the same day the answer also carries `dividends`, the owner's whole registry: the list the
  * Dividendi tab used to ask `/api/dividends` for in a second request (the collection read once per
@@ -203,7 +204,6 @@ describe('GET /api/dividends/stats', () => {
       dividends: 1,
       assets: 1,
       'monthly-snapshots': 1,
-      assetTransactions: 1,
     });
   });
 
@@ -228,7 +228,7 @@ describe('GET /api/dividends/stats', () => {
   // that. Seen RED with the registry branch of the route's `catch` removed (500, no list).
   it('still hands the registry out, with `stats: null`, when a measure input cannot be read', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    failingCollections.add('assetTransactions');
+    failingCollections.add('assets');
 
     const response = await dividendStatsRoute(request(QUERIES.all));
     expect(response.status).toBe(200);
@@ -237,6 +237,15 @@ describe('GET /api/dividends/stats', () => {
     expect(answer.dividends.map((row: { id: string }) => row.id).sort()).toEqual(['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
+  });
+
+  // REN6: nothing in the answer needs the trade ledger any more, so an unreadable one costs nothing.
+  it('does not depend on the trade ledger', async () => {
+    failingCollections.add('assetTransactions');
+
+    const answer = await (await dividendStatsRoute(request(QUERIES.all))).json();
+    expect(answer.stats).not.toBeNull();
+    expect(readsByCollection.has('assetTransactions')).toBe(false);
   });
 
   it('answers 500 when the registry itself cannot be read', async () => {

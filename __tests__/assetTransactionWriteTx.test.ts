@@ -214,13 +214,15 @@ describe('assetTransactionUseCase — atomic write transaction', () => {
     mocks.syncOpenPayments.mockClear();
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await createAssetTransaction(OWNER, { assetId: 'asset-1', type: 'buy', date: new Date(), quantity: 10, pricePerUnit: 100 });
+    const first = await createAssetTransaction(OWNER, { assetId: 'asset-1', type: 'buy', date: new Date(), quantity: 10, pricePerUnit: 100 });
+    expect(first.paymentsSynced).toBe(true);
     expect(mocks.syncOpenPayments).toHaveBeenCalledWith(OWNER, 'asset-1');
 
     mocks.syncOpenPayments.mockRejectedValueOnce(new Error('boom'));
     const second = await createAssetTransaction(OWNER, { assetId: 'asset-1', type: 'buy', date: new Date(), quantity: 5, pricePerUnit: 100 });
 
     expect(second.derived.quantity).toBe(15); // the trade is written and answered
+    expect(second.paymentsSynced).toBe(false); // and the answer says what did not follow (REN5)
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });

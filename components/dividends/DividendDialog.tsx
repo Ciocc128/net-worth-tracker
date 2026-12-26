@@ -56,6 +56,7 @@ import {
   describeFormRefusal,
   describeModalStatus,
   describeWriteError,
+  userFacingError,
   type ModalStatus,
 } from '@/lib/utils/dialogNarrative';
 
@@ -336,6 +337,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
 
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
+        if (error.userMessage) throw userFacingError(error.userMessage);
         throw new Error(error.message || error.error || 'Errore nel salvataggio del dividendo');
       }
 

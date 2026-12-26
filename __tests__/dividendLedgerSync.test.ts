@@ -3,29 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
 
-const { assetGetMock, getTransactionsMock, getDividendsByAssetMock, createDividendMock, updateDividendMock, deleteDividendMock } =
-  vi.hoisted(() => ({
-    assetGetMock: vi.fn(),
-    getTransactionsMock: vi.fn(),
-    getDividendsByAssetMock: vi.fn(),
-    createDividendMock: vi.fn(),
-    updateDividendMock: vi.fn(),
-    deleteDividendMock: vi.fn(),
-  }));
+const { rateMock, ledgerRead } = vi.hoisted(() => ({ rateMock: vi.fn(), ledgerRead: { after: async () => {} } }));
+vi.mock('@/lib/firebase/admin', async () => (await import('./helpers/adminFake')).adminModule);
+vi.mock('@/lib/services/currencyConversionService', () => ({ convertMultipleToEur: vi.fn(async () => [1, 1, 1]), getExchangeRateToEur: rateMock }));
+// The real repository, with a pause after the ledger is read: the instant another trade can slip into.
+vi.mock('@/lib/server/assetAdminRepository', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/server/assetAdminRepository')>();
+  return {
+    ...real,
+    getAssetTransactionsForAssetAdmin: async (...args: Parameters<typeof real.getAssetTransactionsForAssetAdmin>) => {
+      const trades = await real.getAssetTransactionsForAssetAdmin(...args);
+      await ledgerRead.after();
+      return trades;
+    },
+  };
+});
 
-vi.mock('@/lib/firebase/admin', () => ({
-  adminDb: { collection: vi.fn(() => ({ doc: vi.fn(() => ({ get: assetGetMock })) })) },
-}));
-vi.mock('@/lib/server/assetAdminRepository', () => ({
-  getAssetTransactionsForAssetAdmin: getTransactionsMock,
-}));
-vi.mock('@/lib/services/dividendService', () => ({
-  getDividendsByAsset: getDividendsByAssetMock,
-  createDividend: createDividendMock,
-  updateDividend: updateDividendMock,
-  deleteDividend: deleteDividendMock,
-}));
-
+import { Timestamp } from 'firebase-admin/firestore';
+import { fake } from './helpers/adminFake';
 import { syncOpenPaymentsForAsset } from '@/lib/server/dividendLedgerSync';
 import type { Dividend } from '@/types/dividend';
 
@@ -48,29 +43,25 @@ function buy(date: Date, quantity: number, id: string) {
   };
 }
 
+/** Plants a document as Firestore holds it: every date is a Timestamp. */
+function plant(path: string, data: object) {
+  const stored = (value: unknown): unknown =>
+    value instanceof Date ? Timestamp.fromDate(value)
+    : value?.constructor === Object ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, stored(inner)]))
+    : value;
+  fake.set(path, stored({ ...data }) as Record<string, unknown>);
+}
+
 function setAsset(quantity: number, extra: Record<string, unknown> = {}) {
-  assetGetMock.mockResolvedValue({
-    exists: true,
-    id: 'a1',
-    data: () => ({
-      userId: 'u1',
-      ticker: 'BTP',
-      name: 'BTP 2032',
-      currency: 'EUR',
-      quantity,
-      taxRate: 12.5,
-      averageCost: 1,
-      bondDetails: {
-        couponRate: 2,
-        couponFrequency: 'semiannual',
-        issueDate: d(2024, 1, 15),
-        maturityDate: d(2032, 1, 15),
-        nominalValue: 1,
-      },
-      ...extra,
-    }),
+  plant('assets/a1', {
+    userId: 'u1', ticker: 'BTP', name: 'BTP 2032', currency: 'EUR', quantity, taxRate: 12.5, averageCost: 1, bondDetails: bond(), ...extra,
   });
 }
+const setLedger = (...trades: Array<ReturnType<typeof buy>>) =>
+  trades.forEach(({ id, ...trade }) => plant(`assetTransactions/${id}`, trade));
+const setPayments = (...payments: Dividend[]) => payments.forEach(({ id, ...payment }) => plant(`dividends/${id}`, payment));
+const payment = (id: string) => fake.get(`dividends/${id}`);
+const payments = () => [...fake.docs.keys()].filter((path) => path.startsWith('dividends/'));
 
 function coupon(extra: Partial<Dividend> = {}): Dividend {
   return {
@@ -99,38 +90,38 @@ describe('syncOpenPaymentsForAsset (RQ7)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    vi.clearAllMocks();
+    fake.reset();
+    ledgerRead.after = async () => {};
+    rateMock.mockReset();
   });
   afterEach(() => vi.useRealTimers());
 
   it('CQ1: a purchase before the payment doubles the open coupon', async () => {
     setAsset(10000);
-    getTransactionsMock.mockResolvedValue([buy(d(2025, 1, 10), 5000, 't1'), buy(d(2026, 11, 10), 5000, 't2')]);
-    getDividendsByAssetMock.mockResolvedValue([coupon()]);
+    setLedger(buy(d(2025, 1, 10), 5000, 't1'), buy(d(2026, 11, 10), 5000, 't2'));
+    setPayments(coupon());
 
     const result = await syncOpenPaymentsForAsset('u1', 'a1', NOW);
 
     expect(result.updated).toBe(1);
-    const updates = updateDividendMock.mock.calls[0][1];
-    expect(updateDividendMock.mock.calls[0][0]).toBe('c1');
+    const updates = payment('c1')!;
     expect(updates.quantity).toBe(10000);
     expect(updates.grossAmount).toBeCloseTo(100, 10);
     expect(updates.taxAmount).toBeCloseTo(12.5, 10);
     expect(updates.netAmount).toBeCloseTo(87.5, 10);
-    expect('expenseId' in updates).toBe(false); // never the unlink sentinel
   });
 
   it('CQ2: a partial sale lowers it', async () => {
     setAsset(2000);
-    getTransactionsMock.mockResolvedValue([
+    setLedger(
       buy(d(2025, 1, 10), 5000, 't1'),
       { ...buy(d(2026, 11, 10), 3000, 't2'), type: 'sell' },
-    ]);
-    getDividendsByAssetMock.mockResolvedValue([coupon()]);
+    );
+    setPayments(coupon());
 
     await syncOpenPaymentsForAsset('u1', 'a1', NOW);
 
-    const updates = updateDividendMock.mock.calls[0][1];
+    const updates = payment('c1')!;
     expect(updates.quantity).toBe(2000);
     expect(updates.grossAmount).toBeCloseTo(20, 10);
     expect(updates.netAmount).toBeCloseTo(17.5, 10);
@@ -138,51 +129,49 @@ describe('syncOpenPaymentsForAsset (RQ7)', () => {
 
   it('CQ3: selling everything removes the open coupon and the final premium, creates nothing', async () => {
     setAsset(0, { bondDetails: { ...bond(), finalPremiumRate: 0.8 } });
-    getTransactionsMock.mockResolvedValue([buy(d(2025, 1, 10), 5000, 't1'), { ...buy(d(2026, 11, 10), 5000, 't2'), type: 'sell' }]);
-    getDividendsByAssetMock.mockResolvedValue([
+    setLedger(buy(d(2025, 1, 10), 5000, 't1'), { ...buy(d(2026, 11, 10), 5000, 't2'), type: 'sell' });
+    setPayments(
       coupon(),
       coupon({ id: 'p1', dividendType: 'finalPremium', exDate: d(2032, 1, 15), paymentDate: d(2032, 1, 15) }),
-    ]);
+    );
 
     const result = await syncOpenPaymentsForAsset('u1', 'a1', NOW);
 
     expect(result.deleted).toBe(2);
-    expect(deleteDividendMock.mock.calls.map((c) => c[0]).sort()).toEqual(['c1', 'p1']);
-    expect(createDividendMock).not.toHaveBeenCalled();
+    expect(payments()).toEqual([]);
   });
 
   it('CQ4: buying again after a total sale creates the next coupon on the new units', async () => {
     setAsset(4000);
-    getTransactionsMock.mockResolvedValue([
+    setLedger(
       buy(d(2025, 1, 10), 5000, 't1'),
       { ...buy(d(2026, 10, 10), 5000, 't2'), type: 'sell' },
       buy(d(2026, 11, 14), 4000, 't3'),
-    ]);
-    getDividendsByAssetMock.mockResolvedValue([]);
+    );
+    
 
     const result = await syncOpenPaymentsForAsset('u1', 'a1', NOW);
 
     expect(result.created).toBe(1);
-    const data = createDividendMock.mock.calls[0][1];
+    const data = fake.get(payments()[0])!;
     expect(data.dividendType).toBe('coupon');
     expect(data.quantity).toBe(4000);
     expect(data.grossAmount).toBeCloseTo(40, 10);
     expect(data.netAmount).toBeCloseTo(35, 10);
-    expect(createDividendMock.mock.calls[0][5]).toBe(true);
+    expect(data.isAutoGenerated).toBe(true);
   });
 
   it('CQ5: a hand-corrected coupon stays, a paid one is not an open payment', async () => {
     setAsset(10000);
-    getTransactionsMock.mockResolvedValue([buy(d(2025, 1, 10), 5000, 't1'), buy(d(2026, 11, 10), 5000, 't2')]);
-    getDividendsByAssetMock.mockResolvedValue([
+    setLedger(buy(d(2025, 1, 10), 5000, 't1'), buy(d(2026, 11, 10), 5000, 't2'));
+    setPayments(
       coupon({ manuallyEdited: true, grossAmount: 60 }),
       coupon({ id: 'c0', exDate: d(2026, 7, 15), paymentDate: d(2026, 7, 15), expenseId: 'e0' }),
-    ]);
+    );
 
     const result = await syncOpenPaymentsForAsset('u1', 'a1', NOW);
 
-    expect(updateDividendMock).not.toHaveBeenCalled();
-    expect(deleteDividendMock).not.toHaveBeenCalled();
+    expect(fake.writes).toEqual([]);
     expect(result).toEqual({ updated: 0, deleted: 0, created: 0 });
   });
 
@@ -190,7 +179,94 @@ describe('syncOpenPaymentsForAsset (RQ7)', () => {
     setAsset(10000, { userId: 'someone-else' });
     const result = await syncOpenPaymentsForAsset('u1', 'a1', NOW);
     expect(result).toEqual({ updated: 0, deleted: 0, created: 0 });
-    expect(getDividendsByAssetMock).not.toHaveBeenCalled();
+    expect(fake.reads).toEqual(['assets/a1']);
+  });
+});
+
+describe('two trades saved together (REN5 review, B5)', () => {
+  // 10 units at 100, a dividend of 10 a unit still to be paid; then two purchases of 10, both before the ex-date.
+  const share = (extra: Partial<Dividend> = {}) =>
+    coupon({ dividendType: 'ordinary', dividendPerShare: 10, quantity: 10, grossAmount: 100, taxAmount: 26, netAmount: 74, ...extra });
+  const trade = (n: number) => {
+    setLedger(buy(d(2026, 10, n), 10, `t${n}`));
+    setAsset(n * 10, { taxRate: 26, bondDetails: undefined });
+  };
+
+  /** Holds the first caller, lets every later one through. */
+  function gate() {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    const arrived = vi.fn();
+    return { arrived, open: () => open(), pass: async () => { arrived(); if (arrived.mock.calls.length === 1) await opened; } };
+  }
+
+  beforeEach(() => {
+    fake.reset();
+    ledgerRead.after = async () => {};
+    rateMock.mockReset();
+    trade(1);
+    setPayments(share());
+    trade(2);
+  });
+
+  it('the slower one does not put back the payment of the ledger before', async () => {
+    const held = gate();
+    ledgerRead.after = held.pass;
+    const slower = syncOpenPaymentsForAsset('u1', 'a1', NOW); // has read 20 units
+    await vi.waitFor(() => expect(held.arrived).toHaveBeenCalledOnce());
+    trade(3);
+    await syncOpenPaymentsForAsset('u1', 'a1', NOW);
+    expect(payment('c1')).toMatchObject({ quantity: 30, grossAmount: 300 });
+    held.open();
+    await slower;
+    expect(payment('c1')).toMatchObject({ quantity: 30, grossAmount: 300, taxAmount: 78, netAmount: 222 });
+  });
+
+  it('nor when what it waits for is the exchange rate', async () => {
+    setPayments(share({ currency: 'USD', grossAmountEur: 90, taxAmountEur: 23.4, netAmountEur: 66.6, exchangeRate: 0.9 }));
+    const held = gate();
+    rateMock.mockImplementation(async () => (await held.pass(), 0.9));
+    const slower = syncOpenPaymentsForAsset('u1', 'a1', NOW);
+    await vi.waitFor(() => expect(held.arrived).toHaveBeenCalledOnce());
+    trade(3);
+    await syncOpenPaymentsForAsset('u1', 'a1', NOW);
+    held.open();
+    await slower;
+    expect(payment('c1')).toMatchObject({ quantity: 30, grossAmount: 300, grossAmountEur: 270, exchangeRate: 0.9 });
+  });
+
+  it.each([
+    ['a correction by hand', { manuallyEdited: true, grossAmount: 250 }],
+    ['the payment itself', { expenseId: 'e1', grossAmount: 100 }],
+  ])('and it leaves alone %s made while it was waiting', async (_, change) => {
+    const held = gate();
+    ledgerRead.after = held.pass;
+    const slower = syncOpenPaymentsForAsset('u1', 'a1', NOW);
+    await vi.waitFor(() => expect(held.arrived).toHaveBeenCalledOnce());
+    setPayments(share(change));
+    held.open();
+    expect((await slower).updated).toBe(0);
+    expect(payment('c1')).toMatchObject(change);
+  });
+
+  it('says so when it cannot settle, instead of claiming the payment is in line', async () => {
+    let n = 2;
+    ledgerRead.after = async () => trade(++n);
+    await expect(syncOpenPaymentsForAsset('u1', 'a1', NOW)).rejects.toThrow('ABORTED');
+  });
+
+  it('a coupon created on units already superseded is brought to the ledger', async () => {
+    fake.reset();
+    setAsset(4000, { currency: 'USD' });
+    setLedger(buy(d(2026, 11, 14), 4000, 't1'));
+    // The second purchase lands after the instrument was read, while the new coupon waits for its rate.
+    rateMock.mockResolvedValue(0.9).mockImplementationOnce(async () => {
+      setLedger(buy(d(2026, 11, 15), 1000, 't2'));
+      setAsset(5000, { currency: 'USD' });
+      return 0.9;
+    });
+    await syncOpenPaymentsForAsset('u1', 'a1', NOW);
+    expect(fake.get(payments()[0])).toMatchObject({ quantity: 5000, grossAmount: 50, grossAmountEur: 45 });
   });
 });
 

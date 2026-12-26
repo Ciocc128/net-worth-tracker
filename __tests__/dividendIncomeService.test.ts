@@ -95,6 +95,12 @@ function seed(overrides: { assetAccount?: string; defaultAccount?: string } = {}
   fake.docs.set('assets/fineco', { userId: 'u1', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 500 });
 }
 
+/** Stores the dividend as given (its link, once written, stays) and writes its row: the figures are the stored ones. */
+function pay(paid: Dividend) {
+  fake.docs.set(`dividends/${paid.id}`, { ...fake.docs.get(`dividends/${paid.id}`), ...paid });
+  return createExpenseFromDividend(paid, 'cat-1', 'Dividendi', undefined, undefined, NOW);
+}
+
 const balanceOf = (accountId: string) => fake.docs.get(`assets/${accountId}`)?.quantity;
 const rowOf = (expenseId: string) => fake.docs.get(`expenses/${expenseId}`);
 
@@ -107,7 +113,7 @@ describe('createExpenseFromDividend', () => {
   it('should credit the account of the instrument, to the cent, and link the row to it', async () => {
     seed({ assetAccount: 'directa', defaultAccount: 'fineco' });
 
-    const expenseId = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const expenseId = await pay(dividend());
 
     expect(rowOf(expenseId)).toMatchObject({ type: 'income', amount: 12.35, currency: 'EUR', linkedCashAssetId: 'directa' });
     expect(rowOf(expenseId)).not.toHaveProperty('balancePending'); // absent means applied
@@ -121,7 +127,7 @@ describe('createExpenseFromDividend', () => {
     seed({ assetAccount: 'directa' });
     fake.docs.set('assets/directa', { userId: 'u1', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 4033.3 });
 
-    const expenseId = await createExpenseFromDividend(dividend({ netAmount: 0.07 }), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const expenseId = await pay(dividend({ netAmount: 0.07 }));
     expect(balanceOf('directa')).toBe(4033.37);
 
     // The give-back lands on the cent too: back to the balance before the credit, exactly.
@@ -129,10 +135,21 @@ describe('createExpenseFromDividend', () => {
     expect(balanceOf('directa')).toBe(4033.3);
   });
 
+  it('should pay the dividend as it is stored, not as the caller read it (REN5 review, B5)', async () => {
+    seed({ assetAccount: 'directa' });
+    // Corrected to 185 while the cron was holding 74.
+    fake.docs.set('dividends/div-1', { ...dividend({ netAmount: 185 }), manuallyEdited: true });
+
+    const expenseId = await createExpenseFromDividend(dividend({ netAmount: 74 }), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+
+    expect(rowOf(expenseId)).toMatchObject({ amount: 185 });
+    expect(balanceOf('directa')).toBe(1185);
+  });
+
   it('should fall back to the default account of the settings', async () => {
     seed({ defaultAccount: 'fineco' });
 
-    const expenseId = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const expenseId = await pay(dividend());
 
     expect(rowOf(expenseId)?.linkedCashAssetId).toBe('fineco');
     expect(balanceOf('fineco')).toBe(512.35);
@@ -141,9 +158,7 @@ describe('createExpenseFromDividend', () => {
   it('should write an arrear with no account and move nothing', async () => {
     seed({ assetAccount: 'directa', defaultAccount: 'fineco' });
 
-    const expenseId = await createExpenseFromDividend(
-      dividend({ paymentDate: LAST_SPRING }), 'cat-1', 'Dividendi', undefined, undefined, NOW,
-    );
+    const expenseId = await pay(dividend({ paymentDate: LAST_SPRING }));
 
     expect(rowOf(expenseId)).toMatchObject({ amount: 12.35 });
     expect(rowOf(expenseId)).not.toHaveProperty('linkedCashAssetId');
@@ -154,7 +169,7 @@ describe('createExpenseFromDividend', () => {
   it('should write the row without a link when nothing is configured', async () => {
     seed();
 
-    const expenseId = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const expenseId = await pay(dividend());
 
     expect(rowOf(expenseId)).not.toHaveProperty('linkedCashAssetId');
   });
@@ -162,15 +177,13 @@ describe('createExpenseFromDividend', () => {
   it('should not credit an account that is not the user’s own cash account, nor one in another currency', async () => {
     seed({ assetAccount: 'directa' });
     fake.docs.set('assets/directa', { userId: 'someone-else', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 1000 });
-    const foreign = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const foreign = await pay(dividend());
     expect(rowOf(foreign)).not.toHaveProperty('linkedCashAssetId');
     expect(balanceOf('directa')).toBe(1000);
 
     fake.docs.set('dividends/div-2', { userId: 'u1' });
     fake.docs.set('assets/directa', { userId: 'u1', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 1000 });
-    const dollars = await createExpenseFromDividend(
-      dividend({ id: 'div-2', currency: 'USD', netAmount: 20 }), 'cat-1', 'Dividendi', undefined, undefined, NOW,
-    );
+    const dollars = await pay(dividend({ id: 'div-2', currency: 'USD', netAmount: 20 }));
     expect(rowOf(dollars)).toMatchObject({ currency: 'USD' });
     expect(rowOf(dollars)).not.toHaveProperty('linkedCashAssetId');
     expect(balanceOf('directa')).toBe(1000);
@@ -179,8 +192,8 @@ describe('createExpenseFromDividend', () => {
   it('should be idempotent: a dividend that already has its row credits nothing twice', async () => {
     seed({ assetAccount: 'directa' });
 
-    const first = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
-    const second = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const first = await pay(dividend());
+    const second = await pay(dividend());
 
     expect(second).toBe(first);
     expect(balanceOf('directa')).toBe(1012.35);
@@ -190,7 +203,7 @@ describe('createExpenseFromDividend', () => {
 describe('updateExpenseFromDividend', () => {
   it('should give the account the difference when the dividend changes', async () => {
     seed({ assetAccount: 'directa' });
-    const expenseId = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const expenseId = await pay(dividend());
 
     await updateExpenseFromDividend(dividend({ netAmount: 20 }), expenseId, 'Dividendi');
 
@@ -200,9 +213,7 @@ describe('updateExpenseFromDividend', () => {
 
   it('should move nothing for a row that never credited an account', async () => {
     seed({ assetAccount: 'directa' });
-    const expenseId = await createExpenseFromDividend(
-      dividend({ paymentDate: LAST_SPRING }), 'cat-1', 'Dividendi', undefined, undefined, NOW,
-    );
+    const expenseId = await pay(dividend({ paymentDate: LAST_SPRING }));
 
     await updateExpenseFromDividend(dividend({ paymentDate: LAST_SPRING, netAmount: 20 }), expenseId, 'Dividendi');
 
@@ -214,7 +225,7 @@ describe('updateExpenseFromDividend', () => {
 describe('deleteExpenseForDividend', () => {
   it('should give back what the row had credited', async () => {
     seed({ assetAccount: 'directa' });
-    const expenseId = await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    const expenseId = await pay(dividend());
 
     await deleteExpenseForDividend('div-1', expenseId, 'u1');
 
@@ -247,9 +258,7 @@ describe('the overview summary', () => {
   it('is invalidated when an uncredited row is written, edited and deleted', async () => {
     seed({ assetAccount: 'directa' });
 
-    const expenseId = await createExpenseFromDividend(
-      dividend({ paymentDate: LAST_SPRING }), 'cat-1', 'Dividendi', undefined, undefined, NOW,
-    );
+    const expenseId = await pay(dividend({ paymentDate: LAST_SPRING }));
     await updateExpenseFromDividend(dividend({ paymentDate: LAST_SPRING, netAmount: 20 }), expenseId, 'Dividendi');
     await deleteExpenseForDividend('div-1', expenseId, 'u1');
 
@@ -262,10 +271,10 @@ describe('the overview summary', () => {
 
   it('is not invalidated by the idempotent second call, which writes nothing', async () => {
     seed({ assetAccount: 'directa' });
-    await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    await pay(dividend());
     vi.mocked(invalidateDashboardOverviewSummaryServer).mockClear();
 
-    await createExpenseFromDividend(dividend(), 'cat-1', 'Dividendi', undefined, undefined, NOW);
+    await pay(dividend());
 
     expect(invalidateDashboardOverviewSummaryServer).not.toHaveBeenCalled();
   });

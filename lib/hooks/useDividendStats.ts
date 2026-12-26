@@ -49,14 +49,14 @@ const selectStats = (answer: DividendTabAnswer) => answer.stats;
 const selectRegistry = (answer: DividendTabAnswer) => answer.dividends;
 
 /**
- * The server-measured half of the Dividendi tab: yield on cost, current yield, DPS growth and
- * per-instrument total return — everything the browser cannot derive from the dividend list
- * because it needs the cost-basis engines and the trade ledger.
+ * The server-measured half of the Dividendi tab: yield on cost, current yield and DPS growth —
+ * everything the browser cannot derive from the dividend list because it needs the cost-basis
+ * engines, the assets and the snapshots.
  *
  * WHY NO DATE BOUNDS. Before the 2026-08-23 redesign this was fetched with the period's
  * `startDate`/`endDate` and refetched on every switch of the axis. Those bounds only ever
  * narrowed `periodStats` — a block the tab now derives in memory (dividendAnalytics) — while
- * YOC and current yield are TTM by construction and DPS growth and total return are all-time.
+ * YOC and current yield are TTM by construction and DPS growth is all-time.
  * Passing them therefore bought nothing and cost a refetch per click, and it let a period
  * change silently move figures that are not on the period axis. One query per owner, cached.
  *
