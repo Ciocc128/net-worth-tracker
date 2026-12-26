@@ -159,23 +159,15 @@ and run [N6](ren17a.md#41-independent-additions-from-claude) through the instrum
   current holding 100/1000 = 10%.
 - **REN5.3** Only a migration opening, cost 1000, value 1200. Gain on cost 20%, no historical XIRR.
 
-## REN6 — Dividendi totals in EUR
+## REN6 — Remove the total return tile from Dividendi
 
-[Specification and acceptance cases](ren6.md) · approved by Giorgio on 2026-12-26 (D-REN73–79), Codex waived.
+[Specification and acceptance cases](ren6.md) · approved by Giorgio on 2026-12-26 (D-REN73), Codex waived.
 
-**Critico** · D-REN1, D-REN11, D-REN18, D-REN20, D-REN30, D-REN32 · R08, M03,
-T06 · After REN5.
+**Critico** · D-REN32, D-REN73 · R08, M03, T06 · After REN5.
 
-Limit to the dividends stats route and its total-return reader using REN5. Include
-all cycles in the total. Keep holdingStartDate for current YOC. Avoid mixing a
-native historical cost with EUR receipts. Preserve separate net components and DPS.
-
-- **REN6.1** Cost 800, gross 40, tax 10.40, unchanged price. Total 40/800 = 5%,
-  net component 29.60/800 = 3.7%.
-- **REN6.2** Gross dividend 100 on 1000, then buys 3000. Total 100/4000 = 2.5%.
-- **REN6.3** USD cost without reliable EUR conversion. No percentage based on native cost.
-- **Additional** Two 1000 purchases separated by a flat sale, gross 100 paid only
-  before the sale. History 100/2000 = 5%. That receipt contributes nothing to current YOC.
+Remove the tile, its block in the dividends stats route and the old shared total function.
+Keep YOC on the current holding, dividend growth and every net tally unchanged.
+Cases REN6.1–3 belonged to the corrected total and no longer apply.
 
 ## REN15a — Closed-month daily totals by account
 

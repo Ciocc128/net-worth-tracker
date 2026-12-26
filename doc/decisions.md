@@ -45,7 +45,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-REN | 1–54 | [rendimenti-review](rendimenti-review/README.md) §§ 3–3.4 | 2026-12-24 | prese · REN11 unita (#364) · REN12a unita (#382) · REN9 scritta e rivista, da unire · REN3a specificata, da implementare |
 | D-REN | 55–64 | [rendimenti-review](rendimenti-review/README.md) § 3.5 | 2026-12-26 | prese · REN5 specificata, da implementare |
 | D-REN | 65–72 | [rendimenti-review](rendimenti-review/README.md) § 3.6 | 2026-12-26 | prese · REN15a specificata, da implementare |
-| D-REN | 73–79 | [rendimenti-review](rendimenti-review/README.md) § 3.7 | 2026-12-26 | prese · REN6 specificata, da implementare dopo REN5 |
+| D-REN | 73 | [rendimenti-review](rendimenti-review/README.md) § 3.7 | 2026-12-26 | presa · supera in parte D-REN30 · REN6 (rimozione del riquadro) da implementare dopo REN5 |
 | D-DV | 1–8 | [dividendi-quantita](dividendi-quantita/README.md) § 8 | 2026-11-15 | prese |
 | D-SN | 1–12 | [snapshot-integri](snapshot-integri/README.md) § 8 (D-SN12 attuata in [cron-serale](cron-serale/README.md)) | 2026-11-15 | prese |
 | D-RU | 1–14 · 15–24 · 25–35 | [riordino-ui](riordino-ui/README.md) § 8 · [ondata-2](riordino-ui/ondata-2.md) § 8 · [ondata-3](riordino-ui/ondata-3.md) § 8 | 2026-11-12 → 11-25 | prese |
