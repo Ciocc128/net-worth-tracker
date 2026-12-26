@@ -172,17 +172,17 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
 ### 3.9 REN18 decisions (proposed)
 
-2026-12-26 · [Specification](ren18.md). **Not taken yet**: they wait for Codex's critique and Giorgio's approval. D-REN74–83 are reserved for REN15b.
+2026-12-26 · [Specification](ren18.md). **Not taken yet**: revised after Codex's critique, they wait for the check of the corrections and Giorgio's approval. D-REN74–83 are reserved for REN15b.
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
 | D-REN84 | REN18 ships data and calculation, with no visible change. REN19 switches the rate on together with the new ratios. | Switching the rate on first, which moves the same figure twice |
 | D-REN85 | The deposit rate comes directly from the ECB, day by day, in a new document. Same series, no key. The FRED reader and its unused route go. | Staying on FRED, which needs a key. A new shape for the old document, which a rollback would misread |
-| D-REN86 | An ECB answer is accepted whole or refused whole. A truncated or implausible one never replaces the stored copy. | Skipping only the unreadable rows |
+| D-REN86 | An ECB answer is accepted whole or refused whole. It must have one row per day from 1999 and a rate of the last 31 days. A truncated or implausible one never becomes the stored copy. A value the ECB withdraws becomes a missing day. | Skipping only the unreadable rows |
 | D-REN87 | The hurdle of a month is the mean of its daily rates, converted with (1 + p)^(1/12) − 1. The running month counts for the days elapsed. A fixed rate follows the same conversion. | The last rate of the month. p/12 |
-| D-REN88 | A missing day leaves the month without a rate. Only a late source is bridged, with the last known rate and for at most 31 days. No other rate takes its place. | Zero, unlimited carry-forward, the 10-year yield. No carry at all, which hides every ratio after one failed night |
+| D-REN88 | A missing day leaves the month without a rate. Only a late source is bridged, with the last known rate and for at most 31 days. A day published without a value is missing, not late. No other rate takes its place. | Zero, unlimited carry-forward, the 10-year yield. No carry at all, which hides every ratio after one failed night |
 | D-REN89 | The fixed rate of Rendimenti is a new setting. A rate already typed stays with Allocazione and is not copied. | Copying it, which would keep a single rate for the whole history |
-| D-REN90 | The rate shown for a period compounds the hurdles of all its calendar months. If one is missing there is no figure. | The mean of the available months |
+| D-REN90 | The rate of a period compounds the hurdles of all its calendar months. If one is missing there is no figure. Portfolio and rate are compared on cumulative figures between the same valuations, and annualized over the same duration. | The mean of the available months. Comparing annual figures, which can reverse the answer in a partial month |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 
@@ -368,7 +368,7 @@ The following items remain open for specification or implementation as indicated
 - REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.
 - [REN18](ren18.md) — specified, D-REN84–90 to be approved. It settles conversion, carry-forward and source.
-- REN19 — strict gap rule for non-rolling ratios, partial running month and recalibrated verdict thresholds.
+- REN19 — strict gap rule for non-rolling ratios, running month proposed out of the ratios and recalibrated verdict thresholds.
 - REN20/21 — define refund identification and mixed tax/cost category handling.
   Review settings and wording with before/after sketches.
 - Release gates — confirm the two proposed paired releases outside the approved

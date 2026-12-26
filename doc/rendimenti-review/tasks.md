@@ -361,6 +361,7 @@ series revision and override in caches. Do not enable the new mode before REN19.
 
 **Critico e diffuso** · D-REN9, D-REN14–16 · M09 · After REN10 and REN18.
 
+Consume the contract of [REN18 § 6](ren18.md#6-contract-for-ren19) and run its bridge cases P1–P2.
 Coordinate calculateVolatility, calculateSharpeRatio, computeSortinoRatio,
 summarizePerformance and narratives. Review verdict thresholds against the new
 definition before release. Exercise coverage gaps and unavailable explanations.
@@ -379,6 +380,7 @@ Use percentage points consistently in the following derivations.
 
 **Critico e diffuso** · D-REN13, D-REN17 · R06 · After REN19.
 
+Run the bridge case P3 of [REN18](ren18.md#bridge-cases-for-ren19-and-ren4).
 Replace step-based slicing and rolling CAGR in calculateRollingPeriods, page smoothing,
 RollingLineChart, Dettaglio and persisted types. Require 13 consecutive monthly
 valuations for 12 Sharpe returns. Do not smooth across a missing value silently.
