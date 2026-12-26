@@ -693,8 +693,17 @@ export function describeExpenseCategories(counts: ExpenseCategoryCounts): Narrat
 
 export type ImportReadingInput =
   | { phase: 'idle' }
-  | { phase: 'preview'; fileName: string; validCount: number; skippedCount: number; newCategoriesCount: number }
-  | { phase: 'done'; created: number };
+  | {
+      phase: 'preview';
+      fileName: string;
+      validCount: number;
+      /** How many of `validCount` the account already holds. */
+      presentCount: number;
+      skippedCount: number;
+      newCategoriesCount: number;
+    }
+  | { phase: 'done'; created: number }
+  | { phase: 'failed' };
 
 /** Import CSV — the promise, the preview's three counts, the undoable outcome. */
 export function describeImport(input: ImportReadingInput): Narrative {
@@ -705,12 +714,45 @@ export function describeImport(input: ImportReadingInput): Narrative {
       ),
     ];
   }
+  if (input.phase === 'failed') {
+    return [prose('Importazione interrotta: una parte delle voci può essere già stata salvata.')];
+  }
   if (input.phase === 'preview') {
     const segments: Narrative = [prose(`Da ${input.fileName}: `)];
-    segments.push(
-      figure(String(input.validCount)),
-      prose(input.validCount === 1 ? ' voce da importare, ' : ' voci da importare, ')
-    );
+    const allPresent = input.validCount > 0 && input.presentCount === input.validCount;
+    if (allPresent) {
+      if (input.validCount === 1) {
+        segments.push(prose('l’unica voce è già presente in Cashflow'));
+      } else {
+        segments.push(
+          prose('tutte le '),
+          figure(String(input.validCount)),
+          prose(' voci sono già presenti in Cashflow')
+        );
+      }
+      if (input.skippedCount > 0) {
+        segments.push(
+          prose(', '),
+          figure(String(input.skippedCount)),
+          prose(input.skippedCount === 1 ? ' riga scartata' : ' righe scartate')
+        );
+      }
+      segments.push(prose('.'));
+      return segments;
+    }
+    if (input.presentCount > 0) {
+      segments.push(
+        figure(String(input.validCount)),
+        prose(' voci, di cui '),
+        figure(String(input.presentCount)),
+        prose(input.presentCount === 1 ? ' già presente, ' : ' già presenti, ')
+      );
+    } else {
+      segments.push(
+        figure(String(input.validCount)),
+        prose(input.validCount === 1 ? ' voce da importare, ' : ' voci da importare, ')
+      );
+    }
     if (input.skippedCount === 0) {
       segments.push(prose('nessuna riga scartata, '));
     } else {

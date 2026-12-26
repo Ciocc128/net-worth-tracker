@@ -567,14 +567,27 @@ describe('describeImport', () => {
 
   it('reads the preview counts', () => {
     expect(
-      plain(describeImport({ phase: 'preview', fileName: 'movimenti-2023.csv', validCount: 142, skippedCount: 6, newCategoriesCount: 3 }))
+      plain(describeImport({ phase: 'preview', fileName: 'movimenti-2023.csv', validCount: 142, presentCount: 0, skippedCount: 6, newCategoriesCount: 3 }))
     ).toBe('Da movimenti-2023.csv: 142 voci da importare, 6 righe scartate, 3 categorie da creare.');
   });
 
   it('spells the zeroes out in the preview', () => {
     expect(
-      plain(describeImport({ phase: 'preview', fileName: 'due.csv', validCount: 1, skippedCount: 0, newCategoriesCount: 0 }))
+      plain(describeImport({ phase: 'preview', fileName: 'due.csv', validCount: 1, presentCount: 0, skippedCount: 0, newCategoriesCount: 0 }))
     ).toBe('Da due.csv: 1 voce da importare, nessuna riga scartata, nessuna categoria da creare.');
+  });
+
+  it('says how many of the rows are already saved', () => {
+    const base = { phase: 'preview' as const, fileName: 'spese.csv', validCount: 42, skippedCount: 0, newCategoriesCount: 0 };
+    expect(plain(describeImport({ ...base, presentCount: 3 }))).toBe(
+      'Da spese.csv: 42 voci, di cui 3 già presenti, nessuna riga scartata, nessuna categoria da creare.'
+    );
+    expect(plain(describeImport({ ...base, presentCount: 42 }))).toBe(
+      'Da spese.csv: tutte le 42 voci sono già presenti in Cashflow.'
+    );
+    expect(plain(describeImport({ ...base, validCount: 1, presentCount: 1, skippedCount: 2 }))).toBe(
+      'Da spese.csv: l’unica voce è già presente in Cashflow, 2 righe scartate.'
+    );
   });
 
   it('reads the done state with the undo', () => {

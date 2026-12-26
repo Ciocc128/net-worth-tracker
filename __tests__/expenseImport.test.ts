@@ -21,8 +21,9 @@ import {
   parseImportCsv,
   buildImportPlan,
   buildTemplateCsv,
+  findPresentRows,
 } from '@/lib/utils/expenseImport';
-import { ExpenseCategory } from '@/types/expenses';
+import { Expense, ExpenseCategory } from '@/types/expenses';
 
 function cat(partial: Partial<ExpenseCategory> & { name: string; type: ExpenseCategory['type'] }): ExpenseCategory {
   return {
@@ -226,5 +227,59 @@ describe('buildImportPlan', () => {
     expect(plan.summary.newCategoriesCount).toBe(3);
     expect(plan.summary.dateFrom!.getMonth()).toBe(0);
     expect(plan.summary.dateTo!.getMonth()).toBe(2);
+  });
+});
+
+describe('findPresentRows', () => {
+  const rows = (csv: string[]) =>
+    buildImportPlan(parseImportCsv(['data;importo;tipo;categoria;note;valuta', ...csv].join('\n')), []).validRows;
+
+  function saved(partial: Partial<Expense> = {}): Expense {
+    return {
+      date: new Date(2026, 0, 5, 12),
+      amount: -50,
+      type: 'variable',
+      categoryName: 'Spesa',
+      notes: 'mercato',
+      currency: 'EUR',
+      ...partial,
+    } as Expense;
+  }
+
+  it('matches day, signed amount, category and note, ignoring case and spacing', () => {
+    const present = findPresentRows(rows(['05/01/2026;50,00;variable;spesa;  Mercato ;eur']), [
+      // Saved by hand at midnight: the day is what counts.
+      saved({ date: new Date(2026, 0, 5, 0) }),
+    ]);
+    expect(present.map((r) => r.line)).toEqual([1]);
+  });
+
+  it.each<[string, Partial<Expense>]>([
+    ['another day', { date: new Date(2026, 0, 6, 12) }],
+    ['another amount', { amount: -50.01 }],
+    ['the opposite sign', { amount: 50 }],
+    ['another category', { categoryName: 'Casa' }],
+    ['the same name under another type', { type: 'fixed' }],
+    ['another note', { notes: 'edicola' }],
+    ['another currency', { currency: 'USD' }],
+  ])('keeps the row new with %s', (_label, difference) => {
+    expect(findPresentRows(rows(['05/01/2026;50,00;variable;Spesa;mercato;EUR']), [saved(difference)])).toEqual([]);
+  });
+
+  it('lets one saved row answer for one file row only', () => {
+    const file = rows([
+      '05/01/2026;50,00;variable;Spesa;mercato;EUR',
+      '05/01/2026;50,00;variable;Spesa;mercato;EUR',
+    ]);
+    expect(findPresentRows(file, [saved()]).map((r) => r.line)).toEqual([1]);
+    expect(findPresentRows(file, [saved(), saved()])).toHaveLength(2);
+    expect(findPresentRows(file, [])).toEqual([]);
+  });
+
+  it('matches an income with no note', () => {
+    const present = findPresentRows(rows(['27/01/2026;2500,00;income;Stipendio;;']), [
+      saved({ date: new Date(2026, 0, 27, 12), amount: 2500, type: 'income', categoryName: 'Stipendio', notes: undefined }),
+    ]);
+    expect(present).toHaveLength(1);
   });
 });
