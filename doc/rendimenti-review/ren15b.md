@@ -9,8 +9,8 @@ Verifica: the cases of § 6 by hand, Vitest in Europe/Rome and UTC, emulator sui
 ```
 
 2026-12-26, revised the same day after Codex's critique and its check (§ 10) · [Core task](tasks.md#ren15b--current-snapshot-coherence) · After REN12a (#382, on main) and REN15a (PR #397, code not on main yet).
-[D-REN8](README.md) and D-REN27 apply. [D-REN74–83](README.md#38-ren15b-decisions-proposed) are **proposed**: Codex has
-checked the corrections (§ 10) and they wait for Giorgio's approval. This document changes no code.
+[D-REN8](README.md) and D-REN27 apply. [D-REN74–83](README.md#38-ren15b-decisions) are
+taken: Giorgio approved them with this specification on 2026-12-26, after Codex's check (§ 10). The code starts on his go.
 
 ## 1. Outcome and scope (AFU)
 

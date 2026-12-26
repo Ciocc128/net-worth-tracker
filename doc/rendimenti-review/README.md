@@ -170,9 +170,9 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | --- | --- | --- |
 | D-REN73 | «Rendimento totale per strumento» is removed from Dividendi. He does not use it, and Movimenti gives the correct total. Supersedes the first half of D-REN30; YOC stays on the current holding. | Aligning the tile to REN5, specified in detail and then set aside: more code to maintain for the same figure in two places |
 
-### 3.8 REN15b decisions (proposed)
+### 3.8 REN15b decisions
 
-2026-12-26 · [Specification](ren15b.md). Revised after Codex's critique and its check (REN15b § 10). **Not taken yet**: they wait for Giorgio's approval.
+2026-12-26 · [Specification](ren15b.md). Taken by Giorgio on 2026-12-26, after Codex's critique and its check (REN15b § 10).
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
@@ -211,7 +211,7 @@ Reject future dates, unapplied rows and operations known to post after capture.
 Creation time alone cannot establish inclusion. An import can represent an earlier
 balance, and edits may replace a previously included amount. On conflicting evidence
 retain the last coherent valuation or mark unavailable, never silently combine
-versions. [REN15b](ren15b.md) specifies the evidence rules (D-REN74–83, proposed): the snapshot
+versions. [REN15b](ren15b.md) specifies the evidence rules (D-REN74–83): the snapshot
 is saved with a copy of the movements it contains.
 
 **Dated totals.** Storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
@@ -364,7 +364,7 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 The following items remain open for specification or implementation as indicated.
 
 - [REN15a](ren15a.md) — specified (D-REN65–72). Implementation measures real document sizes and the time of the whole cron.
-- [REN15b](ren15b.md) — specified, D-REN74–83 to be approved. It settles same-day edits and imports. Its § 9 lists what to prove before the code.
+- [REN15b](ren15b.md) — specified (D-REN74–83). It settles same-day edits and imports. Its § 9 lists what to prove before the code.
 - REN16 — confirm unresolved links, day weights and partial window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
   [REN5](ren5.md) settles closed-position end dates (D-REN58) and the 365-day instrument display
