@@ -217,6 +217,8 @@ aprile, 100 € al mese da maggio ad agosto, oggi 3.480 €, mercato 80 €. Ad 
 | Proposta | 8.630 | 5.000 + 600 + 3.000 = 8.600 | 10.040 | 5.000 + 1.400 + 3.000 + 400 = 9.800 | 240 = 160 + 80 |
 | B | 8.630 | 8.630 | 10.040 | 8.630 + 800 + 400 = 9.830 | 210, non 240 |
 
+Schizzo oggi, A, B e proposta (C): https://claude.ai/artifact/PdT1uwYC65HM3n2Fkz5msS
+
 *Quando resta la curva di oggi*: un blocco con punti non misurato, finestre che finiscono in mesi diversi, versamenti o
 storico non letti. Con i versamenti non letti la pagina riceve una lista vuota: decide `contributionsError`, come per la
 frase e le cifre del tile, non lo stato dei blocchi.
