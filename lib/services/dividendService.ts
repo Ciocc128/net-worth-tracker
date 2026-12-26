@@ -283,9 +283,70 @@ export async function createDividend(
   }
 }
 
+/** A payment moved to a currency with no rate to convert it: it cannot be saved with the old euros beside it. */
+export class ExchangeRateUnavailableError extends Error {
+  /** Italian, for the reader: the route forwards it. */
+  readonly userMessage = 'Cambio non disponibile: il pagamento non è stato modificato. Riprova più tardi.';
+
+  constructor() {
+    super('No exchange rate for the new currency');
+    this.name = 'ExchangeRateUnavailableError';
+  }
+}
+
+/** The four fields that say a foreign payment in euro. They change together or not at all. */
+const euroFieldsAt = (amounts: { grossAmount?: number; taxAmount?: number; netAmount?: number }, rate: number) => ({
+  grossAmountEur: amounts.grossAmount === undefined ? undefined : amounts.grossAmount * rate,
+  taxAmountEur: amounts.taxAmount === undefined ? undefined : amounts.taxAmount * rate,
+  netAmountEur: amounts.netAmount === undefined ? undefined : amounts.netAmount * rate,
+  exchangeRate: rate,
+});
+
+/** Admin delete sentinels: `undefined` would be dropped by the clean and leave the old euros in place. */
+const deletedEuroFields = () => ({
+  grossAmountEur: FieldValue.delete(),
+  taxAmountEur: FieldValue.delete(),
+  netAmountEur: FieldValue.delete(),
+  exchangeRate: FieldValue.delete(),
+});
+
 /**
- * Update an existing dividend
- * Recalculates EUR amounts if currency or amounts are changed
+ * The euro fields an update must write (REN5, doc/rendimenti-review/ren5.md § 2.5), so that no save leaves the euros
+ * of an older amount or currency beside the new one. Without a rate the stored one serves, because the cron and
+ * the update after a trade come through here too and must not stop; only a change of currency has none to use.
+ */
+async function resolveEuroFields(
+  dividendId: string,
+  updates: Partial<Pick<DividendFormData, 'currency' | 'grossAmount' | 'taxAmount' | 'netAmount'>>,
+) {
+  const touchesMoney = [updates.currency, updates.grossAmount, updates.taxAmount, updates.netAmount].some((value) => value !== undefined);
+  if (!touchesMoney) return {};
+  if (updates.currency?.toUpperCase() === 'EUR') return deletedEuroFields();
+
+  const stored = (await adminDb.collection(DIVIDENDS_COLLECTION).doc(dividendId).get()).data() as Partial<Dividend> | undefined;
+  const currency = updates.currency ?? stored?.currency;
+  if (!currency) return {};
+  if (currency.toUpperCase() === 'EUR') return deletedEuroFields();
+
+  // An amount the update leaves alone is converted again with the others: four fields, one rate.
+  const amounts = {
+    grossAmount: updates.grossAmount ?? stored?.grossAmount,
+    taxAmount: updates.taxAmount ?? stored?.taxAmount,
+    netAmount: updates.netAmount ?? stored?.netAmount,
+  };
+  try {
+    return euroFieldsAt(amounts, await getExchangeRateToEur(currency));
+  } catch (conversionError) {
+    console.error('[dividendService] Currency conversion failed during update:', conversionError);
+  }
+  if (stored?.currency?.toUpperCase() !== currency.toUpperCase()) throw new ExchangeRateUnavailableError();
+  return stored?.exchangeRate ? euroFieldsAt(amounts, stored.exchangeRate) : deletedEuroFields();
+}
+
+/**
+ * Update an existing dividend. Its euro amounts follow the amounts and the currency (`resolveEuroFields`).
+ *
+ * @throws {ExchangeRateUnavailableError} when the currency changes and there is no rate for the new one
  */
 export async function updateDividend(
   dividendId: string,
@@ -309,43 +370,7 @@ export async function updateDividend(
       netAmount = updates.grossAmount - updates.taxAmount;
     }
 
-    // Currency conversion to EUR (if currency is provided in updates)
-    let grossAmountEur: number | undefined;
-    let taxAmountEur: number | undefined;
-    let netAmountEur: number | undefined;
-    let exchangeRate: number | undefined;
-
-    if (updates.currency && updates.currency.toUpperCase() !== 'EUR') {
-      try {
-        // Get exchange rate
-        exchangeRate = await getExchangeRateToEur(updates.currency);
-
-        // Determine which amounts to convert
-        const amountsToConvert: number[] = [];
-        if (updates.grossAmount !== undefined) amountsToConvert.push(updates.grossAmount);
-        if (updates.taxAmount !== undefined) amountsToConvert.push(updates.taxAmount);
-        if (netAmount !== undefined) amountsToConvert.push(netAmount);
-
-        if (amountsToConvert.length > 0) {
-          const convertedAmounts = await convertMultipleToEur(amountsToConvert, updates.currency);
-
-          if (updates.grossAmount !== undefined) grossAmountEur = convertedAmounts.shift();
-          if (updates.taxAmount !== undefined) taxAmountEur = convertedAmounts.shift();
-          if (netAmount !== undefined) netAmountEur = convertedAmounts.shift();
-
-          console.log(`[dividendService] Updated dividend with EUR conversion using rate ${exchangeRate}`);
-        }
-      } catch (conversionError) {
-        console.error('[dividendService] Currency conversion failed during update:', conversionError);
-      }
-    } else if (updates.currency && updates.currency.toUpperCase() === 'EUR') {
-      // If currency changed to EUR, clear conversion fields to avoid storing redundant data
-      // EUR amounts don't need conversion (they ARE the base currency)
-      grossAmountEur = undefined;
-      taxAmountEur = undefined;
-      netAmountEur = undefined;
-      exchangeRate = undefined;
-    }
+    const euroFields = await resolveEuroFields(dividendId, { ...updates, netAmount });
 
     // A present-but-undefined `expenseId` is the unlink request. `removeUndefinedFields` would
     // drop the key and the stale link would survive the write, so it becomes the Admin delete
@@ -360,10 +385,7 @@ export async function updateDividend(
       netAmount,
       exDate: exDate ? Timestamp.fromDate(exDate) : undefined,
       paymentDate: paymentDate ? Timestamp.fromDate(paymentDate) : undefined,
-      grossAmountEur,
-      taxAmountEur,
-      netAmountEur,
-      exchangeRate,
+      ...euroFields,
       updatedAt: new Date(),
     });
 
@@ -372,6 +394,7 @@ export async function updateDividend(
       .doc(dividendId)
       .update(cleanedUpdates);
   } catch (error) {
+    if (error instanceof ExchangeRateUnavailableError) throw error;
     console.error('Error updating dividend:', error);
     throw new Error('Failed to update dividend');
   }

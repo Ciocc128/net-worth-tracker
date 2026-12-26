@@ -22,10 +22,17 @@
 /** Binary noise below this is not a half cent: 1.005 × 100 is 100.49999999999999. */
 const HALF_CENT_TOLERANCE = 1e-9;
 
-/** Round half away from zero to two decimals, symmetric in sign so a reversal cancels its application. */
-export function roundToCents(amount: number): number {
+/**
+ * An amount in euro as whole cents, for a sum that must be exact (`instrumentReturn.ts`). Half away from
+ * zero, symmetric in sign so a reversal cancels its application.
+ */
+export function toCents(amount: number): number {
   if (!Number.isFinite(amount)) return amount;
-  const cents = Math.round(Math.abs(amount) * 100 + HALF_CENT_TOLERANCE);
   // `|| 0` keeps −0 out of a balance.
-  return (Math.sign(amount) * cents) / 100 || 0;
+  return Math.sign(amount) * Math.round(Math.abs(amount) * 100 + HALF_CENT_TOLERANCE) || 0;
+}
+
+/** The same rounding, in euro. */
+export function roundToCents(amount: number): number {
+  return toCents(amount) / 100;
 }

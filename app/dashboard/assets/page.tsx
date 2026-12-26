@@ -234,6 +234,8 @@ export default function AssetsPage() {
     migrateAssetLedger(ownerId)
       .then(() => {
         queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.meta(ownerId) });
+        // The opening positions it just wrote: an empty list read before it would survive five minutes.
+        queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(ownerId) });
         queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
       })
       .catch((error) => {

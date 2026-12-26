@@ -268,6 +268,9 @@ export type DividendReceipt = {
   taxAmountEur?: number;
   /** The cashflow row the record was synced to, if any (`Dividend.expenseId`). */
   expenseId?: string;
+  /** The currency of the amounts, and the euros one unit of it was converted at. */
+  currency?: string;
+  exchangeRate?: number;
 };
 
 /**

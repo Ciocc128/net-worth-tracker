@@ -11,15 +11,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MutationObserver, onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 
-const { useIsMutatingMock } = vi.hoisted(() => ({ useIsMutatingMock: vi.fn(() => 0) }));
+const { useIsMutatingMock, invalidateMock, warningMock } = vi.hoisted(() => ({
+  useIsMutatingMock: vi.fn(() => 0),
+  invalidateMock: vi.fn(),
+  warningMock: vi.fn(),
+}));
 
 // The hooks are read, not rendered: each one hands back the options it was given.
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
   useMutation: (options: unknown) => options,
-  useQueryClient: () => ({}),
+  useQueryClient: () => ({ invalidateQueries: invalidateMock }),
   useIsMutating: useIsMutatingMock,
 }));
+vi.mock('sonner', () => ({ toast: { warning: warningMock } }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
 
 import {
@@ -29,7 +34,14 @@ import {
   useUpdateAssetTransaction,
 } from '@/lib/hooks/useAssetTransactions';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { isSellAllOutdated, resolveLedgerViewState, resolveSelectedInstrument, type ReadStatus } from '@/lib/utils/ledgerViewState';
+import {
+  isSameLedger,
+  isSellAllOutdated,
+  resolveFiguresState,
+  resolveLedgerViewState,
+  resolveSelectedInstrument,
+  type ReadStatus,
+} from '@/lib/utils/ledgerViewState';
 
 const OWNER = 'u1';
 
@@ -181,7 +193,7 @@ describe('the two reads behind a ledger window', () => {
     return window;
   }
 
-  /** What the mutations' `onSuccess` does. */
+  /** What the mutations' `onSettled` does. */
   function invalidate() {
     void client.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(OWNER) });
     void client.invalidateQueries({ queryKey: queryKeys.assets.all(OWNER) });
@@ -287,7 +299,7 @@ describe('the two reads behind a ledger window', () => {
   it.each(['assets', 'ledger'] as const)('should stay locked from a saved write until both re-reads land, %s first', async (first) => {
     const window = await mountRead();
     const write = controlled<void>();
-    const mutation = new MutationObserver(client, { mutationKey: queryKeys.assetTransactions.all(OWNER), mutationFn: write.queryFn, onSuccess: invalidate });
+    const mutation = new MutationObserver(client, { mutationKey: queryKeys.assetTransactions.all(OWNER), mutationFn: write.queryFn, onSettled: invalidate });
     const saving = mutation.mutate(undefined);
     await vi.waitFor(() => expect(write.calls).toHaveLength(1));
     write.last().resolve();
@@ -312,24 +324,25 @@ describe('the two reads behind a ledger window', () => {
     expect(window.view()).toEqual(ready);
   });
 
-  it('should lock the actions while a write runs and give them back, with the same data, when it is rejected', async () => {
+  it('should lock the actions while a write runs and, when it fails, reread: it may have been saved and its answer lost', async () => {
     const window = await mountRead();
     const write = controlled<void>();
-    const onSuccess = vi.fn(invalidate);
-    const mutation = new MutationObserver(client, { mutationKey: queryKeys.assetTransactions.all(OWNER), mutationFn: write.queryFn, onSuccess });
+    const mutation = new MutationObserver(client, { mutationKey: queryKeys.assetTransactions.all(OWNER), mutationFn: write.queryFn, onSettled: invalidate });
 
     const saving = mutation.mutate(undefined).catch((error: Error) => error.message);
     await vi.waitFor(() => expect(write.calls).toHaveLength(1));
     expect(window.view()).toEqual({ read: 'ready', canWrite: false, isEmpty: false });
 
-    write.last().reject(new Error('refused'));
-    expect(await saving).toBe('refused');
-    expect(onSuccess).not.toHaveBeenCalled();
+    write.last().reject(new Error('no answer'));
+    expect(await saving).toBe('no answer');
     expect(window.pendingWrites()).toBe(0);
-    expect(window.ledger.getCurrentResult().data).toEqual([{ price: 100 }]);
+    expect(window.view()).toEqual(waiting);
+
+    window.assetsRead.last().resolve({ quantity: 15 });
+    window.ledgerRead.last().resolve([{ price: 100 }, { price: 110 }]);
+    await window.settled(window.assets);
+    await window.settled(window.ledger);
     expect(window.view()).toEqual(ready);
-    // Nothing was read again.
-    expect(window.ledgerRead.calls).toHaveLength(1);
   });
 });
 
@@ -342,5 +355,68 @@ describe('the key the pending writes are counted by', () => {
 
     usePendingTradeWrites(OWNER);
     expect(useIsMutatingMock).toHaveBeenLastCalledWith({ mutationKey: key });
+  });
+
+  interface TradeMutation {
+    onSettled: () => void;
+    onSuccess: (result: { paymentsSynced: boolean }) => void;
+  }
+  const useTradeMutations = () =>
+    [useCreateAssetTransaction(OWNER), useUpdateAssetTransaction(OWNER), useDeleteAssetTransaction(OWNER)] as unknown as TradeMutation[];
+
+  it('should reread the ledger and the assets when any of the three settles, not only when it succeeds (REN5)', () => {
+    for (const mutation of useTradeMutations()) {
+      invalidateMock.mockClear();
+      mutation.onSettled();
+      const keys = invalidateMock.mock.calls.map(([filter]) => filter.queryKey);
+      expect(keys).toEqual(expect.arrayContaining([queryKeys.assetTransactions.all(OWNER), queryKeys.assets.all(OWNER)]));
+    }
+  });
+
+  it('should say, from any of the three, that a saved trade left the scheduled payments behind (REN5)', () => {
+    for (const mutation of useTradeMutations()) {
+      warningMock.mockClear();
+      mutation.onSuccess({ paymentsSynced: true });
+      expect(warningMock).not.toHaveBeenCalled();
+      mutation.onSuccess({ paymentsSynced: false });
+      expect(warningMock).toHaveBeenCalledExactlyOnceWith(
+        'Operazione salvata. I proventi in calendario di questo strumento non sono stati aggiornati: controllali in Dividendi.',
+      );
+    }
+  });
+});
+
+describe('resolveFiguresState — total and XIRR on a read of their own (REN5)', () => {
+  const landed: ReadStatus = { isSuccess: true, isError: false, fetchStatus: 'idle' };
+  const verdict = (part: Partial<Parameters<typeof resolveFiguresState>[0]> = {}) =>
+    resolveFiguresState({ ledgerRead: 'ready', figures: landed, isMismatched: false, isRereadSpent: false, ...part });
+
+  it('shows them only on a landed read under a ready ledger', () => {
+    expect(verdict()).toBe('current');
+    expect(verdict({ ledgerRead: 'loading' })).toBe('hidden');
+    expect(verdict({ ledgerRead: 'unreadable' })).toBe('hidden');
+  });
+
+  it('hides them in flight, paused, not started, and while «Riprova» runs again', () => {
+    expect(verdict({ figures: { isSuccess: false, isError: false, fetchStatus: 'fetching' } })).toBe('hidden');
+    expect(verdict({ figures: { isSuccess: false, isError: false, fetchStatus: 'paused' } })).toBe('hidden');
+    expect(verdict({ figures: { isSuccess: false, isError: false, fetchStatus: 'idle' } })).toBe('hidden');
+    expect(verdict({ figures: { isSuccess: false, isError: true, fetchStatus: 'fetching' } })).toBe('hidden');
+  });
+
+  it('fails with the read, and when the rows still differ after their one reread', () => {
+    expect(verdict({ figures: { isSuccess: false, isError: true, fetchStatus: 'idle' } })).toBe('failed');
+    expect(verdict({ isMismatched: true })).toBe('hidden');
+    expect(verdict({ isMismatched: true, isRereadSpent: true })).toBe('failed');
+  });
+
+  it('compares two reads of a ledger by trade and version, in any order', () => {
+    const row = (id: string, updated: string) => ({ id, updatedAt: new Date(updated) });
+    const rows = [row('a', '2026-01-01'), row('b', '2026-01-02')];
+    expect(isSameLedger(rows, [...rows].reverse())).toBe(true);
+    expect(isSameLedger(rows, rows.slice(1))).toBe(false);
+    expect(isSameLedger(rows, [...rows, row('c', '2026-01-03')])).toBe(false);
+    expect(isSameLedger(rows, [rows[0], row('b', '2026-01-05')])).toBe(false);
+    expect(isSameLedger(rows, [rows[0], row('c', '2026-01-02')])).toBe(false);
   });
 });

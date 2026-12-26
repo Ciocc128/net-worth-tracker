@@ -18,7 +18,7 @@
  * resource.data.userId)`): without it the list is refused as a whole, at any size.
  */
 
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, query, where, type DocumentData } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 
@@ -34,9 +34,13 @@ const DIVIDENDS_COLLECTION = 'dividends';
  */
 export async function getDividendReceipts(ownerId: string): Promise<DividendReceipt[]> {
   const snapshot = await getDocs(query(collection(db, DIVIDENDS_COLLECTION), where('userId', '==', ownerId)));
+  return dividendReceiptsFromDocs(snapshot.docs);
+}
 
+/** The documents of a dividends query as receipts (also `instrumentFiguresService`, one instrument from the server). */
+export function dividendReceiptsFromDocs(docs: readonly { data(): DocumentData }[]): DividendReceipt[] {
   const receipts: DividendReceipt[] = [];
-  for (const doc of snapshot.docs) {
+  for (const doc of docs) {
     const data = doc.data();
     const paymentDate = data.paymentDate?.toDate?.();
     if (!(paymentDate instanceof Date)) continue;
@@ -65,5 +69,7 @@ function toDividendReceipt(data: Record<string, unknown>, paymentDate: Date): Di
     taxAmount: optionalNumber(data.taxAmount),
     taxAmountEur: optionalNumber(data.taxAmountEur),
     expenseId: typeof data.expenseId === 'string' && data.expenseId !== '' ? data.expenseId : undefined,
+    currency: typeof data.currency === 'string' && data.currency !== '' ? data.currency : undefined,
+    exchangeRate: optionalNumber(data.exchangeRate),
   };
 }
