@@ -738,3 +738,122 @@ export function resolveLedgerFocus(pending: LedgerFocus, rows: ReadonlyArray<{ i
   if (pending.taxYear !== taxYear) return 'drop';
   return rows.some((row) => row.id === pending.rowId) ? 'wait' : 'move';
 }
+
+// ─── Two contributors in columns (PD3, D-PD6) ──────────────────────────────────
+
+/** How a cell of the pair table is printed; the tile formats, this module only chooses. */
+export type PensionPairFormat = 'signed-percent' | 'signed-euro' | 'euro';
+
+export interface PensionPairRow {
+  key: string;
+  label: string;
+  hint?: string;
+  format: PensionPairFormat;
+  /** One cell per contributor, in the blocks' order; null prints «–». */
+  values: [number | null, number | null];
+  /** A flow rather than a result: reads muted. */
+  muted?: boolean;
+}
+
+export interface PensionPairTableModel {
+  names: [string, string];
+  /** Always drawn. */
+  rows: PensionPairRow[];
+  /** Drawn only where the neighbours leave room, in this order (D-PD9). */
+  extraRows: PensionPairRow[];
+}
+
+type BlockPair = [PensionMemberBlock, PensionMemberBlock];
+
+const isPair = (blocks: PensionMemberBlock[]): blocks is BlockPair => blocks.length === 2;
+
+const pairNames = ([a, b]: BlockPair): [string, string] => [a.name ?? a.fundNames[0], b.name ?? b.fundNames[0]];
+
+/**
+ * The Rendimento columns, for exactly two contributors with at least one measured return. With
+ * neither measured there is nothing to compare: the tile keeps its instructions (null).
+ */
+export function buildPensionReturnPair(blocks: PensionMemberBlock[]): PensionPairTableModel | null {
+  if (!isPair(blocks)) return null;
+  const results = blocks.map((block) => (block.returnState === 'measured' ? block.return : null));
+  if (results.every((result) => result === null)) return null;
+
+  const row = (
+    key: string,
+    label: string,
+    format: PensionPairFormat,
+    read: (result: PensionReturnResult) => number | null,
+    extra: Pick<PensionPairRow, 'hint' | 'muted'> = {},
+  ): PensionPairRow => ({
+    key,
+    label,
+    format,
+    values: [results[0] ? read(results[0]) : null, results[1] ? read(results[1]) : null],
+    ...extra,
+  });
+
+  // As with one contributor: without an employer share the personal return is the TWR again.
+  const personal = row('personal', 'Ritorno sul tuo capitale', 'signed-percent', (r) => (r.contributions.employer > 0 ? r.personalReturn : null), {
+    hint: 'mercato + datore',
+  });
+
+  return {
+    names: pairNames(blocks),
+    rows: [
+      row('twr', 'TWR', 'signed-percent', (r) => r.twr),
+      row('annualized', 'Annualizzato', 'signed-percent', (r) => r.annualizedTwr),
+      row('gain', 'Guadagno', 'signed-euro', (r) => r.marketGain),
+      ...(personal.values.some((value) => value !== null) ? [personal] : []),
+      row('contributions', 'Versamenti', 'euro', (r) => r.contributions.total, { hint: 'nel periodo', muted: true }),
+    ],
+    extraRows: [
+      row('growth', 'Crescita del valore', 'euro', (r) => r.valueGrowth, { muted: true }),
+      row('start', 'Valore iniziale', 'euro', (r) => r.startValue, { muted: true }),
+    ],
+  };
+}
+
+/**
+ * The Anno fiscale columns, for exactly two contributors who both have a tax recap (a fund linked to
+ * no member has none, and the tile stays in blocks). The last row is the plafond when either has
+ * one, the TFR otherwise. Past the ceiling, what was paid in is a fixed row: «Dedotto» stops at the
+ * ceiling, and nothing else on the page says one person's figure.
+ */
+export function buildPensionTaxPair(blocks: PensionMemberBlock[]): PensionPairTableModel | null {
+  if (!isPair(blocks)) return null;
+  const [first, second] = blocks;
+  if (!first.tax || !second.tax) return null;
+  const taxes: [PensionMemberTax, PensionMemberTax] = [first.tax, second.tax];
+  const anyPlafond = taxes.some((tax) => tax.showPlafond);
+  const anyOver = taxes.some((tax) => tax.deductible > tax.effectiveCeiling);
+
+  const row = (
+    key: string,
+    label: string,
+    read: (tax: PensionMemberTax) => number | null,
+    extra: Pick<PensionPairRow, 'hint' | 'muted'> = {},
+  ): PensionPairRow => ({ key, label, format: 'euro', values: [read(taxes[0]), read(taxes[1])], ...extra });
+
+  const tfr = row('tfr', 'TFR', (tax) => tax.tfr, { hint: 'non si deduce', muted: true });
+
+  const deductible = row('deductible', 'Versato deducibile', (tax) => tax.deductible, { muted: !anyOver });
+
+  return {
+    names: pairNames(blocks),
+    rows: [
+      row('saving', 'Risparmio IRPEF stimato', (tax) => tax.taxSaving),
+      ...(anyOver ? [deductible] : []),
+      row('deducted', 'Dedotto', (tax) => tax.deducted, { hint: 'volontario + datoriale' }),
+      row('ceiling', 'Tetto', (tax) => tax.effectiveCeiling),
+      row('remaining', 'Ancora deducibili', (tax) => tax.remaining),
+      anyPlafond ? row('plafond', 'Plafond residuo', (tax) => (tax.showPlafond ? tax.plafondResidual : null), { hint: 'extra oltre il tetto' }) : tfr,
+    ],
+    extraRows: [
+      ...(anyOver ? [] : [deductible]),
+      ...(anyPlafond ? [tfr] : []),
+      ...(taxes.some((tax) => tax.showPlafond && tax.isAccrualYear)
+        ? [row('created', 'Plafond creato quest’anno', (tax) => (tax.showPlafond && tax.isAccrualYear ? tax.plafondCreatedThisYear : null), { muted: true })]
+        : []),
+    ],
+  };
+}

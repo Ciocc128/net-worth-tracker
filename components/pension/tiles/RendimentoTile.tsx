@@ -24,7 +24,8 @@ import { useFillRows } from '@/lib/hooks/useFillRows';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { RENDIMENTO_INSTRUCTIONS, RENDIMENTO_NOTE_SUMMARY } from '@/lib/utils/pensionNarrative';
-import type { PensionMemberBlock } from '@/lib/utils/pensionSummary';
+import { buildPensionReturnPair, type PensionMemberBlock } from '@/lib/utils/pensionSummary';
+import { PAIR_ROW_HEIGHT, PensionPairTable } from '@/components/pension/tiles/PensionPairTable';
 import type { PensionReturnResult } from '@/lib/utils/pensionReturn';
 import { cachedFormatCurrencyEUR, formatSignedEuro, formatSignedPercentIt, printedSign } from '@/lib/utils/formatters';
 import { getMetricValueColor } from '@/lib/utils/metricColors';
@@ -218,17 +219,25 @@ export function RendimentoTile({ reading, aside, footer, blocks, contributionsAl
   // contributors already fill it. With no measure the one figure left is what was ever paid in.
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const unmeasured = measured.length === 0;
-  const fillable = !isDesktop || named ? 0 : unmeasured ? Number(contributionsAllTime > 0) : EXTRA_ROWS.length;
-  const [boxRef, fill] = useFillRows([Array<number>(fillable).fill(FILL_ROW_HEIGHT)]);
+  // Two contributors are compared in columns from `desktop:`; below it they stay blocks.
+  const pair = isDesktop ? buildPensionReturnPair(blocks) : null;
+  const fillable = !isDesktop ? 0 : pair ? pair.extraRows.length : named ? 0 : unmeasured ? Number(contributionsAllTime > 0) : EXTRA_ROWS.length;
+  const [boxRef, fill] = useFillRows([Array<number>(fillable).fill(pair ? PAIR_ROW_HEIGHT : FILL_ROW_HEIGHT)]);
   const extraRows = fill.counts[0] ?? 0;
 
   return (
     <Tile eyebrow="Rendimento" ariaLabel="Rendimento del fondo" aside={aside} asideWhenClosed={asideWhenClosed} reading={reading} className={className} collapse={collapse}>
       <div ref={boxRef} className="flex flex-1 flex-col">
         <div style={fill.contentStyle} className="flex flex-col [&>*]:flex-auto">
-          {measured.map(({ block, result }, index) => (
-            <MeasuredBlock key={block.key} block={block} result={result} named={named} first={index === 0} extraRows={extraRows} />
-          ))}
+          {pair ? (
+            <div className="mt-3.5 flex flex-col">
+              <PensionPairTable model={pair} extraRows={extraRows} caption="Rendimento per contribuente" />
+            </div>
+          ) : (
+            measured.map(({ block, result }, index) => (
+              <MeasuredBlock key={block.key} block={block} result={result} named={named} first={index === 0} extraRows={extraRows} />
+            ))
+          )}
           {/* Nothing more to show here (D-TL9): the free height is split between the two, never piled above the footer. */}
           {unmeasured && (
             <div className={TILE_FILL_LIST_CLASS}>
