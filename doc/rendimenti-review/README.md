@@ -170,6 +170,23 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | --- | --- | --- |
 | D-REN73 | «Rendimento totale per strumento» is removed from Dividendi. He does not use it, and Movimenti gives the correct total. Supersedes the first half of D-REN30; YOC stays on the current holding. | Aligning the tile to REN5, specified in detail and then set aside: more code to maintain for the same figure in two places |
 
+### 3.8 REN15b decisions
+
+2026-12-26 · [Specification](ren15b.md). Taken by Giorgio on 2026-12-26, after Codex's critique and its check (REN15b § 10).
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN74 | REN15b is Critico e diffuso: it changes the evening snapshot and every flow of the running month. | — |
+| D-REN75 | The snapshot of the running month is saved with a copy of its movements, and Rendimenti reads the two together. New or corrected movements arrive with the next snapshot. | Comparing `createdAt` and `updatedAt`, which loses edits and deletions. Comparing live balances. Never showing the running month |
+| D-REN76 | A movement counts only with the trace of its effect: rows up to the capture day, applied and with a certain day; dividends with their income row; trades; contributions. A payment without a row waits for it, or for the end of the month, and stays available to REN1. | The day alone, as today. Reading a missing dividend category as a proof of payment |
+| D-REN77 | Balances and movements are read at one instant, without locks, then saved together in a short transaction. If the copy fails, a second path saves the snapshot alone. | One large transaction, which can hold up the user's writes. Failing the snapshot |
+| D-REN78 | A movement moved to a closed month counts only there. One brought into the running month from another withholds it until the next snapshot. The server decides, by original id and Firestore's creation time. | Counting it twice or never. Trusting the device's clock |
+| D-REN79 | Without a usable copy the period stops at the last closed valuation, and the page says why. | Falling back to today's calculation, which can be wrong without a sign |
+| D-REN80 | The period shown ends on the day of the snapshot. That day, not the hour, also closes the weights of REN16. | The end of the month, as today |
+| D-REN81 | Three pull requests: the complete writes of D-REN83, then the writer of the copy, with no visible effect, then the reader, which ships with the core (D-REN27). | One pull request, with no copies on the day of the release |
+| D-REN82 | Page, custom periods, attribution, AI commentary and PDF follow the copy. YOC, current yield and «Plusvalenze realizzate» stay live. Emails cover closed periods only. | Freezing every figure of the page |
+| D-REN83 | First of all, a pension contribution and the correction of a paid dividend become one save each, on the server and with the server's time. A settlement that finds no account leaves a mark. | Declaring the limit, with a false +5% if the snapshot falls in between. One save from the browser, which could no longer delete a contribution whose fund is gone |
+
 ### 3.9 REN18 decisions
 
 2026-12-26 · [Specification](ren18.md). Taken by Giorgio after Codex's critique and its check of the corrections.
@@ -208,7 +225,8 @@ Reject future dates, unapplied rows and operations known to post after capture.
 Creation time alone cannot establish inclusion. An import can represent an earlier
 balance, and edits may replace a previously included amount. On conflicting evidence
 retain the last coherent valuation or mark unavailable, never silently combine
-versions. Confirm the evidence rules in REN15b before code.
+versions. [REN15b](ren15b.md) specifies the evidence rules (D-REN74–83): the snapshot
+is saved with a copy of the movements it contains.
 
 **Dated totals.** Storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
 an explicit unlinked bucket), transfer destination and existing type, category,
@@ -359,9 +377,8 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 The following items remain open for specification or implementation as indicated.
 
 - [REN15a](ren15a.md) — specified (D-REN65–72). Implementation measures real document sizes and the time of the whole cron.
-- REN15b and REN16 — fix evidence rules
-  for same-day edits, unresolved links and imports, and confirm day weights and partial
-  window annualization. Historical completeness remains a disclosed limitation.
+- [REN15b](ren15b.md) — specified (D-REN74–83). It settles same-day edits and imports. Its § 9 lists what to prove before the code.
+- REN16 — confirm unresolved links, day weights and partial window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
   [REN5](ren5.md) settles closed-position end dates (D-REN58) and the 365-day instrument display
   threshold (D-REN57). REN17b must verify the shared flow timeline and portfolio eligibility.
