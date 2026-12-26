@@ -9,8 +9,7 @@ const {
   isDuplicateDividendMock,
   createExpenseFromDividendMock,
   getDividendByIdMock,
-  updateDividendMock,
-  deleteDividendMock,
+  recalculateMock,
   getTransactionsMock,
 } = vi.hoisted(() => ({
   scrapeDividendsByIsinMock: vi.fn(),
@@ -18,8 +17,7 @@ const {
   isDuplicateDividendMock: vi.fn(),
   createExpenseFromDividendMock: vi.fn(),
   getDividendByIdMock: vi.fn(),
-  updateDividendMock: vi.fn(),
-  deleteDividendMock: vi.fn(),
+  recalculateMock: vi.fn(),
   getTransactionsMock: vi.fn(),
 }));
 
@@ -43,9 +41,10 @@ vi.mock('@/lib/services/dividendService', () => ({
   createDividend: createDividendMock,
   isDuplicateDividend: isDuplicateDividendMock,
   getDividendById: getDividendByIdMock,
-  updateDividend: updateDividendMock,
-  deleteDividend: deleteDividendMock,
 }));
+
+// What the re-check does to a payment is `dividendLedgerSync.test.ts`; here, what the cron pays after it.
+vi.mock('@/lib/server/dividendLedgerSync', () => ({ recalculateOpenPayment: recalculateMock }));
 
 vi.mock('@/lib/server/assetAdminRepository', () => ({
   getAssetTransactionsForAssetAdmin: getTransactionsMock,
@@ -378,20 +377,6 @@ describe('runExpenseCreation', () => {
   });
 
   describe('the payment-day re-check against the ledger (RQ9, CQ7)', () => {
-    const ledgerBuy = (iso: string, quantity: number, id: string) => ({
-      id,
-      userId: 'u1',
-      assetId: 'a1',
-      type: 'buy',
-      date: new Date(iso),
-      quantity,
-      pricePerUnit: 1,
-      priceEur: 1,
-      createdAt: new Date(iso),
-      updatedAt: new Date(iso),
-    });
-    const sellAll = (iso: string, quantity: number) => ({ ...ledgerBuy(iso, quantity, 'sx'), type: 'sell' });
-
     function staleCoupon(extra: Record<string, unknown> = {}) {
       return makeDividendDoc({
         dividendType: 'coupon',
@@ -404,20 +389,10 @@ describe('runExpenseCreation', () => {
         ...extra,
       });
     }
-    function bondAsset() {
-      collectionMocks['assets'] = {
-        doc: vi.fn(() => makeDocRef({ exists: true, data: () => ({ quantity: 10000, taxRate: 12.5 }) })),
-      };
-    }
-
     it('CQ7: a stale coupon is updated to the entitled quantity and pays that', async () => {
       configureUserCategory();
-      bondAsset();
       collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon()]));
-      getTransactionsMock.mockResolvedValue([
-        ledgerBuy('2025-01-10T10:00:00Z', 5000, 't1'),
-        ledgerBuy('2026-04-10T10:00:00Z', 5000, 't2'),
-      ]);
+      recalculateMock.mockResolvedValue('update');
       getDividendByIdMock.mockResolvedValue({
         quantity: 10000,
         grossAmount: 100,
@@ -428,11 +403,7 @@ describe('runExpenseCreation', () => {
 
       const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-      expect(updateDividendMock).toHaveBeenCalledOnce();
-      const updates = updateDividendMock.mock.calls[0][1];
-      expect(updates.quantity).toBe(10000);
-      expect(updates.grossAmount).toBeCloseTo(100, 10);
-      expect(updates.netAmount).toBeCloseTo(87.5, 10);
+      expect(recalculateMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ownerId: 'u1', assetId: 'a1', dividendId: 'div-1' }));
       const paid = createExpenseFromDividendMock.mock.calls[0][0];
       expect(paid.netAmount).toBe(87.5);
       expect(result.processedCount).toBe(1);
@@ -440,33 +411,25 @@ describe('runExpenseCreation', () => {
 
     it('CQ3: sold before the payment — the record goes and no row is written', async () => {
       configureUserCategory();
-      bondAsset();
       collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon()]));
-      getTransactionsMock.mockResolvedValue([
-        ledgerBuy('2025-01-10T10:00:00Z', 5000, 't1'),
-        sellAll('2026-04-10T10:00:00Z', 5000),
-      ]);
+      recalculateMock.mockResolvedValue('delete');
 
       const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-      expect(deleteDividendMock).toHaveBeenCalledOnce();
       expect(createExpenseFromDividendMock).not.toHaveBeenCalled();
       expect(result.processedCount).toBe(0);
     });
 
     it('CQ5: a hand-corrected record is paid as it is', async () => {
       configureUserCategory();
-      bondAsset();
       collectionMocks['dividends'] = makeCollection(
         makeQuerySnapshot([staleCoupon({ manuallyEdited: true, grossAmount: 60 })])
       );
-      getTransactionsMock.mockResolvedValue([ledgerBuy('2025-01-10T10:00:00Z', 5000, 't1')]);
       createExpenseFromDividendMock.mockResolvedValue('exp-1');
 
       await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 
-      expect(updateDividendMock).not.toHaveBeenCalled();
-      expect(deleteDividendMock).not.toHaveBeenCalled();
+      expect(recalculateMock).not.toHaveBeenCalled();
       expect(createExpenseFromDividendMock.mock.calls[0][0].grossAmount).toBe(60);
     });
   });

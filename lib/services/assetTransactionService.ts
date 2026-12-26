@@ -37,6 +37,8 @@ export interface AssetTransactionMutationResult {
   transactionId: string;
   derived: { quantity: number; averageCost?: number; averageCostEur?: number };
   realizedPnlEur?: number;
+  /** `false`: the trade is saved, the instrument's scheduled payments were not brought up to date. */
+  paymentsSynced: boolean;
 }
 
 export type AssetLedgerMigrationResult =
@@ -48,7 +50,7 @@ export type AssetLedgerMigrationResult =
 // ---------------------------------------------------------------------------
 
 /** Convert a Firestore trade doc into the domain shape (Timestamp → Date at the boundary). */
-function docToAssetTransaction(id: string, data: Record<string, unknown>): AssetTransaction {
+export function docToAssetTransaction(id: string, data: Record<string, unknown>): AssetTransaction {
   return {
     id,
     userId: data.userId as string,

@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { roundToCents } from '@/lib/utils/cents';
+import { roundToCents, toCents } from '@/lib/utils/cents';
 
 describe('roundToCents', () => {
   it('should round to two decimals', () => {
@@ -32,5 +32,14 @@ describe('roundToCents', () => {
   it('should leave a non-finite input alone instead of inventing a number', () => {
     expect(roundToCents(NaN)).toBeNaN();
     expect(roundToCents(Infinity)).toBe(Infinity);
+  });
+});
+
+describe('toCents', () => {
+  it('should give the whole cents roundToCents prints, with the same half-cent tolerance', () => {
+    expect(toCents(33 * 0.1)).toBe(330); // 3.3000000000000003
+    expect(toCents(1.005)).toBe(101);
+    expect(toCents(-1.005)).toBe(-101);
+    expect(Object.is(toCents(-0.001), 0)).toBe(true);
   });
 });

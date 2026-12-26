@@ -283,9 +283,120 @@ export async function createDividend(
   }
 }
 
+/** A payment moved to a currency with no rate to convert it: it cannot be saved with the old euros beside it. */
+export class ExchangeRateUnavailableError extends Error {
+  /** Italian, for the reader: the route forwards it. */
+  readonly userMessage = 'Cambio non disponibile: il pagamento non è stato modificato. Riprova più tardi.';
+
+  constructor() {
+    super('No exchange rate for the new currency');
+    this.name = 'ExchangeRateUnavailableError';
+  }
+}
+
+/** The four fields that say a foreign payment in euro. They change together or not at all. */
+const euroFieldsAt = (amounts: { grossAmount?: number; taxAmount?: number; netAmount?: number }, rate: number) => ({
+  grossAmountEur: amounts.grossAmount === undefined ? undefined : amounts.grossAmount * rate,
+  taxAmountEur: amounts.taxAmount === undefined ? undefined : amounts.taxAmount * rate,
+  netAmountEur: amounts.netAmount === undefined ? undefined : amounts.netAmount * rate,
+  exchangeRate: rate,
+});
+
+/** Admin delete sentinels: `undefined` would be dropped by the clean and leave the old euros in place. */
+const deletedEuroFields = () => ({
+  grossAmountEur: FieldValue.delete(),
+  taxAmountEur: FieldValue.delete(),
+  netAmountEur: FieldValue.delete(),
+  exchangeRate: FieldValue.delete(),
+});
+
+type Money = Partial<Pick<Dividend, 'currency' | 'grossAmount' | 'taxAmount' | 'netAmount'>>;
+
+/** The amounts moved under a request that changes only some of them: the two halves would not describe one payment. */
+export class DividendConflictError extends Error {
+  /** Italian, for the reader: the route forwards it. */
+  readonly userMessage = 'Il pagamento è stato modificato nel frattempo: riaprilo e ripeti la correzione.';
+
+  constructor() {
+    super('The dividend amounts changed under a partial update');
+    this.name = 'DividendConflictError';
+  }
+}
+
+/** Thrown inside `runWithRates` to leave the transaction and fetch a rate. Never seen outside it. */
+class RateNeeded extends Error {
+  constructor(readonly currency: string) {
+    super(`Rate needed for ${currency}`);
+  }
+}
+
+/** The rate to EUR of a currency, null when the provider has none. */
+export type RateOf = (currency: string) => number | null;
+
 /**
- * Update an existing dividend
- * Recalculates EUR amounts if currency or amounts are changed
+ * A transaction that may need an exchange rate. The provider is asked BETWEEN two runs, never inside one: a slow answer
+ * must neither hold the documents locked nor let a conversion be written on amounts read before it (REN5 review, B4).
+ *
+ * @param body - Runs again from its first read whenever a rate it asked for has arrived
+ */
+export async function runWithRates<T>(body: (tx: FirebaseFirestore.Transaction, rateOf: RateOf) => Promise<T>): Promise<T> {
+  const rates = new Map<string, number | null>();
+  const rateOf: RateOf = (currency) => {
+    const rate = rates.get(currency);
+    if (rate === undefined) throw new RateNeeded(currency);
+    return rate;
+  };
+  // Each extra run follows a new currency: more than two means someone keeps changing it.
+  for (let run = 0; run < 3; run++) {
+    try {
+      return await adminDb.runTransaction((tx) => body(tx, rateOf));
+    } catch (error) {
+      if (!(error instanceof RateNeeded)) throw error;
+      rates.set(
+        error.currency,
+        await getExchangeRateToEur(error.currency).catch((conversionError) => {
+          console.error('[dividendService] Currency conversion failed during update:', conversionError);
+          return null;
+        }),
+      );
+    }
+  }
+  throw new Error('The currency of the dividend kept changing');
+}
+
+/**
+ * The money fields an update must write (REN5, doc/rendimenti-review/ren5.md § 2.5): the net follows a gross or a tax
+ * changed without it, and no save leaves the euros of an older amount or currency beside the new one. Without a
+ * rate the stored one serves, because the cron and the update after a trade come through here too and must not stop;
+ * only a change of currency has none to use.
+ *
+ * @throws {ExchangeRateUnavailableError} when the currency changes and there is no rate for the new one
+ */
+export function resolveMoneyFields(stored: Partial<Dividend>, updates: Money, rateOf: RateOf) {
+  const grossAmount = updates.grossAmount ?? stored.grossAmount;
+  const taxAmount = updates.taxAmount ?? stored.taxAmount;
+  const movesNet = (updates.grossAmount !== undefined || updates.taxAmount !== undefined) && !updates.netAmount;
+  const netAmount =
+    movesNet && grossAmount !== undefined && taxAmount !== undefined ? grossAmount - taxAmount : (updates.netAmount ?? stored.netAmount);
+
+  const currency = (updates.currency ?? stored.currency)?.toUpperCase();
+  if (!currency) return { netAmount };
+  if (currency === 'EUR') return { netAmount, ...deletedEuroFields() };
+
+  const rate = rateOf(currency);
+  if (rate === null && stored.currency?.toUpperCase() !== currency) throw new ExchangeRateUnavailableError();
+  const usable = rate ?? stored.exchangeRate;
+  return { netAmount, ...(usable ? euroFieldsAt({ grossAmount, taxAmount, netAmount }, usable) : deletedEuroFields()) };
+}
+
+const MONEY_FIELDS = ['currency', 'grossAmount', 'taxAmount', 'netAmount'] as const;
+
+/**
+ * Update an existing dividend. Its net and its euro amounts follow the amounts and the currency
+ * (`resolveMoneyFields`), on the document as it stands when the update is written.
+ *
+ * @throws {ExchangeRateUnavailableError} when the currency changes and there is no rate for the new one
+ * @throws {DividendConflictError} when a partial change of the amounts meets another one
  */
 export async function updateDividend(
   dividendId: string,
@@ -303,50 +414,6 @@ export async function updateDividend(
       ? (updates.paymentDate instanceof Date ? updates.paymentDate : new Date(updates.paymentDate))
       : undefined;
 
-    // Recalculate netAmount if gross or tax amounts changed
-    let netAmount = updates.netAmount;
-    if (updates.grossAmount !== undefined && updates.taxAmount !== undefined && !netAmount) {
-      netAmount = updates.grossAmount - updates.taxAmount;
-    }
-
-    // Currency conversion to EUR (if currency is provided in updates)
-    let grossAmountEur: number | undefined;
-    let taxAmountEur: number | undefined;
-    let netAmountEur: number | undefined;
-    let exchangeRate: number | undefined;
-
-    if (updates.currency && updates.currency.toUpperCase() !== 'EUR') {
-      try {
-        // Get exchange rate
-        exchangeRate = await getExchangeRateToEur(updates.currency);
-
-        // Determine which amounts to convert
-        const amountsToConvert: number[] = [];
-        if (updates.grossAmount !== undefined) amountsToConvert.push(updates.grossAmount);
-        if (updates.taxAmount !== undefined) amountsToConvert.push(updates.taxAmount);
-        if (netAmount !== undefined) amountsToConvert.push(netAmount);
-
-        if (amountsToConvert.length > 0) {
-          const convertedAmounts = await convertMultipleToEur(amountsToConvert, updates.currency);
-
-          if (updates.grossAmount !== undefined) grossAmountEur = convertedAmounts.shift();
-          if (updates.taxAmount !== undefined) taxAmountEur = convertedAmounts.shift();
-          if (netAmount !== undefined) netAmountEur = convertedAmounts.shift();
-
-          console.log(`[dividendService] Updated dividend with EUR conversion using rate ${exchangeRate}`);
-        }
-      } catch (conversionError) {
-        console.error('[dividendService] Currency conversion failed during update:', conversionError);
-      }
-    } else if (updates.currency && updates.currency.toUpperCase() === 'EUR') {
-      // If currency changed to EUR, clear conversion fields to avoid storing redundant data
-      // EUR amounts don't need conversion (they ARE the base currency)
-      grossAmountEur = undefined;
-      taxAmountEur = undefined;
-      netAmountEur = undefined;
-      exchangeRate = undefined;
-    }
-
     // A present-but-undefined `expenseId` is the unlink request. `removeUndefinedFields` would
     // drop the key and the stale link would survive the write, so it becomes the Admin delete
     // sentinel — a class instance the deep clean keeps. The `in` guard is what keeps a partial
@@ -357,21 +424,30 @@ export async function updateDividend(
     const cleanedUpdates = removeUndefinedFields({
       ...updates,
       ...expenseIdUpdate,
-      netAmount,
       exDate: exDate ? Timestamp.fromDate(exDate) : undefined,
       paymentDate: paymentDate ? Timestamp.fromDate(paymentDate) : undefined,
-      grossAmountEur,
-      taxAmountEur,
-      netAmountEur,
-      exchangeRate,
       updatedAt: new Date(),
     });
 
-    await adminDb
-      .collection(DIVIDENDS_COLLECTION)
-      .doc(dividendId)
-      .update(cleanedUpdates);
+    const ref = adminDb.collection(DIVIDENDS_COLLECTION).doc(dividendId);
+    if (MONEY_FIELDS.every((field) => updates[field] === undefined)) {
+      await ref.update(cleanedUpdates);
+      return;
+    }
+
+    // Gross, tax and currency together say the whole payment; anything less leans on what was stored.
+    const isPartial = [updates.currency, updates.grossAmount, updates.taxAmount].some((value) => value === undefined);
+    let firstRead: string | undefined;
+    await runWithRates(async (tx, rateOf) => {
+      const stored = (await tx.get(ref)).data() as Partial<Dividend> | undefined;
+      if (!stored) throw new Error('Dividend not found');
+      const money = JSON.stringify(MONEY_FIELDS.map((field) => stored[field] ?? null));
+      firstRead ??= money;
+      if (isPartial && money !== firstRead) throw new DividendConflictError();
+      tx.update(ref, { ...cleanedUpdates, ...removeUndefinedFields(resolveMoneyFields(stored, updates, rateOf)) });
+    });
   } catch (error) {
+    if (error instanceof ExchangeRateUnavailableError || error instanceof DividendConflictError) throw error;
     console.error('Error updating dividend:', error);
     throw new Error('Failed to update dividend');
   }
