@@ -110,7 +110,7 @@ committato, in 17 situazioni inventate a 1280, 1440 e 1920 (§ 8.5).
 | Task | Cosa | Decisioni | Categoria | Specifica → critica → codice → review |
 | --- | --- | --- | --- | --- |
 | PD1 | La pagina: tabella per mese, disposizione, testi, Dettaglio, pulsante | D-PD1–4, 7, 8–10 | diffuso | Claude → nessuna → Claude → Claude, sessione nuova |
-| PD2 | Il grafico con il capitale entrato; euro interi nelle sintesi | D-PD5, D-PD11 | critico | Claude → Codex, che prepara i casi → Claude → Codex |
+| PD2 | Il grafico con il capitale entrato; euro interi nelle sintesi | D-PD5, D-PD11 | critico | Claude → nessuna, il proprietario approva i casi → Claude → Claude, sessione nuova (deroga del 26/12: niente Codex) |
 | PD3 | Due contribuenti in colonne | D-PD6 | diffuso | Claude → nessuna → Claude → Claude, sessione nuova |
 
 I ruoli seguono la PR #362, ancora in bozza. Finché non è unita vale `doc/workflow-classificazione.md` di `main`.
@@ -250,8 +250,22 @@ segno e il colore, da decidere sulla cifra stampata con `printedSign(valore, 0)`
 dal TWR: 1.000 €, 100 € in un mese senza fotografia, poi 100 € e 1.200 € danno guadagno 0 e TWR +10%. Le due linee si toccano, ed è
 giusto. Il TWR lo corregge REN7.
 
-- Casi per Codex, oltre a quello del § 7: un versamento registrato il mese dopo; un mese senza fotografia; mercato negativo,
-  con la linea sopra la curva; due fondi con finestre diverse; un fondo svuotato; un guadagno sotto 50 centesimi.
+*Casi di prova*, oltre a quello del § 7. Li ha calcolati a mano Claude, che scrive anche il codice: il proprietario ha
+rinunciato a Codex per PD2 (26/12) e li approva lui prima del codice. Versamenti da 100 € al mese, salvo dove è scritto; il
+versamento del primo mese è già dentro il valore iniziale. Ogni cella è valore / capitale.
+
+| Caso | Aprile | Maggio | Giugno | Luglio (oggi) | Atteso |
+| --- | --- | --- | --- | --- | --- |
+| 1. Versamento di giugno registrato a luglio | 4.000 / 4.000 | 4.110 / 4.100 | 4.120 / 4.100 | 4.240 / 4.200 | +40 €. A giugno il capitale non sale: con la data di giugno sarebbe 4.200, una perdita finta di 80 € |
+| 2. Manca la fotografia di maggio | 4.000 / 4.000 | nessun punto | 4.220 / 4.200 | 4.330 / 4.300 | +30 €. Giugno prende due versamenti |
+| 3. Mercato negativo | 4.000 / 4.000 | 4.060 / 4.100 | 4.110 / 4.200 | 4.180 / 4.300 | −120 €, linea sopra la curva |
+| 5. Due contribuenti, uno svuota il fondo a luglio | 7.000 | 7.170 | 7.290 | 5.340 | Nessuna linea: una finestra finisce a giugno, l'altra a luglio |
+| 6. Pochi centesimi | 4.000 / 4.000 | 4.100 / 4.100 | 4.200 / 4.200 | 4.300,30 / 4.300 | +0,30 €: si stampa «0 €», senza segno né colore |
+
+Il caso 4 è l'esempio di Marco e Anna qui sopra. Nel caso 5 il primo fondo vale 5.000, 5.110, 5.220 e 5.340 €; il secondo 2.000,
+2.060, 2.070 e zero, con 50 € a maggio.
+
+I valori e i versamenti passati alle funzioni di oggi danno gli stessi guadagni, tutti misurabili: annualizzato sotto l'8%.
 
 **PD3 · Due contribuenti.** Quando i blocchi sono esattamente due, Rendimento e Anno fiscale stampano una `<table>` con una
 colonna per persona e `<th scope>` per righe e colonne. In Anno fiscale tutti e due devono avere un blocco fiscale;
@@ -354,7 +368,7 @@ per fascia.
   Rendimento al posto di Dettaglio aperto. `pension.mobile.spec.ts`: tre righe, non quattro, e Versamenti con i totali.
 - **PD1, sonda.** Nuovo `e2e/pension.senza-buchi.spec.ts` con account proprio: 1, 2, 7 e 11 mesi, senza grafico, senza plafond,
   non misurabile e fondo non assegnato, a 1280 (mouse), 1440 e 1920. Il tile con il grafico va in `stretchedChart`.
-- **PD2.** Casi di Codex in `pensionReturn.test.ts`, compresa l'identità con `marketGain`; una prova che `NetWorthSparkline`
+- **PD2.** Casi del § 8.3 in `pensionReturn.test.ts`, compresa l'identità con `marketGain`; una prova che `NetWorthSparkline`
   senza seconda serie disegna gli stessi tracciati di prima.
 - **PD3.** Narrativa a due, e2e a 1440 della tabella, sonda con due fondi, con e senza plafond.
 - **Sul Mac**, per ogni PR: `perf:build` e `perf:budget` (per PD2 il tetto di Previdenza è 663 KB), `mobile:budget` di
@@ -363,8 +377,7 @@ per fascia.
 
 ## 9. Punti aperti
 
-- Critica di Codex sulla specifica di PD2, e approvazione dei casi di prova. Se la critica trova un difetto in D-PD11, si torna
-  dal proprietario.
+- Approvazione dei casi di prova di PD2 (§ 8.3).
 
 Chiusi con questa stesura: etichetta di gennaio con competenza dell'anno prima (§ 8.2), testi stato per stato (§ 8.4), conto
 della crescita sotto `desktop:` (§ 8.2: «Come si calcola», a ogni larghezza).
