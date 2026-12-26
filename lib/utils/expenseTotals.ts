@@ -89,8 +89,8 @@ export function aggregatedRowDate(m: ItalyMonth): Date {
 
 // ─── Building ───────────────────────────────────────────────────────────────
 
-/** A row's cell, as a string key. */
-function cellKeyOf(row: Expense): string {
+/** A row's cell, as a string key (`monthlyCellKey` gives the same one from the cell). */
+export function cellKeyOf(row: Expense): string {
   return [
     row.type ?? 'unclassified',
     row.categoryId ?? '',
@@ -98,6 +98,10 @@ function cellKeyOf(row: Expense): string {
     row.feeOfTradeId ? 'fee' : '',
     row.amount < 0 ? '-' : '+',
   ].join('\u0000');
+}
+
+export function monthlyCellKey(cell: ExpenseTotalsCell): string {
+  return [cell.type, cell.categoryId, cell.subCategoryId ?? '', cell.tradeFee ? 'fee' : '', cell.negative ? '-' : '+'].join('\u0000');
 }
 
 const timeOf = (value: unknown): number => (value instanceof Date ? value.getTime() : 0);
@@ -150,8 +154,8 @@ export function buildMonthTotals(rows: Expense[]): Omit<ExpenseTotalsMonth, 'bui
   return { rowCount: rows.length, amountSum, cells: sorted };
 }
 
-/** The twelve months of a year from the rows of that year (any order; rows of other years are ignored). */
-export function buildYearTotals(userId: string, year: number, rows: Expense[], builtAt: Date): ExpenseTotalsYear {
+/** The rows of one Italian year by month, 1–12; rows of other years are ignored. */
+export function rowsByMonth(year: number, rows: Expense[]): Map<number, Expense[]> {
   const byMonth = new Map<number, Expense[]>();
   for (const row of rows) {
     const m = italyMonthOf(row.date);
@@ -160,6 +164,12 @@ export function buildYearTotals(userId: string, year: number, rows: Expense[], b
     list.push(row);
     byMonth.set(m.month, list);
   }
+  return byMonth;
+}
+
+/** The twelve months of a year from the rows of that year (any order; rows of other years are ignored). */
+export function buildYearTotals(userId: string, year: number, rows: Expense[], builtAt: Date): ExpenseTotalsYear {
+  const byMonth = rowsByMonth(year, rows);
   const months: ExpenseTotalsYear['months'] = {};
   for (let month = 1; month <= 12; month++) {
     months[monthKeyOf(month)] = { builtAt, ...buildMonthTotals(byMonth.get(month) ?? []) };
@@ -178,6 +188,19 @@ export function isAggregatedRow(row: Expense): boolean {
   return row.id.startsWith(AGGREGATED_ROW_PREFIX);
 }
 
+/** The fields an aggregated row takes from its monthly cell: the same for a month and for a day of it. */
+export function rowFieldsOfCell(cell: ExpenseTotalsCell): Pick<Expense, 'type' | 'categoryId' | 'categoryName' | 'subCategoryId' | 'subCategoryName' | 'feeOfTradeId'> {
+  return {
+    // A legacy row without `type` stays without it: every reader skips it the same way.
+    type: (cell.type === 'unclassified' ? undefined : cell.type) as Expense['type'],
+    categoryId: cell.categoryId,
+    categoryName: cell.categoryName,
+    ...(cell.subCategoryId !== null ? { subCategoryId: cell.subCategoryId } : {}),
+    ...(cell.subCategoryName !== null ? { subCategoryName: cell.subCategoryName } : {}),
+    ...(cell.tradeFee ? { feeOfTradeId: 'agg' } : {}),
+  };
+}
+
 /**
  * The cells of one month as rows. `excludeCategoryId` leaves out a category whose REAL rows the
  * caller reads instead (Rendimenti's dividend category, § 6.4).
@@ -192,24 +215,17 @@ export function aggregatedRowsOf(
   const rows: Expense[] = [];
   totals.cells.forEach((cell, index) => {
     if (excludeCategoryId && cell.categoryId === excludeCategoryId) return;
-    const row: Expense = {
+    rows.push({
       id: `${AGGREGATED_ROW_PREFIX}${italyMonthLabel(m)}:${index}`,
       userId,
-      // A legacy row without `type` stays without it: every reader skips it the same way.
-      type: (cell.type === 'unclassified' ? undefined : cell.type) as Expense['type'],
-      categoryId: cell.categoryId,
-      categoryName: cell.categoryName,
+      ...rowFieldsOfCell(cell),
       amount: cell.sum,
       currency: 'EUR',
       date,
       createdAt: totals.builtAt,
       updatedAt: totals.builtAt,
       aggregateCount: cell.count,
-    };
-    if (cell.subCategoryId !== null) row.subCategoryId = cell.subCategoryId;
-    if (cell.subCategoryName !== null) row.subCategoryName = cell.subCategoryName;
-    if (cell.tradeFee) row.feeOfTradeId = 'agg';
-    rows.push(row);
+    });
   });
   return rows;
 }
@@ -296,7 +312,7 @@ export function mergeExpenseFlows(
   plan: ExpenseFlowPlan,
   years: ExpenseTotalsYear[],
   liveRows: Expense[],
-  options: { excludeCategoryId?: string; categoryRows?: Expense[] } = {},
+  options: { excludeCategoryId?: string; categoryRows?: Expense[]; dated?: DatedMonthRows } = {},
 ): Expense[] {
   const byYear = new Map(years.map((y) => [y.year, y]));
   const live = new Set(plan.liveMonths.map(monthIndex));
@@ -309,6 +325,11 @@ export function mergeExpenseFlows(
     out.push(row);
   }
   for (const m of plan.totalsMonths) {
+    const byDay = options.dated?.get(monthIndex(m));
+    if (byDay) {
+      out.push(...byDay);
+      continue;
+    }
     const entry = byYear.get(m.year)?.months[monthKeyOf(m.month)];
     if (entry) out.push(...aggregatedRowsOf(userId, m, entry, options.excludeCategoryId));
   }
@@ -340,6 +361,9 @@ export function expenseTotalsYearFromData(data: Record<string, unknown>): Expens
   return { userId: String(data.userId), year: Number(data.year), schemaVersion: Number(data.schemaVersion ?? 0), months };
 }
 
+/** The rows of a month by day and account, by `monthIndex` (lib/utils/expenseDays.ts). */
+export type DatedMonthRows = Map<number, Expense[]>;
+
 /** What `loadExpenseFlows` reads, from whichever SDK. */
 export interface ExpenseFlowSource {
   /** The dates of the oldest and newest row (two one-document reads), or null with no rows. */
@@ -352,6 +376,11 @@ export interface ExpenseFlowSource {
   readCategoryRows?(categoryId: string): Promise<Expense[]>;
   /** How many rows are dated inside `[from, to]`: what `verify` holds a total against. */
   countRows?(from: Date, to: Date): Promise<number>;
+  /**
+   * Admin only (D-REN66): of `months`, those whose daily cells can stand for their rows, as rows. A
+   * month left out is read from its rows. The rules live behind the source, so no page downloads them.
+   */
+  readDatedRows?(years: ExpenseTotalsYear[], months: ItalyMonth[], excludeCategoryId?: string): Promise<DatedMonthRows>;
 }
 
 export interface LoadExpenseFlowsOptions {
@@ -369,6 +398,11 @@ export interface LoadExpenseFlowsOptions {
    * of the fingerprint, from the SAME snapshot as every read of `source`; null = not known, no total is used.
    */
   verify?: { changedRows: Expense[] | null };
+  /**
+   * Closed months by Italian day and account instead of by month (doc/rendimenti-review/ren15a.md § 3).
+   * Needs a source with `readDatedRows`. Future months stay monthly: their rows wait for their date.
+   */
+  dated?: true;
 }
 
 /** Months (in order) as contiguous instants, both ends included. */
@@ -380,6 +414,14 @@ function rangesOf(months: ItalyMonth[]): { from: Date; to: Date }[] {
     else runs.push([index, index]);
   }
   return runs.map(([first, last]) => ({ from: italyMonthStart(monthFromIndex(first)), to: italyMonthEnd(monthFromIndex(last)) }));
+}
+
+/** The plan with `months` moved from the totals to the rows. */
+function withLiveMonths(plan: ExpenseFlowPlan, months: ItalyMonth[]): ExpenseFlowPlan {
+  if (months.length === 0) return plan;
+  const moved = new Set(months.map(monthIndex));
+  const liveMonths = [...plan.liveMonths, ...months].sort((a, b) => monthIndex(a) - monthIndex(b));
+  return { totalsMonths: plan.totalsMonths.filter((m) => !moved.has(monthIndex(m))), liveMonths, liveRanges: rangesOf(liveMonths) };
 }
 
 /**
@@ -450,6 +492,18 @@ export async function loadExpenseFlows(
       plan = planExpenseFlows(years, bounds, options.now, options.from, options.trustRunningMonth);
     }
   }
+  let dated: DatedMonthRows | undefined;
+  if (options.dated) {
+    if (!source.readDatedRows) throw new Error('Daily cells are read on the server only');
+    const running = monthIndex(italyMonthOf(options.now));
+    // A month without rows has nothing to date.
+    const closed = plan.totalsMonths.filter((m) => {
+      const entry = years.find((doc) => doc.year === m.year)?.months[monthKeyOf(m.month)];
+      return monthIndex(m) < running && !!entry && entry.rowCount > 0;
+    });
+    dated = closed.length > 0 ? await source.readDatedRows(years, closed, options.realRowsCategoryId) : new Map();
+    plan = withLiveMonths(plan, closed.filter((m) => !dated!.has(monthIndex(m))));
+  }
   const realCategory = options.realRowsCategoryId && source.readCategoryRows ? options.realRowsCategoryId : undefined;
   const [liveChunks, categoryRows] = await Promise.all([
     Promise.all(plan.liveRanges.map((range) => source.readRows(range.from, range.to))),
@@ -458,6 +512,7 @@ export async function loadExpenseFlows(
   return mergeExpenseFlows(userId, plan, years, liveChunks.flat(), {
     excludeCategoryId: realCategory,
     categoryRows,
+    dated,
   });
 }
 

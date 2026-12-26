@@ -49,6 +49,11 @@ export interface ExpenseTotalsCell {
 export interface ExpenseTotalsMonth {
   /** When the month was last rebuilt from its rows. */
   builtAt: Date;
+  /**
+   * The write that built this month, the same in `expense-days` (doc/rendimenti-review/ren15a.md § 2). Closed months
+   * only, absent on what an earlier version of the app wrote. No reader of the totals looks at it.
+   */
+  rebuildId?: string;
   /** Every row of the month, of every type: what the nightly check compares (§ 5.3). */
   rowCount: number;
   /** Signed sum of every row of the month. */
@@ -61,6 +66,50 @@ export interface ExpenseTotalsYear {
   year: number;
   schemaVersion: number;
   months: Partial<Record<ExpenseTotalsMonthKey, ExpenseTotalsMonth>>;
+}
+
+// ─── The closed months by day and account (doc/rendimenti-review/ren15a.md § 2, D-REN66) ────────
+
+/** Bump when a daily cell changes shape: a document with another version is ignored and rebuilt. */
+export const EXPENSE_DAYS_SCHEMA_VERSION = 1;
+
+/** Beside `expense-totals`, same document id. Only the server reads and writes it. */
+export const EXPENSE_DAYS_COLLECTION = 'expense-days';
+
+/** One Italian day and pair of accounts of one monthly cell, which holds every other dimension. */
+export interface ExpenseDaysCell {
+  /** Index in the `cells` of the same month of `expense-totals`. */
+  cell: number;
+  /** Day of the month, Italian calendar. */
+  day: number;
+  /** `linkedCashAssetId` as stored, even of a deleted account; '' = not linked to any account. */
+  account: string;
+  /** `transferCashAssetId` as stored; '' = none. */
+  destination: string;
+  /** Signed sum of `amount`, in euro, as the rows store it. */
+  sum: number;
+  count: number;
+}
+
+export interface ExpenseDaysMonth {
+  /** The same as the month of `expense-totals`: the two come from one write. */
+  rebuildId: string;
+  /**
+   * Not null: a cell would lose something, so there is none and the month is read from its rows (D-REN68).
+   * `currency`: a row is not in euro. `pending`: a row has not moved its account yet.
+   */
+  rowsOnly: 'currency' | 'pending' | null;
+  cells: ExpenseDaysCell[];
+}
+
+export interface ExpenseDaysYear {
+  userId: string;
+  year: number;
+  schemaVersion: number;
+  /** The year does not fit one document: `months` is empty, its months are read from their rows. */
+  oversize: boolean;
+  /** Closed months only. */
+  months: Partial<Record<ExpenseTotalsMonthKey, ExpenseDaysMonth>>;
 }
 
 /** `expense-totals-meta/{userId}`: when the nightly check last ran (its step 2 reads the rows changed since). */

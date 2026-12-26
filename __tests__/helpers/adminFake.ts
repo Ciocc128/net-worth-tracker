@@ -17,6 +17,9 @@
  *   vi.mock('@/lib/firebase/admin', async () => (await import('./helpers/adminFake')).adminModule);
  *   import { fake } from './helpers/adminFake';
  *
+ * A document has an `updateTime`, and a batch checks its conditions (`create`, `lastUpdateTime`, `exists`)
+ * before it writes anything, failing with Firestore's codes (REN15a).
+ *
  * It does not evaluate Firestore's reads-before-writes rule in transactions, nor security rules.
  */
 
@@ -28,6 +31,31 @@ const docs = new Map<string, Data>();
 const reads: string[] = [];
 const writes: string[] = [];
 let nextId = 0;
+
+// Every write stores a new object: a different object is a different version, also when a test wrote it.
+const versions = new Map<string, { data: Data; updateTime: Timestamp }>();
+let clock = 0;
+function updateTimeOf(path: string): Timestamp | undefined {
+  const data = docs.get(path);
+  if (!data) return undefined;
+  const seen = versions.get(path);
+  if (seen?.data === data) return seen.updateTime;
+  const updateTime = new Timestamp(1_000_000 + ++clock, 0);
+  versions.set(path, { data, updateTime });
+  return updateTime;
+}
+
+type Precondition = { lastUpdateTime?: Timestamp; exists?: boolean };
+/** Throws what Firestore answers when a write's condition does not hold. */
+function check(path: string, condition: Precondition) {
+  const fail = (code: number, name: string) => {
+    throw Object.assign(new Error(`${code} ${name}: ${path}`), { code });
+  };
+  const exists = docs.has(path);
+  if (condition.exists === false && exists) fail(6, 'ALREADY_EXISTS');
+  if (condition.exists === true && !exists) fail(5, 'NOT_FOUND');
+  if (condition.lastUpdateTime && !(updateTimeOf(path)?.isEqual(condition.lastUpdateTime) ?? false)) fail(9, 'FAILED_PRECONDITION');
+}
 
 function comparable(value: unknown): unknown {
   if (value instanceof Timestamp) return value.toMillis();
@@ -72,6 +100,7 @@ function snapshotOf(path: string) {
     exists: data !== undefined,
     id,
     ref: docRef(path),
+    updateTime: updateTimeOf(path),
     data: () => (data === undefined ? undefined : { ...data }),
     get: (field: string) => data?.[field],
   };
@@ -223,13 +252,17 @@ const tx = {
 };
 
 function batch() {
-  const ops: Array<() => Promise<unknown>> = [];
+  const ops: Array<{ path: string; condition: Precondition; run: () => Promise<unknown> }> = [];
+  const push = (path: string, run: () => Promise<unknown>, condition: Precondition = {}) => (ops.push({ path, condition, run }), b);
   const b = {
-    set: (ref: DocRef, data: Data, options?: { merge?: boolean }) => (ops.push(() => ref.set(data, options)), b),
-    update: (ref: DocRef, patch: Data) => (ops.push(() => ref.update(patch)), b),
-    delete: (ref: DocRef) => (ops.push(() => ref.delete()), b),
+    create: (ref: DocRef, data: Data) => push(ref.path, () => ref.set(data), { exists: false }),
+    set: (ref: DocRef, data: Data, options?: { merge?: boolean }) => push(ref.path, () => ref.set(data, options)),
+    update: (ref: DocRef, patch: Data, condition: Precondition = {}) => push(ref.path, () => ref.update(patch), { exists: true, ...condition }),
+    delete: (ref: DocRef, condition: Precondition = {}) => push(ref.path, () => ref.delete(), condition),
     commit: async () => {
-      for (const op of ops) await op();
+      for (const { path, condition } of ops) check(path, condition);
+      for (const { run } of ops) await run();
+      return ops.map(({ path }) => ({ writeTime: updateTimeOf(path) }));
     },
   };
   return b;

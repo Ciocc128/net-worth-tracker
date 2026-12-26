@@ -42,6 +42,7 @@ const DECLARED: Record<string, Declaration> = {
   // ── the totals themselves ──
   'lib/server/expenseTotals.ts': { kind: 'calls' },
   'lib/server/expenseTotalsRebuildAll.ts': { kind: 'no-call', reason: 'it IS the rebuild' },
+  'lib/server/expenseYearWrite.ts': { kind: 'no-call', reason: 'it IS the write of the rebuild' },
   // ── writers of fields that are not a cell dimension ──
   'lib/server/cashSettlement.ts': { kind: 'no-call', reason: 'writes balancePending only' },
   'lib/services/debtRepaymentService.ts': { kind: 'no-call', reason: 'writes debtPrincipalRepaid/debtInterestPaid only' },

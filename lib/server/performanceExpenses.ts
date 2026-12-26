@@ -61,10 +61,13 @@ export interface PerformanceExpenses {
  * The movements from `from` on, as Rendimenti takes them — aggregated rows for the closed months whose
  * totals agree with the rows, real rows for the others and for the dividend category — with the
  * fingerprint of the same instant.
+ *
+ * `dated` gives the closed months by day and account (doc/rendimenti-review/ren15a.md § 3). No route
+ * passes it yet (D-REN67): the engine that needs it is REN1.
  */
 export async function readPerformanceExpenses(
   ownerId: string,
-  options: { from?: Date | null; dividendCategoryId?: string; now?: Date } = {},
+  options: { from?: Date | null; dividendCategoryId?: string; now?: Date; dated?: true } = {},
 ): Promise<PerformanceExpenses> {
   const now = options.now ?? new Date();
   return adminDb.runTransaction(
@@ -75,6 +78,7 @@ export async function readPerformanceExpenses(
         from: options.from ?? null,
         realRowsCategoryId: options.dividendCategoryId,
         verify: { changedRows },
+        dated: options.dated,
       });
       return { fingerprint, rows };
     },

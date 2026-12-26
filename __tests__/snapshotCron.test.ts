@@ -60,7 +60,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.createPortfolioSnapshot.mockResolvedValue({ status: 'updated', snapshotId: 'x' });
-  mocks.verifyExpenseTotals.mockResolvedValue({ report: { changed: [], mismatched: [], missingYears: [] } });
+  mocks.verifyExpenseTotals.mockResolvedValue({ report: { changed: [], closed: [], mismatched: [], missingYears: [] }, known: new Map(), historicalRows: 0 });
   mocks.refreshEcbRatesIfStale.mockResolvedValue(undefined);
   mocks.refreshMarketAnchorsIfStale.mockResolvedValue(false);
   mocks.evaluateActiveGoals.mockResolvedValue({ skippedReason: 'no-goals' });
