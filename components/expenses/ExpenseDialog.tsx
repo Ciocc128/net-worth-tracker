@@ -49,7 +49,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
-import { assertExpensesUnchanged, createExpenseSettledOnDate, getFeeOf, saveExpenseFee, StaleExpenseError, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
+import { createExpenseSettledOnDate, getFeeOf, prepareExpenseFee, StaleExpenseError, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
 import { describeRenewed, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
@@ -2367,11 +2367,9 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           { type: data.type, amount: editedAmount, date: rowDate, linkedCashAssetId, transferCashAssetId, debtAssetId: resolvedDebtAssetId },
           now,
         );
-        // Everything below is computed from the row as the form opened it: refused if it moved since.
-        await assertExpensesUnchanged([expense, savedFee.fee]);
-        // The fee row follows its parent (created, updated or deleted), BEFORE the parent is
-        // written: the parent's pointer is the fee's id, or nothing.
-        const fee = await saveExpenseFee(
+        // The fee row follows its parent (created, updated or deleted) and is written with it: the
+        // parent's pointer is the fee's id, or nothing.
+        const fee = prepareExpenseFee(
           ownerId,
           { id: expense.id, date: rowDate, currency: data.currency, linkedCashAssetId },
           savedFee.fee,
@@ -2427,12 +2425,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             : updatesWithLink) as ExpenseFormData,
           category.name,
           subCategoryName,
-          expense
-        ).catch(async (error: unknown) => {
-          // Refused between the check above and the write: the fee row is already written, so its money moves.
-          if (error instanceof StaleExpenseError) await applyBalanceEffects(fee.effects);
-          throw error;
-        });
+          { expected: expense, fee }
+        );
         if (switchChanged) await setSeriesDebitCheck(ownerId, expense, askNow);
 
         // Reconcile cash balances BEFORE confirming success — a failed transaction must not show

@@ -40,12 +40,12 @@ export function untilMonthOf(expense: Pick<Expense, 'date'>): string {
 }
 
 /**
- * The technical date of a period: the last day of «Entro», at noon UTC. Every reader takes the ITALIAN day of
- * it, so local midnight would read as the day before on a device east of Italy.
+ * The technical date of a period: the last day of «Entro», at 10:00 UTC. The list takes the Italian day of it,
+ * the period filters and the CSV the device's: this hour is that same day for both from UTC-10 to UTC+13.
  */
 export function lastDayOfMonth(monthKey: string): Date {
   const [year, month] = monthKey.split('-').map(Number);
-  return new Date(Date.UTC(year, month, 0, 12));
+  return new Date(Date.UTC(year, month, 0, 10));
 }
 
 export interface ExpectedPeriod {

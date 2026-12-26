@@ -8,20 +8,26 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Expense, ExpenseFormData } from '@/types/expenses';
 
-let stored: Record<string, unknown> | undefined;
+/** The documents the fake holds, by id. A transaction commits its writes only if it ends without throwing. */
+const docs = new Map<string, Record<string, unknown>>();
 const writes: Record<string, unknown>[] = [];
-const snapshot = () => ({ exists: () => stored !== undefined, data: () => stored });
+const snapshot = (ref: { id: string }) => ({ exists: () => docs.has(ref.id), data: () => docs.get(ref.id) });
+let minted = 0;
 
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
 vi.mock('@/lib/services/dashboardOverviewInvalidation', () => ({ invalidateDashboardOverviewSummary: vi.fn() }));
 vi.mock('@/lib/services/expenseTotalsClient', () => ({ markExpenseMonthsChanged: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, name: string) => ({ collectionName: name }),
-  doc: () => ({ id: 'row-1' }),
-  getDoc: async () => snapshot(),
+  doc: (_ref: unknown, _name?: string, id?: string) => ({ id: id ?? `new-${++minted}` }),
+  getDoc: async (ref: { id: string }) => snapshot(ref),
   updateDoc: async (_ref: unknown, data: Record<string, unknown>) => void writes.push(data),
-  runTransaction: async (_db: unknown, run: (tx: unknown) => Promise<void>) =>
-    run({ get: async () => snapshot(), update: (_ref: unknown, data: Record<string, unknown>) => writes.push(data) }),
+  runTransaction: async (_db: unknown, run: (tx: unknown) => Promise<void>) => {
+    const staged: Record<string, unknown>[] = [];
+    const stage = (_ref: unknown, data: Record<string, unknown> = { deleted: true }) => void staged.push(data);
+    await run({ get: async (ref: { id: string }) => snapshot(ref), set: stage, update: stage, delete: stage });
+    writes.push(...staged);
+  },
   writeBatch: () => ({ set: (_ref: unknown, data: Record<string, unknown>) => writes.push(data), commit: async () => undefined }),
   getDocs: vi.fn(),
   addDoc: vi.fn(),
@@ -34,7 +40,7 @@ vi.mock('firebase/firestore', () => ({
   Timestamp: { now: () => new Date('2026-12-25T12:00:00Z'), fromDate: (date: Date) => date },
 }));
 
-import { assertExpensesUnchanged, createExpenseSettledOnDate, StaleExpenseError, updateExpense } from '@/lib/services/expenseService';
+import { createExpenseSettledOnDate, prepareExpenseFee, StaleExpenseError, updateExpense } from '@/lib/services/expenseService';
 
 const NOW = new Date(2026, 11, 25, 12);
 const opened = { id: 'row-1', userId: 'owner', type: 'variable', amount: -100, date: new Date(2026, 11, 25), linkedCashAssetId: 'a', balancePending: true } as unknown as Expense;
@@ -44,26 +50,37 @@ const form = (extra: Partial<ExpenseFormData> = {}): ExpenseFormData => ({
 
 beforeEach(() => {
   writes.length = 0;
-  stored = { ...opened };
+  docs.clear();
+  docs.set('row-1', { ...opened });
 });
 
+const feeCategory = { categoryId: 'cat-fees', categoryName: 'Commissioni', type: 'fixed' as const };
+const newFee = () => prepareExpenseFee('owner', { id: 'row-1', date: NOW, currency: 'EUR', linkedCashAssetId: 'a' }, null, { kind: 'create', amount: 5 }, feeCategory, 'Commissione', NOW);
+
 describe('an edit computed from a row that changed since', () => {
-  it('writes when the row is still the one the form opened', async () => {
-    await assertExpensesUnchanged([opened, null]);
-    await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, opened);
-    expect(writes).toHaveLength(1);
+  it('writes the row and its new fee together when the row is still the one the form opened', async () => {
+    await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee: newFee() });
+    expect(writes).toHaveLength(2);
   });
 
-  it('refuses both the check and the write once the server has settled the row', async () => {
-    stored = { ...opened, balancePending: undefined };
-    await expect(assertExpensesUnchanged([opened])).rejects.toBeInstanceOf(StaleExpenseError);
-    await expect(updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, opened)).rejects.toBeInstanceOf(StaleExpenseError);
+  // Codex round 2, R3a: two tabs paying the same row left a second fee behind.
+  it('writes neither the row nor the fee once the row has moved', async () => {
+    docs.set('row-1', { ...opened, balancePending: undefined });
+    await expect(updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee: newFee() })).rejects.toBeInstanceOf(StaleExpenseError);
+    expect(writes).toHaveLength(0);
+  });
+
+  it('refuses a fee row that moved since the form read it', async () => {
+    const feeRow = { ...opened, id: 'fee-1', amount: -5 } as Expense;
+    docs.set('fee-1', { ...feeRow, balancePending: undefined });
+    const fee = prepareExpenseFee('owner', { id: 'row-1', date: NOW, currency: 'EUR' }, feeRow, { kind: 'delete' }, null, '', NOW);
+    await expect(updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee })).rejects.toBeInstanceOf(StaleExpenseError);
     expect(writes).toHaveLength(0);
   });
 
   it('refuses a row deleted meanwhile', async () => {
-    stored = undefined;
-    await expect(assertExpensesUnchanged([opened])).rejects.toBeInstanceOf(StaleExpenseError);
+    docs.clear();
+    await expect(updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened })).rejects.toBeInstanceOf(StaleExpenseError);
   });
 });
 
@@ -72,6 +89,13 @@ describe('a row with no certain day and the accounts', () => {
     const undated = form({ expectedFrom: '2027-04', linkedCashAssetId: 'a' });
     await expect(createExpenseSettledOnDate('owner', undated, 'Casa', undefined, NOW)).rejects.toThrow();
     await expect(updateExpense('row-1', undated)).rejects.toThrow();
+    expect(writes).toHaveLength(0);
+  });
+
+  // Codex round 2, R1: the months are on the stored row, the account in the partial update.
+  it('refuses a partial update that would give an account to a stored row with no day', async () => {
+    docs.set('row-1', { type: 'variable', amount: -100, expectedFrom: '2027-04' });
+    await expect(updateExpense('row-1', { linkedCashAssetId: 'a' })).rejects.toThrow();
     expect(writes).toHaveLength(0);
   });
 });

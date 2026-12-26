@@ -154,28 +154,49 @@ export function editedRowSettlement(before: SettlementRow, edit: RowEdit, now: D
   return { ...settlement, amount };
 }
 
-/** The stored fields an edit's balance effects are computed from. */
-export type SettlementState = SettlementRow &
-  Pick<Expense, 'date' | 'expectedFrom' | 'debtAssetId' | 'debtPrincipalRepaid' | 'transferFeeExpenseId'>;
+/** The stored fields an edit reads its balance effects from, or writes back from the form. */
+export type EditedRowState = SettlementRow &
+  Pick<Expense, 'date'> &
+  Partial<Pick<
+    Expense,
+    | 'expectedFrom' | 'debtAssetId' | 'isDebtPayoff' | 'debtPrincipalRepaid' | 'transferFeeExpenseId'
+    | 'categoryId' | 'subCategoryId' | 'currency' | 'notes' | 'link' | 'costCenterId' | 'personalMemberId'
+    | 'excludeFromBudget' | 'recurringDay' | 'recurringFrequency' | 'debitCheckOff'
+  >>;
 
 /**
- * Whether a row is still, for its money, the one an edit was opened on. The effects of an edit are computed
- * from that row, and applying them after it changed (the server settled it, another tab saved it) moves an
- * account twice or not at all. Absent, null and false are the same value: the writers use all three.
+ * Whether a stored row is still the one an edit was opened on. The form writes every field back and computes
+ * the money from them, so a save over a row that changed (the server settled it, another tab saved it) would
+ * undo that change or move an account twice. Absent, null, false and '' are one value: the writers use them all.
+ * `updatedAt` is not compared: the readers invent one for a row that has none.
  */
-export function sameSettlementState(a: SettlementState, b: SettlementState): boolean {
-  const key = (row: SettlementState) =>
-    JSON.stringify([
-      row.type,
-      roundToCents(row.amount),
-      toDate(row.date).getTime(),
-      row.linkedCashAssetId || null,
-      row.transferCashAssetId || null,
-      row.balancePending === true,
-      row.debtAssetId || null,
-      row.debtPrincipalRepaid ?? null,
-      row.expectedFrom || null,
-      row.transferFeeExpenseId || null,
-    ]);
+export function sameEditedState(a: EditedRowState, b: EditedRowState): boolean {
+  const key = (row: EditedRowState) =>
+    JSON.stringify(
+      [
+        row.type,
+        roundToCents(row.amount),
+        toDate(row.date).getTime(),
+        row.linkedCashAssetId,
+        row.transferCashAssetId,
+        row.balancePending,
+        row.debtAssetId,
+        row.isDebtPayoff,
+        row.debtPrincipalRepaid,
+        row.expectedFrom,
+        row.transferFeeExpenseId,
+        row.categoryId,
+        row.subCategoryId,
+        row.currency,
+        row.notes,
+        row.link,
+        row.costCenterId,
+        row.personalMemberId,
+        row.excludeFromBudget,
+        row.recurringDay,
+        row.recurringFrequency,
+        row.debitCheckOff,
+      ].map((value) => (value === 0 ? 0 : value || null)),
+    );
   return key(a) === key(b);
 }

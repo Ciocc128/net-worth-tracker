@@ -24,7 +24,7 @@ import { buildBudgetMosaic, collectMosaicSpending } from '@/lib/utils/budgetMosa
 import { describeCellShort } from '@/lib/utils/budgetMosaicNarrative';
 import { rankCategories } from '@/lib/utils/tracciamentoSummary';
 import { describeMovementDetailReading } from '@/lib/utils/dialogNarrative';
-import { editedRowSettlement, hasDatedEffects, sameSettlementState, type SettlementState } from '@/lib/utils/cashSettlement';
+import { editedRowSettlement, hasDatedEffects, sameEditedState, type EditedRowState } from '@/lib/utils/cashSettlement';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { narrativeToText } from '@/lib/utils/narrative';
 import type { Expense } from '@/types/expenses';
@@ -200,7 +200,7 @@ describe('the accounts (cases 1, 4 and 5)', () => {
 describe('the technical date away from Italy (IM2)', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it.each(['Asia/Tokyo', 'America/Los_Angeles', 'Europe/Rome'])('is the last day of the month, in Italy and on a device in %s', (zone) => {
+  it.each(['Asia/Tokyo', 'Pacific/Auckland', 'Pacific/Apia', 'Pacific/Honolulu', 'America/Los_Angeles', 'Europe/Rome'])('is the last day of the month, in Italy and on a device in %s', (zone) => {
     vi.stubEnv('TZ', zone);
     const date = lastDayOfMonth('2027-04');
     expect(getItalyDateIso(date)).toBe('2027-04-30');
@@ -208,21 +208,28 @@ describe('the technical date away from Italy (IM2)', () => {
   });
 });
 
-describe('sameSettlementState — an edit opened on a row that moved since', () => {
-  const pending: SettlementState = { type: 'variable', amount: -100, date: new Date('2026-12-25T11:00:00Z'), linkedCashAssetId: 'a', balancePending: true };
+describe('sameEditedState — an edit opened on a row that moved since', () => {
+  const pending: EditedRowState = { type: 'variable', amount: -100, date: new Date('2026-12-25T11:00:00Z'), linkedCashAssetId: 'a', balancePending: true };
 
   it('refuses the row the server settled meanwhile', () => {
-    expect(sameSettlementState(pending, { ...pending, balancePending: undefined })).toBe(false);
+    expect(sameEditedState(pending, { ...pending, balancePending: undefined })).toBe(false);
   });
 
   it('refuses the row another tab paid meanwhile', () => {
-    const open: SettlementState = { type: 'variable', amount: -500, date: new Date('2027-06-30T12:00:00Z'), expectedFrom: '2027-05' };
-    const paid: SettlementState = { type: 'variable', amount: -520, date: new Date('2027-06-12T12:00:00Z'), linkedCashAssetId: 'a', balancePending: false };
-    expect(sameSettlementState(open, paid)).toBe(false);
+    const open: EditedRowState = { type: 'variable', amount: -500, date: new Date('2027-06-30T12:00:00Z'), expectedFrom: '2027-05' };
+    const paid: EditedRowState = { type: 'variable', amount: -520, date: new Date('2027-06-12T12:00:00Z'), linkedCashAssetId: 'a', balancePending: false };
+    expect(sameEditedState(open, paid)).toBe(false);
   });
+
+  it.each([{ categoryId: 'other' }, { excludeFromBudget: true }, { notes: 'x' }, { costCenterId: 'c' }, { personalMemberId: 'm' }])(
+    'refuses a row another tab changed without touching its money: %o',
+    (change) => {
+      expect(sameEditedState(pending, { ...pending, ...change })).toBe(false);
+    },
+  );
 
   it('accepts the same row as it is stored: a timestamp for the date, null or false for nothing', () => {
     const stored = { ...pending, date: { toDate: () => new Date('2026-12-25T11:00:00Z') } as unknown as Date, transferCashAssetId: null as unknown as string, updatedAt: new Date() };
-    expect(sameSettlementState(pending, stored)).toBe(true);
+    expect(sameEditedState(pending, stored)).toBe(true);
   });
 });

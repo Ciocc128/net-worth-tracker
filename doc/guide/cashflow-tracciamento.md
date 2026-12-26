@@ -29,12 +29,13 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   the field alone (a category moved to debt or income leaves the field on a row that has its date again). Analisi,
   Centri di costo, emails and PDF read the technical date: an accepted limit. The list reads the reminders' window, so
   an overdue row leaves it 12 months after its period.
-  The cron and the service each refuse an account on such a row (a tab still running the previous app can add one), and
-  the technical date is noon UTC, so it is the same Italian day on any device.
+  The cron and the service each refuse an account on such a row (a tab still running the previous app can add one;
+  the service checks the row as it will be, not the partial update), and the technical date is 10:00 UTC, the same
+  day in Italy and on a device from UTC-10 to UTC+13.
 - **An edit is computed from the row as the dialog opened it**, so it is refused when the stored row moved since (the
-  cron settled it, another tab saved it): `assertExpensesUnchanged` before the fee row is written, then `updateExpense`
-  with `expected`, checked and written in one transaction (`sameSettlementState`, suite `expenseStaleWrite`). A new
-  field that changes a row's money effects goes into that comparison.
+  cron settled it, another tab saved it): `updateExpense` with `guard` checks the row and its fee row and writes both,
+  or neither, in one transaction (`sameEditedState`, suite `expenseStaleWrite`). A new field the form writes back goes
+  into that comparison.
 - **ONE period axis, two slices.** `expenses` = `filterExpensesByPeriod(allExpenses, period)` feeds the verdict and
   every tile; `filteredExpenses` = `applyListFilters(expenses, …)` feeds ONLY the Movimenti list (its aside says
   «12 di 47 voci» while narrowed, its reading counts the filtered rows). Before the redesign the toolbar also
