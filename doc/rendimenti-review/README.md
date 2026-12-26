@@ -147,6 +147,20 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN63 | A new module serves Movimenti. The dividends route changes in REN6, which follows immediately. | Changing Movimenti and Dividendi together |
 | D-REN64 | XIRR runs on the main thread if every instrument fixture stays within 50 ms on Giorgio's iPhone, otherwise in a Web Worker. | A Web Worker regardless |
 
+### 3.7 REN6 decisions
+
+2026-12-26 · **Proposed**, to be confirmed by Giorgio after Codex's critique of [REN6](ren6.md).
+
+| ID | Adopted scope and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN73 | Dividendi and Movimenti call one function for the total. An instrument without operations has no figure. | Keeping the price against average cost fallback, which mixes currencies and may count payments of units already sold |
+| D-REN74 | The row splits the total into price, fees included, and gross distributions. The net distributions stand beside them and never enter the total. | A net column in the sum, which would not match Movimenti. No net at all |
+| D-REN75 | A row measured from an opening position or a corrected cost says «Guadagno sul costo», and names the payments left out. | One total label for different bases |
+| D-REN76 | An instrument whose total cannot be trusted keeps its row, with a dash and the reason. | Removing the row, as today for an invalid ledger |
+| D-REN77 | The reading line gives the combined gain over everything spent on purchases. | The plain mean of the rows, where 100 euros weigh as much as 10 000 |
+| D-REN78 | The totals are hidden while they are being reread, and an operation discards the answer held. | Painting the old total until the new one arrives |
+| D-REN79 | YOC, current yield, dividend growth and the net tallies of the tab do not change. Unavailable rows travel in a separate field. | Aligning the whole tab to gross in the same task |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows

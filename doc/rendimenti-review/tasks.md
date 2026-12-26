@@ -161,6 +161,8 @@ and run [N6](ren17a.md#41-independent-additions-from-claude) through the instrum
 
 ## REN6 — Dividendi totals in EUR
 
+[Specification and acceptance cases](ren6.md) · D-REN73–79 proposed, awaiting Codex's critique and Giorgio's approval.
+
 **Critico** · D-REN1, D-REN11, D-REN18, D-REN20, D-REN30, D-REN32 · R08, M03,
 T06 · After REN5.
 
