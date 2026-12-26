@@ -184,6 +184,20 @@ describe('summarizePaidInCapital — two contributors (D-PD11)', () => {
     expect(line).toBeNull();
   });
 
+  it('is absent the day a fund is emptied, with this month’s snapshot already written', () => {
+    // The case above, plus the snapshot the evening job wrote in July before the fund was emptied: B's window
+    // ends in July on that old 2.080, while the curve closes on the live 5.340 of A alone. The capital would
+    // read 5.000 + 300 + 2.000 + 50 = 7.350, a loss of 2.010 that never was.
+    const { line, blocks } = read({
+      now: 7,
+      live: { A: 5_340, B: 0 },
+      history: { 4: { A: 5_000, B: 2_000 }, 5: { A: 5_110, B: 2_060 }, 6: { A: 5_220, B: 2_070 }, 7: { A: 5_330, B: 2_080 } },
+      contributions: [...monthly('A', 100, 4, 7), ...monthly('B', 50, 4, 5)],
+    });
+    expect(blocks.map((block) => block.return?.windowEnd)).toEqual(['2026-07', '2026-07']);
+    expect(line).toBeNull();
+  });
+
   it('is absent when one of the two is not measured, but a fund never in the curve does not count', () => {
     const withB = (value: number) =>
       read({ now: 7, live: { A: 4_330, B: value }, history: { 4: { A: 4_000 }, 5: { A: 4_110 }, 6: { A: 4_220 } }, contributions: monthly('A', 100, 4, 7) });

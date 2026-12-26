@@ -39,4 +39,13 @@ describe('NetWorthSparkline', () => {
     expect(drawn[2]).toMatch(/^M 50,4 .* 100,4$/);
     expect(drawn[3]).toMatch(/100,54$/);
   });
+
+  it('with a flat market the two lines coincide between the months too, wherever the second one starts', () => {
+    // A jump just before the line starts bends the value's first stretch: the reference bends with it.
+    const data = [1000, 4000, 4100, 4200].map((totalNetWorth, i) => ({ year: 2026, month: i + 1, totalNetWorth }));
+    const reference = { values: [null, 4000, 4100, 4200], label: 'entrato', valueLabel: 'valore' };
+    const drawn = paths(renderToStaticMarkup(createElement(NetWorthSparkline, { data, filled: true, height: 108, reference })));
+    const curves = (path: string) => path.split(' C ').slice(1);
+    expect(curves(drawn[2])).toEqual(curves(drawn[3]).slice(1));
+  });
 });

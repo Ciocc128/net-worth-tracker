@@ -41,12 +41,13 @@ interface NetWorthSparklineProps {
 
 /**
  * Catmull-Rom → cubic Bézier conversion.
- * Produces a smooth SVG path through all data points, or its stretch from `from` on.
+ * Produces a smooth SVG path through all data points, or its stretch between two of them
+ * (the points outside it still bend its ends).
  */
-function catmullRomPath(pts: [number, number][], from = 0): string {
+function catmullRomPath(pts: [number, number][], from = 0, to = pts.length - 1): string {
   if (pts.length < 2) return '';
   const d: string[] = [`M ${pts[from][0]},${pts[from][1]}`];
-  for (let i = from; i < pts.length - 1; i++) {
+  for (let i = from; i < to; i++) {
     const p0 = pts[Math.max(i - 1, 0)];
     const p1 = pts[i];
     const p2 = pts[i + 1];
@@ -109,9 +110,13 @@ export function NetWorthSparkline({
   const linePath = catmullRomPath(pts);
   const refStart = reference?.values.findIndex((v) => v !== null) ?? -1;
   const refPts = refStart < 0 ? [] : reference!.values.slice(refStart).map((v, i) => toPoint(v ?? minVal, refStart + i));
-  const refPath = refPts.length >= 2 ? catmullRomPath(refPts) : null;
+  // The line starts mid-curve: before it, a point as far from the value as its first one, so both bend alike there.
+  const lead: [number, number][] =
+    refStart > 0 ? [[pts[refStart - 1][0], pts[refStart - 1][1] + refPts[0][1] - pts[refStart][1]]] : [];
+  const refCurve = [...lead, ...refPts];
+  const refPath = refPts.length >= 2 ? catmullRomPath(refCurve, lead.length) : null;
   // The value curve's own stretch over the same months, closed backwards along the reference.
-  const gapPath = refPath ? `${catmullRomPath(pts, refStart)} ${catmullRomPath([...refPts].reverse()).replace(/^M/, 'L')} Z` : null;
+  const gapPath = refPath ? `${catmullRomPath(pts, refStart)} ${catmullRomPath([...refCurve].reverse(), 0, refPts.length - 1).replace(/^M/, 'L')} Z` : null;
 
   const isPositive = values[values.length - 1] >= values[0];
   // When filled, use the caller-provided CSS-var color for stroke (the hero always

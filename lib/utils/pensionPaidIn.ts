@@ -75,6 +75,9 @@ export function summarizePaidInCapital(
   const lines: Array<Array<number | null>> = [];
   let marketGain = 0;
   for (const block of drawn) {
+    // Emptied today: `overlayLivePensionValue` keeps the old snapshot of the month, so the block's window can
+    // still end on the last point while the curve no longer holds its value.
+    if (block.value <= 0) return null;
     if (block.returnState !== 'measured' || !block.return || block.return.windowEnd !== lastKey) return null;
     const contributions = input.contributions.filter((c) => block.fundIds.includes(c.assetId));
     lines.push(buildPaidInCapitalSeries(block.return, contributions, series));

@@ -207,7 +207,8 @@ stesse date è la somma semplice.
 - La linea può partire staccata dalla curva: quello spazio è il guadagno già fatto da chi ha cominciato prima.
 - **Le finestre devono anche finire nello stesso mese.** La prima stesura guardava solo l'inizio. Un fondo svuotato non ha il
   punto di oggi e la sua finestra si ferma prima: la curva scende del suo intero valore, i versamenti restano, e lo spazio
-  non è più la somma dei guadagni. In quel caso la linea non si disegna.
+  non è più la somma dei guadagni. In quel caso la linea non si disegna. Se la fotografia del mese c'è già, la finestra
+  arriva a oggi su un valore vecchio: perciò basta che il blocco oggi valga zero.
 - Un blocco senza nemmeno un punto nella curva (fondo appena creato, valore zero) non conta e non la impedisce.
 
 Esempio inventato. Marco: 5.000 € a gennaio, 200 € al mese da febbraio ad agosto, oggi 6.560 €, mercato 160 €. Anna: 3.000 € ad

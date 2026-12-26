@@ -203,7 +203,7 @@ export interface PensionClosedAnswersInput {
 }
 
 /**
- * «perdita −1527 €» — the market gain of the ONE block, in whole euro and signed on the printed value
+ * «perdita −1.527 €» — the market gain of the ONE block, in whole euro and signed on the printed value
  * as the tile's «Guadagno di mercato» row prints it. Not the annualised TWR: over twelve exact months
  * it IS the strip's «Mercato da …» figure. Null with two or more blocks (one figure cannot say whose
  * it is) and on a return that is not a measure (the row's aside says why).
