@@ -204,6 +204,42 @@ const IMPORT_CSV = [
 ].join('\r\n');
 
 test.describe('Import CSV delle spese (solo fork)', () => {
+  test('holds the upload button while it checks the file', async ({ page }) => {
+    await page.goto('/dashboard/settings?tab=cashflow');
+    const tile = page.getByRole('region', { name: 'Import CSV' });
+    await expect(tile.getByRole('button', { name: 'Carica file CSV' })).toBeEnabled({ timeout: 30_000 });
+
+    // A slow database: the check against the saved rows takes a few seconds.
+    await page.route(/127\.0\.0\.1:8080/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await route.continue();
+    });
+    await tile.getByLabel('Carica file CSV storico spese').setInputFiles({
+      name: 'e2e-slow.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(IMPORT_CSV, 'utf-8'),
+    });
+    await expect(tile.getByRole('button', { name: 'Controllo…' })).toBeDisabled();
+    await expect(tile.getByText('Da importare', { exact: true })).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('refuses the preview when it cannot read the saved rows', async ({ page }) => {
+    await page.goto('/dashboard/settings?tab=cashflow');
+    const tile = page.getByRole('region', { name: 'Import CSV' });
+    await expect(tile.getByRole('button', { name: 'Carica file CSV' })).toBeEnabled({ timeout: 30_000 });
+
+    // Offline the local cache would answer «nothing saved»: no preview, no «Importa».
+    await page.context().setOffline(true);
+    await tile.getByLabel('Carica file CSV storico spese').setInputFiles({
+      name: 'e2e-offline.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(IMPORT_CSV, 'utf-8'),
+    });
+    await expect(page.getByText('Impossibile controllare le righe già presenti. Riprova.')).toBeVisible({ timeout: 30_000 });
+    await expect(tile.getByRole('button', { name: /^Importa/ })).toHaveCount(0);
+    await page.context().setOffline(false);
+  });
+
   test('previews, commits and undoes a batch without touching categories', async ({ page }) => {
     await page.goto('/dashboard/settings?tab=cashflow');
 
@@ -224,6 +260,21 @@ test.describe('Import CSV delle spese (solo fork)', () => {
 
     await createButton.click();
     await expect(tile.getByText('Importate 2 transazioni.')).toBeVisible({ timeout: 15_000 });
+
+    // The same rows again, in a second tab so the first keeps its undo: both are already present.
+    const second = await page.context().newPage();
+    await second.goto('/dashboard/settings?tab=cashflow');
+    const secondTile = second.getByRole('region', { name: 'Import CSV' });
+    await expect(secondTile).toBeVisible({ timeout: 30_000 });
+    await secondTile.getByLabel('Carica file CSV storico spese').setInputFiles({
+      name: 'e2e-fork-features-again.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(`${IMPORT_CSV}\r\n2020-01-17;7,00;variable;Alimentari;;e2e-fork-features import marker;EUR`, 'utf-8'),
+    });
+    await expect(secondTile.getByText('2 righe già presenti')).toBeVisible({ timeout: 15_000 });
+    await expect(secondTile.getByRole('button', { name: 'Importa l’unica nuova' })).toBeVisible();
+    await expect(secondTile.getByRole('button', { name: 'Importa tutte le 3' })).toBeVisible();
+    await second.close();
 
     // Self-cleaning: the wizard's own undo, never a raw Firestore delete (doc/guide/convenzioni.md → remove a
     // fixture BY THE APP). The confirmation is a toast (outside the tile's own DOM), and its

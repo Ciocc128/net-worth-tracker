@@ -159,23 +159,19 @@ and run [N6](ren17a.md#41-independent-additions-from-claude) through the instrum
   current holding 100/1000 = 10%.
 - **REN5.3** Only a migration opening, cost 1000, value 1200. Gain on cost 20%, no historical XIRR.
 
-## REN6 — Dividendi totals in EUR
+## REN6 — Remove the total return tile from Dividendi
 
-**Critico** · D-REN1, D-REN11, D-REN18, D-REN20, D-REN30, D-REN32 · R08, M03,
-T06 · After REN5.
+[Specification and acceptance cases](ren6.md) · approved by Giorgio on 2026-12-26 (D-REN73), Codex waived.
 
-Limit to the dividends stats route and its total-return reader using REN5. Include
-all cycles in the total. Keep holdingStartDate for current YOC. Avoid mixing a
-native historical cost with EUR receipts. Preserve separate net components and DPS.
+**Critico** · D-REN32, D-REN73 · R08, M03, T06 · After REN5.
 
-- **REN6.1** Cost 800, gross 40, tax 10.40, unchanged price. Total 40/800 = 5%,
-  net component 29.60/800 = 3.7%.
-- **REN6.2** Gross dividend 100 on 1000, then buys 3000. Total 100/4000 = 2.5%.
-- **REN6.3** USD cost without reliable EUR conversion. No percentage based on native cost.
-- **Additional** Two 1000 purchases separated by a flat sale, gross 100 paid only
-  before the sale. History 100/2000 = 5%. That receipt contributes nothing to current YOC.
+Remove the tile, its block in the dividends stats route and the old shared total function.
+Keep YOC on the current holding, dividend growth and every net tally unchanged.
+Cases REN6.1–3 belonged to the corrected total and no longer apply.
 
 ## REN15a — Closed-month daily totals by account
+
+[Approved specification and acceptance cases](ren15a.md)
 
 **Critico e diffuso** · D-REN25 · After REN11 and REN12a.
 
@@ -230,6 +226,10 @@ endpoints, FX, signed linked legs, residual timing, unlinked cash and legacy cov
   Unlinked events cannot be matched solely by amount.
 - **Additional (D-REN54)** Receipt gross 50, net 37 without `expenseId`, plus a manual dividend row of 37.
   Require an explicit reconciliation. Once reconciled: gross 50, net 37, never 87 and 74, on the page and in the PDF.
+- **Additional (REN15a)** On one day an account pays 100 applied and 50 still `balancePending`, and its balance falls by 100. Dated leg −100, residual 0.
+  Counting both gives −150 and a false +50 at the midpoint.
+- **Additional (REN15a)** Voluntary pension contribution of 400 from an included account to an included fund, values unchanged.
+  −400 + 400 = 0, return 0%. The destination is a fund, not a cash account, and the contribution is not counted twice.
 
 ## REN16 — Dated Modified Dietz and cache precision
 
@@ -244,6 +244,7 @@ Cases use 30 days, day-end flows and opening 1000.
 - **REN16.1** Deposit 300 day 10, end 1390. G = 90, base 1000 + 300 × 20/30 = 1200, 7.5%.
 - **REN16.2** Deposit 300 day 10, withdraw 300 day 20, end 1060. Base
   1000 + 200 − 100 = 1100. 60/1100 = 5.45%. Netting first would give 6%.
+- **Additional** Case 1 with the deposit on day 20. Base 1000 + 300 × 10/30 = 1100. 90/1100 = 8.18%.
 - **REN16.3** Case 1 with unknown day. Base 1000 + 150 = 1150. 90/1150 = 7.83%.
 
 ## REN10 — Opening, invalid intervals and consistency
