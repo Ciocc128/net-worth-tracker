@@ -162,6 +162,14 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN71 | Cells keep euro sums (D-TM10). The core first settles what belongs to each row (applied effects, currency, identity), then groups by the full daily key and rounds each group to cents once with `roundToCents`, for cells and rows alike. | Cents in the cells, which can differ from the monthly totals on amounts with fractions of a cent |
 | D-REN72 | Browser writes of an expense stamp `updatedAt` with the server's time. A change made offline and sent days later is then seen as recent, and its month is rebuilt. | Asking for a rebuild after «Collega la serie», which is lost if the browser closes. A separate revision field |
 
+### 3.7 REN6 decision
+
+2026-12-26 · Taken by Giorgio. Specification in [REN6](ren6.md). He also waived Codex's critique and review for this task.
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN73 | «Rendimento totale per strumento» is removed from Dividendi. He does not use it, and Movimenti gives the correct total. Supersedes the first half of D-REN30; YOC stays on the current holding. | Aligning the tile to REN5, specified in detail and then set aside: more code to maintain for the same figure in two places |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows
@@ -268,7 +276,7 @@ in a report. D-REN15 explicitly allows annualized volatility below one year.
 
 ### 4.3 Instruments, attribution and pension
 
-In Movimenti and Dividendi use every holding cycle.
+In Movimenti use every holding cycle. Dividendi no longer shows a total (D-REN73).
 For a complete ledger, total gain = open value + gross distributions + sales net of
 fees − purchases including fees. Divide by positive cumulative purchases for total
 percentage. A known opening cost supports a labelled gain on cost even when full
