@@ -71,7 +71,7 @@ export const TOUCH_PILL_CLASS = 'pointer-coarse:gap-0 pointer-coarse:p-0 pointer
 const CARD_PILL_CLASS = 'gap-0 p-0 [&_.bg-segment-active]:inset-[3px]';
 const CARD_OPTION_CLASS = 'h-11 flex-1 text-[13px] [@media(hover:hover)_and_(pointer:fine)]:h-11';
 
-const GAP_TONE: Record<ForecastGap['tone'], string> = { none: 'text-muted-foreground', equal: '', below: 'text-positive', above: '' };
+const GAP_TONE: Record<ForecastGap['tone'], string> = { none: 'text-muted-foreground', equal: '', below: 'text-positive', above: '', short: 'text-warning-foreground' };
 
 function VoiceName({ row, onToggle, strong }: { row: VoiceRow; onToggle: VoiceActions['onToggle']; strong?: boolean }) {
   const name = (
@@ -194,7 +194,7 @@ function VoiceAmount({
 }
 
 /** Without history there is no forecast to print, unless the calendar already holds something. */
-const shownForecast = ({ forecast }: VoiceRow) => (forecast.months > 0 || forecast.singlesAhead > 0 ? forecast.forecast : null);
+const shownForecast = ({ forecast }: VoiceRow) => (forecast.months > 0 || forecast.singlesAhead > 0 || forecast.seriesAhead > 0 ? forecast.forecast : null);
 
 /** The message of a figure that cannot be read stands in the row, where there is room for it. */
 const messageIdOf = (row: VoiceRow) => `budget-error-${row.key.replace(/[^\w-]/g, '-')}`;

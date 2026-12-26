@@ -27,7 +27,6 @@ import {
   buildPlanCategories,
   computeBudgetPlan,
   createPlanReader,
-  expectedSpending,
   fitVariableBudgets,
   forecastAmount,
   incomeOfYear,
@@ -355,11 +354,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
       period,
       proposal: voice && !budget ? forecastAmount(forecast, period, remaining) : null,
       withPromised: voice ? addPromisedAmount(forecast, period, remaining, readable?.amount ?? null) : null,
-      gap: describeForecastGap(
-        expectedSpending({ categoryId: '', name: '', type: null, forecast, budget }, remaining),
-        forecast.forecast,
-        readable?.period ?? null,
-      ),
+      gap: describeForecastGap(forecast, readable, remaining),
     };
   };
 

@@ -200,8 +200,8 @@ periodo.
 
 **«Usa X»** riempie il campo con la previsione arrotondata: al mese `round((O + Σ C(m) / r) / 10) × 10`, all'anno
 `round(forecast / 50) × 50`; mai sotto 10 €. Con voci singole nei mesi che restano (`I > 0`) la parte ordinaria al mese è
-`max(O, I / r)` e la cifra non scende mai sotto `⌈M⌉`, lo speso o promesso nel periodo arrotondato per eccesso a 10 €: all'anno
-`M = speso in Y + G`, al mese `M = I / r` (IM3). Non c'è «Usa» con previsione 0.
+`max(O, I / r)`. La cifra non scende mai sotto `⌈M⌉`, lo speso o in calendario nel periodo arrotondato per eccesso a 10 €: all'anno
+`M = R + I + Σ C(m)`, al mese `M = (I + Σ C(m)) / r` (IM3, D-IM18). Non c'è «Usa» con previsione 0.
 
 **Cambiare la pillola** di una riga con una cifra la converte: Mese → Anno `× 12`; Anno → Mese `round(b / 12 / 10) × 10`, mai
 sotto 10. Tornare al periodo di prima senza aver scritto rimette la cifra di prima. Cambiare solo il periodo conta come
@@ -225,8 +225,8 @@ S  = risparmio voluto (euro, § 5.1)
 P  = entrate − S                                   spesa possibile
 F  = «fuori dal budget»: speso nei mesi chiusi di Y + max(media al mese × r, voci singole nei mesi che restano)
 L  = P − F                                          sotto il tetto
-E  di una categoria con budget mensile b = R + max(b × r, I)
-E  di una categoria con budget annuale b = max(b, speso in Y fino a oggi + G)
+E  di una categoria con budget mensile b = R + max(b × r, I + Σ C(m))
+E  di una categoria con budget annuale b = max(b, R + I + Σ C(m))
 E  di una categoria senza budget         = forecast
 A  = Σ E di tutte le categorie («Senza categoria» compresa)
 over = A − L
@@ -262,7 +262,7 @@ T* = floor((L − Σ R) / r / 10) × 10                 tetto proposto (mai < 0)
 Solo con `over > 0`. `V` = le categorie con budget e `category.type === 'variable'`. Per ognuna:
 
 - **peso** `a_i` = quanto resta da spendere: mensile `b × r`; annuale `max(0, b − speso in Y)`;
-- **minimo** `f_i`: il più alto tra 10 € e `⌈M⌉` (§ 5.4: lo speso o promesso nel periodo, per eccesso a 10 €; D-IM14); mai
+- **minimo** `f_i`: il più alto tra 10 € e `⌈M⌉` (§ 5.4: lo speso o in calendario nel periodo, per eccesso a 10 €; D-IM14, D-IM18); mai
   sopra `b`;
 - **riducibile** = peso con `b` meno peso con `f_i`.
 
@@ -297,7 +297,7 @@ budget valgono già da dicembre {anno di oggi}, anche per l'email di fine mese.�
    `--warning`, **anche in Graphite**: i token dell'avviso ci sono, e il blu si confonderebbe con i budget del mese.
    Sotto: l'etichetta di `L`, la legenda con le cifre, la riga del verdetto, la frase dei mesi di picco.
 3. **Categorie di spesa**: tabella Categoria (chip del tipo) · Media al mese · Ultimi 12 mesi · Previsione {anno} ·
-   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «vs previsione» sull'anno (`E − forecast`: verde se sotto,
+   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «vs previsione» sull'anno (budget scritto − previsione: `b` se annuale, `R + b × r` se mensile, D-IM17; ambra se è sotto lo speso o in calendario, altrimenti verde se sotto,
    testo normale se sopra, «= previsione» entro l'arrotondamento di «Usa»: 60 € sull'anno per i mensili, 25 € per gli annuali; «—» senza
    budget). Durante l'anno «Ultimi 12 mesi» diventa «Speso nel {anno}». Senza budget: campo vuoto «nessuno» e «Usa X» a
    sinistra. Sotto il nome, una sola nota: «in calendario {X} € al mese» se una serie sposta la previsione dalla media

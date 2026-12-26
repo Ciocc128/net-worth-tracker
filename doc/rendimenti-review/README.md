@@ -147,6 +147,21 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN63 | A new module serves Movimenti. The dividends route changes in REN6, which follows immediately. | Changing Movimenti and Dividendi together |
 | D-REN64 | XIRR runs on the main thread if every instrument fixture stays within 50 ms on Giorgio's iPhone, otherwise in a Web Worker. | A Web Worker regardless |
 
+### 3.6 REN15a decisions
+
+2026-12-26 · [Specification](ren15a.md). Taken by Giorgio after Codex's critique and its check of the corrections.
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN65 | REN15a is Critico e diffuso. It writes historical derived data and changes the shared rebuild. | Diffuso, because no figure changes in this task |
+| D-REN66 | Day and account of closed months live in a separate server-only collection, written in the same batch as the monthly totals and carrying the same rebuild identifier. Existing pages keep their figures and download almost nothing more. | A new version of the monthly document, which reaches 952 KiB at 3,600 rows a year. Relying on equal `builtAt` and counts, which do not prove that the two match |
+| D-REN67 | REN15a writes and checks the data. Production readers start using it with the new core, under the contract of § 3 of the specification. | Feeding it to the current engine now, without any benefit to the figures |
+| D-REN68 | Any doubt about a month means reading its rows: different identifier, sums or counts that disagree, a currency other than EUR, a row that has not moved its account yet, a year above 900 KiB. | Currency and pending state as dimensions of the cell. A query for pending rows at every read |
+| D-REN69 | A last phase of the nightly cron creates and repairs the daily data, newest year first. All historical work shares 10,000 rows a night and stops at 260 seconds. | A manual migration. The whole history in one night, which can use most of the free daily quota |
+| D-REN70 | The nightly check rebuilds the previous month once after it closes, and D-REN69 recovers the older ones. Today a month without late changes stays on its rows forever. | A separate fix |
+| D-REN71 | Cells keep euro sums (D-TM10). The core first settles what belongs to each row (applied effects, currency, identity), then groups by the full daily key and rounds each group to cents once with `roundToCents`, for cells and rows alike. | Cents in the cells, which can differ from the monthly totals on amounts with fractions of a cent |
+| D-REN72 | Browser writes of an expense stamp `updatedAt` with the server's time. A change made offline and sent days later is then seen as recent, and its month is rebuilt. | Asking for a rebuild after «Collega la serie», which is lost if the browser closes. A separate revision field |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows
@@ -173,7 +188,7 @@ balance, and edits may replace a previously included amount. On conflicting evid
 retain the last coherent valuation or mark unavailable, never silently combine
 versions. Confirm the evidence rules in REN15b before code.
 
-**Dated totals.** Version `expenseTotals` for Italian day, settlement account (including
+**Dated totals.** Storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
 an explicit unlinked bucket), transfer destination and existing type, category,
 subcategory, trade-fee flag and sign. Separate dates where precision matters. For
 identities use ledger records, real dividend rows and targeted source reads where a
@@ -322,7 +337,8 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 
 The following items remain open for specification or implementation as indicated.
 
-- REN15a/b and REN16 — measure worst-case yearly document size, fix evidence rules
+- [REN15a](ren15a.md) — specified (D-REN65–72). Implementation measures real document sizes and the time of the whole cron.
+- REN15b and REN16 — fix evidence rules
   for same-day edits, unresolved links and imports, and confirm day weights and partial
   window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).

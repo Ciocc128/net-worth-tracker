@@ -177,6 +177,8 @@ native historical cost with EUR receipts. Preserve separate net components and D
 
 ## REN15a — Closed-month daily totals by account
 
+[Approved specification and acceptance cases](ren15a.md)
+
 **Critico e diffuso** · D-REN25 · After REN11 and REN12a.
 
 Version types/expenseTotals.ts and expenseTotals builders, readers, server rebuild
@@ -230,6 +232,10 @@ endpoints, FX, signed linked legs, residual timing, unlinked cash and legacy cov
   Unlinked events cannot be matched solely by amount.
 - **Additional (D-REN54)** Receipt gross 50, net 37 without `expenseId`, plus a manual dividend row of 37.
   Require an explicit reconciliation. Once reconciled: gross 50, net 37, never 87 and 74, on the page and in the PDF.
+- **Additional (REN15a)** On one day an account pays 100 applied and 50 still `balancePending`, and its balance falls by 100. Dated leg −100, residual 0.
+  Counting both gives −150 and a false +50 at the midpoint.
+- **Additional (REN15a)** Voluntary pension contribution of 400 from an included account to an included fund, values unchanged.
+  −400 + 400 = 0, return 0%. The destination is a fund, not a cash account, and the contribution is not counted twice.
 
 ## REN16 — Dated Modified Dietz and cache precision
 
@@ -244,6 +250,7 @@ Cases use 30 days, day-end flows and opening 1000.
 - **REN16.1** Deposit 300 day 10, end 1390. G = 90, base 1000 + 300 × 20/30 = 1200, 7.5%.
 - **REN16.2** Deposit 300 day 10, withdraw 300 day 20, end 1060. Base
   1000 + 200 − 100 = 1100. 60/1100 = 5.45%. Netting first would give 6%.
+- **Additional** Case 1 with the deposit on day 20. Base 1000 + 300 × 10/30 = 1100. 90/1100 = 8.18%.
 - **REN16.3** Case 1 with unknown day. Base 1000 + 150 = 1150. 90/1150 = 7.83%.
 
 ## REN10 — Opening, invalid intervals and consistency
