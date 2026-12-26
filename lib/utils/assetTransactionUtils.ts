@@ -3,8 +3,8 @@
  *
  * This module is the mathematical core of the "Registro operazioni asset" feature: it folds an
  * asset's BUY/SELL/ADJUSTMENT transactions into a position state (quantity, PMC, cost basis,
- * realized P&L, holding start) and derives the invested capital on top of that state. What an instrument earned over its whole history, XIRR included, is
- * `instrumentReturn.ts`.
+ * realized P&L, holding start) and derives the invested capital on top of that state. What an
+ * instrument earned over its whole history, XIRR included, is `instrumentReturn.ts`.
  *
  * Design constraints (repo conventions — do not break):
  *   - ZERO Firebase imports. Types only, plus getItalyYear from dateHelpers (itself pure). The
@@ -173,7 +173,7 @@ export interface LedgerTransactionEffect {
  * §holdingStartDate — set to the transaction date whenever quantity moves from <= 0 to > 0 AND the
  * transaction is NOT the baseline. Rationale (invariant #4, do not "simplify" away): the baseline
  * freezes a position whose real holding began long before migration day. computeDividendYieldMetrics
- * (lib/utils/yieldOnCost.ts) and the total-return calc in app/api/dividends/stats/route.ts drop
+ * (lib/utils/yieldOnCost.ts) drops
  * every dividend paid before Asset.holdingStartDate; stamping the migration date here would silently
  * zero out YOC for the whole existing portfolio. `holdingStartDate: undefined` in the result means
  * "leave the asset doc's existing value untouched" — the write path must never deleteField() it.
