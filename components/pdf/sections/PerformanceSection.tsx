@@ -4,6 +4,7 @@
 
 import { PDFPage, PDFSection, PDFMetrics, PDFNote, type PDFMetric } from '../primitives/PDFTile';
 import type { PerformanceData } from '@/types/pdf';
+import type { PeriodMonth } from '@/types/performance';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
 import { describePerformanceSection, PDF_SECTION_TITLES } from '@/lib/utils/pdfNarrative';
 
@@ -44,6 +45,11 @@ function months(count: number | null): string {
   return `${years}a ${rest}m`;
 }
 
+/** «03/26». */
+function monthLabel(month: PeriodMonth): string {
+  return `${String(month.month).padStart(2, '0')}/${String(month.year).slice(-2)}`;
+}
+
 /**
  * The Rendimenti section: three blocks — return, risk, context — and a fourth when the
  * portfolio pays dividends.
@@ -56,7 +62,16 @@ function months(count: number | null): string {
 export function PerformanceSection({ data, reportScope }: PerformanceSectionProps) {
   const title = PDF_SECTION_TITLES.performance;
   const footerNote = `${title} · ${reportScope}`;
-  const { metrics, periodLabel, baseLabel } = data;
+  const { metrics, periodLabel, baseLabel, drawdown, distributions } = data;
+
+  // An open drawdown runs to the window's end, which is the present only when no later snapshot exists.
+  const openDrawdownEnd = data.endsAtLatest || !metrics.endMonth ? 'Presente' : `${monthLabel(metrics.endMonth)}, fine periodo`;
+
+  // The page's channels, already rounded: the pension has its own row, so the two rows add up to the page's total.
+  const channelSum = (isPension: boolean) =>
+    data.capitalEntered.channels.reduce((sum, channel) => ((channel.key === 'pension') === isPension ? sum + channel.amount : sum), 0);
+  const capitalFlow = channelSum(false);
+  const pensionFlow = channelSum(true);
 
   const hasDividendData =
     metrics.yocGross !== null ||
@@ -75,9 +90,9 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
   const riskMetrics: PDFMetric[] = [
     { label: 'Volatilità', value: pct(metrics.volatility), note: 'deviazione standard annualizzata' },
     { label: 'Sharpe ratio', value: metrics.sharpeRatio !== null ? metrics.sharpeRatio.toFixed(2).replace('.', ',') : 'N/D', note: 'rendimento per unità di rischio' },
-    { label: 'Massimo drawdown', value: pct(metrics.maxDrawdown), sign: metrics.maxDrawdown === null ? undefined : 'negative', note: metrics.maxDrawdownDate ? `minimo a ${metrics.maxDrawdownDate}` : undefined },
-    { label: 'Durata del drawdown', value: months(metrics.drawdownDuration), note: metrics.drawdownPeriod ?? undefined },
-    { label: 'Tempo di recupero', value: months(metrics.recoveryTime), note: metrics.recoveryPeriod ?? undefined },
+    { label: 'Massimo drawdown', value: pct(drawdown?.value), sign: drawdown ? 'negative' : undefined, note: drawdown ? `minimo a ${monthLabel(drawdown.trough)}` : undefined },
+    { label: 'Durata del drawdown', value: months(drawdown?.durationMonths ?? null), note: drawdown ? `${monthLabel(drawdown.peak)} - ${drawdown.recovery ? monthLabel(drawdown.recovery) : openDrawdownEnd}` : undefined },
+    { label: 'Tempo di recupero', value: months(drawdown?.monthsToRecover ?? null), note: drawdown ? (drawdown.recovery ? `${monthLabel(drawdown.trough)} - ${monthLabel(drawdown.recovery)}` : 'non ancora') : undefined },
     { label: 'Durata del periodo', value: months(metrics.numberOfMonths), note: 'finestra analizzata' },
   ];
 
@@ -88,12 +103,12 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
       sign: sign(metrics.netCashFlow),
       note: `entrate ${euro(metrics.totalIncome)} · uscite ${euro(metrics.totalExpenses)}`,
     },
-    { label: 'Dividendi incassati', value: euro(metrics.totalDividendIncome), note: 'lordi, nel periodo' },
+    { label: 'Dividendi incassati', value: euro(distributions.gross), note: `lordi, nel periodo · netti ${euro(distributions.net)}` },
     // The pension channel, when the funds are in the base: capital that crossed its boundary and is neutralised like a contribution.
-    ...(metrics.pensionFlow ? [{ label: 'Flussi dei fondi pensione', value: euro(metrics.pensionFlow), sign: sign(metrics.pensionFlow), note: 'ingresso nella base e versamenti, non rendimento' } satisfies PDFMetric] : []),
+    ...(pensionFlow !== 0 ? [{ label: 'Flussi dei fondi pensione', value: euro(pensionFlow), sign: sign(pensionFlow), note: 'ingresso nella base e versamenti, non rendimento' } satisfies PDFMetric] : []),
     // The measured boundary flows: with a subset base this is what the formulas neutralised, not the savings.
     ...(metrics.flowSource !== 'cashflow' && metrics.measuredFlowMonths > 0
-      ? [{ label: 'Capitale entrato nella base', value: euro(metrics.portfolioFlow), sign: sign(metrics.portfolioFlow), note: `misurato su ${metrics.measuredFlowMonths} mesi su ${metrics.numberOfMonths} (registro e quantità)` } satisfies PDFMetric]
+      ? [{ label: 'Capitale entrato nella base', value: euro(capitalFlow), sign: sign(capitalFlow), note: `misurato su ${metrics.measuredFlowMonths} mesi su ${metrics.numberOfMonths} (registro e quantità)` } satisfies PDFMetric]
       : []),
   ];
 

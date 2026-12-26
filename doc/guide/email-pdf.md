@@ -23,6 +23,15 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   account) and told no one. Its words are named for what they are: the TWR «annualizzato», the ROI «sul capitale
   iniziale» (the note used to say «sul capitale versato», false), the CAGR beside the TWR and never as its annualised
   form; a «Capitale entrato nella base» row appears when the flows were measured.
+- **Rendimenti reads the COMPLETE series, the other sections the period's** (REN3a, 2026-12-25; `doc/rendimenti-review/ren3a.md`):
+  `performanceSnapshots`, required by type, beside the filtered `snapshots`. The base is resolved on the whole history, then
+  the period is chosen as the page does: current year `YTD`, past year `CUSTOM` January–December, total `ALL`. So the
+  December before opens the year. Without it the year opens on its first snapshot and «Durata del periodo» says so.
+- **Drawdown, capital and dividends come from the page's functions, never from the service's own fields** (REN3a):
+  `resolveDrawdownStory` (calendar months; `metrics.drawdownDuration` counts snapshots), `summarizeCapitalEntered` («Capitale
+  entrato nella base» = measured + cashflow, the pension on its own row) and `sumDistributions` (`lib/utils/returnFlows.ts`: gross and
+  net of what the base paid, up to the flow cutoff; `metrics.totalDividendIncome` is the NET credited). Pinned by
+  `__tests__/pdfPerformanceYear.test.ts`, which compares the export with the page on one account.
 - **A verdict over tiles** (2026-09-01): the cover is the report's verdict, not a frontispiece, and every section is
   eyebrow · scope · reading · figures. Words from `lib/utils/pdfNarrative.ts`, chrome from
   `components/pdf/primitives/PDFTile.tsx` (`PDFPage`, `PDFSection`, `PDFMetrics`, `PDFRankedRows`, `PDFNarrative`,
@@ -338,12 +347,6 @@ PDF half seen from inside the section, this is the recipe for both surfaces.
   decoy fact («indice fenicottero… +3,7%») as «Bloomberg Euro momentum», fusing it with the name of other facts. Still a
   macro figure, never the portfolio's, but the rule «with its subject» did not hold; nothing checks it in production —
   F6's second round adds «every macro fact cited exists in the page».
-- **The YEARLY PDF of the current year measures one month less than Rendimenti's «YTD»** (seen 2026-10-04, driving the
-  export on the mirror; not changed): the dialog hands the report the year's snapshots only (`filterSnapshotsByTime`), so
-  January's snapshot is the starting valuation and the window is February → today, where the page reaches back to
-  December and measures from January. TWR, ROI and the two yields are annualised over 9 months against the page's 10; the
-  dividends received are the same. The TOTAL export has the page's whole-history window, and its twelve yield fields were
-  equal to the page's, field by field.
 - **Fuori dal DOM restano tre punti ciechi**: le email non rispecchiano i cinque temi nominati (scelta — si leggono su una scheda bianca); «un hex sta solo in `printTokens`» è documentato ma **non applicato da un linter**; e `@react-pdf/renderer` scarta in SILENZIO ogni carattere fuori da WinAnsi (`pdfSafeText` copre U+2212; frecce, simboli ed emoji no). Le tre superfici si verificano solo renderizzandole, e **nessuna di quelle verifiche è nella suite**. doc/guide/email-pdf.md. (moved from `CLAUDE.md` → Known Issues on 2026-09-19)
 
 

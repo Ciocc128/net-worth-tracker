@@ -72,7 +72,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-PB | 1–24 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20/21 | prese |
 | D-TL | 1–24, 27–30 | [tile-senza-buchi](tile-senza-buchi/README.md) § 8 | 2026-12-24 | prese |
 | D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-23 | 1–10 prese, 11 proposta |
-| D-IM | 1–16, 19 | [impegni-da-pagare](impegni-da-pagare/README.md) § 8 | 2026-12-25 | prese |
+| D-IM | 1–19 | [impegni-da-pagare](impegni-da-pagare/README.md) § 8 | 2026-12-25 | prese |
 | D-WF | 1–24 | questo file, § 2.1 | 2026-12-21/22 | prese |
 | D-EXP | 1–17 | § 2 (1–14), § 2.2 (15–17) | 2026-12-21 | prese |
 

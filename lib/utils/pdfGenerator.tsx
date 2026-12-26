@@ -32,6 +32,7 @@ export async function generatePDF(options: PDFGenerateOptions): Promise<void> {
       userName: options.userName,
       generatedAt: new Date(),
       snapshots: options.snapshots,
+      performanceSnapshots: options.performanceSnapshots,
       assets: options.assets,
       allocationTargets: options.allocationTargets,
       timeFilter: options.timeFilter,
