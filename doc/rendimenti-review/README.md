@@ -130,11 +130,11 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN53 | «Dividendi incassati» prints the registry gross, with the net in its note. | Relabelling today's net figure |
 | D-REN54 | An unlinked dividend receipt next to a manual row for the same payment is reconciled in REN1, for page and PDF together. | Correcting only the PDF in REN3a. Matching by date and amount |
 
-### 3.5 REN5 proposals
+### 3.5 REN5 decisions
 
-2026-12-25 · [Specification](ren5.md). **Proposed, not taken**: Codex's critique and Giorgio's confirmation are due.
+2026-12-26 · [Specification](ren5.md). Taken by Giorgio after Codex's critique and a check of the corrections.
 
-| ID | Proposal and reason | Alternative set aside |
+| ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
 | D-REN55 | Distributions count gross from the first recorded operation to today. Earlier ones stay out and their sum is named: they may belong to units sold before the ledger existed. | Counting every receipt of the registry against a cost that covers only the units left |
 | D-REN56 | An instrument with an opening position shows «Guadagno sul costo» and no XIRR for the whole life of its ledger. Its cost has no purchase date. | Dating that cost to the migration, as today. XIRR on later trades only, which leaves most of the money out |
@@ -326,7 +326,7 @@ The following items remain open for specification or implementation as indicated
   for same-day edits, unresolved links and imports, and confirm day weights and partial
   window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
-  [REN5](ren5.md) proposes closed-position end dates (D-REN58) and the 365-day instrument display
+  [REN5](ren5.md) settles closed-position end dates (D-REN58) and the 365-day instrument display
   threshold (D-REN57). REN17b must verify the shared flow timeline and portfolio eligibility.
 - REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.

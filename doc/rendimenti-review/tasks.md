@@ -142,7 +142,7 @@ The first two cases use days 0, 365, 730.
 
 ## REN5 — Economic instrument total and holding cycles
 
-[Specification and acceptance cases](ren5.md) · awaiting critique and approval (D-REN55–64 proposed).
+[Specification and acceptance cases](ren5.md) · approved by Giorgio on 2026-12-26 (D-REN55–64).
 
 **Critico e diffuso** · D-REN1, D-REN6–7, D-REN11, D-REN18, D-REN20 · R04, M02,
 T05 · After REN17a and FIX Movimenti.

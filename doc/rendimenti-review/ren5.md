@@ -10,7 +10,7 @@ Verifica: REN5.1–3 and the variants by hand, Vitest, e2e on emulators, XIRR ti
 
 2026-12-25 · Base `855d98d` · [Phase 1](tasks.md#ren5--economic-instrument-total-and-holding-cycles) · After [REN17a](ren17a.md) (#354) and [FIX Movimenti](fix-movimenti.md) (#350), both merged.
 [D-REN1, D-REN6–7, D-REN11, D-REN18, D-REN20, D-REN33–34](README.md) apply. Audit R04, M02, T05, B7.
-**D-REN55–64 are proposals.** Codex's critique and the check of its corrections are integrated (§ 9). Giorgio confirms decisions and cases. No code is authorized.
+**D-REN55–64 and all the cases are approved** by Giorgio, 2026-12-26. Codex's critique and the check of its corrections are integrated (§ 9). The code starts on his go.
 
 ## 1. Outcome and scope (AFU)
 
