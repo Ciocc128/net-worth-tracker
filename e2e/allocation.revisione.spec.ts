@@ -52,11 +52,11 @@ test('la revisione si propone, si conferma, si registra e resta ferma', async ({
     const dialog = page.getByRole('dialog', { name: 'Registra operazione' });
     await expect(dialog).toBeVisible({ timeout: 30_000 });
     await expect(dialog.locator('#trade-quantity')).toHaveValue('42');
-    await expect(dialog.locator('#trade-withheld-tax')).toHaveValue('31.2');
+    await expect(dialog.locator('#trade-withheld-tax')).toHaveValue('31,20');
     // The price is the broker's, as in the PAC's «Registra»: never prefilled.
     await expect(dialog.locator('#trade-price')).toHaveValue('');
     await dialog.locator('#trade-price').fill('50');
-    await expect(dialog.locator('#trade-withheld-tax')).toHaveValue('31.2');
+    await expect(dialog.locator('#trade-withheld-tax')).toHaveValue('31,20');
     await dialog.getByRole('button', { name: 'Registra operazione' }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
     await expect(rows.nth(0)).toContainText(/eseguita il/, { timeout: 30_000 });

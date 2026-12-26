@@ -478,6 +478,39 @@ test('a quantity typed by hand is kept and saved when the position changes', asy
   });
 });
 
+test('a bond’s trade is not saved once its nominal has changed under the open editor', async ({ page }) => {
+  const bond = (nominalValue: number) => ({
+    type: 'bond', assetClass: 'bonds', isin: 'IT0005696338',
+    bondDetails: { couponRate: 2, couponFrequency: 'semiannual', issueDate: new Date('2024-03-10'), maturityDate: new Date('2032-03-10'), nominalValue },
+  });
+  await withPlanted({ quote: 980, held: 10, averageCost: 975, trades: [{ type: 'buy', date: '2026-10-01', quantity: 10, price: 975 }], extra: bond(1000) }, async (db) => {
+    await openPatrimonio(page);
+    await openMovements(page);
+    await rows(movements(page)).filter({ hasText: '01/10/2026' }).getByRole('button', { name: 'Modifica operazione' }).click();
+    const form = editor(page);
+    await expect(form.locator('#trade-price')).toHaveValue('97,5');
+    await form.locator('#trade-note').fill('solo la nota');
+    await db.collection('assets').doc(ASSET_ID).update(bond(100));
+    await boughtElsewhere(page, db);
+
+    // 97,5 on the new nominal is 97,50 €: the stored 975 must not become that without a word.
+    await expect(form.getByText('Chiudi e riapri: il prezzo ora si legge in un altro modo.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(form.getByRole('button', { name: 'Salva modifiche' })).toBeDisabled();
+    await form.getByRole('button', { name: 'Annulla' }).click();
+    const prices = (await db.collection('assetTransactions').where('assetId', '==', ASSET_ID).get()).docs.map((d) => d.data().pricePerUnit).sort((a, b) => a - b);
+    expect(prices).toEqual([110, 975]);
+
+    // Reopened, the form shows the stored price on the new nominal, and a note leaves it alone.
+    await rows(movements(page)).filter({ hasText: '01/10/2026' }).getByRole('button', { name: 'Modifica operazione' }).click();
+    await expect(form.locator('#trade-price')).toHaveValue('975');
+    await form.locator('#trade-note').fill('solo la nota');
+    await form.getByRole('button', { name: 'Salva modifiche' }).click();
+    await expect(form).toBeHidden({ timeout: 60_000 });
+    const saved = (await db.collection('assetTransactions').where('assetId', '==', ASSET_ID).get()).docs.map((d) => d.data()).find((t) => t.note === 'solo la nota');
+    expect(saved?.pricePerUnit).toBe(975);
+  });
+});
+
 /** The same instrument as a BTP€i: the editor's fields also depend on its coefficient, which a reread can change. */
 const linker = (coefficients: { date: Date; coefficient: number }[]) => ({
   type: 'bond', assetClass: 'bonds', isin: 'IT0005387052',
@@ -505,7 +538,7 @@ for (const shortcut of [false, true]) {
       await expect(form.locator('#trade-quantity')).toHaveValue(shortcut ? '10' : '4');
       await expect(form.locator('#trade-price')).toHaveValue('125');
       await expect(form.locator('#trade-note')).toHaveValue('bozza da tenere');
-      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1.25');
+      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1,25');
       const submit = form.getByRole('button', { name: 'Registra operazione' });
       if (shortcut) await expect(submit).toBeDisabled();
       else await expect(submit).toBeEnabled();
@@ -517,10 +550,35 @@ for (const shortcut of [false, true]) {
       await expect(form.getByRole('radio', { name: 'Compra' })).toHaveAttribute('aria-checked', 'true');
       await expect(form.locator('#trade-quantity')).toHaveValue('');
       await expect(form.locator('#trade-note')).toHaveValue('');
-      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1.3');
+      await expect(form.locator('#trade-indexation-coefficient')).toHaveValue('1,3');
     });
   });
 }
+
+test('una finestra il cui codice non arriva lo dice, e «Riprova» la apre', async ({ page }) => {
+  await withPlanted({ quote: 120, held: 10, averageCost: 100, trades: [{ type: 'buy', date: '2026-10-01', quantity: 10, price: 100 }] }, async () => {
+    // The windows are a chunk of their own (components/dialogs/amountDialogs.ts): offline, or on a page left open across a deploy, it fails.
+    // Its file name says nothing, so it is recognised by what only the trade editor writes.
+    const chunks = '**/_next/static/chunks/**';
+    let blocked = 0;
+    await page.route(chunks, async (route) => {
+      const response = await route.fetch();
+      if (!(await response.text()).includes('trade-quantity')) return route.fulfill({ response });
+      blocked += 1;
+      return route.abort();
+    });
+    await openPatrimonio(page);
+    await page.getByRole('button', { name: `Altre azioni su ${ASSET_NAME}` }).click();
+    await page.getByRole('menuitem', { name: 'Movimenti' }).click();
+    await expect(page.getByText('La finestra non si è aperta')).toBeVisible({ timeout: 30_000 });
+    expect(blocked).toBeGreaterThan(0);
+    await expect(movements(page)).toHaveCount(0);
+
+    await page.unroute(chunks);
+    await page.getByRole('button', { name: 'Riprova' }).click();
+    await expect(movements(page)).toBeVisible({ timeout: 30_000 });
+  });
+});
 
 // ── The figures' own read (REN5) ────────────────────────────────────────────
 
