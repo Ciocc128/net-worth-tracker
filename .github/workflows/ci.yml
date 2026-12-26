@@ -67,7 +67,7 @@ jobs:
         if: matrix.shard == 1
         run: |
           for zone in Europe/Rome UTC America/New_York Asia/Tokyo; do
-            TZ="$zone" npx vitest run __tests__/ren11.test.ts __tests__/analyzePerformanceRoute.test.ts __tests__/performanceQueries.test.ts
+            TZ="$zone" npx vitest run __tests__/ren11.test.ts __tests__/analyzePerformanceRoute.test.ts __tests__/performanceQueries.test.ts __tests__/pdfPerformanceYear.test.ts
           done
 
   # One test file that compiles every component (vitest.config.ts).
