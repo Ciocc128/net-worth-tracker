@@ -8,62 +8,16 @@ import {
   selectUpcomingDividends,
   summarizeDividendStats,
 } from '@/lib/utils/dividendAnalytics';
-import { AssetDividendGrowth, Dividend, DividendGrowthData, TotalReturnAsset, YieldOnCostAsset } from '@/types/dividend';
+import { AssetDividendGrowth, Dividend, DividendGrowthData, YieldOnCostAsset } from '@/types/dividend';
 import { computeDividendYieldMetrics } from '@/lib/utils/yieldOnCost';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
-import { getUserSnapshotsAdmin, getAssetTransactionsAdmin } from '@/lib/server/assetAdminRepository';
+import { getUserSnapshotsAdmin } from '@/lib/server/assetAdminRepository';
 import { deriveHoldingStartDates } from '@/lib/utils/snapshotAssetBreakdown';
-import {
-  replayTransactions,
-  computeAssetTotalReturn,
-  type LedgerPositionState,
-} from '@/lib/utils/assetTransactionUtils';
-import type { AssetTransaction } from '@/types/assetTransactions';
 import {
   assertCanAccessAccount,
   getApiAuthErrorResponse,
   requireFirebaseAuth,
 } from '@/lib/server/apiAuth';
-
-// Mirror of calculateAssetValue() (lib/services/assetService.ts) for ledger-based total return —
-// assetService.ts initialises the client Firebase SDK at module level, so importing it here would
-// carry `firebase/firestore` into the Lambda of this Admin route. Ledger asset types
-// (stock/etf/bond/crypto/commodity) never carry outstandingDebt, so that branch is omitted.
-function resolveLedgerAssetValueEur(asset: {
-  quantity: number;
-  currentPrice: number;
-  currentPriceEur?: number;
-  currency?: string;
-}): number {
-  const isGBp = asset.currency === 'GBp';
-  const normalizedPrice = isGBp ? asset.currentPrice / 100 : asset.currentPrice;
-  const priceEur =
-    asset.currency && asset.currency.toUpperCase() !== 'EUR' && asset.currentPriceEur !== undefined
-      ? asset.currentPriceEur
-      : normalizedPrice;
-  return asset.quantity * priceEur;
-}
-
-/**
- * Per-payment dividend return %, summing (net ÷ cost-basis-AT-PAYMENT-TIME) for each dividend —
- * the YOC v3 approach: uses `Dividend.costPerShare` (the historical PMC snapshot at creation time)
- * so a later purchase never dilutes an earlier payment's yield. `fallbackAverageCost` covers legacy
- * records without the stamp. Shared by BOTH the ledger and static totalReturnAssets paths below —
- * `costPerShare` is stamped from `asset.averageCost` at dividend-creation time regardless of asset
- * type, and for ledger assets that field is kept authoritative by the trade replay, so the exact
- * same per-payment math applies without any ledger-specific branching.
- */
-function computeDividendReturnPercentage(
-  assetDividends: Dividend[],
-  fallbackAverageCost: number
-): number {
-  return assetDividends.reduce((sum, div) => {
-    const effectiveCostPerShare = div.costPerShare ?? fallbackAverageCost;
-    const costBasisAtTime = div.quantity * effectiveCostPerShare;
-    if (costBasisAtTime <= 0) return sum;
-    return sum + (div.netAmountEur ?? div.netAmount) / costBasisAtTime * 100;
-  }, 0);
-}
 
 /**
  * GET /api/dividends/stats
@@ -80,7 +34,7 @@ function computeDividendReturnPercentage(
 export async function GET(request: NextRequest) {
   const timing = startTiming();
   // The registry, held outside the `try` once it is read: when a LATER stage fails (the assets, the
-  // snapshots, the ledger, the computation) the answer still hands the list out, with `stats: null`.
+  // snapshots, the computation) the answer still hands the list out, with `stats: null`.
   // While list and measures were two requests a failed measure never took the list with it, and
   // the tab still says «le metriche non sono state lette» under payments it can draw.
   let registry: Dividend[] | undefined;
@@ -120,22 +74,21 @@ export async function GET(request: NextRequest) {
 
     // ONE round of reads, in parallel: the dividends once — the period, all-time,
     // upcoming and chart figures are all derived from that one list below — plus the assets
-    // (sold ones are filtered out of upcoming and growth), the snapshots and the trade ledger.
+    // (sold ones are filtered out of upcoming and growth) and the snapshots.
     // The assets are read raw rather than through getUserAssetsAdmin: the mapping below keeps
     // `holdingStartDate` as a Timestamp to convert, and `averageCostEur` as stored.
     const dividendsRead = getAllDividends(authenticatedUserId);
     const measureInputsRead = Promise.all([
       adminDb.collection('assets').where('userId', '==', authenticatedUserId).get(),
       getUserSnapshotsAdmin(authenticatedUserId),
-      getAssetTransactionsAdmin(authenticatedUserId),
     ]);
-    // All four are already in flight; the dividends are AWAITED first so the registry is in hand
+    // All three are already in flight; the dividends are AWAITED first so the registry is in hand
     // if one of the others fails. The no-op handler keeps that failure from being reported as
     // unhandled while the dividends are still being read — it is thrown again by the await below.
     measureInputsRead.catch(() => undefined);
     const allDividends = await dividendsRead;
     registry = allDividends;
-    const [assetsSnapshot, snapshots, allTrades] = await measureInputsRead;
+    const [assetsSnapshot, snapshots] = await measureInputsRead;
     timing.mark('db');
 
     // «Now» once, for every figure of the answer (doc/guide/convenzioni.md § Dynamic Imports: a function that
@@ -167,16 +120,6 @@ export async function GET(request: NextRequest) {
       holdingStartDate: doc.data().holdingStartDate?.toDate() ?? holdingStarts.get(doc.id),
     }));
     const assetsMap = new Map(userAssets.map(a => [a.id, a]));
-
-    // Trade-ledger transactions, grouped by asset (Fase D §6): assets WITH ledger entries get a
-    // date-exact total return via replayTransactions; assets without one keep the static fallback
-    // below (only possible for a position opened and never migrated/re-bought).
-    const tradesByAssetId = new Map<string, AssetTransaction[]>();
-    allTrades.forEach(t => {
-      const arr = tradesByAssetId.get(t.assetId) ?? [];
-      arr.push(t);
-      tradesByAssetId.set(t.assetId, arr);
-    });
 
     // Only show upcoming dividends for assets still owned
     const activeUpcomingDividends = upcomingDividends.filter(div => {
@@ -210,8 +153,8 @@ export async function GET(request: NextRequest) {
     });
 
     // Apply active filters to paid dividends for byYear/byMonth chart computation.
-    // paidDividends is all-time/all-asset by design (needed for totalReturn and dividendGrowth
-    // which are intentionally all-time metrics). Charts must respect the same scope as cards.
+    // paidDividends is all-time/all-asset by design (needed for dividendGrowth,
+    // which is intentionally an all-time metric). Charts must respect the same scope as cards.
     let chartDividends = paidDividends;
     if (assetId) {
       chartDividends = chartDividends.filter(d => d.assetId === assetId);
@@ -222,116 +165,6 @@ export async function GET(request: NextRequest) {
         return pd >= startDate! && pd <= endDate!;
       });
     }
-
-    // Group raw paid-dividend records per asset, for per-payment contribution using the historical
-    // cost basis (YOC v3 approach). The records are scoped to the current holding in the map below.
-    const dividendsByAsset = new Map<string, typeof paidDividends>();
-    paidDividends.forEach(div => {
-      const arr = dividendsByAsset.get(div.assetId) ?? [];
-      arr.push(div);
-      dividendsByAsset.set(div.assetId, arr);
-    });
-
-    // Compute total return per asset: capital gain % + dividend return % on cost.
-    // Dividends are scoped to the CURRENT holding (paymentDate >= holdingStartDate): a rebought
-    // asset's prior-holding dividends must not be credited to the new position — the capital-gain
-    // term is already current-holding only, so the dividend term must match (consistent with YOC).
-    //
-    // Two paths (Fase D) SHARE the dividend-return method (computeDividendReturnPercentage,
-    // per-payment historical cost basis) and diverge only on the capital-gain term:
-    //   - LEDGER-BASED (asset has trade-ledger entries): replayTransactions + computeAssetTotalReturn
-    //     is authoritative — includes CLOSED positions (quantity 0, isClosed: true) and partial
-    //     sells, which the static path below cannot represent (it has no realized-sell price).
-    //   - STATIC fallback (no ledger doc for this asset — never migrated/re-bought): unchanged
-    //     unrealized price-vs-PMC calculation, gated on averageCost > 0 && quantity > 0 && dividends.
-    const totalReturnAssets: TotalReturnAsset[] = userAssets
-      .map((asset): TotalReturnAsset | null => {
-        // Scope to the current holding. holdingStartDate = exact stamp at (re)purchase ?? snapshot-
-        // derived; absent for continuously-held assets (then all dividends count, as before).
-        const assetDividends = (dividendsByAsset.get(asset.id) ?? []).filter(div =>
-          !asset.holdingStartDate || toDate(div.paymentDate) >= asset.holdingStartDate
-        );
-        const netDividends = assetDividends.reduce(
-          (sum, div) => sum + (div.netAmountEur ?? div.netAmount),
-          0
-        );
-
-        const trades = tradesByAssetId.get(asset.id);
-        if (trades && trades.length > 0) {
-          let state: LedgerPositionState;
-          try {
-            state = replayTransactions(trades);
-          } catch {
-            // A corrupted/invalid stored sequence should not crash the whole stats route — skip it.
-            return null;
-          }
-          if (state.investedEur <= 0) return null; // nothing ever bought (shouldn't happen)
-
-          const currentValueEur = state.quantity > 0 ? resolveLedgerAssetValueEur(asset) : 0;
-          const totalReturn = computeAssetTotalReturn(state, currentValueEur, netDividends);
-          // Capital gain = the price-driven component (realized + unrealized), symmetric with the
-          // static path below where capitalGainPercentage + dividendReturnPercentage = total.
-          const capitalGainAbsolute = totalReturn.realizedPnlEur + totalReturn.unrealizedPnlEur;
-          const capitalGainPercentage = (capitalGainAbsolute / totalReturn.investedEur) * 100;
-          // Same per-payment method as the static path (see computeDividendReturnPercentage) — NOT
-          // a flat netDividends/investedEur ratio, which would silently lose the anti-dilution
-          // property the static path has always had. Fallback is NATIVE currency (state.averageCost,
-          // not averageCostEur) to match the unit div.costPerShare was stamped in (asset.averageCost
-          // is native — see the helper's doc comment).
-          const dividendReturnPercentage = computeDividendReturnPercentage(
-            assetDividends,
-            state.averageCost ?? asset.averageCost ?? 0
-          );
-
-          return {
-            assetId: asset.id,
-            assetTicker: getAssetDisplayTicker(asset),
-            assetName: asset.name,
-            quantity: asset.quantity,
-            averageCost: state.averageCostEur ?? asset.averageCost ?? 0,
-            currentPrice: asset.currentPrice,
-            costBasis: state.costBasisEur,
-            currentValue: currentValueEur,
-            netDividends,
-            capitalGainAbsolute,
-            capitalGainPercentage,
-            dividendReturnPercentage,
-            totalReturnPercentage: capitalGainPercentage + dividendReturnPercentage,
-            realizedPnlEur: totalReturn.realizedPnlEur,
-            isClosed: totalReturn.isClosed,
-          };
-        }
-
-        // Static fallback: no ledger doc for this asset (never migrated/re-bought at quantity 0).
-        // Excludes sold assets (quantity = 0) since we don't track the actual realized sell price,
-        // and assets without averageCost (e.g. cash) since cost basis is required for % calculation.
-        if (!asset.averageCost || asset.averageCost <= 0 || asset.quantity <= 0) return null;
-        // Dividend-return card: an asset with no dividends in the current holding has no story here.
-        if (netDividends <= 0) return null;
-
-        const costBasis = asset.quantity * asset.averageCost;
-        const currentValue = asset.quantity * asset.currentPrice;
-        const capitalGainAbsolute = currentValue - costBasis;
-        const capitalGainPercentage = (capitalGainAbsolute / costBasis) * 100;
-        const dividendReturnPercentage = computeDividendReturnPercentage(assetDividends, asset.averageCost!);
-        return {
-          assetId: asset.id,
-          assetTicker: getAssetDisplayTicker(asset),
-          assetName: asset.name,
-          quantity: asset.quantity,
-          averageCost: asset.averageCost!,
-          currentPrice: asset.currentPrice,
-          costBasis,
-          currentValue,
-          netDividends,
-          capitalGainAbsolute,
-          capitalGainPercentage,
-          dividendReturnPercentage,
-          totalReturnPercentage: capitalGainPercentage + dividendReturnPercentage,
-        };
-      })
-      .filter((asset): asset is TotalReturnAsset => asset !== null)
-      .sort((a, b) => b.totalReturnPercentage - a.totalReturnPercentage);
 
     // Compute DPS growth for equity assets only (excludes coupons and finalPremium).
     // Bond coupons have a fixed rate by contract — they don't grow organically, so they
@@ -538,8 +371,6 @@ export async function GET(request: NextRequest) {
         totalCostBasis,
         yieldOnCostAssets,
       }),
-      // Include total return breakdown only when data exists
-      ...(totalReturnAssets.length > 0 && { totalReturnAssets }),
       // Include DPS growth data only when equity dividends exist
       ...(dividendGrowthData && { dividendGrowthData }),
     };

@@ -921,7 +921,7 @@ export function DividendTrackingTab({ dividends, assets, loading, loadFailed, on
             compact
             live={!sections.compact}
             notice={describeReadFailure({
-              consequence: 'Il dettaglio per strumento non è stato letto: crescita del dividendo e rendimento totale restano fuori.',
+              consequence: 'Il dettaglio per strumento non è stato letto: la crescita del dividendo resta fuori.',
             })}
           />
         ) : (

@@ -164,7 +164,7 @@ Contract: `doc/rendimenti-review/ren5.md`. `computeInstrumentReturn` (`lib/utils
   same currency; a new currency refuses the save (503, nothing written).
 - **`AssetMovementsDialog` is a chunk of its own** in Patrimonio, preloaded when idle: it brings the XIRR solver. Never import a
   value from it in the page.
-- **Blind spots**: Dividendi's «Rendimento totale per strumento» keeps its old formula until REN6 removes it; a payment edited in Dividendi is covered
+- **Blind spot**: a payment edited in Dividendi is covered
   through the reader, not by an e2e that crosses the two pages.
 
 ### UI and Rendimenti/Dividendi surfaces
@@ -175,12 +175,4 @@ Contract: `doc/rendimenti-review/ren5.md`. `computeInstrumentReturn` (`lib/utils
   (`indexationCoefficient`, optional, validated `> 0`, carried through `prepareEdit` only together with a new price);
   the edit form divides by it to show the quote again. **"Capitale investito" uses the page's OWN period bounds** and is deliberately a DIFFERENT number
   from "Contributi Netti"; "Plusvalenze Realizzate" is NOT period-scoped — a realized sale belongs to its fiscal year.
-- **`totalReturnAssets` has two paths**: LEDGER (≥1 trade doc, the only one that can represent a closed or partially sold
-  position) and a STATIC price-vs-PMC fallback. **`capitalGainAbsolute` means something different on each** (static =
-  unrealized only, ledger = realized + unrealized), but both preserve `totalReturnPercentage = capitalGainPercentage +
-  dividendReturnPercentage`, which the UI relies on — change one formula and re-derive the other. The ledger denominator
-  is `investedEur` for BOTH open and closed states, so the meaning does not flip when a position closes.
-- **`dividendReturnPercentage` is UNIFIED across both paths**: per-payment `net ÷ cost-basis-at-payment-time` using
-  `Dividend.costPerShare`, never a flat ratio (which loses the anti-dilution property). `costPerShare` is stamped in
-  NATIVE currency despite its type comment, so `fallbackAverageCost` must also be native.
 - **When a second computation path lands next to an existing card, audit the STATIC COPY**, not just the numbers.

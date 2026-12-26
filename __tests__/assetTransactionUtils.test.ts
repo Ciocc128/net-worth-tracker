@@ -12,7 +12,6 @@ import {
   replayTransactionsWithEffects,
   buildDerivedAssetFields,
   computeCashDelta,
-  computeAssetTotalReturn,
   computeInvestedCapital,
   aggregateRealizedByYear,
   LedgerValidationError,
@@ -389,52 +388,8 @@ describe('computeCashDelta — signed settlement delta', () => {
 });
 
 // ===========================================================================
-// Total return / invested capital (cases 20-23)
+// Invested capital (case 23)
 // ===========================================================================
-
-describe('computeAssetTotalReturn — per-asset total return', () => {
-  // Case 20
-  it('sums realized, unrealized and dividends for an open position and divides by invested', () => {
-    const state = replayTransactions([
-      tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 100 }),
-      tx({ type: 'sell', date: day(5), quantity: 4, pricePerUnit: 150 }),
-    ]);
-    const result = computeAssetTotalReturn(state, 900, 50); // 6 units mark-to-market at 150, 50 dividends
-
-    expect(result.realizedPnlEur).toBeCloseTo(200, 6); // 4·(150 − 100)
-    expect(result.unrealizedPnlEur).toBeCloseTo(300, 6); // 900 − 600 cost basis
-    expect(result.dividendsNetEur).toBe(50);
-    expect(result.totalReturnEur).toBeCloseTo(550, 6);
-    expect(result.investedEur).toBeCloseTo(1000, 6);
-    expect(result.totalReturnPct).toBeCloseTo(0.55, 6);
-    expect(result.isClosed).toBe(false);
-  });
-
-  // Case 21
-  it('reports zero unrealized and isClosed for a closed position, still computing the pct', () => {
-    const state = replayTransactions([
-      tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 100 }),
-      tx({ type: 'sell', date: day(5), quantity: 10, pricePerUnit: 130 }),
-    ]);
-    const result = computeAssetTotalReturn(state, 0, 20);
-
-    expect(result.unrealizedPnlEur).toBe(0);
-    expect(result.isClosed).toBe(true);
-    expect(result.realizedPnlEur).toBeCloseTo(300, 6); // 10·(130 − 100)
-    expect(result.totalReturnEur).toBeCloseTo(320, 6); // 300 + 0 + 20
-    expect(result.totalReturnPct).toBeCloseTo(0.32, 6); // 320 / 1000
-  });
-
-  // Case 22
-  it('returns a null pct for an empty ledger (invested 0)', () => {
-    const state = replayTransactions([]);
-    const result = computeAssetTotalReturn(state, 0, 0);
-
-    expect(result.investedEur).toBe(0);
-    expect(result.totalReturnPct).toBeNull();
-    expect(result.isClosed).toBe(false);
-  });
-});
 
 describe('computeInvestedCapital — net capital in a window', () => {
   // Case 23

@@ -3,8 +3,7 @@
  *
  * This module is the mathematical core of the "Registro operazioni asset" feature: it folds an
  * asset's BUY/SELL/ADJUSTMENT transactions into a position state (quantity, PMC, cost basis,
- * realized P&L, holding start) and derives the per-asset total return and the invested capital on
- * top of that state. What an instrument earned over its whole history, XIRR included, is
+ * realized P&L, holding start) and derives the invested capital on top of that state. What an instrument earned over its whole history, XIRR included, is
  * `instrumentReturn.ts`.
  *
  * Design constraints (repo conventions — do not break):
@@ -357,49 +356,6 @@ export function computeCashDelta(t: AssetTransaction): number {
   const fees = t.fees ?? 0;
   if (t.type === 'buy') return roundToCents(-(t.quantity * t.priceEur + fees));
   return roundToCents(t.quantity * t.priceEur - fees - (t.withheldTaxEur ?? 0)); // sell
-}
-
-// ---------------------------------------------------------------------------
-// Per-asset total return
-// ---------------------------------------------------------------------------
-
-export interface AssetTotalReturn {
-  investedEur: number;          // state.investedEur (denominator)
-  realizedPnlEur: number;
-  unrealizedPnlEur: number;     // currentValueEur − state.costBasisEur (0 when closed)
-  dividendsNetEur: number;
-  totalReturnEur: number;       // realized + unrealized + dividends
-  totalReturnPct: number | null; // totalReturnEur / investedEur; null when investedEur === 0
-  isClosed: boolean;            // quantity === 0 with a non-empty ledger
-}
-
-/**
- * Ledger-based total return for one asset, including closed positions and partial sells, with BOTH
- * sides of the ratio in EUR. Replaces the static price-vs-PMC `totalReturnAssets` figure (which
- * excludes sold positions and mixes native price with EUR dividends).
- *
- * Its one caller is the Dividendi stats route, until REN6 moves it to `computeInstrumentReturn`
- * (gross receipts, purchase fees counted): until then the two can print different totals.
- */
-export function computeAssetTotalReturn(
-  state: LedgerPositionState,
-  currentValueEur: number,
-  dividendsNetEur: number,
-): AssetTotalReturn {
-  const unrealizedPnlEur = state.quantity > 0 ? currentValueEur - state.costBasisEur : 0;
-  const totalReturnEur = state.realizedPnlEur + unrealizedPnlEur + dividendsNetEur;
-  const totalReturnPct = state.investedEur === 0 ? null : totalReturnEur / state.investedEur;
-  const isClosed = state.quantity === 0 && (state.investedEur > 0 || state.divestedEur > 0);
-
-  return {
-    investedEur: state.investedEur,
-    realizedPnlEur: state.realizedPnlEur,
-    unrealizedPnlEur,
-    dividendsNetEur,
-    totalReturnEur,
-    totalReturnPct,
-    isClosed,
-  };
 }
 
 // ---------------------------------------------------------------------------
