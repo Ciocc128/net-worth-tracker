@@ -67,6 +67,7 @@ const CASES: Array<[scenario: string, months: number]> = [
   ['non-misurabile', 7],
   ['non-assegnato', 7],
   ['due-fondi', 5],
+  ['due-fondi-date', 5],
   ['due-fondi-plafond', 5],
   ['due-fondi-oltre', 5],
 ];
@@ -106,6 +107,33 @@ test('due contribuenti: una colonna per persona, riga per riga', async ({ page }
   await expect(tax.getByRole('row', { name: /^Dedotto/ }).getByRole('cell')).toHaveText([/^2\.750/, /^2\.750/]);
   await expect(tax.getByRole('row', { name: /^TFR/ }).getByRole('cell')).toHaveText([/^2\.200/, /^2\.200/]);
   await expect(page.getByRole('progressbar', { name: /^Dedotto/ })).toHaveCount(0);
+});
+
+const legend = (page: Page) => page.getByTestId('paid-in-legend');
+
+test('il capitale entrato: la linea, la legenda e il guadagno di Rendimento', async ({ page }) => {
+  seed('7-mesi');
+  await open(page, 1440);
+  // May opens at 3.365 (its 350 already inside); six months of 350 → 5.465. Value 3.000 + 7 × 365 = 5.555.
+  await expect(legend(page)).toHaveText(/valore 5\.555[\s\u00a0]*€.*entrato 5\.465[\s\u00a0]*€.*mercato \+90[\s\u00a0]*€/);
+  await expect(page.getByRole('region', { name: 'Rendimento del fondo' })).toContainText(/Guadagno di mercato\+90[\s\u00a0]*€/);
+  await expect(page.locator('path[data-series="reference"]')).toHaveCount(1);
+});
+
+test('due contribuenti con date diverse: lo spazio è la somma dei due guadagni', async ({ page }) => {
+  seed('due-fondi-date');
+  await open(page, 1440);
+  // Anna from January: 10 steps of 15 = 150. Marco from August: 3 of 15 = 45. Value 2 × 8.115 = 16.230.
+  await expect(legend(page)).toHaveText(/valore 16\.230[\s\u00a0]*€.*entrato 16\.035[\s\u00a0]*€.*mercato \+195[\s\u00a0]*€/);
+  const gain = page.getByRole('table', { name: 'Rendimento per contribuente' }).getByRole('row', { name: /^Guadagno/ });
+  await expect(gain.getByRole('cell')).toHaveText([/^\+150/, /^\+45/]);
+});
+
+test('rendimento non misurabile: la curva resta sola', async ({ page }) => {
+  seed('non-misurabile');
+  await open(page, 1440);
+  await expect(legend(page)).toHaveCount(0);
+  await expect(page.locator('path[data-series="reference"]')).toHaveCount(0);
 });
 
 test('due contribuenti, uno oltre il tetto: il versato si legge', async ({ page }) => {

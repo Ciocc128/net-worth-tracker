@@ -31,7 +31,8 @@ function print(format: PensionPairFormat, value: number): string {
 /** Signed figures are toned on the PRINTED text; a flow or an amount wears no sign token. */
 function tone(format: PensionPairFormat, value: number): string | undefined {
   if (format !== 'signed-percent' && format !== 'signed-euro') return undefined;
-  return getMetricValueColor(printedSign(value, 2), 'percentage');
+  // The euro prints whole, the percentage to two decimals.
+  return getMetricValueColor(printedSign(value, format === 'signed-euro' ? 0 : 2), 'percentage');
 }
 
 export interface PensionPairTableProps {

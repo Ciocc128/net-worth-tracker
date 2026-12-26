@@ -9,7 +9,7 @@ Motivo: PD1 e PD3 cambiano disposizione e testi su primitive condivise (`useFill
 > Card Todoist «review anche alla UI desktop della pagina Previdenza» (`6j9j8X382R2HVv9J`). Review di design del
 > 23 dicembre 2026. D-PD1–D-PD7 prese dal proprietario lo stesso giorno («Tutte e sette, con i miei consigli»).
 > Specifica tecnica (§ 8) scritta il 23/12/2026, dopo l'unione della PR #355 (TB4). D-PD8–D-PD10 prese lo
-> stesso giorno; D-PD11 è una proposta.
+> stesso giorno; D-PD11 riscritta e presa il 26/12, con la verifica di PD2 (§ 8.3).
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/9APieH3fXXN2vgwSqxDGyC, oggi e proposta. Le
 > proposte sono montate sulla pagina vera con dati inventati; i testi nuovi sono una prima stesura. Dove schizzo e testo
@@ -86,7 +86,7 @@ intero la pagina si allunga e il grafico con lei.
 | D-PD8 | **Presa** (23/12) | La riga «Contributo datoriale» esce da Rendimento e resta in «Come si calcola». | Tenerla: conta la finestra misurata (900 €), mentre verdetto e tabella contano l'anno (1.050 €). Due cifre del datore diverse nella stessa pagina. |
 | D-PD9 | **Presa** (23/12) | Rendimento e Anno fiscale aggiungono righe vere quando il vicino è più alto. Il numero di righe può cambiare con i dati (come D-TL2). | Righe fisse, come negli schizzi: fino a 89 px bianchi in Anno fiscale per chi non ha il plafond e 136–155 con un fondo non assegnato. |
 | D-PD10 | **Presa** (23/12) | Senza grafico (primo mese, storico non letto) Il fondo oggi sta su una riga sola e Versamenti va a tutta larghezza. Le istruzioni del primo uso stanno in Rendimento. | Disposizione unica: circa 500 px bianchi nel tile principale per ogni fondo nuovo. |
-| D-PD11 | Proposta | Con più contribuenti il capitale entrato si disegna solo se sono tutti misurati e dalla stessa data. | Disegnarlo sempre: con finestre diverse lo spazio fra le linee non è la somma dei guadagni nei tile. |
+| D-PD11 | **Presa** (26/12) | Con più contribuenti la linea parte dal mese in cui comincia l'ultima delle finestre e somma il capitale di ciascuno, contato dalla sua. Serve che siano tutti misurati e fino allo stesso mese. | **A.** Solo se le finestre partono dallo stesso mese (prima stesura): la linea manca quasi sempre, e il motivo scritto allora («lo spazio non è la somma dei guadagni») vale per B, non per questa. **B.** Una finestra comune, che riparte dal valore del mese più recente: lo spazio perde il guadagno precedente e non torna con i tile (§ 8.3, esempio). |
 
 ## 7. Criteri di accettazione
 
@@ -110,7 +110,7 @@ committato, in 17 situazioni inventate a 1280, 1440 e 1920 (§ 8.5).
 | Task | Cosa | Decisioni | Categoria | Specifica → critica → codice → review |
 | --- | --- | --- | --- | --- |
 | PD1 | La pagina: tabella per mese, disposizione, testi, Dettaglio, pulsante | D-PD1–4, 7, 8–10 | diffuso | Claude → nessuna → Claude → Claude, sessione nuova |
-| PD2 | Il grafico con il capitale entrato; euro interi nelle sintesi | D-PD5 | critico | Claude → Codex, che prepara i casi → Claude → Codex |
+| PD2 | Il grafico con il capitale entrato; euro interi nelle sintesi | D-PD5, D-PD11 | critico | Claude → nessuna, il proprietario approva i casi → Claude → Claude, sessione nuova (deroga del 26/12: niente Codex) |
 | PD3 | Due contribuenti in colonne | D-PD6 | diffuso | Claude → nessuna → Claude → Claude, sessione nuova |
 
 I ruoli seguono la PR #362, ancora in bozza. Finché non è unita vale `doc/workflow-classificazione.md` di `main`.
@@ -186,7 +186,11 @@ non si ripete.
 
 ### 8.3 PD2 e PD3
 
-**PD2 · Capitale entrato.** Nuova `buildPaidInCapitalSeries(series, contributions, startMonth)` in `pensionReturn.ts`, pura.
+**PD2 · Capitale entrato.** Riverificata il 26/12/2026 su `main` 1bf3f0f, dopo PD1 e PD3. `computePensionReturn` e
+`valueEffectMonth` sono quelle attese: REN11 è già dentro, REN7 non è iniziata.
+
+*Un contribuente.* Nuova `buildPaidInCapitalSeries(result, contributions, months)` in `pensionPaidIn.ts`, pura: riceve la
+finestra già misurata da `computePensionReturn` e i mesi della curva.
 
 - La finestra e i versamenti contati sono gli stessi di `computePensionReturn`: mese di effetto dopo il primo punto e fino
   all'ultimo. Il filtro si estrae in una funzione usata da entrambe, non si copia.
@@ -194,16 +198,81 @@ non si ripete.
   mese. Un mese senza fotografia non ha punto, ma i suoi versamenti entrano nel punto successivo.
 - Prima della finestra misurata la linea non c'è.
 - **Identità**: all'ultimo punto, valore meno capitale = `marketGain`, al centesimo.
-- **Due o più blocchi** (D-PD11, proposta): la linea è la somma dei blocchi e si disegna solo se sono tutti misurati e con lo
-  stesso `windowStart`. Con finestre diverse lo spazio fra le linee non sarebbe la somma dei guadagni nei tile.
-- Con un blocco non misurato, o con una lettura fallita, resta la curva di oggi.
-- `NetWorthSparkline` prende una seconda serie facoltativa: scala verticale su entrambe, linea tratteggiata senza
-  riempimento, legenda «Valore» e «Capitale entrato» con testo e tratto, valori nel passaggio del mouse. Panoramica e
-  Patrimonio non la passano e devono restare identiche.
-- **Euro interi** nelle righe di Rendimento. Il segno si decide sulla cifra stampata, con `printedSign(valore, 0)`. Restano i
-  centesimi nel valore del fondo, nella tabella e nel conto di «Come si calcola».
-- Casi per Codex, oltre a quello del § 7: un versamento registrato il mese dopo; un mese senza fotografia; mercato negativo,
-  con la linea sopra la curva; due fondi con finestre diverse.
+
+*Due o più contribuenti* (D-PD11). Per ogni mese della curva, da quello in cui comincia l'ultima finestra in poi:
+capitale = somma, sui blocchi, di `startValue` più i versamenti del blocco dalla sua finestra fino a quel mese. Con le
+stesse date è la somma semplice.
+
+- **Identità**: all'ultimo punto, valore meno capitale = somma dei `marketGain` dei blocchi.
+- La linea può partire staccata dalla curva: quello spazio è il guadagno già fatto da chi ha cominciato prima.
+- **Le finestre devono anche finire nello stesso mese.** La prima stesura guardava solo l'inizio. Un fondo svuotato non ha il
+  punto di oggi e la sua finestra si ferma prima: la curva scende del suo intero valore, i versamenti restano, e lo spazio
+  non è più la somma dei guadagni. In quel caso la linea non si disegna. Se la fotografia del mese c'è già, la finestra
+  arriva a oggi su un valore vecchio: perciò basta che il blocco oggi valga zero.
+- Un blocco senza nemmeno un punto nella curva (fondo appena creato, valore zero) non conta e non la impedisce.
+
+Esempio inventato. Marco: 5.000 € a gennaio, 200 € al mese da febbraio ad agosto, oggi 6.560 €, mercato 160 €. Anna: 3.000 € ad
+aprile, 100 € al mese da maggio ad agosto, oggi 3.480 €, mercato 80 €. Ad aprile il fondo di Marco vale 5.630 €.
+
+| | Aprile: valore | Aprile: capitale | Oggi: valore | Oggi: capitale | Spazio oggi |
+| --- | --- | --- | --- | --- | --- |
+| D-PD11 (C) | 8.630 | 5.000 + 600 + 3.000 = 8.600 | 10.040 | 5.000 + 1.400 + 3.000 + 400 = 9.800 | 240 = 160 + 80 |
+| B | 8.630 | 8.630 | 10.040 | 8.630 + 800 + 400 = 9.830 | 210, non 240 |
+
+Schizzo oggi, A, B e C (scelta): https://claude.ai/artifact/PdT1uwYC65HM3n2Fkz5msS
+
+*Quando resta la curva di oggi*: un blocco con punti non misurato, finestre che finiscono in mesi diversi, versamenti o
+storico non letti. Con i versamenti non letti la pagina riceve una lista vuota: decide `contributionsError`, come per la
+frase e le cifre del tile, non lo stato dei blocchi.
+
+*Il grafico.* `NetWorthSparkline` prende una seconda serie facoltativa, lunga quanto la prima, con `null` nei mesi senza linea.
+
+- Scala verticale su entrambe, linea tratteggiata senza riempimento, valori nel passaggio del mouse. La riga del capitale
+  manca nei mesi senza linea.
+- La stessa curva morbida del valore: con mercato fermo le due linee devono coincidere anche fra un mese e l'altro.
+- Lo spazio fra le linee è tinto, come nello schizzo di D-PD5; sotto il valore resta la sfumatura di oggi.
+- Legenda come nello schizzo, al posto delle due cifre sotto la curva: tratto pieno e valore, tratteggio e capitale
+  entrato, a destra il mercato con il segno. Così non aggiunge righe. Se a 390 non sta su una riga, il mercato non si
+  stampa: lo dice già Rendimento. Senza la linea restano le due cifre di oggi.
+- Panoramica e Patrimonio non la passano e devono restare identiche.
+- La linea non dipende dall'anno fiscale: cambiare anno non la muove.
+
+*Euro interi.* Le righe di Rendimento li stampano già (`formatSignedEuro` toglie i centesimi se non si chiede altro). Restano il
+segno e il colore, da decidere sulla cifra stampata con `printedSign(valore, 0)`:
+
+- `RendimentoTile`, `PensionPairTable` (nata con PD3) e la risposta della riga chiusa in `pensionNarrative.ts` usano due
+  decimali: +0,30 € esce «0 €» in verde;
+- il «questo mese, effetto mercato» di Il fondo oggi non controlla lo zero: 0 € esce «+0 €» in verde con la freccia.
+- Le percentuali restano a due decimali. Restano i centesimi nel valore del fondo, nella tabella e nel conto di «Come si
+  calcola».
+- Ogni riga si arrotonda da sola: «Versamenti» più «Guadagno» può distare 1 € da «Crescita». Il conto al centesimo torna in
+  «Come si calcola».
+
+*Limite noto, non di PD2.* Se manca la fotografia del mese di un versamento, `computePensionReturn` lo toglie dal guadagno ma non
+dal TWR: 1.000 €, 100 € in un mese senza fotografia, poi 100 € e 1.200 € danno guadagno 0 e TWR +10%. Le due linee si toccano, ed è
+giusto. Il TWR lo corregge REN7.
+
+*Casi di prova*, oltre a quello del § 7. Li ha calcolati a mano Claude, che scrive anche il codice: il proprietario ha
+rinunciato a Codex per PD2 (26/12) e li approva lui prima del codice. Versamenti da 100 € al mese, salvo dove è scritto; il
+versamento del primo mese è già dentro il valore iniziale. Ogni cella è valore / capitale.
+
+| Caso | Aprile | Maggio | Giugno | Luglio (oggi) | Atteso |
+| --- | --- | --- | --- | --- | --- |
+| 1. Versamento di giugno registrato a luglio | 4.000 / 4.000 | 4.110 / 4.100 | 4.120 / 4.100 | 4.240 / 4.200 | +40 €. A giugno il capitale non sale: con la data di giugno sarebbe 4.200, una perdita finta di 80 € |
+| 2. Manca la fotografia di maggio | 4.000 / 4.000 | nessun punto | 4.220 / 4.200 | 4.330 / 4.300 | +30 €. Giugno prende due versamenti |
+| 3. Mercato negativo | 4.000 / 4.000 | 4.060 / 4.100 | 4.110 / 4.200 | 4.180 / 4.300 | −120 €, linea sopra la curva |
+| 5. Due contribuenti, uno svuota il fondo a luglio | 7.000 | 7.170 | 7.290 | 5.340 | Nessuna linea: una finestra finisce a giugno, l'altra a luglio |
+| 6. Pochi centesimi | 4.000 / 4.000 | 4.100 / 4.100 | 4.200 / 4.200 | 4.300,30 / 4.300 | +0,30 €: si stampa «0 €», senza segno né colore |
+
+Il caso 4 è l'esempio di Marco e Anna qui sopra. Nel caso 5 il primo fondo vale 5.000, 5.110, 5.220 e 5.340 €; il secondo 2.000,
+2.060, 2.070 e zero, con 50 € a maggio.
+
+I valori e i versamenti passati alle funzioni di oggi danno gli stessi guadagni, tutti misurabili: annualizzato sotto l'8%.
+
+*Come è stato scritto (PD2, 26/12).* La somma sui contribuenti e i casi senza linea stanno in `summarizePaidInCapital`
+(`pensionPaidIn.ts`, un file a parte: serve solo a questa pagina). A 390 la legenda ha solo valore ed entrato: il mercato
+compare da 768 in su. Previdenza pesa 652,7 KB su 663; FIRE passa a 874,2 e il suo tetto da 874 a 875. I casi sono in
+`__tests__/pensionPaidIn.test.ts`; la sonda «niente buchi» ha un caso in più, due contribuenti con date diverse.
 
 **PD3 · Due contribuenti.** Quando i blocchi sono esattamente due, Rendimento e Anno fiscale stampano una `<table>` con una
 colonna per persona e `<th scope>` per righe e colonne. In Anno fiscale tutti e due devono avere un blocco fiscale;
@@ -306,16 +375,16 @@ per fascia.
   Rendimento al posto di Dettaglio aperto. `pension.mobile.spec.ts`: tre righe, non quattro, e Versamenti con i totali.
 - **PD1, sonda.** Nuovo `e2e/pension.senza-buchi.spec.ts` con account proprio: 1, 2, 7 e 11 mesi, senza grafico, senza plafond,
   non misurabile e fondo non assegnato, a 1280 (mouse), 1440 e 1920. Il tile con il grafico va in `stretchedChart`.
-- **PD2.** Casi di Codex in `pensionReturn.test.ts`, compresa l'identità con `marketGain`; una prova che `NetWorthSparkline`
+- **PD2.** Casi del § 8.3 in `pensionReturn.test.ts`, compresa l'identità con `marketGain`; una prova che `NetWorthSparkline`
   senza seconda serie disegna gli stessi tracciati di prima.
 - **PD3.** Narrativa a due, e2e a 1440 della tabella, sonda con due fondi, con e senza plafond.
-- **Sul Mac**, per ogni PR: `perf:build` e `perf:budget` (Previdenza è a 705,3 KB su un tetto di 706), `mobile:budget` di
+- **Sul Mac**, per ogni PR: `perf:build` e `perf:budget` (per PD2 il tetto di Previdenza è 663 KB), `mobile:budget` di
   `previdenza`, giudizio visivo a 1440 e 390.
 - **Documenti, con PD1**: `doc/guide/previdenza.md`, `doc/indice.md`, `doc/cronologia.md`.
 
 ## 9. Punti aperti
 
-- D-PD11 si approva con la specifica di PD2, dopo la critica di Codex.
+- Altezza del grafico: il proprietario la riguarda con PD2 (scelta del 24/12).
 
 Chiusi con questa stesura: etichetta di gennaio con competenza dell'anno prima (§ 8.2), testi stato per stato (§ 8.4), conto
 della crescita sotto `desktop:` (§ 8.2: «Come si calcola», a ogni larghezza).
