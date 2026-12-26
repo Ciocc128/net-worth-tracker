@@ -178,6 +178,8 @@ import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { PageRest } from '@/components/ui/page-rest';
 import { RowAnswers } from '@/components/ui/row-answers';
 import { TILE_CELL_CLASS, TILE_ROW_CELL_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { LazyTransactionDialog } from '@/components/dialogs/lazyAmountDialogs';
+import { windowLoadFallback } from '@/components/dialogs/WindowLoadNotice';
 import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import { AllocazioneChain } from '@/components/allocation/AllocazioneChain';
 import { TileGridSkeleton } from '@/components/ui/tile-grid-skeleton';
@@ -260,8 +262,6 @@ function getInitialTab(param: string | null): AllocationTabId {
 // here: it would put them back in the page's initial graph (types only).
 const AccumuloTab = lazyComponent(() => import('@/components/allocation/AccumuloTab').then((m) => m.AccumuloTab));
 const StrategiaTab = lazyComponent(() => import('@/components/allocation/StrategiaTab').then((m) => m.StrategiaTab));
-// «Registra» of the review opens the ledger's dialog (RC3): a chunk of its own, never in the page's first load.
-const TransactionDialog = lazyComponent(() => import('@/components/assets/TransactionDialog').then((m) => m.TransactionDialog));
 const LAZY_TABS = [AccumuloTab, StrategiaTab];
 const ACCUMULO_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 7, lines: 8 }, { span: 5, lines: 8 }];
 const STRATEGIA_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 12, lines: 10 }, { span: 7, lines: 8 }, { span: 5, lines: 6 }];
@@ -1210,8 +1210,8 @@ export default function AllocationPage() {
         />
       )}
       {registerOrder && registerAsset && openReview && (
-        <TransactionDialog
-          fallback={null}
+        <LazyTransactionDialog
+          fallback={windowLoadFallback}
           open
           onClose={() => setRegisterOrder(null)}
           asset={registerAsset}

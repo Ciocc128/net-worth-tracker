@@ -77,8 +77,17 @@ aggiunta a Patrimonio alleggerisce qualcosa o alza il tetto.
 +5,7 per il campo degli importi nella finestra Spese e nel piano dei budget. Era già rossa su main e il tetto resta 804
 di proposito: si alleggerisce, non si alza.
 
+**2026-12-26, giro Mac di VI2 (#390, `a4e3740` contro main 73a4026)**: il campo degli importi portava tre route oltre il
+tetto (Patrimonio 777,2 → 784,9, Storico 811,1 → 816,6, Impostazioni 683,3 → 688,3). Invece di alzarli, le finestre con un
+importo sono ora UN chunk pigro (`components/dialogs/amountDialogs.ts`, aperto da `lazyAmountDialogs.ts` e precaricato a
+pagina pronta). Con main d21b54d: Patrimonio 697,2, Storico 809,3, Impostazioni 677,4; `--write` abbassa i tetti di Patrimonio
+e di Previdenza, già alleggerita su main. Una finestra nuova con un importo entra in quel file: con due o più chunk il
+bundler rimescola il codice condiviso e altre route passano il loro tetto. Misura `perf:build` nel cloud, che dà le cifre
+del Mac al decimo.
+
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
+| 2026-12-26 | `/dashboard/buste-paga` (fork) | 697 → 699 (698.2) | VI2 (#390) | La route non carica codice di VI2: cambia il raggruppamento dei chunk condivisi quando le finestre con un importo escono dal JS iniziale di Patrimonio (−74 KB), Storico e Impostazioni. Sei divisioni diverse provate, nessuna sotto 698.2. Confermato dal proprietario il 2026-12-26. |
 | 2026-12-26 | due route (fork) | /dashboard/traguardi 832 → 833 (832.3) · /dashboard/history 812 → 813 (812.9) | REN5 «quanto ha reso uno strumento» | Le due route non caricano codice di REN5: cambia il raggruppamento dei chunk condivisi (`perf:build` nel cloud, main 15ee442 e ramo nella stessa sessione). Movimenti è ora un chunk a sé e Patrimonio scende da 777,2 a 771,5 KB gz sotto il tetto di 778. Da confermare dal proprietario. |
 | 2026-12-25 | `/dashboard/performance` (fork) | 694 → 695 (694.2; main 694.0 nella stessa sessione) | REN3a (#385) | `listDistributions` in `returnFlows.ts`: un solo elenco dei dividendi per i rendimenti della pagina e per i totali del PDF. Main era già al tetto. Due varianti più compatte arrivavano a 694.1, sempre oltre: tenuto il codice già rivisto. Misura `perf:build` nel cloud, dove le altre route danno le cifre del Mac. Confermato dal proprietario il 2026-12-26 |
 | 2026-12-25 | otto route (fork) | / 554 → 555 (554.2) · /login 493 → 494 (493.5) · /dashboard/assets 776 → 778 (777.2) · /dashboard/assistant 720 → 721 (720.1) · /dashboard/fire-simulations 872 → 873 (872.1) · /dashboard/hall-of-fame 650 → 651 (650.6) · /dashboard/performance 692 → 694 (693.9) · /dashboard/settings 683 → 684 (683.2) | REN12a «i Rendimenti seguono le spese» (#382) | Rendimenti +2,2 KB gz (691,7 → 693,9): l'impronta delle spese, la lettura con le sue righe, il periodo personalizzato come query; le altre +0,1…0,8 dal codice condiviso. `/`, /login e /dashboard/assets erano già sopra il tetto su main (554,1 · 493,3 · 776,4). Misura `perf:build` sul Mac, main aaeb3e9 contro 27e5cb611 nella stessa sessione, tetto = misura arrotondata su. Restano rosse, come prima, Panoramica, Allocazione e Cashflow. **Da confermare dal proprietario.** |

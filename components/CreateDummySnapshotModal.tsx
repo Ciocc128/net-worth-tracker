@@ -17,9 +17,11 @@ import { useState } from 'react';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { describeDummySnapshotResult, generateDummySnapshots } from '@/lib/services/dummySnapshotGenerator';
+import { EURO, draftProblem, readableValue, seedDraft, type NumberDraft, type NumberRule } from '@/lib/utils/numberInput';
 import { toast } from 'sonner';
 
 interface CreateDummySnapshotModalProps {
@@ -28,70 +30,71 @@ interface CreateDummySnapshotModalProps {
   userId: string;
 }
 
+/** Monthly growth: a fall too, never below −100%. */
+const GROWTH: NumberRule = { kind: 'percent', signed: true, min: -100 };
+
+const seedNetWorth = () => seedDraft(50000, EURO);
+const seedGrowth = () => seedDraft(0.8, GROWTH);
+const seedIncome = () => seedDraft(3000, EURO);
+const seedExpenses = () => seedDraft(2500, EURO);
+
 export function CreateDummySnapshotModal({
   open,
   onOpenChange,
   userId,
 }: CreateDummySnapshotModalProps) {
-  const [initialNetWorth, setInitialNetWorth] = useState<string>('50000');
-  const [monthlyGrowthRate, setMonthlyGrowthRate] = useState<string>('0.8');
+  const [initialNetWorth, setInitialNetWorth] = useState<NumberDraft>(seedNetWorth);
+  const [monthlyGrowthRate, setMonthlyGrowthRate] = useState<NumberDraft>(seedGrowth);
   const [numberOfMonths, setNumberOfMonths] = useState<string>('24');
-  const [averageMonthlyIncome, setAverageMonthlyIncome] = useState<string>('3000');
-  const [averageMonthlyExpenses, setAverageMonthlyExpenses] = useState<string>('2500');
+  const [averageMonthlyIncome, setAverageMonthlyIncome] = useState<NumberDraft>(seedIncome);
+  const [averageMonthlyExpenses, setAverageMonthlyExpenses] = useState<NumberDraft>(seedExpenses);
   const [generateExpenses, setGenerateExpenses] = useState(true);
+  // After a refused submit every field says what is wrong with it.
+  const [isRefused, setIsRefused] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
+  const netWorth = readableValue(initialNetWorth) ?? 0;
+  const growthRate = readableValue(monthlyGrowthRate) ?? 0;
+  const income = readableValue(averageMonthlyIncome) ?? 0;
+  const expenses = readableValue(averageMonthlyExpenses) ?? 0;
+
+  const incomeProblem = generateExpenses
+    ? draftProblem(averageMonthlyIncome, EURO, { required: 'Inserisci le entrate mensili', positive: 'Le entrate devono essere maggiori di zero' })
+    : null;
+  const expensesProblem = generateExpenses
+    ? (draftProblem(averageMonthlyExpenses, EURO, { required: 'Inserisci le spese mensili, anche 0' }) ??
+      (incomeProblem === null && expenses >= income ? 'Le spese devono essere minori delle entrate' : null))
+    : null;
+  const problems = {
+    'initial-net-worth': draftProblem(initialNetWorth, EURO, {
+      required: 'Inserisci il patrimonio iniziale',
+      positive: 'Il patrimonio iniziale deve essere maggiore di zero',
+    }),
+    'growth-rate': draftProblem(monthlyGrowthRate, GROWTH, {
+      required: 'Inserisci la crescita mensile, anche 0',
+      min: { value: -100, message: 'La crescita non può essere sotto −100%' },
+    }),
+    'average-income': incomeProblem,
+    'average-expenses': expensesProblem,
+  };
+  const errorOf = (field: keyof typeof problems) => (isRefused ? (problems[field] ?? undefined) : undefined);
+
   /**
-   * Sequential validation with early exit pattern
-   *
-   * Validation Order:
-   * 1. Net worth (positive, not NaN)
-   * 2. Growth rate (-100% to any positive %)
-   * 3. Months (1-120, prevents infinite loops)
-   * 4. If generateExpenses enabled:
-   *    - Income (positive)
-   *    - Expenses (positive AND < income)
-   *
-   * Why early exit? Show specific error to user immediately,
-   * don't overwhelm with multiple validation errors at once.
+   * The figures first, each said under its own field, then the months (1-120, prevents infinite loops).
    */
   const handleGenerate = async () => {
-    const netWorth = parseFloat(initialNetWorth);
-    const growthRate = parseFloat(monthlyGrowthRate);
     const months = parseInt(numberOfMonths);
-    const income = parseFloat(averageMonthlyIncome);
-    const expenses = parseFloat(averageMonthlyExpenses);
 
-    if (isNaN(netWorth) || netWorth <= 0) {
-      toast.error('Inserisci un Net Worth iniziale valido');
-      return;
-    }
-
-    if (isNaN(growthRate) || growthRate < -100) {
-      toast.error('Inserisci una percentuale di crescita valida');
+    const refused = Object.entries(problems).find(([, problem]) => problem !== null);
+    if (refused) {
+      setIsRefused(true);
+      document.getElementById(refused[0])?.focus();
       return;
     }
 
     if (isNaN(months) || months <= 0 || months > 120) {
       toast.error('Inserisci un numero di mesi valido (1-120)');
       return;
-    }
-
-    if (generateExpenses) {
-      if (isNaN(income) || income <= 0) {
-        toast.error('Inserisci entrate mensili medie valide');
-        return;
-      }
-
-      if (isNaN(expenses) || expenses < 0) {
-        toast.error('Inserisci spese mensili medie valide');
-        return;
-      }
-
-      if (expenses >= income) {
-        toast.error('Le spese non possono essere maggiori o uguali alle entrate');
-        return;
-      }
     }
 
     setIsGenerating(true);
@@ -114,11 +117,12 @@ export function CreateDummySnapshotModal({
       onOpenChange(false);
 
       // Reset form
-      setInitialNetWorth('50000');
-      setMonthlyGrowthRate('0.8');
+      setIsRefused(false);
+      setInitialNetWorth(seedNetWorth());
+      setMonthlyGrowthRate(seedGrowth());
       setNumberOfMonths('24');
-      setAverageMonthlyIncome('3000');
-      setAverageMonthlyExpenses('2500');
+      setAverageMonthlyIncome(seedIncome());
+      setAverageMonthlyExpenses(seedExpenses());
     } catch (error) {
       console.error('Error generating dummy snapshots:', error);
       toast.error('Errore durante la creazione degli snapshot');
@@ -154,14 +158,13 @@ export function CreateDummySnapshotModal({
               <Label htmlFor="initial-net-worth">
                 Net Worth Iniziale (€)
               </Label>
-              <Input
+              <NumberField
                 id="initial-net-worth"
-                type="number"
+                rule={EURO}
                 value={initialNetWorth}
-                onChange={(e) => setInitialNetWorth(e.target.value)}
-                placeholder="50000"
-                min="0"
-                step="1000"
+                onChange={setInitialNetWorth}
+                error={errorOf('initial-net-worth')}
+                placeholder="50.000"
               />
               <p className="text-xs text-muted-foreground">
                 Valore di partenza del patrimonio
@@ -172,16 +175,16 @@ export function CreateDummySnapshotModal({
               <Label htmlFor="growth-rate">
                 Crescita Mensile (%)
               </Label>
-              <Input
+              <NumberField
                 id="growth-rate"
-                type="number"
+                rule={GROWTH}
                 value={monthlyGrowthRate}
-                onChange={(e) => setMonthlyGrowthRate(e.target.value)}
-                placeholder="0.8"
-                step="0.1"
+                onChange={setMonthlyGrowthRate}
+                error={errorOf('growth-rate')}
+                placeholder="0,8"
               />
               <p className="text-xs text-muted-foreground">
-                Percentuale di crescita mensile media del portfolio (0.5-1.0% realistico → 6-12% annuo)
+                Percentuale di crescita mensile media del portfolio (0,5-1,0% realistico → 6-12% annuo)
               </p>
             </div>
 
@@ -226,14 +229,13 @@ export function CreateDummySnapshotModal({
                   <Label htmlFor="average-income">
                     Entrate Mensili Medie (€)
                   </Label>
-                  <Input
+                  <NumberField
                     id="average-income"
-                    type="number"
+                    rule={EURO}
                     value={averageMonthlyIncome}
-                    onChange={(e) => setAverageMonthlyIncome(e.target.value)}
-                    placeholder="3000"
-                    min="0"
-                    step="100"
+                    onChange={setAverageMonthlyIncome}
+                    error={errorOf('average-income')}
+                    placeholder="3.000"
                   />
                   <p className="text-xs text-muted-foreground">
                     Media delle entrate mensili (con variabilità ±8%)
@@ -244,14 +246,13 @@ export function CreateDummySnapshotModal({
                   <Label htmlFor="average-expenses">
                     Spese Mensili Medie (€)
                   </Label>
-                  <Input
+                  <NumberField
                     id="average-expenses"
-                    type="number"
+                    rule={EURO}
                     value={averageMonthlyExpenses}
-                    onChange={(e) => setAverageMonthlyExpenses(e.target.value)}
-                    placeholder="2500"
-                    min="0"
-                    step="100"
+                    onChange={setAverageMonthlyExpenses}
+                    error={errorOf('average-expenses')}
+                    placeholder="2.500"
                   />
                   <p className="text-xs text-muted-foreground">
                     Media delle spese mensili (distribuite tra fisse, variabili e debiti)

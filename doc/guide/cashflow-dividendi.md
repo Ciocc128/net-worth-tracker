@@ -105,7 +105,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   an account or a house, held or sold («· venduto»), plus the record's own instrument on an edit; it
   stays mounted while the assets load (disabled). The withholding proposal is the instrument's own
   `taxRate` over the gross per unit, on a new record and an untouched field only; a bond's payment
-  defaults to «Cedola». The summary is a `bg-muted` block in the mono face with no sign colour.
+  defaults to «Cedola». The summary is a `bg-muted` block in the mono face with no sign colour. The form
+  works per unit and the record stores totals: a total goes back as it was unless its own per-unit figure
+  or the units change (`dividendTotals`, `lib/utils/dividendFigures.ts`; 10 € on 3000 units came back 9,90 €).
 - **The row is reachable and its delete arms in place.** The instrument's name in the desktop table
   is a `<button>` («Dettagli: la cedola di BTP del 10/09/2026») that opens the record and receives the
   focus back (`returnFocusTo`); the two actions name their record; the delete is `useArmedDelete`

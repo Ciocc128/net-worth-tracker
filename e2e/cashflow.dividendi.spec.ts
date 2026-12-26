@@ -138,7 +138,7 @@ test('the form refuses in the reading line, proposes the instrument’s rate, wr
 
   // The withholding is proposed at the instrument's own rate: 12,5% of 6,50 € is 0,8125 €.
   await dialog.locator('#grossAmountPerShare').fill('6.5');
-  await expect(dialog.locator('#withholdingTax')).toHaveValue('0.8125');
+  await expect(dialog.locator('#withholdingTax')).toHaveValue('0,8125');
   await expect(dialog.getByText('proposta al 12,5%')).toBeVisible();
 
   await dialog.locator('#exDate').fill(isoDaysAgo(2));
