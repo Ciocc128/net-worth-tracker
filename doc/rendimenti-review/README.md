@@ -172,19 +172,20 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
 ### 3.8 REN15b decisions (proposed)
 
-2026-12-26 · [Specification](ren15b.md). **Not taken yet**: they wait for Codex's critique and Giorgio's approval. D-REN83 is free.
+2026-12-26 · [Specification](ren15b.md). Revised after Codex's critique (REN15b § 10). **Not taken yet**: they wait for Codex's check of the corrections and Giorgio's approval.
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
 | D-REN74 | REN15b is Critico e diffuso: it changes the evening snapshot and every flow of the running month. | — |
 | D-REN75 | The snapshot of the running month is saved with a copy of its movements, and Rendimenti reads the two together. New or corrected movements arrive with the next snapshot. | Comparing `createdAt` and `updatedAt`, which loses edits and deletions. Comparing live balances. Never showing the running month |
-| D-REN76 | Of the copy count: expenses up to the capture day and already applied, trades, contributions, and dividends already credited. | The day alone, as today |
-| D-REN77 | Balances and movements are read and saved in one transaction. A failed copy never blocks the snapshot. | Two separate writes. Failing the snapshot |
-| D-REN78 | A movement moved to a closed month counts only there. One moved from a closed month into the running one withholds the running month. | Counting it twice or never until the evening |
-| D-REN79 | Without a usable copy the period stops at the last closed month, and the page says why. | Falling back to today's calculation, which can be wrong without a sign |
-| D-REN80 | The period shown ends on the day of the snapshot. | The end of the month, as today |
+| D-REN76 | A movement counts only with the trace of its effect: rows up to the capture day, applied and with a certain day; dividends with their income row; trades; contributions. A payment without a row waits for it, or for the end of the month. | The day alone, as today. Reading a missing dividend category as a proof of payment |
+| D-REN77 | Balances and movements are read at one instant, without locks, then saved together in a short transaction. If the copy fails, a second path saves the snapshot alone. | One large transaction, which can hold up the user's writes. Failing the snapshot |
+| D-REN78 | A movement moved to a closed month counts only there. One brought into the running month from another withholds it until the next snapshot. The server decides, by original id and Firestore's creation time. | Counting it twice or never. Trusting the device's clock |
+| D-REN79 | Without a usable copy the period stops at the last closed valuation, and the page says why. | Falling back to today's calculation, which can be wrong without a sign |
+| D-REN80 | The period shown ends on the day of the snapshot. That day, not the hour, also closes the weights of REN16. | The end of the month, as today |
 | D-REN81 | The writer goes to main first and has no visible effect. The reader ships with the core (D-REN27). | One pull request, with no copies on the day of the release |
 | D-REN82 | Page, custom periods, attribution, AI commentary and PDF follow the copy. YOC, current yield and «Plusvalenze realizzate» stay live. Emails cover closed periods only. | Freezing every figure of the page |
+| D-REN83 | First of all, pension contributions become one transaction, and a settlement that finds no account leaves a mark. | Declaring the limit, with a false +5% if the snapshot falls in between |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 
@@ -210,7 +211,7 @@ Reject future dates, unapplied rows and operations known to post after capture.
 Creation time alone cannot establish inclusion. An import can represent an earlier
 balance, and edits may replace a previously included amount. On conflicting evidence
 retain the last coherent valuation or mark unavailable, never silently combine
-versions. [REN15b](ren15b.md) specifies the evidence rules (D-REN74–82, proposed): the snapshot
+versions. [REN15b](ren15b.md) specifies the evidence rules (D-REN74–83, proposed): the snapshot
 is saved with a copy of the movements it contains.
 
 **Dated totals.** Storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
@@ -363,7 +364,7 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 The following items remain open for specification or implementation as indicated.
 
 - [REN15a](ren15a.md) — specified (D-REN65–72). Implementation measures real document sizes and the time of the whole cron.
-- [REN15b](ren15b.md) — specified, D-REN74–82 to be approved. It settles same-day edits and imports. Its § 9 lists what to prove before the code.
+- [REN15b](ren15b.md) — specified, D-REN74–83 to be approved. It settles same-day edits and imports. Its § 9 lists what to prove before the code.
 - REN16 — confirm unresolved links, day weights and partial window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
   [REN5](ren5.md) settles closed-position end dates (D-REN58) and the 365-day instrument display
