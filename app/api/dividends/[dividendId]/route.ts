@@ -87,10 +87,11 @@ export async function PUT(
     await updateDividend(dividendId, markCorrected ? { ...updates, manuallyEdited: true } : updates, existingDividend);
 
     // If dividend has linked expense, update it too. The link is read AFTER the update: the evening cron may have
-    // written the row, on the amounts of before, since the read above.
-    const updatedDividend = await getDividendById(dividendId);
-    if (updatedDividend?.expenseId) {
-      try {
+    // written the row, on the amounts of before, since the read above. The dividend is SAVED by now: nothing below may
+    // answer that it is not.
+    try {
+      const updatedDividend = await getDividendById(dividendId);
+      if (updatedDividend?.expenseId) {
         // The landing category, read server-side (the client readers are refused in a route).
         const landing = await resolveDividendIncomeCategory(updatedDividend.userId);
         if (landing) {
@@ -101,10 +102,10 @@ export async function PUT(
             landing.subCategoryName
           );
         }
-      } catch (expenseError) {
-        console.error('Error updating linked expense:', expenseError);
-        // Don't fail the dividend update if expense update fails
       }
+    } catch (expenseError) {
+      console.error('Error updating linked expense:', expenseError);
+      // Don't fail the dividend update if expense update fails
     }
 
     return NextResponse.json({

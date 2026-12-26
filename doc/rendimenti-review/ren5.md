@@ -194,7 +194,7 @@ The three figures appear together, once, after a trade. No old total may be pain
 **Payments follow the ledger as it is when they are written.** The update of a payment after a trade, and the cron's recheck, read payment, instrument and ledger in the
 transaction that writes, so of two trades saved together the slower one cannot put back the older quantity. A payment corrected by hand or paid meanwhile is left alone.
 If the transaction cannot settle, `paymentsSynced` is false. The Cashflow row too is written on the payment as its own transaction reads it, never on the copy the cron
-listed: a payment corrected, paid, moved to another day or removed meanwhile is paid as it is now, or not at all. The exchange rate is asked outside the transaction.
+listed, and the same transaction checks that the payment is still due in that run: a payment corrected, paid, moved to another day or removed meanwhile is paid as it is now, or not at all. The exchange rate is asked outside the transaction.
 
 **What is not guaranteed.**
 
@@ -413,6 +413,14 @@ Codex, check of the fixes on `30ba3cd`, 2026-12-26. B1, B2, B3 and C1 closed.
 | B4 A partial edit can be superseded between the route's read and the first transaction | Blocking | Fixed: the save compares with the amounts the route read |
 | B5 The cron pays the copy it listed when the recheck answers «unchanged» | Blocking | Fixed: it reads the payment again, and the row is written on the stored one. An edit saved while the cron writes the row reaches the row too |
 | T1 The in-memory transactions can lose a write | Medium, tests only | Fixed: version taken with the snapshot, check and writes in one step, `adminFake.test.ts` |
+
+Codex, second check on `8d6c888`, 2026-12-26. B4 and T1 closed.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| B5.1 A payment moved to tomorrow after the cron's last check is credited today | Blocking | Fixed: `payDividend` asks `isPayable` of the payment its transaction reads |
+| B5.2 A failed read after the save makes the PUT answer 500 | Blocking | Fixed: everything after the save is non-blocking, as before |
+| B5.3 The cron reports the amount and the count of its own copy | Medium | Fixed: it reports what the transaction wrote. `dividendPaymentDay.test.ts` |
 
 ## 10. Implementation notes (2026-12-26)
 

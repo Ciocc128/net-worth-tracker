@@ -81,21 +81,28 @@ async function readCreditableAccount(
   return { ref, quantity: (data.quantity as number) ?? 0 };
 }
 
+/** What `payDividend` did: the row it wrote, with its amount, or why it wrote none. */
+export type DividendPayment =
+  | { kind: 'written'; expenseId: string; amount: number }
+  | { kind: 'alreadyPaid'; expenseId: string }
+  | { kind: 'notPayable' };
+
 /**
- * Create the income row of a dividend and return its id. Uses the EUR-converted net when the
+ * Write the income row of a dividend. Uses the EUR-converted net when the
  * dividend is foreign and has one, the native net otherwise — to the cent. Credits the account
  * the rule resolves, atomically with the row. Amount, date and account come from the dividend as the transaction
  * reads it, never from the caller's copy: it may have been corrected since. Idempotent: a dividend that already has its row
- * returns that row's id and moves nothing.
+ * keeps it and moves nothing.
+ *
+ * @param isPayable - Asked of the dividend as the transaction reads it: false writes nothing. For the cron, whose
+ *   payment may have been moved to another day since it was listed. Without it a row can be written ahead of the payment.
  */
-export async function createExpenseFromDividend(
-  dividend: Dividend,
-  categoryId: string,
-  categoryName: string,
-  subCategoryId?: string,
-  subCategoryName?: string,
-  now: Date = new Date()
-): Promise<string> {
+export async function payDividend(
+  dividend: Pick<Dividend, 'id' | 'userId'>,
+  category: DividendSyncCategory,
+  { now = new Date(), isPayable }: { now?: Date; isPayable?: (stored: Dividend) => boolean } = {}
+): Promise<DividendPayment> {
+  const { categoryId, categoryName, subCategoryId, subCategoryName } = category;
   try {
     const expenseRef = adminDb.collection(EXPENSES_COLLECTION).doc();
     const dividendRef = adminDb.collection(DIVIDENDS_COLLECTION).doc(dividend.id);
@@ -103,6 +110,7 @@ export async function createExpenseFromDividend(
     const result = await adminDb.runTransaction(async (tx) => {
       // ALL reads before ANY write: the dividend (owner, idempotency), then the account.
       const dividendSnap = await tx.get(dividendRef);
+      if (!dividendSnap.exists && isPayable) return { payment: { kind: 'notPayable' } as const }; // removed since it was listed
       // The second defence of A1 (doc/sicurezza/README.md RS4): the object a caller passes must
       // declare the stored dividend's account — otherwise a forged `userId` would write a row and move a balance in someone else's account.
       const storedOwnerId = dividendSnap.exists ? (dividendSnap.data()?.userId as string | undefined) : undefined;
@@ -110,8 +118,9 @@ export async function createExpenseFromDividend(
         throw new Error(`Dividend ${dividend.id} is not stored for the account it declares`);
       }
       const existingExpenseId = dividendSnap.data()?.expenseId as string | undefined;
-      if (existingExpenseId) return { expenseId: existingExpenseId, credited: false, written: null };
+      if (existingExpenseId) return { payment: { kind: 'alreadyPaid', expenseId: existingExpenseId } as const };
       const current = { ...(dividendSnap.data() as Dividend), id: dividend.id };
+      if (isPayable && !isPayable(current)) return { payment: { kind: 'notPayable' } as const };
       const paymentDate = toDate(current.paymentDate);
       const { amount, currency, isConvertedToEur } = dividendIncomeAmount(current);
       const accountId = await findAccountToCredit(tx, current, paymentDate, now);
@@ -134,23 +143,40 @@ export async function createExpenseFromDividend(
       });
       if (account) tx.update(account.ref, { quantity: roundToCents(account.quantity + amount), updatedAt: now });
       tx.update(dividendRef, { expenseId: expenseRef.id, updatedAt: Timestamp.fromDate(now) });
-      return { expenseId: expenseRef.id, credited: !!account, written: { paymentDate, amount, currency } };
+      return {
+        payment: { kind: 'written', expenseId: expenseRef.id, amount } as const,
+        row: { paymentDate, currency, credited: !!account },
+      };
     });
 
     // The ROW is an input of the Panoramica (the month's income) whether or not an account was
     // credited: invalidating only on a credit left an uncredited payment out of it for hours.
-    if (result.written) {
+    if (result.row) {
+      const { paymentDate, currency, credited } = result.row;
       await invalidateDashboardOverviewSummaryServer(dividend.userId, 'dividend_income_created');
       // A payment in a month that is not the running one: its monthly totals (doc/totali-mensili § 5.2).
-      await rebuildExpenseTotalsForDates(dividend.userId, [result.written.paymentDate], 'dividend_income_created', now);
-      const { amount, currency } = result.written;
-      console.log(`[dividendIncomeService] Income row in ${currency} (amount: ${amount.toFixed(2)}, credited: ${result.credited})`);
+      await rebuildExpenseTotalsForDates(dividend.userId, [paymentDate], 'dividend_income_created', now);
+      console.log(`[dividendIncomeService] Income row in ${currency} (amount: ${result.payment.amount.toFixed(2)}, credited: ${credited})`);
     }
-    return result.expenseId;
+    return result.payment;
   } catch (error) {
     console.error('Error creating expense from dividend:', error);
     throw new Error('Failed to create expense from dividend');
   }
+}
+
+/** `payDividend` for a caller that wants a row whatever the date: returns its id, also when it was already there. */
+export async function createExpenseFromDividend(
+  dividend: Dividend,
+  categoryId: string,
+  categoryName: string,
+  subCategoryId?: string,
+  subCategoryName?: string,
+  now?: Date
+): Promise<string> {
+  const payment = await payDividend(dividend, { categoryId, categoryName, subCategoryId, subCategoryName }, { now });
+  if (payment.kind === 'notPayable') throw new Error('Failed to create expense from dividend');
+  return payment.expenseId;
 }
 
 /** What a stored income row has ALREADY moved on its account; `undefined` when none, or pending. */

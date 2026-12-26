@@ -162,7 +162,8 @@ Contract: `doc/rendimenti-review/ren5.md`. `computeInstrumentReturn` (`lib/utils
   answer (the scheduled payments did not follow) is a warning toast; the trade is valid.
 - **A payment is recalculated in the transaction that writes it** (`recalculateOpenPayment`, for the trade and for the cron): never write a plan
   computed on an earlier read, two trades saved together would leave the older quantity. `runWithRates` asks the exchange rate between two runs.
-  Same rule for the money: `createExpenseFromDividend` takes amount, date and account from the payment its transaction reads, not from its argument.
+  Same rule for the money: `payDividend` takes amount, date and account from the payment its transaction reads, not from its argument, and there the cron
+  asks whether it is still due.
 - **The net and the euro fields of a payment follow its edit** (`resolveMoneyFields`), on the document as it is at the write; a partial edit that meets another one is refused (409): with no rate to be had the stored rate serves the
   same currency; a new currency refuses the save (503, nothing written).
 - **`AssetMovementsDialog` is a chunk of its own** in Patrimonio, preloaded when idle: it brings the XIRR solver. Never import a
