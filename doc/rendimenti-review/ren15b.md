@@ -8,9 +8,9 @@ Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
 Verifica: the cases of § 6 by hand, Vitest in Europe/Rome and UTC, emulator suite, perf:budget, read counts.
 ```
 
-2026-12-26, revised the same day after Codex's critique (§ 10) · [Core task](tasks.md#ren15b--current-snapshot-coherence) · After REN12a (#382, on main) and REN15a (PR #397, code not on main yet).
-[D-REN8](README.md) and D-REN27 apply. [D-REN74–83](README.md#38-ren15b-decisions-proposed) are **proposed**: they wait for Codex's
-check of the corrections and Giorgio's approval. This document changes no code.
+2026-12-26, revised the same day after Codex's critique and its check (§ 10) · [Core task](tasks.md#ren15b--current-snapshot-coherence) · After REN12a (#382, on main) and REN15a (PR #397, code not on main yet).
+[D-REN8](README.md) and D-REN27 apply. [D-REN74–83](README.md#38-ren15b-decisions-proposed) are **proposed**: Codex has
+checked the corrections (§ 10) and they wait for Giorgio's approval. This document changes no code.
 
 ## 1. Outcome and scope (AFU)
 
@@ -19,7 +19,7 @@ Rendimenti compares the two. A purchase made the next morning is subtracted from
 
 After REN15b the running month is measured with the movements **as they were when the snapshot was taken**. The page says which day the figures reach.
 
-Included: the copy saved with the snapshot, its reader, the period shown, every consumer of § 5, and pension contributions recorded in one transaction (§ 3.4). Excluded: matching of trades, dividends and transfers (REN1), dated weights
+Included: the copy saved with the snapshot, its reader, the period shown, every consumer of § 5, and the writes of § 3.4 made complete: pension contributions, corrections of a paid dividend, settlements with no account. Excluded: matching of trades, dividends and transfers (REN1), dated weights
 (REN16), full period labels (REN14), closed months, which keep counting whole (D-RM4), Panoramica and Storico, which keep showing the live value.
 
 ### What happens today
@@ -74,7 +74,7 @@ app leaves when the money moves.
 
 | Source | Counts in the running month | Does not count |
 | --- | --- | --- |
-| Expenses, income, transfers | Italian day ≤ capture day, and none of the reasons beside | `balancePending`. No certain day (`hasNoDay`, D-IM9): its date is technical. Settlement skipped because the account is missing (§ 3.4) |
+| Expenses, income, transfers | Italian day ≤ capture day, and none of the reasons beside | `balancePending`. No certain day (`hasNoDay`, D-IM9): its date is technical. A row that is not a transfer, whose own account was skipped because it is missing (§ 3.4) |
 | Trades | All: trade, holding and cash are written in one transaction | — |
 | Dividends and coupons | `expenseId` is set, and its row is in the copy and counts, or is dated in a closed month | No `expenseId`, whatever the date and the category |
 | Pension contributions | Those with `valueEffectMonth` = the month | — |
@@ -83,7 +83,10 @@ For a dividend, two questions stay apart. *Was it paid?* `expenseId` answers, be
 or point outside the base: the existing `insideBase` rule then treats the payment as return that left the base. The missing category is no longer read as a proof of payment.
 
 The consequence is deliberate. A payment with no row (no dividend category set, a late scraped dividend, a coupon the cron still has to recover) **waits**: it is left out of the running month and enters
-when the row is written, or when the month closes and counts whole (D-RM4). Reconciling a payment with a row typed by hand stays with REN1 (D-REN54).
+when the row is written, or when the month closes and counts whole (D-RM4). What waits is the **distribution**. If a balance kept by hand already contains the money, the value shows it at once (A30).
+
+A row typed by hand in the dividend category, with no record naming it, keeps counting by itself as today (A29). Reconciling it with a payment that has no row stays with REN1 (D-REN54), which therefore
+receives the excluded payments too (§ 4.2).
 
 Registry and sale taxes follow the trades and dividends they come from. A future trade cannot be entered today; if one is found dated after the capture day, the month is withheld (`future-trade`).
 Closed months do not change: a row with no certain day still counts there (D-IM8).
@@ -123,19 +126,20 @@ Above 921,600 bytes (900 KiB) for the whole document, names and overhead include
 ### 3.2 Sequence (D-REN77)
 
 1. Settle the due rows and refresh prices, as today.
-2. **One read-only transaction** reads assets, the month's four sources and the existing snapshot. It takes no locks, so no write of the user waits for it. Its read time becomes `capturedAt` and the snapshot's
-   `updatedAt`. Year, month, `captureDay` and document ids all derive from it.
+2. A first read of the snapshot document gives a server time (`DocumentSnapshot.readTime`). **One read-only transaction fixed at that `readTime`** then reads assets, the month's four sources and the existing snapshot. It takes no locks, so
+   no write of the user waits for it. That time is `capturedAt` and the snapshot's `updatedAt`. Year, month, `captureDay` and document ids all derive from it, never from the clock of the process.
 3. If the Italian day of the read time is not the day the settlement ran for, or the query's month, everything starts again from 1, once. A second miss is an error. April is never written under March.
 4. Build the snapshot and the copy, in memory.
 5. **One short transaction** reads the snapshot document again and writes both. If its `captureId` or `updatedAt` are not those read in 2, somebody else wrote: go back to 2, at most twice, then leave theirs and
-   report `superseded`. An old reading never replaces a newer one. The note and the `previous` pointer are taken from this second reading.
+   report `superseded`. An old reading never replaces a newer one.
+   The copy is one per account and serves two months at midnight, so the transaction reads **it** too: if the stored one has a later `capturedAt`, it stays, and only the snapshot of the month that was read is written, without `captureId`. The note and the `previous` pointer are taken from this second reading.
 
-A movement saved after step 2 is in neither document, and one saved before is in both.
+A movement saved after the read time is in neither document, and one saved before is in both. `capturedAt` and every `createTime` keep Firestore's full precision until they are compared: a `Date` would lose what is below the millisecond.
 
 **A failed copy does not cost the snapshot.** If reading the sources, building or publishing fails:
 
 - first the snapshot is read again. If it carries this attempt's `captureId`, the commit had succeeded and only its answer was lost: done;
-- otherwise a smaller transaction writes the snapshot alone, without `captureId`, from the assets of step 2 or from a new reading, under the same check of step 5.
+- otherwise a smaller transaction writes the snapshot alone, without `captureId`, from the assets of step 2 or from a new reading, under the same check of step 5. This path never touches the copy.
 
 `createPortfolioSnapshot` returns `capture: 'saved' | 'oversize' | 'failed' | 'superseded'`, and `failed` marks the cron run partial. If Firestore itself is down nothing can be saved, as today.
 
@@ -148,12 +152,25 @@ A movement saved after step 2 is in neither document, and one saved before is in
 
 ### 3.4 Writes that leave no trace today (D-REN83)
 
-A consistent photograph can still catch an operation half done. Two cases are closed here, because § 2.1 depends on them:
+A consistent photograph can still catch an operation half done. Three cases are closed here, because § 2.1 depends on them.
 
-- **Pension contributions.** `recordPensionContribution` raises the fund and then writes the record, `deletePensionContribution` does the opposite. A capture between the two reads +5% or −4.88% on a TFR of 100 over 2000.
-  Each becomes **one** client transaction: balances, transfer row if voluntary, contribution. The compensations go away. The category is ensured before it starts.
-- **A settlement with no account.** `cashSettlement.ts` and `assetTransactionUseCase.ts` skip an account that no longer exists and leave no sign. They will write `settlementSkipped`, the list of the skipped account ids.
-  An expense whose own account is listed does not count. For a trade the mark is evidence for REN1.
+**Pension contributions.** `recordPensionContribution` raises the fund and then writes the record, `deletePensionContribution` does the opposite. A capture between the two reads +5% or −4.88% on a TFR of 100 over 2000. Both move to a server
+route, for owner and delegate, with **one** transaction: balances, transfer row if voluntary, contribution.
+
+- `createdAt` is the server's timestamp, written in the same transaction. Today it is the device's, and `valueEffectMonth` depends on it: a clock one hour ahead on the evening of 31 March puts the contribution in April and gives March a false +5%.
+  Contributions already recorded keep their date, and the accounting date stays a separate field.
+- A contribution stays deletable when the fund, the source account or the transfer row no longer exist, as today: the missing legs are skipped, the others reversed, the contribution removed. This is why the route is on the server: the rules
+  refuse a browser the read of a document that does not exist, and the whole transaction would fail. A linked document of another account is left untouched.
+- The checks of today stay (fund valued by quantity, source that is a cash account). The route joins the authorization table of [sicurezza](../sicurezza/README.md).
+
+**Correction of a paid dividend.** The route saves the record, then updates row and balance in a second transaction whose failure is only logged. A capture in between pairs the new gross with the old credit: coupon corrected from 50 to 100,
+account still at +37, +10.33%. Record, row and balance are updated in **one** transaction. The row is updated also when the dividend category is no longer set, keeping the names it has.
+
+**A settlement with no account.** `cashSettlement.ts` and `assetTransactionUseCase.ts` skip an account that no longer exists and leave no sign. They will write `settlementSkipped`, the list of the account ids skipped. It describes single legs:
+
+- `appliedBalanceEffectsOf` leaves out the legs listed, so an edit, a deletion or a restore never gives back money that did not move. A transfer with one missing account keeps the leg that was executed;
+- an expense or an income whose own account is listed does not count. For transfers and trades the list is evidence for REN1;
+- every new settlement of the row or of the trade writes the list again, or removes it.
 
 Cashflow rows typed in the browser stay in two writes (§ 8).
 
@@ -178,11 +195,13 @@ The checks are: owner, version, year and month, `captureDay` equal to the Italia
 `/api/performance/expenses`, owner and delegate as today, resolves the capture on the server in one read-only transaction. **Both** modes return it:
 
 ```
-capture: { state, reason?, captureKey, snapshot?, sources? }   // sources: the four lists after §§ 2.1 and 4.3
+capture: { state, reason?, captureKey, snapshot?, sources?, waiting? }
+// sources: the four lists after §§ 2.1 and 4.3 · waiting: the copied documents left out by § 2.1, each with its reason
 ```
 
 - `captureKey` = hash of account, month, state, reason, `captureId` and the ids removed by § 4.3. It is **independent of the expense fingerprint** and always present, also when `fingerprint` is null.
 - The sources come with the first call, so base, flows, attribution and invested capital are complete **even when the metrics come from the cache** and `flows` never runs.
+- `waiting` feeds no figure of REN15b. REN1 needs it to match a payment without a row with a row typed by hand (D-REN54).
 - `flows` returns the live rows, unchanged, and the capture of that same instant.
 - The setup is always built from the capture in hand, never from the snapshot list alone: the running month of `monthly-snapshots` is replaced by `capture.snapshot`, or dropped if withheld.
 
@@ -215,7 +234,8 @@ Resolved on the server for the four sources, by **original id** and by the `crea
 The third row looks at the day only after the origin, so a cost moved from 25 February to 15 March is caught with a capture on the 10th. A row brought back from a future month is caught too: this is cautious, and lasts until the evening.
 Contributions cannot move: their month is the one of `createdAt`, and they are only created and deleted.
 
-Reads: for expenses, the documents changed since the capture, with the 24-hour margin and the index of REN12a. The rows already read for the fingerprint are reused when they reach back far enough. For trades and dividends, those of the
+Reads: for expenses, the documents changed since the capture, with the 24-hour margin and the index of REN12a. The rows already read for the fingerprint are reused **only** if they reach back beyond the capture and the
+list is complete. When `changedRows` is null, for instance above the limit of the query, a query of its own reads them all, in pages. A month is never admitted on a partial reading. For trades and dividends, those of the
 month, plus the copied ids that are no longer there.
 
 ### 4.4 When the month is withheld (D-REN79)
@@ -290,7 +310,7 @@ Branch: **C** Cashflow (`netCashFlow`), **M** measured (`portfolioFlow`), **P** 
 | A13 † | C | December 1000, no January and February, January deposit 200, March 1200 | F = 200, 0%. On M the rise is counted twice until REN1: F = 400, −200/1200 = −16.67% |
 | A14 | M | Coupon of A9 due on the 9th, the cron failed, V1 = 1000 | No `expenseId`: F = 0, 0% until it is paid |
 | A15 | M | Coupon of A9, no dividend category | F = 0, 0%, nothing in the attribution |
-| A16 † | M | Coupon 50 paid to an account outside the base, payer inside, V1 = 1000 | F = −50, G = 50, 50/975 = 5.13% |
+| A16 † | M | Coupon 50 with `expenseId` and its row, credited to an account outside the base, payer inside, V1 = 1000 | F = −50, G = 50, 50/975 = 5.13% |
 | A17 † | M | Coupon of 37 net paid to an account of the base, payer outside, V1 = 1037 | F = 37, G = 0, 0% |
 | A18 | C | Expense 100 with no certain day, technical date 31 March, captured on the 31st, V1 = 1000 | F = 0, 0%. Today 100/950 = +10.53% |
 | A19 | P | TFR 100, capture while it is being recorded | Both or neither: 2100 and F = 100, or 2000 and F = 0. Never +5% |
@@ -302,6 +322,13 @@ Branch: **C** Cashflow (`netCashFlow`), **M** measured (`portfolioFlow`), **P** 
 | A25 | M | Transfer of 400 between included accounts after the capture | 0% before and after, never one leg |
 | A26 | C | Expense −100 due on the 8th, its account deleted: settled with `settlementSkipped`, V1 = 1000 | F = 0, 0% |
 | A27 | C | Salary 500 written, account not yet credited, captured in between: V1 = 1000 | −500/1250 = −40% until the next capture. Declared limit, pinned by a test |
+
+| A28 | M | Coupon of A10 corrected to 100, tax 26, captured during the correction | Before: V1 = 1037, 5.03%. After: V1 = 1074, F = 74 − 100 = −26, 100/987 = 10.13%. Never 100/968.5 = 10.33% |
+| A29 † | M | Coupon 50/37 without `expenseId`, a row of 37 typed by hand in the dividend category, V1 = 1037 | F = 37 − 37 = 0, 37/1000 = +3.70%, and the record is in `waiting`. With REN1: 5.03% |
+| A30 | both | Same coupon with no row at all, balance updated by hand, V1 = 1037 | M: F = 37, 0%. C: F = 0, +3.70% |
+| A31 | P | Voluntary 400 (account 600, fund 1400) deleted when the fund, the account or the transfer row is missing | Three tests with the rules active: contribution removed, account back to 1000 and fund to 1000 where they exist |
+| A32 | P | TFR 100 at 23:30 on 31 March, device one hour ahead, fund 2000 → 2100, captured at 23:40 | March F = 100, 0%. Never +5% |
+| A33 † | M | Transfer 400 from A (inside, 1000 → 600) to B, deleted: `settlementSkipped` = [B] | The leg of A counts: F = −400, G = 0, 0%. Deleting the row gives 400 back to A only |
 
 ### Moves, fallback and period
 
@@ -328,6 +355,9 @@ Branch: **C** Cashflow (`netCashFlow`), **M** measured (`portfolioFlow`), **P** 
 | B18 | Capture on 30 March 2025 at 22:30 UTC, summer time in force | Italian day 31 March, in both time zones |
 | B19 | M. Deposit 300 on 10 March already in the value, captured that day, V1 = 1390 | Now 90/1150 = +7.83%. With REN16 weight (10 − 10)/10 = 0: +9% |
 | B20 | Capture on 10 March, an instalment of 20 April brought to 20 March | `moved` until the evening |
+
+| B21 | B2 with more changed rows than the fingerprint's query allows (`changedRows` null) | `moved` all the same |
+| B22 | REN16. Opening 1000 on 31 January, capture on 10 March 2025, deposit 300 in March with no known day, V1 = 1390 | D = 28 + 10 = 38, weight 5/38, 90/(1000 + 300 × 5/38) = +8.66% |
 
 ### Writing, cache and access
 
@@ -356,6 +386,7 @@ Branch: **C** Cashflow (`netCashFlow`), **M** measured (`portfolioFlow`), **P** 
 | C21 | The route fails after a good reading | `unreachable`, never the running month of before |
 | C22 | AI report written on A, dialog reopened after B | The old text is gone |
 | C23 | Two captures in the same millisecond | Two different ids |
+| C24 | A reads on 31 March at 23:59:58, B reads and publishes April, A publishes at 00:00:06 | April stays `ready` with copy B. March keeps the value read by A |
 
 Every case that changes a figure gets a test that fails on the code before it. The table of § 1 becomes the first of them.
 
@@ -363,7 +394,7 @@ Every case that changes a figure gets a test that fails on the code before it. T
 
 Three pull requests (D-REN81):
 
-1. **Complete writes** (§ 3.4), useful by itself: pension contributions in one transaction, `settlementSkipped`.
+1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`.
 2. **Writer**, on main when approved. Nobody reads it, so no figure changes, and copies already exist when the reader arrives. It touches the evening snapshot, so it has its own gates below.
 3. **Reader**, only in the integration branch of the core (REN15b + REN1 + REN16, one release, D-REN27).
 
@@ -383,7 +414,7 @@ The test project does not exist yet: creating one, or using a quiet moment of th
 
 Rolling back the reader needs nothing. Rolling back the writer leaves valid pairs usable until the next snapshot, which has no `captureId`.
 
-Main files. Writes: `lib/services/pensionContributionService.ts`, `lib/server/cashSettlement.ts`, `lib/server/assetTransactionUseCase.ts`. Writer: `lib/server/portfolioSnapshot.ts`, `lib/utils/snapshotDocument.ts`,
+Main files. Writes: `lib/services/pensionContributionService.ts` and its new route, `lib/hooks/usePensionContributions.ts`, `app/api/dividends/[dividendId]/route.ts`, `lib/services/dividendIncomeService.ts`, `lib/utils/cashSettlement.ts`, `lib/server/cashSettlement.ts`, `lib/server/assetTransactionUseCase.ts`. Writer: `lib/server/portfolioSnapshot.ts`, `lib/utils/snapshotDocument.ts`,
 `app/api/cron/monthly-snapshot/route.ts`, new `lib/utils/runningMonthCapture.ts` and `lib/server/snapshotCapture.ts`. Reader: `lib/server/performanceExpenses.ts`, `lib/utils/performanceExpenses.ts`,
 `app/api/performance/expenses/route.ts`, `lib/services/expenseTotalsClient.ts`, `lib/query/performanceQueries.ts`, `lib/hooks/usePerformanceData.ts`, `lib/hooks/useSnapshots.ts`, `lib/services/performanceService.ts`,
 `lib/utils/returnFlows.ts`, `lib/utils/portfolioFlows.ts`, `lib/utils/performanceBase.ts`, `lib/utils/performanceAttribution.ts`, `lib/services/pdfDataService.ts`, `components/pdf/sections/PerformanceSection.tsx`,
@@ -395,13 +426,14 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 
 - The running month arrives as real rows, schema 1 of § 3.1, already resolved. Closed months arrive from REN15a's `dated` cells; identities are read from the originals (README § 4.1).
 - The last interval has D = the days from the previous valuation to `captureDay`, both on the Italian calendar. A flow of day d weighs (D − d)/D, so one of the capture day weighs 0. `capturedAt` never enters a weight.
-- A flow known only by month falls in the middle of the part of that month which is measured: capture on the 10th, weight 1/2 of those ten days, not day 15.
+- A flow known only by month falls in the middle of the part of that month which is measured: capture on the 10th, so on the 5th and not on the 15th. Over several months the weight is still a fraction of the whole interval: 5/38 in B22, not 1/2.
 - TWR, risk, charts and rolling windows read the same reconciled sequence, and their key contains `captureKey`.
 
 ## 8. Limits
 
 - In Cashflow the browser saves the row and then moves the balance, in two writes. A capture between them sees one side only until the next one (A27). Making them one write is another task.
-- Payments with no row wait for the row or for the end of the month (§ 2.1). Without a dividend category that means every month: the return of a coupon appears when the month closes.
+- Payments with no row wait for the row or for the end of the month (§ 2.1). Without a dividend category that means every month. Only the distribution waits: a balance already updated by hand changes the return at once on the Cashflow branch (A30).
+- An income row of a dividend edited by hand in Cashflow, or left behind by an old failed correction, can differ from its record. The record's gross counts, as today.
 - A12: a balance kept by hand and rows imported later agree only from the next capture.
 - B8: a closed month counts whole, even if its value was taken on the last evening, and rows with no certain day count there. This is D-RM4 and D-IM8, unchanged.
 - A correction to a closed month, a deletion or a move to the future included, enters at once, while the balance it moves enters the running month at the next capture.
@@ -410,9 +442,10 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 
 ## 9. To prove before the code
 
-1. That the read time of a read-only transaction is available from the Admin SDK and is one for all its queries (§ 3.2). If not, `capturedAt` is taken just before it, and § 4.3 treats a `createTime` within a minute of it as uncertain, hence `moved`.
+1. A read-only transaction fixed at a `readTime` behaves the same for documents, queries and empty queries, on the emulator and on the test project. Codex checked in SDK 9.3.1 that `readTime` is exposed by document and query snapshots and accepted
+   as an option.
 2. The storage of `rows` on a real test project (C18).
-3. The weight of the first answer: about 110 KB of JSON for 300 rows, before compression. If the page slows down, `sources` travels without the fields that only REN1 needs.
+3. The weight of the first answer: about 110 KB of JSON for 300 rows, before compression. If the page slows down, fields that only REN1 needs may be left out, never those that build the measure on a cache hit: C12 and C7 must stay green.
 
 ## 10. Critique and disposition
 
@@ -446,4 +479,20 @@ Codex, round 1 on `7ade253c`, 2026-12-26. Verdict: not approvable in that form, 
 | § 5 JSON string exempt from the index | Proposal | Adopted |
 | D-REN76, 77, 78 | Disagreement | Rewritten as above |
 
-This text waits for Codex's check of the corrections (D-WF-27).
+**Check of the corrections**: Codex, on `7d1e7342`, 2026-12-26. Verdict: approvable with corrections. R01–R24 closed, except R14 which stays a declared limit. All figures of the new cases confirmed. D-REN77 and 78 agreed, 76 and 83 only with the corrections below.
+The code claims were checked here on the sources: all hold.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| R25 Corrected dividend, old credit | Blocking | Accepted with the second remedy, one transaction. Excluding the month at every difference would also hide it when the owner adjusts the row by a few cents. § 3.4, § 8, A28 |
+| R26 Payment without a row, row typed by hand | Realistic corner case | Accepted. `waiting` reaches REN1, § 4.2, A29 |
+| R27 Contribution no longer deletable | Blocking | Accepted with the preferred remedy, a server route. A31 |
+| R28 Month of effect from the device | Blocking | Accepted. Server timestamp, A32 |
+| R29 Late publication of the previous month | Blocking | Accepted. The publication checks the shared copy, § 3.2, C24 |
+| R30 Single legs of `settlementSkipped` | Realistic corner case | Accepted. A33 |
+| R31 Partial list of changed rows | Realistic corner case | Accepted. § 4.3, B21 |
+| § 3.2 Server read time, full precision | Proposal | Adopted, the one-minute margin is gone |
+| § 3.6 Weight over several months | Precision | B22 |
+| A16, § 8, D-REN81 | Internal contradictions | Corrected |
+
+This last text has not been reviewed again (D-WF-27): the review of the diffs covers it, § 3.4 first.
