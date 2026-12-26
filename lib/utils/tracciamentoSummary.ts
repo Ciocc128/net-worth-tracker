@@ -16,6 +16,7 @@
 import type { Expense, ExpenseType } from '@/types/expenses';
 import { EXPENSE_TYPE_LABELS } from '@/types/expenses';
 import { type Period, periodToRange, MONTH_NAMES_SHORT } from '@/lib/utils/period';
+import { hasNoDay } from '@/lib/utils/expectedPeriod';
 import { endOfMonthBound, getItalyDate, getItalyDateIso, getItalyMonth, getItalyMonthYear, getItalyYear, isItalyDayAfter, toDate } from '@/lib/utils/dateHelpers';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
@@ -687,7 +688,9 @@ export function rankCategories(
       const dayIso = getItalyDateIso(getExpenseDate(expense.date));
       if (dayIso > todayIso) {
         entry.scheduledCount += 1;
-        if (!entry.scheduledDays.includes(dayIso)) entry.scheduledDays.push(dayIso);
+        // A row with no certain day names its last possible month, never its technical day.
+        const day = hasNoDay(expense) ? dayIso.slice(0, 7) : dayIso;
+        if (!entry.scheduledDays.includes(day)) entry.scheduledDays.push(day);
       }
     }
     total += amount;
@@ -731,16 +734,21 @@ export function flowsPlotMinHeight(incomeCategories: number): number {
  * «in calendario il 27» (more days: «il 20 e il 27») when every row is still in the calendar,
  * «2 voci · il 27» when some have arrived and others have not. `scheduledDays` are the distinct
  * ISO days after today; `withMonth` adds the month («27 dic») for a period that spans several.
+ * A «YYYY-MM» entry is a row with no certain day: «entro fine mese», or «entro apr» with `withMonth`.
  * `count` is every row of the category (the ones the figure beside it adds up), `scheduledCount` those dated after today.
  */
 export function describeCategoryRowDetail(count: number, scheduledCount: number, scheduledDays: string[], withMonth: boolean): string {
   const noun = count === 1 ? '1 voce' : `${count} voci`;
   if (scheduledDays.length === 0) return noun;
-  const days = [...scheduledDays].sort().map((iso) => {
-    const day = Number(iso.slice(8, 10));
-    return withMonth ? `${day} ${MONTH_NAMES_SHORT[Number(iso.slice(5, 7)) - 1].toLowerCase()}` : String(day);
-  });
-  const list = days.length === 1 ? `il ${days[0]}` : `il ${days.slice(0, -1).join(', il ')} e il ${days[days.length - 1]}`;
+  const shortMonth = (iso: string) => MONTH_NAMES_SHORT[Number(iso.slice(5, 7)) - 1].toLowerCase();
+  const days = scheduledDays
+    .filter((iso) => iso.length === 10)
+    .sort()
+    .map((iso) => (withMonth ? `${Number(iso.slice(8, 10))} ${shortMonth(iso)}` : String(Number(iso.slice(8, 10)))));
+  const months = scheduledDays.filter((iso) => iso.length === 7).sort();
+  const undated = withMonth ? months.map((month) => `entro ${shortMonth(month)}`) : months.length > 0 ? ['entro fine mese'] : [];
+  const dated = days.length === 0 ? [] : [days.length === 1 ? `il ${days[0]}` : `il ${days.slice(0, -1).join(', il ')} e il ${days[days.length - 1]}`];
+  const list = [...dated, ...undated].join(' e ');
   return scheduledCount >= count ? `in calendario ${list}` : `${noun} · ${list}`;
 }
 

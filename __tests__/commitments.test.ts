@@ -95,7 +95,7 @@ describe('the words', () => {
     expect(text(describeCommitmentsReading([row('2027-12-05', -10.4), row('2027-12-06', -10.4)], TODAY))).toBe(
       'Hai promesso 21 € a dicembre 2027.',
     );
-    expect(text(describeCommitmentsAnswer([row('2027-01-05', -900)]))).toBe('900 €');
+    expect(text(describeCommitmentsAnswer([row('2027-01-05', -900)], TODAY))).toBe('900 €');
   });
 
   it('writes a row\'s second line: when, category, account', () => {

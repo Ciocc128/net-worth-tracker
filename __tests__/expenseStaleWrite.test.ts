@@ -1,0 +1,125 @@
+/**
+ * The write side of IM2's money rules (doc/impegni-da-pagare/README.md §§ 5.3–5.5), from Codex's review of
+ * PR #391: an edit opened on a row that changed since is refused, a row with no certain day never names an
+ * account, and only a transfer keeps a destination.
+ *
+ * Firestore is mocked at the module boundary; `stored` is the one document the fake holds.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Expense, ExpenseFormData } from '@/types/expenses';
+
+/** The documents the fake holds, by id. A transaction commits its writes only if it ends without throwing. */
+const docs = new Map<string, Record<string, unknown>>();
+const writes: Record<string, unknown>[] = [];
+const snapshot = (ref: { id: string }) => ({ exists: () => docs.has(ref.id), data: () => docs.get(ref.id) });
+let minted = 0;
+
+vi.mock('@/lib/firebase/config', () => ({ db: {} }));
+vi.mock('@/lib/services/dashboardOverviewInvalidation', () => ({ invalidateDashboardOverviewSummary: vi.fn() }));
+vi.mock('@/lib/services/expenseTotalsClient', () => ({ markExpenseMonthsChanged: vi.fn() }));
+vi.mock('firebase/firestore', () => ({
+  collection: (_db: unknown, name: string) => ({ collectionName: name }),
+  doc: (_ref: unknown, _name?: string, id?: string) => ({ id: id ?? `new-${++minted}` }),
+  getDoc: async (ref: { id: string }) => snapshot(ref),
+  updateDoc: async (_ref: unknown, data: Record<string, unknown>) => void writes.push(data),
+  runTransaction: async (_db: unknown, run: (tx: unknown) => Promise<void>) => {
+    const staged: Record<string, unknown>[] = [];
+    const stage = (_ref: unknown, data: Record<string, unknown> = { deleted: true }) => void staged.push(data);
+    await run({ get: async (ref: { id: string }) => snapshot(ref), set: stage, update: stage, delete: stage });
+    writes.push(...staged);
+  },
+  writeBatch: () => ({ set: (_ref: unknown, data: Record<string, unknown>) => writes.push(data), commit: async () => undefined }),
+  getDocs: vi.fn(),
+  addDoc: vi.fn(),
+  deleteDoc: vi.fn(),
+  query: vi.fn(),
+  where: vi.fn(),
+  orderBy: vi.fn(),
+  limit: vi.fn(),
+  deleteField: () => '__deleteField__',
+  Timestamp: { now: () => new Date('2026-12-25T12:00:00Z'), fromDate: (date: Date) => date },
+}));
+
+import { createExpenseSettledOnDate, prepareExpenseFee, StaleExpenseError, updateExpense } from '@/lib/services/expenseService';
+
+const NOW = new Date(2026, 11, 25, 12);
+const opened = { id: 'row-1', userId: 'owner', type: 'variable', amount: -100, date: new Date(2026, 11, 25), linkedCashAssetId: 'a', balancePending: true } as unknown as Expense;
+const form = (extra: Partial<ExpenseFormData> = {}): ExpenseFormData => ({
+  type: 'variable', categoryId: 'c', amount: 100, currency: 'EUR', date: new Date(2027, 3, 30), isRecurring: false, isInstallment: false, ...extra,
+});
+
+beforeEach(() => {
+  writes.length = 0;
+  docs.clear();
+  docs.set('row-1', { ...opened });
+});
+
+const feeCategory = { categoryId: 'cat-fees', categoryName: 'Commissioni', type: 'fixed' as const };
+const newFee = () => prepareExpenseFee('owner', { id: 'row-1', date: NOW, currency: 'EUR', linkedCashAssetId: 'a' }, null, { kind: 'create', amount: 5 }, feeCategory, 'Commissione', NOW);
+
+describe('an edit computed from a row that changed since', () => {
+  it('writes the row and its new fee together when the row is still the one the form opened', async () => {
+    await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee: newFee() });
+    expect(writes).toHaveLength(2);
+  });
+
+  // Codex round 2, R3a: two tabs paying the same row left a second fee behind.
+  it('writes neither the row nor the fee once the row has moved', async () => {
+    docs.set('row-1', { ...opened, balancePending: undefined });
+    await expect(updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee: newFee() })).rejects.toBeInstanceOf(StaleExpenseError);
+    expect(writes).toHaveLength(0);
+  });
+
+  // Codex round 3, R3b: a category renamed, or a debit confirmed, in another session.
+  it.each([
+    [{ categoryName: 'Vacanze' }, {}, 'Viaggi'],
+    [{ debitCheck: 'arrived' }, { debitCheck: 'edited' }, undefined],
+  ])('refuses to write over what changed meanwhile: %o', async (stored, written, categoryName) => {
+    docs.set('row-1', { ...opened, ...stored });
+    await expect(updateExpense('row-1', { notes: 'x', ...written } as Partial<ExpenseFormData>, categoryName, undefined, { expected: opened })).rejects.toBeInstanceOf(StaleExpenseError);
+    expect(writes).toHaveLength(0);
+  });
+
+  it('refuses a fee row that moved since the form read it', async () => {
+    const feeRow = { ...opened, id: 'fee-1', amount: -5 } as Expense;
+    docs.set('fee-1', { ...feeRow, balancePending: undefined });
+    const fee = prepareExpenseFee('owner', { id: 'row-1', date: NOW, currency: 'EUR' }, feeRow, { kind: 'delete' }, null, '', NOW);
+    await expect(updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee })).rejects.toBeInstanceOf(StaleExpenseError);
+    expect(writes).toHaveLength(0);
+  });
+
+  it('refuses a row deleted meanwhile', async () => {
+    docs.clear();
+    await expect(updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened })).rejects.toBeInstanceOf(StaleExpenseError);
+  });
+});
+
+describe('a row with no certain day and the accounts', () => {
+  it('is never created or saved naming an account', async () => {
+    const undated = form({ expectedFrom: '2027-04', linkedCashAssetId: 'a' });
+    await expect(createExpenseSettledOnDate('owner', undated, 'Casa', undefined, NOW)).rejects.toThrow();
+    await expect(updateExpense('row-1', undated)).rejects.toThrow();
+    expect(writes).toHaveLength(0);
+  });
+
+  // Codex round 3, R1: an `undefined` is dropped from the write, so the stored months stay.
+  it('refuses an account beside an `undefined` period', async () => {
+    docs.set('row-1', { type: 'variable', amount: -100, expectedFrom: '2027-05' });
+    await expect(updateExpense('row-1', { expectedFrom: undefined, linkedCashAssetId: 'a' })).rejects.toThrow();
+    expect(writes).toHaveLength(0);
+  });
+
+  // Codex round 2, R1: the months are on the stored row, the account in the partial update.
+  it('refuses a partial update that would give an account to a stored row with no day', async () => {
+    docs.set('row-1', { type: 'variable', amount: -100, expectedFrom: '2027-04' });
+    await expect(updateExpense('row-1', { linkedCashAssetId: 'a' })).rejects.toThrow();
+    expect(writes).toHaveLength(0);
+  });
+});
+
+describe('a destination picked before the type changed', () => {
+  it('is not written on a row that is not a transfer', async () => {
+    await createExpenseSettledOnDate('owner', form({ transferCashAssetId: 'b' }), 'Casa', undefined, NOW);
+    expect(writes[0]).not.toHaveProperty('transferCashAssetId');
+  });
+});

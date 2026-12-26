@@ -59,6 +59,7 @@ import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
+import { describeExpenseWhen } from '@/lib/utils/expectedPeriod';
 import { isScheduledRow } from '@/lib/utils/tracciamentoSummary';
 import { resolveOwnerLabel } from '@/lib/utils/movementsOwnerFilter';
 import { UPCOMING_GROUP_LABEL, describeUpcomingTotal, splitUpcoming, sumSignedMovements } from '@/lib/utils/movementGroups';
@@ -159,6 +160,8 @@ interface ExpenseTableRowProps {
 function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomingGroup, categoryMeta, isDemo, busy, added, onEdit, onDelete, announce }: ExpenseTableRowProps) {
   const rowName = rowTitle(expense);
   const isSeries = resolveSeriesDeleteMode(expense) !== null;
+  // No certain day: the month or period stands where the date would (lib/utils/expectedPeriod.ts).
+  const undatedWhen = describeExpenseWhen(expense, new Date());
   const deleteRef = useRef<HTMLButtonElement | null>(null);
   const { armed, onClick: onArmedClick, onBlur } = useArmedDelete(deleteRef, () => onDelete(expense));
   const wasArmed = useRef(false);
@@ -183,7 +186,7 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
   return (
     <TableRow data-row="" data-row-added={added ? '' : undefined} className={cn(armed && 'bg-destructive/5')}>
       <TableCell className={cn(FIGURE_CLASS, 'text-foreground')}>
-        {format(getExpenseDate(expense.date), 'dd/MM/yyyy', { locale: it })}
+        {undatedWhen ?? format(getExpenseDate(expense.date), 'dd/MM/yyyy', { locale: it })}
       </TableCell>
       {/* Voce: the note, or the category when there is none; what qualifies the row travels with it */}
       <TableCell className="max-w-[320px]">

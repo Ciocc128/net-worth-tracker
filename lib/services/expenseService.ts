@@ -22,7 +22,8 @@ import {
   doc,
   getDoc,
   getDocs,
-  addDoc,
+  runTransaction,
+  type Transaction,
   updateDoc,
   deleteDoc,
   query,
@@ -36,13 +37,14 @@ import {
   type DocumentSnapshot
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
+import { canLackDay } from '@/lib/utils/expectedPeriod';
 import { removeUndefinedDeep as removeUndefinedFields } from '@/lib/utils/firestoreData';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeTransition';
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
 import { buildRenewal } from '@/lib/utils/recurringReminders';
-import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, type BalanceEffect, type SettlementRow } from '@/lib/utils/cashSettlement';
+import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, sameEditedState, type BalanceEffect, type EditedRowState, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { buildExpenseFeeFormData, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
 import {
@@ -249,7 +251,20 @@ export interface ExpenseFee {
  * Its category, subcategory and note are the row's own and are never touched by an edit — the
  * owner may have re-filed or re-worded it. A new fee needs the category from Impostazioni.
  */
-export async function saveExpenseFee(
+export interface PreparedExpenseFee {
+  effects: BalanceEffect[];
+  /** What the parent's `transferFeeExpenseId` becomes. */
+  feeExpenseId: string | null;
+  /** The fee row as the form read it, checked with the parent. */
+  existing: Expense | null;
+  /** The fee row's write, inside the parent's transaction. */
+  write: (tx: Transaction) => void;
+  /** What follows the commit. */
+  after: () => Promise<void>;
+}
+
+/** Nothing is written here: `updateExpense` commits the fee with its parent, or neither. */
+export function prepareExpenseFee(
   userId: string,
   parent: { id: string; date: Date; currency: string; linkedCashAssetId?: string },
   existingFee: Expense | null,
@@ -257,32 +272,48 @@ export async function saveExpenseFee(
   category: ExpenseFeeCategory | null,
   notes: string,
   now: Date
-): Promise<{ effects: BalanceEffect[]; feeExpenseId: string | null }> {
+): PreparedExpenseFee {
+  const prepared = (
+    effects: BalanceEffect[],
+    feeExpenseId: string | null,
+    write: PreparedExpenseFee['write'],
+    reason: 'expense_created' | 'expense_updated' | 'expense_deleted',
+    months: unknown[],
+    monthsReason: string
+  ): PreparedExpenseFee => ({
+    effects,
+    feeExpenseId,
+    existing: existingFee,
+    write,
+    after: async () => {
+      await invalidateDashboardOverviewSummary(userId, reason);
+      await markExpenseMonthsChanged(userId, months as Date[], monthsReason);
+    },
+  });
+  const nothing: PreparedExpenseFee = { effects: [], feeExpenseId: null, existing: existingFee, write: () => {}, after: async () => {} };
+
   switch (plan.kind) {
     case 'none':
-      return { effects: [], feeExpenseId: null };
+      return nothing;
     case 'delete': {
-      if (!existingFee) return { effects: [], feeExpenseId: null };
-      await deleteDoc(doc(db, EXPENSES_COLLECTION, existingFee.id));
-      await invalidateDashboardOverviewSummary(userId, 'expense_deleted');
-      await markExpenseMonthsChanged(userId, [existingFee.date], 'expense_fee_deleted');
-      return { effects: reverseBalanceEffects(appliedBalanceEffectsOf(existingFee)), feeExpenseId: null };
+      if (!existingFee) return nothing;
+      const ref = doc(db, EXPENSES_COLLECTION, existingFee.id);
+      return prepared(reverseBalanceEffects(appliedBalanceEffectsOf(existingFee)), null, (tx) => tx.delete(ref), 'expense_deleted', [existingFee.date], 'expense_fee_deleted');
     }
     case 'update': {
       if (!existingFee) throw new Error('A fee update needs the fee row it updates');
       const after = { type: existingFee.type, amount: -plan.amount, date: parent.date, linkedCashAssetId: parent.linkedCashAssetId };
       const settlement = editBalanceEffects(existingFee, after, now);
-      await updateDoc(doc(db, EXPENSES_COLLECTION, existingFee.id), {
+      const ref = doc(db, EXPENSES_COLLECTION, existingFee.id);
+      const update = {
         amount: after.amount,
         date: Timestamp.fromDate(parent.date),
         currency: parent.currency,
         linkedCashAssetId: parent.linkedCashAssetId ?? deleteField(),
         balancePending: settlement.pending ? true : deleteField(),
         updatedAt: new Date(),
-      });
-      await invalidateDashboardOverviewSummary(userId, 'expense_updated');
-      await markExpenseMonthsChanged(userId, [existingFee.date, parent.date], 'expense_fee_updated');
-      return { effects: settlement.effects, feeExpenseId: existingFee.id };
+      };
+      return prepared(settlement.effects, existingFee.id, (tx) => tx.update(ref, update), 'expense_updated', [existingFee.date, parent.date], 'expense_fee_updated');
     }
     case 'create': {
       // The form disables the field without a category, so reaching here without one is a bug in
@@ -293,10 +324,8 @@ export async function saveExpenseFee(
         feeOfTransferId: parent.id,
       };
       const { data, row } = buildSingleExpenseDoc(userId, feeData, category.categoryName, category.subCategoryName, now, new Date());
-      const feeRef = await addDoc(collection(db, EXPENSES_COLLECTION), data);
-      await invalidateDashboardOverviewSummary(userId, 'expense_created');
-      await markExpenseMonthsChanged(userId, [parent.date], 'expense_fee_created');
-      return { effects: appliedBalanceEffectsOf(row), feeExpenseId: feeRef.id };
+      const ref = doc(collection(db, EXPENSES_COLLECTION));
+      return prepared(appliedBalanceEffectsOf(row), ref.id, (tx) => tx.set(ref, data), 'expense_created', [parent.date], 'expense_fee_created');
     }
   }
 }
@@ -378,6 +407,10 @@ function buildSingleExpenseDoc(
   settleNow: Date | undefined,
   now: Date
 ): { data: Record<string, unknown>; row: WrittenRow } {
+  assertNoAccountWithoutDay(expenseData);
+  // Only a transfer has a destination: a form can keep one picked before its type changed.
+  const transferCashAssetId = expenseData.type === 'transfer' ? expenseData.transferCashAssetId : undefined;
+
   // Apply amount sign convention: expenses negative, income/transfers positive
   // This allows simple sum() for net cashflow without conditional logic
   let amount = Math.abs(expenseData.amount);
@@ -390,7 +423,7 @@ function buildSingleExpenseDoc(
     amount,
     date: expenseData.date,
     linkedCashAssetId: expenseData.linkedCashAssetId,
-    transferCashAssetId: expenseData.transferCashAssetId,
+    transferCashAssetId,
     debtAssetId: expenseData.type === 'debt' ? expenseData.debtAssetId : undefined,
   };
   // The payoff flag rides with the row the caller applies NOW (`applyDebtRepayments` reads it):
@@ -407,11 +440,12 @@ function buildSingleExpenseDoc(
     amount,
     currency: expenseData.currency,
     date: Timestamp.fromDate(expenseData.date),
+    expectedFrom: expenseData.expectedFrom,
     notes: expenseData.notes,
     link: expenseData.link,
     isRecurring: false,
     linkedCashAssetId: expenseData.linkedCashAssetId,
-    transferCashAssetId: expenseData.transferCashAssetId,
+    transferCashAssetId,
     debtAssetId: row.debtAssetId,
     // The payoff flag only means something on a row that repays a loan.
     isDebtPayoff: row.debtAssetId && expenseData.isDebtPayoff ? true : undefined,
@@ -779,19 +813,35 @@ export async function deleteInstallmentExpenses(
   }
 }
 
+/** A row with no certain day names no account (D-IM9): the server would take the money on its technical date. */
+function assertNoAccountWithoutDay(data: Partial<ExpenseFormData>): void {
+  if (typeof data.expectedFrom !== 'string' || (data.type && !canLackDay(data.type))) return;
+  if (data.linkedCashAssetId || data.transferCashAssetId) throw new Error('A row with no certain day cannot name an account');
+}
+
+/** The row changed after the form that is saving it was opened. */
+export class StaleExpenseError extends Error {
+  constructor() {
+    super('expense/stale');
+    this.name = 'StaleExpenseError';
+  }
+}
+
 /**
- * Update an existing expense
+ * Update an existing expense. With `guard`, the caller computed its balance effects from `expected`: the write
+ * happens only if the stored row (and its fee row) still match, checked and written in one transaction with
+ * the fee's own write, so a refused save writes nothing at all.
  */
 export async function updateExpense(
   expenseId: string,
   updates: Partial<ExpenseFormData>,
   categoryName?: string,
-  subCategoryName?: string
+  subCategoryName?: string,
+  guard?: { expected: EditedRowState; fee?: PreparedExpenseFee }
 ): Promise<void> {
   try {
     const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
     const existingExpense = await getDoc(expenseRef);
-
     // If amount is being updated, ensure correct sign
     let updatedAmount = updates.amount;
     if (updatedAmount !== undefined && updates.type) {
@@ -811,8 +861,27 @@ export async function updateExpense(
       transferCashAssetId: updates.transferCashAssetId,
       updatedAt: new Date(),
     });
+    // The row as it will be, from what is really written (an `undefined` leaves the stored value): a partial
+    // update can give an account to a row that keeps its months.
+    assertNoAccountWithoutDay({ ...existingExpense.data(), ...cleanedUpdates } as Partial<ExpenseFormData>);
 
-    await updateDoc(expenseRef, cleanedUpdates);
+    if (guard) {
+      const { expected, fee } = guard;
+      const feeRef = fee?.existing ? doc(db, EXPENSES_COLLECTION, fee.existing.id) : null;
+      await runTransaction(db, async (tx) => {
+        const current = await tx.get(expenseRef);
+        if (!current.exists() || !sameEditedState(expected, current.data(), Object.keys(cleanedUpdates))) throw new StaleExpenseError();
+        if (feeRef) {
+          const currentFee = await tx.get(feeRef);
+          if (!currentFee.exists() || !sameEditedState(fee!.existing!, currentFee.data())) throw new StaleExpenseError();
+        }
+        fee?.write(tx);
+        tx.update(expenseRef, cleanedUpdates);
+      });
+      await fee?.after();
+    } else {
+      await updateDoc(expenseRef, cleanedUpdates);
+    }
     const userId = existingExpense.data()?.userId as string | undefined;
     if (userId) {
       await invalidateDashboardOverviewSummary(userId, 'expense_updated');
@@ -820,6 +889,7 @@ export async function updateExpense(
       await markExpenseMonthsChanged(userId, [existingExpense.data()?.date, updates.date], 'expense_updated');
     }
   } catch (error) {
+    if (error instanceof StaleExpenseError) throw error;
     console.error('Error updating expense:', error);
     throw new Error('Failed to update expense');
   }
