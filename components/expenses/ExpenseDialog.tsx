@@ -49,10 +49,22 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
-import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
+import { assertExpensesUnchanged, createExpenseSettledOnDate, getFeeOf, saveExpenseFee, StaleExpenseError, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
 import { describeRenewed, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import {
+  addMonthKey,
+  canLackDay,
+  EXPECTED_MONTHS_AHEAD,
+  expectedPeriodProblems,
+  hasNoDay,
+  initialExpectedPeriod,
+  lastDayOfMonth,
+  monthKeyOf,
+  monthNameOf,
+  untilMonthOf,
+} from '@/lib/utils/expectedPeriod';
 import { applyDebtRepaymentEdit, applyDebtRepayments } from '@/lib/services/debtRepaymentService';
 import { debtBalanceOf, isRepayableDebt, splitInstalment } from '@/lib/utils/mortgageRepayment';
 import { applyBalanceEffects } from '@/lib/services/cashBalanceReconciliation';
@@ -134,9 +146,11 @@ import {
   EXPENSE_FEE_NEEDS_CATEGORY,
   EXPENSE_FEE_READING,
   EXPENSE_FEE_UNREAD,
+  EXPENSE_STALE,
   EXPENSE_BUDGET_EXCLUSION_LABEL,
   EXPENSE_BUDGET_EXCLUSION_HINT,
   EXPENSE_BUDGET_EXCLUSION_SERIES_HINT,
+  EXPENSE_UNDATED_INTENT,
   type ModalStatus,
 } from '@/lib/utils/dialogNarrative';
 import { cn } from '@/lib/utils';
@@ -147,8 +161,13 @@ import { EMPTY_DRAFT, EURO, draftProblem, isEmptyDraft, isUnreadable, readableVa
 
 
 // ---------------------------------------------------------------------------
-// Schema (unchanged)
+// Schema
 // ---------------------------------------------------------------------------
+
+/** The form is saving a row with no certain day: asked for, on a type that can lack it, and not a series. */
+function isUndated(data: { noDay?: boolean; type: ExpenseType; isRecurring?: boolean; isInstallment?: boolean }): boolean {
+  return !!data.noDay && canLackDay(data.type) && !data.isRecurring && !data.isInstallment;
+}
 
 const expenseSchema = z
   .object({
@@ -188,6 +207,18 @@ const expenseSchema = z
     excludeFromBudget: z.boolean().optional(),
     // «Chiedimi se è arrivato» (doc/promemoria-ricorrenze § 5.7): on unless switched off.
     askDebitCheck: z.boolean().optional(),
+    // «Non so il giorno» (doc/impegni-da-pagare § 5.4): the two months, and the «Da» the row already carries.
+    noDay: z.boolean().optional(),
+    expectedFrom: z.string().optional(),
+    expectedUntil: z.string().optional(),
+    savedExpectedFrom: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!isUndated(data)) return;
+    const period = { from: data.expectedFrom, until: data.expectedUntil };
+    for (const { path, message } of expectedPeriodProblems(period, getItalyDateIso(new Date()), data.savedExpectedFrom)) {
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    }
   })
   .superRefine((data, ctx) => {
     // The cost of the thing is declared ONCE: here, or in the instalment plan's own fields.
@@ -356,6 +387,47 @@ function describeSeries(expense: Expense): string {
   }
   const cadence = resolveRecurrenceFrequency(expense.recurringFrequency) === 'yearly' ? 'annuale' : 'mensile';
   return expense.recurringTerm ? `Ricorrenza ${cadence} · ${expense.recurringTerm} voci` : `Ricorrenza ${cadence}`;
+}
+
+// ---------------------------------------------------------------------------
+// ExpectedPeriodFields — «Da» / «Entro», in place of the date (doc/impegni-da-pagare § 5.4)
+// ---------------------------------------------------------------------------
+
+interface MonthSelectProps {
+  id: 'expectedFrom' | 'expectedUntil';
+  label: string;
+  value: string;
+  error?: string;
+  onChange: (month: string) => void;
+}
+
+function MonthSelect({ id, label, value, error, onChange }: Readonly<MonthSelectProps>) {
+  const current = monthKeyOf(getItalyDateIso(new Date()));
+  const ahead = Array.from({ length: EXPECTED_MONTHS_AHEAD + 1 }, (_, index) => addMonthKey(current, index));
+  // A saved month already past stays on screen: the row still says what it said.
+  const months = value && !ahead.includes(value) ? [value, ...ahead] : ahead;
+  return (
+    <div className="space-y-2 min-w-0">
+      <Label htmlFor={id}>{label} *</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="w-full" aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}>
+          <SelectValue placeholder="Mese" />
+        </SelectTrigger>
+        <SelectContent>
+          {months.map((month) => (
+            <SelectItem key={month} value={month}>
+              {monthNameOf(month)} {month.slice(0, 4)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -559,6 +631,13 @@ interface FormBodyProps {
   watchedAskDebitCheck: boolean | undefined;
   /** The dialog renews a series (`renewalOf`): rates and the recurrence switch are not offered. */
   isRenewal: boolean;
+  /** «Non so il giorno» is offered: a single spending row with no fee of its own. */
+  canOfferNoDay: boolean;
+  /** Offered and chosen: months instead of a date, no account, no fee, no series. */
+  undated: boolean;
+  watchedExpectedFrom: string | undefined;
+  watchedExpectedUntil: string | undefined;
+  onToggleNoDay: () => void;
   /** The line under «Riduce il debito di»: principal vs interest of this instalment, on today's debt. */
   debtRepaymentHint: string;
   advancedOpen: boolean;
@@ -615,6 +694,11 @@ function ExpenseFormBody({
   watchedExcludeFromBudget,
   watchedAskDebitCheck,
   isRenewal,
+  canOfferNoDay,
+  undated,
+  watchedExpectedFrom,
+  watchedExpectedUntil,
+  onToggleNoDay,
   debtRepaymentHint,
   advancedOpen,
   setAdvancedOpen,
@@ -715,25 +799,59 @@ function ExpenseFormBody({
           </div>
         )}
 
-        <div className="space-y-2 min-w-0">
-          <Label htmlFor="date">Data *</Label>
-          <Controller
-            control={control}
-            name="date"
-            render={({ field }) => (
-              <DateField
-                id="date"
-                aria-invalid={!!errors.date}
-                value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
-                onChange={(iso) => {
-                  if (!iso) return;
-                  const date = new Date(iso + 'T00:00:00');
-                  if (!Number.isNaN(date.getTime())) field.onChange(date);
+        <div className="space-y-1 min-w-0">
+          {undated ? (
+            <div className="grid grid-cols-2 gap-3">
+              <MonthSelect
+                id="expectedFrom"
+                label="Da"
+                value={watchedExpectedFrom ?? ''}
+                error={errors.expectedFrom?.message}
+                onChange={(month) => {
+                  setValue('expectedFrom', month);
+                  // «Da» past «Entro» carries «Entro» with it.
+                  if (month > (getValues('expectedUntil') ?? '')) setValue('expectedUntil', month);
                 }}
-                onBlur={field.onBlur}
               />
-            )}
-          />
+              <MonthSelect
+                id="expectedUntil"
+                label="Entro"
+                value={watchedExpectedUntil ?? ''}
+                error={errors.expectedUntil?.message}
+                onChange={(month) => setValue('expectedUntil', month)}
+              />
+            </div>
+          ) : (
+            <div className="space-y-2 min-w-0">
+              <Label htmlFor="date">Data *</Label>
+              <Controller
+                control={control}
+                name="date"
+                render={({ field }) => (
+                  <DateField
+                    id="date"
+                    aria-invalid={!!errors.date}
+                    value={field.value ? format(field.value, 'yyyy-MM-dd') : ''}
+                    onChange={(iso) => {
+                      if (!iso) return;
+                      const date = new Date(iso + 'T00:00:00');
+                      if (!Number.isNaN(date.getTime())) field.onChange(date);
+                    }}
+                    onBlur={field.onBlur}
+                  />
+                )}
+              />
+            </div>
+          )}
+          {canOfferNoDay && (
+            <button
+              type="button"
+              onClick={onToggleNoDay}
+              className="inline-flex min-h-11 items-center rounded-md text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {undated ? 'So il giorno' : 'Non so il giorno'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -891,6 +1009,8 @@ function ExpenseFormBody({
         <p role="alert" className="text-sm text-destructive">
           Un trasferimento sposta soldi tra due conti correnti: crea prima i conti in Patrimonio.
         </p>
+      ) : undated && cashAssets.length > 0 ? (
+        <p className="text-sm text-muted-foreground">Il conto lo scegli quando sai il giorno.</p>
       ) : cashAssets.length > 0 ? (
         <div className="space-y-2">
           <Label htmlFor="linkedCashAssetId">
@@ -922,7 +1042,7 @@ function ExpenseFormBody({
       {/* ---- Commissione: the bank's charge for this row, a spending row of its own
           (lib/utils/expenseFee.ts) in the category chosen in Impostazioni, on the row's account and
           date; on a series, one per occurrence. A fee row never takes a fee of its own. */}
-      {cashAssets.length > 0 && !isFeeRowEdit && (
+      {cashAssets.length > 0 && !isFeeRowEdit && !undated && (
         <div className="space-y-2">
           <Label htmlFor="fee">
             Commissione <span className="text-muted-foreground font-normal">(opzionale)</span>
@@ -1132,7 +1252,7 @@ function ExpenseFormBody({
           </div>
 
           {/* ---- Acquisto rateale (solo spese variabili/fisse, solo creazione) ---- */}
-          {!expense && !isRenewal && (selectedType === 'variable' || selectedType === 'fixed') && (
+          {!expense && !isRenewal && !undated && (selectedType === 'variable' || selectedType === 'fixed') && (
             <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
@@ -1381,7 +1501,7 @@ function ExpenseFormBody({
                One toggle, not one per cadence: the two are mutually exclusive, and two
                switches kept out of sync by hand are a state machine the user has to run.
                `canTypeRecur` is the single source on which types may recur. */}
-          {canTypeRecur(selectedType) && !expense && (
+          {canTypeRecur(selectedType) && !expense && !undated && (
             <div className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0">
@@ -1629,8 +1749,42 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const watchedExcludeFromBudget = useWatch({ control, name: 'excludeFromBudget' });
   const watchedAskDebitCheck = useWatch({ control, name: 'askDebitCheck' });
   const watchedAmount = useWatch({ control, name: 'amount' });
+  const watchedNoDay = useWatch({ control, name: 'noDay' });
+  const watchedExpectedFrom = useWatch({ control, name: 'expectedFrom' });
+  const watchedExpectedUntil = useWatch({ control, name: 'expectedUntil' });
 
   const isEdit = !!expense;
+
+  // «Non so il giorno» is for ONE spending row (§ 5.4): not a series or a plan, not a fee, not a row with one.
+  const isSeriesEdit = !!expense && !!(expense.recurringParentId || expense.installmentParentId || expense.isRecurring || expense.isInstallment);
+  const canOfferNoDay =
+    canLackDay(selectedType) &&
+    !renewalOf &&
+    !selectedIsRecurring &&
+    !watchedIsInstallment &&
+    !isSeriesEdit &&
+    !isFeeRowEdit &&
+    !expense?.feeOfTradeId &&
+    !expense?.transferFeeExpenseId;
+  const undated = canOfferNoDay && !!watchedNoDay;
+
+  const toggleNoDay = () => {
+    const todayIso = getItalyDateIso(new Date());
+    if (!undated) {
+      const written = getValues('date');
+      const period = initialExpectedPeriod(written ? format(written, 'yyyy-MM-dd') : null, todayIso);
+      setValue('expectedFrom', period.from);
+      setValue('expectedUntil', period.until);
+      setValue('noDay', true);
+      // The field goes off screen: what it held is not saved, and must not refuse the save either.
+      setValue('fee', EMPTY_DRAFT);
+      return;
+    }
+    // «So il giorno»: today, and the account a new row would open on.
+    setValue('noDay', false);
+    setValue('date', new Date());
+    setValue('linkedCashAssetId', defaultDebitCashAssetId);
+  };
 
   /**
    * What the series will actually write, in one sentence.
@@ -1772,6 +1926,10 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         isDebtPayoff: expense.isDebtPayoff === true,
         excludeFromBudget: expense.excludeFromBudget === true,
         askDebitCheck: expense.debitCheckOff !== true,
+        noDay: hasNoDay(expense),
+        expectedFrom: hasNoDay(expense) ? expense.expectedFrom : '',
+        expectedUntil: hasNoDay(expense) ? untilMonthOf(expense) : '',
+        savedExpectedFrom: expense.expectedFrom,
       });
     } else if (renewalOf) {
       // «Rinnova con modifiche»: the series' last row as the form's start, the dates from the month after it.
@@ -1821,6 +1979,9 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         isDebtPayoff: false,
         excludeFromBudget: false,
         askDebitCheck: true,
+        noDay: false,
+        expectedFrom: '',
+        expectedUntil: '',
       });
     }
   }, [expense, renewalOf, reset, open]);
@@ -2013,6 +2174,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const FIELD_LABELS: Partial<Record<string, string>> = {
     amount: 'Importo',
     date: 'Data',
+    expectedFrom: 'Da',
+    expectedUntil: 'Entro',
     categoryId: 'Categoria',
     subCategoryId: 'Sottocategoria',
     notes: 'Note',
@@ -2104,10 +2267,16 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       )?.name;
     }
 
+    // With no certain day the row is dated on the last day of «Entro» and names no account and no fee,
+    // or the server would take the money that day without the expense having happened (D-IM8, D-IM9).
+    const noDay = undated && !!data.expectedFrom && !!data.expectedUntil;
+    const rowDate = noDay ? lastDayOfMonth(data.expectedUntil as string) : data.date;
+    const expectedFrom = noDay ? data.expectedFrom : undefined;
     const linkedCashAssetId =
-      data.linkedCashAssetId === '__none__' ? undefined : data.linkedCashAssetId;
+      noDay || data.linkedCashAssetId === '__none__' ? undefined : data.linkedCashAssetId;
+    // Only a transfer has a destination: the field keeps one picked before the type changed.
     const transferCashAssetId =
-      data.transferCashAssetId === '__none__' ? undefined : data.transferCashAssetId;
+      data.type !== 'transfer' || data.transferCashAssetId === '__none__' ? undefined : data.transferCashAssetId;
     const resolvedCostCenterId =
       selectedCostCenterId === '__none__' ? undefined : selectedCostCenterId;
     // A transfer is net-zero and belongs to no one: it moves money between the household's own
@@ -2125,7 +2294,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     const resolvedExcludeFromBudget = data.type !== 'income' && data.type !== 'transfer' && data.excludeFromBudget === true;
     // A fee row takes no fee of its own; any other row may carry one (lib/utils/expenseFee.ts).
     // A saved fee left alone is sent back as it is, not rounded.
-    const requestedFee = isFeeRowEdit ? null : data.fee !== undefined && data.fee === savedFeeAmount ? savedFeeAmount : normalizeExpenseFee(data.fee);
+    const requestedFee = isFeeRowEdit || noDay ? null : data.fee !== undefined && data.fee === savedFeeAmount ? savedFeeAmount : normalizeExpenseFee(data.fee);
     const feeNote = describeExpenseFeeNote({
       type: data.type,
       destinationName: allAssets.find((asset) => asset.id === transferCashAssetId)?.name,
@@ -2144,7 +2313,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         // own field is hidden — 0 is the honest placeholder, never a saved figure.
         amount: data.amount ?? 0,
         currency: data.currency,
-        date: data.date,
+        date: rowDate,
+        expectedFrom,
         notes: data.notes,
         link: data.link,
         isRecurring: canTypeRecur(data.type) ? data.isRecurring : false,
@@ -2194,14 +2364,16 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         const editedAmount = Math.abs(data.amount ?? 0);
         const settlement = editedRowSettlement(
           expense,
-          { type: data.type, amount: editedAmount, date: data.date, linkedCashAssetId, transferCashAssetId, debtAssetId: resolvedDebtAssetId },
+          { type: data.type, amount: editedAmount, date: rowDate, linkedCashAssetId, transferCashAssetId, debtAssetId: resolvedDebtAssetId },
           now,
         );
+        // Everything below is computed from the row as the form opened it: refused if it moved since.
+        await assertExpensesUnchanged([expense, savedFee.fee]);
         // The fee row follows its parent (created, updated or deleted), BEFORE the parent is
         // written: the parent's pointer is the fee's id, or nothing.
         const fee = await saveExpenseFee(
           ownerId,
-          { id: expense.id, date: data.date, currency: data.currency, linkedCashAssetId },
+          { id: expense.id, date: rowDate, currency: data.currency, linkedCashAssetId },
           savedFee.fee,
           planExpenseFee(savedFee.fee, requestedFee),
           feeCategory,
@@ -2211,6 +2383,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         const updatesWithLink = {
           ...expenseData,
           linkedCashAssetId: linkedCashAssetId ?? null,
+          // A row that has its day again loses the field, not keeps an empty one.
+          expectedFrom: expectedFrom ?? deleteField(),
           transferCashAssetId: data.type === 'transfer' ? (transferCashAssetId ?? null) : null,
           costCenterId: resolvedCostCenterId ?? null,
           costCenterName: resolvedCostCenterName ?? null,
@@ -2252,8 +2426,13 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             ? { ...updatesWithLink, debitCheck: 'edited', debitCheckOn: todayIso }
             : updatesWithLink) as ExpenseFormData,
           category.name,
-          subCategoryName
-        );
+          subCategoryName,
+          expense
+        ).catch(async (error: unknown) => {
+          // Refused between the check above and the write: the fee row is already written, so its money moves.
+          if (error instanceof StaleExpenseError) await applyBalanceEffects(fee.effects);
+          throw error;
+        });
         if (switchChanged) await setSeriesDebitCheck(ownerId, expense, askNow);
 
         // Reconcile cash balances BEFORE confirming success — a failed transaction must not show
@@ -2266,7 +2445,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         const debtMoved = await applyDebtRepaymentEdit(
           expense.id,
           expense,
-          { type: data.type, amount: -editedAmount, debtAssetId: resolvedDebtAssetId, isDebtPayoff: resolvedIsDebtPayoff, date: data.date },
+          { type: data.type, amount: -editedAmount, debtAssetId: resolvedDebtAssetId, isDebtPayoff: resolvedIsDebtPayoff, date: rowDate },
           now,
         );
         const assetUpdated = balancesMoved || debtMoved;
@@ -2285,6 +2464,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             ...expenseData,
             id: expense.id,
             userId: expense.userId,
+            expectedFrom,
             amount: settlement.amount,
             categoryName: category.name,
             subCategoryName,
@@ -2366,12 +2546,18 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       onClose();
     };
 
-    try {
-      await save();
-    } catch (error) {
+    // A `.catch`, not a try block: the refusal needs a branch (see the note on `save`).
+    await save().catch((error: unknown) => {
       console.error('Error saving expense:', error);
-      setStatus({ phase: 'error', message: describeWriteError(error) });
-    }
+      const stale = error instanceof StaleExpenseError;
+      if (stale) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(ownerId) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
+        // The host reloads its rows: reopening must show the row as it is now.
+        onSuccess?.(null);
+      }
+      setStatus({ phase: 'error', message: stale ? EXPENSE_STALE : describeWriteError(error) });
+    });
   };
 
   const isTypePicker = !isEdit && !isRenewal && step === 1;
@@ -2402,7 +2588,9 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   const reading = describeModalStatus(isSubmitting ? { phase: 'submitting' } : status, {
     idle: isTypePicker
       ? EXPENSE_TYPE_PICKER_READING
-      : withLinkedPayslip(describeExpenseIntent(selectedType), expense ? describeLinkedPayslip(expense) : null),
+      : undated
+        ? EXPENSE_UNDATED_INTENT
+        : withLinkedPayslip(describeExpenseIntent(selectedType), expense ? describeLinkedPayslip(expense) : null),
     submitting: isEdit ? 'Sto salvando le modifiche.' : 'Sto registrando la voce.',
   });
 
@@ -2426,6 +2614,12 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       );
       setValue('categoryId', match?.categoryId ?? '');
       setValue('subCategoryId', match?.subCategoryId ?? '');
+      // A debt, an income and a transfer have a day: the months go. A row that came in without one
+      // only holds its technical date, so the field comes back on today.
+      if (!canLackDay(nextType) && getValues('noDay')) {
+        setValue('noDay', false);
+        if (getValues('savedExpectedFrom')) setValue('date', new Date());
+      }
     },
     [categories, getValues, setValue]
   );
@@ -2546,6 +2740,11 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     watchedAskDebitCheck,
     debtRepaymentHint,
     advancedOpen,
+    canOfferNoDay,
+    undated,
+    watchedExpectedFrom,
+    watchedExpectedUntil,
+    onToggleNoDay: toggleNoDay,
     setAdvancedOpen,
   };
 

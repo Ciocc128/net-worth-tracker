@@ -198,3 +198,19 @@ describe('settleDueBalances — a mortgage instalment on its day', () => {
     expect(collections.assets.get('casa')!.outstandingDebt).toBe(200_000);
   });
 });
+
+describe('settleDueBalances — a row with no certain day (IM2, D-IM9)', () => {
+  // A tab still running the previous app can give such a row an account and leave `expectedFrom` on it.
+  it('moves no money on the technical date, whatever account the row was given', async () => {
+    collections.expenses.set('weekend', {
+      userId: UID, type: 'variable', amount: -300, date: new Date(2026, 9, 10, 12), expectedFrom: '2026-10',
+      linkedCashAssetId: 'bnl', balancePending: true,
+    });
+
+    const { settled } = await settleDueBalances(UID, NOW);
+
+    expect(settled).toBe(0);
+    expect(collections.assets.get('bnl')!.quantity).toBe(5000);
+    expect(collections.expenses.get('weekend')).toMatchObject({ balancePending: true });
+  });
+});

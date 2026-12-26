@@ -131,3 +131,95 @@ test('past five rows the rest comes on request; a past or future month has no ti
   await expect(page.getByRole('region', { name: 'Movimenti' })).toBeVisible();
   await expect(tile).toHaveCount(0);
 });
+
+/**
+ * IM2 (§§ 5.3–5.5, § 10.2): what only the form and the database can prove — that «Non so il giorno» writes
+ * the months with no account and moves no balance, that no technical date reaches the screen, and that
+ * «So il giorno» takes the money and drops the field.
+ */
+test('an expense with no day names its month, moves no account, and takes one when the day comes', async ({ page }) => {
+  const db = await admin();
+  const account = () => db.collection('assets').where('userId', '==', UID).where('name', '==', 'Conto Corrente').get();
+  const balance = async () => (await account()).docs[0].data().quantity as number;
+  const saved = async () => (await db.collection('expenses').where('userId', '==', UID).where('notes', '==', DECOY).get()).docs[0]?.data();
+  const before = await balance();
+
+  await openTracciamento(page);
+  const tile = page.getByRole('region', { name: 'Impegni da pagare' });
+  await page.getByRole('button', { name: 'Nuova Spesa' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: /^Spesa variabile/ }).click();
+  await dialog.locator('#amount').fill('300');
+  await dialog.locator('#categoryId').click();
+  await dialog.getByRole('button', { name: 'Alimentari', exact: true }).click();
+  await dialog.locator('#notes').fill(DECOY);
+  await dialog.getByRole('button', { name: 'Non so il giorno' }).click();
+  await expect(dialog.locator('#date')).toHaveCount(0);
+  await expect(dialog.locator('#linkedCashAssetId')).toHaveCount(0);
+  await expect(dialog).toContainText('Il conto lo scegli quando sai il giorno.');
+  await dialog.getByRole('button', { name: 'Crea voce' }).click();
+  await expect(dialog).toBeHidden();
+
+  // «Da» and «Entro» open on next month, both.
+  const [year, month] = italyDay().split('-').map(Number);
+  const next = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10);
+  await expect.poll(async () => (await saved())?.expectedFrom).toBe(next);
+  const written = await saved();
+  expect(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(written.date.toDate())).toBe(lastDay);
+  expect(written.linkedCashAssetId).toBeUndefined();
+  expect(written.balancePending).toBeUndefined();
+  expect(await balance()).toBe(before);
+
+  const row = tile.getByRole('button', { name: new RegExp(DECOY) });
+  await expect(row).toBeVisible();
+  const technical = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${lastDay}T12:00:00Z`));
+  await expect(tile).not.toContainText(technical);
+
+  // The day arrives: today, from the account.
+  await row.click();
+  await dialog.getByRole('button', { name: 'So il giorno' }).click();
+  await dialog.locator('#linkedCashAssetId').click();
+  await page.getByRole('option', { name: /Conto Corrente/ }).click();
+  await dialog.getByRole('button', { name: 'Salva modifiche' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await saved())?.expectedFrom).toBeUndefined();
+  await expect.poll(balance).toBe(before - 300);
+  await expect(tile).toHaveCount(0);
+
+  // And back: with no day again, the money goes back to the account.
+  await page.getByRole('region', { name: 'Movimenti' }).getByRole('button', { name: new RegExp(DECOY) }).first().click();
+  await page.getByRole('button', { name: `Modifica ${DECOY}` }).click();
+  await dialog.getByRole('button', { name: 'Non so il giorno' }).click();
+  await dialog.getByRole('button', { name: 'Salva modifiche' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => (await saved())?.expectedFrom).toBeDefined();
+  await expect.poll(balance).toBe(before);
+});
+
+/** An edit is computed from the row as the form opened it: one that changed meanwhile is refused, not applied. */
+test('a save over a row that changed while the form was open is refused and moves no money', async ({ page }) => {
+  const db = await admin();
+  const account = async () => (await db.collection('assets').where('userId', '==', UID).where('name', '==', 'Conto Corrente').get()).docs[0];
+  const before = (await account()).data().quantity as number;
+  const ref = await db.collection('expenses').add({
+    userId: UID, type: 'variable', categoryId: 'seed-cat-home', categoryName: 'Casa', amount: -300, currency: 'EUR',
+    date: new Date(`${italyDay(40)}T12:00:00+01:00`), notes: DECOY, createdAt: new Date(), updatedAt: new Date(),
+  });
+
+  await openTracciamento(page);
+  const tile = page.getByRole('region', { name: 'Impegni da pagare' });
+  await tile.getByRole('button', { name: new RegExp(DECOY) }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#notes')).toHaveValue(DECOY);
+  // Another tab changes the amount.
+  await ref.update({ amount: -320 });
+  await dialog.locator('#date').fill(italyDay());
+  await dialog.locator('#linkedCashAssetId').click();
+  await page.getByRole('option', { name: /Conto Corrente/ }).click();
+  await dialog.getByRole('button', { name: 'Salva modifiche' }).click();
+
+  await expect(dialog).toContainText('Questa voce è cambiata mentre la modificavi');
+  expect((await account()).data().quantity).toBe(before);
+  expect((await ref.get()).data()!.amount).toBe(-320);
+});

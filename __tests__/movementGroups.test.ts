@@ -45,4 +45,13 @@ describe('movement groups (CF8)', () => {
     expect(text).toMatch(/^3 voci di Ristoranti a dicembre per 145\s€: la più grande è Cena fuori del 2 \(68\s€\)\.$/);
     expect(describeFilteredMovements('Ristoranti', [], { kind: 'month', year: 2026, month: 12 }, NOW)).toBeNull();
   });
+
+  // IM2 § 10.2 case 8: the technical date of a row with no day is never written.
+  it('names the period of a largest row with no certain day, never its technical date', () => {
+    const undated = row('a', 'variable', -300, 30, { notes: 'Weekend', expectedFrom: '2027-04', date: new Date('2027-04-30T12:00:00Z') });
+    const rows = [undated, row('b', 'variable', -50, 5, { date: new Date(2027, 3, 5, 12) })];
+    const read = (period: Parameters<typeof describeFilteredMovements>[2]) => plain(narrativeToText(describeFilteredMovements('Viaggi', rows, period, NOW)!));
+    expect(read({ kind: 'month', year: 2027, month: 4 })).toBe('2 voci di Viaggi ad aprile 2027 per 350 €: la più grande è Weekend, aprile 2027, giorno da definire (300 €).');
+    expect(read({ kind: 'year', year: 2027 })).toBe('2 voci di Viaggi nel 2027 per 350 €: la più grande è Weekend, aprile 2027, giorno da definire (300 €).');
+  });
 });

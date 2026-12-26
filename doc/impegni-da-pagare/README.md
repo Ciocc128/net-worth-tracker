@@ -8,8 +8,8 @@
 > differenza si segnala al proprietario prima di implementarla.
 >
 > **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
-> (`lib/utils/commitments.ts`, `ImpegniTile.tsx`), IM2 da implementare.
-> I casi di § 10.2 si approvano prima del codice di IM2.
+> (`lib/utils/commitments.ts`, `ImpegniTile.tsx`). **IM2: casi di § 10.2 approvati e codice scritto** il 2026-12-26
+> (`lib/utils/expectedPeriod.ts`, § 5.5 «Nel codice»), in attesa della review di Codex.
 > IM3 (il piano dei budget) nasce da una sua richiesta delle 17:23: integrazione, regola e ordine sono decisi (17:32);
 > regole e casi di § 10.3 approvati alle 18:47; **codice scritto** (§ 5.6 «Nel codice»). Critica di Codex del 25/12 su 830d80b: «approvabile con correzioni», recepite
 > in §§ 5.6 e 10.3.
@@ -147,6 +147,13 @@ maggio e settembre 2027»; nel mosaico «in calendario entro fine mese». Nel CS
 foglio di calcolo sa ordinare, e la nota aggiunge «(aprile 2027, giorno da definire)». Analisi e Centri di costo leggono la
 data tecnica: un limite accettato, da rivedere se dà fastidio.
 
+**Nel codice** (IM2). Quattro dettagli che il testo sopra non diceva: la finestra di una voce senza giorno ha una
+propria frase in testa («…il conto non si muove finché non sai il giorno.»), perché quella di sempre dice che il conto
+scende; anche le righe per categoria di «Da dove entrano e dove vanno» direbbero un giorno, quindi scrivono «entro fine
+mese» o «entro apr»; una categoria spostata a debito o entrata lascia il campo sulla riga, che per `hasNoDay` torna ad
+avere la sua data; l'elenco legge la finestra dei promemoria, quindi una voce a periodo passato ne esce dopo 12 mesi.
+Fuori dal perimetro restano con la data tecnica Analisi, Centri di costo, email e PDF.
+
 ### 5.6 Nel piano dei budget (IM3)
 
 **Prima di IM3** (`createPlanReader`, `lib/utils/budgetPlan.ts`; doc/pianificazione-budget § 5.3) la previsione di una voce è
@@ -264,6 +271,7 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM8 | Un periodo conta nel suo ultimo mese possibile. | Nel primo: segnerebbe come spesi soldi forse non ancora usciti. Diviso tra i mesi: importi che non pagherai mai così. |
 | D-IM9 | Senza un giorno il conto non si sceglie e non si muove. | Muoverlo l'ultimo giorno del periodo: saldo sbagliato se non hai pagato. |
 | D-IM10 | A periodo passato la voce resta in cima all'elenco finché non le dai un giorno, la sposti o la elimini. | Spostarla da sola al mese dopo: riscrive un mese chiuso senza che tu lo sappia. |
+| D-IM19 (presa il 2026-12-26) | Una spesa senza un giorno mai pagata esce dall'elenco 12 mesi dopo la fine del suo periodo; resta nei Movimenti del suo mese. | Tenerla nell'elenco senza limite: richiede di leggere oltre la finestra dei promemoria, per un caso raro. |
 
 **Integrazione e percorso** (2026-12-25, 17:23):
 

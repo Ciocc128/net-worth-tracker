@@ -162,17 +162,18 @@ export function describeCellFigure(cell: MosaicCell): { used: string; of: string
   return { used: euro(cell.used), of: null };
 }
 
-/** «in calendario il 20», «il 20 e il 28». */
-export function describeScheduledDays(days: readonly number[]): string {
-  if (days.length === 0) return '';
-  return `in calendario ${joinNames(days.map((d) => `il ${d}`))}`;
+/** «in calendario il 20», «il 20 e il 28»; a row with no certain day reads «entro fine mese». */
+export function describeScheduledDays(days: readonly number[], undated = false): string {
+  const parts = [...days.map((d) => `il ${d}`), ...(undated ? ['entro fine mese'] : [])];
+  return parts.length === 0 ? '' : `in calendario ${joinNames(parts)}`;
 }
 
 /** A cell as the line under the mosaic and its tip name it: «Bollette 30 € (in calendario il 20)», «Trasporti 50 di 150 €». */
 export function describeCellShort(cell: MosaicCell): string {
   const fig = describeCellFigure(cell);
   const base = `${cell.label} ${fig.used}${fig.of ? ` ${fig.of}` : ''}`;
-  return cell.scheduled > 0 && cell.scheduledDays.length ? `${base} (${describeScheduledDays(cell.scheduledDays)})` : base;
+  const scheduled = cell.scheduled > 0 ? describeScheduledDays(cell.scheduledDays, cell.undatedAhead) : '';
+  return scheduled ? `${base} (${scheduled})` : base;
 }
 
 /** «Altre 3: Svago 18 €, Libri 12 €, Edicola 6 €». */

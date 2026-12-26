@@ -33,6 +33,7 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { getItalyDate } from '@/lib/utils/dateHelpers';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { describeRecurrence } from '@/lib/utils/recurrenceDates';
+import { describeExpenseWhen } from '@/lib/utils/expectedPeriod';
 import { describeMovementDetailReading, EXPENSE_BUDGET_EXCLUSION_LABEL } from '@/lib/utils/dialogNarrative';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { resolveSeriesDeleteMode } from '@/components/expenses/SeriesDeleteDialog';
@@ -49,6 +50,9 @@ import { categoryIconBackground, categoryIconColor } from '@/lib/utils/categoryI
 
 /** The pencil's gutter on a row (CompactExpenseRow, a mouse only): the day and group totals keep the amounts' right edge. */
 const GUTTER_CLASS = '[@media(hover:hover)_and_(pointer:fine)]:pr-[44px]';
+
+/** The group key of the rows with no certain day, apart from the ISO day keys. */
+const UNDATED_KEY = 'when:';
 
 // ─── Italian type labels ───────────────────────────────────────────────────────
 
@@ -172,6 +176,8 @@ function TransactionDetailModal({
   const isSeries = resolveSeriesDeleteMode(expense) !== null;
   const scheduled = isScheduledRow(expense, now);
   const date = getExpenseDate(expense.date);
+  // A row with no certain day never prints its technical date (lib/utils/expectedPeriod.ts).
+  const when = describeExpenseWhen(expense, now);
   const catMeta = categoryMetaMap.get(expense.categoryId);
   const rowName = expense.notes?.trim() || expense.categoryName;
 
@@ -180,7 +186,9 @@ function TransactionDetailModal({
   // No «Note» row: the title IS the note, and the modal prints it whole (the raw drawer
   // truncated its title, which is the only reason the row used to repeat it).
   const details: { label: string; value: string }[] = [
-    { label: 'Data', value: format(date, 'd MMMM yyyy', { locale: it }) },
+    when
+      ? { label: 'Quando', value: `${when} (giorno da definire)` }
+      : { label: 'Data', value: format(date, 'd MMMM yyyy', { locale: it }) },
     { label: 'Categoria', value: expense.categoryName },
   ];
 
@@ -244,6 +252,7 @@ function TransactionDetailModal({
       title={rowName}
       reading={describeMovementDetailReading({
         date,
+        when,
         scheduled,
         phase: armed ? 'armed' : wasArmed ? 'disarmed' : 'idle',
         // A row still waiting for its date has moved nothing, so its delete gives nothing back.
@@ -483,13 +492,17 @@ export function TransactionFeed({
       if (!grouped) return [{ label: null, total: null, items }];
       const groupMap = new Map<string, Expense[]>();
       for (const expense of items) {
-        const key = format(getExpenseDate(expense.date), 'yyyy-MM-dd');
+        // A row with no day is not of the day its technical date names: it groups under its month or period.
+        const when = describeExpenseWhen(expense, now);
+        const key = when ? `${UNDATED_KEY}${when}` : format(getExpenseDate(expense.date), 'yyyy-MM-dd');
         if (!groupMap.has(key)) groupMap.set(key, []);
         groupMap.get(key)!.push(expense);
       }
       return Array.from(groupMap.entries()).map(([key, dayItems]) => {
         let label: string;
-        if (key === todayStr) {
+        if (key.startsWith(UNDATED_KEY)) {
+          label = `${key.slice(UNDATED_KEY.length)} · giorno da definire`;
+        } else if (key === todayStr) {
           label = 'Oggi';
         } else if (key === yesterdayStr) {
           label = 'Ieri';
@@ -506,7 +519,7 @@ export function TransactionFeed({
       upcoming: bucket(sliced.slice(0, upcomingShown)),
       happened: bucket(sliced.slice(upcomingShown)),
     };
-  }, [sliced, grouped, ordered.upcomingCount]);
+  }, [sliced, grouped, ordered.upcomingCount, now]);
 
   if (transactions.length === 0) {
     return (

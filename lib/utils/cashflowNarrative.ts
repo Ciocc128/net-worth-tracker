@@ -14,6 +14,7 @@
  * `cachedFormatCurrencyEUR` (nbsp before €, four-digit amounts ungrouped).
  */
 
+import { describeExpenseWhen } from '@/lib/utils/expectedPeriod';
 import type { Period } from '@/lib/utils/period';
 import type { Expense } from '@/types/expenses';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
@@ -796,7 +797,10 @@ export function describeFilteredMovements(label: string, expenses: ReadonlyArray
     const largest = expenses.reduce((best, expense) => (Math.abs(expense.amount) > Math.abs(best.amount) ? expense : best));
     const date = getExpenseDate(largest.date);
     const day = period.kind === 'month' ? `${date.getDate()}` : format(date, 'd MMMM', { locale: it });
-    narrative.push(prose(`: la più grande è ${largest.notes?.trim() || largest.categoryName} del ${day} (`), figure(euro(largest.amount)), prose(')'));
+    // A row with no certain day holds a technical date (§ 5.5): its period stands where the day would.
+    const undatedWhen = describeExpenseWhen(largest, now);
+    const when = undatedWhen ? `, ${undatedWhen}, giorno da definire` : ` del ${day}`;
+    narrative.push(prose(`: la più grande è ${largest.notes?.trim() || largest.categoryName}${when} (`), figure(euro(largest.amount)), prose(')'));
   }
   narrative.push(prose('.'));
   return narrative;

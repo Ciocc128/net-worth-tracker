@@ -22,6 +22,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  runTransaction,
   addDoc,
   updateDoc,
   deleteDoc,
@@ -36,13 +37,14 @@ import {
   type DocumentSnapshot
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
+import { canLackDay } from '@/lib/utils/expectedPeriod';
 import { removeUndefinedDeep as removeUndefinedFields } from '@/lib/utils/firestoreData';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeTransition';
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
 import { buildRenewal } from '@/lib/utils/recurringReminders';
-import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, type BalanceEffect, type SettlementRow } from '@/lib/utils/cashSettlement';
+import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, sameSettlementState, type BalanceEffect, type SettlementRow, type SettlementState } from '@/lib/utils/cashSettlement';
 import { buildExpenseFeeFormData, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
 import {
@@ -378,6 +380,10 @@ function buildSingleExpenseDoc(
   settleNow: Date | undefined,
   now: Date
 ): { data: Record<string, unknown>; row: WrittenRow } {
+  assertNoAccountWithoutDay(expenseData);
+  // Only a transfer has a destination: a form can keep one picked before its type changed.
+  const transferCashAssetId = expenseData.type === 'transfer' ? expenseData.transferCashAssetId : undefined;
+
   // Apply amount sign convention: expenses negative, income/transfers positive
   // This allows simple sum() for net cashflow without conditional logic
   let amount = Math.abs(expenseData.amount);
@@ -390,7 +396,7 @@ function buildSingleExpenseDoc(
     amount,
     date: expenseData.date,
     linkedCashAssetId: expenseData.linkedCashAssetId,
-    transferCashAssetId: expenseData.transferCashAssetId,
+    transferCashAssetId,
     debtAssetId: expenseData.type === 'debt' ? expenseData.debtAssetId : undefined,
   };
   // The payoff flag rides with the row the caller applies NOW (`applyDebtRepayments` reads it):
@@ -407,11 +413,12 @@ function buildSingleExpenseDoc(
     amount,
     currency: expenseData.currency,
     date: Timestamp.fromDate(expenseData.date),
+    expectedFrom: expenseData.expectedFrom,
     notes: expenseData.notes,
     link: expenseData.link,
     isRecurring: false,
     linkedCashAssetId: expenseData.linkedCashAssetId,
-    transferCashAssetId: expenseData.transferCashAssetId,
+    transferCashAssetId,
     debtAssetId: row.debtAssetId,
     // The payoff flag only means something on a row that repays a loan.
     isDebtPayoff: row.debtAssetId && expenseData.isDebtPayoff ? true : undefined,
@@ -779,16 +786,45 @@ export async function deleteInstallmentExpenses(
   }
 }
 
+/** A row with no certain day names no account (D-IM9): the server would take the money on its technical date. */
+function assertNoAccountWithoutDay(data: Partial<ExpenseFormData>): void {
+  if (typeof data.expectedFrom !== 'string' || (data.type && !canLackDay(data.type))) return;
+  if (data.linkedCashAssetId || data.transferCashAssetId) throw new Error('A row with no certain day cannot name an account');
+}
+
+/** The row changed after the form that is saving it was opened. */
+export class StaleExpenseError extends Error {
+  constructor() {
+    super('expense/stale');
+    this.name = 'StaleExpenseError';
+  }
+}
+
 /**
- * Update an existing expense
+ * Refuse to start an edit computed from rows that have changed since: asked before the fee row is written,
+ * which `updateExpense`'s own check comes too late for.
+ */
+export async function assertExpensesUnchanged(rows: (Expense | null)[]): Promise<void> {
+  for (const row of rows) {
+    if (!row) continue;
+    const snapshot = await getDoc(doc(db, EXPENSES_COLLECTION, row.id));
+    if (!snapshot.exists() || !sameSettlementState(row, snapshot.data() as SettlementState)) throw new StaleExpenseError();
+  }
+}
+
+/**
+ * Update an existing expense. With `expected` (the row the caller computed its balance effects from), the
+ * write happens only if the stored row still matches it, checked and written in one transaction.
  */
 export async function updateExpense(
   expenseId: string,
   updates: Partial<ExpenseFormData>,
   categoryName?: string,
-  subCategoryName?: string
+  subCategoryName?: string,
+  expected?: SettlementState
 ): Promise<void> {
   try {
+    assertNoAccountWithoutDay(updates);
     const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
     const existingExpense = await getDoc(expenseRef);
 
@@ -812,7 +848,15 @@ export async function updateExpense(
       updatedAt: new Date(),
     });
 
-    await updateDoc(expenseRef, cleanedUpdates);
+    if (expected) {
+      await runTransaction(db, async (tx) => {
+        const current = await tx.get(expenseRef);
+        if (!current.exists() || !sameSettlementState(expected, current.data() as SettlementState)) throw new StaleExpenseError();
+        tx.update(expenseRef, cleanedUpdates);
+      });
+    } else {
+      await updateDoc(expenseRef, cleanedUpdates);
+    }
     const userId = existingExpense.data()?.userId as string | undefined;
     if (userId) {
       await invalidateDashboardOverviewSummary(userId, 'expense_updated');
@@ -820,6 +864,7 @@ export async function updateExpense(
       await markExpenseMonthsChanged(userId, [existingExpense.data()?.date, updates.date], 'expense_updated');
     }
   } catch (error) {
+    if (error instanceof StaleExpenseError) throw error;
     console.error('Error updating expense:', error);
     throw new Error('Failed to update expense');
   }

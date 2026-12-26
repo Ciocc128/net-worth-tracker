@@ -522,10 +522,17 @@ function describeLinkSeriesToDebtReading(facts: LinkSeriesFacts, noun: { one: st
 
 /** What the asset type decides — the three consequences the eight cards cannot show. */
 /** Where the detail's armed «Elimina» is: never pressed, pressed once, or pressed and let go. */
+/** The expense form's line for a row with no certain day: it moves no account (doc/impegni-da-pagare § 5.3). */
+export const EXPENSE_UNDATED_INTENT: Narrative = [
+  { text: 'La voce entra nelle spese dell’ultimo mese possibile e nei budget della sua categoria: il conto non si muove finché non sai il giorno.' },
+];
+
 export type MovementDeletePhase = 'idle' | 'armed' | 'disarmed';
 
 export interface MovementDetailFacts {
   date: Date;
+  /** «aprile 2027» for a row with no certain day (`describeExpenseWhen`): `date` is then never printed. */
+  when?: string | null;
   /** After today by the Italian calendar (`isScheduledRow`): in the list, not yet happened. */
   scheduled: boolean;
   phase: MovementDeletePhase;
@@ -547,9 +554,11 @@ export function describeMovementDetailReading(facts: MovementDetailFacts): Modal
   if (facts.phase === 'armed') return negative(describeExpenseDeleteConsequence(facts.deletion));
 
   const day = { text: format(facts.date, 'd MMMM yyyy', { locale: it }), mono: true };
-  const idle: Narrative = facts.scheduled
+  const dated: Narrative = facts.scheduled
     ? [{ text: 'In calendario per il ' }, day, { text: ': non è ancora avvenuto.' }]
     : [{ text: 'Movimento del ' }, day, { text: '.' }];
+  const undated: Narrative = [{ text: `Spesa prevista ${facts.when}, senza un giorno certo.` }];
+  const idle = facts.when ? undated : dated;
 
   return {
     narrative: facts.phase === 'disarmed' ? [{ text: 'Eliminazione annullata. ' }, ...idle] : idle,
@@ -1106,6 +1115,9 @@ export const EXPENSE_FEE_READING = 'Sto leggendo la commissione di questa voce�
  * delete it knowingly, so the form refuses rather than guess (a duplicate fee, or an orphan).
  */
 export const EXPENSE_FEE_UNREAD = 'La commissione di questa voce non è stata letta: chiudi e riapri la voce per salvarla.';
+
+/** A save refused because the row changed after the form was opened (`StaleExpenseError`). */
+export const EXPENSE_STALE = 'Questa voce è cambiata mentre la modificavi: non ho salvato. Chiudi e riaprila.';
 
 /**
  * «Fuori dal budget» (owner, 2026-10-17): the checkbox of a spending row Budget must not count
