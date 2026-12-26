@@ -211,3 +211,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   origin off the button's centre is NOT this flake: the spec reads the box after the entrance (doc/guide/e2e-emulatori.md).
   (moved from `CLAUDE.md` → Known Issues on 2026-10-07)
 - **Sotto i 769px nessuna modale prende il fuoco quando si apre** (2026-09-18): `vaul` nasce con `autoFocus = false`, il fuoco resta sull'opener e dopo un passaggio tra due drawer finisce su `body`. Non cambiato: `autoFocus` su un telefono apre la tastiera su ogni form — una decisione per 40 mount. doc/guide/dialog.md. (moved from `CLAUDE.md` → Known Issues on 2026-09-19)
+
+- **The windows with an amount are one lazy chunk** (2026-12-26, #390): Patrimonio's four, Storico's «Snapshot manuale», the
+  review's trade editor and the dev snapshot tool open from `components/dialogs/lazyAmountDialogs.ts`, with
+  `windowLoadFallback` as `fallback` (a toast with «Riprova» when the chunk does not arrive). A page never imports these
+  windows directly: it puts the amount field back in its initial JavaScript (`doc/guide/velocita.md`, note of 26/12).

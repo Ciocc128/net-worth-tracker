@@ -124,10 +124,15 @@ import { useMortgageInstalments } from '@/lib/hooks/useMortgageInstalments';
 import { summarizeMortgage } from '@/lib/utils/mortgageSummary';
 import { debtAssetIdsOf } from '@/lib/utils/fireMortgages';
 import { StrumentiTile } from '@/components/assets/StrumentiTile';
-import { AssetDialog } from '@/components/assets/AssetDialog';
-import { TransactionDialog } from '@/components/assets/TransactionDialog';
-import { AssetMovementsDialog } from '@/components/assets/AssetMovementsDialog';
-import { TaxCalculatorModal } from '@/components/assets/TaxCalculatorModal';
+import {
+  LazyAssetDialog,
+  LazyAssetMovementsDialog,
+  LazyTaxCalculatorModal,
+  LazyTransactionDialog,
+  PATRIMONIO_LAZY_DIALOGS,
+} from '@/components/dialogs/lazyAmountDialogs';
+import { windowLoadFallback } from '@/components/dialogs/WindowLoadNotice';
+import { usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import { CashAccountDialog } from '@/components/assets/CashAccountDialog';
 import { AssetDeleteDialog } from '@/components/assets/AssetDeleteDialog';
 import Link from 'next/link';
@@ -221,6 +226,8 @@ export default function AssetsPage() {
   // The first time an owner has no ledger meta doc, fire the idempotent one-shot migration.
   // Silent: on failure the page degrades to no ledger (trade affordances stay hidden). The ref
   // is keyed by ownerId so switching accounts re-arms it.
+  // The windows' code, once the first figures are in (never in competition with them).
+  usePreloadWhenIdle(PATRIMONIO_LAZY_DIALOGS, assetsQuery.data !== undefined);
   const { data: ledgerMeta, isLoading: isLedgerMetaLoading, isError: ledgerMetaError } = useAssetLedgerMeta(ownerId);
   const ledgerReady = !!ledgerMeta;
   const ledgerMigrationAttemptedRef = useRef<string | null>(null);
@@ -930,7 +937,8 @@ export default function AssetsPage() {
 
       {/* ── Dialogs — one instance each, shared by the header and every tile ── */}
       {assetDialog.mounted && (
-        <AssetDialog
+        <LazyAssetDialog
+          fallback={windowLoadFallback}
           open={assetDialog.open}
           asset={assetDialog.asset}
           initialType={assetDialog.initialType}
@@ -961,11 +969,11 @@ export default function AssetsPage() {
         successMessage="Conto eliminato"
       />
 
-      {tradeSelection.asset && <TransactionDialog open onClose={tradeSelection.clear} asset={tradeSelection.asset} />}
+      {tradeSelection.asset && <LazyTransactionDialog fallback={windowLoadFallback} open onClose={tradeSelection.clear} asset={tradeSelection.asset} />}
 
-      {movementsSelection.asset && <AssetMovementsDialog open onClose={movementsSelection.clear} asset={movementsSelection.asset} />}
+      {movementsSelection.asset && <LazyAssetMovementsDialog fallback={windowLoadFallback} open onClose={movementsSelection.clear} asset={movementsSelection.asset} />}
 
-      {taxAsset && <TaxCalculatorModal open onClose={() => setTaxAsset(null)} asset={taxAsset} />}
+      {taxAsset && <LazyTaxCalculatorModal fallback={windowLoadFallback} open onClose={() => setTaxAsset(null)} asset={taxAsset} />}
     </PageContainer>
   );
 }

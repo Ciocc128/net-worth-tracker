@@ -660,3 +660,8 @@ stesso difetto del rilievo 4 sui prezzi: le sue righe si rileggono allo stesso m
 Secondo giro (26/12, `8486b15`): quattro chiusi su cinque. Sul rilievo 1 restava scoperto un ISIN **sostituito** con un
 altro: `priceConvention` ne guardava la presenza e non il valore. Ora l'ISIN fa parte della convenzione, per ogni tipo di
 strumento, e il test copre la sostituzione. Per D-WF-27 non c'è un terzo giro: sul merge decide Giorgio.
+
+Giro sul Mac (26/12, `a4e3740`): prima schermata identica a main e nessun difetto nuovo nell'aspetto; tre pagine oltre il
+tetto di peso, riportate sotto rendendo pigre le finestre con un importo (`doc/guide/velocita.md`, nota del 26/12). Se il
+codice di una finestra non arriva, un avviso lo dice e offre «Riprova» (`components/dialogs/WindowLoadNotice.tsx`, e2e
+`assets.movements`). Queste modifiche sono successive alla review di Codex.

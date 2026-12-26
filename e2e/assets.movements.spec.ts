@@ -514,3 +514,28 @@ for (const shortcut of [false, true]) {
     });
   });
 }
+
+test('una finestra il cui codice non arriva lo dice, e «Riprova» la apre', async ({ page }) => {
+  await withPlanted({ quote: 120, held: 10, averageCost: 100, trades: [{ type: 'buy', date: '2026-10-01', quantity: 10, price: 100 }] }, async () => {
+    // The windows are a chunk of their own (components/dialogs/amountDialogs.ts): offline, or on a page left open across a deploy, it fails.
+    // Its file name says nothing, so it is recognised by what only the trade editor writes.
+    const chunks = '**/_next/static/chunks/**';
+    let blocked = 0;
+    await page.route(chunks, async (route) => {
+      const response = await route.fetch();
+      if (!(await response.text()).includes('trade-quantity')) return route.fulfill({ response });
+      blocked += 1;
+      return route.abort();
+    });
+    await openPatrimonio(page);
+    await page.getByRole('button', { name: `Altre azioni su ${ASSET_NAME}` }).click();
+    await page.getByRole('menuitem', { name: 'Movimenti' }).click();
+    await expect(page.getByText('La finestra non si è aperta')).toBeVisible({ timeout: 30_000 });
+    expect(blocked).toBeGreaterThan(0);
+    await expect(movements(page)).toHaveCount(0);
+
+    await page.unroute(chunks);
+    await page.getByRole('button', { name: 'Riprova' }).click();
+    await expect(movements(page)).toBeVisible({ timeout: 30_000 });
+  });
+});

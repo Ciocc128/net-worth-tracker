@@ -77,6 +77,14 @@ aggiunta a Patrimonio alleggerisce qualcosa o alza il tetto.
 +5,7 per il campo degli importi nella finestra Spese e nel piano dei budget. Era già rossa su main e il tetto resta 804
 di proposito: si alleggerisce, non si alza.
 
+**2026-12-26, giro Mac di VI2 (#390, `a4e3740` contro main 73a4026)**: il campo degli importi portava tre route oltre il
+tetto (Patrimonio 777,2 → 784,9, Storico 811,1 → 816,6, Impostazioni 683,3 → 688,3). Nessun tetto alzato: le finestre con
+un importo sono ora UN chunk pigro (`components/dialogs/amountDialogs.ts`, aperto da `lazyAmountDialogs.ts` e precaricato a
+pagina pronta). Dopo: Patrimonio 696,9, Storico 809,1, Impostazioni 677,4; il tetto di Patrimonio scende a 711 e quello di
+Previdenza, alleggerita dalla PD3, a 663 (`--write`). Nove divisioni provate: con due o più chunk il bundler rimescola il
+codice condiviso e /login, Buste paga, Traguardi e Rendimenti passano il loro tetto. Una finestra nuova con un importo entra
+in quel file. Misura `perf:build` nel cloud, che dà le cifre del Mac al decimo.
+
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
 | 2026-12-25 | `/dashboard/performance` (fork) | 694 → 695 (694.2; main 694.0 nella stessa sessione) | REN3a (#385) | `listDistributions` in `returnFlows.ts`: un solo elenco dei dividendi per i rendimenti della pagina e per i totali del PDF. Main era già al tetto. Due varianti più compatte arrivavano a 694.1, sempre oltre: tenuto il codice già rivisto. Misura `perf:build` nel cloud, dove le altre route danno le cifre del Mac. Confermato dal proprietario il 2026-12-26 |
