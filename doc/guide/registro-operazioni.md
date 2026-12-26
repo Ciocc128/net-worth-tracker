@@ -132,6 +132,9 @@ assets and the instrument's trades, and a trade changes both.
   authorizes nothing (no figure, no action, no opening position) until the caller drops its selection.
 - **The editor is filled once per opening** (instrument and trade): a reread of the instrument or a recomputed prefill
   never rewrites a draft. Reset the form and the «Vendi tutto» indicator on the same subject, never on derived values.
+- **A price is read the way it was when the editor opened** (`priceConvention`, 2026-12-26): nominal, ISIN, indexation
+  or currency changed by a reread stop the save and ask to reopen. «97,5» on a nominal gone from 1000 to 100 would
+  otherwise store 97,50 € over 975 € with only the note edited.
 - **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
   open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
   typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode

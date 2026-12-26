@@ -7,6 +7,8 @@ import {
   compositionTotal,
   convertOwnerShares,
   countedOwnerShares,
+  hasUnreadShare,
+  isWholeSum,
   ownerShareRule,
   quantityRule,
   readAssetFigures,
@@ -172,4 +174,29 @@ describe('the quotas of the owners', () => {
     expect(third.amount.text).toBe('1,5,0');
     expect(readableValue(third.amount)).toBeNull();
   });
+});
+
+describe('another type or currency under figures already written (Codex review of VI2)', () => {
+  it('refuses a nominal in euro on a bond that has become a USD one', () => {
+    const bond = context({ type: 'bond', assetClass: 'bonds' });
+    const typed = drafts({ bondNominalValue: written('1.000 €', EURO) });
+    expect(readAssetFigures(typed, bond, { currency: 'EUR', price: PRICE })).toMatchObject({ figures: { bondNominalValue: 1000 }, problems: [] });
+    const inDollars = readAssetFigures(typed, bond, { currency: 'USD', price: priceRule('USD') });
+    expect(inDollars.problems).toEqual([{ path: ['bondNominalValue'], message: 'Qui serve un numero senza unità' }]);
+    expect(inDollars.figures.bondNominalValue).toBeUndefined();
+  });
+
+  it('refuses a quota written as a percent where quote are asked', () => {
+    const half = [{ memberId: 'a', amount: written('50%', PERCENT) }];
+    expect(hasUnreadShare(half, undefined, PERCENT)).toBe(false);
+    expect(hasUnreadShare(half, undefined, PRECISE)).toBe(true);
+    // The member who takes the rest has no figure of their own.
+    expect(hasUnreadShare(half, 'a', PRECISE)).toBe(false);
+  });
+});
+
+it('isWholeSum takes three thirds typed to two decimals, and nothing further', () => {
+  const thirds = compositionTotal([1, 2, 3].map(() => written('33,33', PERCENT)))!;
+  expect([thirds, 99.99, 100, 100.01].map(isWholeSum)).toEqual([true, true, true, true]);
+  expect([99.9899, 100.0101, 90].map(isWholeSum)).toEqual([false, false, false]);
 });

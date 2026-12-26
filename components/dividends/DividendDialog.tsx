@@ -47,8 +47,7 @@ import { cn } from '@/lib/utils';
 import { formatCurrency, formatNumberIt } from '@/lib/utils/formatters';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
-import { stripFloatNoise } from '@/lib/utils/floatNoise';
-import { dividendTotals, proposeWithholding, readDividendFigures, type OpenedDividend } from '@/lib/utils/dividendFigures';
+import { dividendTotals, openDividend, proposeWithholding, readDividendFigures } from '@/lib/utils/dividendFigures';
 import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
 import { EMPTY_DRAFT, PRECISE, adoptRule, isEmptyDraft, isUnreadable, priceRule, readableValue, seedDraft } from '@/lib/utils/numberInput';
 import { dividendTypeLabels } from '@/lib/constants/dividendTypes';
@@ -119,21 +118,6 @@ interface DividendDialogProps {
   onSuccess?: () => void;
   /** The control that opened the form, so the focus goes back to it on close. */
   returnFocusTo?: RefObject<HTMLElement | null>;
-}
-
-/** The stored payment as the form shows it, per unit; its totals are kept while those figures are not touched. */
-function openedDividend(dividend: Dividend | null | undefined): OpenedDividend | null {
-  if (!dividend) return null;
-  return {
-    // A coupon saved before 2026-10-07 can carry binary noise (6.500000000000001): shown and
-    // saved back as the decimal it is (lib/utils/floatNoise.ts).
-    grossPerUnit: stripFloatNoise(dividend.dividendPerShare),
-    taxPerUnit: dividend.quantity > 0 ? dividend.taxAmount / dividend.quantity : 0,
-    units: dividend.quantity,
-    grossAmount: dividend.grossAmount,
-    taxAmount: dividend.taxAmount,
-    netAmount: dividend.netAmount,
-  };
 }
 
 /** A field is a 44px target on a phone (the modal is a drawer there) and the dense 36px from `desktop:`. */
@@ -208,7 +192,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
   const isUnread = isUnreadable(grossDraft) || isUnreadable(taxDraft) || isUnreadable(unitsDraft);
   const taxEdited = taxDraft.edited;
   const perUnit = priceRule(currency);
-  const opened = useMemo(() => openedDividend(dividend), [dividend]);
+  const opened = useMemo(() => (dividend ? openDividend(dividend) : null), [dividend]);
 
   const selectedAsset = useMemo(() => assets.find((a) => a.id === selectedAssetId), [assets, selectedAssetId]);
   const proposedRate = selectedAsset?.taxRate ?? DEFAULT_TAX_RATE;

@@ -15,6 +15,7 @@ import {
   effectiveIndexationCoefficient,
   isBondQuotedInPercent,
   openBondPrice,
+  priceConvention,
   resolveBondPrice,
   resolveEditedBondPrice,
   toBorsaItalianaQuote,
@@ -124,5 +125,24 @@ describe('resolveEditedBondPrice', () => {
 
   it('leaves alone a price that is not a quote', () => {
     expect(resolveEditedBondPrice(85.1234, {}, false, null)).toBe(85.1234);
+  });
+});
+
+describe('priceConvention', () => {
+  const bond = { type: 'bond', assetClass: 'bonds', isin: 'IT0005696338', currency: 'EUR' };
+
+  it('changes with the nominal, the ISIN, the indexation and the currency of a bond', () => {
+    const opened = priceConvention(bond, 1000);
+    expect(priceConvention({ ...bond }, 1000)).toBe(opened);
+    expect(priceConvention(bond, 100)).not.toBe(opened);
+    expect(priceConvention({ ...bond, isin: undefined }, 1000)).not.toBe(opened);
+    expect(priceConvention(bond, 1000, true)).not.toBe(opened);
+    expect(priceConvention({ ...bond, currency: 'USD' }, 1000)).not.toBe(opened);
+  });
+
+  it('is the same where the figures mean the same', () => {
+    expect(priceConvention(bond, undefined)).toBe(priceConvention(bond, 1));
+    const etf = { type: 'etf', assetClass: 'equity' };
+    expect(priceConvention(etf, undefined)).toBe(priceConvention({ ...etf, currency: 'EUR' }, 1000));
   });
 });

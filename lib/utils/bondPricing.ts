@@ -82,6 +82,15 @@ export function toBorsaItalianaQuote(eurPerUnit: number, basis: BondQuoteBasis):
   return (eurPerUnit * 100) / effectiveBondNominal(basis.nominalValue) / effectiveIndexationCoefficient(basis.indexationCoefficient);
 }
 
+/**
+ * What a typed price of the instrument means: a quote or money, on which nominal, indexed or not, in which currency. A form
+ * compares it with the one it opened on: once it has changed, «97,5» is no longer the price it was.
+ */
+export function priceConvention(asset: BondQuotedAssetFields & { currency?: string }, nominalValue: number | undefined, isEuroIndexed = false): string {
+  const currency = (asset.currency || 'EUR').trim().toUpperCase();
+  return isBondQuotedInPercent(asset) ? `quote|${effectiveBondNominal(nominalValue)}|${isEuroIndexed}|${currency}` : `money|${currency}`;
+}
+
 /** A stored euro price as a form opened on it: the quote it was shown as and the scaling that gave it. */
 export interface OpenedBondPrice {
   eurPerUnit: number;

@@ -58,14 +58,17 @@ import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
   isBondQuotedInPercent,
   openBondPrice,
+  priceConvention,
   resolveEditedBondPrice,
   type BondQuoteBasis,
+  type OpenedBondPrice,
 } from '@/lib/utils/bondPricing';
 import { latestIndexationCoefficient, resolveInflationIndexation } from '@/lib/utils/couponUtils';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 
 import { cachedFormatCurrencyEUR, formatCurrency } from '@/lib/utils/formatters';
 import {
+  describeChangedPricing,
   describeFormRefusal,
   describeModalStatus, describeOutdatedSellAll,
   describeSettlementTiming,
@@ -317,6 +320,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const bondNominal = asset.bondDetails?.nominalValue;
   const isBondPctMode = isBondWithIsin;
   const isEuroIndexed = !!asset.bondDetails && resolveInflationIndexation(asset.bondDetails) === 'euro';
+  const convention = priceConvention(asset, bondNominal, isEuroIndexed);
   // The coefficient the form proposes: the trade's own on edit, else the latest one known today.
   const knownCoefficient = isEuroIndexed
     ? (transaction?.indexationCoefficient ?? latestIndexationCoefficient(asset.bondDetails?.indexationCoefficients, new Date()) ?? undefined)
@@ -377,8 +381,12 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     () => ({ nominalValue: bondNominal, indexationCoefficient: isEuroIndexed ? indexationCoefficient : undefined }),
     [bondNominal, isEuroIndexed, indexationCoefficient]
   );
-  // The stored price with the quote it is shown as: an edit that leaves both alone sends it back as it was read.
-  const openedPrice = useMemo(
+  // What the form opened on: the way the instrument is priced, and the stored price with the quote it is shown
+  // as, which an edit that leaves it alone sends back as it was read. Taken once per opening: computed again on a
+  // reread it would follow a new nominal, and the quote in the field would save another price.
+  const [opening, setOpening] = useState<{ convention: string; price: OpenedBondPrice | null } | null>(null);
+  const openedPrice = opening?.price ?? null;
+  const storedPrice = useMemo(
     () => (transaction && isBondPctMode ? openBondPrice(transaction.pricePerUnit, { nominalValue: bondNominal, indexationCoefficient: knownCoefficient }) : null),
     [transaction, isBondPctMode, bondNominal, knownCoefficient]
   );
@@ -396,6 +404,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     if (formSubject) {
       setStatus({ phase: 'idle' });
       setSoldAll(null);
+      setOpening({ convention, price: storedPrice });
     }
   }
 
@@ -440,6 +449,9 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   // Judged only on current reads: during a reread or our own save the holding is in motion.
   const isSellAllStale = open && !submitting && !isLocked && isSellAllOutdated({ type, sellAllQuantity, heldQuantity });
 
+  // The nominal, the ISIN, the indexation or the currency changed under the open form: the price in the field means another one.
+  const isPricingStale = open && !submitting && !isLocked && opening !== null && opening.convention !== convention;
+
   // Native price the engine sees (bond BI quote → EUR-per-unit; everything else passthrough).
   const resolvedPricePerUnit = useMemo(() => {
     if (pricePerUnit === null) return undefined;
@@ -455,7 +467,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
   const feesEur = shown.has('fees') ? Math.max(readableValue(feesDraft) ?? 0, 0) : 0;
   // One of the figures the total is made of cannot be read: the summary stays and prints «—».
   const isTotalUnread =
-    areFeesUnread || isUnreadable(quantityDraft) || isUnreadable(priceDraft) || (isEuroIndexed && isUnreadable(coefficientDraft));
+    isPricingStale || areFeesUnread || isUnreadable(quantityDraft) || isUnreadable(priceDraft) || (isEuroIndexed && isUnreadable(coefficientDraft));
 
   const summary = isTotalUnread ? { totalEur: null } : tradeSummary({ type, asset, quantity, pricePerUnit: resolvedPricePerUnit, feesEur });
   const realizedPreview = isTotalUnread
@@ -504,7 +516,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     describeTradeChoice(`${choice.label}${inCurrency}`, asset, quantity, resolveEditedBondPrice(choice.value, quoteBasis, isBondWithIsin, null));
 
   const onSubmit = async (data: TransactionFormValues) => {
-    if (isDemo || !ownerId || isLocked || isSellAllStale) return;
+    if (isDemo || !ownerId || isLocked || isSellAllStale || isPricingStale) return;
 
     const { quantity: qty, pricePerUnit: quote } = data;
     // The schema has refused a trade without them: this only tells the types.
@@ -610,9 +622,11 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     ? view.read === 'unreadable'
       ? null
       : 'Sto leggendo il registro.'
-    : isSellAllStale
-      ? describeOutdatedSellAll(heldQuantity, formatQty(heldQuantity))
-      : statusReading;
+    : isPricingStale
+      ? describeChangedPricing()
+      : isSellAllStale
+        ? describeOutdatedSellAll(heldQuantity, formatQty(heldQuantity))
+        : statusReading;
 
   const footer = (
     <>
@@ -622,7 +636,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
       <Button
         type="submit"
         form={formId}
-        disabled={isDemo || submitting || isLocked || isSellAllStale}
+        disabled={isDemo || submitting || isLocked || isSellAllStale || isPricingStale}
         aria-label={isDemo ? 'Non disponibile in modalità demo' : undefined}
       >
         {submitting ? 'Salvataggio...' : isEdit ? 'Salva modifiche' : 'Registra operazione'}

@@ -19,6 +19,15 @@ export interface DividendTotals {
 /** The stored payment and the per-unit figures the form opened with. */
 export type OpenedDividend = PerUnitFigures & DividendTotals;
 
+/**
+ * The stored payment as the form shows it, per unit. The gross per unit is the stored one, noise included: the
+ * field shows eight decimals anyway, and an edit of the note alone must send back what it read (§ 4.2).
+ */
+export function openDividend(payment: DividendTotals & { dividendPerShare: number; quantity: number }): OpenedDividend {
+  const { dividendPerShare, quantity, grossAmount, taxAmount, netAmount } = payment;
+  return { grossPerUnit: dividendPerShare, taxPerUnit: quantity > 0 ? taxAmount / quantity : 0, units: quantity, grossAmount, taxAmount, netAmount };
+}
+
 export function dividendTotals(figures: PerUnitFigures, opened: OpenedDividend | null = null): DividendTotals {
   const { grossPerUnit, taxPerUnit, units } = figures;
   const keepsUnits = opened !== null && units === opened.units;

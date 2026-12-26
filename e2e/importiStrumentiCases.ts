@@ -17,6 +17,7 @@ const ETF_ID = 'e2e-importi-upupa';
 const ETF_NAME = 'Upupa ETF';
 const ACCOUNT_ID = 'e2e-importi-averla';
 const ACCOUNT_NAME = 'Averla Conto';
+const NEW_ACCOUNT_NAME = 'Balestruccio Conto';
 const TRADE_ID = 'e2e-importi-trade';
 const DIVIDEND_ID = 'e2e-importi-dividend';
 const SNAPSHOT_ID = `${UID}-2019-3`;
@@ -76,6 +77,8 @@ async function clear() {
   const db = await admin();
   for (const doc of await trades()) await doc.ref.delete();
   for (const id of [ETF_ID, ACCOUNT_ID]) await db.collection('assets').doc(id).delete();
+  const created = await db.collection('assets').where('userId', '==', UID).where('name', '==', NEW_ACCOUNT_NAME).get();
+  for (const doc of created.docs) await doc.ref.delete();
   await db.collection('dividends').doc(DIVIDEND_ID).delete();
   await db.recursiveDelete(db.collection('monthly-snapshots').doc(SNAPSHOT_ID));
 }
@@ -117,6 +120,19 @@ async function openAccount(page: Page) {
   const dialog = page.getByRole('dialog').filter({ has: page.locator('#quantity') });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+/** «Aggiungi asset» on the given type; `changeType` goes back to the cards and takes another. */
+async function openNewAsset(page: Page, kind: string) {
+  await page.goto('/dashboard/assets', { waitUntil: 'load' });
+  await page.getByRole('button', { name: 'Aggiungi asset' }).first().click({ timeout: 90_000 });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: new RegExp(`^${kind}`) }).click();
+  return dialog;
+}
+async function changeType(dialog: Locator, kind: string) {
+  await dialog.getByRole('button', { name: 'Cambia tipo' }).click();
+  await dialog.getByRole('radio', { name: new RegExp(`^${kind}`) }).click();
 }
 
 const register = (dialog: Locator) => dialog.getByRole('button', { name: 'Registra operazione', exact: true });
@@ -353,6 +369,57 @@ export function defineImportiStrumentiCases(language: string) {
     await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden({ timeout: 60_000 });
     expect((await stored('assets', ETF_ID))!.composition).toMatchObject([{ percentage: 60.5 }, { percentage: 39.5 }]);
+  });
+
+  test('another type asks again about a pasted «1,234», and a hidden composition stops nothing', async ({ page }) => {
+    const dialog = await openNewAsset(page, 'Liquidità');
+    await paste(page, dialog.locator('#quantity'), '1,234');
+    await changeType(dialog, 'ETF');
+    await dialog.locator('#quantity').focus();
+    await dialog.locator('#name').focus();
+    await expect(dialog.getByText('La cifra ha due letture possibili. Scegli quella giusta')).toBeVisible();
+
+    // A composition nobody can read, then a type that has none.
+    await dialog.locator('#isComposite').click();
+    await dialog.getByRole('button', { name: 'Aggiungi', exact: true }).click();
+    await type(page, dialog.locator('#composition-0'), '1,5,0');
+    await changeType(dialog, 'Liquidità');
+    await type(page, dialog.locator('#name'), NEW_ACCOUNT_NAME);
+    await type(page, dialog.locator('#quantity'), '2500');
+    await dialog.getByRole('button', { name: 'Crea strumento' }).click();
+    await expect(dialog).toBeHidden({ timeout: 60_000 });
+    const saved = await (await admin()).collection('assets').where('userId', '==', UID).where('name', '==', NEW_ACCOUNT_NAME).get();
+    expect(saved.docs.map((doc) => doc.data().quantity)).toEqual([2500]);
+    expect(saved.docs[0].data().composition).toBeUndefined();
+  });
+
+  test('an owner’s written 50% stays a half when the type changes', async ({ page }) => {
+    const settings = (await admin()).collection('assetAllocationTargets').doc(UID);
+    const before = (await settings.get()).data()?.familyMembers;
+    await settings.set({ familyMembers: [{ id: 'e2e-gufo', name: 'Gufo' }, { id: 'e2e-lince', name: 'Lince' }] }, { merge: true });
+    try {
+      const dialog = await openNewAsset(page, 'Liquidità');
+      await type(page, dialog.locator('#quantity'), '200');
+      await type(page, dialog.locator('[id="ownerShare-e2e-gufo"]'), '50%');
+      await changeType(dialog, 'ETF');
+      await expect(dialog.locator('#quantity')).toHaveValue('200');
+      await expect(dialog.locator('[id="ownerShare-e2e-gufo"]')).toHaveValue('50');
+      await expect(dialog.getByText('100 quote').first()).toBeVisible();
+    } finally {
+      const { FieldValue } = await import('firebase-admin/firestore');
+      await settings.update({ familyMembers: before ?? FieldValue.delete() });
+    }
+  });
+
+  test('a nominal written in euro is refused once the bond is in dollars', async ({ page }) => {
+    const dialog = await openNewAsset(page, 'Obbligazione');
+    const nominal = dialog.locator('[name="bondNominalValue"]');
+    await type(page, nominal, '1.000 €');
+    await type(page, dialog.locator('#currency'), 'USD');
+    await expect(dialog.getByText('Qui serve un numero senza unità')).toBeVisible();
+    await type(page, nominal, '1.000');
+    await dialog.locator('#currency').focus();
+    await expect(dialog.getByText('Qui serve un numero senza unità')).toBeHidden();
   });
 
   test('a dividend of 10 € withheld on 3000 units keeps its 10 € when only the note changes (6.2.7)', async ({ page }) => {

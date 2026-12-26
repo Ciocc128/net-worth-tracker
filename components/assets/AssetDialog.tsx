@@ -62,12 +62,13 @@ import {
   DEBT_RATE,
   EMPTY_BROKER,
   LEVERAGE,
-  SUM_TOLERANCE,
   brokersAverage,
   compositionRowProblem,
   compositionTotal,
   convertOwnerShares,
   countedOwnerShares,
+  hasUnreadShare,
+  isWholeSum,
   ownerShareRule,
   quantityRule,
   readAssetFigures,
@@ -274,7 +275,6 @@ function buildAssetFormDataFromValues(
   data: AssetFormValues,
   currentPrice: number,
   fetchedCurrentPriceEur: number | undefined,
-  isComposite: boolean,
   composition: AssetComposition[],
   averageCost: number | undefined
 ): AssetFormData {
@@ -313,7 +313,7 @@ function buildAssetFormDataFromValues(
     autoUpdatePrice: hasMarketPrice(data.type, data.subCategory || undefined)
       ? data.autoUpdatePrice
       : false,
-    composition: isComposite && composition.length > 0 ? composition : undefined,
+    composition: composition.length > 0 ? composition : undefined,
     // LEGACY, always cleared: a property saved after the migration sheds its old debt field
     // (`updateAsset`'s `in` guard turns the undefined into a deleteField).
     outstandingDebt: undefined,
@@ -532,7 +532,8 @@ const assetSchema = assetFields.superRefine((data, ctx) => {
   // The typed quotas never exceed the quantity: a refusal in the reading line, never a save that
   // the row would then declare «da riassegnare» (lib/utils/assetSlice.ts).
   if (!ownsItsQuotas(data)) return;
-  if (countedOwnerShares(data.ownerShares, data.ownerMemberId).some((share) => isUnreadable(share.amount))) {
+  const shareRule = ownerShareRule(resolveOwnerSharesMode(data), { type: data.type, subCategory: data.subCategory, currency: data.currency });
+  if (hasUnreadShare(data.ownerShares, data.ownerMemberId, shareRule)) {
     ctx.addIssue({ code: 'custom', message: 'Una quota non si legge', path: ['ownerShares'] });
     return;
   }
@@ -964,6 +965,8 @@ function OwnerSharesRows({
   const updateAmount = (memberId: string, amount: NumberDraft) => {
     const next = shares.filter((s) => s.memberId !== memberId);
     setValue('ownerShares', [...next, { memberId, amount }], { shouldValidate: !!errorMessage });
+    // From the first figure the form is chosen: another type must not turn a written 50% into 50 quote.
+    if (chosenMode === undefined) setValue('ownerSharesMode', mode);
   };
   const switchMode = (next: OwnerSharesMode) => {
     if (next === mode) return;
@@ -1273,10 +1276,18 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
   const quantityIn = quantityRule(selectedType, watchCurrency);
   const pricedIn = priceRule(watchCurrency, isBondPctMode);
 
+  const watchOwnerSharesMode = useWatch({ control, name: 'ownerSharesMode' });
+  const ownerShareIn = ownerShareRule(watchOwnerSharesMode ?? defaultOwnerSharesMode(selectedType, selectedSubCategory || undefined), {
+    type: selectedType,
+    subCategory: selectedSubCategory,
+    currency: watchCurrency,
+  });
+  const nominalIn = amountRule(watchCurrency);
+
   // Another type, currency or ISIN changes what a figure already written means: «1.234» is 1234 € on an account and
   // two possible counts on an ETF. The user's text is read again, the app's own figure written again.
   useEffect(() => {
-    const adopt = (name: 'quantity' | 'averageCost' | 'manualPrice', rule: NumberRule) => {
+    const adopt = (name: 'quantity' | 'averageCost' | 'manualPrice' | 'bondNominalValue', rule: NumberRule) => {
       const draft = getValues(name);
       const next = adoptRule(draft, rule);
       if (JSON.stringify(next) !== JSON.stringify(draft)) setValue(name, next);
@@ -1284,7 +1295,13 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
     adopt('quantity', quantityIn);
     adopt('averageCost', pricedIn);
     adopt('manualPrice', pricedIn);
-  }, [quantityIn, pricedIn, getValues, setValue]);
+    adopt('bondNominalValue', nominalIn);
+    const shares = getValues('ownerShares') ?? [];
+    const reread = shares.map((share) => ({ ...share, amount: adoptRule(share.amount, ownerShareIn) }));
+    if (JSON.stringify(reread) !== JSON.stringify(shares)) setValue('ownerShares', reread);
+  }, [quantityIn, pricedIn, nominalIn, ownerShareIn, getValues, setValue]);
+  // The calculator's rows are not form fields: their prices are read under today's rule as they are shown.
+  const brokerRows = brokerEntries.map((entry) => ({ ...entry, price: adoptRule(entry.price, pricedIn) }));
   // The latest coefficient the saved bond already knows (today or earlier) — the fallback of every
   // price the form resolves when the coefficient field is left empty.
   const knownCoefficient =
@@ -1663,7 +1680,8 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
    * @returns true if composition is valid or not enabled
    */
   const validateComposition = (): boolean => {
-    if (!isComposite || composition.length === 0) return true;
+    // Hidden by another type, the block is neither saved nor asked for (§ 4.1).
+    if (!newAsset_showComposition || !isComposite || composition.length === 0) return true;
 
     const refusedRow = composition.findIndex((row) => compositionRowProblem(row.percentage) !== null);
     if (refusedRow >= 0) {
@@ -1675,7 +1693,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
 
     // Check if total is within 0.01% of 100% to account for floating-point errors
     const totalPercentage = compositionTotal(composition.map((row) => row.percentage)) ?? 0;
-    if (Math.abs(totalPercentage - 100) > SUM_TOLERANCE) {
+    if (!isWholeSum(totalPercentage)) {
       setStatus({
         phase: 'error',
         message: `Le percentuali della composizione devono sommare al 100%: adesso fanno ${formatPercentageIt(totalPercentage)}.`,
@@ -1818,13 +1836,15 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
 
       // Step 2: Assemble bond details and full form payload
       const bondDetailsValue = buildBondDetailsFromForm(data, showBondDetails, showStepUp, asset?.bondDetails, new Date());
+      // A type that does not show the block keeps what the document has, like every hidden figure.
+      const typedComposition = isComposite ? composition.map((row) => ({ ...row, percentage: readableValue(row.percentage) ?? 0 })) : [];
+      const compositionToSave = newAsset_showComposition ? typedComposition : (asset?.composition ?? []);
       const formData: AssetFormData = {
         ...buildAssetFormDataFromValues(
           data,
           currentPrice,
           fetchedCurrentPriceEur,
-          isComposite,
-          composition.map((row) => ({ ...row, percentage: readableValue(row.percentage) ?? 0 })),
+          compositionToSave,
           averageCost
         ),
         bondDetails: bondDetailsValue,
@@ -3307,7 +3327,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                     <p className="text-sm font-medium">Calcola il costo medio ponderato da più broker</p>
 
                     <div className="space-y-2">
-                      {brokerEntries.map((entry, idx) => (
+                      {brokerRows.map((entry, idx) => (
                         // Flex outer keeps delete button inline at all widths.
                         // Inner grid-cols-2 gives both inputs equal space on any screen size.
                         <div key={idx} className="flex gap-2 items-center">
@@ -3317,7 +3337,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                                 ariaLabel={`Quantità, broker ${idx + 1}`}
                                 placeholder="Quantità"
                                 value={entry.qty}
-                                onChange={(draft) => setBrokerEntries(brokerEntries.map((row, i) => (i === idx ? { ...row, qty: draft } : row)))}
+                                onChange={(draft) => setBrokerEntries(brokerRows.map((row, i) => (i === idx ? { ...row, qty: draft } : row)))}
                                 rule={PRECISE}
                                 messageClassName="mt-1 text-xs"
                               />
@@ -3327,7 +3347,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                                 ariaLabel={`Prezzo, broker ${idx + 1}`}
                                 placeholder={isBondPctMode ? 'Prezzo BI' : `Prezzo (${watchCurrency})`}
                                 value={entry.price}
-                                onChange={(draft) => setBrokerEntries(brokerEntries.map((row, i) => (i === idx ? { ...row, price: draft } : row)))}
+                                onChange={(draft) => setBrokerEntries(brokerRows.map((row, i) => (i === idx ? { ...row, price: draft } : row)))}
                                 rule={pricedIn}
                                 messageClassName="mt-1 text-xs"
                               />
@@ -3355,7 +3375,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                       </button>
 
                       {(() => {
-                        const avg = brokersAverage(brokerEntries);
+                        const avg = brokersAverage(brokerRows);
                         if (avg === 'unread') {
                           return <span className="text-xs text-muted-foreground">PMC: — · una cifra non si legge</span>;
                         }

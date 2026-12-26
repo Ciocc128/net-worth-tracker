@@ -1,6 +1,6 @@
 /** The figures of a payment typed per unit (doc/specs/virgola-importi.md § 6.2.7). Every figure is invented. */
 import { describe, expect, it } from 'vitest';
-import { dividendTotals, proposeWithholding, readDividendFigures, type OpenedDividend } from '@/lib/utils/dividendFigures';
+import { dividendTotals, openDividend, proposeWithholding, readDividendFigures, type OpenedDividend } from '@/lib/utils/dividendFigures';
 import { EMPTY_DRAFT, PRECISE, priceRule, seedDraft, typeDraft } from '@/lib/utils/numberInput';
 
 const opened: OpenedDividend = { grossPerUnit: 0.02, taxPerUnit: 10 / 3000, units: 3000, grossAmount: 60, taxAmount: 10, netAmount: 50 };
@@ -55,4 +55,14 @@ describe('readDividendFigures', () => {
 it('proposeWithholding keeps the decimals its field can show', () => {
   expect(proposeWithholding(0.8125, 12.5)).toBe(0.1015625);
   expect(proposeWithholding(1, 26)).toBe(0.26);
+});
+
+it('openDividend gives back the gross it read, to the last digit', () => {
+  const totals = { grossAmount: 123451.2345678, taxAmount: 0, netAmount: 123451.2345678 };
+  for (const [stored, text] of [[12345.12345678, '12345,12345678'], [6.500000000000001, '6,5']] as const) {
+    const seeded = seedDraft(openDividend({ dividendPerShare: stored, quantity: 10, ...totals }).grossPerUnit, priceRule('EUR'));
+    expect(seeded.text).toBe(text);
+    const drafts = { grossAmountPerShare: seeded, withholdingTax: seedDraft(0, priceRule('EUR')), sharesHeld: seedDraft(10, PRECISE) };
+    expect(readDividendFigures(drafts, 'EUR').figures.grossAmountPerShare).toBe(stored);
+  }
 });

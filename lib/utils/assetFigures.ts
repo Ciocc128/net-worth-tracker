@@ -192,8 +192,10 @@ export function readCouponSteps(steps: readonly CouponStepDraft[] | undefined, i
 
 // ─── The composition ──────────────────────────────────────────────────────────
 
-/** The tolerance of a sum to 100, for the binary rounding and for three thirds typed to two decimals. */
-export const SUM_TOLERANCE = 0.01;
+/** What a sum to 100 may miss, in ten-thousandths of a point: 0,01, for three thirds typed to two decimals. */
+const SUM_TOLERANCE = 100;
+/** Counted in whole ten-thousandths, the precision of a row: in binary 100 − 99,99 is more than 0,01. */
+export const isWholeSum = (total: number): boolean => Math.abs(Math.round(total * 10_000) - 1_000_000) <= SUM_TOLERANCE;
 const SHARE_LIMITS = percentLimits('Una percentuale');
 
 /** A row's refusal in words; an empty row is worth 0. */
@@ -252,6 +254,10 @@ export function countedOwnerShares(shares: readonly OwnerShareDraft[] | undefine
   const rest = restMemberId && restMemberId !== '__none__' ? restMemberId : null;
   return (shares ?? []).filter((share) => share.memberId !== rest);
 }
+
+/** Whether a quota that counts cannot be read under the rule its form has now. */
+export const hasUnreadShare = (shares: readonly OwnerShareDraft[] | undefined, restMemberId: string | undefined, rule: NumberRule): boolean =>
+  countedOwnerShares(shares, restMemberId).some(({ amount }) => draftProblem(amount, rule) !== null);
 
 /** The quotas a save writes: the positive ones, in the form they are typed in. */
 export function readOwnerShares(shares: readonly OwnerShareDraft[] | undefined, restMemberId: string | undefined, mode: OwnerSharesMode): AssetOwnerShare[] {

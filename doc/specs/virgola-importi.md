@@ -637,3 +637,22 @@ gli anni della cedola a scalini, l'anno dello snapshot e il numero di mesi dei d
 - Corretto lungo la strada, difetto precedente a VI2: in una finestra lunga (strumento) mettere il focus su un campo in
   basso faceva scorrere tutta la finestra, con l'intestazione fuori vista. Ora scorre solo il corpo
   (`components/ui/responsive-modal.tsx`); il caso della composizione lo verifica.
+
+## 14. Review del codice di VI2 (Codex, giro 1, 26/12/2026)
+
+Cinque rilievi bloccanti e due no sulla PR #390 (`59977caf`), tutti verificati e corretti. I test nuovi falliscono sul
+codice di prima.
+
+| Rilievo | Correzione | Test |
+| --- | --- | --- |
+| 1 · il nominale cambia sotto la modifica di un'operazione e 975 € diventano 97,50 € | prezzo e modo di leggerlo si fissano all'apertura (`priceConvention`); se cambiano nominale, ISIN, indicizzazione o valuta il salvataggio si ferma e la finestra chiede di riaprire, anche per un'operazione nuova | `bondPricing`, e2e `assets.movements` |
+| 2 · «1,234» incollato in un saldo perde le due letture passando a ETF | la bozza ricorda l'incolla (`pasted`) qualunque sia stato il motivo del rifiuto | `numberInput`, e2e `importi.strumenti` |
+| 3 · «50%» di un intestatario diventa 50 quote cambiando tipo | la forma delle quote si fissa alla prima cifra scritta: il 50% resta 50%, e su 200 quote ne vale 100 | `assetFigures`, e2e `importi.strumenti` |
+| 4 · «1.000 €» accettato come nominale in USD | il nominale si rilegge al cambio di valuta | `assetFigures`, e2e `importi.strumenti` |
+| 5 · il lordo unitario perde cifre salvando solo la nota | il lordo torna come è stato letto, senza arrotondarlo (`openDividend`) | `dividendFigures` |
+| 6 · una composizione nascosta blocca il salvataggio | non si chiede e non si salva; resta quella già sul documento | e2e `importi.strumenti` |
+| 7 · tre righe da 33,33% rifiutate | la somma si confronta in decimillesimi interi (`isWholeSum`) | `assetFigures` |
+
+Per i rilievi 2, 3 e 4 c'è anche una regola sola a valle: `draftProblem` legge ciò che l'utente ha scritto con la regola
+del momento del salvataggio, non con quella di quando è stato scritto. Il calcolatore del PMC da più broker aveva lo
+stesso difetto del rilievo 4 sui prezzi: le sue righe si rileggono allo stesso modo.

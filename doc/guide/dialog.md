@@ -68,7 +68,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   the numbers: `useForm<Input, unknown, Output>`, `FormNumberField` for the field. A figure the form does not show is
   neither asked for nor lost: it goes back as it was opened. A derived figure (a bond's quote, a withholding per unit,
   a quota in the other form) is not computed back into the stored one unless something it depends on was changed. A
-  rule that changes under a field (type, currency, ISIN) goes through `adoptRule`. A summary prints «—» while one of
+  rule that changes under a field (type, currency, ISIN) goes through `adoptRule`. `draftProblem` reads the text
+  again under the rule of the save, and a draft remembers that it was `pasted`, whatever refused it first. A summary prints «—» while one of
   its figures cannot be read; only a preview that saves nothing (`TaxCalculatorModal`) keeps the last one that could.
 - **A delete on a ROW of a table arms in the row; a delete that needs a CHOICE is a modal** (2026-09-14, the Movimenti
   table): `useArmedDelete` on a plain row with the consequence printed in the row (`describeExpenseDeleteConsequence`)

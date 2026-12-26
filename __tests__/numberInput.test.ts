@@ -316,3 +316,30 @@ describe('the limits of a field', () => {
     expect(draftProblem(EMPTY_DRAFT, PRECISE, limits)).toBeNull();
   });
 });
+
+describe('a figure read again under another rule (Codex review of VI2)', () => {
+  const written = (text: string, rule: NumberRule, pasted = false) => typeDraft(EMPTY_DRAFT, text, rule, { pasted });
+
+  it('remembers a paste the first rule refused for another reason', () => {
+    const balance = written('1,234', EURO, true);
+    expect(submitValue(balance)).toEqual({ status: 'invalid', reason: 'decimals' });
+    expect(submitValue(adoptRule(balance, PRECISE))).toEqual({ status: 'invalid', reason: 'ambiguous' });
+    // Back and forth, or with a sign on the way, it is still the same paste.
+    expect(isAmbiguous(adoptRule(adoptRule(adoptRule(balance, PRECISE), EURO), PRECISE))).toBe(true);
+    expect(isAmbiguous(adoptRule(toggleSign(balance, SIGNED), { kind: 'precise', signed: true }))).toBe(true);
+  });
+
+  it('asks nothing of a figure that was typed, or chosen after the paste', () => {
+    expect(submitValue(adoptRule(written('1,234', EURO), PRECISE))).toEqual({ status: 'value', value: 1.234 });
+    const chosen = typeDraft(written('1,234', PRECISE, true), '1,234', PRECISE);
+    expect(submitValue(adoptRule(chosen, PRECISE))).toEqual({ status: 'value', value: 1.234 });
+  });
+
+  it('refuses a save under the rule of now, not the one the text was typed under', () => {
+    expect(draftProblem(written('1.000 €', EURO), amountRule('USD'))).toBe('Qui serve un numero senza unità');
+    expect(draftProblem(written('1,234', EURO, true), PRECISE)).toBe('La cifra ha due letture possibili. Scegli quella giusta');
+    expect(draftProblem(written('1.000 €', EURO), EURO)).toBeNull();
+    // A figure of the app is not a text to read: it stays the figure it is.
+    expect(draftProblem(seedDraft(0.123456789, PRECISE), EURO)).toBeNull();
+  });
+});

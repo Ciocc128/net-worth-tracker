@@ -205,6 +205,11 @@ export interface NumberDraft {
   lastValid: number | null;
   /** Written by the user (a key, a paste, ±, a drop), never by the app, a focus or a blur. */
   edited: boolean;
+  /**
+   * The whole text came from a paste. Kept whatever the text read as: «1,234» refused on an account for its
+   * decimals has two readings again once the account becomes an ETF (D-VI6).
+   */
+  pasted?: true;
 }
 
 export const EMPTY_DRAFT: NumberDraft = {
@@ -226,7 +231,14 @@ export function seedDraft(value: number | null | undefined, rule: NumberRule): N
 /** The draft after the user has written, pasted or dropped `text`. */
 export function typeDraft(draft: NumberDraft, text: string, rule: NumberRule, options?: { pasted?: boolean }): NumberDraft {
   const reading = readNumber(text, rule, options);
-  return { ...draft, text, reading, lastValid: reading.status === 'value' ? reading.value : draft.lastValid, edited: true };
+  return {
+    ...draft,
+    text,
+    reading,
+    lastValid: reading.status === 'value' ? reading.value : draft.lastValid,
+    edited: true,
+    pasted: options?.pasted ? true : undefined,
+  };
 }
 
 /** Several cells pasted: the text stays, and nothing is saved until something else is written. */
@@ -240,15 +252,15 @@ export function toggleSign(draft: NumberDraft, rule: NumberRule): NumberDraft {
   // A minus between two digits is not a sign: «12-50» stays what it is, unreadable.
   if (/\d\s*-\s*\d/.test(text)) return typeDraft(draft, draft.text, rule);
   const toggled = text.includes('-') ? text.replace('-', '').trim() : `-${text}`;
-  // A pasted figure still waiting for its reading keeps waiting: ± does not answer the question.
-  return typeDraft(draft, toggled, rule, { pasted: isAmbiguous(draft) });
+  // A pasted figure stays a pasted one: ± does not answer the question of its two readings.
+  return typeDraft(draft, toggled, rule, { pasted: draft.pasted });
 }
 
 /** The same text under another rule (€ ↔ %): what it reads as may change, who wrote it does not. */
 export function rereadDraft(draft: NumberDraft, rule: NumberRule): NumberDraft {
   // Refused cells are not in the text: only something new written there ends the refusal.
   if (draft.reading.status === 'invalid' && draft.reading.reason === 'cells') return draft;
-  return { ...typeDraft(draft, draft.text, rule, { pasted: isAmbiguous(draft) }), edited: draft.edited };
+  return { ...typeDraft(draft, draft.text, rule, { pasted: draft.pasted }), edited: draft.edited };
 }
 
 /** The draft of a field whose rule changes under it: a figure of the app is written again, the user's text is read again. */
@@ -363,9 +375,12 @@ export interface NumberLimits {
   max?: { value: number; message: string };
 }
 
-/** Why a draft cannot be saved, in the form's words; null when it can. */
+/**
+ * Why a draft cannot be saved, in the form's words; null when it can. What the user wrote is read under the rule
+ * of NOW, not the one it was typed under: «1.000 €» is no nominal of a bond that has become a USD one.
+ */
 export function draftProblem(draft: NumberDraft, rule: NumberRule, limits: NumberLimits = {}): string | null {
-  const reading = submitValue(draft);
+  const reading = submitValue(draft.edited ? rereadDraft(draft, rule) : draft);
   if (reading.status === 'empty') return limits.required ?? null;
   if (reading.status === 'invalid') return describeNumberProblem(reading.reason, rule);
   if (limits.positive && reading.value <= 0) return limits.positive;

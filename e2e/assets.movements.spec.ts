@@ -438,6 +438,39 @@ test('a quantity typed by hand is kept and saved when the position changes', asy
   });
 });
 
+test('a bond’s trade is not saved once its nominal has changed under the open editor', async ({ page }) => {
+  const bond = (nominalValue: number) => ({
+    type: 'bond', assetClass: 'bonds', isin: 'IT0005696338',
+    bondDetails: { couponRate: 2, couponFrequency: 'semiannual', issueDate: new Date('2024-03-10'), maturityDate: new Date('2032-03-10'), nominalValue },
+  });
+  await withPlanted({ quote: 980, held: 10, averageCost: 975, trades: [{ type: 'buy', date: '2026-10-01', quantity: 10, price: 975 }], extra: bond(1000) }, async (db) => {
+    await openPatrimonio(page);
+    await openMovements(page);
+    await rows(movements(page)).filter({ hasText: '01/10/2026' }).getByRole('button', { name: 'Modifica operazione' }).click();
+    const form = editor(page);
+    await expect(form.locator('#trade-price')).toHaveValue('97,5');
+    await form.locator('#trade-note').fill('solo la nota');
+    await db.collection('assets').doc(ASSET_ID).update(bond(100));
+    await boughtElsewhere(page, db);
+
+    // 97,5 on the new nominal is 97,50 €: the stored 975 must not become that without a word.
+    await expect(form.getByText('Chiudi e riapri: il prezzo ora si legge in un altro modo.', { exact: false })).toBeVisible({ timeout: 30_000 });
+    await expect(form.getByRole('button', { name: 'Salva modifiche' })).toBeDisabled();
+    await form.getByRole('button', { name: 'Annulla' }).click();
+    const prices = (await db.collection('assetTransactions').where('assetId', '==', ASSET_ID).get()).docs.map((d) => d.data().pricePerUnit).sort((a, b) => a - b);
+    expect(prices).toEqual([110, 975]);
+
+    // Reopened, the form shows the stored price on the new nominal, and a note leaves it alone.
+    await rows(movements(page)).filter({ hasText: '01/10/2026' }).getByRole('button', { name: 'Modifica operazione' }).click();
+    await expect(form.locator('#trade-price')).toHaveValue('975');
+    await form.locator('#trade-note').fill('solo la nota');
+    await form.getByRole('button', { name: 'Salva modifiche' }).click();
+    await expect(form).toBeHidden({ timeout: 60_000 });
+    const saved = (await db.collection('assetTransactions').where('assetId', '==', ASSET_ID).get()).docs.map((d) => d.data()).find((t) => t.note === 'solo la nota');
+    expect(saved?.pricePerUnit).toBe(975);
+  });
+});
+
 /** The same instrument as a BTP€i: the editor's fields also depend on its coefficient, which a reread can change. */
 const linker = (coefficients: { date: Date; coefficient: number }[]) => ({
   type: 'bond', assetClass: 'bonds', isin: 'IT0005387052',
