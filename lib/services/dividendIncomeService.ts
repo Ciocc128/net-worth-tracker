@@ -42,11 +42,11 @@ function buildDividendNotes(dividend: Dividend, isConvertedToEur: boolean): stri
  * The account this dividend credits, or `undefined`. An arrear costs no read: the date is checked
  * before the instrument and the settings are fetched.
  */
-async function findAccountToCredit(dividend: Dividend, paymentDate: Date, now: Date): Promise<string | undefined> {
+async function findAccountToCredit(tx: Transaction, dividend: Dividend, paymentDate: Date, now: Date): Promise<string | undefined> {
   if (!isPaymentDueOrAhead(paymentDate, now)) return undefined;
   const [assetSnap, settingsSnap] = await Promise.all([
-    adminDb.collection(ASSETS_COLLECTION).doc(dividend.assetId).get(),
-    adminDb.collection(SETTINGS_COLLECTION).doc(dividend.userId).get(),
+    tx.get(adminDb.collection(ASSETS_COLLECTION).doc(dividend.assetId)),
+    tx.get(adminDb.collection(SETTINGS_COLLECTION).doc(dividend.userId)),
   ]);
   const asset = assetSnap.exists ? assetSnap.data() : undefined;
   return resolveDividendAccount({
@@ -84,7 +84,8 @@ async function readCreditableAccount(
 /**
  * Create the income row of a dividend and return its id. Uses the EUR-converted net when the
  * dividend is foreign and has one, the native net otherwise — to the cent. Credits the account
- * the rule resolves, atomically with the row. Idempotent: a dividend that already has its row
+ * the rule resolves, atomically with the row. Amount, date and account come from the dividend as the transaction
+ * reads it, never from the caller's copy: it may have been corrected since. Idempotent: a dividend that already has its row
  * returns that row's id and moves nothing.
  */
 export async function createExpenseFromDividend(
@@ -96,26 +97,25 @@ export async function createExpenseFromDividend(
   now: Date = new Date()
 ): Promise<string> {
   try {
-    const paymentDate = toDate(dividend.paymentDate);
-    const { amount, currency, isConvertedToEur } = dividendIncomeAmount(dividend);
-    const accountId = await findAccountToCredit(dividend, paymentDate, now);
-
     const expenseRef = adminDb.collection(EXPENSES_COLLECTION).doc();
     const dividendRef = adminDb.collection(DIVIDENDS_COLLECTION).doc(dividend.id);
 
     const result = await adminDb.runTransaction(async (tx) => {
       // ALL reads before ANY write: the dividend (owner, idempotency), then the account.
       const dividendSnap = await tx.get(dividendRef);
-      // The second defence of A1 (doc/sicurezza/README.md RS4): the object a caller passes is
-      // trusted for its figures only when it IS the stored dividend's account's — otherwise a
-      // forged `userId` would write a row and move a balance in someone else's account.
+      // The second defence of A1 (doc/sicurezza/README.md RS4): the object a caller passes must
+      // declare the stored dividend's account — otherwise a forged `userId` would write a row and move a balance in someone else's account.
       const storedOwnerId = dividendSnap.exists ? (dividendSnap.data()?.userId as string | undefined) : undefined;
       if (!storedOwnerId || storedOwnerId !== dividend.userId) {
         throw new Error(`Dividend ${dividend.id} is not stored for the account it declares`);
       }
       const existingExpenseId = dividendSnap.data()?.expenseId as string | undefined;
-      if (existingExpenseId) return { expenseId: existingExpenseId, credited: false, written: false };
-      const account = accountId ? await readCreditableAccount(tx, accountId, dividend.userId, currency) : undefined;
+      if (existingExpenseId) return { expenseId: existingExpenseId, credited: false, written: null };
+      const current = { ...(dividendSnap.data() as Dividend), id: dividend.id };
+      const paymentDate = toDate(current.paymentDate);
+      const { amount, currency, isConvertedToEur } = dividendIncomeAmount(current);
+      const accountId = await findAccountToCredit(tx, current, paymentDate, now);
+      const account = accountId ? await readCreditableAccount(tx, accountId, storedOwnerId, currency) : undefined;
 
       tx.set(expenseRef, {
         userId: storedOwnerId,
@@ -127,14 +127,14 @@ export async function createExpenseFromDividend(
         amount,
         currency,
         date: Timestamp.fromDate(paymentDate),
-        notes: buildDividendNotes(dividend, isConvertedToEur),
+        notes: buildDividendNotes(current, isConvertedToEur),
         ...(account ? { linkedCashAssetId: account.ref.id } : {}),
         createdAt: now,
         updatedAt: now,
       });
       if (account) tx.update(account.ref, { quantity: roundToCents(account.quantity + amount), updatedAt: now });
       tx.update(dividendRef, { expenseId: expenseRef.id, updatedAt: Timestamp.fromDate(now) });
-      return { expenseId: expenseRef.id, credited: !!account, written: true };
+      return { expenseId: expenseRef.id, credited: !!account, written: { paymentDate, amount, currency } };
     });
 
     // The ROW is an input of the Panoramica (the month's income) whether or not an account was
@@ -142,9 +142,10 @@ export async function createExpenseFromDividend(
     if (result.written) {
       await invalidateDashboardOverviewSummaryServer(dividend.userId, 'dividend_income_created');
       // A payment in a month that is not the running one: its monthly totals (doc/totali-mensili § 5.2).
-      await rebuildExpenseTotalsForDates(dividend.userId, [paymentDate], 'dividend_income_created', now);
+      await rebuildExpenseTotalsForDates(dividend.userId, [result.written.paymentDate], 'dividend_income_created', now);
+      const { amount, currency } = result.written;
+      console.log(`[dividendIncomeService] Income row in ${currency} (amount: ${amount.toFixed(2)}, credited: ${result.credited})`);
     }
-    console.log(`[dividendIncomeService] Income row in ${currency} (amount: ${amount.toFixed(2)}, credited: ${result.credited})`);
     return result.expenseId;
   } catch (error) {
     console.error('Error creating expense from dividend:', error);

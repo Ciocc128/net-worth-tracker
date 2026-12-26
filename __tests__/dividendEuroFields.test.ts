@@ -13,7 +13,7 @@ vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} })
 vi.mock('@/lib/firebase/admin', async () => (await import('./helpers/adminFake')).adminModule);
 vi.mock('@/lib/services/currencyConversionService', () => ({ convertMultipleToEur: vi.fn(), getExchangeRateToEur: rateMock }));
 
-import { fake, bearer } from './helpers/adminFake';
+import { adminDb, fake, bearer } from './helpers/adminFake';
 import { PUT } from '@/app/api/dividends/[dividendId]/route';
 import { updateDividend } from '@/lib/services/dividendService';
 import { receiptGrossCents } from '@/lib/utils/instrumentReturn';
@@ -103,6 +103,34 @@ describe('amounts that move together (REN5 review)', () => {
     expect(response.status).toBe(409);
     expect((await response.json()).userMessage).toBe('Il pagamento è stato modificato nel frattempo: riaprilo e ripeti la correzione.');
     expect(saved()).toMatchObject({ ...other, grossAmountEur: 180, taxAmountEur: 36, netAmountEur: 144, exchangeRate: 0.9 });
+  });
+
+  /** Runs `meanwhile` after the route has read the payment and before the first transaction of its save. */
+  function beforeTheTransaction(meanwhile: () => unknown) {
+    const real = adminDb.runTransaction;
+    vi.spyOn(adminDb, 'runTransaction').mockImplementationOnce(async (body) => {
+      await meanwhile();
+      return real(body);
+    });
+  }
+
+  it('B4 refuses it also when the other save lands before the first transaction', async () => {
+    rateMock.mockResolvedValue(0.9);
+    beforeTheTransaction(() => put(other));
+    expect((await put({ taxAmount: 30, netAmount: 70 })).status).toBe(409);
+    expect(saved()).toMatchObject({ ...other, grossAmountEur: 180, taxAmountEur: 36, netAmountEur: 144 });
+  });
+
+  it('brings along the income row that the cron wrote in the meantime', async () => {
+    rateMock.mockResolvedValue(0.9);
+    fake.set('assetAllocationTargets/owner-1', { dividendIncomeCategoryId: 'cat' });
+    fake.set('expenseCategories/cat', { userId: 'owner-1', name: 'Dividendi', subCategories: [] });
+    beforeTheTransaction(() => {
+      fake.set('expenses/e', { userId: 'owner-1', type: 'income', amount: 72, currency: 'EUR', date: DATE });
+      fake.set('dividends/d', { ...dollars, expenseId: 'e' });
+    });
+    expect((await put(other)).status).toBe(200);
+    expect(fake.get('expenses/e')).toMatchObject({ amount: 144 });
   });
 
   it('B4 keeps a whole payment saved last coherent, whatever came in between', async () => {

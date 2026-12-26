@@ -274,8 +274,14 @@ describe('runDividendScraping — the quantity entitled at the ex-date (D1, D6)'
 // Phase 2: runExpenseCreation
 // ────────────────────────────────────────────────────────────────────────────
 describe('runExpenseCreation', () => {
+  /** The payments as stored now; the candidates of the query are the copies read before. */
+  const stored = new Map<string, Record<string, unknown>>();
+
   beforeEach(() => {
     vi.clearAllMocks();
+    stored.clear();
+    recalculateMock.mockResolvedValue('unchanged');
+    getDividendByIdMock.mockImplementation(async (id: string) => (stored.has(id) ? { id, ...stored.get(id) } : null));
     getTransactionsMock.mockResolvedValue([]);
     collectionMocks['assets'] = { doc: vi.fn(() => makeDocRef({ exists: false })) };
   });
@@ -298,27 +304,27 @@ describe('runExpenseCreation', () => {
   }
 
   function makeDividendDoc(overrides: Record<string, unknown>) {
-    return {
-      id: overrides.id ?? 'div-1',
-      data: () => ({
-        assetTicker: 'ENI',
-        assetName: 'Eni',
-        assetId: 'a1',
-        isin: 'IT0003',
-        currency: 'EUR',
-        dividendType: 'dividend',
-        grossAmount: 50,
-        taxAmount: 13,
-        netAmount: 37,
-        dividendPerShare: 0.5,
-        quantity: 100,
-        exDate: { toDate: dueTodayInstant },
-        paymentDate: { toDate: dueTodayInstant },
-        createdAt: { toDate: dueTodayInstant },
-        updatedAt: { toDate: dueTodayInstant },
-        ...overrides,
-      }),
+    const id = (overrides.id as string | undefined) ?? 'div-1';
+    const data = {
+      assetTicker: 'ENI',
+      assetName: 'Eni',
+      assetId: 'a1',
+      isin: 'IT0003',
+      currency: 'EUR',
+      dividendType: 'dividend',
+      grossAmount: 50,
+      taxAmount: 13,
+      netAmount: 37,
+      dividendPerShare: 0.5,
+      quantity: 100,
+      exDate: { toDate: dueTodayInstant },
+      paymentDate: { toDate: dueTodayInstant },
+      createdAt: { toDate: dueTodayInstant },
+      updatedAt: { toDate: dueTodayInstant },
+      ...overrides,
     };
+    stored.set(id, data);
+    return { id, data: () => data };
   }
 
   it('skips dividends that already have an expenseId (idempotency)', async () => {
@@ -389,15 +395,49 @@ describe('runExpenseCreation', () => {
         ...extra,
       });
     }
+    const change = (fields: Record<string, unknown>) => stored.set('div-1', { ...stored.get('div-1'), ...fields });
+
+    it.each([
+      ['corrected by hand', { manuallyEdited: true, grossAmount: 250, netAmount: 185 }, 185],
+      ['already brought to the ledger by a trade', { quantity: 20, grossAmount: 200, netAmount: 148 }, 148],
+    ])('pays the stored amount of a payment %s after the candidates were read (REN5 review, B5)', async (_, fields, net) => {
+      configureUserCategory();
+      collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon({ grossAmount: 100, netAmount: 74 })]));
+      recalculateMock.mockImplementation(async () => {
+        change(fields);
+        return 'unchanged';
+      });
+      createExpenseFromDividendMock.mockResolvedValue('exp-1');
+
+      const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
+
+      expect(createExpenseFromDividendMock.mock.calls[0][0].netAmount).toBe(net);
+      expect(result.processedDividends[0].amount).toBe(net);
+    });
+
+    it.each([
+      ['paid', { expenseId: 'exp-0' }],
+      ['moved to tomorrow', { paymentDate: new Date('2026-06-11T08:00:00Z') }],
+    ])('writes nothing for a payment %s after the candidates were read', async (_, fields) => {
+      configureUserCategory();
+      collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon()]));
+      recalculateMock.mockImplementation(async () => {
+        change(fields);
+        return 'unchanged';
+      });
+
+      const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
+
+      expect(createExpenseFromDividendMock).not.toHaveBeenCalled();
+      expect(result.processedCount).toBe(0);
+    });
+
     it('CQ7: a stale coupon is updated to the entitled quantity and pays that', async () => {
       configureUserCategory();
       collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon()]));
-      recalculateMock.mockResolvedValue('update');
-      getDividendByIdMock.mockResolvedValue({
-        quantity: 10000,
-        grossAmount: 100,
-        taxAmount: 12.5,
-        netAmount: 87.5,
+      recalculateMock.mockImplementation(async () => {
+        change({ quantity: 10000, grossAmount: 100, taxAmount: 12.5, netAmount: 87.5 });
+        return 'update';
       });
       createExpenseFromDividendMock.mockResolvedValue('exp-1');
 
@@ -412,7 +452,10 @@ describe('runExpenseCreation', () => {
     it('CQ3: sold before the payment — the record goes and no row is written', async () => {
       configureUserCategory();
       collectionMocks['dividends'] = makeCollection(makeQuerySnapshot([staleCoupon()]));
-      recalculateMock.mockResolvedValue('delete');
+      recalculateMock.mockImplementation(async () => {
+        stored.delete('div-1');
+        return 'delete';
+      });
 
       const result = await runExpenseCreation([makeUserDoc('u1')], todayStart, todayEnd, lookbackStart);
 

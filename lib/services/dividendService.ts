@@ -395,6 +395,8 @@ const MONEY_FIELDS = ['currency', 'grossAmount', 'taxAmount', 'netAmount'] as co
  * Update an existing dividend. Its net and its euro amounts follow the amounts and the currency
  * (`resolveMoneyFields`), on the document as it stands when the update is written.
  *
+ * @param basedOn - The payment as the caller read it, when it decided on it: a partial change of the amounts is refused
+ *   if they have moved since THAT read, not only since the one made here
  * @throws {ExchangeRateUnavailableError} when the currency changes and there is no rate for the new one
  * @throws {DividendConflictError} when a partial change of the amounts meets another one
  */
@@ -403,7 +405,8 @@ export async function updateDividend(
   // expenseId is not a form field: only the income sync writes it, to link (or unlink)
   // the expense row it created for this dividend. Passing the key with `undefined` is
   // the unlink — see the delete sentinel below; omitting the key leaves the link alone.
-  updates: Partial<DividendFormData> & Pick<Dividend, 'expenseId' | 'manuallyEdited'>
+  updates: Partial<DividendFormData> & Pick<Dividend, 'expenseId' | 'manuallyEdited'>,
+  basedOn?: Money
 ): Promise<void> {
   try {
     // Convert dates to Date objects if they're strings, then to Timestamps
@@ -437,11 +440,12 @@ export async function updateDividend(
 
     // Gross, tax and currency together say the whole payment; anything less leans on what was stored.
     const isPartial = [updates.currency, updates.grossAmount, updates.taxAmount].some((value) => value === undefined);
-    let firstRead: string | undefined;
+    const moneyOf = (payment: Money) => JSON.stringify(MONEY_FIELDS.map((field) => payment[field] ?? null));
+    let firstRead = basedOn && moneyOf(basedOn);
     await runWithRates(async (tx, rateOf) => {
       const stored = (await tx.get(ref)).data() as Partial<Dividend> | undefined;
       if (!stored) throw new Error('Dividend not found');
-      const money = JSON.stringify(MONEY_FIELDS.map((field) => stored[field] ?? null));
+      const money = moneyOf(stored);
       firstRead ??= money;
       if (isPartial && money !== firstRead) throw new DividendConflictError();
       tx.update(ref, { ...cleanedUpdates, ...removeUndefinedFields(resolveMoneyFields(stored, updates, rateOf)) });

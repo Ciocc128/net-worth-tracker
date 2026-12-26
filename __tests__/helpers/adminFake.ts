@@ -74,6 +74,8 @@ function snapshotOf(path: string) {
     ref: docRef(path),
     data: () => (data === undefined ? undefined : { ...data }),
     get: (field: string) => data?.[field],
+    /** The stored object itself: every write replaces it, so it tells one version of the document from the next. */
+    version: data,
   };
 }
 
@@ -86,6 +88,7 @@ function docRef(path: string) {
       reads.push(path);
       return snapshotOf(path);
     },
+    peek: () => snapshotOf(path),
     set: async (data: Data, options?: { merge?: boolean }) => {
       writes.push(path);
       docs.set(path, options?.merge ? applyPatch(docs.get(path), data) : applyPatch(undefined, data));
@@ -157,6 +160,7 @@ function query(collectionPath: string, filters: Filter[], max?: number, order: A
     limit: (n: number) => query(collectionPath, filters, n, order),
     select: () => chain,
     get: async () => run(),
+    peek: () => uncounted(),
     count: () => ({
       get: async () => {
         const count = uncounted().size;
@@ -200,22 +204,26 @@ function collectionRef(path: string) {
   };
 }
 
-/** What a read returned, down to the identity of each document: every write replaces the stored object. */
+type Snapshot = ReturnType<typeof snapshotOf>;
+/** What a transaction can read: `peek` is the same read, synchronous and not logged. */
+type Source = { get: () => Promise<unknown>; peek?: () => unknown };
+
+/** The documents a read returned, each in the version it was read at. */
 const versionsOf = (result: unknown): unknown[] => {
-  const snaps = (result as { docs?: Array<{ ref: DocRef }> }).docs ?? [result as { ref: DocRef }];
-  return snaps.flatMap(({ ref }) => (ref ? [ref.path, docs.get(ref.path)] : []));
+  const snaps = (result as { docs?: Snapshot[] }).docs ?? [result as Snapshot];
+  return snaps.flatMap((snap) => [snap.ref?.path, snap.version]);
 };
 
 function transaction() {
-  const seen: Array<{ again: () => Promise<unknown>; versions: unknown[] }> = [];
+  const seen: Array<{ peek: () => unknown; versions: unknown[] }> = [];
   const pending: Array<() => void> = [];
-  const read = async <T,>(source: { get: () => Promise<T> }): Promise<T> => {
+  const read = async <T,>(source: { get: () => Promise<T>; peek?: () => unknown }): Promise<T> => {
     const result = await source.get();
-    seen.push({ again: source.get, versions: versionsOf(result) });
+    if (source.peek) seen.push({ peek: source.peek, versions: versionsOf(result) });
     return result;
   };
   const tx = {
-    get: (refOrQuery: DocRef | { get: () => Promise<unknown> }) => read<unknown>(refOrQuery),
+    get: (refOrQuery: DocRef | Source) => read<unknown>(refOrQuery),
     getAll: async (...refs: DocRef[]) => Promise.all(refs.map((ref) => read(ref))),
     set: (ref: DocRef, data: Data, options?: { merge?: boolean }) => (pending.push(() => void ref.set(data, options)), tx),
     update: (ref: DocRef, patch: Data) => {
@@ -228,12 +236,15 @@ function transaction() {
     delete: (ref: DocRef) => (pending.push(() => void ref.delete()), tx),
     create: (ref: DocRef, data: Data) => (pending.push(() => void ref.set(data)), tx),
   };
-  /** False when something read has changed since: nothing is written then. */
-  const commit = async () => {
-    const logged = reads.length;
-    const now = await Promise.all(seen.map(async ({ again }) => versionsOf(await again())));
-    reads.length = logged;
-    const isCurrent = seen.every(({ versions }, i) => versions.length === now[i].length && versions.every((v, j) => v === now[i][j]));
+  /**
+   * False when something read has changed since: nothing is written then. Synchronous on purpose, so that no other
+   * transaction can commit between the check and the writes (a write's body runs whole before its promise returns).
+   */
+  const commit = (): boolean => {
+    const isCurrent = seen.every(({ peek, versions }) => {
+      const now = versionsOf(peek());
+      return versions.length === now.length && versions.every((version, i) => version === now[i]);
+    });
     if (isCurrent) pending.forEach((write) => write());
     return isCurrent;
   };
@@ -244,7 +255,7 @@ async function runTransaction<T>(body: (tx: ReturnType<typeof transaction>['tx']
   for (let attempt = 0; attempt < 5; attempt++) {
     const { tx, commit } = transaction();
     const result = await body(tx);
-    if (await commit()) return result;
+    if (commit()) return result;
   }
   throw new Error('ABORTED: too much contention');
 }
