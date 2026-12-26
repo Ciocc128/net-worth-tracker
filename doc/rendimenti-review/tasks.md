@@ -341,9 +341,11 @@ REN22 row. Test both payment paths with opening 10000 and market gain 300.
 
 ## REN18 — Historical ECB deposit rate
 
+[Specification and acceptance cases](ren18.md) · written on 2026-12-26, D-REN84–90 to be approved. Where they differ, the specification prevails.
+
 **Critico e diffuso** · D-REN16, D-REN28 · After REN11.
 
-Use ecbRatesService and the existing ECBDFR reader. Keep the Rendimenti override
+Use the ECB deposit facility series. Keep the Rendimenti override
 separate from resolveRiskFreeRate's Allocazione input. Verify series provenance,
 annual percent conversion, missing months and valid zero/negative rates. Include
 series revision and override in caches. Do not enable the new mode before REN19.

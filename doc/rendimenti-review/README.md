@@ -170,6 +170,20 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | --- | --- | --- |
 | D-REN73 | «Rendimento totale per strumento» is removed from Dividendi. He does not use it, and Movimenti gives the correct total. Supersedes the first half of D-REN30; YOC stays on the current holding. | Aligning the tile to REN5, specified in detail and then set aside: more code to maintain for the same figure in two places |
 
+### 3.9 REN18 decisions (proposed)
+
+2026-12-26 · [Specification](ren18.md). **Not taken yet**: they wait for Codex's critique and Giorgio's approval. D-REN74–83 are reserved for REN15b.
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN84 | REN18 ships data and calculation, with no visible change. REN19 switches the rate on together with the new ratios. | Switching the rate on first, which moves the same figure twice |
+| D-REN85 | The deposit rate comes directly from the ECB, day by day, in a new document. Same series, no key. The FRED reader and its unused route go. | Staying on FRED, which needs a key. A new shape for the old document, which a rollback would misread |
+| D-REN86 | An ECB answer is accepted whole or refused whole. A truncated or implausible one never replaces the stored copy. | Skipping only the unreadable rows |
+| D-REN87 | The hurdle of a month is the mean of its daily rates, converted with (1 + p)^(1/12) − 1. The running month counts for the days elapsed. A fixed rate follows the same conversion. | The last rate of the month. p/12 |
+| D-REN88 | A missing day leaves the month without a rate. Only a late source is bridged, with the last known rate and for at most 31 days. No other rate takes its place. | Zero, unlimited carry-forward, the 10-year yield. No carry at all, which hides every ratio after one failed night |
+| D-REN89 | The fixed rate of Rendimenti is a new setting. A rate already typed stays with Allocazione and is not copied. | Copying it, which would keep a single rate for the whole history |
+| D-REN90 | The rate shown for a period compounds the hurdles of all its calendar months. If one is missing there is no figure. | The mean of the available months |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows
@@ -314,11 +328,10 @@ Proposed Sharpe = √12 × mean(e) / sample standard deviation of e. Proposed So
 ratio. Require full monthly observations for rolling Sharpe. Keep the separate
 Allocazione rate consumer intact. Count drawdown duration by calendar distance.
 
-Use ECBDFR from `lib/server/ecbRatesService.ts` and the existing deposit-rate cache.
-The service stores annual percentages. Proposed monthly hurdle for year rate p is
-(1+p/100)^(1/12) − 1 using the month's last valid rate, with the same conversion
-for a fixed override. This is a modelling convention for approval. Retain the source
-date and distinguish observed zero or negative, valid carry-forward and missing data.
+Use the ECB deposit facility rate as specified in [REN18](ren18.md) (D-REN84–90, proposed):
+monthly hurdle (1+p/100)^(1/12) − 1 on the mean p of the month's daily rates, with the same
+conversion for a fixed override. Distinguish observed zero or negative, limited carry-forward
+and missing data.
 Never seed an unknown series with zero. Withhold affected ratios when coverage cannot
 be established. Clearing the independent Rendimenti override restores automatic mode.
 Keep Allocazione's saved rate and default unchanged.
@@ -354,9 +367,8 @@ The following items remain open for specification or implementation as indicated
   threshold (D-REN57). REN17b must verify the shared flow timeline and portfolio eligibility.
 - REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.
-- REN18/19 — confirm monthly rate conversion, acceptable carry-forward, strict gap
-  rule for non-rolling ratios and recalibrated verdict thresholds. Actual series
-  availability and production credentials have not been checked.
+- [REN18](ren18.md) — specified, D-REN84–90 to be approved. It settles conversion, carry-forward and source.
+- REN19 — strict gap rule for non-rolling ratios, partial running month and recalibrated verdict thresholds.
 - REN20/21 — define refund identification and mixed tax/cost category handling.
   Review settings and wording with before/after sketches.
 - Release gates — confirm the two proposed paired releases outside the approved
