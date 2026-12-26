@@ -656,3 +656,7 @@ codice di prima.
 Per i rilievi 2, 3 e 4 c'è anche una regola sola a valle: `draftProblem` legge ciò che l'utente ha scritto con la regola
 del momento del salvataggio, non con quella di quando è stato scritto. Il calcolatore del PMC da più broker aveva lo
 stesso difetto del rilievo 4 sui prezzi: le sue righe si rileggono allo stesso modo.
+
+Secondo giro (26/12, `8486b15`): quattro chiusi su cinque. Sul rilievo 1 restava scoperto un ISIN **sostituito** con un
+altro: `priceConvention` ne guardava la presenza e non il valore. Ora l'ISIN fa parte della convenzione, per ogni tipo di
+strumento, e il test copre la sostituzione. Per D-WF-27 non c'è un terzo giro: sul merge decide Giorgio.

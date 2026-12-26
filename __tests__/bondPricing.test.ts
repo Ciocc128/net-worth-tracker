@@ -137,6 +137,9 @@ describe('priceConvention', () => {
     expect(priceConvention(bond, 100)).not.toBe(opened);
     expect(priceConvention({ ...bond, isin: undefined }, 1000)).not.toBe(opened);
     expect(priceConvention(bond, 1000, true)).not.toBe(opened);
+    // Another bond on the same document, priced the same way: 97,5 was the quote of the first one.
+    expect(priceConvention({ ...bond, isin: 'IT0000000002' }, 1000)).not.toBe(opened);
+    expect(priceConvention({ ...bond, isin: ' it0005696338 ' }, 1000)).toBe(opened);
     expect(priceConvention({ ...bond, currency: 'USD' }, 1000)).not.toBe(opened);
   });
 
