@@ -9,7 +9,7 @@ Motivo: PD1 e PD3 cambiano disposizione e testi su primitive condivise (`useFill
 > Card Todoist «review anche alla UI desktop della pagina Previdenza» (`6j9j8X382R2HVv9J`). Review di design del
 > 23 dicembre 2026. D-PD1–D-PD7 prese dal proprietario lo stesso giorno («Tutte e sette, con i miei consigli»).
 > Specifica tecnica (§ 8) scritta il 23/12/2026, dopo l'unione della PR #355 (TB4). D-PD8–D-PD10 prese lo
-> stesso giorno; D-PD11 è una proposta, riscritta il 26/12 con la verifica di PD2 (§ 8.3).
+> stesso giorno; D-PD11 riscritta e presa il 26/12, con la verifica di PD2 (§ 8.3).
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/9APieH3fXXN2vgwSqxDGyC, oggi e proposta. Le
 > proposte sono montate sulla pagina vera con dati inventati; i testi nuovi sono una prima stesura. Dove schizzo e testo
@@ -86,7 +86,7 @@ intero la pagina si allunga e il grafico con lei.
 | D-PD8 | **Presa** (23/12) | La riga «Contributo datoriale» esce da Rendimento e resta in «Come si calcola». | Tenerla: conta la finestra misurata (900 €), mentre verdetto e tabella contano l'anno (1.050 €). Due cifre del datore diverse nella stessa pagina. |
 | D-PD9 | **Presa** (23/12) | Rendimento e Anno fiscale aggiungono righe vere quando il vicino è più alto. Il numero di righe può cambiare con i dati (come D-TL2). | Righe fisse, come negli schizzi: fino a 89 px bianchi in Anno fiscale per chi non ha il plafond e 136–155 con un fondo non assegnato. |
 | D-PD10 | **Presa** (23/12) | Senza grafico (primo mese, storico non letto) Il fondo oggi sta su una riga sola e Versamenti va a tutta larghezza. Le istruzioni del primo uso stanno in Rendimento. | Disposizione unica: circa 500 px bianchi nel tile principale per ogni fondo nuovo. |
-| D-PD11 | Proposta, riscritta il 26/12 | Con più contribuenti la linea parte dal mese in cui comincia l'ultima delle finestre e somma il capitale di ciascuno, contato dalla sua. Serve che siano tutti misurati e fino allo stesso mese. | **A.** Solo se le finestre partono dallo stesso mese (prima stesura): la linea manca quasi sempre, e il motivo scritto allora («lo spazio non è la somma dei guadagni») vale per B, non per questa. **B.** Una finestra comune, che riparte dal valore del mese più recente: lo spazio perde il guadagno precedente e non torna con i tile (§ 8.3, esempio). |
+| D-PD11 | **Presa** (26/12) | Con più contribuenti la linea parte dal mese in cui comincia l'ultima delle finestre e somma il capitale di ciascuno, contato dalla sua. Serve che siano tutti misurati e fino allo stesso mese. | **A.** Solo se le finestre partono dallo stesso mese (prima stesura): la linea manca quasi sempre, e il motivo scritto allora («lo spazio non è la somma dei guadagni») vale per B, non per questa. **B.** Una finestra comune, che riparte dal valore del mese più recente: lo spazio perde il guadagno precedente e non torna con i tile (§ 8.3, esempio). |
 
 ## 7. Criteri di accettazione
 
@@ -110,7 +110,7 @@ committato, in 17 situazioni inventate a 1280, 1440 e 1920 (§ 8.5).
 | Task | Cosa | Decisioni | Categoria | Specifica → critica → codice → review |
 | --- | --- | --- | --- | --- |
 | PD1 | La pagina: tabella per mese, disposizione, testi, Dettaglio, pulsante | D-PD1–4, 7, 8–10 | diffuso | Claude → nessuna → Claude → Claude, sessione nuova |
-| PD2 | Il grafico con il capitale entrato; euro interi nelle sintesi | D-PD5 | critico | Claude → Codex, che prepara i casi → Claude → Codex |
+| PD2 | Il grafico con il capitale entrato; euro interi nelle sintesi | D-PD5, D-PD11 | critico | Claude → Codex, che prepara i casi → Claude → Codex |
 | PD3 | Due contribuenti in colonne | D-PD6 | diffuso | Claude → nessuna → Claude → Claude, sessione nuova |
 
 I ruoli seguono la PR #362, ancora in bozza. Finché non è unita vale `doc/workflow-classificazione.md` di `main`.
@@ -198,7 +198,7 @@ non si ripete.
 - Prima della finestra misurata la linea non c'è.
 - **Identità**: all'ultimo punto, valore meno capitale = `marketGain`, al centesimo.
 
-*Due o più contribuenti* (D-PD11, proposta). Per ogni mese della curva, da quello in cui comincia l'ultima finestra in poi:
+*Due o più contribuenti* (D-PD11). Per ogni mese della curva, da quello in cui comincia l'ultima finestra in poi:
 capitale = somma, sui blocchi, di `startValue` più i versamenti del blocco dalla sua finestra fino a quel mese. Con le
 stesse date è la somma semplice.
 
@@ -214,10 +214,10 @@ aprile, 100 € al mese da maggio ad agosto, oggi 3.480 €, mercato 80 €. Ad 
 
 | | Aprile: valore | Aprile: capitale | Oggi: valore | Oggi: capitale | Spazio oggi |
 | --- | --- | --- | --- | --- | --- |
-| Proposta | 8.630 | 5.000 + 600 + 3.000 = 8.600 | 10.040 | 5.000 + 1.400 + 3.000 + 400 = 9.800 | 240 = 160 + 80 |
+| D-PD11 (C) | 8.630 | 5.000 + 600 + 3.000 = 8.600 | 10.040 | 5.000 + 1.400 + 3.000 + 400 = 9.800 | 240 = 160 + 80 |
 | B | 8.630 | 8.630 | 10.040 | 8.630 + 800 + 400 = 9.830 | 210, non 240 |
 
-Schizzo oggi, A, B e proposta (C): https://claude.ai/artifact/PdT1uwYC65HM3n2Fkz5msS
+Schizzo oggi, A, B e C (scelta): https://claude.ai/artifact/PdT1uwYC65HM3n2Fkz5msS
 
 *Quando resta la curva di oggi*: un blocco con punti non misurato, finestre che finiscono in mesi diversi, versamenti o
 storico non letti. Con i versamenti non letti la pagina riceve una lista vuota: decide `contributionsError`, come per la
@@ -363,7 +363,8 @@ per fascia.
 
 ## 9. Punti aperti
 
-- D-PD11, riscritta il 26/12/2026: si approva con la specifica di PD2, dopo la critica di Codex.
+- Critica di Codex sulla specifica di PD2, e approvazione dei casi di prova. Se la critica trova un difetto in D-PD11, si torna
+  dal proprietario.
 
 Chiusi con questa stesura: etichetta di gennaio con competenza dell'anno prima (§ 8.2), testi stato per stato (§ 8.4), conto
 della crescita sotto `desktop:` (§ 8.2: «Come si calcola», a ogni larghezza).

@@ -73,7 +73,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–24 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20/21 | prese |
 | D-TL | 1–24, 27–30 | [tile-senza-buchi](tile-senza-buchi/README.md) § 8 | 2026-12-24 | prese |
-| D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-23 | 1–10 prese, 11 proposta |
+| D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-26 | 1–11 prese |
 | D-IM | 1–21 | [impegni-da-pagare](impegni-da-pagare/README.md) § 8 | 2026-12-25 | prese |
 | D-CSV | 1–3 | [import-doppioni](import-doppioni/README.md) § Decisioni | 2026-12-26 | prese |
 | D-WF | 1–24 | questo file, § 2.1 | 2026-12-21/22 | prese |
