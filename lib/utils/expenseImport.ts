@@ -22,7 +22,8 @@
  */
 
 import Papa from 'papaparse';
-import { ExpenseCategory, EXPENSE_TYPE_LABELS } from '@/types/expenses';
+import { Expense, ExpenseCategory, EXPENSE_TYPE_LABELS } from '@/types/expenses';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import {
   RawRow,
   PlannedExpenseRow,
@@ -205,6 +206,46 @@ const norm = (s: string): string => s.trim().toLowerCase();
  */
 export function categoryMatchKey(name: string, type: string): string {
   return `${type}::${norm(name)}`;
+}
+
+/** What makes a file row «already present»: day, signed cents, category (name, type), note, currency. */
+function presenceKey(
+  date: Date,
+  signedAmount: number,
+  type: string,
+  categoryName: string,
+  notes: string | undefined,
+  currency: string | undefined
+): string {
+  return JSON.stringify([
+    getItalyDateIso(date),
+    Math.round(signedAmount * 100),
+    categoryMatchKey(categoryName, type),
+    norm(notes ?? '').replace(/\s+/g, ' '),
+    (currency || 'EUR').toUpperCase(),
+  ]);
+}
+
+/**
+ * The planned rows that the account already holds (D-CSV1), in file order.
+ *
+ * Matching is one to one: two identical coffees in the file against one saved coffee leave one of them
+ * new. Rows repeated only inside the file are not flagged, since nothing saved answers for them.
+ */
+export function findPresentRows(rows: PlannedExpenseRow[], existing: Expense[]): PlannedExpenseRow[] {
+  const available = new Map<string, number>();
+  for (const e of existing) {
+    const key = presenceKey(e.date as Date, e.amount, e.type, e.categoryName, e.notes, e.currency);
+    available.set(key, (available.get(key) ?? 0) + 1);
+  }
+  return rows.filter((r) => {
+    const signed = r.type === 'income' ? r.amount : -r.amount;
+    const key = presenceKey(r.date, signed, r.type, r.categoryName, r.notes, r.currency);
+    const left = available.get(key) ?? 0;
+    if (left === 0) return false;
+    available.set(key, left - 1);
+    return true;
+  });
 }
 
 /**

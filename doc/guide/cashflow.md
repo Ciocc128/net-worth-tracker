@@ -258,6 +258,10 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - Impostazioni → Spese. A pure parse → validate → plan layer with a MANDATORY preview before any write; every row of
   one import shares an `importBatchId`, which is what the one-tap undo deletes by. Category identity is **(name,
   type)**, never the name alone. `transfer` rows are rejected and cash balances are never touched by an import.
+- A row is **already present** by Italian day, signed amount, category (name, type), note and currency
+  (`findPresentRows`, D-CSV1 in `doc/import-doppioni`); the preview's main button leaves those rows out.
+- A failed write chunk throws `ImportCommitError` with the batch id, after `allSettled`: the tile then offers the
+  undo, never a second «Importa» (D-CSV3).
 
 ## Cashflow Drill-Down: One Landing Path
 - **There is ONE drill destination and ONE transaction list**: every entity entry point on Analisi (a category row, a
