@@ -20,6 +20,8 @@
  * SDK-free: plain rows in, balance effects out.
  */
 
+import { toDate } from '@/lib/utils/dateHelpers';
+import { roundToCents } from '@/lib/utils/cents';
 import type { Expense } from '@/types/expenses';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 
@@ -150,4 +152,32 @@ export function editedRowSettlement(before: SettlementRow, edit: RowEdit, now: D
     now,
   );
   return { ...settlement, amount };
+}
+
+/** The stored fields an edit computes its money from. */
+export type EditedRowState = SettlementRow &
+  Pick<Expense, 'date'> &
+  Partial<Pick<Expense, 'expectedFrom' | 'debtAssetId' | 'isDebtPayoff' | 'debtPrincipalRepaid' | 'transferFeeExpenseId'>>;
+
+const MONEY_FIELDS = [
+  'type', 'amount', 'date', 'linkedCashAssetId', 'transferCashAssetId', 'balancePending',
+  'debtAssetId', 'isDebtPayoff', 'debtPrincipalRepaid', 'expectedFrom', 'transferFeeExpenseId',
+];
+
+/** One spelling per stored value: the writers use absent, null, false and '' alike, a date arrives as either type. */
+function comparable(value: unknown): unknown {
+  if (value instanceof Date || (typeof value === 'object' && value !== null && 'toDate' in value)) return toDate(value as Date).getTime();
+  if (typeof value === 'number') return roundToCents(value);
+  return value || null;
+}
+
+/**
+ * Whether a stored row is still the one an edit was opened on: the fields its money is computed from, and every
+ * field the save is about to overwrite (`written`), so a change made meanwhile is never undone. `updatedAt` is
+ * not compared: every save writes it, and the readers invent one for a row that has none.
+ */
+export function sameEditedState(opened: EditedRowState, stored: object, written: string[] = []): boolean {
+  const fields = [...new Set([...MONEY_FIELDS, ...written])].filter((field) => field !== 'updatedAt');
+  const key = (row: object) => JSON.stringify(fields.map((field) => comparable((row as Record<string, unknown>)[field])));
+  return key(opened) === key(stored);
 }

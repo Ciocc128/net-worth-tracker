@@ -5,8 +5,8 @@
  *
  * Documents live in one Map keyed `collection/id` (a sub-collection is `a/b/c/d`). Queries support
  * `where` with `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `array-contains`, then `orderBy`/`limit`
- * (ordered since 2026-11-23: the expense totals read the oldest and newest row), and `count()` / `aggregate({ count, sum })`. `runTransaction` and `batch()` apply to the
- * same Map. Every path read is pushed to `reads`, every path written to `writes`.
+ * (ordered since 2026-11-23: the expense totals read the oldest and newest row), and `count()` / `aggregate({ count, sum })`. `batch()` applies to the
+ * same Map; `runTransaction` too, at its commit, and it runs again when a document or a query it read has changed. Every path read is pushed to `reads`, every path written to `writes`.
  *
  * Tokens: `adminAuth.verifyIdToken('token:<uid>')` decodes to `{ uid }`; anything else throws, as
  * an invalid token does.
@@ -103,6 +103,8 @@ function snapshotOf(path: string) {
     updateTime: updateTimeOf(path),
     data: () => (data === undefined ? undefined : { ...data }),
     get: (field: string) => data?.[field],
+    /** The stored object itself: every write replaces it, so it tells one version of the document from the next. */
+    version: data,
   };
 }
 
@@ -115,6 +117,7 @@ function docRef(path: string) {
       reads.push(path);
       return snapshotOf(path);
     },
+    peek: () => snapshotOf(path),
     set: async (data: Data, options?: { merge?: boolean }) => {
       writes.push(path);
       docs.set(path, options?.merge ? applyPatch(docs.get(path), data) : applyPatch(undefined, data));
@@ -186,6 +189,7 @@ function query(collectionPath: string, filters: Filter[], max?: number, order: A
     limit: (n: number) => query(collectionPath, filters, n, order),
     select: () => chain,
     get: async () => run(),
+    peek: () => uncounted(),
     count: () => ({
       get: async () => {
         const count = uncounted().size;
@@ -229,27 +233,61 @@ function collectionRef(path: string) {
   };
 }
 
-const tx = {
-  get: async (refOrQuery: DocRef | { get: () => Promise<unknown> }) => refOrQuery.get(),
-  getAll: async (...refs: DocRef[]) => Promise.all(refs.map((ref) => ref.get())),
-  set: (ref: DocRef, data: Data, options?: { merge?: boolean }) => {
-    void ref.set(data, options);
-    return tx;
-  },
-  update: (ref: DocRef, patch: Data) => {
-    writes.push(ref.path);
-    docs.set(ref.path, applyPatch(docs.get(ref.path), patch));
-    return tx;
-  },
-  delete: (ref: DocRef) => {
-    void ref.delete();
-    return tx;
-  },
-  create: (ref: DocRef, data: Data) => {
-    void ref.set(data);
-    return tx;
-  },
+type Snapshot = ReturnType<typeof snapshotOf>;
+/** What a transaction can read: `peek` is the same read, synchronous and not logged. */
+type Source = { get: () => Promise<unknown>; peek?: () => unknown };
+
+/** The documents a read returned, each in the version it was read at. */
+const versionsOf = (result: unknown): unknown[] => {
+  const snaps = (result as { docs?: Snapshot[] }).docs ?? [result as Snapshot];
+  return snaps.flatMap((snap) => [snap.ref?.path, snap.version]);
 };
+
+function transaction() {
+  const seen: Array<{ peek: () => unknown; versions: unknown[] }> = [];
+  const pending: Array<() => void> = [];
+  const read = async <T,>(source: { get: () => Promise<T>; peek?: () => unknown }): Promise<T> => {
+    const result = await source.get();
+    if (source.peek) seen.push({ peek: source.peek, versions: versionsOf(result) });
+    return result;
+  };
+  const tx = {
+    get: (refOrQuery: DocRef | Source) => read<unknown>(refOrQuery),
+    getAll: async (...refs: DocRef[]) => Promise.all(refs.map((ref) => read(ref))),
+    set: (ref: DocRef, data: Data, options?: { merge?: boolean }) => (pending.push(() => void ref.set(data, options)), tx),
+    update: (ref: DocRef, patch: Data) => {
+      pending.push(() => {
+        writes.push(ref.path);
+        docs.set(ref.path, applyPatch(docs.get(ref.path), patch));
+      });
+      return tx;
+    },
+    delete: (ref: DocRef) => (pending.push(() => void ref.delete()), tx),
+    create: (ref: DocRef, data: Data) => (pending.push(() => void ref.set(data)), tx),
+  };
+  /**
+   * False when something read has changed since: nothing is written then. Synchronous on purpose, so that no other
+   * transaction can commit between the check and the writes (a write's body runs whole before its promise returns).
+   */
+  const commit = (): boolean => {
+    const isCurrent = seen.every(({ peek, versions }) => {
+      const now = versionsOf(peek());
+      return versions.length === now.length && versions.every((version, i) => version === now[i]);
+    });
+    if (isCurrent) pending.forEach((write) => write());
+    return isCurrent;
+  };
+  return { tx, commit };
+}
+
+async function runTransaction<T>(body: (tx: ReturnType<typeof transaction>['tx']) => Promise<T>): Promise<T> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { tx, commit } = transaction();
+    const result = await body(tx);
+    if (commit()) return result;
+  }
+  throw new Error('ABORTED: too much contention');
+}
 
 function batch() {
   const ops: Array<{ path: string; condition: Precondition; run: () => Promise<unknown> }> = [];
@@ -271,7 +309,7 @@ function batch() {
 export const adminDb = {
   collection: (name: string) => collectionRef(name),
   doc: (path: string) => docRef(path),
-  runTransaction: async <T,>(body: (t: typeof tx) => Promise<T>) => body(tx),
+  runTransaction,
   batch,
   getAll: async (...refs: DocRef[]) => Promise.all(refs.map((ref) => ref.get())),
 };

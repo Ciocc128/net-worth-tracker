@@ -6,8 +6,8 @@
 
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
-- **Asset trade ledger**: engine `lib/utils/assetTransactionUtils.ts` + `types/assetTransactions.ts`; server `lib/server/{assetTransactionUseCase,tradeFxService}.ts` (+ `backfillAverageCostEur`) + `app/api/asset-transactions/*` (incl. `backfill-average-cost-eur`); client `lib/services/assetTransactionService.ts`, UI `components/assets/{TransactionDialog,AssetMovementsDialog}.tsx` (+ pure `lib/utils/ledgerViewState.ts`, `lib/hooks/useSelectedInstrument.ts`; tests `__tests__/ledgerViewState.test.ts`, `e2e/assets.movements.spec.ts`); collections `assetTransactions`/`assetTransactionsMeta`
-- **Suites to run after a change here — Asset Trade Ledger** (moved from `AGENTS.md` § Commands on 2026-09-30): **Ledger** `assetTransactionUtils`, `assetTransactionsRoutes`, `assetTransactionWriteTx`, `saleTax`, `cents`, `periodSales` · **Browser** `e2e/assets.sale-tax.spec.ts`
+- **Asset trade ledger**: engine `lib/utils/assetTransactionUtils.ts` + `types/assetTransactions.ts`; server `lib/server/{assetTransactionUseCase,tradeFxService}.ts` (+ `backfillAverageCostEur`) + `app/api/asset-transactions/*` (incl. `backfill-average-cost-eur`); client `lib/services/assetTransactionService.ts`, UI `components/assets/{TransactionDialog,AssetMovementsDialog}.tsx` (+ pure `lib/utils/ledgerViewState.ts`, `lib/utils/instrumentReturn.ts`, `lib/hooks/{useInstrumentFigures,useItalyToday}.ts`, `lib/services/instrumentFiguresService.ts`, `lib/hooks/useSelectedInstrument.ts`; tests `__tests__/ledgerViewState.test.ts`, `e2e/assets.movements.spec.ts`); collections `assetTransactions`/`assetTransactionsMeta`
+- **Suites to run after a change here — Asset Trade Ledger** (moved from `AGENTS.md` § Commands on 2026-09-30): **Ledger** `assetTransactionUtils`, `instrumentReturn`, `ledgerViewState`, `ledgerWindowsInstrument`, `dividendEuroFields`, `assetTransactionsRoutes`, `assetTransactionWriteTx`, `saleTax`, `cents`, `periodSales` · **Browser** `e2e/assets.sale-tax.spec.ts`, `e2e/assets.movements.spec.ts`
 
 ## Asset Trade Ledger
 
@@ -16,7 +16,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   reads (P&L, return, XIRR, per-sell realized % at the PMC of the trade). Feeds Rendimenti (invested capital, realized
   gains) and Dividendi (holding start).
 ### Engine (`lib/utils/assetTransactionUtils.ts`, pure and Firebase-free)
-- ALL trade money-math lives here (replay, PMC, realized P&L, XIRR, total return, invested capital); the service/route
+- ALL trade money-math lives here (replay, PMC, realized P&L, invested capital; an instrument's total and XIRR in `instrumentReturn.ts`, below); the service/route
   layer is a thin atomic writer. A new `AssetTransactionType` must update the replay switch, the zod schema AND
   `TransactionDialog`. **Neither PMC carries a purchase fee** (2026-10-21; the EUR one did until then) and a sell never moves them: the fee is a cashflow row of its own (§ Fee as a cashflow row).
   **The EUR side is the one the app measures against** (2026-09-07): `buildDerivedAssetFields` projects
@@ -53,8 +53,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   a failure is logged and the trade still answers 200; the cron re-checks on the payment day. A paid payment is never
   rewritten (listed by `npm run dividends:check`); a payment corrected by hand (`manuallyEdited`) is left alone.
   Spec: `doc/dividendi-quantita/README.md`.
-- **The per-asset XIRR is date-exact and SEPARATE from `performanceService.calculateIRR`** — keep both; it returns a
-  FRACTION, and `null` renders as "–", never 0. **`replayTransactions` replays ONE asset**, so `aggregateRealizedByYear`
+- **`replayTransactions` replays ONE asset**, so `aggregateRealizedByYear`
   (same engine, consumed by `summarizeRealizedGains` → `PlusvalenzeTile.tsx`) must group by `assetId` FIRST: realized P&L is PMC-dependent
   per position.
 - **Per-transaction derived data (a sell's own P&L %, PMC-at-trade) comes from `replayTransactionsWithEffects`**, never
@@ -62,7 +61,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   transaction, with the optional fields populated ONLY for `sell`, so a caller indexes by id with no holes.
   `replayTransactions(txs)` is just `.state` of the same call.
 
-- **Fee as a cashflow row** (2026-10-21, `lib/utils/tradeFeeExpense.ts`, written by `assetTransactionUseCase` in the trade's own transaction): a buy or sell with `fees` and a fee category set in Impostazioni › Spese (`transferFeeCategoryId`, the one expense fees use) also writes a spending row on the trade's date, no account (the trade's settlement already debits `fees`, `computeCashDelta` unchanged — a second debit would pay twice), linked both ways (`AssetTransaction.feeExpenseId`, `Expense.feeOfTradeId`). An edit moves its amount and date, a delete or a cleared fee removes it; with no category the trade still saves and no row is written. `investedEur` and the XIRR flows still count the fee (the cash left); realized P&L stays net of the SELL fee. A trade saved before this has no row: saving it again creates it and recomputes the PMC, no script. Pinned by `tradeFeeExpense`, `assetTransactionWriteTx`.
+- **Fee as a cashflow row** (2026-10-21, `lib/utils/tradeFeeExpense.ts`, written by `assetTransactionUseCase` in the trade's own transaction): a buy or sell with `fees` and a fee category set in Impostazioni › Spese (`transferFeeCategoryId`, the one expense fees use) also writes a spending row on the trade's date, no account (the trade's settlement already debits `fees`, `computeCashDelta` unchanged — a second debit would pay twice), linked both ways (`AssetTransaction.feeExpenseId`, `Expense.feeOfTradeId`). An edit moves its amount and date, a delete or a cleared fee removes it (the form sends `fees: 0`, `resolveFeesToSend`: an absent key means «keep the old one», and until VI2 a cleared fee stayed); with no category the trade still saves and no row is written. `investedEur` and the XIRR flows still count the fee (the cash left); realized P&L stays net of the SELL fee. A trade saved before this has no row: saving it again creates it and recomputes the PMC, no script. Pinned by `tradeFeeExpense`, `assetTransactionWriteTx`.
 - **A sell credits its account NET of the tax the broker withheld** (2026-09-20, `AssetTransaction.withheldTaxEur`,
   SELL only, `>= 0`). In regime amministrato the tax leaves the proceeds the day of the sale; crediting the gross left
   the owner to lower the account by hand, and every verdict read that as «altre variazioni». `computeCashDelta` =
@@ -84,8 +83,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `describeSales` drop «circa»; the field keeps the name `estimatedTax` because stored overview payloads carry it.
   Storico's Driver keeps «tasse stimate»: a multi-year window mixes facts and estimates.
 - **«Tasse trattenute» follows the estimate until the owner types** (`TransactionDialog`): the gain moves with
-  quantity, price and fees, so the prefill is an effect on the RHF value gated by `isTaxTyped` (settled during render
-  on `(open, transaction)`); an EDIT never prefills. On a sell that credited its account gross (recorded before the
+  quantity, price and fees, so the prefill is an effect on the RHF value gated by `isTaxTyped` (the draft's own
+  `edited`); an EDIT never prefills. On a sell that credited its account gross (recorded before the
   field) the clause under the field is a warning (`describeWithheldTaxField`): typing a tax lowers the account TODAY,
   and a balance already aligned to the bank would lose it twice. Pinned by `e2e/assets.sale-tax.spec.ts`.
 
@@ -132,15 +131,49 @@ assets and the instrument's trades, and a trade changes both.
   authorizes nothing (no figure, no action, no opening position) until the caller drops its selection.
 - **The editor is filled once per opening** (instrument and trade): a reread of the instrument or a recomputed prefill
   never rewrites a draft. Reset the form and the «Vendi tutto» indicator on the same subject, never on derived values.
+- **A price is read the way it was when the editor opened** (`priceConvention`, 2026-12-26): nominal, ISIN, indexation
+  or currency changed by a reread stop the save and ask to reopen. «97,5» on a nominal gone from 1000 to 100 would
+  otherwise store 97,50 € over 975 € with only the note edited.
 - **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
   open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
   typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode
   the shortcut still offers only today's remainder (Todoist card, not part of this fix).
 - **Locked buttons use `aria-disabled`, not `disabled`**: a disabled «Registra operazione» cannot take focus back
   from the editor that just saved. Demo mode stays `disabled`.
-- **Limit**: `getDocs` can answer from the Firestore cache when offline, and the window cannot tell.
+- **Limit**: `getDocs` can answer from the Firestore cache when offline, and the window cannot tell (the rows; not the figures, since REN5).
 - **Blind spot of the suites**: Vitest holds the rule and both completion orders but not the wiring; only
   `e2e/assets.movements.spec.ts` (1440) sees a page that goes back to holding a copy.
+
+### What an instrument earned: total and XIRR (REN5, D-REN55–64, 2026-12-26)
+
+Contract: `doc/rendimenti-review/ren5.md`. `computeInstrumentReturn` (`lib/utils/instrumentReturn.ts`) is the one source.
+
+- **Total** = value now + sales + GROSS distributions − every purchase, commissions included once; its percentage is on
+  everything spent buying, repurchases too. Each leg becomes signed EUR cents once, and total and XIRR share the legs.
+- **XIRR** through `solveDatedXirr`, annual from 365 days with an open position; below, «XIRR del periodo» only when the
+  days without units are at most 10% of the span. With an opening position the label is «Guadagno sul costo» and there is
+  no XIRR for the whole life of the ledger. A figure the records cannot support is absent, never «–» or 0, and ONE line says why.
+- **An adjustment is a split** when quantity AND average cost both move by more than 0.1% and the native cost stays
+  within 0.1%; anything else corrects the cost in proportion and removes the XIRR. P&L realizzato, PMC and the tax
+  estimate still come from the replay: nothing here changes them.
+- **The records are read together and from the SERVER** (`readInstrumentRecords`), one read per opening, per ledger read
+  and per Italian day, never from the shared dividends query: a five-minute-old or on-disk payment beside a new ledger is
+  the defect. An empty ledger is checked too, before the window says «Nessuna operazione registrata» (`resolveEmptyLedger`). If the read brings other trades than the rows on screen, the rows are reread once per opening.
+- **Two waits** (`resolveFiguresState` beside `resolveLedgerViewState`): actions are locked while the ledger is read, free
+  while only the figures' records are; the three figures appear together. A failed read leaves «P&L realizzato» and «Riprova».
+- **The trade mutations invalidate in `onSettled`**: a trade whose answer was lost is reread. `paymentsSynced: false` in the
+  answer (the scheduled payments did not follow) is a warning toast; the trade is valid.
+- **A payment is recalculated in the transaction that writes it** (`recalculateOpenPayment`, for the trade and for the cron): never write a plan
+  computed on an earlier read, two trades saved together would leave the older quantity. `runWithRates` asks the exchange rate between two runs.
+  Same rule for the money: `payDividend` takes amount, date and account from the payment its transaction reads, not from its argument, and there the cron
+  asks whether it is still due.
+- **The net and the euro fields of a payment follow its edit** (`resolveMoneyFields`), on the document as it is at the write; a partial edit that meets another one is refused (409): with no rate to be had the stored rate serves the
+  same currency; a new currency refuses the save (503, nothing written).
+- **`AssetMovementsDialog` is a lazy window** in Patrimonio, in the one chunk of the windows with an amount
+  (`components/dialogs/amountDialogs.ts`, #390), preloaded when idle: it brings the XIRR solver. Never import a
+  value from it in the page.
+- **Blind spot**: a payment edited in Dividendi is covered
+  through the reader, not by an e2e that crosses the two pages.
 
 ### UI and Rendimenti/Dividendi surfaces
 - `resolveBondPrice` lives in `lib/utils/bondPricing.ts` (since 2026-09-11; it used to be exported from
@@ -150,12 +183,4 @@ assets and the instrument's trades, and a trade changes both.
   (`indexationCoefficient`, optional, validated `> 0`, carried through `prepareEdit` only together with a new price);
   the edit form divides by it to show the quote again. **"Capitale investito" uses the page's OWN period bounds** and is deliberately a DIFFERENT number
   from "Contributi Netti"; "Plusvalenze Realizzate" is NOT period-scoped — a realized sale belongs to its fiscal year.
-- **`totalReturnAssets` has two paths**: LEDGER (≥1 trade doc, the only one that can represent a closed or partially sold
-  position) and a STATIC price-vs-PMC fallback. **`capitalGainAbsolute` means something different on each** (static =
-  unrealized only, ledger = realized + unrealized), but both preserve `totalReturnPercentage = capitalGainPercentage +
-  dividendReturnPercentage`, which the UI relies on — change one formula and re-derive the other. The ledger denominator
-  is `investedEur` for BOTH open and closed states, so the meaning does not flip when a position closes.
-- **`dividendReturnPercentage` is UNIFIED across both paths**: per-payment `net ÷ cost-basis-at-payment-time` using
-  `Dividend.costPerShare`, never a flat ratio (which loses the anti-dilution property). `costPerShare` is stamped in
-  NATIVE currency despite its type comment, so `fallbackAverageCost` must also be native.
 - **When a second computation path lands next to an existing card, audit the STATIC COPY**, not just the numbers.

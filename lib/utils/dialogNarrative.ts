@@ -21,6 +21,7 @@ import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { Narrative } from './narrative';
+import type { InstrumentReturn, InstrumentTotal, InstrumentXirr, MissingData, MissingXirr } from './instrumentReturn';
 import { cachedFormatCurrencyEUR, formatDate } from './formatters';
 
 /** Where a modal's action is in its lifecycle. */
@@ -79,6 +80,11 @@ export function describeOutdatedSellAll(heldQuantity: number, heldLabel: string)
       ? `La posizione è cambiata: ora la quantità posseduta è ${heldLabel}. Premi di nuovo «Vendi tutto» o correggi la quantità.`
       : 'La posizione è cambiata: non c’è più nulla da vendere.'
   );
+}
+
+/** The reading of a trade whose instrument is priced in another way than when the window opened: it cannot be saved. */
+export function describeChangedPricing(): ModalReading {
+  return negative('Nominale, ISIN, indicizzazione o valuta dello strumento sono cambiati mentre scrivevi. Chiudi e riapri: il prezzo ora si legge in un altro modo.');
 }
 
 // ── Failures ────────────────────────────────────────────────────────────────
@@ -235,47 +241,96 @@ export function describeCashAccountReading(facts: CashAccountFacts): ModalReadin
   };
 }
 
-// ── Ledger return vital ─────────────────────────────────────────────────────
+// ── What an instrument earned (Movimenti) ───────────────────────────────────
 
-export interface LedgerReturnVital {
+/** One cell beside «P&L realizzato»: its label, what stands under the figure, and the explanation behind the «i». */
+export interface ReturnVitalCopy {
   label: string;
-  /** The percentage, 0-100 scale, signed. */
-  percent: number;
-  /** The words under the figure: the window it is measured on. */
-  sub: string;
+  sub?: string;
   info: string;
 }
 
-/**
- * The third vital of the Movimenti modal: the XIRR when the position is old enough to be
- * annualised, otherwise the plain return over the ledger's own window, named — «+66,9% in 47
- * giorni, non annualizzato». A money-weighted return compounded from a few weeks to a year is
- * not a measure (the Narrative Honesty Rule; Rendimenti draws the same line at six months).
- * Null when neither figure exists.
- */
-export function describeLedgerReturnVital(input: {
-  xirr: number | null;
-  totalReturnPct: number | null;
-  spanDays: number | null;
-  minAnnualizableDays: number;
-}): LedgerReturnVital | null {
-  const annualizable = input.spanDays !== null && input.spanDays >= input.minAnnualizableDays;
-  if (annualizable && input.xirr !== null) {
+const eurOfCents = (cents: number) => cachedFormatCurrencyEUR(cents / 100);
+
+/** «Rendimento totale», or «Guadagno sul costo» when the ledger does not hold every purchase (doc/rendimenti-review/ren5.md § 4). */
+export function describeInstrumentTotal(total: InstrumentTotal): ReturnVitalCopy {
+  const included = [
+    total.incomeCents !== 0 ? `${eurOfCents(total.incomeCents)} di proventi` : null,
+    total.feeCents !== 0 ? `${eurOfCents(total.feeCents)} di commissioni` : null,
+  ].filter((clause) => clause !== null);
+  const sentences = [
+    'Valore attuale, vendite e proventi lordi, meno tutti gli acquisti.',
+    included.length > 0 ? `Comprende ${included.join(' e ')}.` : null,
+    'Al lordo delle tasse. La percentuale è sul totale speso negli acquisti, riacquisti compresi.',
+  ];
+  if (total.basis === 'history') return { label: 'Rendimento totale', info: joinSentences(sentences) };
+
+  return {
+    label: 'Guadagno sul costo',
+    info: joinSentences([
+      total.hasOpening ? 'Parte dal costo della posizione iniziale.' : 'Tiene conto del costo corretto con una rettifica.',
+      ...sentences,
+      total.isOpeningCostApproximate ? 'Quel costo in euro è approssimato: il cambio dell’acquisto non è noto.' : null,
+    ]),
+  };
+}
+
+const joinSentences = (sentences: (string | null)[]) => sentences.filter((sentence) => sentence !== null).join(' ');
+
+export function describeInstrumentXirr(xirr: InstrumentXirr): ReturnVitalCopy {
+  if (xirr.kind === 'annual') {
     return {
       label: 'XIRR',
-      percent: input.xirr * 100,
       sub: 'annualizzato',
-      info: 'Rendimento annualizzato ponderato per i flussi (XIRR), dalle date reali delle operazioni.',
+      info: 'Tasso annuo che spiega acquisti, vendite e proventi alle loro date, commissioni comprese e tasse escluse.',
     };
   }
-  if (input.totalReturnPct === null || input.spanDays === null) return null;
-  const days = Math.max(1, Math.round(input.spanDays));
   return {
-    label: 'Rendimento sul periodo',
-    percent: input.totalReturnPct * 100,
-    sub: `in ${days} ${days === 1 ? 'giorno' : 'giorni'}, non annualizzato`,
-    info: `Rendimento sul capitale investito nella finestra del registro. Sotto i ${input.minAnnualizableDays} giorni non viene annualizzato: compounded a un anno, poche settimane darebbero una cifra che non misura nulla.`,
+    label: 'XIRR del periodo',
+    sub: `in ${xirr.spanDays} ${xirr.spanDays === 1 ? 'giorno' : 'giorni'}, non annualizzato`,
+    info: 'Rendimento del denaro investito, dalle date reali. Sotto i 365 giorni non viene annualizzato.',
   };
+}
+
+const MISSING_DATA_TEXT: Record<MissingData, string> = {
+  receiptAmount: 'l’importo lordo in euro di un provento manca o non è coerente.',
+  price: 'manca un prezzo in euro.',
+  openingRate: 'il cambio della posizione iniziale è incerto.',
+  clearedPosition: 'una rettifica ha azzerato la posizione senza una vendita.',
+  zeroCost: 'il costo registrato è zero.',
+};
+
+const MISSING_XIRR_TEXT: Record<MissingXirr, string> = {
+  opening: 'XIRR non disponibile: la posizione iniziale non ha la data d’acquisto.',
+  adjustment: 'XIRR non disponibile: una rettifica ha cambiato il costo senza un acquisto o una vendita.',
+  idle: 'XIRR non disponibile: meno di 365 giorni investiti e troppi giorni senza quote.',
+  multiple: 'XIRR non univoco: più di un tasso spiega questi movimenti.',
+  noRoot: 'XIRR non calcolabile: nessun tasso spiega questi movimenti.',
+  unresolved: 'XIRR non disponibile: il calcolo non ha raggiunto un risultato certo.',
+  indeterminate: 'XIRR non calcolabile: ogni giorno le entrate pareggiano le uscite.',
+};
+
+/** The line of a failed read; the window puts «Riprova» beside it. */
+export const UNREAD_FIGURES_TEXT = 'Rendimento non disponibile: operazioni e proventi non sono stati riletti.';
+
+/**
+ * The one line under the cells: why a figure is not there, then what was left out of the ones that are.
+ * Null when there is nothing to explain.
+ */
+export function describeInstrumentReasons(result: InstrumentReturn): string | null {
+  const reason = result.missingData
+    ? `Rendimento non disponibile: ${MISSING_DATA_TEXT[result.missingData]}`
+    : result.missingXirr
+      ? MISSING_XIRR_TEXT[result.missingXirr]
+      : null;
+  return joinSentences([reason, result.earlierReceipts && describeEarlierReceipts(result.earlierReceipts)]) || null;
+}
+
+function describeEarlierReceipts({ count, cents }: NonNullable<InstrumentReturn['earlierReceipts']>): string {
+  if (cents !== null) return `Esclusi ${eurOfCents(cents)} di proventi incassati prima della prima operazione.`;
+  return count === 1
+    ? 'Escluso 1 provento incassato prima della prima operazione.'
+    : `Esclusi ${count} proventi incassati prima della prima operazione.`;
 }
 
 // ── Readings that carry figures ─────────────────────────────────────────────
@@ -522,10 +577,17 @@ function describeLinkSeriesToDebtReading(facts: LinkSeriesFacts, noun: { one: st
 
 /** What the asset type decides — the three consequences the eight cards cannot show. */
 /** Where the detail's armed «Elimina» is: never pressed, pressed once, or pressed and let go. */
+/** The expense form's line for a row with no certain day: it moves no account (doc/impegni-da-pagare § 5.3). */
+export const EXPENSE_UNDATED_INTENT: Narrative = [
+  { text: 'La voce entra nelle spese dell’ultimo mese possibile e nei budget della sua categoria: il conto non si muove finché non sai il giorno.' },
+];
+
 export type MovementDeletePhase = 'idle' | 'armed' | 'disarmed';
 
 export interface MovementDetailFacts {
   date: Date;
+  /** «aprile 2027» for a row with no certain day (`describeExpenseWhen`): `date` is then never printed. */
+  when?: string | null;
   /** After today by the Italian calendar (`isScheduledRow`): in the list, not yet happened. */
   scheduled: boolean;
   phase: MovementDeletePhase;
@@ -547,9 +609,11 @@ export function describeMovementDetailReading(facts: MovementDetailFacts): Modal
   if (facts.phase === 'armed') return negative(describeExpenseDeleteConsequence(facts.deletion));
 
   const day = { text: format(facts.date, 'd MMMM yyyy', { locale: it }), mono: true };
-  const idle: Narrative = facts.scheduled
+  const dated: Narrative = facts.scheduled
     ? [{ text: 'In calendario per il ' }, day, { text: ': non è ancora avvenuto.' }]
     : [{ text: 'Movimento del ' }, day, { text: '.' }];
+  const undated: Narrative = [{ text: `Spesa prevista ${facts.when}, senza un giorno certo.` }];
+  const idle = facts.when ? undated : dated;
 
   return {
     narrative: facts.phase === 'disarmed' ? [{ text: 'Eliminazione annullata. ' }, ...idle] : idle,
@@ -1106,6 +1170,9 @@ export const EXPENSE_FEE_READING = 'Sto leggendo la commissione di questa voce�
  * delete it knowingly, so the form refuses rather than guess (a duplicate fee, or an orphan).
  */
 export const EXPENSE_FEE_UNREAD = 'La commissione di questa voce non è stata letta: chiudi e riapri la voce per salvarla.';
+
+/** A save refused because the row changed after the form was opened (`StaleExpenseError`). */
+export const EXPENSE_STALE = 'Questa voce è cambiata mentre la modificavi: non ho salvato. Chiudi e riaprila.';
 
 /**
  * «Fuori dal budget» (owner, 2026-10-17): the checkbox of a spending row Budget must not count

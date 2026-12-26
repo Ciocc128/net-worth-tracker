@@ -139,6 +139,14 @@ export const queryKeys = {
     meta: (userId: string) => ['asset-transactions-meta', userId] as const,
   },
 
+  // Movimenti's total and XIRR (REN5): instrument, trades and payments in one server read. NEVER persisted and
+  // never shared: `reading` names one opening of the window and one read of its ledger, so an answer to an
+  // older request lands on a key nobody reads.
+  instrumentFigures: {
+    reading: (userId: string, assetId: string, reading: string, todayIso: string) =>
+      ['instrument-figures', userId, assetId, reading, todayIso] as const,
+  },
+
   // Fondo pensione — contributions in the dedicated `pensionContributions` collection.
   // `all` is a prefix of `byAsset` so invalidating `all` also refreshes any per-fund view.
   pensionContributions: {

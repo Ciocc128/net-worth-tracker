@@ -17,6 +17,7 @@ import type { Expense, ExpenseType } from '@/types/expenses';
 import type { BudgetItem } from '@/types/budget';
 import { countsTowardBudget } from '@/lib/utils/budgetUtils';
 import { getItalyDate, getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
+import { hasNoDay } from '@/lib/utils/expectedPeriod';
 
 /** The spending types a budget «per tipo» can name. */
 export type SpendingType = Exclude<ExpenseType, 'income' | 'transfer'>;
@@ -38,6 +39,8 @@ export interface MosaicBucket {
   scheduled: number;
   /** The days (of the month) of the rows dated ahead, ascending, unique. */
   scheduledDays: number[];
+  /** Something in the calendar has no certain day (lib/utils/expectedPeriod.ts). */
+  undatedAhead?: boolean;
 }
 
 export interface MosaicCategorySpending extends MosaicBucket {
@@ -59,10 +62,12 @@ export interface MosaicSpending {
   excluded: MosaicExcludedRow[];
 }
 
-function addTo(bucket: MosaicBucket, amount: number, ahead: boolean, day: number) {
+/** `day` is null for a row with no certain day: it is in the calendar, but on no day to name. */
+function addTo(bucket: MosaicBucket, amount: number, ahead: boolean, day: number | null) {
   if (ahead) {
     bucket.scheduled += amount;
-    if (!bucket.scheduledDays.includes(day)) bucket.scheduledDays.push(day);
+    if (day === null) bucket.undatedAhead = true;
+    else if (!bucket.scheduledDays.includes(day)) bucket.scheduledDays.push(day);
   } else bucket.spent += amount;
 }
 
@@ -87,7 +92,7 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
     }
     const date = toDate(row.date);
     const ahead = getItalyDateIso(date) > todayIso;
-    const day = getItalyDate(date).getDate();
+    const day = hasNoDay(row) ? null : getItalyDate(date).getDate();
     let category = byCategory.get(row.categoryId);
     if (!category) {
       category = {
@@ -161,6 +166,7 @@ export interface MosaicCell {
   /** The cell's area in euro: `used + drawnLeft`. */
   size: number;
   scheduledDays: number[];
+  undatedAhead?: boolean;
   /** A category with sub-categories that spent: the tap enters it (D-CF18). */
   drillable: boolean;
   /** The categories merged into «Altre N», largest first. */
@@ -236,6 +242,7 @@ function bucketCell(
     over: budget !== null ? Math.max(0, used - budget) : 0,
     size: used + left,
     scheduledDays: bucket.scheduledDays,
+    ...(bucket.undatedAhead ? { undatedAhead: true } : {}),
     drillable: false,
     ...extra,
   };

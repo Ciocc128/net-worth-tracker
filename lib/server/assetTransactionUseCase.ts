@@ -75,6 +75,8 @@ export interface TradeMutationResult {
   derived: { quantity: number; averageCost: number | undefined; averageCostEur: number | undefined };
   /** Realized P&L of THIS operation (present only for sells) — lets the UI toast without refetch. */
   realizedPnlEur?: number;
+  /** `false`: the trade is saved, its instrument's open payments could not follow it (never critical, but said). */
+  paymentsSynced: boolean;
 }
 
 export type MigrationResult =
@@ -682,12 +684,15 @@ async function commitTradeMutation(
  * RQ7/RQ8 (doc/dividendi-quantita): once the ledger write is committed, the instrument's open
  * dividends and coupons follow the new position. OUTSIDE the transaction and never critical: the
  * trade is already written, so a failure is logged and the daily cron re-checks on the payment day.
+ * The answer says whether it worked, because a total can stand on an old payment until then.
  */
-async function syncDividendsAfterTrade(ownerId: string, assetId: string): Promise<void> {
+async function syncDividendsAfterTrade(ownerId: string, assetId: string): Promise<boolean> {
   try {
     await syncOpenPaymentsForAsset(ownerId, assetId);
+    return true;
   } catch (error) {
     console.error('[assetTransactionUseCase] syncOpenPaymentsForAsset failed (non-critical):', error);
+    return false;
   }
 }
 
@@ -702,11 +707,16 @@ function buildNewSequence(existing: AssetTransaction[], plan: PreparedMutation):
   return existing.filter((t) => t.id !== plan.targetTransactionId);
 }
 
-function buildResult(plan: PreparedMutation, commit: Awaited<ReturnType<typeof commitTradeMutation>>): TradeMutationResult {
+function buildResult(
+  plan: PreparedMutation,
+  commit: Awaited<ReturnType<typeof commitTradeMutation>>,
+  paymentsSynced: boolean,
+): TradeMutationResult {
   const includeRealized = plan.affectedType === 'sell' && commit.realizedDelta !== undefined;
   return {
     transactionId: plan.tradeRef.id,
     derived: commit.derived,
+    paymentsSynced,
     ...(includeRealized ? { realizedPnlEur: commit.realizedDelta } : {}),
   };
 }
@@ -727,8 +737,8 @@ export async function createAssetTransaction(
 ): Promise<TradeMutationResult> {
   const plan = await prepareCreate(ownerId, data, options);
   const commit = await commitTradeMutation(plan);
-  await syncDividendsAfterTrade(plan.ownerId, plan.assetId);
-  return buildResult(plan, commit);
+  const paymentsSynced = await syncDividendsAfterTrade(plan.ownerId, plan.assetId);
+  return buildResult(plan, commit, paymentsSynced);
 }
 
 export async function updateAssetTransaction(
@@ -738,8 +748,8 @@ export async function updateAssetTransaction(
 ): Promise<TradeMutationResult> {
   const plan = await prepareEdit(ownerId, transactionId, updates);
   const commit = await commitTradeMutation(plan);
-  await syncDividendsAfterTrade(plan.ownerId, plan.assetId);
-  return buildResult(plan, commit);
+  const paymentsSynced = await syncDividendsAfterTrade(plan.ownerId, plan.assetId);
+  return buildResult(plan, commit, paymentsSynced);
 }
 
 export async function deleteAssetTransaction(
@@ -748,8 +758,8 @@ export async function deleteAssetTransaction(
 ): Promise<TradeMutationResult> {
   const plan = await prepareDelete(ownerId, transactionId);
   const commit = await commitTradeMutation(plan);
-  await syncDividendsAfterTrade(plan.ownerId, plan.assetId);
-  return buildResult(plan, commit);
+  const paymentsSynced = await syncDividendsAfterTrade(plan.ownerId, plan.assetId);
+  return buildResult(plan, commit, paymentsSynced);
 }
 
 /**

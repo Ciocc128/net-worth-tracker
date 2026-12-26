@@ -838,34 +838,6 @@ export function summarizeDpsGrowth(payload: DividendStatsPayload | null, now: Da
   };
 }
 
-export interface TotalReturnSummary {
-  count: number;
-  /** Plain mean of the per-instrument total returns — the rows are not weighted by size. */
-  average: number;
-  best: { assetTicker: string; totalReturnPercentage: number };
-  worst: { assetTicker: string; totalReturnPercentage: number };
-  /** How many rows are below zero — what makes "la sola sotto zero" an honest phrase. */
-  negativeCount: number;
-}
-
-/** The one-line read over the per-instrument total return table. */
-export function summarizeTotalReturn(payload: DividendStatsPayload | null): TotalReturnSummary | null {
-  const rows = payload?.totalReturnAssets ?? [];
-  if (rows.length === 0) return null;
-
-  const sorted = [...rows].sort((a, b) => b.totalReturnPercentage - a.totalReturnPercentage);
-  const best = sorted[0];
-  const worst = sorted[sorted.length - 1];
-
-  return {
-    count: rows.length,
-    average: rows.reduce((sum, r) => sum + r.totalReturnPercentage, 0) / rows.length,
-    best: { assetTicker: best.assetTicker, totalReturnPercentage: best.totalReturnPercentage },
-    worst: { assetTicker: worst.assetTicker, totalReturnPercentage: worst.totalReturnPercentage },
-    negativeCount: rows.filter((r) => r.totalReturnPercentage < 0).length,
-  };
-}
-
 /**
  * What the Pagamenti list holds: every payment whose date falls inside the period's calendar
  * window, received or announced.

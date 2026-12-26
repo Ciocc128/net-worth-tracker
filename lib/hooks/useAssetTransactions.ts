@@ -10,6 +10,7 @@
  */
 
 import { queryOptions, useQuery, useMutation, useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   getAssetTransactions,
@@ -17,6 +18,7 @@ import {
   createAssetTransaction,
   updateAssetTransaction,
   deleteAssetTransaction,
+  type AssetTransactionMutationResult,
 } from '@/lib/services/assetTransactionService';
 import type { AssetTransactionFormData } from '@/types/assetTransactions';
 
@@ -56,7 +58,10 @@ export function useAssetLedgerMeta(ownerId: string | undefined) {
   });
 }
 
-/** Invalidate the trade list, the asset table, and the overview hero after a trade mutation. */
+/**
+ * Invalidate the trade list, the asset table, and the overview hero after a trade mutation. On `onSettled`,
+ * a failure included: a trade can be saved and its answer lost, and the rows must say so.
+ */
 function invalidateTradeCaches(queryClient: QueryClient, ownerId: string): void {
   // assetTransactions.all is a prefix of byAsset → this also refreshes any open movements list.
   queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(ownerId) });
@@ -64,6 +69,12 @@ function invalidateTradeCaches(queryClient: QueryClient, ownerId: string): void 
   // A trade's fee is a cashflow row the server writes with it.
   queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(ownerId) });
   queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
+}
+
+/** A saved trade whose scheduled payments did not follow it: the figures stand on them until they are corrected. */
+function noticeUnsyncedPayments(result: AssetTransactionMutationResult): void {
+  if (result.paymentsSynced !== false) return;
+  toast.warning('Operazione salvata. I proventi in calendario di questo strumento non sono stati aggiornati: controllali in Dividendi.');
 }
 
 /**
@@ -80,7 +91,8 @@ export function useCreateAssetTransaction(ownerId: string) {
     mutationKey: queryKeys.assetTransactions.all(ownerId),
     mutationFn: ({ withOpening, ...data }: AssetTransactionFormData & { withOpening?: boolean }) =>
       createAssetTransaction(ownerId, data, { withOpening }),
-    onSuccess: () => invalidateTradeCaches(queryClient, ownerId),
+    onSuccess: noticeUnsyncedPayments,
+    onSettled: () => invalidateTradeCaches(queryClient, ownerId),
   });
 }
 
@@ -95,7 +107,8 @@ export function useUpdateAssetTransaction(ownerId: string) {
       transactionId: string;
       updates: Partial<AssetTransactionFormData>;
     }) => updateAssetTransaction(ownerId, transactionId, updates),
-    onSuccess: () => invalidateTradeCaches(queryClient, ownerId),
+    onSuccess: noticeUnsyncedPayments,
+    onSettled: () => invalidateTradeCaches(queryClient, ownerId),
   });
 }
 
@@ -104,6 +117,7 @@ export function useDeleteAssetTransaction(ownerId: string) {
   return useMutation({
     mutationKey: queryKeys.assetTransactions.all(ownerId),
     mutationFn: (transactionId: string) => deleteAssetTransaction(ownerId, transactionId),
-    onSuccess: () => invalidateTradeCaches(queryClient, ownerId),
+    onSuccess: noticeUnsyncedPayments,
+    onSettled: () => invalidateTradeCaches(queryClient, ownerId),
   });
 }

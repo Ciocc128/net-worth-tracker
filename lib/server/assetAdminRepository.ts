@@ -74,17 +74,22 @@ export async function getAssetTransactionsAdmin(userId: string): Promise<AssetTr
   }
 }
 
-/** One instrument's ledger (the dividends' entitled quantity reads it: doc/dividendi-quantita). */
+/**
+ * One instrument's ledger (the dividends' entitled quantity reads it: doc/dividendi-quantita).
+ *
+ * @param tx - Read inside this transaction, so that a trade committed meanwhile makes it run again
+ */
 export async function getAssetTransactionsForAssetAdmin(
   userId: string,
-  assetId: string
+  assetId: string,
+  tx?: FirebaseFirestore.Transaction
 ): Promise<AssetTransaction[]> {
   try {
-    const querySnapshot = await adminDb
+    const ledger = adminDb
       .collection(ASSET_TRANSACTIONS_COLLECTION)
       .where('userId', '==', userId)
-      .where('assetId', '==', assetId)
-      .get();
+      .where('assetId', '==', assetId);
+    const querySnapshot = await (tx ? tx.get(ledger) : ledger.get());
 
     return querySnapshot.docs.map(docToLedgerTransaction);
   } catch (error) {

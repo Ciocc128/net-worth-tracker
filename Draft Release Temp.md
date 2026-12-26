@@ -4,6 +4,8 @@
 
 ## ✨ New Features
 
+- **Cashflow — Spese senza un giorno certo** — Added «Non so il giorno» to a single spending row: you give it a month or a period, it counts in its last possible month without moving any account, and «Impegni da pagare» keeps it until you give it a day
+
 - **Vista Essenziale** — A new account now starts with a shorter menu: Panoramica, Cashflow, Analisi spese, Patrimonio, Storico, Hall of Fame and the Assistente, with Tracciamento and Budget in Cashflow. Impostazioni › Funzioni › «Cosa vedi» switches the whole view between «Essenziale» and «Completa» with one tap, or one area at a time (Allocazione, Piano di accumulo, Rendimenti, FIRE, Simulazioni, Dividendi, Previdenza); the account menu has the same «Vista» choice under the theme. The view is yours alone: whoever shares the account chooses their own. Switching an area off only takes away its menu entry, its tabs and the links that lead to it — no figure changes, and a link to a hidden page still opens it, with a line «Allocazione non è nel tuo menu.» and a «Mostrala nel menu» button. With FIRE switched off and a FIRE plan written, Panoramica shows a «Verso il FIRE» tile with how far you are from the FIRE number (the same figures as the Calculator, say «25%», «150.000 € di 600.000 € · FIRE previsto nel 2038») and «Mostra FIRE nel menu». Existing accounts stay as they are.
 
 - **Cashflow › Analisi — Calendario delle spese** — Added a tile that shows every day of the period as a coloured cell by how much you spent that day: with a year, the grid of its weeks; with a month, the month's calendar. A sentence says on how many days you spent, which weekday weighs most and which day was the costliest; a tap on a day opens, beside it, the total and its main rows. «Solo variabili» leaves out the fixed costs and the instalments, and your choice is remembered on the device; days still in the calendar are drawn dashed. On a phone it is a closed row after «Entrate per categoria», one month at a time with arrows; in the history the tile is not there.
@@ -98,6 +100,9 @@
 
 ## 🐛 Bug Fixes
 
+- **Patrimonio, Operazioni, Dividendi, Storico** — Fixed the figures typed with a comma: «12,5» units at «80,40 €» are read as written in any browser language, where an English one could turn them into 125 and 8040. A figure that cannot be read stays on screen, says why and blocks the save; a pasted «1,234» asks whether it is 1,234 or 1.234; on a phone a ± button writes a negative balance.
+- **Patrimonio › Operazioni** — Fixed the fee of a trade that could not be removed: emptying «Commissioni» now takes it off the trade and off Cashflow.
+- **Cashflow › Dividendi** — Fixed a payment whose withheld tax moved by a few cents when only its note was edited.
 - **Rendimenti — Benchmark** — Fixed the model portfolios (60/40, All Weather, Golden Butterfly and the others): they are now rebalanced once a year, after the December close, as the page says; until now the calculation reset their weights every month. Their returns move by up to about half a point a year, and with them «Tu − modello» and the ranking; the 100% ACWI does not change. A model whose prices are incomplete shows «—» instead of a figure computed on part of it, and a model's December saved before the month ended is no longer read in January as the closed one.
 
 - **Rendimenti, Storico, Previdenza and periodic emails** — Measures use the Italian calendar, including purchases, payments and pension contributions recorded near midnight. The page and the report agree on the measured months and their comparisons, and the year-to-date switches at Italian midnight even if the page stays open.

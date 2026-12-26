@@ -122,7 +122,9 @@ import { ErrorNotice } from '@/components/ui/error-notice';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 import { ExportPDFButton } from '@/components/dashboard/ExportPDFButton';
-import { CreateManualSnapshotModal } from '@/components/CreateManualSnapshotModal';
+import { LazyCreateManualSnapshotModal, STORICO_LAZY_DIALOGS } from '@/components/dialogs/lazyAmountDialogs';
+import { windowLoadFallback } from '@/components/dialogs/WindowLoadNotice';
+import { usePreloadWhenIdle } from '@/components/ui/lazy-component';
 import { SnapshotSearchDialog } from '@/components/history/SnapshotSearchDialog';
 import { EvoluzioneTile, isEvoluzioneLiftedBlock, type EvoluzioneLiftedBlock } from '@/components/history/tiles/EvoluzioneTile';
 import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSections';
@@ -237,6 +239,14 @@ export default function HistoryPage() {
   };
   const [doublingMode, setDoublingMode] = useState<DoublingMode>('geometric');
   const [showManualSnapshotModal, setShowManualSnapshotModal] = useState(false);
+  // Mounted from the first opening on (it keeps its closing animation): mounted at once, its chunk would travel
+  // together with the page's first figures instead of when the browser is idle.
+  const [manualSnapshotMounted, setManualSnapshotMounted] = useState(false);
+  const openManualSnapshot = () => {
+    setManualSnapshotMounted(true);
+    setShowManualSnapshotModal(true);
+  };
+  usePreloadWhenIdle(STORICO_LAZY_DIALOGS, !loading && !loadFailed);
   const [noteDialogOpen, setNoteDialogOpen] = useState(false);
   // Valore per strumento: the month (null = the latest with a breakdown) and the ticked instruments.
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
@@ -467,7 +477,7 @@ export default function HistoryPage() {
         </Button>
         <Button
           variant={stacked ? 'outline' : 'ghost'}
-          onClick={() => setShowManualSnapshotModal(true)}
+          onClick={openManualSnapshot}
           disabled={isDemo}
           className={cn('gap-1.5', size, stacked ? 'col-span-2' : 'text-muted-foreground hover:text-foreground')}
           aria-label={isDemo ? 'Snapshot passato — non disponibile in modalità demo' : 'Aggiungi uno snapshot passato'}
@@ -489,7 +499,7 @@ export default function HistoryPage() {
           <div className="hidden items-center gap-2 desktop:flex">{headerActions(false)}</div>
           {/* The sticky navbar's slot is cramped: only the manual snapshot fits there on a phone. Filled, because in
               the band a «+» is always the action fill (doc/fascia/README.md D-FA12). */}
-          <Button size="icon" onClick={() => setShowManualSnapshotModal(true)} disabled={isDemo} className="h-9 w-9 desktop:hidden" aria-label="Aggiungi uno snapshot passato">
+          <Button size="icon" onClick={openManualSnapshot} disabled={isDemo} className="h-9 w-9 desktop:hidden" aria-label="Aggiungi uno snapshot passato">
             <Plus className="h-4 w-4" aria-hidden="true" />
           </Button>
         </>
@@ -499,7 +509,9 @@ export default function HistoryPage() {
 
   const dialogs = (
     <>
-      <CreateManualSnapshotModal open={showManualSnapshotModal} onOpenChange={setShowManualSnapshotModal} userId={ownerId || ''} snapshots={snapshots} onSuccess={reloadData} />
+      {manualSnapshotMounted && (
+        <LazyCreateManualSnapshotModal fallback={windowLoadFallback} open={showManualSnapshotModal} onOpenChange={setShowManualSnapshotModal} userId={ownerId || ''} snapshots={snapshots} onSuccess={reloadData} />
+      )}
       <SnapshotSearchDialog open={noteDialogOpen} onOpenChange={setNoteDialogOpen} snapshots={snapshots} onSave={handleSaveNote} />
     </>
   );

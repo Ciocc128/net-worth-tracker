@@ -99,6 +99,10 @@ export interface Expense {
   amount: number; // Sign convention: POSITIVE for income, NEGATIVE for expenses/debts, POSITIVE for transfers (direction encoded by origin/destination asset IDs)
   currency: string;
   date: Date;
+  // A spending row whose day is not known (lib/utils/expectedPeriod.ts): the first month it can happen,
+  // YYYY-MM. `date` is then the last day of the last possible month, and the row has no account. Absent =
+  // the day is certain.
+  expectedFrom?: string;
   notes?: string;
   link?: string; // Optional link (e.g., Amazon order, receipt, etc.)
   // Recurring payment configuration
@@ -282,6 +286,7 @@ export interface ExpenseFormData {
   amount: number;
   currency: string;
   date: Date;
+  expectedFrom?: string; // A row with no certain day (see Expense)
   notes?: string;
   link?: string;
   isRecurring?: boolean;

@@ -22,7 +22,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Tile, TILE_CELL_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { AccountSharingSection } from '@/components/settings/AccountSharingSection';
 import { AppearanceTiles } from '@/components/settings/AppearanceTiles';
-import { CreateDummySnapshotModal } from '@/components/CreateDummySnapshotModal';
+import { LazyCreateDummySnapshotModal } from '@/components/dialogs/lazyAmountDialogs';
 import { DeleteDummyDataDialog } from '@/components/DeleteDummyDataDialog';
 import { cn } from '@/lib/utils';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
@@ -402,7 +402,8 @@ export function AccountTab({ slice, onChange, ownerId, isDemo }: AccountTabProps
       )}
 
       {enableTestSnapshots && (
-        <CreateDummySnapshotModal
+        <LazyCreateDummySnapshotModal
+          fallback={null}
           open={dummySnapshotModalOpen}
           onOpenChange={setDummySnapshotModalOpen}
           userId={ownerId || ''}

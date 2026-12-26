@@ -380,3 +380,5 @@ This last text has not been reviewed again (D-WF-27): the review of the diff cov
   rebuilds of one year at once on the emulator lost 1 or 2 per round before and 4 of 360 after; the night repairs those. The two documents of a year are read
   one after the other, monthly first, by the nightly check and the full rebuild. The night's 10,000 rows also count the running year when the check builds it
   whole. `dummySnapshotGenerator.ts` stamps its expenses with the server's time too.
+- **Rows with no certain day** (`expectedFrom`, PR #391) have a technical date, the last day of their last possible month, and no account. In a closed month
+  they are in the cell of that day with no account, as in the monthly totals. The cells do not say that the day is not certain.
