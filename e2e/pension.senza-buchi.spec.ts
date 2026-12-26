@@ -68,6 +68,7 @@ const CASES: Array<[scenario: string, months: number]> = [
   ['non-assegnato', 7],
   ['due-fondi', 5],
   ['due-fondi-plafond', 5],
+  ['due-fondi-oltre', 5],
 ];
 
 for (const [scenario, months] of CASES) {
@@ -105,6 +106,15 @@ test('due contribuenti: una colonna per persona, riga per riga', async ({ page }
   await expect(tax.getByRole('row', { name: /^Dedotto/ }).getByRole('cell')).toHaveText([/^2\.750/, /^2\.750/]);
   await expect(tax.getByRole('row', { name: /^TFR/ }).getByRole('cell')).toHaveText([/^2\.200/, /^2\.200/]);
   await expect(page.getByRole('progressbar', { name: /^Dedotto/ })).toHaveCount(0);
+});
+
+test('due contribuenti, uno oltre il tetto: il versato si legge', async ({ page }) => {
+  seed('due-fondi-oltre');
+  await open(page, 1440);
+  const tax = page.getByRole('table', { name: 'Anno fiscale 2026 per contribuente' });
+  // Anna: 11 × (100 + 150) + 4.000 = 6.750 paid in, 5.300 deducted; Marco: 2.750 both.
+  await expect(tax.getByRole('row', { name: /^Versato deducibile/ }).getByRole('cell')).toHaveText([/^6\.750/, /^2\.750/]);
+  await expect(tax.getByRole('row', { name: /^Dedotto/ }).getByRole('cell')).toHaveText([/^5\.300/, /^2\.750/]);
 });
 
 test('11 mesi: sette in vista, i totali su tutto l’anno, poi tutti', async ({ page }) => {

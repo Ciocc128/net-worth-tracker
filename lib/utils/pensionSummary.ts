@@ -816,7 +816,8 @@ export function buildPensionReturnPair(blocks: PensionMemberBlock[]): PensionPai
 /**
  * The Anno fiscale columns, for exactly two contributors who both have a tax recap (a fund linked to
  * no member has none, and the tile stays in blocks). The last row is the plafond when either has
- * one, the TFR otherwise.
+ * one, the TFR otherwise. Past the ceiling, what was paid in is a fixed row: «Dedotto» stops at the
+ * ceiling, and nothing else on the page says one person's figure.
  */
 export function buildPensionTaxPair(blocks: PensionMemberBlock[]): PensionPairTableModel | null {
   if (!isPair(blocks)) return null;
@@ -824,6 +825,7 @@ export function buildPensionTaxPair(blocks: PensionMemberBlock[]): PensionPairTa
   if (!first.tax || !second.tax) return null;
   const taxes: [PensionMemberTax, PensionMemberTax] = [first.tax, second.tax];
   const anyPlafond = taxes.some((tax) => tax.showPlafond);
+  const anyOver = taxes.some((tax) => tax.deductible > tax.effectiveCeiling);
 
   const row = (
     key: string,
@@ -834,17 +836,20 @@ export function buildPensionTaxPair(blocks: PensionMemberBlock[]): PensionPairTa
 
   const tfr = row('tfr', 'TFR', (tax) => tax.tfr, { hint: 'non si deduce', muted: true });
 
+  const deductible = row('deductible', 'Versato deducibile', (tax) => tax.deductible, { muted: !anyOver });
+
   return {
     names: pairNames(blocks),
     rows: [
       row('saving', 'Risparmio IRPEF stimato', (tax) => tax.taxSaving),
+      ...(anyOver ? [deductible] : []),
       row('deducted', 'Dedotto', (tax) => tax.deducted, { hint: 'volontario + datoriale' }),
       row('ceiling', 'Tetto', (tax) => tax.effectiveCeiling),
       row('remaining', 'Ancora deducibili', (tax) => tax.remaining),
       anyPlafond ? row('plafond', 'Plafond residuo', (tax) => (tax.showPlafond ? tax.plafondResidual : null), { hint: 'extra oltre il tetto' }) : tfr,
     ],
     extraRows: [
-      row('deductible', 'Versato deducibile', (tax) => tax.deductible, { muted: true }),
+      ...(anyOver ? [] : [deductible]),
       ...(anyPlafond ? [tfr] : []),
       ...(taxes.some((tax) => tax.showPlafond && tax.isAccrualYear)
         ? [row('created', 'Plafond creato quest’anno', (tax) => (tax.showPlafond && tax.isAccrualYear ? tax.plafondCreatedThisYear : null), { muted: true })]

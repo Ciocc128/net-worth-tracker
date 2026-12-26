@@ -760,6 +760,16 @@ describe('two contributors in columns (PD3)', () => {
     expect(model!.extraRows.map((row) => row.key)).toContain('tfr');
   });
 
+  it('always says what was paid in once either is past the ceiling', () => {
+    // Anna: 6.000 voluntary + 750 employer = 6.750 deductible on a ceiling of 5.300, so 1.450 past it:
+    // deducted stops at 5.300 and nothing is left. Marco stays at 500 + 750 = 1.250.
+    const over = tax({ voluntary: 6_000, deductible: 6_750, deducted: 5_300, remaining: 0 });
+    const model = buildPensionTaxPair([block('Anna', { tax: over }), block('Marco')]);
+    expect(model!.rows.map((row) => row.key)).toEqual(['saving', 'deductible', 'deducted', 'ceiling', 'remaining', 'tfr']);
+    expect(model!.rows[1].values).toEqual([6_750, 1_250]);
+    expect(model!.extraRows.map((row) => row.key)).not.toContain('deductible');
+  });
+
   it('stays in blocks when a fund is linked to nobody', () => {
     expect(buildPensionTaxPair([block('Anna'), block('Fondo', { kind: 'unassigned', name: null, tax: null })])).toBeNull();
   });

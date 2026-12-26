@@ -50,6 +50,8 @@ interface Scenario {
   pastYear?: boolean;
   /** A second contributor with a fund of their own, on the same months (PD3). */
   two?: boolean;
+  /** The first contributor pays one large voluntary sum on top, past the ceiling. */
+  overCeiling?: boolean;
 }
 
 const BOTH: Nature[] = ['tfr', 'employer'];
@@ -66,6 +68,7 @@ const SCENARIOS: Record<string, Scenario> = {
   'non-assegnato': { months: 7, natures: BOTH, unassigned: true },
   'anno-passato': { months: 1, natures: BOTH, pastYear: true },
   'due-fondi': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true },
+  'due-fondi-oltre': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true, overCeiling: true },
   'due-fondi-plafond': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true, plafond: true },
 };
 
@@ -188,6 +191,15 @@ async function seedScenario(scenario: Scenario): Promise<void> {
         }),
       );
     }
+  }
+
+  if (scenario.overCeiling) {
+    const date = noon(LAST_MONTH, 20);
+    writes.push(
+      db.collection('pensionContributions').doc('e2e-buchi-over').set({
+        userId: UID, assetId: FUND_ID, source: 'voluntary', amount: 4_000, date, taxYear: YEAR, deductible: true, createdAt: date,
+      }),
+    );
   }
 
   if (scenario.pastYear) {

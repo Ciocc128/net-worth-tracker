@@ -223,6 +223,8 @@ altrimenti, e da tre in su, restano i blocchi.
 - «Ritorno sul tuo capitale» non compare se nessuno dei due ha quota del datore nella finestra, come con un contribuente.
 - Righe che entrano solo se c'è posto (D-PD9): in Rendimento «Crescita del valore» e «Valore iniziale»; in Anno fiscale
   «Versato deducibile», «TFR» (quando l'ultima riga è il plafond) e «Plafond creato quest'anno».
+- Se almeno uno dei due è oltre il tetto, «Versato deducibile» è una riga fissa sotto il risparmio: «Dedotto» si ferma al
+  tetto e la pagina non direbbe altrove quanto ha versato quella persona (review di PD3, giro 1).
 
 **Misure (PD3).** La sonda passa a 1280, 1440 e 1920 con due fondi e 11 mesi, con e senza plafond. Il tile peggiore, a parte
 quello col grafico, è Anno fiscale a 1280: 20 px in più, 4 per fascia; a 1440 e 1920 sono 0. Erano 164 con i due blocchi.
