@@ -273,7 +273,6 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM10 | A periodo passato la voce resta in cima all'elenco finché non le dai un giorno, la sposti o la elimini. | Spostarla da sola al mese dopo: riscrive un mese chiuso senza che tu lo sappia. |
 | D-IM19 (presa il 2026-12-26) | Una spesa senza un giorno mai pagata esce dall'elenco 12 mesi dopo la fine del suo periodo; resta nei Movimenti del suo mese. | Tenerla nell'elenco senza limite: richiede di leggere oltre la finestra dei promemoria, per un caso raro. |
 | D-IM20 (presa il 2026-12-26) | Per la PR di IM2, in deroga a D-WF-27, Codex fa un terzo controllo limitato alle correzioni del giro 2. | Una sessione nuova di Claude, o solo i test: sono percorsi che muovono soldi e due rilievi stavano nelle correzioni del giro 1. |
-| D-IM21 (presa il 2026-12-26) | La correzione del giro 3 di IM2 (`0cd7094`) è controllata da una sessione nuova di Claude, poi si passa al giro sul Mac. | Passare subito al Mac coperti solo dai test, o un quarto controllo di Codex. |
 
 **Integrazione e percorso** (2026-12-25, 17:23):
 
