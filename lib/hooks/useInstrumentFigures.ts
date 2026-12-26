@@ -53,7 +53,7 @@ export function useInstrumentFigures(input: {
   const query = useQuery({
     queryKey: queryKeys.instrumentFigures.reading(ownerId, assetId, reading, todayIso),
     queryFn: () => readInstrumentRecords(ownerId, assetId),
-    enabled: open && ownerId !== '' && isReady && rows.length > 0,
+    enabled: open && ownerId !== '' && isReady,
     // A new reading is a new key, so an answer is never read again in place, nor kept.
     staleTime: Infinity,
     gcTime: 0,

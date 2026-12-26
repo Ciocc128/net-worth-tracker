@@ -3,14 +3,15 @@ import 'server-only';
 import { adminDb } from '@/lib/firebase/admin';
 import {
   createDividend,
-  deleteDividend,
   getDividendsByAsset,
-  updateDividend,
+  resolveMoneyFields,
+  runWithRates,
 } from '@/lib/services/dividendService';
 import { getAssetTransactionsForAssetAdmin } from '@/lib/server/assetAdminRepository';
 import { buildCouponDividendData, buildFinalPremiumDividendData } from '@/lib/utils/couponRecord';
 import { getNextCouponDate, hasCouponPayments } from '@/lib/utils/couponUtils';
 import { getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
+import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import {
   isOpenPayment,
   planPaymentRecalculation,
@@ -20,27 +21,44 @@ import type { Asset } from '@/types/assets';
 import type { Dividend } from '@/types/dividend';
 
 /**
- * Apply a recalculation to a stored payment. Returns the plan's kind.
- * An update goes through `updateDividend`, which recomputes the EUR fields; dates, per-share
+ * Bring one app-generated payment to the quantity the ledger entitles it to, and say what was done. Dates, per-share
  * amount and notes do not change (doc/dividendi-quantita RQ7.3).
+ *
+ * Payment, instrument and ledger are read in the transaction that writes: with a plan made beforehand, of two trades
+ * saved together the slower one put back the payment of the ledger before the other (REN5 review, B5). A payment paid
+ * or corrected by hand meanwhile is left alone.
  */
-export async function applyPaymentRecalculation(
-  dividendId: string,
-  currency: string,
-  plan: PaymentRecalculation
-): Promise<PaymentRecalculation['kind']> {
-  if (plan.kind === 'delete') {
-    await deleteDividend(dividendId);
-  } else if (plan.kind === 'update') {
-    await updateDividend(dividendId, {
-      quantity: plan.quantity,
-      grossAmount: plan.grossAmount,
-      taxAmount: plan.taxAmount,
-      netAmount: plan.netAmount,
-      currency,
-    });
-  }
-  return plan.kind;
+export async function recalculateOpenPayment(input: {
+  ownerId: string;
+  assetId: string;
+  dividendId: string;
+  now: Date;
+}): Promise<PaymentRecalculation['kind']> {
+  const { ownerId, assetId, dividendId, now } = input;
+  const paymentRef = adminDb.collection('dividends').doc(dividendId);
+  const assetRef = adminDb.collection('assets').doc(assetId);
+
+  return runWithRates(async (tx, rateOf) => {
+    const [paymentDoc, assetDoc, transactions] = await Promise.all([
+      tx.get(paymentRef),
+      tx.get(assetRef),
+      getAssetTransactionsForAssetAdmin(ownerId, assetId, tx),
+    ]);
+    const payment = paymentDoc.data() as Dividend | undefined;
+    const asset = assetDoc.data() as Asset | undefined;
+    if (!payment || !asset || payment.expenseId || payment.manuallyEdited === true) return 'unchanged';
+
+    const dividend = { ...payment, exDate: toDate(payment.exDate), paymentDate: toDate(payment.paymentDate) };
+    const plan = planPaymentRecalculation({ dividend, asset, transactions, now });
+    if (plan.kind === 'delete') tx.delete(paymentRef);
+    if (plan.kind === 'update') {
+      const { quantity, grossAmount, taxAmount, netAmount } = plan;
+      const amounts = { grossAmount, taxAmount, netAmount };
+      const money = removeUndefinedDeep(resolveMoneyFields(payment, amounts, rateOf));
+      tx.update(paymentRef, { quantity, ...amounts, ...money, updatedAt: new Date() });
+    }
+    return plan.kind;
+  });
 }
 
 /**
@@ -61,28 +79,20 @@ export async function syncOpenPaymentsForAsset(
   const asset = { ...(assetDoc.data() as Asset), id: assetDoc.id };
   if (asset.userId !== ownerId) return result;
 
-  const [transactions, dividends] = await Promise.all([
-    getAssetTransactionsForAssetAdmin(ownerId, assetId),
-    getDividendsByAsset(ownerId, assetId),
-  ]);
+  const follow = async (dividend: Dividend) =>
+    isOpenPayment(dividend, now) ? recalculateOpenPayment({ ownerId, assetId, dividendId: dividend.id, now }) : 'unchanged';
 
   const remaining: Dividend[] = [];
-  for (const dividend of dividends) {
-    if (!isOpenPayment(dividend, now)) {
-      remaining.push(dividend);
-      continue;
-    }
-    const plan = planPaymentRecalculation({ dividend, asset, transactions, now });
-    await applyPaymentRecalculation(dividend.id, dividend.currency, plan);
-    if (plan.kind === 'delete') {
-      result.deleted++;
-      continue;
-    }
-    if (plan.kind === 'update') result.updated++;
-    remaining.push(dividend);
+  for (const dividend of await getDividendsByAsset(ownerId, assetId)) {
+    const kind = await follow(dividend);
+    if (kind === 'delete') result.deleted++;
+    else remaining.push(dividend);
+    if (kind === 'update') result.updated++;
   }
 
   result.created += await ensureBondPayments(ownerId, asset, remaining, now);
+  // A new payment is written from the instrument as read above: another trade may have moved it since.
+  if (result.created > 0) for (const dividend of await getDividendsByAsset(ownerId, assetId)) await follow(dividend);
   return result;
 }
 

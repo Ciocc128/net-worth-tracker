@@ -155,12 +155,14 @@ Contract: `doc/rendimenti-review/ren5.md`. `computeInstrumentReturn` (`lib/utils
   estimate still come from the replay: nothing here changes them.
 - **The records are read together and from the SERVER** (`readInstrumentRecords`), one read per opening, per ledger read
   and per Italian day, never from the shared dividends query: a five-minute-old or on-disk payment beside a new ledger is
-  the defect. If the read brings other trades than the rows on screen, the rows are reread once per opening.
+  the defect. An empty ledger is checked too, before the window says «Nessuna operazione registrata» (`resolveEmptyLedger`). If the read brings other trades than the rows on screen, the rows are reread once per opening.
 - **Two waits** (`resolveFiguresState` beside `resolveLedgerViewState`): actions are locked while the ledger is read, free
   while only the figures' records are; the three figures appear together. A failed read leaves «P&L realizzato» and «Riprova».
 - **The trade mutations invalidate in `onSettled`**: a trade whose answer was lost is reread. `paymentsSynced: false` in the
   answer (the scheduled payments did not follow) is a warning toast; the trade is valid.
-- **The euro fields of a payment follow its edit** (`resolveEuroFields`): with no rate to be had the stored rate serves the
+- **A payment is recalculated in the transaction that writes it** (`recalculateOpenPayment`, for the trade and for the cron): never write a plan
+  computed on an earlier read, two trades saved together would leave the older quantity. `runWithRates` asks the exchange rate between two runs.
+- **The net and the euro fields of a payment follow its edit** (`resolveMoneyFields`), on the document as it is at the write; a partial edit that meets another one is refused (409): with no rate to be had the stored rate serves the
   same currency; a new currency refuses the save (503, nothing written).
 - **`AssetMovementsDialog` is a chunk of its own** in Patrimonio, preloaded when idle: it brings the XIRR solver. Never import a
   value from it in the page.

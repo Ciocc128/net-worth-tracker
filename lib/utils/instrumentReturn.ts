@@ -187,7 +187,8 @@ function applyAdjustment(
     return { outcome: 'corrected', economicCost: trade.quantity * trade.priceEur };
   }
 
-  const moved = (after: number, before: number) => Math.abs(after / before - 1) > ADJUSTMENT_TOLERANCE;
+  // The margin keeps the limit itself inside on BOTH sides: 100.000 → 99.900 divides to a hair more than 0.1%.
+  const moved = (after: number, before: number) => Math.abs(after - before) > before * (ADJUSTMENT_TOLERANCE + 1e-9);
   const nativeCost = trade.quantity * trade.pricePerUnit;
   // A split moves BOTH and cancels out. Each must move by more than the tolerance itself: 9 units more on 10.000 with
   // the average cost retyped at two decimals is a correction, and read as a split it would invent a gain.

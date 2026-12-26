@@ -78,6 +78,46 @@ describe('with a rate', () => {
   });
 });
 
+describe('amounts that move together (REN5 review)', () => {
+  it('C1 the net follows a gross changed alone', async () => {
+    rateMock.mockResolvedValue(0.9);
+    expect((await put({ grossAmount: 120 })).status).toBe(200);
+    // 120 − 20 = 100, at 0.90.
+    expect(saved()).toMatchObject({ grossAmount: 120, taxAmount: 20, netAmount: 100, netAmountEur: 90 });
+  });
+
+  /** A save that has read the payment and waits for its rate, while another one completes. */
+  async function whileWaiting(first: Record<string, unknown>, meanwhile: Record<string, unknown>) {
+    let answer: (rate: number) => void = () => {};
+    rateMock.mockReturnValueOnce(new Promise<number>((resolve) => (answer = resolve))).mockResolvedValue(0.9);
+    const waiting = put(first);
+    await vi.waitFor(() => expect(rateMock).toHaveBeenCalledOnce());
+    expect((await put(meanwhile)).status).toBe(200);
+    answer(0.9);
+    return waiting;
+  }
+  const other = { currency: 'USD', grossAmount: 200, taxAmount: 40, netAmount: 160 };
+
+  it('B4 refuses a partial change made on amounts another save has replaced', async () => {
+    const response = await whileWaiting({ taxAmount: 30, netAmount: 70 }, other);
+    expect(response.status).toBe(409);
+    expect((await response.json()).userMessage).toBe('Il pagamento è stato modificato nel frattempo: riaprilo e ripeti la correzione.');
+    expect(saved()).toMatchObject({ ...other, grossAmountEur: 180, taxAmountEur: 36, netAmountEur: 144, exchangeRate: 0.9 });
+  });
+
+  it('B4 keeps a whole payment saved last coherent, whatever came in between', async () => {
+    const whole = { currency: 'USD', grossAmount: 120, taxAmount: 30, netAmount: 90 };
+    expect((await whileWaiting(whole, other)).status).toBe(200);
+    expect(saved()).toMatchObject({ ...whole, grossAmountEur: 108, taxAmountEur: 27, netAmountEur: 81 });
+  });
+
+  it('B4 follows the currency it finds at the write', async () => {
+    const asked = { grossAmount: 120, taxAmount: 24, netAmount: 96, currency: 'USD' };
+    expect((await whileWaiting(asked, { ...other, currency: 'EUR' })).status).toBe(200);
+    expect(saved()).toMatchObject({ ...asked, grossAmountEur: 108 });
+  });
+});
+
 describe('without a rate', () => {
   beforeEach(() => {
     rateMock.mockRejectedValue(new Error('down'));

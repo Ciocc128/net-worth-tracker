@@ -93,10 +93,13 @@ the ratio between the new and the old **native** cost (quantity × average cost)
 | From zero to zero | None | Unchanged |
 | Clears a positive quantity | None | `unavailable` |
 | Opens a position from zero, or the old native cost is zero | Quantity × `priceEur` of the adjustment | `costOnly` |
-| Quantity **and** average cost both changed, native cost unchanged within 0.1% (a split) | Unchanged, no correction | Unchanged |
+| Quantity **and** average cost each moved by more than 0.1%, native cost unchanged within 0.1%, limit included (a split) | Unchanged, no correction | Unchanged |
 | Any other | × new / old native cost | `costOnly` |
 
 The first row that applies wins.
+
+- Each factor must move by more than the tolerance (Giorgio, 2026-12-26, on Codex's finding B1): a quantity corrected by a hair with its average cost
+  retyped at two decimals is a correction. A split moves both by a lot. Case A9e.
 
 - The ratio keeps the exchange rate paid at purchase. The replay instead resets the cost at the rate of the adjustment day, so its euros cannot be the base.
 - Reducing the quantity to a positive number **corrects the record**: it is not a loss. The app defines an adjustment that way and books no result for it.
@@ -124,6 +127,10 @@ when the conversion fails. The cron and the payment update after a trade use it 
 | Foreign, conversion failed, same currency, rate stored | Recomputed with the stored `exchangeRate` |
 | Foreign, conversion failed, same currency, no rate | Deleted, as on creation. REN5 withholds the total |
 | Conversion failed and the currency changed, possible only from the form | The save fails: «Cambio non disponibile: il pagamento non è stato modificato. Riprova più tardi.» |
+
+The amounts converted are those of the document at the moment of the write. A save that carries the whole payment (currency, gross and tax) wins over the one before it. A save of only some
+amounts that finds the others changed is refused with 409: «Il pagamento è stato modificato nel frattempo: riaprilo e ripeti la correzione.» The net follows a gross or
+a tax changed without it.
 
 The total and the XIRR are both withheld, with their reason, when:
 
@@ -161,6 +168,8 @@ the server is unreachable (`persistentLocalCache`).
   Payments and trades are filtered by `userId` and `assetId`, equalities only, so no new index or rule.
 - It runs once the ledger verdict is `ready`. Its key holds owner, instrument, an identifier new at every opening, the ledger's `dataUpdatedAt` and today's Italian date.
   Every opening, trade or change of day is a **new key**: an answer to an older request lands on a key nobody reads. `gcTime` is 0 and the prefix is outside the persisted ones.
+- It runs on an empty ledger too. The rows can be a cached empty list, read before another device registered the first purchase: «Nessuna operazione registrata» waits for this
+  read to confirm it, and a failed read says that the ledger was not reread, with «Riprova».
 - If its trades differ from the rows on screen (ids and `updatedAt`), the rows are old: ledger and assets are invalidated, once per opening. If they still differ, line 2.
 - The three trade mutations invalidate in `onSettled`, not only `onSuccess`: a saved trade whose answer is lost is reread too.
 - Today's Italian date is state, updated at midnight and when the app becomes visible again. It also feeds the calculation.
@@ -182,8 +191,13 @@ the server is unreachable (`persistentLocalCache`).
 
 The three figures appear together, once, after a trade. No old total may be painted between the reads.
 
+**Payments follow the ledger as it is when they are written.** The update of a payment after a trade, and the cron's recheck, read payment, instrument and ledger in the
+transaction that writes, so of two trades saved together the slower one cannot put back the older quantity. A payment corrected by hand or paid meanwhile is left alone.
+If the transaction cannot settle, `paymentsSynced` is false. The exchange rate is asked outside the transaction.
+
 **What is not guaranteed.**
 
+- Another device that opens the window in the moment between a trade and the update of its payments can see the new ledger with the old payment, until its next opening.
 - A payment changed elsewhere while the window stays open on the same day appears at the next opening. A live subscription is not worth its cost here.
 - Figures describe the **recorded** payments. After a trade, the server updates the payments due today or later. If that step fails the trade is still valid: the response
   carries `paymentsSynced: false` and a notice says «Operazione salvata. I proventi in calendario di questo strumento non sono stati aggiornati: controllali in Dividendi.»
@@ -255,6 +269,8 @@ EUR, day 0 is the first operation. «Total» is gain and percentage. XIRR is ann
 | A9b split, dollars | Buy 10 at $100 worth €90. Adjust to 20 at $50 worth €40. Now 20 at €48 | 960 − 900 = **60, 6.67%**. Never 160 |
 | A9c small correction | Cost 100 000, average cost alone corrected so that it becomes 100 090, worth 100 090 | **0**, line 4. Not a split: the quantity did not change |
 | A9d small quantity correction | Buy 10 000 at 10, adjust to 10 009 at 10, price still 10 | 100 090 − 100 090 = **0**, line 4. Not a split: the average cost did not change. Never +90 |
+| A9e both corrected by a hair | Buy 10 000 at 10.001, adjust to 10 009 at 10.00, price still 10 | 100 090 − 100 010 − 80 = **0**, line 4, no XIRR. Never +80 |
+| A9f the limit | Buy 1000 at 100, adjust to 2000 at 49.95 or 50.05, price equal to the new average cost, day 365 | Splits: **−100, −0.10%** and **+100, +0.10%**, with XIRR. At 49.9495 and 50.0505: **0**, line 4 |
 | A10 correction | Buy 10 at 100, adjust to 12 at 100, now 12 at 110 | 1320 − 1200 = **120, 10%** «sul costo», line 4. Never 32% |
 | A11 earlier coupon | REN5.3 with gross 50 the day before the opening position and gross 30 after it | 230 = **23%**, line 3 and «Esclusi 50,00 €…» |
 | A12 announced | REN5.1 with a coupon of 40 paid tomorrow | Unchanged, **155** |
@@ -301,6 +317,8 @@ Case 3 has exactly 365 days and keeps its XIRR. Add one instrument with a fee, a
 | Window open across Italian midnight, payment of 100 due the new day | Total moves by 100 without a reload |
 | Figures read with 100, server unreachable after a trade that makes it 200 | Only «P&L realizzato» and «Riprova». Never the 100 kept on disk |
 | Another device adds 10 backdated units and the payment goes 100 → 200, window reopened within five minutes | Rows and total both new: 200 / 2000 = 10%. Never 20% |
+| Another device registers the first purchase, window reopened within five minutes on a cached empty ledger | Row and total: 1100 + 50 − 1000 = 150, 15% |
+| Two backdated purchases saved together, 10 → 20 → 30 units, the first update of the payment ends last | Payment on 30 units, 300. Never 200 |
 | Trade saved, its answer lost | Ledger reread, new figures |
 | Cron on a payment in dollars with a new quantity, conversion down | Euros at the stored rate, Cashflow row created |
 | Trade saved, update of the payment fails | Trade valid, notice shown, figures on the recorded payment |
@@ -376,10 +394,19 @@ This last text has not been reviewed: the review of the diff covers it.
 Answers to the four questions: the invested-days floor holds; the equality of prices can reject a legitimate position (C1); `noRoot` can occur with a small loss (A17);
 some writers were missing (§ 3). Rendimenti keeps its own cache of receipts and its five-minute freshness: REN17b must decide on it.
 
+Codex, review of the code on `8b57ea8`, 2026-12-26. Verdict: approvable with corrections. Figures of § 6 recomputed, tax invariance confirmed.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| B1 Tolerance on each factor, not in D-REN59 | Blocking | Decided by Giorgio: the code stays, D-REN59 and § 2.4 now say it. A9e |
+| B2 The exact 0.1% limit fails on one side | Blocking | Fixed. A9f |
+| B3 A cached empty ledger is never checked | Blocking | Fixed, § 3 |
+| B4 Euros converted on a superseded payment | Blocking | Fixed, § 2.5 |
+| B5 Two concurrent updates restore the old payment | Blocking | Fixed, § 3 |
+| C1 The net does not follow a gross changed alone | Older than REN5 | Fixed with B4, same function |
+
 ## 10. Implementation notes (2026-12-26)
 
-- **Split, for the review.** § 2.4 says «quantity and average cost both changed». The code asks each to move by more than the same 0.1%
-  tolerance: a quantity corrected by a hair with a retyped, rounded average cost is a correction, not a split.
 - **Reading id.** The read is keyed by opening and by each return of the ledger's verdict to `ready`, beside `dataUpdatedAt`: two reads can share a millisecond.
 - **Where the refresh sequences run.** e2e: payment and trade written elsewhere, Italian midnight, server unreachable then «Riprova», lost answer,
   payments not updated (simulated answer), backdated purchase that raises today's payment. Vitest: late answer of an earlier reading, conversion down.

@@ -94,6 +94,21 @@ describe('a ledger window opened on a copy that is a render behind', () => {
     expect(button(html, 'Registra operazione')).not.toContain('aria-disabled="true"');
   });
 
+  it('should say that there are no trades only after the server confirms the empty ledger (REN5 review, B3)', () => {
+    const none = 'Nessuna operazione registrata';
+    const empty = () => render(AssetMovementsDialog, instrument(0, 0), instrument(0, 0), []);
+
+    Object.assign(figures, { state: 'hidden', records: null });
+    expect(empty()).not.toContain(none);
+
+    Object.assign(figures, { state: 'failed', records: null });
+    expect(empty()).not.toContain(none);
+    expect(button(empty(), 'Riprova')).not.toBe('');
+
+    Object.assign(figures, { state: 'current', records: { price: { currency: 'EUR', currentPrice: 120 }, transactions: [], receipts: [] } });
+    expect(empty()).toContain(none);
+  });
+
   it('should decide the opening position of an empty ledger from the holding just read, in the editor', () => {
     // 10 units held and no trade: the first one must carry the opening; the copy still says none.
     expect(render(TransactionDialog, instrument(0, 100), instrument(10, 100), [])).toContain('trade-opening');

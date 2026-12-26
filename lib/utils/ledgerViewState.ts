@@ -22,7 +22,7 @@ export interface LedgerViewState {
   read: LedgerReadState;
   /** Trade actions (register, edit, delete, submit) are allowed. */
   canWrite: boolean;
-  /** «Nessuna operazione» is a claim only a successful read can make. */
+  /** The rows read are none. Whether the window may SAY so is `resolveEmptyLedger`. */
   isEmpty: boolean;
 }
 
@@ -85,6 +85,18 @@ export function resolveFiguresState(input: {
   if (!figures.isSuccess) return 'hidden';
   if (input.isMismatched) return input.isRereadSpent ? 'failed' : 'hidden';
   return 'current';
+}
+
+/**
+ * May Movimenti say «Nessuna operazione registrata» of a ledger read as empty (`isEmpty`)? An empty ledger can be a cached one, read before another device
+ * registered the first purchase, so the claim waits for the figures' read, which comes from the server (REN5 review, B3).
+ *
+ *  - `checking` / `unverified`: the server has not answered yet / did not answer, or still disagrees after the reread;
+ *  - `confirmed`: the server holds no trade either.
+ */
+export function resolveEmptyLedger(figures: FiguresState): 'checking' | 'unverified' | 'confirmed' {
+  if (figures === 'hidden') return 'checking';
+  return figures === 'failed' ? 'unverified' : 'confirmed';
 }
 
 /** Two reads of one ledger hold the same trades, in the same version of each. */

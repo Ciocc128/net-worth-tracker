@@ -582,6 +582,26 @@ test('a payment and a purchase written elsewhere are both new at the next openin
   });
 });
 
+test('the first purchase written elsewhere shows at the next opening, though the empty ledger is still cached', async ({ page }) => {
+  // No trade and no unit yet, quote 110.
+  await withPlanted({ quote: 110, held: 0, averageCost: 0, trades: [] }, async (db) => {
+    await openPatrimonio(page);
+    await openMovements(page);
+    await expect(movements(page).getByText('Nessuna operazione registrata. Registra il primo acquisto')).toBeVisible();
+    await closeMovements(page);
+
+    // 10 at 100 and a payment of 50 gross: 1100 + 50 − 1000 = +150, on 1000 = +15%.
+    await plant(db, {
+      quote: 110, held: 10, averageCost: 100, trades: [{ type: 'buy', date: '2026-10-01', quantity: 10, price: 100 }],
+      payment: { exDate: '2026-12-01', paymentDate: '2026-12-10', gross: 50 },
+    });
+    await openMovements(page);
+    await expect(rows(movements(page))).toHaveCount(1);
+    await expect(total(page)).toHaveText('+150,00 €');
+    await expect(total(page, 1)).toHaveText('+15,00%');
+  });
+});
+
 test('a payment due the new day enters the total at Italian midnight, with the window open', async ({ page }) => {
   await withPlanted({ ...paidHundred, payment: { exDate: '2026-12-01', paymentDate: '2026-12-23', gross: 100 } }, async () => {
     // 23:59 of the 22nd in Italy, then two minutes later.

@@ -37,6 +37,7 @@ import { queryKeys } from '@/lib/query/queryKeys';
 import {
   isSameLedger,
   isSellAllOutdated,
+  resolveEmptyLedger,
   resolveFiguresState,
   resolveLedgerViewState,
   resolveSelectedInstrument,
@@ -443,5 +444,13 @@ describe('resolveFiguresState — total and XIRR on a read of their own (REN5)',
     expect(isSameLedger(rows, [...rows, row('c', '2026-01-03')])).toBe(false);
     expect(isSameLedger(rows, [rows[0], row('b', '2026-01-05')])).toBe(false);
     expect(isSameLedger(rows, [rows[0], row('c', '2026-01-02')])).toBe(false);
+  });
+});
+
+describe('resolveEmptyLedger — «Nessuna operazione» waits for the server (REN5 review, B3)', () => {
+  it('claims it only once the server holds no trade either', () => {
+    expect(resolveEmptyLedger('hidden')).toBe('checking');
+    expect(resolveEmptyLedger('failed')).toBe('unverified');
+    expect(resolveEmptyLedger('current')).toBe('confirmed');
   });
 });

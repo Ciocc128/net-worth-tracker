@@ -309,6 +309,23 @@ describe('adjustments (D-REN59)', () => {
     expectNoXirr(result, 'adjustment');
   });
 
+  it.each([
+    ['0.1% less', 49.95, -100, -0.1],
+    ['0.1% more', 50.05, 100, 0.1],
+  ])('takes a split whose cost moves by exactly %s, on both sides of the limit', (_, averageCost, gain, percentage) => {
+    // 1000 at 100 → 2000: 99 900 or 100 100 against 100 000.
+    const result = read({ trades: [buy(0, 1000, 100), adjust(100, 2000, averageCost)], today: 365, price: averageCost });
+    expectTotal(result, gain, percentage);
+    expect(result.xirr).not.toBeNull();
+  });
+
+  it.each([49.9495, 50.0505])('and corrects the cost just beyond it, at %s', (averageCost) => {
+    // 99 899 and 100 101.
+    const result = read({ trades: [buy(0, 1000, 100), adjust(100, 2000, averageCost)], today: 365, price: averageCost });
+    expectTotal(result, 0, 0, 'cost');
+    expectNoXirr(result, 'adjustment');
+  });
+
   it('A10 more units is a correction of the cost, not a gain', () => {
     // 1320 − 1000 − 200 = 120; 120 / 1200. Never 32%.
     const result = read({ trades: [buy(0, 10, 100), adjust(100, 12, 100)], today: 365, price: 110 });

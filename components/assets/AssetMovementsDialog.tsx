@@ -39,7 +39,7 @@ import {
   EPSILON,
   type LedgerTransactionEffect,
 } from '@/lib/utils/assetTransactionUtils';
-import { resolveLedgerViewState, resolveLiveInstrument } from '@/lib/utils/ledgerViewState';
+import { resolveEmptyLedger, resolveLedgerViewState, resolveLiveInstrument } from '@/lib/utils/ledgerViewState';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
   cachedFormatCurrencyEUR,
@@ -124,7 +124,7 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
     }
   }, [transactions]);
 
-  const figures = useInstrumentFigures({
+  const { state: figuresState, records, todayIso, retry: retryFigures } = useInstrumentFigures({
     open,
     ownerId,
     assetId: asset.id,
@@ -132,8 +132,9 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
     ledgerRead: view.read,
     ledgerUpdatedAt: ledgerQuery.dataUpdatedAt,
   });
+  const emptiness = view.isEmpty ? resolveEmptyLedger(figuresState) : null;
+  const isUnread = view.read === 'unreadable' || emptiness === 'unverified';
   // An invalid history has no figure at all, so nothing is computed on it.
-  const { records, todayIso } = figures;
   const isReplayable = position !== null;
   const earned = useMemo(
     () => (records && isReplayable ? computeInstrumentReturn({ ...records, todayIso }) : null),
@@ -155,7 +156,7 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
   );
 
   const isWaiting =
-    transactions.length > 0 && (view.read === 'loading' || (view.read === 'ready' && isReplayable && figures.state === 'hidden'));
+    transactions.length > 0 && (view.read === 'loading' || (view.read === 'ready' && isReplayable && figuresState === 'hidden'));
 
   const performDelete = async (transactionId: string) => {
     try {
@@ -195,15 +196,17 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
         reading={
           view.read === 'loading'
             ? 'Sto leggendo il registro.'
-            : view.read === 'ready'
-              ? { narrative: reading, tone: 'neutral' }
-              : null
+            : emptiness === 'checking'
+              ? 'Sto verificando il registro.'
+              : isUnread
+                ? null
+                : { narrative: reading, tone: 'neutral' }
         }
         width="lg"
         footer={footer}
       >
         <div className="space-y-4">
-          {view.read === 'unreadable' && (
+          {isUnread && (
             <ErrorNotice
               notice={describeReadFailure({
                 subject: 'Registro',
@@ -211,20 +214,18 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
                 untouched: 'Le operazioni salvate non sono state toccate.',
                 canRetry: true,
               })}
-              onRetry={() => {
-                void ledgerQuery.refetch();
-              }}
+              onRetry={view.read === 'unreadable' ? () => void ledgerQuery.refetch() : retryFigures}
             />
           )}
 
           {/* While a saved trade or its payments are being reread the figures' box holds its place, empty. */}
           {isWaiting && <VitalsSkeleton />}
 
-          {view.read === 'ready' && position && figures.state !== 'hidden' && (
+          {view.read === 'ready' && position && figuresState !== 'hidden' && (
             <InstrumentVitals
               realizedPnlEur={position.realizedPnlEur}
               earned={earned}
-              onRetry={figures.state === 'failed' ? figures.retry : undefined}
+              onRetry={figuresState === 'failed' ? retryFigures : undefined}
             />
           )}
 
@@ -245,13 +246,13 @@ export function AssetMovementsDialog({ open, onClose, asset: named }: AssetMovem
             </Button>
           </div>
 
-          {view.read === 'unreadable' ? null : view.read === 'loading' && sortedDesc.length === 0 ? (
+          {isUnread ? null : emptiness === 'checking' || (view.read === 'loading' && sortedDesc.length === 0) ? (
             <div className="space-y-2">
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} className="h-14 rounded-lg" />
               ))}
             </div>
-          ) : view.isEmpty ? (
+          ) : emptiness === 'confirmed' ? (
             <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-10 text-center">
               <ScrollText className="h-8 w-8 text-muted-foreground opacity-40" aria-hidden="true" />
               <p className="max-w-[280px] text-sm text-muted-foreground">
