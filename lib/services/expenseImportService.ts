@@ -28,6 +28,7 @@ import {
   query,
   where,
   writeBatch,
+  serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
@@ -177,7 +178,7 @@ export async function commitImportPlan(
       // No linkedCashAssetId on purpose — historical import must not reconcile balances.
       importBatchId,
       createdAt: now,
-      updatedAt: now,
+      updatedAt: serverTimestamp(), // the time of arrival (D-REN72)
     });
 
     currentBatch.set(doc(collection(db, EXPENSES_COLLECTION)), data);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
 import { updateHallOfFame } from '@/lib/services/hallOfFameService.server';
 import { verifyExpenseTotals, type VerifyResult } from '@/lib/server/expenseTotals';
+import { repairExpenseDays, type RepairAccount } from '@/lib/server/expenseDaysRepair';
 import { refreshEcbRatesIfStale } from '@/lib/server/ecbRatesService';
 import { refreshMarketAnchorsIfStale } from '@/lib/server/marketAnchorsService';
 import { refreshHicpItalyIfStale } from '@/lib/server/hicpItalyService';
@@ -31,6 +32,7 @@ export const maxDuration = 300;
  *   1. per user: `createPortfolioSnapshot` (a direct call — C7, no HTTP), then `verifyExpenseTotals`,
  *      then `updateHallOfFame` when the snapshot was written
  *   2. ECB rates · 3. market anchors · 4. assistant goals · 5. budget history
+ *   6. LAST, whatever the time left allows: the expenses' daily cells (`repairExpenseDays`, doc/rendimenti-review/ren15a.md § 6)
  *
  * Failure: one phase or one user failing does not stop the others; the run is then `partial` and the
  * response is HTTP 500, so Vercel shows it red (D-CS2).
@@ -48,6 +50,7 @@ export async function GET(request: NextRequest) {
   const results: Array<{ userId: string; snapshotId: string | null; status: string }> = [];
   const errors: Array<{ userId: string; error: string }> = [];
   const goalSummary = { evaluated: 0, suggestions: 0, skipped: 0, errors: 0 };
+  const checkedAccounts: RepairAccount[] = [];
   let budgetHistorySummary = { captured: 0, skipped: 0, errors: 0 };
 
   try {
@@ -78,8 +81,10 @@ export async function GET(request: NextRequest) {
           try {
             verified = await verifyExpenseTotals(userId);
             const { report } = verified;
+            checkedAccounts.push({ userId, known: verified.known, historicalRows: verified.historicalRows });
             console.log(`Expense totals checked for user ${userId}`, {
               changed: report.changed.length,
+              closed: report.closed,
               mismatched: report.mismatched.length,
               missingYears: report.missingYears,
             });
@@ -153,6 +158,12 @@ export async function GET(request: NextRequest) {
     });
 
     await run.phase('prune-runs', async () => ({ counts: { deleted: await pruneCronRuns(run.startedAt) } }));
+
+    // After every ordinary phase: it may use the time that is left, and the run record is saved right after.
+    await run.phase('expense-days', async () => {
+      const repaired = await repairExpenseDays(checkedAccounts, { startedAt: run.startedAt });
+      return { failed: repaired.errors > 0, counts: { ...repaired } };
+    });
   } catch (error) {
     console.error('Error in snapshot cron job:', error);
     run.fail();

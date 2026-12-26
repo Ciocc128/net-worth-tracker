@@ -36,7 +36,7 @@ const EMULATOR_ENV = {
 const USER_COLLECTIONS = ['assets', 'expenses', 'expenseCategories', 'monthly-snapshots', 'assetTransactions', 'pensionContributions', 'dividends', 'costCenters', 'goals', 'assistantThreads', 'accumulationPlans', 'rebalanceReviews'];
 const PER_USER_DOCS = ['users', 'modelPortfolios', 'assetAllocationTargets', 'assetTransactionsMeta', 'budgets', 'hall-of-fame', 'userPreferences', 'performance-cache', 'exposure-cache', 'dashboardOverviewSummaries', 'expense-totals-meta'];
 /** Rebuilt in the emulator from the copied rows, never copied (doc/totali-mensili/README.md § 7.3): only removed. */
-const DERIVED_USER_COLLECTIONS = ['expense-totals'];
+const DERIVED_USER_COLLECTIONS = ['expense-totals', 'expense-days'];
 
 type AnyRecord = Record<string, unknown>;
 const [command, argument] = process.argv.slice(2);

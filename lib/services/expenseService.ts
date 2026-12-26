@@ -15,6 +15,9 @@
  * - Income: stored as positive values
  * - Transfers: stored as positive values (direction encoded by origin/destination asset IDs)
  * This allows simple summing for net cashflow calculations.
+ *
+ * Every write stamps `updatedAt` with the SERVER's time (D-REN72, doc/rendimenti-review/ren15a.md § 4.2): a change made
+ * offline and sent days later must look recent, or the nightly check never rebuilds its closed month.
  */
 
 import {
@@ -32,6 +35,7 @@ import {
   limit,
   writeBatch,
   deleteField,
+  serverTimestamp,
   type DocumentReference,
   type DocumentSnapshot
 } from 'firebase/firestore';
@@ -278,7 +282,7 @@ export async function saveExpenseFee(
         currency: parent.currency,
         linkedCashAssetId: parent.linkedCashAssetId ?? deleteField(),
         balancePending: settlement.pending ? true : deleteField(),
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       });
       await invalidateDashboardOverviewSummary(userId, 'expense_updated');
       await markExpenseMonthsChanged(userId, [existingFee.date, parent.date], 'expense_fee_updated');
@@ -319,7 +323,8 @@ interface WrittenRows {
 
 /** The document as a reader would return it: its fields, its id, and its date back as a `Date`. */
 function writtenExpense(id: string, data: Record<string, unknown>, date: Date): Expense {
-  return { ...(data as Omit<Expense, 'id' | 'date'>), id, date };
+  // `updatedAt` is still the server's to fill: just created, the row was last touched when it was made.
+  return { ...(data as Omit<Expense, 'id' | 'date'>), id, date, updatedAt: data.createdAt as Date };
 }
 
 /** Firestore's ceiling on one `writeBatch`, with room to spare. */
@@ -425,7 +430,7 @@ function buildSingleExpenseDoc(
     feeOfTransferId: expenseData.feeOfTransferId,
     linkedPayslipId: expenseData.linkedPayslipId,
     createdAt: now,
-    updatedAt: now,
+    updatedAt: serverTimestamp(),
   });
   return { data, row: { ...row, ...settlement } };
 }
@@ -579,7 +584,7 @@ async function createRecurringExpenses(
         debitCheckOff: expenseData.debitCheckOff ? true : undefined,
         transferFeeExpenseId: feeDoc?.ref.id,
         createdAt: now,
-        updatedAt: now,
+        updatedAt: serverTimestamp(),
       });
 
       docs.push({ ref: docRef, data: cleanedData });
@@ -722,7 +727,7 @@ async function createInstallmentExpenses(
         transferFeeExpenseId: feeDoc?.ref.id,
 
         createdAt: now,
-        updatedAt: now,
+        updatedAt: serverTimestamp(),
       });
 
       docs.push({ ref: docRef, data: cleanedData });
@@ -809,7 +814,7 @@ export async function updateExpense(
       date: updates.date ? Timestamp.fromDate(updates.date) : undefined,
       linkedCashAssetId: updates.linkedCashAssetId,
       transferCashAssetId: updates.transferCashAssetId,
-      updatedAt: new Date(),
+      updatedAt: serverTimestamp(),
     });
 
     await updateDoc(expenseRef, cleanedUpdates);
@@ -917,7 +922,7 @@ export async function deleteExpenseRows(userId: string, rows: Expense[]): Promis
       const parentRef = doc(db, EXPENSES_COLLECTION, row.feeOfTransferId);
       // An update on a missing document fails the whole batch: a parent already gone needs nothing.
       if ((await getDoc(parentRef)).exists()) {
-        batch.update(parentRef, { transferFeeExpenseId: deleteField(), updatedAt: new Date() });
+        batch.update(parentRef, { transferFeeExpenseId: deleteField(), updatedAt: serverTimestamp() });
       }
     }
     await batch.commit();
@@ -1091,7 +1096,7 @@ export async function updateExpensesCategoryName(
     querySnapshot.docs.forEach(docSnapshot => {
       batch.update(docSnapshot.ref, {
         categoryName: newCategoryName,
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       });
     });
 
@@ -1138,7 +1143,7 @@ export async function reassignExpensesCategory(
       const updates: Record<string, unknown> = {
         categoryId: newCategoryId,
         categoryName: newCategoryName,
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       };
 
       // If new subcategory is provided, update it; otherwise clear it
@@ -1194,7 +1199,7 @@ export async function clearExpensesCategoryAssignment(
         categoryName: 'Uncategorized',
         subCategoryId: null,
         subCategoryName: null,
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       };
 
       batch.update(docSnapshot.ref, removeUndefinedFields(updates));
@@ -1241,7 +1246,7 @@ export async function reassignExpensesSubCategory(
 
     querySnapshot.docs.forEach(docSnapshot => {
       const updates: Record<string, unknown> = {
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       };
 
       // If new subcategory is provided, update it; otherwise clear it
@@ -1312,7 +1317,7 @@ export async function moveExpensesToCategory(
         categoryId: newCategoryId,
         categoryName: newCategoryName,
         type: newType,
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       };
 
       // Flip amount sign when crossing the positive/negative boundary
@@ -1390,7 +1395,7 @@ export async function moveExpensesFromSubCategory(
         categoryId: newCategoryId,
         categoryName: newCategoryName,
         type: newType,
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       };
 
       // Flip amount sign when crossing the positive/negative boundary
@@ -1466,7 +1471,7 @@ export async function updateExpensesType(
     querySnapshot.docs.forEach(docSnapshot => {
       const updates: Record<string, unknown> = {
         type: newType,
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(),
       };
 
       if (flipSign) {
@@ -1593,7 +1598,7 @@ export async function linkSeriesToCashAccount(userId: string, expense: Expense, 
   if (linkable.length === 0) return 0;
   const batch = writeBatch(db);
   for (const row of linkable) {
-    batch.update(doc(db, EXPENSES_COLLECTION, row.id), { linkedCashAssetId: cashAssetId, balancePending: true, updatedAt: new Date() });
+    batch.update(doc(db, EXPENSES_COLLECTION, row.id), { linkedCashAssetId: cashAssetId, balancePending: true, updatedAt: serverTimestamp() });
   }
   await batch.commit();
   await invalidateDashboardOverviewSummary(userId, 'expense_updated');
@@ -1638,7 +1643,7 @@ export async function linkSeriesToDebt(userId: string, expense: Expense, debtAss
   if (linkable.length === 0) return 0;
   const batch = writeBatch(db);
   for (const row of linkable) {
-    batch.update(doc(db, EXPENSES_COLLECTION, row.id), { debtAssetId, balancePending: true, updatedAt: new Date() });
+    batch.update(doc(db, EXPENSES_COLLECTION, row.id), { debtAssetId, balancePending: true, updatedAt: serverTimestamp() });
   }
   await batch.commit();
   await invalidateDashboardOverviewSummary(userId, 'expense_updated');
@@ -1730,7 +1735,7 @@ export async function restoreExpenseRows(
     const settlement = settlementFieldsOf(written_, now);
     written.push({
       ref: doc(db, EXPENSES_COLLECTION, id),
-      data: removeUndefinedFields({ ...rest, userId, date: Timestamp.fromDate(date), createdAt, updatedAt: now, ...settlement }),
+      data: removeUndefinedFields({ ...rest, userId, date: Timestamp.fromDate(date), createdAt, updatedAt: serverTimestamp(), ...settlement }),
     });
     settled.push({ ...written_, ...settlement, id });
   }

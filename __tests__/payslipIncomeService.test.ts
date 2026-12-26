@@ -42,6 +42,7 @@ vi.mock('firebase/firestore', () => {
       };
     },
     deleteField: () => '__deleteField__',
+    serverTimestamp: () => '__serverTimestamp__',
     addDoc: vi.fn(), getDocs: vi.fn(), deleteDoc: vi.fn(), query: vi.fn(), where: vi.fn(), orderBy: vi.fn(), limit: vi.fn(), setDoc: vi.fn(), Bytes: {},
   };
 });

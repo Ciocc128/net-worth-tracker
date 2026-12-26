@@ -5,9 +5,13 @@
  *   - `rebuildExpenseTotals(userId, months)` after a write on a month that is not the running one
  *     (the rebuild route, the server writers, § 5.2);
  *   - `verifyExpenseTotals(userId)`, the nightly check in the cron (§ 5.3): the running month, the
- *     rows changed since the last run, a `count` + `sum` per year, the years with no document;
+ *     rows changed since the last run, the month that has just closed, a `count` + `sum` per year,
+ *     the years with no document;
  *   - `rebuildAllExpenseTotals(userId)`, the whole history from one read of every row (§ 5.4): the
  *     migration script, a new `schemaVersion`, «Aggiorna i record» of the Hall of Fame.
+ *
+ * Every rebuild of a closed month also writes its cells by day and account, in the same batch
+ * (doc/rendimenti-review/ren15a.md, `expenseYearWrite.ts`).
  *
  * A failure here never undoes the write that asked for it: the nightly check repairs (CU5).
  * `expenseFlowSourceAdmin` is the Admin twin of the client reader, for the Hall of Fame in the cron.
@@ -17,17 +21,16 @@ import { AggregateField, Timestamp, type Transaction } from 'firebase-admin/fire
 import { adminDb } from '@/lib/firebase/admin';
 import type { Expense } from '@/types/expenses';
 import {
+  EXPENSE_DAYS_COLLECTION,
   EXPENSE_TOTALS_COLLECTION,
   EXPENSE_TOTALS_META_COLLECTION,
   EXPENSE_TOTALS_SCHEMA_VERSION,
   expenseTotalsDocId,
-  type ExpenseTotalsMonth,
+  type ExpenseDaysYear,
   type ExpenseTotalsYear,
   type ItalyMonth,
 } from '@/types/expenseTotals';
 import {
-  buildMonthTotals,
-  buildYearTotals,
   italyMonthEnd,
   italyMonthLabel,
   italyMonthOf,
@@ -41,23 +44,28 @@ import {
   expenseTotalsYearFromData,
   type ExpenseFlowSource,
 } from '@/lib/utils/expenseTotals';
+import { builtBeforeItsEnd, datedMonthRows } from '@/lib/utils/expenseDays';
 import { changedSince } from '@/lib/utils/expenseFingerprint';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { rebuildAllExpenseTotalsIn, type RebuildAllResult } from '@/lib/server/expenseTotalsRebuildAll';
+import {
+  EXPENSE_YEAR_RETRIES,
+  ExpenseYearConflict,
+  buildExpenseYearWrite,
+  commitExpenseYear,
+  expenseFromDoc,
+  hasUsableTotals,
+  missingExpenseYear,
+  readExpenseYear,
+  readExpenseYears,
+  type ExpenseYearState,
+} from '@/lib/server/expenseYearWrite';
 
 const EXPENSES = 'expenses';
 
 // ─── Reading ────────────────────────────────────────────────────────────────
 
-export function expenseFromDoc(id: string, data: FirebaseFirestore.DocumentData): Expense {
-  return {
-    id,
-    ...data,
-    date: toDate(data.date),
-    createdAt: toDate(data.createdAt),
-    updatedAt: toDate(data.updatedAt),
-  } as Expense;
-}
+export { expenseFromDoc };
 
 /** A stored year document as the pure layer reads it: the shared parser, re-exported for the tests. */
 export { expenseTotalsYearFromData };
@@ -87,11 +95,6 @@ async function readBounds(userId: string, tx?: Transaction): Promise<{ oldest: D
   return { oldest: toDate(first), newest: toDate(last) };
 }
 
-async function readYearDocs(userId: string): Promise<ExpenseTotalsYear[]> {
-  const snap = await adminDb.collection(EXPENSE_TOTALS_COLLECTION).where('userId', '==', userId).get();
-  return snap.docs.map((doc) => expenseTotalsYearFromData(doc.data()));
-}
-
 /**
  * The Admin reader of `loadExpenseFlows` (lib/utils/expenseTotals.ts).
  *
@@ -115,12 +118,17 @@ export function expenseFlowSourceAdmin(userId: string, tx?: Transaction): Expens
       const count = rowsBetween(userId, from, to).count();
       return (await (tx ? tx.get(count) : count.get())).data().count;
     },
+    readDatedRows: async (years, months, excludeCategoryId) => {
+      const wanted = [...new Set(months.map((m) => m.year))];
+      const refs = wanted.map((year) => adminDb.collection(EXPENSE_DAYS_COLLECTION).doc(expenseTotalsDocId(userId, year)));
+      const snaps = await (tx ? tx.getAll(...refs) : adminDb.getAll(...refs));
+      const days = snaps.filter((snap) => snap.exists).map((snap) => snap.data() as ExpenseDaysYear);
+      return datedMonthRows(userId, years, days, months, excludeCategoryId);
+    },
   };
 }
 
 // ─── Rebuilding ─────────────────────────────────────────────────────────────
-
-const yearRef = (userId: string, year: number) => adminDb.collection(EXPENSE_TOTALS_COLLECTION).doc(expenseTotalsDocId(userId, year));
 
 /** Contiguous runs of month indexes: one query each. */
 function runsOf(indexes: number[]): Array<[number, number]> {
@@ -134,13 +142,6 @@ function runsOf(indexes: number[]): Array<[number, number]> {
   return runs;
 }
 
-async function writeWholeYear(userId: string, year: number, builtAt: Date): Promise<ExpenseTotalsYear> {
-  const rows = await readRows(userId, italyMonthStart({ year, month: 1 }), italyMonthEnd({ year, month: 12 }));
-  const doc = buildYearTotals(userId, year, rows, builtAt);
-  await yearRef(userId, year).set(doc);
-  return doc;
-}
-
 export interface RebuildResult {
   /** `YYYY-MM` of every month written. */
   months: string[];
@@ -149,16 +150,63 @@ export interface RebuildResult {
 }
 
 /**
- * The year documents a caller already holds, by year (`null` = known to be missing): the nightly
- * check reads them once and lets every rebuild skip its own read and leave the result here, so the
- * Hall of Fame after it reads none (CA8).
+ * The years a caller already holds: the nightly check reads them once and lets every rebuild skip its
+ * own read and leave the result here, so the Hall of Fame after it reads none (CA8).
  */
-export type KnownYears = Map<number, ExpenseTotalsYear | null>;
+export type KnownYears = Map<number, ExpenseYearState>;
+
+export interface RebuildYearOptions {
+  known?: KnownYears;
+  /** Starts again this many times when someone else wrote the year meanwhile. */
+  retries?: number;
+  /** Told the rows of every attempt, also of one that fails. */
+  onRowsRead?: (rows: number) => void;
+  /** Runs right before the commit: a throw leaves the year as it was. */
+  beforeCommit?: () => void;
+}
 
 /**
- * Rebuilds `months` from their rows (§ 5.1). Months of one year go into one write; a year with no
- * document — or one with an old `schemaVersion` — is built WHOLE, so a document always holds its
- * twelve months. Em reads and one write per month (the year's rows and one write for a whole year).
+ * Rebuilds months of ONE year (1–12, or 'all') from one read of their rows and writes both documents. A year with no
+ * document, or one with an old `schemaVersion`, is built WHOLE, so a document always holds its twelve months.
+ *
+ * @throws ExpenseYearConflict when every attempt found the year changed by someone else
+ */
+export async function rebuildExpenseYear(
+  userId: string,
+  year: number,
+  months: number[] | 'all',
+  now: Date,
+  { known, retries = EXPENSE_YEAR_RETRIES, onRowsRead, beforeCommit }: RebuildYearOptions = {},
+): Promise<{ months: number[]; whole: boolean }> {
+  for (let attempt = 0; ; attempt++) {
+    // The documents before the rows: a write in between is then a conflict, never an older reading that wins.
+    let state = attempt === 0 ? known?.get(year) : undefined;
+    if (!state) {
+      state = await readExpenseYear(adminDb, userId, year);
+      known?.set(year, state);
+    }
+    const whole = months === 'all' || !hasUsableTotals(state);
+    const rebuilt = whole ? Array.from({ length: 12 }, (_, i) => i + 1) : [...new Set(months)].sort((a, b) => a - b);
+    const rows: Expense[] = [];
+    for (const [first, last] of runsOf(rebuilt.map((month) => monthIndex({ year, month })))) {
+      rows.push(...(await readRows(userId, italyMonthStart(monthFromIndex(first)), italyMonthEnd(monthFromIndex(last)))));
+    }
+    onRowsRead?.(rows.length);
+    const write = buildExpenseYearWrite(userId, state, whole ? 'all' : rebuilt, rows, now);
+    beforeCommit?.();
+    try {
+      const written = await commitExpenseYear(adminDb, userId, state, write);
+      known?.set(year, written);
+      return { months: rebuilt, whole };
+    } catch (error) {
+      if (!(error instanceof ExpenseYearConflict) || attempt >= retries) throw error;
+    }
+  }
+}
+
+/**
+ * Rebuilds `months` from their rows (§ 5.1), one write per year. Em reads per month (the year's rows for a
+ * whole year), plus the two documents of each year the caller does not hold.
  */
 export async function rebuildExpenseTotals(
   userId: string,
@@ -168,42 +216,11 @@ export async function rebuildExpenseTotals(
 ): Promise<RebuildResult> {
   const result: RebuildResult = { months: [], wholeYears: [] };
   const byYear = new Map<number, number[]>();
-  for (const m of months) {
-    const list = byYear.get(m.year) ?? [];
-    list.push(monthIndex(m));
-    byYear.set(m.year, list);
-  }
-  for (const [year, indexes] of [...byYear.entries()].sort(([a], [b]) => a - b)) {
-    const ref = yearRef(userId, year);
-    let current: ExpenseTotalsYear | null;
-    if (known?.has(year)) current = known.get(year) ?? null;
-    else {
-      const snap = await ref.get();
-      current = snap.exists ? expenseTotalsYearFromData(snap.data()!) : null;
-    }
-    if (!current || current.schemaVersion !== EXPENSE_TOTALS_SCHEMA_VERSION) {
-      // Never `known?.set(year, await …)`: optional chaining would skip the write itself.
-      const written = await writeWholeYear(userId, year, now);
-      known?.set(year, written);
-      result.wholeYears.push(year);
-      for (let month = 1; month <= 12; month++) result.months.push(italyMonthLabel({ year, month }));
-      continue;
-    }
-    const patch: Record<string, ExpenseTotalsMonth> = {};
-    const next: ExpenseTotalsYear = { ...current, months: { ...current.months } };
-    for (const [first, last] of runsOf(indexes)) {
-      const rows = await readRows(userId, italyMonthStart(monthFromIndex(first)), italyMonthEnd(monthFromIndex(last)));
-      for (let index = first; index <= last; index++) {
-        const m = monthFromIndex(index);
-        const ofMonth = rows.filter((row) => monthIndex(italyMonthOf(row.date)) === index);
-        const entry = { builtAt: now, ...buildMonthTotals(ofMonth) };
-        patch[`months.${monthKeyOf(m.month)}`] = entry;
-        next.months[monthKeyOf(m.month)] = entry;
-        result.months.push(italyMonthLabel(m));
-      }
-    }
-    await ref.update(patch);
-    known?.set(year, next);
+  for (const m of months) byYear.set(m.year, [...(byYear.get(m.year) ?? []), m.month]);
+  for (const [year, ofYear] of [...byYear.entries()].sort(([a], [b]) => a - b)) {
+    const written = await rebuildExpenseYear(userId, year, ofYear, now, { known });
+    if (written.whole) result.wholeYears.push(year);
+    result.months.push(...written.months.map((month) => italyMonthLabel({ year, month })));
   }
   return result;
 }
@@ -251,6 +268,7 @@ export interface VerifyReport {
   /** The months rebuilt, `YYYY-MM`, by the step that found them. */
   current: string[];
   changed: string[];
+  closed: string[];
   mismatched: string[];
   missingYears: number[];
 }
@@ -260,6 +278,10 @@ export interface VerifyResult {
   /** The year documents as the check left them, and the rows' bounds: the Hall of Fame reads these, not Firestore. */
   years: ExpenseTotalsYear[];
   bounds: { oldest: Date; newest: Date } | null;
+  /** The same years with their daily cells, for the repair that closes the cron (`expenseDaysRepair.ts`). */
+  known: KnownYears;
+  /** The rows read to build whole years: historical work, taken from the repair's nightly budget. */
+  historicalRows: number;
   /** The check's clock: the Hall of Fame reads with it, so «the running month» is the one just rebuilt. */
   now: Date;
 }
@@ -267,11 +289,13 @@ export interface VerifyResult {
 /**
  * The nightly check (§ 5.3), for one account, AFTER the snapshot and BEFORE the Hall of Fame:
  *
- *   0. the year documents (Y) and the rows' bounds (2), read once;
+ *   0. the year documents (2Y, monthly and daily) and the rows' bounds (2), read once;
  *   1. the running month, rebuilt from its rows (Em);
  *   2. the rows changed since the last run (`updatedAt >`, with the fingerprint's margin for a slow
  *      device): their months, rebuilt — a row edited in the running month costs nothing more, one
  *      in a closed month costs that month's rows;
+ *      then the month that has just closed, once, when nothing rebuilt it after its end (D-REN70):
+ *      otherwise it would be read from its rows forever;
  *   3. per year document, `count` + `sum` over the year against Σ of its months; a year that
  *      differs is measured month by month (12 aggregations) and the months that differ are rebuilt
  *      — it finds the rows added or deleted by a writer that did not ask (CU5);
@@ -285,7 +309,7 @@ export interface VerifyResult {
  * which reads every month it cannot trust from its rows.
  */
 export async function verifyExpenseTotals(userId: string, now: Date = new Date()): Promise<VerifyResult> {
-  const report: VerifyReport = { current: [], changed: [], mismatched: [], missingYears: [] };
+  const report: VerifyReport = { current: [], changed: [], closed: [], mismatched: [], missingYears: [] };
   /** Whether the step completed. */
   const step = async (name: string, body: () => Promise<void>): Promise<boolean> => {
     try {
@@ -298,16 +322,21 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
   };
   const currentMonth = italyMonthOf(now);
   const known: KnownYears = new Map();
+  let historicalRows = 0;
+  /** A year the reading did not find has no document: its rebuild does not look for one. */
+  const expectYear = (year: number) => {
+    if (!known.has(year)) known.set(year, missingExpenseYear(year));
+  };
   let bounds: { oldest: Date; newest: Date } | null = null;
 
   await step('lettura', async () => {
-    const [docs, edges] = await Promise.all([readYearDocs(userId), readBounds(userId)]);
-    for (const doc of docs) known.set(doc.year, doc);
+    const [states, edges] = await Promise.all([readExpenseYears(adminDb, userId), readBounds(userId)]);
+    for (const [year, state] of states) known.set(year, state);
     bounds = edges;
   });
 
   await step('mese in corso', async () => {
-    if (!known.has(currentMonth.year)) known.set(currentMonth.year, null);
+    expectYear(currentMonth.year);
     report.current = (await rebuildExpenseTotals(userId, [currentMonth], now, known)).months;
   });
 
@@ -322,13 +351,22 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
       .where('updatedAt', '>', Timestamp.fromDate(changedSince(toDate(lastVerifiedAt))))
       .get();
     const months = monthsToRebuild(changed.docs.map((doc) => toDate(doc.data().date)), now);
-    for (const m of months) if (!known.has(m.year)) known.set(m.year, null);
+    for (const m of months) expectYear(m.year);
     if (months.length > 0) report.changed = (await rebuildExpenseTotals(userId, months, now, known)).months;
+  });
+
+  await step('mese appena chiuso', async () => {
+    const m = monthFromIndex(monthIndex(currentMonth) - 1);
+    const state = known.get(m.year);
+    const entry = state && hasUsableTotals(state) ? state.totals!.months[monthKeyOf(m.month)] : undefined;
+    // Rebuilt a moment ago by the step above, or missing with its year: step 4.
+    if (!entry || !builtBeforeItsEnd(m, entry)) return;
+    report.closed = (await rebuildExpenseTotals(userId, [m], now, known)).months;
   });
 
   await step('conteggio e somma', async () => {
     const toRebuild: ItalyMonth[] = [];
-    for (const doc of [...known.values()]) {
+    for (const { totals: doc } of [...known.values()]) {
       if (!doc || doc.schemaVersion !== EXPENSE_TOTALS_SCHEMA_VERSION) continue; // step 4
       const year = await aggregateRows(userId, italyMonthStart({ year: doc.year, month: 1 }), italyMonthEnd({ year: doc.year, month: 12 }));
       if (!totalsDiffer(year, yearTotalsSummary(doc))) continue;
@@ -347,9 +385,9 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
     if (!edges) return;
     const last = Math.max(italyMonthOf(edges.newest).year, currentMonth.year);
     for (let year = italyMonthOf(edges.oldest).year; year <= last; year++) {
-      const doc = known.get(year);
-      if (doc && doc.schemaVersion === EXPENSE_TOTALS_SCHEMA_VERSION) continue;
-      known.set(year, await writeWholeYear(userId, year, now));
+      expectYear(year);
+      if (hasUsableTotals(known.get(year)!)) continue;
+      await rebuildExpenseYear(userId, year, 'all', now, { known, onRowsRead: (rows) => (historicalRows += rows) });
       report.missingYears.push(year);
     }
   });
@@ -360,6 +398,6 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
     });
   }
 
-  const years = [...known.values()].filter((doc): doc is ExpenseTotalsYear => doc !== null);
-  return { report, years, bounds, now };
+  const years = [...known.values()].map((state) => state.totals).filter((doc): doc is ExpenseTotalsYear => doc !== null);
+  return { report, years, bounds, known, historicalRows, now };
 }

@@ -112,6 +112,10 @@ righe stesse. Un lettore nuovo che filtra per un campo nuovo aggiunge una dimens
 50–100 KB l'anno. Il limite di Firestore è 1 MiB per documento, quindi c'è margine di dieci volte anche per
 un utente intenso. Un documento per utente (tutti gli anni) arriverebbe a 1 MiB in una decina d'anni (D-TM2).
 
+**Dal 26/12/2026 (REN15a, `doc/rendimenti-review/ren15a.md`)** ogni mese chiuso ha anche un `rebuildId`, facoltativo, che i lettori di
+questa pagina ignorano, e un secondo documento per anno, `expense-days/{userId}_{YYYY}`, tiene le stesse righe per **giorno italiano e
+conto**. Lo legge e lo scrive solo il server. I due documenti si scrivono sempre insieme, con lo stesso identificatore.
+
 ### 4.2 Le righe aggregate
 
 I lettori **non cambiano formula**. Un modulo puro, `lib/utils/expenseTotals.ts`, trasforma i totali in
@@ -232,6 +236,10 @@ Nel cron serale, per ogni utente ammesso, **dopo** lo snapshot e **prima** della
    costruisce per intero (migrazione pigra, § 7.1).
 5. `lastVerifiedAt = inizio del giro` in `expense-totals-meta/{userId}` (un documento piccolo, server), **solo se il
    passo 2 è riuscito** (D-REN46): Rendimenti cerca le righe cambiate da quell'istante in poi.
+
+Dal 26/12/2026 (REN15a) tra il passo 2 e il 3 si ricostruisce, una volta sola, il **mese appena chiuso** che nessuno ha ricostruito dopo
+la sua fine (D-REN70). L'ultima fase del cron crea e ripara i totali per giorno e conto, al massimo 10.000 righe a notte per tutti
+gli account (D-REN69). Ogni scrittura vale solo se il documento mensile non è cambiato da quando è stato letto; altrimenti si ricomincia.
 
 Un errore in questi passi si registra e il cron passa comunque alla Hall of Fame, che legge i mesi secondo
 § 4.3: il mese in corso e quelli non ricostruiti dopo la loro chiusura dalle righe, gli altri dai totali così

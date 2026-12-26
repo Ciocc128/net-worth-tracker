@@ -16,6 +16,7 @@ vi.mock('firebase/firestore', () => ({
   where: vi.fn(),
   writeBatch: () => ({ set: vi.fn(), delete: vi.fn(), commit }),
   Timestamp: { fromDate: (d: Date) => d },
+  serverTimestamp: () => 'server-time',
 }));
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
 vi.mock('@/lib/services/dashboardOverviewInvalidation', () => ({ invalidateDashboardOverviewSummary: vi.fn() }));
