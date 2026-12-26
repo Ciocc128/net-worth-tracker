@@ -156,6 +156,8 @@ For a ready running month `metrics.endDate` is the end of the **capture day**. I
 
 ### Text (oggi / proposta)
 
+Sketch with invented figures: https://claude.ai/artifact/U8NamUDgd6tjYcKqSUJFQT
+
 | Where | Oggi | Proposta |
 | --- | --- | --- |
 | Header, month ready | misurati dal 1 gennaio al 31 marzo 2025 | misurati dal 1 gennaio al 10 marzo 2025 |
