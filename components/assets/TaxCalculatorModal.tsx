@@ -39,11 +39,12 @@ import { useState, useEffect } from 'react';
 import { Asset } from '@/types/assets';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
 import { Label } from '@/components/ui/label';
 import { formatCurrency, formatNumber, formatPercentage } from '@/lib/services/chartService';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { costBasisPerUnitEur, isEurNative, unitPriceEur } from '@/lib/utils/costBasisEur';
+import { EMPTY_DRAFT, EURO, PRECISE, previewValue, type NumberDraft } from '@/lib/utils/numberInput';
 import { getMetricValueColor } from '@/lib/utils/metricColors';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { cn } from '@/lib/utils';
@@ -65,16 +66,16 @@ type InputMode = 'quantity' | 'targetValue';
 
 export function TaxCalculatorModal({ open, onClose, asset }: TaxCalculatorModalProps) {
   const [inputMode, setInputMode] = useState<InputMode>('quantity');
-  const [quantityInput, setQuantityInput] = useState<string>('');
-  const [targetValueInput, setTargetValueInput] = useState<string>('');
+  const [quantityInput, setQuantityInput] = useState<NumberDraft>(EMPTY_DRAFT);
+  const [targetValueInput, setTargetValueInput] = useState<NumberDraft>(EMPTY_DRAFT);
 
   // Reset the inputs on every open. Deferred with setTimeout(0) (and its cleanup) because a
   // synchronous setState inside an effect is banned by react-hooks/set-state-in-effect.
   useEffect(() => {
     if (!open) return;
     const timer = setTimeout(() => {
-      setQuantityInput('');
-      setTargetValueInput('');
+      setQuantityInput(EMPTY_DRAFT);
+      setTargetValueInput(EMPTY_DRAFT);
       setInputMode('quantity');
     }, 0);
     return () => clearTimeout(timer);
@@ -94,15 +95,18 @@ export function TaxCalculatorModal({ open, onClose, asset }: TaxCalculatorModalP
   const averageCost = costBasisPerUnitEur(asset) ?? 0;
   const showsNativeFigures = !isEurNative(asset);
 
+  // Nothing is saved here: while a figure cannot be read, the last one that could keeps the simulation up (§ 4.5
+  // of doc/specs/virgola-importi.md); the field says why.
+  const typed = previewValue(inputMode === 'quantity' ? quantityInput : targetValueInput) ?? 0;
+
   const calculateResults = () => {
     let quantity = 0;
 
     if (inputMode === 'quantity') {
-      quantity = parseFloat(quantityInput) || 0;
+      quantity = typed;
     } else {
       // Target value mode: reverse calculate quantity from desired sale amount (EUR)
-      const targetValue = parseFloat(targetValueInput) || 0;
-      quantity = currentPrice > 0 ? targetValue / currentPrice : 0;
+      quantity = currentPrice > 0 ? typed / currentPrice : 0;
     }
 
     // Ensure quantity is not negative
@@ -151,9 +155,7 @@ export function TaxCalculatorModal({ open, onClose, asset }: TaxCalculatorModalP
   };
 
   const results = calculateResults();
-  const hasInput =
-    (inputMode === 'quantity' && parseFloat(quantityInput) > 0) ||
-    (inputMode === 'targetValue' && parseFloat(targetValueInput) > 0);
+  const hasInput = typed > 0;
 
   const signedCurrency = (value: number) => `${value >= 0 ? '+' : '−'}${formatCurrency(Math.abs(value))}`;
 
@@ -216,15 +218,12 @@ export function TaxCalculatorModal({ open, onClose, asset }: TaxCalculatorModalP
           {inputMode === 'quantity' ? (
             <div className="space-y-2">
               <Label htmlFor="quantity">Quantità da vendere</Label>
-              <Input
+              <NumberField
                 id="quantity"
-                type="number"
-                step="0.0001"
-                min="0"
-                max={asset.quantity}
+                rule={PRECISE}
                 placeholder={`es. ${formatNumber(asset.quantity / 2, 4)}`}
                 value={quantityInput}
-                onChange={(e) => setQuantityInput(e.target.value)}
+                onChange={setQuantityInput}
                 className="font-mono tabular-nums"
               />
               {results.exceedsOwned && hasInput && (
@@ -237,14 +236,12 @@ export function TaxCalculatorModal({ open, onClose, asset }: TaxCalculatorModalP
           ) : (
             <div className="space-y-2">
               <Label htmlFor="targetValue">Valore lordo desiderato (€)</Label>
-              <Input
+              <NumberField
                 id="targetValue"
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="es. 10000"
+                rule={EURO}
+                placeholder="es. 10.000"
                 value={targetValueInput}
-                onChange={(e) => setTargetValueInput(e.target.value)}
+                onChange={setTargetValueInput}
                 className="font-mono tabular-nums"
               />
               {results.exceedsOwned && hasInput && (

@@ -14,7 +14,10 @@ import {
   effectiveBondNominal,
   effectiveIndexationCoefficient,
   isBondQuotedInPercent,
+  openBondPrice,
+  priceConvention,
   resolveBondPrice,
+  resolveEditedBondPrice,
   toBorsaItalianaQuote,
 } from '@/lib/utils/bondPricing';
 
@@ -95,5 +98,54 @@ describe('toBorsaItalianaQuote', () => {
 
   it('shows the owner’s stored 967,4843 € per lot as 96,74843 on the exchange', () => {
     expect(toBorsaItalianaQuote(967.4843, { nominalValue: 1000 })).toBeCloseTo(96.74843, 8);
+  });
+});
+
+describe('resolveEditedBondPrice', () => {
+  // 97 stored prices with a long binary tail: one in three moves through the quote and back.
+  const stored = Array.from({ length: 97 }, (_, i) => 0.9 + i / 997);
+  const basis = { nominalValue: 1, indexationCoefficient: 1.23456 };
+
+  it('gives back an untouched price as it was read, which the plain conversion does not', () => {
+    const back = stored.map((eur) => {
+      const opened = openBondPrice(eur, basis);
+      return { edited: resolveEditedBondPrice(opened.quote, basis, true, opened), plain: resolveBondPrice(opened.quote, basis, true) };
+    });
+    expect(back.map(({ edited }) => edited)).toEqual(stored);
+    expect(back.map(({ plain }) => plain)).not.toEqual(stored);
+  });
+
+  it('converts again when the quote, the nominal or the coefficient changes', () => {
+    const opened = openBondPrice(1.2, { nominalValue: 1, indexationCoefficient: 1.2 });
+    expect(opened.quote).toBeCloseTo(100, 10);
+    expect(resolveEditedBondPrice(50, opened.basis, true, opened)).toBeCloseTo(0.6, 10);
+    expect(resolveEditedBondPrice(opened.quote, { nominalValue: 1000, indexationCoefficient: 1.2 }, true, opened)).toBeCloseTo(1200, 8);
+    expect(resolveEditedBondPrice(opened.quote, { nominalValue: 1, indexationCoefficient: 1.5 }, true, opened)).toBeCloseTo(1.5, 10);
+  });
+
+  it('leaves alone a price that is not a quote', () => {
+    expect(resolveEditedBondPrice(85.1234, {}, false, null)).toBe(85.1234);
+  });
+});
+
+describe('priceConvention', () => {
+  const bond = { type: 'bond', assetClass: 'bonds', isin: 'IT0005696338', currency: 'EUR' };
+
+  it('changes with the nominal, the ISIN, the indexation and the currency of a bond', () => {
+    const opened = priceConvention(bond, 1000);
+    expect(priceConvention({ ...bond }, 1000)).toBe(opened);
+    expect(priceConvention(bond, 100)).not.toBe(opened);
+    expect(priceConvention({ ...bond, isin: undefined }, 1000)).not.toBe(opened);
+    expect(priceConvention(bond, 1000, true)).not.toBe(opened);
+    // Another bond on the same document, priced the same way: 97,5 was the quote of the first one.
+    expect(priceConvention({ ...bond, isin: 'IT0000000002' }, 1000)).not.toBe(opened);
+    expect(priceConvention({ ...bond, isin: ' it0005696338 ' }, 1000)).toBe(opened);
+    expect(priceConvention({ ...bond, currency: 'USD' }, 1000)).not.toBe(opened);
+  });
+
+  it('is the same where the figures mean the same', () => {
+    expect(priceConvention(bond, undefined)).toBe(priceConvention(bond, 1));
+    const etf = { type: 'etf', assetClass: 'equity' };
+    expect(priceConvention(etf, undefined)).toBe(priceConvention({ ...etf, currency: 'EUR' }, 1000));
   });
 });

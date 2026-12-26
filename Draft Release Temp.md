@@ -98,6 +98,9 @@
 
 ## 🐛 Bug Fixes
 
+- **Patrimonio, Operazioni, Dividendi, Storico** — Fixed the figures typed with a comma: «12,5» units at «80,40 €» are read as written in any browser language, where an English one could turn them into 125 and 8040. A figure that cannot be read stays on screen, says why and blocks the save; a pasted «1,234» asks whether it is 1,234 or 1.234; on a phone a ± button writes a negative balance.
+- **Patrimonio › Operazioni** — Fixed the fee of a trade that could not be removed: emptying «Commissioni» now takes it off the trade and off Cashflow.
+- **Cashflow › Dividendi** — Fixed a payment whose withheld tax moved by a few cents when only its note was edited.
 - **Rendimenti — Benchmark** — Fixed the model portfolios (60/40, All Weather, Golden Butterfly and the others): they are now rebalanced once a year, after the December close, as the page says; until now the calculation reset their weights every month. Their returns move by up to about half a point a year, and with them «Tu − modello» and the ranking; the 100% ACWI does not change. A model whose prices are incomplete shows «—» instead of a figure computed on part of it, and a model's December saved before the month ended is no longer read in January as the closed one.
 
 - **Rendimenti, Storico, Previdenza and periodic emails** — Measures use the Italian calendar, including purchases, payments and pension contributions recorded near midnight. The page and the report agree on the measured months and their comparisons, and the year-to-date switches at Italian midnight even if the page stays open.

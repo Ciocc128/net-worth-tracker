@@ -36,6 +36,7 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/ui/date-field';
+import { FormNumberField } from '@/components/ui/form-number-field';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SearchableCombobox } from '@/components/ui/searchable-combobox';
@@ -46,7 +47,9 @@ import { cn } from '@/lib/utils';
 import { formatCurrency, formatNumberIt } from '@/lib/utils/formatters';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
-import { stripFloatNoise } from '@/lib/utils/floatNoise';
+import { dividendTotals, openDividend, proposeWithholding, readDividendFigures } from '@/lib/utils/dividendFigures';
+import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
+import { EMPTY_DRAFT, PRECISE, adoptRule, isEmptyDraft, isUnreadable, priceRule, readableValue, seedDraft } from '@/lib/utils/numberInput';
 import { dividendTypeLabels } from '@/lib/constants/dividendTypes';
 import {
   describeDividendIntent,
@@ -67,16 +70,13 @@ const PAYING_ASSET_CLASSES = new Set(['equity', 'bonds']);
 /** A pension fund, an account or a house sits in an equity/bonds class and pays nothing here. */
 const NON_PAYING_ASSET_TYPES = new Set(['pensionFund', 'cash', 'realestate', 'loan']);
 
-/**
- * Every number the form can leave empty carries its own sentence: `valueAsNumber` hands zod a
- * `NaN`, which without `error` reads as «Invalid input» (doc/guide/dialog.md § Dialog e form trasversali).
- */
+/** The figures are drafts until the save: what each must be is in lib/utils/dividendFigures.ts. */
 const dividendSchema = z
   .object({
     assetId: z.string().min(1, 'Scegli lo strumento'),
-    grossAmountPerShare: z.number({ error: 'Inserisci l’importo lordo per unità' }).positive('L’importo lordo deve essere maggiore di zero'),
-    withholdingTax: z.number({ error: 'Inserisci la ritenuta per unità, anche 0' }).min(0, 'La ritenuta non può essere negativa'),
-    sharesHeld: z.number({ error: 'Inserisci le unità possedute' }).positive('Le unità devono essere più di zero'),
+    grossAmountPerShare: numberDraftSchema,
+    withholdingTax: numberDraftSchema,
+    sharesHeld: numberDraftSchema,
     exDate: z.date({ error: 'Inserisci la data ex-dividendo' }),
     paymentDate: z.date({ error: 'Inserisci la data di pagamento' }),
     dividendType: z.enum(['ordinary', 'extraordinary', 'interim', 'final', 'coupon', 'finalPremium']),
@@ -88,12 +88,18 @@ const dividendSchema = z
   .refine((data) => data.paymentDate >= data.exDate, {
     message: 'La data di pagamento deve essere uguale o successiva alla data ex-dividendo',
     path: ['paymentDate'],
-  });
+  })
+  .superRefine((data, ctx) => {
+    for (const { field, message } of readDividendFigures(data, data.currency).problems) ctx.addIssue({ code: 'custom', path: [field], message });
+  })
+  .transform((data) => ({ ...data, ...readDividendFigures(data, data.currency).figures }));
 
-type DividendFormValues = z.infer<typeof dividendSchema>;
+/** What the fields hold (drafts) and what a save receives (numbers). */
+type DividendFormInput = z.input<typeof dividendSchema>;
+type DividendFormValues = z.output<typeof dividendSchema>;
 
 /** The field names as the refusal sentence prints them, in the order the reader meets them. */
-const FIELD_LABELS: Partial<Record<keyof DividendFormValues, string>> = {
+const FIELD_LABELS: Partial<Record<keyof DividendFormInput, string>> = {
   assetId: 'Strumento',
   grossAmountPerShare: 'Importo lordo',
   withholdingTax: 'Ritenuta',
@@ -113,8 +119,6 @@ interface DividendDialogProps {
   /** The control that opened the form, so the focus goes back to it on close. */
   returnFocusTo?: RefObject<HTMLElement | null>;
 }
-
-const round4 = (value: number) => parseFloat(value.toFixed(4));
 
 /** A field is a 44px target on a phone (the modal is a drawer there) and the dense 36px from `desktop:`. */
 const FIELD_CLASS = 'h-11 desktop:h-9';
@@ -140,9 +144,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
   // is open: on Cashflow they are already in the cache, so the picker opens filled.
   const { data: assets = EMPTY_ASSETS, isLoading: loadingAssets, isError: assetsUnread } = useAssets(ownerId, { enabled: open && !!user });
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
-  // What the user has typed over: a proposal never overwrites a value the user touched. State,
-  // not refs — a ref read inside `register`'s handler trips `react-hooks/refs` during render.
-  const [taxEdited, setTaxEdited] = useState(false);
+  // A type chosen by hand is never overwritten by the instrument's own.
   const [typeEdited, setTypeEdited] = useState(false);
 
   // Settled during render on the `open` subject (doc/guide/convenzioni.md § Motion → react-hooks/set-state-in-effect):
@@ -151,7 +153,6 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
   if (prevOpen !== open) {
     setPrevOpen(open);
     setStatus({ phase: 'idle' });
-    setTaxEdited(false);
     setTypeEdited(false);
   }
 
@@ -163,7 +164,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
     getValues,
     control,
     formState: { errors, isSubmitting },
-  } = useForm<DividendFormValues>({
+  } = useForm<DividendFormInput, unknown, DividendFormValues>({
     resolver: zodResolver(dividendSchema),
     // `onInvalid` focuses the first refused field in READING order; react-hook-form's own focus
     // would then move it to the first registered one, which skips the combobox (a Controller).
@@ -173,22 +174,32 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
       dividendType: 'ordinary',
       exDate: new Date(),
       paymentDate: new Date(),
+      grossAmountPerShare: EMPTY_DRAFT,
+      withholdingTax: EMPTY_DRAFT,
+      sharesHeld: EMPTY_DRAFT,
     },
   });
 
   const selectedAssetId = useWatch({ control, name: 'assetId' });
-  const grossAmountPerShare = useWatch({ control, name: 'grossAmountPerShare' }) || 0;
-  const withholdingTax = useWatch({ control, name: 'withholdingTax' }) || 0;
-  const sharesHeld = useWatch({ control, name: 'sharesHeld' }) || 0;
+  const currency = useWatch({ control, name: 'currency' });
+  const grossDraft = useWatch({ control, name: 'grossAmountPerShare' });
+  const taxDraft = useWatch({ control, name: 'withholdingTax' });
+  const unitsDraft = useWatch({ control, name: 'sharesHeld' });
+  const grossAmountPerShare = readableValue(grossDraft) ?? 0;
+  const withholdingTax = readableValue(taxDraft) ?? 0;
+  const sharesHeld = readableValue(unitsDraft) ?? 0;
+  // While a figure cannot be read the summary says «—», not a total counted without it.
+  const isUnread = isUnreadable(grossDraft) || isUnreadable(taxDraft) || isUnreadable(unitsDraft);
+  const taxEdited = taxDraft.edited;
+  const perUnit = priceRule(currency);
+  const opened = useMemo(() => (dividend ? openDividend(dividend) : null), [dividend]);
 
   const selectedAsset = useMemo(() => assets.find((a) => a.id === selectedAssetId), [assets, selectedAssetId]);
   const proposedRate = selectedAsset?.taxRate ?? DEFAULT_TAX_RATE;
 
   // Calculated fields (read-only)
   const netAmountPerShare = grossAmountPerShare - withholdingTax;
-  const totalGross = grossAmountPerShare * sharesHeld;
-  const totalTax = withholdingTax * sharesHeld;
-  const totalNet = netAmountPerShare * sharesHeld;
+  const totals = dividendTotals({ grossPerUnit: grossAmountPerShare, taxPerUnit: withholdingTax, units: sharesHeld }, opened);
 
   // Every instrument that can pay, held first; a sold one stays selectable because a registry
   // is full of them, and the record of a deleted instrument keeps its own option on an edit.
@@ -208,8 +219,8 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
   // credit, a special regime) and is never recomputed.
   useEffect(() => {
     if (dividend || taxEdited || !(grossAmountPerShare > 0)) return;
-    setValue('withholdingTax', round4((grossAmountPerShare * proposedRate) / 100));
-  }, [grossAmountPerShare, proposedRate, dividend, taxEdited, setValue]);
+    setValue('withholdingTax', seedDraft(proposeWithholding(grossAmountPerShare, proposedRate), perUnit));
+  }, [grossAmountPerShare, proposedRate, dividend, taxEdited, perUnit, setValue]);
 
   // A chosen instrument fills what it knows for a NEW record: today's quantity as the units,
   // and «Cedola» as the type of a bond's payment — until the user picks a type by hand.
@@ -217,7 +228,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
     if (!selectedAssetId || dividend) return;
     const asset = assets.find((a) => a.id === selectedAssetId);
     if (!asset) return;
-    if (asset.quantity > 0) setValue('sharesHeld', asset.quantity);
+    if (asset.quantity > 0) setValue('sharesHeld', seedDraft(asset.quantity, PRECISE));
     if (!typeEdited) setValue('dividendType', isBond(asset) ? 'coupon' : 'ordinary');
   }, [selectedAssetId, assets, dividend, typeEdited, setValue]);
 
@@ -225,14 +236,12 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
   // (doc/guide/dialog.md § Dialog Form Reset).
   useEffect(() => {
     if (!open) return;
-    if (dividend) {
+    if (dividend && opened) {
       reset({
         assetId: dividend.assetId,
-        // A coupon saved before 2026-10-07 can carry binary noise (6.500000000000001): shown and
-        // saved back as the decimal it is (lib/utils/floatNoise.ts).
-        grossAmountPerShare: stripFloatNoise(dividend.dividendPerShare),
-        withholdingTax: dividend.quantity > 0 ? round4(dividend.taxAmount / dividend.quantity) : 0,
-        sharesHeld: dividend.quantity,
+        grossAmountPerShare: seedDraft(opened.grossPerUnit, priceRule(dividend.currency)),
+        withholdingTax: seedDraft(opened.taxPerUnit, priceRule(dividend.currency)),
+        sharesHeld: seedDraft(opened.units, PRECISE),
         exDate: toDate(dividend.exDate),
         paymentDate: toDate(dividend.paymentDate),
         dividendType: dividend.dividendType,
@@ -247,25 +256,25 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
         dividendType: 'ordinary',
         exDate: new Date(),
         paymentDate: new Date(),
-        grossAmountPerShare: undefined,
-        withholdingTax: undefined,
-        sharesHeld: undefined,
+        grossAmountPerShare: EMPTY_DRAFT,
+        withholdingTax: EMPTY_DRAFT,
+        sharesHeld: EMPTY_DRAFT,
         notes: '',
         sourceUrl: '',
       });
     }
-  }, [dividend, reset, open]);
+  }, [dividend, opened, reset, open]);
 
   /**
    * A refused submit is said in the reading line, in Italian, and the first refused field
    * comes into view with `aria-invalid` and the focus (DESIGN.md → The Status-Is-The-Reading
    * Rule). Named in the order the reader meets the fields, not in zod's.
    */
-  const onInvalid = (fieldErrors: FieldErrors<DividendFormValues>) => {
+  const onInvalid = (fieldErrors: FieldErrors<DividendFormInput>) => {
     const values = getValues();
     const form = document.getElementById(DIVIDEND_FORM_ID);
     const fieldOf = (key: string) => form?.querySelector<HTMLElement>(`[name="${key}"], #${key}`) ?? null;
-    const keys = (Object.keys(fieldErrors) as (keyof DividendFormValues)[]).sort((a, b) => {
+    const keys = (Object.keys(fieldErrors) as (keyof DividendFormInput)[]).sort((a, b) => {
       const ea = fieldOf(a);
       const eb = fieldOf(b);
       if (!ea || !eb) return ea ? -1 : eb ? 1 : 0;
@@ -276,7 +285,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
     for (const key of keys) {
       const label = FIELD_LABELS[key] ?? key;
       const value = values[key];
-      const isEmpty = value === undefined || value === '' || (typeof value === 'number' && Number.isNaN(value));
+      const isEmpty = value === undefined || value === '' || (typeof value === 'object' && 'reading' in value && isEmptyDraft(value));
       (isEmpty ? missing : invalid).push(label);
     }
     setStatus({ phase: 'error', message: describeFormRefusal(missing, invalid) });
@@ -307,9 +316,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
         paymentDate: data.paymentDate,
         dividendPerShare: data.grossAmountPerShare,
         quantity: data.sharesHeld,
-        grossAmount: totalGross,
-        taxAmount: totalTax,
-        netAmount: totalNet,
+        ...dividendTotals({ grossPerUnit: data.grossAmountPerShare, taxPerUnit: data.withholdingTax, units: data.sharesHeld }, opened),
         currency: data.currency,
         dividendType: data.dividendType,
         notes: data.notes,
@@ -364,7 +371,7 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
     submitting: 'Sto salvando il pagamento.',
   });
 
-  const fieldError = (key: keyof DividendFormValues) => {
+  const fieldError = (key: keyof DividendFormInput) => {
     const message = errors[key]?.message;
     if (!message) return null;
     return (
@@ -434,18 +441,13 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="grossAmountPerShare">Importo lordo per unità (€) *</Label>
-            <Input
-              id="grossAmountPerShare"
+            <FormNumberField
+              control={control}
+              name="grossAmountPerShare"
+              rule={perUnit}
               className={FIELD_CLASS}
-              type="number"
-              inputMode="decimal"
-              step="0.0001"
-              min="0"
-              aria-invalid={!!errors.grossAmountPerShare}
-              aria-describedby={errors.grossAmountPerShare ? 'grossAmountPerShare-error' : undefined}
-              {...register('grossAmountPerShare', { valueAsNumber: true })}
+              messageClassName="text-[12px] leading-[1.45]"
             />
-            {fieldError('grossAmountPerShare')}
           </div>
 
           <div className="space-y-2">
@@ -457,18 +459,14 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
                 </span>
               )}
             </Label>
-            <Input
-              id="withholdingTax"
+            <FormNumberField
+              control={control}
+              name="withholdingTax"
+              rule={perUnit}
               className={FIELD_CLASS}
-              type="number"
-              inputMode="decimal"
-              step="0.0001"
-              min="0"
-              aria-invalid={!!errors.withholdingTax}
-              aria-describedby={errors.withholdingTax ? 'withholdingTax-error' : 'withholdingTax-help'}
-              {...register('withholdingTax', { valueAsNumber: true, onChange: () => setTaxEdited(true) })}
+              describedBy="withholdingTax-help"
+              messageClassName="text-[12px] leading-[1.45]"
             />
-            {fieldError('withholdingTax')}
             <p id="withholdingTax-help" className="text-xs text-muted-foreground">
               Modificabile per un dividendo estero o un regime speciale.
             </p>
@@ -477,18 +475,14 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
 
         <div className="space-y-2">
           <Label htmlFor="sharesHeld">Unità possedute *</Label>
-          <Input
-            id="sharesHeld"
+          <FormNumberField
+            control={control}
+            name="sharesHeld"
+            rule={PRECISE}
             className={FIELD_CLASS}
-              type="number"
-            inputMode="decimal"
-            step="0.0001"
-            min="0"
-            aria-invalid={!!errors.sharesHeld}
-            aria-describedby={errors.sharesHeld ? 'sharesHeld-error' : 'sharesHeld-help'}
-            {...register('sharesHeld', { valueAsNumber: true })}
+            describedBy="sharesHeld-help"
+            messageClassName="text-[12px] leading-[1.45]"
           />
-          {fieldError('sharesHeld')}
           <p id="sharesHeld-help" className="text-xs text-muted-foreground">
             Azioni, quote o titoli al giorno dello stacco; precompilato con la quantità attuale.
           </p>
@@ -501,14 +495,14 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
             {[
               ['Netto per unità', netAmountPerShare],
-              ['Lordo totale', totalGross],
-              ['Ritenute totali', totalTax],
-              ['Netto totale', totalNet],
+              ['Lordo totale', totals.grossAmount],
+              ['Ritenute totali', totals.taxAmount],
+              ['Netto totale', totals.netAmount],
             ].map(([label, value]) => (
               <div key={label as string}>
                 <dt className="text-[12px] text-muted-foreground">{label}</dt>
                 <dd className={cn('font-mono text-[13px] font-semibold tabular-nums', label === 'Netto totale' ? 'text-foreground' : 'text-foreground/90')}>
-                  {formatCurrency(value as number)}
+                  {isUnread ? '—' : formatCurrency(value as number)}
                 </dd>
               </div>
             ))}
@@ -599,7 +593,14 @@ export function DividendDialog({ open, onClose, dividend, onSuccess, returnFocus
               control={control}
               name="currency"
               render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
+                <Select
+                  value={field.value}
+                  onValueChange={(next) => {
+                    field.onChange(next);
+                    // «€» in a figure is a euro one only: the two amounts are read again in the new currency.
+                    for (const name of ['grossAmountPerShare', 'withholdingTax'] as const) setValue(name, adoptRule(getValues(name), priceRule(next)));
+                  }}
+                >
                   <SelectTrigger id="currency" className={SELECT_CLASS} aria-invalid={!!errors.currency}>
                     <SelectValue placeholder="Scegli la valuta" />
                   </SelectTrigger>

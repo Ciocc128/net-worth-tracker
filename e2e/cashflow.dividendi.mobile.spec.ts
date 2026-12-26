@@ -78,7 +78,7 @@ test('an announced coupon is chipped «Attesa» in the row, the totals and the c
   await drawer.locator('#assetId').fill('BTP');
   await drawer.getByRole('button', { name: /BTP - BTP Valore 2030/ }).click();
   await drawer.locator('#grossAmountPerShare').fill('6.5');
-  await expect(drawer.locator('#withholdingTax')).toHaveValue('0.8125');
+  await expect(drawer.locator('#withholdingTax')).toHaveValue('0,8125');
   await drawer.locator('#exDate').fill(isoDaysFromNow(18));
   await drawer.locator('#paymentDate').fill(isoDaysFromNow(20));
   await drawer.locator('#notes').fill(DECOY_NOTE);

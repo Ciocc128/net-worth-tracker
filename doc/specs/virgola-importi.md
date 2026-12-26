@@ -621,3 +621,42 @@ Non bloccanti: «12-50» con ± ora resta illeggibile. Mese / Anno: riscrivere l
 
 Secondo giro (24/12, `fc525dd..7fce25b`): approvabile, sette su sette chiusi. Il suggerimento sulle 61 rate è recepito:
 «Genera campi rate» rifiuta subito un numero fuori da 2–60 o non intero.
+
+## 13. Esito di VI2 (25/12/2026)
+
+Finestre passate a `NumberField`: operazione, strumento (composizione, PMC da più broker e quote degli intestatari
+comprese), calcolatore tasse, snapshot a mano, dati di prova, pagamento, inflazione della cedola. Restano numerici solo
+gli anni della cedola a scalini, l'anno dello snapshot e il numero di mesi dei dati di prova.
+
+- Casi del § 8 in `e2e/importiStrumentiCases.ts`, eseguiti in un browser italiano e in uno inglese.
+- «Vendi tutto» con la disponibilità che cambia (6.2.9, primo e quarto punto) resta in `e2e/assets.movements.spec.ts`.
+- La ritenuta proposta su un pagamento nuovo ha otto decimali, quanti ne mostra il campo; prima ne aveva quattro.
+- Trovato e non corretto, fuori da questa task: in modifica di un'operazione il conto di regolamento e la nota non si
+  possono togliere, per lo stesso motivo della commissione (una chiave assente lascia il valore di prima). Letto nel
+  codice (`lib/server/assetTransactionUseCase.ts`), non provato nell'app.
+- Corretto lungo la strada, difetto precedente a VI2: in una finestra lunga (strumento) mettere il focus su un campo in
+  basso faceva scorrere tutta la finestra, con l'intestazione fuori vista. Ora scorre solo il corpo
+  (`components/ui/responsive-modal.tsx`); il caso della composizione lo verifica.
+
+## 14. Review del codice di VI2 (Codex, giro 1, 26/12/2026)
+
+Cinque rilievi bloccanti e due no sulla PR #390 (`59977caf`), tutti verificati e corretti. I test nuovi falliscono sul
+codice di prima.
+
+| Rilievo | Correzione | Test |
+| --- | --- | --- |
+| 1 · il nominale cambia sotto la modifica di un'operazione e 975 € diventano 97,50 € | prezzo e modo di leggerlo si fissano all'apertura (`priceConvention`); se cambiano nominale, ISIN, indicizzazione o valuta il salvataggio si ferma e la finestra chiede di riaprire, anche per un'operazione nuova | `bondPricing`, e2e `assets.movements` |
+| 2 · «1,234» incollato in un saldo perde le due letture passando a ETF | la bozza ricorda l'incolla (`pasted`) qualunque sia stato il motivo del rifiuto | `numberInput`, e2e `importi.strumenti` |
+| 3 · «50%» di un intestatario diventa 50 quote cambiando tipo | la forma delle quote si fissa alla prima cifra scritta: il 50% resta 50%, e su 200 quote ne vale 100 | `assetFigures`, e2e `importi.strumenti` |
+| 4 · «1.000 €» accettato come nominale in USD | il nominale si rilegge al cambio di valuta | `assetFigures`, e2e `importi.strumenti` |
+| 5 · il lordo unitario perde cifre salvando solo la nota | il lordo torna come è stato letto, senza arrotondarlo (`openDividend`) | `dividendFigures` |
+| 6 · una composizione nascosta blocca il salvataggio | non si chiede e non si salva; resta quella già sul documento | e2e `importi.strumenti` |
+| 7 · tre righe da 33,33% rifiutate | la somma si confronta in decimillesimi interi (`isWholeSum`) | `assetFigures` |
+
+Per i rilievi 2, 3 e 4 c'è anche una regola sola a valle: `draftProblem` legge ciò che l'utente ha scritto con la regola
+del momento del salvataggio, non con quella di quando è stato scritto. Il calcolatore del PMC da più broker aveva lo
+stesso difetto del rilievo 4 sui prezzi: le sue righe si rileggono allo stesso modo.
+
+Secondo giro (26/12, `8486b15`): quattro chiusi su cinque. Sul rilievo 1 restava scoperto un ISIN **sostituito** con un
+altro: `priceConvention` ne guardava la presenza e non il valore. Ora l'ISIN fa parte della convenzione, per ogni tipo di
+strumento, e il test copre la sostituzione. Per D-WF-27 non c'è un terzo giro: sul merge decide Giorgio.

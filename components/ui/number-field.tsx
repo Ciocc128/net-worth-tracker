@@ -45,6 +45,7 @@ export interface NumberFieldProps {
   readonly ariaLabel?: string;
   readonly placeholder?: string;
   readonly disabled?: boolean;
+  readonly autoFocus?: boolean;
   readonly inputRef?: React.Ref<HTMLInputElement>;
   /** Classes of the text box. */
   readonly className?: string;
@@ -77,6 +78,7 @@ export function NumberField({
   ariaLabel,
   placeholder,
   disabled,
+  autoFocus,
   inputRef,
   className,
   boxClassName,
@@ -200,6 +202,7 @@ export function NumberField({
           aria-describedby={message !== null ? messageId : describedBy}
           placeholder={placeholder}
           disabled={disabled}
+          autoFocus={autoFocus}
           className={cn(rule.signed && 'pointer-coarse:h-11 pointer-coarse:pl-11', className)}
         />
         {children}

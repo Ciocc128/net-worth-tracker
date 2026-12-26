@@ -55,13 +55,22 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   every number the expense form can leave empty now does. Step 2 keeps the counter in the eyebrow («Passo 2 di 2 ·
   Spesa variabile»).
 - **A typed figure is a `NumberField`, never `type="number"`** (VI1, 2026-12-23, `doc/specs/virgola-importi.md`; the
-  windows not yet moved are its VI2 and VI3). The form holds a `NumberDraft` (`Controller`, `numberFieldSchema` in
+  windows not yet moved are its VI3). The form holds a `NumberDraft` (`Controller`, `numberFieldSchema` in
   `lib/utils/numberFieldSchema.ts`), not a number: the text on screen, what it reads as, and the stored value it was
   opened with, which an untouched field gives back whole. Empty, unreadable and zero are three things. The app rewrites
   the text only when the field takes or loses the focus, never while one types. A save with an unreadable figure is
   never a dead button: it writes nothing and goes to the field, opening the section that hides it. The refusal of an
   array of fields (the instalments' sum) arrives under `errors.<name>.root`, not on the array itself. Pasting depends on
   real `paste` events: test it with the clipboard (`e2e/importiCases.ts`), never with `fill`.
+- **A form whose figures depend on its other fields** (VI2: trades, instruments, dividends) keeps `numberDraftSchema`
+  in the fields and reads them in ONE pure function per form (`tradeFigures.ts`, `assetFigures.ts`,
+  `dividendFigures.ts`, `manualSnapshotAmounts.ts`), called by `superRefine` for the refusals and by `transform` for
+  the numbers: `useForm<Input, unknown, Output>`, `FormNumberField` for the field. A figure the form does not show is
+  neither asked for nor lost: it goes back as it was opened. A derived figure (a bond's quote, a withholding per unit,
+  a quota in the other form) is not computed back into the stored one unless something it depends on was changed. A
+  rule that changes under a field (type, currency, ISIN) goes through `adoptRule`. `draftProblem` reads the text
+  again under the rule of the save, and a draft remembers that it was `pasted`, whatever refused it first. A summary prints «—» while one of
+  its figures cannot be read; only a preview that saves nothing (`TaxCalculatorModal`) keeps the last one that could.
 - **A delete on a ROW of a table arms in the row; a delete that needs a CHOICE is a modal** (2026-09-14, the Movimenti
   table): `useArmedDelete` on a plain row with the consequence printed in the row (`describeExpenseDeleteConsequence`)
   and one live region per table; `SeriesDeleteDialog` («solo questa o tutte le 12?», `describeSeriesDeleteReading`,

@@ -14,7 +14,7 @@
 
 | Spec | AFU | ATE · task | Stato |
 | --- | --- | --- | --- |
-| Virgola negli importi | [virgola-importi](virgola-importi.md) § 1 | §§ 2–7 · § 8: VI1 → VI2 → VI3a–c, VI1 prima di PD1 | Critico e diffuso, D-VI1–9 prese; VI1 scritta, da rivedere (Codex) e da provare su iPhone (P2, P5); VI2 e VI3 da fare |
+| Virgola negli importi | [virgola-importi](virgola-importi.md) § 1 | §§ 2–7 · § 8: VI1 → VI2 → VI3a–c, VI1 prima di PD1 | Critico e diffuso, D-VI1–9 prese; VI1 su `main` (#367); VI2 scritta, da rivedere (Codex); VI3 da fare |
 | Patrimonio — FIX Movimenti | [Specifica](../rendimenti-review/fix-movimenti.md) § 1 | §§ 2–5 · fase 0, prima di REN5 | Critico (D-REN32), unita (#350); la prova su Safari resta da fare |
 | Rendimenti — REN11 · Calendario italiano | [Specifica](../rendimenti-review/ren11.md) § 1 | §§ 2–5 · fase 0, prima di REN3a e REN12a | Critico e diffuso · unita il 23/12 (#364), collaudo concluso |
 | Rendimenti — REN17a · XIRR | [Specifica](../rendimenti-review/ren17a.md) § 1 | §§ 2–4 · fase 1, prima di REN5 e REN17b | Critico (D-REN32), unita (#354), non ancora usata dalle schermate; misura su iPhone del 25/12: 17 ms per strumento, 54 ms per il portafoglio ([REN5](../rendimenti-review/ren5.md) § 7) |

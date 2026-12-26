@@ -62,7 +62,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   transaction, with the optional fields populated ONLY for `sell`, so a caller indexes by id with no holes.
   `replayTransactions(txs)` is just `.state` of the same call.
 
-- **Fee as a cashflow row** (2026-10-21, `lib/utils/tradeFeeExpense.ts`, written by `assetTransactionUseCase` in the trade's own transaction): a buy or sell with `fees` and a fee category set in Impostazioni › Spese (`transferFeeCategoryId`, the one expense fees use) also writes a spending row on the trade's date, no account (the trade's settlement already debits `fees`, `computeCashDelta` unchanged — a second debit would pay twice), linked both ways (`AssetTransaction.feeExpenseId`, `Expense.feeOfTradeId`). An edit moves its amount and date, a delete or a cleared fee removes it; with no category the trade still saves and no row is written. `investedEur` and the XIRR flows still count the fee (the cash left); realized P&L stays net of the SELL fee. A trade saved before this has no row: saving it again creates it and recomputes the PMC, no script. Pinned by `tradeFeeExpense`, `assetTransactionWriteTx`.
+- **Fee as a cashflow row** (2026-10-21, `lib/utils/tradeFeeExpense.ts`, written by `assetTransactionUseCase` in the trade's own transaction): a buy or sell with `fees` and a fee category set in Impostazioni › Spese (`transferFeeCategoryId`, the one expense fees use) also writes a spending row on the trade's date, no account (the trade's settlement already debits `fees`, `computeCashDelta` unchanged — a second debit would pay twice), linked both ways (`AssetTransaction.feeExpenseId`, `Expense.feeOfTradeId`). An edit moves its amount and date, a delete or a cleared fee removes it (the form sends `fees: 0`, `resolveFeesToSend`: an absent key means «keep the old one», and until VI2 a cleared fee stayed); with no category the trade still saves and no row is written. `investedEur` and the XIRR flows still count the fee (the cash left); realized P&L stays net of the SELL fee. A trade saved before this has no row: saving it again creates it and recomputes the PMC, no script. Pinned by `tradeFeeExpense`, `assetTransactionWriteTx`.
 - **A sell credits its account NET of the tax the broker withheld** (2026-09-20, `AssetTransaction.withheldTaxEur`,
   SELL only, `>= 0`). In regime amministrato the tax leaves the proceeds the day of the sale; crediting the gross left
   the owner to lower the account by hand, and every verdict read that as «altre variazioni». `computeCashDelta` =
@@ -84,8 +84,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `describeSales` drop «circa»; the field keeps the name `estimatedTax` because stored overview payloads carry it.
   Storico's Driver keeps «tasse stimate»: a multi-year window mixes facts and estimates.
 - **«Tasse trattenute» follows the estimate until the owner types** (`TransactionDialog`): the gain moves with
-  quantity, price and fees, so the prefill is an effect on the RHF value gated by `isTaxTyped` (settled during render
-  on `(open, transaction)`); an EDIT never prefills. On a sell that credited its account gross (recorded before the
+  quantity, price and fees, so the prefill is an effect on the RHF value gated by `isTaxTyped` (the draft's own
+  `edited`); an EDIT never prefills. On a sell that credited its account gross (recorded before the
   field) the clause under the field is a warning (`describeWithheldTaxField`): typing a tax lowers the account TODAY,
   and a balance already aligned to the bank would lose it twice. Pinned by `e2e/assets.sale-tax.spec.ts`.
 
@@ -132,6 +132,9 @@ assets and the instrument's trades, and a trade changes both.
   authorizes nothing (no figure, no action, no opening position) until the caller drops its selection.
 - **The editor is filled once per opening** (instrument and trade): a reread of the instrument or a recomputed prefill
   never rewrites a draft. Reset the form and the «Vendi tutto» indicator on the same subject, never on derived values.
+- **A price is read the way it was when the editor opened** (`priceConvention`, 2026-12-26): nominal, ISIN, indexation
+  or currency changed by a reread stop the save and ask to reopen. «97,5» on a nominal gone from 1000 to 100 would
+  otherwise store 97,50 € over 975 € with only the note edited.
 - **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
   open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
   typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode

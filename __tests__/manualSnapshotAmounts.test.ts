@@ -5,71 +5,83 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ASSET_CLASS_SEQUENCE } from '@/lib/utils/allocationUtils';
-import {
-  emptyClassAmounts,
-  parseAmount,
-  sumClassAmounts,
-} from '@/lib/utils/manualSnapshotAmounts';
+import { emptyClassAmounts, readManualSnapshot, snapshotAssetValue, sumClassAmounts, type ManualSnapshotDrafts } from '@/lib/utils/manualSnapshotAmounts';
+import { EMPTY_DRAFT, EURO, PRECISE, priceRule, readableValue, typeDraft } from '@/lib/utils/numberInput';
+
+const euro = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 
 describe('emptyClassAmounts', () => {
   it('should offer one field per member of the AssetClass union, never a hand-written subset', () => {
     const amounts = emptyClassAmounts();
     expect(Object.keys(amounts).sort()).toEqual([...ASSET_CLASS_SEQUENCE].sort());
     // The two classes the six hard-coded fields used to drop.
-    expect(amounts).toHaveProperty('trendFollowing', '0');
-    expect(amounts).toHaveProperty('carry', '0');
-  });
-
-  it('should start every field at the string "0", not at 0 or an empty string', () => {
-    // The values feed <input type="number"> straight back; a number would make the field
-    // uncontrolled on the first keystroke.
-    expect(Object.values(emptyClassAmounts()).every((v) => v === '0')).toBe(true);
-  });
-});
-
-describe('parseAmount', () => {
-  it('should read a field the way the form means it', () => {
-    expect(parseAmount('1250.75')).toBe(1250.75);
-    expect(parseAmount(' 42 ')).toBe(42);
-    expect(parseAmount('0')).toBe(0);
-  });
-
-  it('should treat an absent or unusable field as zero, never as NaN', () => {
-    // A class left alone did not happen; it is not an error, and a NaN would poison the sum
-    // the user is asked to reconcile against the total.
-    expect(parseAmount('')).toBe(0);
-    expect(parseAmount('   ')).toBe(0);
-    expect(parseAmount(undefined)).toBe(0);
-    expect(parseAmount('abc')).toBe(0);
+    expect(readableValue(amounts.trendFollowing)).toBe(0);
+    expect(readableValue(amounts.carry)).toBe(0);
   });
 });
 
 describe('sumClassAmounts', () => {
-  it('should total every class the union knows', () => {
-    const amounts = { ...emptyClassAmounts(), equity: '60000', bonds: '30000', trendFollowing: '10000' };
-    expect(sumClassAmounts(amounts)).toBe(100000);
-  });
-
   it('should let a portfolio holding Trend Following and Carry reconcile against its total', () => {
     // The regression this module exists for: with six fields the sum could reach at most
-    // 90.000 against a 100.000 total, so the guard rejected every honest attempt.
-    const amounts = {
-      ...emptyClassAmounts(),
-      equity: '55000',
-      bonds: '25000',
-      trendFollowing: '12000',
-      carry: '8000',
-    };
+    // 80.000 against a 100.000 total, so the guard rejected every honest attempt.
+    const amounts = { ...emptyClassAmounts(), equity: euro('55.000'), bonds: euro('25000'), trendFollowing: euro('12000,50'), carry: euro('7.999,50') };
     expect(sumClassAmounts(amounts)).toBe(100000);
   });
 
   it('should ignore a key the union does not know', () => {
     // A stale key from an older document must not inflate the figure the user reconciles.
-    const amounts = { ...emptyClassAmounts(), equity: '100', legacyClass: '999' };
-    expect(sumClassAmounts(amounts)).toBe(100);
+    expect(sumClassAmounts({ ...emptyClassAmounts(), equity: euro('100'), legacyClass: euro('999') })).toBe(100);
   });
 
-  it('should be zero for an untouched form', () => {
+  it('should count an empty class as 0 and give no sum around one that cannot be read', () => {
     expect(sumClassAmounts(emptyClassAmounts())).toBe(0);
+    expect(sumClassAmounts({ ...emptyClassAmounts(), equity: euro('100'), bonds: EMPTY_DRAFT })).toBe(100);
+    expect(sumClassAmounts({ ...emptyClassAmounts(), equity: euro('100'), bonds: euro('1,5,0') })).toBeNull();
+  });
+});
+
+describe('readManualSnapshot', () => {
+  const form = (over: Partial<ManualSnapshotDrafts> = {}): ManualSnapshotDrafts => ({
+    totalNetWorth: euro('1.120,50'),
+    liquidNetWorth: euro('1120,50'),
+    illiquidNetWorth: euro('0'),
+    byClass: { ...emptyClassAmounts(), equity: euro('1120,50') },
+    assets: [],
+    ...over,
+  });
+  const row = (quantity: string, price: string) => ({
+    assetId: 'a',
+    ticker: 'UPU',
+    name: 'Upupa',
+    quantity: typeDraft(EMPTY_DRAFT, quantity, PRECISE),
+    price: typeDraft(EMPTY_DRAFT, price, priceRule('EUR')),
+  });
+
+  it('should read the three tabs, a class at 0 left out of the document', () => {
+    const { figures, problems } = readManualSnapshot(form({ assets: [row('2,5', '80,50')] }));
+    expect(problems).toEqual([]);
+    expect(figures).toEqual({
+      totalNetWorth: 1120.5,
+      liquidNetWorth: 1120.5,
+      illiquidNetWorth: 0,
+      byAssetClass: { equity: 1120.5 },
+      byAsset: [{ assetId: 'a', ticker: 'UPU', name: 'Upupa', quantity: 2.5, price: 80.5, totalValue: 201.25 }],
+    });
+  });
+
+  it('should name the field and the tab of what stops it, the first tab first', () => {
+    const { problems } = readManualSnapshot(
+      form({ illiquidNetWorth: EMPTY_DRAFT, byClass: { ...emptyClassAmounts(), bonds: euro('1,5,0') }, assets: [row('1.234', '80')] })
+    );
+    expect(problems.map(({ field, tab, label, isMissing }) => [field, tab, label, isMissing])).toEqual([
+      ['illiquid-net-worth', 'general', 'Patrimonio illiquido', true],
+      ['bonds', 'assetclass', 'Obbligazioni', false],
+      ['quantity-0', 'assets', 'Quantità di UPU', false],
+    ]);
+  });
+
+  it('should give no value to a row it cannot read', () => {
+    expect(snapshotAssetValue(row('10', '50'))).toBe(500);
+    expect(snapshotAssetValue(row('10', '5,0,0'))).toBeNull();
   });
 });

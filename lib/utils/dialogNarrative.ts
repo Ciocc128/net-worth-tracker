@@ -81,6 +81,11 @@ export function describeOutdatedSellAll(heldQuantity: number, heldLabel: string)
   );
 }
 
+/** The reading of a trade whose instrument is priced in another way than when the window opened: it cannot be saved. */
+export function describeChangedPricing(): ModalReading {
+  return negative('Nominale, ISIN, indicizzazione o valuta dello strumento sono cambiati mentre scrivevi. Chiudi e riapri: il prezzo ora si legge in un altro modo.');
+}
+
 // ── Failures ────────────────────────────────────────────────────────────────
 
 const USER_FACING_ERROR = Symbol.for('nwt.userFacingError');
