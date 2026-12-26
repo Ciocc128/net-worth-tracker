@@ -42,11 +42,11 @@ import {
   buildTemplateCsv,
   findPresentRows,
 } from '@/lib/utils/expenseImport';
-import { getExpensesByDateRange } from '@/lib/services/expenseService';
 import {
   commitImportPlan,
   deleteExpensesByImportBatch,
   ImportCommitError,
+  readSavedExpensesFromServer,
 } from '@/lib/services/expenseImportService';
 import { ImportPlan, PlannedExpenseRow, RawRow } from '@/types/expenseImport';
 import { ExpenseCategory } from '@/types/expenses';
@@ -123,7 +123,7 @@ async function findSavedRows(ownerId: string, plan: ImportPlan): Promise<Planned
   const end = new Date(dateTo.getFullYear(), dateTo.getMonth(), dateTo.getDate() + 2);
   let saved;
   try {
-    saved = await getExpensesByDateRange(ownerId, start, end);
+    saved = await readSavedExpensesFromServer(ownerId, start, end);
   } catch {
     throw new Error('Impossibile controllare le righe già presenti. Riprova.');
   }
@@ -163,6 +163,8 @@ export default function ExpenseImportSection({ onImported }: ExpenseImportSectio
   const [failedBatchId, setFailedBatchId] = useState<string | null>(null);
   const [lastBatch, setLastBatch] = useState<{ importBatchId: string; created: number } | null>(null);
   const [undoing, setUndoing] = useState(false);
+  // True while the chosen file is read against the account: a second file must wait.
+  const [checking, setChecking] = useState(false);
 
   const reset = () => {
     setPhase('idle');
@@ -187,6 +189,7 @@ export default function ExpenseImportSection({ onImported }: ExpenseImportSectio
     const file = e.target.files?.[0];
     if (!file || !ownerId) return;
     setFileName(file.name);
+    setChecking(true);
     try {
       const text = await file.text();
       const rows = parseImportCsv(text);
@@ -203,6 +206,8 @@ export default function ExpenseImportSection({ onImported }: ExpenseImportSectio
       toast.error(err instanceof Error ? err.message : 'Impossibile leggere il file CSV.');
       reset();
     }
+    // After the try/catch rather than in a `finally`: keeps the section compilable by the React Compiler.
+    setChecking(false);
   };
 
   const handleConfirm = async (plan: ImportPlan) => {
@@ -291,11 +296,15 @@ export default function ExpenseImportSection({ onImported }: ExpenseImportSectio
             </Button>
             <Button
               onClick={() => fileInputRef.current?.click()}
-              disabled={isDemo}
+              disabled={isDemo || checking}
               className="w-full sm:w-auto"
             >
-              <Upload className="mr-2 h-4 w-4" />
-              Carica file CSV
+              {checking ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload className="mr-2 h-4 w-4" />
+              )}
+              {checking ? 'Controllo…' : 'Carica file CSV'}
             </Button>
             <input
               ref={fileInputRef}

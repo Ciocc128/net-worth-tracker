@@ -23,6 +23,8 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
+  orderBy,
   query,
   where,
   writeBatch,
@@ -35,7 +37,7 @@ import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { createCategory, updateCategory } from '@/lib/services/expenseCategoryService';
 import { categoryMatchKey } from '@/lib/utils/expenseImport';
 import { ImportPlan } from '@/types/expenseImport';
-import { ExpenseCategory, ExpenseSubCategory } from '@/types/expenses';
+import { Expense, ExpenseCategory, ExpenseSubCategory } from '@/types/expenses';
 
 const EXPENSES_COLLECTION = 'expenses';
 const BATCH_LIMIT = 400; // mirror costCenterService chunking (Firestore hard limit is 500)
@@ -46,6 +48,25 @@ const genImportBatchId = (): string =>
   typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : `import-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+
+/**
+ * The saved rows of a period, for the «already present» check.
+ *
+ * `getDocsFromServer`, not `getDocs`: offline the second answers from the local cache, which may
+ * miss rows saved elsewhere, and the preview would call them new. Here it throws instead.
+ */
+export async function readSavedExpensesFromServer(userId: string, start: Date, end: Date): Promise<Expense[]> {
+  const snapshot = await getDocsFromServer(
+    query(
+      collection(db, EXPENSES_COLLECTION),
+      where('userId', '==', userId),
+      where('date', '>=', Timestamp.fromDate(start)),
+      where('date', '<=', Timestamp.fromDate(end)),
+      orderBy('date', 'desc')
+    )
+  );
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data(), date: d.data().date.toDate() }) as Expense);
+}
 
 /**
  * A bulk write that stopped part-way. Some rows may be saved, so the error carries the batch id

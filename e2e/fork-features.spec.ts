@@ -204,6 +204,42 @@ const IMPORT_CSV = [
 ].join('\r\n');
 
 test.describe('Import CSV delle spese (solo fork)', () => {
+  test('holds the upload button while it checks the file', async ({ page }) => {
+    await page.goto('/dashboard/settings?tab=cashflow');
+    const tile = page.getByRole('region', { name: 'Import CSV' });
+    await expect(tile.getByRole('button', { name: 'Carica file CSV' })).toBeEnabled({ timeout: 30_000 });
+
+    // A slow database: the check against the saved rows takes a few seconds.
+    await page.route(/127\.0\.0\.1:8080/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await route.continue();
+    });
+    await tile.getByLabel('Carica file CSV storico spese').setInputFiles({
+      name: 'e2e-slow.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(IMPORT_CSV, 'utf-8'),
+    });
+    await expect(tile.getByRole('button', { name: 'Controllo…' })).toBeDisabled();
+    await expect(tile.getByText('Da importare', { exact: true })).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('refuses the preview when it cannot read the saved rows', async ({ page }) => {
+    await page.goto('/dashboard/settings?tab=cashflow');
+    const tile = page.getByRole('region', { name: 'Import CSV' });
+    await expect(tile.getByRole('button', { name: 'Carica file CSV' })).toBeEnabled({ timeout: 30_000 });
+
+    // Offline the local cache would answer «nothing saved»: no preview, no «Importa».
+    await page.context().setOffline(true);
+    await tile.getByLabel('Carica file CSV storico spese').setInputFiles({
+      name: 'e2e-offline.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(IMPORT_CSV, 'utf-8'),
+    });
+    await expect(page.getByText('Impossibile controllare le righe già presenti. Riprova.')).toBeVisible({ timeout: 30_000 });
+    await expect(tile.getByRole('button', { name: /^Importa/ })).toHaveCount(0);
+    await page.context().setOffline(false);
+  });
+
   test('previews, commits and undoes a batch without touching categories', async ({ page }) => {
     await page.goto('/dashboard/settings?tab=cashflow');
 

@@ -19,7 +19,7 @@ l'id del lotto salvato su server (chiudere la pagina durante la scrittura lo per
 Una riga è **già presente** quando una voce salvata ha lo stesso giorno (fuso Europe/Rome), lo stesso importo con
 segno, la stessa categoria (nome e tipo), la stessa nota (maiuscole e spazi ignorati) e la stessa valuta. La
 sottocategoria non conta. L'abbinamento è uno a uno: due righe uguali nel file contro una voce salvata ne lasciano
-una nuova. Si leggono le voci del periodo coperto dal file.
+una nuova. Si leggono le voci del periodo coperto dal file, dal server: senza rete l'anteprima non si apre.
 
 ## Decisioni
 
