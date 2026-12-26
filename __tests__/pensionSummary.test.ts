@@ -17,6 +17,9 @@ import {
   type LedgerRow,
   type PensionMonthTable,
   hasPensionStrip,
+  buildPensionReturnPair,
+  buildPensionTaxPair,
+  type PensionMemberTax,
   PENSION_SECTION_IDS,
   selectPensionStrip,
   resolvePensionSections,
@@ -650,5 +653,114 @@ describe('planLedgerFocus and resolveLedgerFocus', () => {
     expect(resolveLedgerFocus(pending, [row('c')], 2026)).toBe('wait');
     expect(resolveLedgerFocus(pending, [], 2026)).toBe('move');
     expect(resolveLedgerFocus(pending, [row('z')], 2025)).toBe('drop');
+  });
+});
+
+describe('two contributors in columns (PD3)', () => {
+  const result = (over: Partial<NonNullable<PensionMemberBlock['return']>> = {}) => ({
+    windowStart: '2026-01',
+    windowEnd: '2026-06',
+    monthsCovered: 5,
+    startValue: 3_000,
+    endValue: 5_000,
+    valueGrowth: 2_000,
+    contributions: { tfr: 1_000, voluntary: 0, employer: 750, total: 1_750 },
+    marketGain: 250,
+    twr: 5,
+    annualizedTwr: 12,
+    personalReturn: 25,
+    isCoverageSuspicious: false,
+    isCoverageContradictory: false,
+    hasNoMovement: false,
+    ...over,
+  });
+  const tax = (over: Partial<PensionMemberTax> = {}): PensionMemberTax => ({
+    taxYear: 2026,
+    ral: 35_000,
+    voluntary: 500,
+    employer: 750,
+    tfr: 1_000,
+    deductible: 1_250,
+    deducted: 1_250,
+    ordinaryCeiling: 5_300,
+    extraAvailable: 0,
+    effectiveCeiling: 5_300,
+    remaining: 4_050,
+    taxSaving: 400,
+    employerInYear: 750,
+    showPlafond: false,
+    plafondCreatedThisYear: 0,
+    plafondResidual: 0,
+    isAccrualYear: false,
+    isUsageYear: false,
+    ...over,
+  });
+  const block = (name: string, over: Partial<PensionMemberBlock> = {}): PensionMemberBlock => ({
+    key: name,
+    kind: 'member',
+    name,
+    fundIds: [name],
+    fundNames: [`Fondo ${name}`],
+    value: 5_000,
+    registered: { voluntary: 500, employer: 750, tfr: 1_000 },
+    return: result(),
+    returnState: 'measured',
+    windowStart: '2026-01',
+    hasConfiguredStart: false,
+    tax: tax(),
+    ...over,
+  });
+  const values = (model: ReturnType<typeof buildPensionReturnPair>) =>
+    Object.fromEntries(model!.rows.map((row) => [row.key, row.values]));
+
+  it('is for exactly two: one and three contributors stay blocks', () => {
+    for (const blocks of [[block('Anna')], [block('Anna'), block('Marco'), block('Luca')]]) {
+      expect(buildPensionReturnPair(blocks)).toBeNull();
+      expect(buildPensionTaxPair(blocks)).toBeNull();
+    }
+  });
+
+  it('puts the two on the same rows, and an unmeasured one is blank', () => {
+    const model = buildPensionReturnPair([block('Anna'), block('Marco', { return: null, returnState: 'one-point' })]);
+    expect(model!.names).toEqual(['Anna', 'Marco']);
+    expect(values(model)).toEqual({
+      twr: [5, null],
+      annualized: [12, null],
+      gain: [250, null],
+      personal: [25, null],
+      contributions: [1_750, null],
+    });
+  });
+
+  it('drops the personal return when neither has an employer share', () => {
+    const none = result({ contributions: { tfr: 1_000, voluntary: 0, employer: 0, total: 1_000 } });
+    const model = buildPensionReturnPair([block('Anna', { return: none }), block('Marco', { return: none })]);
+    expect(model!.rows.map((row) => row.key)).not.toContain('personal');
+  });
+
+  it('keeps the instructions when neither is measured', () => {
+    const idle = { return: null, returnState: 'one-point' as const };
+    expect(buildPensionReturnPair([block('Anna', idle), block('Marco', idle)])).toBeNull();
+  });
+
+  it('ends the tax table on the TFR when neither has a plafond', () => {
+    const model = buildPensionTaxPair([block('Anna'), block('Marco', { tax: tax({ ral: null, taxSaving: null, tfr: 600 }) })]);
+    expect(values(model)).toEqual({
+      saving: [400, null],
+      deducted: [1_250, 1_250],
+      ceiling: [5_300, 5_300],
+      remaining: [4_050, 4_050],
+      tfr: [1_000, 600],
+    });
+  });
+
+  it('puts the plafond where the TFR was when either has one, and offers the TFR as an extra row', () => {
+    const model = buildPensionTaxPair([block('Anna', { tax: tax({ showPlafond: true, plafondResidual: 2_500 }) }), block('Marco')]);
+    expect(model!.rows.at(-1)).toMatchObject({ key: 'plafond', values: [2_500, null] });
+    expect(model!.extraRows.map((row) => row.key)).toContain('tfr');
+  });
+
+  it('stays in blocks when a fund is linked to nobody', () => {
+    expect(buildPensionTaxPair([block('Anna'), block('Fondo', { kind: 'unassigned', name: null, tax: null })])).toBeNull();
   });
 });

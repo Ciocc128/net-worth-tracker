@@ -66,6 +66,8 @@ const CASES: Array<[scenario: string, months: number]> = [
   ['senza-grafico', 1],
   ['non-misurabile', 7],
   ['non-assegnato', 7],
+  ['due-fondi', 5],
+  ['due-fondi-plafond', 5],
 ];
 
 for (const [scenario, months] of CASES) {
@@ -81,10 +83,29 @@ for (const [scenario, months] of CASES) {
       else await expectNoHoles(page, GRID, `${scenario} a ${width}`, OPTIONS);
       // Nothing is cut sideways: the table fits its tile.
       expect(await ledger(page).evaluate((tile) => tile.scrollWidth - tile.clientWidth), `larghezza a ${width}`).toBeLessThanOrEqual(0);
+      // The two-contributor tables fit their narrower tiles too (PD3).
+      for (const table of await page.getByRole('table', { name: /per contribuente$/ }).all()) {
+        const overflow = await table.evaluate((el) => el.getBoundingClientRect().right - el.closest('section')!.getBoundingClientRect().right);
+        expect(overflow, `tabella a due a ${width}`).toBeLessThan(0);
+      }
       await context.close();
     }
   });
 }
+
+test('due contribuenti: una colonna per persona, riga per riga', async ({ page }) => {
+  seed('due-fondi');
+  await open(page, 1440);
+  for (const name of ['Rendimento per contribuente', 'Anno fiscale 2026 per contribuente']) {
+    const table = page.getByRole('table', { name });
+    await expect(table.getByRole('columnheader')).toHaveText(['Anna', 'Marco']);
+  }
+  const tax = page.getByRole('table', { name: 'Anno fiscale 2026 per contribuente' });
+  // Each: 11 × (100 voluntary + 150 employer) = 2.750 deducted; without a plafond the last row is the TFR, 11 × 200.
+  await expect(tax.getByRole('row', { name: /^Dedotto/ }).getByRole('cell')).toHaveText([/^2\.750/, /^2\.750/]);
+  await expect(tax.getByRole('row', { name: /^TFR/ }).getByRole('cell')).toHaveText([/^2\.200/, /^2\.200/]);
+  await expect(page.getByRole('progressbar', { name: /^Dedotto/ })).toHaveCount(0);
+});
 
 test('11 mesi: sette in vista, i totali su tutto l’anno, poi tutti', async ({ page }) => {
   seed('11-mesi');

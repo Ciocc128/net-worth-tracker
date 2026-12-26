@@ -25,6 +25,9 @@ const PASSWORD = 'test1234';
 const FUND_ID = 'e2e-buchi-fund';
 const FUND_NAME = 'Fondo Ornitorinco';
 const MEMBER_ID = 'e2e-buchi-member';
+const SECOND_FUND_ID = 'e2e-buchi-fund-2';
+const SECOND_FUND_NAME = 'Fondo Fenicottero';
+const SECOND_MEMBER_ID = 'e2e-buchi-member-2';
 const YEAR = 2026;
 /** The last month with a snapshot: November, one before the spec's «today». */
 const LAST_MONTH = 11;
@@ -45,6 +48,8 @@ interface Scenario {
   unassigned?: boolean;
   /** One contribution of the year before, alone in its year. */
   pastYear?: boolean;
+  /** A second contributor with a fund of their own, on the same months (PD3). */
+  two?: boolean;
 }
 
 const BOTH: Nature[] = ['tfr', 'employer'];
@@ -60,6 +65,8 @@ const SCENARIOS: Record<string, Scenario> = {
   'non-misurabile': { months: 7, natures: BOTH, wild: true },
   'non-assegnato': { months: 7, natures: BOTH, unassigned: true },
   'anno-passato': { months: 1, natures: BOTH, pastYear: true },
+  'due-fondi': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true },
+  'due-fondi-plafond': { months: 11, natures: ['voluntary', 'tfr', 'employer'], two: true, plafond: true },
 };
 
 const AMOUNTS: Record<Nature, number> = { voluntary: 100, tfr: 200, employer: 150 };
@@ -86,6 +93,7 @@ async function reset(): Promise<void> {
   ]);
   const batch = db.batch();
   for (const doc of [...snapshots.docs, ...contributions.docs]) batch.delete(doc.ref);
+  batch.delete(db.collection('assets').doc(SECOND_FUND_ID));
   await batch.commit();
 }
 
@@ -123,9 +131,47 @@ async function seedScenario(scenario: Scenario): Promise<void> {
       userId: UID,
       familyMembers: [
         { id: MEMBER_ID, name: 'Anna', grossAnnualIncome: 35_000, isFirstEmploymentPost2007: scenario.plafond ?? false, firstEmploymentYear: 2015 },
+        ...(scenario.two ? [{ id: SECOND_MEMBER_ID, name: 'Marco', grossAnnualIncome: 45_000 }] : []),
       ],
     }),
   );
+
+  if (scenario.two) {
+    writes.push(
+      db.collection('assets').doc(SECOND_FUND_ID).set({
+        userId: UID,
+        name: SECOND_FUND_NAME,
+        ticker: '',
+        type: 'pensionFund',
+        assetClass: 'equity',
+        quantity: value,
+        currentPrice: 1,
+        currency: 'EUR',
+        isLiquid: false,
+        allocationRole: 'frozen',
+        pensionFundDetails: { familyMemberId: SECOND_MEMBER_ID },
+        lastPriceUpdate: noon(12, 1),
+        createdAt: noon(1, 1),
+        updatedAt: noon(12, 1),
+      }),
+    );
+    for (let month = first; month <= LAST_MONTH; month++) {
+      for (const source of scenario.natures) {
+        writes.push(
+          db.collection('pensionContributions').doc(`e2e-buchi-2-${month}-${source}`).set({
+            userId: UID,
+            assetId: SECOND_FUND_ID,
+            source,
+            amount: AMOUNTS[source],
+            date: noon(month, 10),
+            taxYear: YEAR,
+            deductible: source !== 'tfr',
+            createdAt: noon(month, 10),
+          }),
+        );
+      }
+    }
+  }
 
   for (let month = first; month <= LAST_MONTH; month++) {
     for (const source of scenario.natures) {
@@ -162,11 +208,16 @@ async function seedScenario(scenario: Scenario): Promise<void> {
           userId: UID,
           year,
           month: calendarMonth,
-          totalNetWorth: valueAt(month),
+          totalNetWorth: valueAt(month) * (scenario.two ? 2 : 1),
           liquidNetWorth: 0,
-          illiquidNetWorth: valueAt(month),
-          byAssetClass: { equity: valueAt(month) },
-          byAsset: [{ assetId: FUND_ID, ticker: '', name: FUND_NAME, quantity: valueAt(month), price: 1, totalValue: valueAt(month) }],
+          illiquidNetWorth: valueAt(month) * (scenario.two ? 2 : 1),
+          byAssetClass: { equity: valueAt(month) * (scenario.two ? 2 : 1) },
+          byAsset: [
+            { assetId: FUND_ID, ticker: '', name: FUND_NAME, quantity: valueAt(month), price: 1, totalValue: valueAt(month) },
+            ...(scenario.two
+              ? [{ assetId: SECOND_FUND_ID, ticker: '', name: SECOND_FUND_NAME, quantity: valueAt(month), price: 1, totalValue: valueAt(month) }]
+              : []),
+          ],
           assetAllocation: {},
           createdAt: new Date(Date.UTC(year, calendarMonth - 1, 28)),
         }),
