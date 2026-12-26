@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { BudgetItem } from '@/types/budget';
+import type { BudgetItem, BudgetPeriod } from '@/types/budget';
 import { buildPlanBar, computeBudgetPlan, type IncomeProposal, type PlanCategory, type VoiceForecast } from '@/lib/utils/budgetPlan';
 import {
   draftsOf,
@@ -45,7 +45,7 @@ const voice = (categoryId: string): DraftVoice => ({ kind: 'expense', scope: 'ca
 
 const forecast = (extra: Partial<VoiceForecast> = {}): VoiceForecast => ({
   months: 12, total: 1200, monthly: 100, monthsWithSpending: 12, peakShare: 1 / 12, spentInClosedMonths: 0, spentToDate: 0,
-  ordinaryMonthly: 100, seriesAhead: 0, forecast: 1200, hasOpenMonthlySeries: false, ...extra,
+  ordinaryMonthly: 100, seriesAhead: 0, singlesAhead: 0, promised: 0, forecast: 1200, hasOpenMonthlySeries: false, ...extra,
 });
 const line = (budget: BudgetItem | null, voiceForecast = forecast()): PlanCategory => ({
   categoryId: budget?.id ?? 'x', name: budget?.id ?? 'x', type: 'variable', forecast: voiceForecast, budget,
@@ -210,10 +210,35 @@ describe('the words of the window', () => {
   });
 
   it('compares with the forecast within what «Usa» rounds away', () => {
-    expect(describeForecastGap(1260, 1200, 'monthly').tone).toBe('equal');
-    expect(describeForecastGap(1260, 1200, 'annual')).toMatchObject({ tone: 'above' });
-    expect(text(describeForecastGap(3120, 4200, 'monthly').text)).toBe('−1.080 €');
-    expect(describeForecastGap(0, 1200, null).text).toBe('—');
+    const gap = (amount: number, period: BudgetPeriod, voiceForecast = forecast()) => describeForecastGap(voiceForecast, { amount, period }, 12);
+    expect(gap(105, 'monthly').tone).toBe('equal'); // 1260 against 1200
+    expect(gap(1260, 'annual')).toMatchObject({ tone: 'above' });
+    const saving = gap(260, 'monthly', forecast({ forecast: 4200 })); // 3120 against 4200
+    expect([saving.tone, text(saving.text)]).toEqual(['below', '−1.080 €']);
+    expect(describeForecastGap(forecast(), null, 12).text).toBe('—');
+  });
+
+  it('compares the budget as written, and never calls a short one a saving (D-IM17)', () => {
+    // 900 promised against 600 a year: the plan counts 900, the column says the 300 missing.
+    const promised = forecast({ singlesAhead: 900, promised: 900, forecast: 900 });
+    const gap = (amount: number, period: BudgetPeriod, voiceForecast = promised, remaining = 12) => {
+      const { tone, text: words } = describeForecastGap(voiceForecast, { amount, period }, remaining);
+      return [tone, text(words)];
+    };
+    expect(gap(600, 'annual')).toEqual(['short', '−300 €']);
+    expect(gap(890, 'annual')).toEqual(['short', '−10 €']); // too low by less than the rounding of «Usa»
+    expect(gap(900, 'annual')).toEqual(['equal', '= previsione']);
+    expect(gap(50, 'monthly')).toEqual(['short', '−300 €']); // 50 × 12 = 600
+    // In March: 200 spent in the closed months, 600 this month, 40 a month written: 200 + 400 against 200 + 600.
+    const spent = forecast({ spentInClosedMonths: 200, spentToDate: 800, singlesAhead: 600, forecast: 800 });
+    expect(gap(40, 'monthly', spent, 10)).toEqual(['short', '−200 €']);
+    expect(gap(500, 'annual', spent, 10)).toEqual(['short', '−300 €']);
+    // 80,01 a month against 80: 12 cents a year short, never «= previsione» (Codex review).
+    const fee = forecast({ ordinaryMonthly: 0, seriesAhead: 960.12, forecast: 960.12 });
+    expect(gap(80, 'monthly', fee)).toEqual(['short', '−0,12 €']);
+    // A rent of 800 a month in the calendar: 700 is not a saving (D-IM18).
+    const rent = forecast({ ordinaryMonthly: 0, seriesAhead: 9600, forecast: 9600 });
+    expect(gap(700, 'monthly', rent)).toEqual(['short', '−1.200 €']);
   });
 
   it('answers the closed rows', () => {

@@ -111,6 +111,18 @@ export const expenseTotalsRebuildSchema = z
     reason: z.string().max(100).optional(),
   })
   .strict();
+/**
+ * POST /api/performance/expenses (doc/rendimenti-review/ren12a.md § 2): the fingerprint of the owner's
+ * expenses, alone or with the rows of the same instant.
+ */
+export const performanceExpensesSchema = z
+  .object({
+    ownerId: z.string().min(1),
+    mode: z.enum(['fingerprint', 'flows']),
+    from: isoDateSchema.optional(),
+    dividendCategoryId: z.string().min(1).max(200).optional(),
+  })
+  .strict();
 /** POST /api/prices/update. */
 export const pricesUpdateSchema = accountOnlySchema;
 /** DELETE /api/assets/[assetId]: the body; the path's id is `assetIdParamSchema`. */

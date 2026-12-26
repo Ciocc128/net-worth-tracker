@@ -73,7 +73,7 @@ const WRITTEN_KEYS = [
   'idealAllocation', 'includePrimaryResidenceInFIRE', 'laborIncomeCategoryIds', 'monthlyEmailEnabled',
   'monthlyEmailRecipients', 'pensionReturnStartMonth', 'performanceExcludesCash', 'performanceIncludesExcludedAssets',
   'performanceIncludesPensionFunds', 'plannedAnnualExpenses', 'quarterlyEmailEnabled', 'rebalanceRule', 'riskFreeRate',
-  'semiAnnualEmailEnabled', 'spendingRolesEnabled', 'stampDutyEnabled', 'stampDutyRate', 'taxLosses',
+  'semiAnnualEmailEnabled', 'spendingRolesEnabled', 'spendingTrendMonths', 'stampDutyEnabled', 'stampDutyRate', 'taxLosses',
   'transferFeeCategoryId', 'transferFeeSubCategoryId', 'weeklyBudgetEmailEnabled', 'withdrawalRate',
   'yearlyEmailEnabled',
 ].sort();

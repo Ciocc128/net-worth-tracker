@@ -11,10 +11,13 @@ Specifica: Codex | Critica: Claude | Codice: Codex | Review: Claude (fresh sessi
 Verifica: Independent hand calculations and UTC / Europe/Rome regression tests.
 ```
 
+Implemented by Codex, reviewed by Claude and merged on 2026-12-23
+([PR #364](https://github.com/Ciocc128/net-worth-tracker/pull/364)). Giorgio completed the guided tour the same day.
+
 Giorgio approved the functional specification, all seven cases and the +5% control
 (D-REN37), then the scope clarifications and additional cases after Claude
-Opus’s critique ([D-REN38–41](README.md#33-ren11-decisions)). Implementation
-requires separate authorization.
+Opus’s critique ([D-REN38–41](README.md#33-ren11-decisions)). D-REN42
+authorized the implementation.
 
 ## 1. Outcome and scope (AFU)
 
@@ -301,8 +304,8 @@ The final gzip check is red only on the same three pre-existing routes.
 On the new baseline, TypeScript, ESLint, full Vitest (9,356 passed, 8 skipped),
 the 39 focused tests in each of the four timezone processes, and `perf:build`
 were repeated successfully. The emulator and browser results above refer to
-`5d814c2c` plus the same REN11 runtime changes. The owner's guided Mac tour
-is still outstanding. The final base `6595d0e3` incorporates #363, a
+`5d814c2c` plus the same REN11 runtime changes. The owner's guided tour
+was completed on 2026-12-23. The final base `6595d0e3` incorporates #363, a
 documentation-only change with no overlap with REN11. On 2026-12-23 Giorgio authorized the implementation commit, push
 and draft PR for Opus review (D-REN42), keeping the pre-existing gzip and mobile
 budget violations in the separate slimming work. No existing red ceiling is
@@ -330,4 +333,4 @@ reviewed `7f52779e` on base `6595d0e3`: no blocking findings. TypeScript and
 3. The specification index and decision register now reflect D-REN42.
 
 The review calls for documentation changes only in this PR, with no second
-review round. The owner's guided Mac tour remains open.
+review round. The owner's guided tour was completed on 2026-12-23, and the PR is merged.

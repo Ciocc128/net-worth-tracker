@@ -11,7 +11,7 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/firebase/config', () => ({ db: {}, auth: { currentUser: null } }));
 vi.mock('@/lib/firebase/admin', async () => (await import('./helpers/adminFake')).adminModule);
 
-import { fake } from './helpers/adminFake';
+import { adminDb, fake } from './helpers/adminFake';
 import {
   expenseTotalsYearFromData,
   rebuildAllExpenseTotals,
@@ -135,6 +135,55 @@ describe('the nightly check', () => {
     const result = await verifyExpenseTotals(UID, italy('2025-05-21T19:00:00'));
     expect(result.report.changed).toEqual(['2025-03']);
     expect(yearDoc(2025)!.months['03']!.cells.some((c) => c.categoryId === 'svago')).toBe(true);
+  });
+
+  it('REN12a A5 — keeps the last check where it was when the changed rows could not be read, and moves it when only the years failed', async () => {
+    storeMarch();
+    await rebuildAllExpenseTotals(UID, NOW);
+    await verifyExpenseTotals(UID, NOW);
+    const checked = () => (fake.get(`expense-totals-meta/${UID}`)!.lastVerifiedAt as Timestamp).toDate();
+    const collection = adminDb.collection;
+    /** A query fails when a filter on `field` is asked, as with a missing index; `aggregate` fails every sum. */
+    const failing = (field: string | null, aggregate = false) =>
+      vi.spyOn(adminDb, 'collection').mockImplementation(((name: string) => {
+        const wrap = (target: object): object =>
+          new Proxy(target, {
+            get: (inner, key) => {
+              const value = Reflect.get(inner, key);
+              if (name !== 'expenses' || typeof value !== 'function') return value;
+              if (key === 'aggregate' && aggregate) return () => { throw new Error('FAILED_PRECONDITION'); };
+              if (key !== 'where') return value;
+              return (asked: string, ...rest: unknown[]) => {
+                if (asked === field) throw new Error('FAILED_PRECONDITION');
+                return wrap(value(asked, ...rest));
+              };
+            },
+          });
+        return wrap(collection(name));
+      }) as typeof adminDb.collection);
+    const silenced = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const changedFail = failing('updatedAt');
+    await verifyExpenseTotals(UID, italy('2025-05-21T19:00:00'));
+    changedFail.mockRestore();
+    expect(checked()).toEqual(NOW);
+
+    const yearsFail = failing(null, true);
+    await verifyExpenseTotals(UID, italy('2025-05-22T19:00:00'));
+    yearsFail.mockRestore();
+    expect(checked()).toEqual(italy('2025-05-22T19:00:00'));
+    expect(silenced).toHaveBeenCalledTimes(2);
+    silenced.mockRestore();
+  });
+
+  it('REN12a — rebuilds the month of a row stamped before the last check by a device that is behind', async () => {
+    storeMarch();
+    await rebuildAllExpenseTotals(UID, NOW);
+    await verifyExpenseTotals(UID, NOW);
+    // Same count and sum: only `updatedAt` could tell, and it says two hours BEFORE the check.
+    fake.set('expenses/r2', { ...fake.get('expenses/r2')!, categoryId: 'svago', updatedAt: Timestamp.fromDate(italy('2025-05-20T17:00:00')) });
+    const result = await verifyExpenseTotals(UID, italy('2025-05-21T19:00:00'));
+    expect(result.report.changed).toEqual(['2025-03']);
   });
 
   it('builds the years with rows and no document (the lazy migration, § 7.1)', async () => {

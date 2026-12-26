@@ -6,6 +6,7 @@ import { calculateAssetValue, calculateTotalValue } from './assetService';
 import { monteCarloMarketForMergeWrite } from '@/lib/utils/monteCarloMarket';
 import { calculateFormulaEquityPercentage } from '@/lib/utils/equityBondsAutoTargets';
 import { parseTaxLosses } from '@/lib/utils/taxLosses';
+import { parseTrendMonths } from '@/lib/utils/trendMonths';
 import { rebalanceRuleForMergeWrite } from '@/lib/utils/allocationUtils';
 
 const ALLOCATION_TARGETS_COLLECTION = 'assetAllocationTargets';
@@ -185,6 +186,7 @@ export async function getSettings(
       idealAllocation: data.idealAllocation,
       rebalanceRule: data.rebalanceRule,
       taxLosses: parseTaxLosses(data.taxLosses),
+      spendingTrendMonths: parseTrendMonths(data.spendingTrendMonths),
       targets: data.targets as AssetAllocationTarget,
     };
   } catch (error) {
@@ -487,6 +489,10 @@ export async function setSettings(
           delete docData.taxLosses;
         }
       }
+      // The months of «Andamento del mese» (CF13): never cleared, an emptied choice is two empty lists.
+      if (settings.spendingTrendMonths !== undefined) {
+        docData.spendingTrendMonths = settings.spendingTrendMonths;
+      }
 
       // The Monte Carlo market assumptions (Impostazioni › Avanzate): same shape as idealAllocation
       // above — this branch writes WITHOUT merge, so a caller that omits the key must not have it dropped.
@@ -711,6 +717,11 @@ export async function setSettings(
       // A merge recurses into maps, but `rows` is an array: it is replaced whole.
       if ('taxLosses' in settings) {
         docData.taxLosses = settings.taxLosses !== undefined ? serializeTaxLosses(settings.taxLosses) : deleteField();
+      }
+
+      // The months of «Andamento del mese» (CF13): two arrays, each replaced whole by the merge.
+      if (settings.spendingTrendMonths !== undefined) {
+        docData.spendingTrendMonths = settings.spendingTrendMonths;
       }
 
       // Same shape as idealAllocation above — this branch merges, so omitting the key would leave a

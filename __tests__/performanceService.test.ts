@@ -1102,6 +1102,7 @@ describe('buildCacheKey', () => {
     base: { options: {}, pensionEntryMonth: null, pensionFlows: [] as PensionBoundaryFlow[], portfolioFlows: [] as PortfolioBoundaryFlow[] },
     riskFreeRate: 2.5,
     dividendCategoryId: 'div-cat',
+    expenseFingerprint: 'v1n10caaaa',
   }
 
   it('is stable for identical inputs', () => {
@@ -1113,8 +1114,8 @@ describe('buildCacheKey', () => {
     // l'utente continua a leggere numeri pre-fix per 6 ore. Il test è qui perché il bump è manuale
     // e va ricordato — se questa asserzione fallisce dopo un cambio di matematica, è corretto
     // aggiornarla; se fallisce senza, qualcuno ha rotto il prefisso.
-    expect(buildCacheKey(baseline).startsWith('v11-')).toBe(true)
-    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v11-')).toBe(true)
+    expect(buildCacheKey(baseline).startsWith('v12-')).toBe(true)
+    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v12-')).toBe(true)
   })
 
   it('ignores the order snapshots arrive in', () => {
@@ -1191,6 +1192,13 @@ describe('buildCacheKey', () => {
     expect(empty).not.toBe(buildCacheKey(baseline))
     expect(empty).toBe(buildCacheKey({ ...baseline, snapshots: [] }))
     expect(buildCacheKey({ ...baseline, snapshots: [], riskFreeRate: 0 })).not.toBe(empty)
+  })
+
+  it('changes with the fingerprint of the expenses, also without snapshots, and says when nobody vouches for them (REN12a)', () => {
+    const corrected = { ...baseline, expenseFingerprint: 'v1n10cbbbb' }
+    expect(buildCacheKey(corrected)).not.toBe(buildCacheKey(baseline))
+    expect(buildCacheKey({ ...corrected, snapshots: [] })).not.toBe(buildCacheKey({ ...baseline, snapshots: [] }))
+    expect(buildCacheKey({ ...baseline, expenseFingerprint: null })).toContain('unverified')
   })
 
   it('ignores sub-euro noise in snapshot values', () => {

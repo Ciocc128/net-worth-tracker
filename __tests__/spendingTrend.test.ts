@@ -13,8 +13,6 @@ import {
   parseTrendChoice,
   readSpendingTrend,
   resolveTrendComparison,
-  scissorsAt,
-  scissorsRestDay,
   type TrendMonthPeriod,
 } from '@/lib/utils/spendingTrend';
 import {
@@ -25,7 +23,7 @@ import {
   previousComparisonWindow,
   currentComparisonWindow,
 } from '@/lib/utils/tracciamentoSummary';
-import { describeExcludedMonths, describeSpendingTrend, describeTrackingClosedAnswers } from '@/lib/utils/cashflowNarrative';
+import { describeTrendMonths, describeSpendingTrend, describeTrackingClosedAnswers } from '@/lib/utils/cashflowNarrative';
 import { narrativeToText as rawText, type Narrative } from '@/lib/utils/narrative';
 
 /** The sentence as typed: the euro sign's no-break space read as a space. */
@@ -135,7 +133,7 @@ describe('buildSpendingTrend — fixture A', () => {
   it('should write the reference sentence', () => {
     const reading = readSpendingTrend(trend, resolveTrendComparison(trend, null));
     expect(narrativeToText(describeSpendingTrend(reading))).toBe(
-      'Al 25 ottobre hai speso 1.182 €, 7 € in più di un mese normale agli stessi giorni. Al 25 i mesi normali avevano speso tra 1.150 € (settembre) e 1.200 € (agosto): sei dentro.',
+      'Al 25 ottobre hai speso 1.182 €, 7 € in più di un mese normale agli stessi giorni. Un mese normale chiude a 1.225 €.',
     );
   });
 
@@ -284,93 +282,40 @@ describe('splitNormalMonths', () => {
   });
 });
 
-describe('buildSpendingTrend — the scissors, the excluded line and the ceiling', () => {
+describe('buildSpendingTrend — the mean, the excluded line and the ceiling', () => {
   // Six closed months Apr–Sep 2026 (one row on the 1st), case A's totals; the period is October.
   const totals = [2000, 2100, 1900, 2050, 4300, 2000];
   const rows = totals.map((amount, i) => row({ amount: -amount, date: at(2026, 4 + i, 1) }));
   const trend = buildSpendingTrend(rows, OCTOBER, NOW);
 
-  it('averages the five normal months, with the scissors from the lowest to the highest of them on each day', () => {
+  it('averages the five normal months', () => {
     const media = option(trend, 'media');
     expect(media.months).toBe(5);
     expect(media.label).toBe('Media 5 mesi');
     expect(media.total).toBe(2010);
-    // Every month spends on the 1st: the scissors are the totals on every day, the out-of-scale August left out.
-    expect(trend.envelope?.low[30]).toEqual({ year: 2026, month: 6, value: 1900 });
-    expect(trend.envelope?.high[0]).toEqual({ year: 2026, month: 5, value: 2100 });
-    expect(trend.envelope?.low).toHaveLength(31);
   });
 
   it('names the month left out whole, with its total', () => {
-    expect(trend.excluded).toEqual([{ year: 2026, month: 8, total: 4300 }]);
-    expect(describeExcludedMonths(trend.excluded)?.replace(/[\u00a0\u202f]/g, ' ')).toBe('Fuori dalla media 1 mese fuori scala: agosto (4.300 €).');
-    expect(describeExcludedMonths([])).toBeNull();
+    expect(trend.months.filter((m) => !m.kept)).toEqual([{ year: 2026, month: 8, total: 4300, outOfScale: true, kept: false, manual: null }]);
+    expect(describeTrendMonths(trend)).toBe('Media di 5 mesi su 6. Fuori scala: agosto.');
   });
 
-  it('says the scissors of today and leaves the ceiling to the chart and the verdict (D-CF36)', () => {
+  it('closes on the normal month and leaves the ceiling to the chart and the verdict (D-CF41)', () => {
     const media = option(trend, 'media');
     const sentence = (cap: number | null) => narrativeToText(describeSpendingTrend(readSpendingTrend(trend, media, cap)));
     expect(sentence(null)).toBe(
-      'Al 25 ottobre hai speso 0 €, 2.010 € in meno di un mese normale agli stessi giorni. Al 25 i mesi normali avevano speso tra 1.900 € (giugno) e 2.100 € (maggio): sei sotto il più leggero.',
+      'Al 25 ottobre hai speso 0 €, 2.010 € in meno di un mese normale agli stessi giorni. Un mese normale chiude a 2.010 €.',
     );
     expect(sentence(1800)).toBe(sentence(null));
   });
 
-  it('says how a closed month closed among the normal ones, on its last day', () => {
+  it('stops at the whole month in a closed one', () => {
     const september = buildSpendingTrend(rows, { kind: 'month', year: 2026, month: 9 }, NOW);
-    expect(scissorsRestDay(september)).toBe(30);
-    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(september, option(september, 'media'))))).toContain(
-      'Un mese normale chiudeva tra 1.900 € (giugno) e 4.300 € (agosto).', // five months before September: none excluded
-    );
-  });
-
-  it('has no scissors ahead of today, nor without the mean', () => {
-    const december = buildSpendingTrend(rows, { kind: 'month', year: 2026, month: 12 }, NOW);
-    expect(scissorsRestDay(december)).toBeNull();
-    expect(readSpendingTrend(december, option(december, 'media')).scissors).toBeNull();
-    expect(readSpendingTrend(trend, option(trend, 'precedente')).scissors).toBeNull();
+    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(september, option(september, 'media'))))).toMatch(/un mese normale sull'intero mese\.$/);
   });
 
   it('draws no ceiling in a closed month', () => {
     const september = buildSpendingTrend(rows, { kind: 'month', year: 2026, month: 9 }, NOW);
     expect(readSpendingTrend(september, option(september, 'media'), 1800).cap).toBeNull();
-  });
-});
-
-describe('the scissors of today (CF11, D-CF36, § 10.2)', () => {
-  // Three normal months (cumulative at the 10th: A 900 €, B 700 €, C 1.000 €; totals 2.000, 2.400, 2.200) and
-  // three more so the mean has six months and excludes none; the period is October 2026, today the 10th.
-  const TEN = at(2026, 10, 10);
-  const month = (m: number, byTenth: number, total: number) => [
-    row({ amount: -byTenth, date: at(2026, m, 5) }),
-    row({ amount: -(total - byTenth), date: at(2026, m, 20) }),
-  ];
-  const rows = [
-    ...month(4, 900, 2000), // A: the smallest total
-    ...month(5, 700, 2400), // B: the largest total, the lowest on the 10th
-    ...month(6, 1000, 2200), // C: the highest on the 10th
-    ...month(7, 800, 2100),
-    ...month(8, 850, 2150),
-    ...month(9, 950, 2250),
-  ];
-  const withSpent = (spent: number) => [...rows, row({ amount: -spent, date: at(2026, 10, 3) })];
-
-  it('reads each end at the day, not the curves of the lightest and heaviest month by total', () => {
-    const trend = buildSpendingTrend(rows, OCTOBER, TEN);
-    expect(trend.excluded).toEqual([]);
-    const scissors = scissorsAt(trend, 10);
-    expect(scissors?.low).toEqual({ year: 2026, month: 5, value: 700 });
-    expect(scissors?.high).toEqual({ year: 2026, month: 6, value: 1000 });
-    expect(scissorsRestDay(trend)).toBe(10);
-  });
-
-  it.each([
-    [650, 'sei sotto il più leggero'],
-    [800, 'sei dentro'],
-    [1050, 'sei sopra il più pesante'],
-  ])('with %i € spent at the 10th says «%s»', (spent, where) => {
-    const trend = buildSpendingTrend(withSpent(spent), OCTOBER, TEN);
-    const text = narrativeToText(describeSpendingTrend(readSpendingTrend(trend, option(trend, 'media'))));
-    expect(text).toContain(`Al 10 i mesi normali avevano speso tra 700 € (maggio) e 1.000 € (giugno): ${where}.`);
   });
 });

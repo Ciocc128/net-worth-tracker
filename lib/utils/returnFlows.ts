@@ -83,6 +83,86 @@ export function distributionTaxEur(dividend: DividendReceipt): number {
   return dividend.taxAmountEur ?? dividend.taxAmount ?? 0;
 }
 
+/** One distribution of a window: a registry record, or an income row no record names. */
+interface WindowDistribution {
+  date: Date;
+  gross: number;
+  net: number;
+  tax: number;
+  /** Paid by an instrument or an account of the base (§ 5.3). */
+  insideBase: boolean;
+}
+
+/**
+ * Every distribution of a window, with who paid it: the ONE scope the return corrections and the
+ * printed totals share, so a figure of dividends can never disagree with the return it is part of.
+ */
+function listDistributions(
+  expenses: Expense[],
+  context: ReturnFlowContext,
+  dividendCategoryId: string | undefined,
+  startDate: Date,
+  endDate: Date
+): WindowDistribution[] {
+  const excluded = new Set(context.excludedAssetIds);
+  const inWindow = (date: Date) => date >= startDate && date <= endDate;
+  const out: WindowDistribution[] = [];
+
+  // A record names its row whatever the window: the two can fall in different months.
+  const namedRows = new Set<string>();
+  for (const dividend of context.dividends) {
+    if (dividend.expenseId) namedRows.add(dividend.expenseId);
+    if (!inWindow(dividend.paymentDate)) continue;
+    out.push({
+      date: dividend.paymentDate,
+      gross: distributionGrossEur(dividend),
+      // Read, never gross − tax: a record without a gross has its net in both, and the tax would leave twice.
+      net: dividend.netAmountEur ?? dividend.netAmount,
+      tax: distributionTaxEur(dividend),
+      insideBase: !excluded.has(dividend.assetId),
+    });
+  }
+
+  // Income rows in the dividend category that no record names: the interest of their account.
+  if (dividendCategoryId) {
+    for (const expense of expenses) {
+      if (expense.type !== 'income' || expense.categoryId !== dividendCategoryId || !inWindow(expense.date)) continue;
+      if (namedRows.has(expense.id)) continue;
+      const insideBase = !(expense.linkedCashAssetId && excluded.has(expense.linkedCashAssetId));
+      out.push({ date: expense.date, gross: expense.amount, net: expense.amount, tax: 0, insideBase });
+    }
+  }
+
+  return out;
+}
+
+/** What the base distributed in a window, in euro. */
+export interface DistributionTotals {
+  gross: number;
+  net: number;
+}
+
+/**
+ * The dividends, coupons and interest the base paid in a window (D-REN53): `gross` is
+ * −Σ `measuredAdjustment` of `buildReturnFlowAdjustments` on the same arguments.
+ *
+ * @param endDate - Last instant of the window, ALREADY capped by `resolveFlowCutoff`
+ */
+export function sumDistributions(
+  expenses: Expense[],
+  context: ReturnFlowContext,
+  dividendCategoryId: string | undefined,
+  startDate: Date,
+  endDate: Date
+): DistributionTotals {
+  const totals: DistributionTotals = { gross: 0, net: 0 };
+  for (const distribution of listDistributions(expenses, context, dividendCategoryId, startDate, endDate)) {
+    if (!distribution.insideBase) continue;
+    totals.gross += distribution.gross;
+    totals.net += distribution.net;
+  }
+  return totals;
+}
 
 /**
  * The last instant whose rows count in the flow (§ 5.4): the end of the Italian day the RUNNING
@@ -121,7 +201,6 @@ export function buildReturnFlowAdjustments(
   startDate: Date,
   endDate: Date
 ): Map<string, MonthlyReturnAdjustment> {
-  const excluded = new Set(context.excludedAssetIds);
   const inWindow = (date: Date) => date >= startDate && date <= endDate;
   const out = new Map<string, MonthlyReturnAdjustment>();
   const add = (date: Date, cashflow: number, measured: number) => {
@@ -147,24 +226,10 @@ export function buildReturnFlowAdjustments(
     add(trade.date, -trade.withheldTaxEur, 0);
   }
 
-  // The registry: D_gross (payer inside the base) and T_distributions.
-  const namedRows = new Set<string>();
-  for (const dividend of context.dividends) {
-    if (dividend.expenseId) namedRows.add(dividend.expenseId);
-    if (!inWindow(dividend.paymentDate)) continue;
-    const tax = dividendCategoryId ? distributionTaxEur(dividend) : 0;
-    const measured = excluded.has(dividend.assetId) ? 0 : -distributionGrossEur(dividend);
-    add(dividend.paymentDate, -tax, measured);
-  }
-
-  // Income rows in the dividend category that no record names: the interest of their account.
-  if (dividendCategoryId) {
-    for (const expense of expenses) {
-      if (expense.type !== 'income' || expense.categoryId !== dividendCategoryId || !inWindow(expense.date)) continue;
-      if (namedRows.has(expense.id)) continue;
-      if (expense.linkedCashAssetId && excluded.has(expense.linkedCashAssetId)) continue;
-      add(expense.date, 0, -expense.amount);
-    }
+  // D_gross (payer inside the base) and T_distributions (whoever paid).
+  for (const distribution of listDistributions(expenses, context, dividendCategoryId, startDate, endDate)) {
+    const tax = dividendCategoryId ? distribution.tax : 0;
+    add(distribution.date, -tax, distribution.insideBase ? -distribution.gross : 0);
   }
 
   return out;

@@ -10,7 +10,7 @@
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { BudgetPeriod } from '@/types/budget';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
-import { PLAN_HISTORY_MONTHS, planYear, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
+import { PLAN_HISTORY_MONTHS, committedFloor, committedTotal, isBelowCommitted, planYear, writtenSpending, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
 import { getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
@@ -127,20 +127,44 @@ export function planBarLabel(part: PlanBarPart, remaining: number): string {
 }
 
 export interface VoiceNote {
-  tone: 'calendar' | 'muted';
+  tone: 'calendar' | 'muted' | 'warning';
   text: string;
 }
 
 /**
- * The one note under a row's name: a series that moves the forecast away from the average, or why a
- * voice without a budget is proposed «all'anno» — the few months, or the one that weighs too much
- * («9 mesi su 12» would not explain a peak).
+ * The one note under a row's name. First a budget below what is already spent or promised, in amber; then
+ * what the calendar holds: a series that moves the forecast away from the average, and the single expenses
+ * promised; last, why a voice without a budget is proposed «all'anno» — the few months, or the one that
+ * weighs too much («9 mesi su 12» would not explain a peak).
  */
-export function describeVoiceNote(voice: VoiceForecast, remaining: number, proposed: BudgetPeriod | null): VoiceNote | null {
-  const series = voice.seriesAhead / remaining;
-  if (series > 0 && Math.abs(voice.ordinaryMonthly + series - voice.monthly) > 10) {
-    return { tone: 'calendar', text: `in calendario ${euro(series)} al mese` };
+export function describeVoiceNote(
+  voice: VoiceForecast,
+  remaining: number,
+  proposed: BudgetPeriod | null,
+  budget: { amount: number; period: BudgetPeriod } | null = null,
+): VoiceNote | null {
+  const promised = voice.promised > 0;
+  if (budget && isBelowCommitted(budget.amount, voice, budget.period, remaining)) {
+    const annual = budget.period === 'annual';
+    const spent = voice.singlesAhead - voice.promised + (annual ? voice.spentInClosedMonths : 0) > 0.005;
+    const ahead = voice.seriesAhead > 0 ? 'in calendario' : promised ? 'promessi' : null;
+    let what = 'Già spesi';
+    if (ahead && spent) what = `Già spesi o ${ahead}`;
+    else if (ahead) what = voice.seriesAhead > 0 ? 'In calendario' : 'Già promessi';
+    // Up to the euro: 900,40 promised against a budget of 900 must not read «già promessi 900».
+    // Cents on the whole, before dividing: 960,04 a year is above 80 a month, and must print 81.
+    const upToEuro = (total: number, months: number) => euro(Math.ceil(Math.round(total * 100) / (months * 100)));
+    // Single expenses have no figure «al mese»: the lowest budget that covers them stands for it. A series has one.
+    const monthly = () => (voice.singlesAhead > 0 ? euro(committedFloor(voice, 'monthly', remaining)) : upToEuro(voice.seriesAhead, remaining));
+    const amount = annual ? upToEuro(committedTotal(voice, 'annual'), 1) : `${monthly()} al mese`;
+    return { tone: 'warning', text: `${what} ${amount}: il budget è più basso.` };
   }
+  const series = voice.seriesAhead / remaining;
+  const calendar = [
+    ...(series > 0 && Math.abs(voice.ordinaryMonthly + series - voice.monthly) > 10 ? [`in calendario ${euro(series)} al mese`] : []),
+    ...(promised ? [`già promessi ${euro(voice.promised)}`] : []),
+  ];
+  if (calendar.length > 0) return { tone: 'calendar', text: calendar.join(' · ') };
   if (proposed !== 'annual' || voice.monthsWithSpending === 0) return null;
   if (voice.monthsWithSpending > 6) {
     return { tone: 'muted', text: `${formatPercentageIt(voice.peakShare * 100, 0)} in un mese: meglio all'anno` };
@@ -149,15 +173,25 @@ export function describeVoiceNote(voice: VoiceForecast, remaining: number, propo
   return { tone: 'muted', text: `${count} su ${voice.months}: meglio all'anno` };
 }
 
-export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above'; text: string };
+export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above' | 'short'; text: string };
 
 /**
  * «vs previsione», on the year: equal within what «Usa» rounds away (60 € a year for a monthly budget, 25 for
- * an annual one).
+ * an annual one). It reads the budget as written (D-IM17): `E` takes in what is already spent or in the calendar, and
+ * would say «= previsione» of a budget too low to pay for it. That budget is `short`, never a saving.
  */
-export function describeForecastGap(expected: number, forecast: number, period: BudgetPeriod | null): ForecastGap {
-  if (period === null) return { tone: 'none', text: '—' };
-  const gap = expected - forecast;
+export function describeForecastGap(
+  voice: VoiceForecast,
+  budget: { amount: number; period: BudgetPeriod } | null,
+  remaining: number,
+): ForecastGap {
+  if (budget === null) return { tone: 'none', text: '—' };
+  const { period } = budget;
+  const gap = writtenSpending(budget, voice, remaining) - voice.forecast;
+  if (isBelowCommitted(budget.amount, voice, period, remaining)) {
+    // Short by less than a euro is still short: in cents, or it would print «−0 €».
+    return { tone: 'short', text: `−${cachedFormatCurrencyEUR(Math.abs(gap), Math.abs(gap) >= 1)}` };
+  }
   if (Math.abs(gap) <= (period === 'monthly' ? 60 : 25)) return { tone: 'equal', text: '= previsione' };
   return gap < 0 ? { tone: 'below', text: `−${euro(gap)}` } : { tone: 'above', text: `+${euro(gap)}` };
 }

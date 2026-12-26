@@ -268,3 +268,55 @@ describe('the readers on the test month (CA2–CA4)', () => {
     }
   });
 });
+
+/**
+ * `verify` (doc/rendimenti-review/ren12a.md § 3): Rendimenti takes a total only when the rows confirm it. January
+ * 2025 has 200 in its total and 300 in its row unless a case says otherwise; 2024 is untouched and always a total.
+ */
+describe('loadExpenseFlows with verify (REN12a)', () => {
+  const NOW = italy('2025-05-20T19:00:00');
+  const income = (id: string, amount: number, date: string) => row(id, { type: 'income', categoryId: 'stipendio', amount, date: italy(date) });
+  const old = income('old', 50, '2024-06-10T12:00:00');
+  const was = income('a', 200, '2025-01-10T12:00:00');
+  const is = income('a', 300, '2025-01-10T12:00:00');
+  const running = income('m', 10, '2025-05-02T12:00:00');
+
+  async function read(rows: Expense[], totalled: Expense[], verify?: { changedRows: Expense[] | null }, countRows?: ExpenseFlowSource['countRows'] | 'none') {
+    const between = (from: Date, to: Date) => rows.filter((r) => r.date >= from && r.date <= to);
+    const source: ExpenseFlowSource = {
+      readBounds: async () => ({ oldest: old.date, newest: running.date }),
+      readYears: async (years) => years.map((year) => buildYearTotals('owner', year, totalled.filter((r) => italyMonthOf(r.date).year === year), NOW)),
+      readRows: async (from, to) => between(from, to),
+      readCategoryRows: async () => [],
+      ...(countRows === 'none' ? {} : { countRows: countRows ?? (async (from, to) => between(from, to).length) }),
+    };
+    const flows = await loadExpenseFlows('owner', source, { now: NOW, from: null, ...(verify ? { verify } : {}) });
+    return Object.fromEntries(flows.map((r) => [`${italyMonthOf(r.date).year}-${italyMonthOf(r.date).month}`, { amount: r.amount, total: r.aggregateCount !== undefined }]));
+  }
+  const total = (amount: number) => ({ amount, total: true });
+  const real = (amount: number) => ({ amount, total: false });
+
+  it('takes the totals the rows confirm, a changed row of the running month included', async () => {
+    expect(await read([old, was, running], [old, was, running], { changedRows: [running] })).toEqual({ '2024-6': total(50), '2025-1': total(200), '2025-5': real(10) });
+  });
+
+  it('reads the whole year of a changed row from its rows, and only that year', async () => {
+    expect(await read([old, is, running], [old, was, running], { changedRows: [is] })).toEqual({ '2024-6': total(50), '2025-1': real(300), '2025-5': real(10) });
+    // Without `verify` (Storico, FIRE) the total is taken as before.
+    expect((await read([old, is, running], [old, was, running]))['2025-1']).toEqual(total(200));
+  });
+
+  it('finds a deletion by the count: no changed row can tell it', async () => {
+    expect(await read([old, running], [old, was, running], { changedRows: [] })).toEqual({ '2024-6': total(50), '2025-5': real(10) });
+  });
+
+  it('uses no total when the changed rows are unknown, the count fails or nobody can count', async () => {
+    const silenced = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const everyRow = { '2024-6': real(50), '2025-1': real(300), '2025-5': real(10) };
+    const [rows, totalled] = [[old, is, running], [old, was, running]];
+    expect(await read(rows, totalled, { changedRows: null })).toEqual(everyRow);
+    expect(await read(rows, totalled, { changedRows: [] }, async () => { throw new Error('no index'); })).toEqual(everyRow);
+    expect(await read(rows, totalled, { changedRows: [] }, 'none')).toEqual(everyRow);
+    silenced.mockRestore();
+  });
+});

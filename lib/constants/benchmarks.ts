@@ -19,7 +19,8 @@ import { BenchmarkDefinition } from '@/types/benchmarks';
  *  - VTI: Vanguard Total Stock Market (US total market, from 2001)
  *  - VBR: Vanguard Small-Cap Value (US small-cap value, from 2004)
  *
- * All benchmarks assume annual rebalancing back to target weights.
+ * Every model returns to its target weights after the December close and drifts in between
+ * (`lib/utils/benchmarkSeries.ts`). The weights must be positive and sum to 1.
  *
  * Update checklist when adding a benchmark:
  *  1. Add entry to BENCHMARKS[] below

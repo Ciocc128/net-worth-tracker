@@ -13,23 +13,49 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
  * No DOM: the options are handed to `QueryObserver`, which is what `useQuery` mounts.
  */
 
-const { getAllPerformanceDataMock, fetchPerformanceYieldsMock } = vi.hoisted(() => ({
+const { getAllPerformanceDataMock, calculatePerformanceForPeriodMock, readPerformanceFlowsMock, fetchExpenseFingerprintMock, fetchPerformanceYieldsMock } = vi.hoisted(() => ({
   getAllPerformanceDataMock: vi.fn(),
+  calculatePerformanceForPeriodMock: vi.fn(),
+  readPerformanceFlowsMock: vi.fn(),
+  fetchExpenseFingerprintMock: vi.fn(),
   fetchPerformanceYieldsMock: vi.fn(),
 }));
 
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
-vi.mock('@/lib/services/performanceService', () => ({ getAllPerformanceData: getAllPerformanceDataMock }));
+vi.mock('@/lib/services/performanceService', () => ({
+  getAllPerformanceData: getAllPerformanceDataMock,
+  calculatePerformanceForPeriod: calculatePerformanceForPeriodMock,
+  performanceExpensesFrom: () => null,
+}));
+vi.mock('@/lib/services/expenseTotalsClient', () => ({ readPerformanceFlows: readPerformanceFlowsMock, fetchExpenseFingerprint: fetchExpenseFingerprintMock }));
 vi.mock('@/lib/services/performanceYieldsService', () => ({ fetchPerformanceYields: fetchPerformanceYieldsMock }));
 
-import { buildPerformanceQueries, describeYieldPeriods, mergePerformanceYields, withYields } from '@/lib/query/performanceQueries';
+import {
+  buildPerformanceQueries as buildQueries,
+  describeYieldPeriods,
+  expenseFingerprintQueryOptions,
+  ExpensesMovedError,
+  mergePerformanceYields,
+  performanceDataQueryOptions,
+  performanceKeyOf,
+  performanceRangeQueryOptions,
+  resolveExpenseReading,
+  withYields,
+  type ExpenseReading,
+} from '@/lib/query/performanceQueries';
 import { EMPTY_PERFORMANCE_YIELDS, type PerformanceYieldPeriod, type PerformanceYields } from '@/lib/utils/dividendYield';
+import { queryKeys } from '@/lib/query/queryKeys';
 import type { PerformanceInputs, PerformanceSetup } from '@/lib/services/performanceService';
 import type { PerformanceData, PerformanceMetrics } from '@/types/performance';
 
 const OWNER = 'u1';
 const INPUTS: PerformanceInputs = { snapshots: [], settings: null, assets: [], contributions: [], trades: [], dividends: [] };
-const SETUP = { cacheKey: 'v11-fork-2026-10-key', now: new Date('2026-10-04T10:00:00Z') } as PerformanceSetup;
+const SETUP = {
+  cacheKeyFor: (fingerprint: string | null) => `v12-fork-2026-10-key-x${fingerprint ?? 'unverified'}`,
+  base: { snapshots: [], pensionFlows: [], portfolioFlows: [] },
+  now: new Date('2026-10-04T10:00:00Z'),
+} as unknown as PerformanceSetup;
+const READING: ExpenseReading = { fingerprint: 'fp1', readAt: 1000 };
 const PERIODS: PerformanceYieldPeriod[] = [
   { key: 'ytd', startDate: new Date('2026-01-01T00:00:00.000Z'), dividendEndDate: new Date('2026-10-04T10:00:00.000Z'), numberOfMonths: 9 },
   { key: 'allTime', startDate: new Date('2023-02-01T00:00:00.000Z'), dividendEndDate: new Date('2026-10-04T10:00:00.000Z'), numberOfMonths: 44 },
@@ -39,6 +65,12 @@ const YIELDS: PerformanceYields = { ...EMPTY_PERFORMANCE_YIELDS, yocGross: 3.2, 
 function metrics(overrides: Partial<PerformanceMetrics> = {}): PerformanceMetrics {
   return { ...EMPTY_PERFORMANCE_YIELDS, timeWeightedReturn: 7, hasInsufficientData: false, ...overrides } as PerformanceMetrics;
 }
+
+/** The page at rest: the expenses read, no custom range. */
+const buildPerformanceQueries = (input: Omit<Parameters<typeof buildQueries>[0], 'reading' | 'readingExpenses' | 'range'> & Partial<Parameters<typeof buildQueries>[0]>) =>
+  buildQueries({ reading: READING, readingExpenses: false, range: null, ...input });
+/** What the service answers: the payload and the fingerprint of its rows. */
+const read = (snapshotCount: number, expenseFingerprint: string | null = 'fp1') => ({ data: { snapshotCount }, expenseFingerprint });
 
 let client: QueryClient;
 let unsubscribes: Array<() => void>;
@@ -75,7 +107,7 @@ describe('buildPerformanceQueries', () => {
     expect(fetchPerformanceYieldsMock).toHaveBeenCalledWith(OWNER, PERIODS);
     // Positive anchor: the metrics read did start, with the caller's inputs, and is still out.
     expect(getAllPerformanceDataMock).toHaveBeenCalledTimes(1);
-    expect(getAllPerformanceDataMock).toHaveBeenCalledWith(OWNER, false, INPUTS, SETUP.now);
+    expect(getAllPerformanceDataMock).toHaveBeenCalledWith(OWNER, false, INPUTS, SETUP.now, 'fp1');
     expect(data.getCurrentResult().isLoading).toBe(true);
   });
 
@@ -99,7 +131,7 @@ describe('buildPerformanceQueries', () => {
   });
 
   it('should ask no yields when no period can be measured, and still read the metrics', async () => {
-    getAllPerformanceDataMock.mockResolvedValue({ snapshotCount: 1 });
+    getAllPerformanceDataMock.mockResolvedValue(read(1));
 
     const { data } = mount(buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: [], paused: false }));
 
@@ -110,7 +142,7 @@ describe('buildPerformanceQueries', () => {
   it('should name the metrics by owner and cache key, the yields by owner and windows', () => {
     const queries = buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false });
 
-    expect(queries.data.queryKey).toEqual(['performance', 'data', OWNER, SETUP.cacheKey]);
+    expect(queries.data.queryKey).toEqual(['performance', 'data', OWNER, SETUP.cacheKeyFor('fp1')]);
     expect(queries.yields.queryKey).toEqual(['performance', 'yields', OWNER, `2026-10|${describeYieldPeriods(PERIODS)}`]);
   });
 
@@ -118,15 +150,192 @@ describe('buildPerformanceQueries', () => {
     const previous = { snapshotCount: 3, lastUpdated: new Date('2026-10-04T10:00:00Z') } as PerformanceData;
     const sameOwner = buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false });
     const otherOwner = buildPerformanceQueries({ ownerId: 'u2', inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false });
-    const previousQuery = { queryKey: ['performance', 'data', OWNER, 'v11-fork-2026-10-older-key'] };
+    const previousQuery = { queryKey: ['performance', 'data', OWNER, 'v12-fork-2026-10-older-key'] };
 
     expect(sameOwner.data.placeholderData(previous, previousQuery)).toBe(previous);
     expect(otherOwner.data.placeholderData(previous, previousQuery)).toBeUndefined();
     // C8: the old month is never shown under the new month’s query.
-    expect(sameOwner.data.placeholderData({ ...previous, lastUpdated: new Date('2026-09-30T12:00:00Z') }, { queryKey: ['performance', 'data', OWNER, 'v11-fork-2026-09-older-key'] })).toBeUndefined();
+    expect(sameOwner.data.placeholderData({ ...previous, lastUpdated: new Date('2026-09-30T12:00:00Z') }, { queryKey: ['performance', 'data', OWNER, 'v12-fork-2026-09-older-key'] })).toBeUndefined();
     const oldYields = { ytd: YIELDS };
     expect(sameOwner.yields.placeholderData(oldYields, { queryKey: ['performance', 'yields', OWNER, '2026-10|old'] })).toBe(oldYields);
     expect(sameOwner.yields.placeholderData(oldYields, { queryKey: ['performance', 'yields', OWNER, '2026-09|old'] })).toBeUndefined();
+  });
+});
+
+describe('the fingerprint of the expenses (REN12a)', () => {
+  const RANGE = { start: { year: 2026, month: 1 }, end: { year: 2026, month: 3 } };
+  const FINGERPRINT_KEY = queryKeys.expenses.fingerprint(OWNER);
+  const dataKey = (reading: ExpenseReading) => queryKeys.performance.data(OWNER, performanceKeyOf(SETUP, reading));
+  const fetchData = (reading: ExpenseReading) => client.fetchQuery(performanceDataQueryOptions(OWNER, INPUTS, SETUP, reading));
+
+  it('should not hold the yields, while the metrics wait for it', async () => {
+    mount(buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false, reading: null, readingExpenses: true }));
+
+    await vi.waitFor(() => expect(fetchPerformanceYieldsMock).toHaveBeenCalledTimes(1));
+    expect(getAllPerformanceDataMock).not.toHaveBeenCalled();
+  });
+
+  it('should compute nothing on the known fingerprint while it is being asked again', () => {
+    const queries = buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: PERIODS, paused: false, readingExpenses: true, range: RANGE });
+
+    expect([queries.data.enabled, queries.custom.enabled]).toEqual([false, false]);
+    // The key stays the known one: what is in the cache under it stays on screen.
+    expect(queries.data.queryKey).toEqual(dataKey(READING));
+  });
+
+  it('should read a state as pending, known, unverified, and a failure over a known value as unverified', () => {
+    const state = { status: 'success' as const, data: 'fp1' as string | null | undefined, dataUpdatedAt: 10, errorUpdatedAt: 0 };
+    expect(resolveExpenseReading(undefined)).toBeNull();
+    expect(resolveExpenseReading({ ...state, status: 'pending', data: undefined })).toBeNull();
+    expect(resolveExpenseReading(state)).toEqual({ fingerprint: 'fp1', readAt: 10 });
+    expect(resolveExpenseReading({ ...state, data: null })).toEqual({ fingerprint: null, readAt: 10 });
+    expect(resolveExpenseReading({ ...state, status: 'error', errorUpdatedAt: 20 })).toEqual({ fingerprint: null, readAt: 20 });
+  });
+
+  it('should give every unverified reading a name of its own', () => {
+    expect(performanceKeyOf(SETUP, { fingerprint: null, readAt: 1 })).not.toBe(performanceKeyOf(SETUP, { fingerprint: null, readAt: 2 }));
+    expect(performanceKeyOf(SETUP, { fingerprint: 'fp1', readAt: 1 })).toBe(performanceKeyOf(SETUP, { fingerprint: 'fp1', readAt: 2 }));
+  });
+
+  it('should keep a payload under the fingerprint of its rows, and send the page there', async () => {
+    getAllPerformanceDataMock.mockResolvedValue(read(7, 'fp2'));
+
+    await expect(fetchData(READING)).rejects.toBeInstanceOf(ExpensesMovedError);
+
+    expect(client.getQueryData(dataKey(READING))).toBeUndefined();
+    expect(client.getQueryData(dataKey({ fingerprint: 'fp2', readAt: 0 }))).toEqual({ snapshotCount: 7 });
+    expect(client.getQueryData(FINGERPRINT_KEY)).toBe('fp2');
+    // A move is not a failure to try again.
+    expect(getAllPerformanceDataMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('should wait for a fingerprint already on its way instead of overwriting it, and read again when it is the one asked', async () => {
+    let answer!: (fingerprint: string) => void;
+    fetchExpenseFingerprintMock.mockReturnValue(new Promise<string>((resolve) => { answer = resolve; }));
+    // The rows of a temporary row first, then those of the key asked.
+    getAllPerformanceDataMock.mockResolvedValueOnce(read(7, 'fp2')).mockResolvedValueOnce(read(5, 'fp1'));
+    void client.fetchQuery(expenseFingerprintQueryOptions(OWNER));
+
+    const fetched = fetchData(READING);
+    await vi.waitFor(() => expect(client.getQueryData(dataKey({ fingerprint: 'fp2', readAt: 0 }))).toBeDefined());
+    answer('fp1');
+
+    expect(await fetched).toEqual({ snapshotCount: 5 });
+    expect(client.getQueryData(FINGERPRINT_KEY)).toBe('fp1');
+  });
+
+  /**
+   * Codex's review of REN12a. Capital 1000 -> 1300 in the month. The rows of the late read hold an income of 300, so
+   * its return is (1300 - 1000 - 300) / (1000 + 300 / 2) = 0% (the flow weighs half the month); the income is then
+   * deleted: (1300 - 1000) / 1000 = 30%.
+   * The fingerprint without the income is read, and finished, before the late answer lands.
+   */
+  describe('an answer that lands after a newer fingerprint was read', () => {
+    const INCOME_200: ExpenseReading = { fingerprint: 'income-200', readAt: 1 };
+    const CLEAN: ExpenseReading = { fingerprint: 'clean', readAt: 2 };
+
+    /** The page's reading of the fingerprint: asked of the server, and finished. */
+    async function readFingerprint(answer: string) {
+      fetchExpenseFingerprintMock.mockResolvedValue(answer);
+      await client.fetchQuery(expenseFingerprintQueryOptions(OWNER));
+    }
+
+    it('should leave the periods on the newer fingerprint', async () => {
+      let answerLate!: (answer: ReturnType<typeof read>) => void;
+      const withReturn = (percent: number, fingerprint: string) => ({ data: { allTime: { timeWeightedReturn: percent } }, expenseFingerprint: fingerprint }) as unknown as ReturnType<typeof read>;
+      getAllPerformanceDataMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; })).mockResolvedValueOnce(withReturn(30, 'clean'));
+
+      await readFingerprint('income-200');
+      const late = fetchData(INCOME_200).catch((error) => error);
+      await readFingerprint('clean');
+      await fetchData(CLEAN);
+      answerLate(withReturn(0, 'income-300'));
+
+      expect(await late).toBeInstanceOf(ExpensesMovedError);
+      expect(client.getQueryState(FINGERPRINT_KEY)).toMatchObject({ data: 'clean', fetchStatus: 'idle' });
+      expect(client.getQueryData(dataKey(CLEAN))).toMatchObject({ allTime: { timeWeightedReturn: 30 } });
+      // The late payload is right for its own rows, and waits under their name only.
+      expect(client.getQueryData(dataKey({ fingerprint: 'income-300', readAt: 0 }))).toMatchObject({ allTime: { timeWeightedReturn: 0 } });
+    });
+
+    it('should leave the custom range on the newer fingerprint', async () => {
+      let answerLate!: (answer: { fingerprint: string; rows: never[] }) => void;
+      readPerformanceFlowsMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; }));
+      calculatePerformanceForPeriodMock.mockResolvedValue(metrics({ timeWeightedReturn: 0, hasInsufficientData: true }));
+
+      await readFingerprint('income-200');
+      const late = client.fetchQuery(performanceRangeQueryOptions(OWNER, SETUP, INCOME_200, RANGE)).catch((error) => error);
+      await readFingerprint('clean');
+      answerLate({ fingerprint: 'income-300', rows: [] });
+
+      expect(await late).toBeInstanceOf(ExpensesMovedError);
+      expect(client.getQueryData(FINGERPRINT_KEY)).toBe('clean');
+    });
+
+    it('should read the rows again when the newer reading is the fingerprint asked', async () => {
+      let answerLate!: (answer: ReturnType<typeof read>) => void;
+      getAllPerformanceDataMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; })).mockResolvedValueOnce(read(5, 'clean'));
+
+      await readFingerprint('clean');
+      const late = fetchData(CLEAN);
+      await readFingerprint('clean');
+      answerLate(read(7, 'income-300'));
+
+      expect(await late).toEqual({ snapshotCount: 5 });
+      expect(client.getQueryData(FINGERPRINT_KEY)).toBe('clean');
+    });
+
+    it('should not go back to a known fingerprint after a reading that failed', async () => {
+      let answerLate!: (answer: ReturnType<typeof read>) => void;
+      getAllPerformanceDataMock.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; }));
+
+      await readFingerprint('income-200');
+      const late = fetchData(INCOME_200).catch((error) => error);
+      fetchExpenseFingerprintMock.mockRejectedValue(new Error('route down'));
+      await client.fetchQuery(expenseFingerprintQueryOptions(OWNER)).catch(() => undefined);
+      answerLate(read(7, 'income-300'));
+
+      expect(await late).toBeInstanceOf(ExpensesMovedError);
+      expect(resolveExpenseReading(client.getQueryState<string | null>(FINGERPRINT_KEY))?.fingerprint).toBeNull();
+    });
+  });
+
+  it('should fail for real, not as a move, when the rows never settle on the fingerprint that is still the one asked', async () => {
+    fetchExpenseFingerprintMock.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve('fp1'), 5); }));
+    getAllPerformanceDataMock.mockImplementation(async () => {
+      void client.fetchQuery(expenseFingerprintQueryOptions(OWNER));
+      return read(7, 'fp2');
+    });
+
+    // A move would leave the page waiting under a key that nothing fills: a skeleton with no way out.
+    const failure = await client.fetchQuery({ ...performanceDataQueryOptions(OWNER, INPUTS, SETUP, READING), retry: false }).catch((error) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ExpensesMovedError);
+    expect(getAllPerformanceDataMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('should answer an unverified question with whatever rows it read', async () => {
+    getAllPerformanceDataMock.mockResolvedValue(read(3, null));
+
+    expect(await fetchData({ fingerprint: null, readAt: 5 })).toEqual({ snapshotCount: 3 });
+    expect(client.getQueryState(FINGERPRINT_KEY)).toBeUndefined();
+  });
+
+  it('A6 — should measure a custom range under the same rule, and keep only the same months on screen meanwhile', async () => {
+    readPerformanceFlowsMock.mockResolvedValue({ fingerprint: 'fp2', rows: [] });
+    calculatePerformanceForPeriodMock.mockResolvedValue(metrics({ timeWeightedReturn: 0, startDate: PERIODS[0].startDate, dividendEndDate: PERIODS[0].dividendEndDate, numberOfMonths: 3 }));
+    fetchPerformanceYieldsMock.mockResolvedValue({ custom: YIELDS });
+
+    await expect(client.fetchQuery(performanceRangeQueryOptions(OWNER, SETUP, READING, RANGE))).rejects.toBeInstanceOf(ExpensesMovedError);
+    const moved = await client.fetchQuery({ ...performanceRangeQueryOptions(OWNER, SETUP, { fingerprint: 'fp2', readAt: 0 }, RANGE), staleTime: Infinity });
+    expect(moved).toMatchObject({ timeWeightedReturn: 0, yocGross: 3.2 });
+
+    const { custom } = buildPerformanceQueries({ ownerId: OWNER, inputs: INPUTS, setup: SETUP, periods: [], paused: false, range: RANGE });
+    const previousQuery = { queryKey: performanceRangeQueryOptions(OWNER, SETUP, { fingerprint: 'fp0', readAt: 0 }, RANGE).queryKey };
+    const otherMonths = { queryKey: performanceRangeQueryOptions(OWNER, SETUP, READING, { ...RANGE, end: { year: 2026, month: 4 } }).queryKey };
+    expect(custom.placeholderData(moved, previousQuery)).toBe(moved);
+    expect(custom.placeholderData(moved, otherMonths)).toBeUndefined();
   });
 });
 

@@ -50,6 +50,7 @@ const DECLARED: Record<string, Declaration> = {
   'lib/services/recurringReminderService.ts': { kind: 'no-call', reason: 'writes the answer fields only (debitCheck*, seriesEndConfirmedOn)' },
   'lib/services/payslipService.ts': { kind: 'no-call', reason: 'clears linkedPayslipId only, when a payslip is deleted (DB3)' },
   // ── readers ──
+  'lib/server/performanceExpenses.ts': { kind: 'no-call', reason: 'reads only, in a read-only transaction' },
   'lib/server/emailPeriodComparison.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/server/monthlyEmailService.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/server/weeklyBudgetEmailService.ts': { kind: 'no-call', reason: 'reads only' },

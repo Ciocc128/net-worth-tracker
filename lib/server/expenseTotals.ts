@@ -13,7 +13,7 @@
  * `expenseFlowSourceAdmin` is the Admin twin of the client reader, for the Hall of Fame in the cron.
  */
 
-import { AggregateField, Timestamp } from 'firebase-admin/firestore';
+import { AggregateField, Timestamp, type Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
 import type { Expense } from '@/types/expenses';
 import {
@@ -41,6 +41,7 @@ import {
   expenseTotalsYearFromData,
   type ExpenseFlowSource,
 } from '@/lib/utils/expenseTotals';
+import { changedSince } from '@/lib/utils/expenseFingerprint';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { rebuildAllExpenseTotalsIn, type RebuildAllResult } from '@/lib/server/expenseTotalsRebuildAll';
 
@@ -48,7 +49,7 @@ const EXPENSES = 'expenses';
 
 // ─── Reading ────────────────────────────────────────────────────────────────
 
-function expenseFromDoc(id: string, data: FirebaseFirestore.DocumentData): Expense {
+export function expenseFromDoc(id: string, data: FirebaseFirestore.DocumentData): Expense {
   return {
     id,
     ...data,
@@ -61,19 +62,24 @@ function expenseFromDoc(id: string, data: FirebaseFirestore.DocumentData): Expen
 /** A stored year document as the pure layer reads it: the shared parser, re-exported for the tests. */
 export { expenseTotalsYearFromData };
 
-async function readRows(userId: string, from: Date, to: Date): Promise<Expense[]> {
-  const snap = await adminDb
+/** A query on its own, or — with a transaction — at that transaction's instant. */
+const getQuery = (query: FirebaseFirestore.Query, tx?: Transaction) => (tx ? tx.get(query) : query.get());
+
+const rowsBetween = (userId: string, from: Date, to: Date) =>
+  adminDb
     .collection(EXPENSES)
     .where('userId', '==', userId)
     .where('date', '>=', Timestamp.fromDate(from))
-    .where('date', '<=', Timestamp.fromDate(to))
-    .get();
+    .where('date', '<=', Timestamp.fromDate(to));
+
+async function readRows(userId: string, from: Date, to: Date, tx?: Transaction): Promise<Expense[]> {
+  const snap = await getQuery(rowsBetween(userId, from, to), tx);
   return snap.docs.map((doc) => expenseFromDoc(doc.id, doc.data()));
 }
 
-async function readBounds(userId: string): Promise<{ oldest: Date; newest: Date } | null> {
+async function readBounds(userId: string, tx?: Transaction): Promise<{ oldest: Date; newest: Date } | null> {
   const edge = (direction: 'asc' | 'desc') =>
-    adminDb.collection(EXPENSES).where('userId', '==', userId).orderBy('date', direction).limit(1).get();
+    getQuery(adminDb.collection(EXPENSES).where('userId', '==', userId).orderBy('date', direction).limit(1), tx);
   const [oldest, newest] = await Promise.all([edge('asc'), edge('desc')]);
   const first = oldest.docs[0]?.data().date;
   const last = newest.docs[0]?.data().date;
@@ -86,20 +92,28 @@ async function readYearDocs(userId: string): Promise<ExpenseTotalsYear[]> {
   return snap.docs.map((doc) => expenseTotalsYearFromData(doc.data()));
 }
 
-/** The Admin reader of `loadExpenseFlows` (lib/utils/expenseTotals.ts). */
-export function expenseFlowSourceAdmin(userId: string): ExpenseFlowSource {
+/**
+ * The Admin reader of `loadExpenseFlows` (lib/utils/expenseTotals.ts).
+ *
+ * @param tx - Every read inside this transaction, so all of them see one instant (Rendimenti)
+ */
+export function expenseFlowSourceAdmin(userId: string, tx?: Transaction): ExpenseFlowSource {
   return {
-    readBounds: () => readBounds(userId),
+    readBounds: () => readBounds(userId, tx),
     readYears: async (years) => {
       if (years.length === 0) return [];
       const refs = years.map((year) => adminDb.collection(EXPENSE_TOTALS_COLLECTION).doc(expenseTotalsDocId(userId, year)));
-      const snaps = await adminDb.getAll(...refs);
+      const snaps = await (tx ? tx.getAll(...refs) : adminDb.getAll(...refs));
       return snaps.filter((snap) => snap.exists).map((snap) => expenseTotalsYearFromData(snap.data()!));
     },
-    readRows: (from, to) => readRows(userId, from, to),
+    readRows: (from, to) => readRows(userId, from, to, tx),
     readCategoryRows: async (categoryId) => {
-      const snap = await adminDb.collection(EXPENSES).where('userId', '==', userId).where('categoryId', '==', categoryId).get();
+      const snap = await getQuery(adminDb.collection(EXPENSES).where('userId', '==', userId).where('categoryId', '==', categoryId), tx);
       return snap.docs.map((doc) => expenseFromDoc(doc.id, doc.data()));
+    },
+    countRows: async (from, to) => {
+      const count = rowsBetween(userId, from, to).count();
+      return (await (tx ? tx.get(count) : count.get())).data().count;
     },
   };
 }
@@ -226,11 +240,7 @@ export async function rebuildAllExpenseTotals(userId: string, now: Date = new Da
 
 /** `count()` + `sum('amount')` of the rows in `[from, to]`: 1 read per 1.000 index entries. */
 export async function aggregateRows(userId: string, from: Date, to: Date): Promise<{ rowCount: number; amountSum: number }> {
-  const snap = await adminDb
-    .collection(EXPENSES)
-    .where('userId', '==', userId)
-    .where('date', '>=', Timestamp.fromDate(from))
-    .where('date', '<=', Timestamp.fromDate(to))
+  const snap = await rowsBetween(userId, from, to)
     .aggregate({ rows: AggregateField.count(), amount: AggregateField.sum('amount') })
     .get();
   const data = snap.data();
@@ -259,24 +269,31 @@ export interface VerifyResult {
  *
  *   0. the year documents (Y) and the rows' bounds (2), read once;
  *   1. the running month, rebuilt from its rows (Em);
- *   2. the rows changed since the last run (`updatedAt >`): their months, rebuilt — a row edited in
- *      the running month costs nothing more, one in a closed month costs that month's rows;
+ *   2. the rows changed since the last run (`updatedAt >`, with the fingerprint's margin for a slow
+ *      device): their months, rebuilt — a row edited in the running month costs nothing more, one
+ *      in a closed month costs that month's rows;
  *   3. per year document, `count` + `sum` over the year against Σ of its months; a year that
  *      differs is measured month by month (12 aggregations) and the months that differ are rebuilt
  *      — it finds the rows added or deleted by a writer that did not ask (CU5);
  *   4. the years with rows and no document (or an old `schemaVersion`), built whole (§ 7.1);
- *   5. `lastVerifiedAt` = the start of the run.
+ *   5. `lastVerifiedAt` = the start of the run, ONLY when step 2 completed (D-REN46): Rendimenti
+ *      looks for changed rows after that instant, so moving it past rows whose months were never
+ *      rebuilt would lose them. Steps 3 and 4 do not hold it back: the count test of the reader
+ *      covers what they would have found.
  *
  * Each step's failure is logged and the next still runs; the cron goes on to the Hall of Fame,
  * which reads every month it cannot trust from its rows.
  */
 export async function verifyExpenseTotals(userId: string, now: Date = new Date()): Promise<VerifyResult> {
   const report: VerifyReport = { current: [], changed: [], mismatched: [], missingYears: [] };
-  const step = async (name: string, body: () => Promise<void>) => {
+  /** Whether the step completed. */
+  const step = async (name: string, body: () => Promise<void>): Promise<boolean> => {
     try {
       await body();
+      return true;
     } catch (error) {
       console.error(`[expense-totals] nightly check, step «${name}» failed`, { userId, error });
+      return false;
     }
   };
   const currentMonth = italyMonthOf(now);
@@ -295,14 +312,14 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
   });
 
   const metaRef = adminDb.collection(EXPENSE_TOTALS_META_COLLECTION).doc(userId);
-  await step('righe modificate', async () => {
+  const changedRebuilt = await step('righe modificate', async () => {
     const meta = await metaRef.get();
     const lastVerifiedAt = meta.exists ? meta.data()?.lastVerifiedAt : null;
     if (!lastVerifiedAt) return;
     const changed = await adminDb
       .collection(EXPENSES)
       .where('userId', '==', userId)
-      .where('updatedAt', '>', lastVerifiedAt)
+      .where('updatedAt', '>', Timestamp.fromDate(changedSince(toDate(lastVerifiedAt))))
       .get();
     const months = monthsToRebuild(changed.docs.map((doc) => toDate(doc.data().date)), now);
     for (const m of months) if (!known.has(m.year)) known.set(m.year, null);
@@ -337,9 +354,11 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
     }
   });
 
-  await step('ultima verifica', async () => {
-    await metaRef.set({ userId, lastVerifiedAt: now });
-  });
+  if (changedRebuilt) {
+    await step('ultima verifica', async () => {
+      await metaRef.set({ userId, lastVerifiedAt: now });
+    });
+  }
 
   const years = [...known.values()].filter((doc): doc is ExpenseTotalsYear => doc !== null);
   return { report, years, bounds, now };

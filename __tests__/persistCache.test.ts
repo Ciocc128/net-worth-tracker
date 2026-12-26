@@ -3,7 +3,9 @@
  * and that the demo account's never do. Pinned against `lib/query/queryKeys.ts` itself, so a key
  * that changes shape turns this red before a page reads a stale one.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+import { persistQueryClientRestore, type PersistedClient } from '@tanstack/react-query-persist-client';
 import {
   isPersistableQuery,
   isQueryPersistenceEnabled,
@@ -11,16 +13,21 @@ import {
   PERSIST_CACHE_KEY,
   PERSIST_CACHE_MAX_AGE_MS,
   PERSIST_CACHE_STORE_NAME,
+  PERSIST_CACHE_VERSION,
   PERSISTED_GC_TIME_MS,
   PERSISTED_QUERY_PREFIXES,
   resolvePersistedOwner,
 } from '@/lib/constants/persistCache';
+import { performanceKeyOf } from '@/lib/query/performanceQueries';
 import { queryKeys } from '@/lib/query/queryKeys';
+import { buildCacheKey, type PerformanceSetup } from '@/lib/services/performanceService';
 import {
   PERSISTED_CACHE_DB_NAME,
   PERSISTED_CACHE_RECORD_KEY,
   PERSISTED_CACHE_STORE_NAME,
 } from '../e2e/persistedCache';
+
+vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
 
 const OWNER = 'owner-uid';
 const DEMO = 'demo-uid';
@@ -59,10 +66,20 @@ describe('isPersistableQuery', () => {
     expect(isPersistableQuery(queryKeys.expenses.range(DEMO, '2025-08-31T22:00:00.000Z', '2026-09-30T21:59:59.999Z'), DEMO)).toBe(false);
   });
 
+  it('should keep out the metrics computed on expenses nobody could vouch for (REN12a)', () => {
+    const inputs = { snapshots: [], base: { options: {}, pensionEntryMonth: null, pensionFlows: [], portfolioFlows: [] }, riskFreeRate: 2 } as unknown as Parameters<typeof buildCacheKey>[0];
+    const setup = { cacheKeyFor: (expenseFingerprint: string | null) => buildCacheKey({ ...inputs, expenseFingerprint }) } as unknown as PerformanceSetup;
+    const keyOf = (fingerprint: string | null) => queryKeys.performance.data(OWNER, performanceKeyOf(setup, { fingerprint, readAt: 123 }));
+
+    // The real key, not a copy of its text: renaming the mark on one side only turns this red.
+    expect(isPersistableQuery(keyOf(null), DEMO)).toBe(false);
+    expect(isPersistableQuery(keyOf('1767225600000|12|abc'), DEMO)).toBe(true);
+  });
+
   it('should keep the assistant, the benchmarks, the FX rates and the Esposizione out', () => {
     expect(isPersistableQuery(queryKeys.assistant.threads(OWNER), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.assistant.context(OWNER, 2026, 9), DEMO)).toBe(false);
-    expect(isPersistableQuery(queryKeys.benchmarks.returns('sp500'), DEMO)).toBe(false);
+    expect(isPersistableQuery(queryKeys.benchmarks.returns('sp500', '2026-01'), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.benchmarks.fxRates(), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.instrumentProfiles.byAssets(OWNER, ['asset-1']), DEMO)).toBe(false);
     expect(isPersistableQuery(queryKeys.portfolio.exposure(OWNER), DEMO)).toBe(false);
@@ -110,6 +127,7 @@ describe('every key builder under a persisted prefix', () => {
     'expenses.all',
     'expenses.bounds',
     'expenses.categories',
+    'expenses.fingerprint',
     'expenses.flows',
     'expenses.month',
     'expenses.range',
@@ -164,6 +182,32 @@ describe('resolvePersistedOwner', () => {
   it('should answer null off the allowlist', () => {
     expect(resolvePersistedOwner(queryKeys.assistant.memory(OWNER))).toBeNull();
     expect(resolvePersistedOwner(['dashboard', OWNER])).toBeNull();
+  });
+});
+
+describe('the version', () => {
+  /** What a browser finds on disk: the metrics and the fingerprint of a store written under `buster`. */
+  async function restore(buster: string) {
+    const client = new QueryClient();
+    const state = (data: unknown) => ({ data, dataUpdatedAt: Date.now(), status: 'success', fetchStatus: 'idle' });
+    const entry = (queryKey: readonly unknown[], data: unknown) => ({ queryKey, queryHash: JSON.stringify(queryKey), state: state(data) });
+    const persisted = {
+      timestamp: Date.now(),
+      buster,
+      clientState: { mutations: [], queries: [entry(queryKeys.performance.data(OWNER, 'v11-fork-key'), { snapshotCount: 2 })] },
+    } as unknown as PersistedClient;
+    await persistQueryClientRestore({
+      queryClient: client,
+      persister: { persistClient: () => {}, restoreClient: () => persisted, removeClient: () => {} },
+      maxAge: PERSIST_CACHE_MAX_AGE_MS,
+      buster: PERSIST_CACHE_VERSION,
+    });
+    return client.getQueryCache().getAll().length;
+  }
+
+  it('REN12.2 — restores nothing of the store written before the figures carried the fingerprint of their expenses', async () => {
+    expect(await restore(PERSIST_CACHE_VERSION)).toBe(1); // the anchor: this store would be read
+    expect(await restore('2')).toBe(0);
   });
 });
 

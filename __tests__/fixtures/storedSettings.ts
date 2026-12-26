@@ -42,6 +42,8 @@ export const STORED_DATED_FLOWS: DatedFlow[] = [
 export const STORED_REBALANCE_RULE = { band: { type: 'rule525' }, method: 'excessOnly', sellTo: 'halfBand', minSaleEur: 1500 } as const;
 /** RC1: a carry-forward no default produces (none saved), two rows with an old year first. */
 export const STORED_TAX_LOSSES = { rows: [{ id: 'l1', year: 2024, amountEur: 400 }, { id: 'l2', year: 2026, amountEur: 150 }], asOf: '2027-03-28' };
+/** CF13: a reader's choice in both directions (the proposal is two empty lists, or nothing). */
+export const STORED_TREND_MONTHS = { out: ['2025-12'], in: ['2026-03'] };
 export const STORED_TAX_BRACKETS = [{ id: 'b1', upTo: 28_000, rate: 23 }, { id: 'b2', upTo: null, rate: 43 }];
 
 /** Ogni valore è scelto per essere DIVERSO dal default, così un campo perso si vede. */
@@ -63,6 +65,7 @@ export const STORED_SETTINGS = {
   idealAllocation: STORED_IDEAL_ALLOCATION,
   rebalanceRule: STORED_REBALANCE_RULE,
   taxLosses: STORED_TAX_LOSSES,
+  spendingTrendMonths: STORED_TREND_MONTHS,
   monteCarloMarket: STORED_MONTE_CARLO_MARKET,
   coastFireTaxBrackets: STORED_TAX_BRACKETS,
   dividendCashAssetId: 'cash-1',
@@ -98,6 +101,7 @@ export const FULL_PAGE_SETTINGS: AssetAllocationSettings = {
   idealAllocation: STORED_IDEAL_ALLOCATION,
   rebalanceRule: STORED_REBALANCE_RULE,
   taxLosses: STORED_TAX_LOSSES,
+  spendingTrendMonths: STORED_TREND_MONTHS,
   targets: {
     equity: {
       targetPercentage: 55.5,

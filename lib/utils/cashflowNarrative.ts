@@ -37,7 +37,8 @@ import { MONTH_NAMES } from '@/lib/constants/months';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { TRACKING_SECTION_IDS, comparedDaysOfPreviousMonth, isYearToDate, resolveAnchorMonth, settleTotals } from '@/lib/utils/tracciamentoSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
-import type { TrendReading, TrendScissors } from '@/lib/utils/spendingTrend';
+import type { MonthsComparison, SpendingTrend, TrendReading } from '@/lib/utils/spendingTrend';
+import type { TrendMonthChoice } from '@/lib/utils/trendMonths';
 import type { AnnualQuota, AnnualQuotaPart } from '@/lib/utils/annualQuota';
 import { estimatedSavings, type TrackingBudgetReading, type TrackingCeilingState } from '@/lib/utils/trackingBudget';
 
@@ -480,6 +481,21 @@ export function buildCashflowVerdict(input: CashflowVerdictInput): PageVerdictMo
 
 // ─── The budget verdict (CF4, doc/cashflow-revisione/README.md § 5.4) ────────────────
 
+/**
+ * «Hai anche 400 € da pagare più avanti.» at the end of the running month's verdict, with or without a
+ * ceiling (doc/impegni-da-pagare § 5.2): the commitments dated after the month, since the ceiling already
+ * counts this month's. Appended past `leadLength`, so on a phone it sits behind «Il perché» with the rest.
+ */
+export function appendCommitmentsClause(verdict: PageVerdictModel, later: number): PageVerdictModel {
+  if (later <= 0) return verdict;
+  return {
+    ...verdict,
+    sentence: [...verdict.sentence, prose(' Hai anche '), figure(euro(later)), prose(' da pagare più avanti.')],
+    // A month with no movement at all has no `leadLength`: without one the clause would stay in view on a phone.
+    leadLength: verdict.leadLength ?? verdict.sentence.length,
+  };
+}
+
 /** «Con lo stipendio del 27 …» / «Con le entrate del mese …» / «Il mese chiude …» + the savings, or null. */
 function savingsLine(reading: TrackingBudgetReading): Narrative | null {
   const savings = estimatedSavings(reading);
@@ -860,6 +876,7 @@ export function describeTrackingClosedAnswers({ expenseRanking, incomeRanking, s
     [TRACKING_SECTION_IDS.entrate]: flows
       ? describeIncomeAnswer(incomeRanking, flows.totals.income, flows.scheduled.income)
       : describeCategoryShareAnswer(incomeRanking, 'income'),
+    [TRACKING_SECTION_IDS.impegni]: null,
     [TRACKING_SECTION_IDS.movimenti]: null,
   };
 }
@@ -1056,37 +1073,65 @@ export function describeSpendingTrend(reading: TrendReading): Narrative {
   const against: NarrativeSegment[] = sign
     ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} ${comparison.phrases.than}${tail}`)]
     : [prose(`, come ${comparison.phrases.like}${tail}`)];
-  // D-CF36: with the mean, the scissors at the reading's day say where the month stands among the normal ones; the
-  // ceiling is the chart's zone and the verdict's, no longer this sentence's.
-  if (reading.scissors) return [...spent, ...against, ...trendScissors(reading.relation, reading.spent, reading.scissors)];
   if (reading.relation === 'past') return [...spent, ...against];
   return [...spent, ...against, prose(` ${comparison.phrases.closes} `), figure(euro(total)), prose('.')];
 }
 
 /**
- * «Al 16 i mesi normali avevano speso tra 1.403 € (aprile) e 2.075 € (novembre): sei sotto il più leggero.» — the
- * running month; a closed one: «Un mese normale chiudeva tra 1.964 € (aprile) e 2.632 € (novembre).»
+ * The reading of «Mesi a confronto» (§ 5.2.1 point 11): the month against the mean at the same day, then where it stands
+ * among the kept months. «Meno» is judged on the printed euro, and a tie is not less.
  */
-function trendScissors(relation: TrendReading['relation'], spent: number, scissors: TrendScissors): NarrativeSegment[] {
-  const { low, high, day } = scissors;
-  const named = (point: { month: number; value: number }): NarrativeSegment[] => [figure(euro(point.value)), prose(` (${monthInSentence(point.month)})`)];
-  const same = euro(low.value) === euro(high.value);
-  if (relation === 'past') {
-    return same
-      ? [prose(' Un mese normale chiudeva a '), ...named(low), prose('.')]
-      : [prose(' Un mese normale chiudeva tra '), ...named(low), prose(' e '), ...named(high), prose('.')];
-  }
-  const where = spent < low.value ? 'sei sotto il più leggero' : spent > high.value ? 'sei sopra il più pesante' : 'sei dentro';
-  const lead = ` ${dayInSentence(day)} i mesi normali avevano speso `;
-  if (same) return [prose(lead), ...named(low), prose(spent < low.value ? ': sei sotto.' : spent > high.value ? ': sei sopra.' : '.')];
-  return [prose(`${lead}tra `), ...named(low), prose(' e '), ...named(high), prose(`: ${where}.`)];
+export function describeMonthsComparison(comparison: MonthsComparison): Narrative {
+  const { current, day, average, months } = comparison;
+  const monthName = monthInSentence(current.month);
+  const opening = day !== null ? `${dayInSentence(day)} ${monthName}` : capitalise(withPrepositionA(monthName));
+  const delta = current.value - average;
+  const sign = trendDeltaSign(delta);
+  const against: NarrativeSegment[] = sign
+    ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} della media.`)]
+    : [prose(', come la media.')];
+
+  const kept = months.filter((m) => m.kept);
+  const lower = kept.filter((m) => Math.round(m.value) < Math.round(current.value));
+  const standing: NarrativeSegment[] =
+    lower.length === 0
+      ? [prose(` È il più basso di ${kept.length} mesi.`)]
+      : lower.length === kept.length
+        ? [prose(` È il più alto di ${kept.length} mesi.`)]
+        : lower.length === 1
+          ? [prose(` Su ${kept.length} mesi solo ${monthOfYear(lower[0], current.year)} aveva speso meno (`), figure(euro(lower[0].value)), prose(').')]
+          : [prose(` ${lower.length} mesi su ${kept.length} avevano speso meno.`)];
+  return [prose(`${opening} hai speso `), figure(euro(current.value)), ...against, ...standing];
 }
 
-/** The line under the plot naming the months the mean left out; null when none was. */
-export function describeExcludedMonths(excluded: readonly { month: number; total: number }[]): string | null {
-  if (excluded.length === 0) return null;
-  const list = excluded.map((m) => `${MONTH_NAMES[m.month - 1].toLowerCase()} (${euro(m.total)})`).join(', ');
-  return `Fuori dalla media ${excluded.length} ${excluded.length === 1 ? 'mese fuori scala' : 'mesi fuori scala'}: ${list}.`;
+/** «settembre», «dicembre 2025»: the year only when it is not the period's own. */
+function monthOfYear(month: { year: number; month: number }, periodYear: number): string {
+  return month.year === periodYear ? monthInSentence(month.month) : `${monthInSentence(month.month)} ${month.year}`;
+}
+
+/**
+ * The line under the plot (§ 5.2.1, «Scegli i mesi» point 1): how many months the mean stands on, and who left out or
+ * put back which; null while the mean is off.
+ */
+export function describeTrendMonths(trend: SpendingTrend): string | null {
+  const { months, choiceIgnored } = trend;
+  if (months.length === 0) return null;
+  const named = (list: readonly TrendMonthChoice[]) => joinWords(list.map((m) => monthOfYear(m, trend.year)));
+  const outOfScale = months.filter((m) => m.outOfScale && !m.kept);
+  const takenOut = months.filter((m) => m.manual === 'out');
+  const putBack = months.filter((m) => m.manual === 'in');
+  const parts = [
+    ...(outOfScale.length ? [`Fuori scala: ${named(outOfScale)}.`] : []),
+    ...(takenOut.length ? [`${takenOut.length === 1 ? 'Tolto' : 'Tolti'} da te: ${named(takenOut)}.`] : []),
+    ...(putBack.length ? [`${putBack.length === 1 ? 'Rimesso' : 'Rimessi'} da te: ${named(putBack)}.`] : []),
+    ...(choiceIgnored ? ['La tua scelta lascerebbe meno di 2 mesi: qui vale la proposta.'] : []),
+  ];
+  return [`Media di ${months.filter((m) => m.kept).length} mesi su ${months.length}.`, ...(parts.length ? parts : ['Nessun mese escluso.'])].join(' ');
+}
+
+/** «marzo», «marzo e agosto», «marzo, maggio e agosto». */
+function joinWords(words: readonly string[]): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} e ${words[words.length - 1]}`;
 }
 
 /** The closed row's answer in the landscape index: «7 € sopra la media», «come settembre»; null without a comparison. */
