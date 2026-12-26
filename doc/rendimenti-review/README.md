@@ -149,7 +149,7 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
 ### 3.6 REN15a decisions
 
-2026-12-26 · **Proposed**, revised after Codex's critique and its check of the corrections, awaiting Giorgio. [Specification](ren15a.md).
+2026-12-26 · [Specification](ren15a.md). Taken by Giorgio after Codex's critique and its check of the corrections.
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ balance, and edits may replace a previously included amount. On conflicting evid
 retain the last coherent valuation or mark unavailable, never silently combine
 versions. Confirm the evidence rules in REN15b before code.
 
-**Dated totals.** Proposed storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
+**Dated totals.** Storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
 an explicit unlinked bucket), transfer destination and existing type, category,
 subcategory, trade-fee flag and sign. Separate dates where precision matters. For
 identities use ledger records, real dividend rows and targeted source reads where a
@@ -337,7 +337,7 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 
 The following items remain open for specification or implementation as indicated.
 
-- [REN15a](ren15a.md) — confirm D-REN65–72 and the measured sizes.
+- [REN15a](ren15a.md) — specified (D-REN65–72). Implementation measures real document sizes and the time of the whole cron.
 - REN15b and REN16 — fix evidence rules
   for same-day edits, unresolved links and imports, and confirm day weights and partial
   window annualization. Historical completeness remains a disclosed limitation.
