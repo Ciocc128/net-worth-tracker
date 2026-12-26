@@ -9,7 +9,7 @@ Verifica: the cases of § 5 by hand, Vitest in Europe/Rome and UTC, emulator rul
 ```
 
 2026-12-26, revised the same day after Codex's critique (§ 9) · [Phase 4](tasks.md#ren18--historical-ecb-deposit-rate) · After REN11 (merged). [D-REN16 and D-REN28](README.md#3-decisions) apply.
-**[D-REN84–90](README.md#39-ren18-decisions-proposed) are proposed**: they wait for the check of the corrections and Giorgio's approval. No code before then.
+**[D-REN84–90](README.md#39-ren18-decisions-proposed) are proposed**: Codex has checked the corrections, Giorgio's approval is missing. No code before then.
 
 ## 1. Outcome and scope (AFU)
 
@@ -241,7 +241,7 @@ Invented rates. «Last observed» is the end of the last segment. Hurdles are ro
 | C3 | Fixed 0 → ECB rate at 0 | New token: the mode is part of what the page says |
 | C4 | Carried day later observed at the same rate, then at another | Same token, then a new one |
 | C5 | Hole filled | New token |
-| C6 | ECB rate with a hole → fixed 0 → fixed cleared | Absent, valid zero, absent. Three tokens |
+| C6 | ECB rate with a hole → fixed 0 → fixed cleared | Absent, valid zero, absent. The third token equals the first |
 | C7 | Eleven months at 2%, April at 0%, valuation from the 10th to the 20th | April stays 0, annual from **1.940609%** to **1.884644%**: new token |
 
 **REN18.3** (Sharpe from √11/2 to √11 with a fixed zero, TWR unchanged) needs the formula of REN19 and runs there. Here S1 and S2 hold the part about Allocazione.
@@ -333,3 +333,6 @@ Codex, round 1 on `800c3c32`, 2026-12-26. Verdict: approvable with corrections. 
 | R18-14, R18-15 Wording | Style | Accepted |
 | Additional cases | — | Integrated under the numbers of § 5, some merged. P1–P3 run in REN19 and REN4 |
 | Partial month out of the ratios | Proposal | Passed to REN19 as a proposal, § 6 |
+
+**Check of the corrections**: Codex, on `467db446`, 2026-12-26. Verdict: approvable. The three blocking findings are closed, no new one, W5 recalculated and confirmed. It agrees with leaving
+the twelve-month floor to REN16, the partial month in the ratios to REN19, and `unread` out of the caches. One wording corrected: in C6 the third token equals the first.

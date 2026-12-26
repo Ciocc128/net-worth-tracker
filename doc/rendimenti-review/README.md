@@ -172,7 +172,7 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 
 ### 3.9 REN18 decisions (proposed)
 
-2026-12-26 · [Specification](ren18.md). **Not taken yet**: revised after Codex's critique, they wait for the check of the corrections and Giorgio's approval. D-REN74–83 are reserved for REN15b.
+2026-12-26 · [Specification](ren18.md). **Not taken yet**: revised after the critique of Codex, which has checked the corrections too. Giorgio's approval is missing. D-REN74–83 are reserved for REN15b.
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
