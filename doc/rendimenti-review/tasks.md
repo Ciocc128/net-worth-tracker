@@ -232,7 +232,7 @@ endpoints, FX, signed linked legs, residual timing, unlinked cash and legacy cov
   Unlinked events cannot be matched solely by amount.
 - **Additional (D-REN54)** Receipt gross 50, net 37 without `expenseId`, plus a manual dividend row of 37.
   Require an explicit reconciliation. Once reconciled: gross 50, net 37, never 87 and 74, on the page and in the PDF.
-- **Additional (REN15a)** On one day an account pays 100 applied and 50 still `balancePending`. Dated leg −100, residual 0.
+- **Additional (REN15a)** On one day an account pays 100 applied and 50 still `balancePending`, and its balance falls by 100. Dated leg −100, residual 0.
   Counting both gives −150 and a false +50 at the midpoint.
 - **Additional (REN15a)** Voluntary pension contribution of 400 from an included account to an included fund, values unchanged.
   −400 + 400 = 0, return 0%. The destination is a fund, not a cash account, and the contribution is not counted twice.
