@@ -164,7 +164,7 @@ Contract: `doc/rendimenti-review/ren5.md`. `computeInstrumentReturn` (`lib/utils
   same currency; a new currency refuses the save (503, nothing written).
 - **`AssetMovementsDialog` is a chunk of its own** in Patrimonio, preloaded when idle: it brings the XIRR solver. Never import a
   value from it in the page.
-- **Blind spots**: Dividendi's totals still use their own formula until REN6; a payment edited in Dividendi is covered
+- **Blind spots**: Dividendi's «Rendimento totale per strumento» keeps its old formula until REN6 removes it; a payment edited in Dividendi is covered
   through the reader, not by an e2e that crosses the two pages.
 
 ### UI and Rendimenti/Dividendi surfaces
