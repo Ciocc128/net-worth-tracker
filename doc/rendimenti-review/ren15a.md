@@ -376,3 +376,7 @@ This last text has not been reviewed again (D-WF-27): the review of the diff cov
 - A write that changes nothing keeps the document's `updateTime` in Firestore, so it is not a conflict. Every rebuild has a new `rebuildId`, so it always is.
 - **Review**: on 2026-12-26 Giorgio chose a fresh Claude review for this code instead of Codex, because no page reads the daily totals yet and every total
   can be rebuilt from the expenses. Codex is proposed for REN1, which turns `dated` on.
+- **After the review** (2026-12-26, four minor findings, all fixed). A new attempt after a conflict waits a random time, up to 250 ms, 1 and 4 seconds: six
+  rebuilds of one year at once on the emulator lost 1 or 2 per round before and 4 of 360 after; the night repairs those. The two documents of a year are read
+  one after the other, monthly first, by the nightly check and the full rebuild. The night's 10,000 rows also count the running year when the check builds it
+  whole. `dummySnapshotGenerator.ts` stamps its expenses with the server's time too.

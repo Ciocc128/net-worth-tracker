@@ -15,6 +15,7 @@ import { adminDb, fake } from './helpers/adminFake';
 import { TODAY, describeRen15aCases, italy } from './helpers/ren15aCases';
 import { rebuildAllExpenseTotals, verifyExpenseTotals } from '@/lib/server/expenseTotals';
 import { rebuildAllExpenseTotalsIn } from '@/lib/server/expenseTotalsRebuildAll';
+import { ExpenseYearConflict, againOnConflict } from '@/lib/server/expenseYearWrite';
 import { repairExpenseDays, type RepairAccount } from '@/lib/server/expenseDaysRepair';
 import type { ExpenseDaysYear } from '@/types/expenseTotals';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -108,6 +109,22 @@ describe('the nightly budget (D-REN69)', () => {
     expect(await run(20)).toMatchObject({ months: 1, left: 0 });
   });
 
+  it('takes from it the running year too, when the check builds it whole', async () => {
+    storeMonth('u', 2025, 5, 10);
+    storeMonth('u', 2024, 6, 10);
+    await rebuildAllExpenseTotals('u', evening(19));
+    checkedAt('u', evening(19));
+    fake.docs.delete('expense-days/u_2024');
+    // The running month alone is not historical work.
+    expect((await accountOf('u', evening(19))).historicalRows).toBe(0);
+    fake.docs.delete('expense-totals/u_2025');
+    const account = await accountOf('u', evening(20));
+    expect(account.historicalRows).toBe(10);
+    const run = (budget: number) => repairExpenseDays([account], { startedAt: evening(20), budget, clock: () => evening(20).getTime() });
+    expect(await run(19)).toMatchObject({ months: 0, left: 1 });
+    expect(await run(20)).toMatchObject({ months: 1, left: 0 });
+  });
+
   it('T19f — a month larger than the budget waits its turn, then is done alone', async () => {
     storeMonth('u', 2024, 6, 5);
     storeMonth('u', 2024, 5, 30);
@@ -187,6 +204,28 @@ describe('the time left (T19f)', () => {
     const batch = adminDb.batch;
     vi.spyOn(adminDb, 'batch').mockImplementationOnce(() => ({ ...batch(), commit: async () => { throw new Error('UNAVAILABLE'); } }));
     expect(await repairExpenseDays([again], { startedAt: evening(21), clock: () => evening(21).getTime() })).toMatchObject({ errors: 1, months: 1, left: 1 });
+  });
+});
+
+describe('rebuilds of one year that start together', () => {
+  it('waits longer and longer before each new attempt, then gives up; another failure is not tried again', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const start = Date.now();
+    const attempts: number[] = [];
+    const run = againOnConflict(async () => {
+      attempts.push(Date.now() - start);
+      throw new ExpenseYearConflict('busy');
+    });
+    const outcome = expect(run).rejects.toBeInstanceOf(ExpenseYearConflict);
+    await vi.runAllTimersAsync();
+    await outcome;
+    // Half of 250, 1000 and 4000 ms.
+    expect(attempts).toEqual([0, 125, 625, 2625]);
+
+    let calls = 0;
+    await expect(againOnConflict(async () => { calls += 1; throw new Error('UNAVAILABLE'); })).rejects.toThrow('UNAVAILABLE');
+    expect(calls).toBe(1);
   });
 });
 

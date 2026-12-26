@@ -49,8 +49,7 @@ import { changedSince } from '@/lib/utils/expenseFingerprint';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { rebuildAllExpenseTotalsIn, type RebuildAllResult } from '@/lib/server/expenseTotalsRebuildAll';
 import {
-  EXPENSE_YEAR_RETRIES,
-  ExpenseYearConflict,
+  againOnConflict,
   buildExpenseYearWrite,
   commitExpenseYear,
   expenseFromDoc,
@@ -159,8 +158,8 @@ export interface RebuildYearOptions {
   known?: KnownYears;
   /** Starts again this many times when someone else wrote the year meanwhile. */
   retries?: number;
-  /** Told the rows of every attempt, also of one that fails. */
-  onRowsRead?: (rows: number) => void;
+  /** Told the rows of every attempt, also of one that fails, and whether they were the whole year's. */
+  onRowsRead?: (rows: number, whole: boolean) => void;
   /** Runs right before the commit: a throw leaves the year as it was. */
   beforeCommit?: () => void;
 }
@@ -176,9 +175,9 @@ export async function rebuildExpenseYear(
   year: number,
   months: number[] | 'all',
   now: Date,
-  { known, retries = EXPENSE_YEAR_RETRIES, onRowsRead, beforeCommit }: RebuildYearOptions = {},
+  { known, retries, onRowsRead, beforeCommit }: RebuildYearOptions = {},
 ): Promise<{ months: number[]; whole: boolean }> {
-  for (let attempt = 0; ; attempt++) {
+  return againOnConflict(async (attempt) => {
     // The documents before the rows: a write in between is then a conflict, never an older reading that wins.
     let state = attempt === 0 ? known?.get(year) : undefined;
     if (!state) {
@@ -191,17 +190,14 @@ export async function rebuildExpenseYear(
     for (const [first, last] of runsOf(rebuilt.map((month) => monthIndex({ year, month })))) {
       rows.push(...(await readRows(userId, italyMonthStart(monthFromIndex(first)), italyMonthEnd(monthFromIndex(last)))));
     }
-    onRowsRead?.(rows.length);
+    onRowsRead?.(rows.length, whole);
     const write = buildExpenseYearWrite(userId, state, whole ? 'all' : rebuilt, rows, now);
     beforeCommit?.();
-    try {
-      const written = await commitExpenseYear(adminDb, userId, state, write);
-      known?.set(year, written);
-      return { months: rebuilt, whole };
-    } catch (error) {
-      if (!(error instanceof ExpenseYearConflict) || attempt >= retries) throw error;
-    }
-  }
+    // On its own line: `known?.set(…)` would skip the commit too when there is no `known`.
+    const written = await commitExpenseYear(adminDb, userId, state, write);
+    known?.set(year, written);
+    return { months: rebuilt, whole };
+  }, retries);
 }
 
 /**
@@ -213,12 +209,13 @@ export async function rebuildExpenseTotals(
   months: ItalyMonth[],
   now: Date = new Date(),
   known?: KnownYears,
+  onRowsRead?: RebuildYearOptions['onRowsRead'],
 ): Promise<RebuildResult> {
   const result: RebuildResult = { months: [], wholeYears: [] };
   const byYear = new Map<number, number[]>();
   for (const m of months) byYear.set(m.year, [...(byYear.get(m.year) ?? []), m.month]);
   for (const [year, ofYear] of [...byYear.entries()].sort(([a], [b]) => a - b)) {
-    const written = await rebuildExpenseYear(userId, year, ofYear, now, { known });
+    const written = await rebuildExpenseYear(userId, year, ofYear, now, { known, onRowsRead });
     if (written.whole) result.wholeYears.push(year);
     result.months.push(...written.months.map((month) => italyMonthLabel({ year, month })));
   }
@@ -323,6 +320,10 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
   const currentMonth = italyMonthOf(now);
   const known: KnownYears = new Map();
   let historicalRows = 0;
+  /** Any step may find a year without a usable document and build it whole, the running year included. */
+  const countWholeYears = (rows: number, whole: boolean) => {
+    if (whole) historicalRows += rows;
+  };
   /** A year the reading did not find has no document: its rebuild does not look for one. */
   const expectYear = (year: number) => {
     if (!known.has(year)) known.set(year, missingExpenseYear(year));
@@ -337,7 +338,7 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
 
   await step('mese in corso', async () => {
     expectYear(currentMonth.year);
-    report.current = (await rebuildExpenseTotals(userId, [currentMonth], now, known)).months;
+    report.current = (await rebuildExpenseTotals(userId, [currentMonth], now, known, countWholeYears)).months;
   });
 
   const metaRef = adminDb.collection(EXPENSE_TOTALS_META_COLLECTION).doc(userId);
@@ -352,7 +353,7 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
       .get();
     const months = monthsToRebuild(changed.docs.map((doc) => toDate(doc.data().date)), now);
     for (const m of months) expectYear(m.year);
-    if (months.length > 0) report.changed = (await rebuildExpenseTotals(userId, months, now, known)).months;
+    if (months.length > 0) report.changed = (await rebuildExpenseTotals(userId, months, now, known, countWholeYears)).months;
   });
 
   await step('mese appena chiuso', async () => {
@@ -387,7 +388,7 @@ export async function verifyExpenseTotals(userId: string, now: Date = new Date()
     for (let year = italyMonthOf(edges.oldest).year; year <= last; year++) {
       expectYear(year);
       if (hasUsableTotals(known.get(year)!)) continue;
-      await rebuildExpenseYear(userId, year, 'all', now, { known, onRowsRead: (rows) => (historicalRows += rows) });
+      await rebuildExpenseYear(userId, year, 'all', now, { known, onRowsRead: countWholeYears });
       report.missingYears.push(year);
     }
   });

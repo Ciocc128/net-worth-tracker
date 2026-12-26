@@ -12,8 +12,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { Expense } from '@/types/expenses';
 import { italyMonthOf, monthKeyOf, yearTotalsSummary } from '@/lib/utils/expenseTotals';
 import {
-  EXPENSE_YEAR_RETRIES,
-  ExpenseYearConflict,
+  againOnConflict,
   buildExpenseYearWrite,
   commitExpenseYear,
   deleteExpenseYear,
@@ -107,14 +106,4 @@ export async function rebuildAllExpenseTotalsIn(db: Firestore, userId: string, n
     }
   }
   return { rowsRead: rows.length, years, deletedYears, perYear };
-}
-
-async function againOnConflict<T>(body: (attempt: number) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await body(attempt);
-    } catch (error) {
-      if (!(error instanceof ExpenseYearConflict) || attempt >= EXPENSE_YEAR_RETRIES) throw error;
-    }
-  }
 }

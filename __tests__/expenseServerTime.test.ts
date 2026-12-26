@@ -13,6 +13,7 @@ const WRITERS: Record<string, number> = {
   'lib/services/expenseImportService.ts': 1,
   'lib/services/debtRepaymentService.ts': 1,
   'lib/services/loanMigration.ts': 1,
+  'lib/services/dummySnapshotGenerator.ts': 1,
 };
 
 describe('the time of a change', () => {

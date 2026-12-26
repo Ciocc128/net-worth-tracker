@@ -403,6 +403,43 @@ export function describeRen15aCases(owner: string, limit: { bytes: number }, opt
       expect(legsOf(rows).A).toBe(-300);
     });
 
+    it('the year read while someone rebuilds March: the next write is a conflict, March keeps its new cells', async () => {
+      await settled();
+      const { readExpenseYear, readExpenseYears } = await import('@/lib/server/expenseYearWrite');
+      const real = db.collection.bind(db);
+      let queries = 0;
+      let rebuilt = () => {};
+      const afterRebuild = new Promise<void>((resolve) => (rebuilt = resolve));
+      // March is edited and rebuilt between the two queries. If they left together, the monthly one answers last: the bad order.
+      const spy = vi.spyOn(db, 'collection').mockImplementation(((name: string) => {
+        const ofOwner = real(name).where('userId', '==', owner);
+        queries += 1;
+        return { where: () => ({ get: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (queries > 1 && name === 'expense-totals') {
+            await afterRebuild;
+            return ofOwner.get();
+          }
+          const found = await ofOwner.get();
+          spy.mockRestore();
+          await edit('d4', { amount: -80 });
+          await app.rebuildExpenseTotals(owner, [MARCH], TODAY);
+          rebuilt();
+          return found;
+        } }) };
+      }) as unknown as typeof db.collection);
+      const states = await readExpenseYears(db, owner);
+      const before = states.get(2025)!;
+      const march = (state: typeof before) => [state.totals!.months['03']!.rebuildId, state.days!.months['03']!.rebuildId];
+      // Old totals with new cells: the condition of the next write cannot hold.
+      expect(march(before)[0]).not.toBe(march(before)[1]);
+      await app.rebuildExpenseTotals(owner, [{ year: 2025, month: 2 }], TODAY, states);
+      const [monthly, daily] = march(await readExpenseYear(db, owner, 2025));
+      expect(daily).toBe(monthly);
+      expect((await monthOf(3)).totals.amountSum).toBe(365);
+      expect(allFromCells(await read(true))).toBe(true);
+    });
+
     it('T14f — the previous version commits an older reading last: the rows at once, the pair after the check', async () => {
       await settled();
       const older = marchRows();

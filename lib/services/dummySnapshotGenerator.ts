@@ -1,4 +1,4 @@
-import { collection, doc, setDoc } from 'firebase/firestore';
+import { collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { db } from '@/lib/firebase/config';
 import { getUserSnapshots } from '@/lib/services/snapshotService';
@@ -334,7 +334,8 @@ async function generateMonthlyExpenses(
   averageMonthlyExpenses: number
 ): Promise<void> {
   const expensesCollection = collection(db, 'expenses');
-  const expenses: Expense[] = [];
+  // `updatedAt` is stamped by the server when the row is written (D-REN72).
+  const expenses: Omit<Expense, 'updatedAt'>[] = [];
 
   // Generate income entries (1-3 per month)
   const incomeCategories = categoriesByType.get('income') || [];
@@ -346,7 +347,7 @@ async function generateMonthlyExpenses(
     const amount = generateRandomAmount(incomePerEntry, 8); // ±8% variation
     const dayOfMonth = Math.floor(Math.random() * 28) + 1;
 
-    const expense: Expense = {
+    const expense: Omit<Expense, 'updatedAt'> = {
       id: `dummy-income-${userId}-${year}-${month}-${i}`,
       userId,
       type: 'income',
@@ -357,7 +358,6 @@ async function generateMonthlyExpenses(
       date: new Date(year, month - 1, dayOfMonth),
       notes: 'Entrata fittizia generata automaticamente',
       createdAt: new Date(),
-      updatedAt: new Date(),
     };
 
     expenses.push(expense);
@@ -377,7 +377,7 @@ async function generateMonthlyExpenses(
     const amount = generateRandomAmount(fixedPerCategory, 3); // ±3% variation
     const dayOfMonth = (i * 7 + 5) % 28 + 1; // Spread throughout month
 
-    const expense: Expense = {
+    const expense: Omit<Expense, 'updatedAt'> = {
       id: `dummy-fixed-${userId}-${year}-${month}-${i}`,
       userId,
       type: 'fixed',
@@ -388,7 +388,6 @@ async function generateMonthlyExpenses(
       date: new Date(year, month - 1, dayOfMonth),
       notes: 'Spesa fissa fittizia',
       createdAt: new Date(),
-      updatedAt: new Date(),
     };
 
     expenses.push(expense);
@@ -404,7 +403,7 @@ async function generateMonthlyExpenses(
     const amount = generateRandomAmount(variablePerEntry, 40); // ±40% variation
     const dayOfMonth = Math.floor(Math.random() * 28) + 1;
 
-    const expense: Expense = {
+    const expense: Omit<Expense, 'updatedAt'> = {
       id: `dummy-variable-${userId}-${year}-${month}-${i}`,
       userId,
       type: 'variable',
@@ -415,7 +414,6 @@ async function generateMonthlyExpenses(
       date: new Date(year, month - 1, dayOfMonth),
       notes: 'Spesa variabile fittizia',
       createdAt: new Date(),
-      updatedAt: new Date(),
     };
 
     expenses.push(expense);
@@ -430,7 +428,7 @@ async function generateMonthlyExpenses(
     const amount = generateRandomAmount(debtPerCategory, 1); // ±1% variation (almost constant)
     const dayOfMonth = i === 0 ? 1 : 15; // 1st or 15th of month
 
-    const expense: Expense = {
+    const expense: Omit<Expense, 'updatedAt'> = {
       id: `dummy-debt-${userId}-${year}-${month}-${i}`,
       userId,
       type: 'debt',
@@ -443,7 +441,6 @@ async function generateMonthlyExpenses(
       isRecurring: true,
       recurringDay: dayOfMonth,
       createdAt: new Date(),
-      updatedAt: new Date(),
     };
 
     expenses.push(expense);
@@ -452,7 +449,7 @@ async function generateMonthlyExpenses(
   // Save all expenses to Firebase
   for (const expense of expenses) {
     const docRef = doc(expensesCollection, expense.id);
-    await setDoc(docRef, expense, { merge: true });
+    await setDoc(docRef, { ...expense, updatedAt: serverTimestamp() }, { merge: true });
   }
 }
 

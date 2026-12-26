@@ -75,9 +75,11 @@ export async function readExpenseYear(db: Firestore, userId: string, year: numbe
 
 /** Every year of an account with either document, by year. */
 export async function readExpenseYears(db: Firestore, userId: string): Promise<Map<number, ExpenseYearState>> {
-  const [totals, days] = await Promise.all(
-    [EXPENSE_TOTALS_COLLECTION, EXPENSE_DAYS_COLLECTION].map((name) => db.collection(name).where('userId', '==', userId).get()),
-  );
+  const ofUser = (name: string) => db.collection(name).where('userId', '==', userId).get();
+  // One after the other, never together: two queries do not share an instant. A rebuild that commits in between leaves
+  // the OLD monthly document here, so the next write is a conflict; the other way round old daily cells would pass.
+  const totals = await ofUser(EXPENSE_TOTALS_COLLECTION);
+  const days = await ofUser(EXPENSE_DAYS_COLLECTION);
   const byYear = (snap: typeof totals) => new Map(snap.docs.map((doc) => [Number(doc.data().year), doc]));
   const [totalsOf, daysOf] = [byYear(totals), byYear(days)];
   return new Map([...new Set([...totalsOf.keys(), ...daysOf.keys()])].map((year) => [year, expenseYearState(year, totalsOf.get(year), daysOf.get(year))]));
@@ -154,6 +156,25 @@ const CONFLICT_CODES = new Set([5, 6, 9, 10]);
 
 /** The year changed after it was read: nothing was written. Read it again and start over. */
 export class ExpenseYearConflict extends Error {}
+
+/** The longest pause before the first new attempt; the next ones are four times as long (at most 5.25 seconds in all). */
+const RETRY_PAUSE_MS = 250;
+
+/**
+ * Runs `body` again while it finds the year changed by someone else. The pause is random because rebuilds of one year
+ * that start together would otherwise collide again at every attempt. It makes giving up rare, not impossible: six at once
+ * on the emulator still lost 4 rebuilds of 360, and the nightly check repairs those.
+ */
+export async function againOnConflict<T>(body: (attempt: number) => Promise<T>, retries = EXPENSE_YEAR_RETRIES): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await body(attempt);
+    } catch (error) {
+      if (!(error instanceof ExpenseYearConflict) || attempt >= retries) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.random() * RETRY_PAUSE_MS * 4 ** attempt));
+  }
+}
 
 async function commitPair(batch: FirebaseFirestore.WriteBatch): Promise<Timestamp> {
   try {
