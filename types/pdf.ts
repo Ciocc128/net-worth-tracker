@@ -3,6 +3,8 @@
 
 import type { Asset, MonthlySnapshot, AssetAllocationTarget } from '@/types/assets';
 import type { PerformanceMetrics } from '@/types/performance';
+import type { DistributionTotals } from '@/lib/utils/returnFlows';
+import type { CapitalEnteredSummary, DrawdownStory } from '@/lib/utils/performanceSummary';
 
 // ============================================
 // Core PDF Data Types
@@ -12,7 +14,14 @@ export interface PDFDataContext {
   userId: string;
   userName: string;
   generatedAt: Date;
+  /** The snapshots of the exported period, for every section but Rendimenti. */
   snapshots: MonthlySnapshot[];
+  /**
+   * The COMPLETE series, read by Rendimenti alone (doc/rendimenti-review/ren3a.md § 2): a year is
+   * opened by the December before it and its base is resolved on the whole history. Required, so a
+   * caller that forgets it does not compile instead of measuring a cut year.
+   */
+  performanceSnapshots: MonthlySnapshot[];
   assets: Asset[];
   allocationTargets: AssetAllocationTarget;
   timeFilter?: TimeFilter;
@@ -241,6 +250,14 @@ export interface PerformanceData {
    * toggle says so — and says it, since a reader told «Rendimenti» otherwise assumes the whole net worth.
    */
   baseLabel: string;
+  /** The deepest fall in calendar months, the page's own story; null when there was none (R13). */
+  drawdown: DrawdownStory | null;
+  /** The window closes on the account's latest snapshot: only then an open drawdown runs to today. */
+  endsAtLatest: boolean;
+  /** The capital the formulas neutralised, channel by channel: the page's Contributi tile (R14). */
+  capitalEntered: CapitalEnteredSummary;
+  /** What the instruments of the base paid in the period, gross and net of the tax withheld (T04). */
+  distributions: DistributionTotals;
 }
 
 // ============================================
@@ -251,7 +268,10 @@ export interface PDFGenerateOptions {
   userId: string;
   userName: string;
   sections: SectionSelection;
+  /** The snapshots of the exported period. */
   snapshots: MonthlySnapshot[];
+  /** The complete series (see `PDFDataContext.performanceSnapshots`). */
+  performanceSnapshots: MonthlySnapshot[];
   assets: Asset[];
   allocationTargets: AssetAllocationTarget;
   timeFilter?: TimeFilter;     // Optional: default 'total'
