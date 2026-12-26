@@ -842,9 +842,6 @@ export async function updateExpense(
   try {
     const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
     const existingExpense = await getDoc(expenseRef);
-    // The row as it will be: a partial update can give an account to a row that keeps its months.
-    assertNoAccountWithoutDay({ ...existingExpense.data(), ...updates } as Partial<ExpenseFormData>);
-
     // If amount is being updated, ensure correct sign
     let updatedAmount = updates.amount;
     if (updatedAmount !== undefined && updates.type) {
@@ -864,16 +861,19 @@ export async function updateExpense(
       transferCashAssetId: updates.transferCashAssetId,
       updatedAt: new Date(),
     });
+    // The row as it will be, from what is really written (an `undefined` leaves the stored value): a partial
+    // update can give an account to a row that keeps its months.
+    assertNoAccountWithoutDay({ ...existingExpense.data(), ...cleanedUpdates } as Partial<ExpenseFormData>);
 
     if (guard) {
       const { expected, fee } = guard;
       const feeRef = fee?.existing ? doc(db, EXPENSES_COLLECTION, fee.existing.id) : null;
       await runTransaction(db, async (tx) => {
         const current = await tx.get(expenseRef);
-        if (!current.exists() || !sameEditedState(expected, current.data() as EditedRowState)) throw new StaleExpenseError();
+        if (!current.exists() || !sameEditedState(expected, current.data(), Object.keys(cleanedUpdates))) throw new StaleExpenseError();
         if (feeRef) {
           const currentFee = await tx.get(feeRef);
-          if (!currentFee.exists() || !sameEditedState(fee!.existing!, currentFee.data() as EditedRowState)) throw new StaleExpenseError();
+          if (!currentFee.exists() || !sameEditedState(fee!.existing!, currentFee.data())) throw new StaleExpenseError();
         }
         fee?.write(tx);
         tx.update(expenseRef, cleanedUpdates);

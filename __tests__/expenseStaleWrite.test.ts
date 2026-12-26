@@ -70,6 +70,16 @@ describe('an edit computed from a row that changed since', () => {
     expect(writes).toHaveLength(0);
   });
 
+  // Codex round 3, R3b: a category renamed, or a debit confirmed, in another session.
+  it.each([
+    [{ categoryName: 'Vacanze' }, {}, 'Viaggi'],
+    [{ debitCheck: 'arrived' }, { debitCheck: 'edited' }, undefined],
+  ])('refuses to write over what changed meanwhile: %o', async (stored, written, categoryName) => {
+    docs.set('row-1', { ...opened, ...stored });
+    await expect(updateExpense('row-1', { notes: 'x', ...written } as Partial<ExpenseFormData>, categoryName, undefined, { expected: opened })).rejects.toBeInstanceOf(StaleExpenseError);
+    expect(writes).toHaveLength(0);
+  });
+
   it('refuses a fee row that moved since the form read it', async () => {
     const feeRow = { ...opened, id: 'fee-1', amount: -5 } as Expense;
     docs.set('fee-1', { ...feeRow, balancePending: undefined });
@@ -89,6 +99,13 @@ describe('a row with no certain day and the accounts', () => {
     const undated = form({ expectedFrom: '2027-04', linkedCashAssetId: 'a' });
     await expect(createExpenseSettledOnDate('owner', undated, 'Casa', undefined, NOW)).rejects.toThrow();
     await expect(updateExpense('row-1', undated)).rejects.toThrow();
+    expect(writes).toHaveLength(0);
+  });
+
+  // Codex round 3, R1: an `undefined` is dropped from the write, so the stored months stay.
+  it('refuses an account beside an `undefined` period', async () => {
+    docs.set('row-1', { type: 'variable', amount: -100, expectedFrom: '2027-05' });
+    await expect(updateExpense('row-1', { expectedFrom: undefined, linkedCashAssetId: 'a' })).rejects.toThrow();
     expect(writes).toHaveLength(0);
   });
 

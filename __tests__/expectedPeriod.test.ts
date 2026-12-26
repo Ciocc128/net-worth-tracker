@@ -221,12 +221,20 @@ describe('sameEditedState — an edit opened on a row that moved since', () => {
     expect(sameEditedState(open, paid)).toBe(false);
   });
 
-  it.each([{ categoryId: 'other' }, { excludeFromBudget: true }, { notes: 'x' }, { costCenterId: 'c' }, { personalMemberId: 'm' }])(
-    'refuses a row another tab changed without touching its money: %o',
-    (change) => {
-      expect(sameEditedState(pending, { ...pending, ...change })).toBe(false);
-    },
-  );
+  // Codex rounds 2 and 3: whatever the save writes back must be what the form read.
+  it.each([
+    { categoryId: 'other' },
+    { categoryName: 'Vacanze' },
+    { excludeFromBudget: true },
+    { notes: 'x' },
+    { debitCheck: 'arrived' },
+    { debitCheckOn: '2026-12-25' },
+  ])('refuses a row changed meanwhile in a field the save overwrites: %o', (change) => {
+    const [field] = Object.keys(change);
+    expect(sameEditedState(pending, { ...pending, ...change }, [field])).toBe(false);
+    // Left alone by the save, the change survives it.
+    expect(sameEditedState(pending, { ...pending, ...change }, [])).toBe(true);
+  });
 
   it('accepts the same row as it is stored: a timestamp for the date, null or false for nothing', () => {
     const stored = { ...pending, date: { toDate: () => new Date('2026-12-25T11:00:00Z') } as unknown as Date, transferCashAssetId: null as unknown as string, updatedAt: new Date() };

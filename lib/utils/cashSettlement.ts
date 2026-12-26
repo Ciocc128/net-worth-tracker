@@ -154,49 +154,30 @@ export function editedRowSettlement(before: SettlementRow, edit: RowEdit, now: D
   return { ...settlement, amount };
 }
 
-/** The stored fields an edit reads its balance effects from, or writes back from the form. */
+/** The stored fields an edit computes its money from. */
 export type EditedRowState = SettlementRow &
   Pick<Expense, 'date'> &
-  Partial<Pick<
-    Expense,
-    | 'expectedFrom' | 'debtAssetId' | 'isDebtPayoff' | 'debtPrincipalRepaid' | 'transferFeeExpenseId'
-    | 'categoryId' | 'subCategoryId' | 'currency' | 'notes' | 'link' | 'costCenterId' | 'personalMemberId'
-    | 'excludeFromBudget' | 'recurringDay' | 'recurringFrequency' | 'debitCheckOff'
-  >>;
+  Partial<Pick<Expense, 'expectedFrom' | 'debtAssetId' | 'isDebtPayoff' | 'debtPrincipalRepaid' | 'transferFeeExpenseId'>>;
+
+const MONEY_FIELDS = [
+  'type', 'amount', 'date', 'linkedCashAssetId', 'transferCashAssetId', 'balancePending',
+  'debtAssetId', 'isDebtPayoff', 'debtPrincipalRepaid', 'expectedFrom', 'transferFeeExpenseId',
+];
+
+/** One spelling per stored value: the writers use absent, null, false and '' alike, a date arrives as either type. */
+function comparable(value: unknown): unknown {
+  if (value instanceof Date || (typeof value === 'object' && value !== null && 'toDate' in value)) return toDate(value as Date).getTime();
+  if (typeof value === 'number') return roundToCents(value);
+  return value || null;
+}
 
 /**
- * Whether a stored row is still the one an edit was opened on. The form writes every field back and computes
- * the money from them, so a save over a row that changed (the server settled it, another tab saved it) would
- * undo that change or move an account twice. Absent, null, false and '' are one value: the writers use them all.
- * `updatedAt` is not compared: the readers invent one for a row that has none.
+ * Whether a stored row is still the one an edit was opened on: the fields its money is computed from, and every
+ * field the save is about to overwrite (`written`), so a change made meanwhile is never undone. `updatedAt` is
+ * not compared: every save writes it, and the readers invent one for a row that has none.
  */
-export function sameEditedState(a: EditedRowState, b: EditedRowState): boolean {
-  const key = (row: EditedRowState) =>
-    JSON.stringify(
-      [
-        row.type,
-        roundToCents(row.amount),
-        toDate(row.date).getTime(),
-        row.linkedCashAssetId,
-        row.transferCashAssetId,
-        row.balancePending,
-        row.debtAssetId,
-        row.isDebtPayoff,
-        row.debtPrincipalRepaid,
-        row.expectedFrom,
-        row.transferFeeExpenseId,
-        row.categoryId,
-        row.subCategoryId,
-        row.currency,
-        row.notes,
-        row.link,
-        row.costCenterId,
-        row.personalMemberId,
-        row.excludeFromBudget,
-        row.recurringDay,
-        row.recurringFrequency,
-        row.debitCheckOff,
-      ].map((value) => (value === 0 ? 0 : value || null)),
-    );
-  return key(a) === key(b);
+export function sameEditedState(opened: EditedRowState, stored: object, written: string[] = []): boolean {
+  const fields = [...new Set([...MONEY_FIELDS, ...written])].filter((field) => field !== 'updatedAt');
+  const key = (row: object) => JSON.stringify(fields.map((field) => comparable((row as Record<string, unknown>)[field])));
+  return key(opened) === key(stored);
 }
