@@ -17,6 +17,7 @@
  *                     opens Movimenti on the row it wrote, the focus on it.
  *   Desktop (12 col): Andamento del mese (6) | Spese e budget per categoria (6; 12 when the period is not a month)
  *                     Entrate, spese e risparmio (12, «Da dove entrano» inside; first when the period is not a month)
+ *                     Impegni da pagare (12, only with something promised and the period containing today)
  *                     Movimenti (12)
  *
  * ONE period axis governs the verdict and every tile — and what the tab READS: the page hands it
@@ -123,6 +124,8 @@ import {
 import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
 import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtils';
 import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile';
+import { ImpegniTile } from '@/components/cashflow/tiles/ImpegniTile';
+import { describeCommitmentsAnswer, selectCommitments, totalBeyondMonth } from '@/lib/utils/commitments';
 import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
 import { buildRenewal, describeDebitRemoved, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
@@ -176,6 +179,7 @@ import {
 } from '@/lib/utils/tracciamentoSummary';
 import {
   TRACKING_CLOSED_ASIDES,
+  appendCommitmentsClause,
   buildCashflowVerdict,
   describeCategoryShare,
   describeFlowsReading,
@@ -212,14 +216,25 @@ const IDLE_CHUNKS = [BudgetPlanDialog, LinkSeriesDialog];
 const TRACKING_SECTIONS: readonly SectionSpec[] = [
   { id: TRACKING_SECTION_IDS.spese, eyebrow: 'Spese e budget per categoria' },
   { id: TRACKING_SECTION_IDS.periodo, eyebrow: 'Entrate, spese e risparmio' },
+  { id: TRACKING_SECTION_IDS.impegni, eyebrow: 'Impegni da pagare' },
   { id: TRACKING_SECTION_IDS.movimenti, eyebrow: 'Movimenti' },
   { id: TRACKING_SECTION_IDS.entrate, eyebrow: 'Entrate per categoria' },
 ];
-/** Not a month: «Entrate, spese e risparmio» leads, the other three are the rows. */
-const TRACKING_SECTIONS_WITHOUT_TREND: readonly SectionSpec[] = TRACKING_SECTIONS.filter((section) => section.id !== TRACKING_SECTION_IDS.periodo);
-/** The rows are always on the composed tab: their DOM order is the tablet's (since 2026-10-16). */
-const TRACKING_ORDER = TRACKING_SECTIONS.map((section) => section.id);
-const TRACKING_ORDER_WITHOUT_TREND = TRACKING_SECTIONS_WITHOUT_TREND.map((section) => section.id);
+/**
+ * The four compositions, with and without Andamento and «Impegni da pagare» (a row only while something is
+ * promised): module-level, as the controller asks. The rows are always on the composed tab: their DOM order
+ * is the tablet's (since 2026-10-16).
+ */
+const composition = (withTrend: boolean, withCommitments: boolean) => {
+  const sections = TRACKING_SECTIONS.filter(
+    (section) => (withTrend || section.id !== TRACKING_SECTION_IDS.periodo) && (withCommitments || section.id !== TRACKING_SECTION_IDS.impegni),
+  );
+  return { sections, order: sections.map((section) => section.id) };
+};
+const TRACKING_COMPOSITIONS = {
+  trend: { plain: composition(true, false), committed: composition(true, true) },
+  noTrend: { plain: composition(false, false), committed: composition(false, true) },
+};
 
 /**
  * Where each cell sits at 1440 (D-CF16, D-TL21): placed explicitly, because the DOM keeps the phone's order (Andamento,
@@ -232,6 +247,9 @@ const LAYOUT_WITH_TREND = {
   entrate: 'desktop:hidden',
   movimenti: 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3',
 } as const;
+/** «Impegni da pagare» takes row 3 whole and Movimenti moves to row 4, with a month and without (§ 6). */
+const COMMITMENTS_CELL_CLASS = 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-3';
+const MOVIMENTI_AFTER_COMMITMENTS_CLASS = 'desktop:col-span-12 desktop:col-start-1 desktop:row-start-4';
 /**
  * Not a month, no Andamento (D-CF35, D-TL21): «Entrate, spese e risparmio» leads the page, the mosaic takes row 2,
  * Movimenti row 3, each of them whole.
@@ -498,6 +516,19 @@ export function ExpenseTrackingTab({
   // The reminder rows answered and not yet gone from the reread: hidden at once, the refetch confirms.
   const [answeredReminders, setAnsweredReminders] = useState<ReadonlySet<string>>(new Set());
 
+  // One clock per mount, like the Panoramica: the verdict's tense, the projection's day, the
+  // end of a year still running.
+  const now = useMemo(() => new Date(), []);
+  // A wait is a skeleton and a failed read a notice (see `pending` below).
+  const surface = resolveSurfaceState({ loading: loading, failed: loadFailed });
+
+  // ── «Da controllare» and «Impegni da pagare» share ONE window read (useRecurringReminders), only while
+  // the period on screen contains today (D-PR12); a failed or pending read gives neither. ──
+  const remindersWanted = !!ownerId && periodContainsToday(period, now);
+  const reminders = useRecurringReminders(ownerId ?? undefined, now, remindersWanted && surface === 'ready');
+  const commitments = useMemo(() => (reminders ? selectCommitments(reminders.rows, reminders.todayIso) : []), [reminders]);
+  const hasCommitments = commitments.length > 0;
+
   // The rows of the phone composition and the verdict's «Il perché» (The Closed-Row Rule, since
   // 2026-10-12): at 1440 every `collapse()` is `undefined` and the tab is the tab of every width.
   // The memory is per tab (`mobile-sections:cashflow:tracking`), the rest id prefixed — five
@@ -506,15 +537,16 @@ export function ExpenseTrackingTab({
   // With a month «Andamento del mese» is THE tile (D-CF17); with any other period it does not exist.
   const andamentoLeads = hasTrend;
   const LAYOUT = andamentoLeads ? LAYOUT_WITH_TREND : LAYOUT_WITHOUT_TREND;
+  const composed = TRACKING_COMPOSITIONS[hasTrend ? 'trend' : 'noTrend'][hasCommitments ? 'committed' : 'plain'];
   const sections = useMobileSections({
     route: 'cashflow',
     tab: 'tracking',
-    sections: hasTrend ? TRACKING_SECTIONS : TRACKING_SECTIONS_WITHOUT_TREND,
+    sections: composed.sections,
     restId: TRACKING_REST_ID,
   });
   // At 768 the same rows on two columns, in landscape in the index (2026-10-16, lib/utils/tabletComposition.ts).
   const stageRef = useTabletStage();
-  const tablet = useTabletComposition({ sections, order: hasTrend ? TRACKING_ORDER : TRACKING_ORDER_WITHOUT_TREND });
+  const tablet = useTabletComposition({ sections, order: composed.order });
 
   // The row the «+» just saved, on a phone: Movimenti opens on it and the focus lands on its
   // button (`TransactionFeed.focusRowId`, the modal's `returnFocusTo`). Forgotten by the next
@@ -661,10 +693,6 @@ export function ExpenseTrackingTab({
     forgetSavedRow();
     setMobileSortKey(key);
   };
-
-  // One clock per mount, like the Panoramica: the verdict's tense, the projection's day, the
-  // end of a year still running.
-  const now = useMemo(() => new Date(), []);
 
   // The period slice: the calendar's bounds, whole. «Il 2026» is January → December even in
   // August, so a materialised instalment due in October is in the tiles AND in the list.
@@ -1201,12 +1229,16 @@ export function ExpenseTrackingTab({
     () => resolveTrackingBudget({ period, rows: expenses, now, ceiling: budgetConfig?.overallMonthlyAmount, configKnown: budgetConfigRead }),
     [period, expenses, now, budgetConfig, budgetConfigRead],
   );
+  // Only the running month says what is promised beyond it (doc/impegni-da-pagare § 5.2).
+  const promisedLater = period.kind === 'month' && hasCommitments && reminders ? totalBeyondMonth(commitments, reminders.todayIso) : 0;
   const verdict = useMemo(() => {
-    if (ceilingState.kind === 'budget' && period.kind === 'month') return buildTrackingBudgetVerdict(ceilingState.reading, period.month);
+    if (ceilingState.kind === 'budget' && period.kind === 'month') {
+      return appendCommitmentsClause(buildTrackingBudgetVerdict(ceilingState.reading, period.month), promisedLater);
+    }
     const generic = buildCashflowVerdict({ period, now, totals, delta, scheduled });
     const closing = describeCeilingClosing(ceilingState);
-    return closing ? { ...generic, sentence: [...generic.sentence, ...closing] } : generic;
-  }, [ceilingState, period, now, totals, delta, scheduled]);
+    return appendCommitmentsClause(closing ? { ...generic, sentence: [...generic.sentence, ...closing] } : generic, promisedLater);
+  }, [ceilingState, period, now, totals, delta, scheduled, promisedLater]);
 
   const expenseRanking = useMemo(() => rankCategories(expenses, 'expenses'), [expenses]);
   const incomeRanking = useMemo(
@@ -1218,10 +1250,16 @@ export function ExpenseTrackingTab({
   const rowAnswers = useMemo(
     () => {
       const answers = describeTrackingClosedAnswers({ expenseRanking, incomeRanking, spendingTrend: trendReading, flows: { totals, scheduled } });
-      // With the ceiling the mosaic's row answers what is left in it, «restano 600 €» (§ 6.2).
-      return rootMosaic.frame?.kind === 'ceiling' ? { ...answers, [TRACKING_SECTION_IDS.spese]: describeMosaicAnswer(rootMosaic) } : answers;
+      // With the ceiling the mosaic's row answers what is left in it, «restano 600 €» (§ 6.2), and
+      // «Impegni da pagare» its total.
+      const composedAnswers: typeof answers = {
+        ...answers,
+        ...(rootMosaic.frame?.kind === 'ceiling' ? { [TRACKING_SECTION_IDS.spese]: describeMosaicAnswer(rootMosaic) } : {}),
+        ...(commitments.length > 0 ? { [TRACKING_SECTION_IDS.impegni]: describeCommitmentsAnswer(commitments) } : {}),
+      };
+      return composedAnswers;
     },
-    [expenseRanking, incomeRanking, trendReading, rootMosaic, totals, scheduled],
+    [expenseRanking, incomeRanking, trendReading, rootMosaic, totals, scheduled, commitments],
   );
   const closedAside = (id: string, fallback: string): string => {
     const answer = rowAnswers[id];
@@ -1269,7 +1307,6 @@ export function ExpenseTrackingTab({
   // waited for, or that failed, is the read of ONE period, and the way out of it is another period.
   // The picker under the title is the verdict's `axis` slot in every state (`PageVerdict.pending`,
   // DESIGN.md → Page Verdict): the same element, so the one that asked for the new period keeps its focus.
-  const surface = resolveSurfaceState({ loading: loading, failed: loadFailed });
   const pending: PendingVerdict | undefined =
     surface === 'failed'
       ? {
@@ -1307,10 +1344,7 @@ export function ExpenseTrackingTab({
     </div>
   );
 
-  // ── «Da controllare» (doc/promemoria-ricorrenze): the recurring debits to check and the series about to end.
-  // Only while the period on screen contains today (D-PR12); a failed read gives no tile and one log. ──
-  const remindersWanted = !!ownerId && periodContainsToday(period, now);
-  const reminders = useRecurringReminders(ownerId ?? undefined, now, remindersWanted && surface === 'ready');
+  // ── «Da controllare» (doc/promemoria-ricorrenze): the recurring debits to check and the series about to end. ──
   const reminderCategoryIcons = useMemo(() => new Map(categories.map((c) => [c.id, c.icon])), [categories]);
   const visibleChecks = useMemo(() => (reminders?.checks ?? []).filter((row) => !answeredReminders.has(row.id)), [reminders, answeredReminders]);
   const visibleEnds = useMemo(() => (reminders?.ends ?? []).filter((end) => !answeredReminders.has(end.parentId)), [reminders, answeredReminders]);
@@ -1935,7 +1969,25 @@ export function ExpenseTrackingTab({
           </div>
         )}
 
-        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), LAYOUT.movimenti)}>
+        {hasCommitments && reminders && (
+          <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.impegni), COMMITMENTS_CELL_CLASS)}>
+          <div className={cn(TILE_CELL_CLASS, 'flex-1')}>
+          <ImpegniTile
+            id={TRACKING_SECTION_IDS.impegni}
+            rows={commitments}
+            todayIso={reminders.todayIso}
+            categoryIcons={reminderCategoryIcons}
+            accountNames={accountNames}
+            disabled={isDemo}
+            onOpenExpense={handleEditExpense}
+            collapse={sections.collapse(TRACKING_SECTION_IDS.impegni)}
+            asideWhenClosed={closedAside(TRACKING_SECTION_IDS.impegni, '')}
+          />
+          </div>
+          </div>
+        )}
+
+        <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(TRACKING_SECTION_IDS.movimenti), hasCommitments ? MOVIMENTI_AFTER_COMMITMENTS_CLASS : LAYOUT.movimenti)}>
           <div className={cn(TILE_CELL_CLASS, 'flex-1')}>
           <MovimentiTile
             aside={describeMovementsCount(filteredExpenses.length, expenses.length)}

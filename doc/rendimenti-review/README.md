@@ -130,19 +130,36 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | D-REN53 | «Dividendi incassati» prints the registry gross, with the net in its note. | Relabelling today's net figure |
 | D-REN54 | An unlinked dividend receipt next to a manual row for the same payment is reconciled in REN1, for page and PDF together. | Correcting only the PDF in REN3a. Matching by date and amount |
 
+### 3.5 REN5 decisions
+
+2026-12-26 · [Specification](ren5.md). Taken by Giorgio after Codex's critique and a check of the corrections.
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN55 | Distributions count gross from the first recorded operation to today. Earlier ones stay out and their sum is named: they may belong to units sold before the ledger existed. | Counting every receipt of the registry against a cost that covers only the units left |
+| D-REN56 | An instrument with an opening position shows «Guadagno sul costo» and no XIRR for the whole life of its ledger. Its cost has no purchase date. | Dating that cost to the migration, as today. XIRR on later trades only, which leaves most of the money out |
+| D-REN57 | XIRR is annual from 365 days with an open position. Below, «XIRR del periodo» only if the days without units, pauses and wait for a last payment included, are at most 10% of the span. | Elapsed days since the first trade, which annualize two short holdings far apart. No limit after the last sale |
+| D-REN58 | The measurement ends today for an open position, at the last sale or later distribution for a closed one. | The day the window is opened |
+| D-REN59 | An adjustment that changes quantity and average cost and keeps the native cost within 0.1% is a split and changes nothing. Any other corrects the cost in proportion, at the exchange rate paid, and removes the XIRR. One that clears the position also removes the total. | Ignoring the cost it changes, as today. The euro cost of the adjustment day |
+| D-REN60 | A missing, inconsistent or uncertain euro amount withholds total and XIRR, with the reason. An edited payment no longer keeps the euros of its old currency. | Adding native or net amounts to gross euros, or silently leaving out the row |
+| D-REN61 | Two possible rates, no rate or an unproven one give a line of text, never a number. | A dash or the total's percentage in the XIRR cell |
+| D-REN62 | Movimenti reads instrument, trades and receipts together from the server at every opening, trade and change of day, never from a cache. If that read fails, total and XIRR are hidden and trades stay possible. If the server cannot update the scheduled payments after a trade, a notice says so. | Rendimenti's cache with invalidations, which can return a request older than the trade. A live subscription |
+| D-REN63 | A new module serves Movimenti. The dividends route changes in REN6, which follows immediately. | Changing Movimenti and Dividendi together |
+| D-REN64 | XIRR runs on the main thread if every instrument fixture stays within 50 ms on Giorgio's iPhone, otherwise in a Web Worker. | A Web Worker regardless |
+
 ### 3.6 REN15a decisions
 
-2026-12-25 · **Proposed**. Codex critiques them first, then Giorgio confirms. [Specification](ren15a.md). D-REN55–64 are reserved for REN5.
+2026-12-26 · **Proposed**, revised after Codex's critique, awaiting Giorgio. [Specification](ren15a.md).
 
 | ID | Decision and reason | Alternative set aside |
 | --- | --- | --- |
 | D-REN65 | REN15a is Critico e diffuso. It writes historical derived data and changes the shared rebuild. | Diffuso, because no figure changes in this task |
-| D-REN66 | Day and account live in a separate server-only collection, written in the same batch as the monthly totals. Existing pages keep their documents and download nothing more. | A new version of the monthly document, which reaches 952 KiB at 3,600 rows a year and sends every page back to the rows until rebuilt |
-| D-REN67 | REN15a writes and checks the data. Production readers start using it with the new core. | Feeding it to the current engine now, without any benefit to the figures |
-| D-REN68 | Any doubt about a month's daily data means reading its rows. Above 900 KiB a year keeps its monthly totals and gives up the daily ones. | Splitting a year into several documents now. Blocking the monthly write too |
-| D-REN69 | The nightly check creates the missing years after the merge. The Mac script only shows sizes. | A manual migration before use |
+| D-REN66 | Day and account of closed months live in a separate server-only collection, written in the same batch as the monthly totals and carrying the same rebuild identifier. Existing pages keep their figures and download almost nothing more. | A new version of the monthly document, which reaches 952 KiB at 3,600 rows a year. Relying on equal `builtAt` and counts, which do not prove that the two match |
+| D-REN67 | REN15a writes and checks the data. Production readers start using it with the new core, under the contract of § 3 of the specification. | Feeding it to the current engine now, without any benefit to the figures |
+| D-REN68 | Any doubt about a month means reading its rows: different identifier, sums or counts that disagree, a currency other than EUR, a row that has not moved its account yet, a year above 900 KiB. | Currency and pending state as dimensions of the cell. A query for pending rows at every read |
+| D-REN69 | A last phase of the nightly cron creates and repairs the daily data, newest year first, within 10,000 rows a night. | A manual migration. The whole history in one night, which can use most of the free daily quota |
 | D-REN70 | The nightly check rebuilds each month once after it closes. Today a month without late changes stays on its rows forever. | A separate fix |
-| D-REN71 | Cells keep euro sums (D-TM10). The core groups first and converts to cents once, for totals and rows alike. | Cents in the cells, which can differ from the monthly totals on amounts with fractions of a cent |
+| D-REN71 | Cells keep euro sums (D-TM10). The core groups by the full daily key, then rounds each group to cents once with `roundToCents`, for cells and rows alike. | Cents in the cells, which can differ from the monthly totals on amounts with fractions of a cent |
 
 ## 4. Calculation rules and proposed technical design (ATE)
 
@@ -170,7 +187,7 @@ balance, and edits may replace a previously included amount. On conflicting evid
 retain the last coherent valuation or mark unavailable, never silently combine
 versions. Confirm the evidence rules in REN15b before code.
 
-**Dated totals.** Proposed storage in [REN15a](ren15a.md), D-REN66. Extend the expense totals to Italian day, settlement account (including
+**Dated totals.** Proposed storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
 an explicit unlinked bucket), transfer destination and existing type, category,
 subcategory, trade-fee flag and sign. Separate dates where precision matters. For
 identities use ledger records, real dividend rows and targeted source reads where a
@@ -324,8 +341,8 @@ The following items remain open for specification or implementation as indicated
   for same-day edits, unresolved links and imports, and confirm day weights and partial
   window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
-  REN5 owns closed-position end dates and the proposed 365-day instrument display
-  threshold. REN17b must verify the shared flow timeline and portfolio eligibility.
+  [REN5](ren5.md) settles closed-position end dates (D-REN58) and the 365-day instrument display
+  threshold (D-REN57). REN17b must verify the shared flow timeline and portfolio eligibility.
 - REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.
 - REN18/19 — confirm monthly rate conversion, acceptable carry-forward, strict gap
