@@ -407,6 +407,7 @@ function buildSingleExpenseDoc(
     amount,
     currency: expenseData.currency,
     date: Timestamp.fromDate(expenseData.date),
+    expectedFrom: expenseData.expectedFrom,
     notes: expenseData.notes,
     link: expenseData.link,
     isRecurring: false,

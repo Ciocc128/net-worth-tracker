@@ -6,7 +6,8 @@ import { CategorySquare, ExpenseAmount } from '@/components/cashflow/tiles/expen
 import { rowTitle } from '@/lib/utils/expenseRowSubtitle';
 import {
   COMMITMENTS_PREVIEW_ROWS,
-  describeCommitmentSubtitle,
+  describeCommitmentDetail,
+  describeCommitmentWhen,
   describeCommitmentsReading,
   describeShowMore,
 } from '@/lib/utils/commitments';
@@ -29,7 +30,7 @@ interface ImpegniTileProps {
 
 /**
  * «Impegni da pagare» (doc/impegni-da-pagare §§ 5.2, 6): the single expenses already decided and not yet
- * paid. A row opens the expense and there is no other control; five rows, then the rest on request.
+ * paid, and the ones whose period passed without a day. A row opens the expense and there is no other control; five rows, then the rest on request.
  */
 export function ImpegniTile({ id, rows, todayIso, categoryIcons, accountNames, disabled, onOpenExpense, collapse, asideWhenClosed }: ImpegniTileProps) {
   const [showAll, setShowAll] = useState(false);
@@ -47,6 +48,10 @@ export function ImpegniTile({ id, rows, todayIso, categoryIcons, accountNames, d
       <ul className="mt-3 divide-y divide-border/60" data-commitments="">
         {visible.map((expense) => {
           const accountName = expense.linkedCashAssetId ? accountNames.get(expense.linkedCashAssetId) : undefined;
+          const when = describeCommitmentWhen(expense, todayIso);
+          const whenClass = when.overdue ? 'text-warning-foreground' : undefined;
+          const detail = describeCommitmentDetail(expense, { accountName });
+          const compactDetail = describeCommitmentDetail(expense, { compact: true });
           return (
             <li key={expense.id} data-row="" data-commitment-id={expense.id}>
               <button
@@ -59,8 +64,14 @@ export function ImpegniTile({ id, rows, todayIso, categoryIcons, accountNames, d
                 <CategorySquare icon={categoryIcons.get(expense.categoryId)} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-medium leading-snug text-foreground">{rowTitle(expense)}</span>
-                  <span className="hidden text-xs text-muted-foreground desktop:block">{describeCommitmentSubtitle(expense, todayIso, { accountName })}</span>
-                  <span className="block text-xs text-muted-foreground desktop:hidden">{describeCommitmentSubtitle(expense, todayIso, { compact: true })}</span>
+                  <span className="hidden text-xs text-muted-foreground desktop:block">
+                    <span className={whenClass}>{when.text}</span>
+                    {detail && ` · ${detail}`}
+                  </span>
+                  <span className="block text-xs text-muted-foreground desktop:hidden">
+                    <span className={whenClass}>{when.text}</span>
+                    {compactDetail && ` · ${compactDetail}`}
+                  </span>
                 </span>
                 <ExpenseAmount value={expense.amount} />
               </button>

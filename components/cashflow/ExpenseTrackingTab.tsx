@@ -126,6 +126,7 @@ import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtil
 import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile';
 import { ImpegniTile } from '@/components/cashflow/tiles/ImpegniTile';
 import { describeCommitmentsAnswer, selectCommitments, totalBeyondMonth } from '@/lib/utils/commitments';
+import { describeExportNote } from '@/lib/utils/expectedPeriod';
 import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
 import { buildRenewal, describeDebitRemoved, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
@@ -734,7 +735,8 @@ export function ExpenseTrackingTab({
       sanitizeCSVCell(e.categoryName),
       sanitizeCSVCell(e.subCategoryName || ''),
       e.amount.toFixed(2).replace('.', ','),
-      sanitizeCSVCell(e.notes || ''),
+      // The Data column keeps the technical date, which a spreadsheet can sort: the note says it is one.
+      sanitizeCSVCell(describeExportNote(e, now)),
       sanitizeCSVCell(e.linkedCashAssetId ? (assetNameMap.get(e.linkedCashAssetId) ?? '') : ''),
       sanitizeCSVCell(e.link || ''),
     ]);
@@ -1255,11 +1257,11 @@ export function ExpenseTrackingTab({
       const composedAnswers: typeof answers = {
         ...answers,
         ...(rootMosaic.frame?.kind === 'ceiling' ? { [TRACKING_SECTION_IDS.spese]: describeMosaicAnswer(rootMosaic) } : {}),
-        ...(commitments.length > 0 ? { [TRACKING_SECTION_IDS.impegni]: describeCommitmentsAnswer(commitments) } : {}),
+        ...(commitments.length > 0 ? { [TRACKING_SECTION_IDS.impegni]: describeCommitmentsAnswer(commitments, reminders?.todayIso ?? '') } : {}),
       };
       return composedAnswers;
     },
-    [expenseRanking, incomeRanking, trendReading, rootMosaic, totals, scheduled, commitments],
+    [expenseRanking, incomeRanking, trendReading, rootMosaic, totals, scheduled, commitments, reminders],
   );
   const closedAside = (id: string, fallback: string): string => {
     const answer = rowAnswers[id];
