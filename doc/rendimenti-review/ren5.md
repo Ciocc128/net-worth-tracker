@@ -376,7 +376,16 @@ This last text has not been reviewed: the review of the diff covers it.
 Answers to the four questions: the invested-days floor holds; the equality of prices can reject a legitimate position (C1); `noRoot` can occur with a small loss (A17);
 some writers were missing (§ 3). Rendimenti keeps its own cache of receipts and its five-minute freshness: REN17b must decide on it.
 
-## 10. Gates
+## 10. Implementation notes (2026-12-26)
+
+- **Split, for the review.** § 2.4 says «quantity and average cost both changed». The code asks each to move by more than the same 0.1%
+  tolerance: a quantity corrected by a hair with a retyped, rounded average cost is a correction, not a split.
+- **Reading id.** The read is keyed by opening and by each return of the ledger's verdict to `ready`, beside `dataUpdatedAt`: two reads can share a millisecond.
+- **Where the refresh sequences run.** e2e: payment and trade written elsewhere, Italian midnight, server unreachable then «Riprova», lost answer,
+  payments not updated (simulated answer), backdated purchase that raises today's payment. Vitest: late answer of an earlier reading, conversion down.
+  A coupon edited in Dividendi goes through the same read as the payment written elsewhere; no e2e crosses the two pages.
+
+## 11. Gates
 
 Failing regressions first, with the arithmetic in comments. Then `tsc`, ESLint, Vitest in both timezones, `e2e/assets.movements.spec.ts`, `perf:build` and
 `perf:budget`. Codex reviews the diff. On the Mac: Movimenti at 1440 and 390 on a complete, a migrated and a closed instrument.

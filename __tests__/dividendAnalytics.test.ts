@@ -19,7 +19,6 @@ import {
   buildCoverageMonths,
   summarizeYield,
   summarizeDpsGrowth,
-  summarizeTotalReturn,
   sliceForList,
   resolvePeriodBounds,
   summarizeDividendStats,
@@ -571,38 +570,6 @@ describe('summarizeDpsGrowth', () => {
   it('is null without any DPS history', () => {
     expect(summarizeDpsGrowth({ dividendGrowthData: { byAsset: [] } } as never, NOW)).toBeNull();
     expect(summarizeDpsGrowth(null, NOW)).toBeNull();
-  });
-});
-
-describe('summarizeTotalReturn', () => {
-  const row = (assetTicker: string, totalReturnPercentage: number) => ({
-    assetId: assetTicker,
-    assetTicker,
-    assetName: assetTicker,
-    quantity: 1,
-    averageCost: 1,
-    currentPrice: 1,
-    costBasis: 1,
-    currentValue: 1,
-    netDividends: 0,
-    capitalGainAbsolute: 0,
-    capitalGainPercentage: 0,
-    dividendReturnPercentage: 0,
-    totalReturnPercentage,
-  });
-
-  it('averages the rows unweighted and names both ends', () => {
-    const summary = summarizeTotalReturn({ totalReturnAssets: [row('A', 60), row('B', 20), row('C', -10)] } as never);
-    expect(summary!.count).toBe(3);
-    expect(summary!.average).toBeCloseTo(23.333, 3);
-    expect(summary!.best.assetTicker).toBe('A');
-    expect(summary!.worst.assetTicker).toBe('C');
-    expect(summary!.negativeCount).toBe(1);
-  });
-
-  it('is null with no rows', () => {
-    expect(summarizeTotalReturn({ totalReturnAssets: [] } as never)).toBeNull();
-    expect(summarizeTotalReturn(null)).toBeNull();
   });
 });
 

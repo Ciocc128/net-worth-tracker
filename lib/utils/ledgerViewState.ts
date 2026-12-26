@@ -1,7 +1,8 @@
 /**
  * What the two ledger windows (Movimenti and the trade editor) may show and do, from the state of
  * the two reads they stand on: the owner's assets and the instrument's trades.
- * Contract: doc/rendimenti-review/fix-movimenti.md § 3.
+ * Contract: doc/rendimenti-review/fix-movimenti.md § 3. Movimenti's figures have a verdict of their own
+ * beside it (`resolveFiguresState`).
  *
  * Pure: React Query's flags come in, a verdict comes out.
  */
@@ -58,6 +59,41 @@ export function resolveLedgerViewState(input: {
     isEmpty: read === 'ready' && input.tradeCount === 0,
   };
 }
+
+export type FiguresState = 'hidden' | 'failed' | 'current';
+
+/**
+ * The second verdict of Movimenti (REN5, doc/rendimenti-review/ren5.md § 3): total and XIRR stand on a read of their
+ * own, made after the ledger's. It never touches the rows or the trade actions, which `resolveLedgerViewState`
+ * decides alone.
+ *
+ *  - `hidden`: the read is on its way (or paused), and the three figures wait together;
+ *  - `failed`: «P&L realizzato» shows, the line under it offers «Riprova»;
+ *  - `current`: the three together.
+ */
+export function resolveFiguresState(input: {
+  ledgerRead: LedgerReadState;
+  figures: ReadStatus;
+  /** The read brought other trades than the rows on screen. */
+  isMismatched: boolean;
+  /** The one reread of the rows a mismatch is worth has already landed. */
+  isRereadSpent: boolean;
+}): FiguresState {
+  const { ledgerRead, figures } = input;
+  if (ledgerRead !== 'ready' || figures.fetchStatus !== 'idle') return 'hidden';
+  if (figures.isError) return 'failed';
+  if (!figures.isSuccess) return 'hidden';
+  if (input.isMismatched) return input.isRereadSpent ? 'failed' : 'hidden';
+  return 'current';
+}
+
+/** Two reads of one ledger hold the same trades, in the same version of each. */
+export function isSameLedger(a: readonly TradeVersion[], b: readonly TradeVersion[]): boolean {
+  const versions = new Map(a.map((trade) => [trade.id, trade.updatedAt.getTime()]));
+  return a.length === b.length && b.every((trade) => versions.get(trade.id) === trade.updatedAt.getTime());
+}
+
+type TradeVersion = { id: string; updatedAt: Date };
 
 /**
  * «Vendi tutto» is an intent, but the form keeps a number. When the position changes under an open

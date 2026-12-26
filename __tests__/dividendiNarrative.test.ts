@@ -26,7 +26,6 @@ import type {
   CoverageMonth,
   DividendNetComparison,
   DpsGrowthSummary,
-  TotalReturnSummary,
   DividendPeriodSummary,
   DividendReliability,
   PayerRanking,
@@ -45,7 +44,6 @@ import {
   describeNotEntitledDividends,
   describeQuantityMismatches,
   describeReliabilityClosedAside,
-  describeTotalReturn,
   describeMonthlyWindow,
   describeYearsAside,
   PAGATORI_CLOSED_ASIDE,
@@ -731,36 +729,6 @@ describe('describeDpsGrowth', () => {
 
   it('says nothing when nothing can be compared year over year', () => {
     expect(describeDpsGrowth({ ...GROWTH, median: null })).toBeNull();
-  });
-});
-
-describe('describeTotalReturn', () => {
-  const RETURN: TotalReturnSummary = {
-    count: 7,
-    average: 25.6,
-    best: { assetTicker: 'VWCE', totalReturnPercentage: 62.4 },
-    worst: { assetTicker: 'AGGH', totalReturnPercentage: -3.1 },
-    negativeCount: 1,
-  };
-
-  it('calls the lone loser "il solo sotto zero"', () => {
-    expect(plain(describeTotalReturn(RETURN))).toBe(
-      'In media +25,6% sul capitale investito; VWCE è il migliore (+62,4%), AGGH il solo sotto zero (−3,1%).'
-    );
-  });
-
-  it('calls it "il peggiore" when it is not below zero at all', () => {
-    expect(
-      plain(describeTotalReturn({ ...RETURN, worst: { assetTicker: 'AGGH', totalReturnPercentage: 4.2 }, negativeCount: 0 }))
-    ).toContain('AGGH il peggiore (+4,2%)');
-  });
-
-  it('does not rank one row against itself', () => {
-    expect(plain(describeTotalReturn({ ...RETURN, count: 1 }))).toBe('In media +25,6% sul capitale investito.');
-  });
-
-  it('says nothing with no rows', () => {
-    expect(describeTotalReturn({ ...RETURN, count: 0 })).toBeNull();
   });
 });
 

@@ -12,16 +12,10 @@ import {
   replayTransactionsWithEffects,
   buildDerivedAssetFields,
   computeCashDelta,
-  buildXirrFlows,
-  computeAssetXirr,
-  ledgerSpanDays,
-  MIN_ANNUALIZABLE_DAYS,
-  computeAssetTotalReturn,
   computeInvestedCapital,
   aggregateRealizedByYear,
   LedgerValidationError,
   EPSILON,
-  type XirrFlow,
 } from '@/lib/utils/assetTransactionUtils';
 import type { AssetTransaction, AssetTransactionType } from '@/types/assetTransactions';
 
@@ -69,15 +63,6 @@ function tx(o: TxInput): AssetTransaction {
     createdAt,
     updatedAt: createdAt,
   };
-}
-
-/** Independent NPV used only to verify that a solved XIRR is a genuine root. */
-function localNpv(flows: XirrFlow[], r: number): number {
-  const t0 = Math.min(...flows.map((f) => f.date.getTime()));
-  return flows.reduce(
-    (sum, f) => sum + f.amountEur / Math.pow(1 + r, (f.date.getTime() - t0) / 86400000 / 365),
-    0,
-  );
 }
 
 // ===========================================================================
@@ -403,147 +388,8 @@ describe('computeCashDelta — signed settlement delta', () => {
 });
 
 // ===========================================================================
-// XIRR (cases 15-19)
+// Invested capital (case 23)
 // ===========================================================================
-
-describe('computeAssetXirr / buildXirrFlows — money-weighted return', () => {
-  // Case 15
-  it('returns ≈ 0.10 for a 100 → 110 investment exactly 365 days apart', () => {
-    const flows = buildXirrFlows({
-      transactions: [tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 10 })],
-      dividendsNetEur: [],
-      currentValueEur: 110,
-      now: day(365),
-    });
-
-    expect(flows).toHaveLength(2); // opening outflow + terminal inflow
-    expect(computeAssetXirr(flows)).toBeCloseTo(0.1, 4);
-  });
-
-  // Case 16
-  it('produces a higher rate when a dividend is added mid-period', () => {
-    const base = computeAssetXirr(
-      buildXirrFlows({
-        transactions: [tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 10 })],
-        dividendsNetEur: [],
-        currentValueEur: 110,
-        now: day(365),
-      }),
-    );
-    const withDividend = computeAssetXirr(
-      buildXirrFlows({
-        transactions: [tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 10 })],
-        dividendsNetEur: [{ date: day(180), amountEur: 5 }],
-        currentValueEur: 110,
-        now: day(365),
-      }),
-    );
-
-    expect(base).not.toBeNull();
-    expect(withDividend).not.toBeNull();
-    expect(withDividend as number).toBeGreaterThan(base as number);
-  });
-
-  // Case 17
-  it('computes the rate of a closed position from its two real flows (no terminal)', () => {
-    const flows = buildXirrFlows({
-      transactions: [
-        tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 10 }),
-        tx({ type: 'sell', date: day(365), quantity: 10, pricePerUnit: 11 }),
-      ],
-      dividendsNetEur: [],
-      currentValueEur: 999, // ignored — position is closed
-      now: day(400),
-    });
-
-    expect(flows).toHaveLength(2); // no terminal mark-to-market flow
-    expect(computeAssetXirr(flows)).toBeCloseTo(0.1, 4); // −100 @0, +110 @365
-  });
-
-  // Case 18
-  it('returns null for all-same-sign, fewer-than-two, or same-day flow sets', () => {
-    expect(
-      computeAssetXirr([
-        { date: day(0), amountEur: -100 },
-        { date: day(365), amountEur: -50 },
-      ]),
-    ).toBeNull(); // all negative
-    expect(computeAssetXirr([{ date: day(0), amountEur: -100 }])).toBeNull(); // < 2 flows
-    expect(
-      computeAssetXirr([
-        { date: day(0), amountEur: -100 },
-        { date: day(0), amountEur: 110 },
-      ]),
-    ).toBeNull(); // span < 1 day
-  });
-
-  // Case 19
-  it('solves a nasty multi-sign sequence via the bisection fallback', () => {
-    const flows: XirrFlow[] = [
-      { date: day(0), amountEur: -1000 },
-      { date: day(120), amountEur: 400 },
-      { date: day(240), amountEur: -300 },
-      { date: day(365), amountEur: 500 },
-      { date: day(600), amountEur: -200 },
-      { date: day(900), amountEur: 900 },
-    ];
-
-    const rate = computeAssetXirr(flows);
-
-    expect(rate).not.toBeNull();
-    expect(Number.isFinite(rate as number)).toBe(true);
-    // Behaviour that matters: the returned rate is a genuine root (NPV ≈ 0), whichever solver path ran.
-    expect(localNpv(flows, rate as number)).toBeCloseTo(0, 4);
-  });
-});
-
-// ===========================================================================
-// Total return / invested capital (cases 20-23)
-// ===========================================================================
-
-describe('computeAssetTotalReturn — per-asset total return', () => {
-  // Case 20
-  it('sums realized, unrealized and dividends for an open position and divides by invested', () => {
-    const state = replayTransactions([
-      tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 100 }),
-      tx({ type: 'sell', date: day(5), quantity: 4, pricePerUnit: 150 }),
-    ]);
-    const result = computeAssetTotalReturn(state, 900, 50); // 6 units mark-to-market at 150, 50 dividends
-
-    expect(result.realizedPnlEur).toBeCloseTo(200, 6); // 4·(150 − 100)
-    expect(result.unrealizedPnlEur).toBeCloseTo(300, 6); // 900 − 600 cost basis
-    expect(result.dividendsNetEur).toBe(50);
-    expect(result.totalReturnEur).toBeCloseTo(550, 6);
-    expect(result.investedEur).toBeCloseTo(1000, 6);
-    expect(result.totalReturnPct).toBeCloseTo(0.55, 6);
-    expect(result.isClosed).toBe(false);
-  });
-
-  // Case 21
-  it('reports zero unrealized and isClosed for a closed position, still computing the pct', () => {
-    const state = replayTransactions([
-      tx({ type: 'buy', date: day(0), quantity: 10, pricePerUnit: 100 }),
-      tx({ type: 'sell', date: day(5), quantity: 10, pricePerUnit: 130 }),
-    ]);
-    const result = computeAssetTotalReturn(state, 0, 20);
-
-    expect(result.unrealizedPnlEur).toBe(0);
-    expect(result.isClosed).toBe(true);
-    expect(result.realizedPnlEur).toBeCloseTo(300, 6); // 10·(130 − 100)
-    expect(result.totalReturnEur).toBeCloseTo(320, 6); // 300 + 0 + 20
-    expect(result.totalReturnPct).toBeCloseTo(0.32, 6); // 320 / 1000
-  });
-
-  // Case 22
-  it('returns a null pct for an empty ledger (invested 0)', () => {
-    const state = replayTransactions([]);
-    const result = computeAssetTotalReturn(state, 0, 0);
-
-    expect(result.investedEur).toBe(0);
-    expect(result.totalReturnPct).toBeNull();
-    expect(result.isClosed).toBe(false);
-  });
-});
 
 describe('computeInvestedCapital — net capital in a window', () => {
   // Case 23
@@ -706,13 +552,3 @@ describe('aggregateRealizedByYear — realized P&L by fiscal year, across assets
 function getYearOf(date: Date): number {
   return date.getUTCFullYear();
 }
-
-describe('ledgerSpanDays / MIN_ANNUALIZABLE_DAYS — how long the ledger covers', () => {
-  it('measures from the earliest real flow, baseline included, to now; adjustments do not open a window', () => {
-    const buys = [tx({ type: 'buy', date: day(10), quantity: 1, pricePerUnit: 1 }), tx({ type: 'sell', date: day(30), quantity: 1, pricePerUnit: 1 })];
-    expect(ledgerSpanDays(buys, day(57))).toBeCloseTo(47, 6);
-    expect(ledgerSpanDays([tx({ type: 'adjustment', date: day(0), quantity: 1, pricePerUnit: 1 })], day(57))).toBeNull();
-    expect(ledgerSpanDays([], day(57))).toBeNull();
-    expect(MIN_ANNUALIZABLE_DAYS).toBe(180);
-  });
-});

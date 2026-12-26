@@ -41,13 +41,13 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   them. The aside reads «ultimi 12 mesi» and `describeYieldFooter` states the base. Generalise: *a
   tile measured on a window other than the page's axis must name its window, not pretend to follow.*
 - **`useDividendStats` carries NO date bounds.** They only ever narrowed `periodStats`, a block the
-  tab now derives in memory, while `yieldOnCostAssets`, `totalReturnAssets` and `dividendGrowthData`
+  tab now derives in memory, while `yieldOnCostAssets` and `dividendGrowthData`
   are TTM/all-time by construction — so the bounds bought nothing and cost a refetch per click, and
   they let a period change silently move figures that are not on the period axis. One query per owner.
   It also no longer follows the asset filter: that is the list's filter, not the portfolio's.
 - **Every number is born in `lib/utils/dividendAnalytics.ts`** (`rankPayerShares`, `summarizeYearlyIncome`,
   `nextPayments`, `summarizePayments`, `resolveMonthlyWindow`, `buildCoverageMonths`, `summarizeYield`,
-  `summarizeDpsGrowth`, `summarizeTotalReturn`, `sliceForList`), every sentence in `dividendiNarrative.ts`.
+  `summarizeDpsGrowth`, `sliceForList`), every sentence in `dividendiNarrative.ts`.
   `rankPayers`/`MAX_RANKED_PAYERS`/`buildMonthlyNetSeries`/`periodToDateBounds`/`computeUpcomingNet`
   were retired with the redesign — `rankPayerShares` is the ONE payer ranking and it carries the
   residual row the tiles need, and announced money is only ever counted on the period's window.
@@ -205,7 +205,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **YOC and Current Yield share one pure function**, `computeDividendYieldMetrics`, prospective and per-share:
   `annualizedDPS = Σ(grossEur/div.quantity)` annualized, YOC = `DPS ÷ averageCost`, Current Yield = `DPS ÷ price`, only
   `quantity > 0` contributing. Never reintroduce an inline YOC in Rendimenti or `/api/dividends/stats`.
-- **YOC, Current Yield and per-asset Total Return are scoped to the CURRENT holding** (`createAsset` re-links by ISIN, so
+- **YOC and Current Yield are scoped to the CURRENT holding** (`createAsset` re-links by ISIN, so
   dividends before `holdingStartDate` are dropped, with `deriveHoldingStartDates` for legacy rebuys). **DPS growth is
   deliberately NOT scoped** — it is a security-level payout history.
 - **A scraped dividend has ONE floor** (`lib/utils/dividendEligibility.ts`, 2026-09-13): the holding start from the
@@ -242,8 +242,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `portfolioCurrentYieldGross/Net`): `computeDividendYieldMetrics` has always produced them and the
   route used to drop them, which forced every consumer wanting a net figure to re-derive it from an
   average tax rate. `averageYield` stays only as the deprecated alias of the gross current yield.
-- **`/api/dividends/stats` reads every collection ONCE** (2026-10-05): the dividends, the assets, the snapshots and
-  the trade ledger in one parallel round, then the period, all-time and upcoming figures are derived from
+- **`/api/dividends/stats` reads every collection ONCE** (2026-10-05): the dividends, the assets and the snapshots in one
+  parallel round (the trade ledger left with the total return per instrument, REN6, D-REN73), then the period, all-time and upcoming figures are derived from
   that ONE dividend list by the pure `summarizeDividendStats(list, { startDate?, endDate?, assetId?, now })` and
   `selectUpcomingDividends(list, now)` in `lib/utils/dividendAnalytics.ts` — it was seven serial reads, the dividends
   four times (a range, the whole collection, a `paymentDate >= now` query, the whole collection again).
@@ -268,15 +268,15 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   invalidates the key (the coupon scheduler on Patrimonio, the daily cron), and while the list lived in the page's
   state it was read at every mount. The page's `handleRefresh` invalidates the key after every write of the tab, so
   the list stays drawn while it is reread (it went back to a skeleton) and the measures follow the write (they
-  waited out the global five minutes). The route AWAITS the dividends first, with all four reads already in flight,
-  and keeps the registry outside its `try`: a failed read of the assets, the snapshots or the ledger, or a failed
+  waited out the global five minutes). The route AWAITS the dividends first, with all the reads already in flight,
+  and keeps the registry outside its `try`: a failed read of the assets or the snapshots, or a failed
   computation, answers 200 with `stats: null` and the list — as two requests a failed measure never took the list
   with it — while a failed read of the dividends is 500. Pinned by `__tests__/dividendStatsRoute.test.ts` (the
-  registry equal to `/api/dividends`'s own answer on the fixture, four query shapes; `stats: null` with the ledger
+  registry equal to `/api/dividends`'s own answer on the fixture, four query shapes; `stats: null` with the assets
   unreadable; both seen red) and by `e2e/cashflow.dividendi.spec.ts` (one GET under `/api/dividends` at the opening;
   seen red on the page that made two).
-- **The date bounds of that route only ever narrowed `periodStats`.** `yieldOnCostAssets`,
-  `totalReturnAssets` and `dividendGrowthData` are TTM/all-time whatever is passed — do not add a
+- **The date bounds of that route only ever narrowed `periodStats`.** `yieldOnCostAssets`
+  and `dividendGrowthData` are TTM/all-time whatever is passed — do not add a
   range expecting them to move (§ Cashflow › Dividendi).
 - **Per-type badge colours are gone** (`dividendTypeBadgeColor` deleted): six literal Tailwind palettes
   stayed the same hue on every theme and made the type the loudest thing in a list about money. Type is
