@@ -1116,6 +1116,9 @@ export const EXPENSE_FEE_READING = 'Sto leggendo la commissione di questa voce�
  */
 export const EXPENSE_FEE_UNREAD = 'La commissione di questa voce non è stata letta: chiudi e riapri la voce per salvarla.';
 
+/** A save refused because the row changed after the form was opened (`StaleExpenseError`). */
+export const EXPENSE_STALE = 'Questa voce è cambiata mentre la modificavi: non ho salvato. Chiudi e riaprila.';
+
 /**
  * «Fuori dal budget» (owner, 2026-10-17): the checkbox of a spending row Budget must not count
  * (`Expense.excludeFromBudget`, read through `countsTowardBudget`) — a purchase made for someone

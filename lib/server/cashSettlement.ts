@@ -22,6 +22,8 @@
 import { FieldValue, type DocumentReference } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
 import { toDate } from '@/lib/utils/dateHelpers';
+import { hasNoDay } from '@/lib/utils/expectedPeriod';
+import type { Expense } from '@/types/expenses';
 import { roundToCents } from '@/lib/utils/cents';
 import { balanceEffectsOf, netBalanceEffects, repaysDebt, settlesLater, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { debtBalanceField, loanDebtOf, planDebtRepayments, type DebtAssetFields, type DebtRow, type LoanDebt } from '@/lib/utils/mortgageRepayment';
@@ -59,7 +61,9 @@ async function settleChunk(userId: string, refs: DocumentReference[], now: Date)
     const rowSnaps = await Promise.all(refs.map((ref) => tx.get(ref)));
     const rows = rowSnaps.filter((snap) => {
       const data = snap.data();
-      return snap.exists && data?.userId === userId && data.balancePending === true && !settlesLater(toDate(data.date), now);
+      // A row with no certain day holds a technical date (D-IM9): it never moves money, even when something
+      // gave it an account (a tab still running the previous app keeps `expectedFrom` while adding one).
+      return snap.exists && data?.userId === userId && data.balancePending === true && !settlesLater(toDate(data.date), now) && !hasNoDay(data as Expense);
     });
     const effects = netBalanceEffects(rows.flatMap((snap) => balanceEffectsOf(snap.data() as SettlementRow)));
     const assetRefs = effects.map((effect) => adminDb.collection('assets').doc(effect.assetId));

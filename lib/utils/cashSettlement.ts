@@ -20,6 +20,8 @@
  * SDK-free: plain rows in, balance effects out.
  */
 
+import { toDate } from '@/lib/utils/dateHelpers';
+import { roundToCents } from '@/lib/utils/cents';
 import type { Expense } from '@/types/expenses';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 
@@ -150,4 +152,30 @@ export function editedRowSettlement(before: SettlementRow, edit: RowEdit, now: D
     now,
   );
   return { ...settlement, amount };
+}
+
+/** The stored fields an edit's balance effects are computed from. */
+export type SettlementState = SettlementRow &
+  Pick<Expense, 'date' | 'expectedFrom' | 'debtAssetId' | 'debtPrincipalRepaid' | 'transferFeeExpenseId'>;
+
+/**
+ * Whether a row is still, for its money, the one an edit was opened on. The effects of an edit are computed
+ * from that row, and applying them after it changed (the server settled it, another tab saved it) moves an
+ * account twice or not at all. Absent, null and false are the same value: the writers use all three.
+ */
+export function sameSettlementState(a: SettlementState, b: SettlementState): boolean {
+  const key = (row: SettlementState) =>
+    JSON.stringify([
+      row.type,
+      roundToCents(row.amount),
+      toDate(row.date).getTime(),
+      row.linkedCashAssetId || null,
+      row.transferCashAssetId || null,
+      row.balancePending === true,
+      row.debtAssetId || null,
+      row.debtPrincipalRepaid ?? null,
+      row.expectedFrom || null,
+      row.transferFeeExpenseId || null,
+    ]);
+  return key(a) === key(b);
 }

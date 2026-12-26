@@ -196,3 +196,30 @@ test('an expense with no day names its month, moves no account, and takes one wh
   await expect.poll(async () => (await saved())?.expectedFrom).toBeDefined();
   await expect.poll(balance).toBe(before);
 });
+
+/** An edit is computed from the row as the form opened it: one that changed meanwhile is refused, not applied. */
+test('a save over a row that changed while the form was open is refused and moves no money', async ({ page }) => {
+  const db = await admin();
+  const account = async () => (await db.collection('assets').where('userId', '==', UID).where('name', '==', 'Conto Corrente').get()).docs[0];
+  const before = (await account()).data().quantity as number;
+  const ref = await db.collection('expenses').add({
+    userId: UID, type: 'variable', categoryId: 'seed-cat-home', categoryName: 'Casa', amount: -300, currency: 'EUR',
+    date: new Date(`${italyDay(40)}T12:00:00+01:00`), notes: DECOY, createdAt: new Date(), updatedAt: new Date(),
+  });
+
+  await openTracciamento(page);
+  const tile = page.getByRole('region', { name: 'Impegni da pagare' });
+  await tile.getByRole('button', { name: new RegExp(DECOY) }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#notes')).toHaveValue(DECOY);
+  // Another tab changes the amount.
+  await ref.update({ amount: -320 });
+  await dialog.locator('#date').fill(italyDay());
+  await dialog.locator('#linkedCashAssetId').click();
+  await page.getByRole('option', { name: /Conto Corrente/ }).click();
+  await dialog.getByRole('button', { name: 'Salva modifiche' }).click();
+
+  await expect(dialog).toContainText('Questa voce è cambiata mentre la modificavi');
+  expect((await account()).data().quantity).toBe(before);
+  expect((await ref.get()).data()!.amount).toBe(-320);
+});

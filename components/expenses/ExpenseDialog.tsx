@@ -49,7 +49,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
-import { createExpenseSettledOnDate, getFeeOf, saveExpenseFee, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
+import { assertExpensesUnchanged, createExpenseSettledOnDate, getFeeOf, saveExpenseFee, StaleExpenseError, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
 import { describeRenewed, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
@@ -146,6 +146,7 @@ import {
   EXPENSE_FEE_NEEDS_CATEGORY,
   EXPENSE_FEE_READING,
   EXPENSE_FEE_UNREAD,
+  EXPENSE_STALE,
   EXPENSE_BUDGET_EXCLUSION_LABEL,
   EXPENSE_BUDGET_EXCLUSION_HINT,
   EXPENSE_BUDGET_EXCLUSION_SERIES_HINT,
@@ -2273,8 +2274,9 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     const expectedFrom = noDay ? data.expectedFrom : undefined;
     const linkedCashAssetId =
       noDay || data.linkedCashAssetId === '__none__' ? undefined : data.linkedCashAssetId;
+    // Only a transfer has a destination: the field keeps one picked before the type changed.
     const transferCashAssetId =
-      data.transferCashAssetId === '__none__' ? undefined : data.transferCashAssetId;
+      data.type !== 'transfer' || data.transferCashAssetId === '__none__' ? undefined : data.transferCashAssetId;
     const resolvedCostCenterId =
       selectedCostCenterId === '__none__' ? undefined : selectedCostCenterId;
     // A transfer is net-zero and belongs to no one: it moves money between the household's own
@@ -2365,6 +2367,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           { type: data.type, amount: editedAmount, date: rowDate, linkedCashAssetId, transferCashAssetId, debtAssetId: resolvedDebtAssetId },
           now,
         );
+        // Everything below is computed from the row as the form opened it: refused if it moved since.
+        await assertExpensesUnchanged([expense, savedFee.fee]);
         // The fee row follows its parent (created, updated or deleted), BEFORE the parent is
         // written: the parent's pointer is the fee's id, or nothing.
         const fee = await saveExpenseFee(
@@ -2422,8 +2426,13 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             ? { ...updatesWithLink, debitCheck: 'edited', debitCheckOn: todayIso }
             : updatesWithLink) as ExpenseFormData,
           category.name,
-          subCategoryName
-        );
+          subCategoryName,
+          expense
+        ).catch(async (error: unknown) => {
+          // Refused between the check above and the write: the fee row is already written, so its money moves.
+          if (error instanceof StaleExpenseError) await applyBalanceEffects(fee.effects);
+          throw error;
+        });
         if (switchChanged) await setSeriesDebitCheck(ownerId, expense, askNow);
 
         // Reconcile cash balances BEFORE confirming success — a failed transaction must not show
@@ -2537,12 +2546,18 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       onClose();
     };
 
-    try {
-      await save();
-    } catch (error) {
+    // A `.catch`, not a try block: the refusal needs a branch (see the note on `save`).
+    await save().catch((error: unknown) => {
       console.error('Error saving expense:', error);
-      setStatus({ phase: 'error', message: describeWriteError(error) });
-    }
+      const stale = error instanceof StaleExpenseError;
+      if (stale) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(ownerId) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
+        // The host reloads its rows: reopening must show the row as it is now.
+        onSuccess?.(null);
+      }
+      setStatus({ phase: 'error', message: stale ? EXPENSE_STALE : describeWriteError(error) });
+    });
   };
 
   const isTypePicker = !isEdit && !isRenewal && step === 1;
