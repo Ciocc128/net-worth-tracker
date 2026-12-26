@@ -63,12 +63,12 @@ import {
   groupLedgerByMonth,
   summarizeFundToday,
   summarizeLedger,
-  summarizePaidInCapital,
   summarizePensionMembers,
   summarizeVersato,
   type LedgerRow,
   type PensionSummaryInput,
 } from '@/lib/utils/pensionSummary';
+import { summarizePaidInCapital } from '@/lib/utils/pensionPaidIn';
 import { useMobileSections } from '@/lib/hooks/useMobileSections';
 import { useTabletComposition, useTabletStage } from '@/lib/hooks/useTabletComposition';
 import {

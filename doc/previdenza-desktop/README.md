@@ -189,7 +189,7 @@ non si ripete.
 **PD2 · Capitale entrato.** Riverificata il 26/12/2026 su `main` 1bf3f0f, dopo PD1 e PD3. `computePensionReturn` e
 `valueEffectMonth` sono quelle attese: REN11 è già dentro, REN7 non è iniziata.
 
-*Un contribuente.* Nuova `buildPaidInCapitalSeries(result, contributions, months)` in `pensionReturn.ts`, pura: riceve la
+*Un contribuente.* Nuova `buildPaidInCapitalSeries(result, contributions, months)` in `pensionPaidIn.ts`, pura: riceve la
 finestra già misurata da `computePensionReturn` e i mesi della curva.
 
 - La finestra e i versamenti contati sono gli stessi di `computePensionReturn`: mese di effetto dopo il primo punto e fino
@@ -269,7 +269,8 @@ Il caso 4 è l'esempio di Marco e Anna qui sopra. Nel caso 5 il primo fondo vale
 I valori e i versamenti passati alle funzioni di oggi danno gli stessi guadagni, tutti misurabili: annualizzato sotto l'8%.
 
 *Come è stato scritto (PD2, 26/12).* La somma sui contribuenti e i casi senza linea stanno in `summarizePaidInCapital`
-(`pensionSummary.ts`). A 390 la legenda ha solo valore ed entrato: il mercato compare da 768 in su. I casi sono in
+(`pensionPaidIn.ts`, un file a parte: serve solo a questa pagina). A 390 la legenda ha solo valore ed entrato: il mercato
+compare da 768 in su. Previdenza pesa 652,7 KB su 663; FIRE passa a 874,2 e il suo tetto da 874 a 875. I casi sono in
 `__tests__/pensionPaidIn.test.ts`; la sonda «niente buchi» ha un caso in più, due contribuenti con date diverse.
 
 **PD3 · Due contribuenti.** Quando i blocchi sono esattamente due, Rendimento e Anno fiscale stampano una `<table>` con una

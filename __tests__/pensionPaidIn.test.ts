@@ -6,7 +6,8 @@ vi.mock('@/lib/firebase/config', () => ({ db: {}, auth: {} }));
 
 import { getMetricValueColor } from '@/lib/utils/metricColors';
 import { PensionPairTable } from '@/components/pension/tiles/PensionPairTable';
-import { summarizeFundToday, summarizePaidInCapital, summarizePensionMembers, type PensionSummaryInput } from '@/lib/utils/pensionSummary';
+import { summarizeFundToday, summarizePensionMembers, type PensionSummaryInput } from '@/lib/utils/pensionSummary';
+import { summarizePaidInCapital } from '@/lib/utils/pensionPaidIn';
 import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { PensionContribution } from '@/types/pension';
 

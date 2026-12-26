@@ -186,7 +186,7 @@ export function isPensionReturnMeasurable(result: PensionReturnResult): boolean 
 }
 
 /** Chiave mensile 'YYYY-MM'. */
-function monthKey(year: number, month: number): string {
+export function monthKey(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
@@ -335,7 +335,7 @@ export function resolvePensionReturnStart(
 }
 
 /** Somma i versamenti per natura, con il totale già calcolato. */
-function sumByNature(contributions: PensionContribution[]): ContributionsByNature {
+export function sumByNature(contributions: PensionContribution[]): ContributionsByNature {
   const byNature: Record<PensionContributionNature, number> = { tfr: 0, voluntary: 0, employer: 0 };
   for (const contribution of contributions) {
     byNature[contribution.source] += Math.abs(contribution.amount);
@@ -348,7 +348,7 @@ function sumByNature(contributions: PensionContribution[]): ContributionsByNatur
  * its last (`valueEffectMonth`). The opening month's are already inside the opening value, so counting
  * them would subtract them twice. One filter for the return and for the paid-in line of the chart.
  */
-function contributionsMovingValue(
+export function contributionsMovingValue(
   contributions: PensionContribution[],
   afterMonth: string,
   throughMonth: string
@@ -356,28 +356,6 @@ function contributionsMovingValue(
   return contributions.filter((contribution) => {
     const key = valueEffectMonth(contribution);
     return key > afterMonth && key <= throughMonth;
-  });
-}
-
-/**
- * The capital paid in along a measured window (D-PD5): the opening value plus every contribution, of any
- * nature, in the month its value moved. At the last month `value − capital` is `result.marketGain`.
- *
- * @param result - The window, from `computePensionReturn` on the same contributions
- * @param contributions - The same contributions handed to `computePensionReturn`
- * @param months - The points of the curve the line is drawn over
- * @returns One entry per month, null outside the window. A month with no snapshot has no entry; its
- *   contributions are in the next one.
- */
-export function buildPaidInCapitalSeries(
-  result: Pick<PensionReturnResult, 'windowStart' | 'windowEnd' | 'startValue'>,
-  contributions: PensionContribution[],
-  months: ReadonlyArray<Pick<PensionValuePoint, 'year' | 'month'>>
-): Array<number | null> {
-  return months.map(({ year, month }) => {
-    const key = monthKey(year, month);
-    if (key < result.windowStart || key > result.windowEnd) return null;
-    return result.startValue + sumByNature(contributionsMovingValue(contributions, result.windowStart, key)).total;
   });
 }
 

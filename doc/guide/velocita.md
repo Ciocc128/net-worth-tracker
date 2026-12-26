@@ -87,6 +87,7 @@ del Mac al decimo.
 
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
+| 2026-12-26 | /dashboard/fire-simulations (fork) | 874 → 875 (874.2) | PD2, capitale entrato nel grafico del fondo | La seconda linea di `NetWorthSparkline` pesa 0,3 KB nel codice condiviso con questa route, che era a 873.9. Da confermare dal proprietario. |
 | 2026-12-26 | cinque route (fork) | / 555 → 556 (555.3) · /dashboard/fire-simulations 873 → 874 (873.9) · /dashboard/hall-of-fame 651 → 652 (651.8) · /dashboard/performance 695 → 696 (695.9) · /dashboard/traguardi 833 → 834 (833.1) | IM2, spese senza un giorno certo (#391) | Il codice condiviso della voce senza giorno (il form, la lettura del periodo) pesa circa 1,3 KB su queste route. Confermato dal proprietario. |
 | 2026-12-26 | `/dashboard/buste-paga` (fork) | 697 → 699 (698.2) | VI2 (#390) | La route non carica codice di VI2: cambia il raggruppamento dei chunk condivisi quando le finestre con un importo escono dal JS iniziale di Patrimonio (−74 KB), Storico e Impostazioni. Sei divisioni diverse provate, nessuna sotto 698.2. Confermato dal proprietario il 2026-12-26. |
 | 2026-12-26 | due route (fork) | /dashboard/traguardi 832 → 833 (832.3) · /dashboard/history 812 → 813 (812.9) | REN5 «quanto ha reso uno strumento» | Le due route non caricano codice di REN5: cambia il raggruppamento dei chunk condivisi (`perf:build` nel cloud, main 15ee442 e ramo nella stessa sessione). Movimenti è ora un chunk a sé e Patrimonio scende da 777,2 a 771,5 KB gz sotto il tetto di 778. Da confermare dal proprietario. |

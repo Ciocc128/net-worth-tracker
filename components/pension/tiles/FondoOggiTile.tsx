@@ -25,7 +25,7 @@ import type { Narrative } from '@/lib/utils/narrative';
 import type { PensionValuePoint } from '@/lib/utils/pensionReturn';
 import type { FondoOggiChip } from '@/lib/utils/pensionNarrative';
 import type { DashboardOverviewSparklinePoint } from '@/types/dashboardOverview';
-import type { PaidInCapitalLine } from '@/lib/utils/pensionSummary';
+import type { PaidInCapitalLine } from '@/lib/utils/pensionPaidIn';
 import { cachedFormatCurrencyEUR, formatSignedEuro, printedSign } from '@/lib/utils/formatters';
 import { getMetricValueColor, signTextClass } from '@/lib/utils/metricColors';
 import { cn } from '@/lib/utils';
