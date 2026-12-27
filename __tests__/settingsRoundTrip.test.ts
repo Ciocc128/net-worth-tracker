@@ -36,6 +36,7 @@ import { getDoc, setDoc } from 'firebase/firestore';
 import { getSettings, setSettings } from '@/lib/services/assetAllocationService';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
 import { composeSettingsDocument, sliceSettings } from '@/lib/utils/settingsDraft';
+import { sliceTargets } from '@/lib/utils/targetsDraft';
 import type { AssetAllocationSettings, AssetAllocationTarget } from '@/types/assets';
 // The fixture is shared with settingsDraft.test.ts since 2026-10-08: the page's draft
 // is held to the same document the service's whitelists are.
@@ -230,6 +231,7 @@ describe('setSettings — scrittura, ramo con targets (setDoc senza merge)', () 
   it.each<[string, unknown]>([
     ['userAge', 34],
     ['riskFreeRate', 3.5],
+    ['performanceRiskFreeRate', 1],
     ['dividendIncomeCategoryId', 'cat-1'],
     ['dividendIncomeSubCategoryId', 'sub-1'],
     ['idealAllocation', STORED_IDEAL_ALLOCATION],
@@ -261,6 +263,7 @@ describe('setSettings — scrittura, ramo con targets (setDoc senza merge)', () 
   it.each<[string, unknown]>([
     ['userAge', 34],
     ['riskFreeRate', 3.5],
+    ['performanceRiskFreeRate', 1],
     ['dividendIncomeCategoryId', 'cat-1'],
     ['dividendIncomeSubCategoryId', 'sub-1'],
     ['idealAllocation', STORED_IDEAL_ALLOCATION],
@@ -460,7 +463,7 @@ describe('setSettings — scrittura, ramo senza targets (merge: true)', () => {
 
   // Lo stesso per gli altri quattro campi svuotabili: qui si scrive con merge, quindi omettere
   // la chiave lascerebbe il valore vecchio — serve un deleteField() esplicito (2026-08-29).
-  it.each(['userAge', 'riskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'rebalanceRule', 'taxLosses', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
+  it.each(['userAge', 'riskFreeRate', 'performanceRiskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'rebalanceRule', 'taxLosses', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
     'uses deleteField to clear %s, since omitting the key would keep it',
     async (field) => {
       await setSettings('user-1', { [field]: undefined } as unknown as AssetAllocationSettings);
@@ -469,7 +472,7 @@ describe('setSettings — scrittura, ramo senza targets (merge: true)', () => {
     }
   );
 
-  it.each(['userAge', 'riskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'rebalanceRule', 'taxLosses', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
+  it.each(['userAge', 'riskFreeRate', 'performanceRiskFreeRate', 'dividendIncomeCategoryId', 'dividendIncomeSubCategoryId', 'idealAllocation', 'rebalanceRule', 'taxLosses', 'monteCarloMarket', 'dividendCashAssetId', 'transferFeeCategoryId', 'transferFeeSubCategoryId'])(
     'does not touch %s when the key is absent from the update',
     async (field) => {
       await setSettings('user-1', { costCentersEnabled: true } as AssetAllocationSettings);
@@ -694,5 +697,48 @@ describe('M1 — a stale Impostazioni «Salva» keeps the targets saved in Strat
     const fewer = { rows: [{ id: 'l2', year: 2026, amountEur: 150 }], asOf: '2027-04-01' };
     await setSettings('user-1', { taxLosses: fewer } as AssetAllocationSettings);
     expect(stored.taxLosses).toEqual(fewer);
+  });
+});
+
+// REN18 (doc/rendimenti-review/ren18.md § 4.4): Rendimenti's fixed rate lives beside Allocazione's and never touches it.
+describe('performanceRiskFreeRate (REN18)', () => {
+  const stored = (data: Record<string, unknown>) =>
+    vi.mocked(getDoc).mockResolvedValue({ exists: () => true, data: () => data } as never);
+
+  it('S3: reads a number from 0 to 100, anything else as absent', async () => {
+    for (const value of ['abc', '0', null, NaN, Infinity, -1, 101]) {
+      stored({ performanceRiskFreeRate: value });
+      expect((await getSettings('user-1'))?.performanceRiskFreeRate).toBeUndefined();
+    }
+    for (const value of [0, 100]) {
+      stored({ performanceRiskFreeRate: value });
+      expect((await getSettings('user-1'))?.performanceRiskFreeRate).toBe(value);
+    }
+  });
+
+  it('writes a fixed rate of 0 on both branches, leaving `riskFreeRate` alone', async () => {
+    await setSettings('user-1', { performanceRiskFreeRate: 0 } as AssetAllocationSettings);
+    expect(writtenPayload().performanceRiskFreeRate).toBe(0);
+    expect(writtenPayload()).not.toHaveProperty('riskFreeRate');
+
+    stored({ riskFreeRate: 4 });
+    await setSettings('user-1', { targets: TARGETS, performanceRiskFreeRate: 0 } as AssetAllocationSettings);
+    expect(writtenPayload()).toMatchObject({ riskFreeRate: 4, performanceRiskFreeRate: 0 });
+  });
+
+  it('S5: survives «Salva i target» and a save of another setting', async () => {
+    stored({ performanceRiskFreeRate: 1 });
+    await setSettings('user-1', { targets: TARGETS } as AssetAllocationSettings);
+    expect(writtenPayload().performanceRiskFreeRate).toBe(1);
+    await setSettings('user-1', { costCentersEnabled: true } as AssetAllocationSettings);
+    expect(writtenPayload()).not.toHaveProperty('performanceRiskFreeRate');
+  });
+
+  it('S1, S4: Allocazione reads the same rate, formula state and split with or without it', () => {
+    for (const base of [{ riskFreeRate: 4, userAge: 40 }, { userAge: 40 }]) {
+      const without = sliceTargets(base as AssetAllocationSettings, TARGETS);
+      const withIt = sliceTargets({ ...base, performanceRiskFreeRate: 3 } as AssetAllocationSettings, TARGETS);
+      expect(withIt).toEqual(without);
+    }
   });
 });

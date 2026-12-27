@@ -91,3 +91,60 @@ export function parseEcbSeries(csv: string): EcbSeriesRow[] {
   }
   return rows;
 }
+
+/** One line of a strictly read CSV: a quote only opens a field and only a comma or the end may follow its closing. */
+function splitStrictCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let i = 0;
+  for (;;) {
+    let field = '';
+    if (line[i] === '"') {
+      i++;
+      for (;;) {
+        if (i >= line.length) throw new Error('ECB CSV: a quote is left open');
+        if (line[i] !== '"') field += line[i++];
+        else if (line[i + 1] === '"') {
+          field += '"';
+          i += 2;
+        } else break;
+      }
+      i++;
+      if (i < line.length && line[i] !== ',') throw new Error('ECB CSV: text after a closing quote');
+    } else {
+      while (i < line.length && line[i] !== ',') {
+        if (line[i] === '"') throw new Error('ECB CSV: a quote inside a field');
+        field += line[i++];
+      }
+    }
+    fields.push(field);
+    if (i >= line.length) return fields;
+    i++; // the comma
+  }
+}
+
+/**
+ * The rows of ONE series, read so that nothing is dropped in silence (REN18, D-REN86): the parsers above skip a row
+ * they cannot read, which for a history of rates would turn a broken answer into holes. Throws on a missing or
+ * repeated `KEY`, `TIME_PERIOD` or `OBS_VALUE` column, another series, an open quote or a row of another width.
+ * The values are returned as written, empty included: judging them is `acceptDepositAnswer`'s job.
+ */
+export function parseDepositCsv(csv: string, seriesKey: string): { period: string; value: string }[] {
+  const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.length > 0);
+  if (lines.length < 2) throw new Error('ECB CSV: no rows');
+  const header = splitStrictCsvLine(lines[0]);
+  const column = (name: string): number => {
+    const index = header.indexOf(name);
+    if (index < 0 || header.lastIndexOf(name) !== index) throw new Error(`ECB CSV: the header must hold ${name} once`);
+    return index;
+  };
+  const keyIndex = column('KEY');
+  const periodIndex = column('TIME_PERIOD');
+  const valueIndex = column('OBS_VALUE');
+
+  return lines.slice(1).map((line) => {
+    const fields = splitStrictCsvLine(line);
+    if (fields.length !== header.length) throw new Error('ECB CSV: a row with another number of columns');
+    if (fields[keyIndex] !== seriesKey) throw new Error(`ECB CSV: another series (${fields[keyIndex]})`);
+    return { period: fields[periodIndex], value: fields[valueIndex] };
+  });
+}

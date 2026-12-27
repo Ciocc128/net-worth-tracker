@@ -89,7 +89,6 @@ export const ROUTE_TABLE: RouteRow[] = [
   { route: 'auth/activate', method: 'POST', kind: 'activation', request: () => ({}), note: 'RU2: the token’s email, never a body' },
   { route: 'auth/check-registration', method: 'POST', kind: 'public', request: () => ({ body: { email: 'fenicottero@example.com' } }), note: 'A7' },
 
-  { route: 'benchmarks/ecb-rates', method: 'GET', kind: 'token', request: () => ({}) },
   { route: 'benchmarks/fx-rates', method: 'GET', kind: 'token', request: () => ({}) },
   { route: 'benchmarks/returns', method: 'GET', kind: 'token', request: () => ({ query: { benchmarkId: 'msci-world' } }) },
 

@@ -116,7 +116,7 @@ pubblicate a mano una per volta (`allowed-users`, `expense-totals`, `cron-runs`,
 | `NEXT_PUBLIC_ASSISTANT_AI_ENABLED` | `false` | finché non c'è una chiave Anthropic sua (D-NI6) |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | chiave di un account Resend **suo**, `onboarding@resend.dev` | facoltative: senza, niente email. Il mittente condiviso consegna solo all'email del proprietario dell'account Resend, cioè a lei |
 | `EMAIL_RECIPIENT_ALLOWLIST` | la sua email | consigliata: le email partono solo verso questi indirizzi |
-| `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `FRED_API_KEY` | vuote, o chiavi **sue** | senza OpenRouter le email partono senza commento AI; senza FRED Rendimenti usa il tasso scritto in Impostazioni |
+| `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY` | vuote, o chiavi **sue** | senza OpenRouter le email partono senza commento AI |
 | `WIKI_*`, `NEXT_PUBLIC_DEMO_*` | vuote | fuori perimetro |
 
 **Ai default l'app ammette chiunque si registri** (`lib/server/registrationPolicy.ts`): per questo la whitelist va
@@ -193,7 +193,7 @@ Prese il 2026-12-13 dal proprietario.
 | **D-NI3** | La repo della persona è una **fork pubblica** e si aggiorna con «Sync fork». | *Copia privata* (import della repo): niente «Sync fork», gli aggiornamenti vanno presi a mano con un remote; nessun vantaggio, perché i dati non sono nella repo. |
 | **D-NI4** | Nessun codice nuovo: tutto si configura con variabili d'ambiente e con `--project`. Si aggiungono solo le variabili mancanti a `.env.local.example` e questa guida. | *Rendere configurabile `.firebaserc`*: è di upstream, e `--project` / `firebase use --add` bastano. *Uno script di setup*: si usa una volta per istanza. |
 | **D-NI5** | Gli account li crea la persona; l'aiutante entra come **Editor** del progetto Firebase per regole, indici e ammissione, e ne esce a setup finito. | *Fa tutto la persona*: Node, `firebase-tools` e terminale. *L'aiutante tiene le chiavi Admin*: tiene le chiavi dei dati altrui, contro lo scopo dell'istanza separata. |
-| **D-NI6** | Servizi facoltativi spenti all'inizio: assistente AI spento, email dal Resend della persona senza commento AI, FRED facoltativo, wiki e demo vuote. Mai le chiavi di un altro. | *Le chiavi dell'aiutante*: le paga lui e i dati della persona passano dai suoi account. |
+| **D-NI6** | Servizi facoltativi spenti all'inizio: assistente AI spento, email dal Resend della persona senza commento AI, wiki e demo vuote. Mai le chiavi di un altro. | *Le chiavi dell'aiutante*: le paga lui e i dati della persona passano dai suoi account. |
 | **D-NI7** | Backup con `backup:schedule` se la persona ha un Mac, altrimenti `backup:export` mensile fatto dall'aiutante con una chiave temporanea. | *Nessun backup*: un errore cancella la storia. *Blaze con backup gestiti*: serve una carta, per una persona non vale. |
 
 ## 10. Punti aperti

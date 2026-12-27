@@ -115,7 +115,6 @@ export const queryKeys = {
     // held by an open tab still carries it as partial and must not be read as closed.
     returns: (benchmarkId: string, month: string) => ['benchmarks', 'returns', benchmarkId, month] as const,
     fxRates: () => ['benchmarks', 'fx-rates'] as const,
-    ecbRates: () => ['benchmarks', 'ecb-rates'] as const,
   },
 
   // Portfolio

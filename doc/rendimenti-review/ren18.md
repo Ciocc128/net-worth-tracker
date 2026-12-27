@@ -8,6 +8,9 @@ Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
 Verifica: the cases of § 5 by hand, Vitest in Europe/Rome and UTC, emulator rules suite, comparison with the live ECB series.
 ```
 
+**Review of the diff, changed on 2026-12-27** (Giorgio, after the code): a fresh Claude thread reviews REN18, not Codex. No screen reads
+the rate yet. Codex looks at the rate calculation (`lib/utils/depositRate.ts`) together with the diff of REN19, where the figures change.
+
 2026-12-26, revised the same day after Codex's critique (§ 9) · [Phase 4](tasks.md#ren18--historical-ecb-deposit-rate) · After REN11 (merged). [D-REN16 and D-REN28](README.md#3-decisions) apply.
 **[D-REN84–90](README.md#39-ren18-decisions) are taken**: Giorgio approved them and the cases on 2026-12-26. The code starts on his go.
 
