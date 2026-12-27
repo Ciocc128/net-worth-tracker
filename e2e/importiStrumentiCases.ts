@@ -294,7 +294,8 @@ export function defineImportiStrumentiCases(language: string) {
     await expect(dialog.locator('#quantity')).toHaveValue('1.000,12');
     await dialog.locator('#quantity').focus();
     await dialog.locator('#name').focus();
-    await page.keyboard.press('End');
+    // The dialog opens with the name selected. `End` does not move the caret on macOS; an arrow collapses it everywhere.
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.type(' Due');
     await dialog.locator('button[type=submit]').or(page.getByRole('button', { name: /^Salva/ })).first().click();
     await expect(dialog).toBeHidden({ timeout: 60_000 });
