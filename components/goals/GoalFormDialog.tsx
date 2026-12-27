@@ -17,6 +17,9 @@ import {
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, EURO, draftProblem, isUnreadable, isWholeSum, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { GOAL_CONTRIBUTION_LIMITS, GOAL_SHARE, GOAL_SHARE_LIMITS, GOAL_TARGET_LIMITS } from '@/lib/utils/allocationFigures';
 import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -44,6 +47,13 @@ const PRIORITY_OPTIONS: { value: GoalPriority; label: string }[] = [
   { value: 'bassa', label: 'Bassa' },
 ];
 
+type AllocationDrafts = Partial<Record<AssetClass, NumberDraft>>;
+
+const seedAllocation = (allocation: Partial<Record<AssetClass, number>> | undefined): AllocationDrafts =>
+  Object.fromEntries(Object.entries(allocation ?? {}).map(([cls, value]) => [cls, seedDraft(value, GOAL_SHARE)]));
+
+const shareFieldId = (cls: AssetClass) => `goalShare-${cls}`;
+
 /**
  * Every class, in the app's order and with the app's labels. Derived, not hand-written: the old
  * literal listed six of eight, so a goal could never point at Trend Following or Carry — and it
@@ -62,14 +72,16 @@ export function GoalFormDialog({
   const isEditing = !!goal;
 
   const [name, setName] = useState('');
-  const [targetAmount, setTargetAmount] = useState('');
+  const [targetAmount, setTargetAmount] = useState(EMPTY_DRAFT);
   const [targetDate, setTargetDate] = useState('');
-  const [monthlyContribution, setMonthlyContribution] = useState('');
+  const [monthlyContribution, setMonthlyContribution] = useState(EMPTY_DRAFT);
   const [priority, setPriority] = useState<GoalPriority>('media');
   const [color, setColor] = useState(GOAL_COLORS[0]);
   const [notes, setNotes] = useState('');
   const [countsInFire, setCountsInFire] = useState(false);
-  const [allocation, setAllocation] = useState<Partial<Record<AssetClass, number>>>({});
+  const [allocation, setAllocation] = useState<AllocationDrafts>({});
+  // A save was refused: every field with something wrong says it, left or not.
+  const [refused, setRefused] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Reset the form on open — and when the edited goal changes while open — during render
@@ -82,21 +94,22 @@ export function GoalFormDialog({
   if (seededFor.open !== open || seededFor.goal !== goal) {
     setSeededFor({ open, goal });
     if (open) {
+      setRefused(false);
       if (goal) {
         setName(goal.name);
-        setTargetAmount(goal.targetAmount?.toString() ?? '');
+        setTargetAmount(seedDraft(goal.targetAmount, EURO));
         setTargetDate(goal.targetDate || '');
-        setMonthlyContribution(goal.monthlyContribution?.toString() ?? '');
+        setMonthlyContribution(seedDraft(goal.monthlyContribution, EURO));
         setPriority(goal.priority);
         setColor(goal.color);
         setNotes(goal.notes || '');
         setCountsInFire(goal.countsInFire === true);
-        setAllocation(goal.recommendedAllocation || {});
+        setAllocation(seedAllocation(goal.recommendedAllocation));
       } else {
         setName('');
-        setTargetAmount('');
+        setTargetAmount(EMPTY_DRAFT);
         setTargetDate('');
-        setMonthlyContribution('');
+        setMonthlyContribution(EMPTY_DRAFT);
         setPriority('media');
         setColor(GOAL_COLORS[0]);
         setNotes('');
@@ -112,34 +125,40 @@ export function GoalFormDialog({
     setName(template.name);
     setPriority(template.priority);
     setColor(template.color);
-    setAllocation(template.recommendedAllocation || {});
+    setAllocation(seedAllocation(template.recommendedAllocation));
     setCountsInFire(template.countsInFire === true);
   };
 
-  const handleAllocationChange = (cls: AssetClass, value: string) => {
-    const numValue = parseFloat(value) || 0;
-    setAllocation((prev) => {
-      const updated = { ...prev };
-      if (numValue > 0) {
-        updated[cls] = numValue;
-      } else {
-        delete updated[cls];
-      }
-      return updated;
-    });
-  };
+  const handleAllocationChange = (cls: AssetClass, draft: NumberDraft) => setAllocation((prev) => ({ ...prev, [cls]: draft }));
 
-  const allocationTotal = Object.values(allocation).reduce(
-    (sum, v) => sum + (v || 0),
-    0
-  );
-  const isAllocationValid =
-    Object.keys(allocation).length === 0 ||
-    Math.abs(allocationTotal - 100) < 0.01;
+  // The classes that carry a share: an empty row and a 0 are no class of the goal.
+  const shares = Object.entries(allocation).flatMap(([cls, draft]) => {
+    const value = readableValue(draft);
+    return value !== null && value > 0 ? [[cls, value] as const] : [];
+  });
+  const unreadShares = Object.values(allocation).some(isUnreadable);
+  const allocationTotal = shares.reduce((sum, [, value]) => sum + value, 0);
+  const isAllocationValid = !unreadShares && (shares.length === 0 || isWholeSum(allocationTotal));
+  const target = readableValue(targetAmount);
+
+  const problems: { id: string; message: string | null }[] = [
+    { id: 'goalTarget', message: draftProblem(targetAmount, EURO, GOAL_TARGET_LIMITS) },
+    { id: 'goalContribution', message: draftProblem(monthlyContribution, EURO, GOAL_CONTRIBUTION_LIMITS) },
+    ...ALLOCATION_CLASSES.map(({ value }) => ({
+      id: shareFieldId(value),
+      message: draftProblem(allocation[value] ?? EMPTY_DRAFT, GOAL_SHARE, GOAL_SHARE_LIMITS),
+    })),
+  ];
+  const problemOf = (id: string) => (refused ? (problems.find((problem) => problem.id === id)?.message ?? undefined) : undefined);
 
   const handleSubmit = async () => {
     if (!name.trim()) return;
-    if (targetAmount && parseFloat(targetAmount) < 0) return;
+    const wrong = problems.find((problem) => problem.message !== null);
+    if (wrong) {
+      setRefused(true);
+      document.getElementById(wrong.id)?.focus();
+      return;
+    }
     if (!isAllocationValid) return;
 
     setSaving(true);
@@ -147,19 +166,16 @@ export function GoalFormDialog({
     // A failed save still rejects to the caller, as it did.
     const save = async () => {
       const now = new Date();
-      const parsedTarget = targetAmount ? parseFloat(targetAmount) : undefined;
-      const parsedContribution = monthlyContribution ? parseFloat(monthlyContribution) : undefined;
+      const contribution = readableValue(monthlyContribution);
       const goalData: InvestmentGoal = {
         id: goal?.id || crypto.randomUUID(),
         name: name.trim(),
-        targetAmount: parsedTarget && parsedTarget > 0 ? parsedTarget : undefined,
+        targetAmount: target ?? undefined,
         targetDate: targetDate || undefined,
-        monthlyContribution:
-          parsedContribution && parsedContribution > 0 ? parsedContribution : undefined,
+        monthlyContribution: contribution ?? undefined,
         priority,
         color,
-        recommendedAllocation:
-          Object.keys(allocation).length > 0 ? allocation : undefined,
+        recommendedAllocation: shares.length > 0 ? Object.fromEntries(shares) : undefined,
         notes: notes.trim() || undefined,
         countsInFire,
         createdAt: goal?.createdAt ?? now,
@@ -193,8 +209,7 @@ export function GoalFormDialog({
             disabled={
               saving ||
               !name.trim() ||
-              (targetAmount !== '' && parseFloat(targetAmount) < 0) ||
-              !isAllocationValid
+              (!unreadShares && !isAllocationValid)
             }
           >
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -244,14 +259,14 @@ export function GoalFormDialog({
           {/* Target amount */}
           <div className="space-y-1">
             <Label htmlFor="goalTarget">Importo del traguardo (EUR)</Label>
-            <Input
+            <NumberField
               id="goalTarget"
-              type="number"
-              min="0"
-              step="1000"
+              rule={EURO}
               value={targetAmount}
-              onChange={(e) => setTargetAmount(e.target.value)}
-              placeholder="es. 200000"
+              onChange={setTargetAmount}
+              placeholder="es. 200.000"
+              refused={refused}
+              error={problemOf('goalTarget')}
             />
           </div>
 
@@ -264,14 +279,14 @@ export function GoalFormDialog({
           {/* Monthly contribution */}
           <div className="space-y-1">
             <Label htmlFor="goalContribution">Contributo Mensile (opzionale)</Label>
-            <Input
+            <NumberField
               id="goalContribution"
-              type="number"
-              min="0"
-              step="50"
+              rule={EURO}
               value={monthlyContribution}
-              onChange={(e) => setMonthlyContribution(e.target.value)}
+              onChange={setMonthlyContribution}
               placeholder="es. 500"
+              refused={refused}
+              error={problemOf('goalContribution')}
             />
             <p className="text-xs text-muted-foreground">
               Quanto pensi di versare ogni mese: serve a stimare quando raggiungerai
@@ -285,7 +300,7 @@ export function GoalFormDialog({
               <Label htmlFor="goalCountsInFire">Alla scadenza lo spendo</Label>
               <p className="text-xs text-muted-foreground">
                 Conta nel piano FIRE come uscita nell&apos;anno della scadenza
-                {parseFloat(targetAmount) > 0 && targetDate ? '.' : ': serve un importo e una scadenza.'}
+                {target !== null && target > 0 && targetDate ? '.' : ': serve un importo e una scadenza.'}
               </p>
             </div>
             <Switch id="goalCountsInFire" checked={countsInFire} onCheckedChange={setCountsInFire} />
@@ -343,30 +358,32 @@ export function GoalFormDialog({
             </p>
             <div className="grid grid-cols-2 gap-2">
               {ALLOCATION_CLASSES.map((cls) => (
-                <div key={cls.value} className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="5"
-                    className="w-20 text-sm"
-                    value={allocation[cls.value] || ''}
-                    onChange={(e) =>
-                      handleAllocationChange(cls.value, e.target.value)
-                    }
-                    placeholder="0"
-                  />
-                  <span className="text-xs text-muted-foreground">% {cls.label}</span>
+                <div key={cls.value} className="flex items-start gap-2">
+                  <div className="w-20 shrink-0">
+                    <NumberField
+                      id={shareFieldId(cls.value)}
+                      rule={GOAL_SHARE}
+                      ariaLabel={`Percentuale ${cls.label}`}
+                      className="w-full text-sm"
+                      messageClassName="mt-1 text-[11px]"
+                      value={allocation[cls.value] ?? EMPTY_DRAFT}
+                      onChange={(draft) => handleAllocationChange(cls.value, draft)}
+                      refused={refused}
+                      error={problemOf(shareFieldId(cls.value))}
+                      placeholder="0"
+                    />
+                  </div>
+                  <span className="pt-2.5 text-xs text-muted-foreground">% {cls.label}</span>
                 </div>
               ))}
             </div>
-            {Object.keys(allocation).length > 0 && (
+            {(shares.length > 0 || unreadShares) && (
               <p
                 className={`text-xs font-medium ${
                   isAllocationValid ? 'text-positive' : 'text-destructive'
                 }`}
               >
-                Totale: {formatPercentageIt(allocationTotal, 1)}
+                Totale: {unreadShares ? '—' : formatPercentageIt(allocationTotal, 1)}
                 {!isAllocationValid && ' (deve essere 100%)'}
               </p>
             )}

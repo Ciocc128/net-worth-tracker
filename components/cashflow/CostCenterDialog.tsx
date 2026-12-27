@@ -40,6 +40,9 @@ import { createCostCenter, updateCostCenter } from '@/lib/services/costCenterSer
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, EURO, draftProblem, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { COST_CEILING_LIMITS } from '@/lib/utils/allocationFigures';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { toast } from 'sonner';
@@ -63,15 +66,15 @@ interface CostCenterFields {
   name: string;
   description: string;
   color: string;
-  /** Optional spending ceiling. Empty string = no budget; the field is opt-in. */
-  budgetAmount: string;
+  /** Optional spending ceiling. Empty = no budget; the field is opt-in. */
+  budgetAmount: NumberDraft;
   budgetPeriod: CostCenterBudgetPeriod;
 }
 
 /** The form's values for a subject: the center being edited, or the blank form for a new one. */
 function fieldsFor(costCenter: CostCenter | null | undefined, centers: CostCenter[]): CostCenterFields {
   if (!costCenter) {
-    return { name: '', description: '', color: firstFreeColorKey(centers), budgetAmount: '', budgetPeriod: 'annual' };
+    return { name: '', description: '', color: firstFreeColorKey(centers), budgetAmount: EMPTY_DRAFT, budgetPeriod: 'annual' };
   }
   return {
     name: costCenter.name,
@@ -79,7 +82,7 @@ function fieldsFor(costCenter: CostCenter | null | undefined, centers: CostCente
     // A pre-migration document still holds a hex, which matches no slot key — resolving it
     // to its slot both highlights the right swatch and migrates the value on the next save.
     color: COST_CENTER_COLOR_KEYS[resolveCostCenterColorSlot(costCenter.color, costCenter.id)],
-    budgetAmount: costCenter.budgetAmount != null ? String(costCenter.budgetAmount) : '',
+    budgetAmount: seedDraft(costCenter.budgetAmount, EURO),
     budgetPeriod: costCenter.budgetPeriod ?? 'annual',
   };
 }
@@ -128,11 +131,10 @@ export function CostCenterDialog({
 
     // An empty ceiling means «no ceiling»; a typed one that is not a positive amount is a
     // mistake, and saving it as «no ceiling» would drop what the user meant without a word.
-    const typedBudget = budgetAmount.trim();
-    const parsedBudget = parseFloat(typedBudget.replace(',', '.'));
-    const hasBudget = typedBudget !== '' && Number.isFinite(parsedBudget) && parsedBudget > 0;
+    const ceiling = readableValue(budgetAmount);
+    const hasBudget = ceiling !== null && ceiling > 0;
     const missing = name.trim() ? [] : ['Nome'];
-    const invalid = typedBudget !== '' && !hasBudget ? ['Tetto di spesa'] : [];
+    const invalid = draftProblem(budgetAmount, EURO, COST_CEILING_LIMITS) !== null ? ['Tetto di spesa'] : [];
     if (missing.length > 0 || invalid.length > 0) {
       setStatus({ phase: 'error', message: describeFormRefusal(missing, invalid) });
       (missing.length > 0 ? nameRef : budgetRef).current?.focus();
@@ -143,7 +145,7 @@ export function CostCenterDialog({
       name: name.trim(),
       description: description.trim() || undefined,
       color,
-      budgetAmount: hasBudget ? parsedBudget : undefined,
+      budgetAmount: hasBudget ? ceiling : undefined,
       budgetPeriod: hasBudget ? budgetPeriod : undefined,
     };
 
@@ -269,21 +271,21 @@ export function CostCenterDialog({
             <Label htmlFor="ccBudget">Tetto di spesa (opzionale)</Label>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative flex-1">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                  €
-                </span>
-                <Input
+                <NumberField
                   id="ccBudget"
-                  ref={budgetRef}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="50"
+                  inputRef={budgetRef}
+                  rule={EURO}
                   placeholder="0"
                   value={budgetAmount}
-                  onChange={(e) => setField('budgetAmount', e.target.value)}
+                  onChange={(draft) => setField('budgetAmount', draft)}
+                  refused={status.phase === 'error'}
+                  error={status.phase === 'error' ? (draftProblem(budgetAmount, EURO, COST_CEILING_LIMITS) ?? undefined) : undefined}
                   className="pl-7 font-mono"
-                />
+                >
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                    €
+                  </span>
+                </NumberField>
               </div>
               <SegmentedControl<CostCenterBudgetPeriod>
                 options={[

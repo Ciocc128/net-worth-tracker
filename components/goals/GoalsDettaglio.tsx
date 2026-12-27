@@ -17,7 +17,8 @@ import { describeVersamento, EXPLAINER } from '@/lib/utils/goalsNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger, DISCLOSURE_MOTION_CLASS } from '@/components/ui/collapsible';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, EURO, previewValue } from '@/lib/utils/numberInput';
 import { Tile, TILE_CELL_CLASS, TILE_EYEBROW_CLASS } from '@/components/ui/tile';
 import { PRIORITY_META } from '@/components/goals/goalVerdictMeta';
 
@@ -29,8 +30,8 @@ interface GoalsDettaglioProps {
 
 export function GoalsDettaglio({ description, goals, progressList }: GoalsDettaglioProps) {
   const [open, setOpen] = useState(false);
-  const [amountInput, setAmountInput] = useState('');
-  const amount = Number(amountInput.replace(',', '.')) || 0;
+  const [amountInput, setAmountInput] = useState(EMPTY_DRAFT);
+  const amount = previewValue(amountInput) ?? 0;
 
   const plan = useMemo(() => allocateContributionAcrossGoals(goals, progressList, amount), [goals, progressList, amount]);
   const reading = useMemo(() => describeVersamento(plan, amount), [plan, amount]);
@@ -54,21 +55,20 @@ export function GoalsDettaglio({ description, goals, progressList }: GoalsDettag
                   <label htmlFor="goal-contribution-amount" className="text-[11px] font-medium text-muted-foreground">
                     Quanto vuoi versare?
                   </label>
-                  <div className="relative max-w-[220px]">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-muted-foreground" aria-hidden="true">
-                      €
-                    </span>
-                    <Input
+                  <div className="max-w-[220px]">
+                    <NumberField
                       id="goal-contribution-amount"
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step={100}
+                      rule={EURO}
                       placeholder="1000"
                       value={amountInput}
-                      onChange={(e) => setAmountInput(e.target.value)}
+                      onChange={setAmountInput}
                       className="pl-7 font-mono tabular-nums"
-                    />
+                      messageClassName="mt-1 text-[12px]"
+                    >
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-sm text-muted-foreground" aria-hidden="true">
+                        €
+                      </span>
+                    </NumberField>
                   </div>
                 </div>
 

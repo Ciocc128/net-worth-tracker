@@ -14,7 +14,7 @@ import type { Asset } from '@/types/assets';
 import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { useSaveModelPortfolio } from '@/lib/hooks/useModelPortfolio';
-import { clearHeldCandidates, groupMembers, MODEL_WEIGHT_SUM_TOLERANCE, seedModelFromToday } from '@/lib/utils/modelPortfolio';
+import { clearHeldCandidates, groupMembers, seedModelFromToday } from '@/lib/utils/modelPortfolio';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { formatPercentageIt } from '@/lib/utils/formatters';
 import {
@@ -34,7 +34,9 @@ import {
 } from '@/lib/utils/weightOptimizerNarrative';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { isEmptyDraft, isUnreadable, isWholeSum, readableValue, seedDraft, zeroWhenEmpty, type NumberDraft } from '@/lib/utils/numberInput';
+import { MODEL_WEIGHT } from '@/lib/utils/allocationFigures';
 
 interface ModelEditDialogProps {
   open: boolean;
@@ -46,34 +48,33 @@ interface ModelEditDialogProps {
   labelOf: (assetId: string) => string;
 }
 
-function parseWeight(text: string): number {
-  const value = Number(text.replace(',', '.'));
-  return Number.isFinite(value) && value >= 0 ? value : 0;
-}
+/** An empty row is worth 0; an unreadable one blocks the save, and counts for nothing meanwhile. */
+const weightOf = (draft: NumberDraft): number => readableValue(draft) ?? 0;
 
 export function ModelEditDialog({ open, onClose, ownerId, model, allAssets, labelOf }: ModelEditDialogProps) {
   const saveModel = useSaveModelPortfolio(ownerId);
-  const [rows, setRows] = useState<Array<{ assetId: string; memberAssetIds?: string[]; text: string; candidate: boolean }>>(() =>
+  const [rows, setRows] = useState<Array<{ assetId: string; memberAssetIds?: string[]; weight: NumberDraft; candidate: boolean }>>(() =>
     (model?.weights ?? seedModelFromToday(allAssets, calculateAssetValue)).map((weight) => ({
       assetId: weight.assetId,
       ...(weight.memberAssetIds ? { memberAssetIds: weight.memberAssetIds } : {}),
-      text: String(weight.targetPercentage).replace('.', ','),
+      weight: seedDraft(weight.targetPercentage, MODEL_WEIGHT),
       candidate: !!weight.candidate,
     })),
   );
 
-  const total = useMemo(() => rows.reduce((sum, row) => sum + parseWeight(row.text), 0), [rows]);
-  const balanced = Math.abs(total - 100) <= MODEL_WEIGHT_SUM_TOLERANCE;
+  const total = useMemo(() => rows.reduce((sum, row) => sum + weightOf(row.weight), 0), [rows]);
+  const unread = rows.some((row) => isUnreadable(row.weight));
+  const balanced = !unread && isWholeSum(total);
 
   const normalize = () => {
     if (total <= 0) return;
     // Hundredths of a point, the remainder on the largest weight — the same rule as `toModelWeights`.
-    const cents = rows.map((row) => Math.round((parseWeight(row.text) / total) * 10000));
+    const cents = rows.map((row) => Math.round((weightOf(row.weight) / total) * 10000));
     const remainder = 10000 - cents.reduce((sum, c) => sum + c, 0);
     let largest = 0;
     for (let i = 1; i < cents.length; i++) if (cents[i] > cents[largest]) largest = i;
     cents[largest] += remainder;
-    setRows((current) => current.map((row, i) => ({ ...row, text: String(cents[i] / 100).replace('.', ',') })));
+    setRows((current) => current.map((row, i) => ({ ...row, weight: seedDraft(cents[i] / 100, MODEL_WEIGHT) })));
   };
 
   const handleSave = async () => {
@@ -81,7 +82,7 @@ export function ModelEditDialog({ open, onClose, ownerId, model, allAssets, labe
     const weights: ModelPortfolioWeight[] = rows.map((row) => ({
       assetId: row.assetId,
       ...(row.memberAssetIds ? { memberAssetIds: row.memberAssetIds } : {}),
-      targetPercentage: parseWeight(row.text),
+      targetPercentage: weightOf(row.weight),
       ...(row.candidate ? { candidate: true } : {}),
     }));
     await runGuarded(
@@ -116,7 +117,7 @@ export function ModelEditDialog({ open, onClose, ownerId, model, allAssets, labe
           <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={onClose} disabled={saveModel.isPending}>
             {MODEL_EDIT_ACTION_CANCEL}
           </Button>
-          <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={normalize} disabled={total <= 0 || balanced}>
+          <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={normalize} disabled={unread || total <= 0 || balanced}>
             {MODEL_EDIT_ACTION_NORMALIZE}
           </Button>
           <Button className="h-11 text-[12px] desktop:h-8" onClick={() => void handleSave()} disabled={!balanced || saveModel.isPending}>
@@ -156,14 +157,19 @@ export function ModelEditDialog({ open, onClose, ownerId, model, allAssets, labe
                   {row.candidate && !held && <span className="ml-1.5 text-[11px] text-muted-foreground">{MODEL_CANDIDATE_TAG}</span>}
                 </th>
                 <td className="py-1 pr-0 text-right">
-                  <Input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`Peso di ${labelOf(row.assetId)} (%)`}
-                    className="ml-auto h-11 w-24 text-right font-mono tabular-nums desktop:h-8"
-                    value={row.text}
-                    onChange={(event) => setRows((current) => current.map((r, i) => (i === index ? { ...r, text: event.target.value } : r)))}
-                  />
+                  <div className="ml-auto w-24">
+                    <NumberField
+                      rule={MODEL_WEIGHT}
+                      ariaLabel={`Peso di ${labelOf(row.assetId)} (%)`}
+                      className="h-11 w-full text-right font-mono tabular-nums desktop:h-8"
+                      messageClassName="mt-1 justify-end text-[12px]"
+                      value={row.weight}
+                      onChange={(weight) => setRows((current) => current.map((r, i) => (i === index ? { ...r, weight } : r)))}
+                      onBlur={() => {
+                        if (isEmptyDraft(row.weight)) setRows((current) => current.map((r, i) => (i === index ? { ...r, weight: zeroWhenEmpty(r.weight, MODEL_WEIGHT) } : r)));
+                      }}
+                    />
+                  </div>
                 </td>
                 <td className="py-1 pl-2 text-right">
                   {row.candidate && !held && (
@@ -182,7 +188,7 @@ export function ModelEditDialog({ open, onClose, ownerId, model, allAssets, labe
         </tbody>
       </table>
       <p className={`mt-3 text-[13px] ${balanced ? 'text-muted-foreground' : 'text-warning-foreground'}`}>
-        {MODEL_EDIT_SUM_LABEL}: <span className="font-mono tabular-nums">{formatPercentageIt(total, 2)}</span>
+        {MODEL_EDIT_SUM_LABEL}: <span className="font-mono tabular-nums">{unread ? '—' : formatPercentageIt(total, 2)}</span>
       </p>
     </ResponsiveModal>
   );

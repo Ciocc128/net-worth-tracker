@@ -18,11 +18,11 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
-import { targetFieldId, type SubTargetDraft } from '@/lib/utils/targetsDraft';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import { sumsToHundred } from '@/lib/utils/allocationTargetValidation';
+import { SHARE_TARGET, targetFieldId, type SpecificAssetDraft, type SubTargetDraft } from '@/lib/utils/targetsDraft';
 import type { AssetClass } from '@/types/assets';
 import { INTERACTIVE_CONTROL_CLASS, pctLabel } from '@/components/settings/tabs/shared';
-
-const roundToTwoDecimals = (value: number): number => Math.round(value * 100) / 100;
 
 /** The Collapsible's classes: fade in and out, nothing painted while closed. */
 export const COLLAPSIBLE_CONTENT_CLASS = cn(
@@ -38,15 +38,17 @@ export interface SubTargetEditorProps {
   target: SubTargetDraft;
   /** The class's known subcategory names, offered by the name field's datalist. */
   datalistId: string;
+  /** «Salva i target» refused: an unreadable field says why even before it is left. */
+  refused: boolean;
   onChange: (patch: Partial<SubTargetDraft>) => void;
   onRemove: () => void;
 }
 
-export function SubTargetEditor({ assetClass, index, target, datalistId, onChange, onRemove }: SubTargetEditorProps) {
+export function SubTargetEditor({ assetClass, index, target, datalistId, refused, onChange, onRemove }: SubTargetEditorProps) {
   const specificAssetTotal = target.specificAssets.reduce((sum, asset) => sum + asset.targetPercentage, 0);
-  const isValidSpecificTotal = Math.abs(specificAssetTotal - 100) < 0.01;
+  const isValidSpecificTotal = sumsToHundred(specificAssetTotal);
 
-  const updateSpecificAsset = (assetIndex: number, patch: { name?: string; targetPercentage?: number }) =>
+  const updateSpecificAsset = (assetIndex: number, patch: Partial<SpecificAssetDraft>) =>
     onChange({ specificAssets: target.specificAssets.map((asset, i) => (i === assetIndex ? { ...asset, ...patch } : asset)) });
 
   return (
@@ -64,17 +66,21 @@ export function SubTargetEditor({ assetClass, index, target, datalistId, onChang
             className={cn('text-sm', INTERACTIVE_CONTROL_CLASS)}
           />
         </div>
-        <Input
-          id={targetFieldId.subPct(assetClass, index)}
-          type="number"
-          step="0.01"
-          min="0"
-          max="100"
-          aria-label={`Percentuale di ${target.name || 'sottocategoria'}`}
-          className={cn('w-24 shrink-0 text-right font-mono', INTERACTIVE_CONTROL_CLASS)}
-          value={target.percentage}
-          onChange={(e) => onChange({ percentage: roundToTwoDecimals(parseFloat(e.target.value) || 0) })}
-        />
+        <div className="w-24 shrink-0">
+          <TypedNumberField
+            id={targetFieldId.subPct(assetClass, index)}
+            rule={SHARE_TARGET}
+            ariaLabel={`Percentuale di ${target.name || 'sottocategoria'}`}
+            className={cn('w-full text-right font-mono', INTERACTIVE_CONTROL_CLASS)}
+            messageClassName="mt-1 justify-end text-right text-[12px]"
+            figure={target.percentage}
+            typed={target.typed}
+            emptyFigure={0}
+            zeroOnBlur
+            refused={refused}
+            onTyped={(typed, percentage) => onChange({ typed, percentage: percentage ?? 0 })}
+          />
+        </div>
         <span className="shrink-0 text-sm text-muted-foreground">%</span>
         <Button
           variant="ghost"
@@ -149,19 +155,21 @@ export function SubTargetEditor({ assetClass, index, target, datalistId, onChang
                           aria-label="Nome asset specifico"
                           className={cn('flex-1 text-sm', INTERACTIVE_CONTROL_CLASS)}
                         />
-                        <Input
-                          id={targetFieldId.assetPct(assetClass, index, specificIndex)}
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max="100"
-                          aria-label={`Percentuale di ${specificAsset.name || 'asset specifico'}`}
-                          className={cn('w-24 shrink-0 text-right font-mono text-sm', INTERACTIVE_CONTROL_CLASS)}
-                          value={specificAsset.targetPercentage}
-                          onChange={(e) =>
-                            updateSpecificAsset(specificIndex, { targetPercentage: roundToTwoDecimals(parseFloat(e.target.value) || 0) })
-                          }
-                        />
+                        <div className="w-24 shrink-0">
+                          <TypedNumberField
+                            id={targetFieldId.assetPct(assetClass, index, specificIndex)}
+                            rule={SHARE_TARGET}
+                            ariaLabel={`Percentuale di ${specificAsset.name || 'asset specifico'}`}
+                            className={cn('w-full text-right font-mono text-sm', INTERACTIVE_CONTROL_CLASS)}
+                            messageClassName="mt-1 justify-end text-right text-[12px]"
+                            figure={specificAsset.targetPercentage}
+                            typed={specificAsset.typed}
+                            emptyFigure={0}
+                            zeroOnBlur
+                            refused={refused}
+                            onTyped={(typed, percentage) => updateSpecificAsset(specificIndex, { typed, targetPercentage: percentage ?? 0 })}
+                          />
+                        </div>
                         <span className="shrink-0 text-xs text-muted-foreground">%</span>
                         <Button
                           variant="ghost"

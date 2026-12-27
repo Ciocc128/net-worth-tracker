@@ -161,7 +161,7 @@ export function StrategiaTab({
 }: StrategiaTabProps) {
   const isDemo = useDemoMode();
   const { draft, dispatch, dirty, saving, justSaved, save, revert, restoreDefaults } = controller;
-  const { slice, pendingFocus } = draft;
+  const { slice, pendingFocus, refused } = draft;
   const { classes, cashUseFixedAmount, cashFixedAmount, userAge, riskFreeRate, autoCalculate } = slice;
 
   // ─── Block 2's reads: the model and the open plan, the keys Accumulo shares ───────────────
@@ -401,13 +401,15 @@ export function StrategiaTab({
                       assetClass={assetClass}
                       draft={classDraft}
                       isAutoCalculated={autoCalculate && (assetClass === 'equity' || assetClass === 'bonds')}
+                      refused={refused}
                       cash={
                         assetClass === 'cash'
                           ? {
                               useFixedAmount: cashUseFixedAmount,
                               fixedAmount: cashFixedAmount,
                               onUseFixedAmount: (value) => dispatch({ type: 'set', patch: { cashUseFixedAmount: value } }),
-                              onFixedAmount: (value) => dispatch({ type: 'set', patch: { cashFixedAmount: value } }),
+                              typed: slice.cashTyped,
+                              onFixedAmount: (value, cashTyped) => dispatch({ type: 'set', patch: { cashFixedAmount: value, cashTyped } }),
                             }
                           : undefined
                       }
@@ -457,7 +459,10 @@ export function StrategiaTab({
         <div id={STRATEGIA_ANCHORS.rule} data-tile="rule" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.rule)}>
           <RegolaTile
             rule={slice.rebalanceRule}
-            onChange={(rebalanceRule) => dispatch({ type: 'set', patch: { rebalanceRule } })}
+            onChange={(rebalanceRule, typed) => dispatch({ type: 'set', patch: { rebalanceRule, ...typed } })}
+            bandTyped={slice.bandTyped}
+            minSaleTyped={slice.minSaleTyped}
+            refused={refused}
             isDefault={ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE)}
             largestTarget={largestTarget}
             disabled={isDemo}

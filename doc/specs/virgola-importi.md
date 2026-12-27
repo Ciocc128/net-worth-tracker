@@ -665,3 +665,24 @@ Giro sul Mac (26/12, `a4e3740`): prima schermata identica a main e nessun difett
 tetto di peso, riportate sotto rendendo pigre le finestre con un importo (`doc/guide/velocita.md`, nota del 26/12). Se il
 codice di una finestra non arriva, un avviso lo dice e offre «Riprova» (`components/dialogs/WindowLoadNotice.tsx`, e2e
 `assets.movements`). Queste modifiche sono successive alla review di Codex.
+
+## 15. Esito di VI3a (27/12/2026)
+
+Finestre passate a `NumberField`: in Allocazione i target (classi, sottocategorie, strumenti, liquidità fissa), la
+regola (ordine minimo e soglia personalizzata), il piano e la revisione, lo zainetto, il modello, la composizione
+ideale, la registrazione a mano di una riga del PAC (Questo mese e Calendario) e la procedura del PAC; in Traguardi il
+traguardo, la quota di uno strumento e il Dettaglio; il tetto di un centro di costo. Resta numerico il numero di mesi
+del PAC, fuori perimetro.
+
+Cose che cambiano per chi usa l'app, oltre alla virgola:
+
+- Tre righe da 33,33% ora si salvano anche nei target, nel modello e nel PAC: la somma si confronta in decimillesimi
+  con lo scarto di 0,01 (`isWholeSum`, la stessa regola di VI2).
+- La soglia personalizzata della regola si applica fra 0,5 e 50; fuori, il campo lo dice e la regola non cambia.
+- Un importo di traguardo a zero o negativo è un errore sul campo; prima il bottone era spento o il dato cadeva.
+
+Casi del § 8 in `e2e/importiAllocazioneCases.ts`, eseguiti in un browser italiano e in uno inglese.
+
+Peso (build cloud contro main `93319f3`): `/dashboard/traguardi` 833,1 → 839,2 KB gz, tetto alzato a 840
+(`doc/guide/velocita.md`, da confermare). `/dashboard/allocation` 718,5 → 725,3: già oltre il tetto di 688 su main,
+tetto non toccato.

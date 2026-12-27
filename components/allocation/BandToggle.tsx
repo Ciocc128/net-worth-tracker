@@ -18,7 +18,10 @@
 
 import { useId, useState } from 'react';
 import Link from 'next/link';
-import { Input } from '@/components/ui/input';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import { draftProblem, type NumberLimits, type NumberRule, type TypedFigure } from '@/lib/utils/numberInput';
+import { MIN_RULE_BAND_PP } from '@/lib/utils/allocationUtils';
+import { RULE_BAND, RULE_BAND_LIMITS } from '@/lib/utils/targetsDraft';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import { describeBandTrial } from '@/lib/utils/allocazioneNarrative';
@@ -27,7 +30,11 @@ import { TILE_FOOTER_ACTION_CLASS } from '@/components/ui/tile';
 
 interface BandToggleProps {
   band: RebalanceBand;
-  onChange: (band: RebalanceBand) => void;
+  onChange: (band: RebalanceBand, typed?: TypedFigure) => void;
+  /** The text of the custom field, when the parent keeps it (the saved rule); otherwise the toggle does. */
+  typed?: TypedFigure;
+  fieldId?: string;
+  refused?: boolean;
   /**
    * The account's saved rule band (AR4). Given: a line under the pill says whether the pill shows
    * the rule («La tua regola · cambiala in Strategia») or a session trial («Prova · la tua regola è
@@ -51,6 +58,9 @@ const BAND_OPTIONS: ReadonlyArray<{ value: BandOptionKey; label: string }> = [
 const DEFAULT_CUSTOM_PP = 3;
 /** Above this a band no longer classifies anything: every class is «in linea». */
 const MAX_CUSTOM_PP = 50;
+/** A trial can go down to 0; the saved rule starts at 0,5 (`parseRebalanceRule`). */
+const TRIAL_BAND: NumberRule = { kind: 'percent', min: 0, max: MAX_CUSTOM_PP };
+const TRIAL_BAND_LIMITS: NumberLimits = { required: 'Scrivi la soglia', max: RULE_BAND_LIMITS.max };
 
 /** Which option is active for the band: 2 and 5 are their presets, any other fixed value is custom. */
 function activeKey(band: RebalanceBand): BandOptionKey {
@@ -60,8 +70,12 @@ function activeKey(band: RebalanceBand): BandOptionKey {
   return 'custom';
 }
 
-export function BandToggle({ band, onChange, ruleBand, layoutId = 'rebalance-band', ariaLabel = 'Soglia di ribilanciamento' }: BandToggleProps) {
-  const customFieldId = useId();
+export function BandToggle({ band, onChange, ruleBand, layoutId = 'rebalance-band', ariaLabel = 'Soglia di ribilanciamento', typed, fieldId, refused }: BandToggleProps) {
+  const ownFieldId = useId();
+  const customFieldId = fieldId ?? ownFieldId;
+  // Only a trial keeps its own text: the saved rule's belongs to the targets' draft, which refuses the save on it.
+  const [trialTyped, setTrialTyped] = useState<TypedFigure | undefined>();
+  const isRule = ruleBand === undefined;
   const selected = activeKey(band);
   // Remembered so «Personalizza» restores the last custom value instead of resetting to 3.
   const [customPp, setCustomPp] = useState<number>(
@@ -85,14 +99,24 @@ export function BandToggle({ band, onChange, ruleBand, layoutId = 'rebalance-ban
     }
   };
 
-  const handleCustomInput = (raw: string) => {
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value < 0) return;
-    const clamped = Math.min(value, MAX_CUSTOM_PP);
-    setCustomPp(clamped);
-    onChange({ type: 'fixed', pp: clamped });
+  const handleCustom = (next: TypedFigure, value: number | undefined) => {
+    // Outside the limits nothing is corrected: the band stays, the field says why, the rule is not saved.
+    const min = isRule ? MIN_RULE_BAND_PP : 0;
+    const applies = value !== undefined && value >= min && value <= MAX_CUSTOM_PP;
+    const pp = applies ? value : band.type === 'fixed' ? band.pp : customPp;
+    if (applies) setCustomPp(pp);
+    const kept = { draft: next.draft, applied: pp };
+    setTrialTyped(kept);
+    onChange({ type: 'fixed', pp }, kept);
   };
 
+  const shownTyped = isRule ? typed : trialTyped;
+  const limits = isRule ? RULE_BAND_LIMITS : TRIAL_BAND_LIMITS;
+  // A figure outside the limits reads fine, so the field has to say it; an unreadable one says itself on leaving.
+  const bandError =
+    shownTyped && shownTyped.draft.reading.status !== 'invalid' && band.type === 'fixed' && Object.is(shownTyped.applied, band.pp)
+      ? (draftProblem(shownTyped.draft, isRule ? RULE_BAND : TRIAL_BAND, limits) ?? undefined)
+      : undefined;
   const trial = ruleBand ? describeBandTrial({ band, ruleBand }) : null;
   return (
     <div className="flex flex-col gap-1.5">
@@ -106,18 +130,20 @@ export function BandToggle({ band, onChange, ruleBand, layoutId = 'rebalance-ban
           <label htmlFor={customFieldId} className="text-[11px] text-muted-foreground">
             ±
           </label>
-          <Input
-            id={customFieldId}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={MAX_CUSTOM_PP}
-            step={0.5}
-            value={customPp}
-            onChange={(event) => handleCustomInput(event.target.value)}
-            aria-label="Soglia personalizzata in punti percentuali"
-            className="h-11 w-16 px-2 font-mono tabular-nums desktop:h-8 desktop:text-[11px]"
-          />
+          <div className="w-16">
+            <TypedNumberField
+              id={customFieldId}
+              rule={isRule ? RULE_BAND : TRIAL_BAND}
+              figure={band.type === 'fixed' ? band.pp : customPp}
+              typed={isRule ? typed : trialTyped}
+              onTyped={handleCustom}
+              refused={refused}
+              error={bandError}
+              ariaLabel="Soglia personalizzata in punti percentuali"
+              className="h-11 w-full px-2 font-mono tabular-nums desktop:h-8 desktop:text-[11px]"
+              messageClassName="mt-1 w-40 text-[11px]"
+            />
+          </div>
           <span className="text-[11px] text-muted-foreground">pp</span>
         </div>
       )}

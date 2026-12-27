@@ -3,6 +3,7 @@
  * (today) or a model portfolio (A2): only tradable instruments, never a `frozen` or `excluded` asset and
  * never a liquidity account. The kept weights are rescaled to Σ = 100 at a 0,01 step.
  */
+import { isWholeSum } from '@/lib/utils/numberInput';
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
 import { bandForTarget, resolveAllocationRole, type RebalanceBand } from '@/lib/utils/allocationUtils';
@@ -95,9 +96,6 @@ export const MODEL_NO_TRADABLE_INSTRUMENTS = 'Nessuno strumento acquistabile fra
 
 // ─── RM1 / RM3 / RM4: the saved model ────────────────────────────────────────
 
-/** Σ of the weights must be 100 within this tolerance (RM1). */
-export const MODEL_WEIGHT_SUM_TOLERANCE = 0.01;
-
 export const MODEL_ERROR_EMPTY = 'Il portafoglio modello non ha strumenti.';
 export const MODEL_ERROR_SUM = 'I pesi del portafoglio modello devono sommare 100%.';
 export const MODEL_ERROR_UNKNOWN_ASSET = 'Uno strumento del portafoglio modello non esiste più.';
@@ -143,7 +141,7 @@ export function validateModelWeights(weights: ModelPortfolioWeight[], assetsById
     }
   }
   const total = weights.reduce((sum, weight) => sum + weight.targetPercentage, 0);
-  if (Math.abs(total - 100) > MODEL_WEIGHT_SUM_TOLERANCE) return MODEL_ERROR_SUM;
+  if (!isWholeSum(total)) return MODEL_ERROR_SUM;
   return null;
 }
 

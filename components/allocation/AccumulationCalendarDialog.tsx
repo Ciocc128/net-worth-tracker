@@ -21,20 +21,17 @@ import { useSetInstallmentLine } from '@/lib/hooks/useAccumulationPlan';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ManualRecordFields } from '@/components/allocation/ManualRecordFields';
+import { EURO, PRECISE, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
 import { ClassDriftChart } from '@/components/allocation/ClassDriftChart';
 import { cachedFormatCurrencyEUR, formatNumberIt } from '@/lib/utils/formatters';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import {
-  ACCUMULO_ACTION_CANCEL,
   ACCUMULO_ACTION_MARK_EXECUTED,
-  ACCUMULO_ACTION_SAVE,
   ACCUMULO_ACTION_SKIP,
   ACCUMULO_ACTION_UNDO_EXECUTED,
   ACCUMULO_CALENDAR_TITLE,
   ACCUMULO_LINE_STATUS_LABEL,
-  ACCUMULO_MANUAL_AMOUNT_LABEL,
-  ACCUMULO_MANUAL_QUANTITY_LABEL,
   describeAccumuloModalEyebrow,
   describeMeasuredOn,
   formatSignedPp,
@@ -70,7 +67,7 @@ function installmentTotalEur(installment: Installment): number {
 export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAssets, targets, band, initialExpandedIndex }: AccumulationCalendarDialogProps) {
   const isDemo = useDemoMode();
   const [expandedIndex, setExpandedIndex] = useState<number | null>(initialExpandedIndex ?? null);
-  const [manualLine, setManualLine] = useState<{ index: number; positionId: string; qty: string; amount: string } | null>(null);
+  const [manualLine, setManualLine] = useState<{ index: number; positionId: string; quantity: NumberDraft; amount: NumberDraft } | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
   const setLineMutation = useSetInstallmentLine(ownerId);
 
@@ -103,11 +100,10 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
     }
   };
 
-  const saveManual = async () => {
+  const saveManual = async (figures: { quantity?: number; amount: number }) => {
     if (!manualLine) return;
-    const executedQuantity = Number(manualLine.qty);
-    const executedAmountEur = Number(manualLine.amount);
-    if (!Number.isFinite(executedQuantity) || !Number.isFinite(executedAmountEur)) return;
+    const executedQuantity = figures.quantity;
+    const executedAmountEur = figures.amount;
     setWriteError(null);
     try {
       await setLineMutation.mutateAsync({
@@ -200,7 +196,7 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
                                   variant="outline"
                                   className="h-11 px-2 text-[11px] desktop:h-7"
                                   onClick={() =>
-                                    setManualLine({ index: installment.index, positionId: line.positionId, qty: String(line.plannedQuantity), amount: String(line.plannedAmountEur.toFixed(2)) })
+                                    setManualLine({ index: installment.index, positionId: line.positionId, quantity: seedDraft(line.plannedQuantity, PRECISE), amount: seedDraft(Number(line.plannedAmountEur.toFixed(2)), EURO) })
                                   }
                                 >
                                   {ACCUMULO_ACTION_MARK_EXECUTED}
@@ -217,32 +213,14 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
                             )}
                           </div>
                           {isManual && (
-                            <div className="flex items-end gap-2 rounded-lg bg-muted p-2.5">
-                              <label className="flex-1 text-[11px] text-muted-foreground">
-                                {ACCUMULO_MANUAL_QUANTITY_LABEL}
-                                <Input
-                                  type="number"
-                                  value={manualLine.qty}
-                                  onChange={(event) => setManualLine({ ...manualLine, qty: event.target.value })}
-                                  className="mt-1 h-8 font-mono"
-                                />
-                              </label>
-                              <label className="flex-1 text-[11px] text-muted-foreground">
-                                {ACCUMULO_MANUAL_AMOUNT_LABEL}
-                                <Input
-                                  type="number"
-                                  value={manualLine.amount}
-                                  onChange={(event) => setManualLine({ ...manualLine, amount: event.target.value })}
-                                  className="mt-1 h-8 font-mono"
-                                />
-                              </label>
-                              <Button variant="ghost" className="h-8 px-2 text-[11px]" onClick={() => setManualLine(null)}>
-                                {ACCUMULO_ACTION_CANCEL}
-                              </Button>
-                              <Button className="h-8 px-2 text-[11px]" onClick={() => void saveManual()}>
-                                {ACCUMULO_ACTION_SAVE}
-                              </Button>
-                            </div>
+                            <ManualRecordFields
+                              value={manualLine}
+                              onChange={(figures) => setManualLine({ ...manualLine, ...figures })}
+                              onCancel={() => setManualLine(null)}
+                              onSave={(figures) => void saveManual(figures)}
+                              inputClassName="h-8"
+                              buttonClassName="h-8 px-2 text-[11px]"
+                            />
                           )}
                         </li>
                       );

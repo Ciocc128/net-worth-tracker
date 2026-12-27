@@ -61,7 +61,8 @@ import { useFillRows } from '@/lib/hooks/useFillRows';
 import { cn } from '@/lib/utils';
 import { Tile, TILE_FILL_LIST_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { ManualRecordFields } from '@/components/allocation/ManualRecordFields';
+import { EURO, PRECISE, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { AccumulationPlanDialog } from '@/components/allocation/AccumulationPlanDialog';
 import { AccumulationCalendarDialog } from '@/components/allocation/AccumulationCalendarDialog';
@@ -73,7 +74,6 @@ import { armedActionLabel, describeWriteError } from '@/lib/utils/dialogNarrativ
 import {
   ACCUMULO_ACTION_ACTIVATE,
   ACCUMULO_ACTION_CALENDAR,
-  ACCUMULO_ACTION_CANCEL,
   ACCUMULO_ACTION_CLOSE,
   ACCUMULO_ACTION_CLOSE_VERB,
   ACCUMULO_ACTION_CONFIRM,
@@ -89,7 +89,6 @@ import {
   DELETED_INSTRUMENT_PLAN_NOTE,
   ACCUMULO_ACTION_REVISE,
   ACCUMULO_ACTION_REVIEW,
-  ACCUMULO_ACTION_SAVE,
   ACCUMULO_ACTION_SKIP,
   ACCUMULO_ACTION_STOP,
   ACCUMULO_ACTION_STOP_VERB,
@@ -106,8 +105,6 @@ import {
   ACCUMULO_LINE_STATUS_LABEL,
   describeMatchNote,
   describeMonthTileAside,
-  ACCUMULO_MANUAL_AMOUNT_LABEL,
-  ACCUMULO_MANUAL_QUANTITY_LABEL,
   ACCUMULO_MONTH_TILE_DONE_EYEBROW,
   ACCUMULO_MONTH_TILE_DRAFT_EYEBROW,
   ACCUMULO_MONTH_TILE_EYEBROW,
@@ -166,8 +163,8 @@ export function QuestoMeseTile({
   const [registerTarget, setRegisterTarget] = useState<
     { kind: 'line'; installmentIndex: number; positionId: string } | { kind: 'disposal'; assetId: string } | null
   >(null);
-  const [manualLine, setManualLine] = useState<{ installmentIndex: number; positionId: string; qty: string; amount: string } | null>(null);
-  const [manualDisposal, setManualDisposal] = useState<{ assetId: string; amount: string } | null>(null);
+  const [manualLine, setManualLine] = useState<{ installmentIndex: number; positionId: string; quantity: NumberDraft; amount: NumberDraft } | null>(null);
+  const [manualDisposal, setManualDisposal] = useState<{ assetId: string; amount: NumberDraft } | null>(null);
   const [ignoredMatches, setIgnoredMatches] = useState<Set<string>>(new Set());
 
   const deleteDraftRef = useRef<HTMLButtonElement>(null);
@@ -205,11 +202,10 @@ export function QuestoMeseTile({
     await setLineMutation.mutateAsync({ planId: plan.id, index: installmentIndex, positionId, patch: { status }, measurementInput });
   };
 
-  const saveManual = async () => {
+  const saveManual = async (figures: { quantity?: number; amount: number }) => {
     if (!manualLine) return;
-    const executedQuantity = Number(manualLine.qty);
-    const executedAmountEur = Number(manualLine.amount);
-    if (!Number.isFinite(executedQuantity) || !Number.isFinite(executedAmountEur)) return;
+    const executedQuantity = figures.quantity;
+    const executedAmountEur = figures.amount;
     await setLineMutation.mutateAsync({
       planId: plan.id,
       index: manualLine.installmentIndex,
@@ -262,10 +258,9 @@ export function QuestoMeseTile({
     await setDisposalMutation.mutateAsync({ planId: plan.id, assetId, patch: { status } });
   };
 
-  const saveManualDisposal = async () => {
+  const saveManualDisposal = async (figures: { amount: number }) => {
     if (!manualDisposal) return;
-    const executedAmountEur = Number(manualDisposal.amount);
-    if (!Number.isFinite(executedAmountEur)) return;
+    const executedAmountEur = figures.amount;
     await setDisposalMutation.mutateAsync({ planId: plan.id, assetId: manualDisposal.assetId, patch: { status: 'executed', executedAmountEur } });
     setManualDisposal(null);
   };
@@ -688,8 +683,8 @@ export function QuestoMeseTile({
                             setManualLine({
                               installmentIndex,
                               positionId: line.positionId,
-                              qty: String(line.plannedQuantity),
-                              amount: line.plannedAmountEur.toFixed(2),
+                              quantity: seedDraft(line.plannedQuantity, PRECISE),
+                              amount: seedDraft(Number(line.plannedAmountEur.toFixed(2)), EURO),
                             })
                           }
                         >
@@ -721,21 +716,15 @@ export function QuestoMeseTile({
                     <p className="mt-1 text-[11px] text-muted-foreground">{describeMatchNote(match.quantity, match.amountEur)}</p>
                   )}
                   {isManual && (
-                    <div className="mt-1.5 flex items-end gap-2 rounded-lg bg-muted p-2.5">
-                      <label className="flex-1 text-[11px] text-muted-foreground">
-                        {ACCUMULO_MANUAL_QUANTITY_LABEL}
-                        <Input type="number" value={manualLine.qty} onChange={(event) => setManualLine({ ...manualLine, qty: event.target.value })} className="mt-1 h-11 font-mono desktop:h-8" />
-                      </label>
-                      <label className="flex-1 text-[11px] text-muted-foreground">
-                        {ACCUMULO_MANUAL_AMOUNT_LABEL}
-                        <Input type="number" value={manualLine.amount} onChange={(event) => setManualLine({ ...manualLine, amount: event.target.value })} className="mt-1 h-11 font-mono desktop:h-8" />
-                      </label>
-                      <Button variant="ghost" className={ROW_ACTION_CLASS} onClick={() => setManualLine(null)}>
-                        {ACCUMULO_ACTION_CANCEL}
-                      </Button>
-                      <Button className={ROW_ACTION_CLASS} onClick={() => void saveManual()}>
-                        {ACCUMULO_ACTION_SAVE}
-                      </Button>
+                    <div className="mt-1.5">
+                      <ManualRecordFields
+                        value={manualLine}
+                        onChange={(figures) => setManualLine({ ...manualLine, ...figures })}
+                        onCancel={() => setManualLine(null)}
+                        onSave={(figures) => void saveManual(figures)}
+                        inputClassName="h-11 desktop:h-8"
+                        buttonClassName={ROW_ACTION_CLASS}
+                      />
                     </div>
                   )}
                 </li>
@@ -796,7 +785,7 @@ export function QuestoMeseTile({
                           <Button
                             variant="outline"
                             className={ROW_ACTION_CLASS}
-                            onClick={() => setManualDisposal({ assetId: disposal.assetId, amount: displayedProceedsOfDisposal(disposal, asset, DEPS).toFixed(2) })}
+                            onClick={() => setManualDisposal({ assetId: disposal.assetId, amount: seedDraft(Number(displayedProceedsOfDisposal(disposal, asset, DEPS).toFixed(2)), EURO) })}
                           >
                             {ACCUMULO_ACTION_MARK_EXECUTED}
                           </Button>
@@ -827,22 +816,15 @@ export function QuestoMeseTile({
                       <p className="mt-1 text-[11px] text-muted-foreground">{describeMatchNote(match.quantity, match.amountEur)}</p>
                     )}
                     {isManual && (
-                      <div className="mt-1.5 flex items-end gap-2 rounded-lg bg-muted p-2.5">
-                        <label className="flex-1 text-[11px] text-muted-foreground">
-                          {ACCUMULO_MANUAL_AMOUNT_LABEL}
-                          <Input
-                            type="number"
-                            value={manualDisposal.amount}
-                            onChange={(event) => setManualDisposal({ ...manualDisposal, amount: event.target.value })}
-                            className="mt-1 h-11 font-mono desktop:h-8"
-                          />
-                        </label>
-                        <Button variant="ghost" className={ROW_ACTION_CLASS} onClick={() => setManualDisposal(null)}>
-                          {ACCUMULO_ACTION_CANCEL}
-                        </Button>
-                        <Button className={ROW_ACTION_CLASS} onClick={() => void saveManualDisposal()}>
-                          {ACCUMULO_ACTION_SAVE}
-                        </Button>
+                      <div className="mt-1.5">
+                        <ManualRecordFields
+                          value={manualDisposal}
+                          onChange={({ amount }) => setManualDisposal({ ...manualDisposal, amount })}
+                          onCancel={() => setManualDisposal(null)}
+                          onSave={(figures) => void saveManualDisposal(figures)}
+                          inputClassName="h-11 desktop:h-8"
+                          buttonClassName={ROW_ACTION_CLASS}
+                        />
                       </div>
                     )}
                   </li>
