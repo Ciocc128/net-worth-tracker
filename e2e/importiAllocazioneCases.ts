@@ -64,9 +64,13 @@ export function defineImportiAllocazioneCases(browser: 'it-IT' | 'en-US') {
         await seedAccumuloFixture();
         // The second installment left open: its month is past, so its lines are late and can be marked by hand.
         const plan = (await stored('accumulationPlans', PLAN_ID))!;
-        const { confirmedAt: _confirmedAt, ...second } = plan.installments[1];
-        second.lines = second.lines.map(({ executedQuantity: _q, executedAmountEur: _a, ...line }: Record<string, unknown>) => ({ ...line, status: 'planned' }));
-        plan.installments[1] = second;
+        const second = plan.installments[1];
+        delete second.confirmedAt;
+        for (const line of second.lines) {
+          delete line.executedQuantity;
+          delete line.executedAmountEur;
+          line.status = 'planned';
+        }
         await (await doc('accumulationPlans', PLAN_ID)).set(plan);
       });
       test.afterEach(removeAccumuloFixture);
