@@ -392,11 +392,24 @@ export function resolveMoneyFields(stored: Partial<Dividend>, updates: Money, ra
 const MONEY_FIELDS = ['currency', 'grossAmount', 'taxAmount', 'netAmount'] as const;
 
 /**
+ * What must change together with a dividend, in its own transaction. It receives the dividend as it will be once
+ * saved, does its reads, and returns its writes: Firestore wants every read before the first write.
+ */
+export type DividendCompanion = (tx: FirebaseFirestore.Transaction, saved: Dividend) => Promise<() => void>;
+
+/** The document after `patch`, where the Admin delete sentinel removes the field. */
+function patched(stored: Partial<Dividend>, patch: Record<string, unknown>): Record<string, unknown> {
+  const isDeleted = (value: unknown) => value instanceof FieldValue && value.isEqual(FieldValue.delete());
+  return Object.fromEntries(Object.entries({ ...stored, ...patch }).filter(([, value]) => !isDeleted(value)));
+}
+
+/**
  * Update an existing dividend. Its net and its euro amounts follow the amounts and the currency
  * (`resolveMoneyFields`), on the document as it stands when the update is written.
  *
  * @param basedOn - The payment as the caller read it, when it decided on it: a partial change of the amounts is refused
  *   if they have moved since THAT read, not only since the one made here
+ * @param companion - What is written in the same transaction, on the dividend as saved
  * @throws {ExchangeRateUnavailableError} when the currency changes and there is no rate for the new one
  * @throws {DividendConflictError} when a partial change of the amounts meets another one
  */
@@ -406,7 +419,8 @@ export async function updateDividend(
   // the expense row it created for this dividend. Passing the key with `undefined` is
   // the unlink — see the delete sentinel below; omitting the key leaves the link alone.
   updates: Partial<DividendFormData> & Pick<Dividend, 'expenseId' | 'manuallyEdited'>,
-  basedOn?: Money
+  basedOn?: Money,
+  companion?: DividendCompanion
 ): Promise<void> {
   try {
     // Convert dates to Date objects if they're strings, then to Timestamps
@@ -433,13 +447,14 @@ export async function updateDividend(
     });
 
     const ref = adminDb.collection(DIVIDENDS_COLLECTION).doc(dividendId);
-    if (MONEY_FIELDS.every((field) => updates[field] === undefined)) {
+    const movesMoney = MONEY_FIELDS.some((field) => updates[field] !== undefined);
+    if (!movesMoney && !companion) {
       await ref.update(cleanedUpdates);
       return;
     }
 
     // Gross, tax and currency together say the whole payment; anything less leans on what was stored.
-    const isPartial = [updates.currency, updates.grossAmount, updates.taxAmount].some((value) => value === undefined);
+    const isPartial = movesMoney && [updates.currency, updates.grossAmount, updates.taxAmount].some((value) => value === undefined);
     const moneyOf = (payment: Money) => JSON.stringify(MONEY_FIELDS.map((field) => payment[field] ?? null));
     let firstRead = basedOn && moneyOf(basedOn);
     await runWithRates(async (tx, rateOf) => {
@@ -448,7 +463,13 @@ export async function updateDividend(
       const money = moneyOf(stored);
       firstRead ??= money;
       if (isPartial && money !== firstRead) throw new DividendConflictError();
-      tx.update(ref, { ...cleanedUpdates, ...removeUndefinedFields(resolveMoneyFields(stored, updates, rateOf)) });
+      const patch = {
+        ...cleanedUpdates,
+        ...(movesMoney ? removeUndefinedFields(resolveMoneyFields(stored, updates, rateOf)) : {}),
+      };
+      const writeCompanion = await companion?.(tx, { ...patched(stored, patch), id: dividendId } as Dividend);
+      tx.update(ref, patch);
+      writeCompanion?.();
     });
   } catch (error) {
     if (error instanceof ExchangeRateUnavailableError || error instanceof DividendConflictError) throw error;

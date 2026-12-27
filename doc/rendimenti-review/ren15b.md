@@ -394,7 +394,7 @@ Every case that changes a figure gets a test that fails on the code before it. T
 
 Three pull requests (D-REN81):
 
-1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`.
+1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`. Code written 2026-12-27.
 2. **Writer**, on main when approved. Nobody reads it, so no figure changes, and copies already exist when the reader arrives. It touches the evening snapshot, so it has its own gates below.
 3. **Reader**, only in the integration branch of the core (REN15b + REN1 + REN16, one release, D-REN27).
 

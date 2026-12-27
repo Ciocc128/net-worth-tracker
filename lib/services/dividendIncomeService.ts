@@ -186,57 +186,66 @@ function appliedCreditOf(row: SettlementRow): { accountId: string; amount: numbe
 }
 
 /**
- * Bring the income row in step with an edited dividend. When the row has credited an account, the
- * account receives the DIFFERENCE, in the same transaction; the link itself never changes here —
- * re-pointing a payment already credited is an edit of the row, in Tracciamento.
+ * Save the correction of a dividend and bring its income row in step, in ONE transaction (REN15b, D-REN83): the record,
+ * the row, and the DIFFERENCE on the account the row had credited. A snapshot taken meanwhile finds all three as they
+ * were or as they are. The link itself never changes here: re-pointing a payment already credited is an edit of the
+ * row, in Tracciamento.
+ *
+ * The link is the one the transaction reads: the evening cron may have written the row since the caller read the
+ * dividend. A row that is gone, or of another account (A4, doc/sicurezza/README.md RS5), is left alone and the
+ * dividend is saved all the same.
+ *
+ * @param names - The landing category's names from the settings; without it the row keeps the ones it has
  */
-export async function updateExpenseFromDividend(
-  dividend: Dividend,
-  expenseId: string,
-  categoryName: string,
-  subCategoryName?: string
+export async function updateDividendAndIncome(
+  dividendId: string,
+  updates: Parameters<typeof updateDividend>[1],
+  basedOn: Dividend,
+  names?: Pick<DividendSyncCategory, 'categoryName' | 'subCategoryName'>
 ): Promise<void> {
-  try {
-    const paymentDate = toDate(dividend.paymentDate);
-    const { amount, currency, isConvertedToEur } = dividendIncomeAmount(dividend);
-    const expenseRef = adminDb.collection(EXPENSES_COLLECTION).doc(expenseId);
-    const now = new Date();
+  const now = new Date();
+  // Set by the run that commits: a run repeated on a conflict starts by clearing it.
+  let rowDates: Date[] | undefined;
 
-    let previousDate: Date | null = null;
-    await adminDb.runTransaction(async (tx) => {
-      const expenseSnap = await tx.get(expenseRef);
-      previousDate = expenseSnap.exists ? toDate(expenseSnap.data()?.date) : null;
-      // A4 (doc/sicurezza/README.md RS5): a linked row of another account is never rewritten.
-      if (expenseSnap.exists && expenseSnap.data()?.userId !== dividend.userId) {
-        throw new Error(`Expense ${expenseId} is not in the account of dividend ${dividend.id}`);
-      }
-      const applied = expenseSnap.exists ? appliedCreditOf(expenseSnap.data() as SettlementRow) : undefined;
-      const difference = applied ? roundToCents(amount - applied.amount) : 0;
-      const accountRef = applied && difference !== 0 ? adminDb.collection(ASSETS_COLLECTION).doc(applied.accountId) : undefined;
-      const accountSnap = accountRef ? await tx.get(accountRef) : undefined;
+  await updateDividend(dividendId, updates, basedOn, async (tx, saved) => {
+    rowDates = undefined;
+    const nothing = () => {};
+    if (!saved.expenseId) return nothing;
+    const expenseRef = adminDb.collection(EXPENSES_COLLECTION).doc(saved.expenseId);
+    const expenseSnap = await tx.get(expenseRef);
+    const row = expenseSnap.exists ? expenseSnap.data() : undefined;
+    if (!row || row.userId !== saved.userId) {
+      console.warn('[dividendIncomeService] Linked expense missing or of another account, left untouched', { dividendId });
+      return nothing;
+    }
 
+    const { amount, currency, isConvertedToEur } = dividendIncomeAmount(saved);
+    const applied = appliedCreditOf(row as SettlementRow);
+    const difference = applied ? roundToCents(amount - applied.amount) : 0;
+    const accountRef = applied && difference !== 0 ? adminDb.collection(ASSETS_COLLECTION).doc(applied.accountId) : undefined;
+    const accountSnap = accountRef ? await tx.get(accountRef) : undefined;
+    const account = accountSnap?.exists ? accountSnap.data() : undefined;
+
+    const paymentDate = toDate(saved.paymentDate);
+    rowDates = [toDate(row.date), paymentDate];
+    return () => {
       tx.update(expenseRef, {
         amount,
         currency,
         date: Timestamp.fromDate(paymentDate),
-        notes: buildDividendNotes(dividend, isConvertedToEur),
-        categoryName,
-        subCategoryName: subCategoryName || null,
+        notes: buildDividendNotes(saved, isConvertedToEur),
+        ...(names ? { categoryName: names.categoryName, subCategoryName: names.subCategoryName || null } : {}),
         updatedAt: now,
       });
-      const account = accountSnap?.exists ? accountSnap.data() : undefined;
-      if (!accountRef || !account || account.userId !== dividend.userId) return;
+      if (!accountRef || !account || account.userId !== saved.userId) return;
       tx.update(accountRef, { quantity: roundToCents(((account.quantity as number) ?? 0) + difference), updatedAt: now });
-    });
+    };
+  });
 
-    // The row's amount and date changed even when no account moved.
-    await invalidateDashboardOverviewSummaryServer(dividend.userId, 'dividend_income_updated');
-    await rebuildExpenseTotalsForDates(dividend.userId, [previousDate, paymentDate], 'dividend_income_updated', now);
-    console.log(`[dividendIncomeService] Updated income row in ${currency} (amount: ${amount.toFixed(2)})`);
-  } catch (error) {
-    console.error('Error updating expense from dividend:', error);
-    throw new Error('Failed to update expense from dividend');
-  }
+  if (!rowDates) return;
+  // The row's amount and date changed even when no account moved.
+  await invalidateDashboardOverviewSummaryServer(basedOn.userId, 'dividend_income_updated');
+  await rebuildExpenseTotalsForDates(basedOn.userId, rowDates, 'dividend_income_updated', now);
 }
 
 /**

@@ -237,9 +237,7 @@ export function PensionOverview() {
 
   // ─── Delete: reverses the value/transfer effect (invariant #5) ───────────────
   const handleDelete = (row: LedgerRow) => {
-    const contribution = contributions.find((c) => c.id === row.id);
-    if (!contribution) return;
-    deleteMutation.mutate(contribution, {
+    deleteMutation.mutate(row.id, {
       onSuccess: () => toast.success('Versamento eliminato'),
       onError: () => toast.error("Errore nell'eliminazione del versamento"),
     });

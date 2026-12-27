@@ -64,6 +64,7 @@ function seedAccounts() {
       userId: account, assetId: `asset-${account}`, assetTicker: 'ORNI', assetName: 'Ornitorinco',
       exDate: paid, paymentDate: paid, netAmount: 50, grossAmount: 50, taxAmount: 0, currency: 'EUR',
     });
+    fake.set(`pensionContributions/contribution-${account}`, { userId: account, assetId: `asset-${account}`, source: 'tfr', amount: 50 });
     fake.set(`expenseCategories/cat-${account}`, { userId: account, name: 'Fenicottero', type: 'income', subCategories: [] });
   }
   fake.set('account-access/owner-1', { memberUids: ['member-1'] });

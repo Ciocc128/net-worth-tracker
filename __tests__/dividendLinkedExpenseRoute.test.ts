@@ -18,7 +18,7 @@ vi.mock('@/lib/services/currencyConversionService', () => ({
   getExchangeRateToEur: vi.fn(),
 }));
 
-import { fake, bearer } from './helpers/adminFake';
+import { adminDb, fake, bearer } from './helpers/adminFake';
 import { DELETE, PUT } from '@/app/api/dividends/[dividendId]/route';
 
 const PAID = Timestamp.fromDate(new Date('2026-03-10T12:00:00Z'));
@@ -68,5 +68,91 @@ describe('a dividend linked to another account’s expense', () => {
     expect(fake.get('dividends/div-s')?.netAmount).toBe(2500);
     expect(fake.get('expenses/exp-v')).toEqual(VICTIM_ROW);
     expect(fake.get('assets/acc-owner')?.quantity).toBe(8000);
+  });
+});
+
+/**
+ * A28 of doc/rendimenti-review/ren15b.md § 6 (D-REN83): a paid coupon of 50 (tax 13, net 37) credited to an account that
+ * held 1000, corrected to 100 (tax 26, net 74).
+ */
+describe('the correction of a paid dividend is one save', () => {
+  const put = (updates: Record<string, unknown>) =>
+    PUT(
+      new NextRequest('http://localhost/api/dividends/div-o', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', ...bearer('owner-1') },
+        body: JSON.stringify({ updates }),
+      }),
+      params('div-o'),
+    );
+  const corrected = { grossAmount: 100, taxAmount: 26, netAmount: 74, currency: 'EUR' };
+  const state = () => ({
+    net: fake.get('dividends/div-o')?.netAmount,
+    row: fake.get('expenses/exp-o')?.amount,
+    account: fake.get('assets/acc-owner')?.quantity,
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    fake.set('assets/acc-owner', { ...fake.get('assets/acc-owner'), quantity: 1037 });
+    fake.set('expenses/exp-o', {
+      userId: 'owner-1', type: 'income', amount: 37, currency: 'EUR', date: PAID, categoryId: 'cat-o', categoryName: 'Cedole',
+      subCategoryName: 'Titoli', linkedCashAssetId: 'acc-owner',
+    });
+    fake.set('dividends/div-o', {
+      userId: 'owner-1', assetId: 'asset-o', assetTicker: 'ORNI', assetName: 'Ornitorinco', exDate: PAID, paymentDate: PAID,
+      grossAmount: 50, taxAmount: 13, netAmount: 37, currency: 'EUR', dividendType: 'coupon', expenseId: 'exp-o',
+    });
+  });
+
+  it('A28 — the record, the row and the account change together', async () => {
+    const transactions = vi.spyOn(adminDb, 'runTransaction');
+    expect((await put(corrected)).status).toBe(200);
+    // 1037 + (74 − 37) = 1074.
+    expect(state()).toEqual({ net: 74, row: 74, account: 1074 });
+    expect(transactions).toHaveBeenCalledOnce();
+  });
+
+  it('A28 — a refused commit leaves all three as they were, and says so', async () => {
+    vi.spyOn(adminDb, 'runTransaction').mockImplementationOnce(async (body) => {
+      await body({ get: (ref: { get: () => unknown }) => ref.get(), update: () => {} } as never);
+      throw new Error('UNAVAILABLE');
+    });
+    expect((await put(corrected)).status).toBe(500);
+    expect(state()).toEqual({ net: 37, row: 37, account: 1037 });
+  });
+
+  it('without a dividend category in the settings the row follows, and keeps the names it has', async () => {
+    await put(corrected);
+    expect(fake.get('expenses/exp-o')).toMatchObject({ amount: 74, categoryName: 'Cedole', subCategoryName: 'Titoli' });
+  });
+
+  it('with one, the row takes its names', async () => {
+    fake.set('assetAllocationTargets/owner-1', { dividendIncomeCategoryId: 'cat-o' });
+    fake.set('expenseCategories/cat-o', { userId: 'owner-1', name: 'Rendite', type: 'income', subCategories: [] });
+    await put(corrected);
+    expect(fake.get('expenses/exp-o')).toMatchObject({ amount: 74, categoryName: 'Rendite', subCategoryName: null });
+  });
+
+  it('a new date or note alone reaches the row, and moves no money', async () => {
+    await put({ paymentDate: '2026-03-12T12:00:00.000Z', notes: 'Rettifica' });
+    const row = fake.get('expenses/exp-o');
+    expect((row?.date as Timestamp).toDate().toISOString()).toBe('2026-03-12T12:00:00.000Z');
+    expect(row?.notes).toBe('Dividendo ORNI - Ornitorinco | Rettifica');
+    expect(state()).toEqual({ net: 37, row: 37, account: 1037 });
+  });
+
+  it('saves the dividend when its row is gone', async () => {
+    fake.docs.delete('expenses/exp-o');
+    expect((await put(corrected)).status).toBe(200);
+    expect(state()).toEqual({ net: 74, row: undefined, account: 1037 });
+  });
+
+  it('a row settled without its account gives that account nothing', async () => {
+    fake.set('expenses/exp-o', { ...fake.get('expenses/exp-o'), settlementSkipped: ['acc-owner'] });
+    await put(corrected);
+    expect(state()).toEqual({ net: 74, row: 74, account: 1037 });
   });
 });

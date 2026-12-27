@@ -2,10 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock assetService before importing the module under test.
 // Every write goes through updateCashAssetBalancesAtomic (one transaction per save).
-const mockUpdateCashAssetBalance = vi.fn();
 const mockUpdateCashAssetBalancesAtomic = vi.fn();
 vi.mock('@/lib/services/assetService', () => ({
-  updateCashAssetBalance: (...args: unknown[]) => mockUpdateCashAssetBalance(...args),
   updateCashAssetBalancesAtomic: (...args: unknown[]) => mockUpdateCashAssetBalancesAtomic(...args),
 }));
 
@@ -17,99 +15,18 @@ vi.mock('@/lib/services/debtRepaymentService', () => ({
 
 import {
   applyBalanceEffects,
-  reconcileTransferCreate,
-  reconcileTransferDelete,
   reverseAppliedBalances,
 } from '@/lib/services/cashBalanceReconciliation';
 
 describe('cashBalanceReconciliation', () => {
   beforeEach(() => {
-    mockUpdateCashAssetBalance.mockReset();
-    mockUpdateCashAssetBalance.mockResolvedValue(undefined);
     mockUpdateCashAssetBalancesAtomic.mockReset();
     mockUpdateCashAssetBalancesAtomic.mockResolvedValue(undefined);
     mockReverseDebtRepayments.mockReset();
     mockReverseDebtRepayments.mockResolvedValue(false);
   });
 
-  // ─── reconcileTransferCreate ───────────────────────────────────────────────
-
-  describe('reconcileTransferCreate', () => {
-    it('should debit origin and credit destination atomically', async () => {
-      const result = await reconcileTransferCreate({
-        originId: 'origin',
-        destId: 'dest',
-        amount: 500,
-      });
-
-      expect(result).toBe(true);
-      expect(mockUpdateCashAssetBalancesAtomic).toHaveBeenCalledTimes(1);
-      expect(mockUpdateCashAssetBalancesAtomic).toHaveBeenCalledWith([
-        { assetId: 'origin', signedDelta: -500 },
-        { assetId: 'dest',   signedDelta: 500 },
-      ]);
-    });
-
-    it('should handle missing destination', async () => {
-      const result = await reconcileTransferCreate({
-        originId: 'origin',
-        destId: undefined,
-        amount: 300,
-      });
-
-      expect(result).toBe(true);
-      expect(mockUpdateCashAssetBalancesAtomic).toHaveBeenCalledWith([
-        { assetId: 'origin', signedDelta: -300 },
-      ]);
-    });
-
-    it('should propagate errors from the atomic transaction', async () => {
-      mockUpdateCashAssetBalancesAtomic.mockRejectedValueOnce(new Error('write failed'));
-
-      await expect(
-        reconcileTransferCreate({ originId: 'origin', destId: 'dest', amount: 100 })
-      ).rejects.toThrow('write failed');
-    });
-  });
-
-  // ─── reconcileTransferDelete ───────────────────────────────────────────────
-
-  describe('reconcileTransferDelete', () => {
-    it('should reverse origin debit and destination credit atomically', async () => {
-      const result = await reconcileTransferDelete({
-        originId: 'origin',
-        destId: 'dest',
-        amount: 400,
-      });
-
-      expect(result).toBe(true);
-      expect(mockUpdateCashAssetBalancesAtomic).toHaveBeenCalledTimes(1);
-      expect(mockUpdateCashAssetBalancesAtomic).toHaveBeenCalledWith([
-        { assetId: 'origin', signedDelta: 400 },
-        { assetId: 'dest',   signedDelta: -400 },
-      ]);
-    });
-
-    it('should return false when no asset IDs present', async () => {
-      const result = await reconcileTransferDelete({
-        originId: undefined,
-        destId: undefined,
-        amount: 100,
-      });
-
-      expect(result).toBe(false);
-      expect(mockUpdateCashAssetBalancesAtomic).not.toHaveBeenCalled();
-    });
-
-    it('should propagate errors from the atomic transaction', async () => {
-      mockUpdateCashAssetBalancesAtomic.mockRejectedValueOnce(new Error('write failed'));
-
-      await expect(
-        reconcileTransferDelete({ originId: 'origin', destId: 'dest', amount: 100 })
-      ).rejects.toThrow('write failed');
-    });
-  });
-// ─── applyBalanceEffects / reverseAppliedBalances ────────────────────────────
+  // ─── applyBalanceEffects / reverseAppliedBalances ────────────────────────────
 
   describe('applyBalanceEffects', () => {
     it('should commit the effects netted per account in ONE atomic transaction', async () => {

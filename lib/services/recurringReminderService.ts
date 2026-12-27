@@ -244,6 +244,7 @@ export async function postponeExpense(
     const updates: Record<string, unknown> = {
       date: Timestamp.fromDate(date),
       balancePending: settlement.pending,
+      settlementSkipped: settlement.settlementSkipped ?? deleteField(),
       debtPrincipalRepaid: deleteField(),
       debtInterestPaid: deleteField(),
       debitCheck: deleteField(),

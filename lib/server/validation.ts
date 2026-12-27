@@ -394,6 +394,17 @@ export const assetTransactionUpdateSchema = assetTransactionBaseSchema
   .partial()
   .superRefine(refineAssetTransaction);
 
+/** POST /api/pension/contributions. The voluntary nature alone has an origin account; the rest is checked on the stored fund. */
+export const pensionContributionSchema = z.object({
+  assetId: z.string().min(1),
+  source: z.enum(['tfr', 'voluntary', 'employer']),
+  amount: z.number().finite().positive(),
+  date: isoDateSchema,
+  taxYear: z.number().int().optional(),
+  notes: z.string().max(5000).optional(),
+  sourceCashAssetId: z.string().min(1).optional(),
+});
+
 /**
  * GET /api/ai/assistant/threads?after= — the cursor of the next page is a thread id: never empty
  * (`.doc('')` throws) and never a path (a slash would address a subcollection).

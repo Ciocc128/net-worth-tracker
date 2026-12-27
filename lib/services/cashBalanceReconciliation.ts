@@ -12,20 +12,6 @@ import { appliedBalanceEffectsOf, netBalanceEffects, reverseBalanceEffects, type
 import { reverseDebtRepayments } from '@/lib/services/debtRepaymentService';
 import type { Expense } from '@/types/expenses';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-export interface TransferCreateParams {
-  originId?: string;
-  destId?: string;
-  amount: number;
-}
-
-export interface TransferDeleteParams {
-  originId?: string;
-  destId?: string;
-  amount: number;
-}
-
 // ─── Reconciliation Functions ─────────────────────────────────────────────────
 
 /**
@@ -43,23 +29,6 @@ async function commitNetDeltas(entries: Array<[id: string | undefined, delta: nu
   const updates = Array.from(deltas.entries())
     .filter(([, signedDelta]) => Math.abs(signedDelta) > 0.001)
     .map(([assetId, signedDelta]) => ({ assetId, signedDelta }));
-  if (updates.length === 0) return false;
-
-  await updateCashAssetBalancesAtomic(updates);
-  return true;
-}
-
-/**
- * Apply cash balance changes when creating a transfer.
- * Origin debit and destination credit execute atomically.
- */
-export async function reconcileTransferCreate(params: TransferCreateParams): Promise<boolean> {
-  const { originId, destId, amount } = params;
-
-  const updates: { assetId: string; signedDelta: number }[] = [];
-  if (originId) updates.push({ assetId: originId, signedDelta: -amount });
-  if (destId) updates.push({ assetId: destId, signedDelta: amount });
-
   if (updates.length === 0) return false;
 
   await updateCashAssetBalancesAtomic(updates);
@@ -86,21 +55,4 @@ export async function reverseAppliedBalances(rows: (SettlementRow & Pick<Expense
   const balancesMoved = await applyBalanceEffects(reverseBalanceEffects(rows.flatMap(appliedBalanceEffectsOf)));
   const debtsMoved = await reverseDebtRepayments(rows);
   return balancesMoved || debtsMoved;
-}
-
-/**
- * Reverse cash balance changes when deleting a transfer.
- * Origin credit and destination debit execute atomically.
- */
-export async function reconcileTransferDelete(params: TransferDeleteParams): Promise<boolean> {
-  const { originId, destId, amount } = params;
-
-  const updates: { assetId: string; signedDelta: number }[] = [];
-  if (originId) updates.push({ assetId: originId, signedDelta: +amount });
-  if (destId) updates.push({ assetId: destId, signedDelta: -amount });
-
-  if (updates.length === 0) return false;
-
-  await updateCashAssetBalancesAtomic(updates);
-  return true;
 }

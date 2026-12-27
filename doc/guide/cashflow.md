@@ -144,7 +144,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `roundToCents`, but `balance + movement` in binary floats left a residue that grew at each write and surfaced raw in
   the asset form's «Saldo» («4033,050000000001» on the owner's account). Every writer of a cash account's `quantity`
   rounds the RESULT — `lib/server/cashSettlement.ts`, `lib/server/assetTransactionUseCase.ts`, `assetService`'s
-  `updateCashAssetBalance` and `updateCashAssetBalancesAtomic`, `dividendIncomeService`'s credit, difference and
+  `updateCashAssetBalancesAtomic`, `pensionContributionUseCase`, `dividendIncomeService`'s credit, difference and
   give-back; the list and the why in `lib/utils/cents.ts`. A new writer of a balance goes there too. A balance saved
   noisy before that day is cleaned by its next movement. Pinned per writer, each case anchored on a raw sum that IS
   noisy (`updateCashAssetBalancesAtomic`, `serverCashSettlement`, `dividendIncomeService`, `assetTransactionWriteTx`;
@@ -175,8 +175,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   save) needs no migration and is never applied twice. An edit is ONE set of effects (`editBalanceEffects`: the old row's
   APPLIED effect given back, the new one applied unless its new date is still to come) — it replaced the four
   `reconcile*Edit` functions; every delete, a single row or a whole series, gives back only what was applied
-  (`reverseAppliedBalances`). `createExpense` keeps the old contract (first row only, nothing pending) for the caller
-  that settles its own transfer — a voluntary pension contribution. Pinned by `__tests__/cashSettlement.test.ts`,
+  (`reverseAppliedBalances`). **An account that is gone when a row settles is named in `settlementSkipped`**
+  (REN15b, D-REN83; on `expenses` and `assetTransactions`): the row settles, `appliedBalanceEffectsOf` leaves that leg out,
+  so an edit, a delete or a restore never gives back money that did not move, and every new settlement rewrites or removes
+  the list. In the browser a skipped account stays skipped while the row names it: the rules refuse to read a missing
+  document. A voluntary pension contribution writes its own transfer on the server (`previdenza.md`). Pinned by `__tests__/cashSettlement.test.ts`,
   `__tests__/cashBalanceReconciliation.test.ts` and `e2e/cashflow.accounts.spec.ts` (every row linked, today's debited
   at save, the next one waiting).
 - **The rule in one breath** (the stub's wording, moved here from `AGENTS.md` on 2026-09-20): every occurrence carries

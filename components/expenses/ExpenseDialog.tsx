@@ -2363,6 +2363,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           // The row's new date decides: still to come → it waits (the server settles it on the
           // day), today or past → it has moved its account(s) with the effects below.
           balancePending: settlement.pending,
+          settlementSkipped: settlement.settlementSkipped ?? deleteField(),
           transferFeeExpenseId: fee.feeExpenseId ?? deleteField(),
           debtAssetId: resolvedDebtAssetId ?? deleteField(),
           isDebtPayoff: resolvedIsDebtPayoff ? true : deleteField(),
@@ -2437,6 +2438,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             costCenterName: resolvedCostCenterName,
             personalMemberId: resolvedPersonalMemberId,
             balancePending: settlement.pending ? true : undefined,
+            settlementSkipped: settlement.settlementSkipped,
             transferFeeExpenseId: fee.feeExpenseId ?? undefined,
             debtAssetId: resolvedDebtAssetId,
             isDebtPayoff: resolvedIsDebtPayoff ? true : undefined,

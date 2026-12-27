@@ -32,15 +32,18 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   contributions pre-filtered to that member's fund ids. **The `enrollmentYear` fallback must be computed from the
   MEMBER-FILTERED `deductibleByYear`**, or one person's history leaks into another's plafond.
 
-### Contributions (`lib/services/pensionContributionService.ts`)
-- **Client SDK, not an Admin route** — there is no multi-doc replay to serialise, and the only two-balance step is already
-  atomic inside `reconcileTransferCreate`. That is the discriminator against the trade ledger.
-- **Two write-side guards, both before anything is written**: the origin must be a real cash account
-  (`updateCashAssetBalance` writes `quantity` directly, so a wrong origin subtracts euros from an ETF's share count) and
-  `assertFundValueLivesInQuantity` must confirm the destination is a `pensionFund` priced at 1. **Write-side only** —
-  `deletePensionContribution` has no guard, so a user can undo out of a broken state.
-- **The orphan transfer is the dangerous failure**: a failed reconcile deletes the just-created `Expense`, and a failed
-  contribution write reverses the value effect, both through `compensate` (best-effort, logged, never rethrown).
+### Contributions (`lib/server/pensionContributionUseCase.ts`)
+- **Recording and deleting go through the server, each in ONE transaction** (REN15b, D-REN83, 2026-12-27):
+  `POST /api/pension/contributions` and `DELETE /api/pension/contributions/[contributionId]` move the fund, the account,
+  the transfer row and the contribution together, so a snapshot taken meanwhile never finds a fund raised without its
+  contribution. `lib/services/pensionContributionService.ts` keeps the reads, the two calls and the statement overwrite.
+- **`createdAt` is Firestore's time**, never the device's: it decides the month the value moved in (`valueEffectMonth`).
+- **Two guards on recording, inside the transaction**: the origin must be a real cash account (its `quantity` is debited
+  directly, so a wrong origin subtracts euros from an ETF's share count) and the destination a `pensionFund` priced at 1.
+  **Not on the delete**, so a user can undo out of a broken state.
+- **A contribution is always deletable**: a fund, account or transfer row that is gone, or of another account, is
+  skipped and the others are reversed. This is why the delete is on the server too: the rules refuse a browser the read
+  of a document that does not exist, which would fail the transaction.
 - **`taxYear` is validated as ±1 year from `date`** and both roll-ups group by `taxYear`, NEVER `date.getFullYear()`.
   **Contributions never touch spending or savings, by construction** — TFR/employer create no `Expense`, voluntary
   creates a net-zero `transfer`. A nature needing a non-transfer `Expense` means re-auditing every consumer.

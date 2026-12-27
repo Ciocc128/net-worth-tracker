@@ -101,6 +101,7 @@ function docToAssetTransaction(id: string, data: DocumentData): AssetTransaction
     priceEur: data.priceEur,
     fees: data.fees,
     linkedCashAssetId: data.linkedCashAssetId,
+    settlementSkipped: data.settlementSkipped,
     feeExpenseId: data.feeExpenseId,
     withheldTaxEur: data.withheldTaxEur,
     isBaseline: data.isBaseline,
@@ -303,9 +304,13 @@ interface PreparedMutation {
   invalidationReason: string;
 }
 
-/** Add sign·computeCashDelta(t) to the per-docId map (sign −1 reverses an old version, +1 applies). */
+/**
+ * Add sign·computeCashDelta(t) to the per-docId map (sign −1 reverses an old version, +1 applies). Reversing a trade
+ * whose account was already gone (`settlementSkipped`) gives nothing back: that money never moved.
+ */
 function addCashDelta(map: Map<string, number>, t: AssetTransaction, sign: 1 | -1): void {
   if (!t.linkedCashAssetId) return;
+  if (sign === -1 && t.settlementSkipped?.includes(t.linkedCashAssetId)) return;
   const delta = sign * computeCashDelta(t); // 0 for adjustments — nothing to settle
   if (delta === 0) return;
   map.set(t.linkedCashAssetId, (map.get(t.linkedCashAssetId) ?? 0) + delta);
@@ -610,6 +615,12 @@ async function commitTradeMutation(
       throw new TradeUseCaseError(404, 'Asset non trovato.');
     }
 
+    // The settlement account of the trade as it is saved, when it is gone and money should have moved on it (REN15b,
+    // D-REN83). An edit that moves nothing on a trade that did settle leaves it unmarked.
+    const settlementSkipped = cashReads
+      .filter(({ ref, snap }) => !snap.exists && ref.id === plan.newTransaction?.linkedCashAssetId && plan.cashDeltaByDocId.get(ref.id) !== 0)
+      .map(({ ref }) => ref.id);
+
     // ── WRITES ───────────────────────────────────────────────────────────────
     // w0: the opening position, when one was asked for and needed.
     if (openingTrade && plan.opening) {
@@ -617,9 +628,9 @@ async function commitTradeMutation(
     }
     // w1: the trade doc.
     if (plan.op === 'set') {
-      tx.set(plan.tradeRef, plan.tradeDocData!);
+      tx.set(plan.tradeRef, { ...plan.tradeDocData!, ...(settlementSkipped.length > 0 ? { settlementSkipped } : {}) });
     } else if (plan.op === 'update') {
-      tx.update(plan.tradeRef, plan.tradeDocData!);
+      tx.update(plan.tradeRef, { ...plan.tradeDocData!, settlementSkipped: settlementSkipped.length > 0 ? settlementSkipped : FieldValue.delete() });
     } else {
       tx.delete(plan.tradeRef);
     }

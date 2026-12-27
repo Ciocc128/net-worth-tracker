@@ -48,6 +48,7 @@ export async function applyPayslipToIncome(input: ApplyPayslipIncomeInput): Prom
       amount: target.amount,
       date: target.date,
       balancePending: settlement.pending,
+      settlementSkipped: settlement.settlementSkipped ?? deleteField(),
       linkedPayslipId: payslip.id,
     } as Partial<ExpenseFormData>);
     balancesMoved = await applyBalanceEffects(settlement.effects);

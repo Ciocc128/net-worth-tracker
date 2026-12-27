@@ -28,7 +28,6 @@ import {
   runTransaction,
   type Transaction,
   updateDoc,
-  deleteDoc,
   query,
   where,
   Timestamp,
@@ -177,41 +176,11 @@ export async function getExpensesByDateRange(
 }
 
 /**
- * Create a new expense (single, recurring, or installment)
- *
- * Handles three creation modes based on form data:
- * 1. Installment (BNPL): Creates multiple expenses spread over months with defined amounts
- * 2. Recurring: Creates multiple expenses with the same amount, one per month or per year
- * 3. Single: Creates one expense
- *
- * Priority: Installment > Recurring > Single (installments checked first)
- *
- * @param userId - User ID
- * @param expenseData - Form data with expense details and mode flags
- * @param categoryName - Category name for display
- * @param subCategoryName - Optional subcategory name
- * @returns Single expense ID or array of IDs (for recurring/installments)
- */
-export async function createExpense(
-  userId: string,
-  expenseData: ExpenseFormData,
-  categoryName: string,
-  subCategoryName?: string
-): Promise<string | string[]> {
-  const created = await writeExpenseRows(userId, expenseData, categoryName, subCategoryName);
-  return created.isSeries ? created.ids : created.ids[0];
-}
-
-/**
  * Create an expense of any shape whose linked account(s) move ON THE ROWS' OWN DATES
  * (lib/utils/cashSettlement.ts): every occurrence of a series carries the account, a row dated
  * after today is written `balancePending` and settled by the server on the day. Returns the
  * created ids and the effects of the rows ALREADY happened — applied by the caller in one
  * transaction, so a series saved with three past rows moves the account by those three.
- *
- * `createExpense` keeps the older contract (series linked on the first row only, nothing
- * pending) for the callers that move the balance themselves — a voluntary pension
- * contribution's transfer, recorded and settled by `pensionContributionService`.
  *
  * `parents` (2026-10-12) are the parent rows as written, the fees excluded, so the form can hand
  * the first one to its host before the refetch lands (`ExpenseDialog.onSuccess(saved)`).
@@ -315,6 +284,7 @@ export function prepareExpenseFee(
         currency: parent.currency,
         linkedCashAssetId: parent.linkedCashAssetId ?? deleteField(),
         balancePending: settlement.pending ? true : deleteField(),
+        settlementSkipped: settlement.settlementSkipped ?? deleteField(),
         updatedAt: serverTimestamp(),
       };
       return prepared(settlement.effects, existingFee.id, (tx) => tx.update(ref, update), 'expense_updated', [existingFee.date, parent.date], 'expense_fee_updated');
@@ -897,26 +867,6 @@ export async function updateExpense(
     if (error instanceof StaleExpenseError) throw error;
     console.error('Error updating expense:', error);
     throw new Error('Failed to update expense');
-  }
-}
-
-/**
- * Delete an expense
- */
-export async function deleteExpense(expenseId: string): Promise<void> {
-  try {
-    const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
-    const existingExpense = await getDoc(expenseRef);
-    await deleteDoc(expenseRef);
-    await forgetPayslipLinks([existingExpense.data()?.linkedPayslipId]);
-    const userId = existingExpense.data()?.userId as string | undefined;
-    if (userId) {
-      await invalidateDashboardOverviewSummary(userId, 'expense_deleted');
-      await markExpenseMonthsChanged(userId, [existingExpense.data()?.date], 'expense_deleted');
-    }
-  } catch (error) {
-    console.error('Error deleting expense:', error);
-    throw new Error('Failed to delete expense');
   }
 }
 
@@ -1781,7 +1731,8 @@ export async function renewRecurringSeries(
  * ids and fields as they were read, as a row dated in the past saved now would be — `balancePending`,
  * `debtPrincipalRepaid` and `debtInterestPaid` dropped and the settlement recomputed from `now`.
  * Returns the effects of the rows already happened, for the caller to apply with
- * `applyBalanceEffects` / `applyDebtRepayments`, exactly like `createExpenseSettledOnDate`.
+ * `applyBalanceEffects` / `applyDebtRepayments`, exactly like `createExpenseSettledOnDate`. An account that was
+ * already gone stays skipped (`settlementSkipped`): the delete gave it nothing, the restore takes nothing from it.
  */
 export async function restoreExpenseRows(
   userId: string,
@@ -1792,7 +1743,7 @@ export async function restoreExpenseRows(
   const settled: (WrittenRow & { id: string })[] = [];
   for (const row of rows) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the fields that are recomputed or are the document's id
-    const { id, balancePending, debtPrincipalRepaid, debtInterestPaid, date, createdAt, updatedAt, ...rest } = row;
+    const { id, balancePending, settlementSkipped, debtPrincipalRepaid, debtInterestPaid, date, createdAt, updatedAt, ...rest } = row;
     const written_: WrittenRow = {
       type: row.type,
       amount: row.amount,
@@ -1802,7 +1753,8 @@ export async function restoreExpenseRows(
       debtAssetId: row.debtAssetId,
       isDebtPayoff: row.isDebtPayoff,
     };
-    const settlement = settlementFieldsOf(written_, now);
+    const waits = settlementFieldsOf(written_, now);
+    const settlement = waits.balancePending || !settlementSkipped ? waits : { settlementSkipped };
     written.push({
       ref: doc(db, EXPENSES_COLLECTION, id),
       data: removeUndefinedFields({ ...rest, userId, date: Timestamp.fromDate(date), createdAt, updatedAt: serverTimestamp(), ...settlement }),

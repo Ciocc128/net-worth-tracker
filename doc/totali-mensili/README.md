@@ -198,17 +198,17 @@ chiamata nuova va accanto a quella):
 
 | File | Funzioni | Date |
 |---|---|---|
-| `lib/services/expenseService.ts` | `createExpense`, `createExpenseSettledOnDate`, `saveExpenseFee`, `writeExpenseRows` (ricorrenze, rate), `updateExpense`, `deleteExpense`, `deleteExpenseRows`, `deleteInstallmentExpenses`, `deleteRecurringExpenses` | quelle delle righe scritte o cancellate, vecchie e nuove |
+| `lib/services/expenseService.ts` | `createExpenseSettledOnDate`, `saveExpenseFee`, `writeExpenseRows` (ricorrenze, rate), `updateExpense`, `deleteExpenseRows`, `deleteInstallmentExpenses`, `deleteRecurringExpenses` | quelle delle righe scritte o cancellate, vecchie e nuove |
 | `lib/services/expenseService.ts` | `updateExpensesCategoryName`, `reassignExpensesCategory`, `clearExpensesCategoryAssignment`, `reassignExpensesSubCategory`, `moveExpensesToCategory`, `moveExpensesFromSubCategory`, il cambio di tipo di una categoria e le due funzioni alle righe 1549 e 1594 | quelle delle righe lette prima del batch (le funzioni le hanno già) |
 | `lib/services/expenseCategoryService.ts` | `updateCategory` (nome, tipo), `deleteCategory` | tramite le funzioni sopra |
 | `lib/services/costCenterService.ts` | `assignExpensesToCostCenter`, `renameCostCenterInExpenses`, `deleteCostCenter` | non cambiano le celle (nessuna dimensione di centro): **nessuna chiamata**. Se un giorno il centro entra nelle celle, `'all'` |
 | `lib/services/expenseImportService.ts` | `commitImportPlan`, `deleteExpensesByImportBatch` | `'all'` (un import storico tocca molti mesi) |
-| `lib/services/dividendIncomeService.ts` (server) | `createExpenseFromDividend`, `updateExpenseFromDividend`, `deleteExpenseForDividend` | la data di pagamento |
+| `lib/services/dividendIncomeService.ts` (server) | `createExpenseFromDividend`, `updateDividendAndIncome`, `deleteExpenseForDividend` | la data di pagamento |
 | `lib/services/dividendService.ts` (server) | cancellazione delle cedole e dei premi futuri | le date di pagamento delle righe cancellate (mesi futuri, D-TM14) |
 | `lib/server/assetTransactionUseCase.ts` | la riga commissione di un'operazione (crea, modifica, cancella) | la data dell'operazione, vecchia e nuova |
 | `lib/server/assetDeletion.ts` | cancellazione di uno strumento con il registro (F14) | **nessuna**: cancella operazioni, contributi e dividendi futuri, mai righe di spesa (verificato 23/11) |
-| `lib/services/pensionContributionService.ts` | il trasferimento di un versamento volontario | passa da `createExpense` / `deleteExpense`, che chiamano |
-| `lib/services/debtRepaymentService.ts`, `lib/server/cashSettlement.ts`, `lib/services/loanMigration.ts` | aggiornano `balancePending`, `debtPrincipalRepaid`, `debtInterestPaid`, `debtAssetId` | **nessuna**: non sono dimensioni delle celle |
+| `lib/server/pensionContributionUseCase.ts` | il trasferimento di un versamento volontario | la data del versamento |
+| `lib/services/debtRepaymentService.ts`, `lib/server/cashSettlement.ts`, `lib/services/loanMigration.ts` | aggiornano `balancePending`, `settlementSkipped`, `debtPrincipalRepaid`, `debtInterestPaid`, `debtAssetId` | **nessuna**: non sono dimensioni delle celle |
 | `lib/services/dummyDataService.ts`, `dummySnapshotGenerator.ts` | dati di prova | `'all'` alla fine |
 | `scripts/*` che scrivono spese (seed degli e2e, `mirror:seed`, `backup:restore`) | | ricostruzione completa alla fine (§ 7.3) |
 
