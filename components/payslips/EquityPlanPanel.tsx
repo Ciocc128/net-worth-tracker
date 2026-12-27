@@ -10,10 +10,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { parseAmountInput } from '@/lib/payslips/intake/review';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, isUnreadable, readableValue, seedDraft } from '@/lib/utils/numberInput';
 import { guarded } from '@/lib/utils/guarded';
 import { eur } from '@/lib/payslips/payslipNarrative';
 import type { PlanActual, PlanCostEstimate } from '@/lib/payslips/summary/planCost';
@@ -37,8 +37,6 @@ function isDirty(saved: OffPayslipEntry | undefined, amount: number | null, date
   if ((date === '' ? undefined : date) !== saved?.date) return true;
   return outside !== (saved?.soldSharesOutsideAssigned === true);
 }
-
-const fmtInput = (n: number | undefined) => (n === undefined ? '' : n.toFixed(2).replace('.', ','));
 
 /** «+1.216,57» / «−100,00»: a signed figure for the cash and the saldo rows. */
 const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${eur(Math.abs(n))}`;
@@ -100,13 +98,13 @@ function PlanActualRows({ actual, year, row }: { actual: PlanActual; year: numbe
 
 export function EquityPlanPanel({ payslip, disabled, planCost, otherRefundCents, onSave }: EquityPlanPanelProps) {
   const saved = sellToCoverRefund(payslip);
-  const [amount, setAmount] = useState(fmtInput(saved?.amount));
+  const [amount, setAmount] = useState(() => seedDraft(saved?.amount, EURO));
   const [date, setDate] = useState(saved?.date ?? '');
   const [outside, setOutside] = useState(saved?.soldSharesOutsideAssigned === true);
   const [busy, setBusy] = useState(false);
 
-  const parsed = parseAmountInput(amount);
-  const invalid = amount.trim() !== '' && (parsed === null || parsed < 0);
+  const parsed = readableValue(amount);
+  const invalid = isUnreadable(amount);
   // The plan as it would be with what is typed now: the figures move while the person types.
   const preview = equityPlanOf({
     ...payslip,
@@ -206,16 +204,18 @@ export function EquityPlanPanel({ payslip, disabled, planCost, otherRefundCents,
         <Label htmlFor="stc-amount" className="font-normal">
           Rimborso Sell to Cover
         </Label>
-        <Input
-          id="stc-amount"
-          inputMode="decimal"
-          placeholder="es. 1.250,00"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          aria-invalid={invalid || undefined}
-          disabled={disabled}
-          className="h-9 text-right tabular-nums max-md:h-11"
-        />
+        <div className="min-w-0">
+          <NumberField
+            id="stc-amount"
+            rule={EURO}
+            placeholder="es. 1.250,00"
+            value={amount}
+            onChange={setAmount}
+            disabled={disabled}
+            className="h-9 text-right tabular-nums max-md:h-11"
+            messageClassName="mt-1 text-[11px] leading-[1.4]"
+          />
+        </div>
         <Label htmlFor="stc-date" className="font-normal">
           Data dell’accredito
         </Label>
@@ -228,11 +228,6 @@ export function EquityPlanPanel({ payslip, disabled, planCost, otherRefundCents,
           <span className="block text-[12px] text-muted-foreground">Di solito lo sono: acceso, il rimborso è una fonte a sé e ciò che resta nel piano è tutto il valore assegnato.</span>
         </Label>
       </div>
-      {invalid && (
-        <p className="mt-2 text-[12px] text-destructive" role="alert">
-          Scrivi un importo in euro, per esempio 1.250,00.
-        </p>
-      )}
       {!invalid && preview.overRefund > 0 && (
         <p className="mt-2 text-[12px] text-warning-foreground" role="status" data-testid="equity-plan-over">
           Il rimborso supera di {eur(preview.overRefund / 100)} il valore assegnato: controlla l’importo, o accendi l’interruttore se le azioni vendute sono fuori dal valore assegnato.

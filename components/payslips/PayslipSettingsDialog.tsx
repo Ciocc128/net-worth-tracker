@@ -9,6 +9,8 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, EURO } from '@/lib/utils/numberInput';
 import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
@@ -51,7 +53,7 @@ export function PayslipSettingsDialog({ open, onClose, uid, ownerId, settings, e
   const [newCode, setNewCode] = useState('');
   const [newDescription, setNewDescription] = useState('');
   const [newMonths, setNewMonths] = useState('');
-  const [newAmount, setNewAmount] = useState('');
+  const [newAmount, setNewAmount] = useState(EMPTY_DRAFT);
   const [newColumn, setNewColumn] = useState<'deduction' | 'earning'>('deduction');
   const [expectedError, setExpectedError] = useState<string | null>(null);
   const patch = useMemo(() => settingsPatch(settings, draft), [settings, draft]);
@@ -88,7 +90,7 @@ export function PayslipSettingsDialog({ open, onClose, uid, ownerId, settings, e
     setNewCode('');
     setNewDescription('');
     setNewMonths('');
-    setNewAmount('');
+    setNewAmount(EMPTY_DRAFT);
     setNewColumn('deduction');
   };
 
@@ -309,7 +311,7 @@ export function PayslipSettingsDialog({ open, onClose, uid, ownerId, settings, e
           <div className="mt-2 grid grid-cols-1 items-end gap-2 sm:grid-cols-3">
             <div>
               <Label htmlFor="expected-amount">Importo (facoltativo, con i mesi)</Label>
-              <Input id="expected-amount" value={newAmount} onChange={(e) => setNewAmount(e.target.value)} placeholder="es. 10,00" inputMode="decimal" disabled={disabled} />
+              <NumberField id="expected-amount" rule={EURO} value={newAmount} onChange={setNewAmount} placeholder="es. 10,00" disabled={disabled} messageClassName="mt-1 text-[11px] leading-[1.4]" />
             </div>
             <div className="sm:col-span-2">
               <SegmentedPill

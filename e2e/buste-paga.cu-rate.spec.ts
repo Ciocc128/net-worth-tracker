@@ -100,11 +100,11 @@ test('Buste paga: rate del 2027 e cifre della CU nel 2026 chiuso', async ({ page
   const cu = page.getByRole('dialog');
   await expect(cu.getByTestId('cu-dialog')).toContainText('Ritenute Irpef');
   await expect(cu.getByTestId('cu-dialog')).toContainText('punto 21');
-  await cu.getByTestId('cu-taxable').fill('30.000,00');
-  await cu.getByTestId('cu-grossTax').fill('7.200,00');
-  await cu.getByTestId('cu-deductions').fill('1.900,00');
-  await cu.getByTestId('cu-netTax').fill('5.300,00');
-  await cu.getByTestId('cu-municipalAdvance').fill('44,98');
+  await cu.locator('#cu-taxable').fill('30.000,00');
+  await cu.locator('#cu-grossTax').fill('7.200,00');
+  await cu.locator('#cu-deductions').fill('1.900,00');
+  await cu.locator('#cu-netTax').fill('5.300,00');
+  await cu.locator('#cu-municipalAdvance').fill('44,98');
   await cu.getByTestId('cu-save').click();
   await expect(cu).toBeHidden({ timeout: 30_000 });
 
@@ -118,7 +118,7 @@ test('Buste paga: rate del 2027 e cifre della CU nel 2026 chiuso', async ({ page
 
   // ── an emptied field leaves the comparison ───────────────────────────────────────────────────────────────
   await summary.getByTestId('cu-open').click();
-  await page.getByRole('dialog').getByTestId('cu-municipalAdvance').fill('');
+  await page.getByRole('dialog').locator('#cu-municipalAdvance').fill('');
   await page.getByRole('dialog').getByTestId('cu-save').click();
   await expect(verdict).toContainText('La CU combacia con i cedolini.', { timeout: 30_000 });
 

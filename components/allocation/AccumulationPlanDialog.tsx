@@ -1729,6 +1729,7 @@ function DraftNumberInput({
   return (
     <Input
       {...props}
+      // eslint-disable-next-line no-restricted-syntax -- count of months
       type="number"
       value={text}
       onChange={(event) => {

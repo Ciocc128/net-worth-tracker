@@ -1,14 +1,17 @@
 /**
  * The review window's rules (doc/buste-paga/README.md § 11.2). Figures are invented and round.
  */
+import { EMPTY_DRAFT, readableValue, seedDraft, typeDraft } from '@/lib/utils/numberInput';
 import { describe, expect, it } from 'vitest';
 import {
+  PAYSLIP_AMOUNT,
   applyFieldEdit,
+  fieldRule,
+  formatAmountInput,
+  unreadableFields,
   applyUserMappings,
   classifyCode,
   findPrevious,
-  formatAmountInput,
-  parseAmountInput,
   resolveDuplicate,
   resolveEmployer,
   setPath,
@@ -35,22 +38,6 @@ const saved = (data: PayslipData, id: string, employerId = 'e', sequence = 1): P
   updatedAt: new Date(),
 });
 
-describe('amount input', () => {
-  it('reads the spellings a person types', () => {
-    expect(parseAmountInput('2500')).toBe(2500);
-    expect(parseAmountInput('2.500,00')).toBe(2500);
-    expect(parseAmountInput('2500,5')).toBe(2500.5);
-    expect(parseAmountInput('2500.50 €')).toBe(2500.5);
-    expect(parseAmountInput('-100,25')).toBe(-100.25);
-    expect(parseAmountInput('abc')).toBeNull();
-    expect(parseAmountInput('')).toBeNull();
-    expect(parseAmountInput('30', 'integer')).toBe(30);
-    expect(parseAmountInput('30,5', 'integer')).toBeNull();
-  });
-  it('writes with the Italian comma', () => {
-    expect(formatAmountInput(2500)).toBe('2500,00');
-  });
-});
 
 describe('applyFieldEdit', () => {
   it('records what was read and keeps the FIRST extracted value across corrections', () => {
@@ -139,5 +126,35 @@ describe('resolveDuplicate', () => {
     expect(resolveDuplicate([one], null).needsChoice).toBe(true);
     expect(resolveDuplicate([one], 'replace')).toEqual({ needsChoice: false, sequence: 1, replaceId: 'm' });
     expect(resolveDuplicate([one, { ...one, id: 'm2', sequence: 2 }], 'supplementary')).toEqual({ needsChoice: false, sequence: 3 });
+  });
+});
+
+describe('the typed amounts of the review window (virgola-importi § 4.7)', () => {
+  const data = { period: '2026-07', totals: { netPay: 2500.5 } } as unknown as PayslipData;
+  const over = (text: string) => {
+    const draft = typeDraft(seedDraft(2500.5, PAYSLIP_AMOUNT), text, PAYSLIP_AMOUNT);
+    return { draft, applied: 2500.5 };
+  };
+
+  it('a text that cannot be read, or an emptied field, stops the save', () => {
+    expect(unreadableFields(data, { 'totals.netPay': over('2.500,5,0') })).toEqual(['totals.netPay']);
+    expect(unreadableFields(data, { 'totals.netPay': over('') })).toEqual(['totals.netPay']);
+  });
+
+  it('a readable text does not, and a text whose figure was replaced no longer counts', () => {
+    expect(unreadableFields(data, { 'totals.netPay': over('2500,50') })).toEqual([]);
+    const reread = { period: '2026-07', totals: { netPay: 2600 } } as unknown as PayslipData;
+    expect(unreadableFields(reread, { 'totals.netPay': over('2.500,5,0') })).toEqual([]);
+  });
+
+  it('a day count takes no decimals', () => {
+    expect(readableValue(typeDraft(EMPTY_DRAFT, '30', fieldRule('integer')))).toBe(30);
+    expect(readableValue(typeDraft(EMPTY_DRAFT, '30,5', fieldRule('integer')))).toBeNull();
+  });
+});
+
+describe('formatAmountInput', () => {
+  it('writes with the Italian comma', () => {
+    expect(formatAmountInput(2500)).toBe('2500,00');
   });
 });

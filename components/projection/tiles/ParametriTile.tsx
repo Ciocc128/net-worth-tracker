@@ -175,6 +175,7 @@ export function ParametriTile({
               <Label htmlFor="pr-savingsYears" className="text-[13px]">
                 Per quanti anni
               </Label>
+              {/* eslint-disable-next-line no-restricted-syntax -- years */}
               <Input id="pr-savingsYears" type="number" inputMode="numeric" min="0" max={PROJECTION_MAX_YEARS} step="1" value={form.savingsYears} onChange={(e) => onFormChange({ savingsYears: e.target.value })} className={CONTROL_CLASS} />
               <p className={HINT_CLASS}>0 anni = solo il capitale di oggi</p>
             </div>
@@ -185,6 +186,7 @@ export function ParametriTile({
               <Label htmlFor="pr-horizon" className="text-[13px]">
                 Orizzonte (anni)
               </Label>
+              {/* eslint-disable-next-line no-restricted-syntax -- years */}
               <Input id="pr-horizon" type="number" inputMode="numeric" min="1" max={PROJECTION_MAX_YEARS} step="1" value={form.horizon} onChange={(e) => onFormChange({ horizon: e.target.value })} className={CONTROL_CLASS} />
               <p className={HINT_CLASS}>da 1 a {PROJECTION_MAX_YEARS}</p>
             </div>

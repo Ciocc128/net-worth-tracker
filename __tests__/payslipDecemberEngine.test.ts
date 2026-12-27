@@ -14,7 +14,10 @@ import { explodePayslip } from '@/lib/payslips/summary/exploded';
 import { describeExpectedAmount, expectedAmounts, parseExpectedInput } from '@/lib/payslips/expectedLines';
 import { toCents } from '@/lib/payslips/italianNumber';
 import type { ExpectedLine, Payslip, PayslipSettings } from '@/types/payslip';
+import { EMPTY_DRAFT, EURO, typeDraft } from '@/lib/utils/numberInput';
 import { buildAllScenarios, buildScenarios } from './fixtures/payslips/scenarios';
+
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 
 const asPayslip = (s: { expected: Omit<Payslip, 'id' | 'userId' | 'accountId' | 'employerId' | 'sequence' | 'parser' | 'fieldSources' | 'manualEdits' | 'checks' | 'createdAt' | 'updatedAt'> }, i: number): Payslip =>
   ({ ...s.expected, id: `p${i}`, userId: 'u', accountId: 'u', employerId: 'e', sequence: 1, parser: 'intesa-sanpaolo@2', fieldSources: {}, manualEdits: {}, checks: [], createdAt: new Date(), updatedAt: new Date() }) as Payslip;
@@ -76,8 +79,8 @@ describe('DB-K7: an expected line with an amount (R8)', () => {
   const prosolidar: ExpectedLine = { code: '1137', months: [12], amount: 10, column: 'deduction' };
 
   it('the input reads amount and column, and wants months with an amount', () => {
-    expect(parseExpectedInput('1137', '', '12', '10,00', 'deduction')).toEqual({ value: prosolidar });
-    expect(parseExpectedInput('1137', '', '', '10,00').error).toMatch(/mesi/);
+    expect(parseExpectedInput('1137', '', '12', fig('10,00'), 'deduction')).toEqual({ value: prosolidar });
+    expect(parseExpectedInput('1137', '', '', fig('10,00')).error).toMatch(/mesi/);
     expect(describeExpectedAmount(prosolidar)).toBe('10,00\u00a0€ in trattenuta');
   });
 

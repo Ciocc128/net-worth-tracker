@@ -1304,6 +1304,7 @@ function ExpenseFormBody({
                         <Label htmlFor="installmentCount">Numero di rate *</Label>
                         <Input
                           id="installmentCount"
+                          // eslint-disable-next-line no-restricted-syntax -- count or day of month
                           type="number"
                           min="2"
                           max="60"
@@ -1364,6 +1365,7 @@ function ExpenseFormBody({
                         <Label htmlFor="installmentCountManual">Numero di rate *</Label>
                         <Input
                           id="installmentCountManual"
+                          // eslint-disable-next-line no-restricted-syntax -- count or day of month
                           type="number"
                           min="2"
                           max="60"
@@ -1555,6 +1557,7 @@ function ExpenseFormBody({
                       </Label>
                       <Input
                         id="recurringCount"
+                        // eslint-disable-next-line no-restricted-syntax -- count or day of month
                         type="number"
                         min="1"
                         max={MAX_RECURRENCE_OCCURRENCES[recurringFrequency]}
@@ -1572,6 +1575,7 @@ function ExpenseFormBody({
                       <Label htmlFor="recurringDay">Giorno del mese *</Label>
                       <Input
                         id="recurringDay"
+                        // eslint-disable-next-line no-restricted-syntax -- count or day of month
                         type="number"
                         min="1"
                         max="31"

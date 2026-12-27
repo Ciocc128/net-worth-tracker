@@ -875,6 +875,7 @@ export function CashflowTab({
               </div>
               <Input
                 id="cashflowHistoryStartYear"
+                // eslint-disable-next-line no-restricted-syntax -- year
                 type="number"
                 min="2000"
                 max={new Date().getFullYear()}

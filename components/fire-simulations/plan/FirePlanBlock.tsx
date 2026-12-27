@@ -177,6 +177,7 @@ export function FirePlanBlock() {
                   </Label>
                   <Input
                     id="coastCurrentAge"
+                    // eslint-disable-next-line no-restricted-syntax -- age, year or months
                     type="number"
                     inputMode="numeric"
                     min="18"
@@ -199,6 +200,7 @@ export function FirePlanBlock() {
                   </Label>
                   <Input
                     id="targetAge"
+                    // eslint-disable-next-line no-restricted-syntax -- age, year or months
                     type="number"
                     inputMode="numeric"
                     min="18"
@@ -407,6 +409,7 @@ export function FirePlanBlock() {
                           <Label htmlFor={`coast-pension-months-${pension.id}`} className="text-[11px] text-muted-foreground">
                             Mensilità
                           </Label>
+                          {/* eslint-disable-next-line no-restricted-syntax -- age, year or months */}
                           <Input id={`coast-pension-months-${pension.id}`} type="number" inputMode="numeric" min="1" max="24" step="1" value={pension.monthsPerYear} onChange={(event) => updatePension(pension.id, 'monthsPerYear', event.target.value)} className={CONTROL_CLASS} placeholder="13" />
                         </div>
                         <div>
@@ -473,6 +476,7 @@ export function FirePlanBlock() {
                     </Label>
                     <Input
                       id="pensionInpsRetirementAge"
+                      // eslint-disable-next-line no-restricted-syntax -- age, year or months
                       type="number"
                       inputMode="numeric"
                       min="60"

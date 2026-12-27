@@ -61,9 +61,9 @@
     The spec's estimate («decine di ms») was wrong by two orders of magnitude: each `success(W)` is a full replay of `n × N` ledger steps, ~14 of them per level.
     Not yet moved off the main thread; if the Esegui ever feels slow, the per-path-threshold variant (one bisection per path, the three quantiles read at once) is ~3× cheaper.
 
-- **The form is strings, the run is numbers**: the tab owns `MonteCarloForm` (as FireParametri's form) and derives `MonteCarloParams` with
-  `parseItalianNumber` (it-IT amounts, plain numbers, a hand-typed «12.5») and `formatInputAmount`; the «Totale / Liquido» shortcuts write the
-  string. The seed happens ONCE (`didSeedRef`) from the portfolio net of the locked funds, `plannedAnnualExpenses` and
+- **The form is drafts, the run is numbers** (VI3b): the tab owns `MonteCarloForm` (figures as `NumberDraft`, years as strings) and derives
+  `MonteCarloParams` with `figureOr`/`previewValue` (`lib/utils/fireFigures.ts`); «Prova» is off while a field cannot be read; the «Totale /
+  Liquido» shortcuts seed the draft. The seed happens ONCE (`didSeedRef`) from the portfolio net of the locked funds, `plannedAnnualExpenses` and
   `computeSimulatedCapital` and the weights from `seedWeightsFromTargets` / `weightsFromHoldings` (T3: the Allocazione targets first, leverage included; 60/40 when nothing is held) — a refetch never
   clobbers a typed value. Until the seeded plan has run once the tab shows the `TileGridSkeleton`; a plan that cannot run shows the verdict
   («Monte Carlo non calcolabile.») over the Parametri tile alone.

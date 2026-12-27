@@ -24,9 +24,7 @@ import {
   buildPercentileRows,
   deflate,
   deflatePercentiles,
-  formatInputAmount,
   haveRunInputsChanged,
-  parseItalianNumber,
   resolveP10DepletionYear,
   resolveSuccessTone,
   summarizeMonteCarloPlan,
@@ -300,22 +298,6 @@ describe('resolveSuccessTone', () => {
   });
 });
 
-describe('parseItalianNumber / formatInputAmount', () => {
-  it('reads it-IT amounts, plain numbers and hand-typed decimals', () => {
-    expect(parseItalianNumber('488.600,00')).toBe(488600);
-    expect(parseItalianNumber('488600')).toBe(488600);
-    expect(parseItalianNumber('1.250.000')).toBe(1250000);
-    expect(parseItalianNumber('12.5')).toBe(12.5);
-    expect(parseItalianNumber('22000 €')).toBe(22000);
-    expect(parseItalianNumber('')).toBeNull();
-    expect(parseItalianNumber('abc')).toBeNull();
-  });
-
-  it('prints a committed amount grouped, without cents', () => {
-    expect(formatInputAmount(488600.4)).toBe('488.600');
-    expect(formatInputAmount(9500)).toBe('9.500');
-  });
-});
 
 describe('summarizeMonteCarloRun — leverage (T3)', () => {
   const failed = (id: number, failureYear: number, failureCause: 'withdrawals' | 'leverage') => ({ simulationId: id, success: false, failureYear, failureCause, finalValue: 0, path: [{ year: 0, value: 488600 }] });

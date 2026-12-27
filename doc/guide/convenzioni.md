@@ -53,6 +53,11 @@ holds it): how it was learned is `git log`'s.
 - UI text Italian, code comments English. `formatCurrency()`, `formatDate()` (`DD/MM/YYYY`), `Sottocategoria` (no
   hyphen), `Buongiorno Giuseppe` (no comma). English on purpose: `Hall of Fame`, `FIRE`, `Cashflow`,
   `Assistente AI` and the standard metric names; `Current Yield` → `Rendimento Corrente`.
+- **A typed figure with decimals is a `NumberField`, never `type="number"`** (virgola-importi, VI1–VI3c): one reader,
+  `readNumber` (`lib/utils/numberInput.ts`); a figure that cannot be read stays where it was written and stops the save.
+  Years, ages, months and counts may stay `type="number"`, each with `eslint-disable-next-line no-restricted-syntax --
+  <which>` (the lint rule of `eslint.config.mjs`). `parseItalianAmount` reads PDFs, `expenseImport.parseItalianNumber`
+  reads CSVs: neither reads a field. Recipes in `doc/guide/dialog.md`.
 - **`formatPercentage` exists TWICE and the two disagree**: `lib/utils/formatters`' is `toFixed` (`40.71%`), the it-IT
   one is `Intl('it-IT')` (`40,71%`) — `formatPercentageIt`/`formatNumberIt` in `lib/utils/formatters.ts`, to which
   `chartService` DELEGATES (2026-08-31); `formatNumberIt` takes `decimals` and pins the width, `formatNumber` does not.
