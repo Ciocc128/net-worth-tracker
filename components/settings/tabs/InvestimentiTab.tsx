@@ -12,8 +12,10 @@
  */
 
 import Link from 'next/link';
-import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/ui/date-field';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import { draftProblem } from '@/lib/utils/numberInput';
+import { SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS } from '@/lib/utils/settingsFigures';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -33,17 +35,20 @@ const ELSEWHERE: ElsewhereItem[] = [
 export interface InvestimentiTabProps {
   slice: InvestimentiSlice;
   onChange: (patch: Partial<InvestimentiSlice>) => void;
+  /** «Salva» was refused: every field says what it cannot read. */
+  refused?: boolean;
   /** Liquidità's subcategory names when its sub-targets are on (as saved), else empty — the Costi select reads Strategia's rows. */
   cashSubCategories: string[];
   /** The ECB estimate of the risk-free rate: what the field follows while nothing is typed (`resolveRiskFreeEstimate`). */
   riskFreeEstimate: RiskFreeResolution;
 }
 
-export function InvestimentiTab({ slice, onChange, cashSubCategories, riskFreeEstimate }: InvestimentiTabProps) {
+export function InvestimentiTab({ slice, onChange, cashSubCategories, riskFreeEstimate, refused }: InvestimentiTabProps) {
   const {
     performanceIncludesPensionFunds, performanceIncludesExcludedAssets, performanceExcludesCash, pensionReturnStartMonth,
     riskFreeRate, stampDutyEnabled, stampDutyRate, checkingAccountSubCategory,
   } = slice;
+  const { typed } = slice;
 
   return (
     <SettingsTabPanel tab="investimenti" label="Investimenti">
@@ -117,7 +122,7 @@ export function InvestimentiTab({ slice, onChange, cashSubCategories, riskFreeEs
                   {riskFreeRate !== undefined && (
                     <>
                       {' '}
-                      <button type="button" onClick={() => onChange({ riskFreeRate: undefined })} className={TILE_FOOTER_ACTION_CLASS}>
+                      <button type="button" onClick={() => onChange({ riskFreeRate: undefined, typed: { ...typed, riskFreeRate: undefined } })} className={TILE_FOOTER_ACTION_CLASS}>
                         Torna alla stima
                       </button>
                     </>
@@ -125,17 +130,21 @@ export function InvestimentiTab({ slice, onChange, cashSubCategories, riskFreeEs
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
-                <Input
+                <div>
+                <TypedNumberField
                   id="riskFreeRate"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="100"
-                  value={riskFreeRate ?? ''}
-                  onChange={(e) => onChange({ riskFreeRate: e.target.value ? parseFloat(e.target.value) : undefined })}
+                  rule={SETTINGS_PERCENT}
+                  figure={riskFreeRate}
+                  typed={typed?.riskFreeRate}
+                  onTyped={(entry, figure) => onChange({ riskFreeRate: figure, typed: { ...typed, riskFreeRate: entry } })}
+                  limitError={typed?.riskFreeRate ? draftProblem(typed.riskFreeRate.draft, SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS) : null}
+                  refused={refused}
                   placeholder={riskFreeEstimate.value.toFixed(2).replace('.', ',')}
-                  className={cn('w-24 text-right font-mono', INTERACTIVE_CONTROL_CLASS)}
+                  boxClassName="w-24"
+                  className={cn('text-right font-mono', INTERACTIVE_CONTROL_CLASS)}
+                  messageClassName="mt-1 max-w-[11rem] text-[11px] leading-[1.4]"
                 />
+                </div>
                 <span className="text-sm text-muted-foreground">%</span>
               </div>
             </div>
@@ -190,17 +199,23 @@ export function InvestimentiTab({ slice, onChange, cashSubCategories, riskFreeEs
               <div className="flex items-center justify-between gap-4 py-3">
                 <Label htmlFor="stampDutyRate" className="text-[13px] font-medium">Aliquota</Label>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <Input
+                  <div>
+                <TypedNumberField
                     id="stampDutyRate"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100"
-                    value={stampDutyRate}
-                    onChange={(e) => onChange({ stampDutyRate: parseFloat(e.target.value) || 0 })}
-                    placeholder="es. 0.20"
-                    className={cn('w-24 text-right font-mono', INTERACTIVE_CONTROL_CLASS)}
+                    rule={SETTINGS_PERCENT}
+                    figure={stampDutyRate}
+                    typed={typed?.stampDutyRate}
+                    onTyped={(entry, figure) => onChange({ stampDutyRate: figure ?? 0, typed: { ...typed, stampDutyRate: entry } })}
+                    emptyFigure={0}
+                    zeroOnBlur
+                    limitError={typed?.stampDutyRate ? draftProblem(typed.stampDutyRate.draft, SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS) : null}
+                    refused={refused}
+                    placeholder="es. 0,20"
+                    boxClassName="w-24"
+                    className={cn('text-right font-mono', INTERACTIVE_CONTROL_CLASS)}
+                    messageClassName="mt-1 max-w-[11rem] text-[11px] leading-[1.4]"
                   />
+                </div>
                   <span className="text-sm text-muted-foreground">%</span>
                 </div>
               </div>

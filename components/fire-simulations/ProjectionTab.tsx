@@ -45,7 +45,7 @@ import { weightsLeverage } from '@/lib/utils/monteCarloDraw';
 import { marketUncertainty, resolveMonteCarloMarketForPortfolio } from '@/lib/utils/monteCarloMarket';
 import { MONTE_CARLO_CLASSES, MONTE_CARLO_CLASS_NOUNS, monteCarloClassRecord } from '@/lib/constants/monteCarloClasses';
 import { getItalyYear } from '@/lib/utils/dateHelpers';
-import { formatInputAmount, parseItalianNumber, SCENARIO_KEYS, type ScenarioKey } from '@/lib/utils/monteCarloSummary';
+import { SCENARIO_KEYS, type ScenarioKey } from '@/lib/utils/monteCarloSummary';
 import {
   describeMarketDeclaration,
   resolveAllocationTotalState,
@@ -98,6 +98,8 @@ import { useFireDatedFlows } from '@/lib/hooks/useFireDatedFlows';
 import { type DatedFlowsInput } from '@/lib/utils/datedFlows';
 import { describeSimulationFlowsRow } from '@/lib/utils/datedFlowsNarrative';
 import { TILE_CELL_CLASS, TILE_ROW_CELL_CLASS } from '@/components/ui/tile';
+import { EMPTY_DRAFT, EURO, previewValue, seedDraft } from '@/lib/utils/numberInput';
+import { CLASS_WEIGHT, SIMULATIONS, SIMULATIONS_LIMITS, canReadRun, figureOr } from '@/lib/utils/fireFigures';
 import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSections';
 import { useStaleOpenCollapse } from '@/lib/hooks/useStaleOpenCollapse';
 import { useTabletComposition, useTabletStage } from '@/lib/hooks/useTabletComposition';
@@ -150,11 +152,6 @@ const PROJECTION_ORDER = PROJECTION_SECTIONS.map((section) => section.id);
 function parseIntField(value: string, fallback: number): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function parseFloatField(value: string): number {
-  const parsed = Number.parseFloat(value.replace(',', '.'));
-  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 export function ProjectionTab() {
@@ -238,7 +235,7 @@ export function ProjectionTab() {
   const applySeed = useCallback((seed: typeof targetSeed, origin: WeightsOrigin) => {
     if (!seed) return;
     setWeightsOrigin(origin);
-    setForm((prev) => (prev ? { ...prev, weights: monteCarloClassRecord((cls) => String(seed.weights[cls])) } : prev));
+    setForm((prev) => (prev ? { ...prev, weights: monteCarloClassRecord((cls) => seedDraft(seed.weights[cls], CLASS_WEIGHT)) } : prev));
   }, []);
 
   // Seed the form ONCE, after the data has loaded: the capital K and the Cashflow's saving (the threshold is the FIRE number: no text to seed).
@@ -250,37 +247,48 @@ export function ProjectionTab() {
       didSeedRef.current = true;
       setWeightsOrigin(assumptions.weightsOrigin === 'targets' ? 'targets' : 'holdings');
       setForm({
-        initialPortfolio: formatInputAmount(totalNetWorth),
-        annualSavings: String(Math.round(cashflowData?.annualSavings ?? 0)),
+        initialPortfolio: seedDraft(Math.round(totalNetWorth), EURO),
+        // A year that spent more than it earned has no saving to pay in.
+        annualSavings: seedDraft(Math.max(0, Math.round(cashflowData?.annualSavings ?? 0)), EURO),
         savingsYears: String(DEFAULT_PROJECTION_HORIZON),
         horizon: String(DEFAULT_PROJECTION_HORIZON),
-        threshold: '',
-        numberOfSimulations: String(DEFAULT_MONTE_CARLO_SIMULATIONS),
-        weights: monteCarloClassRecord((cls) => String(assumptions.weights[cls])),
+        threshold: EMPTY_DRAFT,
+        numberOfSimulations: seedDraft(DEFAULT_MONTE_CARLO_SIMULATIONS, SIMULATIONS),
+        weights: monteCarloClassRecord((cls) => seedDraft(assumptions.weights[cls], CLASS_WEIGHT)),
       });
     }, 0);
     return () => clearTimeout(timer);
   }, [isLoadingAssets, isLoadingSettings, isLoadingCashflow, assets, assumptions, totalNetWorth, cashflowData]);
 
-  // ─── What the run reads (numbers from the strings) ───────────────────────────
+  // ─── What the run reads (numbers from the fields' drafts) ───────────────────────────
   const typed = useMemo(() => {
     if (!form) return null;
     const horizon = Math.min(PROJECTION_MAX_YEARS, Math.max(1, parseIntField(form.horizon, DEFAULT_PROJECTION_HORIZON)));
     return {
-      initialPortfolio: Math.round(parseItalianNumber(form.initialPortfolio) ?? 0),
-      annualSavings: Math.max(0, Math.round(parseFloatField(form.annualSavings))),
+      initialPortfolio: figureOr(form.initialPortfolio, 0),
+      annualSavings: figureOr(form.annualSavings, 0),
       savingsYears: Math.min(PROJECTION_MAX_YEARS, Math.max(0, parseIntField(form.savingsYears, 0))),
       horizon,
-      simulations: Math.min(50000, Math.max(1000, parseIntField(form.numberOfSimulations, DEFAULT_MONTE_CARLO_SIMULATIONS))),
-      weights: monteCarloClassRecord((cls) => parseFloatField(form.weights[cls])),
-      threshold: parseItalianNumber(form.threshold),
+      simulations: figureOr(form.numberOfSimulations, DEFAULT_MONTE_CARLO_SIMULATIONS),
+      weights: monteCarloClassRecord((cls) => figureOr(form.weights[cls], 0)),
+      threshold: previewValue(form.threshold),
     };
   }, [form]);
 
   const allocationSum = typed ? MONTE_CARLO_CLASSES.reduce((sum, cls) => sum + typed.weights[cls], 0) : 0;
   const totalState = resolveAllocationTotalState(allocationSum);
   const leverage = weightsLeverage(MONTE_CARLO_CLASSES.map((cls) => (typed ? typed.weights[cls] : 0)));
-  const canRun = !!typed && typed.initialPortfolio > 0 && (totalState === 'plain' || totalState === 'leveraged');
+  // A figure that cannot be read, or outside its limits, stops the run: the field says why (§ 4.5, D-VI7).
+  const figuresRead =
+    !!form &&
+    canReadRun([
+      { draft: form.initialPortfolio, rule: EURO },
+      { draft: form.annualSavings, rule: EURO },
+      { draft: form.threshold, rule: EURO },
+      { draft: form.numberOfSimulations, rule: SIMULATIONS, limits: SIMULATIONS_LIMITS },
+      ...MONTE_CARLO_CLASSES.map((cls) => ({ draft: form.weights[cls], rule: CLASS_WEIGHT })),
+    ]);
+  const canRun = figuresRead && !!typed && typed.initialPortfolio > 0 && (totalState === 'plain' || totalState === 'leveraged');
 
   const currentInputs = useMemo<ProjectionRunInputs | null>(
     () =>
@@ -342,7 +350,7 @@ export function ProjectionTab() {
   );
   const useFireThreshold = useCallback(() => {
     setThresholdMode('fire');
-    setForm((prev) => (prev ? { ...prev, threshold: '' } : prev));
+    setForm((prev) => (prev ? { ...prev, threshold: EMPTY_DRAFT } : prev));
   }, []);
   const stale = !!lastRun && !!currentInputs && haveProjectionInputsChanged(lastRun.inputs, currentInputs);
   const runLeverage = lastRun ? weightsLeverage(MONTE_CARLO_CLASSES.map((cls) => lastRun.inputs.weights[cls])) : 1;

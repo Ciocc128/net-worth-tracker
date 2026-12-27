@@ -10,8 +10,8 @@
  * Impostazioni › Avanzate, never here — The Declaration-Tile Rule). One action row: Prova (the run is a try-out, never saved: «Salva il piano» is the plan block's), and
  * the footer that says whether the figures above still match what is typed (`describeParametriFooter`).
  *
- * The form is owned by the tab as strings (`MonteCarloForm`), the way FireParametri's is: a
- * numeric field that keeps a string lets the user type «22.» without the value snapping back.
+ * The form is owned by the tab (`MonteCarloForm`): each figure field keeps its draft, so the text
+ * stays as typed and a field that cannot be read says why.
  */
 
 import Link from 'next/link';
@@ -20,7 +20,6 @@ import { useFirePlan } from '@/lib/hooks/useFirePlan';
 import type { Narrative } from '@/lib/utils/narrative';
 import type { MonteCarloPlan } from '@/lib/utils/monteCarloSummary';
 import { type MonteCarloClass } from '@/lib/constants/monteCarloClasses';
-import { formatInputAmount } from '@/lib/utils/monteCarloSummary';
 import { describePensionInflowRow, describeStatePensionRow, describeWithdrawalTaxRow, type WeightsOrigin } from '@/lib/utils/monteCarloNarrative';
 import { WeightsFields } from '@/components/monte-carlo/WeightsFields';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
@@ -30,18 +29,21 @@ import { describeCapitalBreakdown } from '@/lib/utils/fireAssumptionsNarrative';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, draftProblem, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { SIMULATIONS, SIMULATIONS_LIMITS } from '@/lib/utils/fireFigures';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
 import type { StartMode } from '@/lib/utils/monteCarloNarrative';
 
 export interface MonteCarloForm {
-  initialPortfolio: string;
+  initialPortfolio: NumberDraft;
   retirementYears: string;
-  annualWithdrawal: string;
-  numberOfSimulations: string;
+  annualWithdrawal: NumberDraft;
+  numberOfSimulations: NumberDraft;
   /** The seven class weights, percent, as typed. */
-  weights: Record<MonteCarloClass, string>;
+  weights: Record<MonteCarloClass, NumberDraft>;
 }
 
 interface ParametriTileProps {
@@ -144,25 +146,25 @@ export function ParametriTile({
             <Label htmlFor="mc-initialPortfolio" className="text-[13px]">
               Capitale iniziale (€)
             </Label>
-            <Input
+            <NumberField
               id="mc-initialPortfolio"
-              type="text"
-              inputMode="decimal"
+              rule={EURO}
               value={form.initialPortfolio}
-              onChange={(e) => onFormChange({ initialPortfolio: e.target.value })}
+              onChange={(draft) => onFormChange({ initialPortfolio: draft })}
               className={CONTROL_CLASS}
+              messageClassName="mt-1 text-[11px] leading-[1.4]"
             />
             <div className="mt-2 flex flex-wrap gap-2">
               {start.mode === 'fire' && start.fireCapital !== null ? (
-                <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: formatInputAmount(start.fireCapital as number) })}>
+                <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: seedDraft(Math.round(start.fireCapital as number), EURO) })}>
                   Al FIRE · {cachedFormatCurrencyEUR(start.fireCapital, true)}
                 </Button>
               ) : (
                 <>
-                  <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: formatInputAmount(totalNetWorth) })}>
+                  <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: seedDraft(Math.round(totalNetWorth), EURO) })}>
                     Totale · {cachedFormatCurrencyEUR(totalNetWorth, true)}
                   </Button>
-                  <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: formatInputAmount(liquidNetWorth) })}>
+                  <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: seedDraft(Math.round(liquidNetWorth), EURO) })}>
                     Liquido · {cachedFormatCurrencyEUR(liquidNetWorth, true)}
                   </Button>
                 </>
@@ -190,14 +192,29 @@ export function ParametriTile({
               <Label htmlFor="mc-annualWithdrawal" className="text-[13px]">
                 Prelievo annuo (€)
               </Label>
-              <Input id="mc-annualWithdrawal" type="number" inputMode="numeric" min="0" step="1000" value={form.annualWithdrawal} onChange={(e) => onFormChange({ annualWithdrawal: e.target.value })} className={CONTROL_CLASS} />
+              <NumberField
+                id="mc-annualWithdrawal"
+                rule={EURO}
+                value={form.annualWithdrawal}
+                onChange={(draft) => onFormChange({ annualWithdrawal: draft })}
+                className={CONTROL_CLASS}
+                messageClassName="mt-1 text-[11px] leading-[1.4]"
+              />
               <p className="mt-1 text-[11px] leading-[1.4] text-muted-foreground">indicizzato all&apos;inflazione</p>
             </div>
             <div>
               <Label htmlFor="mc-numberOfSimulations" className="text-[13px]">
                 Simulazioni
               </Label>
-              <Input id="mc-numberOfSimulations" type="number" inputMode="numeric" min="1000" max="50000" step="1000" value={form.numberOfSimulations} onChange={(e) => onFormChange({ numberOfSimulations: e.target.value })} className={CONTROL_CLASS} />
+              <NumberField
+                id="mc-numberOfSimulations"
+                rule={SIMULATIONS}
+                value={form.numberOfSimulations}
+                onChange={(draft) => onFormChange({ numberOfSimulations: draft })}
+                limitError={draftProblem(form.numberOfSimulations, SIMULATIONS, SIMULATIONS_LIMITS)}
+                className={CONTROL_CLASS}
+                messageClassName="mt-1 text-[11px] leading-[1.4]"
+              />
               <p className="mt-1 text-[11px] leading-[1.4] text-muted-foreground">1.000 – 50.000 per scenario</p>
             </div>
           </div>

@@ -86,10 +86,8 @@ import {
   buildOverlaySeries,
   buildPercentileRows,
   deflatePercentiles,
-  formatInputAmount,
   haveRunInputsChanged,
   MONTE_CARLO_SECTION_IDS,
-  parseItalianNumber,
   selectMonteCarloStrip,
   summarizeMonteCarloPlan,
   summarizeMonteCarloRun,
@@ -126,6 +124,8 @@ import {
 } from '@/lib/utils/monteCarloNarrative';
 import type { MonteCarloCapitalInflow, MonteCarloParams } from '@/types/assets';
 import { MONTE_CARLO_TAB_SKELETON_CELLS } from './tabSkeletons';
+import { EURO, seedDraft } from '@/lib/utils/numberInput';
+import { CLASS_WEIGHT, SIMULATIONS, SIMULATIONS_LIMITS, canReadRun, figureOr } from '@/lib/utils/fireFigures';
 import { cn } from '@/lib/utils';
 import { PageVerdict } from '@/components/ui/page-verdict';
 import { withFlowsDetail } from '@/lib/utils/fireAssumptionsNarrative';
@@ -172,11 +172,6 @@ const NO_SECTIONS: readonly SectionSpec[] = [];
 function parseIntField(value: string, fallback: number): number {
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function parseFloatField(value: string): number {
-  const parsed = Number.parseFloat(value.replace(',', '.'));
-  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 export function MonteCarloTab() {
@@ -285,7 +280,7 @@ export function MonteCarloTab() {
   const applySeed = useCallback((seed: typeof targetSeed, origin: WeightsOrigin) => {
     if (!seed) return;
     setWeightsOrigin(origin);
-    setForm((prev) => (prev ? { ...prev, weights: monteCarloClassRecord((cls) => String(seed.weights[cls])) } : prev));
+    setForm((prev) => (prev ? { ...prev, weights: monteCarloClassRecord((cls) => seedDraft(seed.weights[cls], CLASS_WEIGHT)) } : prev));
   }, []);
 
   // The state pensions, net through the IRPEF brackets and deflated with the base scenario's
@@ -316,12 +311,12 @@ export function MonteCarloTab() {
     const seedYears = fireStart.kind === 'fire' || fireStart.kind === 'target' ? fireStart.years : 0;
     return {
       // The first run is «Al FIRE» when the Calcolatore has a FIRE year (RD2: the Base capital of that year, today's euros).
-      initialPortfolio: formatInputAmount(fireStart.kind === 'fire' || fireStart.kind === 'target' ? fireStart.capitalToday : totalNetWorth),
+      initialPortfolio: seedDraft(Math.round(fireStart.kind === 'fire' || fireStart.kind === 'target' ? fireStart.capitalToday : totalNetWorth), EURO),
       retirementYears: String(defaultWithdrawalYears(currentAge, seedYears)),
       // RP6 (D5): the same expenses as the other tabs; the old 30.000 € stands in only while there are none anywhere.
-      annualWithdrawal: String(Math.round(assumptions.expenses?.annual ?? 0) || DEFAULT_WITHDRAWAL),
-      numberOfSimulations: String(DEFAULT_SIMULATIONS),
-      weights: monteCarloClassRecord((cls) => String(weights[cls])),
+      annualWithdrawal: seedDraft(Math.round(assumptions.expenses?.annual ?? 0) || DEFAULT_WITHDRAWAL, EURO),
+      numberOfSimulations: seedDraft(DEFAULT_SIMULATIONS, SIMULATIONS),
+      weights: monteCarloClassRecord((cls) => seedDraft(weights[cls], CLASS_WEIGHT)),
     };
   }, [assumptions, fireStart, totalNetWorth, currentAge]);
   useEffect(() => {
@@ -355,7 +350,7 @@ export function MonteCarloTab() {
         prev
           ? {
               ...prev,
-              initialPortfolio: formatInputAmount(years > 0 && (fireStart.kind === 'fire' || fireStart.kind === 'target') ? fireStart.capitalToday : totalNetWorth),
+              initialPortfolio: seedDraft(Math.round(years > 0 && (fireStart.kind === 'fire' || fireStart.kind === 'target') ? fireStart.capitalToday : totalNetWorth), EURO),
               retirementYears: yearsTouchedRef.current ? prev.retirementYears : String(defaultWithdrawalYears(currentAge, years)),
             }
           : prev,
@@ -364,16 +359,16 @@ export function MonteCarloTab() {
     [fireStart, totalNetWorth, currentAge],
   );
 
-  // ─── The params the run reads (numbers from the strings) ─────────────────────
+  // ─── The params the run reads (numbers from the fields' drafts) ──────────────
   const params = useMemo<MonteCarloParams | null>(() => {
     if (!form) return null;
-    const initialPortfolio = Math.round(parseItalianNumber(form.initialPortfolio) ?? 0);
+    const initialPortfolio = figureOr(form.initialPortfolio, 0);
     return {
       portfolioSource: 'total',
       initialPortfolio,
       retirementYears: parseIntField(form.retirementYears, defaultWithdrawalYears(currentAge, startYears)),
-      weights: monteCarloClassRecord((cls) => parseFloatField(form.weights[cls])),
-      annualWithdrawal: Math.round(parseFloatField(form.annualWithdrawal)),
+      weights: monteCarloClassRecord((cls) => figureOr(form.weights[cls], 0)),
+      annualWithdrawal: figureOr(form.annualWithdrawal, 0),
       withdrawalAdjustment: 'inflation',
       // The shared params carry the Base market; each scenario's run overrides it with
       // `buildScenarioParams`, so this is never what the Bear and Bull runs read.
@@ -383,8 +378,8 @@ export function MonteCarloTab() {
       // R4: the debt of a leveraged portfolio costs the Liquidità return plus this (Impostazioni › Avanzate).
       leverageSpread: market.leverageSpread,
       // RC3/RC4: the costs of the weights of THIS run (the user may have moved them), on the page's per-class costs.
-      annualCostRate: portfolioCost(monteCarloClassRecord((cls) => parseFloatField(form.weights[cls])), assumptions?.costs).total,
-      numberOfSimulations: Math.min(50000, Math.max(1000, parseIntField(form.numberOfSimulations, DEFAULT_SIMULATIONS))),
+      annualCostRate: portfolioCost(monteCarloClassRecord((cls) => figureOr(form.weights[cls], 0)), assumptions?.costs).total,
+      numberOfSimulations: figureOr(form.numberOfSimulations, DEFAULT_SIMULATIONS),
       capitalInflows: pensionInflows.length > 0 ? pensionInflows : undefined,
       annualInflows: statePensionInflows.length > 0 ? statePensionInflows : undefined,
       // The typed capital keeps the gain share of the capital it stands for: today's, or (RD3) the Base's at the FIRE year.
@@ -406,7 +401,16 @@ export function MonteCarloTab() {
     [resolvedFlows],
   );
   const leverage = weightsLeverage(MONTE_CARLO_CLASSES.map((cls) => (params ? params.weights[cls] : 0)));
-  const canRun = fireStart?.kind !== 'depleted' && runnable && (totalState === 'plain' || totalState === 'leveraged') && !!params && params.retirementYears >= 1 && params.retirementYears <= 60;
+  // A figure that cannot be read, or outside its limits, stops the run: the field says why (§ 4.5, D-VI7).
+  const figuresRead =
+    !!form &&
+    canReadRun([
+      { draft: form.initialPortfolio, rule: EURO },
+      { draft: form.annualWithdrawal, rule: EURO },
+      { draft: form.numberOfSimulations, rule: SIMULATIONS, limits: SIMULATIONS_LIMITS },
+      ...MONTE_CARLO_CLASSES.map((cls) => ({ draft: form.weights[cls], rule: CLASS_WEIGHT })),
+    ]);
+  const canRun = figuresRead && fireStart?.kind !== 'depleted' && runnable && (totalState === 'plain' || totalState === 'leveraged') && !!params && params.retirementYears >= 1 && params.retirementYears <= 60;
 
   // RQ6 (Q2): the uncertainty per class the Base draws each path's means from (Bear and Bull are the RQ5 stress).
   const uncertainty = useMemo(() => marketUncertainty(market), [market]);

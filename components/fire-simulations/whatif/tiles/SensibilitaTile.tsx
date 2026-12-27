@@ -24,7 +24,8 @@ import type { Narrative } from '@/lib/utils/narrative';
 import { formatSensitivityYears } from '@/lib/utils/whatIfNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { cn } from '@/lib/utils';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, type NumberDraft } from '@/lib/utils/numberInput';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
 
@@ -33,8 +34,8 @@ interface SensibilitaTileProps {
   reading: Narrative;
   aside: string;
   /** The local reference-expenses override, as typed; empty = the actual expenses. */
-  baselineInput: string;
-  onBaselineInputChange: (value: string) => void;
+  baselineInput: NumberDraft;
+  onBaselineInputChange: (value: NumberDraft) => void;
   /** The actual annual expenses, shown as the input's placeholder. */
   actualAnnualExpenses: number;
   matrix: FIRESensitivityMatrix | null;
@@ -66,16 +67,15 @@ export function SensibilitaTile({ reading, aside, baselineInput, onBaselineInput
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span>{aside}</span>
       <label htmlFor="whatIfSensitivityBaselineExpenses" className="flex items-center gap-2">
-        <Input
+        <NumberField
           id="whatIfSensitivityBaselineExpenses"
-          type="number"
-          step="100"
-          min="0"
-          inputMode="numeric"
+          rule={EURO}
           value={baselineInput}
-          onChange={(e) => onBaselineInputChange(e.target.value)}
+          onChange={onBaselineInputChange}
           placeholder={actualAnnualExpenses > 0 ? String(Math.round(actualAnnualExpenses)) : 'Es. 25000'}
-          className="h-11 w-[124px] font-mono text-[12px] tabular-nums desktop:h-7 desktop:text-[11px]"
+          boxClassName="w-[124px]"
+          className="h-11 font-mono text-[12px] tabular-nums desktop:h-7 desktop:text-[11px]"
+          messageClassName="w-full text-[11px]"
         />
         <span>spese di riferimento</span>
       </label>

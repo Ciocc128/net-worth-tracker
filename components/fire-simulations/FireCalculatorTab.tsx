@@ -59,6 +59,7 @@
  * Celebration Badge), and its five hexes were the tab's only colours outside the theme.
  */
 
+import { EMPTY_DRAFT, previewValue, type NumberDraft } from '@/lib/utils/numberInput';
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { useExpenseFlows } from '@/lib/hooks/useExpenseFlows';
 import { useActiveAccount } from '@/contexts/ActiveAccountContext';
@@ -240,7 +241,7 @@ export function FireCalculatorTab({ onOpenCoast }: { onOpenCoast?: () => void } 
 
   const [view, setView] = useState<ProjectionView>('ventaglio');
   // The Sensibilità's reference expenses — a local override, empty = the plan's expenses.
-  const [sensitivityBaselineInput, setSensitivityBaselineInput] = useState('');
+  const [sensitivityBaselineInput, setSensitivityBaselineInput] = useState<NumberDraft>(EMPTY_DRAFT);
 
   // The shared derivation (the Calculator and the Panoramica tile read ONE): lib/hooks/useFireProgress.ts.
   const {
@@ -595,8 +596,8 @@ export function FireCalculatorTab({ onOpenCoast }: { onOpenCoast?: () => void } 
   // The plan of TODAY only — no event here — centred on the plan's expenses or the typed reference ones. It walks
   // EXACTLY what the verdict walks (bridge, pensions, tax, indexed saving, dated flows), so the outlined cell is the
   // year the verdict names; the What If's own copy ran without the bridge and the honest inputs.
-  const parsedSensitivityBaseline = Number.parseFloat(sensitivityBaselineInput);
-  const sensitivityExpenses = Number.isFinite(parsedSensitivityBaseline) && parsedSensitivityBaseline > 0 ? parsedSensitivityBaseline : projectionAnnualExpenses;
+  const parsedSensitivityBaseline = previewValue(sensitivityBaselineInput) ?? 0;
+  const sensitivityExpenses = parsedSensitivityBaseline > 0 ? parsedSensitivityBaseline : projectionAnnualExpenses;
   const sensitivityMatrix = useMemo(() => {
     if (currentNetWorth <= 0 || sensitivityExpenses <= 0 || previewWithdrawalRate <= 0) return null;
     return calculateFIRESensitivityMatrix(currentNetWorth, sensitivityExpenses, annualSavings, previewWithdrawalRate, scenarios, true, flowsInput, projectionBridge, honest, targetYears ?? undefined);

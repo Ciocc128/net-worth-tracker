@@ -28,6 +28,10 @@ import { composeSettingsDocument, isSliceDirty, settingsDraftReducer, sliceSetti
 import { TAX_YEAR_2026 } from '@/lib/payslips/tax/years/2026';
 import type { AssetAllocationSettings } from '@/types/assets';
 import { STORED_SETTINGS } from './fixtures/storedSettings';
+import { EMPTY_DRAFT, EURO, typeDraft } from '@/lib/utils/numberInput';
+
+/** A field as it is after the user has written `text`. */
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 
 const LAW_COPY = [
   { id: 'old-1', upTo: 28_000, rate: 23 },
@@ -111,7 +115,7 @@ describe('R3 — Impostazioni › Avanzate', () => {
   it('a reform typed on the law is written as the list', () => {
     const current = docWith(undefined);
     const saved = sliceSettings(current);
-    const brackets = saved.avanzate.taxBrackets.map((bracket, index) => (index === 1 ? { ...bracket, rate: '35' } : bracket));
+    const brackets = saved.avanzate.taxBrackets.map((bracket, index) => (index === 1 ? { ...bracket, rate: fig('35') } : bracket));
     const edited = settingsDraftReducer({ slices: saved, saved, loaded: true }, { type: 'avanzate/set', patch: { taxBracketsOverride: true, taxBrackets: brackets } });
 
     expect(compose(edited.slices, current, saved).document.coastFireTaxBrackets?.map((bracket) => [bracket.upTo, bracket.rate])).toEqual([[28_000, 23], [50_000, 35], [null, 43]]);
@@ -119,7 +123,7 @@ describe('R3 — Impostazioni › Avanzate', () => {
 
   it('a reform typed back to the law is saved as «la legge»', () => {
     const saved = sliceSettings(docWith(REFORM));
-    const back = settingsDraftReducer({ slices: saved, saved, loaded: true }, { type: 'avanzate/set', patch: { taxBrackets: saved.avanzate.taxBrackets.map((bracket, index) => (index === 1 ? { ...bracket, rate: '33' } : bracket)) } });
+    const back = settingsDraftReducer({ slices: saved, saved, loaded: true }, { type: 'avanzate/set', patch: { taxBrackets: saved.avanzate.taxBrackets.map((bracket, index) => (index === 1 ? { ...bracket, rate: fig('33') } : bracket)) } });
 
     // Differs from the saved reform and equals the law: the save removes the correction.
     expect(isSliceDirty('avanzate', back.slices, saved)).toBe(true);

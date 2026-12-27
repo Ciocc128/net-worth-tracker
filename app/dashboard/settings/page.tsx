@@ -118,6 +118,9 @@ const EMPTY_ASSETS: Asset[] = [];
 
 const PAGE_HEADER = { label: 'Configurazione', title: 'Impostazioni', description: 'Account, funzioni e regole di calcolo' } as const;
 
+/** How long a tab that was not open yet takes to mount its fields before one can take the focus. */
+const REFUSED_FOCUS_DELAY_MS = 300;
+
 export default function SettingsPage() {
   const { user } = useAuth();
   const { ownerId } = useActiveAccount();
@@ -127,6 +130,8 @@ export default function SettingsPage() {
   const { saved: justSaved, flash: flashSaved } = useSavedFlash();
 
   // THE draft: one reducer, one slice per tab (lib/utils/settingsDraft.ts).
+  /** «Salva» found a figure it cannot read: the fields say so even if nobody left them. */
+  const [refused, setRefused] = useState(false);
   const [draft, dispatch] = useReducer(settingsDraftReducer, undefined, createSettingsDraft);
   const { account, funzioni, cashflow, investimenti, avanzate } = draft.slices;
   const setAccount = (patch: Partial<AccountSlice>) => dispatch({ type: 'account/set', patch });
@@ -270,6 +275,20 @@ export default function SettingsPage() {
       effectiveGoldSubCategory: resolveAvanzateGold(avanzate, settingsDocument?.targets, allAssets).effectiveGoldSubCategory,
     };
     const checked = composeSettingsDocument(draft.slices, null, context);
+    if (!checked.ok && checked.figureProblem) {
+      // A text that cannot be read: its tab opens, every such field says why, the first takes the focus.
+      const { fieldId, message } = checked.figureProblem;
+      handleTabChange(checked.tab);
+      setRefused(true);
+      toast.error(message);
+      window.setTimeout(() => {
+        const field = document.getElementById(fieldId);
+        field?.scrollIntoView({ block: 'center' });
+        field?.focus();
+      }, REFUSED_FOCUS_DELAY_MS);
+      return;
+    }
+    setRefused(false);
     if (!checked.ok) {
       const [first, ...others] = checked.marketProblems;
       handleTabChange('avanzate');
@@ -317,6 +336,7 @@ export default function SettingsPage() {
     await runGuarded(async () => {
       const document = await queryClient.fetchQuery({ ...settingsQueryOptions(ownerId), staleTime: 0 });
       dispatch({ type: 'reset', document });
+      setRefused(false);
       toast.info('Modifiche annullate: il modulo mostra di nuovo le impostazioni salvate.');
     }, (error) => {
       console.error('Error re-reading the settings:', error);
@@ -415,7 +435,7 @@ export default function SettingsPage() {
         {/* Each view is a controlled view of its slice. Account is in this page's JavaScript; the
             other four are chunks that draw a skeleton of their own geometry until they arrive. */}
         {mountedTabs.has('account') && (
-          <AccountTab slice={account} onChange={setAccount} ownerId={ownerId} isDemo={isDemo} />
+          <AccountTab refused={refused} slice={account} onChange={setAccount} ownerId={ownerId} isDemo={isDemo} />
         )}
 
         {mountedTabs.has('funzioni') && (
@@ -453,6 +473,7 @@ export default function SettingsPage() {
             fallback={<SettingsTabFallback tab="investimenti" label="Investimenti" cells={INVESTIMENTI_SKELETON_CELLS} />}
             slice={investimenti}
             onChange={setInvestimenti}
+            refused={refused}
             cashSubCategories={cashSubCategories}
             riskFreeEstimate={riskFreeEstimate}
           />
@@ -464,6 +485,7 @@ export default function SettingsPage() {
             slice={avanzate}
             saved={draft.saved}
             onChange={setAvanzate}
+            refused={refused}
             assets={accountsQuery.data}
             {...resolveAvanzateGold(avanzate, settingsDocument?.targets, accountsQuery.data)}
             isDemo={isDemo}

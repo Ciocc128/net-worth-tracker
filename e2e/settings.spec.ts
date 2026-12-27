@@ -220,8 +220,8 @@ test('un documento nel formato vecchio si riscrive come v2 al primo «Salva» e 
     await openSettings(page, 'avanzate');
     await expect(page.locator('section[aria-label="Ipotesi di mercato delle simulazioni"]')).not.toContainText('convertite in termini reali');
     // The typed values stay tinted, the research's estimates do not.
-    await expect(page.getByRole('textbox', { name: 'Volatilità Azioni (%)' })).toHaveAttribute('data-written', 'true');
-    await expect(page.getByRole('textbox', { name: 'Volatilità Oro (%)' })).not.toHaveAttribute('data-written', 'true');
+    await expect(page.locator('[data-written="true"]').getByRole('textbox', { name: 'Volatilità Azioni (%)' })).toHaveCount(1);
+    await expect(page.locator('[data-written="true"]').getByRole('textbox', { name: 'Volatilità Oro (%)' })).toHaveCount(0);
   } finally {
     await fetch(SETTINGS_DOC, { method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: before }) });
   }

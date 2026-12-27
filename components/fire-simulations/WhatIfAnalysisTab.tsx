@@ -89,6 +89,7 @@ import {
 } from '@/lib/utils/whatIfNarrative';
 import type { WhatIfEventType, WhatIfScenario } from '@/types/whatIf';
 import { WHAT_IF_TAB_SKELETON_CELLS } from './tabSkeletons';
+import { EMPTY_DRAFT, isUnreadable, previewValue } from '@/lib/utils/numberInput';
 import { chooseArrangement, type Arrangement } from '@/lib/utils/tileFill';
 import { cn } from '@/lib/utils';
 import { PageVerdict } from '@/components/ui/page-verdict';
@@ -121,10 +122,10 @@ const NO_SECTIONS: readonly SectionSpec[] = [];
 
 const EMPTY_FORM: WhatIfEventForm = {
   monthsWithoutIncome: '6',
-  purchaseAmount: '',
-  savingsDelta: '',
-  expensesDelta: '',
-  windfallAmount: '',
+  purchaseAmount: EMPTY_DRAFT,
+  savingsDelta: EMPTY_DRAFT,
+  expensesDelta: EMPTY_DRAFT,
+  windfallAmount: EMPTY_DRAFT,
   whenYear: '',
 };
 
@@ -215,11 +216,11 @@ export function WhatIfAnalysisTab() {
           lostAnnualIncome: hasIncomeSources ? selectedAnnualIncome : undefined,
         };
       case 'majorPurchase':
-        return { eventType, whenYear, lumpSumAmount: parseAmount(form.purchaseAmount) };
+        return { eventType, whenYear, lumpSumAmount: previewValue(form.purchaseAmount) ?? 0 };
       case 'cashflowChange':
-        return { eventType, whenYear, annualSavingsDelta: parseAmount(form.savingsDelta), annualExpensesDelta: parseAmount(form.expensesDelta) };
+        return { eventType, whenYear, annualSavingsDelta: previewValue(form.savingsDelta) ?? 0, annualExpensesDelta: previewValue(form.expensesDelta) ?? 0 };
       case 'windfall':
-        return { eventType, whenYear, lumpSumAmount: parseAmount(form.windfallAmount) };
+        return { eventType, whenYear, lumpSumAmount: previewValue(form.windfallAmount) ?? 0 };
     }
   }, [eventType, form, whenYear, hasIncomeSources, selectedAnnualIncome]);
 
@@ -232,6 +233,9 @@ export function WhatIfAnalysisTab() {
   const plan = useFirePlan();
   const planFlows = plan?.form.datedFlows;
   const planFull = (planFlows?.length ?? 0) >= MAX_DATED_FLOWS;
+  // A flow goes into the plan only from figures that can be read: the preview keeps the last readable one.
+  const eventFields = eventType === 'majorPurchase' ? [form.purchaseAmount] : eventType === 'cashflowChange' ? [form.savingsDelta, form.expensesDelta] : eventType === 'windfall' ? [form.windfallAmount] : [];
+  const eventUnreadable = eventFields.some(isUnreadable);
   const addToPlan = useCallback(() => {
     if (!plan || !hasBaseline) return;
     const added = eventToDatedFlows(baseline, scenario, whenYear ?? currentYear, baseYears === null ? null : currentYear + baseYears);
@@ -375,7 +379,7 @@ export function WhatIfAnalysisTab() {
             annualSavings={annualSavings}
             annualExpenses={annualExpenses}
             footer={describeEventFooter(eventFooterInput)}
-            addToPlan={plan ? { onAdd: addToPlan, disabledReason: planFull ? `Il piano ha già ${MAX_DATED_FLOWS} flussi.` : null } : undefined}
+            addToPlan={plan ? { onAdd: addToPlan, disabledReason: planFull ? `Il piano ha già ${MAX_DATED_FLOWS} flussi.` : eventUnreadable ? 'Correggi prima la cifra che non si legge.' : null } : undefined}
           />
         </div>
 

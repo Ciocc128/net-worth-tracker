@@ -45,6 +45,9 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSections';
 import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, draftProblem, previewValue, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { PENSION_GROSS_LIMITS, PLAN_SWR } from '@/lib/utils/fireFigures';
 import { DateField } from '@/components/ui/date-field';
 import { Label } from '@/components/ui/label';
 import { NarrativeText } from '@/components/ui/narrative-text';
@@ -57,6 +60,10 @@ import { Tile, TileRowShell, TILE_CELL_CLASS, TILE_EYEBROW_CLASS, type TileColla
 const CONTROL_CLASS =
   'mt-1 h-11 desktop:h-9 font-mono tabular-nums transition-[border-color,background-color,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-primary/25 motion-reduce:transition-none';
 const HELP_CLASS = 'mt-1 text-[11px] leading-[1.4]';
+/** The three figures of «Spesa e prelievo»: the box keeps the width, the field the height. */
+const FIGURE_BOX_CLASS = 'mt-1 w-[160px]';
+const FIGURE_CLASS = 'h-11 desktop:h-9 font-mono tabular-nums';
+const FIGURE_MESSAGE_CLASS = 'mt-1 text-[11px] leading-[1.4]';
 
 /** The one row of the plan below `desktop:`; its memory is `mobile-sections:fire-simulations:piano`, shared by the six tabs. */
 const PLAN_SECTION_ID = 'fire-piano';
@@ -128,21 +135,22 @@ export function FirePlanBlock() {
   );
 
   if (!plan) return null;
-  const { form, onFormChange, problems, pensionIssues, hasUnsavedChanges } = plan;
+  const { form, onFormChange, problems, pensionIssues, hasUnsavedChanges, refused } = plan;
 
-  const parsedSwr = Number.parseFloat(form.withdrawalRate);
+  const parsedSwr = previewValue(form.withdrawalRate) ?? NaN;
+  const typedSwr = readableValue(form.withdrawalRate);
   const personalRate = personalSwr?.rate ?? null;
   // «Usa» is absent when the typed SWR already is the proposal.
-  const canUsePersonalSwr = personalRate !== null && !(Number.isFinite(parsedSwr) && Math.abs(parsedSwr - personalRate) < 1e-9);
+  const canUsePersonalSwr = personalRate !== null && !(typedSwr !== null && Math.abs(typedSwr - personalRate) < 1e-9);
   const cashToInvest = assumptions?.capital?.cashToInvest ?? null;
   const annualExpense = assumptions?.expenses?.annual ?? null;
-  const emergencyFundValue = form.fundDerived ? String(Math.round(cashToInvest?.fund ?? 0)) : form.emergencyFund;
+  const emergencyFundValue = form.fundDerived ? seedDraft(Math.round(cashToInvest?.fund ?? 0), EURO) : form.emergencyFund;
   const typedAge = parseOptionalInteger(form.userAge);
   const typedTarget = parseOptionalInteger(form.targetAge);
   const incompleteCount = new Set(pensionIssues.filter((issue) => issue.kind === 'incomplete').map((issue) => issue.pensionId)).size;
   const flowsInUse = settings?.fireDatedFlows?.length ?? 0;
 
-  const updatePension = (id: string, field: 'label' | 'grossMonthlyAmount' | 'monthsPerYear' | 'startDate', value: string) =>
+  const updatePension = (id: string, field: 'label' | 'grossMonthlyAmount' | 'monthsPerYear' | 'startDate', value: string | NumberDraft) =>
     onFormChange({ pensions: form.pensions.map((pension) => (pension.id === id ? { ...pension, [field]: value } : pension)) });
   const addPension = () => {
     const defaultDate =
@@ -227,20 +235,20 @@ export function FirePlanBlock() {
                   <Label htmlFor="plannedExpenses" className="text-[13px]">
                     Spesa del piano (€ l&apos;anno)
                   </Label>
-                  <Input
+                  <NumberField
                     id="plannedExpenses"
-                    type="number"
-                    inputMode="decimal"
-                    step="100"
-                    min="0"
-                    placeholder="dal Cashflow"
+                    rule={EURO}
                     value={form.plannedExpenses}
-                    onChange={(event) => onFormChange({ plannedExpenses: event.target.value })}
-                    aria-invalid={problems.plannedExpenses ? true : undefined}
-                    aria-describedby="plannedExpenses-help"
-                    className={cn(CONTROL_CLASS, 'w-[160px]')}
+                    onChange={(draft) => onFormChange({ plannedExpenses: draft })}
+                    limitError={problems.plannedExpenses}
+                    refused={refused}
+                    describedBy="plannedExpenses-help"
+                    placeholder="dal Cashflow"
+                    boxClassName={FIGURE_BOX_CLASS}
+                    className={FIGURE_CLASS}
+                    messageClassName={FIGURE_MESSAGE_CLASS}
                   />
-                  <Help id="plannedExpenses-help" invalid={problems.plannedExpenses}>
+                  <Help id="plannedExpenses-help">
                     Se lasci vuoto il campo, uso la spesa dell&apos;ultimo anno del Cashflow. {FIRE_PLAN_AFFECTS.expenses}.
                   </Help>
                 </div>
@@ -266,27 +274,26 @@ export function FirePlanBlock() {
                       </PopoverContent>
                     </Popover>
                   </div>
-                  <Input
+                  <NumberField
                     id="withdrawalRate"
-                    type="number"
-                    inputMode="decimal"
-                    step="0.1"
-                    min="0"
-                    max="100"
+                    rule={PLAN_SWR}
                     value={form.withdrawalRate}
-                    onChange={(event) => onFormChange({ withdrawalRate: event.target.value })}
-                    aria-invalid={problems.withdrawalRate ? true : undefined}
-                    aria-describedby="withdrawalRate-help"
-                    className={cn(CONTROL_CLASS, 'w-[160px]')}
+                    onChange={(draft) => onFormChange({ withdrawalRate: draft })}
+                    limitError={problems.withdrawalRate}
+                    refused={refused}
+                    describedBy="withdrawalRate-help"
+                    boxClassName={FIGURE_BOX_CLASS}
+                    className={FIGURE_CLASS}
+                    messageClassName={FIGURE_MESSAGE_CLASS}
                   />
-                  <Help id="withdrawalRate-help" invalid={problems.withdrawalRate}>
+                  <Help id="withdrawalRate-help">
                     Tipicamente 4% secondo la regola del 4% (Trinity Study). {FIRE_PLAN_AFFECTS.swr}.
                   </Help>
                   {personalSwr && (
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <NarrativeText segments={describePersonalSwr(personalSwr)} className="min-w-0 flex-1 basis-[220px] text-[11px] leading-[1.4] text-muted-foreground" figureClassName="font-medium" />
                       {canUsePersonalSwr && personalRate !== null && (
-                        <Button type="button" variant="outline" size="sm" onClick={() => onFormChange({ withdrawalRate: String(personalRate) })} className="h-11 desktop:h-8">
+                        <Button type="button" variant="outline" size="sm" onClick={() => onFormChange({ withdrawalRate: seedDraft(personalRate, PLAN_SWR) })} className="h-11 desktop:h-8">
                           Usa {formatRate(personalRate)}
                         </Button>
                       )}
@@ -299,24 +306,24 @@ export function FirePlanBlock() {
                   <Label htmlFor="emergencyFund" className="text-[13px]">
                     Fondo di emergenza (€)
                   </Label>
-                  <Input
+                  <NumberField
                     id="emergencyFund"
-                    type="number"
-                    inputMode="decimal"
-                    step="1000"
-                    min="0"
-                    placeholder="nessuno"
+                    rule={EURO}
                     value={emergencyFundValue}
-                    onChange={(event) => onFormChange({ emergencyFund: event.target.value, fundDerived: false })}
-                    aria-invalid={problems.emergencyFund ? true : undefined}
-                    aria-describedby="emergencyFund-help"
-                    className={cn(CONTROL_CLASS, 'w-[160px]')}
+                    onChange={(draft) => onFormChange({ emergencyFund: draft, fundDerived: false })}
+                    limitError={problems.emergencyFund}
+                    refused={refused}
+                    describedBy="emergencyFund-help"
+                    placeholder="nessuno"
+                    boxClassName={FIGURE_BOX_CLASS}
+                    className={FIGURE_CLASS}
+                    messageClassName={FIGURE_MESSAGE_CLASS}
                   />
                   <p
                     id="emergencyFund-help"
-                    className={cn(HELP_CLASS, problems.emergencyFund ? 'text-destructive' : cashToInvest && cashToInvest.fundShortfall > 0 ? 'text-warning-foreground' : 'text-muted-foreground')}
+                    className={cn(HELP_CLASS, cashToInvest && cashToInvest.fundShortfall > 0 ? 'text-warning-foreground' : 'text-muted-foreground')}
                   >
-                    {problems.emergencyFund ?? (cashToInvest ? describeEmergencyFund(cashToInvest, annualExpense) : 'Nessuna liquidità fuori dal portafoglio.')} {FIRE_PLAN_AFFECTS.fund}.
+                    {cashToInvest ? describeEmergencyFund(cashToInvest, annualExpense) : 'Nessuna liquidità fuori dal portafoglio.'} {FIRE_PLAN_AFFECTS.fund}.
                   </p>
                 </div>
 
@@ -384,7 +391,17 @@ export function FirePlanBlock() {
                           <Label htmlFor={`coast-pension-gross-${pension.id}`} className="text-[11px] text-muted-foreground">
                             Lordo mensile
                           </Label>
-                          <Input id={`coast-pension-gross-${pension.id}`} type="number" inputMode="decimal" min="0" step="0.01" value={pension.grossMonthlyAmount} onChange={(event) => updatePension(pension.id, 'grossMonthlyAmount', event.target.value)} className={CONTROL_CLASS} placeholder="Es. 2200" />
+                          <NumberField
+                            id={`coast-pension-gross-${pension.id}`}
+                            rule={EURO}
+                            value={pension.grossMonthlyAmount}
+                            onChange={(draft) => updatePension(pension.id, 'grossMonthlyAmount', draft)}
+                            limitError={draftProblem(pension.grossMonthlyAmount, EURO, PENSION_GROSS_LIMITS)}
+                            refused={refused}
+                            className={CONTROL_CLASS}
+                            messageClassName={FIGURE_MESSAGE_CLASS}
+                            placeholder="Es. 2200"
+                          />
                         </div>
                         <div>
                           <Label htmlFor={`coast-pension-months-${pension.id}`} className="text-[11px] text-muted-foreground">

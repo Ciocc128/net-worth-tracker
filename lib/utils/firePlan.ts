@@ -24,6 +24,8 @@ import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
 import { getItalyYear } from '@/lib/utils/dateHelpers';
 import { validateDatedFlows } from '@/lib/utils/datedFlowValidation';
+import { EURO, draftProblem, isUnreadable, readableValue, seedDraft, submitValue, type NumberDraft } from '@/lib/utils/numberInput';
+import { PENSION_GROSS_LIMITS, PLAN_EXPENSES_LIMITS, PLAN_FUND_LIMITS, PLAN_SWR, PLAN_SWR_LIMITS } from '@/lib/utils/fireFigures';
 
 /** The age the page assumes for stopping when none is saved (Coast FIRE's default). */
 export const DEFAULT_FIRE_TARGET_AGE = 60;
@@ -126,10 +128,10 @@ export interface FirePlanForm {
   userAge: string;
   targetAge: string;
   /** The plan's yearly expenses, typed; empty = read from the Cashflow (D5). */
-  plannedExpenses: string;
-  withdrawalRate: string;
+  plannedExpenses: NumberDraft;
+  withdrawalRate: NumberDraft;
   /** § 14: the emergency fund in euro, typed; empty = none set. */
-  emergencyFund: string;
+  emergencyFund: NumberDraft;
   /** RE5: a legacy share is saved and no fund yet; the field shows the fund derived from it until the user types. */
   fundDerived: boolean;
   datedFlows: DatedFlow[];
@@ -147,9 +149,9 @@ export function planFormFromSettings(settings: Settings | null | undefined): Fir
     userAge: settings?.userAge !== undefined ? String(settings.userAge) : '',
     targetAge: String(settings?.coastFireRetirementAge ?? DEFAULT_FIRE_TARGET_AGE),
     // The Coast FIRE «spesa personalizzata» of before D5 shows here until the next save moves it.
-    plannedExpenses: (settings?.plannedAnnualExpenses ?? settings?.coastFireCustomExpenses)?.toString() ?? '',
-    withdrawalRate: (settings?.withdrawalRate ?? 4.0).toString(),
-    emergencyFund: settings?.fireEmergencyFund !== undefined ? String(settings.fireEmergencyFund) : '',
+    plannedExpenses: seedDraft(settings?.plannedAnnualExpenses ?? settings?.coastFireCustomExpenses, EURO),
+    withdrawalRate: seedDraft(settings?.withdrawalRate ?? 4.0, PLAN_SWR),
+    emergencyFund: seedDraft(settings?.fireEmergencyFund, EURO),
     fundDerived: settings?.fireEmergencyFund === undefined && settings?.fireCashToInvestPct !== undefined,
     datedFlows: settings?.fireDatedFlows ?? [],
     pensions: toPensionDrafts(settings?.coastFirePensions, settings?.userAge),
@@ -179,16 +181,23 @@ export function planSeedKey(settings: Settings | null | undefined): string {
   ]);
 }
 
-const pensionsKey = (drafts: CoastFirePensionDraft[]) => buildPensionSnapshotKey(parsePensionDrafts(drafts));
+const pensionsKey = (drafts: CoastFirePensionDraft[]) =>
+  `${buildPensionSnapshotKey(parsePensionDrafts(drafts))}|${drafts.map((draft) => (isUnreadable(draft.grossMonthlyAmount) ? draft.grossMonthlyAmount.text : '')).join('|')}`;
+
+/** What a figure field holds, as a comparable key: the figure, nothing, or the text that cannot be read. */
+const figureKey = (draft: NumberDraft): string => {
+  const reading = submitValue(draft);
+  return reading.status === 'value' ? String(reading.value) : reading.status === 'empty' ? '' : `?${draft.text}`;
+};
 
 /** True when the form differs from the saved one, field by field (pensions by their persisted shape). */
 export function isPlanDirty(form: FirePlanForm, seed: FirePlanForm): boolean {
   return (
     form.userAge !== seed.userAge ||
     form.targetAge !== seed.targetAge ||
-    form.plannedExpenses !== seed.plannedExpenses ||
-    form.withdrawalRate !== seed.withdrawalRate ||
-    form.emergencyFund !== seed.emergencyFund ||
+    figureKey(form.plannedExpenses) !== figureKey(seed.plannedExpenses) ||
+    figureKey(form.withdrawalRate) !== figureKey(seed.withdrawalRate) ||
+    figureKey(form.emergencyFund) !== figureKey(seed.emergencyFund) ||
     form.fundDerived !== seed.fundDerived ||
     JSON.stringify(form.datedFlows) !== JSON.stringify(seed.datedFlows) ||
     pensionsKey(form.pensions) !== pensionsKey(seed.pensions) ||
@@ -207,6 +216,8 @@ export interface FirePlanProblems {
   withdrawalRate?: string;
   emergencyFund?: string;
   inpsRetirementAge?: string;
+  /** The first pension whose gross cannot be read or is below zero, with its name. */
+  pensions?: { id: string; message: string };
   /** The first problem of the dated flows, for the save toast. */
   flows?: string;
 }
@@ -221,23 +232,27 @@ export function validateFirePlan(form: FirePlanForm, currentYear: number): FireP
   const ageOk = isValidAge(typedAge);
   if (form.userAge.trim() !== '' && !ageOk) problems.userAge = "Serve un'età intera tra 18 e 100 anni.";
 
-  const swr = Number.parseFloat(form.withdrawalRate);
-  if (!(Number.isFinite(swr) && swr > 0 && swr <= 100)) problems.withdrawalRate = 'Serve un valore sopra 0 e fino a 100.';
+  const swr = draftProblem(form.withdrawalRate, PLAN_SWR, PLAN_SWR_LIMITS);
+  if (swr) problems.withdrawalRate = swr;
 
   const target = parseOptionalInteger(form.targetAge);
   if (!(isValidAge(target) && (!ageOk || target > typedAge))) {
     problems.targetAge = ageOk ? `Serve un'età sopra la tua (${typedAge}) e fino a 100.` : "Serve un'età tra 18 e 100.";
   }
 
-  if (form.plannedExpenses.trim() !== '') {
-    const value = Number.parseFloat(form.plannedExpenses.replace(',', '.'));
-    if (!(Number.isFinite(value) && value > 0)) problems.plannedExpenses = 'Serve un importo sopra 0, oppure lascia vuoto.';
+  const expenses = draftProblem(form.plannedExpenses, EURO, PLAN_EXPENSES_LIMITS);
+  if (expenses) problems.plannedExpenses = expenses;
+
+  if (!form.fundDerived) {
+    const fund = draftProblem(form.emergencyFund, EURO, PLAN_FUND_LIMITS);
+    if (fund) problems.emergencyFund = fund;
   }
 
-  if (!form.fundDerived && form.emergencyFund.trim() !== '') {
-    const value = Number.parseFloat(form.emergencyFund.replace(',', '.'));
-    if (!(Number.isFinite(value) && value >= 0)) problems.emergencyFund = 'Serve un importo da 0 in su, oppure lascia vuoto.';
-  }
+  form.pensions.some((pension, index) => {
+    const message = draftProblem(pension.grossMonthlyAmount, EURO, PENSION_GROSS_LIMITS);
+    if (message) problems.pensions = { id: pension.id, message: `${pension.label.trim() || `Pensione ${index + 1}`}: ${message}` };
+    return message !== null;
+  });
 
   const inps = Number.parseInt(form.inpsRetirementAge, 10);
   if (!(Number.isFinite(inps) && inps >= 60 && inps <= 75)) problems.inpsRetirementAge = "Serve un'età tra 60 e 75 anni.";
@@ -261,6 +276,7 @@ export function buildPlanOverlay(form: FirePlanForm, seed: FirePlanForm): Partia
   const problems = validateFirePlan(form, getItalyYear());
   const overlay: Partial<Settings> = {};
   const changed = <K extends keyof FirePlanForm>(key: K) => form[key] !== seed[key];
+  const figureChanged = (key: 'plannedExpenses' | 'withdrawalRate' | 'emergencyFund') => figureKey(form[key]) !== figureKey(seed[key]);
 
   if (changed('userAge') && !problems.userAge) {
     const age = parseOptionalInteger(form.userAge);
@@ -268,17 +284,25 @@ export function buildPlanOverlay(form: FirePlanForm, seed: FirePlanForm): Partia
   }
   if (changed('targetAge') && !problems.targetAge) overlay.coastFireRetirementAge = parseOptionalInteger(form.targetAge) ?? undefined;
   // A typed age that no longer clears the age bound (the age moved above it) keeps the saved target.
-  if (changed('withdrawalRate') && !problems.withdrawalRate) overlay.withdrawalRate = Number.parseFloat(form.withdrawalRate);
-  if (changed('plannedExpenses') && !problems.plannedExpenses) {
-    overlay.plannedAnnualExpenses = form.plannedExpenses.trim() === '' ? undefined : Number.parseFloat(form.plannedExpenses.replace(',', '.'));
+  if (figureChanged('withdrawalRate') && !problems.withdrawalRate) overlay.withdrawalRate = readableValue(form.withdrawalRate) as number;
+  if (figureChanged('plannedExpenses') && !problems.plannedExpenses) {
+    overlay.plannedAnnualExpenses = readableValue(form.plannedExpenses) ?? undefined;
     overlay.coastFireCustomExpenses = undefined;
   }
-  if ((changed('emergencyFund') || changed('fundDerived')) && !form.fundDerived && !problems.emergencyFund) {
-    overlay.fireEmergencyFund = form.emergencyFund.trim() === '' ? undefined : Number.parseFloat(form.emergencyFund.replace(',', '.'));
+  if ((figureChanged('emergencyFund') || changed('fundDerived')) && !form.fundDerived && !problems.emergencyFund) {
+    overlay.fireEmergencyFund = readableValue(form.emergencyFund) ?? undefined;
     overlay.fireCashToInvestPct = undefined;
   }
   if (changed('datedFlows')) overlay.fireDatedFlows = form.datedFlows;
-  if (pensionsKey(form.pensions) !== pensionsKey(seed.pensions)) overlay.coastFirePensions = parsePensionDrafts(form.pensions);
+  if (pensionsKey(form.pensions) !== pensionsKey(seed.pensions)) {
+    // A gross that cannot be read leaves the saved one in the preview (§ 4.5).
+    overlay.coastFirePensions = parsePensionDrafts(
+      form.pensions.map((pension) => {
+        const saved = seed.pensions.find((entry) => entry.id === pension.id);
+        return isUnreadable(pension.grossMonthlyAmount) && saved ? { ...pension, grossMonthlyAmount: saved.grossMonthlyAmount } : pension;
+      }),
+    );
+  }
   if (changed('respectPensionLock')) overlay.respectPensionLockInFire = form.respectPensionLock;
   if (changed('includePrimaryResidence')) overlay.includePrimaryResidenceInFIRE = form.includePrimaryResidence;
   if (changed('inpsRetirementAge') && !problems.inpsRetirementAge) overlay.pensionInpsRetirementAge = Number.parseInt(form.inpsRetirementAge, 10);
@@ -316,35 +340,35 @@ export interface FirePlanPayload {
 export function buildPlanPayload(
   form: FirePlanForm,
   { derivedFund, currentYear }: { derivedFund: number | null | undefined; currentYear: number },
-): { payload: FirePlanPayload; problem: null } | { payload: null; problem: string } {
+): { payload: FirePlanPayload; problem: null } | { payload: null; problem: string; fieldId: string } {
   const problems = validateFirePlan(form, currentYear);
   const age = parseOptionalInteger(form.userAge);
-  if (problems.withdrawalRate) return { payload: null, problem: 'Inserisci un SWR valido, sopra 0 e fino a 100' };
-  if (problems.inpsRetirementAge) return { payload: null, problem: "Inserisci un'età pensione INPS valida tra 60 e 75" };
-  if (problems.userAge) return { payload: null, problem: "Inserisci un'età attuale valida tra 18 e 100 anni" };
-  if (problems.plannedExpenses) return { payload: null, problem: 'Inserisci una spesa del piano sopra 0, o lasciala vuota per leggerla dal Cashflow' };
-  if (problems.emergencyFund) return { payload: null, problem: 'Inserisci un fondo di emergenza da 0 in su, o lascialo vuoto' };
+  // The message and the field that takes the focus come from the same check.
+  const refuse = (fieldId: string, problem: string) => ({ payload: null, problem, fieldId });
+  if (problems.withdrawalRate) return refuse(FIRE_PLAN_FIELD_IDS.swr, 'Inserisci un SWR valido, sopra 0 e fino a 100');
+  if (problems.inpsRetirementAge) return refuse('pensionInpsRetirementAge', "Inserisci un'età pensione INPS valida tra 60 e 75");
+  if (problems.userAge) return refuse(FIRE_PLAN_FIELD_IDS.eta, "Inserisci un'età attuale valida tra 18 e 100 anni");
+  if (problems.plannedExpenses) return refuse(FIRE_PLAN_FIELD_IDS.spesa, 'Inserisci una spesa del piano sopra 0, o lasciala vuota per leggerla dal Cashflow');
+  if (problems.emergencyFund) return refuse(FIRE_PLAN_FIELD_IDS.fondo, 'Inserisci un fondo di emergenza da 0 in su, o lascialo vuoto');
   if (problems.targetAge) {
-    return { payload: null, problem: isValidAge(age) ? `Inserisci un'età obiettivo sopra la tua (${age}) e fino a 100` : "Inserisci un'età obiettivo tra 18 e 100" };
+    return refuse(FIRE_PLAN_FIELD_IDS['eta-obiettivo'], isValidAge(age) ? `Inserisci un'età obiettivo sopra la tua (${age}) e fino a 100` : "Inserisci un'età obiettivo tra 18 e 100");
   }
-  if (problems.flows) return { payload: null, problem: problems.flows };
+  if (problems.pensions) return refuse(`coast-pension-gross-${problems.pensions.id}`, problems.pensions.message);
+  if (problems.flows) return refuse(FIRE_PLAN_FIELD_IDS.flussi, problems.flows);
 
-  const typedFund = form.emergencyFund.trim();
+  // A derived fund is the app's figure, to the euro (RE5); a typed one keeps its cents (D-VI7).
   const fund = form.fundDerived
     ? derivedFund === null || derivedFund === undefined
       ? undefined
       : Math.round(derivedFund)
-    : typedFund === ''
-      ? undefined
-      : Math.round(Number.parseFloat(typedFund.replace(',', '.')));
-  const typedExpenses = form.plannedExpenses.trim();
+    : (readableValue(form.emergencyFund) ?? undefined);
   return {
     problem: null,
     payload: {
-      withdrawalRate: Number.parseFloat(form.withdrawalRate),
+      withdrawalRate: readableValue(form.withdrawalRate) as number,
       userAge: isValidAge(age) ? age : undefined,
       coastFireRetirementAge: parseOptionalInteger(form.targetAge) as number,
-      plannedAnnualExpenses: typedExpenses === '' ? undefined : Number.parseFloat(typedExpenses.replace(',', '.')),
+      plannedAnnualExpenses: readableValue(form.plannedExpenses) ?? undefined,
       fireEmergencyFund: fund,
       fireCashToInvestPct: undefined,
       fireDatedFlows: form.datedFlows,

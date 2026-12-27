@@ -30,6 +30,9 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, type NumberDraft, type NumberRule } from '@/lib/utils/numberInput';
+import { SIGNED_EURO } from '@/lib/utils/fireFigures';
 import { Tile, TILE_FILL_LIST_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { categoryLeafKeys, closeIncomeList, isSingleLeafCategory } from '@/components/fire-simulations/whatif/incomeSelection';
 
@@ -48,10 +51,10 @@ const compact = (value: number) => cachedFormatCurrencyEUR(Math.round(value), tr
 /** The typed values, one per input, kept across event switches so nothing is lost. */
 export interface WhatIfEventForm {
   monthsWithoutIncome: string;
-  purchaseAmount: string;
-  savingsDelta: string;
-  expensesDelta: string;
-  windfallAmount: string;
+  purchaseAmount: NumberDraft;
+  savingsDelta: NumberDraft;
+  expensesDelta: NumberDraft;
+  windfallAmount: NumberDraft;
   /** «Quando»: a calendar year as typed; blank = today (RF11). */
   whenYear: string;
 }
@@ -178,13 +181,13 @@ function IncomeSourcePicker({ sources, selected, onToggleLeaf, onToggleCategory,
   );
 }
 
-function AmountField({ id, label, value, onChange, placeholder, step, hint, min }: { id: string; label: string; value: string; onChange: (value: string) => void; placeholder: string; step: string; hint: string; min?: string }) {
+function AmountField({ id, label, value, onChange, placeholder, hint, rule = EURO }: { id: string; label: string; value: NumberDraft; onChange: (value: NumberDraft) => void; placeholder: string; hint: string; rule?: NumberRule }) {
   return (
     <div>
       <Label htmlFor={id} className="text-[13px]">
         {label}
       </Label>
-      <Input id={id} type="number" step={step} min={min} inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={CONTROL_CLASS} />
+      <NumberField id={id} rule={rule} value={value} onChange={onChange} placeholder={placeholder} className={CONTROL_CLASS} messageClassName="mt-1 text-[11px] leading-[1.4]" />
       <p className="mt-1 text-[11px] leading-[1.4] text-muted-foreground">{hint}</p>
     </div>
   );
@@ -276,8 +279,6 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
             value={form.purchaseAmount}
             onChange={(value) => onFormChange({ purchaseAmount: value })}
             placeholder="Es. 30000"
-            step="1000"
-            min="0"
             hint="Esborso una tantum (anticipo casa, auto)."
           />
         </div>
@@ -291,7 +292,7 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
             value={form.savingsDelta}
             onChange={(value) => onFormChange({ savingsDelta: value })}
             placeholder="Es. -6000"
-            step="500"
+            rule={SIGNED_EURO}
             hint={`Negativo = risparmi di meno. Oggi ${compact(annualSavings)} l'anno${event.savingsDelta !== 0 ? `, diventa ${compact(event.savingsAfter)}` : ''}.`}
           />
           <AmountField
@@ -300,7 +301,7 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
             value={form.expensesDelta}
             onChange={(value) => onFormChange({ expensesDelta: value })}
             placeholder="Es. 3000"
-            step="500"
+            rule={SIGNED_EURO}
             hint={`Positivo = nuova spesa ricorrente, alza anche il numero FIRE. Oggi ${compact(annualExpenses)} l'anno${event.expensesDelta !== 0 ? `, diventa ${compact(event.expensesAfter)}` : ''}.`}
           />
         </div>
@@ -314,8 +315,6 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
             value={form.windfallAmount}
             onChange={(value) => onFormChange({ windfallAmount: value })}
             placeholder="Es. 50000"
-            step="1000"
-            min="0"
             hint="Entrata una tantum (eredità, bonus, vendita)."
           />
         </div>
