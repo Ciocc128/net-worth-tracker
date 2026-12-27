@@ -706,7 +706,7 @@ Regole in `lib/utils/fireFigures.ts` e `lib/utils/settingsFigures.ts`. Casi in `
 italiano e in uno inglese. I limiti della composizione ideale non hanno un caso e2e.
 
 Peso (build cloud contro main `4c66ce8`): tetti di FIRE, Impostazioni e Traguardi alzati a 881, 685 e 841
-(`doc/guide/velocita.md`, da confermare).
+(`doc/guide/velocita.md`, confermati da Giorgio il 27/12).
 
 ## 17. Esito di VI3c (27/12/2026)
 
@@ -727,5 +727,4 @@ mano, la residenza e la voce attesa non hanno un caso e2e sull'illeggibile.
 Trovato, non toccato: `e2e/buste-paga.anno-fiscale.spec.ts` è rosso anche su main (si aspetta le aliquote di Torino
 del 09/12 «presunte»; il file dati è del 22/12). Senza quelle tre righe lo scenario passa intero.
 
-Peso: tetto di `/dashboard/buste-paga` alzato a 701 (`doc/guide/velocita.md`, da confermare).
-
+Peso: tetto di `/dashboard/buste-paga` alzato a 701 (`doc/guide/velocita.md`, confermato dal proprietario il 27/12).
