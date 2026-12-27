@@ -4,7 +4,7 @@
 Categoria: Critico e diffuso
 Motivo: un campo può salvare una cifra diversa da quella scritta (§ 2.1) in patrimonio, operazioni, spese,
         dividendi, allocazione e FIRE. 109 campi `type="number"` in 36 componenti e 9 letture diverse (§ 2.2).
-Specifica: Claude | Critica: Codex, due giri | Codice: Claude | Review: Codex (sessione nuova)
+Specifica: Claude | Critica: Codex, due giri | Codice: Claude | Review: Codex (sessione nuova); VI3a–VI3c: Claude, thread nuovo (D-VI10)
 Verifica: casi a mano (§ 6), Vitest, e2e nelle due lingue del browser, prova su iPhone.
 ```
 
@@ -13,7 +13,8 @@ campo da provare: <https://claude.ai/artifact/K4HZMv9N5a4HPvrGRmvmhE>.
 
 **Stato**: D-VI1–9 confermate da Giorgio il 23/12. Prima critica di Codex il 23/12 su `cd9d73d1`: approvabile con
 correzioni, recepite qui (§ 11). Giorgio ha rinunciato alla seconda verifica di Codex (23/12): la
-specifica vale dal merge della PR #359, e VI1 parte dopo. La review di Codex sul codice resta.
+specifica vale dal merge della PR #359, e VI1 parte dopo. La review di Codex sul codice resta per
+VI1 e VI2 (fatte); per VI3a–VI3c vale D-VI10.
 
 ## 1. Obiettivo e perimetro (AFU)
 
@@ -441,6 +442,7 @@ differenza coincide con padding e bordo (24+2 e 8+2), cioè iOS non applica `box
 | D-VI7 | Si conserva ciò che è scritto, entro il tipo: E 2 decimali, % 4, P 8, N interi. Nessun arrotondamento e nessuna correzione in silenzio: fuori dai limiti è un errore. **Cambia RE6**: il fondo di emergenza tiene i centesimi | Arrotondare mostrando la cifra nel campo (prima proposta di Claude): tiene RE6, ma aggiunge una regola speciale per pochi campi. Target a due decimali: tre sottocategorie da 33,33 fanno 99,99 e oggi il controllo le rifiuta; con 33,3333 passano | Una regola sola, e anteprima e salvataggio coincidono da soli. Nei calcoli letti non c'è un vincolo di interi |
 | D-VI8 | Rate manuali: ogni rata **maggiore di zero** e **somma uguale al totale**; se non torna, il salvataggio si ferma e offre «Usa la somma come totale». «Genera campi rate» mette il resto sull'ultima rata. Accumulo a mano: quote e controvalore obbligatori e **maggiori di zero**, come il ricavo di una vendita; ciò che non è stato eseguito si segna «Salta» | Rate a zero, per un mese sospeso. Somma diversa dal totale senza avviso, com'è oggi. Accumulo com'è oggi: vuoto diventa 0 e la riga risulta eseguita per 0 € | Oggi le rate 50 e −20 mostrano 30 ma salvano 50 e 20 (`expenseService.ts:670–673`), e il totale dichiarato si ignora (`:666–667`). Bloccare senza correggere il pulsante rifiuterebbe le rate che genera l'app: 100 in 3 dà 33,33 × 3 = 99,99. Nessuna eccezione a zero trovata nei documenti; «Salta» esiste per acquisti e vendite |
 | D-VI9 | Cinque PR in sequenza: **VI1 → VI2 → VI3a → VI3b → VI3c** (§ 8). PD1 dopo VI1 | VI3 unica: circa 20 componenti di quattro aree in una review sola | Ogni review resta in un'area; l'ultima PR toglie le letture vecchie quando nessuno le usa |
+| D-VI10 | La review del codice di **VI3a, VI3b e VI3c** è di un thread Claude nuovo, una sola per le tre, al posto di Codex (27/12, Giorgio: «Ok Claude») | Codex in sessione nuova, una per PR | Il lettore delle cifre è quello già passato dalla review di Codex in VI1 e VI2; resta il rischio nei salvataggi, che una review a occhi nuovi copre senza usare la quota di Codex |
 
 Le quattro righe uniscono la proposta di Claude e il consiglio di Codex che Giorgio ha inoltrato il 23/12.
 
