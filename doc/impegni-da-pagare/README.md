@@ -6,8 +6,10 @@
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/SfKReZHRcRXFjcC6Ee16Bq, sezioni «1. La base»,
 > «E se non so quando pagherò?» e «Nel piano dei budget». Dove il testo e uno schizzo dicono due cose diverse vale il testo, e la
 > differenza si segnala al proprietario prima di implementarla.
+> Per i passi di § 9 (IM4–IM6): https://claude.ai/artifact/NcsQCTecaaatUzyGypQkSF, che supera gli schizzi precedenti degli stessi passi.
 >
-> **Stato**: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
+> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9) in bozza, da confermare.
+> Prima di allora: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
 > (`lib/utils/commitments.ts`, `ImpegniTile.tsx`). **IM2: casi di § 10.2 approvati e codice scritto** il 2026-12-26
 > (`lib/utils/expectedPeriod.ts`, § 5.5 «Nel codice»), in attesa della review di Codex.
 > IM3 (il piano dei budget) nasce da una sua richiesta delle 17:23: integrazione, regola e ordine sono decisi (17:32);
@@ -28,7 +30,7 @@ conto degli impegni (IM3).
 
 **Escluso**: ricorrenze, rate, entrate, trasferimenti; il tetto, le spese e il risparmio del mese in cui si decide la spesa
 (restano quelli di oggi); Panoramica, email, assistente, PDF; un importo incerto (si scrive una stima e si corregge al
-pagamento); un pagamento in più volte (si riduce la voce e se ne registra un'altra); i passi di § 9.
+pagamento); un pagamento in più volte (si riduce la voce e se ne registra un'altra); i passi di § 9, che hanno un perimetro loro.
 
 ## 3. Stato di partenza
 
@@ -203,8 +205,8 @@ budget sotto `M` la nota ambra prende il posto di quella neutra e tiene «Aggiun
 stampa lo stesso se ci sono voci singole, invece di «—». `⌈M⌉` e la nota si calcolano in centesimi sul totale, prima di dividere
 per i mesi: 960,04 € su 12 mesi chiedono 90 € al mese, non 80 (review di Codex, giro 1).
 
-**Con l'accantonamento** (§ 9, passo 4) una spesa pagata nel 2027 ma assegnata a dicembre 2026 non entra in `I`, `G` e nello
-speso del 2027: i soldi sono già stati contati nel 2026. Da specificare lì.
+**Con l'accantonamento** (§ 9.4) una spesa pagata nel 2027 ma assegnata a dicembre 2026 non entra in `I`, `G` e nello
+speso del 2027: i soldi sono già stati contati nel 2026.
 
 ## 6. Interfaccia
 
@@ -288,16 +290,194 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 | D-IM17 (presa, 23:31) | «vs previsione» confronta il budget come è scritto con la previsione: 600 € contro 900 € promessi dicono «−300 €», in ambra. Il conto del piano resta su `E`. | Confrontare `E`, come prima: diceva «= previsione» accanto alla nota «il budget è più basso». |
 | D-IM18 (presa, 23:55) | Ricorrenze e rate in calendario contano nella soglia `M` come le spese singole: un budget di 700 € su un affitto di 800 € è in ambra, e il piano conta 800. Anche un budget annuale già superato dice perché, senza spese promesse. | Lasciarle fuori da `M`, com'era in IM3: 700 € su 800 si leggeva come un risparmio di 1.200 €. |
 
-## 9. Evoluzioni e punti aperti
+## 9. Gli ultimi tre passi
 
-Decise come direzione (D-IM11), in quest'ordine; ognuna va ancora specificata. Gli schizzi sono nella stessa pagina.
+> **Stato**: bozza del 2026-12-27, **da confermare** dal proprietario (D-IM22–D-IM32, § 9.6). Nessun codice prima dell'OK.
+> Riferimento visivo: la pagina «Ultimi passi degli accantonamenti» (link in testa al dossier); vale il testo.
 
-- **«Hai pagato?» anche per le voci singole con un giorno** in «Da controllare» (cambierebbe D-PR8).
-- **Mese giudicato senza le spese «Fuori dal budget»**: Andamento, freccia sulle spese, nota sul risparmio.
-- **Accantonamento**, «È una spesa di dicembre» sulla stessa voce. Tocca tetto, risparmio, Andamento, email e il piano dei budget
-  (§ 5.6); resta da scegliere quale dei due risparmi è la cifra grande.
-- **P1 · Doppia registrazione.** Chi paga e registra una spesa nuova invece di aprire l'impegno la conta due volte. In IM2 lo
-  dice solo l'elenco. Un avviso nella finestra («Hai un impegno in Viaggi: è questa spesa?») è un seguito da valutare dopo l'uso.
+### 9.1 Il principio: soldi e giudizio
+
+Ogni voce ha due letture, e ogni cifra dell'app dichiara quale usa.
+
+- **Soldi**: il mese di `date`. Spese, entrate, risparmio, tasso, barre dei mesi, mesi in deficit, Movimenti, conti, Analisi, Panoramica,
+  Storico, Rendimenti, FIRE, Centri di costo, Divisione, email periodiche. Non cambia niente.
+- **Giudizio**: il mese a cui la spesa appartiene. Tetto, mosaico, budget mensili e annuali, piano dei budget, email del budget,
+  Andamento del mese, variazione delle spese in Tracciamento.
+
+Una sola funzione pura decide il giudizio, `judgedMonthOf(row)` in un modulo nuovo `lib/utils/judgedMonth.ts`:
+
+| Voce di spesa | Mese di giudizio |
+| --- | --- |
+| `excludeFromBudget` | nessuno |
+| con `spendingMonth` (§ 9.4) | `spendingMonth` |
+| ogni altra | il mese italiano di `date` |
+
+Entrate e trasferimenti non passano da qui. Il **giorno** di giudizio è quello di `date`, oppure l'ultimo del mese per una voce con
+`spendingMonth` (D-IM31).
+
+### 9.2 IM4 · «Hai pagato?»
+
+**Chi chiede** (`selectPaymentChecks(rows, todayIso)`), se valgono tutte:
+
+1. `amount < 0`, tipo `fixed`, `variable` o `debt`; non di una serie (`isSeriesRow`); non una commissione;
+2. ha un giorno (`hasNoDay` falso), e quel giorno è ≤ oggi e ≥ `PAYMENT_CHECK_FROM`, il giorno del merge;
+3. il giorno di `createdAt` è **prima** del giorno della voce: una spesa scritta il giorno stesso o dopo non chiede (D-IM22);
+4. `debitCheck` assente.
+
+Una voce senza un giorno certo resta in «Impegni da pagare» (D-IM10) e non chiede qui.
+
+**Dove**: «Da controllare», stesse condizioni di presenza (periodo che contiene oggi, lettura riuscita, demo con pulsanti spenti).
+Ordine: spese singole, poi serie, poi «la rinnovi?»; tra le singole dal giorno più recente, poi importo decrescente, poi `id`. Il conteggio in testa
+le comprende. «Sono tutti arrivati» conta e chiude solo le righe di serie.
+
+**Parole**: «Hai pagato {nome}?»; seconda riga come oggi («previsto oggi, 15 apr · Conto Corrente», a 390 senza conto). Lettura, prima delle
+altre frasi: «Una spesa prevista è arrivata al suo giorno: dimmi se l'hai pagata.», «Due spese previste sono arrivate al loro
+giorno: dimmi se le hai pagate.» Pulsanti «Sì, pagato» · «Non ancora».
+
+| Risposta | Effetto |
+| --- | --- |
+| «Sì, pagato» | `debitCheck: 'arrived'`, `debitCheckOn: oggi`. Il conto si muove alla data, come oggi (D-IM23). |
+| Tocco sulla riga e salvataggio | Vale come risposta (`'edited'`) se il giorno salvato è ≤ oggi. |
+| «Non ancora» | Apre «Quando la paghi?» (sotto). Chiudere la finestra non cambia niente. |
+| Nessuna | La voce conta come pagata e la domanda resta; esce dopo 12 mesi con la finestra dei promemoria (D-PR15). |
+
+**«Quando la paghi?»** (`ResponsiveModal` `sm`, D-IM24). Sotto il titolo nome, importo e, solo se la voce ha già mosso il conto, «Tornano su
+{conto} fino al nuovo giorno.»
+
+- **Data**, vuota: una data proposta e sbagliata sposterebbe soldi. Solo da domani in poi. «Sposta» è spento finché manca.
+- **«Non so il giorno»**: Da ed Entro, con regole e limiti di § 5.3; la voce perde il conto (D-IM9). Non c'è per `debt` né per una voce con
+  commissione, come in § 5.4.
+- **«Non la pago più»**: elimina voce e commissione come «Non è arrivato» (`removeMissingDebit`), con «Annulla» per 8 secondi.
+- **«Sposta»** scrive la voce con le regole di ogni modifica: guardia sulla voce cambiata nel frattempo, `editedRowSettlement`, commissione
+  spostata con la voce, debito di un prestito restituito. Messaggi: «Weekend alle terme spostato al 30 aprile.»; con il conto già mosso, «… al 30 aprile:
+  300 € tornati su Conto Corrente.»; senza giorno, «Weekend alle terme: da pagare tra maggio e giugno.».
+
+**`debitCheck` a ogni salvataggio di una voce singola**, da qualunque punto: se la voce **come sarà salvata** soddisferebbe le regole 1–3, scrive
+`'edited'`; se il suo giorno è dopo oggi o manca, cancella `debitCheck` e `debitCheckOn`, così chiederà di nuovo. Si valuta la voce
+nuova e non quella aperta: altrimenti dare il giorno di oggi a una voce di IM2 farebbe comparire subito «Hai pagato?».
+
+Supera D-PR8 per le sole voci singole; il resto di quella decisione vale.
+
+### 9.3 IM5 · Il mese giudicato senza «Fuori dal budget»
+
+`X` = spese «fuori dal budget» del mese a schermo, fino a oggi se è in corso. **Ogni confronto tra spese le toglie da entrambi i lati** (D-IM25);
+nessun totale cambia.
+
+- **Andamento, giorno per giorno**: area, calendario, tre confronti e zona «oltre il tetto» sul giudizio. Con `X > 0` una linea a puntini
+  mostra il totale vero, voce di legenda «Con le spese fuori dal budget».
+  Frase: «Al 25 aprile hai speso 1.800 €, di cui 300 € fuori dal budget. Senza, sei come un mese normale agli stessi giorni.»; con uno scarto,
+  «Senza, sono 120 € in più di un mese normale agli stessi giorni.». La prima cifra resta quella di «Spese». Con `X = 0` la frase di oggi.
+- **Mesi a confronto**: tutti i punti, la media, il minimo e il massimo sul giudizio. Frase con `X > 0`: «Al 25 aprile hai speso 1.500 € senza
+  i 300 € fuori dal budget, come la media.», poi la posizione di oggi.
+- **«Scegli i mesi»**: totali e «fuori scala» sul giudizio. Le scelte salvate restano: nominano un mese, non una cifra.
+- **Variazione delle spese** (riquadro e frase in alto, ogni periodo con un confronto): giudizio contro giudizio. Con `X > 0` la didascalia aggiunge
+  «, senza 300 € fuori dal budget»; se la spesa esclusa è solo nel periodo di confronto, «, senza le spese fuori dal budget».
+- **Risparmio**: cifra e tasso di oggi; con `X > 0` la didascalia diventa «10,0%, dopo 300 € fuori dal budget». **Mai** un secondo risparmio «senza»
+  (D-IM26): se la spesa è un acquisto rimborsato, il rimborso è già tra le entrate e verrebbe contato due volte.
+- **Restano reali**: titolo e tono del verdetto generico, mesi in deficit, migliore e peggiore, barre, «Fine mese» senza tetto. Un mese in cui esce più
+  di quanto entra resta in rosso.
+- La variazione in Analisi e in Panoramica resta sui soldi (D-IM32): può differire da quella di Tracciamento, che lo dichiara.
+
+### 9.4 IM6 · «È una spesa di dicembre»
+
+**Campo**: `spendingMonth?: string` (`YYYY-MM`), il mese in cui la spesa è stata decisa. Assente = quello di `date`; nessuna migrazione. Una voce
+sola: quando si paga non c'è niente da collegare.
+
+**Nella finestra della spesa**, sotto «Fuori dal budget»: interruttore «È una spesa di {mese in corso}», spento, con la riga «Pesa sul tetto e sui budget
+di dicembre, non su quelli di aprile. Il conto si muove il 15 aprile.» (senza un giorno la seconda frase manca).
+
+- C'è per una voce singola `fixed` o `variable` con la data, o l'ultimo mese possibile, **dopo** il mese in corso. Non c'è con ricorrenza o rate,
+  per una commissione, né con «Fuori dal budget» acceso: accenderlo spegne questo e toglie il campo.
+- Il mese proposto è sempre quello di oggi; non si sceglie (D-IM28). In modifica una voce che ha già un mese lo mostra e si può solo spegnere.
+- Al salvataggio il campo si cancella se il mese di `date` è ≤ `spendingMonth`, se la voce diventa di un altro tipo o entra in una serie.
+- La commissione prende lo stesso `spendingMonth`. «Non ancora», «So il giorno» e una data più avanti lo conservano.
+
+**Tetto.** `P(m)` = somma delle voci con `spendingMonth = m` e la data dopo la fine di `m`, pagate o no.
+
+- `R = tetto − S − C − P`, dove `S` e `C` contano solo le voci il cui mese di giudizio è quello a schermo. «Al giorno» usa questo `R`.
+- Frase: «Sul tetto di 1.700 € hai speso 1.100 € e ne hai già promessi 400: restano 200 € …». Con anche il calendario: «hai speso 1.100 €, ne hai 50
+  in calendario e 400 già promessi».
+- La stima di fine mese sul tetto aggiunge `P` una volta, senza proiettarlo. La riga del risparmio stimato **non** lo toglie: «… un risparmio di circa 2.400 €, di cui 400 €
+  già promessi.».
+- `S > tetto`: «superato», come oggi. `S ≤ tetto` ma `R ≤ 0` solo per effetto di `P`: «A dicembre il tetto è già tutto impegnato.», senza un giorno.
+- Nel mese del pagamento la frase aggiunge «I 300 € di dicembre non contano.».
+- **«Hai anche … da pagare più avanti»** somma solo gli impegni **senza** `spendingMonth` del mese in corso: gli altri sono già tolti dal tetto. Senza
+  un tetto li somma tutti.
+
+**Mosaico** (D-IM30): `P` è una cella propria «Già promessi 400 €», a puntini, dentro il tetto e fuori dai budget mensili per categoria. Non si apre; non c'è
+senza tetto, nella vista per tipo, dentro una categoria e in un mese chiuso. Nel mese del pagamento la voce non ha cella, e sotto il mosaico: «Weekend alle terme 300 €:
+spesa di dicembre.».
+
+**Budget annuali**: la voce pesa per intero sull'anno e sul mese di `spendingMonth`. **Piano dei budget** (§ 5.6): `R`, `I`, `G`, `O` e `F` leggono il mese di giudizio. Una voce
+pagata nel 2027 e di dicembre 2026 non entra nel piano 2027 ed entra nello storico a dicembre; una del 2027 pagata nel 2028 entra in `I` e, finché non è pagata, in `G`.
+
+**Andamento** (D-IM31): nel mese di giudizio la voce entra l'**ultimo giorno**, come «già in calendario» finché il mese è in corso. A mese chiuso conta nel
+totale e nelle medie: «A dicembre hai speso 1.100 € e ne hai promessi 400: 380 € in più di un mese normale sull'intero mese.». Nel mese del pagamento si comporta come `X`
+di § 9.3, con «di dicembre» al posto di «fuori dal budget». Con entrambe: «di cui 500 € fuori dal budget o di altri mesi».
+
+**Risparmio** (D-IM27, variante A): la cifra resta entrate − spese. Nota a dicembre: «di cui 400 € già promessi»; quando sono tutti pagati «di cui 400 € per spese pagate
+dopo»; se il risparmio è minore di `P`, «400 € già promessi». Ad aprile: «dopo 300 € di dicembre». Sotto «Spese» a dicembre: «più 400 € già promessi».
+
+**Differenza tra promesso e pagato** (D-IM29): la voce ha un solo importo, tutto del mese di giudizio. Pagare 330 € invece di 300 porta dicembre a 430 di `P`
+e lascia aprile com'è. Eliminare la voce la toglie da dicembre.
+
+**Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «spesa di dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta.
+
+**Letture.** Un mese passato ha bisogno di voci datate dopo la finestra di Tracciamento. Serve una lettura in più, per `userId` e `spendingMonth` tra i mesi della finestra; stessa
+cosa per il piano e per l'email. Con `in` su al massimo 30 mesi dovrebbero bastare gli indici a campo singolo: da verificare in implementazione; se serve un indice composto, si pubblica
+a mano e lo si dice. Le righe lette due volte si uniscono per `id`. Finché la lettura è in corso o fallita, il tetto non si mostra come certo: vale il verdetto generico.
+
+### 9.5 Piano
+
+In quest'ordine, una PR ciascuna.
+
+| Task | Contenuto | File principali |
+| --- | --- | --- |
+| **IM4** | § 9.2 | `recurringReminders.ts`, `useRecurringReminders.ts`, `recurringReminderService.ts`, `DaControllareTile.tsx`, `ExpenseDialog.tsx`, finestra nuova |
+| **IM5** | §§ 9.1, 9.3 | nuovo `judgedMonth.ts`; `spendingTrend.ts`, `tracciamentoSummary.ts`, `cashflowNarrative.ts`, `AndamentoTile.tsx`, `CashflowKpiTrio.tsx` |
+| **IM6a** | § 9.4: campo, interruttore, lettura, tetto, mosaico, budget annuali, piano, email del budget | `types/expenses.ts`, `ExpenseDialog.tsx`, `expenseService.ts`, `trackingBudget.ts`, `budgetMosaic.ts`, `budgetUtils.ts`, `annualQuota.ts`, `budgetPlan.ts`, `weeklyBudgetEmailService.ts` |
+| **IM6b** | § 9.4: Andamento, variazione, note, elenco, Movimenti | i file di IM5, `commitments.ts`, `TransactionFeed.tsx` |
+
+IM6a e IM6b escono insieme: con la sola prima, Andamento conterebbe ad aprile quello che il tetto conta a dicembre.
+
+```
+IM4
+Categoria: Critico (proposta)
+Motivo: «Non ancora» restituisce soldi a un conto e sposta una voce (editedRowSettlement, applyBalanceEffects, applyDebtRepaymentEdit).
+Specifica: Claude | Critica: nessuna (nessun calcolo nuovo) | Codice: Claude | Review: Codex
+Verifica: § 10.4; e2e sugli emulatori; sul Mac perf:budget, mobile:budget, sguardo a 1440/390
+
+IM5
+Categoria: Critico (proposta)
+Motivo: cambia media, scarto e variazione delle spese già a schermo (buildSpendingTrend, computePeriodDelta).
+Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Verifica: § 10.5; e2e Tracciamento; sul Mac come IM4
+
+IM6a, IM6b
+Categoria: Critico e diffuso (proposta)
+Motivo: cambia «puoi spendere ancora», budget, piano ed email; ogni lettore del giudizio deve usare lo stesso mese.
+Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Verifica: § 10.6; e2e di Tracciamento e del piano; sul Mac come IM4
+```
+
+### 9.6 Decisioni da confermare
+
+| ID | Proposta | Alternativa scartata e motivo |
+| --- | --- | --- |
+| D-IM22 | «Hai pagato?» solo per le spese registrate prima del loro giorno. | Per tutte: una domanda per ogni spesa segnata oggi. |
+| D-IM23 | Il conto si muove il giorno previsto; «Non ancora» lo riporta com'era. | Fermo fino alla risposta: chi se ne dimentica ha un saldo sbagliato. |
+| D-IM24 | «Non ancora» apre una finestra piccola: data, «Non so il giorno», «Non la pago più». | Tutta la finestra della spesa: più campi per cambiare una data. |
+| D-IM25 | I confronti tra spese tolgono «Fuori dal budget» da ogni mese. | Solo dal mese a schermo, come nel primo schizzo: sembrerebbe sempre migliore del vero. |
+| D-IM26 | Il risparmio non si ricalcola: lo spiega una nota. | «500 € senza il weekend», come nel primo schizzo: con un rimborso conta due volte gli stessi soldi. |
+| D-IM27 | **A**: la cifra grande del risparmio è quella dei soldi usciti. | **B**: la spesa già contata a dicembre. Entrate − spese non darebbe più il risparmio accanto, e Storico direbbe un'altra cifra. |
+| D-IM28 | Il mese è sempre quello in cui registri la spesa. | Assegnare a dicembre una spesa scritta a gennaio: cambia un mese chiuso. |
+| D-IM29 | La differenza tra promesso e pagato resta nel mese di giudizio. | Nel mese del pagamento: due importi sulla stessa voce e, pagando meno, una spesa negativa. |
+| D-IM30 | Cella propria nel mosaico; nel budget annuale dell'anno in cui è decisa. | Dentro la categoria: il rosso passerebbe da aprile a Regali di dicembre. |
+| D-IM31 | In Andamento entra l'ultimo giorno del mese di giudizio. | Fuori da entrambi i mesi: sparirebbe da ogni media. |
+| D-IM32 | Cambiano solo Tracciamento, piano dei budget ed email del budget. | Anche Analisi e Panoramica: non tornerebbero con Storico. |
+
+**P1 · Doppia registrazione** (aperto). Chi registra una spesa nuova invece di aprire l'impegno la conta due volte. IM4 lo fa emergere il giorno previsto («Non la pago più» toglie
+il doppione); l'avviso nella finestra della spesa resta da valutare dopo l'uso.
 
 ## 10. Criteri di accettazione
 
@@ -368,3 +548,44 @@ La colonna «Oggi» dei casi 1, 2, 3 e 5 è stata verificata eseguendo il codice
     `E` = 1.500, minimo ⌈105⌉ = 110, riducibile 400. Con 500 oltre: «mancano 100 €». Con 400 oltre: budget **110**, `E` = 1.100.
 14. **Arrotondamento**: 1.000 promessi, nessuno storico, `r` = 12, budget al mese → «Usa» **90** (non 80); all'anno 1.000. Con 1.020
     all'anno → 1.020 (non 1.000).
+
+### 10.4 IM4, casi da approvare prima del codice
+
+Conto a 2.000 €; Weekend −300 € registrato il 25/12/2026 per il 15/04/2027.
+
+1. 14/04: sta in «Impegni da pagare», nessuna domanda. 15/04: esce dall'elenco e «Da controllare» chiede. Dopo la regolazione il conto è a **1.700 €**.
+2. «Sì, pagato» → domanda chiusa, conto **1.700 €**. Se la risposta arriva prima della regolazione, il conto scende comunque quel giorno.
+3. «Non ancora», 30/04, dopo la regolazione → conto **2.000 €**, voce di nuovo nell'elenco; il 30/04 richiede e il conto torna a **1.700 €**. Prima della
+   regolazione: il conto non si muove mai due volte.
+4. «Non ancora», «Non so il giorno», maggio–giugno → conto **2.000 €**, nessun conto sulla voce, aprile senza i 300 €.
+5. «Non la pago più» → conto **2.000 €**; «Annulla» → **1.700 €** e la domanda c'è ancora.
+6. Tocco, 320 €, salva → conto **1.680 €**, nessuna domanda.
+7. Non chiedono: una spesa di oggi scritta oggi; una del 10 scritta il 12; un'entrata; un trasferimento; una commissione; una voce senza giorno.
+8. Lisbona, senza giorno: il 12/06 «So il giorno», 12 giugno → nessuna domanda. Una voce già pagata e riportata nel futuro chiederà di nuovo.
+
+### 10.5 IM5, casi da approvare prima del codice
+
+Marzo: spese 1.500 €. Aprile: entrate 2.000 €, spese 1.800 € di cui 300 € fuori dal budget. Mesi chiusi: undici da 1.500 € e uno da 2.700 € di cui 1.200 € fuori dal budget.
+
+1. Media: oggi il mese da 2.700 € è fuori scala e la media è 1.500 €. Con IM5 vale 1.500 € e rientra: media di 12 mesi, **1.500 €**.
+2. Aprile chiuso: scarto 1.500 − 1.500 = **0**, «come un mese normale». Oggi +300 €.
+3. Variazione su marzo: (1.500 − 1.500) / 1.500 = **0%**. Oggi +20%.
+4. Maggio con 1.500 €, su aprile: **0%**. Oggi (1.500 − 1.800) / 1.800 = −16,7%.
+5. Risparmio di aprile **200 €**, 10,0%, «dopo 300 € fuori dal budget». Con in più un rimborso di 300 €: **500 €**, 21,7%, stessa nota.
+6. Spese fuori dal budget di 800 € invece di 300: risparmio **−300 €**, titolo e tono in rosso come oggi.
+7. Senza voci fuori dal budget nella finestra ogni cifra e frase resta identica a oggi.
+
+### 10.6 IM6, casi da approvare prima del codice
+
+Tetto 1.700 €. Dicembre 2026: entrate 3.500 €, spese 1.100 €. Regalo −100 € al 15/01/2027 e Weekend −300 € al 15/04/2027, entrambi «di dicembre». Aprile 2027: entrate 2.000 €, spese 1.800 € con il Weekend.
+
+1. Dicembre: 1.700 − 1.100 − 400 = **200 €**. Spese 1.100 €, risparmio **2.400 €**, «di cui 400 € già promessi». La frase «Hai anche … da pagare» non c'è.
+2. Aprile: 1.700 − 1.500 = **200 €**. Spese 1.800 €, risparmio **200 €**, «dopo 300 € di dicembre».
+3. Con tetto a 1.450 €: 1.450 − 1.100 − 400 = −50 → «A dicembre il tetto è già tutto impegnato.», 50 € oltre.
+4. Budget Regali di 100 € al mese, niente speso: a dicembre la sua cella non è in rosso; i 400 € stanno in «Già promessi». Regali da 400 € all'anno: usati **400** nel 2026, **0** nel 2027.
+5. Piano 2027 da dicembre: le due voci non sono in `I` né in `G`; nessuna nota «già promessi».
+6. Andamento, un mese normale a 1.120 €: dicembre chiuso 1.100 + 400 = 1.500 → **+380 €**. Aprile: giudizio 1.500 €.
+7. Il Weekend costa 330 €: `P` di dicembre **430 €**, «puoi spendere ancora» di aprile ancora **200 €**.
+8. Weekend anticipato al 30/12/2026 → `spendingMonth` assente; dicembre: spese 1.400 €, `P` 100, resta **200 €**.
+9. «Fuori dal budget» acceso sul Weekend → `spendingMonth` assente; dicembre 1.700 − 1.100 − 100 = **500 €**; aprile invariato.
+10. Conti, Storico, Analisi e Panoramica identici con l'interruttore acceso o spento.
