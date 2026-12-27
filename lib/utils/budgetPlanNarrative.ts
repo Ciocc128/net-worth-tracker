@@ -148,8 +148,10 @@ export function describeVoiceNote(
     const annual = budget.period === 'annual';
     const spent = voice.singlesAhead - voice.promised + (annual ? voice.spentInClosedMonths : 0) > 0.005;
     const ahead = voice.seriesAhead > 0 ? 'in calendario' : promised ? 'promessi' : null;
-    let what = 'Già spesi';
-    if (ahead && spent) what = `Già spesi o ${ahead}`;
+    // A closed month can hold money set aside and still in the account.
+    const past = annual && voice.setAsideInClosedMonths > 0.005 ? 'Già spesi o accantonati' : 'Già spesi';
+    let what = past;
+    if (ahead && spent) what = past === 'Già spesi' ? `Già spesi o ${ahead}` : `Già spesi, accantonati o ${ahead}`;
     else if (ahead) what = voice.seriesAhead > 0 ? 'In calendario' : 'Già promessi';
     // Up to the euro: 900,40 promised against a budget of 900 must not read «già promessi 900».
     // Cents on the whole, before dividing: 960,04 a year is above 80 a month, and must print 81.

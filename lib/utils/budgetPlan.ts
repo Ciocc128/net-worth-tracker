@@ -7,7 +7,8 @@
  * (the window `planWindow`, lib/utils/expenseWindows.ts), never the monthly totals, which know
  * neither `excludeFromBudget` nor the series (D-PB14). Euro amounts, rounded only where the
  * dossier says so. A voice is measured with the same gate as every other budget figure
- * (`expenseMatchesItem`: absolute value, `countsTowardBudget`).
+ * (`expenseMatchesItem`: absolute value, `countsTowardBudget`) and in the month it is JUDGED in: a row set aside
+ * belongs to the month it was decided in (doc/impegni-da-pagare/README.md § 9.4). The income and `F` stay on dates.
  */
 
 import type { BudgetItem, BudgetPeriod, BudgetYearPlan } from '@/types/budget';
@@ -18,6 +19,7 @@ import { isSeriesRow } from '@/lib/utils/recurringReminders';
 import { PLAN_HISTORY_MONTHS, planYear } from '@/lib/utils/expenseWindows';
 import { resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
 import { getItalyDateIso, getItalyMonthYear, toDate } from '@/lib/utils/dateHelpers';
+import { isSetAside } from '@/lib/utils/judgedMonth';
 
 // The year and the history's length live with the window that reads them (`planWindow`), so the
 // pages that import the windows do not pull this module in.
@@ -33,6 +35,13 @@ const monthIndex = (year: number, month: number) => year * 12 + month - 1;
 
 function monthIndexOf(date: Expense['date']): number {
   const { year, month } = getItalyMonthYear(toDate(date));
+  return monthIndex(year, month);
+}
+
+/** The month a spending row is judged in, as an index. */
+function judgedIndexOf(row: Expense): number {
+  if (!isSetAside(row)) return monthIndexOf(row.date);
+  const [year, month] = (row.spendingMonth as string).split('-').map(Number);
   return monthIndex(year, month);
 }
 
@@ -75,12 +84,18 @@ function planMonths(now: Date): PlanMonths {
  * `n`: the history months from the account's first row on, at most 12; 0 = no history. `oldest`
  * is the day of the account's first row when the caller knows it (`bounds`): the rows alone
  * start at the window, and a quiet first month of the window would otherwise read as a young
- * account.
+ * account. `indexOf` is the month a row counts from: its date's, or for the spending voices the judged one, so that
+ * an account whose only row was set aside in December has December behind it.
  */
-export function coveredMonths(rows: readonly Expense[], now: Date, oldest: Date | null = null): number {
+export function coveredMonths(
+  rows: readonly Expense[],
+  now: Date,
+  oldest: Date | null = null,
+  indexOf: (row: Expense) => number = (row) => monthIndexOf(row.date),
+): number {
   const { historyFrom, historyTo } = planMonths(now);
   let first = oldest ? monthIndexOf(oldest) : Number.POSITIVE_INFINITY;
-  for (const row of rows) first = Math.min(first, monthIndexOf(row.date));
+  for (const row of rows) first = Math.min(first, indexOf(row));
   if (!Number.isFinite(first)) return 0;
   return Math.max(0, historyTo - Math.max(first, historyFrom) + 1);
 }
@@ -151,8 +166,10 @@ export interface VoiceForecast {
   peakShare: number;
   /** `R`: spent in the CLOSED months of the planned year (0 in December). */
   spentInClosedMonths: number;
-  /** Spent in the planned year up to today (what an annual budget has already used). */
+  /** Spent in the planned year up to today, or set aside in it: what an annual budget has already used. */
   spentToDate: number;
+  /** The part of `spentInClosedMonths` set aside and not paid yet: «Già spesi o accantonati». */
+  setAsideInClosedMonths: number;
   /** `O`: the history without the series rows, per month. */
   ordinaryMonthly: number;
   /** `Σ C(m)`: what the series put in the months still to live. */
@@ -177,7 +194,7 @@ export interface PlanReader {
 
 export function createPlanReader({ rows, now, oldest = null }: PlanContext): PlanReader {
   const months = planMonths(now);
-  const n = coveredMonths(rows, now, oldest);
+  const n = coveredMonths(rows, now, oldest, judgedIndexOf);
   const todayIso = getItalyDateIso(now);
   const { expected, openMonthly } = seriesCalendar(rows, now);
 
@@ -188,12 +205,13 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
     let seriesHistory = 0;
     let spentInClosedMonths = 0;
     let spentToDate = 0;
+    let setAsideInClosedMonths = 0;
     let singlesAhead = 0;
     let promised = 0;
 
     for (const row of rows) {
       if (!expenseMatchesItem(row, item)) continue;
-      const index = monthIndexOf(row.date);
+      const index = judgedIndexOf(row);
       const amount = Math.abs(row.amount);
       if (index >= months.historyFrom && index <= months.historyTo) {
         total += amount;
@@ -202,12 +220,15 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       }
       if (index >= months.yearFrom && index <= months.yearTo) {
         const past = getItalyDateIso(toDate(row.date)) <= todayIso;
-        if (index < months.remainingFrom) spentInClosedMonths += amount;
-        else if (!isSeriesRow(row)) {
+        if (index < months.remainingFrom) {
+          spentInClosedMonths += amount;
+          if (!past) setAsideInClosedMonths += amount;
+        } else if (!isSeriesRow(row)) {
           singlesAhead += amount;
           if (!past) promised += amount;
         }
-        if (past) spentToDate += amount;
+        // Set aside counts from the month it was decided in: that money can no longer be cut (§ 9.4).
+        if (past || isSetAside(row)) spentToDate += amount;
       }
     }
 
@@ -225,6 +246,7 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       peakShare: total > 0 ? Math.max(...byMonth.values()) / total : 0,
       spentInClosedMonths,
       spentToDate,
+      setAsideInClosedMonths,
       ordinaryMonthly,
       seriesAhead,
       singlesAhead,

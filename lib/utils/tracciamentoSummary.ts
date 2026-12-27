@@ -22,7 +22,7 @@ import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { FIXED_EXPENSE_TYPES } from '@/lib/utils/spendingProjection';
-import { splitJudgedRows } from '@/lib/utils/judgedMonth';
+import { isSetAside, mergeReasons, monthRangeOf, setAsideBeyond, splitJudgedRows, sumAmounts, type LeftOutReason, type MonthRange } from '@/lib/utils/judgedMonth';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 
 // ─── The phone composition: the ids and the strip (since 2026-10-12) ──────────
@@ -243,10 +243,17 @@ export function summarizeScheduled(expenses: Expense[], now: Date): ScheduledSli
  * adds the latter as it is — a row due on the 27th is neither "spent" on the 22nd nor to be
  * scaled by 31/22.
  *
+ * `setAsideOnce` also lands once what was set aside in an earlier month (doc/impegni-da-pagare § 9.4): Tracciamento
+ * asks for it, Panoramica keeps its figure as it is (D-IM32).
+ *
  * The split is by DAY, like `isScheduledRow`: today belongs to what is already booked, because
  * today is one of the days the pace divides by.
  */
-export function splitSpendingAtDate(expenses: Expense[], now: Date): { fixedToDate: number; spentToDate: number; scheduled: number } {
+export function splitSpendingAtDate(
+  expenses: Expense[],
+  now: Date,
+  { setAsideOnce = false }: { setAsideOnce?: boolean } = {},
+): { fixedToDate: number; spentToDate: number; scheduled: number } {
   let fixedToDate = 0;
   let spentToDate = 0;
   let scheduled = 0;
@@ -258,7 +265,7 @@ export function splitSpendingAtDate(expenses: Expense[], now: Date): { fixedToDa
       spentToDate += Math.abs(expense.amount);
       // Landing once: fixed and debt rows, and the «Fuori dal budget» ones (purchases made for
       // someone else — counted once, never scaled by the days left; doc/cashflow-revisione § 5.1).
-      if (FIXED_EXPENSE_TYPES.has(expense.type) || expense.excludeFromBudget === true) fixedToDate += Math.abs(expense.amount);
+      if (FIXED_EXPENSE_TYPES.has(expense.type) || expense.excludeFromBudget === true || (setAsideOnce && isSetAside(expense))) fixedToDate += Math.abs(expense.amount);
     }
   }
   return { fixedToDate, spentToDate, scheduled };
@@ -369,8 +376,10 @@ export interface PeriodDelta {
   /** Percent change against the previous period; null when the previous value is zero. */
   income: number | null;
   expenses: number | null;
-  /** The «Fuori dal budget» euros the spending change left out of each side; absent when nothing was judged. */
-  leftOut?: { current: number; previous: number };
+  /** The euros the spending change left out of each side and why; absent when nothing was judged. */
+  leftOut?: { current: number; previous: number; reason: LeftOutReason };
+  /** The euros it ADDED to each side: set aside in that window's months and paid after them. */
+  setAside?: { current: number; previous: number };
 }
 
 function percentChange(current: number, previous: number): number | null {
@@ -388,13 +397,56 @@ export function computePeriodDelta(current: PeriodCashflowTotals, previous: Peri
 /**
  * The change of the two comparable windows as a judgement reads it (doc/impegni-da-pagare § 9.3, D-IM25):
  * income on every row, spending without the «Fuori dal budget» ones on BOTH sides. A previous side that is
- * only such rows is worth zero, so there is no percentage.
+ * only such rows is worth zero, so there is no percentage. `months` says which months each side covers and what
+ * was set aside in them; without it every row set aside is left out.
  */
-export function computeJudgedDelta(currentRows: readonly Expense[], previousRows: readonly Expense[]): PeriodDelta {
-  const current = splitJudgedRows(currentRows);
-  const previous = splitJudgedRows(previousRows);
-  const delta = computePeriodDelta(summarizePeriodCashflow(current.judged), summarizePeriodCashflow(previous.judged));
-  return { ...delta, leftOut: { current: current.leftOut, previous: previous.leftOut } };
+export function computeJudgedDelta(
+  currentRows: readonly Expense[],
+  previousRows: readonly Expense[],
+  months?: { current: JudgedMonths; previous: JudgedMonths },
+): PeriodDelta {
+  const side = (rows: readonly Expense[], covered?: JudgedMonths) => {
+    const split = splitJudgedRows(rows, covered?.range);
+    const setAside = covered?.setAside ?? 0;
+    const totals = summarizePeriodCashflow(split.judged);
+    return { ...split, setAside, totals: { ...totals, expenses: totals.expenses + setAside } };
+  };
+  const current = side(currentRows, months?.current);
+  const previous = side(previousRows, months?.previous);
+  return {
+    ...computePeriodDelta(current.totals, previous.totals),
+    leftOut: { current: current.leftOut, previous: previous.leftOut, reason: mergeReasons(current.reason, previous.reason) },
+    setAside: { current: current.setAside, previous: previous.setAside },
+  };
+}
+
+export interface JudgedMonths {
+  range: MonthRange;
+  /** Set aside in those months and paid after them. */
+  setAside: number;
+}
+
+/**
+ * The change `period` prints beside its totals. `rows` are the window's plus the ones set aside in its months. What is
+ * set aside enters only windows of whole months: in the month in progress both sides stop at today's day, where it has
+ * no place (§ 9.4). `complete` false = the set-aside read is missing: the income alone is comparable.
+ */
+export function computeComparisonDelta(rows: Expense[], period: Period, now: Date, complete = true): PeriodDelta | null {
+  const current = currentComparisonWindow(period, now);
+  const previous = previousComparisonWindow(period, now);
+  if (!current || !previous) return null;
+  const currentRows = filterExpensesByPeriod(rows, current);
+  const previousRows = filterExpensesByPeriod(rows, previous);
+  if (!complete) {
+    const real = computePeriodDelta(summarizePeriodCashflow(currentRows), summarizePeriodCashflow(previousRows));
+    return { ...real, expenses: null };
+  }
+  const running = period.kind === 'month' && relateMonthToToday(period, now) === 'current';
+  const covered = (window: Period): JudgedMonths => {
+    const range = monthRangeOf(window);
+    return { range, setAside: running ? 0 : sumAmounts(setAsideBeyond(rows, range)) };
+  };
+  return computeJudgedDelta(currentRows, previousRows, { current: covered(current), previous: covered(previous) });
 }
 
 // ─── Month windows ────────────────────────────────────────────────────────────
