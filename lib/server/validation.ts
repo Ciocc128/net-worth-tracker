@@ -340,7 +340,7 @@ function refineAssetTransaction(
     type?: 'buy' | 'sell' | 'adjustment';
     quantity?: number;
     fees?: number;
-    linkedCashAssetId?: string;
+    linkedCashAssetId?: string | null;
     withheldTaxEur?: number;
   },
   ctx: z.RefinementCtx
@@ -361,7 +361,7 @@ function refineAssetTransaction(
       message: 'Una rettifica non prevede commissioni.',
     });
   }
-  if (data.type === 'adjustment' && data.linkedCashAssetId !== undefined) {
+  if (data.type === 'adjustment' && data.linkedCashAssetId != null) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['linkedCashAssetId'],
@@ -381,9 +381,16 @@ function refineAssetTransaction(
 
 export const assetTransactionDataSchema = assetTransactionBaseSchema.superRefine(refineAssetTransaction);
 
-/** PUT payload: every field optional, and a trade can never be moved to another asset. */
+/**
+ * PUT payload: every field optional, and a trade can never be moved to another asset. `null` takes the settlement
+ * account or the note off the trade; an absent key keeps it.
+ */
 export const assetTransactionUpdateSchema = assetTransactionBaseSchema
   .omit({ assetId: true })
+  .extend({
+    linkedCashAssetId: assetTransactionBaseSchema.shape.linkedCashAssetId.nullable(),
+    note: assetTransactionBaseSchema.shape.note.nullable(),
+  })
   .partial()
   .superRefine(refineAssetTransaction);
 

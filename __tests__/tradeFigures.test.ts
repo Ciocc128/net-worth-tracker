@@ -1,7 +1,7 @@
 /** The typed figures of a trade (doc/specs/virgola-importi.md § 6.2.1, 6.2.3, 6.2.6, 6.3.1). Every figure is invented. */
 import { describe, expect, it } from 'vitest';
 import { EMPTY_DRAFT, EURO, PRECISE, priceRule, seedDraft, typeDraft, type NumberRule } from '@/lib/utils/numberInput';
-import { readTradeFigures, resolveFeesToSend, type TradeFigureContext } from '@/lib/utils/tradeFigures';
+import { readTradeFigures, resolveClearedToSend, resolveFeesToSend, type TradeFigureContext } from '@/lib/utils/tradeFigures';
 
 const PRICE = priceRule('EUR');
 const written = (text: string, rule: NumberRule = EURO) => typeDraft(EMPTY_DRAFT, text, rule);
@@ -64,5 +64,17 @@ describe('resolveFeesToSend', () => {
     expect(resolveFeesToSend(undefined, undefined)).toBeUndefined();
     expect(resolveFeesToSend(0, undefined)).toBeUndefined();
     expect(resolveFeesToSend(0, 0)).toBeUndefined();
+  });
+});
+
+describe('resolveClearedToSend', () => {
+  it('sends null to take away what the trade had: an absent key would keep it', () => {
+    expect(resolveClearedToSend(undefined, 'cash-1')).toBeNull();
+    expect(resolveClearedToSend('cash-2', 'cash-1')).toBe('cash-2');
+  });
+
+  it('says nothing where there was nothing', () => {
+    expect(resolveClearedToSend(undefined, undefined)).toBeUndefined();
+    expect(resolveClearedToSend('cash-1', undefined)).toBe('cash-1');
   });
 });

@@ -20,7 +20,7 @@ import {
   deleteAssetTransaction,
   type AssetTransactionMutationResult,
 } from '@/lib/services/assetTransactionService';
-import type { AssetTransactionFormData } from '@/types/assetTransactions';
+import type { AssetTransactionFormData, AssetTransactionUpdate } from '@/types/assetTransactions';
 
 /**
  * List ledger trades for an owner, optionally scoped to one asset.
@@ -105,7 +105,7 @@ export function useUpdateAssetTransaction(ownerId: string) {
       updates,
     }: {
       transactionId: string;
-      updates: Partial<AssetTransactionFormData>;
+      updates: AssetTransactionUpdate;
     }) => updateAssetTransaction(ownerId, transactionId, updates),
     onSuccess: noticeUnsyncedPayments,
     onSettled: () => invalidateTradeCaches(queryClient, ownerId),

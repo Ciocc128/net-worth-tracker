@@ -86,3 +86,12 @@ export function resolveFeesToSend(fees: number | undefined, storedFees: number |
   if (fees !== undefined && fees > 0) return fees;
   return storedFees !== undefined && storedFees > 0 ? 0 : undefined;
 }
+
+/**
+ * The settlement account or the note an edit sends: the form's value, or null when the trade had one and the form has
+ * none. Leaving the key out would keep the stored value (`AssetTransactionUpdate`).
+ */
+export function resolveClearedToSend(value: string | undefined, stored: string | undefined): string | null | undefined {
+  if (value) return value;
+  return stored ? null : undefined;
+}

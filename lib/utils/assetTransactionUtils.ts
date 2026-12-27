@@ -301,6 +301,37 @@ export function replayTransactionsWithEffects(
   return { state, effects };
 }
 
+/**
+ * The most units `sale` can sell without any trade of the history selling more than it holds: what «Vendi tutto»
+ * writes when a saved sale is edited. The instrument's quantity today already has that sale taken off, so it
+ * offers only what is left (15 bought, 5 sold → 10, and saving would keep 5).
+ *
+ * It is the holding just before the sale, on its date, lowered to whatever a LATER sale still needs; later buys
+ * do not raise it (they were not held that day) and nothing past an adjustment counts (it resets the quantity).
+ *
+ * @param transactions the instrument's whole ledger; the stored version of `sale` (same id) is ignored.
+ * @param sale the sale as the form would save it; its quantity is not read.
+ */
+export function maxSellableQuantity(transactions: AssetTransaction[], sale: AssetTransaction): number {
+  const others = transactions.filter((t) => t.id !== sale.id);
+  // With nothing sold by this trade, what the later ones leave is exactly what it could have taken.
+  const sorted = sortTransactionsForReplay([...others, { ...sale, quantity: 0 }]);
+
+  let held = 0;
+  let sellable: number | null = null; // set once the walk reaches the sale
+  for (const t of sorted) {
+    if (sellable !== null && t.type === 'adjustment') break;
+    if (t.type === 'buy') held += t.quantity;
+    else if (t.type === 'sell') held -= t.quantity;
+    else held = t.quantity;
+
+    if (t.id === sale.id) sellable = held;
+    else if (sellable !== null) sellable = Math.min(sellable, held);
+  }
+  // Ten decimals drop the float dust of the sums (0,1 + 0,2) and stay well inside EPSILON.
+  return Math.max(0, Math.round((sellable ?? 0) * 1e10) / 1e10);
+}
+
 /** Wrapper kept for the many callers that only need the final position state. */
 export function replayTransactions(transactions: AssetTransaction[]): LedgerPositionState {
   return replayTransactionsWithEffects(transactions).state;
