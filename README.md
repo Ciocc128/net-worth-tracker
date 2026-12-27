@@ -180,7 +180,6 @@ Copy `.env.local.example` to `.env.local` and fill in your values:
 | `NEXT_PUBLIC_PERSIST_QUERIES` | No | `false` switches off the on-device cache of the last successful reads (pages then start from a skeleton on every load); unset keeps it on |
 | `ANTHROPIC_API_KEY` | No | Enables the Assistente AI and Rendimenti › «Analizza con AI» (the button is hidden without it) |
 | `OPENROUTER_API_KEY` | No | Enables the AI comment of the periodic and weekly budget emails, on an open model via OpenRouter |
-| `FRED_API_KEY` | No | Lets the daily cron refresh the ECB deposit facility rate history (via FRED) served by `/api/benchmarks/ecb-rates`; the Rendimenti page itself uses the risk-free rate configured in Settings |
 | `RESEND_API_KEY` | No | Enables automatic monthly portfolio summary emails (via [Resend](https://resend.com)) |
 | `RESEND_FROM_EMAIL` | No | Sender address for monthly emails (e.g. `onboarding@resend.dev` for personal use) |
 | `NEXT_PUBLIC_DEMO_USER_ID` | No | Firebase UID of the shared demo account |
@@ -212,7 +211,7 @@ See [`.env.local.example`](.env.local.example) for detailed comments on each var
 │  Firebase Auth  │  Firestore DB     │
 └─────────────────┴───────────────────┘
          External APIs:
-   Yahoo Finance · Frankfurter · Borsa Italiana · Anthropic · FRED
+   Yahoo Finance · Frankfurter · Borsa Italiana · Anthropic · ECB
 ```
 
 **Key design patterns:**

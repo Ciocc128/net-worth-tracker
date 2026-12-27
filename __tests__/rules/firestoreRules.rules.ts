@@ -149,7 +149,7 @@ describe('allowed-users: Auth is not enough (S2a)', () => {
   it('an allowed user reads the global caches; nobody writes them', async () => {
     await assertSucceeds(getDoc(doc(db(A), 'benchmark-cache', '60-40')))
     await assertSucceeds(getDoc(doc(db(A), 'fx-rate-cache', 'usd-eur')))
-    await assertSucceeds(getDoc(doc(db(A), 'ecb-rate-cache', 'deposit-rate')))
+    await assertSucceeds(getDoc(doc(db(A), 'ecb-rate-cache', 'deposit-facility')))
     await assertFails(setDoc(doc(db(A), 'benchmark-cache', '60-40'), { x: 1 }))
   })
   it('allowed-users: get only on one\'s own uid, no list, no write', async () => {

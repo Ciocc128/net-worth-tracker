@@ -132,6 +132,7 @@ import { getUserSnapshotsAdmin } from '@/lib/server/assetAdminRepository';
 import { readStoredMarketAnchors } from '@/lib/server/marketAnchorsService';
 import { toMonteCarloAnchors } from '@/lib/utils/marketAnchors';
 import { resolveRiskFreeRate } from '@/lib/utils/riskFreeRate';
+import { parsePerformanceRate } from '@/lib/utils/performanceRate';
 import {
   calculateMonthlyRecords,
   calculateYearlyRecords,
@@ -1112,6 +1113,7 @@ export async function getSettingsAdmin(
     performanceIncludesExcludedAssets: data.performanceIncludesExcludedAssets,
     performanceExcludesCash: data.performanceExcludesCash,
     riskFreeRate: data.riskFreeRate,
+    performanceRiskFreeRate: parsePerformanceRate(data.performanceRiskFreeRate),
     dividendIncomeCategoryId: data.dividendIncomeCategoryId,
     // The allocation tile's band (AR4): read through `resolveRebalanceRule`, never raw.
     rebalanceRule: data.rebalanceRule,

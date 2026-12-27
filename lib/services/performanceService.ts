@@ -28,6 +28,7 @@ import { getPensionContributions } from './pensionContributionService';
 import { getAssetTransactions } from './assetTransactionService';
 import { readMarketAnchors } from './marketAnchorsReadService';
 import { resolveRiskFreeRate } from '@/lib/utils/riskFreeRate';
+import { hashTokens } from '@/lib/utils/hashTokens';
 import type { MonteCarloAnchors } from '@/lib/constants/monteCarloMarketDefaults';
 import { UNVERIFIED_EXPENSES_MARK } from '@/lib/constants/persistCache';
 import {
@@ -1288,18 +1289,6 @@ function hashSnapshotSeries(snapshots: MonthlySnapshot[]): string {
   const sorted = [...snapshots].sort((a, b) => (a.year !== b.year ? a.year - b.year : a.month - b.month));
   // Rounded to the euro: cents drift with FX re-conversions and would churn the key for nothing.
   return hashTokens(sorted.map((snapshot) => `${snapshot.year}-${snapshot.month}:${Math.round(snapshot.totalNetWorth)};`));
-}
-
-/** FNV-1a over a list of tokens, in the order given (the caller sorts what must be order-free). */
-function hashTokens(tokens: string[]): string {
-  let hash = 0x811c9dc5; // FNV offset basis
-  for (const token of tokens) {
-    for (let i = 0; i < token.length; i++) {
-      hash ^= token.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193); // FNV prime
-    }
-  }
-  return (hash >>> 0).toString(36);
 }
 
 /**

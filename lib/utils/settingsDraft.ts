@@ -175,6 +175,8 @@ export interface InvestimentiSlice {
    * (the key is then deleted on «Salva»).
    */
   riskFreeRate: number | undefined;
+  /** Rendimenti's own fixed rate (REN18); `undefined` = the ECB deposit rate. Carried through: no row edits it until REN19. */
+  performanceRiskFreeRate: number | undefined;
   stampDutyEnabled: boolean;
   stampDutyRate: number;
   checkingAccountSubCategory: string;
@@ -295,6 +297,7 @@ export function sliceSettings(document: AssetAllocationSettings | null): Setting
     performanceExcludesCash: data.performanceExcludesCash ?? false,
     pensionReturnStartMonth: data.pensionReturnStartMonth ?? '',
     riskFreeRate: data.riskFreeRate,
+    performanceRiskFreeRate: data.performanceRiskFreeRate,
     stampDutyEnabled: data.stampDutyEnabled ?? false,
     stampDutyRate: data.stampDutyRate ?? DEFAULT_STAMP_DUTY_RATE,
     checkingAccountSubCategory: data.checkingAccountSubCategory || NO_SELECTION,
@@ -408,6 +411,8 @@ export function composeSettingsDocument(
     // `userAge` is NOT written from here (D-T5): the age is typed in FIRE › Il mio piano.
     // Present-but-undefined when it follows the ECB estimate: the service's `'x' in settings` guard deletes it.
     riskFreeRate: investimenti.riskFreeRate,
+    // Present-but-undefined too: absent = the ECB deposit rate (REN18).
+    performanceRiskFreeRate: investimenti.performanceRiskFreeRate,
     // RU10 (D-RU31): the home in the FIRE wealth is FIRE › Il mio piano's; carried through from the document read just before.
     includePrimaryResidenceInFIRE: current?.includePrimaryResidenceInFIRE,
     goalBasedInvestingEnabled: funzioni.goalBasedInvestingEnabled,

@@ -3,6 +3,7 @@ import { db } from '@/lib/firebase/config';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
 import { Asset, AssetAllocationTarget, AssetAllocationSettings, AssetAllocationSettingsWrite, IdealAllocationSettings, TaxLosses } from '@/types/assets';
 import { calculateAssetValue, calculateTotalValue } from './assetService';
+import { parsePerformanceRate } from '@/lib/utils/performanceRate';
 import { monteCarloMarketForMergeWrite } from '@/lib/utils/monteCarloMarket';
 import { calculateFormulaEquityPercentage } from '@/lib/utils/equityBondsAutoTargets';
 import { parseTaxLosses } from '@/lib/utils/taxLosses';
@@ -135,6 +136,7 @@ export async function getSettings(
     return {
       userAge: data.userAge,
       riskFreeRate: data.riskFreeRate,
+      performanceRiskFreeRate: parsePerformanceRate(data.performanceRiskFreeRate),
       withdrawalRate: data.withdrawalRate,
       plannedAnnualExpenses: data.plannedAnnualExpenses,
       fireEmergencyFund: data.fireEmergencyFund,
@@ -250,6 +252,14 @@ export async function setSettings(
           docData.riskFreeRate = settings.riskFreeRate;
         } else {
           delete docData.riskFreeRate;
+        }
+      }
+      // Rendimenti's own fixed rate (REN18): cleared = back to the ECB deposit rate.
+      if ('performanceRiskFreeRate' in settings) {
+        if (settings.performanceRiskFreeRate !== undefined) {
+          docData.performanceRiskFreeRate = settings.performanceRiskFreeRate;
+        } else {
+          delete docData.performanceRiskFreeRate;
         }
       }
       if (settings.withdrawalRate !== undefined) {
@@ -522,6 +532,10 @@ export async function setSettings(
       if ('riskFreeRate' in settings) {
         docData.riskFreeRate =
           settings.riskFreeRate !== undefined ? settings.riskFreeRate : deleteField();
+      }
+      if ('performanceRiskFreeRate' in settings) {
+        docData.performanceRiskFreeRate =
+          settings.performanceRiskFreeRate !== undefined ? settings.performanceRiskFreeRate : deleteField();
       }
       if (settings.withdrawalRate !== undefined) {
         docData.withdrawalRate = settings.withdrawalRate;

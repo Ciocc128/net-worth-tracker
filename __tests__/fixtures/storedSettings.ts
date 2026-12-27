@@ -87,6 +87,8 @@ export const STORED_SETTINGS = {
 export const FULL_PAGE_SETTINGS: AssetAllocationSettings = {
   userAge: 41,
   riskFreeRate: 3.25,
+  // REN18: 0 is a choice, not an absence.
+  performanceRiskFreeRate: 0,
   autoCalculateEquityBonds: false,
   includePrimaryResidenceInFIRE: true,
   goalBasedInvestingEnabled: true,

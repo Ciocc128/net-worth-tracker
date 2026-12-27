@@ -331,7 +331,7 @@ the `.emulator-data/` directory (gitignored) and re-seed.
   `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true`, and the Admin SDK by `FIRESTORE_EMULATOR_HOST` — both
   set automatically by the npm scripts. The emulators run offline under the `demo-net-worth`
   project id (no `firebase login` required).
-- The external integrations (Yahoo Finance, Frankfurter FX, Anthropic, FRED) still call the real
+- The external integrations (Yahoo Finance, Frankfurter FX, Anthropic, the ECB) still call the real
   services — only Firestore and Auth are emulated.
 
 ### Step 7 (Optional): Browser tests with Playwright
