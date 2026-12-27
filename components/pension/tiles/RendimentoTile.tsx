@@ -67,7 +67,7 @@ function signedPct(value: number): string {
   return formatSignedPercentIt(value, 2);
 }
 
-/** «+2228,99 €» / «−700,00 €» / «0,00 €» — cents kept, this is the euro behind the percentage. */
+/** «+2.229 €» / «−700 €» / «0 €» — whole euro; the cents are in the growth account («Come si calcola»). */
 function signedCurrency(value: number): string {
   return formatSignedEuro(value);
 }
@@ -162,7 +162,7 @@ function MeasuredBlock({ block, result, named, first, extraRows }: MeasuredEntry
       <div className={cn(TILE_FILL_LIST_CLASS, 'mt-3.5 divide-y divide-border')}>
         <div>
           <Row label="Guadagno di mercato">
-            <span className={cn(ROW_VALUE_CLASS, printedTone(result.marketGain, 2))}>{signedCurrency(result.marketGain)}</span>
+            <span className={cn(ROW_VALUE_CLASS, printedTone(result.marketGain, 0))}>{signedCurrency(result.marketGain)}</span>
           </Row>
         </div>
         {personalReturn !== null && (

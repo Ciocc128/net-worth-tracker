@@ -186,7 +186,7 @@ export function isPensionReturnMeasurable(result: PensionReturnResult): boolean 
 }
 
 /** Chiave mensile 'YYYY-MM'. */
-function monthKey(year: number, month: number): string {
+export function monthKey(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
@@ -335,12 +335,28 @@ export function resolvePensionReturnStart(
 }
 
 /** Somma i versamenti per natura, con il totale già calcolato. */
-function sumByNature(contributions: PensionContribution[]): ContributionsByNature {
+export function sumByNature(contributions: PensionContribution[]): ContributionsByNature {
   const byNature: Record<PensionContributionNature, number> = { tfr: 0, voluntary: 0, employer: 0 };
   for (const contribution of contributions) {
     byNature[contribution.source] += Math.abs(contribution.amount);
   }
   return { ...byNature, total: byNature.tfr + byNature.voluntary + byNature.employer };
+}
+
+/**
+ * The contributions a measured window counts: those whose VALUE moved after its first month and up to
+ * its last (`valueEffectMonth`). The opening month's are already inside the opening value, so counting
+ * them would subtract them twice. One filter for the return and for the paid-in line of the chart.
+ */
+export function contributionsMovingValue(
+  contributions: PensionContribution[],
+  afterMonth: string,
+  throughMonth: string
+): PensionContribution[] {
+  return contributions.filter((contribution) => {
+    const key = valueEffectMonth(contribution);
+    return key > afterMonth && key <= throughMonth;
+  });
 }
 
 /**
@@ -373,9 +389,8 @@ export function computePensionReturn(
   // Chiave: il mese in cui il valore si è mosso (vedi `valueEffectMonth`), non la data contabile.
   // I versamenti già dentro il valore di apertura sono esclusi — contarli sottrarrebbe due volte.
   const contributionsByMonth = new Map<string, PensionContribution[]>();
-  for (const contribution of contributions) {
+  for (const contribution of contributionsMovingValue(contributions, firstKey, lastKey)) {
     const key = valueEffectMonth(contribution);
-    if (key <= firstKey || key > lastKey) continue;
     contributionsByMonth.set(key, [...(contributionsByMonth.get(key) ?? []), contribution]);
   }
 

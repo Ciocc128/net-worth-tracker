@@ -192,6 +192,8 @@ Validate the migration on emulators only. Preserve D-TM1 for unrelated readers.
 
 ## REN15b — Current snapshot coherence
 
+[Specification and acceptance cases](ren15b.md) · approved on 2026-12-26 (D-REN74–83). Where they differ, the specification prevails.
+
 **Critico e diffuso** · D-REN8 · M05, T07 · After REN15a, REN12a.
 
 First core task. Resolve evidence consistently for expenses, ledger, tax, receipts,
@@ -341,9 +343,11 @@ REN22 row. Test both payment paths with opening 10000 and market gain 300.
 
 ## REN18 — Historical ECB deposit rate
 
+[Approved specification and acceptance cases](ren18.md) · 2026-12-26, D-REN84–90. Where they differ, the specification prevails.
+
 **Critico e diffuso** · D-REN16, D-REN28 · After REN11.
 
-Use ecbRatesService and the existing ECBDFR reader. Keep the Rendimenti override
+Use the ECB deposit facility series. Keep the Rendimenti override
 separate from resolveRiskFreeRate's Allocazione input. Verify series provenance,
 annual percent conversion, missing months and valid zero/negative rates. Include
 series revision and override in caches. Do not enable the new mode before REN19.
@@ -359,6 +363,7 @@ series revision and override in caches. Do not enable the new mode before REN19.
 
 **Critico e diffuso** · D-REN9, D-REN14–16 · M09 · After REN10 and REN18.
 
+Consume the contract of [REN18 § 6](ren18.md#6-contract-for-ren19) and run its bridge cases P1–P2.
 Coordinate calculateVolatility, calculateSharpeRatio, computeSortinoRatio,
 summarizePerformance and narratives. Review verdict thresholds against the new
 definition before release. Exercise coverage gaps and unavailable explanations.
@@ -377,6 +382,7 @@ Use percentage points consistently in the following derivations.
 
 **Critico e diffuso** · D-REN13, D-REN17 · R06 · After REN19.
 
+Run the bridge case P3 of [REN18](ren18.md#bridge-cases-for-ren19-and-ren4).
 Replace step-based slicing and rolling CAGR in calculateRollingPeriods, page smoothing,
 RollingLineChart, Dettaglio and persisted types. Require 13 consecutive monthly
 valuations for 12 Sharpe returns. Do not smooth across a missing value silently.

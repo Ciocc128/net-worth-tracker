@@ -170,6 +170,37 @@ Specifications: [REN12a](ren12a.md) · [REN9](ren9.md) · [REN3a](ren3a.md).
 | --- | --- | --- |
 | D-REN73 | «Rendimento totale per strumento» is removed from Dividendi. He does not use it, and Movimenti gives the correct total. Supersedes the first half of D-REN30; YOC stays on the current holding. | Aligning the tile to REN5, specified in detail and then set aside: more code to maintain for the same figure in two places |
 
+### 3.8 REN15b decisions
+
+2026-12-26 · [Specification](ren15b.md). Taken by Giorgio on 2026-12-26, after Codex's critique and its check (REN15b § 10).
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN74 | REN15b is Critico e diffuso: it changes the evening snapshot and every flow of the running month. | — |
+| D-REN75 | The snapshot of the running month is saved with a copy of its movements, and Rendimenti reads the two together. New or corrected movements arrive with the next snapshot. | Comparing `createdAt` and `updatedAt`, which loses edits and deletions. Comparing live balances. Never showing the running month |
+| D-REN76 | A movement counts only with the trace of its effect: rows up to the capture day, applied and with a certain day; dividends with their income row; trades; contributions. A payment without a row waits for it, or for the end of the month, and stays available to REN1. | The day alone, as today. Reading a missing dividend category as a proof of payment |
+| D-REN77 | Balances and movements are read at one instant, without locks, then saved together in a short transaction. If the copy fails, a second path saves the snapshot alone. | One large transaction, which can hold up the user's writes. Failing the snapshot |
+| D-REN78 | A movement moved to a closed month counts only there. One brought into the running month from another withholds it until the next snapshot. The server decides, by original id and Firestore's creation time. | Counting it twice or never. Trusting the device's clock |
+| D-REN79 | Without a usable copy the period stops at the last closed valuation, and the page says why. | Falling back to today's calculation, which can be wrong without a sign |
+| D-REN80 | The period shown ends on the day of the snapshot. That day, not the hour, also closes the weights of REN16. | The end of the month, as today |
+| D-REN81 | Three pull requests: the complete writes of D-REN83, then the writer of the copy, with no visible effect, then the reader, which ships with the core (D-REN27). | One pull request, with no copies on the day of the release |
+| D-REN82 | Page, custom periods, attribution, AI commentary and PDF follow the copy. YOC, current yield and «Plusvalenze realizzate» stay live. Emails cover closed periods only. | Freezing every figure of the page |
+| D-REN83 | First of all, a pension contribution and the correction of a paid dividend become one save each, on the server and with the server's time. A settlement that finds no account leaves a mark. | Declaring the limit, with a false +5% if the snapshot falls in between. One save from the browser, which could no longer delete a contribution whose fund is gone |
+
+### 3.9 REN18 decisions
+
+2026-12-26 · [Specification](ren18.md). Taken by Giorgio after Codex's critique and its check of the corrections.
+
+| ID | Decision and reason | Alternative set aside |
+| --- | --- | --- |
+| D-REN84 | REN18 ships data and calculation, with no visible change. REN19 switches the rate on together with the new ratios. | Switching the rate on first, which moves the same figure twice |
+| D-REN85 | The deposit rate comes directly from the ECB, day by day, in a new document. Same series, no key. The FRED reader and its unused route go. | Staying on FRED, which needs a key. A new shape for the old document, which a rollback would misread |
+| D-REN86 | An ECB answer is accepted whole or refused whole. It must have one row per day from 1999 and a rate of the last 31 days. A truncated or implausible one never becomes the stored copy. A value the ECB withdraws becomes a missing day. | Skipping only the unreadable rows |
+| D-REN87 | The hurdle of a month is the mean of its daily rates, converted with (1 + p)^(1/12) − 1. The running month counts for the days elapsed. A fixed rate follows the same conversion. | The last rate of the month. p/12 |
+| D-REN88 | A missing day leaves the month without a rate. Only a late source is bridged, with the last known rate and for at most 31 days. A day published without a value is missing, not late. No other rate takes its place. | Zero, unlimited carry-forward, the 10-year yield. No carry at all, which hides every ratio after one failed night |
+| D-REN89 | The fixed rate of Rendimenti is a new setting. A rate already typed stays with Allocazione and is not copied. | Copying it, which would keep a single rate for the whole history |
+| D-REN90 | The rate of a period compounds the hurdles of all its calendar months. If one is missing there is no figure. Portfolio and rate are compared on cumulative figures between the same valuations, and annualized over the same duration. | The mean of the available months. Comparing annual figures, which can reverse the answer in a partial month |
+
 ## 4. Calculation rules and proposed technical design (ATE)
 
 ### 4.1 Valuation, scope and flows
@@ -194,7 +225,8 @@ Reject future dates, unapplied rows and operations known to post after capture.
 Creation time alone cannot establish inclusion. An import can represent an earlier
 balance, and edits may replace a previously included amount. On conflicting evidence
 retain the last coherent valuation or mark unavailable, never silently combine
-versions. Confirm the evidence rules in REN15b before code.
+versions. [REN15b](ren15b.md) specifies the evidence rules (D-REN74–83): the snapshot
+is saved with a copy of the movements it contains.
 
 **Dated totals.** Storage in [REN15a](ren15a.md), D-REN66–68. Extend the expense totals to Italian day, settlement account (including
 an explicit unlinked bucket), transfer destination and existing type, category,
@@ -314,11 +346,10 @@ Proposed Sharpe = √12 × mean(e) / sample standard deviation of e. Proposed So
 ratio. Require full monthly observations for rolling Sharpe. Keep the separate
 Allocazione rate consumer intact. Count drawdown duration by calendar distance.
 
-Use ECBDFR from `lib/server/ecbRatesService.ts` and the existing deposit-rate cache.
-The service stores annual percentages. Proposed monthly hurdle for year rate p is
-(1+p/100)^(1/12) − 1 using the month's last valid rate, with the same conversion
-for a fixed override. This is a modelling convention for approval. Retain the source
-date and distinguish observed zero or negative, valid carry-forward and missing data.
+Use the ECB deposit facility rate as specified in [REN18](ren18.md) (D-REN84–90):
+monthly hurdle (1+p/100)^(1/12) − 1 on the mean p of the month's daily rates, with the same
+conversion for a fixed override. Distinguish observed zero or negative, limited carry-forward
+and missing data.
 Never seed an unknown series with zero. Withhold affected ratios when coverage cannot
 be established. Clearing the independent Rendimenti override restores automatic mode.
 Keep Allocazione's saved rate and default unchanged.
@@ -346,17 +377,15 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 The following items remain open for specification or implementation as indicated.
 
 - [REN15a](ren15a.md) — code written (D-REN65–72), measures in its § 9. Left: the real document sizes, with the dry run on the Mac.
-- REN15b and REN16 — fix evidence rules
-  for same-day edits, unresolved links and imports, and confirm day weights and partial
-  window annualization. Historical completeness remains a disclosed limitation.
+- [REN15b](ren15b.md) — specified (D-REN74–83). It settles same-day edits and imports. Its § 9 lists what to prove before the code.
+- REN16 — confirm unresolved links, day weights and partial window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).
   [REN5](ren5.md) settles closed-position end dates (D-REN58) and the 365-day instrument display
   threshold (D-REN57). REN17b must verify the shared flow timeline and portfolio eligibility.
 - REN9 — inception anchor and missing components are settled in D-REN48–49.
 - REN8 — different model horizons in one ranking and partial-month quotes.
-- REN18/19 — confirm monthly rate conversion, acceptable carry-forward, strict gap
-  rule for non-rolling ratios and recalibrated verdict thresholds. Actual series
-  availability and production credentials have not been checked.
+- [REN18](ren18.md) — specified (D-REN84–90). It settles conversion, carry-forward and source.
+- REN19 — strict gap rule for non-rolling ratios, running month proposed out of the ratios and recalibrated verdict thresholds.
 - REN20/21 — define refund identification and mixed tax/cost category handling.
   Review settings and wording with before/after sketches.
 - Release gates — confirm the two proposed paired releases outside the approved

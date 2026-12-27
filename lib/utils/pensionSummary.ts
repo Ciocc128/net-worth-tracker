@@ -215,7 +215,7 @@ export function isPensionValueStale(lastUpdated: Date | null, now: Date): boolea
 }
 
 /** The page's memoized index, or one built here for a caller that passed only the snapshots. */
-function resolveSnapshotIndex(input: PensionSummaryInput): PensionSnapshotIndex {
+export function resolveSnapshotIndex(input: Pick<PensionSummaryInput, 'funds' | 'snapshots' | 'snapshotIndex'>): PensionSnapshotIndex {
   return input.snapshotIndex ?? indexPensionSnapshots(input.snapshots, input.funds.map((fund) => fund.id));
 }
 

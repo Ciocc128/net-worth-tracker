@@ -266,6 +266,16 @@ describe('Il fondo oggi', () => {
     expect(chips[0].caption).toBe('questo mese, effetto mercato');
     expect(buildFondoOggiChips({ ...TODAY, monthEffect: null, monthEffectPct: null })).toHaveLength(0);
   });
+
+  it('signs the month effect on the printed euro: «0 €» wears no sign and no colour', () => {
+    const [flat] = buildFondoOggiChips({ ...TODAY, monthEffect: 0, monthEffectPct: 0 });
+    expect(plain(flat.value)).toBe('0 € (0,00%)');
+    expect(flat.sign).toBeUndefined();
+    const [cents] = buildFondoOggiChips({ ...TODAY, monthEffect: -0.3, monthEffectPct: -0.01 });
+    expect(plain(cents.value)).toBe('0 € (−0,01%)');
+    expect(cents.sign).toBeUndefined();
+    expect(buildFondoOggiChips({ ...TODAY, monthEffect: -40, monthEffectPct: -0.1 })[0].sign).toBe('negative');
+  });
 });
 
 describe('Rendimento', () => {
@@ -521,7 +531,7 @@ describe('describePensionClosedAnswers', () => {
     const gain = input({ blocks: [{ ...MARIO, return: { ...RETURN, marketGain: 2_000 } }] })[PENSION_SECTION_IDS.rendimento];
     expect(visible(gain)).toBe('guadagno +2.000 €');
     expect(gain?.find((segment) => segment.mono)?.sign).toBe('positive');
-    const noise = input({ blocks: [{ ...MARIO, return: { ...RETURN, marketGain: -0.004 } }] })[PENSION_SECTION_IDS.rendimento];
+    const noise = input({ blocks: [{ ...MARIO, return: { ...RETURN, marketGain: -0.4 } }] })[PENSION_SECTION_IDS.rendimento];
     expect(visible(noise)).toBe('guadagno 0 €');
     expect(noise?.find((segment) => segment.mono)?.sign).toBeUndefined();
   });

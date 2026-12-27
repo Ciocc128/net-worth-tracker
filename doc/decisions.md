@@ -46,6 +46,8 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-REN | 55–64 | [rendimenti-review](rendimenti-review/README.md) § 3.5 | 2026-12-26 | prese · REN5 specificata, da implementare |
 | D-REN | 65–72 | [rendimenti-review](rendimenti-review/README.md) § 3.6 | 2026-12-26 | prese · REN15a specificata, da implementare |
 | D-REN | 73 | [rendimenti-review](rendimenti-review/README.md) § 3.7 | 2026-12-26 | presa · supera in parte D-REN30 · REN6 (rimozione del riquadro) da implementare dopo REN5 |
+| D-REN | 74–83 | [rendimenti-review](rendimenti-review/README.md) § 3.8 | 2026-12-26 | prese · REN15b specificata, da implementare |
+| D-REN | 84–90 | [rendimenti-review](rendimenti-review/README.md) § 3.9 | 2026-12-26 | prese · REN18 specificata, da implementare |
 | D-DV | 1–8 | [dividendi-quantita](dividendi-quantita/README.md) § 8 | 2026-11-15 | prese |
 | D-SN | 1–12 | [snapshot-integri](snapshot-integri/README.md) § 8 (D-SN12 attuata in [cron-serale](cron-serale/README.md)) | 2026-11-15 | prese |
 | D-RU | 1–14 · 15–24 · 25–35 | [riordino-ui](riordino-ui/README.md) § 8 · [ondata-2](riordino-ui/ondata-2.md) § 8 · [ondata-3](riordino-ui/ondata-3.md) § 8 | 2026-11-12 → 11-25 | prese |
@@ -73,7 +75,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–24 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20/21 | prese |
 | D-TL | 1–24, 27–30 | [tile-senza-buchi](tile-senza-buchi/README.md) § 8 | 2026-12-24 | prese |
-| D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-23 | 1–10 prese, 11 proposta |
+| D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-26 | 1–11 prese |
 | D-IM | 1–21 | [impegni-da-pagare](impegni-da-pagare/README.md) § 8 | 2026-12-25 | prese |
 | D-CSV | 1–3 | [import-doppioni](import-doppioni/README.md) § Decisioni | 2026-12-26 | prese |
 | D-WF | 1–24 | questo file, § 2.1 | 2026-12-21/22 | prese |

@@ -68,6 +68,7 @@ import {
   type LedgerRow,
   type PensionSummaryInput,
 } from '@/lib/utils/pensionSummary';
+import { summarizePaidInCapital } from '@/lib/utils/pensionPaidIn';
 import { useMobileSections } from '@/lib/hooks/useMobileSections';
 import { useTabletComposition, useTabletStage } from '@/lib/hooks/useTabletComposition';
 import {
@@ -188,6 +189,12 @@ export function PensionOverview() {
   // `summarizeFundToday` never reads `taxYear`; the placeholder keeps the input type honest.
   const today = useMemo(() => summarizeFundToday({ ...offAxisInput, taxYear: 0 }), [offAxisInput]);
   const blocks = useMemo(() => summarizePensionMembers(summaryInput), [summaryInput]);
+  // With the contributions unread the page holds an empty list, and a configured start would still
+  // «measure» a window over it: the line follows the query, not the blocks.
+  const paidIn = useMemo(
+    () => (contributionsError ? null : summarizePaidInCapital(offAxisInput, blocks, today.series)),
+    [contributionsError, offAxisInput, blocks, today.series],
+  );
   const versato = useMemo(() => summarizeVersato(contributions, activeYear), [contributions, activeYear]);
   const ledger = useMemo(() => summarizeLedger(contributions, funds, assets, activeYear), [contributions, funds, assets, activeYear]);
   const ledgerTable = useMemo(() => groupLedgerByMonth(ledger), [ledger]);
@@ -333,6 +340,7 @@ export function PensionOverview() {
             chips={contributionsError ? [] : buildFondoOggiChips(today)}
             series={snapshotsError ? [] : today.series}
             seriesAside={describeFondoOggiSeriesAside(today)}
+            paidIn={paidIn}
             chartAbsence={describeFondoOggiNoChart(snapshotsError)}
             onUpdateValue={isDemo ? undefined : () => setValueDialogOpen(true)}
           />
