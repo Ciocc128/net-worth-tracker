@@ -292,7 +292,7 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 
 ## 9. Gli ultimi tre passi
 
-> **Stato**: bozza del 2026-12-27, **da confermare** dal proprietario (D-IM22–D-IM32, § 9.6). Nessun codice prima dell'OK.
+> **Stato**: bozza del 2026-12-27, **da confermare** dal proprietario (D-IM22–D-IM33, § 9.6). Nessun codice prima dell'OK.
 > Riferimento visivo: la pagina «Ultimi passi degli accantonamenti» (link in testa al dossier); vale il testo.
 
 ### 9.1 Il principio: soldi e giudizio
@@ -378,17 +378,24 @@ nessun totale cambia.
   di quanto entra resta in rosso.
 - La variazione in Analisi e in Panoramica resta sui soldi (D-IM32): può differire da quella di Tracciamento, che lo dichiara.
 
-### 9.4 IM6 · «È una spesa di dicembre»
+### 9.4 IM6 · L'accantonamento: «Su quale tetto pesa?»
 
 **Campo**: `spendingMonth?: string` (`YYYY-MM`), il mese in cui la spesa è stata decisa. Assente = quello di `date`; nessuna migrazione. Una voce
 sola: quando si paga non c'è niente da collegare.
 
-**Nella finestra della spesa**, sotto «Fuori dal budget»: interruttore «È una spesa di {mese in corso}», spento, con la riga «Pesa sul tetto e sui budget
-di dicembre, non su quelli di aprile. Il conto si muove il 15 aprile.» (senza un giorno la seconda frase manca).
+**Nella finestra della spesa** (D-IM33), una scelta sola al posto dell'interruttore «Fuori dal budget»: «Su quale tetto pesa?», con tre pulsanti e una riga
+sotto che spiega quello acceso.
 
-- C'è per una voce singola `fixed` o `variable` con la data, o l'ultimo mese possibile, **dopo** il mese in corso. Non c'è con ricorrenza o rate,
-  per una commissione, né con «Fuori dal budget» acceso: accenderlo spegne questo e toglie il campo.
-- Il mese proposto è sempre quello di oggi; non si sceglie (D-IM28). In modifica una voce che ha già un mese lo mostra e si può solo spegnere.
+| Pulsante | Scrive | Riga sotto |
+| --- | --- | --- |
+| **Aprile** (il mese della data; «Quando la paghi» se manca il giorno), già acceso | nessuno dei due campi | «È una spesa di aprile, già in programma.» |
+| **Dicembre** (il mese in corso) | `spendingMonth` | «Pesa sul tetto e sui budget di dicembre, non su quelli di aprile. Il conto si muove il 15 aprile.» (senza un giorno la seconda frase manca) |
+| **Nessuno** | `excludeFromBudget` | «Non pesa sul tetto né sui budget di nessun mese.» |
+
+- C'è per una voce singola `fixed` o `variable` con la data, o l'ultimo mese possibile, **dopo** il mese in corso, e per ogni voce che ha già `spendingMonth`. In tutti gli
+  altri casi (spesa di oggi o passata, ricorrenza, rate, `debt`) resta l'interruttore «Fuori dal budget» di oggi; una commissione segue la sua voce.
+- I due campi non stanno mai insieme sulla stessa voce. Se cambiando la data la scelta sparisce, «Nessuno» diventa l'interruttore acceso e «Dicembre» si perde.
+- Il mese offerto è sempre quello di oggi; non se ne sceglie un altro (D-IM28). In modifica, una voce che ha già un mese offre quello e non il mese in corso.
 - Al salvataggio il campo si cancella se il mese di `date` è ≤ `spendingMonth`, se la voce diventa di un altro tipo o entra in una serie.
 - La commissione prende lo stesso `spendingMonth`. «Non ancora», «So il giorno» e una data più avanti lo conservano.
 
@@ -435,7 +442,7 @@ In quest'ordine, una PR ciascuna.
 | --- | --- | --- |
 | **IM4** | § 9.2 | `recurringReminders.ts`, `useRecurringReminders.ts`, `recurringReminderService.ts`, `DaControllareTile.tsx`, `ExpenseDialog.tsx`, finestra nuova |
 | **IM5** | §§ 9.1, 9.3 | nuovo `judgedMonth.ts`; `spendingTrend.ts`, `tracciamentoSummary.ts`, `cashflowNarrative.ts`, `AndamentoTile.tsx`, `CashflowKpiTrio.tsx` |
-| **IM6a** | § 9.4: campo, interruttore, lettura, tetto, mosaico, budget annuali, piano, email del budget | `types/expenses.ts`, `ExpenseDialog.tsx`, `expenseService.ts`, `trackingBudget.ts`, `budgetMosaic.ts`, `budgetUtils.ts`, `annualQuota.ts`, `budgetPlan.ts`, `weeklyBudgetEmailService.ts` |
+| **IM6a** | § 9.4: campo, scelta del tetto, lettura, tetto, mosaico, budget annuali, piano, email del budget | `types/expenses.ts`, `ExpenseDialog.tsx`, `expenseService.ts`, `trackingBudget.ts`, `budgetMosaic.ts`, `budgetUtils.ts`, `annualQuota.ts`, `budgetPlan.ts`, `weeklyBudgetEmailService.ts` |
 | **IM6b** | § 9.4: Andamento, variazione, note, elenco, Movimenti | i file di IM5, `commitments.ts`, `TransactionFeed.tsx` |
 
 IM6a e IM6b escono insieme: con la sola prima, Andamento conterebbe ad aprile quello che il tetto conta a dicembre.
@@ -475,6 +482,7 @@ Verifica: § 10.6; e2e di Tracciamento e del piano; sul Mac come IM4
 | D-IM30 | Cella propria nel mosaico; nel budget annuale dell'anno in cui è decisa. | Dentro la categoria: il rosso passerebbe da aprile a Regali di dicembre. |
 | D-IM31 | In Andamento entra l'ultimo giorno del mese di giudizio. | Fuori da entrambi i mesi: sparirebbe da ogni media. |
 | D-IM32 | Cambiano solo Tracciamento, piano dei budget ed email del budget. | Anche Analisi e Panoramica: non tornerebbero con Storico. |
+| D-IM33 | Sulle spese future una scelta sola, «Su quale tetto pesa? Aprile · Dicembre · Nessuno». | Due interruttori, «Fuori dal budget» e «È una spesa di dicembre»: si escludono a vicenda e sembrano due modi di fare la stessa cosa. |
 
 **P1 · Doppia registrazione** (aperto). Chi registra una spesa nuova invece di aprire l'impegno la conta due volte. IM4 lo fa emergere il giorno previsto («Non la pago più» toglie
 il doppione); l'avviso nella finestra della spesa resta da valutare dopo l'uso.
@@ -588,4 +596,5 @@ Tetto 1.700 €. Dicembre 2026: entrate 3.500 €, spese 1.100 €. Regalo −10
 7. Il Weekend costa 330 €: `P` di dicembre **430 €**, «puoi spendere ancora» di aprile ancora **200 €**.
 8. Weekend anticipato al 30/12/2026 → `spendingMonth` assente; dicembre: spese 1.400 €, `P` 100, resta **200 €**.
 9. «Fuori dal budget» acceso sul Weekend → `spendingMonth` assente; dicembre 1.700 − 1.100 − 100 = **500 €**; aprile invariato.
-10. Conti, Storico, Analisi e Panoramica identici con l'interruttore acceso o spento.
+10. Conti, Storico, Analisi e Panoramica identici con qualunque scelta del tetto.
+11. «Aprile» → nessun campo; «Dicembre» → solo `spendingMonth`; «Nessuno» → solo `excludeFromBudget`. Passare da una all'altra cancella il campo di prima.
