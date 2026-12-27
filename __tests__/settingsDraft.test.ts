@@ -57,6 +57,10 @@ import {
   STORED_SETTINGS,
   STORED_TAX_BRACKETS,
 } from './fixtures/storedSettings';
+import { EMPTY_DRAFT, EURO, typeDraft } from '@/lib/utils/numberInput';
+
+/** A field as it is after the user has written `text`. */
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 
 /**
  * Every key a CLEAN «Salva» hands to `setSettings` — the write surface of the page, as a checklist.
@@ -258,7 +262,7 @@ describe('isSliceDirty — the dot on the tab', () => {
       ...saved,
       account: {
         ...saved.account,
-        familyMembers: [...saved.account.familyMembers, { id: 'new', name: '', grossAnnualIncome: '', isFirstEmploymentPost2007: false, firstEmploymentYear: '' }],
+        familyMembers: [...saved.account.familyMembers, { id: 'new', name: '', grossAnnualIncome: fig(''), isFirstEmploymentPost2007: false, firstEmploymentYear: '' }],
       },
       cashflow: { ...saved.cashflow, laborIncomeCategoryIds: [...saved.cashflow.laborIncomeCategoryIds].reverse() },
     };
@@ -356,7 +360,7 @@ describe('«Salva» keeps the fork’s fields (gate S1)', () => {
     expect(slices.avanzate.market.overrides.classes.equity).toMatchObject({ cagr: 6.5, uncertainty: 3 });
     expect(slices.avanzate.market.goldSubCategory).toBeNull();
     expect(slices.avanzate.market.leverageSpread).toBe(3);
-    expect(slices.avanzate.taxBrackets.map((bracket) => bracket.rate)).toEqual(['23', '43']);
+    expect(slices.avanzate.taxBrackets.map((bracket) => bracket.rate.text)).toEqual(['23', '43']);
     expect(isSliceDirty('avanzate', slices, slices)).toBe(false);
   });
 
@@ -387,7 +391,7 @@ describe('«Salva» keeps the fork’s fields (gate S1)', () => {
     const saved = loadedFrom(STORED_SETTINGS as AssetAllocationSettings);
     const edited = settingsDraftReducer(
       { slices: saved, saved, loaded: true },
-      { type: 'avanzate/set', patch: { taxBrackets: saved.avanzate.taxBrackets.map((bracket, index) => (index === 0 ? { ...bracket, rate: '24' } : bracket)) } }
+      { type: 'avanzate/set', patch: { taxBrackets: saved.avanzate.taxBrackets.map((bracket, index) => (index === 0 ? { ...bracket, rate: fig('24') } : bracket)) } }
     );
     const result = composeOk(edited.slices, STORED_SETTINGS as AssetAllocationSettings, saved);
 

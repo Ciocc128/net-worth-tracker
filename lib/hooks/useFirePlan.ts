@@ -60,6 +60,8 @@ export interface FirePlanState {
   isSaving: boolean;
   /** True for 1200 ms after a save succeeded: the button wears «Salvato» (AN3 I). */
   justSaved: boolean;
+  /** A save was refused: the fields say what they cannot read even if nobody left them. */
+  refused: boolean;
   /** `derivedFund`: the fund a legacy share stands for (RE5), fixed in euro by this save. */
   save: (options?: { derivedFund?: number | null }) => void;
   reset: () => void;
@@ -94,7 +96,11 @@ export function useFirePlanDraft(): FirePlanState {
     (patch: Partial<FirePlanForm>) => setDraft((previous) => ({ key: seedKey, form: { ...(previous?.key === seedKey ? previous.form : seed), ...patch } })),
     [seedKey, seed],
   );
-  const reset = useCallback(() => setDraft(null), []);
+  const [refused, setRefused] = useState(false);
+  const reset = useCallback(() => {
+    setDraft(null);
+    setRefused(false);
+  }, []);
 
   const overlay = useMemo(() => (hasUnsavedChanges ? buildPlanOverlay(form, seed) : null), [hasUnsavedChanges, form, seed]);
   const currentYear = getItalyYear();
@@ -116,18 +122,6 @@ export function useFirePlanDraft(): FirePlanState {
     },
   });
 
-  const save = useCallback(
-    ({ derivedFund }: { derivedFund?: number | null } = {}) => {
-      const result = buildPlanPayload(form, { derivedFund, currentYear });
-      if (result.payload === null) {
-        toast.error(result.problem);
-        return;
-      }
-      mutation.mutate(result.payload);
-    },
-    [form, currentYear, mutation],
-  );
-
   // RP5: opens by itself ONCE per visit, when the plan is not written yet (no SWR, no age, an incomplete pension). The flag is
   // set INSIDE the timer: under StrictMode's double-invoke the first timer is cleared before it fires.
   const [open, setOpen] = useState(false);
@@ -142,14 +136,34 @@ export function useFirePlanDraft(): FirePlanState {
     return () => clearTimeout(timer);
   }, [isLoadingSettings, user, ownerId, planUnwritten]);
 
-  const focusField = useCallback((field: FirePlanField) => {
+  const focusElement = useCallback((id: string) => {
     setOpen(true);
     window.setTimeout(() => {
-      const element = document.getElementById(FIRE_PLAN_FIELD_IDS[field]);
+      const element = document.getElementById(id);
       element?.scrollIntoView({ block: 'center' });
       element?.focus();
     }, PLAN_OPEN_FOCUS_DELAY_MS);
   }, []);
+  const focusField = useCallback((field: FirePlanField) => focusElement(FIRE_PLAN_FIELD_IDS[field]), [focusElement]);
+
+  const save = useCallback(
+    ({ derivedFund }: { derivedFund?: number | null } = {}) => {
+      const result = buildPlanPayload(form, { derivedFund, currentYear });
+      if (result.payload === null) {
+        toast.error(result.problem);
+        setRefused(true);
+        // The block opens and the first wrong figure takes the focus (virgola-importi § 4.1).
+        if (problems.withdrawalRate) focusField('swr');
+        else if (problems.plannedExpenses) focusField('spesa');
+        else if (problems.emergencyFund) focusField('fondo');
+        else if (problems.pensions) focusElement(`coast-pension-gross-${problems.pensions.id}`);
+        return;
+      }
+      setRefused(false);
+      mutation.mutate(result.payload);
+    },
+    [form, currentYear, mutation, problems, focusField, focusElement],
+  );
 
   return {
     form,
@@ -161,6 +175,7 @@ export function useFirePlanDraft(): FirePlanState {
     overlay,
     isSaving: mutation.isPending,
     justSaved,
+    refused,
     save,
     reset,
     open,

@@ -34,6 +34,10 @@ import {
 import { narrativeToText } from '@/lib/utils/narrative';
 import type { DatedFlow } from '@/types/assets';
 import type { Settings } from '@/types/settings';
+import { EMPTY_DRAFT, EURO, typeDraft } from '@/lib/utils/numberInput';
+
+/** A field as it is after the user has written `text`. */
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 
 const FLOW: DatedFlow = { id: 'f1', label: 'Eredità', kind: 'lumpIn', amount: 100_000, indexed: false, start: { anchor: 'year', year: 2036 }, durationYears: null };
 
@@ -54,14 +58,14 @@ const SAVED = {
 const YEAR = 2026;
 
 describe('planFormFromSettings', () => {
-  it('turns the saved settings into the form strings', () => {
+  it('turns the saved settings into the form, figures as they are written', () => {
     const form = planFormFromSettings(SAVED);
     expect(form).toMatchObject({
       userAge: '45',
       targetAge: '60',
-      plannedExpenses: '25200',
-      withdrawalRate: '3.5',
-      emergencyFund: '30000',
+      plannedExpenses: { text: '25200' },
+      withdrawalRate: { text: '3,5' },
+      emergencyFund: { text: '30000' },
       fundDerived: false,
       respectPensionLock: true,
       inpsRetirementAge: '67',
@@ -72,14 +76,14 @@ describe('planFormFromSettings', () => {
   });
 
   it('seeds the defaults when nothing is saved: 4% SWR, target age 60, INPS 67, empty age and expense', () => {
-    expect(planFormFromSettings(null)).toMatchObject({ userAge: '', targetAge: '60', plannedExpenses: '', withdrawalRate: '4', emergencyFund: '', inpsRetirementAge: '67', respectPensionLock: false });
+    expect(planFormFromSettings(null)).toMatchObject({ userAge: '', targetAge: '60', plannedExpenses: { text: '' }, withdrawalRate: { text: '4' }, emergencyFund: { text: '' }, inpsRetirementAge: '67', respectPensionLock: false });
   });
 
   it('shows the legacy custom expense as the plan expense, and a legacy share as a derived fund (RE5)', () => {
     const form = planFormFromSettings({ coastFireCustomExpenses: 29_000, fireCashToInvestPct: 35 } as Settings);
-    expect(form.plannedExpenses).toBe('29000');
+    expect(form.plannedExpenses.text).toBe('29000');
     expect(form.fundDerived).toBe(true);
-    expect(form.emergencyFund).toBe('');
+    expect(form.emergencyFund.text).toBe('');
   });
 
   it('the seed key ignores what the plan does not edit', () => {
@@ -93,13 +97,13 @@ describe('isPlanDirty and the overlay (RP3, T6)', () => {
 
   it('is clean on the seed and dirty on any edited field', () => {
     expect(isPlanDirty(seed, seed)).toBe(false);
-    expect(isPlanDirty({ ...seed, plannedExpenses: '30000' }, seed)).toBe(true);
+    expect(isPlanDirty({ ...seed, plannedExpenses: fig('30000') }, seed)).toBe(true);
     expect(isPlanDirty({ ...seed, respectPensionLock: false }, seed)).toBe(true);
     expect(isPlanDirty({ ...seed, datedFlows: [] }, seed)).toBe(true);
   });
 
   it('a typed expense reaches the settings the tabs read; the other fields stay the saved ones (T6)', () => {
-    const overlay = buildPlanOverlay({ ...seed, plannedExpenses: '30000' }, seed);
+    const overlay = buildPlanOverlay({ ...seed, plannedExpenses: fig('30000') }, seed);
     expect(overlay).toEqual({ plannedAnnualExpenses: 30_000, coastFireCustomExpenses: undefined });
     const previewed = applyPlanOverlay(SAVED, overlay);
     expect(previewed?.plannedAnnualExpenses).toBe(30_000);
@@ -111,7 +115,7 @@ describe('isPlanDirty and the overlay (RP3, T6)', () => {
   });
 
   it('an emptied expense and an emptied fund remove the fields (D5, RE6), and a typed fund silences the legacy share (RE5)', () => {
-    const emptied = buildPlanOverlay({ ...seed, plannedExpenses: '', emergencyFund: '' }, seed);
+    const emptied = buildPlanOverlay({ ...seed, plannedExpenses: fig(''), emergencyFund: fig('') }, seed);
     expect(emptied.plannedAnnualExpenses).toBeUndefined();
     expect('plannedAnnualExpenses' in emptied).toBe(true);
     expect(emptied.fireEmergencyFund).toBeUndefined();
@@ -119,7 +123,7 @@ describe('isPlanDirty and the overlay (RP3, T6)', () => {
   });
 
   it('an invalid value stays out of the preview: the saved one stands', () => {
-    const overlay = buildPlanOverlay({ ...seed, withdrawalRate: '0', inpsRetirementAge: '90', plannedExpenses: '-5', targetAge: '40' }, seed);
+    const overlay = buildPlanOverlay({ ...seed, withdrawalRate: fig('0'), inpsRetirementAge: '90', plannedExpenses: fig('-5'), targetAge: '40' }, seed);
     expect(overlay).toEqual({});
   });
 
@@ -137,7 +141,7 @@ describe('validateFirePlan', () => {
   });
 
   it('says each problem at its own field', () => {
-    const problems = validateFirePlan({ ...seed, userAge: '17', targetAge: '', withdrawalRate: '101', plannedExpenses: '0', emergencyFund: '-1', inpsRetirementAge: '59' }, YEAR);
+    const problems = validateFirePlan({ ...seed, userAge: '17', targetAge: '', withdrawalRate: fig('101'), plannedExpenses: fig('0'), emergencyFund: fig('-1'), inpsRetirementAge: '59' }, YEAR);
     expect(Object.keys(problems).sort()).toEqual(['emergencyFund', 'inpsRetirementAge', 'plannedExpenses', 'targetAge', 'userAge', 'withdrawalRate']);
   });
 
@@ -151,7 +155,7 @@ describe('buildPlanPayload — the one save (RP4, T8)', () => {
   const seed = planFormFromSettings(SAVED);
 
   it('writes every Piano field together', () => {
-    const result = buildPlanPayload({ ...seed, plannedExpenses: '30000' }, { derivedFund: undefined, currentYear: YEAR });
+    const result = buildPlanPayload({ ...seed, plannedExpenses: fig('30000') }, { derivedFund: undefined, currentYear: YEAR });
     expect(result.problem).toBeNull();
     expect(result.payload).toMatchObject({
       withdrawalRate: 3.5,
@@ -177,7 +181,7 @@ describe('buildPlanPayload — the one save (RP4, T8)', () => {
   });
 
   it('removes an emptied expense and an emptied fund (the keys stay, undefined)', () => {
-    const { payload } = buildPlanPayload({ ...seed, plannedExpenses: '', emergencyFund: '' }, { derivedFund: undefined, currentYear: YEAR });
+    const { payload } = buildPlanPayload({ ...seed, plannedExpenses: fig(''), emergencyFund: fig('') }, { derivedFund: undefined, currentYear: YEAR });
     expect(payload).toMatchObject({ plannedAnnualExpenses: undefined, fireEmergencyFund: undefined });
     expect(payload && 'plannedAnnualExpenses' in payload).toBe(true);
   });
@@ -188,13 +192,14 @@ describe('buildPlanPayload — the one save (RP4, T8)', () => {
     expect(buildPlanPayload(legacy, { derivedFund: null, currentYear: YEAR }).payload?.fireEmergencyFund).toBeUndefined();
   });
 
-  it('rounds a typed fund to the euro; 0 is a value, not an absence (E13)', () => {
-    expect(buildPlanPayload({ ...seed, emergencyFund: '0' }, { derivedFund: undefined, currentYear: YEAR }).payload?.fireEmergencyFund).toBe(0);
-    expect(buildPlanPayload({ ...seed, emergencyFund: '1000,6' }, { derivedFund: undefined, currentYear: YEAR }).payload?.fireEmergencyFund).toBe(1001);
+  it('keeps the cents of a typed fund (D-VI7); 0 is a value, not an absence (E13)', () => {
+    expect(buildPlanPayload({ ...seed, emergencyFund: fig('0') }, { derivedFund: undefined, currentYear: YEAR }).payload?.fireEmergencyFund).toBe(0);
+    expect(buildPlanPayload({ ...seed, emergencyFund: fig('1000,6') }, { derivedFund: undefined, currentYear: YEAR }).payload?.fireEmergencyFund).toBe(1000.6);
+    expect(buildPlanPayload({ ...seed, emergencyFund: fig('2500,50') }, { derivedFund: undefined, currentYear: YEAR }).payload?.fireEmergencyFund).toBe(2500.5);
   });
 
   it('refuses a form that is not valid, with the sentence the toast shows', () => {
-    expect(buildPlanPayload({ ...seed, withdrawalRate: '' }, { derivedFund: undefined, currentYear: YEAR })).toEqual({ payload: null, problem: 'Inserisci un SWR valido, sopra 0 e fino a 100' });
+    expect(buildPlanPayload({ ...seed, withdrawalRate: fig('') }, { derivedFund: undefined, currentYear: YEAR })).toEqual({ payload: null, problem: 'Inserisci un SWR valido, sopra 0 e fino a 100' });
     expect(buildPlanPayload({ ...seed, targetAge: '40' }, { derivedFund: undefined, currentYear: YEAR }).problem).toBe("Inserisci un'età obiettivo sopra la tua (45) e fino a 100");
     expect(buildPlanPayload({ ...seed, inpsRetirementAge: '80' }, { derivedFund: undefined, currentYear: YEAR }).problem).toContain('INPS');
   });

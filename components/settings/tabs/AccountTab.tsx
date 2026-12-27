@@ -16,6 +16,8 @@ import { FlaskConical, Plus, Send, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, EURO, type NumberDraft } from '@/lib/utils/numberInput';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent } from '@/components/ui/card';
@@ -51,9 +53,11 @@ export interface AccountTabProps {
   /** For the dev-only snapshot tools. */
   ownerId: string | undefined;
   isDemo: boolean;
+  /** «Salva» was refused: every field says what it cannot read. */
+  refused?: boolean;
 }
 
-export function AccountTab({ slice, onChange, ownerId, isDemo }: AccountTabProps) {
+export function AccountTab({ slice, onChange, ownerId, isDemo, refused }: AccountTabProps) {
   const {
     monthlyEmailEnabled, quarterlyEmailEnabled, semiAnnualEmailEnabled, yearlyEmailEnabled,
     weeklyBudgetEmailEnabled, monthlyEmailRecipients, familyMembers,
@@ -74,11 +78,11 @@ export function AccountTab({ slice, onChange, ownerId, isDemo }: AccountTabProps
     onChange({
       familyMembers: [
         ...familyMembers,
-        { id: createFamilyMemberId(), name: '', grossAnnualIncome: '', isFirstEmploymentPost2007: false, firstEmploymentYear: '' },
+        { id: createFamilyMemberId(), name: '', grossAnnualIncome: EMPTY_DRAFT, isFirstEmploymentPost2007: false, firstEmploymentYear: '' },
       ],
     });
   };
-  const updateFamilyMemberRow = (id: string, field: keyof Omit<FamilyMemberDraft, 'id'>, value: string | boolean) => {
+  const updateFamilyMemberRow = (id: string, field: keyof Omit<FamilyMemberDraft, 'id'>, value: string | boolean | NumberDraft) => {
     onChange({ familyMembers: familyMembers.map((member) => (member.id === id ? { ...member, [field]: value } : member)) });
   };
   const removeFamilyMemberRow = (id: string) => {
@@ -150,16 +154,21 @@ export function AccountTab({ slice, onChange, ownerId, isDemo }: AccountTabProps
                   disabled={isDemo}
                   className={cn('col-span-2 desktop:col-span-1', INTERACTIVE_CONTROL_CLASS)}
                 />
-                <Input
-                  type="number"
-                  inputMode="decimal"
+                <div className="min-w-0">
+                <NumberField
+                  id={`family-ral-${member.id}`}
+                  rule={EURO}
                   value={member.grossAnnualIncome}
-                  onChange={(e) => updateFamilyMemberRow(member.id, 'grossAnnualIncome', e.target.value)}
+                  onChange={(draft) => updateFamilyMemberRow(member.id, 'grossAnnualIncome', draft)}
+                  refused={refused}
                   placeholder="RAL"
-                  aria-label="Reddito annuo lordo (RAL)"
+                  ariaLabel="Reddito annuo lordo (RAL)"
                   disabled={isDemo}
                   className={cn('text-right font-mono', INTERACTIVE_CONTROL_CLASS)}
+                  messageClassName="mt-1 text-[11px] leading-[1.4]"
+                  boxClassName="min-w-0"
                 />
+                </div>
                 <div className="flex items-center justify-end gap-2 desktop:justify-start">
                   <Switch
                     id={`family-firstjob-${member.id}`}

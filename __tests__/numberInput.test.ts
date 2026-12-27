@@ -343,3 +343,14 @@ describe('a figure read again under another rule (Codex review of VI2)', () => {
     expect(draftProblem(seedDraft(0.123456789, PRECISE), EURO)).toBeNull();
   });
 });
+
+describe('a rule with fixed resting decimals (correlations)', () => {
+  const rule = { kind: 'precise', signed: true, shown: 2 } as const;
+
+  it('shows two decimals and keeps the figure whole', () => {
+    const draft = seedDraft(-0.256789, rule);
+    expect(draft.text).toBe('-0,26');
+    expect(readableValue(draft)).toBe(-0.256789);
+    expect(seedDraft(0.3, rule).text).toBe('0,30');
+  });
+});

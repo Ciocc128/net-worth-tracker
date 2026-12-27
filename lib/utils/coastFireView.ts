@@ -34,6 +34,7 @@ import {
   normalizeCoastFirePensions,
   normalizeCoastFireTaxBrackets,
 } from '@/lib/services/fireService';
+import { EMPTY_DRAFT, EURO, readableValue, seedDraft, type NumberDraft, type NumberRule } from '@/lib/utils/numberInput';
 // From chartService, NOT from lib/utils/formatters: the two modules declare same-named
 // formatters that disagree on percentages — `formatters.formatPercentage` is `toFixed` (a dot
 // decimal separator), `chartService`'s is `Intl('it-IT')` (a comma). The components on this tab
@@ -53,18 +54,23 @@ import type { RowAnswerMap } from '@/components/ui/row-answers';
 /** `fireService` keeps the per-scenario shape internal; this is the only public handle on it. */
 export type CoastScenarioMetrics = CoastFIREProjectionResult['scenarios']['base'];
 
+/** An IRPEF bracket's ceiling (empty = none) and rate (§ 4.7). */
+export const BRACKET_LIMIT: NumberRule = { kind: 'euro' };
+export const BRACKET_RATE: NumberRule = { kind: 'percent', min: 0, max: 100 };
+
 export interface CoastFirePensionDraft {
   id: string;
   label: string;
-  grossMonthlyAmount: string;
+  /** € a month, gross (virgola-importi): a draft, so a text that cannot be read refuses the save. */
+  grossMonthlyAmount: NumberDraft;
   monthsPerYear: string;
   startDate: string;
 }
 
 export interface CoastFireTaxBracketDraft {
   id: string;
-  upTo: string;
-  rate: string;
+  upTo: NumberDraft;
+  rate: NumberDraft;
 }
 
 export interface PensionDraftIssue {
@@ -110,7 +116,7 @@ export function parseDraftDate(value: string): Date | null {
 export function isPensionDraftStarted(draft: CoastFirePensionDraft): boolean {
   return (
     draft.label.trim().length > 0 ||
-    draft.grossMonthlyAmount.trim().length > 0 ||
+    draft.grossMonthlyAmount.text.trim().length > 0 ||
     draft.monthsPerYear.trim().length > 0 ||
     draft.startDate.trim().length > 0
   );
@@ -131,7 +137,7 @@ export function buildPensionDraftIssues(
   drafts.forEach((draft, index) => {
     if (!isPensionDraftStarted(draft)) return;
 
-    const grossMonthlyAmount = Number.parseFloat(draft.grossMonthlyAmount.trim());
+    const grossMonthlyAmount = readableValue(draft.grossMonthlyAmount) ?? NaN;
     const monthsPerYear = Number.parseInt(draft.monthsPerYear.trim(), 10);
     const startDate = parseDraftDate(draft.startDate);
     const label = draft.label.trim() || `Pensione ${index + 1}`;
@@ -210,7 +216,7 @@ export function createPensionDraft(defaultStartDate: string): CoastFirePensionDr
   return {
     id: createLocalId('coast-pension'),
     label: '',
-    grossMonthlyAmount: '',
+    grossMonthlyAmount: EMPTY_DRAFT,
     monthsPerYear: '13',
     startDate: defaultStartDate,
   };
@@ -219,8 +225,8 @@ export function createPensionDraft(defaultStartDate: string): CoastFirePensionDr
 export function createTaxBracketDraft(bracket: CoastFireTaxBracket): CoastFireTaxBracketDraft {
   return {
     id: bracket.id,
-    upTo: bracket.upTo !== null ? String(bracket.upTo) : '',
-    rate: String(bracket.rate),
+    upTo: seedDraft(bracket.upTo, BRACKET_LIMIT),
+    rate: seedDraft(bracket.rate, BRACKET_RATE),
   };
 }
 
@@ -234,7 +240,7 @@ export function toPensionDrafts(
   return normalized.map((pension) => ({
     id: pension.id,
     label: pension.label,
-    grossMonthlyAmount: pension.grossMonthlyAmount.toString(),
+    grossMonthlyAmount: seedDraft(pension.grossMonthlyAmount, EURO),
     monthsPerYear: pension.monthsPerYear.toString(),
     startDate:
       pension.startDate ??
@@ -253,7 +259,7 @@ export function toTaxBracketDrafts(
 export function parsePensionDrafts(drafts: CoastFirePensionDraft[]): CoastFirePensionInput[] {
   return normalizeCoastFirePensions(
     drafts.map((draft, index) => {
-      const grossMonthlyAmount = Number.parseFloat(draft.grossMonthlyAmount.trim());
+      const grossMonthlyAmount = readableValue(draft.grossMonthlyAmount) ?? NaN;
       const monthsPerYear = Number.parseInt(draft.monthsPerYear.trim(), 10);
 
       return {
@@ -270,13 +276,11 @@ export function parsePensionDrafts(drafts: CoastFirePensionDraft[]): CoastFirePe
 export function parseTaxBracketDrafts(drafts: CoastFireTaxBracketDraft[]): CoastFireTaxBracket[] {
   return normalizeCoastFireTaxBrackets(
     drafts.map((draft) => {
-      const upTo = draft.upTo.trim();
-      const rate = Number.parseFloat(draft.rate.trim());
 
       return {
         id: draft.id,
-        upTo: upTo ? Number.parseFloat(upTo) : null,
-        rate: Number.isFinite(rate) ? rate : NaN,
+        upTo: readableValue(draft.upTo),
+        rate: readableValue(draft.rate) ?? NaN,
       };
     })
   );

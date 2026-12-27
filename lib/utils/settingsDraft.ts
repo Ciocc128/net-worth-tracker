@@ -45,15 +45,26 @@
  */
 
 import type { Asset, AssetAllocationSettings, AssetAllocationSettingsWrite, AssetAllocationTarget, FamilyMember } from '@/types/assets';
-import { MONTE_CARLO_CLASSES } from '@/lib/constants/monteCarloClasses';
+import { MONTE_CARLO_CLASSES, MONTE_CARLO_CLASS_LABELS, type MonteCarloClass } from '@/lib/constants/monteCarloClasses';
 import {
+  BRACKET_LIMIT,
+  BRACKET_RATE,
   buildTaxBracketSnapshotKey,
   parseTaxBracketDrafts,
   toTaxBracketDrafts,
   type CoastFireTaxBracketDraft,
 } from '@/lib/utils/coastFireView';
 import { isCoastFireTaxBracketsOverride, isLawCoastFireTaxBrackets } from '@/lib/services/fireService';
-import { changedPairs, correctUpperTriangle } from '@/lib/utils/correlationMatrix';
+import { changedPairs, correctUpperTriangle, pairIndices } from '@/lib/utils/correlationMatrix';
+import { EURO, isUnreadable, readableValue, seedDraft, type NumberDraft, type TypedFigure } from '@/lib/utils/numberInput';
+import {
+  BRACKET_RATE_LIMITS,
+  SETTINGS_PERCENT,
+  SETTINGS_PERCENT_LIMITS,
+  findFigureProblem,
+  findUnreadableMarketField,
+  type TypedFigures,
+} from '@/lib/utils/settingsFigures';
 import {
   collectCommoditySubCategories,
   findDefaultGoldSubCategory,
@@ -126,7 +137,7 @@ export const NO_SELECTION = '__none__';
 export interface FamilyMemberDraft {
   id: string;
   name: string;
-  grossAnnualIncome: string;
+  grossAnnualIncome: NumberDraft;
   isFirstEmploymentPost2007: boolean;
   firstEmploymentYear: string;
 }
@@ -180,6 +191,8 @@ export interface InvestimentiSlice {
   stampDutyEnabled: boolean;
   stampDutyRate: number;
   checkingAccountSubCategory: string;
+  /** UI only — the texts written over the two rates (virgola-importi § 4.1). */
+  typed?: TypedFigures;
 }
 
 /** The pairs the last «Salva» adapted to keep the correlation matrix valid (R5), by pair index; marked until the next write. */
@@ -204,6 +217,8 @@ export interface AvanzateSlice {
   taxBracketsOverride: boolean;
   /** UI only — never written, never part of the dirty check. */
   correlationCorrections: CorrelationCorrections;
+  /** UI only — the texts written over the market's figures (`marketFieldKey`). */
+  typed?: TypedFigures;
 }
 
 export interface SettingsSlices {
@@ -229,7 +244,7 @@ export function toFamilyMemberDrafts(members: FamilyMember[] | undefined): Famil
   return (members ?? []).map((member) => ({
     id: member.id,
     name: member.name,
-    grossAnnualIncome: member.grossAnnualIncome != null ? String(member.grossAnnualIncome) : '',
+    grossAnnualIncome: seedDraft(member.grossAnnualIncome, EURO),
     isFirstEmploymentPost2007: member.isFirstEmploymentPost2007 ?? false,
     firstEmploymentYear: member.firstEmploymentYear != null ? String(member.firstEmploymentYear) : '',
   }));
@@ -240,7 +255,7 @@ export function parseFamilyMemberDrafts(drafts: FamilyMemberDraft[]): FamilyMemb
   return drafts
     .filter((draft) => draft.name.trim() !== '')
     .map((draft) => {
-      const ral = Number.parseFloat(draft.grossAnnualIncome.replace(',', '.'));
+      const ral = readableValue(draft.grossAnnualIncome) ?? NaN;
       const year = Number.parseInt(draft.firstEmploymentYear, 10);
       return {
         id: draft.id,
@@ -343,7 +358,13 @@ export type ComposeResult =
       /** The correlation pairs the write adapted to keep the matrix valid (R5); empty when none. */
       adaptedPairs: { index: number; written: number; used: number }[];
     }
-  | { ok: false; marketProblems: MonteCarloMarketProblem[]; tab: 'avanzate' };
+  | {
+      ok: false;
+      marketProblems: MonteCarloMarketProblem[];
+      tab: SettingsTabId;
+      /** A field whose text cannot be saved: nothing else is checked until it can (D-VI5). */
+      figureProblem?: { fieldId: string; message: string };
+    };
 
 /** What the page knows that the slices do not: the baseline (Avanzate is written only when it differs) and the Oro in force. */
 export interface ComposeContext {
@@ -367,6 +388,9 @@ export function composeSettingsDocument(
   current: AssetAllocationSettings | null,
   context?: ComposeContext
 ): ComposeResult {
+  const unreadable = findSettingsFigureProblem(slices);
+  if (unreadable) return { ok: false, marketProblems: [], tab: unreadable.tab, figureProblem: unreadable };
+
   // Avanzate: the market only when it holds an edit (or a legacy document to convert), the
   // brackets only when they were edited — a «Salva» from another tab never writes either.
   const saved = context?.saved ?? slices;
@@ -430,7 +454,8 @@ export function composeSettingsDocument(
     transferFeeCategoryId: cashflow.transferFeeCategoryId || undefined,
     transferFeeSubCategoryId: cashflow.transferFeeSubCategoryId || undefined,
     stampDutyEnabled: investimenti.stampDutyEnabled,
-    stampDutyRate: investimenti.stampDutyRate,
+    // Switched off, its field is not on screen: a text left unread there writes the saved rate.
+    stampDutyRate: !investimenti.stampDutyEnabled && investimenti.typed?.stampDutyRate?.draft.reading.status === 'invalid' ? saved.investimenti.stampDutyRate : investimenti.stampDutyRate,
     checkingAccountSubCategory: investimenti.checkingAccountSubCategory,
     cashflowHistoryStartYear: cashflow.cashflowHistoryStartYear,
     laborIncomeCategoryIds: cashflow.laborIncomeCategoryIds,
@@ -469,6 +494,8 @@ export function composeSettingsDocument(
     adaptedPairs = changedPairs(market.correlations, correctedCorrelations);
     avanzate = {
       ...slices.avanzate,
+      // What was written is what the fields show: no typed text survives it.
+      typed: {},
       // The Oro choice is now explicit in the document: the draft says so, and stays clean.
       market: {
         overrides: market.overrides,
@@ -483,6 +510,63 @@ export function composeSettingsDocument(
   }
   return { ok: true, document, avanzate, adaptedPairs };
 }
+
+// ─── The typed figures (virgola-importi § 4.7) ─────────────────────────────────────────────
+
+const MARKET_FIELD_NAMES = { cagr: 'CAGR', premium: 'premio', volatility: 'volatilità', uncertainty: 'incertezza' } as const;
+
+function describeMarketField(key: string): string {
+  if (key === 'inflation') return 'Inflazione';
+  if (key === 'spread') return 'Spread della leva';
+  if (key.startsWith('corr:')) {
+    const pair = pairIndices(MONTE_CARLO_CLASSES.length)[Number(key.slice(5))];
+    return `Correlazione ${MONTE_CARLO_CLASS_LABELS[MONTE_CARLO_CLASSES[pair[0]]]}–${MONTE_CARLO_CLASS_LABELS[MONTE_CARLO_CLASSES[pair[1]]]}`;
+  }
+  const [, cls, field] = key.split(':');
+  return `${MONTE_CARLO_CLASS_LABELS[cls as MonteCarloClass]}: ${MARKET_FIELD_NAMES[field as keyof typeof MARKET_FIELD_NAMES]}`;
+}
+
+/** A typed text counts only while the figure is still the one it gave: «Torna alla stima» writes another. */
+const liveDraft = (typed: TypedFigure | undefined, figure: number | undefined) => (typed && Object.is(typed.applied, figure) ? typed.draft : undefined);
+
+/**
+ * The first field of the page, in the tabs' order, that «Salva» cannot write. Only a field that is part of the
+ * page counts: a removed member, the bollo switched off and the law's brackets have none.
+ */
+export function findSettingsFigureProblem(slices: SettingsSlices): { tab: SettingsTabId; fieldId: string; message: string } | null {
+  const { account, investimenti, avanzate } = slices;
+  const household = findFigureProblem(
+    account.familyMembers.map((member) => ({
+      fieldId: `family-ral-${member.id}`,
+      label: `RAL di ${member.name.trim() || 'un membro senza nome'}`,
+      draft: member.grossAnnualIncome,
+      rule: EURO,
+    }))
+  );
+  if (household) return { tab: 'account', ...household };
+
+  const rates = findFigureProblem([
+    { fieldId: 'riskFreeRate', label: 'Risk-free rate', draft: liveDraft(investimenti.typed?.riskFreeRate, investimenti.riskFreeRate), rule: SETTINGS_PERCENT, limits: SETTINGS_PERCENT_LIMITS },
+    ...(investimenti.stampDutyEnabled
+      ? [{ fieldId: 'stampDutyRate', label: 'Imposta di bollo', draft: liveDraft(investimenti.typed?.stampDutyRate, investimenti.stampDutyRate), rule: SETTINGS_PERCENT, limits: SETTINGS_PERCENT_LIMITS }]
+      : []),
+  ]);
+  if (rates) return { tab: 'investimenti', ...rates };
+
+  const market = findUnreadableMarketField(avanzate.typed, describeMarketField);
+  if (market) return { tab: 'avanzate', ...market };
+  if (!avanzate.taxBracketsOverride) return null;
+  const brackets = findFigureProblem(
+    avanzate.taxBrackets.flatMap((bracket, index) => [
+      { fieldId: `coast-tax-limit-${bracket.id}`, label: `Scaglione ${index + 1}, fino a`, draft: bracket.upTo, rule: BRACKET_LIMIT },
+      { fieldId: `coast-tax-rate-${bracket.id}`, label: `Scaglione ${index + 1}, aliquota`, draft: bracket.rate, rule: BRACKET_RATE, limits: BRACKET_RATE_LIMITS },
+    ])
+  );
+  return brackets ? { tab: 'avanzate', ...brackets } : null;
+}
+
+/** The texts that cannot be read, as a part of the dirty key: an unreadable field is an edit «Salva» must refuse. */
+const unreadTexts = (drafts: (NumberDraft | undefined)[]) => drafts.map((draft) => (draft && isUnreadable(draft) ? draft.text : ''));
 
 // ─── Avanzate helpers ───────────────────────────────────────────────────────────────────
 
@@ -576,6 +660,7 @@ function snapshotSlice(tab: WritableTabId, slices: SettingsSlices): string {
         ...rest,
         monthlyEmailRecipients: [...monthlyEmailRecipients].sort(),
         familyMembers: familyMembersSnapshot(parseFamilyMemberDrafts(familyMembers)),
+        unread: unreadTexts(familyMembers.map((member) => member.grossAnnualIncome)).filter(Boolean),
       });
     }
     case 'funzioni':
@@ -585,13 +670,18 @@ function snapshotSlice(tab: WritableTabId, slices: SettingsSlices): string {
       return JSON.stringify({ ...rest, laborIncomeCategoryIds: [...laborIncomeCategoryIds].sort() });
     }
     case 'investimenti': {
-      const { stampDutyRate, ...rest } = slices.investimenti;
-      return JSON.stringify({ ...rest, stampDutyRate: roundToTwoDecimals(stampDutyRate) });
+      const { stampDutyRate, typed, ...rest } = slices.investimenti;
+      // Four decimals, what a percentage keeps (D-VI7).
+      return JSON.stringify({ ...rest, stampDutyRate: Number(stampDutyRate.toFixed(4)), unread: unreadTexts(Object.values(typed ?? {}).map((entry) => entry?.draft)).filter(Boolean) });
     }
     case 'avanzate':
       return JSON.stringify({
         market: marketSnapshotKey(slices.avanzate.market),
         taxBrackets: taxBracketsKey(slices.avanzate),
+        unread: unreadTexts([
+          ...Object.values(slices.avanzate.typed ?? {}).map((entry) => entry?.draft),
+          ...(slices.avanzate.taxBracketsOverride ? slices.avanzate.taxBrackets.flatMap((bracket) => [bracket.upTo, bracket.rate]) : []),
+        ]).filter(Boolean),
       });
   }
 }

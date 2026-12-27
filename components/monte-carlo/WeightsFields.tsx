@@ -3,8 +3,8 @@
 /**
  * The Allocazione block shared by the Monte Carlo and the Proiezione Parametri tiles: the sum of
  * the seven weights (leverage above 100%), where they come from (R6), the two seeds
- * («Usa i target», «Importa il portafoglio di oggi»), the seven fields. Controlled: the owning tab keeps the form as strings, so a field can hold «22.»
- * while typing.
+ * («Usa i target», «Importa il portafoglio di oggi»), the seven fields. Controlled: the owning tab keeps each field's
+ * draft, so a field can hold «22,» while typing.
  */
 
 import type { MonteCarloClass } from '@/lib/constants/monteCarloClasses';
@@ -12,15 +12,17 @@ import { MONTE_CARLO_CLASSES, MONTE_CARLO_CLASS_LABELS } from '@/lib/constants/m
 import { describeAllocationTotal, describeWeightsSource, resolveAllocationTotalState, type WeightsOrigin } from '@/lib/utils/monteCarloNarrative';
 import { cn } from '@/lib/utils';
 import { SEED_OFF_CLASS, SEED_ON_CLASS } from '@/components/ui/seed-button';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import type { NumberDraft } from '@/lib/utils/numberInput';
+import { CLASS_WEIGHT } from '@/lib/utils/fireFigures';
 import { Label } from '@/components/ui/label';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
 
 interface WeightsFieldsProps {
   /** The seven weights, percent, as typed. */
-  weights: Record<MonteCarloClass, string>;
-  onWeightsChange: (weights: Record<MonteCarloClass, string>) => void;
+  weights: Record<MonteCarloClass, NumberDraft>;
+  onWeightsChange: (weights: Record<MonteCarloClass, NumberDraft>) => void;
   /** Sum of the seven fields as typed — above 100% it is leverage, off 100–300% the run is blocked. */
   allocationSum: number;
   weightsOrigin: WeightsOrigin;
@@ -75,16 +77,13 @@ export function WeightsFields({ weights, onWeightsChange, allocationSum, weights
             <Label htmlFor={`${idPrefix}-${cls}`} className="text-[13px]">
               {MONTE_CARLO_CLASS_LABELS[cls]} %
             </Label>
-            <Input
+            <NumberField
               id={`${idPrefix}-${cls}`}
-              type="number"
-              inputMode="decimal"
-              min="0"
-              max="300"
-              step="any"
+              rule={CLASS_WEIGHT}
               value={weights[cls]}
-              onChange={(e) => onWeightsChange({ ...weights, [cls]: e.target.value })}
+              onChange={(draft) => onWeightsChange({ ...weights, [cls]: draft })}
               className={CONTROL_CLASS}
+              messageClassName="mt-1 text-[11px] leading-[1.4]"
             />
           </div>
         ))}

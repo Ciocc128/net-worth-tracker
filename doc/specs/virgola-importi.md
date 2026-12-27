@@ -686,3 +686,24 @@ Casi del § 8 in `e2e/importiAllocazioneCases.ts`, eseguiti in un browser italia
 Peso (build cloud contro main `93319f3`): `/dashboard/traguardi` 833,1 → 839,2 KB gz, tetto alzato a 840
 (`doc/guide/velocita.md`, da confermare). `/dashboard/allocation` 718,5 → 725,3: già oltre il tetto di 688 su main,
 tetto non toccato.
+
+## 16. Esito di VI3b (27/12/2026)
+
+Passati a `NumberField`: «Il mio piano» (spesa, SWR, fondo di emergenza, lordo delle pensioni), il flusso datato,
+«E se…» (importi dell'evento e sensibilità), Dopo il FIRE e Proiezione (parametri e pesi), in Impostazioni la RAL dei
+familiari, il tasso senza rischio, l'imposta di bollo, gli scaglioni, le ipotesi di mercato e le correlazioni, e i
+limiti della composizione ideale (finestra Obiettivi). Restano numerici anni, età e mesi.
+
+Cose che cambiano per chi usa l'app, oltre alla virgola:
+
+- Il fondo di emergenza scritto a mano tiene i centesimi (D-VI7, al posto di RE6); quello ricavato dalla vecchia quota
+  resta all'euro.
+- Simulazioni fuori da 1.000–50.000: errore e «Prova» spento, niente più correzione silenziosa.
+- In Impostazioni una cifra che non si legge ferma «Salva», apre la sua scheda e porta lì il cursore.
+- In «E se…» «Aggiungi al piano» è spento se la cifra dell'evento non si legge.
+
+Regole in `lib/utils/fireFigures.ts` e `lib/utils/settingsFigures.ts`. Casi in `e2e/importiFireCases.ts`, in un browser
+italiano e in uno inglese. I limiti della composizione ideale non hanno un caso e2e.
+
+Peso (build cloud contro main `4c66ce8`): tetti di FIRE, Impostazioni e Traguardi alzati a 881, 685 e 841
+(`doc/guide/velocita.md`, da confermare).

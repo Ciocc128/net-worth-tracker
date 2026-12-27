@@ -75,6 +75,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   of the state keeps `{ draft, applied }` beside the value, so the typed text survives a tab change and a value set
   from elsewhere replaces it (`shownDraft`). A draft held by a page lists its unreadable fields itself
   (`targetFieldProblems`) and counts them as dirty. The limits of each figure are in `lib/utils/allocationFigures.ts`.
+  VI3b (FIRE, simulations, Impostazioni): rules and limits in `lib/utils/fireFigures.ts` and `settingsFigures.ts`;
+  a limit the field cannot see is passed as `limitError`, and `refused` shows it after a «Salva» that stopped. A key
+  built from a template cannot sit in an object literal (the React Compiler skips the component): copy, then assign.
 - **A delete on a ROW of a table arms in the row; a delete that needs a CHOICE is a modal** (2026-09-14, the Movimenti
   table): `useArmedDelete` on a plain row with the consequence printed in the row (`describeExpenseDeleteConsequence`)
   and one live region per table; `SeriesDeleteDialog` («solo questa o tutte le 12?», `describeSeriesDeleteReading`,
