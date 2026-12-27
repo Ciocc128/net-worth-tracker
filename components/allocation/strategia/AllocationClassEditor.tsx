@@ -15,19 +15,18 @@
 import { ChevronDown, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 import { sumSubTargets, sumsToHundred } from '@/lib/utils/allocationTargetValidation';
 import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
-import { targetFieldId, type AssetClassDraft, type SubTargetDraft } from '@/lib/utils/targetsDraft';
+import { CLASS_TARGET, FIXED_CASH, targetFieldId, type AssetClassDraft, type SubTargetDraft } from '@/lib/utils/targetsDraft';
+import type { TypedFigure } from '@/lib/utils/numberInput';
 import type { AssetClass } from '@/types/assets';
 import { INTERACTIVE_CONTROL_CLASS, pctLabel } from '@/components/settings/tabs/shared';
 import { COLLAPSIBLE_CONTENT_CLASS, SubTargetEditor } from './SubTargetEditor';
-
-const roundToTwoDecimals = (value: number): number => Math.round(value * 100) / 100;
 
 // The class names Allocazione prints (one label map, no English in brackets: «Azioni», never
 // «Azioni (Equity)»).
@@ -50,13 +49,16 @@ export interface AllocationClassEditorProps {
   cash?: {
     useFixedAmount: boolean;
     fixedAmount: number;
+    typed: TypedFigure | undefined;
     onUseFixedAmount: (value: boolean) => void;
-    onFixedAmount: (value: number) => void;
+    onFixedAmount: (value: number, typed: TypedFigure) => void;
   };
+  /** «Salva i target» refused: an unreadable field says why even before it is left. */
+  refused: boolean;
   onChange: (patch: Partial<AssetClassDraft>) => void;
 }
 
-export function AllocationClassEditor({ assetClass, draft, isAutoCalculated, cash, onChange }: AllocationClassEditorProps) {
+export function AllocationClassEditor({ assetClass, draft, isAutoCalculated, cash, refused, onChange }: AllocationClassEditorProps) {
   const label = assetClassLabel(assetClass);
   const subTotal = sumSubTargets(draft.subTargets);
   const isValidSubTotal = sumsToHundred(subTotal);
@@ -121,25 +123,27 @@ export function AllocationClassEditor({ assetClass, draft, isAutoCalculated, cas
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <Input
-            id={targetFieldId.classPct(assetClass)}
-            type="number"
-            step="0.01"
-            min="0"
-            // No max cap: a single class can exceed 100% of invested capital under leverage.
-            // The fixed-cash case is a € amount.
-            value={cash?.useFixedAmount ? cash.fixedAmount : draft.targetPercentage || 0}
-            onChange={(e) => {
-              if (cash?.useFixedAmount) {
-                cash.onFixedAmount(parseFloat(e.target.value) || 0);
-              } else {
-                onChange({ targetPercentage: roundToTwoDecimals(parseFloat(e.target.value) || 0) });
-              }
-            }}
-            disabled={isAutoCalculated}
-            aria-label={`Target ${label}`}
-            className={cn('w-28 text-right font-mono', INTERACTIVE_CONTROL_CLASS, isAutoCalculated ? 'bg-muted' : '')}
-          />
+          <div className="w-28">
+            <TypedNumberField
+              // The two modes are two fields: a text typed as a percentage is not an amount.
+              key={cash?.useFixedAmount ? 'euro' : 'percent'}
+              id={targetFieldId.classPct(assetClass)}
+              rule={cash?.useFixedAmount ? FIXED_CASH : CLASS_TARGET}
+              figure={cash?.useFixedAmount ? cash.fixedAmount : draft.targetPercentage}
+              typed={cash?.useFixedAmount ? cash.typed : draft.typed}
+              emptyFigure={0}
+              zeroOnBlur
+              refused={refused}
+              onTyped={(typed, value) => {
+                if (cash?.useFixedAmount) cash.onFixedAmount(value ?? 0, typed);
+                else onChange({ typed, targetPercentage: value ?? 0 });
+              }}
+              disabled={isAutoCalculated}
+              ariaLabel={`Target ${label}`}
+              className={cn('w-full text-right font-mono', INTERACTIVE_CONTROL_CLASS, isAutoCalculated ? 'bg-muted' : '')}
+              messageClassName="mt-1 justify-end text-right text-[12px]"
+            />
+          </div>
           <span className="w-4 shrink-0 text-sm text-muted-foreground">{cash?.useFixedAmount ? '€' : '%'}</span>
         </div>
         {/* Sub-category expand/collapse */}
@@ -210,6 +214,7 @@ export function AllocationClassEditor({ assetClass, draft, isAutoCalculated, cas
                         index={originalIndex}
                         target={target}
                         datalistId={datalistId}
+                        refused={refused}
                         onChange={(patch) => updateSubTarget(originalIndex, patch)}
                         onRemove={() => removeSubTarget(originalIndex)}
                       />

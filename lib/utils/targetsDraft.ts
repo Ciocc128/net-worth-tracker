@@ -31,6 +31,8 @@ import {
 } from '@/lib/utils/allocationTargetValidation';
 import { normalizeRebalanceRule, rebalanceRulesEqual, resolveRebalanceRule, type RebalanceRule } from '@/lib/utils/allocationUtils';
 import { calculateFormulaEquityPercentage, resolveAutoEquityBondsSplit } from '@/lib/utils/equityBondsAutoTargets';
+import { ASSET_CLASS_LABELS, MAX_MIN_SALE_EUR, MAX_RULE_BAND_PP, MIN_RULE_BAND_PP } from '@/lib/utils/allocationUtils';
+import { draftProblem, EURO, PERCENT, type NumberLimits, type NumberRule, type TypedFigure } from '@/lib/utils/numberInput';
 
 // ─── Identifiers ──────────────────────────────────────────────────────────────────────────
 
@@ -59,6 +61,9 @@ export const targetFieldId = {
   assetAdd: (assetClass: AssetClass, subIndex: number) => `target-${assetClass}-sub-${subIndex}-asset-add`,
 };
 
+export const MIN_SALE_FIELD_ID = 'rule-min-sale';
+export const RULE_BAND_FIELD_ID = 'rule-custom-band';
+
 /** Where the targets come from (D-ST4): the pill in the tile's aside. */
 export type TargetSource = 'manual' | 'formula' | 'goals';
 
@@ -67,6 +72,8 @@ export type TargetSource = 'manual' | 'formula' | 'goals';
 export interface SpecificAssetDraft {
   name: string;
   targetPercentage: number;
+  /** UI only — the text written over `targetPercentage`. Like every `typed` here: never written. */
+  typed?: TypedFigure;
 }
 
 export interface SubTargetDraft {
@@ -76,6 +83,7 @@ export interface SubTargetDraft {
   specificAssets: SpecificAssetDraft[];
   /** UI only — the asset list open under this row. Never written, never part of the dirty check. */
   expanded: boolean;
+  typed?: TypedFigure;
 }
 
 export interface AssetClassDraft {
@@ -86,6 +94,7 @@ export interface AssetClassDraft {
   subTargets: SubTargetDraft[];
   /** UI only — the class's group open in the tile. */
   expanded: boolean;
+  typed?: TypedFigure;
 }
 
 export interface TargetsSlice {
@@ -105,10 +114,89 @@ export interface TargetsSlice {
    * the saved side, so saving the targets never turns «never chose» into a chosen 5/25.
    */
   rebalanceRule: RebalanceRule;
+  /** UI only — the texts of the fixed-cash amount, the minimum order and the custom band. */
+  cashTyped?: TypedFigure;
+  minSaleTyped?: TypedFigure;
+  bandTyped?: TypedFigure;
   classes: Record<AssetClass, AssetClassDraft>;
 }
 
 const roundToTwoDecimals = (value: number): number => Math.round(value * 100) / 100;
+/** A typed percentage keeps four decimals (D-VI7). */
+const roundToFourDecimals = (value: number): number => Math.round(value * 10000) / 10000;
+
+// ─── The typed figures (doc/specs/virgola-importi.md § 4.7) ─────────────────────────────────
+
+/** A class can exceed 100% of the invested capital under leverage: no ceiling. */
+export const CLASS_TARGET: NumberRule = { kind: 'percent', min: 0 };
+/** A subcategory, or one of its instruments. */
+export const SHARE_TARGET: NumberRule = PERCENT;
+export const FIXED_CASH: NumberRule = EURO;
+export const MIN_SALE: NumberRule = { kind: 'euro', min: 0, max: MAX_MIN_SALE_EUR };
+/** The custom band of the SAVED rule: outside these it is refused, not corrected. */
+export const RULE_BAND: NumberRule = { kind: 'percent', min: MIN_RULE_BAND_PP, max: MAX_RULE_BAND_PP };
+
+const SHARE_LIMITS: NumberLimits = { max: { value: 100, message: 'Una percentuale non può superare il 100%' } };
+const MIN_SALE_LIMITS: NumberLimits = { max: { value: MAX_MIN_SALE_EUR, message: "L'ordine minimo non può superare 100.000 €" } };
+export const RULE_BAND_LIMITS: NumberLimits = {
+  required: 'Scrivi la soglia',
+  min: { value: MIN_RULE_BAND_PP, message: 'La soglia parte da 0,5 punti' },
+  max: { value: MAX_RULE_BAND_PP, message: 'La soglia arriva al massimo a 50 punti' },
+};
+
+type FieldProblem = Extract<TargetProblem, { kind: 'field' }>;
+
+/**
+ * The typed texts that «Salva i target» cannot write, in the page's reading order. Only a field that is part of the
+ * write counts: not the pair of the formula, not the percentage of a fixed-euro cash, not the rows of a group
+ * that is off, not the minimum order or the custom band of a rule that does not use them.
+ */
+export function targetFieldProblems(slice: TargetsSlice): FieldProblem[] {
+  const problems: FieldProblem[] = [];
+  const check = (typed: TypedFigure | undefined, figure: number | undefined, rule: NumberRule, limits: NumberLimits, where: Omit<FieldProblem, 'kind' | 'message'>) => {
+    // A text the app has written over (another figure since) blocks nothing.
+    if (!typed || !Object.is(typed.applied, figure)) return;
+    const message = draftProblem(typed.draft, rule, limits);
+    if (message !== null) problems.push({ kind: 'field', message, ...where });
+  };
+
+  for (const assetClass of TARGET_CLASS_ORDER) {
+    const draft = slice.classes[assetClass];
+    if (!draft) continue;
+    const label = ASSET_CLASS_LABELS[assetClass] ?? assetClass;
+    const isFixedCash = assetClass === 'cash' && slice.cashUseFixedAmount;
+    const isFormulas = slice.autoCalculate && (assetClass === 'equity' || assetClass === 'bonds');
+    const classField = { fieldId: targetFieldId.classPct(assetClass), label, assetClass };
+    if (isFixedCash) check(slice.cashTyped, slice.cashFixedAmount, FIXED_CASH, {}, classField);
+    else if (!isFormulas) check(draft.typed, draft.targetPercentage, CLASS_TARGET, {}, classField);
+    if (!draft.subCategoryEnabled) continue;
+    draft.subTargets.forEach((target, subIndex) => {
+      // An unnamed row is dropped by the save.
+      if (!target.name.trim()) return;
+      check(target.typed, target.percentage, SHARE_TARGET, SHARE_LIMITS, {
+        fieldId: targetFieldId.subPct(assetClass, subIndex),
+        label: `«${target.name.trim()}» (${label})`,
+        assetClass,
+        subIndex,
+      });
+      if (!target.specificAssetsEnabled) return;
+      target.specificAssets.forEach((asset, assetIndex) =>
+        check(asset.typed, asset.targetPercentage, SHARE_TARGET, SHARE_LIMITS, {
+          fieldId: targetFieldId.assetPct(assetClass, subIndex, assetIndex),
+          label: `«${asset.name.trim() || 'asset specifico'}» (${label})`,
+          assetClass,
+          subIndex,
+          inAssets: true,
+        })
+      );
+    });
+  }
+
+  const { band, method, minSaleEur } = slice.rebalanceRule;
+  if (band.type === 'fixed') check(slice.bandTyped, band.pp, RULE_BAND, RULE_BAND_LIMITS, { fieldId: RULE_BAND_FIELD_ID, label: 'Soglia' });
+  if (method === 'excessOnly') check(slice.minSaleTyped, minSaleEur, MIN_SALE, MIN_SALE_LIMITS, { fieldId: MIN_SALE_FIELD_ID, label: 'Ordine minimo' });
+  return problems;
+}
 
 /** A class's rows from its saved target entry, in both saved shapes (number, SubCategoryTarget). */
 function toSubTargetDrafts(subTargets: AssetAllocationTarget[string]['subTargets']): SubTargetDraft[] {
@@ -209,7 +297,7 @@ export function toClassTargetDrafts(slice: TargetsSlice): ClassTargetDraft[] {
 
 /** The first rule «Salva i target» would refuse on the slice as it would be written. */
 export function findSliceTargetProblem(slice: TargetsSlice): TargetProblem | null {
-  return findTargetProblem(sumClassTargets(slice), dropUnnamedSubTargets(toClassTargetDrafts(slice)));
+  return targetFieldProblems(slice)[0] ?? findTargetProblem(sumClassTargets(slice), dropUnnamedSubTargets(toClassTargetDrafts(slice)));
 }
 
 // ─── The source (D-ST4) ───────────────────────────────────────────────────────────────────
@@ -343,7 +431,8 @@ export type TargetsComposeResult =
  */
 export function composeTargetsWrite(slice: TargetsSlice, saved?: TargetsSlice): TargetsComposeResult {
   const cleaned = cleanTargetsSlice(slice);
-  const problem = findTargetProblem(sumClassTargets(cleaned), toClassTargetDrafts(cleaned));
+  // The typed texts first, on the rows as the reader sees them (a dropped row moves the indices).
+  const problem = targetFieldProblems(slice)[0] ?? findTargetProblem(sumClassTargets(cleaned), toClassTargetDrafts(cleaned));
   if (problem) return { ok: false, problem, cleaned };
   return {
     ok: true,
@@ -364,7 +453,7 @@ export function composeTargetsWrite(slice: TargetsSlice, saved?: TargetsSlice): 
 // ─── The dirty check ──────────────────────────────────────────────────────────────────────
 
 /**
- * The persisted content of the slice as a comparable string: percentages at two decimals (what is
+ * The persisted content of the slice as a comparable string: percentages at four decimals (what is
  * written), the UI-only flags (`expanded`) and the read-only inputs (age, rate) left out.
  */
 function snapshotTargets(slice: TargetsSlice): string {
@@ -378,16 +467,16 @@ function snapshotTargets(slice: TargetsSlice): string {
       const draft = slice.classes[assetClass];
       return {
         assetClass,
-        targetPercentage: roundToTwoDecimals(draft?.targetPercentage || 0),
+        targetPercentage: roundToFourDecimals(draft?.targetPercentage || 0),
         subCategoryEnabled: draft?.subCategoryEnabled || false,
         categories: draft?.categories || [],
         subTargets: (draft?.subTargets || []).map((target) => ({
           name: target.name,
-          percentage: roundToTwoDecimals(target.percentage),
+          percentage: roundToFourDecimals(target.percentage),
           specificAssetsEnabled: target.specificAssetsEnabled,
           specificAssets: target.specificAssets.map((asset) => ({
             name: asset.name,
-            targetPercentage: roundToTwoDecimals(asset.targetPercentage),
+            targetPercentage: roundToFourDecimals(asset.targetPercentage),
           })),
         })),
       };
@@ -397,7 +486,8 @@ function snapshotTargets(slice: TargetsSlice): string {
 
 /** Whether the draft holds an edit «Salva i target» would write — the dot on Strategia and the bar. */
 export function isTargetsDirty(draft: TargetsSlice, saved: TargetsSlice): boolean {
-  return snapshotTargets(draft) !== snapshotTargets(saved);
+  // A text that cannot be saved is an edit too: the bar shows, and says why.
+  return snapshotTargets(draft) !== snapshotTargets(saved) || targetFieldProblems(draft).length > 0;
 }
 
 // ─── revealTargetProblem ──────────────────────────────────────────────────────────────────
@@ -413,6 +503,14 @@ export function revealTargetProblem(problem: TargetProblem, slice: TargetsSlice)
     // The first class the reader can type into (the formula owns Azioni/Obbligazioni when on).
     const editable = TARGET_CLASS_ORDER.find((assetClass) => !(slice.autoCalculate && (assetClass === 'equity' || assetClass === 'bonds')));
     return { slice, fieldId: targetFieldId.classPct(editable ?? TARGET_CLASS_ORDER[0]) };
+  }
+
+  if (problem.kind === 'field') {
+    const { assetClass, subIndex, inAssets, fieldId } = problem;
+    if (!assetClass || subIndex === undefined) return { slice, fieldId };
+    const group = slice.classes[assetClass];
+    const subTargets = group.subTargets.map((target, i) => (i === subIndex && inAssets ? { ...target, expanded: true } : target));
+    return { slice: { ...slice, classes: { ...slice.classes, [assetClass]: { ...group, expanded: true, subTargets } } }, fieldId };
   }
 
   const { assetClass } = problem;
@@ -455,12 +553,14 @@ export interface TargetsDraft {
   loaded: boolean;
   /** A field id «Salva i target» wants focused; the tile consumes it once mounted. */
   pendingFocus: string | null;
+  /** «Salva i target» has refused: a field says what is wrong with it even before it is left. */
+  refused: boolean;
 }
 
 export type TargetsDraftAction =
   | { type: 'reset'; document: AssetAllocationSettings | null; fallbackTargets: AssetAllocationTarget }
   | { type: 'saved'; cleaned: TargetsSlice }
-  | { type: 'set'; patch: Partial<Pick<TargetsSlice, 'cashUseFixedAmount' | 'cashFixedAmount' | 'rebalanceRule'>> }
+  | { type: 'set'; patch: Partial<Pick<TargetsSlice, 'cashUseFixedAmount' | 'cashFixedAmount' | 'rebalanceRule' | 'cashTyped' | 'minSaleTyped' | 'bandTyped'>> }
   | { type: 'setSource'; source: TargetSource }
   | { type: 'setClass'; assetClass: AssetClass; patch: Partial<AssetClassDraft> }
   | { type: 'replace'; slice: TargetsSlice }
@@ -474,7 +574,7 @@ export type TargetsDraftAction =
 /** The draft before the first read: defaults, nothing dirty, nothing to focus. */
 export function createTargetsDraft(): TargetsDraft {
   const slice = sliceTargets(null, {});
-  return { slice, saved: slice, loaded: false, pendingFocus: null };
+  return { slice, saved: slice, loaded: false, pendingFocus: null, refused: false };
 }
 
 function withSlice(state: TargetsDraft, slice: TargetsSlice): TargetsDraft {
@@ -490,11 +590,11 @@ export function targetsDraftReducer(state: TargetsDraft, action: TargetsDraftAct
       // The estimate is not in the document: a re-read keeps the one the page already handed in.
       const estimate = state.slice.riskFreeEstimate;
       const slice = estimate === undefined ? fresh : settleAutoCalculatedPair({ ...fresh, riskFreeEstimate: estimate });
-      return { slice, saved: slice, loaded: true, pendingFocus: null };
+      return { slice, saved: slice, loaded: true, pendingFocus: null, refused: false };
     }
     case 'saved':
       // The baseline is what was WRITTEN (the cleaned tree), so a dropped empty row leaves nothing unsaved.
-      return { ...state, slice: action.cleaned, saved: action.cleaned };
+      return { ...state, slice: action.cleaned, saved: action.cleaned, refused: false };
     case 'set':
       return withSlice(state, { ...state.slice, ...action.patch });
     case 'setSource':
@@ -524,7 +624,7 @@ export function targetsDraftReducer(state: TargetsDraft, action: TargetsDraftAct
       };
     }
     case 'focus':
-      return { ...state, pendingFocus: action.fieldId };
+      return { ...state, pendingFocus: action.fieldId, refused: true };
     case 'focusConsumed':
       return state.pendingFocus === null ? state : { ...state, pendingFocus: null };
   }

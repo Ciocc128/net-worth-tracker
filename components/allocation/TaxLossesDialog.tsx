@@ -30,13 +30,16 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, EURO, draftProblem, isUnreadable, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { TAX_LOSS_AMOUNT_LIMITS } from '@/lib/utils/allocationFigures';
 import { DateField } from '@/components/ui/date-field';
 import { TILE_FOOTER_ACTION_CLASS } from '@/components/ui/tile';
 
 interface DraftRow {
   id: string;
   year: string;
-  amount: string;
+  amount: NumberDraft;
 }
 
 interface TaxLossesDialogProps {
@@ -55,12 +58,7 @@ interface TaxLossesDialogProps {
   returnFocusTo?: React.RefObject<HTMLElement | null>;
 }
 
-const toDraft = (rows: TaxLossRow[]): DraftRow[] => rows.map((row) => ({ id: row.id, year: String(row.year), amount: String(row.amountEur) }));
-
-/** The comma and the dot both read as a decimal separator in a typed euro amount. */
-function parseAmount(text: string): number {
-  return Number(text.trim().replace(/\s/g, '').replace(',', '.'));
-}
+const toDraft = (rows: TaxLossRow[]): DraftRow[] => rows.map((row) => ({ id: row.id, year: String(row.year), amount: seedDraft(row.amountEur, EURO) }));
 
 export function TaxLossesDialog({ open, onClose, ownerId, saved, proposed, onSaved, returnFocusTo }: TaxLossesDialogProps) {
   const isDemo = useDemoMode();
@@ -74,15 +72,24 @@ export function TaxLossesDialog({ open, onClose, ownerId, saved, proposed, onSav
   const [openedAt] = useState(() => Date.now().toString(36));
   const [saving, setSaving] = useState(false);
 
-  const total = rows.reduce((sum, row) => {
-    const amount = parseAmount(row.amount);
-    return Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
-  }, 0);
+  // `null` while a row cannot be read: a total without it would pass for the whole one.
+  const total = rows.some((row) => isUnreadable(row.amount))
+    ? null
+    : rows.reduce((sum, row) => sum + Math.max(0, readableValue(row.amount) ?? 0), 0);
+  const [refused, setRefused] = useState(false);
+  const amountProblem = (row: DraftRow) => draftProblem(row.amount, EURO, TAX_LOSS_AMOUNT_LIMITS);
+  const amountId = (row: DraftRow) => `${idBase}-amount-${row.id}`;
 
   const updateRow = (id: string, patch: Partial<DraftRow>) => setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
 
   const handleSave = async () => {
-    const candidate = { asOf, rows: rows.map((row) => ({ id: row.id, year: Number(row.year), amountEur: parseAmount(row.amount) })) };
+    const wrong = rows.find((row) => amountProblem(row) !== null);
+    if (wrong) {
+      setRefused(true);
+      document.getElementById(amountId(wrong))?.focus();
+      return;
+    }
+    const candidate = { asOf, rows: rows.map((row) => ({ id: row.id, year: Number(row.year), amountEur: readableValue(row.amount) ?? 0 })) };
     const parsed = parseTaxLosses(candidate);
     if (rows.length > 0 && (!parsed || parsed.rows.length !== rows.length)) {
       toast.error('Ogni riga vuole un anno tra 2000 e 2100 e un residuo maggiore di zero, e serve la data della posizione fiscale.');
@@ -152,13 +159,19 @@ export function TaxLossesDialog({ open, onClose, ownerId, saved, proposed, onSav
                     onChange={(event) => updateRow(row.id, { year: event.target.value })}
                     className="h-11 font-mono tabular-nums desktop:h-9"
                   />
-                  <Input
-                    inputMode="decimal"
-                    aria-label={`Residuo in euro, riga ${index + 1}`}
-                    value={row.amount}
-                    onChange={(event) => updateRow(row.id, { amount: event.target.value })}
-                    className="h-11 font-mono tabular-nums desktop:h-9"
-                  />
+                  <div className="min-w-0">
+                    <NumberField
+                      id={amountId(row)}
+                      rule={EURO}
+                      ariaLabel={`Residuo in euro, riga ${index + 1}`}
+                      value={row.amount}
+                      onChange={(amount) => updateRow(row.id, { amount })}
+                      refused={refused}
+                      error={refused ? (amountProblem(row) ?? undefined) : undefined}
+                      className="h-11 font-mono tabular-nums desktop:h-9"
+                      messageClassName="mt-1 text-[12px]"
+                    />
+                  </div>
                   <span className="text-[12px] text-muted-foreground max-sm:order-last max-sm:col-span-3">
                     {validYear ? describeTaxLossExpiry(year, asOf || today) : ''}
                   </span>
@@ -179,7 +192,7 @@ export function TaxLossesDialog({ open, onClose, ownerId, saved, proposed, onSav
         <button
           type="button"
           onClick={() => {
-            setRows((current) => [...current, { id: `new-${openedAt}-${nextId}`, year: String(Number((asOf || today).slice(0, 4))), amount: '' }]);
+            setRows((current) => [...current, { id: `new-${openedAt}-${nextId}`, year: String(Number((asOf || today).slice(0, 4))), amount: EMPTY_DRAFT }]);
             setNextId((value) => value + 1);
           }}
           className={`${TILE_FOOTER_ACTION_CLASS} min-h-11 desktop:min-h-8`}
@@ -188,7 +201,7 @@ export function TaxLossesDialog({ open, onClose, ownerId, saved, proposed, onSav
         </button>
 
         <p className="text-[12px] leading-[1.5] text-muted-foreground">
-          {rows.length > 0 ? <>Totale <span className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(total)}</span>. </> : 'Nessuna riga: lo zainetto è vuoto. '}
+          {rows.length > 0 ? <>Totale <span className="font-mono tabular-nums text-foreground">{total === null ? '—' : cachedFormatCurrencyEUR(total)}</span>. </> : 'Nessuna riga: lo zainetto è vuoto. '}
           {TAX_LOSSES_DIALOG_NOTE}
         </p>
       </div>

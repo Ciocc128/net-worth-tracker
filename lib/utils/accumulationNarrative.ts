@@ -15,6 +15,7 @@
  * no action in the tile — only `toConfirm`/`executed`/`late`/`lostLink` do (doc/pac-ate.md §10.2
  * punto 4).
  */
+import { isWholeSum } from '@/lib/utils/numberInput';
 import type { MonthKey } from '@/types/accumulationPlan';
 import type { LineUiState } from './accumulationPlanMatching';
 import type { Narrative, PageVerdictModel } from './narrative';
@@ -682,7 +683,7 @@ export const ACCUMULO_STEP2_BUY_ASSET_CONFIRM = 'Conferma gruppo';
 /** «Mancano 3,00 punti per arrivare al 100%» / «Hai 2,00 punti in più»; '' when the total is 100. */
 export function describeWeightsTotal(sum: number): string {
   const diff = 100 - sum;
-  if (Math.abs(diff) <= 0.01) return '';
+  if (isWholeSum(sum)) return '';
   return diff > 0
     ? `Mancano ${formatNumberIt(diff, 2)} punti per arrivare al 100%`
     : `Hai ${formatNumberIt(-diff, 2)} punti in più`;

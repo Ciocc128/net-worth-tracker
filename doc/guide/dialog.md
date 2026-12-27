@@ -71,6 +71,10 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   rule that changes under a field (type, currency, ISIN) goes through `adoptRule`. `draftProblem` reads the text
   again under the rule of the save, and a draft remembers that it was `pasted`, whatever refused it first. A summary prints «—» while one of
   its figures cannot be read; only a preview that saves nothing (`TaxCalculatorModal`) keeps the last one that could.
+- **A figure held as a number outside a form** (VI3a: targets, rule, plan weights) uses `TypedNumberField`: the owner
+  of the state keeps `{ draft, applied }` beside the value, so the typed text survives a tab change and a value set
+  from elsewhere replaces it (`shownDraft`). A draft held by a page lists its unreadable fields itself
+  (`targetFieldProblems`) and counts them as dirty. The limits of each figure are in `lib/utils/allocationFigures.ts`.
 - **A delete on a ROW of a table arms in the row; a delete that needs a CHOICE is a modal** (2026-09-14, the Movimenti
   table): `useArmedDelete` on a plain row with the consequence printed in the row (`describeExpenseDeleteConsequence`)
   and one live region per table; `SeriesDeleteDialog` («solo questa o tutte le 12?», `describeSeriesDeleteReading`,
