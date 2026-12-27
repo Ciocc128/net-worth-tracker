@@ -87,6 +87,7 @@ del Mac al decimo.
 
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
+| 2026-12-27 | due route (fork) | `/` 556 → 557 (556.2) · analisi 706 → 707 (706.3) | #408 (IM5) | Il confronto senza le spese «Fuori dal budget» è codice condiviso: +0,3 KB contro main ec5d6c9 nella stessa sessione (Mac). **Restano rosse come su main**: `/dashboard`, allocation, cashflow (860,5 → 861,3), hall-of-fame, performance, settings, traguardi. Confermato dal proprietario |
 | 2026-12-26 | /dashboard/fire-simulations (fork) | 874 → 875 (874.2) | PD2, capitale entrato nel grafico del fondo | La seconda linea di `NetWorthSparkline` pesa 0,3 KB nel codice condiviso con questa route, che era a 873.9. Confermato dal proprietario. |
 | 2026-12-26 | cinque route (fork) | / 555 → 556 (555.3) · /dashboard/fire-simulations 873 → 874 (873.9) · /dashboard/hall-of-fame 651 → 652 (651.8) · /dashboard/performance 695 → 696 (695.9) · /dashboard/traguardi 833 → 834 (833.1) | IM2, spese senza un giorno certo (#391) | Il codice condiviso della voce senza giorno (il form, la lettura del periodo) pesa circa 1,3 KB su queste route. Confermato dal proprietario. |
 | 2026-12-27 | /dashboard/buste-paga (fork) | 699 → 701 | VI3c, la virgola negli importi | +1,7 KB gz (698,4 → 700,1, build cloud contro il ramo VI3b): il campo importo condiviso nelle finestre dei cedolini. Confermato dal proprietario il 2026-12-27. |

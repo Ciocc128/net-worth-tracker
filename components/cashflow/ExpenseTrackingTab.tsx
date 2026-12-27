@@ -123,6 +123,7 @@ import {
 } from '@/lib/utils/budgetMosaic';
 import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
 import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtils';
+import { splitJudgedRows } from '@/lib/utils/judgedMonth';
 import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile';
 import { ImpegniTile } from '@/components/cashflow/tiles/ImpegniTile';
 import { describeCommitmentsAnswer, selectCommitments, totalBeyondMonth } from '@/lib/utils/commitments';
@@ -163,9 +164,10 @@ import {
   TRACKING_SECTION_IDS,
   buildTrailingMonthFlows,
   selectSavingsCells,
-  computePeriodDelta,
+  computeJudgedDelta,
   currentComparisonWindow,
   filterExpensesByPeriod,
+  isScheduledRow,
   previousComparisonWindow,
   rankCategories,
   resolveAnchorMonth,
@@ -193,6 +195,7 @@ import {
   describePreviousPeriodLabel,
   describeSavingsViewReading,
   describeSpendingTrend,
+  describeLeftOut,
   describeMonthsComparison,
   describeTrendMonths,
   describeTrackingClosedAnswers,
@@ -1062,13 +1065,17 @@ export function ExpenseTrackingTab({
     const current = currentComparisonWindow(period, now);
     const previous = previousComparisonWindow(period, now);
     if (!current || !previous) return null;
-    return computePeriodDelta(
-      summarizePeriodCashflow(filterExpensesByPeriod(windowExpenses, current)),
-      summarizePeriodCashflow(filterExpensesByPeriod(windowExpenses, previous)),
-    );
+    return computeJudgedDelta(filterExpensesByPeriod(windowExpenses, current), filterExpensesByPeriod(windowExpenses, previous));
   }, [windowExpenses, period, now]);
 
   const previousLabel = describePreviousPeriodLabel(period, now);
+  // What «Fuori dal budget» does to Spese and its change (doc/impegni-da-pagare § 9.3, D-IM35): the amount inside the
+  // period's figure, and inside its lived part for the verdict, which prints that one.
+  const leftOut = useMemo(
+    () => ({ period: splitJudgedRows(expenses).leftOut, lived: splitJudgedRows(expenses.filter((row) => !isScheduledRow(row, now))).leftOut }),
+    [expenses, now],
+  );
+  const expensesLeftOut = describeLeftOut(leftOut.period, delta);
 
   // ONE window of months for both views of «Entrate, spese e risparmio» (D-CF12, CF7, D-CF38): a month among the last
   // twelve sits in the twelve that end at today's month (highlighted), an older or future one in the twelve that end at
@@ -1262,10 +1269,10 @@ export function ExpenseTrackingTab({
     if (ceilingState.kind === 'budget' && period.kind === 'month') {
       return appendCommitmentsClause(buildTrackingBudgetVerdict(ceilingState.reading, period.month), promisedLater);
     }
-    const generic = buildCashflowVerdict({ period, now, totals, delta, scheduled });
+    const generic = buildCashflowVerdict({ period, now, totals, delta, scheduled, leftOut });
     const closing = describeCeilingClosing(ceilingState);
     return appendCommitmentsClause(closing ? { ...generic, sentence: [...generic.sentence, ...closing] } : generic, promisedLater);
-  }, [ceilingState, period, now, totals, delta, scheduled, promisedLater]);
+  }, [ceilingState, period, now, totals, delta, scheduled, leftOut, promisedLater]);
 
   const expenseRanking = useMemo(() => rankCategories(expenses, 'expenses'), [expenses]);
   const incomeRanking = useMemo(
@@ -1737,6 +1744,7 @@ export function ExpenseTrackingTab({
       totals={totals}
       delta={delta}
       previousLabel={previousLabel}
+      expensesLeftOut={expensesLeftOut}
       flows={flows}
       highlightKey={highlightKey}
       windowLabel={describeFlowsWindow(flows, period.kind === 'month')}

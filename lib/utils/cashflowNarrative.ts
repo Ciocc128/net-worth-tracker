@@ -19,6 +19,7 @@ import type { Period } from '@/lib/utils/period';
 import type { Expense } from '@/types/expenses';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
+import { isNamedAmount } from '@/lib/utils/judgedMonth';
 import type {
   CategoryRanking,
   MonthFlow,
@@ -195,6 +196,8 @@ export interface CashflowVerdictInput {
    * sentence a forecast would read as a fact.
    */
   scheduled: ScheduledSlice;
+  /** The «Fuori dal budget» euros inside the period's spending, and inside its part already spent. */
+  leftOut?: { period: number; lived: number };
 }
 
 /**
@@ -325,14 +328,46 @@ function resolveHeadline(subject: PeriodSubject, totals: PeriodCashflowTotals, s
   return `${subject.subject} ${subject.ongoing ? 'tiene' : 'ha tenuto'}, ma con poco margine.`;
 }
 
-/** ", in calo del 6,4% su luglio" / ", in aumento del …" / ", invariate su luglio" — or nothing. */
-function expensesDeltaClause(delta: PeriodDelta | null, comparison: string | null): Narrative {
-  if (!delta || delta.expenses === null || !comparison) return [];
+/** How a spending figure and its change name the «Fuori dal budget» rows (D-IM35). */
+export interface LeftOutWords {
+  /** «di cui 300 € fuori dal budget», about the figure it follows; null when the figure holds none. */
+  ofWhich: string | null;
+  /** What opens the change, which is read without them; null when neither side had any. */
+  without: string | null;
+}
+
+/**
+ * The words for `leftOut` euros inside the printed figure (same window as the figure, § 9.3) and for the change
+ * beside it. The change reads its own windows, which may hold fewer rows (days not lived yet) or more (a running
+ * year reaches the end of the month): «senza quelli» only when the current window left out exactly the amount
+ * named, «senza le spese fuori dal budget» when a side of the comparison left out something else, nothing when
+ * neither did.
+ */
+export function describeLeftOut(leftOut: number, delta: PeriodDelta | null): LeftOutWords {
+  const named = isNamedAmount(leftOut);
+  const ofWhich = named ? `di cui ${euro(leftOut)} fuori dal budget` : null;
+  const sides = delta?.leftOut;
+  if (!sides || !(isNamedAmount(sides.current) || isNamedAmount(sides.previous))) return { ofWhich, without: null };
+  const same = named && Math.round(sides.current) === Math.round(leftOut);
+  return { ofWhich, without: same ? 'senza quelli' : 'senza le spese fuori dal budget' };
+}
+
+/**
+ * ", in calo del 6,4% su luglio" / ", invariate su luglio" — or nothing. With «Fuori dal budget» rows about,
+ * the amount follows the figure in brackets and the change opens by saying it is read without them:
+ * " (di cui 300 € fuori dal budget); senza quelli, in calo del 6,4% su luglio".
+ */
+function expensesDeltaClause(leftOut: number, delta: PeriodDelta | null, comparison: string | null): Narrative {
+  const words = describeLeftOut(leftOut, delta);
+  const named: Narrative = words.ofWhich ? [prose(' (di cui '), figure(euro(leftOut)), prose(' fuori dal budget)')] : [];
+  if (!delta || delta.expenses === null || !comparison) return named;
+  const lead = words.without ? `; ${words.without}, ` : ', ';
   const printed = printedDelta(delta.expenses);
-  if (printed === 0) return [prose(`, invariate ${comparison}`)];
+  if (printed === 0) return [...named, prose(`${lead}invariate ${comparison}`)];
   const falling = delta.expenses < 0;
   return [
-    prose(`, in ${falling ? 'calo' : 'aumento'} ${ofThePercent(printed)}`),
+    ...named,
+    prose(`${lead}in ${falling ? 'calo' : 'aumento'} ${ofThePercent(printed)}`),
     signed(formatPercentage(printed, 1), falling ? 'positive' : 'negative'),
     prose(` ${comparison}`),
   ];
@@ -344,7 +379,7 @@ function expensesDeltaClause(delta: PeriodDelta | null, comparison: string | nul
  * no comparison. `opening` is the period as the sentence's subject («Ad agosto», «Nel 2026
  * finora»); the tense follows `subject.ongoing`.
  */
-function figuresSentence(opening: string, subject: PeriodSubject, totals: PeriodCashflowTotals, delta: PeriodDelta | null, comparison: string | null): Narrative {
+function figuresSentence(opening: string, subject: PeriodSubject, totals: PeriodCashflowTotals, delta: PeriodDelta | null, comparison: string | null, leftOut: number): Narrative {
   const sentence: Narrative = [];
   if (totals.savingsRate === null) {
     sentence.push(prose(`${opening} nessuna entrata: spese `), figure(euro(totals.expenses)));
@@ -365,7 +400,7 @@ function figuresSentence(opening: string, subject: PeriodSubject, totals: Period
     }
     sentence.push(prose(': entrate '), figure(euro(totals.income)), prose(', spese '), figure(euro(totals.expenses)));
   }
-  sentence.push(...expensesDeltaClause(delta, comparison), prose('.'));
+  sentence.push(...expensesDeltaClause(leftOut, delta, comparison), prose('.'));
   return sentence;
 }
 
@@ -449,7 +484,7 @@ export function buildCashflowVerdict(input: CashflowVerdictInput): PageVerdictMo
     return {
       headline,
       tone,
-      sentence: figuresSentence(capitalise(subject.inPeriod), subject, totals, input.delta, comparison),
+      sentence: figuresSentence(capitalise(subject.inPeriod), subject, totals, input.delta, comparison, input.leftOut?.period ?? 0),
       leadLength: 0,
       restLabel: TRACKING_REST_LABEL_FIGURES,
     };
@@ -476,7 +511,7 @@ export function buildCashflowVerdict(input: CashflowVerdictInput): PageVerdictMo
 
   // «finora» marks the lived part; the ytd subject already says it.
   const opening = `${capitalise(subject.inPeriod)}${input.period.kind === 'ytd' ? '' : ' finora'}`;
-  const lived = figuresSentence(opening, subject, settled, input.delta, comparison);
+  const lived = figuresSentence(opening, subject, settled, input.delta, comparison, input.leftOut?.lived ?? 0);
   return { headline, tone, sentence: [...lived, ...calendar], leadLength: lived.length, restLabel: TRACKING_REST_LABEL_CLOSING };
 }
 
@@ -1058,15 +1093,17 @@ function trendDeltaSign(delta: number): 'positive' | 'negative' | null {
  */
 export function describeSpendingTrend(reading: TrendReading): Narrative {
   const monthName = monthInSentence(reading.month);
+  // «di cui 300 € fuori dal budget», right after the figure it is part of; nothing to say without it.
+  const leftOut: NarrativeSegment[] = isNamedAmount(reading.leftOut) ? [prose(', di cui '), figure(euro(reading.leftOut)), prose(' fuori dal budget')] : [];
   if (reading.relation === 'future') {
     const lead = reading.scheduled > 0
-      ? [prose(`${capitalise(withPrepositionA(monthName))} ci sono già `), figure(euro(reading.scheduled)), prose(' di spese in calendario.')]
+      ? [prose(`${capitalise(withPrepositionA(monthName))} ci sono già `), figure(euro(reading.scheduled)), prose(' di spese in calendario'), ...leftOut, prose('.')]
       : [prose(`${capitalise(withPrepositionA(monthName))} non ci sono ancora spese in calendario.`)];
     return reading.comparison ? [...lead, prose(` ${reading.comparison.comparison.phrases.closes} `), figure(euro(reading.comparison.total)), prose('.')] : lead;
   }
 
   const opening = reading.relation === 'current' && reading.day !== null ? `${dayInSentence(reading.day)} ${monthName}` : capitalise(withPrepositionA(monthName));
-  const spent: NarrativeSegment[] = [prose(`${opening} hai speso `), figure(euro(reading.spent))];
+  const spent: NarrativeSegment[] = [prose(`${opening} hai speso `), figure(euro(reading.spent)), ...leftOut];
   if (!reading.comparison || reading.comparison.delta === null) {
     return [...spent, prose('. Nessun mese prima da confrontare.')];
   }
@@ -1074,9 +1111,13 @@ export function describeSpendingTrend(reading: TrendReading): Narrative {
   const { comparison, delta, total } = reading.comparison;
   const sign = trendDeltaSign(delta);
   const tail = reading.relation === 'past' ? " sull'intero mese." : ' agli stessi giorni.';
-  const against: NarrativeSegment[] = sign
-    ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} ${comparison.phrases.than}${tail}`)]
-    : [prose(`, come ${comparison.phrases.like}${tail}`)];
+  const said = sign
+    ? [signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} ${comparison.phrases.than}${tail}`)]
+    : [prose(`come ${comparison.phrases.like}${tail}`)];
+  // With something left out the comparison is its own sentence, «Senza, …»: it is not about the figure just printed.
+  const against: NarrativeSegment[] = leftOut.length === 0
+    ? [prose(', '), ...said]
+    : [prose(sign ? '. Senza, sono ' : '. Senza, sei '), ...said];
   if (reading.relation === 'past') return [...spent, ...against];
   return [...spent, ...against, prose(` ${comparison.phrases.closes} `), figure(euro(total)), prose('.')];
 }
@@ -1094,6 +1135,8 @@ export function describeMonthsComparison(comparison: MonthsComparison): Narrativ
   const against: NarrativeSegment[] = sign
     ? [prose(', '), signed(euro(delta), sign), prose(` ${delta > 0 ? 'in più' : 'in meno'} della media.`)]
     : [prose(', come la media.')];
+  // Here the printed figure is the judged one: the month stands among months judged the same way.
+  const leftOut: NarrativeSegment[] = isNamedAmount(current.leftOut) ? [prose(' senza i '), figure(euro(current.leftOut)), prose(' fuori dal budget')] : [];
 
   const kept = months.filter((m) => m.kept);
   const lower = kept.filter((m) => Math.round(m.value) < Math.round(current.value));
@@ -1105,7 +1148,7 @@ export function describeMonthsComparison(comparison: MonthsComparison): Narrativ
         : lower.length === 1
           ? [prose(` Su ${kept.length} mesi solo ${monthOfYear(lower[0], current.year)} aveva speso meno (`), figure(euro(lower[0].value)), prose(').')]
           : [prose(` ${lower.length} mesi su ${kept.length} avevano speso meno.`)];
-  return [prose(`${opening} hai speso `), figure(euro(current.value)), ...against, ...standing];
+  return [prose(`${opening} hai speso `), figure(euro(current.value)), ...leftOut, ...against, ...standing];
 }
 
 /** «settembre», «dicembre 2025»: the year only when it is not the period's own. */
