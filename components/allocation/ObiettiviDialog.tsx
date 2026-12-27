@@ -55,7 +55,7 @@ import { Button } from '@/components/ui/button';
 import { TILE_FOOTER_ACTION_CLASS } from '@/components/ui/tile';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { IdealAllocationTile } from '@/components/settings/IdealAllocationTile';
-import { SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS, findFigureProblem, type TypedFigures } from '@/lib/utils/settingsFigures';
+import { findObjectivesLimitProblem, type TypedFigures } from '@/lib/utils/settingsFigures';
 import { OptimizerObjectivesReport } from '@/components/allocation/OptimizerReport';
 
 interface ObiettiviDialogProps {
@@ -111,10 +111,12 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
   const profilesQuery = useInstrumentProfiles(tryRequested ? ownerId : undefined, candidateAssetIds);
   const { referenceCountries, referenceAreas, referenceEstimatedShare } = useOptimizerGeographyReference(draft);
 
+  const unread = findObjectivesLimitProblem(draft, typed);
+
   // `tryRequested` stays true after the first «Prova»: the report follows the draft from then on, as
   // the weights table of Composizione ideale follows its inputs.
   const result: OptimizerResult | null = useMemo(() => {
-    if (!tryRequested || !profilesQuery.data) return null;
+    if (!tryRequested || unread || !profilesQuery.data) return null;
     return runOptimizer({
       positions: standalone.positions,
       assetsById,
@@ -131,25 +133,11 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
       fixBounds: standalone.fixBounds,
       classBand: band,
     });
-  }, [band, tryRequested, profilesQuery.data, standalone, assetsById, referenceCountries, draft, baseEur, targets, referenceAreas, referenceEstimatedShare, targetLeverageRatio]);
+  }, [band, tryRequested, unread, profilesQuery.data, standalone, assetsById, referenceCountries, draft, baseEur, targets, referenceAreas, referenceEstimatedShare, targetLeverageRatio]);
 
   const labelOf = (key: string): string => standalone.positions.find((position) => position.key === key)?.label ?? key;
 
   const handleSave = async () => {
-    // Only the texts of the limits still in the list count, each under the figure it gave (D-VI5).
-    const limits = [
-      ...draft.instrumentLimits.flatMap((limit) => [
-        { key: `min:${limit.assetId}`, figure: limit.minPct },
-        { key: `max:${limit.assetId}`, figure: limit.maxPct },
-      ]),
-      ...draft.groupLimits.map((group) => ({ key: `group:${group.id}`, figure: group.maxPct })),
-    ];
-    const unread = findFigureProblem(
-      limits.map(({ key, figure }) => {
-        const entry = typed[key];
-        return { fieldId: key, label: 'Limiti', draft: entry && Object.is(entry.applied, figure) ? entry.draft : undefined, rule: SETTINGS_PERCENT, limits: SETTINGS_PERCENT_LIMITS };
-      }),
-    );
     setRefused(unread !== null);
     const problem = unread?.message ?? findIdealAllocationProblem(draft);
     if (problem) {
@@ -187,7 +175,7 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
           <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={onClose} disabled={saving}>
             {OBJECTIVES_ACTION_CANCEL}
           </Button>
-          <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={() => setTryRequested(true)} disabled={!draft.enabled || standalone.positions.length === 0}>
+          <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={() => setTryRequested(true)} disabled={!draft.enabled || standalone.positions.length === 0 || unread !== null}>
             {OBJECTIVES_ACTION_TRY}
           </Button>
           <Button className="h-11 text-[12px] desktop:h-8" onClick={() => void handleSave()} disabled={isDemo || saving}>

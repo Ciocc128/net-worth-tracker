@@ -180,6 +180,12 @@ describe('buildPlanPayload — the one save (RP4, T8)', () => {
     expect(result.payload!.coastFirePensions).toHaveLength(1);
   });
 
+  it('points at the field its message names, not at another wrong one', () => {
+    const pensions = [{ id: 'p1', label: '', grossMonthlyAmount: fig('1,2,3'), monthsPerYear: 13, pensionAge: '67' }] as unknown as typeof seed.pensions;
+    const result = buildPlanPayload({ ...seed, userAge: '17', pensions }, { derivedFund: undefined, currentYear: YEAR });
+    expect(result).toMatchObject({ fieldId: 'coastCurrentAge', problem: "Inserisci un'età attuale valida tra 18 e 100 anni" });
+  });
+
   it('removes an emptied expense and an emptied fund (the keys stay, undefined)', () => {
     const { payload } = buildPlanPayload({ ...seed, plannedExpenses: fig(''), emergencyFund: fig('') }, { derivedFund: undefined, currentYear: YEAR });
     expect(payload).toMatchObject({ plannedAnnualExpenses: undefined, fireEmergencyFund: undefined });
@@ -199,7 +205,7 @@ describe('buildPlanPayload — the one save (RP4, T8)', () => {
   });
 
   it('refuses a form that is not valid, with the sentence the toast shows', () => {
-    expect(buildPlanPayload({ ...seed, withdrawalRate: fig('') }, { derivedFund: undefined, currentYear: YEAR })).toEqual({ payload: null, problem: 'Inserisci un SWR valido, sopra 0 e fino a 100' });
+    expect(buildPlanPayload({ ...seed, withdrawalRate: fig('') }, { derivedFund: undefined, currentYear: YEAR })).toEqual({ payload: null, problem: 'Inserisci un SWR valido, sopra 0 e fino a 100', fieldId: 'withdrawalRate' });
     expect(buildPlanPayload({ ...seed, targetAge: '40' }, { derivedFund: undefined, currentYear: YEAR }).problem).toBe("Inserisci un'età obiettivo sopra la tua (45) e fino a 100");
     expect(buildPlanPayload({ ...seed, inpsRetirementAge: '80' }, { derivedFund: undefined, currentYear: YEAR }).problem).toContain('INPS');
   });

@@ -340,19 +340,21 @@ export interface FirePlanPayload {
 export function buildPlanPayload(
   form: FirePlanForm,
   { derivedFund, currentYear }: { derivedFund: number | null | undefined; currentYear: number },
-): { payload: FirePlanPayload; problem: null } | { payload: null; problem: string } {
+): { payload: FirePlanPayload; problem: null } | { payload: null; problem: string; fieldId: string } {
   const problems = validateFirePlan(form, currentYear);
   const age = parseOptionalInteger(form.userAge);
-  if (problems.withdrawalRate) return { payload: null, problem: 'Inserisci un SWR valido, sopra 0 e fino a 100' };
-  if (problems.inpsRetirementAge) return { payload: null, problem: "Inserisci un'età pensione INPS valida tra 60 e 75" };
-  if (problems.userAge) return { payload: null, problem: "Inserisci un'età attuale valida tra 18 e 100 anni" };
-  if (problems.plannedExpenses) return { payload: null, problem: 'Inserisci una spesa del piano sopra 0, o lasciala vuota per leggerla dal Cashflow' };
-  if (problems.emergencyFund) return { payload: null, problem: 'Inserisci un fondo di emergenza da 0 in su, o lascialo vuoto' };
+  // The message and the field that takes the focus come from the same check.
+  const refuse = (fieldId: string, problem: string) => ({ payload: null, problem, fieldId });
+  if (problems.withdrawalRate) return refuse(FIRE_PLAN_FIELD_IDS.swr, 'Inserisci un SWR valido, sopra 0 e fino a 100');
+  if (problems.inpsRetirementAge) return refuse('pensionInpsRetirementAge', "Inserisci un'età pensione INPS valida tra 60 e 75");
+  if (problems.userAge) return refuse(FIRE_PLAN_FIELD_IDS.eta, "Inserisci un'età attuale valida tra 18 e 100 anni");
+  if (problems.plannedExpenses) return refuse(FIRE_PLAN_FIELD_IDS.spesa, 'Inserisci una spesa del piano sopra 0, o lasciala vuota per leggerla dal Cashflow');
+  if (problems.emergencyFund) return refuse(FIRE_PLAN_FIELD_IDS.fondo, 'Inserisci un fondo di emergenza da 0 in su, o lascialo vuoto');
   if (problems.targetAge) {
-    return { payload: null, problem: isValidAge(age) ? `Inserisci un'età obiettivo sopra la tua (${age}) e fino a 100` : "Inserisci un'età obiettivo tra 18 e 100" };
+    return refuse(FIRE_PLAN_FIELD_IDS['eta-obiettivo'], isValidAge(age) ? `Inserisci un'età obiettivo sopra la tua (${age}) e fino a 100` : "Inserisci un'età obiettivo tra 18 e 100");
   }
-  if (problems.pensions) return { payload: null, problem: problems.pensions.message };
-  if (problems.flows) return { payload: null, problem: problems.flows };
+  if (problems.pensions) return refuse(`coast-pension-gross-${problems.pensions.id}`, problems.pensions.message);
+  if (problems.flows) return refuse(FIRE_PLAN_FIELD_IDS.flussi, problems.flows);
 
   // A derived fund is the app's figure, to the euro (RE5); a typed one keeps its cents (D-VI7).
   const fund = form.fundDerived

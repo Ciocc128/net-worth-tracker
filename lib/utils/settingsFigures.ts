@@ -59,6 +59,29 @@ export function findUnreadableMarketField(typed: TypedFigures | undefined, descr
   return null;
 }
 
+/**
+ * The first limit of the optimizer's objectives that cannot be used: «Salva gli obiettivi» refuses it and «Prova»
+ * does not compute on the last figure read (§ 4.5). Only a limit still in the list counts, under the figure it gave.
+ */
+export function findObjectivesLimitProblem(
+  objectives: { instrumentLimits: readonly { assetId: string; minPct?: number; maxPct?: number }[]; groupLimits: readonly { id: string; maxPct?: number }[] },
+  typed: TypedFigures
+): { fieldId: string; message: string } | null {
+  const limits = [
+    ...objectives.instrumentLimits.flatMap((limit) => [
+      { key: `min:${limit.assetId}`, figure: limit.minPct },
+      { key: `max:${limit.assetId}`, figure: limit.maxPct },
+    ]),
+    ...objectives.groupLimits.map((group) => ({ key: `group:${group.id}`, figure: group.maxPct })),
+  ];
+  return findFigureProblem(
+    limits.map(({ key, figure }) => {
+      const entry = typed[key];
+      return { fieldId: key, label: 'Limiti', draft: entry && Object.is(entry.applied, figure) ? entry.draft : undefined, rule: SETTINGS_PERCENT, limits: SETTINGS_PERCENT_LIMITS };
+    })
+  );
+}
+
 /** The first of a list of fields that cannot be saved. */
 export function findFigureProblem(
   fields: readonly { fieldId: string; label: string; draft: NumberDraft | undefined; rule: NumberRule; limits?: NumberLimits }[]

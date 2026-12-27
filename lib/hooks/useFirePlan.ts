@@ -152,17 +152,14 @@ export function useFirePlanDraft(): FirePlanState {
       if (result.payload === null) {
         toast.error(result.problem);
         setRefused(true);
-        // The block opens and the first wrong figure takes the focus (virgola-importi § 4.1).
-        if (problems.withdrawalRate) focusField('swr');
-        else if (problems.plannedExpenses) focusField('spesa');
-        else if (problems.emergencyFund) focusField('fondo');
-        else if (problems.pensions) focusElement(`coast-pension-gross-${problems.pensions.id}`);
+        // The block opens and the field the message names takes the focus (virgola-importi § 4.1).
+        focusElement(result.fieldId);
         return;
       }
       setRefused(false);
       mutation.mutate(result.payload);
     },
-    [form, currentYear, mutation, problems, focusField, focusElement],
+    [form, currentYear, mutation, focusElement],
   );
 
   return {

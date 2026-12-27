@@ -8,8 +8,8 @@ vi.mock('@/lib/firebase/config', () => ({ db: {}, auth: {} }));
 vi.mock('@/lib/utils/authFetch', () => ({ authenticatedFetch: vi.fn() }));
 
 import { EMPTY_DRAFT, EURO, previewValue, seedDraft, typeDraft, type NumberRule } from '@/lib/utils/numberInput';
-import { composeSettingsDocument, findSettingsFigureProblem, isSliceDirty, sliceSettings, type SettingsSlices } from '@/lib/utils/settingsDraft';
-import { MARKET_RULES, SETTINGS_PERCENT, marketFieldKey } from '@/lib/utils/settingsFigures';
+import { composeSettingsDocument, findSettingsFigureProblem, isSliceDirty, settingsDraftReducer, sliceSettings, type SettingsSlices } from '@/lib/utils/settingsDraft';
+import { MARKET_RULES, SETTINGS_PERCENT, findObjectivesLimitProblem, marketFieldKey } from '@/lib/utils/settingsFigures';
 import { FULL_PAGE_SETTINGS } from './fixtures/storedSettings';
 
 const saved = sliceSettings(FULL_PAGE_SETTINGS);
@@ -57,5 +57,39 @@ describe('an unreadable field', () => {
     const slices = withRiskFree('2,5,1');
     expect(isSliceDirty('investimenti', slices, saved)).toBe(true);
     expect(composeSettingsDocument(slices, null, { ownerId: 'u1' } as never)).toMatchObject({ ok: false, tab: 'investimenti', figureProblem: { fieldId: 'riskFreeRate' } });
+  });
+});
+
+describe('a market text written over by another field', () => {
+  const key = marketFieldKey.class('bonds', 'cagr');
+  const avanzate = (state: ReturnType<typeof settingsDraftReducer>, patch: Partial<SettingsSlices['avanzate']>) =>
+    settingsDraftReducer(state, { type: 'avanzate/set', patch });
+  // Obbligazioni follows the estimate (50 stands for the figure on screen), its text cannot be read.
+  const unreadable = avanzate({ slices: saved, saved, loaded: true }, { typed: { [key]: typedOver(50, '1,2,3', MARKET_RULES.cagr) } });
+  const { market } = saved.avanzate;
+
+  it('stops «Salva» while the field still shows it', () => {
+    expect(findSettingsFigureProblem(unreadable.slices)).toMatchObject({ tab: 'avanzate' });
+  });
+
+  it('is dropped when the inflation moves the estimate', () => {
+    const next = avanzate(unreadable, { market: { ...market, overrides: { ...market.overrides, inflationRate: 5 } } });
+    expect(next.slices.avanzate.typed).toEqual({});
+    expect(findSettingsFigureProblem(next.slices)).toBeNull();
+  });
+
+  it('stays when the edit does not touch its figure', () => {
+    const next = avanzate(unreadable, { market: { ...market, leverageSpread: 2.5 } });
+    expect(findSettingsFigureProblem(next.slices)).toMatchObject({ tab: 'avanzate' });
+  });
+});
+
+describe('findObjectivesLimitProblem', () => {
+  const objectives = { instrumentLimits: [{ assetId: 'a', maxPct: 50 }], groupLimits: [] };
+
+  it('names an unreadable limit and one over 100, and forgets a superseded text', () => {
+    expect(findObjectivesLimitProblem(objectives, { 'max:a': typedOver(50, '1,2,3', SETTINGS_PERCENT) })).not.toBeNull();
+    expect(findObjectivesLimitProblem({ ...objectives, instrumentLimits: [{ assetId: 'a', maxPct: 101 }] }, { 'max:a': typedOver(50, '101', SETTINGS_PERCENT) })).not.toBeNull();
+    expect(findObjectivesLimitProblem({ instrumentLimits: [], groupLimits: [] }, { 'max:a': typedOver(50, '101', SETTINGS_PERCENT) })).toBeNull();
   });
 });
