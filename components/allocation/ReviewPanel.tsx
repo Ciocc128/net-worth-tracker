@@ -22,7 +22,8 @@ import type { Narrative } from '@/lib/utils/narrative';
 import type { AllocationAction } from '@/lib/utils/allocationUtils';
 import type { ReviewOrderWords } from '@/lib/utils/reviewNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, type NumberDraft } from '@/lib/utils/numberInput';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { NarrativeSegments, NarrativeText } from '@/components/ui/narrative-text';
@@ -45,8 +46,8 @@ export interface ReviewPanelOrder {
 }
 
 export interface ReviewPanelFields {
-  cashInput: string;
-  onCashInputChange: (value: string) => void;
+  cashInput: NumberDraft;
+  onCashInputChange: (value: NumberDraft) => void;
   date: string;
   onDateChange: (iso: string) => void;
   accounts: Array<{ id: string; name: string }>;
@@ -132,21 +133,20 @@ export function ReviewPanel({ fields, warnings, losses, orders, orderMatters, ca
             <label htmlFor={cashId} className={`${TILE_SUB_EYEBROW_CLASS} block`}>
               Liquidità da investire<span className="sr-only"> in euro</span>
             </label>
-            <div className="relative mt-1.5">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[13px] text-muted-foreground" aria-hidden="true">
-                €
-              </span>
-              <Input
+            <div className="mt-1.5">
+              <NumberField
                 id={cashId}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step={100}
+                rule={EURO}
                 placeholder="0"
                 value={fields.cashInput}
-                onChange={(event) => fields.onCashInputChange(event.target.value)}
+                onChange={fields.onCashInputChange}
                 className="h-11 pl-7 font-mono tabular-nums desktop:h-9"
-              />
+                messageClassName="mt-1 text-[12px]"
+              >
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[13px] text-muted-foreground" aria-hidden="true">
+                  €
+                </span>
+              </NumberField>
             </div>
           </div>
           <div className="w-full max-w-[220px]">

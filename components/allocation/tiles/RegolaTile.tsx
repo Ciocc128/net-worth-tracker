@@ -19,12 +19,14 @@
 
 import { useId } from 'react';
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
-import { Input } from '@/components/ui/input';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import { MIN_SALE, MIN_SALE_FIELD_ID, RULE_BAND_FIELD_ID } from '@/lib/utils/targetsDraft';
+import type { TypedFigure } from '@/lib/utils/numberInput';
 import { Tile } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { BandToggle } from '@/components/allocation/BandToggle';
 import { describeRebalanceMethod, describeRebalanceRule } from '@/lib/utils/allocazioneNarrative';
-import { DEFAULT_MIN_SALE_EUR, DEFAULT_REVIEW_EVERY, MAX_MIN_SALE_EUR, resolveReviewEvery, type RebalanceMethod, type RebalanceRule, type ReviewEvery } from '@/lib/utils/allocationUtils';
+import { DEFAULT_MIN_SALE_EUR, DEFAULT_REVIEW_EVERY, resolveReviewEvery, type RebalanceMethod, type RebalanceRule, type ReviewEvery } from '@/lib/utils/allocationUtils';
 import { describeReviewCadence } from '@/lib/utils/reviewNarrative';
 import { reviewStatus } from '@/lib/utils/reviewCalendar';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
@@ -44,7 +46,11 @@ const METHOD_OPTIONS: SegmentedPillOption<RebalanceMethod>[] = [
 
 interface RegolaTileProps {
   rule: RebalanceRule;
-  onChange: (rule: RebalanceRule) => void;
+  onChange: (rule: RebalanceRule, typed?: { bandTyped?: TypedFigure; minSaleTyped?: TypedFigure }) => void;
+  /** The texts of the custom band and of the minimum order, kept by the targets' draft. */
+  bandTyped?: TypedFigure;
+  minSaleTyped?: TypedFigure;
+  refused?: boolean;
   /** Nothing saved yet AND the draft still holds the default: the reading says «(predefinita)». */
   isDefault: boolean;
   /** The class with the largest target of the draft: the example under the pill applies the rule to it. */
@@ -63,7 +69,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, disabled = false, lastReviewDate = null }: RegolaTileProps) {
+export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, disabled = false, lastReviewDate = null, bandTyped, minSaleTyped, refused = false }: RegolaTileProps) {
   const methodHelpId = useId();
   const everyHelpId = useId();
   const every = resolveReviewEvery(rule);
@@ -74,7 +80,6 @@ export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, di
     void _drop;
     return value === DEFAULT_REVIEW_EVERY ? rest : { ...rest, reviewEvery: value };
   };
-  const minSaleId = useId();
   const { sentence, example } = describeRebalanceMethod(rule, largestTarget);
   // A cleared field holds NaN in the draft: shown empty, saved as the default (`normalizeRebalanceRule`).
   const minSale = rule.minSaleEur === undefined ? DEFAULT_MIN_SALE_EUR : rule.minSaleEur;
@@ -88,7 +93,10 @@ export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, di
           <fieldset disabled={disabled} className="min-w-0 border-0 p-0">
             <BandToggle
               band={rule.band}
-              onChange={(band) => onChange({ ...rule, band })}
+              onChange={(band, typed) => onChange({ ...rule, band }, { bandTyped: typed })}
+              typed={bandTyped}
+              fieldId={RULE_BAND_FIELD_ID}
+              refused={refused}
               layoutId="strategia-rule-band"
               ariaLabel="Soglia della regola di ribilanciamento"
             />
@@ -115,24 +123,23 @@ export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, di
           </div>
           {rule.method === 'excessOnly' && (
             <div className="mt-3 flex items-center gap-3">
-              <label htmlFor={minSaleId} className="text-[12px] text-muted-foreground">
+              <label htmlFor={MIN_SALE_FIELD_ID} className="text-[12px] text-muted-foreground">
                 Ordine minimo
               </label>
-              <Input
-                id={minSaleId}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={MAX_MIN_SALE_EUR}
-                step={100}
-                value={Number.isFinite(minSale) ? String(minSale) : ''}
-                onChange={(event) => {
-                  const raw = event.target.value;
-                  onChange({ ...rule, sellTo: 'halfBand', minSaleEur: raw === '' ? Number.NaN : Number(raw) });
-                }}
-                disabled={disabled}
-                className="h-11 w-[120px] text-right font-mono tabular-nums desktop:h-9"
-              />
+              <div className="w-[120px]">
+                <TypedNumberField
+                  id={MIN_SALE_FIELD_ID}
+                  rule={MIN_SALE}
+                  figure={minSale}
+                  typed={minSaleTyped}
+                  emptyFigure={Number.NaN}
+                  refused={refused}
+                  onTyped={(typed, value) => onChange({ ...rule, sellTo: 'halfBand', minSaleEur: value }, { minSaleTyped: typed })}
+                  disabled={disabled}
+                  className="h-11 w-full text-right font-mono tabular-nums desktop:h-9"
+                  messageClassName="mt-1 justify-end text-right text-[12px]"
+                />
+              </div>
               <span className="font-mono text-[12px] text-muted-foreground" aria-hidden="true">
                 €
               </span>

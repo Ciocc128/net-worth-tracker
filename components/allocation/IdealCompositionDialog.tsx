@@ -82,7 +82,8 @@ import {
   OPTIMIZER_STATUS_NO_CANDIDATES,
 } from '@/lib/utils/weightOptimizerNarrative';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, EURO, isUnreadable, previewValue } from '@/lib/utils/numberInput';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -143,10 +144,10 @@ export function IdealCompositionDialog({
 }: IdealCompositionDialogProps) {
   const isDemo = useDemoMode();
   const saveModel = useSaveModelPortfolio(ownerId);
-  const [amountInput, setAmountInput] = useState('');
+  const [amountInput, setAmountInput] = useState(EMPTY_DRAFT);
   const [mode, setMode] = useState<OptimizerMode>('ideal');
   const [calcRequested, setCalcRequested] = useState(false);
-  const [taxCapInput, setTaxCapInput] = useState('');
+  const [taxCapInput, setTaxCapInput] = useState(EMPTY_DRAFT);
   const [lockedKeys, setLockedKeys] = useState<string[]>([]);
 
   const assetsById = useMemo(() => new Map(allAssets.map((a) => [a.id, a])), [allAssets]);
@@ -161,13 +162,16 @@ export function IdealCompositionDialog({
       }, 0),
     [allAssets]
   );
-  const amountEur = Number(amountInput.replace(',', '.')) || 0;
+  const amountEur = previewValue(amountInput) ?? 0;
   const canReachable = amountEur > 0;
   // «Con vendite mirate» needs no amount: rebalancing with 0 € to invest is its point (targeted ATE §9.1).
   const effectiveMode: OptimizerMode = mode === 'reachable' && !canReachable ? 'ideal' : mode;
   const isTargeted = effectiveMode === 'targeted';
+  // The proposal keeps the last figures that were read, but nothing is calculated, saved or turned into a plan while a
+  // field cannot be read; the tax cap counts only where it is shown.
+  const unreadFigures = isUnreadable(amountInput) || (isTargeted && isUnreadable(taxCapInput));
   const baseEur = allocablePortfolioEur + (canReachable ? amountEur : 0);
-  const taxCapEur = Math.max(0, Number(taxCapInput.replace(',', '.')) || 0);
+  const taxCapEur = previewValue(taxCapInput) ?? 0;
   const sale: OptimizerSaleInput | undefined = useMemo(
     () => (isTargeted ? { taxCapEur, lockedKeys } : undefined),
     [isTargeted, taxCapEur, lockedKeys]
@@ -419,13 +423,13 @@ export function IdealCompositionDialog({
           <label className="text-[13px] font-medium" htmlFor="ideal-composition-amount">
             {IDEAL_COMPOSITION_AMOUNT_LABEL}
           </label>
-          <Input
+          <NumberField
             id="ideal-composition-amount"
-            type="number"
-            inputMode="decimal"
-            className="mt-1.5 w-40"
+            rule={EURO}
+            boxClassName="mt-1.5 w-40"
+            messageClassName="mt-1 text-[12px]"
             value={amountInput}
-            onChange={(e) => setAmountInput(e.target.value)}
+            onChange={setAmountInput}
           />
         </div>
 
@@ -451,13 +455,13 @@ export function IdealCompositionDialog({
             <label className="text-[13px] font-medium" htmlFor="ideal-composition-tax-cap">
               {IDEAL_COMPOSITION_TAX_CAP_LABEL}
             </label>
-            <Input
+            <NumberField
               id="ideal-composition-tax-cap"
-              type="number"
-              inputMode="decimal"
-              className="mt-1.5 w-40"
+              rule={EURO}
+              boxClassName="mt-1.5 w-40"
+              messageClassName="mt-1 text-[12px]"
               value={taxCapInput}
-              onChange={(e) => setTaxCapInput(e.target.value)}
+              onChange={setTaxCapInput}
             />
           </div>
         )}
@@ -477,7 +481,7 @@ export function IdealCompositionDialog({
         {isTargeted && tableRows.length > 0 && weightsTable}
 
         {!calcRequested && (
-          <Button className="h-11 text-[12px] desktop:h-8" onClick={() => setCalcRequested(true)} disabled={standalone.positions.length === 0}>
+          <Button className="h-11 text-[12px] desktop:h-8" onClick={() => setCalcRequested(true)} disabled={standalone.positions.length === 0 || unreadFigures}>
             {OPTIMIZER_ACTION_CALCULATE}
           </Button>
         )}
@@ -515,7 +519,7 @@ export function IdealCompositionDialog({
                     <Button
                       className="h-11 text-[12px] desktop:h-8"
                       onClick={() => void handleSaveModel()}
-                      disabled={isDemo || saveModel.isPending || keptWeights.length === 0}
+                      disabled={isDemo || saveModel.isPending || keptWeights.length === 0 || unreadFigures}
                     >
                       {MODEL_SAVE_ACTION}
                     </Button>
@@ -523,7 +527,7 @@ export function IdealCompositionDialog({
                       variant="outline"
                       className="h-11 text-[12px] desktop:h-8"
                       onClick={handleCreatePac}
-                      disabled={!!openPlan || keptWeights.length === 0}
+                      disabled={!!openPlan || keptWeights.length === 0 || unreadFigures}
                     >
                       {IDEAL_COMPOSITION_ACTION_CREATE_PAC}
                     </Button>

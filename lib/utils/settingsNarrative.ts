@@ -314,6 +314,8 @@ const classLabel = (assetClass: AssetClass): string => ASSET_CLASS_LABELS[assetC
  */
 export function describeTargetProblem(problem: TargetProblem): Narrative {
   switch (problem.kind) {
+    case 'field':
+      return [prose(`${problem.label}: ${problem.message.charAt(0).toLowerCase()}${problem.message.slice(1)}.`)];
     case 'total-below-100':
       return [
         prose('Le classi sommano '),

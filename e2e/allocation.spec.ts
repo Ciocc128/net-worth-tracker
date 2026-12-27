@@ -247,7 +247,7 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
     await openStrategia(page);
     const tile = page.locator('section[aria-label="Target per classe"]');
     await expect(page.getByRole('region', { name: 'Target non salvati' })).toHaveCount(0);
-    const crypto = tile.getByRole('spinbutton', { name: 'Target Criptovalute' });
+    const crypto = tile.getByRole('textbox', { name: 'Target Criptovalute' });
     const before = await crypto.inputValue();
     await crypto.fill(String(Number(before) + 5));
     const bar = page.getByRole('region', { name: 'Target non salvati' });
@@ -260,9 +260,9 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
     // Passare a Bilanciamento e tornare non perde la bozza: la bozza è della pagina.
     await page.getByRole('tab', { name: /Bilanciamento/ }).click();
     await page.getByRole('tab', { name: /Strategia/ }).click();
-    await expect(page.locator('section[aria-label="Target per classe"]').getByRole('spinbutton', { name: 'Target Criptovalute' })).toHaveValue(String(Number(before) + 5));
+    await expect(page.locator('section[aria-label="Target per classe"]').getByRole('textbox', { name: 'Target Criptovalute' })).toHaveValue(String(Number(before) + 5));
     await page.getByRole('region', { name: 'Target non salvati' }).getByRole('button', { name: 'Annulla' }).click();
-    await expect(page.locator('section[aria-label="Target per classe"]').getByRole('spinbutton', { name: 'Target Criptovalute' })).toHaveValue(before);
+    await expect(page.locator('section[aria-label="Target per classe"]').getByRole('textbox', { name: 'Target Criptovalute' })).toHaveValue(before);
     await expect(page.getByRole('region', { name: 'Target non salvati' })).toHaveCount(0);
   });
 
@@ -277,8 +277,8 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
     const tile = page.locator('section[aria-label="Target per classe"]');
     // La fonte «A mano»: Azioni e Obbligazioni scrivibili.
     await tile.getByRole('radio', { name: 'A mano' }).click();
-    await tile.getByRole('spinbutton', { name: 'Target Azioni' }).fill('0');
-    await tile.getByRole('spinbutton', { name: 'Target Obbligazioni' }).fill('0');
+    await tile.getByRole('textbox', { name: 'Target Azioni' }).fill('0');
+    await tile.getByRole('textbox', { name: 'Target Obbligazioni' }).fill('0');
     await expect(tile).toContainText('Le classi sommano');
     await page.getByRole('region', { name: 'Target non salvati' }).getByRole('button', { name: 'Salva i target' }).click();
     await expect(page.getByRole('region', { name: 'Target non salvati' })).toContainText('mancano');

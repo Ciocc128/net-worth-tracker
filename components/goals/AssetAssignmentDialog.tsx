@@ -26,12 +26,13 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, PERCENT, PRECISE, amountRule, readableValue, seedDraft, type NumberRule } from '@/lib/utils/numberInput';
+import { switchQuota, type Quota, type QuotaMode } from '@/lib/utils/allocationFigures';
 import { Label } from '@/components/ui/label';
 import { formatCurrency, formatNumberIt, formatPercentageIt } from '@/lib/utils/formatters';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import { Search, Loader2 } from 'lucide-react';
-
-type QuotaMode = 'percent' | 'units';
 
 const MODE_OPTIONS: ReadonlyArray<{ value: QuotaMode; label: string }> = [
   { value: 'percent', label: '%' },
@@ -54,6 +55,14 @@ const IDLE_READING = {
   submitting: 'Salvataggio in corso…',
 };
 
+const EMPTY_QUOTA: Quota = { mode: 'percent', draft: EMPTY_DRAFT };
+
+/** A percentage, or the asset's own units: quantities of an instrument, money of an account or a property. */
+function quotaRules(asset: Asset): Record<QuotaMode, NumberRule> {
+  const unit = sliceUnit(asset);
+  return { percent: PERCENT, units: unit.kind === 'currency' ? amountRule(unit.currency) : PRECISE };
+}
+
 /** «12 quote» / «5.000 €» — the typed units with their word. */
 function unitsText(units: number, asset: Asset): string {
   const unit = sliceUnit(asset);
@@ -72,8 +81,10 @@ export function AssetAssignmentDialog({
 }: AssetAssignmentDialogProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
-  const [mode, setMode] = useState<QuotaMode>('percent');
-  const [amount, setAmount] = useState('');
+  const [quota, setQuota] = useState<Quota>(EMPTY_QUOTA);
+  // The form the switch came from, to give it back untouched (§ 4.2).
+  const [before, setBefore] = useState<Quota | null>(null);
+  const { mode, draft: amount } = quota;
   const [status, setStatus] = useState<ModalStatus>({ phase: 'idle' });
 
   // Reset fields each time the dialog opens, during render (React's adjust-state-during-render)
@@ -85,8 +96,8 @@ export function AssetAssignmentDialog({
     if (open) {
       setSearchTerm('');
       setSelectedAssetId(null);
-      setMode('percent');
-      setAmount('');
+      setQuota(EMPTY_QUOTA);
+      setBefore(null);
       setStatus({ phase: 'idle' });
     }
   }
@@ -110,8 +121,8 @@ export function AssetAssignmentDialog({
   // replaced by what is being typed. The rest is computed, never typed.
   const otherQuotas = selectedAsset ? assignments.filter((a) => a.assetId === selectedAsset.id && a.goalId !== goalId) : [];
   const existingAssignment = selectedAsset ? assignments.find((a) => a.assetId === selectedAsset.id && a.goalId === goalId) ?? null : null;
-  const typed = parseFloat(amount);
-  const typedSlice: AssetSlice | null = selectedAsset && Number.isFinite(typed) && typed > 0 ? (mode === 'units' ? { units: typed } : { percent: typed }) : null;
+  const typed = readableValue(amount);
+  const typedSlice: AssetSlice | null = selectedAsset && typed !== null && typed > 0 ? (mode === 'units' ? { units: typed } : { percent: typed }) : null;
   const quantity = selectedAsset?.quantity ?? 0;
   const budget = selectedAsset ? summarizeSlices([...otherQuotas.map(assignmentSlice), ...(typedSlice ? [typedSlice] : [])], quantity) : null;
   const overAssigned = budget?.needsReassignment ?? false;
@@ -121,22 +132,23 @@ export function AssetAssignmentDialog({
     setSelectedAssetId(asset.id);
     setStatus({ phase: 'idle' });
     const current = assignments.find((a) => a.assetId === asset.id && a.goalId === goalId);
-    if (current && 'units' in current) {
-      setMode('units');
-      setAmount(String(current.units));
-    } else {
-      setMode('percent');
-      setAmount(current ? String(current.percentage) : '');
-    }
+    const rules = quotaRules(asset);
+    setBefore(null);
+    setQuota(
+      current && 'units' in current
+        ? { mode: 'units', draft: seedDraft(current.units, rules.units) }
+        : { mode: 'percent', draft: seedDraft(current?.percentage, rules.percent) }
+    );
   };
 
   const switchMode = (next: QuotaMode) => {
-    // The figure follows the switch, so what is typed keeps its meaning («40%» ↔ «40 quote»).
-    if (selectedAsset && typedSlice) {
-      const converted = next === 'units' ? sliceUnits(typedSlice, quantity) : sliceFraction(typedSlice, quantity) * 100;
-      setAmount(String(Math.round(converted * 10000) / 10000));
-    }
-    setMode(next);
+    if (next === mode) return;
+    if (!selectedAsset) return setQuota({ mode: next, draft: amount });
+    const switched = switchQuota(quota, before, next, quotaRules(selectedAsset), (value) =>
+      next === 'units' ? sliceUnits({ percent: value }, quantity) : sliceFraction({ units: value }, quantity) * 100
+    );
+    setQuota(switched.quota);
+    setBefore(switched.before);
   };
 
   const handleSave = async () => {
@@ -264,20 +276,20 @@ export function AssetAssignmentDialog({
                     {mode === 'units' ? `Quota in ${sliceUnitLabel(unit)}` : 'Quota in percentuale'}
                   </Label>
                   <div className="flex items-center gap-2">
-                    <Input
-                      id="assignAmount"
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="any"
-                      value={amount}
-                      onChange={(e) => {
-                        setAmount(e.target.value);
-                        if (status.phase === 'error') setStatus({ phase: 'idle' });
-                      }}
-                      className="w-32 font-mono tabular-nums"
-                      aria-describedby="assignSplit"
-                    />
+                    <div className="w-32">
+                      <NumberField
+                        id="assignAmount"
+                        rule={quotaRules(selectedAsset)[mode]}
+                        value={amount}
+                        onChange={(draft) => {
+                          setQuota({ mode, draft });
+                          if (status.phase === 'error') setStatus({ phase: 'idle' });
+                        }}
+                        className="w-full font-mono tabular-nums"
+                        messageClassName="mt-1 text-[11px]"
+                        describedBy="assignSplit"
+                      />
+                    </div>
                     <SegmentedPill size="sm"
                       options={MODE_OPTIONS}
                       value={mode}

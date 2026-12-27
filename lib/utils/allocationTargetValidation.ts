@@ -16,11 +16,9 @@
  */
 
 import type { AssetClass } from '@/types/assets';
+import { isWholeSum } from '@/lib/utils/numberInput';
 
-/**
- * Rounding slack: every percentage is typed with two decimals and summed in floating point. It is not
- * a two-decimal «grace»: 100.01 − 100 is 0.010000000000005 in binary, just OVER it.
- */
+/** The least the classes can add up to: 100 less 0,01, typed to four decimals and summed in floating point. */
 const TOLERANCE = 0.01;
 
 export interface SpecificAssetDraft {
@@ -42,6 +40,8 @@ export interface ClassTargetDraft {
 }
 
 export type TargetProblem =
+  /** A typed figure that cannot be saved as it is written (unreadable, or outside its limits). */
+  | { kind: 'field'; fieldId: string; label: string; message: string; assetClass?: AssetClass; subIndex?: number; inAssets?: boolean }
   | { kind: 'total-below-100'; total: number }
   | { kind: 'sub-total'; assetClass: AssetClass; total: number }
   | { kind: 'sub-name-duplicate'; assetClass: AssetClass; subIndex: number; name: string }
@@ -59,9 +59,9 @@ export function isTargetTotalValid(total: number): boolean {
   return total >= 100 - TOLERANCE;
 }
 
-/** A group of subcategories, or of one subcategory's assets, must sum to exactly 100%. */
+/** A group of subcategories, or of one subcategory's assets, must sum to 100% (± 0,01, `isWholeSum`). */
 export function sumsToHundred(total: number): boolean {
-  return Math.abs(total - 100) <= TOLERANCE;
+  return isWholeSum(total);
 }
 
 /** Σ of a class's subcategory percentages. */

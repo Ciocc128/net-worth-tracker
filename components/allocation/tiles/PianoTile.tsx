@@ -29,7 +29,8 @@ import type { Narrative } from '@/lib/utils/narrative';
 import type { AllocationAction } from '@/lib/utils/allocationUtils';
 import type { PlanMode, PlanView } from '@/lib/utils/allocazioneSummary';
 import { useActionColors } from '@/lib/hooks/useActionColors';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, type NumberDraft } from '@/lib/utils/numberInput';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
@@ -40,8 +41,8 @@ interface PianoTileProps {
   mode: PlanMode;
   onModeChange: (mode: PlanMode) => void;
   /** The Versa/Preleva amount as typed; shared with the verdict, so the page owns it. */
-  amountInput: string;
-  onAmountInputChange: (value: string) => void;
+  amountInput: NumberDraft;
+  onAmountInputChange: (value: NumberDraft) => void;
   /** `describePlan(view, band)` */
   reading: Narrative;
   /** `buildPlanView(mode, amount, inputs)` */
@@ -77,8 +78,8 @@ function FlowBody({
   actionColors,
 }: {
   view: FlowView;
-  amountInput: string;
-  onAmountInputChange: (value: string) => void;
+  amountInput: NumberDraft;
+  onAmountInputChange: (value: NumberDraft) => void;
   actionColors: Record<AllocationAction, string>;
 }) {
   const inputId = useId();
@@ -95,21 +96,20 @@ function FlowBody({
           {/* The € prefix is decorative; the unit must still reach a screen reader. */}
           <span className="sr-only"> in euro</span>
         </label>
-        <div className="relative mt-1.5 max-w-[200px]">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[13px] text-muted-foreground" aria-hidden="true">
-            €
-          </span>
-          <Input
+        <div className="mt-1.5 max-w-[200px]">
+          <NumberField
             id={inputId}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step={100}
+            rule={EURO}
             placeholder="1000"
             value={amountInput}
-            onChange={(event) => onAmountInputChange(event.target.value)}
+            onChange={onAmountInputChange}
             className="h-11 pl-7 font-mono tabular-nums desktop:h-9"
-          />
+            messageClassName="mt-1 text-[12px]"
+          >
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[13px] text-muted-foreground" aria-hidden="true">
+              €
+            </span>
+          </NumberField>
         </div>
       </div>
 

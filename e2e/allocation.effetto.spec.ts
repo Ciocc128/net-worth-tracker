@@ -31,7 +31,7 @@ test('a 1440 Target per classe è a 7 colonne, a destra Regola sopra Effetto', a
   expect(t!.width / main!.width).toBeLessThan(0.62);
 
   // Le righe dei campi riempiono il tile: il campo di una classe sta nel quarto destro del tile, non a 360 px dal bordo.
-  const field = await target.getByRole('spinbutton', { name: 'Target Azioni' }).boundingBox();
+  const field = await target.getByRole('textbox', { name: 'Target Azioni' }).boundingBox();
   expect(t!.x + t!.width - (field!.x + field!.width)).toBeLessThan(220);
 });
 
@@ -41,7 +41,7 @@ test('l\'effetto segue la bozza e non salva nulla; «Annulla» lo riporta com\'e
   await expect(effect).toBeVisible({ timeout: 30_000 });
   const before = await effect.innerText();
 
-  const crypto = page.locator('section[aria-label="Target per classe"]').getByRole('spinbutton', { name: 'Target Criptovalute' });
+  const crypto = page.locator('section[aria-label="Target per classe"]').getByRole('textbox', { name: 'Target Criptovalute' });
   const value = Number(await crypto.inputValue());
   await crypto.fill(String(value + 5));
   // Totale sopra il 100%: nessun problema, l'effetto si ricalcola con la bozza (la lettura cambia) e nulla è scritto.
@@ -51,7 +51,7 @@ test('l\'effetto segue la bozza e non salva nulla; «Annulla» lo riporta com\'e
 
   // Con il totale sotto il 100% l'effetto dice il problema e non mostra righe.
   await crypto.fill('0');
-  await page.locator('section[aria-label="Target per classe"]').getByRole('spinbutton', { name: 'Target Azioni' }).fill('10');
+  await page.locator('section[aria-label="Target per classe"]').getByRole('textbox', { name: 'Target Azioni' }).fill('10');
   await expect(effect.getByText(/l'effetto si calcola quando/)).toBeVisible();
   await expect(effect.getByRole('list', { name: 'Effetto per classe' })).toHaveCount(0);
 

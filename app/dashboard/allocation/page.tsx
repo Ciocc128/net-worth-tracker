@@ -81,6 +81,7 @@ import { useMarketAnchors } from '@/lib/hooks/useMarketAnchors';
 import { useTargetsDraft } from '@/lib/hooks/useTargetsDraft';
 import { resolveRiskFreeEstimate } from '@/lib/utils/riskFreeRate';
 import { composeTargets } from '@/lib/utils/targetsDraft';
+import { EMPTY_DRAFT, EURO, isUnreadable, previewValue, readableValue, seedDraft } from '@/lib/utils/numberInput';
 import { ALLOCATION_TAB_IDS, buildAllocationChain, STRATEGIA_TARGET_HREF, type AllocationTabId } from '@/lib/utils/allocationChain';
 import { assessModelCoherence, classTargetPercentages, comparePlanToModel, modelClassMix, outsideModelByClass } from '@/lib/utils/modelPortfolio';
 import { describeOutsideModelLine } from '@/lib/utils/weightOptimizerNarrative';
@@ -267,7 +268,7 @@ const ACCUMULO_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 7, lines: 8 }, { sp
 const STRATEGIA_SKELETON_CELLS: TileSkeletonCell[] = [{ span: 12, lines: 10 }, { span: 7, lines: 8 }, { span: 5, lines: 6 }];
 
 /** The Versa/Preleva amount the page opens with: the verdict needs one to name the next money. */
-const DEFAULT_PLAN_AMOUNT_INPUT = '1000';
+const DEFAULT_PLAN_AMOUNT = seedDraft(1000, EURO);
 
 const EMPTY_HOLDINGS: AllocatableHolding[] = [];
 const EMPTY_ASSETS: Asset[] = [];
@@ -393,7 +394,7 @@ export default function AllocationPage() {
   );
   // The review's inputs are page state (the verdict reads the same proposal): the money is typed or proposed by «Usa»,
   // never filled on its own (D-RC11); the date is today unless changed; the account is proposed.
-  const [reviewCashInput, setReviewCashInput] = useState('');
+  const [reviewCashInput, setReviewCashInput] = useState(EMPTY_DRAFT);
   const [reviewDate, setReviewDate] = useState(todayIso);
   const [reviewAccountChoice, setReviewAccountChoice] = useState<string | null>(null);
   const [registerOrder, setRegisterOrder] = useState<SavedReviewOrder | null>(null);
@@ -408,7 +409,7 @@ export default function AllocationPage() {
   const planMode: PlanMode =
     planModeChoice ?? (openReview || reviewCalendar?.state === 'due' || rebalanceRule.method === 'trade' ? 'rebalance' : 'contribute');
   const setPlanMode = (next: PlanMode) => setPlanModeChoice(next);
-  const [amountInput, setAmountInput] = useState(DEFAULT_PLAN_AMOUNT_INPUT);
+  const [amountInput, setAmountInput] = useState(DEFAULT_PLAN_AMOUNT);
   const handleTabChange = (value: string) => {
     const next = getInitialTab(value);
     setActiveTab(next);
@@ -553,7 +554,7 @@ export default function AllocationPage() {
     const chosen = reviewAccountChoice ? cashAccounts.find((account) => account.id === reviewAccountChoice) : undefined;
     return chosen ?? pickDefaultCashAccount({ cashAccounts, assets: allAssets, model, defaultCashAssetId: settings?.dividendCashAssetId, valueOf: calculateAssetValue });
   }, [reviewAccountChoice, cashAccounts, allAssets, model, settings?.dividendCashAssetId]);
-  const reviewCashIn = Math.max(0, Number(reviewCashInput) || 0);
+  const reviewCashIn = previewValue(reviewCashInput) ?? 0;
   const reviewLosses = useMemo(() => liveTaxLosses(settings?.taxLosses, reviewDate), [settings?.taxLosses, reviewDate]);
   const pacActive = !!openPlan && openPlan.status === 'active' && !isPlanDone(openPlan, pacMonthIndex);
   const reviewResult = useMemo<ReviewResult | null>(() => {
@@ -607,7 +608,7 @@ export default function AllocationPage() {
         : null,
     [bandedAllocation, actionableSubCategories, holdings, tradableByClass, leverageInputs],
   );
-  const planAmount = Number(amountInput) || 0;
+  const planAmount = previewValue(amountInput) ?? 0;
   // RC3: the old Ribilancia engine left the Piano (§ 9.3); Revisione draws the review, so the view behind it is Versa's.
   const flowMode: PlanMode = planMode === 'rebalance' ? 'contribute' : planMode;
   const planView = useMemo(
@@ -889,7 +890,7 @@ export default function AllocationPage() {
         accountId: reviewAccount?.id ?? null,
         onAccountChange: setReviewAccountChoice,
         cashLine: reviewAccount ? describeReviewCashLine(reviewAccount.name, balance) : null,
-        onUseCash: reviewAccount && balance > 0 && Number(reviewCashInput) !== Math.floor(balance * 100) / 100 ? () => setReviewCashInput(String(Math.floor(balance * 100) / 100)) : null,
+        onUseCash: reviewAccount && balance > 0 && readableValue(reviewCashInput) !== Math.floor(balance * 100) / 100 ? () => setReviewCashInput(seedDraft(Math.floor(balance * 100) / 100, EURO)) : null,
       },
       // «noModel» is the head's own sentence; the expiring rows are the carry-forward row's.
       warnings: reviewResult.warnings.filter((warning) => warning !== 'noModel' && warning !== 'expiringLosses').map(describeReviewWarning),
@@ -906,7 +907,8 @@ export default function AllocationPage() {
       footer: REVIEW_FOOTER,
       busy: reviewBusy,
       // The read of the saved reviews must have answered: «at most one open» is checked against it.
-      confirm: { onConfirm: confirmCurrentReview, disabled: isDemo || !reviewsQuery.isSuccess },
+      // An unreadable amount would confirm the review of the last figure that was read.
+      confirm: { onConfirm: confirmCurrentReview, disabled: isDemo || !reviewsQuery.isSuccess || isUnreadable(reviewCashInput) },
     };
   }
   const registerAsset = registerOrder ? assetById.get(registerOrder.assetId) : undefined;

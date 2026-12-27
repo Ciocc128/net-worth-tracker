@@ -328,6 +328,26 @@ export function readingChoices(draft: NumberDraft, rule: NumberRule): ReadingCho
   ];
 }
 
+// ─── A field over a number a screen already holds ─────────────────────────────
+
+/**
+ * What the user wrote over a figure that lives as a NUMBER (a target, a plan's weight), with the number the screen
+ * took from it. The text stays on screen while the number is still that one; once the app writes another (a formula,
+ * «Parti da», «Usa»), the field shows the app's figure and the old text blocks nothing.
+ */
+export interface TypedFigure {
+  draft: NumberDraft;
+  applied: number | undefined;
+}
+
+export const shownDraft = (typed: TypedFigure | undefined, value: number | undefined, rule: NumberRule): NumberDraft =>
+  typed && Object.is(typed.applied, value) ? typed.draft : seedDraft(value, rule);
+
+/** What a sum to 100 may miss, in ten-thousandths of a point: 0,01, for three thirds typed to two decimals. */
+const SUM_TOLERANCE = 100;
+/** Counted in whole ten-thousandths, the precision of a row: in binary 100 − 99,99 is more than 0,01. */
+export const isWholeSum = (total: number): boolean => Math.abs(Math.round(total * 10_000) - 1_000_000) <= SUM_TOLERANCE;
+
 // ─── The words ────────────────────────────────────────────────────────────────
 
 const DECIMALS_IN_WORDS: Record<number, string> = {
