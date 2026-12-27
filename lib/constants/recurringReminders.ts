@@ -11,6 +11,13 @@
  */
 export const DEBIT_CHECK_FROM = '2026-12-16';
 
+/**
+ * The first Italian day a SINGLE spending row can ask «hai pagato?» (doc/impegni-da-pagare § 9.2): the day of the
+ * merge, so the first opening asks nothing about rows already behind. If the PR merges on a later day, the owner
+ * moves it to that day in the same merge.
+ */
+export const PAYMENT_CHECK_FROM = '2026-12-27';
+
 /** Days before a series' last row a yearly series (or a one-row series) starts asking «la rinnovi?» (D-PR4). */
 export const SERIES_END_LEAD_DAYS = 30;
 

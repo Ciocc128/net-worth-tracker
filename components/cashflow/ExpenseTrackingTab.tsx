@@ -37,7 +37,7 @@
  */
 'use client';
 
-import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBudgetConfig, saveBudgetConfig } from '@/lib/services/budgetService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -127,8 +127,10 @@ import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile
 import { ImpegniTile } from '@/components/cashflow/tiles/ImpegniTile';
 import { describeCommitmentsAnswer, selectCommitments, totalBeyondMonth } from '@/lib/utils/commitments';
 import { describeExportNote } from '@/lib/utils/expectedPeriod';
+import type { PostponeTarget } from '@/lib/services/recurringReminderService';
+import { StaleExpenseError } from '@/lib/services/expenseService';
 import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
-import { buildRenewal, describeDebitRemoved, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
+import { buildRenewal, describeDebitRemoved, describePostponedToDay, describePostponedToPeriod, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
 import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
@@ -385,6 +387,28 @@ function applyListFilters(expenses: Expense[], filters: ListFilters): Expense[] 
 const loadExpenseService = () => import('@/lib/services/expenseService');
 const loadReminderService = () => import('@/lib/services/recurringReminderService');
 
+/** «Quando la paghi?», a chunk of its own: it is opened from one button of «Da controllare». */
+const PostponeExpenseModal = lazy(() =>
+  import('@/components/cashflow/PostponeExpenseModal').then((module) => ({ default: module.PostponeExpenseModal })),
+);
+
+/** A refused answer says why (kept out of the component: it branches). */
+function describeAnswerError(error: unknown, fallback: string): string {
+  return error instanceof StaleExpenseError ? 'La voce è cambiata nel frattempo: riprova' : fallback;
+}
+
+/** The toast after «Sposta» (kept out of the component: it branches). */
+function describePostponed(
+  expense: Expense,
+  target: PostponeTarget,
+  returned: number,
+  accountName: string | undefined,
+  todayIso: string,
+): string {
+  if (target.kind === 'period') return describePostponedToPeriod(expense, target.from, target.until, todayIso);
+  return describePostponedToDay(expense, target.date, todayIso, accountName ? { amount: returned, accountName } : null);
+}
+
 /** One row answers with `markDebitChecked`, several with `markDebitsChecked` (kept out of the component: it branches). */
 async function writeArrivedAnswer(
   markOne: (id: string, day: string) => Promise<void>,
@@ -516,6 +540,7 @@ export function ExpenseTrackingTab({
   const [renewal, setRenewal] = useState<{ seriesId: string; template: Expense; term: number; startDate: Date } | null>(null);
   // The reminder rows answered and not yet gone from the reread: hidden at once, the refetch confirms.
   const [answeredReminders, setAnsweredReminders] = useState<ReadonlySet<string>>(new Set());
+  const [postponing, setPostponing] = useState<Expense | null>(null);
 
   // One clock per mount, like the Panoramica: the verdict's tense, the projection's day, the
   // end of a year still running.
@@ -1348,6 +1373,7 @@ export function ExpenseTrackingTab({
 
   // ── «Da controllare» (doc/promemoria-ricorrenze): the recurring debits to check and the series about to end. ──
   const reminderCategoryIcons = useMemo(() => new Map(categories.map((c) => [c.id, c.icon])), [categories]);
+  const visiblePayments = useMemo(() => (reminders?.payments ?? []).filter((row) => !answeredReminders.has(row.id)), [reminders, answeredReminders]);
   const visibleChecks = useMemo(() => (reminders?.checks ?? []).filter((row) => !answeredReminders.has(row.id)), [reminders, answeredReminders]);
   const visibleEnds = useMemo(() => (reminders?.ends ?? []).filter((end) => !answeredReminders.has(end.parentId)), [reminders, answeredReminders]);
 
@@ -1360,6 +1386,13 @@ export function ExpenseTrackingTab({
     });
   const refreshExpenses = () => {
     if (ownerId) void queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(ownerId) });
+  };
+
+  const refreshAccounts = () => {
+    if (!ownerId) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.costCenters.all(ownerId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
   };
 
   const answerArrived = async (rows: Expense[]) => {
@@ -1378,13 +1411,24 @@ export function ExpenseTrackingTab({
     }
   };
 
+  // «Sì, pagato» is guarded on the row as shown (a row moved in another tab must keep asking).
+  const answerPaid = async (expense: Expense) => {
+    const answerDay = reminders?.todayIso ?? '';
+    hideReminders([expense.id]);
+    try {
+      const { markPaymentPaid } = await loadReminderService();
+      await markPaymentPaid(expense, answerDay);
+      refreshExpenses();
+    } catch (error) {
+      console.error('Error answering the payment question:', error);
+      showReminders([expense.id]);
+      refreshExpenses();
+      toast.error(describeAnswerError(error, 'Non sono riuscito a salvare la risposta'));
+    }
+  };
+
   const answerMissing = async (expense: Expense) => {
     hideReminders([expense.id]);
-    const invalidateAccounts = () => {
-      if (!ownerId) return;
-      void queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.costCenters.all(ownerId) });
-    };
     // Read before the try: the React Compiler refuses a conditional expression inside a try/catch.
     const today = getItalyMonthYear(now);
     const expenseMonth = getItalyMonthYear(expense.date);
@@ -1392,7 +1436,7 @@ export function ExpenseTrackingTab({
     try {
       const { removeMissingDebit, undoDebitRemoval } = await loadReminderService();
       const { rows } = await removeMissingDebit(expense);
-      invalidateAccounts();
+      refreshAccounts();
       refreshExpenses();
       toast.success(describeDebitRemoved(expense, now, freed), {
         duration: 8000,
@@ -1403,7 +1447,7 @@ export function ExpenseTrackingTab({
               try {
                 await undoDebitRemoval(expense.userId, rows, new Date());
                 showReminders([expense.id]);
-                invalidateAccounts();
+                refreshAccounts();
                 refreshExpenses();
               } catch (error) {
                 console.error('Error restoring the row:', error);
@@ -1416,7 +1460,31 @@ export function ExpenseTrackingTab({
     } catch (error) {
       console.error('Error removing the missing debit:', error);
       showReminders([expense.id]);
-      toast.error("Errore nell'eliminazione della voce");
+      refreshExpenses();
+      toast.error(describeAnswerError(error, "Errore nell'eliminazione della voce"));
+    }
+  };
+
+  // «Sposta» of «Quando la paghi?» (doc/impegni-da-pagare § 9.2). Resolves false when nothing was written
+  // and the modal should stay open to say so.
+  const answerPostpone = async (expense: Expense, target: PostponeTarget): Promise<boolean> => {
+    // Read before the try: the React Compiler refuses a logical expression inside a try/catch.
+    const answerDay = reminders?.todayIso ?? '';
+    const accountName = expense.linkedCashAssetId ? accountNames.get(expense.linkedCashAssetId) : undefined;
+    try {
+      const { postponeExpense } = await loadReminderService();
+      const written = await postponeExpense(expense, target, new Date());
+      hideReminders([expense.id]);
+      refreshExpenses();
+      refreshAccounts();
+      toast.success(describePostponed(expense, target, written.returned, accountName, answerDay));
+      return true;
+    } catch (error) {
+      console.error('Error postponing the expense:', error);
+      if (!(error instanceof StaleExpenseError)) return false;
+      refreshExpenses();
+      toast.error(describeAnswerError(error, ''));
+      return true;
     }
   };
 
@@ -1459,8 +1527,9 @@ export function ExpenseTrackingTab({
   };
 
   const reminderTile =
-    surface === 'ready' && reminders && visibleChecks.length + visibleEnds.length > 0 ? (
+    surface === 'ready' && reminders && visiblePayments.length + visibleChecks.length + visibleEnds.length > 0 ? (
       <DaControllareTile
+        payments={visiblePayments}
         checks={visibleChecks}
         ends={visibleEnds}
         todayIso={reminders.todayIso}
@@ -1471,6 +1540,8 @@ export function ExpenseTrackingTab({
         onOpenRenewal={openRenewal}
         onArrived={(row) => void answerArrived([row])}
         onAllArrived={(rows) => void answerArrived(rows)}
+        onPaid={(row) => void answerPaid(row)}
+        onNotYet={setPostponing}
         onMissing={(row) => void answerMissing(row)}
         onRenew={(end) => void answerRenew(end)}
         onLetEnd={(end) => void answerLetEnd(end)}
@@ -1525,6 +1596,17 @@ export function ExpenseTrackingTab({
           isDemo={isDemo}
           onSave={saveBudgetWindow}
         />
+      )}
+      {postponing && (
+        <Suspense fallback={null}>
+          <PostponeExpenseModal
+            expense={postponing}
+            accountName={postponing.linkedCashAssetId ? (accountNames.get(postponing.linkedCashAssetId) ?? null) : null}
+            onClose={() => setPostponing(null)}
+            onMove={answerPostpone}
+            onDrop={(expense) => void answerMissing(expense)}
+          />
+        </Suspense>
       )}
       {/* Expense Dialog: on a phone the focus goes back to the row it saved, not to the FAB. */}
       <ExpenseDialog

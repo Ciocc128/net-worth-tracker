@@ -7,12 +7,14 @@ import { useExpensesInRange } from '@/lib/hooks/useExpenses';
 import { getExpensesByRecurringParentId } from '@/lib/services/expenseService';
 import { reminderWindow } from '@/lib/utils/expenseWindows';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
-import { selectDebitChecks, selectSeriesEnds, type SeriesEnd } from '@/lib/utils/recurringReminders';
+import { selectDebitChecks, selectPaymentChecks, selectSeriesEnds, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import type { Expense } from '@/types/expenses';
 
 export interface RecurringReminders {
-  /** The rows that ask «è arrivato?», newest day first. */
+  /** The series rows that ask «è arrivato?», newest day first. */
   checks: Expense[];
+  /** The single rows that ask «hai pagato?», newest day first. */
+  payments: Expense[];
   /** The series that ask «la rinnovi?», soonest end first. */
   ends: SeriesEnd[];
   todayIso: string;
@@ -33,6 +35,7 @@ export function useRecurringReminders(ownerId: string | undefined, now: Date, en
   const rows = query.data;
 
   const checks = useMemo(() => (rows ? selectDebitChecks(rows, todayIso) : []), [rows, todayIso]);
+  const payments = useMemo(() => (rows ? selectPaymentChecks(rows, todayIso) : []), [rows, todayIso]);
   const firstPass = useMemo(() => (rows ? selectSeriesEnds(rows, todayIso) : []), [rows, todayIso]);
   const unknownTerm = useMemo(
     () => firstPass.filter((end) => end.term === null).map((end) => end.parentId).sort(),
@@ -61,7 +64,7 @@ export function useRecurringReminders(ownerId: string | undefined, now: Date, en
   const failed = query.isError;
   // One object until a read changes, so a reader can memoise on it.
   return useMemo(
-    () => (!enabled || !rows || failed ? null : { checks, ends, todayIso, rows }),
-    [enabled, rows, failed, checks, ends, todayIso],
+    () => (!enabled || !rows || failed ? null : { checks, payments, ends, todayIso, rows }),
+    [enabled, rows, failed, checks, payments, ends, todayIso],
   );
 }

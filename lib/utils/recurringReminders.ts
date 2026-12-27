@@ -13,10 +13,11 @@
  * 'YYYY-MM-DD' (`getItalyDateIso`), compared as a string.
  */
 
-import { DEBIT_CHECK_FROM, SERIES_END_LEAD_DAYS } from '@/lib/constants/recurringReminders';
+import { DEBIT_CHECK_FROM, PAYMENT_CHECK_FROM, SERIES_END_LEAD_DAYS } from '@/lib/constants/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { periodToRange, type Period } from '@/lib/utils/period';
 import { rowTitle } from '@/lib/utils/expenseRowSubtitle';
+import { describeMonth, describePeriod, hasNoDay } from '@/lib/utils/expectedPeriod';
 import {
   buildRecurrenceDates,
   MAX_RECURRENCE_OCCURRENCES,
@@ -55,7 +56,9 @@ function dayOf(expense: Pick<Expense, 'date'>): string {
 // ─── Which rows ask «è arrivato?» (§ 5.2) ─────────────────────────────────────
 
 /** A row of a recurring series or of an instalment plan (§ 5.2, rule 1). */
-export function isSeriesRow(row: Expense): boolean {
+export function isSeriesRow(
+  row: Pick<Expense, 'isRecurring' | 'recurringParentId' | 'isInstallment' | 'installmentParentId'>,
+): boolean {
   return (!!row.isRecurring && !!row.recurringParentId) || (!!row.isInstallment && !!row.installmentParentId);
 }
 
@@ -79,13 +82,73 @@ export function selectDebitChecks(rows: Expense[], todayIso: string, fromIso: st
       if (row.createdAt && day < getItalyDateIso(row.createdAt)) return false;
       return true;
     })
-    .sort((a, b) => {
-      const byDay = dayOf(b).localeCompare(dayOf(a));
-      if (byDay !== 0) return byDay;
-      const byAmount = Math.abs(b.amount) - Math.abs(a.amount);
-      if (byAmount !== 0) return byAmount;
-      return a.id.localeCompare(b.id);
-    });
+    .sort(newestFirst);
+}
+
+/** Newest day first; on the same day the larger amount, then the id — a total order. */
+function newestFirst(a: Expense, b: Expense): number {
+  const byDay = dayOf(b).localeCompare(dayOf(a));
+  if (byDay !== 0) return byDay;
+  const byAmount = Math.abs(b.amount) - Math.abs(a.amount);
+  if (byAmount !== 0) return byAmount;
+  return a.id.localeCompare(b.id);
+}
+
+// ─── Which single rows ask «hai pagato?» (doc/impegni-da-pagare § 9.2) ─────────
+
+/** The fields the three rules of «hai pagato?» read: a stored row, or the row as a form is about to save it. */
+export type PaymentRow = Pick<
+  Expense,
+  | 'amount'
+  | 'type'
+  | 'date'
+  | 'expectedFrom'
+  | 'createdAt'
+  | 'isRecurring'
+  | 'recurringParentId'
+  | 'isInstallment'
+  | 'installmentParentId'
+  | 'feeOfTransferId'
+  | 'feeOfTradeId'
+>;
+
+/** A row of its own: not of a series nor a plan, and not a fee (the fee follows its own row). */
+function isSingleRow(row: PaymentRow): boolean {
+  return !isSeriesRow(row) && !row.feeOfTransferId && !row.feeOfTradeId;
+}
+
+/**
+ * Rules 1–3: a single spending or debt row with a day, that day today or before (not before `fromIso`), and
+ * WRITTEN before it (D-IM22: a spend typed on its own day or after was seen by whoever typed it). The answer
+ * already given is not looked at here. A row with no certain day stays in «Impegni da pagare» (D-IM10).
+ */
+function canAskPayment(row: PaymentRow, todayIso: string, fromIso: string): boolean {
+  if (!(row.amount < 0) || (row.type !== 'fixed' && row.type !== 'variable' && row.type !== 'debt')) return false;
+  if (!isSingleRow(row) || hasNoDay(row)) return false;
+  const day = getItalyDateIso(row.date);
+  if (day > todayIso || day < fromIso) return false;
+  return !!row.createdAt && getItalyDateIso(row.createdAt) < day;
+}
+
+/** The rows that ask «hai pagato?», newest day first. */
+export function selectPaymentChecks(rows: Expense[], todayIso: string, fromIso: string = PAYMENT_CHECK_FROM): Expense[] {
+  return rows.filter((row) => !row.debitCheck && canAskPayment(row, todayIso, fromIso)).sort(newestFirst);
+}
+
+/**
+ * What saving a single row does to its answer (§ 9.2), judged on the row AS IT WILL BE SAVED: a row that would
+ * ask is answered by the save («answer»); a row whose day is still to come, or has none, forgets the answer so
+ * that it asks again («clear»). Judging the row as opened instead would make a row that just got today's day
+ * ask at once. Series rows have their own rule and are left alone.
+ */
+export function paymentCheckOnSave(
+  saved: PaymentRow,
+  todayIso: string,
+  fromIso: string = PAYMENT_CHECK_FROM,
+): 'answer' | 'clear' | 'keep' {
+  if (!isSingleRow(saved)) return 'keep';
+  if (hasNoDay(saved) || getItalyDateIso(saved.date) > todayIso) return 'clear';
+  return canAskPayment(saved, todayIso, fromIso) ? 'answer' : 'keep';
 }
 
 // ─── Which series ask «la rinnovi?» (§ 5.3) ───────────────────────────────────
@@ -307,6 +370,45 @@ export function describeDebitCheckSubtitle(
   return parts.join(' · ');
 }
 
+/** «Hai pagato Weekend alle terme?». */
+export function describePaymentCheckTitle(expense: Expense): string {
+  return `Hai pagato ${reminderName(expense)}?`;
+}
+
+/** «al 30 aprile», «all'8 aprile», «al 1° maggio 2028»: the article follows the day as spoken. */
+function toDay(iso: string, todayIso: string): string {
+  const { year, month, day } = parseIso(iso);
+  const article = day === 8 || day === 11 ? "all'" : 'al ';
+  const withYear = year !== parseIso(todayIso).year;
+  return `${article}${day === 1 ? '1°' : day} ${MONTHS[month - 1]}${withYear ? ` ${year}` : ''}`;
+}
+
+/**
+ * After «Sposta»: «Weekend alle terme spostato al 30 aprile.», with what went back to the account when the row
+ * had already moved it («: 300 € tornati su Conto Corrente.», whole euros).
+ */
+export function describePostponedToDay(
+  expense: Expense,
+  day: Date,
+  todayIso: string,
+  returned: { amount: number; accountName: string } | null,
+): string {
+  const base = `${reminderName(expense)} spostato ${toDay(getItalyDateIso(day), todayIso)}`;
+  if (!returned || returned.amount < 0.5) return `${base}.`;
+  const amount = Math.round(returned.amount).toLocaleString('it-IT', { useGrouping: true });
+  return `${base}: ${amount} € tornati su ${returned.accountName}.`;
+}
+
+/** After «Sposta» with no day: «Weekend alle terme: da pagare tra maggio e giugno.», «… da pagare ad aprile.». */
+export function describePostponedToPeriod(expense: Expense, from: string, until: string, todayIso: string): string {
+  let when = describePeriod({ from, until }, todayIso);
+  if (from >= until) {
+    const month = describeMonth(until, todayIso);
+    when = `${/^[aeiou]/.test(month) ? 'ad' : 'a'} ${month}`;
+  }
+  return `${reminderName(expense)}: da pagare ${when}.`;
+}
+
 /** «Palestra finisce a gennaio: la rinnovi?» — the year too when it is not today's and not the next January's. */
 export function describeSeriesEndTitle(end: SeriesEnd, todayIso: string): string {
   const { year, month } = parseIso(end.endIso);
@@ -350,8 +452,20 @@ function capitalised(text: string): string {
  * to ten, in figures after. «L'addebito previsto di oggi è passato» says «di oggi» only when the one
  * row is today's.
  */
-export function describeReminderReading(checks: Expense[], ends: SeriesEnd[], todayIso: string): string {
+export function describeReminderReading(
+  checks: Expense[],
+  ends: SeriesEnd[],
+  todayIso: string,
+  payments: Expense[] = [],
+): string {
   const sentences: string[] = [];
+
+  if (payments.length === 1) {
+    sentences.push("Una spesa prevista è arrivata al suo giorno: dimmi se l'hai pagata.");
+  } else if (payments.length > 1) {
+    const count = payments.length <= 10 ? capitalised(NUMBER_WORDS[payments.length]) : String(payments.length);
+    sentences.push(`${count} spese previste sono arrivate al loro giorno: dimmi se le hai pagate.`);
+  }
 
   if (checks.length === 1) {
     const today = dayOf(checks[0]) === todayIso;

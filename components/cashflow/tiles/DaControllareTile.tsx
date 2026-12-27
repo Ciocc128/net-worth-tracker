@@ -7,6 +7,7 @@ import { ExpenseAmount, CategorySquare } from '@/components/cashflow/tiles/expen
 import {
   describeDebitCheckSubtitle,
   describeDebitCheckTitle,
+  describePaymentCheckTitle,
   describeReminderReading,
   describeRenewLabel,
   describeSeriesEndSubtitle,
@@ -23,6 +24,9 @@ const ACTION_CLASS =
   'inline-flex items-center justify-center rounded-full border border-border bg-card px-3 text-xs font-medium whitespace-nowrap transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-11 desktop:h-8 [@media(pointer:fine)]:h-8 max-desktop:flex-1';
 
 interface DaControllareTileProps {
+  /** Single rows asking «hai pagato?» (doc/impegni-da-pagare § 9.2), shown first. */
+  payments: Expense[];
+  /** Series rows asking «è arrivato?». */
   checks: Expense[];
   ends: SeriesEnd[];
   todayIso: string;
@@ -35,6 +39,8 @@ interface DaControllareTileProps {
   onOpenRenewal: (end: SeriesEnd) => void;
   onArrived: (expense: Expense) => void;
   onAllArrived: (expenses: Expense[]) => void;
+  onPaid: (expense: Expense) => void;
+  onNotYet: (expense: Expense) => void;
   onMissing: (expense: Expense) => void;
   onRenew: (end: SeriesEnd) => void;
   onLetEnd: (end: SeriesEnd) => void;
@@ -46,14 +52,76 @@ function longDay(expense: Expense): string {
   return `${day} ${months[month - 1]} ${year}`;
 }
 
+interface Answer {
+  label: string;
+  /** The accessible name: it starts with the label and names the row. */
+  name: string;
+  onClick: (expense: Expense) => void;
+}
+
+interface QuestionRowProps {
+  expense: Expense;
+  title: string;
+  todayIso: string;
+  accountName: string | undefined;
+  icon: string | undefined;
+  disabled: boolean;
+  onOpen: (expense: Expense) => void;
+  yes: Answer;
+  no: Answer;
+}
+
+/** A dated row with a question and its two answers: the row opens it, the buttons sit beside it. */
+function QuestionRow({ expense, title, todayIso, accountName, icon, disabled, onOpen, yes, no }: Readonly<QuestionRowProps>) {
+  const disabledTitle = disabled ? 'Non disponibile nella demo' : undefined;
+  return (
+    <li data-row="" data-reminder-id={expense.id} className="flex flex-col gap-2 py-2.5 desktop:flex-row desktop:items-center desktop:gap-4">
+      <button
+        type="button"
+        onClick={() => onOpen(expense)}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <CategorySquare icon={icon} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-medium leading-snug text-foreground">{title}</span>
+          <span className="hidden text-xs text-muted-foreground desktop:block">
+            {describeDebitCheckSubtitle(expense, todayIso, { accountName })}
+          </span>
+          <span className="block text-xs text-muted-foreground desktop:hidden">
+            {describeDebitCheckSubtitle(expense, todayIso, { compact: true })}
+          </span>
+        </span>
+        <ExpenseAmount value={expense.amount} />
+      </button>
+      <div className="flex gap-2 max-desktop:w-full">
+        <button type="button" className={ACTION_CLASS} disabled={disabled} title={disabledTitle} aria-label={yes.name} onClick={() => yes.onClick(expense)}>
+          {yes.label}
+        </button>
+        <button
+          type="button"
+          className={cn(ACTION_CLASS, 'text-muted-foreground')}
+          disabled={disabled}
+          title={disabledTitle}
+          aria-label={no.name}
+          onClick={() => no.onClick(expense)}
+        >
+          {no.label}
+        </button>
+      </div>
+    </li>
+  );
+}
+
 /**
- * «Da controllare» (doc/promemoria-ricorrenze § 5.8, § 6): the debits of recurring series and
+ * «Da controllare» (doc/promemoria-ricorrenze § 5.8, § 6; doc/impegni-da-pagare § 9.2): the single
+ * expenses come to their day, the debits of recurring series and
  * instalments that were due and nobody has answered, and the recurring series close to their end.
  * Neutral by decision (D-PR7): the tile's own surface, muted bell and words, two outlined buttons per
  * row and no filled one. A row is a button that opens the row (or the renewal with changes); the two
  * answers sit beside it, never inside it.
  */
 export function DaControllareTile({
+  payments,
   checks,
   ends,
   todayIso,
@@ -64,13 +132,15 @@ export function DaControllareTile({
   onOpenRenewal,
   onArrived,
   onAllArrived,
+  onPaid,
+  onNotYet,
   onMissing,
   onRenew,
   onLetEnd,
 }: DaControllareTileProps) {
-  const total = checks.length + ends.length;
+  const total = payments.length + checks.length + ends.length;
   if (total === 0) return null;
-  const reading = describeReminderReading(checks, ends, todayIso);
+  const reading = describeReminderReading(checks, ends, todayIso, payments);
   const disabledTitle = disabled ? 'Non disponibile nella demo' : undefined;
 
   return (
@@ -81,50 +151,42 @@ export function DaControllareTile({
       reading={reading ? [{ text: reading }] : null}
     >
       <ul className="mt-3 divide-y divide-border/60" data-reminders="">
-        {checks.map((expense) => {
-          const title = describeDebitCheckTitle(expense);
-          const accountName = expense.linkedCashAssetId ? accountNames.get(expense.linkedCashAssetId) : undefined;
-          const subtitle = describeDebitCheckSubtitle(expense, todayIso, { accountName });
-          const compactSubtitle = describeDebitCheckSubtitle(expense, todayIso, { compact: true });
+        {payments.map((expense) => {
           const name = reminderName(expense);
           return (
-            <li key={expense.id} data-row="" data-reminder-id={expense.id} className="flex flex-col gap-2 py-2.5 desktop:flex-row desktop:items-center desktop:gap-4">
-              <button
-                type="button"
-                onClick={() => onOpenExpense(expense)}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <CategorySquare icon={categoryIcons.get(expense.categoryId)} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-medium leading-snug text-foreground">{title}</span>
-                  <span className="hidden text-xs text-muted-foreground desktop:block">{subtitle}</span>
-                  <span className="block text-xs text-muted-foreground desktop:hidden">{compactSubtitle}</span>
-                </span>
-                <ExpenseAmount value={expense.amount} />
-              </button>
-              <div className="flex gap-2 max-desktop:w-full">
-                <button
-                  type="button"
-                  className={ACTION_CLASS}
-                  disabled={disabled}
-                  title={disabledTitle}
-                  aria-label={`${expense.isInstallment ? 'È arrivata' : 'È arrivato'} ${name} del ${longDay(expense)}`}
-                  onClick={() => onArrived(expense)}
-                >
-                  È arrivato
-                </button>
-                <button
-                  type="button"
-                  className={cn(ACTION_CLASS, 'text-muted-foreground')}
-                  disabled={disabled}
-                  title={disabledTitle}
-                  aria-label={`Non è arrivato: elimina ${name} del ${longDay(expense)}`}
-                  onClick={() => onMissing(expense)}
-                >
-                  Non è arrivato
-                </button>
-              </div>
-            </li>
+            <QuestionRow
+              key={expense.id}
+              expense={expense}
+              title={describePaymentCheckTitle(expense)}
+              todayIso={todayIso}
+              accountName={expense.linkedCashAssetId ? accountNames.get(expense.linkedCashAssetId) : undefined}
+              icon={categoryIcons.get(expense.categoryId)}
+              disabled={disabled}
+              onOpen={onOpenExpense}
+              yes={{ label: 'Sì, pagato', name: `Sì, pagato ${name} del ${longDay(expense)}`, onClick: onPaid }}
+              no={{ label: 'Non ancora', name: `Non ancora: ${name} del ${longDay(expense)}`, onClick: onNotYet }}
+            />
+          );
+        })}
+        {checks.map((expense) => {
+          const name = reminderName(expense);
+          return (
+            <QuestionRow
+              key={expense.id}
+              expense={expense}
+              title={describeDebitCheckTitle(expense)}
+              todayIso={todayIso}
+              accountName={expense.linkedCashAssetId ? accountNames.get(expense.linkedCashAssetId) : undefined}
+              icon={categoryIcons.get(expense.categoryId)}
+              disabled={disabled}
+              onOpen={onOpenExpense}
+              yes={{
+                label: 'È arrivato',
+                name: `${expense.isInstallment ? 'È arrivata' : 'È arrivato'} ${name} del ${longDay(expense)}`,
+                onClick: onArrived,
+              }}
+              no={{ label: 'Non è arrivato', name: `Non è arrivato: elimina ${name} del ${longDay(expense)}`, onClick: onMissing }}
+            />
           );
         })}
         {checks.length >= ALL_ARRIVED_MIN_ROWS && (

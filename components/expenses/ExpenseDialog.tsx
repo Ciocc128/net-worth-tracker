@@ -51,18 +51,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
 import { createExpenseSettledOnDate, getFeeOf, prepareExpenseFee, StaleExpenseError, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
-import { describeRenewed, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
+import { MonthSelect } from '@/components/expenses/MonthSelect';
+import { describeRenewed, paymentCheckOnSave, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import {
-  addMonthKey,
   canLackDay,
-  EXPECTED_MONTHS_AHEAD,
   expectedPeriodProblems,
   hasNoDay,
   initialExpectedPeriod,
   lastDayOfMonth,
-  monthKeyOf,
-  monthNameOf,
   untilMonthOf,
 } from '@/lib/utils/expectedPeriod';
 import { applyDebtRepaymentEdit, applyDebtRepayments } from '@/lib/services/debtRepaymentService';
@@ -387,47 +384,6 @@ function describeSeries(expense: Expense): string {
   }
   const cadence = resolveRecurrenceFrequency(expense.recurringFrequency) === 'yearly' ? 'annuale' : 'mensile';
   return expense.recurringTerm ? `Ricorrenza ${cadence} · ${expense.recurringTerm} voci` : `Ricorrenza ${cadence}`;
-}
-
-// ---------------------------------------------------------------------------
-// ExpectedPeriodFields — «Da» / «Entro», in place of the date (doc/impegni-da-pagare § 5.4)
-// ---------------------------------------------------------------------------
-
-interface MonthSelectProps {
-  id: 'expectedFrom' | 'expectedUntil';
-  label: string;
-  value: string;
-  error?: string;
-  onChange: (month: string) => void;
-}
-
-function MonthSelect({ id, label, value, error, onChange }: Readonly<MonthSelectProps>) {
-  const current = monthKeyOf(getItalyDateIso(new Date()));
-  const ahead = Array.from({ length: EXPECTED_MONTHS_AHEAD + 1 }, (_, index) => addMonthKey(current, index));
-  // A saved month already past stays on screen: the row still says what it said.
-  const months = value && !ahead.includes(value) ? [value, ...ahead] : ahead;
-  return (
-    <div className="space-y-2 min-w-0">
-      <Label htmlFor={id}>{label} *</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full" aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}>
-          <SelectValue placeholder="Mese" />
-        </SelectTrigger>
-        <SelectContent>
-          {months.map((month) => (
-            <SelectItem key={month} value={month}>
-              {monthNameOf(month)} {month.slice(0, 4)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {error && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2422,11 +2378,20 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         // Saving a row that would ask «è arrivato?» answers it (§ 5.4): the reader looked at it.
         const todayIso = getItalyDateIso(now);
         const answersCheck = !switchChanged && selectDebitChecks([expense], todayIso).length > 0;
+        // «Hai pagato?» (doc/impegni-da-pagare § 9.2) is judged on the row as it WILL be saved.
+        const paymentAnswer = paymentCheckOnSave(
+          { ...expense, type: data.type, amount: settlement.amount, date: rowDate, expectedFrom },
+          todayIso,
+        );
+        const checkFields =
+          answersCheck || paymentAnswer === 'answer'
+            ? { debitCheck: 'edited', debitCheckOn: todayIso }
+            : paymentAnswer === 'clear'
+              ? { debitCheck: deleteField(), debitCheckOn: deleteField() }
+              : {};
         await updateExpense(
           expense.id,
-          (answersCheck
-            ? { ...updatesWithLink, debitCheck: 'edited', debitCheckOn: todayIso }
-            : updatesWithLink) as ExpenseFormData,
+          { ...updatesWithLink, ...checkFields } as ExpenseFormData,
           category.name,
           subCategoryName,
           { expected: expense, fee }

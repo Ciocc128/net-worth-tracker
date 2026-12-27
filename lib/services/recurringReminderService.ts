@@ -1,22 +1,54 @@
 /**
  * Recurring-expense reminders — the writes (doc/promemoria-ricorrenze/README.md § 5.4, § 5.7).
  *
- * Every function here but the removal, the undo and the renewal (the last three at the end, which
- * write rows through `expenseService`) writes ANSWER fields only (`debitCheck`, `debitCheckOn`, `debitCheckOff`,
+ * Every function here but the removal, the undo, the renewal and the postponement (at the end, which
+ * write rows or move balances) writes ANSWER fields only (`debitCheck`, `debitCheckOn`, `debitCheckOff`,
  * `seriesEndConfirmedOn`): none changes an amount, a date, a type or an account, so none of them
  * touches the monthly totals (`markExpenseMonthsChanged`) or the Panoramica's summary. The page
  * rereads the expenses through `queryKeys.expenses.all`, which the caller invalidates.
  */
 
-import { deleteField, doc, writeBatch, type DocumentReference } from 'firebase/firestore';
+import {
+  deleteField,
+  doc,
+  runTransaction,
+  serverTimestamp,
+  Timestamp,
+  writeBatch,
+  type DocumentReference,
+  type Transaction,
+} from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import { deleteExpenseRows, getFeeOf, getSeriesOf, renewRecurringSeries, restoreExpenseRows } from '@/lib/services/expenseService';
-import { applyBalanceEffects, reverseAppliedBalances } from '@/lib/services/cashBalanceReconciliation';
+import {
+  expenseFromSnapshot,
+  forgetPayslipLinks,
+  getSeriesOf,
+  prepareExpenseFee,
+  renewRecurringSeries,
+  restoreExpenseRows,
+  StaleExpenseError,
+} from '@/lib/services/expenseService';
+import { applyBalanceEffects } from '@/lib/services/cashBalanceReconciliation';
 import { applyDebtRepayments } from '@/lib/services/debtRepaymentService';
-import { rowsDeletedWith } from '@/lib/utils/expenseFee';
+import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
+import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
+import {
+  appliedBalanceEffectsOf,
+  editedRowSettlement,
+  netBalanceEffects,
+  reverseBalanceEffects,
+  sameQuestion,
+  settlesLater,
+  type BalanceEffect,
+} from '@/lib/utils/cashSettlement';
+import { debtBalanceField, debtGivenBackBy, loanDebtOf, type DebtAssetFields } from '@/lib/utils/mortgageRepayment';
+import { roundToCents } from '@/lib/utils/cents';
+import { lastDayOfMonth } from '@/lib/utils/expectedPeriod';
+import { planExpenseFee, rowsDeletedWith } from '@/lib/utils/expenseFee';
 import type { Expense } from '@/types/expenses';
 
 const EXPENSES_COLLECTION = 'expenses';
+const ASSETS_COLLECTION = 'assets';
 
 /** Firestore's ceiling on one `writeBatch` is 500; the same margin as `expenseService`. */
 const OPERATIONS_PER_BATCH = 450;
@@ -74,16 +106,79 @@ export async function setSeriesDebitCheck(userId: string, expense: Expense, ask:
 
 // ─── «Non è arrivato», its «Annulla» and «Rinnova» (§ 5.4, § 5.5) ──────────────
 
+// Every write below that moves money is ONE transaction on the row AS STORED at that moment, not on the copy the
+// page holds: the server settles a due row on its own, and another tab may have moved it (review of IM4, R1–R3).
+
+/** The row as stored, or `StaleExpenseError` when it is gone or no longer the one the tile showed. */
+async function readShownRow(tx: Transaction, shown: Expense): Promise<Expense> {
+  const snapshot = await tx.get(doc(db, EXPENSES_COLLECTION, shown.id));
+  if (!snapshot.exists()) throw new StaleExpenseError();
+  const stored = expenseFromSnapshot(snapshot);
+  if (!sameQuestion(shown, stored)) throw new StaleExpenseError();
+  return stored;
+}
+
+/** The stored fee row, or null when the row has none or it was deleted by hand. */
+async function readFee(tx: Transaction, row: Expense): Promise<Expense | null> {
+  if (!row.transferFeeExpenseId) return null;
+  const snapshot = await tx.get(doc(db, EXPENSES_COLLECTION, row.transferFeeExpenseId));
+  return snapshot.exists() ? expenseFromSnapshot(snapshot) : null;
+}
+
 /**
- * «Non è arrivato»: the row and its fee are deleted, what they applied to the accounts (and the loan's
- * debt) given back first — a row still `balancePending` gives back nothing. The series goes on, and
- * `SeriesDeleteDialog` is not asked. Returns the rows AS THEY WERE READ, for `undoDebitRemoval`.
+ * The accounts and loans an effect touches, read now and returned as the writes to make: a transaction reads
+ * everything before it writes anything. A missing asset is skipped, as `updateCashAssetBalancesAtomic` does.
+ */
+async function prepareAssetWrites(
+  tx: Transaction,
+  effects: BalanceEffect[],
+  debtsGivenBack: Map<string, number>,
+): Promise<() => void> {
+  const writes: { ref: DocumentReference; data: Record<string, unknown> }[] = [];
+  for (const { assetId, delta } of effects) {
+    const ref = doc(db, ASSETS_COLLECTION, assetId);
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) continue;
+    writes.push({ ref, data: { quantity: roundToCents((snapshot.data().quantity as number) + delta), updatedAt: new Date() } });
+  }
+  for (const [assetId, principal] of debtsGivenBack) {
+    const ref = doc(db, ASSETS_COLLECTION, assetId);
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) continue;
+    const asset = snapshot.data() as DebtAssetFields;
+    writes.push({ ref, data: { [debtBalanceField(asset)]: roundToCents(loanDebtOf(asset).debt + principal), updatedAt: new Date() } });
+  }
+  return () => writes.forEach(({ ref, data }) => tx.update(ref, data));
+}
+
+/** «Sì, pagato»: the answer, only on the row the question was about — a moved row will ask on its new day. */
+export async function markPaymentPaid(shown: Expense, todayIso: string): Promise<void> {
+  await runTransaction(db, async (tx) => {
+    await readShownRow(tx, shown);
+    tx.update(doc(db, EXPENSES_COLLECTION, shown.id), { debitCheck: 'arrived', debitCheckOn: todayIso });
+  });
+}
+
+/**
+ * «Non è arrivato» and «Non la pago più»: the row and its fee are deleted and what they applied to the accounts
+ * (and the loan's debt) is given back, all in one write — a row still `balancePending` gives back nothing. The
+ * series goes on, and `SeriesDeleteDialog` is not asked. Returns the rows AS STORED, for `undoDebitRemoval`.
  * `accountsMoved` tells the caller to invalidate the assets.
  */
 export async function removeMissingDebit(expense: Expense): Promise<{ rows: Expense[]; accountsMoved: boolean }> {
-  const rows = rowsDeletedWith(expense, await getFeeOf(expense));
-  const accountsMoved = await reverseAppliedBalances(rows);
-  await deleteExpenseRows(expense.userId, rows);
+  const { rows, accountsMoved } = await runTransaction(db, async (tx) => {
+    const stored = await readShownRow(tx, expense);
+    const rows = rowsDeletedWith(stored, await readFee(tx, stored));
+    const effects = netBalanceEffects(reverseBalanceEffects(rows.flatMap(appliedBalanceEffectsOf)));
+    const debts = debtGivenBackBy(rows);
+    const writeAssets = await prepareAssetWrites(tx, effects, debts);
+    writeAssets();
+    for (const row of rows) tx.delete(doc(db, EXPENSES_COLLECTION, row.id));
+    return { rows, accountsMoved: effects.length > 0 || debts.size > 0 };
+  });
+  await forgetPayslipLinks(rows.map((row) => row.linkedPayslipId));
+  await invalidateDashboardOverviewSummary(expense.userId, 'expense_deleted');
+  await markExpenseMonthsChanged(expense.userId, rows.map((row) => row.date), 'expense_deleted');
   return { rows, accountsMoved };
 }
 
@@ -98,4 +193,87 @@ export async function undoDebitRemoval(userId: string, rows: Expense[], now: Dat
 /** «Rinnova per N mesi/anni»: `term` more rows in the same series. */
 export async function renewSeries(userId: string, last: Expense, term: number, now: Date) {
   return renewRecurringSeries(userId, last, term, now);
+}
+
+// ─── «Non ancora» → «Sposta» (doc/impegni-da-pagare § 9.2) ─────────────────────
+
+/** Where a row that was not paid goes: a day still to come, or «Da»/«Entro» months with no day. */
+export type PostponeTarget = { kind: 'day'; date: Date } | { kind: 'period'; from: string; until: string };
+
+/**
+ * «Sposta»: the row moved with the rules of every edit, in ONE write: the row, its fee row, what goes back to
+ * the account and to a loan. Refused (`StaleExpenseError`) when the stored row is no longer the one the window
+ * was opened on; a row the server settled meanwhile is given back from what is stored. The answer is cleared
+ * so that it asks again on the new day. With no day the row loses its account (D-IM9); a row with a fee cannot
+ * lose its day. `returned` is what came back to the row's account, fee included.
+ */
+export async function postponeExpense(
+  shown: Expense,
+  target: PostponeTarget,
+  now: Date,
+): Promise<{ accountsMoved: boolean; returned: number }> {
+  const undated = target.kind === 'period';
+  if (undated && shown.transferFeeExpenseId) throw new Error('A row with a fee keeps its day');
+  const date = target.kind === 'day' ? target.date : lastDayOfMonth(target.until);
+  // A certain day only forwards: nothing is applied here, only given back. A period's technical date may be
+  // today (the month's last day, § 5.3): it names no account, so nothing is applied either.
+  if (!undated && !settlesLater(date, now)) throw new Error('A row is moved to a day still to come');
+
+  const written = await runTransaction(db, async (tx) => {
+    const stored = await readShownRow(tx, shown);
+    const linkedCashAssetId = undated ? undefined : stored.linkedCashAssetId;
+    const settlement = editedRowSettlement(
+      stored,
+      { type: stored.type, amount: Math.abs(stored.amount), date, linkedCashAssetId, debtAssetId: stored.debtAssetId },
+      now,
+    );
+    const existingFee = await readFee(tx, stored);
+    const fee = prepareExpenseFee(
+      stored.userId,
+      { id: stored.id, date, currency: stored.currency, linkedCashAssetId },
+      existingFee,
+      planExpenseFee(existingFee, existingFee ? Math.abs(existingFee.amount) : null),
+      null,
+      '',
+      now,
+    );
+    const effects = netBalanceEffects([...settlement.effects, ...fee.effects]);
+    const debts = debtGivenBackBy([stored]);
+    const writeAssets = await prepareAssetWrites(tx, effects, debts);
+
+    const updates: Record<string, unknown> = {
+      date: Timestamp.fromDate(date),
+      balancePending: settlement.pending,
+      debtPrincipalRepaid: deleteField(),
+      debtInterestPaid: deleteField(),
+      debitCheck: deleteField(),
+      debitCheckOn: deleteField(),
+      updatedAt: serverTimestamp(),
+    };
+    if (target.kind === 'period') {
+      updates.expectedFrom = target.from;
+      updates.linkedCashAssetId = null;
+    } else if (stored.expectedFrom) {
+      updates.expectedFrom = deleteField();
+    }
+    // A pointer to a fee deleted by hand meanwhile goes with the save, as in the dialog.
+    if (stored.transferFeeExpenseId) updates.transferFeeExpenseId = fee.feeExpenseId ?? deleteField();
+
+    writeAssets();
+    fee.write(tx);
+    tx.update(doc(db, EXPENSES_COLLECTION, stored.id), updates);
+
+    const returned = effects.find((effect) => effect.assetId === stored.linkedCashAssetId)?.delta ?? 0;
+    return {
+      fee,
+      from: stored.date,
+      accountsMoved: effects.length > 0 || debts.size > 0,
+      returned: Math.max(0, returned),
+    };
+  });
+
+  await written.fee.after();
+  await invalidateDashboardOverviewSummary(shown.userId, 'expense_updated');
+  await markExpenseMonthsChanged(shown.userId, [written.from, date], 'expense_updated');
+  return { accountsMoved: written.accountsMoved, returned: written.returned };
 }
