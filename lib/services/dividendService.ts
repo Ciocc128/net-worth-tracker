@@ -323,6 +323,18 @@ export class DividendConflictError extends Error {
   }
 }
 
+/** A payment already credited in one currency cannot become another one: the account would add up two currencies. */
+export class DividendCurrencyError extends Error {
+  /** Italian, for the reader: the route forwards it. */
+  readonly userMessage: string;
+
+  constructor(credited: string) {
+    super('The credited currency cannot follow the correction');
+    this.name = 'DividendCurrencyError';
+    this.userMessage = `Il pagamento è già stato accreditato in ${credited}: per cambiare valuta eliminalo e registralo di nuovo.`;
+  }
+}
+
 /** Thrown inside `runWithRates` to leave the transaction and fetch a rate. Never seen outside it. */
 class RateNeeded extends Error {
   constructor(readonly currency: string) {
@@ -472,7 +484,7 @@ export async function updateDividend(
       writeCompanion?.();
     });
   } catch (error) {
-    if (error instanceof ExchangeRateUnavailableError || error instanceof DividendConflictError) throw error;
+    if (error instanceof ExchangeRateUnavailableError || error instanceof DividendConflictError || error instanceof DividendCurrencyError) throw error;
     console.error('Error updating dividend:', error);
     throw new Error('Failed to update dividend');
   }

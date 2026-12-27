@@ -160,19 +160,24 @@ export async function markPaymentPaid(shown: Expense, todayIso: string): Promise
 }
 
 /**
- * «Non è arrivato» and «Non la pago più»: the row and its fee are deleted and what they applied to the accounts
+ * Every delete of ONE row, from the lists and from «Non è arrivato» / «Non la pago più»: the row and its fee are deleted and what they applied to the accounts
  * (and the loan's debt) is given back, all in one write — a row still `balancePending` gives back nothing. The
- * series goes on, and `SeriesDeleteDialog` is not asked. Returns the rows AS STORED, for `undoDebitRemoval`.
+ * series goes on. Refused (`StaleExpenseError`) when the row was moved or removed meanwhile; settled meanwhile, it
+ * gives back what it applied. A fee deleted on its own unlinks itself from its parent. Returns the rows AS STORED,
+ * for `undoDebitRemoval`.
  * `accountsMoved` tells the caller to invalidate the assets.
  */
-export async function removeMissingDebit(expense: Expense): Promise<{ rows: Expense[]; accountsMoved: boolean }> {
+export async function deleteExpenseWithFee(expense: Expense): Promise<{ rows: Expense[]; accountsMoved: boolean }> {
   const { rows, accountsMoved } = await runTransaction(db, async (tx) => {
     const stored = await readShownRow(tx, expense);
     const rows = rowsDeletedWith(stored, await readFee(tx, stored));
     const effects = netBalanceEffects(reverseBalanceEffects(rows.flatMap(appliedBalanceEffectsOf)));
     const debts = debtGivenBackBy(rows);
+    const parentRef = stored.feeOfTransferId ? doc(db, EXPENSES_COLLECTION, stored.feeOfTransferId) : null;
+    const hasParent = parentRef !== null && (await tx.get(parentRef)).exists();
     const writeAssets = await prepareAssetWrites(tx, effects, debts);
     writeAssets();
+    if (hasParent) tx.update(parentRef, { transferFeeExpenseId: deleteField(), updatedAt: serverTimestamp() });
     for (const row of rows) tx.delete(doc(db, EXPENSES_COLLECTION, row.id));
     return { rows, accountsMoved: effects.length > 0 || debts.size > 0 };
   });
@@ -230,7 +235,7 @@ export async function postponeExpense(
     const existingFee = await readFee(tx, stored);
     const fee = prepareExpenseFee(
       stored.userId,
-      { id: stored.id, date, currency: stored.currency, linkedCashAssetId },
+      { id: stored.id, date, currency: stored.currency, linkedCashAssetId, settlementSkipped: settlement.settlementSkipped },
       existingFee,
       planExpenseFee(existingFee, existingFee ? Math.abs(existingFee.amount) : null),
       null,

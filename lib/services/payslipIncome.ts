@@ -43,14 +43,16 @@ export async function applyPayslipToIncome(input: ApplyPayslipIncomeInput): Prom
 
   if (row) {
     const settlement = editedRowSettlement(row, { type: 'income', amount: target.amount, date: target.date, linkedCashAssetId: row.linkedCashAssetId }, now);
-    await updateExpense(row.id, {
+    // The effects are computed from `row`: when the stored one moved since (the server settled it), nothing is written.
+    const updates = {
       type: 'income',
       amount: target.amount,
       date: target.date,
       balancePending: settlement.pending,
       settlementSkipped: settlement.settlementSkipped ?? deleteField(),
       linkedPayslipId: payslip.id,
-    } as Partial<ExpenseFormData>);
+    } as Partial<ExpenseFormData>;
+    await updateExpense(row.id, updates, undefined, undefined, { expected: row });
     balancesMoved = await applyBalanceEffects(settlement.effects);
     expenseId = row.id;
   } else {

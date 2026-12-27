@@ -124,11 +124,13 @@ export function selectLinkableOccurrences<T extends SettlementRow & { date: Date
  *
  * An account the old row had found missing stays skipped while the row still names it: the browser cannot read a
  * document that does not exist, so moving it would refuse the whole save. `settlementSkipped` is what the row
- * must carry from now on; undefined means the field goes away.
+ * must carry from now on; undefined means the field goes away. `alsoMissing` are accounts another row settled
+ * with this one had found missing (a fee and its parent).
  */
-export function editBalanceEffects(before: SettlementRow, after: SettlementRow & { date: Date }, now: Date): EditSettlement {
+export function editBalanceEffects(before: SettlementRow, after: SettlementRow & { date: Date }, now: Date, alsoMissing: string[] = []): EditSettlement {
   const pending = hasDatedEffects(after) && settlesLater(after.date, now);
-  const settlementSkipped = pending || before.balancePending ? undefined : skippedAccountsOf(after, before.settlementSkipped ?? []);
+  const missing = [...(before.balancePending ? [] : before.settlementSkipped ?? []), ...alsoMissing];
+  const settlementSkipped = pending ? undefined : skippedAccountsOf(after, missing);
   const applied = appliedBalanceEffectsOf({ ...after, balancePending: pending, settlementSkipped });
   return { effects: netBalanceEffects([...reverseBalanceEffects(appliedBalanceEffectsOf(before)), ...applied]), pending, settlementSkipped };
 }

@@ -534,11 +534,13 @@ async function commitTradeMutation(
     const assetRef = adminDb.collection(ASSETS_COLLECTION).doc(plan.assetId);
     const assetSnap = await tx.get(assetRef);
 
-    // r3: every cash asset touched by the aggregated deltas.
-    const cashReads: { ref: DocumentReference; snap: DocumentSnapshot }[] = [];
+    // r3: every cash asset touched by the aggregated deltas. An id that now belongs to another account is as missing
+    // as one that is gone: its balance is not the owner's to move.
+    const cashReads: { ref: DocumentReference; snap: DocumentSnapshot; isMissing: boolean }[] = [];
     for (const docId of plan.cashDeltaByDocId.keys()) {
       const ref = adminDb.collection(ASSETS_COLLECTION).doc(docId);
-      cashReads.push({ ref, snap: await tx.get(ref) });
+      const snap = await tx.get(ref);
+      cashReads.push({ ref, snap, isMissing: !snap.exists || snap.data()?.userId !== plan.ownerId });
     }
 
     // r4: the fee row the trade already names, when there is one (it may be gone by hand).
@@ -618,7 +620,7 @@ async function commitTradeMutation(
     // The settlement account of the trade as it is saved, when it is gone and money should have moved on it (REN15b,
     // D-REN83). An edit that moves nothing on a trade that did settle leaves it unmarked.
     const settlementSkipped = cashReads
-      .filter(({ ref, snap }) => !snap.exists && ref.id === plan.newTransaction?.linkedCashAssetId && plan.cashDeltaByDocId.get(ref.id) !== 0)
+      .filter(({ ref, isMissing }) => isMissing && ref.id === plan.newTransaction?.linkedCashAssetId && plan.cashDeltaByDocId.get(ref.id) !== 0)
       .map(({ ref }) => ref.id);
 
     // ── WRITES ───────────────────────────────────────────────────────────────
@@ -681,11 +683,11 @@ async function commitTradeMutation(
     }
 
     // w3: cash settlements (skip zero and missing accounts, like updateCashAssetBalancesAtomic).
-    for (const { ref, snap } of cashReads) {
+    for (const { ref, snap, isMissing } of cashReads) {
       const delta = plan.cashDeltaByDocId.get(ref.id) ?? 0;
       if (delta === 0) continue;
-      if (!snap.exists) {
-        console.warn('[assetTransactionUseCase] Skipping cash settlement: asset not found', { assetId: ref.id });
+      if (isMissing) {
+        console.warn('[assetTransactionUseCase] Skipping cash settlement: account missing or not the user\'s', { assetId: ref.id });
         continue;
       }
       const currentQuantity = (snap.data()?.quantity as number) ?? 0;

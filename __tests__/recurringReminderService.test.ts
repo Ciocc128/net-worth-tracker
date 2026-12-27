@@ -23,11 +23,6 @@ vi.mock('firebase/firestore', () => ({
 const calls: string[] = [];
 vi.mock('@/lib/services/expenseService', () => ({
   getSeriesOf: async () => seriesRows,
-  getFeeOf: async (row: { transferFeeExpenseId?: string }) =>
-    row.transferFeeExpenseId ? ({ id: 'fee1', userId: 'u', amount: -1, feeOfTransferId: 'a' } as Expense) : null,
-  deleteExpenseRows: async (_user: string, rows: Expense[]) => {
-    calls.push(`delete:${rows.map((r) => r.id).join(',')}`);
-  },
   restoreExpenseRows: async (_user: string, rows: Expense[]) => {
     calls.push(`restore:${rows.map((r) => r.id).join(',')}`);
     return { appliedEffects: [{ assetId: 'cash', delta: -6.99 }], appliedDebtRows: [] };
@@ -35,10 +30,6 @@ vi.mock('@/lib/services/expenseService', () => ({
   renewRecurringSeries: async () => ({ count: 0, first: null, last: null }),
 }));
 vi.mock('@/lib/services/cashBalanceReconciliation', () => ({
-  reverseAppliedBalances: async (rows: Expense[]) => {
-    calls.push(`reverse:${rows.map((r) => r.id).join(',')}`);
-    return true;
-  },
   applyBalanceEffects: async () => {
     calls.push('apply');
     return true;

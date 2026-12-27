@@ -4,6 +4,8 @@
  * unless it commits. The account holds 1700 once the Weekend (−300) is settled, 2000 before (invented, round).
  * The cases marked R1–R4 come from the review of IM4.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Expense } from '@/types/expenses';
 
@@ -59,7 +61,7 @@ vi.mock('@/lib/services/debtRepaymentService', () => ({ applyDebtRepayments: vi.
 vi.mock('@/lib/services/dashboardOverviewInvalidation', () => ({ invalidateDashboardOverviewSummary: async () => {} }));
 vi.mock('@/lib/services/expenseTotalsClient', () => ({ markExpenseMonthsChanged: async () => {} }));
 
-import { markPaymentPaid, postponeExpense, removeMissingDebit } from '@/lib/services/recurringReminderService';
+import { markPaymentPaid, postponeExpense, deleteExpenseWithFee } from '@/lib/services/recurringReminderService';
 import { StaleExpenseError } from '@/lib/services/expenseService';
 import { dayOfItalianDate } from '@/lib/utils/expectedPeriod';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
@@ -185,7 +187,7 @@ describe('«Non la pago più»', () => {
   it('R1: settled while the window was open, the 300 come back and «Annulla» gets the settled row', async () => {
     const shown = weekend({ balancePending: true });
     serverSettles();
-    const { rows } = await removeMissingDebit(shown);
+    const { rows } = await deleteExpenseWithFee(shown);
     expect(balance()).toBe(2000);
     expect(store.has('expenses/w')).toBe(false);
     // The rows handed to «Annulla» are the stored ones: applied, so restoring charges the 300 once.
@@ -196,7 +198,7 @@ describe('«Non la pago più»', () => {
     const shown = weekend({ transferFeeExpenseId: 'fee' });
     store.set('expenses/fee', { type: 'variable', amount: -2, date: { toDate: () => DUE }, linkedCashAssetId: 'conto' });
     store.set('assets/conto', { quantity: 1698 });
-    const { rows } = await removeMissingDebit(shown);
+    const { rows } = await deleteExpenseWithFee(shown);
     expect(rows.map((row) => row.id)).toEqual(['w', 'fee']);
     expect(balance()).toBe(2000);
     expect(store.has('expenses/fee')).toBe(false);
@@ -205,9 +207,60 @@ describe('«Non la pago più»', () => {
   it('a row moved elsewhere meanwhile is not deleted', async () => {
     const shown = weekend();
     store.set('expenses/w', { ...stored(), date: { toDate: () => LATER } });
-    await expect(removeMissingDebit(shown)).rejects.toThrow(StaleExpenseError);
+    await expect(deleteExpenseWithFee(shown)).rejects.toThrow(StaleExpenseError);
     expect(store.has('expenses/w')).toBe(true);
     expect(balance()).toBe(1700);
+  });
+});
+
+// Codex on PR #409, D1 (A33 of doc/rendimenti-review/ren15b.md): the list still shows the transfer waiting.
+describe('deleting a row from a list read before the server settled it', () => {
+  const giroconto = { type: 'transfer', amount: 400, linkedCashAssetId: 'a', transferCashAssetId: 'b' } as const;
+
+  it('gives back the leg that moved, and nothing to the account that was missing', async () => {
+    const shown = weekend({ ...giroconto, balancePending: true });
+    const settled: Data = { ...stored(), settlementSkipped: ['b'] };
+    delete settled.balancePending;
+    store.set('expenses/w', settled);
+    store.set('assets/a', { quantity: 600 }); // 1000 − 400
+    expect((await deleteExpenseWithFee(shown)).accountsMoved).toBe(true);
+    expect(store.get('assets/a')!.quantity).toBe(1000);
+    expect(store.has('assets/b')).toBe(false);
+    expect(store.has('expenses/w')).toBe(false);
+  });
+
+  it('a row already deleted in another tab is refused, and gives nothing back twice', async () => {
+    const shown = weekend();
+    store.delete('expenses/w');
+    await expect(deleteExpenseWithFee(shown)).rejects.toThrow(StaleExpenseError);
+    expect(balance()).toBe(1700);
+  });
+
+  it('a fee deleted on its own unlinks itself from its parent', async () => {
+    weekend({ transferFeeExpenseId: 'fee' });
+    const fee = { id: 'fee', userId: 'u', type: 'variable', amount: -2, date: DUE, linkedCashAssetId: 'conto', feeOfTransferId: 'w' } as Expense;
+    store.set('expenses/fee', { ...fee, date: { toDate: () => DUE } });
+    await deleteExpenseWithFee(fee);
+    expect(balance()).toBe(1702); // 1700 + 2
+    expect(store.has('expenses/fee')).toBe(false);
+    expect(stored()).not.toHaveProperty('transferFeeExpenseId');
+  });
+});
+
+// The lists must use the write above, and the dialog must hand the fee its row's mark (D2): no unit test renders them.
+describe('the screens', () => {
+  const sourceOf = (file: string) => readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+
+  it.each(['components/cashflow/ExpenseTrackingTab.tsx', 'components/expenses/ExpenseTable.tsx'])('%s deletes one row as stored', (file) => {
+    const [, rest] = sourceOf(file).split('const deleteSingleExpense = ');
+    const body = rest.slice(0, rest.indexOf('Voce eliminata con successo'));
+    expect(body).toContain('await deleteExpenseWithFee(expense)');
+    expect(body).not.toContain('reverseAppliedBalances');
+  });
+
+  it('ExpenseDialog tells the fee which accounts its row skipped', () => {
+    const [, call] = sourceOf('components/expenses/ExpenseDialog.tsx').split('= prepareExpenseFee(');
+    expect(call.slice(0, call.indexOf(');'))).toContain('settlementSkipped: settlement.settlementSkipped');
   });
 });
 

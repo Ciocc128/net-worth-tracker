@@ -3,14 +3,14 @@ import 'server-only';
 import { Timestamp, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
 import { Dividend } from '@/types/dividend';
-import { getAllDividends, updateDividend } from '@/lib/services/dividendService';
+import { DividendCurrencyError, getAllDividends, updateDividend } from '@/lib/services/dividendService';
 import type { ExpenseCategory } from '@/types/expenses';
 import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import { rebuildExpenseTotalsForDates } from '@/lib/server/expenseTotals';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { appliedBalanceEffectsOf, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { roundToCents } from '@/lib/utils/cents';
-import { dividendIncomeAmount, isPaymentDueOrAhead, resolveDividendAccount } from '@/lib/utils/dividendAccount';
+import { dividendIncomeAmount, type DividendIncomeAmount, isPaymentDueOrAhead, resolveDividendAccount } from '@/lib/utils/dividendAccount';
 
 /**
  * The income row of a dividend, and the cash account it credits.
@@ -186,6 +186,17 @@ function appliedCreditOf(row: SettlementRow): { accountId: string; amount: numbe
 }
 
 /**
+ * What the row of a payment ALREADY credited becomes: in the currency the account received, even when a rate that was
+ * missing then would now convert it. A correction that leaves no net in that currency is refused.
+ */
+function amountInCreditedCurrency(saved: Dividend, credited: string): DividendIncomeAmount {
+  const income = dividendIncomeAmount(saved);
+  if (income.currency.toUpperCase() === credited.toUpperCase()) return income;
+  if (saved.currency.toUpperCase() !== credited.toUpperCase()) throw new DividendCurrencyError(credited);
+  return { amount: roundToCents(saved.netAmount), currency: saved.currency, isConvertedToEur: false };
+}
+
+/**
  * Save the correction of a dividend and bring its income row in step, in ONE transaction (REN15b, D-REN83): the record,
  * the row, and the DIFFERENCE on the account the row had credited. A snapshot taken meanwhile finds all three as they
  * were or as they are. The link itself never changes here: re-pointing a payment already credited is an edit of the
@@ -219,8 +230,10 @@ export async function updateDividendAndIncome(
       return nothing;
     }
 
-    const { amount, currency, isConvertedToEur } = dividendIncomeAmount(saved);
     const applied = appliedCreditOf(row as SettlementRow);
+    const { amount, currency, isConvertedToEur } = applied
+      ? amountInCreditedCurrency(saved, (row.currency as string | undefined) ?? 'EUR')
+      : dividendIncomeAmount(saved);
     const difference = applied ? roundToCents(amount - applied.amount) : 0;
     const accountRef = applied && difference !== 0 ? adminDb.collection(ASSETS_COLLECTION).doc(applied.accountId) : undefined;
     const accountSnap = accountRef ? await tx.get(accountRef) : undefined;

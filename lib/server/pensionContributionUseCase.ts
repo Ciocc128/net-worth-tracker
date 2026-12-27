@@ -94,7 +94,9 @@ function resolveTaxYear(input: PensionContributionInput): number {
 /** Record a contribution and move its money. Returns the new contribution's id. */
 export async function recordPensionContribution(ownerId: string, input: PensionContributionInput): Promise<string> {
   const taxYear = resolveTaxYear(input);
-  const { amount } = input;
+  // To the cent once, before any document takes it: rounded one by one, fund and account would drift apart by a cent.
+  const amount = roundToCents(input.amount);
+  if (amount <= 0) throw new PensionContributionError(422, 'L’importo del versamento deve essere di almeno un centesimo.');
   const accountId = input.source === 'voluntary' ? input.sourceCashAssetId : undefined;
 
   const assets = adminDb.collection(ASSETS_COLLECTION);

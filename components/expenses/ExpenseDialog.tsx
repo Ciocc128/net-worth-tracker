@@ -2331,7 +2331,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         // parent's pointer is the fee's id, or nothing.
         const fee = prepareExpenseFee(
           ownerId,
-          { id: expense.id, date: rowDate, currency: data.currency, linkedCashAssetId },
+          { id: expense.id, date: rowDate, currency: data.currency, linkedCashAssetId, settlementSkipped: settlement.settlementSkipped },
           savedFee.fee,
           planExpenseFee(savedFee.fee, requestedFee),
           feeCategory,

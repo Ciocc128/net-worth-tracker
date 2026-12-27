@@ -19,6 +19,7 @@ vi.mock('@/lib/services/currencyConversionService', () => ({
 }));
 
 import { adminDb, fake, bearer } from './helpers/adminFake';
+import { getExchangeRateToEur } from '@/lib/services/currencyConversionService';
 import { DELETE, PUT } from '@/app/api/dividends/[dividendId]/route';
 
 const PAID = Timestamp.fromDate(new Date('2026-03-10T12:00:00Z'));
@@ -148,6 +149,32 @@ describe('the correction of a paid dividend is one save', () => {
     fake.docs.delete('expenses/exp-o');
     expect((await put(corrected)).status).toBe(200);
     expect(state()).toEqual({ net: 74, row: undefined, account: 1037 });
+  });
+
+  // Codex on PR #409, B2: no rate the day it was paid, so 37 USD went to a USD account; the correction finds one (0,90).
+  describe('credited in dollars', () => {
+    beforeEach(() => {
+      vi.mocked(getExchangeRateToEur).mockResolvedValue(0.9);
+      fake.set('assets/acc-owner', { ...fake.get('assets/acc-owner'), currency: 'USD' });
+      fake.set('expenses/exp-o', { ...fake.get('expenses/exp-o'), currency: 'USD' });
+      fake.set('dividends/div-o', { ...fake.get('dividends/div-o'), currency: 'USD' });
+    });
+
+    it('the row and the account stay in dollars', async () => {
+      expect((await put({ ...corrected, currency: 'USD' })).status).toBe(200);
+      expect(fake.get('dividends/div-o')?.netAmountEur).toBeCloseTo(66.6, 6); // 74 × 0,90
+      // 1037 + (74 − 37) = 1074 dollars, never 1037 + (66,60 − 37).
+      expect(state()).toEqual({ net: 74, row: 74, account: 1074 });
+      expect(fake.get('expenses/exp-o')?.currency).toBe('USD');
+    });
+
+    it('a correction to another currency is refused whole, and says what to do', async () => {
+      const response = await put(corrected); // in euro
+      expect(response.status).toBe(409);
+      expect((await response.json()).userMessage).toContain('già stato accreditato in USD');
+      expect(state()).toEqual({ net: 37, row: 37, account: 1037 });
+      expect(fake.get('dividends/div-o')?.currency).toBe('USD');
+    });
   });
 
   it('a row settled without its account gives that account nothing', async () => {

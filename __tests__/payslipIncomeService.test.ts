@@ -32,6 +32,14 @@ vi.mock('firebase/firestore', () => {
       writes.push({ op: 'update', path: r.path, data });
       store.set(r.path, { ...(store.get(r.path) ?? {}), ...data });
     },
+    runTransaction: async (_db: unknown, body: (tx: unknown) => Promise<void>) => {
+      const ops: (() => void)[] = [];
+      await body({
+        get: async (r: { path: string }) => ({ exists: () => store.has(r.path), data: () => store.get(r.path) }),
+        update: (r: { path: string }, data: Data) => ops.push(() => { writes.push({ op: 'update', path: r.path, data }); store.set(r.path, { ...store.get(r.path), ...data }); }),
+      });
+      ops.forEach((op) => op());
+    },
     writeBatch: () => {
       const ops: (() => void)[] = [];
       return {
@@ -55,6 +63,7 @@ vi.mock('@/lib/services/cashBalanceReconciliation', () => ({
 }));
 
 import { applyPayslipToIncome } from '@/lib/services/payslipIncome';
+import { StaleExpenseError } from '@/lib/services/expenseService';
 import type { Expense } from '@/types/expenses';
 
 const noon = (iso: string) => new Date(`${iso}T12:00:00`);
@@ -63,6 +72,8 @@ const payslip = (extra: Data = {}) => ({ id: 'p-nov', employerId: 'fenicottero',
 const row = (date: Date, extra: Partial<Expense> = {}): Expense =>
   ({ id: 'e-1', userId: 'owner', type: 'income', categoryId: 'stipendio', categoryName: 'Stipendio', amount: 2100, currency: 'EUR', date, linkedCashAssetId: 'conto', ...extra }) as Expense;
 const NOW = noon('2026-11-15');
+/** The document of a row, as Firestore holds it. */
+const stored = (expense: Expense) => store.set('expenses/e-1', { ...expense, date: { toDate: () => expense.date } });
 
 beforeEach(() => {
   store.clear();
@@ -75,7 +86,7 @@ beforeEach(() => {
 describe('applyPayslipToIncome (DB-K12)', () => {
   it('a past row 2.100,00 → 1.800,00 on its account: the account goes down by 300,00, both months marked, both pointers', async () => {
     const old = noon('2026-11-01');
-    store.set('expenses/e-1', { userId: 'owner', date: { toDate: () => old }, amount: 2100 });
+    stored(row(old));
     store.set('payslips/p-nov', { userId: 'uploader' });
     const result = await applyPayslipToIncome({ ownerId: 'owner', payslip: payslip(), link, row: row(old), categoryName: 'Stipendio', now: NOW });
 
@@ -95,7 +106,7 @@ describe('applyPayslipToIncome (DB-K12)', () => {
 
   it('a value date still to come: the row waits for its day and the account gives back what the row had applied', async () => {
     const old = noon('2026-11-01');
-    store.set('expenses/e-1', { userId: 'owner', date: { toDate: () => old }, amount: 2100 });
+    stored(row(old));
     await applyPayslipToIncome({ ownerId: 'owner', payslip: payslip({ valueDate: '2026-11-27' }), link, row: row(old), categoryName: 'Stipendio', now: NOW });
     expect(writes.find((w) => w.path === 'expenses/e-1')?.data).toMatchObject({ amount: 1800, balancePending: true });
     expect(applied).toEqual([[{ assetId: 'conto', delta: -2100 }]]);
@@ -103,10 +114,21 @@ describe('applyPayslipToIncome (DB-K12)', () => {
 
   it('a future row still waiting: nothing moves now, the row keeps waiting', async () => {
     const old = noon('2026-11-27');
-    store.set('expenses/e-1', { userId: 'owner', date: { toDate: () => old }, amount: 2100, balancePending: true });
+    stored(row(old, { balancePending: true }));
     await applyPayslipToIncome({ ownerId: 'owner', payslip: payslip({ valueDate: '2026-11-27' }), link, row: row(old, { balancePending: true }), categoryName: 'Stipendio', now: NOW });
     expect(applied).toEqual([[]]);
     expect(writes.find((w) => w.path === 'expenses/e-1')?.data).toMatchObject({ amount: 1800, balancePending: true });
+  });
+
+  // Codex on PR #409, B3: the page still shows the salary waiting, the server settled it and its account was missing.
+  it('a row settled meanwhile is refused: its mark stays and no account moves', async () => {
+    const old = noon('2026-11-10');
+    stored(row(old, { settlementSkipped: ['conto'] }));
+    const shown = row(old, { balancePending: true });
+    await expect(applyPayslipToIncome({ ownerId: 'owner', payslip: payslip(), link, row: shown, categoryName: 'Stipendio', now: NOW })).rejects.toBeInstanceOf(StaleExpenseError);
+    expect(store.get('expenses/e-1')).toMatchObject({ amount: 2100, settlementSkipped: ['conto'] });
+    expect(writes).toEqual([]);
+    expect(applied).toEqual([]);
   });
 
   it('no row: one is created on the link\'s account with the net pay, and it moves the account if its day has come', async () => {
@@ -120,7 +142,7 @@ describe('applyPayslipToIncome (DB-K12)', () => {
 
   it('a payslip moving to another row lets go of the old one', async () => {
     const old = noon('2026-11-01');
-    store.set('expenses/e-1', { userId: 'owner', date: { toDate: () => old }, amount: 2100 });
+    stored(row(old));
     store.set('expenses/e-old', { userId: 'owner', linkedPayslipId: 'p-nov' });
     await applyPayslipToIncome({ ownerId: 'owner', payslip: payslip({ linkedExpenseId: 'e-old' }), link, row: row(old), categoryName: 'Stipendio', now: NOW });
     expect(writes.find((w) => w.path === 'expenses/e-old')?.data).toEqual({ linkedPayslipId: '__deleteField__' });
@@ -128,7 +150,7 @@ describe('applyPayslipToIncome (DB-K12)', () => {
 
   it('the same row again: the payslip is not rewritten', async () => {
     const old = noon('2026-11-01');
-    store.set('expenses/e-1', { userId: 'owner', date: { toDate: () => old }, amount: 2100 });
+    stored(row(old));
     await applyPayslipToIncome({ ownerId: 'owner', payslip: payslip({ linkedExpenseId: 'e-1' }), link, row: row(old), categoryName: 'Stipendio', now: NOW });
     expect(writes.some((w) => w.path.startsWith('payslips/'))).toBe(false);
   });

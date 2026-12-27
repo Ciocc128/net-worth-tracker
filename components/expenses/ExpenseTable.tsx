@@ -28,16 +28,14 @@ import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { Expense, ExpenseCategory } from '@/types/expenses';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
 import {
-  deleteExpenseRows,
-  getFeeOf,
   getFeesOf,
   deleteRecurringExpenses,
   deleteInstallmentExpenses,
   getExpensesByRecurringParentId,
   getExpensesByInstallmentParentId,
+  StaleExpenseError,
 } from '@/lib/services/expenseService';
 import { reverseAppliedBalances } from '@/lib/services/cashBalanceReconciliation';
-import { rowsDeletedWith } from '@/lib/utils/expenseFee';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   Table,
@@ -69,6 +67,8 @@ import { describeExpenseDeleteConsequence, EXPENSE_BUDGET_EXCLUSION_CHIP } from 
 import { useAddedRows } from '@/lib/hooks/useAddedRows';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { SeriesDeleteDialog, resolveSeriesDeleteMode, type SeriesDeleteRequest } from '@/components/expenses/SeriesDeleteDialog';
+
+const loadReminderService = () => import('@/lib/services/recurringReminderService');
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
@@ -115,6 +115,11 @@ function GroupHeaderRow({ label, total }: { label: string; total: string | null 
       </TableCell>
     </TableRow>
   );
+}
+
+/** A refused delete says why (kept out of the component: it branches). */
+function describeDeleteError(error: unknown): string {
+  return error instanceof StaleExpenseError ? 'La voce è cambiata nel frattempo: riprova' : 'Errore nell\'eliminazione della voce';
 }
 
 /** «+3.100» + small «,00 €» for an income, the same without the plus for the rest: the feed's amount (D-CF13). */
@@ -340,19 +345,19 @@ export function ExpenseTable({ expenses, onEdit, onRefresh, isDemo = false, hasA
     const invalidationOwner = user && ownerId ? ownerId : null;
     try {
       setDeletingId(expense.id);
-      // Give back what the row has applied — both accounts of a transfer — before deleting it;
-      // a row still waiting for its date moved nothing (lib/utils/cashSettlement.ts).
-      // The row's fee goes with it (lib/utils/expenseFee.ts), its balance given back too.
-      const rows = rowsDeletedWith(expense, await getFeeOf(expense));
-      if (await reverseAppliedBalances(rows)) {
+      // The row, its fee and what they applied to the accounts, in one write on the row AS STORED: the server may
+      // have settled it since this list was read.
+      const { deleteExpenseWithFee } = await loadReminderService();
+      const { accountsMoved } = await deleteExpenseWithFee(expense);
+      if (accountsMoved) {
         if (invalidationOwner) queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(invalidationOwner) });
       }
-      await deleteExpenseRows(expense.userId, rows);
       toast.success('Voce eliminata con successo');
       onRefresh();
     } catch (error) {
       console.error('Error deleting expense:', error);
-      toast.error('Errore nell\'eliminazione della voce');
+      toast.error(describeDeleteError(error));
+      if (error instanceof StaleExpenseError) onRefresh();
     }
     setDeletingId(null);
   };

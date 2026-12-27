@@ -47,7 +47,7 @@ import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeTransition';
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
 import { buildRenewal } from '@/lib/utils/recurringReminders';
-import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, sameEditedState, type BalanceEffect, type EditedRowState, type SettlementRow } from '@/lib/utils/cashSettlement';
+import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, sameEditedState, skippedAccountsOf, type BalanceEffect, type EditedRowState, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { buildExpenseFeeFormData, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
 import {
@@ -236,10 +236,13 @@ export interface PreparedExpenseFee {
   after: () => Promise<void>;
 }
 
-/** Nothing is written here: `updateExpense` commits the fee with its parent, or neither. */
+/**
+ * Nothing is written here: `updateExpense` commits the fee with its parent, or neither. `parent.settlementSkipped` is
+ * the mark the parent is about to be saved with: the fee names the same account, so it leaves it alone too.
+ */
 export function prepareExpenseFee(
   userId: string,
-  parent: { id: string; date: Date; currency: string; linkedCashAssetId?: string },
+  parent: { id: string; date: Date; currency: string; linkedCashAssetId?: string; settlementSkipped?: string[] },
   existingFee: Expense | null,
   plan: ExpenseFeePlan,
   category: ExpenseFeeCategory | null,
@@ -276,7 +279,7 @@ export function prepareExpenseFee(
     case 'update': {
       if (!existingFee) throw new Error('A fee update needs the fee row it updates');
       const after = { type: existingFee.type, amount: -plan.amount, date: parent.date, linkedCashAssetId: parent.linkedCashAssetId };
-      const settlement = editBalanceEffects(existingFee, after, now);
+      const settlement = editBalanceEffects(existingFee, after, now, parent.settlementSkipped);
       const ref = doc(db, EXPENSES_COLLECTION, existingFee.id);
       const update = {
         amount: after.amount,
@@ -298,8 +301,10 @@ export function prepareExpenseFee(
         feeOfTransferId: parent.id,
       };
       const { data, row } = buildSingleExpenseDoc(userId, feeData, category.categoryName, category.subCategoryName, now, new Date());
+      const settlementSkipped = row.balancePending ? undefined : skippedAccountsOf(row, parent.settlementSkipped ?? []);
       const ref = doc(collection(db, EXPENSES_COLLECTION));
-      return prepared(appliedBalanceEffectsOf(row), ref.id, (tx) => tx.set(ref, data), 'expense_created', [parent.date], 'expense_fee_created');
+      const written = settlementSkipped ? { ...data, settlementSkipped } : data;
+      return prepared(appliedBalanceEffectsOf({ ...row, settlementSkipped }), ref.id, (tx) => tx.set(ref, written), 'expense_created', [parent.date], 'expense_fee_created');
     }
   }
 }
@@ -923,36 +928,6 @@ export async function getFeesOf(userId: string, rows: Pick<Expense, 'id' | 'tran
     })
   );
   return perChunk.flat();
-}
-
-/**
- * Delete rows that go together — a row and its fee (`rowsDeletedWith`) — in ONE batch. The
- * caller gives back their applied balances first (`reverseAppliedBalances`), as for any delete.
- *
- * A fee row deleted WITHOUT its parent (deleted by hand from the list) unlinks itself from it
- * in the same batch, so the parent never points at a row that is gone.
- */
-export async function deleteExpenseRows(userId: string, rows: Expense[]): Promise<void> {
-  try {
-    const deletedIds = new Set(rows.map((row) => row.id));
-    const batch = writeBatch(db);
-    for (const row of rows) batch.delete(doc(db, EXPENSES_COLLECTION, row.id));
-    for (const row of rows) {
-      if (!row.feeOfTransferId || deletedIds.has(row.feeOfTransferId)) continue;
-      const parentRef = doc(db, EXPENSES_COLLECTION, row.feeOfTransferId);
-      // An update on a missing document fails the whole batch: a parent already gone needs nothing.
-      if ((await getDoc(parentRef)).exists()) {
-        batch.update(parentRef, { transferFeeExpenseId: deleteField(), updatedAt: serverTimestamp() });
-      }
-    }
-    await batch.commit();
-    await forgetPayslipLinks(rows.map((row) => row.linkedPayslipId));
-    await invalidateDashboardOverviewSummary(userId, 'expense_deleted');
-    await markExpenseMonthsChanged(userId, rows.map((row) => row.date), 'expense_rows_deleted');
-  } catch (error) {
-    console.error('Error deleting expense rows:', error);
-    throw new Error('Failed to delete expense');
-  }
 }
 
 /**

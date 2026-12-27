@@ -66,5 +66,7 @@ export function useApplyPayslipIncome(uid: string) {
         queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
         result.balancesMoved ? queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(input.ownerId) }) : Promise.resolve(),
       ]),
+    // Refused because the row changed meanwhile: «Riprova» must start from the row as it is now.
+    onError: (_error, input) => queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(input.ownerId) }),
   });
 }

@@ -88,6 +88,30 @@ describe('recording', () => {
     expect(fake.get(`expenses/${contribution.linkedExpenseId}`)).toBe(transfer);
   });
 
+  // Codex on PR #409, B4: rounded one by one, 100,005 gave the fund 100,01 and took 100 from the account.
+  it('takes the amount to the cent once, so the delete brings both back', async () => {
+    const response = await post({ source: 'voluntary', amount: 100.006, sourceCashAssetId: 'account' });
+    expect(response.status).toBe(200);
+    expect([quantityOf('fund'), quantityOf('account')]).toEqual([1100.01, 899.99]);
+    expect(inCollection('pensionContributions')[0].amount).toBe(100.01);
+    expect(inCollection('expenses')[0].amount).toBe(100.01);
+    const [id] = [...fake.docs.keys()].filter((path) => path.startsWith('pensionContributions/')).map((path) => path.split('/')[1]);
+    expect((await remove(id)).status).toBe(200);
+    expect([quantityOf('fund'), quantityOf('account')]).toEqual([1000, 1000]);
+  });
+
+  it('the amount of the finding: fund and account move by the same cents', async () => {
+    await post({ source: 'voluntary', amount: 100.005, sourceCashAssetId: 'account' });
+    const { amount } = inCollection('pensionContributions')[0] as { amount: number };
+    expect(amount).toBe(Math.round(amount * 100) / 100);
+    expect((quantityOf('fund') as number) + (quantityOf('account') as number)).toBe(2000);
+  });
+
+  it('refuses less than a cent', async () => {
+    expect((await post({ source: 'tfr', amount: 0.004 })).status).toBe(422);
+    expect(quantityOf('fund')).toBe(1000);
+  });
+
   it('two payments sent together both reach the fund', async () => {
     await Promise.all([post({ source: 'tfr', amount: 100 }), post({ source: 'employer', amount: 50 })]);
     expect(quantityOf('fund')).toBe(1150); // 1000 + 100 + 50

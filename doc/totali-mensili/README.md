@@ -198,7 +198,7 @@ chiamata nuova va accanto a quella):
 
 | File | Funzioni | Date |
 |---|---|---|
-| `lib/services/expenseService.ts` | `createExpenseSettledOnDate`, `saveExpenseFee`, `writeExpenseRows` (ricorrenze, rate), `updateExpense`, `deleteExpenseRows`, `deleteInstallmentExpenses`, `deleteRecurringExpenses` | quelle delle righe scritte o cancellate, vecchie e nuove |
+| `lib/services/expenseService.ts` | `createExpenseSettledOnDate`, `saveExpenseFee`, `writeExpenseRows` (ricorrenze, rate), `updateExpense`, `deleteInstallmentExpenses`, `deleteRecurringExpenses` | quelle delle righe scritte o cancellate, vecchie e nuove |
 | `lib/services/expenseService.ts` | `updateExpensesCategoryName`, `reassignExpensesCategory`, `clearExpensesCategoryAssignment`, `reassignExpensesSubCategory`, `moveExpensesToCategory`, `moveExpensesFromSubCategory`, il cambio di tipo di una categoria e le due funzioni alle righe 1549 e 1594 | quelle delle righe lette prima del batch (le funzioni le hanno già) |
 | `lib/services/expenseCategoryService.ts` | `updateCategory` (nome, tipo), `deleteCategory` | tramite le funzioni sopra |
 | `lib/services/costCenterService.ts` | `assignExpensesToCostCenter`, `renameCostCenterInExpenses`, `deleteCostCenter` | non cambiano le celle (nessuna dimensione di centro): **nessuna chiamata**. Se un giorno il centro entra nelle celle, `'all'` |

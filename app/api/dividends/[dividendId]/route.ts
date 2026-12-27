@@ -3,6 +3,7 @@ import {
   getDividendById,
   deleteDividend,
   DividendConflictError,
+  DividendCurrencyError,
   ExchangeRateUnavailableError,
 } from '@/lib/services/dividendService';
 import {
@@ -106,9 +107,9 @@ export async function PUT(
       return authErrorResponse;
     }
 
-    if (error instanceof ExchangeRateUnavailableError || error instanceof DividendConflictError) {
+    if (error instanceof ExchangeRateUnavailableError || error instanceof DividendConflictError || error instanceof DividendCurrencyError) {
       // `userMessage` marks a sentence written for the reader: the form prints it as it is.
-      const status = error instanceof DividendConflictError ? 409 : 503;
+      const status = error instanceof ExchangeRateUnavailableError ? 503 : 409;
       return NextResponse.json({ error: error.userMessage, userMessage: error.userMessage }, { status });
     }
 
