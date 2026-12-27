@@ -25,6 +25,8 @@
  *     ask for (`resolveLedgerViewState`, doc/rendimenti-review/fix-movimenti.md). For the same
  *     reason a «Vendi tutto» number that the position has since left behind cannot be saved
  *     (`isSellAllOutdated`, D3); a quantity typed by hand is the reader's and stays.
+ *   - Editing a saved sale, «Vendi tutto» is not the holding today (that sale is already off it) but
+ *     what this sale may take on its date (`maxSellableQuantity`).
  *   - The figures are `NumberDraft`s (doc/specs/virgola-importi.md): `readTradeFigures` says which count, and a
  *     draft's own `edited` tells what the reader wrote from what the app put there («Vendi tutto», the tax).
  *   - The date has ONE floor, the asset's own baseline (a migrated asset), and the future as the
@@ -48,11 +50,8 @@ import {
   useUpdateAssetTransaction,
   usePendingTradeWrites,
 } from '@/lib/hooks/useAssetTransactions';
-import {
-  replayTransactions,
-  replayTransactionsWithEffects,
-  LedgerValidationError,
-} from '@/lib/utils/assetTransactionUtils';
+import { maxSellableQuantity } from '@/lib/utils/assetTransactionUtils';
+import { previewSale } from '@/lib/utils/salePreview';
 import { isSellAllOutdated, resolveLedgerViewState, resolveLiveInstrument } from '@/lib/utils/ledgerViewState';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
@@ -81,7 +80,7 @@ import { prefillWithheldTax, resolveWithheldTaxToSend } from '@/lib/utils/saleTa
 import { roundToCents } from '@/lib/utils/cents';
 import { numberDraftSchema } from '@/lib/utils/numberFieldSchema';
 import { EMPTY_DRAFT, EURO, PRECISE, isEmptyDraft, isUnreadable, priceRule, readableValue, seedDraft, type ReadingChoice } from '@/lib/utils/numberInput';
-import { readTradeFigures, resolveFeesToSend, shownTradeFigures, type TradeFigureContext } from '@/lib/utils/tradeFigures';
+import { readTradeFigures, resolveClearedToSend, resolveFeesToSend, shownTradeFigures, type TradeFigureContext } from '@/lib/utils/tradeFigures';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
@@ -104,6 +103,7 @@ import type {
   AssetTransaction,
   AssetTransactionFormData,
   AssetTransactionType,
+  AssetTransactionUpdate,
 } from '@/types/assetTransactions';
 
 // Sentinel for "no settlement account" — a Radix Select item value can never be the empty string.
@@ -186,18 +186,6 @@ function estimateTradePriceEur(asset: Asset, pricePerUnitNative: number): number
   return pricePerUnitNative;
 }
 
-/** The sale's marginal realized P&L and its own taxable gain; throws on a sequence the ledger refuses. */
-function previewSaleEffect(
-  base: AssetTransaction[],
-  draft: AssetTransaction
-): { value: number; taxableGain: number } {
-  const replayed = replayTransactionsWithEffects([...base, draft]);
-  const without = replayTransactions(base).realizedPnlEur;
-  // The tax base is the draft's own effect: the price difference, no commission on either side.
-  const taxableGain = replayed.effects.find((effect) => effect.transactionId === draft.id)?.taxableGainEur ?? 0;
-  return { value: replayed.state.realizedPnlEur - without, taxableGain };
-}
-
 interface TradeInWords {
   type: AssetTransactionType;
   asset: Asset;
@@ -214,50 +202,6 @@ function tradeSummary({ type, asset, quantity, pricePerUnit, feesEur }: TradeInW
   if (type === 'buy') return { totalEur: gross + feesEur };
   if (type === 'sell') return { totalEur: gross - feesEur };
   return { totalEur: gross };
-}
-
-/**
- * Estimated realized P&L for a sell: replay the SAME engine on the prospective sequence and take the marginal
- * realized versus the current sequence (delta of cumulative realized), so the preview always agrees with the
- * server figure (up to the estimated FX).
- */
-function previewSale({
-  type,
-  asset,
-  quantity,
-  pricePerUnit,
-  feesEur,
-  existingTransactions,
-  transaction,
-  ownerId,
-}: TradeInWords & {
-  existingTransactions: AssetTransaction[];
-  transaction: AssetTransaction | null | undefined;
-  ownerId: string | null | undefined;
-}): { value: number; taxableGain: number } | { error: string } | null {
-  if (type !== 'sell' || pricePerUnit === undefined || quantity === null || quantity <= 0) return null;
-  const draft: AssetTransaction = {
-    id: transaction?.id ?? '__draft__',
-    userId: ownerId || '',
-    assetId: asset.id,
-    type: 'sell',
-    date: new Date(),
-    quantity,
-    pricePerUnit,
-    priceEur: estimateTradePriceEur(asset, pricePerUnit),
-    fees: feesEur > 0 ? feesEur : undefined,
-    isBaseline: false,
-    createdAt: transaction?.createdAt ?? new Date(),
-    updatedAt: new Date(),
-  };
-  // Exclude the edited trade so an edit re-prices against the rest of the history.
-  const base = existingTransactions.filter((t) => t.id !== transaction?.id);
-  try {
-    return previewSaleEffect(base, draft);
-  } catch (error) {
-    if (error instanceof LedgerValidationError) return { error: error.userMessage };
-    return { error: 'Sequenza non valida.' };
-  }
 }
 
 /** «1,234 quote · 98,72 €»: a choice between two readings says what each is worth, when the other figure is there. */
@@ -446,8 +390,14 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
 
   const isAdjustment = type === 'adjustment';
   const heldQuantity = asset.quantity;
+  // An edited sale is already off the holding, so what it may sell is read from the ledger, on the form's date.
+  const isEditedSale = transaction?.type === 'sell';
+  const sellableQuantity = isEditedSale
+    ? maxSellableQuantity(existingTransactions, { ...transaction, date: date ? new Date(date) : transaction.date })
+    : heldQuantity;
   // Judged only on current reads: during a reread or our own save the holding is in motion.
-  const isSellAllStale = open && !submitting && !isLocked && isSellAllOutdated({ type, sellAllQuantity, heldQuantity });
+  const isSellAllStale =
+    open && !submitting && !isLocked && isSellAllOutdated({ type, sellAllQuantity, heldQuantity: sellableQuantity });
 
   // The nominal, the ISIN, the indexation or the currency changed under the open form: the price in the field means another one.
   const isPricingStale = open && !submitting && !isLocked && opening !== null && opening.convention !== convention;
@@ -470,9 +420,21 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     isPricingStale || areFeesUnread || isUnreadable(quantityDraft) || isUnreadable(priceDraft) || (isEuroIndexed && isUnreadable(coefficientDraft));
 
   const summary = isTotalUnread ? { totalEur: null } : tradeSummary({ type, asset, quantity, pricePerUnit: resolvedPricePerUnit, feesEur });
-  const realizedPreview = isTotalUnread
-    ? null
-    : previewSale({ type, asset, quantity, pricePerUnit: resolvedPricePerUnit, feesEur, existingTransactions, transaction, ownerId });
+  const realizedPreview =
+    isTotalUnread || type !== 'sell' || quantity === null || quantity <= 0 || resolvedPricePerUnit === undefined
+      ? null
+      : previewSale(
+          existingTransactions,
+          {
+            assetId: asset.id,
+            date: date ?? '',
+            quantity,
+            pricePerUnit: resolvedPricePerUnit,
+            priceEur: estimateTradePriceEur(asset, resolvedPricePerUnit),
+            feesEur,
+          },
+          transaction,
+        );
 
   const isTaxTyped = taxDraft.edited;
   // «Tasse trattenute» on a NEW sale follows the estimate until the owner types in it: the gain
@@ -546,16 +508,20 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     const persist = async () => {
       if (transaction) {
         // Edit. Baseline trades accept only quantity/pricePerUnit/note (server enforces it too).
-        const updates: Partial<AssetTransactionFormData> = isBaseline
-          ? { quantity: qty, pricePerUnit: price, indexationCoefficient: coefficientValue, note: noteValue }
+        // «Nessuno» and an emptied note are sent as null: an absent key would keep what the trade stores.
+        const sentNote = resolveClearedToSend(noteValue, transaction.note);
+        const updates: AssetTransactionUpdate = isBaseline
+          ? { quantity: qty, pricePerUnit: price, indexationCoefficient: coefficientValue, note: sentNote }
           : {
               date: new Date(data.date),
               quantity: qty,
               pricePerUnit: price,
               indexationCoefficient: coefficientValue,
-              ...(data.type === 'adjustment' ? {} : { fees: feeValue, linkedCashAssetId: settlement }),
+              ...(data.type === 'adjustment'
+                ? {}
+                : { fees: feeValue, linkedCashAssetId: resolveClearedToSend(settlement, transaction.linkedCashAssetId) }),
               ...(taxValue !== undefined ? { withheldTaxEur: taxValue } : {}),
-              note: noteValue,
+              note: sentNote,
             };
         const result = await updateMutation.mutateAsync({ transactionId: transaction.id, updates });
         toast.success(
@@ -625,7 +591,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     : isPricingStale
       ? describeChangedPricing()
       : isSellAllStale
-        ? describeOutdatedSellAll(heldQuantity, formatQty(heldQuantity))
+        ? describeOutdatedSellAll(sellableQuantity, formatQty(sellableQuantity), isEditedSale)
         : statusReading;
 
   const footer = (
@@ -767,16 +733,16 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
             <Label htmlFor="trade-quantity">
               {isAdjustment ? 'Nuova quantità' : 'Quantità'}
             </Label>
-            {type === 'sell' && heldQuantity > 0 && !isLocked && (
+            {type === 'sell' && sellableQuantity > 0 && !isLocked && (
               <button
                 type="button"
                 onClick={() => {
-                  setValue('quantity', seedDraft(heldQuantity, PRECISE), { shouldValidate: !!errors.quantity });
-                  setSoldAll(heldQuantity);
+                  setValue('quantity', seedDraft(sellableQuantity, PRECISE), { shouldValidate: !!errors.quantity });
+                  setSoldAll(sellableQuantity);
                 }}
                 className="text-xs font-medium text-primary hover:text-primary/80 transition-colors"
               >
-                Vendi tutto ({formatQty(heldQuantity)})
+                Vendi tutto ({formatQty(sellableQuantity)})
               </button>
             )}
           </div>
@@ -791,7 +757,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
           />
           {type === 'sell' && (
             <p id="trade-quantity-hint" className="text-xs text-muted-foreground">
-              Quantità posseduta: {isLocked ? '—' : formatQty(heldQuantity)}
+              {isEditedSale ? 'Quantità vendibile' : 'Quantità posseduta'}: {isLocked ? '—' : formatQty(sellableQuantity)}
             </p>
           )}
         </div>
