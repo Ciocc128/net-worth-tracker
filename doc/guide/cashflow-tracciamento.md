@@ -12,10 +12,19 @@
 
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
-- **Cashflow**: `app/dashboard/cashflow/page.tsx`; Tracciamento `components/cashflow/ExpenseTrackingTab.tsx` + `components/cashflow/{TransactionFeed,CompactExpenseRow,MobileFiltersDrawer}.tsx` + `components/expenses/ExpenseTable.tsx` (the «Tabella» view: armed row delete, `SeriesDeleteDialog`), pure `lib/utils/{tracciamentoSummary,cashflowNarrative,movementsOwnerFilter}.ts` (`settleTotals` = the lived part the verdict judges; `currentComparisonWindow`/`previousComparisonWindow` = the two comparable windows, same days of the previous month for the month in progress; the «Intestatario» filter and the owner chip), `lib/constants/expenseTypeColors.ts` (the ONE type→colour map: dot, badge, flow series), specs `e2e/cashflow.{tracciamento,mobile,owner,accounts,budget,tablet}.spec.ts`
-- **Suites to run after a change here — Cashflow › Tracciamento** (moved from `AGENTS.md` § Commands on 2026-09-30): `tracciamentoSummary`, `commitments`, `expectedPeriod`, `spendingTrend`, `cashflowNarrative` (with `describeTrackingClosedAnswers`, the landscape index), `tabletComposition` (+ `overviewNarrative` for `projectMonthEndSpending`, `patrimonioNarrative` for the articles)
+- **Cashflow**: `app/dashboard/cashflow/page.tsx`; Tracciamento `components/cashflow/ExpenseTrackingTab.tsx` + `components/cashflow/{TransactionFeed,CompactExpenseRow,MobileFiltersDrawer}.tsx` + `components/expenses/ExpenseTable.tsx` (the «Tabella» view: armed row delete, `SeriesDeleteDialog`), pure `lib/utils/{tracciamentoSummary,cashflowNarrative,movementsOwnerFilter,judgedMonth}.ts` (`settleTotals` = the lived part the verdict judges; `currentComparisonWindow`/`previousComparisonWindow` = the two comparable windows, same days of the previous month for the month in progress; the «Intestatario» filter and the owner chip), `lib/constants/expenseTypeColors.ts` (the ONE type→colour map: dot, badge, flow series), specs `e2e/cashflow.{tracciamento,mobile,owner,accounts,budget,tablet}.spec.ts`
+- **Suites to run after a change here — Cashflow › Tracciamento** (moved from `AGENTS.md` § Commands on 2026-09-30): `tracciamentoSummary`, `judgedMonth`, `commitments`, `expectedPeriod`, `spendingTrend`, `cashflowNarrative` (with `describeTrackingClosedAnswers`, the landscape index), `tabletComposition` (+ `overviewNarrative` for `projectMonthEndSpending`, `patrimonioNarrative` for the articles)
 
 ## Cashflow › Tracciamento (`components/cashflow/ExpenseTrackingTab.tsx`, `components/cashflow/tiles/*`)
+- **Money and judgement** (IM5, 2026-12-27, doc/impegni-da-pagare §§ 9.1, 9.3, D-IM25, D-IM26;
+  `lib/utils/judgedMonth.ts`): every comparison between spending leaves the «Fuori dal budget» rows out of BOTH
+  sides, every total keeps them. Judged: «Andamento del mese» (area, calendar, the three comparisons, «Mesi a
+  confronto», «Scegli i mesi», the ceiling zone; `actualCurve` is the dotted line of the money) and the spending
+  change of the tile and of the verdict (`computeJudgedDelta`). Money: totals, savings, bars, deficit months, best
+  and worst, «Fine mese», income's change. A figure that left something out says it beside itself
+  (`describeSpendingTrend`, `describeDeltaLeftOut`, `describeSavingsLeftOut`), for the same window as the figure;
+  savings are never recomputed «without». Analisi and Panoramica stay on money (D-IM32), so their change can
+  differ from this tab's. A previous side made only of such rows is zero: no percentage.
 - **«Impegni da pagare»** (IM1, doc/impegni-da-pagare §§ 5.1, 5.2, 6; `lib/utils/commitments.ts`,
   `tiles/ImpegniTile.tsx`, e2e `cashflow.impegni{,.mobile}.spec.ts`): single expenses dated after today (or with no day, IM2), no
   series and no fee row. It reads the rows `useRecurringReminders` already holds (`rows`), so it exists only while the period

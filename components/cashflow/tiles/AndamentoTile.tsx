@@ -84,6 +84,8 @@ export function AndamentoTile({ trend, chosen, onChoose, view, onViewChange, rea
     ...(hasArea ? [{ label: `${monthName} ${trend.year}`, colors: ['var(--hero-series)'] }] : []),
     ...(showCalendar ? [{ label: 'Già in calendario', colors: ['var(--hero-series)'] }] : []),
     ...(chosen ? [{ label: chosen.label, colors: [comparisonColor] }] : []),
+    // The legend's copy of TREND_ACTUAL_LABEL: importing it would pull the lazy chart into the first load.
+    ...(trend.actualCurve ? [{ label: 'Con le spese fuori dal budget', colors: ['var(--hero-series)'] }] : []),
   ];
   const legend: SeriesLegendItem[] = months
     ? [

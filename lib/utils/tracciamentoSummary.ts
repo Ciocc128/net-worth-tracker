@@ -22,6 +22,7 @@ import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getCategoryKey, getCategoryName, resolveDisplayLabels } from '@/lib/utils/expenseGrouping';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { FIXED_EXPENSE_TYPES } from '@/lib/utils/spendingProjection';
+import { splitJudgedRows } from '@/lib/utils/judgedMonth';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 
 // ─── The phone composition: the ids and the strip (since 2026-10-12) ──────────
@@ -368,6 +369,8 @@ export interface PeriodDelta {
   /** Percent change against the previous period; null when the previous value is zero. */
   income: number | null;
   expenses: number | null;
+  /** The «Fuori dal budget» euros the spending change left out of each side; absent when nothing was judged. */
+  leftOut?: { current: number; previous: number };
 }
 
 function percentChange(current: number, previous: number): number | null {
@@ -380,6 +383,18 @@ export function computePeriodDelta(current: PeriodCashflowTotals, previous: Peri
     income: percentChange(current.income, previous.income),
     expenses: percentChange(current.expenses, previous.expenses),
   };
+}
+
+/**
+ * The change of the two comparable windows as a judgement reads it (doc/impegni-da-pagare § 9.3, D-IM25):
+ * income on every row, spending without the «Fuori dal budget» ones on BOTH sides. A previous side that is
+ * only such rows is worth zero, so there is no percentage.
+ */
+export function computeJudgedDelta(currentRows: readonly Expense[], previousRows: readonly Expense[]): PeriodDelta {
+  const current = splitJudgedRows(currentRows);
+  const previous = splitJudgedRows(previousRows);
+  const delta = computePeriodDelta(summarizePeriodCashflow(current.judged), summarizePeriodCashflow(previous.judged));
+  return { ...delta, leftOut: { current: current.leftOut, previous: previous.leftOut } };
 }
 
 // ─── Month windows ────────────────────────────────────────────────────────────

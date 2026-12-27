@@ -71,6 +71,9 @@ interface EntrateSpeseRisparmioTileProps {
   delta: PeriodDelta | null;
   /** The caption of a delta («luglio», «2025»); null when there is no previous period. */
   previousLabel: string | null;
+  /** The trio's two captions about «Fuori dal budget» (doc/impegni-da-pagare § 9.3); null when there is nothing to say. */
+  expensesDeltaNote: string | null;
+  savingsNote: string | null;
   /** The window's months, oldest first: ONE window for both views (D-CF12). */
   flows: MonthFlow[];
   /** The month the page is about, highlighted; null for a year or a range. */
@@ -265,6 +268,8 @@ export function EntrateSpeseRisparmioTile({
   totals,
   delta,
   previousLabel,
+  expensesDeltaNote,
+  savingsNote,
   flows,
   highlightKey,
   windowLabel,
@@ -317,6 +322,8 @@ export function EntrateSpeseRisparmioTile({
             incomeDelta={delta?.income ?? null}
             expensesDelta={delta?.expenses ?? null}
             previousLabel={previousLabel}
+            expensesDeltaNote={expensesDeltaNote}
+            savingsNote={savingsNote}
             lifted={liftedFigures.includes(TRACKING_TRIO_BLOCK)}
             showCoverage={false}
           />

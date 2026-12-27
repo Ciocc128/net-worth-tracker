@@ -15,6 +15,7 @@ import {
   resolveTrendComparison,
   type TrendMonthPeriod,
 } from '@/lib/utils/spendingTrend';
+import { splitJudgedRows } from '@/lib/utils/judgedMonth';
 import {
   filterExpensesByPeriod,
   settleTotals,
@@ -80,18 +81,22 @@ const option = (trend: ReturnType<typeof buildSpendingTrend>, id: string) => tre
 describe('buildSpendingTrend — fixture A', () => {
   const trend = buildSpendingTrend(A, OCTOBER, NOW);
 
-  it('should reach 1.182 € today and 1.502 € at the last day, the two identities of the trio', () => {
+  // October holds a 30 € «Fuori dal budget» row: since IM5 (doc/impegni-da-pagare § 9.3, D-IM25) it is out of
+  // every curve and comparison, and the trio's figures are the judged ones plus it.
+  // Judged to the 25th: 900 + 140 + 60 + 2 + 50 = 1.152; with the 320 € of the 28th, 1.472.
+  it('should reach 1.152 € judged, 1.182 € with the row left out: the two identities of the trio', () => {
     const month = filterExpensesByPeriod(A, OCTOBER);
     const totals = summarizePeriodCashflow(month);
     expect(trend.relation).toBe('current');
     expect(trend.today).toBe(25);
-    expect(last(trend.spent)).toBe(1182);
-    expect(last(trend.spent)).toBe(settleTotals(totals, summarizeScheduled(month, NOW)).expenses);
-    expect(last(trend.withCalendar)).toBe(1502);
-    expect(last(trend.withCalendar)).toBe(totals.expenses);
+    expect(last(trend.spent)).toBe(1152);
+    expect(trend.leftOut).toEqual({ spent: 30, scheduled: 0 });
+    expect(last(trend.spent) + trend.leftOut.spent).toBe(settleTotals(totals, summarizeScheduled(month, NOW)).expenses);
+    expect(last(trend.withCalendar)).toBe(1472);
+    expect(last(trend.actualCurve!)).toBe(totals.expenses);
     expect(trend.scheduledTotal).toBe(320);
-    expect(trend.withCalendar[26]).toBe(1182);
-    expect(trend.withCalendar[27]).toBe(1502);
+    expect(trend.withCalendar[26]).toBe(1152);
+    expect(trend.withCalendar[27]).toBe(1472);
   });
 
   it('should compare with last month at 1.150 € on the 25th and 1.250 € flat after its last day', () => {
@@ -102,22 +107,23 @@ describe('buildSpendingTrend — fixture A', () => {
     expect(previous.label).toBe('Settembre');
   });
 
-  it('should give last month the same delta as the trio on the same windows (+32 €)', () => {
-    const spend = (window: Period) => summarizePeriodCashflow(filterExpensesByPeriod(A, window)).expenses;
+  it('should give last month the same delta as the trio on the same windows (+2 €)', () => {
+    // 1.152 − 1.150, both sides judged.
+    const spend = (window: Period) => summarizePeriodCashflow(splitJudgedRows(filterExpensesByPeriod(A, window)).judged).expenses;
     const trio = spend(currentComparisonWindow(OCTOBER as Period, NOW)!) - spend(previousComparisonWindow(OCTOBER as Period, NOW)!);
     const reading = readSpendingTrend(trend, option(trend, 'precedente'));
-    expect(reading.comparison?.delta).toBe(32);
-    expect(trio).toBe(32);
+    expect(reading.comparison?.delta).toBe(2);
+    expect(trio).toBe(2);
   });
 
-  it('should average two closed months: 1.175 € on the 25th, closing at 1.225 €, +7 €', () => {
+  it('should average two closed months: 1.175 € on the 25th, closing at 1.225 €, −23 €', () => {
     const media = option(trend, 'media');
     expect(media.available).toBe(true);
     expect(media.months).toBe(2);
     expect(media.label).toBe('Media 2 mesi');
     expect(media.series?.[24]).toBe(1175);
     expect(media.total).toBe(1225);
-    expect(readSpendingTrend(trend, media).comparison?.delta).toBe(7);
+    expect(readSpendingTrend(trend, media).comparison?.delta).toBe(-23);
   });
 
   it('should switch off a year ago, with the reason, and default to the mean', () => {
@@ -133,7 +139,7 @@ describe('buildSpendingTrend — fixture A', () => {
   it('should write the reference sentence', () => {
     const reading = readSpendingTrend(trend, resolveTrendComparison(trend, null));
     expect(narrativeToText(describeSpendingTrend(reading))).toBe(
-      'Al 25 ottobre hai speso 1.182 €, 7 € in più di un mese normale agli stessi giorni. Un mese normale chiude a 1.225 €.',
+      'Al 25 ottobre hai speso 1.182 €, di cui 30 € fuori dal budget. Senza, sono 23 € in meno di un mese normale agli stessi giorni. Un mese normale chiude a 1.225 €.',
     );
   });
 
@@ -163,18 +169,18 @@ describe('buildSpendingTrend — fixture A', () => {
       spendingTrend: reading,
     });
     const text = (answers['trk-andamento'] ?? []).map((s) => s.text).join(' ').replace(/[\u00a0\u202f]/g, ' ');
-    expect(text).toBe('7 € sopra un mese normale');
+    expect(text).toBe('23 € sotto un mese normale');
   });
 });
 
 describe('buildSpendingTrend — the other histories', () => {
-  it('fixture B: four months with an empty July count as zero (788 €, +394 €)', () => {
+  it('fixture B: four months with an empty July count as zero (788 €, +364 €)', () => {
     const trend = buildSpendingTrend(B, OCTOBER, NOW);
     const media = option(trend, 'media');
     expect(media.months).toBe(4);
     expect(media.label).toBe('Media 4 mesi');
     expect(media.series?.[24]).toBe(788);
-    expect(readSpendingTrend(trend, media).comparison?.delta).toBe(394);
+    expect(readSpendingTrend(trend, media).comparison?.delta).toBe(364);
   });
 
   it('fixture C: the mean is off for want of two closed months, last month is the default', () => {
@@ -183,14 +189,14 @@ describe('buildSpendingTrend — the other histories', () => {
     expect(option(trend, 'media').reason).toBe('Servono almeno 2 mesi chiusi');
     const chosen = resolveTrendComparison(trend, null);
     expect(chosen?.id).toBe('precedente');
-    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(trend, chosen)))).toContain('32 € in più di settembre');
+    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(trend, chosen)))).toContain('2 € in più di settembre');
   });
 
   it('fixture D: every comparison is off and the sentence says there is nothing to compare', () => {
     const trend = buildSpendingTrend(D, OCTOBER, NOW);
     expect(trend.comparisons.every((c) => !c.available)).toBe(true);
     expect(resolveTrendComparison(trend, 'media')).toBeNull();
-    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(trend, null)))).toBe('Al 25 ottobre hai speso 1.182 €. Nessun mese prima da confrontare.');
+    expect(narrativeToText(describeSpendingTrend(readSpendingTrend(trend, null)))).toBe('Al 25 ottobre hai speso 1.182 €, di cui 30 € fuori dal budget. Nessun mese prima da confrontare.');
   });
 
   it('fixture E: a past February is judged whole against a longer January', () => {
