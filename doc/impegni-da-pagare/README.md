@@ -8,7 +8,7 @@
 > differenza si segnala al proprietario prima di implementarla.
 > Per i passi di § 9 (IM4–IM6): https://claude.ai/artifact/NcsQCTecaaatUzyGypQkSF, che supera gli schizzi precedenti degli stessi passi.
 >
-> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9) in bozza, da confermare.
+> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni prese, casi da approvare prima del codice.
 > Prima di allora: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
 > (`lib/utils/commitments.ts`, `ImpegniTile.tsx`). **IM2: casi di § 10.2 approvati e codice scritto** il 2026-12-26
 > (`lib/utils/expectedPeriod.ts`, § 5.5 «Nel codice»), in attesa della review di Codex.
@@ -292,7 +292,8 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 
 ## 9. Gli ultimi tre passi
 
-> **Stato**: bozza del 2026-12-27, **da confermare** dal proprietario (D-IM22–D-IM33, § 9.6). Nessun codice prima dell'OK.
+> **Stato**: specifica del 2026-12-27, rivista con lui sugli schizzi. **Decisioni D-IM22–D-IM33 prese** il 2026-12-27 alle 15:23
+> (§ 9.6). Prima del codice restano da approvare le categorie (§ 9.5) e i casi di §§ 10.4–10.6; per IM5 e IM6 anche la critica di Codex.
 > Riferimento visivo: la pagina «Ultimi passi degli accantonamenti» (link in testa al dossier); vale il testo.
 
 ### 9.1 Il principio: soldi e giudizio
@@ -389,7 +390,7 @@ sotto che spiega quello acceso.
 | Pulsante | Scrive | Riga sotto |
 | --- | --- | --- |
 | **Aprile** (il mese della data; «Quando la paghi» se manca il giorno), già acceso | nessuno dei due campi | «È una spesa di aprile, già in programma.» |
-| **Dicembre** (il mese in corso) | `spendingMonth` | «Pesa sul tetto e sui budget di dicembre, non su quelli di aprile. Il conto si muove il 15 aprile.» (senza un giorno la seconda frase manca) |
+| **Dicembre** (il mese in corso) | `spendingMonth` | «La accantoni adesso: pesa sul tetto e sui budget di dicembre, non su quelli di aprile. Il conto si muove il 15 aprile.» (senza un giorno la seconda frase manca) |
 | **Nessuno** | `excludeFromBudget` | «Non pesa sul tetto né sui budget di nessun mese.» |
 
 - C'è per una voce singola `fixed` o `variable` con la data, o l'ultimo mese possibile, **dopo** il mese in corso, e per ogni voce che ha già `spendingMonth`. In tutti gli
@@ -402,33 +403,38 @@ sotto che spiega quello acceso.
 **Tetto.** `P(m)` = somma delle voci con `spendingMonth = m` e la data dopo la fine di `m`, pagate o no.
 
 - `R = tetto − S − C − P`, dove `S` e `C` contano solo le voci il cui mese di giudizio è quello a schermo. «Al giorno» usa questo `R`.
-- Frase: «Sul tetto di 1.700 € hai speso 1.100 € e ne hai già promessi 400: restano 200 € …». Con anche il calendario: «hai speso 1.100 €, ne hai 50
-  in calendario e 400 già promessi».
+- Frase: «Sul tetto di 1.700 € hai speso 1.100 € e ne hai accantonati 400: restano 200 € …». Con anche il calendario: «hai speso 1.100 €, ne hai 50
+  in calendario e 400 accantonati».
 - La stima di fine mese sul tetto aggiunge `P` una volta, senza proiettarlo. La riga del risparmio stimato **non** lo toglie: «… un risparmio di circa 2.400 €, di cui 400 €
-  già promessi.».
+  accantonati.».
 - `S > tetto`: «superato», come oggi. `S ≤ tetto` ma `R ≤ 0` solo per effetto di `P`: «A dicembre il tetto è già tutto impegnato.», senza un giorno.
-- Nel mese del pagamento la frase aggiunge «I 300 € di dicembre non contano.».
+- Nel mese del pagamento la frase aggiunge «I 300 € accantonati a dicembre non contano.».
 - **«Hai anche … da pagare più avanti»** somma solo gli impegni **senza** `spendingMonth` del mese in corso: gli altri sono già tolti dal tetto. Senza
   un tetto li somma tutti.
 
-**Mosaico** (D-IM30): `P` è una cella propria «Già promessi 400 €», a puntini, dentro il tetto e fuori dai budget mensili per categoria. Non si apre; non c'è
+**Mosaico** (D-IM30): `P` è una cella propria «Accantonati 400 €», a puntini, dentro il tetto e fuori dai budget mensili per categoria. Non si apre; non c'è
 senza tetto, nella vista per tipo, dentro una categoria e in un mese chiuso. Nel mese del pagamento la voce non ha cella, e sotto il mosaico: «Weekend alle terme 300 €:
-spesa di dicembre.».
+accantonati a dicembre.».
 
 **Budget annuali**: la voce pesa per intero sull'anno e sul mese di `spendingMonth`. **Piano dei budget** (§ 5.6): `R`, `I`, `G`, `O` e `F` leggono il mese di giudizio. Una voce
 pagata nel 2027 e di dicembre 2026 non entra nel piano 2027 ed entra nello storico a dicembre; una del 2027 pagata nel 2028 entra in `I` e, finché non è pagata, in `G`.
 
 **Andamento** (D-IM31): nel mese di giudizio la voce entra l'**ultimo giorno**, come «già in calendario» finché il mese è in corso. A mese chiuso conta nel
-totale e nelle medie: «A dicembre hai speso 1.100 € e ne hai promessi 400: 380 € in più di un mese normale sull'intero mese.». Nel mese del pagamento si comporta come `X`
-di § 9.3, con «di dicembre» al posto di «fuori dal budget». Con entrambe: «di cui 500 € fuori dal budget o di altri mesi».
+totale e nelle medie: «A dicembre hai speso 1.100 € e ne hai accantonati 400: 380 € in più di un mese normale sull'intero mese.». Nel mese del pagamento si comporta come `X`
+di § 9.3, con «accantonati a dicembre» al posto di «fuori dal budget». Con entrambe: «di cui 500 € fuori dal budget o accantonati in altri mesi».
 
-**Risparmio** (D-IM27, variante A): la cifra resta entrate − spese. Nota a dicembre: «di cui 400 € già promessi»; quando sono tutti pagati «di cui 400 € per spese pagate
-dopo»; se il risparmio è minore di `P`, «400 € già promessi». Ad aprile: «dopo 300 € di dicembre». Sotto «Spese» a dicembre: «più 400 € già promessi».
+**Risparmio** (D-IM27, variante A): la cifra resta entrate − spese; la nota la spiega con la stessa parola di Spese (D-IM34).
+
+| Mese | Sotto Spese | Sotto Risparmio |
+| --- | --- | --- |
+| Dicembre, in corso | «più 400 € accantonati» | «di cui 400 € accantonati»; se il risparmio è minore di `P`, «400 € accantonati» |
+| Dicembre, quando li hai pagati tutti | «più 400 € accantonati» | «di cui 400 € accantonati, poi spesi» |
+| Aprile | «di cui 300 € accantonati a dicembre» | «300 € erano già accantonati» |
 
 **Differenza tra promesso e pagato** (D-IM29): la voce ha un solo importo, tutto del mese di giudizio. Pagare 330 € invece di 300 porta dicembre a 430 di `P`
 e lascia aprile com'è. Eliminare la voce la toglie da dicembre.
 
-**Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «spesa di dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta.
+**Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «accantonata a dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta.
 
 **Letture.** Un mese passato ha bisogno di voci datate dopo la finestra di Tracciamento. Serve una lettura in più, per `userId` e `spendingMonth` tra i mesi della finestra; stessa
 cosa per il piano e per l'email. Con `in` su al massimo 30 mesi dovrebbero bastare gli indici a campo singolo: da verificare in implementazione; se serve un indice composto, si pubblica
@@ -467,9 +473,11 @@ Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
 Verifica: § 10.6; e2e di Tracciamento e del piano; sul Mac come IM4
 ```
 
-### 9.6 Decisioni da confermare
+### 9.6 Decisioni prese
 
-| ID | Proposta | Alternativa scartata e motivo |
+Dal proprietario il 2026-12-27 alle 15:23, sulla pagina degli schizzi; D-IM34 da un suo commento sulla stessa pagina.
+
+| ID | Decisione | Alternativa scartata e motivo |
 | --- | --- | --- |
 | D-IM22 | «Hai pagato?» solo per le spese registrate prima del loro giorno. | Per tutte: una domanda per ogni spesa segnata oggi. |
 | D-IM23 | Il conto si muove il giorno previsto; «Non ancora» lo riporta com'era. | Fermo fino alla risposta: chi se ne dimentica ha un saldo sbagliato. |
@@ -483,6 +491,7 @@ Verifica: § 10.6; e2e di Tracciamento e del piano; sul Mac come IM4
 | D-IM31 | In Andamento entra l'ultimo giorno del mese di giudizio. | Fuori da entrambi i mesi: sparirebbe da ogni media. |
 | D-IM32 | Cambiano solo Tracciamento, piano dei budget ed email del budget. | Anche Analisi e Panoramica: non tornerebbero con Storico. |
 | D-IM33 | Sulle spese future una scelta sola, «Su quale tetto pesa? Aprile · Dicembre · Nessuno». | Due interruttori, «Fuori dal budget» e «È una spesa di dicembre»: si escludono a vicenda e sembrano due modi di fare la stessa cosa. |
+| D-IM34 | I soldi messi da parte per una spesa assegnata a un altro mese si chiamano «accantonati». Le frasi di § 9.4 sotto Spese e Risparmio sono una proposta, da confermare. | «Già promessi»: vale per ogni impegno della lista, anche per quelli che non pesano su dicembre. |
 
 **P1 · Doppia registrazione** (aperto). Chi registra una spesa nuova invece di aprire l'impegno la conta due volte. IM4 lo fa emergere il giorno previsto («Non la pago più» toglie
 il doppione); l'avviso nella finestra della spesa resta da valutare dopo l'uso.
@@ -587,10 +596,10 @@ Marzo: spese 1.500 €. Aprile: entrate 2.000 €, spese 1.800 € di cui 300 �
 
 Tetto 1.700 €. Dicembre 2026: entrate 3.500 €, spese 1.100 €. Regalo −100 € al 15/01/2027 e Weekend −300 € al 15/04/2027, entrambi «di dicembre». Aprile 2027: entrate 2.000 €, spese 1.800 € con il Weekend.
 
-1. Dicembre: 1.700 − 1.100 − 400 = **200 €**. Spese 1.100 €, risparmio **2.400 €**, «di cui 400 € già promessi». La frase «Hai anche … da pagare» non c'è.
-2. Aprile: 1.700 − 1.500 = **200 €**. Spese 1.800 €, risparmio **200 €**, «dopo 300 € di dicembre».
+1. Dicembre: 1.700 − 1.100 − 400 = **200 €**. Spese 1.100 €, risparmio **2.400 €**, «di cui 400 € accantonati». La frase «Hai anche … da pagare» non c'è.
+2. Aprile: 1.700 − 1.500 = **200 €**. Spese 1.800 €, risparmio **200 €**, «300 € erano già accantonati».
 3. Con tetto a 1.450 €: 1.450 − 1.100 − 400 = −50 → «A dicembre il tetto è già tutto impegnato.», 50 € oltre.
-4. Budget Regali di 100 € al mese, niente speso: a dicembre la sua cella non è in rosso; i 400 € stanno in «Già promessi». Regali da 400 € all'anno: usati **400** nel 2026, **0** nel 2027.
+4. Budget Regali di 100 € al mese, niente speso: a dicembre la sua cella non è in rosso; i 400 € stanno in «Accantonati». Regali da 400 € all'anno: usati **400** nel 2026, **0** nel 2027.
 5. Piano 2027 da dicembre: le due voci non sono in `I` né in `G`; nessuna nota «già promessi».
 6. Andamento, un mese normale a 1.120 €: dicembre chiuso 1.100 + 400 = 1.500 → **+380 €**. Aprile: giudizio 1.500 €.
 7. Il Weekend costa 330 €: `P` di dicembre **430 €**, «puoi spendere ancora» di aprile ancora **200 €**.
