@@ -13,6 +13,7 @@ import {
   buildDerivedAssetFields,
   computeCashDelta,
   computeInvestedCapital,
+  maxSellableQuantity,
   aggregateRealizedByYear,
   LedgerValidationError,
   EPSILON,
@@ -552,3 +553,53 @@ describe('aggregateRealizedByYear — realized P&L by fiscal year, across assets
 function getYearOf(date: Date): number {
   return date.getUTCFullYear();
 }
+
+// ===========================================================================
+// «Vendi tutto» on a saved sale
+// ===========================================================================
+
+describe('maxSellableQuantity', () => {
+  const buy = (n: number, quantity: number) => tx({ type: 'buy', date: day(n), quantity, pricePerUnit: 100 });
+  const sell = (n: number, quantity: number, id?: string) => tx({ type: 'sell', date: day(n), quantity, pricePerUnit: 110, id });
+  const edited = sell(10, 5, 'edited');
+
+  it('gives an edited sale its own units back: 15 bought, 5 sold, 10 left', () => {
+    // 15 held on the day of the sale; the holding today (15 − 5 = 10) would keep 5 behind.
+    expect(maxSellableQuantity([buy(0, 15), edited], edited)).toBe(15);
+  });
+
+  it('leaves what a later sale still needs', () => {
+    // 15 held, 4 sold afterwards: 15 − 4 = 11, one more would refuse the later sale.
+    const ledger = [buy(0, 15), edited, sell(20, 4)];
+    expect(maxSellableQuantity(ledger, edited)).toBe(11);
+    expect(() => replayTransactions([buy(0, 15), sell(10, 11), sell(20, 4)])).not.toThrow();
+    expect(() => replayTransactions([buy(0, 15), sell(10, 12), sell(20, 4)])).toThrow(LedgerValidationError);
+  });
+
+  it('does not count units bought after the sale', () => {
+    // 10 held on the day; 10 more arrive later (20 today with the sale undone, not sellable then).
+    expect(maxSellableQuantity([buy(0, 10), edited, buy(20, 10)], edited)).toBe(10);
+  });
+
+  it('lets a later purchase cover part of a later sale', () => {
+    // 10 held, +10, −12: after the sale of q the holding is 10 − q + 10 − 12 ≥ 0, so q ≤ 8.
+    expect(maxSellableQuantity([buy(0, 10), edited, buy(20, 10), sell(30, 12)], edited)).toBe(8);
+  });
+
+  it('stops at an adjustment, which resets the quantity', () => {
+    // The reset to 3 and the sale of 3 after it do not depend on how much was sold before.
+    const reset = tx({ type: 'adjustment', date: day(20), quantity: 3, pricePerUnit: 100 });
+    expect(maxSellableQuantity([buy(0, 15), edited, reset, sell(30, 3)], edited)).toBe(15);
+  });
+
+  it('follows the date of the form, and offers nothing before the first purchase', () => {
+    const ledger = [buy(5, 10), edited, buy(20, 10)];
+    expect(maxSellableQuantity(ledger, { ...edited, date: day(25) })).toBe(20);
+    expect(maxSellableQuantity(ledger, { ...edited, date: day(1) })).toBe(0);
+  });
+
+  it('drops the float dust of the sums', () => {
+    // 0,1 + 0,2 is 0,30000000000000004 in floating point.
+    expect(maxSellableQuantity([buy(0, 0.1), buy(1, 0.2), edited], edited)).toBe(0.3);
+  });
+});

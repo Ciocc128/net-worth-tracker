@@ -293,6 +293,32 @@ describe('assetTransactionUseCase — atomic write transaction', () => {
     expect(store.get(docKey('assetTransactions', 't1'))!.linkedCashAssetId).toBe('cash-2');
   });
 
+  it('takes the settlement account and the note off a trade sent as null', async () => {
+    seedAsset({ quantity: 10, averageCost: 100 });
+    seedCash('cash-1', 9000);
+    store.set(docKey('assetTransactions', 't1'), {
+      userId: OWNER,
+      assetId: 'asset-1',
+      type: 'buy',
+      date: new Date(2024, 5, 1),
+      quantity: 10,
+      pricePerUnit: 100,
+      priceEur: 100,
+      linkedCashAssetId: 'cash-1',
+      note: 'primo acquisto',
+      createdAt: new Date(2024, 5, 1),
+      updatedAt: new Date(2024, 5, 1),
+    });
+
+    await updateAssetTransaction(OWNER, 't1', { linkedCashAssetId: null, note: null });
+
+    // The purchase of 10 × 100 is given back: 9000 + 1000.
+    expect(store.get(docKey('assets', 'cash-1'))!.quantity).toBe(10000);
+    const trade = store.get(docKey('assetTransactions', 't1'))!;
+    expect(trade.linkedCashAssetId).toBeUndefined();
+    expect(trade.note).toBeUndefined();
+  });
+
   it('credits a sell net of fees and of the tax the broker withheld, and stores the tax on the trade', async () => {
     seedAsset({ quantity: 10, averageCost: 100 });
     seedCash('cash-1', 1000);

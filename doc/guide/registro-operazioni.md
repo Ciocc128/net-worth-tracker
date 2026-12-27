@@ -136,8 +136,14 @@ assets and the instrument's trades, and a trade changes both.
   otherwise store 97,50 € over 975 € with only the note edited.
 - **«Vendi tutto» is an intent, the field is a number** (`isSellAllOutdated`, D3): a position that changes under the
   open editor after the shortcut was pressed stops the save and asks to press it again or correct the quantity. A
-  typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all». In EDIT mode
-  the shortcut still offers only today's remainder (Todoist card, not part of this fix).
+  typed quantity stays. A tab that never rereads is not covered: that needs a server-side «sell all».
+- **Editing a saved sale, «Vendi tutto» is what that sale may take** (`maxSellableQuantity`, 2026-12-27), not the
+  holding today, which has it already off: the holding on the form's date, lowered to what a later sale needs; later
+  buys do not count and an adjustment ends the walk. The hint reads «Quantità vendibile». Pinned by
+  `__tests__/assetTransactionUtils.test.ts` and `e2e/assets.movements.spec.ts`.
+- **An edit takes the settlement account or the note off with `null`** (`AssetTransactionUpdate`,
+  `resolveClearedToSend`): an absent key keeps the stored value. Removing the account takes the trade's amount back
+  off it, today.
 - **Locked buttons use `aria-disabled`, not `disabled`**: a disabled «Registra operazione» cannot take focus back
   from the editor that just saved. Demo mode stays `disabled`.
 - **Limit**: `getDocs` can answer from the Firestore cache when offline, and the window cannot tell (the rows; not the figures, since REN5).

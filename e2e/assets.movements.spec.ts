@@ -760,3 +760,45 @@ test('a backdated purchase that raises today’s payment never shows the old amo
     await watch.expectOnly('+100,00', '+200,00 €+10,00%');
   });
 });
+
+test('editing a saved sale: «Vendi tutto» counts its own units, and account and note can be taken off', async ({ page }) => {
+  // 15 bought, 5 sold with the proceeds (5 × 110) on an account holding 1550, 10 left.
+  const trades: PlantedTrade[] = [
+    { type: 'buy', date: '2026-10-01', quantity: 15, price: 100 },
+    { type: 'sell', date: '2026-11-02', quantity: 5, price: 110 },
+  ];
+  await withPlanted({ quote: 120, held: 10, averageCost: 100, trades }, async (db) => {
+    const account = db.collection('assets').doc(`${ASSET_ID}-cash`);
+    const now = new Date();
+    await account.set({
+      userId: UID, ticker: 'UPUPA', name: 'Conto Upupa', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 1550,
+      currentPrice: 1, isLiquid: true, autoUpdatePrice: false, createdAt: now, updatedAt: now, lastPriceUpdate: now,
+    });
+    const sale = db.collection('assetTransactions').doc(`${ASSET_ID}-1`);
+    await sale.update({ linkedCashAssetId: account.id, note: 'Nota Upupa' });
+    try {
+      await openPatrimonio(page);
+      await openMovements(page);
+      await rows(movements(page)).filter({ hasText: '02/11/2026' }).getByRole('button', { name: 'Modifica operazione' }).click();
+      const form = editor(page);
+      await expect(form.getByText('Quantità vendibile: 15')).toBeVisible();
+      await form.getByRole('button', { name: 'Vendi tutto (15)' }).click();
+      await expect(form.locator('#trade-quantity')).toHaveValue('15');
+      await form.locator('#trade-settlement').click();
+      await page.getByRole('option', { name: 'Nessuno' }).click();
+      await form.locator('#trade-note').fill('');
+      await form.getByRole('button', { name: 'Salva modifiche' }).click();
+      await expect(form).toBeHidden({ timeout: 60_000 });
+
+      const saved = (await sale.get()).data()!;
+      expect(saved.quantity).toBe(15);
+      expect(saved.linkedCashAssetId).toBeUndefined();
+      expect(saved.note).toBeUndefined();
+      expect(await storedQuantity(db)).toBe(0);
+      // The 550 the sale had credited are taken back.
+      expect((await account.get()).data()!.quantity).toBe(1000);
+    } finally {
+      await account.delete();
+    }
+  });
+});

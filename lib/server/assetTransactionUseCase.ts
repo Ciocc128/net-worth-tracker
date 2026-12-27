@@ -28,6 +28,7 @@ import {
   isLedgerAssetType,
   type AssetTransaction,
   type AssetTransactionFormData,
+  AssetTransactionUpdate,
   type AssetTransactionType,
 } from '@/types/assetTransactions';
 import type { Asset, AssetType } from '@/types/assets';
@@ -252,7 +253,7 @@ function assertDateNotInFuture(date: Date): void {
 }
 
 /** Baseline is the frozen opening position: only quantity/pricePerUnit/note may change. */
-function assertBaselineEditableFields(updates: Partial<AssetTransactionFormData>): void {
+function assertBaselineEditableFields(updates: AssetTransactionUpdate): void {
   if (
     updates.type !== undefined ||
     updates.date !== undefined ||
@@ -386,7 +387,7 @@ async function prepareCreate(
 async function prepareEdit(
   ownerId: string,
   transactionId: string,
-  updates: Partial<AssetTransactionFormData>
+  updates: AssetTransactionUpdate
 ): Promise<PreparedMutation> {
   const oldTrade = await getOwnedTradeOrThrow(ownerId, transactionId);
   await assertLedgerInitialized(ownerId);
@@ -405,7 +406,7 @@ async function prepareEdit(
   const mergedLinkedCash = isAdjustment
     ? undefined
     : updates.linkedCashAssetId !== undefined
-      ? updates.linkedCashAssetId
+      ? (updates.linkedCashAssetId ?? undefined) // null: the account is taken off
       : oldTrade.linkedCashAssetId;
   // The withheld tax belongs to a sale: a trade that stops being one drops it. A typed 0 is a
   // value (a gain offset by past losses), not an absence — it must not fall back to the old one.
@@ -415,7 +416,7 @@ async function prepareEdit(
       : updates.withheldTaxEur !== undefined
         ? updates.withheldTaxEur
         : oldTrade.withheldTaxEur;
-  const mergedNote = updates.note !== undefined ? updates.note : oldTrade.note;
+  const mergedNote = updates.note !== undefined ? (updates.note ?? undefined) : oldTrade.note;
   // The coefficient travels with the price it scaled: a price update carries its own (or none).
   const mergedIndexationCoefficient =
     updates.pricePerUnit !== undefined ? updates.indexationCoefficient : oldTrade.indexationCoefficient;
@@ -744,7 +745,7 @@ export async function createAssetTransaction(
 export async function updateAssetTransaction(
   ownerId: string,
   transactionId: string,
-  updates: Partial<AssetTransactionFormData>
+  updates: AssetTransactionUpdate
 ): Promise<TradeMutationResult> {
   const plan = await prepareEdit(ownerId, transactionId, updates);
   const commit = await commitTradeMutation(plan);

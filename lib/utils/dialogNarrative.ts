@@ -74,7 +74,15 @@ export function describeModalStatus(status: ModalStatus, copy: ModalStatusCopy):
 }
 
 /** The reading of a sale whose «Vendi tutto» number no longer matches the holding: it cannot be saved. */
-export function describeOutdatedSellAll(heldQuantity: number, heldLabel: string): ModalReading {
+export function describeOutdatedSellAll(heldQuantity: number, heldLabel: string, isEditedSale = false): ModalReading {
+  // An edited sale compares with what it may sell, which also moves with its date: «posseduta» would be another number.
+  if (isEditedSale) {
+    return negative(
+      heldQuantity > 0
+        ? `La quantità vendibile è cambiata: ora è ${heldLabel}. Premi di nuovo «Vendi tutto» o correggi la quantità.`
+        : 'La quantità vendibile è cambiata: con questa data non c’è nulla da vendere.'
+    );
+  }
   return negative(
     heldQuantity > 0
       ? `La posizione è cambiata: ora la quantità posseduta è ${heldLabel}. Premi di nuovo «Vendi tutto» o correggi la quantità.`
