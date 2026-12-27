@@ -293,7 +293,8 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 ## 9. Gli ultimi tre passi
 
 > **Stato**: specifica del 2026-12-27, rivista con lui sugli schizzi. **Decisioni D-IM22–D-IM33 prese** il 2026-12-27 alle 15:23
-> (§ 9.6). Prima del codice restano da approvare le categorie (§ 9.5) e i casi di §§ 10.4–10.6; per IM5 e IM6 anche la critica di Codex.
+> (§ 9.6). Critica di Codex su IM5 e IM6 (27/12, su a55a748): «approvabile con correzioni», nove bloccanti verificati sul codice e recepiti qui.
+> Prima del codice restano da approvare le categorie (§ 9.5) e i casi di §§ 10.4–10.6.
 > Riferimento visivo: la pagina «Ultimi passi degli accantonamenti» (link in testa al dossier); vale il testo.
 
 ### 9.1 Il principio: soldi e giudizio
@@ -305,16 +306,37 @@ Ogni voce ha due letture, e ogni cifra dell'app dichiara quale usa.
 - **Giudizio**: il mese a cui la spesa appartiene. Tetto, mosaico, budget mensili e annuali, piano dei budget, email del budget,
   Andamento del mese, variazione delle spese in Tracciamento.
 
-Una sola funzione pura decide il giudizio, `judgedMonthOf(row)` in un modulo nuovo `lib/utils/judgedMonth.ts`:
+Un solo modulo puro nuovo, `lib/utils/judgedMonth.ts`, decide per tutti. `isSetAside(row)` è vero per una voce **accantonata**: tipo `fixed` o
+`variable`, non di una serie, senza `excludeFromBudget`, con `spendingMonth` ben scritto (`YYYY-MM`) e **prima** del mese di `date`. Un campo rimasto su una voce che non
+rispetta queste condizioni (categoria spostata a debito o entrata, valore malformato) si ignora, come fa `hasNoDay`. `judgedMonthOf(row)`:
 
 | Voce di spesa | Mese di giudizio |
 | --- | --- |
 | `excludeFromBudget` | nessuno |
-| con `spendingMonth` (§ 9.4) | `spendingMonth` |
+| accantonata (§ 9.4) | `spendingMonth` |
 | ogni altra | il mese italiano di `date` |
 
-Entrate e trasferimenti non passano da qui. Il **giorno** di giudizio è quello di `date`, oppure l'ultimo del mese per una voce con
-`spendingMonth` (D-IM31).
+Entrate e trasferimenti non passano da qui: la variazione delle entrate resta sulle finestre reali. Una voce di IM2 vale con la sua data tecnica, mai con il primo
+mese possibile.
+
+**Le spese di un mese `m` si dividono in insiemi che non si toccano**, in quest'ordine:
+
+| Insieme | Voci | Conta nel tetto di `m` | Conta nelle spese reali di `m` |
+| --- | --- | --- | --- |
+| `X` | `excludeFromBudget`, `date` in `m` | no | sì |
+| `P` | accantonate con `spendingMonth = m`, pagate o no | sì | no |
+| `A` | accantonate altrove, `date` in `m` | no | sì |
+| `S` | le altre con `date` in `m`, fino a oggi | sì | sì |
+| `C` | le altre con `date` in `m`, dopo oggi | sì | sì |
+
+Verdetto, stima, giorno di superamento e mosaico leggono la **stessa** divisione: calcolata una volta, passata a tutti.
+
+**Chi seleziona le righe prima del calcolo.** Oggi `ExpenseTrackingTab.tsx` filtra per `date` prima di chiamare le funzioni pure (variazione, mosaico, budget e quota
+annuali, verdetto): una voce di aprile 2027 accantonata a dicembre 2026 sparirebbe lì. La pagina tiene due liste: le righe **reali** (quelle di oggi) e le righe **di
+giudizio** (reali più la lettura di § 9.4, unite per `id`); ogni riquadro dichiara quale prende e la selezione per mese o anno di giudizio avviene in `judgedMonth.ts`.
+
+**Lettori condivisi che non cambiano.** `budgetUtils.ts` serve anche l'email periodica (`evaluateBudgetAlerts`) e `budgetSummary.ts` i Centri di costo (`summarizeCeiling`);
+`splitSpendingAtDate` serve la Panoramica. La lettura di giudizio è un'opzione esplicita di chi chiama, **mai il default**. `countsTowardBudget` non cambia significato.
 
 ### 9.2 IM4 · «Hai pagato?»
 
@@ -361,8 +383,9 @@ Supera D-PR8 per le sole voci singole; il resto di quella decisione vale.
 
 ### 9.3 IM5 · Il mese giudicato senza «Fuori dal budget»
 
-`X` = spese «fuori dal budget» del mese a schermo, fino a oggi se è in corso. **Ogni confronto tra spese le toglie da entrambi i lati** (D-IM25);
-nessun totale cambia.
+**Ogni confronto tra spese toglie le spese «fuori dal budget» da entrambi i lati** (D-IM25); nessun totale cambia. L'importo `X` nominato accanto a una cifra copre
+sempre lo stesso periodo di quella cifra: fino a oggi nella frase di Andamento, la finestra confrontata nella didascalia della variazione, il periodo intero con il calendario
+sotto Risparmio. Lo stesso vale per `A` in § 9.4. Se il periodo di confronto, tolte quelle spese, vale 0 la percentuale non c'è, come oggi; il mese resta un mese esistente.
 
 - **Andamento, giorno per giorno**: area, calendario, tre confronti e zona «oltre il tetto» sul giudizio. Con `X > 0` una linea a puntini
   mostra il totale vero, voce di legenda «Con le spese fuori dal budget».
@@ -396,38 +419,68 @@ sotto che spiega quello acceso.
 - C'è per una voce singola `fixed` o `variable` con la data, o l'ultimo mese possibile, **dopo** il mese in corso, e per ogni voce che ha già `spendingMonth`. In tutti gli
   altri casi (spesa di oggi o passata, ricorrenza, rate, `debt`) resta l'interruttore «Fuori dal budget» di oggi; una commissione segue la sua voce.
 - I due campi non stanno mai insieme sulla stessa voce. Se cambiando la data la scelta sparisce, «Nessuno» diventa l'interruttore acceso e «Dicembre» si perde.
-- Il mese offerto è sempre quello di oggi; non se ne sceglie un altro (D-IM28). In modifica, una voce che ha già un mese offre quello e non il mese in corso.
+- Il mese offerto è sempre quello di oggi; non se ne sceglie un altro (D-IM28). In modifica, una voce che ha già un mese offre quello e non il mese in corso. Se tra
+  apertura e salvataggio di una voce nuova cambia il mese, la finestra non salva: aggiorna il pulsante al mese nuovo e chiede di confermare.
 - Al salvataggio il campo si cancella se il mese di `date` è ≤ `spendingMonth`, se la voce diventa di un altro tipo o entra in una serie.
-- La commissione prende lo stesso `spendingMonth`. «Non ancora», «So il giorno» e una data più avanti lo conservano.
+- La commissione segue la voce in **tutti e due** i campi, anche quando cambia solo la scelta del tetto: oggi `prepareExpenseFee` nell'aggiornamento non
+  scrive nemmeno l'esclusione. «Non ancora», «So il giorno» e una data più avanti lo conservano.
 
-**Tetto.** `P(m)` = somma delle voci con `spendingMonth = m` e la data dopo la fine di `m`, pagate o no.
+**Tetto**, con gli insiemi di § 9.1. `R = tetto − S − C − P`; «Al giorno» usa questo `R`.
 
-- `R = tetto − S − C − P`, dove `S` e `C` contano solo le voci il cui mese di giudizio è quello a schermo. «Al giorno» usa questo `R`.
 - Frase: «Sul tetto di 1.700 € hai speso 1.100 € e ne hai accantonati 400: restano 200 € …». Con anche il calendario: «hai speso 1.100 €, ne hai 50
   in calendario e 400 accantonati».
-- La stima di fine mese sul tetto aggiunge `P` una volta, senza proiettarlo. La riga del risparmio stimato **non** lo toglie: «… un risparmio di circa 2.400 €, di cui 400 €
-  accantonati.».
-- `S > tetto`: «superato», come oggi. `S ≤ tetto` ma `R ≤ 0` solo per effetto di `P`: «A dicembre il tetto è già tutto impegnato.», senza un giorno.
+- **Due stime di fine mese**, con `E` = `projectMonthEnd` su `S` e `C`: per il **tetto** `E + P`; per il **risparmio** `E + X + A`. Nessuno tra `P`, `X` e `A` si proietta al ritmo
+  dei giorni. Così a dicembre il risparmio stimato non toglie `P` («… un risparmio di circa 2.400 €, di cui 400 € accantonati.») e ad aprile toglie i 300 € che escono davvero.
+- Senza tetto, «Fine mese» di Tracciamento conta `A` una volta sola, come già fa con `X`. In Panoramica la stima resta quella di oggi (D-IM32): nel mese del pagamento può
+  essere più alta, perché proietta anche quella spesa.
+- `S > tetto`: «superato», come oggi. Il **giorno di superamento**, dal ritmo o dal calendario, si cerca su `tetto − P`, perché `P` non ha un giorno. Se `S` ha già passato
+  `tetto − P`: «A dicembre il tetto è già tutto impegnato.», senza un giorno.
 - Nel mese del pagamento la frase aggiunge «I 300 € accantonati a dicembre non contano.».
 - **«Hai anche … da pagare più avanti»** somma solo gli impegni **senza** `spendingMonth` del mese in corso: gli altri sono già tolti dal tetto. Senza
   un tetto li somma tutti.
 
 **Mosaico** (D-IM30): `P` è una cella propria «Accantonati 400 €», a puntini, dentro il tetto e fuori dai budget mensili per categoria. Non si apre; non c'è
-senza tetto, nella vista per tipo, dentro una categoria e in un mese chiuso. Nel mese del pagamento la voce non ha cella, e sotto il mosaico: «Weekend alle terme 300 €:
+senza tetto, nella vista per tipo, dentro una categoria e in un mese chiuso. Ha un tipo suo, quindi `mergeOthers` non la unisce mai ad «Altre N». Nel mese del pagamento la voce non ha cella, e sotto il mosaico: «Weekend alle terme 300 €:
 accantonati a dicembre.».
 
-**Budget annuali**: la voce pesa per intero sull'anno e sul mese di `spendingMonth`. **Piano dei budget** (§ 5.6): `R`, `I`, `G`, `O` e `F` leggono il mese di giudizio. Una voce
-pagata nel 2027 e di dicembre 2026 non entra nel piano 2027 ed entra nello storico a dicembre; una del 2027 pagata nel 2028 entra in `I` e, finché non è pagata, in `G`.
+**Budget annuali**: la voce pesa per intero sull'anno e sul mese di `spendingMonth`; accanto allo speso si legge quanto è accantonato e non ancora pagato.
+
+**Piano dei budget** (§ 5.6). `R`, `I`, `G`, `O` e `spentToDate` leggono il mese di giudizio. **`F` no**: le spese «fuori dal budget» non hanno un mese di giudizio e restano su
+`date`, con le regole di § 5.6. I due campi si escludono, quindi un accantonamento non entra mai in `F`.
+
+- Una voce il cui mese di giudizio è chiuso sta in `R`, anche se si paga più avanti; nel mese in corso sta in `I` e, finché non è pagata, in `G`. In `spentToDate`, il peso di
+  «Adatta le variabili», entra dal mese di giudizio: sono soldi non più riducibili. Dove la nota dice «Già spesi» e una parte non è pagata: «Già spesi o accantonati».
+- **Quanti mesi di storico**: il primo mese coperto è il più vecchio tra la prima `date` e il primo `spendingMonth` valido. Solo per le spese: la proposta delle entrate
+  (`proposeIncome`) conta i mesi come oggi.
+- **A cavallo d'anno**, 300 € di dicembre 2026 da pagare ad aprile 2027, piano 2027:
+
+| Quando leggi | Effetto |
+| --- | --- |
+| Dicembre 2026 | nessuno: dicembre è ancora aperto e fuori dallo storico |
+| Da gennaio 2027 | non sta in `R`, `I`, `G`; dicembre è nello storico, quindi alza `O` (di 25 € al mese con 12 mesi) |
+| Aprile 2027, pagata | nessun altro contributo |
+
+**Email del budget** (`weeklyBudgetEmailService.ts`). Oggi legge da gennaio a **adesso**: non vede le spese del resto del mese e la sua cifra non può coincidere con quella di
+Tracciamento. Legge fino alla fine del mese italiano, più gli accantonamenti con `spendingMonth` da gennaio al mese in corso, e unisce per `doc.id` (oggi non lo conserva).
+
+- Tetto: «Spesi 1.100 €, 100 € in calendario e 300 € accantonati su 1.700 €: restano 200 €.». «Oltre» se `S` o la stima `E + P` passano il tetto; «vicino» dal 90% di `S + C + P`.
+- Budget mensili: solo lo speso fino a oggi, come ora; le righe lette in più non diventano spese fatte. La proiezione conta il calendario come Tracciamento.
+- Budget annuali: speso più accantonato, detti separati. Nel dettaglio di uno sforamento una voce accantonata porta «accantonata». Il testo per l'AI distingue le stesse tre cifre.
 
 **Andamento** (D-IM31): nel mese di giudizio la voce entra l'**ultimo giorno**, come «già in calendario» finché il mese è in corso. A mese chiuso conta nel
 totale e nelle medie: «A dicembre hai speso 1.100 € e ne hai accantonati 400: 380 € in più di un mese normale sull'intero mese.». Nel mese del pagamento si comporta come `X`
 di § 9.3, con «accantonati a dicembre» al posto di «fuori dal budget». Con entrambe: «di cui 500 € fuori dal budget o accantonati in altri mesi».
+
+**Quando `P` entra nei confronti.** Solo a mese chiuso. Finché il mese a schermo è in corso, l'ultimo giorno compreso, `P` resta «in calendario» e il confronto «agli stessi
+giorni» lo lascia fuori da **entrambi** i lati: altrimenti dal 28 marzo in poi l'accantonato di febbraio, che finisce il 28, peserebbe solo su un lato. Nelle curve `P` sta
+sull'ultimo giorno dell'asse, qualunque sia la lunghezza del mese. Vale per Andamento, Mesi a confronto e variazione. Il tetto invece conta `P` sempre.
 
 **Risparmio** (D-IM27, variante A): la cifra resta entrate − spese; la nota la spiega con la stessa parola di Spese (D-IM34).
 
 | Mese | Sotto Spese | Sotto Risparmio |
 | --- | --- | --- |
 | Dicembre, in corso | «più 400 € accantonati» | «di cui 400 € accantonati»; se il risparmio è minore di `P`, «400 € accantonati» |
+| Dicembre, pagati in parte | «più 400 € accantonati» | «di cui 400 € accantonati, 100 già spesi» |
 | Dicembre, quando li hai pagati tutti | «più 400 € accantonati» | «di cui 400 € accantonati, poi spesi» |
 | Aprile | «di cui 300 € accantonati a dicembre» | «300 € erano già accantonati» |
 
@@ -436,9 +489,23 @@ e lascia aprile com'è. Eliminare la voce la toglie da dicembre.
 
 **Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «accantonata a dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta.
 
-**Letture.** Un mese passato ha bisogno di voci datate dopo la finestra di Tracciamento. Serve una lettura in più, per `userId` e `spendingMonth` tra i mesi della finestra; stessa
-cosa per il piano e per l'email. Con `in` su al massimo 30 mesi dovrebbero bastare gli indici a campo singolo: da verificare in implementazione; se serve un indice composto, si pubblica
-a mano e lo si dice. Le righe lette due volte si uniscono per `id`. Finché la lettura è in corso o fallita, il tetto non si mostra come certo: vale il verdetto generico.
+**Letture.** Un mese passato ha bisogno di voci datate dopo la finestra di Tracciamento: serve una lettura in più, `userId == …` e `spendingMonth in […]` sui mesi della finestra.
+Lo stesso per il piano (al massimo 25 mesi) e per l'email. `in` accetta 30 valori: un intervallo libero più lungo si divide in più letture. Gli indici a campo singolo dovrebbero
+bastare; se in implementazione ne serve uno composto, si pubblica a mano e lo si dice. Le regole Firestore non cambiano.
+
+**Una lettura incompleta non dà mai una cifra di giudizio.** Le due letture formano un solo stato, che la pagina passa a tutti:
+
+| Se la lettura in più è in corso o fallita | Cosa si vede |
+| --- | --- |
+| Totali, Movimenti, conti, barre | come sempre |
+| Verdetto | quello generico |
+| Mosaico | dove sono andati i soldi, senza tetto né budget; budget e quota annuali assenti |
+| Andamento, variazione | la spesa reale, senza confronti |
+| Piano dei budget | lo stato di lettura fallita che ha già |
+| Email | non parte per quell'utente, e l'errore è nel log |
+
+La chiave della lettura sta sotto `queryKeys.expenses.all`, che ogni scrittura di una spesa invalida già (creazione, modifica, eliminazione, «Annulla», «Non ancora»): così si
+aggiornano insieme il mese vecchio e quello nuovo. Un test lo fissa.
 
 ### 9.5 Piano
 
@@ -447,8 +514,8 @@ In quest'ordine, una PR ciascuna.
 | Task | Contenuto | File principali |
 | --- | --- | --- |
 | **IM4** | § 9.2 | `recurringReminders.ts`, `useRecurringReminders.ts`, `recurringReminderService.ts`, `DaControllareTile.tsx`, `ExpenseDialog.tsx`, finestra nuova |
-| **IM5** | §§ 9.1, 9.3 | nuovo `judgedMonth.ts`; `spendingTrend.ts`, `tracciamentoSummary.ts`, `cashflowNarrative.ts`, `AndamentoTile.tsx`, `CashflowKpiTrio.tsx` |
-| **IM6a** | § 9.4: campo, scelta del tetto, lettura, tetto, mosaico, budget annuali, piano, email del budget | `types/expenses.ts`, `ExpenseDialog.tsx`, `expenseService.ts`, `trackingBudget.ts`, `budgetMosaic.ts`, `budgetUtils.ts`, `annualQuota.ts`, `budgetPlan.ts`, `weeklyBudgetEmailService.ts` |
+| **IM5** | §§ 9.1, 9.3 | nuovo `judgedMonth.ts`; `spendingTrend.ts`, `tracciamentoSummary.ts`, `cashflowNarrative.ts`, `AndamentoTile.tsx`, `CashflowKpiTrio.tsx`, `ExpenseTrackingTab.tsx` |
+| **IM6a** | § 9.4: campo, scelta del tetto, lettura, tetto, mosaico, budget annuali, piano, email del budget | `types/expenses.ts`, `ExpenseDialog.tsx`, `expenseService.ts`, `trackingBudget.ts`, `budgetMosaic.ts`, `budgetUtils.ts`, `annualQuota.ts`, `budgetPlan.ts`, `weeklyBudgetEmailService.ts`, `expenseWindows.ts`, `useExpenses.ts`, `ExpenseTrackingTab.tsx`, `app/dashboard/cashflow/page.tsx`, `BudgetPlanDialog.tsx` |
 | **IM6b** | § 9.4: Andamento, variazione, note, elenco, Movimenti | i file di IM5, `commitments.ts`, `TransactionFeed.tsx` |
 
 IM6a e IM6b escono insieme: con la sola prima, Andamento conterebbe ad aprile quello che il tetto conta a dicembre.
@@ -463,13 +530,13 @@ Verifica: § 10.4; e2e sugli emulatori; sul Mac perf:budget, mobile:budget, sgua
 IM5
 Categoria: Critico (proposta)
 Motivo: cambia media, scarto e variazione delle spese già a schermo (buildSpendingTrend, computePeriodDelta).
-Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Specifica: Claude | Critica: Codex (fatta il 27/12) | Codice: Claude | Review: Codex
 Verifica: § 10.5; e2e Tracciamento; sul Mac come IM4
 
 IM6a, IM6b
 Categoria: Critico e diffuso (proposta)
 Motivo: cambia «puoi spendere ancora», budget, piano ed email; ogni lettore del giudizio deve usare lo stesso mese.
-Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Specifica: Claude | Critica: Codex (fatta il 27/12) | Codice: Claude | Review: Codex
 Verifica: § 10.6; e2e di Tracciamento e del piano; sul Mac come IM4
 ```
 
@@ -589,21 +656,34 @@ Marzo: spese 1.500 €. Aprile: entrate 2.000 €, spese 1.800 € di cui 300 �
 3. Variazione su marzo: (1.500 − 1.500) / 1.500 = **0%**. Oggi +20%.
 4. Maggio con 1.500 €, su aprile: **0%**. Oggi (1.500 − 1.800) / 1.800 = −16,7%.
 5. Risparmio di aprile **200 €**, 10,0%, «dopo 300 € fuori dal budget». Con in più un rimborso di 300 €: **500 €**, 21,7%, stessa nota.
-6. Spese fuori dal budget di 800 € invece di 300: risparmio **−300 €**, titolo e tono in rosso come oggi.
+6. Spese complessive 2.300 €, di cui 800 € fuori dal budget: risparmio **−300 €**, titolo e tono in rosso come oggi.
 7. Senza voci fuori dal budget nella finestra ogni cifra e frase resta identica a oggi.
+8. Marzo con 300 € tutti fuori dal budget, aprile con 1.500 € ordinari: marzo giudicato 0 €, nessuna percentuale (né infinito né +100%); marzo conserva i suoi 300 € e
+   resta un mese esistente per Andamento.
 
 ### 10.6 IM6, casi da approvare prima del codice
 
-Tetto 1.700 €. Dicembre 2026: entrate 3.500 €, spese 1.100 €. Regalo −100 € al 15/01/2027 e Weekend −300 € al 15/04/2027, entrambi «di dicembre». Aprile 2027: entrate 2.000 €, spese 1.800 € con il Weekend.
+Tetto 1.700 €. Dicembre 2026: entrate 3.500 €, spese 1.100 €. Regalo −100 € al 15/01/2027 e Weekend −300 € al 15/04/2027, entrambi categoria Regali e accantonati a dicembre. Aprile 2027: entrate 2.000 €, spese 1.800 € con il Weekend.
 
 1. Dicembre: 1.700 − 1.100 − 400 = **200 €**. Spese 1.100 €, risparmio **2.400 €**, «di cui 400 € accantonati». La frase «Hai anche … da pagare» non c'è.
 2. Aprile: 1.700 − 1.500 = **200 €**. Spese 1.800 €, risparmio **200 €**, «300 € erano già accantonati».
 3. Con tetto a 1.450 €: 1.450 − 1.100 − 400 = −50 → «A dicembre il tetto è già tutto impegnato.», 50 € oltre.
-4. Budget Regali di 100 € al mese, niente speso: a dicembre la sua cella non è in rosso; i 400 € stanno in «Accantonati». Regali da 400 € all'anno: usati **400** nel 2026, **0** nel 2027.
-5. Piano 2027 da dicembre: le due voci non sono in `I` né in `G`; nessuna nota «già promessi».
+4. Budget Regali di 100 € al mese, niente speso: a dicembre la sua cella non è in rosso; i 400 € stanno in «Accantonati». In alternativa, Regali da 400 € all'anno: usati **400** nel 2026, **0** nel 2027.
+5. Piano 2027 da dicembre: le due voci non sono in `I` né in `G`; nessuna nota «già promessi». Da gennaio 2027, con 12 mesi di storico, i 400 € alzano `O` di 33,33 € al mese.
 6. Andamento, un mese normale a 1.120 €: dicembre chiuso 1.100 + 400 = 1.500 → **+380 €**. Aprile: giudizio 1.500 €.
-7. Il Weekend costa 330 €: `P` di dicembre **430 €**, «puoi spendere ancora» di aprile ancora **200 €**.
+7. Il Weekend costa 330 €: `P` di dicembre **430 €**, resta **170 €**; aprile: spese **1.830 €**, risparmio **170 €**, «puoi spendere ancora» sempre **200 €**.
 8. Weekend anticipato al 30/12/2026 → `spendingMonth` assente; dicembre: spese 1.400 €, `P` 100, resta **200 €**.
 9. «Fuori dal budget» acceso sul Weekend → `spendingMonth` assente; dicembre 1.700 − 1.100 − 100 = **500 €**; aprile invariato.
 10. Conti, Storico, Analisi e Panoramica identici con qualunque scelta del tetto.
 11. «Aprile» → nessun campo; «Dicembre» → solo `spendingMonth`; «Nessuno» → solo `excludeFromBudget`. Passare da una all'altra cancella il campo di prima.
+12. **Pagato, poi «Non ancora», senza giorno**: Weekend pagato il 15/04, poi «maggio–settembre». Conto **+300 €**. Dicembre: `P` 400, resta 200 €. Aprile: spese 1.500 €, risparmio
+    **500 €**, resta 200 €. Settembre: 300 € di spese reali il 30/09, **0** sul suo tetto.
+13. **Verso l'anno dopo**: novembre 2027, 600 € accantonati e previsti a febbraio 2028, senza storico né serie. Piano 2027: `R` = 0, `I` = `G` = **600**, previsione **600**, al mese **300**.
+    A dicembre il piano 2028 ha `I` = `G` = 0. Pagata in anticipo a ottobre 2027 → `spendingMonth` assente, 600 € in `R` se letta a novembre.
+14. **Niente doppio conteggio**: 15/12, tetto 1.700 €, `S` 1.100, `C` 100, `P` 300 → **200 €** in Tracciamento, nel mosaico e nell'email.
+15. **Stima ad aprile**, a fine mese: tetto **1.500 €**, risparmio 2.000 − 1.800 = **200 €** (non 500).
+16. **31 dicembre**: speso 1.100 €, `P` 400, novembre 1.500 € → confronto **−400 €**. Dal 1° gennaio dicembre vale 1.500 € → **0**.
+17. **Storico cortissimo**: gennaio 2027, unica voce 300 € accantonata a dicembre e pagabile ad aprile → un mese di storico, `O` = **300 €** (non 0).
+18. **`F` invariato**: piano 2027, nessuno storico, 900 € fuori dal budget a marzo → `F` = **900 €**.
+19. **Fuori perimetro**: aprile con tetto 1.700 € e spese 1.800 € di cui 300 accantonati → l'email periodica dice ancora «oltre di 100 €»; i Centri di costo non cambiano.
+20. **Lettura in più fallita** → verdetto generico, mosaico senza tetto, nessun confronto; totali e risparmio invariati.
