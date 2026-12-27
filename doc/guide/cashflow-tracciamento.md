@@ -22,8 +22,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   confronto», «Scegli i mesi», the ceiling zone; `actualCurve` is the dotted line of the money) and the spending
   change of the tile and of the verdict (`computeJudgedDelta`). Money: totals, savings, bars, deficit months, best
   and worst, «Fine mese», income's change. A figure that left something out says it beside itself
-  (`describeSpendingTrend`, `describeDeltaLeftOut`, `describeSavingsLeftOut`), for the same window as the figure;
-  savings are never recomputed «without». Analisi and Panoramica stay on money (D-IM32), so their change can
+  (`describeSpendingTrend`, `describeLeftOut`), for the same window as the figure: «di cui …», then «senza
+  quelli, …» before the change (D-IM35); savings carry no note and are never recomputed «without». Analisi and Panoramica stay on money (D-IM32), so their change can
   differ from this tab's. A previous side made only of such rows is zero: no percentage.
 - **«Impegni da pagare»** (IM1, doc/impegni-da-pagare §§ 5.1, 5.2, 6; `lib/utils/commitments.ts`,
   `tiles/ImpegniTile.tsx`, e2e `cashflow.impegni{,.mobile}.spec.ts`): single expenses dated after today (or with no day, IM2), no

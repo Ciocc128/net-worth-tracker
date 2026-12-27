@@ -11,9 +11,8 @@ import { buildSpendingTrend, readSpendingTrend, type TrendMonthPeriod } from '@/
 import { computeJudgedDelta, filterExpensesByPeriod, summarizePeriodCashflow } from '@/lib/utils/tracciamentoSummary';
 import {
   buildCashflowVerdict,
-  describeDeltaLeftOut,
+  describeLeftOut,
   describeMonthsComparison,
-  describeSavingsLeftOut,
   describeSpendingTrend,
 } from '@/lib/utils/cashflowNarrative';
 import { narrativeToText as rawText, type Narrative } from '@/lib/utils/narrative';
@@ -144,18 +143,19 @@ describe('§ 10.5 — the change in spending', () => {
   it('should read April against March without the 300 € (case 3: 0% instead of +20%)', () => {
     const delta = computeJudgedDelta(of(4), of(3));
     expect(delta.expenses).toBe(0);
-    expect(plain(describeDeltaLeftOut(delta))).toBe('senza 300 € fuori dal budget');
+    const words = describeLeftOut(splitJudgedRows(of(4)).leftOut, delta);
+    expect([plain(words.ofWhich), words.without]).toEqual(['di cui 300 € fuori dal budget', 'senza quelli']);
   });
 
   it('should read May against April without them (case 4: 0% instead of −16,7%)', () => {
     const delta = computeJudgedDelta(of(5), of(4));
     expect(delta.expenses).toBe(0);
     // Only the comparison side had one: no amount, the figure is not about it.
-    expect(describeDeltaLeftOut(delta)).toBe('senza le spese fuori dal budget');
+    expect(describeLeftOut(splitJudgedRows(of(5)).leftOut, delta)).toEqual({ ofWhich: null, without: 'senza le spese fuori dal budget' });
   });
 
   it('should say nothing when neither side had one (case 7)', () => {
-    expect(describeDeltaLeftOut(computeJudgedDelta(of(3), of(2)))).toBeNull();
+    expect(describeLeftOut(0, computeJudgedDelta(of(3), of(2)))).toEqual({ ofWhich: null, without: null });
   });
 
   it('should print no percentage against a month made only of rows left out (case 8)', () => {
@@ -163,7 +163,6 @@ describe('§ 10.5 — the change in spending', () => {
     const april = [row(-1500, at(2027, 4, 5))];
     const delta = computeJudgedDelta(april, march);
     expect(delta.expenses).toBeNull();
-    expect(describeDeltaLeftOut(delta)).toBeNull();
     // March keeps its money and is still a month of the trend.
     expect(summarizePeriodCashflow(march).expenses).toBe(300);
     const trend = buildSpendingTrend([...march, ...april], APRIL, at(2027, 4, 25));
@@ -178,18 +177,19 @@ describe('§ 10.5 — the change in spending', () => {
       totals: summarizePeriodCashflow(of(4)),
       delta: computeJudgedDelta(of(4), of(3)),
       scheduled: { count: 0, expenses: 0, income: 0, throughMonth: null },
+      leftOut: { period: 300, lived: 300 },
     });
-    expect(text(verdict.sentence)).toContain('spese 1.800 €, invariate su marzo, senza 300 € fuori dal budget.');
+    expect(text(verdict.sentence)).toContain('spese 1.800 € (di cui 300 € fuori dal budget); senza quelli, invariate su marzo.');
   });
 });
 
 describe('§ 10.5 — the savings stay money (D-IM26)', () => {
-  it('should keep 200 € and 10% and name the 300 € beside them (case 5)', () => {
+  it('should keep 200 € and 10% with the 300 € inside the spending (case 5, D-IM35)', () => {
     const totals = summarizePeriodCashflow(APRIL_ROWS);
     expect(totals.net).toBe(200);
     expect(totals.savingsRate).toBeCloseTo(10, 5);
-    expect(plain(describeSavingsLeftOut(splitJudgedRows(APRIL_ROWS).leftOut))).toBe('dopo 300 € fuori dal budget');
-    // With a 300 € refund the income holds it: 500 of 2300 = 21,7%, the same note.
+    expect(plain(describeLeftOut(splitJudgedRows(APRIL_ROWS).leftOut, null).ofWhich)).toBe('di cui 300 € fuori dal budget');
+    // With a 300 € refund the income holds it: 500 of 2300 = 21,7%.
     const refunded = [...APRIL_ROWS, row(300, at(2027, 4, 20))];
     expect(summarizePeriodCashflow(refunded).net).toBe(500);
     expect(summarizePeriodCashflow(refunded).savingsRate).toBeCloseTo(21.739, 2);

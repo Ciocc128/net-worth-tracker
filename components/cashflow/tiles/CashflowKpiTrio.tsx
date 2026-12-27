@@ -1,7 +1,7 @@
 import type { PeriodCashflowTotals } from '@/lib/utils/tracciamentoSummary';
 import { cachedFormatCurrencyEUR, formatEuroMinus } from '@/lib/utils/formatters';
 import { formatNumber, formatPercentage } from '@/lib/services/chartService';
-import { printedDelta } from '@/lib/utils/cashflowNarrative';
+import { printedDelta, type LeftOutWords } from '@/lib/utils/cashflowNarrative';
 import { cn } from '@/lib/utils';
 import { LIFTED_FIGURE_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { SeriesDot } from '@/components/ui/series-dot';
@@ -34,22 +34,30 @@ export function netFigureClass(net: number): string {
   return 'text-foreground';
 }
 
-function DeltaLine({ delta, positiveGood, previousLabel, note = null, lifted = false }: { delta: number | null; positiveGood: boolean; previousLabel: string | null; note?: string | null; lifted?: boolean }) {
-  // No previous period, or a zero base: the line is absent rather than a placeholder.
-  if (delta === null) return null;
+function DeltaLine({ delta, positiveGood, previousLabel, leftOut = null, lifted = false }: { delta: number | null; positiveGood: boolean; previousLabel: string | null; leftOut?: LeftOutWords | null; lifted?: boolean }) {
   const lineClass = cn('text-[11px] text-muted-foreground', lifted && LIFTED_FIGURE_CLASS);
+  // What the figure above holds, said first; the change under it is read without it (D-IM35).
+  const ofWhich = leftOut?.ofWhich ? <p className={lineClass}>{leftOut.ofWhich}</p> : null;
+  // No previous period, or a zero base: the change is absent rather than a placeholder.
+  if (delta === null) return ofWhich;
+  const lead = leftOut?.without ? `${leftOut.without}, ` : '';
   // Decided on the printed figure: a 0,04% change prints as 0,0% and reads as no change.
   const printed = printedDelta(delta);
-  const tail = note ? `, ${note}` : '';
-  if (printed === 0) return <p className={lineClass}>{previousLabel ? `come ${previousLabel}` : 'invariate'}{tail}</p>;
   return (
-    <p className={lineClass}>
-      <span className={cn('font-mono tabular-nums', deltaClass(delta, positiveGood))}>
-        {delta > 0 ? '↑' : '↓'} {formatPercentage(printed, 1)}
-      </span>
-      {previousLabel && <> vs {previousLabel}</>}
-      {tail}
-    </p>
+    <>
+      {ofWhich}
+      {printed === 0 ? (
+        <p className={lineClass}>{lead}{previousLabel ? `come ${previousLabel}` : 'invariate'}</p>
+      ) : (
+        <p className={lineClass}>
+          {lead}
+          <span className={cn('font-mono tabular-nums', deltaClass(delta, positiveGood))}>
+            {delta > 0 ? '↑' : '↓'} {formatPercentage(printed, 1)}
+          </span>
+          {previousLabel && <> vs {previousLabel}</>}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -63,10 +71,8 @@ interface CashflowKpiTrioProps {
    * prints ONE caption for both under the trio (Analisi, whose baseline is a long window name).
    */
   previousLabel: string | null;
-  /** What the spending change left out (`describeDeltaLeftOut`, Tracciamento only: Analisi's change stays on money). */
-  expensesDeltaNote?: string | null;
-  /** What the savings are after (`describeSavingsLeftOut`, Tracciamento only). */
-  savingsNote?: string | null;
+  /** How Spese and its change name the «Fuori dal budget» rows (`describeLeftOut`, Tracciamento only: Analisi's stays on money). */
+  expensesLeftOut?: LeftOutWords | null;
   /**
    * The three values are the phone's strip (The Lifted-Figure Rule; doc/guide/cashflow-tracciamento.md
    * § Composizione mobile): hidden below `desktop:` by `LIFTED_FIGURE_CLASS`; the labels, the deltas,
@@ -94,7 +100,7 @@ interface CashflowKpiTrioProps {
  * read, through the tab's `FigureMemory`). The savings rate and
  * the coverage ratio sit together on purpose: same relationship, two units.
  */
-export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLabel, expensesDeltaNote = null, savingsNote = null, lifted = false, expensesDeltaLifted = false, showCoverage = true, className }: CashflowKpiTrioProps) {
+export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLabel, expensesLeftOut = null, lifted = false, expensesDeltaLifted = false, showCoverage = true, className }: CashflowKpiTrioProps) {
   const { income, expenses, net, savingsRate, coverageRatio } = totals;
   const valueClass = cn(KPI_VALUE_CLASS, lifted && LIFTED_FIGURE_CLASS);
   return (
@@ -111,7 +117,7 @@ export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLa
         <p className={cn(valueClass, expenses > 0 ? 'text-expense-figure' : 'text-muted-foreground')}>
           <SettledFigure value={expenses} format={formatExactEuro} memoryKey="trio:expenses" smallCents />
         </p>
-        <DeltaLine delta={expensesDelta} positiveGood={false} previousLabel={previousLabel} note={expensesDeltaNote} lifted={expensesDeltaLifted} />
+        <DeltaLine delta={expensesDelta} positiveGood={false} previousLabel={previousLabel} leftOut={expensesLeftOut} lifted={expensesDeltaLifted} />
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className={TILE_SUB_EYEBROW_CLASS}>Risparmio</p>
@@ -126,7 +132,6 @@ export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLa
           ) : (
             <span>—</span>
           )}
-          {savingsNote && `, ${savingsNote}`}
           {showCoverage && coverageRatio !== null && (
             <>
               {' '}
