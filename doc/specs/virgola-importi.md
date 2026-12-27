@@ -709,3 +709,13 @@ italiano e in uno inglese. I limiti della composizione ideale non hanno un caso 
 
 Peso (build cloud contro main `4c66ce8`): tetti di FIRE, Impostazioni e Traguardi alzati a 881, 685 e 841
 (`doc/guide/velocita.md`, confermati da Giorgio il 27/12).
+
+### Correzioni dalla review di VI3a–VI3c (27/12/2026, D-VI10)
+
+Verdetto: approvabile dopo R1; nessun salvataggio trovato che cambi una cifra non toccata.
+
+| Rilievo | Correzione |
+|---|---|
+| R1: un testo illeggibile superato da un altro campo (l'inflazione sposta la stima delle obbligazioni) fermava «Salva» e segnava la scheda | Quando il mercato cambia, `settingsDraftReducer` scarta i testi il cui campo mostra ormai un'altra cifra |
+| R2: «Prova» degli obiettivi calcolava con l'ultima cifra letta di un limite illeggibile o oltre 100 | «Prova» si spegne e il risultato sparisce (`findObjectivesLimitProblem`, la stessa regola di «Salva») |
+| R3: «Salva il piano» poteva nominare un campo e mettere il cursore su un altro | `buildPlanPayload` dà messaggio e `fieldId` dallo stesso controllo |

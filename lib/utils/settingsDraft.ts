@@ -72,6 +72,7 @@ import {
   toMonteCarloMarketSettings,
   type MonteCarloMarketDraft,
   type MonteCarloMarketOrigin,
+  buildMarketNumbers,
 } from '@/lib/utils/monteCarloMarket';
 import { findMonteCarloMarketProblems, type MonteCarloMarketProblem } from '@/lib/utils/monteCarloMarketValidation';
 
@@ -568,6 +569,31 @@ export function findSettingsFigureProblem(slices: SettingsSlices): { tab: Settin
 /** The texts that cannot be read, as a part of the dirty key: an unreadable field is an edit «Salva» must refuse. */
 const unreadTexts = (drafts: (NumberDraft | undefined)[]) => drafts.map((draft) => (draft && isUnreadable(draft) ? draft.text : ''));
 
+/** The figure a market field shows under `key`: the frozen anchors serve, since only its change is read. */
+function marketFigures(market: MonteCarloMarketDraft): (key: string) => number | undefined {
+  const numbers = buildMarketNumbers(market.overrides);
+  return (key) => {
+    if (key === 'inflation') return numbers.inflationRate;
+    if (key === 'spread') return market.leverageSpread;
+    if (key.startsWith('corr:')) return market.correlations[Number(key.slice(5))];
+    const [, cls, field] = key.split(':');
+    return numbers.classes[cls as MonteCarloClass][field as keyof typeof MARKET_FIELD_NAMES];
+  };
+}
+
+/**
+ * Drops the texts an edit elsewhere has written over (the inflation moves the estimate of Obbligazioni, the hedge a
+ * volatility): the field already shows the new figure, so its old text must neither stop «Salva» nor mark the tab.
+ */
+function dropSupersededTexts(typed: TypedFigures | undefined, before: MonteCarloMarketDraft, after: MonteCarloMarketDraft): TypedFigures | undefined {
+  if (!typed) return typed;
+  const was = marketFigures(before);
+  const is = marketFigures(after);
+  return Object.fromEntries(
+    Object.entries(typed).filter(([key, entry]) => entry && (Object.is(was(key), is(key)) || Object.is(entry.applied, is(key))))
+  );
+}
+
 // ─── Avanzate helpers ───────────────────────────────────────────────────────────────────
 
 /**
@@ -739,7 +765,11 @@ export function settingsDraftReducer(state: SettingsDraft, action: SettingsDraft
       return { ...state, slices: { ...state.slices, cashflow: { ...state.slices.cashflow, ...action.patch } } };
     case 'investimenti/set':
       return { ...state, slices: { ...state.slices, investimenti: { ...state.slices.investimenti, ...action.patch } } };
-    case 'avanzate/set':
-      return { ...state, slices: { ...state.slices, avanzate: { ...state.slices.avanzate, ...action.patch } } };
+    case 'avanzate/set': {
+      const before = state.slices.avanzate;
+      const avanzate = { ...before, ...action.patch };
+      if (action.patch.market) avanzate.typed = dropSupersededTexts(avanzate.typed, before.market, avanzate.market);
+      return { ...state, slices: { ...state.slices, avanzate } };
+    }
   }
 }
