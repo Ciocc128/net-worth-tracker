@@ -41,21 +41,19 @@ vi.mock('firebase/firestore', () => {
     },
   };
 });
-vi.mock('@/lib/services/expenseService', () => ({
-  StaleExpenseError: class StaleExpenseError extends Error {},
-  expenseFromSnapshot: (snapshot: { id: string; data: () => Data }) => {
-    const data = snapshot.data();
-    return { ...data, id: snapshot.id, date: (data.date as { toDate: () => Date }).toDate() };
-  },
-  forgetPayslipLinks: async () => {},
-  prepareExpenseFee: (_user: string, _parent: unknown, existing: Expense | null) => ({
-    effects: [],
-    feeExpenseId: existing?.id ?? null,
-    existing,
-    write: () => {},
-    after: async () => {},
-  }),
-}));
+// The fee's own rule is the REAL one (`prepareExpenseFee`): its effect on the account and its write are under test.
+vi.mock('@/lib/services/expenseService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/services/expenseService')>();
+  return {
+    prepareExpenseFee: actual.prepareExpenseFee,
+    StaleExpenseError: class StaleExpenseError extends Error {},
+    expenseFromSnapshot: (snapshot: { id: string; data: () => Data }) => {
+      const data = snapshot.data();
+      return { ...data, id: snapshot.id, date: (data.date as { toDate: () => Date }).toDate() };
+    },
+    forgetPayslipLinks: async () => {},
+  };
+});
 vi.mock('@/lib/services/cashBalanceReconciliation', () => ({ applyBalanceEffects: vi.fn() }));
 vi.mock('@/lib/services/debtRepaymentService', () => ({ applyDebtRepayments: vi.fn() }));
 vi.mock('@/lib/services/dashboardOverviewInvalidation', () => ({ invalidateDashboardOverviewSummary: async () => {} }));
@@ -134,9 +132,20 @@ describe('«Sposta» to a new day', () => {
     expect(stored()).not.toHaveProperty('debtPrincipalRepaid');
   });
 
-  it('the fee gives back with its row (300 + 2) and a row already moved elsewhere is refused', async () => {
+  it('the fee gives back with its row (1698 + 300 + 2) and moves to the new day with it', async () => {
     const shown = weekend({ transferFeeExpenseId: 'fee' });
     store.set('expenses/fee', { type: 'variable', amount: -2, date: { toDate: () => DUE }, linkedCashAssetId: 'conto' });
+    store.set('assets/conto', { quantity: 1698 });
+    const result = await postponeExpense(shown, { kind: 'day', date: LATER }, NOW);
+    expect(balance()).toBe(2000);
+    expect(result.returned).toBe(302);
+    expect(store.get('expenses/fee')).toMatchObject({ amount: -2, balancePending: true });
+    expect((store.get('expenses/fee')!.date as { toDate: () => Date }).toDate()).toEqual(LATER);
+    expect(stored().transferFeeExpenseId).toBe('fee');
+  });
+
+  it('a row already moved elsewhere is refused and nothing moves', async () => {
+    const shown = weekend();
     store.set('expenses/w', { ...stored(), date: { toDate: () => LATER } });
     await expect(postponeExpense(shown, { kind: 'day', date: LATER }, NOW)).rejects.toThrow(StaleExpenseError);
     expect(balance()).toBe(1700);
@@ -155,6 +164,14 @@ describe('«Sposta» with no day (§ 10.4.4)', () => {
     expect(balance()).toBe(2000);
     expect(stored()).toMatchObject({ expectedFrom: '2027-05', linkedCashAssetId: null, balancePending: false });
     expect((stored().date as { toDate: () => Date }).toDate().toISOString().slice(0, 10)).toBe('2027-06-30');
+  });
+
+  it('R6: on the last day of April, «entro aprile» is accepted and gives the 300 back', async () => {
+    const lastDay = new Date('2027-04-30T12:00:00Z');
+    // The technical date of the period is today: the guard on a future day is for a certain day only (§ 5.3).
+    await postponeExpense(weekend(), { kind: 'period', from: '2027-04', until: '2027-04' }, lastDay);
+    expect(balance()).toBe(2000);
+    expect(stored()).toMatchObject({ expectedFrom: '2027-04', linkedCashAssetId: null, balancePending: false });
   });
 
   it('a row with a fee keeps its day', async () => {

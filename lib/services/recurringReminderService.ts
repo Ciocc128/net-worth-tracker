@@ -215,8 +215,9 @@ export async function postponeExpense(
   const undated = target.kind === 'period';
   if (undated && shown.transferFeeExpenseId) throw new Error('A row with a fee keeps its day');
   const date = target.kind === 'day' ? target.date : lastDayOfMonth(target.until);
-  // Only forwards: nothing is applied here, only given back.
-  if (!settlesLater(date, now)) throw new Error('A row is moved to a day still to come');
+  // A certain day only forwards: nothing is applied here, only given back. A period's technical date may be
+  // today (the month's last day, § 5.3): it names no account, so nothing is applied either.
+  if (!undated && !settlesLater(date, now)) throw new Error('A row is moved to a day still to come');
 
   const written = await runTransaction(db, async (tx) => {
     const stored = await readShownRow(tx, shown);
