@@ -32,6 +32,8 @@ interface TrendDatum {
   spent: number | null;
   calendar: number | null;
   comparison: number | null;
+  /** With the «Fuori dal budget» rows back in: the dotted line. */
+  actual: number | null;
 }
 
 const TOOLTIP_STYLE = {
@@ -42,6 +44,9 @@ const TOOLTIP_STYLE = {
   boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
   maxWidth: 260,
 } as const;
+
+/** The dotted line's name, in the legend and in the tooltip. */
+export const TREND_ACTUAL_LABEL = 'Con le spese fuori dal budget';
 
 /**
  * The ordinate's tick: thousands keep one decimal when the step is not whole («0,5k €», «1,5k €»). The shared
@@ -75,6 +80,7 @@ export function buildTrendData(trend: SpendingTrend, chosen: TrendComparison | n
       spent: day <= spentDays ? trend.spent[i] : null,
       calendar: showCalendar && day >= Math.max(spentDays, 1) ? trend.withCalendar[i] : null,
       comparison: chosen?.series?.[i] ?? null,
+      actual: trend.actualCurve?.[i] ?? null,
     };
   });
 }
@@ -87,7 +93,7 @@ export function trendYMax(data: readonly TrendDatum[], cap: number | null): numb
   if (!cap) return null;
   let max = cap;
   for (const d of data) {
-    for (const v of [d.spent, d.calendar, d.comparison]) if (v !== null && v > max) max = v;
+    for (const v of [d.spent, d.calendar, d.comparison, d.actual]) if (v !== null && v > max) max = v;
   }
   const withRoom = max === cap ? cap * 1.25 : max * 1.08;
   return Math.ceil(withRoom / 100) * 100;
@@ -113,6 +119,11 @@ function TrendTooltip({ active, payload, monthShort, comparisonLabel }: TrendToo
         <span className="text-muted-foreground">
           {point.spent !== null ? 'Speso' : 'Con il calendario'}{' '}
           <span className="font-mono text-[13px] font-semibold tabular-nums text-card-foreground">{cachedFormatCurrencyEUR(mine, true)}</span>
+        </span>
+      )}
+      {point.actual !== null && point.actual !== mine && (
+        <span className="text-muted-foreground">
+          {TREND_ACTUAL_LABEL} <span className="font-mono font-semibold tabular-nums text-card-foreground">{cachedFormatCurrencyEUR(point.actual, true)}</span>
         </span>
       )}
       {comparisonLabel && point.comparison !== null && (
@@ -194,6 +205,20 @@ export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel, cap 
             stroke={comparisonColor}
             strokeWidth={1.75}
             strokeDasharray="5 4"
+            dot={false}
+            activeDot={false}
+          />
+        )}
+        {trend.actualCurve && (
+          <Line
+            {...chartMotion}
+            type="monotone"
+            dataKey="actual"
+            name={TREND_ACTUAL_LABEL}
+            stroke="var(--hero-series)"
+            strokeWidth={1.75}
+            strokeDasharray="1 4"
+            strokeLinecap="round"
             dot={false}
             activeDot={false}
           />

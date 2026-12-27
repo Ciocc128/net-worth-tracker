@@ -8,7 +8,7 @@
 > differenza si segnala al proprietario prima di implementarla.
 > Per i passi di § 9 (IM4–IM6): https://claude.ai/artifact/NcsQCTecaaatUzyGypQkSF, che supera gli schizzi precedenti degli stessi passi.
 >
-> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni, categorie e casi approvati. **IM4: codice scritto** (2026-12-27), in attesa della review di Codex; IM5 e IM6 da scrivere.
+> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni, categorie e casi approvati. **IM4: codice scritto** (2026-12-27), in attesa della review di Codex; **IM5: codice scritto** (2026-12-27), in attesa della PR; IM6 da scrivere.
 > Prima di allora: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
 > (`lib/utils/commitments.ts`, `ImpegniTile.tsx`). **IM2: casi di § 10.2 approvati e codice scritto** il 2026-12-26
 > (`lib/utils/expectedPeriod.ts`, § 5.5 «Nel codice»), in attesa della review di Codex.
@@ -385,7 +385,7 @@ Supera D-PR8 per le sole voci singole; il resto di quella decisione vale.
 
 **Ogni confronto tra spese toglie le spese «fuori dal budget» da entrambi i lati** (D-IM25); nessun totale cambia. L'importo `X` nominato accanto a una cifra copre
 sempre lo stesso periodo di quella cifra: fino a oggi nella frase di Andamento, la finestra confrontata nella didascalia della variazione, il periodo intero con il calendario
-sotto Risparmio. Lo stesso vale per `A` in § 9.4. Se il periodo di confronto, tolte quelle spese, vale 0 la percentuale non c'è, come oggi; il mese resta un mese esistente.
+sotto Spese. Lo stesso vale per `A` in § 9.4. Se il periodo di confronto, tolte quelle spese, vale 0 la percentuale non c'è, come oggi; il mese resta un mese esistente.
 
 - **Andamento, giorno per giorno**: area, calendario, tre confronti e zona «oltre il tetto» sul giudizio. Con `X > 0` una linea a puntini
   mostra il totale vero, voce di legenda «Con le spese fuori dal budget».
@@ -394,9 +394,9 @@ sotto Risparmio. Lo stesso vale per `A` in § 9.4. Se il periodo di confronto, t
 - **Mesi a confronto**: tutti i punti, la media, il minimo e il massimo sul giudizio. Frase con `X > 0`: «Al 25 aprile hai speso 1.500 € senza
   i 300 € fuori dal budget, come la media.», poi la posizione di oggi.
 - **«Scegli i mesi»**: totali e «fuori scala» sul giudizio. Le scelte salvate restano: nominano un mese, non una cifra.
-- **Variazione delle spese** (riquadro e frase in alto, ogni periodo con un confronto): giudizio contro giudizio. Con `X > 0` la didascalia aggiunge
-  «, senza 300 € fuori dal budget»; se la spesa esclusa è solo nel periodo di confronto, «, senza le spese fuori dal budget».
-- **Risparmio**: cifra e tasso di oggi; con `X > 0` la didascalia diventa «10,0%, dopo 300 € fuori dal budget». **Mai** un secondo risparmio «senza»
+- **Variazione delle spese** (riquadro e frase in alto, ogni periodo con un confronto): giudizio contro giudizio. Con `X > 0` sotto Spese si legge
+  «di cui 300 € fuori dal budget» e il confronto apre con «senza quelli, » solo se ha tolto proprio quell'importo; se ha tolto altro (spese ancora da fare, o solo il periodo di confronto), «senza le spese fuori dal budget, »; se non ha tolto niente, nessuna premessa (D-IM35).
+- **Risparmio**: cifra, tasso e didascalia di oggi (D-IM35). **Mai** un secondo risparmio «senza»
   (D-IM26): se la spesa è un acquisto rimborsato, il rimborso è già tra le entrate e verrebbe contato due volte.
 - **Restano reali**: titolo e tono del verdetto generico, mesi in deficit, migliore e peggiore, barre, «Fine mese» senza tetto. Un mese in cui esce più
   di quanto entra resta in rosso.
@@ -559,6 +559,7 @@ Dal proprietario il 2026-12-27 alle 15:23, sulla pagina degli schizzi; D-IM34 da
 | D-IM32 | Cambiano solo Tracciamento, piano dei budget ed email del budget. | Anche Analisi e Panoramica: non tornerebbero con Storico. |
 | D-IM33 | Sulle spese future una scelta sola, «Su quale tetto pesa? Aprile · Dicembre · Nessuno». | Due interruttori, «Fuori dal budget» e «È una spesa di dicembre»: si escludono a vicenda e sembrano due modi di fare la stessa cosa. |
 | D-IM34 | I soldi messi da parte per una spesa assegnata a un altro mese si chiamano «accantonati». Le frasi sotto Spese e Risparmio sono quelle di § 9.4 (approvate alle 17:28). | «Già promessi»: vale per ogni impegno della lista, anche per quelli che non pesano su dicembre. |
+| D-IM35 | Scritte di IM5 (2026-12-27, sugli schizzi): sotto Spese «di cui 300 € fuori dal budget», poi «senza quelli, ↓ x% vs …»; il Risparmio non ha nota; la frase in alto dice «spese 1.800 € (di cui 300 € fuori dal budget); senza quelli, …». Sostituisce le didascalie di § 9.3; resta la regola di D-IM26 (mai un secondo risparmio). Le frasi di IM6 (D-IM34) si ricontrollano con IM6. | «senza 300 € fuori dal budget» dopo la percentuale: letta come 2.000 € più 300. «confronto su 1.700 €»: scartata. |
 
 **P1 · Doppia registrazione** (aperto). Chi registra una spesa nuova invece di aprire l'impegno la conta due volte. IM4 lo fa emergere il giorno previsto («Non la pago più» toglie
 il doppione); l'avviso nella finestra della spesa resta da valutare dopo l'uso.
@@ -655,7 +656,7 @@ Marzo: spese 1.500 €. Aprile: entrate 2.000 €, spese 1.800 € di cui 300 �
 2. Aprile chiuso: scarto 1.500 − 1.500 = **0**, «come un mese normale». Oggi +300 €.
 3. Variazione su marzo: (1.500 − 1.500) / 1.500 = **0%**. Oggi +20%.
 4. Maggio con 1.500 €, su aprile: **0%**. Oggi (1.500 − 1.800) / 1.800 = −16,7%.
-5. Risparmio di aprile **200 €**, 10,0%, «dopo 300 € fuori dal budget». Con in più un rimborso di 300 €: **500 €**, 21,7%, stessa nota.
+5. Risparmio di aprile **200 €**, 10,0%; sotto Spese «di cui 300 € fuori dal budget» (D-IM35). Con in più un rimborso di 300 €: **500 €**, 21,7%.
 6. Spese complessive 2.300 €, di cui 800 € fuori dal budget: risparmio **−300 €**, titolo e tono in rosso come oggi.
 7. Senza voci fuori dal budget nella finestra ogni cifra e frase resta identica a oggi.
 8. Marzo con 300 € tutti fuori dal budget, aprile con 1.500 € ordinari: marzo giudicato 0 €, nessuna percentuale (né infinito né +100%); marzo conserva i suoi 300 € e

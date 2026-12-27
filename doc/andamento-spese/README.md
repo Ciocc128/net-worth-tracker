@@ -195,6 +195,10 @@ Prese dal proprietario il 2026-10-25 («mi torna tutto», con lo stile del grafi
 
 ## 10. Criteri di accettazione
 
+> Dal 2026-12-27 (IM5, `doc/impegni-da-pagare` § 9.3) i confronti tolgono le spese «Fuori dal budget»: i 30 € del 12 ottobre
+> nella fixture A escono da curve e confronti, e gli scarti diventano quelli di `__tests__/spendingTrend.test.ts` (media −23 €,
+> settembre +2 €). I totali restano 1.182 € e 1.502 €.
+
 Valori di riferimento (test di `spendingTrend` e `cashflowNarrative`); oggi = 25/10/2026, periodo ottobre 2026.
 
 **Fixture A** — righe:
