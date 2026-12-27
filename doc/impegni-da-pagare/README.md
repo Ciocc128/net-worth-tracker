@@ -8,7 +8,7 @@
 > differenza si segnala al proprietario prima di implementarla.
 > Per i passi di § 9 (IM4–IM6): https://claude.ai/artifact/NcsQCTecaaatUzyGypQkSF, che supera gli schizzi precedenti degli stessi passi.
 >
-> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni prese, casi da approvare prima del codice.
+> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni, categorie e casi approvati; codice da scrivere.
 > Prima di allora: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
 > (`lib/utils/commitments.ts`, `ImpegniTile.tsx`). **IM2: casi di § 10.2 approvati e codice scritto** il 2026-12-26
 > (`lib/utils/expectedPeriod.ts`, § 5.5 «Nel codice»), in attesa della review di Codex.
@@ -294,7 +294,7 @@ Il JS di `/dashboard/cashflow` è già sopra il tetto (`doc/STATUS.md` § 3): IM
 
 > **Stato**: specifica del 2026-12-27, rivista con lui sugli schizzi. **Decisioni D-IM22–D-IM33 prese** il 2026-12-27 alle 15:23
 > (§ 9.6). Critica di Codex su IM5 e IM6 (27/12, su a55a748): «approvabile con correzioni», nove bloccanti verificati sul codice e recepiti qui.
-> Prima del codice restano da approvare le categorie (§ 9.5) e i casi di §§ 10.4–10.6.
+> **Categorie (§ 9.5) e casi di §§ 10.4–10.6 approvati** il 2026-12-27 alle 17:28: il codice può partire da IM4.
 > Riferimento visivo: la pagina «Ultimi passi degli accantonamenti» (link in testa al dossier); vale il testo.
 
 ### 9.1 Il principio: soldi e giudizio
@@ -522,19 +522,19 @@ IM6a e IM6b escono insieme: con la sola prima, Andamento conterebbe ad aprile qu
 
 ```
 IM4
-Categoria: Critico (proposta)
+Categoria: Critico
 Motivo: «Non ancora» restituisce soldi a un conto e sposta una voce (editedRowSettlement, applyBalanceEffects, applyDebtRepaymentEdit).
 Specifica: Claude | Critica: nessuna (nessun calcolo nuovo) | Codice: Claude | Review: Codex
 Verifica: § 10.4; e2e sugli emulatori; sul Mac perf:budget, mobile:budget, sguardo a 1440/390
 
 IM5
-Categoria: Critico (proposta)
+Categoria: Critico
 Motivo: cambia media, scarto e variazione delle spese già a schermo (buildSpendingTrend, computePeriodDelta).
 Specifica: Claude | Critica: Codex (fatta il 27/12) | Codice: Claude | Review: Codex
 Verifica: § 10.5; e2e Tracciamento; sul Mac come IM4
 
 IM6a, IM6b
-Categoria: Critico e diffuso (proposta)
+Categoria: Critico e diffuso
 Motivo: cambia «puoi spendere ancora», budget, piano ed email; ogni lettore del giudizio deve usare lo stesso mese.
 Specifica: Claude | Critica: Codex (fatta il 27/12) | Codice: Claude | Review: Codex
 Verifica: § 10.6; e2e di Tracciamento e del piano; sul Mac come IM4
@@ -558,7 +558,7 @@ Dal proprietario il 2026-12-27 alle 15:23, sulla pagina degli schizzi; D-IM34 da
 | D-IM31 | In Andamento entra l'ultimo giorno del mese di giudizio. | Fuori da entrambi i mesi: sparirebbe da ogni media. |
 | D-IM32 | Cambiano solo Tracciamento, piano dei budget ed email del budget. | Anche Analisi e Panoramica: non tornerebbero con Storico. |
 | D-IM33 | Sulle spese future una scelta sola, «Su quale tetto pesa? Aprile · Dicembre · Nessuno». | Due interruttori, «Fuori dal budget» e «È una spesa di dicembre»: si escludono a vicenda e sembrano due modi di fare la stessa cosa. |
-| D-IM34 | I soldi messi da parte per una spesa assegnata a un altro mese si chiamano «accantonati». Le frasi di § 9.4 sotto Spese e Risparmio sono una proposta, da confermare. | «Già promessi»: vale per ogni impegno della lista, anche per quelli che non pesano su dicembre. |
+| D-IM34 | I soldi messi da parte per una spesa assegnata a un altro mese si chiamano «accantonati». Le frasi sotto Spese e Risparmio sono quelle di § 9.4 (approvate alle 17:28). | «Già promessi»: vale per ogni impegno della lista, anche per quelli che non pesano su dicembre. |
 
 **P1 · Doppia registrazione** (aperto). Chi registra una spesa nuova invece di aprire l'impegno la conta due volte. IM4 lo fa emergere il giorno previsto («Non la pago più» toglie
 il doppione); l'avviso nella finestra della spesa resta da valutare dopo l'uso.
@@ -633,7 +633,7 @@ La colonna «Oggi» dei casi 1, 2, 3 e 5 è stata verificata eseguendo il codice
 14. **Arrotondamento**: 1.000 promessi, nessuno storico, `r` = 12, budget al mese → «Usa» **90** (non 80); all'anno 1.000. Con 1.020
     all'anno → 1.020 (non 1.000).
 
-### 10.4 IM4, casi da approvare prima del codice
+### 10.4 IM4, casi approvati il 2026-12-27
 
 Conto a 2.000 €; Weekend −300 € registrato il 25/12/2026 per il 15/04/2027.
 
@@ -647,7 +647,7 @@ Conto a 2.000 €; Weekend −300 € registrato il 25/12/2026 per il 15/04/2027
 7. Non chiedono: una spesa di oggi scritta oggi; una del 10 scritta il 12; un'entrata; un trasferimento; una commissione; una voce senza giorno.
 8. Lisbona, senza giorno: il 12/06 «So il giorno», 12 giugno → nessuna domanda. Una voce già pagata e riportata nel futuro chiederà di nuovo.
 
-### 10.5 IM5, casi da approvare prima del codice
+### 10.5 IM5, casi approvati il 2026-12-27
 
 Marzo: spese 1.500 €. Aprile: entrate 2.000 €, spese 1.800 € di cui 300 € fuori dal budget. Mesi chiusi: undici da 1.500 € e uno da 2.700 € di cui 1.200 € fuori dal budget.
 
@@ -661,7 +661,7 @@ Marzo: spese 1.500 €. Aprile: entrate 2.000 €, spese 1.800 € di cui 300 �
 8. Marzo con 300 € tutti fuori dal budget, aprile con 1.500 € ordinari: marzo giudicato 0 €, nessuna percentuale (né infinito né +100%); marzo conserva i suoi 300 € e
    resta un mese esistente per Andamento.
 
-### 10.6 IM6, casi da approvare prima del codice
+### 10.6 IM6, casi approvati il 2026-12-27
 
 Tetto 1.700 €. Dicembre 2026: entrate 3.500 €, spese 1.100 €. Regalo −100 € al 15/01/2027 e Weekend −300 € al 15/04/2027, entrambi categoria Regali e accantonati a dicembre. Aprile 2027: entrate 2.000 €, spese 1.800 € con il Weekend.
 
