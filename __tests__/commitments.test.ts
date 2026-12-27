@@ -41,6 +41,23 @@ const text = (narrative: Parameters<typeof narrativeToText>[0] | null) => narrat
 
 const two = () => [row('2027-04-15', -300), row('2027-01-15', -100)];
 
+// § 9.4: with a ceiling, what is set aside this month is already in the verdict; without one the promise is said whole.
+describe('the rows set aside', () => {
+  const setAside = () => [row('2027-04-15', -300, { spendingMonth: '2026-12' }), row('2027-01-15', -100), row('2027-02-10', -50, { spendingMonth: '2026-11' })];
+
+  it('leave the promise only on the ceiling of the month they were set aside in', () => {
+    expect(totalBeyondMonth(setAside(), TODAY, true)).toBe(150);
+    expect(totalBeyondMonth(setAside(), TODAY)).toBe(450);
+  });
+
+  it('stay in the list and in its total, and say their month', () => {
+    const rows = selectCommitments(setAside(), TODAY);
+    expect(totalCommitments(rows)).toBe(450);
+    expect(describeCommitmentSubtitle(rows[2], TODAY)).toMatch(/accantonata a dicembre/);
+    expect(describeCommitmentSubtitle(rows[0], TODAY)).not.toMatch(/accantonata/);
+  });
+});
+
 describe('selectCommitments', () => {
   it('keeps the single expenses after today, soonest first (criterion 1)', () => {
     expect(selectCommitments(two(), TODAY).map((r) => r.amount)).toEqual([-100, -300]);

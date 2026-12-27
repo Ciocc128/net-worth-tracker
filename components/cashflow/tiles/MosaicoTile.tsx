@@ -53,6 +53,10 @@ const DOTS = {
   backgroundImage: 'radial-gradient(circle, color-mix(in oklab, var(--mosaic-ink) 62%, var(--card)) 1.3px, transparent 1.6px)',
   backgroundSize: '7px 7px',
 } as const;
+/** Two dots by two in the legend's 10px square: the drawing's 7px step would cut them. */
+const DOTS_SWATCH = { ...DOTS, backgroundSize: '5px 5px' } as const;
+/** Behind the words of a dotted cell: over the dots alone the letters break up. */
+const DOTS_LABEL = { background: 'color-mix(in oklab, var(--mosaic-ink) 6%, var(--card))' } as const;
 const OVER = 'color-mix(in oklab, var(--destructive) 62%, var(--card))';
 const EDGE = 'inset 0 0 0 1px color-mix(in oklab, var(--flow-out) 40%, var(--border))';
 const INK_SPENT = 'var(--flow-out)';
@@ -110,17 +114,25 @@ function Fill({ cell }: { cell: MosaicCell }) {
 }
 
 function CellLabel({ cell, fit }: { cell: MosaicCell; fit: 'full' | 'name' }) {
+  const backed = cell.setAside > 0 ? '-mx-1 rounded-sm px-1' : undefined;
+  const ground = cell.setAside > 0 ? DOTS_LABEL : undefined;
   if (fit === 'name')
     return (
-      <div className="relative px-1.5 py-1 text-[11px] leading-tight font-medium">{cell.label}</div>
+      <div className="relative px-1.5 py-1 text-[11px] leading-tight font-medium">
+        <span className={backed} style={ground}>{cell.label}</span>
+      </div>
     );
   const fig = describeCellFigure(cell);
   return (
     <div className="relative p-2">
-      <div className="text-[12px] leading-tight font-medium">{cell.label}</div>
+      <div className="text-[12px] leading-tight font-medium">
+        <span className={backed} style={ground}>{cell.label}</span>
+      </div>
       <div className="font-mono text-[11.5px] leading-tight tabular-nums">
-        {fig.used}
-        {fig.of && <span className="opacity-60"> {fig.of}</span>}
+        <span className={backed} style={ground}>
+          {fig.used}
+          {fig.of && <span className="opacity-60"> {fig.of}</span>}
+        </span>
       </div>
       {cell.over > 0 && (
         <span
@@ -354,7 +366,7 @@ function Legend({ scheduled, setAside, overBudget, overCeiling }: { scheduled: b
           {swatch({ backgroundImage: HATCH })}in calendario
         </span>
       )}
-      {setAside && <span className="inline-flex items-center gap-1.5">{swatch(DOTS)}accantonato</span>}
+      {setAside && <span className="inline-flex items-center gap-1.5">{swatch(DOTS_SWATCH)}accantonato</span>}
       {overBudget && (
         <span className="inline-flex items-center gap-1.5">
           {swatch({ background: OVER })}oltre il budget

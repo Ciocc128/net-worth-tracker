@@ -9,6 +9,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // Mock state, filled per test (mock-prefixed so it can be referenced in factories).
 let mockBudgetDoc: { exists: boolean; data?: () => unknown } = { exists: false };
 let mockExpenseDocs: Array<{ data: () => unknown }> = [];
+/** What the read by `spendingMonth` answers: the same rows unless a test says otherwise. */
+let mockSetAside: { docs: Array<{ id: string; data: () => unknown }> } | 'fails' | null = null;
 let mockCategoryDocs: Array<{ id: string; data: () => unknown }> = [];
 
 // The provider layer (lib/server/llm) is server-only.
@@ -31,12 +33,16 @@ vi.mock('resend', () => ({
 vi.mock('@/lib/firebase/admin', () => ({
   adminDb: {
     collection: (name: string) => {
-      const chain: Record<string, unknown> = {
+      const chainOf = (bySetAside: boolean): Record<string, unknown> => ({
         doc: () => ({ get: () => Promise.resolve(mockBudgetDoc) }),
-        where: () => chain,
-        get: () => Promise.resolve({ docs: name === 'expenseCategories' ? mockCategoryDocs : mockExpenseDocs }),
-      };
-      return chain;
+        where: (field: string) => chainOf(bySetAside || field === 'spendingMonth'),
+        get: async () => {
+          if (name === 'expenseCategories') return { docs: mockCategoryDocs };
+          if (bySetAside && mockSetAside === 'fails') throw new Error('unavailable');
+          return { docs: bySetAside && mockSetAside && mockSetAside !== 'fails' ? mockSetAside.docs : mockExpenseDocs };
+        },
+      });
+      return chainOf(false);
     },
   },
 }));
@@ -78,6 +84,53 @@ describe('buildWeeklyBudgetData', () => {
     mockBudgetDoc = { exists: false };
     mockExpenseDocs = [];
     mockCategoryDocs = [];
+    mockSetAside = null;
+  });
+
+  // doc/impegni-da-pagare § 10.6, cases 14 and 4.
+  describe('what is set aside', () => {
+    const december = new Date('2026-12-15T12:00:00Z');
+    const row = (id: string, amount: number, day: string, extra: object = {}) => ({
+      id,
+      data: () => ({ type: 'variable', categoryId: 'c1', amount, date: { toDate: () => new Date(`${day}T10:00:00Z`) }, ...extra }),
+    });
+    const weekend = row('w', -300, '2027-04-15', { categoryId: 'gifts', spendingMonth: '2026-12' });
+    beforeEach(() => {
+      mockBudgetDoc = {
+        exists: true,
+        data: () => ({
+          items: [{ id: 'g', kind: 'expense', scope: 'category', period: 'annual', categoryId: 'gifts', categoryName: 'Regali', amount: 400, order: 0 }],
+          overallMonthlyAmount: 1700,
+        }),
+      };
+      mockExpenseDocs = [row('s', -1100, '2026-12-10'), row('c', -100, '2026-12-28')];
+      mockSetAside = { docs: [weekend] };
+    });
+
+    it('14 — leaves 200 € of the ceiling, with the calendar and the set-aside counted once', async () => {
+      const overall = (await buildWeeklyBudgetData('u1', december))!.overall!;
+      expect(overall).toMatchObject({ spent: 1100, scheduled: 100, setAside: 300 });
+      expect(overall.limit - overall.spent - overall.scheduled - overall.setAside).toBe(200);
+    });
+
+    it('4 — an annual budget holds it whole in its year, apart from what is spent', async () => {
+      expect((await buildWeeklyBudgetData('u1', december))!.rows[0]).toMatchObject({ spent: 0, setAside: 300, ratio: 0.75 });
+    });
+
+    it('counts once a row both reads return', async () => {
+      const inYear = row('w', -300, '2026-12-20', { categoryId: 'gifts', spendingMonth: '2026-11' });
+      mockExpenseDocs = [inYear];
+      mockSetAside = { docs: [inYear] };
+      const data = (await buildWeeklyBudgetData('u1', december))!;
+      expect(data.rows[0].setAside).toBe(300);
+      // It is November's: December's ceiling does not see it.
+      expect(data.overall).toMatchObject({ spent: 0, scheduled: 0, setAside: 0 });
+    });
+
+    it('20 — sends nothing on half of the rows: a failed read throws', async () => {
+      mockSetAside = 'fails';
+      await expect(buildWeeklyBudgetData('u1', december)).rejects.toThrow();
+    });
   });
 
   it('returns null when the user has no budget document', async () => {
@@ -340,6 +393,7 @@ describe('buildAndSendWeeklyBudget — the AI comment never blocks the email', (
     };
     mockExpenseDocs = [expenseDoc(-360, new Date(2026, 5, 10))];
     mockCategoryDocs = [];
+    mockSetAside = null;
   });
 
   afterEach(() => {

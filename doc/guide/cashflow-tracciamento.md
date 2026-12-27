@@ -26,6 +26,14 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   quelli, …» before the change (D-IM35), and only when the change left out that very amount (its windows differ from
   the figure's when rows are still ahead or in a running year; review of IM5); savings carry no note and are never recomputed «without». Analisi and Panoramica stay on money (D-IM32), so their change can
   differ from this tab's. A previous side made only of such rows is zero: no percentage.
+- **Set aside** (IM6, 2026-12-27, doc/impegni-da-pagare § 9.4; `judgedMonth.ts`, `ceilingChoice.ts`): `Expense.spendingMonth`
+  is the month a future row is JUDGED in; `isSetAside` is the one test (a stale field on a debt, a series row or a date
+  brought back is ignored). `splitMonthSpending` is the one split of a month (excluded, setAside, elsewhere, spent,
+  scheduled) for verdict, estimate, crossing day, mosaic and weekly email. The rows are dated after the window, so the page
+  reads them apart (`useSetAsideExpenses`, key under `expenses.all`): until that read succeeds there is no ceiling, no
+  comparison and no note, only the money. In Andamento they land on the last day, and enter the comparisons only once the
+  month is closed. Every new path that writes a row's date or type passes `spendingMonthToStore`.
+  Suites: `setAside`, `ceilingChoice`, `postponeExpense`, `expenseStaleWrite`; e2e `cashflow.accantonati.spec.ts`.
 - **«Impegni da pagare»** (IM1, doc/impegni-da-pagare §§ 5.1, 5.2, 6; `lib/utils/commitments.ts`,
   `tiles/ImpegniTile.tsx`, e2e `cashflow.impegni{,.mobile}.spec.ts`): single expenses dated after today (or with no day, IM2), no
   series and no fee row. It reads the rows `useRecurringReminders` already holds (`rows`), so it exists only while the period

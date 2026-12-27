@@ -8,7 +8,7 @@
 > differenza si segnala al proprietario prima di implementarla.
 > Per i passi di § 9 (IM4–IM6): https://claude.ai/artifact/NcsQCTecaaatUzyGypQkSF, che supera gli schizzi precedenti degli stessi passi.
 >
-> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni, categorie e casi approvati. **IM4: codice scritto** (2026-12-27), in attesa della review di Codex; **IM5: codice scritto** (2026-12-27), in attesa della PR; IM6 da scrivere.
+> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni, categorie e casi approvati. **IM4: codice scritto** (2026-12-27), in attesa della review di Codex; **IM5** su `main` (PR #408); **IM6 (a+b): codice scritto** (2026-12-27, § 9.4 «Nel codice»), in attesa della PR.
 > Prima di allora: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
 > (`lib/utils/commitments.ts`, `ImpegniTile.tsx`). **IM2: casi di § 10.2 approvati e codice scritto** il 2026-12-26
 > (`lib/utils/expectedPeriod.ts`, § 5.5 «Nel codice»), in attesa della review di Codex.
@@ -506,6 +506,17 @@ bastare; se in implementazione ne serve uno composto, si pubblica a mano e lo si
 
 La chiave della lettura sta sotto `queryKeys.expenses.all`, che ogni scrittura di una spesa invalida già (creazione, modifica, eliminazione, «Annulla», «Non ancora»): così si
 aggiornano insieme il mese vecchio e quello nuovo. Un test lo fissa.
+
+**Nel codice** (IM6). La regola sta in `judgedMonth.ts` (`isSetAside`, `splitMonthSpending`, `spendingMonthToStore`), la scelta in `ceilingChoice.ts`. Dettagli che il testo
+sopra non diceva:
+
+- «Il conto si muove il …» c'è solo se la voce ha un conto collegato. Una commissione aperta da sola non ha la scelta: se è accantonata lo dice una riga. La commissione di un
+  **trasferimento** tiene il suo «Fuori dal budget», perché un trasferimento non pesa su nessun tetto.
+- Il mese premuto resta nel modulo finché la finestra è aperta: «So il giorno» riparte da oggi e non deve perderlo. Il salvataggio lo scrive solo se vale ancora.
+- La variazione di un mese chiuso apre con «contando gli accantonati»; se ha tolto altro, «senza le spese già accantonate». La linea tratteggiata di Andamento si chiama
+  «Con le spese già accantonate», o «Con tutte le spese» se i motivi sono due. Scritte da confermare dal proprietario (D-IM35).
+- I periodi personalizzati non hanno le note sugli accantonati.
+- Email: il tetto diventa ambra dal 90% impegnato (speso + calendario + accantonati).
 
 ### 9.5 Piano
 
