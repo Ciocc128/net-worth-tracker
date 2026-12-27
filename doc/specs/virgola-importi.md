@@ -706,4 +706,4 @@ Regole in `lib/utils/fireFigures.ts` e `lib/utils/settingsFigures.ts`. Casi in `
 italiano e in uno inglese. I limiti della composizione ideale non hanno un caso e2e.
 
 Peso (build cloud contro main `4c66ce8`): tetti di FIRE, Impostazioni e Traguardi alzati a 881, 685 e 841
-(`doc/guide/velocita.md`, da confermare).
+(`doc/guide/velocita.md`, confermati da Giorgio il 27/12).
