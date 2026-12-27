@@ -258,6 +258,25 @@ describe('CA10: the monthly expense totals are server-only (doc/totali-mensili/R
   })
 })
 
+describe('REN15a T20: expense-days is Admin-only (doc/rendimenti-review/ren15a.md § 2)', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      for (const name of ['expense-totals', 'expense-days']) await setDoc(doc(ctx.firestore(), name, `${A}_2025`), { userId: A, year: 2025, schemaVersion: 1, months: {} })
+    })
+  })
+  it('owner, member and stranger neither read nor write it; the monthly totals stay readable', async () => {
+    for (const uid of [A, M, B]) {
+      const mine = doc(db(uid), 'expense-days', `${A}_2025`)
+      await assertFails(getDoc(mine))
+      await assertFails(getDocs(query(collection(db(uid), 'expense-days'), where('userId', '==', A))))
+      await assertFails(setDoc(doc(db(uid), 'expense-days', `${A}_2024`), { userId: A, year: 2024 }))
+      await assertFails(updateDoc(mine, { oversize: true }))
+      await assertFails(deleteDoc(mine))
+    }
+    for (const uid of [A, M]) await assertSucceeds(getDoc(doc(db(uid), 'expense-totals', `${A}_2025`)))
+  })
+})
+
 describe('CS11: cron-runs and deliveries are Admin-only (doc/cron-serale/README.md § 5.4–5.5)', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

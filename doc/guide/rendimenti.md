@@ -29,8 +29,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
     running month, or whose count differs, is read whole from its rows.
   - The fingerprint query has `staleTime: 0` and sits under `expenses.all`, so every opening and every expense write asks it again;
     only the metrics wait for it, never the yields. A new reader of the page's expenses goes through `readPerformanceFlows`.
+  - **`dated: true`** (`readPerformanceExpenses`, REN15a) gives the closed months by day and account instead of by month. No
+    route passes it yet (D-REN67): REN1 and REN16 turn it on. Before using it read «Contract for REN1 and REN16» in
+    doc/rendimenti-review/ren15a.md § 3 (applied legs, destination, one rounding per daily key). `balancePending` travels on real rows.
   - Suites: `expenseFingerprint`, `performanceExpensesRoute`, `performanceQueries`, `expenseTotals` and, on the emulator,
-    `ren12aEmulator` (`scripts/checkRen11Emulator.sh`, in CI).
+    `ren12aEmulator` and `ren15aEmulator` (`scripts/checkRen11Emulator.sh`, in CI).
 - **Depth two** (2026-10-04; it was four to five round trips in series and seventeen calls). First the fingerprint and the six
   collections through the app's shared hooks — snapshots, assets, settings, pension contributions, dividend receipts, the
   ledger — then, TOGETHER, the pre-computed metrics and the dividend yields. The page never calls a read service and never

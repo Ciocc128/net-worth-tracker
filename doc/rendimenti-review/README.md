@@ -376,7 +376,7 @@ separate wealth series. Do not rewrite source history as part of a cache refresh
 
 The following items remain open for specification or implementation as indicated.
 
-- [REN15a](ren15a.md) — specified (D-REN65–72). Implementation measures real document sizes and the time of the whole cron.
+- [REN15a](ren15a.md) — code written (D-REN65–72), measures in its § 9. Left: the real document sizes, with the dry run on the Mac.
 - [REN15b](ren15b.md) — specified (D-REN74–83). It settles same-day edits and imports. Its § 9 lists what to prove before the code.
 - REN16 — confirm unresolved links, day weights and partial window annualization. Historical completeness remains a disclosed limitation.
 - [REN17a](ren17a.md) — verify the approved cases and measure performance limits during implementation (D-REN35).

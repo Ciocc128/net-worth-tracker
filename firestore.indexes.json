@@ -339,5 +339,11 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "expense-days",
+      "fieldPath": "months",
+      "indexes": []
+    }
+  ]
 }

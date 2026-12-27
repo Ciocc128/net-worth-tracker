@@ -12,7 +12,7 @@
  * is `debtBalanceField`'s knowledge, never spelled here.
  */
 
-import { deleteField, doc, runTransaction, updateDoc, type DocumentData } from 'firebase/firestore';
+import { deleteField, doc, runTransaction, serverTimestamp, updateDoc, type DocumentData } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
 import {
@@ -72,7 +72,7 @@ export async function applyDebtRepayments(rows: DebtRow[]): Promise<boolean> {
       tx.update(doc(db, EXPENSES_COLLECTION, row.id), {
         debtPrincipalRepaid: plan.principals.get(row.id) ?? 0,
         debtInterestPaid: plan.interests.get(row.id) ?? 0,
-        updatedAt: new Date(),
+        updatedAt: serverTimestamp(), // the time of arrival (D-REN72)
       });
     }
   });
@@ -161,7 +161,7 @@ export async function applyDebtRepaymentEdit(
     tx.update(doc(db, EXPENSES_COLLECTION, rowId), {
       debtPrincipalRepaid: split?.principal ?? deleteField(),
       debtInterestPaid: split?.interest ?? deleteField(),
-      updatedAt: new Date(),
+      updatedAt: serverTimestamp(), // the time of arrival (D-REN72)
     });
   });
 

@@ -49,6 +49,7 @@ export const BACKUP_COLLECTIONS: readonly BackupCollection[] = [
   { name: 'assistantThreads', ownership: 'userField', cache: false, subcollections: ['messages'], note: "conversazioni dell'assistente" },
   { name: 'deliveries', ownership: 'userField', cache: false, note: "consegne delle email e di dati/ per periodo (id {uid}_{periodo}; il commento AI pagato resta qui finché l'invio non riesce)" },
   { name: 'expense-totals', ownership: 'userField', cache: true, note: 'totali mensili delle spese per anno (id {uid}_{anno}; ricostruiti da expense-totals:build)' },
+  { name: 'expense-days', ownership: 'userField', cache: true, note: 'mesi chiusi per giorno e conto (stesso id dei totali, ricostruiti insieme)' },
   // ── one document per account, id = uid ─────────────────────────────────────────────────────
   { name: 'users', ownership: 'docId', cache: false, note: 'profilo' },
   { name: 'assetAllocationTargets', ownership: 'docId', cache: false, note: 'impostazioni e target di allocazione' },

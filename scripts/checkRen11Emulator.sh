@@ -14,3 +14,7 @@ TZ=America/New_York REN11_CACHE_STAGE=last-read npx vitest run __tests__/ren11Ca
 # REN12a: a corrected, moved or deleted expense, and the writes that land inside a read (A1–A4d, A7–A7c).
 TZ=Europe/Rome npx vitest run __tests__/ren12aEmulator.test.ts
 TZ=UTC npx vitest run __tests__/ren12aEmulator.test.ts
+
+# REN15a: closed months by day and account, conditional batches, the largest document that fits.
+TZ=Europe/Rome npx vitest run __tests__/ren15aEmulator.test.ts
+TZ=UTC npx vitest run __tests__/ren15aEmulator.test.ts
