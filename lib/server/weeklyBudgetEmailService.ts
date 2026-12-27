@@ -50,6 +50,7 @@ import {
   forecastMonthlyItem,
   type CategoryTypeRef,
 } from '@/lib/utils/budgetUtils';
+import { startOfYearBound } from '@/lib/utils/expenseWindows';
 import { isSetAside, judgedMonthOf, mergeRowsById, monthsOfRange, splitMonthSpending, sumAmounts, toMonthKey } from '@/lib/utils/judgedMonth';
 import { FIXED_EXPENSE_TYPES } from '@/lib/utils/spendingProjection';
 import type { BudgetItem, BudgetPeriod } from '@/types/budget';
@@ -163,8 +164,8 @@ export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<
   const ownExpenses = adminDb.collection('expenses').where('userId', '==', userId);
   const [windowSnap, setAsideSnap] = await Promise.all([
     ownExpenses
-      .where('date', '>=', Timestamp.fromDate(new Date(year, 0, 1)))
-      // Midnight UTC falls just after the Italian month's end: the pure layer drops the hour too many.
+      .where('date', '>=', Timestamp.fromDate(startOfYearBound(year)))
+      // Both bounds are wide of the Italian ones. Midnight UTC falls just after the Italian month's end: the pure layer drops the hour too many.
       .where('date', '<', Timestamp.fromDate(new Date(Date.UTC(year, month, 1))))
       .get(),
     ownExpenses.where('spendingMonth', 'in', monthsOfRange({ from: toMonthKey(year, 1), to: monthKey })).get(),

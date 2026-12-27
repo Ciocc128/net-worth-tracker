@@ -103,12 +103,14 @@ function onDay(dayIso: string): string {
 }
 
 /** The line under the buttons. `accountDayIso` is the day a linked account moves, null when none does or the day is not known. */
-export function describeCeilingChoice(choice: CeilingChoice, question: CeilingQuestion, accountDayIso: string | null): string {
+export function describeCeilingChoice(choice: CeilingChoice, question: CeilingQuestion, accountDayIso: string | null, savedMonth: string | null = null): string {
   if (choice === 'none') return 'Non pesa sul tetto né sui budget di nessun mese.';
   const payment = monthNear(question.paymentMonth, question.setAsideMonth);
   if (choice === 'payment') return `È una spesa di ${payment}, già in programma.`;
   const account = accountDayIso ? ` Il conto si muove ${onDay(accountDayIso)}.` : '';
-  return `La accantoni adesso: pesa sul tetto e sui budget di ${monthNameOf(question.setAsideMonth)}, non su quelli di ${payment}.${account}`;
+  // Saved in an earlier month, perhaps closed by now: nothing happens «adesso».
+  const lead = savedMonth === question.setAsideMonth ? 'L’hai già accantonata' : 'La accantoni adesso';
+  return `${lead}: pesa sul tetto e sui budget di ${monthNameOf(question.setAsideMonth)}, non su quelli di ${payment}.${account}`;
 }
 
 /** The refusal when the month changed between opening the window and saving. */
@@ -118,7 +120,18 @@ export function describeStaleCeilingChoice(question: CeilingQuestion | null): st
     : 'Intanto è cambiato mese: la spesa pesa sul mese in cui la paghi. Controlla e salva di nuovo.';
 }
 
-/** On a fee row set aside with its parent: nothing to choose here. */
-export function describeFeeCeiling(fee: Pick<Expense, 'spendingMonth'>): string {
-  return `Segue la voce a cui appartiene: pesa sul tetto di ${monthNameOf(fee.spendingMonth as string)}.`;
+/**
+ * Whether a fee takes its ceiling from its row (`null`: the row is gone). An income's or a transfer's keeps its own
+ * «Fuori dal budget», since those rows weigh on no ceiling; any other has no choice of its own, or the two would part
+ * until the row's next save.
+ */
+export function feeFollowsItsRow(parentType: ExpenseType | null): boolean {
+  return parentType !== null && parentType !== 'transfer' && parentType !== 'income';
+}
+
+/** On a fee that follows its row, in place of the choice. */
+export function describeFeeCeiling(fee: Expense): string {
+  const month = savedSetAsideMonth(fee);
+  if (month) return `Segue la voce a cui appartiene: pesa sul tetto di ${monthNameOf(month)}.`;
+  return fee.excludeFromBudget ? 'Segue la voce a cui appartiene: non pesa su nessun tetto.' : 'Segue la voce a cui appartiene: il tetto si sceglie da lì.';
 }

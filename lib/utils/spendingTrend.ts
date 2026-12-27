@@ -134,10 +134,13 @@ export interface SpendingTrend {
    * reading's day (the whole month when it is closed, nothing in a future one) and dated after today.
    */
   leftOut: { spent: number; scheduled: number };
+  /** Why, for `leftOut.spent` alone. */
+  leftOutSpentReason: LeftOutReason;
+  /** Why, over the whole month: the dotted line's name. */
   leftOutReason: LeftOutReason;
   /** False while the rows set aside are not read: the real spending, nothing left out and no comparison. */
   complete: boolean;
-  /** Cumulative spending with everything, `daysInMonth` values: the dotted line. Null when nothing was left out. */
+  /** Cumulative REAL spending with the calendar, so without `setAside`: the dotted line. Null when nothing was left out. */
   actualCurve: number[] | null;
   /** The three comparisons, in the pill's order. */
   comparisons: TrendComparison[];
@@ -209,9 +212,15 @@ interface Buckets {
   reasons: Map<number, LeftOutReason>;
   /** Set aside in each month, paid later. */
   setAside: Map<number, number>;
-  /** The month of the first row of ANY type, null for no rows at all. */
+  /** The month of the first row of ANY type, or the first one set aside in; null for no rows at all. */
   firstMonth: number | null;
 }
+
+/** Why a row the judgement takes out of its month is out of it. */
+const reasonOf = (row: Expense): LeftOutReason => ({
+  excluded: isLeftOutOfJudgement(row),
+  setAsideIn: isSetAside(row) ? [row.spendingMonth as string] : [],
+});
 
 /** `judged` false: every row by its date, as if no judgement existed. */
 function bucketRows(rows: readonly Expense[], judged: boolean): Buckets {
@@ -233,10 +242,11 @@ function bucketRows(rows: readonly Expense[], judged: boolean): Buckets {
       const [asideYear, asideMonth] = (row.spendingMonth as string).split('-').map(Number);
       const asideIndex = monthIndex(asideYear, asideMonth);
       setAside.set(asideIndex, (setAside.get(asideIndex) ?? 0) + Math.abs(row.amount));
+      // A month whose only spending was set aside in it is a month of the history too.
+      if (asideIndex < firstMonth) firstMonth = asideIndex;
     }
     if (excluded || aside) {
-      const reason = { excluded, setAsideIn: aside ? [row.spendingMonth as string] : [] };
-      reasons.set(index, mergeReasons(reasons.get(index) ?? NO_LEFT_OUT_REASON, reason));
+      reasons.set(index, mergeReasons(reasons.get(index) ?? NO_LEFT_OUT_REASON, reasonOf(row)));
     }
     const into = excluded || aside ? leftOut : daily;
     let days = into.get(index);
@@ -285,7 +295,8 @@ export function buildSpendingTrend(
 
   // The month's own days: every spending row, and the part already spent (on or before today).
   const setAside = setAsideIn(periodIndex);
-  const withCalendar = endingWith(cumulativeOf(buckets, year, month), setAside);
+  const ownDays = cumulativeOf(buckets, year, month);
+  const withCalendar = endingWith(ownDays, setAside);
   const lastSpentDay = relation === 'past' ? daysInMonth : relation === 'current' ? (today ?? 0) : 0;
   const toDate = relation === 'current' ? spentThroughToday(rows, year, month, daysInMonth, now, complete) : null;
   const spent = toDate ? toDate.judged.slice(0, lastSpentDay) : relation === 'past' ? withCalendar : [];
@@ -297,8 +308,9 @@ export function buildSpendingTrend(
   const leftOutSpent = toDate ? (toDate.leftOut[lastSpentDay - 1] ?? 0) : relation === 'past' ? leftOutWhole : 0;
   const leftOut = { spent: leftOutSpent, scheduled: leftOutWhole - leftOutSpent };
   const leftOutReason = buckets.reasons.get(periodIndex) ?? NO_LEFT_OUT_REASON;
-  // Any amount draws the line: only naming it has a threshold.
-  const actualCurve = leftOutWhole > 0 ? withCalendar.map((value, i) => value + leftOutCurve[i]) : null;
+  const leftOutSpentReason = toDate ? toDate.reason : relation === 'past' ? leftOutReason : NO_LEFT_OUT_REASON;
+  // Any amount draws the line: only naming it has a threshold. What is set aside here leaves the account in another month.
+  const actualCurve = leftOutWhole > 0 ? ownDays.map((value, i) => value + leftOutCurve[i]) : null;
 
   const first = buckets.firstMonth;
   const exists = (index: number) => first !== null && index >= first;
@@ -345,7 +357,7 @@ export function buildSpendingTrend(
     return {
       day: today,
       months,
-      current: { year, month, value: spent[spent.length - 1] ?? 0, leftOut: leftOut.spent, setAside: relation === 'past' ? setAside : 0, reason: leftOutReason },
+      current: { year, month, value: spent[spent.length - 1] ?? 0, leftOut: leftOut.spent, setAside: relation === 'past' ? setAside : 0, reason: leftOutSpentReason },
       average: kept.reduce((sum, m) => sum + m.value, 0) / kept.length,
       low: kept.reduce((best, m) => (m.value < best.value ? m : best)),
       high: kept.reduce((best, m) => (m.value > best.value ? m : best)),
@@ -409,6 +421,7 @@ export function buildSpendingTrend(
     scheduledTotal,
     setAside,
     leftOut,
+    leftOutSpentReason,
     leftOutReason,
     complete,
     actualCurve,
@@ -419,20 +432,23 @@ export function buildSpendingTrend(
   };
 }
 
-/** Cumulative spending of the rows dated on or before today's Italian day, judged and left out apart. */
-function spentThroughToday(rows: readonly Expense[], year: number, month: number, daysInMonth: number, now: Date, complete: boolean): { judged: number[]; leftOut: number[] } {
+/** Cumulative spending of the rows dated on or before today's Italian day, judged and left out apart, and why. */
+function spentThroughToday(rows: readonly Expense[], year: number, month: number, daysInMonth: number, now: Date, complete: boolean): { judged: number[]; leftOut: number[]; reason: LeftOutReason } {
   const todayIso = getItalyDateIso(now);
   const judged = new Array<number>(daysInMonth).fill(0);
   const leftOut = new Array<number>(daysInMonth).fill(0);
+  let reason = NO_LEFT_OUT_REASON;
   for (const row of rows) {
     if (!isSpendingRow(row)) continue;
     const date = getExpenseDate(row.date);
     if (getItalyDateIso(date) > todayIso) continue;
     const zoned = getItalyDate(date);
     if (zoned.getFullYear() !== year || zoned.getMonth() + 1 !== month) continue;
-    (complete && (isLeftOutOfJudgement(row) || isSetAside(row)) ? leftOut : judged)[zoned.getDate() - 1] += Math.abs(row.amount);
+    const isOut = complete && (isLeftOutOfJudgement(row) || isSetAside(row));
+    if (isOut) reason = mergeReasons(reason, reasonOf(row));
+    (isOut ? leftOut : judged)[zoned.getDate() - 1] += Math.abs(row.amount);
   }
-  return { judged: accumulate(judged), leftOut: accumulate(leftOut) };
+  return { judged: accumulate(judged), leftOut: accumulate(leftOut), reason };
 }
 
 // ─── The comparison the reader sees ───────────────────────────────────────────
@@ -494,7 +510,7 @@ export interface TrendReading {
   setAside: number;
   /** False: the comparisons are off because a read is missing, not because there is no month before. */
   complete: boolean;
-  /** The monthly ceiling, only for a running or a future month (D-CF8); null otherwise. */
+  /** The monthly ceiling, only for a running or a future month (D-CF8); null otherwise, and on an incomplete read. */
   cap: number | null;
   comparison: {
     comparison: TrendComparison;
@@ -519,10 +535,11 @@ export function readSpendingTrend(trend: SpendingTrend, chosen: TrendComparison 
     spent,
     scheduled: trend.scheduledTotal + trend.leftOut.scheduled,
     leftOut: trend.relation === 'future' ? trend.leftOut.scheduled : trend.leftOut.spent,
-    leftOutReason: trend.leftOutReason,
+    leftOutReason: trend.relation === 'future' ? trend.leftOutReason : trend.leftOutSpentReason,
     setAside,
     complete: trend.complete,
-    cap: trend.relation === 'past' || !cap || cap <= 0 ? null : cap,
+    // Without the set-aside read the curve is the real spending, which the ceiling does not judge.
+    cap: !trend.complete || trend.relation === 'past' || !cap || cap <= 0 ? null : cap,
   };
   if (!chosen || !chosen.series || chosen.total === null) return { ...base, comparison: null };
   if (trend.relation === 'future') return { ...base, comparison: { comparison: chosen, reference: null, delta: null, total: chosen.total } };

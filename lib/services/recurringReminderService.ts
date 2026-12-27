@@ -18,6 +18,7 @@ import {
   type DocumentReference,
   type Transaction,
 } from 'firebase/firestore';
+import { feeFollowsItsRow } from '@/lib/utils/ceilingChoice';
 import { db } from '@/lib/firebase/config';
 import {
   expenseFromSnapshot,
@@ -231,7 +232,7 @@ export async function postponeExpense(
     const existingFee = await readFee(tx, stored);
     const fee = prepareExpenseFee(
       stored.userId,
-      { id: stored.id, date, currency: stored.currency, linkedCashAssetId, ceiling: { excludeFromBudget: stored.excludeFromBudget, spendingMonth: stored.spendingMonth } },
+      { id: stored.id, date, currency: stored.currency, linkedCashAssetId, ceiling: feeFollowsItsRow(stored.type) ? { excludeFromBudget: stored.excludeFromBudget, spendingMonth: stored.spendingMonth } : undefined },
       existingFee,
       planExpenseFee(existingFee, existingFee ? Math.abs(existingFee.amount) : null),
       null,

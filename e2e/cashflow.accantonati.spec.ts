@@ -125,3 +125,29 @@ test('a date brought back to this month loses the set-aside, and «Nessuno» bec
   await expect.poll(async () => (await saved())?.spendingMonth).toBeUndefined();
   expect((await saved())!.excludeFromBudget).toBeUndefined();
 });
+
+// Codex on PR #410: the switch on a fee opened on its own parted it from its row until the row's next save.
+test('a fee opened on its own follows its row, and keeps its switch under a transfer', async ({ page }) => {
+  const db = await admin();
+  const base = { userId: UID, categoryId: 'seed-cat-home', categoryName: 'Casa', currency: 'EUR', isRecurring: false, date: new Date(`${THIS_MONTH}-01T10:00:00Z`), createdAt: new Date(), updatedAt: new Date() };
+  const spending = await db.collection('expenses').add({ ...base, type: 'variable', amount: -300, notes: `${DECOY} spesa` });
+  const transfer = await db.collection('expenses').add({ ...base, type: 'transfer', amount: 300, notes: `${DECOY} giro` });
+  await db.collection('expenses').add({ ...base, type: 'variable', amount: -5, notes: `${DECOY} della spesa`, feeOfTransferId: spending.id });
+  await db.collection('expenses').add({ ...base, type: 'variable', amount: -2, notes: `${DECOY} del giro`, feeOfTransferId: transfer.id });
+
+  await openTracciamento(page);
+  const ledger = page.getByRole('region', { name: 'Movimenti' });
+  await ledger.getByText(`${DECOY} della spesa`).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Modifica spesa' });
+  // The row opens on its detail first.
+  await page.getByRole('dialog').getByRole('button', { name: 'Modifica' }).click();
+  await expect(dialog).toContainText('Segue la voce a cui appartiene');
+  await expect(dialog.locator('#excludeFromBudget')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Annulla' }).click();
+  await expect(dialog).toBeHidden();
+
+  await ledger.getByText(`${DECOY} del giro`).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Modifica' }).click();
+  await expect(dialog.locator('#excludeFromBudget')).toBeVisible();
+  await expect(dialog).not.toContainText('Segue la voce a cui appartiene');
+});

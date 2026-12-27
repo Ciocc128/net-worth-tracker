@@ -82,6 +82,11 @@ function endOfCalendarMonth(year: number, month: number): Date {
   return endOfCalendarDay(year, month + 1, 0);
 }
 
+/** The first instant of a year, for a server on UTC too: 1 January in Italy begins at 23:00Z of the day before. */
+export function startOfYearBound(year: number): Date {
+  return startOfCalendarDay(year, 1, 1);
+}
+
 /**
  * Cashflow › Tracciamento (and Divisione, which sits on the same axis): from the first day of the
  * month twelve months before the period starts to the end of the MONTH the period ends in.

@@ -17,6 +17,8 @@ import { buildSpendingTrend, readSpendingTrend, type TrendMonthPeriod } from '@/
 import { computeComparisonDelta, filterExpensesByPeriod, splitSpendingAtDate, summarizePeriodCashflow } from '@/lib/utils/tracciamentoSummary';
 import { projectMonthEnd } from '@/lib/utils/spendingProjection';
 import { evaluateBudgetAlerts } from '@/lib/utils/budgetUtils';
+import { summarizeCeiling } from '@/lib/utils/budgetSummary';
+import { buildTrendData } from '@/components/cashflow/tiles/AndamentoChart';
 import { buildTrackingBudgetVerdict, describeLeftOut, describeMonthsComparison, describeSetAsideNotes, describeSpendingTrend } from '@/lib/utils/cashflowNarrative';
 import { narrativeToText, type Narrative } from '@/lib/utils/narrative';
 
@@ -274,6 +276,40 @@ describe('§ 10.6 — Andamento and the change', () => {
     expect(text(describeSpendingTrend(reading))).toContain('Ad aprile hai speso 1.800 €, di cui 300 € accantonati a dicembre. Senza, ');
   });
 
+  // Codex on PR #410: the six findings on Andamento, one test each.
+  it('17 — should count as history a month known only for what it set aside', () => {
+    const rows = [aside(-300, at(2027, 4, 15), '2026-12'), row(-500, at(2027, 1, 10))];
+    const previous = buildSpendingTrend(rows, { kind: 'month', year: 2027, month: 1 }, at(2027, 1, 20)).comparisons[1];
+    expect(previous).toMatchObject({ available: true, total: 300 });
+  });
+
+  it('should end the dotted line on the real spending, without what the month set aside', () => {
+    const rows = [...ALL, row(-200, at(2026, 12, 20), { excludeFromBudget: true })];
+    const trend = buildSpendingTrend(rows, DEC, AFTER);
+    expect(trend.spent[30]).toBe(1500);
+    expect(trend.actualCurve?.[30]).toBe(1300);
+    expect(readSpendingTrend(trend, null).spent).toBe(1300);
+    // Beside the rows an earlier month set aside, too: 1.500 of its own and the 300 of December.
+    const april = buildSpendingTrend([...ALL, aside(-50, at(2027, 6, 10), '2027-04')], APR, AFTER);
+    expect([april.spent[29], april.actualCurve?.[29]]).toEqual([1550, 1800]);
+    // With nothing left out the area is the real spending already: no second line.
+    expect(buildSpendingTrend(ALL, DEC, AFTER).actualCurve).toBeNull();
+  });
+
+  it('should draw the set-aside of the last day as a step, and keep it apart from the spending', () => {
+    const running = buildTrendData(buildSpendingTrend(ALL, DEC, DEC_31), null);
+    expect(running.map((d) => d.calendar).filter((v) => v !== null)).toEqual([1100, 1500]);
+    expect(running[30]).toMatchObject({ spent: 1100, aside: 0 });
+    expect(buildTrendData(buildSpendingTrend(ALL, DEC, AFTER), null)[30]).toMatchObject({ spent: 1500, aside: 400 });
+  });
+
+  it('should give to today’s figure only the reasons of the rows already paid', () => {
+    const rows = [...ALL, row(-100, at(2027, 4, 5), { excludeFromBudget: true })];
+    const trend = buildSpendingTrend(rows, APR, at(2027, 4, 10));
+    expect(text(describeSpendingTrend(readSpendingTrend(trend, trend.comparisons[0])))).toContain('di cui 100 € fuori dal budget. ');
+    expect(trend.leftOutReason).toEqual({ excluded: true, setAsideIn: ['2026-12'] });
+  });
+
   it('should name both reasons together', () => {
     const rows = [...ALL, row(-200, at(2027, 4, 20), { excludeFromBudget: true })];
     const trend = buildSpendingTrend(rows, APR, AFTER);
@@ -321,6 +357,9 @@ describe('§ 10.6 — Andamento and the change', () => {
     expect(trend.comparisons.every((c) => !c.available)).toBe(true);
     expect(trend).toMatchObject({ monthsComparison: null, months: [], actualCurve: null, leftOut: { spent: 0, scheduled: 0 } });
     expect(text(describeSpendingTrend(readSpendingTrend(trend, null)))).toBe('Ad aprile hai speso 1.800 €. Il confronto con gli altri mesi ora non è disponibile.');
+    // 1.800 € are over the 1.700 € only for the 300 € of December: with no judgement there is no ceiling to pass.
+    const running = (complete: boolean) => readSpendingTrend(buildSpendingTrend(rows, APR, APR_30, undefined, complete), null, 1700).cap;
+    expect([running(true), running(false)]).toEqual([1700, null]);
     const delta = computeComparisonDelta(rows, APR, AFTER, false);
     expect(delta?.expenses).toBeNull();
     expect(delta?.leftOut).toBeUndefined();
@@ -354,6 +393,8 @@ describe('§ 10.6 — the notes and what does not change', () => {
     const alerts = evaluateBudgetAlerts([], 1700, ALL, [80], APR_30);
     expect(alerts[0]).toMatchObject({ level: 'exceeded', spent: 1800 });
     expect(alerts).toEqual(evaluateBudgetAlerts([], 1700, without, [80], APR_30));
+    // «Centri di costo» reads the ceiling through this one.
+    expect(summarizeCeiling(1700, filterExpensesByPeriod(ALL, APR), APR_30)).toMatchObject({ spent: 1800, overBy: 100 });
     expect(collectMosaicSpending(ALL, APR_30)).toEqual(collectMosaicSpending(without, APR_30));
   });
 });

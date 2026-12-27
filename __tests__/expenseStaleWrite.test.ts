@@ -95,10 +95,12 @@ describe('an edit computed from a row that changed since', () => {
     it('a debt fee cannot be set aside', async () => {
       expect((await feeWrite({ spendingMonth: '2026-12' }, { ...feeRow, type: 'debt' } as Expense)).spendingMonth).not.toBe('2026-12');
     });
-    it('left alone under a transfer', async () => {
-      const update = await feeWrite();
+    // Codex on PR #410: a set-aside expense turned into a transfer left its month on the fee.
+    it('keeps its own switch under a transfer, never the month of the expense it was', async () => {
+      const update = await feeWrite(undefined, { ...feeRow, spendingMonth: '2026-12' } as Expense);
       expect(update).not.toHaveProperty('excludeFromBudget');
-      expect(update).not.toHaveProperty('spendingMonth');
+      expect(update).toHaveProperty('spendingMonth');
+      expect(update.spendingMonth).not.toBe('2026-12');
     });
   });
 

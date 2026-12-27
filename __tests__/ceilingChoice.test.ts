@@ -1,4 +1,5 @@
 /** «Su quale tetto pesa?» in the expense window (doc/impegni-da-pagare/README.md § 9.4, cases § 10.6.8, 9 and 11). */
+import type { Expense } from '@/types/expenses';
 import { describe, expect, it } from 'vitest';
 import {
   ceilingChoiceOf,
@@ -6,6 +7,7 @@ import {
   ceilingQuestionFor,
   describeCeilingChoice,
   describeFeeCeiling,
+  feeFollowsItsRow,
   describeStaleCeilingChoice,
   fieldsOfChoice,
   savedSetAsideMonth,
@@ -111,6 +113,19 @@ describe('the words', () => {
   it('says why nothing was saved, and what a fee follows', () => {
     expect(describeStaleCeilingChoice({ paymentMonth: '2027-04', setAsideMonth: '2027-01' })).toContain('gennaio');
     expect(describeStaleCeilingChoice(null)).toContain('salva di nuovo');
-    expect(describeFeeCeiling({ spendingMonth: '2026-12' })).toContain('dicembre');
+    const fee = (extra: Partial<Expense>) => ({ type: 'fixed', date: new Date(2027, 3, 15, 12), ...extra }) as Expense;
+    expect(describeFeeCeiling(fee({ spendingMonth: '2026-12' }))).toContain('dicembre');
+    expect(describeFeeCeiling(fee({ excludeFromBudget: true }))).toContain('nessun tetto');
+    expect(describeFeeCeiling(fee({}))).toContain('si sceglie da lì');
+  });
+
+  it('does not say «adesso» of a month it was set aside in before', () => {
+    expect(describeCeilingChoice('setAside', APRIL, null, '2026-12')).toBe('L’hai già accantonata: pesa sul tetto e sui budget di dicembre, non su quelli di aprile.');
+  });
+
+  // Codex on PR #410: a fee opened on its own took a switch its row would undo at the next save.
+  it('leaves a fee its own switch only under a row that weighs on no ceiling, or that is gone', () => {
+    expect((['fixed', 'variable', 'debt'] as const).map(feeFollowsItsRow)).toEqual([true, true, true]);
+    expect((['income', 'transfer', null] as const).map(feeFollowsItsRow)).toEqual([false, false, false]);
   });
 });

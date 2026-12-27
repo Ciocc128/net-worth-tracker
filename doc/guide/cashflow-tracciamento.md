@@ -30,10 +30,12 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   is the month a future row is JUDGED in; `isSetAside` is the one test (a stale field on a debt, a series row or a date
   brought back is ignored). `splitMonthSpending` is the one split of a month (excluded, setAside, elsewhere, spent,
   scheduled) for verdict, estimate, crossing day, mosaic and weekly email. The rows are dated after the window, so the page
-  reads them apart (`useSetAsideExpenses`, key under `expenses.all`): until that read succeeds there is no ceiling, no
-  comparison and no note, only the money. In Andamento they land on the last day, and enter the comparisons only once the
+  reads them apart (`useJudgedExpenses`, key under `expenses.all`): until that read succeeds there is no ceiling, no
+  comparison and no note, only the money. During a reread the last pair that stood together stays (`judgedPair.ts`): never
+  judge on the two queries' own `data`. A fee opened on its own has no budget switch unless its row is an income or a
+  transfer (`feeFollowsItsRow`). In Andamento they land on the last day, and enter the comparisons only once the
   month is closed. Every new path that writes a row's date or type passes `spendingMonthToStore`.
-  Suites: `setAside`, `ceilingChoice`, `postponeExpense`, `expenseStaleWrite`; e2e `cashflow.accantonati.spec.ts`.
+  Suites: `setAside`, `judgedPair`, `ceilingChoice`, `postponeExpense`, `expenseStaleWrite`; e2e `cashflow.accantonati.spec.ts`.
 - **«Impegni da pagare»** (IM1, doc/impegni-da-pagare §§ 5.1, 5.2, 6; `lib/utils/commitments.ts`,
   `tiles/ImpegniTile.tsx`, e2e `cashflow.impegni{,.mobile}.spec.ts`): single expenses dated after today (or with no day, IM2), no
   series and no fee row. It reads the rows `useRecurringReminders` already holds (`rows`), so it exists only while the period

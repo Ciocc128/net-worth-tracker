@@ -33,13 +33,19 @@ vi.mock('resend', () => ({
 vi.mock('@/lib/firebase/admin', () => ({
   adminDb: {
     collection: (name: string) => {
-      const chainOf = (bySetAside: boolean): Record<string, unknown> => ({
+      type Doc = { data: () => unknown };
+      const dateOf = (d: Doc) => (d.data() as { date: { toDate: () => Date } }).date.toDate();
+      const chainOf = (bySetAside: boolean, inBounds: (d: Doc) => boolean = () => true): Record<string, unknown> => ({
         doc: () => ({ get: () => Promise.resolve(mockBudgetDoc) }),
-        where: (field: string) => chainOf(bySetAside || field === 'spendingMonth'),
+        where: (field: string, op: string, bound: unknown) =>
+          // The bounds are applied: a row the real query would leave out is left out here too.
+          field === 'date'
+            ? chainOf(bySetAside, (d) => inBounds(d) && (op === '>=' ? dateOf(d) >= (bound as Date) : dateOf(d) < (bound as Date)))
+            : chainOf(bySetAside || field === 'spendingMonth', inBounds),
         get: async () => {
           if (name === 'expenseCategories') return { docs: mockCategoryDocs };
           if (bySetAside && mockSetAside === 'fails') throw new Error('unavailable');
-          return { docs: bySetAside && mockSetAside && mockSetAside !== 'fails' ? mockSetAside.docs : mockExpenseDocs };
+          return { docs: bySetAside && mockSetAside && mockSetAside !== 'fails' ? mockSetAside.docs : mockExpenseDocs.filter(inBounds) };
         },
       });
       return chainOf(false);
@@ -131,6 +137,20 @@ describe('buildWeeklyBudgetData', () => {
       mockSetAside = 'fails';
       await expect(buildWeeklyBudgetData('u1', december)).rejects.toThrow();
     });
+  });
+
+  // Codex on PR #410: on a UTC server the year began an hour late, and the form dates a row at the Italian midnight.
+  it('counts a row of 1 January written at the Italian midnight, on a UTC server', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    try {
+      mockBudgetDoc = { exists: true, data: () => ({ items: [], overallMonthlyAmount: 1700 }) };
+      mockExpenseDocs = [expenseDoc(-100, new Date('2026-12-31T23:00:00Z')), expenseDoc(-40, new Date('2026-12-31T22:00:00Z'))];
+      mockSetAside = { docs: [] };
+      const overall = (await buildWeeklyBudgetData('u1', new Date('2027-01-10T12:00:00Z')))!.overall!;
+      expect(overall.spent).toBe(100);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('returns null when the user has no budget document', async () => {

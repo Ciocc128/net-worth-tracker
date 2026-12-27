@@ -31,6 +31,8 @@ import { CHART_TICK_STYLE } from '@/components/cashflow/costCenterStyles';
 interface TrendDatum {
   day: number;
   spent: number | null;
+  /** The part of `spent` set aside: a closed month's last day alone. */
+  aside: number;
   calendar: number | null;
   comparison: number | null;
   /** With the «Fuori dal budget» rows back in: the dotted line. */
@@ -66,17 +68,20 @@ export function trendAxisTicks(daysInMonth: number): number[] {
 /**
  * The chart's rows (module-level and pure so the tile stays a layout): the spent area runs to today,
  * the calendar line starts AT today's value (so the two touch) and runs to the month's last day, the
- * comparison covers the whole axis. A past month has no calendar, a future one has no area.
+ * comparison covers the whole axis. A past month has no calendar, a future one has no area. On the month's last day only
+ * the set-aside is still ahead: one point draws no line, so the calendar starts the day before and steps up.
  */
 export function buildTrendData(trend: SpendingTrend, chosen: TrendComparison | null): TrendDatum[] {
   const spentDays = trend.spent.length;
   const showCalendar = trend.scheduledTotal > 0;
+  const calendarFrom = Math.max(Math.min(spentDays, trend.daysInMonth - 1), 1);
   return Array.from({ length: trend.daysInMonth }, (_, i) => {
     const day = i + 1;
     return {
       day,
       spent: day <= spentDays ? trend.spent[i] : null,
-      calendar: showCalendar && day >= Math.max(spentDays, 1) ? trend.withCalendar[i] : null,
+      aside: trend.relation === 'past' && day === trend.daysInMonth ? trend.setAside : 0,
+      calendar: showCalendar && day >= calendarFrom ? trend.withCalendar[i] : null,
       comparison: chosen?.series?.[i] ?? null,
       actual: trend.actualCurve?.[i] ?? null,
     };
@@ -109,7 +114,9 @@ interface TrendTooltipProps {
 function TrendTooltip({ active, payload, monthShort, comparisonLabel, actualLabel }: TrendTooltipProps) {
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
-  const mine = point.spent ?? point.calendar;
+  const mine = point.spent !== null ? point.spent - point.aside : point.calendar;
+  // The figure the curve reaches once what is set aside is in, beside the spending it is not part of.
+  const withAside = point.spent === null ? null : point.aside > 0 ? point.spent : point.calendar;
   return (
     <div style={TOOLTIP_STYLE} className="flex flex-col gap-1 text-[11px]">
       <span className="font-mono text-xs font-medium text-muted-foreground">
@@ -119,6 +126,12 @@ function TrendTooltip({ active, payload, monthShort, comparisonLabel, actualLabe
         <span className="text-muted-foreground">
           {point.spent !== null ? 'Speso' : 'Con il calendario'}{' '}
           <span className="font-mono text-[13px] font-semibold tabular-nums text-card-foreground">{cachedFormatCurrencyEUR(mine, true)}</span>
+        </span>
+      )}
+      {withAside !== null && withAside !== mine && (
+        <span className="text-muted-foreground">
+          {point.aside > 0 ? 'Con gli accantonati' : 'Con il calendario'}{' '}
+          <span className="font-mono font-semibold tabular-nums text-card-foreground">{cachedFormatCurrencyEUR(withAside, true)}</span>
         </span>
       )}
       {point.actual !== null && point.actual !== mine && (

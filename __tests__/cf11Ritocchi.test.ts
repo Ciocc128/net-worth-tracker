@@ -9,7 +9,7 @@ import { mosaicMarks, placeAnnualBudgets } from '@/components/cashflow/tiles/Mos
 import type { BudgetMosaic, MosaicCell } from '@/lib/utils/budgetMosaic';
 
 describe('trendYMax', () => {
-  const datum = (comparison: number | null) => ({ day: 1, spent: 100, calendar: null, comparison, actual: null });
+  const datum = (comparison: number | null) => ({ day: 1, spent: 100, aside: 0, calendar: null, comparison, actual: null });
 
   it('lets the chart decide without a ceiling', () => {
     expect(trendYMax([datum(900)], null)).toBeNull();

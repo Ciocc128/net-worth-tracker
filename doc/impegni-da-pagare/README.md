@@ -329,7 +329,7 @@ mese possibile.
 | `S` | le altre con `date` in `m`, fino a oggi | sì | sì |
 | `C` | le altre con `date` in `m`, dopo oggi | sì | sì |
 
-Verdetto, stima, giorno di superamento e mosaico leggono la **stessa** divisione: calcolata una volta, passata a tutti.
+Verdetto, stima, giorno di superamento e mosaico leggono la **stessa** divisione, da una funzione sola (`splitMonthSpending`).
 
 **Chi seleziona le righe prima del calcolo.** Oggi `ExpenseTrackingTab.tsx` filtra per `date` prima di chiamare le funzioni pure (variazione, mosaico, budget e quota
 annuali, verdetto): una voce di aprile 2027 accantonata a dicembre 2026 sparirebbe lì. La pagina tiene due liste: le righe **reali** (quelle di oggi) e le righe **di
@@ -505,16 +505,20 @@ bastare; se in implementazione ne serve uno composto, si pubblica a mano e lo si
 | Email | non parte per quell'utente, e l'errore è nel log |
 
 La chiave della lettura sta sotto `queryKeys.expenses.all`, che ogni scrittura di una spesa invalida già (creazione, modifica, eliminazione, «Annulla», «Non ancora»): così si
-aggiornano insieme il mese vecchio e quello nuovo. Un test lo fissa.
+aggiornano insieme il mese vecchio e quello nuovo. Un test lo fissa. Le due risposte arrivano una alla volta: finché non ci sono tutte e due resta a schermo l'ultima coppia
+coerente (`judgedPair.ts`), altrimenti una voce riportata a dicembre sparirebbe per un istante da entrambe.
 
 **Nel codice** (IM6). La regola sta in `judgedMonth.ts` (`isSetAside`, `splitMonthSpending`, `spendingMonthToStore`), la scelta in `ceilingChoice.ts`. Dettagli che il testo
 sopra non diceva:
 
-- «Il conto si muove il …» c'è solo se la voce ha un conto collegato. Una commissione aperta da sola non ha la scelta: se è accantonata lo dice una riga. La commissione di un
-  **trasferimento** tiene il suo «Fuori dal budget», perché un trasferimento non pesa su nessun tetto.
+- «Il conto si muove il …» c'è solo se la voce ha un conto collegato. Una commissione aperta da sola non ha né la scelta né l'interruttore: una riga
+  dice che segue la sua voce. La commissione di un **trasferimento** o di un'**entrata** tiene il suo «Fuori dal budget», perché quelle voci non pesano su nessun tetto; se una spesa
+  accantonata diventa un trasferimento, la commissione perde l'accantonamento.
 - Il mese premuto resta nel modulo finché la finestra è aperta: «So il giorno» riparte da oggi e non deve perderlo. Il salvataggio lo scrive solo se vale ancora.
 - La variazione di un mese chiuso apre con «contando gli accantonati»; se ha tolto altro, «senza le spese già accantonate». La linea tratteggiata di Andamento si chiama
   «Con le spese già accantonate», o «Con tutte le spese» se i motivi sono due. Scritte da confermare dal proprietario (D-IM35).
+- La linea tratteggiata è la spesa vera: non comprende `P`. In un mese chiuso l'ultimo giorno dice «Speso» e, a parte, «Con gli accantonati».
+- Una voce accantonata in precedenza si apre con «L'hai già accantonata», non «La accantoni adesso».
 - I periodi personalizzati non hanno le note sugli accantonati.
 - Email: il tetto diventa ambra dal 90% impegnato (speso + calendario + accantonati).
 

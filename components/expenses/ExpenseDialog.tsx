@@ -49,7 +49,7 @@ import { useSettings } from '@/lib/hooks/useSettings';
 import { useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Asset, FamilyMember } from '@/types/assets';
-import { createExpenseSettledOnDate, getFeeOf, prepareExpenseFee, StaleExpenseError, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
+import { createExpenseSettledOnDate, getFeeOf, getFeeParentType, prepareExpenseFee, StaleExpenseError, updateExpense, type ExpenseFee } from '@/lib/services/expenseService';
 import { setSeriesDebitCheck } from '@/lib/services/recurringReminderService';
 import { MonthSelect } from '@/components/expenses/MonthSelect';
 import { describeRenewed, paymentCheckOnSave, reminderName, selectDebitChecks } from '@/lib/utils/recurringReminders';
@@ -71,6 +71,7 @@ import {
   ceilingQuestionFor,
   describeCeilingChoice,
   describeFeeCeiling,
+  feeFollowsItsRow,
   describeStaleCeilingChoice,
   fieldsOfChoice,
   savedSetAsideMonth,
@@ -607,6 +608,8 @@ interface FormBodyProps {
   ceiling: CeilingInForm;
   /** The line of a fee row set aside with its parent; null on every other row. */
   feeCeilingNote: string | null;
+  /** A fee's own «Fuori dal budget» (`feeFollowsItsRow`); true on every other row. */
+  ownsBudgetSwitch: boolean;
   watchedAskDebitCheck: boolean | undefined;
   /** The dialog renews a series (`renewalOf`): rates and the recurrence switch are not offered. */
   isRenewal: boolean;
@@ -714,6 +717,7 @@ function ExpenseFormBody({
   watchedExcludeFromBudget,
   ceiling: { question: ceilingQuestion, choice: ceilingChoice, accountDayIso },
   feeCeilingNote,
+  ownsBudgetSwitch,
   watchedAskDebitCheck,
   isRenewal,
   canOfferNoDay,
@@ -1160,11 +1164,11 @@ function ExpenseFormBody({
             })}
           </div>
           <p id="ceilingChoice-hint" className="text-xs text-muted-foreground" aria-live="polite">
-            {describeCeilingChoice(ceilingChoice, ceilingQuestion, accountDayIso)}
+            {describeCeilingChoice(ceilingChoice, ceilingQuestion, accountDayIso, savedSetAsideMonth(expense))}
           </p>
         </fieldset>
       )}
-      {!ceilingQuestion && !feeCeilingNote && selectedType !== 'income' && selectedType !== 'transfer' && (
+      {!ceilingQuestion && ownsBudgetSwitch && selectedType !== 'income' && selectedType !== 'transfer' && (
         <div className="space-y-1">
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -1752,6 +1756,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
   // The fee row the edited row already carries, stored WITH the row it was read for
   // (doc/guide/convenzioni.md § React Query and Derived State → state belonging to a subject): a stale read falls back to «loading».
   const [savedFeeRead, setSavedFeeRead] = useState<{ expenseId: string; failed: boolean; fee: Expense | null } | null>(null);
+  // Whether the edited fee follows its row, stored with the fee it was read for: until it is known there is no switch.
+  const [feeFollowsRead, setFeeFollowsRead] = useState<{ expenseId: string; follows: boolean } | null>(null);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [categoryInitialName, setCategoryInitialName] = useState('');
   const [categoryEditTarget, setCategoryEditTarget] = useState<ExpenseCategory | null>(null);
@@ -1823,12 +1829,14 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     !isFeeRowEdit &&
     !expense?.feeOfTradeId &&
     !expense?.transferFeeExpenseId;
+  // Null while its row is being read, or could not be.
+  const feeFollows = isFeeRowEdit && feeFollowsRead?.expenseId === expense?.id ? (feeFollowsRead?.follows ?? null) : null;
   const undated = canOfferNoDay && !!watchedNoDay;
 
   const ceiling = useCeilingQuestion(control, {
     expense,
     undated,
-    isPartOfAnother: !!selectedIsRecurring || !!watchedIsInstallment || isSeriesEdit || isFeeRowEdit || !!renewalOf,
+    isPartOfAnother: !!selectedIsRecurring || !!watchedIsInstallment || isSeriesEdit || isFeeRowEdit || !!expense?.feeOfTradeId || !!renewalOf,
   });
 
   const toggleNoDay = () => {
@@ -2099,6 +2107,19 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       setSavedFeeRead(null);
     };
   }, [open, expense, setValue]);
+
+  useEffect(() => {
+    if (!open || !expense || !isFeeRow(expense)) return;
+    let cancelled = false;
+    getFeeParentType(expense)
+      .then((parentType) => {
+        if (!cancelled) setFeeFollowsRead({ expenseId: expense.id, follows: feeFollowsItsRow(parentType) });
+      })
+      .catch((error) => console.error('Error loading the row of a fee:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [open, expense]);
 
   useEffect(() => {
     if (!expense && !renewalOf && open) {
@@ -2459,8 +2480,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             date: rowDate,
             currency: data.currency,
             linkedCashAssetId,
-            // A transfer weighs on no ceiling, so its fee keeps its own.
-            ceiling: data.type === 'transfer' ? undefined : { excludeFromBudget: resolvedExcludeFromBudget, spendingMonth: resolvedSpendingMonth },
+            // An income or a transfer weighs on no ceiling, so its fee keeps its own switch.
+            ceiling: feeFollowsItsRow(data.type) ? { excludeFromBudget: resolvedExcludeFromBudget, spendingMonth: resolvedSpendingMonth } : undefined,
           },
           savedFee.fee,
           planExpenseFee(savedFee.fee, requestedFee),
@@ -2833,7 +2854,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     watchedDebtAssetId,
     watchedExcludeFromBudget,
     ceiling,
-    feeCeilingNote: expense && isFeeRowEdit && ceiling.row.savedMonth ? describeFeeCeiling(expense) : null,
+    feeCeilingNote: expense && feeFollows ? describeFeeCeiling(expense) : null,
+    ownsBudgetSwitch: !isFeeRowEdit || feeFollows === false,
     watchedAskDebitCheck,
     debtRepaymentHint,
     advancedOpen,

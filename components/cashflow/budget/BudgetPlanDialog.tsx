@@ -16,7 +16,7 @@ import { PlanBarChart } from '@/components/cashflow/budget/PlanBarChart';
 import { PlanDisclosure } from '@/components/cashflow/budget/PlanDisclosure';
 import { PlanLedger } from '@/components/cashflow/budget/PlanLedger';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
-import { useExpensesInRange, useSetAsideExpenses } from '@/lib/hooks/useExpenses';
+import { useJudgedExpenses } from '@/lib/hooks/useExpenses';
 import { mergeRowsById } from '@/lib/utils/judgedMonth';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { queryKeys } from '@/lib/query/queryKeys';
@@ -163,19 +163,15 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
   // ─── The history ────────────────────────────────────────────────────────────
 
   const window = useMemo(() => planWindow(now), [now]);
-  const history = useExpensesInRange(ownerId ?? undefined, window);
-  // The rows set aside in those months and paid after the window: one history, whole or not read (impegni-da-pagare § 9.4).
-  const setAside = useSetAsideExpenses(ownerId ?? undefined, window);
+  // With the rows set aside in those months and paid after the window: one history, whole or not read (impegni-da-pagare § 9.4).
+  const { rows: windowRows, setAside: setAsideRows, windowQuery: history, setAsideQuery: setAside } = useJudgedExpenses(ownerId ?? undefined, window);
   const lastYearNumber = getItalyMonthYear(now).year - 1;
   const { data: lastYearIncome = null } = useQuery({
     queryKey: queryKeys.expenses.yearIncome(ownerId ?? '', lastYearNumber),
     queryFn: async () => incomeOfYear(await readExpenseTotalsYear(ownerId as string, lastYearNumber)),
     enabled: !!ownerId,
   });
-  const rows = useMemo(
-    () => (history.data && setAside.isSuccess ? mergeRowsById(history.data, setAside.data) : undefined),
-    [history.data, setAside.isSuccess, setAside.data],
-  );
+  const rows = useMemo(() => (windowRows && setAsideRows ? mergeRowsById(windowRows, setAsideRows) : undefined), [windowRows, setAsideRows]);
   const readAgain = () => {
     if (history.isError) void history.refetch();
     if (setAside.isError) void setAside.refetch();

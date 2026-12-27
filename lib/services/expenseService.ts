@@ -139,6 +139,13 @@ export async function getExpenseDateBounds(userId: string): Promise<ExpenseDateB
   }
 }
 
+/** The type of the row a fee was charged for; null when that row is gone. */
+export async function getFeeParentType(fee: Expense): Promise<ExpenseType | null> {
+  if (!fee.feeOfTransferId) return null;
+  const parent = await getDoc(doc(db, EXPENSES_COLLECTION, fee.feeOfTransferId));
+  return parent.exists() ? (parent.data().type as ExpenseType) : null;
+}
+
 /**
  * Get expenses in a date range, both ends included.
  *
@@ -269,13 +276,14 @@ export interface PreparedExpenseFee {
 }
 
 /**
- * The ceiling the parent weighs on, which its fee follows in BOTH fields (doc/impegni-da-pagare § 9.4). Left out by a
- * transfer, which weighs on none: its fee keeps its own.
+ * The ceiling the parent weighs on, which its fee follows in BOTH fields (doc/impegni-da-pagare § 9.4). Left out by an
+ * income or a transfer, which weigh on none: its fee keeps its own «Fuori dal budget», never a month set aside with a row that was
+ * an expense before.
  */
 export type FeeCeiling = Pick<FeeParent, 'excludeFromBudget' | 'spendingMonth'>;
 
 function feeCeilingUpdate(fee: Expense, date: Date, ceiling: FeeCeiling | undefined) {
-  if (!ceiling) return {};
+  if (!ceiling) return { spendingMonth: deleteField() };
   const excludeFromBudget = ceiling.excludeFromBudget === true;
   return {
     excludeFromBudget: excludeFromBudget ? true : deleteField(),
