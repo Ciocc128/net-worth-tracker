@@ -194,6 +194,7 @@ export function CreateDummySnapshotModal({
               </Label>
               <Input
                 id="number-of-months"
+                // eslint-disable-next-line no-restricted-syntax -- months
                 type="number"
                 value={numberOfMonths}
                 onChange={(e) => setNumberOfMonths(e.target.value)}

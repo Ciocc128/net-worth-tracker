@@ -4,7 +4,7 @@
  */
 import type { CheckResult, Payslip, PayslipCategoryId, PayslipData, PayslipSettings } from '@/types/payslip';
 import { resolveCategory } from '../categories';
-import { parseItalianAmount } from '../italianNumber';
+import type { NumberRule, TypedFigure } from '@/lib/utils/numberInput';
 import { runChecks } from '../checks';
 
 export type FieldKind = 'amount' | 'integer' | 'period';
@@ -84,17 +84,21 @@ export function visibleFields(data: PayslipData): ReviewField[] {
   return REVIEW_FIELDS.filter((f) => required.has(f.path) || getPath(data, f.path) !== undefined);
 }
 
-/** `'2500'`, `'2.500,00'`, `'2500,5'` and `'2500.50'` are numbers; anything else is `null`. */
-export function parseAmountInput(text: string, kind: FieldKind = 'amount'): number | null {
-  const s = text.replace(/[€\s]/g, '');
-  if (s === '') return null;
-  if (kind === 'integer') return /^\d+$/.test(s) ? Number(s) : null;
-  if (/^-?\d+$/.test(s)) return Number(s);
-  const it = parseItalianAmount(s);
-  if (it !== null) return it;
-  return /^-?\d+\.\d{1,2}$/.test(s) ? Number(s) : null;
+/** The rule of a field of the window (doc/specs/virgola-importi.md § 4.7): a payslip prints signed amounts. */
+export const PAYSLIP_AMOUNT: NumberRule = { kind: 'euro', signed: true };
+export const fieldRule = (kind: FieldKind): NumberRule => (kind === 'integer' ? { kind: 'integer' } : PAYSLIP_AMOUNT);
+
+/**
+ * The fields holding a text that cannot be saved: unreadable, or emptied. Only a text written over the figure still in
+ * force counts (a reread replaces the figure, and with it the text).
+ */
+export function unreadableFields(data: PayslipData, typed: Record<string, TypedFigure | undefined>): string[] {
+  return Object.entries(typed)
+    .filter(([path, entry]) => entry && Object.is(entry.applied, getPath(data, path)) && entry.draft.reading.status !== 'value')
+    .map(([path]) => path);
 }
 
+/** How a list of lines and of rereading differences prints an amount. */
 export const formatAmountInput = (n: number) => n.toFixed(2).replace('.', ',');
 
 type Edits = Payslip['manualEdits'];

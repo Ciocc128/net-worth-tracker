@@ -10,7 +10,7 @@
  * Declaration-Tile Rule). One action row: Prova (the run is a try-out, never saved: «Salva il piano» is the plan block's), and the footer that says whether the figures above
  * still match what is typed.
  *
- * The form is owned by the tab as strings, so a numeric field can hold «22.» while typing.
+ * The form is owned by the tab: each figure field keeps its draft, so a field can hold «22,» while typing.
  */
 
 import Link from 'next/link';
@@ -18,7 +18,6 @@ import { ArrowUpRight } from 'lucide-react';
 import { useFirePlan } from '@/lib/hooks/useFirePlan';
 import type { Narrative } from '@/lib/utils/narrative';
 import type { MonteCarloClass } from '@/lib/constants/monteCarloClasses';
-import { formatInputAmount } from '@/lib/utils/monteCarloSummary';
 import type { WeightsOrigin } from '@/lib/utils/monteCarloNarrative';
 import { PROJECTION_MAX_YEARS } from '@/lib/utils/projectionSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
@@ -29,19 +28,22 @@ import { Button } from '@/components/ui/button';
 import { SEED_OFF_CLASS, SEED_ON_CLASS } from '@/components/ui/seed-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, draftProblem, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { SIMULATIONS, SIMULATIONS_LIMITS } from '@/lib/utils/fireFigures';
 import { Tile, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { WeightsFields } from '@/components/monte-carlo/WeightsFields';
 
 export interface ProjectionForm {
-  initialPortfolio: string;
-  annualSavings: string;
+  initialPortfolio: NumberDraft;
+  annualSavings: NumberDraft;
   savingsYears: string;
   horizon: string;
-  threshold: string;
-  numberOfSimulations: string;
+  threshold: NumberDraft;
+  numberOfSimulations: NumberDraft;
   /** The seven class weights, percent, as typed. */
-  weights: Record<MonteCarloClass, string>;
+  weights: Record<MonteCarloClass, NumberDraft>;
 }
 
 interface ParametriTileProps {
@@ -131,12 +133,19 @@ export function ParametriTile({
             <Label htmlFor="pr-initialPortfolio" className="text-[13px]">
               Capitale di partenza (€)
             </Label>
-            <Input id="pr-initialPortfolio" type="text" inputMode="decimal" value={form.initialPortfolio} onChange={(e) => onFormChange({ initialPortfolio: e.target.value })} className={CONTROL_CLASS} />
+            <NumberField
+              id="pr-initialPortfolio"
+              rule={EURO}
+              value={form.initialPortfolio}
+              onChange={(draft) => onFormChange({ initialPortfolio: draft })}
+              className={CONTROL_CLASS}
+              messageClassName="mt-1 text-[11px] leading-[1.4]"
+            />
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: formatInputAmount(totalNetWorth) })}>
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: seedDraft(Math.round(totalNetWorth), EURO) })}>
                 Totale · {cachedFormatCurrencyEUR(totalNetWorth, true)}
               </Button>
-              <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: formatInputAmount(liquidNetWorth) })}>
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" onClick={() => onFormChange({ initialPortfolio: seedDraft(Math.round(liquidNetWorth), EURO) })}>
                 Liquido · {cachedFormatCurrencyEUR(liquidNetWorth, true)}
               </Button>
             </div>
@@ -152,13 +161,21 @@ export function ParametriTile({
               <Label htmlFor="pr-annualSavings" className="text-[13px]">
                 Versamento annuo (€)
               </Label>
-              <Input id="pr-annualSavings" type="number" inputMode="numeric" min="0" step="1000" value={form.annualSavings} onChange={(e) => onFormChange({ annualSavings: e.target.value })} className={CONTROL_CLASS} />
+              <NumberField
+                id="pr-annualSavings"
+                rule={EURO}
+                value={form.annualSavings}
+                onChange={(draft) => onFormChange({ annualSavings: draft })}
+                className={CONTROL_CLASS}
+                messageClassName="mt-1 text-[11px] leading-[1.4]"
+              />
               <p className={HINT_CLASS}>{savingsHint}</p>
             </div>
             <div>
               <Label htmlFor="pr-savingsYears" className="text-[13px]">
                 Per quanti anni
               </Label>
+              {/* eslint-disable-next-line no-restricted-syntax -- years */}
               <Input id="pr-savingsYears" type="number" inputMode="numeric" min="0" max={PROJECTION_MAX_YEARS} step="1" value={form.savingsYears} onChange={(e) => onFormChange({ savingsYears: e.target.value })} className={CONTROL_CLASS} />
               <p className={HINT_CLASS}>0 anni = solo il capitale di oggi</p>
             </div>
@@ -169,6 +186,7 @@ export function ParametriTile({
               <Label htmlFor="pr-horizon" className="text-[13px]">
                 Orizzonte (anni)
               </Label>
+              {/* eslint-disable-next-line no-restricted-syntax -- years */}
               <Input id="pr-horizon" type="number" inputMode="numeric" min="1" max={PROJECTION_MAX_YEARS} step="1" value={form.horizon} onChange={(e) => onFormChange({ horizon: e.target.value })} className={CONTROL_CLASS} />
               <p className={HINT_CLASS}>da 1 a {PROJECTION_MAX_YEARS}</p>
             </div>
@@ -176,14 +194,14 @@ export function ParametriTile({
               <Label htmlFor="pr-threshold" className="text-[13px]">
                 Soglia (€ di oggi)
               </Label>
-              <Input
+              <NumberField
                 id="pr-threshold"
-                type="text"
-                inputMode="decimal"
+                rule={EURO}
                 value={form.threshold}
                 placeholder={thresholdIsFire && fireThresholdPlaceholder ? fireThresholdPlaceholder : undefined}
-                onChange={(e) => onFormChange({ threshold: e.target.value })}
+                onChange={(draft) => onFormChange({ threshold: draft })}
                 className={CONTROL_CLASS}
+                messageClassName="mt-1 text-[11px] leading-[1.4]"
               />
               {fireThresholdPlaceholder !== null && (
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -198,7 +216,15 @@ export function ParametriTile({
               <Label htmlFor="pr-numberOfSimulations" className="text-[13px]">
                 Simulazioni
               </Label>
-              <Input id="pr-numberOfSimulations" type="number" inputMode="numeric" min="1000" max="50000" step="1000" value={form.numberOfSimulations} onChange={(e) => onFormChange({ numberOfSimulations: e.target.value })} className={CONTROL_CLASS} />
+              <NumberField
+                id="pr-numberOfSimulations"
+                rule={SIMULATIONS}
+                value={form.numberOfSimulations}
+                onChange={(draft) => onFormChange({ numberOfSimulations: draft })}
+                limitError={draftProblem(form.numberOfSimulations, SIMULATIONS, SIMULATIONS_LIMITS)}
+                className={CONTROL_CLASS}
+                messageClassName="mt-1 text-[11px] leading-[1.4]"
+              />
               <p className={HINT_CLASS}>1.000 – 50.000 per scenario</p>
             </div>
           </div>

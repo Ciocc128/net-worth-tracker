@@ -12,6 +12,9 @@ import { Fragment } from 'react';
 import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import { draftProblem, type TypedFigure } from '@/lib/utils/numberInput';
+import { SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS, type TypedFigures } from '@/lib/utils/settingsFigures';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -70,6 +73,10 @@ interface IdealAllocationTileProps {
   /** §3.3/G5 — instruments a second-level objective cannot place today (preventive, never blocks Salva). */
   secondLevelGaps: SecondLevelGap[];
   tradableAssets: TradableAssetOption[];
+  /** The texts written over the limits, kept by the screen that saves them. */
+  typed: TypedFigures;
+  onTypedChange: (typed: TypedFigures) => void;
+  refused?: boolean;
   disabled?: boolean;
   /**
    * Without the surrounding `Tile`: the editor now also lives in a modal (Allocazione › Accumulo,
@@ -84,6 +91,13 @@ function missingGroupMembersNote(assetIds: string[], options: MultiSelectOption[
   return describeMissingGroupMembers(assetIds.filter((id) => !known.has(id)).length);
 }
 
+/** `typed` with one field's text replaced (the React Compiler takes no computed key built in place). */
+function withTyped(typed: TypedFigures, key: string, entry: TypedFigure): TypedFigures {
+  const next = { ...typed };
+  next[key] = entry;
+  return next;
+}
+
 const rowLabelClass = 'text-[13px] font-medium';
 const rowHintClass = 'mt-0.5 text-[11px] leading-[1.4] text-muted-foreground';
 
@@ -95,6 +109,9 @@ export function IdealAllocationTile({
   secondLevelReadyClasses,
   secondLevelGaps,
   tradableAssets,
+  typed,
+  onTypedChange,
+  refused,
   disabled = false,
   bare = false,
 }: IdealAllocationTileProps) {
@@ -397,34 +414,40 @@ export function IdealAllocationTile({
                         ))}
                       </SelectContent>
                     </Select>
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      placeholder="Min %"
-                      className="w-24"
-                      value={limit.minPct ?? ''}
-                      onChange={(e) =>
-                        updateInstrumentLimit(limit.assetId, {
-                          minPct: e.target.value === '' ? undefined : Number(e.target.value),
-                        })
-                      }
-                      disabled={disabled}
-                      aria-label={`Minimo % — ${limit.assetId}`}
-                    />
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      placeholder="Max %"
-                      className="w-24"
-                      value={limit.maxPct ?? ''}
-                      onChange={(e) =>
-                        updateInstrumentLimit(limit.assetId, {
-                          maxPct: e.target.value === '' ? undefined : Number(e.target.value),
-                        })
-                      }
-                      disabled={disabled}
-                      aria-label={`Massimo % — ${limit.assetId}`}
-                    />
+                    <div className="w-24">
+                      <TypedNumberField
+                        rule={SETTINGS_PERCENT}
+                        figure={limit.minPct}
+                        typed={typed[`min:${limit.assetId}`]}
+                        onTyped={(entry, figure) => {
+                          onTypedChange(withTyped(typed, `min:${limit.assetId}`, entry));
+                          updateInstrumentLimit(limit.assetId, { minPct: figure });
+                        }}
+                        limitError={typed[`min:${limit.assetId}`] ? draftProblem(typed[`min:${limit.assetId}`]!.draft, SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS) : null}
+                        refused={refused}
+                        placeholder="Min %"
+                        disabled={disabled}
+                        ariaLabel={`Minimo % — ${limit.assetId}`}
+                        messageClassName="mt-1 text-[11px] leading-[1.3]"
+                      />
+                    </div>
+                    <div className="w-24">
+                      <TypedNumberField
+                        rule={SETTINGS_PERCENT}
+                        figure={limit.maxPct}
+                        typed={typed[`max:${limit.assetId}`]}
+                        onTyped={(entry, figure) => {
+                          onTypedChange(withTyped(typed, `max:${limit.assetId}`, entry));
+                          updateInstrumentLimit(limit.assetId, { maxPct: figure });
+                        }}
+                        limitError={typed[`max:${limit.assetId}`] ? draftProblem(typed[`max:${limit.assetId}`]!.draft, SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS) : null}
+                        refused={refused}
+                        placeholder="Max %"
+                        disabled={disabled}
+                        ariaLabel={`Massimo % — ${limit.assetId}`}
+                        messageClassName="mt-1 text-[11px] leading-[1.3]"
+                      />
+                    </div>
                     <Button
                       type="button"
                       variant="ghost"
@@ -466,16 +489,25 @@ export function IdealAllocationTile({
                       disabled={disabled}
                       aria-label="Etichetta del gruppo"
                     />
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      placeholder="Tetto %"
-                      className="w-24"
-                      value={group.maxPct}
-                      onChange={(e) => updateGroupLimit(group.id, { maxPct: Number(e.target.value) || 0 })}
-                      disabled={disabled}
-                      aria-label="Tetto % del gruppo"
-                    />
+                    <div className="w-24">
+                      <TypedNumberField
+                        rule={SETTINGS_PERCENT}
+                        figure={group.maxPct}
+                        typed={typed[`group:${group.id}`]}
+                        onTyped={(entry, figure) => {
+                          onTypedChange(withTyped(typed, `group:${group.id}`, entry));
+                          updateGroupLimit(group.id, { maxPct: figure ?? 0 });
+                        }}
+                        emptyFigure={0}
+                        zeroOnBlur
+                        limitError={typed[`group:${group.id}`] ? draftProblem(typed[`group:${group.id}`]!.draft, SETTINGS_PERCENT, SETTINGS_PERCENT_LIMITS) : null}
+                        refused={refused}
+                        placeholder="Tetto %"
+                        disabled={disabled}
+                        ariaLabel={'Tetto % del gruppo'}
+                        messageClassName="mt-1 text-[11px] leading-[1.3]"
+                      />
+                    </div>
                     <Select
                       value={group.priority}
                       onValueChange={(priority: ObjectivePriority) => updateGroupLimit(group.id, { priority })}

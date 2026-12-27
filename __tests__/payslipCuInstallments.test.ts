@@ -22,8 +22,10 @@ import {
   cuDraftOf,
   cuFiguresOf,
   describeCuMatch,
-  parseCuAmount,
 } from '@/lib/payslips/summary/cuFigures';
+import { EMPTY_DRAFT, EURO, restingText, typeDraft } from '@/lib/utils/numberInput';
+
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 import type { ClosedTaxYear, Payslip, PayslipSettings } from '@/types/payslip';
 
 const nb = (t: string | null | undefined) => t?.replace(/[  ]/g, ' ');
@@ -193,23 +195,13 @@ describe('the CU’s table and the dialog’s draft (D-BP57, D-BP61)', () => {
     expect(CU_FIELDS.find((f) => f.field === 'nextAdvanceDue')!.label(2026)).toBe('Addizionale comunale all’Irpef · acconto 2027');
   });
 
-  it('amounts as on the CU: thousands dot, comma, whole euros; anything else is refused', () => {
-    expect(parseCuAmount('29.402,16')).toBe(29402.16);
-    expect(parseCuAmount('45')).toBe(45);
-    expect(parseCuAmount('1.000')).toBe(1000);
-    expect(parseCuAmount(' 44,98 ')).toBe(44.98);
-    expect(parseCuAmount('44.98')).toBeNull();
-    expect(parseCuAmount('abc')).toBeNull();
-    expect(parseCuAmount('-3,00')).toBeNull();
-  });
-
   it('the draft round-trips; an empty field drops the figure; a bad field is named', () => {
     const draft = cuDraftOf({ taxable: 29402.16, municipalAdvance: 70.38 });
-    expect(nb(draft.taxable)).toBe('29.402,16');
-    expect(draft.grossTax).toBe('');
+    expect(restingText(draft.taxable, EURO)).toBe('29.402,16');
+    expect(draft.grossTax.text).toBe('');
     expect(cuFiguresOf(draft)).toEqual({ figures: { taxable: 29402.16, municipalAdvance: 70.38 }, errors: [] });
-    expect(cuFiguresOf({ ...draft, taxable: '' }).figures).toEqual({ municipalAdvance: 70.38 });
-    expect(cuFiguresOf({ ...draft, grossTax: '6.902.71' }).errors).toEqual(['grossTax']);
+    expect(cuFiguresOf({ ...draft, taxable: fig('') }).figures).toEqual({ municipalAdvance: 70.38 });
+    expect(cuFiguresOf({ ...draft, grossTax: fig('6.902.71') }).errors).toEqual(['grossTax']);
   });
 });
 

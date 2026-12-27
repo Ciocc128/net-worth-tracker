@@ -191,13 +191,14 @@ test('a preview typed in «Il mio piano» survives a tab switch and «Annulla» 
   const spesa = page.getByLabel(/Spesa del piano/);
   const saved = await spesa.inputValue();
   await spesa.fill('31234');
+  await spesa.blur();
   await expect(page.getByRole('button', { name: /^Il mio piano/ })).toContainText('Anteprima non salvata');
 
   // The draft belongs to the page: it is still there after a trip to the Calcolatore and back.
   await openFireTab(page, 'Quando');
   await expect(page.getByRole('region', { name: 'Reddito passivo sostenibile' })).toBeVisible({ timeout: 30_000 });
   await openFireView(page, 'Coast FIRE');
-  await expect(page.getByLabel(/Spesa del piano/)).toHaveValue('31234');
+  await expect(page.getByLabel(/Spesa del piano/)).toHaveValue('31.234');
   await expect(page.getByRole('button', { name: /^Il mio piano/ })).toContainText('Anteprima non salvata');
 
   await page.getByRole('button', { name: 'Annulla' }).click();

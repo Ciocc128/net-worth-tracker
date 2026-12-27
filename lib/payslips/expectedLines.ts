@@ -3,6 +3,7 @@
  * carry — by code OR by a piece of the description, every month or only in some. A payslip that lacks one raises the
  * notice «voce attesa assente». Pure: no month without a payslip is reported here (that is the missing-month notice).
  */
+import { EMPTY_DRAFT, isEmptyDraft, readableValue, type NumberDraft } from '@/lib/utils/numberInput';
 import type { ExpectedLine, Payslip, PayslipSettings } from '@/types/payslip';
 import { isTaxableCategory, PAYSLIP_CATEGORIES, resolveCategory } from './categories';
 import { INTESA_CODES } from './templates/intesaSanpaoloCodes';
@@ -73,7 +74,7 @@ export function parseExpectedInput(
   code: string,
   description: string,
   months: string,
-  amount = '',
+  amount: NumberDraft = EMPTY_DRAFT,
   column: 'deduction' | 'earning' = 'deduction',
 ): { value?: ExpectedLine; error?: string } {
   const c = code.trim();
@@ -84,13 +85,12 @@ export function parseExpectedInput(
     .filter(Boolean)
     .map(Number);
   if (list.some((m) => !Number.isInteger(m) || m < 1 || m > 12)) return { error: 'I mesi sono numeri da 1 a 12, separati da virgole.' };
-  const a = amount.trim();
   let parsed: number | undefined;
-  if (a) {
-    const n = Number(a.replace(/\./g, '').replace(',', '.'));
-    if (!Number.isFinite(n) || n <= 0) return { error: 'L’importo è una cifra in euro maggiore di zero, come 10,00.' };
+  if (!isEmptyDraft(amount)) {
+    const n = readableValue(amount);
+    if (n === null || n <= 0) return { error: 'L’importo è una cifra in euro maggiore di zero, come 10,00.' };
     if (list.length === 0) return { error: 'Un importo vale nei mesi che scrivi: indica in quali mesi arriva la voce.' };
-    parsed = Math.round(n * 100) / 100;
+    parsed = n;
   }
   const value: ExpectedLine = {};
   if (c) value.code = c;

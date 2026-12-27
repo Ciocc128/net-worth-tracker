@@ -49,6 +49,10 @@ import {
   STORED_MONTE_CARLO_MARKET,
   STORED_SETTINGS,
 } from './fixtures/storedSettings';
+import { EMPTY_DRAFT, EURO, typeDraft } from '@/lib/utils/numberInput';
+
+/** A field as it is after the user has written `text`. */
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 
 const TARGETS = { equity: { targetPercentage: 100 } } as unknown as AssetAllocationTarget;
 
@@ -499,7 +503,7 @@ describe('«Il mio piano» — il salvataggio unico', () => {
   it('scrive i dieci campi del piano in un solo setDoc, toglie i vuoti e lascia stare gli scaglioni', async () => {
     const { buildPlanPayload, planFormFromSettings } = await import('@/lib/utils/firePlan');
     vi.mocked(getDoc).mockResolvedValue({ exists: () => true, data: () => PLAN_STORED } as never);
-    const form = { ...planFormFromSettings({ ...PLAN_STORED, targets: TARGETS } as AssetAllocationSettings), plannedExpenses: '', respectPensionLock: true, ritaLongUnemployment: true, inpsRetirementAge: '65' };
+    const form = { ...planFormFromSettings({ ...PLAN_STORED, targets: TARGETS } as AssetAllocationSettings), plannedExpenses: fig(''), respectPensionLock: true, ritaLongUnemployment: true, inpsRetirementAge: '65' };
     const { payload } = buildPlanPayload(form, { derivedFund: undefined, currentYear: 2026 });
     vi.mocked(setDoc).mockClear();
 

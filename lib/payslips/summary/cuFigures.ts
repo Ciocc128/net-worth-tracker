@@ -10,7 +10,8 @@
  * and 25) are only on the ORDINARIA, which the employee does not receive.
  */
 import type { ClosedTaxYear } from '@/types/payslip';
-import { parseItalianAmount, toCents } from '../italianNumber';
+import { EURO, isEmptyDraft, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { toCents } from '../italianNumber';
 import { eur } from '../payslipNarrative';
 import type { SurtaxResult } from '../tax/surtaxes';
 
@@ -114,36 +115,23 @@ export function describeCuMatch(rows: readonly CuComparisonRow[], year: number):
   return `La CU combacia, salvo ${eur(Math.abs(top.gap!))} ${cuSpecOf(top.field).on(year)}${tail}.`;
 }
 
-/** The dialog's draft: the text of each field as typed. */
-export type CuDraft = Record<CuField, string>;
-
-const INTEGER = /^\d{1,3}(\.\d{3})*$|^\d+$/;
-
-/** «29.402,16», «45», «1.000» (a dot groups thousands, as on the CU) → euros; null for anything else. */
-export function parseCuAmount(text: string): number | null {
-  const s = text.trim();
-  if (INTEGER.test(s)) return Number(s.replace(/\./g, ''));
-  const n = parseItalianAmount(s);
-  return n === null || n < 0 ? null : n;
-}
-
-const fmt = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
+/** The dialog's draft: each field as `NumberField` keeps it. */
+export type CuDraft = Record<CuField, NumberDraft>;
 
 /** The draft of saved figures: «29.402,16», empty for a field not typed. */
 export function cuDraftOf(cu: CuFigures | undefined): CuDraft {
-  return Object.fromEntries(CU_FIELDS.map((s) => [s.field, typeof cu?.[s.field] === 'number' ? fmt.format(cu[s.field] as number) : ''])) as CuDraft;
+  return Object.fromEntries(CU_FIELDS.map((s) => [s.field, seedDraft(cu?.[s.field], EURO)])) as CuDraft;
 }
 
 /** R9: an empty field removes the figure. `errors` names the fields whose text is not an amount. */
 export function cuFiguresOf(draft: CuDraft): { figures: CuFigures; errors: CuField[] } {
   const figures: CuFigures = {};
   const errors: CuField[] = [];
-  for (const s of CU_FIELDS) {
-    const text = draft[s.field]?.trim() ?? '';
-    if (text === '') continue;
-    const n = parseCuAmount(text);
-    if (n === null) errors.push(s.field);
-    else figures[s.field] = toCents(n) / 100;
+  for (const { field } of CU_FIELDS) {
+    if (isEmptyDraft(draft[field])) continue;
+    const value = readableValue(draft[field]);
+    if (value === null || value < 0) errors.push(field);
+    else figures[field] = value;
   }
   return { figures, errors };
 }

@@ -17,6 +17,9 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
+import { EMPTY_DRAFT, adoptRule, draftProblem, readableValue, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
+import { FLOW_AMOUNT_LIMITS, flowAmountRule } from '@/lib/utils/fireFigures';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 
@@ -25,7 +28,7 @@ type Anchor = 'year' | 'age' | 'fire';
 interface Draft {
   label: string;
   kind: DatedFlowKind;
-  amount: string;
+  amount: NumberDraft;
   fixed: boolean;
   anchor: Anchor;
   startValue: string;
@@ -38,12 +41,12 @@ const KINDS: DatedFlowKind[] = ['expense', 'income', 'lumpIn', 'lumpOut'];
 const isRecurring = (kind: DatedFlowKind): boolean => kind === 'expense' || kind === 'income';
 
 function toDraft(flow: DatedFlow | null, currentYear: number): Draft {
-  if (!flow) return { label: '', kind: 'expense', amount: '', fixed: false, anchor: 'year', startValue: String(currentYear + 1), forever: false, duration: '10', inCashflow: true };
+  if (!flow) return { label: '', kind: 'expense', amount: EMPTY_DRAFT, fixed: false, anchor: 'year', startValue: String(currentYear + 1), forever: false, duration: '10', inCashflow: true };
   const { start } = flow;
   return {
     label: flow.label,
     kind: flow.kind,
-    amount: String(flow.amount),
+    amount: seedDraft(flow.amount, flowAmountRule(flow.kind)),
     fixed: !flow.indexed,
     anchor: start.anchor,
     startValue: String(start.anchor === 'year' ? start.year : start.anchor === 'age' ? start.age : start.afterYears),
@@ -60,8 +63,9 @@ function fromDraft(draft: Draft, base: DatedFlow | null, currentYear: number, us
   const anchor: Anchor = recurring ? draft.anchor : draft.anchor === 'fire' ? 'year' : draft.anchor;
   if (draft.startValue.trim() === '' || !Number.isFinite(startNumber)) return { problem: anchor === 'year' ? "Scrivi l'anno di inizio." : anchor === 'age' ? "Scrivi l'età di inizio." : 'Scrivi gli anni dopo il FIRE.' };
   if (anchor === 'age' && userAge === undefined) return { problem: "Per partire a una certa età serve la tua età: scrivila in Il mio piano." };
-  const amount = Number(draft.amount.replace(',', '.'));
-  if (draft.amount.trim() === '' || !Number.isFinite(amount)) return { problem: "Scrivi l'importo." };
+  const amountProblem = draftProblem(draft.amount, flowAmountRule(draft.kind), FLOW_AMOUNT_LIMITS);
+  if (amountProblem !== null) return { problem: amountProblem };
+  const amount = readableValue(draft.amount) as number;
   const duration = draft.forever ? null : Number(draft.duration.replace(',', '.'));
   if (recurring && duration !== null && (draft.duration.trim() === '' || !Number.isFinite(duration))) return { problem: 'Scrivi per quanti anni dura, oppure scegli "per sempre".' };
   const flow: DatedFlow = {
@@ -97,6 +101,7 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
   const uid = useId();
   const [draft, setDraft] = useState<Draft>(() => toDraft(flow, currentYear));
   const [problem, setProblem] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
   // Reseeded on each opening during render (the dialogs' pattern): a setState in an effect would cascade a render.
   const [seededOpen, setSeededOpen] = useState(open);
   if (open !== seededOpen) {
@@ -104,6 +109,7 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
     if (open) {
       setDraft(toDraft(flow, currentYear));
       setProblem(null);
+      setRefused(false);
     }
   }
 
@@ -124,7 +130,10 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
       return onClose();
     }
     const result = fromDraft(draft, flow, currentYear, userAge);
-    if ('problem' in result) return setProblem(result.problem);
+    if ('problem' in result) {
+      setRefused(true);
+      return setProblem(result.problem);
+    }
     onSave(result.flow);
     onClose();
   };
@@ -165,7 +174,7 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
           <>
             <div className="space-y-2">
               <Label htmlFor={`${uid}-kind`}>Tipo</Label>
-              <Select value={draft.kind} onValueChange={(value) => patch({ kind: value as DatedFlowKind })} disabled={isDemo}>
+              <Select value={draft.kind} onValueChange={(value) => patch({ kind: value as DatedFlowKind, amount: adoptRule(draft.amount, flowAmountRule(value as DatedFlowKind)) })} disabled={isDemo}>
                 <SelectTrigger id={`${uid}-kind`}>
                   <SelectValue />
                 </SelectTrigger>
@@ -181,7 +190,15 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
 
             <div className="space-y-2">
               <Label htmlFor={`${uid}-amount`}>{recurring ? 'Importo (€ l\'anno)' : 'Importo (€)'}</Label>
-              <Input id={`${uid}-amount`} type="number" inputMode="decimal" step="100" value={draft.amount} onChange={(event) => patch({ amount: event.target.value })} disabled={isDemo} className="font-mono tabular-nums" />
+              <NumberField
+                id={`${uid}-amount`}
+                rule={flowAmountRule(draft.kind)}
+                value={draft.amount}
+                onChange={(amount) => patch({ amount })}
+                refused={refused}
+                disabled={isDemo}
+                className="font-mono tabular-nums"
+              />
             </div>
 
             <div className="flex items-start justify-between gap-3">
@@ -210,6 +227,7 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
               </div>
               <div className="space-y-2">
                 <Label htmlFor={`${uid}-start`}>{startLabel}</Label>
+                {/* eslint-disable-next-line no-restricted-syntax -- years or months */}
                 <Input id={`${uid}-start`} type="number" inputMode="numeric" step="1" value={draft.startValue} onChange={(event) => patch({ startValue: event.target.value })} disabled={isDemo} className="font-mono tabular-nums" />
               </div>
             </div>
@@ -226,6 +244,7 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
                     <Switch id={`${uid}-forever`} checked={draft.forever} onCheckedChange={(checked) => patch({ forever: checked })} disabled={isDemo || draft.fixed} />
                   </span>
                 </div>
+                {/* eslint-disable-next-line no-restricted-syntax -- years or months */}
                 <Input id={`${uid}-duration`} type="number" inputMode="numeric" step="1" min="1" value={draft.duration} onChange={(event) => patch({ duration: event.target.value })} disabled={isDemo || draft.forever} className="font-mono tabular-nums" />
               </div>
             )}

@@ -40,6 +40,10 @@ export interface NumberFieldProps {
   readonly rule: NumberRule;
   /** The form's own error (an empty required field, a limit), printed under the field like the reading's. */
   readonly error?: string;
+  /** A limit of the field: like what cannot be read, said on leaving or on a refused save, not while typing. */
+  readonly limitError?: string | null;
+  /** The arrows of the fields that step a figure. */
+  readonly onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>;
   /** The id of the hint, read when there is no error. */
   readonly describedBy?: string;
   readonly ariaLabel?: string;
@@ -74,6 +78,8 @@ export function NumberField({
   onBlur,
   rule,
   error,
+  limitError,
+  onKeyDown,
   describedBy,
   ariaLabel,
   placeholder,
@@ -154,7 +160,7 @@ export function NumberField({
     input.current?.focus();
   };
 
-  const message = (revealed || refused ? problemText(value, rule) : null) ?? error ?? null;
+  const message = (revealed || refused ? (problemText(value, rule) ?? limitError) : null) ?? error ?? null;
   const choices = message === null ? [] : readingChoices(value, rule);
 
   return (
@@ -186,6 +192,7 @@ export function NumberField({
           autoComplete="off"
           value={face === 'rest' ? restingText(value, rule) : face === 'entered' ? editingText(value, rule) : value.text}
           onInput={handleInput}
+          onKeyDown={onKeyDown}
           // Everything is read in `onInput`; React asks for this one beside a controlled `value`.
           onChange={() => {}}
           onPaste={(event) => handleTransfer(event, event.clipboardData.getData('text/plain'))}

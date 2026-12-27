@@ -211,6 +211,14 @@ describe('assetTransactionDataSchema / assetTransactionUpdateSchema', () => {
     expect(assetTransactionUpdateSchema.safeParse({ date: null }).success).toBe(false);
     expect(assetTransactionUpdateSchema.safeParse({ quantity: 5 }).success).toBe(true);
   });
+
+  it('accepts null on an edit to take the account or the note off, never on a new trade', () => {
+    expect(assetTransactionUpdateSchema.safeParse({ linkedCashAssetId: null, note: null }).success).toBe(true);
+    expect(assetTransactionUpdateSchema.safeParse({ type: 'adjustment', linkedCashAssetId: null }).success).toBe(true);
+    const trade = { assetId: 'a1', type: 'buy', date: '2024-05-01', quantity: 1, pricePerUnit: 10 };
+    expect(assetTransactionDataSchema.safeParse({ ...trade, linkedCashAssetId: null }).success).toBe(false);
+    expect(assetTransactionDataSchema.safeParse({ ...trade, note: null }).success).toBe(false);
+  });
 });
 
 describe('parseOr400', () => {

@@ -8,9 +8,11 @@
  * Declaration-Tile Rule: no second button). The draft is the page's (`taxBrackets`, `taxBracketsOverride`).
  */
 import { Plus, Trash2 } from 'lucide-react';
-import { createLocalId, createTaxBracketDraft, describeScaglioni, type CoastFireTaxBracketDraft } from '@/lib/utils/coastFireView';
+import { BRACKET_LIMIT, BRACKET_RATE, createLocalId, createTaxBracketDraft, describeScaglioni, type CoastFireTaxBracketDraft } from '@/lib/utils/coastFireView';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
+import { draftProblem, type NumberDraft } from '@/lib/utils/numberInput';
+import { BRACKET_RATE_LIMITS } from '@/lib/utils/settingsFigures';
 import { Label } from '@/components/ui/label';
 import { Tile } from '@/components/ui/tile';
 import { TileMethodNote } from '@/components/ui/tile-method-note';
@@ -30,14 +32,16 @@ interface TaxBracketsTileProps {
   onChange: (brackets: CoastFireTaxBracketDraft[]) => void;
   /** «Simula una riforma» (true, starts from the law) · «Torna alla legge» (false). */
   onOverrideChange: (override: boolean) => void;
+  /** «Salva» was refused: every field says what it cannot read. */
+  refused?: boolean;
   disabled?: boolean;
   className?: string;
 }
 
-export function TaxBracketsTile({ brackets, override, onChange, onOverrideChange, disabled = false, className }: TaxBracketsTileProps) {
+export function TaxBracketsTile({ brackets, override, onChange, onOverrideChange, disabled = false, refused, className }: TaxBracketsTileProps) {
   const { params } = resolveTaxYear(getItalyYear());
   const lawLink = linkableSources(params.sources).find((link) => link.path === 'irpefBrackets');
-  const update = (id: string, field: keyof Omit<CoastFireTaxBracketDraft, 'id'>, value: string) =>
+  const update = (id: string, field: keyof Omit<CoastFireTaxBracketDraft, 'id'>, value: NumberDraft) =>
     onChange(brackets.map((bracket) => (bracket.id === id ? { ...bracket, [field]: value } : bracket)));
   // The last bracket is the unlimited one: removing it would leave the top income untaxed.
   const remove = (id: string) => (brackets.length > 1 ? onChange(brackets.filter((bracket) => bracket.id !== id)) : undefined);
@@ -87,21 +91,20 @@ export function TaxBracketsTile({ brackets, override, onChange, onOverrideChange
         {brackets.map((bracket, index) => {
           const isLast = index === brackets.length - 1;
           return (
-            <div key={bracket.id} className="grid grid-cols-[minmax(0,1fr)_96px_44px] items-end gap-3 py-2.5 desktop:grid-cols-[minmax(0,1fr)_110px_36px]">
+            <div key={bracket.id} className="grid grid-cols-[minmax(0,1fr)_96px_44px] items-start gap-3 py-2.5 desktop:grid-cols-[minmax(0,1fr)_110px_36px]">
               <div>
                 <Label htmlFor={`coast-tax-limit-${bracket.id}`} className="text-[11px] text-muted-foreground">
                   Fino a (€ annui)
                 </Label>
-                <Input
+                <NumberField
                   id={`coast-tax-limit-${bracket.id}`}
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  step="1"
+                  rule={BRACKET_LIMIT}
                   value={bracket.upTo}
-                  onChange={(event) => update(bracket.id, 'upTo', event.target.value)}
+                  onChange={(draft) => update(bracket.id, 'upTo', draft)}
+                  refused={refused}
                   disabled={disabled}
                   className={CONTROL_CLASS}
+                  messageClassName="mt-1 text-[11px] leading-[1.4]"
                   placeholder={isLast ? 'Senza tetto' : 'Es. 28000'}
                 />
               </div>
@@ -109,17 +112,16 @@ export function TaxBracketsTile({ brackets, override, onChange, onOverrideChange
                 <Label htmlFor={`coast-tax-rate-${bracket.id}`} className="text-[11px] text-muted-foreground">
                   Aliquota %
                 </Label>
-                <Input
+                <NumberField
                   id={`coast-tax-rate-${bracket.id}`}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  max="100"
-                  step="0.1"
+                  rule={BRACKET_RATE}
                   value={bracket.rate}
-                  onChange={(event) => update(bracket.id, 'rate', event.target.value)}
+                  onChange={(draft) => update(bracket.id, 'rate', draft)}
+                  limitError={draftProblem(bracket.rate, BRACKET_RATE, BRACKET_RATE_LIMITS)}
+                  refused={refused}
                   disabled={disabled}
                   className={CONTROL_CLASS}
+                  messageClassName="mt-1 text-[11px] leading-[1.4]"
                 />
               </div>
               {/* The last bracket is the unlimited one and cannot go: its name says why it is disabled. */}
@@ -130,7 +132,7 @@ export function TaxBracketsTile({ brackets, override, onChange, onOverrideChange
                 onClick={() => remove(bracket.id)}
                 disabled={disabled || brackets.length === 1}
                 aria-label={brackets.length === 1 ? "L'ultimo scaglione, senza tetto, non si rimuove" : `Rimuovi lo scaglione ${index + 1}`}
-                className="h-11 w-11 desktop:h-9 desktop:w-9"
+                className="mt-[22px] h-11 w-11 desktop:h-9 desktop:w-9"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
               </Button>

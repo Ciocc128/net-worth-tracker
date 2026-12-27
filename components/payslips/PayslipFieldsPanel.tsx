@@ -5,18 +5,18 @@
  * fields by section — each editable, a corrected one saying «corretto a mano · letto X» — and a category choice for every
  * code nobody classified yet. The same panel reads a saved payslip (`editable` off) and edits it («Modifica»).
  */
-import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { DateField } from '@/components/ui/date-field';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import type { TypedFigure } from '@/lib/utils/numberInput';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
 import {
   REVIEW_SECTIONS,
+  fieldRule,
   fieldState,
   formatAmountInput,
-  parseAmountInput,
   unclassifiedCodes,
   visibleFields,
   type ReviewField,
@@ -36,6 +36,9 @@ interface PayslipFieldsPanelProps {
   /** Only the quadrature (the manual entry has its own fields). */
   compact?: boolean;
   onEdit(path: string, value: number | string): void;
+  /** The texts written over the amounts, kept by the dialog that saves (`unreadableFields`). */
+  typed?: Record<string, TypedFigure | undefined>;
+  onTyped?(path: string, typed: TypedFigure | undefined): void;
   /** The field the reader is on, for the PDF's box. */
   onSelect?(path: string | null): void;
   onClassify(code: string, category: PayslipCategoryId): void;
@@ -50,23 +53,23 @@ function displayValue(field: ReviewField, value: number | string | undefined): s
   return field.kind === 'amount' && typeof value === 'number' ? formatAmountInput(value) : String(value);
 }
 
-function FieldRow({ field, draft, editable, onEdit, onSelect }: { field: ReviewField; draft: DraftLike; editable: boolean; onEdit(path: string, v: number | string): void; onSelect?(path: string | null): void }) {
+interface FieldRowProps {
+  field: ReviewField;
+  draft: DraftLike;
+  editable: boolean;
+  typed: TypedFigure | undefined;
+  onTyped(path: string, typed: TypedFigure | undefined): void;
+  onEdit(path: string, v: number | string): void;
+  onSelect?(path: string | null): void;
+}
+
+function FieldRow({ field, draft, editable, typed, onTyped, onEdit, onSelect }: FieldRowProps) {
   const value = getPath(draft, field.path);
   const state = fieldState(draft, field.path);
-  const [text, setText] = useState<string | null>(null);
-  const [invalid, setInvalid] = useState(false);
-  const shown = text ?? displayValue(field, value);
+  const figure = typeof value === 'number' ? value : undefined;
   const id = `pf-${field.path.replace(/\./g, '-')}`;
-
-  const commit = (raw: string) => {
-    const n = parseAmountInput(raw, field.kind);
-    if (n === null) {
-      setInvalid(true);
-      return;
-    }
-    setInvalid(false);
-    onEdit(field.path, n);
-  };
+  const rule = fieldRule(field.kind);
+  const box = cn('h-9 text-right tabular-nums max-md:h-11', state.corrected && 'border-foreground');
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_9.5rem] items-center gap-x-3 gap-y-0.5 border-b border-border py-1.5 text-[13px] last:border-b-0" data-field={field.path}>
@@ -86,27 +89,27 @@ function FieldRow({ field, draft, editable, onEdit, onSelect }: { field: ReviewF
           value={typeof value === 'string' ? value : ''}
           onChange={(iso) => iso && onEdit(field.path, iso)}
           onBlur={() => onSelect?.(null)}
-          className={cn('h-9 text-right tabular-nums max-md:h-11', state.corrected && 'border-foreground')}
+          className={box}
           containerClassName="w-full"
         />
       ) : editable ? (
-        <Input
-          id={id}
-          inputMode="decimal"
-          value={shown}
-          aria-invalid={invalid || undefined}
-          className={cn('h-9 text-right tabular-nums max-md:h-11', state.corrected && 'border-foreground')}
-          onFocus={() => onSelect?.(field.path)}
-          onChange={(e) => {
-            setText(e.target.value);
-            setInvalid(false);
-          }}
-          onBlur={(e) => {
-            commit(e.target.value);
-            setText(null);
-            onSelect?.(null);
-          }}
-        />
+        <div className="min-w-0" onFocus={() => onSelect?.(field.path)}>
+          <TypedNumberField
+            id={id}
+            rule={rule}
+            figure={figure}
+            typed={typed}
+            onTyped={(entry, next) => {
+              onTyped(field.path, entry);
+              if (entry.draft.reading.status === 'value' && next !== undefined && next !== figure) onEdit(field.path, next);
+            }}
+            emptyFigure={figure}
+            limitError={typed?.draft.reading.status === 'empty' ? 'Scrivi l’importo.' : null}
+            className={box}
+            messageClassName="mt-1 text-[11px] leading-[1.4]"
+            onBlur={() => onSelect?.(null)}
+          />
+        </div>
       ) : (
         <button
           type="button"
@@ -115,7 +118,7 @@ function FieldRow({ field, draft, editable, onEdit, onSelect }: { field: ReviewF
           onFocus={() => onSelect?.(field.path)}
           onBlur={() => onSelect?.(null)}
         >
-          {field.kind === 'period' && typeof value === 'string' && value ? periodLabel(value) : shown || '—'}
+          {field.kind === 'period' && typeof value === 'string' && value ? periodLabel(value) : displayValue(field, value) || '—'}
         </button>
       )}
     </div>
@@ -139,7 +142,7 @@ function CheckChip({ check: c }: { check: CheckResult }) {
   );
 }
 
-export function PayslipFieldsPanel({ draft, checks, issues = [], editable, compact = false, onEdit, onSelect, onClassify }: PayslipFieldsPanelProps) {
+export function PayslipFieldsPanel({ draft, checks, issues = [], editable, compact = false, typed, onTyped, onEdit, onSelect, onClassify }: PayslipFieldsPanelProps) {
   const fields = visibleFields(draft);
   const toClassify = unclassifiedCodes(draft);
   const failed = checks.filter((c) => !c.ok);
@@ -210,7 +213,7 @@ export function PayslipFieldsPanel({ draft, checks, issues = [], editable, compa
               <p className="mb-1 text-[12px] text-muted-foreground">C = conguaglio: si somma alla riga A.</p>
             )}
             {inSection.map((f) => (
-              <FieldRow key={f.path} field={f} draft={draft} editable={editable} onEdit={onEdit} onSelect={onSelect} />
+              <FieldRow key={f.path} field={f} draft={draft} editable={editable} typed={typed?.[f.path]} onTyped={(path, entry) => onTyped?.(path, entry)} onEdit={onEdit} onSelect={onSelect} />
             ))}
           </section>
         );

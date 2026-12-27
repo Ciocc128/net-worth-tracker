@@ -11,6 +11,7 @@
  * «scritto 0,90 → usato 0,50» until the next Save.
  */
 
+import { useState } from 'react';
 import { ChevronDown, RotateCcw } from 'lucide-react';
 import type { Narrative } from '@/lib/utils/narrative';
 import { MONTE_CARLO_CLASSES, MONTE_CARLO_CLASS_LABELS, type MonteCarloClass } from '@/lib/constants/monteCarloClasses';
@@ -20,7 +21,8 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Tile } from '@/components/ui/tile';
-import { NumberField } from './MonteCarloMarketTile';
+import { MarketField } from './MonteCarloMarketTile';
+import { marketFieldKey, type TypedFigures } from '@/lib/utils/settingsFigures';
 
 /** A pair the last Save adapted: what was written, what is used now. */
 export interface CorrelationCorrection {
@@ -39,6 +41,10 @@ interface MonteCarloCorrelationsTileProps {
   /** Q4: the hedge in force — «Torna alle stime» restores the defaults of THIS combination. */
   hedged?: Partial<Record<MonteCarloHedgeableClass, boolean>>;
   corrections: CorrectionsByIndex;
+  /** The texts written over the pairs, kept by the page (`marketFieldKey`). */
+  typed?: TypedFigures;
+  onTypedChange: (typed: TypedFigures) => void;
+  refused?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -49,7 +55,11 @@ const PAIRS = pairIndices(MONTE_CARLO_CLASSES.length);
 
 const formatTwo = (value: number) => value.toFixed(2).replace('.', ',');
 
-export function MonteCarloCorrelationsTile({ reading, correlations, onChange, heldClasses, hedged, corrections, disabled, className }: MonteCarloCorrelationsTileProps) {
+export function MonteCarloCorrelationsTile({ reading, correlations, onChange, heldClasses, hedged, corrections, typed, onTypedChange, refused, disabled, className }: MonteCarloCorrelationsTileProps) {
+  // The lists opened or closed by hand; one holding a text that cannot be read stays open, so it can be reached.
+  const [opened, setOpened] = useState<Partial<Record<MonteCarloClass, boolean>>>({});
+  const holdsUnread = (rowIndex: number) =>
+    PAIRS.some(([i], index) => i === rowIndex && typed?.[marketFieldKey.correlation(index)]?.draft.reading.status === 'invalid');
   // Every class but the last has successors. Held classes first (open), then the others (closed).
   const groups = MONTE_CARLO_CLASSES.slice(0, -1).map((cls, rowIndex) => ({ cls, rowIndex, held: heldClasses.includes(cls) }));
   const ordered = [...groups.filter((group) => group.held), ...groups.filter((group) => !group.held)];
@@ -64,7 +74,14 @@ export function MonteCarloCorrelationsTile({ reading, correlations, onChange, he
         <p className="min-w-0 text-[11px] leading-[1.4] text-muted-foreground" title={source.note}>
           {source.series} · {source.period}
         </p>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onChange(defaults)} disabled={disabled} className="h-8">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            onTypedChange(Object.fromEntries(Object.entries(typed ?? {}).filter(([key]) => !key.startsWith('corr:'))));
+            onChange(defaults);
+          }} disabled={disabled} className="h-8">
           <RotateCcw className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
           Torna alle stime
         </Button>
@@ -74,7 +91,7 @@ export function MonteCarloCorrelationsTile({ reading, correlations, onChange, he
         {ordered.map(({ cls, rowIndex, held }) => {
           const pairs = PAIRS.map(([i, j], index) => ({ i, j, index })).filter((pair) => pair.i === rowIndex);
           return (
-            <Collapsible key={cls} defaultOpen={held} className="border-t border-border">
+            <Collapsible key={cls} open={holdsUnread(rowIndex) || (opened[cls] ?? held)} onOpenChange={(open) => setOpened((current) => ({ ...current, [cls]: open }))} className="border-t border-border">
               <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 py-2 text-left text-[13px] font-medium" aria-label={`${MONTE_CARLO_CLASS_LABELS[cls]} con…`}>
                 <span>
                   {MONTE_CARLO_CLASS_LABELS[cls]} con…
@@ -88,6 +105,7 @@ export function MonteCarloCorrelationsTile({ reading, correlations, onChange, he
                     const other = MONTE_CARLO_CLASSES[j];
                     const correction = corrections[index];
                     // The note is shown while the field still holds what the correction wrote.
+                    const pairKey = marketFieldKey.correlation(index);
                     const showCorrection = !!correction && Math.abs(correlations[index] - correction.used) < 1e-9;
                     return (
                       <div key={index} className="flex items-center justify-between gap-3 py-1.5">
@@ -99,17 +117,25 @@ export function MonteCarloCorrelationsTile({ reading, correlations, onChange, he
                             </p>
                           )}
                         </div>
-                        <NumberField
-                          value={correlations[index]}
-                          onCommit={(value) => setPair(index, value)}
-                          ariaLabel={`Correlazione ${MONTE_CARLO_CLASS_LABELS[cls]} con ${MONTE_CARLO_CLASS_LABELS[other]}`}
-                          disabled={disabled}
-                          decimals={2}
-                          step={0.05}
-                          min={-1}
-                          max={1}
-                          className={cn('w-20', showCorrection && 'border-primary')}
-                        />
+                        <div className="w-20 shrink-0">
+                          <MarketField
+                            fieldKey={pairKey}
+                            kind="correlation"
+                            value={correlations[index]}
+                            typed={typed?.[pairKey]}
+                            onTyped={(entry) => {
+                              const next = { ...typed };
+                              next[pairKey] = entry;
+                              onTypedChange(next);
+                            }}
+                            onCommit={(value) => setPair(index, value)}
+                            ariaLabel={`Correlazione ${MONTE_CARLO_CLASS_LABELS[cls]} con ${MONTE_CARLO_CLASS_LABELS[other]}`}
+                            disabled={disabled}
+                            refused={refused}
+                            step={0.05}
+                            className={cn('w-20', showCorrection && 'border-primary')}
+                          />
+                        </div>
                       </div>
                     );
                   })}

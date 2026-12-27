@@ -55,6 +55,7 @@ import { Button } from '@/components/ui/button';
 import { TILE_FOOTER_ACTION_CLASS } from '@/components/ui/tile';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { IdealAllocationTile } from '@/components/settings/IdealAllocationTile';
+import { findObjectivesLimitProblem, type TypedFigures } from '@/lib/utils/settingsFigures';
 import { OptimizerObjectivesReport } from '@/components/allocation/OptimizerReport';
 
 interface ObiettiviDialogProps {
@@ -82,6 +83,8 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<IdealAllocationSettings>(saved);
   const [tryRequested, setTryRequested] = useState(false);
+  const [typed, setTyped] = useState<TypedFigures>({});
+  const [refused, setRefused] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const editorContext = useMemo(() => buildObjectivesEditorContext(targets, allAssets, calculateAssetValue), [targets, allAssets]);
@@ -108,10 +111,12 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
   const profilesQuery = useInstrumentProfiles(tryRequested ? ownerId : undefined, candidateAssetIds);
   const { referenceCountries, referenceAreas, referenceEstimatedShare } = useOptimizerGeographyReference(draft);
 
+  const unread = findObjectivesLimitProblem(draft, typed);
+
   // `tryRequested` stays true after the first «Prova»: the report follows the draft from then on, as
   // the weights table of Composizione ideale follows its inputs.
   const result: OptimizerResult | null = useMemo(() => {
-    if (!tryRequested || !profilesQuery.data) return null;
+    if (!tryRequested || unread || !profilesQuery.data) return null;
     return runOptimizer({
       positions: standalone.positions,
       assetsById,
@@ -128,12 +133,13 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
       fixBounds: standalone.fixBounds,
       classBand: band,
     });
-  }, [band, tryRequested, profilesQuery.data, standalone, assetsById, referenceCountries, draft, baseEur, targets, referenceAreas, referenceEstimatedShare, targetLeverageRatio]);
+  }, [band, tryRequested, unread, profilesQuery.data, standalone, assetsById, referenceCountries, draft, baseEur, targets, referenceAreas, referenceEstimatedShare, targetLeverageRatio]);
 
   const labelOf = (key: string): string => standalone.positions.find((position) => position.key === key)?.label ?? key;
 
   const handleSave = async () => {
-    const problem = findIdealAllocationProblem(draft);
+    setRefused(unread !== null);
+    const problem = unread?.message ?? findIdealAllocationProblem(draft);
     if (problem) {
       toast.error(problem);
       return;
@@ -169,7 +175,7 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
           <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={onClose} disabled={saving}>
             {OBJECTIVES_ACTION_CANCEL}
           </Button>
-          <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={() => setTryRequested(true)} disabled={!draft.enabled || standalone.positions.length === 0}>
+          <Button variant="outline" className="h-11 text-[12px] desktop:h-8" onClick={() => setTryRequested(true)} disabled={!draft.enabled || standalone.positions.length === 0 || unread !== null}>
             {OBJECTIVES_ACTION_TRY}
           </Button>
           <Button className="h-11 text-[12px] desktop:h-8" onClick={() => void handleSave()} disabled={isDemo || saving}>
@@ -204,6 +210,9 @@ export function ObiettiviDialog({ open, onClose, ownerId, allAssets, targets, ta
           bare
           value={draft}
           onChange={setDraft}
+          typed={typed}
+          onTypedChange={setTyped}
+          refused={refused}
           targetLeverageRatio={targetLeverageRatio}
           factorClassOptions={editorContext.factorClassOptions}
           secondLevelReadyClasses={editorContext.secondLevelReadyClasses}

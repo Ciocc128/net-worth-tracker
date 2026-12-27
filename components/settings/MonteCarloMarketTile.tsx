@@ -15,7 +15,6 @@
  * The «media» of each class (the arithmetic mean the lognormal draws imply, rule R1) is in the row's `title`.
  */
 
-import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import type { MonteCarloClassOverride } from '@/types/assets';
 import type { Narrative } from '@/lib/utils/narrative';
@@ -41,6 +40,9 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import { draftProblem, isEmptyDraft, shownDraft, type TypedFigure } from '@/lib/utils/numberInput';
+import { MARKET_RULES, marketFieldId, marketFieldKey, type MarketFieldKind, type TypedFigures } from '@/lib/utils/settingsFigures';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tile, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
@@ -61,6 +63,10 @@ interface MonteCarloMarketTileProps {
   portfolio?: { weights: Record<MonteCarloClass, number>; origin: FireWeightsOrigin; /** Percent a year of TER and stamp duty (RC3); the rates shown are net of it. */ costPct?: number } | null;
   /** The ECB anchors in force and their dates (the daily cron's, else the frozen ones). */
   anchors?: MonteCarloAnchors;
+  /** The texts written over the figures (`marketFieldKey`); the page keeps them, a refused save reads them. */
+  typed?: TypedFigures;
+  onTypedChange: (typed: TypedFigures) => void;
+  refused?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -73,66 +79,83 @@ const PORTFOLIO_SUBJECT: Record<FireWeightsOrigin, string> = {
 
 const NONE_VALUE = '__none__';
 
-const formatForInput = (value: number): string => String(Number.parseFloat(value.toFixed(4))).replace('.', ',');
+const fmtBound = (value: number | undefined): string => (value ?? 0).toLocaleString('it-IT', { useGrouping: 'always' });
 
 const fmt2 = (value: number): string => value.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** A numeric text field that keeps what is typed («5,», «-») and commits every complete number. */
-export function NumberField({
+/**
+ * One hypothesis of the market: a figure that can be read is taken at once, an empty field keeps the one in force
+ * (leaving it shows it again), a text that cannot be read stays and stops «Salva».
+ */
+export function MarketField({
+  fieldKey,
+  kind,
   value,
+  typed,
+  onTyped,
   onCommit,
   ariaLabel,
   disabled,
+  refused,
   className,
-  decimals,
   step,
-  min,
-  max,
   written,
 }: {
+  fieldKey: string;
+  kind: MarketFieldKind;
   value: number;
+  typed: TypedFigure | undefined;
+  onTyped: (typed: TypedFigure | undefined) => void;
   onCommit: (value: number) => void;
   ariaLabel: string;
   disabled?: boolean;
+  refused?: boolean;
   className?: string;
-  /** Fixed decimals shown (a correlation shows two; the saved value keeps its full precision). */
-  decimals?: number;
-  /** Arrow-key step, clamped to `min`/`max`. */
+  /** Arrow-key step, clamped to the field's bounds. */
   step?: number;
-  min?: number;
-  max?: number;
   /** The reader typed this figure (it replaces the research's estimate): the box is tinted. */
   written?: boolean;
 }) {
-  const [text, setText] = useState<string | null>(null);
+  const rule = MARKET_RULES[kind];
+  const draft = shownDraft(typed, value, rule);
   return (
-    <Input
-      type="text"
-      inputMode="decimal"
-      aria-label={ariaLabel}
-      disabled={disabled}
-      value={text ?? (decimals === undefined ? formatForInput(value) : value.toFixed(decimals).replace('.', ','))}
-      onKeyDown={
-        step === undefined
-          ? undefined
-          : (event) => {
-              if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-              event.preventDefault();
-              const raw = value + (event.key === 'ArrowUp' ? step : -step);
-              const snapped = Math.round(raw / step) * step;
-              onCommit(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number(snapped.toFixed(6)))));
-              setText(null);
-            }
-      }
-      onChange={(event) => {
-        setText(event.target.value);
-        const parsed = Number.parseFloat(event.target.value.replace(',', '.'));
-        if (Number.isFinite(parsed)) onCommit(parsed);
-      }}
-      onBlur={() => setText(null)}
-      data-written={written ? 'true' : undefined}
-      className={cn('h-8 px-1 text-center font-mono text-[12px] tabular-nums', written && 'border-primary/50 bg-primary/15', className)}
-    />
+    <span className="min-w-0" data-written={written ? 'true' : undefined}>
+      <TypedNumberField
+        id={marketFieldId(fieldKey)}
+        rule={rule}
+        figure={value}
+        typed={typed}
+        onTyped={(entry, figure) => {
+          onTyped(entry);
+          if (figure !== undefined && !Object.is(figure, value)) onCommit(figure);
+        }}
+        emptyFigure={value}
+        onBlur={() => {
+          if (isEmptyDraft(draft)) onTyped(undefined);
+        }}
+        onKeyDown={
+          step === undefined
+            ? undefined
+            : (event) => {
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                const raw = value + (event.key === 'ArrowUp' ? step : -step);
+                const snapped = Math.round(raw / step) * step;
+                onTyped(undefined);
+                onCommit(Math.min(rule.max ?? Infinity, Math.max(rule.min ?? -Infinity, Number(snapped.toFixed(6)))));
+              }
+        }
+        limitError={draftProblem(draft, rule, {
+          min: { value: rule.min ?? -Infinity, message: `Almeno ${fmtBound(rule.min)}` },
+          max: { value: rule.max ?? Infinity, message: `Al massimo ${fmtBound(rule.max)}` },
+        })}
+        refused={refused}
+        ariaLabel={ariaLabel}
+        disabled={disabled}
+        className={cn('h-8 px-1 text-center font-mono text-[12px] tabular-nums', written && 'border-primary/50 bg-primary/15', className)}
+        messageClassName="mt-1 text-[11px] leading-[1.3]"
+      />
+    </span>
   );
 }
 
@@ -145,9 +168,22 @@ export function MonteCarloMarketTile({
   portfolio,
   hedgedShares,
   anchors = MONTE_CARLO_FROZEN_ANCHORS,
+  typed,
+  onTypedChange,
+  refused,
   disabled,
   className,
 }: MonteCarloMarketTileProps) {
+  /** What every field shares: its typed text, under its key. */
+  const fieldProps = (key: string) => ({
+    fieldKey: key,
+    typed: typed?.[key],
+    onTyped: (entry: TypedFigure | undefined) => onTypedChange({ ...typed, [key]: entry }),
+    disabled,
+    refused,
+  });
+  /** «Torna alla stima» drops the texts with the figures. */
+  const dropTyped = (keys: string[]) => onTypedChange({ ...typed, ...Object.fromEntries(keys.map((key) => [key, undefined])) });
   const numbers = buildMarketNumbers(draft.overrides, anchors);
   const hedged = normalizeHedge(draft.overrides.hedged);
   const writtenAny = Object.keys(draft.overrides.classes).length > 0 || draft.overrides.inflationRate !== undefined || Object.values(hedged).some(Boolean);
@@ -158,11 +194,13 @@ export function MonteCarloMarketTile({
   const setField = (cls: MonteCarloClass, field: keyof MonteCarloClassOverride, value: number) =>
     setOverrides({ ...draft.overrides, classes: { ...draft.overrides.classes, [cls]: { ...draft.overrides.classes[cls], [field]: value } } });
   const resetClass = (cls: MonteCarloClass) => {
+    dropTyped((['cagr', 'premium', 'volatility', 'uncertainty'] as const).map((field) => marketFieldKey.class(cls, field)));
     const classes = { ...draft.overrides.classes };
     delete classes[cls];
     setOverrides({ ...draft.overrides, classes });
   };
   const resetField = (cls: MonteCarloClass, field: keyof MonteCarloClassOverride) => {
+    dropTyped([marketFieldKey.class(cls, field)]);
     const rest = { ...draft.overrides.classes[cls] };
     delete rest[field];
     const classes = { ...draft.overrides.classes };
@@ -183,7 +221,10 @@ export function MonteCarloMarketTile({
     const next = Object.fromEntries(MONTE_CARLO_HEDGEABLE_CLASSES.filter((key) => (key === cls ? value : hedged[key])).map((key) => [key, true]));
     onDraftChange(withHedge(Object.keys(next).length > 0 ? next : undefined));
   };
-  const resetAll = () => onDraftChange({ ...withHedge(undefined), overrides: { classes: {} } });
+  const resetAll = () => {
+    onTypedChange({});
+    onDraftChange({ ...withHedge(undefined), overrides: { classes: {} } });
+  };
 
   // The Oro select lists the configured names, plus the one in force when it is not among them.
   const goldOptions = effectiveGoldSubCategory && !commoditySubCategories.includes(effectiveGoldSubCategory) ? [...commoditySubCategories, effectiveGoldSubCategory] : commoditySubCategories;
@@ -293,11 +334,12 @@ export function MonteCarloMarketTile({
                     <span className="font-mono text-[12px] text-muted-foreground" aria-hidden="true">
                       +
                     </span>
-                    <NumberField
+                    <MarketField
+                      {...fieldProps(marketFieldKey.class(cls, 'premium'))}
+                      kind="premium"
                       value={entry.premium ?? 0}
                       onCommit={(value) => setField(cls, 'premium', value)}
                       ariaLabel={`Premio ${label} sopra la liquidità (%)`}
-                      disabled={disabled}
                       written={written?.premium !== undefined}
                     />
                   </div>
@@ -306,10 +348,10 @@ export function MonteCarloMarketTile({
                   </span>
                 </div>
               ) : (
-                <NumberField value={entry.cagr} onCommit={(value) => setField(cls, 'cagr', value)} ariaLabel={`CAGR reale ${label} (%)`} disabled={disabled} written={written?.cagr !== undefined} />
+                <MarketField {...fieldProps(marketFieldKey.class(cls, 'cagr'))} kind="cagr" value={entry.cagr} onCommit={(value) => setField(cls, 'cagr', value)} ariaLabel={`CAGR reale ${label} (%)`} written={written?.cagr !== undefined} />
               )}
-              <NumberField value={entry.volatility} onCommit={(value) => setField(cls, 'volatility', value)} ariaLabel={`Volatilità ${label} (%)`} disabled={disabled} written={written?.volatility !== undefined} />
-              <NumberField value={entry.uncertainty} onCommit={(value) => setField(cls, 'uncertainty', value)} ariaLabel={`Incertezza ${label} (punti)`} disabled={disabled} written={written?.uncertainty !== undefined} />
+              <MarketField {...fieldProps(marketFieldKey.class(cls, 'volatility'))} kind="volatility" value={entry.volatility} onCommit={(value) => setField(cls, 'volatility', value)} ariaLabel={`Volatilità ${label} (%)`} written={written?.volatility !== undefined} />
+              <MarketField {...fieldProps(marketFieldKey.class(cls, 'uncertainty'))} kind="uncertainty" value={entry.uncertainty} onCommit={(value) => setField(cls, 'uncertainty', value)} ariaLabel={`Incertezza ${label} (punti)`} written={written?.uncertainty !== undefined} />
               {written ? (
                 <button
                   type="button"
@@ -333,17 +375,21 @@ export function MonteCarloMarketTile({
             <p className="text-[11px] leading-[1.35] text-muted-foreground">
               {numbers.inflationOrigin === 'anchor' ? anchorLines.inflation : 'scritta a mano'}
               {numbers.inflationOrigin === 'saved' ? (
-                <button type="button" className="ml-1.5 underline underline-offset-2" onClick={() => setOverrides({ ...draft.overrides, inflationRate: undefined })} disabled={disabled}>
+                <button type="button" className="ml-1.5 underline underline-offset-2" onClick={() => {
+                  dropTyped([marketFieldKey.inflation]);
+                  setOverrides({ ...draft.overrides, inflationRate: undefined });
+                }} disabled={disabled}>
                   Usa il dato BCE
                 </button>
               ) : null}
             </p>
           </div>
-          <NumberField
+          <MarketField
+            {...fieldProps(marketFieldKey.inflation)}
+            kind="inflation"
             value={numbers.inflationRate}
             onCommit={(value) => setOverrides({ ...draft.overrides, inflationRate: value })}
             ariaLabel="Inflazione attesa (%)"
-            disabled={disabled}
             className="w-20"
             written={numbers.inflationOrigin === 'saved'}
           />
@@ -422,15 +468,14 @@ export function MonteCarloMarketTile({
             <span className="font-mono tabular-nums">{draft.leverageSpread.toLocaleString('it-IT', { useGrouping: 'always', minimumFractionDigits: 1, maximumFractionDigits: 2 })}%</span>. Conta solo se i pesi del Monte Carlo sommano oltre il 100%.
           </p>
         </div>
-        <NumberField
+        <MarketField
+          {...fieldProps(marketFieldKey.spread)}
+          kind="spread"
           value={draft.leverageSpread}
           onCommit={(value) => onDraftChange({ ...draft, leverageSpread: value })}
           ariaLabel="Spread della leva (%)"
-          disabled={disabled}
           className="w-20"
           step={0.1}
-          min={0}
-          max={20}
         />
       </div>
     </Tile>

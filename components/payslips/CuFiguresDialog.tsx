@@ -7,9 +7,10 @@
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { NumberField } from '@/components/ui/number-field';
 import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
+import { EURO } from '@/lib/utils/numberInput';
 import { useWriteCuFigures } from '@/lib/hooks/usePayslips';
 import { CU_FIELDS, CU_MODEL_YEAR, cuDraftOf, cuFiguresOf, type CuDraft, type CuField, type CuFigures } from '@/lib/payslips/summary/cuFigures';
 
@@ -79,23 +80,22 @@ export function CuFiguresDialog({ open, onClose, uid, year, saved, isDemo }: Pro
             <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
               {CU_FIELDS.filter((s) => s.group === group).map((s) => {
                 const id = `cu-${s.field}`;
-                const bad = invalid.includes(s.field);
                 return (
                   <div key={s.field} className="flex flex-col gap-1.5">
                     <Label htmlFor={id} className="flex flex-col items-start gap-0.5">
                       <span>{s.label(year)}</span>
                       <span className="text-[12px] font-normal text-muted-foreground">{s.points}</span>
                     </Label>
-                    <Input
-                      className="mt-auto"
-                      id={id}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      value={draft[s.field]}
-                      aria-invalid={bad || undefined}
-                      onChange={(e) => setDraft({ ...draft, [s.field]: e.target.value })}
-                      data-testid={id}
-                    />
+                    <div className="mt-auto">
+                      <NumberField
+                        id={id}
+                        rule={EURO}
+                        value={draft[s.field]}
+                        onChange={(next) => setDraft({ ...draft, [s.field]: next })}
+                        refused={invalid.includes(s.field)}
+                        messageClassName="mt-1 text-[11px] leading-[1.4]"
+                      />
+                    </div>
                   </div>
                 );
               })}

@@ -89,6 +89,15 @@ export interface AssetTransactionFormData {
   // can never write an inconsistent FX value.
 }
 
+/**
+ * What an edit sends. An absent key keeps the stored value (JSON cannot carry an explicit undefined), so taking the
+ * settlement account or the note OFF a trade needs a word of its own: null.
+ */
+export type AssetTransactionUpdate = Partial<Omit<AssetTransactionFormData, 'linkedCashAssetId' | 'note'>> & {
+  linkedCashAssetId?: string | null;
+  note?: string | null;
+};
+
 /** Per-user ledger metadata (doc id == userId). */
 export interface AssetTransactionsMeta {
   userId: string;

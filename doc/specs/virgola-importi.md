@@ -4,7 +4,7 @@
 Categoria: Critico e diffuso
 Motivo: un campo può salvare una cifra diversa da quella scritta (§ 2.1) in patrimonio, operazioni, spese,
         dividendi, allocazione e FIRE. 109 campi `type="number"` in 36 componenti e 9 letture diverse (§ 2.2).
-Specifica: Claude | Critica: Codex, due giri | Codice: Claude | Review: Codex (sessione nuova)
+Specifica: Claude | Critica: Codex, due giri | Codice: Claude | Review: Codex (sessione nuova); VI3a–VI3c: Claude, thread nuovo (D-VI10)
 Verifica: casi a mano (§ 6), Vitest, e2e nelle due lingue del browser, prova su iPhone.
 ```
 
@@ -13,7 +13,8 @@ campo da provare: <https://claude.ai/artifact/K4HZMv9N5a4HPvrGRmvmhE>.
 
 **Stato**: D-VI1–9 confermate da Giorgio il 23/12. Prima critica di Codex il 23/12 su `cd9d73d1`: approvabile con
 correzioni, recepite qui (§ 11). Giorgio ha rinunciato alla seconda verifica di Codex (23/12): la
-specifica vale dal merge della PR #359, e VI1 parte dopo. La review di Codex sul codice resta.
+specifica vale dal merge della PR #359, e VI1 parte dopo. La review di Codex sul codice resta per
+VI1 e VI2 (fatte); per VI3a–VI3c vale D-VI10.
 
 ## 1. Obiettivo e perimetro (AFU)
 
@@ -441,6 +442,7 @@ differenza coincide con padding e bordo (24+2 e 8+2), cioè iOS non applica `box
 | D-VI7 | Si conserva ciò che è scritto, entro il tipo: E 2 decimali, % 4, P 8, N interi. Nessun arrotondamento e nessuna correzione in silenzio: fuori dai limiti è un errore. **Cambia RE6**: il fondo di emergenza tiene i centesimi | Arrotondare mostrando la cifra nel campo (prima proposta di Claude): tiene RE6, ma aggiunge una regola speciale per pochi campi. Target a due decimali: tre sottocategorie da 33,33 fanno 99,99 e oggi il controllo le rifiuta; con 33,3333 passano | Una regola sola, e anteprima e salvataggio coincidono da soli. Nei calcoli letti non c'è un vincolo di interi |
 | D-VI8 | Rate manuali: ogni rata **maggiore di zero** e **somma uguale al totale**; se non torna, il salvataggio si ferma e offre «Usa la somma come totale». «Genera campi rate» mette il resto sull'ultima rata. Accumulo a mano: quote e controvalore obbligatori e **maggiori di zero**, come il ricavo di una vendita; ciò che non è stato eseguito si segna «Salta» | Rate a zero, per un mese sospeso. Somma diversa dal totale senza avviso, com'è oggi. Accumulo com'è oggi: vuoto diventa 0 e la riga risulta eseguita per 0 € | Oggi le rate 50 e −20 mostrano 30 ma salvano 50 e 20 (`expenseService.ts:670–673`), e il totale dichiarato si ignora (`:666–667`). Bloccare senza correggere il pulsante rifiuterebbe le rate che genera l'app: 100 in 3 dà 33,33 × 3 = 99,99. Nessuna eccezione a zero trovata nei documenti; «Salta» esiste per acquisti e vendite |
 | D-VI9 | Cinque PR in sequenza: **VI1 → VI2 → VI3a → VI3b → VI3c** (§ 8). PD1 dopo VI1 | VI3 unica: circa 20 componenti di quattro aree in una review sola | Ogni review resta in un'area; l'ultima PR toglie le letture vecchie quando nessuno le usa |
+| D-VI10 | La review del codice di **VI3a, VI3b e VI3c** è di un thread Claude nuovo, una sola per le tre, al posto di Codex (27/12, Giorgio: «Ok Claude») | Codex in sessione nuova, una per PR | Il lettore delle cifre è quello già passato dalla review di Codex in VI1 e VI2; resta il rischio nei salvataggi, che una review a occhi nuovi copre senza usare la quota di Codex |
 
 Le quattro righe uniscono la proposta di Claude e il consiglio di Codex che Giorgio ha inoltrato il 23/12.
 
@@ -686,3 +688,55 @@ Casi del § 8 in `e2e/importiAllocazioneCases.ts`, eseguiti in un browser italia
 Peso (build cloud contro main `93319f3`): `/dashboard/traguardi` 833,1 → 839,2 KB gz, tetto alzato a 840
 (`doc/guide/velocita.md`, da confermare). `/dashboard/allocation` 718,5 → 725,3: già oltre il tetto di 688 su main,
 tetto non toccato.
+
+## 16. Esito di VI3b (27/12/2026)
+
+Passati a `NumberField`: «Il mio piano» (spesa, SWR, fondo di emergenza, lordo delle pensioni), il flusso datato,
+«E se…» (importi dell'evento e sensibilità), Dopo il FIRE e Proiezione (parametri e pesi), in Impostazioni la RAL dei
+familiari, il tasso senza rischio, l'imposta di bollo, gli scaglioni, le ipotesi di mercato e le correlazioni, e i
+limiti della composizione ideale (finestra Obiettivi). Restano numerici anni, età e mesi.
+
+Cose che cambiano per chi usa l'app, oltre alla virgola:
+
+- Il fondo di emergenza scritto a mano tiene i centesimi (D-VI7, al posto di RE6); quello ricavato dalla vecchia quota
+  resta all'euro.
+- Simulazioni fuori da 1.000–50.000: errore e «Prova» spento, niente più correzione silenziosa.
+- In Impostazioni una cifra che non si legge ferma «Salva», apre la sua scheda e porta lì il cursore.
+- In «E se…» «Aggiungi al piano» è spento se la cifra dell'evento non si legge.
+
+Regole in `lib/utils/fireFigures.ts` e `lib/utils/settingsFigures.ts`. Casi in `e2e/importiFireCases.ts`, in un browser
+italiano e in uno inglese. I limiti della composizione ideale non hanno un caso e2e.
+
+Peso (build cloud contro main `4c66ce8`): tetti di FIRE, Impostazioni e Traguardi alzati a 881, 685 e 841
+(`doc/guide/velocita.md`, confermati da Giorgio il 27/12).
+
+### Correzioni dalla review di VI3a–VI3c (27/12/2026, D-VI10)
+
+Verdetto: approvabile dopo R1; nessun salvataggio trovato che cambi una cifra non toccata.
+
+| Rilievo | Correzione |
+|---|---|
+| R1: un testo illeggibile superato da un altro campo (l'inflazione sposta la stima delle obbligazioni) fermava «Salva» e segnava la scheda | Quando il mercato cambia, `settingsDraftReducer` scarta i testi il cui campo mostra ormai un'altra cifra |
+| R2: «Prova» degli obiettivi calcolava con l'ultima cifra letta di un limite illeggibile o oltre 100 | «Prova» si spegne e il risultato sparisce (`findObjectivesLimitProblem`, la stessa regola di «Salva») |
+| R3: «Salva il piano» poteva nominare un campo e mettere il cursore su un altro | `buildPlanPayload` dà messaggio e `fieldId` dallo stesso controllo |
+
+## 17. Esito di VI3c (27/12/2026)
+
+Passati a `NumberField`: revisione e dettaglio del cedolino, cedolino a mano, rimborso Sell to Cover, cifre della CU,
+residenza con aliquote scritte, importo di una voce attesa. Tolti i lettori doppi (`parseAmountInput`,
+`parseCuAmount`, `monteCarloSummary.parseItalianNumber` con `formatInputAmount`). Regola lint in `eslint.config.mjs`;
+le eccezioni (anni, età, mesi, conteggi) si dichiarano riga per riga.
+
+Cose che cambiano per chi usa l'app, oltre alla virgola:
+
+- Nella revisione un importo illeggibile o svuotato resta nel campo e spegne «Salva»; prima tornava al valore di prima.
+- Gli importi nei campi si leggono col punto delle migliaia (D-SM1): «2.500», non «2500,00».
+- Nelle cifre della CU «44.98» ora vale 44,98; prima era rifiutato.
+
+Casi in `e2e/importiBusteCases.ts`, in un browser italiano e in uno inglese: la revisione del cedolino. Il cedolino a
+mano, la residenza e la voce attesa non hanno un caso e2e sull'illeggibile.
+
+Trovato, non toccato: `e2e/buste-paga.anno-fiscale.spec.ts` è rosso anche su main (si aspetta le aliquote di Torino
+del 09/12 «presunte»; il file dati è del 22/12). Senza quelle tre righe lo scenario passa intero.
+
+Peso: tetto di `/dashboard/buste-paga` alzato a 701 (`doc/guide/velocita.md`, confermato dal proprietario il 27/12).

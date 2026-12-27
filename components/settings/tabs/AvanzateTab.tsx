@@ -49,6 +49,8 @@ export interface AvanzateTabProps {
   commoditySubCategories: string[];
   effectiveGoldSubCategory: string | null;
   isDemo: boolean;
+  /** «Salva» was refused: every field says what it cannot read. */
+  refused?: boolean;
 }
 
 export function AvanzateTab({
@@ -59,8 +61,9 @@ export function AvanzateTab({
   commoditySubCategories,
   effectiveGoldSubCategory,
   isDemo,
+  refused,
 }: AvanzateTabProps) {
-  const { market, marketOrigin, marketMigration, marketLegacyInflation, taxBrackets, taxBracketsOverride, correlationCorrections } = slice;
+  const { market, marketOrigin, marketMigration, marketLegacyInflation, taxBrackets, taxBracketsOverride, correlationCorrections, typed } = slice;
   // The weights the FIRE page simulates, for the «Il portafoglio target rende» line (saved targets).
   const { assumptions: fireAssumptions } = useFireAssumptions();
   const marketAnchors = useMarketAnchors();
@@ -102,6 +105,9 @@ export function AvanzateTab({
           portfolio={fireAssumptions ? { weights: fireAssumptions.weights, origin: fireAssumptions.weightsOrigin, costPct: fireAssumptions.cost?.total } : null}
           hedgedShares={hedgedShares}
           anchors={marketAnchors}
+          typed={typed}
+          onTypedChange={(next) => onChange({ typed: next })}
+          refused={refused}
           disabled={isDemo}
         />
       </div>
@@ -117,6 +123,9 @@ export function AvanzateTab({
           heldClasses={heldClasses}
           hedged={market.overrides.hedged}
           corrections={correlationCorrections}
+          typed={typed}
+          onTypedChange={(next) => onChange({ typed: next })}
+          refused={refused}
           disabled={isDemo}
         />
       </div>
@@ -127,6 +136,7 @@ export function AvanzateTab({
           onChange={(next) => onChange({ taxBrackets: next })}
           // «Simula una riforma» starts from the law (the draft already is it); «Torna alla legge» drops the reader's list.
           onOverrideChange={(next) => onChange(next ? { taxBracketsOverride: true } : { taxBracketsOverride: false, taxBrackets: toTaxBracketDrafts(undefined) })}
+          refused={refused}
           disabled={isDemo}
         />
       </div>

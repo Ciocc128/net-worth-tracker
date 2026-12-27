@@ -29,6 +29,7 @@ import {
   ASSET_TRANSACTIONS_META_COLLECTION,
   type AssetTransaction,
   type AssetTransactionFormData,
+  type AssetTransactionUpdate,
   type AssetTransactionsMeta,
 } from '@/types/assetTransactions';
 
@@ -156,7 +157,7 @@ export async function createAssetTransaction(
 export async function updateAssetTransaction(
   ownerId: string,
   transactionId: string,
-  updates: Partial<AssetTransactionFormData>
+  updates: AssetTransactionUpdate
 ): Promise<AssetTransactionMutationResult> {
   const response = await authenticatedFetch(`/api/asset-transactions/${transactionId}`, {
     method: 'PUT',

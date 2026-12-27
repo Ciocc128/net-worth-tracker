@@ -23,6 +23,8 @@ export interface NumberRule {
   unit?: NumberUnit | null;
   /** The most decimals; the kind's own when absent. */
   decimals?: number;
+  /** Fixed decimals the field SHOWS (a correlation shows two); what was read or saved keeps its precision. */
+  shown?: number;
   /** The FIXED limits of the field: they settle a pasted «12,500» (D-VI6). Enforced by the form, not here. */
   min?: number;
   max?: number;
@@ -172,10 +174,10 @@ export function readNumber(text: string, rule: NumberRule, { pasted = false }: {
 const formatters = new Map<string, Intl.NumberFormat>();
 
 function write(value: number, rule: NumberRule, grouped: boolean): string {
-  const max = decimalsOf(rule);
+  const max = rule.shown ?? decimalsOf(rule);
   const rounded = Number(value.toFixed(max));
   // Euro: whole, or with both cents. The other kinds: the decimals the figure needs.
-  const min = rule.kind === 'euro' && !Number.isInteger(rounded) ? max : 0;
+  const min = rule.shown ?? (rule.kind === 'euro' && !Number.isInteger(rounded) ? max : 0);
   const key = `${grouped}|${min}|${max}`;
   let formatter = formatters.get(key);
   if (!formatter) {

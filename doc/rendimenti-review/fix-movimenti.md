@@ -83,6 +83,14 @@ A quantity typed by hand is kept. Discarded: rewriting the field by itself, whic
 changes the proceeds and taxes under the reader's eyes. Not covered: a tab that
 never rereads; that needs a server-side sell-all intent, outside this FIX.
 
+**Follow-up (2026-12-27), «Vendi tutto» on a saved sale.** Categoria: critico (it proposed a wrong quantity to save).
+Specifica e codice: Claude. Review: Codex. The shortcut offered the holding today, which has the edited sale already
+off (15 bought, 5 sold: 10, and saving kept 5). It now offers the most that sale may take on the form's date without
+any trade selling more than it holds. Reference cases, sale of 5 being edited: 15 bought → 15; then 4 sold later → 11;
+10 bought before and 10 after → 10; a later adjustment → its earlier holding, 15. *Proposed by Claude, not yet
+confirmed by the owner:* with later sales the shortcut leaves what they need. The same change lets an edit remove the
+settlement account and the note.
+
 Resolve both Movimenti and the standalone trade selection from the active
 owner's existing `assetsById` by ID. Clear selection on owner change or when the
 instrument disappears from a successful read. Zero quantity is a valid holding.

@@ -57,6 +57,10 @@ import {
 } from '@/lib/services/fireService';
 import { formatPercentage } from '@/lib/services/chartService';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
+import { EMPTY_DRAFT, EURO, typeDraft } from '@/lib/utils/numberInput';
+
+/** A field as it is after the user has written `text`. */
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, EURO);
 
 /**
  * The fixture the Playwright suite runs on, with a FIXED reference date so every figure is
@@ -568,8 +572,8 @@ describe('coastFireView — the configuration drafts', () => {
 
   it('should flag a started-but-incomplete row and leave an untouched row alone', () => {
     const drafts: CoastFirePensionDraft[] = [
-      { id: 'a', label: '', grossMonthlyAmount: '', monthsPerYear: '', startDate: '' },
-      { id: 'b', label: 'Estera', grossMonthlyAmount: '0', monthsPerYear: '12', startDate: '' },
+      { id: 'a', label: '', grossMonthlyAmount: fig(''), monthsPerYear: '', startDate: '' },
+      { id: 'b', label: 'Estera', grossMonthlyAmount: fig('0'), monthsPerYear: '12', startDate: '' },
     ];
     const issues = buildPensionDraftIssues(drafts, 35, 60, REFERENCE_DATE);
 
@@ -586,7 +590,7 @@ describe('coastFireView — the configuration drafts', () => {
    */
   it('should report "empty" for a lone broken row and "incomplete" only alongside a valid one', () => {
     const brokenOnly: CoastFirePensionDraft[] = [
-      { id: 'b', label: 'Estera', grossMonthlyAmount: '0', monthsPerYear: '12', startDate: '' },
+      { id: 'b', label: 'Estera', grossMonthlyAmount: fig('0'), monthsPerYear: '12', startDate: '' },
     ];
     expect(
       getPensionConfigurationState(
@@ -599,7 +603,7 @@ describe('coastFireView — the configuration drafts', () => {
       {
         id: 'inps',
         label: 'Pensione INPS',
-        grossMonthlyAmount: '2200',
+        grossMonthlyAmount: fig('2200'),
         monthsPerYear: '13',
         startDate: '2058-01-01',
       },
@@ -618,7 +622,7 @@ describe('coastFireView — the configuration drafts', () => {
       {
         id: 'inps',
         label: 'Pensione INPS',
-        grossMonthlyAmount: '2200',
+        grossMonthlyAmount: fig('2200'),
         monthsPerYear: '13',
         startDate: '2058-01-01',
       },

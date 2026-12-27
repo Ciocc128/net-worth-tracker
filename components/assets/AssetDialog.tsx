@@ -3180,6 +3180,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                             <div className="space-y-1">
                               {index === 0 && <Label className="text-xs">Anno da</Label>}
                               <Input
+                                // eslint-disable-next-line no-restricted-syntax -- years
                                 type="number"
                                 min="1"
                                 step="1"
@@ -3190,6 +3191,7 @@ export function AssetDialog({ open, onClose, asset, onRegisterTrade, initialType
                             <div className="space-y-1">
                               {index === 0 && <Label className="text-xs">Anno a</Label>}
                               <Input
+                                // eslint-disable-next-line no-restricted-syntax -- years
                                 type="number"
                                 min="1"
                                 step="1"

@@ -3,10 +3,12 @@
 /** The manual entry (D5, doc/buste-paga/README.md § 6.6): the minimum the tax engine needs, as text fields. */
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { parseAmountInput } from '@/lib/payslips/intake/review';
+import { NumberField } from '@/components/ui/number-field';
+import { PAYSLIP_AMOUNT } from '@/lib/payslips/intake/review';
+import { EMPTY_DRAFT, isUnreadable, readableValue, type NumberDraft } from '@/lib/utils/numberInput';
 import type { ManualPayslipForm } from '@/lib/payslips/manualEntry';
 
-export type ManualValues = Record<ManualKey | 'period' | 'employerName', string>;
+export type ManualValues = Record<ManualKey, NumberDraft> & Record<'period' | 'employerName', string>;
 
 const MANUAL_FIELDS = [
   ['earnings', 'Totale competenze', true],
@@ -26,24 +28,15 @@ type ManualKey = (typeof MANUAL_FIELDS)[number][0];
 export const EMPTY_MANUAL_VALUES: ManualValues = {
   period: '',
   employerName: '',
-  earnings: '',
-  inpsContributions: '',
-  irpefTaxable: '',
-  grossTax: '',
-  employmentDeduction: '',
-  furtherDeduction: '',
-  netTax: '',
-  surtaxesWithheld: '',
-  netPay: '',
-  netIncapacity: '',
+  ...(Object.fromEntries(MANUAL_FIELDS.map(([key]) => [key, EMPTY_DRAFT])) as Record<ManualKey, NumberDraft>),
 };
+
+/** A written amount that cannot be read stops the save, required field or not. */
+export const hasUnreadableManualValue = (values: ManualValues) => MANUAL_FIELDS.some(([key]) => isUnreadable(values[key]));
 
 /** The form as `buildManualPayslip` wants it; a blank or unreadable required field is `NaN` so the validation names it. */
 export function toManualForm(values: ManualValues): Partial<ManualPayslipForm> {
-  const num = (k: ManualKey, required: boolean): number | undefined => {
-    const n = parseAmountInput(values[k]);
-    return n === null ? (required ? Number.NaN : undefined) : n;
-  };
+  const num = (k: ManualKey, required: boolean): number | undefined => readableValue(values[k]) ?? (required ? Number.NaN : undefined);
   return {
     period: values.period,
     earnings: num('earnings', true),
@@ -61,7 +54,7 @@ export function toManualForm(values: ManualValues): Partial<ManualPayslipForm> {
 
 interface ManualPayslipFieldsProps {
   values: ManualValues;
-  onChange(key: keyof ManualValues, value: string): void;
+  onChange<K extends keyof ManualValues>(key: K, value: ManualValues[K]): void;
 }
 
 export function ManualPayslipFields({ values, onChange }: ManualPayslipFieldsProps) {
@@ -81,7 +74,16 @@ export function ManualPayslipFields({ values, onChange }: ManualPayslipFieldsPro
             {label}
             {!required && <span className="ml-1 text-[11px] text-muted-foreground">(opzionale)</span>}
           </Label>
-          <Input id={`mp-${key}`} inputMode="decimal" value={values[key]} onChange={(e) => onChange(key, e.target.value)} className="h-9 text-right tabular-nums max-md:h-11" />
+          <div className="min-w-0">
+            <NumberField
+              id={`mp-${key}`}
+              rule={PAYSLIP_AMOUNT}
+              value={values[key]}
+              onChange={(draft) => onChange(key, draft)}
+              className="h-9 text-right tabular-nums max-md:h-11"
+              messageClassName="mt-1 text-[11px] leading-[1.4]"
+            />
+          </div>
         </div>
       ))}
     </div>
