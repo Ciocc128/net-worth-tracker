@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { Expense } from '@/types/expenses';
 import { isLeftOutOfJudgement, isNamedAmount, splitJudgedRows } from '@/lib/utils/judgedMonth';
 import { buildSpendingTrend, readSpendingTrend, type TrendMonthPeriod } from '@/lib/utils/spendingTrend';
-import { computeJudgedDelta, filterExpensesByPeriod, summarizePeriodCashflow } from '@/lib/utils/tracciamentoSummary';
+import { computeJudgedDelta, filterExpensesByPeriod, summarizePeriodCashflow, summarizeScheduled } from '@/lib/utils/tracciamentoSummary';
 import {
   buildCashflowVerdict,
   describeLeftOut,
@@ -155,7 +155,20 @@ describe('§ 10.5 — the change in spending', () => {
   });
 
   it('should say nothing when neither side had one (case 7)', () => {
-    expect(describeLeftOut(0, computeJudgedDelta(of(3), of(2)))).toEqual({ ofWhich: null, without: null });
+    const delta = computeJudgedDelta(of(3), of(2));
+    expect(describeLeftOut(0, delta)).toEqual({ ofWhich: null, without: null });
+    // The sentence is the one written before IM5, word for word.
+    const verdict = buildCashflowVerdict({
+      period: { kind: 'month', year: 2027, month: 3 },
+      now: at(2027, 5, 15),
+      totals: summarizePeriodCashflow(of(3)),
+      delta,
+      scheduled: summarizeScheduled(of(3), at(2027, 5, 15)),
+      leftOut: { period: 0, lived: 0 },
+    });
+    expect(text(verdict.sentence)).toBe('A marzo nessuna entrata: spese 1.500 €, invariate su febbraio.');
+    const trend = buildSpendingTrend(HISTORY, { kind: 'month', year: 2027, month: 3 }, at(2027, 5, 15));
+    expect(text(describeSpendingTrend(readSpendingTrend(trend, trend.comparisons[1])))).toBe("A marzo hai speso 1.500 €, come febbraio sull'intero mese.");
   });
 
   it('should print no percentage against a month made only of rows left out (case 8)', () => {
@@ -183,6 +196,78 @@ describe('§ 10.5 — the change in spending', () => {
   });
 });
 
+// Codex's diff review of IM5, blocker 1: the change reads only the days lived, so it cannot open with «senza quelli»
+// after a «di cui» that also names rows still ahead. Today 15/04: March 1–15 1.000; April to date 900 + 100 out;
+// 300 out on the 28th and 200 on the 29th. Change (900 − 1.000) / 1.000 = −10%, with 100 left out, «di cui» 400.
+describe('the change when rows left out are still ahead', () => {
+  const april = { kind: 'month', year: 2027, month: 4 } as const;
+  const now = at(2027, 4, 15);
+  const march = [row(-1000, at(2027, 3, 5))];
+  const lived = [row(-900, at(2027, 4, 5)), out(-100, at(2027, 4, 10))];
+  const ahead = [out(-300, at(2027, 4, 28)), row(-200, at(2027, 4, 29))];
+  const delta = computeJudgedDelta(lived, march);
+
+  it('should name the period amount and open the change with the generic words', () => {
+    expect(delta.expenses).toBeCloseTo(-10, 5);
+    const words = describeLeftOut(splitJudgedRows([...lived, ...ahead]).leftOut, delta);
+    expect([plain(words.ofWhich), words.without]).toEqual(['di cui 400 € fuori dal budget', 'senza le spese fuori dal budget']);
+  });
+
+  it('should say nothing before the change when every row left out is still ahead', () => {
+    const none = computeJudgedDelta([lived[0]], march);
+    const words = describeLeftOut(splitJudgedRows([lived[0], ...ahead]).leftOut, none);
+    expect([plain(words.ofWhich), words.without]).toEqual(['di cui 300 € fuori dal budget', null]);
+  });
+
+  it('should keep «senza quelli» in the verdict, whose figure is the lived part', () => {
+    const rows = [...lived, ...ahead];
+    const verdict = buildCashflowVerdict({
+      period: april,
+      now,
+      totals: summarizePeriodCashflow(rows),
+      delta,
+      scheduled: summarizeScheduled(rows, now),
+      leftOut: { period: 400, lived: 100 },
+    });
+    expect(text(verdict.sentence)).toContain('(di cui 100 € fuori dal budget); senza quelli, in calo del 10,0%');
+  });
+
+  // A running year compares to the END of today's month: the window holds more than the lived part named.
+  it('should not say «senza quelli» in a running year whose window reaches past today', () => {
+    const year = { kind: 'year', year: 2027 } as const;
+    const current = [...lived, ...ahead];
+    const rows = [...current, row(-500, at(2027, 8, 1))];
+    const verdict = buildCashflowVerdict({
+      period: year,
+      now,
+      totals: summarizePeriodCashflow(rows),
+      delta: computeJudgedDelta(current, march),
+      scheduled: summarizeScheduled(rows, now),
+      leftOut: { period: 400, lived: 100 },
+    });
+    expect(text(verdict.sentence)).toContain('(di cui 100 € fuori dal budget); senza le spese fuori dal budget, ');
+  });
+});
+
+describe('the future month and the small amounts', () => {
+  // Ordinary 1.000 + 200 judged, 300 + 100 left out: all in a month not yet started.
+  it('should hold the identities of a month ahead', () => {
+    const rows = [row(-1000, at(2027, 5, 5)), out(-300, at(2027, 5, 6)), row(-200, at(2027, 5, 20)), out(-100, at(2027, 5, 21))];
+    const trend = buildSpendingTrend([...HISTORY, ...rows], MAY, at(2027, 4, 25));
+    const reading = readSpendingTrend(trend, trend.comparisons[0]);
+    expect(trend.spent).toEqual([]);
+    expect(trend.scheduledTotal).toBe(1200);
+    expect(trend.leftOut).toEqual({ spent: 0, scheduled: 400 });
+    expect(trend.actualCurve?.[30]).toBe(1600);
+    expect(reading).toMatchObject({ spent: 0, scheduled: 1600, leftOut: 400 });
+  });
+
+  it('should draw the dotted line for an amount too small to be named', () => {
+    const trend = buildSpendingTrend([...HISTORY, row(-100, at(2027, 4, 5)), out(-0.4, at(2027, 4, 6))], APRIL, at(2027, 4, 25));
+    expect(trend.actualCurve?.[29]).toBeCloseTo(100.4, 5);
+  });
+});
+
 describe('§ 10.5 — the savings stay money (D-IM26)', () => {
   it('should keep 200 € and 10% with the 300 € inside the spending (case 5, D-IM35)', () => {
     const totals = summarizePeriodCashflow(APRIL_ROWS);
@@ -199,5 +284,14 @@ describe('§ 10.5 — the savings stay money (D-IM26)', () => {
   it('should leave a month that spent more than it earned in deficit (case 6)', () => {
     const rows = [row(2000, at(2027, 4, 1)), row(-1500, at(2027, 4, 5)), out(-800, at(2027, 4, 12))];
     expect(summarizePeriodCashflow(rows).net).toBe(-300);
+    const verdict = buildCashflowVerdict({
+      period: { kind: 'month', year: 2027, month: 4 },
+      now: at(2027, 5, 15),
+      totals: summarizePeriodCashflow(rows),
+      delta: null,
+      scheduled: summarizeScheduled(rows, at(2027, 5, 15)),
+      leftOut: { period: 800, lived: 800 },
+    });
+    expect([verdict.headline, verdict.tone]).toEqual(['Ad aprile hai speso più di quanto è entrato.', 'negative']);
   });
 });

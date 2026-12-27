@@ -337,15 +337,19 @@ export interface LeftOutWords {
 }
 
 /**
- * The words for `leftOut` euros inside the printed figure (same window as the figure, § 9.3) and for the
- * change beside it: «senza quelli» after naming them, else «senza le spese fuori dal budget» when only a side
- * of the comparison had some.
+ * The words for `leftOut` euros inside the printed figure (same window as the figure, § 9.3) and for the change
+ * beside it. The change reads its own windows, which may hold fewer rows (days not lived yet) or more (a running
+ * year reaches the end of the month): «senza quelli» only when the current window left out exactly the amount
+ * named, «senza le spese fuori dal budget» when a side of the comparison left out something else, nothing when
+ * neither did.
  */
 export function describeLeftOut(leftOut: number, delta: PeriodDelta | null): LeftOutWords {
-  if (isNamedAmount(leftOut)) return { ofWhich: `di cui ${euro(leftOut)} fuori dal budget`, without: 'senza quelli' };
+  const named = isNamedAmount(leftOut);
+  const ofWhich = named ? `di cui ${euro(leftOut)} fuori dal budget` : null;
   const sides = delta?.leftOut;
-  const some = sides !== undefined && (isNamedAmount(sides.current) || isNamedAmount(sides.previous));
-  return { ofWhich: null, without: some ? 'senza le spese fuori dal budget' : null };
+  if (!sides || !(isNamedAmount(sides.current) || isNamedAmount(sides.previous))) return { ofWhich, without: null };
+  const same = named && Math.round(sides.current) === Math.round(leftOut);
+  return { ofWhich, without: same ? 'senza quelli' : 'senza le spese fuori dal budget' };
 }
 
 /**

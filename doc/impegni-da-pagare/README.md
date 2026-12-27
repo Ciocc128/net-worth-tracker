@@ -385,7 +385,7 @@ Supera D-PR8 per le sole voci singole; il resto di quella decisione vale.
 
 **Ogni confronto tra spese toglie le spese «fuori dal budget» da entrambi i lati** (D-IM25); nessun totale cambia. L'importo `X` nominato accanto a una cifra copre
 sempre lo stesso periodo di quella cifra: fino a oggi nella frase di Andamento, la finestra confrontata nella didascalia della variazione, il periodo intero con il calendario
-sotto Risparmio. Lo stesso vale per `A` in § 9.4. Se il periodo di confronto, tolte quelle spese, vale 0 la percentuale non c'è, come oggi; il mese resta un mese esistente.
+sotto Spese. Lo stesso vale per `A` in § 9.4. Se il periodo di confronto, tolte quelle spese, vale 0 la percentuale non c'è, come oggi; il mese resta un mese esistente.
 
 - **Andamento, giorno per giorno**: area, calendario, tre confronti e zona «oltre il tetto» sul giudizio. Con `X > 0` una linea a puntini
   mostra il totale vero, voce di legenda «Con le spese fuori dal budget».
@@ -395,7 +395,7 @@ sotto Risparmio. Lo stesso vale per `A` in § 9.4. Se il periodo di confronto, t
   i 300 € fuori dal budget, come la media.», poi la posizione di oggi.
 - **«Scegli i mesi»**: totali e «fuori scala» sul giudizio. Le scelte salvate restano: nominano un mese, non una cifra.
 - **Variazione delle spese** (riquadro e frase in alto, ogni periodo con un confronto): giudizio contro giudizio. Con `X > 0` sotto Spese si legge
-  «di cui 300 € fuori dal budget» e il confronto apre con «senza quelli, »; se la spesa esclusa è solo nel periodo di confronto, «senza le spese fuori dal budget, » (D-IM35).
+  «di cui 300 € fuori dal budget» e il confronto apre con «senza quelli, » solo se ha tolto proprio quell'importo; se ha tolto altro (spese ancora da fare, o solo il periodo di confronto), «senza le spese fuori dal budget, »; se non ha tolto niente, nessuna premessa (D-IM35).
 - **Risparmio**: cifra, tasso e didascalia di oggi (D-IM35). **Mai** un secondo risparmio «senza»
   (D-IM26): se la spesa è un acquisto rimborsato, il rimborso è già tra le entrate e verrebbe contato due volte.
 - **Restano reali**: titolo e tono del verdetto generico, mesi in deficit, migliore e peggiore, barre, «Fine mese» senza tetto. Un mese in cui esce più

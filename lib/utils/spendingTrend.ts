@@ -24,7 +24,7 @@ import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { getItalyDate, getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { isSpendingRow } from '@/lib/utils/tracciamentoSummary';
-import { isLeftOutOfJudgement, isNamedAmount } from '@/lib/utils/judgedMonth';
+import { isLeftOutOfJudgement } from '@/lib/utils/judgedMonth';
 
 export type TrendComparisonId = 'media' | 'precedente' | 'annoPrima';
 
@@ -248,7 +248,8 @@ export function buildSpendingTrend(rows: readonly Expense[], period: TrendMonthP
   const leftOutWhole = leftOutCurve[daysInMonth - 1] ?? 0;
   const leftOutSpent = toDate ? (toDate.leftOut[lastSpentDay - 1] ?? 0) : relation === 'past' ? leftOutWhole : 0;
   const leftOut = { spent: leftOutSpent, scheduled: leftOutWhole - leftOutSpent };
-  const actualCurve = isNamedAmount(leftOutWhole) ? withCalendar.map((value, i) => value + leftOutCurve[i]) : null;
+  // Any amount draws the line: only naming it has a threshold.
+  const actualCurve = leftOutWhole > 0 ? withCalendar.map((value, i) => value + leftOutCurve[i]) : null;
 
   const first = buckets.firstMonth;
   const exists = (index: number) => first !== null && index >= first;
