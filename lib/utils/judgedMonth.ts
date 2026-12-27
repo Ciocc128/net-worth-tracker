@@ -45,6 +45,11 @@ export function isSetAside(row: SetAsideRow): boolean {
   return month < dateMonthOf(row);
 }
 
+/** What the document stores: the month only while it means something, so a row that stops being set aside drops it. */
+export function spendingMonthToStore(row: SetAsideRow): string | undefined {
+  return isSetAside(row) ? row.spendingMonth : undefined;
+}
+
 /** The month «YYYY-MM» a spending row is judged in; null for a «Fuori dal budget» row, which has none. */
 export function judgedMonthOf(row: SetAsideRow): string | null {
   if (isLeftOutOfJudgement(row)) return null;
@@ -186,7 +191,7 @@ export function isNamedAmount(amount: number): boolean {
 // ─── Words ────────────────────────────────────────────────────────────────────
 
 /** «dicembre»; with its year only when it is twelve months or more from `reference`, where the name alone would mislead. */
-function monthNear(monthKey: string, reference: string): string {
+export function monthNear(monthKey: string, reference: string): string {
   const index = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));
   return `${monthNameOf(monthKey)}${Math.abs(index(monthKey) - index(reference)) >= 12 ? ` ${monthKey.slice(0, 4)}` : ''}`;
 }

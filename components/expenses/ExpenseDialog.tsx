@@ -60,8 +60,25 @@ import {
   hasNoDay,
   initialExpectedPeriod,
   lastDayOfMonth,
+  monthKeyOf,
   untilMonthOf,
 } from '@/lib/utils/expectedPeriod';
+import { spendingMonthToStore } from '@/lib/utils/judgedMonth';
+import {
+  CEILING_QUESTION,
+  ceilingChoiceOf,
+  ceilingOptions,
+  ceilingQuestionFor,
+  describeCeilingChoice,
+  describeFeeCeiling,
+  describeStaleCeilingChoice,
+  fieldsOfChoice,
+  savedSetAsideMonth,
+  settleSpendingMonth,
+  type CeilingChoice,
+  type CeilingFormRow,
+  type CeilingQuestion,
+} from '@/lib/utils/ceilingChoice';
 import { applyDebtRepaymentEdit, applyDebtRepayments } from '@/lib/services/debtRepaymentService';
 import { debtBalanceOf, isRepayableDebt, splitInstalment } from '@/lib/utils/mortgageRepayment';
 import { applyBalanceEffects } from '@/lib/services/cashBalanceReconciliation';
@@ -202,6 +219,8 @@ const expenseSchema = z
     isDebtPayoff: z.boolean().optional(),
     // «Fuori dal budget»: Budget skips the row, every other total keeps it (types/expenses.ts).
     excludeFromBudget: z.boolean().optional(),
+    // «Su quale tetto pesa?» (doc/impegni-da-pagare § 9.4): the month the row is set aside in, never with the flag above.
+    spendingMonth: z.string().optional(),
     // «Chiedimi se è arrivato» (doc/promemoria-ricorrenze § 5.7): on unless switched off.
     askDebitCheck: z.boolean().optional(),
     // «Non so il giorno» (doc/impegni-da-pagare § 5.4): the two months, and the «Da» the row already carries.
@@ -584,6 +603,10 @@ interface FormBodyProps {
   watchedIsDebtPayoff: boolean | undefined;
   /** «Fuori dal budget» (types/expenses.ts): offered on spending types only. */
   watchedExcludeFromBudget: boolean | undefined;
+  /** «Su quale tetto pesa?», or null when the switch stays (lib/utils/ceilingChoice.ts). */
+  ceiling: CeilingInForm;
+  /** The line of a fee row set aside with its parent; null on every other row. */
+  feeCeilingNote: string | null;
   watchedAskDebitCheck: boolean | undefined;
   /** The dialog renews a series (`renewalOf`): rates and the recurrence switch are not offered. */
   isRenewal: boolean;
@@ -603,6 +626,47 @@ interface FormBodyProps {
 // ---------------------------------------------------------------------------
 // ExpenseFormBody — shared form body, module-level to prevent remounts
 // ---------------------------------------------------------------------------
+
+interface CeilingInForm {
+  row: CeilingFormRow;
+  question: CeilingQuestion | null;
+  choice: CeilingChoice;
+  /** The day a linked account moves; null with no account, or with no certain day. */
+  accountDayIso: string | null;
+}
+
+/** «Su quale tetto pesa?» as the form stands now (doc/impegni-da-pagare § 9.4, lib/utils/ceilingChoice.ts). */
+function useCeilingQuestion(
+  control: ExpenseForm['control'],
+  { expense, undated, isPartOfAnother }: { expense: Expense | null | undefined; undated: boolean; isPartOfAnother: boolean },
+): CeilingInForm {
+  const [type, date, until, spendingMonth, excludeFromBudget, accountId] = useWatch({
+    control,
+    name: ['type', 'date', 'expectedUntil', 'spendingMonth', 'excludeFromBudget', 'linkedCashAssetId'],
+  });
+  const dayIso = !undated && date && !Number.isNaN(date.getTime()) ? getItalyDateIso(date) : null;
+  const row: CeilingFormRow = {
+    type,
+    isPartOfAnother,
+    paymentMonth: undated ? until || null : dayIso && monthKeyOf(dayIso),
+    savedMonth: savedSetAsideMonth(expense),
+    spendingMonth,
+  };
+  return {
+    row,
+    question: ceilingQuestionFor(row, getItalyDateIso(new Date())),
+    choice: ceilingChoiceOf({ excludeFromBudget, spendingMonth }),
+    accountDayIso: accountId && accountId !== '__none__' ? dayIso : null,
+  };
+}
+
+/** A native radio drawn as a pill («Su quale tetto pesa?», «Spesa di»): 44px for the finger. */
+const radioPillClass = (checked: boolean) =>
+  cn(
+    'inline-flex h-11 cursor-pointer items-center rounded-full border px-4 text-sm transition-colors',
+    'focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
+    checked ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground hover:bg-muted'
+  );
 
 function ExpenseFormBody({
   form,
@@ -648,6 +712,8 @@ function ExpenseFormBody({
   watchedDebtAssetId,
   watchedIsDebtPayoff,
   watchedExcludeFromBudget,
+  ceiling: { question: ceilingQuestion, choice: ceilingChoice, accountDayIso },
+  feeCeilingNote,
   watchedAskDebitCheck,
   isRenewal,
   canOfferNoDay,
@@ -1065,8 +1131,40 @@ function ExpenseFormBody({
           Spending types only — an income or a transfer is never in a budget's spending — and in
           the main body, since it is decided row by row; the hint says what stays (the cashflow)
           and what goes (the ceiling, the per-category budgets). On a series or an instalment plan
-          every occurrence takes the same flag (lib/services/expenseService.ts). */}
-      {selectedType !== 'income' && selectedType !== 'transfer' && (
+          every occurrence takes the same flag (lib/services/expenseService.ts).
+          A single row still to come asks «Su quale tetto pesa?» instead (doc/impegni-da-pagare § 9.4). */}
+      {feeCeilingNote && <p className="text-xs text-muted-foreground">{feeCeilingNote}</p>}
+      {ceilingQuestion && (
+        <fieldset className="space-y-2" aria-describedby="ceilingChoice-hint">
+          <legend className="text-sm font-medium leading-none">{CEILING_QUESTION}</legend>
+          <div className="flex flex-wrap gap-2">
+            {ceilingOptions(ceilingQuestion, undated).map((option) => {
+              const checked = ceilingChoice === option.value;
+              return (
+                <label key={option.value} className={radioPillClass(checked)}>
+                  <input
+                    type="radio"
+                    name="ceilingChoice"
+                    className="sr-only"
+                    value={option.value}
+                    checked={checked}
+                    onChange={() => {
+                      const fields = fieldsOfChoice(option.value, ceilingQuestion);
+                      setValue('excludeFromBudget', fields.excludeFromBudget);
+                      setValue('spendingMonth', fields.spendingMonth);
+                    }}
+                  />
+                  {option.label}
+                </label>
+              );
+            })}
+          </div>
+          <p id="ceilingChoice-hint" className="text-xs text-muted-foreground" aria-live="polite">
+            {describeCeilingChoice(ceilingChoice, ceilingQuestion, accountDayIso)}
+          </p>
+        </fieldset>
+      )}
+      {!ceilingQuestion && !feeCeilingNote && selectedType !== 'income' && selectedType !== 'transfer' && (
         <div className="space-y-1">
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -1074,7 +1172,12 @@ function ExpenseFormBody({
               id="excludeFromBudget"
               className="h-4 w-4 rounded"
               checked={!!watchedExcludeFromBudget}
-              onChange={(event) => setValue('excludeFromBudget', event.target.checked)}
+              onChange={(event) => {
+                setValue('excludeFromBudget', event.target.checked);
+                // A month chosen before the date moved is kept in the form («So il giorno» starts from today, § 9.4)
+                // and dropped by the save; answering the switch answers the question too.
+                setValue('spendingMonth', '');
+              }}
             />
             <span>{EXPENSE_BUDGET_EXCLUSION_LABEL}</span>
           </label>
@@ -1103,13 +1206,7 @@ function ExpenseFormBody({
               return (
                 <label
                   key={option.id || '__common__'}
-                  className={cn(
-                    'inline-flex h-11 cursor-pointer items-center rounded-full border px-4 text-sm transition-colors',
-                    'focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
-                    checked
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-background text-foreground hover:bg-muted'
-                  )}
+                  className={radioPillClass(checked)}
                 >
                   <input
                     type="radio"
@@ -1728,6 +1825,12 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     !expense?.transferFeeExpenseId;
   const undated = canOfferNoDay && !!watchedNoDay;
 
+  const ceiling = useCeilingQuestion(control, {
+    expense,
+    undated,
+    isPartOfAnother: !!selectedIsRecurring || !!watchedIsInstallment || isSeriesEdit || isFeeRowEdit || !!renewalOf,
+  });
+
   const toggleNoDay = () => {
     const todayIso = getItalyDateIso(new Date());
     if (!undated) {
@@ -1885,6 +1988,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         debtAssetId: expense.debtAssetId || '__none__',
         isDebtPayoff: expense.isDebtPayoff === true,
         excludeFromBudget: expense.excludeFromBudget === true,
+        // A fee's month is its parent's: carried through at the save, not a field here.
+        spendingMonth: isFeeRow(expense) ? '' : (savedSetAsideMonth(expense) ?? ''),
         askDebitCheck: expense.debitCheckOff !== true,
         noDay: hasNoDay(expense),
         expectedFrom: hasNoDay(expense) ? expense.expectedFrom : '',
@@ -1915,6 +2020,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         debtAssetId: template.debtAssetId || '__none__',
         isDebtPayoff: false,
         excludeFromBudget: template.excludeFromBudget === true,
+        spendingMonth: '',
         askDebitCheck: template.debitCheckOff !== true,
       });
     } else {
@@ -1938,6 +2044,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         debtAssetId: '__none__',
         isDebtPayoff: false,
         excludeFromBudget: false,
+        spendingMonth: '',
         askDebitCheck: true,
         noDay: false,
         expectedFrom: '',
@@ -2218,6 +2325,14 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       return;
     }
 
+    // The month changed while the window was open: the button no longer says what would be written (§ 9.4).
+    const settledMonth = settleSpendingMonth(ceiling.row, getItalyDateIso(new Date()));
+    if (settledMonth.stale) {
+      setValue('spendingMonth', settledMonth.question?.setAsideMonth ?? '');
+      setStatus({ phase: 'error', message: describeStaleCeilingChoice(settledMonth.question) });
+      return;
+    }
+
     setStatus({ phase: 'submitting' });
 
     let subCategoryName: string | undefined;
@@ -2252,6 +2367,13 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     const resolvedIsDebtPayoff = !!resolvedDebtAssetId && data.isDebtPayoff === true;
     // «Fuori dal budget» is a spending row's flag: re-typed to income or transfer, it goes.
     const resolvedExcludeFromBudget = data.type !== 'income' && data.type !== 'transfer' && data.excludeFromBudget === true;
+    // Set aside only while the row, as it will be saved, still is: a single spending row paid after that month.
+    const resolvedSpendingMonth = spendingMonthToStore({
+      type: data.type,
+      date: rowDate,
+      excludeFromBudget: resolvedExcludeFromBudget,
+      spendingMonth: isFeeRowEdit ? (ceiling.row.savedMonth ?? undefined) : settledMonth.spendingMonth,
+    });
     // A fee row takes no fee of its own; any other row may carry one (lib/utils/expenseFee.ts).
     // A saved fee left alone is sent back as it is, not rounded.
     const requestedFee = isFeeRowEdit || noDay ? null : data.fee !== undefined && data.fee === savedFeeAmount ? savedFeeAmount : normalizeExpenseFee(data.fee);
@@ -2303,6 +2425,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         costCenterName: resolvedCostCenterName,
         personalMemberId: resolvedPersonalMemberId,
         excludeFromBudget: resolvedExcludeFromBudget || undefined,
+        spendingMonth: resolvedSpendingMonth,
         // A NEW series asked not to ask: every row is born with it (§ 5.7). An edit goes through
         // `setSeriesDebitCheck` instead (below), never through the row's own update.
         recurringParentId: isRenewal && data.isRecurring ? renewalOf?.seriesId : undefined,
@@ -2331,7 +2454,14 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         // parent's pointer is the fee's id, or nothing.
         const fee = prepareExpenseFee(
           ownerId,
-          { id: expense.id, date: rowDate, currency: data.currency, linkedCashAssetId },
+          {
+            id: expense.id,
+            date: rowDate,
+            currency: data.currency,
+            linkedCashAssetId,
+            // A transfer weighs on no ceiling, so its fee keeps its own.
+            ceiling: data.type === 'transfer' ? undefined : { excludeFromBudget: resolvedExcludeFromBudget, spendingMonth: resolvedSpendingMonth },
+          },
           savedFee.fee,
           planExpenseFee(savedFee.fee, requestedFee),
           feeCategory,
@@ -2368,6 +2498,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           isDebtPayoff: resolvedIsDebtPayoff ? true : deleteField(),
           // Absent means counted (types/expenses.ts), so unticking has to DELETE the field.
           excludeFromBudget: resolvedExcludeFromBudget ? true : deleteField(),
+          spendingMonth: resolvedSpendingMonth ?? deleteField(),
         };
         // The series' switch changed (§ 5.7): every row of it follows, this one included. Turning the
         // reminder off is not an answer (§ 5.4), so only an unchanged switch can answer below.
@@ -2441,6 +2572,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             debtAssetId: resolvedDebtAssetId,
             isDebtPayoff: resolvedIsDebtPayoff ? true : undefined,
             excludeFromBudget: resolvedExcludeFromBudget ? true : undefined,
+            spendingMonth: resolvedSpendingMonth,
             updatedAt: now,
           },
         };
@@ -2700,6 +2832,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
     watchedIsDebtPayoff,
     watchedDebtAssetId,
     watchedExcludeFromBudget,
+    ceiling,
+    feeCeilingNote: expense && isFeeRowEdit && ceiling.row.savedMonth ? describeFeeCeiling(expense) : null,
     watchedAskDebitCheck,
     debtRepaymentHint,
     advancedOpen,
