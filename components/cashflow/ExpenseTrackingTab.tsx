@@ -392,6 +392,11 @@ const PostponeExpenseModal = lazy(() =>
   import('@/components/cashflow/PostponeExpenseModal').then((module) => ({ default: module.PostponeExpenseModal })),
 );
 
+/** A refused answer says why (kept out of the component: it branches). */
+function describeAnswerError(error: unknown, fallback: string): string {
+  return error instanceof StaleExpenseError ? 'La voce è cambiata nel frattempo: riprova' : fallback;
+}
+
 /** The toast after «Sposta» (kept out of the component: it branches). */
 function describePostponed(
   expense: Expense,
@@ -1406,6 +1411,22 @@ export function ExpenseTrackingTab({
     }
   };
 
+  // «Sì, pagato» is guarded on the row as shown (a row moved in another tab must keep asking).
+  const answerPaid = async (expense: Expense) => {
+    const answerDay = reminders?.todayIso ?? '';
+    hideReminders([expense.id]);
+    try {
+      const { markPaymentPaid } = await loadReminderService();
+      await markPaymentPaid(expense, answerDay);
+      refreshExpenses();
+    } catch (error) {
+      console.error('Error answering the payment question:', error);
+      showReminders([expense.id]);
+      refreshExpenses();
+      toast.error(describeAnswerError(error, 'Non sono riuscito a salvare la risposta'));
+    }
+  };
+
   const answerMissing = async (expense: Expense) => {
     hideReminders([expense.id]);
     // Read before the try: the React Compiler refuses a conditional expression inside a try/catch.
@@ -1439,7 +1460,8 @@ export function ExpenseTrackingTab({
     } catch (error) {
       console.error('Error removing the missing debit:', error);
       showReminders([expense.id]);
-      toast.error("Errore nell'eliminazione della voce");
+      refreshExpenses();
+      toast.error(describeAnswerError(error, "Errore nell'eliminazione della voce"));
     }
   };
 
@@ -1461,7 +1483,7 @@ export function ExpenseTrackingTab({
       console.error('Error postponing the expense:', error);
       if (!(error instanceof StaleExpenseError)) return false;
       refreshExpenses();
-      toast.error('La voce è cambiata nel frattempo: riprova');
+      toast.error(describeAnswerError(error, ''));
       return true;
     }
   };
@@ -1518,7 +1540,7 @@ export function ExpenseTrackingTab({
         onOpenRenewal={openRenewal}
         onArrived={(row) => void answerArrived([row])}
         onAllArrived={(rows) => void answerArrived(rows)}
-        onPaid={(row) => void answerArrived([row])}
+        onPaid={(row) => void answerPaid(row)}
         onNotYet={setPostponing}
         onMissing={(row) => void answerMissing(row)}
         onRenew={(end) => void answerRenew(end)}

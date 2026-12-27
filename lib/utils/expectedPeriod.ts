@@ -48,6 +48,14 @@ export function lastDayOfMonth(monthKey: string): Date {
   return new Date(Date.UTC(year, month, 0, 10));
 }
 
+/**
+ * A day picked as «YYYY-MM-DD» as a Date, at 10:00 UTC like `lastDayOfMonth`: the same Italian day on any device
+ * from UTC-10 to UTC+13. Local midnight in Tokyo is still the day before in Italy, and the row would count as due.
+ */
+export function dayOfItalianDate(iso: string): Date {
+  return new Date(`${iso}T10:00:00Z`);
+}
+
 export interface ExpectedPeriod {
   from: string;
   until: string;

@@ -47,7 +47,6 @@ vi.mock('@/lib/services/cashBalanceReconciliation', () => ({
 vi.mock('@/lib/services/debtRepaymentService', () => ({ applyDebtRepayments: async () => false }));
 
 import {
-  removeMissingDebit,
   undoDebitRemoval,
   confirmSeriesEnd,
   markDebitChecked,
@@ -107,15 +106,8 @@ describe('setSeriesDebitCheck', () => {
   });
 });
 
-describe('«Non è arrivato» and «Annulla» (§ 5.4)', () => {
-  it('gives back what the row and its fee applied BEFORE deleting them, in one go', async () => {
-    const netflix = row('a', { transferFeeExpenseId: 'fee1', amount: -6.99 });
-    const { rows, accountsMoved } = await removeMissingDebit(netflix);
-    expect(rows.map((r) => r.id)).toEqual(['a', 'fee1']);
-    expect(accountsMoved).toBe(true);
-    expect(calls).toEqual(['reverse:a,fee1', 'delete:a,fee1']);
-  });
-
+// «Non è arrivato» itself is one transaction: `postponeExpense.test.ts`.
+describe('«Annulla» (§ 5.4)', () => {
   it('«Annulla» writes the same rows back and then applies their effects on the accounts', async () => {
     const rows = [row('a'), row('fee1')];
     const { accountsMoved } = await undoDebitRemoval('u', rows, new Date('2026-12-15T12:00:00'));

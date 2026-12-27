@@ -1,109 +1,211 @@
 /**
- * «Non ancora» → «Sposta» (doc/impegni-da-pagare/README.md § 9.2, cases § 10.4.3 and 10.4.4): what is written and
- * what goes back to the account. The account starts at 2000 and the Weekend is −300 (invented, round); the real
- * settlement rule (`cashSettlement`) is used, the Firestore writes are recorded.
+ * The money writes of «Da controllare» (doc/impegni-da-pagare/README.md § 9.2, cases § 10.4.2–10.4.5): «Sposta»,
+ * «Non la pago più» and «Sì, pagato», against what is STORED. A fake Firestore whose transaction writes nothing
+ * unless it commits. The account holds 1700 once the Weekend (−300) is settled, 2000 before (invented, round).
+ * The cases marked R1–R4 come from the review of IM4.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Expense } from '@/types/expenses';
 
-let written: { updates: Record<string, unknown>; expected: unknown }[] = [];
-let balance = 1700;
-let feeRow: Expense | null = null;
-let feePlans: string[] = [];
-let debtCalls: { date: Date }[] = [];
+type Data = Record<string, unknown>;
+const store = new Map<string, Data>();
+let failCommit = false;
+const DELETE = '__delete__';
 
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
-vi.mock('firebase/firestore', () => ({ doc: vi.fn(), writeBatch: vi.fn(), deleteField: () => '__deleteField__' }));
-vi.mock('@/lib/services/expenseService', () => ({
-  getFeeOf: async () => feeRow,
-  prepareExpenseFee: (_user: string, _parent: unknown, existing: Expense | null, plan: { kind: string }) => {
-    feePlans.push(plan.kind);
-    return { effects: [], feeExpenseId: existing?.id ?? null, existing, write: () => {}, after: async () => {} };
-  },
-  updateExpense: async (_id: string, updates: Record<string, unknown>, _c: unknown, _s: unknown, guard: { expected: unknown }) => {
-    written.push({ updates, expected: guard.expected });
-  },
-}));
-vi.mock('@/lib/services/cashBalanceReconciliation', () => ({
-  applyBalanceEffects: async (effects: { delta: number }[]) => {
-    for (const { delta } of effects) balance += delta;
-    return effects.length > 0;
-  },
-  reverseAppliedBalances: async () => false,
-}));
-vi.mock('@/lib/services/debtRepaymentService', () => ({
-  applyDebtRepayments: async () => false,
-  applyDebtRepaymentEdit: async (_id: string, _before: unknown, after: { date: Date }) => {
-    debtCalls.push(after);
-    return false;
-  },
-}));
-
-import { postponeExpense } from '@/lib/services/recurringReminderService';
-
-const NOW = new Date('2027-04-15T12:00:00');
-
-function weekend(extra: Partial<Expense> = {}): Expense {
+vi.mock('firebase/firestore', () => {
+  const apply = (path: string, data: Data) => {
+    const next = { ...store.get(path), ...data };
+    for (const [key, value] of Object.entries(data)) if (value === DELETE) delete next[key];
+    store.set(path, next);
+  };
   return {
-    id: 'w',
-    userId: 'u',
-    type: 'variable',
-    amount: -300,
-    currency: 'EUR',
-    date: new Date('2027-04-15T12:00:00'),
-    linkedCashAssetId: 'conto',
-    ...extra,
-  } as Expense;
+    doc: (_db: unknown, name: string, id: string) => ({ path: `${name}/${id}`, id }),
+    deleteField: () => DELETE,
+    serverTimestamp: () => 'now',
+    Timestamp: { fromDate: (date: Date) => ({ toDate: () => date }) },
+    writeBatch: vi.fn(),
+    runTransaction: async (_db: unknown, body: (tx: unknown) => Promise<unknown>) => {
+      const writes: (() => void)[] = [];
+      const result = await body({
+        get: async (ref: { path: string; id: string }) => {
+          const data = store.get(ref.path);
+          return { id: ref.id, exists: () => !!data, data: () => data };
+        },
+        update: (ref: { path: string }, data: Data) => writes.push(() => apply(ref.path, data)),
+        delete: (ref: { path: string }) => writes.push(() => store.delete(ref.path)),
+      });
+      if (failCommit) throw new Error('commit failed');
+      writes.forEach((write) => write());
+      return result;
+    },
+  };
+});
+vi.mock('@/lib/services/expenseService', () => ({
+  StaleExpenseError: class StaleExpenseError extends Error {},
+  expenseFromSnapshot: (snapshot: { id: string; data: () => Data }) => {
+    const data = snapshot.data();
+    return { ...data, id: snapshot.id, date: (data.date as { toDate: () => Date }).toDate() };
+  },
+  forgetPayslipLinks: async () => {},
+  prepareExpenseFee: (_user: string, _parent: unknown, existing: Expense | null) => ({
+    effects: [],
+    feeExpenseId: existing?.id ?? null,
+    existing,
+    write: () => {},
+    after: async () => {},
+  }),
+}));
+vi.mock('@/lib/services/cashBalanceReconciliation', () => ({ applyBalanceEffects: vi.fn() }));
+vi.mock('@/lib/services/debtRepaymentService', () => ({ applyDebtRepayments: vi.fn() }));
+vi.mock('@/lib/services/dashboardOverviewInvalidation', () => ({ invalidateDashboardOverviewSummary: async () => {} }));
+vi.mock('@/lib/services/expenseTotalsClient', () => ({ markExpenseMonthsChanged: async () => {} }));
+
+import { markPaymentPaid, postponeExpense, removeMissingDebit } from '@/lib/services/recurringReminderService';
+import { StaleExpenseError } from '@/lib/services/expenseService';
+import { dayOfItalianDate } from '@/lib/utils/expectedPeriod';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+
+const NOW = new Date('2027-04-15T12:00:00Z');
+const DUE = new Date('2027-04-15T10:00:00Z');
+const LATER = dayOfItalianDate('2027-04-30');
+
+/** Store the row, with the account as that state leaves it, and return the copy the page holds. */
+function weekend(extra: Partial<Expense> = {}): Expense {
+  const row = { id: 'w', userId: 'u', type: 'variable', amount: -300, currency: 'EUR', date: DUE, linkedCashAssetId: 'conto', ...extra } as Expense;
+  store.set('expenses/w', { ...row, date: { toDate: () => row.date } });
+  store.set('assets/conto', { quantity: row.balancePending ? 2000 : 1700 });
+  return row;
 }
 
+/** What the server does to a due row while the page still shows it pending. */
+function serverSettles() {
+  const stored = { ...store.get('expenses/w') };
+  delete stored.balancePending;
+  store.set('expenses/w', stored);
+  store.set('assets/conto', { quantity: 1700 });
+}
+
+const balance = () => store.get('assets/conto')!.quantity;
+const stored = () => store.get('expenses/w')!;
+
 beforeEach(() => {
-  written = [];
-  balance = 1700;
-  feeRow = null;
-  feePlans = [];
-  debtCalls = [];
+  store.clear();
+  failCommit = false;
 });
 
-describe('to a new day', () => {
-  it('after the settlement: the 300 come back (2000), the row waits again and forgets its answer', async () => {
-    const expense = weekend();
-    const result = await postponeExpense(expense, { kind: 'day', date: new Date('2027-04-30T00:00:00') }, NOW);
-    // 1700 + 300 given back: the new day is still to come.
-    expect(balance).toBe(2000);
+describe('«Sposta» to a new day', () => {
+  it('after the settlement: the 300 come back (1700 + 300), the row waits again and forgets its answer', async () => {
+    const result = await postponeExpense(weekend(), { kind: 'day', date: LATER }, NOW);
+    expect(balance()).toBe(2000);
     expect(result).toEqual({ accountsMoved: true, returned: 300 });
-    expect(written[0].expected).toBe(expense);
-    expect(written[0].updates).toMatchObject({ balancePending: true, debitCheck: '__deleteField__', debitCheckOn: '__deleteField__' });
-    expect(written[0].updates).not.toHaveProperty('linkedCashAssetId');
+    expect(stored()).toMatchObject({ balancePending: true, linkedCashAssetId: 'conto' });
+    expect(stored()).not.toHaveProperty('debitCheck');
   });
 
   it('before the settlement the account does not move at all', async () => {
-    balance = 2000;
-    const result = await postponeExpense(weekend({ balancePending: true }), { kind: 'day', date: new Date('2027-04-30T00:00:00') }, NOW);
-    expect(balance).toBe(2000);
+    const result = await postponeExpense(weekend({ balancePending: true }), { kind: 'day', date: LATER }, NOW);
+    expect(balance()).toBe(2000);
     expect(result).toEqual({ accountsMoved: false, returned: 0 });
   });
 
-  it('a fee row follows its row, and a debt is asked to give back', async () => {
-    feeRow = { id: 'fee', type: 'variable', amount: -2 } as Expense;
-    await postponeExpense(weekend({ transferFeeExpenseId: 'fee', type: 'debt', debtAssetId: 'loan' }), { kind: 'day', date: new Date('2027-04-30T00:00:00') }, NOW);
-    expect(feePlans).toEqual(['update']);
-    expect(written[0].updates.transferFeeExpenseId).toBe('fee');
-    expect(debtCalls).toHaveLength(1);
+  it('settled while the window was open: what is stored is given back, once', async () => {
+    const shown = weekend({ balancePending: true });
+    serverSettles();
+    await postponeExpense(shown, { kind: 'day', date: LATER }, NOW);
+    expect(balance()).toBe(2000);
+  });
+
+  it('R2: a write that fails leaves row, account and loan as they were', async () => {
+    const shown = weekend({ type: 'debt', debtAssetId: 'loan', debtPrincipalRepaid: 250 });
+    store.set('assets/loan', { type: 'loan', quantity: 1000 });
+    failCommit = true;
+    await expect(postponeExpense(shown, { kind: 'day', date: LATER }, NOW)).rejects.toThrow();
+    expect(balance()).toBe(1700);
+    expect(stored()).not.toHaveProperty('balancePending');
+    expect(store.get('assets/loan')!.quantity).toBe(1000);
+  });
+
+  it('a debt takes its principal back: 1000 + 250', async () => {
+    const shown = weekend({ type: 'debt', debtAssetId: 'loan', debtPrincipalRepaid: 250 });
+    store.set('assets/loan', { type: 'loan', quantity: 1000 });
+    await postponeExpense(shown, { kind: 'day', date: LATER }, NOW);
+    expect(store.get('assets/loan')!.quantity).toBe(1250);
+    expect(stored()).not.toHaveProperty('debtPrincipalRepaid');
+  });
+
+  it('the fee gives back with its row (300 + 2) and a row already moved elsewhere is refused', async () => {
+    const shown = weekend({ transferFeeExpenseId: 'fee' });
+    store.set('expenses/fee', { type: 'variable', amount: -2, date: { toDate: () => DUE }, linkedCashAssetId: 'conto' });
+    store.set('expenses/w', { ...stored(), date: { toDate: () => LATER } });
+    await expect(postponeExpense(shown, { kind: 'day', date: LATER }, NOW)).rejects.toThrow(StaleExpenseError);
+    expect(balance()).toBe(1700);
+  });
+
+  it('R4: the day picked is that day in Italy whatever the device zone', () => {
+    // 10:00 UTC is 12:00 in Rome, 19:00 in Tokyo, 00:00 in Honolulu: the same calendar day.
+    expect(dayOfItalianDate('2027-04-16').toISOString()).toBe('2027-04-16T10:00:00.000Z');
+    expect(getItalyDateIso(dayOfItalianDate('2027-04-16'))).toBe('2027-04-16');
   });
 });
 
-describe('with no day (§ 10.4.4)', () => {
+describe('«Sposta» with no day (§ 10.4.4)', () => {
   it('May–June: the money comes back, the row loses its account and is dated on 30 June', async () => {
     await postponeExpense(weekend(), { kind: 'period', from: '2027-05', until: '2027-06' }, NOW);
-    expect(balance).toBe(2000);
-    expect(written[0].updates).toMatchObject({ expectedFrom: '2027-05', linkedCashAssetId: null, balancePending: false });
-    expect((written[0].updates.date as Date).toISOString().slice(0, 10)).toBe('2027-06-30');
+    expect(balance()).toBe(2000);
+    expect(stored()).toMatchObject({ expectedFrom: '2027-05', linkedCashAssetId: null, balancePending: false });
+    expect((stored().date as { toDate: () => Date }).toDate().toISOString().slice(0, 10)).toBe('2027-06-30');
   });
 
   it('a row with a fee keeps its day', async () => {
-    await expect(
-      postponeExpense(weekend({ transferFeeExpenseId: 'fee' }), { kind: 'period', from: '2027-05', until: '2027-06' }, NOW),
-    ).rejects.toThrow();
-    expect(written).toEqual([]);
+    const shown = weekend({ transferFeeExpenseId: 'fee' });
+    await expect(postponeExpense(shown, { kind: 'period', from: '2027-05', until: '2027-06' }, NOW)).rejects.toThrow();
+    expect(balance()).toBe(1700);
+  });
+});
+
+describe('«Non la pago più»', () => {
+  it('R1: settled while the window was open, the 300 come back and «Annulla» gets the settled row', async () => {
+    const shown = weekend({ balancePending: true });
+    serverSettles();
+    const { rows } = await removeMissingDebit(shown);
+    expect(balance()).toBe(2000);
+    expect(store.has('expenses/w')).toBe(false);
+    // The rows handed to «Annulla» are the stored ones: applied, so restoring charges the 300 once.
+    expect(rows[0].balancePending).toBeUndefined();
+  });
+
+  it('row and fee are read and given back together: 1698 + 300 + 2', async () => {
+    const shown = weekend({ transferFeeExpenseId: 'fee' });
+    store.set('expenses/fee', { type: 'variable', amount: -2, date: { toDate: () => DUE }, linkedCashAssetId: 'conto' });
+    store.set('assets/conto', { quantity: 1698 });
+    const { rows } = await removeMissingDebit(shown);
+    expect(rows.map((row) => row.id)).toEqual(['w', 'fee']);
+    expect(balance()).toBe(2000);
+    expect(store.has('expenses/fee')).toBe(false);
+  });
+
+  it('a row moved elsewhere meanwhile is not deleted', async () => {
+    const shown = weekend();
+    store.set('expenses/w', { ...stored(), date: { toDate: () => LATER } });
+    await expect(removeMissingDebit(shown)).rejects.toThrow(StaleExpenseError);
+    expect(store.has('expenses/w')).toBe(true);
+    expect(balance()).toBe(1700);
+  });
+});
+
+describe('«Sì, pagato»', () => {
+  it('writes the answer, also when the server settled the row meanwhile', async () => {
+    const shown = weekend({ balancePending: true });
+    serverSettles();
+    await markPaymentPaid(shown, '2027-04-15');
+    expect(stored()).toMatchObject({ debitCheck: 'arrived', debitCheckOn: '2027-04-15' });
+  });
+
+  it('R3: a row moved in another tab is not answered, so it asks on its new day', async () => {
+    const shown = weekend();
+    store.set('expenses/w', { ...stored(), date: { toDate: () => LATER } });
+    await expect(markPaymentPaid(shown, '2027-04-15')).rejects.toThrow(StaleExpenseError);
+    expect(stored()).not.toHaveProperty('debitCheck');
   });
 });

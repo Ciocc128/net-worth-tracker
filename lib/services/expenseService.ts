@@ -925,7 +925,7 @@ export async function deleteExpense(expenseId: string): Promise<void> {
  * delete: the payslip is private to who uploaded it, so the account's co-owner is refused here — the payslip then points at a
  * row that is gone, and `matchIncomeRow` reads that as no link.
  */
-async function forgetPayslipLinks(payslipIds: (string | undefined)[]): Promise<void> {
+export async function forgetPayslipLinks(payslipIds: (string | undefined)[]): Promise<void> {
   for (const payslipId of new Set(payslipIds.filter((id): id is string => !!id))) {
     try {
       await updateDoc(doc(db, PAYSLIPS_COLLECTION, payslipId), { linkedExpenseId: deleteField() });
@@ -936,7 +936,7 @@ async function forgetPayslipLinks(payslipIds: (string | undefined)[]): Promise<v
 }
 
 /** A stored expense document as the app reads it: Timestamps converted to Dates. */
-function expenseFromSnapshot(snapshot: DocumentSnapshot): Expense {
+export function expenseFromSnapshot(snapshot: DocumentSnapshot): Expense {
   const data = snapshot.data()!;
   return {
     id: snapshot.id,

@@ -147,3 +147,15 @@ test('correcting the amount from the row is an answer: 320 saved, no question le
   await expect.poll(balance, { timeout: 15_000 }).toBe(startBalance - 20);
   await expect(tileOf(page)).toBeHidden();
 });
+
+test('a row moved meanwhile is not answered by the old question, and keeps its account', async ({ page }) => {
+  const ref = await plant();
+  await openTracciamento(page);
+  await expect(tileOf(page).getByText(`Hai pagato ${DECOY}?`)).toBeVisible();
+  // As another tab would: the row is now due in fifteen days. The page still shows the old question.
+  await ref.update({ date: new Date(`${italyDay(15)}T12:00:00+01:00`) });
+  await tileOf(page).getByRole('button', { name: new RegExp(`^Sì, pagato ${DECOY}`) }).click();
+  await expect(page.getByText('La voce è cambiata nel frattempo: riprova')).toBeVisible();
+  expect((await ref.get()).data()!.debitCheck).toBeUndefined();
+  expect(await balance()).toBe(startBalance);
+});

@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { MonthSelect } from '@/components/expenses/MonthSelect';
 import type { PostponeTarget } from '@/lib/services/recurringReminderService';
-import { canLackDay, expectedPeriodProblems, initialExpectedPeriod } from '@/lib/utils/expectedPeriod';
+import { canLackDay, dayOfItalianDate, expectedPeriodProblems, initialExpectedPeriod } from '@/lib/utils/expectedPeriod';
 import { addDaysIso, reminderName } from '@/lib/utils/recurringReminders';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
@@ -50,7 +50,7 @@ export function PostponeExpenseModal({ expense, accountName, onClose, onMove, on
   const move = async () => {
     const target: PostponeTarget = period
       ? { kind: 'period', from: period.from, until: period.until }
-      : { kind: 'day', date: new Date(`${day}T00:00:00`) };
+      : { kind: 'day', date: dayOfItalianDate(day) };
     setBusy(true);
     setFailed(false);
     const done = await onMove(expense, target);

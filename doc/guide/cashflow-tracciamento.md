@@ -321,6 +321,7 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 
 - «Sì, pagato» scrive `debitCheck: 'arrived'`; «Sono tutti arrivati» resta delle sole serie.
 - «Non ancora» apre «Quando la paghi?» (`components/cashflow/PostponeExpenseModal.tsx`, chunk a parte): giorno da domani (vuoto in partenza), «Non so il giorno» (non per debiti né voci con commissione), «Non la pago più» (= «Non è arrivato», con «Annulla»). «Sposta» è `postponeExpense` (`recurringReminderService.ts`): guardia `StaleExpenseError`, `editedRowSettlement`, commissione, debito, e cancella la risposta.
+- **Le scritture che muovono soldi** («Sposta», «Non la pago più», «Non è arrivato») e «Sì, pagato» sono UNA transazione sulla voce com'è salvata in quel momento (`sameQuestion`): una voce cambiata altrove è rifiutata, una regolata dal server nel frattempo restituisce quello che risulta salvato (review di IM4).
 - **Ogni salvataggio di una voce singola** decide la risposta sulla voce com'è salvata (`paymentCheckOnSave`, in `ExpenseDialog`): giorno arrivato → `'edited'`; giorno futuro o assente → la risposta si cancella. Un nuovo percorso che salva la data di una voce deve passare di qui.
 - Test: `__tests__/paymentChecks.test.ts`, `postponeExpense.test.ts`, `e2e/cashflow.pagato{,.mobile}.spec.ts` (piantano la voce su oggi).
 

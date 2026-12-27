@@ -181,3 +181,19 @@ export function sameEditedState(opened: EditedRowState, stored: object, written:
   const key = (row: object) => JSON.stringify(fields.map((field) => comparable((row as Record<string, unknown>)[field])));
   return key(opened) === key(stored);
 }
+
+/** What a question about a row was asked on: its money and its day, and whether it was already answered. */
+const QUESTION_FIELDS = [
+  'type', 'amount', 'date', 'linkedCashAssetId', 'transferCashAssetId', 'debtAssetId', 'isDebtPayoff',
+  'expectedFrom', 'transferFeeExpenseId', 'debitCheck',
+];
+
+/**
+ * Whether the stored row is still the one «Da controllare» showed. Unlike `sameEditedState` it leaves out what
+ * the server writes when it settles a row (`balancePending`, the principal repaid): a row settled meanwhile is
+ * the same question, and the caller computes the money from the STORED row, so it is given back once.
+ */
+export function sameQuestion(shown: object, stored: object): boolean {
+  const key = (row: object) => JSON.stringify(QUESTION_FIELDS.map((field) => comparable((row as Record<string, unknown>)[field])));
+  return key(shown) === key(stored);
+}
