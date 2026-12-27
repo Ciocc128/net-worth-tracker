@@ -38,6 +38,7 @@ vi.mock('firebase/firestore', () => ({
   orderBy: (field: string) => ({ orderBy: field }),
   limit: (n: number) => ({ limit: n }),
   deleteField: () => '__deleteField__',
+  serverTimestamp: () => '__serverTimestamp__',
   Timestamp: { now: () => new Date('2026-10-12T09:00:00Z'), fromDate: (date: Date) => date },
 }));
 

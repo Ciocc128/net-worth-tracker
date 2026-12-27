@@ -66,6 +66,9 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
+import { TypedNumberField } from '@/components/ui/typed-number-field';
+import { EURO, isUnreadable, isWholeSum, type TypedFigure } from '@/lib/utils/numberInput';
+import { PLAN_WEIGHT, partialSaleProblem, partialSaleRule, planFigureProblem } from '@/lib/utils/allocationFigures';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AssetDialog } from '@/components/assets/AssetDialog';
@@ -315,12 +318,15 @@ export function AccumulationPlanDialog({
   const [updateModelChoice, setUpdateModelChoice] = useState<boolean | null>(null);
   // The plan is written but the model's write failed: the editor stays open on the error row, nothing else to submit.
   const [modelWriteFailed, setModelWriteFailed] = useState(false);
+  // The texts written over the plan's figures (reserve, inflow, weights, shares to sell), by field.
+  const [typed, setTyped] = useState<Record<string, TypedFigure>>({});
 
   // Reset on every (open, plan) change, settled during render — doc/guide/convenzioni.md § Dialog Form Reset.
   const [openSubject, setOpenSubject] = useState<{ open: boolean; plan: AccumulationPlan | null } | null>(null);
   if (!openSubject || openSubject.open !== open || openSubject.plan !== plan) {
     setOpenSubject({ open, plan });
     if (open) {
+      setTyped({});
       const fromModel = !plan && !seedDraft && !!model && Object.keys(modelWeightMap(model)).length > 0;
       setDraft(
         plan
@@ -419,6 +425,7 @@ export function AccumulationPlanDialog({
   const weightsSum = draft.positions.reduce((sum, position) => sum + position.targetPercentage, 0);
   const weightsMessage = describeWeightsTotal(weightsSum);
   const firstIssue = issues[0]?.message ?? null;
+  const keep = (key: string) => (next: TypedFigure) => setTyped((current) => ({ ...current, [key]: next }));
 
   // RP7: the Cashflow's saving as a monthly figure, read only while step 1 is on screen.
   const cashflowQuery = useAnnualCashflow(ownerId, { enabled: open && step === 1 });
@@ -705,7 +712,7 @@ export function AccumulationPlanDialog({
     }
   };
 
-  const canProceedFromStep2 = Math.abs(weightsSum - 100) <= 0.01 && draft.positions.length > 0;
+  const canProceedFromStep2 = isWholeSum(weightsSum) && draft.positions.length > 0;
   const preview = useMemo(
     () => (step === 3 ? buildDraftPreview({ draft, allAssets, targets, band, compare: compareAllocations, deps: DEPS }) : null),
     [step, draft, allAssets, targets, band],
@@ -752,8 +759,12 @@ export function AccumulationPlanDialog({
         if (entry && (Math.abs(entry.currentPct) >= 0.05 || Math.abs(entry.targetPct) >= 0.05)) live.add(assetClass);
     return Object.keys(preview.trajectory[0]?.byClass ?? {}).filter((assetClass) => live.has(assetClass));
   }, [preview]);
+  // A field that cannot be read (or a sale past the shares held) stops «Avanti» and every save.
+  const figureProblem = open ? planFigureProblem(draft, typed, assetsById, lockedSaleIds) : null;
   const modalStatus = describeModalStatus(status, {
-    idle: firstIssue
+    idle: figureProblem
+      ? [{ text: figureProblem }]
+      : firstIssue
       ? [{ text: firstIssue }]
       : step === 2 && weightsMessage
         ? [{ text: weightsMessage }]
@@ -794,21 +805,21 @@ export function AccumulationPlanDialog({
               </Button>
             )}
             {step < 3 ? (
-              <Button onClick={() => setStep((step + 1) as 2 | 3)} disabled={step === 2 && !canProceedFromStep2}>
+              <Button onClick={() => setStep((step + 1) as 2 | 3)} disabled={(step === 2 && !canProceedFromStep2) || figureProblem !== null}>
                 {ACCUMULO_ACTION_NEXT}
               </Button>
             ) : modelWriteFailed ? (
               <Button onClick={onClose}>{ACCUMULO_ACTION_CLOSE_EDITOR}</Button>
             ) : revise ? (
-              <Button onClick={() => void handleRevise()} disabled={isDemo || status.phase === 'submitting' || issues.length > 0}>
+              <Button onClick={() => void handleRevise()} disabled={isDemo || status.phase === 'submitting' || issues.length > 0 || figureProblem !== null}>
                 {ACCUMULO_ACTION_SAVE_REVISION}
               </Button>
             ) : (
               <>
-                <Button variant="outline" onClick={() => void handleSaveDraft()} disabled={isDemo || status.phase === 'submitting'}>
+                <Button variant="outline" onClick={() => void handleSaveDraft()} disabled={isDemo || status.phase === 'submitting' || figureProblem !== null}>
                   {ACCUMULO_ACTION_SAVE_DRAFT}
                 </Button>
-                <Button onClick={() => void handleActivate()} disabled={isDemo || status.phase === 'submitting' || issues.length > 0}>
+                <Button onClick={() => void handleActivate()} disabled={isDemo || status.phase === 'submitting' || issues.length > 0 || figureProblem !== null}>
                   {ACCUMULO_ACTION_ACTIVATE}
                 </Button>
               </>
@@ -889,23 +900,35 @@ export function AccumulationPlanDialog({
 
               <label className="block text-[13px] text-foreground">
                 {ACCUMULO_STEP1_RESERVE}
-                <DraftNumberInput
-                  min={0}
-                  value={draft.liquidity.reserveEur}
-                  fallback={0}
-                  onValue={(reserveEur) => setDraft((prev) => ({ ...prev, liquidity: { ...prev.liquidity, reserveEur } }))}
+                <TypedNumberField
+                  rule={EURO}
+                  figure={draft.liquidity.reserveEur}
+                  typed={typed.reserve}
+                  emptyFigure={0}
+                  zeroOnBlur
+                  onTyped={(next, reserveEur) => {
+                    keep('reserve')(next);
+                    setDraft((prev) => ({ ...prev, liquidity: { ...prev.liquidity, reserveEur: reserveEur ?? 0 } }));
+                  }}
                   className="mt-1 font-mono"
+                  messageClassName="mt-1 text-[12px]"
                 />
               </label>
 
               <label className="block text-[13px] text-foreground">
                 {ACCUMULO_STEP1_INFLOW}
-                <DraftNumberInput
-                  min={0}
-                  value={draft.liquidity.monthlyInflowEur}
-                  fallback={0}
-                  onValue={(monthlyInflowEur) => setDraft((prev) => ({ ...prev, liquidity: { ...prev.liquidity, monthlyInflowEur } }))}
+                <TypedNumberField
+                  rule={EURO}
+                  figure={draft.liquidity.monthlyInflowEur}
+                  typed={typed.inflow}
+                  emptyFigure={0}
+                  zeroOnBlur
+                  onTyped={(next, monthlyInflowEur) => {
+                    keep('inflow')(next);
+                    setDraft((prev) => ({ ...prev, liquidity: { ...prev.liquidity, monthlyInflowEur: monthlyInflowEur ?? 0 } }));
+                  }}
                   className="mt-1 font-mono"
+                  messageClassName="mt-1 text-[12px]"
                 />
               </label>
               {/* RP7: the Cashflow's average saving, offered and never filled in by itself. */}
@@ -1169,15 +1192,20 @@ export function AccumulationPlanDialog({
                                   ) : (
                                     <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
                                       {ACCUMULO_STEP2_SELL_SHARES}
-                                      <Input
-                                        type="number"
-                                        min={0}
-                                        step={1}
-                                        max={Math.max(0, Math.ceil(asset.quantity) - 1)}
-                                        value={partial?.quantity ?? ''}
-                                        onChange={(event) => setPartialSale(asset, Number(event.target.value))}
-                                        className="h-11 w-20 px-2 text-right font-mono tabular-nums desktop:h-7 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                      />
+                                      <span className="block w-20">
+                                        <TypedNumberField
+                                          rule={partialSaleRule(asset.quantity)}
+                                          figure={partial?.quantity}
+                                          typed={typed[`sale:${assetId}`]}
+                                          error={saleError(typed[`sale:${assetId}`], partial?.quantity, asset.quantity)}
+                                          onTyped={(next, quantity) => {
+                                            keep(`sale:${assetId}`)(next);
+                                            setPartialSale(asset, quantity ?? 0);
+                                          }}
+                                          className="h-11 w-full px-2 text-right font-mono tabular-nums desktop:h-7"
+                                          messageClassName="mt-1 text-[11px]"
+                                        />
+                                      </span>
                                     </label>
                                   )}
                                 </div>
@@ -1188,13 +1216,22 @@ export function AccumulationPlanDialog({
                             </td>
                             <td className="py-1.5 pr-2 text-right">
                               {isHead ? (
-                                <DraftNumberInput
-                                  min={0}
-                                  value={position.targetPercentage}
-                                  fallback={0}
-                                  onValue={(target) => setPositionTarget(position.id, target)}
-                                  className="h-11 w-20 px-2 text-right sm:w-24 font-mono tabular-nums desktop:h-8 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                />
+                                <div className="ml-auto w-20 sm:w-24">
+                                  <TypedNumberField
+                                    rule={PLAN_WEIGHT}
+                                    ariaLabel={`Target di ${asset.name}`}
+                                    figure={position.targetPercentage}
+                                    typed={typed[`weight:${position.id}`]}
+                                    emptyFigure={0}
+                                    zeroOnBlur
+                                    onTyped={(next, target) => {
+                                      keep(`weight:${position.id}`)(next);
+                                      setPositionTarget(position.id, target ?? 0);
+                                    }}
+                                    className="h-11 w-full px-2 text-right font-mono tabular-nums desktop:h-8"
+                                    messageClassName="mt-1 justify-end text-[11px]"
+                                  />
+                                </div>
                               ) : (
                                 <span className="text-muted-foreground">—</span>
                               )}
@@ -1663,6 +1700,12 @@ function KeepSellToggle({ sell, disabled, onKeep, onSell }: { sell: boolean; dis
       ]}
     />
   );
+}
+
+/** The message of a sale past the shares held: it reads fine, so the field has to be told. */
+function saleError(typed: TypedFigure | undefined, quantity: number | undefined, held: number): string | undefined {
+  if (!typed || isUnreadable(typed.draft) || !Object.is(typed.applied, quantity)) return undefined;
+  return partialSaleProblem(typed.draft, held) ?? undefined;
 }
 
 /**

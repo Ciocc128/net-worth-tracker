@@ -21,6 +21,8 @@ export const PERFORMANCE_EXPENSE_FIELDS = [
   'currency',
   'linkedCashAssetId',
   'transferCashAssetId',
+  // A pending row has moved no account yet: without the flag its legs would look applied (ren15a.md § 3).
+  'balancePending',
   'feeOfTradeId',
   'aggregateCount',
 ] as const satisfies readonly (keyof Expense)[];

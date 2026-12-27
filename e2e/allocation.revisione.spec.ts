@@ -28,7 +28,7 @@ test('la revisione si propone, si conferma, si registra e resta ferma', async ({
   await expect(cash).toHaveValue('');
   await expect(ordini.getByText(/Zainetto fiscale 300\s?€/)).toBeVisible({ timeout: 30_000 });
   await ordini.getByRole('button', { name: 'Usa', exact: true }).click();
-  await expect(cash).toHaveValue('3000');
+  await expect(cash).toHaveValue('3.000');
 
   const list = ordini.getByRole('list', { name: /Esegui in quest.ordine/ });
   const rows = list.getByRole('listitem');

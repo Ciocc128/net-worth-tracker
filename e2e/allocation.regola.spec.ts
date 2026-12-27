@@ -107,14 +107,14 @@ test('«Taglia il sovrappeso» salva l\'ordine minimo e lo ritrova dopo il ricar
     await expect(page.getByText('fino a metà banda').first()).toBeVisible();
     await expect(page.getByText(/^Esempio: /).first()).toBeVisible();
     const minSale = page.getByLabel('Ordine minimo');
-    await expect(minSale).toHaveValue('1000');
+    await expect(minSale).toHaveValue('1.000');
     await minSale.fill('1500');
     await page.getByRole('button', { name: 'Salva i target' }).click();
     await expect(page.getByText('Target salvati').first()).toBeVisible({ timeout: 30_000 });
 
     await page.reload({ waitUntil: 'load' });
     await expect(page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { checked: true })).toHaveText('Taglia il sovrappeso', { timeout: 60_000 });
-    await expect(page.getByLabel('Ordine minimo')).toHaveValue('1500');
+    await expect(page.getByLabel('Ordine minimo')).toHaveValue('1.500');
     await expect(page.getByText(/ordini da almeno 1\.500/).first()).toBeVisible();
 
     // Con questo modo il Piano di Bilanciamento si apre su Versa (D-RB11).

@@ -11,6 +11,7 @@ import type { Asset } from '@/types/assets';
 import type { AccumulationPlanDraft } from '@/types/accumulationPlan';
 import { resolveAllocationRole } from './allocationUtils';
 import { unitPriceEur } from './costBasisEur';
+import { isWholeSum } from './numberInput';
 import { describeDraftIssue, type DraftIssueCode } from './accumulationNarrative';
 
 /**
@@ -99,7 +100,7 @@ export function validateDraftAgainstAssets(
   }
 
   const sum = draft.positions.reduce((total, p) => total + p.targetPercentage, 0);
-  if (draft.positions.length > 0 && Math.abs(sum - 100) > 0.01) {
+  if (draft.positions.length > 0 && !isWholeSum(sum)) {
     issues.push({ code: 'weights_sum', message: describeDraftIssue({ code: 'weights_sum', sum }) });
   }
 

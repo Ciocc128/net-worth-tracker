@@ -37,6 +37,7 @@ vi.mock('firebase/firestore', () => ({
   orderBy: vi.fn(),
   limit: vi.fn(),
   deleteField: () => '__deleteField__',
+  serverTimestamp: () => '__serverTimestamp__',
   Timestamp: { now: () => new Date('2026-12-25T12:00:00Z'), fromDate: (date: Date) => date },
 }));
 
@@ -61,6 +62,15 @@ describe('an edit computed from a row that changed since', () => {
   it('writes the row and its new fee together when the row is still the one the form opened', async () => {
     await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee: newFee() });
     expect(writes).toHaveLength(2);
+  });
+
+  // D-REN72 (doc/rendimenti-review/ren15a.md § 4.2): the transaction too, for the row and for the fee it changes.
+  it('stamps both with the time of arrival', async () => {
+    const feeRow = { ...opened, id: 'fee-1', amount: -5 } as Expense;
+    docs.set('fee-1', { ...feeRow });
+    const fee = prepareExpenseFee('owner', { id: 'row-1', date: NOW, currency: 'EUR', linkedCashAssetId: 'a' }, feeRow, { kind: 'update', amount: 7 }, null, '', NOW);
+    await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee });
+    expect(writes.map((data) => data.updatedAt)).toEqual(['__serverTimestamp__', '__serverTimestamp__']);
   });
 
   // Codex round 2, R3a: two tabs paying the same row left a second fee behind.

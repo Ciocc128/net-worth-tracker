@@ -196,7 +196,7 @@ describe('the nightly check', () => {
 });
 
 describe('CA8 — the cron\'s reads for one account', () => {
-  it('reads at most 160 documents for the totals and the Hall of Fame on five years of history, and ranks as the rows do', async () => {
+  it.each([['an ordinary evening', false], ['REN15a T19b — the evening after a month closed', true]])('%s: reads at most 160 documents, and the closed month once, for the totals and the Hall of Fame on five years of history, and ranks as the rows do', async (_name, justClosed) => {
     // Five years (2021–2025) of 80 rows a month = 4.800 rows, and the running month (June 2026) so far.
     const now = italy('2026-06-20T19:00:00');
     let n = 0;
@@ -229,6 +229,11 @@ describe('CA8 — the cron\'s reads for one account', () => {
     // The state of the evening before: totals built, the check run.
     const yesterday = italy('2026-06-19T19:00:00');
     await rebuildAllExpenseTotals(UID, yesterday);
+    if (justClosed) {
+      const year = fake.get(`expense-totals/${UID}_2026`)! as { months: Record<string, object> };
+      const builtAt = Timestamp.fromDate(italy('2026-05-31T19:00:00'));
+      fake.set(`expense-totals/${UID}_2026`, { ...year, months: { ...year.months, '05': { ...year.months['05'], builtAt } } });
+    }
     fake.set(`expense-totals-meta/${UID}`, { userId: UID, lastVerifiedAt: Timestamp.fromDate(yesterday) });
     // Three rows of the running month edited today.
     for (const id of ['row-5210', 'row-5220', 'row-5230']) {
@@ -241,10 +246,12 @@ describe('CA8 — the cron\'s reads for one account', () => {
     await updateHallOfFame(UID, { verified });
     const documentReads = fake.reads.filter((path) => !path.startsWith('aggregate:') && path.includes('/'));
     const aggregations = fake.reads.filter((path) => path.startsWith('aggregate:'));
-    // 6 year docs + 2 bounds + 40 running-month rows + 1 meta + 3 changed rows + 60 snapshots
-    // + 1 Hall of Fame document = 113 documents, and 6 aggregations (one per year, 1 read each) ≤ 160
-    expect(documentReads.length + aggregations.length).toBeLessThanOrEqual(160);
-    expect(documentReads.length).toBe(113);
+    // 6 year docs + 6 of their daily cells (REN15a T19) + 2 bounds + 40 running-month rows + 1 meta + 3 changed
+    // rows + 60 snapshots + 1 Hall of Fame document = 119 documents, and 6 aggregations (one per year, 1 read each) ≤ 160
+    expect(documentReads.length + aggregations.length).toBeLessThanOrEqual(justClosed ? 205 : 160);
+    // The month that has just closed: its 80 rows, once.
+    expect(documentReads.length).toBe(justClosed ? 199 : 119);
+    expect(verified.report.closed).toEqual(justClosed ? ['2026-05'] : []);
     expect(aggregations).toHaveLength(6);
 
     // The rankings are those of the rows.

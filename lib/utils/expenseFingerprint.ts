@@ -19,9 +19,10 @@ import { createHash } from 'node:crypto';
 import type { Expense } from '@/types/expenses';
 
 /**
- * How far before V the changed rows are read. `updatedAt` is stamped by the DEVICE and V by the
- * server: without a margin, an edit made just after the nightly check on a device that is behind
- * would be dated before V and never seen. A clock more than a day slow is a declared limit.
+ * How far before V the changed rows are read. The app stamps `updatedAt` with the server's time (D-REN72),
+ * but a page still open on an older version, or a write it left waiting offline, carries the DEVICE's: without a
+ * margin, an edit made just after the nightly check on a device that is behind would be dated before V and
+ * never seen. More than a day behind is a declared limit.
  */
 export const EXPENSE_CHANGE_MARGIN_MS = 24 * 60 * 60 * 1000;
 
