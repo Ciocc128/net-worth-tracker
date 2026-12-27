@@ -283,6 +283,11 @@ interface PreparedMutation {
   tradeDocData?: Record<string, unknown>;
   /** Id of the trade replaced (edit) or removed (delete). Absent for create. */
   targetTransactionId?: string;
+  /**
+   * `updatedAt` of the version of that trade the mutation was prepared from. The reversal of its cash and its fee
+   * row are computed outside the transaction, so they hold only while the stored trade is still that version.
+   */
+  targetVersion?: number;
   /** Reversal of old + application of new, aggregated per cash-asset docId (self-edit nets). */
   cashDeltaByDocId: Map<string, number>;
   /** The fee row to create, move or remove with the trade. Absent when the trade has none. */
@@ -463,6 +468,7 @@ async function prepareEdit(
     newTransaction,
     tradeDocData: buildTradeUpdateDocData(newTransaction),
     targetTransactionId: transactionId,
+    targetVersion: oldTrade.updatedAt.getTime(),
     cashDeltaByDocId,
     affectedType: newTransaction.type,
     invalidationReason: 'asset_transaction_updated',
@@ -485,6 +491,7 @@ async function prepareDelete(ownerId: string, transactionId: string): Promise<Pr
     op: 'delete',
     tradeRef: adminDb.collection(ASSET_TRANSACTIONS_COLLECTION).doc(transactionId),
     targetTransactionId: transactionId,
+    targetVersion: oldTrade.updatedAt.getTime(),
     cashDeltaByDocId,
     affectedType: oldTrade.type,
     invalidationReason: 'asset_transaction_deleted',
@@ -534,6 +541,15 @@ async function commitTradeMutation(
 
     // ── COMPUTE (pure) ─────────────────────────────────────────────────────────
     const existing = existingSnap.docs.map((d) => docToAssetTransaction(d.id, d.data()));
+
+    // Another write got there first (two tabs, a retried request): applying this one would give the old
+    // settlement back a second time.
+    if (plan.targetTransactionId) {
+      const current = existing.find((t) => t.id === plan.targetTransactionId);
+      if (current?.updatedAt.getTime() !== plan.targetVersion) {
+        throw new TradeUseCaseError(409, 'L’operazione è stata modificata o eliminata nel frattempo. Chiudi e riapri, poi riprova.');
+      }
+    }
 
     // Guard against the "silent wipe" gap: an asset can carry a manually-tracked, non-zero
     // `quantity` while having ZERO trades (imported data, or a quantity set after this owner's

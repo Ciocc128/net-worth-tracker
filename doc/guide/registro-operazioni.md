@@ -141,6 +141,10 @@ assets and the instrument's trades, and a trade changes both.
   holding today, which has it already off: the holding on the form's date, lowered to what a later sale needs; later
   buys do not count and an adjustment ends the walk. The hint reads «Quantità vendibile». Pinned by
   `__tests__/assetTransactionUtils.test.ts` and `e2e/assets.movements.spec.ts`.
+- **The editor's estimate is dated by the form** (`lib/utils/salePreview.ts`, 2026-12-27): dated today it averaged in
+  later purchases (+100 € read as −400 €).
+- **An edit or a delete prepared on a version of a trade that is gone is refused** (409, `targetVersion`): the cash
+  reversal is computed outside the transaction, and two tabs would give it back twice.
 - **An edit takes the settlement account or the note off with `null`** (`AssetTransactionUpdate`,
   `resolveClearedToSend`): an absent key keeps the stored value. Removing the account takes the trade's amount back
   off it, today.

@@ -50,12 +50,8 @@ import {
   useUpdateAssetTransaction,
   usePendingTradeWrites,
 } from '@/lib/hooks/useAssetTransactions';
-import {
-  maxSellableQuantity,
-  replayTransactions,
-  replayTransactionsWithEffects,
-  LedgerValidationError,
-} from '@/lib/utils/assetTransactionUtils';
+import { maxSellableQuantity } from '@/lib/utils/assetTransactionUtils';
+import { previewSale } from '@/lib/utils/salePreview';
 import { isSellAllOutdated, resolveLedgerViewState, resolveLiveInstrument } from '@/lib/utils/ledgerViewState';
 import { describeReadFailure } from '@/lib/utils/statesNarrative';
 import {
@@ -190,18 +186,6 @@ function estimateTradePriceEur(asset: Asset, pricePerUnitNative: number): number
   return pricePerUnitNative;
 }
 
-/** The sale's marginal realized P&L and its own taxable gain; throws on a sequence the ledger refuses. */
-function previewSaleEffect(
-  base: AssetTransaction[],
-  draft: AssetTransaction
-): { value: number; taxableGain: number } {
-  const replayed = replayTransactionsWithEffects([...base, draft]);
-  const without = replayTransactions(base).realizedPnlEur;
-  // The tax base is the draft's own effect: the price difference, no commission on either side.
-  const taxableGain = replayed.effects.find((effect) => effect.transactionId === draft.id)?.taxableGainEur ?? 0;
-  return { value: replayed.state.realizedPnlEur - without, taxableGain };
-}
-
 interface TradeInWords {
   type: AssetTransactionType;
   asset: Asset;
@@ -218,50 +202,6 @@ function tradeSummary({ type, asset, quantity, pricePerUnit, feesEur }: TradeInW
   if (type === 'buy') return { totalEur: gross + feesEur };
   if (type === 'sell') return { totalEur: gross - feesEur };
   return { totalEur: gross };
-}
-
-/**
- * Estimated realized P&L for a sell: replay the SAME engine on the prospective sequence and take the marginal
- * realized versus the current sequence (delta of cumulative realized), so the preview always agrees with the
- * server figure (up to the estimated FX).
- */
-function previewSale({
-  type,
-  asset,
-  quantity,
-  pricePerUnit,
-  feesEur,
-  existingTransactions,
-  transaction,
-  ownerId,
-}: TradeInWords & {
-  existingTransactions: AssetTransaction[];
-  transaction: AssetTransaction | null | undefined;
-  ownerId: string | null | undefined;
-}): { value: number; taxableGain: number } | { error: string } | null {
-  if (type !== 'sell' || pricePerUnit === undefined || quantity === null || quantity <= 0) return null;
-  const draft: AssetTransaction = {
-    id: transaction?.id ?? '__draft__',
-    userId: ownerId || '',
-    assetId: asset.id,
-    type: 'sell',
-    date: new Date(),
-    quantity,
-    pricePerUnit,
-    priceEur: estimateTradePriceEur(asset, pricePerUnit),
-    fees: feesEur > 0 ? feesEur : undefined,
-    isBaseline: false,
-    createdAt: transaction?.createdAt ?? new Date(),
-    updatedAt: new Date(),
-  };
-  // Exclude the edited trade so an edit re-prices against the rest of the history.
-  const base = existingTransactions.filter((t) => t.id !== transaction?.id);
-  try {
-    return previewSaleEffect(base, draft);
-  } catch (error) {
-    if (error instanceof LedgerValidationError) return { error: error.userMessage };
-    return { error: 'Sequenza non valida.' };
-  }
 }
 
 /** «1,234 quote · 98,72 €»: a choice between two readings says what each is worth, when the other figure is there. */
@@ -480,9 +420,21 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
     isPricingStale || areFeesUnread || isUnreadable(quantityDraft) || isUnreadable(priceDraft) || (isEuroIndexed && isUnreadable(coefficientDraft));
 
   const summary = isTotalUnread ? { totalEur: null } : tradeSummary({ type, asset, quantity, pricePerUnit: resolvedPricePerUnit, feesEur });
-  const realizedPreview = isTotalUnread
-    ? null
-    : previewSale({ type, asset, quantity, pricePerUnit: resolvedPricePerUnit, feesEur, existingTransactions, transaction, ownerId });
+  const realizedPreview =
+    isTotalUnread || type !== 'sell' || quantity === null || quantity <= 0 || resolvedPricePerUnit === undefined
+      ? null
+      : previewSale(
+          existingTransactions,
+          {
+            assetId: asset.id,
+            date: date ?? '',
+            quantity,
+            pricePerUnit: resolvedPricePerUnit,
+            priceEur: estimateTradePriceEur(asset, resolvedPricePerUnit),
+            feesEur,
+          },
+          transaction,
+        );
 
   const isTaxTyped = taxDraft.edited;
   // «Tasse trattenute» on a NEW sale follows the estimate until the owner types in it: the gain

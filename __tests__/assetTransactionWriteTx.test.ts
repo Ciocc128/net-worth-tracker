@@ -96,7 +96,15 @@ vi.mock('@/lib/firebase/admin', () => {
         },
       };
     },
-    runTransaction: async (fn: (tx: unknown) => Promise<void>) => {
+    // Serializable like the real one: a second transaction reads what the first has committed.
+    runTransaction: (fn: (tx: unknown) => Promise<void>) => {
+      const run = queue.then(() => runOne(fn));
+      queue = run.catch(() => {});
+      return run;
+    },
+  };
+  let queue: Promise<unknown> = Promise.resolve();
+  const runOne = async (fn: (tx: unknown) => Promise<void>) => {
       let hasWritten = false;
       const pending: { type: 'set' | 'update' | 'delete'; collection: string; id: string; data?: Record<string, unknown> }[] = [];
       const tx = {
@@ -142,7 +150,6 @@ vi.mock('@/lib/firebase/admin', () => {
         }
         store.set(k, merged);
       }
-    },
   };
 
   return { adminDb };
@@ -317,6 +324,34 @@ describe('assetTransactionUseCase — atomic write transaction', () => {
     const trade = store.get(docKey('assetTransactions', 't1'))!;
     expect(trade.linkedCashAssetId).toBeUndefined();
     expect(trade.note).toBeUndefined();
+  });
+
+  // Both requests read the trade before either commits (two tabs): the reversal must be applied once.
+  it.each([
+    ['two edits taking the account off', () => updateAssetTransaction(OWNER, 't1', { linkedCashAssetId: null })],
+    ['two deletes', () => deleteAssetTransaction(OWNER, 't1')],
+  ])('gives the money back once on %s at the same time', async (_name, write) => {
+    seedAsset({ quantity: 10, averageCost: 100 });
+    seedCash('cash-1', 9000);
+    store.set(docKey('assetTransactions', 't1'), {
+      userId: OWNER,
+      assetId: 'asset-1',
+      type: 'buy',
+      date: new Date(2024, 5, 1),
+      quantity: 10,
+      pricePerUnit: 100,
+      priceEur: 100,
+      linkedCashAssetId: 'cash-1',
+      createdAt: new Date(2024, 5, 1),
+      updatedAt: new Date(2024, 5, 1),
+    });
+
+    const results = await Promise.allSettled([write(), write()]);
+
+    // 9000 + the 10 × 100 of the purchase, once.
+    expect(store.get(docKey('assets', 'cash-1'))!.quantity).toBe(10000);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
   });
 
   it('credits a sell net of fees and of the tax the broker withheld, and stores the tax on the trade', async () => {

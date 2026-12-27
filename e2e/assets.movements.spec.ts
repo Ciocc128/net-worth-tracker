@@ -802,3 +802,26 @@ test('editing a saved sale: «Vendi tutto» counts its own units, and account an
     }
   });
 });
+
+test('editing a sale followed by a purchase: the estimate and the sellable quantity follow the date', async ({ page }) => {
+  // 10 bought at 100, 5 sold at 110, then 10 more at 200: 15 held, 10 sellable on the day of the sale.
+  const trades: PlantedTrade[] = [
+    { type: 'buy', date: '2026-10-01', quantity: 10, price: 100 },
+    { type: 'sell', date: '2026-11-02', quantity: 5, price: 110 },
+    { type: 'buy', date: '2026-11-20', quantity: 10, price: 200 },
+  ];
+  await withPlanted({ quote: 200, held: 15, averageCost: 166.666667, trades }, async () => {
+    await openPatrimonio(page);
+    await openMovements(page);
+    await rows(movements(page)).filter({ hasText: '02/11/2026' }).getByRole('button', { name: 'Modifica operazione' }).click();
+    const form = editor(page);
+    await form.getByRole('button', { name: 'Vendi tutto (10)' }).click();
+    // 10 × (110 − 100).
+    await expect(form.getByText('P&L realizzato stimato').locator('..')).toContainText('+100,00');
+
+    // The day after the second purchase 20 are sellable: the 10 written by the shortcut are no longer «all».
+    await form.locator('#trade-date').fill('2026-11-25');
+    await expect(form.getByText('La quantità vendibile è cambiata: ora è 20.', { exact: false })).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Salva modifiche' })).toBeDisabled();
+  });
+});
