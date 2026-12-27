@@ -315,6 +315,15 @@ Composed on 2026-10-12 (PR #454; its spec, retired the same day, is in `git log 
 - Blind spot: una serie di UNA sola voce vale «serie che finisce» e chiede subito «la rinnovi?» (§ 5.3): le fixture di prova piantano serie di tre voci.
 - Test: `__tests__/recurringReminders*.test.ts`, `renewAndRestoreRows.test.ts`, `e2e/cashflow.promemoria.spec.ts` (+ `.mobile.`).
 
+## «Hai pagato?» (IM4, 2026-12-27)
+
+`doc/impegni-da-pagare/README.md` § 9.2 (D-IM22–D-IM24), casi § 10.4. Anche una spesa **singola** (`fixed`, `variable`, `debt`) scritta prima del suo giorno chiede in «Da controllare», prima delle serie (`selectPaymentChecks`; `PAYMENT_CHECK_FROM` in `lib/constants/recurringReminders.ts` è il giorno del merge, come `DEBIT_CHECK_FROM`). Il conto si muove alla data come sempre.
+
+- «Sì, pagato» scrive `debitCheck: 'arrived'`; «Sono tutti arrivati» resta delle sole serie.
+- «Non ancora» apre «Quando la paghi?» (`components/cashflow/PostponeExpenseModal.tsx`, chunk a parte): giorno da domani (vuoto in partenza), «Non so il giorno» (non per debiti né voci con commissione), «Non la pago più» (= «Non è arrivato», con «Annulla»). «Sposta» è `postponeExpense` (`recurringReminderService.ts`): guardia `StaleExpenseError`, `editedRowSettlement`, commissione, debito, e cancella la risposta.
+- **Ogni salvataggio di una voce singola** decide la risposta sulla voce com'è salvata (`paymentCheckOnSave`, in `ExpenseDialog`): giorno arrivato → `'edited'`; giorno futuro o assente → la risposta si cancella. Un nuovo percorso che salva la data di una voce deve passare di qui.
+- Test: `__tests__/paymentChecks.test.ts`, `postponeExpense.test.ts`, `e2e/cashflow.pagato{,.mobile}.spec.ts` (piantano la voce su oggi).
+
 ## Il verdetto sul tetto (CF4, 2026-12-15)
 
 Doc: `doc/cashflow-revisione/README.md` § 5.4, § 5.11, § 10.3 (D-CF3, D-CF5). In the running month and in a month ahead with a
