@@ -96,8 +96,6 @@ export const MODEL_NO_TRADABLE_INSTRUMENTS = 'Nessuno strumento acquistabile fra
 
 // ─── RM1 / RM3 / RM4: the saved model ────────────────────────────────────────
 
-/** Σ of the weights must be 100 within this tolerance (RM1). */
-
 export const MODEL_ERROR_EMPTY = 'Il portafoglio modello non ha strumenti.';
 export const MODEL_ERROR_SUM = 'I pesi del portafoglio modello devono sommare 100%.';
 export const MODEL_ERROR_UNKNOWN_ASSET = 'Uno strumento del portafoglio modello non esiste più.';
