@@ -23,7 +23,7 @@ import {
   applyFieldEdit,
   classifyCode,
   findPrevious,
-  recomputeChecks,
+  recomputeChecks, unreadableFields,
   resolveDuplicate,
   resolveEmployer,
   type DuplicateChoice,
@@ -33,8 +33,9 @@ import { MONTH_NAMES, periodLabel } from '@/lib/payslips/payslipNarrative';
 import { MAX_PAYSLIP_FILE_BYTES, type PayslipDraft } from '@/lib/services/payslipService';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
-import { EMPTY_MANUAL_VALUES, ManualPayslipFields, toManualForm, type ManualValues } from './ManualPayslipFields';
+import { EMPTY_MANUAL_VALUES, ManualPayslipFields, hasUnreadableManualValue, toManualForm, type ManualValues } from './ManualPayslipFields';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
+import type { TypedFigure } from '@/lib/utils/numberInput';
 import { PdfPagePreview } from './PdfPagePreview';
 import { SettlementYearChoice, type SettlementChoice } from './SettlementYearChoice';
 import { proposeSettlementYear } from '@/lib/payslips/tax/settlement';
@@ -75,6 +76,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const [draft, setDraft] = useState<PayslipDraft | null>(parsed?.draft ?? null);
   const [classified, setClassified] = useState<Record<string, PayslipCategoryId>>({});
   const [values, setValues] = useState<ManualValues>(() => ({ ...EMPTY_MANUAL_VALUES, employerName: settings?.employers?.[0]?.name ?? '' }));
+  const [typed, setTyped] = useState<Record<string, TypedFigure | undefined>>({});
   const [choice, setChoice] = useState<DuplicateChoice | null>(null);
   // § 20.4 R1: the proposed year of the row C starts chosen; only a confirmed «Del {N}» is written.
   const [settlementChoice, setSettlementChoice] = useState<SettlementChoice>('previous');
@@ -120,6 +122,8 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const writesIncome = incomeChecked && !isDemo && (income.match.kind === 'create' || incomeRow !== null);
   const incomeUndecided = incomeChecked && !isDemo && income.match.kind === 'choose' && incomeRow === null;
   const hasError = checks.some((c) => !c.ok && c.severity === 'error');
+  // A figure that cannot be read stays where it was written and stops the save (D-VI5).
+  const unread = manual ? hasUnreadableManualValue(values) : draft !== null && unreadableFields(draft, typed).length > 0;
   const tooBig = bytes !== undefined && bytes.byteLength > MAX_PAYSLIP_FILE_BYTES;
 
   const periodName = current ? periodLabel(current.period) : null;
@@ -135,7 +139,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
         : `Letto sul tuo dispositivo con il modello ${prepared.templateLabel}. Controlla i campi e correggi quelli sbagliati.`;
 
   const blocked =
-    isDemo || phase === 'saving' || savedId !== null || income.loading || incomeUndecided || current === null || dup.needsChoice || (!manual && draft !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(draft.period));
+    isDemo || unread || phase === 'saving' || savedId !== null || income.loading || incomeUndecided || current === null || dup.needsChoice || (!manual && draft !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(draft.period));
   const saveLabel = phase === 'saving' ? 'Salvo…' : hasError ? 'Salva comunque' : 'Salva';
 
   const onEdit = (path: string, value: number | string) => setDraft((d) => (d ? (applyFieldEdit(d, path, value) as PayslipDraft) : d));
@@ -275,6 +279,8 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
             checks={checks}
             issues={prepared.mode === 'parsed' ? prepared.issues : []}
             editable
+            typed={typed}
+            onTyped={(path, entry) => setTyped((t) => ({ ...t, [path]: entry }))}
             onEdit={onEdit}
             onSelect={setSelected}
             onClassify={onClassify}
@@ -315,7 +321,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
           </Button>
         </>
       }
-      footerNote={isDemo ? 'Nella demo non si salva.' : undefined}
+      footerNote={isDemo ? 'Nella demo non si salva.' : unread ? 'Correggi le cifre che non si leggono.' : undefined}
     >
       {showPdf && !wide && (
         <div className="mb-3 flex justify-center">

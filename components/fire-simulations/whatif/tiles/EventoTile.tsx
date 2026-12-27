@@ -236,6 +236,7 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
         </Label>
         <Input
           id="whatIfWhenYear"
+          // eslint-disable-next-line no-restricted-syntax -- months or year
           type="number"
           step="1"
           min={currentYear}
@@ -257,6 +258,7 @@ export function EventoTile({ reading, event, eventType, onEventTypeChange, form,
             </Label>
             <Input
               id="whatIfMonthsWithoutIncome"
+              // eslint-disable-next-line no-restricted-syntax -- months or year
               type="number"
               step="1"
               min="0"

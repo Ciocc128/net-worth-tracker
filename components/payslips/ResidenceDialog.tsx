@@ -12,9 +12,11 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NumberField } from '@/components/ui/number-field';
+import { EURO, PERCENT } from '@/lib/utils/numberInput';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { SearchableCombobox } from '@/components/ui/searchable-combobox';
-import { choiceOf, residenceFromDraft, toDraft, type BracketDraft, type ResidenceChoice, type ResidenceDraft } from '@/lib/payslips/settingsDraft';
+import { choiceOf, emptyBracket, residenceFromDraft, toDraft, type BracketDraft, type ResidenceChoice, type ResidenceDraft } from '@/lib/payslips/settingsDraft';
 import { describeMunicipalRates, describeRegionalRates, isoToItalian } from '@/lib/payslips/summary/surtaxText';
 import { manualRatesOf, resolveResidence, surtaxPresets } from '@/lib/payslips/tax/surtaxes';
 import { useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
@@ -157,33 +159,33 @@ export function ResidenceDialog({ open, onClose, uid, year, settings, isDemo, fi
         </div>
         <p className="mb-1 mt-3 text-[12.5px] text-muted-foreground">Scaglioni dell’addizionale regionale (aliquota in %, limite in €; l’ultimo senza limite)</p>
         {draft.regionalBrackets.map((b, i) => (
-          <div key={i} className="mb-2 flex items-end gap-2">
+          <div key={i} className="mb-2 flex items-start gap-2">
             <div className="flex-1">
               <Label htmlFor={`res-rate-${i}`}>Aliquota %</Label>
-              <Input id={`res-rate-${i}`} inputMode="decimal" value={b.rate} onChange={(e) => setBracket(i, { rate: e.target.value })} />
+              <NumberField id={`res-rate-${i}`} rule={PERCENT} value={b.rate} onChange={(rate) => setBracket(i, { rate })} messageClassName="mt-1 text-[11px] leading-[1.4]" />
             </div>
             <div className="flex-1">
               <Label htmlFor={`res-upto-${i}`}>Fino a €</Label>
-              <Input id={`res-upto-${i}`} inputMode="decimal" value={b.upTo} placeholder="senza limite" onChange={(e) => setBracket(i, { upTo: e.target.value })} />
+              <NumberField id={`res-upto-${i}`} rule={EURO} value={b.upTo} onChange={(upTo) => setBracket(i, { upTo })} placeholder="senza limite" messageClassName="mt-1 text-[11px] leading-[1.4]" />
             </div>
             {draft.regionalBrackets.length > 1 && (
-              <Button type="button" variant="outline" size="sm" aria-label={`Togli lo scaglione ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, regionalBrackets: d.regionalBrackets.filter((_, k) => k !== i) }))}>
+              <Button type="button" variant="outline" size="sm" className="mt-6" aria-label={`Togli lo scaglione ${i + 1}`} onClick={() => setDraft((d) => ({ ...d, regionalBrackets: d.regionalBrackets.filter((_, k) => k !== i) }))}>
                 Togli
               </Button>
             )}
           </div>
         ))}
-        <Button type="button" variant="outline" size="sm" onClick={() => setDraft((d) => ({ ...d, regionalBrackets: [...d.regionalBrackets, { upTo: '', rate: '' }] }))}>
+        <Button type="button" variant="outline" size="sm" onClick={() => setDraft((d) => ({ ...d, regionalBrackets: [...d.regionalBrackets, emptyBracket()] }))}>
           Aggiungi uno scaglione
         </Button>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="res-municipal">Aliquota comunale %</Label>
-            <Input id="res-municipal" inputMode="decimal" value={draft.municipalRate} onChange={(e) => setDraft({ ...draft, municipalRate: e.target.value })} />
+            <NumberField id="res-municipal" rule={PERCENT} value={draft.municipalRate} onChange={(municipalRate) => setDraft({ ...draft, municipalRate })} messageClassName="mt-1 text-[11px] leading-[1.4]" />
           </div>
           <div>
             <Label htmlFor="res-threshold">Soglia di esenzione comunale €</Label>
-            <Input id="res-threshold" inputMode="decimal" value={draft.threshold} placeholder="nessuna" onChange={(e) => setDraft({ ...draft, threshold: e.target.value })} />
+            <NumberField id="res-threshold" rule={EURO} value={draft.threshold} placeholder="nessuna" onChange={(threshold) => setDraft({ ...draft, threshold })} messageClassName="mt-1 text-[11px] leading-[1.4]" />
           </div>
         </div>
         </div>

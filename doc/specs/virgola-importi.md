@@ -719,3 +719,24 @@ Verdetto: approvabile dopo R1; nessun salvataggio trovato che cambi una cifra no
 | R1: un testo illeggibile superato da un altro campo (l'inflazione sposta la stima delle obbligazioni) fermava «Salva» e segnava la scheda | Quando il mercato cambia, `settingsDraftReducer` scarta i testi il cui campo mostra ormai un'altra cifra |
 | R2: «Prova» degli obiettivi calcolava con l'ultima cifra letta di un limite illeggibile o oltre 100 | «Prova» si spegne e il risultato sparisce (`findObjectivesLimitProblem`, la stessa regola di «Salva») |
 | R3: «Salva il piano» poteva nominare un campo e mettere il cursore su un altro | `buildPlanPayload` dà messaggio e `fieldId` dallo stesso controllo |
+
+## 17. Esito di VI3c (27/12/2026)
+
+Passati a `NumberField`: revisione e dettaglio del cedolino, cedolino a mano, rimborso Sell to Cover, cifre della CU,
+residenza con aliquote scritte, importo di una voce attesa. Tolti i lettori doppi (`parseAmountInput`,
+`parseCuAmount`, `monteCarloSummary.parseItalianNumber` con `formatInputAmount`). Regola lint in `eslint.config.mjs`;
+le eccezioni (anni, età, mesi, conteggi) si dichiarano riga per riga.
+
+Cose che cambiano per chi usa l'app, oltre alla virgola:
+
+- Nella revisione un importo illeggibile o svuotato resta nel campo e spegne «Salva»; prima tornava al valore di prima.
+- Gli importi nei campi si leggono col punto delle migliaia (D-SM1): «2.500», non «2500,00».
+- Nelle cifre della CU «44.98» ora vale 44,98; prima era rifiutato.
+
+Casi in `e2e/importiBusteCases.ts`, in un browser italiano e in uno inglese: la revisione del cedolino. Il cedolino a
+mano, la residenza e la voce attesa non hanno un caso e2e sull'illeggibile.
+
+Trovato, non toccato: `e2e/buste-paga.anno-fiscale.spec.ts` è rosso anche su main (si aspetta le aliquote di Torino
+del 09/12 «presunte»; il file dati è del 22/12). Senza quelle tre righe lo scenario passa intero.
+
+Peso: tetto di `/dashboard/buste-paga` alzato a 701 (`doc/guide/velocita.md`, confermato dal proprietario il 27/12).

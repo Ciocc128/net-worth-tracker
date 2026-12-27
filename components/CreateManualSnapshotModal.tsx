@@ -352,6 +352,7 @@ export function CreateManualSnapshotModal({
                 <Label htmlFor="year">Anno *</Label>
                 <Input
                   id="year"
+                  // eslint-disable-next-line no-restricted-syntax -- year
                   type="number"
                   value={year}
                   onChange={(e) => setYear(e.target.value)}

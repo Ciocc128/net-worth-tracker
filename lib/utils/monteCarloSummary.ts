@@ -473,28 +473,3 @@ export function resolveSuccessTone(successRate: number): VerdictTone {
   if (successRate >= 80) return 'warning';
   return 'negative';
 }
-
-// ─── The form's numbers ───────────────────────────────────────────────────────
-
-/**
- * Parses what the Patrimonio iniziale field holds — an it-IT amount («488.600,00»), a plain
- * number («488600») or a mix — into a number; null when nothing numeric is typed.
- */
-export function parseItalianNumber(input: string): number | null {
-  const cleaned = input.replace(/[^\d,.-]/g, '');
-  if (cleaned === '') return null;
-  // A comma is the decimal separator; dots are thousands separators unless no comma is present
-  // and there is exactly one dot followed by 1-2 digits (a plain «12.5» typed by hand).
-  const normalized = cleaned.includes(',')
-    ? cleaned.replace(/\./g, '').replace(',', '.')
-    : /^-?\d+\.\d{1,2}$/.test(cleaned)
-      ? cleaned
-      : cleaned.replace(/\./g, '');
-  const value = Number.parseFloat(normalized);
-  return Number.isFinite(value) ? value : null;
-}
-
-/** «488.600» — how the amount field prints a committed value. */
-export function formatInputAmount(value: number): string {
-  return Math.round(value).toLocaleString('it-IT', { useGrouping: 'always' });
-}

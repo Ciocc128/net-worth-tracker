@@ -227,6 +227,7 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
               </div>
               <div className="space-y-2">
                 <Label htmlFor={`${uid}-start`}>{startLabel}</Label>
+                {/* eslint-disable-next-line no-restricted-syntax -- years or months */}
                 <Input id={`${uid}-start`} type="number" inputMode="numeric" step="1" value={draft.startValue} onChange={(event) => patch({ startValue: event.target.value })} disabled={isDemo} className="font-mono tabular-nums" />
               </div>
             </div>
@@ -243,6 +244,7 @@ export function DatedFlowDialog({ open, onClose, flow, currentYear, userAge, isD
                     <Switch id={`${uid}-forever`} checked={draft.forever} onCheckedChange={(checked) => patch({ forever: checked })} disabled={isDemo || draft.fixed} />
                   </span>
                 </div>
+                {/* eslint-disable-next-line no-restricted-syntax -- years or months */}
                 <Input id={`${uid}-duration`} type="number" inputMode="numeric" step="1" min="1" value={draft.duration} onChange={(event) => patch({ duration: event.target.value })} disabled={isDemo || draft.forever} className="font-mono tabular-nums" />
               </div>
             )}

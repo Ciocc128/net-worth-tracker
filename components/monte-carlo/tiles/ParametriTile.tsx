@@ -185,6 +185,7 @@ export function ParametriTile({
               <Label htmlFor="mc-retirementYears" className="text-[13px]">
                 Anni
               </Label>
+              {/* eslint-disable-next-line no-restricted-syntax -- years */}
               <Input id="mc-retirementYears" type="number" inputMode="numeric" min="1" max="60" step="1" value={form.retirementYears} onChange={(e) => onFormChange({ retirementYears: e.target.value })} className={CONTROL_CLASS} />
               <p className="mt-1 text-[11px] leading-[1.4] text-muted-foreground">{plan.endAge !== null ? `fino a ${plan.endAge} anni` : `fino al ${plan.endCalendarYear}`}</p>
             </div>

@@ -13,7 +13,7 @@ import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { useDeletePayslip, useSetSettlementYear, useUpdatePayslip, useUpdatePayslipSettings } from '@/lib/hooks/usePayslips';
 import { useArmedDelete } from '@/lib/hooks/useArmedDelete';
 import { PAYSLIP_CATEGORIES } from '@/lib/payslips/categories';
-import { applyFieldEdit, classifyCode, findPrevious, recomputeChecks } from '@/lib/payslips/intake/review';
+import { applyFieldEdit, classifyCode, findPrevious, recomputeChecks, unreadableFields } from '@/lib/payslips/intake/review';
 import { applyReprocess, defaultAccepted, diffReprocess, needsReprocess, type ReprocessDiff } from '@/lib/payslips/intake/reprocess';
 import { rereadPayslip } from '@/lib/payslips/intake/reread';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
@@ -23,6 +23,7 @@ import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import type { Payslip, PayslipCategoryId, PayslipSettings } from '@/types/payslip';
 import { guarded } from '@/lib/utils/guarded';
 import { PayslipFieldsPanel } from './PayslipFieldsPanel';
+import type { TypedFigure } from '@/lib/utils/numberInput';
 import { PayslipReprocessPanel } from './PayslipReprocessPanel';
 import { EquityPlanPanel } from './EquityPlanPanel';
 import { SettlementYearChoice, type SettlementChoice } from './SettlementYearChoice';
@@ -68,6 +69,8 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   const updateMutation = useUpdatePayslip(uid);
   const deleteMutation = useDeletePayslip(uid);
   const settlementMutation = useSetSettlementYear(uid);
+  // The texts written over the amounts while editing; emptied whenever an edit starts or ends.
+  const [typed, setTyped] = useState<Record<string, TypedFigure | undefined>>({});
 
   const editing = edited !== null;
   const shown = edited ?? base;
@@ -92,6 +95,8 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   const [incomeChosen, setIncomeChosen] = useState<string | null>(null);
   const incomeMutation = useApplyPayslipIncome(uid);
   const checks = useMemo(() => (edited ? recomputeChecks(edited, previous, edited.parser === 'manual') : (base?.checks ?? [])), [edited, previous, base]);
+
+  const unread = edited !== null && unreadableFields(edited, typed).length > 0;
 
   if (!base) return null;
 
@@ -184,6 +189,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
       }
       toast.success('Modifiche salvate');
       setEdited(null);
+      setTyped({});
     }, (e) => {
       console.error('Error updating payslip:', e);
       setError(describeWriteError(e));
@@ -286,15 +292,15 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
           )}
           {reprocess ? null : editing ? (
             <>
-              <Button type="button" variant="outline" onClick={() => setEdited(null)} disabled={busy}>
+              <Button type="button" variant="outline" onClick={() => { setEdited(null); setTyped({}); }} disabled={busy}>
                 Annulla modifiche
               </Button>
-              <Button type="button" onClick={save} disabled={busy || isDemo}>
+              <Button type="button" onClick={save} disabled={busy || isDemo || unread}>
                 Salva modifiche
               </Button>
             </>
           ) : (
-            <Button type="button" variant="outline" onClick={() => setEdited(base)} disabled={isDemo}>
+            <Button type="button" variant="outline" onClick={() => { setTyped({}); setEdited(base); }} disabled={isDemo}>
               Modifica
             </Button>
           )}
@@ -304,7 +310,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
       {payslips.length > 1 && (
         <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Cedolini del mese">
           {payslips.map((p, i) => (
-            <Chip key={p.id} label={`Cedolino ${p.sequence}`} active={i === index} onClick={() => { setIndex(i); setEdited(null); }} />
+            <Chip key={p.id} label={`Cedolino ${p.sequence}`} active={i === index} onClick={() => { setIndex(i); setEdited(null); setTyped({}); }} />
           ))}
         </div>
       )}
@@ -343,6 +349,8 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
         draft={shown}
         checks={checks}
         editable={editing}
+        typed={typed}
+        onTyped={(path, entry) => setTyped((t) => ({ ...t, [path]: entry }))}
         onEdit={(path, value) => setEdited((d) => (d ? (applyFieldEdit(d, path, value) as Payslip) : d))}
         onClassify={(code: string, category: PayslipCategoryId) => {
           // Classifying a code opens the edit: the lines of THIS payslip change, the mapping is written on save.

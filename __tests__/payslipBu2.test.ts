@@ -6,6 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildScenarios } from './fixtures/payslips/scenarios';
 import { residenceFromDraft, settingsPatch } from '@/lib/payslips/settingsDraft';
+import { EMPTY_DRAFT, PRECISE, typeDraft } from '@/lib/utils/numberInput';
+
+const fig = (text: string) => typeDraft(EMPTY_DRAFT, text, PRECISE);
 import { describeTileSources, type SourceTile } from '@/lib/payslips/summary/fiscalSources';
 import { buildFiscalYear, describeIncomeBridge, describeIncomeScarto, describeSurtaxPlan } from '@/lib/payslips/summary/fiscalYear';
 import { resolveTaxYear } from '@/lib/payslips/tax/params';
@@ -128,10 +131,10 @@ describe('K12 (U4): the settings are ONE draft and ONE update with the fields th
 
 describe('K11 (U4): the residence form keeps its rules', () => {
   it('Regione X 1,5% on everything, municipal 0,8% with an exemption threshold of 10.000 → what the engine reads', () => {
-    const { value } = residenceFromDraft({ region: 'Regione X', municipality: 'Comune Y', regionalBrackets: [{ upTo: '', rate: '1,5' }], municipalRate: '0,8', threshold: '10000' });
+    const { value } = residenceFromDraft({ region: 'Regione X', municipality: 'Comune Y', regionalBrackets: [{ upTo: fig(''), rate: fig('1,5') }], municipalRate: fig('0,8'), threshold: fig('10000') });
     expect(value).toEqual({ region: 'Regione X', municipality: 'Comune Y', regionalBrackets: [{ upTo: null, rate: 1.5 }], municipalRate: 0.8, municipalExemptionThreshold: 10000 });
   });
   it('without a region the form refuses, in words', () => {
-    expect(residenceFromDraft({ region: '', municipality: 'Comune Y', regionalBrackets: [{ upTo: '', rate: '1,5' }], municipalRate: '0,8', threshold: '' }).error).toMatch(/regione e il comune/);
+    expect(residenceFromDraft({ region: '', municipality: 'Comune Y', regionalBrackets: [{ upTo: fig(''), rate: fig('1,5') }], municipalRate: fig('0,8'), threshold: fig('') }).error).toMatch(/regione e il comune/);
   });
 });

@@ -183,6 +183,7 @@ export function AccountTab({ slice, onChange, ownerId, isDemo, refused }: Accoun
                   </Label>
                 </div>
                 <Input
+                  // eslint-disable-next-line no-restricted-syntax -- year
                   type="number"
                   value={member.firstEmploymentYear}
                   onChange={(e) => updateFamilyMemberRow(member.id, 'firstEmploymentYear', e.target.value)}

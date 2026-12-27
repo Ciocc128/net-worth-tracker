@@ -22,7 +22,22 @@ const eslintConfig = defineConfig([
     // linting them reported ~100 warnings nobody here can act on.
     ".agents/**",
   ]),
-  ...storybook.configs["flat/recommended"]
+  ...storybook.configs["flat/recommended"],
+  // A typed figure is a `NumberField`: a `type="number"` field reads the comma by the browser's language
+  // (doc/specs/virgola-importi.md § 7). Years, ages, months and counts are the exception: they say so on the line
+  // above, with `eslint-disable-next-line no-restricted-syntax -- <which>`.
+  {
+    files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXOpeningElement[name.name=/^(Input|input)$/] > JSXAttribute[name.name='type'][value.value='number']",
+          message: 'A figure with decimals is a NumberField, never type="number" (doc/guide/convenzioni.md). For a year, an age, months or a count, disable this line and say which.',
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;
