@@ -56,7 +56,7 @@ async function deleteMyPayslips(request: APIRequestContext): Promise<void> {
 async function cleanUp(request: APIRequestContext): Promise<void> {
   await deleteMyPayslips(request);
   await request.delete(`${DOCS}/payslipSettings/${UID}`, { headers: AUTH });
-  for (const p of ['expenses/db3-stipendio-marzo', 'expenseCategories/db3-cat', 'assets/db3-conto']) await request.delete(`${DOCS}/${p}`, { headers: AUTH });
+  for (const p of ['expenses/db3-stipendio-marzo', 'expenses/db3-seconda', 'expenseCategories/db3-cat', 'assets/db3-conto']) await request.delete(`${DOCS}/${p}`, { headers: AUTH });
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -171,4 +171,57 @@ test('Buste paga: il netto del cedolino aggiorna l’entrata del mese in Cashflo
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
   await expect.poll(async () => (await read(request, 'expenses/db3-stipendio-marzo')).linkedPayslipId, { timeout: 15_000 }).toBeUndefined();
   expect(num((await read(request, 'expenses/db3-stipendio-marzo')).amount)).toBeCloseTo(net, 2);
+});
+
+/** Codex on PR #409, R1: «Riprova» took «no row picked» for «create», and the account received the net pay once more. */
+test('Buste paga: l’entrata cambiata nel frattempo si sceglie di nuovo, e «Riprova» non ne crea un’altra', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await cleanUp(request);
+  const now = new Date('2026-12-18T12:00:00Z');
+  const income = (amount: number, notes: string, extra: Record<string, unknown> = {}) => ({
+    userId: UID, type: 'income', categoryId: 'db3-cat', categoryName: 'Stipendio DB3', amount, currency: 'EUR',
+    date: new Date('2026-03-01T11:00:00Z'), notes, createdAt: now, updatedAt: now, ...extra,
+  });
+  await put(request, 'expenseCategories/db3-cat', { userId: UID, name: 'Stipendio DB3', type: 'income', subCategories: [], createdAt: now, updatedAt: now });
+  await put(request, 'assets/db3-conto', {
+    userId: UID, ticker: 'DB3', name: 'Conto DB3', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 5000, currentPrice: 1,
+    subCategory: 'Conto Corrente', createdAt: now, updatedAt: now,
+  });
+  await put(request, 'expenses/db3-stipendio-marzo', income(2100, 'stima', { linkedCashAssetId: 'db3-conto', balancePending: true }));
+  await put(request, `payslipSettings/${UID}`, {
+    userId: UID, codeMappings: {}, residenceByYear: {},
+    employers: [{ id: 'intesa-sanpaolo', name: 'Intesa Sanpaolo', cashflowIncome: { categoryId: 'db3-cat', cashAssetId: 'db3-conto' } }],
+  });
+  const net = buildScenarios().find((s) => s.expected.period === '2026-03')!.expected.totals.netPay;
+
+  await page.goto('/dashboard/buste-paga');
+  await expect(page.getByRole('heading', { name: /Nessun cedolino caricato/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('payslip-file-input').first().setInputFiles([PDF]);
+  const review = page.getByRole('dialog');
+  const box = review.getByTestId('payslip-cashflow');
+  await expect(box.getByRole('checkbox', { name: 'Aggiorna l’entrata di marzo in Cashflow' })).toBeChecked({ timeout: 30_000 });
+
+  // Elsewhere: the server settles the row (5.000 + 2.100) and a second income of the month is written, on no account.
+  await put(request, 'expenses/db3-stipendio-marzo', income(2100, 'stima', { linkedCashAssetId: 'db3-conto' }));
+  await put(request, 'assets/db3-conto', {
+    userId: UID, ticker: 'DB3', name: 'Conto DB3', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 7100, currentPrice: 1,
+    subCategory: 'Conto Corrente', createdAt: now, updatedAt: now,
+  });
+  await put(request, 'expenses/db3-seconda', income(50, 'rimborso'));
+  await review.getByRole('button', { name: /^Salva/ }).click();
+
+  const retry = box.getByRole('button', { name: 'Riprova' });
+  await expect(box.getByRole('alert')).toContainText('È cambiata nel frattempo', { timeout: 30_000 });
+  await expect(retry).toBeDisabled();
+  await box.getByRole('radio', { name: /stima/ }).click();
+  await retry.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+
+  expect(num((await read(request, 'expenses/db3-stipendio-marzo')).amount)).toBeCloseTo(net, 2);
+  expect(num((await read(request, 'expenses/db3-seconda')).amount)).toBe(50);
+  // 7.100 − 2.100 + net: one income, never a third one.
+  expect(num((await read(request, 'assets/db3-conto')).quantity)).toBeCloseTo(7100 - 2100 + net, 2);
+  const all = await request.get(`${DOCS}/expenses?pageSize=300`, { headers: AUTH });
+  const documents = ((await all.json()) as { documents: { fields: Fields }[] }).documents;
+  expect(documents.filter((d) => d.fields.categoryId?.stringValue === 'db3-cat')).toHaveLength(2);
 });

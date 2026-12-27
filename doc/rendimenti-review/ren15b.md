@@ -507,4 +507,12 @@ Codex, review of the code of PR 1 (#409) on `674dbf28`, 2026-12-27. Verdict: not
 | B1 Account id now of another owner | Counts as missing in the trade's transaction: not moved, mark kept |
 | B2 Dividend credited in dollars, corrected with a rate | Row and account stay in the credited currency; another currency is refused whole |
 | B3 Payslip over a row settled meanwhile | Refused with nothing written; «Riprova» starts from the row read again |
-| B4 Fractions of a cent in a contribution | Taken to the cent once, before any document; less than a cent is refused |
+| B4 Fractions of a cent in a contribution | Taken to the cent once, before any document; an amount that rounds to zero is refused (0.004), 0.005 is one cent |
+
+Its one check, on `010987b5` the same day: the six findings closed, three new ones on the corrections.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| R1 «Riprova» with two rows in the month creates a third | Blocking | `applyPayslipToIncome` takes an explicit `create` or `update`, never a missing row; after a refusal the choice opens and «Riprova» waits for it |
+| R2 A row already deleted answers `permission-denied` | Not blocking | Read as a row gone: refused, and the list reloads |
+| R3 Threshold of one cent | Not blocking | The text above follows the code |

@@ -15,8 +15,8 @@ import { EXPENSES_COLLECTION, createExpenseSettledOnDate, updateExpense } from '
 import { updatePayslip } from '@/lib/services/payslipService';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import { editedRowSettlement } from '@/lib/utils/cashSettlement';
-import { incomeTarget, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
-import type { Expense, ExpenseFormData } from '@/types/expenses';
+import { incomeTarget, type IncomeWrite, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import type { ExpenseFormData } from '@/types/expenses';
 import type { PayslipCashflowIncome } from '@/types/payslip';
 
 export interface ApplyPayslipIncomeInput {
@@ -25,8 +25,8 @@ export interface ApplyPayslipIncomeInput {
   /** A SAVED payslip: its id is what the row points back to. */
   payslip: PayslipIncomeSource & { id: string };
   link: PayslipCashflowIncome;
-  /** The row to update; null creates one (D-BP75). */
-  row: Expense | null;
+  /** The row to update, or a new one (D-BP75). */
+  write: IncomeWrite;
   /** Names denormalised on a new row (the category's and the sub-category's). */
   categoryName: string;
   subCategoryName?: string;
@@ -35,7 +35,8 @@ export interface ApplyPayslipIncomeInput {
 
 /** Returns the row written and whether any account balance moved (the caller invalidates the assets then). */
 export async function applyPayslipToIncome(input: ApplyPayslipIncomeInput): Promise<{ expenseId: string; balancesMoved: boolean }> {
-  const { ownerId, payslip, link, row, categoryName, subCategoryName } = input;
+  const { ownerId, payslip, link, write, categoryName, subCategoryName } = input;
+  const row = write.kind === 'update' ? write.row : null;
   const now = input.now ?? new Date();
   const target = incomeTarget(payslip, link, row ?? undefined);
   let expenseId: string;

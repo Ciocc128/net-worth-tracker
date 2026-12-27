@@ -111,7 +111,11 @@ export async function setSeriesDebitCheck(userId: string, expense: Expense, ask:
 
 /** The row as stored, or `StaleExpenseError` when it is gone or no longer the one the tile showed. */
 async function readShownRow(tx: Transaction, shown: Expense): Promise<Expense> {
-  const snapshot = await tx.get(doc(db, EXPENSES_COLLECTION, shown.id));
+  const snapshot = await tx.get(doc(db, EXPENSES_COLLECTION, shown.id)).catch((error: unknown) => {
+    // The rules refuse the read of a document that is gone: for a row the page was showing, that is what it means.
+    if ((error as { code?: unknown } | null)?.code === 'permission-denied') throw new StaleExpenseError();
+    throw error;
+  });
   if (!snapshot.exists()) throw new StaleExpenseError();
   const stored = expenseFromSnapshot(snapshot);
   if (!sameQuestion(shown, stored)) throw new StaleExpenseError();

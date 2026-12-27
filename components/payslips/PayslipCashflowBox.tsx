@@ -11,8 +11,9 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import type { PayslipIncomePlan } from '@/lib/hooks/usePayslipIncome';
 import { formatCurrency } from '@/lib/utils/formatters';
-import { dayMonth, describeIncomeAction, describeIncomeState, incomeTarget, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
-import type { Expense } from '@/types/expenses';
+import { dayMonth, describeIncomeAction, describeIncomeState, incomeTarget, incomeWriteOf, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { describeWriteError } from '@/lib/utils/dialogNarrative';
+import { StaleExpenseError } from '@/lib/services/expenseService';
 
 interface BaseProps {
   plan: PayslipIncomePlan;
@@ -27,11 +28,9 @@ type Props =
   | (BaseProps & { mode: 'review'; checked: boolean; onCheckedChange(checked: boolean): void; error?: string | null; onRetry?(): void; retrying?: boolean })
   | (BaseProps & { mode: 'detail'; onApply(): void; busy?: boolean });
 
-/** The row the box writes: the matched one, or the picked one of several. */
-export function rowToWrite(plan: PayslipIncomePlan, chosenId: string | null): Expense | null {
-  if (plan.match.kind === 'update') return plan.match.row;
-  if (plan.match.kind === 'choose') return plan.match.rows.find((r) => r.id === chosenId) ?? null;
-  return null;
+/** Why the income was not written: a row that changed meanwhile is not a fault to report, it is one to look at again. */
+export function describeIncomeFailure(error: unknown): string {
+  return error instanceof StaleExpenseError ? 'È cambiata nel frattempo: controlla qui e riprova.' : describeWriteError(error);
 }
 
 export function PayslipCashflowBox(props: Props) {
@@ -39,7 +38,10 @@ export function PayslipCashflowBox(props: Props) {
   const { match, link } = plan;
   if (match.kind === 'none' || !link) return null;
 
-  const row = rowToWrite(plan, chosenId);
+  const write = incomeWriteOf(match, chosenId);
+  const row = write?.kind === 'update' ? write.row : null;
+  // «Riprova» comes after the payslip is saved: the checkbox is settled, but the rows were read again and may be two now.
+  const choiceDisabled = props.mode === 'review' && props.onRetry ? props.retrying : disabled;
   const target = incomeTarget(source, link, row ?? undefined);
   const where = [plan.subCategoryName ? `${plan.categoryName} › ${plan.subCategoryName}` : plan.categoryName, plan.accountName(target.cashAssetId)]
     .filter(Boolean)
@@ -62,7 +64,7 @@ export function PayslipCashflowBox(props: Props) {
       <RadioGroup value={chosenId ?? ''} onValueChange={onChoose} className="mt-2 gap-1" aria-label="Quale entrata aggiornare">
         {match.rows.map((r) => (
           <div key={r.id} className="flex items-center gap-2">
-            <RadioGroupItem value={r.id} id={`payslip-income-${r.id}`} disabled={disabled} />
+            <RadioGroupItem value={r.id} id={`payslip-income-${r.id}`} disabled={choiceDisabled} />
             <Label htmlFor={`payslip-income-${r.id}`} className="min-h-9 text-[13px] font-normal max-md:min-h-11">
               {dayMonth(r.date)} · {formatCurrency(Math.abs(r.amount))}
               {r.notes ? <span className="ml-1 text-muted-foreground">· {r.notes}</span> : null}
@@ -100,7 +102,7 @@ export function PayslipCashflowBox(props: Props) {
           <div className="mt-2 flex flex-wrap items-center gap-2" role="alert">
             <p className="text-[12.5px] text-destructive">{props.error}</p>
             {props.onRetry && (
-              <Button type="button" size="sm" variant="outline" onClick={props.onRetry} disabled={props.retrying}>
+              <Button type="button" size="sm" variant="outline" onClick={props.onRetry} disabled={props.retrying || write === null}>
                 Riprova
               </Button>
             )}

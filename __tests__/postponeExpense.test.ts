@@ -12,6 +12,8 @@ import type { Expense } from '@/types/expenses';
 type Data = Record<string, unknown>;
 const store = new Map<string, Data>();
 let failCommit = false;
+/** As the rules do: a document that is gone cannot be read. */
+let rulesRefuseMissing = false;
 const DELETE = '__delete__';
 
 vi.mock('@/lib/firebase/config', () => ({ db: {} }));
@@ -32,6 +34,7 @@ vi.mock('firebase/firestore', () => {
       const result = await body({
         get: async (ref: { path: string; id: string }) => {
           const data = store.get(ref.path);
+          if (!data && rulesRefuseMissing) throw Object.assign(new Error('denied'), { code: 'permission-denied' });
           return { id: ref.id, exists: () => !!data, data: () => data };
         },
         update: (ref: { path: string }, data: Data) => writes.push(() => apply(ref.path, data)),
@@ -92,6 +95,7 @@ const stored = () => store.get('expenses/w')!;
 beforeEach(() => {
   store.clear();
   failCommit = false;
+  rulesRefuseMissing = false;
 });
 
 describe('«Sposta» to a new day', () => {
@@ -229,7 +233,8 @@ describe('deleting a row from a list read before the server settled it', () => {
     expect(store.has('expenses/w')).toBe(false);
   });
 
-  it('a row already deleted in another tab is refused, and gives nothing back twice', async () => {
+  it.each([false, true])('a row already deleted in another tab is refused, and gives nothing back twice (rules: %s)', async (rules) => {
+    rulesRefuseMissing = rules;
     const shown = weekend();
     store.delete('expenses/w');
     await expect(deleteExpenseWithFee(shown)).rejects.toThrow(StaleExpenseError);

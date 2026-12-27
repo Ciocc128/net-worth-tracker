@@ -37,6 +37,16 @@ export type IncomeMatch =
   /** Two or more rows: the person picks one (C-R2). */
   | { kind: 'choose'; rows: Expense[] };
 
+/** What a save does to Cashflow. Creating is a decision of its own, never the fallback of a row that is not known. */
+export type IncomeWrite = { kind: 'update'; row: Expense } | { kind: 'create' };
+
+/** The write the match stands for, or null while there is nothing to write: no link, a net of 0, a row still to be picked. */
+export function incomeWriteOf(match: IncomeMatch, chosenId: string | null): IncomeWrite | null {
+  if (match.kind === 'update' || match.kind === 'create') return match;
+  const chosen = match.kind === 'choose' ? match.rows.find((row) => row.id === chosenId) : undefined;
+  return chosen ? { kind: 'update', row: chosen } : null;
+}
+
 export const toCents = (euros: number): number => Math.round(euros * 100);
 
 /** The employer's link, if any (C-R1). */

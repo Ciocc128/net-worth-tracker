@@ -40,8 +40,8 @@ import { PdfPagePreview } from './PdfPagePreview';
 import { SettlementYearChoice, type SettlementChoice } from './SettlementYearChoice';
 import { proposeSettlementYear } from '@/lib/payslips/tax/settlement';
 import { useApplyPayslipIncome, usePayslipIncomePlan } from '@/lib/hooks/usePayslipIncome';
-import type { PayslipIncomeSource } from '@/lib/utils/payslipIncome';
-import { PayslipCashflowBox, rowToWrite } from './PayslipCashflowBox';
+import { incomeWriteOf, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { describeIncomeFailure, PayslipCashflowBox } from './PayslipCashflowBox';
 
 export type ReviewInput = PreparedUpload | { mode: 'blank'; fileName?: undefined; bytes?: undefined; hash?: undefined; reason?: undefined; period?: undefined };
 
@@ -118,9 +118,9 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     [current, employer.id, dup.sequence, savedId],
   );
   const income = usePayslipIncomePlan(accountId, settings, incomeSource, dup.replaceId ? [dup.replaceId] : []);
-  const incomeRow = rowToWrite(income, incomeChosen);
-  const writesIncome = incomeChecked && !isDemo && (income.match.kind === 'create' || incomeRow !== null);
-  const incomeUndecided = incomeChecked && !isDemo && income.match.kind === 'choose' && incomeRow === null;
+  const incomeWrite = incomeWriteOf(income.match, incomeChosen);
+  const writesIncome = incomeChecked && !isDemo && incomeWrite !== null;
+  const incomeUndecided = incomeChecked && !isDemo && income.match.kind === 'choose' && incomeWrite === null;
   const hasError = checks.some((c) => !c.ok && c.severity === 'error');
   // A figure that cannot be read stays where it was written and stops the save (D-VI5).
   const unread = manual ? hasUnreadableManualValue(values) : draft !== null && unreadableFields(draft, typed).length > 0;
@@ -149,12 +149,12 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   };
 
   const writeIncome = async (payslipId: string) => {
-    if (!incomeSource || !income.link) return;
+    if (!incomeSource || !income.link || !incomeWrite) return;
     await incomeMutation.mutateAsync({
       ownerId: accountId,
       payslip: { ...incomeSource, id: payslipId },
       link: income.link,
-      row: incomeRow,
+      write: incomeWrite,
       categoryName: income.categoryName,
       subCategoryName: income.subCategoryName,
     });
@@ -174,13 +174,14 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     } catch (e) {
       console.error('Error writing the payslip income:', e);
       setSavedId(payslipId);
-      setIncomeError(`Il cedolino è salvato, ma l’entrata in Cashflow no. ${describeWriteError(e)}`);
+      setIncomeError(`Il cedolino è salvato, ma l’entrata in Cashflow no. ${describeIncomeFailure(e)}`);
       setPhase('idle');
     }
   };
 
   const retryIncome = async () => {
-    if (!savedId) return;
+    // After a refusal the month may hold more than one row: nothing is written until one is picked.
+    if (!savedId || !incomeWrite || income.loading) return;
     setIncomeError(null);
     await guarded(async () => {
       await writeIncome(savedId);
@@ -188,7 +189,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
       onSaved();
     }, (e) => {
       console.error('Error writing the payslip income:', e);
-      setIncomeError(`Il cedolino è salvato, ma l’entrata in Cashflow no. ${describeWriteError(e)}`);
+      setIncomeError(`Il cedolino è salvato, ma l’entrata in Cashflow no. ${describeIncomeFailure(e)}`);
     });
   };
 
