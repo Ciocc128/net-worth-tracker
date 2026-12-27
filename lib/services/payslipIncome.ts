@@ -27,6 +27,8 @@ export interface ApplyPayslipIncomeInput {
   link: PayslipCashflowIncome;
   /** The row to update, or a new one (D-BP75). */
   write: IncomeWrite;
+  /** The row «Sostituisci» has just unlinked from the payslip it deleted (`deletePayslip`): `write` was read before that. */
+  unlinkedExpenseId?: string;
   /** Names denormalised on a new row (the category's and the sub-category's). */
   categoryName: string;
   subCategoryName?: string;
@@ -53,7 +55,9 @@ export async function applyPayslipToIncome(input: ApplyPayslipIncomeInput): Prom
       settlementSkipped: settlement.settlementSkipped ?? deleteField(),
       linkedPayslipId: payslip.id,
     } as Partial<ExpenseFormData>;
-    await updateExpense(row.id, updates, undefined, undefined, { expected: row });
+    await updateExpense(row.id, updates, undefined, undefined, {
+      expected: input.unlinkedExpenseId === row.id ? { ...row, linkedPayslipId: undefined } : row,
+    });
     balancesMoved = await applyBalanceEffects(settlement.effects);
     expenseId = row.id;
   } else {

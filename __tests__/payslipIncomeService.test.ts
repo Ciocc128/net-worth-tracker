@@ -30,7 +30,8 @@ vi.mock('firebase/firestore', () => {
     },
     updateDoc: async (r: { path: string }, data: Data) => {
       writes.push({ op: 'update', path: r.path, data });
-      store.set(r.path, { ...(store.get(r.path) ?? {}), ...data });
+      const next = { ...(store.get(r.path) ?? {}), ...data };
+      store.set(r.path, Object.fromEntries(Object.entries(next).filter(([, value]) => value !== '__deleteField__')));
     },
     runTransaction: async (_db: unknown, body: (tx: unknown) => Promise<void>) => {
       const ops: (() => void)[] = [];
@@ -63,6 +64,7 @@ vi.mock('@/lib/services/cashBalanceReconciliation', () => ({
 }));
 
 import { applyPayslipToIncome } from '@/lib/services/payslipIncome';
+import { deletePayslip } from '@/lib/services/payslipService';
 import { StaleExpenseError } from '@/lib/services/expenseService';
 import type { Expense } from '@/types/expenses';
 
@@ -130,6 +132,35 @@ describe('applyPayslipToIncome (DB-K12)', () => {
     expect(store.get('expenses/e-1')).toMatchObject({ amount: 2100, settlementSkipped: ['conto'] });
     expect(writes).toEqual([]);
     expect(applied).toEqual([]);
+  });
+
+  // Review of PR #409, S1: «Sostituisci» deletes the old payslip first, which unlinks the row the page still shows linked.
+  describe('«Sostituisci»', () => {
+    const old = noon('2026-11-10');
+    const shown = row(old, { linkedPayslipId: 'p-old' });
+    const replace = async () => {
+      const unlinkedExpenseId = await deletePayslip('p-old');
+      return applyPayslipToIncome({ ownerId: 'owner', payslip: payslip(), link, write: updateOf(shown), unlinkedExpenseId, categoryName: 'Stipendio', now: NOW });
+    };
+    beforeEach(() => {
+      stored(shown);
+      store.set('payslips/p-old', { userId: 'uploader', linkedExpenseId: 'e-1' });
+    });
+
+    it('the row follows the new payslip at the first attempt', async () => {
+      await replace();
+      expect(store.get('expenses/e-1')).toMatchObject({ amount: 1800, linkedPayslipId: 'p-nov' });
+      expect(applied).toEqual([[{ assetId: 'conto', delta: -300 }]]); // −2100 + 1800
+    });
+
+    it.each([{ amount: 2000 }, { linkedPayslipId: 'p-other' }])('a row changed by someone else is still refused: %o', async (change) => {
+      const unlinkedExpenseId = await deletePayslip('p-old');
+      store.set('expenses/e-1', { ...store.get('expenses/e-1'), ...change });
+      await expect(
+        applyPayslipToIncome({ ownerId: 'owner', payslip: payslip(), link, write: updateOf(shown), unlinkedExpenseId, categoryName: 'Stipendio', now: NOW }),
+      ).rejects.toBeInstanceOf(StaleExpenseError);
+      expect(applied).toEqual([]);
+    });
   });
 
   it('no row: one is created on the link\'s account with the net pay, and it moves the account if its day has come', async () => {

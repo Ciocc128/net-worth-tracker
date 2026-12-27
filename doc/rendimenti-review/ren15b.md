@@ -516,3 +516,10 @@ Its one check, on `010987b5` the same day: the six findings closed, three new on
 | R1 «Riprova» with two rows in the month creates a third | Blocking | `applyPayslipToIncome` takes an explicit `create` or `update`, never a missing row; after a refusal the choice opens and «Riprova» waits for it |
 | R2 A row already deleted answers `permission-denied` | Not blocking | Read as a row gone: refused, and the list reloads |
 | R3 Threshold of one cent | Not blocking | The text above follows the code |
+
+A new Claude session checked `010987b5..6642db53`: R1–R3 closed, one more on the correction of B3.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| S1 «Sostituisci» unlinks the row, and the payslip then finds it changed | Blocking | `deletePayslip` says which row it unlinked and the comparison expects that one without its link; any other change is still refused |
+| S2 A value date in the month after the period: the written row is not found again | Not blocking, already on main | Backlog |

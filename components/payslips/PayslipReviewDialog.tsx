@@ -148,27 +148,28 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     setDraft((d) => (d ? (classifyCode(d, code, category, PAYSLIP_CATEGORIES[category].oneOff) as PayslipDraft) : d));
   };
 
-  const writeIncome = async (payslipId: string) => {
+  const writeIncome = async (payslipId: string, unlinkedExpenseId?: string) => {
     if (!incomeSource || !income.link || !incomeWrite) return;
     await incomeMutation.mutateAsync({
       ownerId: accountId,
       payslip: { ...incomeSource, id: payslipId },
       link: income.link,
       write: incomeWrite,
+      unlinkedExpenseId,
       categoryName: income.categoryName,
       subCategoryName: income.subCategoryName,
     });
   };
 
   // C-R4: the payslip first, then the income. A failed income write leaves the payslip saved and says so, with «Riprova».
-  const afterPayslipSaved = async (payslipId: string, label: string) => {
+  const afterPayslipSaved = async (payslipId: string, label: string, unlinkedExpenseId?: string) => {
     if (!writesIncome) {
       toast.success(`Cedolino di ${label} salvato`);
       onSaved();
       return;
     }
     try {
-      await writeIncome(payslipId);
+      await writeIncome(payslipId, unlinkedExpenseId);
       toast.success(`Cedolino di ${label} salvato, entrata aggiornata in Cashflow`);
       onSaved();
     } catch (e) {
@@ -200,7 +201,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     await guarded(async () => {
       const settlementYear = settlementProposal !== null && settlementChoice === 'previous' ? settlementProposal : undefined;
       const toSave: PayslipDraft = { ...current, sequence: dup.sequence, settlementYear };
-      if (dup.replaceId) await deleteMutation.mutateAsync(dup.replaceId);
+      const unlinkedExpenseId = dup.replaceId ? await deleteMutation.mutateAsync(dup.replaceId) : undefined;
       const upload = bytes && prepared.hash && !tooBig ? { bytes, hash: prepared.hash } : undefined;
       const payslipId = await saveMutation.mutateAsync({
         draft: toSave,
@@ -223,7 +224,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
         });
       }
       const [, m] = toSave.period.split('-');
-      await afterPayslipSaved(payslipId, `${MONTH_NAMES[Number(m) - 1]} ${toSave.period.slice(0, 4)}`);
+      await afterPayslipSaved(payslipId, `${MONTH_NAMES[Number(m) - 1]} ${toSave.period.slice(0, 4)}`, unlinkedExpenseId);
     }, (e) => {
       console.error('Error saving payslip:', e);
       setError(describeWriteError(e));

@@ -12,6 +12,7 @@
  *     and the account moved by the difference (5.000 − 2.100 + net);
  *   - the detail of the saved payslip says the row matches.
  */
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { buildScenarios } from '../__tests__/fixtures/payslips/scenarios';
@@ -224,4 +225,22 @@ test('Buste paga: l’entrata cambiata nel frattempo si sceglie di nuovo, e «Ri
   const all = await request.get(`${DOCS}/expenses?pageSize=300`, { headers: AUTH });
   const documents = ((await all.json()) as { documents: { fields: Fields }[] }).documents;
   expect(documents.filter((d) => d.fields.categoryId?.stringValue === 'db3-cat')).toHaveLength(2);
+
+  // «Sostituisci» with another file of the same month (one more comment line: the same bytes are refused). The row was
+  // 2.000 meanwhile: it takes the net again at the first attempt, with no «Riprova» (review of PR #409, S1).
+  await request.delete(`${DOCS}/expenses/db3-seconda`, { headers: AUTH });
+  const first = (await read(request, 'expenses/db3-stipendio-marzo')).linkedPayslipId!.stringValue!;
+  await put(request, 'expenses/db3-stipendio-marzo', income(2000, 'stima', { date: new Date('2026-03-27T11:00:00Z'), linkedCashAssetId: 'db3-conto', linkedPayslipId: first }));
+  await page.reload();
+  await expect(page.locator('[data-testid="esploso-wide"] tr[data-row="2026-03"]')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('payslip-file-input').first().setInputFiles([
+    { name: 'cedolino_2026-03-bis.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([readFileSync(PDF), Buffer.from('\n% bis\n')]) },
+  ]);
+  await review.getByTestId('duplicate-choice').getByRole('button', { name: /Sostituisci/ }).click({ timeout: 30_000 });
+  await expect(box.getByRole('checkbox', { name: 'Aggiorna l’entrata di marzo in Cashflow' })).toBeChecked({ timeout: 30_000 });
+  await review.getByRole('button', { name: /^Salva/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+  const replaced = await read(request, 'expenses/db3-stipendio-marzo');
+  expect(num(replaced.amount)).toBeCloseTo(net, 2);
+  expect(replaced.linkedPayslipId?.stringValue).not.toBe(first);
 });
