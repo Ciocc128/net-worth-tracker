@@ -176,7 +176,8 @@ export function monthlyHurdle(source: HurdleSource, month: MonthRef, upToDay?: n
 
 /**
  * How many days of `month` a valuation taken at `valuationAt` has measured, by the Italian calendar: its day inside
- * the month, the whole month when it was taken later.
+ * the month, the whole month when it was taken later. 0 when it was taken before: that month is not part of the
+ * window, and the caller leaves it out (`monthlyHurdle` would read 0 as one day).
  */
 export function measuredDays(month: MonthRef, valuationAt: Date): number {
   const day = getItalyDateIso(valuationAt);

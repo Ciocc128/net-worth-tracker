@@ -502,7 +502,7 @@ export interface AssetAllocationSettings {
   /**
    * REN18 (D-REN89): a fixed risk-free rate for Rendimenti ALONE, 0–100 (0 is a choice); absent = the ECB deposit
    * rate of each month. Never read by Allocazione, and `riskFreeRate` is never copied into it. No screen shows it
-   * until REN19. Read through `parsePerformanceRate` (lib/utils/depositRate.ts).
+   * until REN19. Read through `parsePerformanceRate` (lib/utils/performanceRate.ts).
    */
   performanceRiskFreeRate?: number;
   withdrawalRate?: number; // Safe withdrawal rate for FIRE calculations (e.g., 4.0 for 4%)
