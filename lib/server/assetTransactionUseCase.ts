@@ -28,6 +28,7 @@ import {
   isLedgerAssetType,
   type AssetTransaction,
   type AssetTransactionFormData,
+  AssetTransactionUpdate,
   type AssetTransactionType,
 } from '@/types/assetTransactions';
 import type { Asset, AssetType } from '@/types/assets';
@@ -252,7 +253,7 @@ function assertDateNotInFuture(date: Date): void {
 }
 
 /** Baseline is the frozen opening position: only quantity/pricePerUnit/note may change. */
-function assertBaselineEditableFields(updates: Partial<AssetTransactionFormData>): void {
+function assertBaselineEditableFields(updates: AssetTransactionUpdate): void {
   if (
     updates.type !== undefined ||
     updates.date !== undefined ||
@@ -282,6 +283,11 @@ interface PreparedMutation {
   tradeDocData?: Record<string, unknown>;
   /** Id of the trade replaced (edit) or removed (delete). Absent for create. */
   targetTransactionId?: string;
+  /**
+   * `updatedAt` of the version of that trade the mutation was prepared from. The reversal of its cash and its fee
+   * row are computed outside the transaction, so they hold only while the stored trade is still that version.
+   */
+  targetVersion?: number;
   /** Reversal of old + application of new, aggregated per cash-asset docId (self-edit nets). */
   cashDeltaByDocId: Map<string, number>;
   /** The fee row to create, move or remove with the trade. Absent when the trade has none. */
@@ -386,7 +392,7 @@ async function prepareCreate(
 async function prepareEdit(
   ownerId: string,
   transactionId: string,
-  updates: Partial<AssetTransactionFormData>
+  updates: AssetTransactionUpdate
 ): Promise<PreparedMutation> {
   const oldTrade = await getOwnedTradeOrThrow(ownerId, transactionId);
   await assertLedgerInitialized(ownerId);
@@ -405,7 +411,7 @@ async function prepareEdit(
   const mergedLinkedCash = isAdjustment
     ? undefined
     : updates.linkedCashAssetId !== undefined
-      ? updates.linkedCashAssetId
+      ? (updates.linkedCashAssetId ?? undefined) // null: the account is taken off
       : oldTrade.linkedCashAssetId;
   // The withheld tax belongs to a sale: a trade that stops being one drops it. A typed 0 is a
   // value (a gain offset by past losses), not an absence — it must not fall back to the old one.
@@ -415,7 +421,7 @@ async function prepareEdit(
       : updates.withheldTaxEur !== undefined
         ? updates.withheldTaxEur
         : oldTrade.withheldTaxEur;
-  const mergedNote = updates.note !== undefined ? updates.note : oldTrade.note;
+  const mergedNote = updates.note !== undefined ? (updates.note ?? undefined) : oldTrade.note;
   // The coefficient travels with the price it scaled: a price update carries its own (or none).
   const mergedIndexationCoefficient =
     updates.pricePerUnit !== undefined ? updates.indexationCoefficient : oldTrade.indexationCoefficient;
@@ -462,6 +468,7 @@ async function prepareEdit(
     newTransaction,
     tradeDocData: buildTradeUpdateDocData(newTransaction),
     targetTransactionId: transactionId,
+    targetVersion: oldTrade.updatedAt.getTime(),
     cashDeltaByDocId,
     affectedType: newTransaction.type,
     invalidationReason: 'asset_transaction_updated',
@@ -484,6 +491,7 @@ async function prepareDelete(ownerId: string, transactionId: string): Promise<Pr
     op: 'delete',
     tradeRef: adminDb.collection(ASSET_TRANSACTIONS_COLLECTION).doc(transactionId),
     targetTransactionId: transactionId,
+    targetVersion: oldTrade.updatedAt.getTime(),
     cashDeltaByDocId,
     affectedType: oldTrade.type,
     invalidationReason: 'asset_transaction_deleted',
@@ -533,6 +541,15 @@ async function commitTradeMutation(
 
     // ── COMPUTE (pure) ─────────────────────────────────────────────────────────
     const existing = existingSnap.docs.map((d) => docToAssetTransaction(d.id, d.data()));
+
+    // Another write got there first (two tabs, a retried request): applying this one would give the old
+    // settlement back a second time.
+    if (plan.targetTransactionId) {
+      const current = existing.find((t) => t.id === plan.targetTransactionId);
+      if (current?.updatedAt.getTime() !== plan.targetVersion) {
+        throw new TradeUseCaseError(409, 'L’operazione è stata modificata o eliminata nel frattempo. Chiudi e riapri, poi riprova.');
+      }
+    }
 
     // Guard against the "silent wipe" gap: an asset can carry a manually-tracked, non-zero
     // `quantity` while having ZERO trades (imported data, or a quantity set after this owner's
@@ -744,7 +761,7 @@ export async function createAssetTransaction(
 export async function updateAssetTransaction(
   ownerId: string,
   transactionId: string,
-  updates: Partial<AssetTransactionFormData>
+  updates: AssetTransactionUpdate
 ): Promise<TradeMutationResult> {
   const plan = await prepareEdit(ownerId, transactionId, updates);
   const commit = await commitTradeMutation(plan);
