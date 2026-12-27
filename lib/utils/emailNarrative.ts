@@ -788,7 +788,7 @@ export interface BudgetEmailVerdictInput {
   atRiskCount: number;
   exceededCount: number;
   /** The overall monthly ceiling, when one is configured. */
-  overall: { spent: number; limit: number; projected: number | null } | null;
+  overall: { spent: number; limit: number; projected: number | null; /** Inside `projected`. */ setAside?: number } | null;
   /** Day of the current month, and how many days it has — the ceiling's window. */
   dayOfMonth: number;
   daysInMonth: number;
@@ -826,6 +826,8 @@ export function buildBudgetEmailVerdict(input: BudgetEmailVerdictInput): PageVer
         prose('; al ritmo attuale la proiezione a fine mese è '),
         euro(input.overall.projected),
       );
+      const setAside = input.overall.setAside ?? 0;
+      if (Math.round(setAside) > 0) sentence.push(prose(', compresi '), euro(setAside), prose(' accantonati'));
     }
     sentence.push(prose('.'));
   } else {
@@ -877,6 +879,27 @@ function resolveBudgetTone(input: BudgetEmailVerdictInput): VerdictTone {
   if (input.exceededCount > 0) return 'negative';
   if (input.atRiskCount > 0) return 'warning';
   return 'positive';
+}
+
+/**
+ * «Spesi 1.100 €, 100 € in calendario e 300 € accantonati su 1.700 €: restano 200 €.»: the ceiling's account, whose
+ * remainder is the one of Tracciamento's verdict (doc/impegni-da-pagare/README.md § 9.4). Ends with a space: the
+ * reading of the pace follows it.
+ */
+export function describeCeilingCommitted(input: { spent: number; scheduled: number; setAside: number; limit: number }): Narrative {
+  const parts: Narrative[] = [
+    ...(Math.round(input.scheduled) > 0 ? [[euro(input.scheduled), prose(' in calendario')]] : []),
+    ...(Math.round(input.setAside) > 0 ? [[euro(input.setAside), prose(' accantonati')]] : []),
+  ];
+  const left = input.limit - input.spent - input.scheduled - input.setAside;
+  return [
+    prose('Spesi '),
+    euro(input.spent),
+    ...parts.flatMap((part, i) => [prose(i === parts.length - 1 ? ' e ' : ', '), ...part]),
+    prose(' su '),
+    euro(input.limit),
+    ...(Math.round(left) < 0 ? [prose(': sono '), euro(-left), prose(' oltre il tetto. ')] : [prose(': restano '), euro(left), prose('. ')]),
+  ];
 }
 
 /**

@@ -8,6 +8,7 @@ import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { isSeriesRow } from '@/lib/utils/recurringReminders';
 import { rowSubtitle } from '@/lib/utils/expenseRowSubtitle';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
+import { describeSetAsideRow, isSetAside } from '@/lib/utils/judgedMonth';
 import { describeMonth, describePeriod, hasNoDay, monthKeyOf } from '@/lib/utils/expectedPeriod';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
@@ -80,10 +81,14 @@ export function totalCommitments(rows: readonly Expense[]): number {
   return rows.reduce((sum, row) => sum + Math.abs(row.amount), 0);
 }
 
-/** What is promised AFTER the running month: this month's rows are already inside the ceiling (§ 5.2). */
-export function totalBeyondMonth(rows: readonly Expense[], todayIso: string): number {
+/**
+ * What is promised AFTER the running month: this month's rows are already inside the ceiling (§ 5.2), and so are the
+ * ones set aside in it when there is one (`hasCeiling`, § 9.4).
+ */
+export function totalBeyondMonth(rows: readonly Expense[], todayIso: string, hasCeiling = false): number {
   const month = todayIso.slice(0, 7);
-  return totalCommitments(rows.filter((row) => getItalyDateIso(row.date).slice(0, 7) > month));
+  const isOnCeiling = (row: Expense) => hasCeiling && isSetAside(row) && row.spendingMonth === month;
+  return totalCommitments(rows.filter((row) => getItalyDateIso(row.date).slice(0, 7) > month && !isOnCeiling(row)));
 }
 
 /** What the closed row answers: the total still ahead, «900 €», or «da rivedere» with only overdue rows. */
@@ -184,16 +189,17 @@ export function describeCommitmentWhen(row: Expense, todayIso: string): { text: 
 }
 
 /**
- * The rest of a row's second line: category · account. The category is left out when it is already the
+ * The rest of a row's second line: the month it was set aside in · category · account. The category is left out when it is already the
  * row's name; `compact` (the phone) drops the account.
  */
 export function describeCommitmentDetail(
   row: Expense,
-  { accountName, compact = false }: { accountName?: string; compact?: boolean } = {},
+  { accountName, compact = false, todayIso }: { accountName?: string; compact?: boolean; /** Without it the set-aside month is not said. */ todayIso?: string } = {},
 ): string {
   // `rowSubtitle` puts the category only on a row whose title is its note, and the account last.
   const category = rowSubtitle({ notes: row.notes, categoryName: row.categoryName }, null, true);
-  return [category, compact ? null : accountName?.trim()].filter(Boolean).join(' · ');
+  const setAside = todayIso ? describeSetAsideRow(row, todayIso) : null;
+  return [setAside, category, compact ? null : accountName?.trim()].filter(Boolean).join(' · ');
 }
 
 /** The whole second line: when · category · account. */
@@ -202,7 +208,7 @@ export function describeCommitmentSubtitle(
   todayIso: string,
   options: { accountName?: string; compact?: boolean } = {},
 ): string {
-  return [describeCommitmentWhen(row, todayIso).text, describeCommitmentDetail(row, options)].filter(Boolean).join(' · ');
+  return [describeCommitmentWhen(row, todayIso).text, describeCommitmentDetail(row, { ...options, todayIso })].filter(Boolean).join(' · ');
 }
 
 /** «Mostra l'altra» / «Mostra le altre 3», or null when every row is already on screen. */

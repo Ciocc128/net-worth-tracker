@@ -57,6 +57,8 @@ import { Edit, Calendar, ChevronLeft, ChevronRight, ExternalLink, ArrowUp, Arrow
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { it } from 'date-fns/locale';
+import { describeSetAsideRow } from '@/lib/utils/judgedMonth';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { cn } from '@/lib/utils';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { describeExpenseWhen } from '@/lib/utils/expectedPeriod';
@@ -162,6 +164,7 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
   const isSeries = resolveSeriesDeleteMode(expense) !== null;
   // No certain day: the month or period stands where the date would (lib/utils/expectedPeriod.ts).
   const undatedWhen = describeExpenseWhen(expense, new Date());
+  const setAsideLabel = describeSetAsideRow(expense, getItalyDateIso(new Date()));
   const deleteRef = useRef<HTMLButtonElement | null>(null);
   const { armed, onClick: onArmedClick, onBlur } = useArmedDelete(deleteRef, () => onDelete(expense));
   const wasArmed = useRef(false);
@@ -211,6 +214,11 @@ function ExpenseTableRow({ expense, scheduled, ownerLabel, accountName, inUpcomi
           {expense.excludeFromBudget && (
             <Badge variant="outline" className="flex-shrink-0 text-[11px] font-normal text-muted-foreground">
               {EXPENSE_BUDGET_EXCLUSION_CHIP}
+            </Badge>
+          )}
+          {setAsideLabel && (
+            <Badge variant="outline" className="flex-shrink-0 text-[11px] font-normal text-muted-foreground">
+              {setAsideLabel}
             </Badge>
           )}
           {expense.link && (

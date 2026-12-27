@@ -26,7 +26,7 @@ const mosaic = (o: Partial<BudgetMosaic>): BudgetMosaic => ({ frame: null, cells
 
 describe('mosaicMarks (§ 5.5 rule 10b)', () => {
   it('names only «speso» in a period without budgets', () => {
-    expect(mosaicMarks([mosaic({ cells: [cell({})] })])).toEqual({ scheduled: false, overBudget: false, overCeiling: false });
+    expect(mosaicMarks([mosaic({ cells: [cell({})] })])).toEqual({ scheduled: false, setAside: false, overBudget: false, overCeiling: false });
   });
 
   it('names each mark only when one is drawn', () => {

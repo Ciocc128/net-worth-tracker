@@ -1703,6 +1703,20 @@ export async function getMortgageInstalments(userId: string, propertyIds: string
 }
 
 /**
+ * The rows set aside in `monthKeys` («YYYY-MM»), whatever day they are paid (doc/impegni-da-pagare § 9.4). Two `.where()`
+ * calls like `getMortgageInstalments`: no composite index, months in chunks of 30.
+ */
+export async function getExpensesBySpendingMonth(userId: string, monthKeys: string[]): Promise<Expense[]> {
+  const perChunk = await Promise.all(
+    chunkForInQuery(monthKeys).map(async (months) => {
+      const snapshot = await getDocs(query(collection(db, EXPENSES_COLLECTION), where('userId', '==', userId), where('spendingMonth', 'in', months)));
+      return snapshot.docs.map((docSnapshot) => expenseFromSnapshot(docSnapshot));
+    })
+  );
+  return perChunk.flat();
+}
+
+/**
  * «Collega la serie al mutuo»: link the occurrences of `expense`'s series still to come to the
  * property `debtAssetId`, each repaying its principal on its own date (lib/utils/mortgageRepayment.ts,
  * settled by the server like an account). The past is never touched: the debt typed on the property

@@ -25,6 +25,7 @@ import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import type { SpendingTrend, TrendComparison } from '@/lib/utils/spendingTrend';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { MONTH_NAMES } from '@/lib/constants/months';
+import { actualCurveLabel } from '@/lib/utils/judgedMonth';
 import { CHART_TICK_STYLE } from '@/components/cashflow/costCenterStyles';
 
 interface TrendDatum {
@@ -44,9 +45,6 @@ const TOOLTIP_STYLE = {
   boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
   maxWidth: 260,
 } as const;
-
-/** The dotted line's name, in the legend and in the tooltip. */
-export const TREND_ACTUAL_LABEL = 'Con le spese fuori dal budget';
 
 /**
  * The ordinate's tick: thousands keep one decimal when the step is not whole («0,5k €», «1,5k €»). The shared
@@ -104,9 +102,11 @@ interface TrendTooltipProps {
   payload?: Array<{ payload?: TrendDatum }>;
   monthShort: string;
   comparisonLabel: string | null;
+  /** The dotted line's name (`actualCurveLabel`), the legend's own. */
+  actualLabel: string;
 }
 
-function TrendTooltip({ active, payload, monthShort, comparisonLabel }: TrendTooltipProps) {
+function TrendTooltip({ active, payload, monthShort, comparisonLabel, actualLabel }: TrendTooltipProps) {
   const point = payload?.[0]?.payload;
   if (!active || !point) return null;
   const mine = point.spent ?? point.calendar;
@@ -123,7 +123,7 @@ function TrendTooltip({ active, payload, monthShort, comparisonLabel }: TrendToo
       )}
       {point.actual !== null && point.actual !== mine && (
         <span className="text-muted-foreground">
-          {TREND_ACTUAL_LABEL} <span className="font-mono font-semibold tabular-nums text-card-foreground">{cachedFormatCurrencyEUR(point.actual, true)}</span>
+          {actualLabel} <span className="font-mono font-semibold tabular-nums text-card-foreground">{cachedFormatCurrencyEUR(point.actual, true)}</span>
         </span>
       )}
       {comparisonLabel && point.comparison !== null && (
@@ -181,7 +181,7 @@ export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel, cap 
         <YAxis tickFormatter={formatTrendTick} tick={CHART_TICK_STYLE} axisLine={false} tickLine={false} width={52} domain={[0, yMax ?? 'auto']} allowDataOverflow={false} />
         {finePointer && (
           <Tooltip
-            content={<TrendTooltip monthShort={monthShort} comparisonLabel={chosen?.label ?? null} />}
+            content={<TrendTooltip monthShort={monthShort} comparisonLabel={chosen?.label ?? null} actualLabel={actualCurveLabel(trend.leftOutReason)} />}
             cursor={{ stroke: 'var(--foreground)', strokeOpacity: 0.25, strokeWidth: 1 }}
           />
         )}
@@ -214,7 +214,7 @@ export function AndamentoChart({ trend, chosen, comparisonColor, ariaLabel, cap 
             {...chartMotion}
             type="monotone"
             dataKey="actual"
-            name={TREND_ACTUAL_LABEL}
+            name={actualCurveLabel(trend.leftOutReason)}
             stroke="var(--hero-series)"
             strokeWidth={1.75}
             strokeDasharray="1 4"

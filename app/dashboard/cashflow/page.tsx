@@ -46,7 +46,7 @@ import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { Dividend } from '@/types/dividend';
 import { FamilyMember } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
-import { useExpensesInRange, useExpenseBounds, useExpenseCategories } from '@/lib/hooks/useExpenses';
+import { useExpensesInRange, useSetAsideExpenses, useExpenseBounds, useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { useFreshness } from '@/lib/hooks/useFreshness';
@@ -125,6 +125,9 @@ export default function CashflowPage() {
   const [trackingPeriod, setTrackingPeriod] = useState<Period>(() => currentMonthPeriod());
   const trackingExpensesWindow = useMemo(() => trackingWindow(trackingPeriod), [trackingPeriod]);
   const expensesQuery = useExpensesInRange(ownerId, trackingExpensesWindow);
+  // The rows set aside in those months and paid later still (doc/impegni-da-pagare § 9.4). Not in `loadFailed`: without
+  // them the totals stand and only the judgement steps back.
+  const setAsideQuery = useSetAsideExpenses(ownerId, trackingExpensesWindow);
   // What a window cannot say about the rest of the collection: the years the pickers offer.
   const { data: expenseBounds } = useExpenseBounds(ownerId);
   const categoriesQuery = useExpenseCategories(ownerId);
@@ -136,7 +139,7 @@ export default function CashflowPage() {
   const { data: settings, isLoading: settingsLoading, isError: settingsError } = settingsQuery;
   // The header's «Aggiornato alle…» while figures restored from the persisted cache are being
   // reread: Tracciamento's window and the three keys every tab paints from.
-  const freshness = useFreshness([expensesQuery, categoriesQuery, assetsQuery, settingsQuery]);
+  const freshness = useFreshness([expensesQuery, setAsideQuery, categoriesQuery, assetsQuery, settingsQuery]);
 
   // The optional tabs are null UNTIL the settings have answered (a tab appearing late, after an
   // async flip from false, moves the tab bar under the reader's cursor) — and settled on a failed
@@ -390,6 +393,7 @@ export default function CashflowPage() {
           <FigureMemory>
           <ExpenseTrackingTab
             windowExpenses={trackingExpenses}
+            setAsideExpenses={setAsideQuery.isSuccess ? setAsideQuery.data : null}
             period={trackingPeriod}
             onPeriodChange={setTrackingPeriod}
             bounds={expenseBounds}

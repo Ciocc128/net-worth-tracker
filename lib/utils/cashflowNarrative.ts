@@ -1373,6 +1373,7 @@ export function describeQuotaBubble(quota: AnnualQuota, month: number, chosenIsT
   const diff = m.used - quota.quota;
   const rows: QuotaBubble['rows'] = [
     { label: 'Speso nelle categorie annuali', value: euro(m.used) },
+    ...(isNamedAmount(m.setAside) ? [{ label: 'Di cui accantonati', value: euro(m.setAside) }] : []),
     { label: 'Quota del mese', value: euro(quota.quota) },
     diff > 0.5
       ? { label: 'Sopra la quota', value: `+${euro(diff)}`, tone: 'warning' }

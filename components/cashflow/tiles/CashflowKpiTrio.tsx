@@ -1,7 +1,7 @@
 import type { PeriodCashflowTotals } from '@/lib/utils/tracciamentoSummary';
 import { cachedFormatCurrencyEUR, formatEuroMinus } from '@/lib/utils/formatters';
 import { formatNumber, formatPercentage } from '@/lib/services/chartService';
-import { printedDelta, type LeftOutWords } from '@/lib/utils/cashflowNarrative';
+import { printedDelta, type LeftOutWords, type SetAsideNotes } from '@/lib/utils/cashflowNarrative';
 import { cn } from '@/lib/utils';
 import { LIFTED_FIGURE_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { SeriesDot } from '@/components/ui/series-dot';
@@ -73,6 +73,8 @@ interface CashflowKpiTrioProps {
   previousLabel: string | null;
   /** How Spese and its change name the «Fuori dal budget» rows (`describeLeftOut`, Tracciamento only: Analisi's stays on money). */
   expensesLeftOut?: LeftOutWords | null;
+  /** What is set aside, under Spese and Risparmio (`describeSetAsideNotes`, Tracciamento only). */
+  setAsideNotes?: SetAsideNotes | null;
   /**
    * The three values are the phone's strip (The Lifted-Figure Rule; doc/guide/cashflow-tracciamento.md
    * § Composizione mobile): hidden below `desktop:` by `LIFTED_FIGURE_CLASS`; the labels, the deltas,
@@ -100,7 +102,7 @@ interface CashflowKpiTrioProps {
  * read, through the tab's `FigureMemory`). The savings rate and
  * the coverage ratio sit together on purpose: same relationship, two units.
  */
-export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLabel, expensesLeftOut = null, lifted = false, expensesDeltaLifted = false, showCoverage = true, className }: CashflowKpiTrioProps) {
+export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLabel, expensesLeftOut = null, setAsideNotes = null, lifted = false, expensesDeltaLifted = false, showCoverage = true, className }: CashflowKpiTrioProps) {
   const { income, expenses, net, savingsRate, coverageRatio } = totals;
   const valueClass = cn(KPI_VALUE_CLASS, lifted && LIFTED_FIGURE_CLASS);
   return (
@@ -117,6 +119,7 @@ export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLa
         <p className={cn(valueClass, expenses > 0 ? 'text-expense-figure' : 'text-muted-foreground')}>
           <SettledFigure value={expenses} format={formatExactEuro} memoryKey="trio:expenses" smallCents />
         </p>
+        {setAsideNotes?.expenses && <p className="text-[11px] text-muted-foreground">{setAsideNotes.expenses}</p>}
         <DeltaLine delta={expensesDelta} positiveGood={false} previousLabel={previousLabel} leftOut={expensesLeftOut} lifted={expensesDeltaLifted} />
       </div>
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -139,6 +142,7 @@ export function CashflowKpiTrio({ totals, incomeDelta, expensesDelta, previousLa
             </>
           )}
         </p>
+        {setAsideNotes?.savings && <p className="text-[11px] text-muted-foreground">{setAsideNotes.savings}</p>}
       </div>
     </div>
   );

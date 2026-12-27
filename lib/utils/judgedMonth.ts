@@ -208,6 +208,14 @@ export function leftOutPhrase(reason: LeftOutReason, reference: string): string 
   return reason.excluded ? 'fuori dal budget o accantonati in altri mesi' : setAsidePhrase(reason.setAsideIn, reference);
 }
 
+/** «accantonata a dicembre» on the row itself, in Impegni, «Hai pagato?» and Movimenti; the year when it is not today's. */
+export function describeSetAsideRow(row: SetAsideRow, todayIso: string): string | null {
+  if (!isSetAside(row)) return null;
+  const month = row.spendingMonth as string;
+  const name = `${monthNameOf(month)}${month.slice(0, 4) === todayIso.slice(0, 4) ? '' : ` ${month.slice(0, 4)}`}`;
+  return `accantonata ${/^[aeiou]/.test(name) ? 'ad' : 'a'} ${name}`;
+}
+
 /** The name of Andamento's dotted line, the month with everything back in: the legend and the chart both read it here. */
 export function actualCurveLabel(reason: LeftOutReason): string {
   if (reason.setAsideIn.length === 0) return 'Con le spese fuori dal budget';

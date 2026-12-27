@@ -16,7 +16,8 @@ import { PlanBarChart } from '@/components/cashflow/budget/PlanBarChart';
 import { PlanDisclosure } from '@/components/cashflow/budget/PlanDisclosure';
 import { PlanLedger } from '@/components/cashflow/budget/PlanLedger';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
-import { useExpensesInRange } from '@/lib/hooks/useExpenses';
+import { useExpensesInRange, useSetAsideExpenses } from '@/lib/hooks/useExpenses';
+import { mergeRowsById } from '@/lib/utils/judgedMonth';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { readExpenseTotalsYear } from '@/lib/services/expenseTotalsClient';
@@ -163,13 +164,22 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
 
   const window = useMemo(() => planWindow(now), [now]);
   const history = useExpensesInRange(ownerId ?? undefined, window);
+  // The rows set aside in those months and paid after the window: one history, whole or not read (impegni-da-pagare § 9.4).
+  const setAside = useSetAsideExpenses(ownerId ?? undefined, window);
   const lastYearNumber = getItalyMonthYear(now).year - 1;
   const { data: lastYearIncome = null } = useQuery({
     queryKey: queryKeys.expenses.yearIncome(ownerId ?? '', lastYearNumber),
     queryFn: async () => incomeOfYear(await readExpenseTotalsYear(ownerId as string, lastYearNumber)),
     enabled: !!ownerId,
   });
-  const rows = history.data;
+  const rows = useMemo(
+    () => (history.data && setAside.isSuccess ? mergeRowsById(history.data, setAside.data) : undefined),
+    [history.data, setAside.isSuccess, setAside.data],
+  );
+  const readAgain = () => {
+    if (history.isError) void history.refetch();
+    if (setAside.isError) void setAside.refetch();
+  };
   const context = useMemo(() => ({ rows: rows ?? [], now, oldest }), [rows, now, oldest]);
   const reader = useMemo(() => createPlanReader(context), [context]);
   const { year, remaining, months } = reader;
@@ -588,10 +598,10 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
     >
       <div ref={bodyRef} id={PLAN_BODY_ID} className={cn('flex flex-col', phone ? 'gap-4' : 'gap-6')}>
         {!ready ? (
-          history.isError ? (
+          history.isError || setAside.isError ? (
             <div className="flex flex-col items-start gap-3 text-[13px]">
               <p>Lo storico delle spese non si legge: senza, il piano non ha medie né previsioni.</p>
-              <Button variant="outline" className="h-11 pointer-fine:h-9" onClick={() => void history.refetch()}>
+              <Button variant="outline" className="h-11 pointer-fine:h-9" onClick={readAgain}>
                 Riprova
               </Button>
             </div>

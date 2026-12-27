@@ -4,6 +4,8 @@ import { Suspense, type Ref } from 'react';
 import { Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { EXPENSE_BUDGET_EXCLUSION_CHIP } from '@/lib/utils/dialogNarrative';
+import { describeSetAsideRow } from '@/lib/utils/judgedMonth';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { cn } from '@/lib/utils';
 import { cachedFormatCurrencyEUR, splitEuroCents } from '@/lib/utils/formatters';
 import { LAZY_CATEGORY_ICONS } from '@/components/expenses/IconPickerPopover';
@@ -79,6 +81,7 @@ export function CompactExpenseRow({
   const compactSubtitle = rowSubtitle(expense, accountName, true);
 
   const title = rowTitle(expense);
+  const setAsideLabel = describeSetAsideRow(expense, getItalyDateIso(new Date()));
 
   const amountLabel = `${isIncome ? '+' : ''}${cachedFormatCurrencyEUR(Math.abs(expense.amount))}`;
   // The cents are drawn smaller (D-CF13); the two pieces joined are the label a reader hears.
@@ -138,6 +141,11 @@ export function CompactExpenseRow({
             {expense.excludeFromBudget && (
               <Badge variant="outline" className="h-4 flex-shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">
                 {EXPENSE_BUDGET_EXCLUSION_CHIP}
+              </Badge>
+            )}
+            {setAsideLabel && (
+              <Badge variant="outline" className="h-4 flex-shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">
+                {setAsideLabel}
               </Badge>
             )}
           </div>

@@ -32,6 +32,7 @@
 import { fromZonedTime } from 'date-fns-tz';
 import { ITALY_TIMEZONE, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { type Period, periodToRange } from '@/lib/utils/period';
+import { toMonthKey, type MonthRange } from '@/lib/utils/judgedMonth';
 import { DEBIT_CHECK_FROM, REMINDER_LOOKAHEAD_MONTHS, REMINDER_LOOKBACK_MONTHS } from '@/lib/constants/recurringReminders';
 
 /** Both ends included, like the Firestore query that reads it (`>= from`, `<= to`). */
@@ -117,6 +118,18 @@ export function trackingWindow(period: Period, now: Date = new Date()): ExpenseW
     from: startOfCalendarDay(range.from.getFullYear(), range.from.getMonth() + 1 - TRACKING_LOOKBACK_MONTHS, 1),
     to: endOfCalendarMonth(end.year, end.month),
   };
+}
+
+/**
+ * The months a window covers: the ones whose set-aside rows must be read beside it, since those are dated after the
+ * month they are judged in and so, for the last ones, after the window (doc/impegni-da-pagare § 9.4).
+ */
+export function monthsOfWindow(window: ExpenseWindow): MonthRange {
+  const keyOf = (date: Date) => {
+    const { year, month } = getItalyMonthYear(date);
+    return toMonthKey(year, month);
+  };
+  return { from: keyOf(window.from), to: keyOf(window.to) };
 }
 
 /** The months of history behind every average of the yearly budget plan (D-PB4). */

@@ -20,9 +20,10 @@
 
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { getAllExpenses, getExpenseDateBounds, getExpensesByDateRange } from '@/lib/services/expenseService';
+import { getAllExpenses, getExpenseDateBounds, getExpensesByDateRange, getExpensesBySpendingMonth } from '@/lib/services/expenseService';
 import { getAllCategories } from '@/lib/services/expenseCategoryService';
-import type { ExpenseWindow } from '@/lib/utils/expenseWindows';
+import { monthsOfWindow, type ExpenseWindow } from '@/lib/utils/expenseWindows';
+import { monthsOfRange } from '@/lib/utils/judgedMonth';
 
 /**
  * Fetch all expenses for a user with React Query caching
@@ -73,6 +74,19 @@ export function useExpensesInRange(userId: string | undefined, window: ExpenseWi
   return useQuery({
     ...expensesInRangeQueryOptions(userId || '', window ?? NO_WINDOW),
     enabled: !!userId && window !== null && (options?.enabled ?? true),
+  });
+}
+
+/**
+ * The rows set aside in the months of `window`, to merge with the window's own (`mergeRowsById`). Read `isSuccess`, not
+ * `data`: a judgement stands on both reads, and a failed reread leaves old rows behind (doc/impegni-da-pagare § 9.4).
+ */
+export function useSetAsideExpenses(userId: string | undefined, window: ExpenseWindow) {
+  const months = monthsOfWindow(window);
+  return useQuery({
+    queryKey: queryKeys.expenses.setAside(userId || '', months.from, months.to),
+    queryFn: () => getExpensesBySpendingMonth(userId!, monthsOfRange(months)),
+    enabled: !!userId,
   });
 }
 
