@@ -719,11 +719,11 @@
         "screens": 1.8,
         "tilesAboveFold": 1,
         "tilesFullyAboveFold": 0,
-        "figuresAboveFold": 12,
-        "figuresOutsideVerdict": 8,
+        "figuresAboveFold": 13,
+        "figuresOutsideVerdict": 10,
         "firstClosedRowAbovePill": false,
         "overflowX": false,
-        "raisedBy": "2026-11-25, giro Mac dopo RU8 (#236): la striscia della catena dei pesi (quattro celle con cifra) sopra il verdetto; Portafoglio modello e Criteri sono andati in Strategia, restano a Accumulo una sola riga chiusa nel fixture; il misurato fa da tetto/pavimento; da confermare dal proprietario (figuresAboveFold 11 → 12; figuresOutsideVerdict 7 → 8) · Prima: 2026-11-21, pavimento/tetto di Accumulo e Calcolatore sotto il budget: il misurato fa da tetto in attesa di una correzione del codice (seguito); da confermare dal proprietario (figuresOutsideVerdict 6 → 7) · Prima: 2026-11-21, pavimento/tetto di Accumulo e Calcolatore sotto il budget: il misurato fa da tetto in attesa di una correzione del codice (seguito); da confermare dal proprietario (figuresAboveFold 10 → 11) · Prima: 2026-10-18: prima misura (D-CU19) — Accumulo composto per il telefono (tappa A, doc/contributi-upstream/composizione-mobile.md § 8, D-CU19), sul fixture con un modello di 3 strumenti e un piano attivo di 12 rate"
+        "raisedBy": "#418 (SP1 + SP2, 2026-12-28): giro Mac, ramo 05466957 contro main 21f608ff: la tessera della rata è più bassa (1,39 schermate contro 1,71) e più cifre stanno sopra la piega; il misurato fa da tetto; confermato dal proprietario il 2026-12-28 (figuresAboveFold 12 → 13; figuresOutsideVerdict 8 → 10) · Prima: 2026-11-25, giro Mac dopo RU8 (#236): la striscia della catena dei pesi (quattro celle con cifra) sopra il verdetto; Portafoglio modello e Criteri sono andati in Strategia, restano a Accumulo una sola riga chiusa nel fixture; il misurato fa da tetto/pavimento; da confermare dal proprietario (figuresAboveFold 11 → 12; figuresOutsideVerdict 7 → 8) · Prima: 2026-11-21, pavimento/tetto di Accumulo e Calcolatore sotto il budget: il misurato fa da tetto in attesa di una correzione del codice (seguito); da confermare dal proprietario (figuresOutsideVerdict 6 → 7) · Prima: 2026-11-21, pavimento/tetto di Accumulo e Calcolatore sotto il budget: il misurato fa da tetto in attesa di una correzione del codice (seguito); da confermare dal proprietario (figuresAboveFold 10 → 11) · Prima: 2026-10-18: prima misura (D-CU19) — Accumulo composto per il telefono (tappa A, doc/contributi-upstream/composizione-mobile.md § 8, D-CU19), sul fixture con un modello di 3 strumenti e un piano attivo di 12 rate"
       },
       "768": {
         "screens": 1.29,
