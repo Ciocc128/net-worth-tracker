@@ -74,7 +74,6 @@ export const TOUCH_PILL_CLASS = 'pointer-coarse:gap-0 pointer-coarse:p-0 pointer
 const CARD_PILL_CLASS = 'gap-0 p-0 [&_.bg-segment-active]:inset-[3px]';
 const CARD_OPTION_CLASS = 'h-11 flex-1 text-[13px] [@media(hover:hover)_and_(pointer:fine)]:h-11';
 
-
 function VoiceName({ row, onToggle, strong }: { row: VoiceRow; onToggle: VoiceActions['onToggle']; strong?: boolean }) {
   const name = (
     <span className={cn('min-w-0 truncate', strong && 'font-semibold')} title={row.fullName}>
@@ -368,17 +367,17 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
           {row.voice && (
             <div className={cn(!tablet && 'mt-2')}>
               <div className="flex gap-2.5">
-              <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} card />
-              <VoiceAmount
-                row={row}
-                onAmount={onAmount}
-                announce={announce}
-                onArmedChange={armedChange(row)}
-                onReveal={revealChange(row)}
-                refused={refused}
-                disabled={disabled}
-                className="h-11 min-w-0 flex-1"
-              />
+                <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} card />
+                <VoiceAmount
+                  row={row}
+                  onAmount={onAmount}
+                  announce={announce}
+                  onArmedChange={armedChange(row)}
+                  onReveal={revealChange(row)}
+                  refused={refused}
+                  disabled={disabled}
+                  className="h-11 min-w-0 flex-1"
+                />
               </div>
               <VoiceGap text={row.gap} />
             </div>

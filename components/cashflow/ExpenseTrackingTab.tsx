@@ -1283,16 +1283,11 @@ export function ExpenseTrackingTab({
   usePreloadWhenIdle(IDLE_CHUNKS, budgetConfigRead);
   const budgetWindowOpenerRef = useRef<HTMLButtonElement | null>(null);
   // Opened from «Da controllare» instead of the pencil: the focus goes back there.
-  // A saved plan takes the reminder's row with it: the focus then falls back to the pencil.
-  const planReminderRef = useRef<HTMLButtonElement | null>(null);
-  const reminderReturnRef = useMemo(
-    () => ({
-      get current() {
-        return planReminderRef.current ?? budgetWindowOpenerRef.current;
-      },
-    }),
-    [],
-  );
+  // A saved plan takes the reminder's row with it: its button hands the focus over to the pencil as it goes.
+  const planReturnRef = useRef<HTMLButtonElement | null>(null);
+  const planButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    planReturnRef.current = node ?? budgetWindowOpenerRef.current;
+  }, []);
   const [openedFromReminder, setOpenedFromReminder] = useState(false);
   // A refused write rejects: the window stays open with its draft and says why (D-PB24).
   const saveBudgetWindow = async (values: BudgetWindowValues) => {
@@ -1601,7 +1596,7 @@ export function ExpenseTrackingTab({
         checks={visibleChecks}
         ends={visibleEnds}
         plan={planReminder}
-        planButtonRef={planReminderRef}
+        planButtonRef={planButtonRef}
         onOpenPlan={() => {
           setOpenedFromReminder(true);
           setBudgetWindowOpen(true);
@@ -1655,7 +1650,7 @@ export function ExpenseTrackingTab({
           fallback={null}
           open={budgetWindowOpen}
           onClose={() => setBudgetWindowOpen(false)}
-          returnFocusTo={openedFromReminder ? reminderReturnRef : budgetWindowOpenerRef}
+          returnFocusTo={openedFromReminder ? planReturnRef : budgetWindowOpenerRef}
           categories={categories}
           ownerId={ownerId ?? null}
           now={now}

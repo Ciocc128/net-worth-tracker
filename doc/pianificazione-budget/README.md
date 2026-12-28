@@ -622,7 +622,8 @@ proposta A. Sostituisce la colonna «vs previsione» di § 6.1.
   telefono), sotto il campo.
 - Lo scarto resta quello di oggi (`writtenSpending − forecast`, D-IM17). `X` è lo scarto intero con un budget annuale, lo scarto `÷ r` con uno mensile; euro interi.
 - Nessuna frase: senza budget; con una cifra che non si legge; entro la tolleranza di oggi (60 € sull'anno i mensili, 25 € gli annuali); con il budget
-  sotto lo speso o in calendario, perché lo dice già la nota ambra sotto il nome.
+  sotto lo speso o in calendario, perché lo dice già la nota ambra sotto il nome. Neppure per una voce senza storico
+  né previsione (precisazione di PB4).
 
 **Task.** Una PR ciascuna, in ordine. PB3 parte da `main` con la PR 410 (unita il 28/12/2026), che ha cambiato gli stessi file.
 
