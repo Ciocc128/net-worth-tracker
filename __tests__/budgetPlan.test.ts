@@ -343,6 +343,12 @@ describe('the income and the account of the plan', () => {
     expect(short.proposedCeiling).toBe(520);
   });
 
+  it('knows when no December is in the income (39)', () => {
+    const pay = [...monthly(2026, 1, 11, 2000, 'stipendio', { type: 'income' }), row(2026, 12, 4000, 'stipendio', { type: 'income' })];
+    expect(proposeIncome({ rows: pay, now: DECEMBER })).toMatchObject({ income: 24000, months: 11, missingDecember: true });
+    expect(proposeIncome({ rows: pay, now: new Date(2027, 0, 8, 12) })).toMatchObject({ income: 26000, months: 12, missingDecember: false });
+  });
+
   it('enters an annual budget already exceeded with what was spent (16d)', () => {
     const rows = [...monthly(2026, 3, 12, 10, 'svago'), row(2027, 1, 620, 'regali')];
     const { lines } = planFor({ rows, now: MARCH }, [item('regali', 500, 'annual')], 0);

@@ -130,6 +130,7 @@ import { describeExportNote } from '@/lib/utils/expectedPeriod';
 import type { PostponeTarget } from '@/lib/services/recurringReminderService';
 import { StaleExpenseError } from '@/lib/services/expenseService';
 import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
+import { selectPlanReminder } from '@/lib/utils/budgetPlanReminder';
 import { buildRenewal, describeDebitRemoved, describePostponedToDay, describePostponedToPeriod, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
@@ -1281,6 +1282,18 @@ export function ExpenseTrackingTab({
   const [budgetWindowOpen, setBudgetWindowOpen] = useState(false);
   usePreloadWhenIdle(IDLE_CHUNKS, budgetConfigRead);
   const budgetWindowOpenerRef = useRef<HTMLButtonElement | null>(null);
+  // Opened from «Da controllare» instead of the pencil: the focus goes back there.
+  // A saved plan takes the reminder's row with it: the focus then falls back to the pencil.
+  const planReminderRef = useRef<HTMLButtonElement | null>(null);
+  const reminderReturnRef = useMemo(
+    () => ({
+      get current() {
+        return planReminderRef.current ?? budgetWindowOpenerRef.current;
+      },
+    }),
+    [],
+  );
+  const [openedFromReminder, setOpenedFromReminder] = useState(false);
   // A refused write rejects: the window stays open with its draft and says why (D-PB24).
   const saveBudgetWindow = async (values: BudgetWindowValues) => {
     if (!ownerId) return;
@@ -1574,12 +1587,25 @@ export function ExpenseTrackingTab({
     setDialogOpen(true);
   };
 
+  // January without a plan for the year (D-PB30). The rule is a module of its own: the plan's stays in the window's chunk.
+  const planReminder = selectPlanReminder({
+    config: budgetConfigRead ? { ceiling: budgetConfig?.overallMonthlyAmount, items: budgetItems, yearPlans: budgetConfig?.yearPlans } : null,
+    now,
+    oldest: bounds === undefined ? undefined : (bounds?.oldest ?? null),
+  });
+
   const reminderTile =
-    surface === 'ready' && reminders && visiblePayments.length + visibleChecks.length + visibleEnds.length > 0 ? (
+    surface === 'ready' && reminders && (visiblePayments.length + visibleChecks.length + visibleEnds.length > 0 || planReminder) ? (
       <DaControllareTile
         payments={visiblePayments}
         checks={visibleChecks}
         ends={visibleEnds}
+        plan={planReminder}
+        planButtonRef={planReminderRef}
+        onOpenPlan={() => {
+          setOpenedFromReminder(true);
+          setBudgetWindowOpen(true);
+        }}
         todayIso={reminders.todayIso}
         categoryIcons={reminderCategoryIcons}
         accountNames={accountNames}
@@ -1629,7 +1655,7 @@ export function ExpenseTrackingTab({
           fallback={null}
           open={budgetWindowOpen}
           onClose={() => setBudgetWindowOpen(false)}
-          returnFocusTo={budgetWindowOpenerRef}
+          returnFocusTo={openedFromReminder ? reminderReturnRef : budgetWindowOpenerRef}
           categories={categories}
           ownerId={ownerId ?? null}
           now={now}
@@ -2088,7 +2114,10 @@ export function ExpenseTrackingTab({
             onSelectSub={selectMosaicSub}
             onClearFilter={clearMosaicFilter}
             filterLabel={mosaicFilterLabel}
-            onEdit={() => setBudgetWindowOpen(true)}
+            onEdit={() => {
+              setOpenedFromReminder(false);
+              setBudgetWindowOpen(true);
+            }}
             editReady={budgetConfigRead}
             editRef={budgetWindowOpenerRef}
             editDisabledReason={isDemo ? 'Modifica — non disponibile in modalità demo' : null}

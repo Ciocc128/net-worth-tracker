@@ -583,6 +583,8 @@ export interface IncomeProposal {
   savings: number;
   savingsPercent: number | null;
   months: number;
+  /** No December among the `n` months: a thirteenth month's pay is not in the figure (D-PB29). */
+  missingDecember: boolean;
 }
 
 export function proposeIncome({ rows, now, oldest = null }: PlanContext): IncomeProposal | null {
@@ -605,6 +607,7 @@ export function proposeIncome({ rows, now, oldest = null }: PlanContext): Income
     savings,
     savingsPercent: income > 0 ? (savings / income) * 100 : null,
     months: n,
+    missingDecember: !Array.from({ length: n }, (_, back) => (historyTo - back) % 12).includes(11),
   };
 }
 
@@ -750,7 +753,7 @@ export function outsideBudget({ rows, now, oldest = null }: PlanContext): number
   return closed + Math.max(n > 0 ? (history / n) * months.remaining : 0, singlesAhead);
 }
 
-/** What the year costs if the budget as WRITTEN is spent whole: the side of «vs previsione» (D-IM17), not `E`. */
+/** What the year costs if the budget as WRITTEN is spent whole: what a row is set against the forecast with (D-IM17), not `E`. */
 export function writtenSpending(budget: Pick<BudgetItem, 'amount' | 'period'>, forecast: VoiceForecast, remaining: number): number {
   return budget.period === 'annual' ? budget.amount : forecast.spentInClosedMonths + budget.amount * remaining;
 }

@@ -457,6 +457,8 @@ export function describeReminderReading(
   ends: SeriesEnd[],
   todayIso: string,
   payments: Expense[] = [],
+  /** The year whose budget plan is still to make (doc/pianificazione-budget/README.md § 11.5): said last. */
+  planToMake: number | null = null,
 ): string {
   const sentences: string[] = [];
 
@@ -491,6 +493,7 @@ export function describeReminderReading(
       );
     }
   }
+  if (planToMake !== null) sentences.push(`Il piano dei budget ${planToMake} è da fare.`);
   return sentences.join(' ');
 }
 
