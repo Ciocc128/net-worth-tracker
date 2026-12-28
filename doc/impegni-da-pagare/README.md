@@ -518,7 +518,7 @@ sopra non diceva:
   accantonata diventa un trasferimento, la commissione perde l'accantonamento.
 - Il mese premuto resta nel modulo finché la finestra è aperta: «So il giorno» riparte da oggi e non deve perderlo. Il salvataggio lo scrive solo se vale ancora.
 - La variazione di un mese chiuso apre con «contando gli accantonati»; se ha tolto altro, «senza le spese già accantonate». La linea tratteggiata di Andamento si chiama
-  «Con le spese già accantonate», o «Con tutte le spese» se i motivi sono due. Scritte da confermare dal proprietario (D-IM35).
+  «Con le spese già accantonate», o «Con tutte le spese» se i motivi sono due. Confermate dal proprietario il 2026-12-28 (D-IM37).
 - La linea tratteggiata è la spesa vera: non comprende `P`. In un mese chiuso l'ultimo giorno dice «Speso» e, a parte, «Con gli accantonati».
 - Una voce accantonata in precedenza si apre con «L'hai già accantonata», non «La accantoni adesso».
 - I periodi personalizzati non hanno le note sugli accantonati.
@@ -578,6 +578,7 @@ Dal proprietario il 2026-12-27 alle 15:23, sulla pagina degli schizzi; D-IM34 da
 | D-IM34 | I soldi messi da parte per una spesa assegnata a un altro mese si chiamano «accantonati». Le frasi sotto Spese e Risparmio sono quelle di § 9.4 (approvate alle 17:28). | «Già promessi»: vale per ogni impegno della lista, anche per quelli che non pesano su dicembre. |
 | D-IM35 | Scritte di IM5 (2026-12-27, sugli schizzi): sotto Spese «di cui 300 € fuori dal budget», poi «senza quelli, ↓ x% vs …»; il Risparmio non ha nota; la frase in alto dice «spese 1.800 € (di cui 300 € fuori dal budget); senza quelli, …». Sostituisce le didascalie di § 9.3; resta la regola di D-IM26 (mai un secondo risparmio). Le frasi di IM6 (D-IM34) si ricontrollano con IM6. | «senza 300 € fuori dal budget» dopo la percentuale: letta come 2.000 € più 300. «confronto su 1.700 €»: scartata. |
 | D-IM36 | La review di IM6 si chiude (2026-12-28): le correzioni degli ultimi due rilievi di Codex (`2087838`: apertura dai dati salvati, commissione riaperta) restano coperte dai test e dalla CI, poi si passa al giro sul Mac (D-WF-27). | Un altro controllo di Codex sui due rilievi. |
+| D-IM37 | Le scritte aggiunte oltre la specifica restano come sono (2026-12-28): «contando gli accantonati», «senza le spese già accantonate», «Con le spese già accantonate» o «Con tutte le spese», «Con gli accantonati», «L'hai già accantonata», la riga della commissione che segue la sua voce. | Cambiarne qualcuna prima del merge. |
 
 **P1 · Doppia registrazione** (aperto). Chi registra una spesa nuova invece di aprire l'impegno la conta due volte. IM4 lo fa emergere il giorno previsto («Non la pago più» toglie
 il doppione); l'avviso nella finestra della spesa resta da valutare dopo l'uso.
