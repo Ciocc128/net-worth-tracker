@@ -10,15 +10,28 @@
 import { MONTH_NAMES } from '@/lib/constants/months';
 import type { BudgetPeriod } from '@/types/budget';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
-import { PLAN_HISTORY_MONTHS, committedFloor, committedTotal, isBelowCommitted, planYear, writtenSpending, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast } from '@/lib/utils/budgetPlan';
-import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
-import { getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
+import { PLAN_HISTORY_MONTHS, committedFloor, committedTotal, isBelowCommitted, planYear, writtenSpending, type BudgetPlan, type IncomeProposal, type PlanBarPart, type VoiceForecast, type VoiceReplacement } from '@/lib/utils/budgetPlan';
+import { cachedFormatCurrencyEUR, formatNumberIt, formatPercentageIt } from '@/lib/utils/formatters';
+import { getItalyDateIso, getItalyMonthYear, toDate } from '@/lib/utils/dateHelpers';
+import { hasNoDay } from '@/lib/utils/expectedPeriod';
+import { isSetAside } from '@/lib/utils/judgedMonth';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
+import { reminderName } from '@/lib/utils/recurringReminders';
 
 const prose = (text: string): NarrativeSegment => ({ text });
 const figure = (text: string): NarrativeSegment => ({ text, mono: true });
 const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
 const monthName = (month: number) => MONTH_NAMES[month - 1].toLowerCase();
+/** «dicembre 2025» for a month index (`year × 12 + month − 1`). */
+const monthLabel = (index: number) => `${monthName((index % 12) + 1)} ${Math.floor(index / 12)}`;
+/** «ad agosto», «a ottobre»: the «d» only before the same vowel (§ 11.4). */
+const toMonth = (index: number) => `${monthLabel(index).startsWith('a') ? 'ad' : 'a'} ${monthLabel(index)}`;
+
+/** «3 ottobre 2026», «1° ottobre 2026». */
+function longDay(date: Date): string {
+  const [year, month, day] = getItalyDateIso(date).split('-').map(Number);
+  return `${day === 1 ? '1°' : day} ${monthName(month)} ${year}`;
+}
 
 /** «25%», «20,5%»: a decimal only when it prints one. */
 function percent(value: number): { text: string; article: string } {
@@ -43,10 +56,7 @@ export function describePlanOpening(now: Date, compact: boolean): string {
 export function describeAverageWindow(now: Date, months: number): string {
   if (months === 0) return 'nessuno storico';
   const { year, month } = getItalyMonthYear(now);
-  const label = (back: number) => {
-    const index = year * 12 + month - 1 - back;
-    return `${monthName((index % 12) + 1)} ${Math.floor(index / 12)}`;
-  };
+  const label = (back: number) => monthLabel(year * 12 + month - 1 - back);
   if (months === 1) return `media su 1 mese: ${label(1)}`;
   const range = `da ${label(months)} a ${label(1)}`;
   return months < PLAN_HISTORY_MONTHS ? `media su ${months} mesi: ${range}` : `medie: ${range}`;
@@ -67,8 +77,7 @@ export function describeIncomeHistory(proposal: IncomeProposal, lastYear: { year
 
 /** Under an income saved from the history: the figure is that day's, «Ricalcola» follows it. */
 export function describeIncomeProposedOn(date: Date): string {
-  const [year, month, day] = getItalyDateIso(date).split('-').map(Number);
-  return `Proposta il ${day === 1 ? '1°' : day} ${monthName(month)} ${year}.`;
+  return `Proposta il ${longDay(date)}.`;
 }
 
 /** Under the savings: the other unit of what is written, and what the history kept. */
@@ -163,16 +172,67 @@ export function describeVoiceNote(
   }
   const series = voice.seriesAhead / remaining;
   const calendar = [
-    ...(series > 0 && Math.abs(voice.ordinaryMonthly + series - voice.monthly) > 10 ? [`in calendario ${euro(series)} al mese`] : []),
+    ...(series > 0 && Math.abs(voice.ordinaryAhead / remaining + series - voice.monthly) > 10 ? [`in calendario ${euro(series)} al mese`] : []),
     ...(promised ? [`già promessi ${euro(voice.promised)}`] : []),
   ];
   if (calendar.length > 0) return { tone: 'calendar', text: calendar.join(' · ') };
   if (proposed !== 'annual' || voice.monthsWithSpending === 0) return null;
   if (voice.monthsWithSpending > 6) {
-    return { tone: 'muted', text: `${formatPercentageIt(voice.peakShare * 100, 0)} in un mese: meglio all'anno` };
+    return { tone: 'muted', text: `${formatPercentageIt((voice.peak / voice.total) * 100, 0)} in un mese: meglio all'anno` };
   }
   const count = voice.monthsWithSpending === 1 ? '1 mese' : `${voice.monthsWithSpending} mesi`;
   return { tone: 'muted', text: `${count} su ${voice.months}: meglio all'anno` };
+}
+
+export interface ReplacedNote {
+  /** The line under the name: how many rows, and why they left the forecast. */
+  summary: string;
+  /** What it opens on: one sentence per series, then what the rows still count in. */
+  detail: string;
+}
+
+/** «Da dicembre 2025 ad agosto 2026, 500 € al mese.», without the capital and the full stop. */
+function describeReplacedRows(rows: VoiceReplacement['rows']): string {
+  const from = rows[0];
+  const to = rows[rows.length - 1];
+  if (rows.length === 1) {
+    // A row without a certain day, or set aside in another month than its payment, is named by the month it weighs on.
+    const when = hasNoDay(from.row) || isSetAside(from.row) ? monthLabel(from.month) : longDay(toDate(from.row.date));
+    return `${when}, ${euro(from.row.amount)}`;
+  }
+  const amounts = rows.map(({ row }) => Math.abs(row.amount));
+  const low = Math.min(...amounts);
+  const high = Math.max(...amounts);
+  // Compared as printed: 12,20 and 12,40 are both 12 €.
+  const amount = euro(low) === euro(high) ? euro(low) : `tra ${formatNumberIt(low, 0)} e ${euro(high)}`;
+  const range = `da ${monthLabel(from.month)} ${toMonth(to.month)}, ${amount}`;
+  // One row a month at most, so a month left out is one row short.
+  return to.month - from.month + 1 === rows.length ? `${range} al mese` : `${rows.length} voci ${range} ciascuna`;
+}
+
+/**
+ * The second note of a row (D-PB27): the rows written by hand that a series replaced, counted once. It opens on which
+ * ones, because a rule that takes money out of a forecast must be checkable; null when there are none.
+ */
+export function describeReplaced(replaced: readonly VoiceReplacement[]): ReplacedNote | null {
+  const count = replaced.reduce((sum, { rows }) => sum + rows.length, 0);
+  if (count === 0) return null;
+  const one = count === 1;
+  const summary = replaced.some(({ ahead }) => ahead)
+    ? one
+      ? '1 voce a mano ora è in serie: contata una volta'
+      : `${count} voci a mano ora sono in serie: contate una volta`
+    : `${one ? '1 voce' : `${count} voci`} a mano di una serie finita: fuori dalla previsione`;
+
+  const sentences = replaced.map(({ first, rows, countedUntil }) => {
+    const what = describeReplacedRows(rows);
+    const named = replaced.length > 1 ? `${reminderName(first)}: ${what}` : what.charAt(0).toUpperCase() + what.slice(1);
+    if (countedUntil === null) return `${named}.`;
+    return `${named}. Nella previsione ${rows.length === 1 ? 'conta' : 'contano'} fino ${toMonth(countedUntil)}.`;
+  });
+  const partly = replaced.some(({ countedUntil }) => countedUntil !== null);
+  sentences.push(`${one ? 'Resta' : 'Restano'} nella media${partly ? '' : ', non nella previsione'}.`);
+  return { summary, detail: sentences.join(' ') };
 }
 
 export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above' | 'short'; text: string };

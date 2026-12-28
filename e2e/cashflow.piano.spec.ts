@@ -211,3 +211,24 @@ test('the expenses already in the calendar enter the plan, and «Aggiungili» pu
     await removeCommitment('piano-im3-regali');
   }
 });
+
+test('rows by hand that became a series are counted once, and the note says which (PB3)', async ({ page }) => {
+  // The course is a series of 100 from September: June, July and August by hand would add 300 a year to its 1.200.
+  const byHand = [6, 7, 8].map((month) => ({ id: `piano-pb3-${month}`, day: `2026-0${month}-05` }));
+  try {
+    for (const { id, day } of byHand) await addCommitment(id, { id: 'corso', name: 'Corso di inglese' }, 100, day);
+    const dialog = await openPlan(page);
+    await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
+    await expect(dialog.locator('[data-plan-verdict]')).toContainText(/2\.700\s*€ oltre i 26\.400\s*€/);
+    const course = dialog.locator('tr[data-voice="Corso di inglese"]');
+    await expect(course.locator('td').nth(2)).toHaveText(/^1\.200\s*€$/);
+
+    const note = course.getByRole('button', { name: '3 voci a mano ora sono in serie: contate una volta' });
+    await expect(note).toHaveAttribute('aria-expanded', 'false');
+    await note.click();
+    await expect(note).toHaveAttribute('aria-expanded', 'true');
+    await expect(course).toContainText(/Da giugno 2026 ad agosto 2026, 100\s*€ al mese\. Restano nella media, non nella previsione\./);
+  } finally {
+    for (const { id } of byHand) await removeCommitment(id);
+  }
+});

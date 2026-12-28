@@ -60,6 +60,7 @@ import {
   describeForecastGap,
   describeIncomeTargets,
   describePlanOpening,
+  describeReplaced,
   describeVoiceNote,
 } from '@/lib/utils/budgetPlanNarrative';
 import {
@@ -356,6 +357,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
       forecast,
       spent: remaining < 12 ? forecast.spentInClosedMonths : forecast.total,
       note: describeVoiceNote(forecast, remaining, voice && !budget ? proposed : null, readable),
+      replaced: describeReplaced(forecast.replaced),
       draft,
       period,
       proposal: voice && !budget ? forecastAmount(forecast, period, remaining) : null,

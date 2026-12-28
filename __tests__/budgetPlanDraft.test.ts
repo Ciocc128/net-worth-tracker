@@ -43,9 +43,10 @@ const item = (id: string, amount: number, extra: Partial<BudgetItem> = {}): Budg
 });
 const voice = (categoryId: string): DraftVoice => ({ kind: 'expense', scope: 'category', categoryId, categoryName: categoryId });
 
+// Over 12 months, unless a test says otherwise.
 const forecast = (extra: Partial<VoiceForecast> = {}): VoiceForecast => ({
-  months: 12, total: 1200, monthly: 100, monthsWithSpending: 12, peakShare: 1 / 12, spentInClosedMonths: 0, spentToDate: 0, setAsideInClosedMonths: 0,
-  ordinaryMonthly: 100, seriesAhead: 0, singlesAhead: 0, promised: 0, forecast: 1200, hasOpenMonthlySeries: false, ...extra,
+  months: 12, total: 1200, monthly: 100, monthsWithSpending: 12, peak: 100, spentInClosedMonths: 0, spentToDate: 0, setAsideInClosedMonths: 0,
+  ordinaryMonthly: 100, ordinaryAhead: (extra.ordinaryMonthly ?? 100) * 12, replaced: [], seriesAhead: 0, singlesAhead: 0, promised: 0, forecast: 1200, hasOpenMonthlySeries: false, ...extra,
 });
 const line = (budget: BudgetItem | null, voiceForecast = forecast()): PlanCategory => ({
   categoryId: budget?.id ?? 'x', name: budget?.id ?? 'x', type: 'variable', forecast: voiceForecast, budget,
@@ -205,7 +206,7 @@ describe('the words of the window', () => {
     const course = forecast({ total: 300, monthly: 25, ordinaryMonthly: 0, seriesAhead: 1200, monthsWithSpending: 3 });
     expect(describeVoiceNote(course, 12, 'monthly')).toEqual({ tone: 'calendar', text: expect.stringMatching(/^in calendario 100\s€ al mese$/) });
     expect(describeVoiceNote(forecast({ monthsWithSpending: 6 }), 12, 'annual')?.text).toBe("6 mesi su 12: meglio all'anno");
-    expect(describeVoiceNote(forecast({ monthsWithSpending: 9, peakShare: 0.5 }), 12, 'annual')?.text).toBe("50% in un mese: meglio all'anno");
+    expect(describeVoiceNote(forecast({ monthsWithSpending: 9, peak: 600 }), 12, 'annual')?.text).toBe("50% in un mese: meglio all'anno");
     expect(describeVoiceNote(forecast(), 12, null)).toBeNull();
   });
 

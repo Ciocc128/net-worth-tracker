@@ -53,6 +53,12 @@
   (`planWindow`), never the monthly totals. The plan is saved in `budgets/{uid}.yearPlans['YYYY']`: the document is
   REPLACED, so every writer of `saveBudgetConfig` passes back the plans it does not change; no savings = no plan
   (`upsertYearPlan`).
+- **An expense that became a series is counted once** (PB3, 2026-12-28, doc/pianificazione-budget/README.md § 11): `replacedBySeries`, run once
+  per reader, finds the history's rows written by hand that a recurring series now stands for (same category and subcategory, within 20% or
+  1 €, one a month going back from the start, one row to one series at most, in ONE order from the latest start; instalments never). They
+  leave `ordinaryMonthly` but stay in `total` and in the average. **Read `ordinaryAhead` for the months left, never `ordinaryMonthly × remaining`**:
+  it also holds the months before a series that starts later on. The note is `describeReplaced`, a closed line under the row's own note: a rule
+  that takes money out of a forecast must show what it took.
 - **ONE month-end estimate** (CF1, D-CF4, D-CF23): `projectMonthEnd` in `lib/utils/spendingProjection.ts` — fixed and
   debt rows booked count once, the variable pace runs on the days left, the scheduled rows are added. The weekly
   email's per-item forecast keeps `buildSpendingForecast` with `resolveItemPace` (a fixed item never follows the pace;
