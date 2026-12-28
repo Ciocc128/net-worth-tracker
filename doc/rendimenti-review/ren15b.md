@@ -404,6 +404,8 @@ Published by hand by Giorgio **before 2**: the index `assetTransactions(userId, 
 What the code of 2 settles, beyond the text above:
 
 - `superseded` also covers C24: the snapshot of the month that was read is written, without `captureId`, because the stored copy is later.
+- The two rereadings of step 5 are counted once per photo, the snapshot alone included.
+- For the calendar an instant is cut to the millisecond, never rounded: the SDK's `Timestamp.toDate()` rounds, and gives the last instant of March to April.
 - `createTime` is written with nine decimals always, so two of them sort as strings. A date keeps the ordinary ISO form unless it has something below the millisecond.
 - A figure that is not finite makes the copy fail, instead of becoming `null` in silence. The snapshot is saved.
 - The transaction that publishes recognises its own `captureId`: the SDK runs it again by itself when a commit's answer is lost.
@@ -422,6 +424,9 @@ Gates of the writer, with invented data:
 | `account:remove`, backup registry | Emulator |
 
 The test project does not exist yet: creating one, or using a quiet moment of the real one, is Giorgio's choice before task 2.
+
+Measured on 2026-12-28, production project, invented account with 300 expenses: a whole snapshot 485 ms (median of 5, most 542); a trade alone 112 ms (most 184), during a snapshot 135 ms (most 260).
+On a real account, one reading 266 ms and a copy at 3.6% of the limit. The nights are still to be read from `npm run cron:status`.
 
 Rolling back the reader needs nothing. Rolling back the writer leaves valid pairs usable until the next snapshot, which has no `captureId`.
 
@@ -454,7 +459,7 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 ## 9. To prove before the code
 
 1. A read-only transaction fixed at a `readTime` behaves the same for documents, queries and empty queries, on the emulator and on the test project. Codex checked in SDK 9.3.1 that `readTime` is exposed by document and query snapshots and accepted
-   as an option. **Emulator: proved on 2026-12-28** (`ren15bEmulator.test.ts`). A real project: still to do, with `snapshot-capture:check -- --prova`.
+   as an option. **Proved on 2026-12-28** on the emulator (`ren15bEmulator.test.ts`) and on the production project with an invented account (`snapshot-capture:check -- --prova`).
 2. The storage of `rows` on a real test project (C18).
 3. The weight of the first answer: about 110 KB of JSON for 300 rows, before compression. If the page slows down, fields that only REN1 needs may be left out, never those that build the measure on a cache hit: C12 and C7 must stay green.
 
@@ -534,3 +539,12 @@ A new Claude session checked `010987b5..6642db53`: R1–R3 closed, one more on t
 | S1 «Sostituisci» unlinks the row, and the payslip then finds it changed | Blocking | `deletePayslip` says which row it unlinked and the comparison expects that one without its link; any other change is still refused |
 | S2 A value date in the month after the period: the written row is not found again | Not blocking, already on main | Backlog |
 | S3 «Elimina», then the same PDF without reloading: a second income | Already on main | Fixed here on the owner's choice (2026-12-28): deleting a payslip reads the income rows again, also for a «Sostituisci» whose save fails, and the box waits while they are read |
+
+Codex, review of the code of PR 2 (#412) on `29b23b7e`, 2026-12-28. Verdict: not approvable. The three blocking findings confirmed on the code and fixed, each with a test that fails without the fix:
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| T1 The snapshot alone starts the count of the tries again, and a fourth publication replaces another writer's figures | Blocking | One count per photo (`saveAlone` goes on from the attempt it is given) |
+| T2 `Timestamp.toDate()` rounds: the last instant of 31 March is read as 1 April, for the day and for the month of a contribution | Blocking | `calendarDate` cuts to the millisecond; the stored and compared time stays whole |
+| T3 `--prova` cleans up while the snapshot can still write | Blocking | `waitForAll`: the clean-up waits for both operations. The trial of 2026-12-28 ran before this and ended with no error, so the case did not occur |
+| T4 The log says «copied» also when the copy was not published | Not blocking | Two messages |

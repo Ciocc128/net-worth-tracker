@@ -46,9 +46,18 @@ const copied = (doc: QueryDocumentSnapshot): CapturedSource => ({ id: doc.id, cr
 /** Firestore stores and accepts a time to the microsecond: what is written must equal what was read. */
 const toMicros = (instant: Timestamp) => new Timestamp(instant.seconds, Math.floor(instant.nanoseconds / 1000) * 1000);
 
+/** For the calendar only. `Timestamp.toDate()` ROUNDS to the millisecond: the last instant of March would be of April. */
+export const calendarDate = (instant: Timestamp) => new Date(instant.toMillis());
+
 function timeOf(readTime: Timestamp) {
   const readAt = toMicros(readTime);
-  return { readAt, day: getItalyDateIso(readAt.toDate()), month: italyMonthOf(readAt.toDate()) };
+  const date = calendarDate(readAt);
+  return { readAt, day: getItalyDateIso(date), month: italyMonthOf(date) };
+}
+
+function effectMonthOf(data: StoredData): string {
+  const date = (value: unknown) => (value instanceof Timestamp ? calendarDate(value) : value);
+  return valueEffectMonth({ ...data, createdAt: date(data.createdAt), date: date(data.date) } as PensionContribution);
 }
 
 async function readSources(get: (query: Query) => Promise<QuerySnapshot>, userId: string, month: ItalyMonth): Promise<CaptureSources> {
@@ -68,7 +77,7 @@ async function readSources(get: (query: Query) => Promise<QuerySnapshot>, userId
     expenses: expenses.docs.map(copied),
     trades: trades.docs.map(copied),
     dividends: dividends.docs.map(copied),
-    contributions: contributions.docs.filter((doc) => valueEffectMonth(doc.data() as PensionContribution) === monthKey).map(copied),
+    contributions: contributions.docs.filter((doc) => effectMonthOf(doc.data()) === monthKey).map(copied),
   };
 }
 

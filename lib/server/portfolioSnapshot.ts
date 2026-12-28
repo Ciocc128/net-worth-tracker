@@ -12,7 +12,7 @@ import { calculateCurrentAllocation } from '@/lib/services/assetAllocationServic
 import { updateUserAssetPrices, type PriceUpdateResult } from '@/lib/helpers/priceUpdater';
 import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import { settleDueBalances } from '@/lib/server/cashSettlement';
-import { publishAlone, publishPair, readAccount, readMonthAtOneInstant, type AccountReading, type MonthReading } from '@/lib/server/snapshotCapture';
+import { calendarDate, publishAlone, publishPair, readAccount, readMonthAtOneInstant, type AccountReading, type MonthReading } from '@/lib/server/snapshotCapture';
 import { getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { buildSnapshotCapture, type SnapshotCapture } from '@/lib/utils/runningMonthCapture';
 import {
@@ -22,7 +22,7 @@ import {
   type SnapshotFigures,
 } from '@/lib/utils/snapshotDocument';
 
-/** After the first try, how many times a photo is taken again because somebody else wrote the month (§ 3.2 step 5). */
+/** After the first try, how many times a photo is taken again because somebody else wrote the month (§ 3.2 step 5), with or without its copy. */
 const RETRIES_WHEN_MOVED = 2;
 
 /**
@@ -141,7 +141,7 @@ export async function createPortfolioSnapshot(
     const prices = await prepareAccount(userId, settledFor);
     const result = await photographMonth(userId, settledFor, prices, { writtenBy, writtenByUid });
     if (!('dayChanged' in result)) return result;
-    settledFor = result.dayChanged.toDate();
+    settledFor = calendarDate(result.dayChanged);
   }
   throw new Error('The Italian day changed twice while the snapshot was being taken');
 }
@@ -177,10 +177,13 @@ async function photographMonth(userId: string, settledFor: Date, priceUpdate: Pr
     };
   };
 
-  /** The snapshot without its copy: a copy that fails never costs the month its value. */
-  const saveAlone = async (first: AccountReading | null, attemptedId: string | null, attempted: CaptureOutcome): Promise<PortfolioSnapshotResult | DayChanged> => {
-    for (let attempt = 0; ; attempt++) {
-      const reading = attempt === 0 && first ? first : await readAccount(userId, day, expectedMonth);
+  /**
+   * The snapshot without its copy: a copy that fails never costs the month its value. It goes on from `firstAttempt`: the
+   * tries already spent on the pair count, or a fourth publication could replace the figures of somebody else.
+   */
+  const saveAlone = async (firstAttempt: number, first: AccountReading | null, attemptedId: string | null, attempted: CaptureOutcome): Promise<PortfolioSnapshotResult | DayChanged> => {
+    for (let attempt = firstAttempt; ; attempt++) {
+      const reading = attempt === firstAttempt && first ? first : await readAccount(userId, day, expectedMonth);
       if ('dayChanged' in reading) return reading;
       if (reading.assets.length === 0) return { status: 'no-assets', snapshotId: null };
       const figures = figuresOf(userId, reading);
@@ -198,7 +201,7 @@ async function photographMonth(userId: string, settledFor: Date, priceUpdate: Pr
       reading = await readMonthAtOneInstant(userId, day, expectedMonth);
     } catch (error) {
       console.error(`Error reading the month at one instant for user ${userId}:`, error);
-      return saveAlone(null, null, 'failed');
+      return saveAlone(attempt, null, null, 'failed');
     }
     if ('dayChanged' in reading) return reading;
     if (reading.assets.length === 0) return { status: 'no-assets', snapshotId: null };
@@ -215,13 +218,14 @@ async function photographMonth(userId: string, settledFor: Date, priceUpdate: Pr
       const saved = built.capture.oversize ? 'oversize' : 'saved';
       if (outcome.kind !== 'moved') {
         const rows = Object.values(sources).reduce((sum, list) => sum + list.length, 0);
-        console.log(`Movements copied with the snapshot for user ${userId}`, { rows, bytes: built.bytes, outcome: outcome.kind, attempt });
+        const line = outcome.kind === 'written' ? 'Movements copied with the snapshot' : 'Snapshot saved without its movements, the stored copy is later,';
+        console.log(`${line} for user ${userId}`, { rows, bytes: built.bytes, oversize: built.capture.oversize, attempt });
         return finish(reading, outcome.kind === 'written' ? saved : 'superseded', outcome.existing, figures, prices);
       }
       if (attempt === RETRIES_WHEN_MOVED) return finish(reading, 'superseded', outcome.existing, figures, prices, outcome.existing ?? {});
     } catch (error) {
       console.error(`Error copying the month's movements for user ${userId}:`, error);
-      return saveAlone(reading, built && captureId, built?.capture.oversize ? 'oversize' : 'saved');
+      return saveAlone(attempt, reading, built && captureId, built?.capture.oversize ? 'oversize' : 'saved');
     }
   }
 }

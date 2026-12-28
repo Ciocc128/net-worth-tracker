@@ -12,6 +12,7 @@
 import { randomUUID } from 'node:crypto';
 import { backupAdminApp } from './lib/backup/adminApp';
 import { confirmProductionWrite } from './lib/confirmProduction';
+import { waitForAll } from './lib/waitForAll';
 
 const USAGE = 'usage: npm run snapshot-capture:check -- (--email <email> | --prova)';
 const CAPTURES = 5;
@@ -52,6 +53,7 @@ async function trial(db: FirebaseFirestore.Firestore) {
   const etf = db.collection('assets').doc(`${uid}-etf`);
   const cash = db.collection('assets').doc(`${uid}-conto`);
   let units = 0;
+  console.info(`conto di prova: ${uid}`);
 
   /** One unit at 1 € paid from the account: the total never moves, and the holding counts the trades. */
   const trade = async () => {
@@ -89,7 +91,7 @@ async function trial(db: FirebaseFirestore.Firestore) {
       const writer = (async () => {
         while (running) during.push(await trade());
       })();
-      const [result] = await Promise.all([photo, writer]);
+      const [result] = await waitForAll([photo, writer]);
       if (result.status === 'no-assets') throw new Error('conto di prova senza strumenti');
 
       if (result.capture !== 'saved') {

@@ -16,6 +16,7 @@ vi.mock('@/lib/services/hallOfFameService.server', () => ({ updateHallOfFame: vi
 
 import { adminDb, bearer, fake } from './helpers/adminFake';
 import { createPortfolioSnapshot } from '@/lib/server/portfolioSnapshot';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { POST as manualRoute } from '@/app/api/portfolio/snapshot/manual/route';
 import { POST as restoreRoute } from '@/app/api/portfolio/snapshot/restore/route';
 
@@ -52,6 +53,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   adminDb.runTransaction = realRun;
+  vi.mocked(console.log).mockClear();
   setClock(EVENING);
   fake.reset();
   fake.allow(UID);
@@ -229,6 +231,24 @@ describe('somebody else writes meanwhile', () => {
     expect(fake.get(COPY)).toBeUndefined();
   });
 
+  it('the tries are counted once for the month: a copy that fails at the third does not start them again', async () => {
+    let n = 0;
+    let readings = 0;
+    around(async (options, go) => {
+      if (options?.readOnly) {
+        // Building the copy of the third reading fails, so the third publication is of the snapshot alone.
+        if (++readings === 3) fake.set('expenses/bad', expense('2025-03-05T11:00:00Z', NaN));
+      } else if (n < 3) {
+        fake.set(march, { userId: UID, year: 2025, month: 3, totalNetWorth: 2000, liquidNetWorth: 2000, updatedAt: at(`2025-03-10T18:00:0${++n}Z`), writtenBy: 'manual' });
+      }
+      return go();
+    });
+    // Three publications found another writer: his 2000 stays. A fourth would have put 1000 in its place.
+    expect(await take()).toMatchObject({ status: 'updated', capture: 'superseded', data: { totalNetWorth: 2000 } });
+    expect(n).toBe(3);
+    expect(fake.get(march)).toMatchObject({ totalNetWorth: 2000, writtenBy: 'manual' });
+  });
+
   it('the snapshot alone has the same check: a manual figure entered after the reading is read again before it is replaced', async () => {
     around(async (options, go, published) => {
       if (options?.readOnly) return go();
@@ -258,6 +278,38 @@ describe('somebody else writes meanwhile', () => {
 });
 
 describe('across midnight', () => {
+  // 31 March at 23:59:59.9999 in Italy: `Timestamp.toDate()` rounds it to midnight, 1 April.
+  const lastInstant = new Timestamp(at('2025-03-31T21:59:59Z').seconds, 999_900_000);
+
+  it('the last tenth of a millisecond of March is still March', async () => {
+    expect(getItalyDateIso(lastInstant.toDate())).toBe('2025-04-01');
+    const { readMonthAtOneInstant } = await import('@/lib/server/snapshotCapture');
+    const real = adminDb.collection;
+    const spy = vi.spyOn(adminDb, 'collection').mockImplementation((name: string) => {
+      const collection = real(name);
+      return name !== 'monthly-snapshots' ? collection : { ...collection, doc: (id?: string) => {
+        const ref = collection.doc(id);
+        return { ...ref, get: async () => ({ ...(await ref.get()), readTime: lastInstant }) };
+      } };
+    });
+    const reading = await readMonthAtOneInstant(UID, '2025-03-31', { year: 2025, month: 3 });
+    spy.mockRestore();
+    expect(reading).toMatchObject({ day: '2025-03-31', month: { year: 2025, month: 3 } });
+    // The time itself stays whole: it is what the transaction reads at and what is stored.
+    expect((reading as { readAt: Timestamp }).readAt.isEqual(lastInstant)).toBe(true);
+  });
+
+  it('a contribution created in that instant is of March, not of April’s copy', async () => {
+    fake.set('pensionContributions/tfr', { userId: UID, assetId: 'fondo', source: 'tfr', amount: 100, date: at('2025-03-31T11:00:00Z'), createdAt: lastInstant });
+    setClock('2025-04-02T18:00:00Z');
+    await take();
+    expect(idsOf('contributions')).toEqual([]);
+    setClock('2025-03-31T18:00:00Z');
+    fake.docs.delete(COPY);
+    await take();
+    expect(idsOf('contributions')).toEqual(['tfr']);
+  });
+
   it('C16: started on 31 March at 23:59:58, read on 1 April: everything is of April', async () => {
     setClock('2025-03-31T21:59:58Z');
     fake.set('expenses/march', expense('2025-03-31T11:00:00Z', -50));
@@ -302,6 +354,10 @@ describe('across midnight', () => {
     expect(fake.get(march)).not.toHaveProperty('captureId');
     expect(fake.get(april)).toMatchObject({ totalNetWorth: 1500, captureId: fake.get(COPY)!.captureId });
     expect(fake.get(COPY)).toMatchObject({ month: 4 });
+    // Finding 4: March's line must not say that its movements were copied.
+    const lines = vi.mocked(console.log).mock.calls.map(([line]) => String(line));
+    expect(lines.filter((line) => line.startsWith('Movements copied'))).toHaveLength(1);
+    expect(lines.filter((line) => line.startsWith('Snapshot saved without'))).toHaveLength(1);
   });
 });
 
