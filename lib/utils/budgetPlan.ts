@@ -854,7 +854,7 @@ export function computeBudgetPlan({ lines, remaining, income, savings, outside, 
     spentSoFar,
     expected,
     over: status === 'ok' ? expected - limit! : null,
-    proposedCeiling: computable ? Math.max(0, Math.floor(cents(limit! - spentSoFar) / (remaining * 1000)) * 10) : null,
+    proposedCeiling: computable ? Math.max(0, Math.floor(withoutResidue(limit! - spentSoFar) / (remaining * 10)) * 10) : null,
     bar,
     ceilingExcess: excess > 10 ? excess : null,
     annualShare:

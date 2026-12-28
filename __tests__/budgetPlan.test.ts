@@ -343,6 +343,13 @@ describe('the income and the account of the plan', () => {
     expect(short.proposedCeiling).toBe(520);
   });
 
+  it('keeps a real fraction of a cent under the ten, as a percentage of savings leaves', () => {
+    // 30 % of 30857,14 is 9257,142: 21599,998 are left, 1799,99983 a month, so 1790.
+    const savings = savingsInEuro(30857.14, 'percent', 30);
+    const plan = computeBudgetPlan({ lines: [], remaining: 12, income: 30857.14, savings, outside: 0, ceiling: undefined });
+    expect(plan.proposedCeiling).toBe(1790);
+  });
+
   it('knows when no December is in the income (39)', () => {
     const pay = [...monthly(2026, 1, 11, 2000, 'stipendio', { type: 'income' }), row(2026, 12, 4000, 'stipendio', { type: 'income' })];
     expect(proposeIncome({ rows: pay, now: DECEMBER })).toMatchObject({ income: 24000, months: 11, missingDecember: true });
