@@ -1,7 +1,7 @@
 # Piano di accumulo più semplice (dossier)
 
 ```
-Categoria: critico e diffuso (SP1–SP4); critico (SP6); normale (SP5) — proposta, da confermare dal proprietario
+Categoria: critico e diffuso (SP1–SP4); critico (SP6); normale (SP5) — approvata dal proprietario il 28/12/2026
 Motivo: SP1–SP4 cambiano le quote da comprare e ciò che il piano salva (`recalibrateInstallment`, `scheduleInstallments`,
         `setInstallmentLine`, `revisePlan`); le stesse cifre alimentano Bilanciamento, la catena e la revisione
         trimestrale (`reentries` in `app/dashboard/allocation/page.tsx`, letto da `rebalanceReview.ts`).
