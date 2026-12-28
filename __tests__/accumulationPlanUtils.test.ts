@@ -10,7 +10,8 @@ import {
   computeUsableLiquidity,
   computeTotalPurchases,
   scheduleInstallments,
-  recalibrateInstallment,
+  consecutiveSlots,
+  type PositionState,
   projectPlanOutcome,
   toMonthKey,
   addMonths,
@@ -21,7 +22,7 @@ import {
   type PlanDeps,
   summarizeReserve,
 } from '@/lib/utils/accumulationPlanUtils';
-import type { AccumulationPlan, PlanPosition, PlanLiquidity, PlanDisposal } from '@/types/accumulationPlan';
+import type { PlanPosition, PlanLiquidity, PlanDisposal } from '@/types/accumulationPlan';
 
 let seq = 0;
 function makeAsset(overrides: Partial<Asset> = {}): Asset {
@@ -141,7 +142,7 @@ describe('computeUsableLiquidity', () => {
     expect(result.belowReserve).toBe(true);
   });
 
-  it('excludes executed and skipped disposals, sums E × monthsRemaining', () => {
+  it('excludes executed and skipped disposals, sums E × the months after the first (D-SP16)', () => {
     const disposals: PlanDisposal[] = [
       { assetId: 'xdem', estimatedProceedsEur: 120, status: 'planned' },
       { assetId: 'eimi', estimatedProceedsEur: 999, status: 'executed' },
@@ -151,9 +152,8 @@ describe('computeUsableLiquidity', () => {
     expect(result.sourceCashEur).toBe(25000);
     expect(result.availableNowEur).toBe(15000);
     expect(result.disposalProceedsEur).toBe(120);
-    expect(result.inflowTotalEur).toBe(6000);
-    expect(result.L0).toBe(15120);
-    expect(result.L).toBe(21120);
+    expect(result.inflowTotalEur).toBe(5500);
+    expect(result.L).toBe(20620);
     expect(result.belowReserve).toBe(false);
   });
 });
@@ -211,6 +211,12 @@ describe('computeTotalPurchases', () => {
   });
 });
 
+/** A calendar from October 2026 with all of `L` in the accounts from the first month. */
+function schedule(states: PositionState[], L: number, months: number) {
+  const slots = consecutiveSlots('2026-10', months);
+  return scheduleInstallments({ states, slots, availability: Object.fromEntries(slots.map((slot) => [slot.index, L])) });
+}
+
 describe('scheduleInstallments', () => {
   it('only integer quantities, never on an asset other than buyAssetId', () => {
     const states = resolvePositionStates(
@@ -221,8 +227,7 @@ describe('scheduleInstallments', () => {
       byId(VWCE, CRRY),
       deps
     );
-    const totals = computeTotalPurchases(states, 12000);
-    const { installments, residualEur } = scheduleInstallments(totals, states, 12, '2026-10');
+    const { installments, residualEur } = schedule(states, 12000, 12);
 
     let spentP1 = 0;
     let spentP2 = 0;
@@ -246,7 +251,7 @@ describe('scheduleInstallments', () => {
     );
     // Force a monthly share of 110€ over 2 months (total 220€, price 145€): month 1 carries, month 2 (+
     // the closing sweep) must buy the share.
-    const { installments, residualEur } = scheduleInstallments({ p1: 220 }, crryState, 2, '2026-10');
+    const { installments, residualEur } = schedule(crryState, 220, 2);
     const totalQuantity = installments.reduce(
       (sum, i) => sum + i.lines.reduce((s, l) => s + l.plannedQuantity, 0),
       0
@@ -262,7 +267,7 @@ describe('scheduleInstallments', () => {
       byId(expensive),
       deps
     );
-    const { installments, residualEur } = scheduleInstallments({ p1: 5000 }, state, 6, '2026-10');
+    const { installments, residualEur } = schedule(state, 5000, 6);
     expect(installments.every((i) => i.lines.length === 0)).toBe(true);
     expect(residualEur).toBeCloseTo(5000, 4);
   });
@@ -275,7 +280,7 @@ describe('scheduleInstallments', () => {
     );
     const total = 5000;
     const N = 6;
-    const { installments } = scheduleInstallments({ p1: total }, state, N, '2026-10');
+    const { installments } = schedule(state, total, N);
     let cumulative = 0;
     installments.forEach((installment, i) => {
       cumulative += installment.lines.reduce((s, l) => s + l.plannedAmountEur, 0);
@@ -290,53 +295,10 @@ describe('scheduleInstallments', () => {
       byId(VWCE),
       deps
     );
-    const { installments, residualEur } = scheduleInstallments({ p1: 1000 }, state, 1, '2026-10');
+    const { installments, residualEur } = schedule(state, 1000, 1);
     expect(installments).toHaveLength(1);
     const spend = installments[0].lines.reduce((s, l) => s + l.plannedAmountEur, 0);
     expect(spend + residualEur).toBeCloseTo(1000, 4);
-  });
-});
-
-describe('recalibrateInstallment', () => {
-  function buildPlan(overrides: Partial<AccumulationPlan> = {}): AccumulationPlan {
-    const positions: PlanPosition[] = [
-      { id: 'p1', label: 'VWCE', targetPercentage: 100, memberAssetIds: ['vwce'], buyAssetId: 'vwce' },
-    ];
-    return {
-      id: 'plan1',
-      userId: 'u1',
-      name: 'Piano',
-      status: 'active',
-      startMonth: '2026-10',
-      months: 3,
-      liquidity: { sourceCashAssetIds: ['cash1'], reserveEur: 0, monthlyInflowEur: 0 },
-      positions,
-      disposals: [],
-      installments: [
-        { index: 1, month: '2026-10', lines: [{ positionId: 'p1', assetId: 'vwce', plannedQuantity: 3, priceEurAtPlan: 132.4, plannedAmountEur: 397.2, status: 'executed', executedQuantity: 2, executedAmountEur: 264.8 }], carryInEur: { p1: 0 } },
-      ],
-      createdAt: new Date(0),
-      updatedAt: new Date(0),
-      ...overrides,
-    };
-  }
-
-  it('reflects an installment executed with a different quantity than planned', () => {
-    const plan = buildPlan();
-    const cash = makeAsset({ id: 'cash1', name: 'Conto', assetClass: 'cash', quantity: 1, currentPrice: 10000 });
-    const result = recalibrateInstallment(plan, 1, byId(VWCE, cash), deps);
-    const line = result.lines.find((l) => l.positionId === 'p1')!;
-    expect(line.plannedQuantity).toBe(3);
-  });
-
-  it('a reduced cash inflow shrinks the installment and leaves the reserve untouched', () => {
-    const plan = buildPlan({ liquidity: { sourceCashAssetIds: ['cash1'], reserveEur: 900, monthlyInflowEur: 0 } });
-    const smallCash = makeAsset({ id: 'cash1', name: 'Conto', assetClass: 'cash', quantity: 1, currentPrice: 1000 });
-    const result = recalibrateInstallment(plan, 1, byId(VWCE, smallCash), deps);
-    expect(result.liquidity.availableNowEur).toBe(100);
-    expect(result.liquidity.belowReserve).toBe(false);
-    const line = result.lines.find((l) => l.positionId === 'p1')!;
-    expect(line.suggestedAmountEur).toBeLessThanOrEqual(100 + 1e-6);
   });
 });
 
@@ -348,8 +310,7 @@ describe('projectPlanOutcome', () => {
     ];
     const assets = byId(NTSG, CL2);
     const states = resolvePositionStates(positions, assets, deps);
-    const totals = computeTotalPurchases(states, 5000);
-    const { installments, residualEur } = scheduleInstallments(totals, states, 4, '2026-10');
+    const { installments, residualEur } = schedule(states, 5000, 4);
     const outcome = projectPlanOutcome(states, installments, residualEur, assets, positions, deps);
 
     expect(outcome.positions).toHaveLength(2);

@@ -250,7 +250,7 @@ describe('buildRebalanceReview — sales', () => {
   });
 
   it('criterion 9 and D-RC12: a class the PAC brings back is not sold, and with a PAC the review does not buy', () => {
-    const r = review({ assets: SKETCH, targets: SKETCH_TARGETS, cashInEur: 3000, model: SKETCH_MODEL, activePlan: { reentries: { commodity: '2027-06' } } });
+    const r = review({ assets: SKETCH, targets: SKETCH_TARGETS, cashInEur: 3000, model: SKETCH_MODEL, activePlan: { reentries: { commodity: '2027-06' }, endsBelow: [] } });
     expect(r.orders).toEqual([]);
     expect(r.skipped).toEqual([{ assetClass: 'commodity', why: 'reenter' }]);
     expect(r.noBuys).toBe('activePlan');
@@ -259,9 +259,15 @@ describe('buildRebalanceReview — sales', () => {
 
   it('with a PAC a class that does not come back is still sold, and the proceeds stay on the account', () => {
     // 2.100 − 31,20 = 2.068,80 left on the account.
-    const r = review({ assets: SKETCH, targets: SKETCH_TARGETS, model: SKETCH_MODEL, losses: [LOSS_2023], activePlan: { reentries: {} } });
+    const r = review({ assets: SKETCH, targets: SKETCH_TARGETS, model: SKETCH_MODEL, losses: [LOSS_2023], activePlan: { reentries: {}, endsBelow: [] } });
     expect(r.orders.map((o) => [o.side, o.assetId, o.quantity])).toEqual([['sell', 'ORO', 42]]);
     expect(r.cashLeftEur).toBe(2068.8);
+  });
+
+  it('case 20 (doc/accumulo-semplice): a class the plan takes under the band is not sold, and the reason is said', () => {
+    const r = review({ assets: SKETCH, targets: SKETCH_TARGETS, model: SKETCH_MODEL, losses: [LOSS_2023], activePlan: { reentries: {}, endsBelow: ['commodity'] } });
+    expect(r.orders).toEqual([]);
+    expect(r.skipped).toEqual([{ assetClass: 'commodity', why: 'planEndsBelow' }]);
   });
 
   it('a composite sold for one class lowers the other: the second class needs no sale of its own', () => {

@@ -129,13 +129,10 @@ export function useMeasureInstallment(ownerId: string, targets: AssetAllocationT
 
 export function useRevisePlan(ownerId: string) {
   const queryClient = useQueryClient();
-  return usePlanMutation(ownerId, async ({ planId, revision, input }: { planId: string; revision: PlanRevisionInput; input: RevisePlanInput }) => {
-    try {
-      await revisePlan(planId, revision, input);
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) });
-    }
-  });
+  return usePlanMutation(ownerId, ({ planId, revision, input }: { planId: string; revision: PlanRevisionInput; input: RevisePlanInput }) =>
+    // Also when it is refused: the model may be what changed.
+    revisePlan(planId, revision, input).finally(() => queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) }))
+  );
 }
 
 export function useClosePlan(ownerId: string) {

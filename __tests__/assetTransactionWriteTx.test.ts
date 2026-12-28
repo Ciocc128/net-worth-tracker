@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * Integration test for the trade-ledger write transaction (assetTransactionUseCase).
@@ -10,7 +10,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *
  * Covers: create with cash settlement, edit moving the settlement to a different cash account (two
  * aggregated deltas), delete reversing the cash, and the holdingStartDate: undefined → field-left-
- * untouched rule on the derived asset write.
+ * untouched rule on the derived asset write; and a trade registered from, confirmed on or taken off a line of the
+ * accumulation plan (doc/accumulo-semplice/README.md § 5.4, cases 16 and 24–26).
  */
 
 // ─── In-memory Firestore, keyed by `${collection}/${id}` ────────────────────
@@ -163,6 +164,12 @@ import {
   deleteAssetTransaction,
   TradeUseCaseError,
 } from '@/lib/server/assetTransactionUseCase';
+import { confirmPlanTrades, unlinkPlanTrades, type PlanLink } from '@/lib/server/accumulationPlanLines';
+import { toShownTrade } from '@/lib/utils/accumulationPlanWrites';
+import { docToAccumulationPlan } from '@/lib/utils/accumulationPlanDoc';
+import { docToAssetTransaction } from '@/lib/server/assetTransactionUseCase';
+import type { InstallmentLine } from '@/types/accumulationPlan';
+import type { PlanLineTarget } from '@/types/assetTransactions';
 import { resolveTradePriceEur } from '@/lib/server/tradeFxService';
 
 const OWNER = 'owner-1';
@@ -750,5 +757,150 @@ describe('assetTransactionUseCase — atomic write transaction', () => {
       await deleteAssetTransaction(OWNER, 't1');
       expect(feeRows()).toHaveLength(0);
     });
+  });
+});
+
+/**
+ * One write per action (doc/accumulo-semplice/README.md § 5.4). An invented plan of December and January that buys
+ * one share of `asset-1` at 250 € in each, from an account with 1.000 €.
+ */
+describe('a trade and its line of the accumulation plan change together', () => {
+  const PLAN = 'plan-1';
+  const DECEMBER: PlanLineTarget = { kind: 'installment', index: 1, positionId: 'pA' };
+  const buyLine = (extra: Partial<InstallmentLine> = {}): InstallmentLine => ({
+    positionId: 'pA', assetId: 'asset-1', plannedQuantity: 1, priceEurAtPlan: 250, plannedAmountEur: 250, status: 'planned', ...extra,
+  });
+  const installments = () => [
+    { index: 1, month: '2026-12', lines: [buyLine()], carryInEur: { pA: 0 } },
+    { index: 2, month: '2027-01', lines: [buyLine()], carryInEur: { pA: 0 } },
+  ];
+  const seedAccount = (balance: number) =>
+    store.set(docKey('assets', 'cash-1'), { userId: OWNER, assetClass: 'cash', type: 'cash', currency: 'EUR', quantity: balance, currentPrice: 1 });
+  function seedPlan(id = PLAN, overrides: Record<string, unknown> = {}) {
+    store.set(docKey('accumulationPlans', id), {
+      userId: OWNER, name: 'Piano', status: 'active', startMonth: '2026-12', months: 2,
+      liquidity: { sourceCashAssetIds: ['cash-1'], reserveEur: 0, monthlyInflowEur: 0 },
+      positions: [{ id: 'pA', label: 'A', targetPercentage: 100, memberAssetIds: ['asset-1'], buyAssetId: 'asset-1' }],
+      disposals: [], installments: installments(), createdAt: new Date(2026, 11, 1), updatedAt: new Date(2026, 11, 1),
+      ...overrides,
+    });
+  }
+  function seedTrade(id: string, pricePerUnit = 250) {
+    const date = new Date(2026, 11, 10);
+    store.set(docKey('assetTransactions', id), {
+      userId: OWNER, assetId: 'asset-1', type: 'buy', date, quantity: 1, pricePerUnit, priceEur: pricePerUnit, linkedCashAssetId: 'cash-1', createdAt: date, updatedAt: date,
+    });
+  }
+  /** What a window holds from the moment it opens: the calendar on screen and the plan's version. */
+  const opened = (overrides: Partial<PlanLink> = {}): PlanLink => ({
+    planId: PLAN, target: DECEMBER, expectedRevision: 0, calendar: { installments: installments(), residualEur: 500, sourceCashEur: 1000 }, ...overrides,
+  });
+  const register = (link: PlanLink, trade: Record<string, unknown> = {}) =>
+    createAssetTransaction(
+      OWNER,
+      { assetId: 'asset-1', type: 'buy', date: new Date(2026, 11, 15), quantity: 1, pricePerUnit: 250, linkedCashAssetId: 'cash-1', ...trade } as never,
+      { planLink: link } as never,
+    );
+  const plan = (id = PLAN) => docToAccumulationPlan(id, store.get(docKey('accumulationPlans', id))!);
+  const december = (id = PLAN) => plan(id).installments[0].lines[0];
+  const trades = () => [...store.keys()].filter((k) => k.startsWith('assetTransactions/'));
+  const shown = (id: string) => [toShownTrade(docToAssetTransaction(id, store.get(docKey('assetTransactions', id))!))];
+  const balance = () => store.get(docKey('assets', 'cash-1'))!.quantity;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 15, 12) });
+    store.clear();
+    mocks.counter.next = 0;
+    seedMeta();
+    seedAsset({ quantity: 0 });
+    seedAccount(1000);
+    seedPlan();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('case 16: two windows register the same 250 € line → one trade, one share, 250 € debited, the second refused', async () => {
+    const results = await Promise.allSettled([register(opened()), register(opened())]);
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect((results[1] as PromiseRejectedResult).reason.message).toBe('Il piano è cambiato, ricarica la pagina.');
+    expect(trades()).toHaveLength(1);
+    expect(store.get(docKey('assets', 'asset-1'))!.quantity).toBe(1);
+    expect(balance()).toBe(750);
+    const tradeId = trades()[0].split('/')[1];
+    expect(december()).toMatchObject({ status: 'executed', transactionIds: [tradeId], executedQuantity: 1, executedAmountEur: 250 });
+    expect(plan().revision).toBe(1);
+    expect(store.get(trades()[0])!.planRef).toEqual({ planId: PLAN, ...DECEMBER });
+  });
+
+  it('the accounts hold less than when the window opened: nothing is written', async () => {
+    seedAccount(900);
+    await expect(register(opened())).rejects.toThrow(/meno soldi di prima/);
+    expect(trades()).toHaveLength(0);
+    expect(balance()).toBe(900);
+    expect(december().status).toBe('planned');
+  });
+
+  it('a trade of another side, and a plan of another account, are refused whole', async () => {
+    seedAsset({ quantity: 5, averageCost: 200 });
+    seedTrade('t0');
+    await expect(register(opened(), { type: 'sell' })).rejects.toThrow();
+    seedPlan('other', { userId: 'someone-else' });
+    await expect(register(opened({ planId: 'other' }))).rejects.toThrow(/Il piano è cambiato/);
+    expect(trades()).toEqual(['assetTransactions/t0']);
+    expect(balance()).toBe(1000);
+  });
+
+  it('confirming links the trade both ways, without a second trade or debit', async () => {
+    seedTrade('t1');
+    await confirmPlanTrades(OWNER, opened(), shown('t1'));
+    expect(december()).toMatchObject({ status: 'executed', transactionIds: ['t1'], executedAmountEur: 250 });
+    expect(store.get(docKey('assetTransactions', 't1'))!.planRef).toEqual({ planId: PLAN, ...DECEMBER });
+    expect(trades()).toHaveLength(1);
+    expect(balance()).toBe(1000);
+  });
+
+  it('case 24: the trade is deleted before Conferma → refused, the line still to do, the plan unchanged', async () => {
+    seedTrade('t1');
+    const seen = shown('t1');
+    const before = JSON.stringify(store.get(docKey('accumulationPlans', PLAN)));
+    store.delete(docKey('assetTransactions', 't1'));
+    await expect(confirmPlanTrades(OWNER, opened(), seen)).rejects.toThrow('L’operazione è cambiata, ricarica la pagina.');
+    expect(JSON.stringify(store.get(docKey('accumulationPlans', PLAN)))).toBe(before);
+  });
+
+  it('case 25: its price goes from 250 to 200 € → refused; after reloading it is confirmed for 200 €', async () => {
+    seedTrade('t1');
+    const seen = shown('t1');
+    seedTrade('t1', 200);
+    await expect(confirmPlanTrades(OWNER, opened(), seen)).rejects.toThrow(/L’operazione è cambiata/);
+    expect(december().status).toBe('planned');
+    await confirmPlanTrades(OWNER, opened(), shown('t1'));
+    expect(december().executedAmountEur).toBe(200);
+  });
+
+  it('case 26: two lines, or two plans, confirm the same trade → the second is refused', async () => {
+    seedTrade('t1');
+    await confirmPlanTrades(OWNER, opened(), shown('t1'));
+    const january = opened({ target: { kind: 'installment', index: 2, positionId: 'pA' }, expectedRevision: 1, calendar: { installments: [installments()[1]], residualEur: 500, sourceCashEur: 1000 } });
+    await expect(confirmPlanTrades(OWNER, january, shown('t1'))).rejects.toThrow(/L’operazione è cambiata/);
+    seedPlan('plan-2');
+    await expect(confirmPlanTrades(OWNER, opened({ planId: 'plan-2' }), shown('t1'))).rejects.toThrow(/L’operazione è cambiata/);
+    expect(december('plan-2').status).toBe('planned');
+  });
+
+  it('case 26 on a plan confirmed before the trades named it: its own lines are read', async () => {
+    seedTrade('t1');
+    const [first, second] = installments();
+    seedPlan('plan-2', { status: 'completed', installments: [{ ...first, lines: [buyLine({ status: 'executed', transactionIds: ['t1'] })] }, second] });
+    await expect(confirmPlanTrades(OWNER, opened(), shown('t1'))).rejects.toThrow(/L’operazione è cambiata/);
+  });
+
+  it('«Scollega» reopens the line and leaves the trade in the ledger, free for another line', async () => {
+    seedTrade('t1');
+    await confirmPlanTrades(OWNER, opened(), shown('t1'));
+    await unlinkPlanTrades(OWNER, { planId: PLAN, target: DECEMBER, expectedRevision: 1 });
+    expect(december()).toEqual(buyLine());
+    expect(plan().revision).toBe(2);
+    expect(store.get(docKey('assetTransactions', 't1'))!.planRef).toBeUndefined();
+    expect(trades()).toHaveLength(1);
   });
 });

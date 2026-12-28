@@ -146,6 +146,6 @@ describe('the words for an instrument that is gone (§ 4.7)', () => {
   it('never prints a raw id: a fixed label and a plan note that points at the revision', async () => {
     const { DELETED_INSTRUMENT_LABEL, DELETED_INSTRUMENT_PLAN_NOTE } = await import('@/lib/utils/accumulationNarrative');
     expect(DELETED_INSTRUMENT_LABEL).toBe('Strumento eliminato');
-    expect(DELETED_INSTRUMENT_PLAN_NOTE).toBe('Strumento eliminato: rivedi il piano');
+    expect(DELETED_INSTRUMENT_PLAN_NOTE).toBe('Strumento eliminato: cambia il piano');
   });
 });

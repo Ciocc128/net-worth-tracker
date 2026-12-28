@@ -27,6 +27,8 @@ import {
   computeUsableLiquidity,
   computeTotalPurchases,
   scheduleInstallments,
+  computeAvailability,
+  consecutiveSlots,
   unitPriceEur,
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
@@ -99,7 +101,11 @@ function buildRealSchedule(
   const states = resolvePositionStates(positions, assetsById, deps);
   const usable = computeUsableLiquidity(liquidity, assetsById, [], months, deps);
   const totals = computeTotalPurchases(states, usable.L);
-  const schedule = scheduleInstallments(totals, states, months, startMonth);
+  const schedule = scheduleInstallments({
+    states,
+    slots: consecutiveSlots(startMonth, months),
+    availability: computeAvailability({ sourceCashEur: usable.sourceCashEur, liquidity, disposals: [], committed: [], assetsById, deps, currentIndex: 1, lastIndex: months }),
+  });
   return { states, usable, totals, schedule };
 }
 
@@ -203,8 +209,8 @@ describe('projectClassTrajectory — fixed-amount cash target (PR #4 review, ril
   ];
   const liquidity: PlanLiquidity = { sourceCashAssetIds: ['cash1'], reserveEur: 20000, monthlyInflowEur: 10000 };
   const assetsById = new Map(allAssets.map((a) => [a.id, a]));
-  const { schedule } = buildRealSchedule(positions, liquidity, assetsById, 2, '2026-10');
-  const plan = basePlan({ months: 2, liquidity, positions, installments: schedule.installments });
+  const { schedule } = buildRealSchedule(positions, liquidity, assetsById, 3, '2026-10');
+  const plan = basePlan({ months: 3, liquidity, positions, installments: schedule.installments });
 
   const points = projectClassTrajectory({
     plan,
@@ -217,11 +223,12 @@ describe('projectClassTrajectory — fixed-amount cash target (PR #4 review, ril
   });
 
   it('reads a non-cash class target from the SAME point, not the frozen baseline', () => {
-    // Reference numbers (doc/pac-ate.md §5.9): idx2 target 83,333 (was 80,000 frozen), drift 0.
-    const point2 = points.find((p) => p.index === 2)!;
-    expect(point2.byClass.equity?.targetPct).toBeCloseTo(83.3333, 3);
-    expect(point2.byClass.equity?.driftPp).toBeCloseTo(0, 6);
-    expect(point2.byClass.equity?.outOfBand).toBe(false);
+    // Two inflows of 10.000 € after the first month (D-SP16): (80.000 + 20.000) / 120.000 = 83,333 (was 80,000
+    // frozen), drift 0.
+    const last = points.find((p) => p.index === 3)!;
+    expect(last.byClass.equity?.targetPct).toBeCloseTo(83.3333, 3);
+    expect(last.byClass.equity?.driftPp).toBeCloseTo(0, 6);
+    expect(last.byClass.equity?.outOfBand).toBe(false);
   });
 
   it('also holds at the intermediate month, not just the last one', () => {
@@ -230,8 +237,8 @@ describe('projectClassTrajectory — fixed-amount cash target (PR #4 review, ril
     expect(point1.byClass.cash?.driftPp).toBeCloseTo(0, 6);
   });
 
-  it('§3 invariant 5 — every point stays at 0,00pp drift and in band, not just idx2', () => {
-    expect(points).toHaveLength(3); // idx 0..2
+  it('§3 invariant 5 — every point stays at 0,00pp drift and in band, not just the last', () => {
+    expect(points).toHaveLength(4); // idx 0..3
     for (const point of points) {
       for (const data of Object.values(point.byClass)) {
         expect(data!.driftPp).toBeCloseTo(0, 6);
@@ -362,11 +369,10 @@ describe('projectClassTrajectory — the plan spends the cash (PR #4 review, ril
     expect(pointN.byClass.cash?.currentPct).toBeCloseTo((expectedCashEur / totalEur) * 100, 6);
   });
 
-  it('§3 invariant 1 — belowReserve: cassa(N) ≥ riserva instead of the exact equality', () => {
-    // Only 3.000 € of cash against a 10.000 € reserve: availableNowEur floors at 0 (D4, "la
-    // riserva non si tocca mai"), so the plan's 10.000 € L comes entirely from the 5.000 €/month
-    // inflow. The position is priced far above what any month — or the closing sweep — can
-    // afford, so nothing is ever bought and the full L carries to residualEur.
+  it('§3 invariant 1 — under the reserve it is rebuilt first, then cassa(N) = riserva + residuo', () => {
+    // Only 3.000 € of cash against a 10.000 € reserve and 5.000 € a month for four months: the first inflow
+    // counted is the second month's, so L = 3.000 − 10.000 + 15.000 = 8.000. The position is priced far above
+    // what any month can afford: nothing is bought and the whole L is left.
     // A `bonds` bystander asset outside the plan stays fixed throughout, so cash's ABSOLUTE €
     // figure — not just a (degenerate, always-100%) ratio against itself — drives the assertion.
     const cash = makeAsset({ id: 'cash1', assetClass: 'cash', quantity: 1, currentPrice: 3000 });
@@ -379,11 +385,11 @@ describe('projectClassTrajectory — the plan spends the cash (PR #4 review, ril
     ];
     const liquidity: PlanLiquidity = { sourceCashAssetIds: ['cash1'], reserveEur: 10000, monthlyInflowEur: 5000 };
     const assetsById = new Map(allAssets.map((a) => [a.id, a]));
-    const { usable, schedule } = buildRealSchedule(positions, liquidity, assetsById, 2, '2026-10');
+    const { usable, schedule } = buildRealSchedule(positions, liquidity, assetsById, 4, '2026-10');
     expect(usable.belowReserve).toBe(true);
-    expect(schedule.residualEur).toBeCloseTo(usable.L, 6); // nothing affordable — the whole L carries.
+    expect(schedule.residualEur).toBeCloseTo(8000, 6);
 
-    const plan = basePlan({ months: 2, liquidity, positions, installments: schedule.installments });
+    const plan = basePlan({ months: 4, liquidity, positions, installments: schedule.installments });
     const points = projectClassTrajectory({
       plan,
       allAssets,
@@ -394,10 +400,9 @@ describe('projectClassTrajectory — the plan spends the cash (PR #4 review, ril
       currentIndex: 0,
     });
 
-    const cashEur = 3000 + schedule.residualEur; // cash0 + residual (nothing spent) — see rilievo 2.
-    expect(cashEur).toBeGreaterThanOrEqual(liquidity.reserveEur);
+    const cashEur = liquidity.reserveEur + schedule.residualEur; // = 3.000 + 5.000 × 3, nothing spent.
     const totalEur = cashEur + 50000; // equity never bought — cash plus the fixed bystander.
-    const pointN = points.find((p) => p.index === 2)!;
+    const pointN = points.find((p) => p.index === 4)!;
     expect(pointN.byClass.cash?.currentPct).toBeCloseTo((cashEur / totalEur) * 100, 6);
   });
 

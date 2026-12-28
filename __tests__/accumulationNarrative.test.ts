@@ -26,8 +26,6 @@ import {
   describeAccumulationOutcomeFooter,
   describeMonthsBarCaption,
   describeWeightsTotal,
-  describeRecalibration,
-  describeRecalibrationTotals,
   describeMeasuredOn,
   describeAccumuloDialogEyebrow,
   describeAccumuloModalEyebrow,
@@ -291,54 +289,6 @@ describe('describeWeightsTotal — above and below 100', () => {
   });
 });
 
-describe('describeRecalibration', () => {
-  it('names the position that shrank, where the freed quotas go, and the total delta', () => {
-    const text = narrativeToText(
-      describeRecalibration({
-        lines: [
-          { label: 'NTSG', plannedQuantity: 10, suggestedQuantity: 8 },
-          { label: 'VWCE', plannedQuantity: 5, suggestedQuantity: 7 },
-        ],
-        plannedTotalEur: 3868.1,
-        suggestedTotalEur: 3849.1,
-      }),
-    );
-    expect(text).toBe(`NTSG è salito più del previsto: la rata sposta 2 quote verso VWCE. Il totale cambia di −${eur(19)}.`);
-  });
-
-  it('names a uniform shortfall when nothing gains, only shrinks', () => {
-    const text = narrativeToText(
-      describeRecalibration({
-        lines: [
-          { label: 'NTSG', plannedQuantity: 10, suggestedQuantity: 8 },
-          { label: 'VWCE', plannedQuantity: 5, suggestedQuantity: 4 },
-        ],
-        plannedTotalEur: 1000,
-        suggestedTotalEur: 700,
-      }),
-    );
-    expect(text).toContain('Le entrate non sono arrivate come previsto');
-    expect(text).toContain(eur(300));
-  });
-
-  it('states nothing moved when every line matches the saved calendar', () => {
-    const text = narrativeToText(
-      describeRecalibration({
-        lines: [{ label: 'VWCE', plannedQuantity: 5, suggestedQuantity: 5 }],
-        plannedTotalEur: 500,
-        suggestedTotalEur: 500,
-      }),
-    );
-    expect(text).toBe('La rata resta come pianificata.');
-  });
-});
-
-describe('describeRecalibrationTotals', () => {
-  it('formats the planned-to-suggested arrow', () => {
-    expect(describeRecalibrationTotals(3868.1, 3849.1)).toBe(`${eur(3868.1)} → ${eur(3849.1)}`);
-  });
-});
-
 describe('describeMeasuredOn', () => {
   it('formats a DD/MM/YYYY date', () => {
     expect(describeMeasuredOn(new Date(2027, 0, 10))).toBe('misurato il 10/01/2027');
@@ -423,7 +373,7 @@ describe('describeBandReentry', () => {
   const MONTHS = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06', '2027-07'];
   const bonds = [-5.0, -4.2, -3.5, -2.9, ...Array.from({ length: 9 }, (_, k) => -2.9 + ((k + 1) * 2.0) / 9)];
   const cash = [12.4, 10.1, 7.8, 5.6, 4.3, 3.0, 1.9, ...Array.from({ length: 6 }, (_, k) => 1.9 - ((k + 1) * 1.4) / 6)];
-  const entry = (driftPp: number) => ({ currentPct: 0, targetPct: 20, driftPp, outOfBand: false });
+  const entry = (driftPp: number) => ({ currentPct: 0, targetPct: 20, driftPp, outOfBand: Math.abs(driftPp) > 2 });
   const trajectory = MONTHS.map((month, index) => ({
     index,
     month: month as `${number}-${number}`,
@@ -439,20 +389,21 @@ describe('describeBandReentry', () => {
   const band = { type: 'fixed', pp: 2 } as const;
 
   it('names each class re-entering and the month the whole plan is in band', () => {
-    expect(describeBandReentry(trajectory, 3, band)).toBe(
+    expect(describeBandReentry(trajectory, 4, trajectory[3].byClass)).toBe(
       'Nella banda: Liquidità da gennaio, Obbligazioni da marzo. Da marzo tutto il piano è in banda, se i prezzi restano quelli di oggi.',
     );
   });
 
   it('counts months for a draft', () => {
-    expect(describeBandReentry(trajectory, 3, band, { draft: true })).toBe(
+    expect(describeBandReentry(trajectory, 4, trajectory[3].byClass, { draft: true })).toBe(
       'Nella banda: Liquidità dal mese 6, Obbligazioni dal mese 8. Dal mese 8 tutto il piano è in banda, se i prezzi restano quelli di oggi.',
     );
   });
 
   it('says so when every class is already in band, and when one never comes back', () => {
-    expect(describeBandReentry(trajectory, 12, band)).toBe('Tutte le classi sono già in banda.');
-    expect(describeBandReentry(trajectory, 3, { type: 'fixed', pp: 0.5 })).toContain('resta fuori banda fino alla fine del piano.');
+    expect(describeBandReentry(trajectory, 12, trajectory[12].byClass)).toBe('Tutte le classi sono già in banda.');
+    const stuck = trajectory.map((point) => ({ ...point, byClass: { ...point.byClass, bonds: entry(-3) } }));
+    expect(describeBandReentry(stuck, 4, stuck[3].byClass)).toContain('resta fuori banda fino alla fine del piano.');
   });
 
   it('reads one point as «quando · classe ±pp»', () => {

@@ -159,7 +159,7 @@ describe('R5 — active plan, reentry (criterion 13)', () => {
   const trajectory = [point(0, 'baseline', 64, 26), point(1, '2027-01', (69000 / 105000) * 100, (26000 / 105000) * 100)];
 
   it('finds both classes back in band at the first installment, and the verdict announces no sale', () => {
-    const reentries = findBandReentries({ trajectory, fromIndex: 0, band: RULE_525, outOfBand: ['equity', 'bonds'] });
+    const reentries = findBandReentries({ trajectory, currentIndex: 1, outOfBand: ['equity', 'bonds'] });
     expect(reentries).toEqual({ equity: '2027-01', bonds: '2027-01' });
     const rows = rowsOf(R2, EXCESS, 100000, reentries);
     expect(stateOf(rows, 'bonds').cure).toBe('reenter');

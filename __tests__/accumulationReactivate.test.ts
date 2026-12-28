@@ -95,25 +95,32 @@ describe('reactivatePlan', () => {
 
   it('writes status active and removes closedAt', async () => {
     store.set('p1', stored(plan()));
-    await reactivatePlan('u', 'p1', NOW);
+    await reactivatePlan('u', 'p1', NOW, 0);
     expect(updates).toHaveLength(1);
     expect(updates[0].status).toBe('active');
     expect(updates[0].closedAt).toBe(DELETE);
+    expect(updates[0].revision).toBe(1);
   });
 
   it('refuses a plan stopped too long ago, a completed one and one with another plan open', async () => {
     store.set('p1', stored(plan({ closedAt: daysAgo(31) })));
-    await expect(reactivatePlan('u', 'p1', NOW)).rejects.toThrow();
+    await expect(reactivatePlan('u', 'p1', NOW, 0)).rejects.toThrow();
     store.set('p1', stored(plan({ status: 'completed' })));
-    await expect(reactivatePlan('u', 'p1', NOW)).rejects.toThrow();
+    await expect(reactivatePlan('u', 'p1', NOW, 0)).rejects.toThrow();
     store.set('p1', stored(plan()));
     store.set('p2', stored(plan({ id: 'p2', status: 'active', closedAt: undefined })));
-    await expect(reactivatePlan('u', 'p1', NOW)).rejects.toThrow();
+    await expect(reactivatePlan('u', 'p1', NOW, 0)).rejects.toThrow();
+    expect(updates).toHaveLength(0);
+  });
+
+  it('refuses a plan another window has written since', async () => {
+    store.set('p1', stored(plan({ revision: 3 })));
+    await expect(reactivatePlan('u', 'p1', NOW, 2)).rejects.toThrow(/Il piano è cambiato/);
     expect(updates).toHaveLength(0);
   });
 
   it('refuses a plan that no longer exists', async () => {
-    await expect(reactivatePlan('u', 'ghost', NOW)).rejects.toThrow();
+    await expect(reactivatePlan('u', 'ghost', NOW, 0)).rejects.toThrow();
   });
 });
 

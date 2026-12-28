@@ -69,7 +69,8 @@ export function assertModelRevision(stored: { revision?: number } | null, expect
 }
 
 export function assertCashCovers(sourceCashEur: number, usedEur: number): void {
-  if (sourceCashEur < usedEur - CASH_TOLERANCE_EUR) throw new PlanWriteRefusal(CASH_DROPPED_MESSAGE);
+  // Negated, so that a balance that cannot be read (NaN) refuses too.
+  if (!(sourceCashEur >= usedEur - CASH_TOLERANCE_EUR)) throw new PlanWriteRefusal(CASH_DROPPED_MESSAGE);
 }
 
 /** The write for a line as `live` shows it now: captured when a window opens, sent when it is saved. */

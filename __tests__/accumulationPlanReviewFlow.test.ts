@@ -7,10 +7,10 @@ import { describe, it, expect } from 'vitest';
 import type { Asset } from '@/types/assets';
 import type { AccumulationPlan, PlanDisposal, PlanLiquidity, PlanPosition } from '@/types/accumulationPlan';
 import { unitPriceEur } from '@/lib/utils/costBasisEur';
+import { buildRevisedPlan as revisePlan } from '@/lib/utils/accumulationLivePlan';
 import {
-  buildRevisedPlan,
-  computeTotalPurchases,
-  computeUsableLiquidity,
+  computeAvailability,
+  consecutiveSlots,
   diffRevisionDisposals,
   groupPositions,
   installmentLineLabel,
@@ -22,6 +22,7 @@ import {
   scheduleInstallments,
   separatePosition,
   type PlanDeps,
+  type PlanRevisionInput,
 } from '@/lib/utils/accumulationPlanUtils';
 
 let seq = 0;
@@ -56,9 +57,12 @@ const sale = (overrides: Partial<PlanDisposal> = {}): PlanDisposal => ({
 /** A 10-month plan whose first three rates are done (k = 4). */
 function planAfterThreeRates(disposals: PlanDisposal[] = []) {
   const assets = byId(vwce(), old(), fresh(), conto());
-  const liq = computeUsableLiquidity(liquidity, assets, disposals, 10, deps);
   const states = resolvePositionStates(positions, assets, deps, disposals);
-  const schedule = scheduleInstallments(computeTotalPurchases(states, liq.L), states, 10, '2026-11');
+  const schedule = scheduleInstallments({
+    states,
+    slots: consecutiveSlots('2026-11', 10),
+    availability: computeAvailability({ sourceCashEur: 30000, liquidity, disposals, committed: [], assetsById: assets, deps, currentIndex: 1, lastIndex: 10 }),
+  });
   const plan: AccumulationPlan = {
     id: 'p', userId: 'u1', name: 'PAC', status: 'active', startMonth: '2026-11', months: 10, liquidity, positions,
     disposals, installments: schedule.installments, residualEur: schedule.residualEur,
@@ -69,6 +73,10 @@ function planAfterThreeRates(disposals: PlanDisposal[] = []) {
   }
   return plan;
 }
+
+/** Revised in February 2027, the fourth installment's month. */
+const buildRevisedPlan = (plan: AccumulationPlan, input: PlanRevisionInput, assetsById: Map<string, Asset>) =>
+  revisePlan(plan, input, { assetsById, deps, today: new Date('2027-02-10T12:00:00Z'), transactions: [] });
 
 const revision = (plan: AccumulationPlan, overrides = {}) => ({
   monthlyInflowEur: 800, reserveEur: 10000, remainingMonths: 7, positions: plan.positions, disposals: [], ...overrides,
@@ -98,7 +106,7 @@ describe('AL8 — Raggruppa and Separa', () => {
     const assets = byId(vwce(155), old(138), fresh(), conto(28320));
     const closedBefore = JSON.parse(JSON.stringify(plan.installments.filter((i) => i.index <= 3)));
     const grouped = groupPositions(plan.positions, new Set(['vwce', 'old']), 'vwce', nameOf(assets));
-    const result = buildRevisedPlan(plan, revision(plan, { positions: grouped }), assets, deps, new Date('2026-12-01'));
+    const result = buildRevisedPlan(plan, revision(plan, { positions: grouped }), assets);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.firstIndex).toBe(4);
@@ -145,7 +153,7 @@ describe('AL9 — Sostituisci (the owner\'s case)', () => {
     const assets = byId(vwce(155), old(138), fresh(0), conto(28320));
     const replaced = replaceBuyAsset(plan.positions, 'po', 'fresh', nameOf(assets), () => 'g1')!;
     const closedBefore = JSON.parse(JSON.stringify(plan.installments.filter((i) => i.index <= 3)));
-    const result = buildRevisedPlan(plan, revision(plan, { positions: replaced }), assets, deps, new Date('2026-12-01'));
+    const result = buildRevisedPlan(plan, revision(plan, { positions: replaced }), assets);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const plan2 = result.plan;
@@ -206,45 +214,44 @@ describe('AL10 — instruments with no shares', () => {
 describe('AL11 — source accounts and saved sales in a revision', () => {
   const assets = () => byId(vwce(155), old(138), fresh(), conto(28320), conto2(5000));
 
-  it('a source account added in the revision counts in L: (28.320 + 5.000 − 10.000) + 800 × 7', () => {
+  it('a source account added in the revision counts in L: (28.320 + 5.000 − 10.000) + 800 × 6', () => {
     const plan = planAfterThreeRates();
-    const result = buildRevisedPlan(plan, revision(plan, { sourceCashAssetIds: ['conto', 'conto2'] }), assets(), deps, new Date());
+    const result = buildRevisedPlan(plan, revision(plan, { sourceCashAssetIds: ['conto', 'conto2'] }), assets());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.liquidity.L0).toBeCloseTo(23320, 2);
-    expect(result.liquidity.L).toBeCloseTo(28920, 2);
+    expect(result.liquidity.L).toBeCloseTo(28120, 2);
     expect(result.plan.liquidity.sourceCashAssetIds).toEqual(['conto', 'conto2']);
   });
 
   it('without sourceCashAssetIds the plan\'s own accounts stay', () => {
     const plan = planAfterThreeRates();
-    const result = buildRevisedPlan(plan, revision(plan), assets(), deps, new Date());
+    const result = buildRevisedPlan(plan, revision(plan), assets());
     expect(result.ok && result.plan.liquidity.sourceCashAssetIds).toEqual(['conto']);
   });
 
   it('a saved sale not yet executed can come off: its proceeds leave L and the asset can be sold again as a new sale', () => {
     const plan = planAfterThreeRates([sale()]);
-    const kept = buildRevisedPlan(plan, revision(plan), assets(), deps, new Date());
-    const removed = buildRevisedPlan(plan, revision(plan, { removedDisposalAssetIds: ['vwce'] }), assets(), deps, new Date());
-    expect(kept.ok && kept.liquidity.L0).toBeCloseTo(18320 + 1200, 2);
-    expect(removed.ok && removed.liquidity.L0).toBeCloseTo(18320, 2);
+    const kept = buildRevisedPlan(plan, revision(plan), assets());
+    const removed = buildRevisedPlan(plan, revision(plan, { removedDisposalAssetIds: ['vwce'] }), assets());
+    expect(kept.ok && kept.liquidity.L).toBeCloseTo(23120 + 1200, 2);
+    expect(removed.ok && removed.liquidity.L).toBeCloseTo(23120, 2);
     expect(removed.ok && removed.plan.disposals).toEqual([]);
-    const again = buildRevisedPlan(plan, revision(plan, { removedDisposalAssetIds: ['vwce'], disposals: [sale({ quantity: 20, estimatedProceedsEur: 0 })] }), assets(), deps, new Date());
+    const again = buildRevisedPlan(plan, revision(plan, { removedDisposalAssetIds: ['vwce'], disposals: [sale({ quantity: 20, estimatedProceedsEur: 0 })] }), assets());
     expect(again.ok && again.plan.disposals).toEqual([expect.objectContaining({ assetId: 'vwce', quantity: 20, monthIndex: 4 })]);
   });
 
   it('without removing it, selling the same instrument again is still a duplicate', () => {
     const plan = planAfterThreeRates([sale()]);
-    const result = buildRevisedPlan(plan, revision(plan, { disposals: [sale({ quantity: 20 })] }), assets(), deps, new Date());
+    const result = buildRevisedPlan(plan, revision(plan, { disposals: [sale({ quantity: 20 })] }), assets());
     expect(result).toEqual({ ok: false, issue: 'duplicate_asset', assetId: 'vwce' });
   });
 
   it('a saved sale can move to a month ≥ k and ≤ the last; outside it the revision is refused', () => {
     const plan = planAfterThreeRates([sale()]);
-    const moved = buildRevisedPlan(plan, revision(plan, { movedDisposalMonthIndexes: { vwce: 6 } }), assets(), deps, new Date());
+    const moved = buildRevisedPlan(plan, revision(plan, { movedDisposalMonthIndexes: { vwce: 6 } }), assets());
     expect(moved.ok && moved.plan.disposals[0]).toMatchObject({ assetId: 'vwce', monthIndex: 6, status: 'planned' });
     for (const bad of [2, 11]) {
-      const refused = buildRevisedPlan(plan, revision(plan, { movedDisposalMonthIndexes: { vwce: bad } }), assets(), deps, new Date());
+      const refused = buildRevisedPlan(plan, revision(plan, { movedDisposalMonthIndexes: { vwce: bad } }), assets());
       expect(refused).toEqual({ ok: false, issue: 'sale_month_range' });
     }
   });
@@ -252,7 +259,7 @@ describe('AL11 — source accounts and saved sales in a revision', () => {
   it('an executed sale stays as it is: neither removed nor moved', () => {
     const executed = sale({ status: 'executed', transactionIds: ['s1'], executedAmountEur: 1190 });
     const plan = planAfterThreeRates([executed]);
-    const result = buildRevisedPlan(plan, revision(plan, { removedDisposalAssetIds: ['vwce'], movedDisposalMonthIndexes: { vwce: 6 } }), assets(), deps, new Date());
+    const result = buildRevisedPlan(plan, revision(plan, { removedDisposalAssetIds: ['vwce'], movedDisposalMonthIndexes: { vwce: 6 } }), assets());
     expect(result.ok && result.plan.disposals).toEqual([executed]);
   });
 

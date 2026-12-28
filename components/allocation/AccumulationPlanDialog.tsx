@@ -285,6 +285,36 @@ function seedPositionsFromAssets(allAssets: Asset[]): PlanPosition[] {
     }));
 }
 
+/** RP4/AL11: the revision writes the new sales and the changes to the saved ones; executed sales stay as they are. */
+function revisionOf(plan: AccumulationPlan, from: AccumulationPlanDraft): PlanRevisionInput {
+  const changes = diffRevisionDisposals(plan, from.disposals);
+  return {
+    monthlyInflowEur: from.liquidity.monthlyInflowEur,
+    reserveEur: from.liquidity.reserveEur,
+    remainingMonths: from.months,
+    positions: from.positions,
+    disposals: changes.newDisposals,
+    sourceCashAssetIds: from.liquidity.sourceCashAssetIds,
+    removedDisposalAssetIds: changes.removedDisposalAssetIds,
+    movedDisposalMonthIndexes: changes.movedDisposalMonthIndexes,
+  };
+}
+
+interface PreviewContext extends Pick<AccumulationPlanDialogProps, 'revise' | 'allAssets' | 'targets' | 'band'> {
+  plan: AccumulationPlan | null;
+  assetsById: Map<string, Asset>;
+}
+
+/** What `from` leads to: a new plan's calendar, or this plan's with the revision applied. A refusal instead of figures. */
+function previewOf(from: AccumulationPlanDraft, { plan, revise, allAssets, assetsById, targets, band }: PreviewContext): { preview: DraftPreview | null; refusal: string | null } {
+  const context = { allAssets, targets, band, compare: compareAllocations, deps: DEPS };
+  if (!plan || !revise) return { preview: buildDraftPreview({ draft: from, ...context }), refusal: null };
+  const result = buildRevisionPreview(plan, revisionOf(plan, from), { ...context, assetsById, today: revise.today, transactions: revise.transactions, ignored: revise.ignored });
+  if (result.ok) return { preview: result.preview, refusal: null };
+  const label = result.issue === 'duplicate_asset' ? (assetsById.get(result.assetId)?.name ?? DELETED_INSTRUMENT_LABEL) : '';
+  return { preview: null, refusal: describeDraftIssue(result.issue === 'duplicate_asset' ? { code: result.issue, label } : { code: result.issue }) };
+}
+
 export function AccumulationPlanDialog({
   open,
   onClose,
@@ -628,12 +658,18 @@ export function AccumulationPlanDialog({
     };
   };
 
+  /** An activation that leaves the model alone does not depend on it. */
+  const activationModel = () => (updateModel ? modelWrite() : undefined);
+
+  const writeDraft = async (): Promise<{ planId: string; revision: number }> => {
+    if (!plan) return { planId: await createMutation.mutateAsync(draft), revision: 0 };
+    return { planId: plan.id, revision: await updateMutation.mutateAsync({ planId: plan.id, draft, expectedRevision: plan.revision ?? 0 }) };
+  };
+
   const saveDraft = async (): Promise<{ planId: string; revision: number } | null> => {
     setStatus({ phase: 'submitting' });
     try {
-      const written = plan
-        ? { planId: plan.id, revision: await updateMutation.mutateAsync({ planId: plan.id, draft, expectedRevision: plan.revision ?? 0 }) }
-        : { planId: await createMutation.mutateAsync(draft), revision: 0 };
+      const written = await writeDraft();
       setStatus({ phase: 'idle' });
       return written;
     } catch (error) {
@@ -653,7 +689,7 @@ export function AccumulationPlanDialog({
   const handleActivate = async () => {
     try {
       // Checked before the draft is saved: a model that cannot be written stops the whole action.
-      const model = updateModel ? modelWrite() : undefined;
+      const model = activationModel();
       const written = await saveDraft();
       if (!written) return;
       setStatus({ phase: 'submitting' });
@@ -668,31 +704,16 @@ export function AccumulationPlanDialog({
     }
   };
 
-  /** RP4/AL11: the revision writes the new sales and the changes to the saved ones; executed sales stay as they are. */
-  const revisionOf = (from: AccumulationPlanDraft): PlanRevisionInput | null => {
-    if (!revise || !plan) return null;
-    const changes = diffRevisionDisposals(plan, from.disposals);
-    return {
-      monthlyInflowEur: from.liquidity.monthlyInflowEur,
-      reserveEur: from.liquidity.reserveEur,
-      remainingMonths: from.months,
-      positions: from.positions,
-      disposals: changes.newDisposals,
-      sourceCashAssetIds: from.liquidity.sourceCashAssetIds,
-      removedDisposalAssetIds: changes.removedDisposalAssetIds,
-      movedDisposalMonthIndexes: changes.movedDisposalMonthIndexes,
-    };
-  };
-
   const handleRevise = async () => {
-    const revision = revisionOf(draft);
-    if (!plan || !revise || !revision) return;
+    if (!plan || !revise) return;
+    const revision = revisionOf(plan, draft);
+    const expectedRevision = plan.revision ?? 0;
     setStatus({ phase: 'submitting' });
     try {
       await reviseMutation.mutateAsync({
         planId: plan.id,
         revision,
-        input: { allAssets, deps: DEPS, today: revise.today, transactions: revise.transactions, ignored: revise.ignored, expectedRevision: plan.revision ?? 0, model: modelWrite() },
+        input: { allAssets, deps: DEPS, today: revise.today, transactions: revise.transactions, ignored: revise.ignored, expectedRevision, model: modelWrite() },
       });
       onSaved(plan.id);
       onClose();
@@ -702,22 +723,10 @@ export function AccumulationPlanDialog({
   };
 
   const canProceedFromStep2 = isWholeSum(weightsSum) && draft.positions.length > 0;
-  /** What `from` leads to: a new plan's calendar, or this plan's with the revision applied. A refusal instead of figures. */
-  const previewOf = (from: AccumulationPlanDraft): { preview: DraftPreview | null; refusal: string | null } => {
-    const context = { allAssets, targets, band, compare: compareAllocations, deps: DEPS };
-    const revision = revisionOf(from);
-    if (!plan || !revise || !revision) return { preview: buildDraftPreview({ draft: from, ...context }), refusal: null };
-    const result = buildRevisionPreview(plan, revision, { ...context, assetsById, today: revise.today, transactions: revise.transactions, ignored: revise.ignored });
-    if (result.ok) return { preview: result.preview, refusal: null };
-    return {
-      preview: null,
-      refusal: describeDraftIssue(result.issue === 'duplicate_asset' ? { code: result.issue, label: labelOfAsset(result.assetId) } : { code: result.issue }),
-    };
-  };
+  const previewContext = useMemo(() => ({ plan, revise, allAssets, assetsById, targets, band }), [plan, revise, allAssets, assetsById, targets, band]);
   const { preview, refusal } = useMemo(
-    () => (step === 3 ? previewOf(draft) : { preview: null, refusal: null }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `previewOf` is a function of exactly these.
-    [step, draft, plan, revise, allAssets, assetsById, targets, band],
+    () => (step === 3 ? previewOf(draft, previewContext) : { preview: null, refusal: null }),
+    [step, draft, previewContext],
   );
   // Coverage (D9/§5.5): `preview.totals` always SUMS to L (splitTowardTarget redistributes whatever
   // is available), so a shortfall shows only by comparing L against the IDEAL deficit —
@@ -786,10 +795,9 @@ export function AccumulationPlanDialog({
   const settledPreview = useMemo(
     () =>
       step === 2 && settledDraft.positions.length > 0
-        ? previewOf(settledDraft).preview
+        ? previewOf(settledDraft, previewContext).preview
         : null,
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as above.
-    [step, settledDraft, plan, revise, allAssets, assetsById, targets, band],
+    [step, settledDraft, previewContext],
   );
   return (
     <>

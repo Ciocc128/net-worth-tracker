@@ -132,7 +132,7 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
   const tablet = useTabletComposition({ sections, order: sectionSpecs.map((section) => section.id) });
   const strip = useMemo(() => selectAccumuloStrip({ verdictInput, trajectory, currentIndex: clampedIndex }), [verdictInput, trajectory, clampedIndex]);
   const restCollapse = sections.collapse(VERDICT_REST_SECTION);
-  const stripEyebrows = { ...sections.eyebrows, [ACCUMULO_SECTION_IDS.mese]: 'questo mese', [VERDICT_REST_SECTION]: 'il perché' };
+  const stripEyebrows = { ...sections.eyebrows, [ACCUMULO_SECTION_IDS.mese]: 'la rata del mese', [VERDICT_REST_SECTION]: 'il perché' };
   const rowAnswers = useMemo(
     () =>
       describeAccumuloClosedAnswers({

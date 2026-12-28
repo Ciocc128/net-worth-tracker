@@ -6,7 +6,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { expectNoHoles, measureTiles, type TileReport } from './noHoles';
 import { restoreBilanciamento, writeBilanciamento } from './bilanciamentoFixture';
-import { LONG_PLAN_NAME, removeAccumuloFixture, seedAccumuloFixture, type AccumuloShape } from './accumuloFixture';
+import { MONTH_TILE, LONG_PLAN_NAME, removeAccumuloFixture, seedAccumuloFixture, type AccumuloShape } from './accumuloFixture';
 
 const WIDTHS = [1440, 1920];
 const COLUMNS = { columns: 2 };
@@ -77,7 +77,7 @@ test.describe('Bilanciamento', () => {
 
 test.describe('Accumulo', () => {
   const GRID = 'accumulo-grid';
-  const MONTH = 'Questo mese';
+  const MONTH = MONTH_TILE;
   const CLASSES = 'Classi del piano';
   const CLOSED = 'Piani conclusi';
 

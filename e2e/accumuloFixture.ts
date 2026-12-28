@@ -60,6 +60,25 @@ const SEED_WEIGHTS = [
   { assetId: 'seed-btp', targetPercentage: 30, label: 'BTP Valore 2030', price: 101, quantity: 1 },
 ];
 
+/** The open installment's tile, by its accessible name (doc/accumulo-semplice § 6). */
+export const MONTH_TILE = `Rata di ${new Date().toLocaleDateString('it-IT', { month: 'long' })}`;
+
+const SEED_CASH = 8000;
+const RESERVE = 2000;
+const MONTHS_LEFT = 10;
+
+/**
+ * The installments from the current month on follow today's prices and money, so a shape that wants one share a
+ * month of each of its instruments must have exactly the money for it: what is left over goes to the reserve,
+ * what is missing comes in from the second month.
+ */
+function liquidityFor(purchases: number | undefined): { reserveEur: number; monthlyInflowEur: number } {
+  if (!purchases) return { reserveEur: RESERVE, monthlyInflowEur: 0 };
+  const needed = purchases * TILE_PRICE * MONTHS_LEFT;
+  const now = Math.min(SEED_CASH - RESERVE, needed);
+  return { reserveEur: SEED_CASH - now, monthlyInflowEur: Math.ceil((needed - now) / (MONTHS_LEFT - 1)) };
+}
+
 const TILE_PRICE = 100;
 const MAX_PURCHASES = 14;
 const MAX_CLOSED_PLANS = 6;
@@ -131,7 +150,7 @@ export async function seedAccumuloFixture({ purchases, closedPlans = 0, interrup
     status: 'active',
     startMonth: monthKeyAt(-2),
     months: 12,
-    liquidity: { sourceCashAssetIds: ['seed-cash'], reserveEur: 2000, monthlyInflowEur: 0 },
+    liquidity: { sourceCashAssetIds: ['seed-cash'], ...liquidityFor(purchases) },
     positions: WEIGHTS.map((weight) => ({
       id: positionId(weight.assetId),
       label: weight.label,
