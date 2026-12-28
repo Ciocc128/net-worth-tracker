@@ -396,10 +396,20 @@ Every case that changes a figure gets a test that fails on the code before it. T
 Three pull requests (D-REN81):
 
 1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`. Code written 2026-12-27.
-2. **Writer**, on main when approved. Nobody reads it, so no figure changes, and copies already exist when the reader arrives. It touches the evening snapshot, so it has its own gates below.
+2. **Writer**, on main when approved. Code written 2026-12-28. Nobody reads it, so no figure changes, and copies already exist when the reader arrives. It touches the evening snapshot, so it has its own gates below.
 3. **Reader**, only in the integration branch of the core (REN15b + REN1 + REN16, one release, D-REN27).
 
-Published by hand by Giorgio **before 2**: the index `assetTransactions(userId, date)` and the exemption of `rows`.
+Published by hand by Giorgio **before 2**: the index `assetTransactions(userId, date)` and the exemption of `rows`. Done on 2026-12-28.
+
+What the code of 2 settles, beyond the text above:
+
+- `superseded` also covers C24: the snapshot of the month that was read is written, without `captureId`, because the stored copy is later.
+- `createTime` is written with nine decimals always, so two of them sort as strings. A date keeps the ordinary ISO form unless it has something below the millisecond.
+- A figure that is not finite makes the copy fail, instead of becoming `null` in silence. The snapshot is saved.
+- The transaction that publishes recognises its own `captureId`: the SDK runs it again by itself when a commit's answer is lost.
+- The cron's record keeps, per account, `capture` and `snapshotMs` (`npm run cron:status`).
+- `mirror:seed` copies the document and `mirror:remove` deletes it. The other seeds write no copy: until task 3 nobody reads it, and they join there. `account:remove` does not exist yet: when it does, it reads the backup registry.
+- `npm run snapshot-capture:check` measures the gates below: `--email` on one account, reading only; `--prova` on an invented one, written and deleted.
 
 Gates of the writer, with invented data:
 
@@ -444,7 +454,7 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 ## 9. To prove before the code
 
 1. A read-only transaction fixed at a `readTime` behaves the same for documents, queries and empty queries, on the emulator and on the test project. Codex checked in SDK 9.3.1 that `readTime` is exposed by document and query snapshots and accepted
-   as an option.
+   as an option. **Emulator: proved on 2026-12-28** (`ren15bEmulator.test.ts`). A real project: still to do, with `snapshot-capture:check -- --prova`.
 2. The storage of `rows` on a real test project (C18).
 3. The weight of the first answer: about 110 KB of JSON for 300 rows, before compression. If the page slows down, fields that only REN1 needs may be left out, never those that build the measure on a cache hit: C12 and C7 must stay green.
 

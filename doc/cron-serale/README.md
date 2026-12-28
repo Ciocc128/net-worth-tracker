@@ -214,12 +214,14 @@ A second invocation the same day **overwrites** it (the latest run is what the d
   outcome: 'ok' | 'partial' | 'failed',
   phases: [{ name, status: 'ok' | 'failed' | 'skipped', durationMs, counts?: {…}, error?: string }],
   users: { [uid]: { snapshot?: 'created'|'updated'|'no-assets'|'failed',
+                    capture?: 'saved'|'oversize'|'failed'|'superseded', snapshotMs?: number,   // REN15b
                     deliveries?: { [periodKey]: 'sent'|'skipped'|'failed'|'already-sent', reason? } } } }
 ```
 
 - `error` and `reason` are a short code or the first 200 characters of the message, never a stack, an email address
   or a figure.
-- `outcome` is `failed` when the whole job threw, `partial` when any phase or any user failed, else `ok`.
+- `outcome` is `failed` when the whole job threw, `partial` when any phase or any user failed, else `ok`. A snapshot saved
+  without the copy of its movements (`capture: 'failed'`) fails the phase `snapshots`, so the run is `partial`.
 - **The HTTP status follows it**: 200 for `ok`, **500 for `partial` and `failed`**, so Vercel shows the run red. The
   body keeps today's summary fields plus `outcome` and `runId`.
 - The snapshot cron, on its run, deletes `cron-runs` older than 90 days (one query, `limit 50`).
