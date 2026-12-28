@@ -2,6 +2,12 @@
   "regions": [
     "fra1"
   ],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "main": true
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/daily-dividend-processing",

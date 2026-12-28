@@ -16,7 +16,11 @@ import path from 'node:path';
 
 const config = JSON.parse(
   readFileSync(path.resolve(__dirname, '../vercel.json'), 'utf8'),
-) as { regions?: string[]; crons?: { path: string; schedule: string }[] };
+) as {
+  regions?: string[];
+  git?: { deploymentEnabled?: Record<string, boolean> };
+  crons?: { path: string; schedule: string }[];
+};
 
 const manifest = JSON.parse(
   readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'),
@@ -48,6 +52,14 @@ describe('package.json on Vercel', () => {
 describe('vercel.json', () => {
   it('runs the functions in one European region (Hobby accepts one)', () => {
     expect(config.regions).toEqual(['fra1']);
+  });
+
+  /**
+   * D-DEP-01: only `main` deploys, the previews filled the Hobby plan's storage. A branch deploys if
+   * ANY rule it matches is true, so `main` stays on; `**` and not `*`, which stops at a `/`.
+   */
+  it('deploys from main only', () => {
+    expect(config.git?.deploymentEnabled).toEqual({ '**': false, main: true });
   });
 
   /**
