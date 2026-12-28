@@ -386,7 +386,7 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB28 | Il piano conviene a gennaio: a dicembre la finestra lo consiglia, a gennaio con un piano salvato prima invita a ricontrollare. | Contare dicembre a metà o con una stima di fine mese; budget programmati dal 1° gennaio (D-PB10). | Un mese a metà abbassa le medie; la stima è sostituita dal dato vero dopo pochi giorni. |
 | D-PB29 | Entrate proposte senza un dicembre nello storico: la cifra non cambia, la nota dice di aggiungere la tredicesima. | Stimarla; leggere le Buste paga (D-PB3). | L'app non sa se c'è una tredicesima. |
 | D-PB30 | A gennaio, senza piano dell'anno, una riga in «Da controllare» apre la finestra. | Nessun promemoria; un'email. | Il piano si apre solo dalla matita del mosaico, e nulla lo ricorda. |
-| D-PB31 | Se dopo l'inizio della serie non c'è ancora un mese chiuso, una voce simile a mano nel mese di inizio prova che la spesa continua: non si toglie nulla. | Togliere comunque le voci precedenti. | Un secondo abbonamento ancora attivo sparirebbe dalla previsione. Il costo è un doppione scritto per errore, che resta contato fino alla chiusura del mese dopo. |
+| D-PB31 | Se dopo l'inizio della serie non c'è ancora un mese chiuso, le voci simili a mano nel mese di inizio dicono **quante** se ne continuano a scrivere (`k`): altrettante restano in ogni mese precedente, e quella in più esce. *(Testo precisato il 28/12/2026 dopo il giro 2 di Codex, B3: prima diceva «non si toglie nulla».)* | Togliere comunque le voci precedenti; non togliere nulla. | Togliendole tutte sparisce un secondo abbonamento ancora attivo; non togliendo nulla si conta due volte quello passato in serie. Costi: un doppione scritto per errore resta fino alla chiusura del mese dopo, una spesa occasionale simile esce. |
 | D-PB32 | Un solo ordine per serie mensili e annuali, dall'inizio più recente; una voce a mano è sostituita al massimo da una serie. | Un ordine per ogni frequenza. | Con due ordini la stessa voce dà due previsioni diverse. |
 
 ## 9. Punti aperti
@@ -551,7 +551,7 @@ sostituita non è più disponibile per le successive, nemmeno nei conteggi dei p
 la più vicina ai 12 mesi, poi la data più recente, poi `id` crescente.
 
 **Compromesso sul mese di passaggio**: se nel mese di inizio la stessa spesa è scritta due volte per errore, a mano e in serie, fino alla chiusura
-del mese dopo nulla è sostituito e il doppio conteggio resta. Si corregge da solo quando si chiude un mese senza la voce a mano, o subito eliminando il
+del mese dopo la voce a mano conta come una che continua (`k` = 1) e il doppio conteggio resta. Si corregge da solo quando si chiude un mese senza la voce a mano, o subito eliminando il
 doppione. L'alternativa toglierebbe una spesa ancora attiva: un errore più grave, perché fa sembrare che il piano torni.
 
 **Limiti accettati**: oltre la soglia il doppio conteggio resta; con sottocategorie diverse resta; se un abbonamento a mano
@@ -671,3 +671,10 @@ Oggi 20/12/2026, `Y` = 2027, `n` = 12 salvo dove scritto; una riga a mano al mes
 46. Spareggi: a pari importo e data vince l'`id` più basso; il criterio 36 vale anche con serie annuali e mensili insieme.
 47. Nota di 30m: «12 voci a mano…», aperta «Da dicembre 2025 a novembre 2026, 500 € al mese. Nella previsione contano fino a febbraio 2027. Restano nella
     media.», senza «in calendario». Con il mese saltato di 33: «7 voci da dicembre 2025 a luglio 2026, 500 € ciascuna.»
+
+**Giro 2 di Codex** (B3, regola scelta dal proprietario il 28/12/2026: si contano le voci):
+
+48. **Una spesa occasionale simile**: 120 a mano ogni mese da dicembre 2025 a novembre 2026, più una seconda da 120 a ottobre; serie da 120 da novembre 2026. `k` = 1, ne esce
+    una, a ottobre: 1.440 + 1.440 = **2.880**, «Usa» **240** al mese.
+49. **Due abbonamenti uguali, uno passa in serie**: 120 a mano da dicembre a novembre e altri 120 a mano da dicembre a ottobre; serie da 120 da novembre. `k` = 1, ne
+    escono undici: **2.880** (senza togliere nulla sarebbero 2.760 + 1.440 = 4.200).
