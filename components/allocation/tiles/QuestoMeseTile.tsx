@@ -532,16 +532,16 @@ export function QuestoMeseTile({
             <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{lateRows.map(renderRow)}</ul>
           </div>
         )}
-        {lostRows.length > 0 && (
-          <div className="mb-3">
-            <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_LOST_LINK_SECTION_TITLE}</p>
-            <ul className="mt-1.5 divide-y divide-border">{lostRows.map(renderRow)}</ul>
-          </div>
-        )}
         {monthRows.length > 0 && (
           <ul style={{ flex: `${monthRows.length} 0 auto` }} className={cn(TILE_FILL_LIST_CLASS, 'divide-y divide-border')}>
             {monthRows.map(renderRow)}
           </ul>
+        )}
+        {lostRows.length > 0 && (
+          <div className="mt-3">
+            <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_LOST_LINK_SECTION_TITLE}</p>
+            <ul className="mt-1.5 divide-y divide-border">{lostRows.map(renderRow)}</ul>
+          </div>
         )}
         {otherSales.length > 0 && (
           <div className="mt-3">
