@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { BudgetDeleteButton, FIELD_CLEAR_CLASS } from '@/components/cashflow/budget/BudgetDeleteButton';
 import { PlanAmountField } from '@/components/cashflow/budget/PlanAmountField';
 import type { BudgetDraft, DraftVoice } from '@/lib/utils/budgetPlanDraft';
 import type { VoiceForecast } from '@/lib/utils/budgetPlan';
-import type { ForecastGap, VoiceNote } from '@/lib/utils/budgetPlanNarrative';
+import type { ForecastGap, ReplacedNote, VoiceNote } from '@/lib/utils/budgetPlanNarrative';
 import { describeBudgetDeleteConsequence } from '@/lib/utils/budgetNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { EMPTY_DRAFT, EURO, isEmptyDraft, problemText, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
@@ -28,6 +28,8 @@ export interface VoiceRow {
   /** What is spent in the closed months of the year (during the year) or in the history's. */
   spent: number;
   note: VoiceNote | null;
+  /** The rows written by hand that a series replaced, on a line of their own under the note. */
+  replaced: ReplacedNote | null;
   draft: BudgetDraft | null;
   period: BudgetPeriod;
   /** The figure of «Usa»; null with a budget or nothing to expect. */
@@ -128,6 +130,33 @@ function VoiceNoteLine({ row, onAmount, disabled }: { row: VoiceRow; onAmount: V
             Aggiungili
           </button>
         </>
+      )}
+    </span>
+  );
+}
+
+/** Which rows left the forecast because a series stands for them: closed until asked (D-PB27). */
+function VoiceReplacedLine({ note }: { note: ReplacedNote | null }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (!note) return null;
+  return (
+    <span className="block text-[12px]">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-11 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:min-h-6"
+        style={NOTE_STYLE.calendar}
+      >
+        {note.summary}
+        <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
+      </button>
+      {open && (
+        <span id={id} className="mb-1 block rounded-lg bg-muted px-3 py-2 text-foreground">
+          {note.detail}
+        </span>
       )}
     </span>
   );
@@ -262,6 +291,7 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
               <th scope="row" className={cn('w-full max-w-0 px-1.5 py-1.5 text-left font-normal', row.indented && 'pl-6')}>
                 <VoiceName row={row} onToggle={onToggle} />
                 {consequence(row) ?? <VoiceNoteLine row={row} onAmount={onAmount} disabled={disabled} />}
+                <VoiceReplacedLine note={row.replaced} />
               </th>
               <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.forecast.monthly) : '—'}</td>
               <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.spent) : '—'}</td>
@@ -315,6 +345,7 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
               /mese · previsione <Figure value={shownForecast(row)} />
             </p>
             {consequence(row) ?? <VoiceNoteLine row={row} onAmount={onAmount} disabled={disabled} />}
+            <VoiceReplacedLine note={row.replaced} />
           </div>
           {row.voice && (
             <div className={cn('flex gap-2.5', !tablet && 'mt-2')}>

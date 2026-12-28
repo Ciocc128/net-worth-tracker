@@ -7,7 +7,7 @@
 > D-PB17–D-PB19 prese dal proprietario alle 23:47 («vai, aggiorna anche gli schizzi con le 3 proposte»); D-PB20–D-PB24,
 > che chiudono i buchi trovati dalla review, confermate dal proprietario alle 23:54 sugli schizzi aggiornati.
 >
-> **Correzione del 28 dicembre 2026**: § 11 (PB3 e PB4, D-PB25–D-PB30), da implementare.
+> **Correzione del 28 dicembre 2026**: § 11 (D-PB25–D-PB32). PB3 implementata; PB4 da fare.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): https://claude.ai/artifact/CdN3oVhhfrVtmPzYoYNNvY,
 > proposta A aggiornata il 21/12 (la finestra a 1440, lo stato dopo «Adatta le variabili», la prima apertura, marzo, il
@@ -586,6 +586,8 @@ mese/anno (sono lo speso vero), `R`, `I`, `G`, `C(m)`, il minimo `⌈M⌉`, `F` 
   sono: «{k} voci da {mese anno} a {mese anno}, {importo} € ciascuna.» Con più serie la frase comincia dal nome (`reminderName`) e «: ».
 - In fondo «Restano nella media, non nella previsione.»; se una serie mensile comincia più avanti (`B > 0`), dopo la sua frase «Nella previsione
   contano fino a {mese prima dell'inizio}.» e la chiusura è «Restano nella media.»
+- **Precisazioni di PB3**: con una voce sola i verbi vanno al singolare («conta fino a…», «Resta nella media…»). Una voce accantonata o senza un
+  giorno certo si dice con il mese su cui pesa («Febbraio 2027, 240 €.»), non con la data tecnica.
 - La nota «in calendario {X} € al mese» (`describeVoiceNote`) confronta `OA / r + Σ C(m) / r` con la media: oggi legge `O`, che con `B > 0`
   la farebbe comparire a torto.
 - Vale per categorie, sottocategorie e tipi. Nessun interruttore e nulla di salvato.

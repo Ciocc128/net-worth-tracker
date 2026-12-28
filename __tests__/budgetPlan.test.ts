@@ -22,6 +22,7 @@ import {
   proposeIncome,
   proposePeriod,
   remainingMonths,
+  replacedBySeries,
   savingsInEuro,
   suggestBudgetAmount,
   switchPeriod,
@@ -37,7 +38,7 @@ import {
   describeMonthlyOverCeiling,
   describePlanVerdict,
 } from '@/lib/utils/budgetNarrative';
-import { describeVoiceNote } from '@/lib/utils/budgetPlanNarrative';
+import { describeReplaced, describeVoiceNote } from '@/lib/utils/budgetPlanNarrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 
 const DECEMBER = new Date(2026, 11, 20, 12);
@@ -704,6 +705,257 @@ describe('the single expenses already in the calendar (IM3)', () => {
     const line = lineOf('casa', rows, CHRISTMAS, [item('casa', 250, 'annual')]);
     expect(line.forecast.promised).toBeGreaterThan(170);
     expect(fitVariableBudgets([line], 80, 12)).toMatchObject({ amounts: { 'b-casa': 170 } });
+  });
+});
+
+// ─── § 11.6 One expense, counted once (PB3) ───────────────────────────────────
+
+describe('the rows a series took the place of', () => {
+  /** The account is a year old: one older row of another category. */
+  const old = row(2025, 12, 10, 'svago');
+  /** 500 by hand from December to August, then in a series from September: the case the fix is born from. */
+  const RENT = [...monthly(2025, 12, 9, 500, 'affitto'), ...series(2026, 9, 12, 500, 'affitto')];
+  const yearly = (year: number, month: number, amount: number, categoryId: string, id = 'annuale') =>
+    row(year, month, amount, categoryId, { isRecurring: true, recurringParentId: id, recurringFrequency: 'yearly' });
+  const replacedCount = (rows: Expense[], now = DECEMBER) => replacedBySeries(rows, now).reduce((sum, r) => sum + r.rows.length, 0);
+  const plain = (value: string) => value.replace(/\u00a0/g, ' ');
+  const noteOf = (rows: Expense[], categoryId: string, now = DECEMBER) => {
+    const note = describeReplaced(forecastOf(categoryId, rows, now).replaced);
+    return note && [plain(note.summary), plain(note.detail)];
+  };
+
+  const JANUARY = new Date(2027, 0, 8, 12);
+  const finished = series(2026, 7, 5, 40, 'palestra');
+  finished[4].seriesEndConfirmedOn = '2026-11-10';
+
+  it.each<[string, Expense[], number, Date?]>([
+    // Before the fix, 4500 + 6000 = 10500.
+    ['a. by hand, then in a series: 500 × 12', RENT, 6000],
+    ['b. on ten months of history: 500 × 12', [row(2026, 2, 10, 'svago'), ...RENT.slice(3)], 6000],
+    ['c. a price rise within 20%: 550 × 12', [...RENT.slice(0, 9), ...series(2026, 9, 12, 550, 'affitto')], 6600],
+    ['d. a rise of 200 on 700, above 140: 4500 + 8400', [...RENT.slice(0, 9), ...series(2026, 9, 12, 700, 'affitto')], 12900],
+    ['e. with 80 a month beside it: 6000 + 960', [...RENT, ...monthly(2025, 12, 12, 80, 'affitto')], 6960],
+    ['f. a yearly renewal: 60 × 1', [old, row(2026, 10, 60, 'abbonamenti'), yearly(2027, 10, 60, 'abbonamenti')], 60],
+    [
+      'g. 12 in a series, 10 still by hand, one of the two a month: 144 + 120',
+      [...monthly(2025, 12, 9, 12, 'abbonamenti'), ...series(2026, 9, 12, 12, 'abbonamenti'), ...monthly(2025, 12, 12, 10, 'abbonamenti')],
+      264,
+    ],
+    ['h. 12 born in a series, 10 by hand: 144 + 120', [...series(2026, 9, 12, 12, 'abbonamenti'), ...monthly(2025, 12, 12, 10, 'abbonamenti')], 264],
+    [
+      'i. two subscriptions, each into its series: 156 + 132',
+      [
+        ...monthly(2025, 12, 9, 13, 'abbonamenti'), ...series(2026, 9, 12, 13, 'abbonamenti', 'uno'),
+        ...monthly(2025, 12, 11, 11, 'abbonamenti'), ...series(2026, 11, 12, 11, 'abbonamenti', 'due'),
+      ],
+      288,
+    ],
+    ['l. a finished series leaves nothing', [...monthly(2025, 12, 7, 40, 'palestra'), ...finished], 0],
+    ['m. the series starts in March: 500 × 2 + 500 × 10', [...monthly(2025, 12, 12, 500, 'affitto'), ...series(2027, 3, 12, 500, 'affitto')], 6000],
+    ['n. during the year: 1000 spent + 500 × 10', [...monthly(2026, 3, 6, 500, 'affitto'), ...series(2026, 9, 12, 500, 'affitto')], 6000, MARCH],
+    ['o. always in a series: 500 × 12', series(2025, 12, 21, 500, 'affitto'), 6000],
+  ])('%s (30)', (_, rows, expected, now = DECEMBER) => {
+    const category = rows.at(-1)!.categoryId;
+    expect(forecastOf(category, rows, now).forecast).toBeCloseTo(expected, 6);
+  });
+
+  it('proposes the rent once, and leaves the average as it was (30, 31)', () => {
+    const rent = forecastOf('affitto', RENT);
+    expect([rent.total, rent.monthly, proposePeriod(rent)]).toEqual([6000, 500, 'monthly']);
+    expect(forecastAmount(rent, 'monthly', 12)).toBe(500);
+    expect(forecastAmount(rent, 'annual', 12)).toBe(6000);
+    // The same rows make the type's and the subcategory's forecast.
+    const inSub = RENT.map((r) => ({ ...r, subCategoryId: 'canone' }));
+    const context = { rows: inSub, now: DECEMBER };
+    expect(buildVoiceForecast({ kind: 'expense', scope: 'type', expenseType: 'fixed' }, context).forecast).toBe(6000);
+    expect(buildVoiceForecast({ ...voice('affitto'), scope: 'subcategory', subCategoryId: 'canone' }, context).forecast).toBe(6000);
+  });
+
+  it('expects exactly nothing from a finished series with cents', () => {
+    // 0.1 + 0.2 style residues would make «Usa 10 €» out of a voice that ended.
+    const rows = [...monthly(2025, 12, 7, 39.99, 'palestra'), ...finished.map((r) => ({ ...r, amount: -39.99 })), row(2026, 1, 0.01, 'svago')];
+    const gym = forecastOf('palestra', rows);
+    expect(gym.forecast).toBe(0);
+    expect(forecastAmount(gym, 'monthly', 12)).toBeNull();
+  });
+
+  it.each([
+    [100, 80, 1], [100, 120, 1], [100, 79.99, 0], [100, 120.01, 0], // 20% of 100 = 20
+    [2, 3, 1], [2, 3.01, 0], // 20% of 2 is 0.40: the euro holds
+  ])('a series of %d and %d by hand: %d replaced (32)', (inSeries, byHand, count) => {
+    expect(replacedCount([row(2026, 8, byHand, 'affitto'), ...series(2026, 9, 12, inSeries, 'affitto')])).toBe(count);
+  });
+
+  it('skips one empty month and stops at two (33)', () => {
+    const tail = series(2026, 9, 12, 500, 'affitto');
+    const gapped = [...monthly(2025, 12, 6, 500, 'affitto'), row(2026, 7, 500, 'affitto'), ...tail];
+    expect([replacedCount(gapped), forecastOf('affitto', gapped).forecast]).toEqual([7, 6000]);
+    // June, July and August empty: 6 × 500 stay, 3000 + 6000.
+    const apart = [...monthly(2025, 12, 6, 500, 'affitto'), ...tail];
+    expect([replacedCount(apart), forecastOf('affitto', apart).forecast]).toEqual([0, 9000]);
+  });
+
+  it('replaces nothing once the expense is back to being written by hand (34)', () => {
+    const back = [...monthly(2025, 12, 9, 500, 'affitto'), ...series(2026, 9, 2, 500, 'affitto'), row(2026, 11, 500, 'affitto')];
+    expect(replacedCount(back)).toBe(0);
+  });
+
+  it('leaves out instalments, other subcategories, «fuori dal budget», fees and the start month (35)', () => {
+    const hand = (extra: Partial<Expense>) => monthly(2025, 12, 9, 500, 'affitto', extra);
+    const tail = RENT.slice(9);
+    const instalments = monthly(2026, 9, 12, 500, 'affitto', { isInstallment: true, installmentParentId: 'rate' });
+    expect(replacedCount([...hand({}), ...instalments])).toBe(0);
+    expect(replacedCount([...hand({ subCategoryId: 'box' }), ...tail])).toBe(0);
+    expect(replacedCount([...hand({ excludeFromBudget: true }), ...tail])).toBe(0);
+    expect(replacedCount([...hand({}), ...tail.map((r) => ({ ...r, excludeFromBudget: true }))])).toBe(0);
+    expect(replacedCount([...hand({ feeOfTransferId: 'giro' }), ...tail])).toBe(0);
+    expect(replacedCount([...hand({ feeOfTradeId: 'ordine' }), ...tail])).toBe(0);
+    // A tenth by hand in September: October and November have none, so nine go and that one stays, 500 + 6000.
+    const twice = [...RENT, row(2026, 9, 500, 'affitto')];
+    expect([replacedCount(twice), forecastOf('affitto', twice).forecast]).toEqual([9, 6500]);
+  });
+
+  it('does not depend on the order of the rows (36, 46)', () => {
+    const rows = [
+      ...monthly(2025, 12, 12, 120, 'abbonamenti'), ...monthly(2025, 12, 11, 110, 'abbonamenti'), row(2026, 4, 120, 'abbonamenti'),
+      ...series(2026, 11, 12, 120, 'abbonamenti', 'b'), ...series(2027, 3, 10, 115, 'abbonamenti', 'a'),
+      yearly(2027, 4, 120, 'abbonamenti', 'c'), yearly(2027, 4, 120, 'abbonamenti', 'd'),
+      // Two rows of a series on the same day, one of which closes it: the id decides which is the last.
+      ...series(2026, 7, 5, 40, 'abbonamenti', 'e'), row(2026, 11, 40, 'abbonamenti', { isRecurring: true, recurringParentId: 'e', seriesEndConfirmedOn: '2026-11-10' }),
+    ];
+    const read = (list: Expense[]) => [
+      replacedBySeries(list, DECEMBER).map((r) => [r.first.id, r.rows.map(({ row: { id } }) => id)]),
+      forecastOf('abbonamenti', list).forecast.toFixed(6),
+    ];
+    const expected = read(rows);
+    // A fixed pseudo-random sequence: a failure repeats.
+    let seed = 7;
+    const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 40; i++) {
+      const shuffled = rows.map((r) => ({ r, at: next() })).sort((a, b) => a.at - b.at).map(({ r }) => r);
+      expect(read(shuffled)).toEqual(expected);
+    }
+  });
+
+  it('takes the closest amount, then the latest day, then the lowest id (46)', () => {
+    const tail = series(2026, 9, 12, 100, 'affitto');
+    const august = (id: string, amount: number, date: number) => row(2026, 8, amount, 'affitto', { id, date: new Date(2026, 7, date, 12) });
+    const chosen = (rows: Expense[]) => replacedBySeries([...rows, ...tail], DECEMBER)[0].rows.map(({ row: { id } }) => id);
+    expect(chosen([august('a', 90, 20), august('b', 95, 5)])).toEqual(['b']);
+    expect(chosen([august('a', 95, 5), august('b', 105, 20)])).toEqual(['b']);
+    expect(chosen([august('b', 100, 5), august('a', 100, 5)])).toEqual(['a']);
+    // A yearly series prefers the row a year before to a later one 11 months before; 10 months is too near.
+    const before = (id: string, month: number) => row(2026, month, 100, 'affitto', { id });
+    const forYearly = (rows: Expense[]) => replacedBySeries([...rows, yearly(2027, 8, 100, 'affitto')], DECEMBER).flatMap((r) => r.rows.map(({ row: { id } }) => id));
+    expect(forYearly([before('a', 9), before('b', 8), before('c', 7)])).toEqual(['b']);
+    expect(forYearly([before('d', 10)])).toEqual([]);
+  });
+
+  it('gives the plan its margin back (37)', () => {
+    const rows = [
+      ...RENT,
+      ...monthly(2025, 12, 12, 600, 'spesa'), ...monthly(2025, 12, 12, 300, 'ristoranti'), ...monthly(2025, 12, 12, 250, 'viaggi'),
+    ];
+    const items = [item('spesa', 600), item('ristoranti', 300), item('viaggi', 3000, 'annual')];
+    // 7200 + 3600 + 3000 + 6000 = 19800 of 21000. Before the fix, 24300: 3300 over, and «Adatta» cut for nothing.
+    const { plan } = planFor({ rows, now: DECEMBER }, items, 9000, undefined, 30000);
+    expect([plan.expected, plan.limit, plan.over]).toEqual([19800, 21000, -1200]);
+    expect(describePlanVerdict(plan)).toMatchObject({ tone: 'neutral', canFit: false });
+  });
+
+  it('keeps a second subscription still written by hand in the month the series starts (42)', () => {
+    // One a month goes on: 1440 + 1440.
+    const both = [...monthly(2025, 12, 12, 120, 'abbonamenti'), ...series(2026, 11, 12, 120, 'abbonamenti')];
+    const used = forecastOf('abbonamenti', both);
+    expect([replacedCount(both), used.forecast, forecastAmount(used, 'monthly', 12)]).toEqual([0, 2880, 240]);
+    // The same with a series that starts this very month, December still open.
+    const now = [...monthly(2025, 12, 13, 120, 'abbonamenti'), ...series(2026, 12, 12, 120, 'abbonamenti')];
+    expect([replacedCount(now), forecastOf('abbonamenti', now).forecast]).toEqual([0, 2880]);
+  });
+
+  it('drops a duplicate of the start month once the next month closes (43)', () => {
+    const rows = [...monthly(2026, 1, 11, 120, 'abbonamenti'), ...series(2026, 11, 12, 120, 'abbonamenti')];
+    expect([forecastOf('abbonamenti', rows).months, replacedCount(rows)]).toEqual([11, 0]);
+    // December closed without one by hand: January → October go, November's duplicate stays, 1440 + 120.
+    expect([replacedCount(rows, JANUARY), forecastOf('abbonamenti', rows, JANUARY).forecast]).toEqual([10, 1560]);
+  });
+
+  it('gives a row to one series only (44)', () => {
+    const rows = [old, ...monthly(2026, 4, 8, 120, 'abbonamenti'), ...series(2027, 3, 12, 120, 'abbonamenti'), yearly(2027, 4, 120, 'abbonamenti')];
+    const used = forecastOf('abbonamenti', rows);
+    // The yearly one, the latest to start, takes April; the monthly one the other seven.
+    expect(used.replaced.map((r) => r.rows.length)).toEqual([1, 7]);
+    // 7 × 120 / 12 × 2 months before March = 140; 1200 + 120 in the calendar.
+    expect([used.ordinaryAhead, used.seriesAhead, used.forecast]).toEqual([140, 1320, 1460]);
+  });
+
+  it('reads a row set aside in the month it weighs on (45)', () => {
+    const setAside = row(2027, 6, 240, 'casa', { spendingMonth: '2027-02' });
+    const rows = [row(2026, 3, 10, 'svago'), setAside, ...series(2027, 8, 12, 240, 'casa'), row(2027, 5, 50, 'casa')];
+    const house = forecastOf('casa', rows, MARCH);
+    // 240 / 12 × 5 months, March → July = 100.
+    expect(house).toMatchObject({
+      total: 240, monthly: 20, spentInClosedMonths: 240, ordinaryMonthly: 0, ordinaryAhead: 100, singlesAhead: 50, promised: 50, seriesAhead: 1200, forecast: 1540,
+    });
+    expect(forecastAmount(house, 'annual', 10)).toBe(1550);
+    expect(addPromisedAmount(house, 'annual', 10, null)).toBe(1600); // 240 + 100 + 50 + 1200 = 1590, to the 50
+    // Its day is June's, its month is February: the note names the month.
+    expect(noteOf(rows, 'casa', MARCH)![1]).toBe('Febbraio 2027, 240 €. Nella previsione conta fino a luglio 2027. Resta nella media.');
+  });
+
+  it('counts how many go on by hand, not which (48, 49)', () => {
+    const by = series(2026, 11, 12, 120, 'abbonamenti');
+    // An occasional second one in October: it goes, twelve stay.
+    const occasional = [...monthly(2025, 12, 12, 120, 'abbonamenti'), row(2026, 10, 120, 'abbonamenti'), ...by];
+    const once = forecastOf('abbonamenti', occasional);
+    expect([replacedCount(occasional), once.forecast, forecastAmount(once, 'monthly', 12)]).toEqual([1, 2880, 240]);
+    // Two alike, one of which became the series: eleven go. Untouched it would be 2760 + 1440 = 4200.
+    const alike = [...monthly(2025, 12, 12, 120, 'abbonamenti'), ...monthly(2025, 12, 11, 120, 'abbonamenti'), ...by];
+    expect([replacedCount(alike), forecastOf('abbonamenti', alike).forecast]).toEqual([11, 2880]);
+  });
+
+  it('says which rows left the forecast (38)', () => {
+    expect(noteOf(RENT, 'affitto')).toEqual([
+      '9 voci a mano ora sono in serie: contate una volta',
+      'Da dicembre 2025 ad agosto 2026, 500 € al mese. Restano nella media, non nella previsione.',
+    ]);
+    const renewal = row(2026, 10, 60, 'abbonamenti', { date: new Date(2026, 9, 3, 12) });
+    expect(noteOf([old, renewal, yearly(2027, 10, 60, 'abbonamenti')], 'abbonamenti')).toEqual([
+      '1 voce a mano ora è in serie: contata una volta',
+      '3 ottobre 2026, 60 €. Resta nella media, non nella previsione.',
+    ]);
+    expect(noteOf([...monthly(2025, 12, 7, 40, 'palestra'), ...finished], 'palestra')![0]).toBe('7 voci a mano di una serie finita: fuori dalla previsione');
+    expect(noteOf([old], 'affitto')).toBeNull();
+    // The amber note of a budget too low stays beside it, and «in calendario» says nothing: 500 a month is the average.
+    const rent = forecastOf('affitto', RENT);
+    expect(plain(describeVoiceNote(rent, 12, null, item('affitto', 400))!.text)).toBe('In calendario 500 € al mese: il budget è più basso.');
+    expect(describeVoiceNote(rent, 12, 'monthly')).toBeNull();
+  });
+
+  it('says until when they still count, and how many when a month is missing (47)', () => {
+    const later = [...monthly(2025, 12, 12, 500, 'affitto'), ...series(2027, 3, 12, 500, 'affitto')];
+    expect(noteOf(later, 'affitto')).toEqual([
+      '12 voci a mano ora sono in serie: contate una volta',
+      'Da dicembre 2025 a novembre 2026, 500 € al mese. Nella previsione contano fino a febbraio 2027. Restano nella media.',
+    ]);
+    expect(describeVoiceNote(forecastOf('affitto', later), 12, 'monthly')).toBeNull();
+    const gapped = [...monthly(2025, 12, 6, 500, 'affitto'), row(2026, 7, 500, 'affitto'), ...RENT.slice(9)];
+    expect(noteOf(gapped, 'affitto')![1]).toContain('7 voci da dicembre 2025 a luglio 2026, 500 € ciascuna.');
+  });
+
+  it('names each series when there are more, and gives the range of the amounts', () => {
+    const rows = [
+      ...monthly(2025, 12, 5, 13, 'abbonamenti'), ...monthly(2026, 5, 4, 14, 'abbonamenti'), ...series(2026, 9, 12, 14, 'abbonamenti', 'uno').map((r) => ({ ...r, notes: 'Musica' })),
+      ...monthly(2025, 12, 11, 30, 'abbonamenti'), ...series(2026, 11, 12, 30, 'abbonamenti', 'due').map((r) => ({ ...r, notes: 'Film' })),
+    ];
+    expect(noteOf(rows, 'abbonamenti')![1]).toBe(
+      'Film: da dicembre 2025 a ottobre 2026, 30 € al mese. Musica: da dicembre 2025 ad agosto 2026, tra 13 e 14 € al mese. Restano nella media, non nella previsione.',
+    );
+  });
+
+  it('names a row without a certain day by its month', () => {
+    const someday = row(2026, 10, 60, 'abbonamenti', { type: 'variable', date: new Date(2026, 9, 31, 12), expectedFrom: '2026-10-01' });
+    expect(noteOf([old, someday, yearly(2027, 10, 60, 'abbonamenti')], 'abbonamenti')![1]).toMatch(/^Ottobre 2026, 60 €\./);
   });
 });
 
