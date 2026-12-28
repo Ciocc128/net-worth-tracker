@@ -52,7 +52,8 @@ export interface BuildSnapshotInput {
   writtenBy: SnapshotWriter;
   /** The token's uid; absent for the cron. */
   writtenByUid?: string;
-  now: Date;
+  /** A `Date`, or the stored time of the reading (a Timestamp), kept whole. */
+  now: Date | { toDate(): Date };
   /** The price record of an automatic write; the manual writer has none (declared, not priced). */
   prices?: SnapshotPriceRecord;
   /** The document stored today, as read (`data()`), or undefined. */
@@ -61,13 +62,18 @@ export interface BuildSnapshotInput {
   previous?: SnapshotPreviousVersion;
   /** Test data only. */
   isDummy?: boolean;
+  /**
+   * The copy of the month's movements saved with these figures (REN15b). Only the writer that publishes the pair
+   * passes it, and the existing document's is never carried over: the figures would claim a copy that is not theirs.
+   */
+  captureId?: string;
 }
 
 /**
  * What is written. `createdAt` is the existing document's own value (a stored Timestamp, carried
- * as is) or `now`; every other date is a `Date`, which both SDKs store as a Timestamp.
+ * as is) or `now`; `updatedAt` is `now`; every other date is a `Date`, which both SDKs store as a Timestamp.
  */
-export type SnapshotDocument = Omit<MonthlySnapshot, 'createdAt'> & { createdAt: unknown };
+export type SnapshotDocument = Omit<MonthlySnapshot, 'createdAt' | 'updatedAt'> & { createdAt: unknown; updatedAt: BuildSnapshotInput['now'] };
 
 /** «Percentages are never taken from a request»: derived from the classes and the total (F02, RS7). */
 export function buildAllocationPercentages(
@@ -112,7 +118,7 @@ function withoutUndefined<T>(value: T): T {
  * - No key is `undefined`.
  */
 export function buildSnapshotDocument(input: BuildSnapshotInput): SnapshotDocument {
-  const { figures, writtenBy, writtenByUid, now, prices, existing, previous, isDummy } = input;
+  const { figures, writtenBy, writtenByUid, now, prices, existing, previous, isDummy, captureId } = input;
   const hasExisting = snapshotHasFigures(existing);
   const createdAt = hasExisting && existing?.createdAt ? existing.createdAt : now;
   const carriedPrevious = previous ?? (hasExisting ? (existing?.previous as SnapshotPreviousVersion | undefined) : undefined);
@@ -136,6 +142,7 @@ export function buildSnapshotDocument(input: BuildSnapshotInput): SnapshotDocume
     ...(writtenByUid ? { writtenByUid } : {}),
     ...(prices ? { prices } : {}),
     ...(carriedPrevious ? { previous: carriedPrevious } : {}),
+    ...(captureId ? { captureId } : {}),
   };
 
   return withoutUndefined(preserveUserAuthoredSnapshotFields(document, existing));

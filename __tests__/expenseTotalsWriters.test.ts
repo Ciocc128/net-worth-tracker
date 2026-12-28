@@ -58,6 +58,7 @@ const DECLARED: Record<string, Declaration> = {
   'lib/server/weeklyBudgetEmailService.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/services/assistantMonthContextService.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/services/dashboardOverviewService.ts': { kind: 'no-call', reason: 'reads only' },
+  'scripts/checkSnapshotCapture.mts': { kind: 'no-call', reason: 'the rows of an invented account, in no month total, deleted at the end' },
   'scripts/exercisePensionContributions.mts': { kind: 'no-call', reason: 'reads only' },
 };
 

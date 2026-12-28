@@ -301,3 +301,23 @@ describe('CS11: cron-runs and deliveries are Admin-only (doc/cron-serale/README.
     await assertFails(deleteDoc(doc(db(A), 'cron-runs', '2026-06-15_recap')))
   })
 })
+
+describe('REN15b C9: snapshot-captures is Admin-only (doc/rendimenti-review/ren15b.md § 3.3)', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'snapshot-captures', A), { userId: A, year: 2025, month: 3, rows: '{}' })
+    })
+  })
+  it('owner, member and stranger neither read nor write it', async () => {
+    for (const uid of [A, M, B]) {
+      const copy = doc(db(uid), 'snapshot-captures', A)
+      await assertFails(getDoc(copy))
+      await assertFails(getDocs(query(collection(db(uid), 'snapshot-captures'), where('userId', '==', A))))
+      await assertFails(setDoc(doc(db(uid), 'snapshot-captures', uid), { userId: uid, rows: '{}' }))
+      await assertFails(updateDoc(copy, { rows: '' }))
+      await assertFails(deleteDoc(copy))
+    }
+    // The positive half of the pair: the same owner reads the snapshot the copy belongs to.
+    await assertSucceeds(getDoc(doc(db(A), 'monthly-snapshots', `${A}-2026-5`)))
+  })
+})

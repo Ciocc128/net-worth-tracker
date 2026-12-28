@@ -58,6 +58,16 @@
   `POST /api/portfolio/snapshot/restore` (kind `owner`). All three read and write in ONE `runTransaction`, and every
   snapshot goes through `buildSnapshotDocument`, which stamps `writtenBy` from the credential (`cron` from the cron's direct call,
   `button` with a token on the automatic route, `manual` on the manual one) and the token's uid.
+- **The automatic snapshot also copies the month's movements** (REN15b, 2026-12-28, `doc/rendimenti-review/ren15b.md`
+  §§ 3.1–3.3; `lib/server/{portfolioSnapshot,snapshotCapture}.ts`, `lib/utils/runningMonthCapture.ts`): assets, expenses,
+  trades, dividends and contributions are read in one read-only transaction fixed at a time Firestore gave, then the
+  snapshot and `snapshot-captures/{uid}` are published together, with the same `captureId`. «Now» is that time, never the
+  clock of the process: past midnight everything starts again, once. **A copy that fails never costs the snapshot**: it is
+  saved without `captureId` and the cron run is `partial`. Another writer meanwhile sends it back to the reading, twice at
+  most. Only this writer sets `captureId`: a manual snapshot has none, a restore brings its own back. No page reads the
+  copy yet (REN15b, task 3). Sizes and times: `npm run snapshot-capture:check -- --email <email>` (reads only) or `--prova`
+  (an invented account, written and deleted). Suites: `snapshotCapture`, `runningMonthCapture`, `snapshotCron`,
+  `ren15bEmulator` (emulator).
 - **Validation**: `lib/server/validation.ts` owns the reusable schemas and `parseOr400` — never cast with `as { … }`
   first, coerce dates with `z.coerce.date()` (behind a string when they come from a request, below), and validate
   **Firestore-originated** inputs at the service entry point too.

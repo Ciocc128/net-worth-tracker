@@ -337,12 +337,31 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "assetTransactions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "date",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
     {
       "collectionGroup": "expense-days",
       "fieldPath": "months",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "snapshot-captures",
+      "fieldPath": "rows",
       "indexes": []
     }
   ]

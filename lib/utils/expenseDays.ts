@@ -95,6 +95,7 @@ function valueBytes(value: unknown): number {
   if (typeof value === 'number') return 8;
   if (typeof value === 'string') return stringBytes(value);
   if (Array.isArray(value)) return value.reduce((sum: number, inner) => sum + valueBytes(inner), 0);
+  if (value instanceof Date || (typeof value === 'object' && typeof (value as { toDate?: unknown }).toDate === 'function')) return 8;
   if (typeof value === 'object') return mapBytes(value as Record<string, unknown>);
   throw new Error(`No Firestore size for a ${typeof value}`);
 }
@@ -106,7 +107,7 @@ const mapBytes = (map: Record<string, unknown>): number =>
 /**
  * The size Firestore gives a document of a root collection
  * (https://firebase.google.com/docs/firestore/storage-size, read on 2026-12-26). For the values `expense-days`
- * holds: strings, numbers, booleans, null, arrays and maps.
+ * and `snapshot-captures` hold: strings, numbers, booleans, null, timestamps, arrays and maps.
  */
 export function firestoreDocumentBytes(collection: string, docId: string, data: object): number {
   return stringBytes(collection) + stringBytes(docId) + 16 + mapBytes(data as Record<string, unknown>);

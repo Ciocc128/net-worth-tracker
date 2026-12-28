@@ -27,6 +27,10 @@ export interface CronPhaseRecord {
 
 export interface CronUserRecord {
   snapshot?: 'created' | 'updated' | 'no-assets' | 'failed';
+  /** The copy of the month's movements saved with it (REN15b § 3.2). */
+  capture?: 'saved' | 'oversize' | 'failed' | 'superseded';
+  /** Settlement, prices, reading and publication of this account's snapshot. */
+  snapshotMs?: number;
   deliveries?: Record<string, { outcome: string; reason?: string }>;
 }
 
