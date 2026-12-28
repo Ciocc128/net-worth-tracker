@@ -14,7 +14,7 @@ import {
   stepTrajectoryCursor,
   summarizePacMonth,
 } from '@/lib/utils/accumuloSummary';
-import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeUpcomingPurchases } from '@/lib/utils/accumulationNarrative';
+import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeCalendarMonthStatus, describeUpcomingPurchases } from '@/lib/utils/accumulationNarrative';
 import { formatStripFigure, validateStrip } from '@/lib/utils/verdictStrip';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import type { ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
@@ -95,6 +95,19 @@ describe('buildAccumuloVerdict', () => {
     const verdict = buildAccumuloVerdict({ ...base, plan: plan({ installments }) });
     expect(verdict.headline).toContain(', 1 in ritardo.');
     expect(verdict.tone).toBe('warning');
+  });
+
+  it('active, a month that buys nothing says so instead of «0 € in 0 acquisti»', () => {
+    const installments = activePlan([]).installments;
+    installments[0] = { ...installments[0], lines: [line('z', 500)] };
+    const verdict = buildAccumuloVerdict({ ...base, plan: plan({ installments }) });
+    expect(verdict.headline).toBe('Rata di ottobre: nessun acquisto, 1 in ritardo.');
+  });
+
+  it('the calendar: a month without lines is neither to do nor done', () => {
+    expect(describeCalendarMonthStatus(0, false)).toBe('Nessun acquisto');
+    expect(describeCalendarMonthStatus(2, false)).toBe('Da fare');
+    expect(describeCalendarMonthStatus(2, true)).toBe('Eseguita');
   });
 
   it('appends the re-entry sentence', () => {

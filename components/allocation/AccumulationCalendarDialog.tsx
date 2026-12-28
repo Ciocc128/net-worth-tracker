@@ -36,6 +36,7 @@ import {
   ACCUMULO_CALENDAR_TITLE,
   ACCUMULO_LINE_STATUS_LABEL,
   describeAccumuloModalEyebrow,
+  describeCalendarMonthStatus,
   describeMeasuredOn,
   formatSignedPp,
   monthLabelLong,
@@ -105,15 +106,18 @@ export function AccumulationCalendarDialog({ open, onClose, live, ownerId, allAs
         <ul className="divide-y divide-border" aria-label={ACCUMULO_CALENDAR_TITLE}>
           {plan.installments.map((installment) => {
             const point = trajectory.find((p) => p.index === installment.index);
-            const isOpen = expandedIndex === installment.index;
+            // A month that buys nothing has no lines to open and nothing «da fare».
+            const isEmpty = installment.lines.length === 0;
+            const isOpen = !isEmpty && expandedIndex === installment.index;
             const { totalEur, closed } = summarizeInstallment(installment);
             return (
               <li key={installment.index} className="py-2.5">
                 <button
                   type="button"
                   onClick={() => setExpandedIndex(isOpen ? null : installment.index)}
-                  className="flex w-full items-center justify-between gap-3 text-left"
-                  aria-expanded={isOpen}
+                  className="flex min-h-11 w-full items-center justify-between gap-3 text-left disabled:cursor-default desktop:min-h-0"
+                  disabled={isEmpty}
+                  aria-expanded={isEmpty ? undefined : isOpen}
                 >
                   <span className="min-w-0 flex-1">
                     <span className="text-[13px] font-medium text-foreground">{monthLabelLong(installment.month)}</span>
@@ -121,12 +125,12 @@ export function AccumulationCalendarDialog({ open, onClose, live, ownerId, allAs
                       <span className="ml-2 text-[11px] text-muted-foreground">{describeMeasuredOn(installment.measurement.measuredAt)}</span>
                     )}
                   </span>
-                  <span className="shrink-0 font-mono text-[13px] tabular-nums text-foreground">
-                    {cachedFormatCurrencyEUR(totalEur)}
-                  </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">
-                    {closed ? ACCUMULO_LINE_STATUS_LABEL.executed : ACCUMULO_LINE_STATUS_LABEL.todo}
-                  </span>
+                  {!isEmpty && (
+                    <span className="shrink-0 font-mono text-[13px] tabular-nums text-foreground">
+                      {cachedFormatCurrencyEUR(totalEur)}
+                    </span>
+                  )}
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{describeCalendarMonthStatus(installment.lines.length, closed)}</span>
                 </button>
 
                 {point && (

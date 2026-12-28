@@ -215,6 +215,7 @@ function nextMoneyClause(nextMoney: NextMoney | null): Narrative {
 /** «il piano di accumulo compra questo mese 3134 € in 4 strumenti» / «la rata di ottobre del piano di accumulo è chiusa» */
 function pacClause(pac: PacVerdictInput): Narrative {
   if (pac.allClosed) return [prose(`la rata di ${pac.monthLabel} del piano di accumulo è chiusa`)];
+  if (pac.instrumentCount === 0) return [prose('questo mese il piano di accumulo non compra niente')];
   return [
     prose('il piano di accumulo compra questo mese '),
     amount(pac.monthTotalEur),
@@ -238,7 +239,9 @@ export interface PacSubstitutionLabels {
 export function describePacOverlap(pac: PacVerdictInput, substitutions: PacSubstitutionLabels[] = []): Narrative {
   const head: Narrative = pac.allClosed
     ? [prose(`La rata di ${pac.monthLabel} del piano di accumulo è chiusa, ma gli ordini non ne tengono conto.`)]
-    : [
+    : pac.instrumentCount === 0
+      ? [prose('Questo mese il piano di accumulo non compra niente.')]
+      : [
         prose('Il piano di accumulo compra questo mese '),
         amount(pac.monthTotalEur),
         prose(pac.instrumentCount === 1 ? ' in 1 strumento' : ` in ${pac.instrumentCount} strumenti`),

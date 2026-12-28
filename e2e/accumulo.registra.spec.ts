@@ -51,6 +51,8 @@ test.describe('la rata registrata in un solo passaggio', () => {
   let cashBefore: Record<string, unknown>;
   // The base account's ledger is opened by whichever spec visits Patrimonio first.
   let plantedMeta = false;
+  /** The quantities a case empties, put back after it. */
+  const emptied = new Map<string, number>();
   test.beforeEach(async () => {
     cashBefore = (await stored('assets', 'seed-cash'))!;
     await seedAccumuloFixture({ purchases: 2 });
@@ -60,6 +62,8 @@ test.describe('la rata registrata in un solo passaggio', () => {
     for (const id of ASSET_IDS) await (await doc('assets', id)).set({ quantity: 0, averageCost: null }, { merge: true });
   });
   test.afterEach(async () => {
+    for (const [id, quantity] of emptied) await (await doc('assets', id)).set({ quantity }, { merge: true });
+    emptied.clear();
     await Promise.all((await trades()).map((trade) => trade.ref.delete()));
     await removeAccumuloFixture();
     if (plantedMeta) await (await doc('assetTransactionsMeta', UID)).delete();
@@ -174,5 +178,43 @@ test.describe('la rata registrata in un solo passaggio', () => {
     await page.screenshot({ path: 'test-results/piano-concluso.png' });
     await done.getByRole('button', { name: 'Scollega' }).click();
     await expect.poll(async () => (await stored('accumulationPlans', PLAN_ID))!.disposals[0].status, { timeout: 30_000 }).toBe('planned');
+  });
+
+  test('«Cambia il piano» con una vendita da confermare: «Oggi» la conta una volta, e la revisione si salva', async ({ page }) => {
+    test.slow();
+    const now = new Date();
+    // A revision wants every held instrument in the plan: here only the fixture's two are held.
+    for (const id of ['seed-vwce', 'seed-aapl', 'seed-btp', 'seed-btc', 'seed-pension-legacy', 'seed-home']) {
+      emptied.set(id, (await stored('assets', id))!.quantity);
+      await (await doc('assets', id)).set({ quantity: 0 }, { merge: true });
+    }
+    // 800 € and 800 € after selling two shares of the first, already in Movimenti and still to be confirmed.
+    for (const id of ASSET_IDS) await (await doc('assets', id)).set({ quantity: 8 }, { merge: true });
+    await (await doc('assetTransactions', TRADE_ID)).set({
+      userId: UID, assetId: ASSET_IDS[0], type: 'sell', date: now, quantity: 2, pricePerUnit: 100, priceEur: 100, currency: 'EUR', createdAt: now, updatedAt: now,
+    });
+    const plan = await doc('accumulationPlans', PLAN_ID);
+    await plan.update({ disposals: [{ assetId: ASSET_IDS[0], quantity: 2, estimatedProceedsEur: 200, status: 'planned' }] });
+    const before = (await plan.get()).data()!;
+
+    await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
+    await expect(row(page).filter({ hasText: 'Da confermare' })).toHaveCount(1, { timeout: 90_000 });
+    await tile(page).getByRole('button', { name: 'Cambia il piano' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Avanti' }).click();
+    await expect(dialog.getByText('50,0%').first()).toBeVisible();
+    await expect(dialog.getByText('42,9%')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Avanti' }).click();
+    await expect(dialog.getByRole('button', { name: 'Salva la revisione' })).toBeEnabled();
+    await page.screenshot({ path: 'test-results/revisione-passo3.png' });
+    await dialog.getByRole('button', { name: 'Salva la revisione' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+
+    const after = (await plan.get()).data()!;
+    expect(after.revisions).toHaveLength((before.revisions?.length ?? 0) + 1);
+    expect(after.revision).toBe((before.revision ?? 0) + 1);
+    // What was already bought is untouched, and the calendar still ends in the twelfth month.
+    expect(after.installments.slice(0, 2).map((i: { lines: unknown }) => i.lines)).toEqual(before.installments.slice(0, 2).map((i: { lines: unknown }) => i.lines));
+    expect(after.installments).toHaveLength(12);
   });
 });

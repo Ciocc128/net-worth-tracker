@@ -233,6 +233,12 @@ export const ACCUMULO_LINE_STATUS_LABEL: Record<LineUiState, string> = {
   lostLink: 'Collegamento perso',
 };
 
+/** The status of a month's row in the calendar: a month that buys nothing is neither «da fare» nor «eseguita». */
+export function describeCalendarMonthStatus(lineCount: number, closed: boolean): string {
+  if (lineCount === 0) return 'Nessun acquisto';
+  return closed ? ACCUMULO_LINE_STATUS_LABEL.executed : ACCUMULO_LINE_STATUS_LABEL.todo;
+}
+
 /** The installment tile's header aside: «rata 3 di 12». */
 export function describeMonthTileAside(installmentIndex: number, totalMonths: number): string {
   return `rata ${installmentIndex} di ${totalMonths}`;
@@ -1050,7 +1056,11 @@ export function describeAccumuloVerdict(input: AccumuloVerdictInput): PageVerdic
     if (input.executedCount > 0) parts.push(`${input.executedCount} ${input.executedCount === 1 ? 'registrato' : 'registrati'}`);
     if (input.toConfirmCount > 0) parts.push(`${input.toConfirmCount} da confermare`);
   }
-  let headline = `Rata di ${monthLabelLong(input.monthKey, false)}: ${cachedFormatCurrencyEUR(input.installmentTotalEur, true)} in ${input.lineCount} ${input.lineCount === 1 ? 'acquisto' : 'acquisti'}`;
+  const purchases =
+    input.lineCount === 0
+      ? 'nessun acquisto'
+      : `${cachedFormatCurrencyEUR(input.installmentTotalEur, true)} in ${input.lineCount} ${input.lineCount === 1 ? 'acquisto' : 'acquisti'}`;
+  let headline = `Rata di ${monthLabelLong(input.monthKey, false)}: ${purchases}`;
   if (parts.length > 0) headline += `, ${parts.length === 2 ? `${parts[0]} e ${parts[1]}` : parts[0]}`;
   if (input.lateCount > 0) headline += `, ${input.lateCount} in ritardo`;
   headline += '.';
