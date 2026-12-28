@@ -14,7 +14,7 @@
 import type { BudgetItem, BudgetPeriod, BudgetYearPlan } from '@/types/budget';
 import type { Expense, ExpenseCategory } from '@/types/expenses';
 import type { ExpenseTotalsYear } from '@/types/expenseTotals';
-import { expenseMatchesItem } from '@/lib/utils/budgetUtils';
+import { countsTowardBudget, expenseMatchesItem } from '@/lib/utils/budgetUtils';
 import { isSeriesRow } from '@/lib/utils/recurringReminders';
 import { PLAN_HISTORY_MONTHS, planYear } from '@/lib/utils/expenseWindows';
 import { resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
@@ -102,6 +102,37 @@ export function coveredMonths(
 
 // ─── Series and their calendar (§ 5.3) ────────────────────────────────────────
 
+/** Compared in whole cents: 80 against 100 is exactly 20%, whatever the floats say. */
+const cents = (value: number) => Math.round(value * 100);
+/**
+ * A sum of amounts without its float residue (419.99999999999994 is 420), to the millionth of a euro: the residue depends
+ * on the order of the rows, and on half a step of «Usa» it is worth 10 €. Far finer than a cent, so that a share such as
+ * 500 / 12 keeps its value.
+ */
+const withoutResidue = (value: number) => Math.round(value * 1e6) / 1e6;
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The rows of every recurring series, oldest first; on the same day by id, so that the order they were read in has no say. */
+function recurringSeries(rows: readonly Expense[]): Expense[][] {
+  const series = new Map<string, Array<{ row: Expense; day: string }>>();
+  for (const row of rows) {
+    if (!row.isRecurring || !row.recurringParentId) continue;
+    const entry = { row, day: getItalyDateIso(toDate(row.date)) };
+    const list = series.get(row.recurringParentId);
+    if (list) list.push(entry);
+    else series.set(row.recurringParentId, [entry]);
+  }
+  return Array.from(series.values(), (list) =>
+    list.sort((a, b) => byText(a.day, b.day) || byText(a.row.id, b.row.id)).map(({ row }) => row),
+  );
+}
+
+const isMonthly = (row: Expense) => resolveRecurrenceFrequency(row.recurringFrequency) === 'monthly';
+
+/** Open: no «Lascia finire» on the last row, and not older than last month (monthly) or 12 months (yearly). */
+const isOpenSeries = (last: Expense, current: number) =>
+  !last.seriesEndConfirmedOn && monthIndexOf(last.date) >= current - (isMonthly(last) ? 1 : 12);
+
 /**
  * What the series put in the months of the planned year still to live: their rows already in the
  * calendar, plus — for a recurring series that is still OPEN and stops before December — the
@@ -112,26 +143,19 @@ export function coveredMonths(
 function seriesCalendar(rows: readonly Expense[], now: Date): { expected: Expense[]; openMonthly: Expense[] } {
   const months = planMonths(now);
   const expected: Expense[] = [];
-  const recurring = new Map<string, Expense[]>();
 
   for (const row of rows) {
     if (!isSeriesRow(row)) continue;
     const index = monthIndexOf(row.date);
     if (index >= months.remainingFrom && index <= months.yearTo) expected.push(row);
-    if (row.isRecurring && row.recurringParentId) {
-      const list = recurring.get(row.recurringParentId);
-      if (list) list.push(row);
-      else recurring.set(row.recurringParentId, [row]);
-    }
   }
 
   const openMonthly: Expense[] = [];
-  for (const list of recurring.values()) {
-    const last = list.reduce((a, b) => (toDate(b.date) > toDate(a.date) ? b : a));
-    if (last.seriesEndConfirmedOn) continue;
-    const monthly = resolveRecurrenceFrequency(last.recurringFrequency) === 'monthly';
+  for (const list of recurringSeries(rows)) {
+    const last = list[list.length - 1];
+    if (!isOpenSeries(last, months.current)) continue;
+    const monthly = isMonthly(last);
     const lastIndex = monthIndexOf(last.date);
-    if (lastIndex < months.current - (monthly ? 1 : 12)) continue;
     if (monthly) openMonthly.push(last);
     const step = monthly ? 1 : 12;
     for (let index = lastIndex + step; index <= months.yearTo; index += step) {
@@ -141,6 +165,115 @@ function seriesCalendar(rows: readonly Expense[], now: Date): { expected: Expens
     }
   }
   return { expected, openMonthly };
+}
+
+// ─── The rows a series took the place of (§ 11.2) ─────────────────────────────
+
+/** A row and the month it weighs on, as an index (`year × 12 + month − 1`). */
+export interface RowInMonth {
+  row: Expense;
+  month: number;
+}
+
+export interface SeriesReplacement {
+  /** The series' first row in the window: it decides the amount, the category and the budget gate. */
+  first: Expense;
+  monthly: boolean;
+  /** The month of `first`. */
+  start: number;
+  /** The rows written by hand that the series replaced, oldest first; never empty. */
+  rows: RowInMonth[];
+}
+
+/**
+ * The history's rows written by hand that a recurring series now stands for (D-PB25, D-PB26, D-PB31, D-PB32): left in
+ * the ordinary spending they would be counted twice, 500 € a month by hand and then in a series as 10.500 € a year.
+ *
+ * Similar: a single debit, not a fee, of the same category and subcategory, within 20% of the series' amount or 1 €.
+ * All the series are read in ONE order, from the latest start back, and a row goes to one of them at most. A monthly
+ * series takes one row a month, going back from its start, only where there are more than the `kept` a month that go on
+ * being written by hand beside it; a yearly one takes a single row, 11 to 13 months before. Instalments replace nothing:
+ * they are usually a new purchase.
+ */
+export function replacedBySeries(rows: readonly Expense[], now: Date): SeriesReplacement[] {
+  const { current, historyFrom } = planMonths(now);
+  const sizeOf = (row: Expense) => cents(Math.abs(row.amount));
+  const series = recurringSeries(rows)
+    .filter(([first]) => countsTowardBudget(first))
+    .map((list) => ({
+      first: list[0],
+      last: list[list.length - 1],
+      monthly: isMonthly(list[0]),
+      start: monthIndexOf(list[0].date),
+    }))
+    .sort(
+      (a, b) =>
+        b.start - a.start ||
+        Number(a.monthly) - Number(b.monthly) ||
+        sizeOf(b.first) - sizeOf(a.first) ||
+        byText(a.first.recurringParentId!, b.first.recurringParentId!),
+    );
+  if (series.length === 0) return [];
+
+  const placeOf = (row: Expense) => `${row.categoryId}|${row.subCategoryId || ''}`;
+  const byHand = new Map<string, Array<RowInMonth & { day: string }>>(series.map(({ first }) => [placeOf(first), []]));
+  for (const row of rows) {
+    if (isSeriesRow(row) || !(row.amount < 0) || row.feeOfTransferId || row.feeOfTradeId || !countsTowardBudget(row)) continue;
+    byHand.get(placeOf(row))?.push({ row, month: judgedIndexOf(row), day: getItalyDateIso(toDate(row.date)) });
+  }
+
+  const taken = new Set<Expense>();
+  const replacements: SeriesReplacement[] = [];
+  for (const { first, last, monthly, start } of series) {
+    const size = sizeOf(first);
+    const gapOf = (row: Expense) => Math.abs(sizeOf(row) - size);
+    // Closest amount, then closest to a year before (the same for all within a month), then the latest day, then the id.
+    const similar = byHand
+      .get(placeOf(first))!
+      .filter(({ row }) => !taken.has(row) && (gapOf(row) * 5 <= size || gapOf(row) <= 100))
+      .sort(
+        (a, b) =>
+          gapOf(a.row) - gapOf(b.row) ||
+          Math.abs(start - a.month - 12) - Math.abs(start - b.month - 12) ||
+          byText(b.day, a.day) ||
+          byText(a.row.id, b.row.id),
+      );
+    const inMonth = (month: number) => similar.filter((candidate) => candidate.month === month);
+
+    const replaced: RowInMonth[] = [];
+    if (!monthly) {
+      const before = similar.find(
+        ({ month }) => month >= historyFrom && month < current && start - month >= 11 && start - month <= 13,
+      );
+      if (before) replaced.push(before);
+    } else {
+      const end = monthIndexOf(last.date);
+      // A finished series after which the expense went back to being written by hand stands for nothing.
+      if (!isOpenSeries(last, current) && end < current && similar.some(({ month }) => month > end)) continue;
+
+      // How many a month are still written by hand beside the series: the closed months after its start say it, or, until
+      // there is one, the month of the start itself (D-PB31).
+      let kept = start <= current ? inMonth(start).length : 0;
+      if (start + 1 < current) {
+        kept = Number.POSITIVE_INFINITY;
+        for (let month = start + 1; month < current; month++) kept = Math.min(kept, inMonth(month).length);
+      }
+
+      let skipped = 0;
+      for (let month = Math.min(start, current) - 1; month >= historyFrom && skipped < 2; month--) {
+        const candidates = inMonth(month);
+        if (candidates.length > kept) {
+          replaced.unshift(candidates[0]);
+          skipped = 0;
+        } else skipped++;
+      }
+    }
+
+    if (replaced.length === 0) continue;
+    for (const { row } of replaced) taken.add(row);
+    replacements.push({ first, monthly, start, rows: replaced.map(({ row, month }) => ({ row, month })) });
+  }
+  return replacements;
 }
 
 // ─── Average and forecast per voice (§ 5.3) ───────────────────────────────────
@@ -155,6 +288,18 @@ export interface PlanContext {
   oldest?: Date | null;
 }
 
+/** What a series took out of ONE voice's ordinary spending: the note under its name (§ 11.4). */
+export interface VoiceReplacement {
+  /** The series' first row: its name. */
+  first: Expense;
+  /** Oldest first; never empty. */
+  rows: RowInMonth[];
+  /** The last month these rows still count in the forecast, when their monthly series starts later on; else null. */
+  countedUntil: number | null;
+  /** The series puts something in the months left. */
+  ahead: boolean;
+}
+
 export interface VoiceForecast {
   /** `n`, the months the average is on. */
   months: number;
@@ -162,23 +307,30 @@ export interface VoiceForecast {
   total: number;
   monthly: number;
   monthsWithSpending: number;
-  /** The highest month ÷ total; 0 with no spending. */
-  peakShare: number;
+  /** The highest month of the history; 0 with no spending. Kept as an amount: a ratio cannot be compared to the cent. */
+  peak: number;
   /** `R`: spent in the CLOSED months of the planned year (0 in December). */
   spentInClosedMonths: number;
   /** Spent in the planned year up to today, or set aside in it: what an annual budget has already used. */
   spentToDate: number;
   /** The part of `spentInClosedMonths` set aside and not paid yet: «Già spesi o accantonati». */
   setAsideInClosedMonths: number;
-  /** `O`: the history without the series rows, per month. */
+  /** `O`: the history without the series rows and the ones a series replaced, per month. Forecasts read `ordinaryAhead`. */
   ordinaryMonthly: number;
+  /**
+   * `OA = O × r + B`: the ordinary spending of the months left. `B` is the share of the replaced rows for the months
+   * BEFORE a monthly series that starts later on (a rent by hand until its series begins in March).
+   */
+  ordinaryAhead: number;
+  /** The rows out of `O` because a series now stands for them; they stay in `total` and in the average. */
+  replaced: VoiceReplacement[];
   /** `Σ C(m)`: what the series put in the months still to live. */
   seriesAhead: number;
   /** `I`: single rows dated in the months still to live, paid or not — today's month whole (D-IM16). */
   singlesAhead: number;
   /** `G`: the part of `I` dated after today, «già promessi». */
   promised: number;
-  /** `R + Σ C(m) + max(O × r, I)`: a commitment is one of the year's usual expenses until it exceeds them (D-IM13). */
+  /** `R + Σ C(m) + max(OA, I)`: a commitment is one of the year's usual expenses until it exceeds them (D-IM13). */
   forecast: number;
   /** A monthly series of this voice is still open: it is proposed «al mese». */
   hasOpenMonthlySeries: boolean;
@@ -197,12 +349,19 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
   const n = coveredMonths(rows, now, oldest, judgedIndexOf);
   const todayIso = getItalyDateIso(now);
   const { expected, openMonthly } = seriesCalendar(rows, now);
+  const replacements = replacedBySeries(rows, now);
+  const replacedRows = new Set(replacements.flatMap((replacement) => replacement.rows.map(({ row }) => row)));
+  const seriesWithRowsAhead = new Set(expected.map((row) => row.recurringParentId));
+  /** The months left before a series that starts later on; a yearly one has none to fill. */
+  const monthsBefore = ({ monthly, start }: SeriesReplacement) =>
+    monthly ? Math.min(months.remaining, Math.max(0, start - months.remainingFrom)) : 0;
 
   const forecast = (voice: BudgetVoice): VoiceForecast => {
     const item = { ...voice, id: '', amount: 0, order: 0, period: 'monthly' } as BudgetItem;
     const byMonth = new Map<number, number>();
     let total = 0;
-    let seriesHistory = 0;
+    // Summed on its own, not by difference: a voice all in series leaves exactly zero.
+    let ordinaryHistory = 0;
     let spentInClosedMonths = 0;
     let spentToDate = 0;
     let setAsideInClosedMonths = 0;
@@ -216,7 +375,7 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       if (index >= months.historyFrom && index <= months.historyTo) {
         total += amount;
         byMonth.set(index, (byMonth.get(index) ?? 0) + amount);
-        if (isSeriesRow(row)) seriesHistory += amount;
+        if (!isSeriesRow(row) && !replacedRows.has(row)) ordinaryHistory += amount;
       }
       if (index >= months.yearFrom && index <= months.yearTo) {
         const past = getItalyDateIso(toDate(row.date)) <= todayIso;
@@ -237,21 +396,49 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       if (expenseMatchesItem(row, item)) seriesAhead += Math.abs(row.amount);
     }
 
-    const ordinaryMonthly = n > 0 ? (total - seriesHistory) / n : 0;
+    // Every figure below comes from these sums: from here on the order the rows were read in has no say.
+    total = withoutResidue(total);
+    ordinaryHistory = withoutResidue(ordinaryHistory);
+    spentInClosedMonths = withoutResidue(spentInClosedMonths);
+    spentToDate = withoutResidue(spentToDate);
+    setAsideInClosedMonths = withoutResidue(setAsideInClosedMonths);
+    singlesAhead = withoutResidue(singlesAhead);
+    promised = withoutResidue(promised);
+    seriesAhead = withoutResidue(seriesAhead);
+    const monthTotals = Array.from(byMonth.values(), withoutResidue);
+
+    const ordinaryMonthly = n > 0 ? ordinaryHistory / n : 0;
+    let ordinaryAhead = ordinaryMonthly * months.remaining;
+    const replaced: VoiceReplacement[] = [];
+    for (const replacement of replacements) {
+      const own = replacement.rows.filter(({ row }) => expenseMatchesItem(row, item));
+      if (own.length === 0) continue;
+      const before = monthsBefore(replacement);
+      if (n > 0) ordinaryAhead += (own.reduce((sum, { row }) => sum + Math.abs(row.amount), 0) / n) * before;
+      replaced.push({
+        first: replacement.first,
+        rows: own,
+        countedUntil: before > 0 ? replacement.start - 1 : null,
+        ahead: seriesWithRowsAhead.has(replacement.first.recurringParentId),
+      });
+    }
+
     return {
       months: n,
       total,
       monthly: n > 0 ? total / n : 0,
-      monthsWithSpending: Array.from(byMonth.values()).filter((value) => value > 0).length,
-      peakShare: total > 0 ? Math.max(...byMonth.values()) / total : 0,
+      monthsWithSpending: monthTotals.filter((value) => value > 0).length,
+      peak: Math.max(0, ...monthTotals),
       spentInClosedMonths,
       spentToDate,
       setAsideInClosedMonths,
       ordinaryMonthly,
+      ordinaryAhead,
+      replaced,
       seriesAhead,
       singlesAhead,
       promised,
-      forecast: spentInClosedMonths + Math.max(ordinaryMonthly * months.remaining, singlesAhead) + seriesAhead,
+      forecast: spentInClosedMonths + Math.max(ordinaryAhead, singlesAhead) + seriesAhead,
       hasOpenMonthlySeries: openMonthly.some((row) => expenseMatchesItem(row, item)),
     };
   };
@@ -265,7 +452,8 @@ export function buildVoiceForecast(voice: BudgetVoice, context: PlanContext): Vo
 
 // ─── Month or year, «Usa», and the period switch (§ 5.4) ──────────────────────
 
-const roundTo = (value: number, step: number) => Math.round(value / step) * step;
+// Without the residue of the divisions, or half a step could fall on the wrong side.
+const roundTo = (value: number, step: number) => Math.round(withoutResidue(value / step)) * step;
 const MIN_BUDGET = 10;
 
 /**
@@ -278,9 +466,8 @@ export function committedTotal(voice: VoiceForecast, period: BudgetPeriod): numb
   return period === 'annual' ? voice.spentInClosedMonths + ahead : ahead;
 }
 
-// Compared in whole cents and before dividing by the months: a tolerance on the monthly share would be
+// Compared in cents and before dividing by the months: a tolerance on the monthly share would be
 // worth `r` times as much on the year (960,04 € over 12 months is not covered by 80 € a month).
-const cents = (value: number) => Math.round(value * 100);
 const occurrences = (period: BudgetPeriod, remaining: number) => (period === 'annual' ? 1 : remaining);
 
 /** `⌈M⌉`: the lowest budget, to the 10 €, that covers what is committed to the cent. */
@@ -293,38 +480,34 @@ export function isBelowCommitted(amount: number, voice: VoiceForecast, period: B
   return cents(amount * occurrences(period, remaining)) < cents(committedTotal(voice, period));
 }
 
-/** The period proposed to a voice WITHOUT a budget (D-PB6). */
+/** The period proposed to a voice WITHOUT a budget (D-PB6). «Above 40%» in whole cents: 40.84 of 102.10 is not. */
 export function proposePeriod(voice: VoiceForecast): BudgetPeriod {
   if (voice.months < 6 || voice.hasOpenMonthlySeries) return 'monthly';
-  return voice.monthsWithSpending <= 6 || voice.peakShare > 0.4 ? 'annual' : 'monthly';
+  return voice.monthsWithSpending <= 6 || cents(voice.peak) * 5 > cents(voice.total) * 2 ? 'annual' : 'monthly';
 }
 
 /**
- * The single expenses of the months left (`year`, or `month` of them), plus the closed months and the
+ * The single expenses of the months left (`ordinary`, on the whole of them), plus the closed months and the
  * series, to the 50 € a year or the 10 € a month. Never below what is committed: 1.000 € promised over 12 months would
  * round to 80 a month, 960.
  */
 function roundedBudget(
   voice: VoiceForecast,
-  ordinary: { year: number; month: number },
+  ordinary: number,
   period: BudgetPeriod,
   remaining: number,
 ): number {
   const value =
     period === 'annual'
-      ? roundTo(voice.spentInClosedMonths + ordinary.year + voice.seriesAhead, 50)
-      : roundTo(ordinary.month + voice.seriesAhead / remaining, 10);
+      ? roundTo(voice.spentInClosedMonths + ordinary + voice.seriesAhead, 50)
+      : roundTo((ordinary + voice.seriesAhead) / remaining, 10);
   return Math.max(MIN_BUDGET, value, committedFloor(voice, period, remaining));
 }
 
 /** What «Usa» writes; null when there is nothing to expect. */
 export function forecastAmount(voice: VoiceForecast, period: BudgetPeriod, remaining: number): number | null {
   if (voice.forecast <= 0) return null;
-  const ordinary = {
-    year: Math.max(voice.ordinaryMonthly * remaining, voice.singlesAhead),
-    month: Math.max(voice.ordinaryMonthly, voice.singlesAhead / remaining),
-  };
-  return roundedBudget(voice, ordinary, period, remaining);
+  return roundedBudget(voice, Math.max(voice.ordinaryAhead, voice.singlesAhead), period, remaining);
 }
 
 /**
@@ -338,8 +521,8 @@ export function addPromisedAmount(
   budget: number | null,
 ): number | null {
   if (voice.promised <= 0) return null;
-  const year = Math.max(voice.ordinaryMonthly * remaining, voice.singlesAhead - voice.promised) + voice.promised;
-  const added = roundedBudget(voice, { year, month: year / remaining }, period, remaining);
+  const ordinary = Math.max(voice.ordinaryAhead, voice.singlesAhead - voice.promised) + voice.promised;
+  const added = roundedBudget(voice, ordinary, period, remaining);
   return added > Math.max(forecastAmount(voice, period, remaining) ?? 0, budget ?? 0) ? added : null;
 }
 

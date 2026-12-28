@@ -4,7 +4,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { PIANO_NOW, openPlan } from './pianoFixture';
+import { PIANO_NOW, addCommitment, openPlan, removeCommitment } from './pianoFixture';
 
 test('the strip stays in view over the categories, and every target is 44px tall', async ({ page }) => {
   await page.clock.setFixedTime(PIANO_NOW);
@@ -46,4 +46,19 @@ test('the strip stays in view over the categories, and every target is 44px tall
       .filter(({ height }) => height > 0 && Math.round(height) < 44),
   );
   expect(small).toEqual([]);
+});
+
+test('the note of the rows now in a series opens in its card, on a 44px target (PB3)', async ({ page }) => {
+  await page.clock.setFixedTime(PIANO_NOW);
+  try {
+    await addCommitment('piano-pb3-8', { id: 'corso', name: 'Corso di inglese' }, 100, '2026-08-05');
+    const dialog = await openPlan(page);
+    const course = dialog.locator('[data-voice="Corso di inglese"]');
+    const note = course.getByRole('button', { name: '1 voce a mano ora è in serie: contata una volta' });
+    expect(Math.round((await note.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+    await note.click();
+    await expect(course).toContainText(/5 agosto 2026, 100\s*€\. Resta nella media, non nella previsione\./);
+  } finally {
+    await removeCommitment('piano-pb3-8');
+  }
 });

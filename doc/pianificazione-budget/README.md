@@ -7,7 +7,7 @@
 > D-PB17–D-PB19 prese dal proprietario alle 23:47 («vai, aggiorna anche gli schizzi con le 3 proposte»); D-PB20–D-PB24,
 > che chiudono i buchi trovati dalla review, confermate dal proprietario alle 23:54 sugli schizzi aggiornati.
 >
-> **Correzione del 28 dicembre 2026**: § 11 (PB3 e PB4, D-PB25–D-PB30), da implementare.
+> **Correzione del 28 dicembre 2026**: § 11 (D-PB25–D-PB34). PB3 implementata; PB4 da fare.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): https://claude.ai/artifact/CdN3oVhhfrVtmPzYoYNNvY,
 > proposta A aggiornata il 21/12 (la finestra a 1440, lo stato dopo «Adatta le variabili», la prima apertura, marzo, il
@@ -388,6 +388,8 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB30 | A gennaio, senza piano dell'anno, una riga in «Da controllare» apre la finestra. | Nessun promemoria; un'email. | Il piano si apre solo dalla matita del mosaico, e nulla lo ricorda. |
 | D-PB31 | Se dopo l'inizio della serie non c'è ancora un mese chiuso, le voci simili a mano nel mese di inizio dicono **quante** se ne continuano a scrivere (`k`): altrettante restano in ogni mese precedente, e quella in più esce. *(Testo precisato il 28/12/2026 dopo il giro 2 di Codex, B3: prima diceva «non si toglie nulla».)* | Togliere comunque le voci precedenti; non togliere nulla. | Togliendole tutte sparisce un secondo abbonamento ancora attivo; non togliendo nulla si conta due volte quello passato in serie. Costi: un doppione scritto per errore resta fino alla chiusura del mese dopo, una spesa occasionale simile esce. |
 | D-PB32 | Un solo ordine per serie mensili e annuali, dall'inizio più recente; una voce a mano è sostituita al massimo da una serie. | Un ordine per ogni frequenza. | Con due ordini la stessa voce dà due previsioni diverse. |
+| D-PB33 | La colonna «vs previsione» esce: la differenza si legge a parole sotto il budget, al mese o all'anno come il budget, solo quando c'è, in tono neutro. Presa dal proprietario il 28/12/2026. Il confronto resta sul budget come è scritto (D-IM17). | Togliere la colonna senza sostituirla; lasciarla. | Una cifra annua con un segno accanto a un budget mensile non si capiva, e il verde faceva sembrare un successo un taglio ancora da fare. |
+| D-PB34 | La review di PB3 si chiude dopo il giro 2 di Codex: la correzione di B2 (soglia del 40% in centesimi, `ab5bf9a6`) resta coperta dai test e dalla CI, poi si passa al giro sul Mac (D-WF-27). Presa dal proprietario il 28/12/2026. | Un terzo controllo di Codex limitato a B2. | È un solo confronto, e torna su 30.000 casi casuali ricalcolati a parte in centesimi interi. |
 
 ## 9. Punti aperti
 
@@ -572,6 +574,10 @@ forecast    = R + Σ C(m) + max(OA, I)
 «Aggiungili»  max(OA, I − G) + G
 ```
 
+Le somme di ogni voce perdono il residuo dei decimali binari (al milionesimo di euro, non al centesimo: le quote di `OA` restano precise), e così la cifra di
+«Usa» prima dell'arrotondamento: a mezzo passo l'ordine delle righe spostava «Usa» di 10 € (review di Codex, B1).
+La soglia del 40% di § 5.4 si confronta in centesimi interi: 40,84 su 102,10 è il 40% esatto, quindi «al mese» (B2).
+
 `VoiceForecast` espone `OA` e le righe sostituite. **Non cambiano**: `total`, `monthly`, `monthsWithSpending`, `peakShare` e la proposta
 mese/anno (sono lo speso vero), `R`, `I`, `G`, `C(m)`, il minimo `⌈M⌉`, `F` (non somma le serie a parte) e le entrate.
 
@@ -586,6 +592,8 @@ mese/anno (sono lo speso vero), `R`, `I`, `G`, `C(m)`, il minimo `⌈M⌉`, `F` 
   sono: «{k} voci da {mese anno} a {mese anno}, {importo} € ciascuna.» Con più serie la frase comincia dal nome (`reminderName`) e «: ».
 - In fondo «Restano nella media, non nella previsione.»; se una serie mensile comincia più avanti (`B > 0`), dopo la sua frase «Nella previsione
   contano fino a {mese prima dell'inizio}.» e la chiusura è «Restano nella media.»
+- **Precisazioni di PB3**: con una voce sola i verbi vanno al singolare («conta fino a…», «Resta nella media…»). Una voce accantonata o senza un
+  giorno certo si dice con il mese su cui pesa («Febbraio 2027, 240 €.»), non con la data tecnica.
 - La nota «in calendario {X} € al mese» (`describeVoiceNote`) confronta `OA / r + Σ C(m) / r` con la media: oggi legge `O`, che con `B > 0`
   la farebbe comparire a torto.
 - Vale per categorie, sottocategorie e tipi. Nessun interruttore e nulla di salvato.
@@ -606,12 +614,22 @@ mese/anno (sono lo speso vero), `R`, `I`, `G`, `C(m)`, il minimo `⌈M⌉`, `F` 
   - Conta come una voce in «{n} voci» e mostra il riquadro anche da sola; non entra in «Sono tutti arrivati». Lettura: «Il piano dei budget
     {Y} è da fare.», dopo le altre frasi. Nella demo il pulsante è spento come gli altri.
 
+**La differenza dalla previsione, a parole (PB4; D-PB33).** Riferimento visivo vincolante: https://claude.ai/artifact/YNixUcv5wqSbuLdTeuHcVk,
+proposta A. Sostituisce la colonna «vs previsione» di § 6.1.
+
+- La colonna esce dalla tabella. Sotto campo e pillola del budget, allineata a destra, una frase in tono neutro (`text-muted-foreground`): «{X} € al mese in meno
+  della previsione» o «in più», con un budget annuale «{X} € all'anno in …». Vale per categorie, sottocategorie e tipi, e compare anche nelle schede (tablet e
+  telefono), sotto il campo.
+- Lo scarto resta quello di oggi (`writtenSpending − forecast`, D-IM17). `X` è lo scarto intero con un budget annuale, lo scarto `÷ r` con uno mensile; euro interi.
+- Nessuna frase: senza budget; con una cifra che non si legge; entro la tolleranza di oggi (60 € sull'anno i mensili, 25 € gli annuali); con il budget
+  sotto lo speso o in calendario, perché lo dice già la nota ambra sotto il nome.
+
 **Task.** Una PR ciascuna, in ordine. PB3 parte da `main` con la PR 410 (unita il 28/12/2026), che ha cambiato gli stessi file.
 
 | Task | Cosa | File |
 | --- | --- | --- |
 | **PB3** · Una spesa, una volta | §§ 11.2–11.4 | `lib/utils/budgetPlan.ts`, `budgetPlanNarrative.ts`, `components/cashflow/budget/BudgetPlanDialog.tsx`, `BudgetVoiceList.tsx`; test `budgetPlan`, `budgetPlanDraft`; `doc/guide/cashflow-budget.md` |
-| **PB4** · Quando fare il piano | § 11.5 | `budgetPlanNarrative.ts`, `BudgetPlanDialog.tsx`, `PlanLedger.tsx`, `recurringReminders.ts` (lettura), `DaControllareTile.tsx`, `ExpenseTrackingTab.tsx`; guide cashflow-budget e cashflow-tracciamento |
+| **PB4** · Quando fare il piano, e la differenza a parole | § 11.5 | `budgetPlanNarrative.ts`, `BudgetPlanDialog.tsx`, `BudgetVoiceList.tsx`, `PlanLedger.tsx`, `recurringReminders.ts` (lettura), `DaControllareTile.tsx`, `ExpenseTrackingTab.tsx`; guide cashflow-budget e cashflow-tracciamento |
 
 **Giro Mac** dopo PB4, salvo rinuncia: `perf:build` + `perf:budget` (Cashflow è già oltre il tetto: niente moduli del piano nel
 chunk della pagina), `mobile:budget`, aspetto a 1440 e 390 della nota aperta e della riga di gennaio.
@@ -678,3 +696,10 @@ Oggi 20/12/2026, `Y` = 2027, `n` = 12 salvo dove scritto; una riga a mano al mes
     una, a ottobre: 1.440 + 1.440 = **2.880**, «Usa» **240** al mese.
 49. **Due abbonamenti uguali, uno passa in serie**: 120 a mano da dicembre a novembre e altri 120 a mano da dicembre a ottobre; serie da 120 da novembre. `k` = 1, ne
     escono undici: **2.880** (senza togliere nulla sarebbero 2.760 + 1.440 = 4.200).
+
+**La differenza a parole** (PB4, D-PB33; previsione 7.200 € salvo dove scritto, `r` = 12):
+
+50. 510 al mese: 6.120 − 7.200 = −1.080, ÷ 12: «90 € al mese in meno della previsione». 3.500 all'anno su 3.000: «500 € all'anno in più della previsione». Durante l'anno, con
+    `r` = 10, 1.200 già spesi e 510 al mese: 1.200 + 5.100 − 7.200 = −900, «90 € al mese in meno della previsione».
+51. Nessuna frase con 600 e con 605 al mese (60 € sull'anno), con 3.025 all'anno su 3.000, senza budget, con una cifra illeggibile, e con 90 al mese su 100 in calendario, dove
+    resta la nota ambra. La tabella non ha più la colonna; a 390 la frase è nella scheda.
