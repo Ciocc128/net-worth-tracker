@@ -166,7 +166,7 @@ finestra manuale propone già l'aliquota dello strumento e non cambia.
 
 **RQ13 — Dove si vede.** `POST /api/dividends/scrape` aggiunge alla risposta `mismatches` per lo strumento
 scaricato, e il toast di «Scarica storico» li nomina (parole: schizzo «oggi / proposta», § 9 PA-3). Nessuna
-scrittura: la correzione è la finestra del pagamento, che attraverso `updateExpenseFromDividend` sposta già la
+scrittura: la correzione è la finestra del pagamento, che attraverso `updateDividendAndIncome` sposta già la
 differenza sulla riga e sul conto e, con RQ10, marca il record. Per l'intero account, cedole comprese, lo script
 `npm run dividends:check -- <email>` (solo lettura, sul Mac, con l'OK del proprietario) stampa lo stesso elenco.
 

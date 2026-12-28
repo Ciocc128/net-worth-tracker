@@ -370,7 +370,7 @@ giorno: dimmi se le hai pagate.» Pulsanti «Sì, pagato» · «Non ancora».
 - **Data**, vuota: una data proposta e sbagliata sposterebbe soldi. Solo da domani in poi. «Sposta» è spento finché manca.
 - **«Non so il giorno»**: Da ed Entro, con regole e limiti di § 5.3; la voce perde il conto (D-IM9). Non c'è per `debt` né per una voce con
   commissione, come in § 5.4.
-- **«Non la pago più»**: elimina voce e commissione come «Non è arrivato» (`removeMissingDebit`), con «Annulla» per 8 secondi.
+- **«Non la pago più»**: elimina voce e commissione come «Non è arrivato» (`deleteExpenseWithFee`), con «Annulla» per 8 secondi.
 - **«Sposta»** scrive la voce con le regole di ogni modifica: guardia sulla voce cambiata nel frattempo, `editedRowSettlement`, commissione
   spostata con la voce, debito di un prestito restituito. Messaggi: «Weekend alle terme spostato al 30 aprile.»; con il conto già mosso, «… al 30 aprile:
   300 € tornati su Conto Corrente.»; senza giorno, «Weekend alle terme: da pagare tra maggio e giugno.».

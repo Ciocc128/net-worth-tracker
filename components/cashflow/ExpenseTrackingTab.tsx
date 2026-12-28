@@ -56,7 +56,6 @@ import {
   getExpensesByInstallmentParentId,
 } from '@/lib/services/expenseService';
 import { reverseAppliedBalances } from '@/lib/services/cashBalanceReconciliation';
-import { rowsDeletedWith } from '@/lib/utils/expenseFee';
 import { isRepayableDebt } from '@/lib/utils/mortgageRepayment';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { Button } from '@/components/ui/button';
@@ -826,21 +825,20 @@ export function ExpenseTrackingTab({
       // Read before the try: the React Compiler refuses a logical expression inside a try/catch.
       const invalidationOwner = user && ownerId ? ownerId : null;
       try {
-        // Give back what the row has applied — both accounts of a transfer — before deleting
-        // it; a row still waiting for its date moved nothing (mirror of ExpenseTable's delete).
-        // The row's fee goes with it (lib/utils/expenseFee.ts), its balance given back too.
-        const { deleteExpenseRows, getFeeOf } = await loadExpenseService();
-        const rows = rowsDeletedWith(expense, await getFeeOf(expense));
-        if (await reverseAppliedBalances(rows)) {
+        // The row, its fee and what they applied to the accounts, in one write on the row AS STORED: the server may
+        // have settled it since this list was read (mirror of ExpenseTable's delete).
+        const { deleteExpenseWithFee } = await loadReminderService();
+        const { accountsMoved } = await deleteExpenseWithFee(expense);
+        if (accountsMoved) {
           if (invalidationOwner) queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(invalidationOwner) });
         }
-        await deleteExpenseRows(expense.userId, rows);
         if (invalidationOwner) queryClient.invalidateQueries({ queryKey: queryKeys.costCenters.all(invalidationOwner) });
         toast.success('Voce eliminata con successo');
         await onRefresh();
       } catch (error) {
         console.error('Error deleting expense:', error);
-        toast.error("Errore nell'eliminazione della voce");
+        toast.error(describeAnswerError(error, "Errore nell'eliminazione della voce"));
+        if (error instanceof StaleExpenseError) await onRefresh();
       }
     },
     [user, ownerId, queryClient, onRefresh],
@@ -1484,8 +1482,8 @@ export function ExpenseTrackingTab({
     const expenseMonth = getItalyMonthYear(expense.date);
     const freed = amountFreedInRunningMonth(ceilingState.kind === 'budget', expense, today, expenseMonth);
     try {
-      const { removeMissingDebit, undoDebitRemoval } = await loadReminderService();
-      const { rows } = await removeMissingDebit(expense);
+      const { deleteExpenseWithFee, undoDebitRemoval } = await loadReminderService();
+      const { rows } = await deleteExpenseWithFee(expense);
       refreshAccounts();
       refreshExpenses();
       toast.success(describeDebitRemoved(expense, now, freed), {

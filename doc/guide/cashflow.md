@@ -13,7 +13,7 @@
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
 - **Cashflow services**: services `lib/services/{budgetService,costCenterService,cashBalanceReconciliation,expenseImportService}.ts`, `lib/utils/expenseImport.ts`; the settlement rule `lib/utils/cashSettlement.ts` (pure) + `lib/server/cashSettlement.ts` (the server half, run by `/api/portfolio/snapshot`), «Collega la serie» (to an account or to a mortgage) in `components/expenses/LinkSeriesDialog.tsx`
-- **Expense fee** (2026-09-25 on a transfer; any row and every occurrence of a series since 2026-10-10): `lib/utils/expenseFee.ts` (pure; `transferFee.ts` until then), `createExpenseSettledOnDate(…, fee)` / `saveExpenseFee` / `getFeeOf` / `getFeesOf` / `deleteExpenseRows` / `deleteSeriesDocuments` in `lib/services/expenseService.ts`, the words `describeExpenseFeeField` + `EXPENSE_FEE_*` in `dialogNarrative.ts`; tests `__tests__/expenseFee.test.ts`, `e2e/cashflow.transfer-fee.spec.ts` (a transfer, a spesa, a two-row series, a transfer onto a property)
+- **Expense fee** (2026-09-25 on a transfer; any row and every occurrence of a series since 2026-10-10): `lib/utils/expenseFee.ts` (pure; `transferFee.ts` until then), `createExpenseSettledOnDate(…, fee)` / `saveExpenseFee` / `getFeeOf` / `getFeesOf` / `deleteSeriesDocuments` in `lib/services/expenseService.ts`, the words `describeExpenseFeeField` + `EXPENSE_FEE_*` in `dialogNarrative.ts`; tests `__tests__/expenseFee.test.ts`, `e2e/cashflow.transfer-fee.spec.ts` (a transfer, a spesa, a two-row series, a transfer onto a property)
 - **50/30/20 roles**: pure `lib/utils/spendingRoles.ts` (resolution, summary, the printed shares `summarizeSpendingRoleShares`, classification counts, the badge colour), the bucket → `--role-*` token map `lib/constants/spendingRoleColors.ts`, the `deleteField()` in `updateCategory` (`lib/services/expenseCategoryService.ts`), the picker and the cache invalidation (`invalidateCategoryCaches`) in `components/expenses/CategoryManagementDialog.tsx`; tests `__tests__/{spendingRoles,expenseCategoryService}.test.ts`, `e2e/settings.roles.spec.ts`
 - **Mortgage instalment → loan debt** (2026-09-25; on a `loan` asset since 2026-10-10, doc/guide/patrimonio.md): `lib/utils/mortgageRepayment.ts` (pure: `splitInstalment` with the payoff, `debtBalanceOf`/`debtBalanceField`, `isRepayableDebt`), `lib/services/debtRepaymentService.ts` (client transactions), the server half inside `lib/server/cashSettlement.ts`; tests `__tests__/{mortgageRepayment,serverCashSettlement,updateAssetDebtFields,loanAssets}.test.ts`, `e2e/cashflow.mortgage.spec.ts`
 - **Category icons** (2026-09-30): the curated names and labels `lib/constants/categoryIcons.ts`, one loader per icon `components/expenses/categoryIconLoaders.ts` (deep paths to lucide's canonical files, typed by `types/lucide-icon-modules.d.ts`), the ONE lazy map `LAZY_CATEGORY_ICONS` + `CategoryIcon` in `components/expenses/IconPickerPopover.tsx`; test `__tests__/categoryIcons.test.ts`
@@ -144,7 +144,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `roundToCents`, but `balance + movement` in binary floats left a residue that grew at each write and surfaced raw in
   the asset form's «Saldo» («4033,050000000001» on the owner's account). Every writer of a cash account's `quantity`
   rounds the RESULT — `lib/server/cashSettlement.ts`, `lib/server/assetTransactionUseCase.ts`, `assetService`'s
-  `updateCashAssetBalance` and `updateCashAssetBalancesAtomic`, `dividendIncomeService`'s credit, difference and
+  `updateCashAssetBalancesAtomic`, `pensionContributionUseCase`, `dividendIncomeService`'s credit, difference and
   give-back; the list and the why in `lib/utils/cents.ts`. A new writer of a balance goes there too. A balance saved
   noisy before that day is cleaned by its next movement. Pinned per writer, each case anchored on a raw sum that IS
   noisy (`updateCashAssetBalancesAtomic`, `serverCashSettlement`, `dividendIncomeService`, `assetTransactionWriteTx`;
@@ -175,8 +175,11 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   save) needs no migration and is never applied twice. An edit is ONE set of effects (`editBalanceEffects`: the old row's
   APPLIED effect given back, the new one applied unless its new date is still to come) — it replaced the four
   `reconcile*Edit` functions; every delete, a single row or a whole series, gives back only what was applied
-  (`reverseAppliedBalances`). `createExpense` keeps the old contract (first row only, nothing pending) for the caller
-  that settles its own transfer — a voluntary pension contribution. Pinned by `__tests__/cashSettlement.test.ts`,
+  (`reverseAppliedBalances`). **An account that is gone when a row settles is named in `settlementSkipped`**
+  (REN15b, D-REN83; on `expenses` and `assetTransactions`): the row settles, `appliedBalanceEffectsOf` leaves that leg out,
+  so an edit, a delete or a restore never gives back money that did not move, and every new settlement rewrites or removes
+  the list. In the browser a skipped account stays skipped while the row names it: the rules refuse to read a missing
+  document. A voluntary pension contribution writes its own transfer on the server (`previdenza.md`). Pinned by `__tests__/cashSettlement.test.ts`,
   `__tests__/cashBalanceReconciliation.test.ts` and `e2e/cashflow.accounts.spec.ts` (every row linked, today's debited
   at save, the next one waiting).
 - **The rule in one breath** (the stub's wording, moved here from `AGENTS.md` on 2026-09-20): every occurrence carries
@@ -202,8 +205,9 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   The fee is edited FROM its parent (`planExpenseFee` → `saveExpenseFee`: the update follows the parent's date and
   account, a cleared field deletes it, a new one needs the category) — its category and note are its own and never
   rewritten; a fee row (`isFeeRow`) takes no fee of its own, so the field is absent when editing one. A single delete
-  goes through `rowsDeletedWith` + `deleteExpenseRows`: the fee goes with its parent, its applied balance given back; a
-  fee deleted by hand unlinks itself in the same batch; a SERIES delete gives back the fees' balances too
+  goes through `deleteExpenseWithFee` (`recurringReminderService.ts`), ONE transaction on the rows AS STORED: the fee
+  goes with its parent, what both applied is given back even when the server settled them after the list was read, a row
+  moved or deleted meanwhile is refused; a fee deleted by hand unlinks itself in the same write; a SERIES delete gives back the fees' balances too
   (`getFeesOf`, one `in` query per 30 parents — both the tab and the table do it, 2026-10-10: the table's own series
   delete left a fee's debit behind until the spec found it) and `deleteSeriesDocuments` removes each occurrence's fee.
   Without a category the field is disabled and LINKS the setting; the edit form refuses to save while the saved fee is

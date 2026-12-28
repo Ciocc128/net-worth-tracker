@@ -111,6 +111,7 @@ function docToLedgerTransaction(doc: FirebaseFirestore.QueryDocumentSnapshot): A
     priceEur: data.priceEur,
     fees: data.fees,
     linkedCashAssetId: data.linkedCashAssetId,
+    settlementSkipped: data.settlementSkipped,
     withheldTaxEur: data.withheldTaxEur,
     isBaseline: data.isBaseline,
     note: data.note,

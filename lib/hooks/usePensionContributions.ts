@@ -21,9 +21,8 @@ import {
   recordPensionContribution,
   deletePensionContribution,
   updatePensionFundValue,
-  type PensionContributionInput,
 } from '@/lib/services/pensionContributionService';
-import type { PensionContribution } from '@/types/pension';
+import type { PensionContributionInput } from '@/types/pension';
 
 /**
  * List an owner's pension contributions, newest first, optionally scoped to one fund.
@@ -74,16 +73,14 @@ export function useRecordPensionContribution(ownerId: string) {
 }
 
 /**
- * Delete a contribution and reverse its value/transfer effect.
- *
- * Takes the whole record, not an id: the reversal needs the nature, the amount and the linked
- * transfer/source account, and the caller already holds them from the list query.
+ * Delete a contribution and reverse its value/transfer effect. The caches are refreshed on a refusal too: a
+ * contribution another tab already deleted must leave this list.
  */
 export function useDeletePensionContribution(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (contribution: PensionContribution) => deletePensionContribution(contribution),
-    onSuccess: () => invalidatePensionCaches(queryClient, ownerId),
+    mutationFn: (contributionId: string) => deletePensionContribution(contributionId),
+    onSettled: () => invalidatePensionCaches(queryClient, ownerId),
   });
 }
 

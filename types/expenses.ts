@@ -150,6 +150,9 @@ export interface Expense {
   // server settles it on the day (lib/server/cashSettlement.ts). Absent = applied — every row
   // written before the rule moved its account at save, so none is ever applied twice.
   balancePending?: boolean;
+  // The accounts of this row that no longer existed when it settled, by id (REN15b, D-REN83): their leg never moved,
+  // so an edit, a delete or a restore gives nothing back to them. Every new settlement writes the list again, or removes it.
+  settlementSkipped?: string[];
   // DB3 (doc/buste-paga/README.md § 21.6 C-R6): the payslip that last wrote this income row (`Payslip.linkedExpenseId`
   // points back). Bookkeeping only: no total reads it; the expense dialog says «Aggiornata dal cedolino di {mese}».
   linkedPayslipId?: string;

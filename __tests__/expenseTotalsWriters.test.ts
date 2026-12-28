@@ -29,6 +29,7 @@ const DECLARED: Record<string, Declaration> = {
   'lib/services/dividendIncomeService.ts': { kind: 'calls' },
   'lib/services/dividendService.ts': { kind: 'calls' },
   'lib/server/assetTransactionUseCase.ts': { kind: 'calls' },
+  'lib/server/pensionContributionUseCase.ts': { kind: 'calls' },
   'lib/services/dummyDataService.ts': { kind: 'calls' },
   'lib/services/dummySnapshotGenerator.ts': { kind: 'calls' },
   'scripts/seedEmulator.ts': { kind: 'calls' },
@@ -44,7 +45,7 @@ const DECLARED: Record<string, Declaration> = {
   'lib/server/expenseTotalsRebuildAll.ts': { kind: 'no-call', reason: 'it IS the rebuild' },
   'lib/server/expenseYearWrite.ts': { kind: 'no-call', reason: 'it IS the write of the rebuild' },
   // ── writers of fields that are not a cell dimension ──
-  'lib/server/cashSettlement.ts': { kind: 'no-call', reason: 'writes balancePending only' },
+  'lib/server/cashSettlement.ts': { kind: 'no-call', reason: 'writes balancePending and settlementSkipped only' },
   'lib/services/debtRepaymentService.ts': { kind: 'no-call', reason: 'writes debtPrincipalRepaid/debtInterestPaid only' },
   'lib/services/loanMigration.ts': { kind: 'no-call', reason: 'writes debtAssetId only' },
   'lib/services/costCenterService.ts': { kind: 'no-call', reason: 'writes costCenterId/costCenterName only' },

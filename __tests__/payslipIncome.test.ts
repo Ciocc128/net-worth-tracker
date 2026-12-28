@@ -10,6 +10,7 @@ import {
   describeLinkedPayslip,
   incomeLinkOf,
   incomeTarget,
+  incomeWriteOf,
   matchIncomeRow,
   type PayslipIncomeSource,
 } from '@/lib/utils/payslipIncome';
@@ -73,6 +74,22 @@ describe('matchIncomeRow (DB-K11, C-R2, C-R3)', () => {
     // 2026-11-30T22:30Z = 23:30 of 30 November in Rome (CET, UTC+1).
     const late = income('a', '2026-11-30', { date: new Date('2026-11-30T22:30:00Z') });
     expect(matchIncomeRow([late], link, payslip())).toEqual({ kind: 'update', row: late });
+  });
+});
+
+// Codex on PR #409, R1: after a refusal the month held two rows, and «nothing picked» was written as a new income.
+describe('incomeWriteOf', () => {
+  const rows = [income('a', '2026-11-01'), income('b', '2026-11-20')];
+  it('two rows and none picked write nothing; the picked one is updated', () => {
+    const match = matchIncomeRow(rows, link, payslip());
+    expect(incomeWriteOf(match, null)).toBeNull();
+    expect(incomeWriteOf(match, 'gone')).toBeNull();
+    expect(incomeWriteOf(match, 'b')).toEqual({ kind: 'update', row: rows[1] });
+  });
+  it('creates only when the month has no row', () => {
+    expect(incomeWriteOf(matchIncomeRow([], link, payslip()), null)).toEqual({ kind: 'create' });
+    expect(incomeWriteOf({ kind: 'skip' }, null)).toBeNull();
+    expect(incomeWriteOf({ kind: 'none' }, null)).toBeNull();
   });
 });
 

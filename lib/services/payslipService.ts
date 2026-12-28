@@ -218,9 +218,10 @@ export async function setPayslipSettlementYear(id: string, year: number | null):
 
 /**
  * RNF-04: the payslip and its PDF go together, in one batch. DB3 (§ 21.6 C-R6): its income row in Cashflow stays and loses its
- * pointer, after the batch and best effort (the row may be gone already).
+ * pointer, after the batch and best effort (the row may be gone already). Returns the row it unlinked, if it did: a caller
+ * about to write that row holds a copy that still names this payslip.
  */
-export async function deletePayslip(id: string): Promise<void> {
+export async function deletePayslip(id: string): Promise<string | undefined> {
   const ref = doc(db, PAYSLIPS_COLLECTION, id);
   const snap = await getDoc(ref);
   const batch = writeBatch(db);
@@ -229,12 +230,13 @@ export async function deletePayslip(id: string): Promise<void> {
   if (fileId) batch.delete(doc(db, PAYSLIP_FILES_COLLECTION, fileId));
   batch.delete(ref);
   await batch.commit();
-  if (linkedExpenseId) {
-    try {
-      await updateDoc(doc(db, EXPENSES_COLLECTION, linkedExpenseId), { linkedPayslipId: deleteField() });
-    } catch (error) {
-      console.warn('Could not clear the payslip link of an expense:', error);
-    }
+  if (!linkedExpenseId) return undefined;
+  try {
+    await updateDoc(doc(db, EXPENSES_COLLECTION, linkedExpenseId), { linkedPayslipId: deleteField() });
+    return linkedExpenseId;
+  } catch (error) {
+    console.warn('Could not clear the payslip link of an expense:', error);
+    return undefined;
   }
 }
 

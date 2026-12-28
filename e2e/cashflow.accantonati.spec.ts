@@ -161,4 +161,12 @@ test('a fee opened on its own follows its row, and keeps its switch under a tran
   await expect(dialog.locator('#amount')).toBeVisible();
   await expect(dialog.locator('#excludeFromBudget')).toHaveCount(0);
   await page.context().setOffline(false);
+  await dialog.getByRole('button', { name: 'Annulla' }).click();
+  await expect(dialog).toBeHidden();
+
+  // With its row gone there is nothing to follow: the fee has its own switch again.
+  await transfer.delete();
+  await ledger.getByText(`${DECOY} del giro`).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Modifica' }).click();
+  await expect(dialog.locator('#excludeFromBudget')).toBeVisible();
 });

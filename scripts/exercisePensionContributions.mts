@@ -1,16 +1,13 @@
 /**
  * Exercise the pension contribution service against the LOCAL Firebase Emulator Suite.
  *
- * Why this exists: `__tests__/pensionContributionService.test.ts` mocks Firestore and every
- * collaborating service, so it proves the ORCHESTRATION but never touches a real backend. Four
- * things stay invisible to it and are checked here instead:
- *   1. the `pensionContributions` Firestore rules — this script signs in as the seeded user and
- *      writes through the CLIENT SDK, so every write is rule-evaluated exactly as in the app;
- *   2. real `Timestamp` values surviving `removeUndefinedDeep` (the unit test's fake returns a Date,
- *      which passes for a different reason than a real Timestamp does);
- *   3. the composition service → `reconcileTransferCreate` → `updateCashAssetBalancesAtomic`, i.e.
- *      a real Firestore transaction rather than a mock;
- *   4. the real `createExpense`, including the transfer sign convention and category denormalisation.
+ * Why this exists: `__tests__/pensionContributionUseCase.test.ts` runs the server's use case on an in-memory Admin SDK.
+ * Three things stay invisible to it and are checked here instead:
+ *   1. «all reads before any write», which a real transaction enforces, on every path: with and without an account,
+ *      with a fund, an account or a transfer row that is gone;
+ *   2. real `Timestamp` values, `createdAt` included: it is the time of the commit, written by Firestore;
+ *   3. the reads of the app — the list goes through the CLIENT SDK, signed in as the seeded user, so the
+ *      `pensionContributions` rules evaluate it exactly as in the browser.
  *
  * Run via `npm run emulators:pension` (emulators must already be up and seeded). It refuses to start
  * unless NEXT_PUBLIC_USE_FIREBASE_EMULATOR is set, so it can never reach production.
@@ -28,26 +25,17 @@ if (process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR !== 'true') {
   process.exit(1);
 }
 
-// Division of labour, and it is deliberate:
-//   · the app's SERVICES (the code under test) run on the CLIENT SDK, signed in as the seeded user,
-//     so every write they make is evaluated against firestore.rules exactly as in the browser;
-//   · this script's own reads and fixture edits go through the ADMIN SDK, the same way
-//     seedEmulator.ts does.
-// Mixing the two is not just convenience. This file is ESM (.mts) while the app's modules are CJS
-// under tsx, so the client SDK's submodules resolve inconsistently across that boundary — a
-// `doc()` obtained here rejects a `db` built over there ("Expected first argument to doc() to be a
-// CollectionReference…"). Reading through Admin sidesteps the dual-instance hazard entirely.
+// The list runs on the CLIENT SDK; the writes under test, and this script's own reads and fixture edits, on the ADMIN SDK.
+// The app's modules are CJS under tsx while this file is ESM (.mts), and the client SDK's submodules resolve
+// inconsistently across that boundary (a `doc()` obtained here rejects a `db` built over there): never read with it here.
 const { initializeApp: initAdminApp } = await import('firebase-admin/app');
 const { getFirestore: getAdminFirestore } = await import('firebase-admin/firestore');
 const { signInWithEmailAndPassword } = await import('firebase/auth');
 const { auth } = await import('@/lib/firebase/config');
 
 const adminDb = getAdminFirestore(initAdminApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-net-worth' }));
-const {
-  getPensionContributions,
-  recordPensionContribution,
-  deletePensionContribution,
-} = await import('@/lib/services/pensionContributionService');
+const { getPensionContributions } = await import('@/lib/services/pensionContributionService');
+const { recordPensionContribution, deletePensionContribution } = await import('@/lib/server/pensionContributionUseCase');
 const { derivePensionDeductibleByYear, derivePensionContributionsByYearAndNature } = await import(
   '@/lib/utils/pensionContributions'
 );
@@ -61,16 +49,6 @@ const NON_CASH_ID = 'seed-vwce';
 const TAX_YEAR = new Date().getFullYear();
 
 let failures = 0;
-
-// Expected noise, silenced so the report stays readable: every balance write calls
-// `invalidateDashboardOverviewSummary`, which POSTs to a RELATIVE URL. There is no Next server here,
-// so it throws "Failed to parse URL" — already caught and warned by the helper, because overview
-// invalidation must never fail the user's actual action. Anything else still prints.
-const realWarn = console.warn.bind(console);
-console.warn = (...args: unknown[]) => {
-  if (typeof args[0] === 'string' && args[0].includes('[dashboardOverviewInvalidation]')) return;
-  realWarn(...args);
-};
 
 /** Assert a condition, recording (not throwing on) a failure so the whole run is reported at once. */
 function check(label: string, condition: boolean, detail?: string): void {
@@ -114,11 +92,11 @@ async function main(): Promise<void> {
   console.info('\nExercising pension contributions against the emulator …\n');
 
   await signInWithEmailAndPassword(auth, TEST_EMAIL, TEST_PASSWORD);
-  console.info(`Signed in as ${TEST_EMAIL} (uid ${auth.currentUser?.uid}) — writes are rule-evaluated.\n`);
+  console.info(`Signed in as ${TEST_EMAIL} (uid ${auth.currentUser?.uid}) — the list is rule-evaluated.\n`);
 
   // Clean slate: remove anything a previous run left behind, reversing its effects properly.
   const leftovers = await getPensionContributions(TEST_UID, FUND_ID);
-  for (const leftover of leftovers) await deletePensionContribution(leftover);
+  for (const leftover of leftovers) await deletePensionContribution(TEST_UID, leftover.id);
   if (leftovers.length > 0) console.info(`Cleared ${leftovers.length} contribution(s) from a previous run.\n`);
 
   // Stand-in for the P2 AssetDialog edit: convert the legacy etf into a pensionFund IN PLACE, so the
@@ -157,7 +135,7 @@ async function main(): Promise<void> {
   check('fund +800', (await balanceOf(FUND_ID)) === fundStart + 2300);
   check('cash still untouched', (await balanceOf(CASH_ID)) === cashStart);
 
-  // ── Voluntary: a real transfer through a real Firestore transaction ───────
+  // ── Voluntary: a transfer, in the same transaction ───────
   console.info('\n── Voluntary (transfer) ──');
   await recordPensionContribution(TEST_UID, {
     assetId: FUND_ID,
@@ -183,6 +161,11 @@ async function main(): Promise<void> {
   check('voluntary is flagged deductible', voluntary?.deductible === true);
   check('TFR is flagged non-deductible', contributions.find((c) => c.source === 'tfr')?.deductible === false);
   check('dates round-tripped as real Dates', voluntary?.date instanceof Date);
+  check(
+    'createdAt is the time of the commit',
+    Math.abs((voluntary?.createdAt?.getTime() ?? 0) - Date.now()) < 60_000,
+    `createdAt=${voluntary?.createdAt?.toISOString()}`
+  );
 
   // The transfer entry itself: sign convention and denormalised category.
   const transferDoc = await adminDb.collection('expenses').doc(voluntary!.linkedExpenseId!).get();
@@ -205,11 +188,6 @@ async function main(): Promise<void> {
   // ── Guards ────────────────────────────────────────────────────────────────
   console.info('\n── Guards ──');
   await checkThrows(
-    'voluntary without a source account is rejected',
-    () => recordPensionContribution(TEST_UID, { assetId: FUND_ID, source: 'voluntary', amount: 100, date: new Date() }),
-    'requires a source cash account'
-  );
-  await checkThrows(
     'voluntary from a non-cash asset is rejected',
     () =>
       recordPensionContribution(TEST_UID, {
@@ -219,24 +197,53 @@ async function main(): Promise<void> {
         date: new Date(),
         sourceCashAssetId: NON_CASH_ID,
       }),
-    'must come from a cash account'
+    'solo da un conto'
   );
   await checkThrows(
-    'non-positive amount is rejected',
-    () => recordPensionContribution(TEST_UID, { assetId: FUND_ID, source: 'tfr', amount: 0, date: new Date() }),
-    'positive number'
+    'a fund that is not one is rejected',
+    () => recordPensionContribution(TEST_UID, { assetId: NON_CASH_ID, source: 'tfr', amount: 100, date: new Date() }),
+    'Fondo Pensione'
   );
   check('guards left the balances alone', (await balanceOf(FUND_ID)) === fundStart + 2800);
 
   // ── Deletion: exact reversal (invariant #5) ───────────────────────────────
   console.info('\n── Deletion (exact reversal) ──');
   for (const contribution of await getPensionContributions(TEST_UID, FUND_ID)) {
-    await deletePensionContribution(contribution);
+    await deletePensionContribution(TEST_UID, contribution.id);
   }
   check('fund back to its starting value', (await balanceOf(FUND_ID)) === fundStart);
   check('cash back to its starting value', (await balanceOf(CASH_ID)) === cashStart);
   check('transfer entry removed', (await transferExpensesToFund()) === transfersStart);
   check('no contributions left', (await getPensionContributions(TEST_UID, FUND_ID)).length === 0);
+
+  // ── Deletion with a document missing (A31 of doc/rendimenti-review/ren15b.md § 6) ──
+  console.info('\n── Deletion with something gone ──');
+  for (const gone of ['fund', 'account', 'transfer'] as const) {
+    const suffix = `exercise-${gone}`;
+    const assets = adminDb.collection('assets');
+    const fund = { userId: TEST_UID, name: 'Fondo di prova', type: 'pensionFund', assetClass: 'bonds', quantity: 1000, currentPrice: 1 };
+    await assets.doc(`fund-${suffix}`).set(fund);
+    await assets.doc(`account-${suffix}`).set({ userId: TEST_UID, name: 'Conto di prova', type: 'cash', assetClass: 'cash', quantity: 1000, currentPrice: 1 });
+    const id = await recordPensionContribution(TEST_UID, {
+      assetId: `fund-${suffix}`,
+      source: 'voluntary',
+      amount: 400,
+      date: new Date(),
+      sourceCashAssetId: `account-${suffix}`,
+    });
+    const contributionRef = adminDb.collection('pensionContributions').doc(id);
+    const transferRef = adminDb.collection('expenses').doc((await contributionRef.get()).data()!.linkedExpenseId as string);
+    await (gone === 'transfer' ? transferRef : assets.doc(`${gone}-${suffix}`)).delete();
+    await deletePensionContribution(TEST_UID, id);
+
+    check(`${gone} gone: contribution and transfer removed`, !(await contributionRef.get()).exists && !(await transferRef.get()).exists);
+    for (const kind of ['fund', 'account'] as const) {
+      const ref = assets.doc(`${kind}-${suffix}`);
+      if (kind === gone) check(`${gone} gone: not written back`, !(await ref.get()).exists);
+      else check(`${gone} gone: ${kind} back to 1000`, (await balanceOf(ref.id)) === 1000);
+      await ref.delete();
+    }
+  }
 
   // Leave one voluntary contribution behind for the manual dev-server inspection.
   await recordPensionContribution(TEST_UID, {

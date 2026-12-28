@@ -26,6 +26,7 @@ const FUTURE = new Date(2026, 8, 28, 12);
 
 const spend = (amount: number, account?: string, extra: Partial<SettlementRow> = {}): SettlementRow => ({ type: 'fixed', amount: -Math.abs(amount), linkedCashAssetId: account, ...extra });
 const transfer = (amount: number, origin?: string, destination?: string, extra: Partial<SettlementRow> = {}): SettlementRow => ({ type: 'transfer', amount, linkedCashAssetId: origin, transferCashAssetId: destination, ...extra });
+const after = (row: SettlementRow, date = PAST) => ({ ...row, date });
 
 describe('settlesLater', () => {
   it('should wait only for a day after today, by the Italian calendar', () => {
@@ -61,7 +62,6 @@ describe('balanceEffectsOf', () => {
 });
 
 describe('editBalanceEffects', () => {
-  const after = (row: SettlementRow, date = PAST) => ({ ...row, date });
 
   it('should move only the difference when the account stays the same', () => {
     expect(editBalanceEffects(spend(100, 'bnl'), after(spend(130, 'bnl')), TODAY)).toEqual({ effects: [{ assetId: 'bnl', delta: -30 }], pending: false });
@@ -124,5 +124,31 @@ describe('selectLinkableOccurrences', () => {
       { id: 'future-applied', ...spend(559, 'bnl'), date: FUTURE },
     ];
     expect(selectLinkableOccurrences(rows, TODAY).map((row) => row.id)).toEqual(['future-unlinked', 'future-waiting']);
+  });
+});
+
+/** REN15b (D-REN83): `settlementSkipped` names the accounts a settlement did not find. */
+describe('settlementSkipped', () => {
+  const half: SettlementRow = { ...transfer(400, 'a', 'gone'), settlementSkipped: ['gone'] };
+
+  it('A33 — the leg that did not move is not given back', () => {
+    expect(appliedBalanceEffectsOf(half)).toEqual([{ assetId: 'a', delta: -400 }]);
+  });
+
+  it('an edit keeps the skipped account skipped: the browser cannot read it', () => {
+    // a: +400 − 500 = −100; nothing on the missing account.
+    expect(editBalanceEffects(half, after(transfer(500, 'a', 'gone')), TODAY)).toEqual({
+      effects: [{ assetId: 'a', delta: -100 }], pending: false, settlementSkipped: ['gone'],
+    });
+  });
+
+  it('an edit to an account that exists moves it whole, and the list goes away', () => {
+    const edit = editBalanceEffects(half, after(transfer(400, 'a', 'b')), TODAY);
+    expect(edit.effects).toEqual([{ assetId: 'b', delta: 400 }]);
+    expect(edit.settlementSkipped).toBeUndefined();
+  });
+
+  it('a row moved to a future day waits again, with no list', () => {
+    expect(editBalanceEffects(half, after(transfer(400, 'a', 'gone'), FUTURE), TODAY)).toEqual({ effects: [{ assetId: 'a', delta: 400 }], pending: true });
   });
 });

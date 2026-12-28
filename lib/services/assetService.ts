@@ -419,54 +419,8 @@ export async function updateAssetBondDetails(assetId: string, bondDetails: BondD
 }
 
 /**
- * Update a cash asset's balance by applying a signed delta.
- *
- * Used when a cashflow transaction is created, edited, or deleted to keep
- * the linked cash asset's balance in sync.
- *
- * Formula: newPrice = (currentPrice * quantity + signedDelta) / quantity
- * Works correctly for any quantity (typically 1 for simple bank accounts).
- * No clamping: allows negative values (overdraft scenario).
- *
- * @param assetId - ID of the cash asset to update
- * @param signedDelta - Amount to add (positive = increase, negative = decrease)
- */
-export async function updateCashAssetBalance(assetId: string, signedDelta: number): Promise<void> {
-  try {
-    const asset = await getAssetById(assetId);
-    if (!asset) {
-      // Asset may have been deleted — keep the expense flow non-blocking but make the fallback explicit.
-      console.warn('Skipping cash asset balance update because linked asset was not found', {
-        assetId,
-        operation: 'updateCashAssetBalance',
-        signedDelta,
-      });
-      return;
-    }
-
-    // For cash assets, treat quantity as the direct balance (e.g., €8000 balance = quantity 8000)
-    const newQuantity = roundToCents(asset.quantity + signedDelta);
-    const assetRef = doc(db, ASSETS_COLLECTION, assetId);
-    await updateDoc(assetRef, {
-      quantity: newQuantity,
-      updatedAt: new Date(),
-    });
-    await invalidateDashboardOverviewSummary(asset.userId, 'cash_asset_balance_updated');
-  } catch (error) {
-    console.error('Failed to update cash asset balance', {
-      assetId,
-      operation: 'updateCashAssetBalance',
-      signedDelta,
-      error: getErrorMessage(error),
-    });
-    throw new Error(`Failed to update cash asset balance for ${assetId}`, { cause: error });
-  }
-}
-
-/**
  * Atomically update cash asset balances for multiple assets in a single Firestore transaction.
- * Use this instead of multiple sequential updateCashAssetBalance calls to prevent
- * partial-update corruption on network failure.
+ * One transaction, so that a network failure cannot leave half of a transfer written.
  */
 export async function updateCashAssetBalancesAtomic(
   updates: { assetId: string; signedDelta: number }[]

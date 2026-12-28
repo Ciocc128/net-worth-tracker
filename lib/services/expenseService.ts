@@ -24,11 +24,11 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   runTransaction,
   type Transaction,
   updateDoc,
-  deleteDoc,
   query,
   where,
   Timestamp,
@@ -49,7 +49,7 @@ import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
 import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeTransition';
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
 import { buildRenewal } from '@/lib/utils/recurringReminders';
-import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, sameEditedState, type BalanceEffect, type EditedRowState, type SettlementRow } from '@/lib/utils/cashSettlement';
+import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, sameEditedState, skippedAccountsOf, type BalanceEffect, type EditedRowState, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { buildExpenseFeeFormData, type FeeParent, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
 import {
@@ -142,8 +142,15 @@ export async function getExpenseDateBounds(userId: string): Promise<ExpenseDateB
 /** The type of the row a fee was charged for; null when that row is gone. */
 export async function getFeeParentType(fee: Expense): Promise<ExpenseType | null> {
   if (!fee.feeOfTransferId) return null;
-  const parent = await getDoc(doc(db, EXPENSES_COLLECTION, fee.feeOfTransferId));
-  return parent.exists() ? (parent.data().type as ExpenseType) : null;
+  try {
+    // From the server: offline the device's copy may still be the type the row had before.
+    const parent = await getDocFromServer(doc(db, EXPENSES_COLLECTION, fee.feeOfTransferId));
+    return parent.exists() ? (parent.data().type as ExpenseType) : null;
+  } catch (error) {
+    // The rules refuse the read of a document that is gone; any other failure says nothing about the row.
+    if ((error as { code?: unknown } | null)?.code === 'permission-denied') return null;
+    throw error;
+  }
 }
 
 /**
@@ -185,41 +192,11 @@ export async function getExpensesByDateRange(
 }
 
 /**
- * Create a new expense (single, recurring, or installment)
- *
- * Handles three creation modes based on form data:
- * 1. Installment (BNPL): Creates multiple expenses spread over months with defined amounts
- * 2. Recurring: Creates multiple expenses with the same amount, one per month or per year
- * 3. Single: Creates one expense
- *
- * Priority: Installment > Recurring > Single (installments checked first)
- *
- * @param userId - User ID
- * @param expenseData - Form data with expense details and mode flags
- * @param categoryName - Category name for display
- * @param subCategoryName - Optional subcategory name
- * @returns Single expense ID or array of IDs (for recurring/installments)
- */
-export async function createExpense(
-  userId: string,
-  expenseData: ExpenseFormData,
-  categoryName: string,
-  subCategoryName?: string
-): Promise<string | string[]> {
-  const created = await writeExpenseRows(userId, expenseData, categoryName, subCategoryName);
-  return created.isSeries ? created.ids : created.ids[0];
-}
-
-/**
  * Create an expense of any shape whose linked account(s) move ON THE ROWS' OWN DATES
  * (lib/utils/cashSettlement.ts): every occurrence of a series carries the account, a row dated
  * after today is written `balancePending` and settled by the server on the day. Returns the
  * created ids and the effects of the rows ALREADY happened — applied by the caller in one
  * transaction, so a series saved with three past rows moves the account by those three.
- *
- * `createExpense` keeps the older contract (series linked on the first row only, nothing
- * pending) for the callers that move the balance themselves — a voluntary pension
- * contribution's transfer, recorded and settled by `pensionContributionService`.
  *
  * `parents` (2026-10-12) are the parent rows as written, the fees excluded, so the form can hand
  * the first one to its host before the refetch lands (`ExpenseDialog.onSuccess(saved)`).
@@ -291,10 +268,13 @@ function feeCeilingUpdate(fee: Expense, date: Date, ceiling: FeeCeiling | undefi
   };
 }
 
-/** Nothing is written here: `updateExpense` commits the fee with its parent, or neither. */
+/**
+ * Nothing is written here: `updateExpense` commits the fee with its parent, or neither. `parent.settlementSkipped` is
+ * the mark the parent is about to be saved with: the fee names the same account, so it leaves it alone too.
+ */
 export function prepareExpenseFee(
   userId: string,
-  parent: { id: string; date: Date; currency: string; linkedCashAssetId?: string; ceiling?: FeeCeiling },
+  parent: { id: string; date: Date; currency: string; linkedCashAssetId?: string; settlementSkipped?: string[]; ceiling?: FeeCeiling },
   existingFee: Expense | null,
   plan: ExpenseFeePlan,
   category: ExpenseFeeCategory | null,
@@ -331,7 +311,7 @@ export function prepareExpenseFee(
     case 'update': {
       if (!existingFee) throw new Error('A fee update needs the fee row it updates');
       const after = { type: existingFee.type, amount: -plan.amount, date: parent.date, linkedCashAssetId: parent.linkedCashAssetId };
-      const settlement = editBalanceEffects(existingFee, after, now);
+      const settlement = editBalanceEffects(existingFee, after, now, parent.settlementSkipped);
       const ref = doc(db, EXPENSES_COLLECTION, existingFee.id);
       const update = {
         amount: after.amount,
@@ -340,6 +320,7 @@ export function prepareExpenseFee(
         linkedCashAssetId: parent.linkedCashAssetId ?? deleteField(),
         balancePending: settlement.pending ? true : deleteField(),
         ...feeCeilingUpdate(existingFee, parent.date, parent.ceiling),
+        settlementSkipped: settlement.settlementSkipped ?? deleteField(),
         updatedAt: serverTimestamp(),
       };
       return prepared(settlement.effects, existingFee.id, (tx) => tx.update(ref, update), 'expense_updated', [existingFee.date, parent.date], 'expense_fee_updated');
@@ -353,8 +334,10 @@ export function prepareExpenseFee(
         feeOfTransferId: parent.id,
       };
       const { data, row } = buildSingleExpenseDoc(userId, feeData, category.categoryName, category.subCategoryName, now, new Date());
+      const settlementSkipped = row.balancePending ? undefined : skippedAccountsOf(row, parent.settlementSkipped ?? []);
       const ref = doc(collection(db, EXPENSES_COLLECTION));
-      return prepared(appliedBalanceEffectsOf(row), ref.id, (tx) => tx.set(ref, data), 'expense_created', [parent.date], 'expense_fee_created');
+      const written = settlementSkipped ? { ...data, settlementSkipped } : data;
+      return prepared(appliedBalanceEffectsOf({ ...row, settlementSkipped }), ref.id, (tx) => tx.set(ref, written), 'expense_created', [parent.date], 'expense_fee_created');
     }
   }
 }
@@ -927,26 +910,6 @@ export async function updateExpense(
 }
 
 /**
- * Delete an expense
- */
-export async function deleteExpense(expenseId: string): Promise<void> {
-  try {
-    const expenseRef = doc(db, EXPENSES_COLLECTION, expenseId);
-    const existingExpense = await getDoc(expenseRef);
-    await deleteDoc(expenseRef);
-    await forgetPayslipLinks([existingExpense.data()?.linkedPayslipId]);
-    const userId = existingExpense.data()?.userId as string | undefined;
-    if (userId) {
-      await invalidateDashboardOverviewSummary(userId, 'expense_deleted');
-      await markExpenseMonthsChanged(userId, [existingExpense.data()?.date], 'expense_deleted');
-    }
-  } catch (error) {
-    console.error('Error deleting expense:', error);
-    throw new Error('Failed to delete expense');
-  }
-}
-
-/**
  * DB3 (doc/buste-paga/README.md § 21.6 C-R6): a deleted income row takes its payslip's pointer with it. Best effort, after the
  * delete: the payslip is private to who uploaded it, so the account's co-owner is refused here — the payslip then points at a
  * row that is gone, and `matchIncomeRow` reads that as no link.
@@ -999,36 +962,6 @@ export async function getFeesOf(userId: string, rows: Pick<Expense, 'id' | 'tran
     })
   );
   return perChunk.flat();
-}
-
-/**
- * Delete rows that go together — a row and its fee (`rowsDeletedWith`) — in ONE batch. The
- * caller gives back their applied balances first (`reverseAppliedBalances`), as for any delete.
- *
- * A fee row deleted WITHOUT its parent (deleted by hand from the list) unlinks itself from it
- * in the same batch, so the parent never points at a row that is gone.
- */
-export async function deleteExpenseRows(userId: string, rows: Expense[]): Promise<void> {
-  try {
-    const deletedIds = new Set(rows.map((row) => row.id));
-    const batch = writeBatch(db);
-    for (const row of rows) batch.delete(doc(db, EXPENSES_COLLECTION, row.id));
-    for (const row of rows) {
-      if (!row.feeOfTransferId || deletedIds.has(row.feeOfTransferId)) continue;
-      const parentRef = doc(db, EXPENSES_COLLECTION, row.feeOfTransferId);
-      // An update on a missing document fails the whole batch: a parent already gone needs nothing.
-      if ((await getDoc(parentRef)).exists()) {
-        batch.update(parentRef, { transferFeeExpenseId: deleteField(), updatedAt: serverTimestamp() });
-      }
-    }
-    await batch.commit();
-    await forgetPayslipLinks(rows.map((row) => row.linkedPayslipId));
-    await invalidateDashboardOverviewSummary(userId, 'expense_deleted');
-    await markExpenseMonthsChanged(userId, rows.map((row) => row.date), 'expense_rows_deleted');
-  } catch (error) {
-    console.error('Error deleting expense rows:', error);
-    throw new Error('Failed to delete expense');
-  }
 }
 
 /**
@@ -1821,7 +1754,8 @@ export async function renewRecurringSeries(
  * ids and fields as they were read, as a row dated in the past saved now would be — `balancePending`,
  * `debtPrincipalRepaid` and `debtInterestPaid` dropped and the settlement recomputed from `now`.
  * Returns the effects of the rows already happened, for the caller to apply with
- * `applyBalanceEffects` / `applyDebtRepayments`, exactly like `createExpenseSettledOnDate`.
+ * `applyBalanceEffects` / `applyDebtRepayments`, exactly like `createExpenseSettledOnDate`. An account that was
+ * already gone stays skipped (`settlementSkipped`): the delete gave it nothing, the restore takes nothing from it.
  */
 export async function restoreExpenseRows(
   userId: string,
@@ -1832,7 +1766,7 @@ export async function restoreExpenseRows(
   const settled: (WrittenRow & { id: string })[] = [];
   for (const row of rows) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the fields that are recomputed or are the document's id
-    const { id, balancePending, debtPrincipalRepaid, debtInterestPaid, date, createdAt, updatedAt, ...rest } = row;
+    const { id, balancePending, settlementSkipped, debtPrincipalRepaid, debtInterestPaid, date, createdAt, updatedAt, ...rest } = row;
     const written_: WrittenRow = {
       type: row.type,
       amount: row.amount,
@@ -1842,7 +1776,8 @@ export async function restoreExpenseRows(
       debtAssetId: row.debtAssetId,
       isDebtPayoff: row.isDebtPayoff,
     };
-    const settlement = settlementFieldsOf(written_, now);
+    const waits = settlementFieldsOf(written_, now);
+    const settlement = waits.balancePending || !settlementSkipped ? waits : { settlementSkipped };
     written.push({
       ref: doc(db, EXPENSES_COLLECTION, id),
       data: removeUndefinedFields({ ...rest, userId, date: Timestamp.fromDate(date), createdAt, updatedAt: serverTimestamp(), ...settlement }),

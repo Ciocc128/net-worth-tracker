@@ -87,6 +87,7 @@ del Mac al decimo.
 
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
+| 2026-12-27 | due route (fork) | analisi 707 → 708 (707.2) · buste-paga 701 → 702 (701.2) | #409 (REN15b, parte 1) | Il segno dei conti saltati (`settlementSkipped`) è codice condiviso; crescita non bisecata, misura nel cloud. **Restano rosse come su main**: `/dashboard`, allocation, cashflow, hall-of-fame, settings, traguardi. Confermato dal proprietario il 2026-12-28 |
 | 2026-12-27 | quattro route (fork) | hall-of-fame 652 → 653 (652.8) · performance 696 → 697 (696.6) · settings 685 → 686 (685.9) · traguardi 841 → 842 (841.1) | giro Mac di IM4 e della virgola | Meno di 1 KB ciascuna, dalla crescita del codice condiviso e delle funzioni unite il 27/12 (misura Mac su main a14bc2d). **Restano rosse di proposito** `/dashboard`, allocation e cashflow: si alleggeriscono, non si alzano. Confermato dal proprietario |
 | 2026-12-27 | due route (fork) | `/` 556 → 557 (556.2) · analisi 706 → 707 (706.3) | #408 (IM5) | Il confronto senza le spese «Fuori dal budget» è codice condiviso: +0,3 KB contro main ec5d6c9 nella stessa sessione (Mac). **Restano rosse come su main**: `/dashboard`, allocation, cashflow (860,5 → 861,3), hall-of-fame, performance, settings, traguardi. Confermato dal proprietario |
 | 2026-12-26 | /dashboard/fire-simulations (fork) | 874 → 875 (874.2) | PD2, capitale entrato nel grafico del fondo | La seconda linea di `NetWorthSparkline` pesa 0,3 KB nel codice condiviso con questa route, che era a 873.9. Confermato dal proprietario. |
