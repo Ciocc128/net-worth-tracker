@@ -5,8 +5,9 @@
 > (doc/guide/allocazione.md § Strategia); dove questa guida li descrive «nella scheda», leggi «in Strategia».
 
 > **Quando aprire questa guida** — chi tocca `components/allocation/AccumuloTab.tsx`, `components/allocation/tiles/{QuestoMese,ClassiDelPiano,AccumuloVuoto,Obiettivi}Tile.tsx`,
-> `components/allocation/Accumulation{PlanDialog,CalendarDialog,RecalibrateDialog}.tsx`,
-> `components/allocation/ClassDriftChart.tsx`, `lib/utils/accumulationPlan{Utils,Schema,Matching}.ts`,
+> `components/allocation/Accumulation{PlanDialog,CalendarDialog}.tsx`,
+> `components/allocation/ClassDriftChart.tsx`, `lib/utils/accumulationPlan{Utils,Schema,Matching,Writes,Doc}.ts`, `lib/utils/accumulationLivePlan.ts`,
+> `lib/server/accumulationPlanLines.ts`,
 > `lib/utils/accumulationNarrative.ts` o `lib/services/accumulationPlanService.ts`. La specifica
 > chiusa è `doc/pac-ate.md`; questa guida ne è la traduzione operativa, con le decisioni D1–D12 come
 > regole e le trappole trovate scrivendo il codice. In `doc/guide/convenzioni.md` resta lo stub con l'essenziale.
@@ -14,6 +15,40 @@
 > **Refactor in corso (dal 07/10/2026)** — `doc/pac-ottimizzatore/README.md` ridisegna questa feature con la scheda
 > «Accumulo» di Allocazione, il portafoglio modello e le decisioni PO1–PO15; i task A0–A3 aggiornano questa guida
 > man mano. Dove il dossier e questa guida divergono, per il lavoro nuovo vale il dossier.
+
+## Il calendario vivo e una scrittura sola (SP1 + SP2, 2026-12-28)
+
+`doc/accumulo-semplice/README.md` §§ 5–6, D-SP1…D-SP19. Dove il resto della guida dice altro, vale questa sezione.
+
+- **Un calcolo solo.** `resolveLivePlan` (`accumulationLivePlan.ts`) dà il piano come si legge oggi: le rate **riscrivibili**
+  (`selectRewritableInstallments`: intatte, dal mese corrente in poi, non per forza consecutive) ricalcolate con prezzi, saldi e
+  avanzi di oggi; le passate e quelle con una riga chiusa restano come salvate. Attivazione, anteprima, revisione e lettura
+  passano tutte da `scheduleInstallments`. Nessuno legge `plan.installments` grezzo per scrivere una cifra a schermo.
+- **`live.plan` e `live.settled`.** `plan` è ciò che si stampa; `settled` ha già chiuso le operazioni «da confermare» e serve a
+  ogni proiezione (traiettoria, fine piano, Bilanciamento, revisione), che altrimenti le conterebbe due volte.
+- **Gli avanzi restano alla posizione** (`carryInEur`): l'errore di prima era ricalcolare la rata senza. `moveCarries` li porta con
+  lo strumento che compra quando la composizione cambia.
+- **I soldi, mese per mese** (`computeAvailability`): l'entrata del mese in corso non si conta, è già nel saldo o non c'è (D-SP16);
+  una vendita paga dal suo mese; sotto la riserva entrate e vendite prima la ricostruiscono; ciò che una rata già lavorata o in
+  ritardo deve ancora spendere è messo da parte. Se non basta neanche per le righe in ritardo: `shortfallEur`.
+- **Leggere non scrive mai.** Il calendario di oggi si salva con la **prima riga chiusa** della rata (`captureLineWrite` →
+  `applyLineWrite`): da lì le altre righe del mese non si muovono più. Con Movimenti o prezzi non letti `live.live` è falso: quantità
+  salvate, nessuna azione.
+- **Una scrittura per azione** (`accumulationPlanWrites.ts`, regole pure uguali per client e server). «Registra» manda `planLink` a
+  `POST /api/asset-transactions` e il server chiude la riga nella transazione dell'operazione; «Conferma» e «Scollega» passano da
+  `POST /api/accumulation-plans/[planId]/lines`, perché `assetTransactions` si scrive solo dal server. L'operazione porta `planRef`:
+  la stessa non chiude due righe.
+- **Versioni.** `revision` sul piano e sul modello, assente = 0. Ogni scrittura manda la versione che aveva a schermo **quando la
+  finestra si è aperta**; diversa, o saldo sceso, o operazione cambiata → rifiuto intero («Il piano è cambiato, ricarica la
+  pagina.»). Una mutazione del piano resta in corso finché piano e modello non sono riletti (`usePendingPlanWrites`).
+- **La misura di fine rata** (`measurement`) è una seconda scrittura, dopo, sul portafoglio aggiornato: se fallisce la rata resta
+  chiusa e la traiettoria usa la stima.
+- **Rientro in banda** (D-SP15, D-SP17): conta solo il mese da cui la classe resta dentro **fino alla fine**; «Oggi» è il
+  portafoglio di oggi (`readTodayClasses`), mai la stima di fine mese. La revisione trimestrale legge la banda **salvata**, le
+  tessere quella di prova.
+- **Suite**: `accumulationLivePlan` (i casi numerati della specifica e 400 piani casuali), `accumulationPlanEffect`,
+  `accumulationPlanWrites`, `assetTransactionWriteTx` (due schede), e2e `accumulo.registra.spec.ts`. Punto cieco: il saldo che
+  cambia **fuori** dall'app non alza la versione, lo ferma solo il controllo del saldo.
 
 ## Modello dati
 
@@ -40,11 +75,11 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
 | D1 | Feature autonoma: tile separato da Piano, fuori da `PlanMode`/`buildPlanView`/dal verdetto della pagina. | il tile (oggi `QuestoMeseTile.tsx`, dentro la scheda Accumulo) montato accanto, non dentro, `PianoTile` |
 | D2 | Target del piano PER STRUMENTO, indipendenti dai target di Impostazioni. | `PlanPosition.targetPercentage` |
 | D3 | La liquidità è sempre `excluded`: B = valore posizioni + L. | `computeTotalPurchases` |
-| D4 | L = max(0, Σconti−riserva) + vendite fuori piano (da fare, al controvalore di oggi: D-A9) + E×N; la riserva non si tocca mai. | `computeUsableLiquidity` |
+| D4 | L = max(0, Σconti−riserva) + vendite fuori piano (da fare, al controvalore di oggi: D-A9) + E×(N−1), mese per mese (D-SP16); la riserva non si tocca mai. | `computeUsableLiquidity` |
 | D5 | Fuori piano → venduti al mese 1, ricavo in L; sovrappesate → mai vendute. | `PlanDisposal`, `computeTotalPurchases` (una posizione sopra target riceve 0 in fase deficit) |
 | D6 | Gruppi proxy: un peso, un solo `buyAssetId` compra. | `resolvePositionStates` |
 | D7 | Nuovo strumento = asset reale a quantità 0, senza operazione d'apertura. | `AssetDialog` con `createEmpty` (§8, S3) |
-| D8 | Calendario S1 salvato all'attivazione; ricalibrazione S3 proposta, mai imposta. | `scheduleInstallments` / `recalibrateInstallment` |
+| D8 | Calendario S1 salvato all'attivazione; il mese aperto segue prezzi e saldi (D-SP1), senza una proposta da applicare. | `scheduleInstallments`, `resolveLivePlan` |
 | D9 | Solo quote intere, arrotondate per difetto; il resto va alla rata successiva della STESSA posizione. | `scheduleInstallments`'s `carry` |
 | D10 | Il sistema propone gli abbinamenti col ledger; l'utente conferma, corregge o segna a mano. | `accumulationPlanMatching.ts` (§9, sotto) |
 | D11 | Traiettoria mese per mese contro i target EFFETTIVI e la banda della pagina; per i mesi chiusi si salva la misura, lo scostamento si ricalcola sempre contro i target correnti. | `projectClassTrajectory`, `buildClassMeasurement` |
@@ -186,16 +221,16 @@ grezzo:
 
 | Stato | Azioni |
 | --- | --- |
-| `todo` | nessuna — il tile non anticipa una conferma prima che il ledger la proponga |
-| `toConfirm` | Conferma (scrive `transactionIds`/quantità/importo dal match) · Ignora |
+| `todo` | Registra (l'unico pulsante pieno è la prima riga da fare) |
+| `toConfirm` | Conferma · Ignora; con più operazioni possibili e nessun `planRef` si scelgono prima |
 | `executed` (con `transactionIds`) | Scollega (torna `planned`, pulisce i campi collegati) |
 | `executed` (manuale, senza `transactionIds`) | Segna da rifare |
-| `late` | Segna eseguita a mano · Salta |
+| `late` | Registra · Segna eseguita a mano · Salta |
 | `skipped` | nessuna |
-| `lostLink` | Rivedi (apre il Calendario sulla rata) per una installment line; Scollega per una disposal — il Calendario non ha una vista disposals |
+| `lostLink` | Scollega |
 
 **«Ignora» non scrive nulla** (2026-09-18, S5): nessun campo dello schema registra un match rifiutato,
-quindi la scelta vive in uno `Set` locale del tile e sparisce a un reload — a quel punto il candidato
+quindi la scelta vive in `useLiveAccumuloPlan` (l'operazione ignorata torna un acquisto qualunque anche nel calcolo) e sparisce a un reload — a quel punto il candidato
 viene riproposto. È una scelta deliberata (niente schema in più per un caso che l'utente può ririfiutare
 in un secondo), non un difetto.
 
@@ -305,21 +340,18 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
   una vendita PARZIALE di un membro non è un `duplicate_asset`. Nel passo Target «Tieni | Vendi» ha la sua intestazione e,
   sotto «Tieni», «Vendi quote» (vuoto = nessuna vendita). «Con vendite mirate» semina le vendite
   (`seedDisposalsFromSale`: `floor(€ / prezzo)`, mai tutte le quote di una posizione, peso 0 = vendita totale fuori piano).
-- **Rivedi il piano (RP4, D-A3).** Solo su un piano `active`: `buildRevisedPlan` riscrive dal **primo mese intatto** `k`
-  (nessuna riga `executed`/`skipped` né `transactionIds`); le rate 1..k−1 restano identiche, misure comprese; `baseline` non
-  cambia; `months = (k−1) + mesi restanti` (1..60, altrimenti `months_range`); le vendite nuove hanno `monthIndex = k`,
-  una per strumento (`duplicate_asset`); `revisions[]` ricorda com'era (`fromIndex`, mesi, entrata, riserva). Lo stesso
-  editor in modalità `revise`: passo 1 chiede i «Mesi restanti», la prima rata è fissa, i conti sorgente si cambiano e le
-  vendite salvate non ancora eseguite si tolgono o si rimandano (AL11, sotto); il salvataggio è `revisePlan` (in `runTransaction`, rilegge e rivalida). Un mese
-  a metà (una riga eseguita) NON si rivede: si riscrive dal successivo.
-- **Registra (RP5).** `TransactionDialog` ha `prefill` e `onCreated` (opzionali, ignorati in modifica). La riga della rata
+- **«Cambia il piano» (RP4, D-A3; prima «Rivedi il piano»).** Solo su un piano `active`: `buildRevisedPlan` riscrive le rate
+  riscrivibili dalla prima, `k` (D-SP19); le altre restano identiche, misure comprese; `baseline` non cambia; `months = (k−1) + mesi
+  restanti` (1..60, altrimenti `months_range`) e non finisce prima di una rata lavorata (`worked_installment`); le vendite nuove
+  hanno `monthIndex = k`, una per strumento (`duplicate_asset`); `revisions[]` ricorda com'era. Lo stesso editor in modalità
+  `revise`: passo 1 chiede i «Mesi restanti», la prima rata è fissa, i conti sorgente si cambiano e le vendite salvate non ancora
+  eseguite si tolgono o si rimandano (AL11, sotto); l'anteprima è `buildRevisionPreview`, cioè il piano che verrà salvato.
+- **Registra (RP5).** `TransactionDialog` ha `prefill` e `planLink` (opzionali, ignorati in modifica). La riga della rata
   («Registra», su `todo`/`late`) apre un acquisto già compilato (quote pianificate, primo conto sorgente con saldo
-  sufficiente, nota «PAC «nome», rata i di N»); salvato, la riga diventa `executed` con l'id restituito
-  (`buildRegisteredLinePatch`: quote × prezzo EUR, commissioni escluse come nell'abbinamento). Stesso per le vendite.
-- **Ricalibrazione in riga (RP3).** `shouldProposeRecalibration`: la proposta compare nel tile se la riserva è sotto o una
-  riga cambia di almeno una quota, e se le quote suggerite non sono quelle che «Lascia così» ha ricordato
-  (`Installment.recalibrationDismissed`). «Applica» = `applyRecalibration` (azzera il ricordo). Il bottone «Ricalibra rata»
-  e `AccumulationRecalibrateDialog` non esistono più.
+  sufficiente, nota «PAC «nome», rata i di N»); il server chiude la riga nella
+  stessa transazione (`executedByTrades`: quote × prezzo EUR, commissioni escluse come nell'abbinamento). Stesso per le vendite.
+- **Ricalibrazione in riga (RP3)**: tolta da SP2 con «Applica» e «Lascia così»; `recalibrationDismissed` dei piani vecchi si legge e
+  si ignora.
 - **Piani conclusi (RP6)** (`PianiConclusiTile`, `summarizeClosedPlan`): nome · periodo · rate chiuse («2 / 3 · interrotto») ·
   investito su `L` all'attivazione · scostamento maggiore all'ultima misura contro i target di oggi, per CLASSE («+0,6 pp su
   Azioni»; «—» senza misure). **«Riattiva» (AL12, D-AL2)**: su un piano `cancelled` con `closedAt` da meno di 30 giorni e
@@ -358,8 +390,6 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
   2026-09-25: «Crea piano» ≥ 44px a 390): nessun fixture semina un piano, quindi le righe della rata, la
   striscia delle classi e le due colonne si verificano sul mirror (`npm run mirror:seed`, che dal
   2026-09-25 copia `accumulationPlans`), non nella suite.
-- **`recalibrateInstallment` non scrive**: propone soltanto; `applyRecalibration` (chiamata dal tile)
-  sostituisce le righe ancora `planned` della rata, quelle già `executed` restano intatte.
 - **L'Ottimizzato tocca solo i pesi**: non aggiunge, rimuove o raggruppa posizioni — quello resta un
   gesto Manuale. Un cambio di struttura fatto DOPO "Usa questi pesi" (un nuovo asset, un
   raggruppamento) non invalida lo snapshot: resta la fotografia di quando è stato calcolato.
@@ -411,8 +441,8 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 
 `doc/allineamento/README.md` § 9.4, onda 3, D-AL3: il portafoglio modello governa i pesi per strumento, il PAC ne è l'esecuzione nel tempo.
 
-- **Dal piano al modello** (AL14): con un piano ATTIVO e nessun modello il tile Portafoglio modello offre «Usa i pesi del piano» (`planPositionsToModelWeights`: una riga per posizione, il peso sul buyer, i gruppi con i loro membri; una posizione a 0 resta fuori; `origin: 'manual'`, lo snapshot del piano se c'è). Il passo 3 dell'editor (attivazione e revisione) ha «Aggiorna anche il portafoglio modello», acceso quando il modello manca o differisce (`comparePlanToModel`), spento in demo; il modello si scrive DOPO il piano: se la scrittura fallisce il piano resta scritto, l'editor resta aperto sulla riga d'errore («Il piano è salvato, ma il portafoglio modello non si è aggiornato: …») e offre solo «Chiudi».
-- **Divergenza** (AL15): `comparePlanToModel(positions, model)` conta gli strumenti con uno scarto di peso > 0,5 punti, quelli in uno solo dei due (peso > 0), il gruppo o il buyer diversi; un candidato a 0 nel modello non è una differenza. Con almeno una, il tile Questo mese ha una riga «Il piano differisce dal portafoglio modello su N strumenti.» con «Rivedi dal modello», che apre la revisione con i pesi e i gruppi del modello già applicati (`reviseFromModel`, «Parti da › Portafoglio modello»; «Piano attuale» riporta indietro).
+- **Dal piano al modello** (AL14): con un piano ATTIVO e nessun modello il tile Portafoglio modello offre «Usa i pesi del piano» (`planPositionsToModelWeights`: una riga per posizione, il peso sul buyer, i gruppi con i loro membri; una posizione a 0 resta fuori; `origin: 'manual'`, lo snapshot del piano se c'è). Il passo 3 dell'editor (attivazione e revisione) ha «Aggiorna anche il portafoglio modello», acceso quando il modello manca o differisce (`comparePlanToModel`), spento in demo; da SP2 il modello si scrive nella STESSA transazione del piano: o tutti e due o nessuno.
+- **Divergenza** (AL15): `comparePlanToModel(positions, model)` conta gli strumenti con uno scarto di peso > 0,5 punti, quelli in uno solo dei due (peso > 0), il gruppo o il buyer diversi; un candidato a 0 nel modello non è una differenza. Con almeno una, il tile della rata ha una riga «Il piano differisce dal portafoglio modello su N strumenti.» con «Rivedi dal modello», che apre la revisione con i pesi e i gruppi del modello già applicati (`reviseFromModel`, «Parti da › Portafoglio modello»; «Piano attuale» riporta indietro).
 - **Il PAC eredita i gruppi** (AL16): `applyModelToPositions` (usato dal «Parti da › Portafoglio modello» e dalla bozza nuova) fonde in UNA posizione i singoli che il modello raggruppa — il buyer è la testa, la posizione tiene l'id se già era quel gruppo — e poi applica i pesi. Un gruppo il cui membro sta in una posizione che esce dal gruppo non si applica: non spezza ciò che l'utente ha costruito. Versa e Ribilancia non cambiano (D-AL4): la sostituzione la dirà la riga di AL17.
 
 
@@ -422,7 +452,7 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 
 - **Il verdetto si taglia alla prima frase** (`splitVerdict`, la Binding-Clause Rule): con un piano attivo e una banda da rientrare, la frase del rientro («il rientro nella banda») passa dietro «Il perché»; la lettura resta intera. `resolveAccumuloVerdictInput` / `describeAccumuloVerdict` (`accumuloSummary.ts`) separano l'input dal testo; `buildAccumuloVerdict` è il wrapper di prima.
 - **La striscia** (`selectAccumuloStrip`, solo con un piano attivo): «Rata di {mese}» (apre Questo mese), «Investito» (apre Classi del piano; manca senza traiettoria) e «{Classe} sopra|sotto» in punti (la classe più lontana dalla banda; «tutte in soglia» se nessuna). **Scarto dallo spec**: la terza cella apre «Il perché» e non Classi del piano, perché `validateStrip` vieta due celle sulla stessa sezione.
-- **LA tessera** è Questo mese (o lo stato vuoto, senza piano). Le righe chiuse, in ordine DOM (`resolveAccumuloSections({ hasClasses, hasClosedPlans })`): Classi del piano (solo se c'è la traiettoria), Piani conclusi (solo se ce ne sono). Portafoglio modello e Criteri del modello sono in Allocazione › Strategia da RU8 (2026-11-23, doc/guide/allocazione.md § Strategia); una chiave ricordata di quelle righe si ignora. Id in `ACCUMULO_SECTION_IDS` (`accumulationNarrative.ts`, riesportato da `accumuloSummary.ts` per evitare un ciclo di import). Le risposte della riga chiusa (`describeAccumuloClosedAnswers`, in orizzontale nel tablet): «differisce su N strumenti» / «allineato al piano», «rientro a {mese}», «{n} criteri», «ultimo a {mese}»; l'`aside` è senza cifre. Memoria per dispositivo: `mobile-sections:allocation:accumulo`.
+- **LA tessera** è «Rata di {mese}» (`QuestoMeseTile`; o lo stato vuoto, senza piano). Le righe chiuse, in ordine DOM (`resolveAccumuloSections({ hasClasses, hasClosedPlans })`): Classi del piano (solo se c'è la traiettoria), Piani conclusi (solo se ce ne sono). Portafoglio modello e Criteri del modello sono in Allocazione › Strategia da RU8 (2026-11-23, doc/guide/allocazione.md § Strategia); una chiave ricordata di quelle righe si ignora. Id in `ACCUMULO_SECTION_IDS` (`accumulationNarrative.ts`, riesportato da `accumuloSummary.ts` per evitare un ciclo di import). Le risposte della riga chiusa (`describeAccumuloClosedAnswers`, in orizzontale nel tablet): «differisce su N strumenti» / «allineato al piano», «rientro a {mese}», «{n} criteri», «ultimo a {mese}»; l'`aside` è senza cifre. Memoria per dispositivo: `mobile-sections:allocation:accumulo`.
 - **A 1440** (TB2, 2026-12-22; `doc/tile-senza-buchi/README.md` § 5): Questo mese 7 | Classi del piano 5, che finiscono sulla stessa riga, poi Piani conclusi a 12. Con un mese molto lungo e almeno un piano concluso vale la **seconda disposizione** (`desktop:grid-rows-[1fr_auto]`, Piani conclusi sotto Classi del piano, col periodo sotto il nome): la sceglie `chooseArrangement` alla prima misura a desktop di quel piano (`onUnfilled` di `ClassiDelPianoTile`) e resta quella finché la pagina è aperta; `useFillRows` rimisura a ogni cambio di `measureKey` (desktop, piano, larghezza del grafico), così la scelta non cade su una misura vecchia. «Le prossime rate» (`UpcomingInstallments`, `selectUpcomingInstallments`) riempie il più corto dei due. Tutte le righe sono fratelli di UN indice, quello che serve allo stage in orizzontale. Prova: `e2e/allocation.senza-buchi.spec.ts`.
 - **Il grafico Classi del piano** sotto `desktop:` non cambia: è un SVG a viewBox 600, a 390 è già ~125 px. A desktop parte da 200 px e cresce fino a 520 nello spazio del tile (`drawn` di `ClassDriftChart`: cresce il tracciato, non il testo).
 - **Il fixture del censimento** (`scripts/seedCensusE2E.mts`, `seedAccumulo`) ha un portafoglio modello (3 strumenti) e un piano attivo di 12 rate, la terza aperta (rata 606 €); cambia la clausola «pac» del verdetto di Bilanciamento e quindi le voci di Allocazione. Le voci `allocazione-accumulo` e `fire-proiezione` di `perf/mobile-budget.json` (D-CU19) si scrivono dopo la prima misura sul Mac, con `raisedBy` «prima misura»; `__tests__/mobileSurfaces.test.ts` le pretende ai tre viewport.

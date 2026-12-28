@@ -4,6 +4,8 @@
 
 ## ✨ New Features
 
+- **Piano di accumulo — La rata del mese si aggiorna da sola** — The open month's purchases now follow today's prices and balances and keep the money left over from the earlier installments, so there is no more «Applica» or «Lascia così»: the quantities settle at the first purchase you record. «Registra» writes the operation and closes the line in one step, and a second window left open on an old version is refused instead of recording the purchase twice
+
 - **Cashflow — Spese senza un giorno certo** — Added «Non so il giorno» to a single spending row: you give it a month or a period, it counts in its last possible month without moving any account, and «Impegni da pagare» keeps it until you give it a day
 
 - **Cashflow — Accantonare una spesa futura** — Added «Su quale tetto pesa?» to an expense you will pay in a later month: the month you pay it, this month, or none. Set aside this month, it takes its room in this month's ceiling and yearly budget and leaves the later month alone; accounts, totals and savings still move the day you pay

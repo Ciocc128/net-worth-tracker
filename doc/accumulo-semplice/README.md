@@ -346,6 +346,9 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP5 | Strategia, senza toccare il salvataggio di target e regola | normale | — |
 | SP6 | Calcola dai criteri | critico | SP3 |
 
+**Stato (2026-12-28)**: SP1 e SP2 scritte insieme sul branch `claude/project-thread-jgzsh6`, in attesa della review di Codex sul diff
+e del giro sul Mac; regole di area in [guide/accumulo.md](../guide/accumulo.md).
+
 SP1 e SP2 vanno su `main` insieme: con il solo SP1 l'avviso di oggi confronterebbe due calendari diversi.
 
 ## 11. Punti aperti

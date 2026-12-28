@@ -345,9 +345,12 @@ Dossier `doc/ribilanciamento-2027/README.md` § 5.3–5.6, § 9.1, D-RB5–D-RB9
   of EXPOSURE. `buildClassBandRows` (`allocazioneSummary.ts`) gives each active class its state and its cure for the
   saved method (`buy`, `sellToTarget`, `sellToHalfBand`, `belowMinimum`, `contributions`, `dilute`, `reenter`), farthest
   beyond the edge first; the verdict, Per classe, the ring, the strip, the email and `describeBandChange` read it.
-- **Reentry (D-RB8)**: with an active plan the page passes `findBandReentries` on `projectClassTrajectory` (the same
-  trajectory as Classi del piano, the saved band); a class out of band that the plan brings back reads «rientra con il
-  piano a {mese}» and never announces a sale.
+- **Reentry (D-RB8, updated by D-SP15 and D-SP17)**: with an active plan the page reads `projectClassTrajectory` on the
+  live plan's `settled` calendar (doc/guide/accumulo.md). `findBandReentries`: a class out of band TODAY that the plan
+  leaves inside **to the end** reads «rientra con il piano a {mese}» and never announces a sale; passing through the band
+  does not count. `findClassesEndingBelow`: a class above today that the plan takes under the band is not sold either
+  (cure `endsBelow`, review skip `planEndsBelow`), and the reason is said. The tiles read the trial band, the quarterly
+  review only the saved one.
 - **The verdict** is born from the states (`stateHeadline`): «Tutte le classi sono in banda.» (positive) ·
   «Obbligazioni sopra la banda: vendita alla prossima revisione.» (warning) · «… sotto la banda: le correggono i
   versamenti.» (neutral) · «… sotto l'ordine minimo: nessuna vendita.»; never «Allineato al N%».
