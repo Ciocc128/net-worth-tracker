@@ -169,7 +169,8 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const lead = document.getElementById(ACCUMULO_SECTION_IDS.mese);
       lead?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-      lead?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      // A row's button is disabled until the day's prices are in, and a disabled button takes no focus.
+      lead?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
       return;
     }
     sections.reveal(section);
