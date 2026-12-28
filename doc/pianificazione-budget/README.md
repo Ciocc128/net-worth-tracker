@@ -386,8 +386,8 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB28 | Il piano conviene a gennaio: a dicembre la finestra lo consiglia, a gennaio con un piano salvato prima invita a ricontrollare. | Contare dicembre a metà o con una stima di fine mese; budget programmati dal 1° gennaio (D-PB10). | Un mese a metà abbassa le medie; la stima è sostituita dal dato vero dopo pochi giorni. |
 | D-PB29 | Entrate proposte senza un dicembre nello storico: la cifra non cambia, la nota dice di aggiungere la tredicesima. | Stimarla; leggere le Buste paga (D-PB3). | L'app non sa se c'è una tredicesima. |
 | D-PB30 | A gennaio, senza piano dell'anno, una riga in «Da controllare» apre la finestra. | Nessun promemoria; un'email. | Il piano si apre solo dalla matita del mosaico, e nulla lo ricorda. |
-| D-PB31 | *(da confermare)* Se dopo l'inizio della serie non c'è ancora un mese chiuso, una voce simile a mano nel mese di inizio prova che la spesa continua: non si toglie nulla. | Togliere comunque le voci precedenti. | Un secondo abbonamento ancora attivo sparirebbe dalla previsione. Il costo è un doppione scritto per errore, che resta contato fino alla chiusura del mese dopo. |
-| D-PB32 | *(da confermare)* Un solo ordine per serie mensili e annuali, dall'inizio più recente; una voce a mano è sostituita al massimo da una serie. | Un ordine per ogni frequenza. | Con due ordini la stessa voce dà due previsioni diverse. |
+| D-PB31 | Se dopo l'inizio della serie non c'è ancora un mese chiuso, una voce simile a mano nel mese di inizio prova che la spesa continua: non si toglie nulla. | Togliere comunque le voci precedenti. | Un secondo abbonamento ancora attivo sparirebbe dalla previsione. Il costo è un doppione scritto per errore, che resta contato fino alla chiusura del mese dopo. |
+| D-PB32 | Un solo ordine per serie mensili e annuali, dall'inizio più recente; una voce a mano è sostituita al massimo da una serie. | Un ordine per ogni frequenza. | Con due ordini la stessa voce dà due previsioni diverse. |
 
 ## 9. Punti aperti
 
@@ -504,7 +504,7 @@ Specifica: Claude | Critica: Codex (solo PB3) | Codice: Claude | Review: Codex (
 Verifica: casi di § 11.6; e2e cashflow.budget*; giro Mac di § 11.5
 ```
 
-Schizzi, casi e decisioni D-PB25–D-PB30 approvati dal proprietario il 28/12/2026. **Riferimento visivo vincolante**:
+Schizzi, casi e decisioni D-PB25–D-PB32 approvati dal proprietario il 28/12/2026. **Riferimento visivo vincolante**:
 https://claude.ai/artifact/1TenBoWmpPoqyfrDu7FH51. Dove questa sezione e i §§ 5–6 dicono cose diverse vale questa.
 Letto sul codice di `main` 612c6b8; integrata dopo la critica di Codex (giro 1, 28/12/2026: ordine unico delle serie, mese di
 passaggio, criteri 42–47) sul codice di `main` faf58f1.
@@ -516,7 +516,7 @@ righe restano in `O` e la serie si somma in `Σ C(m)`: 500 € a mano da dicembr
 375 × 12 + 6.000 = **10.500 €**, non 6.000. Senza budget sulla categoria la cifra gonfia anche `A`, e «Adatta le variabili»
 taglia budget che non vanno tagliati.
 
-### 11.2 Le righe sostituite da una serie (PB3; D-PB25, D-PB26)
+### 11.2 Le righe sostituite da una serie (PB3; D-PB25, D-PB26, D-PB31, D-PB32)
 
 Funzione pura `replacedBySeries(rows, now)`, calcolata **una volta** sulle righe di `createPlanReader` e valida per ogni voce
 (categoria, sottocategoria, tipo). Restituisce le righe sostituite, ognuna con la sua serie. Definizioni:
