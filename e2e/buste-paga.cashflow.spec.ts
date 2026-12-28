@@ -243,4 +243,17 @@ test('Buste paga: l’entrata cambiata nel frattempo si sceglie di nuovo, e «Ri
   const replaced = await read(request, 'expenses/db3-stipendio-marzo');
   expect(num(replaced.amount)).toBeCloseTo(net, 2);
   expect(replaced.linkedPayslipId?.stringValue).not.toBe(first);
+
+  // «Elimina», then the same PDF at once, on the same page: the row left behind is found again, not doubled (S3).
+  await page.locator('[data-testid="esploso-wide"] tr[data-row="2026-03"]').getByRole('button', { name: /Apri il cedolino di marzo 2026/ }).click();
+  await review.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await review.getByRole('button', { name: /Conferma: elimina/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+  const before = num((await read(request, 'assets/db3-conto')).quantity);
+  await page.getByTestId('payslip-file-input').first().setInputFiles([PDF]);
+  await expect(box.getByRole('checkbox', { name: /in Cashflow$/ })).toBeChecked({ timeout: 30_000 });
+  await expect(box).toContainText('Aggiorna l’entrata di marzo in Cashflow');
+  await review.getByRole('button', { name: /^Salva/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+  expect(num((await read(request, 'assets/db3-conto')).quantity)).toBeCloseTo(before, 2);
 });

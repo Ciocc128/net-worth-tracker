@@ -242,7 +242,7 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
 
   const remove = async () => {
     await guarded(async () => {
-      await deleteMutation.mutateAsync(base.id);
+      await deleteMutation.mutateAsync(base);
       toast.success(`Cedolino di ${periodLabel(base.period)} eliminato`);
       onClose();
     }, (e) => {

@@ -112,6 +112,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const checks = useMemo(() => (current ? recomputeChecks(current, previous, manual) : []), [current, previous, manual]);
   const samePeriod = current ? saved.filter((p) => p.employerId === employer.id && p.period === current.period) : [];
   const dup = resolveDuplicate(samePeriod, choice);
+  const replacedPayslip = samePeriod.find((p) => p.id === dup.replaceId);
   const settlementProposal = current ? proposeSettlementYear({ period: current.period, fiscal: current.fiscal, employerId: employer.id }, saved) : null;
   const incomeSource = useMemo<PayslipIncomeSource | null>(
     () => (current ? { id: savedId ?? undefined, employerId: employer.id, period: current.period, sequence: dup.sequence, valueDate: current.valueDate, totals: current.totals } : null),
@@ -201,7 +202,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
     await guarded(async () => {
       const settlementYear = settlementProposal !== null && settlementChoice === 'previous' ? settlementProposal : undefined;
       const toSave: PayslipDraft = { ...current, sequence: dup.sequence, settlementYear };
-      const unlinkedExpenseId = dup.replaceId ? await deleteMutation.mutateAsync(dup.replaceId) : undefined;
+      const unlinkedExpenseId = replacedPayslip ? await deleteMutation.mutateAsync(replacedPayslip) : undefined;
       const upload = bytes && prepared.hash && !tooBig ? { bytes, hash: prepared.hash } : undefined;
       const payslipId = await saveMutation.mutateAsync({
         draft: toSave,

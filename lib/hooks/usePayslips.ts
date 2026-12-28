@@ -7,7 +7,7 @@
  * who uploaded it (D-BP6). The keys are NOT in `PERSISTED_QUERY_PREFIXES`, so none of this reaches IndexedDB.
  * Every write invalidates the whole `['payslips', uid]` prefix.
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { mutationOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   closePayslipYear,
@@ -77,12 +77,24 @@ export function useSetSettlementYear(uid: string) {
   });
 }
 
-export function useDeletePayslip(uid: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => deletePayslip(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
+/**
+ * The delete unlinks an income row of Cashflow, and `matchIncomeRow` leaves out a row linked to another payslip: with the old
+ * copy in memory the same PDF loaded again proposed «Crea» and credited the net pay twice. Awaited, so the rows are read
+ * again when `mutateAsync` resolves, also for a «Sostituisci» whose save then fails.
+ */
+export function deletePayslipOptions(queryClient: QueryClient, uid: string) {
+  return mutationOptions({
+    mutationFn: ({ id }: Pick<Payslip, 'id' | 'accountId'>) => deletePayslip(id),
+    onSuccess: (_unlinked, { accountId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(accountId) }),
+      ]),
   });
+}
+
+export function useDeletePayslip(uid: string) {
+  return useMutation(deletePayslipOptions(useQueryClient(), uid));
 }
 
 export function useUpdatePayslipSettings(uid: string) {

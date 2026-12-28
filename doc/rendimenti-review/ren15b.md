@@ -523,3 +523,4 @@ A new Claude session checked `010987b5..6642db53`: R1–R3 closed, one more on t
 | --- | --- | --- |
 | S1 «Sostituisci» unlinks the row, and the payslip then finds it changed | Blocking | `deletePayslip` says which row it unlinked and the comparison expects that one without its link; any other change is still refused |
 | S2 A value date in the month after the period: the written row is not found again | Not blocking, already on main | Backlog |
+| S3 «Elimina», then the same PDF without reloading: a second income | Already on main | Fixed here on the owner's choice (2026-12-28): deleting a payslip reads the income rows again, also for a «Sostituisci» whose save fails, and the box waits while they are read |
