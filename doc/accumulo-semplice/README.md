@@ -1,17 +1,18 @@
 # Piano di accumulo più semplice (dossier)
 
 ```
-Categoria: critico e diffuso (SP1–SP3); normale (SP5, SP6); diffuso (SP4) — proposta, da confermare dal proprietario
-Motivo: SP1–SP3 cambiano le quote da comprare e ciò che il piano salva (`recalibrateInstallment`, `scheduleInstallments`,
+Categoria: critico e diffuso (SP1–SP4); critico (SP6); normale (SP5) — proposta, da confermare dal proprietario
+Motivo: SP1–SP4 cambiano le quote da comprare e ciò che il piano salva (`recalibrateInstallment`, `scheduleInstallments`,
         `setInstallmentLine`, `revisePlan`); le stesse cifre alimentano Bilanciamento, la catena e la revisione
         trimestrale (`reentries` in `app/dashboard/allocation/page.tsx`, letto da `rebalanceReview.ts`).
-Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex per SP1–SP3; Claude, sessione nuova, per SP4–SP6
+Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex per SP1–SP4 e SP6; Claude, sessione nuova, per SP5
 Verifica: casi di § 5.7 calcolati a mano e ricontrollati da Codex prima del codice; e2e sugli emulatori; giro sul Mac
 ```
 
 > Card Todoist «Review UI/UX del piano di accumulo» (`6jCvgwCFxcp6WrwJ`, scadenza 15/01/2027). D-SP1–D-SP8 scelte dal
-> proprietario il 28 dicembre 2026 («ok mi piacciono tutte») sugli schizzi oggi/proposta. **D-SP9–D-SP15 sono proposte**
-> nate scrivendo questa specifica: aspettano la critica di Codex e poi il proprietario.
+> proprietario il 28 dicembre 2026 («ok mi piacciono tutte») sugli schizzi oggi/proposta. **D-SP9–D-SP19 sono proposte**
+> nate scrivendo questa specifica e correggendola dopo la critica di Codex (giro 1, 28/12, su `43d8a08`: 8 bloccanti,
+> 12 casi, «approvabile con correzioni»; esiti in § 13). Aspettano il proprietario.
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/34Bd7S6V2ZcrYmJTDrxe5G (privata del
 > proprietario). Portafoglio e cifre sono inventati. Dove schizzo e testo divergono vale il testo; le differenze già
@@ -52,69 +53,113 @@ D-SP7); la card «Alleggerire Cashflow, Allocazione e Panoramica», che misura p
 
 ## 5. Regole di calcolo
 
-### 5.1 Il calendario vivo (D-SP1, D-SP9)
+### 5.1 Il calendario vivo (D-SP1, D-SP9, D-SP19)
 
 Nuova funzione pura `resolveLivePlan(plan, …)` in `lib/utils/accumulationLivePlan.ts`. Restituisce un piano con le
-stesse forme di oggi, in cui le rate **da `r` in poi** sono ricalcolate ai prezzi e con il portafoglio di oggi. È
+stesse forme di oggi, in cui le rate **riscrivibili** sono ricalcolate ai prezzi e con il portafoglio di oggi. È
 l'unica fonte per: rata, catena, verdetti, prossime rate, Calendario, Classi del piano, colonna «Adesso» della
-finestra, `reentries` di Bilanciamento e revisione. **Non scrive nulla**: aprire una pagina non salva.
+finestra, rientri di Bilanciamento e revisione. **Non scrive nulla**: aprire una pagina non salva.
 
-- `k` = rata del mese corrente (`findOpenInstallment`), con il mese prima dell'inizio portato alla rata 1.
+- `k` = rata del mese corrente; prima dell'inizio vale 1. **Dopo l'ultimo mese non c'è rata viva**: il controllo viene
+  prima di `findOpenInstallment`, che oggi riporterebbe all'ultima rata.
 - Rata **intatta** = nessuna riga `executed`, `skipped` o con `transactionIds`.
-- `r = k` se `k` è intatta, altrimenti `r = k + 1`. Se `r` supera i mesi del piano, o il piano non è `active`, il
-  piano torna invariato.
-- `n = mesi − r + 1`. Posizioni, vendite, riserva, conti ed entrata sono quelle salvate.
-- Se un prezzo d'acquisto manca (`unpriced`), la posizione tiene le righe salvate e la rata lo dice; le altre si
-  calcolano tenendo impegnato il suo importo salvato (stesso trattamento di § 5.2 punto 1).
+- **Riscrivibili** = le rate intatte con indice ≥ `k`, anche non consecutive. `r` è la prima, `n` quante sono. Le rate
+  passate e quelle già lavorate, anche future (dal Calendario si può), restano intere: righe, collegamenti, misure.
+- `buildRevisedPlan` usa lo stesso criterio al posto di `findFirstIntactInstallment`, che oggi parte da una vecchia
+  rata intatta e cancella quelle lavorate dopo. Accorciare il piano sotto una rata lavorata è rifiutato.
+- **Matching o prezzi in caricamento, o in errore**: si mostrano le quote salvate, senza azioni che scrivono il piano.
+- Prezzo d'acquisto mancante: la posizione tiene le righe salvate di tutte le riscrivibili e il loro importo salvato è
+  impegnato una volta sola. Quando il prezzo torna, riparte dal suo riporto salvato.
 
-### 5.2 Portafoglio e cassa di partenza (D-SP10)
+### 5.2 Che cosa è già successo (D-SP10, D-SP18)
 
-Prima del calcolo si correggono due casi, su copie:
+Ogni riga e ogni vendita sta in **uno** di questi stati, e tutte le funzioni (rata, proiezione, esito finale, vendite)
+usano lo stesso:
 
-1. **Riga di una rata precedente a `r` ancora `planned`, senza operazione proposta dal matching**: conta come fatta.
-   Quote piene alla posizione, importo (quote × prezzo di oggi) tolto alla cassa. Senza questo la rata del mese
-   assorbirebbe anche i soldi della rata in ritardo, e facendole entrambe si spenderebbe due volte.
-2. **Operazione proposta dal matching su una riga di `r`, non ancora confermata**: si torna a prima dell'operazione.
-   Quote tolte; importo rimesso in cassa solo se `linkedCashAssetId` è uno dei conti sorgente (altrimenti la cassa
-   dell'app non si era mossa). Così la rata non cambia fra la registrazione e la conferma.
+| Stato | Effetto sul portafoglio e sulla cassa letti oggi |
+| --- | --- |
+| Eseguita, o con operazione proposta dal matching | Già dentro: non si aggiunge e non si toglie nulla, con le quantità **dell'operazione** |
+| Da fare in una rata non riscrivibile | Contata come fatta: quote piene alla posizione, importo di oggi tolto alla cassa |
+| Da fare in una rata riscrivibile | La decide il calcolo |
+| Saltata | Non è successa e non succederà: i soldi tornano disponibili |
 
-Una riga precedente **con** operazione proposta non si corregge: quote e cassa la contano già. Una riga saltata non è
-fatta e non si farà: i suoi soldi tornano in cassa e si ridistribuiscono.
+Per una vendita «già dentro» non si aggiunge il ricavo e non si tolgono altre quote. Il residuo di un acquisto o di una
+vendita parziale confermati non resta dovuto: rientra nel calcolo (D-SP18).
 
-### 5.3 Budget mensile e carry (D-SP11)
+**Rata `r` con un'operazione proposta.** Le sue quote si calcolano come se l'operazione non ci fosse (via le quote;
+importo di nuovo in cassa solo se `linkedCashAssetId` è un conto sorgente, commissioni comprese se addebitate lì), così
+la rata non cambia fra registrazione e conferma. Le rate successive partono invece dal portafoglio reale, con le righe
+di `r` ancora da fare contate come fatte. Una proposta ignorata non conta come operazione della riga.
 
-Per ogni posizione, `T` = acquisti totali residui (`computeTotalPurchases`) e `c` = `carryInEur` della rata `r` salvata,
-portato in `[0, T]`:
+**Abbinamento.** Il matching lavora sulle righe vive, non solo su quelle salvate. «Registra» scrive sull'operazione
+`planRef` (piano, rata, posizione): quel collegamento vince sul mese e recupera anche una rata di novembre comprata a
+dicembre. Senza `planRef`, se i candidati sono più d'uno si conferma scegliendo quali.
+
+**Arretrato scoperto.** Se le righe da fare e non riscrivibili costano più della cassa, la rata viva è zero e la scheda
+dice quanto manca.
+
+### 5.3 Disponibilità, budget e riporto (D-SP11, D-SP16)
+
+**Disponibilità** al mese `m`, con `m = 1` per il mese corrente:
 
 ```
-quota mensile      q = (T − c) / n
-budget della rata  m = q + riporto in entrata      (primo riporto = c)
-quote              floor(budget / prezzo + 1e-9);  il resto è il riporto della rata dopo
+D(m) = max(0, conti sorgente − riserva)
+     + vendite da fare con mese previsto ≤ m   (una vendita in ritardo vale per il mese corrente)
+     + entrata mensile × mesi dopo quello corrente, fino a m
+     − righe da fare e non riscrivibili con mese ≤ m
 ```
 
-L'ultima rata distribuisce il resto comune come oggi (`scheduleInstallments`). **Un solo motore**: `scheduleInstallments`
-riceve il riporto iniziale come parametro facoltativo (assente = 0, comportamento di oggi per bozze e attivazione).
+L'entrata del mese corrente **non** si conta: se è arrivata è già nel saldo (D-SP16). La stessa regola vale per bozza,
+attivazione, revisione e proiezione: `buildProjectedAssets` oggi somma `entrata × indice` anche per i mesi passati.
 
-Limite di cassa della **prima** rata, come oggi: se gli acquisti di `r` superano `disponibile ora + vendite da fare`, i
-budget di `r` si scalano in proporzione; la parte non spesa passa al riporto. Le rate dopo non hanno limite: contano le
-entrate future.
+**Budget.** `L` = `D` dell'ultima rata riscrivibile, `B` = valore delle posizioni + `L`. Per ogni posizione:
 
-**Invariante**: a prezzi, cassa e portafoglio invariati, e con gli acquisti fatti come previsto, la rata viva è uguale a
-quella salvata. È esatta se nessuna posizione è sopra il suo peso; altrimenti è ammessa una quota di scarto per riga.
-Oggi non vale: vedi caso 1.
+```
+deficit            d = max(0, peso × B − valore)
+riporto            c = carryInEur di r, portato in [0, d]; assente = 0. Se Σc > L, tutti i c si riducono in proporzione
+resto da dividere  F = L − Σc, diviso in proporzione a (d − c), come splitTowardTarget
+quota mensile      q = parte di F / n
+budget della rata  = riporto in entrata + q
+quote              floor(budget / prezzo + 1e-9);  il non speso è il riporto della rata dopo
+```
 
-### 5.4 Quando la rata si ferma (D-SP14)
+Il riporto si mette da parte **prima** di dividere il resto: è ciò che rende stabile il calendario anche con una
+posizione sopra il suo peso. `carryInEur` si salva senza arrotondarlo.
 
-La prima scrittura su una riga di `r` (Registra, Conferma, Segna eseguita, Salta) salva **nella stessa transazione**
-tutte le rate vive da `r` in poi, con `carryInEur`, `residualEur` e il prezzo usato, e poi la riga.
+**Tetto di cassa.** La spesa cumulata fino a ogni mese non supera `D(m)`, resto comune dell'ultima rata compreso. Se il
+tetto taglia una rata, i budget si scalano in proporzione e la parte tagliata passa al riporto.
 
-- Le quote salvate sono quelle calcolate quando la finestra è stata aperta, non dopo che l'operazione ha mosso il portafoglio.
-- La transazione rilegge il piano. Se `updatedAt` non è quello letto dalla pagina, non sovrascrive le rate: rifiuta con
-  «Il piano è cambiato, ricarica la pagina». Un'operazione già registrata resta in Movimenti e il matching la ripropone.
-- «Scollega» sull'unica riga chiusa riporta la rata intatta: riprende a seguire i prezzi.
+**Un solo motore**: attivazione, calendario vivo, anteprima e revisione passano da `scheduleInstallments` esteso.
+`recalibrateInstallment` esce.
+
+**Invariante**: a prezzi invariati, con entrate, vendite e acquisti fatti come previsto, la rata viva è uguale a quella
+salvata, anche con posizioni sopra il peso. Se cambiano pesi, durata, cassa o prezzi, il budget totale resta `L`.
+
+**Composizione cambiata.** «Sostituisci» tiene il riporto della posizione; unire somma i riporti; «Separa» lascia il
+riporto alla posizione che contiene lo strumento che compra.
+
+### 5.4 Le scritture (D-SP14)
+
+La prima scrittura su una riga di `r` salva **nella stessa transazione** le rate vive riscrivibili, con `carryInEur`,
+`residualEur` e prezzo usato, e poi la riga. Le quote sono quelle calcolate all'apertura della finestra. Il riporto
+salvato è quello della rata **pianificata**, anche se poi salti o compri meno: ciò che non spendi rientra da `F`.
+
+- **Registra è una scrittura sola.** `POST /api/asset-transactions` riceve in più `planLink` (piano, rata, posizione o
+  vendita, versione attesa, rate da salvare). Il server verifica proprietario, versione e riga ancora da fare, poi
+  scrive operazione, patrimonio e piano nella stessa transazione Admin (`commitTradeMutation`). Se un controllo
+  fallisce **non registra nulla**. Così due schede aperte non possono comprare due volte.
+- **Versioni.** Piano e modello hanno un contatore `revision` (assente = 0), aumentato da **ogni** scrittura e
+  verificato nella transazione: Registra, Conferma, Segna eseguita, Salta, Scollega, annulla, vendite, revisione,
+  riattiva, chiudi. Versione diversa: rifiuto con «Il piano è cambiato, ricarica la pagina», nessuna scrittura.
+  «Cambia il piano» verifica piano e modello; un modello creato nel frattempo conta come versione diversa.
+- **Copertura.** Le scritture che salvano rate rileggono i conti sorgente: se la disponibilità è scesa sotto quella
+  usata nel calcolo (tolleranza 0,01 €) si rifiuta e si ricalcola.
+- **Scollega e annulla Salta**: se la rata torna intatta riprende a seguire i prezzi dal riporto **in entrata** salvato,
+  e si azzerano `confirmedAt` e `measurement`, che oggi restano. L'operazione resta in Movimenti e torna candidata.
+- La misura di chiusura si scrive dopo, a patrimonio aggiornato; se manca, il punto resta «previsto».
 - `applyRecalibration`, `dismissRecalibration` e `shouldProposeRecalibration` escono. `recalibrationDismissed` resta
-  leggibile sui documenti vecchi e non si usa: nessuna migrazione, nessuna modifica a `firestore.rules`.
-- Sotto la riserva la disponibilità è zero: resta l'avviso della riserva, unico rimasto nella scheda.
+  leggibile e non si usa. Nessuna migrazione e nessuna modifica a `firestore.rules`.
+- Sotto la riserva la disponibilità è zero e resta l'avviso della riserva.
 
 ### 5.5 I pesi del piano (D-SP2, D-SP12, D-SP13)
 
@@ -123,22 +168,31 @@ tutte le rate vive da `r` in poi, con `carryInEur`, `residualEur` e il prezzo us
 - Salvare il modello **non** tocca il piano aperto.
 - Uno strumento posseduto e assente dal modello resta con peso 0: il piano non lo compra e non lo vende. «Vendi» è una
   scelta esplicita.
-- «Sostituisci» e «Separa» cambiano la composizione, quindi scrivono piano **e** modello nella stessa transazione, e il
-  piè di finestra lo dice. Con «Quelli di adesso» scrivono solo il piano.
-- Senza modello il piano parte dai pesi di oggi, lo dice e porta a creare il modello. La scelta «Pesi di oggi», il
-  secondo «Ricalcola» e «Aggiorna anche il portafoglio modello» escono.
+- «Sostituisci» e «Separa» scrivono piano **e** modello nella stessa transazione, e il piè di finestra lo dice. Con
+  «Quelli di adesso» scrivono solo il piano.
+- Senza modello il piano parte dai pesi di oggi e lo dice. Se non c'è nessuna posizione con un valore, i pesi di oggi non
+  esistono: la finestra chiede prima di creare il modello. La scelta «Pesi di oggi», il secondo «Ricalcola» e «Aggiorna
+  anche il portafoglio modello» escono.
 - Le bozze e i piani esistenti con pesi propri si aprono su «Quelli di adesso» finché non scegli altro.
 
-### 5.6 Oggi, fine piano e banda (D-SP4, D-SP15)
+### 5.6 Oggi, fine piano e banda (D-SP4, D-SP15, D-SP17)
 
 - **Oggi** = `compareAllocations` sul portafoglio di adesso, mai il punto del mese in corso della traiettoria.
 - **A fine piano** = ultimo punto della traiettoria del calendario vivo. Una cifra sola in tutte le pagine.
-- Banda = quella della regola in vigore nella pagina. Confine incluso, con tolleranza `1e-9`, uguale ovunque.
-- Una riga o una vendita **saltata** non entra nella proiezione.
-- Rientro di una classe = primo mese da cui è in banda **fino alla fine**, non il primo mese in cui ci passa. Una classe
-  in banda oggi e fuori alla fine è nominata. La revisione trimestrale rinuncia a vendere solo con questo rientro.
-- Riquadro del modello, solo se i pesi differiscono (`comparePlanToModel(...).count > 0`). `P` e `M` = classi in banda a
-  fine piano con i pesi del piano e del modello:
+- Confine della banda incluso, con tolleranza `1e-9`, in una funzione sola: oggi `classBandState` confronta senza.
+- **Rientro** di una classe = primo mese, **quello corrente compreso**, da cui è in banda fino alla fine. Una classe in
+  banda oggi e fuori alla fine è nominata.
+- **Revisione trimestrale**: i rientri si calcolano con la banda **salvata** (`rebalanceRule.band`), mai con quella di
+  prova scelta in Bilanciamento, che resta solo per la pagina. Per una classe sopra la banda oggi:
+
+| Dove la porta il piano | Revisione |
+| --- | --- |
+| In banda fino alla fine | non vende: rientra con il piano (D-RB8) |
+| Ancora sopra alla fine | valuta la vendita |
+| Sotto la banda alla fine | non vende, e dice che il piano la porta sotto: «Cambia il piano» (D-SP17) |
+
+- `N` = classi con target maggiore di zero, lo stesso insieme in tutti i confronti. `P` e `M` = classi in banda a fine
+  piano con i pesi del piano e del modello. Riquadro solo se `comparePlanToModel(...).count > 0`:
 
 | Caso | Testo |
 | --- | --- |
@@ -154,25 +208,43 @@ Dopo la prima rata: B 4 quote, cassa 1.080 €. Siamo alla rata 2.
 
 | # | Situazione | Conto per A | Rata attesa | Oggi (`recalibrateInstallment`) |
 | --- | --- | --- | --- | --- |
-| 1 | Nulla è cambiato | (720 − 180) / 3 + 180 = 360 | A 1 + B 4 = 370 € | A 0 + B 4 = 120 € |
+| 1 | Nulla è cambiato | 180 + (720 − 180) / 3 = 360 | A 1 + B 4 = 370 € | A 0 + B 4 = 120 € |
 | 2 | A scende a 200 € | 360 / 200 | A 1 + B 4 = 320 €, riporto A 160 | A 1 + B 4 = 320 € |
 | 3 | Rata 1 mai fatta, cassa 1.200 € | come il caso 1 | A 1 + B 4 = 370 €, più B 4 in ritardo | A 0 + B 5 = 150 €, più B 4 in ritardo |
 | 4 | A già comprata a 250 € dal conto sorgente, da confermare: cassa 830 € | si torna al caso 1 | invariata: A 1 «da confermare» + B 4 | A 0 + B 4 |
-| 5 | Riga A della rata 2 saltata | le rate 3 e 4 ripartono da T = 720 | A non entra nella proiezione della rata 2 | A entra nella proiezione |
+| 5 | Riga A della rata 2 saltata, B 4 fatta: cassa 960 € | riporto 110; (720 − 110) / 2 + 110 = 415 | rata 3 A 1 + B 4, rata 4 A 1 + B 4, residuo 220 €; A della rata 2 fuori dalla proiezione | A della rata 2 entra nella proiezione |
 
 La colonna «Oggi» dei casi 1–4 è stata ottenuta eseguendo il codice attuale il 28/12/2026; quella del caso 5 leggendo
 `buildProjectedAssets`.
+
+Casi aggiunti con la critica di Codex. Calcolati a mano da Codex o da Claude e ricontrollati con uno script separato.
+
+| # | Situazione | Atteso |
+| --- | --- | --- |
+| 8 | Pesi A 60, B 20, C 20; prezzi 100, 100, 5; A vale 800 €, cassa 200 €, 2 rate. Rata 1: C 10, B riporta 50 | rata 2 viva: d = 200 (B) e 150 (C), c = 50 (B), F = 100 diviso 150 : 150. **B 1 + C 10 = 150 €**, residuo 0, uguale alla salvata |
+| 9 | Una posizione, prezzo 100; cassa 350, riserva 300, entrata 200, 2 rate, entrata del mese già sul conto | L = 250; rata 1: budget 125, tetto 50, 0 quote; rata 2: 2 quote; residuo 50 € |
+| 10 | Caso 1 con la durata residua da 3 a 2 rate | A 1 + B 6, poi A 1 + B 6, residuo 220 € |
+| 11 | Ultima rata: prezzo 100, cassa 150, riserva 100, entrata 100 | 0 quote, residuo 50 € |
+| 12 | Cassa 0, vendita da 600 € prevista al terzo mese, 3 rate, prezzo 100 | 0, 0, poi 6 quote |
+| 13 | 10 quote da 100 €, da venderne 3; vendita registrata e non confermata: 7 quote, cassa 300 € | disponibili 300 €, posizione 7 quote |
+| 14 | Caso 4, proiezione a fine rata | A 1, B 8, cassa 710 € |
+| 15 | Novembre intatto, dicembre con una riga registrata, poi «Cambia il piano» | dicembre invariato; si riscrive da gennaio |
+| 16 | Due schede registrano la stessa riga da 250 € | una operazione, una quota, 250 € addebitati; la seconda scheda riceve il rifiuto |
+| 17 | La scheda 1 ha il modello 60/40 aperto, la 2 salva 70/30, la 1 fa «Sostituisci» | rifiuto, il modello resta 70/30 |
+| 18 | Target 70, banda salvata ±2, di prova ±5; oggi 76, fine 73 | la revisione valuta la vendita |
 
 | # | Classe, target 70, banda 65–75 | Testo atteso |
 | --- | --- | --- |
 | 6 | oggi 72,0 · a metà 74,0 · fine 78,7 | «Azioni finisce sopra la banda» |
 | 7 | oggi 64,0 · a metà 66,0 · fine 64,5 | fuori alla fine: nessun mese di rientro |
+| 19 | oggi 78 · 74 · 76 · 73 · fine 72 | rientra dal terzo mese; la revisione non vende |
+| 20 | oggi 78 · 74 · fine 64 | il piano la porta sotto: la revisione non vende e lo dice |
 
 ## 6. Schermate
 
 **Rata di {mese}** (D-SP1): titolo e lettura con lo stesso importo; righe «5 quote · erano 6 · 560 €», dove «erano» è la
-quantità salvata; niente «Da fare», ma restano «da confermare», «in ritardo», «eseguita» e «collegamento perso»; una sola
-azione piena. In fondo «Cambia il piano», «Calendario», «Interrompi il piano». Rate e vendite in ritardo sopra la rata.
+quantità salvata; se un prezzo non è di oggi c'è la sua data; niente «Da fare», ma restano «da confermare», «in ritardo», «eseguita» e «collegamento perso»; una sola
+azione piena. Con acquisti già fatti la lettura distingue il totale della rata da ciò che resta da spendere. In fondo «Cambia il piano», «Calendario», «Interrompi il piano». Rate e vendite in ritardo sopra la rata.
 
 **Dove porta il piano** (D-SP4): una riga per classe con oggi, fine piano, target, banda e stato finale; poi il riquadro
 del modello; poi il grafico. L'ambra segna chi è fuori banda **a fine piano**.
@@ -187,7 +259,7 @@ come oggi. **L'avviso di modello non coerente con i target (D-RB4) resta**: spar
 
 **Calcola dai criteri** (D-SP6): «Partire da zero» (`ideal`) e «Vendere poco» (`targeted`, con tetto di tasse, «Non
 vendere» e tassa stimata come oggi); `reachable` esce dalla finestra e resta leggibile negli snapshot salvati. L'importo
-da investire esce. Gli avvisi e i conflitti del solver restano visibili nel risultato.
+da investire esce: il risultato deve essere identico a quello di oggi con il campo vuoto (stessa `baseEur`, stessi candidati). Gli avvisi e i conflitti del solver restano visibili nel risultato.
 
 **Bilanciamento** (D-SP7): con un piano attivo il titolo dice se il piano basta («il piano le riporta in banda da
 {mese}» o «il piano non basta»); Per classe scrive il peso a fine piano. Ordini si apre su Revisione, «Versa» si chiama
@@ -215,12 +287,16 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP7 | Bilanciamento dice ciò che dice il piano; il calcolo di «Versa» non cambia | «Versa» consapevole del piano: cambia il motore, si valuta dopo | presa 28/12 |
 | D-SP8 | Etichette nella catena anche a 390 | Come oggi: quattro cifre senza nome | presa 28/12 |
 | D-SP9 | Segue i prezzi tutto il calendario futuro, non solo la rata | Solo la rata: restano due fini diverse per lo stesso piano | proposta |
-| D-SP10 | Righe in ritardo contate come fatte; acquisti da confermare annullati nel calcolo | Nessuna correzione: si spende due volte, o la rata cambia dopo l'acquisto | proposta |
-| D-SP11 | Il riporto salvato entra nel ricalcolo | Senza riporto: uno strumento caro slitta verso la fine del piano (caso 1) | proposta |
+| D-SP10 | Uno stato solo per riga e vendita (§ 5.2): ciò che è già in Movimenti conta una volta, un arretrato conta come fatto | Nessuna correzione: si spende o si conta due volte | proposta |
+| D-SP11 | Il riporto salvato si mette da parte prima di dividere il resto | Ricalcolo senza riporto: uno strumento caro slitta (caso 1). Riporto solo sommato: con una posizione sopra il peso la rata cambia da sola (caso 8) | proposta |
 | D-SP12 | «Sostituisci» e «Separa» scrivono piano e modello insieme | Solo il piano: i due divergono subito. Solo in Strategia: due finestre per un gesto | proposta |
-| D-SP13 | Senza modello si parte dai pesi di oggi | Modello obbligatorio: blocca chi inizia | proposta |
-| D-SP14 | La prima scrittura salva tutto il calendario vivo, con controllo di `updatedAt` | Salvare solo la rata: il riporto del mese dopo sarebbe vecchio | proposta |
-| D-SP15 | Rientro = in banda fino alla fine; vale anche per la revisione | Primo passaggio in banda: la revisione rinuncia a vendere una classe che poi esce | proposta |
+| D-SP13 | Senza modello si parte dai pesi di oggi; con sola cassa si crea prima il modello | Modello sempre obbligatorio: blocca chi inizia | proposta |
+| D-SP14 | Operazione e piano in una transazione sola sul server; contatore di versione su piano e modello | Due scritture con recupero: due schede possono comprare due volte. `updatedAt` del client: non è monotono | proposta |
+| D-SP15 | Rientro = in banda fino alla fine, con la banda salvata. **Aggiorna D-RB8** | Primo passaggio in banda: la revisione rinuncia a vendere una classe che poi esce | proposta |
+| D-SP16 | L'entrata mensile si conta dal mese dopo quello corrente | Anche nel mese corrente, come oggi: uno stipendio già sul conto si conta due volte. Costo: prima dell'accredito la rata è un po' più bassa | proposta |
+| D-SP17 | Una classe sopra la banda che il piano porta sotto non si vende: si propone di cambiare il piano | Vendere: aggrava il sottopeso finale | proposta |
+| D-SP18 | Se compri meno quote del previsto, il resto si ridistribuisce sulle rate dopo | Resta dovuto nella rata: serve un nuovo stato «parziale» | proposta |
+| D-SP19 | Si riscrivono solo le rate intatte da questo mese in poi, anche in «Cambia il piano» | Dalla prima intatta, come oggi: cancella acquisti già collegati | proposta |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -233,34 +309,57 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 6. «Oggi» in Classi del piano è la stima a fine mese. SP4.
 7. Lo stesso piano finisce con due cifre fra pagina e finestra. SP1.
 8. Colonne tagliate nella finestra del piano e pillole tagliate a 390. SP3, SP5.
+9. «Cambia il piano» con una vecchia rata intatta cancella le rate lavorate dopo, collegamenti compresi. SP1.
+10. Una vendita parziale registrata e non confermata finanzia il piano due volte. SP1.
+11. La proiezione somma l'entrata mensile anche per i mesi già passati; una vendita futura conta già nella prima rata. SP1.
+12. La revisione trimestrale usa i rientri calcolati con la banda di prova. SP1.
+13. Registra scrive prima l'operazione e poi il piano: due schede possono comprare due volte. SP2.
+14. Riaprire una rata chiusa lascia `confirmedAt` e la misura. SP2.
 
 ## 10. Task
 
-| Task | Contenuto | Dipende da |
-| --- | --- | --- |
-| SP1 | `resolveLivePlan`, riporto, § 5.6, difetti 2–5 e 7; lettori collegati | — |
-| SP2 | Rata, blocco alla prima scrittura, uscita di Applica e Lascia così | SP1 |
-| SP3 | Finestra unica e pesi dal modello | SP1 |
-| SP4 | Dove porta il piano, Bilanciamento, Ordini, catena | SP1 |
-| SP5 | Strategia | — |
-| SP6 | Calcola dai criteri | SP3 |
+| Task | Contenuto | Categoria | Dipende da |
+| --- | --- | --- | --- |
+| SP1 | `resolveLivePlan`, §§ 5.1–5.3 e 5.6, revisione sullo stesso motore, lettori collegati | critico e diffuso | — |
+| SP2 | Rata, § 5.4, `planLink` e `planRef`, versioni, uscita di Applica e Lascia così | critico e diffuso | SP1 |
+| SP3 | Finestra unica e pesi dal modello, § 5.5 | critico e diffuso | SP2 |
+| SP4 | Dove porta il piano, Bilanciamento, Ordini, catena | critico e diffuso | SP1 |
+| SP5 | Strategia, senza toccare il salvataggio di target e regola | normale | — |
+| SP6 | Calcola dai criteri | critico | SP3 |
 
 SP1 e SP2 vanno su `main` insieme: con il solo SP1 l'avviso di oggi confronterebbe due calendari diversi.
 
 ## 11. Punti aperti
 
-- **P1** La disponibilità conta l'entrata mensile per ogni mese da `r` in poi, compreso quello in corso: se lo stipendio
-  è già sul conto si conta due volte, come oggi. Lo si lascia o si sposta dal mese dopo?
-- **P2** Con prezzi molto mossi le quote cambiano ogni giorno. Basta «erano 6» o serve la data dell'ultimo prezzo?
-- **P3** Un piano nella coda di fine calendario (mesi finiti, righe in ritardo) non ha rata viva: basta?
+Nessuno sul calcolo. P1 (entrata) è D-SP16; P2 (data dei prezzi) è in § 6; P3 (coda del piano) è in § 5.1.
 
 ## 12. Criteri di accettazione
 
-1. I casi 1–7 di § 5.7 sono test, e falliscono sul codice di oggi dove la colonna «Oggi» è diversa.
-2. Aprire Accumulo, Bilanciamento e Strategia non scrive su Firestore.
-3. Titolo, catena, verdetto di Bilanciamento e righe mostrano la stessa rata; tile, finestra e revisione lo stesso arrivo.
-4. La spesa della rata più quella delle righe in ritardo non supera la cassa sopra la riserva più le vendite da fare.
-5. Due schede aperte: la seconda che registra dopo una modifica riceve il rifiuto e non sovrascrive le rate.
-6. Un piano già attivo prima della modifica si apre senza migrazione, anche con `recalibrationDismissed` e senza `carryInEur`.
-7. Nessuna colonna o pulsante tagliato a 1440, 768 e 390; la regola «Senza buchi» resta verde (`e2e/allocation*.spec.ts`).
-8. L'avviso di modello non coerente resta visibile; i conflitti del solver anche.
+1. I casi 1–20 di § 5.7 sono test, e falliscono sul codice di oggi dove il risultato di oggi è diverso.
+2. L'invariante di § 5.3 è una prova su piani casuali con seme fisso, con posizioni sopra il peso, entrate e riserva.
+3. Aprire Accumulo, Bilanciamento e Strategia non scrive su Firestore.
+4. Titolo, catena, verdetto di Bilanciamento e righe mostrano lo stesso totale della rata; tile, finestra e revisione lo
+   stesso arrivo.
+5. A ogni mese la spesa cumulata della rata viva non supera `D(m)`. Con un arretrato scoperto la rata è zero e la scheda
+   dice quanto manca.
+6. Dopo un conflitto fra due schede si verificano numero di movimenti, quote e saldo, oltre al messaggio.
+7. Un piano già attivo si apre senza migrazione, anche con `recalibrationDismissed`, senza `revision` e senza `carryInEur`
+   (zero per quella posizione).
+8. L'esito di un piano concluso conta una volta gli acquisti eseguiti, anche parziali o a un prezzo diverso.
+9. Nessuna colonna o pulsante tagliato a 1440, 768 e 390; la regola «Senza buchi» resta verde (`e2e/allocation*.spec.ts`).
+10. L'avviso di modello non coerente resta visibile; i conflitti del solver anche.
+
+## 13. Critica di Codex, giro 1 (28/12/2026)
+
+| Rilievo | Esito | Dove |
+| --- | --- | --- |
+| B1 invariante falso con una posizione sopra il peso | accolto, formula cambiata: ora regge | § 5.3, caso 8 |
+| B2 tetto superato nell'ultima rata; vendite future contate subito | accolto | § 5.3, casi 11 e 12 |
+| B3 acquisto da confermare contato due volte | accolto | § 5.2, caso 14 |
+| B4 vendita parziale contata due volte | accolto | § 5.2, caso 13 |
+| B5 rate lavorate cancellate | accolto | § 5.1, D-SP19, caso 15 |
+| B6 due acquisti da due schede | accolto, transazione unica | § 5.4, caso 16 |
+| B7 versione del modello e copertura | accolto | § 5.4, caso 17 |
+| B8 banda di prova nella revisione | accolto | § 5.6, caso 18 |
+| C1–C12 | accolti; C4 è D-SP18 | §§ 5.1–5.6 |
+| Categoria di SP4 e SP6 | accolta | § 10 |
