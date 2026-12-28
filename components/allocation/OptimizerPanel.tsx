@@ -22,7 +22,6 @@ import {
   type OptimizerResult,
 } from '@/lib/utils/weightOptimizer';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { resolvePositionStates, unitPriceEur, type PlanDeps } from '@/lib/utils/accumulationPlanUtils';
 import { useInstrumentProfiles } from '@/lib/hooks/useInstrumentProfiles';
 import { useOptimizerGeographyReference } from '@/lib/hooks/useOptimizerGeographyReference';
 import { buildIdealAllocationInput, describeIdealAllocation } from '@/lib/utils/settingsNarrative';
@@ -48,7 +47,6 @@ import { NarrativeText } from '@/components/ui/narrative-text';
 import { ErrorNotice } from '@/components/ui/error-notice';
 import { OptimizerReport } from '@/components/allocation/OptimizerReport';
 
-const DEPS: PlanDeps = { valueOf: calculateAssetValue, priceOf: unitPriceEur };
 const MODE_OPTIONS = [
   { value: 'reachable' as const, label: OPTIMIZER_MODE_LABELS.reachable },
   { value: 'ideal' as const, label: OPTIMIZER_MODE_LABELS.ideal },
@@ -62,7 +60,8 @@ interface OptimizerPanelProps {
   targets: AssetAllocationTarget;
   targetLeverageRatio: number;
   idealAllocation: IdealAllocationSettings | null;
-  liquidityL: number;
+  /** The value the weights are read on: the positions, what is already to be paid for, and the money to invest. */
+  baseEur: number;
   /** The saved band: in Ideale the classes stay within half of it (D-RB13). */
   band: RebalanceBand;
   onApply: (weightsByPositionKey: Record<string, number>, snapshot: OptimizerSnapshot) => void;
@@ -75,7 +74,7 @@ export function OptimizerPanel({
   targets,
   targetLeverageRatio,
   idealAllocation,
-  liquidityL,
+  baseEur,
   band,
   onApply,
 }: OptimizerPanelProps) {
@@ -89,11 +88,6 @@ export function OptimizerPanel({
     [draft.positions]
   );
   const profilesQuery = useInstrumentProfiles(calcRequested ? ownerId : undefined, memberAssetIds);
-
-  const baseEur = useMemo(() => {
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
-    return states.reduce((sum, s) => sum + s.currentValueEur, 0) + liquidityL;
-  }, [draft.positions, draft.disposals, assetsById, liquidityL]);
 
   const { referenceCountries, referenceAreas, referenceEstimatedShare } =
     useOptimizerGeographyReference(idealAllocation);

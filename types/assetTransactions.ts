@@ -72,9 +72,19 @@ export interface AssetTransaction {
   // the replay never reads it.
   indexationCoefficient?: number;
   note?: string;
+  // The accumulation-plan line this trade was registered or confirmed for (doc/accumulo-semplice § 5.4).
+  // Server-owned: written in the same transaction as the plan's line, removed by «Scollega».
+  planRef?: PlanTradeRef;
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** One line of a plan: a purchase of an installment, or a sale. */
+export type PlanLineTarget =
+  | { kind: 'installment'; index: number; positionId: string }
+  | { kind: 'disposal'; assetId: string };
+
+export type PlanTradeRef = PlanLineTarget & { planId: string };
 
 /** Create/update payload (client → API). System fields are stamped server-side. */
 export interface AssetTransactionFormData {

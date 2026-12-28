@@ -14,6 +14,7 @@ import type { Asset } from '@/types/assets';
 import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { useSaveModelPortfolio } from '@/lib/hooks/useModelPortfolio';
+import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
 import { clearHeldCandidates, groupMembers, seedModelFromToday } from '@/lib/utils/modelPortfolio';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { formatPercentageIt } from '@/lib/utils/formatters';
@@ -53,6 +54,8 @@ const weightOf = (draft: NumberDraft): number => readableValue(draft) ?? 0;
 
 export function ModelEditDialog({ open, onClose, ownerId, model, allAssets, labelOf }: ModelEditDialogProps) {
   const saveModel = useSaveModelPortfolio(ownerId);
+  // The version these rows were read from: a model saved elsewhere while the window is open refuses the save (D-SP14).
+  const [expectedRevision] = useState(() => modelRevision(model));
   const [rows, setRows] = useState<Array<{ assetId: string; memberAssetIds?: string[]; weight: NumberDraft; candidate: boolean }>>(() =>
     (model?.weights ?? seedModelFromToday(allAssets, calculateAssetValue)).map((weight) => ({
       assetId: weight.assetId,
@@ -88,6 +91,7 @@ export function ModelEditDialog({ open, onClose, ownerId, model, allAssets, labe
     await runGuarded(
       async () => {
         await saveModel.mutateAsync({
+          expectedRevision,
           input: {
             weights: clearHeldCandidates(weights, assetsById, (asset) => asset.quantity),
             origin: 'manual',

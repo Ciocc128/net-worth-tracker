@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getApiAuthErrorResponse } from '@/lib/server/apiAuth';
 import { LedgerValidationError } from '@/lib/utils/assetTransactionUtils';
 import { TradeUseCaseError } from '@/lib/server/assetTransactionUseCase';
+import { PlanWriteRefusal } from '@/lib/utils/accumulationPlanWrites';
 import { TradeFxUnavailableError } from '@/lib/server/tradeFxService';
 
 /**
@@ -10,6 +11,7 @@ import { TradeFxUnavailableError } from '@/lib/server/tradeFxService';
  *   - auth errors (401/403/400)            → getApiAuthErrorResponse
  *   - LedgerValidationError (over-sell, …) → 422
  *   - TradeUseCaseError (meta/type/date/…) → its own status
+ *   - PlanWriteRefusal (the plan moved on)  → 409
  *   - TradeFxUnavailableError              → 503
  *   - anything else                        → 500 (generic, logged)
  */
@@ -23,6 +25,10 @@ export function getTradeErrorResponse(error: unknown, operation: string): NextRe
 
   if (error instanceof TradeUseCaseError) {
     return NextResponse.json({ error: error.userMessage }, { status: error.status });
+  }
+
+  if (error instanceof PlanWriteRefusal) {
+    return NextResponse.json({ error: error.message }, { status: 409 });
   }
 
   if (error instanceof TradeFxUnavailableError) {

@@ -20,7 +20,7 @@ import type {
 } from '@/types/accumulationPlan';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
 import { modelGroups } from '@/lib/utils/modelPortfolio';
-import { splitTowardTarget, bandForTarget, resolveAllocationRole, type RebalanceBand } from './allocationUtils';
+import { splitTowardTarget, bandForTarget, isWithinBand, resolveAllocationRole, type RebalanceBand } from './allocationUtils';
 import { unitPriceEur } from './costBasisEur';
 import { exposurePerEuro } from './exposurePerEuro';
 import { getItalyMonthYear } from './dateHelpers';
@@ -151,10 +151,21 @@ export interface UsableLiquidity {
   sourceCashEur: number;        // Σ valueOf(source cash assets)
   availableNowEur: number;      // max(0, sourceCashEur − reserveEur)
   disposalProceedsEur: number;  // Σ proceedsOfDisposal (today's price) of disposals not yet executed/skipped (D-A9)
-  inflowTotalEur: number;       // monthlyInflowEur × monthsRemaining
-  L0: number;                   // availableNowEur + disposalProceedsEur
-  L: number;                    // L0 + inflowTotalEur
+  inflowTotalEur: number;       // monthlyInflowEur × `inflowMonths`
+  inflowMonths: number;         // the months AFTER the current one (D-SP16)
+  committedEur: number;         // lines still to do that the calculation does not rewrite; 0 for a draft
+  installments: number;         // how many installments L is spread on
+  L: number;                    // max(0, source − reserve + proceeds + inflow − committed)
   belowReserve: boolean;        // sourceCashEur < reserveEur
+  reserveGapEur: number;        // max(0, reserve − source): rebuilt before anything is invested
+}
+
+/** Σ value of the plan's source accounts. */
+export function sumSourceCash(liquidity: Pick<PlanLiquidity, 'sourceCashAssetIds'>, assetsById: Map<string, Asset>, deps: PlanDeps): number {
+  return liquidity.sourceCashAssetIds.reduce((sum, id) => {
+    const asset = assetsById.get(id);
+    return asset ? sum + deps.valueOf(asset) : sum;
+  }, 0);
 }
 
 export function computeUsableLiquidity(
@@ -164,11 +175,7 @@ export function computeUsableLiquidity(
   monthsRemaining: number,
   deps: PlanDeps
 ): UsableLiquidity {
-  let sourceCashEur = 0;
-  for (const id of liquidity.sourceCashAssetIds) {
-    const asset = assetsById.get(id);
-    if (asset) sourceCashEur += deps.valueOf(asset);
-  }
+  const sourceCashEur = sumSourceCash(liquidity, assetsById, deps);
   const availableNowEur = Math.max(0, sourceCashEur - liquidity.reserveEur);
   // D-A9: a sale still to do is worth what it would bring in TODAY, like the buys at today's price —
   // never the figure frozen at activation. Shares already sold off the ledger without a link leave the
@@ -176,17 +183,91 @@ export function computeUsableLiquidity(
   const disposalProceedsEur = disposals
     .filter((d) => d.status !== 'executed' && d.status !== 'skipped')
     .reduce((sum, d) => sum + proceedsOfDisposal(d, assetsById.get(d.assetId), deps), 0);
-  const inflowTotalEur = liquidity.monthlyInflowEur * monthsRemaining;
-  const L0 = availableNowEur + disposalProceedsEur;
-  const L = L0 + inflowTotalEur;
+  // D-SP16: this month's inflow is never counted — if it has arrived it is already in the balance.
+  const inflowMonths = Math.max(0, monthsRemaining - 1);
+  const inflowTotalEur = liquidity.monthlyInflowEur * inflowMonths;
   return {
     sourceCashEur,
     availableNowEur,
     disposalProceedsEur,
     inflowTotalEur,
-    L0,
-    L,
+    inflowMonths,
+    committedEur: 0,
+    installments: monthsRemaining,
+    // Zero is applied at the END: under the reserve, inflows and sales rebuild it first (§ 5.3, case 21).
+    L: Math.max(0, sourceCashEur - liquidity.reserveEur + disposalProceedsEur + inflowTotalEur),
     belowReserve: sourceCashEur < liquidity.reserveEur,
+    reserveGapEur: Math.max(0, liquidity.reserveEur - sourceCashEur),
+  };
+}
+
+/** Money the plan already owes in a month the calculation does not rewrite. */
+export interface CommittedSpend {
+  index: number;
+  amountEur: number;
+}
+
+export interface AvailabilityInput {
+  sourceCashEur: number;
+  liquidity: PlanLiquidity;
+  disposals: PlanDisposal[];
+  committed: CommittedSpend[];
+  assetsById: Map<string, Asset>;
+  deps: PlanDeps;
+  currentIndex: number;
+  lastIndex: number;
+}
+
+/** What S(m) of § 5.3 is made of, by the end of month `m`; the sum may be negative (the reserve to rebuild). */
+function readMonth(input: AvailabilityInput, m: number) {
+  const { sourceCashEur, liquidity, disposals, committed, assetsById, deps, currentIndex } = input;
+  // A late sale counts for the current month, which every m below includes.
+  const sales = disposals
+    .filter((d) => d.status === 'planned')
+    .map((d) => ({ index: d.monthIndex ?? 1, amountEur: proceedsOfDisposal(d, assetsById.get(d.assetId), deps) }));
+  const upTo = (entries: CommittedSpend[]) => entries.reduce((sum, e) => (e.index <= m ? sum + e.amountEur : sum), 0);
+  const inflowMonths = Math.max(0, m - currentIndex);
+  const parts = { salesEur: upTo(sales), inflowMonths, inflowEur: liquidity.monthlyInflowEur * inflowMonths, committedEur: upTo(committed) };
+  return { ...parts, sumEur: sourceCashEur - liquidity.reserveEur + parts.salesEur + parts.inflowEur - parts.committedEur };
+}
+
+/**
+ * D(m) of § 5.3 (doc/accumulo-semplice): what the plan may have spent, cumulatively, by the end of each
+ * month from `currentIndex` to `lastIndex`. The minimum over the later months protects what a future month
+ * already owes; zero is applied last, so that the reserve is rebuilt before anything is invested.
+ */
+export function computeAvailability(input: AvailabilityInput): Record<number, number> {
+  const availability: Record<number, number> = {};
+  let lowest = Infinity;
+  for (let m = input.lastIndex; m >= input.currentIndex; m--) {
+    lowest = Math.min(lowest, readMonth(input, m).sumEur);
+    availability[m] = Math.max(0, lowest);
+  }
+  return availability;
+}
+
+/**
+ * D(`upToIndex`) with what it is made of, for a plan already running: the same figure the calendar is computed
+ * with. The parts are those of the month that sets the minimum, so that they add up to `L`.
+ */
+export function summarizeAvailability(input: AvailabilityInput, upToIndex: number, installments: number): UsableLiquidity {
+  let month = readMonth(input, upToIndex);
+  for (let m = upToIndex + 1; m <= input.lastIndex; m++) {
+    const later = readMonth(input, m);
+    if (later.sumEur < month.sumEur) month = later;
+  }
+  const { sourceCashEur, liquidity } = input;
+  return {
+    sourceCashEur,
+    availableNowEur: Math.max(0, sourceCashEur - liquidity.reserveEur),
+    disposalProceedsEur: month.salesEur,
+    inflowTotalEur: month.inflowEur,
+    inflowMonths: month.inflowMonths,
+    committedEur: month.committedEur,
+    installments,
+    L: Math.max(0, month.sumEur),
+    belowReserve: sourceCashEur < liquidity.reserveEur,
+    reserveGapEur: Math.max(0, liquidity.reserveEur - sourceCashEur),
   };
 }
 
@@ -208,256 +289,138 @@ export function summarizeReserve(
 }
 
 // ---------------------------------------------------------------------------
-// 5.5 computeTotalPurchases (Passo 1)
+// 5.5–5.6 scheduleInstallments: the ONE engine of activation, live calendar, preview and revision
+// (doc/accumulo-semplice/README.md § 5.3, D-SP11)
 // ---------------------------------------------------------------------------
 
-export function computeTotalPurchases(
-  states: PositionState[],
-  L: number
-): Record<string, number> {
-  const priced = states.filter((s) => !s.unpriced);
-  const items = priced.map((s) => ({
-    key: s.positionId,
-    currentValue: s.currentValueEur,
-    targetPercentage: s.targetPercentage,
-  }));
-  const B = states.reduce((sum, s) => sum + s.currentValueEur, 0) + L;
-  const split = splitTowardTarget(items, L, B);
-  const result: Record<string, number> = {};
-  for (const s of states) result[s.positionId] = split[s.positionId] ?? 0;
-  return result;
+export interface ScheduleSlot {
+  index: number;
+  month: MonthKey;
 }
 
-// ---------------------------------------------------------------------------
-// 5.6 scheduleInstallments (S1, D8, D9)
-// ---------------------------------------------------------------------------
+export interface ScheduleInput {
+  states: PositionState[];
+  /** The installments to write, in order; not necessarily consecutive. */
+  slots: ScheduleSlot[];
+  /** `computeAvailability`: installment index → the most that may be spent by the end of that month. */
+  availability: Record<number, number>;
+  /** positionId → money left over by the installments before the first slot; absent = 0. */
+  carryInEur?: Record<string, number>;
+}
 
 export interface ScheduleResult {
   installments: Installment[];
   residualEur: number;
+  /** positionId → what the slots mean to spend on it, carry included. */
+  totals: Record<string, number>;
 }
 
-export function scheduleInstallments(
-  totals: Record<string, number>,
-  states: PositionState[],
-  months: number,
-  startMonth: MonthKey,
-  firstIndex = 1
-): ScheduleResult {
-  const pricedStates = states.filter((s) => !s.unpriced);
-  const carry: Record<string, number> = {};
-  const spentByPosition: Record<string, number> = {};
-  for (const s of states) {
-    carry[s.positionId] = 0;
-    spentByPosition[s.positionId] = 0;
-  }
-
-  const installments: Installment[] = [];
-  let residualEur = 0;
-
-  for (let m = 1; m <= months; m++) {
-    const carryInEur: Record<string, number> = {};
-    for (const s of states) carryInEur[s.positionId] = carry[s.positionId];
-
-    const lines: InstallmentLine[] = [];
-    const lineByPosition: Record<string, InstallmentLine> = {};
-
-    for (const s of pricedStates) {
-      const total = totals[s.positionId] ?? 0;
-      const budget = total / months + carry[s.positionId];
-      const q = Math.floor(budget / s.buyPriceEur + 1e-9);
-      const spend = q * s.buyPriceEur;
-      carry[s.positionId] = budget - spend;
-      if (q > 0) {
-        const line: InstallmentLine = {
-          positionId: s.positionId,
-          assetId: s.buyAssetId,
-          plannedQuantity: q,
-          priceEurAtPlan: s.buyPriceEur,
-          plannedAmountEur: spend,
-          status: 'planned',
-        };
-        lines.push(line);
-        lineByPosition[s.positionId] = line;
-        spentByPosition[s.positionId] += spend;
-      }
-    }
-
-    if (m === months) {
-      let pool = Object.values(carry).reduce((sum, c) => sum + c, 0);
-      const remainingDeficit: Record<string, number> = {};
-      for (const s of pricedStates) {
-        remainingDeficit[s.positionId] = (totals[s.positionId] ?? 0) - spentByPosition[s.positionId];
-      }
-
-      for (;;) {
-        const candidates = pricedStates.filter(
-          (s) => remainingDeficit[s.positionId] > 1e-9 && s.buyPriceEur <= pool
-        );
-        if (candidates.length === 0) break;
-        candidates.sort((a, b) => {
-          const byDeficit = remainingDeficit[b.positionId] - remainingDeficit[a.positionId];
-          if (byDeficit !== 0) return byDeficit;
-          const byPrice = a.buyPriceEur - b.buyPriceEur;
-          if (byPrice !== 0) return byPrice;
-          return a.positionId.localeCompare(b.positionId);
-        });
-        const picked = candidates[0];
-        let line = lineByPosition[picked.positionId];
-        if (!line) {
-          line = {
-            positionId: picked.positionId,
-            assetId: picked.buyAssetId,
-            plannedQuantity: 0,
-            priceEurAtPlan: picked.buyPriceEur,
-            plannedAmountEur: 0,
-            status: 'planned',
-          };
-          lines.push(line);
-          lineByPosition[picked.positionId] = line;
-        }
-        line.plannedQuantity += 1;
-        line.plannedAmountEur += picked.buyPriceEur;
-        spentByPosition[picked.positionId] += picked.buyPriceEur;
-        pool -= picked.buyPriceEur;
-        remainingDeficit[picked.positionId] -= picked.buyPriceEur;
-      }
-
-      residualEur = pool;
-    }
-
-    installments.push({ index: firstIndex + m - 1, month: addMonths(startMonth, m - 1), lines, carryInEur });
-  }
-
-  return { installments, residualEur };
-}
-
-// ---------------------------------------------------------------------------
-// 5.7 recalibrateInstallment (S3)
-// ---------------------------------------------------------------------------
-
-export interface RecalibrationLine {
-  positionId: string;
-  assetId: string;
-  plannedQuantity: number;     // from the saved calendar (0 if no line)
-  suggestedQuantity: number;
-  priceEur: number;            // current priceOf(buy asset)
-  suggestedAmountEur: number;
-}
-
-export interface RecalibrationResult {
-  index: number;
-  lines: RecalibrationLine[];
-  plannedTotalEur: number;
-  suggestedTotalEur: number;
-  liquidity: UsableLiquidity;  // computed with monthsRemaining = N − index + 1
-}
-
-export function recalibrateInstallment(
-  plan: AccumulationPlan,
-  index: number,
-  assetsById: Map<string, Asset>,
-  deps: PlanDeps
-): RecalibrationResult {
-  const monthsRemaining = plan.months - index + 1;
-  const liquidity = computeUsableLiquidity(
-    plan.liquidity,
-    assetsById,
-    plan.disposals,
-    monthsRemaining,
-    deps
-  );
-  const states = resolvePositionStates(plan.positions, assetsById, deps, plan.disposals);
-  const totals = computeTotalPurchases(states, liquidity.L);
-  const pricedStates = states.filter((s) => !s.unpriced);
-  const cashCeiling = liquidity.availableNowEur + liquidity.disposalProceedsEur;
-
-  const budgets: Record<string, number> = {};
-  for (const s of pricedStates) budgets[s.positionId] = (totals[s.positionId] ?? 0) / monthsRemaining;
-
-  const floorQuantities = (): Record<string, number> => {
-    const quantities: Record<string, number> = {};
-    for (const s of pricedStates) {
-      quantities[s.positionId] = Math.floor(budgets[s.positionId] / s.buyPriceEur + 1e-9);
-    }
-    return quantities;
-  };
-
-  let quantities = floorQuantities();
-  const sumAmounts = pricedStates.reduce((sum, s) => sum + quantities[s.positionId] * s.buyPriceEur, 0);
-
-  if (sumAmounts > cashCeiling) {
-    const sumBudgets = Object.values(budgets).reduce((sum, v) => sum + v, 0);
-    const ratio = sumBudgets > 0 ? cashCeiling / sumBudgets : 0;
-    for (const key of Object.keys(budgets)) budgets[key] *= ratio;
-    quantities = floorQuantities();
-  }
-
-  const plannedByPosition: Record<string, number> = {};
-  const installment = plan.installments.find((i) => i.index === index);
-  for (const line of installment?.lines ?? []) {
-    plannedByPosition[line.positionId] = (plannedByPosition[line.positionId] ?? 0) + line.plannedQuantity;
-  }
-
-  const lines: RecalibrationLine[] = pricedStates.map((s) => {
-    const suggestedQuantity = quantities[s.positionId];
-    return {
-      positionId: s.positionId,
-      assetId: s.buyAssetId,
-      plannedQuantity: plannedByPosition[s.positionId] ?? 0,
-      suggestedQuantity,
-      priceEur: s.buyPriceEur,
-      suggestedAmountEur: suggestedQuantity * s.buyPriceEur,
-    };
-  });
-
-  return {
-    index,
-    lines,
-    plannedTotalEur: lines.reduce((sum, l) => sum + l.plannedQuantity * l.priceEur, 0),
-    suggestedTotalEur: lines.reduce((sum, l) => sum + l.suggestedAmountEur, 0),
-    liquidity,
-  };
-}
-
-/** RP5: the patch a saved «Registra» trade puts on its line (fees excluded, as the matching does — D10). */
-export function buildRegisteredLinePatch(
-  transactionId: string,
-  quantity: number,
-  priceEur: number
-): { status: 'executed'; transactionIds: string[]; executedQuantity: number; executedAmountEur: number } {
-  return { status: 'executed', transactionIds: [transactionId], executedQuantity: quantity, executedAmountEur: quantity * priceEur };
-}
-
-/** The suggested whole-share quantities of a recalibration, by position — what «Lascia così» remembers (RP3). */
-export function recalibrationQuantities(result: RecalibrationResult): Record<string, number> {
-  const quantities: Record<string, number> = {};
-  for (const line of result.lines) quantities[line.positionId] = line.suggestedQuantity;
-  return quantities;
+/** `n` consecutive slots from `startMonth`. */
+export function consecutiveSlots(startMonth: MonthKey, months: number, firstIndex = 1): ScheduleSlot[] {
+  return Array.from({ length: Math.max(0, months) }, (_, i) => ({ index: firstIndex + i, month: addMonths(startMonth, i) }));
 }
 
 /**
- * RP3: the open installment's recalibration is proposed when the reserve is breached or some line
- * would move by a whole share, unless the reader already declined these very figures
- * (`Installment.recalibrationDismissed`).
+ * The carry each position enters with and its monthly share of the rest. The carry is set aside BEFORE the
+ * rest is split: that is what keeps the calendar still when a position sits above its weight.
  */
-export function shouldProposeRecalibration(
-  result: RecalibrationResult,
-  dismissed?: { quantities: Record<string, number> }
-): boolean {
-  const changes = result.lines.some((line) => Math.abs(line.suggestedQuantity - line.plannedQuantity) >= 1);
-  if (!result.liquidity.belowReserve && !changes) return false;
-  if (!dismissed) return true;
-  const suggested = recalibrationQuantities(result);
-  const keys = new Set([...Object.keys(suggested), ...Object.keys(dismissed.quantities)]);
-  for (const key of keys) {
-    if ((suggested[key] ?? 0) !== (dismissed.quantities[key] ?? 0)) return true;
+function computeBudgets(states: PositionState[], L: number, carryInEur: Record<string, number>, months: number) {
+  const priced = states.filter((s) => !s.unpriced);
+  const base = states.reduce((sum, s) => sum + s.currentValueEur, 0) + L;
+  const carry: Record<string, number> = {};
+  for (const s of states) {
+    const deficit = Math.max(0, (s.targetPercentage / 100) * base - s.currentValueEur);
+    carry[s.positionId] = s.unpriced ? 0 : Math.min(Math.max(0, carryInEur[s.positionId] ?? 0), deficit);
   }
-  return false;
+  const carried = Object.values(carry).reduce((sum, c) => sum + c, 0);
+  if (carried > L) for (const id of Object.keys(carry)) carry[id] *= L / carried;
+
+  const rest = L - Object.values(carry).reduce((sum, c) => sum + c, 0);
+  const split = splitTowardTarget(
+    priced.map((s) => ({ key: s.positionId, currentValue: s.currentValueEur + carry[s.positionId], targetPercentage: s.targetPercentage })),
+    rest,
+    base
+  );
+  const monthly: Record<string, number> = {};
+  const totals: Record<string, number> = {};
+  for (const s of states) {
+    monthly[s.positionId] = (split[s.positionId] ?? 0) / months;
+    totals[s.positionId] = carry[s.positionId] + (split[s.positionId] ?? 0);
+  }
+  return { carry, monthly, totals };
+}
+
+/** What each position would receive over the whole plan with `L` euro and nothing carried over. */
+export function computeTotalPurchases(states: PositionState[], L: number): Record<string, number> {
+  return computeBudgets(states, L, {}, 1).totals;
+}
+
+export function scheduleInstallments({ states, slots, availability, carryInEur = {} }: ScheduleInput): ScheduleResult {
+  const months = slots.length;
+  if (months === 0) return { installments: [], residualEur: 0, totals: {} };
+
+  const priced = states.filter((s) => !s.unpriced);
+  const L = availability[slots[months - 1].index] ?? 0;
+  const { carry, monthly, totals } = computeBudgets(states, L, carryInEur, months);
+  const remaining: Record<string, number> = { ...totals };
+  const installments: Installment[] = [];
+  let spentEur = 0;
+
+  slots.forEach((slot, position) => {
+    const enteringCarry = { ...carry };
+    const budgets: Record<string, number> = {};
+    for (const s of priced) budgets[s.positionId] = carry[s.positionId] + monthly[s.positionId];
+    const budgetEur = priced.reduce((sum, s) => sum + budgets[s.positionId], 0);
+    const quantitiesAt = (scale: number): Record<string, number> =>
+      Object.fromEntries(priced.map((s) => [s.positionId, Math.floor((budgets[s.positionId] * scale) / s.buyPriceEur + 1e-9)]));
+    const costOf = (quantities: Record<string, number>) => priced.reduce((sum, s) => sum + quantities[s.positionId] * s.buyPriceEur, 0);
+
+    // The cash ceiling: what the month cannot pay for goes into the carry, not away.
+    const roomEur = (availability[slot.index] ?? 0) - spentEur;
+    let quantities = quantitiesAt(1);
+    if (costOf(quantities) > roomEur + 1e-9) quantities = quantitiesAt(Math.max(0, roomEur) / budgetEur);
+    let costEur = costOf(quantities);
+
+    if (position === months - 1) {
+      // The last installment pools what is left of every budget and buys one share at a time where the gap is widest.
+      let pool = Math.min(budgetEur, roomEur) - costEur;
+      const gap: Record<string, number> = {};
+      for (const s of priced) gap[s.positionId] = remaining[s.positionId] - quantities[s.positionId] * s.buyPriceEur;
+      for (;;) {
+        const [picked] = priced
+          .filter((s) => gap[s.positionId] > 1e-9 && s.buyPriceEur <= pool + 1e-9)
+          .sort(
+            (a, b) =>
+              gap[b.positionId] - gap[a.positionId] || a.buyPriceEur - b.buyPriceEur || a.positionId.localeCompare(b.positionId)
+          );
+        if (!picked) break;
+        quantities[picked.positionId] += 1;
+        gap[picked.positionId] -= picked.buyPriceEur;
+        pool -= picked.buyPriceEur;
+        costEur += picked.buyPriceEur;
+      }
+    }
+
+    const lines: InstallmentLine[] = [];
+    for (const s of priced) {
+      const plannedQuantity = quantities[s.positionId];
+      const plannedAmountEur = plannedQuantity * s.buyPriceEur;
+      // The floor's tolerance may round a share up by a hair: what is left is then nothing, never less.
+      carry[s.positionId] = Math.max(0, budgets[s.positionId] - plannedAmountEur);
+      remaining[s.positionId] -= plannedAmountEur;
+      if (plannedQuantity > 0) {
+        lines.push({ positionId: s.positionId, assetId: s.buyAssetId, plannedQuantity, priceEurAtPlan: s.buyPriceEur, plannedAmountEur, status: 'planned' });
+      }
+    }
+    spentEur += costEur;
+    installments.push({ index: slot.index, month: slot.month, lines, carryInEur: enteringCarry });
+  });
+
+  return { installments, residualEur: Math.max(0, L - spentEur), totals };
 }
 
 // ---------------------------------------------------------------------------
-// RP4 buildRevisedPlan («Rivedi il piano», D-A3)
+// RP4 the inputs of a revision («Rivedi il piano», D-A3; `buildRevisedPlan` is in accumulationLivePlan.ts)
 // ---------------------------------------------------------------------------
 
 export interface PlanRevisionInput {
@@ -513,105 +476,19 @@ export function diffRevisionDisposals(
   return { newDisposals, removedDisposalAssetIds: removed, movedDisposalMonthIndexes: moved };
 }
 
-export type RevisedPlanResult =
-  | { ok: true; plan: AccumulationPlan; firstIndex: number; liquidity: UsableLiquidity }
-  | { ok: false; issue: 'nothing_to_revise' | 'months_range' | 'sale_month_range' }
-  | { ok: false; issue: 'duplicate_asset'; assetId: string };
-
-/** The first installment with no line executed, skipped or linked: where a revision starts (D-A3). */
-export function findFirstIntactInstallment(plan: AccumulationPlan): Installment | undefined {
-  return plan.installments.find(
-    (installment) =>
-      !installment.lines.some(
-        (line) => line.status === 'executed' || line.status === 'skipped' || (line.transactionIds?.length ?? 0) > 0
-      )
-  );
+/** No line executed, skipped or linked: the calculation may still rewrite it (§ 5.1). */
+export function isIntactInstallment(installment: Installment): boolean {
+  return !installment.lines.some((line) => line.status !== 'planned' || (line.transactionIds?.length ?? 0) > 0);
 }
 
 /**
- * Rewrites the calendar from the first intact installment `k` on with new inflow, reserve, months
- * remaining, positions and sales; installments 1..k−1 are kept as they are, measurements included.
- * `baseline` never changes. Pure: the service persists the result.
+ * D-SP19: the installments that follow today's prices — intact AND not before the current month, consecutive
+ * or not. Past ones are late as they were saved, worked ones are history. None once the plan's last month
+ * is over. `currentIndex` is `monthIndexOf(plan, today)`; before the start it counts as the first month.
  */
-export function buildRevisedPlan(
-  plan: AccumulationPlan,
-  revision: PlanRevisionInput,
-  assetsById: Map<string, Asset>,
-  deps: PlanDeps,
-  today: Date
-): RevisedPlanResult {
-  const first = findFirstIntactInstallment(plan);
-  if (!first) return { ok: false, issue: 'nothing_to_revise' };
-  const k = first.index;
-  const months = k - 1 + revision.remainingMonths;
-  if (!Number.isInteger(revision.remainingMonths) || revision.remainingMonths < 1 || months < 1 || months > 60) {
-    return { ok: false, issue: 'months_range' };
-  }
-
-  // AL11: a saved sale not yet executed can come off or move to a month ≥ k; an executed one stays as it is.
-  const removedIds = new Set(revision.removedDisposalAssetIds ?? []);
-  const moved = revision.movedDisposalMonthIndexes ?? {};
-  for (const monthIndex of Object.values(moved)) {
-    if (!Number.isInteger(monthIndex) || monthIndex < k || monthIndex > months) return { ok: false, issue: 'sale_month_range' };
-  }
-  // D-A9: a kept open sale is saved at today's proceeds, as the revision counts it.
-  const keptDisposals = plan.disposals
-    .filter((disposal) => !(isOpenSavedDisposal(disposal) && removedIds.has(disposal.assetId)))
-    .map((disposal) => {
-      if (!isOpenSavedDisposal(disposal)) return disposal;
-      const refreshed = { ...disposal, estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps) };
-      return moved[disposal.assetId] !== undefined ? { ...refreshed, monthIndex: moved[disposal.assetId] } : refreshed;
-    });
-
-  // One sale per instrument: the ledger matching and `setDisposal` address a sale by its asset.
-  const alreadySelling = new Set(keptDisposals.map((disposal) => disposal.assetId));
-  const repeated = revision.disposals.find((disposal) => alreadySelling.has(disposal.assetId));
-  if (repeated) return { ok: false, issue: 'duplicate_asset', assetId: repeated.assetId };
-
-  const newDisposals: PlanDisposal[] = revision.disposals.map((disposal) => ({
-    ...disposal,
-    monthIndex: k,
-    estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps),
-  }));
-  const disposals = [...keptDisposals, ...newDisposals];
-  const liquiditySettings: PlanLiquidity = {
-    ...plan.liquidity,
-    ...(revision.sourceCashAssetIds ? { sourceCashAssetIds: revision.sourceCashAssetIds } : {}),
-    monthlyInflowEur: revision.monthlyInflowEur,
-    reserveEur: revision.reserveEur,
-  };
-  const liquidity = computeUsableLiquidity(liquiditySettings, assetsById, disposals, revision.remainingMonths, deps);
-  const states = resolvePositionStates(revision.positions, assetsById, deps, disposals);
-  const totals = computeTotalPurchases(states, liquidity.L);
-  const schedule = scheduleInstallments(totals, states, revision.remainingMonths, first.month, k);
-
-  return {
-    ok: true,
-    firstIndex: k,
-    liquidity,
-    plan: {
-      ...plan,
-      months,
-      liquidity: liquiditySettings,
-      positions: revision.positions,
-      disposals,
-      installments: [...plan.installments.filter((installment) => installment.index < k), ...schedule.installments],
-      residualEur: schedule.residualEur,
-      revisions: [
-        ...(plan.revisions ?? []),
-        {
-          at: today,
-          fromIndex: k,
-          before: {
-            months: plan.months,
-            monthlyInflowEur: plan.liquidity.monthlyInflowEur,
-            reserveEur: plan.liquidity.reserveEur,
-          },
-        },
-      ],
-      updatedAt: today,
-    },
-  };
+export function selectRewritableInstallments(plan: Pick<AccumulationPlan, 'installments' | 'months'>, currentIndex: number): Installment[] {
+  if (currentIndex > plan.months) return [];
+  return plan.installments.filter((installment) => installment.index >= Math.max(1, currentIndex) && isIntactInstallment(installment));
 }
 
 // ---------------------------------------------------------------------------
@@ -636,6 +513,16 @@ export interface PlanOutcome {
   leverageRatio: number;                                  // Σ notional / Σ market
 }
 
+/**
+ * What a line still to do costs: its shares at TODAY's price, the saved amount only without a price. The one
+ * reading of the calendar, the outcome and the trajectory (doc/accumulo-semplice § 5.2).
+ */
+export function amountToday(line: InstallmentLine, asset: Asset | undefined, priceOf: PlanDeps['priceOf']): number {
+  const price = asset ? priceOf(asset) : 0;
+  return price > 0 ? line.plannedQuantity * price : line.plannedAmountEur;
+}
+
+/** Where the plan leaves the positions: `states` hold what is owned today, so only the lines still to do are added. */
 export function projectPlanOutcome(
   states: PositionState[],
   installments: Installment[],
@@ -647,8 +534,9 @@ export function projectPlanOutcome(
   const purchasedByPosition: Record<string, number> = {};
   for (const installment of installments) {
     for (const line of installment.lines) {
+      if (line.status !== 'planned') continue;
       purchasedByPosition[line.positionId] =
-        (purchasedByPosition[line.positionId] ?? 0) + line.plannedAmountEur;
+        (purchasedByPosition[line.positionId] ?? 0) + amountToday(line, assetsById.get(line.assetId), deps.priceOf);
     }
   }
 
@@ -727,7 +615,7 @@ export interface ClassTrajectoryPoint {
     currentPct: number;          // notional % on the market base, as Allocazione shows it
     targetPct: number;           // EFFECTIVE target % (from AllocationResult.byAssetClass)
     driftPp: number;             // currentPct − targetPct
-    outOfBand: boolean;          // |driftPp| > bandForTarget(band, targetPct)
+    outOfBand: boolean;          // !isWithinBand(driftPp, bandForTarget(band, targetPct))
   }>>;
 }
 
@@ -780,7 +668,7 @@ function classPointFromEntries(
       currentPct,
       targetPct,
       driftPp,
-      outOfBand: Math.abs(driftPp) > bandForTarget(band, targetPct),
+      outOfBand: !isWithinBand(driftPp, bandForTarget(band, targetPct)),
     };
   }
   return { index, month, source, measuredAt, byClass };
@@ -790,11 +678,11 @@ function classPointFromEntries(
  * Clone `allAssets`, projecting the effect of the plan through calendar month `index`: not-yet-
  * executed buys/disposals move quantities as before, and — since PR #4's review, rilievo 2 — the
  * plan's own cash moves too, instead of sitting untouched while the buy side grows the market base
- * out of nowhere. `cassa(m) = cassa₀ − Σ acquisti pianificati fino a m + E × m + Σ ricavi delle
- * vendite non eseguite (dal mese 1)` (doc/pac-ate.md §5.9), split pro-rata over the LIVE balances of
+ * out of nowhere. `cassa(m) = cassa di oggi − Σ acquisti da fare fino a m + E × mesi dopo quello corrente
+ * + Σ ricavi delle vendite da fare fino a m` (doc/accumulo-semplice/README.md § 5.2–5.3), split pro-rata over the LIVE balances of
  * `liquidity.sourceCashAssetIds` — never over the user's `allocationRole`: an `excluded` source
  * account is dropped by `compare()`'s market base regardless of its projected balance, so moving it
- * here changes nothing about the trajectory (verified). An `executed` line/disposal is skipped on
+ * here changes nothing about the trajectory (verified). An `executed` line/disposal is left out on
  * both the quantity and the cash side, same as before: its real ledger trade already moved both the
  * position and the cash account it settled from.
  */
@@ -808,7 +696,8 @@ function buildProjectedAssets(
   installments: Installment[],
   disposals: PlanDisposal[],
   liquidity: PlanLiquidity,
-  index: number
+  index: number,
+  currentIndex: number
 ): Asset[] {
   const clonesById = new Map<string, Asset>();
   for (const asset of allAssets) clonesById.set(asset.id, { ...asset });
@@ -817,16 +706,17 @@ function buildProjectedAssets(
   for (const installment of installments) {
     if (installment.index > index) continue;
     for (const line of installment.lines) {
-      if (line.status === 'executed') continue;
+      if (line.status !== 'planned') continue;
       const clone = clonesById.get(line.assetId);
+      // The price is the clone's own, the one its shares are valued at: nothing is created by buying.
+      spentEur += amountToday(line, clone, PROJECTION_DEPS.priceOf);
       if (clone) clone.quantity = clone.quantity + line.plannedQuantity;
-      spentEur += line.plannedAmountEur;
     }
   }
 
   let proceedsEur = 0;
   for (const disposal of disposals) {
-    if (disposal.status === 'executed') continue;
+    if (disposal.status !== 'planned') continue;
     if (index < (disposal.monthIndex ?? 1)) continue;
     const clone = clonesById.get(disposal.assetId);
     // D-A9: today's proceeds, read before the sale takes the shares off the clone.
@@ -835,7 +725,8 @@ function buildProjectedAssets(
     if (clone) clone.quantity = disposal.quantity === undefined ? 0 : Math.max(0, clone.quantity - disposal.quantity);
   }
 
-  const inflowEur = liquidity.monthlyInflowEur * index;
+  // D-SP16: the current month's inflow is already in the balance, or it has not arrived.
+  const inflowEur = liquidity.monthlyInflowEur * Math.max(0, index - Math.max(1, currentIndex));
   const cashDeltaEur = inflowEur + proceedsEur - spentEur;
 
   if (cashDeltaEur !== 0) {
@@ -895,7 +786,7 @@ export function projectClassTrajectory(input: {
       }
     }
 
-    const projectedAssets = buildProjectedAssets(allAssets, installments, plan.disposals, plan.liquidity, index);
+    const projectedAssets = buildProjectedAssets(allAssets, installments, plan.disposals, plan.liquidity, index, currentIndex);
     const allocation = compare(projectedAssets, targets);
     points.push(
       classPointFromEntries(
@@ -914,6 +805,20 @@ export function projectClassTrajectory(input: {
   return points;
 }
 
+/** «Oggi» (§ 5.6): the classes on today's portfolio, never the estimate at the end of the current month. */
+export function readTodayClasses(
+  allAssets: Asset[], targets: AssetAllocationTarget, band: RebalanceBand, compare: AllocationCompare
+): ClassTrajectoryPoint['byClass'] {
+  const { byAssetClass } = compare(allAssets, targets);
+  return classPointFromEntries(
+    0, 'baseline', 'projected', undefined,
+    Object.entries(byAssetClass).map(([k, d]) => [k, d.currentPercentage]),
+    (pct) => pct,
+    (assetClass) => byAssetClass[assetClass]?.targetPercentage ?? 0,
+    band
+  ).byClass;
+}
+
 /** Below this share (pp) a class counts as empty on the strip — rounding noise, never a position. */
 const DORMANT_CLASS_EPSILON_PP = 0.05;
 
@@ -927,8 +832,28 @@ export interface ClassStripRow {
   currentDriftPp: number;
   finalDriftPp: number;
   outOfBandNow: boolean;
-  /** First month after today the class is back inside the band; only when it is out of it now. */
+  /** First month, the current one included, from which the class stays in band to the end (D-SP15); only when it is out of it now. */
   reentryMonth?: MonthKey | 'baseline';
+}
+
+/**
+ * The point before the month we are in: what `findLastingReentry` starts after. Once the plan's months are over it
+ * is the last one, so that nothing is ahead: a month gone by is no reentry to wait for.
+ */
+export function lastIndexBeforeNow(trajectory: ClassTrajectoryPoint[], currentIndex: number): number {
+  const lastIndex = trajectory[trajectory.length - 1]?.index ?? 0;
+  return currentIndex > lastIndex ? lastIndex : Math.max(currentIndex, 1) - 1;
+}
+
+/** D-SP15: the first point after `afterIndex` from which the class stays in band to the end of the plan. */
+export function findLastingReentry(trajectory: ClassTrajectoryPoint[], assetClass: AssetClass, afterIndex: number): ClassTrajectoryPoint | undefined {
+  let reentry: ClassTrajectoryPoint | undefined;
+  for (let i = trajectory.length - 1; i >= 0 && trajectory[i].index > afterIndex; i--) {
+    const data = trajectory[i].byClass[assetClass];
+    if (!data || data.outOfBand) break;
+    reentry = trajectory[i];
+  }
+  return reentry;
 }
 
 /**
@@ -954,7 +879,7 @@ export function selectClassStripRows(trajectory: ClassTrajectoryPoint[], index: 
     if (isDormant) continue;
 
     const reentry = data.outOfBand
-      ? trajectory.find((point) => point.index > index && point.byClass[assetClass] && !point.byClass[assetClass]!.outOfBand)
+      ? findLastingReentry(trajectory, assetClass, index)
       : undefined;
     rows.push({
       assetClass,
@@ -986,6 +911,19 @@ export function buildClassMeasurement(result: AllocationResult, measuredAt: Date
 // 5.11 buildDraftPreview
 // ---------------------------------------------------------------------------
 
+export interface DraftPreview {
+  liquidity: UsableLiquidity;
+  totals: Record<string, number>;
+  schedule: ScheduleResult;
+  outcome: PlanOutcome;
+  trajectory: ClassTrajectoryPoint[];
+  unpricedPositionIds: string[];
+  /** The positions `liquidity.L` is split on: the lines already owed count as bought. */
+  states: PositionState[];
+  /** The positions as they are today: what «Oggi» prints. */
+  todayStates: PositionState[];
+}
+
 export function buildDraftPreview(input: {
   draft: AccumulationPlanDraft;
   allAssets: Asset[];
@@ -993,14 +931,7 @@ export function buildDraftPreview(input: {
   band: RebalanceBand;
   compare: AllocationCompare;
   deps: PlanDeps;
-}): {
-  liquidity: UsableLiquidity;
-  totals: Record<string, number>;
-  schedule: ScheduleResult;
-  outcome: PlanOutcome;
-  trajectory: ClassTrajectoryPoint[];
-  unpricedPositionIds: string[];
-} {
+}): DraftPreview {
   const { draft, allAssets, targets, band, compare, deps } = input;
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
 
@@ -1012,8 +943,15 @@ export function buildDraftPreview(input: {
 
   const states = resolvePositionStates(draft.positions, assetsById, deps, liveDisposals);
   const liquidity = computeUsableLiquidity(draft.liquidity, assetsById, liveDisposals, draft.months, deps);
-  const totals = computeTotalPurchases(states, liquidity.L);
-  const schedule = scheduleInstallments(totals, states, draft.months, draft.startMonth);
+  const schedule = scheduleInstallments({
+    states,
+    slots: consecutiveSlots(draft.startMonth, draft.months),
+    availability: computeAvailability({
+      sourceCashEur: liquidity.sourceCashEur, liquidity: draft.liquidity, disposals: liveDisposals, committed: [], assetsById, deps,
+      currentIndex: 1, lastIndex: draft.months,
+    }),
+  });
+  const { totals } = schedule;
   const outcome = projectPlanOutcome(
     states,
     schedule.installments,
@@ -1055,6 +993,8 @@ export function buildDraftPreview(input: {
     outcome,
     trajectory,
     unpricedPositionIds: states.filter((s) => s.unpriced).map((s) => s.positionId),
+    states,
+    todayStates: states,
   };
 }
 

@@ -20,6 +20,8 @@ export const TRIGGER_HEIGHT = 52;
 /** The index's width (`STAGE_CLASS`: `grid-cols-[minmax(0,1fr)_360px]`) and the stage's gap. */
 export const INDEX_WIDTH = 360;
 export const STAGE_GAP = 16;
+/** `main`'s top padding, where the stuck verdict lies (`STICKY_TOP_PX`, lib/utils/tabletComposition.ts). */
+const STICKY_TOP = 16;
 
 export interface Rect {
   x: number;
@@ -128,7 +130,7 @@ export function stageParts(scope: Locator) {
  * In landscape: the verdict and THE tile on the left, 16px apart; the index on the right, 360px wide,
  * its top on the verdict's and its bottom on THE tile's (the two cards end on one line); «Il resto»
  * and then EVERY row, in DOM order, one under the other with a hairline between, a closed one as
- * tall as its trigger. When the left stack fits the screen it is sticky and ends above the fold.
+ * tall as its trigger. When the left stack fits the screen it is sticky and, once stuck, ends above the fold.
  */
 export async function expectLandscapeStage(page: Page, scope: Locator, ids: readonly string[]): Promise<void> {
   const { verdict, lead, rest, index, stage } = stageParts(scope);
@@ -142,8 +144,21 @@ export async function expectLandscapeStage(page: Page, scope: Locator, ids: read
   const anyOpen = (await Promise.all(ids.map((id) => page.locator(`#${id}-trigger`).getAttribute('aria-expanded')))).includes('true');
   if (anyOpen) expect(i.bottom, 'the index reaches at least THE tile line').toBeGreaterThanOrEqual(l.bottom - 1);
   else expect(Math.abs(i.bottom - l.bottom), 'the index ends on THE tile line').toBeLessThanOrEqual(1);
-  if (sticks === 'true') expect(l.bottom, 'THE tile ends above the fold').toBeLessThanOrEqual(fold);
-  else expect(l.y, 'THE tile starts above the fold').toBeLessThan(fold);
+  // «Fits» is judged STUCK (`leftStackSticks`): at rest the stage starts under the page's strip, so a stack that fits
+  // once scrolled can still end below the fold before the first scroll.
+  if (sticks === 'true') {
+    // Scrolled for real until the verdict reaches its sticky line (or the page ends), then put back.
+    const scroller = page.locator('#page-main');
+    const before = await scroller.evaluate((el, target) => {
+      const start = el.scrollTop;
+      el.scrollTop = start + Math.max(0, target - el.getBoundingClientRect().top);
+      return start;
+    }, v.y - STICKY_TOP);
+    const stuck = await rectOf(lead);
+    await scroller.evaluate((el, top) => void (el.scrollTop = top), before);
+    expect(stuck.bottom, 'THE tile ends above the fold once stuck').toBeLessThanOrEqual(fold);
+  }
+  expect(l.y, 'THE tile starts above the fold').toBeLessThan(fold);
 
   let previous = await rectOf(rest);
   expect(previous.y, '«Il resto» heads the index').toBeLessThanOrEqual(i.y + 1);

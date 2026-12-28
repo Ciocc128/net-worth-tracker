@@ -394,6 +394,72 @@ export const assetTransactionUpdateSchema = assetTransactionBaseSchema
   .partial()
   .superRefine(refineAssetTransaction);
 
+// ─── Accumulation plan lines (doc/accumulo-semplice § 5.4) ───
+const planLineTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('installment'), index: z.number().int().min(1).max(60), positionId: z.string().min(1).max(200) }),
+  z.object({ kind: z.literal('disposal'), assetId: z.string().min(1).max(200) }),
+]);
+
+/** The live installments saved with the first line closed: lines still to do and nothing else. */
+const planCalendarSchema = z.object({
+  installments: z
+    .array(
+      z.object({
+        index: z.number().int().min(1).max(60),
+        carryInEur: z.record(z.string(), z.number().finite().min(0)),
+        lines: z
+          .array(
+            z.object({
+              positionId: z.string().min(1).max(200),
+              assetId: z.string().min(1).max(200),
+              plannedQuantity: z.number().int().min(0),
+              priceEurAtPlan: z.number().finite().min(0),
+              plannedAmountEur: z.number().finite().min(0),
+              status: z.literal('planned'),
+            })
+          )
+          .max(500),
+      })
+    )
+    .max(60),
+  residualEur: z.number().finite().min(0),
+  sourceCashEur: z.number().finite(),
+});
+
+const planLineWriteShape = {
+  target: planLineTargetSchema,
+  expectedRevision: z.number().int().min(0),
+  calendar: planCalendarSchema.optional(),
+};
+
+/** POST /api/asset-transactions, `planLink`: the plan's line the new trade executes. */
+export const planLinkSchema = z.object({ planId: z.string().min(1).max(200).regex(/^[^/]+$/), ...planLineWriteShape });
+
+/** POST /api/accumulation-plans/[planId]/lines: confirm ledger trades on a line, or take them off it. */
+export const planLineActionSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('confirm'),
+    ...planLineWriteShape,
+    trades: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(200).regex(/^[^/]+$/),
+          assetId: z.string().min(1),
+          type: assetTransactionTypeSchema,
+          date: z.iso.datetime(),
+          quantity: z.number().finite(),
+          priceEur: z.number().finite(),
+          fees: z.number().finite().optional(),
+          linkedCashAssetId: z.string().min(1).optional(),
+        })
+      )
+      .min(1)
+      .max(100)
+      .refine((trades) => new Set(trades.map((trade) => trade.id)).size === trades.length, 'Duplicate trade'),
+  }),
+  z.object({ action: z.literal('unlink'), ...planLineWriteShape }),
+]);
+
 /** POST /api/pension/contributions. The voluntary nature alone has an origin account; the rest is checked on the stored fund. */
 export const pensionContributionSchema = z.object({
   assetId: z.string().min(1),

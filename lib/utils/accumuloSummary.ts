@@ -6,7 +6,7 @@
  * the two tabs can never name different months or amounts. Words live in `accumulationNarrative.ts`.
  */
 import type { Asset, AssetAllocationTarget, AssetClass } from '@/types/assets';
-import type { AccumulationPlan, Installment } from '@/types/accumulationPlan';
+import type { AccumulationPlan, Installment, InstallmentLine } from '@/types/accumulationPlan';
 import type { PageVerdictModel } from './narrative';
 import type { LineUiState } from './accumulationPlanMatching';
 import type { PacVerdictInput } from './allocazioneNarrative';
@@ -39,28 +39,47 @@ export function isPlanDone(plan: AccumulationPlan, currentIndex: number): boolea
   return linesClosed && disposalsClosed;
 }
 
-/** The installment the tab is about: the one of `currentIndex`, clamped into the plan's range. */
+/** The installment the tab is about: the current month's, the first before the plan starts, none once its months are over. */
 export function findOpenInstallment(plan: AccumulationPlan, currentIndex: number): Installment | undefined {
-  const clamped = Math.min(Math.max(currentIndex, 1), plan.months);
-  return plan.installments.find((installment) => installment.index === clamped);
+  return plan.installments.find((installment) => installment.index === Math.max(currentIndex, 1));
+}
+
+export interface InstallmentSummary {
+  /** The purchases of the installment: a skipped line and an empty planned one are not. */
+  lines: InstallmentLine[];
+  totalEur: number;
+  executedCount: number;
+  /** Something was in it and nothing is left to do. An installment that buys nothing is not «registrata». */
+  closed: boolean;
+}
+
+/** The one reading of an installment's amount: title, chain, verdicts, tile and calendar print it (§ 5.1). */
+export function summarizeInstallment(installment: Installment): InstallmentSummary {
+  const lines = installment.lines.filter((line) => line.status === 'executed' || (line.status === 'planned' && line.plannedQuantity > 0));
+  return {
+    lines,
+    totalEur: lines.reduce((sum, line) => sum + (line.status === 'executed' ? (line.executedAmountEur ?? line.plannedAmountEur) : line.plannedAmountEur), 0),
+    executedCount: lines.filter((line) => line.status === 'executed').length,
+    closed: installment.lines.length > 0 && installment.lines.every((line) => line.status !== 'planned'),
+  };
 }
 
 /**
- * RV2 — the open installment as the Bilanciamento verdict says it: Σ `plannedAmountEur` of the lines
- * not skipped, the positions they buy, and whether none is left to do. `null` unless the plan is
- * active (a draft proposes nothing, D1) and not finished.
+ * RV2 — the open installment as the Bilanciamento verdict says it: its amount, the positions it
+ * buys, and whether none is left to do. `null` unless the plan is
+ * active (a draft proposes nothing, D1) and has an installment this month.
  */
 export function summarizePacMonth(plan: AccumulationPlan | undefined, currentIndex: number): PacVerdictInput | null {
   if (!plan || plan.status !== 'active') return null;
   if (isPlanDone(plan, currentIndex)) return null;
   const installment = findOpenInstallment(plan, currentIndex);
   if (!installment) return null;
-  const lines = installment.lines.filter((line) => line.status !== 'skipped' && (line.plannedQuantity > 0 || line.status !== 'planned'));
+  const { lines, totalEur, closed } = summarizeInstallment(installment);
   return {
-    monthTotalEur: lines.reduce((sum, line) => sum + (line.status === 'executed' ? (line.executedAmountEur ?? line.plannedAmountEur) : line.plannedAmountEur), 0),
+    monthTotalEur: totalEur,
     instrumentCount: new Set(lines.map((line) => line.positionId)).size,
     monthLabel: monthLabelLong(installment.month, false),
-    allClosed: installment.lines.every((line) => line.status !== 'planned'),
+    allClosed: closed,
   };
 }
 
@@ -130,27 +149,38 @@ export function resolveAccumuloVerdictInput(context: AccumuloVerdictContext): Ac
     return { state: 'done', investedEur, totalEur: planTotalEur, nextMoneyFollowsRule: context.method === 'excessOnly' || context.method === 'contributionsOnly' };
   }
 
+  const liveTotalEur = plan.installments.reduce((sum, i) => sum + summarizeInstallment(i).totalEur, 0);
   const installment = findOpenInstallment(plan, currentIndex);
-  if (!installment) return { state: 'none', sourceCashEur: context.sourceCashEur, hasModel: context.hasModel };
+  if (!installment) {
+    return {
+      state: 'over',
+      pendingPurchases: plan.installments.flatMap((i) => i.lines).filter((line) => line.status === 'planned').length,
+      pendingSales: plan.disposals.filter((disposal) => disposal.status === 'planned').length,
+      investedEur,
+      planTotalEur: liveTotalEur,
+    };
+  }
 
-  const lines = installment.lines.filter((line) => line.plannedQuantity > 0 || line.status !== 'planned');
-  const toConfirmCount = lines.filter((line) => context.lineStates[`${installment.index}:${line.positionId}`] === 'toConfirm').length;
+  const { lines, totalEur, executedCount, closed } = summarizeInstallment(installment);
+  const stateOf = (index: number, positionId: string) => context.lineStates[`${index}:${positionId}`];
+  const toConfirmCount = lines.filter((line) => stateOf(installment.index, line.positionId) === 'toConfirm').length;
+  // A late line whose trade is already in Movimenti waits for a confirmation, not for a purchase.
   const lateCount = plan.installments
     .filter((i) => i.index < currentIndex)
-    .reduce((sum, i) => sum + i.lines.filter((line) => line.status === 'planned').length, 0);
+    .reduce((sum, i) => sum + i.lines.filter((line) => line.status === 'planned' && stateOf(i.index, line.positionId) !== 'toConfirm').length, 0);
   return {
     state: 'active',
     monthKey: installment.month,
-    installmentTotalEur: lines.reduce((sum, line) => sum + (line.status === 'executed' ? (line.executedAmountEur ?? line.plannedAmountEur) : line.plannedAmountEur), 0),
+    installmentTotalEur: totalEur,
     lineCount: lines.length,
-    executedCount: lines.filter((line) => line.status === 'executed').length,
+    executedCount,
     toConfirmCount,
     lateCount,
-    installmentClosed: installment.lines.every((line) => line.status !== 'planned'),
+    installmentClosed: closed,
     installmentIndex: installment.index,
     months: plan.months,
     investedEur,
-    planTotalEur,
+    planTotalEur: liveTotalEur,
     reentry: context.reentry,
   };
 }

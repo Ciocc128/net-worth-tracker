@@ -80,6 +80,7 @@ import { useFillRows } from '@/lib/hooks/useFillRows';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
 import { useSaveModelPortfolio } from '@/lib/hooks/useModelPortfolio';
+import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
 import { Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { Button } from '@/components/ui/button';
 import { AssetDialog } from '@/components/assets/AssetDialog';
@@ -226,6 +227,7 @@ export function PortafoglioModelloTile({
     await runGuarded(
       async () => {
         await saveModel.mutateAsync({
+          expectedRevision: modelRevision(model),
           input: { weights: fit.portfolioWeights, origin: 'manual', optimizerSnapshot: plan.optimizerSnapshot },
           allAssets,
         });
@@ -247,6 +249,7 @@ export function PortafoglioModelloTile({
         // The page has not re-read the assets yet: validate against the new one explicitly.
         const created = await getAssetById(assetId);
         await saveModel.mutateAsync({
+          expectedRevision: modelRevision(model),
           input: { weights: addModelCandidate(model.weights, assetId), origin: model.origin, optimizerSnapshot: model.optimizerSnapshot },
           allAssets: created ? [...allAssets.filter((asset) => asset.id !== created.id), created] : allAssets,
         });

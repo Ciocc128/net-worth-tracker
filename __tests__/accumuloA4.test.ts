@@ -1,7 +1,7 @@
 /**
  * A4 «aderenza al render» — the pure pieces: the model written by hand starts from what is held
  * (PO1), the empty-state preview with the suggested inflow (RV4), the model tile's sentences and the
- * Questo mese aside / match note / reserve footer.
+ * installment tile's header, reading, match note and reserve footer.
  */
 import { describe, it, expect } from 'vitest';
 import type { Asset } from '@/types/assets';
@@ -17,7 +17,8 @@ import {
   describeMatchNote,
   describeMonthReading,
   describeMonthTileAside,
-  describePriceChangeNotice,
+  describeMonthTileEyebrow,
+  describeLineFigures,
 } from '@/lib/utils/accumulationNarrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 
@@ -79,8 +80,9 @@ describe('model tile sentences (M4)', () => {
 });
 
 describe('Questo mese (M5, M6)', () => {
-  it('the header aside names the month and the installment', () => {
-    expect(describeMonthTileAside('2026-10', 3, 12)).toBe('ottobre 2026 · rata 3 di 12');
+  it('the header names the month, its aside the installment', () => {
+    expect(describeMonthTileEyebrow('2026-10')).toBe('Rata di ottobre');
+    expect(describeMonthTileAside(3, 12)).toBe('rata 3 di 12');
   });
   it('the match note says what the Registro holds', () => {
     expect(flat(describeMatchNote(24, 3134))).toMatch(/^Trovato nel Registro: 24 quote, 3\.?134,00 €$|^Trovato nel Registro: 24 quote, 3.134 €$/);
@@ -96,29 +98,28 @@ describe('Questo mese (M5, M6)', () => {
   });
 });
 
-describe('Questo mese reading and price notice', () => {
-  it('reads the open purchases in words, singular and plural, and nothing when none is open', () => {
-    expect(flat(narrativeToText(describeMonthReading(4, 3134) ?? []))).toBe(
-      "Quattro acquisti per 3.134 €. Registrali da qui: l'operazione va nel Registro e la riga si chiude da sola.",
-    );
-    expect(flat(narrativeToText(describeMonthReading(1, 500) ?? []))).toContain('Un acquisto per 500 €. Registralo da qui');
-    expect(describeMonthReading(0, 0)).toBeNull();
-  });
+describe('the installment’s reading (doc/accumulo-semplice § 6)', () => {
+  const base = { totalEur: 1200, toBuyCount: 0, toBuyEur: 0, settledCount: 0, toConfirmCount: 0, prices: 'today' as const, shortfallEur: 0 };
+  const read = (input: Partial<Parameters<typeof describeMonthReading>[0]>) => flat(narrativeToText(describeMonthReading({ ...base, ...input })));
 
-  it('says what the prices changed in the rata, like the render', () => {
-    const text = flat(
-      narrativeToText(
-        describePriceChangeNotice({
-          lines: [
-            { label: 'VWCE', plannedQuantity: 10, suggestedQuantity: 9 },
-            { label: 'AVWS', plannedQuantity: 0, suggestedQuantity: 2 },
-          ],
-          plannedTotalEur: 1000,
-          suggestedTotalEur: 904.8,
-        }),
-      ),
-    );
-    expect(text).toMatch(/^I prezzi sono cambiati dall'attivazione: con quelli di oggi la rata compra 2 AVWS in più e 9 VWCE invece di 10 \(.*95,20 €\)\.$/);
+  it('counts the purchases still to make, singular and plural', () => {
+    expect(read({ toBuyCount: 4, toBuyEur: 1200 })).toBe('Quattro acquisti per 1.200 €, ai prezzi di oggi.');
+    expect(read({ toBuyCount: 1, toBuyEur: 500 })).toBe('Un acquisto per 500 €, ai prezzi di oggi.');
+  });
+  it('once something is bought says what is left of the installment', () => {
+    expect(read({ toBuyCount: 2, toBuyEur: 500, settledCount: 3 })).toBe('Restano due acquisti per 500 €, su una rata di 1.200 €, ai prezzi di oggi.');
+  });
+  it('all bought, some still to confirm; nothing to buy; late purchases not covered', () => {
+    expect(read({ settledCount: 3, toConfirmCount: 1 })).toBe('Rata di 1.200 €: un acquisto da confermare.');
+    expect(read({ settledCount: 3 })).toBe('Rata di 1.200 €, tutta registrata.');
+    expect(read({})).toContain('non c’è niente da comprare');
+    expect(read({ shortfallEur: 20 })).toBe('Questo mese non compri niente: per gli acquisti in ritardo mancano 20 €.');
+  });
+  it('a line names its saved quantity only when it is another one', () => {
+    const line = { quantity: 5, amountEur: 560 };
+    expect(flat(describeLineFigures({ ...line, savedQuantity: 6 }))).toBe('5 quote · erano 6 · 560 €');
+    expect(flat(describeLineFigures({ ...line, savedQuantity: 5 }))).toBe('5 quote · 560 €');
+    expect(flat(describeLineFigures({ ...line, savedQuantity: null }))).toBe('5 quote · 560 €');
   });
 });
 

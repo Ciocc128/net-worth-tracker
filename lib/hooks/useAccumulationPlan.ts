@@ -4,39 +4,37 @@
  * React Query hooks for the `accumulationPlans` collection (the PAC / Accumulo tile).
  *
  * `ownerId` is always the owner's (`useActiveAccount`), never the viewer's — a delegated member
- * manages a plan on the shared account's data. Every mutation invalidates only
- * `queryKeys.accumulationPlans.all(ownerId)`: unlike the trade ledger or a pension contribution,
- * nothing here writes to `assets` or the dashboard overview (the ledger `buy`/`sell` a user records
- * from Registro operazioni already carries its own invalidation).
+ * manages a plan on the shared account's data. Every mutation re-reads the plans when it SETTLES, a refusal
+ * included: «Il piano è cambiato» means the figures on screen are old. It stays pending until they are read, so
+ * that the next action starts from the plan's new version. Only a trade linked to a line touches the ledger
+ * (its `planRef`); `assets` are written by the trade itself (`useCreateAssetTransaction`).
  */
 
-import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   getAccumulationPlans,
   createDraftPlan,
   updateDraftPlan,
   activatePlan,
-  setInstallmentLine,
-  setDisposal,
-  applyRecalibration,
-  dismissRecalibration,
+  writePlanLine,
+  confirmPlanTrades,
+  unlinkPlanTrades,
+  writeClosingMeasurement,
   revisePlan,
   closePlan,
   reactivatePlan,
   deleteDraftPlan,
   type ActivatePlanInput,
-  type MeasurementInput,
-  type SetInstallmentLinePatch,
   type RevisePlanInput,
 } from '@/lib/services/accumulationPlanService';
-import type {
-  AccumulationPlan,
-  AccumulationPlanDraft,
-  AccumulationPlanStatus,
-  InstallmentLineStatus,
-} from '@/types/accumulationPlan';
-import type { RecalibrationLine, PlanRevisionInput } from '@/lib/utils/accumulationPlanUtils';
+import { assetsQueryOptions } from '@/lib/hooks/useAssets';
+import { compareAllocations } from '@/lib/services/assetAllocationService';
+import { buildClassMeasurement, type PlanRevisionInput } from '@/lib/utils/accumulationPlanUtils';
+import type { PlanLinePatch, PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
+import type { AccumulationPlan, AccumulationPlanDraft, AccumulationPlanStatus } from '@/types/accumulationPlan';
+import type { AssetTransaction, PlanLineTarget } from '@/types/assetTransactions';
+import type { AssetAllocationTarget } from '@/types/assets';
 
 /** All of the owner's accumulation plans. */
 export function useAccumulationPlans(ownerId: string | undefined) {
@@ -52,125 +50,105 @@ export function selectOpenPlan(plans: AccumulationPlan[] | undefined): Accumulat
   return plans?.find((plan) => plan.status === 'draft' || plan.status === 'active');
 }
 
-function invalidateAccumulationPlans(queryClient: QueryClient, ownerId: string): void {
-  queryClient.invalidateQueries({ queryKey: queryKeys.accumulationPlans.all(ownerId) });
+function rereadPlans(queryClient: QueryClient, ownerId: string): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: queryKeys.accumulationPlans.all(ownerId) });
+}
+
+function usePlanMutation<Variables, Result>(ownerId: string, mutationFn: (variables: Variables) => Promise<Result>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: queryKeys.accumulationPlans.all(ownerId),
+    mutationFn,
+    onSettled: () => rereadPlans(queryClient, ownerId),
+  });
+}
+
+/** Writes on the account's plans still in flight, their re-read included. */
+export function usePendingPlanWrites(ownerId: string): number {
+  return useIsMutating({ mutationKey: queryKeys.accumulationPlans.all(ownerId) });
 }
 
 export function useCreateDraftPlan(ownerId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (draft: AccumulationPlanDraft) => createDraftPlan(ownerId, draft),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
+  return usePlanMutation(ownerId, (draft: AccumulationPlanDraft) => createDraftPlan(ownerId, draft));
 }
 
 export function useUpdateDraftPlan(ownerId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ planId, draft }: { planId: string; draft: AccumulationPlanDraft }) =>
-      updateDraftPlan(planId, draft),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
+  return usePlanMutation(ownerId, ({ planId, draft, expectedRevision }: { planId: string; draft: AccumulationPlanDraft; expectedRevision: number }) =>
+    updateDraftPlan(planId, draft, expectedRevision)
+  );
 }
 
 export function useActivatePlan(ownerId: string) {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ planId, input }: { planId: string; input: ActivatePlanInput }) =>
-      activatePlan(planId, input),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
+  return usePlanMutation(ownerId, async ({ planId, input }: { planId: string; input: ActivatePlanInput }) => {
+    await activatePlan(planId, input);
+    if (input.model) await queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) });
   });
 }
 
-export function useSetInstallmentLine(ownerId: string) {
+/** What closes or reopens a line: by hand, with the trades found in Movimenti, or taking them off it. */
+export type PlanLineAction = { kind: 'patch'; patch: PlanLinePatch } | { kind: 'confirm'; trades: AssetTransaction[] } | { kind: 'unlink' };
+
+/**
+ * D11: once an installment is closed, its point of the trajectory is measured on the portfolio re-read after the
+ * trade. Best effort: without it the point stays «previsto», and nothing the reader did is lost.
+ */
+async function measureClosedInstallment(queryClient: QueryClient, ownerId: string, targets: AssetAllocationTarget, planId: string, target: PlanLineTarget): Promise<void> {
+  if (target.kind !== 'installment') return;
+  try {
+    const plan = (await getAccumulationPlans(ownerId)).find((p) => p.id === planId);
+    const installment = plan?.installments.find((i) => i.index === target.index);
+    if (!installment?.confirmedAt || installment.measurement) return;
+    const assets = await queryClient.fetchQuery({ ...assetsQueryOptions(ownerId), staleTime: 0 });
+    await writeClosingMeasurement(planId, target.index, installment.confirmedAt, buildClassMeasurement(compareAllocations(assets, targets), new Date()));
+  } catch (error) {
+    console.error('[useAccumulationPlan] closing measurement not written:', error);
+  }
+}
+
+export function useWritePlanLine(ownerId: string, targets: AssetAllocationTarget) {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      planId,
-      index,
-      positionId,
-      patch,
-      measurementInput,
-    }: {
-      planId: string;
-      index: number;
-      positionId: string;
-      patch: SetInstallmentLinePatch;
-      measurementInput: MeasurementInput;
-    }) => setInstallmentLine(planId, index, positionId, patch, measurementInput),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
+  return usePlanMutation(ownerId, async ({ planId, write, action }: { planId: string; write: PlanLineWrite; action: PlanLineAction }) => {
+    if (action.kind === 'patch') await writePlanLine(planId, write, action.patch);
+    else {
+      if (action.kind === 'confirm') await confirmPlanTrades(ownerId, planId, write, action.trades);
+      else await unlinkPlanTrades(ownerId, planId, write);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(ownerId) });
+    }
+    await measureClosedInstallment(queryClient, ownerId, targets, planId, write.target);
   });
 }
 
-export function useSetDisposal(ownerId: string) {
+/** After «Registra» has closed the installment's last line (the trade and the line are one write of the server's). */
+export function useMeasureInstallment(ownerId: string, targets: AssetAllocationTarget) {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      planId,
-      assetId,
-      patch,
-    }: {
-      planId: string;
-      assetId: string;
-      patch: { status: InstallmentLineStatus; transactionIds?: string[]; executedAmountEur?: number };
-    }) => setDisposal(planId, assetId, patch),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
-}
-
-export function useApplyRecalibration(ownerId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ planId, index, lines }: { planId: string; index: number; lines: RecalibrationLine[] }) =>
-      applyRecalibration(planId, index, lines),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
-}
-
-export function useDismissRecalibration(ownerId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ planId, index, quantities }: { planId: string; index: number; quantities: Record<string, number> }) =>
-      dismissRecalibration(planId, index, quantities),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
+  return usePlanMutation(ownerId, ({ planId, target }: { planId: string; target: PlanLineTarget }) =>
+    measureClosedInstallment(queryClient, ownerId, targets, planId, target)
+  );
 }
 
 export function useRevisePlan(ownerId: string) {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ planId, revision, input }: { planId: string; revision: PlanRevisionInput; input: RevisePlanInput }) =>
-      revisePlan(planId, revision, input),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
+  return usePlanMutation(ownerId, ({ planId, revision, input }: { planId: string; revision: PlanRevisionInput; input: RevisePlanInput }) =>
+    // Also when it is refused: the model may be what changed.
+    revisePlan(planId, revision, input).finally(() => queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) }))
+  );
 }
 
 export function useClosePlan(ownerId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      planId,
-      status,
-    }: {
-      planId: string;
-      status: Extract<AccumulationPlanStatus, 'completed' | 'cancelled'>;
-    }) => closePlan(planId, status),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
+  return usePlanMutation(
+    ownerId,
+    ({ planId, status, expectedRevision }: { planId: string; status: Extract<AccumulationPlanStatus, 'completed' | 'cancelled'>; expectedRevision: number }) =>
+      closePlan(planId, status, expectedRevision)
+  );
 }
 
 export function useReactivatePlan(ownerId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (planId: string) => reactivatePlan(ownerId, planId, new Date()),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
+  return usePlanMutation(ownerId, ({ planId, expectedRevision }: { planId: string; expectedRevision: number }) =>
+    reactivatePlan(ownerId, planId, new Date(), expectedRevision)
+  );
 }
 
 export function useDeleteDraftPlan(ownerId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (planId: string) => deleteDraftPlan(planId),
-    onSuccess: () => invalidateAccumulationPlans(queryClient, ownerId),
-  });
+  return usePlanMutation(ownerId, ({ planId, expectedRevision }: { planId: string; expectedRevision: number }) => deleteDraftPlan(planId, expectedRevision));
 }

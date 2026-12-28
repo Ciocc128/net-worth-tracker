@@ -76,8 +76,11 @@ export interface ReviewInput {
   model: Pick<ModelPortfolio, 'weights' | 'optimizerSnapshot'> | null;
   /** The carry-forward rows (expired ones are dropped on `date`). */
   losses: TaxLossRow[];
-  /** The active PAC: the classes its trajectory brings back inside the band (D-RB8). `null` = no active plan. */
-  activePlan: { reentries: Partial<Record<string, MonthKey>> } | null;
+  /**
+   * The active PAC on the SAVED band: the classes its trajectory brings back inside to the end (D-SP15) and those it
+   * takes under the band (D-SP17). `null` = no active plan.
+   */
+  activePlan: { reentries: Partial<Record<string, MonthKey>>; endsBelow: string[] } | null;
   deps: ReviewDeps;
 }
 
@@ -119,7 +122,7 @@ export interface ReviewOrder {
   };
 }
 
-export type ReviewSkipReason = 'belowMinimum' | 'reenter' | 'contributionsOnly' | 'noCandidate' | 'coveredByOtherSale';
+export type ReviewSkipReason = 'belowMinimum' | 'reenter' | 'planEndsBelow' | 'contributionsOnly' | 'noCandidate' | 'coveredByOtherSale';
 
 export type ReviewWarning = 'unconfirmedTreatment' | 'unknownTax' | 'modelStage' | 'modelIncoherent' | 'noModel' | 'expiringLosses';
 
@@ -314,6 +317,10 @@ export function buildRebalanceReview(input: ReviewInput): ReviewResult {
     }
     if (input.activePlan?.reentries[assetClass]) {
       skipped.push({ assetClass, why: 'reenter' });
+      continue;
+    }
+    if (input.activePlan?.endsBelow.includes(assetClass)) {
+      skipped.push({ assetClass, why: 'planEndsBelow' });
       continue;
     }
     const kind: ReviewReasonKind = rule.method === 'excessOnly' ? 'sellToHalfBand' : 'sellToTarget';

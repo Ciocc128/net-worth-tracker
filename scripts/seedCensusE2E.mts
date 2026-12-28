@@ -17,7 +17,7 @@
  * Allocazione › Accumulo is ON since 2026-10-18 (doc/contributi-upstream/composizione-mobile.md § 8): a model
  * portfolio and ONE active plan of 12 installments that started two months before the run, the two past
  * installments registered, the open one (the third) with nothing registered yet — so the tab shows its
- * five states' richest one (Questo mese, Classi del piano, the model, the criteria) from the 5th to the
+ * five states' richest one (la rata del mese, Classi del piano, the model, the criteria) from the 5th to the
  * penultimate day, the same window the other surfaces need.
  *
  * THE DATES are relative to the day of the run, so every surface counts the same on any day of
@@ -515,7 +515,7 @@ const monthKeyAt = (offset: number): string => {
 /**
  * The model portfolio and ONE active plan. Round invented figures (WORKFLOW.md § 1 rule 7): three
  * instruments at 50 · 20 · 30, one installment of 606 € (3 × 110 + 1 × 175 + 1 × 101) a month for 12
- * months. The plan started two months before the run (`startMonth` = −2, so the open installment is the
+ * months as saved; from the current month on the page recomputes them on the seed's accounts. The plan started two months before the run (`startMonth` = −2, so the open installment is the
  * third, whatever the day), the first two installments executed — no late line, «Rata 3 di 12» — and the
  * third with nothing registered: the state the tab is read in. The baseline is the portfolio two months
  * ago (the purchases undone, the cash back), so the trajectory's first point is consistent with today.

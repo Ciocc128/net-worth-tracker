@@ -215,6 +215,7 @@ function nextMoneyClause(nextMoney: NextMoney | null): Narrative {
 /** «il piano di accumulo compra questo mese 3134 € in 4 strumenti» / «la rata di ottobre del piano di accumulo è chiusa» */
 function pacClause(pac: PacVerdictInput): Narrative {
   if (pac.allClosed) return [prose(`la rata di ${pac.monthLabel} del piano di accumulo è chiusa`)];
+  if (pac.instrumentCount === 0) return [prose('questo mese il piano di accumulo non compra niente')];
   return [
     prose('il piano di accumulo compra questo mese '),
     amount(pac.monthTotalEur),
@@ -238,7 +239,9 @@ export interface PacSubstitutionLabels {
 export function describePacOverlap(pac: PacVerdictInput, substitutions: PacSubstitutionLabels[] = []): Narrative {
   const head: Narrative = pac.allClosed
     ? [prose(`La rata di ${pac.monthLabel} del piano di accumulo è chiusa, ma gli ordini non ne tengono conto.`)]
-    : [
+    : pac.instrumentCount === 0
+      ? [prose('Questo mese il piano di accumulo non compra niente.')]
+      : [
         prose('Il piano di accumulo compra questo mese '),
         amount(pac.monthTotalEur),
         prose(pac.instrumentCount === 1 ? ' in 1 strumento' : ` in ${pac.instrumentCount} strumenti`),
@@ -317,6 +320,8 @@ function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: Rebal
       return [prose(`nessuna vendita, ${pronoun} diluiscono i versamenti`)];
     case 'reenter':
       return [prose(`${subject.plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(row)}`)];
+    case 'endsBelow':
+      return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano, non vendere`)];
     case 'none':
       return [];
   }
@@ -365,6 +370,8 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
       return `${names} ${where}, sotto l'ordine minimo: nessuna vendita.`;
     case 'reenter':
       return `${names} ${where}: ${plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(lead)}.`;
+    case 'endsBelow':
+      return `${names} ${where}: il piano ${pronoun} porta sotto, conviene cambiarlo.`;
     case 'none':
       return 'Tutte le classi sono in banda.';
   }
@@ -1000,6 +1007,8 @@ export function describeClassCure(row: ClassBandRow, rule: RebalanceRule): strin
       return 'la diluiscono i versamenti';
     case 'reenter':
       return `rientra con il piano a ${reentryWhen(row)}`;
+    case 'endsBelow':
+      return 'il piano la porta sotto la banda: cambia il piano';
     case 'none':
       return '';
   }

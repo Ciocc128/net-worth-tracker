@@ -20,8 +20,8 @@ import type { MonthKey } from '@/types/accumulationPlan';
 import type { LineUiState } from './accumulationPlanMatching';
 import type { Narrative, PageVerdictModel } from './narrative';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
-import type { ClassTrajectoryPoint } from './accumulationPlanUtils';
-import { ASSET_CLASS_LABELS, bandForTarget, type RebalanceBand } from './allocationUtils';
+import { findLastingReentry, lastIndexBeforeNow, type ClassTrajectoryPoint } from './accumulationPlanUtils';
+import { ASSET_CLASS_LABELS, bandForTarget, isWithinBand, type RebalanceBand } from './allocationUtils';
 import { cachedFormatCurrencyEUR, formatDate, formatNumberIt, formatPercentageIt } from './formatters';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -59,6 +59,11 @@ export function monthLabelLong(month: MonthKey, withYear = true): string {
 export function trajectoryPointLabel(point: MonthKey | 'baseline', startMonth?: MonthKey): string {
   if (point !== 'baseline') return monthLabelShort(point);
   return startMonth ? `${monthLabelShort(startMonth)} · avvio` : 'Oggi';
+}
+
+/** «27/12». */
+function dayMonthIt(date: Date): string {
+  return formatDate(date).slice(0, 5);
 }
 
 function capitalize(text: string): string {
@@ -105,6 +110,7 @@ export type DraftIssueCode =
   | 'disposal_full_on_position'
   | 'disposal_quantity'
   | 'nothing_to_revise'
+  | 'worked_installment'
   | 'sale_month_range';
 
 /** What `validateDraftAgainstAssets` knows about a finding — enough to phrase it, not the final `DraftIssue`. */
@@ -122,6 +128,7 @@ export type DraftIssueContext =
   | { code: 'disposal_full_on_position'; label: string }
   | { code: 'disposal_quantity'; label: string }
   | { code: 'nothing_to_revise' }
+  | { code: 'worked_installment' }
   | { code: 'sale_month_range' };
 
 /** One Italian sentence per §6 code. */
@@ -152,7 +159,9 @@ export function describeDraftIssue(context: DraftIssueContext): string {
     case 'disposal_quantity':
       return `Le quote da vendere di «${context.label}» devono essere un numero intero maggiore di zero.`;
     case 'nothing_to_revise':
-      return 'Non c\'è nessuna rata da rivedere: tutte hanno già righe eseguite o saltate.';
+      return 'Non c\'è nessuna rata da cambiare: da questo mese in poi tutte hanno già righe eseguite o saltate.';
+    case 'worked_installment':
+      return 'Una rata oltre la nuova fine del piano ha già acquisti registrati o saltati: allunga la durata.';
     case 'sale_month_range':
       return 'Una vendita può andare solo a una rata che la revisione riscrive: scegli un mese dalla prima rata rivista in poi.';
     default:
@@ -165,7 +174,10 @@ export function describeDraftIssue(context: DraftIssueContext): string {
 // ─────────────────────────────────────────────────────────────────────────
 
 export const ACCUMULO_TILE_EYEBROW = 'Accumulo';
-export const ACCUMULO_MONTH_TILE_EYEBROW = 'Questo mese';
+/** The open installment's tile: «Rata di dicembre». */
+export function describeMonthTileEyebrow(month: MonthKey): string {
+  return `Rata di ${monthLabelLong(month, false)}`;
+}
 /** The coming installments, drawn in the room beside a taller Classi del piano (doc/tile-senza-buchi/README.md § 5). */
 export const ACCUMULO_UPCOMING_TITLE = 'Le prossime rate';
 /** «3 acquisti» on a coming installment's row. */
@@ -185,11 +197,10 @@ export const ACCUMULO_ACTION_REGISTER = 'Registra';
 /** An id that names no asset any more (doc/cancellazione-strumenti/README.md § 4.7): never the raw id. */
 export const DELETED_INSTRUMENT_LABEL = 'Strumento eliminato';
 /** The line of a plan whose instrument is gone: nothing to register, the plan is to be revised. */
-export const DELETED_INSTRUMENT_PLAN_NOTE = 'Strumento eliminato: rivedi il piano';
-export const ACCUMULO_ACTION_REVISE = 'Rivedi il piano';
-export const ACCUMULO_ACTION_KEEP_AS_IS = 'Lascia così';
+export const DELETED_INSTRUMENT_PLAN_NOTE = 'Strumento eliminato: cambia il piano';
+export const ACCUMULO_ACTION_REVISE = 'Cambia il piano';
 export const ACCUMULO_ACTION_CALENDAR = 'Calendario';
-export const ACCUMULO_ACTION_STOP = 'Interrompi';
+export const ACCUMULO_ACTION_STOP = 'Interrompi il piano';
 export const ACCUMULO_ACTION_STOP_VERB = 'interrompere il piano';
 export const ACCUMULO_ACTION_CLOSE = 'Chiudi piano';
 export const ACCUMULO_ACTION_CLOSE_VERB = 'chiudere il piano';
@@ -216,15 +227,21 @@ export const ACCUMULO_DONE_BOX_DRIFT = 'Scostamento medio';
 export const ACCUMULO_LINE_STATUS_LABEL: Record<LineUiState, string> = {
   todo: 'Da fare',
   toConfirm: 'Da confermare',
-  executed: 'Registrato',
+  executed: 'Eseguita',
   late: 'In ritardo',
   skipped: 'Saltata',
   lostLink: 'Collegamento perso',
 };
 
-/** Questo mese's header aside: «ottobre 2026 · rata 3 di 12» (render, view 1). */
-export function describeMonthTileAside(month: MonthKey, installmentIndex: number, totalMonths: number): string {
-  return `${monthLabelLong(month)} · rata ${installmentIndex} di ${totalMonths}`;
+/** The status of a month's row in the calendar: a month that buys nothing is neither «da fare» nor «eseguita». */
+export function describeCalendarMonthStatus(lineCount: number, closed: boolean): string {
+  if (lineCount === 0) return 'Nessun acquisto';
+  return closed ? ACCUMULO_LINE_STATUS_LABEL.executed : ACCUMULO_LINE_STATUS_LABEL.todo;
+}
+
+/** The installment tile's header aside: «rata 3 di 12». */
+export function describeMonthTileAside(installmentIndex: number, totalMonths: number): string {
+  return `rata ${installmentIndex} di ${totalMonths}`;
 }
 /** «Trovato nel Registro: 24 quote, 3134 €» under a line waiting for the reader's confirmation. */
 export function describeMatchNote(quantity: number, amountEur: number): string {
@@ -233,13 +250,16 @@ export function describeMatchNote(quantity: number, amountEur: number): string {
 export const ACCUMULO_ACTION_MARK_EXECUTED = 'Segna eseguita';
 export const ACCUMULO_ACTION_SKIP = 'Salta';
 export const ACCUMULO_ACTION_UNDO_EXECUTED = 'Segna da rifare';
+export const ACCUMULO_ACTION_UNDO_SKIP = 'Annulla salto';
 export const ACCUMULO_ACTION_CONFIRM = 'Conferma';
 export const ACCUMULO_ACTION_IGNORE_MATCH = 'Ignora';
 export const ACCUMULO_ACTION_UNLINK = 'Scollega';
-export const ACCUMULO_ACTION_REVIEW = 'Rivedi';
 export const ACCUMULO_MANUAL_QUANTITY_LABEL = 'Quantità';
 export const ACCUMULO_MANUAL_AMOUNT_LABEL = 'Importo (€)';
 export const ACCUMULO_DISPOSALS_SECTION_TITLE = 'Vendite fuori piano';
+export const ACCUMULO_LATE_SECTION_TITLE = 'In ritardo';
+/** Purchases of past months whose trade was deleted or changed in Movimenti: until «Scollega» the plan shows the old figures. */
+export const ACCUMULO_LOST_LINK_SECTION_TITLE = 'Da ricollegare';
 export const ACCUMULO_CLASS_STRIP_TITLE = 'Classi del piano';
 /** The key under the strip's title: what the fill, the hairline and the ring on each track are. */
 export const ACCUMULO_CLASS_STRIP_LEGEND = 'barra oggi · tacca target · anello a fine piano';
@@ -553,14 +573,14 @@ export function describeClassDriftChartAriaLabel(input: { classLines: ClassDrift
 // ─────────────────────────────────────────────────────────────────────────
 
 export function describeAccumuloDialogEyebrow(step: 1 | 2 | 3, revise = false): string {
-  return `${revise ? 'Rivedi il piano' : 'Piano di accumulo'} · Passo ${step} di 3`;
+  return `${revise ? 'Cambia il piano' : 'Piano di accumulo'} · Passo ${step} di 3`;
 }
 
 /** «Rivedi il piano» step 1 asks for the months LEFT, not the length (RP4, RP8). */
 export const ACCUMULO_STEP1_REMAINING_MONTHS = 'Mesi restanti';
 export const ACCUMULO_ACTION_SAVE_REVISION = 'Salva la revisione';
 export const ACCUMULO_STEP1_REVISE_NOTE =
-  'Le rate già eseguite, saltate o collegate restano com’erano: la revisione riscrive dalla prima rata intatta, con i conti, i gruppi e le vendite non ancora eseguite che scegli qui.';
+  'Le rate già eseguite, saltate o collegate restano com’erano: cambiano solo le rate ancora intatte da questo mese in poi, con i conti, i gruppi e le vendite non ancora eseguite che scegli qui.';
 
 /** The dialog's reading under each step's title (it no longer repeats the title). */
 export const ACCUMULO_STEP_READINGS: Record<1 | 2, string> = {
@@ -613,8 +633,18 @@ export const ACCUMULO_STEP1_L_SOURCE = 'Conti sorgente';
 export const ACCUMULO_STEP1_L_RESERVE = '− Riserva';
 export const ACCUMULO_STEP1_L_DISPOSALS = '+ Vendite fuori piano';
 export const ACCUMULO_STEP1_L_AVAILABLE = 'Liquidità da spendere';
-export function describeStep1InflowsLabel(months: number): string {
-  return `+ Entrate nei ${months} mesi`;
+/** Late lines, and those of a month already started: their money is not to be spent again. */
+export const ACCUMULO_STEP1_L_COMMITTED = '− Acquisti in sospeso';
+/**
+ * The first month's inflow is already in the accounts (D-SP16): `inflowMonths` are the ones after it. In a plan
+ * already `started` the month that counts is the current one, not the plan's first.
+ */
+export function describeStep1InflowsLabel(inflowMonths: number, started = false): string {
+  return `+ Entrate ${inflowMonths === 1 ? 'del mese' : `dei ${inflowMonths} mesi`} dopo ${started ? 'questo' : 'il primo'}`;
+}
+/** The side panel's inflow line: «500 € al mese per 11 mesi, dal secondo» (D-SP16). */
+export function describeDraftInflows(monthlyEur: number, inflowMonths: number, started = false): string {
+  return `${cachedFormatCurrencyEUR(monthlyEur)} al mese per ${inflowMonths} ${inflowMonths === 1 ? 'mese' : 'mesi'}, dal ${started ? 'prossimo' : 'secondo'}`;
 }
 export const ACCUMULO_STEP1_L_MONTHLY = 'Liquidità per mese';
 
@@ -695,11 +725,6 @@ export const ACCUMULO_STEP3_COL_TOTAL = 'Totale €';
 export const ACCUMULO_STEP3_SECTION_WEIGHTS = 'Pesi a fine piano';
 /** AL14: step 3 writes the plan's weights into the model portfolio in the same action. */
 export const ACCUMULO_STEP3_UPDATE_MODEL = 'Aggiorna anche il portafoglio modello';
-export const ACCUMULO_ACTION_CLOSE_EDITOR = 'Chiudi';
-/** AL14: the plan is written, the model's write failed — the error row says both. */
-export function describeModelWriteAfterPlan(reason: string): string {
-  return `Il piano è salvato, ma il portafoglio modello non si è aggiornato: ${reason}`;
-}
 /**
  * AL15: the plan and the model no longer say the same (the row in Questo mese). With a model that is the
  * final weights (RB2, § 5.9) the plan is the stage towards them: «Il piano è una tappa: differisce dai pesi
@@ -740,13 +765,6 @@ export function describeMeasuredOn(date: Date): string {
   return `misurato il ${formatDate(date)}`;
 }
 
-export const ACCUMULO_RECALIBRATE_COL_INSTRUMENT = 'Strumento';
-export const ACCUMULO_RECALIBRATE_COL_PLANNED = 'Pianificata';
-export const ACCUMULO_RECALIBRATE_COL_SUGGESTED = 'Suggerita';
-export const ACCUMULO_RECALIBRATE_COL_DELTA = 'Δ quote';
-export const ACCUMULO_ACTION_IGNORE = 'Ignora';
-export const ACCUMULO_ACTION_APPLY = 'Applica';
-
 /** The note «Registra» pre-fills on the ledger trade (RP5). */
 export function describeRegisterNote(planName: string, installmentIndex: number, totalMonths: number): string {
   return `PAC «${planName}», rata ${installmentIndex} di ${totalMonths}`;
@@ -755,100 +773,96 @@ export function describeRegisterNote(planName: string, installmentIndex: number,
 export function describeRegisterSaleNote(planName: string): string {
   return `PAC «${planName}», vendita`;
 }
-export const ACCUMULO_RECALIBRATE_SUBMITTING = 'Applico la ricalibrazione…';
-
-/** «3868,10 € → 3849,10 €» — the recalibration's totals row. */
-export function describeRecalibrationTotals(plannedTotalEur: number, suggestedTotalEur: number): string {
-  return `${cachedFormatCurrencyEUR(plannedTotalEur)} → ${cachedFormatCurrencyEUR(suggestedTotalEur)}`;
-}
-
-export interface RecalibrationLineReading {
-  label: string;
-  plannedQuantity: number;
-  suggestedQuantity: number;
-}
-
-export interface RecalibrationReadingInput {
-  lines: RecalibrationLineReading[];
-  plannedTotalEur: number;
-  suggestedTotalEur: number;
-}
-
 const COUNT_WORDS = ['zero', 'un', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto', 'nove', 'dieci', 'undici', 'dodici'];
 
-/**
- * Questo mese's reading (render, view 1): what the open month asks, and that registering from here
- * closes the line. «Quattro acquisti per 3134 €. Registrali da qui: l'operazione va nel Registro e la
- * riga si chiude da sola.» `null` when no line of the month is open.
- */
-export function describeMonthReading(openCount: number, openAmountEur: number): Narrative | null {
-  if (openCount <= 0) return null;
-  const count = COUNT_WORDS[openCount] ?? String(openCount);
-  const one = openCount === 1;
-  return [
-    { text: `${capitalize(count)} acquist${one ? 'o' : 'i'} per ` },
-    { text: cachedFormatCurrencyEUR(openAmountEur, true), mono: true },
-    { text: `. Registrali da qui: l'operazione va nel Registro e la riga si chiude da sola.`.replace('Registrali', one ? 'Registralo' : 'Registrali') },
-  ];
+const MONTH_PRICES = { today: ', ai prezzi di oggi', latest: ', agli ultimi prezzi letti', saved: ', alle quantità salvate' };
+
+export interface MonthReadingInput {
+  /** The installment as the title and the chain print it: bought, to confirm and to buy. */
+  totalEur: number;
+  /** Purchases still to make, and what they cost. */
+  toBuyCount: number;
+  toBuyEur: number;
+  /** Purchases already closed or found in Movimenti. */
+  settledCount: number;
+  toConfirmCount: number;
+  /**
+   * What the quantities stand on: today's prices; one other day's, the same for every purchase; `latest` when they
+   * differ and the rows say which; `saved` while Movimenti or the prices are not read (§ 5.1); `null` once the
+   * first purchase has fixed them.
+   */
+  prices: 'today' | Date | 'latest' | 'saved' | null;
+  /** What the late purchases cost beyond the money there is. */
+  shortfallEur: number;
 }
 
 /**
- * The recalibration notice (render, PO6): «I prezzi sono cambiati dall'attivazione: con quelli di oggi
- * la rata compra 9 VWCE invece di 10 e 2 AVWS in più (−95,20 €).»
+ * The installment's reading (doc/accumulo-semplice § 6): «Otto acquisti per 3.403 €, ai prezzi di oggi.», and once
+ * something is bought what is left of the total: «Restano due acquisti per 500 €, su una rata di 1.200 €, …».
  */
-export function describePriceChangeNotice(input: RecalibrationReadingInput): Narrative {
-  const totalDeltaEur = input.suggestedTotalEur - input.plannedTotalEur;
-  const changed = input.lines
-    .filter((line) => line.suggestedQuantity !== line.plannedQuantity)
-    // The biggest moves first; the notice names at most three, the rest is counted.
-    .sort((a, b) => Math.abs(b.suggestedQuantity - b.plannedQuantity) - Math.abs(a.suggestedQuantity - a.plannedQuantity));
-  const parts = changed.slice(0, 3).map((line) =>
-    line.suggestedQuantity < line.plannedQuantity
-      ? `${line.suggestedQuantity} ${line.label} invece di ${line.plannedQuantity}`
-      : `${line.suggestedQuantity - line.plannedQuantity} ${line.label} in più`,
-  );
-  if (changed.length > 3) parts.push(`altre ${changed.length - 3} righe che cambiano`);
-  if (parts.length === 0) return [{ text: 'La rata resta come pianificata.' }];
-  const joined = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`;
+export function describeMonthReading(input: MonthReadingInput): Narrative {
+  const { toBuyCount, toBuyEur, settledCount, toConfirmCount } = input;
+  const euro = (value: number) => ({ text: cachedFormatCurrencyEUR(value, true), mono: true });
+  if (input.shortfallEur > 0 && toBuyCount + settledCount === 0) {
+    return [{ text: 'Questo mese non compri niente: per gli acquisti in ritardo mancano ' }, euro(input.shortfallEur), { text: '.' }];
+  }
+  if (toBuyCount + settledCount === 0) return [{ text: 'Questo mese non c’è niente da comprare con i soldi disponibili.' }];
+  if (toBuyCount === 0) {
+    const pending = toConfirmCount > 0 ? `: ${toConfirmCount === 1 ? 'un acquisto' : `${COUNT_WORDS[toConfirmCount] ?? toConfirmCount} acquisti`} da confermare.` : ', tutta registrata.';
+    return [{ text: 'Rata di ' }, euro(input.totalEur), { text: pending }];
+  }
+  const prices = input.prices instanceof Date ? `, ai prezzi del ${dayMonthIt(input.prices)}` : input.prices ? MONTH_PRICES[input.prices] : '';
+  const count = COUNT_WORDS[toBuyCount] ?? String(toBuyCount);
+  const purchases = `acquist${toBuyCount === 1 ? 'o' : 'i'} per `;
+  if (settledCount === 0) return [{ text: `${capitalize(count)} ${purchases}` }, euro(toBuyEur), { text: `${prices}.` }];
   return [
-    { text: `I prezzi sono cambiati dall'attivazione: con quelli di oggi la rata compra ${joined} (` },
-    { text: formatSignedCurrency(totalDeltaEur), mono: true },
-    { text: ').' },
+    { text: `${toBuyCount === 1 ? 'Resta' : 'Restano'} ${count} ${purchases}` },
+    euro(toBuyEur),
+    { text: ', su una rata di ' },
+    euro(input.totalEur),
+    { text: `${prices}.` },
   ];
 }
 
-/** The recalibrate modal's reading: what moved, or why the rata shrank without a mover. */
-export function describeRecalibration(input: RecalibrationReadingInput): Narrative {
-  const totalDeltaEur = input.suggestedTotalEur - input.plannedTotalEur;
-  const deltas = input.lines
-    .map((line) => ({ label: line.label, delta: line.suggestedQuantity - line.plannedQuantity }))
-    .filter((d) => d.delta !== 0);
+/** The plan's last month is over and something is still to close. */
+export const ACCUMULO_MONTH_OVER_READING: Narrative = [{ text: 'I mesi del piano sono finiti: registra o salta quello che manca, poi chiudi il piano.' }];
+/** Under the reading while the installment still follows the prices (D-SP1). */
+export const ACCUMULO_MONTH_FOLLOWS_PRICES = 'Le quote seguono i prezzi e si fermano al primo acquisto che registri.';
+/** Under the reading while nothing may be written: Movimenti or the prices are missing (§ 5.1). */
+export const ACCUMULO_MONTH_NOT_LIVE = 'Movimenti o prezzi non ancora letti: per registrare aspetta che si carichino.';
 
-  if (deltas.length === 0) {
-    return [{ text: 'La rata resta come pianificata.' }];
+/** «5 quote · erano 6 · 560 €» — «erano» only when the saved quantity is another one. */
+export function describeLineFigures(input: { quantity: number; savedQuantity: number | null; amountEur: number; priceFrom?: Date | null }): string {
+  const parts = [`${formatNumberIt(input.quantity, 0)} ${input.quantity === 1 ? 'quota' : 'quote'}`];
+  if (input.savedQuantity !== null && input.savedQuantity !== input.quantity) {
+    parts.push(input.savedQuantity === 1 ? 'era 1' : `erano ${formatNumberIt(input.savedQuantity, 0)}`);
   }
+  parts.push(cachedFormatCurrencyEUR(input.amountEur, true));
+  if (input.priceFrom) parts.push(`prezzo del ${dayMonthIt(input.priceFrom)}`);
+  return parts.join(' · ');
+}
 
-  const gainers = deltas.filter((d) => d.delta > 0).sort((a, b) => b.delta - a.delta);
-  const losers = deltas.filter((d) => d.delta < 0).sort((a, b) => a.delta - b.delta);
+/** A late purchase's month, a sale's planned one: «di ottobre», «prevista a ottobre». */
+export function describeLateLineMonth(month: MonthKey): string {
+  return `di ${monthLabelLong(month, false)}`;
+}
+export function describeSaleMonth(month: MonthKey): string {
+  return `prevista ${/^a/i.test(monthLabelLong(month, false)) ? 'ad' : 'a'} ${monthLabelLong(month, false)}`;
+}
 
-  if (gainers.length > 0 && losers.length > 0) {
-    const loser = losers[0];
-    const gainer = gainers[0];
-    return [
-      { text: `${loser.label} è salito più del previsto: la rata sposta ` },
-      { text: `${gainer.delta}`, mono: true },
-      { text: gainer.delta === 1 ? ' quota' : ' quote' },
-      { text: ` verso ${gainer.label}. Il totale cambia di ` },
-      { text: formatSignedCurrency(totalDeltaEur), mono: true },
-      { text: '.' },
-    ];
-  }
-
+/** The late purchases are not covered: what is missing to make them (§ 5.2). */
+export function describeShortfall(shortfallEur: number): Narrative {
   return [
-    { text: 'Le entrate non sono arrivate come previsto: la rata scende di ' },
-    { text: formatSignedCurrency(Math.abs(totalDeltaEur)), mono: true },
-    { text: '.' },
+    { text: 'Per gli acquisti in ritardo mancano ' },
+    { text: cachedFormatCurrencyEUR(shortfallEur, true), mono: true },
+    { text: ': registrali, saltali o cambia il piano.' },
   ];
+}
+
+export const ACCUMULO_MATCH_CHOOSE = 'Più operazioni nel Registro possono essere questa: scegli quali.';
+/** One trade of the choice: «12/12/2026 · 3 quote · 1.500 €». */
+export function describeMatchCandidate(trade: { date: Date; quantity: number; priceEur: number }): string {
+  return `${formatDate(trade.date)} · ${formatNumberIt(trade.quantity)} quote · ${cachedFormatCurrencyEUR(trade.quantity * trade.priceEur)}`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -865,53 +879,54 @@ function reentryLabel(point: ClassTrajectoryPoint, draft: boolean): string {
 }
 
 /**
- * «Nella banda: Liquidità da gennaio, Obbligazioni da marzo. Da marzo tutto il piano è in banda,
- * se i prezzi restano quelli di oggi.» For every class outside the band at `fromIndex`, the first
- * later point where its drift is back inside `bandForTarget`. A class that never comes back is
- * named apart («Obbligazioni resta fuori banda fino alla fine del piano.»); a plan with every
- * class already inside says so. `draft` names a month by its number («dal mese 6»): a draft has
- * no calendar the reader has seen yet.
+ * «Nella banda: Liquidità da gennaio, Obbligazioni da marzo. Da marzo tutto il piano è in banda, se i prezzi
+ * restano quelli di oggi.» A class is back from the first month, the current one included, from which it stays
+ * inside TO THE END (D-SP15): one that only passes through the band is named as ending out of it, and so is one
+ * that is inside today («Azioni finisce sopra la banda.»). `today` is today's portfolio (`readTodayClasses`),
+ * never the estimate at the month's end. `draft` names a month by its number («dal mese 6»): a draft has no
+ * calendar the reader has seen yet.
  */
 export function describeBandReentry(
   trajectory: ClassTrajectoryPoint[],
-  fromIndex: number,
-  band: RebalanceBand,
+  currentIndex: number,
+  today: ClassTrajectoryPoint['byClass'],
   options: { draft?: boolean } = {},
 ): string {
   const draft = options.draft ?? false;
-  const from = trajectory.find((point) => point.index === fromIndex);
-  if (!from) return '';
-  const inBand = (entry: { driftPp: number; targetPct: number }) => Math.abs(entry.driftPp) <= bandForTarget(band, entry.targetPct) + 1e-9;
+  const end = trajectory[trajectory.length - 1];
+  // Once the plan's months are over nothing is ahead: no month is one to come back in.
+  if (!end || trajectory.length < 2 || currentIndex > end.index) return '';
+  const before = lastIndexBeforeNow(trajectory, currentIndex);
+  const ahead = trajectory.filter((point) => point.index > before);
 
   const back: { label: string; point: ClassTrajectoryPoint }[] = [];
-  const never: string[] = [];
-  for (const [assetClass, entry] of Object.entries(from.byClass)) {
-    if (!entry || inBand(entry)) continue;
-    const label = ASSET_CLASS_LABELS[assetClass] ?? assetClass;
-    const reentry = trajectory.find((point) => {
-      if (point.index <= fromIndex) return false;
-      const later = point.byClass[assetClass as keyof typeof point.byClass];
-      return !!later && inBand(later);
-    });
-    if (reentry) back.push({ label, point: reentry });
-    else never.push(label);
+  const out: Record<'never' | 'above' | 'below', string[]> = { never: [], above: [], below: [] };
+  for (const [key, entry] of Object.entries(today)) {
+    const assetClass = key as keyof typeof today;
+    const final = end.byClass[assetClass];
+    if (!entry || !final) continue;
+    const label = ASSET_CLASS_LABELS[key] ?? key;
+    if (final.outOfBand) {
+      const wasInside = !entry.outOfBand || ahead.some((point) => point.byClass[assetClass]?.outOfBand === false);
+      out[!wasInside ? 'never' : final.driftPp > 0 ? 'above' : 'below'].push(label);
+    } else if (entry.outOfBand) {
+      back.push({ label, point: findLastingReentry(trajectory, assetClass, before) ?? end });
+    }
   }
-  if (back.length === 0 && never.length === 0) return 'Tutte le classi sono già in banda.';
+  const endsOut = out.never.length + out.above.length + out.below.length > 0;
+  if (back.length === 0 && !endsOut) return 'Tutte le classi sono già in banda.';
 
   back.sort((a, b) => a.point.index - b.point.index);
   const parts: string[] = [];
   if (back.length > 0) {
     parts.push(`Nella banda: ${back.map((item) => `${item.label} ${draft ? 'dal' : 'da'} ${reentryLabel(item.point, draft)}`).join(', ')}.`);
   }
-  if (never.length > 0) {
-    parts.push(
-      never.length === 1
-        ? `${never[0]} resta fuori banda fino alla fine del piano.`
-        : `${listInItalian(never)} restano fuori banda fino alla fine del piano.`,
-    );
-  } else {
-    const last = back[back.length - 1];
-    parts.push(`${draft ? 'Dal' : 'Da'} ${reentryLabel(last.point, draft)} tutto il piano è in banda, ${BAND_REENTRY_SUFFIX}.`);
+  if (out.never.length > 0) parts.push(`${listInItalian(out.never)} ${out.never.length === 1 ? 'resta' : 'restano'} fuori banda fino alla fine del piano.`);
+  if (out.above.length > 0) parts.push(`${listInItalian(out.above)} ${out.above.length === 1 ? 'finisce' : 'finiscono'} sopra la banda.`);
+  if (out.below.length > 0) parts.push(`${listInItalian(out.below)} ${out.below.length === 1 ? 'finisce' : 'finiscono'} sotto la banda.`);
+  if (!endsOut) {
+    const settled = ahead.filter((point, i) => ahead.slice(i).every((later) => Object.values(later.byClass).every((entry) => !entry?.outOfBand)))[0] ?? end;
+    parts.push(`${draft ? 'Dal' : 'Da'} ${reentryLabel(settled, draft)} tutto il piano è in banda, ${BAND_REENTRY_SUFFIX}.`);
   }
   return parts.join(' ');
 }
@@ -925,7 +940,7 @@ export function describeDriftReading(
   const items = Object.entries(point.byClass).flatMap(([assetClass, entry]) => {
     if (!entry) return [];
     const label = ASSET_CLASS_LABELS[assetClass] ?? assetClass;
-    const outOfBand = Math.abs(entry.driftPp) > bandForTarget(band, entry.targetPct) + 1e-9;
+    const outOfBand = !isWithinBand(entry.driftPp, bandForTarget(band, entry.targetPct));
     return [{ label, text: `${label} ${formatSignedPp(entry.driftPp)}`, outOfBand }];
   });
   return { when, items };
@@ -954,6 +969,14 @@ export type AccumuloVerdictInput =
       planTotalEur: number;
       /** `describeBandReentry`, or empty when there is no trajectory. */
       reentry: string;
+    }
+  | {
+      /** The months are over and something is still to close: no installment is «of the month» any more. */
+      state: 'over';
+      pendingPurchases: number;
+      pendingSales: number;
+      investedEur: number;
+      planTotalEur: number;
     }
   | {
       state: 'done';
@@ -1007,6 +1030,25 @@ export function describeAccumuloVerdict(input: AccumuloVerdictInput): PageVerdic
     };
   }
 
+  if (input.state === 'over') {
+    const { pendingPurchases, pendingSales } = input;
+    const pending = [
+      ...(pendingPurchases > 0 ? [pendingPurchases === 1 ? '1 acquisto' : `${formatNumberIt(pendingPurchases, 0)} acquisti`] : []),
+      ...(pendingSales > 0 ? [pendingSales === 1 ? '1 vendita' : `${formatNumberIt(pendingSales, 0)} vendite`] : []),
+    ].join(' e ');
+    return {
+      headline: `I mesi del piano sono finiti: ${pendingPurchases + pendingSales === 1 ? 'resta' : 'restano'} ${pending} da chiudere.`,
+      tone: 'warning',
+      sentence: [
+        { text: 'Investiti finora ' },
+        mono(cachedFormatCurrencyEUR(input.investedEur, true)),
+        { text: ' su ' },
+        mono(cachedFormatCurrencyEUR(input.planTotalEur, true)),
+        { text: '.' },
+      ],
+    };
+  }
+
   const parts: string[] = [];
   if (input.lineCount > 0 && input.executedCount === input.lineCount) {
     parts.push('tutti registrati');
@@ -1014,7 +1056,11 @@ export function describeAccumuloVerdict(input: AccumuloVerdictInput): PageVerdic
     if (input.executedCount > 0) parts.push(`${input.executedCount} ${input.executedCount === 1 ? 'registrato' : 'registrati'}`);
     if (input.toConfirmCount > 0) parts.push(`${input.toConfirmCount} da confermare`);
   }
-  let headline = `Rata di ${monthLabelLong(input.monthKey, false)}: ${cachedFormatCurrencyEUR(input.installmentTotalEur, true)} in ${input.lineCount} ${input.lineCount === 1 ? 'acquisto' : 'acquisti'}`;
+  const purchases =
+    input.lineCount === 0
+      ? 'nessun acquisto'
+      : `${cachedFormatCurrencyEUR(input.installmentTotalEur, true)} in ${input.lineCount} ${input.lineCount === 1 ? 'acquisto' : 'acquisti'}`;
+  let headline = `Rata di ${monthLabelLong(input.monthKey, false)}: ${purchases}`;
   if (parts.length > 0) headline += `, ${parts.length === 2 ? `${parts[0]} e ${parts[1]}` : parts[0]}`;
   if (input.lateCount > 0) headline += `, ${input.lateCount} in ritardo`;
   headline += '.';
@@ -1044,7 +1090,7 @@ export const ACCUMULO_EMPTY_DOES: readonly string[] = [
   'Tiene intatta la riserva che scegli.',
   'Vende al primo mese gli strumenti che lasci fuori, anche solo in parte.',
   'Riconosce gli acquisti nel Registro e ti chiede solo di confermare.',
-  'Ricalcola la rata quando i prezzi cambiano, se lo accetti.',
+  'Calcola la rata sui prezzi del giorno, finché non registri il primo acquisto.',
   'Mostra mese per mese come si muovono le classi, leva compresa.',
 ];
 export const ACCUMULO_EMPTY_DOESNT_TITLE = 'Cosa non fa';

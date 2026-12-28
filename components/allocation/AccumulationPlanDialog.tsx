@@ -37,7 +37,7 @@ import {
   computeTotalPurchases,
   computeUsableLiquidity,
   diffRevisionDisposals,
-  findFirstIntactInstallment,
+  selectRewritableInstallments,
   groupPositions,
   isOpenSavedDisposal,
   listAddableAssets,
@@ -49,16 +49,21 @@ import {
   resolvePositionStates,
   toMonthKey,
   unitPriceEur,
+  type DraftPreview,
   type PlanDeps,
+  type PlanRevisionInput,
 } from '@/lib/utils/accumulationPlanUtils';
 import { validateDraftAgainstAssets, type DraftIssue } from '@/lib/utils/accumulationPlanSchema';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { useSaveModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { comparePlanToModel, MODEL_NO_TRADABLE_INSTRUMENTS, planPositionsToModelWeights } from '@/lib/utils/modelPortfolio';
 import { useCreateDraftPlan, useUpdateDraftPlan, useActivatePlan, useRevisePlan } from '@/lib/hooks/useAccumulationPlan';
 import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { useAnnualCashflow } from '@/lib/hooks/useAnnualCashflow';
+import type { LiveAccumulo } from '@/lib/hooks/useLiveAccumuloPlan';
+import type { ModelWrite } from '@/lib/services/modelPortfolioService';
+import { buildRevisedPlan, buildRevisionPreview, type RevisedPlanResult } from '@/lib/utils/accumulationLivePlan';
+import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useChartColors } from '@/lib/hooks/useChartColors';
 import { CHART_COLORS } from '@/lib/constants/colors';
@@ -127,6 +132,7 @@ import {
   ACCUMULO_ACTION_UNGROUP,
   ACCUMULO_ELLIPSIS,
   ACCUMULO_STEP1_INFLOW,
+  ACCUMULO_STEP1_L_COMMITTED,
   ACCUMULO_STEP1_L_DISPOSALS,
   ACCUMULO_STEP1_L_HEADLINE,
   ACCUMULO_STEP1_L_MONTHLY,
@@ -169,9 +175,8 @@ import {
   monthLabelLong,
   monthLabelShort,
   trajectoryPointLabel,
-  ACCUMULO_ACTION_CLOSE_EDITOR,
   ACCUMULO_STEP3_UPDATE_MODEL,
-  describeModelWriteAfterPlan,
+  describeDraftIssue,
 } from '@/lib/utils/accumulationNarrative';
 
 interface AccumulationPlanDialogProps {
@@ -200,8 +205,11 @@ interface AccumulationPlanDialogProps {
   model?: ModelPortfolio | null;
   /** AL15: with `revise`, the draft opens on «Parti da › Portafoglio modello» (the plan's weights replaced by the model's). */
   reviseFromModel?: boolean;
-  /** RP4: «Rivedi il piano» on an ACTIVE `plan` — same form, step 1 asks the months left, the save is `revisePlan`. */
-  revise?: boolean;
+  /**
+   * RP4: «Cambia il piano» on an ACTIVE `plan` (as saved) — same form, step 1 asks the months left, the save is
+   * `revisePlan`. The page's live reads come with it, so the preview and the page arrive at the same figures.
+   */
+  revise?: Pick<LiveAccumulo, 'currentIndex' | 'today' | 'transactions' | 'ignored'>;
 }
 
 const DEPS: PlanDeps = { valueOf: calculateAssetValue, priceOf: unitPriceEur };
@@ -237,11 +245,11 @@ function draftFromPlan(plan: AccumulationPlan): AccumulationPlanDraft {
 }
 
 /**
- * RP4: the draft a revision edits — from the first intact installment `k` on: its month, the months
- * left, the plan's positions and the sales not yet executed (the saved ones show but never come off).
+ * RP4, D-SP19: the draft a revision edits — from the first installment `k` it can rewrite (intact, this month or
+ * later): its month, the months left, the plan's positions and the sales not yet executed (the saved ones show but never come off).
  */
-function draftForRevision(plan: AccumulationPlan): AccumulationPlanDraft {
-  const first = findFirstIntactInstallment(plan);
+function draftForRevision(plan: AccumulationPlan, currentIndex: number): AccumulationPlanDraft {
+  const [first] = selectRewritableInstallments(plan, currentIndex);
   const remaining = first ? plan.months - (first.index - 1) : plan.months;
   return {
     name: plan.name,
@@ -278,6 +286,39 @@ function seedPositionsFromAssets(allAssets: Asset[]): PlanPosition[] {
     }));
 }
 
+/** RP4/AL11: the revision writes the new sales and the changes to the saved ones; executed sales stay as they are. */
+function revisionOf(plan: AccumulationPlan, from: AccumulationPlanDraft): PlanRevisionInput {
+  const changes = diffRevisionDisposals(plan, from.disposals);
+  return {
+    monthlyInflowEur: from.liquidity.monthlyInflowEur,
+    reserveEur: from.liquidity.reserveEur,
+    remainingMonths: from.months,
+    positions: from.positions,
+    disposals: changes.newDisposals,
+    sourceCashAssetIds: from.liquidity.sourceCashAssetIds,
+    removedDisposalAssetIds: changes.removedDisposalAssetIds,
+    movedDisposalMonthIndexes: changes.movedDisposalMonthIndexes,
+  };
+}
+
+interface PreviewContext extends Pick<AccumulationPlanDialogProps, 'revise' | 'allAssets' | 'targets' | 'band'> {
+  plan: AccumulationPlan | null;
+  assetsById: Map<string, Asset>;
+}
+
+function describeRevisionRefusal(result: Extract<RevisedPlanResult, { ok: false }>, assetsById: Map<string, Asset>): string {
+  const label = result.issue === 'duplicate_asset' ? (assetsById.get(result.assetId)?.name ?? DELETED_INSTRUMENT_LABEL) : '';
+  return describeDraftIssue(result.issue === 'duplicate_asset' ? { code: result.issue, label } : { code: result.issue });
+}
+
+/** What `from` leads to: a new plan's calendar, or this plan's with the revision applied. None when it is refused. */
+function previewOf(from: AccumulationPlanDraft, { plan, revise, allAssets, assetsById, targets, band }: PreviewContext): DraftPreview | null {
+  const context = { allAssets, targets, band, compare: compareAllocations, deps: DEPS };
+  if (!plan || !revise) return buildDraftPreview({ draft: from, ...context });
+  const result = buildRevisionPreview(plan, revisionOf(plan, from), { ...context, assetsById, today: revise.today, transactions: revise.transactions, ignored: revise.ignored });
+  return result.ok ? result.preview : null;
+}
+
 export function AccumulationPlanDialog({
   open,
   onClose,
@@ -292,7 +333,7 @@ export function AccumulationPlanDialog({
   onSaved,
   seedDraft,
   model = null,
-  revise = false,
+  revise,
   reviseFromModel = false,
 }: AccumulationPlanDialogProps) {
   const isDemo = useDemoMode();
@@ -316,8 +357,8 @@ export function AccumulationPlanDialog({
   const [groupingMode, setGroupingMode] = useState(false);
   // AL14: the checkbox of step 3 — null = its default (on when the plan differs from the model).
   const [updateModelChoice, setUpdateModelChoice] = useState<boolean | null>(null);
-  // The plan is written but the model's write failed: the editor stays open on the error row, nothing else to submit.
-  const [modelWriteFailed, setModelWriteFailed] = useState(false);
+  // The model this window opened on: one saved elsewhere meanwhile refuses the save (D-SP14).
+  const [openedModelRevision, setOpenedModelRevision] = useState<number | null>(null);
   // The texts written over the plan's figures (reserve, inflow, weights, shares to sell), by field.
   const [typed, setTyped] = useState<Record<string, TypedFigure>>({});
 
@@ -331,7 +372,7 @@ export function AccumulationPlanDialog({
       setDraft(
         plan
           ? revise
-            ? draftForRevision(plan)
+            ? draftForRevision(plan, revise.currentIndex)
             : draftFromPlan(plan)
           : emptyDraft(
               addMonths(toMonthKey(new Date()), 1),
@@ -364,12 +405,12 @@ export function AccumulationPlanDialog({
           positions: applyModelToPositions(prev.positions, model, new Set(), (id) => allAssets.find((a) => a.id === id)?.name ?? id),
           optimizerSnapshot: model.optimizerSnapshot ?? prev.optimizerSnapshot,
         }));
-      const planDraft = plan ? (revise ? draftForRevision(plan) : draftFromPlan(plan)) : null;
+      const planDraft = plan ? (revise ? draftForRevision(plan, revise.currentIndex) : draftFromPlan(plan)) : null;
       setPlanBase(planDraft ? { positions: planDraft.positions, disposals: planDraft.disposals } : null);
       setWeightsFrom(fromModel || fromModelRevision ? 'model' : seedDraft ? 'optimizer' : plan ? 'plan' : 'today');
       setShowOptimizer(false);
       setUpdateModelChoice(null);
-      setModelWriteFailed(false);
+      setOpenedModelRevision(modelRevision(model));
       setGroupingMode(false);
       setStep(plan && !revise ? 2 : 1);
       setStatus({ phase: 'idle' });
@@ -413,10 +454,21 @@ export function AccumulationPlanDialog({
     return Array.from({ length: 12 }, (_, i) => addMonths(current, i));
   }, []);
 
-  const liquidity = useMemo(
-    () => (open ? computeUsableLiquidity(draft.liquidity, assetsById, draft.disposals, draft.months, DEPS) : null),
-    [open, draft, assetsById],
+  // A revision's figures come from the calendar it would save (§ 5.3), never from a second count of the same money.
+  const revised = useMemo(
+    () =>
+      open && plan && revise
+        ? buildRevisedPlan(plan, revisionOf(plan, draft), { assetsById, deps: DEPS, today: revise.today, transactions: revise.transactions, ignored: revise.ignored })
+        : null,
+    [open, plan, revise, draft, assetsById],
   );
+  const liquidity = useMemo(() => {
+    if (!open) return null;
+    if (revised) return revised.ok ? revised.liquidity : null;
+    return computeUsableLiquidity(draft.liquidity, assetsById, draft.disposals, draft.months, DEPS);
+  }, [open, revised, draft, assetsById]);
+  /** The plan is already running: its first month is not the one the inflows are counted from. */
+  const started = !!revise && revise.currentIndex >= 1;
 
   const issues: DraftIssue[] = useMemo(
     () => (open ? validateDraftAgainstAssets(draft, assetsById) : []),
@@ -435,7 +487,8 @@ export function AccumulationPlanDialog({
   // buy (euro, whole shares under it) and the monthly part — the same split the calendar uses.
   const stepTwoFigures = useMemo(() => {
     if (!open || !liquidity) return new Map<string, { todayPct: number; buyEur: number; buyShares: number; monthlyEur: number }>();
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    // A sale already in Movimenti has left the instrument: a revision's «Oggi» must not take it off again.
+    const states = revised?.ok ? revised.todayStates : resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
     const totals = computeTotalPurchases(states, liquidity.L);
     // «Oggi» on the same footing as the target and «Pesi di oggi»: the share among the plan's own
     // instruments (they sum to 100%), without the cash still to invest — so «Pesi di oggi» reads
@@ -443,16 +496,22 @@ export function AccumulationPlanDialog({
     const base = states.reduce((sum, state) => sum + state.currentValueEur, 0);
     const figures = new Map<string, { todayPct: number; buyEur: number; buyShares: number; monthlyEur: number }>();
     for (const state of states) {
-      const buyEur = totals[state.positionId] ?? 0;
+      const planned = revised?.ok ? (revised.purchases[state.positionId] ?? { amountEur: 0, quantity: 0 }) : null;
+      const buyEur = planned ? planned.amountEur : (totals[state.positionId] ?? 0);
       figures.set(state.positionId, {
         todayPct: base > 0 ? (state.currentValueEur / base) * 100 : 0,
         buyEur,
-        buyShares: state.unpriced ? 0 : Math.floor(buyEur / state.buyPriceEur + 1e-9),
-        monthlyEur: draft.months > 0 ? buyEur / draft.months : 0,
+        buyShares: planned ? planned.quantity : state.unpriced ? 0 : Math.floor(buyEur / state.buyPriceEur + 1e-9),
+        monthlyEur: liquidity.installments > 0 ? buyEur / liquidity.installments : 0,
       });
     }
     return figures;
-  }, [open, liquidity, draft.positions, draft.disposals, draft.months, assetsById]);
+  }, [open, liquidity, revised, draft.positions, draft.disposals, assetsById]);
+
+  const optimizerBaseEur = useMemo(() => {
+    const states = revised?.ok ? revised.states : resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    return states.reduce((sum, state) => sum + state.currentValueEur, 0) + (liquidity?.L ?? 0);
+  }, [revised, draft.positions, draft.disposals, assetsById, liquidity]);
 
   const labelOfAsset = (assetId: string) => assetsById.get(assetId)?.name ?? DELETED_INSTRUMENT_LABEL;
   // AL11: only a sale already executed (or linked to a ledger sale) is closed; a saved one still to do can come off or move.
@@ -465,7 +524,7 @@ export function AccumulationPlanDialog({
     [revise, plan],
   );
   // The installment index a revision starts from (k): the earliest month a moved sale can take.
-  const firstRevisedIndex = useMemo(() => (revise && plan ? findFirstIntactInstallment(plan)?.index ?? 1 : 1), [revise, plan]);
+  const firstRevisedIndex = useMemo(() => (revise && plan ? selectRewritableInstallments(plan, revise.currentIndex)[0]?.index ?? 1 : 1), [revise, plan]);
 
   // AL10: the Registro tells a never-bought instrument from a sold-out one; read only while the Target step is up.
   const ledgerMetaQuery = useAssetLedgerMeta(open && step === 2 ? ownerId : undefined);
@@ -473,11 +532,6 @@ export function AccumulationPlanDialog({
   const tradedAssetIds = useMemo(
     () => (ledgerMetaQuery.data && tradesQuery.data ? new Set(tradesQuery.data.map((trade) => trade.assetId)) : null),
     [ledgerMetaQuery.data, tradesQuery.data],
-  );
-
-  const revisionChanges = useMemo(
-    () => (revise && plan ? diffRevisionDisposals(plan, draft.disposals) : { newDisposals: [], removedDisposalAssetIds: [], movedDisposalMonthIndexes: {} }),
-    [revise, plan, draft.disposals],
   );
 
   /** RP1: «Parti da» — the model's weights, or today's market weights, onto the draft's positions. */
@@ -609,47 +663,37 @@ export function AccumulationPlanDialog({
   const updateMutation = useUpdateDraftPlan(ownerId);
   const activateMutation = useActivatePlan(ownerId);
   const reviseMutation = useRevisePlan(ownerId);
-  const saveModelMutation = useSaveModelPortfolio(ownerId);
 
   // AL14: «Aggiorna anche il portafoglio modello» — on when the plan's weights differ from the model (or none exists).
   const modelDiffers = useMemo(() => !model || comparePlanToModel(draft.positions, model).count > 0, [draft.positions, model]);
   const updateModel = !isDemo && (updateModelChoice ?? modelDiffers);
 
-  /** AL14: the draft's weights into the model, with the plan's own snapshot. Throws like any write. */
-  const writeModelFromDraft = async () => {
+  /** AL14: the draft's weights as the model, written in the plan's own transaction; without the choice, only its version. */
+  const modelWrite = (): ModelWrite => {
+    if (!updateModel) return { expectedRevision: openedModelRevision };
     const fit = planPositionsToModelWeights(draft.positions, assetsById, (asset) => asset.quantity);
     if (fit.portfolioWeights.length === 0) throw userFacingError(MODEL_NO_TRADABLE_INSTRUMENTS);
-    await saveModelMutation.mutateAsync({
+    return {
+      expectedRevision: openedModelRevision,
       input: { weights: fit.portfolioWeights, origin: 'manual', optimizerSnapshot: draft.optimizerSnapshot },
       allAssets,
-    });
+    };
   };
 
-  /** After the plan is written: the model too when asked. Returns true when the editor can close. */
-  const finishWithModel = async (): Promise<boolean> => {
-    if (!updateModel) return true;
-    try {
-      await writeModelFromDraft();
-      return true;
-    } catch (error) {
-      setModelWriteFailed(true);
-      setStatus({ phase: 'error', message: describeModelWriteAfterPlan(describeWriteError(error)) });
-      return false;
-    }
+  /** An activation that leaves the model alone does not depend on it. */
+  const activationModel = () => (updateModel ? modelWrite() : undefined);
+
+  const writeDraft = async (): Promise<{ planId: string; revision: number }> => {
+    if (!plan) return { planId: await createMutation.mutateAsync(draft), revision: 0 };
+    return { planId: plan.id, revision: await updateMutation.mutateAsync({ planId: plan.id, draft, expectedRevision: plan.revision ?? 0 }) };
   };
 
-  const saveDraft = async (): Promise<string | null> => {
+  const saveDraft = async (): Promise<{ planId: string; revision: number } | null> => {
     setStatus({ phase: 'submitting' });
     try {
-      let planId: string;
-      if (plan) {
-        await updateMutation.mutateAsync({ planId: plan.id, draft });
-        planId = plan.id;
-      } else {
-        planId = await createMutation.mutateAsync(draft);
-      }
+      const written = await writeDraft();
       setStatus({ phase: 'idle' });
-      return planId;
+      return written;
     } catch (error) {
       setStatus({ phase: 'error', message: describeWriteError(error) });
       return null;
@@ -657,78 +701,65 @@ export function AccumulationPlanDialog({
   };
 
   const handleSaveDraft = async () => {
-    const planId = await saveDraft();
-    if (planId) {
-      onSaved(planId);
+    const written = await saveDraft();
+    if (written) {
+      onSaved(written.planId);
       onClose();
     }
   };
 
   const handleActivate = async () => {
-    const planId = await saveDraft();
-    if (!planId) return;
-    setStatus({ phase: 'submitting' });
     try {
+      // Checked before the draft is saved: a model that cannot be written stops the whole action.
+      const model = activationModel();
+      const written = await saveDraft();
+      if (!written) return;
+      setStatus({ phase: 'submitting' });
       await activateMutation.mutateAsync({
-        planId,
-        input: { allAssets, targets, compare: compareAllocations, deps: DEPS, today: new Date() },
+        planId: written.planId,
+        input: { allAssets, targets, compare: compareAllocations, deps: DEPS, today: new Date(), expectedRevision: written.revision, model },
       });
+      onSaved(written.planId);
+      onClose();
     } catch (error) {
       setStatus({ phase: 'error', message: describeWriteError(error) });
-      return;
-    }
-    if (await finishWithModel()) {
-      onSaved(planId);
-      onClose();
     }
   };
 
-  /** RP4/AL11: the revision writes the new sales and the changes to the saved ones; executed sales stay as they are. */
   const handleRevise = async () => {
-    if (!plan) return;
+    if (!plan || !revise) return;
+    const revision = revisionOf(plan, draft);
+    const expectedRevision = plan.revision ?? 0;
     setStatus({ phase: 'submitting' });
     try {
       await reviseMutation.mutateAsync({
         planId: plan.id,
-        revision: {
-          monthlyInflowEur: draft.liquidity.monthlyInflowEur,
-          reserveEur: draft.liquidity.reserveEur,
-          remainingMonths: draft.months,
-          positions: draft.positions,
-          disposals: revisionChanges.newDisposals,
-          sourceCashAssetIds: draft.liquidity.sourceCashAssetIds,
-          removedDisposalAssetIds: revisionChanges.removedDisposalAssetIds,
-          movedDisposalMonthIndexes: revisionChanges.movedDisposalMonthIndexes,
-        },
-        input: { allAssets, deps: DEPS, today: new Date() },
+        revision,
+        input: { allAssets, deps: DEPS, today: revise.today, transactions: revise.transactions, ignored: revise.ignored, expectedRevision, model: modelWrite() },
       });
-    } catch (error) {
-      setStatus({ phase: 'error', message: describeWriteError(error) });
-      return;
-    }
-    if (await finishWithModel()) {
       onSaved(plan.id);
       onClose();
+    } catch (error) {
+      setStatus({ phase: 'error', message: describeWriteError(error) });
     }
   };
 
   const canProceedFromStep2 = isWholeSum(weightsSum) && draft.positions.length > 0;
-  const preview = useMemo(
-    () => (step === 3 ? buildDraftPreview({ draft, allAssets, targets, band, compare: compareAllocations, deps: DEPS }) : null),
-    [step, draft, allAssets, targets, band],
-  );
+  const previewContext = useMemo(() => ({ plan, revise, allAssets, assetsById, targets, band }), [plan, revise, allAssets, assetsById, targets, band]);
+  const preview = useMemo(() => (step === 3 ? previewOf(draft, previewContext) : null), [step, draft, previewContext]);
+  const refusal = revised && !revised.ok ? describeRevisionRefusal(revised, assetsById) : null;
   // Coverage (D9/§5.5): `preview.totals` always SUMS to L (splitTowardTarget redistributes whatever
   // is available), so a shortfall shows only by comparing L against the IDEAL deficit —
   // Σ max(0, target%×B − currentValue) — computed the same way `computeTotalPurchases` does.
   const coveragePct = useMemo(() => {
     if (!preview) return null;
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    const { states } = preview;
     const B = states.reduce((sum, s) => sum + s.currentValueEur, 0) + preview.liquidity.L;
     const totalDeficit = states.filter((s) => !s.unpriced).reduce((sum, s) => sum + Math.max(0, (s.targetPercentage / 100) * B - s.currentValueEur), 0);
     if (totalDeficit <= 0.5) return null;
     const pct = Math.min(100, (preview.liquidity.L / totalDeficit) * 100);
     return pct >= 99.5 ? null : pct;
-  }, [preview, draft.positions, draft.disposals, assetsById]);
+  }, [preview]);
   const step3Summary = preview
     ? describeStep3Summary({
         months: preview.schedule.installments.length,
@@ -746,11 +777,11 @@ export function AccumulationPlanDialog({
   const stepThreeTodayPct = useMemo(() => {
     const map = new Map<string, number>();
     if (!preview) return map;
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    const states = preview.todayStates;
     const base = states.reduce((sum, state) => sum + state.currentValueEur, 0);
     for (const state of states) map.set(state.positionId, base > 0 ? (state.currentValueEur / base) * 100 : 0);
     return map;
-  }, [preview, draft.positions, draft.disposals, assetsById]);
+  }, [preview]);
   const stepThreeClasses = useMemo(() => {
     if (!preview) return [];
     const live = new Set<string>();
@@ -764,8 +795,8 @@ export function AccumulationPlanDialog({
   const modalStatus = describeModalStatus(status, {
     idle: figureProblem
       ? [{ text: figureProblem }]
-      : firstIssue
-      ? [{ text: firstIssue }]
+      : (firstIssue ?? refusal)
+      ? [{ text: (firstIssue ?? refusal) as string }]
       : step === 2 && weightsMessage
         ? [{ text: weightsMessage }]
         : step === 3
@@ -784,9 +815,9 @@ export function AccumulationPlanDialog({
   const settledPreview = useMemo(
     () =>
       step === 2 && settledDraft.positions.length > 0
-        ? buildDraftPreview({ draft: settledDraft, allAssets, targets, band, compare: compareAllocations, deps: DEPS })
+        ? previewOf(settledDraft, previewContext)
         : null,
-    [step, settledDraft, allAssets, targets, band],
+    [step, settledDraft, previewContext],
   );
   return (
     <>
@@ -794,7 +825,7 @@ export function AccumulationPlanDialog({
         open={open}
         onClose={onClose}
         width="xl"
-        eyebrow={describeAccumuloDialogEyebrow(step, revise)}
+        eyebrow={describeAccumuloDialogEyebrow(step, !!revise)}
         title={ACCUMULO_STEP_TITLES[step]}
         reading={modalStatus}
         footer={
@@ -808,10 +839,8 @@ export function AccumulationPlanDialog({
               <Button onClick={() => setStep((step + 1) as 2 | 3)} disabled={(step === 2 && !canProceedFromStep2) || figureProblem !== null}>
                 {ACCUMULO_ACTION_NEXT}
               </Button>
-            ) : modelWriteFailed ? (
-              <Button onClick={onClose}>{ACCUMULO_ACTION_CLOSE_EDITOR}</Button>
             ) : revise ? (
-              <Button onClick={() => void handleRevise()} disabled={isDemo || status.phase === 'submitting' || issues.length > 0 || figureProblem !== null}>
+              <Button onClick={() => void handleRevise()} disabled={isDemo || status.phase === 'submitting' || issues.length > 0 || refusal !== null || figureProblem !== null}>
                 {ACCUMULO_ACTION_SAVE_REVISION}
               </Button>
             ) : (
@@ -836,7 +865,7 @@ export function AccumulationPlanDialog({
                 {ACCUMULO_STEP1_NAME}
                 <Input
                   value={draft.name}
-                  disabled={revise}
+                  disabled={!!revise}
                   maxLength={60}
                   onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))}
                   onBlur={() => setDraft((prev) => (prev.name.trim() ? prev : { ...prev, name: 'Piano di accumulo' }))}
@@ -959,7 +988,7 @@ export function AccumulationPlanDialog({
 
               <div className="text-[13px] text-foreground">
                 <span className="mb-1 block">{ACCUMULO_STEP1_START_MONTH}</span>
-                <Select disabled={revise} value={draft.startMonth} onValueChange={(value) => setDraft((prev) => ({ ...prev, startMonth: value }))}>
+                <Select disabled={!!revise} value={draft.startMonth} onValueChange={(value) => setDraft((prev) => ({ ...prev, startMonth: value }))}>
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -997,12 +1026,18 @@ export function AccumulationPlanDialog({
                     <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.disposalProceedsEur)}</dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt className="text-muted-foreground">{describeStep1InflowsLabel(draft.months)}</dt>
+                    <dt className="text-muted-foreground">{describeStep1InflowsLabel(liquidity.inflowMonths, started)}</dt>
                     <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.inflowTotalEur)}</dd>
                   </div>
+                  {liquidity.committedEur > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">{ACCUMULO_STEP1_L_COMMITTED}</dt>
+                      <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.committedEur)}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between border-t border-border pt-1.5">
                     <dt className="text-muted-foreground">{ACCUMULO_STEP1_L_MONTHLY}</dt>
-                    <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(draft.months > 0 ? liquidity.L / draft.months : 0)}</dd>
+                    <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.installments > 0 ? liquidity.L / liquidity.installments : 0)}</dd>
                   </div>
                   <p className="text-[11px] text-muted-foreground">{ACCUMULO_STEP1_L_MONTHLY_NOTE}</p>
                 </dl>
@@ -1040,7 +1075,7 @@ export function AccumulationPlanDialog({
                 targets={targets}
                 targetLeverageRatio={targetLeverageRatio}
                 idealAllocation={idealAllocation}
-                liquidityL={liquidity?.L ?? 0}
+                baseEur={optimizerBaseEur}
                 band={band}
                 onApply={(weightsByPositionKey, snapshot) => {
                   setDraft((prev) => ({
@@ -1404,6 +1439,7 @@ export function AccumulationPlanDialog({
           </div>
           <PlanDraftSidePanel
             preview={settledPreview}
+            started={started}
             months={draft.months}
             band={band}
             weightsSum={weightsSum}
@@ -1432,7 +1468,7 @@ export function AccumulationPlanDialog({
               <label className="flex items-center gap-2 text-[13px] text-foreground">
                 <Checkbox
                   checked={updateModel}
-                  disabled={status.phase === 'submitting' || modelWriteFailed}
+                  disabled={status.phase === 'submitting'}
                   onCheckedChange={(checked) => setUpdateModelChoice(checked === true)}
                 />
                 {ACCUMULO_STEP3_UPDATE_MODEL}

@@ -346,6 +346,9 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP5 | Strategia, senza toccare il salvataggio di target e regola | normale | — |
 | SP6 | Calcola dai criteri | critico | SP3 |
 
+**Stato (2026-12-28)**: SP1 e SP2 scritte insieme sul branch `claude/project-thread-jgzsh6`, in attesa della review di Codex sul diff
+e del giro sul Mac; regole di area in [guide/accumulo.md](../guide/accumulo.md).
+
 SP1 e SP2 vanno su `main` insieme: con il solo SP1 l'avviso di oggi confronterebbe due calendari diversi.
 
 ## 11. Punti aperti
@@ -390,3 +393,35 @@ D-SP16–19. Restavano due punti, corretti dopo la verifica e **non riletti da C
 | --- | --- | --- |
 | B2 sotto la riserva le entrate si investivano tutte; impegni futuri | zero applicato alla fine, minimo sui mesi dopo | § 5.3, casi 21–23 |
 | B7 Conferma su un'operazione eliminata o modificata | rilettura delle operazioni nella transazione, sul server | § 5.4, casi 24–26 |
+
+## 14. Review del diff di SP1 + SP2 (Codex, 28/12/2026)
+
+Su `59f3492`: «approvabile con correzioni». Tutti i rilievi sono accolti; ogni blocco ha una regressione che fallisce sul
+codice di prima, con il conto a mano nel test («review D1», «review B2» e così via).
+
+| Rilievo | Correzione |
+| --- | --- |
+| D1 vendita del giorno di attivazione contata due volte | stesso giorno: decide quando è stata registrata |
+| D2 arretrati al prezzo salvato nelle proiezioni | quote × prezzo di oggi ovunque (`amountToday`) |
+| D3 acquisto senza prezzo da confermare impegnava di nuovo la cassa | una riga già in Movimenti non deve più nulla |
+| D4 «Cambia il piano» stampava una disponibilità diversa dal calendario | la stessa sequenza dei mesi (`summarizeAvailability`), con la riga «Acquisti in sospeso» |
+| D5 residuo finto dopo l'ultima rata comprata in parte | residuo sempre dai soldi veri |
+| D6 misura vecchia su una chiusura nuova | la misura porta il `confirmedAt` della sua chiusura |
+| D7 bozza cancellata senza guardare la versione | versione controllata; tolta la cancellazione del modello, mai usata |
+| D8 dopo l'ultimo mese un rientro nel passato | finiti i mesi: nessuna rata aperta, nessun rientro, verdetto proprio |
+| B1 riporto negativo di un capello, «Registra» rifiutato | riporto mai sotto zero |
+| B2 operazione collegata e poi modificata | «Collegamento perso»; «Da ricollegare» in tessera, «Scollega» nel Calendario |
+| D9, D10, B3 | «Annulla salto»; niente scritture durante il caricamento; calendario con righe doppie rifiutato |
+
+**Ricontrollo** (28/12, su `358715b`): chiusi D1, D2, D3, D5, D6, D7, D8 e B1. Due varianti di D4 e B2 restavano aperte; sono
+corrette dopo il ricontrollo e **non rilette da Codex** (D-WF-27: decide il proprietario).
+
+| Rilievo | Correzione |
+| --- | --- |
+| D4 anteprima della revisione ai valori salvati, righe saltate comprese; «Oggi» toglieva due volte una vendita da confermare | l'anteprima legge il piano come lo stampa il calendario; «Oggi» e la base dell'ottimizzatore vengono dallo stesso calcolo |
+| B2 vendita cambiata da 1 × 100 € a 2 × 50 € ancora «Eseguita»; a piano finito nessun «Scollega» per una vendita | si salvano anche le quote vendute; «Da ricollegare» sta anche nella tessera del piano concluso |
+| Note: tolleranza asimmetrica, riserva non detta nel pannello | 2% sull'importo salvato; riga «riserva da ricostituire» |
+
+Limiti noti: i collegamenti fatti prima di `planRef` tollerano il 2% sull'importo (in valuta estera si salvava la stima del
+modulo), quelli nuovi mezzo centesimo; una vendita collegata prima di questa versione non ha le quote salvate, quindi una
+modifica che lascia uguale l'importo non si vede.

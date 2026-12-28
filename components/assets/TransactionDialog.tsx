@@ -34,7 +34,7 @@
  *     past month turns the settlement clause into a warning — the balance moves today, not then.
  */
 
-import type { AssetTransactionMutationResult } from '@/lib/services/assetTransactionService';
+import type { AssetTransactionMutationResult, PlanLinkRequest } from '@/lib/services/assetTransactionService';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -163,7 +163,9 @@ interface TransactionDialogProps {
    * starts from it instead of the plain estimate. Still a prefill: the figure on the broker's statement wins when typed.
    */
   prefill?: { type: 'buy' | 'sell'; quantity: number; linkedCashAssetId?: string; note?: string; withheldTaxEur?: number };
-  /** Called once a NEW trade is saved: the server's result, the form data and the estimated EUR unit price (the PAC links its line with them). */
+  /** The accumulation plan's line a new trade executes: the server writes both, or neither. */
+  planLink?: PlanLinkRequest;
+  /** Called once a NEW trade is saved: the server's result, the form data and the estimated EUR unit price. */
   onCreated?: (result: AssetTransactionMutationResult, data: AssetTransactionFormData, priceEur: number) => void;
 }
 
@@ -210,7 +212,7 @@ function describeTradeChoice(label: string, asset: Asset, units: number | null, 
   return `${label} · ${cachedFormatCurrencyEUR(units * estimateTradePriceEur(asset, price))}`;
 }
 
-export function TransactionDialog({ open, onClose, asset: named, transaction, prefill, onCreated }: TransactionDialogProps) {
+export function TransactionDialog({ open, onClose, asset: named, transaction, prefill, planLink, onCreated }: TransactionDialogProps) {
   const { ownerId } = useActiveAccount();
   const isDemo = useDemoMode();
   const reducedMotion = useReducedMotion();
@@ -541,7 +543,7 @@ export function TransactionDialog({ open, onClose, asset: named, transaction, pr
           ...(taxValue !== undefined ? { withheldTaxEur: taxValue } : {}),
           note: noteValue,
         };
-        const result = await createMutation.mutateAsync({ ...formData, ...(needsOpening && withOpening ? { withOpening: true } : {}) });
+        const result = await createMutation.mutateAsync({ ...formData, ...(needsOpening && withOpening ? { withOpening: true } : {}), planLink });
         onCreated?.(result, formData, estimateTradePriceEur(asset, formData.pricePerUnit));
         toast.success(
           result.realizedPnlEur !== undefined

@@ -93,6 +93,12 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   Admin SDK can `tx.get(query)` in a transaction. Reads stay client-SDK; auth = `assertCanAccessAccount`.
 - All reads before any writes; `resolveTradePriceEur` (network) resolves BEFORE the transaction; derived fields written
   DIRECTLY in-tx, not via `updateAsset`.
+- **A trade can close a line of the accumulation plan** (SP2, `doc/accumulo-semplice/README.md` § 5.4): the POST takes
+  `planLink` and the plan is read, checked and written in the trade's own transaction (`closeLineWithTrades`); a plan
+  that moved on, or accounts that hold less than on screen, refuse the trade too (`PlanWriteRefusal` → 409). The trade
+  keeps `planRef`; `POST /api/accumulation-plans/[planId]/lines` sets it on a trade already recorded («Conferma») or
+  takes it off («Scollega»). Editing or deleting such a trade leaves the plan alone: the line then reads «Collegamento
+  perso».
 - **Migration is idempotent**: meta doc present → done; else one baseline BUY per eligible asset, batched ≤400, **meta
   doc written LAST**. Mutation hooks invalidate a TRIPLE: `assetTransactions.all` + `assets.all` + `dashboard.overview`.
 - **The first-trade guard and its remedy** (2026-11-24): an asset with a tracked quantity and NO operation refuses its

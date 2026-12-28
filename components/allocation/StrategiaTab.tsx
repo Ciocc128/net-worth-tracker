@@ -68,7 +68,7 @@ import {
 import { STRATEGIA_ANCHORS } from '@/lib/utils/allocationChain';
 import { isPlanDone } from '@/lib/utils/accumuloSummary';
 import type { TargetsDraftController } from '@/lib/hooks/useTargetsDraft';
-import { useOpenAccumuloPlan } from '@/lib/hooks/useOpenAccumuloPlan';
+import type { LiveAccumulo } from '@/lib/hooks/useLiveAccumuloPlan';
 import { useModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { cn } from '@/lib/utils';
@@ -122,6 +122,8 @@ export interface StrategiaGoalPreview {
 
 export interface StrategiaTabProps {
   ownerId: string;
+  /** The open plan on today's figures, computed once by the page (doc/accumulo-semplice § 5.1). */
+  accumulo: LiveAccumulo;
   allAssets: Asset[];
   /** The targets in force as SAVED: the model and the criteria read them, never the draft. */
   targets: AssetAllocationTarget | null;
@@ -146,6 +148,7 @@ export interface StrategiaTabProps {
 
 export function StrategiaTab({
   ownerId,
+  accumulo,
   allAssets,
   targets,
   band,
@@ -165,11 +168,11 @@ export function StrategiaTab({
   const { classes, cashUseFixedAmount, cashFixedAmount, userAge, riskFreeRate, autoCalculate } = slice;
 
   // ─── Block 2's reads: the model and the open plan, the keys Accumulo shares ───────────────
-  const { plan, currentIndex } = useOpenAccumuloPlan(ownerId);
+  const plan = accumulo.live?.settled ?? null;
   const modelQuery = useModelPortfolio(ownerId);
   const model = modelQuery.data ?? null;
   const sections = useMobileSections({ route: 'allocation', tab: 'strategia', sections: STRATEGIA_SECTIONS });
-  const liveCriteriaPlan = plan && plan.status === 'active' && !isPlanDone(plan, currentIndex) ? plan : null;
+  const liveCriteriaPlan = plan && plan.status === 'active' && !isPlanDone(plan, accumulo.currentIndex) ? plan : null;
   const [objectivesOpen, setObjectivesOpen] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
 

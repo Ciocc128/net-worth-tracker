@@ -15,13 +15,15 @@ import { cachedFormatCurrencyEUR, formatNumberIt, formatPercentageIt } from '@/l
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { ClassDriftChart } from '@/components/allocation/ClassDriftChart';
 import { TargetTick } from '@/components/allocation/TargetTick';
-import { describeBandReentry, describeInstallmentAverage, monthLabelLong } from '@/lib/utils/accumulationNarrative';
+import { describeBandReentry, describeDraftInflows, describeInstallmentAverage, monthLabelLong } from '@/lib/utils/accumulationNarrative';
 
 type DraftPreview = ReturnType<typeof buildDraftPreview>;
 
 interface PlanDraftSidePanelProps {
   preview: DraftPreview | null;
   months: number;
+  /** A revision of a plan already running: its months count from this one. */
+  started: boolean;
   band: RebalanceBand;
   weightsSum: number;
   targetLeverageRatio: number;
@@ -36,7 +38,7 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
   );
 }
 
-export function PlanDraftSidePanel({ preview, months, band, weightsSum, targetLeverageRatio }: PlanDraftSidePanelProps) {
+export function PlanDraftSidePanel({ preview, months, started, band, weightsSum, targetLeverageRatio }: PlanDraftSidePanelProps) {
   const [picked, setPicked] = useState<number | null>(null);
   const weightsOk = Math.abs(weightsSum - 100) <= 0.01;
   if (!preview) {
@@ -59,7 +61,7 @@ export function PlanDraftSidePanel({ preview, months, band, weightsSum, targetLe
     ([, data]) => data && (Math.abs(data.currentPct) >= 0.05 || Math.abs(data.targetPct) >= 0.05),
   );
   const selectedIndex = Math.min(picked ?? 0, months);
-  const reentry = describeBandReentry(trajectory, 0, band, { draft: true });
+  const reentry = describeBandReentry(trajectory, 0, trajectory[0]?.byClass ?? {}, { draft: true });
 
   return (
     <aside aria-label="Effetto dei pesi" className="flex flex-col gap-2 self-start rounded-xl bg-muted p-3.5">
@@ -73,13 +75,15 @@ export function PlanDraftSidePanel({ preview, months, band, weightsSum, targetLe
         </p>
       )}
       <Line label="dai conti, tolta la riserva" value={cachedFormatCurrencyEUR(liquidity.availableNowEur)} />
-      {liquidity.disposalProceedsEur > 0 && <Line label="vendite al mese 1" value={cachedFormatCurrencyEUR(liquidity.disposalProceedsEur)} />}
+      {liquidity.reserveGapEur > 0 && <Line label="riserva da ricostituire, tolta" value={cachedFormatCurrencyEUR(liquidity.reserveGapEur)} />}
+      {liquidity.disposalProceedsEur > 0 && <Line label={started ? 'vendite del piano' : 'vendite al mese 1'} value={cachedFormatCurrencyEUR(liquidity.disposalProceedsEur)} />}
       {liquidity.inflowTotalEur > 0 && (
         <Line
-          label={`${cachedFormatCurrencyEUR(liquidity.inflowTotalEur / Math.max(months, 1))} al mese per ${months} mesi`}
+          label={describeDraftInflows(liquidity.inflowTotalEur / Math.max(liquidity.inflowMonths, 1), liquidity.inflowMonths, started)}
           value={cachedFormatCurrencyEUR(liquidity.inflowTotalEur)}
         />
       )}
+      {liquidity.committedEur > 0 && <Line label="acquisti in sospeso, tolti" value={cachedFormatCurrencyEUR(liquidity.committedEur)} />}
       <Line label="Totale da investire" value={cachedFormatCurrencyEUR(liquidity.L)} strong />
       <p className={`text-[12px] ${weightsOk ? 'text-positive' : 'text-destructive'}`} role="status">
         {weightsOk ? `Pesi a ${formatPercentageIt(weightsSum, 1)}: puoi andare avanti.` : `Pesi a ${formatPercentageIt(weightsSum, 1)}: devono fare 100%.`}

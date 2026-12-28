@@ -1,17 +1,15 @@
 /**
  * D-A9 (doc/pac-ottimizzatore/README.md): a plan sale still to do is worth TODAY's proceeds in the
- * recalibration (RP3), the revision (RP4) and the tile — never the figure frozen at activation.
+ * live installment, the revision (RP4) and the tile — never the figure frozen at activation.
  */
 import { describe, it, expect } from 'vitest';
 import type { Asset } from '@/types/assets';
 import type { AccumulationPlan, PlanDisposal } from '@/types/accumulationPlan';
 import { unitPriceEur } from '@/lib/utils/costBasisEur';
+import { buildRevisedPlan, resolveLivePlan } from '@/lib/utils/accumulationLivePlan';
 import {
-  buildRevisedPlan,
   computeUsableLiquidity,
   displayedProceedsOfDisposal,
-  recalibrateInstallment,
-  shouldProposeRecalibration,
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
 
@@ -41,6 +39,8 @@ const VWCE = makeAsset({ id: 'vwce', quantity: 0, currentPrice: 120 });
 // Saved at 5100 € (150 × 34), worth 150 × 33,1867 = 4978,005 € today.
 const EIMI = makeAsset({ id: 'eimi', quantity: 150, currentPrice: 33.1867 });
 const CASH = makeAsset({ id: 'cash', assetClass: 'cash', quantity: 1, currentPrice: 1000 });
+
+const NOVEMBER = new Date('2026-11-01T12:00:00Z');
 
 function byId(...assets: Asset[]): Map<string, Asset> {
   return new Map(assets.map((a) => [a.id, a]));
@@ -82,16 +82,13 @@ describe('D-A9 — a sale still to do at today’s proceeds', () => {
     const plan = buildPlan();
     const liquidity = computeUsableLiquidity(plan.liquidity, byId(VWCE, EIMI, CASH), plan.disposals, 3, deps);
     expect(liquidity.disposalProceedsEur).toBeCloseTo(4978.005, 6);
-    expect(liquidity.L).toBeCloseTo(1000 + 4978.005 + 3000, 6);
+    expect(liquidity.L).toBeCloseTo(1000 + 4978.005 + 2000, 6);
   });
 
-  it('the recalibration of month 2 suggests 24 shares (8978 € / 3 = 2992,67 €) and is proposed', () => {
-    const plan = buildPlan();
-    const result = recalibrateInstallment(plan, 2, byId(VWCE, EIMI, CASH), deps);
-    const line = result.lines.find((l) => l.positionId === 'p1')!;
-    expect(line.plannedQuantity).toBe(25);
-    expect(line.suggestedQuantity).toBe(24);
-    expect(shouldProposeRecalibration(result)).toBe(true);
+  it('the live installment of month 2 buys with today’s proceeds: 22 shares (7978 € / 3 = 2659,33 €)', () => {
+    const live = resolveLivePlan({ plan: buildPlan(), transactions: [], assetsById: byId(VWCE, EIMI, CASH), deps, today: NOVEMBER, ready: true });
+    expect(live.plan.installments[1].lines.map((l) => l.plannedQuantity)).toEqual([22]);
+    expect(live.plan.residualEur).toBeCloseTo(7978.005 - 66 * 120, 6);
   });
 
   it('a partial sale is valued at its shares × today’s price', () => {
@@ -120,9 +117,7 @@ describe('D-A9 — a sale still to do at today’s proceeds', () => {
     const result = buildRevisedPlan(
       plan,
       { monthlyInflowEur: 1000, reserveEur: 0, remainingMonths: 3, positions: plan.positions, disposals: [] },
-      byId(VWCE, EIMI, CASH),
-      deps,
-      new Date('2026-11-01T12:00:00Z')
+      { assetsById: byId(VWCE, EIMI, CASH), deps, today: NOVEMBER, transactions: [] }
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -130,9 +125,9 @@ describe('D-A9 — a sale still to do at today’s proceeds', () => {
     expect(result.liquidity.disposalProceedsEur).toBeCloseTo(4978.005, 6);
     expect(result.plan.disposals[0].estimatedProceedsEur).toBeCloseTo(4978.005, 6);
     expect(result.plan.disposals[0].monthIndex).toBe(1);
-    // 8978 € over 3 months at 120 € (2992,67 € a month, the carry rolling): 24 + 25 + 25 = 74 shares;
-    // at the frozen 5100 € (9100 €) it was 25 + 25 + 25 = 75.
-    expect(result.plan.installments.filter((i) => i.index >= 2).map((i) => i.lines[0]?.plannedQuantity)).toEqual([24, 25, 25]);
+    // 1000 + 4978 + 1000 × 2 = 7978 € over 3 months at 120 € (2659,33 € a month, the carry rolling): 22 + 22 + 22 = 66
+    // shares; at the frozen 5100 € (8100 €) the second month would reach 45.
+    expect(result.plan.installments.filter((i) => i.index >= 2).map((i) => i.lines[0]?.plannedQuantity)).toEqual([22, 22, 22]);
   });
 
   it('«Rivedi il piano» leaves an executed sale’s saved figures as they are', () => {
@@ -140,9 +135,7 @@ describe('D-A9 — a sale still to do at today’s proceeds', () => {
     const result = buildRevisedPlan(
       plan,
       { monthlyInflowEur: 1000, reserveEur: 0, remainingMonths: 3, positions: plan.positions, disposals: [] },
-      byId(VWCE, EIMI, CASH),
-      deps,
-      new Date('2026-11-01T12:00:00Z')
+      { assetsById: byId(VWCE, EIMI, CASH), deps, today: NOVEMBER, transactions: [] }
     );
     expect(result.ok && result.plan.disposals[0]).toEqual(plan.disposals[0]);
   });

@@ -244,15 +244,20 @@ export function bandForTarget(band: RebalanceBand, targetPercentage: number): nu
 }
 
 /**
+ * THE band comparison: a drift exactly on the edge is inside. The tolerance is floating-point noise only —
+ * `75 − 70` computed from euro figures can read 5.000000000000001, and every surface must agree on it.
+ */
+export function isWithinBand(differencePp: number, bandPp: number): boolean {
+  return Math.abs(differencePp) <= bandPp + 1e-9;
+}
+
+/**
  * Classify a signed drift (current − target, in p.p.) against a band.
  * Positive drift = over-allocated → VENDI; negative = under-allocated → COMPRA.
- * Uses strict comparison so a drift exactly on the band edge reads as OK,
- * matching `compareAllocations` (`> 2` / `< -2`).
  */
 export function deriveAction(difference: number, bandPp: number): AllocationAction {
-  if (difference > bandPp) return 'VENDI';
-  if (difference < -bandPp) return 'COMPRA';
-  return 'OK';
+  if (isWithinBand(difference, bandPp)) return 'OK';
+  return difference > 0 ? 'VENDI' : 'COMPRA';
 }
 
 /**
@@ -299,13 +304,11 @@ export type ClassBandState = 'in' | 'below' | 'above';
 
 /**
  * The state of one row against the band of its target, from the same drift that gives the action:
- * a drift exactly on the edge is in the band (the strict comparison of `deriveAction`).
+ * a drift exactly on the edge is in the band (`isWithinBand`).
  */
 export function classBandState(data: Pick<AllocationData, 'difference' | 'targetPercentage'>, band: RebalanceBand): ClassBandState {
-  const b = bandForTarget(band, data.targetPercentage);
-  if (data.difference > b) return 'above';
-  if (data.difference < -b) return 'below';
-  return 'in';
+  if (isWithinBand(data.difference, bandForTarget(band, data.targetPercentage))) return 'in';
+  return data.difference > 0 ? 'above' : 'below';
 }
 
 /**

@@ -133,7 +133,7 @@ import {
   activeClassGaps,
   buildClassBandRows,
   estimatePlanSaleTax,
-  findBandReentries,
+  resolvePlanEffects,
   isActingCure,
   planSaleNodes,
   resolveAllocazioneSections,
@@ -230,9 +230,8 @@ import { PerClasseTile } from '@/components/allocation/tiles/PerClasseTile';
 import { EsposizioneTile } from '@/components/allocation/tiles/EsposizioneTile';
 import { PrevidenzaTile } from '@/components/allocation/tiles/PrevidenzaTile';
 import { AllocazioneDettaglio } from '@/components/allocation/AllocazioneDettaglio';
-import { useOpenAccumuloPlan } from '@/lib/hooks/useOpenAccumuloPlan';
+import { useLiveAccumuloPlan } from '@/lib/hooks/useLiveAccumuloPlan';
 import { isPlanDone, summarizePacMonth } from '@/lib/utils/accumuloSummary';
-import { projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 
 const TaxLossesDialog = lazyComponent(() => import('@/components/allocation/TaxLossesDialog').then((m) => m.TaxLossesDialog));
@@ -290,9 +289,6 @@ export default function AllocationPage() {
     setSeenTabParam(tabParam);
     setActiveTab(getInitialTab(tabParam));
   }
-  // The accumulation plan the Bilanciamento verdict names in place of Versa (PO3).
-  const { plansQuery, plan: openPlan, currentIndex: pacMonthIndex } = useOpenAccumuloPlan(ownerId ?? undefined);
-  const pac = useMemo(() => summarizePacMonth(openPlan, pacMonthIndex), [openPlan, pacMonthIndex]);
   const queryClient = useQueryClient();
 
   // ─── The reads: three keys, shared with every other page (2026-09-29) ──────────
@@ -312,6 +308,12 @@ export default function AllocationPage() {
   const loadFailed = assetsError || settingsError || goalsError;
   // Full, unfiltered asset list — the Previdenza tile's «tutto il patrimonio» needs every role.
   const allAssets = useMemo(() => assetsData ?? [], [assetsData]);
+  // The accumulation plan the Bilanciamento verdict names in place of Versa (PO3), with its live calendar: the one
+  // the chain, the review and the Accumulo tab read too (doc/accumulo-semplice § 5.1).
+  const accumulo = useLiveAccumuloPlan(ownerId ?? undefined, allAssets, assetsQuery.isSuccess);
+  const { plansQuery, currentIndex: pacMonthIndex, live: livePlan } = accumulo;
+  const openPlan = livePlan?.plan;
+  const pac = useMemo(() => summarizePacMonth(openPlan, pacMonthIndex), [openPlan, pacMonthIndex]);
   const modelQuery = useModelPortfolio(ownerId);
   const model = modelQuery.data ?? null;
   usePreloadWhenIdle(LAZY_TABS, !loading && !loadFailed);
@@ -532,15 +534,26 @@ export default function AllocationPage() {
   // «N classi su M» and is never named «in linea» — «Immobili · OK · 0 €» was a verdict on a void
   // while the Previdenza tile printed the same class at 60.000 € (`isDormantClass`).
   const activeGaps = useMemo(() => activeClassGaps(gaps), [gaps]);
-  // D-RB8: with an active plan, a class out of its band that the plan's trajectory brings back inside
+  // D-SP15: with an active plan, a class out of its band today that the plan's trajectory leaves inside to the end
   // says «rientra con il piano a {mese}» instead of an action — the same projection as Classi del piano.
-  const reentries = useMemo(() => {
-    if (!openPlan || openPlan.status !== 'active' || isPlanDone(openPlan, pacMonthIndex) || !targets || !bandedAllocation) return undefined;
-    const outOfBand = activeGaps.filter((gap) => gap.action !== 'OK').map((gap) => gap.assetClass);
-    if (outOfBand.length === 0) return undefined;
-    const trajectory = projectClassTrajectory({ plan: openPlan, allAssets, installments: openPlan.installments, targets, band, compare: compareAllocations, currentIndex: pacMonthIndex });
-    return findBandReentries({ trajectory, fromIndex: Math.min(Math.max(pacMonthIndex, 0), openPlan.months), band, outOfBand });
-  }, [openPlan, pacMonthIndex, targets, bandedAllocation, activeGaps, allAssets, band]);
+  const pacActive = !!openPlan && openPlan.status === 'active' && !isPlanDone(openPlan, pacMonthIndex);
+  const settledPlan = livePlan?.settled;
+  // The page's classes read the trial band; the review only the saved one (§ 5.6).
+  const { page: planEffect, review: savedPlanEffect } = useMemo(
+    () =>
+      pacActive && settledPlan && targets
+        ? resolvePlanEffects({
+            plan: settledPlan,
+            currentIndex: pacMonthIndex,
+            allAssets,
+            targets,
+            compare: compareAllocations,
+            trial: { band, byAssetClass: bandedAllocation?.byAssetClass },
+            saved: { band: rebalanceRule.band, byAssetClass: allocation?.byAssetClass },
+          })
+        : { page: undefined, review: undefined },
+    [pacActive, settledPlan, targets, pacMonthIndex, allAssets, band, bandedAllocation, rebalanceRule.band, allocation],
+  );
   // ─── The review's proposal (RC2's engine, on the page's own allocation and the SAVED rule) ─────
   const labelOfAsset = useMemo(() => {
     const byId = new Map(allAssets.map((asset) => [asset.id, asset]));
@@ -556,7 +569,6 @@ export default function AllocationPage() {
   }, [reviewAccountChoice, cashAccounts, allAssets, model, settings?.dividendCashAssetId]);
   const reviewCashIn = previewValue(reviewCashInput) ?? 0;
   const reviewLosses = useMemo(() => liveTaxLosses(settings?.taxLosses, reviewDate), [settings?.taxLosses, reviewDate]);
-  const pacActive = !!openPlan && openPlan.status === 'active' && !isPlanDone(openPlan, pacMonthIndex);
   const reviewResult = useMemo<ReviewResult | null>(() => {
     if (!allocation || allocation.marketValue <= 0) return null;
     return buildRebalanceReview({
@@ -567,15 +579,15 @@ export default function AllocationPage() {
       assets: allAssets,
       model,
       losses: reviewLosses,
-      activePlan: pacActive ? { reentries: reentries ?? {} } : null,
+      activePlan: savedPlanEffect ?? null,
       deps: { valueOf: calculateAssetValue, priceOf: unitPriceEur },
     });
-  }, [allocation, reviewDate, reviewCashIn, rebalanceRule, allAssets, model, reviewLosses, pacActive, reentries]);
+  }, [allocation, reviewDate, reviewCashIn, rebalanceRule, allAssets, model, reviewLosses, savedPlanEffect]);
 
   // The states of the classes against the band (D-RB5): the verdict, the ring, «Fuori banda», Per classe.
   const bandRows = useMemo(
-    () => buildClassBandRows({ gaps: activeGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, reentries }),
-    [activeGaps, band, rebalanceRule, bandedAllocation, reentries],
+    () => buildClassBandRows({ gaps: activeGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, ...planEffect }),
+    [activeGaps, band, rebalanceRule, bandedAllocation, planEffect],
   );
   const bandSummary = useMemo(() => summarizeBandRows(bandRows), [bandRows]);
   const classStates = useMemo(
@@ -1161,6 +1173,7 @@ export default function AllocationPage() {
               <AccumuloTab
                 fallback={<TileGridSkeleton cells={ACCUMULO_SKELETON_CELLS} className="mt-4" />}
                 ownerId={ownerId}
+                accumulo={accumulo}
                 allAssets={allAssets}
                 targets={targets}
                 band={rebalanceRule.band}
@@ -1184,6 +1197,7 @@ export default function AllocationPage() {
               <StrategiaTab
                 fallback={<TileGridSkeleton verdict={false} cells={STRATEGIA_SKELETON_CELLS} className="mt-4" />}
                 ownerId={ownerId}
+                accumulo={accumulo}
                 allAssets={allAssets}
                 targets={targets}
                 band={rebalanceRule.band}

@@ -14,7 +14,7 @@ import {
   stepTrajectoryCursor,
   summarizePacMonth,
 } from '@/lib/utils/accumuloSummary';
-import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeUpcomingPurchases } from '@/lib/utils/accumulationNarrative';
+import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeCalendarMonthStatus, describeUpcomingPurchases } from '@/lib/utils/accumulationNarrative';
 import { formatStripFigure, validateStrip } from '@/lib/utils/verdictStrip';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import type { ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
@@ -97,6 +97,19 @@ describe('buildAccumuloVerdict', () => {
     expect(verdict.tone).toBe('warning');
   });
 
+  it('active, a month that buys nothing says so instead of «0 € in 0 acquisti»', () => {
+    const installments = activePlan([]).installments;
+    installments[0] = { ...installments[0], lines: [line('z', 500)] };
+    const verdict = buildAccumuloVerdict({ ...base, plan: plan({ installments }) });
+    expect(verdict.headline).toBe('Rata di ottobre: nessun acquisto, 1 in ritardo.');
+  });
+
+  it('the calendar: a month without lines is neither to do nor done', () => {
+    expect(describeCalendarMonthStatus(0, false)).toBe('Nessun acquisto');
+    expect(describeCalendarMonthStatus(2, false)).toBe('Da fare');
+    expect(describeCalendarMonthStatus(2, true)).toBe('Eseguita');
+  });
+
   it('appends the re-entry sentence', () => {
     const p = activePlan([line('a', 1000)]);
     const verdict = buildAccumuloVerdict({ ...base, plan: p, reentry: 'Tutte le classi sono già in banda.' });
@@ -109,6 +122,17 @@ describe('buildAccumuloVerdict', () => {
     expect(verdict.headline).toMatch(/^Piano concluso: investiti .* su .*\.$/);
     expect(verdict.tone).toBe('positive');
     expect(narrativeToText(verdict.sentence)).toBe('Chiudilo per aprirne un altro.');
+  });
+
+  it('review D8: the months are over with something late → no installment of the month, what is left to close', () => {
+    const p = { ...activePlan([line('a', 1000), line('b', 500)]), disposals: [{ assetId: 's', estimatedProceedsEur: 300, status: 'planned' as const }] };
+    const verdict = buildAccumuloVerdict({ ...base, plan: p, currentIndex: 13 });
+    expect(verdict.headline).toBe('I mesi del piano sono finiti: restano 2 acquisti e 1 vendita da chiudere.');
+    expect(verdict.tone).toBe('warning');
+    // 11 months at 1.000 € done, 1.500 € still to do.
+    expect(flat(narrativeToText(verdict.sentence))).toBe('Investiti finora 11.000 € su 12.500 €.');
+    expect(summarizePacMonth(p, 13)).toBeNull();
+    expect(selectAccumuloStrip({ verdictInput: resolveAccumuloVerdictInput({ ...base, plan: p, currentIndex: 13 }), trajectory: [], currentIndex: 12 })).toEqual([]);
   });
 
   // Criterion 23 (doc/ribilanciamento-2027 § 5.9): without the Piano's sales, the next money follows the rule.

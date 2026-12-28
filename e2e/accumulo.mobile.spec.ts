@@ -4,7 +4,7 @@
  * doc/contributi-upstream/composizione-mobile.md § 3).
  *
  * PERCHÉ ESISTE: la pagina era una pila di sei tessere aperte; ora ha il verdetto tagliato dopo la prima
- * frase («Il perché · il rientro nella banda»), una striscia di celle da pollice, LA tessera Questo mese
+ * frase («Il perché · il rientro nella banda»), una striscia di celle da pollice, LA tessera della rata del mese
  * aperta e quattro righe chiuse nell'ordine del DOM. Il solo browser può provare che le celle sono un
  * bersaglio da pollice, che aprono ciò che dicono, che i pannelli chiusi sono vuoti e `inert`, che la
  * memoria sopravvive al reload e ha la chiave DELLA SCHEDA (non quella di Bilanciamento), che nessun
@@ -18,7 +18,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
-import { removeAccumuloFixture, seedAccumuloFixture } from './accumuloFixture';
+import { MONTH_TILE, removeAccumuloFixture, seedAccumuloFixture } from './accumuloFixture';
 
 const TOUCH_FLOOR = 44;
 const STORAGE_KEY = 'mobile-sections:allocation:accumulo';
@@ -35,7 +35,7 @@ test.afterAll(removeAccumuloFixture);
 async function openAccumulo(page: Page): Promise<void> {
   await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
   await expect(page.getByRole('region', { name: 'Verdetto sul piano di accumulo' })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole('region', { name: 'Questo mese' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('region', { name: MONTH_TILE })).toBeVisible({ timeout: 30_000 });
 }
 
 /** Elementi oltre il bordo destro di `main`, nominati (doc/guide/convenzioni.md → Tailwind Breakpoints). */
@@ -53,14 +53,14 @@ async function measureOverflow(page: Page) {
 }
 
 test.describe('Accumulo, composto per un telefono', () => {
-  test('la prima schermata: tre celle da pollice, Questo mese aperta, una riga chiusa e vuota', async ({ page }) => {
+  test('la prima schermata: tre celle da pollice, la rata del mese aperta, una riga chiusa e vuota', async ({ page }) => {
     await openAccumulo(page);
 
     // Le tre celle: la rata, l'investito e la classe più lontana dalla banda (o «tutte in soglia»).
     const cells = stripOf(page).getByRole('button');
     await expect(cells).toHaveCount(3);
     await expect(cells.nth(0)).toContainText(/^Rata di /);
-    await expect(cells.nth(0)).toHaveAccessibleName(/, apre questo mese$/);
+    await expect(cells.nth(0)).toHaveAccessibleName(/, apre la rata del mese$/);
     await expect(cells.nth(1)).toContainText(/^Investito/);
     await expect(cells.nth(1)).toHaveAccessibleName(/, apre Classi del piano$/);
     await expect(cells.nth(2)).toContainText(/(sopra|sotto|tutte in soglia)/);
@@ -74,9 +74,9 @@ test.describe('Accumulo, composto per un telefono', () => {
     const why = page.getByRole('button', { name: /^Il perché · il rientro nella banda/ });
     await expect(why).toHaveAttribute('aria-expanded', 'false');
 
-    // «Calendario», «Rivedi il piano» e «Interrompi» restano bersagli da pollice in LA tessera.
-    const month = page.getByRole('region', { name: 'Questo mese' });
-    for (const name of ['Calendario', 'Rivedi il piano', 'Interrompi']) {
+    // «Calendario», «Cambia il piano» e «Interrompi il piano» restano bersagli da pollice in LA tessera.
+    const month = page.getByRole('region', { name: MONTH_TILE });
+    for (const name of ['Calendario', 'Cambia il piano', 'Interrompi il piano']) {
       const box = (await month.getByRole('button', { name }).boundingBox())!;
       expect(box.height, name).toBeGreaterThanOrEqual(TOUCH_FLOOR);
     }
@@ -105,10 +105,10 @@ test.describe('Accumulo, composto per un telefono', () => {
     await expect(page.getByText(/tutto il piano è in banda|già in banda|fuori banda/).first()).toBeVisible();
   });
 
-  test('«Rata di …» porta a Questo mese, che non si chiude mai', async ({ page }) => {
+  test('«Rata di …» porta alla rata del mese, che non si chiude mai', async ({ page }) => {
     await openAccumulo(page);
     await stripOf(page).getByRole('button', { name: /^Rata di / }).click();
-    const month = page.getByRole('region', { name: 'Questo mese' });
+    const month = page.getByRole('region', { name: MONTH_TILE });
     await expect(month).toBeInViewport();
     await expect(page.locator('#acc-mese button:focus')).toHaveCount(1);
     // LA tessera non è una riga: nessun trigger dentro.
@@ -120,7 +120,7 @@ test.describe('Accumulo, composto per un telefono', () => {
     // Una memoria scritta prima di RU8, con il modello e i criteri aperti.
     await page.evaluate((key) => localStorage.setItem(key, '["acc-criteri","acc-modello"]'), STORAGE_KEY);
     await page.reload({ waitUntil: 'load' });
-    await expect(page.getByRole('region', { name: 'Questo mese' })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('region', { name: MONTH_TILE })).toBeVisible({ timeout: 60_000 });
     await expect(trigger(page, 'acc-classi')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#acc-modello-trigger, #acc-criteri-trigger')).toHaveCount(0);
 
@@ -129,7 +129,7 @@ test.describe('Accumulo, composto per un telefono', () => {
     // La memoria di Bilanciamento non si muove.
     expect(await page.evaluate(() => localStorage.getItem('mobile-sections:allocation'))).toBeNull();
     await page.reload({ waitUntil: 'load' });
-    await expect(page.getByRole('region', { name: 'Questo mese' })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('region', { name: MONTH_TILE })).toBeVisible({ timeout: 60_000 });
     await expect(trigger(page, 'acc-classi')).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -144,14 +144,14 @@ test.describe('Accumulo, composto per un telefono', () => {
       );
     expect(await orderClasses()).toEqual([]);
 
-    // L'ordine verticale è quello del DOM: Questo mese, poi Classi del piano.
+    // L'ordine verticale è quello del DOM: la rata del mese, poi Classi del piano.
     const names = await page.evaluate(() => {
       const main = document.querySelector('main')!;
       return [...main.querySelectorAll<HTMLElement>('section.rounded-2xl')]
         .filter((el) => el.checkVisibility())
         .map((el) => ({ name: el.getAttribute('aria-label'), top: Math.round(el.getBoundingClientRect().top) }));
     });
-    expect(names.map((s) => s.name)).toEqual(['Questo mese', 'Classi del piano']);
+    expect(names.map((s) => s.name)).toEqual([MONTH_TILE, 'Classi del piano']);
     expect(names.every((s, i) => i === 0 || s.top >= names[i - 1].top - 1), JSON.stringify(names)).toBe(true);
 
     await page.getByRole('button', { name: 'Apri tutte' }).click();
@@ -163,12 +163,12 @@ test.describe('Accumulo, composto per un telefono', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.locator('main [id$="-trigger"]')).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Le cifre del verdetto' })).toBeHidden();
-    // A 1440 Questo mese (7) e Classi del piano (5) sulla stessa riga.
-    const desktop = await page.evaluate(() => {
+    // A 1440 la rata del mese (7) e Classi del piano (5) sulla stessa riga.
+    const desktop = await page.evaluate((tile) => {
       const rect = (label: string) => document.querySelector(`section[aria-label="${label}"]`)!.getBoundingClientRect();
-      return { mese: rect('Questo mese'), classi: rect('Classi del piano') };
-    });
+      return { mese: rect(tile), classi: rect('Classi del piano') };
+    }, MONTH_TILE);
     expect(desktop.classi.left, 'Classi del piano nella colonna destra').toBeGreaterThan(desktop.mese.right - 1);
-    expect(Math.abs(desktop.classi.top - desktop.mese.top), 'Classi del piano alla quota di Questo mese').toBeLessThanOrEqual(1);
+    expect(Math.abs(desktop.classi.top - desktop.mese.top), 'Classi del piano alla quota della rata del mese').toBeLessThanOrEqual(1);
   });
 });

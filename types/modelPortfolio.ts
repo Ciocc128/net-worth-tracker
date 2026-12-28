@@ -22,6 +22,8 @@ export interface ModelPortfolio {
   origin: 'manual' | 'optimizer';
   /** The same type the PAC stores: documents the calculation the weights started from. */
   optimizerSnapshot?: OptimizerSnapshot;
+  /** Raised by every write and checked inside its transaction; absent = 0. */
+  revision?: number;
   updatedAt: Date;
 }
 

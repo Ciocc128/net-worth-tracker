@@ -3,15 +3,15 @@
  * un file, due progetti — `tablet` (768×1024) e `tablet-landscape` (1024×768) — che si ramifica sulla
  * larghezza, sull'account base con il fixture di `e2e/accumuloFixture.ts` (un modello e UN piano attivo,
  * la terza rata aperta). Una riga chiusa, Classi del piano (RU8: il modello e i criteri sono in Strategia);
- * in orizzontale nell'indice accanto al verdetto e a Questo mese. Solo geometria: le parole sono dei file phone e di
+ * in orizzontale nell'indice accanto al verdetto e alla rata del mese. Solo geometria: le parole sono dei file phone e di
  * Vitest (`__tests__/tabletComposition.test.ts` tiene dove va ogni riga a 768 e l'aritmetica dello stage).
  *
- * LA tessera (Questo mese) è alta: non si asserisce che la prima riga chiusa stia sopra la piega (si
+ * LA tessera (la rata) è alta: non si asserisce che la prima riga chiusa stia sopra la piega (si
  * misura con `npm run mobile:census`, che registra la riga sotto la pill con un `raisedBy`).
  */
 
 import { test, expect, type Page } from '@playwright/test';
-import { removeAccumuloFixture, seedAccumuloFixture } from './accumuloFixture';
+import { MONTH_TILE, removeAccumuloFixture, seedAccumuloFixture } from './accumuloFixture';
 import {
   expectGridAcrossMain,
   expectLandscapeStage,
@@ -43,7 +43,7 @@ async function open(page: Page): Promise<void> {
 }
 
 test.describe('Allocazione › Accumulo, composta per un tablet', () => {
-  test('due colonne a 768 con Questo mese su entrambe; lo stage in orizzontale a 1024', async ({ page }) => {
+  test('due colonne a 768 con la rata del mese su entrambe; lo stage in orizzontale a 1024', async ({ page }) => {
     await open(page);
     const fold = await foldOf(page);
     if (isLandscape(page)) {
@@ -73,7 +73,7 @@ test.describe('Allocazione › Accumulo, composta per un tablet', () => {
     await expectNoOverflow(page);
   });
 
-  test('a 1440 la griglia è quella di una pagina aperta lì: dodici tracce, nessuna riga, Questo mese e Classi del piano affiancate', async ({ page }) => {
+  test('a 1440 la griglia è quella di una pagina aperta lì: dodici tracce, nessuna riga, la rata del mese e Classi del piano affiancate', async ({ page }) => {
     await open(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     const grid = gridOfLead(page);
@@ -81,9 +81,9 @@ test.describe('Allocazione › Accumulo, composta per un tablet', () => {
     await expect(page.locator('main [id$="-trigger"]')).toHaveCount(0);
     await expectGridAcrossMain(page, grid);
     const [mese, classi] = await Promise.all(
-      ['Questo mese', 'Classi del piano'].map((name) => rectOf(page.locator(`section[aria-label="${name}"]`))),
+      [MONTH_TILE, 'Classi del piano'].map((name) => rectOf(page.locator(`section[aria-label="${name}"]`))),
     );
     expect(classi.x, 'Classi del piano nella colonna destra').toBeGreaterThan(mese.right - 1);
-    expect(Math.abs(classi.y - mese.y), 'Classi del piano alla quota di Questo mese').toBeLessThanOrEqual(1);
+    expect(Math.abs(classi.y - mese.y), 'Classi del piano alla quota della rata del mese').toBeLessThanOrEqual(1);
   });
 });

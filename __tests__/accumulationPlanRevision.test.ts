@@ -1,23 +1,23 @@
 /**
- * A3 — the PAC's partial sales (RP2), «Rivedi il piano» (RP4) and the recalibration proposal (RP3),
- * on the dossier's fixture F (doc/pac-ottimizzatore/README.md § 8, PP1–PP7).
+ * A3 — the PAC's partial sales (RP2) and «Rivedi il piano» (RP4) on the dossier's fixture F
+ * (doc/pac-ottimizzatore/README.md § 8, PP1–PP6), with the figures of doc/accumulo-semplice § 5: the first month's
+ * inflow is not counted (D-SP16) and the last month pools what every position has left.
  */
 import { describe, it, expect } from 'vitest';
 import type { Asset } from '@/types/assets';
 import type { AccumulationPlan, PlanDisposal, PlanLiquidity, PlanPosition } from '@/types/accumulationPlan';
 import { unitPriceEur } from '@/lib/utils/costBasisEur';
+import { buildRevisedPlan as revisePlan, type RevisedPlanResult } from '@/lib/utils/accumulationLivePlan';
 import {
-  buildRevisedPlan,
+  computeAvailability,
   computeTotalPurchases,
   computeUsableLiquidity,
-  findFirstIntactInstallment,
+  consecutiveSlots,
   proceedsOfDisposal,
-  recalibrateInstallment,
   resolvePositionStates,
   scheduleInstallments,
   seedDisposalsFromSale,
-  shouldProposeRecalibration,
-  recalibrationQuantities,
+  type PlanRevisionInput,
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
 import { validateDraftAgainstAssets } from '@/lib/utils/accumulationPlanSchema';
@@ -54,7 +54,11 @@ function planOnF() {
   const liq = computeUsableLiquidity(liquidity, assets, disposals, 10, deps);
   const states = resolvePositionStates(positions, assets, deps, disposals);
   const totals = computeTotalPurchases(states, liq.L);
-  const schedule = scheduleInstallments(totals, states, 10, '2026-11');
+  const schedule = scheduleInstallments({
+    states,
+    slots: consecutiveSlots('2026-11', 10),
+    availability: computeAvailability({ sourceCashEur: liq.sourceCashEur, liquidity, disposals, committed: [], assetsById: assets, deps, currentIndex: 1, lastIndex: 10 }),
+  });
   const plan: AccumulationPlan = {
     id: 'p', userId: 'u1', name: 'PAC', status: 'active', startMonth: '2026-11', months: 10, liquidity, positions,
     disposals, installments: schedule.installments, residualEur: schedule.residualEur,
@@ -63,28 +67,37 @@ function planOnF() {
   return { assets, liq, totals, schedule, plan };
 }
 
+const buildRevisedPlan = (plan: AccumulationPlan, revision: PlanRevisionInput, assetsById: Map<string, Asset>, today: Date): RevisedPlanResult =>
+  revisePlan(plan, revision, { assetsById, deps, today, transactions: [] });
+/** The fourth installment's month: where the revisions below are made. */
+const FEBRUARY = new Date('2027-02-10T12:00:00Z');
+
 const qty = (plan: AccumulationPlan, index: number, positionId: string) =>
   plan.installments.find((i) => i.index === index)?.lines.find((l) => l.positionId === positionId)?.plannedQuantity ?? 0;
 
 describe('RP2 — partial sales (PP1)', () => {
-  it('PP1: L0 26.000, L 31.000, purchases 22.300 / 8.700, the calendar and the 100 € residual', () => {
+  it('PP1: L 30.500, purchases 21.950 / 8.550, the calendar and the 20 € residual', () => {
     const { liq, totals, schedule } = planOnF();
-    expect(liq.L0).toBeCloseTo(26000, 2);
-    expect(liq.L).toBeCloseTo(31000, 2);
-    expect(totals.pv).toBeCloseTo(22300, 2);
-    expect(totals.px).toBeCloseTo(8700, 2);
+    // 30.000 − 10.000 + 6.000 + 500 × 9 = 30.500. Base 12.000 + 6.000 + 30.500 = 48.500: VWCE 33.950 − 12.000, XDEM
+    // 14.550 − 6.000.
+    expect(liq.L).toBeCloseTo(30500, 2);
+    expect(totals.pv).toBeCloseTo(21950, 2);
+    expect(totals.px).toBeCloseTo(8550, 2);
     const rows = (id: string) => schedule.installments.map((i) => i.lines.find((l) => l.positionId === id)?.plannedQuantity ?? 0);
-    expect(rows('pv')).toEqual([18, 19, 18, 19, 18, 19, 19, 18, 19, 18]);
-    expect(rows('px')).toEqual([14, 15, 14, 15, 14, 15, 14, 15, 14, 15]);
-    expect(schedule.residualEur).toBeCloseTo(100, 2);
+    // 2.195 a month at 120 €: 18, 36, 54, 73, 91, 109, 128, 146, 164, 182 cumulated; 855 at 60 €: 14, 28, 42, 57, 71,
+    // 85, 99, 114, 128, 142. What is left, 110 + 30 = 140 €, buys one more VWCE (the widest gap): 20 €.
+    expect(rows('pv')).toEqual([18, 18, 18, 19, 18, 18, 19, 18, 18, 19]);
+    expect(rows('px')).toEqual([14, 14, 14, 15, 14, 14, 14, 15, 14, 14]);
+    expect(schedule.residualEur).toBeCloseTo(20, 2);
   });
 
-  it('without the sale netted out, the purchases would be 26.500 / 4.500', () => {
+  it('without the sale netted out, the purchases would be 26.150 / 4.350', () => {
     const assets = byId(vwce(), xdem(), conto());
     const liq = computeUsableLiquidity(liquidity, assets, [sale()], 10, deps);
     const totals = computeTotalPurchases(resolvePositionStates(positions, assets, deps), liq.L);
-    expect(totals.pv).toBeCloseTo(26500, 2);
-    expect(totals.px).toBeCloseTo(4500, 2);
+    // Base 24.000 + 30.500 = 54.500: 38.150 − 12.000, 16.350 − 12.000.
+    expect(totals.pv).toBeCloseTo(26150, 2);
+    expect(totals.px).toBeCloseTo(4350, 2);
   });
 
   it('an executed sale no longer comes off the position (it already left the ledger)', () => {
@@ -113,22 +126,25 @@ describe('RP4 — «Rivedi il piano» (PP2–PP4)', () => {
     monthlyInflowEur: 800, reserveEur: 10000, remainingMonths: 7, positions: plan.positions, disposals: [], ...overrides,
   });
 
-  it('PP2: k = 4, L0 18.320, L 23.920, purchases 17.170 / 6.750, calendar, residual 40, months 10, one revision', () => {
+  it('PP2: k = 4, L 23.120, purchases 16.610 / 6.510, calendar, residual 20, months 10, one revision', () => {
     const { plan, assets } = afterThreeRates();
     const before = JSON.stringify(plan.installments.filter((i) => i.index <= 3));
-    const result = buildRevisedPlan(plan, revision(plan), assets, deps, new Date('2026-12-01'));
+    const result = buildRevisedPlan(plan, revision(plan), assets, FEBRUARY);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.firstIndex).toBe(4);
-    expect(result.liquidity.L0).toBeCloseTo(18320, 2);
-    expect(result.liquidity.L).toBeCloseTo(23920, 2);
+    // 28.320 − 10.000 + 800 × 6. Base 18.600 + 8.580 + 23.120 = 50.300: 35.210 − 18.600, 15.090 − 8.580.
+    expect(result.liquidity.L).toBeCloseTo(23120, 2);
     const revised = result.plan;
     expect(JSON.stringify(revised.installments.filter((i) => i.index <= 3))).toBe(before);
     expect(revised.installments.map((i) => i.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(revised.installments[3].month).toBe('2027-02');
-    expect([4, 5, 6, 7, 8, 9, 10].map((i) => qty(revised, i, 'pv'))).toEqual([20, 20, 21, 20, 21, 20, 21]);
-    expect([4, 5, 6, 7, 8, 9, 10].map((i) => qty(revised, i, 'px'))).toEqual([16, 16, 16, 16, 16, 16, 16]);
-    expect(revised.residualEur).toBeCloseTo(40, 2);
+    // The first three rates left 105 € of VWCE (6.585 − 54 × 120) and 45 € of XDEM: 105 + 2.357,86 a month at 120 €
+    // cumulates 20, 40, 59, 79, 99, 118, 138; 45 + 923,57 at 60 € 16, 31, 46, 62, 77, 93, 108. The 80 € left at the
+    // end buy one more XDEM.
+    expect([4, 5, 6, 7, 8, 9, 10].map((i) => qty(revised, i, 'pv'))).toEqual([20, 20, 19, 20, 20, 19, 20]);
+    expect([4, 5, 6, 7, 8, 9, 10].map((i) => qty(revised, i, 'px'))).toEqual([16, 15, 15, 16, 15, 16, 16]);
+    expect(revised.residualEur).toBeCloseTo(20, 2);
     expect(revised.months).toBe(10);
     expect(revised.revisions).toHaveLength(1);
     expect(revised.revisions![0]).toMatchObject({ fromIndex: 4, before: { monthlyInflowEur: 500, months: 10 } });
@@ -136,24 +152,23 @@ describe('RP4 — «Rivedi il piano» (PP2–PP4)', () => {
 
   it('PP3: 10 months remaining → 13; 58 → months_range', () => {
     const { plan, assets } = afterThreeRates();
-    const ok = buildRevisedPlan(plan, revision(plan, { remainingMonths: 10 }), assets, deps, new Date());
+    const ok = buildRevisedPlan(plan, revision(plan, { remainingMonths: 10 }), assets, FEBRUARY);
     expect(ok.ok && ok.plan.months).toBe(13);
-    const bad = buildRevisedPlan(plan, revision(plan, { remainingMonths: 58 }), assets, deps, new Date());
+    const bad = buildRevisedPlan(plan, revision(plan, { remainingMonths: 58 }), assets, FEBRUARY);
     expect(bad).toEqual({ ok: false, issue: 'months_range' });
   });
 
   it('PP4: an installment with an executed line is not revised, k moves to the next', () => {
     const { plan, assets } = afterThreeRates();
     plan.installments[3].lines[0].status = 'executed';
-    expect(findFirstIntactInstallment(plan)?.index).toBe(5);
-    const result = buildRevisedPlan(plan, revision(plan, { remainingMonths: 6 }), assets, deps, new Date());
+    const result = buildRevisedPlan(plan, revision(plan, { remainingMonths: 6 }), assets, FEBRUARY);
     expect(result.ok && result.firstIndex).toBe(5);
   });
 
   it('nothing to revise when every installment is touched', () => {
     const { plan, assets } = afterThreeRates();
     for (const i of plan.installments) i.lines.forEach((l) => { l.status = 'skipped'; });
-    expect(buildRevisedPlan(plan, revision(plan), assets, deps, new Date())).toEqual({ ok: false, issue: 'nothing_to_revise' });
+    expect(buildRevisedPlan(plan, revision(plan), assets, FEBRUARY)).toEqual({ ok: false, issue: 'nothing_to_revise' });
   });
 });
 
@@ -186,26 +201,6 @@ describe('RP2 — validation (PP5) and seeding from the targeted sale (PP6)', ()
   });
 });
 
-describe('RP3 — the recalibration proposal (PP7)', () => {
-  it('absent when nothing moves, present when a line goes 18 → 17, quiet after «Lascia così»', () => {
-    const { plan, assets } = planOnF();
-    const calm = recalibrateInstallment(plan, 1, assets, deps);
-    expect(shouldProposeRecalibration(calm)).toBe(false);
-
-    // A price rise on VWCE moves the first line down by a share.
-    const moved = recalibrateInstallment(plan, 1, byId({ ...vwce(), currentPrice: 130 }, xdem(), conto()), deps);
-    const changed = moved.lines.some((l) => Math.abs(l.suggestedQuantity - l.plannedQuantity) >= 1);
-    expect(changed).toBe(true);
-    expect(shouldProposeRecalibration(moved)).toBe(true);
-
-    const dismissed = { quantities: recalibrationQuantities(moved) };
-    expect(shouldProposeRecalibration(moved, dismissed)).toBe(false);
-
-    const again = recalibrateInstallment(plan, 1, byId({ ...vwce(), currentPrice: 140 }, xdem(), conto()), deps);
-    expect(shouldProposeRecalibration(again, dismissed)).toBe(true);
-  });
-});
-
 import {
   describeClosedPlanDrift,
   describeClosedPlanInstallments,
@@ -215,19 +210,7 @@ import {
   suggestMonthlyInflow,
 } from '@/lib/utils/accumulationNarrative';
 import { selectClosedPlans, summarizeClosedPlan } from '@/lib/utils/accumuloSummary';
-import { buildRegisteredLinePatch } from '@/lib/utils/accumulationPlanUtils';
 import type { AssetAllocationTarget } from '@/types/assets';
-
-describe('RP5 — «Registra» (PP8)', () => {
-  it('links the line with the returned id, quantity and quantity × EUR price', () => {
-    expect(buildRegisteredLinePatch('tx1', 18, 120)).toEqual({
-      status: 'executed',
-      transactionIds: ['tx1'],
-      executedQuantity: 18,
-      executedAmountEur: 2160,
-    });
-  });
-});
 
 describe('RP6 — Piani conclusi (PP9)', () => {
   it('reads 6 / 6, 24.318 € su 24.500 €, the period and the largest final drift', () => {

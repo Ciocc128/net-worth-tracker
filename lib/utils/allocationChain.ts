@@ -17,7 +17,7 @@ import type { TargetSource } from '@/lib/utils/targetsDraft';
 import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
 import { addMonths } from '@/lib/utils/accumulationPlanUtils';
 import { monthLabelLong, monthLabelShort } from '@/lib/utils/accumulationNarrative';
-import { findOpenInstallment, isPlanDone } from '@/lib/utils/accumuloSummary';
+import { findOpenInstallment, isPlanDone, summarizeInstallment } from '@/lib/utils/accumuloSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 
 export type AllocationTabId = 'bilanciamento' | 'strategia' | 'accumulo';
@@ -202,14 +202,10 @@ export function buildInstallmentCell(input: ChainPlanInput): CellBody {
   }
   const installment = findOpenInstallment(plan, input.currentIndex);
   if (!installment) return { title: 'Rata del mese', figure: '—', compactFigure: '—', detail: 'nessuna rata', tone: 'default' };
-  // The lines the verdict counts (`summarizePacMonth`): a skipped line and an empty planned one are not purchases.
-  const lines = installment.lines.filter((line) => line.status !== 'skipped' && (line.plannedQuantity > 0 || line.status !== 'planned'));
-  const total = lines.reduce((sum, line) => sum + (line.status === 'executed' ? (line.executedAmountEur ?? line.plannedAmountEur) : line.plannedAmountEur), 0);
-  const executed = lines.filter((line) => line.status === 'executed').length;
-  const allClosed = installment.lines.every((line) => line.status !== 'planned');
+  const { lines, totalEur: total, executedCount: executed, closed: allClosed } = summarizeInstallment(installment);
   const purchases = lines.length === 1 ? 'acquisto registrato' : 'acquisti registrati';
   const title = `Rata di ${monthLabelLong(installment.month, false)}`;
-  const detail = allClosed ? 'registrata' : `${executed} di ${lines.length} ${purchases}`;
+  const detail = lines.length === 0 ? 'nessun acquisto' : allClosed ? 'registrata' : `${executed} di ${lines.length} ${purchases}`;
   return { title, figure: euro(total), compactFigure: euro(total), detail, tone: 'default' };
 }
 

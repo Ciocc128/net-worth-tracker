@@ -77,6 +77,8 @@ export const ROUTE_TABLE: RouteRow[] = [
   { route: 'ai/assistant/threads/[threadId]', method: 'GET', kind: 'owner', request: (account) => ({ query: { userId: account }, params: { threadId: 'thread-1' } }) },
   { route: 'ai/assistant/threads/[threadId]', method: 'DELETE', kind: 'owner', request: (account) => ({ query: { userId: account }, params: { threadId: 'thread-1' } }) },
 
+  { route: 'accumulation-plans/[planId]/lines', method: 'POST', kind: 'owner', request: (account) => ({ body: { userId: account }, params: { planId: 'plan-1' } }), note: 'the plan is re-read and its owner checked inside the transaction' },
+
   { route: 'asset-transactions', method: 'POST', kind: 'owner', request: body({ transaction: {} }) },
   { route: 'asset-transactions/[transactionId]', method: 'PUT', kind: 'owner', request: (account) => ({ body: { userId: account, updates: {} }, params: { transactionId: 'tx-1' } }) },
   { route: 'asset-transactions/[transactionId]', method: 'DELETE', kind: 'owner', request: (account) => ({ query: { userId: account }, params: { transactionId: 'tx-1' } }) },

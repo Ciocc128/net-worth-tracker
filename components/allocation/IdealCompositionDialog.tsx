@@ -34,6 +34,7 @@ import {
 import { planMemberAssetIds, weightsToSeedPositions, seedDisposalsFromSale, unitPriceEur } from '@/lib/utils/accumulationPlanUtils';
 import { groupMembers, modelGroups, proposalToModelWeights, describeModelExclusions, MODEL_NO_TRADABLE_INSTRUMENTS } from '@/lib/utils/modelPortfolio';
 import { useSaveModelPortfolio } from '@/lib/hooks/useModelPortfolio';
+import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { toast } from 'sonner';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
@@ -144,6 +145,8 @@ export function IdealCompositionDialog({
 }: IdealCompositionDialogProps) {
   const isDemo = useDemoMode();
   const saveModel = useSaveModelPortfolio(ownerId);
+  // The model this window opened on: one saved elsewhere meanwhile refuses the save (D-SP14).
+  const [expectedRevision] = useState(() => modelRevision(model));
   const [amountInput, setAmountInput] = useState(EMPTY_DRAFT);
   const [mode, setMode] = useState<OptimizerMode>('ideal');
   const [calcRequested, setCalcRequested] = useState(false);
@@ -287,6 +290,7 @@ export function IdealCompositionDialog({
     if (!result || result.status !== 'ok' || !modelFit || modelFit.portfolioWeights.length === 0) return;
     try {
       await saveModel.mutateAsync({
+        expectedRevision,
         input: { weights: modelFit.portfolioWeights, origin: 'optimizer', optimizerSnapshot: buildSnapshot(result) },
         allAssets,
       });

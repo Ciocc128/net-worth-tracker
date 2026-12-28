@@ -852,6 +852,7 @@ describe('describePacOverlap', () => {
 
   it('says what the plan buys this month and that this plan does not count it', () => {
     expect(plain(describePacOverlap(pac))).toBe('Il piano di accumulo compra questo mese 4.207 € in 7 strumenti; gli ordini non ne tengono conto.');
+    expect(plain(describePacOverlap({ ...pac, monthTotalEur: 0, instrumentCount: 0 }))).toBe('Questo mese il piano di accumulo non compra niente.');
     expect(plain(describePacOverlap({ ...pac, instrumentCount: 1 }))).toBe('Il piano di accumulo compra questo mese 4.207 € in 1 strumento; gli ordini non ne tengono conto.');
   });
 

@@ -384,7 +384,7 @@ describe('the key the pending writes are counted by', () => {
   });
 
   interface TradeMutation {
-    onSettled: () => void;
+    onSettled: (result: undefined, error: null, variables: object) => void;
     onSuccess: (result: { paymentsSynced: boolean }) => void;
   }
   const useTradeMutations = () =>
@@ -393,7 +393,7 @@ describe('the key the pending writes are counted by', () => {
   it('should reread the ledger and the assets when any of the three settles, not only when it succeeds (REN5)', () => {
     for (const mutation of useTradeMutations()) {
       invalidateMock.mockClear();
-      mutation.onSettled();
+      mutation.onSettled(undefined, null, {});
       const keys = invalidateMock.mock.calls.map(([filter]) => filter.queryKey);
       expect(keys).toEqual(expect.arrayContaining([queryKeys.assetTransactions.all(OWNER), queryKeys.assets.all(OWNER)]));
     }
