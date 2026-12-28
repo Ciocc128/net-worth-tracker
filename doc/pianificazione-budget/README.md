@@ -573,6 +573,9 @@ forecast    = R + Σ C(m) + max(OA, I)
 «Aggiungili»  max(OA, I − G) + G
 ```
 
+Le somme di ogni voce perdono il residuo dei decimali binari (al milionesimo di euro, non al centesimo: le quote di `OA` restano precise), e così la cifra di
+«Usa» prima dell'arrotondamento: a mezzo passo l'ordine delle righe spostava «Usa» di 10 € (review di Codex, B1).
+
 `VoiceForecast` espone `OA` e le righe sostituite. **Non cambiano**: `total`, `monthly`, `monthsWithSpending`, `peakShare` e la proposta
 mese/anno (sono lo speso vero), `R`, `I`, `G`, `C(m)`, il minimo `⌈M⌉`, `F` (non somma le serie a parte) e le entrate.
 

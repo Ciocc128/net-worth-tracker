@@ -104,6 +104,12 @@ export function coveredMonths(
 
 /** Compared in whole cents: 80 against 100 is exactly 20%, whatever the floats say. */
 const cents = (value: number) => Math.round(value * 100);
+/**
+ * A sum of amounts without its float residue (419.99999999999994 is 420), to the millionth of a euro: the residue depends
+ * on the order of the rows, and on half a step of «Usa» it is worth 10 €. Far finer than a cent, so that a share such as
+ * 500 / 12 keeps its value.
+ */
+const withoutResidue = (value: number) => Math.round(value * 1e6) / 1e6;
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The rows of every recurring series, oldest first; on the same day by id, so that the order they were read in has no say. */
@@ -354,7 +360,7 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
     const item = { ...voice, id: '', amount: 0, order: 0, period: 'monthly' } as BudgetItem;
     const byMonth = new Map<number, number>();
     let total = 0;
-    // Summed on its own, not by difference: with cents a voice all in series would be left with a float residue to forecast.
+    // Summed on its own, not by difference: a voice all in series leaves exactly zero.
     let ordinaryHistory = 0;
     let spentInClosedMonths = 0;
     let spentToDate = 0;
@@ -390,6 +396,17 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       if (expenseMatchesItem(row, item)) seriesAhead += Math.abs(row.amount);
     }
 
+    // Every figure below comes from these sums: from here on the order the rows were read in has no say.
+    total = withoutResidue(total);
+    ordinaryHistory = withoutResidue(ordinaryHistory);
+    spentInClosedMonths = withoutResidue(spentInClosedMonths);
+    spentToDate = withoutResidue(spentToDate);
+    setAsideInClosedMonths = withoutResidue(setAsideInClosedMonths);
+    singlesAhead = withoutResidue(singlesAhead);
+    promised = withoutResidue(promised);
+    seriesAhead = withoutResidue(seriesAhead);
+    const monthTotals = Array.from(byMonth.values(), withoutResidue);
+
     const ordinaryMonthly = n > 0 ? ordinaryHistory / n : 0;
     let ordinaryAhead = ordinaryMonthly * months.remaining;
     const replaced: VoiceReplacement[] = [];
@@ -410,8 +427,8 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       months: n,
       total,
       monthly: n > 0 ? total / n : 0,
-      monthsWithSpending: Array.from(byMonth.values()).filter((value) => value > 0).length,
-      peakShare: total > 0 ? Math.max(...byMonth.values()) / total : 0,
+      monthsWithSpending: monthTotals.filter((value) => value > 0).length,
+      peakShare: total > 0 ? Math.max(...monthTotals) / total : 0,
       spentInClosedMonths,
       spentToDate,
       setAsideInClosedMonths,
@@ -435,7 +452,8 @@ export function buildVoiceForecast(voice: BudgetVoice, context: PlanContext): Vo
 
 // ─── Month or year, «Usa», and the period switch (§ 5.4) ──────────────────────
 
-const roundTo = (value: number, step: number) => Math.round(value / step) * step;
+// Without the residue of the divisions, or half a step could fall on the wrong side.
+const roundTo = (value: number, step: number) => Math.round(withoutResidue(value / step)) * step;
 const MIN_BUDGET = 10;
 
 /**

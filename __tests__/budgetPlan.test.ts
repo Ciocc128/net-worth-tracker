@@ -701,9 +701,11 @@ describe('the single expenses already in the calendar (IM3)', () => {
 
   it('takes a sum of cents on a multiple of 10 as that multiple', () => {
     // 68.39 + 24.59 + 74.19 + 2.83 = 170, but 170.00000000000003 in floats: the floor is 170, not 180.
-    const rows = [old, ...[68.39, 24.59, 74.19, 2.83].map((amount) => row(2027, 5, amount, 'casa'))];
+    const amounts = [68.39, 24.59, 74.19, 2.83];
+    expect(amounts.reduce((sum, amount) => sum + amount, 0)).toBeGreaterThan(170);
+    const rows = [old, ...amounts.map((amount) => row(2027, 5, amount, 'casa'))];
     const line = lineOf('casa', rows, CHRISTMAS, [item('casa', 250, 'annual')]);
-    expect(line.forecast.promised).toBeGreaterThan(170);
+    expect(line.forecast.promised).toBe(170);
     expect(fitVariableBudgets([line], 80, 12)).toMatchObject({ amounts: { 'b-casa': 170 } });
   });
 });
@@ -764,6 +766,13 @@ describe('the rows a series took the place of', () => {
     expect([rent.total, rent.monthly, proposePeriod(rent)]).toEqual([6000, 500, 'monthly']);
     expect(forecastAmount(rent, 'monthly', 12)).toBe(500);
     expect(forecastAmount(rent, 'annual', 12)).toBe(6000);
+    // b: March → November, 9 × 500 on 10 months = 450. c: 9 × 500 + 3 × 550 = 6150, 512.50 a month.
+    const average = (rows: Expense[]) => {
+      const read = forecastOf('affitto', rows);
+      return [read.total, read.monthly, proposePeriod(read)];
+    };
+    expect(average([row(2026, 2, 10, 'svago'), ...RENT.slice(3)])).toEqual([4500, 450, 'monthly']);
+    expect(average([...RENT.slice(0, 9), ...series(2026, 9, 12, 550, 'affitto')])).toEqual([6150, 512.5, 'monthly']);
     // The same rows make the type's and the subcategory's forecast.
     const inSub = RENT.map((r) => ({ ...r, subCategoryId: 'canone' }));
     const context = { rows: inSub, now: DECEMBER };
@@ -815,25 +824,55 @@ describe('the rows a series took the place of', () => {
     expect([replacedCount(twice), forecastOf('affitto', twice).forecast]).toEqual([9, 6500]);
   });
 
-  it('does not depend on the order of the rows (36, 46)', () => {
-    const rows = [
-      ...monthly(2025, 12, 12, 120, 'abbonamenti'), ...monthly(2025, 12, 11, 110, 'abbonamenti'), row(2026, 4, 120, 'abbonamenti'),
-      ...series(2026, 11, 12, 120, 'abbonamenti', 'b'), ...series(2027, 3, 10, 115, 'abbonamenti', 'a'),
-      yearly(2027, 4, 120, 'abbonamenti', 'c'), yearly(2027, 4, 120, 'abbonamenti', 'd'),
-      // Two rows of a series on the same day, one of which closes it: the id decides which is the last.
-      ...series(2026, 7, 5, 40, 'abbonamenti', 'e'), row(2026, 11, 40, 'abbonamenti', { isRecurring: true, recurringParentId: 'e', seriesEndConfirmedOn: '2026-11-10' }),
-    ];
-    const read = (list: Expense[]) => [
-      replacedBySeries(list, DECEMBER).map((r) => [r.first.id, r.rows.map(({ row: { id } }) => id)]),
-      forecastOf('abbonamenti', list).forecast.toFixed(6),
-    ];
-    const expected = read(rows);
-    // A fixed pseudo-random sequence: a failure repeats.
+  /** The rows in 40 other orders, from a fixed pseudo-random sequence: a failure repeats. */
+  function shuffles(rows: Expense[]): Expense[][] {
     let seed = 7;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 40; i++) {
-      const shuffled = rows.map((r) => ({ r, at: next() })).sort((a, b) => a.at - b.at).map(({ r }) => r);
-      expect(read(shuffled)).toEqual(expected);
+    return Array.from({ length: 40 }, () => rows.map((r) => ({ r, at: next() })).sort((a, b) => a.at - b.at).map(({ r }) => r));
+  }
+
+  it('does not depend on the order of the rows (36, 46)', () => {
+    // Ids by hand, «name-month», the history's months from 01 (December 2025) to 12 (November 2026).
+    const named = (name: string, list: Expense[]) => list.map((r, i) => ({ ...r, id: `${name}-${String(i + 1).padStart(2, '0')}` }));
+    const months = (name: string, list: number[]) => list.map((m) => `${name}-${String(m).padStart(2, '0')}`);
+    const rows = [
+      ...named('mano120', monthly(2025, 12, 12, 120, 'abbonamenti')),
+      ...named('mano110', monthly(2025, 12, 11, 110, 'abbonamenti')),
+      { ...row(2026, 4, 120, 'abbonamenti'), id: 'zeta-aprile' },
+      ...named('b', series(2026, 11, 12, 120, 'abbonamenti', 'b')),
+      ...named('a', series(2027, 3, 10, 118, 'abbonamenti', 'a')),
+      ...named('c', [yearly(2027, 4, 120, 'abbonamenti', 'c')]),
+      ...named('d', [yearly(2027, 4, 120, 'abbonamenti', 'd')]),
+      // The last two rows are of the same day: the higher id is the last, and it closes the series.
+      ...named('e', [...series(2026, 7, 5, 40, 'abbonamenti', 'e'), row(2026, 11, 40, 'abbonamenti', { isRecurring: true, recurringParentId: 'e', recurringFrequency: 'monthly', seriesEndConfirmedOn: '2026-11-10' })]),
+    ];
+    // Latest start first. April 2027: c and d (by series id) take the two 120 of April 2026, in the order of their ids.
+    // March 2027: a, 118, takes the 120 of every month (gap 2 against 8), in April the 110 left. November 2026: b finds no
+    // row by hand left in its month (k = 0) and takes the other 110, April being skipped. e has nothing near 40.
+    const expected = [
+      ['c-01', ['mano120-05']],
+      ['d-01', ['zeta-aprile']],
+      ['a-01', [...months('mano120', [1, 2, 3, 4]), 'mano110-05', ...months('mano120', [6, 7, 8, 9, 10, 11, 12])]],
+      ['b-01', months('mano110', [1, 2, 3, 4, 6, 7, 8, 9, 10, 11])],
+    ];
+    for (const list of [rows, ...shuffles(rows)]) {
+      expect(replacedBySeries(list, DECEMBER).map((r) => [r.first.id, r.rows.map(({ row: { id } }) => id)])).toEqual(expected);
+      // Nothing ordinary is left. B = (11 × 120 + 110) / 12 × 2 = 238.33; in the calendar 120 + 120 + 10 × 118 + 12 × 120 = 2860.
+      expect(forecastOf('abbonamenti', list).forecast).toBeCloseTo(3098.3333, 3);
+    }
+  });
+
+  it('proposes the same «Usa» in any order, half a step included (Codex review, B1)', () => {
+    // 40 by hand for 12 months, then a series from March: 7 × 34 + 2 × 33.96 + 34.08 = 340. B = 480 / 12 × 2 = 80.
+    // 420 / 12 = 35 → 40. Added up in calendar order the floats make 419.99999999999994, which rounded to 30.
+    const amounts = [34, 34, 34, 34, 34, 34, 34, 33.96, 33.96, 34.08];
+    const rows = [
+      ...monthly(2025, 12, 12, 40, 'abbonamenti'),
+      ...series(2027, 3, 10, 34, 'abbonamenti').map((r, i) => ({ ...r, amount: -amounts[i] })),
+    ];
+    for (const list of [rows, [...rows].reverse(), ...shuffles(rows)]) {
+      const used = forecastOf('abbonamenti', list);
+      expect([used.ordinaryAhead, used.seriesAhead, used.forecast, forecastAmount(used, 'monthly', 12)]).toEqual([80, 340, 420, 40]);
     }
   });
 
@@ -848,7 +887,8 @@ describe('the rows a series took the place of', () => {
     const before = (id: string, month: number) => row(2026, month, 100, 'affitto', { id });
     const forYearly = (rows: Expense[]) => replacedBySeries([...rows, yearly(2027, 8, 100, 'affitto')], DECEMBER).flatMap((r) => r.rows.map(({ row: { id } }) => id));
     expect(forYearly([before('a', 9), before('b', 8), before('c', 7)])).toEqual(['b']);
-    expect(forYearly([before('d', 10)])).toEqual([]);
+    // August 2027: 11 and 13 months before are in, 10 and 14 are out.
+    expect([10, 9, 7, 6].map((month) => forYearly([before(`m${month}`, month)]).length)).toEqual([0, 1, 1, 0]);
   });
 
   it('gives the plan its margin back (37)', () => {
