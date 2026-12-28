@@ -69,6 +69,10 @@ stati verificati nell'analizzatore: il dubbio sul tree-shaking di `radix-ui` res
 
 ### Registro dei tetti alzati
 
+**2026-12-28, giro Mac di PB4 (#419, `1dca17f` contro main 21f608ff, stessa sessione)**: `/dashboard/hall-of-fame` passa da
+653,0 a 653,1 KB gz (30 byte gz in un chunk iniziale), tetto 653 → 654; da confermare dal proprietario. `/dashboard/cashflow`
+passa da 870,5 a 871,2 e resta rossa di proposito con il tetto a 804; `/dashboard` e allocation sono rosse anche su main.
+
 **2026-12-07, giro Mac su main ae6e8835 (dopo #254)**: 17 voci su 17 sotto il tetto, nessun rialzo. `/dashboard/assets` è
 **al tetto**: 757,9 KB gz su main, 758,0 su 758 con le correzioni della finestra di eliminazione dello stesso giorno. La prossima
 aggiunta a Patrimonio alleggerisce qualcosa o alza il tetto.
