@@ -46,7 +46,8 @@ import { useActiveAccount } from '@/contexts/ActiveAccountContext';
 import { Dividend } from '@/types/dividend';
 import { FamilyMember } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
-import { useExpensesInRange, useExpenseBounds, useExpenseCategories } from '@/lib/hooks/useExpenses';
+import { useJudgedExpenses } from '@/lib/hooks/useJudgedExpenses';
+import { useExpenseBounds, useExpenseCategories } from '@/lib/hooks/useExpenses';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { useFreshness } from '@/lib/hooks/useFreshness';
@@ -124,19 +125,26 @@ export default function CashflowPage() {
   // Costo reads the whole collection, a centre being lifetime.
   const [trackingPeriod, setTrackingPeriod] = useState<Period>(() => currentMonthPeriod());
   const trackingExpensesWindow = useMemo(() => trackingWindow(trackingPeriod), [trackingPeriod]);
-  const expensesQuery = useExpensesInRange(ownerId, trackingExpensesWindow);
+  // With them, the rows set aside in those months and paid later still (doc/impegni-da-pagare § 9.4). Their read is not
+  // in `loadFailed`: without them the totals stand and only the judgement steps back.
+  const {
+    rows: trackingExpenses = EMPTY_EXPENSES,
+    setAside: setAsideExpenses,
+    windowQuery: expensesQuery,
+    setAsideQuery,
+  } = useJudgedExpenses(ownerId, trackingExpensesWindow);
   // What a window cannot say about the rest of the collection: the years the pickers offer.
   const { data: expenseBounds } = useExpenseBounds(ownerId);
   const categoriesQuery = useExpenseCategories(ownerId);
   const assetsQuery = useAssets(ownerId);
   const settingsQuery = useSettings(ownerId);
-  const { data: trackingExpenses = EMPTY_EXPENSES, isLoading: expensesLoading, isError: expensesError } = expensesQuery;
+  const { isLoading: expensesLoading, isError: expensesError } = expensesQuery;
   const { data: categories = [], isLoading: categoriesLoading, isError: categoriesError } = categoriesQuery;
   const { data: allAssets = [], isLoading: assetsLoading, isError: assetsError } = assetsQuery;
   const { data: settings, isLoading: settingsLoading, isError: settingsError } = settingsQuery;
   // The header's «Aggiornato alle…» while figures restored from the persisted cache are being
   // reread: Tracciamento's window and the three keys every tab paints from.
-  const freshness = useFreshness([expensesQuery, categoriesQuery, assetsQuery, settingsQuery]);
+  const freshness = useFreshness([expensesQuery, setAsideQuery, categoriesQuery, assetsQuery, settingsQuery]);
 
   // The optional tabs are null UNTIL the settings have answered (a tab appearing late, after an
   // async flip from false, moves the tab bar under the reader's cursor) — and settled on a failed
@@ -390,6 +398,7 @@ export default function CashflowPage() {
           <FigureMemory>
           <ExpenseTrackingTab
             windowExpenses={trackingExpenses}
+            setAsideExpenses={setAsideExpenses}
             period={trackingPeriod}
             onPeriodChange={setTrackingPeriod}
             bounds={expenseBounds}

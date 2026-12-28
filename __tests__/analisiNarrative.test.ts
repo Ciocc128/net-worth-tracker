@@ -26,7 +26,7 @@ import type { CategoryDeltaRow, TotalsPacing } from '@/lib/utils/comparisonDelta
 import type { SpendingAnomaly } from '@/lib/utils/cashflowComposition';
 import type { AnalisiPeriod, FlowSummary, SpendingPoint, TopExpenses, TypeFlowBreakdown } from '@/lib/utils/analisiSummary';
 import { summarizeSpendingRoleShares, type SpendingRolesSummary } from '@/lib/utils/spendingRoles';
-import { scheduledSentence } from '@/lib/utils/cashflowNarrative';
+import { scheduledSentence } from '@/lib/utils/cashflowSharedNarrative';
 import {
   buildAnalisiVerdict,
   collectPrintedFigures,

@@ -7,7 +7,8 @@
 import { cachedFormatCurrencyEUR, formatPercentage } from '@/lib/utils/formatters';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
 import type { Narrative, NarrativeSegment } from '@/lib/utils/narrative';
-import { typeFrameLabel, type BudgetMosaic, type MosaicCell, type MosaicExcludedRow } from '@/lib/utils/budgetMosaic';
+import { typeFrameLabel, type BudgetMosaic, type MosaicCell, type MosaicExcludedRow, type MosaicSpending } from '@/lib/utils/budgetMosaic';
+import { inMonth } from '@/lib/utils/judgedMonth';
 
 const prose = (text: string): NarrativeSegment => ({ text });
 const figure = (text: string): NarrativeSegment => ({ text, mono: true });
@@ -39,7 +40,7 @@ function leftList(cells: readonly MosaicCell[], limit = 4): NarrativeSegment[] {
 
 /** «Cena fuori fa il 76%.» — the largest cell's share of what the level used. */
 function concentration(mosaic: BudgetMosaic): NarrativeSegment[] {
-  const top = mosaic.cells.filter((c) => c.kind !== 'others').sort((a, b) => b.used - a.used)[0];
+  const top = mosaic.cells.filter((c) => c.kind !== 'others' && c.kind !== 'setAside').sort((a, b) => b.used - a.used)[0];
   if (!top || mosaic.used <= 0) return [];
   const share = (top.used / mosaic.used) * 100;
   return [prose(`${top.label} fa ${articleForPercent(share, 0)}`), figure(formatPercentage(share, 0)), prose('.')];
@@ -127,7 +128,7 @@ export function describeBudgetMosaic(mosaic: BudgetMosaic): Narrative | null {
     out.push(prose('.'));
     return out;
   }
-  const ranked = mosaic.cells.filter((c) => c.kind !== 'others').sort((a, b) => b.used - a.used);
+  const ranked = mosaic.cells.filter((c) => c.kind !== 'others' && c.kind !== 'setAside').sort((a, b) => b.used - a.used);
   if (ranked.length === 0 || mosaic.used <= 0) return null;
   const share = (ranked[0].used / mosaic.used) * 100;
   const out: NarrativeSegment[] = [prose(`${capitalise(articleForPercent(share, 0))}`), figure(formatPercentage(share, 0)), prose(` va in ${ranked[0].label}`)];
@@ -172,8 +173,12 @@ export function describeScheduledDays(days: readonly number[], undated = false):
 export function describeCellShort(cell: MosaicCell): string {
   const fig = describeCellFigure(cell);
   const base = `${cell.label} ${fig.used}${fig.of ? ` ${fig.of}` : ''}`;
-  const scheduled = cell.scheduled > 0 ? describeScheduledDays(cell.scheduledDays, cell.undatedAhead) : '';
-  return scheduled ? `${base} (${scheduled})` : base;
+  const parts = [
+    ...(cell.scheduled > 0 ? [describeScheduledDays(cell.scheduledDays, cell.undatedAhead)] : []),
+    // The «Accantonati» cell already says it with its name.
+    ...(cell.setAside > 0 && cell.kind !== 'setAside' ? [`${euro(cell.setAside)} accantonati`] : []),
+  ].filter(Boolean);
+  return parts.length > 0 ? `${base} (${parts.join(', ')})` : base;
 }
 
 /** «Altre 3: Svago 18 €, Libri 12 €, Edicola 6 €». */
@@ -188,6 +193,23 @@ export function describeExcludedLine(rows: readonly MosaicExcludedRow[], hasCeil
   const one = rows.length === 1;
   const tail = hasCeiling ? (one ? ': non conta nel tetto' : ': non contano nel tetto') : '';
   return `${joinNames(items)} ${one ? 'è' : 'sono'} fuori dal budget${tail}.`;
+}
+
+/** What was paid this month and set aside before: «Weekend alle terme 300 €: accantonati a dicembre.», one sentence per month. */
+export function describeElsewhereLine(rows: MosaicSpending['elsewhere'], reference: string): string | null {
+  if (rows.length === 0) return null;
+  const months = [...new Set(rows.map((r) => r.month))].sort();
+  return months
+    .map((month) => `${joinNames(rows.filter((r) => r.month === month).map((r) => `${r.label} ${euro(r.amount)}`))}: accantonati ${inMonth(month, reference)}.`)
+    .join(' ');
+}
+
+/** «di cui 100 € in calendario e 400 € accantonati» under the phone's ceiling; empty with neither. */
+export function describeCeilingParts(mosaic: BudgetMosaic): string {
+  const scheduled = mosaic.cells.reduce((sum, c) => sum + c.scheduled, 0);
+  const setAside = mosaic.cells.reduce((sum, c) => sum + c.setAside, 0);
+  const parts = [...(scheduled > 0 ? [`${euro(scheduled)} in calendario`] : []), ...(setAside > 0 ? [`${euro(setAside)} accantonati`] : [])];
+  return parts.length > 0 ? `di cui ${parts.join(' e ')}` : '';
 }
 
 /** The closed row's answer at 390: «restano 600 €», «oltre di 145 €», or the total. */

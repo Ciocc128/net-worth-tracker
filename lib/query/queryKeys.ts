@@ -68,6 +68,9 @@ export const queryKeys = {
     // ONE source of the windows, since 2026-09-30). `all` is its prefix, so every expense write —
     // they all invalidate `all` — reaches every window a page holds, whatever its bounds.
     range: (userId: string, fromIso: string, toIso: string) => ['expenses', userId, 'range', fromIso, toIso] as const,
+    // The rows set aside in a span of months, whatever day they are paid (doc/impegni-da-pagare § 9.4). Under `all`, so
+    // one write rereads both the month a row leaves and the one it enters.
+    setAside: (userId: string, fromMonth: string, toMonth: string) => ['expenses', userId, 'set-aside', fromMonth, toMonth] as const,
     // The dates of the oldest and of the newest row: what a page that reads a window still has to
     // know about the rest of the collection (the years a picker offers, an account with no rows).
     bounds: (userId: string) => ['expenses', userId, 'bounds'] as const,

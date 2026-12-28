@@ -27,10 +27,11 @@ import { Home, Link2, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { EmptyState } from '@/components/ui/empty-state';
+import { describeSetAsideRow } from '@/lib/utils/judgedMonth';
 import { cn } from '@/lib/utils';
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
-import { getItalyDate } from '@/lib/utils/dateHelpers';
+import { getItalyDate, getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { describeRecurrence } from '@/lib/utils/recurrenceDates';
 import { describeExpenseWhen } from '@/lib/utils/expectedPeriod';
@@ -219,6 +220,10 @@ function TransactionDetailModal({
   }
   if (expense.excludeFromBudget) {
     details.push({ label: 'Budget', value: EXPENSE_BUDGET_EXCLUSION_LABEL });
+  }
+  const setAsideLabel = describeSetAsideRow(expense, getItalyDateIso(now));
+  if (setAsideLabel) {
+    details.push({ label: 'Budget', value: setAsideLabel.replace(/^a/, 'A') });
   }
   if (expense.isInstallment && expense.installmentNumber && expense.installmentTotal) {
     details.push({

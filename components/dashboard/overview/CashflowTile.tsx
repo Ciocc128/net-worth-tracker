@@ -15,7 +15,7 @@ import { NarrativeText } from '@/components/ui/narrative-text';
 import type { TileCollapse } from '@/components/ui/tile';
 import { OverviewTile, TILE_SUB_EYEBROW_CLASS } from './OverviewTile';
 import { SeriesDot } from '@/components/ui/series-dot';
-import { netFigureClass } from '@/components/cashflow/tiles/CashflowKpiTrio';
+import { netFigureClass } from '@/lib/utils/netFigureClass';
 
 interface CashflowTileProps {
   expenseStats: DashboardOverviewExpenseStats;

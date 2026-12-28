@@ -18,6 +18,7 @@ import {
   type DocumentReference,
   type Transaction,
 } from 'firebase/firestore';
+import { feeFollowsItsRow } from '@/lib/utils/ceilingChoice';
 import { db } from '@/lib/firebase/config';
 import {
   expenseFromSnapshot,
@@ -44,6 +45,7 @@ import {
 import { debtBalanceField, debtGivenBackBy, loanDebtOf, type DebtAssetFields } from '@/lib/utils/mortgageRepayment';
 import { roundToCents } from '@/lib/utils/cents';
 import { lastDayOfMonth } from '@/lib/utils/expectedPeriod';
+import { isSetAside } from '@/lib/utils/judgedMonth';
 import { planExpenseFee, rowsDeletedWith } from '@/lib/utils/expenseFee';
 import type { Expense } from '@/types/expenses';
 
@@ -239,7 +241,7 @@ export async function postponeExpense(
     const existingFee = await readFee(tx, stored);
     const fee = prepareExpenseFee(
       stored.userId,
-      { id: stored.id, date, currency: stored.currency, linkedCashAssetId, settlementSkipped: settlement.settlementSkipped },
+      { id: stored.id, date, currency: stored.currency, linkedCashAssetId, settlementSkipped: settlement.settlementSkipped, ceiling: feeFollowsItsRow(stored.type) ? { excludeFromBudget: stored.excludeFromBudget, spendingMonth: stored.spendingMonth } : undefined },
       existingFee,
       planExpenseFee(existingFee, existingFee ? Math.abs(existingFee.amount) : null),
       null,
@@ -266,6 +268,8 @@ export async function postponeExpense(
     } else if (stored.expectedFrom) {
       updates.expectedFrom = deleteField();
     }
+    // Set aside in a month the new date has not passed: it stays (§ 9.4); otherwise the field means nothing.
+    if (stored.spendingMonth && !isSetAside({ ...stored, date })) updates.spendingMonth = deleteField();
     // A pointer to a fee deleted by hand meanwhile goes with the save, as in the dialog.
     if (stored.transferFeeExpenseId) updates.transferFeeExpenseId = fee.feeExpenseId ?? deleteField();
 

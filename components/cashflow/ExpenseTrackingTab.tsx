@@ -120,9 +120,9 @@ import {
   type MosaicScope,
   type SpendingType,
 } from '@/lib/utils/budgetMosaic';
-import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
+import { describeBudgetMosaic, describeElsewhereLine, describeExcludedLine, describeMosaicAnswer, describeMosaicHead } from '@/lib/utils/budgetMosaicNarrative';
 import { countsTowardBudget, reconcileBudgetItems } from '@/lib/utils/budgetUtils';
-import { splitJudgedRows } from '@/lib/utils/judgedMonth';
+import { mergeRowsById, monthRangeOf, rowsJudgedInYear, setAsideBeyond, splitJudgedRows, sumAmounts, toMonthKey, withSetAsideOf } from '@/lib/utils/judgedMonth';
 import { DaControllareTile } from '@/components/cashflow/tiles/DaControllareTile';
 import { ImpegniTile } from '@/components/cashflow/tiles/ImpegniTile';
 import { describeCommitmentsAnswer, selectCommitments, totalBeyondMonth } from '@/lib/utils/commitments';
@@ -132,7 +132,7 @@ import { StaleExpenseError } from '@/lib/services/expenseService';
 import { useRecurringReminders } from '@/lib/hooks/useRecurringReminders';
 import { buildRenewal, describeDebitRemoved, describePostponedToDay, describePostponedToPeriod, describeRenewed, periodContainsToday, reminderName, type SeriesEnd } from '@/lib/utils/recurringReminders';
 import { DEFAULT_ALERT_THRESHOLDS } from '@/types/budget';
-import { getItalyMonthYear, getItalyYear } from '@/lib/utils/dateHelpers';
+import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { AndamentoTile } from '@/components/cashflow/tiles/AndamentoTile';
 import { useTrendMonths } from '@/lib/hooks/useTrendMonths';
 import { NO_TREND_CHOICE, toggleTrendMonth } from '@/lib/utils/trendMonths';
@@ -163,11 +163,9 @@ import {
   TRACKING_SECTION_IDS,
   buildTrailingMonthFlows,
   selectSavingsCells,
-  computeJudgedDelta,
-  currentComparisonWindow,
+  computeComparisonDelta,
   filterExpensesByPeriod,
   isScheduledRow,
-  previousComparisonWindow,
   rankCategories,
   resolveAnchorMonth,
   resolveFlowWindow,
@@ -185,7 +183,6 @@ import {
   TRACKING_CLOSED_ASIDES,
   appendCommitmentsClause,
   buildCashflowVerdict,
-  describeCategoryShare,
   describeFlowsReading,
   describeFlowsWindow,
   describeMovements,
@@ -195,6 +192,8 @@ import {
   describeSavingsViewReading,
   describeSpendingTrend,
   describeLeftOut,
+  describeSetAsideNotes,
+  periodReference,
   describeMonthsComparison,
   describeTrendMonths,
   describeTrackingClosedAnswers,
@@ -202,6 +201,7 @@ import {
   buildTrackingBudgetVerdict,
   describeCeilingClosing,
 } from '@/lib/utils/cashflowNarrative';
+import { describeCategoryShare } from '@/lib/utils/cashflowSharedNarrative';
 import { RowAnswers } from '@/components/ui/row-answers';
 
 /** The budget window is a chunk of its own, fetched while the page is idle: opened a few times a year, it is not the page's weight. */
@@ -291,6 +291,11 @@ interface ExpenseTrackingTabProps {
    * period. NOT the account's history: a row outside the window is simply not here.
    */
   windowExpenses: Expense[];
+  /**
+   * The rows set aside in the window's months, paid whenever (doc/impegni-da-pagare § 9.4); null while they are not read,
+   * and then nothing is judged: no ceiling, no budgets, no comparison of spending. The totals never read them.
+   */
+  setAsideExpenses: Expense[] | null;
   /** The page's axis, owned by the page because the window it reads follows it. */
   period: Period;
   onPeriodChange: (period: Period) => void;
@@ -519,6 +524,7 @@ function writeStoredListView(view: 'feed' | 'table'): void {
  */
 export function ExpenseTrackingTab({
   windowExpenses,
+  setAsideExpenses,
   period,
   onPeriodChange,
   bounds,
@@ -1054,26 +1060,41 @@ export function ExpenseTrackingTab({
 
   const totals = useMemo(() => summarizePeriodCashflow(expenses), [expenses]);
 
+  // TWO lists, never mixed (doc/impegni-da-pagare § 9.1): `expenses` and `windowExpenses` are the money, by date;
+  // `judgedRows` adds the rows set aside in the window's months, for what judges a month.
+  const judgementReady = setAsideExpenses !== null;
+  const judgedRows = useMemo(() => (setAsideExpenses ? mergeRowsById(windowExpenses, setAsideExpenses) : windowExpenses), [windowExpenses, setAsideExpenses]);
+
   // The delta compares like with like. `totals` spans the whole period — for a year still
   // running that includes months the previous year cannot match, for the month in progress the
   // days not yet lived — so the percentages are computed on the two comparable windows instead
   // (`describeComparisonPhrase` names them: «su gen–ago 2025», «sui primi 14 giorni di agosto»).
   // Only the delta is scoped; every figure the tiles print stays the period's own.
   const delta = useMemo(() => {
-    const current = currentComparisonWindow(period, now);
-    const previous = previousComparisonWindow(period, now);
-    if (!current || !previous) return null;
-    return computeJudgedDelta(filterExpensesByPeriod(windowExpenses, current), filterExpensesByPeriod(windowExpenses, previous));
-  }, [windowExpenses, period, now]);
+    return computeComparisonDelta(judgedRows, period, now, judgementReady);
+  }, [judgedRows, period, now, judgementReady]);
 
   const previousLabel = describePreviousPeriodLabel(period, now);
   // What «Fuori dal budget» does to Spese and its change (doc/impegni-da-pagare § 9.3, D-IM35): the amount inside the
   // period's figure, and inside its lived part for the verdict, which prints that one.
-  const leftOut = useMemo(
-    () => ({ period: splitJudgedRows(expenses).leftOut, lived: splitJudgedRows(expenses.filter((row) => !isScheduledRow(row, now))).leftOut }),
-    [expenses, now],
-  );
-  const expensesLeftOut = describeLeftOut(leftOut.period, delta);
+  const leftOut = useMemo(() => {
+    const range = monthRangeOf(period);
+    const whole = splitJudgedRows(expenses, range);
+    const lived = splitJudgedRows(expenses.filter((row) => !isScheduledRow(row, now)), range);
+    return { period: whole.leftOut, periodReason: whole.reason, elsewhere: whole.elsewhere, lived: lived.leftOut, livedReason: lived.reason };
+  }, [expenses, period, now]);
+  const expensesLeftOut = describeLeftOut(leftOut.period, delta, leftOut.periodReason, periodReference(period));
+  // «più 400 € accantonati» and «di cui 400 € accantonati» (§ 9.4). A custom range may cut a month: it has no such notes.
+  const setAsideNotes = useMemo(() => {
+    if (!judgementReady || period.kind === 'custom') return null;
+    const aside = setAsideBeyond(judgedRows, monthRangeOf(period));
+    return describeSetAsideNotes({
+      setAside: sumAmounts(aside),
+      paid: sumAmounts(aside.filter((row) => !isScheduledRow(row, now))),
+      elsewhere: leftOut.elsewhere,
+      savings: totals.net,
+    });
+  }, [judgementReady, judgedRows, period, now, leftOut.elsewhere, totals.net]);
 
   // ONE window of months for both views of «Entrate, spese e risparmio» (D-CF12, CF7, D-CF38): a month among the last
   // twelve sits in the twelve that end at today's month (highlighted), an older or future one in the twelve that end at
@@ -1101,7 +1122,7 @@ export function ExpenseTrackingTab({
     if (!calendar) return null;
     // A row dated after today (an instalment, a recurring entry) is neither spent yet nor to
     // be scaled by the days left: it is added as it is.
-    return projectMonthEnd(splitSpendingAtDate(expenses, now), calendar.dayOfMonth, calendar.daysInMonth);
+    return projectMonthEnd(splitSpendingAtDate(expenses, now, { setAsideOnce: true }), calendar.dayOfMonth, calendar.daysInMonth);
   }, [calendar, expenses, now]);
 
   // D-CF40: «2026» or «da inizio anno» of the running year show the year's budgets; a closed year and a range do not.
@@ -1111,7 +1132,7 @@ export function ExpenseTrackingTab({
   // The months the reader chose for the mean, from the account's settings (D-CF45).
   const trendMonths = useTrendMonths(ownerId ?? undefined);
   // «Andamento del mese»: a month only, from the rows the tab already reads (no new read, D-AM10).
-  const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(windowExpenses, period, now, trendMonths.choice) : null), [windowExpenses, period, now, trendMonths.choice]);
+  const trend = useMemo(() => (period.kind === 'month' ? buildSpendingTrend(judgedRows, period, now, trendMonths.choice, judgementReady) : null), [judgedRows, period, now, trendMonths.choice, judgementReady]);
   const trendChosen = useMemo(() => (trend ? resolveTrendComparison(trend, trendChoice) : null), [trend, trendChoice]);
   // The monthly ceiling, drawn as the «oltre il tetto» zone in a running or future month (D-CF8, CF2).
   const { data: budgetConfig, isSuccess: budgetConfigRead } = useQuery({
@@ -1140,15 +1161,25 @@ export function ExpenseTrackingTab({
   // Budgets apply to a running or a future month once the configuration is read; any other period says only
   // where the money went (rule 6). The rows are the verdict's own: the mosaic's R is the verdict's «restano».
   const budgetsOn = useMemo(() => {
-    if (period.kind !== 'month' || !budgetConfigRead) return false;
+    if (period.kind !== 'month' || !budgetConfigRead || !judgementReady) return false;
     const today = getItalyMonthYear(now);
     return period.year > today.year || (period.year === today.year && period.month >= today.month);
-  }, [period, budgetConfigRead, now]);
+  }, [period, budgetConfigRead, judgementReady, now]);
   const budgetItems = useMemo(
     () => (budgetConfig && categories.length > 0 ? reconcileBudgetItems(categories, budgetConfig.items) : (budgetConfig?.items ?? [])),
     [budgetConfig, categories],
   );
-  const mosaicSpending = useMemo(() => collectMosaicSpending(expenses, now), [expenses, now]);
+  // With a ceiling or a budget to hold them the rows are read as the month judges them; without, the mosaic is where the
+  // money went.
+  const nothingSet = budgetsOn && !(budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0) && !budgetItems.some((i) => i.kind === 'expense');
+  const mosaicMonth = budgetsOn && !nothingSet && period.kind === 'month' ? toMonthKey(period.year, period.month) : null;
+  const mosaicSpending = useMemo(
+    () =>
+      mosaicMonth
+        ? collectMosaicSpending(withSetAsideOf(expenses, judgedRows, mosaicMonth), now, { kind: 'month', month: mosaicMonth })
+        : collectMosaicSpending(expenses, now),
+    [expenses, judgedRows, mosaicMonth, now],
+  );
   // The pill's type and the category entered; a level the period no longer has falls back to the root (derived).
   const [mosaicType, setMosaicType] = useState<SpendingType | null>(null);
   const [mosaicDrill, setMosaicDrill] = useState<string | null>(null);
@@ -1170,22 +1201,20 @@ export function ExpenseTrackingTab({
   }, [rootMosaic, mosaicSpending, budgetItems, budgetConfig, budgetsOn, effectiveDrill, effectiveType]);
   const budgetRows = useMemo(() => buildBudgetRows(rootMosaic, mosaicSpending), [rootMosaic, mosaicSpending]);
   // The year's budgets show while their year is open (D-CF40): a running or future month, or the running year's view.
-  const annualYear = budgetsOn && period.kind === 'month' ? period.year : currentYear !== null && budgetConfigRead ? currentYear : null;
+  const annualYear = budgetsOn && period.kind === 'month' ? period.year : currentYear !== null && budgetConfigRead && judgementReady ? currentYear : null;
   const annualCells = useMemo(() => {
     if (annualYear === null) return null;
-    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === annualYear);
-    const cells = buildAnnualMosaic(collectMosaicSpending(yearRows, now), budgetItems);
+    const cells = buildAnnualMosaic(collectMosaicSpending(rowsJudgedInYear(judgedRows, annualYear), now, { kind: 'year' }), budgetItems);
     return cells.length ? cells : null;
-  }, [annualYear, windowExpenses, now, budgetItems]);
+  }, [annualYear, judgedRows, now, budgetItems]);
   // CF6b (§ 5.5.1): the quota of the annual budgets, for a running or a future month (D-CF31) and, with no month lit,
   // for the running year's view (D-CF40): the pace runs to today's month.
   const annualQuota = useMemo(() => {
     if (annualYear === null) return null;
-    const yearRows = windowExpenses.filter((row) => getItalyYear(getExpenseDate(row.date)) === annualYear);
     const lit = period.kind === 'month';
     const chosenMonth = lit ? period.month : getItalyMonthYear(now).month;
-    return buildAnnualQuota(yearRows, budgetItems, annualYear, chosenMonth, now, { lit });
-  }, [annualYear, period, windowExpenses, now, budgetItems]);
+    return buildAnnualQuota(judgedRows, budgetItems, annualYear, chosenMonth, now, { lit });
+  }, [annualYear, period, judgedRows, now, budgetItems]);
   const quotaChosenIsToday = currentYearView || (period.kind === 'month' && (() => {
     const today = getItalyMonthYear(now);
     return period.year === today.year && period.month === today.month;
@@ -1194,7 +1223,6 @@ export function ExpenseTrackingTab({
     const sub = buildBudgetMosaic({ spending: mosaicSpending, items: budgetItems, ceiling: null, budgetsOn, scope: { kind: 'category', categoryId } });
     return sub.cells.map((c) => ({ key: c.subCategoryId ?? c.key, label: c.label, categoryId, used: c.used, scheduled: c.scheduled, budget: c.budget, left: c.left, over: c.over, drillable: false }));
   };
-  const nothingSet = budgetsOn && !(budgetConfig?.overallMonthlyAmount && budgetConfig.overallMonthlyAmount > 0) && !budgetItems.some((i) => i.kind === 'expense');
   const mosaicFilterCategory = selectedTypes.length === 0 && selectedCatIds.length === 1 ? selectedCatIds[0] : null;
   const mosaicFilterSub = mosaicFilterCategory && selectedSubCategoryId !== 'all' ? selectedSubCategoryId : null;
   const mosaicFilterLabel = mosaicFilterCategory
@@ -1240,6 +1268,13 @@ export function ExpenseTrackingTab({
     setCategoryFilter(null);
   };
   const mosaicSelectedKey = effectiveDrill ? (mosaicFilterSub ?? null) : mosaicFilterCategory;
+  // What has no cell: «Fuori dal budget», and what an earlier month set aside.
+  const mosaicNotes = [
+    describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling'),
+    mosaicMonth ? describeElsewhereLine(mosaicSpending.elsewhere, mosaicMonth) : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
   const drilledCategory = effectiveDrill ? mosaicSpending.categories.find((c) => c.id === effectiveDrill) : null;
 
   // «Piano dei budget» from the mosaic's pencil (D-CF11, D-PB1), the one place the budgets are edited, written on «Salva».
@@ -1258,11 +1293,19 @@ export function ExpenseTrackingTab({
   // can still be spent; every other state keeps the generic verdict, closing with the ceiling's sentence.
   // Until the budget document is read the verdict stays generic — never a false «Imposta un tetto».
   const ceilingState = useMemo(
-    () => resolveTrackingBudget({ period, rows: expenses, now, ceiling: budgetConfig?.overallMonthlyAmount, configKnown: budgetConfigRead }),
-    [period, expenses, now, budgetConfig, budgetConfigRead],
+    () =>
+      resolveTrackingBudget({
+        period,
+        rows: period.kind === 'month' ? withSetAsideOf(expenses, judgedRows, toMonthKey(period.year, period.month)) : expenses,
+        now,
+        ceiling: budgetConfig?.overallMonthlyAmount,
+        configKnown: budgetConfigRead && judgementReady,
+      }),
+    [period, expenses, judgedRows, now, budgetConfig, budgetConfigRead, judgementReady],
   );
   // Only the running month says what is promised beyond it (doc/impegni-da-pagare § 5.2).
-  const promisedLater = period.kind === 'month' && hasCommitments && reminders ? totalBeyondMonth(commitments, reminders.todayIso) : 0;
+  const hasCeiling = ceilingState.kind === 'budget' || ceilingState.kind === 'exceeded';
+  const promisedLater = period.kind === 'month' && hasCommitments && reminders ? totalBeyondMonth(commitments, reminders.todayIso, hasCeiling) : 0;
   const verdict = useMemo(() => {
     if (ceilingState.kind === 'budget' && period.kind === 'month') {
       return appendCommitmentsClause(buildTrackingBudgetVerdict(ceilingState.reading, period.month), promisedLater);
@@ -1743,6 +1786,7 @@ export function ExpenseTrackingTab({
       delta={delta}
       previousLabel={previousLabel}
       expensesLeftOut={expensesLeftOut}
+      setAsideNotes={setAsideNotes}
       flows={flows}
       highlightKey={highlightKey}
       windowLabel={describeFlowsWindow(flows, period.kind === 'month')}
@@ -2016,7 +2060,7 @@ export function ExpenseTrackingTab({
             quota={annualQuota}
             quotaChosenIsToday={quotaChosenIsToday}
             annualLabel={annualYear !== null ? `${annualYear}, da gennaio` : ''}
-            excludedLine={describeExcludedLine(mosaicSpending.excluded, rootMosaic.frame?.kind === 'ceiling')}
+            excludedLine={mosaicNotes || null}
             invite={nothingSet ? 'Imposta un tetto per vedere quanto puoi ancora spendere.' : null}
             typePill={
               rootMosaic.typeBudgets.length > 0 && !effectiveDrill

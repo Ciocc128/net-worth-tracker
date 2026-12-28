@@ -6,15 +6,15 @@
  * Pure and SDK-free. The words live in `lib/utils/cashflowNarrative.ts`, the estimate is the app's ONE
  * (`projectMonthEnd`, § 5.1: fixed rows once, variable rows at their pace, the calendar as it is).
  *
- * The ceiling is NOT the sum of the category budgets (D-CF3): `remaining` counts every spending row that
- * `countsTowardBudget`, whatever its category.
+ * The ceiling is NOT the sum of the category budgets (D-CF3): `remaining` counts every spending row the month is
+ * judged on, whatever its category: S and C, plus P, the rows set aside in it and paid later
+ * (doc/impegni-da-pagare/README.md §§ 9.1, 9.4, `splitMonthSpending`).
  */
 
 import type { Expense } from '@/types/expenses';
 import type { Period } from '@/lib/utils/period';
 import {
   collectMonthSpending,
-  countsTowardBudget,
   findCrossingDay,
   projectCrossingDay,
   resolveBudgetCalendar,
@@ -25,6 +25,7 @@ import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import { TRACKING_SECTION_IDS } from '@/lib/utils/tracciamentoSummary';
 import { FIXED_EXPENSE_TYPES, projectMonthEnd } from '@/lib/utils/spendingProjection';
 import { getItalyDate, getItalyDateIso, getItalyMonthYear, toDate } from '@/lib/utils/dateHelpers';
+import { splitMonthSpending, sumAmounts, toMonthKey } from '@/lib/utils/judgedMonth';
 
 /** What the budget verdict says: below the ceiling today, or only the calendar says anything yet. */
 export type TrackingBudgetMode = 'running' | 'future';
@@ -39,6 +40,8 @@ export interface TrackingIncome {
 
 export interface TrackingBudgetReading {
   mode: TrackingBudgetMode;
+  /** The month read, «YYYY-MM». */
+  monthKey: string;
   /** The monthly ceiling, in euro. */
   ceiling: number;
   /** F: booked up to today, fixed and debt types, counted by the budget. */
@@ -51,7 +54,13 @@ export interface TrackingBudgetReading {
   scheduled: number;
   /** X: «Fuori dal budget» spending, booked or dated ahead. */
   excluded: number;
-  /** R = ceiling − S − C (negative when the calendar already carries past the ceiling). */
+  /** P: set aside in this month and paid later. On the ceiling, not in the month's money. */
+  setAside: number;
+  /** A: paid this month and set aside in an earlier one. In the month's money, not on the ceiling. */
+  elsewhere: number;
+  /** The months A was set aside in, ascending. */
+  elsewhereMonths: string[];
+  /** R = ceiling − S − C − P (negative when what is committed already carries past the ceiling). */
   remaining: number;
   dayOfMonth: number;
   daysInMonth: number;
@@ -61,13 +70,16 @@ export interface TrackingBudgetReading {
   perDay: number | null;
   /** V / d, the pace of the variable rows; null before the estimate exists. */
   pace: number | null;
-  /** E_tetto = F + V / d × n + C; null before the 4th day and in a future month. */
+  /** On the ceiling: E + P, with E = F + V / d × n + C; null before the 4th day and in a future month. */
   estimate: number | null;
-  /** E_tutte = E_tetto + X, for the savings line; null when `estimate` is. */
+  /** The month's money, for the savings line: E + X + A. P is not in it, nothing left the account. Null when `estimate` is. */
   estimateAll: number | null;
   /** The day the pace takes the month over the ceiling; null when it holds. */
   crossingDay: number | null;
-  /** With R ≤ 0, the day the calendar's rows carry the month over the ceiling (null at R = 0 exactly). */
+  /**
+   * With R ≤ 0, the day the calendar's rows carry the month over the ceiling less P, which has no day of its own.
+   * Null at R = 0 exactly, and when what was spent up to today is past it already.
+   */
   calendarCrossingDay: number | null;
   income: TrackingIncome;
 }
@@ -89,7 +101,8 @@ function relation(period: Extract<Period, { kind: 'month' }>, now: Date): 'past'
 }
 
 /**
- * The ceiling's reading of a month. `rows` are the period's rows (the month whole, calendar included);
+ * The ceiling's reading of a month. `rows` are the period's rows (the month whole, calendar included) plus the ones
+ * set aside in it (`withSetAsideOf`);
  * `ceiling` is `overallMonthlyAmount` (null/0 = none), `configKnown` says the budget document has been
  * read — until then the verdict stays the generic one, never a false «Imposta un tetto».
  */
@@ -106,35 +119,33 @@ export function resolveTrackingBudget(input: {
   if (when === 'past') return { kind: 'none' };
   const ceiling = input.ceiling && input.ceiling > 0 ? input.ceiling : 0;
 
-  let fixedToDate = 0;
-  let variableToDate = 0;
-  let scheduled = 0;
-  let excluded = 0;
+  const { year, month } = period;
+  const monthKey = toMonthKey(year, month);
+  const sets = splitMonthSpending(rows, monthKey, now);
+  const fixedToDate = sumAmounts(sets.spent.filter((row) => FIXED_EXPENSE_TYPES.has(row.type)));
+  const variableToDate = sumAmounts(sets.spent.filter((row) => !FIXED_EXPENSE_TYPES.has(row.type)));
+  const scheduled = sumAmounts(sets.scheduled);
+  const excluded = sumAmounts(sets.excluded);
+  const setAside = sumAmounts(sets.setAside);
+  const elsewhere = sumAmounts(sets.elsewhere);
+  const elsewhereMonths = [...new Set(sets.elsewhere.map((row) => row.spendingMonth as string))].sort();
+  // The rows with a day on the ceiling: what the crossing day is searched in.
+  const onCeiling = [...sets.spent, ...sets.scheduled];
+  // P is taken from the start of the month: it is committed whatever the day.
+  const dayLimit = ceiling - setAside;
+
   let received = 0;
   let scheduledIncome = 0;
   const scheduledRows: { day: number; label: string }[] = [];
   const todayIso = getItalyDateIso(now);
 
   for (const row of rows) {
+    if (row.type !== 'income' || row.amount <= 0) continue;
     const date = toDate(row.date);
-    const ahead = getItalyDateIso(date) > todayIso;
-    if (row.type === 'income') {
-      if (row.amount <= 0) continue;
-      if (ahead) {
-        scheduledIncome += row.amount;
-        scheduledRows.push({ day: getItalyDate(date).getDate(), label: `${row.categoryName} ${row.notes ?? ''}` });
-      } else received += row.amount;
-      continue;
-    }
-    if (row.type === 'transfer' || row.amount >= 0) continue;
-    const amount = Math.abs(row.amount);
-    if (!countsTowardBudget(row)) {
-      excluded += amount;
-      continue;
-    }
-    if (ahead) scheduled += amount;
-    else if (FIXED_EXPENSE_TYPES.has(row.type)) fixedToDate += amount;
-    else variableToDate += amount;
+    if (getItalyDateIso(date) > todayIso) {
+      scheduledIncome += row.amount;
+      scheduledRows.push({ day: getItalyDate(date).getDate(), label: `${row.categoryName} ${row.notes ?? ''}` });
+    } else received += row.amount;
   }
 
   const spentToDate = fixedToDate + variableToDate;
@@ -142,23 +153,23 @@ export function resolveTrackingBudget(input: {
 
   if (ceiling === 0) return when === 'current' ? { kind: 'no-ceiling' } : { kind: 'none' };
 
-  const { year, month } = period;
   if (when === 'current' && spentToDate > ceiling) {
-    const lived: DatedAmount[] = collectMonthSpending(rows, year, month).filter((entry) => entry.day <= getItalyDate(now).getDate());
+    const lived: DatedAmount[] = collectMonthSpending(onCeiling, year, month).filter((entry) => entry.day <= getItalyDate(now).getDate());
     return { kind: 'exceeded', ceiling, day: findCrossingDay(lived, ceiling), excess: spentToDate - ceiling };
   }
 
   const calendar = resolveBudgetCalendar(now);
   const monthDays = new Date(year, month, 0).getDate();
-  const remaining = ceiling - spentToDate - scheduled;
+  const remaining = ceiling - spentToDate - scheduled - setAside;
+  const calendarCrossingDay =
+    remaining <= 0 && spentToDate <= dayLimit ? findCrossingDay(collectMonthSpending(onCeiling, year, month), dayLimit) : null;
 
   if (when === 'future') {
     if (scheduled <= 0) return { kind: 'none' };
-    const calendarCrossingDay = remaining <= 0 ? findCrossingDay(collectMonthSpending(rows, year, month), ceiling) : null;
     return {
       kind: 'budget',
       reading: {
-        mode: 'future', ceiling, fixedToDate, variableToDate, spentToDate, scheduled, excluded, remaining,
+        mode: 'future', monthKey, ceiling, fixedToDate, variableToDate, spentToDate, scheduled, excluded, setAside, elsewhere, elsewhereMonths, remaining,
         dayOfMonth: 0, daysInMonth: monthDays, daysLeft: monthDays,
         perDay: null, pace: null, estimate: null, estimateAll: null, crossingDay: null, calendarCrossingDay, income,
       },
@@ -166,21 +177,22 @@ export function resolveTrackingBudget(input: {
   }
 
   const { dayOfMonth, daysInMonth, daysLeft, canForecast } = calendar;
-  const estimate = canForecast ? projectMonthEnd({ fixedToDate, spentToDate, scheduled }, dayOfMonth, daysInMonth) : null;
-  const scheduledEntries: DatedAmount[] = collectMonthSpending(rows, year, month).filter((entry) => entry.day > dayOfMonth);
+  // E: S at its pace and C as it is. None of P, X and A follows the pace of the days (§ 9.4).
+  const ownEstimate = canForecast ? projectMonthEnd({ fixedToDate, spentToDate, scheduled }, dayOfMonth, daysInMonth) : null;
+  const estimate = ownEstimate !== null ? ownEstimate + setAside : null;
+  const scheduledEntries: DatedAmount[] = collectMonthSpending(onCeiling, year, month).filter((entry) => entry.day > dayOfMonth);
   const crossingDay =
-    estimate !== null && estimate > ceiling ? (projectCrossingDay(spentToDate, scheduledEntries, ceiling, calendar, fixedToDate) ?? daysInMonth) : null;
-  const calendarCrossingDay = remaining <= 0 ? findCrossingDay(collectMonthSpending(rows, year, month), ceiling) : null;
+    estimate !== null && estimate > ceiling ? (projectCrossingDay(spentToDate, scheduledEntries, dayLimit, calendar, fixedToDate) ?? daysInMonth) : null;
 
   return {
     kind: 'budget',
     reading: {
-      mode: 'running', ceiling, fixedToDate, variableToDate, spentToDate, scheduled, excluded, remaining,
+      mode: 'running', monthKey, ceiling, fixedToDate, variableToDate, spentToDate, scheduled, excluded, setAside, elsewhere, elsewhereMonths, remaining,
       dayOfMonth, daysInMonth, daysLeft,
       perDay: remaining > 0 && daysLeft > 0 ? remaining / daysLeft : null,
       pace: estimate !== null ? variableToDate / dayOfMonth : null,
       estimate,
-      estimateAll: estimate !== null ? estimate + excluded : null,
+      estimateAll: ownEstimate !== null ? ownEstimate + excluded + elsewhere : null,
       crossingDay, calendarCrossingDay, income,
     },
   };
@@ -217,7 +229,7 @@ export function selectTrackingBudgetStrip(reading: TrackingBudgetReading): Strip
 
 /**
  * The running month with no ceiling: Spese · Entrate · Fine mese, where «Fine mese» is the estimate of
- * ALL spending (`projectMonthEnd`'s, the «Fuori dal budget» rows counted once). Without an estimate
+ * ALL spending (`projectMonthEnd`'s, the «Fuori dal budget» rows and the ones set aside elsewhere counted once). Without an estimate
  * (before the 4th day) the strip is the two totals.
  */
 export function selectNoCeilingStrip({ totals, projected }: { totals: { income: number; expenses: number }; projected: number | null }): StripFigure[] {

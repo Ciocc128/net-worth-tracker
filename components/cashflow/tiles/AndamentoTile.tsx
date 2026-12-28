@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import type { Narrative } from '@/lib/utils/narrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { monthsViewUnavailableReason, type SpendingTrend, type TrendComparison, type TrendComparisonId, type TrendView } from '@/lib/utils/spendingTrend';
+import { actualCurveLabel } from '@/lib/utils/judgedMonth';
 import { MONTH_NAMES } from '@/lib/constants/months';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { SeriesLegend, type SeriesLegendItem } from '@/components/ui/series-legend';
@@ -84,8 +85,7 @@ export function AndamentoTile({ trend, chosen, onChoose, view, onViewChange, rea
     ...(hasArea ? [{ label: `${monthName} ${trend.year}`, colors: ['var(--hero-series)'] }] : []),
     ...(showCalendar ? [{ label: 'Già in calendario', colors: ['var(--hero-series)'] }] : []),
     ...(chosen ? [{ label: chosen.label, colors: [comparisonColor] }] : []),
-    // The legend's copy of TREND_ACTUAL_LABEL: importing it would pull the lazy chart into the first load.
-    ...(trend.actualCurve ? [{ label: 'Con le spese fuori dal budget', colors: ['var(--hero-series)'] }] : []),
+    ...(trend.actualCurve ? [{ label: actualCurveLabel(trend.leftOutReason), colors: ['var(--hero-series)'] }] : []),
   ];
   const legend: SeriesLegendItem[] = months
     ? [

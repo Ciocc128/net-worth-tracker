@@ -41,6 +41,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { canLackDay } from '@/lib/utils/expectedPeriod';
+import { spendingMonthToStore } from '@/lib/utils/setAsideRow';
 import { removeUndefinedDeep as removeUndefinedFields } from '@/lib/utils/firestoreData';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
@@ -48,7 +49,7 @@ import { needsSignFlip, crossesTransferBoundary } from '@/lib/utils/expenseTypeT
 import { buildRecurrenceDates, resolveRecurrenceFrequency } from '@/lib/utils/recurrenceDates';
 import { buildRenewal } from '@/lib/utils/recurringReminders';
 import { appliedBalanceEffectsOf, editBalanceEffects, hasDatedEffects, repaysDebt, reverseBalanceEffects, selectLinkableOccurrences, settlesLater, sameEditedState, skippedAccountsOf, type BalanceEffect, type EditedRowState, type SettlementRow } from '@/lib/utils/cashSettlement';
-import { buildExpenseFeeFormData, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
+import { buildExpenseFeeFormData, type FeeParent, type ExpenseFeeCategory, type ExpenseFeePlan } from '@/lib/utils/expenseFee';
 import { selectDebtLinkableOccurrences, type DebtRow } from '@/lib/utils/mortgageRepayment';
 import {
   Expense,
@@ -237,12 +238,28 @@ export interface PreparedExpenseFee {
 }
 
 /**
+ * The ceiling the parent weighs on, which its fee follows in BOTH fields (doc/impegni-da-pagare § 9.4). Left out by an
+ * income or a transfer, which weigh on none: its fee keeps its own «Fuori dal budget», never a month set aside with a row that was
+ * an expense before.
+ */
+export type FeeCeiling = Pick<FeeParent, 'excludeFromBudget' | 'spendingMonth'>;
+
+function feeCeilingUpdate(fee: Expense, date: Date, ceiling: FeeCeiling | undefined) {
+  if (!ceiling) return { spendingMonth: deleteField() };
+  const excludeFromBudget = ceiling.excludeFromBudget === true;
+  return {
+    excludeFromBudget: excludeFromBudget ? true : deleteField(),
+    spendingMonth: spendingMonthToStore({ type: fee.type, date, excludeFromBudget, spendingMonth: ceiling.spendingMonth }) ?? deleteField(),
+  };
+}
+
+/**
  * Nothing is written here: `updateExpense` commits the fee with its parent, or neither. `parent.settlementSkipped` is
  * the mark the parent is about to be saved with: the fee names the same account, so it leaves it alone too.
  */
 export function prepareExpenseFee(
   userId: string,
-  parent: { id: string; date: Date; currency: string; linkedCashAssetId?: string; settlementSkipped?: string[] },
+  parent: { id: string; date: Date; currency: string; linkedCashAssetId?: string; settlementSkipped?: string[]; ceiling?: FeeCeiling },
   existingFee: Expense | null,
   plan: ExpenseFeePlan,
   category: ExpenseFeeCategory | null,
@@ -287,6 +304,7 @@ export function prepareExpenseFee(
         currency: parent.currency,
         linkedCashAssetId: parent.linkedCashAssetId ?? deleteField(),
         balancePending: settlement.pending ? true : deleteField(),
+        ...feeCeilingUpdate(existingFee, parent.date, parent.ceiling),
         settlementSkipped: settlement.settlementSkipped ?? deleteField(),
         updatedAt: serverTimestamp(),
       };
@@ -297,7 +315,7 @@ export function prepareExpenseFee(
       // the caller — refused rather than written into a category the owner never chose.
       if (!category) throw new Error('A new fee needs the fee category from Impostazioni');
       const feeData = {
-        ...buildExpenseFeeFormData({ date: parent.date, currency: parent.currency, linkedCashAssetId: parent.linkedCashAssetId }, plan.amount, category, notes),
+        ...buildExpenseFeeFormData({ date: parent.date, currency: parent.currency, linkedCashAssetId: parent.linkedCashAssetId, ...parent.ceiling }, plan.amount, category, notes),
         feeOfTransferId: parent.id,
       };
       const { data, row } = buildSingleExpenseDoc(userId, feeData, category.categoryName, category.subCategoryName, now, new Date());
@@ -354,7 +372,7 @@ async function commitInBatches(docs: { ref: DocumentReference; data: Record<stri
 function buildFeeDoc(
   userId: string,
   parentRef: DocumentReference,
-  parent: Pick<ExpenseFormData, 'date' | 'currency' | 'linkedCashAssetId'>,
+  parent: FeeParent,
   fee: ExpenseFee,
   settleNow: Date | undefined,
   now: Date
@@ -435,6 +453,7 @@ function buildSingleExpenseDoc(
     personalMemberId: expenseData.personalMemberId,
     // «Fuori dal budget» is stored only when set: absent means counted (types/expenses.ts).
     excludeFromBudget: expenseData.excludeFromBudget ? true : undefined,
+    spendingMonth: spendingMonthToStore(expenseData),
     transferFeeExpenseId: expenseData.transferFeeExpenseId,
     feeOfTransferId: expenseData.feeOfTransferId,
     linkedPayslipId: expenseData.linkedPayslipId,
@@ -558,7 +577,7 @@ async function createRecurringExpenses(
       // Like the account, every occurrence carries the loan it repays, each on its own date.
       const debtAssetId = settleNow ? expenseData.debtAssetId : undefined;
       // Each occurrence's own fee, on its own date and account (lib/utils/expenseFee.ts).
-      const feeDoc = fee ? buildFeeDoc(userId, docRef, { date: expenseDate, currency: expenseData.currency, linkedCashAssetId }, fee, settleNow, now) : null;
+      const feeDoc = fee ? buildFeeDoc(userId, docRef, { date: expenseDate, currency: expenseData.currency, linkedCashAssetId, excludeFromBudget: expenseData.excludeFromBudget }, fee, settleNow, now) : null;
       const row: WrittenRow = { type: expenseData.type, amount, date: expenseDate, linkedCashAssetId, debtAssetId };
       const settlement = settlementFieldsOf(row, settleNow);
       const cleanedData = removeUndefinedFields({
@@ -696,7 +715,7 @@ async function createInstallmentExpenses(
       const docRef = doc(expensesRef);
       const linkedCashAssetId = settleNow || i === 0 ? expenseData.linkedCashAssetId : undefined;
       const debtAssetId = settleNow ? expenseData.debtAssetId : undefined;
-      const feeDoc = fee ? buildFeeDoc(userId, docRef, { date: installmentDate, currency: expenseData.currency, linkedCashAssetId }, fee, settleNow, now) : null;
+      const feeDoc = fee ? buildFeeDoc(userId, docRef, { date: installmentDate, currency: expenseData.currency, linkedCashAssetId, excludeFromBudget: expenseData.excludeFromBudget }, fee, settleNow, now) : null;
       const row: WrittenRow = { type: expenseData.type, amount: installmentAmounts[i], date: installmentDate, linkedCashAssetId, debtAssetId };
       const settlement = settlementFieldsOf(row, settleNow);
       const cleanedData = removeUndefinedFields({

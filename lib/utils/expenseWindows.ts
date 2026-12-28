@@ -29,9 +29,11 @@
  * the 1st (22:00Z of the day before, in an Italian summer).
  */
 
+import { FIRE_HISTORY_LOOKBACK_MONTHS } from '@/lib/constants/fireHistory';
 import { fromZonedTime } from 'date-fns-tz';
 import { ITALY_TIMEZONE, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { type Period, periodToRange } from '@/lib/utils/period';
+import { toMonthKey, type MonthRange } from '@/lib/utils/setAsideRow';
 import { DEBIT_CHECK_FROM, REMINDER_LOOKAHEAD_MONTHS, REMINDER_LOOKBACK_MONTHS } from '@/lib/constants/recurringReminders';
 
 /** Both ends included, like the Firestore query that reads it (`>= from`, `<= to`). */
@@ -45,12 +47,6 @@ export interface ExpenseWindow {
  * month, or a whole year), the six months of the flow chart and the twelve of the savings history.
  */
 const TRACKING_LOOKBACK_MONTHS = 12;
-
-/**
- * Months the FIRE history reads behind the first snapshot: its first point is a trailing
- * twelve-month spending figure (`buildFIREData`, lib/services/fireService.ts, reads this constant).
- */
-export const FIRE_HISTORY_LOOKBACK_MONTHS = 11;
 
 function isoDay(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -79,6 +75,11 @@ function endOfCalendarDay(year: number, month: number, day: number): Date {
 /** The last instant of a month: day 0 of the next one (`endOfMonthBound`, in both calendars). */
 function endOfCalendarMonth(year: number, month: number): Date {
   return endOfCalendarDay(year, month + 1, 0);
+}
+
+/** The first instant of a year, for a server on UTC too: 1 January in Italy begins at 23:00Z of the day before. */
+export function startOfYearBound(year: number): Date {
+  return startOfCalendarDay(year, 1, 1);
 }
 
 /**
@@ -117,6 +118,18 @@ export function trackingWindow(period: Period, now: Date = new Date()): ExpenseW
     from: startOfCalendarDay(range.from.getFullYear(), range.from.getMonth() + 1 - TRACKING_LOOKBACK_MONTHS, 1),
     to: endOfCalendarMonth(end.year, end.month),
   };
+}
+
+/**
+ * The months a window covers: the ones whose set-aside rows must be read beside it, since those are dated after the
+ * month they are judged in and so, for the last ones, after the window (doc/impegni-da-pagare § 9.4).
+ */
+export function monthsOfWindow(window: ExpenseWindow): MonthRange {
+  const keyOf = (date: Date) => {
+    const { year, month } = getItalyMonthYear(date);
+    return toMonthKey(year, month);
+  };
+  return { from: keyOf(window.from), to: keyOf(window.to) };
 }
 
 /** The months of history behind every average of the yearly budget plan (D-PB4). */

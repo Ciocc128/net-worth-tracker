@@ -27,23 +27,20 @@ import {
   TRACKING_REST_LABEL_CLOSING,
   TRACKING_REST_LABEL_FIGURES,
   describeTrackingScope,
-  scheduledScope,
   buildCashflowVerdict,
-  describeCategoryShare,
   describeComparisonPhrase,
   describeFlowsReading,
   describeFlowsWindow,
   describeMovements,
   describeScheduledHorizon,
-  scheduledSentence,
   describeMovementsCount,
-  describePeriodCashflow,
   describePeriodSubject,
   describePreviousPeriodLabel,
   describeSavingsViewReading,
   describeTrackingClosedAnswers,
   type CashflowVerdictInput,
 } from '@/lib/utils/cashflowNarrative';
+import { scheduledScope, describeCategoryShare, scheduledSentence, describePeriodCashflow } from '@/lib/utils/cashflowSharedNarrative';
 import { TRACKING_SECTION_IDS } from '@/lib/utils/tracciamentoSummary';
 
 // Intl 'it-IT' puts a no-break space before "€" and leaves four-digit amounts ungrouped

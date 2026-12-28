@@ -1,6 +1,6 @@
 'use client';
 
-import type { LeftOutWords } from '@/lib/utils/cashflowNarrative';
+import type { LeftOutWords, SetAsideNotes } from '@/lib/utils/cashflowNarrative';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Narrative } from '@/lib/utils/narrative';
 import {
@@ -21,7 +21,8 @@ import { CategoryIconSquare } from '@/components/ui/category-icon-square';
 import { RankedRows } from '@/components/ui/ranked-rows';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { ChartHoverTip, CURRENT_SLOT_LABEL_CLASS, CurrentSlotBand, useChartHover } from '@/components/ui/chart-hover';
-import { CashflowKpiTrio, netFigureClass } from './CashflowKpiTrio';
+import { netFigureClass } from '@/lib/utils/netFigureClass';
+import { CashflowKpiTrio } from './CashflowKpiTrio';
 import { FlowBarsChart } from './FlowBarsChart';
 
 /** The one block of this tile a phone's strip lifts: the trio's three values (doc/guide/cashflow-tracciamento.md). */
@@ -74,6 +75,8 @@ interface EntrateSpeseRisparmioTileProps {
   previousLabel: string | null;
   /** The trio's words about «Fuori dal budget» (doc/impegni-da-pagare § 9.3). */
   expensesLeftOut: LeftOutWords;
+  /** The trio's notes about what is set aside (§ 9.4). */
+  setAsideNotes: SetAsideNotes | null;
   /** The window's months, oldest first: ONE window for both views (D-CF12). */
   flows: MonthFlow[];
   /** The month the page is about, highlighted; null for a year or a range. */
@@ -269,6 +272,7 @@ export function EntrateSpeseRisparmioTile({
   delta,
   previousLabel,
   expensesLeftOut,
+  setAsideNotes,
   flows,
   highlightKey,
   windowLabel,
@@ -321,7 +325,7 @@ export function EntrateSpeseRisparmioTile({
             incomeDelta={delta?.income ?? null}
             expensesDelta={delta?.expenses ?? null}
             previousLabel={previousLabel}
-            expensesLeftOut={expensesLeftOut}
+            expensesLeftOut={expensesLeftOut} setAsideNotes={setAsideNotes}
             lifted={liftedFigures.includes(TRACKING_TRIO_BLOCK)}
             showCoverage={false}
           />

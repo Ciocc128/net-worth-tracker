@@ -44,7 +44,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   `buildIncomeComposition` (the category tiles, FULL lists), `rankTopExpenses`, `buildMonthlySpending` /
   `buildYearlySpending`, `summarizeFlow`, `detectSpendingAnomalies` on `resolveSingleMonth`, `computeEntityRunRate` +
   `buildEntityYearRows` for the Scheda's reading. **Every sentence** comes from `analisiNarrative.ts`
-  (`buildAnalisiVerdict`, the `describe*`) or from `cashflowNarrative.ts` (`describePeriodCashflow`,
+  (`buildAnalisiVerdict`, the `describe*`) or from `cashflowSharedNarrative.ts` (`describePeriodCashflow`,
   `describeCategoryShare`), never from a component.
 - **The axis has FOUR modes** (`Da inizio anno | Anno corrente | Anno | Storico`): `ytd` and `current` are not the
   same window and must never be treated as one — see doc/guide/cashflow-tracciamento.md § Cashflow › Tracciamento. `resolvePeriodThroughMonth` is the ONE

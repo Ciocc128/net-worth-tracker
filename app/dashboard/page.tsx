@@ -44,7 +44,7 @@ import { useMobileSections, type SectionSpec } from '@/lib/hooks/useMobileSectio
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import { splitVerdict } from '@/lib/utils/narrative';
 import { liftedBlocks } from '@/lib/utils/verdictStrip';
-import { describeCategoryShare } from '@/lib/utils/cashflowNarrative';
+import { describeCategoryShare } from '@/lib/utils/cashflowSharedNarrative';
 import { describeSnapshotOverwrite } from '@/lib/utils/dialogNarrative';
 import { resolveCenteredModalOrigin } from '@/lib/utils/modalOrigin';
 import type { DashboardOverviewCategoryAmount } from '@/types/dashboardOverview';

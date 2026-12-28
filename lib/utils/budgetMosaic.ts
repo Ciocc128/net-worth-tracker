@@ -8,7 +8,8 @@
  * full, worth what it used; the frame's own empty space is the ceiling not used by anything. The sum of every
  * empty space is R, the «puoi spendere ancora» of the verdict (`trackingBudget.ts`), because both count the
  * same rows: spending (`type` neither income nor transfer, a negative amount) that `countsTowardBudget`, booked
- * and dated ahead. The «Fuori dal budget» rows stay out and are listed under the mosaic.
+ * and dated ahead. The «Fuori dal budget» rows stay out and are listed under the mosaic. What is set aside in the
+ * month (doc/impegni-da-pagare/README.md § 9.4) is one cell of its own inside the ceiling, outside every category.
  *
  * Pure and SDK-free: no DOM, no pixels except the squarified layout (`layoutMosaic`), which works in any unit.
  */
@@ -18,6 +19,7 @@ import type { BudgetItem } from '@/types/budget';
 import { countsTowardBudget } from '@/lib/utils/budgetUtils';
 import { getItalyDate, getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
 import { hasNoDay } from '@/lib/utils/expectedPeriod';
+import { isSetAside, splitMonthSpending, sumAmounts } from '@/lib/utils/judgedMonth';
 
 /** The spending types a budget «per tipo» can name. */
 export type SpendingType = Exclude<ExpenseType, 'income' | 'transfer'>;
@@ -41,6 +43,8 @@ export interface MosaicBucket {
   scheduledDays: number[];
   /** Something in the calendar has no certain day (lib/utils/expectedPeriod.ts). */
   undatedAhead?: boolean;
+  /** Set aside and not paid yet: only in the year's reading, where it fills the annual budget (§ 9.4). */
+  setAside?: number;
 }
 
 export interface MosaicCategorySpending extends MosaicBucket {
@@ -60,11 +64,23 @@ export interface MosaicSpending {
   categories: MosaicCategorySpending[];
   /** «Fuori dal budget» rows, largest first: out of the mosaic, said in a line under it (D-CF10). */
   excluded: MosaicExcludedRow[];
+  /** P: what is set aside in the month and paid later, the «Accantonati» cell; 0 outside a month's judgement. */
+  setAside: number;
+  /** A: the rows paid this month and set aside in an earlier one, largest first: no cell, a line under the mosaic. */
+  elsewhere: (MosaicExcludedRow & { month: string })[];
 }
 
+/**
+ * How the rows are read (doc/impegni-da-pagare/README.md § 9.1): `money` by date, where the money went; `month` as the
+ * ceiling judges that month; `year` as the annual budgets do, the caller having picked the year's rows (`rowsJudgedInYear`).
+ */
+export type MosaicReadingMode = { kind: 'money' } | { kind: 'month'; month: string } | { kind: 'year' };
+const MONEY: MosaicReadingMode = { kind: 'money' };
+
 /** `day` is null for a row with no certain day: it is in the calendar, but on no day to name. */
-function addTo(bucket: MosaicBucket, amount: number, ahead: boolean, day: number | null) {
-  if (ahead) {
+function addTo(bucket: MosaicBucket, amount: number, ahead: boolean, day: number | null, setAside: boolean) {
+  if (ahead && setAside) bucket.setAside = (bucket.setAside ?? 0) + amount;
+  else if (ahead) {
     bucket.scheduled += amount;
     if (day === null) bucket.undatedAhead = true;
     else if (!bucket.scheduledDays.includes(day)) bucket.scheduledDays.push(day);
@@ -73,9 +89,19 @@ function addTo(bucket: MosaicBucket, amount: number, ahead: boolean, day: number
 
 /**
  * The spending of `rows` per category and sub-category, split at today (the Italian day of `now`). The rows are
- * the caller's slice: the month's for the month mosaic, the year's for the year's.
+ * the caller's slice: the month's for the month mosaic, the year's for the year's. `mode` is the money unless asked.
  */
-export function collectMosaicSpending(rows: readonly Expense[], now: Date): MosaicSpending {
+export function collectMosaicSpending(allRows: readonly Expense[], now: Date, mode: MosaicReadingMode = MONEY): MosaicSpending {
+  const labelOf = (row: Expense): MosaicExcludedRow => ({ label: row.notes?.trim() || row.categoryName, category: row.categoryName, amount: Math.abs(row.amount) });
+  let rows = allRows;
+  let setAside = 0;
+  let elsewhere: MosaicSpending['elsewhere'] = [];
+  if (mode.kind === 'month') {
+    const sets = splitMonthSpending(allRows, mode.month, now);
+    rows = [...sets.spent, ...sets.scheduled, ...sets.excluded];
+    setAside = sumAmounts(sets.setAside);
+    elsewhere = sets.elsewhere.map((row) => ({ ...labelOf(row), month: row.spendingMonth as string })).sort((a, b) => b.amount - a.amount);
+  }
   const todayIso = getItalyDateIso(now);
   const byCategory = new Map<
     string,
@@ -86,13 +112,13 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
     if (row.type === 'income' || row.type === 'transfer' || row.amount >= 0) continue;
     const amount = Math.abs(row.amount);
     if (!countsTowardBudget(row)) {
-      const note = row.notes?.trim();
-      excluded.push({ label: note || row.categoryName, category: row.categoryName, amount });
+      excluded.push(labelOf(row));
       continue;
     }
     const date = toDate(row.date);
     const ahead = getItalyDateIso(date) > todayIso;
     const day = hasNoDay(row) ? null : getItalyDate(date).getDate();
+    const isAside = mode.kind === 'year' && isSetAside(row);
     let category = byCategory.get(row.categoryId);
     if (!category) {
       category = {
@@ -107,7 +133,7 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
       };
       byCategory.set(row.categoryId, category);
     }
-    addTo(category, amount, ahead, day);
+    addTo(category, amount, ahead, day, isAside);
     const subId = row.subCategoryId || NO_SUBCATEGORY_ID;
     let sub = category.subMap.get(subId);
     if (!sub) {
@@ -120,7 +146,7 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
       };
       category.subMap.set(subId, sub);
     }
-    addTo(sub, amount, ahead, day);
+    addTo(sub, amount, ahead, day, isAside);
   }
   const categories = Array.from(byCategory.values()).map(({ subMap, ...category }) => ({
     ...category,
@@ -131,7 +157,7 @@ export function collectMosaicSpending(rows: readonly Expense[], now: Date): Mosa
     })),
   }));
   excluded.sort((a, b) => b.amount - a.amount);
-  return { categories, excluded };
+  return { categories, excluded, setAside, elsewhere };
 }
 
 // ─── The mosaic ──────────────────────────────────────────────────────────────
@@ -142,7 +168,10 @@ export type MosaicScope =
   | { kind: 'type'; type: SpendingType }
   | { kind: 'category'; categoryId: string };
 
-export type MosaicCellKind = 'budget' | 'category' | 'others';
+/** `setAside`: «Accantonati», a kind of its own so that `mergeOthers` never folds it into «Altre N» (D-IM30). */
+export type MosaicCellKind = 'budget' | 'category' | 'others' | 'setAside';
+
+export const SET_ASIDE_CELL_KEY = '__set_aside__';
 
 export interface MosaicCell {
   key: string;
@@ -154,6 +183,8 @@ export interface MosaicCell {
   subCategoryId?: string;
   spent: number;
   scheduled: number;
+  /** Set aside and not paid yet: the whole «Accantonati» cell, or a part of an annual budget. */
+  setAside: number;
   used: number;
   /** The container's budget; null for a full cell. */
   budget: number | null;
@@ -227,7 +258,8 @@ function bucketCell(
   budget: number | null,
   extra: Partial<MosaicCell>,
 ): MosaicCell {
-  const used = bucket.spent + bucket.scheduled;
+  const setAside = bucket.setAside ?? 0;
+  const used = bucket.spent + bucket.scheduled + setAside;
   const left = budget !== null ? Math.max(0, budget - used) : 0;
   return {
     key,
@@ -235,6 +267,7 @@ function bucketCell(
     label: bucket.name,
     spent: bucket.spent,
     scheduled: bucket.scheduled,
+    setAside,
     used,
     budget,
     left,
@@ -268,6 +301,7 @@ function mergeOthers(cells: MosaicCell[], base: number): MosaicCell[] {
     label: `Altre ${small.length}`,
     spent,
     scheduled: 0,
+    setAside: 0,
     used: spent,
     budget: null,
     left: 0,
@@ -387,8 +421,14 @@ export function buildBudgetMosaic({
     }
     if (scope.kind === 'type' && typeBudget)
       frame = { label: TYPE_FRAME_LABEL[scope.type], kind: 'budget', amount: typeBudget.amount };
-    else if (scope.kind === 'all' && budgetsOn && ceiling && ceiling > 0)
+    else if (scope.kind === 'all' && budgetsOn && ceiling && ceiling > 0) {
       frame = { label: 'Tetto', kind: 'ceiling', amount: ceiling };
+      // Only inside the ceiling: without one there is nothing it takes room from (§ 9.4).
+      if (spending.setAside > 0) {
+        const bucket = { id: SET_ASIDE_CELL_KEY, name: 'Accantonati', spent: 0, scheduled: 0, scheduledDays: [], setAside: spending.setAside };
+        cells.push(bucketCell(bucket, SET_ASIDE_CELL_KEY, null, { kind: 'setAside' }));
+      }
+    }
   }
 
   const used = cells.reduce((sum, c) => sum + c.used, 0);
@@ -611,6 +651,8 @@ export interface BudgetRow {
   categoryId?: string;
   used: number;
   scheduled: number;
+  /** Set aside and not paid yet, inside an annual budget. */
+  setAside?: number;
   budget: number | null;
   left: number;
   over: number;

@@ -9,7 +9,7 @@ import { mosaicMarks, placeAnnualBudgets } from '@/components/cashflow/tiles/Mos
 import type { BudgetMosaic, MosaicCell } from '@/lib/utils/budgetMosaic';
 
 describe('trendYMax', () => {
-  const datum = (comparison: number | null) => ({ day: 1, spent: 100, calendar: null, comparison, actual: null });
+  const datum = (comparison: number | null) => ({ day: 1, spent: 100, aside: 0, calendar: null, comparison, actual: null });
 
   it('lets the chart decide without a ceiling', () => {
     expect(trendYMax([datum(900)], null)).toBeNull();
@@ -26,7 +26,7 @@ const mosaic = (o: Partial<BudgetMosaic>): BudgetMosaic => ({ frame: null, cells
 
 describe('mosaicMarks (§ 5.5 rule 10b)', () => {
   it('names only «speso» in a period without budgets', () => {
-    expect(mosaicMarks([mosaic({ cells: [cell({})] })])).toEqual({ scheduled: false, overBudget: false, overCeiling: false });
+    expect(mosaicMarks([mosaic({ cells: [cell({})] })])).toEqual({ scheduled: false, setAside: false, overBudget: false, overCeiling: false });
   });
 
   it('names each mark only when one is drawn', () => {

@@ -24,7 +24,7 @@ import type { AnalisiPeriod, CategoryMover, FlowSummary, MonthRef, SpendingPoint
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { formatPercentage } from '@/lib/services/chartService';
 import { articleForPercent, monthWithPrepositionA, ofThePercent } from '@/lib/utils/patrimonioNarrative';
-import { describeCategoryShareAnswer, printedDelta, scheduledScope, scheduledSentence } from '@/lib/utils/cashflowNarrative';
+import { describeCategoryShareAnswer, printedDelta, scheduledScope, scheduledSentence } from '@/lib/utils/cashflowSharedNarrative';
 import type { CategoryRanking } from '@/lib/utils/tracciamentoSummary';
 import { ANALISI_SECTION_IDS } from '@/lib/utils/analisiSummary';
 import type { RowAnswerMap } from '@/components/ui/row-answers';

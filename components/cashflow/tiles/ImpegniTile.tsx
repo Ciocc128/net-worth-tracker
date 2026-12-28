@@ -50,8 +50,8 @@ export function ImpegniTile({ id, rows, todayIso, categoryIcons, accountNames, d
           const accountName = expense.linkedCashAssetId ? accountNames.get(expense.linkedCashAssetId) : undefined;
           const when = describeCommitmentWhen(expense, todayIso);
           const whenClass = when.overdue ? 'text-warning-foreground' : undefined;
-          const detail = describeCommitmentDetail(expense, { accountName });
-          const compactDetail = describeCommitmentDetail(expense, { compact: true });
+          const detail = describeCommitmentDetail(expense, { accountName, todayIso });
+          const compactDetail = describeCommitmentDetail(expense, { compact: true, todayIso });
           return (
             <li key={expense.id} data-row="" data-commitment-id={expense.id}>
               <button

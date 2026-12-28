@@ -73,6 +73,46 @@ describe('an edit computed from a row that changed since', () => {
     expect(writes.map((data) => data.updatedAt)).toEqual(['__serverTimestamp__', '__serverTimestamp__']);
   });
 
+  // doc/impegni-da-pagare § 9.4: a change of the ceiling alone reaches the fee; a transfer has none to pass on.
+  describe('the fee and the ceiling its row weighs on', () => {
+    const APRIL = new Date(2027, 3, 15);
+    const feeRow = { ...opened, id: 'fee-1', amount: -5, date: APRIL } as Expense;
+    const feeWrite = async (ceiling?: { excludeFromBudget?: boolean; spendingMonth?: string }, row = feeRow) => {
+      docs.set('fee-1', { ...row });
+      const fee = prepareExpenseFee('owner', { id: 'row-1', date: APRIL, currency: 'EUR', linkedCashAssetId: 'a', ceiling }, row, { kind: 'update', amount: 5 }, null, '', NOW);
+      await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee });
+      return writes[0];
+    };
+    it('set aside, or out of the budget, with its row', async () => {
+      const setAside = await feeWrite({ spendingMonth: '2026-12' });
+      expect(setAside.spendingMonth).toBe('2026-12');
+      expect(setAside.excludeFromBudget).not.toBe(true);
+      writes.length = 0;
+      const none = await feeWrite({ excludeFromBudget: true });
+      expect(none.excludeFromBudget).toBe(true);
+      expect(none.spendingMonth).not.toBe('2026-12');
+    });
+    it('a debt fee cannot be set aside', async () => {
+      expect((await feeWrite({ spendingMonth: '2026-12' }, { ...feeRow, type: 'debt' } as Expense)).spendingMonth).not.toBe('2026-12');
+    });
+    // Codex on PR #410: a set-aside expense turned into a transfer left its month on the fee.
+    it('keeps its own switch under a transfer, never the month of the expense it was', async () => {
+      const update = await feeWrite(undefined, { ...feeRow, spendingMonth: '2026-12' } as Expense);
+      expect(update).not.toHaveProperty('excludeFromBudget');
+      expect(update).toHaveProperty('spendingMonth');
+      expect(update.spendingMonth).not.toBe('2026-12');
+    });
+  });
+
+  it('a new row and its new fee are born set aside together, and only while the month comes before the date', async () => {
+    const fee = { amount: 5, category: feeCategory, notes: 'Commissione' };
+    await createExpenseSettledOnDate('owner', form({ spendingMonth: '2026-12' }), 'Casa', undefined, NOW, fee);
+    expect(writes.map((data) => data.spendingMonth)).toEqual(['2026-12', '2026-12']);
+    writes.length = 0;
+    await createExpenseSettledOnDate('owner', form({ spendingMonth: '2027-04' }), 'Casa', undefined, NOW);
+    expect(writes[0]).not.toHaveProperty('spendingMonth');
+  });
+
   // Codex round 2, R3a: two tabs paying the same row left a second fee behind.
   it('writes neither the row nor the fee once the row has moved', async () => {
     docs.set('row-1', { ...opened, balancePending: undefined });

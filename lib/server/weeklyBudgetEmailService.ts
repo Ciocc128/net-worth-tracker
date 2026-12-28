@@ -12,6 +12,9 @@ import 'server-only';
  * the AI prompt is told the same thing in `buildCommentContext` — leaving the horizon implicit
  * produced a real error in production, a monthly ceiling reported as "a fine anno".
  *
+ * What is still to come is never called spent: the ceiling says apart the month's calendar and what is set aside
+ * (doc/impegni-da-pagare/README.md § 9.4), so its remainder is the one Tracciamento prints.
+ *
  * Category budgets that actually exceeded their limit (ratio > 1) carry a per-expense
  * breakdown (with the note when present) so the reader sees *what* drove the overrun.
  */
@@ -32,6 +35,7 @@ import {
 } from '@/lib/server/emailHtml';
 import {
   buildBudgetEmailVerdict,
+  describeCeilingCommitted,
   describeOverallCeiling,
   describeMonthlyBudgetsTile,
   describeAnnualBudgetsTile,
@@ -39,15 +43,16 @@ import {
 } from '@/lib/utils/emailNarrative';
 import { PRINT_COLORS, EMAIL_MONO_STACK } from '@/lib/constants/printTokens';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
-import { getItalyDate, getItalyYear, getItalyMonth } from '@/lib/utils/dateHelpers';
+import { getItalyDate, getItalyDateIso, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import {
-  getPeriodActual,
-  getPeriodExpensesForItem,
   buildSpendingForecast,
+  expenseMatchesItem,
   forecastMonthlyItem,
-  splitMonthlyTotalExpenses,
   type CategoryTypeRef,
 } from '@/lib/utils/budgetUtils';
+import { startOfYearBound } from '@/lib/utils/expenseWindows';
+import { isSetAside, judgedMonthOf, mergeRowsById, monthsOfRange, splitMonthSpending, sumAmounts, toMonthKey } from '@/lib/utils/judgedMonth';
+import { FIXED_EXPENSE_TYPES } from '@/lib/utils/spendingProjection';
 import type { BudgetItem, BudgetPeriod } from '@/types/budget';
 import type { Expense } from '@/types/expenses';
 import { generateText, type GenerateTextRequest } from '@/lib/server/llm';
@@ -59,6 +64,8 @@ const WEEKLY_COMMENT_WORD_LIMIT = 45;
 const WEEKLY_COMMENT_REASONING_TOKENS = 1500;
 
 const WARNING_RATIO = 0.8;
+/** The ceiling is «vicino» from this share of it committed: spent, in the calendar and set aside (§ 9.4). */
+const CEILING_WARNING_RATIO = 0.9;
 
 type BudgetRowStatus = 'ok' | 'warning' | 'over';
 
@@ -68,15 +75,18 @@ interface OverspendExpense {
   subCategory?: string; // the expense's subcategory; omitted for subcategory-scoped budgets (redundant)
   date: Date;
   amount: number; // absolute EUR
+  setAside?: boolean; // set aside in the year and not paid yet
 }
 
 interface WeeklyBudgetRow {
   label: string;
   period: BudgetPeriod;
   isIncome: boolean;
-  spent: number;
+  spent: number; // up to today, always money already out
+  scheduled: number; // dated in the rest of the month — the ceiling only
+  setAside: number; // set aside and not paid yet — the ceiling and the annual budgets
   limit: number;
-  ratio: number;
+  ratio: number; // spent / limit; an annual budget counts what is set aside too
   projected: number | null; // end-of-month projection (monthly expense budgets only)
   status: BudgetRowStatus;
   // Individual expenses behind the overrun — populated only for category budgets that
@@ -133,9 +143,12 @@ function itemLabel(item: BudgetItem): string {
  * Builds the weekly budget status for a user. Returns null when the user has no
  * budgets configured (nothing to report).
  *
- * Fetches the year's expenses (annual budgets are year-to-date) and the user's
- * categories, whose type decides each budget's pace: a fixed or debt category is never
+ * Fetches the year's expenses to the end of the month (annual budgets are year-to-date, the ceiling counts the
+ * month's calendar), the ones set aside in the year's months, dated later still, and the user's categories, whose type decides each budget's pace: a fixed or debt category is never
  * extrapolated by the day — the app's one rule (budgetUtils.resolveItemPace).
+ *
+ * Any failed read throws: a budget judged on half of its rows is a wrong figure, so that user gets no email and the
+ * caller logs why.
  */
 export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<WeeklyBudgetData | null> {
   const budgetSnap = await adminDb.collection('budgets').doc(userId).get();
@@ -146,31 +159,54 @@ export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<
   const overallMonthlyAmount: number | undefined = data.overallMonthlyAmount;
   if (items.length === 0 && !overallMonthlyAmount) return null;
 
-  const year = getItalyYear(now);
-  const windowStart = new Date(year, 0, 1);
-  const expensesSnap = await adminDb
-    .collection('expenses')
-    .where('userId', '==', userId)
-    .where('date', '>=', Timestamp.fromDate(windowStart))
-    .where('date', '<=', Timestamp.fromDate(now))
-    .get();
-
-  const expenses: Expense[] = expensesSnap.docs.map((doc) => {
-    const e = doc.data();
-    return { ...(e as Expense), date: e.date?.toDate ? e.date.toDate() : e.date };
-  });
+  const { year, month } = getItalyMonthYear(now);
+  const monthKey = toMonthKey(year, month);
+  const ownExpenses = adminDb.collection('expenses').where('userId', '==', userId);
+  const [windowSnap, setAsideSnap] = await Promise.all([
+    ownExpenses
+      .where('date', '>=', Timestamp.fromDate(startOfYearBound(year)))
+      // Both bounds are wide of the Italian ones. Midnight UTC falls just after the Italian month's end: the pure layer drops the hour too many.
+      .where('date', '<', Timestamp.fromDate(new Date(Date.UTC(year, month, 1))))
+      .get(),
+    ownExpenses.where('spendingMonth', 'in', monthsOfRange({ from: toMonthKey(year, 1), to: monthKey })).get(),
+  ]);
+  const toExpenses = (snap: typeof windowSnap): Expense[] =>
+    snap.docs.map((doc) => {
+      const e = doc.data();
+      return { ...(e as Expense), id: doc.id, date: e.date?.toDate ? e.date.toDate() : e.date };
+    });
+  const expenses = mergeRowsById(toExpenses(windowSnap), toExpenses(setAsideSnap));
 
   const categoriesSnap = await adminDb.collection('expenseCategories').where('userId', '==', userId).get();
   const categories: CategoryTypeRef[] = categoriesSnap.docs.map((doc) => ({ id: doc.id, type: doc.data().type }));
 
+  const todayIso = getItalyDateIso(now);
+  const isPaid = (row: Expense) => getItalyDateIso(row.date as Date) <= todayIso;
+  /** The month a row counts in: income by its date, spending by its judgement; null for «Fuori dal budget». */
+  const countedMonth = (row: Expense) => {
+    if (row.type !== 'income') return judgedMonthOf(row);
+    const date = getItalyMonthYear(row.date as Date);
+    return toMonthKey(date.year, date.month);
+  };
+  // What the monthly budgets project on: a row set aside has no pace, and is out of the month it is paid in.
+  const ownRows = expenses.filter((row) => !isSetAside(row));
+
   const rows: WeeklyBudgetRow[] = items
     .filter((item) => item.amount > 0)
     .map((item) => {
-      const spent = getPeriodActual(item, expenses, now);
-      const ratio = item.amount > 0 ? spent / item.amount : 0;
+      const window = item.period === 'annual' ? `${year}-` : monthKey;
+      const matched = (item.period === 'annual' ? expenses : ownRows).filter(
+        (row) => expenseMatchesItem(row, item) && countedMonth(row)?.startsWith(window),
+      );
+      const paid = matched.filter(isPaid);
+      // Only the annual budgets hold them: `ownRows` has none.
+      const promised = matched.filter((row) => !isPaid(row) && isSetAside(row));
+      const spent = sumAmounts(paid);
+      const setAside = sumAmounts(promised);
+      const ratio = (spent + setAside) / item.amount;
       let projected: number | null = null;
       if (item.period === 'monthly' && item.kind === 'expense') {
-        projected = forecastMonthlyItem(item, expenses, now, categories).projectedTotal;
+        projected = forecastMonthlyItem(item, ownRows, now, categories).projectedTotal;
       }
       const projectedRatio = projected != null && item.amount > 0 ? projected / item.amount : null;
       const label = itemLabel(item);
@@ -180,12 +216,14 @@ export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<
       // forecast-only overrun. Income targets and on-track rows carry no breakdown.
       let overspendExpenses: OverspendExpense[] | undefined;
       if (item.kind !== 'income' && ratio > 1) {
-        overspendExpenses = getPeriodExpensesForItem(item, expenses, now).map((expense) => ({
+        const behind = [...paid, ...promised].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+        overspendExpenses = behind.map((expense) => ({
           description: expense.notes?.trim() || label,
           // A subcategory-scoped budget already names the subcategory in its title — don't repeat it.
           subCategory: item.scope === 'subcategory' ? undefined : expense.subCategoryName,
           date: expense.date,
           amount: Math.abs(expense.amount),
+          ...(isPaid(expense) ? {} : { setAside: true }),
         }));
       }
 
@@ -194,6 +232,8 @@ export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<
         period: item.period,
         isIncome: item.kind === 'income',
         spent,
+        scheduled: 0,
+        setAside,
         limit: item.amount,
         ratio,
         projected,
@@ -203,23 +243,32 @@ export async function buildWeeklyBudgetData(userId: string, now: Date): Promise<
     })
     .sort((a, b) => b.ratio - a.ratio);
 
-  // Overall ceiling — all month spending vs the monthly limit
+  // Overall ceiling — the month's spending against its limit, on the same split as Tracciamento's verdict
   let overall: WeeklyBudgetRow | null = null;
   if (overallMonthlyAmount && overallMonthlyAmount > 0) {
-    const split = splitMonthlyTotalExpenses(expenses, year, getItalyMonth(now), now);
-    const forecast = buildSpendingForecast(split, overallMonthlyAmount, now);
-    const spent = forecast.spentSoFar;
-    const projected = forecast.projectedTotal;
-    const ratio = spent / overallMonthlyAmount;
+    const sets = splitMonthSpending(
+      expenses.filter((row) => countedMonth(row) === monthKey),
+      monthKey,
+      now,
+    );
+    const spent = sumAmounts(sets.spent);
+    const scheduled = sumAmounts(sets.scheduled);
+    const setAside = sumAmounts(sets.setAside);
+    const fixedToDate = sumAmounts(sets.spent.filter((row) => FIXED_EXPENSE_TYPES.has(row.type)));
+    // What is set aside has no pace: it is added to the estimate as it is.
+    const projected = buildSpendingForecast({ fixedToDate, spentToDate: spent, scheduled }, overallMonthlyAmount, now).projectedTotal + setAside;
+    const near = spent + scheduled + setAside >= CEILING_WARNING_RATIO * overallMonthlyAmount;
     overall = {
       label: 'Budget complessivo',
       period: 'monthly',
       isIncome: false,
       spent,
+      scheduled,
+      setAside,
       limit: overallMonthlyAmount,
-      ratio,
+      ratio: spent / overallMonthlyAmount,
       projected,
-      status: rowStatus(ratio, projected / overallMonthlyAmount, false),
+      status: spent > overallMonthlyAmount || projected > overallMonthlyAmount ? 'over' : near ? 'warning' : 'ok',
     };
   }
 
@@ -269,9 +318,18 @@ export function buildCommentContext(data: WeeklyBudgetData): string {
     `L'anno è trascorso al ${Math.round(data.yearElapsedPct)}%.`,
   ].join(' ');
 
+  // Three figures the model must not add up on its own: spent, in the calendar, set aside.
+  const promised = (row: WeeklyBudgetRow) =>
+    [
+      ...(Math.round(row.scheduled) > 0 ? [`altri ${Math.round(row.scheduled)}€ già in calendario entro fine mese, NON ancora spesi`] : []),
+      ...(Math.round(row.setAside) > 0 ? [`altri ${Math.round(row.setAside)}€ accantonati: spese già decise, che si pagheranno nei prossimi mesi`] : []),
+    ]
+      .map((part) => `, ${part}`)
+      .join('');
+
   const lines = [
     data.overall &&
-      `Budget complessivo (tetto MENSILE su tutte le spese): speso ${Math.round(data.overall.spent)}€ dal 1° ${monthName} a oggi, su un limite di ${Math.round(data.overall.limit)}€ per questo mese (${Math.round(data.overall.ratio * 100)}%). Al ritmo attuale la proiezione A FINE MESE è ${Math.round(data.overall.projected ?? 0)}€.`,
+      `Budget complessivo (tetto MENSILE su tutte le spese): speso ${Math.round(data.overall.spent)}€ dal 1° ${monthName} a oggi${promised(data.overall)}, su un limite di ${Math.round(data.overall.limit)}€ per questo mese (speso il ${Math.round(data.overall.ratio * 100)}%). Al ritmo attuale la proiezione A FINE MESE è ${Math.round(data.overall.projected ?? 0)}€.`,
     ...data.rows.map((row) => {
       const window =
         row.period === 'annual' ? 'da inizio anno a oggi' : `dal 1° ${monthName} a oggi`;
@@ -281,7 +339,7 @@ export function buildCommentContext(data: WeeklyBudgetData): string {
         row.projected != null && !row.isIncome
           ? ` Proiezione A FINE MESE: ${Math.round(row.projected)}€.`
           : '';
-      return `${row.label} (${kind} ${row.period === 'annual' ? 'ANNUALE' : 'MENSILE'}): ${Math.round(row.spent)}€ ${window}, su un limite di ${Math.round(row.limit)}€ ${horizon} (${Math.round(row.ratio * 100)}%).${projection}`;
+      return `${row.label} (${kind} ${row.period === 'annual' ? 'ANNUALE' : 'MENSILE'}): ${Math.round(row.spent)}€ ${window}${promised(row)}, su un limite di ${Math.round(row.limit)}€ ${horizon} (${Math.round(row.ratio * 100)}%).${projection}`;
     }),
   ].filter(Boolean);
 
@@ -373,9 +431,10 @@ function overspendHtml(expenses: OverspendExpense[]): string {
   const items = expenses
     .map((expense) => {
       const subCategory = expense.subCategory ? `${escapeHtml(expense.subCategory)} · ` : '';
+      const setAside = expense.setAside ? ' · accantonata' : '';
       return `<tr>
                         <td width="44" style="padding:3px 0;font-size:11px;color:${PRINT_COLORS.mutedForeground};font-family:${EMAIL_MONO_STACK};white-space:nowrap;">${dayMonthFormatter.format(expense.date)}</td>
-                        <td style="padding:3px 8px;font-size:11px;color:${PRINT_COLORS.mutedForeground};">${subCategory}${escapeHtml(expense.description)}</td>
+                        <td style="padding:3px 8px;font-size:11px;color:${PRINT_COLORS.mutedForeground};">${subCategory}${escapeHtml(expense.description)}${setAside}</td>
                         <td align="right" style="padding:3px 0;font-size:11px;color:${PRINT_COLORS.mutedForeground};font-family:${EMAIL_MONO_STACK};white-space:nowrap;">${formatEur(expense.amount)}</td>
                       </tr>`;
     })
@@ -393,11 +452,13 @@ ${items}
 /** One budget row: the figures, the track with today's mark on the row's OWN window. */
 function budgetRowHtml(row: WeeklyBudgetRow, markPct: number | null, last: boolean): string {
   const pct = formatPercentageIt(row.ratio * 100, 0);
-  const figures = `${escapeHtml(formatEur(row.spent))} / ${escapeHtml(formatEur(row.limit))} · <span style="color:${statusHex(row.status)};font-weight:600;">${escapeHtml(pct)}</span>`;
+  const figures = `${escapeHtml(formatEur(row.spent + row.setAside))} / ${escapeHtml(formatEur(row.limit))} · <span style="color:${statusHex(row.status)};font-weight:600;">${escapeHtml(pct)}</span>`;
 
   // Spell out the horizon: "proiezione €X" alone was read as a year-end figure in production.
   const note =
-    row.projected != null && !row.isIncome
+    row.setAside >= 0.5
+      ? `${formatEur(row.spent)} spesi e ${formatEur(row.setAside)} accantonati`
+      : row.projected != null && !row.isIncome
       ? `proiezione a fine mese ${formatEur(row.projected)}`
       : row.isIncome
         ? 'un obiettivo di entrata non ha proiezione: o è arrivato, o non è arrivato'
@@ -438,7 +499,7 @@ export function buildWeeklyBudgetEmailHtml(data: WeeklyBudgetData): string {
     atRiskCount: data.atRiskCount,
     exceededCount,
     overall: data.overall
-      ? { spent: data.overall.spent, limit: data.overall.limit, projected: data.overall.projected }
+      ? { spent: data.overall.spent, limit: data.overall.limit, projected: data.overall.projected, setAside: data.overall.setAside }
       : null,
     dayOfMonth,
     daysInMonth,
@@ -475,12 +536,10 @@ export function buildWeeklyBudgetEmailHtml(data: WeeklyBudgetData): string {
       emailTile({
         eyebrow: 'Tetto complessivo',
         scope: budgetWindowLabel('monthly', monthName),
-        reading: describeOverallCeiling({
-          spent: overall.spent,
-          limit: overall.limit,
-          dayOfMonth,
-          daysInMonth,
-        }),
+        reading: [
+          ...describeCeilingCommitted(overall),
+          ...(describeOverallCeiling({ spent: overall.spent, limit: overall.limit, dayOfMonth, daysInMonth }) ?? []),
+        ],
         body:
           emailHero(formatEur(overall.spent)) +
           `\n            <div style="margin-top:2px;">${emailBudgetTrack(Math.min(100, (overall.spent / overall.limit) * 100), monthMark, statusHex(overall.status))}</div>` +

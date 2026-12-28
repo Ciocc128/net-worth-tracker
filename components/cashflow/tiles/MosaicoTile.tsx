@@ -8,7 +8,7 @@
  * is `budgetMosaic.ts`'s, every word `budgetMosaicNarrative.ts`'s; this file only draws.
  *
  * Marks (§ 6.3): blue = spent (`--flow-out`, one tint for every category), hatched = in the calendar inside its
- * category, the card's colour = empty, red = past a budget. Past the ceiling the frame keeps its size and its
+ * category, dotted = set aside and paid in a later month (doc/impegni-da-pagare § 9.4), the card's colour = empty, red = past a budget. Past the ceiling the frame keeps its size and its
  * ground takes Andamento's «oltre il tetto» shade (`--chart-3`, 24% at the bottom fading to 6%, D-CF34) with a
  * «+X €» chip in its head: the cells stay blue, so no category reads as the culprit. HTML positioned on the
  * squarified rectangles (`layoutMosaic`), no chart library.
@@ -36,6 +36,7 @@ import {
   type MosaicCell,
 } from '@/lib/utils/budgetMosaic';
 import {
+  describeCeilingParts,
   describeCellFigure,
   describeCellShort,
   describeFrameFigure,
@@ -47,6 +48,15 @@ import {
 const SPENT = 'color-mix(in oklab, var(--mosaic-ink) 62%, var(--card))';
 const HATCH =
   'repeating-linear-gradient(-45deg, color-mix(in oklab, var(--mosaic-ink) 62%, var(--card)) 0 2.5px, color-mix(in oklab, var(--mosaic-ink) 16%, var(--card)) 2.5px 6px)';
+const DOTS = {
+  backgroundColor: 'color-mix(in oklab, var(--mosaic-ink) 12%, var(--card))',
+  backgroundImage: 'radial-gradient(circle, color-mix(in oklab, var(--mosaic-ink) 62%, var(--card)) 1.3px, transparent 1.6px)',
+  backgroundSize: '7px 7px',
+} as const;
+/** Two dots by two in the legend's 10px square: the drawing's 7px step would cut them. */
+const DOTS_SWATCH = { ...DOTS, backgroundSize: '5px 5px' } as const;
+/** Behind the words of a dotted cell: over the dots alone the letters break up. */
+const DOTS_LABEL = { background: 'color-mix(in oklab, var(--mosaic-ink) 6%, var(--card))' } as const;
 const OVER = 'color-mix(in oklab, var(--destructive) 62%, var(--card))';
 const EDGE = 'inset 0 0 0 1px color-mix(in oklab, var(--flow-out) 40%, var(--border))';
 const INK_SPENT = 'var(--flow-out)';
@@ -70,6 +80,7 @@ function Fill({ cell }: { cell: MosaicCell }) {
   if (size <= 0) return null;
   const spent = (cell.spent / size) * 100;
   const scheduled = (cell.scheduled / size) * 100;
+  const setAside = (cell.setAside / size) * 100;
   return (
     <>
       <div
@@ -80,6 +91,12 @@ function Fill({ cell }: { cell: MosaicCell }) {
         <div
           className="absolute inset-x-0"
           style={{ bottom: `${spent}%`, height: `${scheduled}%`, backgroundImage: HATCH }}
+        />
+      )}
+      {setAside > 0 && (
+        <div
+          className="absolute inset-x-0"
+          style={{ bottom: `${spent + scheduled}%`, height: `${setAside}%`, ...DOTS }}
         />
       )}
       {cell.budget !== null && cell.over > 0 && (
@@ -97,17 +114,25 @@ function Fill({ cell }: { cell: MosaicCell }) {
 }
 
 function CellLabel({ cell, fit }: { cell: MosaicCell; fit: 'full' | 'name' }) {
+  const backed = cell.setAside > 0 ? '-mx-1 rounded-sm px-1' : undefined;
+  const ground = cell.setAside > 0 ? DOTS_LABEL : undefined;
   if (fit === 'name')
     return (
-      <div className="relative px-1.5 py-1 text-[11px] leading-tight font-medium">{cell.label}</div>
+      <div className="relative px-1.5 py-1 text-[11px] leading-tight font-medium">
+        <span className={backed} style={ground}>{cell.label}</span>
+      </div>
     );
   const fig = describeCellFigure(cell);
   return (
     <div className="relative p-2">
-      <div className="text-[12px] leading-tight font-medium">{cell.label}</div>
+      <div className="text-[12px] leading-tight font-medium">
+        <span className={backed} style={ground}>{cell.label}</span>
+      </div>
       <div className="font-mono text-[11.5px] leading-tight tabular-nums">
-        {fig.used}
-        {fig.of && <span className="opacity-60"> {fig.of}</span>}
+        <span className={backed} style={ground}>
+          {fig.used}
+          {fig.of && <span className="opacity-60"> {fig.of}</span>}
+        </span>
       </div>
       {cell.over > 0 && (
         <span
@@ -179,7 +204,7 @@ export function MosaicCanvas({
       const fig = describeCellFigure(cell);
       const fit = fitMosaicLabel(cell.label, cw, ch, `${fig.used} ${fig.of ?? ''}`.trim());
       const title = cell.kind === 'others' ? describeOthers(cell) : describeCellShort(cell);
-      const selectable = onSelect && cell.kind !== 'others';
+      const selectable = onSelect && cell.kind !== 'others' && cell.kind !== 'setAside';
       const selected = selectedKey === cell.key;
       const style = {
         left: x,
@@ -313,10 +338,11 @@ export function unlabelledLine(
 }
 
 /** Which marks the tile draws: the legend names only those (§ 5.5 rule 10b); «speso» always. */
-export function mosaicMarks(mosaics: readonly (BudgetMosaic | null)[]): { scheduled: boolean; overBudget: boolean; overCeiling: boolean } {
+export function mosaicMarks(mosaics: readonly (BudgetMosaic | null)[]): { scheduled: boolean; setAside: boolean; overBudget: boolean; overCeiling: boolean } {
   const drawn = mosaics.filter((m): m is BudgetMosaic => m !== null);
   return {
     scheduled: drawn.some((m) => m.cells.some((c) => c.scheduled > 0)),
+    setAside: drawn.some((m) => m.cells.some((c) => c.setAside > 0)),
     overBudget: drawn.some(
       (m) => m.cells.some((c) => c.budget !== null && c.over > 0) || (m.frame?.kind === 'budget' && m.overFrame > 0),
     ),
@@ -324,7 +350,7 @@ export function mosaicMarks(mosaics: readonly (BudgetMosaic | null)[]): { schedu
   };
 }
 
-function Legend({ scheduled, overBudget, overCeiling }: { scheduled: boolean; overBudget: boolean; overCeiling: boolean }) {
+function Legend({ scheduled, setAside, overBudget, overCeiling }: { scheduled: boolean; setAside: boolean; overBudget: boolean; overCeiling: boolean }) {
   const swatch = (style: React.CSSProperties) => (
     <span className="h-2.5 w-2.5 rounded-[3px]" style={style} />
   );
@@ -340,6 +366,7 @@ function Legend({ scheduled, overBudget, overCeiling }: { scheduled: boolean; ov
           {swatch({ backgroundImage: HATCH })}in calendario
         </span>
       )}
+      {setAside && <span className="inline-flex items-center gap-1.5">{swatch(DOTS_SWATCH)}accantonato</span>}
       {overBudget && (
         <span className="inline-flex items-center gap-1.5">
           {swatch({ background: OVER })}oltre il budget
@@ -435,6 +462,7 @@ function RowButton({
               row.over > 0 ? 'text-destructive' : 'text-muted-foreground',
             )}
           >
+            {!!row.setAside && <span className="float-left text-muted-foreground">di cui {euro(row.setAside)} accantonati</span>}
             {row.over > 0 ? `oltre di ${euro(row.over)}` : `restano ${euro(row.left)}`}
           </span>
         )}
@@ -471,7 +499,6 @@ export function BudgetRowsView({
 }: BudgetRowsViewProps) {
   const [openUnbudgeted, setOpenUnbudgeted] = useState(false);
   const frame = mosaic.frame?.kind === 'ceiling' ? mosaic.frame : null;
-  const scheduled = mosaic.cells.reduce((sum, c) => sum + c.scheduled, 0);
 
   const categoryRow = (row: BudgetRow, total?: number) => {
     const selected = !!row.categoryId && row.categoryId === selectedCategoryId;
@@ -512,6 +539,7 @@ export function BudgetRowsView({
             categoryId: c.categoryId,
             used: c.used,
             scheduled: c.scheduled,
+            setAside: c.setAside,
             budget: c.budget,
             left: c.left,
             over: c.over,
@@ -550,7 +578,7 @@ export function BudgetRowsView({
           </div>
           <Bar used={mosaic.used} budget={frame.amount} ceiling />
           <div className="text-muted-foreground mt-1 flex justify-between text-[11px]">
-            <span>{scheduled > 0 ? `di cui ${euro(scheduled)} in calendario` : ''}</span>
+            <span>{describeCeilingParts(mosaic)}</span>
             {mosaic.overFrame > 0 ? (
               <span>
                 oltre di{' '}
