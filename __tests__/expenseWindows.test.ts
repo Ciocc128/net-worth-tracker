@@ -30,6 +30,7 @@ import type { Expense } from '@/types/expenses';
 import type { MonthlySnapshot } from '@/types/assets';
 import {
   fireWindows,
+  monthsOfWindow,
   planWindow,
   trackingWindow,
   type ExpenseWindow,
@@ -321,6 +322,25 @@ describe('fireWindows', () => {
 });
 
 // ─── The rest of the collection, and the keys ─────────────────────────────────
+
+describe('the rows set aside beside a window', () => {
+  it('should be asked for in the months the window covers, by the Italian calendar', () => {
+    const window = trackingWindow({ kind: 'month', year: 2026, month: 12 });
+    expect(monthsOfWindow(window).to).toBe('2026-12');
+    expect(monthsOfWindow({ from: fromZonedTime('2026-11-01T00:00:00', 'Europe/Rome'), to: fromZonedTime('2027-01-31T23:59:59', 'Europe/Rome') })).toEqual({
+      from: '2026-11',
+      to: '2027-01',
+    });
+  });
+
+  it('should be reread by every expense write', () => {
+    const queryClient = new QueryClient();
+    const key = queryKeys.expenses.setAside('owner', '2026-11', '2026-12');
+    queryClient.setQueryData(key, []);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all('owner') });
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+});
 
 describe('the keys of a window', () => {
   it('should be reached by the invalidation every expense write makes: `expenses.all` is their prefix', () => {

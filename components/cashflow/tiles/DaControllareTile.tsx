@@ -1,6 +1,7 @@
 'use client';
 
 import { Bell } from 'lucide-react';
+import { describeSetAsideRow } from '@/lib/utils/judgedMonth';
 import { cn } from '@/lib/utils';
 import { Tile } from '@/components/ui/tile';
 import { ExpenseAmount, CategorySquare } from '@/components/cashflow/tiles/expenseRowParts';
@@ -74,6 +75,9 @@ interface QuestionRowProps {
 /** A dated row with a question and its two answers: the row opens it, the buttons sit beside it. */
 function QuestionRow({ expense, title, todayIso, accountName, icon, disabled, onOpen, yes, no }: Readonly<QuestionRowProps>) {
   const disabledTitle = disabled ? 'Non disponibile nella demo' : undefined;
+  // «accantonata a dicembre» on a payment to confirm; a recurring debit never is.
+  const setAside = describeSetAsideRow(expense, todayIso);
+  const subtitle = (options: { accountName?: string; compact?: boolean }) => [describeDebitCheckSubtitle(expense, todayIso, options), setAside].filter(Boolean).join(' · ');
   return (
     <li data-row="" data-reminder-id={expense.id} className="flex flex-col gap-2 py-2.5 desktop:flex-row desktop:items-center desktop:gap-4">
       <button
@@ -85,10 +89,10 @@ function QuestionRow({ expense, title, todayIso, accountName, icon, disabled, on
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium leading-snug text-foreground">{title}</span>
           <span className="hidden text-xs text-muted-foreground desktop:block">
-            {describeDebitCheckSubtitle(expense, todayIso, { accountName })}
+            {subtitle({ accountName })}
           </span>
           <span className="block text-xs text-muted-foreground desktop:hidden">
-            {describeDebitCheckSubtitle(expense, todayIso, { compact: true })}
+            {subtitle({ compact: true })}
           </span>
         </span>
         <ExpenseAmount value={expense.amount} />

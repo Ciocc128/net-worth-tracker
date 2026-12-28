@@ -207,6 +207,12 @@ export interface Expense {
   // skip it, through ONE predicate, `countsTowardBudget` (lib/utils/budgetUtils.ts). Absent = counted,
   // so no migration; meaningful on spending types only (the form offers it there alone).
   excludeFromBudget?: boolean;
+  // The set-aside (doc/impegni-da-pagare/README.md § 9.4): the month, «YYYY-MM», a future single `fixed`/`variable` row was
+  // decided in, when it weighs on THAT month's ceiling and budgets instead of its own date's. The money still moves on
+  // `date`: every total, account and page but the judgement reads the row there. Never read directly: `isSetAside` and
+  // `judgedMonthOf` (lib/utils/judgedMonth.ts) say when it counts. Absent = the month of `date`, so no migration; never
+  // together with `excludeFromBudget`.
+  spendingMonth?: string;
   // Set only on expenses written by the historical CSV importer (lib/services/expenseImportService.ts).
   // Groups every row of one import together so the whole batch can be undone in one call.
   importBatchId?: string;
@@ -316,6 +322,7 @@ export interface ExpenseFormData {
   costCenterName?: string;  // Denormalized name, must be kept in sync via costCenterService
   personalMemberId?: string; // FamilyMember this row belongs to; absent = in comune (see Expense)
   excludeFromBudget?: boolean; // «Fuori dal budget»: Budget skips the row, every other total keeps it (see Expense)
+  spendingMonth?: string; // The month «YYYY-MM» a future expense is set aside in (see Expense)
   debitCheckOff?: true; // «Chiedimi se è arrivato» switched off on a new series: written on every row (see Expense)
   linkedPayslipId?: string; // DB3: written only by `applyPayslipToIncome` on the row it creates (see Expense)
   recurringParentId?: string; // A renewal joins the series it extends instead of opening a new one (doc/promemoria-ricorrenze § 5.5)

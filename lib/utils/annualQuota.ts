@@ -5,14 +5,16 @@
  * `Q = Σ annual budgets ÷ 12`, unrounded. Counted: the annual budgets of a CATEGORY, and the annual budgets of a
  * SUB-CATEGORY only when its category has no annual budget of its own (no double count); the annual budgets «per
  * tipo» stay out. A month's `used` is what those categories spent, booked plus dated ahead, over the rows that
- * count toward the budget (`countsTowardBudget`, the same rule as the mosaic). Only a running or a future month
+ * count toward the budget (`countsTowardBudget`, the same rule as the mosaic), each in the month it is JUDGED in: a
+ * row set aside fills the month it was decided in, whole (doc/impegni-da-pagare/README.md § 9.4). Only a running or a future month
  * has a row: the closed months, a year, «da inizio anno» and a free period have none (D-CF31).
  */
 
 import type { Expense } from '@/types/expenses';
 import type { BudgetItem } from '@/types/budget';
 import { countsTowardBudget } from '@/lib/utils/budgetUtils';
-import { getItalyDate, getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
+import { getItalyDateIso, toDate } from '@/lib/utils/dateHelpers';
+import { isSetAside, judgedMonthOf } from '@/lib/utils/judgedMonth';
 
 export interface AnnualQuotaPart {
   label: string;
@@ -26,7 +28,9 @@ export interface AnnualQuotaMonth {
   spent: number;
   /** Dated after today. */
   scheduled: number;
-  /** `spent + scheduled`. */
+  /** Set aside in this month and not paid yet. */
+  setAside: number;
+  /** `spent + scheduled + setAside`. */
   used: number;
   /** Against the chosen month: before it, it, or after it. */
   position: 'before' | 'chosen' | 'after';
@@ -127,14 +131,14 @@ export function buildAnnualQuota(
 
   const spent = new Array<number>(12).fill(0);
   const scheduled = new Array<number>(12).fill(0);
+  const setAside = new Array<number>(12).fill(0);
   const parts = Array.from({ length: 12 }, () => new Map<string, number>());
 
   for (const row of rows) {
     if (row.type === 'income' || row.type === 'transfer' || row.amount >= 0) continue;
     if (!countsTowardBudget(row)) continue;
-    const date = toDate(row.date);
-    const italy = getItalyDate(date);
-    if (italy.getFullYear() !== year) continue;
+    const judged = judgedMonthOf(row);
+    if (!judged?.startsWith(`${year}-`)) continue;
     const key =
       counted.categoryIds.has(row.categoryId)
         ? row.categoryId
@@ -142,10 +146,11 @@ export function buildAnnualQuota(
           ? `${row.categoryId}/${row.subCategoryId}`
           : null;
     if (key === null) continue;
-    const m = italy.getMonth();
+    const m = Number(judged.slice(5, 7)) - 1;
     const amount = Math.abs(row.amount);
-    if (getItalyDateIso(date) > todayIso) scheduled[m] += amount;
-    else spent[m] += amount;
+    if (getItalyDateIso(toDate(row.date)) <= todayIso) spent[m] += amount;
+    else if (isSetAside(row)) setAside[m] += amount;
+    else scheduled[m] += amount;
     parts[m].set(key, (parts[m].get(key) ?? 0) + amount);
   }
 
@@ -153,7 +158,8 @@ export function buildAnnualQuota(
     month: i + 1,
     spent: spent[i],
     scheduled: scheduled[i],
-    used: spent[i] + scheduled[i],
+    setAside: setAside[i],
+    used: spent[i] + scheduled[i] + setAside[i],
     position: i + 1 < chosenMonth ? 'before' : i + 1 === chosenMonth ? 'chosen' : 'after',
     parts: Array.from(parts[i].entries())
       .map(([key, amount]) => ({ label: counted.labels.get(key) ?? key, amount }))

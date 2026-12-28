@@ -28,6 +28,11 @@ const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
 const SPENT = 'color-mix(in oklab, var(--flow-out) 62%, var(--card))';
 const HATCH =
   'repeating-linear-gradient(-45deg, color-mix(in oklab, var(--flow-out) 62%, var(--card)) 0 2.5px, color-mix(in oklab, var(--flow-out) 16%, var(--card)) 2.5px 6px)';
+const DOTS = {
+  backgroundColor: 'color-mix(in oklab, var(--flow-out) 12%, var(--card))',
+  backgroundImage: 'radial-gradient(circle, color-mix(in oklab, var(--flow-out) 62%, var(--card)) 1.3px, transparent 1.6px)',
+  backgroundSize: '7px 7px',
+} as const;
 const PAST = 'color-mix(in oklab, var(--chart-5) 38%, var(--card))';
 const DASH = 'var(--chart-5)';
 const BOX = 43;
@@ -94,7 +99,8 @@ export function QuotaAnnualiRow({ quota, chosenIsToday }: QuotaAnnualiRowProps) 
             const clipped = used > cap;
             const after = m.position === 'after';
             const blue = m.position === 'chosen' ? Math.min(m.spent, inBox) : 0;
-            const hatch = m.position === 'chosen' ? inBox - blue : 0;
+            const dots = m.position === 'chosen' ? Math.min(m.setAside, inBox - blue) : 0;
+            const hatch = m.position === 'chosen' ? inBox - blue - dots : 0;
             const rovingProps = (month: number) => {
               const base = roving.itemProps(month - 1);
               return {
@@ -146,6 +152,9 @@ export function QuotaAnnualiRow({ quota, chosenIsToday }: QuotaAnnualiRowProps) 
                           className="absolute inset-x-0"
                           style={{ bottom: blue * scale, height: hatch * scale, backgroundImage: HATCH }}
                         />
+                      )}
+                      {dots > 0 && (
+                        <span className="absolute inset-x-0" style={{ bottom: (blue + hatch) * scale, height: dots * scale, ...DOTS }} />
                       )}
                     </>
                   )}

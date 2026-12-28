@@ -104,12 +104,16 @@ export function describeExpenseFeeNote(parent: { type: ExpenseType; destinationN
   return label ? `Commissione su ${label}` : 'Commissione';
 }
 
+/** What a fee row takes from the row it belongs to. */
+export type FeeParent = Pick<ExpenseFormData, 'date' | 'currency' | 'linkedCashAssetId' | 'excludeFromBudget' | 'spendingMonth'>;
+
 /**
  * The form data of a NEW fee row: the category's type and ids, the parent's date, currency and
- * account, the fee as a positive amount (the service signs it by type, like every row).
+ * account, the fee as a positive amount (the service signs it by type, like every row), and the ceiling
+ * the parent weighs on (doc/impegni-da-pagare § 9.4).
  */
 export function buildExpenseFeeFormData(
-  parent: Pick<ExpenseFormData, 'date' | 'currency' | 'linkedCashAssetId'>,
+  parent: FeeParent,
   amount: number,
   category: ExpenseFeeCategory,
   notes: string,
@@ -123,6 +127,8 @@ export function buildExpenseFeeFormData(
     date: parent.date,
     notes,
     linkedCashAssetId: parent.linkedCashAssetId,
+    excludeFromBudget: parent.excludeFromBudget,
+    spendingMonth: parent.spendingMonth,
   };
 }
 

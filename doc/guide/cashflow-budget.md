@@ -75,12 +75,16 @@
   day, the weekly email's overspend list and `evaluateBudgetAlerts`. Tracciamento's totals, Analisi, Panoramica, Storico
   and FIRE keep the row (the refund compensates it). The feed and the table print a «fuori budget» chip; the words are
   `EXPENSE_BUDGET_EXCLUSION_*` in `dialogNarrative.ts`. Pinned by `__tests__/budgetUtils.test.ts`.
+- **A row set aside** (`spendingMonth`, IM6, doc/impegni-da-pagare § 9.4) weighs on the ceiling, on the annual budget and on
+  «Piano dei budget» of the month it was decided in; a MONTHLY category budget never holds it (its cell is «Accantonati»).
+  The weekly email reads to the end of the month plus the rows set aside in the year, and sends nothing if a read fails.
 - **GOTCHA**: never reconcile items against `categories` while `categories.length === 0` (they load async) — every
   category budget is dropped as an orphan and a later edit can persist the empty set.
 
 ## Per-page blind spots
 
-- **The fee of a row «fuori dal budget» stays IN the budget** (2026-10-17): the flag is the row's alone, and a fee is a
-  row of its own (doc/guide/cashflow.md). Mark the fee row too if it should not count. The CSV import writes no flag.
+- **A fee follows its row's ceiling** (IM6, 2026-12-27; until then it stayed in the budget): `excludeFromBudget` and
+  `spendingMonth` are written on the fee at every save and postponement of its row, so a flag put by hand on the fee alone
+  goes at the next save. A transfer's fee keeps its own. The CSV import writes neither.
 - **The ceiling history starts with the first cron run after the deploy** and nothing reads it since CF10.
 - **`BudgetPlanDialog` is the one place to create and edit** a budget: no inline editing in the mosaic.

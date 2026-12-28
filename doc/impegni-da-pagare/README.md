@@ -8,7 +8,7 @@
 > differenza si segnala al proprietario prima di implementarla.
 > Per i passi di § 9 (IM4–IM6): https://claude.ai/artifact/NcsQCTecaaatUzyGypQkSF, che supera gli schizzi precedenti degli stessi passi.
 >
-> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni, categorie e casi approvati. **IM4: codice scritto** (2026-12-27), in attesa della review di Codex; **IM5: codice scritto** (2026-12-27), in attesa della PR; IM6 da scrivere.
+> **Stato al 2026-12-27**: IM1, IM2 e IM3 su `main` (PR #388, #391, #383, #389). IM4–IM6 (§ 9): decisioni, categorie e casi approvati. **IM4: codice scritto** (2026-12-27), in attesa della review di Codex; **IM5** su `main` (PR #408); **IM6 (a+b): codice scritto** (2026-12-27, § 9.4 «Nel codice»), in attesa della PR.
 > Prima di allora: IM1 e IM2 (spese senza un giorno certo) approvate dal proprietario il 2026-12-25 (§ 8). **IM1: codice scritto**
 > (`lib/utils/commitments.ts`, `ImpegniTile.tsx`). **IM2: casi di § 10.2 approvati e codice scritto** il 2026-12-26
 > (`lib/utils/expectedPeriod.ts`, § 5.5 «Nel codice»), in attesa della review di Codex.
@@ -329,7 +329,7 @@ mese possibile.
 | `S` | le altre con `date` in `m`, fino a oggi | sì | sì |
 | `C` | le altre con `date` in `m`, dopo oggi | sì | sì |
 
-Verdetto, stima, giorno di superamento e mosaico leggono la **stessa** divisione: calcolata una volta, passata a tutti.
+Verdetto, stima, giorno di superamento e mosaico leggono la **stessa** divisione, da una funzione sola (`splitMonthSpending`).
 
 **Chi seleziona le righe prima del calcolo.** Oggi `ExpenseTrackingTab.tsx` filtra per `date` prima di chiamare le funzioni pure (variazione, mosaico, budget e quota
 annuali, verdetto): una voce di aprile 2027 accantonata a dicembre 2026 sparirebbe lì. La pagina tiene due liste: le righe **reali** (quelle di oggi) e le righe **di
@@ -487,7 +487,8 @@ sull'ultimo giorno dell'asse, qualunque sia la lunghezza del mese. Vale per Anda
 **Differenza tra promesso e pagato** (D-IM29): la voce ha un solo importo, tutto del mese di giudizio. Pagare 330 € invece di 300 porta dicembre a 430 di `P`
 e lascia aprile com'è. Eliminare la voce la toglie da dicembre.
 
-**Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «accantonata a dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta.
+**Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «accantonata a dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta da 1440 in su e una
+riga sotto il nome sul telefono, dove la targhetta schiacciava il nome («We e…», giro Mac del 28/12/2026).
 
 **Letture.** Un mese passato ha bisogno di voci datate dopo la finestra di Tracciamento: serve una lettura in più, `userId == …` e `spendingMonth in […]` sui mesi della finestra.
 Lo stesso per il piano (al massimo 25 mesi) e per l'email. `in` accetta 30 valori: un intervallo libero più lungo si divide in più letture. Gli indici a campo singolo dovrebbero
@@ -505,7 +506,23 @@ bastare; se in implementazione ne serve uno composto, si pubblica a mano e lo si
 | Email | non parte per quell'utente, e l'errore è nel log |
 
 La chiave della lettura sta sotto `queryKeys.expenses.all`, che ogni scrittura di una spesa invalida già (creazione, modifica, eliminazione, «Annulla», «Non ancora»): così si
-aggiornano insieme il mese vecchio e quello nuovo. Un test lo fissa.
+aggiornano insieme il mese vecchio e quello nuovo. Un test lo fissa. Le due risposte arrivano una alla volta: finché non ci sono tutte e due resta a schermo l'ultima coppia
+coerente (`judgedPair.ts`), altrimenti una voce riportata a dicembre sparirebbe per un istante da entrambe. Aprendo la pagina
+dai dati salvati sul dispositivo non c'è ancora una coppia certa: i totali si vedono subito, tetto e confronti quando hanno risposto tutte e due.
+
+**Nel codice** (IM6). La regola sta in `judgedMonth.ts` (`isSetAside`, `splitMonthSpending`, `spendingMonthToStore`), la scelta in `ceilingChoice.ts`. Dettagli che il testo
+sopra non diceva:
+
+- «Il conto si muove il …» c'è solo se la voce ha un conto collegato. Una commissione aperta da sola non ha né la scelta né l'interruttore: una riga
+  dice che segue la sua voce. La commissione di un **trasferimento** o di un'**entrata** tiene il suo «Fuori dal budget», perché quelle voci non pesano su nessun tetto; se una spesa
+  accantonata diventa un trasferimento, la commissione perde l'accantonamento.
+- Il mese premuto resta nel modulo finché la finestra è aperta: «So il giorno» riparte da oggi e non deve perderlo. Il salvataggio lo scrive solo se vale ancora.
+- La variazione di un mese chiuso apre con «contando gli accantonati»; se ha tolto altro, «senza le spese già accantonate». La linea tratteggiata di Andamento si chiama
+  «Con le spese già accantonate», o «Con tutte le spese» se i motivi sono due. Confermate dal proprietario il 2026-12-28 (D-IM37).
+- La linea tratteggiata è la spesa vera: non comprende `P`. In un mese chiuso l'ultimo giorno dice «Speso» e, a parte, «Con gli accantonati».
+- Una voce accantonata in precedenza si apre con «L'hai già accantonata», non «La accantoni adesso».
+- I periodi personalizzati non hanno le note sugli accantonati.
+- Email: il tetto diventa ambra dal 90% impegnato (speso + calendario + accantonati).
 
 ### 9.5 Piano
 
@@ -560,6 +577,8 @@ Dal proprietario il 2026-12-27 alle 15:23, sulla pagina degli schizzi; D-IM34 da
 | D-IM33 | Sulle spese future una scelta sola, «Su quale tetto pesa? Aprile · Dicembre · Nessuno». | Due interruttori, «Fuori dal budget» e «È una spesa di dicembre»: si escludono a vicenda e sembrano due modi di fare la stessa cosa. |
 | D-IM34 | I soldi messi da parte per una spesa assegnata a un altro mese si chiamano «accantonati». Le frasi sotto Spese e Risparmio sono quelle di § 9.4 (approvate alle 17:28). | «Già promessi»: vale per ogni impegno della lista, anche per quelli che non pesano su dicembre. |
 | D-IM35 | Scritte di IM5 (2026-12-27, sugli schizzi): sotto Spese «di cui 300 € fuori dal budget», poi «senza quelli, ↓ x% vs …»; il Risparmio non ha nota; la frase in alto dice «spese 1.800 € (di cui 300 € fuori dal budget); senza quelli, …». Sostituisce le didascalie di § 9.3; resta la regola di D-IM26 (mai un secondo risparmio). Le frasi di IM6 (D-IM34) si ricontrollano con IM6. | «senza 300 € fuori dal budget» dopo la percentuale: letta come 2.000 € più 300. «confronto su 1.700 €»: scartata. |
+| D-IM36 | La review di IM6 si chiude (2026-12-28): le correzioni degli ultimi due rilievi di Codex (`2087838`: apertura dai dati salvati, commissione riaperta) restano coperte dai test e dalla CI, poi si passa al giro sul Mac (D-WF-27). | Un altro controllo di Codex sui due rilievi. |
+| D-IM37 | Le scritte aggiunte oltre la specifica restano come sono (2026-12-28): «contando gli accantonati», «senza le spese già accantonate», «Con le spese già accantonate» o «Con tutte le spese», «Con gli accantonati», «L'hai già accantonata», la riga della commissione che segue la sua voce. | Cambiarne qualcuna prima del merge. |
 
 **P1 · Doppia registrazione** (aperto). Chi registra una spesa nuova invece di aprire l'impegno la conta due volte. IM4 lo fa emergere il giorno previsto («Non la pago più» toglie
 il doppione); l'avviso nella finestra della spesa resta da valutare dopo l'uso.

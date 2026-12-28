@@ -150,6 +150,24 @@ describe('«Sposta» to a new day', () => {
     expect(stored().transferFeeExpenseId).toBe('fee');
   });
 
+  // § 9.4: set aside in December, paid in April, moved to the end of April or to a period: still December's.
+  it.each([
+    { kind: 'day' as const, date: LATER },
+    { kind: 'period' as const, from: '2027-05', until: '2027-09' },
+  ])('keeps the month it was set aside in: %o', async (target) => {
+    await postponeExpense(weekend({ spendingMonth: '2026-12' }), target, NOW);
+    expect(balance()).toBe(2000);
+    expect(stored().spendingMonth).toBe('2026-12');
+  });
+
+  it('the fee follows its row on the ceiling it weighs on, in both fields', async () => {
+    const shown = weekend({ transferFeeExpenseId: 'fee', spendingMonth: '2026-12' });
+    store.set('expenses/fee', { type: 'variable', amount: -2, date: { toDate: () => DUE }, linkedCashAssetId: 'conto', excludeFromBudget: true });
+    await postponeExpense(shown, { kind: 'day', date: LATER }, NOW);
+    expect(store.get('expenses/fee')).toMatchObject({ spendingMonth: '2026-12' });
+    expect(store.get('expenses/fee')).not.toHaveProperty('excludeFromBudget');
+  });
+
   it('a row already moved elsewhere is refused and nothing moves', async () => {
     const shown = weekend();
     store.set('expenses/w', { ...stored(), date: { toDate: () => LATER } });

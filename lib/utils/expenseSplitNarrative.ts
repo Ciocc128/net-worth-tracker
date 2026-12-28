@@ -29,11 +29,8 @@ import type { RowAnswerMap } from '@/components/ui/row-answers';
 // the periodic emails too, and chartService would drag the client Firebase SDK into the cron.
 import { cachedFormatCurrencyEUR, formatEuroMinus, formatPercentageIt as formatPercentage } from '@/lib/utils/formatters';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
-import {
-  describePeriodSubject,
-  describeScheduledHorizon,
-  scheduledScope,
-} from '@/lib/utils/cashflowNarrative';
+import { describePeriodSubject, describeScheduledHorizon } from '@/lib/utils/cashflowNarrative';
+import { scheduledScope } from '@/lib/utils/cashflowSharedNarrative';
 
 // ─── Segment helpers ──────────────────────────────────────────────────────────
 

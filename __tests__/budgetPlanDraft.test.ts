@@ -44,7 +44,7 @@ const item = (id: string, amount: number, extra: Partial<BudgetItem> = {}): Budg
 const voice = (categoryId: string): DraftVoice => ({ kind: 'expense', scope: 'category', categoryId, categoryName: categoryId });
 
 const forecast = (extra: Partial<VoiceForecast> = {}): VoiceForecast => ({
-  months: 12, total: 1200, monthly: 100, monthsWithSpending: 12, peakShare: 1 / 12, spentInClosedMonths: 0, spentToDate: 0,
+  months: 12, total: 1200, monthly: 100, monthsWithSpending: 12, peakShare: 1 / 12, spentInClosedMonths: 0, spentToDate: 0, setAsideInClosedMonths: 0,
   ordinaryMonthly: 100, seriesAhead: 0, singlesAhead: 0, promised: 0, forecast: 1200, hasOpenMonthlySeries: false, ...extra,
 });
 const line = (budget: BudgetItem | null, voiceForecast = forecast()): PlanCategory => ({

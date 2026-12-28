@@ -58,7 +58,7 @@ describe('the months at the same day (§ 10.2.1, case 1)', () => {
     expect(comparison.average).toBe(1895);
     expect(comparison.low).toMatchObject({ year: 2026, month: 9, value: 1650 });
     expect(comparison.high).toMatchObject({ year: 2025, month: 12, value: 2300 });
-    expect(comparison.current).toEqual({ year: 2026, month: 12, value: 1700, leftOut: 0 });
+    expect(comparison.current).toMatchObject({ year: 2026, month: 12, value: 1700, leftOut: 0 });
   });
 
   it('never counts the period in the mean or in the ends', () => {
