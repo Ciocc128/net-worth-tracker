@@ -1,0 +1,342 @@
+/**
+ * accumulationLivePlan — the live calendar (doc/accumulo-semplice/README.md § 5.1–5.3, D-SP1, D-SP9–11, D-SP19).
+ *
+ * `resolveLivePlan` returns the saved plan with its REWRITABLE installments recomputed on today's prices and
+ * portfolio. It is the one source of the month's installment, the chain, the verdicts, the calendar and the
+ * trajectory, so no two surfaces can print different figures. It writes nothing: the service saves these
+ * installments with the first line the reader closes.
+ *
+ * Pure: `today` and the ledger arrive as parameters.
+ */
+import type { Asset } from '@/types/assets';
+import type { AssetTransaction } from '@/types/assetTransactions';
+import type { AccumulationPlan, Installment, InstallmentLine, PlanDisposal, PlanLiquidity, PlanPosition } from '@/types/accumulationPlan';
+import {
+  addMonths,
+  computeAvailability,
+  computeUsableLiquidity,
+  isIntactInstallment,
+  isOpenSavedDisposal,
+  monthIndexOf,
+  proceedsOfDisposal,
+  resolvePositionStates,
+  scheduleInstallments,
+  selectRewritableInstallments,
+  sumSourceCash,
+  toMonthKey,
+  type CommittedSpend,
+  type PlanDeps,
+  type PlanRevisionInput,
+  type PositionState,
+  type ScheduleSlot,
+  type UsableLiquidity,
+} from './accumulationPlanUtils';
+import { computeCashDelta } from './assetTransactionUtils';
+import {
+  collectLinkedIds,
+  disposalLineKey,
+  installmentCandidates,
+  installmentLineKey,
+  matchPlanExecutions,
+  type LineMatch,
+  type LineUiState,
+} from './accumulationPlanMatching';
+
+export interface LivePlanInput {
+  plan: AccumulationPlan;
+  transactions: AssetTransaction[];
+  assetsById: Map<string, Asset>;
+  deps: PlanDeps;
+  today: Date;
+  /** False while the ledger or the prices are loading, or failed: the saved quantities stand and nothing may be written. */
+  ready: boolean;
+  /** Line keys whose proposed trade the reader turned down. */
+  ignored?: ReadonlySet<string>;
+}
+
+export interface LivePlan {
+  /** The plan with its rewritable installments at today's figures. */
+  plan: AccumulationPlan;
+  /** `plan` with every proposed trade already closed on its line: what projections read (§ 5.2). */
+  settled: AccumulationPlan;
+  /** The figures are today's; false = the saved ones, and no action may write the plan. */
+  live: boolean;
+  /** `monthIndexOf(plan, today)`. */
+  currentIndex: number;
+  /** Indexes of the installments the calculation wrote. */
+  rewritableIndexes: number[];
+  matches: LineMatch[];
+  lineStates: Record<string, LineUiState>;
+  /** Balance of the source accounts the figures stand on: a write refuses if it has dropped since. */
+  sourceCashEur: number;
+  /** What the late lines cost beyond the money there is; 0 when they are covered. */
+  shortfallEur: number;
+}
+
+/** A line still to do that the calculation does not rewrite: it counts as bought, at today's price. */
+interface OwedLine {
+  index: number;
+  line: InstallmentLine;
+}
+
+function amountToday(line: InstallmentLine, assetsById: Map<string, Asset>, deps: PlanDeps): number {
+  const asset = assetsById.get(line.assetId);
+  const price = asset ? deps.priceOf(asset) : 0;
+  return price > 0 ? line.plannedQuantity * price : line.plannedAmountEur;
+}
+
+/** The state a line belongs to: by id, or by instrument when a revision replaced the position. */
+function stateOfLine(states: PositionState[], positions: PlanPosition[], line: InstallmentLine): PositionState | undefined {
+  const owner = positions.find((p) => p.id === line.positionId) ?? positions.find((p) => p.memberAssetIds.includes(line.assetId));
+  return states.find((s) => s.positionId === owner?.id);
+}
+
+/** Today's portfolio and cash as if `trades` had not happened: the shares go back, the cash only if a source account paid. */
+function withoutTrades(states: PositionState[], sourceCashEur: number, liquidity: PlanLiquidity, trades: Map<string, AssetTransaction[]>) {
+  let cash = sourceCashEur;
+  const adjusted = states.map((state) => {
+    const own = trades.get(state.positionId) ?? [];
+    for (const t of own) if (t.linkedCashAssetId && liquidity.sourceCashAssetIds.includes(t.linkedCashAssetId)) cash -= computeCashDelta(t);
+    const shares = own.reduce((sum, t) => sum + t.quantity, 0);
+    return { ...state, currentValueEur: Math.max(0, state.currentValueEur - shares * state.buyPriceEur) };
+  });
+  return { states: adjusted, sourceCashEur: cash };
+}
+
+export function resolveLivePlan(input: LivePlanInput): LivePlan {
+  const { plan, transactions, assetsById, deps, today, ready, ignored = new Set<string>() } = input;
+  const currentIndex = monthIndexOf(plan, toMonthKey(today));
+  const sourceCashEur = sumSourceCash(plan.liquidity, assetsById, deps);
+  const savedMatching = matchPlanExecutions(plan, transactions, today, !ready, ignored);
+  if (!ready || plan.status !== 'active') {
+    return { plan, settled: plan, live: false, currentIndex, rewritableIndexes: [], ...savedMatching, sourceCashEur, shortfallEur: 0 };
+  }
+
+  const first = Math.max(1, currentIndex);
+  const rewritable = selectRewritableInstallments(plan, currentIndex);
+  const rewritableIndexes = rewritable.map((i) => i.index);
+  // A sale or an earlier purchase already in the ledger is inside today's figures, confirmed or not.
+  const inside = new Set(savedMatching.matches.map((m) => (m.kind === 'disposal' ? disposalLineKey(m.assetId) : installmentLineKey(m.index!, m.positionId!))));
+  const disposals: PlanDisposal[] = plan.disposals.map((d) => (inside.has(disposalLineKey(d.assetId)) ? { ...d, status: 'executed' } : d));
+
+  const ownedStates = resolvePositionStates(plan.positions, assetsById, deps, disposals);
+  const unpriced = new Set(ownedStates.filter((s) => s.unpriced).map((s) => s.positionId));
+  const isOwed = (installment: Installment, line: InstallmentLine) =>
+    line.status === 'planned' && (rewritableIndexes.includes(installment.index) ? unpriced.has(line.positionId) : !inside.has(installmentLineKey(installment.index, line.positionId)));
+  // Without a price a position keeps its saved lines: their amount is committed once, never recomputed.
+  const owed: OwedLine[] = plan.installments.flatMap((installment) =>
+    installment.lines.filter((line) => isOwed(installment, line)).map((line) => ({ index: installment.index, line }))
+  );
+
+  const calculate = (base: { states: PositionState[]; sourceCashEur: number }, due: OwedLine[], slots: ScheduleSlot[], carryInEur: Record<string, number>) => {
+    const states = base.states.map((s) => ({ ...s }));
+    const committed: CommittedSpend[] = due.map(({ index, line }) => {
+      const amountEur = amountToday(line, assetsById, deps);
+      const state = stateOfLine(states, plan.positions, line);
+      if (state) state.currentValueEur += amountEur;
+      return { index, amountEur };
+    });
+    const availability = computeAvailability({
+      sourceCashEur: base.sourceCashEur, liquidity: plan.liquidity, disposals, committed, assetsById, deps, currentIndex: first, lastIndex: plan.months,
+    });
+    return scheduleInstallments({ states, slots, availability, carryInEur });
+  };
+
+  let installments = plan.installments;
+  let residualEur = plan.residualEur;
+  if (rewritable.length > 0) {
+    const [open, ...later] = rewritable;
+    const linked = collectLinkedIds(plan);
+    // The open installment is computed as if its proposed trades had not happened, so that it reads the same
+    // before and after they are confirmed. A trade whose position the calculation does not buy is not the
+    // plan's: it goes back into the portfolio and the installment is computed again.
+    const proposed = new Map<string, AssetTransaction[]>();
+    for (const position of plan.positions) {
+      if (unpriced.has(position.id) || ignored.has(installmentLineKey(open.index, position.id))) continue;
+      const trades = installmentCandidates(plan, transactions, { index: open.index, month: open.month, positionId: position.id, assetId: position.buyAssetId }, linked);
+      if (trades.length > 0) proposed.set(position.id, trades);
+    }
+    let schedule;
+    for (;;) {
+      schedule = calculate(withoutTrades(ownedStates, sourceCashEur, plan.liquidity, proposed), owed, rewritable, open.carryInEur ?? {});
+      const bought = new Set(schedule.installments[0].lines.map((line) => line.positionId));
+      const strangers = [...proposed.keys()].filter((id) => !bought.has(id));
+      if (strangers.length === 0) break;
+      for (const id of strangers) proposed.delete(id);
+    }
+
+    let calculated = schedule.installments;
+    residualEur = schedule.residualEur;
+    if (proposed.size > 0 && later.length > 0) {
+      // From the next month on, the real portfolio counts: what was actually bought, at what it actually cost.
+      const stillToDo = calculated[0].lines.filter((line) => !proposed.has(line.positionId)).map((line) => ({ index: open.index, line }));
+      const next = calculate({ states: ownedStates, sourceCashEur }, [...owed, ...stillToDo], later, calculated[1].carryInEur);
+      calculated = [calculated[0], ...next.installments];
+      residualEur = next.residualEur;
+    }
+
+    const byIndex = new Map(calculated.map((i) => [i.index, i]));
+    installments = plan.installments.map((saved) => {
+      const live = byIndex.get(saved.index);
+      if (!live) return saved;
+      const keptCarry = Object.fromEntries([...unpriced].map((id) => [id, saved.carryInEur?.[id] ?? 0]));
+      return {
+        index: saved.index,
+        month: saved.month,
+        lines: [...live.lines, ...saved.lines.filter((line) => unpriced.has(line.positionId))],
+        carryInEur: { ...live.carryInEur, ...keptCarry },
+      };
+    });
+  }
+
+  const livePlan: AccumulationPlan = { ...plan, installments, residualEur };
+  const { matches, lineStates } = matchPlanExecutions(livePlan, transactions, today, false, ignored);
+  const dueNowEur = owed.reduce((sum, { index, line }) => (index <= first || currentIndex > plan.months ? sum + amountToday(line, assetsById, deps) : sum), 0);
+  const salesNowEur = disposals
+    .filter((d) => d.status === 'planned' && (d.monthIndex ?? 1) <= first)
+    .reduce((sum, d) => sum + proceedsOfDisposal(d, assetsById.get(d.assetId), deps), 0);
+  const shortfallEur = Math.max(0, dueNowEur - Math.max(0, sourceCashEur - plan.liquidity.reserveEur + salesNowEur));
+
+  return {
+    plan: livePlan,
+    settled: settlePlan(livePlan, matches),
+    live: true,
+    currentIndex,
+    rewritableIndexes,
+    matches,
+    lineStates,
+    sourceCashEur,
+    shortfallEur: shortfallEur < 0.01 ? 0 : shortfallEur,
+  };
+}
+
+/** Closes the proposed trades on their lines: the ledger already moved the shares and the cash. */
+function settlePlan(plan: AccumulationPlan, matches: LineMatch[]): AccumulationPlan {
+  if (matches.length === 0) return plan;
+  const byKey = new Map(matches.map((m) => [m.kind === 'disposal' ? disposalLineKey(m.assetId) : installmentLineKey(m.index!, m.positionId!), m]));
+  return {
+    ...plan,
+    installments: plan.installments.map((installment) => ({
+      ...installment,
+      lines: installment.lines.map((line) => {
+        const match = byKey.get(installmentLineKey(installment.index, line.positionId));
+        return match ? { ...line, status: 'executed' as const, executedQuantity: match.quantity, executedAmountEur: match.amountEur } : line;
+      }),
+    })),
+    disposals: plan.disposals.map((disposal) => {
+      const match = byKey.get(disposalLineKey(disposal.assetId));
+      return match ? { ...disposal, status: 'executed' as const, executedAmountEur: match.amountEur } : disposal;
+    }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// «Rivedi il piano»: the same calculation on new choices
+// ---------------------------------------------------------------------------
+
+export type RevisedPlanResult =
+  | { ok: true; plan: AccumulationPlan; firstIndex: number; liquidity: UsableLiquidity }
+  | { ok: false; issue: 'nothing_to_revise' | 'months_range' | 'sale_month_range' | 'worked_installment' }
+  | { ok: false; issue: 'duplicate_asset'; assetId: string };
+
+/**
+ * The carries under a changed composition (§ 5.3): each goes to the position that now holds the instrument the
+ * old one bought. So a replaced position keeps its carry, a merge sums them, a split leaves it with the buyer.
+ */
+export function moveCarries(carryInEur: Record<string, number>, before: PlanPosition[], after: PlanPosition[]): Record<string, number> {
+  const moved: Record<string, number> = {};
+  for (const position of before) {
+    const carry = carryInEur[position.id];
+    const heir = carry ? after.find((p) => p.memberAssetIds.includes(position.buyAssetId)) : undefined;
+    if (heir) moved[heir.id] = (moved[heir.id] ?? 0) + carry;
+  }
+  return moved;
+}
+
+/**
+ * Rewrites the rewritable installments (D-SP19) with new inflow, reserve, months remaining, positions and
+ * sales. Everything else stays: past installments, worked ones even if they come later, `baseline`. The
+ * months remaining count from the first rewritable installment; ending the plan before a worked one is refused.
+ * Pure: the service persists the result.
+ */
+export function buildRevisedPlan(
+  plan: AccumulationPlan,
+  revision: PlanRevisionInput,
+  context: { assetsById: Map<string, Asset>; deps: PlanDeps; today: Date; transactions: AssetTransaction[]; ignored?: ReadonlySet<string> }
+): RevisedPlanResult {
+  const { assetsById, deps, today } = context;
+  const [first] = selectRewritableInstallments(plan, monthIndexOf(plan, toMonthKey(today)));
+  if (!first) return { ok: false, issue: 'nothing_to_revise' };
+  const k = first.index;
+  const months = k - 1 + revision.remainingMonths;
+  if (!Number.isInteger(revision.remainingMonths) || revision.remainingMonths < 1 || months > 60) return { ok: false, issue: 'months_range' };
+  if (plan.installments.some((i) => i.index > months && !isIntactInstallment(i))) return { ok: false, issue: 'worked_installment' };
+
+  // AL11: a saved sale not yet executed can come off or move to a month ≥ k; an executed one stays as it is.
+  const removedIds = new Set(revision.removedDisposalAssetIds ?? []);
+  const moved = revision.movedDisposalMonthIndexes ?? {};
+  for (const monthIndex of Object.values(moved)) {
+    if (!Number.isInteger(monthIndex) || monthIndex < k || monthIndex > months) return { ok: false, issue: 'sale_month_range' };
+  }
+  // D-A9: a kept open sale is saved at today's proceeds, as the revision counts it.
+  const keptDisposals = plan.disposals
+    .filter((disposal) => !(isOpenSavedDisposal(disposal) && removedIds.has(disposal.assetId)))
+    .map((disposal) => {
+      if (!isOpenSavedDisposal(disposal)) return disposal;
+      const refreshed = { ...disposal, estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps) };
+      return moved[disposal.assetId] !== undefined ? { ...refreshed, monthIndex: moved[disposal.assetId] } : refreshed;
+    });
+
+  // One sale per instrument: the ledger matching and the plan's writes address a sale by its asset.
+  const alreadySelling = new Set(keptDisposals.map((disposal) => disposal.assetId));
+  const repeated = revision.disposals.find((disposal) => alreadySelling.has(disposal.assetId));
+  if (repeated) return { ok: false, issue: 'duplicate_asset', assetId: repeated.assetId };
+
+  const newDisposals: PlanDisposal[] = revision.disposals.map((disposal) => ({
+    ...disposal,
+    monthIndex: k,
+    estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps),
+  }));
+  const disposals = [...keptDisposals, ...newDisposals];
+  const liquiditySettings: PlanLiquidity = {
+    ...plan.liquidity,
+    ...(revision.sourceCashAssetIds ? { sourceCashAssetIds: revision.sourceCashAssetIds } : {}),
+    monthlyInflowEur: revision.monthlyInflowEur,
+    reserveEur: revision.reserveEur,
+  };
+
+  const installments: Installment[] = Array.from({ length: months }, (_, i) => {
+    const index = i + 1;
+    const saved = plan.installments.find((installment) => installment.index === index);
+    if (saved && (index < k || !isIntactInstallment(saved))) return saved;
+    return {
+      index,
+      month: addMonths(plan.startMonth, i),
+      lines: saved?.lines ?? [],
+      carryInEur: moveCarries(saved?.carryInEur ?? {}, plan.positions, revision.positions),
+    };
+  });
+  const revised = resolveLivePlan({
+    ...context,
+    ready: true,
+    plan: { ...plan, months, liquidity: liquiditySettings, positions: revision.positions, disposals, installments },
+  }).plan;
+
+  return {
+    ok: true,
+    firstIndex: k,
+    liquidity: computeUsableLiquidity(liquiditySettings, assetsById, disposals, revision.remainingMonths, deps),
+    plan: {
+      ...revised,
+      revisions: [
+        ...(plan.revisions ?? []),
+        {
+          at: today,
+          fromIndex: k,
+          before: { months: plan.months, monthlyInflowEur: plan.liquidity.monthlyInflowEur, reserveEur: plan.liquidity.reserveEur },
+        },
+      ],
+      updatedAt: today,
+    },
+  };
+}

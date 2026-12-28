@@ -58,10 +58,10 @@ export interface Installment {
   index: number;                // 1..N
   month: MonthKey;
   lines: InstallmentLine[];
-  carryInEur: Record<string, number>; // positionId → carry entering this month (planning trace)
+  carryInEur: Record<string, number>; // positionId → money the months before left over for it; the live calendar starts from it
   confirmedAt?: Date;           // set when every line is executed or skipped
   measurement?: ClassMeasurement;
-  /** The recalibration the reader declined for the current figures (RP3): the proposal comes back only if they change. */
+  /** Written until SP2 by «Lascia così», no longer read: old plans still carry it. */
   recalibrationDismissed?: { quantities: Record<string, number> };
 }
 
@@ -102,6 +102,8 @@ export interface AccumulationPlan {
   userId: string;               // ownerId (shared-account convention)
   name: string;
   status: AccumulationPlanStatus;
+  /** Raised by every write and checked inside its transaction; absent = 0 (doc/accumulo-semplice § 5.4). */
+  revision?: number;
   startMonth: MonthKey;
   months: number;               // N, integer 1..60
   liquidity: PlanLiquidity;

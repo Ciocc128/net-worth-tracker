@@ -6,9 +6,12 @@
  * discipline). A candidate is a trade the ledger already carries; confirming a match writes its
  * `transactionIds` onto the plan's own line/disposal (`accumulationPlanService.ts`), which is what
  * excludes it from future matching (rule 3) — this module never persists anything itself.
+ *
+ * `planRef` (doc/accumulo-semplice/README.md § 5.2) beats the month: a trade that names a line is a
+ * candidate of that line alone, whatever its date.
  */
 import type { AccumulationPlan } from '@/types/accumulationPlan';
-import type { AssetTransaction } from '@/types/assetTransactions';
+import type { AssetTransaction, PlanLineTarget } from '@/types/assetTransactions';
 import { monthIndexOf, toMonthKey } from './accumulationPlanUtils';
 
 export type MatchConfidence = 'high' | 'medium';
@@ -19,6 +22,8 @@ export interface LineMatch {
   positionId?: string;
   assetId: string;
   transactionIds: string[];
+  /** The proposed trades themselves: what the confirmation shows and sends back to be re-checked. */
+  transactions: AssetTransaction[];
   quantity: number; // Σ quantity
   amountEur: number; // Σ quantity × priceEur
   confidence: MatchConfidence;
@@ -36,7 +41,7 @@ export function disposalLineKey(assetId: string): string {
 }
 
 /** Ids already recorded on ANY line or disposal of the plan — no longer a candidate (rule 3). */
-function collectLinkedIds(plan: AccumulationPlan): Set<string> {
+export function collectLinkedIds(plan: AccumulationPlan): Set<string> {
   const linked = new Set<string>();
   for (const installment of plan.installments) {
     for (const line of installment.lines) {
@@ -47,6 +52,34 @@ function collectLinkedIds(plan: AccumulationPlan): Set<string> {
     for (const id of disposal.transactionIds ?? []) linked.add(id);
   }
   return linked;
+}
+
+/** What `planRef` says about a trade and a line: this one, another one, or nothing. */
+function refersTo(t: AssetTransaction, planId: string, target: PlanLineTarget): 'this' | 'other' | 'none' {
+  const ref = t.planRef;
+  if (!ref) return 'none';
+  if (ref.planId !== planId || ref.kind !== target.kind) return 'other';
+  if (ref.kind === 'installment' && target.kind === 'installment') {
+    return ref.index === target.index && ref.positionId === target.positionId ? 'this' : 'other';
+  }
+  return ref.kind === 'disposal' && target.kind === 'disposal' && ref.assetId === target.assetId ? 'this' : 'other';
+}
+
+/** Rule 1: the unlinked buys of `assetId` that name this line, or that fall in its month without naming any. */
+export function installmentCandidates(
+  plan: AccumulationPlan,
+  transactions: AssetTransaction[],
+  line: { index: number; month: string; positionId: string; assetId: string },
+  linkedIds: Set<string>
+): AssetTransaction[] {
+  const target: PlanLineTarget = { kind: 'installment', index: line.index, positionId: line.positionId };
+  return transactions.filter((t) => {
+    if (t.type !== 'buy' || t.isBaseline || t.assetId !== line.assetId || linkedIds.has(t.id)) return false;
+    const reference = refersTo(t, plan.id, target);
+    if (reference !== 'none') return reference === 'this';
+    if (toMonthKey(t.date) !== line.month) return false;
+    return !t.linkedCashAssetId || plan.liquidity.sourceCashAssetIds.includes(t.linkedCashAssetId);
+  });
 }
 
 function sumMatch(
@@ -63,6 +96,7 @@ function sumMatch(
     positionId,
     assetId,
     transactionIds: candidates.map((t) => t.id),
+    transactions: candidates,
     quantity: candidates.reduce((sum, t) => sum + t.quantity, 0),
     amountEur: candidates.reduce((sum, t) => sum + t.quantity * t.priceEur, 0),
     confidence,
@@ -77,7 +111,9 @@ export function matchPlanExecutions(
   // trades" — without this flag every already-`executed` line/disposal misreads as `lostLink` for
   // one frame (PR #4 review, rilievo 5). Defaults to false: every existing caller (the tests, and
   // a caller that already has its data) is unaffected.
-  transactionsLoading = false
+  transactionsLoading = false,
+  /** Line keys whose proposal the reader turned down: the trade is then an ordinary purchase. */
+  ignored: ReadonlySet<string> = new Set()
 ): { matches: LineMatch[]; lineStates: Record<string, LineUiState> } {
   const existingIds = new Set(transactions.map((t) => t.id));
   const sourceCashIds = new Set(plan.liquidity.sourceCashAssetIds);
@@ -101,15 +137,9 @@ export function matchPlanExecutions(
         continue;
       }
 
-      // planned — rule 1: same asset, same month, a real buy, not already linked elsewhere.
-      const candidates = transactions.filter((t) => {
-        if (t.type !== 'buy' || t.isBaseline) return false;
-        if (t.assetId !== line.assetId) return false;
-        if (toMonthKey(t.date) !== installment.month) return false;
-        if (linkedElsewhere.has(t.id)) return false;
-        if (t.linkedCashAssetId && !sourceCashIds.has(t.linkedCashAssetId)) return false;
-        return true;
-      });
+      const candidates = ignored.has(key)
+        ? []
+        : installmentCandidates(plan, transactions, { ...line, index: installment.index, month: installment.month }, linkedElsewhere);
 
       if (candidates.length > 0) {
         const allHighConfidence = candidates.every(
@@ -131,9 +161,6 @@ export function matchPlanExecutions(
     }
   }
 
-  // D5: a disposal is sold at month 1 of the plan — that is its own "current month" for lateness.
-  const DISPOSAL_MONTH_INDEX = 1;
-
   for (const disposal of plan.disposals) {
     const key = disposalLineKey(disposal.assetId);
 
@@ -149,13 +176,15 @@ export function matchPlanExecutions(
 
     // planned — rule 2: same asset, a real sell dated on/after activation, not already linked elsewhere.
     const activatedAt = plan.activatedAt;
-    const candidates = activatedAt
+    const target: PlanLineTarget = { kind: 'disposal', assetId: disposal.assetId };
+    const candidates = activatedAt && !ignored.has(key)
       ? transactions.filter((t) => {
           if (t.type !== 'sell') return false;
           if (t.assetId !== disposal.assetId) return false;
-          if (t.date.getTime() < activatedAt.getTime()) return false;
           if (linkedElsewhere.has(t.id)) return false;
-          return true;
+          const reference = refersTo(t, plan.id, target);
+          if (reference !== 'none') return reference === 'this';
+          return t.date.getTime() >= activatedAt.getTime();
         })
       : [];
 
@@ -163,7 +192,7 @@ export function matchPlanExecutions(
       matches.push(sumMatch('disposal', disposal.assetId, candidates, 'high'));
       lineStates[key] = 'toConfirm';
     } else {
-      lineStates[key] = currentIndex > DISPOSAL_MONTH_INDEX ? 'late' : 'todo';
+      lineStates[key] = currentIndex > (disposal.monthIndex ?? 1) ? 'late' : 'todo';
     }
   }
 
