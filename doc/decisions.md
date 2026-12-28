@@ -172,6 +172,12 @@ su Todoist. Restano validi gli altri passi. Dopo il merge, aggiornare la card so
 4. La prova non cambia i servizi esterni. Per l’uscita effettiva ripetere la verifica e sottoporre la rimozione
    con i passaggi manuali documentati a una PR autorizzata.
 
+### 2.2 Rilascio · 28/12/2026
+
+| ID | Decisione | Motivo | Alternativa scartata |
+| --- | --- | --- | --- |
+| D-DEP-01 | Vercel crea un deploy solo per `main`: niente anteprime per i branch di lavoro (`vercel.json`, `git.deploymentEnabled`). | Il proprietario non usa le anteprime e il loro peso aveva esaurito i 10 GB del piano Hobby. | Tenerle e affidarsi alla retention di Vercel; passare a Pro. |
+
 ## 3. Punti aperti
 
 Solo i punti che toccano più aree o che non hanno un dossier; quelli di una feature stanno nella sezione Punti aperti
