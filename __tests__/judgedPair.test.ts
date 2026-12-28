@@ -41,9 +41,12 @@ describe('nextJudgedPair', () => {
     expect(nextJudgedPair(BEFORE, 'next', read(undefined, busy), read(undefined, busy))).toEqual({ key: 'next', rows: undefined, setAside: null });
   });
 
-  it('should trust a page opened on its cache only while neither read has answered alone', () => {
-    expect(nextJudgedPair(null, 'k', read(OLD_ROWS, busy), read(OLD_ASIDE, busy)).setAside).toBe(OLD_ASIDE);
+  // Codex, check of the fixes: a reread cut short can leave old rows beside a new set-aside, both in the cache.
+  it('should judge nothing on a page opened on its cache until both reads have finished', () => {
+    expect(nextJudgedPair(null, 'k', read(OLD_ROWS, busy), read(NEW_ASIDE, busy))).toEqual({ key: 'k', rows: OLD_ROWS, setAside: null });
     expect(nextJudgedPair(null, 'k', read(NEW_ROWS), read(OLD_ASIDE, busy)).setAside).toBeNull();
+    const held = nextJudgedPair(null, 'k', read(OLD_ROWS, busy), read(NEW_ASIDE, busy));
+    expect(nextJudgedPair(held, 'k', read(NEW_ROWS), read(NEW_ASIDE)).setAside).toBe(NEW_ASIDE);
   });
 });
 

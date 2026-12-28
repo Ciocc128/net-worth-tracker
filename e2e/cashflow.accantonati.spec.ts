@@ -150,4 +150,15 @@ test('a fee opened on its own follows its row, and keeps its switch under a tran
   await page.getByRole('dialog').getByRole('button', { name: 'Modifica' }).click();
   await expect(dialog.locator('#excludeFromBudget')).toBeVisible();
   await expect(dialog).not.toContainText('Segue la voce a cui appartiene');
+  await dialog.getByRole('button', { name: 'Annulla' }).click();
+  await expect(dialog).toBeHidden();
+
+  // The transfer becomes an expense elsewhere, and its read now fails: the answer of the opening before is not reused.
+  await transfer.update({ type: 'variable', amount: -300 });
+  await page.context().setOffline(true);
+  await ledger.getByText(`${DECOY} del giro`).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Modifica' }).click();
+  await expect(dialog.locator('#amount')).toBeVisible();
+  await expect(dialog.locator('#excludeFromBudget')).toHaveCount(0);
+  await page.context().setOffline(false);
 });

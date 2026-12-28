@@ -506,7 +506,8 @@ bastare; se in implementazione ne serve uno composto, si pubblica a mano e lo si
 
 La chiave della lettura sta sotto `queryKeys.expenses.all`, che ogni scrittura di una spesa invalida già (creazione, modifica, eliminazione, «Annulla», «Non ancora»): così si
 aggiornano insieme il mese vecchio e quello nuovo. Un test lo fissa. Le due risposte arrivano una alla volta: finché non ci sono tutte e due resta a schermo l'ultima coppia
-coerente (`judgedPair.ts`), altrimenti una voce riportata a dicembre sparirebbe per un istante da entrambe.
+coerente (`judgedPair.ts`), altrimenti una voce riportata a dicembre sparirebbe per un istante da entrambe. Aprendo la pagina
+dai dati salvati sul dispositivo non c'è ancora una coppia certa: i totali si vedono subito, tetto e confronti quando hanno risposto tutte e due.
 
 **Nel codice** (IM6). La regola sta in `judgedMonth.ts` (`isSetAside`, `splitMonthSpending`, `spendingMonthToStore`), la scelta in `ceilingChoice.ts`. Dettagli che il testo
 sopra non diceva:

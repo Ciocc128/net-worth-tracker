@@ -29,10 +29,9 @@ export function nextJudgedPair<T>(held: JudgedPair<T> | null, key: string, windo
   if (window.failed || aside.failed) return { key, rows, setAside: null };
   const busy = window.busy || aside.busy;
   if (busy && held?.key === key && held.rows) return held;
-  // Nothing held yet (a page just opened on its cache): two reads both in flight have not answered since they last stood
-  // together; with only one in flight the other may already be newer.
-  const together = window.busy === aside.busy;
-  return { key, rows, setAside: together ? (aside.data ?? null) : null };
+  // Nothing held yet (a page just opened on its cache): an earlier reread may have stopped after one answer only, and the
+  // cache does not say so. Nothing is judged until both have finished.
+  return { key, rows, setAside: busy ? null : (aside.data ?? null) };
 }
 
 export function isSamePair<T>(a: JudgedPair<T> | null, b: JudgedPair<T>): boolean {

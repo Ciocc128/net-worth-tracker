@@ -2118,6 +2118,8 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
       .catch((error) => console.error('Error loading the row of a fee:', error));
     return () => {
       cancelled = true;
+      // The reading belongs to this opening: its row may have changed type before the next one, and that read may fail.
+      setFeeFollowsRead(null);
     };
   }, [open, expense]);
 
