@@ -7,7 +7,7 @@
 > D-PB17–D-PB19 prese dal proprietario alle 23:47 («vai, aggiorna anche gli schizzi con le 3 proposte»); D-PB20–D-PB24,
 > che chiudono i buchi trovati dalla review, confermate dal proprietario alle 23:54 sugli schizzi aggiornati.
 >
-> **Correzione del 28 dicembre 2026**: § 11 (D-PB25–D-PB33). PB3 implementata; PB4 da fare.
+> **Correzione del 28 dicembre 2026**: § 11 (D-PB25–D-PB34). PB3 implementata; PB4 da fare.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): https://claude.ai/artifact/CdN3oVhhfrVtmPzYoYNNvY,
 > proposta A aggiornata il 21/12 (la finestra a 1440, lo stato dopo «Adatta le variabili», la prima apertura, marzo, il
@@ -389,6 +389,7 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB31 | Se dopo l'inizio della serie non c'è ancora un mese chiuso, le voci simili a mano nel mese di inizio dicono **quante** se ne continuano a scrivere (`k`): altrettante restano in ogni mese precedente, e quella in più esce. *(Testo precisato il 28/12/2026 dopo il giro 2 di Codex, B3: prima diceva «non si toglie nulla».)* | Togliere comunque le voci precedenti; non togliere nulla. | Togliendole tutte sparisce un secondo abbonamento ancora attivo; non togliendo nulla si conta due volte quello passato in serie. Costi: un doppione scritto per errore resta fino alla chiusura del mese dopo, una spesa occasionale simile esce. |
 | D-PB32 | Un solo ordine per serie mensili e annuali, dall'inizio più recente; una voce a mano è sostituita al massimo da una serie. | Un ordine per ogni frequenza. | Con due ordini la stessa voce dà due previsioni diverse. |
 | D-PB33 | La colonna «vs previsione» esce: la differenza si legge a parole sotto il budget, al mese o all'anno come il budget, solo quando c'è, in tono neutro. Presa dal proprietario il 28/12/2026. Il confronto resta sul budget come è scritto (D-IM17). | Togliere la colonna senza sostituirla; lasciarla. | Una cifra annua con un segno accanto a un budget mensile non si capiva, e il verde faceva sembrare un successo un taglio ancora da fare. |
+| D-PB34 | La review di PB3 si chiude dopo il giro 2 di Codex: la correzione di B2 (soglia del 40% in centesimi, `ab5bf9a6`) resta coperta dai test e dalla CI, poi si passa al giro sul Mac (D-WF-27). Presa dal proprietario il 28/12/2026. | Un terzo controllo di Codex limitato a B2. | È un solo confronto, e torna su 30.000 casi casuali ricalcolati a parte in centesimi interi. |
 
 ## 9. Punti aperti
 
