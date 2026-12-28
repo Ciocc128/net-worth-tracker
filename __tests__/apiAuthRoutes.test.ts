@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Timestamp } from 'firebase-admin/firestore';
 import { NextRequest } from 'next/server';
 import type { Asset } from '@/types/assets';
 
@@ -769,6 +770,7 @@ describe('Private API route auth', () => {
     snapshotDocGetMock.mockResolvedValue({
       exists: true,
       data: () => ({ userId: 'user-1', totalNetWorth: 1, note: 'ornitorinco' }),
+      readTime: Timestamp.now(),
     });
 
     await snapshotRoute(

@@ -45,6 +45,16 @@ function updateTimeOf(path: string): Timestamp | undefined {
   return updateTime;
 }
 
+// Creation times, kept while a document exists, and the time of a read: the test's clock, a microsecond later each time.
+const creations = new Map<string, Timestamp>();
+let micros = 0;
+const serverTime = () => new Timestamp(Math.floor(Date.now() / 1000), (Date.now() % 1000) * 1_000_000 + (++micros % 1000) * 1000);
+function createTimeOf(path: string): Timestamp | undefined {
+  if (!docs.has(path)) return void creations.delete(path);
+  if (!creations.has(path)) creations.set(path, serverTime());
+  return creations.get(path);
+}
+
 type Precondition = { lastUpdateTime?: Timestamp; exists?: boolean };
 /** Throws what Firestore answers when a write's condition does not hold. */
 function check(path: string, condition: Precondition) {
@@ -101,6 +111,8 @@ function snapshotOf(path: string) {
     id,
     ref: docRef(path),
     updateTime: updateTimeOf(path),
+    createTime: createTimeOf(path),
+    readTime: serverTime(),
     data: () => (data === undefined ? undefined : { ...data }),
     get: (field: string) => data?.[field],
     /** The stored object itself: every write replaces it, so it tells one version of the document from the next. */
@@ -174,7 +186,7 @@ function query(collectionPath: string, filters: Filter[], max?: number, order: A
     // A query on an empty collection still names the collection it read.
     if (found.length === 0) reads.push(collectionPath);
     const snaps = found.map(([path]) => snapshotOf(path));
-    return { docs: snaps, empty: snaps.length === 0, size: snaps.length, forEach: (fn: (s: (typeof snaps)[number]) => void) => snaps.forEach(fn) };
+    return { docs: snaps, readTime: serverTime(), empty: snaps.length === 0, size: snaps.length, forEach: (fn: (s: (typeof snaps)[number]) => void) => snaps.forEach(fn) };
   };
   /** The rows an aggregation runs on, none of which is billed as a read. */
   const uncounted = () => {
@@ -280,7 +292,9 @@ function transaction() {
   return { tx, commit };
 }
 
-async function runTransaction<T>(body: (tx: ReturnType<typeof transaction>['tx']) => Promise<T>): Promise<T> {
+/** A read-only transaction reads the documents as they are NOW, whatever `readTime` it was given: the past needs the emulator. */
+async function runTransaction<T>(body: (tx: ReturnType<typeof transaction>['tx']) => Promise<T>, options?: { readOnly?: boolean; readTime?: Timestamp }): Promise<T> {
+  if (options?.readOnly) return body(transaction().tx);
   for (let attempt = 0; attempt < 5; attempt++) {
     const { tx, commit } = transaction();
     const result = await body(tx);
@@ -335,6 +349,7 @@ export const fake = {
   writes,
   reset() {
     docs.clear();
+    creations.clear();
     reads.length = 0;
     writes.length = 0;
     nextId = 0;

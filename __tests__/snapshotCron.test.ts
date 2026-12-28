@@ -105,6 +105,22 @@ describe('CS6 — the snapshot cron', () => {
     expect(mocks.updateHallOfFame.mock.calls.map((c) => c[0])).toEqual(['owner-2']);
   });
 
+  it('REN15b C2: a copy that failed leaves the snapshot counted and the run partial, status 500', async () => {
+    mocks.createPortfolioSnapshot.mockImplementation(async (uid: string) => ({ status: 'updated', snapshotId: uid, capture: uid === 'owner-1' ? 'failed' : 'saved' }));
+    const { response, body } = await run();
+    expect(response.status).toBe(500);
+    expect(body).toMatchObject({ outcome: 'partial', snapshotsCreated: 2, errors: 0 });
+    const users = record().users as Record<string, { snapshot: string; capture: string }>;
+    expect(users['owner-1']).toMatchObject({ snapshot: 'updated', capture: 'failed' });
+    expect(users['owner-2']).toMatchObject({ snapshot: 'updated', capture: 'saved' });
+    expect(mocks.updateHallOfFame.mock.calls.map((c) => c[0])).toEqual(['owner-1', 'owner-2']);
+  });
+
+  it.each(['saved', 'oversize', 'superseded'])('REN15b: a copy «%s» is not a failure', async (capture) => {
+    mocks.createPortfolioSnapshot.mockResolvedValue({ status: 'updated', snapshotId: 'x', capture });
+    expect((await run()).response.status).toBe(200);
+  });
+
   it('CA9: an ECB fetch that throws leaves goals and budget history written, outcome partial, status 500', async () => {
     mocks.refreshEcbRatesIfStale.mockRejectedValue(new Error('ECB down'));
     const { response } = await run();

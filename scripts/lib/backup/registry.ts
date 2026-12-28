@@ -67,6 +67,7 @@ export const BACKUP_COLLECTIONS: readonly BackupCollection[] = [
   { name: 'performance-cache', ownership: 'docId', cache: true, note: 'cache dei rendimenti' },
   { name: 'exposure-cache', ownership: 'docId', cache: true, note: "cache dell'esposizione" },
   { name: 'dashboardOverviewSummaries', ownership: 'docId', cache: true, note: 'riepilogo della Panoramica' },
+  { name: 'snapshot-captures', ownership: 'docId', cache: true, note: 'movimenti del mese in corso copiati con lo snapshot (REN15b; riscritti ogni sera)' },
   { name: 'expense-totals-meta', ownership: 'docId', cache: true, note: 'ultima verifica notturna dei totali mensili' },
   // ── shared by every account ─────────────────────────────────────────────────────────────────
   { name: 'cron-runs', ownership: 'global', cache: true, note: 'esiti dei tre cron serali, un documento per giorno e lavoro (90 giorni)' },
