@@ -335,6 +335,14 @@ describe('the income and the account of the plan', () => {
     );
   });
 
+  it('proposes the whole ten when the division lands on it, float residue or not', () => {
+    // 10000,05 − 3640,05 is 6359,999999999999 in binary: 6360 ÷ 12 is 530, not 520.
+    const plan = computeBudgetPlan({ lines: [], remaining: 12, income: 10000.05, savings: 3640.05, outside: 0, ceiling: undefined });
+    expect(plan.proposedCeiling).toBe(530);
+    const short = computeBudgetPlan({ lines: [], remaining: 12, income: 10000, savings: 3640.01, outside: 0, ceiling: undefined });
+    expect(short.proposedCeiling).toBe(520);
+  });
+
   it('enters an annual budget already exceeded with what was spent (16d)', () => {
     const rows = [...monthly(2026, 3, 12, 10, 'svago'), row(2027, 1, 620, 'regali')];
     const { lines } = planFor({ rows, now: MARCH }, [item('regali', 500, 'annual')], 0);
