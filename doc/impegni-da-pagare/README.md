@@ -487,7 +487,8 @@ sull'ultimo giorno dell'asse, qualunque sia la lunghezza del mese. Vale per Anda
 **Differenza tra promesso e pagato** (D-IM29): la voce ha un solo importo, tutto del mese di giudizio. Pagare 330 € invece di 300 porta dicembre a 430 di `P`
 e lascia aprile com'è. Eliminare la voce la toglie da dicembre.
 
-**Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «accantonata a dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta.
+**Elenco, Movimenti, «Hai pagato?»**: la seconda riga aggiunge «accantonata a dicembre» (con l'anno se non è quello di oggi); in Movimenti è una targhetta da 1440 in su e una
+riga sotto il nome sul telefono, dove la targhetta schiacciava il nome («We e…», giro Mac del 28/12/2026).
 
 **Letture.** Un mese passato ha bisogno di voci datate dopo la finestra di Tracciamento: serve una lettura in più, `userId == …` e `spendingMonth in […]` sui mesi della finestra.
 Lo stesso per il piano (al massimo 25 mesi) e per l'email. `in` accetta 30 valori: un intervallo libero più lungo si divide in più letture. Gli indici a campo singolo dovrebbero

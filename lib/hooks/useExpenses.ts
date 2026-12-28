@@ -18,15 +18,11 @@
  * them all.
  */
 
-import { useState } from 'react';
-import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { getAllExpenses, getExpenseDateBounds, getExpensesByDateRange, getExpensesBySpendingMonth } from '@/lib/services/expenseService';
+import { getAllExpenses, getExpenseDateBounds, getExpensesByDateRange } from '@/lib/services/expenseService';
 import { getAllCategories } from '@/lib/services/expenseCategoryService';
-import { monthsOfWindow, type ExpenseWindow } from '@/lib/utils/expenseWindows';
-import { monthsOfRange } from '@/lib/utils/judgedMonth';
-import { isSamePair, nextJudgedPair, type JudgedPair, type ReadState } from '@/lib/utils/judgedPair';
-import type { Expense } from '@/types/expenses';
+import type { ExpenseWindow } from '@/lib/utils/expenseWindows';
 
 /**
  * Fetch all expenses for a user with React Query caching
@@ -78,41 +74,6 @@ export function useExpensesInRange(userId: string | undefined, window: ExpenseWi
     ...expensesInRangeQueryOptions(userId || '', window ?? NO_WINDOW),
     enabled: !!userId && window !== null && (options?.enabled ?? true),
   });
-}
-
-/**
- * The rows set aside in the months of `window`. Not exported: a judgement stands on both reads, so a page takes them
- * from `useJudgedExpenses`.
- */
-function useSetAsideExpenses(userId: string | undefined, window: ExpenseWindow) {
-  const months = monthsOfWindow(window);
-  return useQuery({
-    queryKey: queryKeys.expenses.setAside(userId || '', months.from, months.to),
-    queryFn: () => getExpensesBySpendingMonth(userId!, monthsOfRange(months)),
-    enabled: !!userId,
-  });
-}
-
-const readState = ({ data, fetchStatus, isError }: UseQueryResult<Expense[]>): ReadState<Expense> => ({
-  data,
-  // Not `isFetching`: a read paused offline has not answered either.
-  busy: fetchStatus !== 'idle',
-  failed: isError,
-});
-
-/**
- * The rows of a window and the ones set aside in its months, to merge with `mergeRowsById` (doc/impegni-da-pagare
- * § 9.4). `rows` and `setAside` always belong together (lib/utils/judgedPair.ts); `setAside` null = nothing judges a
- * month. The two queries are there for their loading, failure and freshness, never for their `data`.
- */
-export function useJudgedExpenses(userId: string | undefined, window: ExpenseWindow) {
-  const windowQuery = useExpensesInRange(userId, window);
-  const setAsideQuery = useSetAsideExpenses(userId, window);
-  const [held, setHeld] = useState<JudgedPair<Expense> | null>(null);
-  const key = `${userId ?? ''}|${window.from.toISOString()}|${window.to.toISOString()}`;
-  const pair = nextJudgedPair(held, key, readState(windowQuery), readState(setAsideQuery));
-  if (!isSamePair(held, pair)) setHeld(pair);
-  return { rows: pair.rows, setAside: pair.setAside, windowQuery, setAsideQuery };
 }
 
 /**

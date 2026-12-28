@@ -183,7 +183,6 @@ import {
   TRACKING_CLOSED_ASIDES,
   appendCommitmentsClause,
   buildCashflowVerdict,
-  describeCategoryShare,
   describeFlowsReading,
   describeFlowsWindow,
   describeMovements,
@@ -202,6 +201,7 @@ import {
   buildTrackingBudgetVerdict,
   describeCeilingClosing,
 } from '@/lib/utils/cashflowNarrative';
+import { describeCategoryShare } from '@/lib/utils/cashflowSharedNarrative';
 import { RowAnswers } from '@/components/ui/row-answers';
 
 /** The budget window is a chunk of its own, fetched while the page is idle: opened a few times a year, it is not the page's weight. */

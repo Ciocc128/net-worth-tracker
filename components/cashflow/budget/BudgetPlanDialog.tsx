@@ -16,7 +16,7 @@ import { PlanBarChart } from '@/components/cashflow/budget/PlanBarChart';
 import { PlanDisclosure } from '@/components/cashflow/budget/PlanDisclosure';
 import { PlanLedger } from '@/components/cashflow/budget/PlanLedger';
 import { useElementWidth } from '@/lib/hooks/useElementWidth';
-import { useJudgedExpenses } from '@/lib/hooks/useExpenses';
+import { useJudgedExpenses } from '@/lib/hooks/useJudgedExpenses';
 import { mergeRowsById } from '@/lib/utils/judgedMonth';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { queryKeys } from '@/lib/query/queryKeys';

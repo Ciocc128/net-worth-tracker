@@ -143,8 +143,9 @@ export function CompactExpenseRow({
                 {EXPENSE_BUDGET_EXCLUSION_CHIP}
               </Badge>
             )}
+            {/* On a phone this chip took the name's room («We e…»): there the second line says it. */}
             {setAsideLabel && (
-              <Badge variant="outline" className="h-4 flex-shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground">
+              <Badge variant="outline" className="hidden h-4 flex-shrink-0 px-1.5 py-0 text-[11px] text-muted-foreground desktop:inline-flex">
                 {setAsideLabel}
               </Badge>
             )}
@@ -155,6 +156,7 @@ export function CompactExpenseRow({
               <span className="hidden desktop:inline">{subtitle}</span>
             </p>
           )}
+          {setAsideLabel && <p className="mt-0.5 text-[12px] text-muted-foreground desktop:hidden">{setAsideLabel}</p>}
         </div>
 
         {/* Amount — the feed figure tokens for income and spending, muted for a net-zero transfer and for

@@ -13,41 +13,18 @@
  */
 
 import type { Expense } from '@/types/expenses';
-import { canLackDay, monthKeyOf, monthNameOf } from '@/lib/utils/expectedPeriod';
+import { monthNameOf } from '@/lib/utils/expectedPeriod';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { getExpenseDate } from '@/lib/utils/expenseHelpers';
 import { periodToRange, type Period } from '@/lib/utils/period';
-import { isSeriesRow } from '@/lib/utils/recurringReminders';
+import { dateMonthOf, isSetAside, toMonthKey, type MonthRange, type SetAsideRow } from '@/lib/utils/setAsideRow';
+
+// The row's own facts live in a light module, for the services that every page loads; the readers of the judgement find them here.
+export { isSetAside, monthsOfRange, spendingMonthToStore, toMonthKey, type MonthRange, type SetAsideRow } from '@/lib/utils/setAsideRow';
 
 /** True when the row is money spent that no comparison reads. */
 export function isLeftOutOfJudgement(row: Pick<Expense, 'type' | 'excludeFromBudget'>): boolean {
   return row.type !== 'income' && row.type !== 'transfer' && row.excludeFromBudget === true;
-}
-
-const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
-
-/** The fields that decide whether a row is set aside. */
-export type SetAsideRow = Pick<
-  Expense,
-  'type' | 'date' | 'excludeFromBudget' | 'spendingMonth' | 'isRecurring' | 'recurringParentId' | 'isInstallment' | 'installmentParentId'
->;
-
-const dateMonthOf = (row: Pick<Expense, 'date'>): string => monthKeyOf(getItalyDateIso(getExpenseDate(row.date)));
-
-/**
- * The ONE test of «this row is set aside». A field left behind on a row that no longer qualifies (a category moved to
- * debt or income, a malformed value, a date brought back to the month itself) is ignored, as `hasNoDay` does.
- */
-export function isSetAside(row: SetAsideRow): boolean {
-  const month = row.spendingMonth;
-  if (typeof month !== 'string' || !MONTH_KEY.test(month)) return false;
-  if (!canLackDay(row.type) || row.excludeFromBudget === true || isSeriesRow(row)) return false;
-  return month < dateMonthOf(row);
-}
-
-/** What the document stores: the month only while it means something, so a row that stops being set aside drops it. */
-export function spendingMonthToStore(row: SetAsideRow): string | undefined {
-  return isSetAside(row) ? row.spendingMonth : undefined;
 }
 
 /** The month «YYYY-MM» a spending row is judged in; null for a «Fuori dal budget» row, which has none. */
@@ -55,8 +32,6 @@ export function judgedMonthOf(row: SetAsideRow): string | null {
   if (isLeftOutOfJudgement(row)) return null;
   return isSetAside(row) ? (row.spendingMonth as string) : dateMonthOf(row);
 }
-
-export const toMonthKey = (year: number, month: number): string => `${year}-${String(month).padStart(2, '0')}`;
 
 // ─── The sets of a month (§ 9.1) ──────────────────────────────────────────────
 
@@ -112,30 +87,9 @@ export function rowsJudgedInYear(rows: readonly Expense[], year: number): Expens
 
 // ─── A period's comparison (§§ 9.3, 9.4) ──────────────────────────────────────
 
-/** The months a period covers, both ends included. */
-export interface MonthRange {
-  from: string;
-  to: string;
-}
-
 export function monthRangeOf(period: Period): MonthRange {
   const { from, to } = periodToRange(period);
   return { from: toMonthKey(from.getFullYear(), from.getMonth() + 1), to: toMonthKey(to.getFullYear(), to.getMonth() + 1) };
-}
-
-/** Every month of a range, for the read of the rows set aside in them. */
-export function monthsOfRange({ from, to }: MonthRange): string[] {
-  const months: string[] = [];
-  let [year, month] = from.split('-').map(Number);
-  for (let key = from; key <= to; key = toMonthKey(year, month)) {
-    months.push(key);
-    month += 1;
-    if (month > 12) {
-      month = 1;
-      year += 1;
-    }
-  }
-  return months;
 }
 
 const isInRange = (month: string | null, range: MonthRange): boolean => month !== null && month >= range.from && month <= range.to;

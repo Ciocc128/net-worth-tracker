@@ -1,7 +1,9 @@
 import type { PeriodCashflowTotals } from '@/lib/utils/tracciamentoSummary';
 import { cachedFormatCurrencyEUR, formatEuroMinus } from '@/lib/utils/formatters';
 import { formatNumber, formatPercentage } from '@/lib/services/chartService';
-import { printedDelta, type LeftOutWords, type SetAsideNotes } from '@/lib/utils/cashflowNarrative';
+import { printedDelta } from '@/lib/utils/cashflowSharedNarrative';
+import type { LeftOutWords, SetAsideNotes } from '@/lib/utils/cashflowNarrative';
+import { netFigureClass } from '@/lib/utils/netFigureClass';
 import { cn } from '@/lib/utils';
 import { LIFTED_FIGURE_CLASS, TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { SeriesDot } from '@/components/ui/series-dot';
@@ -22,16 +24,6 @@ const KPI_VALUE_CLASS = 'font-mono text-[clamp(15px,5.8cqw,22px)] font-bold lead
 export function deltaClass(delta: number, positiveGood: boolean): string {
   if (delta === 0) return 'text-muted-foreground';
   return (delta > 0) === positiveGood ? 'text-positive' : 'text-destructive';
-}
-
-/**
- * Colour of the period's savings and its rate — one sign for both: neutral by default, signed where
- * a theme names the net-figure tokens. The coverage ratio beside them stays muted, a secondary unit.
- */
-export function netFigureClass(net: number): string {
-  if (net > 0) return 'text-net-gain-figure';
-  if (net < 0) return 'text-net-loss-figure';
-  return 'text-foreground';
 }
 
 function DeltaLine({ delta, positiveGood, previousLabel, leftOut = null, lifted = false }: { delta: number | null; positiveGood: boolean; previousLabel: string | null; leftOut?: LeftOutWords | null; lifted?: boolean }) {

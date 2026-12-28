@@ -77,6 +77,16 @@ aggiunta a Patrimonio alleggerisce qualcosa o alza il tetto.
 +5,7 per il campo degli importi nella finestra Spese e nel piano dei budget. Era già rossa su main e il tetto resta 804
 di proposito: si alleggerisce, non si alza.
 
+**2026-12-28, giro Mac di IM6 (#410, main d09ee48 contro il ramo, `perf:build` nel cloud con le cifre del Mac)**: sei route
+oltre il tetto per il codice degli accantonati. Nessun tetto alzato: Panoramica, landing e Analisi caricavano TUTTE le frasi di
+Tracciamento per una sola (`netFigureClass` e `printedDelta` dal trio, `describeCategoryShare`, `describePeriodCashflow`), e
+quasi ogni pagina le letture degli accantonati dentro `expenseService` e `useExpenses`. Le frasi condivise sono ora in
+`cashflowSharedNarrative.ts`, il colore in `netFigureClass.ts`, i fatti della riga in `setAsideRow.ts`, le letture in
+`setAsideExpenseService.ts` e `useJudgedExpenses.ts`. Rispetto a main: `/` 556,1 → 540,0 (tetto 557 → 551), Panoramica 666,3 →
+653,0, Analisi 707,1 → 699,5, FIRE 880,6 → 880,0, Impostazioni 686,0 → 685,3, Hall of Fame 652,7 → 653,0. Cashflow
+861,1 → 870,5: è la pagina della funzione, rossa di proposito come `/dashboard` e allocation. **Regola: una pagina che non è
+Tracciamento non importa valori da `cashflowNarrative.ts` né da `judgedMonth.ts`.**
+
 **2026-12-26, giro Mac di VI2 (#390, `a4e3740` contro main 73a4026)**: il campo degli importi portava tre route oltre il
 tetto (Patrimonio 777,2 → 784,9, Storico 811,1 → 816,6, Impostazioni 683,3 → 688,3). Invece di alzarli, le finestre con un
 importo sono ora UN chunk pigro (`components/dialogs/amountDialogs.ts`, aperto da `lazyAmountDialogs.ts` e precaricato a

@@ -21,7 +21,8 @@ import { CategoryIconSquare } from '@/components/ui/category-icon-square';
 import { RankedRows } from '@/components/ui/ranked-rows';
 import { SegmentedPill } from '@/components/ui/segmented-pill';
 import { ChartHoverTip, CURRENT_SLOT_LABEL_CLASS, CurrentSlotBand, useChartHover } from '@/components/ui/chart-hover';
-import { CashflowKpiTrio, netFigureClass } from './CashflowKpiTrio';
+import { netFigureClass } from '@/lib/utils/netFigureClass';
+import { CashflowKpiTrio } from './CashflowKpiTrio';
 import { FlowBarsChart } from './FlowBarsChart';
 
 /** The one block of this tile a phone's strip lifts: the trio's three values (doc/guide/cashflow-tracciamento.md). */

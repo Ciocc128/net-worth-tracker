@@ -133,7 +133,7 @@ import {
   describeSpendingCalendar,
 } from '@/lib/utils/analisiNarrative';
 import { RowAnswers } from '@/components/ui/row-answers';
-import { describeCategoryShare, describePeriodCashflow } from '@/lib/utils/cashflowNarrative';
+import { describeCategoryShare, describePeriodCashflow } from '@/lib/utils/cashflowSharedNarrative';
 import type { TileSkeletonCell } from '@/lib/utils/tileGridSkeleton';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/layout/PageHeader';

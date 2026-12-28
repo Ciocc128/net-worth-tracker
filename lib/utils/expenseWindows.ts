@@ -29,10 +29,11 @@
  * the 1st (22:00Z of the day before, in an Italian summer).
  */
 
+import { FIRE_HISTORY_LOOKBACK_MONTHS } from '@/lib/constants/fireHistory';
 import { fromZonedTime } from 'date-fns-tz';
 import { ITALY_TIMEZONE, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { type Period, periodToRange } from '@/lib/utils/period';
-import { toMonthKey, type MonthRange } from '@/lib/utils/judgedMonth';
+import { toMonthKey, type MonthRange } from '@/lib/utils/setAsideRow';
 import { DEBIT_CHECK_FROM, REMINDER_LOOKAHEAD_MONTHS, REMINDER_LOOKBACK_MONTHS } from '@/lib/constants/recurringReminders';
 
 /** Both ends included, like the Firestore query that reads it (`>= from`, `<= to`). */
@@ -46,12 +47,6 @@ export interface ExpenseWindow {
  * month, or a whole year), the six months of the flow chart and the twelve of the savings history.
  */
 const TRACKING_LOOKBACK_MONTHS = 12;
-
-/**
- * Months the FIRE history reads behind the first snapshot: its first point is a trailing
- * twelve-month spending figure (`buildFIREData`, lib/services/fireService.ts, reads this constant).
- */
-export const FIRE_HISTORY_LOOKBACK_MONTHS = 11;
 
 function isoDay(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');

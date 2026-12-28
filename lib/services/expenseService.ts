@@ -24,7 +24,6 @@ import {
   collection,
   doc,
   getDoc,
-  getDocFromServer,
   getDocs,
   runTransaction,
   type Transaction,
@@ -42,7 +41,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { canLackDay } from '@/lib/utils/expectedPeriod';
-import { spendingMonthToStore } from '@/lib/utils/judgedMonth';
+import { spendingMonthToStore } from '@/lib/utils/setAsideRow';
 import { removeUndefinedDeep as removeUndefinedFields } from '@/lib/utils/firestoreData';
 import { invalidateDashboardOverviewSummary } from '@/lib/services/dashboardOverviewInvalidation';
 import { markExpenseMonthsChanged } from '@/lib/services/expenseTotalsClient';
@@ -136,20 +135,6 @@ export async function getExpenseDateBounds(userId: string): Promise<ExpenseDateB
   } catch (error) {
     console.error('Error getting expense date bounds:', error);
     throw new Error('Failed to fetch expense date bounds');
-  }
-}
-
-/** The type of the row a fee was charged for; null when that row is gone. */
-export async function getFeeParentType(fee: Expense): Promise<ExpenseType | null> {
-  if (!fee.feeOfTransferId) return null;
-  try {
-    // From the server: offline the device's copy may still be the type the row had before.
-    const parent = await getDocFromServer(doc(db, EXPENSES_COLLECTION, fee.feeOfTransferId));
-    return parent.exists() ? (parent.data().type as ExpenseType) : null;
-  } catch (error) {
-    // The rules refuse the read of a document that is gone; any other failure says nothing about the row.
-    if ((error as { code?: unknown } | null)?.code === 'permission-denied') return null;
-    throw error;
   }
 }
 
@@ -1655,20 +1640,6 @@ export async function getMortgageInstalments(userId: string, propertyIds: string
   const perChunk = await Promise.all(
     chunkForInQuery(propertyIds).map(async (ids) => {
       const snapshot = await getDocs(query(collection(db, EXPENSES_COLLECTION), where('userId', '==', userId), where('debtAssetId', 'in', ids)));
-      return snapshot.docs.map((docSnapshot) => expenseFromSnapshot(docSnapshot));
-    })
-  );
-  return perChunk.flat();
-}
-
-/**
- * The rows set aside in `monthKeys` («YYYY-MM»), whatever day they are paid (doc/impegni-da-pagare § 9.4). Two `.where()`
- * calls like `getMortgageInstalments`: no composite index, months in chunks of 30.
- */
-export async function getExpensesBySpendingMonth(userId: string, monthKeys: string[]): Promise<Expense[]> {
-  const perChunk = await Promise.all(
-    chunkForInQuery(monthKeys).map(async (months) => {
-      const snapshot = await getDocs(query(collection(db, EXPENSES_COLLECTION), where('userId', '==', userId), where('spendingMonth', 'in', months)));
       return snapshot.docs.map((docSnapshot) => expenseFromSnapshot(docSnapshot));
     })
   );
