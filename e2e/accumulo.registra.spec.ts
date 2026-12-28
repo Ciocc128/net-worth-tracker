@@ -1,0 +1,123 @@
+/**
+ * «Registra», «Conferma» and «Scollega» on the open installment, in two windows of the same person
+ * (doc/accumulo-semplice/README.md § 5.4, § 12): the trade, the line and the balance change together or not at all.
+ * Every figure is read back from the emulator. Base seed account; what a case writes is put back after it.
+ */
+import { test, expect, type Page } from '@playwright/test';
+import { MONTH_TILE, removeAccumuloFixture, seedAccumuloFixture } from './accumuloFixture';
+
+process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+process.env.GCLOUD_PROJECT = 'demo-net-worth';
+
+const UID = 'test-user-1';
+const PLAN_ID = 'e2e-accumulo-plan';
+/** The fixture's two instruments, emptied: one share of each at 100 € is this month's installment. */
+const ASSET_IDS = ['e2e-pac-1', 'e2e-pac-2'];
+const TRADE_ID = 'e2e-accumulo-trade';
+
+async function admin() {
+  const { initializeApp, getApps } = await import('firebase-admin/app');
+  const { getFirestore } = await import('firebase-admin/firestore');
+  return getFirestore(getApps()[0] ?? initializeApp({ projectId: process.env.GCLOUD_PROJECT }));
+}
+const doc = async (collection: string, id: string) => (await admin()).collection(collection).doc(id);
+const stored = async (collection: string, id: string) => (await (await doc(collection, id)).get()).data();
+const trades = async () => (await (await admin()).collection('assetTransactions').where('assetId', 'in', ASSET_IDS).get()).docs;
+const balance = async () => (await stored('assets', 'seed-cash'))!.quantity as number;
+/** The first instrument's line in the open installment, the third. */
+const line = async () =>
+  (await stored('accumulationPlans', PLAN_ID))!.installments[2].lines.find((l: { assetId: string }) => l.assetId === ASSET_IDS[0]) as Record<string, unknown>;
+
+const tile = (page: Page) => page.getByRole('region', { name: MONTH_TILE });
+const row = (page: Page) => tile(page).getByRole('listitem').filter({ hasText: 'PAC1' });
+
+async function open(page: Page) {
+  await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
+  await expect(row(page)).toBeVisible({ timeout: 90_000 });
+}
+async function openRegister(page: Page) {
+  await open(page);
+  await row(page).getByRole('button', { name: 'Registra', exact: true }).click();
+  await expect(page.getByRole('dialog').getByLabel('Quantità')).toHaveValue('1');
+}
+/** The window proposes the share; the price paid is the reader's to type. */
+async function save(page: Page) {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Prezzo per unità/).pressSequentially('100');
+  await dialog.getByRole('button', { name: 'Registra operazione' }).click();
+}
+
+test.describe('la rata registrata in un solo passaggio', () => {
+  let cashBefore: Record<string, unknown>;
+  // The base account's ledger is opened by whichever spec visits Patrimonio first.
+  let plantedMeta = false;
+  test.beforeEach(async () => {
+    cashBefore = (await stored('assets', 'seed-cash'))!;
+    await seedAccumuloFixture({ purchases: 2 });
+    const meta = await doc('assetTransactionsMeta', UID);
+    plantedMeta = !(await meta.get()).exists;
+    if (plantedMeta) await meta.set({ userId: UID, baselineDate: new Date(2026, 0, 1) });
+    for (const id of ASSET_IDS) await (await doc('assets', id)).set({ quantity: 0, averageCost: null }, { merge: true });
+  });
+  test.afterEach(async () => {
+    await Promise.all((await trades()).map((trade) => trade.ref.delete()));
+    await removeAccumuloFixture();
+    if (plantedMeta) await (await doc('assetTransactionsMeta', UID)).delete();
+    await (await doc('assets', 'seed-cash')).set(cashBefore);
+  });
+
+  test('due schede registrano la stessa riga: una operazione, una quota, un addebito; la seconda è rifiutata', async ({ page, context }) => {
+    test.slow();
+    const second = await context.newPage();
+    await openRegister(page);
+    await openRegister(second);
+    const before = await balance();
+
+    await save(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+    await save(second);
+    await expect(second.getByRole('dialog')).toContainText('Il piano è cambiato, ricarica la pagina.', { timeout: 30_000 });
+
+    expect(await trades()).toHaveLength(1);
+    expect((await stored('assets', ASSET_IDS[0]))!.quantity).toBe(1);
+    expect(await balance()).toBe(before - 100);
+    expect(await line()).toMatchObject({ status: 'executed', executedQuantity: 1, executedAmountEur: 100, transactionIds: [(await trades())[0].id] });
+
+    // The first window goes on from the new version: the second line is registered without a reload.
+    await expect(row(page)).toContainText('Eseguita', { timeout: 30_000 });
+    await tile(page).getByRole('listitem').filter({ hasText: 'PAC2' }).getByRole('button', { name: 'Registra', exact: true }).click();
+    await save(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+    expect(await trades()).toHaveLength(2);
+    // The installment is closed: its measurement follows, on the portfolio that has both purchases.
+    await expect.poll(async () => !!(await stored('accumulationPlans', PLAN_ID))!.installments[2].measurement, { timeout: 30_000 }).toBe(true);
+  });
+
+  test('un acquisto già in Movimenti: rifiutato se cambia prima della conferma, poi confermato e scollegato', async ({ page }) => {
+    test.slow();
+    const now = new Date();
+    const writeTrade = async (price: number) =>
+      (await doc('assetTransactions', TRADE_ID)).set({
+        userId: UID, assetId: ASSET_IDS[0], type: 'buy', date: now, quantity: 1, pricePerUnit: price, priceEur: price, currency: 'EUR', createdAt: now, updatedAt: now,
+      });
+    await writeTrade(100);
+    await (await doc('assets', ASSET_IDS[0])).set({ quantity: 1 }, { merge: true });
+    await open(page);
+    await expect(row(page)).toContainText('Da confermare', { timeout: 30_000 });
+
+    await writeTrade(80);
+    await row(page).getByRole('button', { name: 'Conferma' }).click();
+    await expect(page.getByText('L’operazione è cambiata, ricarica la pagina.').first()).toBeVisible({ timeout: 30_000 });
+    expect((await line()).status).toBe('planned');
+
+    await page.reload();
+    await row(page).getByRole('button', { name: 'Conferma' }).click({ timeout: 90_000 });
+    await expect.poll(line, { timeout: 30_000 }).toMatchObject({ status: 'executed', executedAmountEur: 80, transactionIds: [TRADE_ID] });
+    expect((await stored('assetTransactions', TRADE_ID))!.planRef).toMatchObject({ planId: PLAN_ID, index: 3 });
+    expect(await trades()).toHaveLength(1);
+
+    await row(page).getByRole('button', { name: 'Scollega' }).click({ timeout: 30_000 });
+    await expect.poll(async () => (await line()).status, { timeout: 30_000 }).toBe('planned');
+    expect((await stored('assetTransactions', TRADE_ID))!.planRef).toBeUndefined();
+  });
+});
