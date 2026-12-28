@@ -24,6 +24,7 @@
  * WARNING (checklist comment): adding a nature here requires updating, in lock-step:
  *   - DEDUCTIBLE_PENSION_NATURES + isDeductibleSource below (is the new nature deductible?)
  *   - the nature selector in components/pension/PensionContributionDialog.tsx
+ *   - `pensionContributionSchema` in lib/server/validation.ts
  *   - the per-year/per-nature rollup in lib/utils/pensionContributions.ts
  */
 export type PensionContributionNature = 'tfr' | 'voluntary' | 'employer';
@@ -70,6 +71,24 @@ export interface PensionContribution {
   sourceCashAssetId?: string;
   /** Historical documents without creation evidence use the accounting date for value effects. */
   createdAt?: Date;
+}
+
+/** What the form sends to record a contribution (POST /api/pension/contributions). */
+export interface PensionContributionInput {
+  /** The fondo pensione asset (AssetType `pensionFund`) this contribution flows into. */
+  assetId: string;
+  source: ContributionSource;
+  /** Positive magnitude in EUR. */
+  amount: number;
+  date: Date;
+  /** Tax year of competence; defaults to the calendar year of `date`. */
+  taxYear?: number;
+  notes?: string;
+  /**
+   * Origin cash account for a VOLUNTARY contribution — required only for that nature, the one that
+   * actually leaves the user's account.
+   */
+  sourceCashAssetId?: string;
 }
 
 /**

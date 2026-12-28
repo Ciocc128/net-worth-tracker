@@ -442,6 +442,39 @@ describe('assetTransactionUseCase — atomic write transaction', () => {
     expect(invalidateMock).toHaveBeenCalledWith(OWNER, 'asset_transaction_deleted');
   });
 
+  // REN15b (D-REN83): a trade settled on an account that is gone says so, and never gives that money back.
+  it('names the missing settlement account on the trade, and gives nothing back to it later', async () => {
+    seedAsset({ quantity: 10, averageCost: 100 });
+    store.set(docKey('assetTransactions', 't1'), {
+      userId: OWNER, assetId: 'asset-1', type: 'buy', date: new Date(2024, 5, 1), quantity: 10, pricePerUnit: 100, priceEur: 100,
+      linkedCashAssetId: 'cash-gone', createdAt: new Date(2024, 5, 1), updatedAt: new Date(2024, 5, 1),
+    });
+    const trade = () => store.get(docKey('assetTransactions', 't1'))!;
+    await updateAssetTransaction(OWNER, 't1', { pricePerUnit: 110 });
+    expect(trade().settlementSkipped).toEqual(['cash-gone']);
+
+    // The account is back (a restore): the edit to another one debits that one and leaves this alone.
+    seedCash('cash-gone', 1000);
+    seedCash('cash-1', 10000);
+    await updateAssetTransaction(OWNER, 't1', { linkedCashAssetId: 'cash-1' });
+    expect(store.get(docKey('assets', 'cash-gone'))!.quantity).toBe(1000);
+    expect(store.get(docKey('assets', 'cash-1'))!.quantity).toBe(8900); // 10000 − 10 × 110
+    expect(trade().settlementSkipped).toBeUndefined();
+  });
+
+  // Codex on PR #409, B1: the id of the missing account now belongs to someone else.
+  it('leaves an account of another owner alone, and keeps the mark', async () => {
+    seedAsset({ quantity: 10, averageCost: 110 });
+    store.set(docKey('assetTransactions', 't1'), {
+      userId: OWNER, assetId: 'asset-1', type: 'buy', date: new Date(2024, 5, 1), quantity: 10, pricePerUnit: 110, priceEur: 110,
+      linkedCashAssetId: 'cash-gone', settlementSkipped: ['cash-gone'], createdAt: new Date(2024, 5, 1), updatedAt: new Date(2024, 5, 1),
+    });
+    store.set(docKey('assets', 'cash-gone'), { userId: 'someone-else', assetClass: 'cash', type: 'cash', quantity: 2000 });
+    await updateAssetTransaction(OWNER, 't1', { note: 'Rettifica' });
+    expect(store.get(docKey('assets', 'cash-gone'))!.quantity).toBe(2000); // never 2000 − 1100
+    expect(store.get(docKey('assetTransactions', 't1'))).toMatchObject({ note: 'Rettifica', settlementSkipped: ['cash-gone'] });
+  });
+
   it('leaves holdingStartDate untouched when the replay yields no new holding start', async () => {
     const originalHoldingStart = new Date(2020, 0, 1);
     seedAsset({ quantity: 10, averageCost: 100, holdingStartDate: originalHoldingStart });

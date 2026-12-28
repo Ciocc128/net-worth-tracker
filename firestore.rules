@@ -144,9 +144,8 @@ service cloud.firestore {
     }
 
     // Collezione pensionContributions - contributi al fondo pensione
-    // Scritta dal client SDK (come dividends): non c'è replay atomico multi-doc,
-    // e l'atomicità conto<->fondo del versamento volontario è già garantita da
-    // updateCashAssetBalancesAtomic dentro reconcileTransferCreate.
+    // Dal 2026-12-27 registrazione e cancellazione passano dal server (/api/pension/contributions,
+    // una sola transazione). La scrittura dal client resta ammessa per le schede aperte prima.
     match /pensionContributions/{contributionId} {
       // Lettura: proprietario o membro delegato
       allow read: if canAccess(resource.data.userId);

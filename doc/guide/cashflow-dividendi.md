@@ -137,7 +137,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   (`readDividendSyncCategory`: missing or another account's → 400 «Categoria non trovata»; the names on the rows come
   from the document). `createExpenseFromDividend` re-reads the dividend inside its transaction and throws when the
   object's `userId` is not the stored one (the second defence for every caller). A linked expense of ANOTHER account
-  is never rewritten or deleted (`updateExpenseFromDividend` throws, `deleteExpenseForDividend(…, ownerId)` leaves it
+  is never rewritten or deleted (`updateDividendAndIncome` skips it and saves the dividend; `deleteExpenseForDividend(…, ownerId)` leaves it
   and drops the false link: the dividend stays editable and deletable). `dividends` is read-only for the client in
   `firestore.rules`: every write goes through `/api/dividends*` or the crons.
 - **A bond may pay ONE coupon, with the redemption** (`CouponFrequency 'maturity'`, 2026-10-10 — the BTP Valore
@@ -163,7 +163,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   costs no read) and writes the row, the balance and the dividend's `expenseId` in ONE transaction — the cron is
   idempotent on `expenseId`, so a row without its link would be credited again. The row is an ordinary linked income
   row (no `balancePending`: applied), so Tracciamento's edits and deletes give the account back through
-  `lib/utils/cashSettlement.ts`; `updateExpenseFromDividend` moves the DIFFERENCE and `deleteExpenseForDividend` gives
+  `lib/utils/cashSettlement.ts`; `updateDividendAndIncome` saves the dividend, its row and the DIFFERENCE on the account in one transaction (REN15b, D-REN83; without a dividend category the row keeps its names) and `deleteExpenseForDividend` gives
   back what was applied. The amount is cents (`dividendIncomeAmount`); an account that is not the user's own cash
   account, or is in another currency than the row, is skipped and the row written without a link. The BALANCE the
   credit lands on is rounded to the cent too (2026-10-07, doc/guide/cashflow.md § Expense Sign Convention).

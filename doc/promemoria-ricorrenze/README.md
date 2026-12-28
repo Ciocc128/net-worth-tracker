@@ -55,9 +55,9 @@ Letto sul codice di `main` 5098fa5 (2026-12-15, dopo CF5).
   niente da restituire, dopo sì.
 - **Commissione**: ogni voce può avere la sua riga di commissione (`transferFeeExpenseId` ↔ `feeOfTransferId`,
   `lib/utils/expenseFee.ts`), che non è ricorrente e va via con la sua voce (`rowsDeletedWith`).
-- **Eliminare una voce** (`ExpenseTrackingTab.deleteSingleExpense`): `reverseAppliedBalances(rowsDeletedWith(…))`
-  restituisce ciò che la voce e la sua commissione hanno applicato (conto e debito), poi `deleteExpenseRows` in un
-  batch, con `markExpenseMonthsChanged` (totali mensili). Una voce di una serie passa prima da `SeriesDeleteDialog`
+- **Eliminare una voce** (`ExpenseTrackingTab.deleteSingleExpense`): `deleteExpenseWithFee` (dal 27/12/2026)
+  restituisce ciò che la voce e la sua commissione hanno applicato (conto e debito) e le elimina in una sola
+  transazione sulle righe salvate, con `markExpenseMonthsChanged` (totali mensili). Una voce di una serie passa prima da `SeriesDeleteDialog`
   («solo questa o tutte?»). Nessun «Annulla» dopo un'eliminazione; il modello di «Annulla» nel messaggio è quello di
   `CostCenterDetail.applyPlan` (sonner, `action: { label: 'Annulla' }`).
 - **Le regole di Firestore** (`firestore.rules`, `hasValidExpenseShape`): solo `amount` numero, `date` timestamp,

@@ -164,13 +164,14 @@ route, for owner and delegate, with **one** transaction: balances, transfer row 
 - The checks of today stay (fund valued by quantity, source that is a cash account). The route joins the authorization table of [sicurezza](../sicurezza/README.md).
 
 **Correction of a paid dividend.** The route saves the record, then updates row and balance in a second transaction whose failure is only logged. A capture in between pairs the new gross with the old credit: coupon corrected from 50 to 100,
-account still at +37, +10.33%. Record, row and balance are updated in **one** transaction. The row is updated also when the dividend category is no longer set, keeping the names it has.
+account still at +37, +10.33%. Record, row and balance are updated in **one** transaction. The row keeps the currency the account received, and a correction with no net in that currency is refused. The row is updated also when the dividend category is no longer set, keeping the names it has.
 
 **A settlement with no account.** `cashSettlement.ts` and `assetTransactionUseCase.ts` skip an account that no longer exists and leave no sign. They will write `settlementSkipped`, the list of the account ids skipped. It describes single legs:
 
 - `appliedBalanceEffectsOf` leaves out the legs listed, so an edit, a deletion or a restore never gives back money that did not move. A transfer with one missing account keeps the leg that was executed;
 - an expense or an income whose own account is listed does not count. For transfers and trades the list is evidence for REN1;
-- every new settlement of the row or of the trade writes the list again, or removes it.
+- every new settlement of the row or of the trade writes the list again, or removes it;
+- an id that now belongs to another owner counts as missing, and a fee follows the mark of its row.
 
 Cashflow rows typed in the browser stay in two writes (§ 8).
 
@@ -394,7 +395,7 @@ Every case that changes a figure gets a test that fails on the code before it. T
 
 Three pull requests (D-REN81):
 
-1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`.
+1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`. Code written 2026-12-27.
 2. **Writer**, on main when approved. Nobody reads it, so no figure changes, and copies already exist when the reader arrives. It touches the evening snapshot, so it has its own gates below.
 3. **Reader**, only in the integration branch of the core (REN15b + REN1 + REN16, one release, D-REN27).
 
@@ -496,3 +497,30 @@ The code claims were checked here on the sources: all hold.
 | A16, § 8, D-REN81 | Internal contradictions | Corrected |
 
 This last text has not been reviewed again (D-WF-27): the review of the diffs covers it, § 3.4 first.
+
+Codex, review of the code of PR 1 (#409) on `674dbf28`, 2026-12-27. Verdict: not approvable. All six blocking findings confirmed on the code and fixed, each with a test that fails without the fix:
+
+| Finding | Disposition |
+| --- | --- |
+| D1 Delete from a list read before the settlement | Every delete of one row is a transaction on the row as stored (`deleteExpenseWithFee`); a row moved or gone is refused |
+| D2 New fee on a row whose account was skipped | The fee takes the mark of its row and moves nothing |
+| B1 Account id now of another owner | Counts as missing in the trade's transaction: not moved, mark kept |
+| B2 Dividend credited in dollars, corrected with a rate | Row and account stay in the credited currency; another currency is refused whole |
+| B3 Payslip over a row settled meanwhile | Refused with nothing written; «Riprova» starts from the row read again |
+| B4 Fractions of a cent in a contribution | Taken to the cent once, before any document; an amount that rounds to zero is refused (0.004), 0.005 is one cent |
+
+Its one check, on `010987b5` the same day: the six findings closed, three new ones on the corrections.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| R1 «Riprova» with two rows in the month creates a third | Blocking | `applyPayslipToIncome` takes an explicit `create` or `update`, never a missing row; after a refusal the choice opens and «Riprova» waits for it |
+| R2 A row already deleted answers `permission-denied` | Not blocking | Read as a row gone: refused, and the list reloads |
+| R3 Threshold of one cent | Not blocking | The text above follows the code |
+
+A new Claude session checked `010987b5..6642db53`: R1–R3 closed, one more on the correction of B3.
+
+| Finding | Class | Disposition |
+| --- | --- | --- |
+| S1 «Sostituisci» unlinks the row, and the payslip then finds it changed | Blocking | `deletePayslip` says which row it unlinked and the comparison expects that one without its link; any other change is still refused |
+| S2 A value date in the month after the period: the written row is not found again | Not blocking, already on main | Backlog |
+| S3 «Elimina», then the same PDF without reloading: a second income | Already on main | Fixed here on the owner's choice (2026-12-28): deleting a payslip reads the income rows again, also for a «Sostituisci» whose save fails, and the box waits while they are read |

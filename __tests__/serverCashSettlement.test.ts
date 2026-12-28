@@ -79,6 +79,7 @@ vi.mock('@/lib/firebase/admin', () => ({
 }));
 
 import { settleDueBalances } from '@/lib/server/cashSettlement';
+import { appliedBalanceEffectsOf, type SettlementRow } from '@/lib/utils/cashSettlement';
 
 const UID = 'u1';
 const NOW = new Date(2026, 9, 10, 20);
@@ -212,5 +213,49 @@ describe('settleDueBalances — a row with no certain day (IM2, D-IM9)', () => {
     expect(settled).toBe(0);
     expect(collections.assets.get('bnl')!.quantity).toBe(5000);
     expect(collections.expenses.get('weekend')).toMatchObject({ balancePending: true });
+  });
+});
+
+/** REN15b (D-REN83, A26 and A33 of doc/rendimenti-review/ren15b.md § 6): the accounts a settlement did not find. */
+describe('settleDueBalances — an account that is gone', () => {
+  const pending = (id: string, fields: Doc) =>
+    collections.expenses.set(id, { userId: UID, type: 'variable', amount: -100, date: new Date(2026, 9, 8, 12), balancePending: true, ...fields });
+  beforeEach(() => collections.assets.set('a', { userId: UID, quantity: 1000 }));
+
+  it('A26 — settles the expense and names the account it did not move', async () => {
+    pending('spesa', { linkedCashAssetId: 'gone' });
+    expect(await settleDueBalances(UID, NOW)).toEqual({ settled: 1 });
+    expect(collections.expenses.get('spesa')).toMatchObject({ settlementSkipped: ['gone'] });
+    expect(collections.expenses.get('spesa')).not.toHaveProperty('balancePending');
+  });
+
+  it('A33 — a transfer of 400 to a missing account leaves the origin at 600, and its delete gives back only that', async () => {
+    pending('giro', { type: 'transfer', amount: 400, linkedCashAssetId: 'a', transferCashAssetId: 'gone' });
+    await settleDueBalances(UID, NOW);
+    expect(collections.assets.get('a')!.quantity).toBe(600); // 1000 − 400
+    const row = collections.expenses.get('giro')! as unknown as SettlementRow;
+    expect(row.settlementSkipped).toEqual(['gone']);
+    expect(appliedBalanceEffectsOf(row)).toEqual([{ assetId: 'a', delta: -400 }]);
+  });
+
+  it('names an account of someone else too', async () => {
+    collections.assets.set('foreign', { userId: 'u2', quantity: 1000 });
+    pending('spesa', { linkedCashAssetId: 'foreign' });
+    await settleDueBalances(UID, NOW);
+    expect(collections.expenses.get('spesa')!.settlementSkipped).toEqual(['foreign']);
+    expect(collections.assets.get('foreign')!.quantity).toBe(1000);
+  });
+
+  it('marks two rows that cancel out on a missing account', async () => {
+    pending('uscita', { linkedCashAssetId: 'gone' });
+    pending('entrata', { type: 'income', amount: 100, linkedCashAssetId: 'gone' });
+    await settleDueBalances(UID, NOW);
+    for (const id of ['uscita', 'entrata']) expect(collections.expenses.get(id)!.settlementSkipped).toEqual(['gone']);
+  });
+
+  it('removes the list of an earlier settlement when every account is there', async () => {
+    pending('spesa', { linkedCashAssetId: 'a', settlementSkipped: ['gone'] });
+    await settleDueBalances(UID, NOW);
+    expect(collections.expenses.get('spesa')).not.toHaveProperty('settlementSkipped');
   });
 });

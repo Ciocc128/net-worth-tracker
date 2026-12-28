@@ -15,8 +15,8 @@ import { EXPENSES_COLLECTION, createExpenseSettledOnDate, updateExpense } from '
 import { updatePayslip } from '@/lib/services/payslipService';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import { editedRowSettlement } from '@/lib/utils/cashSettlement';
-import { incomeTarget, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
-import type { Expense, ExpenseFormData } from '@/types/expenses';
+import { incomeTarget, type IncomeWrite, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import type { ExpenseFormData } from '@/types/expenses';
 import type { PayslipCashflowIncome } from '@/types/payslip';
 
 export interface ApplyPayslipIncomeInput {
@@ -25,8 +25,10 @@ export interface ApplyPayslipIncomeInput {
   /** A SAVED payslip: its id is what the row points back to. */
   payslip: PayslipIncomeSource & { id: string };
   link: PayslipCashflowIncome;
-  /** The row to update; null creates one (D-BP75). */
-  row: Expense | null;
+  /** The row to update, or a new one (D-BP75). */
+  write: IncomeWrite;
+  /** The row «Sostituisci» has just unlinked from the payslip it deleted (`deletePayslip`): `write` was read before that. */
+  unlinkedExpenseId?: string;
   /** Names denormalised on a new row (the category's and the sub-category's). */
   categoryName: string;
   subCategoryName?: string;
@@ -35,7 +37,8 @@ export interface ApplyPayslipIncomeInput {
 
 /** Returns the row written and whether any account balance moved (the caller invalidates the assets then). */
 export async function applyPayslipToIncome(input: ApplyPayslipIncomeInput): Promise<{ expenseId: string; balancesMoved: boolean }> {
-  const { ownerId, payslip, link, row, categoryName, subCategoryName } = input;
+  const { ownerId, payslip, link, write, categoryName, subCategoryName } = input;
+  const row = write.kind === 'update' ? write.row : null;
   const now = input.now ?? new Date();
   const target = incomeTarget(payslip, link, row ?? undefined);
   let expenseId: string;
@@ -43,13 +46,18 @@ export async function applyPayslipToIncome(input: ApplyPayslipIncomeInput): Prom
 
   if (row) {
     const settlement = editedRowSettlement(row, { type: 'income', amount: target.amount, date: target.date, linkedCashAssetId: row.linkedCashAssetId }, now);
-    await updateExpense(row.id, {
+    // The effects are computed from `row`: when the stored one moved since (the server settled it), nothing is written.
+    const updates = {
       type: 'income',
       amount: target.amount,
       date: target.date,
       balancePending: settlement.pending,
+      settlementSkipped: settlement.settlementSkipped ?? deleteField(),
       linkedPayslipId: payslip.id,
-    } as Partial<ExpenseFormData>);
+    } as Partial<ExpenseFormData>;
+    await updateExpense(row.id, updates, undefined, undefined, {
+      expected: input.unlinkedExpenseId === row.id ? { ...row, linkedPayslipId: undefined } : row,
+    });
     balancesMoved = await applyBalanceEffects(settlement.effects);
     expenseId = row.id;
   } else {

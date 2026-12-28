@@ -19,7 +19,7 @@ import type { PayslipCashflowIncome, PayslipSettings } from '@/types/payslip';
 export interface PayslipIncomePlan {
   link: PayslipCashflowIncome | undefined;
   match: IncomeMatch;
-  /** The rows of the month are still being read: the box waits rather than proposing «Crea». */
+  /** The rows of the month are being read, again too: the box waits rather than proposing «Crea» on an old copy. */
   loading: boolean;
   categoryName: string;
   subCategoryName?: string;
@@ -46,12 +46,12 @@ export function usePayslipIncomePlan(
     return {
       link,
       match,
-      loading: enabled && (rows.isLoading || categories.isLoading),
+      loading: enabled && (rows.isFetching || categories.isLoading),
       categoryName: category?.name ?? 'Categoria collegata',
       subCategoryName: sub?.name,
       accountName: (id: string | undefined) => (id ? assets.data?.find((a) => a.id === id)?.name : undefined),
     };
-  }, [categories.data, categories.isLoading, link, source, rows.data, rows.isLoading, freeKey, enabled, assets.data]);
+  }, [categories.data, categories.isLoading, link, source, rows.data, rows.isFetching, freeKey, enabled, assets.data]);
 }
 
 /** Writes the income row; refreshes Cashflow, the accounts, the Panoramica and the payslips (the new pointer). */
@@ -66,5 +66,7 @@ export function useApplyPayslipIncome(uid: string) {
         queryClient.invalidateQueries({ queryKey: queryKeys.payslips.all(uid) }),
         result.balancesMoved ? queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(input.ownerId) }) : Promise.resolve(),
       ]),
+    // Refused because the row changed meanwhile: «Riprova» must start from the row as it is now.
+    onError: (_error, input) => queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(input.ownerId) }),
   });
 }

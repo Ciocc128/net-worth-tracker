@@ -32,8 +32,8 @@ import { hasEquityPlan, offPayslipCents } from '@/lib/payslips/summary/equityPla
 import { buildPlanCost } from '@/lib/payslips/summary/planCost';
 import type { OffPayslipEntry } from '@/types/payslip';
 import { useApplyPayslipIncome, usePayslipIncomePlan } from '@/lib/hooks/usePayslipIncome';
-import type { PayslipIncomeSource } from '@/lib/utils/payslipIncome';
-import { PayslipCashflowBox, rowToWrite } from './PayslipCashflowBox';
+import { incomeWriteOf, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { describeIncomeFailure, PayslipCashflowBox } from './PayslipCashflowBox';
 
 interface PayslipDetailDialogProps {
   open: boolean;
@@ -221,27 +221,28 @@ export function PayslipDetailDialog({ open, payslips, saved, settings, uid, isDe
   };
 
   const applyIncome = async () => {
-    if (!incomeSource?.id || !income.link) return;
+    const write = incomeWriteOf(income.match, incomeChosen);
+    if (!incomeSource?.id || !income.link || !write) return;
     setError(null);
     await guarded(async () => {
       await incomeMutation.mutateAsync({
         ownerId: base.accountId,
         payslip: { ...incomeSource, id: base.id },
         link: income.link!,
-        row: rowToWrite(income, incomeChosen),
+        write,
         categoryName: income.categoryName,
         subCategoryName: income.subCategoryName,
       });
       toast.success('Entrata aggiornata in Cashflow');
     }, (e) => {
       console.error('Error writing the payslip income:', e);
-      setError(`L’entrata in Cashflow non è stata aggiornata. ${describeWriteError(e)}`);
+      setError(`L’entrata in Cashflow non è stata aggiornata. ${describeIncomeFailure(e)}`);
     });
   };
 
   const remove = async () => {
     await guarded(async () => {
-      await deleteMutation.mutateAsync(base.id);
+      await deleteMutation.mutateAsync(base);
       toast.success(`Cedolino di ${periodLabel(base.period)} eliminato`);
       onClose();
     }, (e) => {

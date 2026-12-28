@@ -34,6 +34,7 @@ export interface BalanceEffect {
 /** The fields that decide a row's effect on the accounts. */
 export type SettlementRow = Pick<Expense, 'type' | 'amount' | 'linkedCashAssetId' | 'transferCashAssetId' | 'debtAssetId'> & {
   balancePending?: boolean;
+  settlementSkipped?: string[];
 };
 
 /**
@@ -60,9 +61,20 @@ export function balanceEffectsOf(row: SettlementRow): BalanceEffect[] {
   return row.linkedCashAssetId ? [{ assetId: row.linkedCashAssetId, delta: row.amount }] : [];
 }
 
-/** The effect a row HAS HAD on its accounts: none while it waits for its date. */
+/**
+ * The effect a row HAS HAD on its accounts: none while it waits for its date, and none on an account that was
+ * already gone when it settled (`settlementSkipped`) — giving that leg back would create money that never moved.
+ */
 export function appliedBalanceEffectsOf(row: SettlementRow): BalanceEffect[] {
-  return row.balancePending ? [] : balanceEffectsOf(row);
+  if (row.balancePending) return [];
+  return balanceEffectsOf(row).filter(({ assetId }) => !row.settlementSkipped?.includes(assetId));
+}
+
+/** The accounts of `row` that are in `missing`, as `settlementSkipped` stores them; undefined when there is none. */
+export function skippedAccountsOf(row: SettlementRow, missing: Iterable<string>): string[] | undefined {
+  const gone = new Set(missing);
+  const skipped = [...new Set(balanceEffectsOf(row).map(({ assetId }) => assetId))].filter((assetId) => gone.has(assetId));
+  return skipped.length > 0 ? skipped : undefined;
 }
 
 /** Whether a row has anything to settle: an account and a positive amount. */
@@ -109,11 +121,25 @@ export function selectLinkableOccurrences<T extends SettlementRow & { date: Date
  * What an edit does to the accounts: the old row's APPLIED effect given back, the new row's effect
  * applied unless its new date is still to come. Covers every change at once — amount, account,
  * type across the transfer boundary, and the date moving across today in either direction.
+ *
+ * An account the old row had found missing stays skipped while the row still names it: the browser cannot read a
+ * document that does not exist, so moving it would refuse the whole save. `settlementSkipped` is what the row
+ * must carry from now on; undefined means the field goes away. `alsoMissing` are accounts another row settled
+ * with this one had found missing (a fee and its parent).
  */
-export function editBalanceEffects(before: SettlementRow, after: SettlementRow & { date: Date }, now: Date): { effects: BalanceEffect[]; pending: boolean } {
+export function editBalanceEffects(before: SettlementRow, after: SettlementRow & { date: Date }, now: Date, alsoMissing: string[] = []): EditSettlement {
   const pending = hasDatedEffects(after) && settlesLater(after.date, now);
-  const applied = pending ? [] : balanceEffectsOf(after);
-  return { effects: netBalanceEffects([...reverseBalanceEffects(appliedBalanceEffectsOf(before)), ...applied]), pending };
+  const missing = [...(before.balancePending ? [] : before.settlementSkipped ?? []), ...alsoMissing];
+  const settlementSkipped = pending ? undefined : skippedAccountsOf(after, missing);
+  const applied = appliedBalanceEffectsOf({ ...after, balancePending: pending, settlementSkipped });
+  return { effects: netBalanceEffects([...reverseBalanceEffects(appliedBalanceEffectsOf(before)), ...applied]), pending, settlementSkipped };
+}
+
+/** What an edit moves, and the settlement fields the edited row is written with. */
+export interface EditSettlement {
+  effects: BalanceEffect[];
+  pending: boolean;
+  settlementSkipped?: string[];
 }
 
 /** An edit as a form states it: the amount unsigned, the type deciding the sign (see `signedAmountOf`). */
@@ -137,7 +163,7 @@ export function signedAmountOf(type: Expense['type'], amount: number): number {
  * § 21.6 C-R5): the edit signed as the service stores it, the destination kept only on a transfer, then `editBalanceEffects`
  * — what the old row applied given back, the new one applied unless its date is still to come.
  */
-export function editedRowSettlement(before: SettlementRow, edit: RowEdit, now: Date): { effects: BalanceEffect[]; pending: boolean; amount: number } {
+export function editedRowSettlement(before: SettlementRow, edit: RowEdit, now: Date): EditSettlement & { amount: number } {
   const amount = signedAmountOf(edit.type, edit.amount);
   const settlement = editBalanceEffects(
     before,
@@ -160,7 +186,7 @@ export type EditedRowState = SettlementRow &
   Partial<Pick<Expense, 'expectedFrom' | 'debtAssetId' | 'isDebtPayoff' | 'debtPrincipalRepaid' | 'transferFeeExpenseId'>>;
 
 const MONEY_FIELDS = [
-  'type', 'amount', 'date', 'linkedCashAssetId', 'transferCashAssetId', 'balancePending',
+  'type', 'amount', 'date', 'linkedCashAssetId', 'transferCashAssetId', 'balancePending', 'settlementSkipped',
   'debtAssetId', 'isDebtPayoff', 'debtPrincipalRepaid', 'expectedFrom', 'transferFeeExpenseId',
 ];
 

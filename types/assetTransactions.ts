@@ -55,6 +55,9 @@ export interface AssetTransaction {
                              // row of its own); buy: debited with the cash; sell: subtracted from
                              // proceeds; adjustment: not allowed
   linkedCashAssetId?: string; // optional settlement cash asset (buy debits, sell credits)
+  // Its settlement account when it no longer existed at the save (REN15b, D-REN83): nothing moved, so nothing is given
+  // back. Server-owned; every new settlement writes the list again, or removes it.
+  settlementSkipped?: string[];
   // The cashflow row the fees were written to (lib/utils/tradeFeeExpense.ts), when a fee category
   // was set. Server-owned: the form never sends it. Absent on trades saved before 2026-10-21.
   feeExpenseId?: string;

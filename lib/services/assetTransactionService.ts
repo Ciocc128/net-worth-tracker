@@ -64,6 +64,7 @@ export function docToAssetTransaction(id: string, data: Record<string, unknown>)
     fees: data.fees as number | undefined,
     feeExpenseId: data.feeExpenseId as string | undefined,
     linkedCashAssetId: data.linkedCashAssetId as string | undefined,
+    settlementSkipped: data.settlementSkipped as string[] | undefined,
     withheldTaxEur: data.withheldTaxEur as number | undefined,
     isBaseline: data.isBaseline as boolean | undefined,
     indexationCoefficient: data.indexationCoefficient as number | undefined,

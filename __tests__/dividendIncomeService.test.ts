@@ -62,7 +62,7 @@ vi.mock('@/lib/services/dashboardOverviewInvalidation.server', () => ({
 import {
   createExpenseFromDividend,
   deleteExpenseForDividend,
-  updateExpenseFromDividend,
+  updateDividendAndIncome,
 } from '@/lib/services/dividendIncomeService';
 import { updateDividend } from '@/lib/services/dividendService';
 import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
@@ -200,12 +200,12 @@ describe('createExpenseFromDividend', () => {
   });
 });
 
-describe('updateExpenseFromDividend', () => {
+describe('updateDividendAndIncome', () => {
   it('should give the account the difference when the dividend changes', async () => {
     seed({ assetAccount: 'directa' });
     const expenseId = await pay(dividend());
 
-    await updateExpenseFromDividend(dividend({ netAmount: 20 }), expenseId, 'Dividendi');
+    await updateDividendAndIncome('div-1', { netAmount: 20 }, dividend());
 
     expect(rowOf(expenseId)).toMatchObject({ amount: 20, linkedCashAssetId: 'directa' });
     expect(balanceOf('directa')).toBeCloseTo(1020, 9);
@@ -215,7 +215,7 @@ describe('updateExpenseFromDividend', () => {
     seed({ assetAccount: 'directa' });
     const expenseId = await pay(dividend({ paymentDate: LAST_SPRING }));
 
-    await updateExpenseFromDividend(dividend({ paymentDate: LAST_SPRING, netAmount: 20 }), expenseId, 'Dividendi');
+    await updateDividendAndIncome('div-1', { netAmount: 20 }, dividend({ paymentDate: LAST_SPRING }));
 
     expect(rowOf(expenseId)).toMatchObject({ amount: 20 });
     expect(balanceOf('directa')).toBe(1000);
@@ -259,7 +259,7 @@ describe('the overview summary', () => {
     seed({ assetAccount: 'directa' });
 
     const expenseId = await pay(dividend({ paymentDate: LAST_SPRING }));
-    await updateExpenseFromDividend(dividend({ paymentDate: LAST_SPRING, netAmount: 20 }), expenseId, 'Dividendi');
+    await updateDividendAndIncome('div-1', { netAmount: 20 }, dividend({ paymentDate: LAST_SPRING }));
     await deleteExpenseForDividend('div-1', expenseId, 'u1');
 
     expect(vi.mocked(invalidateDashboardOverviewSummaryServer).mock.calls).toEqual([
@@ -296,7 +296,7 @@ describe('updateDividend expenseId handling', () => {
   });
 });
 
-// A4 and the second defence of A1 (doc/sicurezza/README.md § 4 RS4–RS5, § 6 DI1–DI3): the row
+// A4 and the second defence of A1 (doc/sicurezza/README.md § 4 RS4–RS5, § 6 DI1–DI2; DI3 is DR2 of dividendLinkedExpenseRoute.test.ts): the row
 // and the balance are only ever written in the account of the stored dividend.
 describe('the account of the dividend is the only one touched', () => {
   it('DI1 — createExpenseFromDividend refuses an object whose userId differs from the stored dividend', async () => {
@@ -337,16 +337,5 @@ describe('the account of the dividend is the only one touched', () => {
     expect(balanceOf('u2-cash')).toBe(8050);
     const payload = fake.dividendUpdateMock.mock.calls[0][0] as Record<string, unknown>;
     expect((payload.expenseId as FieldValue).isEqual(FieldValue.delete())).toBe(true);
-  });
-
-  it('DI3 — updateExpenseFromDividend refuses a row of another account and leaves it as it was', async () => {
-    fake.docs.set('assets/u2-cash', { userId: 'u2', type: 'cash', assetClass: 'cash', currency: 'EUR', quantity: 8050 });
-    const original = { userId: 'u2', type: 'income', amount: 50, notes: 'Ornitorinco', linkedCashAssetId: 'u2-cash' };
-    fake.docs.set('expenses/exp-x', { ...original });
-
-    await expect(updateExpenseFromDividend(dividend({ netAmount: 2500 }), 'exp-x', 'Dividendi')).rejects.toThrow();
-
-    expect(rowOf('exp-x')).toEqual(original);
-    expect(balanceOf('u2-cash')).toBe(8050);
   });
 });

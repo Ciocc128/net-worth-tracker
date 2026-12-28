@@ -104,6 +104,35 @@ describe('an edit computed from a row that changed since', () => {
   });
 });
 
+// Codex on PR #409, D2 (D-REN83): the parent keeps its origin skipped, and the fee names that same account.
+describe('the fee of a row whose account was missing', () => {
+  const parent = { id: 'row-1', date: NOW, currency: 'EUR', linkedCashAssetId: 'a', settlementSkipped: ['a'] };
+
+  it('a new fee is marked too and moves nothing, so its delete gives nothing back', async () => {
+    const fee = prepareExpenseFee('owner', parent, null, { kind: 'create', amount: 5 }, feeCategory, 'Commissione', NOW);
+    expect(fee.effects).toEqual([]);
+    await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee });
+    const row = writes.find((data) => data.amount === -5)!;
+    expect(row).toMatchObject({ linkedCashAssetId: 'a', settlementSkipped: ['a'] });
+    expect(prepareExpenseFee('owner', parent, { ...row, id: 'fee-1' } as unknown as Expense, { kind: 'delete' }, null, '', NOW).effects).toEqual([]);
+  });
+
+  it('a fee moved to that account with its parent gives back the old one alone', () => {
+    const existing = { ...opened, id: 'fee-1', amount: -5, linkedCashAssetId: 'b', balancePending: undefined } as Expense;
+    const fee = prepareExpenseFee('owner', parent, existing, { kind: 'update', amount: 7 }, null, '', NOW);
+    expect(fee.effects).toEqual([{ assetId: 'b', delta: 5 }]);
+  });
+
+  it('on a day still to come the fee waits, with no mark', async () => {
+    const later = new Date(2027, 3, 30);
+    const fee = prepareExpenseFee('owner', { ...parent, date: later }, null, { kind: 'create', amount: 5 }, feeCategory, 'Commissione', NOW);
+    await updateExpense('row-1', { notes: 'x' }, 'Casa', undefined, { expected: opened, fee });
+    const row = writes.find((data) => data.amount === -5)!;
+    expect(row.balancePending).toBe(true);
+    expect(row).not.toHaveProperty('settlementSkipped');
+  });
+});
+
 describe('a row with no certain day and the accounts', () => {
   it('is never created or saved naming an account', async () => {
     const undated = form({ expectedFrom: '2027-04', linkedCashAssetId: 'a' });

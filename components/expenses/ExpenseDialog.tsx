@@ -2331,7 +2331,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
         // parent's pointer is the fee's id, or nothing.
         const fee = prepareExpenseFee(
           ownerId,
-          { id: expense.id, date: rowDate, currency: data.currency, linkedCashAssetId },
+          { id: expense.id, date: rowDate, currency: data.currency, linkedCashAssetId, settlementSkipped: settlement.settlementSkipped },
           savedFee.fee,
           planExpenseFee(savedFee.fee, requestedFee),
           feeCategory,
@@ -2363,6 +2363,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
           // The row's new date decides: still to come → it waits (the server settles it on the
           // day), today or past → it has moved its account(s) with the effects below.
           balancePending: settlement.pending,
+          settlementSkipped: settlement.settlementSkipped ?? deleteField(),
           transferFeeExpenseId: fee.feeExpenseId ?? deleteField(),
           debtAssetId: resolvedDebtAssetId ?? deleteField(),
           isDebtPayoff: resolvedIsDebtPayoff ? true : deleteField(),
@@ -2437,6 +2438,7 @@ export function ExpenseDialog({ open, onClose, expense, renewalOf = null, onSucc
             costCenterName: resolvedCostCenterName,
             personalMemberId: resolvedPersonalMemberId,
             balancePending: settlement.pending ? true : undefined,
+            settlementSkipped: settlement.settlementSkipped,
             transferFeeExpenseId: fee.feeExpenseId ?? undefined,
             debtAssetId: resolvedDebtAssetId,
             isDebtPayoff: resolvedIsDebtPayoff ? true : undefined,

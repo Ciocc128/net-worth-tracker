@@ -121,6 +121,8 @@ export const ROUTE_TABLE: RouteRow[] = [
 
   { route: 'goals', method: 'POST', kind: 'owner', request: body({ goal: {} }) },
   { route: 'hall-of-fame/recalculate', method: 'POST', kind: 'owner', request: body({}) },
+  { route: 'pension/contributions', method: 'POST', kind: 'owner', request: body({ contribution: { assetId: 'none', source: 'tfr', amount: 50, date: '2026-03-10T00:00:00.000Z' } }), note: 'REN15b' },
+  { route: 'pension/contributions/[contributionId]', method: 'DELETE', kind: 'resource', request: (account) => ({ params: { contributionId: `contribution-${account}` } }), note: 'REN15b' },
   { route: 'performance/expenses', method: 'POST', kind: 'owner', request: (account) => ({ body: { ownerId: account, mode: 'fingerprint' } }) },
   { route: 'performance/yields', method: 'POST', kind: 'owner', request: body({ periods: [{ key: 'ytd', startDate: '2026-01-01T00:00:00.000Z', dividendEndDate: '2026-03-31T00:00:00.000Z', numberOfMonths: 3 }] }) },
 

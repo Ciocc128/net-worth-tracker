@@ -16,7 +16,6 @@ const {
   getDividendByIdMock,
   deleteDividendMock,
   updateUserAssetPricesMock,
-  updateExpenseFromDividendMock,
   deleteExpenseForDividendMock,
   getSettingsMock,
   getCategoryByIdMock,
@@ -40,7 +39,6 @@ const {
   getDividendByIdMock: vi.fn(),
   deleteDividendMock: vi.fn(),
   updateUserAssetPricesMock: vi.fn(),
-  updateExpenseFromDividendMock: vi.fn(),
   deleteExpenseForDividendMock: vi.fn(),
   getSettingsMock: vi.fn(),
   getCategoryByIdMock: vi.fn(),
@@ -160,7 +158,7 @@ vi.mock('@/lib/services/dividendService', () => ({
 
 vi.mock('@/lib/services/dividendIncomeService', () => ({
   createExpenseFromDividend: vi.fn(),
-  updateExpenseFromDividend: updateExpenseFromDividendMock,
+  updateDividendAndIncome: vi.fn(),
   deleteExpenseForDividend: deleteExpenseForDividendMock,
 }));
 

@@ -133,22 +133,19 @@ describe('amounts that move together (REN5 review)', () => {
     expect(fake.get('expenses/e')).toMatchObject({ amount: 144 });
   });
 
-  it('a save that went through is not reported as failed when the income row cannot be followed', async () => {
-    const whole = { currency: 'EUR', grossAmount: 120, taxAmount: 30, netAmount: 90 };
-    // The save's own transaction commits, then the read of the link fails.
-    const real = adminDb.runTransaction;
+  it('a category that cannot be read does not stop the correction, and the row keeps its names', async () => {
+    fake.set('expenses/e', { userId: 'owner-1', type: 'income', amount: 72, currency: 'EUR', date: DATE, categoryName: 'Cedole' });
+    fake.set('dividends/d', { ...dollars, expenseId: 'e' });
     const collection = adminDb.collection;
-    vi.spyOn(adminDb, 'runTransaction').mockImplementationOnce(async (body) => {
-      const result = await real(body);
-      vi.spyOn(adminDb, 'collection').mockImplementationOnce((name) => {
-        expect(name).toBe('dividends');
-        return { ...collection(name), doc: () => { throw new Error('UNAVAILABLE'); } };
-      });
-      return result;
+    const refusing = vi.spyOn(adminDb, 'collection').mockImplementation((name) => {
+      if (name === 'assetAllocationTargets') throw new Error('UNAVAILABLE');
+      return collection(name);
     });
+    const whole = { currency: 'EUR', grossAmount: 120, taxAmount: 30, netAmount: 90 };
     expect((await put(whole)).status).toBe(200);
+    refusing.mockRestore();
     expect(saved()).toMatchObject(whole);
-    expect(console.error).toHaveBeenCalledWith('Error updating linked expense:', expect.anything());
+    expect(fake.get('expenses/e')).toMatchObject({ amount: 90, categoryName: 'Cedole' });
   });
 
   it('B4 keeps a whole payment saved last coherent, whatever came in between', async () => {

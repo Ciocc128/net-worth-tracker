@@ -10,7 +10,7 @@
  * Idempotent by construction: each row is re-read inside the transaction and settled only while
  * it is still pending, so a second run (or two snapshots racing) moves nothing twice. A row whose
  * account no longer exists — or belongs to someone else — is marked settled without moving
- * anything, or it would wait forever.
+ * anything, or it would wait forever, and names that account in `settlementSkipped` (REN15b).
  *
  * A `debt` row linked to a loan also pays down its debt here (lib/utils/mortgageRepayment.ts):
  * the principal of each due instalment, in date order on the debt as it stands, stamped on the row
@@ -25,7 +25,7 @@ import { toDate } from '@/lib/utils/dateHelpers';
 import { hasNoDay } from '@/lib/utils/expectedPeriod';
 import type { Expense } from '@/types/expenses';
 import { roundToCents } from '@/lib/utils/cents';
-import { balanceEffectsOf, netBalanceEffects, repaysDebt, settlesLater, type SettlementRow } from '@/lib/utils/cashSettlement';
+import { balanceEffectsOf, netBalanceEffects, repaysDebt, settlesLater, skippedAccountsOf, type SettlementRow } from '@/lib/utils/cashSettlement';
 import { debtBalanceField, loanDebtOf, planDebtRepayments, type DebtAssetFields, type DebtRow, type LoanDebt } from '@/lib/utils/mortgageRepayment';
 import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 
@@ -65,9 +65,14 @@ async function settleChunk(userId: string, refs: DocumentReference[], now: Date)
       // gave it an account (a tab still running the previous app keeps `expectedFrom` while adding one).
       return snap.exists && data?.userId === userId && data.balancePending === true && !settlesLater(toDate(data.date), now) && !hasNoDay(data as Expense);
     });
-    const effects = netBalanceEffects(rows.flatMap((snap) => balanceEffectsOf(snap.data() as SettlementRow)));
-    const assetRefs = effects.map((effect) => adminDb.collection('assets').doc(effect.assetId));
-    const assetSnaps = await Promise.all(assetRefs.map((ref) => tx.get(ref)));
+    const allEffects = rows.flatMap((snap) => balanceEffectsOf(snap.data() as SettlementRow));
+    // Every account named, not only the ones left with a net effect: two rows that cancel out on a missing account
+    // are both skipped, and both must say so.
+    const accountIds = [...new Set(allEffects.map((effect) => effect.assetId))];
+    const accounts = new Map(
+      await Promise.all(accountIds.map(async (id) => [id, await tx.get(adminDb.collection('assets').doc(id))] as const)),
+    );
+    const missing = accountIds.filter((id) => !accounts.get(id)!.exists || accounts.get(id)!.data()?.userId !== userId);
 
     const debtRows: DebtRow[] = rows
       .map((snap) => ({ ...(snap.data() as Omit<DebtRow, 'id' | 'date'>), id: snap.id, date: toDate(snap.data()!.date) }))
@@ -75,14 +80,12 @@ async function settleChunk(userId: string, refs: DocumentReference[], now: Date)
     const loanIds = [...new Set(debtRows.map((row) => row.debtAssetId!))];
     const loanSnaps = await Promise.all(loanIds.map((id) => tx.get(adminDb.collection('assets').doc(id))));
 
-    effects.forEach((effect, index) => {
-      const asset = assetSnaps[index];
-      if (!asset.exists || asset.data()?.userId !== userId) {
-        console.warn('[cashSettlement] Skipping an account that is missing or not the user\'s', { userId, assetId: effect.assetId });
-        return;
-      }
-      tx.update(assetRefs[index], { quantity: roundToCents((asset.data()!.quantity as number) + effect.delta), updatedAt: new Date() });
-    });
+    if (missing.length > 0) console.warn('[cashSettlement] Skipping accounts that are missing or not the user\'s', { userId, assetIds: missing });
+    for (const { assetId, delta } of netBalanceEffects(allEffects)) {
+      if (missing.includes(assetId)) continue;
+      const asset = accounts.get(assetId)!;
+      tx.update(asset.ref, { quantity: roundToCents((asset.data()!.quantity as number) + delta), updatedAt: new Date() });
+    }
 
     // A loan missing or someone else's is left out of `debts`: its rows repay 0 and settle.
     const debts = new Map<string, LoanDebt>();
@@ -106,6 +109,7 @@ async function settleChunk(userId: string, refs: DocumentReference[], now: Date)
       const principal = plan.principals.get(snap.id);
       tx.update(snap.ref, {
         balancePending: FieldValue.delete(),
+        settlementSkipped: skippedAccountsOf(snap.data() as SettlementRow, missing) ?? FieldValue.delete(),
         ...(principal !== undefined ? { debtPrincipalRepaid: principal, debtInterestPaid: plan.interests.get(snap.id) ?? 0 } : {}),
         updatedAt: new Date(),
       });
