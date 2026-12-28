@@ -22,12 +22,11 @@ import {
   doc,
   getDocs,
   query,
-  updateDoc,
   runTransaction,
   where,
+  type Transaction,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import { toDate } from '@/lib/utils/dateHelpers';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import { userFacingError } from '@/lib/utils/dialogNarrative';
 import { accumulationPlanDraftSchema, validateDraftAgainstAssets } from '@/lib/utils/accumulationPlanSchema';
@@ -36,117 +35,64 @@ import { canReactivatePlan } from '@/lib/utils/accumuloSummary';
 import {
   resolvePositionStates,
   proceedsOfDisposal,
-  buildRevisedPlan,
   computeUsableLiquidity,
-  computeTotalPurchases,
+  computeAvailability,
+  consecutiveSlots,
   scheduleInstallments,
   buildClassMeasurement,
   type PlanDeps,
   type AllocationCompare,
-  type RecalibrationLine,
   type PlanRevisionInput,
 } from '@/lib/utils/accumulationPlanUtils';
+import { buildRevisedPlan } from '@/lib/utils/accumulationLivePlan';
+import { ACCUMULATION_PLANS_COLLECTION, docToAccumulationPlan } from '@/lib/utils/accumulationPlanDoc';
+import {
+  PlanWriteRefusal,
+  applyLineWrite,
+  assertCashCovers,
+  assertRevision,
+  lineWriteFields,
+  readSourceCash,
+  type PlanLinePatch,
+  type PlanLineWrite,
+} from '@/lib/utils/accumulationPlanWrites';
+import { readModelForWrite, writeModelInTransaction, type ModelWrite } from '@/lib/services/modelPortfolioService';
 import type {
   AccumulationPlan,
   AccumulationPlanDraft,
   AccumulationPlanStatus,
   ClassMeasurement,
   Installment,
-  InstallmentLine,
-  InstallmentLineStatus,
-  OptimizerSnapshot,
   PlanBaseline,
   PlanDisposal,
-  PlanLiquidity,
-  PlanPosition,
-  PlanRevision,
 } from '@/types/accumulationPlan';
-import type { Asset, AssetAllocationTarget, AssetClass } from '@/types/assets';
+import type { AssetTransaction } from '@/types/assetTransactions';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
 
-export const ACCUMULATION_PLANS_COLLECTION = 'accumulationPlans';
-
-// ---------------------------------------------------------------------------
-// Doc → domain (Timestamp → Date at the boundary, like every other service here)
-// ---------------------------------------------------------------------------
-
-function toClassMeasurement(data: Record<string, unknown> | undefined): ClassMeasurement | undefined {
-  if (!data) return undefined;
-  return {
-    measuredAt: toDate(data.measuredAt as never),
-    classNotionalEur: (data.classNotionalEur ?? {}) as Partial<Record<AssetClass, number>>,
-    marketBaseEur: data.marketBaseEur as number,
-  };
+/**
+ * A transaction on the plan as stored now. `PlanWriteRefusal` carries the reader's sentence, so it is marked
+ * user-facing here, once.
+ */
+async function runPlanTransaction<T>(planId: string, body: (tx: Transaction, plan: AccumulationPlan) => Promise<T>): Promise<T> {
+  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
+      return body(tx, docToAccumulationPlan(snap.id, snap.data() as Record<string, unknown>));
+    });
+  } catch (error) {
+    throw error instanceof PlanWriteRefusal ? userFacingError(error.message) : error;
+  }
 }
 
-function toInstallment(data: Record<string, unknown>): Installment {
-  return {
-    index: data.index as number,
-    month: data.month as string,
-    lines: (data.lines ?? []) as InstallmentLine[],
-    carryInEur: (data.carryInEur ?? {}) as Record<string, number>,
-    confirmedAt: data.confirmedAt ? toDate(data.confirmedAt as never) : undefined,
-    measurement: toClassMeasurement(data.measurement as Record<string, unknown> | undefined),
-    ...(data.recalibrationDismissed
-      ? { recalibrationDismissed: data.recalibrationDismissed as Installment['recalibrationDismissed'] }
-      : {}),
-  };
-}
+const planRef = (planId: string) => doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
+const nextRevision = (plan: AccumulationPlan) => (plan.revision ?? 0) + 1;
 
-function toRevisions(data: unknown): PlanRevision[] | undefined {
-  if (!Array.isArray(data)) return undefined;
-  return (data as Record<string, unknown>[]).map((revision) => ({
-    at: toDate(revision.at as never),
-    fromIndex: revision.fromIndex as number,
-    before: revision.before as PlanRevision['before'],
-  }));
-}
-
-function toOptimizerSnapshot(data: Record<string, unknown> | undefined): OptimizerSnapshot | undefined {
-  if (!data) return undefined;
-  return {
-    computedAt: toDate(data.computedAt as never),
-    mode: data.mode as OptimizerSnapshot['mode'],
-    settingsUsed: data.settingsUsed as OptimizerSnapshot['settingsUsed'],
-    weights: (data.weights ?? []) as OptimizerSnapshot['weights'],
-    objectives: (data.objectives ?? []) as OptimizerSnapshot['objectives'],
-    ...(Array.isArray(data.conflicts) ? { conflicts: data.conflicts as NonNullable<OptimizerSnapshot['conflicts']> } : {}),
-    ...(typeof data.taxCapEur === 'number' ? { taxCapEur: data.taxCapEur } : {}),
-    ...(Array.isArray(data.lockedKeys) ? { lockedKeys: data.lockedKeys as string[] } : {}),
-  };
-}
-
-function toPlanBaseline(data: Record<string, unknown> | undefined): PlanBaseline | undefined {
-  if (!data) return undefined;
-  return {
-    capturedAt: toDate(data.capturedAt as never),
-    positionValuesEur: (data.positionValuesEur ?? {}) as Record<string, number>,
-    sourceCashEur: data.sourceCashEur as number,
-    pricesEur: (data.pricesEur ?? {}) as Record<string, number>,
-    measurement: toClassMeasurement(data.measurement as Record<string, unknown>)!,
-  };
-}
-
-function docToAccumulationPlan(id: string, data: Record<string, unknown>): AccumulationPlan {
-  return {
-    id,
-    userId: data.userId as string,
-    name: data.name as string,
-    status: data.status as AccumulationPlanStatus,
-    startMonth: data.startMonth as string,
-    months: data.months as number,
-    liquidity: data.liquidity as PlanLiquidity,
-    positions: (data.positions ?? []) as PlanPosition[],
-    disposals: (data.disposals ?? []) as PlanDisposal[],
-    baseline: toPlanBaseline(data.baseline as Record<string, unknown> | undefined),
-    installments: ((data.installments ?? []) as Record<string, unknown>[]).map(toInstallment),
-    residualEur: data.residualEur as number | undefined,
-    optimizerSnapshot: toOptimizerSnapshot(data.optimizerSnapshot as Record<string, unknown> | undefined),
-    revisions: toRevisions(data.revisions),
-    createdAt: toDate(data.createdAt as never),
-    updatedAt: toDate(data.updatedAt as never),
-    activatedAt: data.activatedAt ? toDate(data.activatedAt as never) : undefined,
-    closedAt: data.closedAt ? toDate(data.closedAt as never) : undefined,
-  };
+/** The source accounts' balance now, read inside the transaction (§ 5.4, Copertura). */
+async function readSourceCashIn(tx: Transaction, plan: AccumulationPlan): Promise<number> {
+  const snaps = await Promise.all(plan.liquidity.sourceCashAssetIds.map((id) => tx.get(doc(db, 'assets', id))));
+  return readSourceCash(plan, snaps.flatMap((snap) => (snap.exists() ? [{ ...(snap.data() as Asset), id: snap.id }] : [])));
 }
 
 // ---------------------------------------------------------------------------
@@ -197,19 +143,14 @@ export async function createDraftPlan(ownerId: string, draft: AccumulationPlanDr
   return docRef.id;
 }
 
-/** Replace a draft's editable fields — refused once the plan has left `draft`. */
-export async function updateDraftPlan(planId: string, draft: AccumulationPlanDraft): Promise<void> {
+/** Replace a draft's editable fields — refused once the plan has left `draft`. Returns the draft's new revision. */
+export async function updateDraftPlan(planId: string, draft: AccumulationPlanDraft, expectedRevision: number): Promise<number> {
   accumulationPlanDraftSchema.parse(draft);
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    if ((snap.data().status as AccumulationPlanStatus) !== 'draft') {
-      throw userFacingError('Il piano non è più una bozza: non può essere modificato da qui.');
-    }
+  return runPlanTransaction(planId, async (tx, plan) => {
+    if (plan.status !== 'draft') throw userFacingError('Il piano non è più una bozza: non può essere modificato da qui.');
+    assertRevision(plan, expectedRevision);
     tx.update(
-      ref,
+      planRef(planId),
       removeUndefinedDeep({
         name: draft.name,
         startMonth: draft.startMonth,
@@ -218,9 +159,11 @@ export async function updateDraftPlan(planId: string, draft: AccumulationPlanDra
         positions: draft.positions,
         disposals: draft.disposals,
         optimizerSnapshot: draft.optimizerSnapshot,
+        revision: nextRevision(plan),
         updatedAt: new Date(),
       })
     );
+    return nextRevision(plan);
   });
 }
 
@@ -230,40 +173,39 @@ export interface ActivatePlanInput {
   compare: AllocationCompare;
   deps: PlanDeps;
   today: Date;
+  expectedRevision: number;
+  /** The model written in the same transaction, when the reader asked for it. */
+  model?: ModelWrite;
 }
 
 /**
- * Turn a draft into the active plan: freeze the disposals' proceeds and the buy prices at today's
- * market, compute the S1 calendar (`scheduleInstallments`) and the baseline measurement (month 0
- * of the trajectory, D11) — all inside one transaction re-reading the plan to confirm it is still
- * a `draft`.
+ * Turn a draft into the active plan: freeze the disposals' proceeds and the buy prices at today's market,
+ * compute the calendar (`scheduleInstallments`) and the baseline measurement (month 0 of the trajectory, D11) —
+ * all inside one transaction re-reading the plan to confirm it is still the `draft` the reader saw.
  */
 export async function activatePlan(planId: string, input: ActivatePlanInput): Promise<void> {
   const { allAssets, targets, compare, deps, today } = input;
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
 
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    const data = snap.data() as Record<string, unknown>;
-    if ((data.status as AccumulationPlanStatus) !== 'draft') {
-      throw userFacingError('Solo una bozza può essere attivata.');
-    }
-    const plan = docToAccumulationPlan(snap.id, data);
+  await runPlanTransaction(planId, async (tx, plan) => {
+    if (plan.status !== 'draft') throw userFacingError('Solo una bozza può essere attivata.');
+    assertRevision(plan, input.expectedRevision);
+    const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, deps);
+    assertCashCovers(await readSourceCashIn(tx, plan), liquidity.sourceCashEur);
+    const storedModel = input.model ? await readModelForWrite(tx, plan.userId, input.model) : null;
 
-    const disposals: PlanDisposal[] = plan.disposals.map((disposal) => {
-      const asset = assetsById.get(disposal.assetId);
-      return {
-        ...disposal,
-        estimatedProceedsEur: proceedsOfDisposal(disposal, asset, deps),
-      };
-    });
-
+    const disposals: PlanDisposal[] = plan.disposals.map((disposal) => ({
+      ...disposal,
+      estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps),
+    }));
     const states = resolvePositionStates(plan.positions, assetsById, deps, disposals);
-    const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, disposals, plan.months, deps);
-    const totals = computeTotalPurchases(states, liquidity.L);
-    const { installments, residualEur } = scheduleInstallments(totals, states, plan.months, plan.startMonth);
+    const { installments, residualEur } = scheduleInstallments({
+      states,
+      slots: consecutiveSlots(plan.startMonth, plan.months),
+      availability: computeAvailability({
+        sourceCashEur: liquidity.sourceCashEur, liquidity: plan.liquidity, disposals, committed: [], assetsById, deps, currentIndex: 1, lastIndex: plan.months,
+      }),
+    });
 
     const positionValuesEur: Record<string, number> = {};
     const pricesEur: Record<string, number> = {};
@@ -281,132 +223,44 @@ export async function activatePlan(planId: string, input: ActivatePlanInput): Pr
     };
 
     tx.update(
-      ref,
+      planRef(planId),
       removeUndefinedDeep({
         status: 'active' as AccumulationPlanStatus,
         disposals,
         installments,
         residualEur,
         baseline,
+        revision: nextRevision(plan),
         activatedAt: today,
         updatedAt: today,
       })
     );
+    if (input.model) writeModelInTransaction(tx, plan.userId, input.model, storedModel);
   });
-}
-
-export interface SetInstallmentLinePatch {
-  status: InstallmentLineStatus;
-  transactionIds?: string[];
-  executedQuantity?: number;
-  executedAmountEur?: number;
-}
-
-export interface MeasurementInput {
-  allAssets: Asset[];
-  targets: AssetAllocationTarget;
-  compare: AllocationCompare;
-  today: Date;
 }
 
 /**
- * Patch one line of an installment (confirm a match, mark it executed by hand, skip it). Once
- * every line of the installment is `executed`/`skipped` it closes: `confirmedAt` is stamped and
- * `measurement` freezes THAT month's point of the trajectory (D11) — the caller supplies
- * `measurementInput` because measuring needs the live portfolio, which this service never reads on
- * its own.
+ * Close a line or a sale by hand, skip it, or take that back. A line LINKED to a ledger trade goes through the
+ * server instead (`confirmPlanTrades`, `unlinkPlanTrades`): the trade's `planRef` can only be written there.
  */
-export async function setInstallmentLine(
-  planId: string,
-  index: number,
-  positionId: string,
-  patch: SetInstallmentLinePatch,
-  measurementInput: MeasurementInput
-): Promise<void> {
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    const plan = docToAccumulationPlan(snap.id, snap.data() as Record<string, unknown>);
-    const installment = plan.installments.find((i) => i.index === index);
-    if (!installment) throw userFacingError('Rata non trovata.');
-
-    const lines = installment.lines.map((line) =>
-      line.positionId === positionId ? { ...line, ...patch } : line
-    );
-    const allClosed = lines.every((line) => line.status === 'executed' || line.status === 'skipped');
-
-    const updatedInstallment: Installment = {
-      ...installment,
-      lines,
-      confirmedAt: allClosed ? measurementInput.today : installment.confirmedAt,
-      measurement: allClosed
-        ? buildClassMeasurement(
-            measurementInput.compare(measurementInput.allAssets, measurementInput.targets),
-            measurementInput.today
-          )
-        : installment.measurement,
-    };
-
-    const installments = plan.installments.map((i) => (i.index === index ? updatedInstallment : i));
-    tx.update(ref, removeUndefinedDeep({ installments, updatedAt: new Date() }));
+export async function writePlanLine(planId: string, write: PlanLineWrite, patch: PlanLinePatch): Promise<void> {
+  await runPlanTransaction(planId, async (tx, plan) => {
+    const sourceCashEur = write.calendar ? await readSourceCashIn(tx, plan) : 0;
+    const updated = applyLineWrite(plan, write, patch, { sourceCashEur, now: new Date() });
+    tx.update(planRef(planId), removeUndefinedDeep(lineWriteFields(updated)));
   });
 }
 
-/** Patch one disposal (confirm the sell match, mark it executed by hand, skip it) — mirrors `setInstallmentLine`. */
-export async function setDisposal(
-  planId: string,
-  assetId: string,
-  patch: { status: InstallmentLineStatus; transactionIds?: string[]; executedAmountEur?: number }
-): Promise<void> {
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    const plan = docToAccumulationPlan(snap.id, snap.data() as Record<string, unknown>);
-    const disposals = plan.disposals.map((disposal) =>
-      disposal.assetId === assetId ? { ...disposal, ...patch } : disposal
-    );
-    tx.update(ref, removeUndefinedDeep({ disposals, updatedAt: new Date() }));
-  });
-}
-
-/** Replace the `planned` lines of an installment with `recalibrateInstallment`'s suggestion; `executed` lines are untouched. */
-export async function applyRecalibration(
-  planId: string,
-  index: number,
-  lines: RecalibrationLine[]
-): Promise<void> {
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    const plan = docToAccumulationPlan(snap.id, snap.data() as Record<string, unknown>);
+/**
+ * D11: freezes the trajectory's point of a closed installment, on the portfolio its trades have already updated.
+ * A no-op when the installment is open again or already measured: whoever comes second writes nothing.
+ */
+export async function writeClosingMeasurement(planId: string, index: number, measurement: ClassMeasurement): Promise<void> {
+  await runPlanTransaction(planId, async (tx, plan) => {
     const installment = plan.installments.find((i) => i.index === index);
-    if (!installment) throw userFacingError('Rata non trovata.');
-
-    const executedLines = installment.lines.filter((line) => line.status === 'executed');
-    const suggestedLines: InstallmentLine[] = lines
-      .filter((line) => line.suggestedQuantity > 0)
-      .map((line) => ({
-        positionId: line.positionId,
-        assetId: line.assetId,
-        plannedQuantity: line.suggestedQuantity,
-        priceEurAtPlan: line.priceEur,
-        plannedAmountEur: line.suggestedAmountEur,
-        status: 'planned',
-      }));
-
-    const updatedInstallment: Installment = {
-      ...installment,
-      lines: [...executedLines, ...suggestedLines],
-      recalibrationDismissed: undefined,
-    };
-    const installments = plan.installments.map((i) => (i.index === index ? updatedInstallment : i));
-    tx.update(ref, removeUndefinedDeep({ installments, updatedAt: new Date() }));
+    if (!installment?.confirmedAt || installment.measurement) return;
+    const installments = plan.installments.map((i) => (i === installment ? { ...i, measurement } : i));
+    tx.update(planRef(planId), removeUndefinedDeep({ installments, revision: nextRevision(plan), updatedAt: new Date() }));
   });
 }
 
@@ -414,25 +268,28 @@ export interface RevisePlanInput {
   allAssets: Asset[];
   deps: PlanDeps;
   today: Date;
+  transactions: AssetTransaction[];
+  /** Proposed trades the reader turned down (`LivePlanInput.ignored`). */
+  ignored?: ReadonlySet<string>;
+  expectedRevision: number;
+  /** The model the weights were chosen against; `input` when it is written too. */
+  model: ModelWrite;
 }
 
 /**
- * RP4 «Rivedi il piano»: re-reads the plan inside the transaction, refuses anything but an `active`
- * one, validates the revised plan against the live portfolio and writes the new calendar from the
- * first intact installment on (`buildRevisedPlan`).
+ * RP4 «Rivedi il piano»: re-reads the plan and the model inside the transaction, refuses anything but the
+ * `active` plan the reader saw, validates the revised plan against the live portfolio and writes the new
+ * calendar of the rewritable installments (`buildRevisedPlan`).
  */
 export async function revisePlan(planId: string, revision: PlanRevisionInput, input: RevisePlanInput): Promise<void> {
-  const { allAssets, deps, today } = input;
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
+  const { allAssets, deps, today, transactions, ignored } = input;
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
 
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    const plan = docToAccumulationPlan(snap.id, snap.data() as Record<string, unknown>);
+  await runPlanTransaction(planId, async (tx, plan) => {
     if (plan.status !== 'active') throw userFacingError('Solo un piano attivo può essere rivisto.');
+    assertRevision(plan, input.expectedRevision);
 
-    const result = buildRevisedPlan(plan, revision, assetsById, deps, today);
+    const result = buildRevisedPlan(plan, revision, { assetsById, deps, today, transactions, ignored });
     if (!result.ok) {
       throw userFacingError(
         result.issue === 'duplicate_asset'
@@ -440,6 +297,8 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
           : describeDraftIssue({ code: result.issue })
       );
     }
+    assertCashCovers(await readSourceCashIn(tx, result.plan), result.liquidity.sourceCashEur);
+    const storedModel = await readModelForWrite(tx, plan.userId, input.model);
 
     const issues = validateDraftAgainstAssets(
       {
@@ -456,7 +315,7 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
     if (issues.length > 0) throw userFacingError(issues[0].message);
 
     tx.update(
-      ref,
+      planRef(planId),
       removeUndefinedDeep({
         months: result.plan.months,
         liquidity: result.plan.liquidity,
@@ -465,39 +324,26 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
         installments: result.plan.installments,
         residualEur: result.plan.residualEur,
         revisions: result.plan.revisions,
+        revision: nextRevision(plan),
         updatedAt: today,
       })
     );
-  });
-}
-
-/** RP3 «Lascia così»: remembers the suggested quantities so the proposal stays quiet until they change. */
-export async function dismissRecalibration(
-  planId: string,
-  index: number,
-  quantities: Record<string, number>
-): Promise<void> {
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    const plan = docToAccumulationPlan(snap.id, snap.data() as Record<string, unknown>);
-    const installments = plan.installments.map((installment) =>
-      installment.index === index ? { ...installment, recalibrationDismissed: { quantities } } : installment
-    );
-    tx.update(ref, removeUndefinedDeep({ installments, updatedAt: new Date() }));
+    writeModelInTransaction(tx, plan.userId, input.model, storedModel);
   });
 }
 
 /** Close a plan (`completed` or `cancelled`) — no further edits after this. */
 export async function closePlan(
   planId: string,
-  status: Extract<AccumulationPlanStatus, 'completed' | 'cancelled'>
+  status: Extract<AccumulationPlanStatus, 'completed' | 'cancelled'>,
+  expectedRevision: number
 ): Promise<void> {
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
-  const now = new Date();
-  await updateDoc(ref, removeUndefinedDeep({ status, closedAt: now, updatedAt: now }));
+  await runPlanTransaction(planId, async (tx, plan) => {
+    if (plan.status !== 'active') throw new PlanWriteRefusal();
+    assertRevision(plan, expectedRevision);
+    const now = new Date();
+    tx.update(planRef(planId), { status, closedAt: now, revision: nextRevision(plan), updatedAt: now });
+  });
 }
 
 /**
@@ -506,24 +352,18 @@ export async function closePlan(
  * is read just before it, because a client transaction cannot run a query. The months already past come
  * back `late` for the matcher, as they were before the stop.
  */
-export async function reactivatePlan(ownerId: string, planId: string, today: Date): Promise<void> {
+export async function reactivatePlan(ownerId: string, planId: string, today: Date, expectedRevision: number): Promise<void> {
   const plans = await getAccumulationPlans(ownerId);
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) throw userFacingError('Il piano non esiste più.');
-    const plan = docToAccumulationPlan(snap.id, snap.data() as Record<string, unknown>);
-    if (!canReactivatePlan(plan, plans.filter((other) => other.id !== planId), today)) {
-      throw userFacingError(ACCUMULO_REACTIVATE_REFUSED);
-    }
-    tx.update(ref, { status: 'active' as AccumulationPlanStatus, closedAt: deleteField(), updatedAt: new Date() });
+  await runPlanTransaction(planId, async (tx, plan) => {
+    if (!canReactivatePlan(plan, plans.filter((other) => other.id !== planId), today)) throw userFacingError(ACCUMULO_REACTIVATE_REFUSED);
+    assertRevision(plan, expectedRevision);
+    tx.update(planRef(planId), { status: 'active' as AccumulationPlanStatus, closedAt: deleteField(), revision: nextRevision(plan), updatedAt: new Date() });
   });
 }
 
 /** Delete a plan still in `draft` — refused once it has been activated. */
 export async function deleteDraftPlan(planId: string): Promise<void> {
-  const ref = doc(db, ACCUMULATION_PLANS_COLLECTION, planId);
+  const ref = planRef(planId);
 
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);

@@ -22,9 +22,10 @@ export function useModelPortfolio(ownerId: string | undefined) {
 export function useSaveModelPortfolio(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ input, allAssets }: { input: ModelPortfolioInput; allAssets: Asset[] }) =>
-      saveModelPortfolio(ownerId, input, allAssets),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) }),
+    mutationFn: ({ input, allAssets, expectedRevision }: { input: ModelPortfolioInput; allAssets: Asset[]; expectedRevision: number | null }) =>
+      saveModelPortfolio(ownerId, input, allAssets, expectedRevision),
+    // A refused write also re-reads: the version on screen is the old one.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) }),
   });
 }
 

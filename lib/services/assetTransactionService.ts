@@ -24,6 +24,7 @@ import { authenticatedFetch } from '@/lib/utils/authFetch';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { sortTransactionsForReplay } from '@/lib/utils/assetTransactionUtils';
 import { userFacingError } from '@/lib/utils/dialogNarrative';
+import type { PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import {
   ASSET_TRANSACTIONS_COLLECTION,
   ASSET_TRANSACTIONS_META_COLLECTION,
@@ -69,6 +70,7 @@ export function docToAssetTransaction(id: string, data: Record<string, unknown>)
     isBaseline: data.isBaseline as boolean | undefined,
     indexationCoefficient: data.indexationCoefficient as number | undefined,
     note: data.note as string | undefined,
+    planRef: data.planRef as AssetTransaction['planRef'],
     createdAt: toDate(data.createdAt as never),
     updatedAt: toDate(data.updatedAt as never),
   };
@@ -114,8 +116,11 @@ export async function getAssetLedgerMeta(ownerId: string): Promise<AssetTransact
 // Writes (Admin API via authenticatedFetch)
 // ---------------------------------------------------------------------------
 
+/** «Registra» from Accumulo: the plan's line the new trade executes, closed in the same write. */
+export type PlanLinkRequest = PlanLineWrite & { planId: string };
+
 /** Parse a write response, forwarding the server's Italian error message on failure. */
-async function parseWriteResponse<T>(response: Response, fallbackMessage: string): Promise<T> {
+export async function parseWriteResponse<T>(response: Response, fallbackMessage: string): Promise<T> {
   let body: unknown = null;
   try {
     body = await response.json();
@@ -141,7 +146,7 @@ async function parseWriteResponse<T>(response: Response, fallbackMessage: string
 export async function createAssetTransaction(
   ownerId: string,
   data: AssetTransactionFormData,
-  options: { withOpening?: boolean } = {}
+  options: { withOpening?: boolean; planLink?: PlanLinkRequest } = {}
 ): Promise<AssetTransactionMutationResult> {
   const response = await authenticatedFetch('/api/asset-transactions', {
     method: 'POST',
@@ -150,6 +155,7 @@ export async function createAssetTransaction(
       userId: ownerId,
       transaction: data,
       ...(options.withOpening ? { withOpening: true } : {}),
+      ...(options.planLink ? { planLink: options.planLink } : {}),
     }),
   });
   return parseWriteResponse(response, "Errore durante la registrazione dell'operazione.");

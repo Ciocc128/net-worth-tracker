@@ -17,6 +17,8 @@ import { getUserAssetsAdmin } from '@/lib/server/assetAdminRepository';
 import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboardOverviewInvalidation.server';
 import { rebuildExpenseTotalsForDates } from '@/lib/server/expenseTotals';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
+import { closeLineWithTrades, readPlanForLineWrite, type PlanLink } from '@/lib/server/accumulationPlanLines';
+import { lineWriteFields } from '@/lib/utils/accumulationPlanWrites';
 import { toDate, getItalyDayBoundsUtc } from '@/lib/utils/dateHelpers';
 import { roundToCents } from '@/lib/utils/cents';
 import { resolveExpenseFeeCategory, type ExpenseFeeCategory } from '@/lib/utils/expenseFee';
@@ -89,7 +91,7 @@ export type MigrationResult =
 // ---------------------------------------------------------------------------
 
 /** Read a stored trade doc into the domain shape, normalizing Timestamp → Date at the boundary. */
-function docToAssetTransaction(id: string, data: DocumentData): AssetTransaction {
+export function docToAssetTransaction(id: string, data: DocumentData): AssetTransaction {
   return {
     id,
     userId: data.userId,
@@ -107,6 +109,7 @@ function docToAssetTransaction(id: string, data: DocumentData): AssetTransaction
     isBaseline: data.isBaseline,
     indexationCoefficient: data.indexationCoefficient,
     note: data.note,
+    planRef: data.planRef,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };
@@ -129,6 +132,7 @@ function buildTradeSetDocData(t: AssetTransaction): Record<string, unknown> {
     isBaseline: t.isBaseline,
     indexationCoefficient: t.indexationCoefficient,
     note: t.note,
+    planRef: t.planRef,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
   });
@@ -299,6 +303,8 @@ interface PreparedMutation {
    * transaction (network); its quantity is read inside it, from the asset doc the guard reads.
    */
   opening?: { ref: DocumentReference; pricePerUnit: number; priceEur: number };
+  /** The accumulation-plan line this new trade executes: written with it or not at all. */
+  planLink?: PlanLink;
   /** Trade type whose result drives the response (new type for create/edit, old type for delete). */
   affectedType: AssetTransactionType;
   invalidationReason: string;
@@ -367,6 +373,7 @@ async function prepareCreate(
     withheldTaxEur: data.type === 'sell' ? data.withheldTaxEur : undefined,
     indexationCoefficient: data.indexationCoefficient,
     note: data.note,
+    planRef: options.planLink ? { ...options.planLink.target, planId: options.planLink.planId } : undefined,
     createdAt: now,
     updatedAt: now,
   };
@@ -384,6 +391,7 @@ async function prepareCreate(
     assetId: data.assetId,
     feeWrite,
     opening,
+    planLink: options.planLink,
     op: 'set',
     tradeRef,
     newTransaction,
@@ -546,6 +554,9 @@ async function commitTradeMutation(
     // r4: the fee row the trade already names, when there is one (it may be gone by hand).
     const feeSnap = plan.feeWrite?.readsExisting ? await tx.get(plan.feeWrite.ref) : undefined;
 
+    // r5: the plan the trade executes, with its source accounts.
+    const linkedPlan = plan.planLink ? await readPlanForLineWrite(tx, plan.ownerId, plan.planLink) : undefined;
+
     // ── COMPUTE (pure) ─────────────────────────────────────────────────────────
     const existing = existingSnap.docs.map((d) => docToAssetTransaction(d.id, d.data()));
 
@@ -623,6 +634,9 @@ async function commitTradeMutation(
       .filter(({ ref, isMissing }) => isMissing && ref.id === plan.newTransaction?.linkedCashAssetId && plan.cashDeltaByDocId.get(ref.id) !== 0)
       .map(({ ref }) => ref.id);
 
+    // Throws `PlanWriteRefusal` before anything is written: the trade is then not registered either.
+    const updatedPlan = linkedPlan && plan.planLink ? closeLineWithTrades(linkedPlan, plan.planLink, [plan.newTransaction!]) : undefined;
+
     // ── WRITES ───────────────────────────────────────────────────────────────
     // w0: the opening position, when one was asked for and needed.
     if (openingTrade && plan.opening) {
@@ -681,6 +695,9 @@ async function commitTradeMutation(
         );
       }
     }
+
+    // w5: the plan's line, in the same commit as the trade that executes it.
+    if (updatedPlan && linkedPlan) tx.update(linkedPlan.ref, removeUndefinedDeep(lineWriteFields(updatedPlan)));
 
     // w3: cash settlements (skip zero and missing accounts, like updateCashAssetBalancesAtomic).
     for (const { ref, snap, isMissing } of cashReads) {
@@ -758,6 +775,8 @@ function buildResult(
 export interface CreateTradeOptions {
   /** Also register the asset's already-tracked quantity as its opening position (first trade only). */
   withOpening?: boolean;
+  /** «Registra» from Accumulo: the plan's line this trade executes. */
+  planLink?: PlanLink;
 }
 
 export async function createAssetTransaction(
