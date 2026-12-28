@@ -10,7 +10,7 @@
  * formatted: the words are `allocazioneNarrative.ts`'s.
  */
 
-import type { AllocationData, Asset, AssetClass } from '@/types/assets';
+import type { AllocationData, Asset, AssetAllocationTarget, AssetClass } from '@/types/assets';
 import type { ExposureEntry, ExposureViewData, PortfolioExposureData } from '@/types/exposure';
 import {
   ASSET_CLASS_CHART_INDEX,
@@ -34,7 +34,7 @@ import {
   type RebalanceMove,
   type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
-import { findLastingReentry, lastIndexBeforeNow, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import { findLastingReentry, lastIndexBeforeNow, projectClassTrajectory, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import {
   planInstrumentContribution,
   planInstrumentRebalance,
@@ -45,7 +45,7 @@ import {
 } from '@/lib/utils/leverageAwareAllocationUtils';
 import { assetClassLegs } from '@/lib/utils/assetDisplayClass';
 import { estimateSaleTax } from '@/lib/utils/saleTax';
-import type { MonthKey, PlanPosition } from '@/types/accumulationPlan';
+import type { AccumulationPlan, MonthKey, PlanPosition } from '@/types/accumulationPlan';
 import type { StripFigure } from '@/lib/utils/verdictStrip';
 import type { SectionSpec } from '@/lib/hooks/useMobileSections';
 
@@ -371,6 +371,44 @@ export function findClassesEndingBelow(trajectory: ClassTrajectoryPoint[], asset
     const entry = end[assetClass as AssetClass];
     return !!entry && entry.outOfBand && entry.driftPp < 0;
   });
+}
+
+export interface PlanEffect {
+  reentries: Partial<Record<string, MonthKey>>;
+  endsBelow: string[];
+}
+
+type ClassesOnBand = { band: RebalanceBand; byAssetClass: Record<string, AllocationData> | undefined };
+
+/**
+ * What the active plan does to the classes out of band today (§ 5.6): `page` on the band being tried in the page,
+ * `review` on the SAVED one, because a trial must not decide which sales the review proposes. Nothing once the
+ * plan's months are over: what was measured then says nothing about what comes next.
+ */
+export function resolvePlanEffects(input: {
+  /** The live plan as if what is already in Movimenti were confirmed (`LivePlan.settled`). */
+  plan: AccumulationPlan;
+  currentIndex: number;
+  allAssets: Asset[];
+  targets: AssetAllocationTarget;
+  compare: AllocationCompare;
+  trial: ClassesOnBand;
+  saved: ClassesOnBand;
+}): { page?: PlanEffect; review?: PlanEffect } {
+  const { plan, currentIndex, allAssets, targets, compare } = input;
+  if (currentIndex > plan.months) return {};
+  const read = ({ band, byAssetClass }: ClassesOnBand): PlanEffect | undefined => {
+    if (!byAssetClass) return undefined;
+    const states = Object.entries(byAssetClass).map(([assetClass, data]) => ({ assetClass, state: classBandState(data, band) }));
+    const outOfBand = states.filter(({ state }) => state !== 'in').map(({ assetClass }) => assetClass);
+    if (outOfBand.length === 0) return { reentries: {}, endsBelow: [] };
+    const trajectory = projectClassTrajectory({ plan, allAssets, installments: plan.installments, targets, band, compare, currentIndex });
+    return {
+      reentries: findBandReentries({ trajectory, currentIndex, outOfBand }),
+      endsBelow: findClassesEndingBelow(trajectory, states.filter(({ state }) => state === 'above').map(({ assetClass }) => assetClass)),
+    };
+  };
+  return { page: read(input.trial), review: read(input.saved) };
 }
 
 /**

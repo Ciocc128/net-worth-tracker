@@ -62,7 +62,7 @@
  * lib/utils/allocazioneSummary.ts, words from lib/utils/allocazioneNarrative.ts.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Compass, Scale, TrendingUp } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -105,7 +105,7 @@ import {
   resolveEffectiveTargets,
 } from '@/lib/services/assetAllocationService';
 import type { LeveragePlanInputs } from '@/lib/utils/leverageAwareAllocationUtils';
-import type { AllocationData, Asset } from '@/types/assets';
+import type { Asset } from '@/types/assets';
 import {
   applyRebalanceBand,
   computeBalanceScore,
@@ -122,7 +122,6 @@ import {
   resolveReviewEvery,
   type AllocatableHolding,
   type RebalanceBand,
-  classBandState,
 } from '@/lib/utils/allocationUtils';
 import {
   ALLOCAZIONE_SECTION_IDS,
@@ -134,8 +133,7 @@ import {
   activeClassGaps,
   buildClassBandRows,
   estimatePlanSaleTax,
-  findBandReentries,
-  findClassesEndingBelow,
+  resolvePlanEffects,
   isActingCure,
   planSaleNodes,
   resolveAllocazioneSections,
@@ -234,7 +232,6 @@ import { PrevidenzaTile } from '@/components/allocation/tiles/PrevidenzaTile';
 import { AllocazioneDettaglio } from '@/components/allocation/AllocazioneDettaglio';
 import { useLiveAccumuloPlan } from '@/lib/hooks/useLiveAccumuloPlan';
 import { isPlanDone, summarizePacMonth } from '@/lib/utils/accumuloSummary';
-import { projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 
 const TaxLossesDialog = lazyComponent(() => import('@/components/allocation/TaxLossesDialog').then((m) => m.TaxLossesDialog));
@@ -541,23 +538,22 @@ export default function AllocationPage() {
   // says «rientra con il piano a {mese}» instead of an action — the same projection as Classi del piano.
   const pacActive = !!openPlan && openPlan.status === 'active' && !isPlanDone(openPlan, pacMonthIndex);
   const settledPlan = livePlan?.settled;
-  const readPlanEffect = useCallback(
-    (onBand: RebalanceBand, byAssetClass: Record<string, AllocationData> | undefined) => {
-      if (!pacActive || !settledPlan || !targets || !byAssetClass) return undefined;
-      const states = Object.entries(byAssetClass).map(([assetClass, data]) => ({ assetClass, state: classBandState(data, onBand) }));
-      const outOfBand = states.filter(({ state }) => state !== 'in').map(({ assetClass }) => assetClass);
-      if (outOfBand.length === 0) return { reentries: {}, endsBelow: [] };
-      const trajectory = projectClassTrajectory({ plan: settledPlan, allAssets, installments: settledPlan.installments, targets, band: onBand, compare: compareAllocations, currentIndex: pacMonthIndex });
-      return {
-        reentries: findBandReentries({ trajectory, currentIndex: pacMonthIndex, outOfBand }),
-        endsBelow: findClassesEndingBelow(trajectory, states.filter(({ state }) => state === 'above').map(({ assetClass }) => assetClass)),
-      };
-    },
-    [pacActive, settledPlan, targets, allAssets, pacMonthIndex],
-  );
   // The page's classes read the trial band; the review only the saved one (§ 5.6).
-  const planEffect = useMemo(() => readPlanEffect(band, bandedAllocation?.byAssetClass), [readPlanEffect, band, bandedAllocation]);
-  const savedPlanEffect = useMemo(() => readPlanEffect(rebalanceRule.band, allocation?.byAssetClass), [readPlanEffect, rebalanceRule.band, allocation]);
+  const { page: planEffect, review: savedPlanEffect } = useMemo(
+    () =>
+      pacActive && settledPlan && targets
+        ? resolvePlanEffects({
+            plan: settledPlan,
+            currentIndex: pacMonthIndex,
+            allAssets,
+            targets,
+            compare: compareAllocations,
+            trial: { band, byAssetClass: bandedAllocation?.byAssetClass },
+            saved: { band: rebalanceRule.band, byAssetClass: allocation?.byAssetClass },
+          })
+        : { page: undefined, review: undefined },
+    [pacActive, settledPlan, targets, pacMonthIndex, allAssets, band, bandedAllocation, rebalanceRule.band, allocation],
+  );
   // ─── The review's proposal (RC2's engine, on the page's own allocation and the SAVED rule) ─────
   const labelOfAsset = useMemo(() => {
     const byId = new Map(allAssets.map((asset) => [asset.id, asset]));

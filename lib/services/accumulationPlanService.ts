@@ -275,12 +275,13 @@ export function unlinkPlanTrades(ownerId: string, planId: string, write: PlanLin
 
 /**
  * D11: freezes the trajectory's point of a closed installment, on the portfolio its trades have already updated.
- * A no-op when the installment is open again or already measured: whoever comes second writes nothing.
+ * It belongs to ONE closing, named by its `confirmedAt`: when the installment is open again, was closed again since
+ * or is already measured, nothing is written.
  */
-export async function writeClosingMeasurement(planId: string, index: number, measurement: ClassMeasurement): Promise<void> {
+export async function writeClosingMeasurement(planId: string, index: number, closedAt: Date, measurement: ClassMeasurement): Promise<void> {
   await runPlanTransaction(planId, async (tx, plan) => {
     const installment = plan.installments.find((i) => i.index === index);
-    if (!installment?.confirmedAt || installment.measurement) return;
+    if (installment?.confirmedAt?.getTime() !== closedAt.getTime() || installment.measurement) return;
     const installments = plan.installments.map((i) => (i === installment ? { ...i, measurement } : i));
     tx.update(planRef(planId), removeUndefinedDeep({ installments, revision: nextRevision(plan), updatedAt: new Date() }));
   });
@@ -383,16 +384,11 @@ export async function reactivatePlan(ownerId: string, planId: string, today: Dat
   });
 }
 
-/** Delete a plan still in `draft` — refused once it has been activated. */
-export async function deleteDraftPlan(planId: string): Promise<void> {
-  const ref = planRef(planId);
-
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) return;
-    if ((snap.data().status as AccumulationPlanStatus) !== 'draft') {
-      throw userFacingError('Solo una bozza può essere eliminata da qui.');
-    }
-    tx.delete(ref);
+/** Delete a plan still in `draft`, and still the draft the reader saw: another window may have saved changes to it. */
+export async function deleteDraftPlan(planId: string, expectedRevision: number): Promise<void> {
+  await runPlanTransaction(planId, async (tx, plan) => {
+    if (plan.status !== 'draft') throw userFacingError('Solo una bozza può essere eliminata da qui.');
+    assertRevision(plan, expectedRevision);
+    tx.delete(planRef(planId));
   });
 }

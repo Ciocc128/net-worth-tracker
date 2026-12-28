@@ -14,6 +14,8 @@ vi.mock('firebase/firestore', () => ({
     fn({
       get: async (ref: { id: string }) => ({ exists: () => store.has(ref.id), id: ref.id, data: () => store.get(ref.id) }),
       set: (ref: { id: string }, payload: Record<string, unknown>) => store.set(ref.id, payload),
+      update: (ref: { id: string }, payload: Record<string, unknown>) => store.set(ref.id, { ...store.get(ref.id), ...payload }),
+      delete: (ref: { id: string }) => store.delete(ref.id),
     }),
   ),
 }));
@@ -21,6 +23,7 @@ vi.mock('firebase/firestore', () => ({
 import type { AccumulationPlan, InstallmentLine } from '@/types/accumulationPlan';
 import type { Asset } from '@/types/assets';
 import type { PlanLineTarget } from '@/types/assetTransactions';
+import { deleteDraftPlan, revisePlan, writeClosingMeasurement } from '@/lib/services/accumulationPlanService';
 import { saveModelPortfolio } from '@/lib/services/modelPortfolioService';
 import { resolveLivePlan } from '@/lib/utils/accumulationLivePlan';
 import { applyLineWrite, captureLineWrite, type PlanLinePatch, type PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
@@ -81,6 +84,24 @@ describe('writing one line of the plan', () => {
     expect(result.installments[1].measurement).toBeUndefined();
   });
 
+  it('a skipped line can be reopened (§ 5.4)', () => {
+    const saved = plan();
+    saved.installments[0] = { ...saved.installments[0], lines: [line(3, { status: 'skipped' })], confirmedAt: NOW };
+    const result = applyLineWrite(saved, { target: at(1), expectedRevision: 4 }, { status: 'planned' }, context);
+    expect(result.installments[0].lines[0]).toMatchObject({ status: 'planned', plannedQuantity: 3 });
+    expect(result.installments[0].confirmedAt).toBeUndefined();
+  });
+
+  it('review B3: a calendar naming a position, or a month, twice is refused whole', () => {
+    const write = captureLineWrite(live(plan()), at(2));
+    const [december, january] = write.calendar!.installments;
+    const sent = (installments: NonNullable<PlanLineWrite['calendar']>['installments']) => () =>
+      applyLineWrite(plan(), { ...write, calendar: { ...write.calendar!, installments } }, bought, context);
+    expect(sent([{ ...december, lines: [...december.lines, ...december.lines] }, january])).toThrow(CHANGED);
+    expect(sent([december, january, january])).toThrow(CHANGED);
+    expect(sent([december, january])).not.toThrow();
+  });
+
   it('a sale closes on its own, without the calendar', () => {
     const write = captureLineWrite(live(plan()), { kind: 'disposal', assetId: 'S' });
     const result = applyLineWrite(plan(), write, { status: 'executed', transactionIds: ['s1'], executedAmountEur: 510 }, context);
@@ -124,5 +145,49 @@ describe('case 17: the model saved by another window', () => {
     await expect(saveModelPortfolio('u1', model(50, 50), assets, null)).rejects.toThrow(/portafoglio modello è cambiato/);
     await saveModelPortfolio('u1', model(50, 50), assets, 0);
     expect(weights()).toEqual([50, 50]);
+  });
+
+  it('a revision chosen against the old model is refused too, plan and model untouched', async () => {
+    store.set('plan', { ...plan() });
+    store.set('u1', { userId: 'u1', ...model(70, 30), revision: 2 });
+    for (const a of [asset('X', 0, 100), asset('S', 5, 100), asset('conto', 1100, 1, 'cash')]) store.set(a.id, { ...a });
+    const saved = plan();
+    const revise = (modelRevision: number) =>
+      revisePlan('plan', { monthlyInflowEur: 0, reserveEur: 0, remainingMonths: 2, positions: saved.positions, disposals: [] }, {
+        allAssets: [asset('X', 0, 100), asset('S', 5, 100), asset('conto', 1100, 1, 'cash')],
+        deps: { valueOf: (a) => a.quantity * a.currentPrice, priceOf: (a) => a.currentPrice }, today: NOW, transactions: [], expectedRevision: 4, model: { expectedRevision: modelRevision },
+      });
+    await expect(revise(1)).rejects.toThrow('Il portafoglio modello è cambiato, ricarica la pagina.');
+    expect(store.get('plan')!.revision).toBe(4);
+    await revise(2);
+    expect(store.get('plan')!.revision).toBe(5);
+    expect(weights()).toEqual([70, 30]);
+  });
+});
+
+describe('what an older window may not write (review D6, D7)', () => {
+  beforeEach(() => store.clear());
+  const measurement = (marketBaseEur: number) => ({ measuredAt: NOW, classNotionalEur: {}, marketBaseEur });
+
+  it('D6: a measurement taken on the first closing is dropped once the installment was closed again', async () => {
+    const [firstClosing, secondClosing] = [new Date('2026-12-15T10:00:00Z'), new Date('2026-12-15T11:00:00Z')];
+    const closed = plan({ revision: 7 });
+    closed.installments[1] = { ...closed.installments[1], lines: [line(3, { status: 'executed' })], confirmedAt: secondClosing };
+    store.set('plan', { ...closed });
+    const stored = () => store.get('plan') as unknown as AccumulationPlan;
+    await writeClosingMeasurement('plan', 2, firstClosing, measurement(1000));
+    expect(stored().revision).toBe(7);
+    expect(stored().installments[1].measurement).toBeUndefined();
+    await writeClosingMeasurement('plan', 2, secondClosing, measurement(2500));
+    expect(stored().revision).toBe(8);
+    expect(stored().installments[1].measurement?.marketBaseEur).toBe(2500);
+  });
+
+  it('D7: a draft saved again by another window is not deleted from the old one', async () => {
+    store.set('plan', { ...plan({ status: 'draft', revision: 5 }) });
+    await expect(deleteDraftPlan('plan', 4)).rejects.toThrow(CHANGED);
+    expect(store.has('plan')).toBe(true);
+    await deleteDraftPlan('plan', 5);
+    expect(store.has('plan')).toBe(false);
   });
 });

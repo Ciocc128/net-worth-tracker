@@ -111,6 +111,17 @@ describe('buildAccumuloVerdict', () => {
     expect(narrativeToText(verdict.sentence)).toBe('Chiudilo per aprirne un altro.');
   });
 
+  it('review D8: the months are over with something late → no installment of the month, what is left to close', () => {
+    const p = { ...activePlan([line('a', 1000), line('b', 500)]), disposals: [{ assetId: 's', estimatedProceedsEur: 300, status: 'planned' as const }] };
+    const verdict = buildAccumuloVerdict({ ...base, plan: p, currentIndex: 13 });
+    expect(verdict.headline).toBe('I mesi del piano sono finiti: restano 2 acquisti e 1 vendita da chiudere.');
+    expect(verdict.tone).toBe('warning');
+    // 11 months at 1.000 € done, 1.500 € still to do.
+    expect(flat(narrativeToText(verdict.sentence))).toBe('Investiti finora 11.000 € su 12.500 €.');
+    expect(summarizePacMonth(p, 13)).toBeNull();
+    expect(selectAccumuloStrip({ verdictInput: resolveAccumuloVerdictInput({ ...base, plan: p, currentIndex: 13 }), trajectory: [], currentIndex: 12 })).toEqual([]);
+  });
+
   // Criterion 23 (doc/ribilanciamento-2027 § 5.9): without the Piano's sales, the next money follows the rule.
   it.each([
     ['excessOnly', 'Chiudilo per aprirne un altro. I prossimi soldi seguono la regola di ribilanciamento.'],

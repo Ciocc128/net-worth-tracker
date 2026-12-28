@@ -167,7 +167,7 @@ import {
 import { confirmPlanTrades, unlinkPlanTrades, type PlanLink } from '@/lib/server/accumulationPlanLines';
 import { toShownTrade } from '@/lib/utils/accumulationPlanWrites';
 import { docToAccumulationPlan } from '@/lib/utils/accumulationPlanDoc';
-import { docToAssetTransaction } from '@/lib/server/assetTransactionUseCase';
+import { docToAssetTransaction } from '@/lib/server/assetTransactionDoc';
 import type { InstallmentLine } from '@/types/accumulationPlan';
 import type { PlanLineTarget } from '@/types/assetTransactions';
 import { resolveTradePriceEur } from '@/lib/server/tradeFxService';
@@ -892,6 +892,13 @@ describe('a trade and its line of the accumulation plan change together', () => 
     const [first, second] = installments();
     seedPlan('plan-2', { status: 'completed', installments: [{ ...first, lines: [buyLine({ status: 'executed', transactionIds: ['t1'] })] }, second] });
     await expect(confirmPlanTrades(OWNER, opened(), shown('t1'))).rejects.toThrow(/L’operazione è cambiata/);
+  });
+
+  it('case 26 on the trade’s own side: it names another line, though no plan lists it', async () => {
+    seedTrade('t1');
+    store.get(docKey('assetTransactions', 't1'))!.planRef = { planId: 'plan-9', ...DECEMBER };
+    await expect(confirmPlanTrades(OWNER, opened(), shown('t1'))).rejects.toThrow(/L’operazione è cambiata/);
+    expect(december().status).toBe('planned');
   });
 
   it('«Scollega» reopens the line and leaves the trade in the ledger, free for another line', async () => {

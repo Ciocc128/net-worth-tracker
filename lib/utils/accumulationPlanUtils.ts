@@ -151,8 +151,11 @@ export interface UsableLiquidity {
   sourceCashEur: number;        // Σ valueOf(source cash assets)
   availableNowEur: number;      // max(0, sourceCashEur − reserveEur)
   disposalProceedsEur: number;  // Σ proceedsOfDisposal (today's price) of disposals not yet executed/skipped (D-A9)
-  inflowTotalEur: number;       // monthlyInflowEur × the months AFTER the current one (D-SP16)
-  L: number;                    // max(0, source − reserve + proceeds + inflow)
+  inflowTotalEur: number;       // monthlyInflowEur × `inflowMonths`
+  inflowMonths: number;         // the months AFTER the current one (D-SP16)
+  committedEur: number;         // lines still to do that the calculation does not rewrite; 0 for a draft
+  installments: number;         // how many installments L is spread on
+  L: number;                    // max(0, source − reserve + proceeds + inflow − committed)
   belowReserve: boolean;        // sourceCashEur < reserveEur
 }
 
@@ -180,12 +183,16 @@ export function computeUsableLiquidity(
     .filter((d) => d.status !== 'executed' && d.status !== 'skipped')
     .reduce((sum, d) => sum + proceedsOfDisposal(d, assetsById.get(d.assetId), deps), 0);
   // D-SP16: this month's inflow is never counted — if it has arrived it is already in the balance.
-  const inflowTotalEur = liquidity.monthlyInflowEur * Math.max(0, monthsRemaining - 1);
+  const inflowMonths = Math.max(0, monthsRemaining - 1);
+  const inflowTotalEur = liquidity.monthlyInflowEur * inflowMonths;
   return {
     sourceCashEur,
     availableNowEur,
     disposalProceedsEur,
     inflowTotalEur,
+    inflowMonths,
+    committedEur: 0,
+    installments: monthsRemaining,
     // Zero is applied at the END: under the reserve, inflows and sales rebuild it first (§ 5.3, case 21).
     L: Math.max(0, sourceCashEur - liquidity.reserveEur + disposalProceedsEur + inflowTotalEur),
     belowReserve: sourceCashEur < liquidity.reserveEur,
@@ -198,12 +205,7 @@ export interface CommittedSpend {
   amountEur: number;
 }
 
-/**
- * D(m) of § 5.3 (doc/accumulo-semplice): what the plan may have spent, cumulatively, by the end of each
- * month from `currentIndex` to `lastIndex`. The minimum over the later months protects what a future month
- * already owes; zero is applied last, so that the reserve is rebuilt before anything is invested.
- */
-export function computeAvailability(input: {
+export interface AvailabilityInput {
   sourceCashEur: number;
   liquidity: PlanLiquidity;
   disposals: PlanDisposal[];
@@ -212,23 +214,58 @@ export function computeAvailability(input: {
   deps: PlanDeps;
   currentIndex: number;
   lastIndex: number;
-}): Record<number, number> {
-  const { sourceCashEur, liquidity, disposals, committed, assetsById, deps, currentIndex, lastIndex } = input;
+}
+
+/** What S(m) of § 5.3 is made of, by the end of month `m`; the sum may be negative (the reserve to rebuild). */
+function readMonth(input: AvailabilityInput, m: number) {
+  const { sourceCashEur, liquidity, disposals, committed, assetsById, deps, currentIndex } = input;
   // A late sale counts for the current month, which every m below includes.
   const sales = disposals
     .filter((d) => d.status === 'planned')
     .map((d) => ({ index: d.monthIndex ?? 1, amountEur: proceedsOfDisposal(d, assetsById.get(d.assetId), deps) }));
-  const upTo = (entries: CommittedSpend[], m: number) => entries.reduce((sum, e) => (e.index <= m ? sum + e.amountEur : sum), 0);
+  const upTo = (entries: CommittedSpend[]) => entries.reduce((sum, e) => (e.index <= m ? sum + e.amountEur : sum), 0);
+  const inflowMonths = Math.max(0, m - currentIndex);
+  const parts = { salesEur: upTo(sales), inflowMonths, inflowEur: liquidity.monthlyInflowEur * inflowMonths, committedEur: upTo(committed) };
+  return { ...parts, sumEur: sourceCashEur - liquidity.reserveEur + parts.salesEur + parts.inflowEur - parts.committedEur };
+}
 
+/**
+ * D(m) of § 5.3 (doc/accumulo-semplice): what the plan may have spent, cumulatively, by the end of each
+ * month from `currentIndex` to `lastIndex`. The minimum over the later months protects what a future month
+ * already owes; zero is applied last, so that the reserve is rebuilt before anything is invested.
+ */
+export function computeAvailability(input: AvailabilityInput): Record<number, number> {
   const availability: Record<number, number> = {};
   let lowest = Infinity;
-  for (let m = lastIndex; m >= currentIndex; m--) {
-    const raw =
-      sourceCashEur - liquidity.reserveEur + upTo(sales, m) + liquidity.monthlyInflowEur * (m - currentIndex) - upTo(committed, m);
-    lowest = Math.min(lowest, raw);
+  for (let m = input.lastIndex; m >= input.currentIndex; m--) {
+    lowest = Math.min(lowest, readMonth(input, m).sumEur);
     availability[m] = Math.max(0, lowest);
   }
   return availability;
+}
+
+/**
+ * D(`upToIndex`) with what it is made of, for a plan already running: the same figure the calendar is computed
+ * with. The parts are those of the month that sets the minimum, so that they add up to `L`.
+ */
+export function summarizeAvailability(input: AvailabilityInput, upToIndex: number, installments: number): UsableLiquidity {
+  let month = readMonth(input, upToIndex);
+  for (let m = upToIndex + 1; m <= input.lastIndex; m++) {
+    const later = readMonth(input, m);
+    if (later.sumEur < month.sumEur) month = later;
+  }
+  const { sourceCashEur, liquidity } = input;
+  return {
+    sourceCashEur,
+    availableNowEur: Math.max(0, sourceCashEur - liquidity.reserveEur),
+    disposalProceedsEur: month.salesEur,
+    inflowTotalEur: month.inflowEur,
+    inflowMonths: month.inflowMonths,
+    committedEur: month.committedEur,
+    installments,
+    L: Math.max(0, month.sumEur),
+    belowReserve: sourceCashEur < liquidity.reserveEur,
+  };
 }
 
 /**
@@ -365,7 +402,8 @@ export function scheduleInstallments({ states, slots, availability, carryInEur =
     for (const s of priced) {
       const plannedQuantity = quantities[s.positionId];
       const plannedAmountEur = plannedQuantity * s.buyPriceEur;
-      carry[s.positionId] = budgets[s.positionId] - plannedAmountEur;
+      // The floor's tolerance may round a share up by a hair: what is left is then nothing, never less.
+      carry[s.positionId] = Math.max(0, budgets[s.positionId] - plannedAmountEur);
       remaining[s.positionId] -= plannedAmountEur;
       if (plannedQuantity > 0) {
         lines.push({ positionId: s.positionId, assetId: s.buyAssetId, plannedQuantity, priceEurAtPlan: s.buyPriceEur, plannedAmountEur, status: 'planned' });
@@ -472,6 +510,15 @@ export interface PlanOutcome {
   leverageRatio: number;                                  // Σ notional / Σ market
 }
 
+/**
+ * What a line still to do costs: its shares at TODAY's price, the saved amount only without a price. The one
+ * reading of the calendar, the outcome and the trajectory (doc/accumulo-semplice § 5.2).
+ */
+export function amountToday(line: InstallmentLine, asset: Asset | undefined, priceOf: PlanDeps['priceOf']): number {
+  const price = asset ? priceOf(asset) : 0;
+  return price > 0 ? line.plannedQuantity * price : line.plannedAmountEur;
+}
+
 /** Where the plan leaves the positions: `states` hold what is owned today, so only the lines still to do are added. */
 export function projectPlanOutcome(
   states: PositionState[],
@@ -486,7 +533,7 @@ export function projectPlanOutcome(
     for (const line of installment.lines) {
       if (line.status !== 'planned') continue;
       purchasedByPosition[line.positionId] =
-        (purchasedByPosition[line.positionId] ?? 0) + line.plannedAmountEur;
+        (purchasedByPosition[line.positionId] ?? 0) + amountToday(line, assetsById.get(line.assetId), deps.priceOf);
     }
   }
 
@@ -658,8 +705,9 @@ function buildProjectedAssets(
     for (const line of installment.lines) {
       if (line.status !== 'planned') continue;
       const clone = clonesById.get(line.assetId);
+      // The price is the clone's own, the one its shares are valued at: nothing is created by buying.
+      spentEur += amountToday(line, clone, PROJECTION_DEPS.priceOf);
       if (clone) clone.quantity = clone.quantity + line.plannedQuantity;
-      spentEur += line.plannedAmountEur;
     }
   }
 
@@ -785,10 +833,13 @@ export interface ClassStripRow {
   reentryMonth?: MonthKey | 'baseline';
 }
 
-/** The point before the month we are in, clamped into the plan: what `findLastingReentry` starts after. */
+/**
+ * The point before the month we are in: what `findLastingReentry` starts after. Once the plan's months are over it
+ * is the last one, so that nothing is ahead: a month gone by is no reentry to wait for.
+ */
 export function lastIndexBeforeNow(trajectory: ClassTrajectoryPoint[], currentIndex: number): number {
   const lastIndex = trajectory[trajectory.length - 1]?.index ?? 0;
-  return Math.min(Math.max(currentIndex, 1), lastIndex) - 1;
+  return currentIndex > lastIndex ? lastIndex : Math.max(currentIndex, 1) - 1;
 }
 
 /** D-SP15: the first point after `afterIndex` from which the class stays in band to the end of the plan. */
@@ -864,6 +915,8 @@ export interface DraftPreview {
   outcome: PlanOutcome;
   trajectory: ClassTrajectoryPoint[];
   unpricedPositionIds: string[];
+  /** The positions `liquidity.L` is split on: the lines already owed count as bought. */
+  states: PositionState[];
 }
 
 export function buildDraftPreview(input: {
@@ -935,6 +988,7 @@ export function buildDraftPreview(input: {
     outcome,
     trajectory,
     unpricedPositionIds: states.filter((s) => s.unpriced).map((s) => s.positionId),
+    states,
   };
 }
 

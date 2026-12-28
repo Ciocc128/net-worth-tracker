@@ -296,11 +296,31 @@ describe('matchPlanExecutions — disposals', () => {
   it('executed with an existing transaction id reads as executed, a deleted one as lostLink', () => {
     const executed: PlanDisposal = { ...disposal, status: 'executed', transactionIds: ['tx-sell'], executedAmountEur: 1000 };
     const planWithLedger = makePlan({ disposals: [executed] });
-    const { lineStates: withLedger } = matchPlanExecutions(planWithLedger, [makeTransaction({ id: 'tx-sell', type: 'sell' })], TODAY_IN_OCTOBER);
+    const { lineStates: withLedger } = matchPlanExecutions(planWithLedger, [makeTransaction({ id: 'tx-sell', assetId: 'eimi', type: 'sell', quantity: 10 })], TODAY_IN_OCTOBER);
     expect(withLedger['disposal:eimi']).toBe('executed');
 
     const { lineStates: withoutLedger } = matchPlanExecutions(planWithLedger, [], TODAY_IN_OCTOBER);
     expect(withoutLedger['disposal:eimi']).toBe('lostLink');
+  });
+
+  // Review B2: linked at 100 €, then changed to 200 € in Movimenti under the same id.
+  it('a linked trade changed afterwards is a lost link, for a purchase and for a sale', () => {
+    const link = { status: 'executed' as const, transactionIds: ['t'], executedAmountEur: 100 };
+    const planRef = { planId: 'plan1', kind: 'installment' as const, index: 1, positionId: 'p1' };
+    const plan = makePlan({
+      disposals: [{ ...disposal, ...link, transactionIds: ['s'] }],
+      installments: [makeInstallment({ lines: [{ ...makeInstallment().lines[0], ...link, executedQuantity: 1 }] })],
+    });
+    const read = (quantity: number, priceEur: number, extra: Partial<AssetTransaction> = {}) =>
+      matchPlanExecutions(plan, [
+        makeTransaction({ id: 't', quantity, priceEur, planRef, ...extra }),
+        makeTransaction({ id: 's', assetId: 'eimi', type: 'sell', quantity, priceEur }),
+      ], TODAY_IN_OCTOBER).lineStates;
+    expect(read(1, 100)).toMatchObject({ '1:p1': 'executed', 'disposal:eimi': 'executed' });
+    expect(read(1, 200)).toMatchObject({ '1:p1': 'lostLink', 'disposal:eimi': 'lostLink' });
+    // Same 100 €, another quantity.
+    expect(read(2, 50)['1:p1']).toBe('lostLink');
+    expect(read(1, 100, { assetId: 'other' })['1:p1']).toBe('lostLink');
   });
 
   it('the same executed disposal reads as executed while the ledger query is loading (rilievo 5)', () => {

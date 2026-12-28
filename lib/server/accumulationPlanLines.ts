@@ -18,7 +18,7 @@ import {
   type PlanLineWrite,
   type ShownTrade,
 } from '@/lib/utils/accumulationPlanWrites';
-import { docToAssetTransaction } from '@/lib/server/assetTransactionUseCase';
+import { docToAssetTransaction } from '@/lib/server/assetTransactionDoc';
 import { ASSET_TRANSACTIONS_COLLECTION, type AssetTransaction } from '@/types/assetTransactions';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import type { Asset } from '@/types/assets';

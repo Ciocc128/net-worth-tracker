@@ -39,10 +39,9 @@ export function isPlanDone(plan: AccumulationPlan, currentIndex: number): boolea
   return linesClosed && disposalsClosed;
 }
 
-/** The installment the tab is about: the one of `currentIndex`, clamped into the plan's range. */
+/** The installment the tab is about: the current month's, the first before the plan starts, none once its months are over. */
 export function findOpenInstallment(plan: AccumulationPlan, currentIndex: number): Installment | undefined {
-  const clamped = Math.min(Math.max(currentIndex, 1), plan.months);
-  return plan.installments.find((installment) => installment.index === clamped);
+  return plan.installments.find((installment) => installment.index === Math.max(currentIndex, 1));
 }
 
 export interface InstallmentSummary {
@@ -68,7 +67,7 @@ export function summarizeInstallment(installment: Installment): InstallmentSumma
 /**
  * RV2 — the open installment as the Bilanciamento verdict says it: its amount, the positions it
  * buys, and whether none is left to do. `null` unless the plan is
- * active (a draft proposes nothing, D1) and not finished.
+ * active (a draft proposes nothing, D1) and has an installment this month.
  */
 export function summarizePacMonth(plan: AccumulationPlan | undefined, currentIndex: number): PacVerdictInput | null {
   if (!plan || plan.status !== 'active') return null;
@@ -150,8 +149,17 @@ export function resolveAccumuloVerdictInput(context: AccumuloVerdictContext): Ac
     return { state: 'done', investedEur, totalEur: planTotalEur, nextMoneyFollowsRule: context.method === 'excessOnly' || context.method === 'contributionsOnly' };
   }
 
+  const liveTotalEur = plan.installments.reduce((sum, i) => sum + summarizeInstallment(i).totalEur, 0);
   const installment = findOpenInstallment(plan, currentIndex);
-  if (!installment) return { state: 'none', sourceCashEur: context.sourceCashEur, hasModel: context.hasModel };
+  if (!installment) {
+    return {
+      state: 'over',
+      pendingPurchases: plan.installments.flatMap((i) => i.lines).filter((line) => line.status === 'planned').length,
+      pendingSales: plan.disposals.filter((disposal) => disposal.status === 'planned').length,
+      investedEur,
+      planTotalEur: liveTotalEur,
+    };
+  }
 
   const { lines, totalEur, executedCount, closed } = summarizeInstallment(installment);
   const stateOf = (index: number, positionId: string) => context.lineStates[`${index}:${positionId}`];
@@ -172,7 +180,7 @@ export function resolveAccumuloVerdictInput(context: AccumuloVerdictContext): Ac
     installmentIndex: installment.index,
     months: plan.months,
     investedEur,
-    planTotalEur: plan.installments.reduce((sum, i) => sum + summarizeInstallment(i).totalEur, 0),
+    planTotalEur: liveTotalEur,
     reentry: context.reentry,
   };
 }

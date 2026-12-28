@@ -10,7 +10,8 @@ import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import { describeBandReentry } from '@/lib/utils/accumulationNarrative';
-import { findBandReentries, findClassesEndingBelow } from '@/lib/utils/allocazioneSummary';
+import { compareAllocations } from '@/lib/services/assetAllocationService';
+import { findBandReentries, findClassesEndingBelow, resolvePlanEffects } from '@/lib/utils/allocazioneSummary';
 import { resolveLivePlan } from '@/lib/utils/accumulationLivePlan';
 import { projectClassTrajectory, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 
@@ -43,6 +44,44 @@ describe('the plan’s effect on a class out of band', () => {
     const saved = azioni(76, [73], 2);
     expect(saved.reentries).toEqual({});
     expect(findClassesEndingBelow(saved.trajectory, ['equity'])).toEqual([]);
+  });
+
+  /** Azioni 7.600 €, Obbligazioni 2.400 €; the second month's inflow of 400 € buys bonds: 76% → 7.600 / 10.400 = 73,1%. */
+  const effectsAt = (currentIndex: number) => {
+    const holding = (id: string, quantity: number, assetClass: Asset['assetClass']) =>
+      ({ id, userId: 'u1', ticker: id, name: id, type: assetClass === 'cash' ? 'cash' : 'etf', assetClass, currency: 'EUR', quantity, currentPrice: assetClass === 'cash' ? 1 : 100 }) as Asset;
+    const allAssets = [holding('E', 76, 'equity'), holding('O', 24, 'bonds'), holding('conto', 0, 'cash')];
+    const targets = { equity: { targetPercentage: 70 }, bonds: { targetPercentage: 30 }, cash: { targetPercentage: 0 } } as unknown as AssetAllocationTarget;
+    const plan: AccumulationPlan = {
+      id: 'plan', userId: 'u1', name: 'Piano', status: 'active', startMonth: '2027-01', months: 2,
+      liquidity: { sourceCashAssetIds: ['conto'], reserveEur: 0, monthlyInflowEur: 400 },
+      positions: [{ id: 'pO', label: 'O', targetPercentage: 100, memberAssetIds: ['O'], buyAssetId: 'O' }], disposals: [],
+      installments: [
+        { index: 1, month: '2027-01', lines: [], carryInEur: {} },
+        { index: 2, month: '2027-02', lines: [{ positionId: 'pO', assetId: 'O', plannedQuantity: 4, priceEurAtPlan: 100, plannedAmountEur: 400, status: 'planned' }], carryInEur: {} },
+      ],
+      residualEur: 0, createdAt: new Date('2027-01-01'), updatedAt: new Date('2027-01-01'),
+    };
+    const { byAssetClass } = compareAllocations(allAssets, targets);
+    return resolvePlanEffects({
+      plan, currentIndex, allAssets, targets, compare: compareAllocations,
+      trial: { band: { type: 'fixed', pp: 5 }, byAssetClass }, saved: { band: { type: 'fixed', pp: 2 }, byAssetClass },
+    });
+  };
+
+  it('case 18 as the page chooses it: the trial band is the page’s, the saved one the review’s', () => {
+    const { page, review } = effectsAt(1);
+    expect(page?.reentries.equity).toBe('2027-02');
+    expect(review?.reentries.equity).toBeUndefined();
+    expect(review?.endsBelow).toEqual([]);
+  });
+
+  it('review D8: once the months are over, no month gone by is a reentry', () => {
+    // October not measured, November measured at 70, today 80: nothing is ahead.
+    const { trajectory } = azioni(80, [76, 70]);
+    expect(findBandReentries({ trajectory, currentIndex: 3, outOfBand: ['equity'] })).toEqual({});
+    expect(describeBandReentry(trajectory, 3, { equity: entry(80) })).toBe('');
+    expect(effectsAt(3)).toEqual({});
   });
 
   it('case 19: 78 · 74 · 76 · 73 · 72 → back from the third month', () => {

@@ -244,6 +244,7 @@ export function describeMatchNote(quantity: number, amountEur: number): string {
 export const ACCUMULO_ACTION_MARK_EXECUTED = 'Segna eseguita';
 export const ACCUMULO_ACTION_SKIP = 'Salta';
 export const ACCUMULO_ACTION_UNDO_EXECUTED = 'Segna da rifare';
+export const ACCUMULO_ACTION_UNDO_SKIP = 'Annulla salto';
 export const ACCUMULO_ACTION_CONFIRM = 'Conferma';
 export const ACCUMULO_ACTION_IGNORE_MATCH = 'Ignora';
 export const ACCUMULO_ACTION_UNLINK = 'Scollega';
@@ -251,6 +252,8 @@ export const ACCUMULO_MANUAL_QUANTITY_LABEL = 'Quantità';
 export const ACCUMULO_MANUAL_AMOUNT_LABEL = 'Importo (€)';
 export const ACCUMULO_DISPOSALS_SECTION_TITLE = 'Vendite fuori piano';
 export const ACCUMULO_LATE_SECTION_TITLE = 'In ritardo';
+/** Purchases of past months whose trade was deleted or changed in Movimenti: until «Scollega» the plan shows the old figures. */
+export const ACCUMULO_LOST_LINK_SECTION_TITLE = 'Da ricollegare';
 export const ACCUMULO_CLASS_STRIP_TITLE = 'Classi del piano';
 /** The key under the strip's title: what the fill, the hairline and the ring on each track are. */
 export const ACCUMULO_CLASS_STRIP_LEGEND = 'barra oggi · tacca target · anello a fine piano';
@@ -624,15 +627,18 @@ export const ACCUMULO_STEP1_L_SOURCE = 'Conti sorgente';
 export const ACCUMULO_STEP1_L_RESERVE = '− Riserva';
 export const ACCUMULO_STEP1_L_DISPOSALS = '+ Vendite fuori piano';
 export const ACCUMULO_STEP1_L_AVAILABLE = 'Liquidità da spendere';
-/** The first month's inflow is already in the accounts (D-SP16): `months` counts the ones after it. */
-export function describeStep1InflowsLabel(planMonths: number): string {
-  const months = Math.max(0, planMonths - 1);
-  return `+ Entrate ${months === 1 ? 'del mese dopo il primo' : `dei ${months} mesi dopo il primo`}`;
+/** Late lines, and those of a month already started: their money is not to be spent again. */
+export const ACCUMULO_STEP1_L_COMMITTED = '− Acquisti in sospeso';
+/**
+ * The first month's inflow is already in the accounts (D-SP16): `inflowMonths` are the ones after it. In a plan
+ * already `started` the month that counts is the current one, not the plan's first.
+ */
+export function describeStep1InflowsLabel(inflowMonths: number, started = false): string {
+  return `+ Entrate ${inflowMonths === 1 ? 'del mese' : `dei ${inflowMonths} mesi`} dopo ${started ? 'questo' : 'il primo'}`;
 }
 /** The side panel's inflow line: «500 € al mese per 11 mesi, dal secondo» (D-SP16). */
-export function describeDraftInflows(monthlyEur: number, planMonths: number): string {
-  const months = planMonths - 1;
-  return `${cachedFormatCurrencyEUR(monthlyEur)} al mese per ${months} ${months === 1 ? 'mese' : 'mesi'}, dal secondo`;
+export function describeDraftInflows(monthlyEur: number, inflowMonths: number, started = false): string {
+  return `${cachedFormatCurrencyEUR(monthlyEur)} al mese per ${inflowMonths} ${inflowMonths === 1 ? 'mese' : 'mesi'}, dal ${started ? 'prossimo' : 'secondo'}`;
 }
 export const ACCUMULO_STEP1_L_MONTHLY = 'Liquidità per mese';
 
@@ -882,7 +888,8 @@ export function describeBandReentry(
 ): string {
   const draft = options.draft ?? false;
   const end = trajectory[trajectory.length - 1];
-  if (!end || trajectory.length < 2) return '';
+  // Once the plan's months are over nothing is ahead: no month is one to come back in.
+  if (!end || trajectory.length < 2 || currentIndex > end.index) return '';
   const before = lastIndexBeforeNow(trajectory, currentIndex);
   const ahead = trajectory.filter((point) => point.index > before);
 
@@ -958,6 +965,14 @@ export type AccumuloVerdictInput =
       reentry: string;
     }
   | {
+      /** The months are over and something is still to close: no installment is «of the month» any more. */
+      state: 'over';
+      pendingPurchases: number;
+      pendingSales: number;
+      investedEur: number;
+      planTotalEur: number;
+    }
+  | {
       state: 'done';
       investedEur: number;
       totalEur: number;
@@ -1006,6 +1021,25 @@ export function describeAccumuloVerdict(input: AccumuloVerdictInput): PageVerdic
       headline: `Piano concluso: investiti ${cachedFormatCurrencyEUR(input.investedEur, true)} su ${cachedFormatCurrencyEUR(input.totalEur, true)}.`,
       tone: 'positive',
       sentence: [{ text: input.nextMoneyFollowsRule ? 'Chiudilo per aprirne un altro. I prossimi soldi seguono la regola di ribilanciamento.' : 'Chiudilo per aprirne un altro.' }],
+    };
+  }
+
+  if (input.state === 'over') {
+    const { pendingPurchases, pendingSales } = input;
+    const pending = [
+      ...(pendingPurchases > 0 ? [pendingPurchases === 1 ? '1 acquisto' : `${formatNumberIt(pendingPurchases, 0)} acquisti`] : []),
+      ...(pendingSales > 0 ? [pendingSales === 1 ? '1 vendita' : `${formatNumberIt(pendingSales, 0)} vendite`] : []),
+    ].join(' e ');
+    return {
+      headline: `I mesi del piano sono finiti: ${pendingPurchases + pendingSales === 1 ? 'resta' : 'restano'} ${pending} da chiudere.`,
+      tone: 'warning',
+      sentence: [
+        { text: 'Investiti finora ' },
+        mono(cachedFormatCurrencyEUR(input.investedEur, true)),
+        { text: ' su ' },
+        mono(cachedFormatCurrencyEUR(input.planTotalEur, true)),
+        { text: '.' },
+      ],
     };
   }
 

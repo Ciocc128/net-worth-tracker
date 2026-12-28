@@ -94,10 +94,12 @@ function saveCalendar(plan: AccumulationPlan, calendar: PlanCalendar, today: Dat
   const rewritable = selectRewritableInstallments(plan, monthIndexOf(plan, toMonthKey(today))).map((i) => i.index);
   const incoming = new Map(calendar.installments.map((i) => [i.index, i]));
   const buyerOf = new Map(plan.positions.map((p) => [p.id, p.buyAssetId]));
+  // One line per position: every reader and every write names a line by its month and its position.
+  const oneLineEach = (lines: InstallmentLine[]) => new Set(lines.map((line) => line.positionId)).size === lines.length;
   const fits =
-    incoming.size === rewritable.length &&
+    calendar.installments.length === rewritable.length &&
     rewritable.every((index) => incoming.has(index)) &&
-    calendar.installments.every((i) => i.lines.every((line) => line.status === 'planned' && buyerOf.get(line.positionId) === line.assetId));
+    calendar.installments.every((i) => oneLineEach(i.lines) && i.lines.every((line) => line.status === 'planned' && buyerOf.get(line.positionId) === line.assetId));
   if (!fits) throw new PlanWriteRefusal();
   return {
     ...plan,

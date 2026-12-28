@@ -41,11 +41,20 @@
 - **Versioni.** `revision` sul piano e sul modello, assente = 0. Ogni scrittura manda la versione che aveva a schermo **quando la
   finestra si è aperta**; diversa, o saldo sceso, o operazione cambiata → rifiuto intero («Il piano è cambiato, ricarica la
   pagina.»). Una mutazione del piano resta in corso finché piano e modello non sono riletti (`usePendingPlanWrites`).
-- **La misura di fine rata** (`measurement`) è una seconda scrittura, dopo, sul portafoglio aggiornato: se fallisce la rata resta
+- **La misura di fine rata** (`measurement`) è una seconda scrittura, dopo, sul portafoglio aggiornato, legata a quella chiusura (`confirmedAt`): se fallisce la rata resta
   chiusa e la traiettoria usa la stima.
 - **Rientro in banda** (D-SP15, D-SP17): conta solo il mese da cui la classe resta dentro **fino alla fine**; «Oggi» è il
   portafoglio di oggi (`readTodayClasses`), mai la stima di fine mese. La revisione trimestrale legge la banda **salvata**, le
   tessere quella di prova.
+- **Un prezzo solo per le righe da fare** (`amountToday`): quote × prezzo di oggi nel calendario, nel fine piano e nella
+  traiettoria. In una revisione le rate non riscrivibili si **salvano** però come stavano.
+- **Quel che resta** (`residualEur`) è sempre soldi di oggi meno righe ancora da fare, mai la cifra pianificata: vale anche con
+  l'ultima rata comprata in parte.
+- **«Cambia il piano» stampa il conto che salva**: disponibilità e «Da comprare» vengono da `buildRevisedPlan`
+  (`liquidity`, `purchases`), non da un secondo calcolo.
+- **Finiti i mesi** non c'è una rata aperta (`findOpenInstallment`), né un rientro, né un effetto sulla revisione
+  (`resolvePlanEffects`): il verdetto dice quanto resta da chiudere.
+- **Una vendita del giorno di attivazione** si ordina per `createdAt`: Movimenti data le operazioni a inizio giornata.
 - **Suite**: `accumulationLivePlan` (i casi numerati della specifica e 400 piani casuali), `accumulationPlanEffect`,
   `accumulationPlanWrites`, `assetTransactionWriteTx` (due schede), e2e `accumulo.registra.spec.ts`. Punto cieco: il saldo che
   cambia **fuori** dall'app non alza la versione, lo ferma solo il controllo del saldo.
@@ -75,7 +84,7 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
 | D1 | Feature autonoma: tile separato da Piano, fuori da `PlanMode`/`buildPlanView`/dal verdetto della pagina. | il tile (oggi `QuestoMeseTile.tsx`, dentro la scheda Accumulo) montato accanto, non dentro, `PianoTile` |
 | D2 | Target del piano PER STRUMENTO, indipendenti dai target di Impostazioni. | `PlanPosition.targetPercentage` |
 | D3 | La liquidità è sempre `excluded`: B = valore posizioni + L. | `computeTotalPurchases` |
-| D4 | L = max(0, Σconti−riserva) + vendite fuori piano (da fare, al controvalore di oggi: D-A9) + E×(N−1), mese per mese (D-SP16); la riserva non si tocca mai. | `computeUsableLiquidity` |
+| D4 | L = max(0, Σconti − riserva + vendite fuori piano (da fare, al controvalore di oggi: D-A9) + E×(N−1)): lo zero si applica alla fine, così sotto la riserva entrate e vendite prima la ricostruiscono (D-SP16). In un piano avviato si tolgono anche gli acquisti in sospeso. | `computeUsableLiquidity` (bozza), `summarizeAvailability` (piano avviato) |
 | D5 | Fuori piano → venduti al mese 1, ricavo in L; sovrappesate → mai vendute. | `PlanDisposal`, `computeTotalPurchases` (una posizione sopra target riceve 0 in fase deficit) |
 | D6 | Gruppi proxy: un peso, un solo `buyAssetId` compra. | `resolvePositionStates` |
 | D7 | Nuovo strumento = asset reale a quantità 0, senza operazione d'apertura. | `AssetDialog` con `createEmpty` (§8, S3) |
@@ -205,7 +214,7 @@ disposal) resta quella che l'utente ha confermato finché non arriva un'azione d
 - Più candidati sulla stessa riga si sommano in un solo `LineMatch` (quantità e importo Σ); la
   confidenza combinata è `high` solo se OGNI candidato lo è.
 - Stati (`LineUiState`): `executed`/`lostLink` derivano dallo stato salvato (un id sparito dal ledger è
-  `lostLink`, mai silenzioso); `skipped` è terminale; un `planned` con un match diventa `toConfirm`; un
+  `lostLink`, mai silenzioso, e lo è anche un’operazione cambiata in Movimenti: `linkHolds` confronta strumento, quote e importo); `skipped` si riapre con «Annulla salto»; un `planned` con un match diventa `toConfirm`; un
   `planned` senza match E prima del mese corrente è `late`; altrimenti `todo`. Per una disposal, «mese
   corrente» è sempre il mese 1 del piano (D5): `late` significa «il piano è oltre il primo mese e la
   vendita non risulta ancora».
@@ -226,8 +235,8 @@ grezzo:
 | `executed` (con `transactionIds`) | Scollega (torna `planned`, pulisce i campi collegati) |
 | `executed` (manuale, senza `transactionIds`) | Segna da rifare |
 | `late` | Registra · Segna eseguita a mano · Salta |
-| `skipped` | nessuna |
-| `lostLink` | Scollega |
+| `skipped` | Annulla salto (torna `planned`) |
+| `lostLink` | Scollega; di un mese passato sta in «Da ricollegare», e anche nel Calendario |
 
 **«Ignora» non scrive nulla** (2026-09-18, S5): nessun campo dello schema registra un match rifiutato,
 quindi la scelta vive in `useLiveAccumuloPlan` (l'operazione ignorata torna un acquisto qualunque anche nel calcolo) e sparisce a un reload — a quel punto il candidato

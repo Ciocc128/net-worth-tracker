@@ -5,8 +5,10 @@
  * T = 720 (A) and 480 (B); calendar B4 · A1+B4 · A1+B4 · B4; carries of A 0, 180, 110, 40; residual 220 €.
  * Every expected figure is worked out by hand in the dossier.
  */
-import { describe, expect, it } from 'vitest';
-import type { Asset } from '@/types/assets';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { AccumulationPlan, Installment, InstallmentLine, PlanDisposal } from '@/types/accumulationPlan';
 import {
@@ -14,11 +16,15 @@ import {
   consecutiveSlots,
   projectPlanOutcome,
   resolvePositionStates,
+  projectClassTrajectory,
   scheduleInstallments,
   selectRewritableInstallments,
+  type AllocationCompare,
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
 import { buildRevisedPlan, moveCarries, resolveLivePlan, type LivePlanInput } from '@/lib/utils/accumulationLivePlan';
+import { captureLineWrite } from '@/lib/utils/accumulationPlanWrites';
+import { planLineActionSchema, planLinkSchema } from '@/lib/server/validation';
 
 const deps: PlanDeps = { valueOf: (a) => a.quantity * a.currentPrice, priceOf: (a) => a.currentPrice };
 
@@ -35,6 +41,7 @@ const PRICE: Record<string, number> = { A: 250, B: 30 };
 const line = (id: string, plannedQuantity: number, extra: Partial<InstallmentLine> = {}): InstallmentLine => ({
   positionId: `p${id}`, assetId: id, plannedQuantity, priceEurAtPlan: PRICE[id] ?? 100, plannedAmountEur: plannedQuantity * (PRICE[id] ?? 100), status: 'planned', ...extra,
 });
+const executedX = (quantity: number) => line('X', quantity, { status: 'executed', executedQuantity: quantity, executedAmountEur: quantity * 100 });
 const executed = (id: string, quantity: number): InstallmentLine =>
   line(id, quantity, { status: 'executed', executedQuantity: quantity, executedAmountEur: quantity * (PRICE[id] ?? 100) });
 
@@ -215,6 +222,87 @@ describe('what the plan may spend, month by month', () => {
     // 300 € available (not 600), position 7 shares (not 4): three shares.
     expect(shares(result.plan)).toEqual([3]);
     expect(result.settled.disposals[0].status).toBe('executed');
+    const [state] = resolvePositionStates(result.settled.positions, byId(asset('X', 7, 100), cash(300)), deps, result.settled.disposals);
+    expect(state.currentValueEur).toBe(700);
+  });
+
+  it('review D1: a sale dated the activation day finances the plan once, by when it was recorded', () => {
+    // Movimenti dates a trade at the start of its day; the plan starts at 13:00. 8 shares left, 2 × 100 € on the account.
+    const saleOf = (createdAt: string) => buy('t1', 'X', 2, 100, { type: 'sell', date: new Date('2026-11-15T00:00:00Z'), createdAt: new Date(createdAt) });
+    const plan = { ...onePosition(1, {}, [{ assetId: 'X', quantity: 2, estimatedProceedsEur: 200, status: 'planned' }]), activatedAt: new Date('2026-11-15T13:00:00Z') };
+    const read = (createdAt: string) => live(plan, [asset('X', 8, 100), cash(200)], { transactions: [saleOf(createdAt)], today: new Date('2026-11-15T16:00:00Z') });
+    const after = read('2026-11-15T14:00:00Z');
+    expect(after.lineStates['disposal:X']).toBe('toConfirm');
+    expect(shares(after.plan)).toEqual([2]);
+    // Recorded before the activation it is another sale: the plan's own is still to do, 200 + 200 €.
+    const before = read('2026-11-15T10:00:00Z');
+    expect(before.lineStates['disposal:X']).toBe('todo');
+    expect(shares(before.plan)).toEqual([4]);
+  });
+
+  it('review D2: a late share saved at 100 € and worth 200 € costs 200 € everywhere', () => {
+    const plan = onePosition(2);
+    plan.startMonth = '2026-10';
+    plan.installments = [{ index: 1, month: '2026-10', lines: [line('X', 1)], carryInEur: {} }, { index: 2, month: '2026-11', lines: [], carryInEur: {} }];
+    const assets = [asset('X', 0, 200), cash(400)];
+    const { plan: read, settled } = live(plan, assets);
+    // 400 − 200 owed = 200 → one more share: 2 shares, 400 €, nothing left.
+    expect(shares(read)).toEqual([1, 1]);
+    expect(read.installments[0].lines[0].plannedAmountEur).toBe(200);
+    const outcome = projectPlanOutcome(resolvePositionStates(plan.positions, byId(...assets), deps), settled.installments, settled.residualEur!, byId(...assets), plan.positions, deps);
+    expect(outcome.positions[0].finalValueEur).toBe(400);
+    // The same on the stored plan, whose late line still says 100 €.
+    expect(projectPlanOutcome(resolvePositionStates(plan.positions, byId(...assets), deps), plan.installments, 0, byId(...assets), plan.positions, deps).positions[0].finalValueEur).toBe(200);
+    const seen: Record<string, number>[] = [];
+    const compare = ((list: Asset[]) => {
+      seen.push(Object.fromEntries(list.map((a) => [a.id, deps.valueOf(a)])));
+      return { byAssetClass: {} };
+    }) as unknown as AllocationCompare;
+    for (const installments of [settled.installments, [plan.installments[0], settled.installments[1]]]) {
+      seen.length = 0;
+      projectClassTrajectory({ plan: { ...settled, installments }, allAssets: assets, installments, targets: {} as AssetAllocationTarget, band: { type: 'fixed', pp: 5 }, compare, currentIndex: 2 });
+      expect(seen[seen.length - 1]).toEqual({ X: 400, conto: 0 });
+    }
+  });
+
+  it('review D3: an unpriced purchase already in the ledger does not commit its money again', () => {
+    const position = (id: string) => ({ id: `p${id}`, label: id, targetPercentage: 50, memberAssetIds: [id], buyAssetId: id });
+    const plan = basePlan({
+      startMonth: '2026-11', months: 2, positions: [position('X'), position('Y')],
+      installments: [
+        { index: 1, month: '2026-11', lines: [line('X', 1)], carryInEur: {} },
+        { index: 2, month: '2026-12', lines: [], carryInEur: {} },
+      ],
+    });
+    const result = live(plan, [asset('X', 1, 0), asset('Y', 0, 100), cash(100)], { transactions: [buy('t1', 'X', 1, 100)] });
+    expect(result.lineStates['1:pX']).toBe('toConfirm');
+    const ofY = result.plan.installments.flatMap((i) => i.lines).filter((l) => l.assetId === 'Y').reduce((sum, l) => sum + l.plannedQuantity, 0);
+    expect(ofY).toBe(1);
+  });
+
+  it('review D5: the last installment bought in part leaves the real money, to confirm or confirmed', () => {
+    const plan = onePosition(1);
+    plan.installments[0].lines = [line('X', 3)];
+    const toConfirm = live(plan, [asset('X', 1, 100), cash(200)], { transactions: [buy('t1', 'X', 1, 100)] });
+    expect(toConfirm.lineStates['1:pX']).toBe('toConfirm');
+    expect(toConfirm.settled.residualEur).toBe(200);
+    plan.installments[0].lines = [line('X', 3, { status: 'executed', executedQuantity: 1, executedAmountEur: 100, transactionIds: ['t1'] })];
+    plan.residualEur = 0;
+    const confirmed = live(plan, [asset('X', 1, 100), cash(200)], { transactions: [buy('t1', 'X', 1, 100)] });
+    expect(confirmed.rewritableIndexes).toEqual([]);
+    expect(confirmed.settled.residualEur).toBe(200);
+  });
+
+  it('review B1: a price in cents leaves a carry of nothing, and the calendar passes the server’s schemas', () => {
+    // 600,06 € over two months at 100,01 €: 3 shares and 300,03 € each, to the cent.
+    const plan = onePosition(2);
+    const result = live(plan, [asset('X', 0, 100.01), cash(600.06)]);
+    expect(shares(result.plan)).toEqual([3, 3]);
+    for (const installment of result.plan.installments) expect(installment.carryInEur.pX).toBeGreaterThanOrEqual(0);
+    const write = JSON.parse(JSON.stringify(captureLineWrite(result, { kind: 'installment', index: 1, positionId: 'pX' })));
+    expect(planLinkSchema.safeParse({ planId: 'plan', ...write }).success).toBe(true);
+    const trade = { id: 't1', assetId: 'X', type: 'buy', date: '2026-11-10T00:00:00.000Z', quantity: 3, priceEur: 100.01 };
+    expect(planLineActionSchema.safeParse({ action: 'confirm', ...write, trades: [trade] }).success).toBe(true);
   });
 
   it('case 21: under the reserve the inflow rebuilds it first', () => {
@@ -242,16 +330,21 @@ describe('what the plan may spend, month by month', () => {
 });
 
 describe('which installments follow today’s prices', () => {
-  it('none after the last month: the saved plan stands', () => {
+  it('none after the last month: the saved shares stand, read at today’s price', () => {
     const plan = basePlan();
     const result = resolveLivePlan({ plan, transactions: [], assetsById: byId(asset('A', 0, 500), asset('B', 4, 30), cash(1080)), deps, today: new Date('2027-03-10T12:00:00Z'), ready: true });
     expect(result.rewritableIndexes).toEqual([]);
-    expect(result.plan.installments).toEqual(plan.installments);
+    expect([2, 3, 4].map((i) => bought(result.plan, i))).toEqual(['A1 B4', 'A1 B4', 'B4']);
+    // A went from 250 to 500 €: 500 + 4 × 30.
+    expect(result.plan.installments[1].lines.map((l) => l.plannedAmountEur)).toEqual([500, 120]);
   });
 
-  it('before the start the first installment is already live', () => {
+  it('before the start the first installment is already live, and no inflow has arrived for it', () => {
     const plan = basePlan({}, [line('B', 4)]);
     expect(selectRewritableInstallments(plan, 0).map((i) => i.index)).toEqual([1, 2, 3, 4]);
+    // One share affordable today, 100 € more only for the second month.
+    const early = live(onePosition(2, { monthlyInflowEur: 100 }), [asset('X', 0, 100), cash(100)], { today: new Date('2026-10-15T12:00:00Z') });
+    expect(shares(early.plan)).toEqual([1, 1]);
   });
 
   it('while the ledger loads: the saved figures, not live', () => {
@@ -305,6 +398,45 @@ describe('«Rivedi il piano» on the same calculation', () => {
     if (!result.ok) throw new Error(result.issue);
     expect(result.firstIndex).toBe(4);
     expect(result.plan.installments.slice(0, 3)).toEqual(plan.installments.slice(0, 3));
+  });
+
+  it('a revision writes the late lines as they were saved, not at today’s price', () => {
+    const plan = basePlan();
+    const december = new Date('2026-12-15T12:00:00Z');
+    const result = buildRevisedPlan(plan, same(plan, 2), { ...context, assetsById: byId(asset('A', 0, 500), asset('B', 4, 30), cash(1080)), today: december });
+    if (!result.ok) throw new Error(result.issue);
+    expect(result.plan.installments.slice(0, 2)).toEqual(plan.installments.slice(0, 2));
+  });
+
+  describe('review D4: what the dialog prints is what the calendar spends', () => {
+    const revise = (plan: AccumulationPlan, list: Asset[], remainingMonths: number, today = NOVEMBER) => {
+      const { monthlyInflowEur, reserveEur } = plan.liquidity;
+      const result = buildRevisedPlan(plan, { monthlyInflowEur, reserveEur, remainingMonths, positions: plan.positions, disposals: [] }, { assetsById: byId(...list), deps, today, transactions: [] });
+      if (!result.ok) throw new Error(result.issue);
+      return result;
+    };
+
+    it('the current month is worked, no cash, one installment left, inflow 200 € → 200 €, two shares', () => {
+      const plan = onePosition(2, { monthlyInflowEur: 200 });
+      plan.installments[0].lines = [executedX(1)];
+      const { liquidity, purchases } = revise(plan, [asset('X', 1, 100), cash(0)], 1);
+      expect(liquidity).toMatchObject({ L: 200, inflowMonths: 1, inflowTotalEur: 200, committedEur: 0, installments: 1 });
+      expect(purchases).toEqual({ pX: { amountEur: 200, quantity: 2 } });
+    });
+
+    it('case 23: 300 € less 200 € owed by a later month → 100 €, one share', () => {
+      const plan = onePosition(2);
+      plan.installments[1].lines = [line('X', 2), { ...line('X', 1), positionId: 'gone', status: 'skipped' }];
+      const { liquidity, purchases } = revise(plan, [asset('X', 0, 100), cash(300)], 2);
+      expect(liquidity).toMatchObject({ L: 100, committedEur: 200, installments: 1 });
+      expect(purchases).toEqual({ pX: { amountEur: 100, quantity: 1 } });
+    });
+
+    it('cases 21 and 22: under the reserve, 100 € and not the whole inflow or sale', () => {
+      expect(revise(onePosition(2, { reserveEur: 300, monthlyInflowEur: 200 }), [asset('X', 0, 100), cash(200)], 2).liquidity.L).toBe(100);
+      const sale: PlanDisposal = { assetId: 'S', monthIndex: 2, estimatedProceedsEur: 200, status: 'planned' };
+      expect(revise(onePosition(2, { reserveEur: 300 }, [sale]), [asset('X', 0, 100), asset('S', 2, 100), cash(200)], 2).liquidity.L).toBe(100);
+    });
   });
 
   it('ending the plan before a worked installment is refused', () => {
@@ -367,5 +499,48 @@ describe('invariant: at still prices the live calendar is the saved one', () => 
         money += monthlyInflowEur - spent;
       }
     }
+  });
+
+  it('200 random plans with sales, late, worked and unpriced lines: the money adds up, counted here on its own', () => {
+    const next = random(418);
+    const between = (a: number, b: number) => a + next() * (b - a);
+    let checked = 0;
+    for (let trial = 0; trial < 200; trial++) {
+      const count = 2 + Math.floor(between(0, 3));
+      const months = 3 + Math.floor(between(0, 5));
+      const current = 2;
+      const reserveEur = Math.round(between(0, 800));
+      const inflow = Math.round(between(0, 500));
+      const money = Math.round(between(200, 6000));
+      const saleMonth = current + Math.floor(between(0, months - current + 1));
+      const unpricedId = next() < 0.3 ? 'i0' : null;
+      const assets = Array.from({ length: count }, (_, i) => asset(`i${i}`, Math.floor(between(0, 6)), `i${i}` === unpricedId ? 0 : Math.round(between(10, 300))));
+      const lineOf = (i: number, status: InstallmentLine['status']) => ({ ...line(`i${i}`, 1), status });
+      const worked = months > 3 && next() < 0.5 ? months - 1 : null;
+      const plan = basePlan({
+        startMonth: '2026-10', months, disposals: [{ assetId: 'S', monthIndex: saleMonth, estimatedProceedsEur: 500, status: 'planned' }],
+        liquidity: { sourceCashAssetIds: ['conto'], reserveEur, monthlyInflowEur: inflow },
+        positions: assets.map((a) => ({ id: `p${a.id}`, label: a.id, targetPercentage: 100 / count, memberAssetIds: [a.id], buyAssetId: a.id })),
+        installments: consecutiveSlots('2026-10', months).map((slot) => ({
+          ...slot, carryInEur: {},
+          lines: slot.index === 1 ? [lineOf(1, 'planned')] : slot.index === worked ? [lineOf(0, 'skipped'), lineOf(1, 'planned')] : unpricedId ? [lineOf(0, 'planned')] : [],
+        })),
+      });
+      const all = [...assets, asset('S', 5, 100), cash(money)];
+      const { plan: read } = live(plan, all);
+      const priceOf = (l: InstallmentLine) => all.find((a) => a.id === l.assetId)!.currentPrice || 100;
+      const due = (upTo: number) => read.installments.filter((i) => i.index <= upTo).flatMap((i) => i.lines).filter((l) => l.status === 'planned').reduce((sum, l) => sum + l.plannedQuantity * priceOf(l), 0);
+      const moneyAt = (m: number) => money - reserveEur + (saleMonth <= m ? 500 : 0) + inflow * (m - current) - due(m);
+      const fixed = read.installments.flatMap((i) => i.lines.filter((l) => l.status === 'planned' && (i.index === 1 || i.index === worked || l.assetId === unpricedId)));
+      const calculated = read.installments.flatMap((i) => i.lines).filter((l) => l.status === 'planned').length > fixed.length;
+      if (calculated) {
+        checked++;
+        // As soon as the calculation buys something, no month ends under the reserve from there on.
+        const from = read.installments.find((i) => i.index >= current && i.index !== worked && i.lines.some((l) => l.assetId !== unpricedId))!.index;
+        for (let m = from; m <= months; m++) expect(moneyAt(m), `trial ${trial}, month ${m}`).toBeGreaterThanOrEqual(-1e-6);
+      }
+      expect(read.residualEur, `trial ${trial}`).toBeCloseTo(Math.max(0, moneyAt(months)), 6);
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 });

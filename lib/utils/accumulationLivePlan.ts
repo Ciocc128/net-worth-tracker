@@ -14,6 +14,7 @@ import type { AssetTransaction } from '@/types/assetTransactions';
 import type { AccumulationPlan, Installment, InstallmentLine, PlanDisposal, PlanLiquidity, PlanPosition } from '@/types/accumulationPlan';
 import {
   addMonths,
+  amountToday,
   computeAvailability,
   computeUsableLiquidity,
   isIntactInstallment,
@@ -27,8 +28,10 @@ import {
   scheduleInstallments,
   selectRewritableInstallments,
   sumSourceCash,
+  summarizeAvailability,
   toMonthKey,
   type AllocationCompare,
+  type AvailabilityInput,
   type CommittedSpend,
   type DraftPreview,
   type PlanDeps,
@@ -85,12 +88,6 @@ interface OwedLine {
   line: InstallmentLine;
 }
 
-function amountToday(line: InstallmentLine, assetsById: Map<string, Asset>, deps: PlanDeps): number {
-  const asset = assetsById.get(line.assetId);
-  const price = asset ? deps.priceOf(asset) : 0;
-  return price > 0 ? line.plannedQuantity * price : line.plannedAmountEur;
-}
-
 /** The state a line belongs to: by id, or by instrument when a revision replaced the position. */
 function stateOfLine(states: PositionState[], positions: PlanPosition[], line: InstallmentLine): PositionState | undefined {
   const owner = positions.find((p) => p.id === line.positionId) ?? positions.find((p) => p.memberAssetIds.includes(line.assetId));
@@ -110,12 +107,28 @@ function withoutTrades(states: PositionState[], sourceCashEur: number, liquidity
 }
 
 export function resolveLivePlan(input: LivePlanInput): LivePlan {
+  return calculateLivePlan(input).live;
+}
+
+interface LiveCalculation {
+  live: LivePlan;
+  /** What the rewritable installments may spend, on today's real portfolio. */
+  liquidity: UsableLiquidity;
+  /** Today's positions with the lines already owed counted as bought. */
+  states: PositionState[];
+}
+
+function calculateLivePlan(input: LivePlanInput): LiveCalculation {
   const { plan, transactions, assetsById, deps, today, ready, ignored = new Set<string>() } = input;
   const currentIndex = monthIndexOf(plan, toMonthKey(today));
   const sourceCashEur = sumSourceCash(plan.liquidity, assetsById, deps);
   const savedMatching = matchPlanExecutions(plan, transactions, today, !ready, ignored);
   if (!ready || plan.status !== 'active') {
-    return { plan, settled: plan, live: false, currentIndex, rewritableIndexes: [], ...savedMatching, sourceCashEur, shortfallEur: 0 };
+    return {
+      live: { plan, settled: plan, live: false, currentIndex, rewritableIndexes: [], ...savedMatching, sourceCashEur, shortfallEur: 0 },
+      liquidity: computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, deps),
+      states: resolvePositionStates(plan.positions, assetsById, deps, plan.disposals),
+    };
   }
 
   const first = Math.max(1, currentIndex);
@@ -127,29 +140,43 @@ export function resolveLivePlan(input: LivePlanInput): LivePlan {
 
   const ownedStates = resolvePositionStates(plan.positions, assetsById, deps, disposals);
   const unpriced = new Set(ownedStates.filter((s) => s.unpriced).map((s) => s.positionId));
+  // A line whose trade is already in the ledger owes nothing, with a price or without: its money has left.
   const isOwed = (installment: Installment, line: InstallmentLine) =>
-    line.status === 'planned' && (rewritableIndexes.includes(installment.index) ? unpriced.has(line.positionId) : !inside.has(installmentLineKey(installment.index, line.positionId)));
+    line.status === 'planned' &&
+    !inside.has(installmentLineKey(installment.index, line.positionId)) &&
+    (!rewritableIndexes.includes(installment.index) || unpriced.has(line.positionId));
   // Without a price a position keeps its saved lines: their amount is committed once, never recomputed.
   const owed: OwedLine[] = plan.installments.flatMap((installment) =>
     installment.lines.filter((line) => isOwed(installment, line)).map((line) => ({ index: installment.index, line }))
   );
 
-  const calculate = (base: { states: PositionState[]; sourceCashEur: number }, due: OwedLine[], slots: ScheduleSlot[], carryInEur: Record<string, number>) => {
+  const costOf = (line: InstallmentLine) => amountToday(line, assetsById.get(line.assetId), deps.priceOf);
+  /** The positions and the money with `due` counted as bought. */
+  const commit = (base: { states: PositionState[]; sourceCashEur: number }, due: OwedLine[]) => {
     const states = base.states.map((s) => ({ ...s }));
     const committed: CommittedSpend[] = due.map(({ index, line }) => {
-      const amountEur = amountToday(line, assetsById, deps);
+      const amountEur = costOf(line);
       const state = stateOfLine(states, plan.positions, line);
       if (state) state.currentValueEur += amountEur;
       return { index, amountEur };
     });
-    const availability = computeAvailability({
-      sourceCashEur: base.sourceCashEur, liquidity: plan.liquidity, disposals, committed, assetsById, deps, currentIndex: first, lastIndex: plan.months,
-    });
-    return scheduleInstallments({ states, slots, availability, carryInEur });
+    const money: AvailabilityInput = {
+      sourceCashEur: base.sourceCashEur, liquidity: plan.liquidity, disposals, committed, assetsById, deps, currentIndex: first, lastIndex: Math.max(plan.months, first),
+    };
+    return { states, money };
   };
+  const calculate = (base: Parameters<typeof commit>[0], due: OwedLine[], slots: ScheduleSlot[], carryInEur: Record<string, number>) => {
+    const { states, money } = commit(base, due);
+    return scheduleInstallments({ states, slots, availability: computeAvailability(money), carryInEur });
+  };
+  const owned = { states: ownedStates, sourceCashEur };
 
-  let installments = plan.installments;
-  let residualEur = plan.residualEur;
+  // A line outside the calculation keeps its shares and is read at today's price everywhere (§ 5.2).
+  let installments = plan.installments.map((saved) =>
+    rewritableIndexes.includes(saved.index) || !saved.lines.some((line) => line.status === 'planned')
+      ? saved
+      : { ...saved, lines: saved.lines.map((line) => (line.status === 'planned' ? { ...line, plannedAmountEur: costOf(line) } : line)) }
+  );
   if (rewritable.length > 0) {
     const [open, ...later] = rewritable;
     const linked = collectLinkedIds(plan);
@@ -172,20 +199,18 @@ export function resolveLivePlan(input: LivePlanInput): LivePlan {
     }
 
     let calculated = schedule.installments;
-    residualEur = schedule.residualEur;
     if (proposed.size > 0 && later.length > 0) {
-      // From the next month on, the real portfolio counts: what was actually bought, at what it actually cost.
+      // After the open installment the real portfolio counts: what was actually bought, at what it actually cost.
       const stillToDo = calculated[0].lines.filter((line) => !proposed.has(line.positionId)).map((line) => ({ index: open.index, line }));
-      const next = calculate({ states: ownedStates, sourceCashEur }, [...owed, ...stillToDo], later, calculated[1].carryInEur);
+      const next = calculate(owned, [...owed, ...stillToDo], later, calculated[1].carryInEur);
       calculated = [calculated[0], ...next.installments];
-      residualEur = next.residualEur;
     }
 
     const byIndex = new Map(calculated.map((i) => [i.index, i]));
-    installments = plan.installments.map((saved) => {
+    installments = installments.map((saved) => {
       const live = byIndex.get(saved.index);
       if (!live) return saved;
-      const keptCarry = Object.fromEntries([...unpriced].map((id) => [id, saved.carryInEur?.[id] ?? 0]));
+      const keptCarry = Object.fromEntries([...unpriced].map((id) => [id, Math.max(0, saved.carryInEur?.[id] ?? 0)]));
       return {
         index: saved.index,
         month: saved.month,
@@ -195,24 +220,34 @@ export function resolveLivePlan(input: LivePlanInput): LivePlan {
     });
   }
 
-  const livePlan: AccumulationPlan = { ...plan, installments, residualEur };
-  const { matches, lineStates } = matchPlanExecutions(livePlan, transactions, today, false, ignored);
-  const dueNowEur = owed.reduce((sum, { index, line }) => (index <= first || currentIndex > plan.months ? sum + amountToday(line, assetsById, deps) : sum), 0);
+  const { matches, lineStates } = matchPlanExecutions({ ...plan, installments }, transactions, today, false, ignored);
+  const settledPlan = settlePlan({ ...plan, installments }, matches);
+  // What is left at the end: today's real money, less every line still to do. Never the planned figure, which a
+  // partial purchase or a month closed differently would leave behind (D-SP18).
+  const stillDue = settledPlan.installments.flatMap(({ index, lines }) => lines.filter((line) => line.status === 'planned').map((line) => ({ index, line })));
+  const { money: moneyAtEnd } = commit(owned, stillDue);
+  const residualEur = computeAvailability(moneyAtEnd)[moneyAtEnd.lastIndex];
+  const dueNowEur = owed.reduce((sum, { index, line }) => (index <= first || currentIndex > plan.months ? sum + costOf(line) : sum), 0);
   const salesNowEur = disposals
     .filter((d) => d.status === 'planned' && (d.monthIndex ?? 1) <= first)
     .reduce((sum, d) => sum + proceedsOfDisposal(d, assetsById.get(d.assetId), deps), 0);
   const shortfallEur = Math.max(0, dueNowEur - Math.max(0, sourceCashEur - plan.liquidity.reserveEur + salesNowEur));
 
+  const { states, money } = commit(owned, owed);
   return {
-    plan: livePlan,
-    settled: settlePlan(livePlan, matches),
-    live: true,
-    currentIndex,
-    rewritableIndexes,
-    matches,
-    lineStates,
-    sourceCashEur,
-    shortfallEur: shortfallEur < 0.01 ? 0 : shortfallEur,
+    live: {
+      plan: { ...plan, installments, residualEur },
+      settled: { ...settledPlan, residualEur },
+      live: true,
+      currentIndex,
+      rewritableIndexes,
+      matches,
+      lineStates,
+      sourceCashEur,
+      shortfallEur: shortfallEur < 0.01 ? 0 : shortfallEur,
+    },
+    liquidity: summarizeAvailability(money, rewritableIndexes[rewritableIndexes.length - 1] ?? money.lastIndex, rewritableIndexes.length),
+    states,
   };
 }
 
@@ -241,7 +276,17 @@ function settlePlan(plan: AccumulationPlan, matches: LineMatch[]): AccumulationP
 // ---------------------------------------------------------------------------
 
 export type RevisedPlanResult =
-  | { ok: true; plan: AccumulationPlan; settled: AccumulationPlan; firstIndex: number; liquidity: UsableLiquidity }
+  | {
+      ok: true;
+      plan: AccumulationPlan;
+      settled: AccumulationPlan;
+      firstIndex: number;
+      /** The figures the calendar was computed with: what the dialog prints. */
+      liquidity: UsableLiquidity;
+      states: PositionState[];
+      /** positionId → what the rewritten installments still have to buy. */
+      purchases: Record<string, { amountEur: number; quantity: number }>;
+    }
   | { ok: false; issue: 'nothing_to_revise' | 'months_range' | 'sale_month_range' | 'worked_installment' }
   | { ok: false; issue: 'duplicate_asset'; assetId: string };
 
@@ -322,19 +367,33 @@ export function buildRevisedPlan(
       carryInEur: moveCarries(saved?.carryInEur ?? {}, plan.positions, revision.positions),
     };
   });
-  const revised = resolveLivePlan({
+  const { live: revised, liquidity, states } = calculateLivePlan({
     ...context,
     ready: true,
     plan: { ...plan, months, liquidity: liquiditySettings, positions: revision.positions, disposals, installments },
   });
 
+  const purchases: Extract<RevisedPlanResult, { ok: true }>['purchases'] = {};
+  for (const installment of revised.settled.installments) {
+    if (!revised.rewritableIndexes.includes(installment.index)) continue;
+    for (const line of installment.lines) {
+      if (line.status !== 'planned') continue;
+      const { amountEur, quantity } = purchases[line.positionId] ?? { amountEur: 0, quantity: 0 };
+      purchases[line.positionId] = { amountEur: amountEur + line.plannedAmountEur, quantity: quantity + line.plannedQuantity };
+    }
+  }
+
   return {
     ok: true,
     firstIndex: k,
     settled: revised.settled,
-    liquidity: computeUsableLiquidity(liquiditySettings, assetsById, disposals, revision.remainingMonths, deps),
+    liquidity,
+    states,
+    purchases,
     plan: {
       ...revised.plan,
+      // Only the rewritable installments are written: the others are READ at today's price, and stay as saved.
+      installments: revised.plan.installments.map((live, i) => (revised.rewritableIndexes.includes(live.index) ? live : installments[i])),
       revisions: [
         ...(plan.revisions ?? []),
         {
@@ -382,6 +441,7 @@ export function buildRevisionPreview(
         ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),
       ],
       unpricedPositionIds: states.filter((s) => s.unpriced).map((s) => s.positionId),
+      states: result.states,
     },
   };
 }

@@ -6,7 +6,7 @@
  * `ClassDriftChart` draws the trajectory (D11: solid where measured, dashed where projected);
  * under it, one row per installment — month, total, the class drift after that rata (grey while
  * only projected), a status chip — that expands into its lines on a tap, with the manual actions of a line (mark it
- * executed by hand, skip it, undo that). The calendar is the LIVE one (doc/accumulo-semplice § 5.1): the first line
+ * executed by hand, skip it, undo that, unlink it from its trades). The calendar is the LIVE one (doc/accumulo-semplice § 5.1): the first line
  * closed here saves it, exactly as in the tile; the trades of Movimenti are confirmed only from the tile.
  */
 import { useMemo, useState } from 'react';
@@ -15,10 +15,10 @@ import { ASSET_CLASS_LABELS, type RebalanceBand } from '@/lib/utils/allocationUt
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { installmentLineLabel, liveClassEntries, projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
 import { installmentLineKey, type LineUiState } from '@/lib/utils/accumulationPlanMatching';
-import { captureLineWrite, type PlanLinePatch, type PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
+import { captureLineWrite, type PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import type { LivePlan } from '@/lib/utils/accumulationLivePlan';
 import { summarizeInstallment } from '@/lib/utils/accumuloSummary';
-import { usePendingPlanWrites, useWritePlanLine } from '@/lib/hooks/useAccumulationPlan';
+import { usePendingPlanWrites, useWritePlanLine, type PlanLineAction } from '@/lib/hooks/useAccumulationPlan';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,8 @@ import {
   ACCUMULO_ACTION_MARK_EXECUTED,
   ACCUMULO_ACTION_SKIP,
   ACCUMULO_ACTION_UNDO_EXECUTED,
+  ACCUMULO_ACTION_UNDO_SKIP,
+  ACCUMULO_ACTION_UNLINK,
   ACCUMULO_CALENDAR_TITLE,
   ACCUMULO_LINE_STATUS_LABEL,
   describeAccumuloModalEyebrow,
@@ -74,10 +76,10 @@ export function AccumulationCalendarDialog({ open, onClose, live, ownerId, allAs
     [open, settled, allAssets, targets, band, currentIndex],
   );
 
-  const writeLine = async (write: PlanLineWrite, patch: PlanLinePatch) => {
+  const writeLine = async (write: PlanLineWrite, action: PlanLineAction) => {
     setWriteError(null);
     try {
-      await writeLineMutation.mutateAsync({ planId: plan.id, write, action: { kind: 'patch', patch } });
+      await writeLineMutation.mutateAsync({ planId: plan.id, write, action });
       setManualLine(null);
     } catch (error) {
       setWriteError(describeWriteError(error));
@@ -170,14 +172,19 @@ export function AccumulationCalendarDialog({ open, onClose, live, ownerId, allAs
                                 >
                                   {ACCUMULO_ACTION_MARK_EXECUTED}
                                 </Button>
-                                <Button variant="outline" className="h-11 px-2 text-[11px] desktop:h-7" disabled={disabled} onClick={() => void writeLine(capture(), { status: 'skipped' })}>
+                                <Button variant="outline" className="h-11 px-2 text-[11px] desktop:h-7" disabled={disabled} onClick={() => void writeLine(capture(), { kind: 'patch', patch: { status: 'skipped' } })}>
                                   {ACCUMULO_ACTION_SKIP}
                                 </Button>
                               </span>
                             )}
-                            {!isDemo && status === 'executed' && !line.transactionIds?.length && (
-                              <Button variant="outline" className="h-11 shrink-0 px-2 text-[11px] desktop:h-7" disabled={disabled} onClick={() => void writeLine(capture(), { status: 'planned' })}>
-                                {ACCUMULO_ACTION_UNDO_EXECUTED}
+                            {!isDemo && (status === 'lostLink' || (status === 'executed' && !!line.transactionIds?.length)) && (
+                              <Button variant="outline" className="h-11 shrink-0 px-2 text-[11px] desktop:h-7" disabled={disabled} onClick={() => void writeLine(capture(), { kind: 'unlink' })}>
+                                {ACCUMULO_ACTION_UNLINK}
+                              </Button>
+                            )}
+                            {!isDemo && (status === 'skipped' || (status === 'executed' && !line.transactionIds?.length)) && (
+                              <Button variant="outline" className="h-11 shrink-0 px-2 text-[11px] desktop:h-7" disabled={disabled} onClick={() => void writeLine(capture(), { kind: 'patch', patch: { status: 'planned' } })}>
+                                {status === 'skipped' ? ACCUMULO_ACTION_UNDO_SKIP : ACCUMULO_ACTION_UNDO_EXECUTED}
                               </Button>
                             )}
                           </div>
@@ -186,7 +193,7 @@ export function AccumulationCalendarDialog({ open, onClose, live, ownerId, allAs
                               value={manualLine}
                               onChange={(figures) => setManualLine({ ...manualLine, ...figures })}
                               onCancel={() => setManualLine(null)}
-                              onSave={({ quantity, amount }) => void writeLine(manualLine.write, { status: 'executed', executedQuantity: quantity, executedAmountEur: amount })}
+                              onSave={({ quantity, amount }) => void writeLine(manualLine.write, { kind: 'patch', patch: { status: 'executed', executedQuantity: quantity, executedAmountEur: amount } })}
                               inputClassName="h-8"
                               buttonClassName="h-8 px-2 text-[11px]"
                             />

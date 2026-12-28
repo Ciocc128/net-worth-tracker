@@ -89,8 +89,11 @@ test.describe('la rata registrata in un solo passaggio', () => {
     await save(page);
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
     expect(await trades()).toHaveLength(2);
-    // The installment is closed: its measurement follows, on the portfolio that has both purchases.
-    await expect.poll(async () => !!(await stored('accumulationPlans', PLAN_ID))!.installments[2].measurement, { timeout: 30_000 }).toBe(true);
+    // The installment is closed: its measurement follows, taken after the closing on the portfolio that has both purchases.
+    const closed = async () => (await stored('accumulationPlans', PLAN_ID))!.installments[2];
+    await expect.poll(async () => !!(await closed()).measurement, { timeout: 30_000 }).toBe(true);
+    const { measurement, confirmedAt } = await closed();
+    expect(measurement.measuredAt.toMillis()).toBeGreaterThanOrEqual(confirmedAt.toMillis());
   });
 
   test('un acquisto già in Movimenti: rifiutato se cambia prima della conferma, poi confermato e scollegato', async ({ page }) => {
@@ -119,5 +122,34 @@ test.describe('la rata registrata in un solo passaggio', () => {
     await row(page).getByRole('button', { name: 'Scollega' }).click({ timeout: 30_000 });
     await expect.poll(async () => (await line()).status, { timeout: 30_000 }).toBe('planned');
     expect((await stored('assetTransactions', TRADE_ID))!.planRef).toBeUndefined();
+  });
+
+  test('una riga saltata dal Calendario si riapre; un’operazione collegata e poi modificata si scollega', async ({ page }) => {
+    test.slow();
+    await open(page);
+    await tile(page).getByRole('button', { name: 'Calendario' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { expanded: false }).nth(2).click();
+    const planned = dialog.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Salta' }) }).last();
+    await expect(planned).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Salta' }).first().click();
+    await expect.poll(async () => (await line()).status, { timeout: 30_000 }).toBe('skipped');
+    await dialog.getByRole('button', { name: 'Annulla salto' }).click({ timeout: 30_000 });
+    await expect.poll(async () => (await line()).status, { timeout: 30_000 }).toBe('planned');
+
+    const now = new Date();
+    const planRef = { planId: PLAN_ID, kind: 'installment', index: 3, positionId: (await line()).positionId };
+    await (await doc('assetTransactions', TRADE_ID)).set({
+      userId: UID, assetId: ASSET_IDS[0], type: 'buy', date: now, quantity: 1, pricePerUnit: 200, priceEur: 200, currency: 'EUR', planRef, createdAt: now, updatedAt: now,
+    });
+    const plan = await doc('accumulationPlans', PLAN_ID);
+    const { installments } = (await plan.get()).data()!;
+    const linked = installments[2].lines.find((l: { assetId: string }) => l.assetId === ASSET_IDS[0]);
+    Object.assign(linked, { status: 'executed', transactionIds: [TRADE_ID], executedQuantity: 1, executedAmountEur: 100 });
+    await plan.update({ installments });
+    await open(page);
+    await expect(row(page)).toContainText('Collegamento perso', { timeout: 30_000 });
+    await row(page).getByRole('button', { name: 'Scollega' }).click();
+    await expect.poll(async () => (await line()).status, { timeout: 30_000 }).toBe('planned');
   });
 });

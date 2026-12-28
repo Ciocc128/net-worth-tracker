@@ -62,7 +62,7 @@ import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTr
 import { useAnnualCashflow } from '@/lib/hooks/useAnnualCashflow';
 import type { LiveAccumulo } from '@/lib/hooks/useLiveAccumuloPlan';
 import type { ModelWrite } from '@/lib/services/modelPortfolioService';
-import { buildRevisionPreview } from '@/lib/utils/accumulationLivePlan';
+import { buildRevisedPlan, buildRevisionPreview, type RevisedPlanResult } from '@/lib/utils/accumulationLivePlan';
 import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { useChartColors } from '@/lib/hooks/useChartColors';
@@ -132,6 +132,7 @@ import {
   ACCUMULO_ACTION_UNGROUP,
   ACCUMULO_ELLIPSIS,
   ACCUMULO_STEP1_INFLOW,
+  ACCUMULO_STEP1_L_COMMITTED,
   ACCUMULO_STEP1_L_DISPOSALS,
   ACCUMULO_STEP1_L_HEADLINE,
   ACCUMULO_STEP1_L_MONTHLY,
@@ -305,14 +306,17 @@ interface PreviewContext extends Pick<AccumulationPlanDialogProps, 'revise' | 'a
   assetsById: Map<string, Asset>;
 }
 
-/** What `from` leads to: a new plan's calendar, or this plan's with the revision applied. A refusal instead of figures. */
-function previewOf(from: AccumulationPlanDraft, { plan, revise, allAssets, assetsById, targets, band }: PreviewContext): { preview: DraftPreview | null; refusal: string | null } {
-  const context = { allAssets, targets, band, compare: compareAllocations, deps: DEPS };
-  if (!plan || !revise) return { preview: buildDraftPreview({ draft: from, ...context }), refusal: null };
-  const result = buildRevisionPreview(plan, revisionOf(plan, from), { ...context, assetsById, today: revise.today, transactions: revise.transactions, ignored: revise.ignored });
-  if (result.ok) return { preview: result.preview, refusal: null };
+function describeRevisionRefusal(result: Extract<RevisedPlanResult, { ok: false }>, assetsById: Map<string, Asset>): string {
   const label = result.issue === 'duplicate_asset' ? (assetsById.get(result.assetId)?.name ?? DELETED_INSTRUMENT_LABEL) : '';
-  return { preview: null, refusal: describeDraftIssue(result.issue === 'duplicate_asset' ? { code: result.issue, label } : { code: result.issue }) };
+  return describeDraftIssue(result.issue === 'duplicate_asset' ? { code: result.issue, label } : { code: result.issue });
+}
+
+/** What `from` leads to: a new plan's calendar, or this plan's with the revision applied. None when it is refused. */
+function previewOf(from: AccumulationPlanDraft, { plan, revise, allAssets, assetsById, targets, band }: PreviewContext): DraftPreview | null {
+  const context = { allAssets, targets, band, compare: compareAllocations, deps: DEPS };
+  if (!plan || !revise) return buildDraftPreview({ draft: from, ...context });
+  const result = buildRevisionPreview(plan, revisionOf(plan, from), { ...context, assetsById, today: revise.today, transactions: revise.transactions, ignored: revise.ignored });
+  return result.ok ? result.preview : null;
 }
 
 export function AccumulationPlanDialog({
@@ -450,10 +454,21 @@ export function AccumulationPlanDialog({
     return Array.from({ length: 12 }, (_, i) => addMonths(current, i));
   }, []);
 
-  const liquidity = useMemo(
-    () => (open ? computeUsableLiquidity(draft.liquidity, assetsById, draft.disposals, draft.months, DEPS) : null),
-    [open, draft, assetsById],
+  // A revision's figures come from the calendar it would save (§ 5.3), never from a second count of the same money.
+  const revised = useMemo(
+    () =>
+      open && plan && revise
+        ? buildRevisedPlan(plan, revisionOf(plan, draft), { assetsById, deps: DEPS, today: revise.today, transactions: revise.transactions, ignored: revise.ignored })
+        : null,
+    [open, plan, revise, draft, assetsById],
   );
+  const liquidity = useMemo(() => {
+    if (!open) return null;
+    if (revised) return revised.ok ? revised.liquidity : null;
+    return computeUsableLiquidity(draft.liquidity, assetsById, draft.disposals, draft.months, DEPS);
+  }, [open, revised, draft, assetsById]);
+  /** The plan is already running: its first month is not the one the inflows are counted from. */
+  const started = !!revise && revise.currentIndex >= 1;
 
   const issues: DraftIssue[] = useMemo(
     () => (open ? validateDraftAgainstAssets(draft, assetsById) : []),
@@ -480,16 +495,17 @@ export function AccumulationPlanDialog({
     const base = states.reduce((sum, state) => sum + state.currentValueEur, 0);
     const figures = new Map<string, { todayPct: number; buyEur: number; buyShares: number; monthlyEur: number }>();
     for (const state of states) {
-      const buyEur = totals[state.positionId] ?? 0;
+      const planned = revised?.ok ? (revised.purchases[state.positionId] ?? { amountEur: 0, quantity: 0 }) : null;
+      const buyEur = planned ? planned.amountEur : (totals[state.positionId] ?? 0);
       figures.set(state.positionId, {
         todayPct: base > 0 ? (state.currentValueEur / base) * 100 : 0,
         buyEur,
-        buyShares: state.unpriced ? 0 : Math.floor(buyEur / state.buyPriceEur + 1e-9),
-        monthlyEur: draft.months > 0 ? buyEur / draft.months : 0,
+        buyShares: planned ? planned.quantity : state.unpriced ? 0 : Math.floor(buyEur / state.buyPriceEur + 1e-9),
+        monthlyEur: liquidity.installments > 0 ? buyEur / liquidity.installments : 0,
       });
     }
     return figures;
-  }, [open, liquidity, draft.positions, draft.disposals, draft.months, assetsById]);
+  }, [open, liquidity, revised, draft.positions, draft.disposals, assetsById]);
 
   const labelOfAsset = (assetId: string) => assetsById.get(assetId)?.name ?? DELETED_INSTRUMENT_LABEL;
   // AL11: only a sale already executed (or linked to a ledger sale) is closed; a saved one still to do can come off or move.
@@ -724,22 +740,20 @@ export function AccumulationPlanDialog({
 
   const canProceedFromStep2 = isWholeSum(weightsSum) && draft.positions.length > 0;
   const previewContext = useMemo(() => ({ plan, revise, allAssets, assetsById, targets, band }), [plan, revise, allAssets, assetsById, targets, band]);
-  const { preview, refusal } = useMemo(
-    () => (step === 3 ? previewOf(draft, previewContext) : { preview: null, refusal: null }),
-    [step, draft, previewContext],
-  );
+  const preview = useMemo(() => (step === 3 ? previewOf(draft, previewContext) : null), [step, draft, previewContext]);
+  const refusal = revised && !revised.ok ? describeRevisionRefusal(revised, assetsById) : null;
   // Coverage (D9/§5.5): `preview.totals` always SUMS to L (splitTowardTarget redistributes whatever
   // is available), so a shortfall shows only by comparing L against the IDEAL deficit —
   // Σ max(0, target%×B − currentValue) — computed the same way `computeTotalPurchases` does.
   const coveragePct = useMemo(() => {
     if (!preview) return null;
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    const { states } = preview;
     const B = states.reduce((sum, s) => sum + s.currentValueEur, 0) + preview.liquidity.L;
     const totalDeficit = states.filter((s) => !s.unpriced).reduce((sum, s) => sum + Math.max(0, (s.targetPercentage / 100) * B - s.currentValueEur), 0);
     if (totalDeficit <= 0.5) return null;
     const pct = Math.min(100, (preview.liquidity.L / totalDeficit) * 100);
     return pct >= 99.5 ? null : pct;
-  }, [preview, draft.positions, draft.disposals, assetsById]);
+  }, [preview]);
   const step3Summary = preview
     ? describeStep3Summary({
         months: preview.schedule.installments.length,
@@ -795,7 +809,7 @@ export function AccumulationPlanDialog({
   const settledPreview = useMemo(
     () =>
       step === 2 && settledDraft.positions.length > 0
-        ? previewOf(settledDraft, previewContext).preview
+        ? previewOf(settledDraft, previewContext)
         : null,
     [step, settledDraft, previewContext],
   );
@@ -1006,12 +1020,18 @@ export function AccumulationPlanDialog({
                     <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.disposalProceedsEur)}</dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt className="text-muted-foreground">{describeStep1InflowsLabel(draft.months)}</dt>
+                    <dt className="text-muted-foreground">{describeStep1InflowsLabel(liquidity.inflowMonths, started)}</dt>
                     <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.inflowTotalEur)}</dd>
                   </div>
+                  {liquidity.committedEur > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">{ACCUMULO_STEP1_L_COMMITTED}</dt>
+                      <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.committedEur)}</dd>
+                    </div>
+                  )}
                   <div className="flex justify-between border-t border-border pt-1.5">
                     <dt className="text-muted-foreground">{ACCUMULO_STEP1_L_MONTHLY}</dt>
-                    <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(draft.months > 0 ? liquidity.L / draft.months : 0)}</dd>
+                    <dd className="font-mono tabular-nums text-foreground">{cachedFormatCurrencyEUR(liquidity.installments > 0 ? liquidity.L / liquidity.installments : 0)}</dd>
                   </div>
                   <p className="text-[11px] text-muted-foreground">{ACCUMULO_STEP1_L_MONTHLY_NOTE}</p>
                 </dl>
@@ -1413,6 +1433,7 @@ export function AccumulationPlanDialog({
           </div>
           <PlanDraftSidePanel
             preview={settledPreview}
+            started={started}
             months={draft.months}
             band={band}
             weightsSum={weightsSum}

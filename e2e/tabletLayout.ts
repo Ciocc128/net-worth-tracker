@@ -147,9 +147,16 @@ export async function expectLandscapeStage(page: Page, scope: Locator, ids: read
   // «Fits» is judged STUCK (`leftStackSticks`): at rest the stage starts under the page's strip, so a stack that fits
   // once scrolled can still end below the fold before the first scroll.
   if (sticks === 'true') {
-    const mainTop = await page.locator('#page-main').evaluate((el) => el.getBoundingClientRect().top);
-    const travel = Math.max(0, v.y - (mainTop + STICKY_TOP));
-    expect(l.bottom - travel, 'THE tile ends above the fold once stuck').toBeLessThanOrEqual(fold);
+    // Scrolled for real until the verdict reaches its sticky line (or the page ends), then put back.
+    const scroller = page.locator('#page-main');
+    const before = await scroller.evaluate((el, target) => {
+      const start = el.scrollTop;
+      el.scrollTop = start + Math.max(0, target - el.getBoundingClientRect().top);
+      return start;
+    }, v.y - STICKY_TOP);
+    const stuck = await rectOf(lead);
+    await scroller.evaluate((el, top) => void (el.scrollTop = top), before);
+    expect(stuck.bottom, 'THE tile ends above the fold once stuck').toBeLessThanOrEqual(fold);
   }
   expect(l.y, 'THE tile starts above the fold').toBeLessThan(fold);
 

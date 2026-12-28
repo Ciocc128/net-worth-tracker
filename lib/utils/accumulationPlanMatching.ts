@@ -13,6 +13,7 @@
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import type { AssetTransaction, PlanLineTarget } from '@/types/assetTransactions';
 import { monthIndexOf, toMonthKey } from './accumulationPlanUtils';
+import { getItalyDateIso } from './dateHelpers';
 
 export type MatchConfidence = 'high' | 'medium';
 
@@ -82,6 +83,41 @@ export function installmentCandidates(
   });
 }
 
+/**
+ * A sale made after the plan started. Movimenti dates a trade at the START of its day, so on the day of the
+ * activation the order is told by when the trade was recorded: a sale recorded before it is already in the plan's
+ * starting figures.
+ */
+function isAfterActivation(t: AssetTransaction, activatedAt: Date): boolean {
+  if (t.date.getTime() >= activatedAt.getTime()) return true;
+  return getItalyDateIso(t.date) === getItalyDateIso(activatedAt) && t.createdAt.getTime() >= activatedAt.getTime();
+}
+
+const QUANTITY_TOLERANCE = 1e-6;
+const AMOUNT_TOLERANCE_EUR = 0.005;
+/** Links older than `planRef` saved the price ESTIMATED by the form, a hair off the ledger's in a foreign currency. */
+const OLD_LINK_TOLERANCE = 0.02;
+
+/** Do the linked trades still exist and still say what the line was closed with? A changed one is a lost link. */
+function linkHolds(
+  closed: { transactionIds?: string[]; executedQuantity?: number; executedAmountEur?: number },
+  side: 'buy' | 'sell',
+  assetId: string,
+  tradesById: Map<string, AssetTransaction>
+): boolean {
+  const ids = closed.transactionIds ?? [];
+  if (ids.length === 0) return true;
+  const trades = ids.map((id) => tradesById.get(id)).filter((t): t is AssetTransaction => !!t && t.type === side && t.assetId === assetId);
+  if (trades.length < ids.length) return false;
+  const quantity = trades.reduce((sum, t) => sum + t.quantity, 0);
+  const amountEur = trades.reduce((sum, t) => sum + t.quantity * t.priceEur, 0);
+  const tolerance = trades.every((t) => t.planRef) ? AMOUNT_TOLERANCE_EUR : Math.max(AMOUNT_TOLERANCE_EUR, amountEur * OLD_LINK_TOLERANCE);
+  return (
+    Math.abs((closed.executedQuantity ?? quantity) - quantity) <= QUANTITY_TOLERANCE &&
+    Math.abs((closed.executedAmountEur ?? amountEur) - amountEur) <= tolerance
+  );
+}
+
 function sumMatch(
   kind: LineMatch['kind'],
   assetId: string,
@@ -115,7 +151,7 @@ export function matchPlanExecutions(
   /** Line keys whose proposal the reader turned down: the trade is then an ordinary purchase. */
   ignored: ReadonlySet<string> = new Set()
 ): { matches: LineMatch[]; lineStates: Record<string, LineUiState> } {
-  const existingIds = new Set(transactions.map((t) => t.id));
+  const tradesById = new Map(transactions.map((t) => [t.id, t]));
   const sourceCashIds = new Set(plan.liquidity.sourceCashAssetIds);
   const linkedElsewhere = collectLinkedIds(plan);
   const currentIndex = monthIndexOf(plan, toMonthKey(today));
@@ -132,8 +168,7 @@ export function matchPlanExecutions(
         continue;
       }
       if (line.status === 'executed') {
-        const ids = line.transactionIds ?? [];
-        lineStates[key] = transactionsLoading || ids.every((id) => existingIds.has(id)) ? 'executed' : 'lostLink';
+        lineStates[key] = transactionsLoading || linkHolds(line, 'buy', line.assetId, tradesById) ? 'executed' : 'lostLink';
         continue;
       }
 
@@ -169,8 +204,7 @@ export function matchPlanExecutions(
       continue;
     }
     if (disposal.status === 'executed') {
-      const ids = disposal.transactionIds ?? [];
-      lineStates[key] = transactionsLoading || ids.every((id) => existingIds.has(id)) ? 'executed' : 'lostLink';
+      lineStates[key] = transactionsLoading || linkHolds(disposal, 'sell', disposal.assetId, tradesById) ? 'executed' : 'lostLink';
       continue;
     }
 
@@ -184,7 +218,7 @@ export function matchPlanExecutions(
           if (linkedElsewhere.has(t.id)) return false;
           const reference = refersTo(t, plan.id, target);
           if (reference !== 'none') return reference === 'this';
-          return t.date.getTime() >= activatedAt.getTime();
+          return isAfterActivation(t, activatedAt);
         })
       : [];
 

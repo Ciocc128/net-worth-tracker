@@ -100,7 +100,7 @@ async function measureClosedInstallment(queryClient: QueryClient, ownerId: strin
     const installment = plan?.installments.find((i) => i.index === target.index);
     if (!installment?.confirmedAt || installment.measurement) return;
     const assets = await queryClient.fetchQuery({ ...assetsQueryOptions(ownerId), staleTime: 0 });
-    await writeClosingMeasurement(planId, target.index, buildClassMeasurement(compareAllocations(assets, targets), new Date()));
+    await writeClosingMeasurement(planId, target.index, installment.confirmedAt, buildClassMeasurement(compareAllocations(assets, targets), new Date()));
   } catch (error) {
     console.error('[useAccumulationPlan] closing measurement not written:', error);
   }
@@ -150,5 +150,5 @@ export function useReactivatePlan(ownerId: string) {
 }
 
 export function useDeleteDraftPlan(ownerId: string) {
-  return usePlanMutation(ownerId, (planId: string) => deleteDraftPlan(planId));
+  return usePlanMutation(ownerId, ({ planId, expectedRevision }: { planId: string; expectedRevision: number }) => deleteDraftPlan(planId, expectedRevision));
 }

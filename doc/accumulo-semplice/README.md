@@ -393,3 +393,25 @@ D-SP16–19. Restavano due punti, corretti dopo la verifica e **non riletti da C
 | --- | --- | --- |
 | B2 sotto la riserva le entrate si investivano tutte; impegni futuri | zero applicato alla fine, minimo sui mesi dopo | § 5.3, casi 21–23 |
 | B7 Conferma su un'operazione eliminata o modificata | rilettura delle operazioni nella transazione, sul server | § 5.4, casi 24–26 |
+
+## 14. Review del diff di SP1 + SP2 (Codex, 28/12/2026)
+
+Su `59f3492`: «approvabile con correzioni». Tutti i rilievi sono accolti; ogni blocco ha una regressione che fallisce sul
+codice di prima, con il conto a mano nel test («review D1», «review B2» e così via).
+
+| Rilievo | Correzione |
+| --- | --- |
+| D1 vendita del giorno di attivazione contata due volte | stesso giorno: decide quando è stata registrata |
+| D2 arretrati al prezzo salvato nelle proiezioni | quote × prezzo di oggi ovunque (`amountToday`) |
+| D3 acquisto senza prezzo da confermare impegnava di nuovo la cassa | una riga già in Movimenti non deve più nulla |
+| D4 «Cambia il piano» stampava una disponibilità diversa dal calendario | la stessa sequenza dei mesi (`summarizeAvailability`), con la riga «Acquisti in sospeso» |
+| D5 residuo finto dopo l'ultima rata comprata in parte | residuo sempre dai soldi veri |
+| D6 misura vecchia su una chiusura nuova | la misura porta il `confirmedAt` della sua chiusura |
+| D7 bozza cancellata senza guardare la versione | versione controllata; tolta la cancellazione del modello, mai usata |
+| D8 dopo l'ultimo mese un rientro nel passato | finiti i mesi: nessuna rata aperta, nessun rientro, verdetto proprio |
+| B1 riporto negativo di un capello, «Registra» rifiutato | riporto mai sotto zero |
+| B2 operazione collegata e poi modificata | «Collegamento perso»; «Da ricollegare» in tessera, «Scollega» nel Calendario |
+| D9, D10, B3 | «Annulla salto»; niente scritture durante il caricamento; calendario con righe doppie rifiutato |
+
+Scelta dell'implementazione da far rileggere: i collegamenti fatti prima di `planRef` tollerano il 2% sull'importo (in valuta
+estera si salvava la stima del modulo), quelli nuovi mezzo centesimo.

@@ -18,6 +18,7 @@ import { invalidateDashboardOverviewSummaryServer } from '@/lib/services/dashboa
 import { rebuildExpenseTotalsForDates } from '@/lib/server/expenseTotals';
 import { removeUndefinedDeep } from '@/lib/utils/firestoreData';
 import { closeLineWithTrades, readPlanForLineWrite, type PlanLink } from '@/lib/server/accumulationPlanLines';
+import { docToAssetTransaction } from '@/lib/server/assetTransactionDoc';
 import { lineWriteFields } from '@/lib/utils/accumulationPlanWrites';
 import { toDate, getItalyDayBoundsUtc } from '@/lib/utils/dateHelpers';
 import { roundToCents } from '@/lib/utils/cents';
@@ -89,31 +90,6 @@ export type MigrationResult =
 // ---------------------------------------------------------------------------
 // Firestore <-> domain converters
 // ---------------------------------------------------------------------------
-
-/** Read a stored trade doc into the domain shape, normalizing Timestamp → Date at the boundary. */
-export function docToAssetTransaction(id: string, data: DocumentData): AssetTransaction {
-  return {
-    id,
-    userId: data.userId,
-    assetId: data.assetId,
-    type: data.type,
-    date: toDate(data.date),
-    quantity: data.quantity,
-    pricePerUnit: data.pricePerUnit,
-    priceEur: data.priceEur,
-    fees: data.fees,
-    linkedCashAssetId: data.linkedCashAssetId,
-    settlementSkipped: data.settlementSkipped,
-    feeExpenseId: data.feeExpenseId,
-    withheldTaxEur: data.withheldTaxEur,
-    isBaseline: data.isBaseline,
-    indexationCoefficient: data.indexationCoefficient,
-    note: data.note,
-    planRef: data.planRef,
-    createdAt: toDate(data.createdAt),
-    updatedAt: toDate(data.updatedAt),
-  };
-}
 
 /** Doc payload for a NEW trade (set). Optional undefined fields are stripped (no delete needed). */
 function buildTradeSetDocData(t: AssetTransaction): Record<string, unknown> {

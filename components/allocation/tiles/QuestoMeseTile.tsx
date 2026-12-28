@@ -86,6 +86,7 @@ import {
   ACCUMULO_DRAFT_BOX_LIQUIDITY,
   ACCUMULO_DRAFT_BOX_POSITIONS,
   ACCUMULO_LATE_SECTION_TITLE,
+  ACCUMULO_LOST_LINK_SECTION_TITLE,
   ACCUMULO_MONTH_FOLLOWS_PRICES,
   ACCUMULO_MONTH_NOT_LIVE,
   ACCUMULO_MONTH_OVER_READING,
@@ -165,7 +166,7 @@ export function QuestoMeseTile({
   const busy = usePendingPlanWrites(ownerId) > 0;
 
   const reportFailure = (error: unknown) => void toast.error(describeWriteError(error));
-  const deleteDraftArmed = useArmedDelete(deleteDraftRef, () => deleteDraftMutation.mutate(plan.id, { onError: reportFailure }));
+  const deleteDraftArmed = useArmedDelete(deleteDraftRef, () => deleteDraftMutation.mutate({ planId: plan.id, expectedRevision }, { onError: reportFailure }));
   const stopArmed = useArmedDelete(stopRef, () => closeMutation.mutate({ planId: plan.id, status: 'cancelled', expectedRevision }, { onError: reportFailure }));
   const closeArmed = useArmedDelete(closeRef, () => closeMutation.mutate({ planId: plan.id, status: 'completed', expectedRevision }, { onError: reportFailure }));
 
@@ -270,7 +271,7 @@ export function QuestoMeseTile({
               ref={deleteDraftRef}
               variant="outline"
               className={TILE_ACTION_CLASS}
-              disabled={isDemo}
+              disabled={isDemo || busy}
               onClick={deleteDraftArmed.onClick}
               onBlur={deleteDraftArmed.onBlur}
             >
@@ -313,7 +314,7 @@ export function QuestoMeseTile({
             <Button
               ref={closeRef}
               className={TILE_ACTION_CLASS}
-              disabled={isDemo}
+              disabled={isDemo || busy || !live.live}
               onClick={closeArmed.onClick}
               onBlur={closeArmed.onBlur}
             >
@@ -327,9 +328,8 @@ export function QuestoMeseTile({
   }
 
   // ── active ───────────────────────────────────────────────────────────────
-  const open = findOpenInstallment(plan, currentIndex);
   // Past its last month the plan has no open installment: only late rows are left.
-  const current = open && open.index >= currentIndex ? open : null;
+  const current = findOpenInstallment(plan, currentIndex) ?? null;
   const savedLineOf = (index: number, positionId: string) => saved.installments.find((i) => i.index === index)?.lines.find((l) => l.positionId === positionId);
   const followsPrices = !!current && live.rewritableIndexes.includes(current.index);
   const summary = current ? summarizeInstallment(current) : null;
@@ -386,6 +386,11 @@ export function QuestoMeseTile({
       .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => lineRow(installment.index, line, true, installment.month))),
     ...saleRows.filter((row) => row.late),
   ];
+  // A past purchase whose trade was deleted or changed in Movimenti: closed for the calendar, but its figures are no longer true.
+  const lostRows = plan.installments
+    .filter((installment) => installment.index < currentIndex)
+    .flatMap((installment) => installment.lines.map((line) => lineRow(installment.index, line, true, installment.month)))
+    .filter((row) => lineStates[row.key] === 'lostLink');
   const monthRows = current ? currentLines.map((line) => lineRow(current.index, line, false)) : [];
   const otherSales = saleRows.filter((row) => !row.late);
 
@@ -423,8 +428,7 @@ export function QuestoMeseTile({
       const amountEur = line.executedAmountEur ?? line.plannedAmountEur;
       return { quantity, amountEur, text: describeLineFigures({ quantity, savedQuantity: null, amountEur }) };
     }
-    const price = asset ? DEPS.priceOf(asset) : 0;
-    const amountEur = row.late && price > 0 ? line.plannedQuantity * price : line.plannedAmountEur;
+    const amountEur = line.plannedAmountEur;
     const savedQuantity = followsPrices && !row.late ? (savedLineOf(current!.index, line.positionId)?.plannedQuantity ?? 0) : null;
     return {
       quantity: line.plannedQuantity,
@@ -528,6 +532,12 @@ export function QuestoMeseTile({
             <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{lateRows.map(renderRow)}</ul>
           </div>
         )}
+        {lostRows.length > 0 && (
+          <div className="mb-3">
+            <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_LOST_LINK_SECTION_TITLE}</p>
+            <ul className="mt-1.5 divide-y divide-border">{lostRows.map(renderRow)}</ul>
+          </div>
+        )}
         {monthRows.length > 0 && (
           <ul style={{ flex: `${monthRows.length} 0 auto` }} className={cn(TILE_FILL_LIST_CLASS, 'divide-y divide-border')}>
             {monthRows.map(renderRow)}
@@ -576,7 +586,7 @@ export function QuestoMeseTile({
               ref={stopRef}
               variant="ghost"
               className={cn(TILE_ACTION_CLASS, 'ml-auto text-muted-foreground')}
-              disabled={isDemo}
+              disabled={isDemo || busy || !live.live}
               onClick={stopArmed.onClick}
               onBlur={stopArmed.onBlur}
             >

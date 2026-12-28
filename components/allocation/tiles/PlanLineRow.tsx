@@ -24,6 +24,7 @@ import {
   ACCUMULO_ACTION_REGISTER,
   ACCUMULO_ACTION_SKIP,
   ACCUMULO_ACTION_UNDO_EXECUTED,
+  ACCUMULO_ACTION_UNDO_SKIP,
   ACCUMULO_ACTION_UNLINK,
   ACCUMULO_LINE_STATUS_LABEL,
   ACCUMULO_MATCH_CHOOSE,
@@ -132,9 +133,9 @@ export function PlanLineRow(props: PlanLineRowProps) {
                   {ACCUMULO_ACTION_UNLINK}
                 </Button>
               )}
-              {state === 'executed' && !linked && (
+              {(state === 'skipped' || (state === 'executed' && !linked)) && (
                 <Button variant="ghost" className={ROW_UNDO_CLASS} disabled={disabled} onClick={() => act({ kind: 'patch', patch: { status: 'planned' } })}>
-                  {ACCUMULO_ACTION_UNDO_EXECUTED}
+                  {state === 'skipped' ? ACCUMULO_ACTION_UNDO_SKIP : ACCUMULO_ACTION_UNDO_EXECUTED}
                 </Button>
               )}
             </>
