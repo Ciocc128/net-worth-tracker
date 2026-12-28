@@ -12,8 +12,8 @@ Verifica: casi di § 5.7 calcolati a mano e ricontrollati da Codex prima del cod
 > Card Todoist «Review UI/UX del piano di accumulo» (`6jCvgwCFxcp6WrwJ`, scadenza 15/01/2027). D-SP1–D-SP8 scelte dal
 > proprietario il 28 dicembre 2026 («ok mi piacciono tutte») sugli schizzi oggi/proposta. **D-SP9–D-SP19**,
 > nate scrivendo questa specifica e correggendola dopo la critica di Codex (giro 1, 28/12, su `43d8a08`: 8 bloccanti,
-> 12 casi, «approvabile con correzioni»; esiti in § 13), confermate dal proprietario lo stesso giorno. Resta la verifica
-> di Codex sulle correzioni.
+> 12 casi, «approvabile con correzioni»; esiti in § 13), confermate dal proprietario lo stesso giorno. Verifica di
+> Codex fatta: gli ultimi due punti sono corretti in § 13.
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/34Bd7S6V2ZcrYmJTDrxe5G (privata del
 > proprietario). Portafoglio e cifre sono inventati. Dove schizzo e testo divergono vale il testo; le differenze già
@@ -101,14 +101,20 @@ dice quanto manca.
 
 ### 5.3 Disponibilità, budget e riporto (D-SP11, D-SP16)
 
-**Disponibilità** al mese `m`, con `m = 1` per il mese corrente:
+**Disponibilità** al mese `m`, con `m = 1` per il mese corrente e `H` = ultimo mese del piano:
 
 ```
-D(m) = max(0, conti sorgente − riserva)
-     + vendite da fare con mese previsto ≤ m   (una vendita in ritardo vale per il mese corrente)
+S(m) = conti sorgente − riserva                 (può essere negativo: la riserva è da ricostituire)
+     + vendite da fare con mese previsto ≤ m    (una vendita in ritardo vale per il mese corrente)
      + entrata mensile × mesi dopo quello corrente, fino a m
      − righe da fare e non riscrivibili con mese ≤ m
+
+D(m) = max(0, minimo di S(j) per j da m a H)
 ```
+
+Lo zero si applica **alla fine**: sotto la riserva, entrate e vendite prima la ricostituiscono e solo il resto si investe
+(casi 21 e 22). Il minimo sui mesi dopo protegge i soldi già impegnati in una rata futura lavorata (caso 23).
+Quanto manca a un arretrato si calcola a parte: righe in ritardo − max(0, conti sorgente − riserva + vendite del mese).
 
 L'entrata del mese corrente **non** si conta: se è arrivata è già nel saldo (D-SP16). La stessa regola vale per bozza,
 attivazione, revisione e proiezione: `buildProjectedAssets` oggi somma `entrata × indice` anche per i mesi passati.
@@ -149,6 +155,12 @@ salvato è quello della rata **pianificata**, anche se poi salti o compri meno: 
   vendita, versione attesa, rate da salvare). Il server verifica proprietario, versione e riga ancora da fare, poi
   scrive operazione, patrimonio e piano nella stessa transazione Admin (`commitTradeMutation`). Se un controllo
   fallisce **non registra nulla**. Così due schede aperte non possono comprare due volte.
+- **Conferma passa dal server**, in una transazione Admin sola, perché `assetTransactions` non si scrive dal client. La
+  richiesta porta, per ogni operazione scelta, l'ID e i valori mostrati. La transazione rilegge le operazioni e verifica
+  che esistano, siano dello stesso proprietario, abbiano strumento, verso, data, quantità, prezzo, commissioni e conto
+  uguali a quelli mostrati e non abbiano un `planRef` verso un'altra riga. Poi scrive la riga, con quantità e importo
+  **riletti**, e il `planRef`. Un controllo fallito rifiuta tutto con «L'operazione è cambiata, ricarica la pagina».
+  Scollega toglie il `planRef` per la stessa strada.
 - **Versioni.** Piano e modello hanno un contatore `revision` (assente = 0), aumentato da **ogni** scrittura e
   verificato nella transazione: Registra, Conferma, Segna eseguita, Salta, Scollega, annulla, vendite, revisione,
   riattiva, chiudi. Versione diversa: rifiuto con «Il piano è cambiato, ricarica la pagina», nessuna scrittura.
@@ -160,7 +172,7 @@ salvato è quello della rata **pianificata**, anche se poi salti o compri meno: 
 - La misura di chiusura si scrive dopo, a patrimonio aggiornato; se manca, il punto resta «previsto».
 - `applyRecalibration`, `dismissRecalibration` e `shouldProposeRecalibration` escono. `recalibrationDismissed` resta
   leggibile e non si usa. Nessuna migrazione e nessuna modifica a `firestore.rules`.
-- Sotto la riserva la disponibilità è zero e resta l'avviso della riserva.
+- Sotto la riserva oggi non si compra, e resta l'avviso della riserva.
 
 ### 5.5 I pesi del piano (D-SP2, D-SP12, D-SP13)
 
@@ -233,6 +245,12 @@ Casi aggiunti con la critica di Codex. Calcolati a mano da Codex o da Claude e r
 | 16 | Due schede registrano la stessa riga da 250 € | una operazione, una quota, 250 € addebitati; la seconda scheda riceve il rifiuto |
 | 17 | La scheda 1 ha il modello 60/40 aperto, la 2 salva 70/30, la 1 fa «Sostituisci» | rifiuto, il modello resta 70/30 |
 | 18 | Target 70, banda salvata ±2, di prova ±5; oggi 76, fine 73 | la revisione valuta la vendita |
+| 21 | Una posizione, prezzo 100; cassa 200, riserva 300, entrata 200, 2 rate | S = −100 e 100: 0 quote, poi 1; restano i 300 € di riserva |
+| 22 | Come 21, senza entrata, con una vendita da 200 € al secondo mese | 0 quote, poi 1; restano i 300 € di riserva |
+| 23 | Una posizione, prezzo 100; cassa 300; una rata riscrivibile oggi, 200 € da fare in una rata futura già lavorata | S = 300 e 100, D(1) = 100: 1 quota |
+| 24 | Acquisto da 250 € da confermare; un'altra scheda lo elimina, poi Conferma | rifiuto; riga ancora da fare, piano invariato |
+| 25 | Come 24, ma l'altra scheda cambia l'importo da 250 a 200 € | rifiuto; dopo il ricarico si conferma per 200 € |
+| 26 | Due piani o due righe confermano la stessa operazione | la seconda conferma è rifiutata |
 
 | # | Classe, target 70, banda 65–75 | Testo atteso |
 | --- | --- | --- |
@@ -336,7 +354,7 @@ Nessuno sul calcolo. P1 (entrata) è D-SP16; P2 (data dei prezzi) è in § 6; P3
 
 ## 12. Criteri di accettazione
 
-1. I casi 1–20 di § 5.7 sono test, e falliscono sul codice di oggi dove il risultato di oggi è diverso.
+1. I casi 1–26 di § 5.7 sono test, e falliscono sul codice di oggi dove il risultato di oggi è diverso.
 2. L'invariante di § 5.3 è una prova su piani casuali con seme fisso, con posizioni sopra il peso, entrate e riserva.
 3. Aprire Accumulo, Bilanciamento e Strategia non scrive su Firestore.
 4. Titolo, catena, verdetto di Bilanciamento e righe mostrano lo stesso totale della rata; tile, finestra e revisione lo
@@ -364,3 +382,11 @@ Nessuno sul calcolo. P1 (entrata) è D-SP16; P2 (data dei prezzi) è in § 6; P3
 | B8 banda di prova nella revisione | accolto | § 5.6, caso 18 |
 | C1–C12 | accolti; C4 è D-SP18 | §§ 5.1–5.6 |
 | Categoria di SP4 e SP6 | accolta | § 10 |
+
+**Verifica delle correzioni** (28/12, su `2fc4029`): chiusi B1, B3, B4, B5, B6, B8; tornano i 14 casi; favorevole a
+D-SP16–19. Restavano due punti, corretti dopo la verifica e **non riletti da Codex** (D-WF-27: decide il proprietario).
+
+| Rilievo | Correzione | Dove |
+| --- | --- | --- |
+| B2 sotto la riserva le entrate si investivano tutte; impegni futuri | zero applicato alla fine, minimo sui mesi dopo | § 5.3, casi 21–23 |
+| B7 Conferma su un'operazione eliminata o modificata | rilettura delle operazioni nella transazione, sul server | § 5.4, casi 24–26 |
