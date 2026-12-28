@@ -29,7 +29,7 @@ export const maxDuration = 300;
  * month's record is its last captured configuration) run every day too.
  *
  * Phases (each recorded in `cron-runs`, doc/cron-serale § 5.5):
- *   1. per user: `createPortfolioSnapshot` (a direct call — C7, no HTTP), then `verifyExpenseTotals`,
+ *   1. per user: `createPortfolioSnapshot` (a direct call — C7, no HTTP), which also copies the month's movements, then `verifyExpenseTotals`,
  *      then `updateHallOfFame` when the snapshot was written
  *   2. ECB rates · 3. market anchors · 4. assistant goals · 5. budget history
  *   6. LAST, whatever the time left allows: the expenses' daily cells (`repairExpenseDays`, doc/rendimenti-review/ren15a.md § 6)
@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
   const errors: Array<{ userId: string; error: string }> = [];
   const goalSummary = { evaluated: 0, suggestions: 0, skipped: 0, errors: 0 };
   const checkedAccounts: RepairAccount[] = [];
+  let captureFailures = 0;
   let budgetHistorySummary = { captured: 0, skipped: 0, errors: 0 };
 
   try {
@@ -71,9 +72,15 @@ export async function GET(request: NextRequest) {
 
     await run.phase('snapshots', async () => {
       for (const userId of userIds) {
+        const startedAt = Date.now();
         try {
           const snapshot = await createPortfolioSnapshot(userId, { writtenBy: 'cron', now: run.startedAt });
           run.user(userId).snapshot = snapshot.status;
+          run.user(userId).snapshotMs = Date.now() - startedAt;
+          if (snapshot.status !== 'no-assets') {
+            run.user(userId).capture = snapshot.capture;
+            if (snapshot.capture === 'failed') captureFailures++;
+          }
 
           // The monthly totals' nightly check (doc/totali-mensili § 5.3), after the snapshot and before
           // the Hall of Fame, which then reads the documents it left in memory. Never fatal.
@@ -108,8 +115,9 @@ export async function GET(request: NextRequest) {
         }
       }
       return {
-        failed: errors.length > 0,
-        counts: { snapshots: results.length, failed: errors.length },
+        // The month has its value even when the copy of its movements failed (REN15b § 3.2): the run says so all the same.
+        failed: errors.length > 0 || captureFailures > 0,
+        counts: { snapshots: results.length, failed: errors.length, captureFailures },
       };
     });
 

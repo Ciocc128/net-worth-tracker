@@ -111,7 +111,7 @@ describe('SR4–SR5 — the price record', () => {
     expect(prices.status).toBe('partial');
     expect(prices.failed).toEqual([{ assetId: 'asset-feni', ticker: 'FENI', reason: 'quote' }]);
     const payload = await response.json();
-    expect(payload.data!.prices.status).toBe('partial');
+    expect(payload.data!.prices!.status).toBe('partial');
   });
 
   it('SR5: the updater throws: status failed, the document written', async () => {

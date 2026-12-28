@@ -709,6 +709,8 @@ export interface MonthlySnapshot {
   prices?: SnapshotPriceRecord;
   /** The version a replacement by hand archived (RI9), restorable from the manual dialog. */
   previous?: SnapshotPreviousVersion;
+  /** The copy of the month's movements taken at the same instant (`snapshot-captures`, REN15b); absent = no copy. */
+  captureId?: string;
 }
 
 /** Who wrote a snapshot's figures: the evening cron, «Crea snapshot», the manual dialog, the test-data generator. */

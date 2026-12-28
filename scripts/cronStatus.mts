@@ -44,9 +44,10 @@ async function main() {
       const counts = phase.counts ? ` ${JSON.stringify(phase.counts)}` : '';
       console.info(`    ${phase.status === 'failed' ? '✗' : phase.status === 'skipped' ? '–' : '✓'} ${phase.name.padEnd(16)} ${String(phase.durationMs).padStart(6)} ms${counts}${phase.error ? `  ← ${phase.error}` : ''}`);
     }
-    for (const [uid, user] of Object.entries((run.users ?? {}) as Record<string, { snapshot?: string; deliveries?: Record<string, { outcome: string; reason?: string }> }>)) {
+    for (const [uid, user] of Object.entries((run.users ?? {}) as Record<string, { snapshot?: string; capture?: string; snapshotMs?: number; deliveries?: Record<string, { outcome: string; reason?: string }> }>)) {
       const parts = [
-        ...(user.snapshot ? [`snapshot ${user.snapshot}`] : []),
+        ...(user.snapshot ? [`snapshot ${user.snapshot}${user.snapshotMs === undefined ? '' : ` in ${user.snapshotMs} ms`}`] : []),
+        ...(user.capture ? [`copia dei movimenti ${user.capture}`] : []),
         ...Object.entries(user.deliveries ?? {}).map(([key, d]) => `${key} ${d.outcome}${d.reason ? ` (${d.reason})` : ''}`),
       ];
       console.info(`    · ${uid}: ${parts.join(' · ')}`);
