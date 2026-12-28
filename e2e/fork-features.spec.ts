@@ -235,7 +235,8 @@ test.describe('Import CSV delle spese (solo fork)', () => {
       mimeType: 'text/csv',
       buffer: Buffer.from(IMPORT_CSV, 'utf-8'),
     });
-    await expect(page.getByText('Impossibile controllare le righe già presenti. Riprova.')).toBeVisible({ timeout: 30_000 });
+    // Read in the toasts only: the dev server's error overlay repeats the same sentence.
+    await expect(page.getByLabel(/^Notifications/).getByText('Impossibile controllare le righe già presenti. Riprova.')).toBeVisible({ timeout: 30_000 });
     await expect(tile.getByRole('button', { name: /^Importa/ })).toHaveCount(0);
     await page.context().setOffline(false);
   });
