@@ -10,9 +10,10 @@ Verifica: casi di § 5.7 calcolati a mano e ricontrollati da Codex prima del cod
 ```
 
 > Card Todoist «Review UI/UX del piano di accumulo» (`6jCvgwCFxcp6WrwJ`, scadenza 15/01/2027). D-SP1–D-SP8 scelte dal
-> proprietario il 28 dicembre 2026 («ok mi piacciono tutte») sugli schizzi oggi/proposta. **D-SP9–D-SP19 sono proposte**
+> proprietario il 28 dicembre 2026 («ok mi piacciono tutte») sugli schizzi oggi/proposta. **D-SP9–D-SP19**,
 > nate scrivendo questa specifica e correggendola dopo la critica di Codex (giro 1, 28/12, su `43d8a08`: 8 bloccanti,
-> 12 casi, «approvabile con correzioni»; esiti in § 13). Aspettano il proprietario.
+> 12 casi, «approvabile con correzioni»; esiti in § 13), confermate dal proprietario lo stesso giorno. Resta la verifica
+> di Codex sulle correzioni.
 >
 > **Riferimento visivo** (WORKFLOW.md regola 8): https://claude.ai/artifact/34Bd7S6V2ZcrYmJTDrxe5G (privata del
 > proprietario). Portafoglio e cifre sono inventati. Dove schizzo e testo divergono vale il testo; le differenze già
@@ -286,17 +287,17 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP6 | Due modi di calcolo detti a parole, salvataggio sempre visibile | Solo il piè fisso: restano tre modi da capire | presa 28/12 |
 | D-SP7 | Bilanciamento dice ciò che dice il piano; il calcolo di «Versa» non cambia | «Versa» consapevole del piano: cambia il motore, si valuta dopo | presa 28/12 |
 | D-SP8 | Etichette nella catena anche a 390 | Come oggi: quattro cifre senza nome | presa 28/12 |
-| D-SP9 | Segue i prezzi tutto il calendario futuro, non solo la rata | Solo la rata: restano due fini diverse per lo stesso piano | proposta |
-| D-SP10 | Uno stato solo per riga e vendita (§ 5.2): ciò che è già in Movimenti conta una volta, un arretrato conta come fatto | Nessuna correzione: si spende o si conta due volte | proposta |
-| D-SP11 | Il riporto salvato si mette da parte prima di dividere il resto | Ricalcolo senza riporto: uno strumento caro slitta (caso 1). Riporto solo sommato: con una posizione sopra il peso la rata cambia da sola (caso 8) | proposta |
-| D-SP12 | «Sostituisci» e «Separa» scrivono piano e modello insieme | Solo il piano: i due divergono subito. Solo in Strategia: due finestre per un gesto | proposta |
-| D-SP13 | Senza modello si parte dai pesi di oggi; con sola cassa si crea prima il modello | Modello sempre obbligatorio: blocca chi inizia | proposta |
-| D-SP14 | Operazione e piano in una transazione sola sul server; contatore di versione su piano e modello | Due scritture con recupero: due schede possono comprare due volte. `updatedAt` del client: non è monotono | proposta |
-| D-SP15 | Rientro = in banda fino alla fine, con la banda salvata. **Aggiorna D-RB8** | Primo passaggio in banda: la revisione rinuncia a vendere una classe che poi esce | proposta |
-| D-SP16 | L'entrata mensile si conta dal mese dopo quello corrente | Anche nel mese corrente, come oggi: uno stipendio già sul conto si conta due volte. Costo: prima dell'accredito la rata è un po' più bassa | proposta |
-| D-SP17 | Una classe sopra la banda che il piano porta sotto non si vende: si propone di cambiare il piano | Vendere: aggrava il sottopeso finale | proposta |
-| D-SP18 | Se compri meno quote del previsto, il resto si ridistribuisce sulle rate dopo | Resta dovuto nella rata: serve un nuovo stato «parziale» | proposta |
-| D-SP19 | Si riscrivono solo le rate intatte da questo mese in poi, anche in «Cambia il piano» | Dalla prima intatta, come oggi: cancella acquisti già collegati | proposta |
+| D-SP9 | Segue i prezzi tutto il calendario futuro, non solo la rata | Solo la rata: restano due fini diverse per lo stesso piano | presa 28/12 |
+| D-SP10 | Uno stato solo per riga e vendita (§ 5.2): ciò che è già in Movimenti conta una volta, un arretrato conta come fatto | Nessuna correzione: si spende o si conta due volte | presa 28/12 |
+| D-SP11 | Il riporto salvato si mette da parte prima di dividere il resto | Ricalcolo senza riporto: uno strumento caro slitta (caso 1). Riporto solo sommato: con una posizione sopra il peso la rata cambia da sola (caso 8) | presa 28/12 |
+| D-SP12 | «Sostituisci» e «Separa» scrivono piano e modello insieme | Solo il piano: i due divergono subito. Solo in Strategia: due finestre per un gesto | presa 28/12 |
+| D-SP13 | Senza modello si parte dai pesi di oggi; con sola cassa si crea prima il modello | Modello sempre obbligatorio: blocca chi inizia | presa 28/12 |
+| D-SP14 | Operazione e piano in una transazione sola sul server; contatore di versione su piano e modello | Due scritture con recupero: due schede possono comprare due volte. `updatedAt` del client: non è monotono | presa 28/12 |
+| D-SP15 | Rientro = in banda fino alla fine, con la banda salvata. **Aggiorna D-RB8** | Primo passaggio in banda: la revisione rinuncia a vendere una classe che poi esce | presa 28/12 |
+| D-SP16 | L'entrata mensile si conta dal mese dopo quello corrente | Anche nel mese corrente, come oggi: uno stipendio già sul conto si conta due volte. Costo: prima dell'accredito la rata è un po' più bassa | presa 28/12 |
+| D-SP17 | Una classe sopra la banda che il piano porta sotto non si vende: si propone di cambiare il piano | Vendere: aggrava il sottopeso finale | presa 28/12 |
+| D-SP18 | Se compri meno quote del previsto, il resto si ridistribuisce sulle rate dopo | Resta dovuto nella rata: serve un nuovo stato «parziale» | presa 28/12 |
+| D-SP19 | Si riscrivono solo le rate intatte da questo mese in poi, anche in «Cambia il piano» | Dalla prima intatta, come oggi: cancella acquisti già collegati | presa 28/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
