@@ -7,7 +7,7 @@
 > D-PB17–D-PB19 prese dal proprietario alle 23:47 («vai, aggiorna anche gli schizzi con le 3 proposte»); D-PB20–D-PB24,
 > che chiudono i buchi trovati dalla review, confermate dal proprietario alle 23:54 sugli schizzi aggiornati.
 >
-> **Correzione del 28 dicembre 2026**: § 11 (D-PB25–D-PB34). PB3 implementata; PB4 da fare.
+> **Correzione del 28 dicembre 2026**: § 11 (D-PB25–D-PB34). PB3 e PB4 implementate.
 >
 > **Riferimento visivo vincolante** (WORKFLOW.md regola 8): https://claude.ai/artifact/CdN3oVhhfrVtmPzYoYNNvY,
 > proposta A aggiornata il 21/12 (la finestra a 1440, lo stato dopo «Adatta le variabili», la prima apertura, marzo, il
@@ -301,7 +301,7 @@ budget valgono già da dicembre {anno di oggi}, anche per l'email di fine mese.�
    `--warning`, **anche in Graphite**: i token dell'avviso ci sono, e il blu si confonderebbe con i budget del mese.
    Sotto: l'etichetta di `L`, la legenda con le cifre, la riga del verdetto, la frase dei mesi di picco.
 3. **Categorie di spesa**: tabella Categoria (chip del tipo) · Media al mese · Ultimi 12 mesi · Previsione {anno} ·
-   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «vs previsione» sull'anno (budget scritto − previsione: `b` se annuale, `R + b × r` se mensile, D-IM17; ambra se è sotto lo speso o in calendario, altrimenti verde se sotto,
+   Budget · Periodo (`SegmentedPill size="sm"` Mese · Anno) · «vs previsione» sull'anno (dal 28/12/2026 sostituita dalla frase di § 11.5, D-PB33) (budget scritto − previsione: `b` se annuale, `R + b × r` se mensile, D-IM17; ambra se è sotto lo speso o in calendario, altrimenti verde se sotto,
    testo normale se sopra, «= previsione» entro l'arrotondamento di «Usa»: 60 € sull'anno per i mensili, 25 € per gli annuali; «—» senza
    budget). Durante l'anno «Ultimi 12 mesi» diventa «Speso nel {anno}». Senza budget: campo vuoto «nessuno» e «Usa X» a
    sinistra. Sotto il nome, una sola nota: «in calendario {X} € al mese» se una serie sposta la previsione dalla media
@@ -622,7 +622,8 @@ proposta A. Sostituisce la colonna «vs previsione» di § 6.1.
   telefono), sotto il campo.
 - Lo scarto resta quello di oggi (`writtenSpending − forecast`, D-IM17). `X` è lo scarto intero con un budget annuale, lo scarto `÷ r` con uno mensile; euro interi.
 - Nessuna frase: senza budget; con una cifra che non si legge; entro la tolleranza di oggi (60 € sull'anno i mensili, 25 € gli annuali); con il budget
-  sotto lo speso o in calendario, perché lo dice già la nota ambra sotto il nome.
+  sotto lo speso o in calendario, perché lo dice già la nota ambra sotto il nome. Neppure per una voce senza storico
+  né previsione (precisazione di PB4).
 
 **Task.** Una PR ciascuna, in ordine. PB3 parte da `main` con la PR 410 (unita il 28/12/2026), che ha cambiato gli stessi file.
 

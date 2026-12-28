@@ -17,6 +17,7 @@ import { hasNoDay } from '@/lib/utils/expectedPeriod';
 import { isSetAside } from '@/lib/utils/judgedMonth';
 import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
 import { reminderName } from '@/lib/utils/recurringReminders';
+import { averagesCover } from '@/lib/utils/budgetPlanReminder';
 
 const prose = (text: string): NarrativeSegment => ({ text });
 const figure = (text: string): NarrativeSegment => ({ text, mono: true });
@@ -39,8 +40,11 @@ function percent(value: number): { text: string; article: string } {
   return { text: formatPercentageIt(value, decimals), article: articleForPercent(value, decimals) };
 }
 
-/** The line under the title. In December the plan is next year's but the budgets start now (D-PB24). */
-export function describePlanOpening(now: Date, compact: boolean): string {
+/**
+ * The line under the title. In December the plan is next year's but the budgets start now (D-PB24), and a plan not
+ * saved yet is better made in January, once December is in the averages (D-PB28).
+ */
+export function describePlanOpening(now: Date, compact: boolean, planSaved = false): string {
   const { year, month } = getItalyMonthYear(now);
   const start = compact
     ? 'Parti dal risparmio che vuoi.'
@@ -49,7 +53,18 @@ export function describePlanOpening(now: Date, compact: boolean): string {
     planYear(now) > year
       ? `Se salvi ora i budget valgono già da dicembre ${year}, anche per l'email di fine mese.`
       : `Valgono da ${monthName(month)} in poi.`;
-  return `${start} ${when}`;
+  const advice = planYear(now) > year && !planSaved ? ' Conviene farlo a gennaio, quando le medie comprenderanno anche dicembre.' : '';
+  return `${start}${advice} ${when}`;
+}
+
+/**
+ * The box at the head of the window in January, on a plan saved before the year began: its averages had not the whole
+ * of December (§ 11.5). Null in any other month, after a save made in the year, and without a history to speak of.
+ */
+export function describeJanuaryReview(savedAt: Date | null, now: Date, months: number): string | null {
+  const { year, month } = getItalyMonthYear(now);
+  if (!savedAt || month !== 1 || months === 0 || getItalyMonthYear(savedAt).year >= year) return null;
+  return `Hai salvato il piano il ${longDay(savedAt)}. Ora le medie comprendono ${averagesCover(year - 1, months >= PLAN_HISTORY_MONTHS)}: ricontrolla entrate e previsioni.`;
 }
 
 /** «medie: da dicembre 2025 a novembre 2026»; a short history says how many months it has. */
@@ -64,14 +79,19 @@ export function describeAverageWindow(now: Date, months: number): string {
 
 const lastMonths = (months: number) => (months === 1 ? "Nell'ultimo mese" : `Negli ultimi ${months} mesi`);
 
-/** Under the income «Dallo storico», proposed now. */
-export function describeIncomeHistory(proposal: IncomeProposal, lastYear: { year: number; income: number } | null): Narrative {
+/** Under the income's figure; `fromHistory` when that figure is the proposal, which a missing December leaves short. */
+export function describeIncomeHistory(
+  proposal: IncomeProposal,
+  lastYear: { year: number; income: number } | null,
+  fromHistory = false,
+): Narrative {
   return [
     prose(`${lastMonths(proposal.months)} `),
     figure(euro(proposal.monthly * proposal.months)),
     ...(proposal.months > 1 ? [prose(', in media '), figure(euro(proposal.monthly)), prose(' al mese')] : []),
     prose('.'),
     ...(lastYear ? [prose(` Nel ${lastYear.year} `), figure(euro(lastYear.income)), prose('.')] : []),
+    ...(fromHistory && proposal.missingDecember ? [prose(" Dicembre non c'è: se ricevi la tredicesima, aggiungila a mano.")] : []),
   ];
 }
 
@@ -235,27 +255,25 @@ export function describeReplaced(replaced: readonly VoiceReplacement[]): Replace
   return { summary, detail: sentences.join(' ') };
 }
 
-export type ForecastGap = { tone: 'none' | 'equal' | 'below' | 'above' | 'short'; text: string };
-
 /**
- * «vs previsione», on the year: equal within what «Usa» rounds away (60 € a year for a monthly budget, 25 for
- * an annual one). It reads the budget as written (D-IM17): `E` takes in what is already spent or in the calendar, and
- * would say «= previsione» of a budget too low to pay for it. That budget is `short`, never a saving.
+ * The sentence under a row's budget when it is not the forecast (D-PB33), per month or per year as the budget is. Null
+ * within what «Usa» rounds away (60 € a year for a monthly budget, 25 for an annual one), without a budget, without a
+ * forecast to compare with, and below what is spent or in the calendar: the amber note under the name says that
+ * (D-IM18). It reads the budget as written (D-IM17).
  */
 export function describeForecastGap(
   voice: VoiceForecast,
   budget: { amount: number; period: BudgetPeriod } | null,
   remaining: number,
-): ForecastGap {
-  if (budget === null) return { tone: 'none', text: '—' };
+): string | null {
+  if (budget === null || (voice.months === 0 && voice.forecast === 0)) return null;
   const { period } = budget;
+  if (isBelowCommitted(budget.amount, voice, period, remaining)) return null;
   const gap = writtenSpending(budget, voice, remaining) - voice.forecast;
-  if (isBelowCommitted(budget.amount, voice, period, remaining)) {
-    // Short by less than a euro is still short: in cents, or it would print «−0 €».
-    return { tone: 'short', text: `−${cachedFormatCurrencyEUR(Math.abs(gap), Math.abs(gap) >= 1)}` };
-  }
-  if (Math.abs(gap) <= (period === 'monthly' ? 60 : 25)) return { tone: 'equal', text: '= previsione' };
-  return gap < 0 ? { tone: 'below', text: `−${euro(gap)}` } : { tone: 'above', text: `+${euro(gap)}` };
+  if (Math.abs(gap) <= (period === 'monthly' ? 60 : 25)) return null;
+  const side = gap < 0 ? 'in meno' : 'in più';
+  if (period === 'annual') return `${euro(gap)} all'anno ${side} della previsione`;
+  return `${euro(gap / remaining)} al mese ${side} della previsione`;
 }
 
 /** The closed row «Obiettivi di entrata». */

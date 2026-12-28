@@ -113,7 +113,7 @@ test('a budget that cannot be read stops the save, says why in its row and takes
   await expect(food).toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByText('Non riesco a leggere la cifra. Scrivila come 1234,50')).toBeVisible();
   // Its row keeps the last good figure for later, but nothing is said from it.
-  await expect(dialog.locator('tr[data-voice="Spesa alimentare"] td').last()).toHaveText('—');
+  await expect(dialog.locator('tr[data-voice="Spesa alimentare"] [data-forecast-gap]')).toHaveCount(0);
 
   const save = dialog.getByRole('button', { name: /^Salva/ });
   await expect(save).toBeEnabled();
@@ -186,14 +186,14 @@ test('the expenses already in the calendar enter the plan, and «Aggiungili» pu
     await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
     await expect(dialog.locator('[data-plan-verdict]')).toContainText(/3\.000\s*€ oltre i 26\.400\s*€/);
     await expect(dialog.locator('[data-voice="Regali"]')).toContainText(/Già promessi 900\s*€: il budget è più basso\./);
-    // The column beside compares the 600 written, not the 900 the plan counts (D-IM17).
-    await expect(dialog.locator('tr[data-voice="Regali"] td').last()).toHaveText(/^−300\s*€$/);
+    // Short of what is promised: the amber note says it, and no sentence under the budget (§ 11.5).
+    await expect(dialog.locator('tr[data-voice="Regali"] [data-forecast-gap]')).toHaveCount(0);
 
     // A course of 100 a month in the calendar: 90 is short of it, not a saving (D-IM18).
     await dialog.getByRole('textbox', { name: 'Budget di Corso di inglese' }).fill('90');
     const course = dialog.locator('tr[data-voice="Corso di inglese"]');
     await expect(course).toContainText(/In calendario 100\s*€ al mese: il budget è più basso\./);
-    await expect(course.locator('td').last()).toHaveText(/^−120\s*€$/);
+    await expect(course.locator('[data-forecast-gap]')).toHaveCount(0);
     await expect(dialog.locator('[data-plan-verdict]')).toContainText(/3\.000\s*€ oltre i 26\.400\s*€/);
     await dialog.getByRole('textbox', { name: 'Budget di Corso di inglese' }).fill('');
 
@@ -231,4 +231,49 @@ test('rows by hand that became a series are counted once, and the note says whic
   } finally {
     for (const { id } of byHand) await removeCommitment(id);
   }
+});
+
+test('a budget away from the forecast is said in words under it, per month or per year (D-PB33)', async ({ page }) => {
+  const dialog = await openPlan(page);
+  await expect(dialog.getByRole('columnheader', { name: 'vs previsione' })).toHaveCount(0);
+  await expect(dialog.locator('[data-forecast-gap]')).toHaveCount(0);
+  await dialog.getByRole('textbox', { name: 'Budget di Spesa alimentare' }).fill('260');
+  await expect(dialog.locator('tr[data-voice="Spesa alimentare"] [data-forecast-gap]')).toHaveText(/^90\s*€ al mese in meno della previsione$/);
+  await dialog.getByRole('textbox', { name: 'Budget di Viaggi' }).fill('2900');
+  await expect(dialog.locator('tr[data-voice="Viaggi"] [data-forecast-gap]')).toHaveText(/^500\s*€ all'anno in più della previsione$/);
+});
+
+test('in January «Da controllare» asks for the year\'s plan until it is saved (40, 41)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-08T11:00:00Z'));
+  await page.goto('/dashboard/cashflow');
+  const open = page.getByRole('button', { name: 'Apri il piano' });
+  await expect(open).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Il piano dei budget 2027 è da fare.')).toBeVisible();
+
+  // Closed without saving: the focus goes back to the row's button.
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: /^Piano dei budget/ });
+  await expect(dialog.getByRole('heading', { name: 'Categorie di spesa' })).toBeVisible({ timeout: 15_000 });
+  await expect(dialog).not.toContainText('Hai salvato il piano');
+  await dialog.getByRole('button', { name: 'Annulla', exact: true }).click();
+  await expect(open).toBeFocused();
+
+  await open.click();
+  await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
+  await dialog.getByRole('button', { name: 'Salva il piano' }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  await expect(open).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Modifica il piano dei budget' }).filter({ visible: true })).toBeFocused();
+});
+
+test('a plan saved in December is checked again in January (40)', async ({ page }) => {
+  let dialog = await openPlan(page);
+  await dialog.getByRole('textbox', { name: 'Risparmio che vuoi' }).fill('9000');
+  await dialog.getByRole('button', { name: 'Salva il piano' }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
+  await page.clock.setFixedTime(new Date('2027-01-08T11:00:00Z'));
+  dialog = await openPlan(page);
+  await expect(dialog).toContainText('Ora le medie comprendono tutto il 2026: ricontrolla entrate e previsioni.');
+  await expect(page.getByRole('button', { name: 'Apri il piano' })).toHaveCount(0);
 });

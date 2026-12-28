@@ -59,6 +59,7 @@ import {
   describeAverageWindow,
   describeForecastGap,
   describeIncomeTargets,
+  describeJanuaryReview,
   describePlanOpening,
   describeReplaced,
   describeVoiceNote,
@@ -483,7 +484,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
   const reading =
     phoneViewport && status.phase === 'idle'
       ? null
-      : describeModalStatus(status, { idle: [{ text: describePlanOpening(now, false) }], submitting: 'Salvataggio…' });
+      : describeModalStatus(status, { idle: [{ text: describePlanOpening(now, false, !!savedPlan) }], submitting: 'Salvataggio…' });
 
   const ceilingControl = (
     <div className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted-foreground">
@@ -568,6 +569,7 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
     </div>
   );
 
+  const januaryReview = describeJanuaryReview(savedPlan?.savedAt ?? null, now, months);
   const incomeTargets = items.filter((item) => item.kind === 'income').length;
   const over = plan.over !== null && Math.round(plan.over) > 0;
 
@@ -612,7 +614,8 @@ export function BudgetPlanDialog({ open, onClose, returnFocusTo, categories, own
           )
         ) : (
           <>
-            {phoneViewport && <p className="text-[13px] leading-[1.45]">{describePlanOpening(now, true)}</p>}
+            {phoneViewport && <p className="text-[13px] leading-[1.45]">{describePlanOpening(now, true, !!savedPlan)}</p>}
+            {januaryReview && <p className="rounded-xl border border-border bg-muted px-4 py-3 text-[13px] leading-[1.45]">{januaryReview}</p>}
             {/* z-20: a segmented pill's label is `z-10` itself and, coming later in the DOM, painted over the strip. */}
             {phone && (
               <div className="sticky -top-4 z-20 -mx-4 -mt-3 bg-card px-4 pb-1 pt-3" data-plan-strip>

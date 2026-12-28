@@ -1,8 +1,10 @@
 'use client';
 
-import { Bell } from 'lucide-react';
+import { Bell, Target } from 'lucide-react';
+import type { PlanReminder } from '@/lib/utils/budgetPlanReminder';
 import { describeSetAsideRow } from '@/lib/utils/judgedMonth';
 import { cn } from '@/lib/utils';
+import type { Ref } from 'react';
 import { Tile } from '@/components/ui/tile';
 import { ExpenseAmount, CategorySquare } from '@/components/cashflow/tiles/expenseRowParts';
 import {
@@ -30,6 +32,11 @@ interface DaControllareTileProps {
   /** Series rows asking «è arrivato?». */
   checks: Expense[];
   ends: SeriesEnd[];
+  /** January without a plan for the year (D-PB30): the last row. */
+  plan: PlanReminder | null;
+  /** The button of the plan's row, for the window to give the focus back to. */
+  planButtonRef: Ref<HTMLButtonElement>;
+  onOpenPlan: () => void;
   todayIso: string;
   /** Category id → icon name, for the square beside each row. */
   categoryIcons: ReadonlyMap<string, string | undefined>;
@@ -128,6 +135,9 @@ export function DaControllareTile({
   payments,
   checks,
   ends,
+  plan,
+  planButtonRef,
+  onOpenPlan,
   todayIso,
   categoryIcons,
   accountNames,
@@ -142,9 +152,9 @@ export function DaControllareTile({
   onRenew,
   onLetEnd,
 }: DaControllareTileProps) {
-  const total = payments.length + checks.length + ends.length;
+  const total = payments.length + checks.length + ends.length + (plan ? 1 : 0);
   if (total === 0) return null;
-  const reading = describeReminderReading(checks, ends, todayIso, payments);
+  const reading = describeReminderReading(checks, ends, todayIso, payments, plan?.year ?? null);
   const disabledTitle = disabled ? 'Non disponibile nella demo' : undefined;
 
   return (
@@ -244,6 +254,31 @@ export function DaControllareTile({
             </li>
           );
         })}
+        {plan && (
+          <li data-row="" data-reminder-id="piano-budget" className="flex flex-col gap-2 py-2.5 desktop:flex-row desktop:items-center desktop:gap-4">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-muted">
+                <Target className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              </div>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium leading-snug text-foreground">Piano dei budget {plan.year}</span>
+                {plan.subtitle && <span className="block text-xs text-muted-foreground">{plan.subtitle}</span>}
+              </span>
+            </div>
+            <div className="flex gap-2 max-desktop:w-full">
+              <button
+                type="button"
+                ref={planButtonRef}
+                className={ACTION_CLASS}
+                disabled={disabled}
+                title={disabledTitle}
+                onClick={onOpenPlan}
+              >
+                Apri il piano
+              </button>
+            </div>
+          </li>
+        )}
       </ul>
     </Tile>
   );

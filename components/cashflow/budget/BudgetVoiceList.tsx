@@ -7,7 +7,7 @@ import { BudgetDeleteButton, FIELD_CLEAR_CLASS } from '@/components/cashflow/bud
 import { PlanAmountField } from '@/components/cashflow/budget/PlanAmountField';
 import type { BudgetDraft, DraftVoice } from '@/lib/utils/budgetPlanDraft';
 import type { VoiceForecast } from '@/lib/utils/budgetPlan';
-import type { ForecastGap, ReplacedNote, VoiceNote } from '@/lib/utils/budgetPlanNarrative';
+import type { ReplacedNote, VoiceNote } from '@/lib/utils/budgetPlanNarrative';
 import { describeBudgetDeleteConsequence } from '@/lib/utils/budgetNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { EMPTY_DRAFT, EURO, isEmptyDraft, problemText, seedDraft, type NumberDraft } from '@/lib/utils/numberInput';
@@ -36,7 +36,8 @@ export interface VoiceRow {
   proposal: number | null;
   /** The figure of «Aggiungili»: the promised expenses on top of the usual ones; null when it adds nothing. */
   withPromised: number | null;
-  gap: ForecastGap;
+  /** What the budget leaves or adds against the forecast (D-PB33); null when there is nothing to say. */
+  gap: string | null;
   /** Undefined without subcategories. */
   expanded?: boolean;
 }
@@ -72,8 +73,6 @@ export const TEXT_ACTION_CLASS =
 export const TOUCH_PILL_CLASS = 'pointer-coarse:gap-0 pointer-coarse:p-0 pointer-coarse:[&_.bg-segment-active]:inset-[3px]';
 const CARD_PILL_CLASS = 'gap-0 p-0 [&_.bg-segment-active]:inset-[3px]';
 const CARD_OPTION_CLASS = 'h-11 flex-1 text-[13px] [@media(hover:hover)_and_(pointer:fine)]:h-11';
-
-const GAP_TONE: Record<ForecastGap['tone'], string> = { none: 'text-muted-foreground', equal: '', below: 'text-positive', above: '', short: 'text-warning-foreground' };
 
 function VoiceName({ row, onToggle, strong }: { row: VoiceRow; onToggle: VoiceActions['onToggle']; strong?: boolean }) {
   const name = (
@@ -147,17 +146,35 @@ function VoiceReplacedLine({ note }: { note: ReplacedNote | null }) {
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:min-h-6"
+        className="flex min-h-11 items-center rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:min-h-6"
         style={NOTE_STYLE.calendar}
       >
-        {note.summary}
-        <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
+        {/* One run of text, the chevron held to its last word: as a flex item of its own it stood apart from a wrapped line. */}
+        <span>
+          {note.summary.slice(0, note.summary.lastIndexOf(' ') + 1)}
+          <span className="whitespace-nowrap">
+            {note.summary.slice(note.summary.lastIndexOf(' ') + 1)}
+            <ChevronRight
+              className={cn('ml-1 inline-block h-3.5 w-3.5 align-[-2px] transition-transform motion-reduce:transition-none', open && 'rotate-90')}
+              aria-hidden="true"
+            />
+          </span>
+        </span>
       </button>
       {open && (
         <span id={id} className="mb-1 block rounded-lg bg-muted px-3 py-2 text-foreground">
           {note.detail}
         </span>
       )}
+    </span>
+  );
+}
+
+function VoiceGap({ text }: { text: string | null }) {
+  if (text === null) return null;
+  return (
+    <span className="mt-1 block text-right text-[12px] leading-[1.45] text-muted-foreground" data-forecast-gap="">
+      {text}
     </span>
   );
 }
@@ -281,8 +298,6 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
             <th scope="col" className={HEAD_CLASS}>{forecastTitle}</th>
             <td />
             <th scope="col" className={HEAD_CLASS}>Budget</th>
-            <th scope="col" className={HEAD_CLASS}>Periodo</th>
-            <th scope="col" className={HEAD_CLASS}>vs previsione</th>
           </tr>
         </thead>
         <tbody>
@@ -297,23 +312,25 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
               <td className={FIGURE_CLASS}>{row.forecast.months > 0 ? euro(row.spent) : '—'}</td>
               <td className={cn(FIGURE_CLASS, 'font-semibold')}>{shownForecast(row) === null ? '—' : euro(shownForecast(row)!)}</td>
               <td className="px-1 text-right">{row.voice && <UseForecast row={row} onAmount={onAmount} disabled={disabled} />}</td>
-              <td className="px-1 py-1.5">
+              <td className="py-1.5 pl-1 pr-1.5">
                 {row.voice && (
-                  <VoiceAmount
-                    row={row}
-                    onAmount={onAmount}
-                    announce={announce}
-                    onArmedChange={armedChange(row)}
-                    onReveal={revealChange(row)}
-                    refused={refused}
-                    disabled={disabled}
-                    className="ml-auto h-11 w-[108px] pointer-fine:h-8"
-                  />
+                  <>
+                    <div className="flex items-center justify-end gap-2">
+                      <VoiceAmount
+                        row={row}
+                        onAmount={onAmount}
+                        announce={announce}
+                        onArmedChange={armedChange(row)}
+                        onReveal={revealChange(row)}
+                        refused={refused}
+                        disabled={disabled}
+                        className="h-11 w-[108px] pointer-fine:h-8"
+                      />
+                      <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} />
+                    </div>
+                    <VoiceGap text={row.gap} />
+                  </>
                 )}
-              </td>
-              <td className="px-1 text-right">{row.voice && <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} />}</td>
-              <td className={cn('whitespace-nowrap px-1.5 text-right', row.gap.tone !== 'equal' && 'font-mono tabular-nums', GAP_TONE[row.gap.tone])}>
-                {row.gap.text}
               </td>
             </tr>
           ))}
@@ -348,18 +365,21 @@ export function BudgetVoiceList({ rows, layout, spentTitle, forecastTitle, disab
             <VoiceReplacedLine note={row.replaced} />
           </div>
           {row.voice && (
-            <div className={cn('flex gap-2.5', !tablet && 'mt-2')}>
-              <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} card />
-              <VoiceAmount
-                row={row}
-                onAmount={onAmount}
-                announce={announce}
-                onArmedChange={armedChange(row)}
-                onReveal={revealChange(row)}
-                refused={refused}
-                disabled={disabled}
-                className="h-11 min-w-0 flex-1"
-              />
+            <div className={cn(!tablet && 'mt-2')}>
+              <div className="flex gap-2.5">
+                <VoicePeriod row={row} onPeriod={onPeriod} disabled={disabled} card />
+                <VoiceAmount
+                  row={row}
+                  onAmount={onAmount}
+                  announce={announce}
+                  onArmedChange={armedChange(row)}
+                  onReveal={revealChange(row)}
+                  refused={refused}
+                  disabled={disabled}
+                  className="h-11 min-w-0 flex-1"
+                />
+              </div>
+              <VoiceGap text={row.gap} />
             </div>
           )}
         </li>

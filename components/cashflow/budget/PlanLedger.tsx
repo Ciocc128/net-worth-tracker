@@ -102,7 +102,7 @@ export function PlanLedger({ year, plan, proposal, lastYear, income, savings, la
         ) : income.source === 'manual' && plan.outside >= 0.5 ? (
           <NarrativeText segments={describeOutsideInManualIncome(plan.outside)} className={NOTE_CLASS} figureClassName="font-semibold" />
         ) : (
-          proposal && <NarrativeText segments={describeIncomeHistory(proposal, lastYear)} className={NOTE_CLASS} figureClassName="font-semibold" />
+          proposal && <NarrativeText segments={describeIncomeHistory(proposal, lastYear, income.source === 'history')} className={NOTE_CLASS} figureClassName="font-semibold" />
         )}
       </div>
 

@@ -335,6 +335,27 @@ describe('the income and the account of the plan', () => {
     );
   });
 
+  it('proposes the whole ten when the division lands on it, float residue or not', () => {
+    // 10000,05 − 3640,05 is 6359,999999999999 in binary: 6360 ÷ 12 is 530, not 520.
+    const plan = computeBudgetPlan({ lines: [], remaining: 12, income: 10000.05, savings: 3640.05, outside: 0, ceiling: undefined });
+    expect(plan.proposedCeiling).toBe(530);
+    const short = computeBudgetPlan({ lines: [], remaining: 12, income: 10000, savings: 3640.01, outside: 0, ceiling: undefined });
+    expect(short.proposedCeiling).toBe(520);
+  });
+
+  it('keeps a real fraction of a cent under the ten, as a percentage of savings leaves', () => {
+    // 30 % of 30857,14 is 9257,142: 21599,998 are left, 1799,99983 a month, so 1790.
+    const savings = savingsInEuro(30857.14, 'percent', 30);
+    const plan = computeBudgetPlan({ lines: [], remaining: 12, income: 30857.14, savings, outside: 0, ceiling: undefined });
+    expect(plan.proposedCeiling).toBe(1790);
+  });
+
+  it('knows when no December is in the income (39)', () => {
+    const pay = [...monthly(2026, 1, 11, 2000, 'stipendio', { type: 'income' }), row(2026, 12, 4000, 'stipendio', { type: 'income' })];
+    expect(proposeIncome({ rows: pay, now: DECEMBER })).toMatchObject({ income: 24000, months: 11, missingDecember: true });
+    expect(proposeIncome({ rows: pay, now: new Date(2027, 0, 8, 12) })).toMatchObject({ income: 26000, months: 12, missingDecember: false });
+  });
+
   it('enters an annual budget already exceeded with what was spent (16d)', () => {
     const rows = [...monthly(2026, 3, 12, 10, 'svago'), row(2027, 1, 620, 'regali')];
     const { lines } = planFor({ rows, now: MARCH }, [item('regali', 500, 'annual')], 0);

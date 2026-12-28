@@ -35,6 +35,12 @@
   beside its average and its forecast (`BudgetVoiceList`); «Obiettivi di entrata» and «Avvisi soglia» are closed rows.
   The component holds no arithmetic: figures from `budgetPlan.ts`, the draft from `budgetPlanDraft.ts`, words from
   `budgetPlanNarrative.ts` and `budgetNarrative.ts`.
+- **When to plan, and the gap in words** (PB4, 2026-12-28, doc/pianificazione-budget/README.md § 11.5). In December without a
+  plan for the year the opening advises January; in January a plan saved before the year shows a box
+  (`describeJanuaryReview`), and an account with a ceiling or a budget and no plan gets a row in «Da controllare»
+  (`selectPlanReminder`, `lib/utils/budgetPlanReminder.ts`: a module apart, so that the page does not load `budgetPlan.ts`).
+  A budget away from the forecast says so under its field (`describeForecastGap`: nothing within 60 € a year for a monthly
+  one, 25 for an annual one, or below what is committed, which the amber note says). There is no «vs previsione» column.
 - **The draft is born from the saved document, so the window opens only once it is read**: the pencil is disabled until
   the `budget-config` query has answered, in EVERY period (`editReady`): a draft born empty would erase the document.
   `saveBudgetWindow` awaits the write and rejects on failure; the window closes on success and otherwise stays open with
