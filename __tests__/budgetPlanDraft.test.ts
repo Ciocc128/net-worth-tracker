@@ -25,6 +25,7 @@ import {
   describeForecastGap,
   describeIncomeHistory,
   describeIncomeProposedOn,
+  describeJanuaryReview,
   describePlanOpening,
   describeSavings,
   describeSpendable,
@@ -161,7 +162,7 @@ describe('the bar', () => {
 
 describe('the words of the window', () => {
   it('says from when the budgets hold (28)', () => {
-    expect(describePlanOpening(DECEMBER, false)).toBe(
+    expect(describePlanOpening(DECEMBER, false, true)).toBe(
       "Parti dal risparmio che vuoi: quello che resta delle entrate è la spesa possibile. Se salvi ora i budget valgono già da dicembre 2026, anche per l'email di fine mese.",
     );
     expect(describePlanOpening(MARCH, true)).toBe('Parti dal risparmio che vuoi. Valgono da marzo in poi.');
@@ -174,7 +175,7 @@ describe('the words of the window', () => {
     expect(describeAverageWindow(MARCH, 0)).toBe('nessuno storico');
   });
 
-  const proposal: IncomeProposal = { income: 36000, monthly: 3000, savings: 7200, savingsPercent: 20, months: 12 };
+  const proposal: IncomeProposal = { income: 36000, monthly: 3000, savings: 7200, savingsPercent: 20, months: 12, missingDecember: false };
 
   it('explains the income, and drops the year it cannot read', () => {
     expect(text(describeIncomeHistory(proposal, { year: 2025, income: 34800 }))).toBe(
@@ -210,36 +211,67 @@ describe('the words of the window', () => {
     expect(describeVoiceNote(forecast(), 12, null)).toBeNull();
   });
 
-  it('compares with the forecast within what «Usa» rounds away', () => {
-    const gap = (amount: number, period: BudgetPeriod, voiceForecast = forecast()) => describeForecastGap(voiceForecast, { amount, period }, 12);
-    expect(gap(105, 'monthly').tone).toBe('equal'); // 1260 against 1200
-    expect(gap(1260, 'annual')).toMatchObject({ tone: 'above' });
-    const saving = gap(260, 'monthly', forecast({ forecast: 4200 })); // 3120 against 4200
-    expect([saving.tone, text(saving.text)]).toEqual(['below', '−1.080 €']);
-    expect(describeForecastGap(forecast(), null, 12).text).toBe('—');
+  const gapOf = (amount: number, period: BudgetPeriod, voiceForecast: VoiceForecast, remaining = 12) => {
+    const words = describeForecastGap(voiceForecast, { amount, period }, remaining);
+    return words === null ? null : text(words);
+  };
+
+  it('says what a budget leaves or adds against the forecast, per month or per year as the budget is (50)', () => {
+    const spending = forecast({ forecast: 7200 });
+    expect(gapOf(510, 'monthly', spending)).toBe('90 € al mese in meno della previsione'); // 6120 − 7200 = −1080
+    expect(gapOf(3500, 'annual', forecast({ forecast: 3000 }))).toBe("500 € all'anno in più della previsione");
+    // During the year: 1200 spent and 510 a month for 10 months = 6300 against 7200.
+    const running = forecast({ spentInClosedMonths: 1200, spentToDate: 1200, forecast: 7200 });
+    expect(gapOf(510, 'monthly', running, 10)).toBe('90 € al mese in meno della previsione');
   });
 
-  it('compares the budget as written, and never calls a short one a saving (D-IM17)', () => {
-    // 900 promised against 600 a year: the plan counts 900, the column says the 300 missing.
+  it('says nothing within what «Usa» rounds away, without a budget or a forecast (51)', () => {
+    const spending = forecast({ forecast: 7200 });
+    expect(gapOf(600, 'monthly', spending)).toBeNull();
+    expect(gapOf(605, 'monthly', spending)).toBeNull(); // 60 € on the year
+    expect(gapOf(606, 'monthly', spending)).toBe('6 € al mese in più della previsione');
+    expect(gapOf(3025, 'annual', forecast({ forecast: 3000 }))).toBeNull();
+    expect(describeForecastGap(spending, null, 12)).toBeNull();
+    expect(gapOf(100, 'monthly', forecast({ months: 0, forecast: 0 }))).toBeNull();
+  });
+
+  it('leaves a budget below what is spent or in the calendar to the amber note (D-IM17, D-IM18)', () => {
+    // 100 a month in the calendar, 90 written.
+    const course = forecast({ ordinaryMonthly: 0, seriesAhead: 1200, forecast: 1200 });
+    expect(gapOf(90, 'monthly', course)).toBeNull();
+    expect(describeVoiceNote(course, 12, null, { amount: 90, period: 'monthly' })?.tone).toBe('warning');
     const promised = forecast({ singlesAhead: 900, promised: 900, forecast: 900 });
-    const gap = (amount: number, period: BudgetPeriod, voiceForecast = promised, remaining = 12) => {
-      const { tone, text: words } = describeForecastGap(voiceForecast, { amount, period }, remaining);
-      return [tone, text(words)];
-    };
-    expect(gap(600, 'annual')).toEqual(['short', '−300 €']);
-    expect(gap(890, 'annual')).toEqual(['short', '−10 €']); // too low by less than the rounding of «Usa»
-    expect(gap(900, 'annual')).toEqual(['equal', '= previsione']);
-    expect(gap(50, 'monthly')).toEqual(['short', '−300 €']); // 50 × 12 = 600
-    // In March: 200 spent in the closed months, 600 this month, 40 a month written: 200 + 400 against 200 + 600.
-    const spent = forecast({ spentInClosedMonths: 200, spentToDate: 800, singlesAhead: 600, forecast: 800 });
-    expect(gap(40, 'monthly', spent, 10)).toEqual(['short', '−200 €']);
-    expect(gap(500, 'annual', spent, 10)).toEqual(['short', '−300 €']);
-    // 80,01 a month against 80: 12 cents a year short, never «= previsione» (Codex review).
-    const fee = forecast({ ordinaryMonthly: 0, seriesAhead: 960.12, forecast: 960.12 });
-    expect(gap(80, 'monthly', fee)).toEqual(['short', '−0,12 €']);
-    // A rent of 800 a month in the calendar: 700 is not a saving (D-IM18).
-    const rent = forecast({ ordinaryMonthly: 0, seriesAhead: 9600, forecast: 9600 });
-    expect(gap(700, 'monthly', rent)).toEqual(['short', '−1.200 €']);
+    expect(gapOf(600, 'annual', promised)).toBeNull();
+    expect(gapOf(890, 'annual', promised)).toBeNull();
+    // 80,01 a month against 80: short by 12 cents, still the note's to say.
+    expect(gapOf(80, 'monthly', forecast({ ordinaryMonthly: 0, seriesAhead: 960.12, forecast: 960.12 }))).toBeNull();
+  });
+
+  it('advises January in December, until the plan is saved (40)', () => {
+    const advice = 'Conviene farlo a gennaio, quando le medie comprenderanno anche dicembre.';
+    expect(describePlanOpening(DECEMBER, false, false)).toContain(advice);
+    expect(describePlanOpening(DECEMBER, true, false)).toContain(advice);
+    expect(describePlanOpening(DECEMBER, false, true)).not.toContain(advice);
+    expect(describePlanOpening(MARCH, false, false)).not.toContain(advice);
+  });
+
+  it('asks in January to check a plan saved before the year (40)', () => {
+    const saved = new Date(2026, 11, 20, 12);
+    expect(describeJanuaryReview(saved, new Date(2027, 0, 8, 12), 12)).toBe(
+      'Hai salvato il piano il 20 dicembre 2026. Ora le medie comprendono tutto il 2026: ricontrolla entrate e previsioni.',
+    );
+    expect(describeJanuaryReview(saved, new Date(2027, 0, 8, 12), 5)).toContain('comprendono anche dicembre 2026:');
+    expect(describeJanuaryReview(new Date(2027, 0, 3, 12), new Date(2027, 0, 8, 12), 12)).toBeNull();
+    expect(describeJanuaryReview(saved, new Date(2027, 1, 1, 12), 12)).toBeNull();
+    expect(describeJanuaryReview(null, new Date(2027, 0, 8, 12), 12)).toBeNull();
+  });
+
+  it('says December is missing only under an income taken from the history (39)', () => {
+    const short = { ...proposal, months: 11, missingDecember: true };
+    const hint = "Dicembre non c'è: se ricevi la tredicesima, aggiungila a mano.";
+    expect(text(describeIncomeHistory(short, null, true))).toContain(hint);
+    expect(text(describeIncomeHistory(short, null))).not.toContain(hint);
+    expect(text(describeIncomeHistory(proposal, null, true))).not.toContain(hint);
   });
 
   it('answers the closed rows', () => {
