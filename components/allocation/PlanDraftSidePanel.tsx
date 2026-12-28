@@ -75,6 +75,7 @@ export function PlanDraftSidePanel({ preview, months, started, band, weightsSum,
         </p>
       )}
       <Line label="dai conti, tolta la riserva" value={cachedFormatCurrencyEUR(liquidity.availableNowEur)} />
+      {liquidity.reserveGapEur > 0 && <Line label="riserva da ricostituire, tolta" value={cachedFormatCurrencyEUR(liquidity.reserveGapEur)} />}
       {liquidity.disposalProceedsEur > 0 && <Line label={started ? 'vendite del piano' : 'vendite al mese 1'} value={cachedFormatCurrencyEUR(liquidity.disposalProceedsEur)} />}
       {liquidity.inflowTotalEur > 0 && (
         <Line

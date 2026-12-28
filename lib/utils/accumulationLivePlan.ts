@@ -116,6 +116,8 @@ interface LiveCalculation {
   liquidity: UsableLiquidity;
   /** Today's positions with the lines already owed counted as bought. */
   states: PositionState[];
+  /** Today's positions, a sale already in the ledger taken off once. */
+  todayStates: PositionState[];
 }
 
 function calculateLivePlan(input: LivePlanInput): LiveCalculation {
@@ -128,6 +130,7 @@ function calculateLivePlan(input: LivePlanInput): LiveCalculation {
       live: { plan, settled: plan, live: false, currentIndex, rewritableIndexes: [], ...savedMatching, sourceCashEur, shortfallEur: 0 },
       liquidity: computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, deps),
       states: resolvePositionStates(plan.positions, assetsById, deps, plan.disposals),
+      todayStates: resolvePositionStates(plan.positions, assetsById, deps, plan.disposals),
     };
   }
 
@@ -248,6 +251,7 @@ function calculateLivePlan(input: LivePlanInput): LiveCalculation {
     },
     liquidity: summarizeAvailability(money, rewritableIndexes[rewritableIndexes.length - 1] ?? money.lastIndex, rewritableIndexes.length),
     states,
+    todayStates: ownedStates,
   };
 }
 
@@ -280,10 +284,13 @@ export type RevisedPlanResult =
       ok: true;
       plan: AccumulationPlan;
       settled: AccumulationPlan;
+      /** The revised plan as the page will read it: today's prices on every line still to do. `plan` is what is saved. */
+      read: AccumulationPlan;
       firstIndex: number;
       /** The figures the calendar was computed with: what the dialog prints. */
       liquidity: UsableLiquidity;
       states: PositionState[];
+      todayStates: PositionState[];
       /** positionId → what the rewritten installments still have to buy. */
       purchases: Record<string, { amountEur: number; quantity: number }>;
     }
@@ -367,7 +374,7 @@ export function buildRevisedPlan(
       carryInEur: moveCarries(saved?.carryInEur ?? {}, plan.positions, revision.positions),
     };
   });
-  const { live: revised, liquidity, states } = calculateLivePlan({
+  const { live: revised, liquidity, states, todayStates } = calculateLivePlan({
     ...context,
     ready: true,
     plan: { ...plan, months, liquidity: liquiditySettings, positions: revision.positions, disposals, installments },
@@ -387,8 +394,10 @@ export function buildRevisedPlan(
     ok: true,
     firstIndex: k,
     settled: revised.settled,
+    read: revised.plan,
     liquidity,
     states,
+    todayStates,
     purchases,
     plan: {
       ...revised.plan,
@@ -419,10 +428,23 @@ export function buildRevisionPreview(
   const result = buildRevisedPlan(plan, revision, context);
   if (!result.ok) return result;
   const { allAssets, assetsById, targets, band, compare, deps, today } = context;
-  const { settled, firstIndex } = result;
+  const { settled, read, firstIndex, todayStates } = result;
   const currentIndex = monthIndexOf(plan, toMonthKey(today));
-  const states = resolvePositionStates(settled.positions, assetsById, deps, settled.disposals);
-  const installments = result.plan.installments.filter((i) => i.index >= firstIndex).map((i) => ({ ...i, index: i.index - firstIndex + 1 }));
+  // The purchases and the figures the calendar will print (`summarizeInstallment`): a skipped line is none, an
+  // executed one is what it cost.
+  const installments = read.installments
+    .filter((i) => i.index >= firstIndex)
+    .map((i) => ({
+      ...i,
+      index: i.index - firstIndex + 1,
+      lines: i.lines
+        .filter((line) => line.status !== 'skipped')
+        .map((line) =>
+          line.status === 'executed'
+            ? { ...line, plannedQuantity: line.executedQuantity ?? line.plannedQuantity, plannedAmountEur: line.executedAmountEur ?? line.plannedAmountEur }
+            : line
+        ),
+    }));
   const totals: Record<string, number> = {};
   for (const line of installments.flatMap((i) => i.lines)) {
     if (line.status === 'planned') totals[line.positionId] = (totals[line.positionId] ?? 0) + line.plannedAmountEur;
@@ -435,13 +457,14 @@ export function buildRevisionPreview(
       liquidity: result.liquidity,
       totals,
       schedule: { installments, residualEur, totals },
-      outcome: projectPlanOutcome(states, settled.installments, residualEur, assetsById, settled.positions, deps),
+      outcome: projectPlanOutcome(todayStates, settled.installments, residualEur, assetsById, settled.positions, deps),
       trajectory: [
         { index: 0, month: 'baseline', source: 'projected', byClass: readTodayClasses(allAssets, targets, band, compare) },
         ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),
       ],
-      unpricedPositionIds: states.filter((s) => s.unpriced).map((s) => s.positionId),
+      unpricedPositionIds: todayStates.filter((s) => s.unpriced).map((s) => s.positionId),
       states: result.states,
+      todayStates,
     },
   };
 }

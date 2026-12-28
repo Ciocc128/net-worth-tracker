@@ -157,6 +157,7 @@ export interface UsableLiquidity {
   installments: number;         // how many installments L is spread on
   L: number;                    // max(0, source − reserve + proceeds + inflow − committed)
   belowReserve: boolean;        // sourceCashEur < reserveEur
+  reserveGapEur: number;        // max(0, reserve − source): rebuilt before anything is invested
 }
 
 /** Σ value of the plan's source accounts. */
@@ -196,6 +197,7 @@ export function computeUsableLiquidity(
     // Zero is applied at the END: under the reserve, inflows and sales rebuild it first (§ 5.3, case 21).
     L: Math.max(0, sourceCashEur - liquidity.reserveEur + disposalProceedsEur + inflowTotalEur),
     belowReserve: sourceCashEur < liquidity.reserveEur,
+    reserveGapEur: Math.max(0, liquidity.reserveEur - sourceCashEur),
   };
 }
 
@@ -265,6 +267,7 @@ export function summarizeAvailability(input: AvailabilityInput, upToIndex: numbe
     installments,
     L: Math.max(0, month.sumEur),
     belowReserve: sourceCashEur < liquidity.reserveEur,
+    reserveGapEur: Math.max(0, liquidity.reserveEur - sourceCashEur),
   };
 }
 
@@ -917,6 +920,8 @@ export interface DraftPreview {
   unpricedPositionIds: string[];
   /** The positions `liquidity.L` is split on: the lines already owed count as bought. */
   states: PositionState[];
+  /** The positions as they are today: what «Oggi» prints. */
+  todayStates: PositionState[];
 }
 
 export function buildDraftPreview(input: {
@@ -989,6 +994,7 @@ export function buildDraftPreview(input: {
     trajectory,
     unpricedPositionIds: states.filter((s) => s.unpriced).map((s) => s.positionId),
     states,
+    todayStates: states,
   };
 }
 

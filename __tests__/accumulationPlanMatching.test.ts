@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import type { AccumulationPlan, Installment, PlanDisposal } from '@/types/accumulationPlan';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
+import { applyLineWrite, executedByTrades } from '@/lib/utils/accumulationPlanWrites';
 
 let seq = 0;
 function makeTransaction(overrides: Partial<AssetTransaction> = {}): AssetTransaction {
@@ -321,6 +322,28 @@ describe('matchPlanExecutions — disposals', () => {
     // Same 100 €, another quantity.
     expect(read(2, 50)['1:p1']).toBe('lostLink');
     expect(read(1, 100, { assetId: 'other' })['1:p1']).toBe('lostLink');
+  });
+
+  it('re-check B2: a sale linked for 1 × 100 € and changed to 2 × 50 € is a lost link', () => {
+    const planRef = { planId: 'plan1', kind: 'disposal' as const, assetId: 'eimi' };
+    const sold = (quantity: number, priceEur: number) => makeTransaction({ id: 's', assetId: 'eimi', type: 'sell', quantity, priceEur, planRef });
+    const target = { kind: 'disposal' as const, assetId: 'eimi' };
+    const now = new Date('2026-10-15T10:00:00Z');
+    const closed = applyLineWrite(makePlan({ disposals: [disposal] }), { target, expectedRevision: 0 }, executedByTrades([sold(1, 100)]), { sourceCashEur: 0, now });
+    const read = (quantity: number, priceEur: number) => matchPlanExecutions(closed, [sold(quantity, priceEur)], TODAY_IN_OCTOBER).lineStates['disposal:eimi'];
+    expect(read(1, 100)).toBe('executed');
+    expect(read(1, 200)).toBe('lostLink');
+    expect(read(2, 50)).toBe('lostLink');
+    // Taken off, nothing of the old trade is left on the line.
+    const reopened = applyLineWrite(closed, { target, expectedRevision: 1 }, { status: 'planned' }, { sourceCashEur: 0, now });
+    expect(reopened.disposals[0]).toMatchObject({ status: 'planned', executedQuantity: undefined, executedAmountEur: undefined });
+  });
+
+  it('a link older than `planRef` tolerates 2% of the saved amount, the same both ways', () => {
+    const plan = makePlan({ installments: [makeInstallment({ lines: [{ ...makeInstallment().lines[0], status: 'executed', transactionIds: ['t'], executedQuantity: 1, executedAmountEur: 100 }] })] });
+    const read = (priceEur: number) => matchPlanExecutions(plan, [makeTransaction({ id: 't', quantity: 1, priceEur })], TODAY_IN_OCTOBER).lineStates['1:p1'];
+    expect([98.1, 101.9].map(read)).toEqual(['executed', 'executed']);
+    expect([97.9, 102.1].map(read)).toEqual(['lostLink', 'lostLink']);
   });
 
   it('the same executed disposal reads as executed while the ledger query is loading (rilievo 5)', () => {

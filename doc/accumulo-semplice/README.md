@@ -413,5 +413,15 @@ codice di prima, con il conto a mano nel test («review D1», «review B2» e co
 | B2 operazione collegata e poi modificata | «Collegamento perso»; «Da ricollegare» in tessera, «Scollega» nel Calendario |
 | D9, D10, B3 | «Annulla salto»; niente scritture durante il caricamento; calendario con righe doppie rifiutato |
 
-Scelta dell'implementazione da far rileggere: i collegamenti fatti prima di `planRef` tollerano il 2% sull'importo (in valuta
-estera si salvava la stima del modulo), quelli nuovi mezzo centesimo.
+**Ricontrollo** (28/12, su `358715b`): chiusi D1, D2, D3, D5, D6, D7, D8 e B1. Due varianti di D4 e B2 restavano aperte; sono
+corrette dopo il ricontrollo e **non rilette da Codex** (D-WF-27: decide il proprietario).
+
+| Rilievo | Correzione |
+| --- | --- |
+| D4 anteprima della revisione ai valori salvati, righe saltate comprese; «Oggi» toglieva due volte una vendita da confermare | l'anteprima legge il piano come lo stampa il calendario; «Oggi» e la base dell'ottimizzatore vengono dallo stesso calcolo |
+| B2 vendita cambiata da 1 × 100 € a 2 × 50 € ancora «Eseguita»; a piano finito nessun «Scollega» per una vendita | si salvano anche le quote vendute; «Da ricollegare» sta anche nella tessera del piano concluso |
+| Note: tolleranza asimmetrica, riserva non detta nel pannello | 2% sull'importo salvato; riga «riserva da ricostituire» |
+
+Limiti noti: i collegamenti fatti prima di `planRef` tollerano il 2% sull'importo (in valuta estera si salvava la stima del
+modulo), quelli nuovi mezzo centesimo; una vendita collegata prima di questa versione non ha le quote salvate, quindi una
+modifica che lascia uguale l'importo non si vede.

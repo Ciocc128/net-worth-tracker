@@ -22,7 +22,8 @@ import {
   type AllocationCompare,
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
-import { buildRevisedPlan, moveCarries, resolveLivePlan, type LivePlanInput } from '@/lib/utils/accumulationLivePlan';
+import { buildRevisedPlan, buildRevisionPreview, moveCarries, resolveLivePlan, type LivePlanInput } from '@/lib/utils/accumulationLivePlan';
+import { summarizeInstallment } from '@/lib/utils/accumuloSummary';
 import { captureLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import { planLineActionSchema, planLinkSchema } from '@/lib/server/validation';
 
@@ -432,8 +433,51 @@ describe('«Rivedi il piano» on the same calculation', () => {
       expect(purchases).toEqual({ pX: { amountEur: 100, quantity: 1 } });
     });
 
+    const previewOf = (plan: AccumulationPlan, list: Asset[], transactions: AssetTransaction[] = []) => {
+      const { monthlyInflowEur, reserveEur } = plan.liquidity;
+      const compare = (() => ({ byAssetClass: {} })) as unknown as AllocationCompare;
+      const result = buildRevisionPreview(
+        plan,
+        { monthlyInflowEur, reserveEur, remainingMonths: 2, positions: plan.positions, disposals: [] },
+        { assetsById: byId(...list), allAssets: list, deps, today: NOVEMBER, transactions, targets: {} as AssetAllocationTarget, band: { type: 'fixed', pp: 5 }, compare }
+      );
+      if (!result.ok) throw new Error(result.issue);
+      return result.preview;
+    };
+    const position = (id: string, targetPercentage: number) => ({ id: `p${id}`, label: id, targetPercentage, memberAssetIds: [id], buyAssetId: id });
+
+    it('re-check: a later worked month is previewed at today’s price, without its skipped line', () => {
+      // X 100 € today; month 2 owes two shares saved at 50 € and skipped Y for 50 €. 300 − 200 = 100 € this month.
+      const plan = basePlan({
+        startMonth: '2026-11', months: 2, positions: [position('X', 90), position('Y', 10)],
+        installments: [
+          { index: 1, month: '2026-11', lines: [], carryInEur: {} },
+          { index: 2, month: '2026-12', lines: [{ ...line('X', 2), priceEurAtPlan: 50, plannedAmountEur: 100 }, line('Y', 1, { status: 'skipped', plannedAmountEur: 50 })], carryInEur: {} },
+        ],
+      });
+      const list = [asset('X', 0, 100), asset('Y', 0, 50), cash(300)];
+      const amounts = (installments: Installment[]) => installments.map((i) => i.lines.reduce((sum, l) => sum + l.plannedAmountEur, 0));
+      const preview = previewOf(plan, list);
+      expect(amounts(preview.schedule.installments)).toEqual([100, 200]);
+      expect(live(plan, list).plan.installments.map((i) => summarizeInstallment(i).totalEur)).toEqual([100, 200]);
+      // An executed line counts what it cost, not what was planned.
+      plan.installments[1].lines[1] = line('Y', 1, { status: 'executed', plannedAmountEur: 50, executedQuantity: 1, executedAmountEur: 60 });
+      expect(amounts(previewOf(plan, list).schedule.installments)[1]).toBe(260);
+    });
+
+    it('re-check: a sale already in Movimenti is not taken off «Oggi» again', () => {
+      // X and Y at 800 € after two shares of X were sold for 200 €, still to confirm: 50% and 50%, not 600/800.
+      const plan = basePlan({
+        startMonth: '2026-11', months: 2, positions: [position('X', 50), position('Y', 50)],
+        disposals: [{ assetId: 'X', quantity: 2, estimatedProceedsEur: 200, status: 'planned' }],
+        installments: consecutiveSlots('2026-11', 2).map((slot) => ({ ...slot, lines: [], carryInEur: {} })),
+      });
+      const { todayStates } = previewOf(plan, [asset('X', 8, 100), asset('Y', 8, 100), cash(200)], [buy('t1', 'X', 2, 100, { type: 'sell' })]);
+      expect(todayStates.map((s) => s.currentValueEur)).toEqual([800, 800]);
+    });
+
     it('cases 21 and 22: under the reserve, 100 € and not the whole inflow or sale', () => {
-      expect(revise(onePosition(2, { reserveEur: 300, monthlyInflowEur: 200 }), [asset('X', 0, 100), cash(200)], 2).liquidity.L).toBe(100);
+      expect(revise(onePosition(2, { reserveEur: 300, monthlyInflowEur: 200 }), [asset('X', 0, 100), cash(200)], 2).liquidity).toMatchObject({ L: 100, availableNowEur: 0, inflowTotalEur: 200, reserveGapEur: 100 });
       const sale: PlanDisposal = { assetId: 'S', monthIndex: 2, estimatedProceedsEur: 200, status: 'planned' };
       expect(revise(onePosition(2, { reserveEur: 300 }, [sale]), [asset('X', 0, 100), asset('S', 2, 100), cash(200)], 2).liquidity.L).toBe(100);
     });

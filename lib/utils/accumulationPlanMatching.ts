@@ -111,10 +111,11 @@ function linkHolds(
   if (trades.length < ids.length) return false;
   const quantity = trades.reduce((sum, t) => sum + t.quantity, 0);
   const amountEur = trades.reduce((sum, t) => sum + t.quantity * t.priceEur, 0);
-  const tolerance = trades.every((t) => t.planRef) ? AMOUNT_TOLERANCE_EUR : Math.max(AMOUNT_TOLERANCE_EUR, amountEur * OLD_LINK_TOLERANCE);
+  const savedEur = closed.executedAmountEur ?? amountEur;
+  const tolerance = trades.every((t) => t.planRef) ? AMOUNT_TOLERANCE_EUR : Math.max(AMOUNT_TOLERANCE_EUR, savedEur * OLD_LINK_TOLERANCE);
   return (
     Math.abs((closed.executedQuantity ?? quantity) - quantity) <= QUANTITY_TOLERANCE &&
-    Math.abs((closed.executedAmountEur ?? amountEur) - amountEur) <= tolerance
+    Math.abs(savedEur - amountEur) <= tolerance
   );
 }
 

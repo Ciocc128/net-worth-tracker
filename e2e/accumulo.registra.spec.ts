@@ -152,4 +152,27 @@ test.describe('la rata registrata in un solo passaggio', () => {
     await row(page).getByRole('button', { name: 'Scollega' }).click();
     await expect.poll(async () => (await line()).status, { timeout: 30_000 }).toBe('planned');
   });
+
+  test('piano finito: una vendita collegata e poi modificata si scollega dalla tessera', async ({ page }) => {
+    const now = new Date();
+    const plan = await doc('accumulationPlans', PLAN_ID);
+    const { installments } = (await plan.get()).data()!;
+    const planRef = { planId: PLAN_ID, kind: 'disposal', assetId: ASSET_IDS[0] };
+    // Sold 1 × 100 €, then changed to 2 × 50 €: the same money, not the same sale.
+    await (await doc('assetTransactions', TRADE_ID)).set({
+      userId: UID, assetId: ASSET_IDS[0], type: 'sell', date: now, quantity: 2, pricePerUnit: 50, priceEur: 50, currency: 'EUR', planRef, createdAt: now, updatedAt: now,
+    });
+    const month = (offset: number) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - 13 + offset, 1)).toISOString().slice(0, 7);
+    await plan.update({
+      startMonth: month(0),
+      installments: installments.map((i: { lines: object[] }, n: number) => ({ ...i, month: month(n), lines: i.lines.map((l) => ({ ...l, status: 'executed' })) })),
+      disposals: [{ assetId: ASSET_IDS[0], estimatedProceedsEur: 100, status: 'executed', transactionIds: [TRADE_ID], executedQuantity: 1, executedAmountEur: 100 }],
+    });
+    await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
+    const done = page.getByRole('region', { name: 'Piano concluso' });
+    await expect(done).toContainText('Da ricollegare', { timeout: 90_000 });
+    await page.screenshot({ path: 'test-results/piano-concluso.png' });
+    await done.getByRole('button', { name: 'Scollega' }).click();
+    await expect.poll(async () => (await stored('accumulationPlans', PLAN_ID))!.disposals[0].status, { timeout: 30_000 }).toBe('planned');
+  });
 });

@@ -26,6 +26,7 @@ export interface PlanDisposal {
   estimatedProceedsEur: number; // quantity × price (or the whole position's value) when the plan is activated or revised; the plan's sums use today's proceeds while the sale is to do (D-A9)
   status: InstallmentLineStatus;
   transactionIds?: string[];    // ledger `sell` ids linked on confirmation
+  executedQuantity?: number;    // shares sold by those trades; absent by hand and on sales linked before 2026-12-28
   executedAmountEur?: number;
 }
 

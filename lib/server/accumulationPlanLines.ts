@@ -56,7 +56,7 @@ export async function readPlanForLineWrite(tx: Transaction, ownerId: string, lin
 
 /** The plan with the line executed by `trades`; throws `PlanWriteRefusal` when it is not that line's to close. */
 export function closeLineWithTrades({ plan, sourceCashEur }: PlanForLineWrite, link: PlanLink, trades: AssetTransaction[]): AccumulationPlan {
-  const updated = applyLineWrite(plan, link, executedByTrades(trades, link.target), { sourceCashEur, now: new Date() });
+  const updated = applyLineWrite(plan, link, executedByTrades(trades), { sourceCashEur, now: new Date() });
   for (const trade of trades) assertTradeFitsLine(updated, link.target, trade);
   return updated;
 }

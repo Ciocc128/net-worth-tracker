@@ -487,7 +487,8 @@ export function AccumulationPlanDialog({
   // buy (euro, whole shares under it) and the monthly part — the same split the calendar uses.
   const stepTwoFigures = useMemo(() => {
     if (!open || !liquidity) return new Map<string, { todayPct: number; buyEur: number; buyShares: number; monthlyEur: number }>();
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    // A sale already in Movimenti has left the instrument: a revision's «Oggi» must not take it off again.
+    const states = revised?.ok ? revised.todayStates : resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
     const totals = computeTotalPurchases(states, liquidity.L);
     // «Oggi» on the same footing as the target and «Pesi di oggi»: the share among the plan's own
     // instruments (they sum to 100%), without the cash still to invest — so «Pesi di oggi» reads
@@ -506,6 +507,11 @@ export function AccumulationPlanDialog({
     }
     return figures;
   }, [open, liquidity, revised, draft.positions, draft.disposals, assetsById]);
+
+  const optimizerBaseEur = useMemo(() => {
+    const states = revised?.ok ? revised.states : resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    return states.reduce((sum, state) => sum + state.currentValueEur, 0) + (liquidity?.L ?? 0);
+  }, [revised, draft.positions, draft.disposals, assetsById, liquidity]);
 
   const labelOfAsset = (assetId: string) => assetsById.get(assetId)?.name ?? DELETED_INSTRUMENT_LABEL;
   // AL11: only a sale already executed (or linked to a ledger sale) is closed; a saved one still to do can come off or move.
@@ -771,11 +777,11 @@ export function AccumulationPlanDialog({
   const stepThreeTodayPct = useMemo(() => {
     const map = new Map<string, number>();
     if (!preview) return map;
-    const states = resolvePositionStates(draft.positions, assetsById, DEPS, draft.disposals);
+    const states = preview.todayStates;
     const base = states.reduce((sum, state) => sum + state.currentValueEur, 0);
     for (const state of states) map.set(state.positionId, base > 0 ? (state.currentValueEur / base) * 100 : 0);
     return map;
-  }, [preview, draft.positions, draft.disposals, assetsById]);
+  }, [preview]);
   const stepThreeClasses = useMemo(() => {
     if (!preview) return [];
     const live = new Set<string>();
@@ -1069,7 +1075,7 @@ export function AccumulationPlanDialog({
                 targets={targets}
                 targetLeverageRatio={targetLeverageRatio}
                 idealAllocation={idealAllocation}
-                liquidityL={liquidity?.L ?? 0}
+                baseEur={optimizerBaseEur}
                 band={band}
                 onApply={(weightsByPositionKey, snapshot) => {
                   setDraft((prev) => ({

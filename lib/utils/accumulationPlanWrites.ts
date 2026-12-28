@@ -230,11 +230,11 @@ export function assertTradeAsShown(trade: AssetTransaction | undefined, shown: S
 }
 
 /** The line closed by `trades`, fees excluded as the matching does (D10). */
-export function executedByTrades(trades: Pick<AssetTransaction, 'id' | 'quantity' | 'priceEur'>[], target: PlanLineTarget): PlanLinePatch {
+export function executedByTrades(trades: Pick<AssetTransaction, 'id' | 'quantity' | 'priceEur'>[]): PlanLinePatch {
   return {
     status: 'executed',
     transactionIds: trades.map((t) => t.id),
-    ...(target.kind === 'installment' ? { executedQuantity: trades.reduce((sum, t) => sum + t.quantity, 0) } : {}),
+    executedQuantity: trades.reduce((sum, t) => sum + t.quantity, 0),
     executedAmountEur: trades.reduce((sum, t) => sum + t.quantity * t.priceEur, 0),
   };
 }

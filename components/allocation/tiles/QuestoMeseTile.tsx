@@ -295,38 +295,6 @@ export function QuestoMeseTile({
   const states = resolvePositionStates(plan.positions, assetsById, DEPS, settled.disposals);
   const outcome = projectPlanOutcome(states, settled.installments, settled.residualEur ?? 0, assetsById, plan.positions, DEPS);
 
-  if (done) {
-    const closedCount = plan.installments.filter((installment) => installment.lines.every((line) => line.status !== 'planned')).length;
-    const avgAbsDrift = outcome.positions.length > 0 ? outcome.positions.reduce((sum, p) => sum + Math.abs(p.driftPp), 0) / outcome.positions.length : 0;
-
-    return (
-      <>
-        <Tile eyebrow={ACCUMULO_MONTH_TILE_DONE_EYEBROW}>
-          <div className="mt-3 grid grid-cols-3 gap-3">
-            <DraftBox label={ACCUMULO_DONE_BOX_EXECUTED} value={`${closedCount} / ${plan.months}`} />
-            <DraftBox label={ACCUMULO_DONE_BOX_RESIDUAL} value={cachedFormatCurrencyEUR(outcome.residualEur, true)} />
-            <DraftBox label={ACCUMULO_DONE_BOX_DRIFT} value={formatNumberIt(avgAbsDrift, 1) + ' pp'} />
-          </div>
-          <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
-            <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setCalendarOpen(true)}>
-              {ACCUMULO_ACTION_CALENDAR}
-            </Button>
-            <Button
-              ref={closeRef}
-              className={TILE_ACTION_CLASS}
-              disabled={isDemo || busy || !live.live}
-              onClick={closeArmed.onClick}
-              onBlur={closeArmed.onBlur}
-            >
-              {closeArmed.armed ? armedActionLabel(ACCUMULO_ACTION_CLOSE_VERB) : ACCUMULO_ACTION_CLOSE}
-            </Button>
-          </div>
-        </Tile>
-        {calendarDialog}
-      </>
-    );
-  }
-
   // ── active ───────────────────────────────────────────────────────────────
   // Past its last month the plan has no open installment: only late rows are left.
   const current = findOpenInstallment(plan, currentIndex) ?? null;
@@ -478,6 +446,47 @@ export function QuestoMeseTile({
       />
     );
   };
+
+  // ── done ─────────────────────────────────────────────────────────────────
+  if (done) {
+    // A trade changed after its line was closed: here is the only place left to take the link off, a sale's above all.
+    const lostLinks = [...lostRows, ...saleRows.filter((row) => stateOf(row) === 'lostLink')];
+    const closedCount = plan.installments.filter((installment) => installment.lines.every((line) => line.status !== 'planned')).length;
+    const avgAbsDrift = outcome.positions.length > 0 ? outcome.positions.reduce((sum, p) => sum + Math.abs(p.driftPp), 0) / outcome.positions.length : 0;
+
+    return (
+      <>
+        <Tile eyebrow={ACCUMULO_MONTH_TILE_DONE_EYEBROW}>
+          <div className="mt-3 grid grid-cols-3 gap-3">
+            <DraftBox label={ACCUMULO_DONE_BOX_EXECUTED} value={`${closedCount} / ${plan.months}`} />
+            <DraftBox label={ACCUMULO_DONE_BOX_RESIDUAL} value={cachedFormatCurrencyEUR(outcome.residualEur, true)} />
+            <DraftBox label={ACCUMULO_DONE_BOX_DRIFT} value={formatNumberIt(avgAbsDrift, 1) + ' pp'} />
+          </div>
+          {lostLinks.length > 0 && (
+            <div className="my-3">
+              <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_LOST_LINK_SECTION_TITLE}</p>
+              <ul className="mt-1.5 divide-y divide-border">{lostLinks.map(renderRow)}</ul>
+            </div>
+          )}
+          <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
+            <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setCalendarOpen(true)}>
+              {ACCUMULO_ACTION_CALENDAR}
+            </Button>
+            <Button
+              ref={closeRef}
+              className={TILE_ACTION_CLASS}
+              disabled={isDemo || busy || !live.live}
+              onClick={closeArmed.onClick}
+              onBlur={closeArmed.onBlur}
+            >
+              {closeArmed.armed ? armedActionLabel(ACCUMULO_ACTION_CLOSE_VERB) : ACCUMULO_ACTION_CLOSE}
+            </Button>
+          </div>
+        </Tile>
+        {calendarDialog}
+      </>
+    );
+  }
 
   // AL15: does the plan still say what the model says?
   const divergence = model ? comparePlanToModel(plan.positions, model) : null;
