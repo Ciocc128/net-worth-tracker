@@ -53,9 +53,12 @@ import {
   assertRevision,
   lineWriteFields,
   readSourceCash,
+  toShownTrade,
   type PlanLinePatch,
   type PlanLineWrite,
 } from '@/lib/utils/accumulationPlanWrites';
+import { parseWriteResponse } from '@/lib/services/assetTransactionService';
+import { authenticatedFetch } from '@/lib/utils/authFetch';
 import { readModelForWrite, writeModelInTransaction, type ModelWrite } from '@/lib/services/modelPortfolioService';
 import type {
   AccumulationPlan,
@@ -249,6 +252,25 @@ export async function writePlanLine(planId: string, write: PlanLineWrite, patch:
     const updated = applyLineWrite(plan, write, patch, { sourceCashEur, now: new Date() });
     tx.update(planRef(planId), removeUndefinedDeep(lineWriteFields(updated)));
   });
+}
+
+async function postPlanLines(planId: string, body: object): Promise<void> {
+  const response = await authenticatedFetch(`/api/accumulation-plans/${encodeURIComponent(planId)}/lines`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  await parseWriteResponse(response, 'Il piano non è stato aggiornato. Riprova.');
+}
+
+/** «Conferma»: the trades, as shown, become the line's (one server transaction, § 5.4). */
+export function confirmPlanTrades(ownerId: string, planId: string, write: PlanLineWrite, trades: AssetTransaction[]): Promise<void> {
+  return postPlanLines(planId, { userId: ownerId, action: 'confirm', ...write, trades: trades.map(toShownTrade) });
+}
+
+/** «Scollega»: the line is to do again, its trades stay in Movimenti. */
+export function unlinkPlanTrades(ownerId: string, planId: string, write: PlanLineWrite): Promise<void> {
+  return postPlanLines(planId, { userId: ownerId, action: 'unlink', ...write });
 }
 
 /**

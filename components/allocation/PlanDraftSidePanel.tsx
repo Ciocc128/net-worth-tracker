@@ -15,7 +15,7 @@ import { cachedFormatCurrencyEUR, formatNumberIt, formatPercentageIt } from '@/l
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';
 import { ClassDriftChart } from '@/components/allocation/ClassDriftChart';
 import { TargetTick } from '@/components/allocation/TargetTick';
-import { describeBandReentry, describeInstallmentAverage, monthLabelLong } from '@/lib/utils/accumulationNarrative';
+import { describeBandReentry, describeDraftInflows, describeInstallmentAverage, monthLabelLong } from '@/lib/utils/accumulationNarrative';
 
 type DraftPreview = ReturnType<typeof buildDraftPreview>;
 
@@ -59,7 +59,7 @@ export function PlanDraftSidePanel({ preview, months, band, weightsSum, targetLe
     ([, data]) => data && (Math.abs(data.currentPct) >= 0.05 || Math.abs(data.targetPct) >= 0.05),
   );
   const selectedIndex = Math.min(picked ?? 0, months);
-  const reentry = describeBandReentry(trajectory, 0, band, { draft: true });
+  const reentry = describeBandReentry(trajectory, 0, trajectory[0]?.byClass ?? {}, { draft: true });
 
   return (
     <aside aria-label="Effetto dei pesi" className="flex flex-col gap-2 self-start rounded-xl bg-muted p-3.5">
@@ -76,7 +76,7 @@ export function PlanDraftSidePanel({ preview, months, band, weightsSum, targetLe
       {liquidity.disposalProceedsEur > 0 && <Line label="vendite al mese 1" value={cachedFormatCurrencyEUR(liquidity.disposalProceedsEur)} />}
       {liquidity.inflowTotalEur > 0 && (
         <Line
-          label={`${cachedFormatCurrencyEUR(liquidity.inflowTotalEur / Math.max(months, 1))} al mese per ${months} mesi`}
+          label={describeDraftInflows(liquidity.inflowTotalEur / Math.max(months - 1, 1), months)}
           value={cachedFormatCurrencyEUR(liquidity.inflowTotalEur)}
         />
       )}

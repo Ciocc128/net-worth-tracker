@@ -53,7 +53,7 @@ function ReactivateButton({ ownerId, plan }: { ownerId: string; plan: Accumulati
   const ref = useRef<HTMLButtonElement>(null);
   const mutation = useReactivatePlan(ownerId);
   const armed = useArmedDelete(ref, () => {
-    mutation.mutate(plan.id);
+    mutation.mutate({ planId: plan.id, expectedRevision: plan.revision ?? 0 });
   });
   return (
     <div className="flex flex-col items-end gap-1">

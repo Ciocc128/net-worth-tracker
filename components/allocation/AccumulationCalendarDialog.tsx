@@ -5,19 +5,20 @@
  *
  * `ClassDriftChart` draws the trajectory (D11: solid where measured, dashed where projected);
  * under it, one row per installment — month, total, the class drift after that rata (grey while
- * only projected), a status chip — that expands into its lines on a tap, with the SAME simplified
- * actions S4 gave the tile (mark a line executed by hand, skip it, undo a manual mark): this modal
- * keeps its own plan-calendar-only view, never ledger matching (`accumulationPlanMatching.ts` §9),
- * which lives on the tile itself. `initialExpandedIndex` (S5) lets the tile's «Rivedi» action on a
- * `lostLink` line open the modal already expanded on the rata that needs a look.
+ * only projected), a status chip — that expands into its lines on a tap, with the manual actions of a line (mark it
+ * executed by hand, skip it, undo that). The calendar is the LIVE one (doc/accumulo-semplice § 5.1): the first line
+ * closed here saves it, exactly as in the tile; the trades of Movimenti are confirmed only from the tile.
  */
 import { useMemo, useState } from 'react';
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
-import type { AccumulationPlan, Installment, InstallmentLine } from '@/types/accumulationPlan';
 import { ASSET_CLASS_LABELS, type RebalanceBand } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
-import { installmentLineLabel, liveClassEntries, monthIndexOf, projectClassTrajectory, toMonthKey } from '@/lib/utils/accumulationPlanUtils';
-import { useSetInstallmentLine } from '@/lib/hooks/useAccumulationPlan';
+import { installmentLineLabel, liveClassEntries, projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
+import { installmentLineKey, type LineUiState } from '@/lib/utils/accumulationPlanMatching';
+import { captureLineWrite, type PlanLinePatch, type PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
+import type { LivePlan } from '@/lib/utils/accumulationLivePlan';
+import { summarizeInstallment } from '@/lib/utils/accumuloSummary';
+import { usePendingPlanWrites, useWritePlanLine } from '@/lib/hooks/useAccumulationPlan';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
 import { ResponsiveModal } from '@/components/ui/responsive-modal';
 import { Button } from '@/components/ui/button';
@@ -41,78 +42,42 @@ import {
 interface AccumulationCalendarDialogProps {
   open: boolean;
   onClose: () => void;
-  plan: AccumulationPlan;
+  live: LivePlan;
   ownerId: string;
   allAssets: Asset[];
   targets: AssetAllocationTarget;
   band: RebalanceBand;
-  /** Open already expanded on this installment (the tile's «Rivedi» action on a `lostLink` line). */
-  initialExpandedIndex?: number;
 }
 
-/** This modal's own simplified status (no ledger matching — see the file header); shares its
- *  labels with the tile's richer `LineUiState` (`todo` for a still-open, on-time line). */
-type CalendarLineStatus = 'todo' | 'executed' | 'skipped' | 'late';
-
-function chipStatusOf(line: InstallmentLine, installmentIndex: number, currentIndex: number): CalendarLineStatus {
-  if (line.status === 'executed') return 'executed';
-  if (line.status === 'skipped') return 'skipped';
-  return installmentIndex < currentIndex ? 'late' : 'todo';
-}
-
-function installmentTotalEur(installment: Installment): number {
-  return installment.lines.reduce((sum, line) => sum + (line.status === 'executed' ? (line.executedAmountEur ?? line.plannedAmountEur) : line.plannedAmountEur), 0);
-}
-
-export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAssets, targets, band, initialExpandedIndex }: AccumulationCalendarDialogProps) {
+export function AccumulationCalendarDialog({ open, onClose, live, ownerId, allAssets, targets, band }: AccumulationCalendarDialogProps) {
   const isDemo = useDemoMode();
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(initialExpandedIndex ?? null);
-  const [manualLine, setManualLine] = useState<{ index: number; positionId: string; quantity: NumberDraft; amount: NumberDraft } | null>(null);
+  const { plan, settled, currentIndex } = live;
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [manualLine, setManualLine] = useState<{ write: PlanLineWrite; quantity: NumberDraft; amount: NumberDraft } | null>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
-  const setLineMutation = useSetInstallmentLine(ownerId);
-
-  const currentIndex = monthIndexOf(plan, toMonthKey(new Date()));
+  const writeLineMutation = useWritePlanLine(ownerId, targets);
+  const disabled = usePendingPlanWrites(ownerId) > 0 || !live.live;
 
   const trajectory = useMemo(
     () =>
       open
         ? projectClassTrajectory({
-            plan,
+            plan: settled,
             allAssets,
-            installments: plan.installments,
+            installments: settled.installments,
             targets,
             band,
             compare: compareAllocations,
             currentIndex,
           })
         : [],
-    [open, plan, allAssets, targets, band, currentIndex],
+    [open, settled, allAssets, targets, band, currentIndex],
   );
 
-  const measurementInput = { allAssets, targets, compare: compareAllocations, today: new Date() };
-
-  const setStatus = async (index: number, positionId: string, status: 'skipped' | 'planned') => {
+  const writeLine = async (write: PlanLineWrite, patch: PlanLinePatch) => {
     setWriteError(null);
     try {
-      await setLineMutation.mutateAsync({ planId: plan.id, index, positionId, patch: { status }, measurementInput });
-    } catch (error) {
-      setWriteError(describeWriteError(error));
-    }
-  };
-
-  const saveManual = async (figures: { quantity?: number; amount: number }) => {
-    if (!manualLine) return;
-    const executedQuantity = figures.quantity;
-    const executedAmountEur = figures.amount;
-    setWriteError(null);
-    try {
-      await setLineMutation.mutateAsync({
-        planId: plan.id,
-        index: manualLine.index,
-        positionId: manualLine.positionId,
-        patch: { status: 'executed', executedQuantity, executedAmountEur },
-        measurementInput,
-      });
+      await writeLineMutation.mutateAsync({ planId: plan.id, write, action: { kind: 'patch', patch } });
       setManualLine(null);
     } catch (error) {
       setWriteError(describeWriteError(error));
@@ -139,7 +104,7 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
           {plan.installments.map((installment) => {
             const point = trajectory.find((p) => p.index === installment.index);
             const isOpen = expandedIndex === installment.index;
-            const allClosed = installment.lines.every((line) => line.status === 'executed' || line.status === 'skipped');
+            const { totalEur, closed } = summarizeInstallment(installment);
             return (
               <li key={installment.index} className="py-2.5">
                 <button
@@ -155,10 +120,10 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
                     )}
                   </span>
                   <span className="shrink-0 font-mono text-[13px] tabular-nums text-foreground">
-                    {cachedFormatCurrencyEUR(installmentTotalEur(installment))}
+                    {cachedFormatCurrencyEUR(totalEur)}
                   </span>
                   <span className="shrink-0 text-[11px] text-muted-foreground">
-                    {allClosed ? ACCUMULO_LINE_STATUS_LABEL.executed : ACCUMULO_LINE_STATUS_LABEL.todo}
+                    {closed ? ACCUMULO_LINE_STATUS_LABEL.executed : ACCUMULO_LINE_STATUS_LABEL.todo}
                   </span>
                 </button>
 
@@ -178,8 +143,11 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
                 {isOpen && (
                   <ul className="mt-2.5 space-y-2 border-t border-border pt-2.5">
                     {installment.lines.map((line) => {
-                      const status = chipStatusOf(line, installment.index, currentIndex);
-                      const isManual = manualLine?.index === installment.index && manualLine.positionId === line.positionId;
+                      const key = installmentLineKey(installment.index, line.positionId);
+                      const status: LineUiState = live.lineStates[key] ?? 'todo';
+                      const capture = () => captureLineWrite(live, { kind: 'installment', index: installment.index, positionId: line.positionId });
+                      const manualTarget = manualLine?.write.target;
+                      const isManual = manualTarget?.kind === 'installment' && installmentLineKey(manualTarget.index, manualTarget.positionId) === key;
                       return (
                         <li key={line.positionId} className="flex flex-col gap-1.5">
                           <div className="flex items-center justify-between gap-3">
@@ -195,29 +163,30 @@ export function AccumulationCalendarDialog({ open, onClose, plan, ownerId, allAs
                                 <Button
                                   variant="outline"
                                   className="h-11 px-2 text-[11px] desktop:h-7"
+                                  disabled={disabled}
                                   onClick={() =>
-                                    setManualLine({ index: installment.index, positionId: line.positionId, quantity: seedDraft(line.plannedQuantity, PRECISE), amount: seedDraft(Number(line.plannedAmountEur.toFixed(2)), EURO) })
+                                    setManualLine({ write: capture(), quantity: seedDraft(line.plannedQuantity, PRECISE), amount: seedDraft(Number(line.plannedAmountEur.toFixed(2)), EURO) })
                                   }
                                 >
                                   {ACCUMULO_ACTION_MARK_EXECUTED}
                                 </Button>
-                                <Button variant="outline" className="h-11 px-2 text-[11px] desktop:h-7" onClick={() => void setStatus(installment.index, line.positionId, 'skipped')}>
+                                <Button variant="outline" className="h-11 px-2 text-[11px] desktop:h-7" disabled={disabled} onClick={() => void writeLine(capture(), { status: 'skipped' })}>
                                   {ACCUMULO_ACTION_SKIP}
                                 </Button>
                               </span>
                             )}
                             {!isDemo && status === 'executed' && !line.transactionIds?.length && (
-                              <Button variant="outline" className="h-11 shrink-0 px-2 text-[11px] desktop:h-7" onClick={() => void setStatus(installment.index, line.positionId, 'planned')}>
+                              <Button variant="outline" className="h-11 shrink-0 px-2 text-[11px] desktop:h-7" disabled={disabled} onClick={() => void writeLine(capture(), { status: 'planned' })}>
                                 {ACCUMULO_ACTION_UNDO_EXECUTED}
                               </Button>
                             )}
                           </div>
-                          {isManual && (
+                          {isManual && manualLine && (
                             <ManualRecordFields
                               value={manualLine}
                               onChange={(figures) => setManualLine({ ...manualLine, ...figures })}
                               onCancel={() => setManualLine(null)}
-                              onSave={(figures) => void saveManual(figures)}
+                              onSave={({ quantity, amount }) => void writeLine(manualLine.write, { status: 'executed', executedQuantity: quantity, executedAmountEur: amount })}
                               inputClassName="h-8"
                               buttonClassName="h-8 px-2 text-[11px]"
                             />

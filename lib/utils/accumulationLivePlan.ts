@@ -8,7 +8,8 @@
  *
  * Pure: `today` and the ledger arrive as parameters.
  */
-import type { Asset } from '@/types/assets';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
+import type { RebalanceBand } from './allocationUtils';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { AccumulationPlan, Installment, InstallmentLine, PlanDisposal, PlanLiquidity, PlanPosition } from '@/types/accumulationPlan';
 import {
@@ -19,12 +20,17 @@ import {
   isOpenSavedDisposal,
   monthIndexOf,
   proceedsOfDisposal,
+  projectClassTrajectory,
+  projectPlanOutcome,
+  readTodayClasses,
   resolvePositionStates,
   scheduleInstallments,
   selectRewritableInstallments,
   sumSourceCash,
   toMonthKey,
+  type AllocationCompare,
   type CommittedSpend,
+  type DraftPreview,
   type PlanDeps,
   type PlanRevisionInput,
   type PositionState,
@@ -235,7 +241,7 @@ function settlePlan(plan: AccumulationPlan, matches: LineMatch[]): AccumulationP
 // ---------------------------------------------------------------------------
 
 export type RevisedPlanResult =
-  | { ok: true; plan: AccumulationPlan; firstIndex: number; liquidity: UsableLiquidity }
+  | { ok: true; plan: AccumulationPlan; settled: AccumulationPlan; firstIndex: number; liquidity: UsableLiquidity }
   | { ok: false; issue: 'nothing_to_revise' | 'months_range' | 'sale_month_range' | 'worked_installment' }
   | { ok: false; issue: 'duplicate_asset'; assetId: string };
 
@@ -320,14 +326,15 @@ export function buildRevisedPlan(
     ...context,
     ready: true,
     plan: { ...plan, months, liquidity: liquiditySettings, positions: revision.positions, disposals, installments },
-  }).plan;
+  });
 
   return {
     ok: true,
     firstIndex: k,
+    settled: revised.settled,
     liquidity: computeUsableLiquidity(liquiditySettings, assetsById, disposals, revision.remainingMonths, deps),
     plan: {
-      ...revised,
+      ...revised.plan,
       revisions: [
         ...(plan.revisions ?? []),
         {
@@ -337,6 +344,44 @@ export function buildRevisedPlan(
         },
       ],
       updatedAt: today,
+    },
+  };
+}
+
+/**
+ * The dialog's preview of a revision: `buildRevisedPlan` read from its first month on, in the shape of a draft's
+ * preview (month 1 = the first revised one, point 0 = today). The same figures the page prints once it is saved.
+ */
+export function buildRevisionPreview(
+  plan: AccumulationPlan,
+  revision: PlanRevisionInput,
+  context: Parameters<typeof buildRevisedPlan>[2] & { allAssets: Asset[]; targets: AssetAllocationTarget; band: RebalanceBand; compare: AllocationCompare }
+): { ok: true; preview: DraftPreview } | Extract<RevisedPlanResult, { ok: false }> {
+  const result = buildRevisedPlan(plan, revision, context);
+  if (!result.ok) return result;
+  const { allAssets, assetsById, targets, band, compare, deps, today } = context;
+  const { settled, firstIndex } = result;
+  const currentIndex = monthIndexOf(plan, toMonthKey(today));
+  const states = resolvePositionStates(settled.positions, assetsById, deps, settled.disposals);
+  const installments = result.plan.installments.filter((i) => i.index >= firstIndex).map((i) => ({ ...i, index: i.index - firstIndex + 1 }));
+  const totals: Record<string, number> = {};
+  for (const line of installments.flatMap((i) => i.lines)) {
+    if (line.status === 'planned') totals[line.positionId] = (totals[line.positionId] ?? 0) + line.plannedAmountEur;
+  }
+  const residualEur = settled.residualEur ?? 0;
+  const trajectory = projectClassTrajectory({ plan: settled, allAssets, installments: settled.installments, targets, band, compare, currentIndex });
+  return {
+    ok: true,
+    preview: {
+      liquidity: result.liquidity,
+      totals,
+      schedule: { installments, residualEur, totals },
+      outcome: projectPlanOutcome(states, settled.installments, residualEur, assetsById, settled.positions, deps),
+      trajectory: [
+        { index: 0, month: 'baseline', source: 'projected', byClass: readTodayClasses(allAssets, targets, band, compare) },
+        ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),
+      ],
+      unpricedPositionIds: states.filter((s) => s.unpriced).map((s) => s.positionId),
     },
   };
 }

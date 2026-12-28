@@ -317,6 +317,8 @@ function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: Rebal
       return [prose(`nessuna vendita, ${pronoun} diluiscono i versamenti`)];
     case 'reenter':
       return [prose(`${subject.plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(row)}`)];
+    case 'endsBelow':
+      return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano, non vendere`)];
     case 'none':
       return [];
   }
@@ -365,6 +367,8 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
       return `${names} ${where}, sotto l'ordine minimo: nessuna vendita.`;
     case 'reenter':
       return `${names} ${where}: ${plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(lead)}.`;
+    case 'endsBelow':
+      return `${names} ${where}: il piano ${pronoun} porta sotto, conviene cambiarlo.`;
     case 'none':
       return 'Tutte le classi sono in banda.';
   }
@@ -1000,6 +1004,8 @@ export function describeClassCure(row: ClassBandRow, rule: RebalanceRule): strin
       return 'la diluiscono i versamenti';
     case 'reenter':
       return `rientra con il piano a ${reentryWhen(row)}`;
+    case 'endsBelow':
+      return 'il piano la porta sotto la banda: cambia il piano';
     case 'none':
       return '';
   }

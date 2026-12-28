@@ -10,7 +10,7 @@
  * formatted: the words are `allocazioneNarrative.ts`'s.
  */
 
-import type { AllocationData, Asset } from '@/types/assets';
+import type { AllocationData, Asset, AssetClass } from '@/types/assets';
 import type { ExposureEntry, ExposureViewData, PortfolioExposureData } from '@/types/exposure';
 import {
   ASSET_CLASS_CHART_INDEX,
@@ -34,7 +34,7 @@ import {
   type RebalanceMove,
   type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
-import type { ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import { findLastingReentry, lastIndexBeforeNow, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import {
   planInstrumentContribution,
   planInstrumentRebalance,
@@ -251,9 +251,10 @@ export function offTargetGaps(gaps: ClassGap[]): ClassGap[] {
  *  - `belowMinimum`: `excessOnly` above the band, but the sale would stay under the minimum order;
  *  - `contributions`: below the band, without sales — the next money cures it;
  *  - `dilute`: above the band with `contributionsOnly` — the next money dilutes it;
- *  - `reenter`: out of the band but the active accumulation plan brings it back inside (D-RB8).
+ *  - `reenter`: out of the band but the active accumulation plan brings it back inside, to the end (D-SP15);
+ *  - `endsBelow`: above the band, but the active plan takes it under: change the plan, never sell (D-SP17).
  */
-export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter';
+export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow';
 
 export interface ClassBandRow {
   assetClass: string;
@@ -285,6 +286,8 @@ export interface ClassBandInput {
   marketValue: number;
   /** `findBandReentries(...)` of the active plan; absent without one. */
   reentries?: Partial<Record<string, MonthKey>>;
+  /** `findClassesEndingBelow(...)` of the active plan; absent without one. */
+  endsBelow?: string[];
 }
 
 /**
@@ -304,6 +307,7 @@ export function buildClassBandRows(input: ClassBandInput): ClassBandRow[] {
       let cure: ClassCure = 'none';
       if (state !== 'in') {
         if (reentryMonth) cure = 'reenter';
+        else if (state === 'above' && input.endsBelow?.includes(gap.assetClass)) cure = 'endsBelow';
         else if (state === 'below') cure = input.rule.method === 'trade' ? 'buy' : 'contributions';
         else if (input.rule.method === 'trade') cure = 'sellToTarget';
         else if (input.rule.method === 'contributionsOnly') cure = 'dilute';
@@ -342,26 +346,31 @@ export function summarizeBandRows(rows: ClassBandRow[]): { inBand: number; total
 }
 
 /**
- * The first month after `fromIndex` the active plan's trajectory brings each class back inside the
- * band (D-RB8), for the classes out of it TODAY on the page (`outOfBand`); a class the plan never
- * brings back is absent. Projected «a prezzi di oggi», as Classi del piano.
+ * D-SP15 (updates D-RB8): the first month, the current one included, from which the active plan's trajectory
+ * keeps each class inside the band to the end, for the classes out of it TODAY on the page (`outOfBand`). A
+ * class the plan does not leave inside is absent. The band is the one the trajectory was projected with.
  */
 export function findBandReentries(input: {
   trajectory: ClassTrajectoryPoint[];
-  fromIndex: number;
-  band: RebalanceBand;
+  /** `monthIndexOf(plan, today)`. */
+  currentIndex: number;
   outOfBand: string[];
 }): Partial<Record<string, MonthKey>> {
   const out: Partial<Record<string, MonthKey>> = {};
   for (const assetClass of input.outOfBand) {
-    const point = input.trajectory.find((candidate) => {
-      if (candidate.index <= input.fromIndex || candidate.month === 'baseline') return false;
-      const entry = candidate.byClass[assetClass as keyof typeof candidate.byClass];
-      return !!entry && Math.abs(entry.driftPp) <= bandForTarget(input.band, entry.targetPct) + 1e-9;
-    });
-    if (point && point.month !== 'baseline') out[assetClass] = point.month;
+    const month = findLastingReentry(input.trajectory, assetClass as AssetClass, lastIndexBeforeNow(input.trajectory, input.currentIndex))?.month;
+    if (month && month !== 'baseline') out[assetClass] = month;
   }
   return out;
+}
+
+/** D-SP17: the classes the plan leaves UNDER the band: selling one that is above it today would deepen that. */
+export function findClassesEndingBelow(trajectory: ClassTrajectoryPoint[], assetClasses: string[]): string[] {
+  const end = trajectory[trajectory.length - 1]?.byClass ?? {};
+  return assetClasses.filter((assetClass) => {
+    const entry = end[assetClass as AssetClass];
+    return !!entry && entry.outOfBand && entry.driftPp < 0;
+  });
 }
 
 /**

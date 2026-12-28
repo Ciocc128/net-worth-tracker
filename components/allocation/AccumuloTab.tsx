@@ -2,10 +2,9 @@
 
 /**
  * AccumuloTab — Allocazione's second tab, «sto portando il portafoglio dove voglio, e cosa compro
- * questo mese?» (doc/pac-ottimizzatore § RV1, PO2). It owns what its tiles share: the open plan and
- * the month it is in (`useOpenAccumuloPlan`), the ledger matching, the class trajectory, and the
- * verdict built from them (`buildAccumuloVerdict`) — so the verdict and the tiles can never name
- * different counts. The grid is the render's (`doc/pac-ottimizzatore/render-accumulo.html`):
+ * questo mese?» (doc/pac-ottimizzatore § RV1, PO2). The page hands it the plan on today's figures
+ * (`useLiveAccumuloPlan`, doc/accumulo-semplice § 5.1); it owns what its tiles share, the class trajectory and the
+ * verdict (`buildAccumuloVerdict`), so the verdict and the tiles can never name different figures. The grid is the render's (`doc/pac-ottimizzatore/render-accumulo.html`):
  *
  *   plan open:   Questo mese (7) | Classi del piano (5)     — a draft or a finished plan has no
  *                                                              trajectory: Questo mese takes the row
@@ -25,8 +24,7 @@ import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/ty
 import type { RebalanceBand, RebalanceMethod } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { projectClassTrajectory } from '@/lib/utils/accumulationPlanUtils';
-import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
+import { projectClassTrajectory, readTodayClasses } from '@/lib/utils/accumulationPlanUtils';
 import {
   ACCUMULO_SECTION_IDS,
   isPlanDone,
@@ -52,9 +50,8 @@ import {
   STAGE_WRAPPER_CLASS,
   VERDICT_CELL_CLASS,
 } from '@/lib/utils/tabletComposition';
-import { useOpenAccumuloPlan } from '@/lib/hooks/useOpenAccumuloPlan';
+import type { LiveAccumulo } from '@/lib/hooks/useLiveAccumuloPlan';
 import { useModelPortfolio } from '@/lib/hooks/useModelPortfolio';
-import { useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { resolveSurfaceState, describeReadFailure } from '@/lib/utils/statesNarrative';
 import { describeAccumulationReadFailure, ACCUMULO_TILE_EYEBROW } from '@/lib/utils/accumulationNarrative';
 import { chooseArrangement, type Arrangement } from '@/lib/utils/tileFill';
@@ -74,6 +71,7 @@ import { DEPS } from '@/components/allocation/tiles/accumuloShared';
 
 interface AccumuloTabProps {
   ownerId: string;
+  accumulo: LiveAccumulo;
   allAssets: Asset[];
   targets: AssetAllocationTarget | null;
   band: RebalanceBand;
@@ -85,33 +83,28 @@ interface AccumuloTabProps {
   onAssetsChanged: () => void;
 }
 
-export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade', targetLeverageRatio, idealAllocation, onAssetsChanged }: AccumuloTabProps) {
-  const { plansQuery, plan, today, currentIndex } = useOpenAccumuloPlan(ownerId);
+export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, method = 'trade', targetLeverageRatio, idealAllocation, onAssetsChanged }: AccumuloTabProps) {
+  const { plansQuery, today, currentIndex, live } = accumulo;
+  const plan = live?.plan;
+  const settled = live?.settled;
   const modelQuery = useModelPortfolio(ownerId);
   const model = modelQuery.data ?? null;
-  const transactionsQuery = useAssetTransactions(ownerId, undefined, { enabled: !!plan && plan.status === 'active' });
-
-  const matchResult = useMemo(
-    () =>
-      plan
-        ? matchPlanExecutions(plan, transactionsQuery.data ?? [], today, transactionsQuery.isLoading)
-        : { matches: [], lineStates: {} },
-    // `today` is day-stable (useOpenAccumuloPlan): matching needs day-level freshness (doc/pac-ate.md §5.9).
-    [plan, today, transactionsQuery.data, transactionsQuery.isLoading],
-  );
 
   const isActive = plan?.status === 'active';
   const done = !!plan && isActive && isPlanDone(plan, currentIndex);
   const showTrajectory = isActive && !done && !!targets;
   const trajectory = useMemo(
     () =>
-      plan && showTrajectory && targets
-        ? projectClassTrajectory({ plan, allAssets, installments: plan.installments, targets, band, compare: compareAllocations, currentIndex })
+      settled && showTrajectory && targets
+        ? projectClassTrajectory({ plan: settled, allAssets, installments: settled.installments, targets, band, compare: compareAllocations, currentIndex })
         : [],
-    [plan, showTrajectory, allAssets, targets, band, currentIndex],
+    [settled, showTrajectory, allAssets, targets, band, currentIndex],
   );
   const clampedIndex = plan ? Math.min(Math.max(currentIndex, 0), plan.months) : 0;
-  const reentry = useMemo(() => describeBandReentry(trajectory, clampedIndex, band), [trajectory, clampedIndex, band]);
+  const reentry = useMemo(
+    () => (trajectory.length > 0 && targets ? describeBandReentry(trajectory, currentIndex, readTodayClasses(allAssets, targets, band, compareAllocations)) : ''),
+    [trajectory, currentIndex, allAssets, targets, band],
+  );
 
   const sourceCashEur = useMemo(
     () => allAssets.filter((asset) => asset.assetClass === 'cash' && asset.type === 'cash').reduce((sum, asset) => sum + calculateAssetValue(asset), 0),
@@ -121,8 +114,8 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
 
   const verdictInput = useMemo(
     () =>
-      resolveAccumuloVerdictInput({ plan, currentIndex, sourceCashEur, hasModel: !!model, lineStates: matchResult.lineStates, draftTotalEur, reentry, method }),
-    [plan, currentIndex, sourceCashEur, model, matchResult.lineStates, draftTotalEur, reentry, method],
+      resolveAccumuloVerdictInput({ plan, currentIndex, sourceCashEur, hasModel: !!model, lineStates: live?.lineStates ?? {}, draftTotalEur, reentry, method }),
+    [plan, currentIndex, sourceCashEur, model, live, draftTotalEur, reentry, method],
   );
   const verdict = useMemo(() => describeAccumuloVerdict(verdictInput), [verdictInput]);
 
@@ -247,7 +240,7 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
                   </div>
                 )}
 
-                {plan && targets && (
+                {live && targets && (
                   <div
                     id={ACCUMULO_SECTION_IDS.mese}
                     data-stage="lead"
@@ -255,14 +248,13 @@ export function AccumuloTab({ ownerId, allAssets, targets, band, method = 'trade
                   >
                     <QuestoMeseTile
                       ownerId={ownerId}
-                      plan={plan}
+                      live={live}
+                      accumulo={accumulo}
                       allAssets={allAssets}
                       targets={targets}
                       band={band}
                       targetLeverageRatio={targetLeverageRatio}
                       idealAllocation={idealAllocation}
-                      currentIndex={currentIndex}
-                      matchResult={matchResult}
                       model={model}
                       onAssetsChanged={onAssetsChanged}
                     />

@@ -19,6 +19,7 @@ import {
   updateAssetTransaction,
   deleteAssetTransaction,
   type AssetTransactionMutationResult,
+  type PlanLinkRequest,
 } from '@/lib/services/assetTransactionService';
 import type { AssetTransactionFormData, AssetTransactionUpdate } from '@/types/assetTransactions';
 
@@ -62,13 +63,18 @@ export function useAssetLedgerMeta(ownerId: string | undefined) {
  * Invalidate the trade list, the asset table, and the overview hero after a trade mutation. On `onSettled`,
  * a failure included: a trade can be saved and its answer lost, and the rows must say so.
  */
-function invalidateTradeCaches(queryClient: QueryClient, ownerId: string): void {
-  // assetTransactions.all is a prefix of byAsset → this also refreshes any open movements list.
-  queryClient.invalidateQueries({ queryKey: queryKeys.assetTransactions.all(ownerId) });
-  queryClient.invalidateQueries({ queryKey: queryKeys.assets.all(ownerId) });
-  // A trade's fee is a cashflow row the server writes with it.
-  queryClient.invalidateQueries({ queryKey: queryKeys.expenses.all(ownerId) });
-  queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.overview(ownerId) });
+function invalidateTradeCaches(queryClient: QueryClient, ownerId: string): Promise<unknown> {
+  const reread = (queryKey: readonly unknown[]) => queryClient.invalidateQueries({ queryKey });
+  return Promise.all([
+    // assetTransactions.all is a prefix of byAsset → this also refreshes any open movements list.
+    reread(queryKeys.assetTransactions.all(ownerId)),
+    reread(queryKeys.assets.all(ownerId)),
+    // A trade's fee is a cashflow row the server writes with it.
+    reread(queryKeys.expenses.all(ownerId)),
+    reread(queryKeys.dashboard.overview(ownerId)),
+    // «Registra» from Accumulo closes the plan's line in the same write.
+    reread(queryKeys.accumulationPlans.all(ownerId)),
+  ]);
 }
 
 /** A saved trade whose scheduled payments did not follow it: the figures stand on them until they are corrected. */
@@ -89,10 +95,14 @@ export function useCreateAssetTransaction(ownerId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: queryKeys.assetTransactions.all(ownerId),
-    mutationFn: ({ withOpening, ...data }: AssetTransactionFormData & { withOpening?: boolean }) =>
-      createAssetTransaction(ownerId, data, { withOpening }),
+    mutationFn: ({ withOpening, planLink, ...data }: AssetTransactionFormData & { withOpening?: boolean; planLink?: PlanLinkRequest }) =>
+      createAssetTransaction(ownerId, data, { withOpening, planLink }),
     onSuccess: noticeUnsyncedPayments,
-    onSettled: () => invalidateTradeCaches(queryClient, ownerId),
+    // A plan's line: pending until everything is re-read, so the next one starts from the plan's new version.
+    onSettled: (_result, _error, { planLink }) => {
+      const reread = invalidateTradeCaches(queryClient, ownerId);
+      return planLink ? reread : undefined;
+    },
   });
 }
 
@@ -108,7 +118,7 @@ export function useUpdateAssetTransaction(ownerId: string) {
       updates: AssetTransactionUpdate;
     }) => updateAssetTransaction(ownerId, transactionId, updates),
     onSuccess: noticeUnsyncedPayments,
-    onSettled: () => invalidateTradeCaches(queryClient, ownerId),
+    onSettled: () => void invalidateTradeCaches(queryClient, ownerId),
   });
 }
 
@@ -118,6 +128,6 @@ export function useDeleteAssetTransaction(ownerId: string) {
     mutationKey: queryKeys.assetTransactions.all(ownerId),
     mutationFn: (transactionId: string) => deleteAssetTransaction(ownerId, transactionId),
     onSuccess: noticeUnsyncedPayments,
-    onSettled: () => invalidateTradeCaches(queryClient, ownerId),
+    onSettled: () => void invalidateTradeCaches(queryClient, ownerId),
   });
 }

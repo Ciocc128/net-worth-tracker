@@ -82,6 +82,9 @@ function skippedSentence(result: ReviewResult, rule: RebalanceRule): Narrative {
       case 'reenter':
         out.push(prose(` ${label} ${subject.plural ? 'rientrano' : 'rientra'} con il piano di accumulo: nessuna vendita.`));
         break;
+      case 'planEndsBelow':
+        out.push(prose(` ${label} sopra la banda, ma il piano di accumulo ${pronoun} porta sotto: nessuna vendita, conviene «Cambia il piano».`));
+        break;
       case 'contributionsOnly':
         out.push(prose(` ${label} sopra la banda: con «Solo versamenti» nessuna vendita, ${pronoun} diluiscono i versamenti.`));
         break;

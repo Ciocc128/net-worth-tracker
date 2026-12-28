@@ -754,6 +754,20 @@ export function projectClassTrajectory(input: {
   return points;
 }
 
+/** «Oggi» (§ 5.6): the classes on today's portfolio, never the estimate at the end of the current month. */
+export function readTodayClasses(
+  allAssets: Asset[], targets: AssetAllocationTarget, band: RebalanceBand, compare: AllocationCompare
+): ClassTrajectoryPoint['byClass'] {
+  const { byAssetClass } = compare(allAssets, targets);
+  return classPointFromEntries(
+    0, 'baseline', 'projected', undefined,
+    Object.entries(byAssetClass).map(([k, d]) => [k, d.currentPercentage]),
+    (pct) => pct,
+    (assetClass) => byAssetClass[assetClass]?.targetPercentage ?? 0,
+    band
+  ).byClass;
+}
+
 /** Below this share (pp) a class counts as empty on the strip — rounding noise, never a position. */
 const DORMANT_CLASS_EPSILON_PP = 0.05;
 
@@ -769,6 +783,12 @@ export interface ClassStripRow {
   outOfBandNow: boolean;
   /** First month, the current one included, from which the class stays in band to the end (D-SP15); only when it is out of it now. */
   reentryMonth?: MonthKey | 'baseline';
+}
+
+/** The point before the month we are in, clamped into the plan: what `findLastingReentry` starts after. */
+export function lastIndexBeforeNow(trajectory: ClassTrajectoryPoint[], currentIndex: number): number {
+  const lastIndex = trajectory[trajectory.length - 1]?.index ?? 0;
+  return Math.min(Math.max(currentIndex, 1), lastIndex) - 1;
 }
 
 /** D-SP15: the first point after `afterIndex` from which the class stays in band to the end of the plan. */
@@ -837,6 +857,15 @@ export function buildClassMeasurement(result: AllocationResult, measuredAt: Date
 // 5.11 buildDraftPreview
 // ---------------------------------------------------------------------------
 
+export interface DraftPreview {
+  liquidity: UsableLiquidity;
+  totals: Record<string, number>;
+  schedule: ScheduleResult;
+  outcome: PlanOutcome;
+  trajectory: ClassTrajectoryPoint[];
+  unpricedPositionIds: string[];
+}
+
 export function buildDraftPreview(input: {
   draft: AccumulationPlanDraft;
   allAssets: Asset[];
@@ -844,14 +873,7 @@ export function buildDraftPreview(input: {
   band: RebalanceBand;
   compare: AllocationCompare;
   deps: PlanDeps;
-}): {
-  liquidity: UsableLiquidity;
-  totals: Record<string, number>;
-  schedule: ScheduleResult;
-  outcome: PlanOutcome;
-  trajectory: ClassTrajectoryPoint[];
-  unpricedPositionIds: string[];
-} {
+}): DraftPreview {
   const { draft, allAssets, targets, band, compare, deps } = input;
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
 
