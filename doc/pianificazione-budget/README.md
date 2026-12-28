@@ -386,6 +386,8 @@ Sono indicazioni operative (D-WF-09). L’assegnazione effettiva è sulla card T
 | D-PB28 | Il piano conviene a gennaio: a dicembre la finestra lo consiglia, a gennaio con un piano salvato prima invita a ricontrollare. | Contare dicembre a metà o con una stima di fine mese; budget programmati dal 1° gennaio (D-PB10). | Un mese a metà abbassa le medie; la stima è sostituita dal dato vero dopo pochi giorni. |
 | D-PB29 | Entrate proposte senza un dicembre nello storico: la cifra non cambia, la nota dice di aggiungere la tredicesima. | Stimarla; leggere le Buste paga (D-PB3). | L'app non sa se c'è una tredicesima. |
 | D-PB30 | A gennaio, senza piano dell'anno, una riga in «Da controllare» apre la finestra. | Nessun promemoria; un'email. | Il piano si apre solo dalla matita del mosaico, e nulla lo ricorda. |
+| D-PB31 | *(da confermare)* Se dopo l'inizio della serie non c'è ancora un mese chiuso, una voce simile a mano nel mese di inizio prova che la spesa continua: non si toglie nulla. | Togliere comunque le voci precedenti. | Un secondo abbonamento ancora attivo sparirebbe dalla previsione. Il costo è un doppione scritto per errore, che resta contato fino alla chiusura del mese dopo. |
+| D-PB32 | *(da confermare)* Un solo ordine per serie mensili e annuali, dall'inizio più recente; una voce a mano è sostituita al massimo da una serie. | Un ordine per ogni frequenza. | Con due ordini la stessa voce dà due previsioni diverse. |
 
 ## 9. Punti aperti
 
@@ -504,7 +506,8 @@ Verifica: casi di § 11.6; e2e cashflow.budget*; giro Mac di § 11.5
 
 Schizzi, casi e decisioni D-PB25–D-PB30 approvati dal proprietario il 28/12/2026. **Riferimento visivo vincolante**:
 https://claude.ai/artifact/1TenBoWmpPoqyfrDu7FH51. Dove questa sezione e i §§ 5–6 dicono cose diverse vale questa.
-Letto sul codice di `main` 612c6b8.
+Letto sul codice di `main` 612c6b8; integrata dopo la critica di Codex (giro 1, 28/12/2026: ordine unico delle serie, mese di
+passaggio, criteri 42–47) sul codice di `main` faf58f1.
 
 ### 11.1 Il difetto
 
@@ -519,26 +522,37 @@ Funzione pura `replacedBySeries(rows, now)`, calcolata **una volta** sulle righe
 (categoria, sottocategoria, tipo). Restituisce le righe sostituite, ognuna con la sua serie. Definizioni:
 
 - **Serie**: solo le ricorrenze (`isRecurring` con `recurringParentId`). Le rate non sostituiscono nulla.
-- **Inizio** = mese della prima riga della serie nella finestra letta; **importo** `s` = valore assoluto di quella riga; **fine** =
-  mese dell'ultima. **Aperta** come in § 5.3.
-- **Mese di una riga**: quello usato dalla previsione (dopo la PR 410, il mese su cui pesa: `judgedIndexOf`).
+- **Inizio** = mese della **prima riga** della serie nella finestra letta (a pari data, `id` crescente). Quella riga decide anche
+  l'importo `s` (valore assoluto), la categoria, la sottocategoria e se la serie conta per il budget, anche quando le righe
+  successive sono state cambiate. **Fine** = mese dell'ultima. **Aperta** come in § 5.3.
+- **Mese di una riga**: il mese su cui pesa (`judgedIndexOf`, IM6), non la data; per una riga di serie coincidono.
 - **Riga simile**: a mano (`isSeriesRow` falso), `amount < 0`, non una commissione (`feeOfTransferId`, `feeOfTradeId`), stessa
   categoria e stessa sottocategoria (assente = assente), con `| |amount| − s | ≤ max(0,20 × s, 1 €)`, confronto in centesimi.
   Serie e riga devono contare entrambe per il budget (`countsTowardBudget`).
 
+**Ordine unico.** Tutte le ricorrenze, mensili e annuali, si esaminano in una sola sequenza: dall'inizio più **recente** al più vecchio; a
+pari inizio prima le annuali, poi l'importo più alto, poi `recurringParentId` crescente. Una riga appartiene **al massimo a una serie**: una volta
+sostituita non è più disponibile per le successive, nemmeno nei conteggi dei passi 1 e 2.
+
 **Serie mensile.**
 
-1. Le serie si esaminano dall'inizio più **recente** al più vecchio; a pari inizio prima l'importo più alto, poi
-   `recurringParentId`. Una riga sostituita non è più disponibile per le serie successive, nemmeno nei conteggi dei passi 2 e 3.
-2. Se la serie non è aperta, la fine è prima del mese di oggi e c'è una riga simile in un mese dopo la fine, non
+1. Se la serie non è aperta, la fine è prima del mese di oggi e c'è una riga simile in un mese dopo la fine, non
    sostituisce nulla: la spesa è tornata a mano.
-3. `k` = il **minimo** numero di righe simili al mese, sui mesi chiusi **dopo** quello di inizio; 0 se non ce ne sono. È la
-   parte che si continua a scrivere a mano.
-4. Si va indietro, mese per mese, dal più recente tra i mesi chiusi che precedono l'inizio, fino all'inizio dello storico. In un mese
-   con più di `k` righe simili se ne sostituisce **una**: l'importo più vicino a `s`; a pari distanza la data più recente, poi `id`. Un mese
-   senza sostituzione si salta; al secondo di fila ci si ferma. Il mese di inizio non si tocca.
+2. `k` = quante righe simili al mese si continuano a scrivere a mano:
+   - il **minimo** sui mesi chiusi **dopo** quello di inizio, se ce n'è almeno uno;
+   - altrimenti, se la serie è già cominciata (inizio ≤ mese di oggi, anche il mese di oggi stesso), le righe simili **nel mese di
+     inizio**: serie e voce a mano insieme sono la prova che la spesa a mano continua;
+   - altrimenti 0 (serie che comincia più avanti).
+3. Si va indietro, mese per mese, dal più recente tra i mesi chiusi che precedono l'inizio, fino all'inizio dello storico. In un mese
+   con più di `k` righe simili se ne sostituisce **una**: l'importo più vicino a `s`; a pari distanza la data più recente, poi `id`
+   crescente. Un mese senza sostituzione si salta; al secondo di fila ci si ferma. Il mese di inizio non si tocca.
 
-**Serie annuale**: si sostituisce una sola riga simile, scelta allo stesso modo, tra quelle da **11 a 13 mesi** prima dell'inizio.
+**Serie annuale**: si sostituisce una sola riga simile dello storico, tra quelle da **11 a 13 mesi** prima dell'inizio: l'importo più vicino a `s`, poi
+la più vicina ai 12 mesi, poi la data più recente, poi `id` crescente.
+
+**Compromesso sul mese di passaggio**: se nel mese di inizio la stessa spesa è scritta due volte per errore, a mano e in serie, fino alla chiusura
+del mese dopo nulla è sostituito e il doppio conteggio resta. Si corregge da solo quando si chiude un mese senza la voce a mano, o subito eliminando il
+doppione. L'alternativa toglierebbe una spesa ancora attiva: un errore più grave, perché fa sembrare che il piano torni.
 
 **Limiti accettati**: oltre la soglia il doppio conteggio resta; con sottocategorie diverse resta; se un abbonamento a mano
 cessa e nello stesso periodo ne parte in serie un altro simile, il primo esce. In questi casi si scrive il budget a mano.
@@ -547,7 +561,7 @@ cessa e nello stesso periodo ne parte in serie un altro simile, il primo esce. I
 
 Con `Q` = le righe sostituite della voce che cadono nello storico:
 
-- `O = (total − righe di serie − Q) / n`.
+- `O = (total − righe di serie − Q) / n`. Con `n = 0`, `O = B = OA = 0`, come oggi.
 - `B`, i mesi prima di una serie **mensile** che comincia più avanti: per ogni riga di `Q`, `importo / n × (mesi che restano prima
   dell'inizio della sua serie)`; 0 se è già cominciata o se è annuale.
 - `OA = O × r + B`, la **spesa ordinaria nei mesi che restano**. Prende il posto di `O × r` ovunque:
@@ -568,8 +582,12 @@ mese/anno (sono lo speso vero), `R`, `I`, `G`, `C(m)`, il minimo `⌈M⌉`, `F` 
   quelle serie mette qualcosa nei mesi che restano: «{k} voci a mano di una serie finita: fuori dalla previsione» («1 voce …»).
 - La riga è un pulsante con chevron e `aria-expanded`, tono `calendar`, bersaglio di 44 px al tocco. Aperta, una frase per serie: «Da
   {mese anno} a {mese anno}, {importo} € al mese.» («ad» davanti ad aprile e agosto; una sola voce: «{giorno mese anno},
-  {importo} €.»; importi diversi: «tra {min} e {max} € al mese»). Con più serie la frase comincia dal nome (`reminderName`) e
-  «: ». In fondo «Restano nella media, non nella previsione.»
+  {importo} €.»; importi diversi: «tra {min} e {max} € al mese»). Se tra il primo e l'ultimo mese ce n'è uno saltato, la frase dice quante
+  sono: «{k} voci da {mese anno} a {mese anno}, {importo} € ciascuna.» Con più serie la frase comincia dal nome (`reminderName`) e «: ».
+- In fondo «Restano nella media, non nella previsione.»; se una serie mensile comincia più avanti (`B > 0`), dopo la sua frase «Nella previsione
+  contano fino a {mese prima dell'inizio}.» e la chiusura è «Restano nella media.»
+- La nota «in calendario {X} € al mese» (`describeVoiceNote`) confronta `OA / r + Σ C(m) / r` con la media: oggi legge `O`, che con `B > 0`
+  la farebbe comparire a torto.
 - Vale per categorie, sottocategorie e tipi. Nessun interruttore e nulla di salvato.
 
 ### 11.5 Quando fare il piano (PB4; D-PB28–D-PB30)
@@ -588,7 +606,7 @@ mese/anno (sono lo speso vero), `R`, `I`, `G`, `C(m)`, il minimo `⌈M⌉`, `F` 
   - Conta come una voce in «{n} voci» e mostra il riquadro anche da sola; non entra in «Sono tutti arrivati». Lettura: «Il piano dei budget
     {Y} è da fare.», dopo le altre frasi. Nella demo il pulsante è spento come gli altri.
 
-**Task.** Una PR ciascuna, in ordine. PB3 parte dopo il merge della PR 410, che cambia gli stessi file.
+**Task.** Una PR ciascuna, in ordine. PB3 parte da `main` con la PR 410 (unita il 28/12/2026), che ha cambiato gli stessi file.
 
 | Task | Cosa | File |
 | --- | --- | --- |
@@ -638,3 +656,18 @@ Oggi 20/12/2026, `Y` = 2027, `n` = 12 salvo dove scritto; una riga a mano al mes
     riquadro, con piano salvato il 3/01 no, il 1° febbraio no.
 41. Promemoria: c'è l'1 e il 31 gennaio 2027 con un tetto e senza piano 2027; non c'è il 31/12, il 1° febbraio, con il piano 2027, senza tetto né
     budget, a configurazione non letta. «Apri il piano» apre la finestra; salvato il piano, la riga sparisce (e2e).
+
+**Dalla critica di Codex** (giro 1, 28/12/2026; conti a mano del revisore, categoria senza budget):
+
+42. **Due abbonamenti insieme** (B1): 120 a mano da dicembre a novembre, un altro da 120 in serie da novembre 2026, aperta. `k` = 1 dal mese di inizio, nulla
+    sostituito: previsione **2.880** (1.440 + 1.440), «Usa» **240** al mese. Lo stesso con la serie da dicembre 2026 e la voce a mano anche a dicembre.
+43. **Doppione nel mese di passaggio**: 120 a mano da gennaio a novembre 2026, serie da novembre. Il 20/12/2026 (`n` = 11, primo mese gennaio) nulla è
+    sostituito; l'8/01/2027, con dicembre chiuso senza voci a mano, `k` = 0 e ne escono dieci: 1.440 + 120 = **1.560** (resta il doppione di novembre).
+44. **Una riga contesa** (B2): 120 a mano da aprile a novembre 2026, serie mensile da marzo 2027 e annuale da aprile 2027, tutte da 120. L'annuale viene prima e
+    prende aprile 2026, la mensile le altre sette: `B` = 7 × 120 ÷ 12 × 2 = 140, serie 1.200 + 120, previsione **1.460**.
+45. **Con una spesa accantonata** (IM6): oggi 15/03/2027, `n` = 12, `r` = 10. 240 a mano accantonati a febbraio 2027 e da pagare a giugno, serie mensile da agosto 2027 a
+    240, una voce singola da 50 a maggio. `total` 240, `monthly` 20, `R` 240, `O` 0, `B` = 20 × 5 = 100, `I` = `G` = 50, serie 1.200: previsione **1.540**, «Usa»
+    all'anno **1.550**, «Aggiungili» **1.600** (1.590 ai 50 €). La riga accantonata non è contata di nuovo a giugno.
+46. Spareggi: a pari importo e data vince l'`id` più basso; il criterio 36 vale anche con serie annuali e mensili insieme.
+47. Nota di 30m: «12 voci a mano…», aperta «Da dicembre 2025 a novembre 2026, 500 € al mese. Nella previsione contano fino a febbraio 2027. Restano nella
+    media.», senza «in calendario». Con il mese saltato di 33: «7 voci da dicembre 2025 a luglio 2026, 500 € ciascuna.»
