@@ -178,7 +178,7 @@ export function describeVoiceNote(
   if (calendar.length > 0) return { tone: 'calendar', text: calendar.join(' · ') };
   if (proposed !== 'annual' || voice.monthsWithSpending === 0) return null;
   if (voice.monthsWithSpending > 6) {
-    return { tone: 'muted', text: `${formatPercentageIt(voice.peakShare * 100, 0)} in un mese: meglio all'anno` };
+    return { tone: 'muted', text: `${formatPercentageIt((voice.peak / voice.total) * 100, 0)} in un mese: meglio all'anno` };
   }
   const count = voice.monthsWithSpending === 1 ? '1 mese' : `${voice.monthsWithSpending} mesi`;
   return { tone: 'muted', text: `${count} su ${voice.months}: meglio all'anno` };

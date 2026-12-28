@@ -172,6 +172,19 @@ describe('average and forecast per voice', () => {
     expect([result.months, result.monthly, result.forecast, proposePeriod(result)]).toEqual([5, 800, 9600, 'monthly']);
   });
 
+  it('proposes the year only above 40% of the total, to the cent (Codex review, B2)', () => {
+    // One month of 40.84 and six of 10.21: 102.10, and 40.84 / 102.10 is 40% exactly: by the month. As floats it is
+    // 0.4000000000000001. A cent more in that month: 40.85 × 5 = 204.25 > 102.11 × 2 = 204.22, by the year.
+    const seven = (peak: number) => [old, row(2026, 5, peak, 'salute'), ...monthly(2026, 6, 6, 10.21, 'salute')];
+    for (const rows of [seven(40.84), seven(40.84).reverse()]) {
+      const health = forecastOf('salute', rows);
+      expect([health.months, health.total, health.monthsWithSpending, health.peak]).toEqual([12, 102.1, 7, 40.84]);
+      // 102.10 / 12 = 8.51 → 10 a month.
+      expect([proposePeriod(health), forecastAmount(health, 'monthly', 12)]).toEqual(['monthly', 10]);
+    }
+    expect(proposePeriod(forecastOf('salute', seven(40.85)))).toBe('annual');
+  });
+
   // The account is a year old in each of the series cases: one older row of another category.
   const old = row(2025, 12, 10, 'svago');
 

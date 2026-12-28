@@ -307,8 +307,8 @@ export interface VoiceForecast {
   total: number;
   monthly: number;
   monthsWithSpending: number;
-  /** The highest month ÷ total; 0 with no spending. */
-  peakShare: number;
+  /** The highest month of the history; 0 with no spending. Kept as an amount: a ratio cannot be compared to the cent. */
+  peak: number;
   /** `R`: spent in the CLOSED months of the planned year (0 in December). */
   spentInClosedMonths: number;
   /** Spent in the planned year up to today, or set aside in it: what an annual budget has already used. */
@@ -428,7 +428,7 @@ export function createPlanReader({ rows, now, oldest = null }: PlanContext): Pla
       total,
       monthly: n > 0 ? total / n : 0,
       monthsWithSpending: monthTotals.filter((value) => value > 0).length,
-      peakShare: total > 0 ? Math.max(...monthTotals) / total : 0,
+      peak: Math.max(0, ...monthTotals),
       spentInClosedMonths,
       spentToDate,
       setAsideInClosedMonths,
@@ -480,10 +480,10 @@ export function isBelowCommitted(amount: number, voice: VoiceForecast, period: B
   return cents(amount * occurrences(period, remaining)) < cents(committedTotal(voice, period));
 }
 
-/** The period proposed to a voice WITHOUT a budget (D-PB6). */
+/** The period proposed to a voice WITHOUT a budget (D-PB6). «Above 40%» in whole cents: 40.84 of 102.10 is not. */
 export function proposePeriod(voice: VoiceForecast): BudgetPeriod {
   if (voice.months < 6 || voice.hasOpenMonthlySeries) return 'monthly';
-  return voice.monthsWithSpending <= 6 || voice.peakShare > 0.4 ? 'annual' : 'monthly';
+  return voice.monthsWithSpending <= 6 || cents(voice.peak) * 5 > cents(voice.total) * 2 ? 'annual' : 'monthly';
 }
 
 /**
