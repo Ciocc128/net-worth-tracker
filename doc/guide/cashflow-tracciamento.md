@@ -270,6 +270,7 @@ Tracciamento (`CASHFLOW_TAB_ALIASES` in `app/dashboard/cashflow/page.tsx`), the 
 di costo · Dividendi, the ceiling and the budgets are read here and edited in «Piano dei budget» from the mosaic's pencil
 (doc/guide/cashflow-budget.md).
 
+- **A cell too small for its figure** (D-CF48): `fitMosaicLabel` below `full` puts it in the line under the mosaic (`unlabelledLine`, month and year) and gives it a popover (`describeCellBubble`) on mouse hover or keyboard focus, never on touch (the tap filters).
 - **1440 with a month**: verdict; **Andamento del mese** 6 + **Spese e budget per categoria** (the mosaic) 6, the same
   height (Andamento's chart grows to the row the mosaic sets, up to 640px, D-TL23: beyond it the blank goes under the legend); **Entrate, spese e
   risparmio** 12, «Da dove entrano» inside; **Movimenti** 12 (feed and table alike; RU3's feed beside the categories is gone).

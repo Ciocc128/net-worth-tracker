@@ -14,7 +14,7 @@
  * squarified rectangles (`layoutMosaic`), no chart library.
  */
 
-import { useState, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, Pencil, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Narrative } from '@/lib/utils/narrative';
@@ -244,6 +244,8 @@ export function MosaicCanvas({
               onPointerLeave: () => setShown((k) => (k === cell.key ? null : k)),
               onFocus: (e: FocusEvent<HTMLElement>) => e.currentTarget.matches(':focus-visible') && setShown(cell.key),
               onBlur: () => setShown((k) => (k === cell.key ? null : k)),
+              // Content on hover or focus can be dismissed without moving (WCAG 1.4.13).
+              onKeyDown: (e: KeyboardEvent) => e.key === 'Escape' && setShown(null),
             };
       const style = {
         left: x,
