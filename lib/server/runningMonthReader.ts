@@ -47,7 +47,8 @@ function present(doc: { id: string; createTime?: Timestamp; data(): StoredData |
 async function changedExpenses(tx: Transaction, ownerId: string, capturedAt: Timestamp, known: ChangedExpenses | null): Promise<QueryDocumentSnapshot[]> {
   const since = new Date(capturedAt.toMillis() - EXPENSE_CHANGE_MARGIN_MS);
   if (known && known.since <= since) return known.docs;
-  const pages = adminDb.collection('expenses').where('userId', '==', ownerId).where('updatedAt', '>', since).orderBy('updatedAt').select('date').limit(CHANGED_PAGE);
+  const pages = adminDb.collection('expenses').where('userId', '==', ownerId).where('updatedAt', '>', since).orderBy('updatedAt').select('date', 'updatedAt').limit(CHANGED_PAGE);
+  // `updatedAt` is selected too: `startAfter` reads the field it orders by from the last document.
   const docs: QueryDocumentSnapshot[] = [];
   let page: Query = pages;
   for (;;) {
