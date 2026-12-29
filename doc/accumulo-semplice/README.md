@@ -451,3 +451,11 @@ fallisce sul codice di prima.
 | B5 seconda vendita offerta e poi ignorata | un piano ha una vendita per strumento: se è chiusa, «Vendi» non c'è |
 | B6 vendita saltata descritta «già in Movimenti» | le vendite saltate non entrano nella finestra |
 | Note sui test | la passeggiata casuale salva e riapre; `toConfirm` vero; «Adesso» = «Dopo» con operazioni e classi; caso 17 con «Sostituisci» e all'attivazione |
+
+**Ricontrollo** (29/12, su `ce981a07`): chiusi tutti i dieci rilievi. Emerso un bloccante nuovo, R1, corretto dopo il ricontrollo e
+**non riletto da Codex** (D-WF-27: decide il proprietario).
+
+| Rilievo | Correzione |
+| --- | --- |
+| R1 vendita già in Movimenti da confermare: 6 quote su 10 a 100 € mostrate come 400 €, revisione rifiutata da 5 quote in su, stima salvata a zero per la vendita totale | quote e importo sono quelli dell'operazione (`salesToConfirm`), nella finestra e nella tessera della rata; la validazione non la confronta più con le quote rimaste; la revisione lascia la stima com'era |
+| Note sui test: servizio a patrimonio aggiornato, importo nell'e2e, «Salva bozza» e menu | `accumulationPlanActivation.test.ts` «re-check R1» e tre casi in `accumulo.finestra.spec.ts` |

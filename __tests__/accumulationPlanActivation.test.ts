@@ -1,7 +1,7 @@
 /**
  * «Attiva il piano» and «Salva bozza» against a model saved elsewhere (doc/accumulo-semplice/README.md § 5.4, case 17;
  * review of SP3, D1). The real services on a Firestore held in memory: a transaction's writes land together at its end,
- * or not at all, and a read after a write is refused as the SDK does.
+ * or not at all, and a read after a write is refused as the SDK does. Then a revision over a sale already made (R1).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,7 +45,8 @@ vi.mock('firebase/firestore', () => {
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { AccumulationPlanDraft } from '@/types/accumulationPlan';
 import type { ModelWrite } from '@/lib/services/modelPortfolioService';
-import { activateDraft, createDraftPlan, updateDraftPlan } from '@/lib/services/accumulationPlanService';
+import type { AssetTransaction } from '@/types/assetTransactions';
+import { activateDraft, createDraftPlan, revisePlan, updateDraftPlan } from '@/lib/services/accumulationPlanService';
 
 const asset = (id: string, quantity: number, assetClass = 'equity', currentPrice = 10) =>
   ({ id, userId: 'u', name: id, ticker: id, type: assetClass === 'cash' ? 'cash' : 'etf', assetClass, currency: 'EUR', quantity, currentPrice }) as Asset;
@@ -125,5 +126,33 @@ describe('with the model as it was', () => {
     await expect(activateDraft('u', { planId: 'p1', expectedRevision: 2 }, draft, { ...input, model })).rejects.toThrow(/Il piano è cambiato/);
     await expect(activateDraft('u', null, draft, { ...input, model })).rejects.toThrow(/già un piano/);
     expect(store.get('modelPortfolios/u')).toMatchObject({ revision: 0 });
+  });
+});
+
+describe('re-check R1: a plan shortened to two months, with X sold in Movimenti and still to confirm', () => {
+  // X and Y, ten shares each at 100 €, half the weight each; the sale was planned for month 3.
+  const sale = (sold: number, planned: number | undefined, held = 10 - sold) => {
+    const list = [asset('X', held, 'equity', 100), asset('Y', 10, 'equity', 100), asset('conto', sold * 100, 'cash', 1)];
+    store.clear();
+    for (const each of list) store.set(`assets/${each.id}`, { ...each });
+    const positions = planned === undefined ? [position('Y', 100)] : [position('X', 50), position('Y', 50)];
+    store.set('accumulationPlans/p1', {
+      ...draft, userId: 'u', status: 'active', months: 3, positions, revision: 0, createdAt: new Date(0), updatedAt: new Date(0), activatedAt: new Date('2026-12-01T12:00:00Z'),
+      installments: ['2026-12', '2027-01', '2027-02'].map((month, i) => ({ index: i + 1, month, lines: [], carryInEur: {} })),
+      disposals: [{ assetId: 'X', ...(planned === undefined ? {} : { quantity: planned }), monthIndex: 3, estimatedProceedsEur: sold * 100, status: 'planned' }],
+    });
+    const date = new Date('2026-12-05T12:00:00Z');
+    const trade = { id: 't', userId: 'u', assetId: 'X', type: 'sell', date, createdAt: date, updatedAt: date, quantity: sold, pricePerUnit: 100, priceEur: 100, linkedCashAssetId: 'conto' } as AssetTransaction;
+    return revisePlan(
+      'p1',
+      { monthlyInflowEur: 0, reserveEur: 0, remainingMonths: 2, positions, disposals: [] },
+      { allAssets: list, deps: input.deps, today: input.today, transactions: [trade], ignored: new Set(), expectedRevision: 0, model: { expectedRevision: null } },
+    );
+  };
+
+  it.each([[3, 3], [5, 5], [6, 6], [10, 10], [10, undefined], [4, undefined]])('%i shares sold of the %s planned: saved, with the estimate it had', async (sold, planned) => {
+    await sale(sold, planned);
+    const plan = store.get('accumulationPlans/p1')! as { months: number; disposals: { estimatedProceedsEur: number }[] };
+    expect([plan.months, plan.disposals.length, plan.disposals[0].estimatedProceedsEur]).toEqual([2, 1, sold * 100]);
   });
 });

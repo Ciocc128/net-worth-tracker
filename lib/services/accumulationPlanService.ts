@@ -373,7 +373,8 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
         // Executed sales already left the ledger, skipped ones never will: only the pending ones are checked.
         disposals: result.plan.disposals.filter((d) => d.status === 'planned'),
       },
-      assetsById
+      assetsById,
+      result.toConfirm
     );
     if (issues.length > 0) throw userFacingError(issues[0].message);
 

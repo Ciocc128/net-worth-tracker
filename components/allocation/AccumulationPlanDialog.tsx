@@ -43,7 +43,7 @@ import {
   type PlanEditContext,
 } from '@/lib/utils/accumulationPlanEdit';
 import { buildCurrentPreview, buildRevisionPreview, type RevisedPlanResult } from '@/lib/utils/accumulationLivePlan';
-import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
+import { matchPlanExecutions, salesToConfirm } from '@/lib/utils/accumulationPlanMatching';
 import { validateDraftAgainstAssets } from '@/lib/utils/accumulationPlanSchema';
 import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
 import { planFigureProblem } from '@/lib/utils/allocationFigures';
@@ -206,13 +206,14 @@ export function AccumulationPlanDialog({
     return { preview: readable ? buildDraftPreview({ draft: settled, ...previewContext }) : null, refusal: null };
   }, [running, settled, previewContext, assetsById]);
 
-  const locked = useMemo(
-    () => (running ? lockedSales(running.plan, matchPlanExecutions(running.plan, running.context.transactions, running.context.today, false, running.context.ignored).matches) : new Set<string>()),
+  const toConfirm = useMemo(
+    () => salesToConfirm(running ? matchPlanExecutions(running.plan, running.context.transactions, running.context.today, false, running.context.ignored).matches : []),
     [running],
   );
+  const locked = useMemo(() => (running ? lockedSales(running.plan, toConfirm) : new Set<string>()), [running, toConfirm]);
   const rows = useMemo(
-    () => selectInstrumentRows({ positions: settled.positions, disposals: settled.disposals, preview, assetsById, lockedSaleIds: locked, deps: DEPS }),
-    [settled, preview, assetsById, locked],
+    () => selectInstrumentRows({ positions: settled.positions, disposals: settled.disposals, preview, assetsById, lockedSaleIds: locked, toConfirm, deps: DEPS }),
+    [settled, preview, assetsById, locked, toConfirm],
   );
   const change = useMemo(() => preview && summarizePlanChange(now, preview), [now, preview]);
   const coveragePct = preview && planCoveragePct(preview);
@@ -220,7 +221,7 @@ export function AccumulationPlanDialog({
 
   // ── The reading: what stops the save, or what the save does ────────────────
 
-  const issues = useMemo(() => validateDraftAgainstAssets(full, assetsById), [full, assetsById]);
+  const issues = useMemo(() => validateDraftAgainstAssets(full, assetsById, toConfirm), [full, assetsById, toConfirm]);
   const figureProblem = planFigureProblem(full, typed, assetsById, locked);
   const reading = createdAssetIds.some((id) => !assetsById.has(id));
   const nothingToBuy = hasNothingToBuy(full.positions) && full.disposals.some((disposal) => disposal.quantity === undefined);

@@ -5,6 +5,7 @@
 import type { Asset, AssetClass } from '@/types/assets';
 import type { MonthKey, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
 import { DELETED_INSTRUMENT_LABEL, monthLabelLong } from './accumulationNarrative';
+import type { LineMatch } from './accumulationPlanMatching';
 import { liveClassEntries, monthIndexOf, proceedsOfDisposal, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps } from './accumulationPlanUtils';
 import type { UsableLiquidity } from './accumulationPlanUtils';
 import { getAssetDisplayTicker } from './assetDisplay';
@@ -137,6 +138,8 @@ interface RowsInput {
   preview: DraftPreview | null;
   assetsById: ReadonlyMap<string, Asset>;
   lockedSaleIds: ReadonlySet<string>;
+  /** The sales already in Movimenti (`salesToConfirm`): shares and proceeds are the trade's. */
+  toConfirm?: ReadonlyMap<string, Pick<LineMatch, 'quantity' | 'amountEur'>>;
   deps: PlanDeps;
 }
 
@@ -144,11 +147,14 @@ interface RowsInput {
  * The instruments the plan buys, by weight, and the others: those it only keeps and those sold whole. Both weights
  * are shares of the plan's own instruments, so a column adds up to 100.
  */
-export function selectInstrumentRows({ positions, disposals, preview, assetsById, lockedSaleIds, deps }: RowsInput): { bought: InstrumentRow[]; still: InstrumentRow[] } {
+export function selectInstrumentRows({ positions, disposals, preview, assetsById, lockedSaleIds, toConfirm, deps }: RowsInput): { bought: InstrumentRow[]; still: InstrumentRow[] } {
   const saleOf = (assetId: string): SaleView | null => {
     const disposal = disposals.find((d) => d.assetId === assetId);
     if (!disposal) return null;
-    return { assetId, ticker: identity(assetId).ticker, quantity: disposal.quantity, amountEur: proceedsOfDisposal(disposal, assetsById.get(assetId), deps), locked: lockedSaleIds.has(assetId) };
+    const made = toConfirm?.get(assetId);
+    const quantity = made ? made.quantity : disposal.quantity;
+    const amountEur = made ? made.amountEur : proceedsOfDisposal(disposal, assetsById.get(assetId), deps);
+    return { assetId, ticker: identity(assetId).ticker, quantity, amountEur, locked: lockedSaleIds.has(assetId) };
   };
   // A deleted instrument keeps the name the plan saved; one created here has none until the portfolio is read again.
   const identity = (assetId: string, saved: string = DELETED_INSTRUMENT_LABEL) => {

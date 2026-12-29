@@ -129,23 +129,60 @@ test.describe('la finestra unica del piano', () => {
   test('una vendita già in Movimenti, ancora da confermare, non si tocca da qui', async ({ page }) => {
     test.slow();
     const now = new Date();
-    await (await doc('accumulationPlans', PLAN_ID)).update({ disposals: [{ assetId: 'e2e-pac-2', quantity: 3, monthIndex: 4, estimatedProceedsEur: 300, status: 'planned' }] });
+    await (await doc('accumulationPlans', PLAN_ID)).update({ disposals: [{ assetId: 'e2e-pac-2', quantity: 6, monthIndex: 12, estimatedProceedsEur: 600, status: 'planned' }] });
+    // Ten shares, six sold at 100 €: four are left, and the window must say 600 €, not 400.
+    await (await doc('assets', 'e2e-pac-2')).set({ quantity: 4 }, { merge: true });
     const trade = await doc('assetTransactions', 'e2e-accumulo-sale');
-    await trade.set({ userId: UID, assetId: 'e2e-pac-2', type: 'sell', date: now, quantity: 3, pricePerUnit: 100, priceEur: 100, currency: 'EUR', createdAt: now, updatedAt: now });
+    await trade.set({ userId: UID, assetId: 'e2e-pac-2', type: 'sell', date: now, quantity: 6, pricePerUnit: 100, priceEur: 100, currency: 'EUR', createdAt: now, updatedAt: now });
     const meta = await doc('assetTransactionsMeta', UID);
     const plantedMeta = !(await meta.get()).exists;
     if (plantedMeta) await meta.set({ userId: UID, baselineDate: new Date(2026, 0, 1) });
     try {
       const dialog = await openWindow(page);
-      await expect(dialog.getByText('già in Movimenti')).toBeVisible({ timeout: 30_000 });
+      await expect(dialog.getByText(/vendi 6 quote, 600\s€, già in Movimenti/)).toBeVisible({ timeout: 30_000 });
       await expect(dialog.getByRole('combobox', { name: 'Mese della vendita' })).toHaveCount(0);
       // Nothing left to do on that row: neither «Tieni» nor «Vendi» nor «Sostituisci». The other one keeps its menu.
       await expect(dialog.getByRole('button', { name: 'Azioni su Strumento inventato 1' })).toBeVisible();
       await expect(dialog.getByRole('button', { name: 'Azioni su Strumento inventato 2' })).toHaveCount(0);
+      // Past the new end, but already made: the shorter plan is saved, and the sale keeps its figures.
+      await dialog.getByLabel('Mesi restanti').fill('5');
+      await dialog.getByRole('button', { name: 'Salva il piano' }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+      const plan = (await stored('accumulationPlans', PLAN_ID))!;
+      expect([plan.months, plan.disposals[0].estimatedProceedsEur]).toEqual([7, 600]);
     } finally {
       await trade.delete();
       if (plantedMeta) await meta.delete();
     }
+  });
+
+  test('una vendita già eseguita non ne lascia fare un’altra', async ({ page }) => {
+    test.slow();
+    await (await doc('accumulationPlans', PLAN_ID)).update({
+      disposals: [{ assetId: 'e2e-pac-2', quantity: 3, monthIndex: 1, estimatedProceedsEur: 300, status: 'executed', executedAmountEur: 300 }],
+    });
+    const dialog = await openWindow(page);
+    await dialog.getByRole('button', { name: 'Azioni su Strumento inventato 1' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Vendi tutto' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Azioni su Strumento inventato 2' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Sostituisci' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /Vendi/ })).toHaveCount(0);
+  });
+
+  test('con tutto venduto non si salva nemmeno la bozza', async ({ page }) => {
+    test.slow();
+    await remove(`accumulationPlans/${PLAN_ID}`);
+    await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
+    await page.getByRole('button', { name: 'Crea piano' }).click({ timeout: 40_000 });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Salva bozza' })).toBeEnabled();
+    for (const n of [1, 2]) {
+      await dialog.getByRole('button', { name: `Azioni su Strumento inventato ${n}` }).click();
+      await page.getByRole('menuitem', { name: 'Vendi tutto' }).click();
+    }
+    await expect(dialog).toContainText('tienine almeno uno');
+    await expect(dialog.getByRole('button', { name: 'Salva bozza' })).toBeDisabled();
   });
 
   test('un piano accorciato chiede un mese per la vendita rimasta oltre la fine', async ({ page }) => {

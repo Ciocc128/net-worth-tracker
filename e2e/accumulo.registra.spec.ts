@@ -118,8 +118,13 @@ test.describe('la rata registrata in un solo passaggio', () => {
     expect((await line()).status).toBe('planned');
 
     await page.reload();
-    await row(page).getByRole('button', { name: 'Conferma' }).click({ timeout: 90_000 });
-    await expect.poll(line, { timeout: 30_000 }).toMatchObject({ status: 'executed', executedAmountEur: 80, transactionIds: [TRADE_ID] });
+    // A reload paints the ledger kept in the browser and rereads it behind: a click in that moment still sends 100 €,
+    // and is refused again. The next one goes through.
+    await expect(async () => {
+      if ((await line()).status === 'planned') await row(page).getByRole('button', { name: 'Conferma' }).click({ timeout: 10_000 });
+      await expect.poll(line, { timeout: 5_000 }).toMatchObject({ status: 'executed' });
+    }).toPass({ timeout: 90_000 });
+    expect(await line()).toMatchObject({ status: 'executed', executedAmountEur: 80, transactionIds: [TRADE_ID] });
     expect((await stored('assetTransactions', TRADE_ID))!.planRef).toMatchObject({ planId: PLAN_ID, index: 3 });
     expect(await trades()).toHaveLength(1);
 

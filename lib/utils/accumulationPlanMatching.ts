@@ -119,6 +119,13 @@ function linkHolds(
   );
 }
 
+/**
+ * The sales found in Movimenti and still to confirm, by instrument. Their shares have left the portfolio already, so
+ * what they brought in is the trade's: today's shares × price would count only what is left.
+ */
+export const salesToConfirm = (matches: readonly LineMatch[]): ReadonlyMap<string, LineMatch> =>
+  new Map(matches.filter((match) => match.kind === 'disposal').map((match) => [match.assetId, match]));
+
 function sumMatch(
   kind: LineMatch['kind'],
   assetId: string,

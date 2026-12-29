@@ -79,6 +79,8 @@ dell'ottimizzatore e i campi dei pesi non ci sono più: dove il resto della guid
 - **Una vendita per strumento.** `lockedSales` chiude quelle eseguite, saltate, collegate e quelle trovate in Movimenti ancora da
   confermare (gli abbinamenti del calendario vivo): niente «Tieni», «Vendi» o cambio di mese. `buildRevisedPlan` rifiuta lo stesso
   (`sale_in_ledger`), e rifiuta un piano accorciato con una vendita oltre l'ultima rata (`sale_after_end`).
+- **Una vendita da confermare si legge dall'operazione** (`salesToConfirm`), mai da quote rimaste × prezzo: le sue quote sono già
+  uscite dal patrimonio. Vale per finestra, tessera e validazione, e una revisione non ne tocca la stima salvata.
 - **Piano e modello insieme.** Con i pesi dal modello, «Sostituisci» e «Separa» cambiano anche il modello, nella stessa transazione
   (`ModelWrite`), e il piè di finestra lo dice. Piano e modello sono fermi a quando la finestra si è aperta: una revisione
   controlla sempre la versione del modello, una bozza salvata o attivata solo se i pesi vengono da lì.

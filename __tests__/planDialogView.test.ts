@@ -104,6 +104,17 @@ describe('a plan of two months', () => {
     expect(flat(describeSale(grouped.sale!))).toBe('vendi 2 quote, 40 €, già in Movimenti');
   });
 
+  it('re-check R1: a sale already in Movimenti reads as it was made, not on the shares that are left', () => {
+    // A: 6 shares sold at 100 € = 600 €; 4 are left, and 4 × 100 would say 400 €. D: all 10 sold at 20 €, none left.
+    const none = new Map([...assetsById, ['D', { ...assetsById.get('D')!, quantity: 0 }]]);
+    const { bought, still } = selectInstrumentRows({
+      positions: draft.positions, preview: null, assetsById: none, lockedSaleIds: new Set(['A', 'D']), deps,
+      disposals: [{ assetId: 'A', quantity: 6, estimatedProceedsEur: 600, status: 'planned' }, { assetId: 'D', estimatedProceedsEur: 200, status: 'planned' }],
+      toConfirm: new Map([['A', { quantity: 6, amountEur: 600 }], ['D', { quantity: 10, amountEur: 200 }]]),
+    });
+    expect([bought[0], still.at(-1)!].map((row) => flat(describeSale(row.sale!)))).toEqual(['vendi 6 quote, 600 €, già in Movimenti', 'vendi 10 quote, 200 €, già in Movimenti']);
+  });
+
   it('review B5: one sale per instrument: an executed one, no longer listed, still closes the offer', () => {
     const settled = selectInstrumentRows({ positions: draft.positions, disposals: [], preview: null, assetsById, lockedSaleIds: new Set(['A']), deps });
     expect(settled.bought.map((row) => [row.assetId, row.sale, row.saleSettled])).toEqual([['A', null, true], ['B', null, false]]);

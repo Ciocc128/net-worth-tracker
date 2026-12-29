@@ -84,7 +84,9 @@ function labelOf(assetId: string, assetsById: Map<string, Asset>): string {
  */
 export function validateDraftAgainstAssets(
   draft: AccumulationPlanDraft,
-  assetsById: Map<string, Asset>
+  assetsById: Map<string, Asset>,
+  /** Sales already in Movimenti (`salesToConfirm`): their shares have left, so what is held no longer limits them. */
+  toConfirm: ReadonlyMap<string, unknown> = new Map()
 ): DraftIssue[] {
   const issues: DraftIssue[] = [];
 
@@ -150,7 +152,7 @@ export function validateDraftAgainstAssets(
         message: describeDraftIssue({ code: 'disposal_quantity', label: labelOf(disposal.assetId, assetsById) }),
         assetId: disposal.assetId,
       });
-    } else if (positionMembers.has(disposal.assetId)) {
+    } else if (positionMembers.has(disposal.assetId) && !toConfirm.has(disposal.assetId)) {
       const held = asset?.quantity ?? 0;
       if (disposal.quantity === undefined || disposal.quantity >= held) {
         issues.push({

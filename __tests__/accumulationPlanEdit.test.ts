@@ -8,7 +8,7 @@ import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfoli
 import type { AccumulationPlan, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import { diffRevisionDisposals, type PlanDeps } from '@/lib/utils/accumulationPlanUtils';
-import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
+import { matchPlanExecutions, salesToConfirm } from '@/lib/utils/accumulationPlanMatching';
 import { comparePlanToModel, validateModelWeights } from '@/lib/utils/modelPortfolio';
 import {
   applyEdit,
@@ -243,7 +243,7 @@ describe('sales', () => {
       { assetId: 'B', estimatedProceedsEur: 1, status: 'planned', transactionIds: ['t'] },
       { assetId: 'C', estimatedProceedsEur: 1, status: 'planned' },
     ];
-    expect([...lockedSales({ disposals }, [])]).toEqual(['A', 'B']);
+    expect([...lockedSales({ disposals }, new Map())]).toEqual(['A', 'B']);
     expect(openPlanEdit(context({ plan: plan([position('A', 100)], disposals) })).disposals.map((d) => d.assetId)).toEqual(['B', 'C']);
   });
 
@@ -255,9 +255,9 @@ describe('sales', () => {
     const date = new Date('2026-11-10T12:00:00Z');
     const sold = { id: 't', assetId: 'A', type: 'sell', date, createdAt: date, quantity: 3, pricePerUnit: 10, priceEur: 10 } as AssetTransaction;
     const matches = (ignored?: Set<string>) => matchPlanExecutions(saved, [sold], date, false, ignored);
-    expect([...lockedSales(saved, matches().matches)]).toEqual(['A']);
+    expect([...lockedSales(saved, salesToConfirm(matches().matches))]).toEqual(['A']);
     const [key] = Object.keys(matches().lineStates);
-    expect([...lockedSales(saved, matches(new Set([key])).matches)]).toEqual([]);
+    expect([...lockedSales(saved, salesToConfirm(matches(new Set([key])).matches))]).toEqual([]);
   });
 
   it('review B6: a skipped sale is no longer to do', () => {

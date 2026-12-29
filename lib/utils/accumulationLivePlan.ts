@@ -48,8 +48,7 @@ import {
   installmentLineKey,
   matchPlanExecutions,
   type LineMatch,
-  type LineUiState,
-} from './accumulationPlanMatching';
+  type LineUiState, salesToConfirm } from './accumulationPlanMatching';
 
 export interface LivePlanInput {
   plan: AccumulationPlan;
@@ -287,6 +286,8 @@ export type RevisedPlanResult =
       /** The revised plan as the page will read it: today's prices on every line still to do. `plan` is what is saved. */
       read: AccumulationPlan;
       firstIndex: number;
+      /** The sales already in Movimenti, not to be checked against what is held. */
+      toConfirm: ReadonlyMap<string, LineMatch>;
       /** The figures the calendar was computed with: what the dialog prints. */
       liquidity: UsableLiquidity;
       states: PositionState[];
@@ -337,14 +338,15 @@ export function buildRevisedPlan(
     if (!Number.isInteger(monthIndex) || monthIndex < k || monthIndex > months) return { ok: false, issue: 'sale_month_range' };
   }
   // A sale already in Movimenti and still to confirm is a fact: taken off, its trade would be left without a sale.
-  const inLedger = new Set(matchPlanExecutions(plan, context.transactions, today, false, context.ignored).matches.flatMap((m) => (m.kind === 'disposal' ? [m.assetId] : [])));
+  const inLedger = salesToConfirm(matchPlanExecutions(plan, context.transactions, today, false, context.ignored).matches);
   const touched = [...removedIds, ...Object.keys(moved)].find((id) => inLedger.has(id));
   if (touched) return { ok: false, issue: 'sale_in_ledger', assetId: touched };
-  // D-A9: a kept open sale is saved at today's proceeds, as the revision counts it.
+  // D-A9: a kept open sale is saved at today's proceeds, as the revision counts it. One already made keeps the
+  // estimate it had: today's portfolio no longer holds its shares.
   const keptDisposals = plan.disposals
     .filter((disposal) => !(isOpenSavedDisposal(disposal) && removedIds.has(disposal.assetId)))
     .map((disposal) => {
-      if (!isOpenSavedDisposal(disposal)) return disposal;
+      if (!isOpenSavedDisposal(disposal) || inLedger.has(disposal.assetId)) return disposal;
       const refreshed = { ...disposal, estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps) };
       return moved[disposal.assetId] !== undefined ? { ...refreshed, monthIndex: moved[disposal.assetId] } : refreshed;
     });
@@ -401,6 +403,7 @@ export function buildRevisedPlan(
   return {
     ok: true,
     firstIndex: k,
+    toConfirm: inLedger,
     settled: revised.settled,
     read: revised.plan,
     liquidity,

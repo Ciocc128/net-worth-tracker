@@ -12,7 +12,6 @@ import type { Asset } from '@/types/assets';
 import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
 import type { AccumulationPlan, AccumulationPlanDraft, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
 import { resolveAllocationRole } from './allocationUtils';
-import type { LineMatch } from './accumulationPlanMatching';
 import { groupMembers } from './modelPortfolio';
 import {
   applyModelToPositions,
@@ -308,13 +307,13 @@ export const isUnchangedSale = (edit: PlanEdit, disposal: PlanDisposal): boolean
   edit.openedDisposals.some((saved) => saved.assetId === disposal.assetId && saved.quantity === disposal.quantity);
 
 /**
- * Instruments whose sale is settled: executed, skipped, linked, or found in Movimenti and still to confirm (`matches`,
- * the live calendar's). The window neither changes that sale nor offers another: a plan has one per instrument.
+ * Instruments whose sale is settled: executed, skipped, linked, or found in Movimenti and still to confirm 
+ * (`salesToConfirm`). The window neither changes that sale nor offers another: a plan has one per instrument.
  */
-export const lockedSales = (plan: Pick<AccumulationPlan, 'disposals'>, matches: readonly Pick<LineMatch, 'kind' | 'assetId'>[]): Set<string> =>
+export const lockedSales = (plan: Pick<AccumulationPlan, 'disposals'>, toConfirm: ReadonlyMap<string, unknown>): Set<string> =>
   new Set([
     ...plan.disposals.filter((disposal) => !isOpenSavedDisposal(disposal)).map((disposal) => disposal.assetId),
-    ...matches.filter((match) => match.kind === 'disposal').map((match) => match.assetId),
+    ...toConfirm.keys(),
   ]);
 
 /**
