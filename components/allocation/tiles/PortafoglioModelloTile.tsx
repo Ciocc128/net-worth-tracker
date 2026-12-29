@@ -87,7 +87,8 @@ import { AssetDialog } from '@/components/assets/AssetDialog';
 import { IdealCompositionDialog } from '@/components/allocation/IdealCompositionDialog';
 import { AccumulationPlanDialog } from '@/components/allocation/AccumulationPlanDialog';
 import { ModelEditDialog } from '@/components/allocation/ModelEditDialog';
-import { TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
+import { heldTradables } from '@/lib/utils/accumulationPlanEdit';
+import { DEPS, TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
 
 interface PortafoglioModelloTileProps {
   ownerId: string;
@@ -240,17 +241,21 @@ export function PortafoglioModelloTile({
     );
   };
 
+  // Without a model an instrument to evaluate can only start one, and only where no holding could.
+  const canAddCandidate = !!model || (!readFailed && heldTradables(allAssets, DEPS).length === 0);
   const handleCandidateCreated = async (assetId: string) => {
     setView('closed');
     onAssetsChanged();
-    if (!model) return;
     await runGuarded(
       async () => {
         // The page has not re-read the assets yet: validate against the new one explicitly.
         const created = await getAssetById(assetId);
         await saveModel.mutateAsync({
           expectedRevision: modelRevision(model),
-          input: { weights: addModelCandidate(model.weights, assetId), origin: model.origin, optimizerSnapshot: model.optimizerSnapshot },
+          // The first instrument of a portfolio with cash only is the whole model (D-SP13): its weight is edited afterwards.
+          input: model
+            ? { weights: addModelCandidate(model.weights, assetId), origin: model.origin, optimizerSnapshot: model.optimizerSnapshot }
+            : { weights: [{ assetId, targetPercentage: 100, candidate: true }], origin: 'manual' },
           allAssets: created ? [...allAssets.filter((asset) => asset.id !== created.id), created] : allAssets,
         });
       },
@@ -388,7 +393,7 @@ export function PortafoglioModelloTile({
             </Link>
           </p>
         )}
-        {!model && !readFailed && <p className="mt-1 text-[11px] text-muted-foreground">{MODEL_ADD_CANDIDATE_NEEDS_MODEL}</p>}
+        {!canAddCandidate && !readFailed && <p className="mt-1 text-[11px] text-muted-foreground">{MODEL_ADD_CANDIDATE_NEEDS_MODEL}</p>}
 
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
           <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setView('composition')} disabled={!targets || !objectivesOn}>
@@ -402,7 +407,7 @@ export function PortafoglioModelloTile({
           <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setView('edit')} disabled={isDemo || readFailed}>
             {MODEL_ACTION_EDIT}
           </Button>
-          <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setView('candidate')} disabled={isDemo || !model}>
+          <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setView('candidate')} disabled={isDemo || !canAddCandidate}>
             {MODEL_ACTION_ADD_CANDIDATE}
           </Button>
         </div>
@@ -436,7 +441,6 @@ export function PortafoglioModelloTile({
           targets={targets}
           band={band}
           targetLeverageRatio={targetLeverageRatio}
-          idealAllocation={idealAllocation}
           seedDraft={pacSeed}
           model={model}
           onAssetsChanged={onAssetsChanged}

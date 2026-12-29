@@ -13,26 +13,23 @@ export const MODEL_WEIGHT: NumberRule = { kind: 'percent', min: 0 };
 
 // ─── Accumulo ─────────────────────────────────────────────────────────────────
 
-/** A weight of the plan. */
-export const PLAN_WEIGHT: NumberRule = { kind: 'percent', min: 0 };
-
-/** «Quante quote vendi»: whole shares, fewer than all of them (selling all is «Vendi»). */
+/** «Quante quote vendi»: whole shares, fewer than all of them (selling all is «Vendi tutto»). */
 export const partialSaleRule = (held: number): NumberRule => ({ kind: 'integer', min: 0, max: Math.max(0, Math.ceil(held) - 1) });
 
 export function partialSaleProblem(draft: NumberDraft, held: number): string | null {
   const rule = partialSaleRule(held);
-  return draftProblem(draft, rule, { max: { value: rule.max ?? 0, message: `Al massimo ${rule.max} quote: per venderle tutte scegli «Vendi»` } });
+  return draftProblem(draft, rule, { max: { value: rule.max ?? 0, message: `Al massimo ${rule.max} quote: per venderle tutte scegli «Vendi tutto»` } });
 }
 
 /** What of a plan's draft the fields write: the figure each one shows. */
 export interface PlanFigures {
   liquidity: { reserveEur: number; monthlyInflowEur: number };
-  positions: { id: string; label: string; targetPercentage: number; memberAssetIds: string[] }[];
+  positions: { memberAssetIds: string[] }[];
   disposals: { assetId: string; quantity?: number }[];
 }
 
 /**
- * The first text of the plan's editor that cannot be saved, with the name of its field. Only a field that is on
+ * The first text of the plan's window that cannot be saved, with the name of its field. Only a field that is on
  * screen counts: a sale already executed has none, and a figure the app has written over since blocks nothing.
  */
 export function planFigureProblem(
@@ -49,8 +46,7 @@ export function planFigureProblem(
   };
   const found = [
     read('reserve', draft.liquidity.reserveEur, 'Riserva', (value) => draftProblem(value, EURO)),
-    read('inflow', draft.liquidity.monthlyInflowEur, 'Afflusso mensile', (value) => draftProblem(value, EURO)),
-    ...draft.positions.map((position) => read(`weight:${position.id}`, position.targetPercentage, position.label, (value) => draftProblem(value, PLAN_WEIGHT))),
+    read('inflow', draft.liquidity.monthlyInflowEur, 'Entrata al mese', (value) => draftProblem(value, EURO)),
     ...draft.positions
       .filter((position) => position.memberAssetIds.length === 1 && !lockedSaleIds.has(position.memberAssetIds[0]))
       .map((position) => {

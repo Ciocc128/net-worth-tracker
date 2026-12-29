@@ -1142,33 +1142,6 @@ export function modelWeightMap(model: ModelPortfolio): Record<string, number> {
 }
 
 /**
- * «Ridistribuisci il resto»: brings the weights to 100,0% by sharing the gap across the positions
- * that already carry a weight, in proportion to it (equally when none does). One decimal; the
- * largest position absorbs the rounding so the sum is exactly 100,0%. A weight never goes below 0.
- */
-export function redistributeRemainder(positions: PlanPosition[]): PlanPosition[] {
-  if (positions.length === 0) return positions;
-  const sum = positions.reduce((acc, position) => acc + position.targetPercentage, 0);
-  const weighted = positions.filter((position) => position.targetPercentage > 0);
-  const base = weighted.length > 0 ? weighted : positions;
-  const baseSum = base.reduce((acc, position) => acc + position.targetPercentage, 0);
-  const gap = 100 - sum;
-  const next = positions.map((position) => {
-    if (!base.includes(position)) return position;
-    const share = baseSum > 0 ? position.targetPercentage / baseSum : 1 / base.length;
-    const target = Math.max(0, Math.round((position.targetPercentage + gap * share) * 10) / 10);
-    return { ...position, targetPercentage: target };
-  });
-  const rounded = next.reduce((acc, position) => acc + position.targetPercentage, 0);
-  const residue = Math.round((100 - rounded) * 10) / 10;
-  if (residue !== 0) {
-    const largest = next.reduce((best, position, index) => (position.targetPercentage > next[best].targetPercentage ? index : best), 0);
-    next[largest] = { ...next[largest], targetPercentage: Math.max(0, Math.round((next[largest].targetPercentage + residue) * 10) / 10) };
-  }
-  return next;
-}
-
-/**
  * The members of a position with the one that BUYS first. A group's head is the instrument that
  * receives the purchases (`buyAssetId`), never the first of the list: the target step shows the
  * figures (today's weight, target, to buy, shares at ITS price) on the head row.
@@ -1178,31 +1151,6 @@ export function orderGroupMembers(position: Pick<PlanPosition, 'memberAssetIds' 
   const { memberAssetIds, buyAssetId } = position;
   if (!memberAssetIds.includes(buyAssetId)) return [...memberAssetIds];
   return [buyAssetId, ...memberAssetIds.filter((id) => id !== buyAssetId)];
-}
-
-/**
- * AL8: the singleton positions of `assetIds` become ONE group that buys `buyAssetId`, at the sum of their
- * weights, appended after the others. The group keeps the id of the buy instrument's own position, so the
- * lines already closed under it still belong to the position that bought them.
- */
-export function groupPositions(
-  positions: PlanPosition[],
-  assetIds: ReadonlySet<string>,
-  buyAssetId: string,
-  labelOf: (assetId: string) => string,
-  newId: () => string = () => crypto.randomUUID()
-): PlanPosition[] {
-  const selected = positions.filter((position) => position.memberAssetIds.length === 1 && assetIds.has(position.memberAssetIds[0]));
-  if (selected.length < 2 || !assetIds.has(buyAssetId)) return positions;
-  const buyPosition = selected.find((position) => position.memberAssetIds[0] === buyAssetId);
-  const grouped: PlanPosition = {
-    id: buyPosition?.id ?? newId(),
-    label: labelOf(buyAssetId),
-    targetPercentage: selected.reduce((sum, position) => sum + position.targetPercentage, 0),
-    memberAssetIds: orderGroupMembers({ memberAssetIds: selected.flatMap((position) => position.memberAssetIds), buyAssetId }),
-    buyAssetId,
-  };
-  return [...positions.filter((position) => !selected.includes(position)), grouped];
 }
 
 /**

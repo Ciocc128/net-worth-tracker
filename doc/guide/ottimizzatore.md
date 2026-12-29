@@ -4,7 +4,7 @@
 > activeSetQP,accumulationPlanUtils}.ts`, `lib/constants/geoAreas.ts`, `lib/server/exposure/profileResolver.ts`
 > (le parti su `otherAreaSplit` e `includeZeroQuantity`), `app/api/portfolio/instrument-profiles/route.ts`,
 > `lib/hooks/{useInstrumentProfiles,useOptimizerGeographyReference}.ts`,
-> `components/settings/IdealAllocationTile.tsx`, `components/allocation/{OptimizerPanel,OptimizerReport,
+> `components/settings/IdealAllocationTile.tsx`, `components/allocation/{ObiettiviDialog,OptimizerReport,
 > IdealCompositionDialog}.tsx` o `components/allocation/tiles/ComposizioneIdealeTile.tsx`. La specifica
 > chiusa è `doc/weight-optimizer-ate.md` (§1 le decisioni funzionali O1–O9), la terza modalità ha la sua in
 > `doc/weight-optimizer-targeted-ate.md` (T1–T6); questa guida ne è la
@@ -29,26 +29,19 @@ In codice, `factorObjectives`/`kind: 'factor'`/gli id `factor:…` restano il no
 (dati già salvati in produzione) — "factor" lì significa "secondo livello", non "fattore" in senso
 stretto.
 
-**Due punti d'ingresso, un solo motore**: il passo Target del PAC (`OptimizerPanel`, i candidati sono
-le posizioni della bozza) e lo strumento a sé di Allocazione (`ComposizioneIdealeTile` →
-`IdealCompositionDialog`, i candidati sono gli asset tradable del portafoglio, uno per strumento, un
-`frozen` fissato al suo peso attuale) — entrambi passano da `runOptimizer` (`weightOptimizer.ts`,
-candidati + `optimizeWeights` in una chiamata) e condividono la stessa presentazione del rapporto
-(`OptimizerObjectivesReport`, `components/allocation/OptimizerReport.tsx`); solo la tabella dei pesi e
-l'azione finale sono proprie di ciascuno — il PAC scrive `targetPercentage` sulle sue posizioni
-("Usa questi pesi"), lo strumento a sé propone di aprire un PAC nuovo già seminato con quei pesi
-("Crea un PAC con questi pesi", `weightsToSeedPositions` in `accumulationPlanUtils.ts`) o mostra il
-motivo per cui non può («Hai già un piano aperto»). I pesi restano modificabili a mano ovunque —
-l'ottimizzatore non scrive mai da solo, propone soltanto (stessa filosofia del matching col ledger,
-doc/guide/accumulo.md § Abbinamento).
+**Due punti d'ingresso, un solo motore**: lo strumento a sé (`IdealCompositionDialog`, i candidati sono gli asset
+tradable del portafoglio, uno per strumento, un `frozen` fissato al suo peso attuale) e «Prova» dei criteri
+(`ObiettiviDialog`). Passano da `runOptimizer` (`weightOptimizer.ts`, candidati + `optimizeWeights` in una chiamata) e
+condividono il rapporto (`OptimizerObjectivesReport`, `components/allocation/OptimizerReport.tsx`). La vista «Ottimizzato»
+dentro la finestra del PAC è uscita con SP3 (2026-12-29): il piano prende i pesi dal modello, e «Crea un PAC con questi
+pesi» (`weightsToSeedPositions` in `accumulationPlanUtils.ts`) apre un piano già seminato
 
 **Tre modalità, la terza solo nello strumento a sé** (2026-09-27, `doc/weight-optimizer-targeted-ate.md`):
 **Ideale** ignora il posseduto e vende tutto ciò che è in eccesso; **Raggiungibile col PAC** non scende mai
 sotto il posseduto (il PAC non vende); **Con vendite mirate**, in mezzo, vende solo ciò che conviene di più
 finché le tasse stimate restano sotto un **tetto in euro** («Tasse massime (€)», vuoto = 0), e mai gli
 strumenti spuntati **«Non vendere»** (stato del dialog, mai persistito). Ordine nel selettore: Ideale · Con
-vendite mirate · Raggiungibile. Solo in `IdealCompositionDialog`: il PAC (`OptimizerPanel`) resta a due
-modalità (T4). La modalità mirata non chiede un importo — si può ribilanciare con 0 € da versare — e in essa
+vendite mirate · Raggiungibile. La modalità mirata non chiede un importo — si può ribilanciare con 0 € da versare — e in essa
 la tabella mostra le righe (nome, peso attuale, casella) **prima** di «Calcola», perché i blocchi si mettono
 prima del calcolo; dopo, due colonne in più: la tassa stimata sulle righe in vendita («0,00 €» su una
 vendita in perdita, «—» sulle altre; sul telefono la colonna «Differenza» le cede il posto — sei colonne
@@ -107,7 +100,7 @@ maggiori (§6.5). Determinismo garantito: stesso input → stesso output bit per
 ### Le classi entro metà banda (RB2, D-RB13, D-RB14 — 2026-12-20)
 
 In **Ideale** e **Con vendite mirate**, con la banda salvata (`classBand`, la passano `IdealCompositionDialog`,
-`OptimizerPanel` e `ObiettiviDialog` da `resolveRebalanceRule(...).band`), ogni classe con un target è un **vincolo**:
+`IdealCompositionDialog` e `ObiettiviDialog` da `resolveRebalanceRule(...).band`), ogni classe con un target è un **vincolo**:
 `|mix_c − T_c| ≤ b_c/2`, sul mix con look-through. Come:
 
 - due righe a cerniera per classe sui bordi della metà banda (`band:<classe>:upper|lower`, `ObjectiveRow.band`), a

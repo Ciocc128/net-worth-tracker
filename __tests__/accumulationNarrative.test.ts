@@ -25,9 +25,7 @@ import {
   describeClassStripItem,
   describeAccumulationOutcomeFooter,
   describeMonthsBarCaption,
-  describeWeightsTotal,
   describeMeasuredOn,
-  describeAccumuloDialogEyebrow,
   describeAccumuloModalEyebrow,
   describeInsufficientLiquidityWarning,
   describeUnpricedWarning,
@@ -274,32 +272,13 @@ describe('describeMonthsBarCaption', () => {
   });
 });
 
-describe('describeWeightsTotal — above and below 100', () => {
-  it('names how many points are missing, below 100', () => {
-    expect(describeWeightsTotal(97)).toBe('Mancano 3,00 punti per arrivare al 100%');
-  });
-
-  it('names how many points are in excess, above 100', () => {
-    expect(describeWeightsTotal(102)).toBe('Hai 2,00 punti in più');
-  });
-
-  it('is silent at exactly 100 (within the schema tolerance)', () => {
-    expect(describeWeightsTotal(100)).toBe('');
-    expect(describeWeightsTotal(100.005)).toBe('');
-  });
-});
-
 describe('describeMeasuredOn', () => {
   it('formats a DD/MM/YYYY date', () => {
     expect(describeMeasuredOn(new Date(2027, 0, 10))).toBe('misurato il 10/01/2027');
   });
 });
 
-describe('modal and dialog eyebrows/titles', () => {
-  it('names the step and total for the editor', () => {
-    expect(describeAccumuloDialogEyebrow(2)).toBe('Piano di accumulo · Passo 2 di 3');
-  });
-
+describe('the secondary modals’ eyebrow', () => {
   it('names the plan for a secondary modal', () => {
     expect(describeAccumuloModalEyebrow('Il mio piano')).toBe('Accumulo · Il mio piano');
   });
@@ -320,7 +299,8 @@ describe('editor warnings — the Italian singular/plural agreement', () => {
   });
 
   it('states the coverage share of an underfunded plan', () => {
-    expect(describeInsufficientLiquidityWarning(62)).toContain('62%');
+    expect(describeInsufficientLiquidityWarning(62)).toContain('copre il 62%');
+    expect(describeInsufficientLiquidityWarning(82.6)).toContain('copre l’83%');
   });
 });
 
@@ -345,7 +325,6 @@ describe('Comma Rule — every currency and percentage figure is Italian, never 
         const item = describeClassStripItem({ label: 'Azioni', currentPct: 58.25, targetPct: 55.5, currentDriftPp: 1.23, finalDriftPp: -0.45, outOfBandNow: false });
         return `${item.current} ${item.target} ${item.secondary}`;
       })(),
-      describeWeightsTotal(96.5),
       formatSignedPp(1.23),
     ];
     for (const text of samples) {

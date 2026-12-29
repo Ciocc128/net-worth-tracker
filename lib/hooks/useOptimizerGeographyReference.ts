@@ -2,8 +2,7 @@
 
 /**
  * The weight optimizer's geography reference (doc/weight-optimizer-ate.md §5.4) — resolved once
- * per render from `idealAllocation.geography` and shared between `OptimizerPanel` (the PAC's
- * Ottimizzato view) and `IdealCompositionDialog` (Allocazione's standalone tool, §4), instead of
+ * per render from `idealAllocation.geography` and shared by the callers of the optimizer, instead of
  * each duplicating the same `INDEX_PROFILES` lookup and `areasFromCountries` call.
  */
 import { useMemo } from 'react';

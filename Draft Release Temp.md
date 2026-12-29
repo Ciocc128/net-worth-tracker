@@ -194,6 +194,8 @@
 
 ## 🔧 Improvements
 
+- **Piano di accumulo — «Cambia il piano» in una finestra sola** — Money, instruments and «Cosa cambia» (now and after) are together instead of in three steps, with nothing to scroll sideways on a phone. The weights come from your model portfolio, or stay the plan's own; replacing an instrument updates the plan and the model in one save
+
 - Wording: the FIRE ventaglio speaks of the «allocazione target», the optimizer's dialog is «Ricalcola il portafoglio modello», Impostazioni names the model portfolio where it said «composizione ideale», and Allocazione's header on the Accumulo tab says where its weights come from.
 
 - FIRE and Impostazioni › Simulazioni: the three market scenarios are now called **Bear · Base · Bull** everywhere (labels, charts, tables and verdicts — «il bear lo sposta al 2036»), the way an Italian investor says them, instead of Orso and Toro.

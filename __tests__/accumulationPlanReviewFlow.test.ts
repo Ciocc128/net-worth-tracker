@@ -12,7 +12,6 @@ import {
   computeAvailability,
   consecutiveSlots,
   diffRevisionDisposals,
-  groupPositions,
   installmentLineLabel,
   isOpenSavedDisposal,
   listAddableAssets,
@@ -82,18 +81,7 @@ const revision = (plan: AccumulationPlan, overrides = {}) => ({
   monthlyInflowEur: 800, reserveEur: 10000, remainingMonths: 7, positions: plan.positions, disposals: [], ...overrides,
 });
 
-describe('AL8 — Raggruppa and Separa', () => {
-  it('a group takes the id of the position that buys and the sum of the weights', () => {
-    const grouped = groupPositions(positions, new Set(['vwce', 'old']), 'old', nameOf(byId(vwce(), old())), () => 'new-id');
-    expect(grouped).toHaveLength(1);
-    expect(grouped[0]).toEqual({ id: 'po', label: 'Trend Fenicottero', targetPercentage: 100, memberAssetIds: ['old', 'vwce'], buyAssetId: 'old' });
-  });
-
-  it('fewer than two singletons, or a buyer outside the selection, change nothing', () => {
-    expect(groupPositions(positions, new Set(['vwce']), 'vwce', nameOf(byId()))).toBe(positions);
-    expect(groupPositions(positions, new Set(['vwce', 'old']), 'fresh', nameOf(byId()))).toBe(positions);
-  });
-
+describe('AL8 — groups and Separa', () => {
   it('Separa splits the weight by value and the buyer keeps the group id', () => {
     const group: PlanPosition[] = [{ id: 'g', label: 'G', targetPercentage: 18, memberAssetIds: ['fresh', 'old'], buyAssetId: 'fresh' }];
     const assets = byId(old(), fresh());
@@ -105,7 +93,8 @@ describe('AL8 — Raggruppa and Separa', () => {
     const plan = planAfterThreeRates();
     const assets = byId(vwce(155), old(138), fresh(), conto(28320));
     const closedBefore = JSON.parse(JSON.stringify(plan.installments.filter((i) => i.index <= 3)));
-    const grouped = groupPositions(plan.positions, new Set(['vwce', 'old']), 'vwce', nameOf(assets));
+    const buyer = plan.positions.find((p) => p.buyAssetId === 'vwce')!;
+    const grouped: PlanPosition[] = [{ ...buyer, targetPercentage: 100, memberAssetIds: ['vwce', 'old'] }];
     const result = buildRevisedPlan(plan, revision(plan, { positions: grouped }), assets);
     expect(result.ok).toBe(true);
     if (!result.ok) return;

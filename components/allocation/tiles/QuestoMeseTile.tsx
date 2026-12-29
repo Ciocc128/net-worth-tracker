@@ -16,7 +16,7 @@
  * purchases lists the coming installments in the room it is given, then its rows breathe.
  */
 import { useMemo, useRef, useState } from 'react';
-import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { InstallmentLine, PlanDisposal } from '@/types/accumulationPlan';
 import type { PlanLineTarget } from '@/types/assetTransactions';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
@@ -29,7 +29,7 @@ import {
   resolvePositionStates,
   summarizeReserve,
 } from '@/lib/utils/accumulationPlanUtils';
-import { disposalLineKey, installmentLineKey } from '@/lib/utils/accumulationPlanMatching';
+import { disposalLineKey, installmentLineKey, salesToConfirm } from '@/lib/utils/accumulationPlanMatching';
 import { captureLineWrite, type PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import type { LivePlan } from '@/lib/utils/accumulationLivePlan';
 import { findOpenInstallment, isPlanDone, selectUpcomingInstallments, summarizeInstallment } from '@/lib/utils/accumuloSummary';
@@ -118,11 +118,9 @@ interface QuestoMeseTileProps {
   allAssets: Asset[];
   targets: AssetAllocationTarget;
   band: RebalanceBand;
-  /** deriveTargetLeverageRatio(targets) — threaded to the editor's Ottimizzato view. */
+  /** deriveTargetLeverageRatio(targets), for the plan's window. */
   targetLeverageRatio: number;
-  /** The owner's "Allocazione ideale" objectives, or `null` when not yet loaded. */
-  idealAllocation: IdealAllocationSettings | null;
-  /** The model portfolio: the editor's «Parti da» offers it (RP1). */
+  /** The model portfolio: where the plan's window takes its weights from (D-SP2). */
   model?: ModelPortfolio | null;
   onAssetsChanged: () => void;
 }
@@ -135,7 +133,6 @@ export function QuestoMeseTile({
   targets,
   band,
   targetLeverageRatio,
-  idealAllocation,
   model = null,
   onAssetsChanged,
 }: QuestoMeseTileProps) {
@@ -211,7 +208,6 @@ export function QuestoMeseTile({
       targets={targets}
       band={band}
       targetLeverageRatio={targetLeverageRatio}
-      idealAllocation={idealAllocation}
       model={model}
       onAssetsChanged={onAssetsChanged}
       onSaved={() => setPlanDialogOpen(false)}
@@ -230,7 +226,6 @@ export function QuestoMeseTile({
       targets={targets}
       band={band}
       targetLeverageRatio={targetLeverageRatio}
-      idealAllocation={idealAllocation}
       model={model}
       onAssetsChanged={onAssetsChanged}
       onSaved={() => setReviseOpen(false)}
@@ -382,9 +377,12 @@ export function QuestoMeseTile({
     : ACCUMULO_MONTH_OVER_READING;
   const note = !live.live ? ACCUMULO_MONTH_NOT_LIVE : followsPrices && toBuy.length > 0 && toConfirmCount === 0 ? ACCUMULO_MONTH_FOLLOWS_PRICES : null;
 
-  /** What a row asks to trade and what it is worth: a late purchase at today's price, as the calculation counts it. */
+  const madeSales = salesToConfirm(matches);
+  /** What a row asks to trade and what it is worth: a sale already in Movimenti as it was made, a late purchase at today's price, as the calculation counts it. */
   const figuresOf = (row: Row): { quantity?: number; amountEur: number; text: string } => {
     const asset = instrumentOf(row);
+    const made = row.disposal && madeSales.get(row.disposal.assetId);
+    if (made) return { quantity: made.quantity, amountEur: made.amountEur, text: describeLineFigures({ quantity: made.quantity, savedQuantity: null, amountEur: made.amountEur }) };
     if (row.disposal) {
       const amountEur = row.disposal.status === 'executed' ? (row.disposal.executedAmountEur ?? 0) : displayedProceedsOfDisposal(row.disposal, asset, DEPS);
       const quantity = row.disposal.quantity ?? asset?.quantity ?? 0;

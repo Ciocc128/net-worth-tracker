@@ -473,7 +473,8 @@ export function describeRen15aCases(owner: string, limit: { bytes: number }, opt
       await expect(app.rebuildExpenseTotals(owner, [MARCH], TODAY)).rejects.toThrow('written by someone else');
       expect(batches).toHaveBeenCalledTimes(4); // once, and three times again
       expect((await monthOf(3)).totals.rebuildId).toBeUndefined();
-    });
+      // The random pauses between the attempts add up to 5.25 seconds at most: over Vitest's 5.
+    }, 20_000);
 
     it('two first rebuilds of the same missing year: the second starts again and loses nothing', async () => {
       await storeMarch();

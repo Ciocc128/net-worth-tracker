@@ -221,7 +221,7 @@ issue. Fork PRs merge with a merge commit, never squash (it keeps upstream's his
    reference we read». No PR C from the fork. Its § 4.9 questions are the maintainer's own. The issue stays open until
    it lands; at that realignment the fork keeps its five views (§ 1, «Esposizione engine (coming)»). Step 6's PR D
    will then sit on upstream's PERF-00 engine, not on the fork's.
-6. **Upstream PR D — PAC + weight optimizer** on top of C (issue first); coupled through `OptimizerPanel`.
+6. **Upstream PR D — PAC + weight optimizer** on top of C (issue first); coupled through `IdealCompositionDialog`.
    **09-26 — consequence of step 5's Yahoo-only call** (owner, informed before choosing): D ships the optimizer
    WITHOUT the geography objective. Its class, leverage, factor (the asset's sub-category) and group objectives read
    nothing from the curated tables; geography needs `INDEX_PROFILES` countries for both the reference index and each

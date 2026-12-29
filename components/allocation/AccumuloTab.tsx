@@ -20,7 +20,7 @@
  * `mobile-sections:allocation:accumulo`; the keys of the rows that left are ignored). No `order-*`.
  */
 import { useCallback, useMemo, useState } from 'react';
-import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { RebalanceBand, RebalanceMethod } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
@@ -78,12 +78,11 @@ interface AccumuloTabProps {
   /** The saved rule's method (D-RB11): a concluded plan says whether the next money follows the rule. */
   method?: RebalanceMethod;
   targetLeverageRatio: number;
-  idealAllocation: IdealAllocationSettings | null;
   /** The page re-reads assets and settings. */
   onAssetsChanged: () => void;
 }
 
-export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, method = 'trade', targetLeverageRatio, idealAllocation, onAssetsChanged }: AccumuloTabProps) {
+export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, method = 'trade', targetLeverageRatio, onAssetsChanged }: AccumuloTabProps) {
   const { plansQuery, today, currentIndex, live } = accumulo;
   const plan = live?.plan;
   const settled = live?.settled;
@@ -233,7 +232,6 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
                       targets={targets}
                       band={band}
                       targetLeverageRatio={targetLeverageRatio}
-                      idealAllocation={idealAllocation}
                       model={model}
                       today={today}
                       onAssetsChanged={onAssetsChanged}
@@ -255,7 +253,6 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
                       targets={targets}
                       band={band}
                       targetLeverageRatio={targetLeverageRatio}
-                      idealAllocation={idealAllocation}
                       model={model}
                       onAssetsChanged={onAssetsChanged}
                     />

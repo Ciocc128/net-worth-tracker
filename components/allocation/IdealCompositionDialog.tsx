@@ -2,13 +2,11 @@
 
 /**
  * IdealCompositionDialog — Allocazione's standalone weight-optimizer tool (doc/weight-optimizer-ate.md
- * §4, `ComposizioneIdealeTile`'s modal). Unlike the PAC's `OptimizerPanel` (whose candidates are the
- * bozza's own positions, §9), every candidate here is a single tradable instrument straight from the
+ * §4, `ComposizioneIdealeTile`'s modal). Every candidate here is a single tradable instrument straight from the
  * portfolio — `buildStandaloneCandidates` (§4.2/§4.4) — so the tool works even with no plan open.
  * Reuses the SAME engine (`runOptimizer`) and the SAME objectives/conflicts/warnings presentation
- * (`OptimizerObjectivesReport`, §4.3) as the PAC view; only the weights table (its own € column) and
- * the final action ("Crea un PAC con questi pesi" instead of "Usa questi pesi") are its own, because
- * those are genuinely different acts. Never writes to Firestore — "Crea un PAC" hands the seeded
+ * (`OptimizerObjectivesReport`, §4.3) as the objectives' modal; the weights table (with its € column) and
+ * the final action ("Crea un PAC con questi pesi") are its own. Never writes to Firestore — "Crea un PAC" hands the seeded
  * positions to the CALLER, which opens `AccumulationPlanDialog` itself (never two modals stacked).
  *
  * Third mode «Con vendite mirate» (doc/weight-optimizer-targeted-ate.md §9) lives only here — the

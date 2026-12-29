@@ -6,7 +6,6 @@ import {
   describeModelDebtNote,
   describeObjectiveLabel,
   describeOptimizerMode,
-  describeOptimizerSnapshot,
   describeOptimizerWarning,
   describeSecondLevelGaps,
   describeTargetedSaleTotal,
@@ -201,35 +200,6 @@ describe('the targeted mode, «Con vendite mirate» (targeted ATE §9)', () => {
     expect(plain(formatSaleTaxCell(1880, 216.62))).toBe('216,62 €');
     expect(plain(formatSaleTaxCell(2758, 0))).toBe('0,00 €');
     expect(plain(formatSaleTaxCell(0, 0))).toBe('—');
-  });
-});
-
-describe('describeOptimizerSnapshot', () => {
-  const snapshot = {
-    computedAt: new Date(2026, 8, 18), // 18/09
-    mode: 'reachable' as const,
-    weights: [{ key: 'p1', proposedPct: 60 }],
-  };
-
-  it('names the date and the mode when the weights are untouched', () => {
-    const positions = [{ id: 'p1', targetPercentage: 60 }];
-    expect(describeOptimizerSnapshot(snapshot, positions)).toBe(
-      "Pesi proposti dall'ottimizzatore il 18/09 (Raggiungibile col PAC)."
-    );
-  });
-
-  it('adds the hand-edited clause once a weight differs', () => {
-    const positions = [{ id: 'p1', targetPercentage: 65 }];
-    expect(describeOptimizerSnapshot(snapshot, positions)).toBe(
-      "Pesi proposti dall'ottimizzatore il 18/09 (Raggiungibile col PAC), poi modificati a mano."
-    );
-  });
-
-  it('ignores a position the snapshot never proposed a weight for', () => {
-    const positions = [{ id: 'other', targetPercentage: 40 }];
-    expect(describeOptimizerSnapshot(snapshot, positions)).toBe(
-      "Pesi proposti dall'ottimizzatore il 18/09 (Raggiungibile col PAC)."
-    );
   });
 });
 

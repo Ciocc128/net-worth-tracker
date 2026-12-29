@@ -48,8 +48,7 @@ import {
   installmentLineKey,
   matchPlanExecutions,
   type LineMatch,
-  type LineUiState,
-} from './accumulationPlanMatching';
+  type LineUiState, salesToConfirm } from './accumulationPlanMatching';
 
 export interface LivePlanInput {
   plan: AccumulationPlan;
@@ -287,6 +286,8 @@ export type RevisedPlanResult =
       /** The revised plan as the page will read it: today's prices on every line still to do. `plan` is what is saved. */
       read: AccumulationPlan;
       firstIndex: number;
+      /** The sales already in Movimenti, not to be checked against what is held. */
+      toConfirm: ReadonlyMap<string, LineMatch>;
       /** The figures the calendar was computed with: what the dialog prints. */
       liquidity: UsableLiquidity;
       states: PositionState[];
@@ -295,7 +296,7 @@ export type RevisedPlanResult =
       purchases: Record<string, { amountEur: number; quantity: number }>;
     }
   | { ok: false; issue: 'nothing_to_revise' | 'months_range' | 'sale_month_range' | 'worked_installment' }
-  | { ok: false; issue: 'duplicate_asset'; assetId: string };
+  | { ok: false; issue: 'duplicate_asset' | 'sale_after_end' | 'sale_in_ledger'; assetId: string };
 
 /**
  * The carries under a changed composition (§ 5.3): each goes to the position that now holds the instrument the
@@ -336,14 +337,23 @@ export function buildRevisedPlan(
   for (const monthIndex of Object.values(moved)) {
     if (!Number.isInteger(monthIndex) || monthIndex < k || monthIndex > months) return { ok: false, issue: 'sale_month_range' };
   }
-  // D-A9: a kept open sale is saved at today's proceeds, as the revision counts it.
+  // A sale already in Movimenti and still to confirm is a fact: taken off, its trade would be left without a sale.
+  const inLedger = salesToConfirm(matchPlanExecutions(plan, context.transactions, today, false, context.ignored).matches);
+  const touched = [...removedIds, ...Object.keys(moved)].find((id) => inLedger.has(id));
+  if (touched) return { ok: false, issue: 'sale_in_ledger', assetId: touched };
+  // D-A9: a kept open sale is saved at today's proceeds, as the revision counts it. One already made keeps the
+  // estimate it had: today's portfolio no longer holds its shares.
   const keptDisposals = plan.disposals
     .filter((disposal) => !(isOpenSavedDisposal(disposal) && removedIds.has(disposal.assetId)))
     .map((disposal) => {
-      if (!isOpenSavedDisposal(disposal)) return disposal;
+      if (!isOpenSavedDisposal(disposal) || inLedger.has(disposal.assetId)) return disposal;
       const refreshed = { ...disposal, estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps) };
       return moved[disposal.assetId] !== undefined ? { ...refreshed, monthIndex: moved[disposal.assetId] } : refreshed;
     });
+
+  // A shorter plan must not leave a sale behind its end: its shares would leave the outcome, its money would not come in.
+  const beyond = keptDisposals.find((disposal) => isOpenSavedDisposal(disposal) && !inLedger.has(disposal.assetId) && (disposal.monthIndex ?? 1) > months);
+  if (beyond) return { ok: false, issue: 'sale_after_end', assetId: beyond.assetId };
 
   // One sale per instrument: the ledger matching and the plan's writes address a sale by its asset.
   const alreadySelling = new Set(keptDisposals.map((disposal) => disposal.assetId));
@@ -393,6 +403,7 @@ export function buildRevisedPlan(
   return {
     ok: true,
     firstIndex: k,
+    toConfirm: inLedger,
     settled: revised.settled,
     read: revised.plan,
     liquidity,
@@ -416,6 +427,19 @@ export function buildRevisedPlan(
   };
 }
 
+type PreviewContext = Parameters<typeof buildRevisedPlan>[2] & { allAssets: Asset[]; targets: AssetAllocationTarget; band: RebalanceBand; compare: AllocationCompare };
+
+/**
+ * The plan as it stands, in the shape of its revision's preview (the window's «Adesso»): the live calendar from the
+ * first installment a revision would rewrite. Null when there is none.
+ */
+export function buildCurrentPreview(plan: AccumulationPlan, context: PreviewContext): DraftPreview | null {
+  const [first] = selectRewritableInstallments(plan, monthIndexOf(plan, toMonthKey(context.today)));
+  if (!first) return null;
+  const { live, liquidity, states, todayStates } = calculateLivePlan({ ...context, plan, ready: true });
+  return previewFrom(first.index, { read: live.plan, settled: live.settled, liquidity, states, todayStates }, context);
+}
+
 /**
  * The dialog's preview of a revision: `buildRevisedPlan` read from its first month on, in the shape of a draft's
  * preview (month 1 = the first revised one, point 0 = today). The same figures the page prints once it is saved.
@@ -423,13 +447,19 @@ export function buildRevisedPlan(
 export function buildRevisionPreview(
   plan: AccumulationPlan,
   revision: PlanRevisionInput,
-  context: Parameters<typeof buildRevisedPlan>[2] & { allAssets: Asset[]; targets: AssetAllocationTarget; band: RebalanceBand; compare: AllocationCompare }
+  context: PreviewContext
 ): { ok: true; preview: DraftPreview } | Extract<RevisedPlanResult, { ok: false }> {
   const result = buildRevisedPlan(plan, revision, context);
-  if (!result.ok) return result;
-  const { allAssets, assetsById, targets, band, compare, deps, today } = context;
-  const { settled, read, firstIndex, todayStates } = result;
-  const currentIndex = monthIndexOf(plan, toMonthKey(today));
+  return result.ok ? { ok: true, preview: previewFrom(result.firstIndex, result, context) } : result;
+}
+
+/** One reading for the plan of now and the revised one, so that the two columns can be compared. */
+function previewFrom(
+  firstIndex: number,
+  { read, settled, liquidity, states, todayStates }: Pick<Extract<RevisedPlanResult, { ok: true }>, 'read' | 'settled' | 'liquidity' | 'states' | 'todayStates'>,
+  { allAssets, assetsById, targets, band, compare, deps, today }: PreviewContext
+): DraftPreview {
+  const currentIndex = monthIndexOf(read, toMonthKey(today));
   // The purchases and the figures the calendar will print (`summarizeInstallment`): a skipped line is none, an
   // executed one is what it cost.
   const installments = read.installments
@@ -452,19 +482,16 @@ export function buildRevisionPreview(
   const residualEur = settled.residualEur ?? 0;
   const trajectory = projectClassTrajectory({ plan: settled, allAssets, installments: settled.installments, targets, band, compare, currentIndex });
   return {
-    ok: true,
-    preview: {
-      liquidity: result.liquidity,
-      totals,
-      schedule: { installments, residualEur, totals },
-      outcome: projectPlanOutcome(todayStates, settled.installments, residualEur, assetsById, settled.positions, deps),
-      trajectory: [
-        { index: 0, month: 'baseline', source: 'projected', byClass: readTodayClasses(allAssets, targets, band, compare) },
-        ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),
-      ],
-      unpricedPositionIds: todayStates.filter((s) => s.unpriced).map((s) => s.positionId),
-      states: result.states,
-      todayStates,
-    },
+    liquidity,
+    totals,
+    schedule: { installments, residualEur, totals },
+    outcome: projectPlanOutcome(todayStates, settled.installments, residualEur, assetsById, settled.positions, deps),
+    trajectory: [
+      { index: 0, month: 'baseline', source: 'projected', byClass: readTodayClasses(allAssets, targets, band, compare) },
+      ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),
+    ],
+    unpricedPositionIds: todayStates.filter((s) => s.unpriced).map((s) => s.positionId),
+    states,
+    todayStates,
   };
 }
