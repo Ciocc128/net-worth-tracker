@@ -475,6 +475,7 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 - Accounts settled as missing before § 3.4 have no mark. A tab still open on the previous version can record a contribution in several writes.
 - A list and the reading asked together are not one instant: a movement that changes month in the seconds between the two can be counted twice, or not at all, until the running month changes again or «Aggiorna». The same if the page is reloaded in the instant between a late answer and its new request.
 - A running month that changes and comes back between two readings leaves no trace: a list read by another page in between is taken as good until the next change or «Aggiorna».
+- R3c, its own task: a question out over midnight answers late with another running month, the metrics answered in between, the movement goes and comes back, and the app is reopened before the next reading. The late answer corrects the log in memory but not the reading on the disk, and a movement can count twice until the next change or «Aggiorna».
 - Documents recreated by a restore of the backup have a new `createTime`: a conflict older than the restore is not seen.
 
 ## 9. To prove before the code
@@ -603,3 +604,5 @@ Codex, review of the code of PR 3 (#421) on `d9982b5c`, 2026-12-29. Verdict: not
 | --- | --- |
 | R3a The app reopened with the clock set back: a restored reading looks later than the new one | The page's clock starts after everything restored |
 | R3b The custom range sees the change, but is not looked for among the questions still out | Metrics and custom range are asked and settled in the same log as the day's reading |
+
+**Last check**: Codex, on `08970305`, 2026-12-29. Verdict: approvable. R3a and R3b closed. Giorgio's rule for this round: only an error of normal use blocks, a rare case becomes its own task. One left, R3c (§ 8).
