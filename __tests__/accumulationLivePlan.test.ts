@@ -176,7 +176,7 @@ describe('the open installment keeps the money left over by the earlier ones', (
     expect([3, 4].map((i) => bought(result.plan, i))).toEqual(['A1 B4', 'A1 B4']);
     expect(result.plan.residualEur).toBeCloseTo(220, 9);
     const states = resolvePositionStates(plan.positions, byId(...assets), deps);
-    const outcome = projectPlanOutcome(states, result.settled.installments, 220, byId(...assets), plan.positions, deps);
+    const outcome = projectPlanOutcome(states, result.settled.installments, 220, byId(...assets), plan.positions, plan.disposals, deps);
     // Only installments 3 and 4 add shares: A 2 × 250, B 8 × 30 + 8 × 30.
     expect(outcome.positions.map((p) => p.finalValueEur)).toEqual([500, 480]);
   });
@@ -253,10 +253,10 @@ describe('what the plan may spend, month by month', () => {
     // 400 − 200 owed = 200 → one more share: 2 shares, 400 €, nothing left.
     expect(shares(read)).toEqual([1, 1]);
     expect(read.installments[0].lines[0].plannedAmountEur).toBe(200);
-    const outcome = projectPlanOutcome(resolvePositionStates(plan.positions, byId(...assets), deps), settled.installments, settled.residualEur!, byId(...assets), plan.positions, deps);
+    const outcome = projectPlanOutcome(resolvePositionStates(plan.positions, byId(...assets), deps), settled.installments, settled.residualEur!, byId(...assets), plan.positions, plan.disposals, deps);
     expect(outcome.positions[0].finalValueEur).toBe(400);
     // The same on the stored plan, whose late line still says 100 €.
-    expect(projectPlanOutcome(resolvePositionStates(plan.positions, byId(...assets), deps), plan.installments, 0, byId(...assets), plan.positions, deps).positions[0].finalValueEur).toBe(200);
+    expect(projectPlanOutcome(resolvePositionStates(plan.positions, byId(...assets), deps), plan.installments, 0, byId(...assets), plan.positions, plan.disposals, deps).positions[0].finalValueEur).toBe(200);
     const seen: Record<string, number>[] = [];
     const compare = ((list: Asset[]) => {
       seen.push(Object.fromEntries(list.map((a) => [a.id, deps.valueOf(a)])));

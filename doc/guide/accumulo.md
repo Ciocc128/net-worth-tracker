@@ -93,6 +93,24 @@ dell'ottimizzatore e i campi dei pesi non ci sono più: dove il resto della guid
 - **Suite**: `accumulationPlanEdit`, `planDialogView`, `accumulationLivePlan`, `accumulationPlanActivation`; e2e `accumulo.finestra.spec.ts`. Il nome del file
   sceglie l'account: «piano» nel nome lo manda a quello dei budget.
 
+## Gli strumenti che il piano non compra (SP7, 2026-12-29)
+
+`doc/accumulo-semplice/README.md` § 5.8, D-SP29–D-SP33. Una posizione a **peso 0** si tiene e basta: non muove la rata.
+
+- **Il totale dei pesi** è `planBaseEur`: valore di ciò che il piano compra + L. Nessuno lo ricalcola a parte. Cambiano la rata
+  solo i soldi: un acquisto fuori piano pagato da un conto sorgente abbassa L.
+- **Mai candidata** nelle rate riscrivibili (`calculateLivePlan`): rimessa in cassa anche per un solo giro cambierebbe il resto comune
+  e farebbe perdere l'abbinamento di un altro strumento. Le righe passate o già lavorate si abbinano come le altre.
+- **Peso 0 vince su «senza prezzo»**: niente acquisti futuri né riporto; gli arretrati restano impegnati.
+- **Due totali, due domande** (D-SP30). `finalWeightPct` e `driftPp` sono sul totale di ciò che il piano compra, e `null` a peso 0.
+  Classi, banda, leva e Obiettivi sono su tutto il portafoglio: gli Obiettivi leggono `projectPortfolioWeights`, che aggiunge anche
+  gli strumenti posseduti e non ancora nel piano. Non usare `finalWeightPct` come peso nel portafoglio.
+- **`projectPlanOutcome` vuole le vendite** con cui sono stati risolti gli `states`: leva e classi sono sulle quote che restano.
+- **`maxDrift` porta il suo segno**: si sceglie in valore assoluto e si stampa com'è.
+- **Suite**: `accumulationUnboughtInstruments` (i casi 27–43 e 200 piani casuali con e senza Z); e2e i due «SP7» di
+  `accumulo.finestra.spec.ts`. Punto cieco: un piano nato prima, non toccato per un mese, resta in ritardo con le quantità salvate
+  dalla regola vecchia (§ 5.8, «Piani già attivi»).
+
 ## Modello dati
 
 Un `AccumulationPlan` (`types/accumulationPlan.ts`) è UN documento in `accumulationPlans/{planId}`,
@@ -117,7 +135,7 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
 | --- | --- | --- |
 | D1 | Feature autonoma: tile separato da Piano, fuori da `PlanMode`/`buildPlanView`/dal verdetto della pagina. | il tile (oggi `QuestoMeseTile.tsx`, dentro la scheda Accumulo) montato accanto, non dentro, `PianoTile` |
 | D2 | Target del piano PER STRUMENTO, indipendenti dai target di Impostazioni. | `PlanPosition.targetPercentage` |
-| D3 | La liquidità è sempre `excluded`: B = valore posizioni + L. | `computeTotalPurchases` |
+| D3 | La liquidità è sempre `excluded`: B = valore delle posizioni con peso > 0 + L (D-SP29). | `planBaseEur` |
 | D4 | L = max(0, Σconti − riserva + vendite fuori piano (da fare, al controvalore di oggi: D-A9) + E×(N−1)): lo zero si applica alla fine, così sotto la riserva entrate e vendite prima la ricostruiscono (D-SP16). In un piano avviato si tolgono anche gli acquisti in sospeso. | `computeUsableLiquidity` (bozza), `summarizeAvailability` (piano avviato) |
 | D5 | Fuori piano → venduti al mese 1, ricavo in L; sovrappesate → mai vendute. | `PlanDisposal`, `computeTotalPurchases` (una posizione sopra target riceve 0 in fase deficit) |
 | D6 | Gruppi proxy: un peso, un solo `buyAssetId` compra. | `resolvePositionStates` |

@@ -50,8 +50,8 @@ describe('the reading', () => {
 
 describe('a plan of two months', () => {
   // A 100 € and B 300 €; 4 shares of A (400 €) and 2 of B (600 €) held; C 5 shares at 20 €, kept; D sold whole, 200 €.
-  // Cash 800 €, plus D: L = 1.000 €. Base 1.000 + 100 + 1.000 = 2.100 €. Weights A 70, B 30: targets 1.470 and 630.
-  // Deficits 1.070 and 30, together 1.100 for 1.000 €: A gets 1.000 × 1.070 / 1.100 = 972,73 €, B 27,27 €.
+  // Cash 800 €, plus D: L = 1.000 €. Base 400 + 600 + 1.000 = 2.000 €, C is not bought and not in it (D-SP29).
+  // Weights A 70, B 30: targets 1.400 and 600, so A misses the whole 1.000 € and B nothing.
   const assets = [asset('A', 4, 100), asset('B', 2, 300, 'bonds'), asset('C', 5, 20), asset('D', 10, 20), asset('conto', 800, 1, 'cash')];
   const assetsById = new Map(assets.map((a) => [a.id, a]));
   const position = (id: string, targetPercentage: number) => ({ id: `p${id}`, label: `Nome ${id}`, targetPercentage, memberAssetIds: [id], buyAssetId: id });
@@ -70,28 +70,33 @@ describe('a plan of two months', () => {
     expect(rows.still.map((row) => [row.assetId, row.positionId])).toEqual([['C', 'pC'], ['D', null]]);
   });
 
-  it('this month’s shares, and today’s weight among the plan’s instruments', () => {
-    // 486,36 € a month: 4 shares now; in January 5 with the 86,36 € carried over, and one more with what is left of both.
-    // At the end A is worth 400 + 1.000 = 1.400 € out of 1.400 + 600 + 100.
-    expect(rows.bought[0].purchase).toEqual({ kind: 'now', quantity: 4, amountEur: 400 });
-    expect(rows.bought[0].todayPct).toBeCloseTo((400 / 1100) * 100, 9);
-    expect(rows.bought[0].finalPct).toBeCloseTo((1400 / 2100) * 100, 9);
+  it('this month’s shares, and the weights among what the plan buys (D-SP30)', () => {
+    // 500 € a month: 5 shares now and 5 in January. At the end A is worth 400 + 1.000 = 1.400 € out of 1.400 + 600.
+    expect(rows.bought[0].purchase).toEqual({ kind: 'now', quantity: 5, amountEur: 500 });
+    expect(rows.bought[0].todayPct).toBeCloseTo((400 / 1000) * 100, 9);
+    expect(rows.bought[0].finalPct).toBeCloseTo((1400 / 2000) * 100, 9);
     expect(rows.bought[1].purchase).toEqual({ kind: 'none' });
+    expect([rows.still[0].todayPct, rows.still[0].finalPct]).toEqual([null, null]);
   });
 
   it('the others in one sentence', () => {
-    expect(flat(describeStillRows(rows.still))).toBe('C: tieni quello che hai, il piano non ne compra. D: vendi tutto, 200 €.');
+    expect(flat(describeStillRows(rows.still))).toBe('C: tieni quello che hai, il piano non ne compra. D: vendi tutto, 200 €. I pesi riguardano solo gli strumenti che il piano compra; gli altri contano nelle classi.');
+    // Sold whole, nothing stays outside the weights: no sentence (D-SP33).
+    expect(flat(describeStillRows(rows.still.slice(1)))).toBe('D: vendi tutto, 200 €.');
   });
 
   it('month by month', () => {
     expect(selectMonthRows(preview, assetsById)).toEqual([
-      { month: '2026-12', purchases: '4 A', totalEur: 400 },
-      { month: '2027-01', purchases: '6 A', totalEur: 600 },
+      { month: '2026-12', purchases: '5 A', totalEur: 500 },
+      { month: '2027-01', purchases: '5 A', totalEur: 500 },
     ]);
   });
 
-  it('1.000 € of the 1.100 € the weights ask for: 91 %', () => {
-    expect(planCoveragePct(preview)).toBeCloseTo((1000 / 1100) * 100, 9);
+  it('the money covers what the weights ask for: nothing to say; with one above its weight, half', () => {
+    expect(planCoveragePct(preview)).toBeNull();
+    // A 50 % worth nothing, B 50 % worth 3.000, L 1.000: base 4.000, A misses 2.000. C, 2.000 € at 0, is not in it.
+    const state = (id: string, targetPercentage: number, currentValueEur: number) => ({ ...preview.states[0], positionId: id, targetPercentage, currentValueEur, unpriced: false });
+    expect(planCoveragePct({ states: [state('A', 50, 0), state('B', 50, 3000), state('C', 0, 2000)], liquidity: { ...preview.liquidity, L: 1000 } })).toBeCloseTo(50, 9);
   });
 
   it('a group says who it stands for, and shows its member’s sale', () => {

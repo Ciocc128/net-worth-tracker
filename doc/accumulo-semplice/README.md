@@ -293,7 +293,7 @@ contano (caso 29). Venduta in quantità diversa dal previsto, vale § 5.2: conta
 
 **Righe da fare di una posizione portata a peso 0.** Il loro importo resta impegnato e si toglie da `L`; il loro valore non entra in
 `B` (caso 32). Se la posizione non c'è più perché sostituita o unita, l'arretrato va a quella che ora tiene lo strumento, con la
-stessa ricerca della rata (`stateOfLine`), **anche** in `projectPlanOutcome`, che oggi lo perde dal valore finale (caso 42).
+stessa ricerca della rata (`positionOfLine`), **anche** in `projectPlanOutcome`, che oggi lo perde dal valore finale (caso 42).
 
 **Peso 0 senza prezzo.** La regola di § 5.1, che tiene le righe salvate quando manca il prezzo, vale solo con peso > 0. A peso 0 gli
 acquisti riscrivibili e il riporto escono comunque; restano gli arretrati e le righe già lavorate (caso 43).
@@ -362,7 +362,7 @@ I casi si leggono anche dalla finestra: con Z fuori dal piano, all'apertura «Ad
 rata.
 
 **File**: `accumulationPlanUtils.ts` (`computeBudgets`, `projectPlanOutcome`), `accumulationLivePlan.ts` (abbinamento, posizioni
-senza prezzo), `accumulationPlanEdit.ts` (`withHeld` esportata), `planDialogView.ts` (`selectInstrumentRows`,
+senza prezzo), `withHeld` e `heldTradables` (ora qui, li usano finestra e Obiettivi: `projectPortfolioWeights`), `planDialogView.ts` (`selectInstrumentRows`,
 `planCoveragePct`), `QuestoMeseTile.tsx` (media del piano concluso), `ObiettiviTile.tsx`; poi la guida `doc/guide/accumulo.md` (D3 e
 sezione SP3). Nessuna regola o indice Firestore. In `planDialogView.test.ts` i valori attesi del piano di due mesi cambiano: C, a
 peso 0, oggi conta per 100 €.
@@ -434,10 +434,10 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP27 | Uno strumento in un gruppo si vende dopo «Separa» | Vendita dal gruppo: il gruppo ha un peso solo | presa 29/12 |
 | D-SP28 | Una revisione controlla sempre la versione del modello; una bozza salvata o attivata solo con i pesi dal modello | Mai con i pesi propri: la finestra confronta comunque con un modello vecchio | presa 29/12 |
 | D-SP29 | Uno strumento posseduto che il piano non compra (peso 0) non conta nel totale su cui si dividono gli acquisti: aprire «Cambia il piano» non cambia la rata, la cambia solo una scelta | Contarlo, come oggi: comprare 500 € di altro sposta gli acquisti del piano. Contarlo e avvisare: spiega l'effetto ma non lo toglie | presa 29/12, § 5.8 |
-| D-SP30 | I pesi degli strumenti si leggono sul totale di ciò che il piano compra; classi, leva e obiettivi su tutto il portafoglio | Tutto sul portafoglio, come oggi: nel caso 27 un piano arrivato a 60/40 si legge 36/24 e sembra fallito. Tutto sul piano: le classi non direbbero più dove sei davvero | proposta 29/12 |
-| D-SP31 | La regola vale da subito anche per i piani attivi: le rate non ancora lavorate si ricalcolano alla prima lettura | Solo per i piani nuovi: due regole nello stesso motore e un campo in più da salvare | proposta 29/12 |
-| D-SP32 | Vendendo una parte di uno strumento a peso 0 conta solo il ricavo, non ciò che resta | Contare ciò che resta: tornerebbe l'effetto che D-SP29 toglie | proposta 29/12 |
-| D-SP33 | Una frase nella finestra dice che i pesi riguardano solo gli strumenti comprati e che gli altri contano nelle classi | Nessuna spiegazione: un piano a 60/40 può portare le classi a 80/20 senza che si capisca perché. Un'opzione per scegliere la regola: complica un lavoro nato per semplificare | proposta 29/12 |
+| D-SP30 | I pesi degli strumenti si leggono sul totale di ciò che il piano compra; classi, leva e obiettivi su tutto il portafoglio | Tutto sul portafoglio, come oggi: nel caso 27 un piano arrivato a 60/40 si legge 36/24 e sembra fallito. Tutto sul piano: le classi non direbbero più dove sei davvero | presa 29/12, § 5.8 |
+| D-SP31 | La regola vale da subito anche per i piani attivi: le rate non ancora lavorate si ricalcolano alla prima lettura | Solo per i piani nuovi: due regole nello stesso motore e un campo in più da salvare | presa 29/12, § 5.8 |
+| D-SP32 | Vendendo una parte di uno strumento a peso 0 conta solo il ricavo, non ciò che resta | Contare ciò che resta: tornerebbe l'effetto che D-SP29 toglie | presa 29/12, § 5.8 |
+| D-SP33 | Una frase nella finestra dice che i pesi riguardano solo gli strumenti comprati e che gli altri contano nelle classi | Nessuna spiegazione: un piano a 60/40 può portare le classi a 80/20 senza che si capisca perché. Un'opzione per scegliere la regola: complica un lavoro nato per semplificare | presa 29/12, § 5.8 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -469,14 +469,12 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP6 | Calcola dai criteri | critico | SP3 |
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
-**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 su `main` (#422), che conferma D-SP20–28. SP7: specifica scritta (§ 5.8) e
-criticata da Codex, in attesa dell'OK del proprietario. Regole di area in [guide/accumulo.md](../guide/accumulo.md).
+**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 su `main` (#422), che conferma D-SP20–28. SP7: specifica approvata (§ 5.8, dopo
+la critica di Codex), codice e test scritti, review di Codex da fare. Regole di area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
 
 Nessuno sul calcolo. P1 (entrata) è D-SP16; P2 (data dei prezzi) è in § 6; P3 (coda del piano) è in § 5.1.
-
-- SP7: D-SP30–33 da confermare.
 
 ## 12. Criteri di accettazione
 

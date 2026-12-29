@@ -87,7 +87,7 @@ import { AssetDialog } from '@/components/assets/AssetDialog';
 import { IdealCompositionDialog } from '@/components/allocation/IdealCompositionDialog';
 import { AccumulationPlanDialog } from '@/components/allocation/AccumulationPlanDialog';
 import { ModelEditDialog } from '@/components/allocation/ModelEditDialog';
-import { heldTradables } from '@/lib/utils/accumulationPlanEdit';
+import { heldTradables } from '@/lib/utils/accumulationPlanUtils';
 import { DEPS, TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
 
 interface PortafoglioModelloTileProps {

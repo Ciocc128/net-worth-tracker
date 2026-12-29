@@ -288,7 +288,7 @@ export function QuestoMeseTile({
   // ── active / done ────────────────────────────────────────────────────────
   const done = isPlanDone(plan, currentIndex);
   const states = resolvePositionStates(plan.positions, assetsById, DEPS, settled.disposals);
-  const outcome = projectPlanOutcome(states, settled.installments, settled.residualEur ?? 0, assetsById, plan.positions, DEPS);
+  const outcome = projectPlanOutcome(states, settled.installments, settled.residualEur ?? 0, assetsById, plan.positions, settled.disposals, DEPS);
 
   // ── active ───────────────────────────────────────────────────────────────
   // Past its last month the plan has no open installment: only late rows are left.
@@ -300,9 +300,7 @@ export function QuestoMeseTile({
 
   const { sourceCashEur: planSourceCashEur, belowReserve } = summarizeReserve(plan.liquidity, assetsById, DEPS);
 
-  const maxDrift = outcome.maxDriftPositionId
-    ? { label: outcome.positions.find((p) => p.positionId === outcome.maxDriftPositionId)?.label ?? '', deltaPp: outcome.maxAbsDriftPp }
-    : null;
+  const maxDrift = outcome.maxDrift && { label: outcome.maxDrift.label, deltaPp: outcome.maxDrift.driftPp };
 
   const monthsClosed = plan.installments.filter((installment) => summarizeInstallment(installment).closed).length;
   const monthsCaption = describeMonthsBarCaption({
@@ -450,7 +448,6 @@ export function QuestoMeseTile({
     // A trade changed after its line was closed: here is the only place left to take the link off, a sale's above all.
     const lostLinks = [...lostRows, ...saleRows.filter((row) => stateOf(row) === 'lostLink')];
     const closedCount = plan.installments.filter((installment) => installment.lines.every((line) => line.status !== 'planned')).length;
-    const avgAbsDrift = outcome.positions.length > 0 ? outcome.positions.reduce((sum, p) => sum + Math.abs(p.driftPp), 0) / outcome.positions.length : 0;
 
     return (
       <>
@@ -458,7 +455,7 @@ export function QuestoMeseTile({
           <div className="mt-3 grid grid-cols-3 gap-3">
             <DraftBox label={ACCUMULO_DONE_BOX_EXECUTED} value={`${closedCount} / ${plan.months}`} />
             <DraftBox label={ACCUMULO_DONE_BOX_RESIDUAL} value={cachedFormatCurrencyEUR(outcome.residualEur, true)} />
-            <DraftBox label={ACCUMULO_DONE_BOX_DRIFT} value={formatNumberIt(avgAbsDrift, 1) + ' pp'} />
+            <DraftBox label={ACCUMULO_DONE_BOX_DRIFT} value={formatNumberIt(outcome.meanAbsDriftPp, 1) + ' pp'} />
           </div>
           {lostLinks.length > 0 && (
             <div className="my-3">

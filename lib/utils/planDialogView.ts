@@ -6,7 +6,7 @@ import type { Asset, AssetClass } from '@/types/assets';
 import type { MonthKey, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
 import { DELETED_INSTRUMENT_LABEL, monthLabelLong } from './accumulationNarrative';
 import type { LineMatch } from './accumulationPlanMatching';
-import { liveClassEntries, monthIndexOf, proceedsOfDisposal, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps } from './accumulationPlanUtils';
+import { isBought, liveClassEntries, monthIndexOf, planBaseEur, proceedsOfDisposal, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps } from './accumulationPlanUtils';
 import type { UsableLiquidity } from './accumulationPlanUtils';
 import { getAssetDisplayTicker } from './assetDisplay';
 import { cachedFormatCurrencyEUR, formatNumberIt } from './formatters';
@@ -145,7 +145,7 @@ interface RowsInput {
 
 /**
  * The instruments the plan buys, by weight, and the others: those it only keeps and those sold whole. Both weights
- * are shares of the plan's own instruments, so a column adds up to 100.
+ * are shares of what the plan buys (D-SP30), so a column adds up to 100 and one it only keeps has none.
  */
 export function selectInstrumentRows({ positions, disposals, preview, assetsById, lockedSaleIds, toConfirm, deps }: RowsInput): { bought: InstrumentRow[]; still: InstrumentRow[] } {
   const saleOf = (assetId: string): SaleView | null => {
@@ -162,7 +162,7 @@ export function selectInstrumentRows({ positions, disposals, preview, assetsById
     return { assetId, name: asset?.name ?? (saved === assetId ? PLAN_PENDING_ASSET : saved), ticker: asset ? getAssetDisplayTicker(asset) : '' };
   };
   const today = new Map(preview?.todayStates.map((state) => [state.positionId, state.currentValueEur]));
-  const todayTotal = [...today.values()].reduce((sum, value) => sum + value, 0);
+  const todayTotal = preview ? planBaseEur(preview.todayStates, 0) : 0;
   const final = new Map(preview?.outcome.positions.map((position) => [position.positionId, position.finalWeightPct]));
   const installments = preview?.schedule.installments ?? [];
 
@@ -182,7 +182,7 @@ export function selectInstrumentRows({ positions, disposals, preview, assetsById
       positionId: position.id,
       ...identity(position.buyAssetId, position.label),
       groupTickers: position.memberAssetIds.filter((id) => id !== position.buyAssetId).map((id) => identity(id).ticker || identity(id).name),
-      todayPct: todayTotal > 0 ? ((today.get(position.id) ?? 0) / todayTotal) * 100 : null,
+      todayPct: isBought(position) && todayTotal > 0 ? ((today.get(position.id) ?? 0) / todayTotal) * 100 : null,
       finalPct: final.get(position.id) ?? null,
       purchase: purchaseOf(position.id),
       saleSettled: lockedSaleIds.has(position.buyAssetId),
@@ -214,13 +214,17 @@ export function describeSale(sale: SaleView): string {
   return `${what}, ${cachedFormatCurrencyEUR(sale.amountEur, true)}${sale.locked ? ', già in Movimenti' : ''}`;
 }
 
-/** «EMG e SCV: tieni quello che hai, il piano non ne compra. VEC: vendi 100 quote, 2.000 €.» */
+const PLAN_WEIGHTS_SCOPE = 'I pesi riguardano solo gli strumenti che il piano compra; gli altri contano nelle classi.';
+
+/** «EMG e SCV: tieni quello che hai, il piano non ne compra. VEC: vendi 100 quote, 2.000 €.», then whose weights these are. */
 export function describeStillRows(rows: InstrumentRow[]): string {
   const label = (row: InstrumentRow) => row.ticker || row.name;
   const kept = rows.filter((row) => !row.sale);
   return [
     ...(kept.length > 0 ? [`${list(kept.map(label))}: tieni quello che hai, il piano non ne compra.`] : []),
     ...rows.flatMap((row) => (row.sale ? [`${label(row)}: ${describeSale(row.sale)}.`] : [])),
+    // Something stays that the plan does not buy (D-SP33); one sold whole has no position left.
+    ...(rows.some((row) => row.positionId !== null) ? [PLAN_WEIGHTS_SCOPE] : []),
   ].join(' ');
 }
 
@@ -302,7 +306,7 @@ export function describeFinalLeverage(leverageRatio: number, targetLeverageRatio
  * always spends L, so the shortfall only shows against the positions' own deficits.
  */
 export function planCoveragePct({ states, liquidity }: Pick<DraftPreview, 'states' | 'liquidity'>): number | null {
-  const base = states.reduce((sum, state) => sum + state.currentValueEur, 0) + liquidity.L;
+  const base = planBaseEur(states, liquidity.L);
   const deficit = states.filter((state) => !state.unpriced).reduce((sum, state) => sum + Math.max(0, (state.targetPercentage / 100) * base - state.currentValueEur), 0);
   if (deficit <= 0.5) return null;
   const pct = Math.min(100, (liquidity.L / deficit) * 100);
