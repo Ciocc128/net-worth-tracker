@@ -46,7 +46,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-REN | 55–64 | [rendimenti-review](rendimenti-review/README.md) § 3.5 | 2026-12-26 | prese · REN5 specificata, da implementare |
 | D-REN | 65–72 | [rendimenti-review](rendimenti-review/README.md) § 3.6 | 2026-12-26 | prese · REN15a specificata, da implementare |
 | D-REN | 73 | [rendimenti-review](rendimenti-review/README.md) § 3.7 | 2026-12-26 | presa · supera in parte D-REN30 · REN6 (rimozione del riquadro) da implementare dopo REN5 |
-| D-REN | 74–83 | [rendimenti-review](rendimenti-review/README.md) § 3.8 | 2026-12-26 | prese · REN15b specificata, da implementare |
+| D-REN | 74–83 | [rendimenti-review](rendimenti-review/README.md) § 3.8 | 2026-12-26 | prese · REN15b scritta, il lettore solo in `integrazione/rendimenti-nucleo` |
 | D-REN | 84–90 | [rendimenti-review](rendimenti-review/README.md) § 3.9 | 2026-12-26 | prese · REN18 implementata, il tasso si accende con REN19 |
 | D-DV | 1–8 | [dividendi-quantita](dividendi-quantita/README.md) § 8 | 2026-11-15 | prese |
 | D-SN | 1–12 | [snapshot-integri](snapshot-integri/README.md) § 8 (D-SN12 attuata in [cron-serale](cron-serale/README.md)) | 2026-11-15 | prese |

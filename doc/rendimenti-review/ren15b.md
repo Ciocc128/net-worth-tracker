@@ -397,7 +397,7 @@ Three pull requests (D-REN81):
 
 1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`. Code written 2026-12-27.
 2. **Writer**, on main when approved. Code written 2026-12-28. Nobody reads it, so no figure changes, and copies already exist when the reader arrives. It touches the evening snapshot, so it has its own gates below.
-3. **Reader**, only in the integration branch of the core (REN15b + REN1 + REN16, one release, D-REN27).
+3. **Reader**, only in the integration branch of the core, `integrazione/rendimenti-nucleo` (REN15b + REN1 + REN16, one release, D-REN27). Code written 2026-12-29.
 
 Published by hand by Giorgio **before 2**: the index `assetTransactions(userId, date)` and the exemption of `rows`. Done on 2026-12-28.
 
@@ -412,6 +412,16 @@ What the code of 2 settles, beyond the text above:
 - The cron's record keeps, per account, `capture` and `snapshotMs` (`npm run cron:status`).
 - `mirror:seed` copies the document and `mirror:remove` deletes it. The other seeds write no copy: until task 3 nobody reads it, and they join there. `account:remove` does not exist yet: when it does, it reads the backup registry.
 - `npm run snapshot-capture:check` measures the gates below: `--email` on one account, reading only; `--prova` on an invented one, written and deleted.
+
+What the code of 3 settles, beyond the text above:
+
+- `captureKey` also covers the payments that wait and the rows left out of the copy: a row that is written moves the figures at the next opening.
+- The yields wait for the first reading too, because their windows depend on it. They still leave together with the metrics.
+- The last day of a dividend is the earlier of now and the end of the closing measured month.
+- When the server does not answer, the line of § 5 appears only if the list holds a snapshot of the running month. Otherwise nothing is missing.
+- An AI report open while its figures change is hidden, with the reason and «Rigenera». It is never asked again by itself, because it costs.
+- More than 500 expenses changed since the copy are read in pages, never cut (B21).
+- The seeds that write a snapshot of the running month write its copy too (`scripts/lib/pairRunningMonth.ts`).
 
 Gates of the writer, with invented data:
 

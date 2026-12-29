@@ -3,8 +3,9 @@
  * pre-computed metrics, a custom range and the dividend yields.
  *
  * The metrics and the yields are built TOGETHER, from the same inputs, because that is the property: the yields are
- * asked for as soon as the windows are known — from the snapshots, `resolveYieldPeriods` — in the
- * same render that starts the metrics, never after them. Until 2026-10-04 the yields waited for
+ * asked for as soon as the windows are known — from the snapshots and the running month, `resolveYieldPeriods` — in the
+ * same render that starts the metrics, never after them. Both wait for the first reading, which says whether the running
+ * month is measured and up to which day. Until 2026-10-04 the yields waited for
  * the metrics' payload to read their dates off it: one more round trip in series before the hero.
  * `__tests__/performanceQueries.test.ts` holds it (a metrics read that never resolves, the yields
  * route called anyway).

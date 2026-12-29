@@ -30,7 +30,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Drawdown, capital and dividends come from the page's functions, never from the service's own fields** (REN3a):
   `resolveDrawdownStory` (calendar months; `metrics.drawdownDuration` counts snapshots), `summarizeCapitalEntered` («Capitale
   entrato nella base» = measured + cashflow, the pension on its own row) and `sumDistributions` (`lib/utils/returnFlows.ts`: gross and
-  net of what the base paid, up to the flow cutoff; `metrics.totalDividendIncome` is the NET credited). Pinned by
+  net of what the base paid, the running month from the copy of its snapshot; `metrics.totalDividendIncome` is the NET credited). Pinned by
   `__tests__/pdfPerformanceYear.test.ts`, which compares the export with the page on one account.
 - **A verdict over tiles** (2026-09-01): the cover is the report's verdict, not a frontispiece, and every section is
   eyebrow · scope · reading · figures. Words from `lib/utils/pdfNarrative.ts`, chrome from
