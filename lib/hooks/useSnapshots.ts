@@ -12,6 +12,7 @@
  */
 
 import { queryOptions, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { datedRead } from '@/lib/query/listReads';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
 import { getUserSnapshots } from '@/lib/services/snapshotService';
@@ -37,7 +38,7 @@ export function useSnapshots(userId: string | undefined) {
 export function snapshotsQueryOptions(userId: string) {
   return queryOptions({
     queryKey: queryKeys.snapshots.all(userId),
-    queryFn: () => getUserSnapshots(userId),
+    queryFn: datedRead(() => getUserSnapshots(userId)),
   });
 }
 

@@ -11,6 +11,7 @@
 
 import { queryOptions, useQuery, useMutation, useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { datedRead } from '@/lib/query/listReads';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   getAssetTransactions,
@@ -46,7 +47,7 @@ export function assetTransactionsQueryOptions(ownerId: string, assetId?: string)
     queryKey: assetId
       ? queryKeys.assetTransactions.byAsset(ownerId, assetId)
       : queryKeys.assetTransactions.all(ownerId),
-    queryFn: () => getAssetTransactions(ownerId, assetId),
+    queryFn: datedRead(() => getAssetTransactions(ownerId, assetId)),
   });
 }
 

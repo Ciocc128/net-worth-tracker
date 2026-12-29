@@ -39,6 +39,7 @@ import {
 import { fetchPerformanceReading, readPerformanceFlows, type PerformanceReading } from '@/lib/services/performanceReadingClient';
 import { fetchPerformanceYields } from '@/lib/services/performanceYieldsService';
 import { EMPTY_PERFORMANCE_YIELDS, type PerformanceYieldPeriod, type PerformanceYields } from '@/lib/utils/dividendYield';
+import { isOlderReadOut, pageInstant, wasAskedSince, type ListState } from '@/lib/query/listReads';
 import { QUERY_GC_TIME_MS } from '@/lib/query/queryDefaults';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { italyMonthLabel } from '@/lib/utils/expenseTotals';
@@ -75,8 +76,8 @@ export function performanceYieldsQueryOptions(ownerId: string, periods: Performa
 /** A reading as the cache keeps it. */
 export interface KnownReading extends PerformanceReading {
   /**
-   * When the running month was first found to be this one (the instant the question left). Absent in a reading
-   * persisted before 2026-12-29: no list is known to be recent enough for it.
+   * When the running month was first found to be this one (the `pageInstant` the question left). Absent in a reading
+   * persisted before 2026-12-29, and when the first question of a day failed: no list is known to be recent enough.
    */
   since?: number;
 }
@@ -95,7 +96,7 @@ export function performanceReadingQueryOptions(ownerId: string, now: Date = new 
   return queryOptions<KnownReading>({
     queryKey: readingKey(ownerId, now),
     queryFn: async ({ client }) => {
-      const askedAt = Date.now();
+      const askedAt = pageInstant();
       return sinceWhen(client, ownerId, await fetchPerformanceReading(ownerId), askedAt);
     },
     staleTime: 0,
@@ -144,16 +145,12 @@ export function resolveExpenseReading(
 ): ExpenseReading | null {
   if (!state) return null;
   // Known earlier that day: its lists still stand, only the running month is left out.
-  if (state.status === 'error') return { fingerprint: null, capture: unreachableCapture(now), readAt: state.errorUpdatedAt, since: state.data?.since ?? state.errorUpdatedAt };
+  if (state.status === 'error') return { fingerprint: null, capture: unreachableCapture(now), readAt: state.errorUpdatedAt, since: state.data?.since };
   if (state.data === undefined) return null;
   return { ...state.data, readAt: state.dataUpdatedAt };
 }
 
 // ─── The lists of the closed months ──────────────────────────────────────────
-
-/** Whether every list was read when the running month was already this one. */
-export const isAligned = (reading: ExpenseReading, lists: ReadonlyArray<{ dataUpdatedAt: number }>): boolean =>
-  lists.every((list) => list.dataUpdatedAt >= (reading.since ?? Infinity));
 
 /** What reads a list again: the options of its own hook, so the page receives it. */
 interface ListOptions {
@@ -161,16 +158,29 @@ interface ListOptions {
   queryFn?: unknown;
 }
 
+/** Whether every list was asked when the running month was already this one. */
+export const isAligned = (client: QueryClient, reading: ExpenseReading, lists: readonly ListState[]): boolean =>
+  reading.since !== undefined && lists.every((list) => wasAskedSince(client, list, reading.since!));
+
 /**
- * Reads again the lists older than the reading's running month, each one once. A failure is a failed page: figures
- * on a snapshot that is no longer the month's, or with a dividend counted in two months, are not an alternative.
+ * Reads again the lists older than the reading's running month, each one once. Its success IS the alignment: every
+ * list was asked after the reading, whatever a clock set back says. A request still out from before is dropped, never
+ * joined. A failure is a failed page: figures on a snapshot that is no longer the month's, or with a dividend counted
+ * in two months, are not an alternative.
  */
-export function performanceAlignmentQueryOptions(ownerId: string, since: number, lists: readonly ListOptions[]) {
+export function performanceAlignmentQueryOptions(ownerId: string, reading: ExpenseReading | null, lists: readonly ListOptions[]) {
+  const since = reading?.since ?? Infinity;
+  const readAgain = async (client: QueryClient, list: ListOptions) => {
+    if (isOlderReadOut(client, list.queryKey, since)) await client.cancelQueries({ queryKey: list.queryKey, exact: true });
+    // Invalidated first: with the clock set back `staleTime: 0` alone still finds the old answer fresh.
+    await client.invalidateQueries({ queryKey: list.queryKey, exact: true, refetchType: 'none' });
+    await client.fetchQuery({ ...(list as { queryKey: QueryKey; queryFn: QueryFunction }), staleTime: 0 });
+  };
   return queryOptions<true>({
-    queryKey: queryKeys.performance.aligned(ownerId, since),
+    queryKey: queryKeys.performance.aligned(ownerId, reading?.capture.captureKey ?? '', reading?.since ?? null),
     queryFn: async ({ client }) => {
-      const behind = lists.filter((list) => (client.getQueryState(list.queryKey)?.dataUpdatedAt ?? 0) < since);
-      await Promise.all(behind.map((list) => client.fetchQuery({ ...(list as { queryKey: QueryKey; queryFn: QueryFunction }), staleTime: 0 })));
+      const stateOf = ({ queryKey }: ListOptions) => ({ queryKey, dataUpdatedAt: client.getQueryState(queryKey)?.dataUpdatedAt ?? 0 });
+      await Promise.all(lists.filter((list) => !wasAskedSince(client, stateOf(list), since)).map((list) => readAgain(client, list)));
       return true as const;
     },
     staleTime: Infinity,
@@ -236,7 +246,7 @@ export async function readUnderKey<T>(
   const key = readingKey(ownerId, now);
   for (let attempt = 0; attempt < MAX_READS_UNDER_KEY; attempt++) {
     const before = readingsOf(client, key);
-    const askedAt = Date.now();
+    const askedAt = pageInstant();
     const { value, reading } = await read();
     // An unverified key names this read alone: whatever the rows were, they are its own.
     if (isSameReading(reading, asked.fingerprint === null ? { ...asked, fingerprint: reading.fingerprint } : asked)) return value;

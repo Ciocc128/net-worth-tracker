@@ -48,6 +48,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
     whose figures and inputs share ONE `captureKey`, with the yields of its own windows; the page never mixes two running months.
   - **The lists of the closed months follow it**: a new `captureKey` has the lists read before it read again (`isAligned`,
     `performanceAlignmentQueryOptions`), or a month closes on an old value and a moved dividend counts twice.
+    When a list was ASKED decides, not `dataUpdatedAt`: the four `queryFn` go through `datedRead` (`lib/query/listReads.ts`).
   - **What is measured is read from `measured`** (snapshots, trades, contributions of the hook), not from the collections: a trade made after
     the capture is not in the value yet. A new tile that measures the running month reads `measured`.
   - **The words follow the capture day**: «al 10 dicembre», «all'8 dicembre», never «oggi» or «Presente». An AI report asked on other figures is dropped

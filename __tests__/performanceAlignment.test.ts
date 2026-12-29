@@ -25,6 +25,7 @@ import {
   type PerformanceView,
 } from '@/lib/query/performanceQueries';
 import { calculatePerformanceForPeriod, resolvePerformanceSetup, type PerformanceInputs, type PerformanceSetup } from '@/lib/services/performanceService';
+import { datedRead } from '@/lib/query/listReads';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { sumDividendsByAsset } from '@/lib/utils/performanceAttribution';
 import { unreachableCapture, type RunningMonthCapture } from '@/lib/utils/runningMonth';
@@ -46,8 +47,15 @@ const ready = (captureKey: string, value: number, dividends: unknown[]): Running
 /** What the database holds, and how many times each list was read from it. */
 let stored: { snapshots: unknown[]; trades: unknown[]; dividends: unknown[]; contributions: unknown[] };
 let reads: string[];
+/** The answer of a list, already read from the database, kept on its way until this resolves. */
+let held: Partial<Record<keyof typeof stored, Promise<void>>>;
 let client: QueryClient;
-const list = (name: keyof typeof stored, queryKey: readonly unknown[]) => ({ queryKey, queryFn: async () => { reads.push(name); return [...stored[name]]; } });
+const list = (name: keyof typeof stored, queryKey: readonly unknown[]) => ({ queryKey, queryFn: datedRead(async () => {
+  reads.push(name);
+  const answer = [...stored[name]];
+  await held[name];
+  return answer;
+}) });
 const LISTS = [
   list('snapshots', queryKeys.snapshots.all(OWNER)),
   list('trades', queryKeys.assetTransactions.all(OWNER)),
@@ -60,14 +68,14 @@ async function read(capture: RunningMonthCapture | null): Promise<ExpenseReading
   if (capture) fetchReading.mockResolvedValueOnce({ fingerprint: 'fp', capture });
   else fetchReading.mockRejectedValueOnce(new Error('down'));
   const options = performanceReadingQueryOptions(OWNER, new Date());
+  await client.invalidateQueries({ queryKey: options.queryKey, refetchType: 'none' });
   await client.fetchQuery(options).catch(() => undefined);
   return resolveExpenseReading(client.getQueryState(options.queryKey), new Date())!;
 }
-const states = () => LISTS.map(({ queryKey }) => client.getQueryState(queryKey)!);
+const states = () => LISTS.map(({ queryKey }) => ({ queryKey, ...client.getQueryState(queryKey)! }));
 /** What the hook does before it measures: the lists that are behind are read again. */
 async function align(reading: ExpenseReading): Promise<PerformanceSetup> {
-  if (!isAligned(reading, states())) await client.fetchQuery(performanceAlignmentQueryOptions(OWNER, reading.since!, LISTS));
-  expect(isAligned(reading, states())).toBe(true);
+  if (!isAligned(client, reading, states())) await client.fetchQuery(performanceAlignmentQueryOptions(OWNER, reading, LISTS));
   return setupOf(reading);
 }
 function setupOf(reading: ExpenseReading): PerformanceSetup {
@@ -82,6 +90,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   client = new QueryClient();
   reads = [];
+  held = {};
   fetchReading.mockReset();
   stored = { snapshots: [snap(1, 1000), snap(2, 1000), snap(3, 1000)], trades: [], dividends: [], contributions: [] };
 });
@@ -93,7 +102,7 @@ afterEach(() => {
 async function openPage(capture: RunningMonthCapture): Promise<ExpenseReading> {
   const reading = await read(capture);
   await Promise.all(LISTS.map((options) => client.fetchQuery(options)));
-  expect(isAligned(reading, states())).toBe(true);
+  expect(isAligned(client, reading, states())).toBe(true);
   reads = [];
   return reading;
 }
@@ -107,7 +116,7 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     at('2025-03-31T22:00:30Z');
     const april = await read({ year: 2025, month: 4, state: 'none', captureKey: 'april' });
 
-    expect(isAligned(april, states())).toBe(false);
+    expect(isAligned(client, april, states())).toBe(false);
     expect((await measure(setupOf(april))).roi).toBeCloseTo(1, 6);
     expect((await measure(await align(april))).roi).toBeCloseTo(50, 6);
   });
@@ -144,6 +153,84 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     expect(attributed(await align(back))).toBe(50);
   });
 
+  /** A list asked now, whose answer stays on its way: what it says is what the database holds now. */
+  function startRead(name: 'snapshots' | 'dividends') {
+    let release = () => {};
+    held[name] = new Promise((resolve) => { release = resolve; });
+    const options = LISTS.find(({ queryKey }) => queryKey === (name === 'snapshots' ? LISTS[0] : LISTS[2]).queryKey)!;
+    const read = client.fetchQuery({ ...options, staleTime: 0 }).catch(() => undefined);
+    held = {};
+    return async () => { release(); await read; };
+  }
+
+  it.each([['before the alignment starts', true], ['while it runs', false]])('R1 — snapshots asked at 23:59:50 and answered after midnight, %s: a ROI of 50, never 1', async (_label, early) => {
+    stored.snapshots = [snap(2, 1000), snap(3, 1010)];
+    at('2025-03-31T11:00:00Z');
+    await openPage(ready('march', 1010, []));
+    at('2025-03-31T21:59:50Z');
+    const answer = startRead('snapshots');
+    await Promise.resolve();
+    stored.snapshots = [snap(2, 1000), snap(3, 1500)];
+    at('2025-03-31T22:00:00Z');
+    const april = await read({ year: 2025, month: 4, state: 'none', captureKey: 'april' });
+    at('2025-03-31T22:00:01Z');
+    if (early) await answer();
+    expect(isAligned(client, april, states())).toBe(false);
+    const aligning = align(april);
+    await answer();
+    expect((await measure(await aligning)).roi).toBeCloseTo(50, 6);
+    expect((await measure(setupOf(april))).roi).toBeCloseTo(50, 6);
+  });
+
+  it('R1 — the receipt of February on its way while the dividend goes to 5 March: 50, never 100', async () => {
+    stored.dividends = [coupon('2025-02-20T11:00:00Z')];
+    at('2025-03-10T19:00:00Z');
+    await openPage(ready('k1', 1000, []));
+    const answer = startRead('dividends');
+    await Promise.resolve();
+    stored.dividends = [coupon('2025-03-05T11:00:00Z')];
+    at('2025-03-10T19:02:00Z');
+    const recaptured = await read(ready('k2', 1000, [{ id: 'coupon', ...coupon('2025-03-05T11:00:00Z') }]));
+    const aligning = align(recaptured);
+    await answer();
+    expect(attributed(await aligning)).toBe(50);
+  });
+
+  it('a read cancelled by a newer one vouches for nothing, whenever its answer comes', async () => {
+    at('2025-03-10T19:00:00Z');
+    await openPage(ready('k1', 1000, []));
+    const recaptured = await read(ready('k2', 1000, []));
+    await Promise.all(LISTS.slice(1).map((options) => client.fetchQuery({ ...options, staleTime: 0 })));
+    const answer = startRead('snapshots');
+    await client.cancelQueries({ queryKey: LISTS[0].queryKey });
+    await answer();
+    expect(isAligned(client, recaptured, states())).toBe(false);
+  });
+
+  it('R2 — a device whose clock goes back a minute does not wait for ever: the lists read after the reading count', async () => {
+    at('2025-03-10T19:00:00Z');
+    await openPage(ready('k1', 1000, []));
+    at('2025-03-10T18:59:00Z');
+    await client.fetchQuery({ ...LISTS[0], staleTime: 0 });
+    expect(isAligned(client, await read(ready('k1', 1000, [])), states())).toBe(true);
+    const recaptured = await read(ready('k2', 1000, []));
+    expect(isAligned(client, recaptured, states())).toBe(false);
+    reads = [];
+    await align(recaptured);
+    expect(reads).toHaveLength(4);
+    expect(isAligned(client, recaptured, states())).toBe(true);
+  });
+
+  it('lists restored from the disk count for the reading restored with them, not for one asked now', async () => {
+    const restored = Date.now() - 86_400_000;
+    for (const { queryKey } of LISTS) client.setQueryData(queryKey, [], { updatedAt: restored });
+    const known = (since: number): ExpenseReading => ({ fingerprint: 'fp', capture: ready('k1', 1000, []), readAt: 1, since });
+    expect(isAligned(client, known(restored - 1), states())).toBe(true);
+    expect(isAligned(client, known(restored + 1), states())).toBe(false);
+    // A clock set back since then makes them look newer than the question of now.
+    expect(isAligned(client, await read(ready('k2', 1000, [])), LISTS.map(({ queryKey }) => ({ queryKey, dataUpdatedAt: Infinity })))).toBe(false);
+  });
+
   it('reads nothing again while the running month is the same, the next day included, nor what is already recent', async () => {
     at('2025-03-10T19:00:00Z');
     const first = await openPage(ready('k1', 1000, []));
@@ -152,7 +239,7 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     at('2025-03-11T08:00:00Z');
     const nextDay = await read(ready('k1', 1000, []));
     expect(nextDay.since).toBe(first.since);
-    expect(isAligned(nextDay, states())).toBe(true);
+    expect(isAligned(client, nextDay, states())).toBe(true);
 
     at('2025-03-11T19:00:00Z');
     const evening = await read(ready('k2', 1000, []));
@@ -166,9 +253,9 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     at('2025-03-31T11:00:00Z');
     await openPage(ready('k1', 1000, []));
     at('2025-03-31T12:00:00Z');
-    expect(isAligned(await read(null), states())).toBe(true);
+    expect(isAligned(client, await read(null), states())).toBe(true);
     at('2025-03-31T22:00:30Z');
-    expect(isAligned(await read(null), states())).toBe(false);
+    expect(isAligned(client, await read(null), states())).toBe(false);
   });
 
   it('a reading kept by an older version of the app vouches for no list, and the next one does', async () => {
@@ -176,7 +263,7 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     await openPage(ready('k1', 1000, []));
     const options = performanceReadingQueryOptions(OWNER, new Date());
     client.setQueryData<KnownReading>(options.queryKey, { fingerprint: 'fp', capture: ready('k1', 1000, []) });
-    expect(isAligned(resolveExpenseReading(client.getQueryState(options.queryKey), new Date())!, states())).toBe(false);
+    expect(isAligned(client, resolveExpenseReading(client.getQueryState(options.queryKey), new Date())!, states())).toBe(false);
     at('2025-03-10T11:05:00Z');
     await align(await read(ready('k1', 1000, [])));
   });
@@ -185,9 +272,9 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     at('2025-03-10T19:00:00Z');
     await openPage(ready('k1', 1000, []));
     at('2025-03-10T19:02:00Z');
-    const { since } = await read(ready('k2', 1000, []));
+    const recaptured = await read(ready('k2', 1000, []));
     const broken = [{ ...LISTS[0], queryFn: async () => { throw new Error('offline'); } }];
-    await expect(client.fetchQuery({ ...performanceAlignmentQueryOptions(OWNER, since!, broken), retry: false })).rejects.toThrow('offline');
+    await expect(client.fetchQuery({ ...performanceAlignmentQueryOptions(OWNER, recaptured, broken), retry: false })).rejects.toThrow('offline');
   });
 });
 

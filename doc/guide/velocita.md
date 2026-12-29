@@ -94,14 +94,14 @@ Tracciamento non importa valori da `cashflowNarrative.ts` né da `judgedMonth.ts
 **2026-12-26, giro Mac di VI2 (#390, `a4e3740` contro main 73a4026)**: il campo degli importi portava tre route oltre il
 tetto (Patrimonio 777,2 → 784,9, Storico 811,1 → 816,6, Impostazioni 683,3 → 688,3). Invece di alzarli, le finestre con un
 importo sono ora UN chunk pigro (`components/dialogs/amountDialogs.ts`, aperto da `lazyAmountDialogs.ts` e precaricato a
-pagina pronta). Con main d21b54d: Patrimonio 697,2, Storico 809,3, Impostazioni 677,4; `--write` abbassa i tetti di Patrimonio
+pagina pronta). Con main d21b54d: Patrimonio 697,8, Storico 809,3, Impostazioni 677,4; `--write` abbassa i tetti di Patrimonio
 e di Previdenza, già alleggerita su main. Una finestra nuova con un importo entra in quel file: con due o più chunk il
 bundler rimescola il codice condiviso e altre route passano il loro tetto. Misura `perf:build` nel cloud, che dà le cifre
 del Mac al decimo.
 
 | Data | Route | Da → a (KB gz) | PR | Perché |
 |---|---|---|---|---|
-| 2026-12-29 | `/dashboard/performance` (fork) | 697 → 698 (697.2) | REN15b parte 3 (#421) | Il mese in corso letto dalla copia dello snapshot (694.6 → 696.6 sul ramo di integrazione), poi le liste dei mesi chiusi rilette quando il mese cambia e la vista con i suoi rendimenti da dividendo (+0.6). Da confermare dal proprietario |
+| 2026-12-29 | `/dashboard/performance` (fork) | 697 → 698 (697.8) | REN15b parte 3 (#421) | Il mese in corso letto dalla copia dello snapshot (694.6 → 696.6 sul ramo di integrazione), poi le liste dei mesi chiusi rilette quando il mese cambia e la vista con i suoi rendimenti da dividendo (+0.6). Da confermare dal proprietario |
 | 2026-12-27 | due route (fork) | analisi 707 → 708 (707.2) · buste-paga 701 → 702 (701.2) | #409 (REN15b, parte 1) | Il segno dei conti saltati (`settlementSkipped`) è codice condiviso; crescita non bisecata, misura nel cloud. **Restano rosse come su main**: `/dashboard`, allocation, cashflow, hall-of-fame, settings, traguardi. Confermato dal proprietario il 2026-12-28 |
 | 2026-12-27 | quattro route (fork) | hall-of-fame 652 → 653 (652.8) · performance 696 → 697 (696.6) · settings 685 → 686 (685.9) · traguardi 841 → 842 (841.1) | giro Mac di IM4 e della virgola | Meno di 1 KB ciascuna, dalla crescita del codice condiviso e delle funzioni unite il 27/12 (misura Mac su main a14bc2d). **Restano rosse di proposito** `/dashboard`, allocation e cashflow: si alleggeriscono, non si alzano. Confermato dal proprietario |
 | 2026-12-27 | due route (fork) | `/` 556 → 557 (556.2) · analisi 706 → 707 (706.3) | #408 (IM5) | Il confronto senza le spese «Fuori dal budget» è codice condiviso: +0,3 KB contro main ec5d6c9 nella stessa sessione (Mac). **Restano rosse come su main**: `/dashboard`, allocation, cashflow (860,5 → 861,3), hall-of-fame, performance, settings, traguardi. Confermato dal proprietario |

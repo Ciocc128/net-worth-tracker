@@ -97,13 +97,6 @@ function flagsOf(query: { isLoading: boolean; isError: boolean; error: Error | n
  */
 export function usePerformanceData(ownerId: string | undefined, range: PerformanceRange | null = null) {
   const queryClient = useQueryClient();
-  const snapshotsQuery = useSnapshots(ownerId);
-  const assetsQuery = useAssets(ownerId);
-  const settingsQuery = useSettings(ownerId);
-  const contributionsQuery = usePensionContributions(ownerId);
-  const dividendsQuery = useDividendReceipts(ownerId);
-  // Not gated on the ledger's migration: the base resolution reads the ledger whatever its state.
-  const tradesQuery = useAssetTransactions(ownerId);
   // One clock names both reads. It changes at Italian midnight, on return to a suspended tab,
   // and on an explicit refresh.
   const [clock, setClock] = useState(() => new Date());
@@ -130,6 +123,14 @@ export function usePerformanceData(ownerId: string | undefined, range: Performan
     enabled: !!ownerId,
     placeholderData: () => latestKnownReading(queryClient, ownerId ?? '', clock),
   });
+  // After the reading: a list asked before it would be read twice on a first load (`isAligned`).
+  const snapshotsQuery = useSnapshots(ownerId);
+  const assetsQuery = useAssets(ownerId);
+  const settingsQuery = useSettings(ownerId);
+  const contributionsQuery = usePensionContributions(ownerId);
+  const dividendsQuery = useDividendReceipts(ownerId);
+  // Not gated on the ledger's migration: the base resolution reads the ledger whatever its state.
+  const tradesQuery = useAssetTransactions(ownerId);
   const { status, data: known, dataUpdatedAt, errorUpdatedAt } = readingQuery;
   const reading = useMemo(
     () => resolveExpenseReading({ status, data: known, dataUpdatedAt, errorUpdatedAt }, clock),
@@ -155,17 +156,24 @@ export function usePerformanceData(ownerId: string | undefined, range: Performan
     [snapshots, assets, settings, contributions, trades, dividends, anchors, anchorsReady],
   );
   // Lists older than the running month would count a movement in two months, or close a month on a value of before.
-  const lists = [snapshotsQuery, tradesQuery, dividendsQuery, contributionsQuery] as const;
-  const aligned = reading !== null && isAligned(reading, lists);
+  const listOptions = [
+    snapshotsQueryOptions(ownerId ?? ''),
+    assetTransactionsQueryOptions(ownerId ?? ''),
+    dividendReceiptsQueryOptions(ownerId ?? ''),
+    pensionContributionsQueryOptions(ownerId ?? ''),
+  ];
+  const listStates = [
+    { queryKey: queryKeys.snapshots.all(ownerId ?? ''), dataUpdatedAt: snapshotsQuery.dataUpdatedAt },
+    { queryKey: queryKeys.assetTransactions.all(ownerId ?? ''), dataUpdatedAt: tradesQuery.dataUpdatedAt },
+    { queryKey: queryKeys.dividendReceipts.all(ownerId ?? ''), dataUpdatedAt: dividendsQuery.dataUpdatedAt },
+    { queryKey: queryKeys.pensionContributions.all(ownerId ?? ''), dataUpdatedAt: contributionsQuery.dataUpdatedAt },
+  ];
+  const areRecent = inputs !== null && reading !== null && isAligned(queryClient, reading, listStates);
   const alignmentQuery = useQuery({
-    ...performanceAlignmentQueryOptions(ownerId ?? '', reading?.since ?? 0, [
-      snapshotsQueryOptions(ownerId ?? ''),
-      assetTransactionsQueryOptions(ownerId ?? ''),
-      dividendReceiptsQueryOptions(ownerId ?? ''),
-      pensionContributionsQueryOptions(ownerId ?? ''),
-    ]),
-    enabled: !!ownerId && inputs !== null && reading !== null && !aligned && !readingQuery.isFetching && !isRefreshing,
+    ...performanceAlignmentQueryOptions(ownerId ?? '', reading, listOptions),
+    enabled: !!ownerId && inputs !== null && reading !== null && !areRecent && !readingQuery.isFetching && !isRefreshing,
   });
+  const aligned = areRecent || alignmentQuery.data === true;
   // The SAME resolution the service runs: the base the page's charts read and the key its payload is named by. It
   // waits for the reading: which movements the running month has, or whether it is measured at all, is said there.
   const setup = useMemo(() => (inputs && reading && aligned ? resolvePerformanceSetup(inputs, reading.capture, clock) : null), [inputs, reading, aligned, clock]);

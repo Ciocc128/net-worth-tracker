@@ -199,7 +199,7 @@ describe('the fingerprint of the expenses (REN12a)', () => {
     expect(resolveExpenseReading({ ...state, status: 'pending', data: undefined }, SETUP.now)).toBeNull();
     expect(resolveExpenseReading(state, SETUP.now)).toEqual({ fingerprint: 'fp1', capture: CAPTURE, readAt: 10 });
     expect(resolveExpenseReading({ ...state, data: readingOf(null) }, SETUP.now)).toEqual({ fingerprint: null, capture: CAPTURE, readAt: 10 });
-    expect(resolveExpenseReading({ ...state, status: 'error', errorUpdatedAt: 20 }, SETUP.now)).toEqual({ fingerprint: null, capture: unreachableCapture(SETUP.now), readAt: 20, since: 20 });
+    expect(resolveExpenseReading({ ...state, status: 'error', errorUpdatedAt: 20 }, SETUP.now)).toEqual({ fingerprint: null, capture: unreachableCapture(SETUP.now), readAt: 20, since: undefined });
   });
 
   it('should give every unverified reading a name of its own', () => {
