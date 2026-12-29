@@ -332,6 +332,8 @@ export default function PerformancePage() {
   // controlled Radix dialog with no Trigger restores focus to nothing, i.e. to `body`.
   const customOpenerRef = useRef<HTMLElement | null>(null);
   const aiOpenerRef = useRef<HTMLElement | null>(null);
+  // Set by the click, taken once by the dialog: a dialog mounted again is not a new request.
+  const aiAskedRef = useRef(false);
 
   // Asset trade ledger: «Capitale investito» and «Plusvalenze realizzate» are gated on the migration
   // having run — Contributi loses its ledger row while meta is absent, and Plusvalenze is a tile, a
@@ -661,8 +663,15 @@ export default function PerformancePage() {
   };
   const openAiDialog = (event: React.MouseEvent<HTMLButtonElement>) => {
     aiOpenerRef.current = event.currentTarget;
+    aiAskedRef.current = true;
     setAiDialogOrigin(resolveCenteredModalOrigin(event.currentTarget.getBoundingClientRect()));
     setShowAIAnalysisDialog(true);
+  };
+
+  const takeAiRequest = () => {
+    const asked = aiAskedRef.current;
+    aiAskedRef.current = false;
+    return asked;
   };
 
   const header = (
@@ -1083,6 +1092,7 @@ export default function PerformancePage() {
           timePeriod={selectedPeriod}
           userId={ownerId}
           reportKey={[ownerId, selectedPeriod, metrics.startDate.getTime(), metrics.endDate.getTime(), loaded.captureKey].join('|')}
+          takeRequest={takeAiRequest}
           triggerOrigin={aiDialogOrigin}
           returnFocusTo={aiOpenerRef}
         />

@@ -19,11 +19,15 @@
  * with the copy of its movements, and its `captureKey` is in every key too. A payload that comes back with
  * another one was computed on that other running month, and goes under its key like any other move.
  *
+ * THE CLOSED MONTHS stay in the page's lists, which may be older than the reading: a snapshot recaptured on the last
+ * evening, a dividend moved to February by another session. So a reading also says SINCE when its running month is the
+ * one it names, and nothing is measured on a list read before that (`isAligned`, `performanceAlignmentQueryOptions`).
+ *
  * No React here, so the composition is testable in Node; `lib/hooks/usePerformanceData.ts` hands
  * these options to `useQuery` as they are.
  */
 
-import { queryOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { queryOptions, type QueryClient, type QueryFunction, type QueryKey } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   calculatePerformanceForPeriod,
@@ -68,6 +72,15 @@ export function performanceYieldsQueryOptions(ownerId: string, periods: Performa
 
 // ─── The reading: the expenses' fingerprint and the running month ────────────
 
+/** A reading as the cache keeps it. */
+export interface KnownReading extends PerformanceReading {
+  /**
+   * When the running month was first found to be this one (the instant the question left). Absent in a reading
+   * persisted before 2026-12-29: no list is known to be recent enough for it.
+   */
+  since?: number;
+}
+
 const readingKey = (ownerId: string, now: Date) => queryKeys.expenses.fingerprint(ownerId, getItalyDateIso(now));
 
 /**
@@ -79,30 +92,45 @@ const readingKey = (ownerId: string, now: Date) => queryKeys.expenses.fingerprin
  * running month is another one, and the evening snapshot changes it (ren15b.md § 4.2 rule 6).
  */
 export function performanceReadingQueryOptions(ownerId: string, now: Date = new Date()) {
-  return queryOptions<PerformanceReading>({
+  return queryOptions<KnownReading>({
     queryKey: readingKey(ownerId, now),
-    queryFn: () => fetchPerformanceReading(ownerId),
+    queryFn: async ({ client }) => {
+      const askedAt = Date.now();
+      return sinceWhen(client, ownerId, await fetchPerformanceReading(ownerId), askedAt);
+    },
     staleTime: 0,
     refetchOnWindowFocus: true,
     retry: false,
   });
 }
 
+/** The readings of the owner in the cache, one a day, the last made first. */
+function knownReadings(client: QueryClient, ownerId: string): KnownReading[] {
+  return client
+    .getQueryCache()
+    .findAll({ queryKey: queryKeys.expenses.fingerprint(ownerId) })
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
+    .flatMap((query) => (query.state.data as KnownReading | undefined) ?? []);
+}
+
+/** The answer with its `since`: the last reading's while the running month is the same, else the instant this one was asked. */
+function sinceWhen(client: QueryClient, ownerId: string, reading: PerformanceReading, askedAt: number): KnownReading {
+  const last = knownReadings(client, ownerId)[0];
+  const isSameMonthData = last?.capture?.captureKey === reading.capture.captureKey;
+  return { fingerprint: reading.fingerprint, capture: reading.capture, since: (isSameMonthData ? last.since : undefined) ?? askedAt };
+}
+
 /**
  * The last reading known of the same month, for a day not asked yet: on it the figures restored from the disk stay on
  * screen while the first answer is out. Never another month's.
  */
-export function latestKnownReading(client: QueryClient, ownerId: string, now: Date): PerformanceReading | undefined {
+export function latestKnownReading(client: QueryClient, ownerId: string, now: Date): KnownReading | undefined {
   const month = getItalyDateIso(now).slice(0, 7);
-  return client
-    .getQueryCache()
-    .findAll({ queryKey: queryKeys.expenses.fingerprint(ownerId) })
-    .filter((query) => (query.state.data as PerformanceReading | undefined)?.capture && italyMonthLabel((query.state.data as PerformanceReading).capture) === month)
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]?.state.data as PerformanceReading | undefined;
+  return knownReadings(client, ownerId).find((reading) => reading.capture && italyMonthLabel(reading.capture) === month);
 }
 
 /** What is known of the expenses and of the running month, and since when. A null fingerprint is «unverified». */
-export interface ExpenseReading extends PerformanceReading {
+export interface ExpenseReading extends KnownReading {
   readAt: number;
 }
 
@@ -111,13 +139,43 @@ export interface ExpenseReading extends PerformanceReading {
  * leaves the running month out, never the old value: the rows, and the snapshot, may have changed since.
  */
 export function resolveExpenseReading(
-  state: { status: 'pending' | 'error' | 'success'; data: PerformanceReading | undefined; dataUpdatedAt: number; errorUpdatedAt: number } | undefined,
+  state: { status: 'pending' | 'error' | 'success'; data: KnownReading | undefined; dataUpdatedAt: number; errorUpdatedAt: number } | undefined,
   now: Date,
 ): ExpenseReading | null {
   if (!state) return null;
-  if (state.status === 'error') return { fingerprint: null, capture: unreachableCapture(now), readAt: state.errorUpdatedAt };
+  // Known earlier that day: its lists still stand, only the running month is left out.
+  if (state.status === 'error') return { fingerprint: null, capture: unreachableCapture(now), readAt: state.errorUpdatedAt, since: state.data?.since ?? state.errorUpdatedAt };
   if (state.data === undefined) return null;
   return { ...state.data, readAt: state.dataUpdatedAt };
+}
+
+// ─── The lists of the closed months ──────────────────────────────────────────
+
+/** Whether every list was read when the running month was already this one. */
+export const isAligned = (reading: ExpenseReading, lists: ReadonlyArray<{ dataUpdatedAt: number }>): boolean =>
+  lists.every((list) => list.dataUpdatedAt >= (reading.since ?? Infinity));
+
+/** What reads a list again: the options of its own hook, so the page receives it. */
+interface ListOptions {
+  queryKey: QueryKey;
+  queryFn?: unknown;
+}
+
+/**
+ * Reads again the lists older than the reading's running month, each one once. A failure is a failed page: figures
+ * on a snapshot that is no longer the month's, or with a dividend counted in two months, are not an alternative.
+ */
+export function performanceAlignmentQueryOptions(ownerId: string, since: number, lists: readonly ListOptions[]) {
+  return queryOptions<true>({
+    queryKey: queryKeys.performance.aligned(ownerId, since),
+    queryFn: async ({ client }) => {
+      const behind = lists.filter((list) => (client.getQueryState(list.queryKey)?.dataUpdatedAt ?? 0) < since);
+      await Promise.all(behind.map((list) => client.fetchQuery({ ...(list as { queryKey: QueryKey; queryFn: QueryFunction }), staleTime: 0 })));
+      return true as const;
+    },
+    staleTime: Infinity,
+    retry: 1,
+  });
 }
 
 /**
@@ -178,6 +236,7 @@ export async function readUnderKey<T>(
   const key = readingKey(ownerId, now);
   for (let attempt = 0; attempt < MAX_READS_UNDER_KEY; attempt++) {
     const before = readingsOf(client, key);
+    const askedAt = Date.now();
     const { value, reading } = await read();
     // An unverified key names this read alone: whatever the rows were, they are its own.
     if (isSameReading(reading, asked.fingerprint === null ? { ...asked, fingerprint: reading.fingerprint } : asked)) return value;
@@ -189,7 +248,7 @@ export async function readUnderKey<T>(
     // Another read (the custom range beside the periods) already moved the page to these rows.
     if (settled && known?.status === 'success' && known.data && isSameReading(known.data, reading)) throw new ExpensesMovedError();
     if (settled && readingsOf(client, key) === before) {
-      client.setQueryData<PerformanceReading>(key, reading, { updatedAt: readAt });
+      client.setQueryData<KnownReading>(key, sinceWhen(client, ownerId, reading, askedAt), { updatedAt: readAt });
       throw new ExpensesMovedError();
     }
     const latest = await client.fetchQuery(performanceReadingQueryOptions(ownerId, now)).catch(() => undefined);
@@ -372,12 +431,55 @@ export function buildPerformanceQueries({ ownerId, inputs, setup, periods, readi
     },
     yields: {
       ...performanceYieldsQueryOptions(owner, periods, setup?.now),
+      // No placeholder: the yields of other windows are kept by the view they were drawn in, never beside new figures.
       enabled: ready && periods.length > 0,
-      placeholderData: (previous: Record<string, PerformanceYields> | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined) => {
-        const previousKey = previousQuery?.queryKey[3];
-        const sameMonth = typeof previousKey === 'string' && previousKey.startsWith(`${referenceMonth}|`);
-        return sameMonth ? keepSameOwner<Record<string, PerformanceYields>>(ownerId)(previous, previousQuery) : undefined;
-      },
     },
   };
+}
+
+// ─── The view ────────────────────────────────────────────────────────────────
+
+/** Everything the page draws, of one running month and one set of windows. */
+export interface PerformanceView {
+  ownerId: string;
+  setup: PerformanceSetup;
+  data: PerformanceData;
+  /** Undefined when they could not be read, or no period asks for them. */
+  yields: Record<string, PerformanceYields> | undefined;
+  range: PerformanceRange | null;
+  custom: PerformanceMetrics | null;
+}
+
+interface PerformanceViewInput {
+  ownerId: string | undefined;
+  now: Date;
+  reading: ExpenseReading | null;
+  setup: PerformanceSetup | null;
+  /** The payload of this setup's key, never the one of before a query keeps while it reads. */
+  data: PerformanceData | undefined;
+  /** `isSettled`: read, refused, or never asked. */
+  yields: { data: Record<string, PerformanceYields> | undefined; isSettled: boolean };
+  range: PerformanceRange | null;
+  custom: PerformanceMetrics | undefined;
+}
+
+/**
+ * The view the inputs measure, or null while a part of it is missing. `isWhole` is false when only the custom range
+ * is still out.
+ */
+export function measureView({ ownerId, setup, data, yields, range, custom }: PerformanceViewInput): { view: PerformanceView | null; isWhole: boolean } {
+  const captureKey = setup?.capture.captureKey;
+  if (!ownerId || !setup || !data || data.captureKey !== captureKey || !yields.isSettled) return { view: null, isWhole: false };
+  const measuredRange = range && custom?.captureKey === captureKey ? (custom ?? null) : null;
+  return { view: { ownerId, setup, data, yields: yields.data, range, custom: measuredRange }, isWhole: range === null || measuredRange !== null };
+}
+
+/**
+ * Whether the last whole view can stay on screen while the new one is measured: same account, range and month. Not
+ * when the route stopped answering and the view measured the running month: nobody can say it still holds (C21).
+ */
+export function canStay(last: PerformanceView | null, { ownerId, range, now, reading }: Pick<PerformanceViewInput, 'ownerId' | 'range' | 'now' | 'reading'>): last is PerformanceView {
+  if (last === null || last.ownerId !== ownerId || last.range !== range) return false;
+  if (getItalyDateIso(last.setup.now).slice(0, 7) !== getItalyDateIso(now).slice(0, 7)) return false;
+  return reading?.capture.reason !== 'unreachable' || last.setup.captureDay === null;
 }

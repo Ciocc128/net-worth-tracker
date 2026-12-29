@@ -167,9 +167,8 @@ describe('buildPerformanceQueries', () => {
     expect(otherOwner.data.placeholderData(previous, previousQuery)).toBeUndefined();
     // C8: the old month is never shown under the new month’s query.
     expect(sameOwner.data.placeholderData({ ...previous, lastUpdated: new Date('2026-09-30T12:00:00Z') }, { queryKey: ['performance', 'data', OWNER, 'v13-fork-2026-09-older-key'] })).toBeUndefined();
-    const oldYields = { ytd: YIELDS };
-    expect(sameOwner.yields.placeholderData(oldYields, { queryKey: ['performance', 'yields', OWNER, '2026-10|old'] })).toBe(oldYields);
-    expect(sameOwner.yields.placeholderData(oldYields, { queryKey: ['performance', 'yields', OWNER, '2026-09|old'] })).toBeUndefined();
+    // The yields of other windows never stand beside new figures: the view keeps its own (`measureView`).
+    expect(sameOwner.yields.placeholderData).toBeUndefined();
   });
 });
 
@@ -200,7 +199,7 @@ describe('the fingerprint of the expenses (REN12a)', () => {
     expect(resolveExpenseReading({ ...state, status: 'pending', data: undefined }, SETUP.now)).toBeNull();
     expect(resolveExpenseReading(state, SETUP.now)).toEqual({ fingerprint: 'fp1', capture: CAPTURE, readAt: 10 });
     expect(resolveExpenseReading({ ...state, data: readingOf(null) }, SETUP.now)).toEqual({ fingerprint: null, capture: CAPTURE, readAt: 10 });
-    expect(resolveExpenseReading({ ...state, status: 'error', errorUpdatedAt: 20 }, SETUP.now)).toEqual({ fingerprint: null, capture: unreachableCapture(SETUP.now), readAt: 20 });
+    expect(resolveExpenseReading({ ...state, status: 'error', errorUpdatedAt: 20 }, SETUP.now)).toEqual({ fingerprint: null, capture: unreachableCapture(SETUP.now), readAt: 20, since: 20 });
   });
 
   it('should give every unverified reading a name of its own', () => {
@@ -215,7 +214,7 @@ describe('the fingerprint of the expenses (REN12a)', () => {
 
     expect(client.getQueryData(dataKey(READING))).toBeUndefined();
     expect(client.getQueryData(dataKey({ fingerprint: 'fp2', capture: CAPTURE, readAt: 0 }))).toEqual({ snapshotCount: 7 });
-    expect(client.getQueryData(FINGERPRINT_KEY)).toEqual(readingOf('fp2'));
+    expect(client.getQueryData(FINGERPRINT_KEY)).toMatchObject(readingOf('fp2'));
     // A move is not a failure to try again.
     expect(getAllPerformanceDataMock).toHaveBeenCalledTimes(1);
   });
@@ -232,7 +231,7 @@ describe('the fingerprint of the expenses (REN12a)', () => {
     answer(readingOf('fp1'));
 
     expect(await fetched).toEqual({ snapshotCount: 5 });
-    expect(client.getQueryData(FINGERPRINT_KEY)).toEqual(readingOf('fp1'));
+    expect(client.getQueryData(FINGERPRINT_KEY)).toMatchObject(readingOf('fp1'));
   });
 
   /**
@@ -280,7 +279,7 @@ describe('the fingerprint of the expenses (REN12a)', () => {
       answerLate({ ...readingOf('income-300'), rows: [] });
 
       expect(await late).toBeInstanceOf(ExpensesMovedError);
-      expect(client.getQueryData(FINGERPRINT_KEY)).toEqual(readingOf('clean'));
+      expect(client.getQueryData(FINGERPRINT_KEY)).toMatchObject(readingOf('clean'));
     });
 
     it('should read the rows again when the newer reading is the fingerprint asked', async () => {
@@ -293,7 +292,7 @@ describe('the fingerprint of the expenses (REN12a)', () => {
       answerLate(read(7, 'income-300'));
 
       expect(await late).toEqual({ snapshotCount: 5 });
-      expect(client.getQueryData(FINGERPRINT_KEY)).toEqual(readingOf('clean'));
+      expect(client.getQueryData(FINGERPRINT_KEY)).toMatchObject(readingOf('clean'));
     });
 
     it('should not go back to a known fingerprint after a reading that failed', async () => {
@@ -364,7 +363,7 @@ describe('the running month in the key (REN15b)', () => {
 
     expect(client.getQueryData(dataKey(CAPTURE))).toBeUndefined();
     expect(client.getQueryData(dataKey(NEW))).toEqual({ snapshotCount: 7 });
-    expect(client.getQueryData(KEY)).toEqual(readingOf('fp1', NEW));
+    expect(client.getQueryData(KEY)).toMatchObject(readingOf('fp1', NEW));
   });
 
   it('C11 — the same with the expenses unverified: a new snapshot is still another key', async () => {

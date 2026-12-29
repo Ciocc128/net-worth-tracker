@@ -73,6 +73,7 @@ import { calculatePerformanceForPeriod, selectSnapshotsForMetrics } from './perf
 import { resolveDrawdownStory, summarizeCapitalEntered } from '@/lib/utils/performanceSummary';
 import { sumDistributions, type ReturnFlowContext } from '@/lib/utils/returnFlows';
 import { getDividendReceipts } from './dividendReceiptsService';
+import { getUserSnapshots } from './snapshotService';
 import { readMarketAnchors } from './marketAnchorsReadService';
 import { resolveRiskFreeRate } from '@/lib/utils/riskFreeRate';
 import { fetchPerformanceYields } from './performanceYieldsService';
@@ -151,7 +152,6 @@ export async function fetchPDFData(
     if (sections.performance && flows) {
       data.performance = await preparePerformanceData(
         userId,
-        context.performanceSnapshots,
         context.assets,
         timeFilter,
         flows,
@@ -578,9 +578,11 @@ async function prepareFireData(
  * from the page under the same title, and told no one which perimeter it meant.
  *
  * @param userId - User ID for fetching settings and dividends
- * @param allSnapshots - The COMPLETE series, never the exported year's slice: the year is opened by
- *   the December before it, and the base (the pension entry month, the measured flows) is resolved
- *   on the whole history as the page does (doc/rendimenti-review/ren3a.md § 2)
+ * It reads the COMPLETE series of snapshots itself, never the exported year's slice: the year is opened by
+ * the December before it, and the base (the pension entry month, the measured flows) is resolved
+ * on the whole history as the page does (doc/rendimenti-review/ren3a.md § 2). Never the list of the page that opened
+ * the dialog either: it can hold a value of before for a month closed meanwhile (ren15b.md § 4.2 rule 6).
+ *
  * @param assets - Every asset of the account, to resolve the base
  * @param timeFilter - Time filter ('yearly' or 'total', monthly returns null)
  * @param flows - The export's one read of the expenses, closed months as totals, with the copy of the running month
@@ -589,7 +591,6 @@ async function prepareFireData(
  */
 async function preparePerformanceData(
   userId: string,
-  allSnapshots: MonthlySnapshot[],
   assets: Asset[],
   timeFilter: TimeFilter = 'total',
   { rows, capture }: PerformanceFlows,
@@ -613,7 +614,8 @@ async function preparePerformanceData(
     // the measured boundary flows prefer — the SAME inputs the page and the service give the base,
     // or the report prints a different TWR under the same title (the owner's own export showed
     // 26,05% against the page's 27,08% while the ledger was left out, 2026-09-07).
-    const [settings, liveContributions, liveTrades, liveDividends, anchors] = await Promise.all([
+    const [allSnapshots, settings, liveContributions, liveTrades, liveDividends, anchors] = await Promise.all([
+      getUserSnapshots(userId),
       getSettings(userId),
       getPensionContributions(userId),
       getAssetTransactions(userId),

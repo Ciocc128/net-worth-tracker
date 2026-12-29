@@ -12,7 +12,8 @@ import type { RulesTestContext, RulesTestEnvironment } from '@firebase/rules-uni
 import { Timestamp } from 'firebase-admin/firestore';
 import { QueryClient } from '@tanstack/react-query';
 import { externalFlowOf } from '@/lib/utils/cashFlowMap';
-import { italyMonthEnd, italyMonthOf, monthFromIndex, monthIndex } from '@/lib/utils/expenseTotals';
+import { attributePeriodReturn } from '@/lib/utils/performanceAttribution';
+import { italyMonthEnd, italyMonthLabel, italyMonthOf, monthFromIndex, monthIndex } from '@/lib/utils/expenseTotals';
 import type { PerformanceInputs } from '@/lib/services/performanceService';
 import type { MonthlySnapshot } from '@/types/assets';
 import type { PerformanceData } from '@/types/performance';
@@ -78,19 +79,22 @@ describe.skipIf(!enabled)('REN15b — the running month read back', () => {
   const inputs = async (): Promise<PerformanceInputs> => {
     const { snapshotFromData } = await import('@/lib/utils/snapshotDocument');
     const { docs } = await db.collection('monthly-snapshots').where('userId', '==', UID).get();
-    return { snapshots: docs.map((doc) => snapshotFromData(doc.data())) as MonthlySnapshot[], settings: null, assets: [], contributions: [], trades: [], dividends: [] };
+    return { snapshots: docs.map((doc) => snapshotFromData(doc.data())) as MonthlySnapshot[], ...account, contributions: [], trades: [], dividends: [] };
   };
+  /** Settings and assets of the page: none, or a pension fund in the base (C12). */
+  let account: Pick<PerformanceInputs, 'settings' | 'assets'> = { settings: null, assets: [] };
   /** Open Rendimenti: the reading, the metrics under its key, and wherever a change meanwhile sends the page. */
-  async function open(): Promise<{ data: PerformanceData; hops: number }> {
+  async function open(): Promise<{ data: PerformanceData; setup: ReturnType<typeof app.resolvePerformanceSetup>; hops: number }> {
     const now = new Date();
     const list = await inputs();
     const asked = app.performanceReadingQueryOptions(UID, now);
     await browser.fetchQuery(asked).catch(() => undefined);
     for (let hops = 0; hops < 5; hops++) {
       const reading = app.resolveExpenseReading(browser.getQueryState(asked.queryKey), now)!;
+      const setup = app.resolvePerformanceSetup(list, reading.capture, now);
       try {
-        const data = await browser.fetchQuery({ ...app.performanceDataQueryOptions(UID, list, app.resolvePerformanceSetup(list, reading.capture, now), reading), staleTime: Infinity });
-        return { data, hops };
+        const data = await browser.fetchQuery({ ...app.performanceDataQueryOptions(UID, list, setup, reading), staleTime: Infinity });
+        return { data, setup, hops };
       } catch (error) {
         if (!(error instanceof app.ExpensesMovedError)) throw error;
       }
@@ -115,6 +119,7 @@ describe.skipIf(!enabled)('REN15b — the running month read back', () => {
   beforeEach(async () => {
     Object.assign(route, { fails: false, flows: 0, beforeFlows: null });
     browser = new QueryClient();
+    account = { settings: null, assets: [] };
     await db.doc(`monthly-snapshots/${UID}-${previous.year}-${previous.month}`).set({ userId: UID, ...previous, totalNetWorth: 1000, liquidNetWorth: 1000, illiquidNetWorth: 0, byAssetClass: { cash: 1000 }, assetAllocation: {}, createdAt: lastMonth });
     await verified();
   });
@@ -193,6 +198,36 @@ describe.skipIf(!enabled)('REN15b — the running month read back', () => {
     expect(route.flows).toBe(0);
     expect(flow(data)).toBe(200);
     expect((await ask()).capture.sources!.expenses).toHaveLength(1);
+  });
+
+  it('C12 — a TFR of 100 deleted after the snapshot, the figures from the cache: 0%, and 0 € to the fund, never +100 €', async () => {
+    const fund = { userId: UID, type: 'pensionFund', assetClass: 'equity', ticker: 'FONDO', name: 'Fondo', currentPrice: 1, currency: 'EUR' };
+    const held = (value: number) => ({ totalNetWorth: value, liquidNetWorth: 0, illiquidNetWorth: value, byAssetClass: { equity: value }, assetAllocation: {}, byAsset: [{ assetId: 'ren15b-r-fund', ticker: 'FONDO', name: 'Fondo', quantity: value, price: 1, totalValue: value }] });
+    const first = monthFromIndex(monthIndex(month) - 2);
+    for (const m of [first, previous]) await db.doc(`monthly-snapshots/${UID}-${m.year}-${m.month}`).set({ userId: UID, ...m, ...held(2000), createdAt: Timestamp.fromDate(italyMonthEnd(m)) });
+    await db.doc('assets/ren15b-r-fund').set({ ...fund, quantity: 2100 });
+    await db.doc('pensionContributions/ren15b-r-tfr').set({ userId: UID, assetId: 'ren15b-r-fund', source: 'tfr', amount: 100, date: Timestamp.now(), createdAt: Timestamp.now(), taxYear: month.year, deductible: false });
+    expect(await writer(UID, { writtenBy: 'cron' })).toMatchObject({ capture: 'saved', data: { totalNetWorth: 2100 } });
+    await db.doc('pensionContributions/ren15b-r-tfr').delete();
+    account = {
+      settings: { performanceIncludesPensionFunds: true, pensionReturnStartMonth: italyMonthLabel(first) } as PerformanceInputs['settings'],
+      assets: [{ ...fund, id: 'ren15b-r-fund', quantity: 2100 }] as unknown as PerformanceInputs['assets'],
+    };
+    await open();
+    await vi.waitFor(async () => expect((await db.collection('performance-cache').doc(UID).get()).exists).toBe(true), { timeout: 5000 });
+    route.flows = 0;
+    browser = new QueryClient();
+    const { data, setup } = await open();
+    expect(route.flows).toBe(0);
+    expect(data.allTime.roi).toBeCloseTo(0, 6);
+    const attributedWith = (contributions: PerformanceInputs['contributions']) => attributePeriodReturn({
+      snapshots: setup.base.snapshots, cashFlows: data.allTime.cashFlows, excludedAssetIds: setup.base.excludedAssetIds,
+      pension: { fundIds: setup.base.pensionFundIds, entryMonth: setup.base.pensionEntryMonth, contributions },
+      assets: account.assets, dividendsByAsset: new Map(),
+    })!.rows.map((row) => row.total);
+    expect(attributedWith(setup.measured.contributions)).toEqual([]);
+    // The live list, where the contribution is gone, would call it a return.
+    expect(attributedWith([])).toEqual([100]);
   });
 
   it('C21 — the route fails after a good reading: the running month is left out, and nothing is stored', async () => {

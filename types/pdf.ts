@@ -16,12 +16,6 @@ export interface PDFDataContext {
   generatedAt: Date;
   /** The snapshots of the exported period, for every section but Rendimenti. */
   snapshots: MonthlySnapshot[];
-  /**
-   * The COMPLETE series, read by Rendimenti alone (doc/rendimenti-review/ren3a.md § 2): a year is
-   * opened by the December before it and its base is resolved on the whole history. Required, so a
-   * caller that forgets it does not compile instead of measuring a cut year.
-   */
-  performanceSnapshots: MonthlySnapshot[];
   assets: Asset[];
   allocationTargets: AssetAllocationTarget;
   timeFilter?: TimeFilter;
@@ -270,8 +264,6 @@ export interface PDFGenerateOptions {
   sections: SectionSelection;
   /** The snapshots of the exported period. */
   snapshots: MonthlySnapshot[];
-  /** The complete series (see `PDFDataContext.performanceSnapshots`). */
-  performanceSnapshots: MonthlySnapshot[];
   assets: Asset[];
   allocationTargets: AssetAllocationTarget;
   timeFilter?: TimeFilter;     // Optional: default 'total'

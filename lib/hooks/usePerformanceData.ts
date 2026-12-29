@@ -16,7 +16,8 @@
  * The running month is measured from its snapshot and the copy of its movements, never from the live lists
  * (doc/rendimenti-review/ren15b.md § 4): `base` and `measured` are what the figures stand on, `trades` and
  * `dividends` stay live for what is not a measure of the period. The page draws a payload only beside the
- * inputs of the SAME `captureKey`: while a new running month is being measured the previous view stays whole.
+ * inputs of the SAME `captureKey`: while a new running month is being measured the previous view stays whole, yields
+ * included. The closed months come from the lists, read again when they are older than the running month found.
  *
  * The metrics are named by the service's own cache key, so they are read again exactly when an
  * input that decides them changes; the yields stay in React Query for the global `staleTime` and
@@ -33,12 +34,16 @@ import { assetTransactionsQueryOptions, useAssetTransactions } from '@/lib/hooks
 // The Admin-SDK dividendService is server-only: a client page reads the registry through this hook's reader.
 import { dividendReceiptsQueryOptions, useDividendReceipts } from '@/lib/hooks/useDividendReceipts';
 import { useMarketAnchorsState } from '@/lib/hooks/useMarketAnchors';
-import { resolvePerformanceSetup, resolveYieldPeriods, type PerformanceInputs, type PerformanceSetup } from '@/lib/services/performanceService';
+import { resolvePerformanceSetup, resolveYieldPeriods, type PerformanceInputs } from '@/lib/services/performanceService';
 import {
   buildPerformanceQueries,
+  canStay,
   ExpensesMovedError,
+  isAligned,
   latestKnownReading,
+  measureView,
   mergePerformanceYields,
+  performanceAlignmentQueryOptions,
   performanceDataQueryOptions,
   performanceRangeQueryOptions,
   performanceReadingQueryOptions,
@@ -46,13 +51,13 @@ import {
   resolveExpenseReading,
   type ExpenseReading,
   type PerformanceRange,
+  type PerformanceView,
 } from '@/lib/query/performanceQueries';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { getItalyDayBoundsUtc, getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { composeReadState } from '@/lib/utils/readState';
 import { unreachableCapture } from '@/lib/utils/runningMonth';
 import type { PerformanceYieldPeriod } from '@/lib/utils/dividendYield';
-import type { PerformanceData, PerformanceMetrics } from '@/types/performance';
 
 const NO_PERIODS: PerformanceYieldPeriod[] = [];
 
@@ -80,19 +85,6 @@ async function rereadExpenses(queryClient: QueryClient, ownerId: string, now: Da
   await queryClient.fetchQuery(options).catch((error) => console.warn('Expenses not verified:', error));
   return resolveExpenseReading(queryClient.getQueryState(options.queryKey), now) ?? { fingerprint: null, capture: unreachableCapture(now), readAt: Date.now() };
 }
-
-/** Figures and the inputs they are drawn beside, of one running month. */
-interface PerformanceView {
-  ownerId: string;
-  setup: PerformanceSetup;
-  data: PerformanceData;
-  range: PerformanceRange | null;
-  custom: PerformanceMetrics | null;
-}
-
-/** Whether a view of before can stay on screen while the new one is measured: same account, same months. */
-const canStay = (view: PerformanceView | null, ownerId: string | undefined, range: PerformanceRange | null, now: Date): view is PerformanceView =>
-  view !== null && view.ownerId === ownerId && view.range === range && getItalyDateIso(view.setup.now).slice(0, 7) === getItalyDateIso(now).slice(0, 7);
 
 /** The read flags of a query, a move to another key not counted as a failure. */
 function flagsOf(query: { isLoading: boolean; isError: boolean; error: Error | null }) {
@@ -162,9 +154,21 @@ export function usePerformanceData(ownerId: string | undefined, range: Performan
         : null,
     [snapshots, assets, settings, contributions, trades, dividends, anchors, anchorsReady],
   );
+  // Lists older than the running month would count a movement in two months, or close a month on a value of before.
+  const lists = [snapshotsQuery, tradesQuery, dividendsQuery, contributionsQuery] as const;
+  const aligned = reading !== null && isAligned(reading, lists);
+  const alignmentQuery = useQuery({
+    ...performanceAlignmentQueryOptions(ownerId ?? '', reading?.since ?? 0, [
+      snapshotsQueryOptions(ownerId ?? ''),
+      assetTransactionsQueryOptions(ownerId ?? ''),
+      dividendReceiptsQueryOptions(ownerId ?? ''),
+      pensionContributionsQueryOptions(ownerId ?? ''),
+    ]),
+    enabled: !!ownerId && inputs !== null && reading !== null && !aligned && !readingQuery.isFetching && !isRefreshing,
+  });
   // The SAME resolution the service runs: the base the page's charts read and the key its payload is named by. It
   // waits for the reading: which movements the running month has, or whether it is measured at all, is said there.
-  const setup = useMemo(() => (inputs && reading ? resolvePerformanceSetup(inputs, reading.capture, clock) : null), [inputs, reading, clock]);
+  const setup = useMemo(() => (inputs && reading && aligned ? resolvePerformanceSetup(inputs, reading.capture, clock) : null), [inputs, reading, aligned, clock]);
   const periods = useMemo(() => (setup ? resolveYieldPeriods(setup.base.snapshots, clock) : NO_PERIODS), [setup, clock]);
 
   const queries = buildPerformanceQueries({
@@ -174,32 +178,30 @@ export function usePerformanceData(ownerId: string | undefined, range: Performan
   const customQuery = useQuery(queries.custom);
   const yieldsQuery = useQuery(queries.yields);
 
-  // A payload is drawn only beside the inputs of its own running month. The queries keep the previous payload while
-  // a new one is measured, and the setup is already the new one: until the two agree, the last view that did stays.
-  const captureKey = setup?.capture.captureKey;
-  const customMeasured = range && customQuery.data?.captureKey === captureKey ? (customQuery.data ?? null) : null;
-  const measuredView = useMemo<PerformanceView | null>(
-    () => (ownerId && setup && dataQuery.data?.captureKey === setup.capture.captureKey ? { ownerId, setup, data: dataQuery.data, range, custom: customMeasured } : null),
-    [ownerId, setup, dataQuery.data, range, customMeasured],
+  // A payload is drawn only beside its own inputs and the yields of its own windows: until they agree, the last view
+  // that did stays. What the queries hold for a key of before is therefore not a payload of these inputs.
+  const payload = dataQuery.isPlaceholderData ? undefined : dataQuery.data;
+  const customPayload = customQuery.isPlaceholderData ? undefined : customQuery.data;
+  const yields = yieldsQuery.data;
+  const yieldsSettled = yields !== undefined || periods.length === 0 || yieldsQuery.isError;
+  const measured = useMemo(
+    () => measureView({ ownerId, now: clock, reading, setup, data: payload, yields: { data: yields, isSettled: yieldsSettled }, range, custom: customPayload }),
+    [ownerId, clock, reading, setup, payload, yields, yieldsSettled, range, customPayload],
   );
-  const isWhole = measuredView !== null && (range === null || measuredView.custom !== null);
   const [lastView, setLastView] = useState<PerformanceView | null>(null);
-  if (isWhole && lastView !== measuredView) setLastView(measuredView);
-  const view = !isWhole && canStay(lastView, ownerId, range, clock) ? lastView : measuredView;
+  if (measured.isWhole && lastView !== measured.view) setLastView(measured.view);
+  const view = !measured.isWhole && canStay(lastView, { ownerId, range, now: clock, reading }) ? lastView : measured.view;
 
   const customMetrics = view?.custom ?? null;
-  const performanceData = useMemo(
-    () => (view ? { ...mergePerformanceYields(view.data, yieldsQuery.data), custom: view.custom } : null),
-    [view, yieldsQuery.data],
-  );
+  const performanceData = useMemo(() => (view ? { ...mergePerformanceYields(view.data, view.yields), custom: view.custom } : null), [view]);
 
   // Every query the figures depend on gates the page (doc/guide/stati.md). The yields gate the
-  // wait but not the failure: without them the page shows its metrics, as it always did.
+  // wait (no view without them) but not the failure: without them the page shows its metrics, as it always did.
   const inputQueries = [snapshotsQuery, assetsQuery, settingsQuery, contributionsQuery, dividendsQuery, tradesQuery] as const;
   // The reading does not gate the failure: without it the metrics are computed from the rows, up to the last closed month.
   const readState = composeReadState([...inputQueries, flagsOf(dataQuery)]);
-  const loadFailed = readState.loadFailed;
-  const loading = readState.loading || yieldsQuery.isLoading || (!loadFailed && !performanceData);
+  const loadFailed = readState.loadFailed || (!aligned && alignmentQuery.isError);
+  const loading = readState.loading || (!loadFailed && !performanceData);
 
   /**
    * «Aggiorna»: read the six collections, the expenses and the running month anew, recompute the
@@ -222,11 +224,13 @@ export function usePerformanceData(ownerId: string | undefined, range: Performan
         assetTransactionsQueryOptions(ownerId),
         dividendReceiptsQueryOptions(ownerId),
       ] as const;
+      // Asked before the lists: what they answer then is no older than the running month (`isAligned`).
+      const readingAsked = rereadExpenses(queryClient, ownerId, now);
       // Invalidated FIRST, so `fetchQuery` reads anew instead of answering from the cache; the
       // hooks above are the same entries and receive the same fresh lists.
       await Promise.all(stageOne.map((options) => queryClient.invalidateQueries({ queryKey: options.queryKey })));
       const [freshReading, freshSnapshots, freshAssets, freshSettings, freshContributions, freshTrades, freshDividends] = await Promise.all([
-        rereadExpenses(queryClient, ownerId, now),
+        readingAsked,
         queryClient.fetchQuery(stageOne[0]),
         queryClient.fetchQuery(stageOne[1]),
         queryClient.fetchQuery(stageOne[2]),
@@ -290,7 +294,7 @@ export function usePerformanceData(ownerId: string | undefined, range: Performan
     loadFailed,
     isRefreshing,
     /** A new set of inputs is being measured: the figures on screen are the previous set's. */
-    isRecomputing: dataQuery.isPlaceholderData || customQuery.isPlaceholderData || view !== measuredView,
+    isRecomputing: dataQuery.isPlaceholderData || customQuery.isPlaceholderData || view !== measured.view,
     measureRange,
     /** The chosen range could not be measured: an alert, never a verdict about a missing measure. */
     customFailed: range !== null && customFlags.isError,

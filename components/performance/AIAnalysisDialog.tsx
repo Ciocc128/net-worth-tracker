@@ -53,6 +53,12 @@ export interface AIAnalysisDialogProps {
    * the dialog was closed in between (doc/rendimenti-review/ren15b.md § 5).
    */
   reportKey: string;
+  /**
+   * Whether the reader asked for a report by the button, true once per click. The page unmounts the dialog while it
+   * waits (a new month, a failed read) and mounts it again still open: without the click nothing is requested, because
+   * every request is paid (doc/rendimenti-review/ren15b.md C22).
+   */
+  takeRequest: () => boolean;
   triggerOrigin?: string;
   /**
    * The button that opened the dialog — the page writes `event.currentTarget` into this ref at the
@@ -80,6 +86,7 @@ export function AIAnalysisDialog({
   timePeriod,
   userId,
   reportKey,
+  takeRequest,
   triggerOrigin,
   returnFocusTo,
 }: AIAnalysisDialogProps) {
@@ -93,7 +100,9 @@ export function AIAnalysisDialog({
   const [servedModel, setServedModel] = useState<string | null>(null);
   // What the text on screen (or in flight) was asked about; null while there is none.
   const [writtenFor, setWrittenFor] = useState<string | null>(null);
-  const isOutdated = writtenFor !== null && writtenFor !== reportKey;
+  // Mounted open without a click: the report of before went with the previous mount.
+  const [isReportLost, setIsReportLost] = useState(false);
+  const isOutdated = isReportLost || (writtenFor !== null && writtenFor !== reportKey);
   // The request in flight, if any. Closing the dialog aborts it (2026-09-20): until then the
   // stream ran to its end behind a closed modal — 8–14 s of paid generation nobody would read.
   // Only touched in handlers and effects, never during render.
@@ -110,6 +119,7 @@ export function AIAnalysisDialog({
     requestRef.current = request;
 
     setWrittenFor(reportKey);
+    setIsReportLost(false);
     setLoading(true);
     setAnalysis('');
     setServedModel(null);
@@ -206,7 +216,12 @@ export function AIAnalysisDialog({
   // Read by the opening effect, never its triggers: only `open` starts (or keeps) a report.
   const hasReportOrRequest = useEffectEvent(() => !isOutdated && (Boolean(analysis) || loading));
   const startAnalysis = useEffectEvent(() => {
-    fetchAnalysis();
+    if (takeRequest()) fetchAnalysis();
+    else setIsReportLost(true);
+  });
+  // The click that reopens a report still valid asks for nothing: it must not wait for the next mount.
+  const dropRequest = useEffectEvent(() => {
+    takeRequest();
   });
 
   useEffect(() => {
@@ -215,7 +230,10 @@ export function AIAnalysisDialog({
     // (the route forwards the abort to the Anthropic request). Aborting a settled request is a
     // no-op, so a finished report survives a close and is still there on reopen.
     const abortInFlight = () => requestRef.current?.abort();
-    if (hasReportOrRequest()) return abortInFlight;
+    if (hasReportOrRequest()) {
+      dropRequest();
+      return abortInFlight;
+    }
     // Deferred so the effect body itself sets no state (react-hooks/set-state-in-effect).
     const timer = setTimeout(() => {
       startAnalysis();

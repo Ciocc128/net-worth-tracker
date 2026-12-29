@@ -409,6 +409,63 @@ test('a refused report says so, with «Rigenera» beside it even when no text wa
   expect(calls).toBe(2);
 });
 
+// REN15b § 4.2 rule 6 and C22: a page left open across the last midnight of a month, with the AI report open. Codex
+// saw both on PR 421: August kept the value the list held before the evening snapshot, and the dialog, mounted again
+// after the wait, asked (and paid) for a second report by itself. The month is the server's, so its answer is put on
+// the browser's clock here.
+test('open across the month end: the closed month is read again, and the AI report is not asked twice', async ({ browser, page, baseURL }) => {
+  await setPensionToggle(false);
+  const context = await browser.newContext({ baseURL, storageState: await page.context().storageState({ indexedDB: true }), timezoneId: 'Europe/Rome', viewport: { width: 1440, height: 900 } });
+  const august = `monthly-snapshots/${UID}-2026-8`;
+  try {
+    const view = await context.newPage();
+    let capture: Record<string, unknown> = { year: 2026, month: 8, state: 'withheld', reason: 'no-copy', captureKey: 'e2e-agosto' };
+    await view.route('**/api/performance/expenses', async (route) => {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), capture } });
+    });
+    let reports = 0;
+    await view.route('**/api/ai/analyze-performance', (route) => {
+      reports += 1;
+      return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body: sseBody({ text: `Report numero ${reports}.` }, '[DONE]') });
+    });
+    await view.clock.setFixedTime(new Date('2026-08-31T21:58:00Z'));
+    await gotoPerformance(view);
+    // August is left out: 200 + 153, up to July.
+    await expect(attribution(view)).toContainText(/Il mercato ha reso \+353[\s\u00a0]*€/);
+    await view.getByRole('button', { name: 'Analizza con AI', exact: true }).locator('visible=true').click();
+    const dialog = view.getByRole('dialog');
+    await expect(dialog).toContainText('Report numero 1.');
+
+    // The evening snapshot: 100 pieces at 110 instead of 105,60, written by another session.
+    const stored = (await readDoc(august))!;
+    const etf = stored.byAsset.arrayValue!.values!.find((value) => value.mapValue!.fields!.ticker?.stringValue === 'E2EW')!.mapValue!.fields!;
+    const total = numberOf(stored.totalNetWorth) - numberOf(etf.totalValue) + 11_000;
+    Object.assign(etf, { price: { doubleValue: 110 }, totalValue: { doubleValue: 11_000 } });
+    Object.assign(stored, { totalNetWorth: { doubleValue: total } });
+    const written = await fetch(`${FIRESTORE}/${august}`, { method: 'PATCH', headers: OWNER_HEADERS, body: JSON.stringify({ fields: stored }) });
+    expect(written.ok).toBe(true);
+
+    capture = { year: 2026, month: 9, state: 'none', captureKey: 'e2e-settembre' };
+    await view.clock.setFixedTime(new Date('2026-08-31T22:00:30Z'));
+    await view.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    // 11.000 − 10.000 on the value of the evening, never the 560 of the list read before it.
+    await expect(view.locator('section', { hasText: 'Da dove viene il rendimento' }).last()).toContainText(/Il mercato ha reso \+1\.000[\s\u00a0]*€/, { timeout: 30_000 });
+    await expect(dialog).toContainText('I numeri sono cambiati: il report di prima non vale più.');
+    await expect(dialog).not.toContainText('Report numero');
+    // An absence has no event to wait for, hence the one fixed wait.
+    await view.waitForTimeout(1_000);
+    expect(reports).toBe(1);
+    await dialog.getByRole('button', { name: 'Rigenera', exact: true }).click();
+    await expect(dialog).toContainText('Report numero 2.');
+    expect(reports).toBe(2);
+  } finally {
+    await context.close();
+    seedPerformanceScenario();
+  }
+});
+
 // REN11 C8: a mounted browser must change its year and cache key at midnight in Italy,
 // including when the host still sees 31 December. The fixture has no snapshots in 2027.
 test('Italian year rollover on a mounted Rendimenti invalidates the warm YTD reading', async ({ browser, page, baseURL }) => {

@@ -44,6 +44,8 @@ export const queryKeys = {
   performance: {
     data: (userId: string, cacheKey: string) => ['performance', 'data', userId, cacheKey] as const,
     yields: (userId: string, periodsSignature: string) => ['performance', 'yields', userId, periodsSignature] as const,
+    // The lists of the closed months read again after the running month changed at `since`. Not persisted.
+    aligned: (userId: string, since: number) => ['performance', 'aligned', userId, since] as const,
     // A custom range, by its months and the same cache key. Not persisted.
     custom: (userId: string, range: string, cacheKey: string) => ['performance', 'custom', userId, range, cacheKey] as const,
   },

@@ -89,15 +89,16 @@ function pairProblem(ownerId: string, month: ItalyMonth, snapshot: StoredData, c
   if (!copy) return 'mismatch';
   if (copy.schemaVersion !== CAPTURE_SCHEMA_VERSION) return 'unreadable';
   const { capturedAt } = copy;
+  const isOfMonth = (data: StoredData) => data.userId === ownerId && data.year === month.year && data.month === month.month;
   const isSamePair =
-    copy.userId === ownerId &&
-    copy.year === month.year &&
-    copy.month === month.month &&
+    isOfMonth(snapshot) &&
+    isOfMonth(copy) &&
     copy.captureId === snapshot.captureId &&
     capturedAt instanceof Timestamp &&
     snapshot.updatedAt instanceof Timestamp &&
     snapshot.updatedAt.isEqual(capturedAt) &&
-    copy.captureDay === getItalyDateIso(calendarDate(capturedAt));
+    copy.captureDay === getItalyDateIso(calendarDate(capturedAt)) &&
+    monthIndex(italyMonthOf(calendarDate(capturedAt))) === monthIndex(month);
   if (!isSamePair) return 'mismatch';
   return copy.oversize === true ? 'oversize' : null;
 }
@@ -129,7 +130,7 @@ export async function readRunningMonthIn(tx: Transaction, ownerId: string, now: 
 
   const capturedAt = copy.capturedAt as Timestamp;
   const captureDay = copy.captureDay as string;
-  const rows = typeof copy.rows === 'string' ? readCopiedRows(copy.rows) : null;
+  const rows = typeof copy.rows === 'string' ? readCopiedRows(copy.rows, month) : null;
   if (!rows) return withheld('unreadable');
   if (hasFutureTrade(rows, captureDay)) return withheld('future-trade');
 

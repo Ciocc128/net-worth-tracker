@@ -19,6 +19,10 @@ interface SourceRules {
   date: string;
   /** Dates a reader revives, beside the first; may be absent. */
   otherDates: string[];
+  /** The instant that puts the row in the month of the copy, as the writer chose it. */
+  monthDate: (row: Record<string, unknown>) => unknown;
+  /** Texts without which the row belongs to nothing, or nobody can say which way it counts. */
+  names: string[];
   /** Figures without which the row means nothing, and those that may be absent. */
   figures: string[];
   otherFigures: string[];
@@ -30,6 +34,8 @@ const RULES: Record<CaptureSourceName, SourceRules> = {
   expenses: {
     date: 'date',
     otherDates: ['createdAt', 'updatedAt'],
+    monthDate: (row) => row.date,
+    names: ['type'],
     figures: ['amount'],
     otherFigures: [],
     fields: [
@@ -40,13 +46,18 @@ const RULES: Record<CaptureSourceName, SourceRules> = {
   trades: {
     date: 'date',
     otherDates: ['createdAt', 'updatedAt'],
-    figures: ['quantity', 'pricePerUnit'],
-    otherFigures: ['priceEur', 'fees', 'withheldTaxEur', 'indexationCoefficient'],
+    monthDate: (row) => row.date,
+    names: ['assetId', 'type'],
+    // Without `priceEur` the flow of the purchase is not a number: every trade is written with it.
+    figures: ['quantity', 'pricePerUnit', 'priceEur'],
+    otherFigures: ['fees', 'withheldTaxEur', 'indexationCoefficient'],
     fields: ['id', 'userId', 'assetId', 'type', 'linkedCashAssetId', 'settlementSkipped', 'feeExpenseId', 'isBaseline'],
   },
   dividends: {
     date: 'paymentDate',
     otherDates: [],
+    monthDate: (row) => row.paymentDate,
+    names: ['assetId'],
     figures: ['netAmount'],
     otherFigures: ['netAmountEur', 'grossAmount', 'grossAmountEur', 'taxAmount', 'taxAmountEur', 'exchangeRate'],
     fields: ['id', 'assetId', 'expenseId', 'currency'],
@@ -54,6 +65,9 @@ const RULES: Record<CaptureSourceName, SourceRules> = {
   contributions: {
     date: 'date',
     otherDates: ['createdAt'],
+    // The month the fund's value moved in (`valueEffectMonth`), not the accounting one.
+    monthDate: (row) => row.createdAt ?? row.date,
+    names: ['assetId', 'source'],
     figures: ['amount'],
     otherFigures: ['taxYear'],
     fields: ['id', 'userId', 'assetId', 'source', 'deductible', 'linkedExpenseId', 'sourceCashAssetId'],
@@ -62,15 +76,22 @@ const RULES: Record<CaptureSourceName, SourceRules> = {
 
 const isAbsent = (value: unknown) => value === undefined || value === null;
 
-/** An ISO string cut to the millisecond, or null. The copy keeps nine decimals where the stored instant had them. */
+/**
+ * An ISO instant cut to the millisecond, or null. The copy keeps nine decimals where the stored instant had them.
+ * Read back and compared: `Date.parse` takes 30 February for 2 March.
+ */
 function isoDate(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const cut = value.replace(/(\.\d{3})\d+Z$/, '$1Z');
-  return Number.isNaN(Date.parse(cut)) ? null : cut;
+  const cut = value.replace(/(\.\d{3})\d+Z$/, '$1Z').replace(/(:\d{2})Z$/, '$1.000Z');
+  const instant = Date.parse(cut);
+  return !Number.isNaN(instant) && new Date(instant).toISOString() === cut ? cut : null;
 }
 
-/** A copied row checked and reduced to what a reader uses, or null when a date or a figure is not one. */
-function readRow(row: unknown, rules: SourceRules): CapturedRow | null {
+/**
+ * A copied row checked and reduced to what a reader uses, or null when a date, a name or a figure is not one, or the
+ * row is not of the month copied.
+ */
+function readRow(row: unknown, rules: SourceRules, month: ItalyMonth): CapturedRow | null {
   if (!row || typeof row !== 'object') return null;
   const source = row as Record<string, unknown>;
   if (typeof source.id !== 'string' || source.id === '' || isoDate(source.createTime) === null) return null;
@@ -82,6 +103,9 @@ function readRow(row: unknown, rules: SourceRules): CapturedRow | null {
     if (date === null) return null;
     out[field] = date;
   }
+  const monthDate = isoDate(rules.monthDate(source));
+  if (monthDate === null || monthIndex(italyMonthOf(new Date(monthDate))) !== monthIndex(month)) return null;
+  if (rules.names.some((field) => typeof source[field] !== 'string' || source[field] === '')) return null;
   for (const field of [...rules.figures, ...rules.otherFigures]) {
     if (isAbsent(source[field]) && !rules.figures.includes(field)) continue;
     if (typeof source[field] !== 'number' || !Number.isFinite(source[field])) return null;
@@ -92,8 +116,8 @@ function readRow(row: unknown, rules: SourceRules): CapturedRow | null {
   return out as CapturedRow;
 }
 
-/** The four lists of a copy, or null when one of them cannot be trusted (`unreadable`). */
-export function readCopiedRows(json: string): CapturedRows | null {
+/** The four lists of the copy of `month`, or null when one of them cannot be trusted (`unreadable`). */
+export function readCopiedRows(json: string, month: ItalyMonth): CapturedRows | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
@@ -105,7 +129,7 @@ export function readCopiedRows(json: string): CapturedRows | null {
   for (const name of CAPTURE_SOURCES) {
     const list = (parsed as Record<string, unknown>)[name];
     if (!Array.isArray(list)) return null;
-    const rows = list.map((row) => readRow(row, RULES[name]));
+    const rows = list.map((row) => readRow(row, RULES[name], month));
     if (rows.some((row) => row === null)) return null;
     out[name] = rows as CapturedRow[];
     if (new Set(out[name].map((row) => row.id)).size !== list.length) return null;

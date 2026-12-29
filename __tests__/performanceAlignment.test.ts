@@ -1,0 +1,239 @@
+/**
+ * What Rendimenti may draw together (doc/rendimenti-review/ren15b.md § 4.2 rule 6, §§ 5–6; Codex's review of PR 421,
+ * D3, B1, B2): the lists of the closed months are never older than the running month they stand beside, and a view
+ * holds the yields of its own windows. Real queries, real service, no browser: the options are what the hook mounts.
+ *
+ * A page is open since 11:00 with its four lists; another session, or the evening snapshot, changes what they say.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+
+const { fetchReading } = vi.hoisted(() => ({ fetchReading: vi.fn() }));
+vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
+vi.mock('@/lib/services/performanceReadingClient', () => ({ fetchPerformanceReading: fetchReading, readPerformanceFlows: vi.fn() }));
+vi.mock('@/lib/services/performanceYieldsService', () => ({ fetchPerformanceYields: vi.fn() }));
+
+import {
+  canStay,
+  isAligned,
+  measureView,
+  performanceAlignmentQueryOptions,
+  performanceReadingQueryOptions,
+  resolveExpenseReading,
+  type ExpenseReading,
+  type KnownReading,
+  type PerformanceView,
+} from '@/lib/query/performanceQueries';
+import { calculatePerformanceForPeriod, resolvePerformanceSetup, type PerformanceInputs, type PerformanceSetup } from '@/lib/services/performanceService';
+import { queryKeys } from '@/lib/query/queryKeys';
+import { sumDividendsByAsset } from '@/lib/utils/performanceAttribution';
+import { unreachableCapture, type RunningMonthCapture } from '@/lib/utils/runningMonth';
+import type { PerformanceYields } from '@/lib/utils/dividendYield';
+import type { PerformanceData, PerformanceMetrics } from '@/types/performance';
+
+const OWNER = 'u1';
+const at = (iso: string) => vi.setSystemTime(new Date(iso));
+const snap = (month: number, value: number) => ({
+  userId: OWNER, year: 2025, month, totalNetWorth: value, liquidNetWorth: value, illiquidNetWorth: 0, byAssetClass: {}, byAsset: [], assetAllocation: {},
+  createdAt: new Date(Date.UTC(2025, month - 1, 28, 18)),
+});
+const coupon = (iso: string) => ({ assetId: 'etf', paymentDate: new Date(iso), grossAmount: 50, taxAmount: 13, netAmount: 37, currency: 'EUR' });
+const ready = (captureKey: string, value: number, dividends: unknown[]): RunningMonthCapture => ({
+  year: 2025, month: 3, state: 'ready', captureKey, captureDay: '2025-03-10', snapshot: JSON.parse(JSON.stringify(snap(3, value))),
+  sources: { expenses: [], trades: [], dividends: JSON.parse(JSON.stringify(dividends)), contributions: [] },
+});
+
+/** What the database holds, and how many times each list was read from it. */
+let stored: { snapshots: unknown[]; trades: unknown[]; dividends: unknown[]; contributions: unknown[] };
+let reads: string[];
+let client: QueryClient;
+const list = (name: keyof typeof stored, queryKey: readonly unknown[]) => ({ queryKey, queryFn: async () => { reads.push(name); return [...stored[name]]; } });
+const LISTS = [
+  list('snapshots', queryKeys.snapshots.all(OWNER)),
+  list('trades', queryKeys.assetTransactions.all(OWNER)),
+  list('dividends', queryKeys.dividendReceipts.all(OWNER)),
+  list('contributions', queryKeys.pensionContributions.all(OWNER)),
+];
+
+/** The reading asked now, as the hook receives it; `capture` null = the route is down. */
+async function read(capture: RunningMonthCapture | null): Promise<ExpenseReading> {
+  if (capture) fetchReading.mockResolvedValueOnce({ fingerprint: 'fp', capture });
+  else fetchReading.mockRejectedValueOnce(new Error('down'));
+  const options = performanceReadingQueryOptions(OWNER, new Date());
+  await client.fetchQuery(options).catch(() => undefined);
+  return resolveExpenseReading(client.getQueryState(options.queryKey), new Date())!;
+}
+const states = () => LISTS.map(({ queryKey }) => client.getQueryState(queryKey)!);
+/** What the hook does before it measures: the lists that are behind are read again. */
+async function align(reading: ExpenseReading): Promise<PerformanceSetup> {
+  if (!isAligned(reading, states())) await client.fetchQuery(performanceAlignmentQueryOptions(OWNER, reading.since!, LISTS));
+  expect(isAligned(reading, states())).toBe(true);
+  return setupOf(reading);
+}
+function setupOf(reading: ExpenseReading): PerformanceSetup {
+  const [snapshots, trades, dividends, contributions] = states().map((state) => state.data);
+  return resolvePerformanceSetup({ snapshots, trades, dividends, contributions, assets: [], settings: { riskFreeRate: 0 } } as unknown as PerformanceInputs, reading.capture, new Date());
+}
+const measure = ({ base, returnFlows, captureDay, now }: PerformanceSetup) =>
+  calculatePerformanceForPeriod(OWNER, base.snapshots, 'ALL', 0, undefined, undefined, [], undefined, base.pensionFlows, base.portfolioFlows, returnFlows, now, captureDay);
+const attributed = (setup: PerformanceSetup) => sumDividendsByAsset(setup.measured.dividends, new Date('2025-02-01'), new Date('2025-03-31')).get('etf');
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  client = new QueryClient();
+  reads = [];
+  fetchReading.mockReset();
+  stored = { snapshots: [snap(1, 1000), snap(2, 1000), snap(3, 1000)], trades: [], dividends: [], contributions: [] };
+});
+afterEach(() => {
+  client.clear();
+  vi.useRealTimers();
+});
+/** The page as it was opened: the reading and the four lists. */
+async function openPage(capture: RunningMonthCapture): Promise<ExpenseReading> {
+  const reading = await read(capture);
+  await Promise.all(LISTS.map((options) => client.fetchQuery(options)));
+  expect(isAligned(reading, states())).toBe(true);
+  reads = [];
+  return reading;
+}
+
+describe('the lists of the closed months follow the running month (D3, B1)', () => {
+  it('B17 — open across the midnight of the 31st: March closes on the evening\'s 1500, not on the 1010 of before: +50%, never +1%', async () => {
+    stored.snapshots = [snap(2, 1000), snap(3, 1010)];
+    at('2025-03-31T11:00:00Z');
+    await openPage(ready('march', 1010, []));
+    stored.snapshots = [snap(2, 1000), snap(3, 1500)];
+    at('2025-03-31T22:00:30Z');
+    const april = await read({ year: 2025, month: 4, state: 'none', captureKey: 'april' });
+
+    expect(isAligned(april, states())).toBe(false);
+    expect((await measure(setupOf(april))).roi).toBeCloseTo(1, 6);
+    expect((await measure(await align(april))).roi).toBeCloseTo(50, 6);
+  });
+
+  it('a dividend of February moved to 5 March and recaptured by another session counts once: 50, never 100', async () => {
+    stored.dividends = [coupon('2025-02-20T11:00:00Z')];
+    at('2025-03-10T19:00:00Z');
+    expect(attributed(await align(await openPage(ready('k1', 1000, []))))).toBe(50);
+    stored.dividends = [coupon('2025-03-05T11:00:00Z')];
+    at('2025-03-10T19:02:00Z');
+    const recaptured = await read(ready('k2', 1000, [{ id: 'coupon', ...coupon('2025-03-05T11:00:00Z') }]));
+
+    expect(attributed(setupOf(recaptured))).toBe(100);
+    expect(attributed(await align(recaptured))).toBe(50);
+    expect([...reads].sort()).toEqual(['contributions', 'dividends', 'snapshots', 'trades']);
+  });
+
+  it('the way back, a copied one moved to February, is not lost: 50, never nothing; and again when it returns', async () => {
+    const inMarch = [{ id: 'coupon', ...coupon('2025-03-05T11:00:00Z') }];
+    stored.dividends = [coupon('2025-03-05T11:00:00Z')];
+    at('2025-03-10T19:00:00Z');
+    await openPage(ready('k1', 1000, inMarch));
+    stored.dividends = [coupon('2025-02-20T11:00:00Z')];
+    at('2025-03-10T19:02:00Z');
+    const moved = await read(ready('k1-less-coupon', 1000, []));
+    expect(attributed(setupOf(moved))).toBeUndefined();
+    expect(attributed(await align(moved))).toBe(50);
+
+    // The same running month as the first one, by its name: the lists have to follow it all the same.
+    stored.dividends = [coupon('2025-03-05T11:00:00Z')];
+    at('2025-03-10T19:04:00Z');
+    const back = await read(ready('k1', 1000, inMarch));
+    expect(attributed(setupOf(back))).toBe(100);
+    expect(attributed(await align(back))).toBe(50);
+  });
+
+  it('reads nothing again while the running month is the same, the next day included, nor what is already recent', async () => {
+    at('2025-03-10T19:00:00Z');
+    const first = await openPage(ready('k1', 1000, []));
+    at('2025-03-10T19:30:00Z');
+    expect((await read(ready('k1', 1000, []))).since).toBe(first.since);
+    at('2025-03-11T08:00:00Z');
+    const nextDay = await read(ready('k1', 1000, []));
+    expect(nextDay.since).toBe(first.since);
+    expect(isAligned(nextDay, states())).toBe(true);
+
+    at('2025-03-11T19:00:00Z');
+    const evening = await read(ready('k2', 1000, []));
+    await client.fetchQuery({ ...LISTS[0], staleTime: 0 });
+    reads = [];
+    await align(evening);
+    expect([...reads].sort()).toEqual(['contributions', 'dividends', 'trades']);
+  });
+
+  it('the route down over a known reading leaves the lists as they are; on a new month they are read again', async () => {
+    at('2025-03-31T11:00:00Z');
+    await openPage(ready('k1', 1000, []));
+    at('2025-03-31T12:00:00Z');
+    expect(isAligned(await read(null), states())).toBe(true);
+    at('2025-03-31T22:00:30Z');
+    expect(isAligned(await read(null), states())).toBe(false);
+  });
+
+  it('a reading kept by an older version of the app vouches for no list, and the next one does', async () => {
+    at('2025-03-10T11:00:00Z');
+    await openPage(ready('k1', 1000, []));
+    const options = performanceReadingQueryOptions(OWNER, new Date());
+    client.setQueryData<KnownReading>(options.queryKey, { fingerprint: 'fp', capture: ready('k1', 1000, []) });
+    expect(isAligned(resolveExpenseReading(client.getQueryState(options.queryKey), new Date())!, states())).toBe(false);
+    at('2025-03-10T11:05:00Z');
+    await align(await read(ready('k1', 1000, [])));
+  });
+
+  it('a list that cannot be read again is a failure, not older figures', async () => {
+    at('2025-03-10T19:00:00Z');
+    await openPage(ready('k1', 1000, []));
+    at('2025-03-10T19:02:00Z');
+    const { since } = await read(ready('k2', 1000, []));
+    const broken = [{ ...LISTS[0], queryFn: async () => { throw new Error('offline'); } }];
+    await expect(client.fetchQuery({ ...performanceAlignmentQueryOptions(OWNER, since!, broken), retry: false })).rejects.toThrow('offline');
+  });
+});
+
+describe('a view holds the yields of its own windows (B2, C21)', () => {
+  const NOW = new Date('2025-03-10T19:00:00Z');
+  const reading = (capture: RunningMonthCapture): ExpenseReading => ({ fingerprint: 'fp', capture, readAt: 1, since: 1 });
+  const setup = (capture: RunningMonthCapture) =>
+    resolvePerformanceSetup({ snapshots: [snap(1, 1000), snap(2, 1000)], assets: [], settings: null, contributions: [], trades: [], dividends: [] } as unknown as PerformanceInputs, capture, NOW);
+  const payload = (captureKey: string) => ({ captureKey }) as PerformanceData;
+  const yoc = (value: number) => ({ ytd: { yocGross: value } as PerformanceYields });
+  const MARCH = ready('k1', 1000, []);
+  const input = (capture: RunningMonthCapture, more: Partial<Parameters<typeof measureView>[0]> = {}) => ({
+    ownerId: OWNER, now: NOW, reading: reading(capture), setup: setup(capture), data: payload(capture.captureKey), yields: { data: yoc(5), isSettled: true }, range: null, custom: undefined, ...more,
+  });
+  const whole = measureView(input(MARCH)).view as PerformanceView;
+
+  it('waits for the yields of the new windows: never the new figures with the old yields, or the reverse', () => {
+    const next = ready('k2', 1000, []);
+    expect(measureView(input(next, { yields: { data: undefined, isSettled: false } }))).toEqual({ view: null, isWhole: false });
+    expect(canStay(whole, input(next))).toBe(true);
+    expect(whole.yields).toEqual(yoc(5));
+    expect(measureView(input(next, { yields: { data: yoc(2), isSettled: true } }))).toMatchObject({ isWhole: true, view: { data: { captureKey: 'k2' }, yields: yoc(2) } });
+    // A yield that could not be read leaves the metrics without it.
+    expect(measureView(input(next, { yields: { data: undefined, isSettled: true } })).isWhole).toBe(true);
+  });
+
+  it('draws no payload of another running month, and a range only when its own is in', () => {
+    expect(measureView(input(MARCH, { data: payload('k0') })).view).toBeNull();
+    const range = { start: { year: 2025, month: 1 }, end: { year: 2025, month: 2 } };
+    expect(measureView(input(MARCH, { range }))).toMatchObject({ isWhole: false, view: { custom: null } });
+    expect(measureView(input(MARCH, { range, custom: { captureKey: 'k0' } as PerformanceMetrics })).isWhole).toBe(false);
+    expect(measureView(input(MARCH, { range, custom: { captureKey: 'k1' } as PerformanceMetrics })).isWhole).toBe(true);
+  });
+
+  it('C21 — when the route stops answering, a view that measured the running month goes; one of closed months stays', () => {
+    const down = input(unreachableCapture(NOW));
+    expect(canStay(whole, down)).toBe(false);
+    const closed = measureView(input({ year: 2025, month: 3, state: 'none', captureKey: 'none' })).view;
+    expect(canStay(closed, down)).toBe(true);
+  });
+
+  it('never stays for another account, range or month', () => {
+    const same = input(MARCH);
+    expect(canStay(null, same)).toBe(false);
+    expect(canStay(whole, { ...same, ownerId: 'u2' })).toBe(false);
+    expect(canStay(whole, { ...same, range: { start: { year: 2025, month: 1 }, end: { year: 2025, month: 2 } } })).toBe(false);
+    expect(canStay(whole, { ...same, now: new Date('2025-03-31T22:00:00Z') })).toBe(false);
+  });
+});

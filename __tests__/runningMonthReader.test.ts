@@ -23,14 +23,17 @@ import { POST } from '@/app/api/performance/expenses/route';
 import { POST as manualRoute } from '@/app/api/portfolio/snapshot/manual/route';
 import { createPortfolioSnapshot } from '@/lib/server/portfolioSnapshot';
 import { rebuildAllExpenseTotals } from '@/lib/server/expenseTotals';
+import { readPerformanceExpenses } from '@/lib/server/performanceExpenses';
 import { calculatePerformanceForPeriod, prepareMonthlyReturnsHeatmap, resolvePerformanceSetup, type PerformanceInputs } from '@/lib/services/performanceService';
 import { dividendReceiptsFromDocs } from '@/lib/services/dividendReceiptsService';
+import { AGGREGATED_ROW_PREFIX } from '@/lib/utils/expenseTotals';
 import { externalFlowOf } from '@/lib/utils/cashFlowMap';
 import { MAX_CHANGED_EXPENSE_ROWS } from '@/lib/utils/expenseFingerprint';
 import { attributePeriodReturn, sumDividendsByAsset } from '@/lib/utils/performanceAttribution';
 import { fromPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
 import { measuredExpenses } from '@/lib/utils/runningMonth';
 import { snapshotFromData } from '@/lib/utils/snapshotDocument';
+import type { Expense } from '@/types/expenses';
 import type { TimePeriod } from '@/types/performance';
 
 const UID = 'owner-1';
@@ -93,17 +96,19 @@ const list = (collection: string) => [...fake.docs.entries()].filter(([path]) =>
 const revived = <T,>(collection: string) =>
   list(collection).map(({ id, data }) => ({ id, ...Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value instanceof Timestamp ? value.toDate() : value])) })) as T[];
 
+let settings: Record<string, unknown> = {};
+const dividendCategory = () => ('dividendIncomeCategoryId' in settings ? (settings.dividendIncomeCategoryId as string | undefined) : DIV);
+
 async function ask(mode: 'fingerprint' | 'flows' = 'flows'): Promise<PerformanceExpensesAnswer> {
-  const request = new NextRequest('http://localhost/api/performance/expenses', { method: 'POST', headers: bearer(UID), body: JSON.stringify({ ownerId: UID, mode, ...(mode === 'flows' ? { dividendCategoryId: DIV } : {}) }) });
+  const request = new NextRequest('http://localhost/api/performance/expenses', { method: 'POST', headers: bearer(UID), body: JSON.stringify({ ownerId: UID, mode, ...(mode === 'flows' ? { dividendCategoryId: dividendCategory() } : {}) }) });
   const response = await POST(request);
   expect(response.status).toBe(200);
   return response.json();
 }
 
-let settings: Record<string, unknown> = {};
 
-/** What Rendimenti shows if opened now. */
-async function open(period: TimePeriod = 'ALL') {
+/** What Rendimenti shows if opened now, on the rows of the route or on `rows`. */
+async function open(period: TimePeriod = 'ALL', rows?: Expense[]) {
   const now = new Date();
   const answer = await ask();
   const inputs = {
@@ -116,9 +121,9 @@ async function open(period: TimePeriod = 'ALL') {
   } as unknown as PerformanceInputs;
   const setup = resolvePerformanceSetup(inputs, answer.capture, now);
   const { base } = setup;
-  const expenses = measuredExpenses(answer.rows!.map(fromPerformanceExpenseWire), answer.capture, now);
+  const expenses = measuredExpenses(rows ?? answer.rows!.map(fromPerformanceExpenseWire), answer.capture, now);
   const metrics = await calculatePerformanceForPeriod(
-    UID, base.snapshots, period, 0, undefined, undefined, expenses, DIV, base.pensionFlows, base.portfolioFlows, setup.returnFlows, now, setup.captureDay,
+    UID, base.snapshots, period, 0, undefined, undefined, expenses, dividendCategory(), base.pensionFlows, base.portfolioFlows, setup.returnFlows, now, setup.captureDay,
   );
   const months = metrics.hasInsufficientData ? [] : prepareMonthlyReturnsHeatmap(base.snapshots, metrics.cashFlows).flatMap((year) => year.months.map((m) => ({ ...m, year: year.year })));
   const returnOf = (month: number) => months.find((m) => m.month === month && m.year === 2025)?.return ?? null;
@@ -325,15 +330,25 @@ describe('a movement that changes month after the snapshot (D-REN78)', () => {
     setClock(NEXT_DAY);
   };
 
-  it.each([['rows', false], ['daily totals (B11)', true]])('B1 — the copied salary of 200 moved to 25 February counts there only, from the %s', async (_label, inTotals) => {
+  /** Where February's figures come from: the row itself, its month in the totals, its day in the cells of REN15a. */
+  const SOURCES: Array<[string, null | 'month' | 'day', string]> = [
+    ['rows', null, 'salary'],
+    ['monthly totals', 'month', `${AGGREGATED_ROW_PREFIX}2025-02:0`],
+    ['daily cells (B11)', 'day', `${AGGREGATED_ROW_PREFIX}2025-02-25:0`],
+  ];
+  it.each(SOURCES)('B1 — the copied salary of 200 moved to 25 February counts there only, from the %s', async (_label, totals, id) => {
     await history(1000, 1200, () => movement('salary', '03-05', 200));
     const before = await open();
     change('expenses/salary', { date: day('02-25') });
-    if (inTotals) {
+    if (totals) {
+      // Two days later the change is older than the check's margin: the totals are trusted, no row of February is read.
+      setClock('2025-03-13T11:00:00Z');
       await rebuildAllExpenseTotals(UID);
       fake.set(`expense-totals-meta/${UID}`, { userId: UID, lastVerifiedAt: Timestamp.fromDate(new Date(Date.now() - 3_600_000)) });
     }
-    const page = await open();
+    const { rows } = await readPerformanceExpenses(UID, { dividendCategoryId: DIV, dated: totals === 'day' ? true : undefined });
+    expect(rows.map((row) => row.id)).toEqual([id]);
+    const page = await open('ALL', rows);
     // February: (1000 − 1000 − 200) / (1000 + 100). March: (1200 − 1000) / 1000.
     expect(page.returnOf(2)).toBeCloseTo(-200 / 11, 6);
     expectMarch(page, 20, 0);
@@ -428,7 +443,7 @@ describe('a part of the net worth: measured flows (M)', () => {
     setClock(NEXT_DAY);
   };
 
-  it('REN15.2, REN15.2b, C7 — an internal purchase of 300 after the snapshot is not capital that left: 0% before and after the next', async () => {
+  it('REN15.2, REN15.2b — an internal purchase of 300 after the snapshot is not capital that left: 0% before and after the next', async () => {
     await start();
     await captured();
     setClock('2025-03-10T20:00:00Z');
@@ -488,7 +503,8 @@ describe('a part of the net worth: measured flows (M)', () => {
     expectMarch(await open(), 0, -400);
   });
 
-  it('A9, A14, A15 — a coupon with no row was not paid: 0%, and nothing in the attribution', async () => {
+  it.each([['A9, A14', DIV], ['with no dividend category chosen (A15)', undefined]])('%s — a coupon with no row was not paid: 0%%, and nothing in the attribution', async (_label, dividendIncomeCategoryId) => {
+    settings = { dividendIncomeCategoryId };
     await start();
     await coupon('03-09');
     await captured();
@@ -614,7 +630,7 @@ describe('a pension fund in the base (P)', () => {
     expectMarch(await open(), 0, 0);
   });
 
-  it('A8, C12 — a copied TFR deleted: F = 100, 0%, and nothing attributed to the fund', async () => {
+  it('A8 — a copied TFR deleted: F = 100, 0%, and nothing attributed to the fund', async () => {
     await start({ fondo: 2000 });
     await contribution('tfr', 100);
     await captured({ fondo: 2100 });
@@ -663,6 +679,14 @@ describe('when the month is left out (§ 4.1, D-REN79)', () => {
     setClock(NEXT_DAY);
   };
   const row = { id: 'x', createTime: '2025-03-05T11:00:00.000000000Z', date: '2025-03-05T11:00:00.000Z', amount: 50, type: 'income' };
+  const bought = { ...row, type: 'buy', assetId: 'etf', quantity: 1, pricePerUnit: 100, priceEur: 100 };
+  const paidIn = { ...row, type: undefined, assetId: 'fondo', source: 'tfr' };
+
+  it('a contribution counts by the month it moved the fund, whatever month it is accounted in', async () => {
+    await threeMonths();
+    editRows((rows) => rows.contributions.push({ ...paidIn, date: '2025-01-31T11:00:00.000Z', createdAt: '2025-03-05T11:00:00.000Z' }));
+    expect((await open()).capture.state).toBe('ready');
+  });
 
   it('B3 — no copy: +21% on the period, which ends on 28 February', async () => {
     await threeMonths();
@@ -689,6 +713,14 @@ describe('when the month is left out (§ 4.1, D-REN79)', () => {
     ['another capture (B15)', 'mismatch', () => editCopy({ captureId: 'other' })],
     ['no copy at all', 'mismatch', () => drop(COPY)],
     ['a copy of another month', 'mismatch', () => editCopy({ month: 2 })],
+    ['a snapshot of another month', 'mismatch', () => fake.set(MARCH, { ...fake.get(MARCH)!, month: 4 })],
+    ['a snapshot of another year', 'mismatch', () => fake.set(MARCH, { ...fake.get(MARCH)!, year: 2024 })],
+    ['a snapshot of another account', 'mismatch', () => fake.set(MARCH, { ...fake.get(MARCH)!, userId: 'other' })],
+    ['a pair read in another month', 'mismatch', () => {
+      const capturedAt = Timestamp.fromDate(new Date('2025-02-27T18:00:00Z'));
+      editCopy({ capturedAt, captureDay: '2025-02-27' });
+      fake.set(MARCH, { ...fake.get(MARCH)!, updatedAt: capturedAt });
+    }],
     ['a copy of another account', 'mismatch', () => editCopy({ userId: 'other' })],
     ['a day that is not the reading\'s', 'mismatch', () => editCopy({ captureDay: '2025-03-09' })],
     ['a snapshot rewritten by something else', 'mismatch', () => fake.set(MARCH, { ...fake.get(MARCH)!, updatedAt: Timestamp.now() })],
@@ -697,9 +729,17 @@ describe('when the month is left out (§ 4.1, D-REN79)', () => {
     ['a broken text (C17)', 'unreadable', () => editCopy({ rows: '{"expenses":[' })],
     ['a missing list', 'unreadable', () => editRows((rows) => delete (rows as Record<string, unknown>).trades)],
     ['a date that is not one', 'unreadable', () => editRows((rows) => rows.expenses.push({ ...row, date: 'ieri' }))],
+    ['a day that does not exist', 'unreadable', () => editRows((rows) => rows.expenses.push({ ...row, date: '2025-02-30T11:00:00.000Z' }))],
+    ['an expense of another month', 'unreadable', () => editRows((rows) => rows.expenses.push({ ...row, date: '2025-02-25T11:00:00.000Z' }))],
+    ['a trade of another month', 'unreadable', () => editRows((rows) => rows.trades.push({ ...bought, date: '2025-04-02T11:00:00.000Z' }))],
+    ['a dividend of another month', 'unreadable', () => editRows((rows) => rows.dividends.push({ id: 'x', createTime: row.createTime, assetId: 'etf', netAmount: 37, paymentDate: '2025-02-25T11:00:00.000Z' }))],
+    ['a contribution that moved the fund in another month', 'unreadable', () => editRows((rows) => rows.contributions.push({ ...paidIn, createdAt: '2025-02-25T11:00:00.000Z' }))],
+    ['a trade without its price in euro', 'unreadable', () => editRows((rows) => rows.trades.push({ ...bought, priceEur: undefined }))],
+    ['a trade of no instrument', 'unreadable', () => editRows((rows) => rows.trades.push({ ...bought, assetId: undefined }))],
+    ['a movement of no kind', 'unreadable', () => editRows((rows) => rows.expenses.push({ ...row, type: undefined }))],
     ['a figure that is not one', 'unreadable', () => editRows((rows) => rows.expenses.push({ ...row, amount: '50' }))],
     ['the same id twice', 'unreadable', () => editRows((rows) => rows.expenses.push(row, row))],
-    ['a trade after the day of the snapshot', 'future-trade', () => editRows((rows) => rows.trades.push({ ...row, date: '2025-03-12T11:00:00.000Z', quantity: 1, pricePerUnit: 100 }))],
+    ['a trade after the day of the snapshot', 'future-trade', () => editRows((rows) => rows.trades.push({ ...bought, date: '2025-03-12T11:00:00.000Z' }))],
   ])('%s: %s, and the closed months stand', async (_label, reason, breakIt) => {
     await threeMonths();
     const ready = await open();
