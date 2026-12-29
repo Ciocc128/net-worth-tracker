@@ -188,7 +188,7 @@ interface MosaicCanvasProps {
   ariaLabel: string;
 }
 
-/** Where every cell sits, and which ones carry no label (listed under the mosaic). */
+/** Where every cell sits, for the drawing and for the line under the mosaic. */
 function mosaicGeometry(mosaic: BudgetMosaic, width: number, height: number, framed: boolean) {
   const frame = framed ? mosaic.frame : null;
   const pad = frame ? PAD : 0;
@@ -244,7 +244,7 @@ export function MosaicCanvas({
               onPointerLeave: () => setShown((k) => (k === cell.key ? null : k)),
               onFocus: (e: FocusEvent<HTMLElement>) => e.currentTarget.matches(':focus-visible') && setShown(cell.key),
               onBlur: () => setShown((k) => (k === cell.key ? null : k)),
-              // Content on hover or focus can be dismissed without moving (WCAG 1.4.13).
+              // Escape closes the popover of the focused cell; a hover one closes by moving the pointer away.
               onKeyDown: (e: KeyboardEvent) => e.key === 'Escape' && setShown(null),
             };
       const style = {

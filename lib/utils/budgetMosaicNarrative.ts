@@ -169,7 +169,7 @@ export function describeScheduledDays(days: readonly number[], undated = false):
   return parts.length === 0 ? '' : `in calendario ${joinNames(parts)}`;
 }
 
-/** A cell as the line under the mosaic and its tip name it: «Bollette 30 € (in calendario il 20)», «Trasporti 50 di 150 €». */
+/** A cell as the line under the mosaic and its accessible name say it: «Bollette 30 € (in calendario il 20)», «Trasporti 50 di 150 €». */
 export function describeCellShort(cell: MosaicCell): string {
   const fig = describeCellFigure(cell);
   const base = `${cell.label} ${fig.used}${fig.of ? ` ${fig.of}` : ''}`;
@@ -181,7 +181,7 @@ export function describeCellShort(cell: MosaicCell): string {
   return parts.length > 0 ? `${base} (${parts.join(', ')})` : base;
 }
 
-/** The popover of a cell that cannot say its figure (§ 5.5 rule 8b): name, figure, what is left or past, calendar. */
+/** The popover of a cell that cannot say its figure (§ 5.5 rule 8): name, figure, what is left or past, calendar. */
 export function describeCellBubble(cell: MosaicCell): { title: string; figure: string; lines: string[] } {
   const fig = describeCellFigure(cell);
   const lines: string[] = [];
