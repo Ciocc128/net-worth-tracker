@@ -337,10 +337,11 @@ export const isBought = (position: { targetPercentage: number }): boolean => pos
 
 /**
  * B of § 5.3: the total the weights are measured on. Only what the plan buys counts (D-SP29): the value of an
- * instrument at weight 0 must not move the installments of the others.
+ * instrument at weight 0 must not move the installments of the others. L comes last: added first, it moves the last
+ * bits, and a tie between two shares is then broken the other way.
  */
 export function planBaseEur(states: PositionState[], L: number): number {
-  return states.reduce((sum, s) => (isBought(s) ? sum + s.currentValueEur : sum), L);
+  return states.filter(isBought).reduce((sum, s) => sum + s.currentValueEur, 0) + L;
 }
 
 /**
@@ -551,7 +552,7 @@ export function amountToday(line: InstallmentLine, asset: Asset | undefined, pri
  * list they were resolved with), so only the lines still to do are added.
  *
  * Two totals (D-SP30): an instrument's weight is a share of what the plan BUYS, the classes and the leverage are the
- * whole portfolio's.
+ * whole portfolio's (`portfolioPositions`), which is why `assetsById` must hold every asset.
  */
 export function projectPlanOutcome(
   states: PositionState[],
@@ -595,7 +596,7 @@ export function projectPlanOutcome(
   const pendingSale = sharesToSell(disposals);
   let totalNotional = 0;
   let totalMarket = 0;
-  for (const memberId of positions.flatMap((position) => position.memberAssetIds)) {
+  for (const memberId of portfolioPositions({ positions, disposals }, [...assetsById.values()], deps).flatMap((position) => position.memberAssetIds)) {
     const member = assetsById.get(memberId);
     if (!member) continue;
     const marketEur = valueAfterSales(member, pendingSale, deps) + (purchasedByAsset[memberId] ?? 0);
@@ -636,10 +637,24 @@ export function withHeld(positions: PlanPosition[], allAssets: Asset[], deps: Pl
   ];
 }
 
-/** The plan's positions and the held instruments it does not know, less those it sells whole: the portfolio at its end. */
+/**
+ * The portfolio at the plan's end: its positions and the held instruments it does not know, less those it sells whole.
+ * The role is today's, not the one an instrument had when it entered the plan: an excluded one is out, and one the
+ * plan does not buy counts only while tradable, the rule `withHeld` adds it by.
+ */
 export function portfolioPositions(plan: Pick<AccumulationPlan, 'positions' | 'disposals'>, allAssets: Asset[], deps: PlanDeps): PlanPosition[] {
   const soldWhole = new Set(plan.disposals.filter((d) => d.status === 'planned' && d.quantity === undefined).map((d) => d.assetId));
-  return withHeld(plan.positions, allAssets.filter((asset) => !soldWhole.has(asset.id)), deps, (asset) => asset.id);
+  const roleOf = new Map(allAssets.map((asset) => [asset.id, resolveAllocationRole(asset)]));
+  const inside = plan.positions.flatMap((position): PlanPosition[] => {
+    const memberAssetIds = position.memberAssetIds.filter((id) => {
+      const role = roleOf.get(id);
+      return role !== 'excluded' && (role !== 'frozen' || isBought(position));
+    });
+    if (memberAssetIds.length === 0) return [];
+    if (memberAssetIds.length === position.memberAssetIds.length) return [position];
+    return [{ ...position, memberAssetIds, buyAssetId: memberAssetIds.includes(position.buyAssetId) ? position.buyAssetId : memberAssetIds[0] }];
+  });
+  return withHeld(inside, allAssets.filter((asset) => !soldWhole.has(asset.id)), deps, (asset) => asset.id);
 }
 
 /**
@@ -654,7 +669,10 @@ export function projectPortfolioWeights(
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
   const positions = portfolioPositions(plan, allAssets, deps);
   const states = resolvePositionStates(positions, assetsById, deps, plan.disposals);
-  const outcome = projectPlanOutcome(states, plan.installments, 0, assetsById, positions, plan.disposals, deps);
+  // A purchase of an excluded instrument leaves with it.
+  const excluded = new Set(allAssets.filter((asset) => resolveAllocationRole(asset) === 'excluded').map((asset) => asset.id));
+  const installments = plan.installments.map((i) => ({ ...i, lines: i.lines.filter((line) => !excluded.has(line.assetId)) }));
+  const outcome = projectPlanOutcome(states, installments, 0, assetsById, positions, plan.disposals, deps);
   const baseEur = outcome.positions.reduce((sum, position) => sum + position.finalValueEur, 0);
   return {
     positions,

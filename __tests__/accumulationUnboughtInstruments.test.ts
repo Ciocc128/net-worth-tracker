@@ -7,11 +7,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import type { Asset } from '@/types/assets';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { AccumulationPlan, InstallmentLine, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
-import { consecutiveSlots, portfolioPositions, projectPlanOutcome, projectPortfolioWeights, resolvePositionStates, type PlanDeps } from '@/lib/utils/accumulationPlanUtils';
-import { resolveLivePlan } from '@/lib/utils/accumulationLivePlan';
+import { describeAccumulationOutcomeFooter } from '@/lib/utils/accumulationNarrative';
+import { openPlanEdit } from '@/lib/utils/accumulationPlanEdit';
+import { narrativeToText } from '@/lib/utils/narrative';
+import { computeAvailability, consecutiveSlots, portfolioPositions, projectPlanOutcome, projectPortfolioWeights, resolvePositionStates, scheduleInstallments, type AllocationCompare, type PlanDeps } from '@/lib/utils/accumulationPlanUtils';
+import { buildRevisionPreview, resolveLivePlan } from '@/lib/utils/accumulationLivePlan';
 
 const deps: PlanDeps = { valueOf: (a) => a.quantity * a.currentPrice, priceOf: (a) => a.currentPrice };
 const asset = (id: string, valueEur: number, currentPrice = 10, extra: Partial<Asset> = {}) =>
@@ -110,6 +113,12 @@ describe('the installment', () => {
     const result = live(plan(ABZ, 2, { liquidity }), [asset('A', 3000), asset('B', 500), asset('Z', 2000), cash(300)]).plan;
     expect(bought(result)).toEqual(['B10', 'B90']);
     expect(result.residualEur).toBeCloseTo(0, 9);
+    // 500 a month, 100 spent: 400 are carried. Once the 10 shares are bought and the 900 are in, still 90.
+    expect(result.installments[1].carryInEur.pB).toBeCloseTo(400, 9);
+    const done = { ...result, installments: result.installments.map((i) => (i.index === 1 ? { ...i, lines: i.lines.map((l) => ({ ...l, status: 'executed' as const })) } : i)) };
+    const second = live(done, [asset('A', 3000), asset('B', 600), asset('Z', 2000), cash(1100)], [], '2026-12-15').plan;
+    expect(bought(second)[1]).toBe('B90');
+    expect(second.installments[1].carryInEur.pB).toBeCloseTo(400, 9);
   });
 
   it('case 37: a saved carry above the new deficit is cut to it: A keeps 100 and gets the other 400', () => {
@@ -118,6 +127,7 @@ describe('the installment', () => {
     const result = live(saved, [...base, asset('Z', 500), cash(500)]).plan;
     expect(bought(result)).toEqual(['A50']);
     expect(result.residualEur).toBeCloseTo(0, 9);
+    expect(['pA', 'pB', 'pZ'].map((id) => result.installments[0].carryInEur[id] ?? 0)).toEqual([100, 0, 0]);
   });
 
   it('case 38: Z entering the plan does not lose the purchase of C, still to confirm', () => {
@@ -138,6 +148,12 @@ describe('the installment', () => {
     expect(bought(live(plan(ABZ, 1, { disposals: [sell('Z', 50, 500)] }), assets, [sold]).plan)).toEqual(['A98 B32']);
     const confirmed: PlanDisposal = { ...sell('Z', 50, 500), status: 'executed', executedQuantity: 30, executedAmountEur: 300 } as PlanDisposal;
     expect(bought(live(plan(ABZ, 1, { disposals: [confirmed] }), assets, [sold]).plan)).toEqual(['A98 B32']);
+    // At the end Z is the 1.700 € left, of 1.980 + 1.320 + 1.700, before and after.
+    for (const disposal of [sell('Z', 50, 500), confirmed]) {
+      const saved = plan(ABZ, 1, { disposals: [disposal] });
+      expect(outcomeOf(saved, assets, [sold]).positions.map((p) => p.finalValueEur)).toEqual([1980, 1320, 1700]);
+      expect(projectPortfolioWeights(live(saved, assets, [sold]).settled, assets, deps).weightsPctByKey.pZ).toBeCloseTo(34, 9);
+    }
   });
 
   it('case 43: brought to 0 without a price: the late share stays, the future one and the carry go', () => {
@@ -146,6 +162,19 @@ describe('the installment', () => {
     const result = live(stored, [...base, asset('Y', 0, 0), cash(1100)]).plan;
     expect(bought(result)).toEqual(['Y1', 'A40 B10', 'A40 B10']);
     for (const installment of result.installments.slice(1)) expect(installment.carryInEur.pY ?? 0).toBe(0);
+  });
+
+  it('review D1: without anything at 0 the tie of the last share is broken as before SP7, by id', () => {
+    // 10,10 + 30,30 + 292,90 = 333,30: budgets 156,55 and 136,35, both 5,05 € short of one more share at 10,10 €.
+    // Adding 292,90 first instead of last leaves B 3e-14 € ahead, and the share goes to B: 15 and 14.
+    const positions = [position('A', 50), position('B', 50)];
+    const assetsById = byId([asset('A', 10.1, 10.1), { ...asset('B', 0, 10.1), quantity: 3 }, cash(292.9)]);
+    const { liquidity } = plan(positions);
+    const { installments } = scheduleInstallments({
+      states: resolvePositionStates(positions, assetsById, deps), slots: consecutiveSlots('2026-11', 1),
+      availability: computeAvailability({ sourceCashEur: 292.9, liquidity, disposals: [], committed: [], assetsById, deps, currentIndex: 1, lastIndex: 1 }),
+    });
+    expect(installments[0].lines.map((l) => [l.assetId, l.plannedQuantity])).toEqual([['A', 16], ['B', 13]]);
   });
 
   it('200 random plans: Z, whatever it is worth and even bought this month, moves no share, carry or residual', () => {
@@ -203,8 +232,39 @@ describe('where the plan arrives', () => {
     const outcome = outcomeOf(plan([position('A', 50), position('B', 30), position('C', 20), position('Z', 0)]), [asset('A', 0), asset('B', 500), asset('C', 500), held[2], cash(100)]);
     expect(outcome.maxDrift!.label).toBe('A');
     expect(outcome.maxDrift!.driftPp).toBeCloseTo(100 / 11 - 50, 9);
+    const { label, driftPp } = outcome.maxDrift!;
+    expect(narrativeToText(describeAccumulationOutcomeFooter({ maxDrift: { label, deltaPp: driftPp }, residualEur: 0 }))).toMatch(/[−-]40,9 pp su A/);
     // (40,91 + 15,45 + 25,45) / 3: Z is not in the mean.
     expect(outcome.meanAbsDriftPp).toBeCloseTo((50 - 100 / 11 + (500 / 11 - 30) + (500 / 11 - 20)) / 3, 9);
+  });
+
+  it('review D2: Z to be sold whole, 500 € of it sold: the 1.500 € left count in the window, confirmed or not', () => {
+    // (3.500 + 2 × 1.500) / 5.000 = 1,30, and Z is 30 % of the objectives.
+    const levered = asset('Z', 1500, 10, { leverageRatio: 2 } as Partial<Asset>);
+    const assets = [held[0], held[1], levered, cash(1500)];
+    const ledger = [trade('Z', 50, 10, { type: 'sell' })];
+    const whole: PlanDisposal = { assetId: 'Z', monthIndex: 1, estimatedProceedsEur: 2000, status: 'planned' };
+    const compare = (() => ({ byAssetClass: {} })) as unknown as AllocationCompare;
+    for (const disposal of [whole, { ...whole, status: 'executed' as const, executedAmountEur: 500, transactionIds: ['tZ'] }]) {
+      const saved = plan(AB, 1, { disposals: [disposal] });
+      const { composition } = openPlanEdit({ plan: saved, model: null, allAssets: assets, deps });
+      const sold = disposal.status === 'planned';
+      const result = buildRevisionPreview(
+        saved,
+        { monthlyInflowEur: 0, reserveEur: 0, remainingMonths: 1, positions: sold ? composition.filter((p) => p.buyAssetId !== 'Z') : composition, disposals: [] },
+        { assetsById: byId(assets), allAssets: assets, deps, today: new Date('2026-11-15T12:00:00Z'), transactions: ledger, targets: {} as AssetAllocationTarget, band: { type: 'fixed', pp: 5 }, compare },
+      );
+      if (!result.ok) throw new Error(result.issue);
+      expect(result.preview.outcome.leverageRatio, disposal.status).toBeCloseTo(1.3, 9);
+      const objectives = projectPortfolioWeights(live(saved, assets, ledger).settled, assets, deps);
+      expect(objectives.weightsPctByKey.Z, disposal.status).toBeCloseTo(30, 9);
+    }
+  });
+
+  it('a whole sale still to do leaves nothing of Z in the leverage', () => {
+    const levered = asset('Z', 2000, 10, { leverageRatio: 2 } as Partial<Asset>);
+    const whole: PlanDisposal = { assetId: 'Z', monthIndex: 1, estimatedProceedsEur: 2000, status: 'planned' };
+    expect(outcomeOf(plan(AB, 1, { disposals: [whole] }), [held[0], held[1], levered, cash(1000)]).leverageRatio).toBeCloseTo(1, 9);
   });
 
   it('case 42: a late share of X, replaced by W, is in the value of the position that holds both', () => {
@@ -227,6 +287,31 @@ describe('the weights the objectives read: the whole portfolio', () => {
       expect(read.baseEur).toBe(5000);
       expect(read.weightsPctByKey).toEqual({ pA: 36, pB: 24, [z]: 40 });
     }
+  });
+
+  it('review B4: Z excluded or frozen after it entered the plan reads as if it had never entered: 60 and 40 of 3.000 €', () => {
+    for (const allocationRole of ['excluded', 'frozen'] as const) {
+      const now = assets.map((a) => (a.id === 'Z' ? { ...a, allocationRole, leverageRatio: 2 } : a)) as Asset[];
+      for (const positions of [AB, ABZ]) {
+        const calendar = live(plan(positions), now).plan;
+        expect(bought(calendar)).toEqual(['A80 B20']);
+        const read = projectPortfolioWeights(calendar, now, deps);
+        expect([read.baseEur, read.weightsPctByKey], allocationRole).toEqual([3000, { pA: 60, pB: 40 }]);
+        expect(outcomeOf(plan(positions), now).leverageRatio, allocationRole).toBeCloseTo(1, 9);
+      }
+    }
+  });
+
+  it('review B4: in a group only the excluded member leaves, with its purchases; a frozen one the plan buys stays', () => {
+    const group: PlanPosition = { id: 'pG', label: 'G', targetPercentage: 60, memberAssetIds: ['old', 'new'], buyAssetId: 'new' };
+    const all = (old: Partial<Asset>, bought: Partial<Asset>) => [asset('old', 600, 10, old), asset('new', 400, 10, bought), asset('B', 1000), cash(1000)];
+    const read = (list: Asset[]) => projectPortfolioWeights(live(plan([group, position('B', 40)]), list).plan, list, deps);
+    // G buys 80 shares of «new», B 20: 400 + 800 without «old», and 600 alone without «new».
+    expect(read(all({ allocationRole: 'excluded' }, {})).baseEur).toBe(400 + 800 + 1200);
+    const withoutBuyer = read(all({}, { allocationRole: 'excluded' }));
+    expect(withoutBuyer.baseEur).toBe(600 + 1200);
+    expect(withoutBuyer.positions[0]).toMatchObject({ memberAssetIds: ['old'], buyAssetId: 'old' });
+    expect(read(all({}, { allocationRole: 'frozen' })).baseEur).toBe(3000);
   });
 
   it('one the plan is about to sell whole is not there at its end, nor is a frozen one', () => {

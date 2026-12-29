@@ -229,7 +229,9 @@ test.describe('la finestra unica del piano', () => {
       const plan = (await stored('accumulationPlans', PLAN_ID))!;
       expect(weightOf(plan.positions, 'e2e-pac-fuori')).toBe(0);
       expect(plan.positions).toHaveLength(3);
-      expect(plan.installments[2].lines.map((l: { plannedQuantity: number }) => l.plannedQuantity)).toEqual([6, 2]);
+      // The whole calendar: 600 and 200 € in each of the ten months left.
+      const shares = plan.installments.slice(2).map((i: { lines: { plannedQuantity: number }[] }) => i.lines.map((l) => l.plannedQuantity));
+      expect(shares).toEqual(Array.from({ length: 10 }, () => [6, 2]));
       await expect(page.locator('main')).toContainText(/6 quote · 600\s€/);
     } finally {
       await outside.delete();
@@ -268,6 +270,8 @@ test.describe('la finestra unica del piano', () => {
         await expect(tile).toContainText(/3 quote · (?:erano \d+ · )?450\s€/, { timeout: 30_000 });
         await expect(tile).toContainText(/1 quota · (?:erano \d+ · )?100\s€/);
         await expect(tile.getByRole('button', { name: /Conferma/ })).toHaveCount(1);
+        // The one to confirm is C: B, before it, is still to buy.
+        await expect(tile).toContainText(/BBB.*Registra.*CCC.*Da confermare/);
       };
       const dialog = await openWindow(page);
       await expect(dialog).toContainText('ZZZ: tieni quello che hai');
@@ -278,7 +282,7 @@ test.describe('la finestra unica del piano', () => {
       await dialog.getByRole('button', { name: 'Salva il piano' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
       await reads();
-      expect(weightOf((await stored('accumulationPlans', PLAN_ID))!.positions, Z)).toBe(0);
+      expect((await stored('accumulationPlans', PLAN_ID))!.positions).toContainEqual(expect.objectContaining({ buyAssetId: Z, targetPercentage: 0 }));
     } finally {
       for (const trade of trades) await trade.delete();
       if (plantedMeta) await meta.delete();

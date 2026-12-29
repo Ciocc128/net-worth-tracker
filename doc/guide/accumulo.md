@@ -97,14 +97,15 @@ dell'ottimizzatore e i campi dei pesi non ci sono più: dove il resto della guid
 
 `doc/accumulo-semplice/README.md` § 5.8, D-SP29–D-SP33. Una posizione a **peso 0** si tiene e basta: non muove la rata.
 
-- **Il totale dei pesi** è `planBaseEur`: valore di ciò che il piano compra + L. Nessuno lo ricalcola a parte. Cambiano la rata
+- **Il totale dei pesi** è `planBaseEur`: valore di ciò che il piano compra + L, con L sommata per ultima (cambia lo spareggio). Nessuno lo ricalcola a parte. Cambiano la rata
   solo i soldi: un acquisto fuori piano pagato da un conto sorgente abbassa L.
 - **Mai candidata** nelle rate riscrivibili (`calculateLivePlan`): rimessa in cassa anche per un solo giro cambierebbe il resto comune
   e farebbe perdere l'abbinamento di un altro strumento. Le righe passate o già lavorate si abbinano come le altre.
 - **Peso 0 vince su «senza prezzo»**: niente acquisti futuri né riporto; gli arretrati restano impegnati.
 - **Due totali, due domande** (D-SP30). `finalWeightPct` e `driftPp` sono sul totale di ciò che il piano compra, e `null` a peso 0.
   Classi, banda, leva e Obiettivi sono su tutto il portafoglio: gli Obiettivi leggono `projectPortfolioWeights`, che aggiunge anche
-  gli strumenti posseduti e non ancora nel piano. Non usare `finalWeightPct` come peso nel portafoglio.
+  gli strumenti posseduti e non ancora nel piano. `portfolioPositions` è quel perimetro, con il ruolo di oggi: lo usa anche la leva
+  di `projectPlanOutcome`, che vuole quindi in `assetsById` tutti gli strumenti. Non usare `finalWeightPct` come peso nel portafoglio.
 - **`projectPlanOutcome` vuole le vendite** con cui sono stati risolti gli `states`: leva e classi sono sulle quote che restano.
 - **`maxDrift` porta il suo segno**: si sceglie in valore assoluto e si stampa com'è.
 - **Suite**: `accumulationUnboughtInstruments` (i casi 27–43 e 200 piani casuali con e senza Z); e2e i due «SP7» di

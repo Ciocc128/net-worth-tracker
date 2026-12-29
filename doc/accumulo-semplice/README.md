@@ -315,10 +315,12 @@ formula. `ObiettiviTile` legge `finalWeightPct` come peso sul portafoglio: deve 
 **tutte** le posizioni, in una funzione pura con il suo test, altrimenti le sue barre perderebbero lo strumento a peso 0. La stessa
 somma è la sua `baseEur`, oggi ricostruita a parte. «Tutto il portafoglio» comprende anche gli strumenti posseduti e non ancora
 nel piano: si aggiungono a peso 0 con la regola della finestra (`withHeld`: ribilanciabili, non conti, con un valore), così le barre
-non cambiano quando Z entra nel piano.
+non cambiano quando Z entra nel piano. Il ruolo è quello di oggi anche per ciò che è già nel piano (`portfolioPositions`): uno
+strumento diventato escluso esce, da solo o da un gruppo, con i suoi acquisti; uno bloccato conta solo se il piano lo compra.
 
 **Leva e classi a fine piano.** `projectPlanOutcome` calcola l'esposizione sulle quote **finali** di ogni strumento: quelle di oggi,
-meno le vendite ancora da fare, più gli acquisti ancora da fare. Oggi le quote da vendere restano nel conto (caso 39).
+meno le vendite ancora da fare, più gli acquisti ancora da fare. Oggi le quote da vendere restano nel conto (caso 39). Il perimetro è
+lo stesso degli Obiettivi: di una vendita totale fatta solo in parte conta ciò che resta, anche prima della conferma.
 
 **Scostamento massimo con il suo segno.** Si sceglie la posizione con lo scostamento più grande in valore assoluto e si stampa il suo
 `driftPp`. Oggi si stampa sempre «+», anche per chi resta sotto (caso 40).
@@ -595,3 +597,14 @@ Su `86f58b1`: «approvabile con correzioni». Tornano i casi 27–34; favorevole
 | C5 mese passato senza scritture dopo l'aggiornamento | restano le quantità salvate, detto in § 5.8 |
 | Casi 35–37 e limiti del criterio 11 | aggiunti |
 | Spiegazione nell'interfaccia | D-SP33 |
+
+## 17. Review del codice di SP7 (Codex, 29/12/2026)
+
+Su `eaacd1d4`: «approvabile con correzioni», 3 bloccanti, tutti riprodotti e accolti. B1–B3 e C1–C5 di § 16 risultano chiusi.
+
+| Rilievo | Correzione |
+| --- | --- |
+| D1 a parità di resto l'ultima quota va a uno strumento diverso da `main`, anche senza peso 0 | `planBaseEur` somma `L` per ultima. Su 5.000 piani casuali senza peso 0 il calendario è identico a `main` |
+| D2 leva 1,00× invece di 1,30× con una vendita totale fatta solo in parte e da confermare | l'esposizione finale si legge su `portfolioPositions`, come gli Obiettivi |
+| B4 Obiettivi diversi se uno strumento diventa escluso dopo essere entrato nel piano | `portfolioPositions` guarda il ruolo di oggi di ogni strumento, anche nei gruppi |
+| Test 36, 37, 40, 41 e i due e2e dimostravano meno di quanto dicono | riporti, valori finali, segno fino alla frase, calendario intero e operazione abbinata sono controllati |
