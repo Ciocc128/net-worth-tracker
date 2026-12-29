@@ -94,7 +94,7 @@ Tracciamento non importa valori da `cashflowNarrative.ts` né da `judgedMonth.ts
 **2026-12-26, giro Mac di VI2 (#390, `a4e3740` contro main 73a4026)**: il campo degli importi portava tre route oltre il
 tetto (Patrimonio 777,2 → 784,9, Storico 811,1 → 816,6, Impostazioni 683,3 → 688,3). Invece di alzarli, le finestre con un
 importo sono ora UN chunk pigro (`components/dialogs/amountDialogs.ts`, aperto da `lazyAmountDialogs.ts` e precaricato a
-pagina pronta). Con main d21b54d: Patrimonio 697,8, Storico 809,3, Impostazioni 677,4; `--write` abbassa i tetti di Patrimonio
+pagina pronta). Con main d21b54d: Patrimonio 697,2, Storico 809,3, Impostazioni 677,4; `--write` abbassa i tetti di Patrimonio
 e di Previdenza, già alleggerita su main. Una finestra nuova con un importo entra in quel file: con due o più chunk il
 bundler rimescola il codice condiviso e altre route passano il loro tetto. Misura `perf:build` nel cloud, che dà le cifre
 del Mac al decimo.
