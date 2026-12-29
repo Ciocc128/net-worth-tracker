@@ -6,7 +6,7 @@
  * A page is open since 11:00 with its four lists; another session, or the evening snapshot, changes what they say.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { dehydrate, hydrate, QueryClient } from '@tanstack/react-query';
 
 const { fetchReading } = vi.hoisted(() => ({ fetchReading: vi.fn() }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
@@ -18,14 +18,16 @@ import {
   isAligned,
   measureView,
   performanceAlignmentQueryOptions,
+  performanceRangeQueryOptions,
   performanceReadingQueryOptions,
   resolveExpenseReading,
   type ExpenseReading,
-  type KnownReading,
   type PerformanceView,
 } from '@/lib/query/performanceQueries';
+import { readPerformanceFlows } from '@/lib/services/performanceReadingClient';
 import { calculatePerformanceForPeriod, resolvePerformanceSetup, type PerformanceInputs, type PerformanceSetup } from '@/lib/services/performanceService';
 import { datedRead } from '@/lib/query/listReads';
+import type { KnownReading } from '@/lib/query/readingOrder';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { sumDividendsByAsset } from '@/lib/utils/performanceAttribution';
 import { unreachableCapture, type RunningMonthCapture } from '@/lib/utils/runningMonth';
@@ -213,11 +215,106 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     expect(attributed(await align(today))).toBe(50);
     await answerOfThe10th();
 
-    // Nothing out any more and the same running month: the lists are not read again.
-    reads = [];
+    // The late answer says that the month had changed: once more, then never again.
     at('2025-03-10T23:02:00Z');
     await align(await read(ready('A', 1000, inMarch)));
+    reads = [];
+    at('2025-03-10T23:03:00Z');
+    await align(await read(ready('A', 1000, inMarch)));
     expect(reads).toEqual([]);
+  });
+
+  /** The app closed and opened again: another client, with what the disk kept of the first. */
+  function restart() {
+    const kept = structuredClone(dehydrate(client, { shouldDehydrateQuery: ({ state }) => state.status === 'success' }));
+    client.clear();
+    client = new QueryClient();
+    hydrate(client, kept);
+  }
+
+  it('R3a — the app reopened with the clock set back: what was restored is older than what is asked now', async () => {
+    stored.dividends = [MARCH];
+    at('2025-03-10T22:58:00Z');
+    await openPage(ready('A', 1000, inMarch));
+    at('2025-03-10T23:00:30Z');
+    await align(await read(ready('A', 1000, inMarch)));
+    stored.dividends = [FEBRUARY];
+    at('2025-03-10T22:59:30Z');
+    restart();
+    expect(attributed(await align(await read(ready('B', 1000, []))))).toBe(50);
+    stored.dividends = [MARCH];
+    at('2025-03-10T23:00:40Z');
+    expect(attributed(await align(await read(ready('A', 1000, inMarch))))).toBe(50);
+  });
+
+  it('R3a — nor do lists of a clock that ran ahead vouch for a month read after it was put right, two openings later', async () => {
+    stored.dividends = [MARCH];
+    at('2025-03-10T19:10:00Z');
+    await openPage(ready('A', 1000, inMarch));
+    stored.dividends = [FEBRUARY];
+    at('2025-03-10T19:01:00Z');
+    restart();
+    const changed = await read(ready('B', 1000, []));
+    expect(isAligned(client, changed, states())).toBe(false);
+    // Closed before the lists were read again.
+    at('2025-03-10T19:20:00Z');
+    restart();
+    const reopened = await read(ready('B', 1000, []));
+    expect(isAligned(client, reopened, states())).toBe(false);
+    expect(attributed(await align(reopened))).toBe(50);
+  });
+
+  it('a plain restart waits for no list: the same running month, the lists restored with it', async () => {
+    at('2025-03-10T19:00:00Z');
+    await read(ready('A', 1000, []));
+    at('2025-03-10T19:00:01Z');
+    await Promise.all(LISTS.map((options) => client.fetchQuery(options)));
+    at('2025-03-10T19:05:00Z');
+    restart();
+    expect(isAligned(client, await read(ready('A', 1000, [])), states())).toBe(true);
+  });
+
+  /** The custom range asked now from the page of `reading`, its rows kept on their way. */
+  function startRange(reading: ExpenseReading, found: RunningMonthCapture) {
+    let answer = () => {};
+    vi.mocked(readPerformanceFlows).mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve({ rows: [], fingerprint: 'fp', capture: found }); }));
+    const range = { start: { year: 2025, month: 2 }, end: { year: 2025, month: 3 } };
+    const asked = client.fetchQuery({ ...performanceRangeQueryOptions(OWNER, setupOf(reading), reading, range), retry: false }).catch(() => undefined);
+    return async () => { answer(); await asked; };
+  }
+
+  it('R3b — a custom range still out counts as a question on the running month: 50, never 100, before and after its answer', async () => {
+    stored.dividends = [MARCH];
+    at('2025-03-10T19:00:00Z');
+    const opened = await openPage(ready('A', 1000, inMarch));
+    stored.dividends = [FEBRUARY];
+    at('2025-03-10T22:59:52Z');
+    const answerOfTheRange = startRange(opened, ready('B', 1000, []));
+    await client.fetchQuery({ ...LISTS[2], staleTime: 0 });
+    stored.dividends = [MARCH];
+    at('2025-03-10T23:00:05Z');
+    expect(attributed(await align(await read(ready('A', 1000, inMarch))))).toBe(50);
+    await answerOfTheRange();
+    at('2025-03-10T23:01:00Z');
+    expect(attributed(await align(await read(ready('A', 1000, inMarch))))).toBe(50);
+  });
+
+  it('R3b — a range asked before the reading and answered on a later change: the lists read until then are read again', async () => {
+    stored.dividends = [MARCH];
+    at('2025-03-10T19:00:00Z');
+    const opened = await openPage(ready('A', 1000, inMarch));
+    at('2025-03-10T22:59:52Z');
+    const answerOfTheRange = startRange(opened, ready('B', 1000, []));
+    at('2025-03-10T23:00:05Z');
+    await align(await read(ready('A', 1000, inMarch)));
+    // The change comes now: the range sees it, and so does a list read by another page.
+    stored.dividends = [FEBRUARY];
+    at('2025-03-10T23:00:20Z');
+    await client.fetchQuery({ ...LISTS[2], staleTime: 0 });
+    await answerOfTheRange();
+    stored.dividends = [MARCH];
+    at('2025-03-10T23:01:00Z');
+    expect(attributed(await align(await read(ready('A', 1000, inMarch))))).toBe(50);
   });
 
   /** A list asked now, whose answer stays on its way: what it says is what the database holds now. */

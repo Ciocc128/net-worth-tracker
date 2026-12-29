@@ -214,7 +214,7 @@ capture: { state, reason?, captureKey, snapshot?, sources?, waiting? }
 4. A payload carries its `captureKey`. Charts, attribution and capital are drawn only with the capture of the same key.
 5. If the route fails, what was read before for the running month is not reused: the month is withheld, `unreachable`. While the first reading is on its way, figures restored from disk stay on screen as «Aggiornato alle…», as today.
 6. The query is keyed by the Italian day. At midnight, and at the return to a page left open, it is asked again. Creating, replacing or restoring a snapshot, «Aggiorna» included, does the same.
-7. The closed months come from the page's lists. When a reading brings another `captureKey`, the lists of snapshots, trades, dividends and contributions read before it was asked are read again before anything is measured. Until then the last view stays, or the skeleton. What counts is when a list was asked, not when its answer arrived: a request still out from before is dropped and made again. The readings of the running month follow the same order: one is a continuation only of the reading asked last before it, and of none while another day's is still out.
+7. The closed months come from the page's lists. When a reading brings another `captureKey`, the lists of snapshots, trades, dividends and contributions read before it was asked are read again before anything is measured. Until then the last view stays, or the skeleton. What counts is when a list was asked, not when its answer arrived: a request still out from before is dropped and made again. Every answer that names the running month counts, the day's reading as the metrics and the custom range, and all are put in the order they were asked: one continues only the last asked before it, and none while another is still out. A late one that names another running month makes the lists read until then old. What was restored from the disk comes before anything asked in this opening, whatever the clock says.
 
 `CACHE_MATH_VERSION` and `PERSIST_CACHE_VERSION` go up by one. The dependent calls stay two, but the first one now holds back the base: it is measured before and after.
 Without the route (the client SDK fallback) the running month is withheld.
@@ -430,7 +430,7 @@ What the code of 3 settles, beyond the text above:
 
 - What only Rendimenti reads stays out of `expenseTotalsClient.ts`, which most pages load: with it inside, Impostazioni, Hall of Fame, FIRE and Traguardi went over their ceiling.
 
-Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, 697.8 after Codex's review, ceiling 697 → 698; the other routes within 0.3 KB. Left for the Mac: `perf:budget`, `mobile:budget`, the look at 1440 and 390.
+Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, 698.2 after the reviews, ceiling 697 → 699; the other routes within 0.3 KB. Left for the Mac: `perf:budget`, `mobile:budget`, the look at 1440 and 390.
 
 Gates of the writer, with invented data:
 
@@ -596,3 +596,10 @@ Codex, review of the code of PR 3 (#421) on `d9982b5c`, 2026-12-29. Verdict: not
 | Finding | Disposition |
 | --- | --- |
 | R3 Yesterday's reading, answered after today's, vouches for lists of another running month: 100 instead of 50 | Readings are ordered by when they were asked (`asked`), kept apart from `since`, § 4.2 rule 7 |
+
+**Check of R3**: Codex, on `da166b3c`, 2026-12-29, a fourth round chosen by Giorgio. R3 closed in its own sequence, two variants left, both blocking. Patching one path at a time was not enough: the answers that name the running month now go through one place (`lib/query/readingOrder.ts`).
+
+| Finding | Disposition |
+| --- | --- |
+| R3a The app reopened with the clock set back: a restored reading looks later than the new one | The page's clock starts after everything restored |
+| R3b The custom range sees the change, but is not looked for among the questions still out | Metrics and custom range are asked and settled in the same log as the day's reading |

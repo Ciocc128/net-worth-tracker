@@ -27,7 +27,7 @@
  * these options to `useQuery` as they are.
  */
 
-import { hashKey, queryOptions, type QueryClient, type QueryFunction, type QueryKey } from '@tanstack/react-query';
+import { queryOptions, type QueryClient, type QueryFunction, type QueryKey } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   calculatePerformanceForPeriod,
@@ -39,8 +39,9 @@ import {
 import { fetchPerformanceReading, readPerformanceFlows, type PerformanceReading } from '@/lib/services/performanceReadingClient';
 import { fetchPerformanceYields } from '@/lib/services/performanceYieldsService';
 import { EMPTY_PERFORMANCE_YIELDS, type PerformanceYieldPeriod, type PerformanceYields } from '@/lib/utils/dividendYield';
-import { isOlderReadOut, pageInstant, wasAskedSince, type ListState } from '@/lib/query/listReads';
+import { isOlderReadOut, wasAskedSince, type ListState } from '@/lib/query/listReads';
 import { QUERY_GC_TIME_MS } from '@/lib/query/queryDefaults';
+import { askRunningMonth, knownReadings, type KnownReading } from '@/lib/query/readingOrder';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { italyMonthLabel } from '@/lib/utils/expenseTotals';
 import { measuredExpenses, unreachableCapture } from '@/lib/utils/runningMonth';
@@ -73,17 +74,6 @@ export function performanceYieldsQueryOptions(ownerId: string, periods: Performa
 
 // ─── The reading: the expenses' fingerprint and the running month ────────────
 
-/** A reading as the cache keeps it. */
-export interface KnownReading extends PerformanceReading {
-  /**
-   * When the running month was first found to be this one (the `pageInstant` the question left). Absent in a reading
-   * persisted before 2026-12-29, and when the first question of a day failed: no list is known to be recent enough.
-   */
-  since?: number;
-  /** The `pageInstant` this question left: the order of the readings, whichever answer arrives last. */
-  asked?: number;
-}
-
 const readingKey = (ownerId: string, now: Date) => queryKeys.expenses.fingerprint(ownerId, getItalyDateIso(now));
 
 /**
@@ -97,40 +87,11 @@ const readingKey = (ownerId: string, now: Date) => queryKeys.expenses.fingerprin
 export function performanceReadingQueryOptions(ownerId: string, now: Date = new Date()) {
   return queryOptions<KnownReading>({
     queryKey: readingKey(ownerId, now),
-    queryFn: async ({ client }) => {
-      const askedAt = pageInstant();
-      return sinceWhen(client, ownerId, readingKey(ownerId, now), await fetchPerformanceReading(ownerId), askedAt);
-    },
+    queryFn: async ({ client }) => (await askRunningMonth(client, ownerId, () => fetchPerformanceReading(ownerId), (reading) => reading)).known,
     staleTime: 0,
     refetchOnWindowFocus: true,
     retry: false,
   });
-}
-
-/** The readings of the owner in the cache, one a day, the last ASKED first: yesterday's may answer after today's. */
-function knownReadings(client: QueryClient, ownerId: string): KnownReading[] {
-  return client
-    .getQueryCache()
-    .findAll({ queryKey: queryKeys.expenses.fingerprint(ownerId) })
-    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
-    .flatMap((query) => (query.state.data as KnownReading | undefined) ?? [])
-    .sort((a, b) => (b.asked ?? 0) - (a.asked ?? 0));
-}
-
-/**
- * The answer with its `since`: the last reading's while the running month is the same, else the instant this one was
- * asked. The last is the one asked last BEFORE this one. With a later one known, or another day's still out, the
- * running month may have changed and come back in between: nothing is inherited, and the lists are read once more
- * (Codex, PR 421, R3).
- */
-function sinceWhen(client: QueryClient, ownerId: string, key: QueryKey, reading: PerformanceReading, askedAt: number): KnownReading {
-  const last = knownReadings(client, ownerId)[0];
-  const isAnotherOut = client.isFetching({
-    queryKey: queryKeys.expenses.fingerprint(ownerId),
-    predicate: (query) => hashKey(query.queryKey) !== hashKey(key),
-  }) > 0;
-  const continues = !isAnotherOut && last?.capture?.captureKey === reading.capture.captureKey && (last.asked ?? 0) < askedAt;
-  return { fingerprint: reading.fingerprint, capture: reading.capture, since: (continues ? last.since : undefined) ?? askedAt, asked: askedAt };
 }
 
 /**
@@ -258,8 +219,7 @@ export async function readUnderKey<T>(
   const key = readingKey(ownerId, now);
   for (let attempt = 0; attempt < MAX_READS_UNDER_KEY; attempt++) {
     const before = readingsOf(client, key);
-    const askedAt = pageInstant();
-    const { value, reading } = await read();
+    const { answer: { value, reading }, known: settledReading } = await askRunningMonth(client, ownerId, read, (answer) => answer.reading);
     // An unverified key names this read alone: whatever the rows were, they are its own.
     if (isSameReading(reading, asked.fingerprint === null ? { ...asked, fingerprint: reading.fingerprint } : asked)) return value;
 
@@ -270,7 +230,7 @@ export async function readUnderKey<T>(
     // Another read (the custom range beside the periods) already moved the page to these rows.
     if (settled && known?.status === 'success' && known.data && isSameReading(known.data, reading)) throw new ExpensesMovedError();
     if (settled && readingsOf(client, key) === before) {
-      client.setQueryData<KnownReading>(key, sinceWhen(client, ownerId, key, reading, askedAt), { updatedAt: readAt });
+      client.setQueryData<KnownReading>(key, settledReading, { updatedAt: readAt });
       throw new ExpensesMovedError();
     }
     const latest = await client.fetchQuery(performanceReadingQueryOptions(ownerId, now)).catch(() => undefined);
