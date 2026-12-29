@@ -117,7 +117,7 @@ function compounded({ timeWeightedReturn, numberOfMonths }: Pick<PerformanceMetr
 }
 const twr = (data: PerformanceData) => compounded(data.allTime);
 const cacheDoc = async () => (await admin.collection('performance-cache').doc(OWNER).get()).data() as { cacheKey: string; data: { allTime: PerformanceMetrics } } | undefined;
-const readingNow = async () => (await import('@/lib/services/expenseTotalsClient')).fetchPerformanceReading(OWNER);
+const readingNow = async () => (await import('@/lib/services/performanceReadingClient')).fetchPerformanceReading(OWNER);
 const fingerprintNow = async () => (await readingNow()).fingerprint;
 
 /** Every payload kept for these inputs under one fingerprint, in the browser and in Firestore. */

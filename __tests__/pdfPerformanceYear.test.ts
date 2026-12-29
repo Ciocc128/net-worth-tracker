@@ -15,7 +15,7 @@ const io = vi.hoisted(() => ({
   capture: null as unknown,
 }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
-vi.mock('@/lib/services/expenseTotalsClient', () => ({
+vi.mock('@/lib/services/performanceReadingClient', () => ({
   readPerformanceFlows: async () => ({ fingerprint: 'v1', rows: io.rows, capture: io.capture }),
 }));
 vi.mock('@/lib/services/assetAllocationService', async (importOriginal) => ({

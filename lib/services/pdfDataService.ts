@@ -60,7 +60,7 @@ import {
   getSettings,
 } from './assetAllocationService';
 import { calculateTotalIncome } from './expenseService';
-import { readPerformanceFlows, type PerformanceFlows } from './expenseTotalsClient';
+import { readPerformanceFlows, type PerformanceFlows } from './performanceReadingClient';
 import { measuredCaptureDay, measuredExpenses, measuredInputs } from '@/lib/utils/runningMonth';
 import { getPensionContributions } from './pensionContributionService';
 import { getAssetTransactions } from './assetTransactionService';

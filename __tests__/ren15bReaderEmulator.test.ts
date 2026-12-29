@@ -52,7 +52,7 @@ describe.skipIf(!enabled)('REN15b — the running month read back', () => {
   let db: typeof import('@/lib/firebase/admin').adminDb;
   let app: typeof import('@/lib/query/performanceQueries') & typeof import('@/lib/services/performanceService');
   let writer: typeof import('@/lib/server/portfolioSnapshot').createPortfolioSnapshot;
-  let ask: () => Promise<import('@/lib/services/expenseTotalsClient').PerformanceReading>;
+  let ask: () => Promise<import('@/lib/services/performanceReadingClient').PerformanceReading>;
   let browser: QueryClient;
 
   const clean = async () => {
@@ -106,7 +106,7 @@ describe.skipIf(!enabled)('REN15b — the running month read back', () => {
     db = (await import('@/lib/firebase/admin')).adminDb;
     writer = (await import('@/lib/server/portfolioSnapshot')).createPortfolioSnapshot;
     app = { ...(await import('@/lib/query/performanceQueries')), ...(await import('@/lib/services/performanceService')) };
-    ask = async () => (await import('@/lib/services/expenseTotalsClient')).fetchPerformanceReading(UID);
+    ask = async () => (await import('@/lib/services/performanceReadingClient')).fetchPerformanceReading(UID);
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await db.collection('allowed-users').doc(UID).set({ allowedAt: Timestamp.now() });

@@ -6,9 +6,7 @@
  * reads live. Storico and FIRE read through it (`useExpenseFlows`), so their closed months cost one
  * document a year, not their rows.
  *
- * Rendimenti and the PDF read through `readPerformanceFlows` instead: the server returns the same list,
- * its totals checked against the rows, with the fingerprint of the same instant
- * (doc/rendimenti-review/ren12a.md § 2).
+ * Rendimenti and the PDF read through `performanceReadingClient.ts` instead, a module apart because this one is on almost every page.
  *
  * WRITING:
  *
@@ -21,7 +19,7 @@
  * Never throws: a failure is logged and the write stands; the nightly check repairs it (CU5).
  */
 
-import { collection, getDocs, getDocsFromServer, orderBy, query, Timestamp, where, type DocumentData } from 'firebase/firestore';
+import { collection, getDocs, query, where, type DocumentData } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { getExpenseDateBounds, getExpensesByDateRange } from '@/lib/services/expenseService';
 import { authenticatedFetch } from '@/lib/utils/authFetch';
@@ -33,11 +31,9 @@ import {
   type ExpenseFlowSource,
 } from '@/lib/utils/expenseTotals';
 import { EXPENSE_TOTALS_COLLECTION, type ExpenseTotalsYear } from '@/types/expenseTotals';
-import { unreachableCapture, type RunningMonthCapture } from '@/lib/utils/runningMonth';
-import { fromPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
 import type { Expense } from '@/types/expenses';
 
-function expenseFromData(id: string, data: DocumentData): Expense {
+export function expenseFromData(id: string, data: DocumentData): Expense {
   return {
     id,
     ...data,
@@ -91,67 +87,6 @@ export async function readExpenseFlows(
 export async function readExpenseTotalsYear(ownerId: string, year: number): Promise<ExpenseTotalsYear | null> {
   const [doc] = await expenseFlowSourceClient(ownerId).readYears([year]);
   return doc ?? null;
-}
-
-// ─── Rendimenti ─────────────────────────────────────────────────────────────
-
-async function askPerformanceExpenses(body: Record<string, unknown>): Promise<PerformanceExpensesAnswer> {
-  const response = await authenticatedFetch('/api/performance/expenses', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(`Performance expenses not read: ${response.status}`);
-  return response.json();
-}
-
-/** What names the figures of Rendimenti besides the inputs the page reads itself, all of one instant. */
-export interface PerformanceReading {
-  /** The expenses; null = the server cannot vouch for the rows («unverified»), nothing computed from them may be cached. */
-  fingerprint: string | null;
-  /** The running month as it can be measured (doc/rendimenti-review/ren15b.md § 4.2). */
-  capture: RunningMonthCapture;
-}
-
-/** The fingerprint of the owner's expenses and the running month. Rejects when the route does not answer. */
-export async function fetchPerformanceReading(ownerId: string): Promise<PerformanceReading> {
-  const { fingerprint, capture } = await askPerformanceExpenses({ ownerId, mode: 'fingerprint' });
-  return { fingerprint, capture };
-}
-
-export interface PerformanceFlows extends PerformanceReading {
-  /** The live rows: `measuredExpenses` takes the running month out and puts the copy's in. */
-  rows: Expense[];
-}
-
-/**
- * The movements from `from` on as Rendimenti and the PDF read them, with their fingerprint. When the route fails,
- * every row through the client SDK, no fingerprint and no running month: right figures that nobody may store.
- *
- * `getDocsFromServer`, not `getDocs`: offline the second answers from an empty local cache, and no
- * rows would read as «no contributions», a wrong return instead of a failed read.
- *
- * @param dividendCategoryId - Its rows arrive real in every month (doc/totali-mensili/README.md § 6.4)
- */
-export async function readPerformanceFlows(
-  ownerId: string,
-  options: { from?: Date | null; dividendCategoryId?: string } = {},
-): Promise<PerformanceFlows> {
-  const from = options.from ?? undefined;
-  try {
-    const answer = await askPerformanceExpenses({ ownerId, mode: 'flows', from, dividendCategoryId: options.dividendCategoryId || undefined });
-    if (!answer.rows) throw new Error('Performance expenses not read: no rows in the answer');
-    return { fingerprint: answer.fingerprint, capture: answer.capture, rows: answer.rows.map(fromPerformanceExpenseWire) };
-  } catch (error) {
-    console.warn('[expenseTotals] performance expenses read from the rows', error);
-    const mine = where('userId', '==', ownerId);
-    const newestFirst = orderBy('date', 'desc');
-    const rows = collection(db, 'expenses');
-    const snap = await getDocsFromServer(
-      from ? query(rows, mine, where('date', '>=', Timestamp.fromDate(from)), newestFirst) : query(rows, mine, newestFirst),
-    );
-    return { fingerprint: null, capture: unreachableCapture(new Date()), rows: snap.docs.map((doc) => expenseFromData(doc.id, doc.data())) };
-  }
 }
 
 type DateLike = Date | { toDate(): Date } | null | undefined;

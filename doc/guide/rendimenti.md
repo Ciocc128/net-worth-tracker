@@ -50,6 +50,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
     the capture is not in the value yet. A new tile that measures the running month reads `measured`.
   - **The words follow the capture day**: «al 10 dicembre», «all'8 dicembre», never «oggi» or «Presente». An AI report asked on other figures is dropped
     and never asked again by itself: it costs.
+  - **The client reads it through `lib/services/performanceReadingClient.ts`**, apart from `expenseTotalsClient.ts`: that one is on almost every page,
+    and with the running month in it four other routes went over their ceiling.
   - A seed that writes a snapshot of the running month ends with `pairRunningMonth` (`scripts/lib/pairRunningMonth.ts`), or Rendimenti
     leaves that month out.
   - Suites: `runningMonthReader` (the cases of § 6 of the spec), `runningMonthCapture`, `performanceQueries` and, on the emulator,

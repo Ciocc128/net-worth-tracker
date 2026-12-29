@@ -442,7 +442,7 @@ Rolling back the reader needs nothing. Rolling back the writer leaves valid pair
 
 Main files. Writes: `lib/services/pensionContributionService.ts` and its new route, `lib/hooks/usePensionContributions.ts`, `app/api/dividends/[dividendId]/route.ts`, `lib/services/dividendIncomeService.ts`, `lib/utils/cashSettlement.ts`, `lib/server/cashSettlement.ts`, `lib/server/assetTransactionUseCase.ts`. Writer: `lib/server/portfolioSnapshot.ts`, `lib/utils/snapshotDocument.ts`,
 `app/api/cron/monthly-snapshot/route.ts`, new `lib/utils/runningMonthCapture.ts` and `lib/server/snapshotCapture.ts`. Reader: `lib/server/performanceExpenses.ts`, `lib/utils/performanceExpenses.ts`,
-`app/api/performance/expenses/route.ts`, `lib/services/expenseTotalsClient.ts`, `lib/query/performanceQueries.ts`, `lib/hooks/usePerformanceData.ts`, `lib/hooks/useSnapshots.ts`, `lib/services/performanceService.ts`,
+`app/api/performance/expenses/route.ts`, `lib/services/performanceReadingClient.ts`, `lib/query/performanceQueries.ts`, `lib/hooks/usePerformanceData.ts`, `lib/hooks/useSnapshots.ts`, `lib/services/performanceService.ts`,
 `lib/utils/returnFlows.ts`, `lib/utils/portfolioFlows.ts`, `lib/utils/performanceBase.ts`, `lib/utils/performanceAttribution.ts`, `lib/services/pdfDataService.ts`, `components/pdf/sections/PerformanceSection.tsx`,
 `app/dashboard/performance/page.tsx`, `components/performance/AIAnalysisDialog.tsx`, `app/api/ai/analyze-performance/route.ts`.
 

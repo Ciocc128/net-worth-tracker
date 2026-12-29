@@ -32,7 +32,7 @@ import {
   type PerformanceInputs,
   type PerformanceSetup,
 } from '@/lib/services/performanceService';
-import { fetchPerformanceReading, readPerformanceFlows, type PerformanceReading } from '@/lib/services/expenseTotalsClient';
+import { fetchPerformanceReading, readPerformanceFlows, type PerformanceReading } from '@/lib/services/performanceReadingClient';
 import { fetchPerformanceYields } from '@/lib/services/performanceYieldsService';
 import { EMPTY_PERFORMANCE_YIELDS, type PerformanceYieldPeriod, type PerformanceYields } from '@/lib/utils/dividendYield';
 import { QUERY_GC_TIME_MS } from '@/lib/query/queryDefaults';

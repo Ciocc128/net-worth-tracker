@@ -23,8 +23,8 @@
  *   4. **Direction follows the figure AS PRINTED.** A return that prints as 0,0% is neither a gain
  *      nor a loss, a gap that prints as 0,0 punti is «in linea» — the same rule as `printedDelta`
  *      on the cashflow pages.
- *   5. **«Oggi» only when the window ends at the latest snapshot.** A custom range that closes in
- *      December 2024 says «a fine dicembre 2024», never «oggi».
+ *   5. **Never «oggi».** The running month is measured up to the day of its snapshot, «al 10 marzo»; a
+ *      window that closes earlier names its month, «a fine dicembre 2024».
  *
  * Percentages go through chartService's it-IT formatter (comma decimals), currency through
  * `cachedFormatCurrencyEUR` (no-break space before €, four-digit amounts ungrouped), and every
@@ -265,13 +265,13 @@ export interface PerformanceVerdictInput extends PerformancePeriodInput {
   /** The deepest drawdown of the period; null when the portfolio never fell. */
   drawdown: DrawdownStory | null;
   /**
-   * Where the portfolio stands TODAY against the period's peak (`computeDrawdownStatus`): below
-   * it, the figure joins the drawdown clause («…; oggi a −1,2% dal massimo del periodo») — the
+   * Where the portfolio stands WHERE THE WINDOW ENDS against the period's peak (`computeDrawdownStatus`): below
+   * it, the figure joins the drawdown clause («…; al 10 marzo a −1,2% dal massimo del periodo») — the
    * Rendimento tile's «dal massimo del periodo» chip, which the phone hides (2026-10-10;
    * doc/guide/rendimenti.md § Composizione mobile; at 1440 a declared addition). Absent or at the
    * peak, no clause.
    */
-  drawdownToday?: DrawdownStatus | null;
+  closingDrawdown?: (DrawdownStatus & { end: WindowEnd }) | null;
   consistency: ReturnConsistency;
 }
 
@@ -373,9 +373,9 @@ function buildSentence(input: PerformanceVerdictInput, gap: number | null): Narr
   // Today's distance from the peak, where the sentence already speaks of the drawdown: the
   // tile's chip on a phone (doc/guide/rendimenti.md). Only a printed figure is a clause — at the peak, or a
   // dip that prints as zero, the chip has none and the sentence says nothing more.
-  const today = input.drawdownToday;
-  if (today && !today.atPeak && printed(today.current) < 0) {
-    out.push(prose('; oggi a '), percentSegment(today.current), prose(' dal massimo del periodo'));
+  const closing = input.closingDrawdown;
+  if (closing && !closing.atPeak && printed(closing.current) < 0) {
+    out.push(prose(`; ${endLabel(closing.end)} a `), percentSegment(closing.current), prose(' dal massimo del periodo'));
   }
 
   const c = input.consistency;
@@ -439,6 +439,12 @@ export interface WindowEnd {
   day: string | null;
 }
 
+/** The window's end: the day the running month is measured to when it closes in it, the whole month otherwise. */
+export function resolveWindowEnd(endMonth: PeriodMonth, captureDay: string | null): WindowEnd {
+  const inRunningMonth = captureDay?.slice(0, 7) === `${endMonth.year}-${String(endMonth.month).padStart(2, '0')}`;
+  return { endMonth, day: inRunningMonth ? captureDay : null };
+}
+
 /** «10 marzo», from YYYY-MM-DD. */
 export function dayAndMonth(day: string): string {
   const [, month, dayOfMonth] = day.split('-').map(Number);
@@ -449,7 +455,7 @@ export function dayAndMonth(day: string): string {
 export const upToDay = (label: string): string => (/^(8|11) /.test(label) ? `all'${label}` : `al ${label}`);
 
 /** «al 10 marzo» or «a fine dicembre 2024». */
-function endLabel(end: WindowEnd): string {
+export function endLabel(end: WindowEnd): string {
   return end.day ? upToDay(dayAndMonth(end.day)) : `a fine ${monthAndYear(end.endMonth)}`;
 }
 

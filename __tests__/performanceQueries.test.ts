@@ -27,7 +27,7 @@ vi.mock('@/lib/services/performanceService', () => ({
   calculatePerformanceForPeriod: calculatePerformanceForPeriodMock,
   performanceExpensesFrom: () => null,
 }));
-vi.mock('@/lib/services/expenseTotalsClient', () => ({ readPerformanceFlows: readPerformanceFlowsMock, fetchPerformanceReading: fetchPerformanceReadingMock }));
+vi.mock('@/lib/services/performanceReadingClient', () => ({ readPerformanceFlows: readPerformanceFlowsMock, fetchPerformanceReading: fetchPerformanceReadingMock }));
 vi.mock('@/lib/services/performanceYieldsService', () => ({ fetchPerformanceYields: fetchPerformanceYieldsMock }));
 
 import {
@@ -48,7 +48,7 @@ import { EMPTY_PERFORMANCE_YIELDS, type PerformanceYieldPeriod, type Performance
 import { queryKeys } from '@/lib/query/queryKeys';
 import type { PerformanceInputs, PerformanceSetup } from '@/lib/services/performanceService';
 import type { PerformanceData, PerformanceMetrics } from '@/types/performance';
-import type { PerformanceReading } from '@/lib/services/expenseTotalsClient';
+import type { PerformanceReading } from '@/lib/services/performanceReadingClient';
 import { unreachableCapture, type RunningMonthCapture } from '@/lib/utils/runningMonth';
 
 const OWNER = 'u1';

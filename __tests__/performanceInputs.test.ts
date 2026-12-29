@@ -41,7 +41,7 @@ vi.mock('@/lib/services/assetAllocationService', () => ({ getSettings: readers.g
 vi.mock('@/lib/services/assetService', () => ({ getAllAssets: readers.getAllAssets }));
 vi.mock('@/lib/services/pensionContributionService', () => ({ getPensionContributions: readers.getPensionContributions }));
 vi.mock('@/lib/services/assetTransactionService', () => ({ getAssetTransactions: readers.getAssetTransactions }));
-vi.mock('@/lib/services/expenseTotalsClient', () => ({
+vi.mock('@/lib/services/performanceReadingClient', () => ({
   readPerformanceFlows: readers.readPerformanceFlows,
   fetchPerformanceReading: readers.fetchPerformanceReading,
 }));
@@ -51,7 +51,7 @@ import { getAllPerformanceData, resolvePerformanceSetup, resolveYieldPeriods, ty
 import type { Asset, AssetAllocationSettings, MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
 import type { PerformanceData } from '@/types/performance';
-import type { PerformanceReading } from '@/lib/services/expenseTotalsClient';
+import type { PerformanceReading } from '@/lib/services/performanceReadingClient';
 import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 
 const UID = 'u1';

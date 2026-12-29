@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { readPerformanceFlows } = vi.hoisted(() => ({ readPerformanceFlows: vi.fn() }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
-vi.mock('@/lib/services/expenseTotalsClient', () => ({ readPerformanceFlows }));
+vi.mock('@/lib/services/performanceReadingClient', () => ({ readPerformanceFlows }));
 vi.mock('@/lib/services/assetAllocationService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getSettings: async () => ({ dividendIncomeCategoryId: 'dividendi', cashflowHistoryStartYear: 2025, withdrawalRate: 4 }),

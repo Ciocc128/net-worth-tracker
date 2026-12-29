@@ -20,7 +20,7 @@ import {
   FirestoreCashFlowData,
   FirestoreRollingPeriodPerformance,
 } from '@/types/performance';
-import { fetchPerformanceReading, readPerformanceFlows, type PerformanceReading } from './expenseTotalsClient';
+import { fetchPerformanceReading, readPerformanceFlows, type PerformanceReading } from './performanceReadingClient';
 import { getUserSnapshots } from './snapshotService';
 import { getSettings } from './assetAllocationService';
 import { getAllAssets } from './assetService';

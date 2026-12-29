@@ -54,6 +54,7 @@ const DECLARED: Record<string, Declaration> = {
   // ── readers ──
   'lib/server/performanceExpenses.ts': { kind: 'no-call', reason: 'reads only, in a read-only transaction' },
   'lib/server/runningMonthReader.ts': { kind: 'no-call', reason: 'reads only, in a read-only transaction' },
+  'lib/services/performanceReadingClient.ts': { kind: 'no-call', reason: 'reads the rows for Rendimenti and its PDF, writes none' },
   'lib/server/emailPeriodComparison.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/server/monthlyEmailService.ts': { kind: 'no-call', reason: 'reads only' },
   'lib/server/weeklyBudgetEmailService.ts': { kind: 'no-call', reason: 'reads only' },

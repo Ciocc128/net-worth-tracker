@@ -344,16 +344,21 @@ describe('buildPerformanceVerdict — the cut for a phone', () => {
     expect(overflow.restLabel).toBeUndefined();
   });
 
-  it("today's distance from the peak joins the drawdown clause — only when it prints as a figure", () => {
-    const below = buildPerformanceVerdict({ ...baseInput, drawdownToday: { atPeak: false, current: -1.24 } });
-    expect(plain(below.sentence)).toContain('recuperato in 2 mesi; oggi a −1,2% dal massimo del periodo; 9 mesi su 12 positivi.');
+  it("the closing distance from the peak joins the drawdown clause — only when it prints as a figure, and never as «oggi»", () => {
+    const end = { endMonth: { year: 2026, month: 7 }, day: '2026-07-10' };
+    const below = buildPerformanceVerdict({ ...baseInput, closingDrawdown: { end, atPeak: false, current: -1.24 } });
+    expect(plain(below.sentence)).toContain('recuperato in 2 mesi; al 10 luglio a −1,2% dal massimo del periodo; 9 mesi su 12 positivi.');
     expect(below.sentence.find((segment) => flat(segment.text) === '−1,2%')?.sign).toBe('negative');
+    // A window closed earlier names its month (REN15b, ren15b.md § 5).
+    const closed = buildPerformanceVerdict({ ...baseInput, closingDrawdown: { atPeak: false, current: -1.24, end: { endMonth: { year: 2024, month: 12 }, day: null } } });
+    expect(plain(closed.sentence)).toContain('; a fine dicembre 2024 a −1,2% dal massimo del periodo');
+    expect(plain(below.sentence)).not.toContain('oggi');
     // At the peak, or a dip that prints as zero, the chip has no figure and the sentence adds nothing.
-    expect(plain(buildPerformanceVerdict({ ...baseInput, drawdownToday: { atPeak: true, current: 0 } }).sentence)).not.toContain('oggi a');
-    expect(plain(buildPerformanceVerdict({ ...baseInput, drawdownToday: { atPeak: false, current: -0.04 } }).sentence)).not.toContain('oggi a');
+    expect(plain(buildPerformanceVerdict({ ...baseInput, closingDrawdown: { end, atPeak: true, current: 0 } }).sentence)).not.toContain('al 10 luglio a');
+    expect(plain(buildPerformanceVerdict({ ...baseInput, closingDrawdown: { end, atPeak: false, current: -0.04 } }).sentence)).not.toContain('al 10 luglio a');
     // Behind the cut in both branches: after the first «;» without the model too.
-    const noModel = buildPerformanceVerdict({ ...baseInput, benchmark: null, drawdownToday: { atPeak: false, current: -1.24 } });
-    expect(plain(splitVerdict(noModel).rest)).toContain('oggi a −1,2% dal massimo del periodo');
+    const noModel = buildPerformanceVerdict({ ...baseInput, benchmark: null, closingDrawdown: { end, atPeak: false, current: -1.24 } });
+    expect(plain(splitVerdict(noModel).rest)).toContain('al 10 luglio a −1,2% dal massimo del periodo');
   });
 });
 

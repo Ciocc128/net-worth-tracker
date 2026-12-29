@@ -7,7 +7,7 @@ import { deserializeFromPersist, serializeForPersist } from '@/lib/utils/queryPe
 import { PERSIST_CACHE_VERSION } from '@/lib/constants/persistCache';
 import type { PerformanceData } from '@/types/performance';
 import type { PerformanceInputs } from '@/lib/services/performanceService';
-import type { PerformanceReading } from '@/lib/services/expenseTotalsClient';
+import type { PerformanceReading } from '@/lib/services/performanceReadingClient';
 import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 import { italyMonthOf } from '@/lib/utils/expenseTotals';
 import type { MonthlySnapshot } from '@/types/assets';

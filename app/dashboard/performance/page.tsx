@@ -125,6 +125,8 @@ import {
   describeConsistency,
   describeContributions,
   describeGrowthOfHundred,
+  endLabel,
+  resolveWindowEnd,
   describeMeasurementBase,
   describeWithheldMonth,
   describePerformanceClosedAnswers,
@@ -138,7 +140,7 @@ import {
 } from '@/lib/utils/performanceNarrative';
 import { useAssetLedgerMeta } from '@/lib/hooks/useAssetTransactions';
 import { computeInvestedCapital, aggregateRealizedByYear } from '@/lib/utils/assetTransactionUtils';
-import { italyMonthEnd, italyMonthLabel, monthIndex } from '@/lib/utils/expenseTotals';
+import { italyMonthEnd, monthIndex } from '@/lib/utils/expenseTotals';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { CustomDateRangeDialog } from '@/components/performance/CustomDateRangeDialog';
@@ -302,7 +304,7 @@ export default function PerformancePage() {
   // (lib/hooks/usePerformanceData.ts). A failed read is not an empty set: `loadFailed` gets an
   // alert, never a verdict about zeros.
   const loaded = usePerformanceData(ownerId, customRange);
-  const { performanceData, isRefreshing, refresh } = loaded;
+  const { performanceData, isRefreshing, refresh, captureDay } = loaded;
   const isCustomSelected = selectedPeriod === 'CUSTOM';
   const loadFailed = loaded.loadFailed || (isCustomSelected && loaded.customFailed);
   const loading = loaded.loading || (isCustomSelected && loaded.customLoading);
@@ -611,11 +613,11 @@ export default function PerformancePage() {
       sharpeRatio: metrics.sharpeRatio,
       benchmark: referenceAnnualized == null ? null : { name: REFERENCE_BENCHMARK.name, annualized: referenceAnnualized },
       drawdown: drawdownStory,
-      // Today's distance from the peak — the tile's chip, which the phone lifts into the sequel.
-      drawdownToday: drawdownStatus,
+      // The closing distance from the peak — the tile's chip, which the phone lifts into the sequel.
+      closingDrawdown: drawdownStatus && metrics.endMonth ? { ...drawdownStatus, end: resolveWindowEnd(metrics.endMonth, captureDay) } : null,
       consistency,
     });
-  }, [metrics, selectedPeriod, referenceAnnualized, drawdownStory, drawdownStatus, consistency]);
+  }, [metrics, selectedPeriod, referenceAnnualized, drawdownStory, drawdownStatus, consistency, captureDay]);
 
   const rollingCagr = useMemo(() => {
     if (!performanceData || !metrics?.startMonth || !metrics.endMonth) return [];
@@ -802,9 +804,7 @@ export default function PerformancePage() {
   }
 
   const lastChartPoint = chartData.length > 0 ? chartData[chartData.length - 1] : null;
-  // The day the running month is measured to, when the window closes in it; a whole month otherwise.
-  const endMonth = metrics.endMonth!;
-  const windowEnd = { endMonth, day: loaded.captureDay?.slice(0, 7) === italyMonthLabel(endMonth) ? loaded.captureDay : null };
+  const windowEnd = resolveWindowEnd(metrics.endMonth!, captureDay);
   const periodAside = describePeriodAside({
     period: selectedPeriod,
     nominalPeriodStart: metrics.nominalPeriodStart,
@@ -894,6 +894,7 @@ export default function PerformancePage() {
             benchmarkName={REFERENCE_BENCHMARK.name}
             companionReturn={companionReturnChip}
             drawdown={drawdownStatus}
+            measuredAt={endLabel(windowEnd)}
             series={growthSeries}
             baseMonthLabel={baseMonthLabel}
             benchmarkCurrency={benchmarkCurrency}
