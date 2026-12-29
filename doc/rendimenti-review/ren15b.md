@@ -431,7 +431,7 @@ What the code of 3 settles, beyond the text above:
 
 - What only Rendimenti reads stays out of `expenseTotalsClient.ts`, which most pages load: with it inside, Impostazioni, Hall of Fame, FIRE and Traguardi went over their ceiling.
 
-Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, 698.2 after the reviews, ceiling 697 → 699; the other routes within 0.3 KB. Left for the Mac: `perf:budget`, `mobile:budget`, the look at 1440 and 390.
+Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, 698.2 after the reviews, ceiling 697 → 699; the other routes within 0.3 KB. Mac round done on 2026-12-29 on `0b3cc8bc`: same figure, ceiling confirmed by Giorgio, `mobile:budget` green on Rendimenti (390: 1.75 screens, 2 tiles); its other reds, on Cashflow and Allocazione, are the same on the base.
 
 Gates of the writer, with invented data:
 
