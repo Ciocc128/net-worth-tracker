@@ -6,7 +6,7 @@ import type { Asset, AssetClass } from '@/types/assets';
 import type { MonthKey, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
 import { DELETED_INSTRUMENT_LABEL, monthLabelLong } from './accumulationNarrative';
 import type { LineMatch } from './accumulationPlanMatching';
-import { isBought, liveClassEntries, monthIndexOf, planBaseEur, proceedsOfDisposal, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps } from './accumulationPlanUtils';
+import { countInBand, isBought, liveClassEntries, monthIndexOf, planBaseEur, proceedsOfDisposal, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps } from './accumulationPlanUtils';
 import type { UsableLiquidity } from './accumulationPlanUtils';
 import { getAssetDisplayTicker } from './assetDisplay';
 import { cachedFormatCurrencyEUR, formatNumberIt } from './formatters';
@@ -249,11 +249,6 @@ export interface PlanChange {
 
 const totalOf = (preview: DraftPreview) => (preview.schedule.installments[0]?.lines ?? []).reduce((sum, line) => sum + line.plannedAmountEur, 0);
 const lastPoint = (preview: DraftPreview): ClassTrajectoryPoint => preview.trajectory[preview.trajectory.length - 1];
-
-export function countInBand(point: ClassTrajectoryPoint): { inBand: number; total: number } {
-  const withTarget = Object.values(point.byClass).filter((entry) => entry && entry.targetPct > 0);
-  return { inBand: withTarget.filter((entry) => !entry!.outOfBand).length, total: withTarget.length };
-}
 
 /** `now` is the plan as it stands; without one (a new plan, a draft) the left column is today. */
 export function summarizePlanChange(now: DraftPreview | null, after: DraftPreview): PlanChange {

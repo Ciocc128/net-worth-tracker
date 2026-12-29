@@ -34,7 +34,7 @@ import {
   type RebalanceMove,
   type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
-import { findLastingReentry, lastIndexBeforeNow, projectClassTrajectory, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import { countInBand, findLastingReentry, lastIndexBeforeNow, projectClassTrajectory, rebandPoint, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import {
   planInstrumentContribution,
   planInstrumentRebalance,
@@ -252,9 +252,11 @@ export function offTargetGaps(gaps: ClassGap[]): ClassGap[] {
  *  - `contributions`: below the band, without sales — the next money cures it;
  *  - `dilute`: above the band with `contributionsOnly` — the next money dilutes it;
  *  - `reenter`: out of the band but the active accumulation plan brings it back inside, to the end (D-SP15);
- *  - `endsBelow`: above the band, but the active plan takes it under: change the plan, never sell (D-SP17).
+ *  - `endsBelow`: above the band, but the active plan takes it under: change the plan, never sell (D-SP17);
+ *  - `planShort`: below the band, and the active plan does not leave it inside: its purchases are the plan's, so the
+ *    cure is the plan, not an order (D-SP7).
  */
-export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow';
+export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort';
 
 export interface ClassBandRow {
   assetClass: string;
@@ -273,6 +275,8 @@ export interface ClassBandRow {
   excessEur: number;
   /** The month the active plan brings the class back inside its band; only with `cure === 'reenter'`. */
   reentryMonth: MonthKey | null;
+  /** Where the active plan leaves the class, against this row's band; null without an active plan. */
+  planEnd: { percentage: number; targetPercentage: number; state: ClassBandState; month: MonthKey } | null;
 }
 
 export interface ClassBandInput {
@@ -288,6 +292,8 @@ export interface ClassBandInput {
   reentries?: Partial<Record<string, MonthKey>>;
   /** `findClassesEndingBelow(...)` of the active plan; absent without one. */
   endsBelow?: string[];
+  /** The end of the active plan; absent without one. */
+  end?: PlanEnd;
 }
 
 /**
@@ -308,6 +314,7 @@ export function buildClassBandRows(input: ClassBandInput): ClassBandRow[] {
       if (state !== 'in') {
         if (reentryMonth) cure = 'reenter';
         else if (state === 'above' && input.endsBelow?.includes(gap.assetClass)) cure = 'endsBelow';
+        else if (state === 'below' && input.end) cure = 'planShort';
         else if (state === 'below') cure = input.rule.method === 'trade' ? 'buy' : 'contributions';
         else if (input.rule.method === 'trade') cure = 'sellToTarget';
         else if (input.rule.method === 'contributionsOnly') cure = 'dilute';
@@ -325,9 +332,21 @@ export function buildClassBandRows(input: ClassBandInput): ClassBandRow[] {
         beyondEdgePp: Math.max(0, Math.abs(gap.differencePp) - bandPp),
         excessEur,
         reentryMonth,
+        planEnd: planEndOf(input.end, gap.assetClass, input.band),
       };
     })
     .sort((a, b) => b.beyondEdgePp - a.beyondEdgePp || assetClassSequenceIndex(a.assetClass) - assetClassSequenceIndex(b.assetClass));
+}
+
+function planEndOf(end: PlanEnd | undefined, assetClass: string, band: RebalanceBand): ClassBandRow['planEnd'] {
+  const entry = end?.byClass[assetClass as AssetClass];
+  if (!end || !entry) return null;
+  return {
+    percentage: entry.currentPct,
+    targetPercentage: entry.targetPct,
+    state: classBandState({ difference: entry.driftPp, targetPercentage: entry.targetPct }, band),
+    month: end.month,
+  };
 }
 
 /** A cure that asks the reader to trade now or at the review: the verdict's warning tone. */
@@ -373,15 +392,21 @@ export function findClassesEndingBelow(trajectory: ClassTrajectoryPoint[], asset
   });
 }
 
+/** The last point of the live calendar, with the month it is read at. */
+export type PlanEnd = Pick<ClassTrajectoryPoint, 'byClass'> & { month: MonthKey };
+
 export interface PlanEffect {
   reentries: Partial<Record<string, MonthKey>>;
   endsBelow: string[];
+  end: PlanEnd;
+  /** `P` and `N` of § 5.6 on this effect's band. */
+  inBand: { inBand: number; total: number };
 }
 
 type ClassesOnBand = { band: RebalanceBand; byAssetClass: Record<string, AllocationData> | undefined };
 
 /**
- * What the active plan does to the classes out of band today (§ 5.6): `page` on the band being tried in the page,
+ * What the active plan does to the classes (§ 5.6), and where it leaves each of them: `page` on the band being tried in the page,
  * `review` on the SAVED one, because a trial must not decide which sales the review proposes. Nothing once the
  * plan's months are over: what was measured then says nothing about what comes next.
  */
@@ -397,15 +422,21 @@ export function resolvePlanEffects(input: {
 }): { page?: PlanEffect; review?: PlanEffect } {
   const { plan, currentIndex, allAssets, targets, compare } = input;
   if (currentIndex > plan.months) return {};
+  const projected = projectClassTrajectory({ plan, allAssets, installments: plan.installments, targets, band: input.saved.band, compare, currentIndex });
+  const last = projected[projected.length - 1];
+  if (!last || last.month === 'baseline') return {};
+  const month = last.month;
   const read = ({ band, byAssetClass }: ClassesOnBand): PlanEffect | undefined => {
     if (!byAssetClass) return undefined;
     const states = Object.entries(byAssetClass).map(([assetClass, data]) => ({ assetClass, state: classBandState(data, band) }));
     const outOfBand = states.filter(({ state }) => state !== 'in').map(({ assetClass }) => assetClass);
-    if (outOfBand.length === 0) return { reentries: {}, endsBelow: [] };
-    const trajectory = projectClassTrajectory({ plan, allAssets, installments: plan.installments, targets, band, compare, currentIndex });
+    const trajectory = projected.map((point) => rebandPoint(point, band));
+    const end = trajectory[trajectory.length - 1];
     return {
       reentries: findBandReentries({ trajectory, currentIndex, outOfBand }),
       endsBelow: findClassesEndingBelow(trajectory, states.filter(({ state }) => state === 'above').map(({ assetClass }) => assetClass)),
+      end: { month, byClass: end.byClass },
+      inBand: countInBand(end),
     };
   };
   return { page: read(input.trial), review: read(input.saved) };

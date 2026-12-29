@@ -17,6 +17,7 @@ import {
   addMonths,
   monthIndexOf,
   weightsToSeedPositions,
+  rebandPoint,
   selectClassStripRows,
   type ClassTrajectoryPoint,
   type PlanDeps,
@@ -371,45 +372,51 @@ describe('selectClassStripRows', () => {
     point(4, '2026-12', { equity: cls(68.5, 70), bonds: cls(24.5, 23), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0, 0) }),
   ];
 
-  it('drops a class with no share, no target and none at the end of the plan', () => {
-    const rows = selectClassStripRows(trajectory, 1);
+  const BAND = { type: 'fixed', pp: 4 } as const;
+  /** Today is its own reading of the portfolio: bonds at 28, not the 28,3 of the month in course (§ 5.6). */
+  const today: ClassTrajectoryPoint['byClass'] = { equity: cls(67, 70), bonds: cls(28, 23, true), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0.01, 0) };
+  const rowsOf = (points = trajectory, now = today) => selectClassStripRows(points, now, 1, BAND);
 
-    expect(rows.map((row) => row.assetClass)).toEqual(['equity', 'bonds']);
+  it('drops a class with no share, no target and none at the end of the plan', () => {
+    expect(rowsOf().map((row) => row.assetClass)).toEqual(['equity', 'bonds']);
   });
 
   it('keeps a class that is empty today but holds a target', () => {
     const withTarget = trajectory.map((p) => ({ ...p, byClass: { ...p.byClass, crypto: cls(0, 5, true) } }));
-
-    const rows = selectClassStripRows(withTarget, 1);
-
-    expect(rows.map((row) => row.assetClass)).toContain('crypto');
+    expect(rowsOf(withTarget, { ...today, crypto: cls(0, 5, true) }).map((row) => row.assetClass)).toContain('crypto');
   });
 
   it('keeps a class the plan will fill even when it is empty today and has no target', () => {
     const filled = trajectory.map((p, i) => ({ ...p, byClass: { ...p.byClass, realestate: cls(i === 4 ? 2 : 0, 0) } }));
-
-    const rows = selectClassStripRows(filled, 1);
-
-    expect(rows.map((row) => row.assetClass)).toContain('realestate');
+    expect(rowsOf(filled).map((row) => row.assetClass)).toContain('realestate');
   });
 
-  it('reads today at the index and the end of the plan at the last point', () => {
-    const bonds = selectClassStripRows(trajectory, 1).find((row) => row.assetClass === 'bonds')!;
-
-    expect(bonds).toMatchObject({ currentPct: 28.3, targetPct: 23, finalPct: 24.5, outOfBandNow: true });
-    expect(bonds.currentDriftPp).toBeCloseTo(5.3);
-    expect(bonds.finalDriftPp).toBeCloseTo(1.5);
+  it('defect 6: «oggi» is today’s portfolio, never the estimate at the end of the current month', () => {
+    const bonds = rowsOf().find((row) => row.assetClass === 'bonds')!;
+    expect(bonds).toMatchObject({ currentPct: 28, targetPct: 23, finalPct: 24.5, bandPp: 4, endState: 'in', outOfBandNow: true });
+    expect(bonds.currentDriftPp).toBeCloseTo(5);
   });
 
-  it('names the first month AFTER today that the class is back in band, only when it is out now', () => {
-    const rows = selectClassStripRows(trajectory, 1);
+  it('says on which side of the band the class ends, the edge included', () => {
+    const endingAt = (pct: number) => rowsOf([...trajectory.slice(0, 4), point(4, '2026-12', { equity: cls(pct, 70) })])[0].endState;
+    expect([74, 74.1, 66, 65.9].map(endingAt)).toEqual(['in', 'above', 'in', 'below']);
+  });
 
+  it('names the first month from which the class is back in band, only when it is out now', () => {
+    const rows = rowsOf();
     expect(rows.find((row) => row.assetClass === 'bonds')?.reentryMonth).toBe('2026-12');
     expect(rows.find((row) => row.assetClass === 'equity')?.reentryMonth).toBeUndefined();
   });
 
-  it('returns nothing when the index has no point', () => {
-    expect(selectClassStripRows(trajectory, 9)).toEqual([]);
+  it('returns nothing without a trajectory', () => {
+    expect(rowsOf([])).toEqual([]);
+  });
+
+  it('rebandPoint reads the same shares on another band', () => {
+    const wide = rebandPoint(trajectory[2], { type: 'fixed', pp: 5 }); // bonds 27 on 23
+    const tight = rebandPoint(trajectory[2], { type: 'fixed', pp: 3 });
+    expect([wide.byClass.bonds?.outOfBand, tight.byClass.bonds?.outOfBand]).toEqual([false, true]);
+    expect(tight.byClass.bonds?.currentPct).toBe(27);
   });
 });
 

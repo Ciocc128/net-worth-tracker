@@ -12,7 +12,7 @@
  * the plan's line in ONE server transaction (`planLink`): the quantities saved are those on screen when its window
  * opened, and a plan that changed meanwhile registers nothing (§ 5.4).
  *
- * At `desktop:` the active tile ends on Classi del piano's line (TB2, doc/tile-senza-buchi/README.md § 5): a month with few
+ * At `desktop:` the active tile ends on Dove porta il piano's line (TB2, doc/tile-senza-buchi/README.md § 5): a month with few
  * purchases lists the coming installments in the room it is given, then its rows breathe.
  */
 import { useMemo, useRef, useState } from 'react';
@@ -61,7 +61,7 @@ import { AccumulationCalendarDialog } from '@/components/allocation/Accumulation
 import { PlanLineRow } from '@/components/allocation/tiles/PlanLineRow';
 import { UpcomingInstallments, upcomingRowHeights } from '@/components/allocation/tiles/UpcomingInstallments';
 import { TransactionDialog } from '@/components/assets/TransactionDialog';
-import { DEPS, DraftBox, ROW_ACTION_CLASS, TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
+import { DEPS, DraftBox, TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { cachedFormatCurrencyEUR, formatNumberIt } from '@/lib/utils/formatters';
 import { armedActionLabel, describeWriteError } from '@/lib/utils/dialogNarrative';
@@ -73,7 +73,6 @@ import {
   ACCUMULO_ACTION_DELETE_DRAFT,
   ACCUMULO_ACTION_DELETE_DRAFT_VERB,
   ACCUMULO_ACTION_EDIT,
-  ACCUMULO_ACTION_REVIEW_FROM_MODEL,
   ACCUMULO_ACTION_REVISE,
   ACCUMULO_ACTION_STOP,
   ACCUMULO_ACTION_STOP_VERB,
@@ -100,7 +99,6 @@ import {
   describeMonthsBarCaption,
   describeMonthTileAside,
   describeMonthTileEyebrow,
-  describePlanModelDivergence,
   describeRegisterNote,
   describeRegisterSaleNote,
   describeReserveWarning,
@@ -108,7 +106,6 @@ import {
   describeShortfall,
   type MonthReadingInput,
 } from '@/lib/utils/accumulationNarrative';
-import { modelRole, comparePlanToModel } from '@/lib/utils/modelPortfolio';
 
 interface QuestoMeseTileProps {
   ownerId: string;
@@ -122,6 +119,8 @@ interface QuestoMeseTileProps {
   targetLeverageRatio: number;
   /** The model portfolio: where the plan's window takes its weights from (D-SP2). */
   model?: ModelPortfolio | null;
+  /** Opens «Cambia il piano» (the tab's: the model's box opens the same window). */
+  onRevise: () => void;
   onAssetsChanged: () => void;
 }
 
@@ -134,6 +133,7 @@ export function QuestoMeseTile({
   band,
   targetLeverageRatio,
   model = null,
+  onRevise,
   onAssetsChanged,
 }: QuestoMeseTileProps) {
   const isDemo = useDemoMode();
@@ -143,8 +143,6 @@ export function QuestoMeseTile({
   const expectedRevision = plan.revision ?? 0;
 
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
-  const [reviseOpen, setReviseOpen] = useState(false);
-  const [reviseFromModel, setReviseFromModel] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [register, setRegister] = useState<{
     asset: Asset;
@@ -211,24 +209,6 @@ export function QuestoMeseTile({
       model={model}
       onAssetsChanged={onAssetsChanged}
       onSaved={() => setPlanDialogOpen(false)}
-    />
-  );
-
-  const reviseDialog = reviseOpen && (
-    <AccumulationPlanDialog
-      open={reviseOpen}
-      onClose={() => setReviseOpen(false)}
-      ownerId={ownerId}
-      plan={saved}
-      revise={accumulo}
-      reviseFromModel={reviseFromModel}
-      allAssets={allAssets}
-      targets={targets}
-      band={band}
-      targetLeverageRatio={targetLeverageRatio}
-      model={model}
-      onAssetsChanged={onAssetsChanged}
-      onSaved={() => setReviseOpen(false)}
     />
   );
 
@@ -483,8 +463,6 @@ export function QuestoMeseTile({
     );
   }
 
-  // AL15: does the plan still say what the model says?
-  const divergence = model ? comparePlanToModel(plan.positions, model) : null;
   const canRevise = live.live && live.rewritableIndexes.length > 0;
 
   return (
@@ -507,25 +485,6 @@ export function QuestoMeseTile({
               className="inline"
             />
           </p>
-        )}
-
-        {divergence && divergence.count > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/40 p-3">
-            <p className="text-[12px] leading-[1.5] text-foreground">{describePlanModelDivergence(divergence.count, !!model && modelRole(model) === 'final')}</p>
-            {!isDemo && (
-              <Button
-                variant="outline"
-                className={ROW_ACTION_CLASS}
-                disabled={!canRevise}
-                onClick={() => {
-                  setReviseFromModel(true);
-                  setReviseOpen(true);
-                }}
-              >
-                {ACCUMULO_ACTION_REVIEW_FROM_MODEL}
-              </Button>
-            )}
-          </div>
         )}
 
         <div ref={fillBoxRef} className="mt-3 flex min-w-0 flex-1 flex-col">
@@ -580,7 +539,7 @@ export function QuestoMeseTile({
         <div className="mt-auto border-t border-border pt-3.5">
           <NarrativeText segments={describeAccumulationOutcomeFooter({ maxDrift, residualEur: outcome.residualEur, reserve: { eur: plan.liquidity.reserveEur, intact: !belowReserve } })} className="text-[11px] leading-[1.5] text-muted-foreground" />
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <Button variant="outline" className={TILE_ACTION_CLASS} disabled={isDemo || !canRevise} onClick={() => { setReviseFromModel(false); setReviseOpen(true); }}>
+            <Button variant="outline" className={TILE_ACTION_CLASS} disabled={isDemo || !canRevise} onClick={onRevise}>
               {ACCUMULO_ACTION_REVISE}
             </Button>
             <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setCalendarOpen(true)}>
@@ -602,7 +561,6 @@ export function QuestoMeseTile({
 
       {calendarDialog}
       {registerDialog}
-      {reviseDialog}
     </>
   );
 }

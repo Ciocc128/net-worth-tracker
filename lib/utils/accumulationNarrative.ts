@@ -19,7 +19,7 @@ import type { MonthKey } from '@/types/accumulationPlan';
 import type { LineUiState } from './accumulationPlanMatching';
 import type { Narrative, PageVerdictModel } from './narrative';
 import type { RowAnswerMap } from '@/components/ui/row-answers';
-import { findLastingReentry, lastIndexBeforeNow, type ClassTrajectoryPoint } from './accumulationPlanUtils';
+import { findLastingReentry, lastIndexBeforeNow, type ClassStripRow, type ClassTrajectoryPoint } from './accumulationPlanUtils';
 import { ASSET_CLASS_LABELS, bandForTarget, isWithinBand, type RebalanceBand } from './allocationUtils';
 import { cachedFormatCurrencyEUR, formatDate, formatNumberIt, formatPercentageIt } from './formatters';
 
@@ -267,9 +267,10 @@ export const ACCUMULO_DISPOSALS_SECTION_TITLE = 'Vendite fuori piano';
 export const ACCUMULO_LATE_SECTION_TITLE = 'In ritardo';
 /** Purchases of past months whose trade was deleted or changed in Movimenti: until «Scollega» the plan shows the old figures. */
 export const ACCUMULO_LOST_LINK_SECTION_TITLE = 'Da ricollegare';
-export const ACCUMULO_CLASS_STRIP_TITLE = 'Classi del piano';
-/** The key under the strip's title: what the fill, the hairline and the ring on each track are. */
-export const ACCUMULO_CLASS_STRIP_LEGEND = 'barra oggi · tacca target · anello a fine piano';
+/** «barra oggi · cerchio a fine piano · fascia grigia la banda 5/25» under the class rows. */
+export function describeClassStripLegend(band: RebalanceBand): string {
+  return `barra oggi · cerchio a fine piano · fascia grigia la banda ${band.type === 'rule525' ? '5/25' : `±${formatNumberIt(band.pp, Number.isInteger(band.pp) ? 0 : 1)} punti`}`;
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 // Tile readings
@@ -460,38 +461,83 @@ export function describeAccumulationReadFailure(): string {
 // Class strip (D11) and the months bar
 // ─────────────────────────────────────────────────────────────────────────
 
-export interface ClassStripItemInput {
-  label: string;
-  /** The class's actual weight today — the absolute figure the strip now leads with (owner's
-   *  call, 2026-09-20: absolute values primary, the drift a secondary, smaller line). */
-  currentPct: number;
-  targetPct: number;
-  currentDriftPp: number;
-  finalDriftPp: number;
-  outOfBandNow: boolean;
-  /** The first month (short label) the class re-enters band, when it currently sits outside it. */
-  reentersAt?: string;
+/** «2 classi su 5 sono in banda», with its verb: the one count of the tile, the chain and the model's sentence. */
+function classesInBand({ inBand, total }: { inBand: number; total: number }): { count: string; verb: string } {
+  return { count: `${inBand} ${inBand === 1 ? 'classe' : 'classi'} su ${total}`, verb: inBand === 1 ? 'è' : 'sono' };
 }
+
+/** «2 classi su 5 in banda a fine piano»: the chain's detail (D-SP8). */
+export const describePlanEndCount = (count: { inBand: number; total: number }): string => `${classesInBand(count).count} in banda a fine piano`;
+
+/** The chip of a row of «Dove porta il piano»: where the class ends, never where it is today. */
+export const CLASS_END_STATE_WORD: Record<ClassStripRow['endState'], string> = { in: 'in banda', above: 'sopra banda', below: 'sotto banda' };
 
 export interface ClassStripItem {
   label: string;
-  /** «98,6%» — the class's share today, the row's prominent figure. */
-  current: string;
-  /** «target 95,0%» — beside it, in the same mono column register. */
+  /** «72,0%» today, «78,7%» at the end of the plan. */
+  today: string;
+  final: string;
+  /** «target 70%» */
   target: string;
-  /** «+3,4 pp oggi → +1,3 pp a fine piano» — the same story as a relative delta, meant smaller. */
-  secondary: string;
-  /** «rientra in banda a giugno», only when `outOfBandNow` and a re-entry month is known. */
-  note?: string;
-  outOfBandNow: boolean;
+  /** «sopra banda» — amber when the class ends out of band (D-SP4). */
+  endWord: string;
+  endsOut: boolean;
+  /** The row as a reader hears it, the bar included. */
+  spoken: string;
 }
 
-export function describeClassStripItem(input: ClassStripItemInput): ClassStripItem {
-  const current = formatPercentageIt(input.currentPct, 1);
-  const target = `target ${formatPercentageIt(input.targetPct, 1)}`;
-  const secondary = `${formatSignedPp(input.currentDriftPp)} oggi → ${formatSignedPp(input.finalDriftPp)} a fine piano`;
-  const note = input.outOfBandNow && input.reentersAt ? `rientra in banda a ${input.reentersAt}` : undefined;
-  return { label: input.label, current, target, secondary, note, outOfBandNow: input.outOfBandNow };
+export function describeClassStripItem(row: Omit<ClassStripRow, 'reentryMonth'>): ClassStripItem {
+  const label = ASSET_CLASS_LABELS[row.assetClass] ?? row.assetClass;
+  const today = formatPercentageIt(row.currentPct, 1);
+  const final = formatPercentageIt(row.finalPct, 1);
+  const target = `target ${formatPercentageIt(row.targetPct, Math.abs(row.targetPct - Math.round(row.targetPct)) < 0.05 ? 0 : 1)}`;
+  const endWord = CLASS_END_STATE_WORD[row.endState];
+  return { label, today, final, target, endWord, endsOut: row.endState !== 'in', spoken: `${label}: oggi ${today}, a fine piano ${final}, ${target}, ${endWord}` };
+}
+
+/**
+ * The tile's reading: «A fine piano 2 classi su 5 sono in banda: Azioni finisce sopra, Trend Following e Carry restano
+ * sotto.» A class «resta» out on the side it is on today, and «finisce» out otherwise. The count is `countInBand`'s,
+ * on the classes with a target; one without a target that the reader still holds is said apart.
+ */
+export function describePlanDestination(rows: ClassStripRow[], count: { inBand: number; total: number }): Narrative {
+  const targeted = rows.filter((row) => row.targetPct > 0);
+  const labelsOf = (list: ClassStripRow[]) => listInItalian(list.map((row) => ASSET_CLASS_LABELS[row.assetClass] ?? row.assetClass));
+  const clauses = (['above', 'below'] as const).flatMap((side) => {
+    const ending = targeted.filter((row) => row.endState === side);
+    const stays = ending.filter((row) => row.outOfBandNow && row.currentDriftPp > 0 === (side === 'above'));
+    const ends = ending.filter((row) => !stays.includes(row));
+    const where = side === 'above' ? 'sopra' : 'sotto';
+    return [
+      ...(ends.length > 0 ? [`${labelsOf(ends)} ${ends.length === 1 ? 'finisce' : 'finiscono'} ${where}`] : []),
+      ...(stays.length > 0 ? [`${labelsOf(stays)} ${stays.length === 1 ? 'resta' : 'restano'} ${where}`] : []),
+    ];
+  });
+  const { count: said, verb } = classesInBand(count);
+  const untargeted = rows.filter((row) => row.targetPct <= 0 && row.endState !== 'in');
+  return [
+    { text: 'A fine piano ' },
+    { text: said, mono: true },
+    { text: ` ${verb} in banda${clauses.length > 0 ? `: ${clauses.join(', ')}` : ''}.` },
+    ...(untargeted.length > 0 ? [{ text: ` ${labelsOf(untargeted)} non ${untargeted.length === 1 ? 'ha' : 'hanno'} un target.` }] : []),
+  ];
+}
+
+/** Not «è cambiato dopo»: a plan may have had weights of its own from the start, and no saved date tells the two apart. */
+export const PLAN_MODEL_DIFFERS = 'Il portafoglio modello ha pesi diversi dal piano.';
+export const PLAN_CHANGE_TO_MODEL_LABEL = 'Cambia il piano con i pesi del portafoglio modello';
+
+/**
+ * § 5.6: what the model's weights would do to the same classes, `plan` and `model` counted on the end of the plan.
+ * `whose` names them where the model is not already the subject.
+ */
+export function describeModelOutcome(plan: { inBand: number; total: number }, model: { inBand: number; total: number }, whose = 'Con i suoi pesi'): string {
+  if (model.inBand > plan.inBand) {
+    const { count, verb } = classesInBand(model);
+    return `${whose}, a fine piano ${count} ${verb} in banda.`;
+  }
+  if (model.inBand === plan.inBand) return `${whose} le classi in banda a fine piano restano ${plan.inBand} su ${plan.total}.`;
+  return `${whose} le classi in banda a fine piano scendono da ${plan.inBand} a ${model.inBand}.`;
 }
 
 export interface AccumulationOutcomeFooterInput {
@@ -552,12 +598,12 @@ export interface ClassDriftChartAriaLine {
 }
 
 /** The chart's `aria-label`: one clause per class, from where it starts to where it lands. */
-export function describeClassDriftChartAriaLabel(input: { classLines: ClassDriftChartAriaLine[] }): string {
+export function describeClassDriftChartAriaLabel(input: { classLines: ClassDriftChartAriaLine[]; started?: boolean }): string {
   if (input.classLines.length === 0) return 'Traiettoria delle classi verso il target.';
   const clauses = input.classLines.map(
     (line) => `${line.label} da ${formatSignedPp(line.startDriftPp)} a ${formatSignedPp(line.finalDriftPp)}`,
   );
-  return `Scostamento dal target per classe, da oggi a fine piano: ${listInItalian(clauses)}.`;
+  return `Scostamento dal target per classe, ${input.started ? "dall'avvio" : 'da oggi'} a fine piano: ${listInItalian(clauses)}.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -575,17 +621,6 @@ export function describeAddableAsset(input: { name: string; ticker: string; held
   const tag = input.neverBought ? ' · mai comprato' : input.held ? '' : ' · senza quote';
   return `${input.name}${input.ticker && input.ticker !== input.name ? ` (${input.ticker})` : ''}${tag}`;
 }
-
-/**
- * AL15: the plan and the model no longer say the same (the row in Questo mese). With a model that is the
- * final weights (RB2, § 5.9) the plan is the stage towards them: «Il piano è una tappa: differisce dai pesi
- * finali su N strumenti.»; with a «Raggiungibile» model (itself a stage) the sentence of before.
- */
-export function describePlanModelDivergence(count: number, modelIsFinal = false): string {
-  const instruments = `${count} strument${count === 1 ? 'o' : 'i'}`;
-  return modelIsFinal ? `Il piano è una tappa: differisce dai pesi finali su ${instruments}.` : `Il piano differisce dal portafoglio modello su ${instruments}.`;
-}
-export const ACCUMULO_ACTION_REVIEW_FROM_MODEL = 'Rivedi dal modello';
 
 export function describeInsufficientLiquidityWarning(coveragePct: number): string {
   const pct = Math.round(coveragePct);
@@ -786,8 +821,10 @@ export function describeBandReentry(
 export function describeDriftReading(
   point: ClassTrajectoryPoint,
   band: RebalanceBand,
+  /** The plan has started: its point 0 is the start, not today. */
+  started = false,
 ): { when: string; items: { label: string; text: string; outOfBand: boolean }[] } {
-  const when = point.month === 'baseline' ? 'oggi' : `${monthLabelLong(point.month)}${point.source === 'measured' ? '' : ' · previsto'}`;
+  const when = point.month === 'baseline' ? (started ? 'avvio' : 'oggi') : `${monthLabelLong(point.month)}${point.source === 'measured' ? '' : ' · previsto'}`;
   const items = Object.entries(point.byClass).flatMap(([assetClass, entry]) => {
     if (!entry) return [];
     const label = ASSET_CLASS_LABELS[assetClass] ?? assetClass;
@@ -1003,8 +1040,10 @@ export function describeAccumuloPreviewLead(preview: { months: number; reserveEu
   ];
 }
 
-export const ACCUMULO_CLASSES_TILE_EYEBROW = 'Classi del piano';
-export const ACCUMULO_CLASSES_TILE_ASIDE = 'scostamento dal target, mese per mese';
+export const ACCUMULO_CLASSES_TILE_EYEBROW = 'Dove porta il piano';
+/** «oggi → marzo 2028, ai prezzi di oggi» */
+export const describeClassesTileAside = (endMonth: MonthKey): string => `oggi → ${monthLabelLong(endMonth)}, ai prezzi di oggi`;
+export const ACCUMULO_DRIFT_TITLE = 'Scostamento dal target, mese per mese';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Piani conclusi (RP6) and the suggested monthly inflow (RP7)
@@ -1085,7 +1124,7 @@ export const ACCUMULO_SECTION_IDS = {
 
 /** What a CLOSED row says beside its eyebrow: words, never a figure (The Closed-Row Rule). */
 export const ACCUMULO_CLOSED_ASIDES = {
-  [ACCUMULO_SECTION_IDS.classi]: 'scostamento mese per mese',
+  [ACCUMULO_SECTION_IDS.classi]: 'oggi e a fine piano',
   [ACCUMULO_SECTION_IDS.conclusi]: 'piani chiusi e interrotti',
 } as const;
 

@@ -38,6 +38,8 @@ interface TargetTickProps {
   projectedPercentage?: number;
   /** The rebalance band around the target, in points: a light strip on the track (D-RB5). */
   bandPp?: number;
+  /** Without the target's hairline: where the band and the ring say it, a third mark is one too many (D-SP4). */
+  hideTarget?: boolean;
   /** Replaces the percentage wording (a leverage objective reads in ×). */
   ariaLabel?: string;
   className?: string;
@@ -49,6 +51,7 @@ export function TargetTick({
   targetPercentage,
   projectedPercentage,
   bandPp,
+  hideTarget = false,
   ariaLabel,
   className,
 }: TargetTickProps) {
@@ -94,11 +97,9 @@ export function TargetTick({
         />
       </div>
       {/* The target: a hairline the eye reads as «where you should be». */}
-      <div
-        className="absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/70"
-        style={{ left: `${targetPosition}%` }}
-        aria-hidden="true"
-      />
+      {!hideTarget && (
+        <div className="absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/70" style={{ left: `${targetPosition}%` }} aria-hidden="true" />
+      )}
       {/* The end of the plan: a hollow ring on the track, the card showing through it. */}
       {projectedPosition !== null && (
         <div

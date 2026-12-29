@@ -5,11 +5,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+import { countInBand } from '@/lib/utils/accumulationPlanUtils';
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { AccumulationPlanDraft } from '@/types/accumulationPlan';
 import { buildDraftPreview, type AllocationCompare, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps, type UsableLiquidity } from '@/lib/utils/accumulationPlanUtils';
 import {
-  countInBand,
   describeAccountsChosen,
   describeFinalLeverage,
   describeMoneyToInvest,

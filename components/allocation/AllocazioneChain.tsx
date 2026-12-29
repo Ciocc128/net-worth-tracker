@@ -7,7 +7,8 @@
  * the reader is on are tinted. No step numbers (AR2, D-RA2): the title, the arrow and the list order say it.
  *
  * Nothing is computed here: `buildAllocationChain` (lib/utils/allocationChain.ts) writes every word
- * and figure, and the accessible name of each link is its whole sentence (the visible words are `aria-hidden`). Below `desktop:` the same four links in one row of 44px cells with the short figure only, centred and never truncated; the title and the detail stay in the link's name.
+ * and figure, and the accessible name of each link is its whole sentence (the visible words are `aria-hidden`). Below `desktop:` the same
+ * four links in one row, one word over the short figure (D-SP8), centred and never truncated; the detail stays in the link's name.
  *
  * The links are plain `<Link>`s: the page follows `?tab=`, and the `#anchor` is scrolled to by the router
  * when its block is already there or by Strategia when it mounts, so a cell, a bookmark and «Apri il
@@ -33,14 +34,15 @@ export function AllocazioneChain({ cells, className }: { cells: ChainCell[]; cla
               data-chain-step={cell.step}
               className={cn(
                 'group flex h-full min-w-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-                // Below `desktop:` a 44px cell: the short figure, centred.
-                'h-11 items-center justify-center px-1.5',
-                'desktop:h-auto desktop:items-start desktop:justify-start desktop:px-4 desktop:py-3',
+                // Below `desktop:` the label over the short figure, centred.
+                'min-h-[54px] items-center justify-center px-1',
+                'desktop:min-h-0 desktop:items-start desktop:justify-start desktop:px-4 desktop:py-3',
                 cell.current ? 'bg-muted' : 'hover:bg-muted/40',
               )}
             >
-              <span aria-hidden="true" className="min-w-0 whitespace-nowrap font-mono text-[12px] font-semibold tabular-nums text-foreground desktop:hidden">
-                {cell.compactFigure}
+              <span aria-hidden="true" className="flex min-w-0 flex-col items-center whitespace-nowrap desktop:hidden">
+                <span className="text-[11px] font-medium text-muted-foreground">{cell.compactTitle}</span>
+                <span className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{cell.compactFigure}</span>
               </span>
               <span aria-hidden="true" className="hidden min-w-0 flex-col desktop:flex">
                 <span className="flex min-w-0 items-center gap-1 text-[12px] text-muted-foreground">

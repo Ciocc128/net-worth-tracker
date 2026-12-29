@@ -20,7 +20,7 @@ import type {
 } from '@/types/accumulationPlan';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
 import { modelGroups } from '@/lib/utils/modelPortfolio';
-import { splitTowardTarget, bandForTarget, isWithinBand, resolveAllocationRole, type RebalanceBand } from './allocationUtils';
+import { splitTowardTarget, bandForTarget, classBandState, isWithinBand, resolveAllocationRole, type ClassBandState, type RebalanceBand } from './allocationUtils';
 import { unitPriceEur } from './costBasisEur';
 import { exposurePerEuro } from './exposurePerEuro';
 import { getItalyMonthYear } from './dateHelpers';
@@ -908,15 +908,18 @@ export function readTodayClasses(
 /** Below this share (pp) a class counts as empty on the strip — rounding noise, never a position. */
 const DORMANT_CLASS_EPSILON_PP = 0.05;
 
-/** One class of the tile's class strip: where it is today, its target, and where the plan leaves it. */
+/** One class of «Dove porta il piano»: today's portfolio, the end of the plan, and the band it is judged on there. */
 export interface ClassStripRow {
   assetClass: AssetClass;
+  /** On today's portfolio (`readTodayClasses`), never the estimate at the end of the current month (§ 5.6). */
   currentPct: number;
-  targetPct: number;
   /** The class's share at the plan's last point (the end of the plan). */
   finalPct: number;
+  /** The effective target and band at the end of the plan: what `endState` is read against. */
+  targetPct: number;
+  bandPp: number;
+  endState: ClassBandState;
   currentDriftPp: number;
-  finalDriftPp: number;
   outOfBandNow: boolean;
   /** First month, the current one included, from which the class stays in band to the end (D-SP15); only when it is out of it now. */
   reentryMonth?: MonthKey | 'baseline';
@@ -943,39 +946,55 @@ export function findLastingReentry(trajectory: ClassTrajectoryPoint[], assetClas
 }
 
 /**
- * The class strip's rows at `index` (today, clamped to the plan's length) against the trajectory's
- * last point. A DORMANT class — no share today, no target and none at the end of the plan — is
- * dropped: it exists only because the target document carries a 0% entry, and «Immobili 0,0% ·
- * target 0,0%» is a verdict on a void (the same rule as Per classe's `isDormantClass`,
- * doc/guide/allocazione.md). Rows keep the trajectory's class order, so the furthest drift a caller
- * reads from them is aligned with what it prints.
+ * The same trajectory read on another band: the projection depends on prices and purchases only, so a trial band
+ * never projects it twice.
  */
-export function selectClassStripRows(trajectory: ClassTrajectoryPoint[], index: number): ClassStripRow[] {
-  const currentPoint = trajectory.find((point) => point.index === index);
-  if (!currentPoint) return [];
-  const finalPoint = trajectory[trajectory.length - 1];
+export function rebandPoint(point: ClassTrajectoryPoint, band: RebalanceBand): ClassTrajectoryPoint {
+  const byClass: ClassTrajectoryPoint['byClass'] = {};
+  for (const [key, entry] of Object.entries(point.byClass)) {
+    if (entry) byClass[key as AssetClass] = { ...entry, outOfBand: !isWithinBand(entry.driftPp, bandForTarget(band, entry.targetPct)) };
+  }
+  return { ...point, byClass };
+}
+
+/** `N` and `P` of § 5.6: the classes with a target above zero, and how many of them are in band at `point`. */
+export function countInBand(point: ClassTrajectoryPoint): { inBand: number; total: number } {
+  const withTarget = Object.values(point.byClass).filter((entry) => entry && entry.targetPct > 0);
+  return { inBand: withTarget.filter((entry) => !entry!.outOfBand).length, total: withTarget.length };
+}
+
+const EMPTY_CLASS = { currentPct: 0, targetPct: 0, driftPp: 0, outOfBand: false };
+
+/**
+ * One row per class: `today` (`readTodayClasses`) against the trajectory's last point. A DORMANT class — no share
+ * today, no target and none at the end of the plan — is dropped: it exists only because the target document carries
+ * a 0% entry, and «Immobili 0,0% · target 0,0%» is a verdict on a void (the same rule as Per classe's
+ * `isDormantClass`, doc/guide/allocazione.md). Rows keep the trajectory's class order.
+ */
+export function selectClassStripRows(
+  trajectory: ClassTrajectoryPoint[], today: ClassTrajectoryPoint['byClass'], currentIndex: number, band: RebalanceBand
+): ClassStripRow[] {
+  const end = trajectory[trajectory.length - 1];
+  if (!end) return [];
+  const classes = new Set([...Object.keys(end.byClass), ...Object.keys(today)] as AssetClass[]);
 
   const rows: ClassStripRow[] = [];
-  for (const [assetClass, data] of Object.entries(currentPoint.byClass) as [AssetClass, NonNullable<ClassTrajectoryPoint['byClass'][AssetClass]>][]) {
-    const final = finalPoint?.byClass[assetClass] ?? data;
-    const isDormant =
-      Math.abs(data.currentPct) < DORMANT_CLASS_EPSILON_PP &&
-      Math.abs(data.targetPct) < DORMANT_CLASS_EPSILON_PP &&
-      Math.abs(final.currentPct) < DORMANT_CLASS_EPSILON_PP;
+  for (const assetClass of classes) {
+    const now = today[assetClass] ?? EMPTY_CLASS;
+    const final = end.byClass[assetClass] ?? EMPTY_CLASS;
+    const isDormant = [now.currentPct, now.targetPct, final.currentPct, final.targetPct].every((pct) => Math.abs(pct) < DORMANT_CLASS_EPSILON_PP);
     if (isDormant) continue;
 
-    const reentry = data.outOfBand
-      ? findLastingReentry(trajectory, assetClass, index)
-      : undefined;
     rows.push({
       assetClass,
-      currentPct: data.currentPct,
-      targetPct: data.targetPct,
+      currentPct: now.currentPct,
       finalPct: final.currentPct,
-      currentDriftPp: data.driftPp,
-      finalDriftPp: final.driftPp,
-      outOfBandNow: data.outOfBand,
-      reentryMonth: reentry?.month,
+      targetPct: final.targetPct,
+      bandPp: bandForTarget(band, final.targetPct),
+      endState: classBandState({ difference: final.driftPp, targetPercentage: final.targetPct }, band),
+      currentDriftPp: now.driftPp,
+      outOfBandNow: now.outOfBand,
+      reentryMonth: now.outOfBand ? findLastingReentry(trajectory, assetClass, lastIndexBeforeNow(trajectory, currentIndex))?.month : undefined,
     });
   }
   return rows;

@@ -6,17 +6,17 @@
  * (`useLiveAccumuloPlan`, doc/accumulo-semplice § 5.1); it owns what its tiles share, the class trajectory and the
  * verdict (`buildAccumuloVerdict`), so the verdict and the tiles can never name different figures. The grid is the render's (`doc/pac-ottimizzatore/render-accumulo.html`):
  *
- *   plan open:   Questo mese (7) | Classi del piano (5)     — a draft or a finished plan has no
+ *   plan open:   Questo mese (7) | Dove porta il piano (5)     — a draft or a finished plan has no
  *                                                              trajectory: Questo mese takes the row
  *   no plan:     Accumulo (12)                              — the empty state, RV4
- *   closed plans: Piani conclusi (12); with a month too long for Classi del piano to match, under it (5):
+ *   closed plans: Piani conclusi (12); with a month too long for Dove porta il piano to match, under it (5):
  *                 the page's second arrangement (TB2, D-TL3), chosen when it opens and kept
  * The model portfolio and the criteria moved to Allocazione › Strategia with RU8 (D-ST8): this tab is
  * the plan and its month only.
  * Below `desktop:` ONE sequence, the DOM's (doc/contributi-upstream/composizione-mobile.md § 3, 2026-10-18;
  * DESIGN.md → The First-Screen Rule): the verdict's title → the first sentence → the strip (Rata ·
  * Investito · the class farthest from its band) → «Il perché» (the band's re-entry) → Questo mese open →
- * «Il resto della pagina» → Classi del piano, Piani conclusi as closed rows (`useMobileSections`, memory
+ * «Il resto della pagina» → Dove porta il piano, Piani conclusi as closed rows (`useMobileSections`, memory
  * `mobile-sections:allocation:accumulo`; the keys of the rows that left are ignored). No `order-*`.
  */
 import { useCallback, useMemo, useState } from 'react';
@@ -24,7 +24,7 @@ import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { RebalanceBand, RebalanceMethod } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { projectClassTrajectory, readTodayClasses } from '@/lib/utils/accumulationPlanUtils';
+import { countInBand, projectClassTrajectory, readTodayClasses, rebandPoint, selectClassStripRows, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import {
   ACCUMULO_SECTION_IDS,
   isPlanDone,
@@ -36,7 +36,6 @@ import {
   selectUpcomingInstallments,
 } from '@/lib/utils/accumuloSummary';
 import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeAccumuloVerdict, describeBandReentry } from '@/lib/utils/accumulationNarrative';
-import { selectClassStripRows } from '@/lib/utils/accumulationPlanUtils';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
 import { useMobileSections } from '@/lib/hooks/useMobileSections';
 import { useTabletComposition, useTabletStage } from '@/lib/hooks/useTabletComposition';
@@ -51,6 +50,8 @@ import {
   VERDICT_CELL_CLASS,
 } from '@/lib/utils/tabletComposition';
 import type { LiveAccumulo } from '@/lib/hooks/useLiveAccumuloPlan';
+import { useDemoMode } from '@/lib/hooks/useDemoMode';
+import { comparePlanToModel } from '@/lib/utils/modelPortfolio';
 import { useModelPortfolio } from '@/lib/hooks/useModelPortfolio';
 import { resolveSurfaceState, describeReadFailure } from '@/lib/utils/statesNarrative';
 import { describeAccumulationReadFailure, ACCUMULO_TILE_EYEBROW } from '@/lib/utils/accumulationNarrative';
@@ -67,6 +68,7 @@ import { QuestoMeseTile } from '@/components/allocation/tiles/QuestoMeseTile';
 import { ClassiDelPianoTile } from '@/components/allocation/tiles/ClassiDelPianoTile';
 import { AccumuloVuotoTile } from '@/components/allocation/tiles/AccumuloVuotoTile';
 import { PianiConclusiTile } from '@/components/allocation/tiles/PianiConclusiTile';
+import { AccumulationPlanDialog } from '@/components/allocation/AccumulationPlanDialog';
 import { DEPS } from '@/components/allocation/tiles/accumuloShared';
 
 interface AccumuloTabProps {
@@ -78,11 +80,14 @@ interface AccumuloTabProps {
   /** The saved rule's method (D-RB11): a concluded plan says whether the next money follows the rule. */
   method?: RebalanceMethod;
   targetLeverageRatio: number;
+  /** `projectModelEnd(...)`: where the plan would end with the model's weights; null when they are the plan's. */
+  modelEnd: ClassTrajectoryPoint | null;
   /** The page re-reads assets and settings. */
   onAssetsChanged: () => void;
 }
 
-export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, method = 'trade', targetLeverageRatio, onAssetsChanged }: AccumuloTabProps) {
+export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, method = 'trade', targetLeverageRatio, modelEnd, onAssetsChanged }: AccumuloTabProps) {
+  const isDemo = useDemoMode();
   const { plansQuery, today, currentIndex, live } = accumulo;
   const plan = live?.plan;
   const settled = live?.settled;
@@ -99,10 +104,12 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
         : [],
     [settled, showTrajectory, allAssets, targets, band, currentIndex],
   );
-  const clampedIndex = plan ? Math.min(Math.max(currentIndex, 0), plan.months) : 0;
+  // «Oggi» is today's portfolio in every reader, never the estimate at the end of the current month (§ 5.6).
+  const todayClasses = useMemo(() => (targets ? readTodayClasses(allAssets, targets, band, compareAllocations) : {}), [allAssets, targets, band]);
+  const classRows = useMemo(() => selectClassStripRows(trajectory, todayClasses, currentIndex, band), [trajectory, todayClasses, currentIndex, band]);
   const reentry = useMemo(
-    () => (trajectory.length > 0 && targets ? describeBandReentry(trajectory, currentIndex, readTodayClasses(allAssets, targets, band, compareAllocations)) : ''),
-    [trajectory, currentIndex, allAssets, targets, band],
+    () => (trajectory.length > 0 ? describeBandReentry(trajectory, currentIndex, todayClasses) : ''),
+    [trajectory, currentIndex, todayClasses],
   );
 
   const sourceCashEur = useMemo(
@@ -121,6 +128,7 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
   // ─── The phone composition (2026-10-18) ──────────────────────────────────────
   const closedPlans = useMemo(() => selectClosedPlans(plansQuery.data), [plansQuery.data]);
   const hasClasses = !!plan && showTrajectory;
+  const modelDiffers = !!plan && !!model && comparePlanToModel(plan.positions, model).count > 0;
   // Always the cells of the DOM, in its order; THE tile (Questo mese, or the empty state) is not among them.
   const sectionSpecs = useMemo(
     () => resolveAccumuloSections({ hasClasses, hasClosedPlans: closedPlans.length > 0 }),
@@ -129,18 +137,22 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
   const sections = useMobileSections({ route: 'allocation', tab: 'accumulo', sections: sectionSpecs });
   const stageRef = useTabletStage();
   const tablet = useTabletComposition({ sections, order: sectionSpecs.map((section) => section.id) });
-  const strip = useMemo(() => selectAccumuloStrip({ verdictInput, trajectory, currentIndex: clampedIndex }), [verdictInput, trajectory, clampedIndex]);
+  const strip = useMemo(() => selectAccumuloStrip({ verdictInput, classRows }), [verdictInput, classRows]);
   const restCollapse = sections.collapse(VERDICT_REST_SECTION);
   const stripEyebrows = { ...sections.eyebrows, [ACCUMULO_SECTION_IDS.mese]: 'la rata del mese', [VERDICT_REST_SECTION]: 'il perché' };
   const rowAnswers = useMemo(
     () =>
       describeAccumuloClosedAnswers({
-        classRows: trajectory.length > 0 ? selectClassStripRows(trajectory, clampedIndex) : [],
+        classRows,
         planStartMonth: plan?.startMonth ?? null,
         lastClosedMonth: closedPlans[0] ? (closedPlans[0].installments[closedPlans[0].installments.length - 1]?.month ?? closedPlans[0].startMonth) : null,
       }),
-    [plan, trajectory, clampedIndex, closedPlans],
+    [plan, classRows, closedPlans],
   );
+
+  // «Cambia il piano», from the installment (the plan as it is) or from the model's box (its weights).
+  const [revising, setRevising] = useState<'plan' | 'model' | null>(null);
+  const canRevise = !!live?.live && live.rewritableIndexes.length > 0;
 
   // The page's arrangement (D-TL3, doc/tile-senza-buchi/README.md § 5): chosen on the first measure of a plan, before
   // the first paint, and kept while the page is open, whatever is registered or resized afterwards.
@@ -157,7 +169,7 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
 
   /**
    * What a strip cell opens: «Rata» THE tile (it never closes: the page scrolls to it), «Investito» the
-   * Classi del piano row through the controller, the class cell the verdict's «Il perché».
+   * Dove porta il piano row through the controller, the class cell the verdict's «Il perché».
    */
   const handleStripOpen = (section: string) => {
     if (section === VERDICT_REST_SECTION) {
@@ -219,7 +231,7 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
             </div>
 
             <div className={COMPACT_GRID_WRAPPER_CLASS}>
-              {/* At 1440 Questo mese (7) and Classi del piano (5) share row 1 and end together (The No-Holes Rule),
+              {/* At 1440 Questo mese (7) and Dove porta il piano (5) share row 1 and end together (The No-Holes Rule),
                   Piani conclusi takes row 2, or closes the right column in the second arrangement; a
                   draft or a finished plan has no trajectory, so Questo mese takes the whole row. «Il resto» and
                   the rows are ONE index on a tablet in landscape. */}
@@ -254,6 +266,7 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
                       band={band}
                       targetLeverageRatio={targetLeverageRatio}
                       model={model}
+                      onRevise={() => setRevising('plan')}
                       onAssetsChanged={onAssetsChanged}
                     />
                   </div>
@@ -267,6 +280,9 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
                       <ClassiDelPianoTile
                         plan={plan}
                         trajectory={trajectory}
+                        rows={classRows}
+                        endInBand={countInBand(trajectory[trajectory.length - 1])}
+                        model={modelDiffers ? { inBand: modelEnd && countInBand(rebandPoint(modelEnd, band)), onRevise: isDemo ? null : () => setRevising('model'), canRevise } : null}
                         currentIndex={currentIndex}
                         band={band}
                         onUnfilled={handleUnfilled}
@@ -297,6 +313,23 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
         </div>
       </RowAnswers>
 
+      {revising && live && targets && (
+        <AccumulationPlanDialog
+          open
+          onClose={() => setRevising(null)}
+          ownerId={ownerId}
+          plan={accumulo.plan ?? live.plan}
+          revise={accumulo}
+          reviseFromModel={revising === 'model'}
+          allAssets={allAssets}
+          targets={targets}
+          band={band}
+          targetLeverageRatio={targetLeverageRatio}
+          model={model}
+          onAssetsChanged={onAssetsChanged}
+          onSaved={() => setRevising(null)}
+        />
+      )}
     </div>
   );
 }

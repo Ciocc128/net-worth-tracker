@@ -31,6 +31,8 @@ import type { PlanMode, PlanView } from '@/lib/utils/allocazioneSummary';
 import { useActionColors } from '@/lib/hooks/useActionColors';
 import { NumberField } from '@/components/ui/number-field';
 import { EURO, type NumberDraft } from '@/lib/utils/numberInput';
+import { Button } from '@/components/ui/button';
+import { PLAN_MODE_CONTRIBUTE, PLAN_MODE_EXTRA_MONEY } from '@/lib/utils/allocazioneNarrative';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { Tile, TILE_FOOTER_ACTION_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { SegmentedPill, type SegmentedPillOption } from '@/components/ui/segmented-pill';
@@ -53,6 +55,10 @@ interface PianoTileProps {
   untargetedAction?: { strategiaHref: string } | null;
   /** AL17: with an active accumulation plan, what it does this month and that this Piano ignores it. */
   pacNote?: { reading: Narrative; onOpenAccumulo: () => void } | null;
+  /** D-SP7: under Revisione with an active plan, whose the purchases are and the way to its installment. */
+  planBuys?: { reading: Narrative; actionLabel: string; onOpen: () => void } | null;
+  /** An active plan: «Versa» is called «Soldi in più». */
+  withPlan?: boolean;
   /**
    * RC3 (D-RC1): «Revisione» in place of the old Ribilancia — the proposal or the confirmed review, with the
    * carry-forward as its own row (RC1's provisional line is gone). Without it the first mode draws no body.
@@ -65,9 +71,10 @@ interface PianoTileProps {
 
 const MODE_OPTIONS: ReadonlyArray<SegmentedPillOption<PlanMode>> = [
   { value: 'rebalance', label: 'Revisione' },
-  { value: 'contribute', label: 'Versa' },
+  { value: 'contribute', label: PLAN_MODE_CONTRIBUTE },
   { value: 'withdraw', label: 'Preleva' },
 ];
+const MODE_OPTIONS_WITH_PLAN = MODE_OPTIONS.map((option) => (option.value === 'contribute' ? { ...option, label: PLAN_MODE_EXTRA_MONEY } : option));
 
 type FlowView = Extract<PlanView, { mode: 'contribute' | 'withdraw' }>;
 
@@ -128,13 +135,13 @@ function FlowBody({
 
 // ─── Tile ─────────────────────────────────────────────────────────────────────
 
-export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, untargetedAction, review, collapse, asideWhenClosed }: PianoTileProps) {
+export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange, reading, view, footer, pacNote, planBuys, withPlan = false, untargetedAction, review, collapse, asideWhenClosed }: PianoTileProps) {
   const actionColors = useActionColors();
 
   return (
     <Tile
       eyebrow="Ordini"
-      aside={<SegmentedPill size="sm" semantics="radio" layoutId="plan-mode" options={MODE_OPTIONS} value={mode} onChange={onModeChange} ariaLabel="Tipo di piano" />}
+      aside={<SegmentedPill size="sm" semantics="radio" layoutId="plan-mode" options={withPlan ? MODE_OPTIONS_WITH_PLAN : MODE_OPTIONS} value={mode} onChange={onModeChange} ariaLabel="Tipo di piano" />}
       asideWhenClosed={asideWhenClosed}
       collapse={collapse}
       reading={reading}
@@ -159,6 +166,14 @@ export function PianoTile({ mode, onModeChange, amountInput, onAmountInputChange
           <button type="button" onClick={pacNote.onOpenAccumulo} className={TILE_FOOTER_ACTION_CLASS}>
             Apri Accumulo
           </button>
+        </div>
+      )}
+      {mode === 'rebalance' && planBuys && (
+        <div className="mt-1.5 flex flex-col items-start gap-2.5">
+          <NarrativeText segments={planBuys.reading} className="text-[13px] leading-[1.5] text-muted-foreground" figureClassName="text-foreground" />
+          <Button variant="outline" className="h-11 rounded-full px-4 text-[12px] desktop:h-8" onClick={planBuys.onOpen}>
+            {planBuys.actionLabel}
+          </Button>
         </div>
       )}
       {/* Revisione draws the review (proposal or confirmed); without one (no target, the reviews still

@@ -15,15 +15,18 @@ import { groupMembers } from './modelPortfolio';
 import {
   applyModelToPositions,
   applyWeightsToPositions,
+  diffRevisionDisposals,
   heldTradables,
   isOpenSavedDisposal,
   marketWeights,
   modelWeightMap,
   orderGroupMembers,
   replaceBuyAsset,
+  selectRewritableInstallments,
   separatePosition,
   withHeld,
   type PlanDeps,
+  type PlanRevisionInput,
 } from './accumulationPlanUtils';
 
 /** «Dal portafoglio modello», or the weights the window opened with. */
@@ -311,4 +314,32 @@ export function applyEdit(draft: AccumulationPlanDraft, edit: PlanEdit, assetsBy
     position.label === position.buyAssetId ? { ...position, label: assetsById.get(position.buyAssetId)?.name ?? position.label } : position
   );
   return { ...draft, positions, disposals: edit.disposals };
+}
+
+/** The money and months «Cambia il piano» opens on: a revision starts at the first installment it can rewrite (D-SP19). */
+export function openRevisionDraft(plan: AccumulationPlan, currentIndex: number): AccumulationPlanDraft {
+  const first = selectRewritableInstallments(plan, currentIndex)[0];
+  return {
+    name: plan.name,
+    startMonth: first?.month ?? plan.startMonth,
+    months: first ? plan.months - (first.index - 1) : plan.months,
+    liquidity: plan.liquidity,
+    positions: plan.positions,
+    disposals: plan.disposals,
+  };
+}
+
+/** RP4/AL11: the revision writes the new sales and the changes to the saved ones; executed sales stay as they are. */
+export function revisionOf(plan: AccumulationPlan, from: AccumulationPlanDraft): PlanRevisionInput {
+  const changes = diffRevisionDisposals(plan, from.disposals);
+  return {
+    monthlyInflowEur: from.liquidity.monthlyInflowEur,
+    reserveEur: from.liquidity.reserveEur,
+    remainingMonths: from.months,
+    positions: from.positions,
+    disposals: changes.newDisposals,
+    sourceCashAssetIds: from.liquidity.sourceCashAssetIds,
+    removedDisposalAssetIds: changes.removedDisposalAssetIds,
+    movedDisposalMonthIndexes: changes.movedDisposalMonthIndexes,
+  };
 }

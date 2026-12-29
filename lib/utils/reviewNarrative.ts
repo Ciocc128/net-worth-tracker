@@ -146,6 +146,20 @@ export function describeReviewHead(result: ReviewResult, ctx: ReviewWordsContext
   return head;
 }
 
+/**
+ * D-SP7: the head of a review that is not due and has nothing to sell, beside an active plan (which does the buying):
+ * «Prossima revisione 31 dicembre. Oggi non c'è niente da vendere: nessuna classe è sopra la banda.»
+ */
+export function describeIdleReviewHead(result: ReviewResult, dueDate: string, rule: RebalanceRule): Narrative {
+  const why = skippedSentence(result, rule);
+  return [
+    prose('Prossima revisione '),
+    figure(dayAndMonth(dueDate)),
+    prose(`. Oggi non c'è niente da vendere${why.length > 0 ? '.' : ': nessuna classe è sopra la banda.'}`),
+    ...why,
+  ];
+}
+
 /** The note over a list whose order matters: a loss or a sale that uses the carry-forward (§ 5.7). */
 export const REVIEW_EXECUTION_ORDER_NOTE = "Esegui in quest'ordine: lo zainetto vale solo per le vendite successive.";
 

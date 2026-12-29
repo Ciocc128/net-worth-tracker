@@ -74,6 +74,11 @@ describe('the plan’s effect on a class out of band', () => {
     expect(page?.reentries.equity).toBe('2027-02');
     expect(review?.reentries.equity).toBeUndefined();
     expect(review?.endsBelow).toEqual([]);
+    // One projection, read on two bands: 7.600 / 10.400 = 73,08% at the end on both, in band only within ±5.
+    expect(page?.end.month).toBe('2027-02');
+    expect(page?.end.byClass.equity?.currentPct).toBeCloseTo(73.0769, 3);
+    expect(review?.end.byClass.equity?.currentPct).toBe(page?.end.byClass.equity?.currentPct);
+    expect([page?.inBand, review?.inBand]).toEqual([{ inBand: 2, total: 2 }, { inBand: 0, total: 2 }]);
   });
 
   it('review D8: once the months are over, no month gone by is a reentry', () => {

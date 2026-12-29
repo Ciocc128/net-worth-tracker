@@ -10,11 +10,10 @@ import type { AccumulationPlan, Installment, InstallmentLine } from '@/types/acc
 import type { PageVerdictModel } from './narrative';
 import type { LineUiState } from './accumulationPlanMatching';
 import type { PacVerdictInput } from './allocazioneNarrative';
-import { ACCUMULO_SECTION_IDS, DELETED_INSTRUMENT_LABEL, describeAccumuloVerdict, monthLabelLong, type AccumuloVerdictInput, type ClosedPlanReadingInput } from './accumulationNarrative';
+import { ACCUMULO_CLASSES_TILE_EYEBROW, ACCUMULO_SECTION_IDS, DELETED_INSTRUMENT_LABEL, describeAccumuloVerdict, monthLabelLong, type AccumuloVerdictInput, type ClosedPlanReadingInput } from './accumulationNarrative';
 import {
   buildDraftPreview,
-  selectClassStripRows,
-  type ClassTrajectoryPoint,
+  type ClassStripRow,
   computeTotalPurchases,
   computeUsableLiquidity,
   resolvePositionStates,
@@ -197,20 +196,20 @@ export function buildAccumuloVerdict(context: AccumuloVerdictContext): PageVerdi
 export { ACCUMULO_SECTION_IDS };
 
 export interface ResolveAccumuloSectionsInput {
-  /** Classi del piano is on the page: an active plan, not finished, with a trajectory to show. */
+  /** «Dove porta il piano» is on the page: an active plan, not finished, with a trajectory to show. */
   hasClasses: boolean;
   /** Piani conclusi is on the page: at least one plan closed or interrupted. */
   hasClosedPlans: boolean;
 }
 
 /**
- * The rows below `desktop:`, in the DOM's order (D-CU15): Portafoglio modello, Classi del piano, Criteri
+ * The rows below `desktop:`, in the DOM's order (D-CU15): Portafoglio modello, Dove porta il piano, Criteri
  * del modello, Piani conclusi — the subset on the page. Portafoglio modello and Criteri are always there
  * (an empty model is a row with its own words).
  */
 export function resolveAccumuloSections(input: ResolveAccumuloSectionsInput): readonly SectionSpec[] {
   return [
-    ...(input.hasClasses ? [{ id: ACCUMULO_SECTION_IDS.classi, eyebrow: 'Classi del piano' }] : []),
+    ...(input.hasClasses ? [{ id: ACCUMULO_SECTION_IDS.classi, eyebrow: ACCUMULO_CLASSES_TILE_EYEBROW }] : []),
     ...(input.hasClosedPlans ? [{ id: ACCUMULO_SECTION_IDS.conclusi, eyebrow: 'Piani conclusi' }] : []),
   ];
 }
@@ -218,24 +217,22 @@ export function resolveAccumuloSections(input: ResolveAccumuloSectionsInput): re
 export interface AccumuloStripInput {
   /** `resolveAccumuloVerdictInput(...)`: the strip reads the figures the verdict prints. */
   verdictInput: AccumuloVerdictInput;
-  /** `projectClassTrajectory(...)`, empty without one. */
-  trajectory: ClassTrajectoryPoint[];
-  /** The plan's open month, clamped like the chart's cursor. */
-  currentIndex: number;
+  /** `selectClassStripRows(...)`, the rows of «Dove porta il piano»; empty without a trajectory. */
+  classRows: ClassStripRow[];
 }
 
 /**
  * The cells of a phone's first screen (D-CU16), only with an active plan on its open month — a draft, a
  * finished plan and the empty state have a headline with one figure and no strip:
  *   - «Rata di {mese}» — the headline's amount, opening Questo mese (THE tile);
- *   - «Investito» — the first sentence's «investiti finora», opening Classi del piano; without a
+ *   - «Investito» — the first sentence's «investiti finora», opening «Dove porta il piano»; without a
  *     trajectory it has nowhere to open (Questo mese is the first cell's), so it is not drawn;
- *   - «{Classe} sopra|sotto» — the class farthest out of its band at the cursor's month, in points
+ *   - «{Classe} sopra|sotto» — the class farthest out of its band today, in points
  *     (`null` «tutte in soglia» with every class inside), opening the verdict's «Il perché», which
- *     says when each class is back in band; the chart's cursor starts on the same month.
+ *     says when each class is back in band.
  * Nothing is lifted: Questo mese prints none of the three as a block of its own.
  */
-export function selectAccumuloStrip({ verdictInput, trajectory, currentIndex }: AccumuloStripInput): StripFigure[] {
+export function selectAccumuloStrip({ verdictInput, classRows }: AccumuloStripInput): StripFigure[] {
   if (verdictInput.state !== 'active') return [];
   const rata: StripFigure = {
     label: `Rata di ${monthLabelLong(verdictInput.monthKey, false)}`,
@@ -243,9 +240,9 @@ export function selectAccumuloStrip({ verdictInput, trajectory, currentIndex }: 
     format: 'currency',
     opens: ACCUMULO_SECTION_IDS.mese,
   };
-  if (trajectory.length === 0) return [rata];
+  if (classRows.length === 0) return [rata];
 
-  const outOfBand = selectClassStripRows(trajectory, currentIndex).filter((row) => row.outOfBandNow);
+  const outOfBand = classRows.filter((row) => row.outOfBandNow);
   const farthest = outOfBand.reduce<(typeof outOfBand)[number] | null>(
     (best, row) => (best === null || Math.abs(row.currentDriftPp) > Math.abs(best.currentDriftPp) ? row : best),
     null,
