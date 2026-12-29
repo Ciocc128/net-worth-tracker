@@ -48,6 +48,11 @@ export interface AIAnalysisDialogProps {
   verdict: PageVerdictModel | null;
   timePeriod: TimePeriod;
   userId: string;
+  /**
+   * What the report is about: account, period and running month. A report written on another one is dropped, even if
+   * the dialog was closed in between (doc/rendimenti-review/ren15b.md § 5).
+   */
+  reportKey: string;
   triggerOrigin?: string;
   /**
    * The button that opened the dialog — the page writes `event.currentTarget` into this ref at the
@@ -74,6 +79,7 @@ export function AIAnalysisDialog({
   verdict,
   timePeriod,
   userId,
+  reportKey,
   triggerOrigin,
   returnFocusTo,
 }: AIAnalysisDialogProps) {
@@ -85,6 +91,9 @@ export function AIAnalysisDialog({
   // The model the stream says wrote the report: with the server-side fallback it can differ from
   // PERFORMANCE_ANALYSIS_MODEL (the route's `{ model }` chunks, 2026-10-12).
   const [servedModel, setServedModel] = useState<string | null>(null);
+  // What the text on screen (or in flight) was asked about; null while there is none.
+  const [writtenFor, setWrittenFor] = useState<string | null>(null);
+  const isOutdated = writtenFor !== null && writtenFor !== reportKey;
   // The request in flight, if any. Closing the dialog aborts it (2026-09-20): until then the
   // stream ran to its end behind a closed modal — 8–14 s of paid generation nobody would read.
   // Only touched in handlers and effects, never during render.
@@ -100,6 +109,7 @@ export function AIAnalysisDialog({
     const request = new AbortController();
     requestRef.current = request;
 
+    setWrittenFor(reportKey);
     setLoading(true);
     setAnalysis('');
     setServedModel(null);
@@ -194,7 +204,7 @@ export function AIAnalysisDialog({
   };
 
   // Read by the opening effect, never its triggers: only `open` starts (or keeps) a report.
-  const hasReportOrRequest = useEffectEvent(() => Boolean(analysis) || loading);
+  const hasReportOrRequest = useEffectEvent(() => !isOutdated && (Boolean(analysis) || loading));
   const startAnalysis = useEffectEvent(() => {
     fetchAnalysis();
   });
@@ -216,6 +226,11 @@ export function AIAnalysisDialog({
     };
   }, [open]);
 
+  // A request about figures that are no longer on screen is stopped; a new one is the reader's choice, never automatic.
+  useEffect(() => {
+    if (isOutdated) requestRef.current?.abort();
+  }, [isOutdated]);
+
   const handleCopyAnalysis = async () => {
     if (!analysis) return;
     try {
@@ -230,8 +245,8 @@ export function AIAnalysisDialog({
 
   // The reading says where the report comes from and when — and, on failure, why there is none.
   const author = describeReportAuthor(servedModel, PERFORMANCE_ANALYSIS_MODEL);
-  const reading = describeModalStatus(status, {
-    idle: [{ text: 'Sto per leggere i numeri del periodo.' }],
+  const reading = describeModalStatus(isOutdated ? { phase: 'idle' } : status, {
+    idle: [{ text: isOutdated ? 'I numeri sono cambiati: il report di prima non vale più. Premi «Rigenera» per uno nuovo.' : 'Sto per leggere i numeri del periodo.' }],
     submitting: 'Sto leggendo i numeri del periodo e scrivendo il report.',
     success: generatedAt
       ? `Report del ${format(generatedAt, 'd MMMM yyyy', { locale: it })} alle ${format(generatedAt, 'HH:mm', { locale: it })}, scritto da ${author}. Non è consulenza finanziaria.`
@@ -240,11 +255,13 @@ export function AIAnalysisDialog({
 
   // «Rigenera» also stands beside a failure with no text (2026-10-12): the refusal and the
   // overload readings name it, and until then an empty report had no way to retry but closing.
-  const canRegenerate = !loading && (Boolean(analysis) || status.phase === 'error');
+  const canRegenerate = isOutdated || (!loading && writtenFor !== null);
+  const report = isOutdated ? '' : analysis;
+  const isWriting = loading && !isOutdated;
 
   const footer = (
     <>
-      {analysis && !loading && (
+      {report && !isWriting && (
         <Button variant="outline" onClick={handleCopyAnalysis} className="gap-2">
           {copied ? (
             <>
@@ -375,7 +392,7 @@ export function AIAnalysisDialog({
             </span>
           </div>
 
-          {loading && !analysis && (
+          {isWriting && !report && (
             <div className="flex flex-col items-center justify-center gap-3 py-16">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
               <p className="text-sm text-muted-foreground">Analisi in corso…</p>
@@ -383,13 +400,13 @@ export function AIAnalysisDialog({
           )}
 
           {/* Streaming: plain text to avoid ReactMarkdown re-parse jumps on partial markdown. */}
-          {loading && analysis && (
+          {isWriting && report && (
             <p className="mt-2.5 max-w-[72ch] whitespace-pre-wrap text-sm leading-relaxed">
-              {analysis}
+              {report}
             </p>
           )}
 
-          {!loading && analysis && (
+          {!isWriting && report && (
             <div className="prose prose-sm mt-2.5 max-w-[72ch] dark:prose-invert">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
@@ -401,12 +418,12 @@ export function AIAnalysisDialog({
                   ol: ({ children }) => <ol className="list-inside list-decimal space-y-1">{children}</ol>,
                 }}
               >
-                {analysis}
+                {report}
               </ReactMarkdown>
             </div>
           )}
 
-          {loading && analysis && (
+          {isWriting && report && (
             <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
               <span>Generazione in corso…</span>

@@ -200,22 +200,21 @@ describe('REN11 Italian measurement calendar', () => {
       dividends: [{ assetId: 'etf', paymentDate: date, netAmount: 50 }],
       trades: [{ assetId: 'etf', type: 'sell', date, withheldTaxEur: 50 } as AssetTransaction],
       excludedAssetIds: [],
-    }, new Date('2025-03-31T21:59:59.999Z'));
+    });
     expect(tokens.some(token => token.startsWith('d2025-04:'))).toBe(true);
     expect(tokens.some(token => token.startsWith('t2025-04:'))).toBe(true);
-    expect(tokens).toContain('c2025-03-31');
   });
 
   it('C8 changes the cache and YTD window at the Italian year rollover with unchanged history', () => {
     const history = [snapshot(2025, 10, 1000), snapshot(2025, 11, 1000)];
     const base = { options: { includePensionFunds: false, includeExcludedAssets: false, excludeCash: false }, pensionEntryMonth: null, pensionFlows: [], portfolioFlows: [] };
     vi.setSystemTime(new Date('2025-12-31T22:59:59.999Z'));
-    const before = buildCacheKey({ snapshots: history, base, riskFreeRate: 0, expenseFingerprint: null });
-    const emptyBefore = buildCacheKey({ snapshots: [], base, riskFreeRate: 0, expenseFingerprint: null });
+    const before = buildCacheKey({ snapshots: history, base, riskFreeRate: 0, expenseFingerprint: null, captureKey: 'k1' });
+    const emptyBefore = buildCacheKey({ snapshots: [], base, riskFreeRate: 0, expenseFingerprint: null, captureKey: 'k1' });
     expect(getSnapshotsForPeriod(history, 'YTD')).toHaveLength(2);
     vi.setSystemTime(new Date('2025-12-31T23:00:00Z'));
-    expect(buildCacheKey({ snapshots: history, base, riskFreeRate: 0, expenseFingerprint: null })).not.toBe(before);
-    expect(buildCacheKey({ snapshots: [], base, riskFreeRate: 0, expenseFingerprint: null })).not.toBe(emptyBefore);
+    expect(buildCacheKey({ snapshots: history, base, riskFreeRate: 0, expenseFingerprint: null, captureKey: 'k1' })).not.toBe(before);
+    expect(buildCacheKey({ snapshots: [], base, riskFreeRate: 0, expenseFingerprint: null, captureKey: 'k1' })).not.toBe(emptyBefore);
     expect(getSnapshotsForPeriod(history, 'YTD')).toHaveLength(0);
   });
 });

@@ -33,6 +33,7 @@ import {
   type ExpenseFlowSource,
 } from '@/lib/utils/expenseTotals';
 import { EXPENSE_TOTALS_COLLECTION, type ExpenseTotalsYear } from '@/types/expenseTotals';
+import { unreachableCapture, type RunningMonthCapture } from '@/lib/utils/runningMonth';
 import { fromPerformanceExpenseWire, type PerformanceExpensesAnswer } from '@/lib/utils/performanceExpenses';
 import type { Expense } from '@/types/expenses';
 
@@ -104,23 +105,28 @@ async function askPerformanceExpenses(body: Record<string, unknown>): Promise<Pe
   return response.json();
 }
 
-/**
- * The fingerprint of the owner's expenses, which Rendimenti's cache key carries. `null` = the server
- * cannot vouch for the rows («unverified»). Rejects when the route does not answer.
- */
-export async function fetchExpenseFingerprint(ownerId: string): Promise<string | null> {
-  return (await askPerformanceExpenses({ ownerId, mode: 'fingerprint' })).fingerprint;
+/** What names the figures of Rendimenti besides the inputs the page reads itself, all of one instant. */
+export interface PerformanceReading {
+  /** The expenses; null = the server cannot vouch for the rows («unverified»), nothing computed from them may be cached. */
+  fingerprint: string | null;
+  /** The running month as it can be measured (doc/rendimenti-review/ren15b.md § 4.2). */
+  capture: RunningMonthCapture;
 }
 
-export interface PerformanceFlows {
-  /** The fingerprint of the instant `rows` were read at; null = nothing computed from them may be cached. */
-  fingerprint: string | null;
+/** The fingerprint of the owner's expenses and the running month. Rejects when the route does not answer. */
+export async function fetchPerformanceReading(ownerId: string): Promise<PerformanceReading> {
+  const { fingerprint, capture } = await askPerformanceExpenses({ ownerId, mode: 'fingerprint' });
+  return { fingerprint, capture };
+}
+
+export interface PerformanceFlows extends PerformanceReading {
+  /** The live rows: `measuredExpenses` takes the running month out and puts the copy's in. */
   rows: Expense[];
 }
 
 /**
  * The movements from `from` on as Rendimenti and the PDF read them, with their fingerprint. When the route fails,
- * every row through the client SDK and no fingerprint: right figures that nobody may store.
+ * every row through the client SDK, no fingerprint and no running month: right figures that nobody may store.
  *
  * `getDocsFromServer`, not `getDocs`: offline the second answers from an empty local cache, and no
  * rows would read as «no contributions», a wrong return instead of a failed read.
@@ -135,7 +141,7 @@ export async function readPerformanceFlows(
   try {
     const answer = await askPerformanceExpenses({ ownerId, mode: 'flows', from, dividendCategoryId: options.dividendCategoryId || undefined });
     if (!answer.rows) throw new Error('Performance expenses not read: no rows in the answer');
-    return { fingerprint: answer.fingerprint, rows: answer.rows.map(fromPerformanceExpenseWire) };
+    return { fingerprint: answer.fingerprint, capture: answer.capture, rows: answer.rows.map(fromPerformanceExpenseWire) };
   } catch (error) {
     console.warn('[expenseTotals] performance expenses read from the rows', error);
     const mine = where('userId', '==', ownerId);
@@ -144,7 +150,7 @@ export async function readPerformanceFlows(
     const snap = await getDocsFromServer(
       from ? query(rows, mine, where('date', '>=', Timestamp.fromDate(from)), newestFirst) : query(rows, mine, newestFirst),
     );
-    return { fingerprint: null, rows: snap.docs.map((doc) => expenseFromData(doc.id, doc.data())) };
+    return { fingerprint: null, capture: unreachableCapture(new Date()), rows: snap.docs.map((doc) => expenseFromData(doc.id, doc.data())) };
   }
 }
 

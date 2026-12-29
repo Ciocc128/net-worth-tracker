@@ -67,9 +67,9 @@ describe('isPersistableQuery', () => {
   });
 
   it('should keep out the metrics computed on expenses nobody could vouch for (REN12a)', () => {
-    const inputs = { snapshots: [], base: { options: {}, pensionEntryMonth: null, pensionFlows: [], portfolioFlows: [] }, riskFreeRate: 2 } as unknown as Parameters<typeof buildCacheKey>[0];
+    const inputs = { snapshots: [], base: { options: {}, pensionEntryMonth: null, pensionFlows: [], portfolioFlows: [] }, riskFreeRate: 2, captureKey: 'k1' } as unknown as Parameters<typeof buildCacheKey>[0];
     const setup = { cacheKeyFor: (expenseFingerprint: string | null) => buildCacheKey({ ...inputs, expenseFingerprint }) } as unknown as PerformanceSetup;
-    const keyOf = (fingerprint: string | null) => queryKeys.performance.data(OWNER, performanceKeyOf(setup, { fingerprint, readAt: 123 }));
+    const keyOf = (fingerprint: string | null) => queryKeys.performance.data(OWNER, performanceKeyOf(setup, { fingerprint, capture: { year: 2026, month: 10, state: 'none', captureKey: 'k1' }, readAt: 123 }));
 
     // The real key, not a copy of its text: renaming the mark on one side only turns this red.
     expect(isPersistableQuery(keyOf(null), DEMO)).toBe(false);

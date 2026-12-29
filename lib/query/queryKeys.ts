@@ -81,7 +81,7 @@ export const queryKeys = {
       ['expenses', userId, 'flows', fromIso, realRowsCategoryId] as const,
     // What Rendimenti's cache key says about the rows (doc/rendimenti-review/ren12a.md § 2). Under
     // `all`, so every expense write makes a mounted Rendimenti ask it again.
-    fingerprint: (userId: string) => ['expenses', userId, 'fingerprint'] as const,
+    fingerprint: (userId: string, day?: string) => (day ? (['expenses', userId, 'fingerprint', day] as const) : (['expenses', userId, 'fingerprint'] as const)),
     // One closed year's income from its totals document (the budget plan's «Nel 2025 …»).
     yearIncome: (userId: string, year: number) => ['expenses', userId, 'year-income', year] as const,
     month: (userId: string, year: number, month: number) =>

@@ -117,6 +117,11 @@ export function useCreateSnapshot(userId: string) {
       queryClient.invalidateQueries({
         queryKey: queryKeys.dashboard.overview(userId),
       });
+
+      // The running month of Rendimenti is measured from this snapshot and the copy written with it.
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.expenses.fingerprint(userId),
+      });
     },
   });
 }

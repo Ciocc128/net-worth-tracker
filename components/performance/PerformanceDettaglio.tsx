@@ -17,7 +17,7 @@ import type { PerformanceMetrics, UnderwaterDrawdownData } from '@/types/perform
 import type { Narrative } from '@/lib/utils/narrative';
 import type { DrawdownStory } from '@/lib/utils/performanceSummary';
 import type { ReturnAttribution } from '@/lib/utils/performanceAttribution';
-import { describeAttributionCoverage, describeDrawdownDetail, describeReturnMetrics, describeYields, type WindowEnd } from '@/lib/utils/performanceNarrative';
+import { dayAndMonth, describeAttributionCoverage, describeDrawdownDetail, describeReturnMetrics, describeYields, type WindowEnd } from '@/lib/utils/performanceNarrative';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 import { formatNumber, formatPercentage } from '@/lib/services/chartService';
 import { getMetricValueColor, signTextClass } from '@/lib/utils/metricColors';
@@ -288,9 +288,8 @@ export function PerformanceDettaglio({ metrics, periodAside, drawdown, rollingCa
   const yields = describeYields({ yocNet: metrics.yocNet, currentYieldNet: metrics.currentYieldNet });
   const hasYields = yields !== null;
   const underwaterMonths = underwater.filter((p) => p.drawdown < 0).length;
-  // An unrecovered drawdown runs to the window's end, and that is «oggi» only when the window closes on the
-  // latest snapshot: a custom range ended in 2024 printed «agosto 2024 – oggi» (2026-09-20).
-  const openDrawdownEnd = windowEnd.endsAtLatest ? 'oggi' : `${monthYear(windowEnd.endMonth)}, fine periodo`;
+  // An unrecovered drawdown runs to the window's end: the day of the running month's snapshot, or a whole month.
+  const openDrawdownEnd = windowEnd.day ? dayAndMonth(windowEnd.day) : `${monthYear(windowEnd.endMonth)}, fine periodo`;
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>

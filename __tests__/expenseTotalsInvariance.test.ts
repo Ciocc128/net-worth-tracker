@@ -26,7 +26,7 @@ import { laborWindowsOf, summarizeLaborMetrics } from '@/lib/utils/storicoSummar
 import { prepareMonthlyLaborMetricsData } from '@/lib/services/chartService';
 import { buildFIREData, computeAnnualCashflowData } from '@/lib/services/fireService';
 import { getCashFlowsFromExpenses } from '@/lib/services/performanceService';
-import { buildReturnFlowAdjustments, capAtCutoff, resolveFlowCutoff } from '@/lib/utils/returnFlows';
+import { buildReturnFlowAdjustments } from '@/lib/utils/returnFlows';
 import { isItalyDayAfter } from '@/lib/utils/dateHelpers';
 
 // ─── The readers ───────────────────────────────────────────────────────────
@@ -41,7 +41,6 @@ function readAll(rows: Expense[], snapshots: MonthlySnapshot[], now: Date) {
   const last = snapshots[snapshots.length - 1];
   const start = new Date(first.year, first.month, 1);
   const end = new Date(last.year, last.month, 0, 23, 59, 59, 999);
-  const flowEnd = capAtCutoff(end, resolveFlowCutoff(snapshots, now));
   const context2 = { dividends: [{ assetId: 'etf', paymentDate: italy('2024-06-10T12:00:00'), netAmount: 20, grossAmount: 25, taxAmount: 5 }], trades: [], excludedAssetIds: [] };
   return {
     monthlyRecords: calculateMonthlyRecords(snapshots, rows),
@@ -52,8 +51,8 @@ function readAll(rows: Expense[], snapshots: MonthlySnapshot[], now: Date) {
     laborChart: prepareMonthlyLaborMetricsData(snapshots, lived, LABOR, 2021),
     annualCashflow: computeAnnualCashflowData(rows, now),
     fire: buildFIREData(snapshots, rows, 200_000, 4, false, now),
-    cashFlows: getCashFlowsFromExpenses(rows, start, flowEnd, 'dividendi'),
-    adjustments: Object.fromEntries(buildReturnFlowAdjustments(rows, context2, 'dividendi', start, flowEnd)),
+    cashFlows: getCashFlowsFromExpenses(rows, start, end, 'dividendi'),
+    adjustments: Object.fromEntries(buildReturnFlowAdjustments(rows, context2, 'dividendi', start, end)),
   };
 }
 

@@ -33,6 +33,7 @@
 
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
 import type { PeriodMonth, TimePeriod } from '@/types/performance';
+import type { WithheldReason } from '@/lib/utils/runningMonth';
 import type { PerformanceBaseResolution } from '@/lib/utils/performanceBase';
 import { RESIDUAL_ALERT_SHARE, type ResidualMonth, type ReturnAttribution } from '@/lib/utils/performanceAttribution';
 import type {
@@ -431,19 +432,44 @@ export function buildPerformanceVerdict(input: PerformanceVerdictInput): PageVer
 
 // ─── Tile readings ────────────────────────────────────────────────────────────
 
-/** The month a window closes on, and whether that is the latest snapshot («oggi») or a past one. */
+/** Where a window closes: the end of a month or, in the running one, the day of its snapshot. Never «oggi» (ren15b.md § 5). */
 export interface WindowEnd {
   endMonth: PeriodMonth;
-  /** True when the window ends at the latest snapshot — the only case the reading may say «oggi». */
-  endsAtLatest: boolean;
+  /** YYYY-MM-DD, when the window closes inside the running month. */
+  day: string | null;
 }
 
-/** «oggi» or «a fine dicembre 2024». */
+/** «10 marzo», from YYYY-MM-DD. */
+export function dayAndMonth(day: string): string {
+  const [, month, dayOfMonth] = day.split('-').map(Number);
+  return `${dayOfMonth} ${monthInSentence(month)}`;
+}
+
+/** «al 10», «all'8», «all'11». */
+export const upToDay = (label: string): string => (/^(8|11) /.test(label) ? `all'${label}` : `al ${label}`);
+
+/** «al 10 marzo» or «a fine dicembre 2024». */
 function endLabel(end: WindowEnd): string {
-  return end.endsAtLatest ? 'oggi' : `a fine ${monthAndYear(end.endMonth)}`;
+  return end.day ? upToDay(dayAndMonth(end.day)) : `a fine ${monthAndYear(end.endMonth)}`;
 }
 
-/** «100 € a fine luglio 2025 oggi valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.» */
+/** Why the running month is out of the measure although it has a snapshot: the line under the verdict (ren15b.md § 5). */
+export function describeWithheldMonth({ month, reason }: PeriodMonth & { reason: WithheldReason }): string {
+  const name = monthInSentence(month);
+  const subject = `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  switch (reason) {
+    case 'no-copy':
+    case 'mismatch':
+    case 'moved':
+      return `${subject} non è ancora compreso: lo sarà dal prossimo snapshot automatico, oppure premi «Crea snapshot» in Panoramica.`;
+    case 'unreachable':
+      return `${subject} non è compreso: non è stato possibile leggere i suoi movimenti. Riprova più tardi.`;
+    default:
+      return `${subject} non è compreso: i suoi movimenti non si possono allineare allo snapshot.`;
+  }
+}
+
+/** «100 € a fine luglio 2025 al 10 marzo valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.» */
 export function describeGrowthOfHundred(input: {
   baseMonth: PeriodMonth;
   end: WindowEnd;
@@ -649,14 +675,13 @@ export function describeRealizedGains(summary: RealizedGainsSummary, currentYear
   return out;
 }
 
-/** «Dei 199.600 € di oggi, 186.500 € sono capitale immesso e 13.100 € rendimento del mercato.» */
+/** «Dei 199.600 € al 10 marzo, 186.500 € sono capitale immesso e 13.100 € rendimento del mercato.» */
 export function describeCapitalAndMarket(last: { netWorth: number; investedBase: number; returns: number }, end: WindowEnd): Narrative {
   const article = ofThePlural(last.netWorth);
-  const when = end.endsAtLatest ? ' di oggi' : ` ${endLabel(end)}`;
   const out: Narrative = [
     prose(`${article.charAt(0).toUpperCase()}${article.slice(1)}`),
     figure(euro(last.netWorth)),
-    prose(`${when}, `),
+    prose(` ${endLabel(end)}, `),
     figure(euro(last.investedBase)),
     prose(' sono capitale immesso'),
   ];

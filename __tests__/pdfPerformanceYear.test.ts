@@ -12,11 +12,11 @@ const io = vi.hoisted(() => ({
   dividends: [] as unknown[],
   contributions: [] as unknown[],
   trades: [] as unknown[],
+  capture: null as unknown,
 }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
 vi.mock('@/lib/services/expenseTotalsClient', () => ({
-  readPerformanceFlows: async () => ({ fingerprint: 'v1', rows: io.rows }),
-  fetchExpenseFingerprint: vi.fn(),
+  readPerformanceFlows: async () => ({ fingerprint: 'v1', rows: io.rows, capture: io.capture }),
 }));
 vi.mock('@/lib/services/assetAllocationService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -37,6 +37,8 @@ import { filterSnapshotsByTime } from '@/lib/utils/pdfTimeFilters';
 import { buildReturnFlowAdjustments, sumDistributions } from '@/lib/utils/returnFlows';
 import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 import type { PDFDataContext, PerformanceData, SectionSelection } from '@/types/pdf';
 
 const DIV = 'dividendi';
@@ -71,7 +73,21 @@ const contextFor = (series: MonthlySnapshot[], assets: Asset[], year?: number): 
     performanceSnapshots: series,
   }) as PDFDataContext;
 
+/** What the server answers for November 2026: its snapshot, with the movements dated by the snapshot's day. */
+function captureOf(series: MonthlySnapshot[]): RunningMonthCapture {
+  const month = { year: 2026, month: 11 };
+  const snapshot = series.find((s) => s.year === 2026 && s.month === 11);
+  if (!snapshot) return { ...month, state: 'none', captureKey: 'none' };
+  const day = getItalyDateIso(snapshot.createdAt);
+  const seen = (list: unknown[], field: string) => list
+    .filter((item) => { const at = getItalyDateIso((item as Record<string, Date>)[field]); return at.slice(0, 7) === '2026-11' && at <= day; })
+    .map((item, index) => ({ id: `${field}-${index}`, ...JSON.parse(JSON.stringify(item)) }));
+  const sources = { expenses: seen(io.rows, 'date'), trades: seen(io.trades, 'date'), dividends: seen(io.dividends, 'paymentDate'), contributions: seen(io.contributions, 'date') };
+  return { ...month, state: 'ready', captureKey: 'k', captureDay: day, snapshot: JSON.parse(JSON.stringify(snapshot)), sources };
+}
+
 async function exportYear(series: MonthlySnapshot[], year: number | undefined, assets: Asset[] = []): Promise<PerformanceData> {
+  io.capture = captureOf(series);
   const data = await fetchPDFData('u', contextFor(series, assets, year), { ...none, performance: true }, year === undefined ? 'total' : 'yearly', year);
   expect(data.performance).toBeDefined();
   return data.performance!;
@@ -152,7 +168,7 @@ describe('the drawdown in calendar months (R13)', () => {
     expect(closed['Durata del drawdown']).toBe('1 anno | 12/24 - 12/25, fine periodo');
     expect(closed['Tempo di recupero']).toBe('N/D | non ancora');
     const latest = printed(await exportYear(year, 2025));
-    expect(latest['Durata del drawdown']).toBe('1 anno | 12/24 - Presente');
+    expect(latest['Durata del drawdown']).toBe('1 anno | 12/24 - 12/25, fine periodo');
   });
 
   it('no fall prints N/D three times', async () => {
@@ -239,7 +255,11 @@ describe('dividends gross and net (T04), capital with its corrections (R14)', ()
     io.dividends = [receipt({ paymentDate: noon(2026, 11, 20), expenseId: undefined })];
     expect((await exportYear(series, 2026, all)).distributions).toEqual({ gross: 0, net: 0 });
     io.dividends = [receipt({ paymentDate: noon(2026, 11, 5), expenseId: undefined })];
-    expect((await exportYear(series, 2026, all)).distributions).toEqual({ gross: 50, net: 37 });
+    const data = await exportYear(series, 2026, all);
+    expect(data.distributions).toEqual({ gross: 50, net: 37 });
+    // B7: the report says the day, never «Presente».
+    expect(data.endDay).toBe('2026-11-10');
+    expect(printed(data)['Durata del periodo']).toMatch(/finestra analizzata, fino al 10 novembre$/);
   });
 });
 
@@ -278,12 +298,13 @@ describe('one account, the PDF beside the page', () => {
     const now = new Date();
     const setup = resolvePerformanceSetup(
       { snapshots: series, settings: io.settings, assets, contributions: io.contributions, trades: [], dividends: io.dividends } as unknown as PerformanceInputs,
+      captureOf(series),
       now
     );
     const { base } = setup;
     const page = await calculatePerformanceForPeriod(
       'u', base.snapshots, period, setup.riskFreeRate, start, end, io.rows as Expense[], setup.dividendCategoryId,
-      base.pensionFlows, base.portfolioFlows, setup.returnFlows, now
+      base.pensionFlows, base.portfolioFlows, setup.returnFlows, now, setup.captureDay
     );
     const pdf = await exportYear(series, year, assets);
 

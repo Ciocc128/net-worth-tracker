@@ -16,51 +16,69 @@ import 'server-only';
 import { Timestamp, type Transaction } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
 import { expenseFlowSourceAdmin, expenseFromDoc } from '@/lib/server/expenseTotals';
+import { readRunningMonthIn, type ChangedExpenses } from '@/lib/server/runningMonthReader';
 import { toDate } from '@/lib/utils/dateHelpers';
 import { buildExpenseFingerprint, changedSince, isUsableVerification, MAX_CHANGED_EXPENSE_ROWS } from '@/lib/utils/expenseFingerprint';
 import { loadExpenseFlows } from '@/lib/utils/expenseTotals';
+import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 import { EXPENSE_TOTALS_META_COLLECTION } from '@/types/expenseTotals';
 import type { Expense } from '@/types/expenses';
 
 interface ExpenseReading {
   /** Null: the rows cannot be vouched for («unverified»), nothing computed from them may be cached. */
   fingerprint: string | null;
-  /** The rows changed since the last nightly check; null when they are too many or the check is unknown. */
-  changedRows: Expense[] | null;
+  /** The documents changed since the last nightly check; null when they are too many or the check is unknown. */
+  changed: ChangedExpenses | null;
 }
 
 async function readFingerprintIn(tx: Transaction, ownerId: string, now: Date): Promise<ExpenseReading> {
-  const unverified: ExpenseReading = { fingerprint: null, changedRows: null };
+  const unverified: ExpenseReading = { fingerprint: null, changed: null };
   const meta = await tx.get(adminDb.collection(EXPENSE_TOTALS_META_COLLECTION).doc(ownerId));
   const stored = meta.exists ? meta.data()?.lastVerifiedAt : null;
   const lastVerifiedAt = stored ? toDate(stored) : null;
   if (!isUsableVerification(lastVerifiedAt, now)) return unverified;
 
   const rows = adminDb.collection('expenses').where('userId', '==', ownerId);
+  const since = changedSince(lastVerifiedAt);
   const [changed, count] = await Promise.all([
     // One past the limit is enough to know there are too many.
-    tx.get(rows.where('updatedAt', '>', Timestamp.fromDate(changedSince(lastVerifiedAt))).limit(MAX_CHANGED_EXPENSE_ROWS + 1)),
+    tx.get(rows.where('updatedAt', '>', Timestamp.fromDate(since)).limit(MAX_CHANGED_EXPENSE_ROWS + 1)),
     tx.get(rows.count()),
   ]);
   if (changed.size > MAX_CHANGED_EXPENSE_ROWS) return unverified;
   const changedRows = changed.docs.map((doc) => expenseFromDoc(doc.id, doc.data()));
-  return { fingerprint: buildExpenseFingerprint({ lastVerifiedAt, rowCount: count.data().count, changedRows, now }), changedRows };
+  return {
+    fingerprint: buildExpenseFingerprint({ lastVerifiedAt, rowCount: count.data().count, changedRows, now }),
+    changed: { since, docs: changed.docs },
+  };
 }
 
-/** The fingerprint alone: one document, one count and the rows of the last day or two. */
-export async function readExpenseFingerprint(ownerId: string, now: Date = new Date()): Promise<string | null> {
-  return adminDb.runTransaction(async (tx) => (await readFingerprintIn(tx, ownerId, now)).fingerprint, { readOnly: true });
-}
-
-export interface PerformanceExpenses {
+/** What the page asks at every opening: the name of the expenses, and the running month as it can be measured. */
+export interface PerformanceReading {
   fingerprint: string | null;
+  capture: RunningMonthCapture;
+}
+
+/** The check, one count, the rows of the last day or two, and the running month's pair with what changed since (ren15b.md § 4). */
+export async function readPerformanceReading(ownerId: string, now: Date = new Date()): Promise<PerformanceReading> {
+  return adminDb.runTransaction(
+    async (tx) => {
+      const { fingerprint, changed } = await readFingerprintIn(tx, ownerId, now);
+      return { fingerprint, capture: await readRunningMonthIn(tx, ownerId, now, changed) };
+    },
+    { readOnly: true },
+  );
+}
+
+export interface PerformanceExpenses extends PerformanceReading {
+  /** The LIVE rows, the running month's included: who measures takes that month from `capture`. */
   rows: Expense[];
 }
 
 /**
  * The movements from `from` on, as Rendimenti takes them — aggregated rows for the closed months whose
  * totals agree with the rows, real rows for the others and for the dividend category — with the
- * fingerprint of the same instant.
+ * fingerprint and the running month of the same instant.
  *
  * `dated` gives the closed months by day and account (doc/rendimenti-review/ren15a.md § 3). No route
  * passes it yet (D-REN67): the engine that needs it is REN1.
@@ -72,15 +90,18 @@ export async function readPerformanceExpenses(
   const now = options.now ?? new Date();
   return adminDb.runTransaction(
     async (tx) => {
-      const { fingerprint, changedRows } = await readFingerprintIn(tx, ownerId, now);
-      const rows = await loadExpenseFlows(ownerId, expenseFlowSourceAdmin(ownerId, tx), {
-        now,
-        from: options.from ?? null,
-        realRowsCategoryId: options.dividendCategoryId,
-        verify: { changedRows },
-        dated: options.dated,
-      });
-      return { fingerprint, rows };
+      const { fingerprint, changed } = await readFingerprintIn(tx, ownerId, now);
+      const [rows, capture] = await Promise.all([
+        loadExpenseFlows(ownerId, expenseFlowSourceAdmin(ownerId, tx), {
+          now,
+          from: options.from ?? null,
+          realRowsCategoryId: options.dividendCategoryId,
+          verify: { changedRows: changed && changed.docs.map((doc) => expenseFromDoc(doc.id, doc.data())) },
+          dated: options.dated,
+        }),
+        readRunningMonthIn(tx, ownerId, now, changed),
+      ]);
+      return { fingerprint, capture, rows };
     },
     { readOnly: true },
   );

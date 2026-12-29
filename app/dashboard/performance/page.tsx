@@ -126,6 +126,7 @@ import {
   describeContributions,
   describeGrowthOfHundred,
   describeMeasurementBase,
+  describeWithheldMonth,
   describePerformanceClosedAnswers,
   describePeriodAside,
   describeRealizedGains,
@@ -137,7 +138,7 @@ import {
 } from '@/lib/utils/performanceNarrative';
 import { useAssetLedgerMeta } from '@/lib/hooks/useAssetTransactions';
 import { computeInvestedCapital, aggregateRealizedByYear } from '@/lib/utils/assetTransactionUtils';
-import { monthIndex } from '@/lib/utils/expenseTotals';
+import { italyMonthEnd, italyMonthLabel, monthIndex } from '@/lib/utils/expenseTotals';
 import { getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { MONTH_NAMES_SHORT } from '@/lib/utils/period';
 import { CustomDateRangeDialog } from '@/components/performance/CustomDateRangeDialog';
@@ -311,8 +312,11 @@ export default function PerformancePage() {
   const base = loaded.base;
   const cachedSnapshots = base?.snapshots ?? NO_SNAPSHOTS;
   const assets = loaded.assets ?? NO_ASSETS;
-  const pensionContributions = loaded.contributions ?? NO_CONTRIBUTIONS;
-  const dividends = loaded.dividends ?? NO_DIVIDENDS;
+  // The running month from its copy (doc/rendimenti-review/ren15b.md § 5): every measure of the period reads these.
+  const pensionContributions = loaded.measured?.contributions ?? NO_CONTRIBUTIONS;
+  const dividends = loaded.measured?.dividends ?? NO_DIVIDENDS;
+  const measuredTrades = loaded.measured?.trades ?? NO_TRADES;
+  // Live: «Plusvalenze realizzate» is a fact of the ledger, not a measure of the period.
   const trades = loaded.trades ?? NO_TRADES;
   // «Aggiornato alle…» in the header while figures restored from the persisted cache are reread.
   const freshness = useFreshness(loaded.freshnessQueries);
@@ -506,25 +510,25 @@ export default function PerformancePage() {
   );
 
   // Da dove viene il rendimento: the market gain of the SAME window and base, instrument by
-  // instrument, with the dividends received in it (capped at today like every dividend figure).
+  // instrument, with the dividends the measure holds: whole months, the running one from its copy.
   const attribution = useMemo(() => {
-    if (!metrics || !base || periodSnapshots.length === 0) return null;
+    if (!metrics?.endMonth || !base || periodSnapshots.length === 0) return null;
     return attributePeriodReturn({
       snapshots: periodSnapshots,
       cashFlows: metrics.cashFlows,
       excludedAssetIds: base.excludedAssetIds,
       pension: { fundIds: base.pensionFundIds, entryMonth: base.pensionEntryMonth, contributions: pensionContributions },
       assets,
-      dividendsByAsset: sumDividendsByAsset(dividends, metrics.startDate, metrics.dividendEndDate),
+      dividendsByAsset: sumDividendsByAsset(dividends, metrics.startDate, italyMonthEnd(metrics.endMonth)),
     });
   }, [metrics, base, periodSnapshots, pensionContributions, assets, dividends]);
 
   // The ledger's real buys and sells, on the SAME period bounds as the page — a term of comparison
   // on the Contributi tile, never its answer (opening positions are not purchases).
   const investedCapital = useMemo(() => {
-    if (!metrics || !isLedgerMigrated) return null;
-    return computeInvestedCapital(ledgerTrades, metrics.startDate, metrics.endDate);
-  }, [metrics, ledgerTrades, isLedgerMigrated]);
+    if (!metrics?.endMonth || !isLedgerMigrated) return null;
+    return computeInvestedCapital(measuredTrades, metrics.startDate, italyMonthEnd(metrics.endMonth));
+  }, [metrics, measuredTrades, isLedgerMigrated]);
 
   // Contributi's one answer: what every return formula neutralised, channel by channel.
   const capitalEntered = useMemo(() => summarizeCapitalEntered(metrics?.cashFlows ?? [], metrics?.numberOfMonths ?? 0), [metrics]);
@@ -758,6 +762,12 @@ export default function PerformancePage() {
     );
   }
 
+  // The running month has a snapshot and is not in the measure: said where the figures are, unless the chosen range
+  // ends before it.
+  const { withheld } = loaded;
+  const isWithheldAsked = withheld !== null && (!isCustomSelected || !customRange || monthIndex(customRange.end) >= monthIndex(withheld));
+  const withheldLine = withheld && isWithheldAsked ? <p className="max-w-[920px] text-[13px] leading-[1.5] text-foreground">{describeWithheldMonth(withheld)}</p> : null;
+
   if (!performanceData || !metrics || metrics.hasInsufficientData) {
     return (
       <PageContainer>
@@ -775,6 +785,7 @@ export default function PerformancePage() {
             }}
             ariaLabel="Verdetto sui rendimenti"
             axis={axis}
+            scope={withheldLine}
           />
           <div className="hidden shrink-0 desktop:block">{picker}</div>
         </div>
@@ -791,13 +802,9 @@ export default function PerformancePage() {
   }
 
   const lastChartPoint = chartData.length > 0 ? chartData[chartData.length - 1] : null;
-  // «Oggi» only when the window closes on the latest snapshot: a custom range that ends earlier names its month.
-  const latestSnapshot = cachedSnapshots.length > 0 ? cachedSnapshots[cachedSnapshots.length - 1] : null;
-  const lastPeriodSnapshot = periodSnapshots.length > 0 ? periodSnapshots[periodSnapshots.length - 1] : null;
-  const windowEnd = {
-    endMonth: metrics.endMonth!,
-    endsAtLatest: !!latestSnapshot && !!lastPeriodSnapshot && latestSnapshot.year === lastPeriodSnapshot.year && latestSnapshot.month === lastPeriodSnapshot.month,
-  };
+  // The day the running month is measured to, when the window closes in it; a whole month otherwise.
+  const endMonth = metrics.endMonth!;
+  const windowEnd = { endMonth, day: loaded.captureDay?.slice(0, 7) === italyMonthLabel(endMonth) ? loaded.captureDay : null };
   const periodAside = describePeriodAside({
     period: selectedPeriod,
     nominalPeriodStart: metrics.nominalPeriodStart,
@@ -815,12 +822,15 @@ export default function PerformancePage() {
   // `scope` (The Binding-Clause Rule): after the strip on a phone, under the paragraph at 1440, never behind a
   // tap — without it «+2,1%» reads as the return of the whole net worth.
   const scope = (
-    <p className="max-w-[920px] text-[12px] leading-[1.5] text-muted-foreground">
-      {describeMeasurementBase(base ?? DEFAULT_BASE)}{' '}
-      <Link href="/dashboard/settings" className="underline hover:no-underline">
-        Cambia base
-      </Link>
-    </p>
+    <div className="space-y-2">
+      {withheldLine}
+      <p className="max-w-[920px] text-[12px] leading-[1.5] text-muted-foreground">
+        {describeMeasurementBase(base ?? DEFAULT_BASE)}{' '}
+        <Link href="/dashboard/settings" className="underline hover:no-underline">
+          Cambia base
+        </Link>
+      </p>
+    </div>
   );
 
   // ─── Render ─────────────────────────────────────────────────────────────────
@@ -1071,6 +1081,7 @@ export default function PerformancePage() {
           verdict={verdict}
           timePeriod={selectedPeriod}
           userId={ownerId}
+          reportKey={[ownerId, selectedPeriod, metrics.startDate.getTime(), metrics.endDate.getTime(), loaded.captureKey].join('|')}
           triggerOrigin={aiDialogOrigin}
           returnFocusTo={aiOpenerRef}
         />

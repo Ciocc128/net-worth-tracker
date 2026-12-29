@@ -252,8 +252,8 @@ export interface PerformanceData {
   baseLabel: string;
   /** The deepest fall in calendar months, the page's own story; null when there was none (R13). */
   drawdown: DrawdownStory | null;
-  /** The window closes on the account's latest snapshot: only then an open drawdown runs to today. */
-  endsAtLatest: boolean;
+  /** The day (YYYY-MM-DD) a window that closes in the running month is measured to; null when it closes with a month. */
+  endDay: string | null;
   /** The capital the formulas neutralised, channel by channel: the page's Contributi tile (R14). */
   capitalEntered: CapitalEnteredSummary;
   /** What the instruments of the base paid in the period, gross and net of the tax withheld (T04). */

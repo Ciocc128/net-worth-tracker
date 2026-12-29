@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { readPerformanceFlows } = vi.hoisted(() => ({ readPerformanceFlows: vi.fn() }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
-vi.mock('@/lib/services/expenseTotalsClient', () => ({ readPerformanceFlows, fetchExpenseFingerprint: vi.fn() }));
+vi.mock('@/lib/services/expenseTotalsClient', () => ({ readPerformanceFlows }));
 vi.mock('@/lib/services/assetAllocationService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getSettings: async () => ({ dividendIncomeCategoryId: 'dividendi', cashflowHistoryStartYear: 2025, withdrawalRate: 4 }),
@@ -21,7 +21,7 @@ const row = (type: string, amount: number, date: Date, aggregateCount?: number) 
   ({ id: `${type}-${amount}`, type, amount, date, categoryId: type, categoryName: type, aggregateCount }) as unknown as Expense;
 const context = { assets: [], snapshots: [], allocationTargets: {}, generatedAt: new Date() } as unknown as PDFDataContext;
 const none: SectionSelection = { portfolio: false, allocation: false, history: false, cashflow: false, performance: false, fire: false, summary: false };
-const answer = (rows: Expense[]) => readPerformanceFlows.mockResolvedValue({ fingerprint: 'v1', rows });
+const answer = (rows: Expense[]) => readPerformanceFlows.mockResolvedValue({ fingerprint: 'v1', rows, capture: { year: 2026, month: 10, state: 'none', captureKey: 'k' } });
 
 beforeEach(() => {
   vi.useFakeTimers();

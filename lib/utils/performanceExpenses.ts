@@ -3,6 +3,7 @@
  */
 
 import type { Expense } from '@/types/expenses';
+import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 
 /**
  * The fields of a row the readers of Rendimenti and of the PDF use. A list and not the whole
@@ -34,6 +35,8 @@ export type PerformanceExpenseWire = Pick<Expense, (typeof PERFORMANCE_EXPENSE_F
 
 export interface PerformanceExpensesAnswer {
   fingerprint: string | null;
+  /** The running month's snapshot and movements, at the instant of the rest (ren15b.md § 4.2). In both modes. */
+  capture: RunningMonthCapture;
   /** Only in mode `flows`. */
   rows?: PerformanceExpenseWire[];
 }

@@ -4,7 +4,7 @@
  * handler touched.
  *
  * Documents live in one Map keyed `collection/id` (a sub-collection is `a/b/c/d`). Queries support
- * `where` with `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `array-contains`, then `orderBy`/`limit`
+ * `where` with `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `array-contains`, then `orderBy`/`startAfter`/`limit`
  * (ordered since 2026-11-23: the expense totals read the oldest and newest row), and `count()` / `aggregate({ count, sum })`. `batch()` applies to the
  * same Map; `runTransaction` too, at its commit, and it runs again when a document or a query it read has changed. Every path read is pushed to `reads`, every path written to `writes`.
  *
@@ -166,7 +166,7 @@ function matches(data: Data, { field, op, value }: Filter): boolean {
   }
 }
 
-function query(collectionPath: string, filters: Filter[], max?: number, order: Array<{ field: string; direction: 'asc' | 'desc' }> = []) {
+function query(collectionPath: string, filters: Filter[], max?: number, order: Array<{ field: string; direction: 'asc' | 'desc' }> = [], after?: string) {
   const run = () => {
     const prefix = `${collectionPath}/`;
     let found = [...docs.entries()]
@@ -181,6 +181,7 @@ function query(collectionPath: string, filters: Filter[], max?: number, order: A
         return 0;
       });
     }
+    if (after) found = found.slice(found.findIndex(([path]) => path === after) + 1);
     found = found.slice(0, max);
     found.forEach(([path]) => reads.push(path));
     // A query on an empty collection still names the collection it read.
@@ -196,9 +197,10 @@ function query(collectionPath: string, filters: Filter[], max?: number, order: A
     return found;
   };
   const chain = {
-    where: (field: string, op: string, value: unknown) => query(collectionPath, [...filters, { field, op, value }], max, order),
-    orderBy: (field: string, direction: 'asc' | 'desc' = 'asc') => query(collectionPath, filters, max, [...order, { field, direction }]),
-    limit: (n: number) => query(collectionPath, filters, n, order),
+    where: (field: string, op: string, value: unknown) => query(collectionPath, [...filters, { field, op, value }], max, order, after),
+    orderBy: (field: string, direction: 'asc' | 'desc' = 'asc') => query(collectionPath, filters, max, [...order, { field, direction }], after),
+    limit: (n: number) => query(collectionPath, filters, n, order, after),
+    startAfter: (snap: { ref: { path: string } }) => query(collectionPath, filters, max, order, snap.ref.path),
     select: () => chain,
     get: async () => run(),
     peek: () => uncounted(),

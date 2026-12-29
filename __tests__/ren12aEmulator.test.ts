@@ -92,12 +92,12 @@ async function settled(rows: [id: string, month: { year: number; month: number }
 }
 
 async function follow<T>(inBrowser: QueryClient, inputs: PerformanceInputs, read: (setup: ReturnType<typeof app.resolvePerformanceSetup>, reading: NonNullable<ReturnType<typeof app.resolveExpenseReading>>) => Promise<T>) {
-  const fingerprint = app.expenseFingerprintQueryOptions(OWNER);
-  await inBrowser.fetchQuery(fingerprint).catch(() => undefined);
-  const setup = app.resolvePerformanceSetup(inputs);
+  const asked = app.performanceReadingQueryOptions(OWNER);
+  await inBrowser.fetchQuery(asked).catch(() => undefined);
   for (let hop = 0; hop < 5; hop++) {
     try {
-      return await read(setup, app.resolveExpenseReading(inBrowser.getQueryState(fingerprint.queryKey))!);
+      const reading = app.resolveExpenseReading(inBrowser.getQueryState(asked.queryKey), new Date())!;
+      return await read(app.resolvePerformanceSetup(inputs, reading.capture), reading);
     } catch (error) {
       if (!(error instanceof app.ExpensesMovedError)) throw error;
     }
@@ -117,11 +117,12 @@ function compounded({ timeWeightedReturn, numberOfMonths }: Pick<PerformanceMetr
 }
 const twr = (data: PerformanceData) => compounded(data.allTime);
 const cacheDoc = async () => (await admin.collection('performance-cache').doc(OWNER).get()).data() as { cacheKey: string; data: { allTime: PerformanceMetrics } } | undefined;
-const fingerprintNow = async () => (await import('@/lib/services/expenseTotalsClient')).fetchExpenseFingerprint(OWNER);
+const readingNow = async () => (await import('@/lib/services/expenseTotalsClient')).fetchPerformanceReading(OWNER);
+const fingerprintNow = async () => (await readingNow()).fingerprint;
 
 /** Every payload kept for these inputs under one fingerprint, in the browser and in Firestore. */
 async function keptUnder(fingerprint: string | null, inputs: PerformanceInputs): Promise<number[]> {
-  const key = app.resolvePerformanceSetup(inputs).cacheKeyFor(fingerprint);
+  const key = app.resolvePerformanceSetup(inputs, (await readingNow()).capture).cacheKeyFor(fingerprint);
   // `writePerformanceCache` is fire-and-forget: let it land before looking.
   await new Promise((resolve) => setTimeout(resolve, 300));
   const stored = await cacheDoc();

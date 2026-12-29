@@ -60,17 +60,18 @@ import {
   getSettings,
 } from './assetAllocationService';
 import { calculateTotalIncome } from './expenseService';
-import { readPerformanceFlows } from './expenseTotalsClient';
+import { readPerformanceFlows, type PerformanceFlows } from './expenseTotalsClient';
+import { measuredCaptureDay, measuredExpenses, measuredInputs } from '@/lib/utils/runningMonth';
 import { getPensionContributions } from './pensionContributionService';
 import { getAssetTransactions } from './assetTransactionService';
 import { resolvePerformanceBase } from '@/lib/utils/performanceBase';
 import { describeMeasurementBase } from '@/lib/utils/performanceNarrative';
 import { calculateFIREMetrics, computeLastYearExpenses, selectExpensesBetween } from './fireService';
-import { rowCountOf } from '@/lib/utils/expenseTotals';
+import { italyMonthEnd, italyMonthLabel, italyMonthOf, rowCountOf } from '@/lib/utils/expenseTotals';
 import { filterExpensesByTime, DEFAULT_CASHFLOW_HISTORY_START_YEAR } from '@/lib/utils/pdfTimeFilters';
 import { calculatePerformanceForPeriod, selectSnapshotsForMetrics } from './performanceService';
 import { resolveDrawdownStory, summarizeCapitalEntered } from '@/lib/utils/performanceSummary';
-import { capAtCutoff, resolveFlowCutoff, sumDistributions, type ReturnFlowContext } from '@/lib/utils/returnFlows';
+import { sumDistributions, type ReturnFlowContext } from '@/lib/utils/returnFlows';
 import { getDividendReceipts } from './dividendReceiptsService';
 import { readMarketAnchors } from './marketAnchorsReadService';
 import { resolveRiskFreeRate } from '@/lib/utils/riskFreeRate';
@@ -93,9 +94,10 @@ export async function fetchPDFData(
     // The expenses, once per export and through the reader of Rendimenti: the closed months as
     // verified totals, the running one as rows (REN12a, D-REN44). A monthly report has no performance.
     const readsExpenses = sections.cashflow || sections.fire || (sections.performance && timeFilter !== 'monthly');
-    const expenses = readsExpenses
-      ? (await readPerformanceFlows(userId, { dividendCategoryId: (await getSettings(userId))?.dividendIncomeCategoryId })).rows
-      : [];
+    // The rows are live, and the sections of movements print them; the performance takes the running month of the same
+    // reading from its copy (doc/rendimenti-review/ren15b.md § 5).
+    const flows = readsExpenses ? await readPerformanceFlows(userId, { dividendCategoryId: (await getSettings(userId))?.dividendIncomeCategoryId }) : null;
+    const expenses = flows?.rows ?? [];
 
     // Portfolio: uses existing assets from context
     if (sections.portfolio) {
@@ -146,13 +148,13 @@ export async function fetchPDFData(
     }
 
     // Performance: calculate metrics for selected time period (current year = YTD, past year = CUSTOM January to December, total = ALL)
-    if (sections.performance) {
+    if (sections.performance && flows) {
       data.performance = await preparePerformanceData(
         userId,
         context.performanceSnapshots,
         context.assets,
         timeFilter,
-        expenses,
+        flows,
         selectedYear
       ) ?? undefined;
     }
@@ -581,7 +583,7 @@ async function prepareFireData(
  *   on the whole history as the page does (doc/rendimenti-review/ren3a.md § 2)
  * @param assets - Every asset of the account, to resolve the base
  * @param timeFilter - Time filter ('yearly' or 'total', monthly returns null)
- * @param expenses - The export's one read of the expenses, closed months as totals
+ * @param flows - The export's one read of the expenses, closed months as totals, with the copy of the running month
  * @param selectedYear - User-selected year for yearly exports (affects period label)
  * @returns PerformanceData with metrics, period label and base label, or null if insufficient data
  */
@@ -590,7 +592,7 @@ async function preparePerformanceData(
   allSnapshots: MonthlySnapshot[],
   assets: Asset[],
   timeFilter: TimeFilter = 'total',
-  expenses: Expense[],
+  { rows, capture }: PerformanceFlows,
   selectedYear?: number
 ): Promise<PerformanceData | null> {
   // Early exit for monthly exports (performance metrics not meaningful for single month)
@@ -611,7 +613,7 @@ async function preparePerformanceData(
     // the measured boundary flows prefer — the SAME inputs the page and the service give the base,
     // or the report prints a different TWR under the same title (the owner's own export showed
     // 26,05% against the page's 27,08% while the ledger was left out, 2026-09-07).
-    const [settings, contributions, trades, dividends, anchors] = await Promise.all([
+    const [settings, liveContributions, liveTrades, liveDividends, anchors] = await Promise.all([
       getSettings(userId),
       getPensionContributions(userId),
       getAssetTransactions(userId),
@@ -621,7 +623,14 @@ async function preparePerformanceData(
     // Typed rate, else the ECB estimate: the SAME resolution the page runs (`resolvePerformanceSetup`).
     const riskFreeRate = resolveRiskFreeRate(settings?.riskFreeRate, anchors).value;
     const dividendCategoryId = settings?.dividendIncomeCategoryId;
-    const snapshots = [...allSnapshots].sort((a, b) => a.year - b.year || a.month - b.month);
+    // Closed months live, the running month from the copy of its snapshot: the page's own resolution (D-REN82).
+    const captureDay = measuredCaptureDay(capture, now);
+    const expenses = measuredExpenses(rows, capture, now);
+    const { snapshots, contributions, trades, dividends } = measuredInputs(
+      { snapshots: [...allSnapshots].sort((a, b) => a.year - b.year || a.month - b.month), contributions: liveContributions, trades: liveTrades, dividends: liveDividends },
+      capture,
+      now
+    );
     const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades });
     // The page's branch corrections (doc/rendimenti-misura § 5.2): registry, ledger, exclusions.
     const returnFlows: ReturnFlowContext = { dividends, trades, excludedAssetIds: base.excludedAssetIds };
@@ -639,7 +648,8 @@ async function preparePerformanceData(
       base.pensionFlows,
       base.portfolioFlows,
       returnFlows,
-      now
+      now,
+      captureDay
     );
 
     // Early exit if insufficient data (< 2 snapshots)
@@ -666,18 +676,17 @@ async function preparePerformanceData(
       ? (isPastYear ? `Anno ${displayYear}` : `YTD ${displayYear}`)
       : 'Storico Totale';
 
-    // The window the flows were counted in: a coupon after the running month's snapshot is not in it.
-    const flowEndDate = capAtCutoff(metrics.endDate, resolveFlowCutoff(base.snapshots, now));
-    const latest = snapshots[snapshots.length - 1];
+    const endMonth = metrics.endMonth ?? italyMonthOf(metrics.endDate);
+    const closesInRunningMonth = captureDay !== null && captureDay.slice(0, 7) === italyMonthLabel(endMonth);
 
     return {
       metrics,
       periodLabel,
       baseLabel: describeMeasurementBase(base),
       drawdown: resolveDrawdownStory(selectSnapshotsForMetrics(base.snapshots, metrics), metrics.cashFlows),
-      endsAtLatest: metrics.endMonth?.year === latest.year && metrics.endMonth.month === latest.month,
+      endDay: closesInRunningMonth ? captureDay : null,
       capitalEntered: summarizeCapitalEntered(metrics.cashFlows, metrics.numberOfMonths),
-      distributions: sumDistributions(expenses, returnFlows, dividendCategoryId, metrics.startDate, flowEndDate),
+      distributions: sumDistributions(expenses, returnFlows, dividendCategoryId, metrics.startDate, italyMonthEnd(endMonth)),
     };
 
   } catch (error) {
