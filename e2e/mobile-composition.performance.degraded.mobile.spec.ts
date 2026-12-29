@@ -164,7 +164,7 @@ test.describe('Rendimenti, composed for a phone', () => {
     // periodo»; three months are too few for the chip on the other basis, which the phone keeps.
     const theTile = page.getByRole('region', { name: 'Rendimento', exact: true });
     // The reading («100 € a fine maggio … valgono …»): its unit is its own span, so the prose is what is matched.
-    await expect(theTile.getByText(/a fine \w+ \d{4} oggi valgono/)).toBeVisible();
+    await expect(theTile.getByText(/a fine \w+ \d{4} a fine \w+ \d{4} valgono/)).toBeVisible();
     await expect(theTile.locator('p.font-mono').first()).toBeHidden();
     await expect(theTile.getByText('Massimo del periodo', { exact: true })).toBeHidden();
     await expect(theTile.getByText('Crescita di 100', { exact: true })).toBeVisible();

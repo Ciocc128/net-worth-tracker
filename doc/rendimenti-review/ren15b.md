@@ -423,6 +423,10 @@ What the code of 3 settles, beyond the text above:
 - More than 500 expenses changed since the copy are read in pages, never cut (B21).
 - The seeds that write a snapshot of the running month write its copy too (`scripts/lib/pairRunningMonth.ts`).
 
+- What only Rendimenti reads stays out of `expenseTotalsClient.ts`, which most pages load: with it inside, Impostazioni, Hall of Fame, FIRE and Traguardi went over their ceiling.
+
+Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, ceiling 697; the other routes within 0.3 KB. Left for the Mac: `perf:budget`, `mobile:budget`, the look at 1440 and 390.
+
 Gates of the writer, with invented data:
 
 | Measure | Where |
