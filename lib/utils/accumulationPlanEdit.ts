@@ -307,7 +307,7 @@ export const isUnchangedSale = (edit: PlanEdit, disposal: PlanDisposal): boolean
   edit.openedDisposals.some((saved) => saved.assetId === disposal.assetId && saved.quantity === disposal.quantity);
 
 /**
- * Instruments whose sale is settled: executed, skipped, linked, or found in Movimenti and still to confirm 
+ * Instruments whose sale is settled: executed, skipped, linked, or found in Movimenti and still to confirm
  * (`salesToConfirm`). The window neither changes that sale nor offers another: a plan has one per instrument.
  */
 export const lockedSales = (plan: Pick<AccumulationPlan, 'disposals'>, toConfirm: ReadonlyMap<string, unknown>): Set<string> =>

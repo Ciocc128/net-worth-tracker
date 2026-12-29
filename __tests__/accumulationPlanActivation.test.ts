@@ -131,18 +131,18 @@ describe('with the model as it was', () => {
 
 describe('re-check R1: a plan shortened to two months, with X sold in Movimenti and still to confirm', () => {
   // X and Y, ten shares each at 100 €, half the weight each; the sale was planned for month 3.
-  const sale = (sold: number, planned: number | undefined, held = 10 - sold) => {
-    const list = [asset('X', held, 'equity', 100), asset('Y', 10, 'equity', 100), asset('conto', sold * 100, 'cash', 1)];
+  const sale = (sold: number, planned: number | undefined, price = 100) => {
+    const list = [asset('X', 10 - sold, 'equity', 100), asset('Y', 10, 'equity', 100), asset('conto', sold * price, 'cash', 1)];
     store.clear();
     for (const each of list) store.set(`assets/${each.id}`, { ...each });
     const positions = planned === undefined ? [position('Y', 100)] : [position('X', 50), position('Y', 50)];
     store.set('accumulationPlans/p1', {
       ...draft, userId: 'u', status: 'active', months: 3, positions, revision: 0, createdAt: new Date(0), updatedAt: new Date(0), activatedAt: new Date('2026-12-01T12:00:00Z'),
       installments: ['2026-12', '2027-01', '2027-02'].map((month, i) => ({ index: i + 1, month, lines: [], carryInEur: {} })),
-      disposals: [{ assetId: 'X', ...(planned === undefined ? {} : { quantity: planned }), monthIndex: 3, estimatedProceedsEur: sold * 100, status: 'planned' }],
+      disposals: [{ assetId: 'X', ...(planned === undefined ? {} : { quantity: planned }), monthIndex: 3, estimatedProceedsEur: (planned ?? 10) * 100, status: 'planned' }],
     });
     const date = new Date('2026-12-05T12:00:00Z');
-    const trade = { id: 't', userId: 'u', assetId: 'X', type: 'sell', date, createdAt: date, updatedAt: date, quantity: sold, pricePerUnit: 100, priceEur: 100, linkedCashAssetId: 'conto' } as AssetTransaction;
+    const trade = { id: 't', userId: 'u', assetId: 'X', type: 'sell', date, createdAt: date, updatedAt: date, quantity: sold, pricePerUnit: price, priceEur: price, linkedCashAssetId: 'conto' } as AssetTransaction;
     return revisePlan(
       'p1',
       { monthlyInflowEur: 0, reserveEur: 0, remainingMonths: 2, positions, disposals: [] },
@@ -153,6 +153,11 @@ describe('re-check R1: a plan shortened to two months, with X sold in Movimenti 
   it.each([[3, 3], [5, 5], [6, 6], [10, 10], [10, undefined], [4, undefined]])('%i shares sold of the %s planned: saved, with the estimate it had', async (sold, planned) => {
     await sale(sold, planned);
     const plan = store.get('accumulationPlans/p1')! as { months: number; disposals: { estimatedProceedsEur: number }[] };
-    expect([plan.months, plan.disposals.length, plan.disposals[0].estimatedProceedsEur]).toEqual([2, 1, sold * 100]);
+    expect([plan.months, plan.disposals.length, plan.disposals[0].estimatedProceedsEur]).toEqual([2, 1, (planned ?? 10) * 100]);
+  });
+
+  it('6 planned for 600 €, 4 sold at 110 €: the estimate stays 600, neither the 440 € of the trade nor the 400 € of the shares left', async () => {
+    await sale(4, 6, 110);
+    expect(store.get('accumulationPlans/p1')!.disposals).toMatchObject([{ quantity: 6, estimatedProceedsEur: 600, status: 'planned' }]);
   });
 });

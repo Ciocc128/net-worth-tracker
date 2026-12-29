@@ -452,8 +452,8 @@ fallisce sul codice di prima.
 | B6 vendita saltata descritta «già in Movimenti» | le vendite saltate non entrano nella finestra |
 | Note sui test | la passeggiata casuale salva e riapre; `toConfirm` vero; «Adesso» = «Dopo» con operazioni e classi; caso 17 con «Sostituisci» e all'attivazione |
 
-**Ricontrollo** (29/12, su `ce981a07`): chiusi tutti i dieci rilievi. Emerso un bloccante nuovo, R1, corretto dopo il ricontrollo e
-**non riletto da Codex** (D-WF-27: decide il proprietario).
+**Ricontrollo** (29/12, su `ce981a07`): chiusi tutti i dieci rilievi. Emerso un bloccante nuovo, R1, corretto in
+`8fe99dd8`. Il proprietario ha chiesto una rilettura solo di R1, in eccezione a D-WF-27: **chiuso, approvabile** (29/12).
 
 | Rilievo | Correzione |
 | --- | --- |

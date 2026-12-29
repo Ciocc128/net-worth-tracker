@@ -115,6 +115,14 @@ describe('a plan of two months', () => {
     expect([bought[0], still.at(-1)!].map((row) => flat(describeSale(row.sale!)))).toEqual(['vendi 6 quote, 600 €, già in Movimenti', 'vendi 10 quote, 200 €, già in Movimenti']);
   });
 
+  it('R1: 6 shares planned and 4 sold at 110 €: the window says what was sold', () => {
+    const { bought } = selectInstrumentRows({
+      positions: draft.positions, preview: null, assetsById, lockedSaleIds: new Set(['A']), deps,
+      disposals: [{ assetId: 'A', quantity: 6, estimatedProceedsEur: 600, status: 'planned' }], toConfirm: new Map([['A', { quantity: 4, amountEur: 440 }]]),
+    });
+    expect(flat(describeSale(bought[0].sale!))).toBe('vendi 4 quote, 440 €, già in Movimenti');
+  });
+
   it('review B5: one sale per instrument: an executed one, no longer listed, still closes the offer', () => {
     const settled = selectInstrumentRows({ positions: draft.positions, disposals: [], preview: null, assetsById, lockedSaleIds: new Set(['A']), deps });
     expect(settled.bought.map((row) => [row.assetId, row.sale, row.saleSettled])).toEqual([['A', null, true], ['B', null, false]]);

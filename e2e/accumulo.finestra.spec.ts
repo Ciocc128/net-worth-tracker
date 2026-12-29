@@ -139,6 +139,8 @@ test.describe('la finestra unica del piano', () => {
     if (plantedMeta) await meta.set({ userId: UID, baselineDate: new Date(2026, 0, 1) });
     try {
       const dialog = await openWindow(page);
+      // The tile behind says the same.
+      await expect(page.locator('main')).toContainText(/6 quote · 600\s€/);
       await expect(dialog.getByText(/vendi 6 quote, 600\s€, già in Movimenti/)).toBeVisible({ timeout: 30_000 });
       await expect(dialog.getByRole('combobox', { name: 'Mese della vendita' })).toHaveCount(0);
       // Nothing left to do on that row: neither «Tieni» nor «Vendi» nor «Sostituisci». The other one keeps its menu.
