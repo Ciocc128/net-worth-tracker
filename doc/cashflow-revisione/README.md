@@ -348,8 +348,11 @@ undici regole dello schizzo (pagina V66D… § 3), in termini di calcolo:
    nozze 250 € (Regali) è fuori dal budget: non conta nel tetto.» (più righe: elenco, «sono fuori dal budget»).
 8. **«Altre N»**: una categoria ci finisce solo se non ha budget, non ha righe in calendario ed è sotto il 2% del
    tetto (senza tetto: del totale); con una sola tale categoria resta se stessa. I riquadri troppo piccoli per
-   l'etichetta (sotto la soglia di misura dello schizzo: il nome non entra) si elencano nella riga sotto il mosaico
-   («Abbonamenti 43 € · Bollette 30 € (in calendario il 20) · Svago 18 €»); nell'app hanno anche un fumetto al tocco.
+   la cifra (sotto la soglia di misura dello schizzo entra il solo nome, o nemmeno quello) si elencano nella riga sotto
+   il mosaico, mensili e annuali («Abbonamenti 43 € · Bollette 30 € (in calendario il 20) · Svago 18 €»); al passaggio
+   del mouse o con il fuoco da tastiera hanno anche un fumetto con cifra, residuo (o sforamento), calendario,
+   accantonato e, per «Altre N», le categorie (D-CF48). Al tocco non c'è fumetto: il tocco filtra, la riga sotto
+   basta.
 9. **Budget dell'anno**: sotto, un secondo mosaico più basso, stesse regole, senza cornice, intestato «Budget
    dell'anno · 2026, da gennaio»; ogni contenitore somma l'anno intero (avvenute + calendario fino a dicembre).
 10. **Nessuna stima** di fine mese nel mosaico.
@@ -693,6 +696,7 @@ AQBc9uMYyBPPCxHE9jUycN).
 | D-CF45 | La scelta si salva nell'account. Proprietario, 05:40. | Sul dispositivo: Mac e iPhone direbbero due medie diverse. |
 | D-CF46 | Mesi tolti in grigio e fuori dalla scala; massimo e minimo in grigio. Proprietario, 05:40. | Farli sparire: si perde il confronto. Massimo rosso e minimo verde: sono riferimenti, non giudizi. |
 | D-CF47 | Gli ultimi 12 mesi chiusi più il mese del periodo; in un mese chiuso si confronta il mese intero. Proprietario, 05:40. | Da gennaio: a inizio anno non c'è quasi nulla da confrontare. |
+| D-CF48 | Riquadri troppo piccoli per la cifra, mensili e annuali: la riga sotto il mosaico li elenca tutti (anche quelli col solo nome) e un fumetto compare su di essi al passaggio del mouse o con il fuoco da tastiera. Proprietario, 2026-12-29 (scheda con lo schizzo https://claude.ai/artifact/PdFr7M9ZJ6qiJ6RtCm5Pq4, «Sì, come nello schizzo»). | Fumetto su tutti i riquadri: copre quelli già chiari. Solo il fumetto, riga come prima: al tocco la cifra non si legge. |
 
 D-CF26–D-CF32 prese nel thread «Definire la quota mensile dei budget annuali» il 15/12/2026: fila (23:18, «mi convince la fila»),
 fumetto senza «Apri» (23:18), colori «combo 1» (23:30), «su 6.000 €» e fumetto con le categorie (commenti alla pagina,

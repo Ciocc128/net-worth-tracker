@@ -169,7 +169,7 @@ export function describeScheduledDays(days: readonly number[], undated = false):
   return parts.length === 0 ? '' : `in calendario ${joinNames(parts)}`;
 }
 
-/** A cell as the line under the mosaic and its tip name it: «Bollette 30 € (in calendario il 20)», «Trasporti 50 di 150 €». */
+/** A cell as the line under the mosaic and its accessible name say it: «Bollette 30 € (in calendario il 20)», «Trasporti 50 di 150 €». */
 export function describeCellShort(cell: MosaicCell): string {
   const fig = describeCellFigure(cell);
   const base = `${cell.label} ${fig.used}${fig.of ? ` ${fig.of}` : ''}`;
@@ -179,6 +179,17 @@ export function describeCellShort(cell: MosaicCell): string {
     ...(cell.setAside > 0 && cell.kind !== 'setAside' ? [`${euro(cell.setAside)} accantonati`] : []),
   ].filter(Boolean);
   return parts.length > 0 ? `${base} (${parts.join(', ')})` : base;
+}
+
+/** The popover of a cell that cannot say its figure (§ 5.5 rule 8): name, figure, what is left or past, calendar. */
+export function describeCellBubble(cell: MosaicCell): { title: string; figure: string; lines: string[] } {
+  const fig = describeCellFigure(cell);
+  const lines: string[] = [];
+  if (cell.budget !== null) lines.push(cell.over > 0 ? `oltre di ${euro(cell.over)}` : `restano ${euro(cell.left)}`);
+  if (cell.scheduled > 0) lines.push(`${euro(cell.scheduled)} ${describeScheduledDays(cell.scheduledDays, cell.undatedAhead)}`);
+  if (cell.setAside > 0 && cell.kind !== 'setAside') lines.push(`${euro(cell.setAside)} accantonati`);
+  for (const m of cell.members ?? []) lines.push(`${m.label} ${euro(m.amount)}`);
+  return { title: cell.label, figure: fig.of ? `${fig.used} ${fig.of}` : fig.used, lines };
 }
 
 /** «Altre 3: Svago 18 €, Libri 12 €, Edicola 6 €». */
