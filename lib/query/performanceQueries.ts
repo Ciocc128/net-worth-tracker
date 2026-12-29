@@ -27,7 +27,7 @@
  * these options to `useQuery` as they are.
  */
 
-import { queryOptions, type QueryClient, type QueryFunction, type QueryKey } from '@tanstack/react-query';
+import { hashKey, queryOptions, type QueryClient, type QueryFunction, type QueryKey } from '@tanstack/react-query';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   calculatePerformanceForPeriod,
@@ -80,6 +80,8 @@ export interface KnownReading extends PerformanceReading {
    * persisted before 2026-12-29, and when the first question of a day failed: no list is known to be recent enough.
    */
   since?: number;
+  /** The `pageInstant` this question left: the order of the readings, whichever answer arrives last. */
+  asked?: number;
 }
 
 const readingKey = (ownerId: string, now: Date) => queryKeys.expenses.fingerprint(ownerId, getItalyDateIso(now));
@@ -97,7 +99,7 @@ export function performanceReadingQueryOptions(ownerId: string, now: Date = new 
     queryKey: readingKey(ownerId, now),
     queryFn: async ({ client }) => {
       const askedAt = pageInstant();
-      return sinceWhen(client, ownerId, await fetchPerformanceReading(ownerId), askedAt);
+      return sinceWhen(client, ownerId, readingKey(ownerId, now), await fetchPerformanceReading(ownerId), askedAt);
     },
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -105,20 +107,30 @@ export function performanceReadingQueryOptions(ownerId: string, now: Date = new 
   });
 }
 
-/** The readings of the owner in the cache, one a day, the last made first. */
+/** The readings of the owner in the cache, one a day, the last ASKED first: yesterday's may answer after today's. */
 function knownReadings(client: QueryClient, ownerId: string): KnownReading[] {
   return client
     .getQueryCache()
     .findAll({ queryKey: queryKeys.expenses.fingerprint(ownerId) })
     .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
-    .flatMap((query) => (query.state.data as KnownReading | undefined) ?? []);
+    .flatMap((query) => (query.state.data as KnownReading | undefined) ?? [])
+    .sort((a, b) => (b.asked ?? 0) - (a.asked ?? 0));
 }
 
-/** The answer with its `since`: the last reading's while the running month is the same, else the instant this one was asked. */
-function sinceWhen(client: QueryClient, ownerId: string, reading: PerformanceReading, askedAt: number): KnownReading {
+/**
+ * The answer with its `since`: the last reading's while the running month is the same, else the instant this one was
+ * asked. The last is the one asked last BEFORE this one. With a later one known, or another day's still out, the
+ * running month may have changed and come back in between: nothing is inherited, and the lists are read once more
+ * (Codex, PR 421, R3).
+ */
+function sinceWhen(client: QueryClient, ownerId: string, key: QueryKey, reading: PerformanceReading, askedAt: number): KnownReading {
   const last = knownReadings(client, ownerId)[0];
-  const isSameMonthData = last?.capture?.captureKey === reading.capture.captureKey;
-  return { fingerprint: reading.fingerprint, capture: reading.capture, since: (isSameMonthData ? last.since : undefined) ?? askedAt };
+  const isAnotherOut = client.isFetching({
+    queryKey: queryKeys.expenses.fingerprint(ownerId),
+    predicate: (query) => hashKey(query.queryKey) !== hashKey(key),
+  }) > 0;
+  const continues = !isAnotherOut && last?.capture?.captureKey === reading.capture.captureKey && (last.asked ?? 0) < askedAt;
+  return { fingerprint: reading.fingerprint, capture: reading.capture, since: (continues ? last.since : undefined) ?? askedAt, asked: askedAt };
 }
 
 /**
@@ -258,7 +270,7 @@ export async function readUnderKey<T>(
     // Another read (the custom range beside the periods) already moved the page to these rows.
     if (settled && known?.status === 'success' && known.data && isSameReading(known.data, reading)) throw new ExpensesMovedError();
     if (settled && readingsOf(client, key) === before) {
-      client.setQueryData<KnownReading>(key, sinceWhen(client, ownerId, reading, askedAt), { updatedAt: readAt });
+      client.setQueryData<KnownReading>(key, sinceWhen(client, ownerId, key, reading, askedAt), { updatedAt: readAt });
       throw new ExpensesMovedError();
     }
     const latest = await client.fetchQuery(performanceReadingQueryOptions(ownerId, now)).catch(() => undefined);

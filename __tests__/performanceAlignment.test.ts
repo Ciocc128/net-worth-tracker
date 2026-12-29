@@ -153,6 +153,73 @@ describe('the lists of the closed months follow the running month (D3, B1)', () 
     expect(attributed(await align(back))).toBe(50);
   });
 
+  const inMarch = [{ id: 'coupon', ...coupon('2025-03-05T11:00:00Z') }];
+  const FEBRUARY = coupon('2025-02-20T11:00:00Z');
+  const MARCH = coupon('2025-03-05T11:00:00Z');
+
+  /** The reading of the day asked now, its answer kept on its way. */
+  function startReading(capture: RunningMonthCapture) {
+    let answer = () => {};
+    fetchReading.mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve({ fingerprint: 'fp', capture }); }));
+    const reading = client.fetchQuery(performanceReadingQueryOptions(OWNER, new Date()));
+    return async () => { answer(); await reading; };
+  }
+
+  it('R3 — yesterday\'s reading answered after today\'s does not vouch for lists of another running month: 50, never 100', async () => {
+    stored.dividends = [MARCH];
+    at('2025-03-10T19:00:00Z');
+    await openPage(ready('A', 1000, inMarch));
+    at('2025-03-10T22:59:52Z');
+    const answerOfThe10th = startReading(ready('A', 1000, inMarch));
+    stored.dividends = [FEBRUARY];
+    at('2025-03-10T23:00:05Z');
+    expect(attributed(await align(await read(ready('B', 1000, []))))).toBe(50);
+    at('2025-03-10T23:00:10Z');
+    await answerOfThe10th();
+
+    reads = [];
+    stored.dividends = [MARCH];
+    at('2025-03-10T23:01:00Z');
+    const back = await read(ready('A', 1000, inMarch));
+    expect(attributed(setupOf(back))).toBe(100);
+    expect(attributed(await align(back))).toBe(50);
+    expect([...reads].sort()).toEqual(['contributions', 'dividends', 'snapshots', 'trades']);
+  });
+
+  it('R3 — the same with the clock set back over midnight, so that the 10th is asked after the 11th', async () => {
+    stored.dividends = [MARCH];
+    at('2025-03-10T23:00:30Z');
+    await openPage(ready('A', 1000, inMarch));
+    stored.dividends = [FEBRUARY];
+    at('2025-03-10T22:59:45Z');
+    expect(attributed(await align(await read(ready('B', 1000, []))))).toBe(50);
+    stored.dividends = [MARCH];
+    at('2025-03-10T23:00:20Z');
+    expect(attributed(await align(await read(ready('A', 1000, inMarch))))).toBe(50);
+  });
+
+  it('R3 — with yesterday\'s reading still out nothing is inherited: it may be the one that saw the change', async () => {
+    stored.dividends = [MARCH];
+    at('2025-03-10T19:00:00Z');
+    await openPage(ready('A', 1000, inMarch));
+    stored.dividends = [FEBRUARY];
+    at('2025-03-10T22:59:52Z');
+    const answerOfThe10th = startReading(ready('B', 1000, []));
+    await client.fetchQuery({ ...LISTS[2], staleTime: 0 });
+    stored.dividends = [MARCH];
+    at('2025-03-10T23:00:05Z');
+    const today = await read(ready('A', 1000, inMarch));
+    expect(attributed(setupOf(today))).toBe(100);
+    expect(attributed(await align(today))).toBe(50);
+    await answerOfThe10th();
+
+    // Nothing out any more and the same running month: the lists are not read again.
+    reads = [];
+    at('2025-03-10T23:02:00Z');
+    await align(await read(ready('A', 1000, inMarch)));
+    expect(reads).toEqual([]);
+  });
+
   /** A list asked now, whose answer stays on its way: what it says is what the database holds now. */
   function startRead(name: 'snapshots' | 'dividends') {
     let release = () => {};

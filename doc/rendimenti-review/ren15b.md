@@ -214,7 +214,7 @@ capture: { state, reason?, captureKey, snapshot?, sources?, waiting? }
 4. A payload carries its `captureKey`. Charts, attribution and capital are drawn only with the capture of the same key.
 5. If the route fails, what was read before for the running month is not reused: the month is withheld, `unreachable`. While the first reading is on its way, figures restored from disk stay on screen as «Aggiornato alle…», as today.
 6. The query is keyed by the Italian day. At midnight, and at the return to a page left open, it is asked again. Creating, replacing or restoring a snapshot, «Aggiorna» included, does the same.
-7. The closed months come from the page's lists. When a reading brings another `captureKey`, the lists of snapshots, trades, dividends and contributions read before it was asked are read again before anything is measured. Until then the last view stays, or the skeleton. What counts is when a list was asked, not when its answer arrived: a request still out from before is dropped and made again.
+7. The closed months come from the page's lists. When a reading brings another `captureKey`, the lists of snapshots, trades, dividends and contributions read before it was asked are read again before anything is measured. Until then the last view stays, or the skeleton. What counts is when a list was asked, not when its answer arrived: a request still out from before is dropped and made again. The readings of the running month follow the same order: one is a continuation only of the reading asked last before it, and of none while another day's is still out.
 
 `CACHE_MATH_VERSION` and `PERSIST_CACHE_VERSION` go up by one. The dependent calls stay two, but the first one now holds back the base: it is measured before and after.
 Without the route (the client SDK fallback) the running month is withheld.
@@ -474,6 +474,7 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 - A correction to a closed month, a deletion or a move to the future included, enters at once, while the balance it moves enters the running month at the next capture.
 - Accounts settled as missing before § 3.4 have no mark. A tab still open on the previous version can record a contribution in several writes.
 - A list and the reading asked together are not one instant: a movement that changes month in the seconds between the two can be counted twice, or not at all, until the running month changes again or «Aggiorna». The same if the page is reloaded in the instant between a late answer and its new request.
+- A running month that changes and comes back between two readings leaves no trace: a list read by another page in between is taken as good until the next change or «Aggiorna».
 - Documents recreated by a restore of the backup have a new `createTime`: a conflict older than the restore is not seen.
 
 ## 9. To prove before the code
@@ -589,3 +590,9 @@ Codex, review of the code of PR 3 (#421) on `d9982b5c`, 2026-12-29. Verdict: not
 | R1 A list asked before the change and answered after it counts as new | The instant of the request decides, § 4.2 rule 7 |
 | R2 The clock set back: aligned lists that never look aligned, an endless wait | A completed alignment is enough, and the order of requests only goes forward |
 | AI click lost when the dialog is closed and reopened during a slow sign-in | Older than this PR, not blocking: left out |
+
+**Check of R1 and R2**: Codex, on `44526765`, 2026-12-29, a third round chosen by Giorgio (exception to D-WF-27). R1 and R2 closed. One blocking finding left, fixed with its tests:
+
+| Finding | Disposition |
+| --- | --- |
+| R3 Yesterday's reading, answered after today's, vouches for lists of another running month: 100 instead of 50 | Readings are ordered by when they were asked (`asked`), kept apart from `since`, § 4.2 rule 7 |
