@@ -259,6 +259,77 @@ Casi aggiunti con la critica di Codex. Calcolati a mano da Codex o da Claude e r
 | 19 | oggi 78 · 74 · 76 · 73 · fine 72 | rientra dal terzo mese; la revisione non vende |
 | 20 | oggi 78 · 74 · fine 64 | il piano la porta sotto: la revisione non vende e lo dice |
 
+### 5.8 Gli strumenti che il piano non compra (SP7, D-SP29–D-SP32)
+
+```
+Categoria: critico (SP7)
+Motivo: cambia quanto comprare di ogni strumento (`computeBudgets`), quindi rata, calendario, arrivo delle classi, Bilanciamento
+        e revisione trimestrale, che leggono lo stesso piano vivo.
+Specifica: Claude | Critica: Codex | Codice: Claude | Review: Codex
+Verifica: casi 27–34 a mano e ricontrollati da Codex prima del codice; Vitest; e2e della finestra; giro sul Mac
+```
+
+**Regola.** Una posizione con peso 0 non entra nel totale su cui si misurano i pesi. In § 5.3 cambia solo `B`:
+
+```
+B = valore delle posizioni con peso > 0 + L
+```
+
+`L`, deficit, riporto, tetto di cassa e quote restano come sono. Un gruppo ha un peso solo: se è maggiore di zero contano
+tutti i suoi strumenti, compresi quelli che non si comprano più. La regola sta in `computeBudgets` e vale quindi per bozza,
+attivazione, calendario vivo, anteprima e revisione. `planCoveragePct` rifà lo stesso conto per conto suo: `B` diventa una
+funzione sola, usata da entrambi.
+
+**Che cosa continua a cambiare la rata.** I soldi: un acquisto fuori piano pagato da un conto sorgente abbassa la cassa, quindi `L`
+(caso 30). Lo stesso acquisto pagato da un altro conto non cambia nulla (caso 27). Il solo valore di uno strumento a peso 0, il
+suo prezzo e il suo ingresso nel piano all'apertura della finestra (D-SP22) non contano mai.
+
+**Vendita parziale di uno strumento a peso 0** (D-SP32). Il ricavo entra in `L` dal suo mese, come oggi; le quote che restano non
+contano (caso 29).
+
+**Righe da fare di una posizione portata a peso 0.** Il loro importo resta impegnato e si toglie da `L`; il loro valore non entra in
+`B` (caso 32).
+
+**Piani già attivi** (D-SP31). La regola vale da subito, senza migrazione e senza scritture: le rate riscrivibili si ricalcolano alla
+prima lettura, quelle già lavorate restano. Il riporto salvato resta e si limita al nuovo deficit, come in § 5.3. Un piano senza
+strumenti a peso 0 non cambia.
+
+**Letture** (D-SP30). Due domande diverse, due totali:
+
+| Lettura | Totale | Strumento a peso 0 |
+| --- | --- | --- |
+| Pesi «Oggi» e «A fine piano» degli strumenti nella finestra; scostamento massimo della rata; scostamento medio del piano concluso | solo le posizioni con peso > 0 | «—» nelle due colonne; fuori da massimo e media |
+| Classi oggi e a fine piano, banda, rientri, leva, Bilanciamento, revisione, barre degli Obiettivi | tutto il portafoglio, come oggi | conta per quello che vale |
+
+In `PositionOutcome` `finalWeightPct` e `driftPp` diventano `null` per il peso 0. `implicitClassPct` e `leverageRatio` non cambiano
+formula. `ObiettiviTile` legge `finalWeightPct` come peso sul portafoglio: deve ricavarlo da `finalValueEur` diviso la somma di
+**tutte** le posizioni, in una funzione pura con il suo test, altrimenti le sue barre perderebbero lo strumento a peso 0.
+
+**Conseguenza da sapere.** Il piano porta ai pesi scelti gli strumenti che compra, non l'intero portafoglio. Se il peso di uno
+strumento fuori piano sposta una classe fuori banda, lo dicono Classi del piano e Bilanciamento, e si rimedia vendendolo o
+dandogli un peso nel modello. Anche la regola di oggi non lo compensava: alzava il deficit di tutti, senza guardare le classi.
+
+**Casi.** Pesi A 60 e B 40, prezzi 10 €, A e B valgono 1.000 € ciascuno, una rata, Z a peso 0, salvo dove è scritto.
+
+| # | Situazione | Conto | Atteso | Oggi |
+| --- | --- | --- | --- | --- |
+| 27 | L 1.000 €; Z assente, oppure 2.000 € | B = 3.000; mancano 800 e 200 | A 80 + B 20 in entrambi | con Z: A 67 + B 33 |
+| 28 | Come 27 con Z, 2 rate; dopo la prima Z sale a 3.000 € | 400 e 100 al mese; poi A 1.400, B 1.100, L 500, mancano 400 e 100 | A 40 + B 10, due volte | A 33 + B 16; la seconda, dallo stesso punto, A 31 + B 19 |
+| 29 | Z 2.000 €, se ne vendono 500 € in questa rata; cassa 1.000 € | L = 1.500, B = 3.500; mancano 1.100 e 400 | A 110 + B 40 | A 100 + B 50 |
+| 30 | Z comprato per 500 € dal conto sorgente: cassa da 1.000 a 500 € | L = 500, B = 2.500; mancano 500 e 0 | A 50 | A 40 + B 10 |
+| 31 | Letture del caso 27 con Z: A 1.800, B 1.200, Z 2.000 € | 1.800 / 3.000 e 1.200 / 3.000 | A 60%, B 40%, scostamento 0; Z «—»; nelle classi Z pesa 2.000 / 5.000 = 40% | dopo A 67 + B 33: A 33,4%, B 26,6%, Z 40%; scostamento massimo +40 pp su Z |
+| 32 | Y portato a peso 0 con una riga in ritardo da 100 €; cassa 1.100 € | L = 1.000, come il 27 | A 80 + B 20, più la riga di Y in ritardo | A 78 + B 22, più la riga |
+| 33 | Caso 8 con in più Z da 1.000 € | come il caso 8 | C 10, poi B 1 + C 10, residuo 0 | C 6, poi A 1 + C 8, residuo 30 € |
+| 34 | A 3.000 € (sopra il peso), B 500 €, Z 2.000 €, L 1.000 € | B = 4.500; mancano 0 e 1.300 | B 100 | A 30 + B 70: compra anche A, già sopra il suo peso |
+
+I casi si leggono anche dalla finestra: con Z fuori dal piano, all'apertura «Adesso» e «Dopo» sono uguali per ogni strumento e per la
+rata.
+
+**File**: `accumulationPlanUtils.ts` (`computeBudgets`, `projectPlanOutcome`), `planDialogView.ts` (`selectInstrumentRows`,
+`planCoveragePct`), `QuestoMeseTile.tsx` (media del piano concluso), `ObiettiviTile.tsx`; poi la guida `doc/guide/accumulo.md` (D3 e
+sezione SP3). Nessuna regola o indice Firestore. In `planDialogView.test.ts` i valori attesi del piano di due mesi cambiano: C, a
+peso 0, oggi conta per 100 €.
+
 ## 6. Schermate
 
 **Rata di {mese}** (D-SP1): titolo e lettura con lo stesso importo; righe «5 quote · erano 6 · 560 €», dove «erano» è la
@@ -316,16 +387,19 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP17 | Una classe sopra la banda che il piano porta sotto non si vende: si propone di cambiare il piano | Vendere: aggrava il sottopeso finale | presa 28/12 |
 | D-SP18 | Se compri meno quote del previsto, il resto si ridistribuisce sulle rate dopo | Resta dovuto nella rata: serve un nuovo stato «parziale» | presa 28/12 |
 | D-SP19 | Si riscrivono solo le rate intatte da questo mese in poi, anche in «Cambia il piano» | Dalla prima intatta, come oggi: cancella acquisti già collegati | presa 28/12 |
-| D-SP20 | Il peso di uno strumento venduto tutto si divide fra gli altri in proporzione; «Tieni» lo ridà | Fermare il salvataggio: senza campi dei pesi non c'è modo di rimediare | proposta 29/12 |
-| D-SP21 | «Sostituisci» con uno strumento già nel piano li unisce e somma i pesi; «Raggruppa» esce | Tenere «Raggruppa»: due gesti per la stessa cosa | proposta 29/12 |
-| D-SP22 | Uno strumento posseduto e assente dal piano entra con peso 0 | Rifiutare la revisione: oggi non si può risolvere da qui | proposta 29/12 |
-| D-SP23 | «Mese per mese» resta nella finestra, chiuso | Solo in «Calendario»: prima di salvare non mostrerebbe il piano nuovo | proposta 29/12 |
-| D-SP24 | Con sola cassa il primo strumento aggiunto in Strategia diventa un modello al 100% | Rimando senza via d'uscita: il modello non si può creare a mano | proposta 29/12 |
-| D-SP25 | Un piano esistente si apre sul modello solo se i pesi coincidono già | Sempre sul modello: aprire la finestra cambierebbe il piano | proposta 29/12 |
-| D-SP26 | «Crea un PAC con questi pesi» offre solo i pesi appena calcolati | Anche il modello: annullerebbe la scelta appena fatta | proposta 29/12 |
-| D-SP27 | Uno strumento in un gruppo si vende dopo «Separa» | Vendita dal gruppo: il gruppo ha un peso solo | proposta 29/12 |
-| D-SP28 | Una revisione controlla sempre la versione del modello; una bozza salvata o attivata solo con i pesi dal modello | Mai con i pesi propri: la finestra confronta comunque con un modello vecchio | proposta 29/12 |
-| D-SP29 | Uno strumento posseduto che il piano non compra (peso 0) non conta nel totale su cui si dividono gli acquisti: aprire «Cambia il piano» non cambia la rata, la cambia solo una scelta | Contarlo, come oggi: comprare 500 € di altro sposta gli acquisti del piano. Contarlo e avvisare: spiega l'effetto ma non lo toglie | presa 29/12, da fare in SP7 |
+| D-SP20 | Il peso di uno strumento venduto tutto si divide fra gli altri in proporzione; «Tieni» lo ridà | Fermare il salvataggio: senza campi dei pesi non c'è modo di rimediare | presa 29/12 |
+| D-SP21 | «Sostituisci» con uno strumento già nel piano li unisce e somma i pesi; «Raggruppa» esce | Tenere «Raggruppa»: due gesti per la stessa cosa | presa 29/12 |
+| D-SP22 | Uno strumento posseduto e assente dal piano entra con peso 0 | Rifiutare la revisione: oggi non si può risolvere da qui | presa 29/12 |
+| D-SP23 | «Mese per mese» resta nella finestra, chiuso | Solo in «Calendario»: prima di salvare non mostrerebbe il piano nuovo | presa 29/12 |
+| D-SP24 | Con sola cassa il primo strumento aggiunto in Strategia diventa un modello al 100% | Rimando senza via d'uscita: il modello non si può creare a mano | presa 29/12 |
+| D-SP25 | Un piano esistente si apre sul modello solo se i pesi coincidono già | Sempre sul modello: aprire la finestra cambierebbe il piano | presa 29/12 |
+| D-SP26 | «Crea un PAC con questi pesi» offre solo i pesi appena calcolati | Anche il modello: annullerebbe la scelta appena fatta | presa 29/12 |
+| D-SP27 | Uno strumento in un gruppo si vende dopo «Separa» | Vendita dal gruppo: il gruppo ha un peso solo | presa 29/12 |
+| D-SP28 | Una revisione controlla sempre la versione del modello; una bozza salvata o attivata solo con i pesi dal modello | Mai con i pesi propri: la finestra confronta comunque con un modello vecchio | presa 29/12 |
+| D-SP29 | Uno strumento posseduto che il piano non compra (peso 0) non conta nel totale su cui si dividono gli acquisti: aprire «Cambia il piano» non cambia la rata, la cambia solo una scelta | Contarlo, come oggi: comprare 500 € di altro sposta gli acquisti del piano. Contarlo e avvisare: spiega l'effetto ma non lo toglie | presa 29/12, § 5.8 |
+| D-SP30 | I pesi degli strumenti si leggono sul totale di ciò che il piano compra; classi, leva e obiettivi su tutto il portafoglio | Tutto sul portafoglio, come oggi: nel caso 27 un piano arrivato a 60/40 si legge 36/24 e sembra fallito. Tutto sul piano: le classi non direbbero più dove sei davvero | proposta 29/12 |
+| D-SP31 | La regola vale da subito anche per i piani attivi: le rate non ancora lavorate si ricalcolano alla prima lettura | Solo per i piani nuovi: due regole nello stesso motore e un campo in più da salvare | proposta 29/12 |
+| D-SP32 | Vendendo una parte di uno strumento a peso 0 conta solo il ricavo, non ciò che resta | Contare ciò che resta: tornerebbe l'effetto che D-SP29 toglie | proposta 29/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -355,20 +429,16 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP4 | Dove porta il piano, Bilanciamento, Ordini, catena | critico e diffuso | SP1 |
 | SP5 | Strategia, senza toccare il salvataggio di target e regola | normale | — |
 | SP6 | Calcola dai criteri | critico | SP3 |
-| SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29): prima la specifica, poi il calcolo | critico | SP3 |
+| SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–32), § 5.8 | critico | SP3 |
 
-**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418). SP3 scritta sul branch `claude/project-thread-boj1f0`, in attesa della review
-di Codex sul diff e del giro sul Mac; regole di area in [guide/accumulo.md](../guide/accumulo.md).
+**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 su `main` (#422), che conferma D-SP20–28. SP7: specifica scritta (§ 5.8), in
+attesa della critica di Codex. Regole di area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
 
 Nessuno sul calcolo. P1 (entrata) è D-SP16; P2 (data dei prezzi) è in § 6; P3 (coda del piano) è in § 5.1.
 
-- **SP7, da specificare** (D-SP29). Oggi `computeBudgets` conta il valore di ogni posizione, anche a peso 0. Esempio: A e B
-  1.000 € ciascuno, pesi 60/40, 1.000 € da investire in una rata, prezzi da 10 €. Senza altro si compra A 800 e B 200; con
-  2.000 € di Z a peso 0 si compra A 670 e B 330. Atteso con D-SP29: 800 e 200 in entrambi i casi. Restano da decidere i
-  piani che hanno già posizioni a peso 0 (le loro rate cambiano), le vendite parziali di uno strumento a peso 0 e le
-  letture «A fine piano» e scostamento.
+- SP7: specifica in § 5.8, con D-SP30–32 da confermare dopo la critica di Codex.
 
 ## 12. Criteri di accettazione
 
@@ -384,7 +454,11 @@ Nessuno sul calcolo. P1 (entrata) è D-SP16; P2 (data dei prezzi) è in § 6; P3
    (zero per quella posizione).
 8. L'esito di un piano concluso conta una volta gli acquisti eseguiti, anche parziali o a un prezzo diverso.
 9. Nessuna colonna o pulsante tagliato a 1440, 768 e 390; la regola «Senza buchi» resta verde (`e2e/allocation*.spec.ts`).
-10. L'avviso di modello non coerente resta visibile; i conflitti del solver anche.
+10. SP7: i casi 27–34 di § 5.8 sono test, con il conto a mano, e falliscono sul codice di oggi (il 27 senza Z è il controllo).
+11. SP7: su piani casuali con seme fisso, aggiungere strumenti a peso 0 di qualunque valore non cambia nessuna rata, riporto o
+    residuo; l'invariante di § 5.3 resta verde.
+12. SP7: un e2e possiede uno strumento assente dal piano, apre «Cambia il piano» e trova la stessa rata; salvando, il calendario non cambia.
+13. L'avviso di modello non coerente resta visibile; i conflitti del solver anche.
 
 ## 13. Critica di Codex, giro 1 (28/12/2026)
 
