@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { trendYMax } from '@/components/cashflow/tiles/AndamentoChart';
-import { mosaicMarks, placeAnnualBudgets } from '@/components/cashflow/tiles/MosaicoTile';
+import { mosaicMarks, placeAnnualBudgets, unlabelledLine } from '@/components/cashflow/tiles/MosaicoTile';
 import type { BudgetMosaic, MosaicCell } from '@/lib/utils/budgetMosaic';
 
 describe('trendYMax', () => {
@@ -61,5 +61,25 @@ describe('placeAnnualBudgets — the year\'s budgets beside the month or under i
 
   it('waits for a measured width', () => {
     expect(placeAnnualBudgets(null, 2)).toEqual({ placement: 'below' });
+  });
+});
+
+describe('unlabelledLine (D-CF48)', () => {
+  // 400 × 100 px for 3.200 + 800 €: two cells side by side, 320 and 80 px, each 4 px narrower for the gap.
+  const small = mosaic({
+    cells: [
+      cell({ key: 'a', label: 'Viaggi', used: 3200, size: 3200, budget: 3200 }),
+      cell({ key: 'b', label: 'Palestra', used: 90, size: 800, budget: 800 }),
+    ],
+    free: 0,
+  });
+
+  it('lists a cell that carries its name but not its figure', () => {
+    // 76 px: the name fits (5,3 × 8 + 10 = 52,4), the figure «90 di 800 €» does not (6,9 × 11 + 16 = 91,9).
+    expect(unlabelledLine(small, 400, 100, false)?.replace(/[\u00a0\u202f]/g, ' ')).toBe('Palestra 90 di 800 €');
+  });
+
+  it('is silent when every cell says its figure', () => {
+    expect(unlabelledLine(mosaic({ cells: [small.cells[0]], free: 0 }), 400, 100, false)).toBeNull();
   });
 });

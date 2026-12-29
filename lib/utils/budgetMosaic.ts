@@ -629,7 +629,7 @@ export function worstAspect(rects: readonly MosaicRect[]): number {
 
 /**
  * How much of its label a cell of `w × h` px can carry (the sketch's measure): the name and the figure («58 di
- * 150 €») when both fit, the name alone, or nothing — then the cell is listed in the line under the mosaic and named by its tip.
+ * 150 €») when both fit, the name alone, or nothing. Short of both, the cell is listed in the line under the mosaic and has a popover.
  */
 export function fitMosaicLabel(
   name: string,

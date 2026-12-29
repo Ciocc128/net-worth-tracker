@@ -23,9 +23,10 @@ import {
   fitMosaicLabel,
   layoutMosaic,
   worstAspect,
+  type MosaicCell,
   type MosaicScope,
 } from '@/lib/utils/budgetMosaic';
-import { describeBudgetMosaic, describeExcludedLine, describeMosaicAnswer } from '@/lib/utils/budgetMosaicNarrative';
+import { describeBudgetMosaic, describeCellBubble, describeExcludedLine, describeMosaicAnswer } from '@/lib/utils/budgetMosaicNarrative';
 import { narrativeToText as rawText } from '@/lib/utils/narrative';
 import { resolveTrackingBudget } from '@/lib/utils/trackingBudget';
 
@@ -325,5 +326,32 @@ describe('the label fit', () => {
     expect(fitMosaicLabel('Affitto', 200, 200)).toBe('full');
     expect(fitMosaicLabel('Assicurazioni', 80, 30)).toBe('name');
     expect(fitMosaicLabel('Svago', 20, 30)).toBe('none');
+  });
+});
+
+describe('describeCellBubble (D-CF48)', () => {
+  const cell = (o: Partial<MosaicCell>): MosaicCell =>
+    ({ key: 'k', kind: 'budget', label: 'Bollo', spent: 0, scheduled: 0, setAside: 0, used: 0, budget: 180, left: 180, over: 0, scheduledDays: [], ...o }) as MosaicCell;
+  const read = (c: MosaicCell) => {
+    const b = describeCellBubble(c);
+    return { title: b.title, figure: plain(b.figure), lines: b.lines.map(plain) };
+  };
+
+  it('says the figure and what is left of a budget', () => {
+    expect(read(cell({}))).toEqual({ title: 'Bollo', figure: '0 di 180 €', lines: ['restano 180 €'] });
+  });
+
+  it('says the excess, the calendar and what is set aside', () => {
+    // 150 booked + 30 on the 20th + 20 set aside = 200 on a budget of 180: 20 past it.
+    expect(read(cell({ spent: 150, scheduled: 30, scheduledDays: [20], setAside: 20, used: 200, left: 0, over: 20 })).lines).toEqual([
+      'oltre di 20 €',
+      '30 € in calendario il 20',
+      '20 € accantonati',
+    ]);
+  });
+
+  it('lists the categories of «Altre N», with no residual', () => {
+    const others = cell({ kind: 'others', label: 'Altre 2', used: 30, budget: null, left: 0, members: [{ label: 'Svago', amount: 18 }, { label: 'Libri', amount: 12 }] });
+    expect(read(others)).toEqual({ title: 'Altre 2', figure: '30 €', lines: ['Svago 18 €', 'Libri 12 €'] });
   });
 });
