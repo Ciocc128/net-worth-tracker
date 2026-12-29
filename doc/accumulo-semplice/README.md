@@ -608,3 +608,12 @@ Su `eaacd1d4`: «approvabile con correzioni», 3 bloccanti, tutti riprodotti e a
 | D2 leva 1,00× invece di 1,30× con una vendita totale fatta solo in parte e da confermare | l'esposizione finale si legge su `portfolioPositions`, come gli Obiettivi |
 | B4 Obiettivi diversi se uno strumento diventa escluso dopo essere entrato nel piano | `portfolioPositions` guarda il ruolo di oggi di ogni strumento, anche nei gruppi |
 | Test 36, 37, 40, 41 e i due e2e dimostravano meno di quanto dicono | riporti, valori finali, segno fino alla frase, calendario intero e operazione abbinata sono controllati |
+
+**Verifica delle correzioni** (29/12, su `ab2cbc1`): D1, D2 e B4 chiusi. Restava un bloccante nel codice della correzione di B4,
+corretto dopo la verifica e **non riletto da Codex** (D-WF-27: decide il proprietario).
+
+| Rilievo | Correzione |
+| --- | --- |
+| B5 l'arretrato di uno strumento bloccato, uscito da un gruppo a peso 0, finiva al membro rimasto: Obiettivi 1,29× invece di 1,25× | `projectPortfolioWeights` tiene solo gli acquisti di ciò che è nel perimetro finale |
+| Variante trovata da Claude: un gruppo che conserva l'ID senza lo strumento ne prendeva l'arretrato | `positionOfLine` guarda prima chi tiene lo strumento, poi l'ID |
+| Tutta la famiglia | 300 piani casuali con gruppi, ruoli, arretrati e vendite: finestra e Obiettivi leggono la stessa leva |

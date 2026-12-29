@@ -314,6 +314,63 @@ describe('the weights the objectives read: the whole portfolio', () => {
     expect(read(all({}, { allocationRole: 'frozen' })).baseEur).toBe(3000);
   });
 
+  it('re-check B5: the late share of a frozen member leaves with it, and is not given to the member that stays', () => {
+    // A 1.000 + (600 − 100 owed) = 1.500 and X 500: 75 and 25 of 2.000 €, leverage (1.500 + 2 × 500) / 2.000 = 1,25.
+    const positions: PlanPosition[] = [position('A', 100), { id: 'pG', label: 'G', targetPercentage: 0, memberAssetIds: ['X', 'Z'], buyAssetId: 'Z' }];
+    const late = plan(positions, 2, { startMonth: '2026-10' });
+    late.installments = [{ index: 1, month: '2026-10', carryInEur: {}, lines: [{ ...line('Z', 1, 100), positionId: 'pG' }] }, { index: 2, month: '2026-11', carryInEur: {}, lines: [] }];
+    const all = [asset('A', 1000), asset('X', 500, 10, { leverageRatio: 2 } as Partial<Asset>), asset('Z', 500, 100, { allocationRole: 'frozen' }), cash(600)];
+    expect(bought(live(late, all).plan)).toEqual(['Z1', 'A50']);
+    const read = projectPortfolioWeights(live(late, all).settled, all, deps);
+    expect([read.baseEur, read.weightsPctByKey]).toEqual([2000, { pA: 75, pG: 25 }]);
+    expect(outcomeOf(late, all).leverageRatio).toBeCloseTo(1.25, 9);
+  });
+
+  it('a late share goes to the instrument it buys, not to the group that kept the id without it', () => {
+    // Z left the group to be sold whole, 300 € of it sold: 200 + 100 late are Z's, the group is X alone.
+    const positions: PlanPosition[] = [position('A', 100), { id: 'pG', label: 'G', targetPercentage: 0, memberAssetIds: ['X'], buyAssetId: 'X' }];
+    const sold: PlanDisposal = { assetId: 'Z', monthIndex: 1, estimatedProceedsEur: 500, status: 'executed', executedAmountEur: 300 };
+    const installments = [{ index: 1, month: '2026-10' as const, carryInEur: {}, lines: [{ ...line('Z', 1, 100), positionId: 'pG' }] }];
+    const all = [asset('A', 1000), asset('X', 700), asset('Z', 200, 100), cash(100)];
+    const read = projectPortfolioWeights({ positions, disposals: [sold], installments }, all, deps);
+    expect([read.baseEur, read.weightsPctByKey]).toEqual([2000, { pA: 50, pG: 35, Z: 15 }]);
+  });
+
+  it('300 random plans with groups, roles, late shares and sales: window and objectives read the same leverage', () => {
+    let seed = 33;
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const pick = <T,>(...options: T[]) => options[Math.floor(next() * options.length)];
+    for (let trial = 0; trial < 300; trial++) {
+      // Five positions of one or two instruments; the members of one share its leverage, so its weight says it all.
+      const all: Asset[] = [cash(1000)];
+      const lines: InstallmentLine[] = [];
+      const disposals: PlanDisposal[] = [];
+      const positions = Array.from({ length: 5 }, (_, n): PlanPosition => {
+        const leverageRatio = pick(1, 1.5, 2);
+        const ids = next() < 0.5 ? [`m${n}`] : [`m${n}`, `n${n}`];
+        for (const id of ids) {
+          all.push(asset(id, 100 * Math.floor(next() * 9), 100, { leverageRatio, allocationRole: pick('tradable', 'tradable', 'frozen', 'excluded') } as Partial<Asset>));
+          if (next() < 0.4) lines.push({ ...line(id, 1, 100), positionId: `p${n}` });
+        }
+        const kept = ids.filter((id, i) => {
+          if (next() >= 0.2 || (i === 0 && ids.length === 1)) return true;
+          disposals.push({ assetId: id, monthIndex: 1, estimatedProceedsEur: 100, status: pick('planned', 'executed', 'skipped') });
+          return false;
+        });
+        const members = kept.length > 0 ? kept : [ids[0]];
+        return { id: `p${n}`, label: `${n}`, targetPercentage: n === 0 || next() < 0.5 ? 20 : 0, memberAssetIds: members, buyAssetId: members[members.length - 1] };
+      });
+      const valid = disposals.filter((d) => !positions.some((p) => p.memberAssetIds.includes(d.assetId)));
+      const installments = [{ index: 1, month: '2026-10' as const, carryInEur: {}, lines }];
+      const map = byId(all);
+      const outcome = projectPlanOutcome(resolvePositionStates(positions, map, deps, valid), installments, 0, map, positions, valid, deps);
+      const read = projectPortfolioWeights({ positions, disposals: valid, installments }, all, deps);
+      if (read.baseEur === 0) continue;
+      const leverage = read.positions.reduce((sum, p) => sum + (read.weightsPctByKey[p.id] / 100) * (map.get(p.buyAssetId)!.leverageRatio ?? 1), 0);
+      expect(leverage, `trial ${trial}`).toBeCloseTo(outcome.leverageRatio, 9);
+    }
+  });
+
   it('one the plan is about to sell whole is not there at its end, nor is a frozen one', () => {
     const all = [...assets, asset('F', 900, 10, { allocationRole: 'frozen' })];
     const whole: PlanDisposal = { assetId: 'Z', monthIndex: 1, estimatedProceedsEur: 2000, status: 'planned' };

@@ -122,9 +122,14 @@ function valueAfterSales(member: Asset, pendingSale: Map<string, number>, deps: 
   return deps.valueOf(member) - Math.min(pendingSale.get(member.id) ?? 0, member.quantity) * deps.priceOf(member);
 }
 
-/** The position a line belongs to: by id, or by instrument when a revision replaced the position. */
+/**
+ * The position a line belongs to: its own while that still holds the instrument, else the one that holds it now (a
+ * revision replaced the position, or a group kept its id without the instrument).
+ */
 export function positionOfLine(positions: PlanPosition[], line: InstallmentLine): PlanPosition | undefined {
-  return positions.find((p) => p.id === line.positionId) ?? positions.find((p) => p.memberAssetIds.includes(line.assetId));
+  const own = positions.find((p) => p.id === line.positionId);
+  if (own?.memberAssetIds.includes(line.assetId)) return own;
+  return positions.find((p) => p.memberAssetIds.includes(line.assetId)) ?? own;
 }
 
 export function resolvePositionStates(
@@ -669,9 +674,9 @@ export function projectPortfolioWeights(
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
   const positions = portfolioPositions(plan, allAssets, deps);
   const states = resolvePositionStates(positions, assetsById, deps, plan.disposals);
-  // A purchase of an excluded instrument leaves with it.
-  const excluded = new Set(allAssets.filter((asset) => resolveAllocationRole(asset) === 'excluded').map((asset) => asset.id));
-  const installments = plan.installments.map((i) => ({ ...i, lines: i.lines.filter((line) => !excluded.has(line.assetId)) }));
+  // The purchases of an instrument that is out leave with it: a group that stays keeps its id, and would take them.
+  const inside = new Set(positions.flatMap((position) => position.memberAssetIds));
+  const installments = plan.installments.map((i) => ({ ...i, lines: i.lines.filter((line) => inside.has(line.assetId)) }));
   const outcome = projectPlanOutcome(states, installments, 0, assetsById, positions, plan.disposals, deps);
   const baseEur = outcome.positions.reduce((sum, position) => sum + position.finalValueEur, 0);
   return {
