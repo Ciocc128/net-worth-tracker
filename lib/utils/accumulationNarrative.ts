@@ -110,7 +110,9 @@ export type DraftIssueCode =
   | 'disposal_quantity'
   | 'nothing_to_revise'
   | 'worked_installment'
-  | 'sale_month_range';
+  | 'sale_month_range'
+  | 'sale_after_end'
+  | 'sale_in_ledger';
 
 /** What `validateDraftAgainstAssets` knows about a finding — enough to phrase it, not the final `DraftIssue`. */
 export type DraftIssueContext =
@@ -128,7 +130,9 @@ export type DraftIssueContext =
   | { code: 'disposal_quantity'; label: string }
   | { code: 'nothing_to_revise' }
   | { code: 'worked_installment' }
-  | { code: 'sale_month_range' };
+  | { code: 'sale_month_range' }
+  | { code: 'sale_after_end'; label: string }
+  | { code: 'sale_in_ledger'; label: string };
 
 /** One Italian sentence per §6 code. */
 export function describeDraftIssue(context: DraftIssueContext): string {
@@ -163,6 +167,10 @@ export function describeDraftIssue(context: DraftIssueContext): string {
       return 'Una rata oltre la nuova fine del piano ha già acquisti registrati o saltati: allunga la durata.';
     case 'sale_month_range':
       return 'Una vendita può andare solo a una rata che la revisione riscrive: scegli un mese dalla prima rata rivista in poi.';
+    case 'sale_after_end':
+      return `La vendita di «${context.label}» cade dopo l’ultima rata: anticipala o allunga la durata.`;
+    case 'sale_in_ledger':
+      return `La vendita di «${context.label}» è già in Movimenti: confermala o ignorala nella scheda prima di cambiarla.`;
     default:
       return 'Il piano non è valido.';
   }

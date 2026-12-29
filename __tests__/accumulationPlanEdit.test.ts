@@ -5,13 +5,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '@/types/assets';
 import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
-import type { PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
-import type { PlanDeps } from '@/lib/utils/accumulationPlanUtils';
+import type { AccumulationPlan, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
+import type { AssetTransaction } from '@/types/assetTransactions';
+import { diffRevisionDisposals, type PlanDeps } from '@/lib/utils/accumulationPlanUtils';
+import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
 import { comparePlanToModel, validateModelWeights } from '@/lib/utils/modelPortfolio';
 import {
   applyEdit,
   availableSources,
   changeSource,
+  hasNothingToBuy,
   isUnchangedSale,
   lockedSales,
   moveSale,
@@ -166,21 +169,19 @@ describe('«Sostituisci» and «Separa» on plan and model', () => {
   });
 
   it('«Separa» to the cent, the rounding on the buyer', () => {
-    // 10 % on 600 € and 100 €: C takes 1,428… → 1,43, the buyer the remaining 8,57.
+    // 10 % on 600 € and 100 €: C takes 1,428… → 1,42, the buyer the remaining 8,58.
     const grouped = openPlanEdit(context({ model: model(row('A+C', 10), row('B', 90)) }));
     const split = separateInstruments(grouped, grouped.composition[0].id, assets, deps, () => 'x');
-    expect(read(split)).toBe('A 8.57 · C 1.43 · B 90');
+    expect(read(split)).toBe('A 8.58 · C 1.42 · B 90');
     expect(comparePlanToModel(positionsOf(split), { weights: split.model! }).count).toBe(0);
     expect(validateModelWeights(split.model!, byId)).toBeNull();
   });
 
-  it('«Separa» a group the model keeps apart takes the model’s weights, and the model stays', () => {
+  it('a group of the plan the model keeps apart comes apart with the model’s weights', () => {
     const own = context({ plan: plan([position('A+C', 50), position('B', 50)]), model: model(row('A', 20), row('C', 50), row('B', 30)) });
     const opened = openPlanEdit(own, true);
-    expect(read(opened)).toBe('A+C 70 · B 30');
-    const split = separateInstruments(opened, 'pA+C', assets, deps, () => 'x');
-    expect(read(split)).toBe('A 20 · C 50 · B 30');
-    expect(split.modelChanged).toBe(false);
+    expect(read(opened)).toBe('B 30 · A 20 · C 50');
+    expect(opened.modelChanged).toBe(false);
   });
 
   it('changing source drops the changes of instrument and keeps the sales', () => {
@@ -211,10 +212,13 @@ describe('sales', () => {
     expect(setSale(sold, byId.get('C')!, { quantity: 0 }, deps).disposals).toEqual([]);
   });
 
-  it('a saved sale keeps its month when its shares change, and can move', () => {
+  it('a saved sale keeps its month while it stays as it was; with other shares it is a new one, in the first month', () => {
     const saved: PlanDisposal = { assetId: 'C', quantity: 2, monthIndex: 4, estimatedProceedsEur: 20, status: 'planned' };
     const edit = openPlanEdit(context({ plan: plan([position('A', 80), position('B', 20)], [saved]) }));
-    expect(setSale(edit, byId.get('C')!, { quantity: 5 }, deps).disposals[0]).toMatchObject({ quantity: 5, monthIndex: 4 });
+    const other = setSale(edit, byId.get('C')!, { quantity: 5 }, deps).disposals;
+    expect([other[0].quantity, other[0].monthIndex]).toEqual([5, undefined]);
+    // AL11, as the revision writes it: the saved one off, the new one entered.
+    expect(diffRevisionDisposals({ disposals: [saved] }, other)).toMatchObject({ removedDisposalAssetIds: ['C'], newDisposals: other, movedDisposalMonthIndexes: {} });
     // Taken back and made again as it was: the same saved sale, not one moved to the first month.
     const again = setSale(setSale(edit, byId.get('C')!, null, deps), byId.get('C')!, { quantity: 2 }, deps);
     expect(again.disposals[0].monthIndex).toBe(4);
@@ -239,8 +243,35 @@ describe('sales', () => {
       { assetId: 'B', estimatedProceedsEur: 1, status: 'planned', transactionIds: ['t'] },
       { assetId: 'C', estimatedProceedsEur: 1, status: 'planned' },
     ];
-    expect([...lockedSales({ disposals })]).toEqual(['A', 'B']);
+    expect([...lockedSales({ disposals }, [])]).toEqual(['A', 'B']);
     expect(openPlanEdit(context({ plan: plan([position('A', 100)], disposals) })).disposals.map((d) => d.assetId)).toEqual(['B', 'C']);
+  });
+
+  it('review D4: a sale found in Movimenti and still to confirm is locked too, until its proposal is turned down', () => {
+    const saved = {
+      ...plan([position('A', 100)], [{ assetId: 'A', quantity: 3, monthIndex: 2, estimatedProceedsEur: 30, status: 'planned' }]),
+      id: 'p', startMonth: '2026-11', months: 3, liquidity: { sourceCashAssetIds: [], reserveEur: 0, monthlyInflowEur: 0 }, installments: [], activatedAt: new Date('2026-11-01'),
+    } as unknown as AccumulationPlan;
+    const date = new Date('2026-11-10T12:00:00Z');
+    const sold = { id: 't', assetId: 'A', type: 'sell', date, createdAt: date, quantity: 3, pricePerUnit: 10, priceEur: 10 } as AssetTransaction;
+    const matches = (ignored?: Set<string>) => matchPlanExecutions(saved, [sold], date, false, ignored);
+    expect([...lockedSales(saved, matches().matches)]).toEqual(['A']);
+    const [key] = Object.keys(matches().lineStates);
+    expect([...lockedSales(saved, matches(new Set([key])).matches)]).toEqual([]);
+  });
+
+  it('review B6: a skipped sale is no longer to do', () => {
+    const skipped: PlanDisposal = { assetId: 'A', quantity: 3, estimatedProceedsEur: 30, status: 'skipped' };
+    expect(openPlanEdit(context({ plan: plan([position('A', 100)], [skipped]) })).disposals).toEqual([]);
+  });
+
+  it('review B3: with everything sold there is nothing to buy; a draft saved so gets today’s weights back', () => {
+    const all = [byId.get('A')!, byId.get('B')!, byId.get('C')!].reduce((edit, held) => setSale(edit, held, {}, deps), openPlanEdit(context()));
+    expect(hasNothingToBuy(positionsOf(all))).toBe(true);
+    expect(hasNothingToBuy(positionsOf(openPlanEdit(context())))).toBe(false);
+    let again = openPlanEdit(context({ plan: plan(positionsOf(all), all.disposals) }));
+    for (const id of ['A', 'B', 'C']) again = setSale(again, byId.get(id)!, null, deps);
+    expect(read(again)).toBe('A 60 · B 30 · C 10');
   });
 });
 
@@ -259,6 +290,52 @@ it('a plan’s group that crosses one of the model’s gives way: B+C against A+
   expect(readModel(separateInstruments(edit, edit.composition[0].id, assets, deps))).toBe('A 40 · B 20 · C 40');
 });
 
+describe('review of SP3: the weights', () => {
+  it('D2: over a model with B alone, a plan that buys A for A+B opens on its own, and taking the model buys B', () => {
+    const ctx = context({ plan: plan([position('A+B', 100)]), model: model(row('B', 100)) });
+    expect(openPlanEdit(ctx).source).toBe('own');
+    const taken = changeSource(openPlanEdit(ctx), 'model', ctx);
+    expect(positionsOf(taken).filter((p) => p.targetPercentage > 0).map((p) => [p.buyAssetId, p.memberAssetIds, p.targetPercentage])).toEqual([['B', ['B'], 100]]);
+  });
+
+  it('D2: the same group with another buyer takes the model’s', () => {
+    const ctx = context({ plan: plan([position('A+B', 100)]), model: model(row('B+A', 100)) });
+    expect(openPlanEdit(ctx).source).toBe('own');
+    expect(positionsOf(changeSource(openPlanEdit(ctx), 'model', ctx))[0].buyAssetId).toBe('B');
+  });
+
+  it('D3: one cent of weight is a difference: 59,99 and 40,01 stay', () => {
+    const ctx = context({ plan: plan([position('A', 59.99), position('B', 40.01)]), model: model(row('A', 60), row('B', 40)) });
+    expect(openPlanEdit(ctx).source).toBe('own');
+    expect(read(openPlanEdit(ctx))).toBe('A 59.99 · B 40.01 · C 0');
+  });
+
+  it('B1: «Separa» keeps 10,02 whole when the buyer is worth nothing and four members round up', () => {
+    const universe = [asset('A', 0), ...['B', 'C', 'D', 'E'].map((id) => asset(id, 10)), asset('F', 90)];
+    const opened = openPlanEdit(context({ allAssets: universe, model: model(row('A+B+C+D+E', 10.02), row('F', 89.98)) }));
+    const split = separateInstruments(opened, opened.composition.find((p) => p.buyAssetId === 'A')!.id, universe, deps);
+    expect(read(split)).toBe('A 0.02 · B 2.5 · C 2.5 · D 2.5 · E 2.5 · F 89.98');
+    expect(validateModelWeights(split.model!, new Map(universe.map((a) => [a.id, a])))).toBeNull();
+  });
+
+  it('B2: a group nobody holds keeps its members, so none of them can take another’s place', () => {
+    const universe = [asset('A', 0), asset('N', 0), asset('B', 40)];
+    const opened = openPlanEdit(context({ allAssets: universe, model: model(row('A+N', 60, { candidate: true }), row('B', 40)) }));
+    expect(read(opened)).toBe('B 40 · A+N 60');
+    const b = opened.composition.find((p) => p.buyAssetId === 'B')!;
+    expect(replaceInstrument(opened, b.id, 'N', universe)).toBe(opened);
+  });
+
+  it('B2: an instrument that takes a place leaves its old group in the model with that group’s weight', () => {
+    // N sits in the model's A+N, but the plan does not know it: the row stays, without N.
+    const universe = [asset('A', 10), asset('N', 0), asset('B', 40)];
+    const opened = openPlanEdit(context({ allAssets: universe, model: model(row('A', 60), row('B', 40)) }));
+    const edit = { ...opened, model: [row('N+A', 60), row('B', 40)] };
+    const replaced = replaceInstrument(edit, opened.composition.find((p) => p.buyAssetId === 'B')!.id, 'N', universe);
+    expect(readModel(replaced)).toBe('A 60 · N+B 40');
+  });
+});
+
 /** Any order of gestures, on 300 invented plans (fixed seed): no weight is lost, no instrument is left out or doubled. */
 it('300 random sequences: weights still make 100, on plan and model, and every instrument has one place', () => {
   let state = 7;
@@ -266,7 +343,11 @@ it('300 random sequences: weights still make 100, on plan and model, and every i
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
   const universe = ['A', 'B', 'C', 'D', 'E'].map((id, i) => asset(id, (i + 1) * 10)).concat(asset('N', 0));
   const sum = (weights: { targetPercentage: number }[]) => weights.reduce((total, w) => total + w.targetPercentage, 0);
+  const bought = (positions: PlanPosition[]) =>
+    positions.filter((p) => p.targetPercentage > 0).map((p) => `${p.buyAssetId} ${[...p.memberAssetIds].sort().join('+')} ${p.targetPercentage.toFixed(5)}`).sort();
   let changes = 0;
+  let kept = 0;
+  let empty = 0;
   for (let run = 0; run < 300; run++) {
     const cut = 10 + Math.floor(random() * 50);
     const saved = random() < 0.5 ? model(row('A+B', cut), row('C', 90 - cut), row('D', 10)) : model(row('A', cut), row('B', 90 - cut), row('C+D', 10));
@@ -284,7 +365,17 @@ it('300 random sequences: weights still make 100, on plan and model, and every i
 
       const positions = positionsOf(edit);
       const sold = edit.disposals.map((d) => d.assetId);
-      if (positions.some((p) => p.targetPercentage > 0)) expect(sum(positions)).toBeCloseTo(100, 6);
+      // Zero only when every instrument that weighs is sold: the window then refuses to save.
+      const soldIds = new Set(edit.disposals.map((d) => d.assetId));
+      const allSold = edit.composition.every((p) => p.targetPercentage === 0 || soldIds.has(p.buyAssetId));
+      expect(hasNothingToBuy(positions)).toBe(allSold);
+      expect(sum(positions)).toBeCloseTo(allSold ? 0 : 100, 6);
+      // Saved and reopened: the same purchases, whatever source the window opens on.
+      if (!allSold) {
+        const reopened = openPlanEdit({ ...ctx, plan: plan(positions, edit.disposals), model: { ...saved, weights: edit.model! } });
+        expect(bought(positionsOf(reopened))).toEqual(bought(positions));
+        kept++;
+      } else empty++;
       const placed = [...positions.flatMap((p) => p.memberAssetIds), ...sold];
       expect(new Set(placed).size).toBe(placed.length);
       expect(universe.slice(0, 5).filter((a) => !placed.includes(a.id))).toEqual([]);
@@ -294,4 +385,5 @@ it('300 random sequences: weights still make 100, on plan and model, and every i
     }
   }
   expect(changes).toBeGreaterThan(100);
+  expect([kept > 100, empty > 0]).toEqual([true, true]);
 });

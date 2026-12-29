@@ -125,6 +125,8 @@ export interface InstrumentRow {
   finalPct: number | null;
   /** Its sale, or that of a member of its group. */
   sale: SaleView | null;
+  /** Its sale is settled (`lockedSales`): the plan has one per instrument, so no other is offered. */
+  saleSettled: boolean;
   /** What this window's first installment buys: shares, a later month, or nothing. */
   purchase: { kind: 'now'; quantity: number; amountEur: number } | { kind: 'later'; month: MonthKey } | { kind: 'none' } | { kind: 'unpriced' };
 }
@@ -177,6 +179,7 @@ export function selectInstrumentRows({ positions, disposals, preview, assetsById
       todayPct: todayTotal > 0 ? ((today.get(position.id) ?? 0) / todayTotal) * 100 : null,
       finalPct: final.get(position.id) ?? null,
       purchase: purchaseOf(position.id),
+      saleSettled: lockedSaleIds.has(position.buyAssetId),
       sale: position.memberAssetIds.map(saleOf).find((sale) => sale !== null) ?? null,
     } satisfies InstrumentRow,
   }));
@@ -184,7 +187,7 @@ export function selectInstrumentRows({ positions, disposals, preview, assetsById
   const soldWhole = disposals
     .filter((disposal) => !inPlan.has(disposal.assetId))
     .map((disposal): InstrumentRow => ({
-      key: disposal.assetId, positionId: null, ...identity(disposal.assetId), groupTickers: [], todayPct: null, finalPct: null, purchase: { kind: 'none' }, sale: saleOf(disposal.assetId),
+      key: disposal.assetId, positionId: null, ...identity(disposal.assetId), groupTickers: [], todayPct: null, finalPct: null, purchase: { kind: 'none' }, saleSettled: lockedSaleIds.has(disposal.assetId), sale: saleOf(disposal.assetId),
     }));
   return {
     bought: rows.filter(({ weight }) => weight > 0).sort((a, b) => b.weight - a.weight).map(({ row }) => row),

@@ -324,7 +324,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP25 | Un piano esistente si apre sul modello solo se i pesi coincidono già | Sempre sul modello: aprire la finestra cambierebbe il piano | proposta 29/12 |
 | D-SP26 | «Crea un PAC con questi pesi» offre solo i pesi appena calcolati | Anche il modello: annullerebbe la scelta appena fatta | proposta 29/12 |
 | D-SP27 | Uno strumento in un gruppo si vende dopo «Separa» | Vendita dal gruppo: il gruppo ha un peso solo | proposta 29/12 |
-| D-SP28 | Una revisione controlla sempre la versione del modello; un'attivazione solo con i pesi dal modello | Mai con i pesi propri: la finestra confronta comunque con un modello vecchio | proposta 29/12 |
+| D-SP28 | Una revisione controlla sempre la versione del modello; una bozza salvata o attivata solo con i pesi dal modello | Mai con i pesi propri: la finestra confronta comunque con un modello vecchio | proposta 29/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -432,3 +432,22 @@ corrette dopo il ricontrollo e **non rilette da Codex** (D-WF-27: decide il prop
 Limiti noti: i collegamenti fatti prima di `planRef` tollerano il 2% sull'importo (in valuta estera si salvava la stima del
 modulo), quelli nuovi mezzo centesimo; una vendita collegata prima di questa versione non ha le quote salvate, quindi una
 modifica che lascia uguale l'importo non si vede.
+
+## 15. Review del diff di SP3 (Codex, 29/12/2026)
+
+Su `453b30f6`: «da rifare», 8 blocchi (D-WF-28) e 2 difetti minori. Tutti i rilievi sono accolti; ognuno ha una regressione che
+fallisce sul codice di prima.
+
+| Rilievo | Correzione |
+| --- | --- |
+| D1 attivazione rifiutata, sostituzione rimasta nella bozza | «Attiva il piano» è una transazione sola: bozza, calendario e modello, o niente (`activateDraft`). Una bozza con i pesi del modello ne controlla sempre la versione |
+| D2 gruppo A+B del piano comprava A con il peso di B del modello | con i pesi del modello il piano prende i suoi gruppi (`alignToModel`); si apre sui pesi propri se gli acquisti non coincidono |
+| D3 pesi diversi di un centesimo cambiati all'apertura | il confronto tollera solo l'errore di calcolo (`1e-6`) |
+| D4 vendita in Movimenti da confermare tolta o spostata | bloccata anche con i soli abbinamenti del calendario vivo, nella finestra e nel servizio |
+| B1 «Separa» creava peso | le parti si arrotondano per difetto, il resto va a chi compra |
+| B2 sostituzione che cancellava il peso di un gruppo candidato | il gruppo del modello mai comprato entra nel piano intero: il suo membro non si offre come sostituto. Una riga del modello perde solo lo strumento che se ne va, mai il peso |
+| B3 bozza con tutto venduto senza pesi da ritrovare | «Salva bozza» fermo finché non tieni uno strumento; una già salvata così riparte dal modello o dai pesi di oggi |
+| B4 piano accorciato con una vendita oltre la fine | rifiutato con il nome dello strumento; il selettore offre i mesi rimasti |
+| B5 seconda vendita offerta e poi ignorata | un piano ha una vendita per strumento: se è chiusa, «Vendi» non c'è |
+| B6 vendita saltata descritta «già in Movimenti» | le vendite saltate non entrano nella finestra |
+| Note sui test | la passeggiata casuale salva e riapre; `toConfirm` vero; «Adesso» = «Dopo» con operazioni e classi; caso 17 con «Sostituisci» e all'attivazione |

@@ -118,10 +118,9 @@ interface QuestoMeseTileProps {
   allAssets: Asset[];
   targets: AssetAllocationTarget;
   band: RebalanceBand;
-  /** deriveTargetLeverageRatio(targets) — threaded to the editor's Ottimizzato view. */
+  /** deriveTargetLeverageRatio(targets), for the plan's window. */
   targetLeverageRatio: number;
-  /** The owner's "Allocazione ideale" objectives, or `null` when not yet loaded. */
-  /** The model portfolio: the editor's «Parti da» offers it (RP1). */
+  /** The model portfolio: where the plan's window takes its weights from (D-SP2). */
   model?: ModelPortfolio | null;
   onAssetsChanged: () => void;
 }

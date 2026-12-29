@@ -8,6 +8,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+vi.mock('@/lib/firebase/config', () => ({ db: {}, auth: {} }));
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { AssetTransaction } from '@/types/assetTransactions';
 import type { AccumulationPlan, Installment, InstallmentLine, PlanDisposal } from '@/types/accumulationPlan';
@@ -23,6 +24,8 @@ import {
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
 import { buildCurrentPreview, buildRevisedPlan, buildRevisionPreview, moveCarries, resolveLivePlan, type LivePlanInput } from '@/lib/utils/accumulationLivePlan';
+import { compareAllocations } from '@/lib/services/assetAllocationService';
+import { disposalLineKey } from '@/lib/utils/accumulationPlanMatching';
 import { summarizeInstallment } from '@/lib/utils/accumuloSummary';
 import { captureLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import { planLineActionSchema, planLinkSchema } from '@/lib/server/validation';
@@ -488,10 +491,60 @@ describe('«Rivedi il piano» on the same calculation', () => {
       expect(now).toEqual(previewOf(plan, list));
     });
 
+    it('«Adesso» equals «Dopo» also with a sale and a purchase still to confirm, and with real classes', () => {
+      const plan = basePlan({
+        startMonth: '2026-11', months: 2, positions: [position('X', 50), position('Y', 50)],
+        disposals: [{ assetId: 'X', quantity: 2, estimatedProceedsEur: 200, status: 'planned' }],
+        installments: consecutiveSlots('2026-11', 2).map((slot) => ({ ...slot, lines: [line('Y', 1)], carryInEur: {} })),
+      });
+      const list = [asset('X', 8, 100), asset('Y', 7, 100, 'bonds'), cash(600)];
+      const ledger = [buy('t1', 'X', 2, 100, { type: 'sell' }), buy('t2', 'Y', 1, 100)];
+      const targets = { equity: { targetPercentage: 50 }, bonds: { targetPercentage: 50 } } as unknown as AssetAllocationTarget;
+      const shared = { assetsById: byId(...list), allAssets: list, deps, today: NOVEMBER, transactions: ledger, targets, band: { type: 'fixed', pp: 5 } as const, compare: compareAllocations };
+      const now = buildCurrentPreview(plan, shared)!;
+      const after = buildRevisionPreview(plan, same(plan, 2), shared);
+      if (!after.ok) throw new Error(after.issue);
+      expect(now).toEqual(after.preview);
+      // The ledger and the classes are read, not skipped: the same plan without the two trades prints other figures.
+      expect(Object.keys(now.trajectory[0].byClass)).toEqual(expect.arrayContaining(['equity', 'bonds']));
+      expect(buildCurrentPreview(plan, { ...shared, transactions: [] })).not.toEqual(now);
+    });
+
     it('cases 21 and 22: under the reserve, 100 € and not the whole inflow or sale', () => {
       expect(revise(onePosition(2, { reserveEur: 300, monthlyInflowEur: 200 }), [asset('X', 0, 100), cash(200)], 2).liquidity).toMatchObject({ L: 100, availableNowEur: 0, inflowTotalEur: 200, reserveGapEur: 100 });
       const sale: PlanDisposal = { assetId: 'S', monthIndex: 2, estimatedProceedsEur: 200, status: 'planned' };
       expect(revise(onePosition(2, { reserveEur: 300 }, [sale]), [asset('X', 0, 100), asset('S', 2, 100), cash(200)], 2).liquidity.L).toBe(100);
+    });
+  });
+
+  describe('review of SP3: the saved sales', () => {
+    const position = (id: string, targetPercentage: number) => ({ id: `p${id}`, label: id, targetPercentage, memberAssetIds: [id], buyAssetId: id });
+    /** X and Y, half each, three months from November; 5 shares of X to sell in month 3. */
+    const selling = (disposal: Partial<PlanDisposal> = {}) =>
+      basePlan({
+        startMonth: '2026-11', months: 3, positions: [position('X', 50), position('Y', 50)],
+        disposals: [{ assetId: 'X', quantity: 5, monthIndex: 3, estimatedProceedsEur: 500, status: 'planned', ...disposal }],
+        installments: consecutiveSlots('2026-11', 3).map((slot) => ({ ...slot, lines: [], carryInEur: {} })),
+      });
+    const assetsById = byId(asset('X', 10, 100), asset('Y', 10, 100), cash(0));
+
+    it('B4: a shorter plan refuses a sale left past its end, and takes it once it is moved', () => {
+      const plan = selling();
+      const shorter = { ...same(plan, 2) };
+      expect(buildRevisedPlan(plan, shorter, { ...context, assetsById })).toEqual({ ok: false, issue: 'sale_after_end', assetId: 'X' });
+      expect(buildRevisedPlan(plan, { ...shorter, movedDisposalMonthIndexes: { X: 2 } }, { ...context, assetsById }).ok).toBe(true);
+      expect(buildRevisedPlan(plan, same(plan, 3), { ...context, assetsById }).ok).toBe(true);
+    });
+
+    it('D4: a sale already in Movimenti is neither taken off nor moved; turned down, it can be', () => {
+      const plan = selling({ quantity: 3, monthIndex: 2, estimatedProceedsEur: 300 });
+      const known = { ...context, assetsById, transactions: [buy('t1', 'X', 3, 100, { type: 'sell' })] };
+      const refused = { ok: false, issue: 'sale_in_ledger', assetId: 'X' };
+      const off = { ...same(plan, 3), removedDisposalAssetIds: ['X'] };
+      expect(buildRevisedPlan(plan, off, known)).toEqual(refused);
+      expect(buildRevisedPlan(plan, { ...same(plan, 3), movedDisposalMonthIndexes: { X: 3 } }, known)).toEqual(refused);
+      expect(buildRevisedPlan(plan, same(plan, 3), known).ok).toBe(true);
+      expect(buildRevisedPlan(plan, off, { ...known, ignored: new Set([disposalLineKey('X')]) }).ok).toBe(true);
     });
   });
 

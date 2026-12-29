@@ -295,7 +295,7 @@ export type RevisedPlanResult =
       purchases: Record<string, { amountEur: number; quantity: number }>;
     }
   | { ok: false; issue: 'nothing_to_revise' | 'months_range' | 'sale_month_range' | 'worked_installment' }
-  | { ok: false; issue: 'duplicate_asset'; assetId: string };
+  | { ok: false; issue: 'duplicate_asset' | 'sale_after_end' | 'sale_in_ledger'; assetId: string };
 
 /**
  * The carries under a changed composition (§ 5.3): each goes to the position that now holds the instrument the
@@ -336,6 +336,10 @@ export function buildRevisedPlan(
   for (const monthIndex of Object.values(moved)) {
     if (!Number.isInteger(monthIndex) || monthIndex < k || monthIndex > months) return { ok: false, issue: 'sale_month_range' };
   }
+  // A sale already in Movimenti and still to confirm is a fact: taken off, its trade would be left without a sale.
+  const inLedger = new Set(matchPlanExecutions(plan, context.transactions, today, false, context.ignored).matches.flatMap((m) => (m.kind === 'disposal' ? [m.assetId] : [])));
+  const touched = [...removedIds, ...Object.keys(moved)].find((id) => inLedger.has(id));
+  if (touched) return { ok: false, issue: 'sale_in_ledger', assetId: touched };
   // D-A9: a kept open sale is saved at today's proceeds, as the revision counts it.
   const keptDisposals = plan.disposals
     .filter((disposal) => !(isOpenSavedDisposal(disposal) && removedIds.has(disposal.assetId)))
@@ -344,6 +348,10 @@ export function buildRevisedPlan(
       const refreshed = { ...disposal, estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps) };
       return moved[disposal.assetId] !== undefined ? { ...refreshed, monthIndex: moved[disposal.assetId] } : refreshed;
     });
+
+  // A shorter plan must not leave a sale behind its end: its shares would leave the outcome, its money would not come in.
+  const beyond = keptDisposals.find((disposal) => isOpenSavedDisposal(disposal) && !inLedger.has(disposal.assetId) && (disposal.monthIndex ?? 1) > months);
+  if (beyond) return { ok: false, issue: 'sale_after_end', assetId: beyond.assetId };
 
   // One sale per instrument: the ledger matching and the plan's writes address a sale by its asset.
   const alreadySelling = new Set(keptDisposals.map((disposal) => disposal.assetId));

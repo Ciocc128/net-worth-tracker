@@ -17,6 +17,7 @@ import {
   createDraftPlan,
   updateDraftPlan,
   activatePlan,
+  activateDraft,
   writePlanLine,
   confirmPlanTrades,
   unlinkPlanTrades,
@@ -90,10 +91,18 @@ export function useUpdateDraftPlan(ownerId: string) {
   );
 }
 
+/** The draft as saved. */
 export function useActivatePlan(ownerId: string) {
+  return usePlanMutation(ownerId, ({ planId, input }: { planId: string; input: Parameters<typeof activatePlan>[1] }) => activatePlan(planId, input));
+}
+
+/** The plan as its window has it, saved draft or new, written and activated at once. */
+export function useActivateDraft(ownerId: string) {
   const queryClient = useQueryClient();
-  return usePlanMutation(ownerId, ({ planId, input }: { planId: string; input: ActivatePlanInput }) =>
-    activatePlan(planId, input).finally(() => rereadModel(queryClient, ownerId, input.model))
+  return usePlanMutation(
+    ownerId,
+    ({ saved, draft, input }: { saved: { planId: string; expectedRevision: number } | null; draft: AccumulationPlanDraft; input: ActivatePlanInput & { model?: ModelWrite } }) =>
+      activateDraft(ownerId, saved, draft, input).finally(() => rereadModel(queryClient, ownerId, input.model))
   );
 }
 

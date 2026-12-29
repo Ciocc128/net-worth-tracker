@@ -122,4 +122,3 @@ describe('reactivatePlan', () => {
     await expect(reactivatePlan('u', 'ghost', NOW, 0)).rejects.toThrow();
   });
 });
-

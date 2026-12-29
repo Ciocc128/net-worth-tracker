@@ -64,7 +64,6 @@ import type {
   AccumulationPlanDraft,
   AccumulationPlanStatus,
   ClassMeasurement,
-  Installment,
   PlanBaseline,
   PlanDisposal,
 } from '@/types/accumulationPlan';
@@ -115,35 +114,38 @@ export async function getAccumulationPlans(ownerId: string): Promise<Accumulatio
 // Writes
 // ---------------------------------------------------------------------------
 
+/** What the window edits: the same fields in a new draft, in a saved one and in the plan it activates. */
+const draftFields = (draft: AccumulationPlanDraft) => ({
+  name: draft.name,
+  startMonth: draft.startMonth,
+  months: draft.months,
+  liquidity: draft.liquidity,
+  positions: draft.positions,
+  disposals: draft.disposals,
+  optimizerSnapshot: draft.optimizerSnapshot,
+});
+
+function newDraftFields(ownerId: string, draft: AccumulationPlanDraft): Omit<AccumulationPlan, 'id'> {
+  const now = new Date();
+  return { userId: ownerId, status: 'draft', ...draftFields(draft), installments: [], createdAt: now, updatedAt: now };
+}
+
+/** D12, best effort: a client transaction cannot run the query. */
+async function assertNoOpenPlan(ownerId: string): Promise<void> {
+  const existing = await getAccumulationPlans(ownerId);
+  if (existing.some((plan) => plan.status === 'draft' || plan.status === 'active')) {
+    throw userFacingError('Esiste già un piano di accumulo in bozza o attivo: chiudilo prima di crearne un altro.');
+  }
+}
+
 /**
  * Validate the draft's shape and write it as a new `draft` plan with an empty calendar. With `model`, the change of
  * instrument the reader made on both is written in the same transaction (D-SP12).
  */
 export async function createDraftPlan(ownerId: string, draft: AccumulationPlanDraft, model?: ModelWrite): Promise<string> {
   accumulationPlanDraftSchema.parse(draft);
-
-  const existing = await getAccumulationPlans(ownerId);
-  if (existing.some((plan) => plan.status === 'draft' || plan.status === 'active')) {
-    throw userFacingError(
-      'Esiste già un piano di accumulo in bozza o attivo: chiudilo prima di crearne un altro.'
-    );
-  }
-
-  const now = new Date();
-  const payload = removeUndefinedDeep({
-    userId: ownerId,
-    name: draft.name,
-    status: 'draft' as AccumulationPlanStatus,
-    startMonth: draft.startMonth,
-    months: draft.months,
-    liquidity: draft.liquidity,
-    positions: draft.positions,
-    disposals: draft.disposals,
-    optimizerSnapshot: draft.optimizerSnapshot,
-    installments: [] as Installment[],
-    createdAt: now,
-    updatedAt: now,
-  });
+  await assertNoOpenPlan(ownerId);
+  const payload = removeUndefinedDeep(newDraftFields(ownerId, draft));
   const docRef = doc(collection(db, ACCUMULATION_PLANS_COLLECTION));
   try {
     await runTransaction(db, async (tx) => {
@@ -170,13 +172,7 @@ export async function updateDraftPlan(planId: string, draft: AccumulationPlanDra
     tx.update(
       planRef(planId),
       removeUndefinedDeep({
-        name: draft.name,
-        startMonth: draft.startMonth,
-        months: draft.months,
-        liquidity: draft.liquidity,
-        positions: draft.positions,
-        disposals: draft.disposals,
-        optimizerSnapshot: draft.optimizerSnapshot,
+        ...draftFields(draft),
         revision: nextRevision(plan),
         updatedAt: new Date(),
       })
@@ -192,70 +188,98 @@ export interface ActivatePlanInput {
   compare: AllocationCompare;
   deps: PlanDeps;
   today: Date;
-  expectedRevision: number;
-  /** The model the weights come from: its version is checked, and it is written too when an instrument changed (D-SP12). */
-  model?: ModelWrite;
 }
 
 /**
- * Turn a draft into the active plan: freeze the disposals' proceeds and the buy prices at today's market,
- * compute the calendar (`scheduleInstallments`) and the baseline measurement (month 0 of the trajectory, D11) —
- * all inside one transaction re-reading the plan to confirm it is still the `draft` the reader saw.
+ * What activating `plan` writes: the disposals' proceeds and the buy prices frozen at today's market, the calendar
+ * (`scheduleInstallments`) and the baseline measurement (month 0 of the trajectory, D11). It only reads.
  */
-export async function activatePlan(planId: string, input: ActivatePlanInput): Promise<void> {
+async function activationFields(tx: Transaction, plan: AccumulationPlan, input: ActivatePlanInput) {
   const { allAssets, targets, compare, deps, today } = input;
   const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
+  const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, deps);
+  assertCashCovers(await readSourceCashIn(tx, plan), liquidity.sourceCashEur);
 
+  const disposals: PlanDisposal[] = plan.disposals.map((disposal) => ({
+    ...disposal,
+    estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps),
+  }));
+  const states = resolvePositionStates(plan.positions, assetsById, deps, disposals);
+  const { installments, residualEur } = scheduleInstallments({
+    states,
+    slots: consecutiveSlots(plan.startMonth, plan.months),
+    availability: computeAvailability({
+      sourceCashEur: liquidity.sourceCashEur, liquidity: plan.liquidity, disposals, committed: [], assetsById, deps, currentIndex: 1, lastIndex: plan.months,
+    }),
+  });
+
+  const positionValuesEur: Record<string, number> = {};
+  const pricesEur: Record<string, number> = {};
+  for (const state of states) {
+    positionValuesEur[state.positionId] = state.currentValueEur;
+    if (!state.unpriced) pricesEur[state.buyAssetId] = state.buyPriceEur;
+  }
+
+  const baseline: PlanBaseline = {
+    capturedAt: today,
+    positionValuesEur,
+    sourceCashEur: liquidity.sourceCashEur,
+    pricesEur,
+    measurement: buildClassMeasurement(compare(allAssets, targets), today),
+  };
+
+  return { status: 'active' as AccumulationPlanStatus, disposals, installments, residualEur, baseline, activatedAt: today, updatedAt: today };
+}
+
+/** Turn the saved draft into the active plan, in one transaction that confirms it is still the one the reader saw. */
+export async function activatePlan(planId: string, input: ActivatePlanInput & { expectedRevision: number }): Promise<void> {
   await runPlanTransaction(planId, async (tx, plan) => {
     if (plan.status !== 'draft') throw userFacingError('Solo una bozza può essere attivata.');
     assertRevision(plan, input.expectedRevision);
-    const liquidity = computeUsableLiquidity(plan.liquidity, assetsById, plan.disposals, plan.months, deps);
-    assertCashCovers(await readSourceCashIn(tx, plan), liquidity.sourceCashEur);
-    const storedModel = input.model ? await readModelForWrite(tx, plan.userId, input.model) : null;
-
-    const disposals: PlanDisposal[] = plan.disposals.map((disposal) => ({
-      ...disposal,
-      estimatedProceedsEur: proceedsOfDisposal(disposal, assetsById.get(disposal.assetId), deps),
-    }));
-    const states = resolvePositionStates(plan.positions, assetsById, deps, disposals);
-    const { installments, residualEur } = scheduleInstallments({
-      states,
-      slots: consecutiveSlots(plan.startMonth, plan.months),
-      availability: computeAvailability({
-        sourceCashEur: liquidity.sourceCashEur, liquidity: plan.liquidity, disposals, committed: [], assetsById, deps, currentIndex: 1, lastIndex: plan.months,
-      }),
-    });
-
-    const positionValuesEur: Record<string, number> = {};
-    const pricesEur: Record<string, number> = {};
-    for (const state of states) {
-      positionValuesEur[state.positionId] = state.currentValueEur;
-      if (!state.unpriced) pricesEur[state.buyAssetId] = state.buyPriceEur;
-    }
-
-    const baseline: PlanBaseline = {
-      capturedAt: today,
-      positionValuesEur,
-      sourceCashEur: liquidity.sourceCashEur,
-      pricesEur,
-      measurement: buildClassMeasurement(compare(allAssets, targets), today),
-    };
-
-    tx.update(
-      planRef(planId),
-      removeUndefinedDeep({
-        status: 'active' as AccumulationPlanStatus,
-        disposals,
-        installments,
-        residualEur,
-        baseline,
-        revision: nextRevision(plan),
-        activatedAt: today,
-        updatedAt: today,
-      })
-    );
-    if (input.model) writeModelInTransaction(tx, plan.userId, input.model, storedModel);
+    tx.update(planRef(planId), removeUndefinedDeep({ ...(await activationFields(tx, plan, input)), revision: nextRevision(plan) }));
   });
+}
+
+/**
+ * «Attiva il piano» from its window: what the reader composed becomes the active plan, over the saved draft or as a
+ * new document, and the model takes the same change of instrument. One transaction (D-SP14, case 17): refused, it
+ * leaves neither a draft on a model that is no longer there nor half of the change. Returns the plan's id.
+ */
+export async function activateDraft(
+  ownerId: string,
+  saved: { planId: string; expectedRevision: number } | null,
+  draft: AccumulationPlanDraft,
+  input: ActivatePlanInput & { model?: ModelWrite }
+): Promise<string> {
+  accumulationPlanDraftSchema.parse(draft);
+  const readModel = (tx: Transaction, owner: string) => (input.model ? readModelForWrite(tx, owner, input.model) : null);
+
+  if (saved) {
+    await runPlanTransaction(saved.planId, async (tx, plan) => {
+      if (plan.status !== 'draft') throw userFacingError('Solo una bozza può essere attivata.');
+      assertRevision(plan, saved.expectedRevision);
+      const storedModel = await readModel(tx, plan.userId);
+      const fields = await activationFields(tx, { ...plan, ...draftFields(draft) }, input);
+      tx.update(planRef(saved.planId), removeUndefinedDeep({ ...draftFields(draft), ...fields, revision: nextRevision(plan) }));
+      if (input.model) writeModelInTransaction(tx, plan.userId, input.model, storedModel);
+    });
+    return saved.planId;
+  }
+
+  await assertNoOpenPlan(ownerId);
+  const docRef = doc(collection(db, ACCUMULATION_PLANS_COLLECTION));
+  const created = newDraftFields(ownerId, draft);
+  try {
+    await runTransaction(db, async (tx) => {
+      const storedModel = await readModel(tx, ownerId);
+      const fields = await activationFields(tx, { id: docRef.id, ...created }, input);
+      tx.set(docRef, removeUndefinedDeep({ ...created, ...fields }));
+      if (input.model) writeModelInTransaction(tx, ownerId, input.model, storedModel);
+    });
+  } catch (error) {
+    throw error instanceof PlanWriteRefusal ? userFacingError(error.message) : error;
+  }
+  return docRef.id;
 }
 
 /**
@@ -331,8 +355,8 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
     const result = buildRevisedPlan(plan, revision, { assetsById, deps, today, transactions, ignored });
     if (!result.ok) {
       throw userFacingError(
-        result.issue === 'duplicate_asset'
-          ? describeDraftIssue({ code: 'duplicate_asset', label: assetsById.get(result.assetId)?.name ?? result.assetId })
+        'assetId' in result
+          ? describeDraftIssue({ code: result.issue, label: assetsById.get(result.assetId)?.name ?? result.assetId })
           : describeDraftIssue({ code: result.issue })
       );
     }
@@ -346,8 +370,8 @@ export async function revisePlan(planId: string, revision: PlanRevisionInput, in
         months: result.plan.months,
         liquidity: result.plan.liquidity,
         positions: result.plan.positions,
-        // Executed sales already left the ledger: only the pending ones are checked against the held shares.
-        disposals: result.plan.disposals.filter((d) => d.status !== 'executed'),
+        // Executed sales already left the ledger, skipped ones never will: only the pending ones are checked.
+        disposals: result.plan.disposals.filter((d) => d.status === 'planned'),
       },
       assetsById
     );

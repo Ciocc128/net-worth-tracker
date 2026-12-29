@@ -104,6 +104,11 @@ describe('a plan of two months', () => {
     expect(flat(describeSale(grouped.sale!))).toBe('vendi 2 quote, 40 €, già in Movimenti');
   });
 
+  it('review B5: one sale per instrument: an executed one, no longer listed, still closes the offer', () => {
+    const settled = selectInstrumentRows({ positions: draft.positions, disposals: [], preview: null, assetsById, lockedSaleIds: new Set(['A']), deps });
+    expect(settled.bought.map((row) => [row.assetId, row.sale, row.saleSettled])).toEqual([['A', null, true], ['B', null, false]]);
+  });
+
   it('an instrument just created and one deleted have a name anyway', () => {
     const named = selectInstrumentRows({
       positions: [{ ...position('x1', 60), label: 'x1' }, { ...position('x2', 40), label: 'Vecchio fondo' }], disposals: [], preview: null, assetsById, lockedSaleIds: new Set(), deps,

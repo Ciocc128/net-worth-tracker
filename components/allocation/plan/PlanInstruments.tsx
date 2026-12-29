@@ -121,7 +121,7 @@ export function PlanInstruments({ rows, sources, source, own, onSource, firstMon
     if (positionId && !alone) items.push({ label: PLAN_ACTION_SPLIT, run: () => actions.split(positionId) });
     if (sale && !sale.locked) items.push({ label: PLAN_ACTION_KEEP, run: () => actions.keep(sale.assetId) });
     // An instrument in a group is sold after «Separa»: the group has one weight.
-    if (alone && held > 0 && !sale?.locked) {
+    if (alone && held > 0 && !row.saleSettled) {
       if (positionId && (partialSaleRule(held).max ?? 0) > 0) items.push({ label: PLAN_ACTION_SELL_PART, opensPanel: true, run: () => setPanel({ key: row.key, kind: 'sell' }) });
       if (!sale || sale.quantity !== undefined) items.push({ label: PLAN_ACTION_SELL_ALL, run: () => actions.sellAll(assetId) });
     }
@@ -351,7 +351,9 @@ function PartialSale({ asset, quantity, typed, onSell }: { asset: Asset; quantit
 function SaleMonthSelect({ disposal, firstIndex, months, firstMonth, onChange }: { disposal: PlanDisposal; firstIndex: number; months: number; firstMonth: MonthKey; onChange: (index: number) => void }) {
   const current = disposal.monthIndex ?? 1;
   const indexes = Array.from({ length: months }, (_, i) => firstIndex + i);
-  if (!indexes.includes(current)) indexes.unshift(current);
+  // The saved month stays on show even when the calendar no longer has it: before its first installment, or past a shortened end.
+  if (current < firstIndex) indexes.unshift(current);
+  else if (!indexes.includes(current)) indexes.push(current);
   return (
     <Select value={String(current)} onValueChange={(value) => onChange(Number(value))}>
       <SelectTrigger className="mt-1 h-11 w-44 text-[12px] desktop:h-7" aria-label={PLAN_SALE_MONTH}>

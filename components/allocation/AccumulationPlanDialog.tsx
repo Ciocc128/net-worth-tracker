@@ -31,6 +31,7 @@ import {
   applyEdit,
   availableSources,
   changeSource,
+  hasNothingToBuy,
   isUnchangedSale,
   lockedSales,
   moveSale,
@@ -42,13 +43,14 @@ import {
   type PlanEditContext,
 } from '@/lib/utils/accumulationPlanEdit';
 import { buildCurrentPreview, buildRevisionPreview, type RevisedPlanResult } from '@/lib/utils/accumulationLivePlan';
+import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
 import { validateDraftAgainstAssets } from '@/lib/utils/accumulationPlanSchema';
 import { modelRevision } from '@/lib/utils/accumulationPlanWrites';
 import { planFigureProblem } from '@/lib/utils/allocationFigures';
 import type { TypedFigure } from '@/lib/utils/numberInput';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import type { ModelWrite } from '@/lib/services/modelPortfolioService';
-import { useActivatePlan, useCreateDraftPlan, useRevisePlan, useUpdateDraftPlan } from '@/lib/hooks/useAccumulationPlan';
+import { useActivateDraft, useCreateDraftPlan, useRevisePlan, useUpdateDraftPlan } from '@/lib/hooks/useAccumulationPlan';
 import { useAnnualCashflow } from '@/lib/hooks/useAnnualCashflow';
 import { useAssetLedgerMeta, useAssetTransactions } from '@/lib/hooks/useAssetTransactions';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
@@ -155,7 +157,7 @@ function revisionOf(plan: AccumulationPlan, from: AccumulationPlanDraft): PlanRe
 }
 
 function describeRefusal(result: Extract<RevisedPlanResult, { ok: false }>, assetsById: Map<string, Asset>): string {
-  return result.issue === 'duplicate_asset'
+  return 'assetId' in result
     ? describeDraftIssue({ code: result.issue, label: assetsById.get(result.assetId)?.name ?? DELETED_INSTRUMENT_LABEL })
     : describeDraftIssue({ code: result.issue });
 }
@@ -175,8 +177,6 @@ export function AccumulationPlanDialog({
   /** The position waiting for the instrument «+ Nuovo asset» is creating. */
   const [newAssetFor, setNewAssetFor] = useState<string | null>(null);
   const [createdAssetIds, setCreatedAssetIds] = useState<string[]>([]);
-  // The draft once written: an activation refused after it is tried again on that draft, never on a second one.
-  const [written, setWritten] = useState<{ planId: string; revision: number } | null>(plan && { planId: plan.id, revision: plan.revision ?? 0 });
 
   const assetsById = useMemo(() => new Map(allAssets.map((asset) => [asset.id, asset])), [allAssets]);
   const cashAccounts = useMemo(() => allAssets.filter((asset) => asset.assetClass === 'cash'), [allAssets]);
@@ -206,7 +206,10 @@ export function AccumulationPlanDialog({
     return { preview: readable ? buildDraftPreview({ draft: settled, ...previewContext }) : null, refusal: null };
   }, [running, settled, previewContext, assetsById]);
 
-  const locked = useMemo(() => (revise ? lockedSales(plan) : new Set<string>()), [revise, plan]);
+  const locked = useMemo(
+    () => (running ? lockedSales(running.plan, matchPlanExecutions(running.plan, running.context.transactions, running.context.today, false, running.context.ignored).matches) : new Set<string>()),
+    [running],
+  );
   const rows = useMemo(
     () => selectInstrumentRows({ positions: settled.positions, disposals: settled.disposals, preview, assetsById, lockedSaleIds: locked, deps: DEPS }),
     [settled, preview, assetsById, locked],
@@ -220,7 +223,7 @@ export function AccumulationPlanDialog({
   const issues = useMemo(() => validateDraftAgainstAssets(full, assetsById), [full, assetsById]);
   const figureProblem = planFigureProblem(full, typed, assetsById, locked);
   const reading = createdAssetIds.some((id) => !assetsById.has(id));
-  const nothingToBuy = full.positions.every((position) => position.targetPercentage <= 0) && full.disposals.some((disposal) => disposal.quantity === undefined);
+  const nothingToBuy = hasNothingToBuy(full.positions) && full.disposals.some((disposal) => disposal.quantity === undefined);
   const problem =
     figureProblem ??
     (sources.length === 0 ? PLAN_NEEDS_MODEL_READING : reading ? PLAN_READING_NEW_ASSET : nothingToBuy ? PLAN_NOTHING_TO_BUY : (issues[0]?.message ?? refusal));
@@ -289,7 +292,7 @@ export function AccumulationPlanDialog({
 
   const createMutation = useCreateDraftPlan(ownerId);
   const updateMutation = useUpdateDraftPlan(ownerId);
-  const activateMutation = useActivatePlan(ownerId);
+  const activateMutation = useActivateDraft(ownerId);
   const reviseMutation = useRevisePlan(ownerId);
 
   /** The model as the window opened on it, with what replaces it when an instrument changed on both (D-SP12). */
@@ -297,14 +300,6 @@ export function AccumulationPlanDialog({
     expectedRevision: modelRevision(model),
     ...(edit.modelChanged && edit.model ? { input: { weights: edit.model, origin: 'manual' as const, optimizerSnapshot: model?.optimizerSnapshot }, allAssets } : {}),
   });
-
-  const writeDraft = async (modelToo?: ModelWrite): Promise<{ planId: string; revision: number }> => {
-    const next = written
-      ? { planId: written.planId, revision: await updateMutation.mutateAsync({ planId: written.planId, draft: full, expectedRevision: written.revision, model: modelToo }) }
-      : { planId: await createMutation.mutateAsync({ draft: full, model: modelToo }), revision: 0 };
-    setWritten(next);
-    return next;
-  };
 
   const submit = async (write: () => Promise<string>) => {
     setStatus({ phase: 'submitting' });
@@ -314,23 +309,30 @@ export function AccumulationPlanDialog({
     } catch (error) {
       const message = describeWriteError(error);
       setStatus({ phase: 'error', message });
-      // The empty tab gives way to the draft as soon as it exists, and this window goes with it.
+      // Refused because another tab has just made a plan: the empty tab gives way to it, and this window goes with it.
       if (!plan) toast.error(message);
     }
   };
 
-  const saveDraft = () => submit(async () => (await writeDraft(edit.modelChanged ? modelWrite() : undefined)).planId);
+  // Weights taken from the model need it to be the one on screen; a plan on its own weights does not depend on it.
+  const modelOfWeights = () => (edit.source === 'model' ? modelWrite() : undefined);
+  const saved = plan && { planId: plan.id, expectedRevision: plan.revision ?? 0 };
+
+  const saveDraft = () =>
+    submit(async () => {
+      if (!saved) return createMutation.mutateAsync({ draft: full, model: modelOfWeights() });
+      await updateMutation.mutateAsync({ ...saved, draft: full, model: modelOfWeights() });
+      return saved.planId;
+    });
 
   const activate = () =>
-    submit(async () => {
-      const { planId, revision } = await writeDraft();
-      await activateMutation.mutateAsync({
-        planId,
-        // A plan on its own weights does not depend on the model.
-        input: { allAssets, targets, compare: compareAllocations, deps: DEPS, today: new Date(), expectedRevision: revision, model: edit.source === 'model' ? modelWrite() : undefined },
-      });
-      return planId;
-    });
+    submit(() =>
+      activateMutation.mutateAsync({
+        saved,
+        draft: full,
+        input: { allAssets, targets, compare: compareAllocations, deps: DEPS, today: new Date(), model: modelOfWeights() },
+      }),
+    );
 
   const saveRevision = () =>
     submit(async () => {
@@ -364,7 +366,7 @@ export function AccumulationPlanDialog({
               <Button onClick={() => void saveRevision()} disabled={blocked}>{PLAN_ACTION_SAVE}</Button>
             ) : (
               <>
-                <Button variant="outline" onClick={() => void saveDraft()} disabled={isDemo || busy || reading || figureProblem !== null || sources.length === 0}>
+                <Button variant="outline" onClick={() => void saveDraft()} disabled={isDemo || busy || reading || figureProblem !== null || nothingToBuy || sources.length === 0}>
                   {ACCUMULO_ACTION_SAVE_DRAFT}
                 </Button>
                 <Button onClick={() => void activate()} disabled={blocked}>{PLAN_ACTION_ACTIVATE}</Button>

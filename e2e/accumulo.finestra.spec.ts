@@ -24,6 +24,16 @@ const plans = async () => (await (await admin()).collection('accumulationPlans')
 type Position = { buyAssetId: string; targetPercentage: number; memberAssetIds: string[] };
 const weightOf = (positions: Position[], assetId: string) => positions.find((p) => p.buyAssetId === assetId)?.targetPercentage ?? 0;
 
+/** «Sostituisci» the second instrument with the third, never bought: on the model's weights it changes the model too. */
+async function replaceSecond(page: Page) {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Azioni su Strumento inventato 2' }).click();
+  await page.getByRole('menuitem', { name: 'Sostituisci' }).click();
+  await dialog.getByRole('button', { name: /Vanguard/ }).click();
+  await expect(dialog.getByText('Salvando cambi anche il portafoglio modello.')).toBeVisible();
+}
+const MODEL_ELSEWHERE = { revision: 1, weights: [{ assetId: 'e2e-pac-1', targetPercentage: 80 }, { assetId: 'e2e-pac-2', targetPercentage: 20 }] };
+
 async function openWindow(page: Page) {
   await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
   await page.getByRole('region', { name: MONTH_TILE }).getByRole('button', { name: 'Cambia il piano' }).click({ timeout: 40_000 });
@@ -63,10 +73,7 @@ test.describe('la finestra unica del piano', () => {
     const before = (await stored('accumulationPlans', PLAN_ID))!;
     const dialog = await openWindow(page);
     await expect(dialog.getByRole('radio', { name: 'Dal portafoglio modello' })).toBeChecked();
-    await dialog.getByRole('button', { name: 'Azioni su Strumento inventato 2' }).click();
-    await page.getByRole('menuitem', { name: 'Sostituisci' }).click();
-    await dialog.getByRole('button', { name: /Vanguard/ }).click();
-    await expect(dialog).toContainText('portafoglio modello');
+    await replaceSecond(page);
     await page.screenshot({ path: 'test-results/piano-sostituito.png' });
     await dialog.getByRole('button', { name: 'Salva il piano' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
@@ -86,13 +93,76 @@ test.describe('la finestra unica del piano', () => {
     test.slow();
     const dialog = await openWindow(page);
     const before = await stored('accumulationPlans', PLAN_ID);
-    await (await doc('modelPortfolios', UID)).update({
-      revision: 1, weights: [{ assetId: 'e2e-pac-1', targetPercentage: 80 }, { assetId: 'e2e-pac-2', targetPercentage: 20 }],
-    });
+    await replaceSecond(page);
+    await (await doc('modelPortfolios', UID)).update(MODEL_ELSEWHERE);
     await dialog.getByRole('button', { name: 'Salva il piano' }).click();
     await expect(dialog).toContainText('ricarica la pagina', { timeout: 30_000 });
     expect(await stored('accumulationPlans', PLAN_ID)).toEqual(before);
-    expect((await stored('modelPortfolios', UID))!.weights[0].targetPercentage).toBe(80);
+    expect(await stored('modelPortfolios', UID)).toMatchObject(MODEL_ELSEWHERE);
+  });
+
+  test('caso 17 su un piano nuovo: l’attivazione rifiutata, anche ripetuta, non lascia una bozza', async ({ page }) => {
+    test.slow();
+    await remove(`accumulationPlans/${PLAN_ID}`);
+    const known = (await plans()).map((plan) => plan.id).sort();
+    try {
+      await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
+      await page.getByRole('button', { name: 'Crea piano' }).click({ timeout: 40_000 });
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: /^Conti/ }).click();
+      await page.getByRole('checkbox').first().click();
+      await page.keyboard.press('Escape');
+      await replaceSecond(page);
+      await (await doc('modelPortfolios', UID)).update(MODEL_ELSEWHERE);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await dialog.getByRole('button', { name: 'Attiva' }).click();
+        await expect(dialog).toContainText('ricarica la pagina', { timeout: 30_000 });
+        await expect(dialog.getByRole('button', { name: 'Attiva' })).toBeEnabled();
+      }
+      expect((await plans()).map((plan) => plan.id).sort()).toEqual(known);
+      expect(await stored('modelPortfolios', UID)).toMatchObject(MODEL_ELSEWHERE);
+    } finally {
+      for (const plan of await plans()) if (!known.includes(plan.id)) await plan.ref.delete();
+    }
+  });
+
+  test('una vendita già in Movimenti, ancora da confermare, non si tocca da qui', async ({ page }) => {
+    test.slow();
+    const now = new Date();
+    await (await doc('accumulationPlans', PLAN_ID)).update({ disposals: [{ assetId: 'e2e-pac-2', quantity: 3, monthIndex: 4, estimatedProceedsEur: 300, status: 'planned' }] });
+    const trade = await doc('assetTransactions', 'e2e-accumulo-sale');
+    await trade.set({ userId: UID, assetId: 'e2e-pac-2', type: 'sell', date: now, quantity: 3, pricePerUnit: 100, priceEur: 100, currency: 'EUR', createdAt: now, updatedAt: now });
+    const meta = await doc('assetTransactionsMeta', UID);
+    const plantedMeta = !(await meta.get()).exists;
+    if (plantedMeta) await meta.set({ userId: UID, baselineDate: new Date(2026, 0, 1) });
+    try {
+      const dialog = await openWindow(page);
+      await expect(dialog.getByText('già in Movimenti')).toBeVisible({ timeout: 30_000 });
+      await expect(dialog.getByRole('combobox', { name: 'Mese della vendita' })).toHaveCount(0);
+      // Nothing left to do on that row: neither «Tieni» nor «Vendi» nor «Sostituisci». The other one keeps its menu.
+      await expect(dialog.getByRole('button', { name: 'Azioni su Strumento inventato 1' })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Azioni su Strumento inventato 2' })).toHaveCount(0);
+    } finally {
+      await trade.delete();
+      if (plantedMeta) await meta.delete();
+    }
+  });
+
+  test('un piano accorciato chiede un mese per la vendita rimasta oltre la fine', async ({ page }) => {
+    test.slow();
+    await (await doc('accumulationPlans', PLAN_ID)).update({ disposals: [{ assetId: 'e2e-pac-2', quantity: 3, monthIndex: 12, estimatedProceedsEur: 300, status: 'planned' }] });
+    const dialog = await openWindow(page);
+    await dialog.getByLabel('Mesi restanti').fill('5');
+    await expect(dialog).toContainText('cade dopo l’ultima rata');
+    await expect(dialog.getByRole('button', { name: 'Salva il piano' })).toBeDisabled();
+    await dialog.getByRole('combobox', { name: 'Mese della vendita' }).click();
+    // The five installments left, then the month saved before, which is past the end.
+    await expect(page.getByRole('option')).toHaveCount(6);
+    await page.getByRole('option').nth(4).click();
+    await dialog.getByRole('button', { name: 'Salva il piano' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+    const plan = (await stored('accumulationPlans', PLAN_ID))!;
+    expect([plan.months, plan.disposals[0].monthIndex]).toEqual([7, 7]);
   });
 
   test('modello diverso dal piano: si apre sui pesi del piano, e «Dal portafoglio modello» li cambia', async ({ page }) => {
@@ -121,10 +191,8 @@ test.describe('la finestra unica del piano', () => {
       await page.screenshot({ path: 'test-results/piano-nuovo.png' });
       await dialog.getByRole('button', { name: 'Attiva' }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
-      const fresh = async () => (await plans()).filter((plan) => !known.has(plan.id));
-      // The window goes with the empty tab as soon as the draft exists: the activation ends just after.
-      await expect.poll(async () => (await fresh()).map((plan) => plan.data().status), { timeout: 30_000 }).toEqual(['active']);
-      const made = await fresh();
+      const made = (await plans()).filter((plan) => !known.has(plan.id));
+      expect(made.map((plan) => plan.data().status)).toEqual(['active']);
       expect(made[0].data().months).toBe(12);
       await expect(page.getByRole('button', { name: 'Interrompi il piano' })).toBeVisible();
       expect(weightOf(made[0].data().positions, 'e2e-pac-1')).toBe(50);

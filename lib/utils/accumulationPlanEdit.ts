@@ -12,6 +12,7 @@ import type { Asset } from '@/types/assets';
 import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
 import type { AccumulationPlan, AccumulationPlanDraft, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
 import { resolveAllocationRole } from './allocationUtils';
+import type { LineMatch } from './accumulationPlanMatching';
 import { groupMembers } from './modelPortfolio';
 import {
   applyModelToPositions,
@@ -55,7 +56,7 @@ export interface PlanEditContext {
 }
 
 const uuid = () => crypto.randomUUID();
-const cents = (value: number) => Math.round(value * 100) / 100;
+const centsDown = (value: number) => Math.floor(value * 100 + 1e-6) / 100;
 const nameOf = (allAssets: Asset[]) => (id: string) => allAssets.find((asset) => asset.id === id)?.name ?? id;
 
 const hasWeights = (model: ModelPortfolio | null): model is ModelPortfolio => !!model && Object.keys(modelWeightMap(model)).length > 0;
@@ -67,7 +68,8 @@ export function heldTradables(allAssets: Asset[], deps: PlanDeps): Asset[] {
 
 /** Which own weights the window has; null when there is only the model, or nothing at all. */
 function ownWeightsOf({ plan, seed, model, allAssets, deps }: PlanEditContext): OwnWeights | null {
-  if (plan) return 'plan';
+  // A plan saved with every instrument sold has no weight to keep: «Tieni» would give them all back at 0.
+  if (plan?.positions.some((position) => position.targetPercentage > 0)) return 'plan';
   if (seed) return 'seed';
   return !hasWeights(model) && heldTradables(allAssets, deps).length > 0 ? 'today' : null;
 }
@@ -89,22 +91,30 @@ function withHeld(positions: PlanPosition[], { allAssets, deps, newId = uuid }: 
 }
 
 /**
- * The plan's groups that cross one of the model's, opened: B+C against a model with A+B. `applyModelToPositions`
- * leaves such a group alone, and the window would then say «Dal portafoglio modello» over another structure, where
- * «Separa» takes the weight of A off the model.
+ * The plan's positions laid out as the model is, ready for its weights. A group of the plan the model does not hold
+ * whole is opened: over a model with B alone, a plan that buys A for A+B would spend B's weight on A. A model group
+ * nobody holds yet gets its position, or its buyer would enter the plan without the other members.
  */
-function openCrossingGroups(positions: PlanPosition[], model: ModelPortfolio, { allAssets, newId = uuid }: PlanEditContext): PlanPosition[] {
-  const modelGroups = model.weights.map(groupMembers).filter((members) => members.length > 1);
-  const crosses = ({ memberAssetIds }: PlanPosition) =>
-    memberAssetIds.length > 1 && modelGroups.some((group) => group.some((id) => memberAssetIds.includes(id)) && !memberAssetIds.every((id) => group.includes(id)));
-  return positions.filter(crosses).reduce((current, group) => separatePosition(current, group.id, () => 0, nameOf(allAssets), newId), positions);
+function alignToModel(positions: PlanPosition[], model: ModelPortfolio, { allAssets, newId = uuid }: PlanEditContext): PlanPosition[] {
+  const rows = model.weights.map(groupMembers);
+  const foreign = ({ memberAssetIds }: PlanPosition) =>
+    memberAssetIds.length > 1 &&
+    rows.some((members) => members.some((id) => memberAssetIds.includes(id))) &&
+    !rows.some((members) => memberAssetIds.every((id) => members.includes(id)));
+  const opened = positions.filter(foreign).reduce((current, group) => separatePosition(current, group.id, () => 0, nameOf(allAssets), newId), positions);
+  const placed = new Set(opened.flatMap((position) => position.memberAssetIds));
+  const unheld = model.weights.filter((row) => row.targetPercentage > 0 && groupMembers(row).length > 1 && !groupMembers(row).some((id) => placed.has(id)));
+  return [
+    ...opened,
+    ...unheld.map((row) => ({ id: newId(), label: nameOf(allAssets)(row.assetId), targetPercentage: 0, memberAssetIds: [row.assetId], buyAssetId: row.assetId })),
+  ];
 }
 
 /** The composition a source starts from, before any change of the reader's. */
 function compositionFrom(source: WeightSource, context: PlanEditContext): PlanPosition[] {
   const { plan, seed, model, allAssets, deps, newId = uuid } = context;
   const base = withHeld(plan?.positions ?? seed?.positions ?? [], context);
-  if (source === 'model' && model) return applyModelToPositions(openCrossingGroups(base, model, context), model, new Set(), nameOf(allAssets), newId);
+  if (source === 'model' && model) return applyModelToPositions(alignToModel(base, model, context), model, new Set(), nameOf(allAssets), newId);
   if (ownWeightsOf(context) === 'today') return applyWeightsToPositions(base, marketWeights(heldTradables(allAssets, deps), deps), new Set(), nameOf(allAssets), newId);
   return base;
 }
@@ -129,13 +139,19 @@ export function positionsOf(edit: Pick<PlanEdit, 'composition' | 'disposals'>): 
   return kept.map((position) => ({ ...position, targetPercentage: (position.targetPercentage / total) * 100 }));
 }
 
+/** Under any share: only what the arithmetic of a sale shared among the others leaves on a weight. */
+const SAME_WEIGHT = 1e-6;
+
+/** Nothing left to buy: every instrument with a weight is sold whole. */
+export const hasNothingToBuy = (positions: Pick<PlanPosition, 'targetPercentage'>[]): boolean => positions.every((position) => position.targetPercentage <= 0);
+
 /** The two sets of positions buy the same instruments, in the same groups, at the same weights. */
 function buysTheSame(a: PlanPosition[], b: PlanPosition[]): boolean {
   const read = (positions: PlanPosition[]) =>
-    new Map(positions.filter((p) => p.targetPercentage > 0.005).map((p) => [`${p.buyAssetId}|${[...p.memberAssetIds].sort().join(',')}`, p.targetPercentage]));
+    new Map(positions.filter((p) => p.targetPercentage > SAME_WEIGHT).map((p) => [`${p.buyAssetId}|${[...p.memberAssetIds].sort().join(',')}`, p.targetPercentage]));
   const left = read(a);
   const right = read(b);
-  return left.size === right.size && [...left].every(([key, weight]) => Math.abs((right.get(key) ?? -1) - weight) <= 0.011);
+  return left.size === right.size && [...left].every(([key, weight]) => Math.abs((right.get(key) ?? -1) - weight) <= SAME_WEIGHT);
 }
 
 /**
@@ -144,7 +160,7 @@ function buysTheSame(a: PlanPosition[], b: PlanPosition[]): boolean {
  */
 export function openPlanEdit(context: PlanEditContext, fromModel = false): PlanEdit {
   const { plan, seed, model } = context;
-  const disposals = plan ? plan.disposals.filter((disposal) => disposal.status !== 'executed') : (seed?.disposals ?? []);
+  const disposals = plan ? plan.disposals.filter((disposal) => disposal.status === 'planned') : (seed?.disposals ?? []);
   const sources = availableSources(context);
   const edit = (source: WeightSource): PlanEdit => ({
     source,
@@ -157,7 +173,7 @@ export function openPlanEdit(context: PlanEditContext, fromModel = false): PlanE
   });
   if (!sources.includes('model')) return edit('own');
   const asModel = edit('model');
-  if (!plan || fromModel) return asModel;
+  if (!plan || fromModel || !sources.includes('own')) return asModel;
   return buysTheSame(positionsOf(asModel), plan.positions) ? asModel : edit('own');
 }
 
@@ -190,10 +206,20 @@ function changeModelRows(edit: PlanEdit, before: PlanPosition[], after: PlanPosi
   if (edit.source !== 'model' || !model) return { model, modelChanged: edit.modelChanged };
   const first = model.findIndex((row) => before.some((position) => touches(row, position)));
   if (first === -1) return { model, modelChanged: edit.modelChanged };
-  // The new instrument may already be in the model at 0, «to evaluate»: one row per instrument.
-  const changed = [...before, ...after];
+  // The new instrument may already be in the model at 0, «to evaluate», alone or in a group: one row per instrument.
+  const taken = new Set(after.flatMap((position) => position.memberAssetIds));
   return {
-    model: model.flatMap((row, index) => (index === first ? rows : changed.some((position) => touches(row, position)) ? [] : [row])),
+    model: model.flatMap((row, index) => {
+      if (index === first) return rows;
+      if (before.some((position) => touches(row, position))) return [];
+      const members = groupMembers(row);
+      const left = members.filter((id) => !taken.has(id));
+      if (left.length === members.length) return [row];
+      if (left.length === 0) return [];
+      const { memberAssetIds: _members, ...rest } = row;
+      void _members;
+      return [{ ...rest, assetId: left.includes(row.assetId) ? row.assetId : left[0], ...(left.length > 1 ? { memberAssetIds: left } : {}) }];
+    }),
     modelChanged: true,
   };
 }
@@ -234,8 +260,7 @@ export function replaceInstrument(edit: PlanEdit, positionId: string, newAssetId
 }
 
 /**
- * «Separa»: one position per instrument, the weight split by today's value to the cent. A group the model already
- * keeps apart takes the model's own weights, and the model does not change.
+ * «Separa»: one position per instrument, the weight split by today's value to the cent.
  */
 export function separateInstruments(edit: PlanEdit, positionId: string, allAssets: Asset[], deps: PlanDeps, newId: () => string = uuid): PlanEdit {
   const group = edit.composition.find((candidate) => candidate.id === positionId);
@@ -246,17 +271,12 @@ export function separateInstruments(edit: PlanEdit, positionId: string, allAsset
   const split = separatePosition(edit.composition, positionId, valueOf, nameOf(allAssets), newId).filter((candidate) => !others.includes(candidate));
   const place = (parts: PlanPosition[]) => edit.composition.flatMap((candidate) => (candidate === group ? parts : [candidate]));
 
-  const rows = edit.source === 'model' ? (edit.model ?? []).filter((row) => touches(row, group)) : [];
-  if (rows.length > 0 && rows.every((row) => groupMembers(row).length === 1)) {
-    const weightOf = new Map(rows.map((row) => [row.assetId, row.targetPercentage]));
-    return { ...edit, composition: place(split.map((part) => ({ ...part, targetPercentage: weightOf.get(part.buyAssetId) ?? 0 }))) };
-  }
-
-  // To the cent, the buyer taking what the rounding leaves: the model stores two decimals, and the two must agree.
+  // To the cent and always down, the buyer taking what is left: the model stores two decimals, and a buyer worth
+  // nothing has nothing to give back for four members rounded up.
   const buyer = split.find((part) => part.buyAssetId === group.buyAssetId)!;
-  const rest = split.filter((part) => part !== buyer).map((part) => ({ ...part, targetPercentage: cents(part.targetPercentage) }));
+  const rest = split.filter((part) => part !== buyer).map((part) => ({ ...part, targetPercentage: centsDown(part.targetPercentage) }));
   const restSum = rest.reduce((sum, part) => sum + part.targetPercentage, 0);
-  const parts = [{ ...buyer, targetPercentage: Math.max(0, group.targetPercentage - restSum) }, ...rest];
+  const parts = [{ ...buyer, targetPercentage: Math.max(0, Math.round((group.targetPercentage - restSum) * 1e6) / 1e6) }, ...rest];
   return { ...edit, composition: place(parts), ...changeModelRows(edit, [group], parts, parts.map((part) => modelRowOf(part, part.targetPercentage, assetsById))) };
 }
 
@@ -269,7 +289,8 @@ export function setSale(edit: PlanEdit, asset: Asset, sale: { quantity?: number 
   const disposal: PlanDisposal = {
     assetId: asset.id,
     ...(quantity === undefined ? {} : { quantity }),
-    ...(saved?.monthIndex === undefined ? {} : { monthIndex: saved.monthIndex }),
+    // AL11: with other shares it is a new sale, made in the first month.
+    ...(saved?.monthIndex === undefined || saved.quantity !== quantity ? {} : { monthIndex: saved.monthIndex }),
     estimatedProceedsEur: quantity === undefined ? deps.valueOf(asset) : Math.min(quantity, asset.quantity) * deps.priceOf(asset),
     status: 'planned',
   };
@@ -286,9 +307,15 @@ export const moveSale = (edit: PlanEdit, assetId: string, monthIndex: number): P
 export const isUnchangedSale = (edit: PlanEdit, disposal: PlanDisposal): boolean =>
   edit.openedDisposals.some((saved) => saved.assetId === disposal.assetId && saved.quantity === disposal.quantity);
 
-/** Sales the ledger already knows: they are neither changed nor taken off here. */
-export const lockedSales = (plan: Pick<AccumulationPlan, 'disposals'> | null): Set<string> =>
-  new Set((plan?.disposals ?? []).filter((disposal) => !isOpenSavedDisposal(disposal)).map((disposal) => disposal.assetId));
+/**
+ * Instruments whose sale is settled: executed, skipped, linked, or found in Movimenti and still to confirm (`matches`,
+ * the live calendar's). The window neither changes that sale nor offers another: a plan has one per instrument.
+ */
+export const lockedSales = (plan: Pick<AccumulationPlan, 'disposals'>, matches: readonly Pick<LineMatch, 'kind' | 'assetId'>[]): Set<string> =>
+  new Set([
+    ...plan.disposals.filter((disposal) => !isOpenSavedDisposal(disposal)).map((disposal) => disposal.assetId),
+    ...matches.filter((match) => match.kind === 'disposal').map((match) => match.assetId),
+  ]);
 
 /**
  * The draft with the edit's positions and sales in it. An instrument created from the window is labelled by its id
