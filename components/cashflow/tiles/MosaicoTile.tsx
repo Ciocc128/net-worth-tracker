@@ -14,7 +14,7 @@
  * squarified rectangles (`layoutMosaic`), no chart library.
  */
 
-import { useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useState, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, Pencil, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Narrative } from '@/lib/utils/narrative';
@@ -37,6 +37,7 @@ import {
 } from '@/lib/utils/budgetMosaic';
 import {
   describeCeilingParts,
+  describeCellBubble,
   describeCellFigure,
   describeCellShort,
   describeFrameFigure,
@@ -149,6 +150,33 @@ function CellLabel({ cell, fit }: { cell: MosaicCell; fit: 'full' | 'name' }) {
   );
 }
 
+const BUBBLE_W = 220;
+
+/** The popover over a cell (the quota bubble's look), clamped inside the mosaic's width. */
+function CellBubble({ cell, rect, width }: { cell: MosaicCell; rect: { x: number; y: number; w: number }; width: number }) {
+  const { title, figure, lines } = describeCellBubble(cell);
+  return (
+    <div
+      role="status"
+      className="bg-popover text-popover-foreground border-border pointer-events-none absolute z-20 -translate-y-full rounded-xl border p-3 text-[12px] shadow-md"
+      style={{
+        left: Math.min(Math.max(0, rect.x + rect.w / 2 - BUBBLE_W / 2), Math.max(0, width - BUBBLE_W)),
+        top: rect.y - 4,
+        width: BUBBLE_W,
+      }}
+      data-mosaic-bubble
+    >
+      <div className="flex justify-between gap-3">
+        <span className="font-medium">{title}</span>
+        <span className="font-mono tabular-nums">{figure}</span>
+      </div>
+      {lines.map((line) => (
+        <p key={line} className="text-muted-foreground mt-1">{line}</p>
+      ))}
+    </div>
+  );
+}
+
 interface MosaicCanvasProps {
   mosaic: BudgetMosaic;
   height: number;
@@ -184,6 +212,8 @@ export function MosaicCanvas({
   ariaLabel,
 }: MosaicCanvasProps) {
   const [ref, width] = useElementWidth();
+  // The cell whose popover is open: only a cell without its figure has one.
+  const [shown, setShown] = useState<string | null>(null);
   const w = width ?? 0;
   const { frame, pad, head, rects, overFrame, frameWidth } = mosaicGeometry(
     mosaic,
@@ -206,6 +236,15 @@ export function MosaicCanvas({
       const title = cell.kind === 'others' ? describeOthers(cell) : describeCellShort(cell);
       const selectable = onSelect && cell.kind !== 'others' && cell.kind !== 'setAside';
       const selected = selectedKey === cell.key;
+      const hover =
+        fit === 'full'
+          ? undefined
+          : {
+              onPointerEnter: (e: PointerEvent) => e.pointerType === 'mouse' && setShown(cell.key),
+              onPointerLeave: () => setShown((k) => (k === cell.key ? null : k)),
+              onFocus: (e: FocusEvent<HTMLElement>) => e.currentTarget.matches(':focus-visible') && setShown(cell.key),
+              onBlur: () => setShown((k) => (k === cell.key ? null : k)),
+            };
       const style = {
         left: x,
         top: y,
@@ -233,7 +272,7 @@ export function MosaicCanvas({
             data-mosaic-cell={cell.key}
             aria-label={title}
             aria-pressed={selected}
-            title={fit === 'none' ? title : undefined}
+            {...hover}
             onClick={() => onSelect?.(cell)}
             className="text-foreground focus-visible:ring-ring absolute flex flex-col items-stretch justify-start overflow-hidden text-left transition-shadow focus-visible:ring-2 focus-visible:outline-none"
             style={style}
@@ -248,14 +287,19 @@ export function MosaicCanvas({
           data-mosaic-cell={cell.key}
           role="img"
           aria-label={title}
-          title={fit === 'none' ? title : undefined}
-          className="text-foreground absolute overflow-hidden"
+          {...hover}
+          tabIndex={hover ? 0 : undefined}
+          className="text-foreground focus-visible:ring-ring absolute overflow-hidden focus-visible:ring-2 focus-visible:outline-none"
           style={style}
         >
           {inner}
         </div>
       );
     });
+
+  const at = rects.find((r) => mosaic.cells[r.index].key === shown);
+  const bubbleCell = at ? mosaic.cells[at.index] : null;
+  const bubbleRect = at ? { x: pad + at.x, y: head + at.y, w: at.w } : null;
 
   return (
     <div
@@ -306,13 +350,14 @@ export function MosaicCanvas({
             </>
           )}
           {cells()}
+          {bubbleRect && bubbleCell && <CellBubble cell={bubbleCell} rect={bubbleRect} width={w} />}
         </>
       )}
     </div>
   );
 }
 
-/** The cells the mosaic could not label, and «Altre N» spelled out: the line under it (§ 5.5 rule 8). */
+/** The cells that cannot say their figure, and «Altre N» spelled out: the line under the mosaic (§ 5.5 rule 8). */
 export function unlabelledLine(
   mosaic: BudgetMosaic,
   width: number | null,
@@ -332,7 +377,7 @@ export function unlabelledLine(
       `${fig.used} ${fig.of ?? ''}`.trim(),
     );
     if (cell.kind === 'others') parts.push(describeOthers(cell));
-    else if (fit === 'none') parts.push(describeCellShort(cell));
+    else if (fit !== 'full') parts.push(describeCellShort(cell));
   }
   return parts.length ? parts.join(' · ') : null;
 }

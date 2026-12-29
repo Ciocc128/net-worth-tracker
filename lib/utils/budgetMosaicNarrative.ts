@@ -181,6 +181,17 @@ export function describeCellShort(cell: MosaicCell): string {
   return parts.length > 0 ? `${base} (${parts.join(', ')})` : base;
 }
 
+/** The popover of a cell that cannot say its figure (§ 5.5 rule 8b): name, figure, what is left or past, calendar. */
+export function describeCellBubble(cell: MosaicCell): { title: string; figure: string; lines: string[] } {
+  const fig = describeCellFigure(cell);
+  const lines: string[] = [];
+  if (cell.budget !== null) lines.push(cell.over > 0 ? `oltre di ${euro(cell.over)}` : `restano ${euro(cell.left)}`);
+  if (cell.scheduled > 0) lines.push(`${euro(cell.scheduled)} ${describeScheduledDays(cell.scheduledDays, cell.undatedAhead)}`);
+  if (cell.setAside > 0 && cell.kind !== 'setAside') lines.push(`${euro(cell.setAside)} accantonati`);
+  for (const m of cell.members ?? []) lines.push(`${m.label} ${euro(m.amount)}`);
+  return { title: cell.label, figure: fig.of ? `${fig.used} ${fig.of}` : fig.used, lines };
+}
+
 /** «Altre 3: Svago 18 €, Libri 12 €, Edicola 6 €». */
 export function describeOthers(cell: MosaicCell): string {
   return `${cell.label}: ${(cell.members ?? []).map((m) => `${m.label} ${euro(m.amount)}`).join(', ')}`;
