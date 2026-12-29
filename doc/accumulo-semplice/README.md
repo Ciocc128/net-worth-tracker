@@ -325,6 +325,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP26 | «Crea un PAC con questi pesi» offre solo i pesi appena calcolati | Anche il modello: annullerebbe la scelta appena fatta | proposta 29/12 |
 | D-SP27 | Uno strumento in un gruppo si vende dopo «Separa» | Vendita dal gruppo: il gruppo ha un peso solo | proposta 29/12 |
 | D-SP28 | Una revisione controlla sempre la versione del modello; una bozza salvata o attivata solo con i pesi dal modello | Mai con i pesi propri: la finestra confronta comunque con un modello vecchio | proposta 29/12 |
+| D-SP29 | Uno strumento posseduto che il piano non compra (peso 0) non conta nel totale su cui si dividono gli acquisti: aprire «Cambia il piano» non cambia la rata, la cambia solo una scelta | Contarlo, come oggi: comprare 500 € di altro sposta gli acquisti del piano. Contarlo e avvisare: spiega l'effetto ma non lo toglie | presa 29/12, da fare in SP7 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -354,6 +355,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP4 | Dove porta il piano, Bilanciamento, Ordini, catena | critico e diffuso | SP1 |
 | SP5 | Strategia, senza toccare il salvataggio di target e regola | normale | — |
 | SP6 | Calcola dai criteri | critico | SP3 |
+| SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29): prima la specifica, poi il calcolo | critico | SP3 |
 
 **Stato (2026-12-29)**: SP1 e SP2 su `main` (#418). SP3 scritta sul branch `claude/project-thread-boj1f0`, in attesa della review
 di Codex sul diff e del giro sul Mac; regole di area in [guide/accumulo.md](../guide/accumulo.md).
@@ -361,6 +363,12 @@ di Codex sul diff e del giro sul Mac; regole di area in [guide/accumulo.md](../g
 ## 11. Punti aperti
 
 Nessuno sul calcolo. P1 (entrata) è D-SP16; P2 (data dei prezzi) è in § 6; P3 (coda del piano) è in § 5.1.
+
+- **SP7, da specificare** (D-SP29). Oggi `computeBudgets` conta il valore di ogni posizione, anche a peso 0. Esempio: A e B
+  1.000 € ciascuno, pesi 60/40, 1.000 € da investire in una rata, prezzi da 10 €. Senza altro si compra A 800 e B 200; con
+  2.000 € di Z a peso 0 si compra A 670 e B 330. Atteso con D-SP29: 800 e 200 in entrambi i casi. Restano da decidere i
+  piani che hanno già posizioni a peso 0 (le loro rate cambiano), le vendite parziali di uno strumento a peso 0 e le
+  letture «A fine piano» e scostamento.
 
 ## 12. Criteri di accettazione
 
