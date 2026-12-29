@@ -17,9 +17,11 @@ import {
   amountToday,
   computeAvailability,
   computeUsableLiquidity,
+  isBought,
   isIntactInstallment,
   isOpenSavedDisposal,
   monthIndexOf,
+  positionOfLine,
   proceedsOfDisposal,
   projectClassTrajectory,
   projectPlanOutcome,
@@ -87,12 +89,6 @@ interface OwedLine {
   line: InstallmentLine;
 }
 
-/** The state a line belongs to: by id, or by instrument when a revision replaced the position. */
-function stateOfLine(states: PositionState[], positions: PlanPosition[], line: InstallmentLine): PositionState | undefined {
-  const owner = positions.find((p) => p.id === line.positionId) ?? positions.find((p) => p.memberAssetIds.includes(line.assetId));
-  return states.find((s) => s.positionId === owner?.id);
-}
-
 /** Today's portfolio and cash as if `trades` had not happened: the shares go back, the cash only if a source account paid. */
 function withoutTrades(states: PositionState[], sourceCashEur: number, liquidity: PlanLiquidity, trades: Map<string, AssetTransaction[]>) {
   let cash = sourceCashEur;
@@ -141,7 +137,8 @@ function calculateLivePlan(input: LivePlanInput): LiveCalculation {
   const disposals: PlanDisposal[] = plan.disposals.map((d) => (inside.has(disposalLineKey(d.assetId)) ? { ...d, status: 'executed' } : d));
 
   const ownedStates = resolvePositionStates(plan.positions, assetsById, deps, disposals);
-  const unpriced = new Set(ownedStates.filter((s) => s.unpriced).map((s) => s.positionId));
+  // A position at weight 0 keeps no line waiting for its price: the plan does not buy it (§ 5.8).
+  const unpriced = new Set(ownedStates.filter((s) => s.unpriced && isBought(s)).map((s) => s.positionId));
   // A line whose trade is already in the ledger owes nothing, with a price or without: its money has left.
   const isOwed = (installment: Installment, line: InstallmentLine) =>
     line.status === 'planned' &&
@@ -158,7 +155,8 @@ function calculateLivePlan(input: LivePlanInput): LiveCalculation {
     const states = base.states.map((s) => ({ ...s }));
     const committed: CommittedSpend[] = due.map(({ index, line }) => {
       const amountEur = costOf(line);
-      const state = stateOfLine(states, plan.positions, line);
+      const owner = positionOfLine(plan.positions, line);
+      const state = states.find((s) => s.positionId === owner?.id);
       if (state) state.currentValueEur += amountEur;
       return { index, amountEur };
     });
@@ -187,7 +185,8 @@ function calculateLivePlan(input: LivePlanInput): LiveCalculation {
     // plan's: it goes back into the portfolio and the installment is computed again.
     const proposed = new Map<string, AssetTransaction[]>();
     for (const position of plan.positions) {
-      if (unpriced.has(position.id) || ignored.has(installmentLineKey(open.index, position.id))) continue;
+      // At weight 0 a purchase is never the plan's: put back for one round, it would change what the others are proposed.
+      if (!isBought(position) || unpriced.has(position.id) || ignored.has(installmentLineKey(open.index, position.id))) continue;
       const trades = installmentCandidates(plan, transactions, { index: open.index, month: open.month, positionId: position.id, assetId: position.buyAssetId }, linked);
       if (trades.length > 0) proposed.set(position.id, trades);
     }
@@ -485,7 +484,7 @@ function previewFrom(
     liquidity,
     totals,
     schedule: { installments, residualEur, totals },
-    outcome: projectPlanOutcome(todayStates, settled.installments, residualEur, assetsById, settled.positions, deps),
+    outcome: projectPlanOutcome(todayStates, settled.installments, residualEur, assetsById, settled.positions, settled.disposals, deps),
     trajectory: [
       { index: 0, month: 'baseline', source: 'projected', byClass: readTodayClasses(allAssets, targets, band, compare) },
       ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),

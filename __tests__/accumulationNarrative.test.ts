@@ -258,6 +258,11 @@ describe('describeAccumulationOutcomeFooter', () => {
     expect(text).toBe(`A fine piano: scostamento massimo +0,8 pp su CL2 · liquidità residua ${eur(214)}`);
   });
 
+  it('case 40: one that ends below its weight reads with a minus', () => {
+    const text = narrativeToText(describeAccumulationOutcomeFooter({ maxDrift: { label: 'A', deltaPp: -40.91 }, residualEur: 0 }));
+    expect(text).toMatch(/scostamento massimo [−-]40,9 pp su A/);
+  });
+
   it('states plainly when nothing is measurably off', () => {
     const text = narrativeToText(describeAccumulationOutcomeFooter({ maxDrift: null, residualEur: 0 }));
     expect(text).toContain('nessuno scostamento misurabile');

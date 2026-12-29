@@ -11,17 +11,18 @@
 import type { Asset } from '@/types/assets';
 import type { ModelPortfolio, ModelPortfolioWeight } from '@/types/modelPortfolio';
 import type { AccumulationPlan, AccumulationPlanDraft, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
-import { resolveAllocationRole } from './allocationUtils';
 import { groupMembers } from './modelPortfolio';
 import {
   applyModelToPositions,
   applyWeightsToPositions,
+  heldTradables,
   isOpenSavedDisposal,
   marketWeights,
   modelWeightMap,
   orderGroupMembers,
   replaceBuyAsset,
   separatePosition,
+  withHeld,
   type PlanDeps,
 } from './accumulationPlanUtils';
 
@@ -60,11 +61,6 @@ const nameOf = (allAssets: Asset[]) => (id: string) => allAssets.find((asset) =>
 
 const hasWeights = (model: ModelPortfolio | null): model is ModelPortfolio => !!model && Object.keys(modelWeightMap(model)).length > 0;
 
-/** The instruments the plan must account for: tradable, not a cash account, with a value today. */
-export function heldTradables(allAssets: Asset[], deps: PlanDeps): Asset[] {
-  return allAssets.filter((asset) => asset.assetClass !== 'cash' && resolveAllocationRole(asset) === 'tradable' && deps.valueOf(asset) > 0);
-}
-
 /** Which own weights the window has; null when there is only the model, or nothing at all. */
 function ownWeightsOf({ plan, seed, model, allAssets, deps }: PlanEditContext): OwnWeights | null {
   // A plan saved with every instrument sold has no weight to keep: «Tieni» would give them all back at 0.
@@ -77,16 +73,6 @@ function ownWeightsOf({ plan, seed, model, allAssets, deps }: PlanEditContext): 
 export function availableSources(context: PlanEditContext): WeightSource[] {
   const own = ownWeightsOf(context);
   return [...(hasWeights(context.model) && own !== 'seed' ? (['model'] as const) : []), ...(own ? (['own'] as const) : [])];
-}
-
-/** Every held instrument has a place: one nobody weighed stays at 0, which neither buys nor sells it (§ 5.5). */
-function withHeld(positions: PlanPosition[], { allAssets, deps, newId = uuid }: PlanEditContext): PlanPosition[] {
-  const covered = new Set(positions.flatMap((position) => position.memberAssetIds));
-  const missing = heldTradables(allAssets, deps).filter((asset) => !covered.has(asset.id));
-  return [
-    ...positions,
-    ...missing.map((asset) => ({ id: newId(), label: asset.name, targetPercentage: 0, memberAssetIds: [asset.id], buyAssetId: asset.id })),
-  ];
 }
 
 /**
@@ -112,7 +98,7 @@ function alignToModel(positions: PlanPosition[], model: ModelPortfolio, { allAss
 /** The composition a source starts from, before any change of the reader's. */
 function compositionFrom(source: WeightSource, context: PlanEditContext): PlanPosition[] {
   const { plan, seed, model, allAssets, deps, newId = uuid } = context;
-  const base = withHeld(plan?.positions ?? seed?.positions ?? [], context);
+  const base = withHeld(plan?.positions ?? seed?.positions ?? [], allAssets, deps, newId);
   if (source === 'model' && model) return applyModelToPositions(alignToModel(base, model, context), model, new Set(), nameOf(allAssets), newId);
   if (ownWeightsOf(context) === 'today') return applyWeightsToPositions(base, marketWeights(heldTradables(allAssets, deps), deps), new Set(), nameOf(allAssets), newId);
   return base;

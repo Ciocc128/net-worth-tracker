@@ -311,12 +311,12 @@ describe('projectPlanOutcome', () => {
     const assets = byId(NTSG, CL2);
     const states = resolvePositionStates(positions, assets, deps);
     const { installments, residualEur } = schedule(states, 5000, 4);
-    const outcome = projectPlanOutcome(states, installments, residualEur, assets, positions, deps);
+    const outcome = projectPlanOutcome(states, installments, residualEur, assets, positions, [], deps);
 
     expect(outcome.positions).toHaveLength(2);
-    const totalWeight = outcome.positions.reduce((s, p) => s + p.finalWeightPct, 0);
+    const totalWeight = outcome.positions.reduce((s, p) => s + p.finalWeightPct!, 0);
     expect(totalWeight).toBeCloseTo(100, 4);
-    expect(outcome.maxDriftPositionId).not.toBeNull();
+    expect(outcome.maxDrift).not.toBeNull();
     // NTSG (leverage 1.5) and CL2 (leverage 2) both expose more notional than market → leverage > 1.
     expect(outcome.leverageRatio).toBeGreaterThan(1);
   });

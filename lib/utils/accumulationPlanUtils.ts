@@ -108,26 +108,43 @@ export function displayedProceedsOfDisposal(disposal: PlanDisposal, asset: Asset
   return proceedsOfDisposal(disposal, asset, deps);
 }
 
+/** assetId → the shares a partial sale still has to take away: an executed one already left the ledger, a skipped one never will. */
+function sharesToSell(disposals: PlanDisposal[]): Map<string, number> {
+  const pending = new Map<string, number>();
+  for (const { assetId, quantity, status } of disposals) {
+    if (quantity !== undefined && status === 'planned') pending.set(assetId, (pending.get(assetId) ?? 0) + quantity);
+  }
+  return pending;
+}
+
+/** What a member is worth once the plan's sales are done. */
+function valueAfterSales(member: Asset, pendingSale: Map<string, number>, deps: PlanDeps): number {
+  return deps.valueOf(member) - Math.min(pendingSale.get(member.id) ?? 0, member.quantity) * deps.priceOf(member);
+}
+
+/**
+ * The position a line belongs to: its own while that still holds the instrument, else the one that holds it now (a
+ * revision replaced the position, or a group kept its id without the instrument).
+ */
+export function positionOfLine(positions: PlanPosition[], line: InstallmentLine): PlanPosition | undefined {
+  const own = positions.find((p) => p.id === line.positionId);
+  if (own?.memberAssetIds.includes(line.assetId)) return own;
+  return positions.find((p) => p.memberAssetIds.includes(line.assetId)) ?? own;
+}
+
 export function resolvePositionStates(
   positions: PlanPosition[],
   assetsById: Map<string, Asset>,
   deps: PlanDeps,
   disposals: PlanDisposal[] = []
 ): PositionState[] {
-  // RP2: the shares still to be sold leave the position's value (an executed/skipped sale already left the ledger or never will).
-  const pendingSale = new Map<string, number>();
-  for (const disposal of disposals) {
-    if (disposal.quantity === undefined) continue;
-    if (disposal.status === 'executed' || disposal.status === 'skipped') continue;
-    pendingSale.set(disposal.assetId, (pendingSale.get(disposal.assetId) ?? 0) + disposal.quantity);
-  }
+  // RP2: the shares still to be sold leave the position's value.
+  const pendingSale = sharesToSell(disposals);
   return positions.map((position) => {
     let currentValueEur = 0;
     for (const memberId of position.memberAssetIds) {
       const member = assetsById.get(memberId);
-      if (!member) continue;
-      const sold = Math.min(pendingSale.get(memberId) ?? 0, member.quantity);
-      currentValueEur += deps.valueOf(member) - sold * deps.priceOf(member);
+      if (member) currentValueEur += valueAfterSales(member, pendingSale, deps);
     }
     const buyAsset = assetsById.get(position.buyAssetId);
     const buyPriceEur = buyAsset ? deps.priceOf(buyAsset) : 0;
@@ -320,13 +337,25 @@ export function consecutiveSlots(startMonth: MonthKey, months: number, firstInde
   return Array.from({ length: Math.max(0, months) }, (_, i) => ({ index: firstIndex + i, month: addMonths(startMonth, i) }));
 }
 
+/** The plan buys it: a position at 0 is only kept (D-SP29). */
+export const isBought = (position: { targetPercentage: number }): boolean => position.targetPercentage > 0;
+
+/**
+ * B of § 5.3: the total the weights are measured on. Only what the plan buys counts (D-SP29): the value of an
+ * instrument at weight 0 must not move the installments of the others. L comes last: added first, it moves the last
+ * bits, and a tie between two shares is then broken the other way.
+ */
+export function planBaseEur(states: PositionState[], L: number): number {
+  return states.filter(isBought).reduce((sum, s) => sum + s.currentValueEur, 0) + L;
+}
+
 /**
  * The carry each position enters with and its monthly share of the rest. The carry is set aside BEFORE the
  * rest is split: that is what keeps the calendar still when a position sits above its weight.
  */
 function computeBudgets(states: PositionState[], L: number, carryInEur: Record<string, number>, months: number) {
   const priced = states.filter((s) => !s.unpriced);
-  const base = states.reduce((sum, s) => sum + s.currentValueEur, 0) + L;
+  const base = planBaseEur(states, L);
   const carry: Record<string, number> = {};
   for (const s of states) {
     const deficit = Math.max(0, (s.targetPercentage / 100) * base - s.currentValueEur);
@@ -500,16 +529,17 @@ export interface PositionOutcome {
   label: string;
   targetPercentage: number;
   finalValueEur: number;
-  finalWeightPct: number;      // finalValueEur / Σ finalValueEur × 100
-  driftPp: number;             // finalWeightPct − targetPercentage
+  finalWeightPct: number | null; // share of what the plan buys (D-SP30); null at weight 0
+  driftPp: number | null;        // finalWeightPct − targetPercentage
 }
 
 export interface PlanOutcome {
   positions: PositionOutcome[];
-  maxAbsDriftPp: number;
-  maxDriftPositionId: string | null;
+  /** The position furthest from its weight, with the sign of its own drift; null when none is off. */
+  maxDrift: { label: string; driftPp: number } | null;
+  meanAbsDriftPp: number;
   residualEur: number;
-  implicitClassPct: Partial<Record<AssetClass, number>>; // notional / final market total × 100
+  implicitClassPct: Partial<Record<AssetClass, number>>; // notional / final market total × 100, weight-0 positions included
   leverageRatio: number;                                  // Σ notional / Σ market
 }
 
@@ -522,81 +552,137 @@ export function amountToday(line: InstallmentLine, asset: Asset | undefined, pri
   return price > 0 ? line.plannedQuantity * price : line.plannedAmountEur;
 }
 
-/** Where the plan leaves the positions: `states` hold what is owned today, so only the lines still to do are added. */
+/**
+ * Where the plan leaves the positions: `states` hold what is owned today less the sales still to do (`disposals`, the
+ * list they were resolved with), so only the lines still to do are added.
+ *
+ * Two totals (D-SP30): an instrument's weight is a share of what the plan BUYS, the classes and the leverage are the
+ * whole portfolio's (`portfolioPositions`), which is why `assetsById` must hold every asset.
+ */
 export function projectPlanOutcome(
   states: PositionState[],
   installments: Installment[],
   residualEur: number,
   assetsById: Map<string, Asset>,
   positions: PlanPosition[],
+  disposals: PlanDisposal[],
   deps: PlanDeps
 ): PlanOutcome {
   const purchasedByPosition: Record<string, number> = {};
-  for (const installment of installments) {
-    for (const line of installment.lines) {
-      if (line.status !== 'planned') continue;
-      purchasedByPosition[line.positionId] =
-        (purchasedByPosition[line.positionId] ?? 0) + amountToday(line, assetsById.get(line.assetId), deps.priceOf);
-    }
+  const purchasedByAsset: Record<string, number> = {};
+  for (const line of installments.flatMap((installment) => installment.lines)) {
+    if (line.status !== 'planned') continue;
+    const amountEur = amountToday(line, assetsById.get(line.assetId), deps.priceOf);
+    const owner = positionOfLine(positions, line);
+    if (owner) purchasedByPosition[owner.id] = (purchasedByPosition[owner.id] ?? 0) + amountEur;
+    purchasedByAsset[line.assetId] = (purchasedByAsset[line.assetId] ?? 0) + amountEur;
   }
 
-  const outcomePositions: PositionOutcome[] = states.map((s) => ({
-    positionId: s.positionId,
-    label: s.label,
-    targetPercentage: s.targetPercentage,
-    finalValueEur: s.currentValueEur + (purchasedByPosition[s.positionId] ?? 0),
-    finalWeightPct: 0,
-    driftPp: 0,
-  }));
+  const finalValueOf = (s: PositionState) => s.currentValueEur + (purchasedByPosition[s.positionId] ?? 0);
+  const boughtTotalEur = states.reduce((sum, s) => (isBought(s) ? sum + finalValueOf(s) : sum), 0);
+  const outcomePositions = states.map((s): PositionOutcome => {
+    const finalValueEur = finalValueOf(s);
+    const finalWeightPct = !isBought(s) ? null : boughtTotalEur > 0 ? (finalValueEur / boughtTotalEur) * 100 : 0;
+    return {
+      positionId: s.positionId,
+      label: s.label,
+      targetPercentage: s.targetPercentage,
+      finalValueEur,
+      finalWeightPct,
+      driftPp: finalWeightPct === null ? null : finalWeightPct - s.targetPercentage,
+    };
+  });
 
-  const totalFinal = outcomePositions.reduce((sum, p) => sum + p.finalValueEur, 0);
-  for (const p of outcomePositions) {
-    p.finalWeightPct = totalFinal > 0 ? (p.finalValueEur / totalFinal) * 100 : 0;
-    p.driftPp = p.finalWeightPct - p.targetPercentage;
-  }
-
-  let maxAbsDriftPp = 0;
-  let maxDriftPositionId: string | null = null;
-  for (const p of outcomePositions) {
-    if (Math.abs(p.driftPp) > maxAbsDriftPp) {
-      maxAbsDriftPp = Math.abs(p.driftPp);
-      maxDriftPositionId = p.positionId;
-    }
-  }
+  const drifts = outcomePositions.flatMap(({ label, driftPp }) => (driftPp === null ? [] : [{ label, driftPp }]));
+  let maxDrift: PlanOutcome['maxDrift'] = null;
+  for (const drift of drifts) if (Math.abs(drift.driftPp) > Math.abs(maxDrift?.driftPp ?? 0)) maxDrift = drift;
 
   const implicitNotionalByClass: Partial<Record<AssetClass, number>> = {};
+  const pendingSale = sharesToSell(disposals);
   let totalNotional = 0;
   let totalMarket = 0;
-
-  for (const position of positions) {
-    const purchases = purchasedByPosition[position.id] ?? 0;
-    for (const memberId of position.memberAssetIds) {
-      const member = assetsById.get(memberId);
-      if (!member) continue;
-      const baseValue = deps.valueOf(member);
-      const memberMarketValue = memberId === position.buyAssetId ? baseValue + purchases : baseValue;
-      totalMarket += memberMarketValue;
-      const exposure = exposurePerEuro(member);
-      for (const [assetClass, perEuro] of Object.entries(exposure) as Array<[AssetClass, number]>) {
-        const notional = memberMarketValue * perEuro;
-        implicitNotionalByClass[assetClass] = (implicitNotionalByClass[assetClass] ?? 0) + notional;
-        totalNotional += notional;
-      }
+  for (const memberId of portfolioPositions({ positions, disposals }, [...assetsById.values()], deps).flatMap((position) => position.memberAssetIds)) {
+    const member = assetsById.get(memberId);
+    if (!member) continue;
+    const marketEur = valueAfterSales(member, pendingSale, deps) + (purchasedByAsset[memberId] ?? 0);
+    totalMarket += marketEur;
+    for (const [assetClass, perEuro] of Object.entries(exposurePerEuro(member)) as Array<[AssetClass, number]>) {
+      implicitNotionalByClass[assetClass] = (implicitNotionalByClass[assetClass] ?? 0) + marketEur * perEuro;
+      totalNotional += marketEur * perEuro;
     }
   }
 
   const implicitClassPct: Partial<Record<AssetClass, number>> = {};
   for (const [assetClass, notional] of Object.entries(implicitNotionalByClass) as Array<[AssetClass, number]>) {
-    implicitClassPct[assetClass] = totalFinal > 0 ? (notional / totalFinal) * 100 : 0;
+    implicitClassPct[assetClass] = totalMarket > 0 ? (notional / totalMarket) * 100 : 0;
   }
 
   return {
     positions: outcomePositions,
-    maxAbsDriftPp,
-    maxDriftPositionId,
+    maxDrift,
+    meanAbsDriftPp: drifts.length > 0 ? drifts.reduce((sum, { driftPp }) => sum + Math.abs(driftPp), 0) / drifts.length : 0,
     residualEur,
     implicitClassPct,
     leverageRatio: totalMarket > 0 ? totalNotional / totalMarket : 1,
+  };
+}
+
+/** The instruments a plan must account for: tradable, not a cash account, with a value today. */
+export function heldTradables(allAssets: Asset[], deps: PlanDeps): Asset[] {
+  return allAssets.filter((asset) => asset.assetClass !== 'cash' && resolveAllocationRole(asset) === 'tradable' && deps.valueOf(asset) > 0);
+}
+
+/** Every held instrument has a place: one nobody weighed stays at 0, which neither buys nor sells it (§ 5.5). */
+export function withHeld(positions: PlanPosition[], allAssets: Asset[], deps: PlanDeps, newId: (asset: Asset) => string): PlanPosition[] {
+  const covered = new Set(positions.flatMap((position) => position.memberAssetIds));
+  const missing = heldTradables(allAssets, deps).filter((asset) => !covered.has(asset.id));
+  return [
+    ...positions,
+    ...missing.map((asset) => ({ id: newId(asset), label: asset.name, targetPercentage: 0, memberAssetIds: [asset.id], buyAssetId: asset.id })),
+  ];
+}
+
+/**
+ * The portfolio at the plan's end: its positions and the held instruments it does not know, less those it sells whole.
+ * The role is today's, not the one an instrument had when it entered the plan: an excluded one is out, and one the
+ * plan does not buy counts only while tradable, the rule `withHeld` adds it by.
+ */
+export function portfolioPositions(plan: Pick<AccumulationPlan, 'positions' | 'disposals'>, allAssets: Asset[], deps: PlanDeps): PlanPosition[] {
+  const soldWhole = new Set(plan.disposals.filter((d) => d.status === 'planned' && d.quantity === undefined).map((d) => d.assetId));
+  const roleOf = new Map(allAssets.map((asset) => [asset.id, resolveAllocationRole(asset)]));
+  const inside = plan.positions.flatMap((position): PlanPosition[] => {
+    const memberAssetIds = position.memberAssetIds.filter((id) => {
+      const role = roleOf.get(id);
+      return role !== 'excluded' && (role !== 'frozen' || isBought(position));
+    });
+    if (memberAssetIds.length === 0) return [];
+    if (memberAssetIds.length === position.memberAssetIds.length) return [position];
+    return [{ ...position, memberAssetIds, buyAssetId: memberAssetIds.includes(position.buyAssetId) ? position.buyAssetId : memberAssetIds[0] }];
+  });
+  return withHeld(inside, allAssets.filter((asset) => !soldWhole.has(asset.id)), deps, (asset) => asset.id);
+}
+
+/**
+ * What each instrument weighs in the WHOLE portfolio at the end of the plan (D-SP30): the objectives' reading, which
+ * must not change when a held instrument enters the plan at weight 0.
+ */
+export function projectPortfolioWeights(
+  plan: Pick<AccumulationPlan, 'positions' | 'disposals' | 'installments'>,
+  allAssets: Asset[],
+  deps: PlanDeps
+): { positions: PlanPosition[]; weightsPctByKey: Record<string, number>; baseEur: number } {
+  const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
+  const positions = portfolioPositions(plan, allAssets, deps);
+  const states = resolvePositionStates(positions, assetsById, deps, plan.disposals);
+  // The purchases of an instrument that is out leave with it: a group that stays keeps its id, and would take them.
+  const inside = new Set(positions.flatMap((position) => position.memberAssetIds));
+  const installments = plan.installments.map((i) => ({ ...i, lines: i.lines.filter((line) => inside.has(line.assetId)) }));
+  const outcome = projectPlanOutcome(states, installments, 0, assetsById, positions, plan.disposals, deps);
+  const baseEur = outcome.positions.reduce((sum, position) => sum + position.finalValueEur, 0);
+  return {
+    positions,
+    baseEur,
+    weightsPctByKey: Object.fromEntries(outcome.positions.map((p) => [p.positionId, baseEur > 0 ? (p.finalValueEur / baseEur) * 100 : 0])),
   };
 }
 
@@ -958,6 +1044,7 @@ export function buildDraftPreview(input: {
     schedule.residualEur,
     assetsById,
     draft.positions,
+    liveDisposals,
     deps
   );
 

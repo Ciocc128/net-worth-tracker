@@ -12,7 +12,7 @@ import { useMemo, useRef } from 'react';
 import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
 import type { AccumulationPlan, OptimizerSnapshot } from '@/types/accumulationPlan';
 import { evaluateObjectivesAt } from '@/lib/utils/weightOptimizer';
-import { projectPlanOutcome, resolvePositionStates } from '@/lib/utils/accumulationPlanUtils';
+import { portfolioPositions, projectPortfolioWeights } from '@/lib/utils/accumulationPlanUtils';
 import { calculateAssetValue } from '@/lib/services/assetService';
 import { useInstrumentProfiles } from '@/lib/hooks/useInstrumentProfiles';
 import { useOptimizerGeographyReference } from '@/lib/hooks/useOptimizerGeographyReference';
@@ -62,22 +62,15 @@ export function ObiettiviTile({ idealAllocation, targetLeverageRatio, snapshot, 
   // With an open plan the bars are the plan's own end state (what the PAC reaches), computed on the
   // same objectives; the instrument profiles are read only then (cached for an hour).
   const planActive = enabled && !!plan && plan.status === 'active' && !!targets && !!allAssets;
-  const memberAssetIds = useMemo(() => Array.from(new Set((plan?.positions ?? []).flatMap((position) => position.memberAssetIds))), [plan]);
+  const memberAssetIds = useMemo(() => (plan && allAssets ? portfolioPositions(plan, allAssets, DEPS).flatMap((position) => position.memberAssetIds) : []), [plan, allAssets]);
   const profilesQuery = useInstrumentProfiles(planActive ? ownerId : undefined, memberAssetIds);
   const { referenceCountries, referenceAreas, referenceEstimatedShare } = useOptimizerGeographyReference(idealAllocation);
   const planObjectives = useMemo(() => {
     if (!planActive || !plan || !targets || !allAssets || !idealAllocation || !profilesQuery.data) return null;
     const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
-    const states = resolvePositionStates(plan.positions, assetsById, DEPS, plan.disposals);
-    const outcome = projectPlanOutcome(states, plan.installments, plan.residualEur ?? 0, assetsById, plan.positions, DEPS);
-    const weightsPctByKey = Object.fromEntries(outcome.positions.map((position) => [position.positionId, position.finalWeightPct]));
-    const remainingEur = plan.installments.reduce(
-      (sum, installment) => sum + installment.lines.filter((line) => line.status === 'planned').reduce((acc, line) => acc + line.plannedAmountEur, 0),
-      0,
-    );
-    const baseEur = states.reduce((sum, state) => sum + state.currentValueEur, 0) + remainingEur;
+    const { positions, weightsPctByKey, baseEur } = projectPortfolioWeights(plan, allAssets, DEPS);
     const objectives = evaluateObjectivesAt({
-      positions: plan.positions.map((position) => ({ key: position.id, label: position.label, memberAssetIds: position.memberAssetIds, buyAssetId: position.buyAssetId })),
+      positions: positions.map((position) => ({ key: position.id, label: position.label, memberAssetIds: position.memberAssetIds, buyAssetId: position.buyAssetId })),
       assetsById,
       profilesByTicker: new Map(Object.entries(profilesQuery.data.profiles)),
       referenceCountries,
