@@ -30,7 +30,6 @@ vi.mock('firebase/firestore', () => ({
 
 import { reactivatePlan } from '@/lib/services/accumulationPlanService';
 import { canReactivatePlan, PLAN_REACTIVATION_DAYS } from '@/lib/utils/accumuloSummary';
-import { describeInstallmentAverage } from '@/lib/utils/accumulationNarrative';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 
 const NOW = new Date('2026-10-16T12:00:00');
@@ -124,15 +123,3 @@ describe('reactivatePlan', () => {
   });
 });
 
-describe('describeInstallmentAverage (AL13)', () => {
-  const flat = (text: string) => text.replace(/[  ]/g, ' ');
-
-  it('names the average and the first month together', () => {
-    const text = flat(describeInstallmentAverage({ averageEur: 4455, firstEur: 4207, firstMonth: '2026-10' }));
-    expect(text).toMatch(/^in media 4\.?455 € al mese; la prima, ottobre, 4\.?207 €$/);
-  });
-
-  it('says one figure when the two coincide', () => {
-    expect(flat(describeInstallmentAverage({ averageEur: 4207, firstEur: 4207.2, firstMonth: '2026-10' }))).toMatch(/^4\.?207 € al mese$/);
-  });
-});

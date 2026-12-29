@@ -16,7 +16,6 @@
  * `describeWriteError` can surface them verbatim instead of a generic Firestore message.
  */
 import {
-  addDoc,
   collection,
   deleteField,
   doc,
@@ -116,8 +115,11 @@ export async function getAccumulationPlans(ownerId: string): Promise<Accumulatio
 // Writes
 // ---------------------------------------------------------------------------
 
-/** Validate the draft's shape and write it as a new `draft` plan with an empty calendar. */
-export async function createDraftPlan(ownerId: string, draft: AccumulationPlanDraft): Promise<string> {
+/**
+ * Validate the draft's shape and write it as a new `draft` plan with an empty calendar. With `model`, the change of
+ * instrument the reader made on both is written in the same transaction (D-SP12).
+ */
+export async function createDraftPlan(ownerId: string, draft: AccumulationPlanDraft, model?: ModelWrite): Promise<string> {
   accumulationPlanDraftSchema.parse(draft);
 
   const existing = await getAccumulationPlans(ownerId);
@@ -142,16 +144,29 @@ export async function createDraftPlan(ownerId: string, draft: AccumulationPlanDr
     createdAt: now,
     updatedAt: now,
   });
-  const docRef = await addDoc(collection(db, ACCUMULATION_PLANS_COLLECTION), payload);
+  const docRef = doc(collection(db, ACCUMULATION_PLANS_COLLECTION));
+  try {
+    await runTransaction(db, async (tx) => {
+      const storedModel = model ? await readModelForWrite(tx, ownerId, model) : null;
+      tx.set(docRef, payload);
+      if (model) writeModelInTransaction(tx, ownerId, model, storedModel);
+    });
+  } catch (error) {
+    throw error instanceof PlanWriteRefusal ? userFacingError(error.message) : error;
+  }
   return docRef.id;
 }
 
-/** Replace a draft's editable fields — refused once the plan has left `draft`. Returns the draft's new revision. */
-export async function updateDraftPlan(planId: string, draft: AccumulationPlanDraft, expectedRevision: number): Promise<number> {
+/**
+ * Replace a draft's editable fields — refused once the plan has left `draft`. Returns the draft's new revision.
+ * `model`: as in `createDraftPlan`.
+ */
+export async function updateDraftPlan(planId: string, draft: AccumulationPlanDraft, expectedRevision: number, model?: ModelWrite): Promise<number> {
   accumulationPlanDraftSchema.parse(draft);
   return runPlanTransaction(planId, async (tx, plan) => {
     if (plan.status !== 'draft') throw userFacingError('Il piano non è più una bozza: non può essere modificato da qui.');
     assertRevision(plan, expectedRevision);
+    const storedModel = model ? await readModelForWrite(tx, plan.userId, model) : null;
     tx.update(
       planRef(planId),
       removeUndefinedDeep({
@@ -166,6 +181,7 @@ export async function updateDraftPlan(planId: string, draft: AccumulationPlanDra
         updatedAt: new Date(),
       })
     );
+    if (model) writeModelInTransaction(tx, plan.userId, model, storedModel);
     return nextRevision(plan);
   });
 }
@@ -177,7 +193,7 @@ export interface ActivatePlanInput {
   deps: PlanDeps;
   today: Date;
   expectedRevision: number;
-  /** The model written in the same transaction, when the reader asked for it. */
+  /** The model the weights come from: its version is checked, and it is written too when an instrument changed (D-SP12). */
   model?: ModelWrite;
 }
 

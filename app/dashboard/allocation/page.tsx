@@ -1179,7 +1179,6 @@ export default function AllocationPage() {
                 band={rebalanceRule.band}
                 method={rebalanceRule.method}
                 targetLeverageRatio={targetLeverageRatio}
-                idealAllocation={idealAllocation}
                 onAssetsChanged={retryLoad}
               />
             )}

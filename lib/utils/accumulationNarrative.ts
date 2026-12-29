@@ -15,7 +15,6 @@
  * no action in the tile — only `toConfirm`/`executed`/`late`/`lostLink` do (doc/pac-ate.md §10.2
  * punto 4).
  */
-import { isWholeSum } from '@/lib/utils/numberInput';
 import type { MonthKey } from '@/types/accumulationPlan';
 import type { LineUiState } from './accumulationPlanMatching';
 import type { Narrative, PageVerdictModel } from './narrative';
@@ -319,21 +318,6 @@ export interface InstallmentAverageInput {
   firstMonth: MonthKey;
 }
 
-/**
- * «in media 4455 € al mese; la prima, ottobre, 4207 €» — the average and the first month said together, so
- * the editor never shows two different figures under the one word «rata». When they coincide to the euro
- * the second half is dropped.
- */
-export function describeInstallmentAverage(input: InstallmentAverageInput): string {
-  const average = cachedFormatCurrencyEUR(input.averageEur, true);
-  const first = cachedFormatCurrencyEUR(input.firstEur, true);
-  if (average === first) return `${average} al mese`;
-  return `in media ${average} al mese; la prima, ${monthLabelLong(input.firstMonth, false)}, ${first}`;
-}
-
-/** Step 1 has no weights yet, so no installment: only the liquidity split evenly over the months (L ÷ N). */
-export const ACCUMULO_STEP1_L_MONTHLY_NOTE = 'La rata di ogni mese dipende dai pesi che scegli al passo successivo.';
-
 export interface AccumulationActiveReading {
   monthKey: MonthKey;
   /** Σ of the current installment's lines (planned + executed amounts). */
@@ -572,159 +556,18 @@ export function describeClassDriftChartAriaLabel(input: { classLines: ClassDrift
 // Editor (`AccumulationPlanDialog`) chrome
 // ─────────────────────────────────────────────────────────────────────────
 
-export function describeAccumuloDialogEyebrow(step: 1 | 2 | 3, revise = false): string {
-  return `${revise ? 'Cambia il piano' : 'Piano di accumulo'} · Passo ${step} di 3`;
-}
-
-/** «Rivedi il piano» step 1 asks for the months LEFT, not the length (RP4, RP8). */
-export const ACCUMULO_STEP1_REMAINING_MONTHS = 'Mesi restanti';
-export const ACCUMULO_ACTION_SAVE_REVISION = 'Salva la revisione';
-export const ACCUMULO_STEP1_REVISE_NOTE =
-  'Le rate già eseguite, saltate o collegate restano com’erano: cambiano solo le rate ancora intatte da questo mese in poi, con i conti, i gruppi e le vendite non ancora eseguite che scegli qui.';
-
-/** The dialog's reading under each step's title (it no longer repeats the title). */
-export const ACCUMULO_STEP_READINGS: Record<1 | 2, string> = {
-  1: 'Scegli i conti da cui prendere i soldi, la riserva da non toccare e quanto aggiungi ogni mese.',
-  2: 'Scegli dove deve arrivare ogni strumento a fine piano: il pannello mostra dove porta.',
-};
-
-/** Step 3's reading, the plan in one line: «5 rate: in media 5905 € al mese; la prima, ottobre, 5800 € · copre il 98% del piano · leva a fine piano 1,27×». */
-export function describeStep3Summary(input: {
-  months: number;
-  averageEur: number;
-  firstEur: number;
-  firstMonth: MonthKey;
-  coveragePct: number | null;
-  leverageRatio: number;
-}): Narrative {
-  const parts: Narrative = [
-    { text: `${input.months} ${input.months === 1 ? 'rata' : 'rate'}: ` },
-    { text: describeInstallmentAverage({ averageEur: input.averageEur, firstEur: input.firstEur, firstMonth: input.firstMonth }), mono: true },
-  ];
-  if (input.coveragePct !== null) parts.push({ text: ` · copre il ${formatPercentageIt(input.coveragePct, 0)} del piano` });
-  if (input.leverageRatio > 1.01) parts.push({ text: ` · leva a fine piano ${formatNumberIt(input.leverageRatio, 2)}×` });
-  return parts;
-}
-
-export const ACCUMULO_STEP3_WEIGHTS_COLUMNS: readonly string[] = ['Strumento', 'Oggi → fine piano', 'Target', 'Scarto'];
-
-export const ACCUMULO_STEP_TITLES: Record<1 | 2 | 3, string> = {
-  1: 'Da dove arriva la liquidità',
-  2: 'Dove deve arrivare il portafoglio',
-  3: 'Anteprima del piano',
-};
-
-export const ACCUMULO_ACTION_BACK = 'Indietro';
-export const ACCUMULO_ACTION_NEXT = 'Avanti';
 export const ACCUMULO_ACTION_SAVE_DRAFT = 'Salva bozza';
 
-// Step 1 — Liquidità
-export const ACCUMULO_STEP1_SOURCE_ACCOUNTS = 'Conti sorgente';
-export const ACCUMULO_STEP1_NAME = 'Nome del piano';
+// The plan's window (its own wording is in `planDialogView.ts`)
 export const ACCUMULO_STEP1_SELECT_ALL = 'Seleziona tutti';
 export const ACCUMULO_STEP1_SELECT_NONE = 'Nessuno';
 export const ACCUMULO_STEP1_NO_CASH_ACCOUNTS = 'Nessun conto di liquidità disponibile come fonte.';
-export const ACCUMULO_STEP1_RESERVE = 'Riserva da non toccare (€)';
-export const ACCUMULO_STEP1_INFLOW = 'Entrata mensile stimata (€)';
-export const ACCUMULO_STEP1_MONTHS = 'Durata (mesi)';
-export const ACCUMULO_STEP1_START_MONTH = 'Prima rata';
-export const ACCUMULO_STEP1_L_HEADLINE = 'Liquidità stimata';
-export const ACCUMULO_STEP1_L_SOURCE = 'Conti sorgente';
-export const ACCUMULO_STEP1_L_RESERVE = '− Riserva';
-export const ACCUMULO_STEP1_L_DISPOSALS = '+ Vendite fuori piano';
-export const ACCUMULO_STEP1_L_AVAILABLE = 'Liquidità da spendere';
-/** Late lines, and those of a month already started: their money is not to be spent again. */
-export const ACCUMULO_STEP1_L_COMMITTED = '− Acquisti in sospeso';
-/**
- * The first month's inflow is already in the accounts (D-SP16): `inflowMonths` are the ones after it. In a plan
- * already `started` the month that counts is the current one, not the plan's first.
- */
-export function describeStep1InflowsLabel(inflowMonths: number, started = false): string {
-  return `+ Entrate ${inflowMonths === 1 ? 'del mese' : `dei ${inflowMonths} mesi`} dopo ${started ? 'questo' : 'il primo'}`;
-}
-/** The side panel's inflow line: «500 € al mese per 11 mesi, dal secondo» (D-SP16). */
-export function describeDraftInflows(monthlyEur: number, inflowMonths: number, started = false): string {
-  return `${cachedFormatCurrencyEUR(monthlyEur)} al mese per ${inflowMonths} ${inflowMonths === 1 ? 'mese' : 'mesi'}, dal ${started ? 'prossimo' : 'secondo'}`;
-}
-export const ACCUMULO_STEP1_L_MONTHLY = 'Liquidità per mese';
 
-// Step 2 — Target
-export const ACCUMULO_STEP2_COL_INSTRUMENT = 'Strumento';
-export const ACCUMULO_STEP2_COL_CURRENT_WEIGHT = 'Oggi';
-export const ACCUMULO_STEP2_COL_TARGET = 'Target';
-export const ACCUMULO_STEP2_COL_KEEP_OR_SELL = 'Tieni o vendi';
-export const ACCUMULO_STEP2_COL_TO_BUY = 'Da comprare';
-export const ACCUMULO_STEP2_COL_PER_MONTH = 'Al mese';
-export const ACCUMULO_STEP2_TOGGLE_IN_PLAN = 'Tieni';
-export const ACCUMULO_STEP2_TOGGLE_SELL = 'Vendi';
-export const ACCUMULO_STEP2_SELL_SHARES = 'Vendi quote';
-export const ACCUMULO_STEP2_ALREADY_SELLING = 'già in vendita';
-export const ACCUMULO_STEP2_FROM_LABEL = 'Parti da';
-export const ACCUMULO_STEP2_FROM_MODEL = 'Portafoglio modello';
-export const ACCUMULO_STEP2_FROM_PLAN = 'Piano attuale';
-/** One line under «Parti da»: what the active source put in the Target column. «Oggi» is the share
- *  among the plan's instruments, so «Pesi di oggi» reads as target = oggi. */
-export const ACCUMULO_STEP2_FROM_HINT: Record<'plan' | 'model' | 'today' | 'optimizer', string> = {
-  plan: 'I pesi salvati nel piano, com’erano quando l’hai aperto.',
-  model: 'I pesi del portafoglio modello.',
-  today: 'Target = Oggi: i nuovi soldi mantengono le proporzioni di adesso tra gli strumenti del piano.',
-  optimizer: 'I pesi che l’ottimizzatore propone dai criteri del modello.',
-};
-export const ACCUMULO_STEP2_FROM_TODAY = 'Pesi di oggi';
-export const ACCUMULO_STEP2_REDISTRIBUTE = 'Distribuisci il resto';
-export const ACCUMULO_STEP2_FROM_OPTIMIZER = 'Ricalcola';
-export const ACCUMULO_ACTION_GROUP_PROXY = 'Raggruppa due strumenti';
-export const ACCUMULO_ACTION_GROUP_CANCEL = 'Annulla raggruppamento';
-export const ACCUMULO_STEP2_GROUP_NO_BUY = 'non riceve acquisti';
-export const ACCUMULO_STEP2_SALE_PROCEEDS = 'ricavo al mese 1';
-export const ACCUMULO_STEP2_GROUP_HINT = 'Scegli gli strumenti da raggruppare: dividono un solo peso e si compra solo uno dei due.';
-export function describeStep2Shares(quantity: number): string {
-  return `${formatNumberIt(quantity, 0)} quote`;
-}
-export const ACCUMULO_ACTION_UNGROUP = 'Separa';
-export const ACCUMULO_STEP2_BUY_ASSET_PROMPT = 'Strumento d’acquisto';
-export const ACCUMULO_ACTION_NEW_ASSET = '+ Nuovo asset';
-
-/** AL9 «Sostituisci»: the instrument that buys changes, the old one stays in the group. */
-export const ACCUMULO_ACTION_REPLACE = 'Sostituisci';
-export const ACCUMULO_ACTION_REPLACE_CANCEL = 'Annulla';
-export const ACCUMULO_STEP2_REPLACE_PROMPT = 'Compra al suo posto';
-export const ACCUMULO_STEP2_REPLACE_PLACEHOLDER = 'Scegli lo strumento';
-export const ACCUMULO_STEP2_REPLACE_HINT =
-  'Il nuovo strumento riceve gli acquisti con lo stesso peso; quello di prima resta nel gruppo con le sue quote e non ne riceve più. «Separa» rimette le cose come prima.';
-
-/** AL10 «Aggiungi uno strumento»: also the ones with no shares yet, the mai comprati first. */
-export const ACCUMULO_STEP2_ADD_ASSET_LABEL = 'Aggiungi uno strumento';
-export const ACCUMULO_STEP2_ADD_ASSET_PLACEHOLDER = 'Strumenti fuori dal piano';
 export function describeAddableAsset(input: { name: string; ticker: string; held: boolean; neverBought: boolean }): string {
   const tag = input.neverBought ? ' · mai comprato' : input.held ? '' : ' · senza quote';
   return `${input.name}${input.ticker && input.ticker !== input.name ? ` (${input.ticker})` : ''}${tag}`;
 }
 
-/** AL11: a saved sale not yet executed can move to another month of the revised calendar. */
-export const ACCUMULO_STEP2_SALE_MONTH = 'Vendi a';
-export const ACCUMULO_STEP2_SALE_NOT_EXECUTED = 'salvata, non eseguita';
-export const ACCUMULO_STEP2_TOTAL_LABEL = 'Totale';
-export const ACCUMULO_STEP2_FOOTNOTE = 'Peso di mercato, non esposizione: la leva si vede al passo 3.';
-export const ACCUMULO_STEP2_NO_TRADABLE_ASSETS = 'Nessuno strumento negoziabile in portafoglio: aggiungine uno per iniziare.';
-export const ACCUMULO_STEP2_PENDING_ASSET_LABEL = 'Nuovo asset';
-export const ACCUMULO_STEP2_BUY_ASSET_CONFIRM = 'Conferma gruppo';
-
-/** «Mancano 3,00 punti per arrivare al 100%» / «Hai 2,00 punti in più»; '' when the total is 100. */
-export function describeWeightsTotal(sum: number): string {
-  const diff = 100 - sum;
-  if (isWholeSum(sum)) return '';
-  return diff > 0
-    ? `Mancano ${formatNumberIt(diff, 2)} punti per arrivare al 100%`
-    : `Hai ${formatNumberIt(-diff, 2)} punti in più`;
-}
-
-// Step 3 — Anteprima
-export const ACCUMULO_STEP3_COL_MONTH = 'Mese';
-export const ACCUMULO_STEP3_COL_TOTAL = 'Totale €';
-export const ACCUMULO_STEP3_SECTION_WEIGHTS = 'Pesi a fine piano';
-/** AL14: step 3 writes the plan's weights into the model portfolio in the same action. */
-export const ACCUMULO_STEP3_UPDATE_MODEL = 'Aggiorna anche il portafoglio modello';
 /**
  * AL15: the plan and the model no longer say the same (the row in Questo mese). With a model that is the
  * final weights (RB2, § 5.9) the plan is the stage towards them: «Il piano è una tappa: differisce dai pesi
@@ -735,9 +578,6 @@ export function describePlanModelDivergence(count: number, modelIsFinal = false)
   return modelIsFinal ? `Il piano è una tappa: differisce dai pesi finali su ${instruments}.` : `Il piano differisce dal portafoglio modello su ${instruments}.`;
 }
 export const ACCUMULO_ACTION_REVIEW_FROM_MODEL = 'Rivedi dal modello';
-export const ACCUMULO_STEP3_SECTION_EXPOSURE = 'Esposizione implicita';
-export const ACCUMULO_STEP3_SECTION_CLASSES = 'Classi mese per mese';
-export const ACCUMULO_ELLIPSIS = '…';
 
 export function describeInsufficientLiquidityWarning(coveragePct: number): string {
   return `La liquidità stimata copre il ${formatPercentageIt(coveragePct, 0)} del piano: alcune posizioni restano sotto target anche a fine piano.`;

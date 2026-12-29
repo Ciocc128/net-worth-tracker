@@ -20,8 +20,8 @@ async function fetchInstrumentProfiles(ownerId: string, assetIds: string[]): Pro
 }
 
 /**
- * Resolves curated/Yahoo instrument profiles for a specific asset set — the weight optimizer's PAC
- * candidates (`doc/weight-optimizer-ate.md` §8.3), fetched only when `OptimizerPanel` asks for them.
+ * Resolves curated/Yahoo instrument profiles for a specific asset set — the weight optimizer's
+ * candidates (`doc/weight-optimizer-ate.md` §8.3), fetched only when a caller asks for them.
  */
 export function useInstrumentProfiles(ownerId: string | undefined, assetIds: string[]) {
   return useQuery({

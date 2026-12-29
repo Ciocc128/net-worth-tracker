@@ -16,7 +16,7 @@
  * purchases lists the coming installments in the room it is given, then its rows breathe.
  */
 import { useMemo, useRef, useState } from 'react';
-import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { InstallmentLine, PlanDisposal } from '@/types/accumulationPlan';
 import type { PlanLineTarget } from '@/types/assetTransactions';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
@@ -121,7 +121,6 @@ interface QuestoMeseTileProps {
   /** deriveTargetLeverageRatio(targets) — threaded to the editor's Ottimizzato view. */
   targetLeverageRatio: number;
   /** The owner's "Allocazione ideale" objectives, or `null` when not yet loaded. */
-  idealAllocation: IdealAllocationSettings | null;
   /** The model portfolio: the editor's «Parti da» offers it (RP1). */
   model?: ModelPortfolio | null;
   onAssetsChanged: () => void;
@@ -135,7 +134,6 @@ export function QuestoMeseTile({
   targets,
   band,
   targetLeverageRatio,
-  idealAllocation,
   model = null,
   onAssetsChanged,
 }: QuestoMeseTileProps) {
@@ -211,7 +209,6 @@ export function QuestoMeseTile({
       targets={targets}
       band={band}
       targetLeverageRatio={targetLeverageRatio}
-      idealAllocation={idealAllocation}
       model={model}
       onAssetsChanged={onAssetsChanged}
       onSaved={() => setPlanDialogOpen(false)}
@@ -230,7 +227,6 @@ export function QuestoMeseTile({
       targets={targets}
       band={band}
       targetLeverageRatio={targetLeverageRatio}
-      idealAllocation={idealAllocation}
       model={model}
       onAssetsChanged={onAssetsChanged}
       onSaved={() => setReviseOpen(false)}

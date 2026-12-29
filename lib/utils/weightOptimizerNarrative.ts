@@ -154,7 +154,7 @@ export function describeOptimizerWarning(warning: OptimizerWarning, labelOf: (ke
 }
 
 // ---------------------------------------------------------------------------
-// Second-level gaps (G5) — preventive warning, IdealAllocationTile and OptimizerPanel
+// Second-level gaps (G5) — preventive warning, before the calculation
 // ---------------------------------------------------------------------------
 
 /** «VWCE, IWDA, EIMI e altri 2» — unique names in order of first appearance, capped at 5. */
@@ -213,27 +213,14 @@ export function describeOptimizerMode(mode: OptimizerMode): string {
   }
 }
 
-/** §9.2 point 7 — shown before applying Ideale weights that would sell nothing but ask for it. */
-export const OPTIMIZER_IDEAL_BELOW_HELD_CONFIRM =
-  'In modalità Ideale alcuni pesi sono sotto ciò che possiedi: il PAC non vende, quindi quelle posizioni riceveranno zero acquisti.';
-
-/** §9.2 point 1 — the panel's whole content when `idealAllocation` is off or unset. */
-export const OPTIMIZER_DISABLED_READING = 'Nessuna allocazione ideale impostata: definiscila in Allocazione › Accumulo.';
-
 // ---------------------------------------------------------------------------
-// Panel copy — no PAC component carries an Italian literal of its own (accumulationNarrative.ts's rule)
+// Dialog copy — no component carries an Italian literal of its own (accumulationNarrative.ts's rule)
 // ---------------------------------------------------------------------------
 
-export const OPTIMIZER_STEP2_MANUAL = 'Manuale';
-export const OPTIMIZER_STEP2_OPTIMIZED = 'Ottimizzato';
 /** The objectives live in Allocazione › Accumulo since A1 (doc/pac-ottimizzatore § RV6); the query opens their modal. */
 export const OPTIMIZER_OBJECTIVES_HREF = '/dashboard/allocation?tab=strategia&obiettivi=1';
 export const OPTIMIZER_ACTION_MODIFY_IN_SETTINGS = 'Modifica i criteri';
 export const OPTIMIZER_ACTION_CALCULATE = 'Calcola';
-export const OPTIMIZER_ACTION_APPLY = 'Usa questi pesi';
-export const OPTIMIZER_COL_INSTRUMENT = 'Strumento';
-export const OPTIMIZER_COL_CURRENT = 'Peso oggi';
-export const OPTIMIZER_COL_PROPOSED = 'Proposto';
 export const OPTIMIZER_OBJECTIVES_TITLE = 'Criteri attivi';
 export const OPTIMIZER_REPORT_TITLE = 'Rapporto';
 export const OPTIMIZER_CONFLICTS_TITLE = 'Conflitti';
@@ -241,7 +228,6 @@ export const OPTIMIZER_WARNINGS_TITLE = 'Avvisi';
 export const OPTIMIZER_LOADING_PROFILES = 'Carico i profili degli strumenti…';
 export const OPTIMIZER_STATUS_NO_CANDIDATES = 'Nessuno strumento nel piano su cui proporre pesi.';
 export const OPTIMIZER_STATUS_INFEASIBLE_BOUNDS = 'I limiti minimi impostati superano da soli il 100%: nessun peso proponibile.';
-export const OPTIMIZER_STEP2_ARIA_LABEL = 'Come compilare i pesi target';
 export const OPTIMIZER_MODE_ARIA_LABEL = 'Modalità di calcolo dei pesi';
 export const OPTIMIZER_PROFILES_FAILURE_SUBJECT = 'Profili strumenti';
 export const OPTIMIZER_PROFILES_FAILURE_CONSEQUENCE = 'il calcolo non può partire';
@@ -254,25 +240,6 @@ export interface OptimizerSnapshotSummary {
   computedAt: Date;
   mode: OptimizerMode;
   weights: Array<{ key: string; proposedPct: number }>;
-}
-
-/** «Pesi proposti dall'ottimizzatore il 18/09 (Raggiungibile), poi modificati a mano.» — only the
- *  clause that changes, never re-run the optimizer to know it: compares the snapshot's proposed
- *  weights against the draft's CURRENT ones by position key. */
-export function describeOptimizerSnapshot(
-  snapshot: OptimizerSnapshotSummary,
-  currentPositions: Array<{ id: string; targetPercentage: number }>
-): string {
-  const day = String(snapshot.computedAt.getDate()).padStart(2, '0');
-  const month = String(snapshot.computedAt.getMonth() + 1).padStart(2, '0');
-  const modeLabel = OPTIMIZER_MODE_LABELS[snapshot.mode];
-  const currentByKey = new Map(currentPositions.map((p) => [p.id, p.targetPercentage]));
-  const edited = snapshot.weights.some((w) => {
-    const current = currentByKey.get(w.key);
-    return current !== undefined && Math.abs(current - w.proposedPct) > 0.01;
-  });
-  const base = `Pesi proposti dall'ottimizzatore il ${day}/${month} (${modeLabel})`;
-  return edited ? `${base}, poi modificati a mano.` : `${base}.`;
 }
 
 // ---------------------------------------------------------------------------

@@ -469,7 +469,7 @@ export function buildOptimizerCandidates(input: {
 
 // ---------------------------------------------------------------------------
 // §5.4b — second-level gaps (G5): instruments the optimizer's factor objectives cannot place,
-// shown as a preventive warning (Impostazioni's IdealAllocationTile, OptimizerPanel before
+// shown as a preventive warning (Impostazioni's IdealAllocationTile, the optimizer before
 // "Calcola") — never blocks the calculation, it just says which euros the sub-category rows will
 // silently attribute to "Senza sottocategoria" or drop as `factor_unmapped`.
 // ---------------------------------------------------------------------------
@@ -1728,11 +1728,11 @@ function repairTargetedRounding(
 }
 
 // ---------------------------------------------------------------------------
-// §4.3 — shared candidate + solve pipeline (extracted from OptimizerPanel's own `result` useMemo,
-// so the PAC's Ottimizzato view and Allocazione's standalone `IdealCompositionDialog` never
+// §4.3 — shared candidate + solve pipeline (so `IdealCompositionDialog`,
+// `ObiettiviDialog` and the Obiettivi tile never
 // duplicate the "build candidates, then optimize" wiring). The geography reference
 // (`referenceAreas`/`referenceEstimatedShare`) is still the CALLER's concern — it depends only on
-// `settings.geography`, not on the candidates, and both callers already memoise it once per render
+// `settings.geography`, not on the candidates, and every caller already memoises it once per render
 // via `useOptimizerGeographyReference` (`lib/hooks/useOptimizerGeographyReference.ts`).
 // ---------------------------------------------------------------------------
 
@@ -1750,8 +1750,8 @@ export function runOptimizer(input: {
   referenceEstimatedShare: number;
   targetLeverageRatio: number;
   /** §4.2 — a frozen candidate is fixed to its current share (lowerPct = upperPct); applied to the
-   *  freshly-built candidates, before `optimizeWeights` runs. `OptimizerPanel` never passes it: a
-   *  PAC position already resolves this through `resolveCandidateBounds`'s own `fixedValueEur` term. */
+   *  freshly-built candidates, before `optimizeWeights` runs. Left out, a frozen
+   *  member still counts through `resolveCandidateBounds`'s own `fixedValueEur` term. */
   fixBounds?: (candidate: OptimizerCandidate) => Partial<Pick<OptimizerCandidate, 'lowerPct' | 'upperPct'>>;
   /** Only with mode `'targeted'` (targeted ATE §5.1). */
   sale?: OptimizerSaleInput;

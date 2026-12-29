@@ -12,7 +12,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAnnualCashflow } from '@/lib/hooks/useAnnualCashflow';
-import type { Asset, AssetAllocationTarget, IdealAllocationSettings } from '@/types/assets';
+import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
@@ -48,14 +48,13 @@ interface AccumuloVuotoTileProps {
   targets: AssetAllocationTarget | null;
   band: RebalanceBand;
   targetLeverageRatio: number;
-  idealAllocation: IdealAllocationSettings | null;
   /** The saved model portfolio, when there is one: the preview starts from its weights (RV4). */
   model: ModelPortfolio | null;
   today: Date;
   onAssetsChanged: () => void;
 }
 
-export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLeverageRatio, idealAllocation, model, today, onAssetsChanged }: AccumuloVuotoTileProps) {
+export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLeverageRatio, model, today, onAssetsChanged }: AccumuloVuotoTileProps) {
   const isDemo = useDemoMode();
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -139,7 +138,6 @@ export function AccumuloVuotoTile({ ownerId, allAssets, targets, band, targetLev
           targets={targets}
           band={band}
           targetLeverageRatio={targetLeverageRatio}
-          idealAllocation={idealAllocation}
           model={model}
           onAssetsChanged={onAssetsChanged}
           onSaved={() => setDialogOpen(false)}

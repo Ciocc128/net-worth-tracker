@@ -416,6 +416,19 @@ export function buildRevisedPlan(
   };
 }
 
+type PreviewContext = Parameters<typeof buildRevisedPlan>[2] & { allAssets: Asset[]; targets: AssetAllocationTarget; band: RebalanceBand; compare: AllocationCompare };
+
+/**
+ * The plan as it stands, in the shape of its revision's preview (the window's «Adesso»): the live calendar from the
+ * first installment a revision would rewrite. Null when there is none.
+ */
+export function buildCurrentPreview(plan: AccumulationPlan, context: PreviewContext): DraftPreview | null {
+  const [first] = selectRewritableInstallments(plan, monthIndexOf(plan, toMonthKey(context.today)));
+  if (!first) return null;
+  const { live, liquidity, states, todayStates } = calculateLivePlan({ ...context, plan, ready: true });
+  return previewFrom(first.index, { read: live.plan, settled: live.settled, liquidity, states, todayStates }, context);
+}
+
 /**
  * The dialog's preview of a revision: `buildRevisedPlan` read from its first month on, in the shape of a draft's
  * preview (month 1 = the first revised one, point 0 = today). The same figures the page prints once it is saved.
@@ -423,13 +436,19 @@ export function buildRevisedPlan(
 export function buildRevisionPreview(
   plan: AccumulationPlan,
   revision: PlanRevisionInput,
-  context: Parameters<typeof buildRevisedPlan>[2] & { allAssets: Asset[]; targets: AssetAllocationTarget; band: RebalanceBand; compare: AllocationCompare }
+  context: PreviewContext
 ): { ok: true; preview: DraftPreview } | Extract<RevisedPlanResult, { ok: false }> {
   const result = buildRevisedPlan(plan, revision, context);
-  if (!result.ok) return result;
-  const { allAssets, assetsById, targets, band, compare, deps, today } = context;
-  const { settled, read, firstIndex, todayStates } = result;
-  const currentIndex = monthIndexOf(plan, toMonthKey(today));
+  return result.ok ? { ok: true, preview: previewFrom(result.firstIndex, result, context) } : result;
+}
+
+/** One reading for the plan of now and the revised one, so that the two columns can be compared. */
+function previewFrom(
+  firstIndex: number,
+  { read, settled, liquidity, states, todayStates }: Pick<Extract<RevisedPlanResult, { ok: true }>, 'read' | 'settled' | 'liquidity' | 'states' | 'todayStates'>,
+  { allAssets, assetsById, targets, band, compare, deps, today }: PreviewContext
+): DraftPreview {
+  const currentIndex = monthIndexOf(read, toMonthKey(today));
   // The purchases and the figures the calendar will print (`summarizeInstallment`): a skipped line is none, an
   // executed one is what it cost.
   const installments = read.installments
@@ -452,19 +471,16 @@ export function buildRevisionPreview(
   const residualEur = settled.residualEur ?? 0;
   const trajectory = projectClassTrajectory({ plan: settled, allAssets, installments: settled.installments, targets, band, compare, currentIndex });
   return {
-    ok: true,
-    preview: {
-      liquidity: result.liquidity,
-      totals,
-      schedule: { installments, residualEur, totals },
-      outcome: projectPlanOutcome(todayStates, settled.installments, residualEur, assetsById, settled.positions, deps),
-      trajectory: [
-        { index: 0, month: 'baseline', source: 'projected', byClass: readTodayClasses(allAssets, targets, band, compare) },
-        ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),
-      ],
-      unpricedPositionIds: todayStates.filter((s) => s.unpriced).map((s) => s.positionId),
-      states: result.states,
-      todayStates,
-    },
+    liquidity,
+    totals,
+    schedule: { installments, residualEur, totals },
+    outcome: projectPlanOutcome(todayStates, settled.installments, residualEur, assetsById, settled.positions, deps),
+    trajectory: [
+      { index: 0, month: 'baseline', source: 'projected', byClass: readTodayClasses(allAssets, targets, band, compare) },
+      ...trajectory.filter((point) => point.index >= firstIndex).map((point) => ({ ...point, index: point.index - firstIndex + 1 })),
+    ],
+    unpricedPositionIds: todayStates.filter((s) => s.unpriced).map((s) => s.positionId),
+    states,
+    todayStates,
   };
 }

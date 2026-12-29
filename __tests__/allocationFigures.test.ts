@@ -45,7 +45,7 @@ describe('the shares to sell', () => {
   it('are whole and fewer than all of them', () => {
     expect(partialSaleProblem(typed('9', { kind: 'integer' }), 10)).toBeNull();
     expect(partialSaleProblem(typed('2,5', { kind: 'integer' }), 10)).toBe('Scrivi un numero intero');
-    expect(partialSaleProblem(typed('10', { kind: 'integer' }), 10)).toBe('Al massimo 9 quote: per venderle tutte scegli «Vendi»');
+    expect(partialSaleProblem(typed('10', { kind: 'integer' }), 10)).toBe('Al massimo 9 quote: per venderle tutte scegli «Vendi tutto»');
   });
 });
 
@@ -53,13 +53,13 @@ describe('the figures of a plan', () => {
   const assets = new Map([['a', { name: 'Upupa', quantity: 10 }]]);
   const draft = {
     liquidity: { reserveEur: 0, monthlyInflowEur: 500 },
-    positions: [{ id: 'p', label: 'Upupa', targetPercentage: 100, memberAssetIds: ['a'] }],
+    positions: [{ memberAssetIds: ['a'] }],
     disposals: [],
   };
 
   it('stops on an unreadable field and names it', () => {
     const inflow = { draft: typed('5,0,0'), applied: 500 };
-    expect(planFigureProblem(draft, { inflow }, assets, new Set())).toBe('Afflusso mensile: non riesco a leggere la cifra. Scrivila come 1234,50');
+    expect(planFigureProblem(draft, { inflow }, assets, new Set())).toBe('Entrata al mese: non riesco a leggere la cifra. Scrivila come 1234,50');
   });
 
   it('forgets a text the app has written over, and a sale already executed', () => {

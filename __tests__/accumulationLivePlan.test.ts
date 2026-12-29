@@ -22,7 +22,7 @@ import {
   type AllocationCompare,
   type PlanDeps,
 } from '@/lib/utils/accumulationPlanUtils';
-import { buildRevisedPlan, buildRevisionPreview, moveCarries, resolveLivePlan, type LivePlanInput } from '@/lib/utils/accumulationLivePlan';
+import { buildCurrentPreview, buildRevisedPlan, buildRevisionPreview, moveCarries, resolveLivePlan, type LivePlanInput } from '@/lib/utils/accumulationLivePlan';
 import { summarizeInstallment } from '@/lib/utils/accumuloSummary';
 import { captureLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import { planLineActionSchema, planLinkSchema } from '@/lib/server/validation';
@@ -474,6 +474,18 @@ describe('«Rivedi il piano» on the same calculation', () => {
       });
       const { todayStates } = previewOf(plan, [asset('X', 8, 100), asset('Y', 8, 100), cash(200)], [buy('t1', 'X', 2, 100, { type: 'sell' })]);
       expect(todayStates.map((s) => s.currentValueEur)).toEqual([800, 800]);
+    });
+
+    it('«Adesso» is the live calendar, and equals «Dopo» when nothing is changed', () => {
+      const plan = onePosition(2, { reserveEur: 300, monthlyInflowEur: 200 });
+      const list = [asset('X', 0, 100), cash(200)];
+      const compare = (() => ({ byAssetClass: {} })) as unknown as AllocationCompare;
+      const now = buildCurrentPreview(plan, {
+        assetsById: byId(...list), allAssets: list, deps, today: NOVEMBER, transactions: [], targets: {} as AssetAllocationTarget, band: { type: 'fixed', pp: 5 }, compare,
+      });
+      // Case 21: no share this month, one in the next.
+      expect(now?.schedule.installments.map((i) => i.lines.reduce((sum, l) => sum + l.plannedQuantity, 0))).toEqual([0, 1]);
+      expect(now).toEqual(previewOf(plan, list));
     });
 
     it('cases 21 and 22: under the reserve, 100 € and not the whole inflow or sale', () => {

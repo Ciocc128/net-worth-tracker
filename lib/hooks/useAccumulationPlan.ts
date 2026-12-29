@@ -34,6 +34,7 @@ import { buildClassMeasurement, type PlanRevisionInput } from '@/lib/utils/accum
 import type { PlanLinePatch, PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import type { AccumulationPlan, AccumulationPlanDraft, AccumulationPlanStatus } from '@/types/accumulationPlan';
 import type { AssetTransaction, PlanLineTarget } from '@/types/assetTransactions';
+import type { ModelWrite } from '@/lib/services/modelPortfolioService';
 import type { AssetAllocationTarget } from '@/types/assets';
 
 /** All of the owner's accumulation plans. */
@@ -68,22 +69,32 @@ export function usePendingPlanWrites(ownerId: string): number {
   return useIsMutating({ mutationKey: queryKeys.accumulationPlans.all(ownerId) });
 }
 
+/** After a write that may carry the model too. Also when it is refused: the model may be what changed. */
+function rereadModel(queryClient: QueryClient, ownerId: string, model: ModelWrite | undefined): Promise<void> | undefined {
+  return model && queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) });
+}
+
 export function useCreateDraftPlan(ownerId: string) {
-  return usePlanMutation(ownerId, (draft: AccumulationPlanDraft) => createDraftPlan(ownerId, draft));
+  const queryClient = useQueryClient();
+  return usePlanMutation(ownerId, ({ draft, model }: { draft: AccumulationPlanDraft; model?: ModelWrite }) =>
+    createDraftPlan(ownerId, draft, model).finally(() => rereadModel(queryClient, ownerId, model))
+  );
 }
 
 export function useUpdateDraftPlan(ownerId: string) {
-  return usePlanMutation(ownerId, ({ planId, draft, expectedRevision }: { planId: string; draft: AccumulationPlanDraft; expectedRevision: number }) =>
-    updateDraftPlan(planId, draft, expectedRevision)
+  const queryClient = useQueryClient();
+  return usePlanMutation(
+    ownerId,
+    ({ planId, draft, expectedRevision, model }: { planId: string; draft: AccumulationPlanDraft; expectedRevision: number; model?: ModelWrite }) =>
+      updateDraftPlan(planId, draft, expectedRevision, model).finally(() => rereadModel(queryClient, ownerId, model))
   );
 }
 
 export function useActivatePlan(ownerId: string) {
   const queryClient = useQueryClient();
-  return usePlanMutation(ownerId, async ({ planId, input }: { planId: string; input: ActivatePlanInput }) => {
-    await activatePlan(planId, input);
-    if (input.model) await queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) });
-  });
+  return usePlanMutation(ownerId, ({ planId, input }: { planId: string; input: ActivatePlanInput }) =>
+    activatePlan(planId, input).finally(() => rereadModel(queryClient, ownerId, input.model))
+  );
 }
 
 /** What closes or reopens a line: by hand, with the trades found in Movimenti, or taking them off it. */
@@ -130,8 +141,7 @@ export function useMeasureInstallment(ownerId: string, targets: AssetAllocationT
 export function useRevisePlan(ownerId: string) {
   const queryClient = useQueryClient();
   return usePlanMutation(ownerId, ({ planId, revision, input }: { planId: string; revision: PlanRevisionInput; input: RevisePlanInput }) =>
-    // Also when it is refused: the model may be what changed.
-    revisePlan(planId, revision, input).finally(() => queryClient.invalidateQueries({ queryKey: queryKeys.modelPortfolio.byOwner(ownerId) }))
+    revisePlan(planId, revision, input).finally(() => rereadModel(queryClient, ownerId, input.model))
   );
 }
 
