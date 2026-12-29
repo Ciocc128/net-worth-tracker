@@ -209,7 +209,7 @@ export function IdealAllocationTile({
       <div className="mt-3.5 flex items-center justify-between gap-4 py-2">
         <div className="min-w-0">
           <p className={rowLabelClass}>Attiva</p>
-          <p className={rowHintClass}>Propone i pesi degli strumenti: nel portafoglio modello e nel passo Target del PAC.</p>
+          <p className={rowHintClass}>Propone i pesi degli strumenti del portafoglio modello.</p>
         </div>
         <Switch
           checked={value.enabled}
