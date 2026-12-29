@@ -184,12 +184,12 @@ Cashflow rows typed in the browser stay in two writes (§ 8).
 | No snapshot of the running month, or a document with only a note | `none` |
 | Snapshot and copy with equal `captureId`, all checks passed | `ready` |
 | Snapshot without `captureId`: manual, previous app version, failed copy, dummy | `withheld / no-copy` |
-| Ids differ, for instance an old snapshot restored after a newer capture; a copy of another month | `withheld / mismatch` |
-| Unknown `schemaVersion`, JSON that does not parse, invalid dates or figures, a duplicate id in one source | `withheld / unreadable` |
+| Ids differ, for instance an old snapshot restored after a newer capture; a snapshot or a copy of another month or account | `withheld / mismatch` |
+| Unknown `schemaVersion`, JSON that does not parse, invalid or impossible dates, a row of another month, a missing name or figure (a trade's `priceEur` included), a duplicate id in one source | `withheld / unreadable` |
 | `oversize`, a trade after the capture day, a moved movement (§ 4.3) | `withheld / oversize`, `future-trade`, `moved` |
 | The route does not answer | `withheld / unreachable`, decided by the client |
 
-The checks are: owner, version, year and month, `captureDay` equal to the Italian day of `capturedAt`, `captureId`, and the snapshot's `updatedAt` equal to `capturedAt`. Editing the note alone does not break a pair.
+The checks are: owner, year and month of both documents, version, the month of `capturedAt`, `captureDay` equal to the Italian day of `capturedAt`, `captureId`, and the snapshot's `updatedAt` equal to `capturedAt`. Editing the note alone does not break a pair.
 
 ### 4.2 One answer, one capture
 
@@ -214,6 +214,7 @@ capture: { state, reason?, captureKey, snapshot?, sources?, waiting? }
 4. A payload carries its `captureKey`. Charts, attribution and capital are drawn only with the capture of the same key.
 5. If the route fails, what was read before for the running month is not reused: the month is withheld, `unreachable`. While the first reading is on its way, figures restored from disk stay on screen as «Aggiornato alle…», as today.
 6. The query is keyed by the Italian day. At midnight, and at the return to a page left open, it is asked again. Creating, replacing or restoring a snapshot, «Aggiorna» included, does the same.
+7. The closed months come from the page's lists. When a reading brings another `captureKey`, the lists of snapshots, trades, dividends and contributions read before it was asked are read again before anything is measured. Until then the last view stays, or the skeleton.
 
 `CACHE_MATH_VERSION` and `PERSIST_CACHE_VERSION` go up by one. The dependent calls stay two, but the first one now holds back the base: it is measured before and after.
 Without the route (the client SDK fallback) the running month is withheld.
@@ -419,13 +420,16 @@ What the code of 3 settles, beyond the text above:
 - The yields wait for the first reading too, because their windows depend on it. They still leave together with the metrics.
 - The last day of a dividend is the earlier of now and the end of the closing measured month.
 - When the server does not answer, the line of § 5 appears only if the list holds a snapshot of the running month. Otherwise nothing is missing.
-- An AI report open while its figures change is hidden, with the reason and «Rigenera». It is never asked again by itself, because it costs.
+- An AI report open while its figures change is hidden, with the reason and «Rigenera». It is never asked again by itself, because it costs: only a click asks, also when the dialog is mounted again after a wait.
+- A reading keeps `since`, when its running month was first found (rule 7). An older list is read again once per new running month, not at every opening.
+- The page draws a view only whole: metrics, inputs and yields of the same windows. When the route stops answering, a view that measured the running month goes at once.
+- The PDF reads the complete series of snapshots itself. The list of the page that opens the dialog may be older than the reading.
 - More than 500 expenses changed since the copy are read in pages, never cut (B21).
 - The seeds that write a snapshot of the running month write its copy too (`scripts/lib/pairRunningMonth.ts`).
 
 - What only Rendimenti reads stays out of `expenseTotalsClient.ts`, which most pages load: with it inside, Impostazioni, Hall of Fame, FIRE and Traguardi went over their ceiling.
 
-Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, ceiling 697; the other routes within 0.3 KB. Left for the Mac: `perf:budget`, `mobile:budget`, the look at 1440 and 390.
+Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, 697.2 after Codex's review, ceiling 697 → 698; the other routes within 0.3 KB. Left for the Mac: `perf:budget`, `mobile:budget`, the look at 1440 and 390.
 
 Gates of the writer, with invented data:
 
@@ -468,6 +472,7 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 - B8: a closed month counts whole, even if its value was taken on the last evening, and rows with no certain day count there. This is D-RM4 and D-IM8, unchanged.
 - A correction to a closed month, a deletion or a move to the future included, enters at once, while the balance it moves enters the running month at the next capture.
 - Accounts settled as missing before § 3.4 have no mark. A tab still open on the previous version can record a contribution in several writes.
+- A list and the reading asked together are not one instant: a movement that changes month in the seconds between the two can be counted twice, or not at all, until the running month changes again or «Aggiorna».
 - Documents recreated by a restore of the backup have a new `createTime`: a conflict older than the restore is not seen.
 
 ## 9. To prove before the code
@@ -562,3 +567,16 @@ Codex, review of the code of PR 2 (#412) on `29b23b7e`, 2026-12-28. Verdict: not
 | T2 `Timestamp.toDate()` rounds: the last instant of 31 March is read as 1 April, for the day and for the month of a contribution | Blocking | `calendarDate` cuts to the millisecond; the stored and compared time stays whole |
 | T3 `--prova` cleans up while the snapshot can still write | Blocking | `waitForAll`: the clean-up waits for both operations. The trial of 2026-12-28 ran before this and ended with no error, so the case did not occur |
 | T4 The log says «copied» also when the copy was not published | Not blocking | Two messages |
+
+Codex, review of the code of PR 3 (#421) on `d9982b5c`, 2026-12-29. Verdict: not approvable. All findings confirmed on the code and fixed, each blocking one with a test that fails without the fix:
+
+| Finding | Disposition |
+| --- | --- |
+| D1 Snapshot of another owner or month | § 4.1: both documents are checked, and the month of `capturedAt` |
+| D2 Copied row dated in another month, or without `priceEur` | `unreadable`. A contribution is checked on the month it moved the fund |
+| D3 Page open across midnight, March closed on the old value | § 4.2 rule 7: +50%, never +1%. Same rule for the PDF |
+| B1 Dividend moved and recaptured by another session, counted twice | § 4.2 rule 7: 50, never 100; the opposite move is not lost |
+| D4 A second AI report without a click | The click is taken once; a dialog mounted again asks for nothing |
+| B2 Metrics of March with the yields of February | A view holds its own yields, and goes when the route stops answering |
+| D5 The day of the end missing in the PDF | Printed always, in «Durata del periodo» |
+| N1, N2 Tests narrower than their case | B11 reads the daily cells; C7, A15 and C12 test the whole case |

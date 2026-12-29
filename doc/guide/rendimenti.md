@@ -44,17 +44,19 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   - **In doubt the month is left out, never estimated.** Every period then ends at the last closed month and
     `describeWithheldMonth` says so in the scope line, once. Without the evening snapshot (one typed by hand, a restore)
     the month is `withheld` by design.
-  - **`captureKey` is in every key**: `performance-cache`, the metrics, the custom range, the yields' reading. The hook hands the page a
-    `view` whose figures and inputs share ONE `captureKey`; the page never mixes two running months.
+  - **`captureKey` is in every key**: `performance-cache`, the metrics, the custom range. The hook hands the page a `view` (`measureView`)
+    whose figures and inputs share ONE `captureKey`, with the yields of its own windows; the page never mixes two running months.
+  - **The lists of the closed months follow it**: a new `captureKey` has the lists read before it read again (`isAligned`,
+    `performanceAlignmentQueryOptions`), or a month closes on an old value and a moved dividend counts twice.
   - **What is measured is read from `measured`** (snapshots, trades, contributions of the hook), not from the collections: a trade made after
     the capture is not in the value yet. A new tile that measures the running month reads `measured`.
   - **The words follow the capture day**: «al 10 dicembre», «all'8 dicembre», never «oggi» or «Presente». An AI report asked on other figures is dropped
-    and never asked again by itself: it costs.
+    and never asked again by itself: it costs. Only a click asks (`takeRequest`).
   - **The client reads it through `lib/services/performanceReadingClient.ts`**, apart from `expenseTotalsClient.ts`: that one is on almost every page,
     and with the running month in it four other routes went over their ceiling.
   - A seed that writes a snapshot of the running month ends with `pairRunningMonth` (`scripts/lib/pairRunningMonth.ts`), or Rendimenti
     leaves that month out.
-  - Suites: `runningMonthReader` (the cases of § 6 of the spec), `runningMonthCapture`, `performanceQueries` and, on the emulator,
+  - Suites: `runningMonthReader` (the cases of § 6 of the spec), `runningMonthCapture`, `performanceQueries`, `performanceAlignment` and, on the emulator,
     `ren15bReaderEmulator`.
 - **Depth two** (2026-10-04; it was four to five round trips in series and seventeen calls). First the fingerprint and the six
   collections through the app's shared hooks — snapshots, assets, settings, pension contributions, dividend receipts, the

@@ -48,7 +48,7 @@ coverage of measured flows.
 - `selectSnapshotWindow` admits only the month immediately before the start. If that December is missing, the
   period opens on the first snapshot of the year and covers fewer months. «Durata del periodo» already prints them (D-REN51).
 - The running-month cutoff comes from the complete series and does not shorten a past year.
-- `performanceSnapshots` is required by type. A caller that omits it must fail at compile time, not fall back to the slice.
+- (Since REN15b the service reads the complete series itself, and the field is gone.) `performanceSnapshots` is required by type. A caller that omits it must fail at compile time, not fall back to the slice.
 
 ## 3. The three printed figures
 
