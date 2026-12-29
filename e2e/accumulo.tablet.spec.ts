@@ -2,7 +2,7 @@
  * Allocazione › Accumulo composta per un tablet (2026-10-18; doc/guide/accumulo.md § Composizione mobile):
  * un file, due progetti — `tablet` (768×1024) e `tablet-landscape` (1024×768) — che si ramifica sulla
  * larghezza, sull'account base con il fixture di `e2e/accumuloFixture.ts` (un modello e UN piano attivo,
- * la terza rata aperta). Una riga chiusa, Classi del piano (RU8: il modello e i criteri sono in Strategia);
+ * la terza rata aperta). Una riga chiusa, Dove porta il piano (RU8: il modello e i criteri sono in Strategia);
  * in orizzontale nell'indice accanto al verdetto e alla rata del mese. Solo geometria: le parole sono dei file phone e di
  * Vitest (`__tests__/tabletComposition.test.ts` tiene dove va ogni riga a 768 e l'aritmetica dello stage).
  *
@@ -73,7 +73,7 @@ test.describe('Allocazione › Accumulo, composta per un tablet', () => {
     await expectNoOverflow(page);
   });
 
-  test('a 1440 la griglia è quella di una pagina aperta lì: dodici tracce, nessuna riga, la rata del mese e Classi del piano affiancate', async ({ page }) => {
+  test('a 1440 la griglia è quella di una pagina aperta lì: dodici tracce, nessuna riga, la rata del mese e Dove porta il piano affiancate', async ({ page }) => {
     await open(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     const grid = gridOfLead(page);
@@ -81,9 +81,9 @@ test.describe('Allocazione › Accumulo, composta per un tablet', () => {
     await expect(page.locator('main [id$="-trigger"]')).toHaveCount(0);
     await expectGridAcrossMain(page, grid);
     const [mese, classi] = await Promise.all(
-      [MONTH_TILE, 'Classi del piano'].map((name) => rectOf(page.locator(`section[aria-label="${name}"]`))),
+      [MONTH_TILE, 'Dove porta il piano'].map((name) => rectOf(page.locator(`section[aria-label="${name}"]`))),
     );
-    expect(classi.x, 'Classi del piano nella colonna destra').toBeGreaterThan(mese.right - 1);
-    expect(Math.abs(classi.y - mese.y), 'Classi del piano alla quota della rata del mese').toBeLessThanOrEqual(1);
+    expect(classi.x, 'Dove porta il piano nella colonna destra').toBeGreaterThan(mese.right - 1);
+    expect(Math.abs(classi.y - mese.y), 'Dove porta il piano alla quota della rata del mese').toBeLessThanOrEqual(1);
   });
 });

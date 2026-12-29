@@ -78,7 +78,7 @@ test.describe('Bilanciamento', () => {
 test.describe('Accumulo', () => {
   const GRID = 'accumulo-grid';
   const MONTH = MONTH_TILE;
-  const CLASSES = 'Classi del piano';
+  const CLASSES = 'Dove porta il piano';
   const CLOSED = 'Piani conclusi';
 
   async function openAccumulo(page: Page, shape: AccumuloShape) {
@@ -90,7 +90,7 @@ test.describe('Accumulo', () => {
     await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
     await expect(page.locator(`section[aria-label="${CLASSES}"] svg`).first()).toBeVisible({ timeout: 60_000 });
   }
-  /** Sotto desktop «Classi del piano» è una riga chiusa: la pagina è pronta con LA tessera e la riga al loro posto. */
+  /** Sotto desktop «Dove porta il piano» è una riga chiusa: la pagina è pronta con LA tessera e la riga al loro posto. */
   async function visitAccumuloCompact(page: Page) {
     await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
     await expect(page.locator(`section[aria-label="${MONTH}"]`)).toBeVisible({ timeout: 60_000 });

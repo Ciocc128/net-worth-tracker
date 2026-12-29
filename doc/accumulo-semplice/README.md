@@ -440,6 +440,11 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP31 | La regola vale da subito anche per i piani attivi: le rate non ancora lavorate si ricalcolano alla prima lettura | Solo per i piani nuovi: due regole nello stesso motore e un campo in più da salvare | presa 29/12, § 5.8 |
 | D-SP32 | Vendendo una parte di uno strumento a peso 0 conta solo il ricavo, non ciò che resta | Contare ciò che resta: tornerebbe l'effetto che D-SP29 toglie | presa 29/12, § 5.8 |
 | D-SP33 | Una frase nella finestra dice che i pesi riguardano solo gli strumenti comprati e che gli altri contano nelle classi | Nessuna spiegazione: un piano a 60/40 può portare le classi a 80/20 senza che si capisca perché. Un'opzione per scegliere la regola: complica un lavoro nato per semplificare | presa 29/12, § 5.8 |
+| D-SP34 | Accumulo dice «Il portafoglio modello ha pesi diversi dal piano.» | «È cambiato dopo il piano», come nella bozza: le date salvate non lo provano | proposta 29/12 |
+| D-SP35 | Una classe sotto la banda che il piano non riporta dentro ha la cura «con il piano: X% a {mese}»; il titolo di Bilanciamento dice «il piano non basta» e non annuncia vendite che non ci sono | Lasciare «la correggono i versamenti»: con un piano attivo non è vero | proposta 29/12 |
+| D-SP36 | Con un piano attivo, la revisione non ancora dovuta e senza vendite è una riga con la data, chi pensa agli acquisti e «Apri la rata»; resta lo zainetto fiscale | Il pannello intero con campi e «Conferma» vuoti | proposta 29/12 |
+| D-SP37 | «N su M» conta le classi con un target; una classe posseduta senza target si nomina a parte | Contarla: con target 0 sarebbe quasi sempre fuori banda | proposta 29/12 |
+| D-SP38 | Target, banda e stato di una riga sono quelli di fine piano; «oggi» è il portafoglio di adesso | Quelli di oggi: con un obiettivo di liquidità fisso in euro il target cambia durante il piano | proposta 29/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -449,7 +454,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 4. `buildProjectedAssets` conta come fatte le righe e le vendite saltate. SP1.
 5. `projectPlanOutcome`, chiamata da `QuestoMeseTile` con tutte le rate, somma gli acquisti eseguiti al valore di oggi,
    che li contiene già: nel caso 1 B vale 600 € invece di 480 €. SP1 (piè di scheda e piano concluso).
-6. «Oggi» in Classi del piano è la stima a fine mese. SP4.
+6. «Oggi» in Classi del piano è la stima a fine mese. Chiuso da SP4.
 7. Lo stesso piano finisce con due cifre fra pagina e finestra. SP1.
 8. Colonne tagliate nella finestra del piano e pillole tagliate a 390. SP3, SP5.
 9. «Cambia il piano» con una vecchia rata intatta cancella le rate lavorate dopo, collegamenti compresi. SP1.
@@ -471,8 +476,9 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP6 | Calcola dai criteri | critico | SP3 |
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
-**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 su `main` (#422), che conferma D-SP20–28. SP7: specifica approvata (§ 5.8, dopo
-la critica di Codex), codice e test scritti, review di Codex da fare. Regole di area in [guide/accumulo.md](../guide/accumulo.md).
+**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4: codice e test scritti,
+D-SP34–38 proposte, review di Codex da fare; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
+area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
 

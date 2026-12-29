@@ -39,7 +39,7 @@ interface ClassDriftChartProps {
   /** Minimum height of the plot; the tile's flex column lets it stretch past it. */
   height?: number;
   /**
-   * px the plot is drawn at (The No-Holes Rule): Classi del piano's chart grows in its tile's room. The type keeps its
+   * px the plot is drawn at (The No-Holes Rule): Dove porta il piano's chart grows in its tile's room. The type keeps its
    * size, only the plot gets taller; it needs the drawn width, so `width` goes with it. Absent = `height`, scaled.
    */
   drawn?: { width: number; height: number };

@@ -1,7 +1,7 @@
 /**
  * «Le prossime rate»: the plan's coming installments, one row a month, drawn in the room of whichever of the Accumulo tab's
  * two tiles is the shorter one (The No-Holes Rule, doc/tile-senza-buchi/README.md § 5): Questo mese beside a month with few
- * purchases, Classi del piano beside a very long one. Never drawn without that room, so it carries nothing the
+ * purchases, Dove porta il piano beside a very long one. Never drawn without that room, so it carries nothing the
  * Calendario does not.
  */
 import { TILE_SUB_EYEBROW_CLASS } from '@/components/ui/tile';

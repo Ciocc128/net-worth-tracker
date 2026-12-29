@@ -103,7 +103,7 @@ export function ClassiDelPianoTile({ plan, trajectory, rows, endInBand, model, c
   return (
     <Tile
       eyebrow={ACCUMULO_CLASSES_TILE_EYEBROW}
-      aside={describeClassesTileAside(addMonths(plan.startMonth, plan.months - 1))}
+      aside={describeClassesTileAside(addMonths(plan.startMonth, plan.months - 1), !!collapse)}
       asideWhenClosed={asideWhenClosed}
       collapse={collapse}
       reading={describePlanDestination(rows, endInBand)}

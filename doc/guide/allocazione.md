@@ -223,7 +223,7 @@ weights are DECIDED; Bilanciamento reads them, Accumulo spends them.
   `ACCUMULO_HREF`); its accessible name is the whole sentence («Target per classe: 60, 30, 10, a mano. Apri
   Strategia»; no step numbers since AR2, D-RA2: a cell is two lines, title + arrow over figure + detail, ~64px at 1440). The tab's cells are tinted (`current`), `aria-current="page"` only on a link that lands on the open tab
   (`linksHere`). An unread document is «non letto», never «da creare». Cell 1 reads the SAVED effective targets (goals,
-  formula or by hand), not the draft. Below `desktop:` four 44px cells (`compactFigure` only, centred, never truncated: the list «60·30·10» up to 9 characters, else «N classi»), between the tab bar
+  formula or by hand), not the draft. Below `desktop:` four 44px cells (SP4: `compactTitle`, one word, over `compactFigure`, centred, never truncated: the list «60·30·10» up to 9 characters, else «N classi»), between the tab bar
   and the verdict. It does not animate on a tab change.
 - **The targets' draft belongs to the PAGE** (`useTargetsDraft` over the pure `lib/utils/targetsDraft.ts`, the slice
   and its validation moved from `settingsDraft`): a trip to Bilanciamento and back keeps it, the Strategia tab wears
@@ -340,6 +340,12 @@ Dossier `doc/ribilanciamento-2027/README.md` § 5.3–5.6, § 9.1, D-RB5–D-RB9
   `normalizeRebalanceRule` clamps the minimum to 0–100.000 at the write; `rebalanceRulesEqual` compares it, so the
   draft's dot lights on the minimum alone). `DEFAULT_REBALANCE_RULE` is unchanged (5/25 + `trade`). No migration, no
   rules to publish.
+- **Beside an active plan (SP4, D-SP7, D-SP35, D-SP36)**: `resolvePlanEffects` projects the plan once and reads its last point on
+  the band asked for (`rebandPoint`). The headline says whether the plan is enough («il piano le riporta in banda da {mese}» /
+  «il piano non basta» / «Tutte le classi sono in banda, ma il piano porta X sopra.»), the sentence where it leaves each class
+  and what the model's weights would do; Per classe adds «con il piano: X% a {mese}» (`planEnd`, cure `planShort`). Ordini opens
+  on Revisione, «Versa» is «Soldi in più», and a review not due with nothing to sell is one compact panel
+  (`describeIdleReviewHead`, `describePlanBuys`). Without an active plan nothing changes. Tests: `allocazionePlanVerdict.test.ts`.
 - **Three states per class**, ONE predicate `classBandState(data, band)` → `in | below | above`, the edge in band (the
   same strict comparison as `deriveAction`). `excessToHalfBand` = `(x − (T + b/2)) / 100 × M` on a CONSTANT base, euro
   of EXPOSURE. `buildClassBandRows` (`allocazioneSummary.ts`) gives each active class its state and its cure for the
@@ -361,7 +367,7 @@ Dossier `doc/ribilanciamento-2027/README.md` § 5.3–5.6, § 9.1, D-RB5–D-RB9
   a sub-line (`describeClassCure`), the footer `describePerClasseFooter`.
 - **Regola tile**: three options, the method's sentence and an example on the largest target under the pill
   (`describeRebalanceMethod`), «Ordine minimo» only with `excessOnly`. The Piano opens on Versa unless the method is
-  `trade` (D-RB11). Accumulo's concluded plan adds «I prossimi soldi seguono la regola di ribilanciamento.» without
+  `trade` (D-RB11) or a plan is active (SP4: Revisione). Accumulo's concluded plan adds «I prossimi soldi seguono la regola di ribilanciamento.» without
   `trade`.
 - **Email**: the prompt states the saved rule in its own words and each class's state; the verdict says «fuori dalla
   banda della regola {band}». **PDF**: «Le classi in banda sono N su M con la regola X», never a score.

@@ -29,7 +29,7 @@ import {
  */
 export function ObjectiveBars({ objectives }: { objectives: ObjectiveReport[] }) {
   // The class objectives are ONE row without a track (A4, render): the per-class figures are already
-  // in the «Classi del piano» tile and in the weights table; here only the worst gap is said.
+  // in the «Dove porta il piano» tile and in the weights table; here only the worst gap is said.
   const classRows = objectives.filter((objective) => objective.kind === 'class');
   const classSummary =
     classRows.length > 0

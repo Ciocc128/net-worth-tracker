@@ -185,7 +185,7 @@ export const ACCUMULO_TILE_EYEBROW = 'Accumulo';
 export function describeMonthTileEyebrow(month: MonthKey): string {
   return `Rata di ${monthLabelLong(month, false)}`;
 }
-/** The coming installments, drawn in the room beside a taller Classi del piano (doc/tile-senza-buchi/README.md § 5). */
+/** The coming installments, drawn in the room beside a taller Dove porta il piano (doc/tile-senza-buchi/README.md § 5). */
 export const ACCUMULO_UPCOMING_TITLE = 'Le prossime rate';
 /** «3 acquisti» on a coming installment's row. */
 export function describeUpcomingPurchases(count: number): string {
@@ -969,7 +969,7 @@ export function describeAccumuloVerdict(input: AccumuloVerdictInput): PageVerdic
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Stato vuoto della scheda Accumulo (RV4) e tile «Classi del piano»
+// Stato vuoto della scheda Accumulo (RV4) e tile «Dove porta il piano»
 // ─────────────────────────────────────────────────────────────────────────
 
 export const ACCUMULO_EMPTY_DOES_TITLE = 'Cosa fa';
@@ -1042,7 +1042,9 @@ export function describeAccumuloPreviewLead(preview: { months: number; reserveEu
 
 export const ACCUMULO_CLASSES_TILE_EYEBROW = 'Dove porta il piano';
 /** «oggi → marzo 2028, ai prezzi di oggi» */
-export const describeClassesTileAside = (endMonth: MonthKey): string => `oggi → ${monthLabelLong(endMonth)}, ai prezzi di oggi`;
+/** `compact` = a closed row's header, where two texts share one line: the chart's legend already says «a prezzi di oggi». */
+export const describeClassesTileAside = (endMonth: MonthKey, compact = false): string =>
+  `oggi → ${monthLabelLong(endMonth)}${compact ? '' : ', ai prezzi di oggi'}`;
 export const ACCUMULO_DRIFT_TITLE = 'Scostamento dal target, mese per mese';
 
 // ─────────────────────────────────────────────────────────────────────────

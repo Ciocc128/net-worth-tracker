@@ -22,7 +22,7 @@ import { MONTH_TILE, removeAccumuloFixture, seedAccumuloFixture } from './accumu
 
 const TOUCH_FLOOR = 44;
 const STORAGE_KEY = 'mobile-sections:allocation:accumulo';
-/** Le righe con un piano attivo: Classi del piano sola (RU8: il modello e i criteri sono passati a Strategia, D-ST8). */
+/** Le righe con un piano attivo: Dove porta il piano sola (RU8: il modello e i criteri sono passati a Strategia, D-ST8). */
 const ROW_IDS = ['acc-classi'] as const;
 
 const trigger = (page: Page, id: string) => page.locator(`#${id}-trigger`);
@@ -62,7 +62,7 @@ test.describe('Accumulo, composto per un telefono', () => {
     await expect(cells.nth(0)).toContainText(/^Rata di /);
     await expect(cells.nth(0)).toHaveAccessibleName(/, apre la rata del mese$/);
     await expect(cells.nth(1)).toContainText(/^Investito/);
-    await expect(cells.nth(1)).toHaveAccessibleName(/, apre Classi del piano$/);
+    await expect(cells.nth(1)).toHaveAccessibleName(/, apre Dove porta il piano$/);
     await expect(cells.nth(2)).toContainText(/(sopra|sotto|tutte in soglia)/);
     await expect(cells.nth(2)).toHaveAccessibleName(/, apre il perché$/);
     for (let i = 0; i < 3; i++) {
@@ -81,7 +81,7 @@ test.describe('Accumulo, composto per un telefono', () => {
       expect(box.height, name).toBeGreaterThanOrEqual(TOUCH_FLOOR);
     }
 
-    // «Il resto della pagina», poi la riga chiusa: Classi del piano.
+    // «Il resto della pagina», poi la riga chiusa: Dove porta il piano.
     await expect(page.getByRole('heading', { level: 2, name: 'Il resto della pagina' })).toBeVisible();
     const triggers = page.locator('main [id$="-trigger"]');
     await expect(triggers).toHaveCount(ROW_IDS.length);
@@ -93,16 +93,29 @@ test.describe('Accumulo, composto per un telefono', () => {
     }
   });
 
-  test('«Investito» apre Classi del piano e gli dà il fuoco; la terza cella apre «Il perché»', async ({ page }) => {
+  test('«Investito» apre Dove porta il piano e gli dà il fuoco; la terza cella apre «Il perché»', async ({ page }) => {
     await openAccumulo(page);
     await stripOf(page).getByRole('button', { name: /^Investito/ }).click();
     await expect(trigger(page, 'acc-classi')).toHaveAttribute('aria-expanded', 'true');
     await expect(trigger(page, 'acc-classi')).toBeFocused();
-    await expect(page.getByRole('region', { name: 'Classi del piano' })).toContainText('Oggi e a fine piano');
+    await expect(page.getByRole('region', { name: 'Dove porta il piano' })).toContainText('A fine piano');
 
     await stripOf(page).getByRole('button').nth(2).click();
     await expect(page.getByRole('button', { name: /^Il perché · il rientro nella banda/ })).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText(/tutto il piano è in banda|già in banda|fuori banda/).first()).toBeVisible();
+  });
+
+  test('la catena nomina ogni cifra, e con un piano attivo gli Ordini si aprono su Revisione (SP4)', async ({ page }) => {
+    await openAccumulo(page);
+    const chain = page.getByRole('navigation', { name: 'La catena dei pesi' }).getByRole('link');
+    const labels = ['Target', 'Modello', 'Piano', 'Rata'];
+    for (let i = 0; i < labels.length; i++) await expect(chain.nth(i).getByText(labels[i], { exact: true })).toBeVisible();
+
+    await page.goto('/dashboard/allocation', { waitUntil: 'load' });
+    await page.locator('#alloc-piano-trigger').click({ timeout: 60_000 });
+    const modes = page.getByRole('radiogroup', { name: 'Tipo di piano' });
+    await expect(modes.getByRole('radio', { checked: true })).toHaveText('Revisione');
+    await expect(modes.getByRole('radio', { name: 'Soldi in più' })).toBeVisible();
   });
 
   test('«Rata di …» porta alla rata del mese, che non si chiude mai', async ({ page }) => {
@@ -144,14 +157,14 @@ test.describe('Accumulo, composto per un telefono', () => {
       );
     expect(await orderClasses()).toEqual([]);
 
-    // L'ordine verticale è quello del DOM: la rata del mese, poi Classi del piano.
+    // L'ordine verticale è quello del DOM: la rata del mese, poi Dove porta il piano.
     const names = await page.evaluate(() => {
       const main = document.querySelector('main')!;
       return [...main.querySelectorAll<HTMLElement>('section.rounded-2xl')]
         .filter((el) => el.checkVisibility())
         .map((el) => ({ name: el.getAttribute('aria-label'), top: Math.round(el.getBoundingClientRect().top) }));
     });
-    expect(names.map((s) => s.name)).toEqual([MONTH_TILE, 'Classi del piano']);
+    expect(names.map((s) => s.name)).toEqual([MONTH_TILE, 'Dove porta il piano']);
     expect(names.every((s, i) => i === 0 || s.top >= names[i - 1].top - 1), JSON.stringify(names)).toBe(true);
 
     await page.getByRole('button', { name: 'Apri tutte' }).click();
@@ -163,12 +176,12 @@ test.describe('Accumulo, composto per un telefono', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.locator('main [id$="-trigger"]')).toHaveCount(0);
     await expect(page.getByRole('list', { name: 'Le cifre del verdetto' })).toBeHidden();
-    // A 1440 la rata del mese (7) e Classi del piano (5) sulla stessa riga.
+    // A 1440 la rata del mese (7) e Dove porta il piano (5) sulla stessa riga.
     const desktop = await page.evaluate((tile) => {
       const rect = (label: string) => document.querySelector(`section[aria-label="${label}"]`)!.getBoundingClientRect();
-      return { mese: rect(tile), classi: rect('Classi del piano') };
+      return { mese: rect(tile), classi: rect('Dove porta il piano') };
     }, MONTH_TILE);
-    expect(desktop.classi.left, 'Classi del piano nella colonna destra').toBeGreaterThan(desktop.mese.right - 1);
-    expect(Math.abs(desktop.classi.top - desktop.mese.top), 'Classi del piano alla quota della rata del mese').toBeLessThanOrEqual(1);
+    expect(desktop.classi.left, 'Dove porta il piano nella colonna destra').toBeGreaterThan(desktop.mese.right - 1);
+    expect(Math.abs(desktop.classi.top - desktop.mese.top), 'Dove porta il piano alla quota della rata del mese').toBeLessThanOrEqual(1);
   });
 });
