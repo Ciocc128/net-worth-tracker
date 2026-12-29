@@ -475,7 +475,18 @@ export function describeWithheldMonth({ month, reason }: PeriodMonth & { reason:
   }
 }
 
-/** «100 € a fine luglio 2025 al 10 marzo valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.» */
+/** «al 10 marzo», or «a novembre», «ad aprile 2026»: the year only when the month alone could be another one's. */
+function shortEndLabel({ endMonth, day }: WindowEnd, base: PeriodMonth): string {
+  if (day) return upToDay(dayAndMonth(day));
+  const isWithinAYear = (endMonth.year - base.year) * 12 + endMonth.month - base.month < 12;
+  const month = isWithinAYear ? monthInSentence(endMonth.month) : monthAndYear(endMonth);
+  return `${month.startsWith('a') ? 'ad' : 'a'} ${month}`;
+}
+
+/**
+ * «100 € di luglio 2025 al 10 marzo valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.» Short on purpose: one
+ * more line pushes the first closed row under the fold of a 390 phone (`mobile:budget`).
+ */
 export function describeGrowthOfHundred(input: {
   baseMonth: PeriodMonth;
   end: WindowEnd;
@@ -485,7 +496,7 @@ export function describeGrowthOfHundred(input: {
 }): Narrative {
   const out: Narrative = [
     figure('100 €'),
-    prose(` a fine ${monthAndYear(input.baseMonth)} ${endLabel(input.end)} valgono `),
+    prose(` di ${monthAndYear(input.baseMonth)} ${shortEndLabel(input.end, input.baseMonth)} valgono `),
     signed(indexedEuro(input.portfolioEnd), printed(input.portfolioEnd - 100)),
   ];
   if (input.benchmarkEnd !== null) {

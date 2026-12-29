@@ -403,17 +403,19 @@ describe('describeWithheldMonth (REN15b § 5)', () => {
 describe('describeGrowthOfHundred', () => {
   it('reads 100 € at the base month against the capture day, for both series', () => {
     const r = describeGrowthOfHundred({ baseMonth: { year: 2025, month: 7 }, end: TODAY, portfolioEnd: 107.3, benchmarkEnd: 106.1, benchmarkName: 'Portafoglio 60/40' });
-    expect(plain(r)).toBe('100 € a fine luglio 2025 al 10 luglio valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.');
+    expect(plain(r)).toBe('100 € di luglio 2025 al 10 luglio valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.');
   });
 
   it('names the closing month when the window does not end at the latest snapshot', () => {
     const r = describeGrowthOfHundred({ baseMonth: { year: 2023, month: 12 }, end: { endMonth: { year: 2024, month: 12 }, day: null }, portfolioEnd: 107.3, benchmarkEnd: null, benchmarkName: 'All Weather' });
-    expect(plain(r)).toBe('100 € a fine dicembre 2023 a fine dicembre 2024 valgono 107,3 €.');
+    expect(plain(r)).toBe('100 € di dicembre 2023 a dicembre 2024 valgono 107,3 €.');
+    const toApril = describeGrowthOfHundred({ baseMonth: { year: 2023, month: 12 }, end: { endMonth: { year: 2024, month: 4 }, day: null }, portfolioEnd: 107.3, benchmarkEnd: null, benchmarkName: 'All Weather' });
+    expect(plain(toApril)).toBe('100 € di dicembre 2023 ad aprile valgono 107,3 €.');
   });
 
   it('drops the benchmark clause without a benchmark and colours a loss', () => {
     const r = describeGrowthOfHundred({ baseMonth: { year: 2025, month: 12 }, end: TODAY, portfolioEnd: 96.4, benchmarkEnd: null, benchmarkName: 'Portafoglio 60/40' });
-    expect(plain(r)).toBe('100 € a fine dicembre 2025 al 10 luglio valgono 96,4 €.');
+    expect(plain(r)).toBe('100 € di dicembre 2025 al 10 luglio valgono 96,4 €.');
     expect(r.find((s) => flat(s.text) === '96,4 €')?.sign).toBe('negative');
   });
 

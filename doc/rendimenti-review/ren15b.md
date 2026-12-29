@@ -265,6 +265,7 @@ The page receives **two** sets of trades and dividends: the measured ones (close
 | Attribution (dividends and pension), `computeInvestedCapital` | Measured set |
 | Header, Durata, custom chip, PDF text | Actual day |
 | «Oggi» in the chart and «Presente» in the drawdown | «al 10 marzo» if ready, the month if withheld |
+| «100 €…» in «Rendimento (TWR)» | «di dicembre 2025 al 10 marzo valgono», or «a novembre valgono» if withheld; the year only from twelve months on. Two lines at 390 (`mobile:budget`) |
 | AI commentary | Actual day, measured set. A report already written is discarded when account, period or `captureKey` change (today it survives a close) |
 | PDF | Same figures. Its Cashflow section keeps the **live** rows |
 | YOC, current yield, «Plusvalenze realizzate» | Live set, `dividendEndDate` |
