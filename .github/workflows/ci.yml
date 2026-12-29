@@ -5,7 +5,8 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    # The second branch gathers the calculation core of Rendimenti (D-REN27) and goes away with its release.
+    branches: [main, integrazione/rendimenti-nucleo]
   push:
     branches: [main]
 
