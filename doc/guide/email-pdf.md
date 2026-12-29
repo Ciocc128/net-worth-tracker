@@ -24,13 +24,13 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   iniziale» (the note used to say «sul capitale versato», false), the CAGR beside the TWR and never as its annualised
   form; a «Capitale entrato nella base» row appears when the flows were measured.
 - **Rendimenti reads the COMPLETE series, the other sections the period's** (REN3a, 2026-12-25; `doc/rendimenti-review/ren3a.md`):
-  `performanceSnapshots`, required by type, beside the filtered `snapshots`. The base is resolved on the whole history, then
+  `preparePerformanceData` reads it by itself (REN15b: the page's list can be older), beside the filtered `snapshots` of the dialog. The base is resolved on the whole history, then
   the period is chosen as the page does: current year `YTD`, past year `CUSTOM` January–December, total `ALL`. So the
   December before opens the year. Without it the year opens on its first snapshot and «Durata del periodo» says so.
 - **Drawdown, capital and dividends come from the page's functions, never from the service's own fields** (REN3a):
   `resolveDrawdownStory` (calendar months; `metrics.drawdownDuration` counts snapshots), `summarizeCapitalEntered` («Capitale
   entrato nella base» = measured + cashflow, the pension on its own row) and `sumDistributions` (`lib/utils/returnFlows.ts`: gross and
-  net of what the base paid, up to the flow cutoff; `metrics.totalDividendIncome` is the NET credited). Pinned by
+  net of what the base paid, the running month from the copy of its snapshot; `metrics.totalDividendIncome` is the NET credited). Pinned by
   `__tests__/pdfPerformanceYear.test.ts`, which compares the export with the page on one account.
 - **A verdict over tiles** (2026-09-01): the cover is the report's verdict, not a frontispiece, and every section is
   eyebrow · scope · reading · figures. Words from `lib/utils/pdfNarrative.ts`, chrome from

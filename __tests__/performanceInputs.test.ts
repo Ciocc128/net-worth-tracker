@@ -22,7 +22,7 @@ const { getDocMock, setDocMock, readers } = vi.hoisted(() => ({
     getAssetTransactions: vi.fn(),
     getDividendReceipts: vi.fn(),
     readPerformanceFlows: vi.fn(),
-    fetchExpenseFingerprint: vi.fn(),
+    fetchPerformanceReading: vi.fn(),
   },
 }));
 
@@ -41,9 +41,9 @@ vi.mock('@/lib/services/assetAllocationService', () => ({ getSettings: readers.g
 vi.mock('@/lib/services/assetService', () => ({ getAllAssets: readers.getAllAssets }));
 vi.mock('@/lib/services/pensionContributionService', () => ({ getPensionContributions: readers.getPensionContributions }));
 vi.mock('@/lib/services/assetTransactionService', () => ({ getAssetTransactions: readers.getAssetTransactions }));
-vi.mock('@/lib/services/expenseTotalsClient', () => ({
+vi.mock('@/lib/services/performanceReadingClient', () => ({
   readPerformanceFlows: readers.readPerformanceFlows,
-  fetchExpenseFingerprint: readers.fetchExpenseFingerprint,
+  fetchPerformanceReading: readers.fetchPerformanceReading,
 }));
 vi.mock('@/lib/services/dividendReceiptsService', () => ({ getDividendReceipts: readers.getDividendReceipts }));
 
@@ -51,10 +51,15 @@ import { getAllPerformanceData, resolvePerformanceSetup, resolveYieldPeriods, ty
 import type { Asset, AssetAllocationSettings, MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
 import type { PerformanceData } from '@/types/performance';
+import type { PerformanceReading } from '@/lib/services/performanceReadingClient';
+import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 
 const UID = 'u1';
 const FINGERPRINT = 'v1n3caaaa';
 const NOW = new Date(2026, 9, 4, 12);
+/** October has no snapshot: nothing of the running month is measured. */
+const CAPTURE: RunningMonthCapture = { year: 2026, month: 10, state: 'none', captureKey: 'k1' };
+const READING: PerformanceReading = { fingerprint: FINGERPRINT, capture: CAPTURE };
 
 const ASSETS = [
   { id: 'etf', type: 'etf', name: 'Un ETF', ticker: 'ETF', quantity: 100, currentPrice: 120 },
@@ -110,8 +115,8 @@ beforeEach(() => {
   readers.getPensionContributions.mockResolvedValue([]);
   readers.getAssetTransactions.mockResolvedValue([]);
   readers.getDividendReceipts.mockResolvedValue([]);
-  readers.readPerformanceFlows.mockResolvedValue({ fingerprint: FINGERPRINT, rows: EXPENSES });
-    readers.fetchExpenseFingerprint.mockResolvedValue(FINGERPRINT);
+  readers.readPerformanceFlows.mockResolvedValue({ ...READING, rows: EXPENSES });
+  readers.fetchPerformanceReading.mockResolvedValue(READING);
 });
 
 afterEach(() => {
@@ -126,8 +131,8 @@ describe('getAllPerformanceData with the inputs already read', () => {
 
     vi.clearAllMocks();
     getDocMock.mockResolvedValue({ exists: () => false });
-    readers.readPerformanceFlows.mockResolvedValue({ fingerprint: FINGERPRINT, rows: EXPENSES });
-    readers.fetchExpenseFingerprint.mockResolvedValue(FINGERPRINT);
+    readers.readPerformanceFlows.mockResolvedValue({ ...READING, rows: EXPENSES });
+    readers.fetchPerformanceReading.mockResolvedValue(READING);
     const { data: handedOver } = await getAllPerformanceData(UID, false, INPUTS);
 
     expect(comparable(handedOver)).toEqual(comparable(readHere));
@@ -168,27 +173,27 @@ describe('getAllPerformanceData with the inputs already read', () => {
     await getAllPerformanceData(UID, false, INPUTS);
 
     expect(setDocMock).toHaveBeenCalledTimes(1);
-    expect(setDocMock.mock.calls[0][1].cacheKey).toBe(resolvePerformanceSetup(INPUTS).cacheKeyFor(FINGERPRINT));
+    expect(setDocMock.mock.calls[0][1].cacheKey).toBe(resolvePerformanceSetup(INPUTS, CAPTURE).cacheKeyFor(FINGERPRINT));
   });
 });
 
 describe('getAllPerformanceData and the fingerprint of the expenses (REN12a)', () => {
   const OLD = 'v1n3cold0';
-  const keyFor = (fingerprint: string) => resolvePerformanceSetup(INPUTS).cacheKeyFor(fingerprint);
+  const keyFor = (fingerprint: string) => resolvePerformanceSetup(INPUTS, CAPTURE).cacheKeyFor(fingerprint);
   /** A document stored a minute ago under this key; its data is only told apart by its count. */
   const stored = (cacheKey: string) => ({ exists: () => true, data: () => ({ cacheKey, cachedAt: { toDate: () => new Date(NOW.getTime() - 60_000) }, data: { snapshotCount: 99 } }) });
 
   it('should store under the fingerprint that came with the rows, not under the one asked', async () => {
-    const read = await getAllPerformanceData(UID, false, INPUTS, NOW, OLD);
+    const read = await getAllPerformanceData(UID, false, INPUTS, NOW, { ...READING, fingerprint: OLD });
 
-    expect(read.expenseFingerprint).toBe(FINGERPRINT);
+    expect(read.reading.fingerprint).toBe(FINGERPRINT);
     expect(setDocMock.mock.calls.map(([, document]) => document.cacheKey)).toEqual([keyFor(FINGERPRINT)]);
   });
 
   it('should recompute when the stored payload belongs to other rows', async () => {
     getDocMock.mockResolvedValue(stored(keyFor(OLD)));
 
-    expect((await getAllPerformanceData(UID, false, INPUTS, NOW, FINGERPRINT)).data.snapshotCount).toBe(16);
+    expect((await getAllPerformanceData(UID, false, INPUTS, NOW, READING)).data.snapshotCount).toBe(16);
     expect(readers.readPerformanceFlows).toHaveBeenCalledTimes(1);
   });
 
@@ -196,9 +201,9 @@ describe('getAllPerformanceData and the fingerprint of the expenses (REN12a)', (
     ['asked', null, FINGERPRINT],
     ['read', FINGERPRINT, null],
   ])('should neither trust nor write the cache when the rows %s are unverified', async (_side, asked, read) => {
-    readers.readPerformanceFlows.mockResolvedValue({ fingerprint: read, rows: EXPENSES });
+    readers.readPerformanceFlows.mockResolvedValue({ ...READING, fingerprint: read, rows: EXPENSES });
 
-    const { data } = await getAllPerformanceData(UID, false, INPUTS, NOW, asked);
+    const { data } = await getAllPerformanceData(UID, false, INPUTS, NOW, { ...READING, fingerprint: asked });
 
     expect(data.allTime.hasInsufficientData).toBe(false);
     if (asked === null) expect(getDocMock).not.toHaveBeenCalled();
@@ -206,7 +211,7 @@ describe('getAllPerformanceData and the fingerprint of the expenses (REN12a)', (
   });
 
   it('should still measure when the fingerprint cannot be asked', async () => {
-    readers.fetchExpenseFingerprint.mockRejectedValue(new Error('500'));
+    readers.fetchPerformanceReading.mockRejectedValue(new Error('500'));
 
     expect((await getAllPerformanceData(UID, false, INPUTS)).data.allTime.hasInsufficientData).toBe(false);
     expect(setDocMock).not.toHaveBeenCalled();
@@ -215,7 +220,7 @@ describe('getAllPerformanceData and the fingerprint of the expenses (REN12a)', (
 
 describe('resolveYieldPeriods', () => {
   it('should derive, before the metrics exist, the very windows the metrics will carry', async () => {
-    const { base } = resolvePerformanceSetup(INPUTS);
+    const { base } = resolvePerformanceSetup(INPUTS, CAPTURE);
     const { data } = await getAllPerformanceData(UID, false, INPUTS);
 
     const periods = resolveYieldPeriods(base.snapshots, NOW);

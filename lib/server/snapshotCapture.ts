@@ -62,9 +62,9 @@ function effectMonthOf(data: StoredData): string {
 
 async function readSources(get: (query: Query) => Promise<QuerySnapshot>, userId: string, month: ItalyMonth): Promise<CaptureSources> {
   const start = italyMonthStart(month);
-  const next = italyMonthEnd(month);
+  const end = italyMonthEnd(month);
   const ofMonth = (collection: string, field: string) =>
-    get(adminDb.collection(collection).where('userId', '==', userId).where(field, '>=', start).where(field, '<', next));
+    get(adminDb.collection(collection).where('userId', '==', userId).where(field, '>=', start).where(field, '<=', end));
   const [expenses, trades, dividends, contributions] = await Promise.all([
     ofMonth('expenses', 'date'),
     ofMonth(ASSET_TRANSACTIONS_COLLECTION, 'date'),

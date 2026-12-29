@@ -22,6 +22,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 import { narrativeToText, splitVerdict, type Narrative } from '@/lib/utils/narrative';
+import type { WithheldReason } from '@/lib/utils/runningMonth';
 import type { PerformanceBaseOptions } from '@/lib/utils/performanceBase';
 import type {
   BenchmarkRanking,
@@ -43,7 +44,10 @@ import {
   describeAttributionCoverage,
   describeContributions,
   describeDrawdownDetail,
+  dayAndMonth,
   describeGrowthOfHundred,
+  describeWithheldMonth,
+  upToDay,
   describeMeasurementBase,
   describePerformancePeriod,
   describePeriodAside,
@@ -68,7 +72,8 @@ const ONE_YEAR = {
   numberOfMonths: 12,
 };
 
-const TODAY = { endMonth: { year: 2026, month: 7 }, endsAtLatest: true };
+/** The window closes in the running month, on the day of its snapshot. */
+const TODAY = { endMonth: { year: 2026, month: 7 }, day: '2026-07-10' };
 
 const drawdownRecovered: DrawdownStory = {
   value: -4.1,
@@ -339,16 +344,21 @@ describe('buildPerformanceVerdict — the cut for a phone', () => {
     expect(overflow.restLabel).toBeUndefined();
   });
 
-  it("today's distance from the peak joins the drawdown clause — only when it prints as a figure", () => {
-    const below = buildPerformanceVerdict({ ...baseInput, drawdownToday: { atPeak: false, current: -1.24 } });
-    expect(plain(below.sentence)).toContain('recuperato in 2 mesi; oggi a −1,2% dal massimo del periodo; 9 mesi su 12 positivi.');
+  it("the closing distance from the peak joins the drawdown clause — only when it prints as a figure, and never as «oggi»", () => {
+    const end = { endMonth: { year: 2026, month: 7 }, day: '2026-07-10' };
+    const below = buildPerformanceVerdict({ ...baseInput, closingDrawdown: { end, atPeak: false, current: -1.24 } });
+    expect(plain(below.sentence)).toContain('recuperato in 2 mesi; al 10 luglio a −1,2% dal massimo del periodo; 9 mesi su 12 positivi.');
     expect(below.sentence.find((segment) => flat(segment.text) === '−1,2%')?.sign).toBe('negative');
+    // A window closed earlier names its month (REN15b, ren15b.md § 5).
+    const closed = buildPerformanceVerdict({ ...baseInput, closingDrawdown: { atPeak: false, current: -1.24, end: { endMonth: { year: 2024, month: 12 }, day: null } } });
+    expect(plain(closed.sentence)).toContain('; a fine dicembre 2024 a −1,2% dal massimo del periodo');
+    expect(plain(below.sentence)).not.toContain('oggi');
     // At the peak, or a dip that prints as zero, the chip has no figure and the sentence adds nothing.
-    expect(plain(buildPerformanceVerdict({ ...baseInput, drawdownToday: { atPeak: true, current: 0 } }).sentence)).not.toContain('oggi a');
-    expect(plain(buildPerformanceVerdict({ ...baseInput, drawdownToday: { atPeak: false, current: -0.04 } }).sentence)).not.toContain('oggi a');
+    expect(plain(buildPerformanceVerdict({ ...baseInput, closingDrawdown: { end, atPeak: true, current: 0 } }).sentence)).not.toContain('al 10 luglio a');
+    expect(plain(buildPerformanceVerdict({ ...baseInput, closingDrawdown: { end, atPeak: false, current: -0.04 } }).sentence)).not.toContain('al 10 luglio a');
     // Behind the cut in both branches: after the first «;» without the model too.
-    const noModel = buildPerformanceVerdict({ ...baseInput, benchmark: null, drawdownToday: { atPeak: false, current: -1.24 } });
-    expect(plain(splitVerdict(noModel).rest)).toContain('oggi a −1,2% dal massimo del periodo');
+    const noModel = buildPerformanceVerdict({ ...baseInput, benchmark: null, closingDrawdown: { end, atPeak: false, current: -1.24 } });
+    expect(plain(splitVerdict(noModel).rest)).toContain('al 10 luglio a −1,2% dal massimo del periodo');
   });
 });
 
@@ -369,20 +379,43 @@ describe('PERFORMANCE_CLOSED_ASIDES', () => {
 
 // ─── Tile readings ────────────────────────────────────────────────────────────
 
+describe('the day a window closes on (REN15b B7)', () => {
+  it('elides before 8 and 11 only', () => {
+    expect([dayAndMonth('2026-03-01'), dayAndMonth('2026-03-08'), dayAndMonth('2026-08-11'), dayAndMonth('2026-12-18')].map(upToDay))
+      .toEqual(['al 1 marzo', "all'8 marzo", "all'11 agosto", 'al 18 dicembre']);
+  });
+});
+
+describe('describeWithheldMonth (REN15b § 5)', () => {
+  const said = (reason: WithheldReason) => describeWithheldMonth({ year: 2026, month: 3, reason });
+
+  it('points to a new snapshot only where one repairs it', () => {
+    for (const reason of ['no-copy', 'mismatch', 'moved'] as const) {
+      expect(said(reason)).toBe('Marzo non è ancora compreso: lo sarà dal prossimo snapshot automatico, oppure premi «Crea snapshot» in Panoramica.');
+    }
+    for (const reason of ['oversize', 'future-trade', 'unreadable'] as const) {
+      expect(said(reason)).toBe('Marzo non è compreso: i suoi movimenti non si possono allineare allo snapshot.');
+    }
+    expect(said('unreachable')).toBe('Marzo non è compreso: non è stato possibile leggere i suoi movimenti. Riprova più tardi.');
+  });
+});
+
 describe('describeGrowthOfHundred', () => {
-  it('reads 100 € at the base month against today, for both series', () => {
+  it('reads 100 € at the base month against the capture day, for both series', () => {
     const r = describeGrowthOfHundred({ baseMonth: { year: 2025, month: 7 }, end: TODAY, portfolioEnd: 107.3, benchmarkEnd: 106.1, benchmarkName: 'Portafoglio 60/40' });
-    expect(plain(r)).toBe('100 € a fine luglio 2025 oggi valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.');
+    expect(plain(r)).toBe('100 € di luglio 2025 al 10 luglio valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.');
   });
 
   it('names the closing month when the window does not end at the latest snapshot', () => {
-    const r = describeGrowthOfHundred({ baseMonth: { year: 2023, month: 12 }, end: { endMonth: { year: 2024, month: 12 }, endsAtLatest: false }, portfolioEnd: 107.3, benchmarkEnd: null, benchmarkName: 'All Weather' });
-    expect(plain(r)).toBe('100 € a fine dicembre 2023 a fine dicembre 2024 valgono 107,3 €.');
+    const r = describeGrowthOfHundred({ baseMonth: { year: 2023, month: 12 }, end: { endMonth: { year: 2024, month: 12 }, day: null }, portfolioEnd: 107.3, benchmarkEnd: null, benchmarkName: 'All Weather' });
+    expect(plain(r)).toBe('100 € di dicembre 2023 a dicembre 2024 valgono 107,3 €.');
+    const toApril = describeGrowthOfHundred({ baseMonth: { year: 2023, month: 12 }, end: { endMonth: { year: 2024, month: 4 }, day: null }, portfolioEnd: 107.3, benchmarkEnd: null, benchmarkName: 'All Weather' });
+    expect(plain(toApril)).toBe('100 € di dicembre 2023 ad aprile valgono 107,3 €.');
   });
 
   it('drops the benchmark clause without a benchmark and colours a loss', () => {
     const r = describeGrowthOfHundred({ baseMonth: { year: 2025, month: 12 }, end: TODAY, portfolioEnd: 96.4, benchmarkEnd: null, benchmarkName: 'Portafoglio 60/40' });
-    expect(plain(r)).toBe('100 € a fine dicembre 2025 oggi valgono 96,4 €.');
+    expect(plain(r)).toBe('100 € di dicembre 2025 al 10 luglio valgono 96,4 €.');
     expect(r.find((s) => flat(s.text) === '96,4 €')?.sign).toBe('negative');
   });
 
@@ -541,15 +574,15 @@ describe('describeRealizedGains', () => {
 
 describe('describeCapitalAndMarket', () => {
   it('splits today into paid-in capital and market', () => {
-    expect(plain(describeCapitalAndMarket({ netWorth: 199600, investedBase: 186500, returns: 13100 }, TODAY))).toBe('Dei 199.600 € di oggi, 186.500 € sono capitale immesso e 13.100 € rendimento del mercato.');
+    expect(plain(describeCapitalAndMarket({ netWorth: 199600, investedBase: 186500, returns: 13100 }, TODAY))).toBe('Dei 199.600 € al 10 luglio, 186.500 € sono capitale immesso e 13.100 € rendimento del mercato.');
   });
 
   it('says when the market took away', () => {
-    expect(plain(describeCapitalAndMarket({ netWorth: 180000, investedBase: 183200, returns: -3200 }, TODAY))).toBe('Dei 180.000 € di oggi, 183.200 € sono capitale immesso: il mercato ha tolto 3.200 €.');
+    expect(plain(describeCapitalAndMarket({ netWorth: 180000, investedBase: 183200, returns: -3200 }, TODAY))).toBe('Dei 180.000 € al 10 luglio, 183.200 € sono capitale immesso: il mercato ha tolto 3.200 €.');
   });
 
   it('names the closing month of a window that does not end today', () => {
-    expect(plain(describeCapitalAndMarket({ netWorth: 180000, investedBase: 170000, returns: 10000 }, { endMonth: { year: 2024, month: 12 }, endsAtLatest: false }))).toBe('Dei 180.000 € a fine dicembre 2024, 170.000 € sono capitale immesso e 10.000 € rendimento del mercato.');
+    expect(plain(describeCapitalAndMarket({ netWorth: 180000, investedBase: 170000, returns: 10000 }, { endMonth: { year: 2024, month: 12 }, day: null }))).toBe('Dei 180.000 € a fine dicembre 2024, 170.000 € sono capitale immesso e 10.000 € rendimento del mercato.');
   });
 
   it('picks the plural article on the leading group of the printed amount', () => {

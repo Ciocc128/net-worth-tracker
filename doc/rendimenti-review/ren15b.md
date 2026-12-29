@@ -184,12 +184,12 @@ Cashflow rows typed in the browser stay in two writes (§ 8).
 | No snapshot of the running month, or a document with only a note | `none` |
 | Snapshot and copy with equal `captureId`, all checks passed | `ready` |
 | Snapshot without `captureId`: manual, previous app version, failed copy, dummy | `withheld / no-copy` |
-| Ids differ, for instance an old snapshot restored after a newer capture; a copy of another month | `withheld / mismatch` |
-| Unknown `schemaVersion`, JSON that does not parse, invalid dates or figures, a duplicate id in one source | `withheld / unreadable` |
+| Ids differ, for instance an old snapshot restored after a newer capture; a snapshot or a copy of another month or account | `withheld / mismatch` |
+| Unknown `schemaVersion`, JSON that does not parse, invalid or impossible dates, a row of another month, a missing name or figure (a trade's `priceEur` included), a duplicate id in one source | `withheld / unreadable` |
 | `oversize`, a trade after the capture day, a moved movement (§ 4.3) | `withheld / oversize`, `future-trade`, `moved` |
 | The route does not answer | `withheld / unreachable`, decided by the client |
 
-The checks are: owner, version, year and month, `captureDay` equal to the Italian day of `capturedAt`, `captureId`, and the snapshot's `updatedAt` equal to `capturedAt`. Editing the note alone does not break a pair.
+The checks are: owner, year and month of both documents, version, the month of `capturedAt`, `captureDay` equal to the Italian day of `capturedAt`, `captureId`, and the snapshot's `updatedAt` equal to `capturedAt`. Editing the note alone does not break a pair.
 
 ### 4.2 One answer, one capture
 
@@ -214,6 +214,7 @@ capture: { state, reason?, captureKey, snapshot?, sources?, waiting? }
 4. A payload carries its `captureKey`. Charts, attribution and capital are drawn only with the capture of the same key.
 5. If the route fails, what was read before for the running month is not reused: the month is withheld, `unreachable`. While the first reading is on its way, figures restored from disk stay on screen as «Aggiornato alle…», as today.
 6. The query is keyed by the Italian day. At midnight, and at the return to a page left open, it is asked again. Creating, replacing or restoring a snapshot, «Aggiorna» included, does the same.
+7. The closed months come from the page's lists. When a reading brings another `captureKey`, the lists of snapshots, trades, dividends and contributions read before it was asked are read again before anything is measured. Until then the last view stays, or the skeleton. What counts is when a list was asked, not when its answer arrived: a request still out from before is dropped and made again. Every answer that names the running month counts, the day's reading as the metrics and the custom range, and all are put in the order they were asked: one continues only the last asked before it, and none while another is still out. A late one that names another running month makes the lists read until then old. What was restored from the disk comes before anything asked in this opening, whatever the clock says.
 
 `CACHE_MATH_VERSION` and `PERSIST_CACHE_VERSION` go up by one. The dependent calls stay two, but the first one now holds back the base: it is measured before and after.
 Without the route (the client SDK fallback) the running month is withheld.
@@ -264,6 +265,7 @@ The page receives **two** sets of trades and dividends: the measured ones (close
 | Attribution (dividends and pension), `computeInvestedCapital` | Measured set |
 | Header, Durata, custom chip, PDF text | Actual day |
 | «Oggi» in the chart and «Presente» in the drawdown | «al 10 marzo» if ready, the month if withheld |
+| «100 €…» in «Rendimento (TWR)» | «di dicembre 2025 al 10 marzo valgono», or «a novembre valgono» if withheld; the year only from twelve months on. Two lines at 390 (`mobile:budget`) |
 | AI commentary | Actual day, measured set. A report already written is discarded when account, period or `captureKey` change (today it survives a close) |
 | PDF | Same figures. Its Cashflow section keeps the **live** rows |
 | YOC, current yield, «Plusvalenze realizzate» | Live set, `dividendEndDate` |
@@ -397,7 +399,7 @@ Three pull requests (D-REN81):
 
 1. **Complete writes** (§ 3.4), useful by itself: pension contributions, correction of a paid dividend, `settlementSkipped`. Code written 2026-12-27.
 2. **Writer**, on main when approved. Code written 2026-12-28. Nobody reads it, so no figure changes, and copies already exist when the reader arrives. It touches the evening snapshot, so it has its own gates below.
-3. **Reader**, only in the integration branch of the core (REN15b + REN1 + REN16, one release, D-REN27).
+3. **Reader**, only in the integration branch of the core, `integrazione/rendimenti-nucleo` (REN15b + REN1 + REN16, one release, D-REN27). Code written 2026-12-29.
 
 Published by hand by Giorgio **before 2**: the index `assetTransactions(userId, date)` and the exemption of `rows`. Done on 2026-12-28.
 
@@ -412,6 +414,24 @@ What the code of 2 settles, beyond the text above:
 - The cron's record keeps, per account, `capture` and `snapshotMs` (`npm run cron:status`).
 - `mirror:seed` copies the document and `mirror:remove` deletes it. The other seeds write no copy: until task 3 nobody reads it, and they join there. `account:remove` does not exist yet: when it does, it reads the backup registry.
 - `npm run snapshot-capture:check` measures the gates below: `--email` on one account, reading only; `--prova` on an invented one, written and deleted.
+
+What the code of 3 settles, beyond the text above:
+
+- `captureKey` also covers the payments that wait and the rows left out of the copy: a row that is written moves the figures at the next opening.
+- The yields wait for the first reading too, because their windows depend on it. They still leave together with the metrics.
+- The last day of a dividend is the earlier of now and the end of the closing measured month.
+- When the server does not answer, the line of § 5 appears only if the list holds a snapshot of the running month. Otherwise nothing is missing.
+- An AI report open while its figures change is hidden, with the reason and «Rigenera». It is never asked again by itself, because it costs: only a click asks, also when the dialog is mounted again after a wait.
+- A reading keeps `since`, when its running month was first found (rule 7). An older list is read again once per new running month, not at every opening.
+- The order of two requests does not depend on the device's clock (`lib/query/listReads.ts`), and lists read again on purpose count as aligned: a clock set back never leaves the page waiting.
+- The page draws a view only whole: metrics, inputs and yields of the same windows. When the route stops answering, a view that measured the running month goes at once.
+- The PDF reads the complete series of snapshots itself. The list of the page that opens the dialog may be older than the reading.
+- More than 500 expenses changed since the copy are read in pages, never cut (B21).
+- The seeds that write a snapshot of the running month write its copy too (`scripts/lib/pairRunningMonth.ts`).
+
+- What only Rendimenti reads stays out of `expenseTotalsClient.ts`, which most pages load: with it inside, Impostazioni, Hall of Fame, FIRE and Traguardi went over their ceiling.
+
+Measured on 2026-12-29 (`perf:build` in the cloud, integration branch before and after, same session): `/dashboard/performance` 694.6 → 696.6 KB gz, 698.2 after the reviews, ceiling 697 → 699; the other routes within 0.3 KB. Mac round done on 2026-12-29 on `0b3cc8bc`: same figure, ceiling confirmed by Giorgio, `mobile:budget` green on Rendimenti (390: 1.75 screens, 2 tiles); its other reds, on Cashflow and Allocazione, are the same on the base.
 
 Gates of the writer, with invented data:
 
@@ -432,7 +452,7 @@ Rolling back the reader needs nothing. Rolling back the writer leaves valid pair
 
 Main files. Writes: `lib/services/pensionContributionService.ts` and its new route, `lib/hooks/usePensionContributions.ts`, `app/api/dividends/[dividendId]/route.ts`, `lib/services/dividendIncomeService.ts`, `lib/utils/cashSettlement.ts`, `lib/server/cashSettlement.ts`, `lib/server/assetTransactionUseCase.ts`. Writer: `lib/server/portfolioSnapshot.ts`, `lib/utils/snapshotDocument.ts`,
 `app/api/cron/monthly-snapshot/route.ts`, new `lib/utils/runningMonthCapture.ts` and `lib/server/snapshotCapture.ts`. Reader: `lib/server/performanceExpenses.ts`, `lib/utils/performanceExpenses.ts`,
-`app/api/performance/expenses/route.ts`, `lib/services/expenseTotalsClient.ts`, `lib/query/performanceQueries.ts`, `lib/hooks/usePerformanceData.ts`, `lib/hooks/useSnapshots.ts`, `lib/services/performanceService.ts`,
+`app/api/performance/expenses/route.ts`, `lib/services/performanceReadingClient.ts`, `lib/query/performanceQueries.ts`, `lib/hooks/usePerformanceData.ts`, `lib/hooks/useSnapshots.ts`, `lib/services/performanceService.ts`,
 `lib/utils/returnFlows.ts`, `lib/utils/portfolioFlows.ts`, `lib/utils/performanceBase.ts`, `lib/utils/performanceAttribution.ts`, `lib/services/pdfDataService.ts`, `components/pdf/sections/PerformanceSection.tsx`,
 `app/dashboard/performance/page.tsx`, `components/performance/AIAnalysisDialog.tsx`, `app/api/ai/analyze-performance/route.ts`.
 
@@ -454,6 +474,9 @@ Gates of all three: `tsc`, eslint, Vitest in both time zones, emulator suite, `p
 - B8: a closed month counts whole, even if its value was taken on the last evening, and rows with no certain day count there. This is D-RM4 and D-IM8, unchanged.
 - A correction to a closed month, a deletion or a move to the future included, enters at once, while the balance it moves enters the running month at the next capture.
 - Accounts settled as missing before § 3.4 have no mark. A tab still open on the previous version can record a contribution in several writes.
+- A list and the reading asked together are not one instant: a movement that changes month in the seconds between the two can be counted twice, or not at all, until the running month changes again or «Aggiorna». The same if the page is reloaded in the instant between a late answer and its new request.
+- A running month that changes and comes back between two readings leaves no trace: a list read by another page in between is taken as good until the next change or «Aggiorna».
+- R3c, its own task: a question out over midnight answers late with another running month, the metrics answered in between, the movement goes and comes back, and the app is reopened before the next reading. The late answer corrects the log in memory but not the reading on the disk, and a movement can count twice until the next change or «Aggiorna».
 - Documents recreated by a restore of the backup have a new `createTime`: a conflict older than the restore is not seen.
 
 ## 9. To prove before the code
@@ -548,3 +571,39 @@ Codex, review of the code of PR 2 (#412) on `29b23b7e`, 2026-12-28. Verdict: not
 | T2 `Timestamp.toDate()` rounds: the last instant of 31 March is read as 1 April, for the day and for the month of a contribution | Blocking | `calendarDate` cuts to the millisecond; the stored and compared time stays whole |
 | T3 `--prova` cleans up while the snapshot can still write | Blocking | `waitForAll`: the clean-up waits for both operations. The trial of 2026-12-28 ran before this and ended with no error, so the case did not occur |
 | T4 The log says «copied» also when the copy was not published | Not blocking | Two messages |
+
+Codex, review of the code of PR 3 (#421) on `d9982b5c`, 2026-12-29. Verdict: not approvable. All findings confirmed on the code and fixed, each blocking one with a test that fails without the fix:
+
+| Finding | Disposition |
+| --- | --- |
+| D1 Snapshot of another owner or month | § 4.1: both documents are checked, and the month of `capturedAt` |
+| D2 Copied row dated in another month, or without `priceEur` | `unreadable`. A contribution is checked on the month it moved the fund |
+| D3 Page open across midnight, March closed on the old value | § 4.2 rule 7: +50%, never +1%. Same rule for the PDF |
+| B1 Dividend moved and recaptured by another session, counted twice | § 4.2 rule 7: 50, never 100; the opposite move is not lost |
+| D4 A second AI report without a click | The click is taken once; a dialog mounted again asks for nothing |
+| B2 Metrics of March with the yields of February | A view holds its own yields, and goes when the route stops answering |
+| D5 The day of the end missing in the PDF | Printed always, in «Durata del periodo» |
+| N1, N2 Tests narrower than their case | B11 reads the daily cells; C7, A15 and C12 test the whole case |
+
+**Check of the corrections**: Codex, on `b85eddb1`, 2026-12-29. Verdict: not approvable. D1, D2, D4, D5, B2, N1 and N2 closed; D3 and B1 open for a request already out. Fixed, each with a test:
+
+| Finding | Disposition |
+| --- | --- |
+| R1 A list asked before the change and answered after it counts as new | The instant of the request decides, § 4.2 rule 7 |
+| R2 The clock set back: aligned lists that never look aligned, an endless wait | A completed alignment is enough, and the order of requests only goes forward |
+| AI click lost when the dialog is closed and reopened during a slow sign-in | Older than this PR, not blocking: left out |
+
+**Check of R1 and R2**: Codex, on `44526765`, 2026-12-29, a third round chosen by Giorgio (exception to D-WF-27). R1 and R2 closed. One blocking finding left, fixed with its tests:
+
+| Finding | Disposition |
+| --- | --- |
+| R3 Yesterday's reading, answered after today's, vouches for lists of another running month: 100 instead of 50 | Readings are ordered by when they were asked (`asked`), kept apart from `since`, § 4.2 rule 7 |
+
+**Check of R3**: Codex, on `da166b3c`, 2026-12-29, a fourth round chosen by Giorgio. R3 closed in its own sequence, two variants left, both blocking. Patching one path at a time was not enough: the answers that name the running month now go through one place (`lib/query/readingOrder.ts`).
+
+| Finding | Disposition |
+| --- | --- |
+| R3a The app reopened with the clock set back: a restored reading looks later than the new one | The page's clock starts after everything restored |
+| R3b The custom range sees the change, but is not looked for among the questions still out | Metrics and custom range are asked and settled in the same log as the day's reading |
+
+**Last check**: Codex, on `08970305`, 2026-12-29. Verdict: approvable. R3a and R3b closed. Giorgio's rule for this round: only an error of normal use blocks, a rare case becomes its own task. One left, R3c (§ 8).

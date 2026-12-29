@@ -31,6 +31,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { allowUser } from './lib/allowUser';
+import { pairRunningMonth } from './lib/pairRunningMonth';
 import { rebuildExpenseTotalsFor } from './lib/rebuildExpenseTotals';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) {
@@ -564,6 +565,7 @@ async function main(): Promise<void> {
   await seedFamilyMember();
   await seedContributions();
   await seedSnapshots();
+  await pairRunningMonth(db, TEST_UID);
   console.info('\nDone.\n');
 }
 

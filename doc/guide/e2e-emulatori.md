@@ -170,7 +170,7 @@ the rules permitting the writes, real `Timestamp` values surviving `removeUndefi
   gap cell and the Benchmark row depend on nothing outside the emulator — Yahoo and Frankfurter included; the failed-row
   test aborts the six instead (`retry: 1`: each is asked twice, then fails for good). `**/api/ai/**` is routed to a
   counter that must read 0 at the end of the file: no test opens «Analizza con AI». A sentence rendered by
-  `NarrativeSegments` is matched on its PROSE («a fine maggio 2026 oggi valgono»), never on `/^100 €/`: the unit is its
+  `NarrativeSegments` is matched on its PROSE («di maggio 2026 a luglio valgono»), never on `/^100 €/`: the unit is its
   own span, so «100» and «€» are two text nodes (seen red that day).
 - **Cashflow's composition specs bend the base fixture through the emulator's REST API and undo it** (2026-10-12,
   `e2e/mobile-composition.cashflow.mobile.spec.ts` on `mobile`, `…cashflow.split.mobile.spec.ts` on `split-mobile`): a

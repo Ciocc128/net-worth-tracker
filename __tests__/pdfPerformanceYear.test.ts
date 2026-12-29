@@ -1,22 +1,23 @@
 /**
  * The Rendimenti section of the PDF measures the page's year (REN3a, doc/rendimenti-review/ren3a.md § 4).
- * Every case goes through `fetchPDFData` with the two series the dialog hands over, the year's slice and
- * the complete one, and reads the figures the section prints. Reference values worked out by hand.
+ * Every case goes through `fetchPDFData` with the year's slice the dialog hands over and the complete series the
+ * service reads, and looks at the figures the section prints. Reference values worked out by hand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
 const io = vi.hoisted(() => ({
   rows: [] as unknown[],
+  snapshots: [] as unknown[],
   settings: {} as Record<string, unknown>,
   dividends: [] as unknown[],
   contributions: [] as unknown[],
   trades: [] as unknown[],
+  capture: null as unknown,
 }));
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
-vi.mock('@/lib/services/expenseTotalsClient', () => ({
-  readPerformanceFlows: async () => ({ fingerprint: 'v1', rows: io.rows }),
-  fetchExpenseFingerprint: vi.fn(),
+vi.mock('@/lib/services/performanceReadingClient', () => ({
+  readPerformanceFlows: async () => ({ fingerprint: 'v1', rows: io.rows, capture: io.capture }),
 }));
 vi.mock('@/lib/services/assetAllocationService', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -24,6 +25,7 @@ vi.mock('@/lib/services/assetAllocationService', async (importOriginal) => ({
 }));
 vi.mock('@/lib/services/pensionContributionService', () => ({ getPensionContributions: async () => io.contributions }));
 vi.mock('@/lib/services/assetTransactionService', () => ({ getAssetTransactions: async () => io.trades }));
+vi.mock('@/lib/services/snapshotService', () => ({ getUserSnapshots: async () => io.snapshots }));
 vi.mock('@/lib/services/dividendReceiptsService', () => ({ getDividendReceipts: async () => io.dividends }));
 vi.mock('@/lib/services/marketAnchorsReadService', () => ({ readMarketAnchors: async () => undefined }));
 vi.mock('@/lib/services/performanceYieldsService', () => ({ fetchPerformanceYields: async () => ({}) }));
@@ -37,6 +39,8 @@ import { filterSnapshotsByTime } from '@/lib/utils/pdfTimeFilters';
 import { buildReturnFlowAdjustments, sumDistributions } from '@/lib/utils/returnFlows';
 import type { Asset, MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
 import type { PDFDataContext, PerformanceData, SectionSelection } from '@/types/pdf';
 
 const DIV = 'dividendi';
@@ -63,15 +67,30 @@ const CONTO = asset('conto', { type: 'cash', assetClass: 'cash' });
 const CASA = asset('casa', { type: 'realestate', assetClass: 'realestate', allocationRole: 'excluded' });
 const FONDO = asset('fondo', { type: 'pensionFund' });
 
-/** The context as the dialog builds it: the year's slice beside the complete series. */
-const contextFor = (series: MonthlySnapshot[], assets: Asset[], year?: number): PDFDataContext =>
-  ({
+/** The context as the dialog builds it: the year's slice. The complete series is what the database holds. */
+const contextFor = (series: MonthlySnapshot[], assets: Asset[], year?: number): PDFDataContext => {
+  io.snapshots = series;
+  return {
     userId: 'u', userName: 'x', generatedAt: new Date(), assets, allocationTargets: {},
     snapshots: year === undefined ? series : filterSnapshotsByTime(series, 'yearly', year),
-    performanceSnapshots: series,
-  }) as PDFDataContext;
+  } as PDFDataContext;
+};
+
+/** What the server answers for November 2026: its snapshot, with the movements dated by the snapshot's day. */
+function captureOf(series: MonthlySnapshot[]): RunningMonthCapture {
+  const month = { year: 2026, month: 11 };
+  const snapshot = series.find((s) => s.year === 2026 && s.month === 11);
+  if (!snapshot) return { ...month, state: 'none', captureKey: 'none' };
+  const day = getItalyDateIso(snapshot.createdAt);
+  const seen = (list: unknown[], field: string) => list
+    .filter((item) => { const at = getItalyDateIso((item as Record<string, Date>)[field]); return at.slice(0, 7) === '2026-11' && at <= day; })
+    .map((item, index) => ({ id: `${field}-${index}`, ...JSON.parse(JSON.stringify(item)) }));
+  const sources = { expenses: seen(io.rows, 'date'), trades: seen(io.trades, 'date'), dividends: seen(io.dividends, 'paymentDate'), contributions: seen(io.contributions, 'date') };
+  return { ...month, state: 'ready', captureKey: 'k', captureDay: day, snapshot: JSON.parse(JSON.stringify(snapshot)), sources };
+}
 
 async function exportYear(series: MonthlySnapshot[], year: number | undefined, assets: Asset[] = []): Promise<PerformanceData> {
+  io.capture = captureOf(series);
   const data = await fetchPDFData('u', contextFor(series, assets, year), { ...none, performance: true }, year === undefined ? 'total' : 'yearly', year);
   expect(data.performance).toBeDefined();
   return data.performance!;
@@ -106,7 +125,7 @@ describe('the year is opened by the December before it (R03)', () => {
     expect(data.metrics.timeWeightedReturn).toBeCloseTo(10, 9);
     expect(data.metrics.numberOfMonths).toBe(12);
     expect(data.periodLabel).toBe('Anno 2025');
-    expect(printed(data)['Durata del periodo']).toBe('1 anno | finestra analizzata');
+    expect(printed(data)['Durata del periodo']).toBe('1 anno | finestra analizzata, fino al 31 dicembre');
   });
 
   it('P2 — no December: Jan 2200, Dec 2420 is +10% in 11 months, not reaching back to November', async () => {
@@ -152,7 +171,7 @@ describe('the drawdown in calendar months (R13)', () => {
     expect(closed['Durata del drawdown']).toBe('1 anno | 12/24 - 12/25, fine periodo');
     expect(closed['Tempo di recupero']).toBe('N/D | non ancora');
     const latest = printed(await exportYear(year, 2025));
-    expect(latest['Durata del drawdown']).toBe('1 anno | 12/24 - Presente');
+    expect(latest['Durata del drawdown']).toBe('1 anno | 12/24 - 12/25, fine periodo');
   });
 
   it('no fall prints N/D three times', async () => {
@@ -239,7 +258,43 @@ describe('dividends gross and net (T04), capital with its corrections (R14)', ()
     io.dividends = [receipt({ paymentDate: noon(2026, 11, 20), expenseId: undefined })];
     expect((await exportYear(series, 2026, all)).distributions).toEqual({ gross: 0, net: 0 });
     io.dividends = [receipt({ paymentDate: noon(2026, 11, 5), expenseId: undefined })];
-    expect((await exportYear(series, 2026, all)).distributions).toEqual({ gross: 50, net: 37 });
+    const data = await exportYear(series, 2026, all);
+    expect(data.distributions).toEqual({ gross: 50, net: 37 });
+    // B7: the report says the day, never «Presente».
+    expect(data.endDay).toBe('2026-11-10');
+    expect(printed(data)['Durata del periodo']).toMatch(/finestra analizzata, fino al 10 novembre$/);
+  });
+
+  it('C7 — an expense of 100 and a purchase of 300 after the snapshot: Cashflow prints the first, Rendimenti neither', async () => {
+    const series = [snap(2026, 10, [['etf', 1000], ['conto', 500], HOUSE]), snap(2026, 11, [['etf', 1100], ['conto', 500], HOUSE], 10)];
+    const context = contextFor(series, all);
+    const sections = { ...none, performance: true, cashflow: true };
+    io.rows = [row('rent', noon(2026, 11, 5), 'variable', -50)];
+    io.capture = captureOf(series);
+    const before = await fetchPDFData('u', context, sections, 'total');
+    io.rows = [...io.rows, row('new', noon(2026, 11, 15), 'variable', -100)];
+    io.trades = [{ id: 't', userId: 'u', assetId: 'etf', type: 'buy', date: noon(2026, 11, 15), quantity: 3, pricePerUnit: 100, priceEur: 100, linkedCashAssetId: 'conto', createdAt: noon(2026, 11, 15) }];
+    const after = await fetchPDFData('u', context, sections, 'total');
+    expect([before.cashflow!.totalExpenses, after.cashflow!.totalExpenses].map(Math.abs)).toEqual([50, 150]);
+    expect(after.performance).toEqual(before.performance);
+    // 1500 → 1600 in the base, the house out: the 100 of the rise, and nothing of the purchase.
+    expect(after.performance!.metrics).toMatchObject({ startNetWorth: 1500, endNetWorth: 1600 });
+  });
+
+  it('B3 — with November left out and no fall, the report still says the day it stops at: 31 October', async () => {
+    const context = contextFor([snap(2026, 9, 1000), snap(2026, 10, 1100), snap(2026, 11, 5000)], []);
+    io.capture = { year: 2026, month: 11, state: 'withheld', reason: 'no-copy', captureKey: 'k' };
+    const { performance } = await fetchPDFData('u', context, { ...none, performance: true }, 'total');
+    expect(performance).toMatchObject({ drawdown: null, endDay: null });
+    expect(printed(performance!)['Durata del periodo']).toBe('1 mese | finestra analizzata, fino al 31 ottobre');
+  });
+
+  it('a page left open since October hands over 1010 for it, the database holds 1500: +50%, never +1%', async () => {
+    vi.setSystemTime(noon(2026, 11, 1));
+    const context = contextFor([snap(2026, 9, 1000), snap(2026, 10, 1500)], []);
+    io.capture = { year: 2026, month: 11, state: 'none', captureKey: 'k' };
+    const open = { ...context, snapshots: [snap(2026, 9, 1000), snap(2026, 10, 1010)] };
+    expect((await fetchPDFData('u', open, { ...none, performance: true }, 'total')).performance!.metrics.roi).toBeCloseTo(50, 6);
   });
 });
 
@@ -278,12 +333,13 @@ describe('one account, the PDF beside the page', () => {
     const now = new Date();
     const setup = resolvePerformanceSetup(
       { snapshots: series, settings: io.settings, assets, contributions: io.contributions, trades: [], dividends: io.dividends } as unknown as PerformanceInputs,
+      captureOf(series),
       now
     );
     const { base } = setup;
     const page = await calculatePerformanceForPeriod(
       'u', base.snapshots, period, setup.riskFreeRate, start, end, io.rows as Expense[], setup.dividendCategoryId,
-      base.pensionFlows, base.portfolioFlows, setup.returnFlows, now
+      base.pensionFlows, base.portfolioFlows, setup.returnFlows, now, setup.captureDay
     );
     const pdf = await exportYear(series, year, assets);
 
@@ -302,7 +358,8 @@ describe('one account, the PDF beside the page', () => {
     const sections: SectionSelection = { portfolio: true, allocation: true, history: true, cashflow: true, performance: false, fire: true, summary: true };
     const context = contextFor(series, assets, 2025);
     const withSeries = await fetchPDFData('u', context, sections, 'yearly', 2025);
-    const sliceOnly = await fetchPDFData('u', { ...context, performanceSnapshots: context.snapshots }, sections, 'yearly', 2025);
+    io.snapshots = context.snapshots;
+    const sliceOnly = await fetchPDFData('u', context, sections, 'yearly', 2025);
     expect(withSeries).toEqual(sliceOnly);
     expect(withSeries.history!.netWorthEvolution).toHaveLength(3);
     expect(withSeries.summary!.dataCompleteness.snapshotCount).toBe(3);

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 /**
  * F08 step 1 (doc/rendimenti-misura/README.md § 7, «Passo 1»): which movements are flows.
  * B1 a distribution paid inside the base is return; B2 the return is gross of tax and net of trading
- * fees in both branches; B3 the running month's rows stop at the snapshot's capture day.
+ * fees in both branches; B3 the running month counts the movements of its snapshot's copy, never the live ones (REN15b).
  * The figures are the dossier's hand values (invented, round: WORKFLOW.md rule 7).
  */
 
@@ -16,7 +16,8 @@ vi.mock('@/lib/services/dividendReceiptsService', () => ({}));
 import { calculatePerformanceForPeriod } from '@/lib/services/performanceService';
 import { resolvePerformanceBase } from '@/lib/utils/performanceBase';
 import { attributePeriodReturn, sumDividendsByAsset, type DividendReceipt } from '@/lib/utils/performanceAttribution';
-import { buildReturnFlowAdjustments, resolveFlowCutoff, type ReturnFlowContext } from '@/lib/utils/returnFlows';
+import { buildReturnFlowAdjustments, type ReturnFlowContext } from '@/lib/utils/returnFlows';
+import { measuredExpenses, measuredInputs, type RunningMonthCapture } from '@/lib/utils/runningMonth';
 import { externalFlowOf } from '@/lib/utils/cashFlowMap';
 import type { Asset, AssetAllocationSettings, MonthlySnapshot } from '@/types/assets';
 import type { Expense } from '@/types/expenses';
@@ -233,49 +234,39 @@ describe('B2 — gross of tax, net of trading fees, in both branches', () => {
   });
 });
 
-describe('B3 — the running month stops at the capture day', () => {
-  it('T4 — a salary in the calendar for the 27th, snapshot of the 10th: ROI 0, TWR 0, contributions 0', async () => {
-    const snapshots = [plain(2026, 10, 10000), plain(2026, 11, 10000, new Date('2026-11-10T18:00:00Z'))];
-    const salary = expense('s', new Date(2026, 10, 27, 12), 'income', 2000);
-    const metrics = await measure({ snapshots, assets: [], expenses: [salary] });
+describe('B3 — the running month counts what its snapshot saw', () => {
+  /** November read through its copy: the live rows of the month never count. */
+  const running = async (netWorth: number, copied: Expense[], live: Expense[]) => {
+    const capture: RunningMonthCapture = {
+      year: 2026, month: 11, state: 'ready', captureKey: 'k', captureDay: '2026-11-10',
+      snapshot: { userId: 'u', year: 2026, month: 11, totalNetWorth: netWorth, liquidNetWorth: netWorth, illiquidNetWorth: 0 },
+      sources: { expenses: copied.map((e) => JSON.parse(JSON.stringify(e))), trades: [], dividends: [], contributions: [] },
+    };
+    const now = new Date();
+    const { snapshots } = measuredInputs({ snapshots: [plain(2026, 10, 10000)], trades: [], dividends: [], contributions: [] }, capture, now);
+    return measure({ snapshots, assets: [], expenses: measuredExpenses(live, capture, now) });
+  };
+  const salary = expense('s', new Date(2026, 10, 5, 12), 'income', 2000);
+
+  it('T4 — a salary only in the calendar: ROI 0, TWR 0, contributions 0', async () => {
+    const metrics = await running(10000, [], [salary]);
     expect(metrics.roi).toBeCloseTo(0, 9);
     expect(metrics.timeWeightedReturn).toBeCloseTo(0, 9);
     expect(metrics.netCashFlow).toBe(0);
   });
 
-  it('T4 control — the same salary dated the 5th, snapshot at 12.000 €: flow +2.000, ROI 0', async () => {
-    const snapshots = [plain(2026, 10, 10000), plain(2026, 11, 12000, new Date('2026-11-10T18:00:00Z'))];
-    const salary = expense('s', new Date(2026, 10, 5, 12), 'income', 2000);
-    const metrics = await measure({ snapshots, assets: [], expenses: [salary] });
-    expect(flowOf(metrics)).toBe(2000);
-    expect(metrics.roi).toBeCloseTo(0, 9);
-  });
-
-  it('the cap is the capture day, not today: a snapshot left on the 3rd ignores a row of the 5th', async () => {
-    const snapshots = [plain(2026, 10, 10000), plain(2026, 11, 10000, new Date('2026-11-03T18:00:00Z'))];
-    const metrics = await measure({ snapshots, assets: [], expenses: [expense('s', new Date(2026, 10, 5, 12), 'income', 2000)] });
-    expect(metrics.netCashFlow).toBe(0);
-    expect(metrics.roi).toBeCloseTo(0, 9);
+  it('T4 control — the same salary in the copy, snapshot at 12.000 €: flow +2.000, ROI 0, also once deleted live', async () => {
+    for (const live of [[salary], []]) {
+      const metrics = await running(12000, [salary], live);
+      expect(flowOf(metrics)).toBe(2000);
+      expect(metrics.roi).toBeCloseTo(0, 9);
+    }
   });
 
   it('a closed month counts whole, whenever its snapshot was written', async () => {
     const snapshots = [plain(2026, 9, 10000), plain(2026, 10, 12000, new Date('2026-10-20T18:00:00Z'))];
     const metrics = await measure({ snapshots, assets: [], expenses: [expense('s', new Date(2026, 9, 27, 12), 'income', 2000)] });
     expect(metrics.netCashFlow).toBe(2000);
-  });
-
-  it('resolveFlowCutoff: end of the Italian capture day for the running month, null otherwise', () => {
-    const running = [plain(2026, 10, 1), plain(2026, 11, 1, new Date('2026-11-10T18:00:00Z'))];
-    expect(resolveFlowCutoff(running, new Date())?.toISOString()).toBe('2026-11-10T22:59:59.999Z');
-    expect(resolveFlowCutoff([plain(2026, 10, 1)], new Date())).toBeNull();
-    // No capture instant: today.
-    const noCapture = [{ ...plain(2026, 11, 1), createdAt: undefined } as unknown as MonthlySnapshot];
-    expect(resolveFlowCutoff(noCapture, new Date())?.toISOString()).toBe('2026-11-10T22:59:59.999Z');
-  });
-
-  it('resolveFlowCutoff reads snapshotCapturedAt (F07 RI4): updatedAt, not the month\'s first createdAt', () => {
-    const rewritten = { ...plain(2026, 11, 1, new Date('2026-11-01T18:00:00Z')), updatedAt: new Date('2026-11-09T18:00:00Z') } as MonthlySnapshot;
-    expect(resolveFlowCutoff([plain(2026, 10, 1), rewritten], new Date())?.toISOString()).toBe('2026-11-09T22:59:59.999Z');
   });
 });
 

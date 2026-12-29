@@ -7,6 +7,9 @@ import { deserializeFromPersist, serializeForPersist } from '@/lib/utils/queryPe
 import { PERSIST_CACHE_VERSION } from '@/lib/constants/persistCache';
 import type { PerformanceData } from '@/types/performance';
 import type { PerformanceInputs } from '@/lib/services/performanceService';
+import type { PerformanceReading } from '@/lib/services/performanceReadingClient';
+import type { RunningMonthCapture } from '@/lib/utils/runningMonth';
+import { italyMonthOf } from '@/lib/utils/expenseTotals';
 import type { MonthlySnapshot } from '@/types/assets';
 
 // A single emulator hosts the three independent processes (Rome writes, UTC and New York read).
@@ -63,8 +66,10 @@ describe.skipIf(!enabled)('REN11 C8/C9 cross-process performance cache', () => {
   it('writes and restores August by key through Firestore and the persisted query codec', async () => {
     const { getAllPerformanceData, prepareMonthlyReturnsHeatmap, resolvePerformanceSetup } = await import('@/lib/services/performanceService');
     const { queryKeys } = await import('@/lib/query/queryKeys');
-    const setup = resolvePerformanceSetup(inputs, NOW);
-    const keyOf = (fingerprint: string) => queryKeys.performance.data(OWNER, setup.cacheKeyFor(fingerprint));
+    // December has no snapshot: nothing of the running month is measured.
+    const captureOf = (now: Date): RunningMonthCapture => ({ ...italyMonthOf(now), state: 'none', captureKey: `none-${now.getTime()}` });
+    const setup = resolvePerformanceSetup(inputs, captureOf(NOW), NOW);
+    const keyOf = (reading: PerformanceReading) => queryKeys.performance.data(OWNER, setup.withCapture(reading.capture).cacheKeyFor(reading.fingerprint));
     const fingerprintKey = queryKeys.expenses.fingerprint(OWNER);
     const cache = admin.collection('performance-cache').doc(OWNER);
     const expense = admin.collection('expenses').doc(OWNER);
@@ -78,12 +83,12 @@ describe.skipIf(!enabled)('REN11 C8/C9 cross-process performance cache', () => {
         await admin.collection('expense-totals-meta').doc(OWNER).set({ userId: OWNER, lastVerifiedAt: Timestamp.fromMillis(Date.now() - 60_000) });
         // An entry of an older formula must be ignored, even though its age is within TTL.
         await cache.set({ userId: OWNER, cacheKey: 'v11-fork-old', cachedAt: Timestamp.now(), data: {} });
-        const { data: cold, expenseFingerprint } = await getAllPerformanceData(OWNER, false, inputs, NOW);
-        expect(expenseFingerprint).not.toBeNull();
+        const { data: cold, reading } = await getAllPerformanceData(OWNER, false, inputs, NOW);
+        expect(reading.fingerprint).not.toBeNull();
         checkAugust(cold);
-        await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(setup.cacheKeyFor(expenseFingerprint)), { timeout: 5000 });
-        queryClient.setQueryData(fingerprintKey, expenseFingerprint);
-        queryClient.setQueryData(keyOf(expenseFingerprint!), cold);
+        await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(setup.withCapture(reading.capture).cacheKeyFor(reading.fingerprint)), { timeout: 5000 });
+        queryClient.setQueryData(fingerprintKey, reading);
+        queryClient.setQueryData(keyOf(reading), cold);
         writeFileSync(artifact!, serializeForPersist({ timestamp: Date.now(), buster: PERSIST_CACHE_VERSION, clientState: dehydrate(queryClient) }));
         // Remove the input: under the fingerprint of its rows a warm read still returns the stored figures; asked
         // again, the rows have another fingerprint.
@@ -93,10 +98,10 @@ describe.skipIf(!enabled)('REN11 C8/C9 cross-process performance cache', () => {
         const persisted = deserializeFromPersist<{ buster: string; clientState: ReturnType<typeof dehydrate> }>(readFileSync(artifact!, 'utf8'));
         expect(persisted.buster).toBe(PERSIST_CACHE_VERSION);
         hydrate(queryClient, persisted.clientState);
-        const fingerprint = queryClient.getQueryData<string>(fingerprintKey)!;
-        const restored = queryClient.getQueryData<PerformanceData>(keyOf(fingerprint))!;
+        const reading = queryClient.getQueryData<PerformanceReading>(fingerprintKey)!;
+        const restored = queryClient.getQueryData<PerformanceData>(keyOf(reading))!;
         checkAugust(restored);
-        const { data: warm } = await getAllPerformanceData(OWNER, false, inputs, NOW, fingerprint);
+        const { data: warm } = await getAllPerformanceData(OWNER, false, inputs, NOW, reading);
         checkAugust(warm);
         for (const data of [warm, restored]) {
           expect(data.allTime.startDate).toBeInstanceOf(Date);
@@ -106,12 +111,12 @@ describe.skipIf(!enabled)('REN11 C8/C9 cross-process performance cache', () => {
         if (stage === 'last-read') {
           const { data: next } = await getAllPerformanceData(OWNER, false, inputs, NEW_YEAR);
           expect(next.ytd).toMatchObject({ nominalPeriodStart: { year: 2026, month: 1 }, startMonth: null, endMonth: null, numberOfMonths: 0, hasInsufficientData: true });
-          const { cacheKeyFor } = resolvePerformanceSetup(inputs, NEW_YEAR);
-          expect(cacheKeyFor(fingerprint)).not.toBe(setup.cacheKeyFor(fingerprint));
+          const { cacheKeyFor } = resolvePerformanceSetup(inputs, captureOf(NEW_YEAR), NEW_YEAR);
+          expect(cacheKeyFor(reading.fingerprint)).not.toBe(setup.cacheKeyFor(reading.fingerprint));
           // Forced recalculation sees the removed deposit: (1200 − 1000) / 1000 = +20% ROI.
-          const { data: forced, expenseFingerprint } = await getAllPerformanceData(OWNER, true, inputs, NEW_YEAR);
+          const { data: forced, reading: after } = await getAllPerformanceData(OWNER, true, inputs, NEW_YEAR);
           expect(forced.allTime.roi).toBeCloseTo(20);
-          await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(cacheKeyFor(expenseFingerprint)), { timeout: 5000 });
+          await vi.waitFor(async () => expect((await cache.get()).data()?.cacheKey).toBe(resolvePerformanceSetup(inputs, after.capture, NEW_YEAR).cacheKeyFor(after.fingerprint)), { timeout: 5000 });
         }
       }
     } finally {

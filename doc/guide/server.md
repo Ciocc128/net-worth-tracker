@@ -64,8 +64,8 @@
   snapshot and `snapshot-captures/{uid}` are published together, with the same `captureId`. «Now» is that time, never the
   clock of the process: past midnight everything starts again, once. **A copy that fails never costs the snapshot**: it is
   saved without `captureId` and the cron run is `partial`. Another writer meanwhile sends it back to the reading, twice at
-  most. Only this writer sets `captureId`: a manual snapshot has none, a restore brings its own back. No page reads the
-  copy yet (REN15b, task 3). Sizes and times: `npm run snapshot-capture:check -- --email <email>` (reads only) or `--prova`
+  most. Only this writer sets `captureId`: a manual snapshot has none, a restore brings its own back. Rendimenti
+  reads the copy (`lib/server/runningMonthReader.ts`, doc/guide/rendimenti.md). Sizes and times: `npm run snapshot-capture:check -- --email <email>` (reads only) or `--prova`
   (an invented account, written and deleted). Suites: `snapshotCapture`, `runningMonthCapture`, `snapshotCron`,
   `ren15bEmulator` (emulator).
 - **Validation**: `lib/server/validation.ts` owns the reusable schemas and `parseOr400` — never cast with `as { … }`

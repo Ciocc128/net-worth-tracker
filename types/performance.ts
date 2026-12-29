@@ -124,8 +124,9 @@ export interface PerformanceMetrics {
   startMonth: PeriodMonth | null;
   endMonth: PeriodMonth | null;
   startDate: Date;
+  // The last instant measured: the end of the last month or, in the running one, of the day of its snapshot (ren15b.md § 5).
   endDate: Date;
-  dividendEndDate: Date; // End date capped at today for dividend calculations
+  dividendEndDate: Date; // End of the last measured month, capped at today: the yields' window, not the measure's
   startNetWorth: number;
   endNetWorth: number;
   cashFlows: CashFlowData[];
@@ -205,6 +206,8 @@ export interface PerformanceMetrics {
   // Data availability flags
   hasInsufficientData: boolean; // Less than 2 snapshots
   errorMessage?: string; // Error details if calculation failed
+  /** Only on a custom range, which is kept apart from `PerformanceData`: the key of the running month it was measured on. */
+  captureKey?: string;
 }
 
 // Rolling period performance (for trend analysis).
@@ -237,6 +240,8 @@ export interface PerformanceData {
   // Metadata
   lastUpdated: Date;
   snapshotCount: number;
+  /** The running month these figures include or leave out: they are drawn only beside the inputs of the same key (ren15b.md § 4.2). */
+  captureKey: string;
 }
 
 // Chart data for the "Evoluzione Patrimonio" chart: an area (money in) under a line (what it is
@@ -309,6 +314,7 @@ export interface FirestorePerformanceData {
   rolling12M: FirestoreRollingPeriodPerformance[];
   lastUpdated: Timestamp;
   snapshotCount: number;
+  captureKey: string;
 }
 
 // Cache document stored in `performance-cache/{userId}`

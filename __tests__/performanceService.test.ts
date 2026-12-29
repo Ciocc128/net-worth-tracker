@@ -1103,6 +1103,7 @@ describe('buildCacheKey', () => {
     riskFreeRate: 2.5,
     dividendCategoryId: 'div-cat',
     expenseFingerprint: 'v1n10caaaa',
+    captureKey: 'k1',
   }
 
   it('is stable for identical inputs', () => {
@@ -1114,8 +1115,8 @@ describe('buildCacheKey', () => {
     // l'utente continua a leggere numeri pre-fix per 6 ore. Il test è qui perché il bump è manuale
     // e va ricordato — se questa asserzione fallisce dopo un cambio di matematica, è corretto
     // aggiornarla; se fallisce senza, qualcuno ha rotto il prefisso.
-    expect(buildCacheKey(baseline).startsWith('v12-')).toBe(true)
-    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v12-')).toBe(true)
+    expect(buildCacheKey(baseline).startsWith('v13-')).toBe(true)
+    expect(buildCacheKey({ ...baseline, snapshots: [] }).startsWith('v13-')).toBe(true)
   })
 
   it('ignores the order snapshots arrive in', () => {
@@ -1129,6 +1130,10 @@ describe('buildCacheKey', () => {
     // stesso valore finale — ma un mese di mezzo corretto riscrive rendimenti e drawdown.
     const corrected = [snapshots[0], makeSnapshot(2025, 2, 106000), snapshots[2]]
     expect(buildCacheKey({ ...baseline, snapshots: corrected })).not.toBe(buildCacheKey(baseline))
+  })
+
+  it('changes with the running month alone: its copy is no snapshot value and no fingerprint (REN15b C4)', () => {
+    expect(buildCacheKey({ ...baseline, captureKey: 'k2' })).not.toBe(buildCacheKey(baseline))
   })
 
   it('changes when the last snapshot value changes', () => {

@@ -303,7 +303,6 @@ export function PDFExportDialog({
         userName: user.displayName || 'Utente',
         sections,
         snapshots: filteredSnapshots,
-        performanceSnapshots: snapshots,
         assets,
         allocationTargets,
         timeFilter,

@@ -48,8 +48,8 @@ describe('POST /api/performance/expenses', () => {
     store('b', 150, '2025-04-10T12:00:00Z', Timestamp.now());
     const { status, answer } = await ask({ ownerId: UID, mode: 'fingerprint' });
     expect(status).toBe(200);
-    expect(answer).toEqual({ fingerprint: expect.stringMatching(/^v\d+n2c/) });
-    expect(fake.reads.filter((path) => !path.startsWith('allowed-users/')).sort()).toEqual(['aggregate:expenses', `expense-totals-meta/${UID}`, 'expenses/b'].sort());
+    expect(answer).toEqual({ fingerprint: expect.stringMatching(/^v\d+n2c/), capture: expect.objectContaining({ state: 'none' }) });
+    expect(fake.reads.filter((path) => !path.startsWith('allowed-users/')).sort((a, b) => a.localeCompare(b))).toEqual(['aggregate:expenses', `expense-totals-meta/${UID}`, 'expenses/b', expect.stringMatching(`^monthly-snapshots/${UID}-`), `snapshot-captures/${UID}`]);
     expect(fake.writes).toEqual([]);
   });
 
@@ -75,7 +75,7 @@ describe('POST /api/performance/expenses', () => {
 
   it('answers the rows and no fingerprint when the account was never checked', async () => {
     fake.docs.delete(`expense-totals-meta/${UID}`);
-    expect((await ask({ ownerId: UID, mode: 'fingerprint' })).answer).toEqual({ fingerprint: null });
+    expect((await ask({ ownerId: UID, mode: 'fingerprint' })).answer).toMatchObject({ fingerprint: null, capture: { state: 'none' } });
     const { answer } = await ask({ ownerId: UID, mode: 'flows' });
     expect(answer.fingerprint).toBeNull();
     // Nobody vouches: no total is used.

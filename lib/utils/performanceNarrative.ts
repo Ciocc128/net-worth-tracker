@@ -23,8 +23,8 @@
  *   4. **Direction follows the figure AS PRINTED.** A return that prints as 0,0% is neither a gain
  *      nor a loss, a gap that prints as 0,0 punti is «in linea» — the same rule as `printedDelta`
  *      on the cashflow pages.
- *   5. **«Oggi» only when the window ends at the latest snapshot.** A custom range that closes in
- *      December 2024 says «a fine dicembre 2024», never «oggi».
+ *   5. **Never «oggi».** The running month is measured up to the day of its snapshot, «al 10 marzo»; a
+ *      window that closes earlier names its month, «a fine dicembre 2024».
  *
  * Percentages go through chartService's it-IT formatter (comma decimals), currency through
  * `cachedFormatCurrencyEUR` (no-break space before €, four-digit amounts ungrouped), and every
@@ -33,6 +33,7 @@
 
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
 import type { PeriodMonth, TimePeriod } from '@/types/performance';
+import type { WithheldReason } from '@/lib/utils/runningMonth';
 import type { PerformanceBaseResolution } from '@/lib/utils/performanceBase';
 import { RESIDUAL_ALERT_SHARE, type ResidualMonth, type ReturnAttribution } from '@/lib/utils/performanceAttribution';
 import type {
@@ -264,13 +265,13 @@ export interface PerformanceVerdictInput extends PerformancePeriodInput {
   /** The deepest drawdown of the period; null when the portfolio never fell. */
   drawdown: DrawdownStory | null;
   /**
-   * Where the portfolio stands TODAY against the period's peak (`computeDrawdownStatus`): below
-   * it, the figure joins the drawdown clause («…; oggi a −1,2% dal massimo del periodo») — the
+   * Where the portfolio stands WHERE THE WINDOW ENDS against the period's peak (`computeDrawdownStatus`): below
+   * it, the figure joins the drawdown clause («…; al 10 marzo a −1,2% dal massimo del periodo») — the
    * Rendimento tile's «dal massimo del periodo» chip, which the phone hides (2026-10-10;
    * doc/guide/rendimenti.md § Composizione mobile; at 1440 a declared addition). Absent or at the
    * peak, no clause.
    */
-  drawdownToday?: DrawdownStatus | null;
+  closingDrawdown?: (DrawdownStatus & { end: WindowEnd }) | null;
   consistency: ReturnConsistency;
 }
 
@@ -372,9 +373,9 @@ function buildSentence(input: PerformanceVerdictInput, gap: number | null): Narr
   // Today's distance from the peak, where the sentence already speaks of the drawdown: the
   // tile's chip on a phone (doc/guide/rendimenti.md). Only a printed figure is a clause — at the peak, or a
   // dip that prints as zero, the chip has none and the sentence says nothing more.
-  const today = input.drawdownToday;
-  if (today && !today.atPeak && printed(today.current) < 0) {
-    out.push(prose('; oggi a '), percentSegment(today.current), prose(' dal massimo del periodo'));
+  const closing = input.closingDrawdown;
+  if (closing && !closing.atPeak && printed(closing.current) < 0) {
+    out.push(prose(`; ${endLabel(closing.end)} a `), percentSegment(closing.current), prose(' dal massimo del periodo'));
   }
 
   const c = input.consistency;
@@ -431,19 +432,61 @@ export function buildPerformanceVerdict(input: PerformanceVerdictInput): PageVer
 
 // ─── Tile readings ────────────────────────────────────────────────────────────
 
-/** The month a window closes on, and whether that is the latest snapshot («oggi») or a past one. */
+/** Where a window closes: the end of a month or, in the running one, the day of its snapshot. Never «oggi» (ren15b.md § 5). */
 export interface WindowEnd {
   endMonth: PeriodMonth;
-  /** True when the window ends at the latest snapshot — the only case the reading may say «oggi». */
-  endsAtLatest: boolean;
+  /** YYYY-MM-DD, when the window closes inside the running month. */
+  day: string | null;
 }
 
-/** «oggi» or «a fine dicembre 2024». */
-function endLabel(end: WindowEnd): string {
-  return end.endsAtLatest ? 'oggi' : `a fine ${monthAndYear(end.endMonth)}`;
+/** The window's end: the day the running month is measured to when it closes in it, the whole month otherwise. */
+export function resolveWindowEnd(endMonth: PeriodMonth, captureDay: string | null): WindowEnd {
+  const inRunningMonth = captureDay?.slice(0, 7) === `${endMonth.year}-${String(endMonth.month).padStart(2, '0')}`;
+  return { endMonth, day: inRunningMonth ? captureDay : null };
 }
 
-/** «100 € a fine luglio 2025 oggi valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.» */
+/** «10 marzo», from YYYY-MM-DD. */
+export function dayAndMonth(day: string): string {
+  const [, month, dayOfMonth] = day.split('-').map(Number);
+  return `${dayOfMonth} ${monthInSentence(month)}`;
+}
+
+/** «al 10», «all'8», «all'11». */
+export const upToDay = (label: string): string => (/^(8|11) /.test(label) ? `all'${label}` : `al ${label}`);
+
+/** «al 10 marzo» or «a fine dicembre 2024». */
+export function endLabel(end: WindowEnd): string {
+  return end.day ? upToDay(dayAndMonth(end.day)) : `a fine ${monthAndYear(end.endMonth)}`;
+}
+
+/** Why the running month is out of the measure although it has a snapshot: the line under the verdict (ren15b.md § 5). */
+export function describeWithheldMonth({ month, reason }: PeriodMonth & { reason: WithheldReason }): string {
+  const name = monthInSentence(month);
+  const subject = `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  switch (reason) {
+    case 'no-copy':
+    case 'mismatch':
+    case 'moved':
+      return `${subject} non è ancora compreso: lo sarà dal prossimo snapshot automatico, oppure premi «Crea snapshot» in Panoramica.`;
+    case 'unreachable':
+      return `${subject} non è compreso: non è stato possibile leggere i suoi movimenti. Riprova più tardi.`;
+    default:
+      return `${subject} non è compreso: i suoi movimenti non si possono allineare allo snapshot.`;
+  }
+}
+
+/** «al 10 marzo», or «a novembre», «ad aprile 2026»: the year only when the month alone could be another one's. */
+function shortEndLabel({ endMonth, day }: WindowEnd, base: PeriodMonth): string {
+  if (day) return upToDay(dayAndMonth(day));
+  const isWithinAYear = (endMonth.year - base.year) * 12 + endMonth.month - base.month < 12;
+  const month = isWithinAYear ? monthInSentence(endMonth.month) : monthAndYear(endMonth);
+  return `${month.startsWith('a') ? 'ad' : 'a'} ${month}`;
+}
+
+/**
+ * «100 € di luglio 2025 al 10 marzo valgono 107,3 €; nel Portafoglio 60/40 varrebbero 106,1 €.» Short on purpose: one
+ * more line pushes the first closed row under the fold of a 390 phone (`mobile:budget`).
+ */
 export function describeGrowthOfHundred(input: {
   baseMonth: PeriodMonth;
   end: WindowEnd;
@@ -453,7 +496,7 @@ export function describeGrowthOfHundred(input: {
 }): Narrative {
   const out: Narrative = [
     figure('100 €'),
-    prose(` a fine ${monthAndYear(input.baseMonth)} ${endLabel(input.end)} valgono `),
+    prose(` di ${monthAndYear(input.baseMonth)} ${shortEndLabel(input.end, input.baseMonth)} valgono `),
     signed(indexedEuro(input.portfolioEnd), printed(input.portfolioEnd - 100)),
   ];
   if (input.benchmarkEnd !== null) {
@@ -649,14 +692,13 @@ export function describeRealizedGains(summary: RealizedGainsSummary, currentYear
   return out;
 }
 
-/** «Dei 199.600 € di oggi, 186.500 € sono capitale immesso e 13.100 € rendimento del mercato.» */
+/** «Dei 199.600 € al 10 marzo, 186.500 € sono capitale immesso e 13.100 € rendimento del mercato.» */
 export function describeCapitalAndMarket(last: { netWorth: number; investedBase: number; returns: number }, end: WindowEnd): Narrative {
   const article = ofThePlural(last.netWorth);
-  const when = end.endsAtLatest ? ' di oggi' : ` ${endLabel(end)}`;
   const out: Narrative = [
     prose(`${article.charAt(0).toUpperCase()}${article.slice(1)}`),
     figure(euro(last.netWorth)),
-    prose(`${when}, `),
+    prose(` ${endLabel(end)}, `),
     figure(euro(last.investedBase)),
     prose(' sono capitale immesso'),
   ];

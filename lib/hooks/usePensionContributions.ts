@@ -15,6 +15,7 @@
  */
 
 import { queryOptions, useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { datedRead } from '@/lib/query/listReads';
 import { queryKeys } from '@/lib/query/queryKeys';
 import {
   getPensionContributions,
@@ -46,7 +47,7 @@ export function pensionContributionsQueryOptions(ownerId: string, assetId?: stri
     queryKey: assetId
       ? queryKeys.pensionContributions.byAsset(ownerId, assetId)
       : queryKeys.pensionContributions.all(ownerId),
-    queryFn: () => getPensionContributions(ownerId, assetId),
+    queryFn: datedRead(() => getPensionContributions(ownerId, assetId)),
   });
 }
 

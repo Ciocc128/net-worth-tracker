@@ -6,6 +6,8 @@ import { PDFPage, PDFSection, PDFMetrics, PDFNote, type PDFMetric } from '../pri
 import type { PerformanceData } from '@/types/pdf';
 import type { PeriodMonth } from '@/types/performance';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import { dayAndMonth, upToDay } from '@/lib/utils/performanceNarrative';
 import { describePerformanceSection, PDF_SECTION_TITLES } from '@/lib/utils/pdfNarrative';
 
 interface PerformanceSectionProps {
@@ -64,8 +66,10 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
   const footerNote = `${title} · ${reportScope}`;
   const { metrics, periodLabel, baseLabel, drawdown, distributions } = data;
 
-  // An open drawdown runs to the window's end, which is the present only when no later snapshot exists.
-  const openDrawdownEnd = data.endsAtLatest || !metrics.endMonth ? 'Presente' : `${monthLabel(metrics.endMonth)}, fine periodo`;
+  // The day the measure stops at, always printed: with the running month left out it is the end of the last closed one.
+  const endDay = data.endDay ?? getItalyDateIso(metrics.endDate);
+  // An open drawdown runs to the window's end: the day of the running month's snapshot, or a whole month.
+  const windowEnd = data.endDay ? dayAndMonth(data.endDay) : metrics.endMonth ? `${monthLabel(metrics.endMonth)}, fine periodo` : 'fine periodo';
 
   // The page's channels, already rounded: the pension has its own row, so the two rows add up to the page's total.
   const channelSum = (isPension: boolean) =>
@@ -91,9 +95,9 @@ export function PerformanceSection({ data, reportScope }: PerformanceSectionProp
     { label: 'Volatilità', value: pct(metrics.volatility), note: 'deviazione standard annualizzata' },
     { label: 'Sharpe ratio', value: metrics.sharpeRatio !== null ? metrics.sharpeRatio.toFixed(2).replace('.', ',') : 'N/D', note: 'rendimento per unità di rischio' },
     { label: 'Massimo drawdown', value: pct(drawdown?.value), sign: drawdown ? 'negative' : undefined, note: drawdown ? `minimo a ${monthLabel(drawdown.trough)}` : undefined },
-    { label: 'Durata del drawdown', value: months(drawdown?.durationMonths ?? null), note: drawdown ? `${monthLabel(drawdown.peak)} - ${drawdown.recovery ? monthLabel(drawdown.recovery) : openDrawdownEnd}` : undefined },
+    { label: 'Durata del drawdown', value: months(drawdown?.durationMonths ?? null), note: drawdown ? `${monthLabel(drawdown.peak)} - ${drawdown.recovery ? monthLabel(drawdown.recovery) : windowEnd}` : undefined },
     { label: 'Tempo di recupero', value: months(drawdown?.monthsToRecover ?? null), note: drawdown ? (drawdown.recovery ? `${monthLabel(drawdown.trough)} - ${monthLabel(drawdown.recovery)}` : 'non ancora') : undefined },
-    { label: 'Durata del periodo', value: months(metrics.numberOfMonths), note: 'finestra analizzata' },
+    { label: 'Durata del periodo', value: months(metrics.numberOfMonths), note: `finestra analizzata, fino ${upToDay(dayAndMonth(endDay))}` },
   ];
 
   const contextMetrics: PDFMetric[] = [

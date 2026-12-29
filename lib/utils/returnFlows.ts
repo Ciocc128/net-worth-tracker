@@ -38,22 +38,18 @@
  * not excluded, or — a row with no account — always. A payer OUTSIDE the base is not return: if it
  * lands on an account inside the base it is outside money, and the balance already counts it.
  *
- * THE RUNNING MONTH (§ 5.4, B3, D-RM4)
- * When the latest snapshot is of the month we are in, it was written on its capture day and is
- * rewritten every evening: the rows dated after that day are not in its balances yet.
- * `resolveFlowCutoff` returns the end of that Italian day, and every caller caps the window of the
- * rows (expenses, registry, ledger taxes) there. A closed month always counts the whole month.
+ * THE RUNNING MONTH (doc/rendimenti-review/ren15b.md § 2)
+ * Its rows never reach this module live: the caller hands the movements of the copy saved with the
+ * snapshot (`measuredInputs`, `measuredExpenses` in lib/utils/runningMonth.ts), already chosen by day
+ * and by what moved the money. Every window here is whole months, and nothing is capped.
  */
 
 import type { AssetTransaction } from '@/types/assetTransactions';
-import type { MonthlySnapshot } from '@/types/assets';
 import type { CashFlowData } from '@/types/performance';
 import type { Expense } from '@/types/expenses';
 import type { DividendReceipt } from '@/lib/utils/performanceAttribution';
 import { italyMonthStart } from '@/lib/utils/expenseTotals';
-import { getItalyDateIso, getItalyDayBoundsUtc, getItalyMonthYear } from '@/lib/utils/dateHelpers';
 import { monthKeyOf } from '@/lib/utils/cashFlowMap';
-import { snapshotCapturedAt } from '@/lib/utils/snapshotDocument';
 
 /** What the corrections read besides the expenses: the dividend registry, the trade ledger, the base's exclusions. */
 export interface ReturnFlowContext {
@@ -146,7 +142,7 @@ export interface DistributionTotals {
  * The dividends, coupons and interest the base paid in a window (D-REN53): `gross` is
  * −Σ `measuredAdjustment` of `buildReturnFlowAdjustments` on the same arguments.
  *
- * @param endDate - Last instant of the window, ALREADY capped by `resolveFlowCutoff`
+ * @param endDate - Last instant of the window, the end of its last month
  */
 export function sumDistributions(
   expenses: Expense[],
@@ -165,33 +161,13 @@ export function sumDistributions(
 }
 
 /**
- * The last instant whose rows count in the flow (§ 5.4): the end of the Italian day the RUNNING
- * month's snapshot was captured, or `null` when the latest snapshot is of a closed month (no cap).
- *
- * @param snapshots - The series, any order
- * @param now - "Today"
- */
-export function resolveFlowCutoff(snapshots: MonthlySnapshot[], now: Date): Date | null {
-  if (snapshots.length === 0) return null;
-  const latest = snapshots.reduce((a, b) => (a.year !== b.year ? (a.year > b.year ? a : b) : a.month >= b.month ? a : b));
-  const today = getItalyMonthYear(now);
-  if (latest.year !== today.year || latest.month !== today.month) return null;
-  return getItalyDayBoundsUtc(snapshotCapturedAt(latest) ?? now).end;
-}
-
-/** `endDate` capped at the cutoff, when there is one before it. */
-export function capAtCutoff(endDate: Date, cutoff: Date | null): Date {
-  return cutoff !== null && cutoff < endDate ? cutoff : endDate;
-}
-
-/**
  * The corrections of every month of a window that has any (§ 5.2–5.3).
  *
  * @param expenses - The expenses, any period (filtered here)
  * @param context - Registry, ledger, exclusions
  * @param dividendCategoryId - The dividend income category (`dividendIncomeCategoryId`)
  * @param startDate - First instant of the window
- * @param endDate - Last instant of the window, ALREADY capped by `resolveFlowCutoff`
+ * @param endDate - Last instant of the window, the end of its last month
  * @returns `YYYY-MM` → the month's two corrections
  */
 export function buildReturnFlowAdjustments(
@@ -272,7 +248,7 @@ export function mergeReturnAdjustments(cashFlows: CashFlowData[], adjustments: M
  * The fingerprint of what the corrections read beyond the snapshots and the expenses, for the
  * performance cache key: the registry by month (payer, gross, tax, named row) and the sale taxes.
  */
-export function returnFlowTokens(context: ReturnFlowContext, cutoff: Date | null): string[] {
+export function returnFlowTokens(context: ReturnFlowContext): string[] {
   const tokens = context.dividends.map(
     (d) => `d${monthKeyOf(d.paymentDate)}:${d.assetId}:${Math.round(distributionGrossEur(d) * 100)}:${Math.round(distributionTaxEur(d) * 100)}:${d.expenseId ?? ''}`
   );
@@ -281,6 +257,5 @@ export function returnFlowTokens(context: ReturnFlowContext, cutoff: Date | null
   }
   tokens.sort();
   tokens.push(`x${[...context.excludedAssetIds].sort().join(',')}`);
-  tokens.push(`c${cutoff ? getItalyDateIso(cutoff) : 'none'}`);
   return tokens;
 }

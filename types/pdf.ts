@@ -16,12 +16,6 @@ export interface PDFDataContext {
   generatedAt: Date;
   /** The snapshots of the exported period, for every section but Rendimenti. */
   snapshots: MonthlySnapshot[];
-  /**
-   * The COMPLETE series, read by Rendimenti alone (doc/rendimenti-review/ren3a.md § 2): a year is
-   * opened by the December before it and its base is resolved on the whole history. Required, so a
-   * caller that forgets it does not compile instead of measuring a cut year.
-   */
-  performanceSnapshots: MonthlySnapshot[];
   assets: Asset[];
   allocationTargets: AssetAllocationTarget;
   timeFilter?: TimeFilter;
@@ -252,8 +246,8 @@ export interface PerformanceData {
   baseLabel: string;
   /** The deepest fall in calendar months, the page's own story; null when there was none (R13). */
   drawdown: DrawdownStory | null;
-  /** The window closes on the account's latest snapshot: only then an open drawdown runs to today. */
-  endsAtLatest: boolean;
+  /** The day (YYYY-MM-DD) a window that closes in the running month is measured to; null when it closes with a month. */
+  endDay: string | null;
   /** The capital the formulas neutralised, channel by channel: the page's Contributi tile (R14). */
   capitalEntered: CapitalEnteredSummary;
   /** What the instruments of the base paid in the period, gross and net of the tax withheld (T04). */
@@ -270,8 +264,6 @@ export interface PDFGenerateOptions {
   sections: SectionSelection;
   /** The snapshots of the exported period. */
   snapshots: MonthlySnapshot[];
-  /** The complete series (see `PDFDataContext.performanceSnapshots`). */
-  performanceSnapshots: MonthlySnapshot[];
   assets: Asset[];
   allocationTargets: AssetAllocationTarget;
   timeFilter?: TimeFilter;     // Optional: default 'total'

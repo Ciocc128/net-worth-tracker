@@ -42,8 +42,10 @@ interface RendimentoTileProps {
   benchmarkName: string;
   /** The same TWR on the basis the hero does not state (`resolveCompanionReturnChip`); null when it would repeat the hero or extrapolate. */
   companionReturn: CompanionReturnChip | null;
-  /** Where the portfolio stands today against the period's peak. */
+  /** Where the portfolio stands, where the window ends, against the period's peak. */
   drawdown: DrawdownStatus | null;
+  /** «al 10 marzo» or «a fine dicembre 2024»: when that is. */
+  measuredAt: string;
   series: GrowthOfHundredSeries;
   /** «fine dic 2025», the month the plot's 100 sits on; null without a series. */
   baseMonthLabel: string | null;
@@ -93,7 +95,7 @@ function Chip({ value, caption, className, children }: { value: number | null; c
  * «Quanto rende?» — the dominant tile: the TWR (the period's return below a year, annualised from
  * a year on, and the qualifier says which), the gap against the reference model ON THAT BASIS, the
  * same return on the other basis (never the ROI: a gain over the first month's capital is not the
- * period's return) and today's distance from the period's peak as grouped chips, then the
+ * period's return) and the distance from the period's peak as grouped chips, then the
  * growth-of-100 plot, which is the element that stretches when the tile spans two rows.
  */
 export function RendimentoTile({
@@ -106,6 +108,7 @@ export function RendimentoTile({
   benchmarkName,
   companionReturn,
   drawdown,
+  measuredAt,
   series,
   baseMonthLabel,
   benchmarkCurrency,
@@ -164,7 +167,7 @@ export function RendimentoTile({
         {drawdown && (
           <Chip
             value={drawdown.atPeak ? null : drawdown.current}
-            caption={drawdown.atPeak ? 'oggi' : 'dal massimo del periodo'}
+            caption={drawdown.atPeak ? measuredAt : 'dal massimo del periodo'}
             className={lifted(RENDIMENTO_DRAWDOWN_CHIP_BLOCK) ? LIFTED_FIGURE_CLASS : undefined}
           >
             {drawdown.atPeak ? <span className="font-sans font-medium">Massimo del periodo</span> : formatSignedPercentIt(drawdown.current, 1)}

@@ -35,8 +35,8 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   there was erased the same evening. **A new `MonthlySnapshot` field that no pipeline derives goes in
   `SNAPSHOT_USER_AUTHORED_FIELDS` or the cron eats it** (doc/guide/convenzioni.md § *Firestore Writes*); it stays `['note']`.
 - **The capture instant is `snapshotCapturedAt`** (`updatedAt ?? createdAt`), never `createdAt` alone: after F07
-  `createdAt` of the running month is its first evening (Rendimenti's flow cutoff reads the helper,
-  `doc/rendimenti-misura/README.md` § 5.4). A document written before 2026-11 has no `writtenBy`, `updatedAt` or
+  `createdAt` of the running month is its first evening (Rendimenti reads the capture day from
+  the copy beside the snapshot since REN15b). A document written before 2026-11 has no `writtenBy`, `updatedAt` or
   `prices` and reads as before: no footer, no warning (no backfill, D-SN10).
 - **Who writes what.** The automatic route (`POST /api/portfolio/snapshot`, the cron and «Crea snapshot») writes the
   CURRENT month only — a `year`/`month` in its body is a 400 — and never archives. A closed month is written only by

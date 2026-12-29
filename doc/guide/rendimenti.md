@@ -6,7 +6,7 @@
 
 Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 
-- **Rendimenti**: `app/dashboard/performance/page.tsx`, `components/performance/*` (+ `tiles/*`, `AttribuzioneTile`; the hand-written plots glide through `lib/hooks/useMorphingSeries.ts` over pure `lib/utils/seriesMorph.ts`), pure `lib/utils/{performanceNarrative,performanceSummary,performanceBase,portfolioFlows,returnFlows,performanceAttribution,drawdownSeries,cashFlowMap,benchmarkPeriodReturn}.ts` (`resolvePerformanceBase` = the ONE base for service, page and PDF; `externalFlowOf`/`mergePensionFlows`/`mergePortfolioFlows` = the two flow channels; `buildReturnFlowAdjustments`/`mergeReturnAdjustments`/`resolveFlowCutoff` = the branch corrections and the running month's cap; `buildPortfolioBoundaryFlows` = the measured boundary; `resolvePeriodReturnChip`/`deannualizeReturn`; `attributePeriodReturn` + `RESIDUAL_ALERT_SHARE` = the residual guard), `lib/services/performanceService.ts` (`CACHE_MATH_VERSION`); cache `performance-cache/{userId}`; spec `e2e/performance.degraded.spec.ts` on `npm run e2e:seed -- performance`. Yields: `lib/utils/yieldOnCost.ts` (`computeDividendYieldMetrics`, also behind `app/api/dividends/stats/route.ts`), `lib/utils/dividendYield.ts` (`computeYieldsForPeriods`, the twelve yield fields per period), `app/api/performance/yields/route.ts`, `lib/services/performanceYieldsService.ts` (the client reader, the PDF's too). Reads: `lib/hooks/usePerformanceData.ts` (every read of the page), `lib/query/performanceQueries.ts` (the two queries, built together — pure), `resolvePerformanceSetup` / `resolveYieldPeriods` / `PerformanceInputs` in the service
+- **Rendimenti**: `app/dashboard/performance/page.tsx`, `components/performance/*` (+ `tiles/*`, `AttribuzioneTile`; the hand-written plots glide through `lib/hooks/useMorphingSeries.ts` over pure `lib/utils/seriesMorph.ts`), pure `lib/utils/{performanceNarrative,performanceSummary,performanceBase,portfolioFlows,returnFlows,performanceAttribution,drawdownSeries,cashFlowMap,benchmarkPeriodReturn}.ts` (`resolvePerformanceBase` = the ONE base for service, page and PDF; `externalFlowOf`/`mergePensionFlows`/`mergePortfolioFlows` = the two flow channels; `buildReturnFlowAdjustments`/`mergeReturnAdjustments` = the branch corrections; `runningMonth` + `captureResolution` = the running month from its copy; `buildPortfolioBoundaryFlows` = the measured boundary; `resolvePeriodReturnChip`/`deannualizeReturn`; `attributePeriodReturn` + `RESIDUAL_ALERT_SHARE` = the residual guard), `lib/services/performanceService.ts` (`CACHE_MATH_VERSION`); cache `performance-cache/{userId}`; spec `e2e/performance.degraded.spec.ts` on `npm run e2e:seed -- performance`. Yields: `lib/utils/yieldOnCost.ts` (`computeDividendYieldMetrics`, also behind `app/api/dividends/stats/route.ts`), `lib/utils/dividendYield.ts` (`computeYieldsForPeriods`, the twelve yield fields per period), `app/api/performance/yields/route.ts`, `lib/services/performanceYieldsService.ts` (the client reader, the PDF's too). Reads: `lib/hooks/usePerformanceData.ts` (every read of the page), `lib/query/performanceQueries.ts` (the two queries, built together — pure), `resolvePerformanceSetup` / `resolveYieldPeriods` / `PerformanceInputs` in the service
 - **Dated XIRR** (REN17a, 2026-12-23; `doc/rendimenti-review/ren17a.md`): pure `lib/utils/datedXirr.ts`, suite `datedXirr`. Read by Movimenti since REN5 (`instrumentReturn.ts`); `calculateIRR` still serves this page until REN17b. The caller settles cents ONCE, signs them (outlay negative) and decides whether the annual figure may show (D-REN7). `unresolved` is not `noRoot`: it says the proof stopped, not that no rate exists. A new bound in the subdivision must be sound on the whole box: a small residual proves nothing.
 - **Benchmark**: `lib/constants/benchmarks.ts`, pure `lib/utils/benchmarkSeries.ts` (suites `benchmarkSeries`, `benchmarkReturnsRoute`), `app/api/benchmarks/*`; caches `benchmark-cache/*`, `fx-rate-cache/usd-eur`
 - **ECB deposit rate history** (REN18, doc/rendimenti-review/ren18.md): pure `lib/utils/depositRate.ts` (suite `depositRate`; the setting's reader alone in `performanceRate.ts`, because every page reads the settings), strict parser `parseDepositCsv` in `lib/utils/ecbCsv.ts`, nightly phase `ecb-rates` in `lib/server/ecbRatesService.ts` (suite `ecbRatesService`), client read `lib/services/depositRateReadService.ts`, document `ecb-rate-cache/deposit-facility`. **No screen reads it until REN19**, which follows the contract of § 6; the setting `performanceRiskFreeRate` is stored and has no row yet. A missing rate is missing, never 0 and never the rate of Allocazione
@@ -35,6 +35,31 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
     doc/rendimenti-review/ren15a.md § 3 (applied legs, destination, one rounding per daily key). `balancePending` travels on real rows.
   - Suites: `expenseFingerprint`, `performanceExpensesRoute`, `performanceQueries`, `expenseTotals` and, on the emulator,
     `ren12aEmulator` and `ren15aEmulator` (`scripts/checkRen11Emulator.sh`, in CI).
+- **The running month** (REN15b, 2026-12-29, `doc/rendimenti-review/ren15b.md` §§ 2–5). `POST /api/performance/expenses` also
+  answers `capture`: `none` (no snapshot of the month), `ready` (snapshot and copied movements, already resolved) or `withheld`.
+  Rules that hold it together:
+  - **Read in the same transaction as the fingerprint** (`lib/server/runningMonthReader.ts`; the decisions are pure, in
+    `lib/utils/captureResolution.ts`). The snapshot of the running month is the one the SERVER sent: the browser's own
+    list of snapshots gives only the closed months.
+  - **In doubt the month is left out, never estimated.** Every period then ends at the last closed month and
+    `describeWithheldMonth` says so in the scope line, once. Without the evening snapshot (one typed by hand, a restore)
+    the month is `withheld` by design.
+  - **`captureKey` is in every key**: `performance-cache`, the metrics, the custom range. The hook hands the page a `view` (`measureView`)
+    whose figures and inputs share ONE `captureKey`, with the yields of its own windows; the page never mixes two running months.
+  - **The lists of the closed months follow it**: a new `captureKey` has the lists read before it read again (`isAligned`,
+    `performanceAlignmentQueryOptions`), or a month closes on an old value and a moved dividend counts twice.
+    When a list was ASKED decides, not `dataUpdatedAt`: the four `queryFn` go through `datedRead` (`lib/query/listReads.ts`). A new read that names the running month goes through
+    `askRunningMonth` (`lib/query/readingOrder.ts`), or its answer is not a witness of the change.
+  - **What is measured is read from `measured`** (snapshots, trades, contributions of the hook), not from the collections: a trade made after
+    the capture is not in the value yet. A new tile that measures the running month reads `measured`.
+  - **The words follow the capture day**: «al 10 dicembre», «all'8 dicembre», never «oggi» or «Presente». An AI report asked on other figures is dropped
+    and never asked again by itself: it costs. Only a click asks (`takeRequest`).
+  - **The client reads it through `lib/services/performanceReadingClient.ts`**, apart from `expenseTotalsClient.ts`: that one is on almost every page,
+    and with the running month in it four other routes went over their ceiling.
+  - A seed that writes a snapshot of the running month ends with `pairRunningMonth` (`scripts/lib/pairRunningMonth.ts`), or Rendimenti
+    leaves that month out.
+  - Suites: `runningMonthReader` (the cases of § 6 of the spec), `runningMonthCapture`, `performanceQueries`, `performanceAlignment` and, on the emulator,
+    `ren15bReaderEmulator`.
 - **Depth two** (2026-10-04; it was four to five round trips in series and seventeen calls). First the fingerprint and the six
   collections through the app's shared hooks — snapshots, assets, settings, pension contributions, dividend receipts, the
   ledger — then, TOGETHER, the pre-computed metrics and the dividend yields. The page never calls a read service and never
@@ -126,13 +151,10 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   depending on the base); a 100 € dividend credited to an account in a subset base is +0,909%, no longer 0%.
   The registry is an input of the metrics (`PerformanceInputs.dividends`, `getDividendReceipts` carries gross, tax and
   the synced row); the PDF reads it, the email passes the records it already reads for its window.
-- **The running month stops at the snapshot's capture day** (B3, same date, `resolveFlowCutoff`): when the latest
-  snapshot is of the month we are in, the rows (expenses, registry, sale taxes) count up to the end of the Italian day
-  of its `createdAt` (absent → today) — a salary in the calendar for the 27th is neither flow nor «Contributi netti» on
-  the 10th. A closed month counts whole. The measured and the pension flows come from the snapshots: no cap. Declared
-  limit: a row dated the capture day and saved after the evening's write is in the flow, not yet in the balances.
-  `CACHE_MATH_VERSION` v9 (`buildCacheKey` fingerprints the registry by month, the sale taxes, the exclusions and the
-  capture day: `returnFlowTokens`).
+- **The running month comes from the copy of its snapshot, never from the live rows** (REN15b, 2026-12-29, D-REN75–80, in place
+  of B3's cut at the capture day, `resolveFlowCutoff`): «The running month», above. A closed month counts whole, as before.
+  `returnFlowTokens` fingerprints the registry by month, the sale taxes and the exclusions; the running month has its own
+  `captureKey`.
 - **«Liquidità fuori dalla base»** (`performanceExcludesCash`, default OFF): the `cash` accounts leave the base by TYPE,
   their `allocationRole` untouched (Allocazione keeps them); a money-market ETF has a price and stays in. It exists only
   now because without the measured flows it would read every purchase as return. `classifyContribution` reads the
@@ -176,7 +198,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
   IRR offsets. Its event instants come from `italyMonthStart` / `italyMonthEnd` in `expenseTotals`.
   The reference clock belongs to one read and names the metrics and yield query. Italian midnight
   refreshes the mounted page's clock. Cash flow rows persist their `YYYY-MM` key through both caches.
-  `CACHE_MATH_VERSION` (`v12-fork` since REN12a) and the browser cache buster (`3`) discard old payloads. The periodic email and its
+  `CACHE_MATH_VERSION` (`v13-fork` since REN15b) and the browser cache buster (`4`) discard old payloads. The periodic email and its
   comparisons use half-open Admin windows, retaining sub-millisecond rows before conversion to Dates.
   Linked income rows resolve their owner's registry receipt even if its payment is outside the period.
 
@@ -240,7 +262,7 @@ Moved here from `CLAUDE.md` → *Key Files* on 2026-09-19.
 - **Direction follows the printed figure** (`printed`, `printedGap`): `−0,04%` prints as `0,0%` with no sign and reads «Rende»; a gap under 0,05 points is «in linea» in the verdict AND «alla pari» in the Benchmark tile — `computeBenchmarkRanking` counts `beaten`/`tied` on the same rounding, so the two sentences never contradict each other. A ranking without a portfolio TWR has no reading at all (`describeBenchmarkRanking` → null), never «nessun modello ha reso meno».
 - **The drawdown story is `resolveDrawdownStory` over `buildTwrIndex` + `findMaxDrawdown`**: peak/trough/recovery as `PeriodMonth`s, `monthsToRecover`/`durationMonths` in CALENDAR months (`monthSpan`), null below `AT_PEAK_THRESHOLD` (a −0,02% dip is not a story). The payload's `maxDrawdownDate`/`drawdownPeriod` strings and its index-step `drawdownDuration`/`recoveryTime` are no longer displayed; `measureDrawdownSpan` in the service keeps the index semantics for the cache, so do not mix the two on one surface.
 - **Sortino, growth-of-100 and the ranking are pure** (`computeSortinoRatio` with the volatility floor and no outlier filter, `buildGrowthOfHundred` with an explicit base point — `benchmark: null` on it when no model series exists —, `computeBenchmarkRanking` up to each model's own last month, `annualizeTWR` on the page's `numberOfMonths`). `flattenHeatmapReturns` is the ONE percent→decimal bridge; the old copy inside `BenchmarkComparisonChart` (with a ±50% filter the service had removed) went with the component.
-- **«Oggi» only when the window ends at the latest snapshot**: `describeGrowthOfHundred`/`describeCapitalAndMarket` take a `WindowEnd` (`endsAtLatest` = the period's last snapshot IS the cached series' last) and otherwise name the month («a fine dicembre 2024»). A custom range that closes earlier must not say «oggi».
+- **The end of the window is named, never «oggi»** (REN15b; until then «oggi» at the latest snapshot): `describeGrowthOfHundred`/`describeCapitalAndMarket` take a `WindowEnd` (`endMonth`, `day`): the capture day when the window ends in the running month («al 10 dicembre»), the month otherwise («a fine dicembre 2024»).
 - **Italian articles**: «diciotto» starts with a consonant — `startsWithVowel` in `patrimonioNarrative.ts` (now exported, shared) no longer lists 18, which fixes «l'18%»/«gli 18» on every page; the plural «dei/degli» before an amount reduces the printed leading group (`degli 8000 €`, `dei 18.000 €`, `dei 1500 €` — mille); an elided article never lands on a minus («ROI negativo dell'8,1%», «ha perso il 2,3%»).
 - **Plusvalenze realizzate is off the axis** (`aggregateRealizedByYear` on ALL trades) and absent without a closed sale — then «Capitale e mercato» takes 12 columns (a conditional span, like the Panoramica's Costi/Obiettivi), never a hidden spacer for a tile that may exist. A failed read of the ledger's meta is an `ErrorNotice` in its cell since 2026-10-14 (`resolveRealizedGainsState`, § Composizione mobile), never a vanished tile.
 - **The heatmap is a `<table>`** (years are rows, months columns, `scope` on both) with sign-token fills at three alphas cut by ONE table, `HEATMAP_STEPS` (< 1 · < 2,5 · ≥ 2,5 — the cells through `heatmapCellStyle`, an inline `color-mix(in oklab, var(--positive) 30|55|85%, transparent)` because a class cannot cross-fade and an inline colour can; the legend prints the SAME thresholds, it said «−5% … 0 … +5%» until 2026-09-20). A measured month is a `<button>` inside its `td` and the grid is ONE Tab stop (`useRovingFocus`, Left/Right a month, Up/Down a year, Enter/tap pins, Escape releases); the figure is the reading line under the grid (`data-heatmap-reading`, `hovered ?? focused ?? pinned`), never a `title` and never a hover tip — on touch and for a sighted keyboard reader those were nothing. No figure is printed in a cell, so the AA text floor does not apply to the fills; cells are 44px tall below desktop (twelve columns leave ~21px of width).
@@ -335,7 +357,7 @@ Composed on 2026-10-14 (its spec, retired the same day, is in `git log -- doc/mo
 - **`readPerformanceExpenses` replaces `getExpensesByDateRange`** in `performanceService.ts` (all three reads): the closed
   months as the aggregated rows of the monthly totals WITHOUT the dividend category's cells, that category from its REAL
   rows in every month (`buildReturnFlowAdjustments` matches them to the ledger by id and reads `linkedCashAssetId`), the
-  running month from its rows (the B3 cutoff still cuts it at the snapshot's day). `getCashFlowsFromExpenses` and the
+  running month from the copy of its snapshot (REN15b; from its rows until 2026-12-29). `getCashFlowsFromExpenses` and the
   adjustments group by the ITALIAN month (D-TM6): in a browser in Italy no figure moves, on a server in UTC a row saved at
   midnight of the 1st stops falling in the month before. Same figures (CA4, CA5). Since REN12a the list comes from the server
   (`readPerformanceFlows`), its totals checked against the rows.

@@ -1659,7 +1659,9 @@ async function buildEmailPortfolio(input: {
 
   let periodReturn: EmailPeriodReturn | null = null;
   try {
-    const base = resolvePerformanceBase({ snapshots, assets, contributions, settings, trades: transactions });
+    // Closed periods only: the running month's snapshot has movements this window does not read (ren15b.md § 5).
+    const closed = snapshots.filter((s) => monthIndex(s) <= monthIndex({ year, month }));
+    const base = resolvePerformanceBase({ snapshots: closed, assets, contributions, settings, trades: transactions });
     // Typed rate, else the ECB estimate the cron stores — the page's own resolution (`resolveRiskFreeRate`).
     const stored = await readStoredMarketAnchors().catch(() => null);
     const metrics = await calculatePerformanceForPeriod(

@@ -68,7 +68,8 @@ export function preciseIso(instant: StoredInstant): string {
 /** The ordinary ISO form, unless it would lose something. */
 const isoOf = (instant: StoredInstant): string => (instant.nanoseconds % 1_000_000 === 0 ? instant.toDate().toISOString() : preciseIso(instant));
 
-function jsonValue(value: unknown): unknown {
+/** A stored value as JSON can hold it: instants as ISO strings. Throws rather than lose something in silence. */
+export function jsonValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(jsonValue);
   if (value && typeof value === 'object') {
     if (isStoredInstant(value)) return isoOf(value);
