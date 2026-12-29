@@ -70,6 +70,8 @@ dell'ottimizzatore e i campi dei pesi non ci sono più: dove il resto della guid
   «Separa», vendite) e `planDialogView.ts` (righe e parole). Creare, modificare la bozza e cambiare il piano sono la stessa finestra.
 - **I pesi non si scrivono qui.** «Dal portafoglio modello» passa da `applyModelToPositions`; «Quelli di adesso» lascia quelli del
   piano. Un piano esistente si apre sul modello solo se i pesi sono già uguali o se arriva da «Rivedi dal modello».
+- **Un gruppo del piano a cavallo di uno del modello** (B+C contro A+B) si apre quando si scelgono i pesi del modello
+  (`openCrossingGroups`): lasciato com'era, «Separa» toglieva al modello il peso di A.
 - **Una vendita totale** divide il peso fra gli altri in proporzione, e «Tieni» lo ridà. Uno strumento in un gruppo si vende dopo «Separa».
 - **Piano e modello insieme.** Con i pesi dal modello, «Sostituisci» e «Separa» cambiano anche il modello, nella stessa transazione
   (`ModelWrite`), e il piè di finestra lo dice. Piano e modello sono fermi a quando la finestra si è aperta: una revisione

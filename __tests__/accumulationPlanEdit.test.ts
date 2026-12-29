@@ -250,3 +250,48 @@ it('an instrument just created is named once the portfolio is read', () => {
   expect(applyEdit(draft, edit, byId).positions[0].label).toBe('nuovo');
   expect(applyEdit(draft, edit, new Map([...byId, ['nuovo', asset('nuovo', 0)]])).positions[0].label).toBe('Nome nuovo');
 });
+
+it('a plan’s group that crosses one of the model’s gives way: B+C against A+B', () => {
+  const crossing = model(row('A+B', 60), row('C', 40));
+  const edit = changeSource(openPlanEdit(context({ plan: plan([position('A', 50), position('B+C', 50)]), model: crossing })), 'model', context({ plan: plan([position('A', 50), position('B+C', 50)]), model: crossing }));
+  expect(read(edit)).toBe('A+B 60 · C 40');
+  // «Separa» shares A+B's own 60 by value (600 and 300 €), and C keeps its row.
+  expect(readModel(separateInstruments(edit, edit.composition[0].id, assets, deps))).toBe('A 40 · B 20 · C 40');
+});
+
+/** Any order of gestures, on 300 invented plans (fixed seed): no weight is lost, no instrument is left out or doubled. */
+it('300 random sequences: weights still make 100, on plan and model, and every instrument has one place', () => {
+  let state = 7;
+  const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
+  const universe = ['A', 'B', 'C', 'D', 'E'].map((id, i) => asset(id, (i + 1) * 10)).concat(asset('N', 0));
+  const sum = (weights: { targetPercentage: number }[]) => weights.reduce((total, w) => total + w.targetPercentage, 0);
+  let changes = 0;
+  for (let run = 0; run < 300; run++) {
+    const cut = 10 + Math.floor(random() * 50);
+    const saved = random() < 0.5 ? model(row('A+B', cut), row('C', 90 - cut), row('D', 10)) : model(row('A', cut), row('B', 90 - cut), row('C+D', 10));
+    const own = random() < 0.5 ? null : plan([position('A', 50), position('B+C', 30), position('D', 20)]);
+    const ctx = context({ plan: own, model: saved, allAssets: universe });
+    let edit = openPlanEdit(ctx);
+    for (let step = 0; step < 8; step++) {
+      const at = pick(edit.composition);
+      const gesture = Math.floor(random() * 5);
+      if (gesture === 0) edit = replaceInstrument(edit, at.id, pick(universe).id, universe, ctx.newId);
+      if (gesture === 1) edit = separateInstruments(edit, at.id, universe, deps, ctx.newId);
+      if (gesture === 2) edit = setSale(edit, pick(universe.slice(0, 5)), {}, deps);
+      if (gesture === 3) edit = setSale(edit, pick(universe.slice(0, 5)), null, deps);
+      if (gesture === 4 && step === 4) edit = changeSource(edit, pick(availableSources(ctx)), ctx);
+
+      const positions = positionsOf(edit);
+      const sold = edit.disposals.map((d) => d.assetId);
+      if (positions.some((p) => p.targetPercentage > 0)) expect(sum(positions)).toBeCloseTo(100, 6);
+      const placed = [...positions.flatMap((p) => p.memberAssetIds), ...sold];
+      expect(new Set(placed).size).toBe(placed.length);
+      expect(universe.slice(0, 5).filter((a) => !placed.includes(a.id))).toEqual([]);
+      expect(sum(edit.model!)).toBeCloseTo(100, 6);
+      if (edit.source === 'model') expect(comparePlanToModel(edit.composition, { ...saved, weights: edit.model! }).count).toBe(0);
+      if (edit.modelChanged) changes++;
+    }
+  }
+  expect(changes).toBeGreaterThan(100);
+});

@@ -88,11 +88,23 @@ function withHeld(positions: PlanPosition[], { allAssets, deps, newId = uuid }: 
   ];
 }
 
+/**
+ * The plan's groups that cross one of the model's, opened: B+C against a model with A+B. `applyModelToPositions`
+ * leaves such a group alone, and the window would then say «Dal portafoglio modello» over another structure, where
+ * «Separa» takes the weight of A off the model.
+ */
+function openCrossingGroups(positions: PlanPosition[], model: ModelPortfolio, { allAssets, newId = uuid }: PlanEditContext): PlanPosition[] {
+  const modelGroups = model.weights.map(groupMembers).filter((members) => members.length > 1);
+  const crosses = ({ memberAssetIds }: PlanPosition) =>
+    memberAssetIds.length > 1 && modelGroups.some((group) => group.some((id) => memberAssetIds.includes(id)) && !memberAssetIds.every((id) => group.includes(id)));
+  return positions.filter(crosses).reduce((current, group) => separatePosition(current, group.id, () => 0, nameOf(allAssets), newId), positions);
+}
+
 /** The composition a source starts from, before any change of the reader's. */
 function compositionFrom(source: WeightSource, context: PlanEditContext): PlanPosition[] {
   const { plan, seed, model, allAssets, deps, newId = uuid } = context;
   const base = withHeld(plan?.positions ?? seed?.positions ?? [], context);
-  if (source === 'model' && model) return applyModelToPositions(base, model, new Set(), nameOf(allAssets), newId);
+  if (source === 'model' && model) return applyModelToPositions(openCrossingGroups(base, model, context), model, new Set(), nameOf(allAssets), newId);
   if (ownWeightsOf(context) === 'today') return applyWeightsToPositions(base, marketWeights(heldTradables(allAssets, deps), deps), new Set(), nameOf(allAssets), newId);
   return base;
 }
