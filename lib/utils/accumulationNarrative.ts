@@ -580,7 +580,10 @@ export function describePlanModelDivergence(count: number, modelIsFinal = false)
 export const ACCUMULO_ACTION_REVIEW_FROM_MODEL = 'Rivedi dal modello';
 
 export function describeInsufficientLiquidityWarning(coveragePct: number): string {
-  return `La liquidità stimata copre il ${formatPercentageIt(coveragePct, 0)} del piano: alcune posizioni restano sotto target anche a fine piano.`;
+  const pct = Math.round(coveragePct);
+  // «l’8%», «l’11%», «l’83%»: the figure is read aloud.
+  const article = pct === 8 || pct === 11 || (pct >= 80 && pct < 90) ? 'l’' : 'il ';
+  return `La liquidità stimata copre ${article}${formatPercentageIt(coveragePct, 0)} del piano: alcune posizioni restano sotto target anche a fine piano.`;
 }
 
 export function describeUnpricedWarning(labels: string[]): string {

@@ -201,13 +201,11 @@ test.describe('la rata registrata in un solo passaggio', () => {
     await expect(row(page).filter({ hasText: 'Da confermare' })).toHaveCount(1, { timeout: 90_000 });
     await tile(page).getByRole('button', { name: 'Cambia il piano' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Avanti' }).click();
-    await expect(dialog.getByText('50,0%').first()).toBeVisible();
+    await expect(dialog.getByRole('cell', { name: '50,0%' }).first()).toBeVisible();
     await expect(dialog.getByText('42,9%')).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Avanti' }).click();
-    await expect(dialog.getByRole('button', { name: 'Salva la revisione' })).toBeEnabled();
-    await page.screenshot({ path: 'test-results/revisione-passo3.png' });
-    await dialog.getByRole('button', { name: 'Salva la revisione' }).click();
+    await expect(dialog.getByRole('button', { name: 'Salva il piano' })).toBeEnabled();
+    await page.screenshot({ path: 'test-results/cambia-il-piano.png' });
+    await dialog.getByRole('button', { name: 'Salva il piano' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
 
     const after = (await plan.get()).data()!;

@@ -5,7 +5,8 @@
 > (doc/guide/allocazione.md § Strategia); dove questa guida li descrive «nella scheda», leggi «in Strategia».
 
 > **Quando aprire questa guida** — chi tocca `components/allocation/AccumuloTab.tsx`, `components/allocation/tiles/{QuestoMese,ClassiDelPiano,AccumuloVuoto,Obiettivi}Tile.tsx`,
-> `components/allocation/Accumulation{PlanDialog,CalendarDialog}.tsx`,
+> `components/allocation/Accumulation{PlanDialog,CalendarDialog}.tsx`, `components/allocation/plan/*`,
+> `lib/utils/{accumulationPlanEdit,planDialogView}.ts`,
 > `components/allocation/ClassDriftChart.tsx`, `lib/utils/accumulationPlan{Utils,Schema,Matching,Writes,Doc}.ts`, `lib/utils/accumulationLivePlan.ts`,
 > `lib/server/accumulationPlanLines.ts`,
 > `lib/utils/accumulationNarrative.ts` o `lib/services/accumulationPlanService.ts`. La specifica
@@ -58,6 +59,29 @@
 - **Suite**: `accumulationLivePlan` (i casi numerati della specifica e 400 piani casuali), `accumulationPlanEffect`,
   `accumulationPlanWrites`, `assetTransactionWriteTx` (due schede), e2e `accumulo.registra.spec.ts`. Punto cieco: il saldo che
   cambia **fuori** dall'app non alza la versione, lo ferma solo il controllo del saldo.
+
+## Una finestra sola per il piano (SP3, 2026-12-29)
+
+`doc/accumulo-semplice/README.md` §§ 5.5 e 6, D-SP2, D-SP3, D-SP12, D-SP13, D-SP20–D-SP28. I tre passi, il pannello
+dell'ottimizzatore e i campi dei pesi non ci sono più: dove il resto della guida li nomina, vale questa sezione.
+
+- **Chi fa cosa.** `AccumulationPlanDialog` tiene lo stato e salva; `components/allocation/plan/*` disegna (soldi, strumenti,
+  «Cosa cambia», «Mese per mese»). Le regole sono pure: `accumulationPlanEdit.ts` (da dove vengono i pesi, «Sostituisci»,
+  «Separa», vendite) e `planDialogView.ts` (righe e parole). Creare, modificare la bozza e cambiare il piano sono la stessa finestra.
+- **I pesi non si scrivono qui.** «Dal portafoglio modello» passa da `applyModelToPositions`; «Quelli di adesso» lascia quelli del
+  piano. Un piano esistente si apre sul modello solo se i pesi sono già uguali o se arriva da «Rivedi dal modello».
+- **Una vendita totale** divide il peso fra gli altri in proporzione, e «Tieni» lo ridà. Uno strumento in un gruppo si vende dopo «Separa».
+- **Piano e modello insieme.** Con i pesi dal modello, «Sostituisci» e «Separa» cambiano anche il modello, nella stessa transazione
+  (`ModelWrite`), e il piè di finestra lo dice. Piano e modello sono fermi a quando la finestra si è aperta: una revisione
+  controlla sempre la versione del modello, un'attivazione solo se i pesi vengono da lì.
+- **«Adesso» e «Dopo» hanno lo stesso motore**: `buildCurrentPreview` è il piano vivo com'è, `buildRevisionPreview` quello che si
+  salva. Una revisione che non cambia niente dà due colonne uguali (è un test).
+- **Attivare un piano nuovo sono due scritture** (bozza, poi attivazione). Appena la bozza esiste la scheda vuota sparisce, e la
+  finestra con lei: un'attivazione rifiutata si legge nel toast, e la bozza resta.
+- **Largo e stretto** si decidono sul contenitore (`@[900px]` il pannello a fianco, `@[560px]` le colonne dei pesi), mai sulla
+  finestra: a 390 i pesi stanno sotto il nome e niente scorre di lato.
+- **Suite**: `accumulationPlanEdit`, `planDialogView`, `accumulationLivePlan`; e2e `accumulo.finestra.spec.ts`. Il nome del file
+  sceglie l'account: «piano» nel nome lo manda a quello dei budget.
 
 ## Modello dati
 
@@ -124,26 +148,17 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
   mensile stimata mese per mese e i ricavi delle vendite non eseguite, pro quota sui saldi live di
   `sourceCashAssetIds`. Prima, la cassa restava ferma mentre il lato acquisti faceva crescere la
   base di mercato dal nulla. doc/pac-ate.md §5.9.
-- **Un conto `cash` non è mai una posizione del passo 2** (PR #4, rilievo 6, chiuso 2026-09-19):
+- **Un conto `cash` non è mai una posizione del piano** (PR #4, rilievo 6, chiuso 2026-09-19):
   `resolveAllocationRole` legge `tradable` per un conto corrente per default, quindi senza
   l'esclusione `assetClass !== 'cash'` — nel seeder e nei candidati di `AccumulationPlanDialog.tsx`,
   e nel `unassigned_tradable` di `accumulationPlanSchema.ts` — un conto corrente finiva fra le righe
-  a peso 0%, e se scelto anche come sorgente del passo 1 il suo valore entrava due volte in B.
+  a peso 0%, e se scelto anche come sorgente il suo valore entrava due volte in B.
 - **`unassigned_tradable` segue lo STESSO predicato di valore del seeder/candidati** (PR #4, rilievo
   7, chiuso 2026-09-19): `calculateAssetValue(asset) > 0` nel componente (import Firebase, lecito
   lì), `asset.quantity * unitPriceEur(asset) > 0` nello schema (Firebase-free, §5.0). Prima lo
   schema usava `asset.quantity <= 0`, un predicato diverso — un asset con quantità tracciata ma
   senza prezzo mai recuperato era preteso dal validatore e offerto da nessuna riga: vicolo cieco,
   «Avanti» permanentemente disabilitato.
-- **Il toggle «Nel piano / Da vendere» del passo 2 sta ORA nella colonna che lo promette** (trovato
-  dal proprietario in un giro guidato, chiuso 2026-09-19): la cella della colonna renderizzava solo
-  il testo `ACCUMULO_STEP2_TOGGLE_IN_PLAN`, senza `onClick` — il controllo vero viveva in un
-  paragrafo separato SOTTO la tabella, in caratteri piccoli, per le sole righe non raggruppate: da
-  UI sembrava semplicemente che non ci fosse modo di marcare uno strumento come «Da vendere».
-  `AccumulationPlanDialog.tsx`: la cella del toggle per una riga NON raggruppata (`!grouped`) è ora
-  un bottone che chiama `moveAssetToDisposal(asset)`; per un membro di un gruppo proxy resta testo
-  semplice (non si vende un solo membro senza prima «Separare», invariato). Il paragrafo duplicato è
-  stato rimosso.
 - **La striscia classi (D11) ora stampa il peso vero, non solo il suo scostamento** (decisione del
   proprietario, 2026-09-20): la riga primaria (prominente, mono) è "Azioni 105,4% · target 102,0%"
   — i valori assoluti — mentre lo scostamento in pp ("+3,4 pp oggi → +1,3 pp a fine piano") scende
@@ -152,20 +167,6 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
   ritorna `{ label, primary, secondary, note?, outOfBandNow }` invece del vecchio `{ text, note?,
   outOfBandNow }`; `ClassiDelPianoTile.tsx` (ex `AccumuloTile.tsx`) legge `item.label` per il calcolo di `furthestDrift` (prima
   lo estraeva spezzando la stringa `text` — fragile). doc/pac-ate.md §10.2 punto 5.
-- **La tabella «Classi mese per mese» del passo 3 (anteprima) segue la stessa regola** (decisione
-  del proprietario, 2026-09-20): prima ogni cella portava solo lo scostamento in pp, senza
-  nemmeno un'intestazione che dicesse quale colonna fosse quale classe. Ora ogni cella ha due
-  righe — il peso assoluto (`currentPct`, primario, warning se fuori banda) sopra la pp
-  (`driftPp`, secondario, muted) — e la tabella ha un'intestazione per classe
-  (`ASSET_CLASS_LABELS`), nello stesso stile della tabella Calendario appena sopra
-  (`text-[9px] uppercase`, scroll orizzontale nel proprio contenitore). `classKeys` (i nomi delle
-  classi, stabili lungo tutta la traiettoria perché derivano tutti dagli stessi `targets`) si
-  legge UNA volta da `preview.trajectory[0]?.byClass` e guida sia l'intestazione sia l'ordine
-  delle colonne di ogni riga. **L'intestazione è colorata col colore della classe** (richiesto dal
-  proprietario subito dopo): `classColor(assetClass)` legge lo stesso `ASSET_CLASS_CHART_INDEX` →
-  `useChartColors()`/`CHART_COLORS` già usato dalla barra di esposizione appena sopra e da
-  `ClassDriftChart`, così una colonna si riconosce per colore contro il grafico, non solo per
-  posizione. doc/pac-ate.md §10.3.
 
 ## Il tile attivo — forma (2026-09-25, passo 2 della roadmap del fork)
 
@@ -250,34 +251,11 @@ piano non avrebbe mai potuto chiudersi. Stessa vocabolario di stati, `setDisposa
 `setInstallmentLine`; il form manuale ha solo l'importo (una disposal non ha una quantità pianificata,
 solo un ricavo stimato).
 
-## Passo 2 — Manuale / Ottimizzato (doc/weight-optimizer-ate.md §9)
-
-Un `SegmentedPill` sopra la tabella dei pesi (`Manuale` di default). **Ottimizzato SOSTITUISCE
-l'intero corpo del passo** — tabella, righe di vendita e i controlli di raggruppamento inclusi —
-con `OptimizerPanel`; tornando su Manuale il corpo riappare identico, coi valori correnti della
-bozza (nessuno stato perso: il selettore cambia solo COSA si vede, mai il `draft`). La riga
-"Totale" e la sua nota restano visibili in entrambe le viste, perché contano sempre sul
-`draft.positions` corrente qualunque sia stata la via per arrivarci.
-
-`OptimizerPanel` (`components/allocation/OptimizerPanel.tsx`) è spento con una sola riga e un link
-a Impostazioni quando `idealAllocation` non è attiva; acceso, mostra il riepilogo degli obiettivi
-(la STESSA `describeIdealAllocation` del tile di Impostazioni — un solo posto dove si legge un
-`IdealAllocationSettings`), il selettore Raggiungibile/Ideale, e — dopo **Calcola** — la tabella dei
-pesi proposti più il rapporto per obiettivo, i conflitti e gli avvisi (`lib/utils/{weightOptimizer,
-weightOptimizerNarrative}.ts`, doc/guide/ottimizzatore.md). I candidati sono le posizioni della
-bozza (le righe "Da vendere" non esistono in `draft.positions`, quindi sono escluse per
-costruzione, non da un filtro esplicito); la base B somma i loro valori correnti (`resolvePosition
-States`) più la liquidità L del passo 1. "Usa questi pesi" scrive `targetPercentage` di ogni
-posizione e torna su Manuale; in modalità Ideale con un peso proposto sotto il posseduto, chiede
-prima una conferma INLINE (mai una modale annidata: DESIGN.md → The Modal-Is-A-Tile Rule) — il PAC
-non vende, quindi quella posizione riceve zero acquisti fino al prossimo passo.
+## Lo snapshot dell'ottimizzatore e la bozza già seminata
 
 **Lo snapshot** (`AccumulationPlan.optimizerSnapshot` / `AccumulationPlanDraft.optimizerSnapshot`)
-si scrive SOLO da "Usa questi pesi" — mai da un salvataggio della bozza in sé — e resta anche se
-l'utente poi ritocca un peso a mano: documenta da dove si è partiti, non lo stato attuale. Il passo
-3 lo mostra come una riga quando presente (`describeOptimizerSnapshot`, confronta i pesi dello
-snapshot con `draft.positions` corrente e aggiunge «, poi modificati a mano» solo se differiscono
-di oltre 0,01 punti).
+documenta da dove sono partiti i pesi: viene dal modello con «Dal portafoglio modello», altrimenti dalla
+bozza seminata o dal piano. La finestra non lo mostra.
 
 **Una bozza può nascere già seminata dallo strumento a sé di Allocazione** (§4,
 doc/guide/ottimizzatore.md, `ComposizioneIdealeTile` → `IdealCompositionDialog`, "Crea un PAC con
@@ -353,7 +331,7 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
   riscrivibili dalla prima, `k` (D-SP19); le altre restano identiche, misure comprese; `baseline` non cambia; `months = (k−1) + mesi
   restanti` (1..60, altrimenti `months_range`) e non finisce prima di una rata lavorata (`worked_installment`); le vendite nuove
   hanno `monthIndex = k`, una per strumento (`duplicate_asset`); `revisions[]` ricorda com'era. Lo stesso editor in modalità
-  `revise`: passo 1 chiede i «Mesi restanti», la prima rata è fissa, i conti sorgente si cambiano e le vendite salvate non ancora
+  `revise`: chiede i «Mesi restanti», la prima rata è fissa, i conti sorgente si cambiano e le vendite salvate non ancora
   eseguite si tolgono o si rimandano (AL11, sotto); l'anteprima è `buildRevisionPreview`, cioè il piano che verrà salvato.
 - **Registra (RP5).** `TransactionDialog` ha `prefill` e `planLink` (opzionali, ignorati in modifica). La riga della rata
   («Registra», su `todo`/`late`) apre un acquisto già compilato (quote pianificate, primo conto sorgente con saldo
@@ -368,14 +346,8 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
   `reactivatePlan(ownerId, planId, today)`: in `runTransaction` rilegge il piano e ricontrolla le condizioni, `status:
   'active'`, `closedAt` tolto. «Nessun altro piano aperto» si legge subito prima della transazione (il client non fa query
   in transazione). Un piano `completed` non si riattiva; le rate dei mesi passati tornano `late` per l'abbinamento.
-- **Entrata suggerita (RP7).** Al passo 1, `suggestMonthlyInflow` (risparmio annuo del Cashflow ÷ 12, per difetto alle decine)
+- **Entrata suggerita (RP7).** `suggestMonthlyInflow` (risparmio annuo del Cashflow ÷ 12, per difetto alle decine)
   con «Usa»; mai riempita da sola; nessuna riga con risparmio 0.
-- **Una sola «rata» (AL13).** «Rata di ottobre: 4207 €» è la rata del mese (tile, verdetto, pannello del passo Target); la
-  media si dice con il primo mese (`describeInstallmentAverage`: «in media 4455 € al mese; la prima, ottobre, 4207 €», nel
-  pannello del passo Target e nella sintesi del passo 3). Il passo 1 non ha ancora pesi: L ÷ N si chiama «Liquidità per mese».
-- **Parole (RP8).** «Liquidità per mese» (passo 1), «Entrate nei N mesi», «Liquidità da spendere»; colonne Strumento · Tieni o vendi · Oggi ·
-  Target · Da comprare · Al mese (euro con le quote sotto, tutto sulla base B del passo); «Raggruppa due strumenti» sotto la
-  tabella accende le caselle (non più davanti a ogni nome).
 
 ## Difetti chiusi (A0, doc/pac-ottimizzatore/README.md § B1–B5)
 
@@ -399,9 +371,6 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
   2026-09-25: «Crea piano» ≥ 44px a 390): nessun fixture semina un piano, quindi le righe della rata, la
   striscia delle classi e le due colonne si verificano sul mirror (`npm run mirror:seed`, che dal
   2026-09-25 copia `accumulationPlans`), non nella suite.
-- **L'Ottimizzato tocca solo i pesi**: non aggiunge, rimuove o raggruppa posizioni — quello resta un
-  gesto Manuale. Un cambio di struttura fatto DOPO "Usa questi pesi" (un nuovo asset, un
-  raggruppamento) non invalida lo snapshot: resta la fotografia di quando è stato calcolato.
 - **Il modello di cassa del piano è indipendente dal target cash di Impostazioni**:
   `plan.liquidity.reserveEur` (mai toccata, D4) e il target `cash` a importo fisso di Impostazioni
   (quello che `compareAllocations` scala nella traiettoria di D11) sono due numeri distinti che
@@ -415,7 +384,6 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 
 `doc/pac-ottimizzatore/confronto-spec-implementazione.md` § 1–2 chiuso contro `render-accumulo.html`:
 
-- **Passo Target**: `PlanDraftSidePanel` accanto alla tabella (rata, composizione di `L`, «Pesi a 100,0%», classi a fine piano, leva, grafico con cursore); il ricalcolo parte 300 ms dopo l'ultimo tasto (`settledDraft`). Il raggruppamento non ha caselle: in modalità «Raggruppa» il nome è un bottone `aria-pressed`. La riga in vendita dice il ricavo al mese 1.
 - **Portafoglio modello creabile a mano**: «Modifica a mano» è attivo senza modello e parte dai pesi di oggi (`seedModelFromToday`: strumenti acquistabili con valore). «Aggiungi strumento da valutare» resta legato a un modello salvato. La frase sulle vendite mirate è dinamica solo nella prima metà (chi resta sopra il modello): il tetto di tasse e l'importo venduto si calcolano in «Ricalcola», mai nel tile.
 - **Anteprima dello stato vuoto** con l'entrata suggerita da RP7 (`monthlyInflowEur`); il verdetto senza piano conta solo i conti di liquidità.
 - **Scheda**: due pile indipendenti (Questo mese + Modello · Classi + Obiettivi); testo accanto ai titoli; il rientro in banda sta solo nel verdetto; chip di stato (Registrato · Da confermare · Da fare), Registra e Conferma pieni, ordine Ignora · Conferma; proposta, righe, barra dei mesi; footer Calendario · Rivedi · Interrompi con «riserva intatta»; Piani conclusi in tabella.
@@ -423,9 +391,6 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 
 ### Collaudo guidato di A4 (2026-10-07)
 
-- **Editor, passo 1**: «Nome del piano» (bloccato in revisione: la revisione non lo salva), «Seleziona tutti / Nessuno» sui conti; i campi numerici si possono svuotare (`DraftNumberInput`: vuoto = valore di riserva, al blur torna la cifra).
-- **Editor, passo 2**: «Parti da» ha sempre una voce attiva e una riga che dice da dove vengono i target. «Piano attuale» (solo su un piano esistente) riporta pesi e vendite di quando l'hai aperto; senza modello né piano si parte dai «Pesi di oggi» applicati davvero. «Oggi» è il peso tra i soli strumenti del piano (Σ 100%, senza la liquidità da investire): con «Pesi di oggi» Target = Oggi. Tieni → Vendi → Tieni ridà la riga col suo peso (`keptPositions`) e la riga non cambia posto (`rowOrder`); Vendi attivo nel colore VENDI, Tieni nel colore COMPRA. «Distribuisci il resto» (`redistributeRemainder`) porta la somma a 100,0% in proporzione ai pesi. Sotto i 640px «Al mese» sparisce.
-- **Editor, passo 3**: la lettura del dialogo è la sintesi («N rate da circa X € · copre il Y% · leva Z×»); pesi a fine piano in tabella (oggi → fine · target · scarto, ambra oltre 0,5 pp); calendario coi ticker; classi mese per mese come tabella (solo le classi con peso o target) — il grafico sta già nel pannello del passo 2 e in Classi del piano. I passi 1 e 2 hanno una frase propria al posto del titolo ripetuto.
 - **Stato vuoto**: lettura sulla liquidità dei conti, anteprima in un riquadro («Con una riserva di X e Y al mese, N rate da Z porterebbero:», classi su una colonna con il target scritto), «Cosa fa / Cosa non fa» in frasi.
 - Restano fuori: M8 (link «vedi Accumulo» in Bilanciamento); il verdino di campi e pulsanti secondari in Lime Frost chiaro è del tema (scheda Todoist a parte).
 
@@ -434,14 +399,14 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 `doc/allineamento/README.md` § 9.1, onda 1:
 
 - **La testa di un gruppo è lo strumento che compra** (R1): `orderGroupMembers(position)` (`accumulationPlanUtils.ts`) mette `buyAssetId` per primo; il passo Target disegna la testa su quel membro (oggi %, target, da comprare e quote al SUO prezzo) e l'altro «non riceve acquisti»; `confirmGroup` salva i membri già ordinati. Prima la testa era l'indice 0 della lista, e un gruppo `[vecchio, nuovo]` mostrava le quote sul prezzo del vecchio.
-- **Il Calendario scrive le classi per nome** (R2): `ASSET_CLASS_LABELS`, solo le classi con peso o target (`liveClassEntries`, la regola della tabella del passo 3); mai la chiave Firestore. I bottoni di riga sono `h-11 desktop:h-7` (R3).
+- **Il Calendario scrive le classi per nome** (R2): `ASSET_CLASS_LABELS`, solo le classi con peso o target (`liveClassEntries`, ); mai la chiave Firestore. I bottoni di riga sono `h-11 desktop:h-7` (R3).
 - **Le parole**: il modale di «Ricalcola» si intitola «Ricalcola il portafoglio modello» (R8); l'intestazione di Allocazione sulla scheda Accumulo dice «pesi dal portafoglio modello» (o «dai pesi del piano» senza modello) e non porta «Modifica target», che scrive i target di Impostazioni che la scheda non legge (R9).
 
 ## AL2 «Rivedi il piano completo» (2026-10-16)
 
 `doc/allineamento/README.md` § 9.2, onda 2, D-AL1 (il caso: un gruppo DBMFE + MFEH, compra MFEH, tenendo le 138 quote del vecchio):
 
-- **Raggruppa e Separa anche in revisione** (AL8): le funzioni pure `groupPositions` / `separatePosition` (`accumulationPlanUtils.ts`) servono creazione e revisione. La struttura nuova vale dal primo mese intatto `k` (la regola di `buildRevisedPlan`, che accetta qualsiasi `positions`); le rate 1..k−1 restano com'erano, con i loro `positionId`. Il gruppo prende l'id della posizione dello strumento che compra, e Separa lo restituisce allo strumento che compra: le righe già chiuse restano di quella posizione. Le righe di una posizione che non esiste più si leggono col nome dello strumento (`installmentLineLabel`, usato dal Calendario), mai con l'id.
+- **I gruppi anche in revisione** (AL8): «Raggruppa» è uscito con SP3 (due strumenti si uniscono con «Sostituisci»), `separatePosition` (`accumulationPlanUtils.ts`) serve creazione e revisione. La struttura nuova vale dal primo mese intatto `k` (la regola di `buildRevisedPlan`, che accetta qualsiasi `positions`); le rate 1..k−1 restano com'erano, con i loro `positionId`. Il gruppo prende l'id della posizione dello strumento che compra, e Separa lo restituisce allo strumento che compra: le righe già chiuse restano di quella posizione. Le righe di una posizione che non esiste più si leggono col nome dello strumento (`installmentLineLabel`, usato dal Calendario), mai con l'id.
 - **«Sostituisci»** (AL9): su una riga del passo Target (la testa, se è un gruppo) sceglie lo strumento che compra al posto di quello di prima o ne crea uno (`AssetDialog` vuoto). Il selettore è un popover ancorato al bottone della riga (D1, collaudo 2026-10-17: prima si apriva sotto la tabella e al clic non si vedeva nulla); durante «Nuovo asset» resta aperto lo stato, non il popover. `replaceBuyAsset(positions, positionId, newAssetId)`: un singolo diventa il gruppo `[nuovo, vecchio]`, `buyAssetId` = nuovo, stesso peso, `label` = nome del nuovo; su un gruppo cambia il membro che compra (un membro, o uno strumento da fuori che entra nel gruppo). Nulla si vende: il vecchio resta nel gruppo con le sue quote. La posizione prende un id nuovo (le righe chiuse nominano il vecchio strumento). Si annulla con «Separa». Rifiutato se il nuovo strumento è già in un'altra posizione.
 - **Strumenti senza valore raggiungibili** (AL10): sotto la tabella del passo Target, «Aggiungi uno strumento» (`listAddableAssets`): `tradable`, non conti, non già nella bozza (posizione o vendita), anche a 0 quote; in testa i mai comprati (il Registro letto con `useAssetTransactions` mentre il passo è aperto; con il Registro non letto nessuno è «mai comprato»), poi gli azzerati, poi i posseduti. Uno strumento creato e abbandonato con la bozza resta un asset a 0 quote: lo si ritrova qui. «Ricalcola» e «Prova» degli obiettivi valutano anche gli strumenti del piano aperto (`planMemberAssetIds`), oltre a quelli del modello. Il seeder non cambia: le righe automatiche restano gli strumenti con valore.
 - **Conti e vendite in revisione** (AL11): `PlanRevisionInput` aggiunge `sourceCashAssetIds` (i conti sorgente, modificabili), `removedDisposalAssetIds` (vendite salvate non eseguite tolte) e `movedDisposalMonthIndexes` (spostate a una rata da `k` all'ultima, altrimenti `sale_month_range`). Una vendita è «aperta» se `planned` e senza `transactionIds` (`isOpenSavedDisposal`); una eseguita o collegata resta com'è. `diffRevisionDisposals(plan, draftDisposals)` legge la lista dell'editor: una vendita aperta assente è tolta, con le quote cambiate è tolta e rifatta come nuova (`monthIndex = k`), con un altro `monthIndex` è spostata. Nell'editor la riga «Vendi» di una vendita salvata ha «Vendi a» (il mese) e «Tieni» la toglie; «già in vendita» resta solo per le eseguite. La prima rata resta fissa (è `k`).
@@ -450,7 +415,7 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 
 `doc/allineamento/README.md` § 9.4, onda 3, D-AL3: il portafoglio modello governa i pesi per strumento, il PAC ne è l'esecuzione nel tempo.
 
-- **Dal piano al modello** (AL14): con un piano ATTIVO e nessun modello il tile Portafoglio modello offre «Usa i pesi del piano» (`planPositionsToModelWeights`: una riga per posizione, il peso sul buyer, i gruppi con i loro membri; una posizione a 0 resta fuori; `origin: 'manual'`, lo snapshot del piano se c'è). Il passo 3 dell'editor (attivazione e revisione) ha «Aggiorna anche il portafoglio modello», acceso quando il modello manca o differisce (`comparePlanToModel`), spento in demo; da SP2 il modello si scrive nella STESSA transazione del piano: o tutti e due o nessuno.
+- **Dal piano al modello** (AL14): con un piano ATTIVO e nessun modello il tile Portafoglio modello offre «Usa i pesi del piano» (`planPositionsToModelWeights`: una riga per posizione, il peso sul buyer, i gruppi con i loro membri; una posizione a 0 resta fuori; `origin: 'manual'`, lo snapshot del piano se c'è). «Aggiorna anche il portafoglio modello» è uscito con SP3; il modello si scrive nella STESSA transazione del piano: o tutti e due o nessuno.
 - **Divergenza** (AL15): `comparePlanToModel(positions, model)` conta gli strumenti con uno scarto di peso > 0,5 punti, quelli in uno solo dei due (peso > 0), il gruppo o il buyer diversi; un candidato a 0 nel modello non è una differenza. Con almeno una, il tile della rata ha una riga «Il piano differisce dal portafoglio modello su N strumenti.» con «Rivedi dal modello», che apre la revisione con i pesi e i gruppi del modello già applicati (`reviseFromModel`, «Parti da › Portafoglio modello»; «Piano attuale» riporta indietro).
 - **Il PAC eredita i gruppi** (AL16): `applyModelToPositions` (usato dal «Parti da › Portafoglio modello» e dalla bozza nuova) fonde in UNA posizione i singoli che il modello raggruppa — il buyer è la testa, la posizione tiene l'id se già era quel gruppo — e poi applica i pesi. Un gruppo il cui membro sta in una posizione che esce dal gruppo non si applica: non spezza ciò che l'utente ha costruito. Versa e Ribilancia non cambiano (D-AL4): la sostituzione la dirà la riga di AL17.
 

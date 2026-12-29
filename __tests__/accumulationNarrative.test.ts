@@ -299,7 +299,8 @@ describe('editor warnings — the Italian singular/plural agreement', () => {
   });
 
   it('states the coverage share of an underfunded plan', () => {
-    expect(describeInsufficientLiquidityWarning(62)).toContain('62%');
+    expect(describeInsufficientLiquidityWarning(62)).toContain('copre il 62%');
+    expect(describeInsufficientLiquidityWarning(82.6)).toContain('copre l’83%');
   });
 });
 

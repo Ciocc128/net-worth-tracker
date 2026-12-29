@@ -510,7 +510,7 @@ file used to carry.
 ### Allocazione — Accumulo (PAC) → `doc/guide/accumulo.md`
 - A standalone tab (`AccumuloTab.tsx`, tiles `QuestoMeseTile`/`ClassiDelPianoTile`; since A1 the objectives are edited there, not in Impostazioni), never inside `PlanMode`/`buildPlanView`/the page's verdict — its own `accumulationPlans` document, at most one `draft`/`active` per account.
 - The pure engine (`accumulationPlanUtils.ts`) and the matching engine (`accumulationPlanMatching.ts`) inject every live dependency (`PlanDeps`, `AllocationCompare`) — never import `@/lib/services/*`/`@/lib/firebase/*`. The band and the targets are the PAGE's own state/effective targets, never a second copy.
-- **Step 2's Ottimizzato view** (`OptimizerPanel.tsx`, `doc/weight-optimizer-ate.md` §9) proposes weights from Impostazioni → Allocazione's `idealAllocation` objectives — it only ever touches `targetPercentage`, never a position's structure; `optimizerSnapshot` on the plan documents where a weight started, kept even after a hand edit. Weight optimizer internals → `doc/guide/ottimizzatore.md`.
+- **The plan's window has no weight fields** (SP3): the weights are the model portfolio's or the plan's own (`accumulationPlanEdit.ts`); `optimizerSnapshot` documents where they started. Weight optimizer internals → `doc/guide/ottimizzatore.md`.
 - Il resto — the 12 decisions, the ledger-matching states and their tile actions, the Firestore rule's manual deploy — in `doc/guide/accumulo.md`.
 
 ### Previdenza · Fondo Pensione → `doc/guide/previdenza.md`
@@ -648,7 +648,7 @@ file used to carry.
 - **Skeleton → content, a row that leaves, a wizard step, «Salvato»** (AN3, 2026-10-23, doc/animazioni/README.md § 11): the swap
   of a painted skeleton is a CSS fade set on the DOM (`useSkeletonReveal`, `data-skeleton-reveal`); a row carries `data-row` and
   `useArmedDelete` closes it through `data-row-exiting` (DOM, no state), `useAddedRows` marks a created one `data-row-added`;
-  a wizard step is a `StepSlide`; a save button wears `SaveButtonContent` + `SAVED_BUTTON_CLASS` for 1200 ms (`useSavedFlash`).
+  a save button wears `SaveButtonContent` + `SAVED_BUTTON_CLASS` for 1200 ms (`useSavedFlash`).
 - **Page transitions use `template.tsx`, NOT `layout.tsx` + `AnimatePresence`**; since 2026-09-12 a shell-link click is
   a page SCENE through `lib/utils/viewTransition.ts`, the ONE entry to `document.startViewTransition`; a
   `view-transition-name` is unique among the RENDERED elements (never the tile grid), a named element leaves `root` for

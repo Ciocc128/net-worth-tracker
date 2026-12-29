@@ -316,6 +316,15 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP17 | Una classe sopra la banda che il piano porta sotto non si vende: si propone di cambiare il piano | Vendere: aggrava il sottopeso finale | presa 28/12 |
 | D-SP18 | Se compri meno quote del previsto, il resto si ridistribuisce sulle rate dopo | Resta dovuto nella rata: serve un nuovo stato «parziale» | presa 28/12 |
 | D-SP19 | Si riscrivono solo le rate intatte da questo mese in poi, anche in «Cambia il piano» | Dalla prima intatta, come oggi: cancella acquisti già collegati | presa 28/12 |
+| D-SP20 | Il peso di uno strumento venduto tutto si divide fra gli altri in proporzione; «Tieni» lo ridà | Fermare il salvataggio: senza campi dei pesi non c'è modo di rimediare | proposta 29/12 |
+| D-SP21 | «Sostituisci» con uno strumento già nel piano li unisce e somma i pesi; «Raggruppa» esce | Tenere «Raggruppa»: due gesti per la stessa cosa | proposta 29/12 |
+| D-SP22 | Uno strumento posseduto e assente dal piano entra con peso 0 | Rifiutare la revisione: oggi non si può risolvere da qui | proposta 29/12 |
+| D-SP23 | «Mese per mese» resta nella finestra, chiuso | Solo in «Calendario»: prima di salvare non mostrerebbe il piano nuovo | proposta 29/12 |
+| D-SP24 | Con sola cassa il primo strumento aggiunto in Strategia diventa un modello al 100% | Rimando senza via d'uscita: il modello non si può creare a mano | proposta 29/12 |
+| D-SP25 | Un piano esistente si apre sul modello solo se i pesi coincidono già | Sempre sul modello: aprire la finestra cambierebbe il piano | proposta 29/12 |
+| D-SP26 | «Crea un PAC con questi pesi» offre solo i pesi appena calcolati | Anche il modello: annullerebbe la scelta appena fatta | proposta 29/12 |
+| D-SP27 | Uno strumento in un gruppo si vende dopo «Separa» | Vendita dal gruppo: il gruppo ha un peso solo | proposta 29/12 |
+| D-SP28 | Una revisione controlla sempre la versione del modello; un'attivazione solo con i pesi dal modello | Mai con i pesi propri: la finestra confronta comunque con un modello vecchio | proposta 29/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -346,10 +355,8 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP5 | Strategia, senza toccare il salvataggio di target e regola | normale | — |
 | SP6 | Calcola dai criteri | critico | SP3 |
 
-**Stato (2026-12-28)**: SP1 e SP2 scritte insieme sul branch `claude/project-thread-jgzsh6`, in attesa della review di Codex sul diff
-e del giro sul Mac; regole di area in [guide/accumulo.md](../guide/accumulo.md).
-
-SP1 e SP2 vanno su `main` insieme: con il solo SP1 l'avviso di oggi confronterebbe due calendari diversi.
+**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418). SP3 scritta sul branch `claude/project-thread-boj1f0`, in attesa della review
+di Codex sul diff e del giro sul Mac; regole di area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
 

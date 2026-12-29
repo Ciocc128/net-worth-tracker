@@ -272,7 +272,8 @@ export function AccumulationPlanDialog({
     const weighted = new Set(edit.composition.filter((position) => position.id !== positionId && position.targetPercentage > 0).map((position) => position.buyAssetId));
     return listAddableAssets(allAssets, { positions: groups, disposals: edit.disposals }, tradedAssetIds)
       .filter(({ asset }) => asset.id !== buyer)
-      .map((entry) => ({ ...entry, inPlan: weighted.has(entry.asset.id) }));
+      .map((entry) => ({ ...entry, inPlan: weighted.has(entry.asset.id) }))
+      .sort((a, b) => Number(a.inPlan) - Number(b.inPlan));
   };
 
   // RP7: offered to a plan being made, or to a running one without an inflow.

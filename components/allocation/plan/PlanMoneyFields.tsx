@@ -38,6 +38,7 @@ import { TypedNumberField } from '@/components/ui/typed-number-field';
 
 export const DEFAULT_PLAN_NAME = 'Piano di accumulo';
 const LABEL_CLASS = 'mb-1 block text-xs font-medium text-muted-foreground';
+const EURO_UNIT = <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] text-muted-foreground">€</span>;
 /** How many months from now the first installment may be. */
 const START_MONTHS = 12;
 
@@ -115,9 +116,11 @@ export function PlanMoneyFields({ draft, onChange, typed, onTyped, cashAccounts,
               onTyped('reserve', next);
               setLiquidity({ reserveEur: reserveEur ?? 0 });
             }}
-            className="font-mono"
+            className="pr-7 font-mono"
             messageClassName="mt-1 text-[12px]"
-          />
+          >
+            {EURO_UNIT}
+          </TypedNumberField>
         </Field>
         <Field label={PLAN_FIELD_INFLOW}>
           <TypedNumberField
@@ -130,9 +133,11 @@ export function PlanMoneyFields({ draft, onChange, typed, onTyped, cashAccounts,
               onTyped('inflow', next);
               setLiquidity({ monthlyInflowEur: monthlyInflowEur ?? 0 });
             }}
-            className="font-mono"
+            className="pr-7 font-mono"
             messageClassName="mt-1 text-[12px]"
-          />
+          >
+            {EURO_UNIT}
+          </TypedNumberField>
         </Field>
         <Field label={revising ? PLAN_FIELD_MONTHS_LEFT : PLAN_FIELD_MONTHS}>
           <MonthsInput value={draft.months} onValue={(value) => onChange({ months: value })} className="font-mono" />

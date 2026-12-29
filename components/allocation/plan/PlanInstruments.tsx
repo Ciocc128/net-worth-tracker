@@ -141,7 +141,7 @@ export function PlanInstruments({ rows, sources, source, own, onSource, firstMon
     return [
       <tr key={row.key} className={open ? '' : 'border-b border-border'}>
         <th scope="row" className="min-w-0 py-2 pr-2 text-left font-normal">
-          <span className="text-[13px] text-foreground [overflow-wrap:anywhere]">{row.name}</span>
+          <span className="block text-[13px] leading-snug text-foreground [overflow-wrap:anywhere]">{row.name}</span>
           <span className="block text-[11px] text-muted-foreground">
             <span className="hidden @[560px]:inline">{identity}</span>
             <span className="tabular-nums @[560px]:hidden">{narrow}</span>
@@ -221,7 +221,7 @@ export function PlanInstruments({ rows, sources, source, own, onSource, firstMon
             <th scope="col" className="py-1.5 text-left text-xs font-medium text-muted-foreground">Strumento</th>
             <th scope="col" className={`${WIDE_CELL} ${HEAD_CLASS} px-2`}>{PLAN_COL_TODAY}</th>
             <th scope="col" className={`${WIDE_CELL} ${HEAD_CLASS} px-2`}>{PLAN_COL_END}</th>
-            <th scope="col" className={`${HEAD_CLASS} pl-2 pr-1`}>{describeInstallmentOf(firstMonth)}</th>
+            <th scope="col" className={`${HEAD_CLASS} whitespace-nowrap pl-2 pr-1`}>{describeInstallmentOf(firstMonth)}</th>
             <th scope="col" className="w-9"><span className="sr-only">Azioni</span></th>
           </tr>
         </thead>

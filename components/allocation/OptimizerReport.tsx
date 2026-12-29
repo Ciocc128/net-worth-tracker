@@ -7,7 +7,7 @@
  */
 import type { ObjectiveReport, OptimizerResult } from '@/lib/utils/weightOptimizer';
 import { OBJECTIVE_PRIORITY_LABELS } from '@/lib/utils/settingsNarrative';
-import { formatNumberIt, formatPercentageIt } from '@/lib/utils/formatters';
+import { formatNumberIt } from '@/lib/utils/formatters';
 import {
   CLASS_CONSTRAINT_CHIP,
   describeClassConstraint,
