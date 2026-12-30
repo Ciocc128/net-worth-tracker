@@ -8,6 +8,7 @@
  * (`capture`). A form left open keeps the version of when it was opened, so a plan that changed meanwhile refuses it.
  */
 import { useState } from 'react';
+import { MoreHorizontal } from 'lucide-react';
 import type { LineMatch, LineUiState } from '@/lib/utils/accumulationPlanMatching';
 import type { PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import type { PlanLineAction } from '@/lib/hooks/useAccumulationPlan';
@@ -15,6 +16,7 @@ import type { ManualRecordDrafts } from '@/lib/utils/allocationFigures';
 import { EURO, PRECISE, seedDraft } from '@/lib/utils/numberInput';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ManualRecordFields } from '@/components/allocation/ManualRecordFields';
 import { LineStateChip, ROW_ACTION_CLASS, ROW_UNDO_CLASS } from '@/components/allocation/tiles/accumuloShared';
 import {
@@ -29,16 +31,18 @@ import {
   ACCUMULO_LINE_STATUS_LABEL,
   ACCUMULO_MATCH_CHOOSE,
   DELETED_INSTRUMENT_PLAN_NOTE,
+  describeLineMenuLabel,
   describeMatchCandidate,
   describeMatchNote,
+  type LineFigures,
 } from '@/lib/utils/accumulationNarrative';
 
 interface PlanLineRowProps {
   name: string;
   /** The ticker, with the month when it is not the tile's. */
   detail: string;
-  /** «5 quote · erano 6 · 560 €». */
-  figures: string;
+  /** «5 quote» over «erano 6 · 560 €», beside the button that buys them. */
+  figures: LineFigures;
   state: LineUiState;
   match?: LineMatch;
   /** The line is closed by trades of Movimenti (else by hand). */
@@ -88,18 +92,20 @@ export function PlanLineRow(props: PlanLineRowProps) {
 
   return (
     <li className="py-2">
-      {/* The name takes the room and wraps (never cut — fork-scelte-ui.md § 1); the state and its actions stack at the
-          right on a phone and sit in one line from `desktop:`. */}
+      {/* The name takes the room and wraps (never cut — fork-scelte-ui.md § 1); what to trade stands beside the button that
+          trades it (owner, 30/12); a state and its actions stack at the right on a phone, in one line from `desktop:`. */}
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 break-words text-[13px] text-foreground">{props.name}</span>
-          <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted-foreground">
-            {props.detail && `${props.detail} · `}
-            {props.figures}
-          </span>
+          <span className="line-clamp-3 break-words text-[13px] text-foreground">{props.name}</span>
+          {props.detail && <span className="mt-0.5 block text-[11px] text-muted-foreground">{props.detail}</span>}
+        </span>
+        <span className="shrink-0 text-right font-mono tabular-nums">
+          {props.figures.quantity && <span className="block text-[13px] font-semibold text-foreground">{props.figures.quantity}</span>}
+          <span className="mt-0.5 block text-[11px] text-muted-foreground">{props.figures.amount}</span>
         </span>
         <div className="flex shrink-0 flex-col items-end gap-1 desktop:flex-row desktop:items-center desktop:gap-3">
-          {state !== 'todo' && <LineStateChip state={state} label={ACCUMULO_LINE_STATUS_LABEL[state]} />}
+          {/* A late row says so in its section's title: a chip on each would only repeat it. */}
+          {!isDue && <LineStateChip state={state} label={ACCUMULO_LINE_STATUS_LABEL[state]} />}
           {deleted && isDue && <span className="text-[11px] text-muted-foreground">{DELETED_INSTRUMENT_PLAN_NOTE}</span>}
           {!props.readOnly && (
             <>
@@ -113,19 +119,30 @@ export function PlanLineRow(props: PlanLineRowProps) {
                   </Button>
                 </span>
               )}
-              {isDue && !deleted && (
-                <Button variant={props.primary ? 'default' : 'outline'} className={ROW_ACTION_CLASS} disabled={disabled} onClick={props.onRegister}>
-                  {ACCUMULO_ACTION_REGISTER}
-                </Button>
-              )}
-              {state === 'late' && (
-                <span className="flex shrink-0 gap-1.5">
-                  <Button variant="outline" className={ROW_ACTION_CLASS} disabled={disabled} onClick={openForm}>
-                    {ACCUMULO_ACTION_MARK_EXECUTED}
-                  </Button>
-                  <Button variant="outline" className={ROW_ACTION_CLASS} disabled={disabled} onClick={() => act({ kind: 'patch', patch: { status: 'skipped' } })}>
-                    {ACCUMULO_ACTION_SKIP}
-                  </Button>
+              {isDue && (
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {!deleted && (
+                    <Button variant={props.primary ? 'default' : 'outline'} className={ROW_ACTION_CLASS} disabled={disabled} onClick={props.onRegister}>
+                      {ACCUMULO_ACTION_REGISTER}
+                    </Button>
+                  )}
+                  {state === 'late' && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" className="h-11 w-11 shrink-0 p-0 desktop:h-8 desktop:w-8" disabled={disabled} aria-label={describeLineMenuLabel(props.name)}>
+                          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem className="min-h-11 desktop:min-h-8" onSelect={openForm}>
+                          {ACCUMULO_ACTION_MARK_EXECUTED}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem className="min-h-11 desktop:min-h-8" onSelect={() => act({ kind: 'patch', patch: { status: 'skipped' } })}>
+                          {ACCUMULO_ACTION_SKIP}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </span>
               )}
               {(state === 'lostLink' || (state === 'executed' && linked)) && (

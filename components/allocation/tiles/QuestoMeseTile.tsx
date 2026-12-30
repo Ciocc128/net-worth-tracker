@@ -8,7 +8,7 @@
  * the verdict. Three states, all with a plan: `draft`, `active`, `done`. Every figure comes from
  * `accumulationPlanUtils.ts` and `accumuloSummary.ts`, every word from `accumulationNarrative.ts`.
  *
- * Late purchases and sales come first, then the installment, then the other sales. «Registra» writes the trade and
+ * Late sales and purchases come first, each under its own title, then the installment, then the other sales. «Registra» writes the trade and
  * the plan's line in ONE server transaction (`planLink`): the quantities saved are those on screen when its window
  * opened, and a plan that changed meanwhile registers nothing (§ 5.4).
  *
@@ -76,7 +76,6 @@ import {
   ACCUMULO_ACTION_REVISE,
   ACCUMULO_ACTION_STOP,
   ACCUMULO_ACTION_STOP_VERB,
-  ACCUMULO_DISPOSALS_SECTION_TITLE,
   ACCUMULO_DONE_BOX_DRIFT,
   ACCUMULO_DONE_BOX_EXECUTED,
   ACCUMULO_DONE_BOX_RESIDUAL,
@@ -94,6 +93,7 @@ import {
   DELETED_INSTRUMENT_LABEL,
   describeAccumulationOutcomeFooter,
   describeLateLineMonth,
+  describeLateTitle,
   describeLineFigures,
   describeMonthReading,
   describeMonthsBarCaption,
@@ -103,7 +103,9 @@ import {
   describeRegisterSaleNote,
   describeReserveWarning,
   describeSaleMonth,
+  describeSalesTitle,
   describeShortfall,
+  type LineFigures,
   type MonthReadingInput,
 } from '@/lib/utils/accumulationNarrative';
 
@@ -321,12 +323,17 @@ export function QuestoMeseTile({
     late: disposal.status === 'planned' && (disposal.monthIndex ?? 1) < currentIndex,
     month: addMonths(plan.startMonth, (disposal.monthIndex ?? 1) - 1),
   }));
-  const lateRows = [
-    ...plan.installments
-      .filter((installment) => installment.index < currentIndex)
-      .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => lineRow(installment.index, line, true, installment.month))),
-    ...saleRows.filter((row) => row.late),
-  ];
+  // The sales first: the installment already counts on their money (§ 5.3).
+  const lateGroups = [
+    { kind: 'sell' as const, rows: saleRows.filter((row) => row.late) },
+    {
+      kind: 'buy' as const,
+      rows: plan.installments
+        .filter((installment) => installment.index < currentIndex)
+        .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => lineRow(installment.index, line, true, installment.month))),
+    },
+  ].filter((group) => group.rows.length > 0);
+  const lateRows = lateGroups.flatMap((group) => group.rows);
   // A past purchase whose trade was deleted or changed in Movimenti: closed for the calendar, but its figures are no longer true.
   const lostRows = plan.installments
     .filter((installment) => installment.index < currentIndex)
@@ -357,14 +364,14 @@ export function QuestoMeseTile({
 
   const madeSales = salesToConfirm(matches);
   /** What a row asks to trade and what it is worth: a sale already in Movimenti as it was made, a late purchase at today's price, as the calculation counts it. */
-  const figuresOf = (row: Row): { quantity?: number; amountEur: number; text: string } => {
+  const figuresOf = (row: Row): { quantity?: number; amountEur: number; text: LineFigures } => {
     const asset = instrumentOf(row);
     const made = row.disposal && madeSales.get(row.disposal.assetId);
     if (made) return { quantity: made.quantity, amountEur: made.amountEur, text: describeLineFigures({ quantity: made.quantity, savedQuantity: null, amountEur: made.amountEur }) };
     if (row.disposal) {
       const amountEur = row.disposal.status === 'executed' ? (row.disposal.executedAmountEur ?? 0) : displayedProceedsOfDisposal(row.disposal, asset, DEPS);
       const quantity = row.disposal.quantity ?? asset?.quantity ?? 0;
-      return { amountEur, text: row.disposal.status === 'planned' ? describeLineFigures({ quantity, savedQuantity: null, amountEur }) : cachedFormatCurrencyEUR(amountEur, true) };
+      return { amountEur, text: row.disposal.status === 'planned' ? describeLineFigures({ quantity, savedQuantity: null, amountEur }) : { amount: cachedFormatCurrencyEUR(amountEur, true) } };
     }
     const line = row.line!;
     if (line.status === 'executed') {
@@ -489,12 +496,12 @@ export function QuestoMeseTile({
 
         <div ref={fillBoxRef} className="mt-3 flex min-w-0 flex-1 flex-col">
         <div style={fill.contentStyle} className="flex min-w-0 flex-col">
-        {lateRows.length > 0 && (
-          <div style={{ flex: `${lateRows.length} 0 auto` }} className="mb-3 flex flex-col">
-            {current && <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_LATE_SECTION_TITLE}</p>}
-            <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{lateRows.map(renderRow)}</ul>
+        {lateGroups.map((group) => (
+          <div key={group.kind} style={{ flex: `${group.rows.length} 0 auto` }} className="mb-3 flex flex-col">
+            <p className={TILE_SUB_EYEBROW_CLASS}>{describeLateTitle(group.kind, !current)}</p>
+            <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{group.rows.map(renderRow)}</ul>
           </div>
-        )}
+        ))}
         {monthRows.length > 0 && (
           <ul style={{ flex: `${monthRows.length} 0 auto` }} className={cn(TILE_FILL_LIST_CLASS, 'divide-y divide-border')}>
             {monthRows.map(renderRow)}
@@ -508,7 +515,7 @@ export function QuestoMeseTile({
         )}
         {otherSales.length > 0 && (
           <div className="mt-3">
-            <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_DISPOSALS_SECTION_TITLE}</p>
+            <p className={TILE_SUB_EYEBROW_CLASS}>{describeSalesTitle(otherSales.some((row) => row.disposal!.status === 'planned'))}</p>
             <ul className="mt-1.5 divide-y divide-border">{otherSales.map(renderRow)}</ul>
           </div>
         )}

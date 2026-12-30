@@ -17,7 +17,9 @@ import {
   describeMonthReading,
   describeMonthTileAside,
   describeMonthTileEyebrow,
+  describeLateTitle,
   describeLineFigures,
+  describeSalesTitle,
 } from '@/lib/utils/accumulationNarrative';
 import { narrativeToText } from '@/lib/utils/narrative';
 
@@ -114,11 +116,20 @@ describe('the installment’s reading (doc/accumulo-semplice § 6)', () => {
     expect(read({})).toContain('non c’è niente da comprare');
     expect(read({ shortfallEur: 20 })).toBe('Questo mese non compri niente: per gli acquisti in ritardo mancano 20 €.');
   });
+  it('a section of late rows says what to do before that it is late', () => {
+    expect([describeLateTitle('sell'), describeLateTitle('buy'), describeLateTitle('sell', true)]).toEqual(['Da vendere, in ritardo', 'Da comprare, in ritardo', 'Da vendere']);
+    expect([describeSalesTitle(true), describeSalesTitle(false)]).toEqual(['Da vendere', 'Vendite']);
+  });
   it('a line names its saved quantity only when it is another one', () => {
     const line = { quantity: 5, amountEur: 560 };
-    expect(flat(describeLineFigures({ ...line, savedQuantity: 6 }))).toBe('5 quote · erano 6 · 560 €');
-    expect(flat(describeLineFigures({ ...line, savedQuantity: 5 }))).toBe('5 quote · 560 €');
-    expect(flat(describeLineFigures({ ...line, savedQuantity: null }))).toBe('5 quote · 560 €');
+    const read = (savedQuantity: number | null) => {
+      const figures = describeLineFigures({ ...line, savedQuantity });
+      return [figures.quantity, flat(figures.amount)];
+    };
+    expect(read(6)).toEqual(['5 quote', 'erano 6 · 560 €']);
+    expect(read(5)).toEqual(['5 quote', '560 €']);
+    expect(read(null)).toEqual(['5 quote', '560 €']);
+    expect(describeLineFigures({ quantity: 1, savedQuantity: null, amountEur: 50 }).quantity).toBe('1 quota');
   });
 });
 

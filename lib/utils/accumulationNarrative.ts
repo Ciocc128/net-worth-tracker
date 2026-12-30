@@ -263,7 +263,10 @@ export const ACCUMULO_ACTION_IGNORE_MATCH = 'Ignora';
 export const ACCUMULO_ACTION_UNLINK = 'Scollega';
 export const ACCUMULO_MANUAL_QUANTITY_LABEL = 'Quantità';
 export const ACCUMULO_MANUAL_AMOUNT_LABEL = 'Importo (€)';
-export const ACCUMULO_DISPOSALS_SECTION_TITLE = 'Vendite fuori piano';
+/** The sales not late: «Da vendere» while one is still to do, else only what became of them. */
+export const describeSalesTitle = (anyDue: boolean): string => (anyDue ? 'Da vendere' : 'Vendite');
+/** The late rows' titles say what to do before that it is late; `alone` = the tile's own title is already «In ritardo». */
+export const describeLateTitle = (kind: 'buy' | 'sell', alone = false): string => `${kind === 'sell' ? 'Da vendere' : 'Da comprare'}${alone ? '' : ', in ritardo'}`;
 export const ACCUMULO_LATE_SECTION_TITLE = 'In ritardo';
 /** Purchases of past months whose trade was deleted or changed in Movimenti: until «Scollega» the plan shows the old figures. */
 export const ACCUMULO_LOST_LINK_SECTION_TITLE = 'Da ricollegare';
@@ -717,16 +720,26 @@ export const ACCUMULO_MONTH_FOLLOWS_PRICES = 'Le quote seguono i prezzi e si fer
 /** Under the reading while nothing may be written: Movimenti or the prices are missing (§ 5.1). */
 export const ACCUMULO_MONTH_NOT_LIVE = 'Movimenti o prezzi non ancora letti: per registrare aspetta che si carichino.';
 
-/** «5 quote · erano 6 · 560 €» — «erano» only when the saved quantity is another one. */
-export function describeLineFigures(input: { quantity: number; savedQuantity: number | null; amountEur: number; priceFrom?: Date | null }): string {
-  const parts = [`${formatNumberIt(input.quantity, 0)} ${input.quantity === 1 ? 'quota' : 'quote'}`];
+/** A row's figures beside its button: what to trade, then under it what it is worth. */
+export interface LineFigures {
+  /** «5 quote»; absent for a sale closed by hand, which has only its amount. */
+  quantity?: string;
+  /** «erano 6 · 560 €» — «erano» only when the saved quantity is another one. */
+  amount: string;
+}
+
+export function describeLineFigures(input: { quantity: number; savedQuantity: number | null; amountEur: number; priceFrom?: Date | null }): LineFigures {
+  const parts: string[] = [];
   if (input.savedQuantity !== null && input.savedQuantity !== input.quantity) {
     parts.push(input.savedQuantity === 1 ? 'era 1' : `erano ${formatNumberIt(input.savedQuantity, 0)}`);
   }
   parts.push(cachedFormatCurrencyEUR(input.amountEur, true));
   if (input.priceFrom) parts.push(`prezzo del ${dayMonthIt(input.priceFrom)}`);
-  return parts.join(' · ');
+  return { quantity: `${formatNumberIt(input.quantity, 0)} ${input.quantity === 1 ? 'quota' : 'quote'}`, amount: parts.join(' · ') };
 }
+
+/** The menu of a late row: its two rarer ways out. */
+export const describeLineMenuLabel = (name: string): string => `Altre azioni su ${name}`;
 
 /** A late purchase's month, a sale's planned one: «di ottobre», «prevista a ottobre». */
 export function describeLateLineMonth(month: MonthKey): string {

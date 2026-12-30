@@ -195,15 +195,16 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
   1440 il tile sta nella pila sinistra di Allocazione, 470px, e su un tablet è a tutta larghezza): a
   sinistra le righe della rata e le vendite fuori piano, cioè cosa FARE questo mese; a destra «Dove
   porta il piano». Più stretto, la striscia segue le righe.
-- **Una riga di rata è il nome sopra, ticker · quote · importo sotto** (mono, 11px), il nome mai
-  tagliato (`line-clamp-2`); lo stato e le azioni stanno a destra, impilati sul telefono e in linea da
-  `desktop:`. Un `flex-wrap` sulla riga mandava «Scollega» su una riga sua a 390 (tile da 1179 a
-  1598px, misurato sul mirror).
+- **Una riga di rata** (D-SP39): nome e ticker a sinistra, il nome mai tagliato (`line-clamp-3`); accanto a «Registra» le quote
+  in grassetto e sotto «erano 6 · 560 €» (`describeLineFigures` → `{ quantity, amount }`); uno stato e le sue azioni si impilano
+  sul telefono e stanno in linea da `desktop:`. Una riga in ritardo non ha etichetta: lo dice il titolo del suo gruppo, «Da
+  vendere, in ritardo» poi «Da comprare, in ritardo» (`describeLateTitle`), sopra la rata perché la rata conta già quei soldi.
+  Solo lì c'è il menu «⋯» con «Segna eseguita» e «Salta»; per la rata del mese le due azioni sono in «Calendario».
 - **Bersagli**: ogni pulsante del tile è `h-11 desktop:h-8` (`TILE_ACTION_CLASS`, `ROW_ACTION_CLASS`);
   erano 28 e 32px anche sul telefono. **«Scollega» e «Segna da rifare» sono ghost** in grigio
   (`ROW_UNDO_CLASS`): annullano una riga chiusa e non chiedono niente, sette pulsanti bordati uno
   sotto l'altro leggevano come sette inviti; restano bordati quelli che chiedono una decisione
-  (Conferma, Ignora, Segna eseguita, Salta, Rivedi).
+  (Conferma, Ignora).
 - **Dove porta il piano** (SP4, D-SP4, D-SP34, D-SP37, D-SP38; `ClassiDelPianoTile`, `selectClassStripRows`): una riga per classe
   con oggi, fine piano, target e stato finale, poi il riquadro del modello, poi il grafico «Scostamento dal target, mese per
   mese». «Oggi» è `readTodayClasses` sul portafoglio di adesso, mai la stima a fine mese; target, banda e stato sono quelli
