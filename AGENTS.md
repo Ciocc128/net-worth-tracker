@@ -38,7 +38,8 @@ for every review fix, the guided verification) are in **WORKFLOW.md**. Read it b
 | `doc/roles/` · `doc/experiment-log.md` | Claude + Codex experiment only (D-EXP-04, D-EXP-09): coordinator, worker, reviewer; the experiment diary |
 | `doc/indice.md` | What each feature is and where it lives; architecture, Key Files, cross-cutting Known Issues |
 | `doc/cronologia.md` | What shipped and when, newest first |
-| `doc/guide/convenzioni.md` | **Every repo-wide rule**: conventions, data/state, UI patterns, testing, the stubs of the area guides |
+| `doc/guide/convenzioni.md` | **Every repo-wide rule**: conventions, data/state, UI patterns, testing, the stubs of the area guides. Read by section: its § 0 says which |
+| `doc/guide/collaudo.md` | The guided verification with the owner, emulators, fixture accounts, browser probes |
 | `doc/guide/<tema>.md` | One per page, tab or subsystem: its rules, its files, the suites to run, its blind spots |
 | `doc/<feature>/README.md` | A feature's dossier: AFU, ATE (technical spec), tasks, **Decisioni**, open points |
 | `DESIGN.md` | The aesthetic spec, rules cited by name. Hand-maintained: never regenerate it |
@@ -46,9 +47,11 @@ for every review fix, the guided verification) are in **WORKFLOW.md**. Read it b
 | `SETUP.md` | Env vars, Firebase, emulators, Playwright, production-build checks |
 | `DEVELOPMENT_GUIDELINES.md` · `COMMENTS.md` | How to write code and comments here |
 
-**Before changing an area**, open its guide (`doc/guide/<tema>.md`, the list is in `doc/indice.md` § Key Features)
-and, for a planned feature, its dossier and spec (`doc/specs/README.md`). The backlog and the state of each task live
-on **Todoist** (project «Net-Worth-Tracker»; sections Backlog → Spec pronta → In sviluppo → In review → Parcheggio).
+**Before changing an area**, open its guide (`doc/guide/<tema>.md`, the list is in `doc/indice.md` § Key Features) and,
+for a planned feature, its dossier and spec (`doc/specs/README.md`). **Guides are long: read them by section**
+(D-WF-33). List the headings (`grep -n "^#" <file>`), then read the scope line, § Files, the blind spots and the sections
+your change touches; read more when the change crosses them. The backlog and the state of each task live on **Todoist**
+(project «Net-Worth-Tracker»; sections Backlog → Spec pronta → In sviluppo → In review → Parcheggio).
 
 ## 3. Repository layout
 
@@ -87,7 +90,7 @@ check runs** (WORKFLOW.md § 3): E2E on emulators with invented data can run in 
 
 ## 5. Essential conventions
 
-The full set, with dates and where each rule is pinned, is `doc/guide/convenzioni.md`. The ones broken most often:
+The full set, with dates and where each rule is pinned, is `doc/guide/convenzioni.md` (by section, § 2 above). The ones broken most often:
 
 - **Logic in pure, tested functions** (`lib/utils/*`), Firestore-coupled code thin; a new pure module gets
   `__tests__/<module>.test.ts`; every fix born from a review carries a test that fails without it (WORKFLOW rule 9).
@@ -117,7 +120,7 @@ The full set, with dates and where each rule is pinned, is `doc/guide/convenzion
    for significant changes (D-WF-03). A shipped change adds its entry at the top of `doc/cronologia.md` and its line in the
    area guide.
 4. **Before starting any task, read `doc/workflow-classificazione.md`**: it classifies the task (piccolo, normale,
-   diffuso, critico) and says who writes the spec, the code and the review.
+   diffuso, critico) and says who writes the spec, the code and the review, and with which Claude model.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

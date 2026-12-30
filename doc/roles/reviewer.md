@@ -18,7 +18,8 @@ Critici, Claude per Normale e Diffuso (D-WF-26). Identifica la base e lo SHA del
 
 ## Come riporta
 
-Tre gruppi separati, in quest'ordine, ognuno con file e riga:
+Tre gruppi separati, in quest'ordine, ognuno con file e riga. Ogni segnalazione porta la classe e il giro
+(D-WF-31, [workflow-classificazione](../workflow-classificazione.md) § Review):
 
 - **Divergenze dalla spec**: dove la PR fa qualcosa di diverso da quanto scritto nella spec o in una decisione, con
   l'ID della decisione o la sezione della spec. Se è la spec a essere sbagliata o ambigua, lo dice: è una domanda per

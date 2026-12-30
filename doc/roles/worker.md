@@ -7,7 +7,8 @@ la label `exp-agent:<provider>` e il percorso della spec. Alla ripresa verifica 
 
 ## Prima di iniziare o riprendere
 
-- Leggi [AGENTS](../../AGENTS.md), [WORKFLOW](../../WORKFLOW.md), la guida dell’area, la spec e le decisioni citate.
+- Leggi [AGENTS](../../AGENTS.md), [WORKFLOW](../../WORKFLOW.md), la spec e le decisioni citate; della guida dell’area e
+  delle convenzioni solo le sezioni che servono al task (AGENTS § 2).
   Controlla l’assegnazione e l’ultimo handoff secondo l’[indice dei ruoli](README.md).
 - Segui WORKFLOW § 1 per prerequisiti e permessi Todoist. Per esempio, PB2 attende il merge di PB1
   sul branch concordato. Con l’incarico esplicito sposta la card in «In sviluppo», salvo limiti del proprietario.

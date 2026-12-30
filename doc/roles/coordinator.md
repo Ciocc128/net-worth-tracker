@@ -25,7 +25,7 @@ Confronta le informazioni con Git e GitHub. Segnala i dati che non puoi conferma
   [workflow-classificazione](../workflow-classificazione.md).
 - Prima di «Spec pronta» verifica ID, spec accessibile, perimetro, criteri di accettazione e dipendenze.
   Concorda il parallelismo secondo WORKFLOW § 1. Per assegnare o riassegnare la card serve un OK specifico.
-  I modelli sono preferenze salvo decisione esplicita del proprietario motivata nel dossier (D-WF-09). Concorda le scelte trasversali con il proprietario e lascia al worker i dettagli locali.
+  Proponi il modello secondo la [tabella](../workflow-classificazione.md) (D-WF-32). Concorda le scelte trasversali con il proprietario e lascia al worker i dettagli locali.
 - Segue [WORKFLOW § 1](../../WORKFLOW.md) per review e chiusura del task. Non esegue il merge.
 
 ## A fine sessione
