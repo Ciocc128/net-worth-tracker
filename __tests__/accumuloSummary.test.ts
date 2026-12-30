@@ -17,7 +17,7 @@ import {
 import { ACCUMULO_CLOSED_ASIDES, describeAccumuloClosedAnswers, describeCalendarMonthStatus, describeUpcomingPurchases } from '@/lib/utils/accumulationNarrative';
 import { formatStripFigure, validateStrip } from '@/lib/utils/verdictStrip';
 import { VERDICT_REST_SECTION } from '@/lib/utils/mobileSections';
-import type { ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import type { ClassStripRow } from '@/lib/utils/accumulationPlanUtils';
 import type { AccumulationPlan, InstallmentLine } from '@/types/accumulationPlan';
 
 const flat = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
@@ -132,7 +132,7 @@ describe('buildAccumuloVerdict', () => {
     // 11 months at 1.000 € done, 1.500 € still to do.
     expect(flat(narrativeToText(verdict.sentence))).toBe('Investiti finora 11.000 € su 12.500 €.');
     expect(summarizePacMonth(p, 13)).toBeNull();
-    expect(selectAccumuloStrip({ verdictInput: resolveAccumuloVerdictInput({ ...base, plan: p, currentIndex: 13 }), trajectory: [], currentIndex: 12 })).toEqual([]);
+    expect(selectAccumuloStrip({ verdictInput: resolveAccumuloVerdictInput({ ...base, plan: p, currentIndex: 13 }), classRows: [] })).toEqual([]);
   });
 
   // Criterion 23 (doc/ribilanciamento-2027 § 5.9): without the Piano's sales, the next money follows the rule.
@@ -208,16 +208,14 @@ describe('stepTrajectoryCursor (PT6)', () => {
 
 // ─── The phone composition (2026-10-18) ───────────────────────────────────────
 
-/** The trajectory of an active plan: today at `index`, one projected point after. */
-function trajectoryWith(rows: Record<string, { currentPct: number; targetPct: number; outOfBand: boolean }>): ClassTrajectoryPoint[] {
-  const byClass = Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, { ...row, driftPp: row.currentPct - row.targetPct }]));
-  return [
-    { index: 3, month: '2026-10', source: 'measured', byClass },
-    { index: 4, month: '2026-11', source: 'projected', byClass: Object.fromEntries(Object.entries(byClass).map(([key, row]) => [key, { ...row, outOfBand: false }])) },
-  ] as ClassTrajectoryPoint[];
-}
+/** The class rows of an active plan: out of band today, inside at its end. */
+const rowsWith = (rows: Record<string, { currentPct: number; targetPct: number; outOfBand: boolean }>): ClassStripRow[] =>
+  Object.entries(rows).map(([assetClass, row]) => ({
+    assetClass: assetClass as ClassStripRow['assetClass'], currentPct: row.currentPct, targetPct: row.targetPct, counted: row.targetPct > 0, finalPct: row.targetPct, bandPp: 2,
+    endState: 'in', currentDriftPp: row.currentPct - row.targetPct, outOfBandNow: row.outOfBand,
+  }));
 
-const OUT_OF_BAND = trajectoryWith({
+const OUT_OF_BAND = rowsWith({
   equity: { currentPct: 63.3, targetPct: 60, outOfBand: true },
   bonds: { currentPct: 27.4, targetPct: 30, outOfBand: true },
   cash: { currentPct: 9.3, targetPct: 10, outOfBand: false },
@@ -232,7 +230,7 @@ describe('selectAccumuloStrip', () => {
   it('should read the figures the verdict prints: the installment and the invested amount', () => {
     const input = activeInput();
     const verdict = buildAccumuloVerdict({ ...base, plan: activePlan([line('a', 1000, 'executed'), line('b', 2134)]), reentry: 'Nella banda: Azioni da novembre.' });
-    const [rata, investito] = selectAccumuloStrip({ verdictInput: input, trajectory: OUT_OF_BAND, currentIndex: 3 });
+    const [rata, investito] = selectAccumuloStrip({ verdictInput: input, classRows: OUT_OF_BAND });
 
     expect(rata.label).toBe('Rata di ottobre');
     expect(flat(formatStripFigure(rata)!.text)).toBe('3.134 €');
@@ -241,8 +239,8 @@ describe('selectAccumuloStrip', () => {
     expect(flat(narrativeToText(verdict.sentence))).toContain(`investiti finora ${flat(formatStripFigure(investito)!.text)} su`);
   });
 
-  it('should name the class farthest out of its band at the cursor month, in points, neutral', () => {
-    const cells = selectAccumuloStrip({ verdictInput: activeInput(), trajectory: OUT_OF_BAND, currentIndex: 3 });
+  it('should name the class farthest out of its band today, in points, neutral', () => {
+    const cells = selectAccumuloStrip({ verdictInput: activeInput(), classRows: OUT_OF_BAND });
     const farthest = cells[2];
 
     expect(farthest.label).toBe('Azioni sopra');
@@ -251,15 +249,15 @@ describe('selectAccumuloStrip', () => {
   });
 
   it('should say «tutte in soglia» when every class is inside its band', () => {
-    const inside = trajectoryWith({ equity: { currentPct: 60.4, targetPct: 60, outOfBand: false }, bonds: { currentPct: 29.6, targetPct: 30, outOfBand: false } });
-    const cell = selectAccumuloStrip({ verdictInput: activeInput(), trajectory: inside, currentIndex: 3 })[2];
+    const inside = rowsWith({ equity: { currentPct: 60.4, targetPct: 60, outOfBand: false }, bonds: { currentPct: 29.6, targetPct: 30, outOfBand: false } });
+    const cell = selectAccumuloStrip({ verdictInput: activeInput(), classRows: inside })[2];
 
     expect(cell.value).toBeNull();
     expect(cell.reason).toBe('tutte in soglia');
   });
 
   it('should open three different sections: the tile, the chart row and the verdict rest', () => {
-    const cells = selectAccumuloStrip({ verdictInput: activeInput(), trajectory: OUT_OF_BAND, currentIndex: 3 });
+    const cells = selectAccumuloStrip({ verdictInput: activeInput(), classRows: OUT_OF_BAND });
 
     expect(cells.map((cell) => cell.opens)).toEqual([ACCUMULO_SECTION_IDS.mese, ACCUMULO_SECTION_IDS.classi, VERDICT_REST_SECTION]);
     expect(validateStrip(cells, [...Object.values(ACCUMULO_SECTION_IDS), VERDICT_REST_SECTION])).toEqual([]);
@@ -267,7 +265,7 @@ describe('selectAccumuloStrip', () => {
   });
 
   it('should draw only the installment without a trajectory (nowhere for «Investito» to open)', () => {
-    const cells = selectAccumuloStrip({ verdictInput: activeInput(''), trajectory: [], currentIndex: 3 });
+    const cells = selectAccumuloStrip({ verdictInput: activeInput(''), classRows: [] });
 
     expect(cells.map((cell) => cell.label)).toEqual(['Rata di ottobre']);
   });
@@ -277,7 +275,7 @@ describe('selectAccumuloStrip', () => {
     const draft = resolveAccumuloVerdictInput({ ...base, plan: plan({ status: 'draft' }), draftTotalEur: 38496 });
     const done = resolveAccumuloVerdictInput({ ...base, plan: activePlan([line('a', 1000, 'executed')]), currentIndex: 14 });
 
-    for (const input of [none, draft, done]) expect(selectAccumuloStrip({ verdictInput: input, trajectory: OUT_OF_BAND, currentIndex: 3 })).toEqual([]);
+    for (const input of [none, draft, done]) expect(selectAccumuloStrip({ verdictInput: input, classRows: OUT_OF_BAND })).toEqual([]);
   });
 });
 

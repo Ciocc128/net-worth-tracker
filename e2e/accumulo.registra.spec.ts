@@ -162,6 +162,41 @@ test.describe('la rata registrata in un solo passaggio', () => {
     await expect.poll(async () => (await line()).status, { timeout: 30_000 }).toBe('planned');
   });
 
+  test('gli arretrati: il titolo dice se è da vendere o da comprare, e solo lì il menu «⋯» offre «Segna eseguita» e «Salta»', async ({ page }) => {
+    const plan = await doc('accumulationPlans', PLAN_ID);
+    const { installments } = (await plan.get()).data()!;
+    await plan.update({
+      installments: installments.map((i: { lines: object[] }, n: number) => (n === 1 ? { ...i, lines: i.lines.map((l, k) => (k === 0 ? { ...l, status: 'planned' } : l)) } : i)),
+      disposals: [{ assetId: ASSET_IDS[1], estimatedProceedsEur: 100, quantity: 1, status: 'planned', monthIndex: 1 }],
+    });
+    await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
+    await expect(tile(page).getByText('Da vendere, in ritardo', { exact: true })).toBeVisible({ timeout: 90_000 });
+    await expect(tile(page).getByText('Da comprare, in ritardo', { exact: true })).toBeVisible();
+    // The sale, then the purchase; the two purchases of the month have no menu.
+    const menus = tile(page).getByRole('button', { name: /^Altre azioni su / });
+    await expect(menus).toHaveCount(2);
+    await expect(tile(page).getByRole('listitem').first()).toContainText('PAC2');
+    await menus.first().click();
+    await expect(page.getByRole('menuitem', { name: 'Segna eseguita' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Salta' }).click();
+    await expect.poll(async () => (await stored('accumulationPlans', PLAN_ID))!.disposals[0].status, { timeout: 30_000 }).toBe('skipped');
+    await expect(menus).toHaveCount(1);
+  });
+
+  test('una vendita di un mese passato già in Movimenti è da confermare, non «Da vendere, in ritardo»', async ({ page }) => {
+    const now = new Date();
+    await (await doc('assetTransactions', TRADE_ID)).set({
+      userId: UID, assetId: ASSET_IDS[1], type: 'sell', date: now, quantity: 1, pricePerUnit: 100, priceEur: 100, currency: 'EUR', createdAt: now, updatedAt: now,
+    });
+    await (await doc('accumulationPlans', PLAN_ID)).update({ disposals: [{ assetId: ASSET_IDS[1], estimatedProceedsEur: 100, quantity: 1, status: 'planned', monthIndex: 1 }] });
+    await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
+    const title = tile(page).locator('p').filter({ hasText: /^Da confermare$/ });
+    await expect(title).toBeVisible({ timeout: 90_000 });
+    await expect(title.locator('xpath=..').getByRole('listitem')).toHaveCount(1);
+    await expect(title.locator('xpath=..').getByRole('button', { name: /^Conferma/ })).toBeVisible();
+    await expect(tile(page).getByText(/^Da vendere/)).toHaveCount(0);
+  });
+
   test('piano finito: una vendita collegata e poi modificata si scollega dalla tessera', async ({ page }) => {
     const now = new Date();
     const plan = await doc('accumulationPlans', PLAN_ID);

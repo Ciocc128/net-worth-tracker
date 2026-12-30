@@ -8,11 +8,11 @@
  * the verdict. Three states, all with a plan: `draft`, `active`, `done`. Every figure comes from
  * `accumulationPlanUtils.ts` and `accumuloSummary.ts`, every word from `accumulationNarrative.ts`.
  *
- * Late purchases and sales come first, then the installment, then the other sales. «Registra» writes the trade and
+ * Late sales and purchases come first, each under its own title, then the installment, then the other sales. «Registra» writes the trade and
  * the plan's line in ONE server transaction (`planLink`): the quantities saved are those on screen when its window
  * opened, and a plan that changed meanwhile registers nothing (§ 5.4).
  *
- * At `desktop:` the active tile ends on Classi del piano's line (TB2, doc/tile-senza-buchi/README.md § 5): a month with few
+ * At `desktop:` the active tile ends on Dove porta il piano's line (TB2, doc/tile-senza-buchi/README.md § 5): a month with few
  * purchases lists the coming installments in the room it is given, then its rows breathe.
  */
 import { useMemo, useRef, useState } from 'react';
@@ -29,7 +29,7 @@ import {
   resolvePositionStates,
   summarizeReserve,
 } from '@/lib/utils/accumulationPlanUtils';
-import { disposalLineKey, installmentLineKey, salesToConfirm } from '@/lib/utils/accumulationPlanMatching';
+import { disposalLineKey, installmentLineKey, salesToConfirm, sectionOfLine } from '@/lib/utils/accumulationPlanMatching';
 import { captureLineWrite, type PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import type { LivePlan } from '@/lib/utils/accumulationLivePlan';
 import { findOpenInstallment, isPlanDone, selectUpcomingInstallments, summarizeInstallment } from '@/lib/utils/accumuloSummary';
@@ -61,7 +61,7 @@ import { AccumulationCalendarDialog } from '@/components/allocation/Accumulation
 import { PlanLineRow } from '@/components/allocation/tiles/PlanLineRow';
 import { UpcomingInstallments, upcomingRowHeights } from '@/components/allocation/tiles/UpcomingInstallments';
 import { TransactionDialog } from '@/components/assets/TransactionDialog';
-import { DEPS, DraftBox, ROW_ACTION_CLASS, TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
+import { DEPS, DraftBox, TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
 import { cachedFormatCurrencyEUR, formatNumberIt } from '@/lib/utils/formatters';
 import { armedActionLabel, describeWriteError } from '@/lib/utils/dialogNarrative';
@@ -73,11 +73,9 @@ import {
   ACCUMULO_ACTION_DELETE_DRAFT,
   ACCUMULO_ACTION_DELETE_DRAFT_VERB,
   ACCUMULO_ACTION_EDIT,
-  ACCUMULO_ACTION_REVIEW_FROM_MODEL,
   ACCUMULO_ACTION_REVISE,
   ACCUMULO_ACTION_STOP,
   ACCUMULO_ACTION_STOP_VERB,
-  ACCUMULO_DISPOSALS_SECTION_TITLE,
   ACCUMULO_DONE_BOX_DRIFT,
   ACCUMULO_DONE_BOX_EXECUTED,
   ACCUMULO_DONE_BOX_RESIDUAL,
@@ -86,6 +84,7 @@ import {
   ACCUMULO_DRAFT_BOX_LIQUIDITY,
   ACCUMULO_DRAFT_BOX_POSITIONS,
   ACCUMULO_LATE_SECTION_TITLE,
+  ACCUMULO_TO_CONFIRM_SECTION_TITLE,
   ACCUMULO_LOST_LINK_SECTION_TITLE,
   ACCUMULO_MONTH_FOLLOWS_PRICES,
   ACCUMULO_MONTH_NOT_LIVE,
@@ -95,20 +94,21 @@ import {
   DELETED_INSTRUMENT_LABEL,
   describeAccumulationOutcomeFooter,
   describeLateLineMonth,
+  describeLateTitle,
   describeLineFigures,
   describeMonthReading,
   describeMonthsBarCaption,
   describeMonthTileAside,
   describeMonthTileEyebrow,
-  describePlanModelDivergence,
   describeRegisterNote,
   describeRegisterSaleNote,
   describeReserveWarning,
   describeSaleMonth,
+  describeSalesTitle,
   describeShortfall,
+  type LineFigures,
   type MonthReadingInput,
 } from '@/lib/utils/accumulationNarrative';
-import { modelRole, comparePlanToModel } from '@/lib/utils/modelPortfolio';
 
 interface QuestoMeseTileProps {
   ownerId: string;
@@ -122,6 +122,8 @@ interface QuestoMeseTileProps {
   targetLeverageRatio: number;
   /** The model portfolio: where the plan's window takes its weights from (D-SP2). */
   model?: ModelPortfolio | null;
+  /** Opens «Cambia il piano» (the tab's: the model's box opens the same window). */
+  onRevise: () => void;
   onAssetsChanged: () => void;
 }
 
@@ -134,6 +136,7 @@ export function QuestoMeseTile({
   band,
   targetLeverageRatio,
   model = null,
+  onRevise,
   onAssetsChanged,
 }: QuestoMeseTileProps) {
   const isDemo = useDemoMode();
@@ -143,8 +146,6 @@ export function QuestoMeseTile({
   const expectedRevision = plan.revision ?? 0;
 
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
-  const [reviseOpen, setReviseOpen] = useState(false);
-  const [reviseFromModel, setReviseFromModel] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [register, setRegister] = useState<{
     asset: Asset;
@@ -211,24 +212,6 @@ export function QuestoMeseTile({
       model={model}
       onAssetsChanged={onAssetsChanged}
       onSaved={() => setPlanDialogOpen(false)}
-    />
-  );
-
-  const reviseDialog = reviseOpen && (
-    <AccumulationPlanDialog
-      open={reviseOpen}
-      onClose={() => setReviseOpen(false)}
-      ownerId={ownerId}
-      plan={saved}
-      revise={accumulo}
-      reviseFromModel={reviseFromModel}
-      allAssets={allAssets}
-      targets={targets}
-      band={band}
-      targetLeverageRatio={targetLeverageRatio}
-      model={model}
-      onAssetsChanged={onAssetsChanged}
-      onSaved={() => setReviseOpen(false)}
     />
   );
 
@@ -341,21 +324,26 @@ export function QuestoMeseTile({
     late: disposal.status === 'planned' && (disposal.monthIndex ?? 1) < currentIndex,
     month: addMonths(plan.startMonth, (disposal.monthIndex ?? 1) - 1),
   }));
-  const lateRows = [
-    ...plan.installments
-      .filter((installment) => installment.index < currentIndex)
-      .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => lineRow(installment.index, line, true, installment.month))),
-    ...saleRows.filter((row) => row.late),
-  ];
+  const stateOf = (row: Row) => lineStates[row.key] ?? 'todo';
+  const sectionOf = (row: Row) => sectionOfLine(lineStates[row.key], row.late);
+  const pastPurchases = plan.installments
+    .filter((installment) => installment.index < currentIndex)
+    .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => lineRow(installment.index, line, true, installment.month)));
+  const confirmRows = [...saleRows, ...pastPurchases].filter((row) => sectionOf(row) === 'confirm');
+  // The sales first: the installment already counts on their money (§ 5.3).
+  const lateGroups = [
+    { kind: 'sell' as const, rows: saleRows.filter((row) => sectionOf(row) === 'late') },
+    { kind: 'buy' as const, rows: pastPurchases.filter((row) => sectionOf(row) === 'late') },
+  ].filter((group) => group.rows.length > 0);
+  const lateRows = lateGroups.flatMap((group) => group.rows);
   // A past purchase whose trade was deleted or changed in Movimenti: closed for the calendar, but its figures are no longer true.
   const lostRows = plan.installments
     .filter((installment) => installment.index < currentIndex)
     .flatMap((installment) => installment.lines.map((line) => lineRow(installment.index, line, true, installment.month)))
     .filter((row) => lineStates[row.key] === 'lostLink');
   const monthRows = current ? currentLines.map((line) => lineRow(current.index, line, false)) : [];
-  const otherSales = saleRows.filter((row) => !row.late);
+  const otherSales = saleRows.filter((row) => sectionOf(row) === 'due');
 
-  const stateOf = (row: Row) => lineStates[row.key] ?? 'todo';
   const instrumentOf = (row: Row) => assetsById.get(row.line?.assetId ?? row.disposal!.assetId);
   // N5 (UM5a): one filled button, on the first row that can be registered, in the order the list prints them.
   const primaryKey = [...lateRows, ...monthRows, ...otherSales].find((row) => instrumentOf(row) && ['todo', 'late'].includes(stateOf(row)))?.key;
@@ -377,14 +365,14 @@ export function QuestoMeseTile({
 
   const madeSales = salesToConfirm(matches);
   /** What a row asks to trade and what it is worth: a sale already in Movimenti as it was made, a late purchase at today's price, as the calculation counts it. */
-  const figuresOf = (row: Row): { quantity?: number; amountEur: number; text: string } => {
+  const figuresOf = (row: Row): { quantity?: number; amountEur: number; text: LineFigures } => {
     const asset = instrumentOf(row);
     const made = row.disposal && madeSales.get(row.disposal.assetId);
     if (made) return { quantity: made.quantity, amountEur: made.amountEur, text: describeLineFigures({ quantity: made.quantity, savedQuantity: null, amountEur: made.amountEur }) };
     if (row.disposal) {
       const amountEur = row.disposal.status === 'executed' ? (row.disposal.executedAmountEur ?? 0) : displayedProceedsOfDisposal(row.disposal, asset, DEPS);
       const quantity = row.disposal.quantity ?? asset?.quantity ?? 0;
-      return { amountEur, text: row.disposal.status === 'planned' ? describeLineFigures({ quantity, savedQuantity: null, amountEur }) : cachedFormatCurrencyEUR(amountEur, true) };
+      return { amountEur, text: row.disposal.status === 'planned' ? describeLineFigures({ quantity, savedQuantity: null, amountEur }) : { amount: cachedFormatCurrencyEUR(amountEur, true) } };
     }
     const line = row.line!;
     if (line.status === 'executed') {
@@ -483,8 +471,6 @@ export function QuestoMeseTile({
     );
   }
 
-  // AL15: does the plan still say what the model says?
-  const divergence = model ? comparePlanToModel(plan.positions, model) : null;
   const canRevise = live.live && live.rewritableIndexes.length > 0;
 
   return (
@@ -509,33 +495,20 @@ export function QuestoMeseTile({
           </p>
         )}
 
-        {divergence && divergence.count > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-muted/40 p-3">
-            <p className="text-[12px] leading-[1.5] text-foreground">{describePlanModelDivergence(divergence.count, !!model && modelRole(model) === 'final')}</p>
-            {!isDemo && (
-              <Button
-                variant="outline"
-                className={ROW_ACTION_CLASS}
-                disabled={!canRevise}
-                onClick={() => {
-                  setReviseFromModel(true);
-                  setReviseOpen(true);
-                }}
-              >
-                {ACCUMULO_ACTION_REVIEW_FROM_MODEL}
-              </Button>
-            )}
-          </div>
-        )}
-
         <div ref={fillBoxRef} className="mt-3 flex min-w-0 flex-1 flex-col">
         <div style={fill.contentStyle} className="flex min-w-0 flex-col">
-        {lateRows.length > 0 && (
-          <div style={{ flex: `${lateRows.length} 0 auto` }} className="mb-3 flex flex-col">
-            {current && <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_LATE_SECTION_TITLE}</p>}
-            <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{lateRows.map(renderRow)}</ul>
+        {confirmRows.length > 0 && (
+          <div style={{ flex: `${confirmRows.length} 0 auto` }} className="mb-3 flex flex-col">
+            <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_TO_CONFIRM_SECTION_TITLE}</p>
+            <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{confirmRows.map(renderRow)}</ul>
           </div>
         )}
+        {lateGroups.map((group) => (
+          <div key={group.kind} style={{ flex: `${group.rows.length} 0 auto` }} className="mb-3 flex flex-col">
+            <p className={TILE_SUB_EYEBROW_CLASS}>{describeLateTitle(group.kind, !current)}</p>
+            <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{group.rows.map(renderRow)}</ul>
+          </div>
+        ))}
         {monthRows.length > 0 && (
           <ul style={{ flex: `${monthRows.length} 0 auto` }} className={cn(TILE_FILL_LIST_CLASS, 'divide-y divide-border')}>
             {monthRows.map(renderRow)}
@@ -549,7 +522,7 @@ export function QuestoMeseTile({
         )}
         {otherSales.length > 0 && (
           <div className="mt-3">
-            <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_DISPOSALS_SECTION_TITLE}</p>
+            <p className={TILE_SUB_EYEBROW_CLASS}>{describeSalesTitle(otherSales.some((row) => row.disposal!.status === 'planned'))}</p>
             <ul className="mt-1.5 divide-y divide-border">{otherSales.map(renderRow)}</ul>
           </div>
         )}
@@ -564,7 +537,7 @@ export function QuestoMeseTile({
             «no near-black bar anywhere», doc/guide/fork-scelte-ui.md § 2). */}
         <div className="mt-3 flex gap-[3px]" role="img" aria-label={monthsCaption}>
           {plan.installments.map((installment) => {
-            const hasLate = installment.index < currentIndex && installment.lines.some((line) => line.status === 'planned');
+            const hasLate = installment.index < currentIndex && installment.lines.some((line) => line.status === 'planned' && sectionOfLine(lineStates[installmentLineKey(installment.index, line.positionId)], true) === 'late');
             const closed = summarizeInstallment(installment).closed;
             const isCurrent = installment.index === currentIndex;
             return (
@@ -580,7 +553,7 @@ export function QuestoMeseTile({
         <div className="mt-auto border-t border-border pt-3.5">
           <NarrativeText segments={describeAccumulationOutcomeFooter({ maxDrift, residualEur: outcome.residualEur, reserve: { eur: plan.liquidity.reserveEur, intact: !belowReserve } })} className="text-[11px] leading-[1.5] text-muted-foreground" />
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <Button variant="outline" className={TILE_ACTION_CLASS} disabled={isDemo || !canRevise} onClick={() => { setReviseFromModel(false); setReviseOpen(true); }}>
+            <Button variant="outline" className={TILE_ACTION_CLASS} disabled={isDemo || !canRevise} onClick={onRevise}>
               {ACCUMULO_ACTION_REVISE}
             </Button>
             <Button variant="outline" className={TILE_ACTION_CLASS} onClick={() => setCalendarOpen(true)}>
@@ -602,7 +575,6 @@ export function QuestoMeseTile({
 
       {calendarDialog}
       {registerDialog}
-      {reviseDialog}
     </>
   );
 }

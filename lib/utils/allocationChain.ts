@@ -16,7 +16,7 @@ import type { ModelCoherenceState } from '@/lib/utils/modelPortfolio';
 import type { TargetSource } from '@/lib/utils/targetsDraft';
 import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
 import { addMonths } from '@/lib/utils/accumulationPlanUtils';
-import { monthLabelLong, monthLabelShort } from '@/lib/utils/accumulationNarrative';
+import { describePlanEndCount, monthLabelLong, monthLabelShort } from '@/lib/utils/accumulationNarrative';
 import { findOpenInstallment, isPlanDone, summarizeInstallment } from '@/lib/utils/accumuloSummary';
 import { cachedFormatCurrencyEUR } from '@/lib/utils/formatters';
 
@@ -45,9 +45,11 @@ export interface ChainCell {
   step: 1 | 2 | 3 | 4;
   /** «Target per classe», «Rata di novembre». */
   title: string;
+  /** The label over the short figure below `desktop:` (D-SP8): «Target», «Modello», «Piano», «Rata». */
+  compactTitle: string;
   /** The state in one figure: «60 · 30 · 10», «3 strumenti», «rata 3 di 12», «606 €». */
   figure: string;
-  /** The same figure for the 44px row below `desktop:`: «60·30·10», «3 strum.», «3/12». */
+  /** The same figure for the row below `desktop:`: «60·30·10», «3 strum.», «3 di 12». */
   compactFigure: string;
   /** The line under the figure: the source, the date, the end, the purchases. */
   detail: string;
@@ -85,8 +87,8 @@ export interface ChainPlanInput {
   /** `monthIndexOf(plan, today)` (useOpenAccumuloPlan). */
   currentIndex: number;
   failed: boolean;
-  /** `comparePlanToModel(plan.positions, model).count` for an active plan and a model, else `null`. */
-  modelDifferenceCount: number | null;
+  /** The classes in band at the end of an active plan (`PlanEffect.inBand`, on the saved band), else `null`. */
+  endInBand: { inBand: number; total: number } | null;
 }
 
 export interface AllocationChainInput {
@@ -189,9 +191,8 @@ export function buildPlanCell(input: ChainPlanInput): CellBody {
   const end = `fino ${/^[aeiou]/i.test(lastMonth) ? 'ad' : 'a'} ${lastMonth}`;
   if (plan.status === 'draft') return { title, figure: 'bozza', compactFigure: 'bozza', detail: `da attivare, ${end}`, tone: 'default' };
   const index = Math.min(Math.max(input.currentIndex, 1), plan.months);
-  const differences = input.modelDifferenceCount ?? 0;
-  const detail = differences > 0 ? `differisce dal modello su ${differences}` : end;
-  return { title, figure: `rata ${index} di ${plan.months}`, compactFigure: `${index}/${plan.months}`, detail, tone: 'default' };
+  const detail = input.endInBand ? describePlanEndCount(input.endInBand) : end;
+  return { title, figure: `rata ${index} di ${plan.months}`, compactFigure: `${index} di ${plan.months}`, detail, tone: 'default' };
 }
 
 export function buildInstallmentCell(input: ChainPlanInput): CellBody {
@@ -209,6 +210,9 @@ export function buildInstallmentCell(input: ChainPlanInput): CellBody {
   return { title, figure: euro(total), compactFigure: euro(total), detail, tone: 'default' };
 }
 
+/** By step; a cell of 82px has room for one word. */
+const COMPACT_TITLES: Record<ChainCell['step'], string> = { 1: 'Target', 2: 'Modello', 3: 'Piano', 4: 'Rata' };
+
 // ─── The chain ────────────────────────────────────────────────────────────────
 
 const DESTINATION: Record<ChainCell['tab'], string> = { strategia: 'Strategia', accumulo: 'Accumulo' };
@@ -224,6 +228,7 @@ export function buildAllocationChain(input: AllocationChainInput): ChainCell[] {
   return bodies.map(({ step, body, tab, anchor, href }) => ({
     step,
     title: body.title,
+    compactTitle: COMPACT_TITLES[step],
     figure: body.figure,
     compactFigure: body.compactFigure,
     detail: body.detail,

@@ -10,6 +10,7 @@
  * amount ungrouped but a 5-digit one grouped (doc/guide/convenzioni.md → Italian Localization) — a literal
  * `'1.234,50 €'` silently never matches either quirk.
  */
+import { countInBand, type ClassStripRow } from '@/lib/utils/accumulationPlanUtils';
 import { describe, it, expect } from 'vitest';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
@@ -23,6 +24,9 @@ import {
   describeAccumulationDone,
   describeAccumulationReadFailure,
   describeClassStripItem,
+  describeModelOutcome,
+  describePlanModelDifference,
+  describePlanDestination,
   describeAccumulationOutcomeFooter,
   describeMonthsBarCaption,
   describeMeasuredOn,
@@ -205,48 +209,65 @@ describe('describeAccumulationReadFailure', () => {
   });
 });
 
+/** A class today and at the end of the plan, on a ±5 band. */
+const stripRow = (assetClass: ClassStripRow['assetClass'], today: number, final: number, targetPct: number): ClassStripRow => ({
+  assetClass, currentPct: today, finalPct: final, targetPct, counted: targetPct > 0, bandPp: 5, currentDriftPp: today - targetPct,
+  outOfBandNow: Math.abs(today - targetPct) > 5, endState: final > targetPct + 5 ? 'above' : final < targetPct - 5 ? 'below' : 'in',
+});
+
 describe('describeClassStripItem', () => {
-  it('leads with the absolute values (current vs target), the drift trails as a secondary line (owner’s call, 2026-09-20)', () => {
-    const item = describeClassStripItem({
-      label: 'Azioni',
-      currentPct: 105.4,
-      targetPct: 102,
-      currentDriftPp: 3.4,
-      finalDriftPp: 1.3,
-      outOfBandNow: true,
-      reentersAt: 'giu 2027',
-    });
-    expect(item.current).toBe(formatPercentageIt(105.4, 1));
-    expect(item.target).toBe(`target ${formatPercentageIt(102, 1)}`);
-    expect(item.secondary).toBe('+3,4 pp oggi → +1,3 pp a fine piano');
-    expect(item.note).toBe('rientra in banda a giu 2027');
-    expect(item.outOfBandNow).toBe(true);
-    expect(item.label).toBe('Azioni');
+  it('case 6: today, the end of the plan, the target, and amber for a class in band today that ends above', () => {
+    const item = describeClassStripItem(stripRow('equity', 72, 78.7, 70));
+    expect(item).toMatchObject({ label: 'Azioni', today: '72,0%', final: '78,7%', target: 'target 70%', endWord: 'sopra banda', endsOut: true });
+    expect(item.spoken).toBe('Azioni: oggi 72,0%, a fine piano 78,7%, target 70%, sopra banda');
   });
 
-  it('carries no note when already in band', () => {
-    const item = describeClassStripItem({
-      label: 'Obbligazioni',
-      currentPct: 29.6,
-      targetPct: 30,
-      currentDriftPp: -0.4,
-      finalDriftPp: 0,
-      outOfBandNow: false,
-    });
-    expect(item.note).toBeUndefined();
+  it('a class out of band today that ends inside is not marked, and a target with decimals keeps one', () => {
+    expect(describeClassStripItem(stripRow('bonds', 30, 24, 22.5))).toMatchObject({ target: 'target 22,5%', endWord: 'in banda', endsOut: false });
+  });
+});
+
+describe('describePlanDestination (D-SP4)', () => {
+  const read = (rows: ClassStripRow[], inBand: number, total: number) => narrativeToText(describePlanDestination(rows, { inBand, total }));
+
+  it('a class ends out of the band, or stays out of it on the side it is on today', () => {
+    const rows = [stripRow('equity', 72, 78.7, 70), stripRow('bonds', 22, 19, 20), stripRow('trendFollowing', 12.9, 12.7, 20), stripRow('commodity', 8, 7.6, 10), stripRow('carry', 4, 4.5, 10)];
+    expect(read(rows, 2, 5)).toBe('A fine piano 2 classi su 5 sono in banda: Azioni finisce sopra, Trend Following e Carry restano sotto.');
   });
 
-  it('formats both absolute values to one decimal, never a whole percent', () => {
-    const item = describeClassStripItem({
-      label: 'X',
-      currentPct: 58.25,
-      targetPct: 55.5,
-      currentDriftPp: 2.75,
-      finalDriftPp: 0,
-      outOfBandNow: false,
-    });
-    expect(item.current).toBe(formatPercentageIt(58.25, 1));
-    expect(item.target).toBe(`target ${formatPercentageIt(55.5, 1)}`);
+  it('case 20: above today and under at the end «finisce sotto»', () => {
+    expect(read([stripRow('equity', 78, 64, 70), stripRow('bonds', 22, 24, 25)], 1, 2)).toBe('A fine piano 1 classe su 2 è in banda: Azioni finisce sotto.');
+  });
+
+  it('counts only the classes with a target, and names one held without', () => {
+    const rows = [stripRow('equity', 70, 70, 70), stripRow('crypto', 9, 8, 0)];
+    const end = { index: 1, month: '2027-01' as const, source: 'projected' as const, byClass: Object.fromEntries(rows.map((row) => [row.assetClass, { currentPct: row.finalPct, targetPct: row.targetPct, driftPp: row.finalPct - row.targetPct, outOfBand: row.endState !== 'in' }])) };
+    const { inBand, total } = countInBand(end, ['equity']);
+    expect(read(rows, inBand, total)).toBe('A fine piano 1 classe su 1 è in banda. Criptovalute non ha un target.');
+  });
+});
+
+describe('describePlanModelDifference (D-SP34)', () => {
+  it('says weights only when a weight differs', () => {
+    expect(describePlanModelDifference(true)).toBe('Il portafoglio modello ha pesi diversi dal piano.');
+    expect(describePlanModelDifference(false)).toBe('Il portafoglio modello ha gli stessi pesi del piano, ma altri gruppi o altri strumenti da comprare.');
+  });
+});
+
+describe('describeModelOutcome (§ 5.6)', () => {
+  const at = (inBand: number) => ({ inBand, total: 5 });
+  it('more, as many and fewer classes in band with the model’s weights', () => {
+    expect(describeModelOutcome(at(2), at(4))).toBe('Con i suoi pesi, a fine piano 4 classi su 5 sono in banda.');
+    expect(describeModelOutcome(at(2), at(2))).toBe('Con i suoi pesi le classi in banda a fine piano restano 2 su 5.');
+    expect(describeModelOutcome(at(3), at(1))).toBe('Con i suoi pesi le classi in banda a fine piano scendono da 3 a 1.');
+  });
+});
+
+describe('describeDriftReading', () => {
+  it('the start of a running plan is «avvio», never «oggi»', () => {
+    const start = { index: 0, month: 'baseline' as const, source: 'measured' as const, byClass: {} };
+    expect(describeDriftReading(start, { type: 'rule525' }, true).when).toBe('avvio');
+    expect(describeDriftReading(start, { type: 'rule525' }).when).toBe('oggi');
   });
 });
 
@@ -327,8 +348,7 @@ describe('Comma Rule — every currency and percentage figure is Italian, never 
         }),
       ),
       (() => {
-        const item = describeClassStripItem({ label: 'Azioni', currentPct: 58.25, targetPct: 55.5, currentDriftPp: 1.23, finalDriftPp: -0.45, outOfBandNow: false });
-        return `${item.current} ${item.target} ${item.secondary}`;
+        return describeClassStripItem(stripRow('equity', 58.25, 55.05, 55.5)).spoken;
       })(),
       formatSignedPp(1.23),
     ];
@@ -338,11 +358,9 @@ describe('Comma Rule — every currency and percentage figure is Italian, never 
   });
 
   it('formats a percentage figure with comma decimals via formatPercentageIt, never toFixed', () => {
-    const item = describeClassStripItem({ label: 'X', currentPct: 58.25, targetPct: 55.5, currentDriftPp: 0, finalDriftPp: 0, outOfBandNow: false });
-    expect(item.current).toBe(formatPercentageIt(58.25, 1));
+    const item = describeClassStripItem(stripRow('equity', 58.25, 55.5, 55.5));
+    expect(item.today).toBe(formatPercentageIt(58.25, 1));
     expect(item.target).toContain(formatPercentageIt(55.5, 1));
-    expect(item.current).not.toContain('58.25%');
-    expect(item.target).not.toContain('55.5%');
   });
 
   it('formats a currency figure through cachedFormatCurrencyEUR, never a hand-rolled dot decimal', () => {

@@ -17,7 +17,7 @@
  * Allocazione › Accumulo is ON since 2026-10-18 (doc/contributi-upstream/composizione-mobile.md § 8): a model
  * portfolio and ONE active plan of 12 installments that started two months before the run, the two past
  * installments registered, the open one (the third) with nothing registered yet — so the tab shows its
- * five states' richest one (la rata del mese, Classi del piano, the model, the criteria) from the 5th to the
+ * five states' richest one (la rata del mese, Dove porta il piano, the model, the criteria) from the 5th to the
  * penultimate day, the same window the other surfaces need.
  *
  * THE DATES are relative to the day of the run, so every surface counts the same on any day of

@@ -19,13 +19,11 @@ import type { RebalanceBand } from '@/lib/utils/allocationUtils';
 import {
   addMonths,
   buildDraftPreview,
-  diffRevisionDisposals,
   isIntactInstallment,
   listAddableAssets,
   selectRewritableInstallments,
   toMonthKey,
   type DraftPreview,
-  type PlanRevisionInput,
 } from '@/lib/utils/accumulationPlanUtils';
 import {
   applyEdit,
@@ -36,7 +34,9 @@ import {
   lockedSales,
   moveSale,
   openPlanEdit,
+  openRevisionDraft,
   replaceInstrument,
+  revisionOf,
   separateInstruments,
   setSale,
   type PlanEdit,
@@ -122,7 +122,7 @@ const MAX_MONTHS = 60;
 /** About 1120px (§ 6): the instruments' table and «Cosa cambia» side by side. */
 const DIALOG_CLASS = 'sm:max-w-[1120px]';
 
-/** The plan's money and months as the window opens; the instruments are the edit's. A revision starts at the first installment it can rewrite (D-SP19). */
+/** The plan's money and months as the window opens; the instruments are the edit's. */
 function openDraft(plan: AccumulationPlan | null, currentIndex: number | null): AccumulationPlanDraft {
   if (!plan) {
     return {
@@ -130,30 +130,9 @@ function openDraft(plan: AccumulationPlan | null, currentIndex: number | null): 
       liquidity: { sourceCashAssetIds: [], reserveEur: 0, monthlyInflowEur: 0 }, positions: [], disposals: [],
     };
   }
-  const first = currentIndex === null ? undefined : selectRewritableInstallments(plan, currentIndex)[0];
-  return {
-    name: plan.name,
-    startMonth: first?.month ?? plan.startMonth,
-    months: first ? plan.months - (first.index - 1) : plan.months,
-    liquidity: plan.liquidity,
-    positions: plan.positions,
-    disposals: plan.disposals,
-  };
-}
-
-/** RP4/AL11: the revision writes the new sales and the changes to the saved ones; executed sales stay as they are. */
-function revisionOf(plan: AccumulationPlan, from: AccumulationPlanDraft): PlanRevisionInput {
-  const changes = diffRevisionDisposals(plan, from.disposals);
-  return {
-    monthlyInflowEur: from.liquidity.monthlyInflowEur,
-    reserveEur: from.liquidity.reserveEur,
-    remainingMonths: from.months,
-    positions: from.positions,
-    disposals: changes.newDisposals,
-    sourceCashAssetIds: from.liquidity.sourceCashAssetIds,
-    removedDisposalAssetIds: changes.removedDisposalAssetIds,
-    movedDisposalMonthIndexes: changes.movedDisposalMonthIndexes,
-  };
+  return currentIndex === null
+    ? { name: plan.name, startMonth: plan.startMonth, months: plan.months, liquidity: plan.liquidity, positions: plan.positions, disposals: plan.disposals }
+    : openRevisionDraft(plan, currentIndex);
 }
 
 function describeRefusal(result: Extract<RevisedPlanResult, { ok: false }>, assetsById: Map<string, Asset>): string {

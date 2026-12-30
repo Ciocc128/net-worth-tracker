@@ -140,7 +140,7 @@ test.describe('la finestra unica del piano', () => {
     try {
       const dialog = await openWindow(page);
       // The tile behind says the same.
-      await expect(page.locator('main')).toContainText(/6 quote · 600\s€/);
+      await expect(page.locator('main')).toContainText(/6 quote600\s€/);
       await expect(dialog.getByText(/vendi 6 quote, 600\s€, già in Movimenti/)).toBeVisible({ timeout: 30_000 });
       await expect(dialog.getByRole('combobox', { name: 'Mese della vendita' })).toHaveCount(0);
       // Nothing left to do on that row: neither «Tieni» nor «Vendi» nor «Sostituisci». The other one keeps its menu.
@@ -215,7 +215,7 @@ test.describe('la finestra unica del piano', () => {
     await outside.set({ ...(await stored('assets', 'e2e-pac-1')), ticker: 'FUORI', name: 'Strumento fuori piano', quantity: 50 });
     try {
       const dialog = await openWindow(page);
-      await expect(page.locator('main')).toContainText(/6 quote · era 1 · 600\s€/);
+      await expect(page.locator('main')).toContainText(/6 quoteera 1 · 600\s€/);
       await expect(dialog).toContainText(/6 quote.*600\s€/);
       await expect(dialog).toContainText('FUORI: tieni quello che hai, il piano non ne compra. I pesi riguardano solo gli strumenti che il piano compra; gli altri contano nelle classi.');
       for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
@@ -232,7 +232,7 @@ test.describe('la finestra unica del piano', () => {
       // The whole calendar: 600 and 200 € in each of the ten months left.
       const shares = plan.installments.slice(2).map((i: { lines: { plannedQuantity: number }[] }) => i.lines.map((l) => l.plannedQuantity));
       expect(shares).toEqual(Array.from({ length: 10 }, () => [6, 2]));
-      await expect(page.locator('main')).toContainText(/6 quote · 600\s€/);
+      await expect(page.locator('main')).toContainText(/6 quote600\s€/);
     } finally {
       await outside.delete();
     }
@@ -267,8 +267,8 @@ test.describe('la finestra unica del piano', () => {
     try {
       const tile = page.getByRole('region', { name: MONTH_TILE });
       const reads = async () => {
-        await expect(tile).toContainText(/3 quote · (?:erano \d+ · )?450\s€/, { timeout: 30_000 });
-        await expect(tile).toContainText(/1 quota · (?:erano \d+ · )?100\s€/);
+        await expect(tile).toContainText(/3 quote(?:erano \d+ · )?450\s€/, { timeout: 30_000 });
+        await expect(tile).toContainText(/1 quota(?:erano \d+ · )?100\s€/);
         await expect(tile.getByRole('button', { name: /Conferma/ })).toHaveCount(1);
         // The one to confirm is C: B, before it, is still to buy.
         await expect(tile).toContainText(/BBB.*Registra.*CCC.*Da confermare/);

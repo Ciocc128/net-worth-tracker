@@ -146,6 +146,22 @@ export function describeReviewHead(result: ReviewResult, ctx: ReviewWordsContext
   return head;
 }
 
+/**
+ * D-SP7: the head of a review that is not due and has nothing to sell, beside an active plan (which does the buying):
+ * «Prossima revisione 31 dicembre. Oggi non c'è niente da vendere: nessuna classe è sopra la banda.» `aboveWithoutTarget`:
+ * the page shows one above whose target is 0 today, which the engine never sells. `onTrial`: the page is trying another
+ * band, so the one meant here, the saved rule's, is named.
+ */
+export function describeIdleReviewHead(result: ReviewResult, dueDate: string, rule: RebalanceRule, page: { aboveWithoutTarget?: boolean; onTrial?: boolean } = {}): Narrative {
+  const why = skippedSentence(result, rule);
+  return [
+    prose('Prossima revisione '),
+    figure(dayAndMonth(dueDate)),
+    prose(`. Oggi non c'è niente da vendere${why.length > 0 ? '.' : `: nessuna classe${page.aboveWithoutTarget ? ' con un target oggi' : ''} è sopra la banda${page.onTrial ? ' della tua regola' : ''}.`}`),
+    ...why,
+  ];
+}
+
 /** The note over a list whose order matters: a loss or a sale that uses the carry-forward (§ 5.7). */
 export const REVIEW_EXECUTION_ORDER_NOTE = "Esegui in quest'ordine: lo zainetto vale solo per le vendite successive.";
 
@@ -217,6 +233,14 @@ export function describeReviewWarning(warning: ReviewWarning): string {
     case 'expiringLosses':
       return "Una riga dello zainetto scade quest'anno: una vendita in guadagno di un ETC o di un titolo la userebbe.";
   }
+}
+
+/**
+ * The warnings over a review still to confirm, the idle one beside a plan included (D-SP36). «noModel» is the head's own
+ * sentence; the expiring rows are the carry-forward row's.
+ */
+export function listReviewWarnings(result: Pick<ReviewResult, 'warnings'>): string[] {
+  return result.warnings.filter((warning) => warning !== 'noModel' && warning !== 'expiringLosses').map(describeReviewWarning);
 }
 
 // ─── When the review is ─────────────────────────────────────────────────────────────────────

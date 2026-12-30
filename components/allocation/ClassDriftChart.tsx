@@ -39,7 +39,7 @@ interface ClassDriftChartProps {
   /** Minimum height of the plot; the tile's flex column lets it stretch past it. */
   height?: number;
   /**
-   * px the plot is drawn at (The No-Holes Rule): Classi del piano's chart grows in its tile's room. The type keeps its
+   * px the plot is drawn at (The No-Holes Rule): Dove porta il piano's chart grows in its tile's room. The type keeps its
    * size, only the plot gets taller; it needs the drawn width, so `width` goes with it. Absent = `height`, scaled.
    */
   drawn?: { width: number; height: number };
@@ -140,6 +140,7 @@ export function ClassDriftChart({ points, band, startMonth, height = 160, drawn,
   const hasMeasuredSegment = points.some((point, i) => i > 0 && point.source === 'measured');
 
   const ariaLabel = describeClassDriftChartAriaLabel({
+    started: startMonth !== undefined,
     classLines: classes.map((assetClass) => ({
       label: ASSET_CLASS_LABELS[assetClass] ?? assetClass,
       startDriftPp: points[0]?.byClass[assetClass]?.driftPp ?? 0,
@@ -173,7 +174,7 @@ export function ClassDriftChart({ points, band, startMonth, height = 160, drawn,
     const px = ((event.clientX - rect.left) / rect.width) * VIEW_W;
     selectPosition(Math.round(((px - PAD_L) / (VIEW_W - PAD_L - PAD_R)) * (points.length - 1)));
   };
-  const reading = legendPoint ? describeDriftReading(legendPoint, band) : null;
+  const reading = legendPoint ? describeDriftReading(legendPoint, band, startMonth !== undefined) : null;
 
   return (
     <div className={cn('flex flex-col', className)}>

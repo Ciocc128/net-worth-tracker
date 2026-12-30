@@ -113,21 +113,21 @@ describe('cell 2 · Portafoglio modello (criterion 2)', () => {
 
 describe('cell 3 · Piano di accumulo (criterion 3)', () => {
   it('says the month of the plan and its end', () => {
-    expect(buildPlanCell({ plan: plan([]), currentIndex: 3, failed: false, modelDifferenceCount: 0 })).toMatchObject({
+    expect(buildPlanCell({ plan: plan([]), currentIndex: 3, failed: false, endInBand: null })).toMatchObject({
       figure: 'rata 3 di 12',
-      compactFigure: '3/12',
+      compactFigure: '3 di 12',
       detail: 'fino ad ago 2027',
     });
   });
 
-  it('says how far the plan is from the model', () => {
-    expect(buildPlanCell({ plan: plan([]), currentIndex: 3, failed: false, modelDifferenceCount: 2 }).detail).toBe('differisce dal modello su 2');
+  it('says how many classes it leaves in band (D-SP8)', () => {
+    expect(buildPlanCell({ plan: plan([]), currentIndex: 3, failed: false, endInBand: { inBand: 2, total: 5 } }).detail).toBe('2 classi su 5 in banda a fine piano');
   });
 
   it('says «nessun piano», «bozza», and «non letto» on a failed read', () => {
-    expect(buildPlanCell({ plan: undefined, currentIndex: 0, failed: false, modelDifferenceCount: null }).figure).toBe('nessun piano');
-    expect(buildPlanCell({ plan: plan([], 'draft'), currentIndex: 0, failed: false, modelDifferenceCount: null }).figure).toBe('bozza');
-    expect(buildPlanCell({ plan: undefined, currentIndex: 0, failed: true, modelDifferenceCount: null }).figure).toBe('non letto');
+    expect(buildPlanCell({ plan: undefined, currentIndex: 0, failed: false, endInBand: null }).figure).toBe('nessun piano');
+    expect(buildPlanCell({ plan: plan([], 'draft'), currentIndex: 0, failed: false, endInBand: null }).figure).toBe('bozza');
+    expect(buildPlanCell({ plan: undefined, currentIndex: 0, failed: true, endInBand: null }).figure).toBe('non letto');
   });
 });
 
@@ -135,7 +135,7 @@ describe('cell 4 · Rata del mese (criterion 4)', () => {
   it('says the month’s installment and how many purchases are recorded', () => {
     // 3 purchases of 200 € = 600 €, one executed.
     const lines = [line('a', 'executed', 200), line('b', 'planned', 200), line('c', 'planned', 200)];
-    const cell = buildInstallmentCell({ plan: plan(lines), currentIndex: 3, failed: false, modelDifferenceCount: 0 });
+    const cell = buildInstallmentCell({ plan: plan(lines), currentIndex: 3, failed: false, endInBand: null });
     expect(cell.title).toBe('Rata di novembre');
     expect(flat(cell.figure)).toBe('600 €');
     expect(cell.detail).toBe('1 di 3 acquisti registrati');
@@ -143,11 +143,11 @@ describe('cell 4 · Rata del mese (criterion 4)', () => {
 
   it('says «registrata» once every line is closed', () => {
     const lines = [line('a', 'executed', 200), line('b', 'skipped', 200)];
-    expect(buildInstallmentCell({ plan: plan(lines), currentIndex: 3, failed: false, modelDifferenceCount: 0 }).detail).toBe('registrata');
+    expect(buildInstallmentCell({ plan: plan(lines), currentIndex: 3, failed: false, endInBand: null }).detail).toBe('registrata');
   });
 
   it('says «—» and «nessuna rata» without a plan', () => {
-    expect(buildInstallmentCell({ plan: undefined, currentIndex: 0, failed: false, modelDifferenceCount: null })).toMatchObject({ figure: '—', detail: 'nessuna rata' });
+    expect(buildInstallmentCell({ plan: undefined, currentIndex: 0, failed: false, endInBand: null })).toMatchObject({ figure: '—', detail: 'nessuna rata' });
   });
 });
 
@@ -155,7 +155,7 @@ describe('buildAllocationChain (criterion 5)', () => {
   const input = {
     targets: { targets: SIXTY_THIRTY_TEN, source: 'manual' as const, saved: true },
     model: { model: null, failed: false },
-    plan: { plan: undefined, currentIndex: 0, failed: false, modelDifferenceCount: null },
+    plan: { plan: undefined, currentIndex: 0, failed: false, endInBand: null },
   };
 
   it('tints the cells the tab is about', () => {
@@ -176,6 +176,10 @@ describe('buildAllocationChain (criterion 5)', () => {
   it('orders the tabs Bilanciamento · Strategia · Accumulo and prints no step number (AR2, criteria 5–6)', () => {
     expect([...ALLOCATION_TAB_IDS]).toEqual(['bilanciamento', 'strategia', 'accumulo']);
     for (const cell of buildAllocationChain({ ...input, activeTab: 'accumulo' })) expect(cell.ariaLabel).not.toMatch(/passo/i);
+  });
+
+  it('labels every short figure with one word (D-SP8)', () => {
+    expect(buildAllocationChain({ ...input, activeTab: 'accumulo' }).map((cell) => cell.compactTitle)).toEqual(['Target', 'Modello', 'Piano', 'Rata']);
   });
 
   it('gives every link a name that says the whole step', () => {

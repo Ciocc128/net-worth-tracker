@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import type { AccumulationPlan, Installment, PlanDisposal } from '@/types/accumulationPlan';
 import type { AssetTransaction } from '@/types/assetTransactions';
-import { matchPlanExecutions } from '@/lib/utils/accumulationPlanMatching';
+import { matchPlanExecutions, sectionOfLine } from '@/lib/utils/accumulationPlanMatching';
 import { applyLineWrite, executedByTrades } from '@/lib/utils/accumulationPlanWrites';
 
 let seq = 0;
@@ -270,6 +270,16 @@ describe('matchPlanExecutions — installment lines', () => {
 
 describe('matchPlanExecutions — disposals', () => {
   const disposal: PlanDisposal = { assetId: 'eimi', estimatedProceedsEur: 1000, status: 'planned' };
+
+  it('a sale of October found in Movimenti in November waits for a yes: never under «Da vendere, in ritardo»', () => {
+    const plan = makePlan({ disposals: [{ ...disposal, quantity: 3, monthIndex: 1 }] });
+    const sold = makeTransaction({ assetId: 'eimi', type: 'sell', date: new Date('2026-10-20T10:00:00Z'), quantity: 3, priceEur: 100 });
+    const november = new Date('2026-11-15T10:00:00Z');
+    const sectionWith = (trades: AssetTransaction[]) => sectionOfLine(matchPlanExecutions(plan, trades, november).lineStates['disposal:eimi'], true);
+    expect(sectionWith([sold])).toBe('confirm');
+    expect(sectionWith([])).toBe('late');
+    expect(sectionOfLine('todo', false)).toBe('due');
+  });
 
   it('a sell on/after activation matches, whatever its month', () => {
     const plan = makePlan({ disposals: [disposal] });

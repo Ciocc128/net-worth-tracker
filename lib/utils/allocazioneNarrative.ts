@@ -22,8 +22,8 @@ import { cachedFormatCurrencyEUR, formatEuroMinus, formatNumberIt, formatSignedE
 import type { RowAnswerMap } from '@/components/ui/row-answers';
 // formatters, not chartService (same function): the periodic email reads these sentences on the server.
 import { formatPercentageIt as formatPercentage } from '@/lib/utils/formatters';
-import { articleForPercent } from '@/lib/utils/patrimonioNarrative';
-import { monthLabelLong } from '@/lib/utils/accumulationNarrative';
+import { articleForPercent, atThePercent } from '@/lib/utils/patrimonioNarrative';
+import { describeModelOutcome, monthLabelLong } from '@/lib/utils/accumulationNarrative';
 import { reviewMonthName, type ReviewStatus } from '@/lib/utils/reviewCalendar';
 import type { Narrative, NarrativeSegment, PageVerdictModel, VerdictTone } from '@/lib/utils/narrative';
 import { bandForTarget, resolveMinSaleEur, resolveReviewEvery, type OrphanedTarget, type RebalanceBand, type RebalanceMove, type RebalanceRule, type ReviewEvery } from '@/lib/utils/allocationUtils';
@@ -144,6 +144,8 @@ export interface AllocazioneVerdictInput {
    * edge first. The headline is born from these states, never from a score (D-RB6).
    */
   bandRows: ClassBandRow[];
+  /** Beside an active plan, the classes held without a target (`selectCountedGaps`): said apart, never judged. */
+  untargetedClasses?: string[];
   /** The saved rule: its minimum order is named when a sale stays under it. */
   rule: RebalanceRule;
   /** Present when the portfolio is leveraged or the target is. */
@@ -158,6 +160,11 @@ export interface AllocazioneVerdictInput {
    * `null` (no active plan) leaves the sentence exactly as it was.
    */
   pac?: PacVerdictInput | null;
+  /**
+   * D-SP7: the classes in band at the end of the active plan, with its weights and with the model portfolio's, on the
+   * band of the rows. Absent when the two say the same: the verdict then names no other weights.
+   */
+  withModel?: { plan: { inBand: number; total: number }; model: { inBand: number; total: number } } | null;
   /**
    * The review's calendar (RC2, D-RC14, § 5.9): a class sold «alla revisione» names its month («alla revisione di
    * fine giugno»), and a due review takes the headline («Revisione di marzo da fare: vendi ORO, compra CRY e TRD»).
@@ -299,6 +306,8 @@ function reentryWhen(row: Pick<ClassBandRow, 'reentryMonth'>): string {
  */
 function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: RebalanceRule): Narrative {
   const pronoun = pronounOf(subject);
+  // A sale already confirmed is still to be registered: no advice against selling beside it.
+  const sellsAlready = row.ruleSale?.cure === 'openSale';
   switch (row.cure) {
     case 'sellToHalfBand':
       return [prose('alla revisione si vende fino a metà banda, '), amount(row.excessEur), prose(' di esposizione')];
@@ -317,11 +326,17 @@ function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: Rebal
     case 'contributions':
       return [prose(`${pronoun} correggono i versamenti`)];
     case 'dilute':
-      return [prose(`nessuna vendita, ${pronoun} diluiscono i versamenti`)];
+      return [prose(`${sellsAlready ? '' : 'nessuna vendita, '}${pronoun} diluiscono i versamenti`)];
     case 'reenter':
-      return [prose(`${subject.plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(row)}`)];
+      return [prose(`${subject.plural ? 'rientrano' : 'rientra'} in banda con il piano da ${reentryWhen(row)}`)];
+    case 'planShort':
+      return [prose(`il piano non ${pronoun} riporta in banda`)];
     case 'endsBelow':
-      return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano, non vendere`)];
+      return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano${sellsAlready ? '' : ', non vendere'}`)];
+    case 'noSale':
+      return [prose(noSaleClause(row, rule))];
+    case 'openSale':
+      return [prose('la revisione confermata vende '), amount(row.excessEur), prose(', ancora da registrare')];
     case 'none':
       return [];
   }
@@ -341,6 +356,41 @@ function classStateSentence(row: ClassBandRow, rule: RebalanceRule): Narrative {
   ];
 }
 
+/** Why the review sells nothing of a class above the band, in the engine's own reasons. */
+function noSaleClause(row: ClassBandRow, rule: RebalanceRule): string {
+  switch (row.noSaleWhy) {
+    case 'belowMinimum':
+      return `alla revisione non si vende, l'ordine resterebbe sotto il minimo di ${cachedFormatCurrencyEUR(resolveMinSaleEur(rule), true)}`;
+    case 'noCandidate':
+      return 'alla revisione non si vende, non c\'è uno strumento da vendere';
+    case 'coveredByOtherSale':
+      return 'alla revisione bastano le altre vendite';
+    case 'openReview':
+      return 'la revisione confermata non ha altre vendite da registrare';
+    case 'noTarget':
+      return 'oggi il target è 0%, quindi alla revisione non si vende';
+    default:
+      return 'con la tua regola alla revisione non si vende';
+  }
+}
+
+/** « Con la tua regola, però, alla revisione le azioni si vendono fino a metà banda, 5.000 € di esposizione.»: the sale a trial band hides. */
+function ruleSaleSentence(row: ClassBandRow): Narrative {
+  if (!row.ruleSale) return [];
+  const subject = classSubject(row.assetClass, row.label);
+  if (row.ruleSale.cure === 'openSale') return [prose(' La revisione confermata ha ancora da registrare '), amount(row.ruleSale.excessEur), prose(` di vendite per ${subject.subject}.`)];
+  const head = ` Con la tua regola, però, alla revisione ${subject.subject} si ${subject.plural ? 'vendono' : 'vende'} fino`;
+  return row.ruleSale.cure === 'sellToTarget'
+    ? [prose(`${head} al target.`)]
+    : [prose(`${head} a metà banda, `), amount(row.ruleSale.excessEur), prose(' di esposizione.')];
+}
+
+/** « Liquidità non ha un target.» — held, and out of every count (D-SP37). */
+function untargetedSentence(labels: string[] = []): Narrative {
+  if (labels.length === 0) return [];
+  return [prose(' '), ...joinList(labels.map((label) => [prose(label)])), prose(labels.length === 1 ? ' non ha un target.' : ' non hanno un target.')];
+}
+
 /** «Obbligazioni», «Obbligazioni e Carry», «Obbligazioni e altre 2». */
 function namesOf(rows: ClassBandRow[]): string {
   if (rows.length === 1) return rows[0].label;
@@ -353,7 +403,6 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
   const lead = group[0];
   const names = namesOf(group);
   const pronoun = group.length > 1 ? 'le' : pronounOf(classSubject(lead.assetClass, lead.label));
-  const plural = group.length > 1 || classSubject(lead.assetClass, lead.label).plural;
   const where = `${stateWord(lead)} la banda`;
   switch (lead.cure) {
     case 'sellToHalfBand':
@@ -369,12 +418,58 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
     case 'belowMinimum':
       return `${names} ${where}, sotto l'ordine minimo: nessuna vendita.`;
     case 'reenter':
-      return `${names} ${where}: ${plural ? 'rientrano' : 'rientra'} con il piano a ${reentryWhen(lead)}.`;
     case 'endsBelow':
-      return `${names} ${where}: il piano ${pronoun} porta sotto, conviene cambiarlo.`;
+    case 'planShort':
+    case 'noSale':
+    case 'openSale':
+      // Only an active plan has these cures, and with one the headline is `planHeadline`'s.
+      return `${names} ${where}.`;
     case 'none':
       return 'Tutte le classi sono in banda.';
   }
+}
+
+/** The classes the active plan leaves out of band, whatever they are today. */
+const endsOut = (row: ClassBandRow): boolean => !!row.planEnd && row.planEnd.state !== 'in';
+
+/** «Carry e Trend Following sotto la banda», «Azioni sopra e Carry sotto la banda», «Azioni e altre 2 fuori banda». */
+function outClause(out: ClassBandRow[]): string {
+  if (out.every((row) => row.state === out[0].state)) return `${namesOf(out)} ${stateWord(out[0])} la banda`;
+  if (out.length === 2) return `${out[0].label} ${stateWord(out[0])} e ${out[1].label} ${stateWord(out[1])} la banda`;
+  return `${namesOf(out)} fuori banda`;
+}
+
+/**
+ * D-SP7: with an active plan the title says whether the plan is enough: every class out of band today comes back and
+ * none goes out («il piano le riporta in banda da marzo 2027», the month of the last one), or it is not.
+ */
+function planHeadline(rows: ClassBandRow[]): string {
+  const out = rows.filter((row) => row.state !== 'in');
+  const short = rows.filter(endsOut);
+  if (out.length === 0) {
+    if (short.length === 0) return 'Tutte le classi sono in banda.';
+    if (short.length > 1) return `Tutte le classi sono in banda, ma il piano ne porta fuori ${numberWord(short.length)}.`;
+    return `Tutte le classi sono in banda, ma il piano porta ${short[0].label} ${short[0].planEnd!.state === 'above' ? 'sopra' : 'sotto'}.`;
+  }
+  if (short.length > 0) return `${outClause(out)}: il piano non basta.`;
+  const last = out.map((row) => row.reentryMonth).filter((month) => month !== null).sort().pop();
+  const pronoun = out.length > 1 ? 'le' : pronounOf(classSubject(out[0].assetClass, out[0].label));
+  return last ? `${outClause(out)}: il piano ${pronoun} riporta in banda da ${monthLabelLong(last)}.` : `${outClause(out)}.`;
+}
+
+/** «Con le rate di oggi, a marzo 2028 il Trend Following è al 12,7% (target 20%) e il Carry al 6,5% (target 10%).» */
+function planEndSentence(short: ClassBandRow[]): Narrative {
+  const items = short.map((row, i): Narrative => {
+    const subject = classSubject(row.assetClass, row.label);
+    const target = row.planEnd!.targetPercentage;
+    return [
+      prose(`${subject.subject} ${i === 0 ? (subject.plural ? 'sono ' : 'è ') : ''}`),
+      prose(atThePercent(row.planEnd!.percentage)),
+      percent(row.planEnd!.percentage),
+      prose(` (target ${formatPercentage(target, Math.abs(target - Math.round(target)) < 0.05 ? 0 : 1)})`),
+    ];
+  });
+  return [prose(`Con le rate di oggi, a ${monthLabelLong(short[0].planEnd!.month)} `), ...joinList(items), prose('.')];
 }
 
 /** The lead sentence of a page where every class is inside its band: the farthest, in points. */
@@ -410,33 +505,48 @@ export function buildAllocazioneVerdict(input: AllocazioneVerdictInput): PageVer
   // the review, a trade with «Riporta al target»), else the farthest beyond its edge; the classes that
   // share its state and cure ride along in its headline («Obbligazioni e Carry sopra la banda: …»).
   const out = input.bandRows.filter((row) => row.state !== 'in');
-  const acting = out.some((row) => isActingCure(row.cure));
+  const acting = input.bandRows.some((row) => isActingCure(row.cure) || !!row.ruleSale);
   const lead = out.find((row) => isActingCure(row.cure)) ?? out[0] ?? null;
+  // D-SP7: what the active plan leaves out of band is the news, before each class's own cure.
+  const withPlan = input.bandRows.some((row) => row.planEnd !== null || row.cure === 'reenter');
+  const short = input.bandRows.filter(endsOut);
   const group = lead ? out.filter((row) => row.state === lead.state && row.cure === lead.cure && row.reentryMonth === lead.reentryMonth) : [];
   // A due review takes the headline (§ 5.9): it is the one thing to do on the page until it is confirmed.
   const due = input.review?.status.state === 'due' ? input.review : null;
   const headline = due
     ? `Revisione di ${reviewMonthName(due.status.period)} da fare${due.ordersBrief ? `: ${due.ordersBrief}` : ''}.`
-    : lead
-      ? stateHeadline(group, input.review)
-      : 'Tutte le classi sono in banda.';
-  const tone: VerdictTone = due ? 'warning' : !lead ? 'positive' : acting ? 'warning' : 'neutral';
+    : withPlan
+      ? planHeadline(input.bandRows)
+      : lead
+        ? stateHeadline(group, input.review)
+        : 'Tutte le classi sono in banda.';
+  const tone: VerdictTone = due || short.length > 0 ? 'warning' : acting ? 'warning' : !lead ? 'positive' : 'neutral';
 
   // The first sentence is the lead class — what a phone shows under the title; the other classes,
   // the leverage and the next money follow as sentences of their own («Il perché · le azioni, la leva»).
-  const ordered = lead ? [lead, ...out.filter((row) => row !== lead)] : [];
+  const byCure = lead ? [lead, ...out.filter((row) => row !== lead)] : [];
+  // A class the plan does not bring back is wholly said by the plan's sentence.
+  const ordered = short.length > 0 ? byCure.filter((row) => row.cure !== 'planShort') : byCure;
+  const following = short.length > 0 ? ordered : ordered.slice(1);
   const dueSentence: Narrative = due?.dueSentence?.length ? [prose(' '), ...due.dueSentence] : [];
-  const leadSentence: Narrative = [...(lead ? classStateSentence(lead, input.rule) : allInBandLead(input.bandRows)), ...dueSentence];
-  const others: Narrative = ordered.slice(1).flatMap((row) => [prose(' '), ...classStateSentence(row, input.rule)]);
+  const leadSentence: Narrative = [
+    ...(short.length > 0 ? planEndSentence(short) : lead ? classStateSentence(lead, input.rule) : allInBandLead(input.bandRows)),
+    ...input.bandRows.flatMap(ruleSaleSentence),
+    ...dueSentence,
+  ];
+  const model: Narrative =
+    short.length > 0 && input.withModel ? [prose(` ${describeModelOutcome(input.withModel.plan, input.withModel.model, 'Con i pesi del portafoglio modello')}`)] : [];
+  const others: Narrative = following.flatMap((row) => [prose(' '), ...classStateSentence(row, input.rule)]);
 
   const leverage = leverageClause(input.leverage);
   // With an active PAC the next money is the plan's own month (the fork's `pacClause`).
   const next = input.pac ? pacClause(input.pac) : nextMoneyClause(input.nextMoney);
-  const rest: Narrative = [...others, ...asSentence(leverage), ...asSentence(next)];
+  const rest: Narrative = [...model, ...others, ...untargetedSentence(input.untargetedClasses), ...asSentence(leverage), ...asSentence(next)];
   const restParts = [
-    ...ordered.slice(1).map((row) => classSubject(row.assetClass, row.label).subject),
+    ...(model.length > 0 ? ['il modello'] : []),
+    ...following.map((row) => classSubject(row.assetClass, row.label).subject),
     ...(leverage.length > 0 ? ['la leva'] : []),
-    ...(next.length > 0 ? [ordered.length > 1 || leverage.length > 0 ? 'i prossimi soldi' : 'dove vanno i prossimi soldi'] : []),
+    ...(next.length > 0 ? [following.length > 0 || model.length > 0 || leverage.length > 0 ? 'i prossimi soldi' : 'dove vanno i prossimi soldi'] : []),
   ];
   const restLabel = restParts.length > 0 ? restParts.join(', ') : null;
 
@@ -463,6 +573,21 @@ export const ALLOCAZIONE_CLOSED_ASIDES = {
   [ALLOCAZIONE_SECTION_IDS.esposizione]: 'titoli, settori, emittenti',
   [ALLOCAZIONE_SECTION_IDS.previdenza]: 'il fondo nel mix',
 } as const;
+
+/** D-SP7: beside an active plan «Versa» is the money the plan does not know. */
+export const PLAN_MODE_CONTRIBUTE = 'Versa';
+export const PLAN_MODE_EXTRA_MONEY = 'Soldi in più';
+export const PIANO_CLOSED_ASIDE_WITH_PLAN = 'Revisione, Soldi in più o Preleva';
+
+/** Under the review's reading while a plan buys: whose the purchases are, and what the other tab is for. */
+export function describePlanBuys(pac: PacVerdictInput): Narrative {
+  const extra = prose(` «${PLAN_MODE_EXTRA_MONEY}» serve solo per una somma che il piano non conosce.`);
+  if (pac.allClosed) return [prose(`Agli acquisti pensa il piano: la rata di ${pac.monthLabel} è chiusa.`), extra];
+  if (pac.instrumentCount === 0) return [prose('Agli acquisti pensa il piano, che questo mese non compra niente.'), extra];
+  return [prose(`Agli acquisti pensa il piano, con la rata di ${pac.monthLabel} da `), amount(pac.monthTotalEur), prose('.'), extra];
+}
+
+export const describeOpenInstallmentAction = (pac: PacVerdictInput): string => `Apri la rata di ${pac.monthLabel}`;
 
 // ─── Header ───────────────────────────────────────────────────────────────────
 
@@ -991,6 +1116,18 @@ export function describePlanFooter(mode: PlanMode, leveraged: boolean, taxEstima
  * «rientra con il piano a marzo 2027». Empty inside the band.
  */
 export function describeClassCure(row: ClassBandRow, rule: RebalanceRule): string {
+  const own = describeOwnCure(row, rule);
+  const cure = row.ruleSale ? [own, row.ruleSale.cure === 'openSale' ? 'una vendita confermata è da registrare' : 'con la tua regola alla revisione si vende'].filter(Boolean).join(', ') : own;
+  if (!row.planEnd || (row.state === 'in' && row.planEnd.state === 'in')) return cure;
+  // D-SP7: where the plan leaves the class, the same figure as «Dove porta il piano».
+  const end = formatPercentage(row.planEnd.percentage, 1);
+  if (row.cure === 'reenter') return `${cure}, ${end} a fine piano`;
+  const goesOut = row.planEnd.state !== 'in' && row.planEnd.state !== row.state;
+  const plan = `con il piano: ${end} a ${monthLabelLong(row.planEnd.month)}${goesOut ? `, ${row.planEnd.state === 'above' ? 'sopra' : 'sotto'} la banda` : ''}`;
+  return cure ? `${cure} · ${plan}` : plan;
+}
+
+function describeOwnCure(row: ClassBandRow, rule: RebalanceRule): string {
   const euro = (value: number) => cachedFormatCurrencyEUR(Math.abs(value), true);
   switch (row.cure) {
     case 'sellToHalfBand':
@@ -1006,9 +1143,14 @@ export function describeClassCure(row: ClassBandRow, rule: RebalanceRule): strin
     case 'dilute':
       return 'la diluiscono i versamenti';
     case 'reenter':
-      return `rientra con il piano a ${reentryWhen(row)}`;
+      return `rientra con il piano da ${reentryWhen(row)}`;
     case 'endsBelow':
-      return 'il piano la porta sotto la banda: cambia il piano';
+      return row.ruleSale?.cure === 'openSale' ? 'si cambia il piano' : 'non si vende, si cambia il piano';
+    case 'noSale':
+      return noSaleClause(row, rule);
+    case 'openSale':
+      return `la revisione confermata vende ${euro(row.excessEur)}, da registrare`;
+    case 'planShort':
     case 'none':
       return '';
   }
@@ -1031,9 +1173,15 @@ function readingCure(row: ClassBandRow): string {
  * la correggono i versamenti. Materie Prime, Trend Following e Carry sono in banda.» (D-RB5, the
  * sketch.) With every class inside: «Tutte e cinque le classi sono in banda; la più lontana è …».
  */
-export function describeClasses(rows: ClassBandRow[]): Narrative | null {
+export function describeClasses(rows: ClassBandRow[], untargeted: string[] = []): Narrative | null {
   if (rows.length === 0) return null;
+  return [...describeCountedClasses(rows), ...untargetedSentence(untargeted)];
+}
+
+function describeCountedClasses(rows: ClassBandRow[]): Narrative {
   const inBand = rows.filter((row) => row.state === 'in');
+  const plan = describeClassesWithPlan(rows);
+  if (plan) return plan;
 
   if (inBand.length === rows.length) {
     const farthest = rows.reduce((best, row) => (Math.abs(row.differencePp) > Math.abs(best.differencePp) ? row : best));
@@ -1051,19 +1199,40 @@ export function describeClasses(rows: ClassBandRow[]): Narrative | null {
 }
 
 /**
+ * D-SP7: «Due classi su cinque sono fuori banda. Sotto ognuna trovi dove la porta il piano.» — each row carries its
+ * own line, so the reading counts. Null without an active plan, or with every class inside now and at its end.
+ */
+function describeClassesWithPlan(rows: ClassBandRow[]): Narrative | null {
+  if (!rows.some((row) => row.planEnd)) return null;
+  const out = rows.filter((row) => row.state !== 'in');
+  const leaving = rows.filter((row) => row.state === 'in' && endsOut(row));
+  if (out.length + leaving.length === 0) return null;
+  const total = numberWord(rows.length);
+  const head =
+    out.length === 0
+      ? 'Oggi nessuna classe è fuori banda.'
+      : out.length === 1
+        ? `Una classe su ${total} è fuori banda. Sotto trovi dove la porta il piano.`
+        : `${capitalize(numberWord(out.length))} classi su ${total} sono fuori banda. Sotto ognuna trovi dove la porta il piano.`;
+  const names = joinList(leaving.map((row) => [prose(row.label)])).map((segment) => segment.text).join('');
+  const tail = leaving.length === 0 ? '' : leaving.length === 1 ? ` ${names} è in banda oggi, ma il piano la porta fuori.` : ` ${names} sono in banda oggi, ma il piano le porta fuori.`;
+  return [prose(`${head}${tail}`)];
+}
+
+/**
  * Per classe's footer (D-RB5, the sketch): what the light strip on each bar is, and what the saved
  * method does with a class outside it. «La fascia chiara è la banda della regola 5/25 attorno al
  * target. Si vende solo una classe sopra la banda, fino a metà banda; quelle sotto le correggono i
  * versamenti.»
  */
-export function describePerClasseFooter(band: RebalanceBand, method: RebalanceRule['method']): string {
+export function describePerClasseFooter(band: RebalanceBand, method: RebalanceRule['method'], withPlan = false): string {
   const which = band.type === 'rule525' ? 'della regola 5/25' : `del ${describeBand(band)}`;
   const how =
     method === 'trade'
       ? 'Una classe fuori banda si riporta al target, comprando o vendendo.'
       : method === 'contributionsOnly'
         ? 'Non si vende mai: i versamenti vanno alle classi sotto, quelle sopra le diluiscono.'
-        : 'Si vende solo una classe sopra la banda, fino a metà banda; quelle sotto le correggono i versamenti.';
+        : `Si vende solo una classe sopra la banda, fino a metà banda; quelle sotto ${withPlan ? 'si correggono comprando' : 'le correggono i versamenti'}.`;
   return `La fascia chiara è la banda ${which} attorno al target. ${how}`;
 }
 

@@ -165,8 +165,7 @@ describe('R5 — active plan, reentry (criterion 13)', () => {
     expect(stateOf(rows, 'bonds').cure).toBe('reenter');
     expect(stateOf(rows, 'equity').cure).toBe('reenter');
     const { headline } = verdict(rows, EXCESS);
-    expect(headline).toContain('rientra');
-    expect(headline).toContain('gennaio 2027');
+    expect(headline).toBe('Azioni sotto e Obbligazioni sopra la banda: il piano le riporta in banda da gennaio 2027.');
     expect(headline).not.toMatch(/vendita/);
   });
 });

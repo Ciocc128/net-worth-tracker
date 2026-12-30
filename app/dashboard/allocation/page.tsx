@@ -63,6 +63,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Compass, Scale, TrendingUp } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -82,8 +83,10 @@ import { useTargetsDraft } from '@/lib/hooks/useTargetsDraft';
 import { resolveRiskFreeEstimate } from '@/lib/utils/riskFreeRate';
 import { composeTargets } from '@/lib/utils/targetsDraft';
 import { EMPTY_DRAFT, EURO, isUnreadable, previewValue, readableValue, seedDraft } from '@/lib/utils/numberInput';
-import { ALLOCATION_TAB_IDS, buildAllocationChain, STRATEGIA_TARGET_HREF, type AllocationTabId } from '@/lib/utils/allocationChain';
-import { assessModelCoherence, classTargetPercentages, comparePlanToModel, modelClassMix, outsideModelByClass } from '@/lib/utils/modelPortfolio';
+import { classesWithTarget, countInBand, rebandPoint } from '@/lib/utils/accumulationPlanUtils';
+import { projectModelEnd } from '@/lib/utils/planModelOutcome';
+import { ACCUMULO_HREF, ALLOCATION_TAB_IDS, buildAllocationChain, STRATEGIA_TARGET_HREF, type AllocationTabId } from '@/lib/utils/allocationChain';
+import { assessModelCoherence, classTargetPercentages, modelClassMix, outsideModelByClass } from '@/lib/utils/modelPortfolio';
 import { describeOutsideModelLine } from '@/lib/utils/weightOptimizerNarrative';
 import { useTabletComposition, useTabletStage } from '@/lib/hooks/useTabletComposition';
 import {
@@ -131,7 +134,8 @@ import {
   findPacSubstitutions,
   listPlanBuyAssetIds,
   activeClassGaps,
-  buildClassBandRows,
+  buildPageBandRows,
+  hasAboveWithoutTarget,
   estimatePlanSaleTax,
   resolvePlanEffects,
   isActingCure,
@@ -139,6 +143,7 @@ import {
   resolveAllocazioneSections,
   selectAllocazioneStrip,
   summarizeClassGaps,
+  selectCountedGaps,
   summarizeBandRows,
   summarizeHoldings,
   summarizeNextMoney,
@@ -165,6 +170,9 @@ import {
   rebalanceFundedByUntargeted,
   describePlanFooter,
   describePacOverlap,
+  PIANO_CLOSED_ASIDE_WITH_PLAN,
+  describeOpenInstallmentAction,
+  describePlanBuys,
 } from '@/lib/utils/allocazioneNarrative';
 import { cn } from '@/lib/utils';
 import { PageContainer } from '@/components/layout/PageContainer';
@@ -178,7 +186,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { VerdictStrip } from '@/components/ui/verdict-strip';
 import { PageRest } from '@/components/ui/page-rest';
 import { RowAnswers } from '@/components/ui/row-answers';
-import { TILE_CELL_CLASS, TILE_ROW_CELL_CLASS, type TileCollapse } from '@/components/ui/tile';
+import { TILE_CELL_CLASS, TILE_FOOTER_ACTION_CLASS, TILE_ROW_CELL_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { LazyTransactionDialog } from '@/components/dialogs/lazyAmountDialogs';
 import { windowLoadFallback } from '@/components/dialogs/WindowLoadNotice';
 import { lazyComponent, usePreloadWhenIdle } from '@/components/ui/lazy-component';
@@ -203,10 +211,11 @@ import {
   describeReviewLossesRow,
   describeReviewOrder,
   describeReviewOrdersBrief,
-  describeReviewWarning,
+  listReviewWarnings,
   describeSavedOrderState,
   describeSavedReviewHead,
   needsExecutionOrderNote,
+  describeIdleReviewHead,
 } from '@/lib/utils/reviewNarrative';
 import {
   canDeleteReview,
@@ -408,8 +417,10 @@ export default function AllocationPage() {
   const [planModeChoice, setPlanModeChoice] = useState<PlanMode | null>(null);
   // With «Taglia il sovrappeso» too (D-RB11): the purchases are the new money's, Ribilancia stays an exploration.
   // RC3: a due review or an open one opens the Piano on Revisione.
+  // D-SP7: with an active plan the purchases are the plan's, so what is left to do here is the review.
+  const pacActive = !!openPlan && openPlan.status === 'active' && !isPlanDone(openPlan, pacMonthIndex);
   const planMode: PlanMode =
-    planModeChoice ?? (openReview || reviewCalendar?.state === 'due' || rebalanceRule.method === 'trade' ? 'rebalance' : 'contribute');
+    planModeChoice ?? (pacActive || openReview || reviewCalendar?.state === 'due' || rebalanceRule.method === 'trade' ? 'rebalance' : 'contribute');
   const setPlanMode = (next: PlanMode) => setPlanModeChoice(next);
   const [amountInput, setAmountInput] = useState(DEFAULT_PLAN_AMOUNT);
   const handleTabChange = (value: string) => {
@@ -535,11 +546,10 @@ export default function AllocationPage() {
   // while the Previdenza tile printed the same class at 60.000 € (`isDormantClass`).
   const activeGaps = useMemo(() => activeClassGaps(gaps), [gaps]);
   // D-SP15: with an active plan, a class out of its band today that the plan's trajectory leaves inside to the end
-  // says «rientra con il piano a {mese}» instead of an action — the same projection as Classi del piano.
-  const pacActive = !!openPlan && openPlan.status === 'active' && !isPlanDone(openPlan, pacMonthIndex);
+  // says «rientra con il piano a {mese}» instead of an action — the same projection as «Dove porta il piano».
   const settledPlan = livePlan?.settled;
   // The page's classes read the trial band; the review only the saved one (§ 5.6).
-  const { page: planEffect, review: savedPlanEffect } = useMemo(
+  const planEffects: ReturnType<typeof resolvePlanEffects> = useMemo(
     () =>
       pacActive && settledPlan && targets
         ? resolvePlanEffects({
@@ -551,8 +561,41 @@ export default function AllocationPage() {
             trial: { band, byAssetClass: bandedAllocation?.byAssetClass },
             saved: { band: rebalanceRule.band, byAssetClass: allocation?.byAssetClass },
           })
-        : { page: undefined, review: undefined },
+        : {},
     [pacActive, settledPlan, targets, pacMonthIndex, allAssets, band, bandedAllocation, rebalanceRule.band, allocation],
+  );
+  const { page: planEffect, review: savedPlanEffect } = planEffects;
+  // § 5.6: where the plan would end with the model's weights. On the three tabs: the chain's count reads it too.
+  const savedPlan = accumulo.plan;
+  const { today: planToday, transactions: planTransactions, ignored: planIgnored } = accumulo;
+  const modelEnd = useMemo(
+    () =>
+      pacActive && savedPlan && model && targets && livePlan?.live
+        ? projectModelEnd(savedPlan, model, {
+            allAssets,
+            assetsById: new Map(allAssets.map((asset) => [asset.id, asset])),
+            targets,
+            band: rebalanceRule.band,
+            compare: compareAllocations,
+            deps: { valueOf: calculateAssetValue, priceOf: unitPriceEur },
+            today: planToday,
+            transactions: planTransactions,
+            ignored: planIgnored,
+          })
+        : null,
+    [pacActive, savedPlan, model, targets, livePlan?.live, allAssets, rebalanceRule.band, planToday, planTransactions, planIgnored],
+  );
+  // Beside a plan the classes that count are one set for the whole page: those with a target today, at the plan's end or at
+  // the model's; one held without a target is only named (D-SP37).
+  const countedClasses = useMemo(
+    () => planEffect && [...new Set([...gaps.filter((gap) => gap.targetPercentage > 0).map((gap) => gap.assetClass), ...classesWithTarget(planEffect.end.byClass, modelEnd?.byClass)])],
+    [gaps, planEffect, modelEnd],
+  );
+  const { counted: countedGaps, untargeted: untargetedGaps } = useMemo(() => selectCountedGaps(gaps, countedClasses), [gaps, countedClasses]);
+  const untargetedClasses = useMemo(() => untargetedGaps.map((gap) => gap.label), [untargetedGaps]);
+  const withModel = useMemo(
+    () => (planEffect && modelEnd && countedClasses ? { plan: countInBand(planEffect.end, countedClasses), model: countInBand(rebandPoint(modelEnd, band), countedClasses) } : null),
+    [planEffect, modelEnd, band, countedClasses],
   );
   // ─── The review's proposal (RC2's engine, on the page's own allocation and the SAVED rule) ─────
   const labelOfAsset = useMemo(() => {
@@ -586,14 +629,14 @@ export default function AllocationPage() {
 
   // The states of the classes against the band (D-RB5): the verdict, the ring, «Fuori banda», Per classe.
   const bandRows = useMemo(
-    () => buildClassBandRows({ gaps: activeGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, ...planEffect }),
-    [activeGaps, band, rebalanceRule, bandedAllocation, planEffect],
+    () => buildPageBandRows({ gaps: countedGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, effect: planEffect, review: reviewResult, openOrders: openReview?.orders }),
+    [countedGaps, band, rebalanceRule, bandedAllocation, planEffect, reviewResult, openReview],
   );
   const bandSummary = useMemo(() => summarizeBandRows(bandRows), [bandRows]);
   const classStates = useMemo(
     () =>
       Object.fromEntries(
-        bandRows.map((row) => [row.assetClass, { state: row.state, cure: describeClassCure(row, rebalanceRule), bandPp: row.bandPp, acting: isActingCure(row.cure) }]),
+        bandRows.map((row) => [row.assetClass, { state: row.state, cure: describeClassCure(row, rebalanceRule), bandPp: row.bandPp, acting: isActingCure(row.cure) || !!row.ruleSale }]),
       ),
     [bandRows, rebalanceRule],
   );
@@ -658,8 +701,7 @@ export default function AllocationPage() {
     [allAssets],
   );
 
-  const classCount = activeGaps.length;
-  const hasAssets = classCount > 0;
+  const hasAssets = activeGaps.length > 0;
   const leverageInPlay = !!bandedAllocation && (bandedAllocation.hasLeveragedExposure || targetLeverageRatio > 1.01);
   const leverageReading = useMemo(
     () => (bandedAllocation && leverageInPlay ? { current: bandedAllocation.leverageRatio, target: targetLeverageRatio } : null),
@@ -716,8 +758,8 @@ export default function AllocationPage() {
   // Memoized: a new map on every render would re-render every row.
   const reviewOrderCount = planMode === 'rebalance' ? (openReview?.orders.length ?? reviewResult?.orders.length) : undefined;
   const rowAnswers = useMemo(
-    () => describeAllocazioneClosedAnswers({ gaps: activeGaps, planView, pension, reviewOrderCount }),
-    [activeGaps, planView, pension, reviewOrderCount],
+    () => describeAllocazioneClosedAnswers({ gaps: countedGaps, planView, pension, reviewOrderCount }),
+    [countedGaps, planView, pension, reviewOrderCount],
   );
 
   // ─── The words (pure layer) ─────────────────────────────────────────────────
@@ -725,27 +767,30 @@ export default function AllocationPage() {
   // what the review does. Absent while the reviews are unread (the RB1 sentence stays).
   const verdictReview = useMemo(() => {
     if (!reviewCalendar) return null;
-    if (reviewCalendar.state !== 'due' || !reviewResult) return { status: reviewCalendar };
+    // Beside a plan, an open review's orders are the ones to make: no figure of a new proposal over them.
+    if (reviewCalendar.state !== 'due' || !reviewResult || (openReview && pacActive)) return { status: reviewCalendar };
     return {
       status: reviewCalendar,
       ordersBrief: describeReviewOrdersBrief(reviewResult, labelOfAsset),
       dueSentence: describeDueReviewSentence(reviewResult, { labelOf: labelOfAsset, accountName: reviewAccount?.name ?? null }),
     };
-  }, [reviewCalendar, reviewResult, labelOfAsset, reviewAccount]);
+  }, [reviewCalendar, reviewResult, openReview, pacActive, labelOfAsset, reviewAccount]);
   const verdict = useMemo(
     () =>
       buildAllocazioneVerdict({
         hasAssets,
         excludedValue: excludedGroup.total,
         bandRows,
+        untargetedClasses,
         rule: rebalanceRule,
         leverage: leverageReading,
         nextMoney,
         orphans: orphanedTargets,
         pac,
+        withModel,
         review: verdictReview,
       }),
-    [hasAssets, excludedGroup.total, bandRows, rebalanceRule, leverageReading, nextMoney, orphanedTargets, pac, verdictReview],
+    [hasAssets, excludedGroup.total, bandRows, untargetedClasses, rebalanceRule, leverageReading, nextMoney, orphanedTargets, pac, withModel, verdictReview],
   );
 
   // The header (D-ST7): the portfolio over the net worth and what stays outside, on the three tabs;
@@ -794,7 +839,7 @@ export default function AllocationPage() {
       plan: openPlan,
       currentIndex: pacMonthIndex,
       failed: plansQuery.isError,
-      modelDifferenceCount: openPlan?.status === 'active' && model ? comparePlanToModel(openPlan.positions, model).count : null,
+      endInBand: savedPlanEffect && countedClasses ? countInBand(savedPlanEffect.end, countedClasses) : null,
     },
   });
 
@@ -888,6 +933,21 @@ export default function AllocationPage() {
             },
       armed: reviewArmed,
     };
+  } else if (reviewResult && pacActive && reviewCalendar?.state === 'notDue' && reviewResult.orders.length === 0) {
+    // D-SP7: nothing to sell, the plan buys, the review is not due: when it is, and the carry-forward it will use.
+    reviewReading = describeIdleReviewHead(reviewResult, reviewCalendar.dueDate, rebalanceRule, { aboveWithoutTarget: hasAboveWithoutTarget(bandRows), onTrial: bandTrial !== null });
+    reviewPanel = {
+      warnings: listReviewWarnings(reviewResult),
+      losses: {
+        ...describeReviewLossesRow({ rows: reviewLosses, asOf: settings?.taxLosses?.asOf ?? null, date: reviewDate, users: [] }),
+        actionLabel: 'Modifica',
+        onAction: () => openTaxLosses(),
+      },
+      orders: [],
+      orderMatters: false,
+      cashLeft: null,
+      footer: REVIEW_FOOTER,
+    };
   } else if (reviewResult) {
     const lossesRow = describeReviewLossesRow({ rows: reviewLosses, asOf: settings?.taxLosses?.asOf ?? null, date: reviewDate, users: lossUsers(reviewResult.orders) });
     const balance = reviewAccount ? calculateAssetValue(reviewAccount) : 0;
@@ -904,8 +964,7 @@ export default function AllocationPage() {
         cashLine: reviewAccount ? describeReviewCashLine(reviewAccount.name, balance) : null,
         onUseCash: reviewAccount && balance > 0 && readableValue(reviewCashInput) !== Math.floor(balance * 100) / 100 ? () => setReviewCashInput(seedDraft(Math.floor(balance * 100) / 100, EURO)) : null,
       },
-      // «noModel» is the head's own sentence; the expiring rows are the carry-forward row's.
-      warnings: reviewResult.warnings.filter((warning) => warning !== 'noModel' && warning !== 'expiringLosses').map(describeReviewWarning),
+      warnings: listReviewWarnings(reviewResult),
       losses: { ...lossesRow, actionLabel: 'Modifica', onAction: () => openTaxLosses() },
       orders: reviewResult.orders.map((order) => ({
         seq: order.seq,
@@ -1013,6 +1072,12 @@ export default function AllocationPage() {
           strip={<VerdictStrip figures={strip} onOpen={handleStripOpen} eyebrows={sections.eyebrows} />}
           restCollapse={sections.collapse(VERDICT_REST_SECTION)}
         />
+        {/* The way to the plan the verdict judges; on a phone the chain's «Piano» cell, just above, is that link. */}
+        {bandRows.some((row) => row.planEnd && row.planEnd.state !== 'in') && (
+          <Link href={ACCUMULO_HREF} className={cn(TILE_FOOTER_ACTION_CLASS, 'mt-1 hidden text-[14px] underline desktop:inline-block')}>
+            Vedi dove porta il piano
+          </Link>
+        )}
 
         {/* The band re-classifies the verdict, this page's plan and every chip at once. The region is
             mounted with the page, before anything changes, so a reader is already watching it when the
@@ -1020,7 +1085,7 @@ export default function AllocationPage() {
             verdict's box, never a loose cell of the stage; `sr-only` is out of the flow, so the box
             measures what it did. */}
         <p className="sr-only" role="status" aria-live="polite">
-          {describeBandChange({ band, outOfBandCount: bandSummary.total - bandSummary.inBand, classCount })}
+          {describeBandChange({ band, outOfBandCount: bandSummary.total - bandSummary.inBand, classCount: bandSummary.total })}
         </p>
       </div>
 
@@ -1055,7 +1120,7 @@ export default function AllocationPage() {
             misallocationPct={balanceScore.misallocationPct}
             misallocationValue={(balanceScore.misallocationPct / 100) * bandedAllocation.notionalValue}
             outOfBandCount={bandSummary.total - bandSummary.inBand}
-            classCount={classCount}
+            classCount={bandSummary.total}
             outOfBandCaption={describeOutOfBandCaption(bandRows)}
             leverage={leverageReading}
             untargeted={untargeted}
@@ -1076,10 +1141,10 @@ export default function AllocationPage() {
           <PerClasseTile
             collapse={sections.collapse(ALLOCAZIONE_SECTION_IDS.perClasse)}
             asideWhenClosed={ALLOCAZIONE_CLOSED_ASIDES[ALLOCAZIONE_SECTION_IDS.perClasse]}
-            reading={describeClasses(bandRows)}
+            reading={describeClasses(bandRows, untargetedClasses)}
             classStates={classStates}
-            belowActs={rebalanceRule.method === 'trade'}
-            footerNote={describePerClasseFooter(band, rebalanceRule.method)}
+            belowActs={rebalanceRule.method === 'trade' && !pacActive}
+            footerNote={describePerClasseFooter(band, rebalanceRule.method, pacActive)}
             aside="corrente · target · gap"
             editHref={STRATEGIA_TARGET_HREF}
             allocation={{ ...bandedAllocation, bySubCategory: actionableSubCategories }}
@@ -1093,7 +1158,9 @@ export default function AllocationPage() {
         <div className={cn(TILE_ROW_CELL_CLASS, tablet.cellClass(ALLOCAZIONE_SECTION_IDS.piano), 'desktop:col-span-12')}>
           <PianoTile
             collapse={sections.collapse(ALLOCAZIONE_SECTION_IDS.piano)}
-            asideWhenClosed={ALLOCAZIONE_CLOSED_ASIDES[ALLOCAZIONE_SECTION_IDS.piano]}
+            asideWhenClosed={pacActive ? PIANO_CLOSED_ASIDE_WITH_PLAN : ALLOCAZIONE_CLOSED_ASIDES[ALLOCAZIONE_SECTION_IDS.piano]}
+            withPlan={pacActive}
+            planBuys={pac && pacActive ? { reading: describePlanBuys(pac), actionLabel: describeOpenInstallmentAction(pac), onOpen: () => handleTabChange('accumulo') } : null}
             mode={planMode}
             onModeChange={setPlanMode}
             amountInput={amountInput}
@@ -1179,6 +1246,7 @@ export default function AllocationPage() {
                 band={rebalanceRule.band}
                 method={rebalanceRule.method}
                 targetLeverageRatio={targetLeverageRatio}
+                modelEnd={modelEnd}
                 onAssetsChanged={retryLoad}
               />
             )}

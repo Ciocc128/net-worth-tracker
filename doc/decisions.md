@@ -75,7 +75,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-RC | 1–14 | [ribilanciamento-2027/revisione-trimestrale](ribilanciamento-2027/revisione-trimestrale.md) § 6 | 2026-12-20 | prese |
 | D-PB | 1–34 | [pianificazione-budget](pianificazione-budget/README.md) § 8 | 2026-12-20/21, 28/12 (25–34) | prese |
 | D-TL | 1–24, 27–30 | [tile-senza-buchi](tile-senza-buchi/README.md) § 8 | 2026-12-24 | prese |
-| D-SP | 1–33 | [accumulo-semplice](accumulo-semplice/README.md) § 8 | 2026-12-28 | tutte prese (20–33 il 29/12); 1 supera PO6 per il mese aperto, 2 supera D2 e la «tappa» di D-RB2; 15 e 17 aggiornano D-RB8 |
+| D-SP | 1–39 | [accumulo-semplice](accumulo-semplice/README.md) § 8 | 2026-12-28 | 1–33 prese (20–33 il 29/12), 34–38 proposte, 39 presa; 1 supera PO6 per il mese aperto, 2 supera D2 e la «tappa» di D-RB2; 15 e 17 aggiornano D-RB8 |
 | D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-26 | 1–11 prese |
 | D-IM | 1–37 | [impegni-da-pagare](impegni-da-pagare/README.md) §§ 8, 9.6 | 2026-12-28 | prese |
 | D-CSV | 1–3 | [import-doppioni](import-doppioni/README.md) § Decisioni | 2026-12-26 | prese |

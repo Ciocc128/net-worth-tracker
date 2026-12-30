@@ -1,14 +1,11 @@
 'use client';
 
 /**
- * ClassiDelPianoTile — «dove porta le classi il piano, mese per mese?» (doc/pac-ottimizzatore § RV5,
- * PO15). The right half of Allocazione's Accumulo tab with an active plan: the class trajectory in
- * view (`ClassDriftChart` with its cursor on the month), the sentence that says when each class is
- * back in band (said once, in the page verdict, not repeated here), and under it the strip that stood alone in the old `AccumuloTile` — one row per
- * class the plan touches (D11): today's share and the target on one line, the track under it
- * (fill = today, hairline = target, ring = end of the plan), the drift in pp as the muted second
- * figure. Amber marks only a class OUT of band now, on its drift line and its re-entry month, never
- * the whole row (owner's call, 2026-09-25). Prices are today's: the chart says so in its legend.
+ * ClassiDelPianoTile — «Dove porta il piano» (doc/accumulo-semplice/README.md § 6, D-SP4): the right half of
+ * Allocazione's Accumulo tab with an active plan. One row per class: today, the end of the plan, the target, and
+ * whether the class ENDS in band, which is the only thing amber marks here. The bar is today, the grey strip the band
+ * at the end, the ring where the plan leaves the class. Then, when the model portfolio has other weights, what they
+ * would do to the same classes; then the trajectory month by month (`ClassDriftChart`), at today's prices.
  *
  * At `desktop:` the tile ends on Questo mese's line (TB2, doc/tile-senza-buchi/README.md § 5): the chart takes the room,
  * up to `CHART_MAX_HEIGHT`, then the class rows breathe. What it cannot take is told to the tab (`onUnfilled`), which
@@ -18,8 +15,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
 import type { RebalanceBand } from '@/lib/utils/allocationUtils';
-import { ASSET_CLASS_LABELS } from '@/lib/utils/allocationUtils';
-import { selectClassStripRows, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import { addMonths, type ClassStripRow, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import { getAssetClassCssVar } from '@/lib/constants/colors';
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery';
 import { DESKTOP_QUERY } from '@/lib/hooks/useCompactLayout';
@@ -32,12 +28,19 @@ import { UpcomingInstallments, upcomingRowHeights } from '@/components/allocatio
 import { Tile, TILE_FILL_LIST_CLASS, TILE_SUB_EYEBROW_CLASS, type TileCollapse } from '@/components/ui/tile';
 import { ClassDriftChart } from '@/components/allocation/ClassDriftChart';
 import { TargetTick } from '@/components/allocation/TargetTick';
+import { Button } from '@/components/ui/button';
+import { TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
 import {
-  ACCUMULO_CLASSES_TILE_ASIDE,
+  ACCUMULO_ACTION_REVISE,
   ACCUMULO_CLASSES_TILE_EYEBROW,
-  ACCUMULO_CLASS_STRIP_LEGEND,
+  ACCUMULO_DRIFT_TITLE,
+  PLAN_CHANGE_TO_MODEL_LABEL,
   describeClassStripItem,
-  monthLabelLong,
+  describeClassStripLegend,
+  describeClassesTileAside,
+  describeModelOutcome,
+  describePlanModelDifference,
+  describePlanDestination,
 } from '@/lib/utils/accumulationNarrative';
 
 /** The chart's height in its own units, the plot plus 30 of labels on a 600 wide drawing. */
@@ -50,6 +53,12 @@ const CHART_MAX_HEIGHT = 520;
 interface ClassiDelPianoTileProps {
   plan: AccumulationPlan;
   trajectory: ClassTrajectoryPoint[];
+  /** `selectClassStripRows(...)` on today's classes. */
+  rows: ClassStripRow[];
+  /** `P` and `N` of § 5.6: `countInBand` at the end of the plan. */
+  endInBand: { inBand: number; total: number };
+  /** The model portfolio says something else than the plan: in what (`weightsDiffer`), `M` with it (null when the plan could not take it) and the way to it. */
+  model: { weightsDiffer: boolean; inBand: { inBand: number; total: number } | null; onRevise: (() => void) | null; canRevise: boolean } | null;
   /** `monthIndexOf(plan, today)`; the chart's cursor starts on the open month. */
   currentIndex: number;
   band: RebalanceBand;
@@ -64,26 +73,12 @@ interface ClassiDelPianoTileProps {
 
 const NO_UPCOMING: readonly UpcomingInstallment[] = [];
 
-export function ClassiDelPianoTile({ plan, trajectory, currentIndex, band, collapse, asideWhenClosed, onUnfilled, upcoming = NO_UPCOMING }: ClassiDelPianoTileProps) {
+export function ClassiDelPianoTile({ plan, trajectory, rows, endInBand, model, currentIndex, band, collapse, asideWhenClosed, onUnfilled, upcoming = NO_UPCOMING }: ClassiDelPianoTileProps) {
   const clampedIndex = Math.min(Math.max(currentIndex, 0), plan.months);
   // `null` = the cursor has not been moved: it follows the open month, so a month that turns while
   // the page is open moves it too.
   const [picked, setPicked] = useState<number | null>(null);
   const selectedIndex = picked ?? clampedIndex;
-
-  const classRows = selectClassStripRows(trajectory, clampedIndex);
-  const classStrip = classRows.map((row) => ({
-    row,
-    item: describeClassStripItem({
-      label: ASSET_CLASS_LABELS[row.assetClass] ?? row.assetClass,
-      currentPct: row.currentPct,
-      targetPct: row.targetPct,
-      currentDriftPp: row.currentDriftPp,
-      finalDriftPp: row.finalDriftPp,
-      outOfBandNow: row.outOfBandNow,
-      reentersAt: row.reentryMonth ? monthLabelLong(row.reentryMonth === 'baseline' ? plan.startMonth : row.reentryMonth, false) : undefined,
-    }),
-  }));
 
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const hasChart = trajectory.length > 1;
@@ -106,51 +101,84 @@ export function ClassiDelPianoTile({ plan, trajectory, currentIndex, band, colla
   }, [isDesktop, room, hasChart, chartWidth, chartMax, onUnfilled]);
 
   return (
-    <Tile eyebrow={ACCUMULO_CLASSES_TILE_EYEBROW} aside={ACCUMULO_CLASSES_TILE_ASIDE} asideWhenClosed={asideWhenClosed} collapse={collapse}>
-      <div ref={fillBoxRef} className="flex flex-1 flex-col">
+    <Tile
+      eyebrow={ACCUMULO_CLASSES_TILE_EYEBROW}
+      aside={describeClassesTileAside(addMonths(plan.startMonth, plan.months - 1), !!collapse)}
+      asideWhenClosed={asideWhenClosed}
+      collapse={collapse}
+      reading={describePlanDestination(rows, endInBand)}
+    >
+      <div ref={fillBoxRef} className="@container flex flex-1 flex-col">
       <div ref={contentRef} style={fill.contentStyle} className="flex flex-col">
-      {hasChart && (
-        <div ref={chartRef} data-fill-grow={chartGrow} className="mt-3">
-          <ClassDriftChart
-            points={trajectory}
-            band={band}
-            startMonth={plan.startMonth}
-            height={CHART_HEIGHT}
-            drawn={isDesktop && chartWidth ? { width: chartWidth, height: ownHeight + chartGrow } : undefined}
-            selectedIndex={selectedIndex}
-            onSelect={setPicked}
-          />
-        </div>
-      )}
-
-      {classStrip.length > 0 && (
-        <div className="mt-4 flex min-w-0 flex-auto flex-col border-t border-border pt-3.5">
-          <p className={TILE_SUB_EYEBROW_CLASS}>Oggi e a fine piano</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">{ACCUMULO_CLASS_STRIP_LEGEND}</p>
-          <ul className={cn(TILE_FILL_LIST_CLASS, 'mt-2.5 gap-3')}>
-            {classStrip.map(({ row, item }) => (
-              <li key={row.assetClass}>
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 text-[13px] text-foreground">{item.label}</span>
-                  <span className="shrink-0 font-mono text-[12px] tabular-nums">
-                    <span className="font-semibold text-foreground">{item.current}</span>
-                    <span className="ml-1.5 text-muted-foreground">{item.target}</span>
+      <ul aria-label={ACCUMULO_CLASSES_TILE_EYEBROW} className={cn(TILE_FILL_LIST_CLASS, 'mt-2 flex-auto divide-y divide-border')}>
+        {rows.map((row) => {
+          const item = describeClassStripItem(row);
+          return (
+            <li key={row.assetClass} data-class-row={row.assetClass} className="py-2.5">
+              <span className="sr-only">{item.spoken}</span>
+              <div aria-hidden="true" className="flex items-center gap-2.5">
+                <span className="min-w-0 flex-1 text-[13px] text-foreground">
+                  {item.label}
+                  <span className="block whitespace-nowrap font-mono text-[11px] tabular-nums text-muted-foreground @[440px]:hidden">{item.target}</span>
+                </span>
+                <span className="shrink-0 whitespace-nowrap font-mono text-[12px] tabular-nums text-muted-foreground">
+                  {item.today} → <span className="text-[13px] font-semibold text-foreground">{item.final}</span>
+                </span>
+                <span className="hidden w-[72px] shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-muted-foreground @[440px]:inline">{item.target}</span>
+                <span className="flex w-[84px] shrink-0 justify-end">
+                  <span
+                    className={cn(
+                      'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                      item.endsOut ? 'border-warning-border bg-warning text-warning-foreground' : 'border-border text-muted-foreground',
+                    )}
+                  >
+                    {item.endWord}
                   </span>
-                </div>
+                </span>
+              </div>
+              <div aria-hidden="true">
                 <TargetTick
                   className="mt-1"
                   color={`var(--allocation-row-bar, var(${getAssetClassCssVar(row.assetClass)}))`}
                   currentPercentage={row.currentPct}
                   targetPercentage={row.targetPct}
                   projectedPercentage={row.finalPct}
+                  bandPp={row.bandPp}
+                  hideTarget
                 />
-                <p className={`mt-0.5 font-mono text-[11px] tabular-nums ${item.outOfBandNow ? 'text-warning-foreground' : 'text-muted-foreground'}`}>
-                  {item.secondary}
-                  {item.note && <span className="font-sans"> · {item.note}</span>}
-                </p>
-              </li>
-            ))}
-          </ul>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="border-t border-border pt-2 text-[11px] text-muted-foreground">{describeClassStripLegend(band)}</p>
+
+      {model && (
+        <div data-testid="plan-model-box" className="mt-3 rounded-[14px] bg-muted px-4 py-3 text-[13px] leading-[1.5] text-foreground">
+          <p className="font-medium">{describePlanModelDifference(model.weightsDiffer)}</p>
+          {model.inBand && <p className="text-muted-foreground">{describeModelOutcome(endInBand, model.inBand, model.weightsDiffer ? undefined : 'Con il portafoglio modello')}</p>}
+          {model.onRevise && (
+            <Button variant="outline" className={cn(TILE_ACTION_CLASS, 'mt-2.5')} disabled={!model.canRevise} aria-label={PLAN_CHANGE_TO_MODEL_LABEL} onClick={model.onRevise}>
+              {ACCUMULO_ACTION_REVISE}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {hasChart && (
+        <div className="mt-4">
+          <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_DRIFT_TITLE}</p>
+          <div ref={chartRef} data-fill-grow={chartGrow} className="mt-2">
+            <ClassDriftChart
+              points={trajectory}
+              band={band}
+              startMonth={plan.startMonth}
+              height={CHART_HEIGHT}
+              drawn={isDesktop && chartWidth ? { width: chartWidth, height: ownHeight + chartGrow } : undefined}
+              selectedIndex={selectedIndex}
+              onSelect={setPicked}
+            />
+          </div>
         </div>
       )}
       <UpcomingInstallments upcoming={upcoming} shown={fill.counts[0]} />

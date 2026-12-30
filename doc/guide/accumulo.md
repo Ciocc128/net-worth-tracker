@@ -69,7 +69,7 @@ dell'ottimizzatore e i campi dei pesi non ci sono più: dove il resto della guid
   «Cosa cambia», «Mese per mese»). Le regole sono pure: `accumulationPlanEdit.ts` (da dove vengono i pesi, «Sostituisci»,
   «Separa», vendite) e `planDialogView.ts` (righe e parole). Creare, modificare la bozza e cambiare il piano sono la stessa finestra.
 - **I pesi non si scrivono qui.** «Dal portafoglio modello» passa da `applyModelToPositions`; «Quelli di adesso» lascia quelli del
-  piano. Un piano esistente si apre sul modello solo se i pesi sono già uguali o se arriva da «Rivedi dal modello».
+  piano. Un piano esistente si apre sul modello solo se i pesi sono già uguali o se arriva dal riquadro del modello.
   «Uguali» è alla lettera: anche un centesimo di peso o un altro acquirente nel gruppo li fa diversi (`buysTheSame`).
 - **I pesi del modello portano anche i suoi gruppi** (`alignToModel`): un gruppo del piano che il modello non tiene intero si apre
   (A+B che compra A, contro un modello con il solo B, comprava A con il peso di B), e un gruppo del modello che nessuno possiede
@@ -188,40 +188,36 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
   schema usava `asset.quantity <= 0`, un predicato diverso — un asset con quantità tracciata ma
   senza prezzo mai recuperato era preteso dal validatore e offerto da nessuna riga: vicolo cieco,
   «Avanti» permanentemente disabilitato.
-- **La striscia classi (D11) ora stampa il peso vero, non solo il suo scostamento** (decisione del
-  proprietario, 2026-09-20): la riga primaria (prominente, mono) è "Azioni 105,4% · target 102,0%"
-  — i valori assoluti — mentre lo scostamento in pp ("+3,4 pp oggi → +1,3 pp a fine piano") scende
-  a riga secondaria, più piccola e sempre muted. Prima era il contrario: l'UNICA cifra stampata
-  era il delta, il peso reale della classe non compariva mai nel tile. `describeClassStripItem`
-  ritorna `{ label, primary, secondary, note?, outOfBandNow }` invece del vecchio `{ text, note?,
-  outOfBandNow }`; `ClassiDelPianoTile.tsx` (ex `AccumuloTile.tsx`) legge `item.label` per il calcolo di `furthestDrift` (prima
-  lo estraeva spezzando la stringa `text` — fragile). doc/pac-ate.md §10.2 punto 5.
 
 ## Il tile attivo — forma (2026-09-25, passo 2 della roadmap del fork)
 
 - **Due colonne quando il TILE è largo almeno 720px** (container query `@[720px]:`, non `desktop:`: a
   1440 il tile sta nella pila sinistra di Allocazione, 470px, e su un tablet è a tutta larghezza): a
-  sinistra le righe della rata e le vendite fuori piano, cioè cosa FARE questo mese; a destra «Classi
-  del piano», dove il piano porta ogni classe. Più stretto, la striscia segue le righe.
-- **Una riga di rata è il nome sopra, ticker · quote · importo sotto** (mono, 11px), il nome mai
-  tagliato (`line-clamp-2`); lo stato e le azioni stanno a destra, impilati sul telefono e in linea da
-  `desktop:`. Un `flex-wrap` sulla riga mandava «Scollega» su una riga sua a 390 (tile da 1179 a
-  1598px, misurato sul mirror).
+  sinistra le righe della rata e le vendite fuori piano, cioè cosa FARE questo mese; a destra «Dove
+  porta il piano». Più stretto, la striscia segue le righe.
+- **Una riga di rata** (D-SP39): nome e ticker a sinistra, il nome mai tagliato (`line-clamp-3`); accanto a «Registra» le quote
+  in grassetto e sotto «erano 6 · 560 €» (`describeLineFigures` → `{ quantity, amount }`); uno stato e le sue azioni si impilano
+  sul telefono e stanno in linea da `desktop:`. Una riga in ritardo non ha etichetta: lo dice il titolo del suo gruppo, «Da
+  vendere, in ritardo» poi «Da comprare, in ritardo» (`describeLateTitle`), sopra la rata perché la rata conta già quei soldi.
+  Solo lì c'è il menu «⋯» con «Segna eseguita» e «Salta»; per la rata del mese le due azioni sono in «Calendario».
+  Ciò che è già in Movimenti sta prima di tutto sotto «Da confermare» (`sectionOfLine`), mai sotto un titolo che dice di vendere
+  o comprare, anche se il suo mese è passato.
 - **Bersagli**: ogni pulsante del tile è `h-11 desktop:h-8` (`TILE_ACTION_CLASS`, `ROW_ACTION_CLASS`);
   erano 28 e 32px anche sul telefono. **«Scollega» e «Segna da rifare» sono ghost** in grigio
   (`ROW_UNDO_CLASS`): annullano una riga chiusa e non chiedono niente, sette pulsanti bordati uno
   sotto l'altro leggevano come sette inviti; restano bordati quelli che chiedono una decisione
-  (Conferma, Ignora, Segna eseguita, Salta, Rivedi).
-- **La striscia delle classi** (`selectClassStripRows` in `accumulationPlanUtils.ts`): una riga per
-  classe — nome, peso di oggi, target — sopra la `TargetTick` di Per classe con un TERZO segno,
-  l'anello di fine piano (`projectedPercentage`): pieno = oggi, tacca = target, anello = fine piano,
-  detto dalla legenda sotto il titolo. Lo scostamento in pp è la seconda cifra, grigia; **l'ambra
-  segna solo una classe fuori banda ORA**, sulla sua riga di scostamento e sul mese di rientro, mai
-  l'intera riga. **Una classe DORMIENTE sparisce** (quota nulla oggi, target nullo e nulla a fine
-  piano: stessa regola di `isDormantClass` in Per classe) — sul conto del proprietario erano tre
-  righe su otto a «0,0% · target 0,0%». Il «Sei a +5,3 pp … su Obbligazioni» della lettura legge
-  le STESSE righe: prima le prendeva per posizione da `byClass`, e togliere le dormienti le avrebbe
-  sfasate.
+  (Conferma, Ignora).
+- **Dove porta il piano** (SP4, D-SP4, D-SP34, D-SP37, D-SP38; `ClassiDelPianoTile`, `selectClassStripRows`): una riga per classe
+  con oggi, fine piano, target e stato finale, poi il riquadro del modello, poi il grafico «Scostamento dal target, mese per
+  mese». «Oggi» è `readTodayClasses` sul portafoglio di adesso, mai la stima a fine mese; target, banda e stato sono quelli
+  dell'ultimo punto della traiettoria. L'ambra segna la classe che FINISCE fuori banda, anche se oggi è dentro. Una classe
+  dormiente (niente oggi, né target, né a fine piano) non ha riga. `countInBand` conta sull'insieme di `classesWithTarget`, costruito UNA volta
+  per confronto con tutti i suoi punti (oggi, fine piano, fine piano con il modello): mai uno per colonna. È l'unica
+  fonte di «N su M» per tile, catena, finestra e Bilanciamento; `describePlanDestination` scrive la lettura.
+- **Il riquadro del modello**: `projectModelEnd` (`planModelOutcome.ts`) proietta il piano con i pesi del modello per la stessa
+  strada della finestra «Cambia il piano», così le due cifre coincidono; `null` se piano e modello coincidono o la
+  finestra non potrebbe salvare. Il riquadro c'è quando piano e modello differiscono; con l'esito `null` resta senza la frase
+  sulle classi. Il suo «Cambia il piano» apre la finestra sui pesi del modello.
 - **La barra dei mesi**: un mese chiuso è `--progress-fill` (il foreground di default, ardesia media in
   Lime Frost), non `bg-foreground` — nessuna barra quasi nera (fork-scelte-ui.md § 2).
 
@@ -416,7 +412,7 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 - **Portafoglio modello creabile a mano**: «Modifica a mano» è attivo senza modello e parte dai pesi di oggi (`seedModelFromToday`: strumenti acquistabili con valore). «Aggiungi strumento da valutare» resta legato a un modello salvato. La frase sulle vendite mirate è dinamica solo nella prima metà (chi resta sopra il modello): il tetto di tasse e l'importo venduto si calcolano in «Ricalcola», mai nel tile.
 - **Anteprima dello stato vuoto** con l'entrata suggerita da RP7 (`monthlyInflowEur`); il verdetto senza piano conta solo i conti di liquidità.
 - **Scheda**: due pile indipendenti (Questo mese + Modello · Classi + Obiettivi); testo accanto ai titoli; il rientro in banda sta solo nel verdetto; chip di stato (Registrato · Da confermare · Da fare), Registra e Conferma pieni, ordine Ignora · Conferma; proposta, righe, barra dei mesi; footer Calendario · Rivedi · Interrompi con «riserva intatta»; Piani conclusi in tabella.
-- **Obiettivi**: con un piano aperto le barre sono il suo stato a fine piano (`evaluateObjectivesAt`, profili letti dal tile). Gli obiettivi di classe sono UNA riga senza barra («Classi · scarto max X pp»: il resto è nel tile Classi del piano); le altre barre sono piene in `--hero-series` (il colore del patrimonio di Storico) su 4px, con la tacca del target, mai il colore delle classi. Sotto le barre, in un riquadro, il primo conflitto del modello salvato (`describeConflictReading`), anche con un piano aperto.
+- **Obiettivi**: con un piano aperto le barre sono il suo stato a fine piano (`evaluateObjectivesAt`, profili letti dal tile). Gli obiettivi di classe sono UNA riga senza barra («Classi · scarto max X pp»: il resto è nel tile Dove porta il piano); le altre barre sono piene in `--hero-series` (il colore del patrimonio di Storico) su 4px, con la tacca del target, mai il colore delle classi. Sotto le barre, in un riquadro, il primo conflitto del modello salvato (`describeConflictReading`), anche con un piano aperto.
 
 ### Collaudo guidato di A4 (2026-10-07)
 
@@ -445,7 +441,7 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 `doc/allineamento/README.md` § 9.4, onda 3, D-AL3: il portafoglio modello governa i pesi per strumento, il PAC ne è l'esecuzione nel tempo.
 
 - **Dal piano al modello** (AL14): con un piano ATTIVO e nessun modello il tile Portafoglio modello offre «Usa i pesi del piano» (`planPositionsToModelWeights`: una riga per posizione, il peso sul buyer, i gruppi con i loro membri; una posizione a 0 resta fuori; `origin: 'manual'`, lo snapshot del piano se c'è). «Aggiorna anche il portafoglio modello» è uscito con SP3; il modello si scrive nella STESSA transazione del piano: o tutti e due o nessuno.
-- **Divergenza** (AL15): `comparePlanToModel(positions, model)` conta gli strumenti con uno scarto di peso > 0,5 punti, quelli in uno solo dei due (peso > 0), il gruppo o il buyer diversi; un candidato a 0 nel modello non è una differenza. Con almeno una, il tile della rata ha una riga «Il piano differisce dal portafoglio modello su N strumenti.» con «Rivedi dal modello», che apre la revisione con i pesi e i gruppi del modello già applicati (`reviseFromModel`, «Parti da › Portafoglio modello»; «Piano attuale» riporta indietro).
+- **Divergenza** (AL15): `comparePlanToModel(positions, model)` conta gli strumenti con uno scarto di peso > 0,5 punti, quelli in uno solo dei due (peso > 0), il gruppo o il buyer diversi; un candidato a 0 nel modello non è una differenza. Con almeno una, «Dove porta il piano» ha il riquadro del modello (SP4, sopra).
 - **Il PAC eredita i gruppi** (AL16): `applyModelToPositions` (usato dal «Parti da › Portafoglio modello» e dalla bozza nuova) fonde in UNA posizione i singoli che il modello raggruppa — il buyer è la testa, la posizione tiene l'id se già era quel gruppo — e poi applica i pesi. Un gruppo il cui membro sta in una posizione che esce dal gruppo non si applica: non spezza ciò che l'utente ha costruito. Versa e Ribilancia non cambiano (D-AL4): la sostituzione la dirà la riga di AL17.
 
 
@@ -454,9 +450,9 @@ stessa console, ora con anche `match /modelPortfolios/{ownerId}`).
 `doc/contributi-upstream/composizione-mobile.md` § 3 e § 8, D-CU13–D-CU20. Sotto `desktop:` la scheda è composta come le pagine condivise (verdetto · striscia · LA tessera aperta · «Il resto della pagina»); a 1440 è la griglia di sempre. Il telefono mostra meno, mai altro.
 
 - **Il verdetto si taglia alla prima frase** (`splitVerdict`, la Binding-Clause Rule): con un piano attivo e una banda da rientrare, la frase del rientro («il rientro nella banda») passa dietro «Il perché»; la lettura resta intera. `resolveAccumuloVerdictInput` / `describeAccumuloVerdict` (`accumuloSummary.ts`) separano l'input dal testo; `buildAccumuloVerdict` è il wrapper di prima.
-- **La striscia** (`selectAccumuloStrip`, solo con un piano attivo): «Rata di {mese}» (apre Questo mese), «Investito» (apre Classi del piano; manca senza traiettoria) e «{Classe} sopra|sotto» in punti (la classe più lontana dalla banda; «tutte in soglia» se nessuna). **Scarto dallo spec**: la terza cella apre «Il perché» e non Classi del piano, perché `validateStrip` vieta due celle sulla stessa sezione.
-- **LA tessera** è «Rata di {mese}» (`QuestoMeseTile`; o lo stato vuoto, senza piano). Le righe chiuse, in ordine DOM (`resolveAccumuloSections({ hasClasses, hasClosedPlans })`): Classi del piano (solo se c'è la traiettoria), Piani conclusi (solo se ce ne sono). Portafoglio modello e Criteri del modello sono in Allocazione › Strategia da RU8 (2026-11-23, doc/guide/allocazione.md § Strategia); una chiave ricordata di quelle righe si ignora. Id in `ACCUMULO_SECTION_IDS` (`accumulationNarrative.ts`, riesportato da `accumuloSummary.ts` per evitare un ciclo di import). Le risposte della riga chiusa (`describeAccumuloClosedAnswers`, in orizzontale nel tablet): «differisce su N strumenti» / «allineato al piano», «rientro a {mese}», «{n} criteri», «ultimo a {mese}»; l'`aside` è senza cifre. Memoria per dispositivo: `mobile-sections:allocation:accumulo`.
-- **A 1440** (TB2, 2026-12-22; `doc/tile-senza-buchi/README.md` § 5): Questo mese 7 | Classi del piano 5, che finiscono sulla stessa riga, poi Piani conclusi a 12. Con un mese molto lungo e almeno un piano concluso vale la **seconda disposizione** (`desktop:grid-rows-[1fr_auto]`, Piani conclusi sotto Classi del piano, col periodo sotto il nome): la sceglie `chooseArrangement` alla prima misura a desktop di quel piano (`onUnfilled` di `ClassiDelPianoTile`) e resta quella finché la pagina è aperta; `useFillRows` rimisura a ogni cambio di `measureKey` (desktop, piano, larghezza del grafico), così la scelta non cade su una misura vecchia. «Le prossime rate» (`UpcomingInstallments`, `selectUpcomingInstallments`) riempie il più corto dei due. Tutte le righe sono fratelli di UN indice, quello che serve allo stage in orizzontale. Prova: `e2e/allocation.senza-buchi.spec.ts`.
-- **Il grafico Classi del piano** sotto `desktop:` non cambia: è un SVG a viewBox 600, a 390 è già ~125 px. A desktop parte da 200 px e cresce fino a 520 nello spazio del tile (`drawn` di `ClassDriftChart`: cresce il tracciato, non il testo).
+- **La striscia** (`selectAccumuloStrip`, solo con un piano attivo): «Rata di {mese}» (apre Questo mese), «Investito» (apre Dove porta il piano; manca senza traiettoria) e «{Classe} sopra|sotto» in punti (la classe più lontana dalla banda; «tutte in soglia» se nessuna). **Scarto dallo spec**: la terza cella apre «Il perché» e non Dove porta il piano, perché `validateStrip` vieta due celle sulla stessa sezione.
+- **LA tessera** è «Rata di {mese}» (`QuestoMeseTile`; o lo stato vuoto, senza piano). Le righe chiuse, in ordine DOM (`resolveAccumuloSections({ hasClasses, hasClosedPlans })`): Dove porta il piano (solo se c'è la traiettoria), Piani conclusi (solo se ce ne sono). Portafoglio modello e Criteri del modello sono in Allocazione › Strategia da RU8 (2026-11-23, doc/guide/allocazione.md § Strategia); una chiave ricordata di quelle righe si ignora. Id in `ACCUMULO_SECTION_IDS` (`accumulationNarrative.ts`, riesportato da `accumuloSummary.ts` per evitare un ciclo di import). Le risposte della riga chiusa (`describeAccumuloClosedAnswers`, in orizzontale nel tablet): «rientro a {mese}», «{n} criteri», «ultimo a {mese}»; l'`aside` è senza cifre. Memoria per dispositivo: `mobile-sections:allocation:accumulo`.
+- **A 1440** (TB2, 2026-12-22; `doc/tile-senza-buchi/README.md` § 5): Questo mese 7 | Dove porta il piano 5, che finiscono sulla stessa riga, poi Piani conclusi a 12. Con un mese molto lungo e almeno un piano concluso vale la **seconda disposizione** (`desktop:grid-rows-[1fr_auto]`, Piani conclusi sotto Dove porta il piano, col periodo sotto il nome): la sceglie `chooseArrangement` alla prima misura a desktop di quel piano (`onUnfilled` di `ClassiDelPianoTile`) e resta quella finché la pagina è aperta; `useFillRows` rimisura a ogni cambio di `measureKey` (desktop, piano, larghezza del grafico), così la scelta non cade su una misura vecchia. «Le prossime rate» (`UpcomingInstallments`, `selectUpcomingInstallments`) riempie il più corto dei due. Tutte le righe sono fratelli di UN indice, quello che serve allo stage in orizzontale. Prova: `e2e/allocation.senza-buchi.spec.ts`.
+- **Il grafico Dove porta il piano** sotto `desktop:` non cambia: è un SVG a viewBox 600, a 390 è già ~125 px. A desktop parte da 200 px e cresce fino a 520 nello spazio del tile (`drawn` di `ClassDriftChart`: cresce il tracciato, non il testo).
 - **Il fixture del censimento** (`scripts/seedCensusE2E.mts`, `seedAccumulo`) ha un portafoglio modello (3 strumenti) e un piano attivo di 12 rate, la terza aperta (rata 606 €); cambia la clausola «pac» del verdetto di Bilanciamento e quindi le voci di Allocazione. Le voci `allocazione-accumulo` e `fire-proiezione` di `perf/mobile-budget.json` (D-CU19) si scrivono dopo la prima misura sul Mac, con `raisedBy` «prima misura»; `__tests__/mobileSurfaces.test.ts` le pretende ai tre viewport.
 - **E2E**: `e2e/accumulo.mobile.spec.ts`, `e2e/accumulo.tablet.spec.ts` (fixture `e2e/accumuloFixture.ts`, scritto via REST sull'emulatore), più il test 1440 in `e2e/allocation.spec.ts`.
