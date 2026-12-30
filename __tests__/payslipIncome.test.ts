@@ -110,10 +110,41 @@ describe('matchIncomeRow, value date in another month', () => {
   });
   it('the rows read cover both months, and the year turn', () => {
     const months = (first: [number, number], last: [number, number]) => ({ from: analisiMonthWindow(...first).from, to: analisiMonthWindow(...last).to });
-    expect(payslipRowsWindow(late)).toEqual(months([2026, 11], [2026, 12]));
-    expect(payslipRowsWindow({ period: '2026-12', valueDate: '2027-01-08' })).toEqual(months([2026, 12], [2027, 1]));
-    expect(payslipRowsWindow({ period: '2027-01', valueDate: '2026-12-31' })).toEqual(months([2026, 12], [2027, 1]));
-    expect(payslipRowsWindow({ period: '2026-11' })).toEqual(months([2026, 11], [2026, 11]));
+    expect(payslipRowsWindow(late)).toEqual(months([2026, 10], [2026, 12]));
+    expect(payslipRowsWindow({ period: '2026-12', valueDate: '2027-01-08' })).toEqual(months([2026, 11], [2027, 1]));
+    expect(payslipRowsWindow({ period: '2027-01', valueDate: '2026-12-31' })).toEqual(months([2026, 12], [2027, 2]));
+    expect(payslipRowsWindow({ period: '2026-11' })).toEqual(months([2026, 10], [2026, 12]));
+    expect(payslipRowsWindow({ period: '2026-11', valueDate: '2027-01-05' })).toEqual(months([2026, 10], [2027, 1]));
+  });
+});
+
+// Codex on PR #425, R1 and R2: «Sostituisci».
+describe('matchIncomeRow on a replaced payslip', () => {
+  /** What the app sees: the rows the window reads, then the match. */
+  const planOf = (rows: Expense[], source: PayslipIncomeSource, free: string[] = []) => {
+    const { from, to } = payslipRowsWindow(source);
+    return matchIncomeRow(rows.filter((r) => r.date >= from && r.date <= to), link, source, free);
+  };
+  const replacing = payslip({ id: undefined, totals: { netPay: 1900 } });
+
+  it('R1: the replaced row does not win over the real credit on the value date → the person picks', () => {
+    const rows = [income('a', '2026-11-30', { amount: 1800, linkedPayslipId: 'p-vecchio' }), income('b', '2026-12-10', { amount: 1900 })];
+    const match = planOf(rows, { ...replacing, valueDate: '2026-12-10' }, ['p-vecchio']);
+    expect(match).toEqual({ kind: 'choose', rows });
+    expect(incomeWriteOf(match, null)).toBeNull();
+  });
+  it('R2: a replacement without value date (or with another) still reads the row paid the month after', () => {
+    const old = income('a', '2026-12-10', { amount: 1800, linkedPayslipId: 'p-vecchio' });
+    expect(planOf([old], { ...replacing, valueDate: undefined }, ['p-vecchio'])).toEqual({ kind: 'update', row: old });
+    expect(planOf([old], { ...replacing, valueDate: '2026-11-30' }, ['p-vecchio'])).toEqual({ kind: 'update', row: old });
+  });
+  it('the saved replacement without value date finds that row again', () => {
+    const row = income('a', '2026-12-10', { amount: 1900, linkedPayslipId: 'p-nov' });
+    expect(planOf([row], payslip({ valueDate: undefined, linkedExpenseId: 'a' }))).toEqual({ kind: 'update', row });
+  });
+  it('once unlinked by the delete, the replaced row is still seen: a failed save never turns into «Crea»', () => {
+    const freed = income('a', '2026-12-10', { amount: 1800 });
+    expect(planOf([freed], { ...replacing, valueDate: undefined, replacedExpenseId: 'a' })).toEqual({ kind: 'update', row: freed });
   });
 });
 

@@ -23,6 +23,8 @@ export interface PayslipIncomeSource {
   sequence: number;
   valueDate?: string;
   linkedExpenseId?: string;
+  /** The row of the payslip a «Sostituisci» replaces: still its candidate once the delete has unlinked it. Never preferred. */
+  replacedExpenseId?: string;
   totals: { netPay: number };
 }
 
@@ -56,16 +58,20 @@ export function incomeLinkOf(settings: PayslipSettings | null | undefined, emplo
 }
 
 /**
- * The window of the read of a payslip's rows: its month, stretched to the value date's month when that is another one. The row
- * is written ON the value date (C-R3), so a salary paid the month after would otherwise be out of sight and created twice.
+ * The window of the read of a payslip's rows: a month either side of its own, further when the value date is. The row is written
+ * ON the value date (C-R3), and keeps that date when a later payslip has none or another one (a «Sostituisci»): read from the
+ * payslip's month alone, a salary paid the month after would be out of sight and created twice.
  */
 export function payslipRowsWindow(payslip: Pick<PayslipIncomeSource, 'period' | 'valueDate'>): ExpenseWindow {
-  const month = (iso: string) => {
+  const month = (iso: string, shift = 0) => {
     const [y, m] = iso.split('-').map(Number);
-    return analisiMonthWindow(y, m);
+    const moved = new Date(Date.UTC(y, m - 1 + shift, 1));
+    return analisiMonthWindow(moved.getUTCFullYear(), moved.getUTCMonth() + 1);
   };
-  const [first, last] = [payslip.period, payslip.valueDate?.slice(0, 7) ?? payslip.period].sort();
-  return { from: month(first).from, to: month(last).to };
+  const before = month(payslip.period, -1).from;
+  const after = month(payslip.period, 1).to;
+  const paid = payslip.valueDate ? month(payslip.valueDate) : null;
+  return { from: paid && paid.from < before ? paid.from : before, to: paid && paid.to > after ? paid.to : after };
 }
 
 /** 'YYYY-MM' of a row, by its Italian day. */
@@ -74,8 +80,9 @@ const rowPeriod = (date: Date): string => getItalyDateIso(date).slice(0, 7);
 /**
  * C-R2: the income rows of the linked category (and sub-category, when written), without the ones another payslip has written.
  * `freePayslipIds` are payslips about to go (the one a «Sostituisci» replaces): their rows are free. A row counts when it is in
- * the payslip's month, when this payslip (or a replaced one) wrote it, or when it is dated on the value date: the last two hold
- * across months, the third after a delete has unlinked the row. A row this payslip points at or wrote wins over the others.
+ * the payslip's month, when this payslip (or a replaced one) wrote it, or when it is dated on the value date. A row this payslip
+ * points at or wrote wins over the others; a replaced payslip's row is only one candidate more, so with another beside it the
+ * person picks.
  */
 export function matchIncomeRow(
   rows: readonly Expense[],
@@ -94,11 +101,12 @@ export function matchIncomeRow(
       (row) =>
         rowPeriod(row.date) === payslip.period ||
         row.id === payslip.linkedExpenseId ||
+        row.id === payslip.replacedExpenseId ||
         wrote(row) ||
         getItalyDateIso(row.date) === payslip.valueDate,
     )
     .sort((a, b) => a.date.getTime() - b.date.getTime());
-  const own = candidates.find((row) => row.id === payslip.linkedExpenseId) ?? candidates.find(wrote);
+  const own = candidates.find((row) => row.id === payslip.linkedExpenseId) ?? candidates.find((row) => !!payslip.id && row.linkedPayslipId === payslip.id);
   if (own) return { kind: 'update', row: own };
   if (candidates.length === 0) return { kind: 'create' };
   if (candidates.length === 1) return { kind: 'update', row: candidates[0] };
