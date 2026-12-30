@@ -26,6 +26,7 @@ import {
   OBJECTIVES_TILE_PLAN_ASIDE,
   OBJECTIVES_TILE_PLAN_NOTE,
   OBJECTIVES_TILE_ASIDE,
+  OBJECTIVES_TILE_BARS_READING,
   OBJECTIVES_TILE_EYEBROW,
 } from '@/lib/utils/weightOptimizerNarrative';
 import { useDemoMode } from '@/lib/hooks/useDemoMode';
@@ -92,6 +93,8 @@ export function ObiettiviTile({ idealAllocation, targetLeverageRatio, snapshot, 
       ? snapshot
       : null;
   const firstConflict = reached?.conflicts?.[0];
+  // The class objective is «Target per classe»'s own answer (D-SP5): the bars are the rest. A conflict may still name it.
+  const bars = reached?.objectives.filter((objective) => objective.kind !== 'class') ?? [];
 
   return (
     <Tile
@@ -99,11 +102,11 @@ export function ObiettiviTile({ idealAllocation, targetLeverageRatio, snapshot, 
       collapse={collapse}
       asideWhenClosed={asideWhenClosed}
       aside={planObjectives ? OBJECTIVES_TILE_PLAN_ASIDE : OBJECTIVES_TILE_ASIDE}
-      reading={enabled && input ? describeIdealComposition(input) : [{ text: OBJECTIVES_OFF_READING }]}
+      reading={bars.length > 0 ? [{ text: OBJECTIVES_TILE_BARS_READING }] : enabled && input ? describeIdealComposition(input) : [{ text: OBJECTIVES_OFF_READING }]}
     >
       {reached && (
         <div className="mt-3">
-          <ObjectiveBars objectives={reached.objectives} />
+          <ObjectiveBars objectives={bars} />
           {firstConflict && <p className="mt-3 rounded-[10px] bg-muted px-3 py-2.5 text-[12px] text-foreground">{describeConflictReading(firstConflict, reached.objectives)}</p>}
           <p className="mt-2 text-[11px] text-muted-foreground">{planObjectives ? OBJECTIVES_TILE_PLAN_NOTE : OBJECTIVES_TILE_CALCULATED_ON}</p>
         </div>

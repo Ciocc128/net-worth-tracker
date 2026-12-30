@@ -465,6 +465,27 @@ export function assessModelCoherence(
 }
 
 /**
+ * The SAVED model against the SAVED targets and band (D-RB4): the base of a fixed-euro target is what
+ * the allocation holds (tradable and frozen). `null` without a model or without targets.
+ */
+export function assessSavedModelCoherence(
+  model: { weights: ModelPortfolioWeight[] } | null,
+  allAssets: Asset[],
+  targets: AssetAllocationTarget | null,
+  band: RebalanceBand,
+  valueOf: (asset: Asset) => number,
+): ModelCoherence | null {
+  if (!model || !targets) return null;
+  const assetsById = new Map(allAssets.map((asset) => [asset.id, asset]));
+  const marketBase = allAssets.reduce((sum, asset) => {
+    const role = resolveAllocationRole(asset);
+    if (role !== 'tradable' && role !== 'frozen') return sum;
+    return sum + Math.max(0, valueOf(asset));
+  }, 0);
+  return assessModelCoherence(modelClassMix(model.weights, assetsById), classTargetPercentages(targets, marketBase), band);
+}
+
+/**
  * D-RB3 — the model's role: computed «Raggiungibile» (without selling) it is a STAGE and does not
  * translate the target; by hand, «Ideale» or «Con vendite mirate» it is the FINAL weights. No new field:
  * read from the snapshot the weights started from.

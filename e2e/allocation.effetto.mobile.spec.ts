@@ -3,11 +3,12 @@
  * (Target per classe, Regola, Effetto) e «Effetto dei target» è una RIGA CHIUSA con il pannello vuoto e `inert`;
  * si apre con un tocco e mostra la lettura. Account base; si asserisce la struttura, mai una cifra.
  */
+import { editTargets } from './strategiaEdit';
 import { test, expect } from '@playwright/test';
 
 test('Effetto dei target è una riga chiusa sotto Regola, e si apre', async ({ page }) => {
   await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
-  await expect(page.locator('section[aria-label="Target per classe"]')).toBeVisible({ timeout: 60_000 });
+  await editTargets(page);
 
   const row = page.locator('section#strategia-effetto');
   await expect(row).toBeVisible({ timeout: 30_000 });

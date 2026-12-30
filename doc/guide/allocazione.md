@@ -231,7 +231,14 @@ weights are DECIDED; Bilanciamento reads them, Accumulo spends them.
   rest of the document read just before (`AssetAllocationSettingsWrite`); «Annulla» re-reads. A problem (total under
   100, a sub-group that does not add up to 100) is said in the bar and focuses its field (`revealTargetProblem` →
   `pendingFocus`, consumed by `StrategiaTab`), nothing is written.
-- **Target per classe** (`#target`): a source pill (A mano · Formula per età · Dai traguardi, `SegmentedPill`
+- **Read first (SP5, D-SP5)**: the two top tiles are `TargetReadTile` and `RuleReadTile`
+  (`components/allocation/strategia/StrategiaRead.tsx`, words and figures from `lib/utils/strategiaRead.ts`): class ·
+  target · band · today · model, the classes without a target in one line, the rule as four rows. «Modifica i target»
+  and «Modifica la regola» open the SAME edit mode (both forms and «Effetto dei target»); an unsaved draft or a refused
+  field opens it by itself; «Chiudi», «Annulla» and a successful save close it. A spec that types a target or the rule
+  clicks «Modifica» first (`e2e/strategiaEdit.ts`). Read at `desktop:` is two rows of two (`READ_CELL_CLASS`), bottoms
+  aligned but with air under the rule and the criteria, as sketched.
+- **Target per classe** (`#target`), edited: a source pill (A mano · Formula per età · Dai traguardi, `SegmentedPill`
   radiogroup; the formula is `unavailable` without an age, «Dai traguardi» only with goal-based investing on). The formula
   rows link where their inputs are edited — the age to FIRE › Il mio piano (D-T5), the risk-free rate to Impostazioni ›
   Preferenze (D-ST4) with `describeRiskFreeOrigin` («impostato da te» · «stima BCE del …»). Under goals the class rows
@@ -239,7 +246,8 @@ weights are DECIDED; Bilanciamento reads them, Accumulo spends them.
   `components/allocation/strategia/{AllocationClassEditor,SubTargetEditor}.tsx`; the «Strumenti specifici» switch shows
   only where already on or filled (D-ST6, «solo per Bilanciamento»). The reading is `describeStrategiaTargets`.
 - **Portafoglio modello and Criteri del modello** (`#portafoglio-modello`) moved here from Accumulo, unchanged
-  (`PortafoglioModelloTile` 7 · `ObiettiviTile` 5); `?obiettivi=1` opens `ObiettiviDialog` here and is replaced by
+  (`PortafoglioModelloTile` 7 · `ObiettiviTile` 5; since SP5 zero weights are named outside the model, the coherence box
+  shows only when the model is off, and the criteria's bars leave the classes to «Target per classe»); `?obiettivi=1` opens `ObiettiviDialog` here and is replaced by
   `#portafoglio-modello`. «Apri il portafoglio modello» (Accumulo's empty state), the optimizer's links and a blocked
   delete (`assetUsage`) all land here.
 - **Bilanciamento** lost «Modifica target» (a pencil in Per classe's aside, «Modifica i target per classe», goes to
@@ -252,7 +260,7 @@ weights are DECIDED; Bilanciamento reads them, Accumulo spends them.
 - **Impostazioni** has no Allocazione tab: `/dashboard/settings?tab=allocazione` replaces itself with
   `STRATEGIA_TARGET_HREF` (doc/guide/impostazioni.md).
 - **One grid, no holes (TB1, 2026-12-22; `doc/tile-senza-buchi/README.md` § 5)**: at `desktop:` Target over Portafoglio
-  modello (7) beside Regola, Effetto, Criteri (5), one grid whose third row is the only `1fr` (`CELL_CLASS` in
+  modello (7) beside Regola, Effetto, Criteri (5) while EDITING, one grid whose third row is the only `1fr` (`EDIT_CELL_CLASS` in
   `StrategiaTab`); one arrangement, whatever the data.
   `#portafoglio-modello` is now the model's cell. The model tile fills its column's room: the largest instruments «Fuori
   dal modello» get a row each, and a model over 12 rows opens on 8 weights plus what fits, «Mostra tutti i N pesi» for the

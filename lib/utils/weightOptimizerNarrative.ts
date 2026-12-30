@@ -312,7 +312,11 @@ export function formatOptimizerWeightDiffEur(currentPct: number, proposedPct: nu
 export const OBJECTIVES_TILE_EYEBROW = 'Criteri del modello';
 export const OBJECTIVES_TILE_ASIDE = 'target · raggiunto dal modello';
 export const OBJECTIVES_TILE_PLAN_ASIDE = 'target · raggiunto dal piano';
-export const OBJECTIVES_TILE_PLAN_NOTE = 'A fine piano, ai prezzi di oggi: le barre sono quanto raggiunge il PAC aperto.';
+export const OBJECTIVES_TILE_PLAN_NOTE = 'La barra è dove arriva il piano aperto, ai prezzi di oggi; la tacca è l’obiettivo.';
+/** Over the bars (D-SP5): the class targets are «Target per classe»'s, so the bars are what comes on top of them. */
+export const OBJECTIVES_TILE_BARS_READING = 'Ciò che il calcolo rispetta oltre ai target, in ordine di importanza.';
+/** Under what the model leaves out (D-SP5): a weight of zero never sells. */
+export const MODEL_OUTSIDE_NOTE = 'Gli strumenti fuori dal modello restano finché non li vendi.';
 export const OBJECTIVES_DIALOG_TITLE = 'Criteri del modello';
 export const OBJECTIVES_ACTION_EDIT = 'Modifica i criteri';
 export const OBJECTIVES_ACTION_ENABLE = 'Accendi i criteri';
@@ -339,8 +343,8 @@ export const MODEL_TILE_EMPTY_READING =
   'Nessun portafoglio modello: calcola i pesi con l’ottimizzatore o scrivili a mano, e un piano parte da lì.';
 export const MODEL_TILE_READ_FAILURE_READING =
   'Non riesco a leggere il portafoglio modello. Se è la prima volta, la regola Firestore della nuova collezione potrebbe non essere ancora pubblicata.';
-export const MODEL_ACTION_RECALCULATE = 'Ricalcola';
-export const MODEL_ACTION_EDIT = 'Modifica a mano';
+export const MODEL_ACTION_RECALCULATE = 'Calcola dai criteri';
+export const MODEL_ACTION_EDIT = 'Scrivi i pesi a mano';
 export const MODEL_ACTION_ADD_CANDIDATE = 'Aggiungi strumento da valutare';
 export const MODEL_ADD_CANDIDATE_NEEDS_MODEL = 'Salva prima un portafoglio modello: lo strumento da valutare ci entra a peso 0.';
 export const MODEL_RECALCULATE_NEEDS_OBJECTIVES = 'Accendi i criteri per far calcolare i pesi all’ottimizzatore.';
@@ -372,8 +376,6 @@ export const MODEL_GROUP_NO_BUY = 'non riceve acquisti';
 export function describeModelGroupMembers(otherLabels: string[]): string {
   return `Gruppo con ${otherLabels.join(', ')}: compra solo il primo.`;
 }
-export const MODEL_TARGETED_HINT =
-  'Per avvicinarti al modello vendendo poco, «Ricalcola» ha la modalità «Con vendite mirate», con un tetto di tasse.';
 
 function formatModelDay(updatedAt: Date): string {
   return `${String(updatedAt.getDate()).padStart(2, '0')}/${String(updatedAt.getMonth() + 1).padStart(2, '0')}/${updatedAt.getFullYear()}`;
@@ -408,17 +410,6 @@ export function describeModelDebtNote(assets: readonly Asset[], valueOf: (asset:
 /** The tile's aside: «pesi di mercato · base 182.000 €». */
 export function describeModelTileAside(baseEur: number): string {
   return `pesi di mercato · base ${cachedFormatCurrencyEUR(baseEur, true)}`;
-}
-
-/**
- * The tile's foot (render, view 1): who stays above the model without selling, then where the sale
- * is — a calculation the reader asks for in «Ricalcola», never run here.
- */
-export function describeModelSalesHint(overweightLabels: string[]): string {
-  if (overweightLabels.length === 0) return MODEL_TARGETED_HINT;
-  const names = overweightLabels.length === 1 ? overweightLabels[0] : `${overweightLabels.slice(0, -1).join(', ')} e ${overweightLabels[overweightLabels.length - 1]}`;
-  const verb = overweightLabels.length === 1 ? 'resta sopra' : 'restano sopra';
-  return `Senza vendere, ${names} ${verb} il modello. ${MODEL_TARGETED_HINT}`;
 }
 
 export const MODEL_SAVE_ACTION = 'Salva come portafoglio modello';

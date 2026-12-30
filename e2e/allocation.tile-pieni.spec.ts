@@ -3,6 +3,7 @@
  * strumenti, a 1440 e a 1920, le due colonne finiscono sulla stessa riga e il bianco dentro i tile resta nel respiro
  * ammesso. Account base con la fixture di `strategiaFixture.ts`; solo geometria, mai una cifra.
  */
+import { editTargets } from './strategiaEdit';
 import { test, expect, type Page } from '@playwright/test';
 import { expectNoHoles, measureTiles } from './noHoles';
 import { restoreStrategia, writeStrategia } from './strategiaFixture';
@@ -14,10 +15,30 @@ const MODEL_TILE = 'Portafoglio modello';
 async function openStrategia(page: Page) {
   await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
   await expect(page.locator('section[aria-label="Portafoglio modello"] tbody tr').first()).toBeVisible({ timeout: 60_000 });
+  await editTargets(page);
   await expect(page.locator('section[aria-label="Effetto dei target"] li').first()).toBeVisible();
 }
 
 test.afterAll(restoreStrategia);
+
+// D-SP5: la pagina letta, due righe di due tile a bordi allineati. Il bianco in fondo a Regola e Criteri è quello
+// dello schizzo approvato (doc/accumulo-semplice § 7): qui si chiedono solo le colonne e i bordi.
+for (const instruments of [4, 20]) {
+  test(`pagina letta con ${instruments} strumenti: due colonne, nessun vuoto fra i tile`, async ({ page }) => {
+    await writeStrategia(instruments);
+    for (const width of [1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
+      await expect(page.locator('section[aria-label="Portafoglio modello"] tbody tr').first()).toBeVisible({ timeout: 60_000 });
+      await expect
+        .poll(async () => {
+          const tiles = await measureTiles(page, GRID);
+          return [tiles.length, new Set(tiles.map((tile) => tile.left)).size, Math.max(...tiles.map((tile) => tile.below)) <= 1];
+        })
+        .toEqual([4, 2, true]);
+    }
+  });
+}
 
 for (const instruments of [4, 10, 16, 20]) {
   test(`nessun buco con ${instruments} strumenti nel modello`, async ({ page }) => {

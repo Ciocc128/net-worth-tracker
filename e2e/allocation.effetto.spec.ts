@@ -6,6 +6,7 @@
  * Account base (`test@example.com`). Si asserisce la STRUTTURA e il movimento della lettura, mai una cifra:
  * gli importi dipendono dai prezzi del seed (le cifre con valori a mano sono di Vitest, `targetsEffect.test.ts`).
  */
+import { editTargets } from './strategiaEdit';
 import { test, expect, type Page } from '@playwright/test';
 
 async function openStrategia(page: Page) {
@@ -15,6 +16,7 @@ async function openStrategia(page: Page) {
 
 test('a 1440 Target per classe è a 7 colonne, a destra Regola sopra Effetto', async ({ page }) => {
   await openStrategia(page);
+  await editTargets(page);
   const target = page.locator('section[aria-label="Target per classe"]');
   const rule = page.locator('section[aria-label="Regola di ribilanciamento"]');
   const effect = page.locator('section[aria-label="Effetto dei target"]');
@@ -37,6 +39,7 @@ test('a 1440 Target per classe è a 7 colonne, a destra Regola sopra Effetto', a
 
 test('l\'effetto segue la bozza e non salva nulla; «Annulla» lo riporta com\'era', async ({ page }) => {
   await openStrategia(page);
+  await editTargets(page);
   const effect = page.locator('section[aria-label="Effetto dei target"]');
   await expect(effect).toBeVisible({ timeout: 30_000 });
   const before = await effect.innerText();
@@ -55,6 +58,9 @@ test('l\'effetto segue la bozza e non salva nulla; «Annulla» lo riporta com\'e
   await expect(effect.getByText(/l'effetto si calcola quando/)).toBeVisible();
   await expect(effect.getByRole('list', { name: 'Effetto per classe' })).toHaveCount(0);
 
+  // «Annulla» rilegge e richiude i campi (D-SP5): l'effetto se ne va con loro, e riaperto è quello di prima.
   await page.getByRole('region', { name: 'Target non salvati' }).getByRole('button', { name: 'Annulla' }).click();
+  await expect(effect).toHaveCount(0);
+  await editTargets(page);
   await expect.poll(async () => effect.innerText()).toBe(before);
 });

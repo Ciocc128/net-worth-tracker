@@ -8,6 +8,7 @@
  * Account base (`test@example.com`). Si asserisce la STRUTTURA (altezza, scorrimento), mai una cifra.
  */
 
+import { editTargets } from './strategiaEdit';
 import { test, expect, type Page } from '@playwright/test';
 
 const TOUCH_FLOOR = 44;
@@ -37,7 +38,12 @@ test('Allocazione › Bilanciamento: ogni pillola `sm` è da 44 px e non sfora',
 
 test('Allocazione › Strategia: la fonte dei target sta nel tile ed è da 44 px', async ({ page }) => {
   await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
-  await expect(page.locator('section[aria-label="Target per classe"]')).toBeVisible({ timeout: 60_000 });
+  await editTargets(page);
   await expect(page.getByRole('radiogroup', { name: 'Da dove vengono i target' })).toBeVisible();
   await expectTouchPills(page);
+  // SP5: a 390 le pillole della regola vanno a capo, nessuna opzione finisce fuori dalla vista.
+  for (const name of ['Soglia della regola di ribilanciamento', 'Come ribilanci', 'Ogni quanto rivedi']) {
+    const hidden = await page.getByRole('radiogroup', { name }).evaluate((group) => group.scrollWidth - group.clientWidth);
+    expect(hidden, name).toBeLessThanOrEqual(1);
+  }
 });
