@@ -478,7 +478,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
 **Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4: codice e test scritti,
-D-SP34–38 proposte e D-SP39 presa, review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
+D-SP34–38 proposte e D-SP39 presa, review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; giro sul Mac fatto il 30/12 insieme a quello di SP7 (un tetto alzato, Allocazione a 768). Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
