@@ -402,6 +402,13 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 - La rata di 3.403 € e gli arrivi a fine piano degli schizzi usano i motori di oggi. Con §§ 5.1–5.3 le cifre cambiano:
   la rata recupera il riporto, e la colonna «Adesso» viene dal calendario vivo.
 - «Sostituisci» e «Separa» scrivono anche il modello: lo schizzo non lo dice.
+- **Strategia (SP5)**. «Modifica i target» e «Modifica la regola» aprono insieme i campi dei due riquadri e «Effetto dei
+  target»: scrivono la stessa bozza e hanno una sola barra di salvataggio. «Annulla», «Chiudi» e il salvataggio riuscito
+  riportano alla lettura. Sulla pagina letta a `desktop:` il bianco in fondo a Regola e Criteri è quello dello schizzo: la
+  regola «senza buchi» (D-TL1) lì chiede solo colonne e bordi allineati, in modifica resta com'era. Nel portafoglio
+  modello i membri di un gruppo restano su una riga loro («non riceve acquisti»), dove lo schizzo li riassume, e «Fuori dal
+  modello» dà un totale con le righe che ci stanno. Il pulsante si chiama «Calcola dai criteri», la finestra si chiama
+  «Ricalcola il portafoglio modello» fino a SP6.
 
 ## 8. Decisioni
 
@@ -440,11 +447,11 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP31 | La regola vale da subito anche per i piani attivi: le rate non ancora lavorate si ricalcolano alla prima lettura | Solo per i piani nuovi: due regole nello stesso motore e un campo in più da salvare | presa 29/12, § 5.8 |
 | D-SP32 | Vendendo una parte di uno strumento a peso 0 conta solo il ricavo, non ciò che resta | Contare ciò che resta: tornerebbe l'effetto che D-SP29 toglie | presa 29/12, § 5.8 |
 | D-SP33 | Una frase nella finestra dice che i pesi riguardano solo gli strumenti comprati e che gli altri contano nelle classi | Nessuna spiegazione: un piano a 60/40 può portare le classi a 80/20 senza che si capisca perché. Un'opzione per scegliere la regola: complica un lavoro nato per semplificare | presa 29/12, § 5.8 |
-| D-SP34 | Accumulo dice «Il portafoglio modello ha pesi diversi dal piano.»; se cambiano solo gruppi o strumento da comprare, dice che i pesi sono gli stessi | «È cambiato dopo il piano», come nella bozza: le date salvate non lo provano | proposta 29/12 |
-| D-SP35 | Una classe sotto la banda che il piano non riporta dentro ha la cura «con il piano: X% a {mese}»; il titolo di Bilanciamento dice «il piano non basta» e non annuncia vendite che non ci sono | Lasciare «la correggono i versamenti»: con un piano attivo non è vero | proposta 29/12 |
-| D-SP36 | Con un piano attivo, la revisione non ancora dovuta e senza vendite è una riga con la data, chi pensa agli acquisti e «Apri la rata»; restano lo zainetto fiscale e gli avvisi della revisione | Il pannello intero con campi e «Conferma» vuoti | proposta 29/12 |
-| D-SP37 | Con un piano attivo «N su M» conta le classi con un target oggi, a fine piano o a fine piano con i pesi del modello: un insieme solo per tutto ciò che si confronta; una classe posseduta senza target si nomina a parte, senza stato né vendita, in Accumulo e in Bilanciamento | Contarla: con target 0 sarebbe quasi sempre fuori banda | proposta 29/12 |
-| D-SP38 | Target, banda e stato di una riga sono quelli di fine piano; «oggi» è il portafoglio di adesso | Quelli di oggi: con un obiettivo di liquidità fisso in euro il target cambia durante il piano | proposta 29/12 |
+| D-SP34 | Accumulo dice «Il portafoglio modello ha pesi diversi dal piano.»; se cambiano solo gruppi o strumento da comprare, dice che i pesi sono gli stessi | «È cambiato dopo il piano», come nella bozza: le date salvate non lo provano | presa 30/12 |
+| D-SP35 | Una classe sotto la banda che il piano non riporta dentro ha la cura «con il piano: X% a {mese}»; il titolo di Bilanciamento dice «il piano non basta» e non annuncia vendite che non ci sono | Lasciare «la correggono i versamenti»: con un piano attivo non è vero | presa 30/12 |
+| D-SP36 | Con un piano attivo, la revisione non ancora dovuta e senza vendite è una riga con la data, chi pensa agli acquisti e «Apri la rata»; restano lo zainetto fiscale e gli avvisi della revisione | Il pannello intero con campi e «Conferma» vuoti | presa 30/12 |
+| D-SP37 | Con un piano attivo «N su M» conta le classi con un target oggi, a fine piano o a fine piano con i pesi del modello: un insieme solo per tutto ciò che si confronta; una classe posseduta senza target si nomina a parte, senza stato né vendita, in Accumulo e in Bilanciamento | Contarla: con target 0 sarebbe quasi sempre fuori banda | presa 30/12 |
+| D-SP38 | Target, banda e stato di una riga sono quelli di fine piano; «oggi» è il portafoglio di adesso | Quelli di oggi: con un obiettivo di liquidità fisso in euro il target cambia durante il piano | presa 30/12 |
 | D-SP39 | Quote e importo accanto a «Registra»; «Segna eseguita» e «Salta» in un menu «⋯», solo sulle righe in ritardo, che stanno in cima con il titolo che dice se vendere o comprare | Tre pulsanti in fila: la riga non si legge. Vendita in ritardo in fondo: la rata conta già quei soldi. Menu su tutte le righe: toglie spazio ai nomi sul telefono, e in «Calendario» c'è già | presa 30/12 |
 
 ## 9. Difetti di oggi da chiudere qui
@@ -477,8 +484,9 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP6 | Calcola dai criteri | critico | SP3 |
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
-**Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4: codice e test scritti,
-D-SP34–38 proposte e D-SP39 presa, review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; giro sul Mac fatto il 30/12 insieme a quello di SP7 (un tetto alzato, Allocazione a 768). Regole di
+**Stato (2026-12-30)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4 su `main` (#424):
+D-SP34–39 prese (34–38 confermate unendo la PR #424), review, ricontrollo e letture mirate di Codex fatti (§ 18), nessun bloccante aperto; giro sul Mac fatto il 30/12 insieme a quello di SP7 (un tetto alzato, Allocazione a 768). SP5: codice e test scritti,
+review di una sessione nuova e giro sul Mac da fare. Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
