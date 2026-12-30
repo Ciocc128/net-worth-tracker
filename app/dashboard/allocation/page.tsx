@@ -935,7 +935,7 @@ export default function AllocationPage() {
     };
   } else if (reviewResult && pacActive && reviewCalendar?.state === 'notDue' && reviewResult.orders.length === 0) {
     // D-SP7: nothing to sell, the plan buys, the review is not due: when it is, and the carry-forward it will use.
-    reviewReading = describeIdleReviewHead(reviewResult, reviewCalendar.dueDate, rebalanceRule, hasAboveWithoutTarget(bandRows));
+    reviewReading = describeIdleReviewHead(reviewResult, reviewCalendar.dueDate, rebalanceRule, { aboveWithoutTarget: hasAboveWithoutTarget(bandRows), onTrial: bandTrial !== null });
     reviewPanel = {
       warnings: listReviewWarnings(reviewResult),
       losses: {

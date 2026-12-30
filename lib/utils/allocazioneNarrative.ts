@@ -306,6 +306,8 @@ function reentryWhen(row: Pick<ClassBandRow, 'reentryMonth'>): string {
  */
 function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: RebalanceRule): Narrative {
   const pronoun = pronounOf(subject);
+  // A sale already confirmed is still to be registered: no advice against selling beside it.
+  const sellsAlready = row.ruleSale?.cure === 'openSale';
   switch (row.cure) {
     case 'sellToHalfBand':
       return [prose('alla revisione si vende fino a metà banda, '), amount(row.excessEur), prose(' di esposizione')];
@@ -324,13 +326,13 @@ function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: Rebal
     case 'contributions':
       return [prose(`${pronoun} correggono i versamenti`)];
     case 'dilute':
-      return [prose(`nessuna vendita, ${pronoun} diluiscono i versamenti`)];
+      return [prose(`${sellsAlready ? '' : 'nessuna vendita, '}${pronoun} diluiscono i versamenti`)];
     case 'reenter':
       return [prose(`${subject.plural ? 'rientrano' : 'rientra'} in banda con il piano da ${reentryWhen(row)}`)];
     case 'planShort':
       return [prose(`il piano non ${pronoun} riporta in banda`)];
     case 'endsBelow':
-      return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano, non vendere`)];
+      return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano${sellsAlready ? '' : ', non vendere'}`)];
     case 'noSale':
       return [prose(noSaleClause(row, rule))];
     case 'openSale':
@@ -1143,7 +1145,7 @@ function describeOwnCure(row: ClassBandRow, rule: RebalanceRule): string {
     case 'reenter':
       return `rientra con il piano da ${reentryWhen(row)}`;
     case 'endsBelow':
-      return 'non si vende, si cambia il piano';
+      return row.ruleSale?.cure === 'openSale' ? 'si cambia il piano' : 'non si vende, si cambia il piano';
     case 'noSale':
       return noSaleClause(row, rule);
     case 'openSale':

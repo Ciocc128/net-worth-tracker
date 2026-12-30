@@ -225,7 +225,7 @@ describe('R2: a class held with a target of 0 today and a positive one at the en
     expect(page.sentence).toContain('oggi il target è 0%, quindi alla revisione non si vende');
     expect(page.sentence).not.toContain('di esposizione');
     expect(page.cure('equity')).toMatch(/^oggi il target è 0%, quindi alla revisione non si vende · con il piano: 21,4%/);
-    expect(plain(describeIdleReviewHead(page.review, '2027-03-31', page.rule, true))).toContain('nessuna classe con un target oggi è sopra la banda');
+    expect(plain(describeIdleReviewHead(page.review, '2027-03-31', page.rule, { aboveWithoutTarget: true }))).toContain('nessuna classe con un target oggi è sopra la banda');
   });
 
   it('N3: one that the plan brings back is still above today, and still has no target', () => {
@@ -256,6 +256,18 @@ describe('N1: once a review is confirmed, its orders are the ones said', () => {
   it('on a trial that brings the class back the open order is still said', () => {
     const page = read({ ...risen, trial: pp(10), openOrders: confirmed });
     expect(page.sentence).toContain('La revisione confermata ha ancora da registrare 5.000 € di vendite per le azioni.');
+  });
+
+  it('N4: where the plan ends below a trial band, no advice against selling beside the confirmed sale', () => {
+    // The price goes to 83 € instead: 63.080 of 87.080 = 72,4% today, 69,3% at the end, under 70 − 0,5.
+    const fallen = { ...base, equity: 63080, equityPrice: 83, trial: pp(0.5) };
+    const page = read({ ...fallen, openOrders: confirmed });
+    expect(page.rows.find((row) => row.assetClass === 'equity')?.cure).toBe('endsBelow');
+    expect(page.sentence).toContain('quindi conviene cambiare il piano.');
+    expect(page.sentence).toContain('da registrare 5.000 € di vendite per le azioni.');
+    expect(page.sentence).not.toContain('non vendere');
+    expect(page.cure('equity')).toMatch(/^si cambia il piano, una vendita confermata è da registrare/);
+    expect(read(fallen).sentence).toContain('conviene cambiare il piano, non vendere');
   });
 
   it('registered or skipped, it sells nothing more', () => {

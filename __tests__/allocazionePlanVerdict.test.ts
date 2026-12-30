@@ -117,6 +117,8 @@ describe('Ordini beside an active plan', () => {
 
   it('says when the review is, and why nothing is for sale', () => {
     expect(plain(describeIdleReviewHead(review([]), '2026-12-31', RULE))).toBe("Prossima revisione 31 dicembre. Oggi non c'è niente da vendere: nessuna classe è sopra la banda.");
+    // N5: while another band is being tried, the band meant is the rule's.
+    expect(plain(describeIdleReviewHead(review([]), '2026-12-31', RULE, { onTrial: true }))).toContain('nessuna classe è sopra la banda della tua regola.');
     expect(plain(describeIdleReviewHead(review([{ assetClass: 'equity', why: 'reenter' }]), '2026-12-31', RULE))).toBe(
       "Prossima revisione 31 dicembre. Oggi non c'è niente da vendere. Azioni rientrano con il piano di accumulo: nessuna vendita.",
     );
