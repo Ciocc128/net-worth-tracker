@@ -333,6 +333,8 @@ function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: Rebal
       return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano, non vendere`)];
     case 'noSale':
       return [prose(noSaleClause(row, rule))];
+    case 'openSale':
+      return [prose('la revisione confermata vende '), amount(row.excessEur), prose(', ancora da registrare')];
     case 'none':
       return [];
   }
@@ -361,6 +363,8 @@ function noSaleClause(row: ClassBandRow, rule: RebalanceRule): string {
       return 'alla revisione non si vende, non c\'è uno strumento da vendere';
     case 'coveredByOtherSale':
       return 'alla revisione bastano le altre vendite';
+    case 'openReview':
+      return 'la revisione confermata non ha altre vendite da registrare';
     case 'noTarget':
       return 'oggi il target è 0%, quindi alla revisione non si vende';
     default:
@@ -372,6 +376,7 @@ function noSaleClause(row: ClassBandRow, rule: RebalanceRule): string {
 function ruleSaleSentence(row: ClassBandRow): Narrative {
   if (!row.ruleSale) return [];
   const subject = classSubject(row.assetClass, row.label);
+  if (row.ruleSale.cure === 'openSale') return [prose(' La revisione confermata ha ancora da registrare '), amount(row.ruleSale.excessEur), prose(` di vendite per ${subject.subject}.`)];
   const head = ` Con la tua regola, però, alla revisione ${subject.subject} si ${subject.plural ? 'vendono' : 'vende'} fino`;
   return row.ruleSale.cure === 'sellToTarget'
     ? [prose(`${head} al target.`)]
@@ -414,6 +419,7 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
     case 'endsBelow':
     case 'planShort':
     case 'noSale':
+    case 'openSale':
       // Only an active plan has these cures, and with one the headline is `planHeadline`'s.
       return `${names} ${where}.`;
     case 'none':
@@ -1109,7 +1115,7 @@ export function describePlanFooter(mode: PlanMode, leveraged: boolean, taxEstima
  */
 export function describeClassCure(row: ClassBandRow, rule: RebalanceRule): string {
   const own = describeOwnCure(row, rule);
-  const cure = row.ruleSale ? [own, 'con la tua regola alla revisione si vende'].filter(Boolean).join(', ') : own;
+  const cure = row.ruleSale ? [own, row.ruleSale.cure === 'openSale' ? 'una vendita confermata è da registrare' : 'con la tua regola alla revisione si vende'].filter(Boolean).join(', ') : own;
   if (!row.planEnd || (row.state === 'in' && row.planEnd.state === 'in')) return cure;
   // D-SP7: where the plan leaves the class, the same figure as «Dove porta il piano».
   const end = formatPercentage(row.planEnd.percentage, 1);
@@ -1140,6 +1146,8 @@ function describeOwnCure(row: ClassBandRow, rule: RebalanceRule): string {
       return 'non si vende, si cambia il piano';
     case 'noSale':
       return noSaleClause(row, rule);
+    case 'openSale':
+      return `la revisione confermata vende ${euro(row.excessEur)}, da registrare`;
     case 'planShort':
     case 'none':
       return '';

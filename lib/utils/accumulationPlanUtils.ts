@@ -917,7 +917,7 @@ export interface ClassStripRow {
   finalPct: number;
   /** The effective target and band at the end of the plan: what `endState` is read against. */
   targetPct: number;
-  /** It has a target today or at the end: it is in the count (`countInBand`); else it is only named. */
+  /** It is in the count (`classesWithTarget`); else it is only named. */
   counted: boolean;
   bandPp: number;
   endState: ClassBandState;
@@ -959,17 +959,17 @@ export function rebandPoint(point: ClassTrajectoryPoint, band: RebalanceBand): C
   return { ...point, byClass };
 }
 
-/** The classes with a target in a point: what `countInBand` takes as today's. */
-export function classesWithTarget(byClass: ClassTrajectoryPoint['byClass']): string[] {
-  return Object.keys(byClass).filter((key) => (byClass[key as AssetClass]?.targetPct ?? 0) > 0);
+/**
+ * `N` of § 5.6: the classes with a target in ANY of the points a page compares (today, the plan's end, the model's end).
+ * Built once per comparison: under a fixed cash target a class can gain or lose its own between two of them (D-SP37).
+ */
+export function classesWithTarget(...points: (ClassTrajectoryPoint['byClass'] | undefined)[]): string[] {
+  const withTarget = points.flatMap((byClass) => Object.keys(byClass ?? {}).filter((key) => (byClass![key as AssetClass]?.targetPct ?? 0) > 0));
+  return [...new Set(withTarget)];
 }
 
-/**
- * `N` and `P` of § 5.6: the classes with a target today (`targetedToday`) or at `point`, and how many of them are in band
- * there. The union, as in Bilanciamento (D-SP37): under a fixed cash target a class can gain or lose its own on the way.
- */
-export function countInBand(point: ClassTrajectoryPoint, targetedToday: readonly string[]): { inBand: number; total: number } {
-  const counted = [...new Set([...targetedToday, ...classesWithTarget(point.byClass)])];
+/** `P` of § 5.6: how many of the `counted` classes (`classesWithTarget`) are in band at `point`. One with nothing there is. */
+export function countInBand(point: Pick<ClassTrajectoryPoint, 'byClass'>, counted: readonly string[]): { inBand: number; total: number } {
   return { inBand: counted.filter((key) => !point.byClass[key as AssetClass]?.outOfBand).length, total: counted.length };
 }
 
@@ -982,7 +982,7 @@ const EMPTY_CLASS = { currentPct: 0, targetPct: 0, driftPp: 0, outOfBand: false 
  * `isDormantClass`, doc/guide/allocazione.md). Rows keep the trajectory's class order.
  */
 export function selectClassStripRows(
-  trajectory: ClassTrajectoryPoint[], today: ClassTrajectoryPoint['byClass'], currentIndex: number, band: RebalanceBand
+  trajectory: ClassTrajectoryPoint[], today: ClassTrajectoryPoint['byClass'], currentIndex: number, band: RebalanceBand, countedClasses: readonly string[]
 ): ClassStripRow[] {
   const end = trajectory[trajectory.length - 1];
   if (!end) return [];
@@ -993,14 +993,15 @@ export function selectClassStripRows(
     const now = today[assetClass] ?? EMPTY_CLASS;
     const final = end.byClass[assetClass] ?? EMPTY_CLASS;
     const isDormant = [now.currentPct, now.targetPct, final.currentPct, final.targetPct].every((pct) => Math.abs(pct) < DORMANT_CLASS_EPSILON_PP);
-    if (isDormant) continue;
+    const counted = countedClasses.includes(assetClass);
+    if (isDormant && !counted) continue;
 
     rows.push({
       assetClass,
       currentPct: now.currentPct,
       finalPct: final.currentPct,
       targetPct: final.targetPct,
-      counted: now.targetPct > 0 || final.targetPct > 0,
+      counted,
       bandPp: bandForTarget(band, final.targetPct),
       endState: classBandState({ difference: final.driftPp, targetPercentage: final.targetPct }, band),
       currentDriftPp: now.driftPp,

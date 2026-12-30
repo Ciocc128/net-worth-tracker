@@ -1,5 +1,5 @@
 /**
- * Bilanciamento beside an active plan, on whole portfolios (doc/accumulo-semplice/README.md § 18, D1, D2, D3, B1, R1, R2, R3): the
+ * Bilanciamento beside an active plan, on whole portfolios (doc/accumulo-semplice/README.md § 18, D1, D2, D3, B1, R1–R3, N1–N3): the
  * rows, the title, «Per classe» and the review's engine must say the same thing. Shares at 100 €, two installments,
  * January 2027 current, February's inflow in the end capital.
  */
@@ -8,10 +8,11 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/firebase/config', () => ({ auth: { currentUser: null }, db: {} }));
 import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { AccumulationPlan } from '@/types/accumulationPlan';
+import type { SavedReviewOrder } from '@/types/rebalanceReview';
 import type { ModelPortfolio } from '@/types/modelPortfolio';
 import type { RebalanceBand, RebalanceRule } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
-import { buildPageBandRows, resolvePlanEffects, selectCountedGaps, summarizeBandRows, summarizeClassGaps } from '@/lib/utils/allocazioneSummary';
+import { buildPageBandRows, hasAboveWithoutTarget, resolvePlanEffects, selectCountedGaps, summarizeBandRows, summarizeClassGaps } from '@/lib/utils/allocazioneSummary';
 import { buildAllocazioneVerdict, describeClassCure, describeClasses } from '@/lib/utils/allocazioneNarrative';
 import { describePlanDestination } from '@/lib/utils/accumulationNarrative';
 import { classesWithTarget, countInBand, selectClassStripRows } from '@/lib/utils/accumulationPlanUtils';
@@ -36,6 +37,8 @@ interface Case {
   method?: RebalanceRule['method'];
   /** Price of a share of Azioni; 100 € without it. */
   equityPrice?: number;
+  /** The orders of a review already confirmed. */
+  openOrders?: SavedReviewOrder[];
   trial?: RebalanceBand;
   model?: [number, number];
 }
@@ -76,12 +79,13 @@ function read(input: Case) {
     date: '2027-01-15', cashInEur: 0, rule, allocation, assets: allAssets, model: model ?? null, losses: [], activePlan: effects.review ?? null,
     deps: { valueOf, priceOf: (asset: Asset) => asset.currentPrice },
   });
-  const { counted, untargeted } = selectCountedGaps(summarizeClassGaps(allocation.byAssetClass), effects.page?.end);
-  const rows = buildPageBandRows({ gaps: counted, band, rule, marketValue: allocation.marketValue, effect: effects.page, review });
+  const counts = classesWithTarget(Object.fromEntries(Object.entries(allocation.byAssetClass).map(([key, data]) => [key, { currentPct: 0, targetPct: data.targetPercentage, driftPp: 0, outOfBand: false }])), effects.page?.end.byClass);
+  const { counted, untargeted } = selectCountedGaps(summarizeClassGaps(allocation.byAssetClass), counts);
+  const rows = buildPageBandRows({ gaps: counted, band, rule, marketValue: allocation.marketValue, effect: effects.page, review, openOrders: input.openOrders });
   const labels = untargeted.map((gap) => gap.label);
   const verdict = buildAllocazioneVerdict({ hasAssets: true, excludedValue: 0, bandRows: rows, untargetedClasses: labels, rule, leverage: null, nextMoney: null, orphans: [] });
   return {
-    rows, verdict, review, rule, effects, untargeted: labels,
+    rows, verdict, review, rule, inBandAtEnd: countInBand(effects.page!.end, counts), untargeted: labels,
     sentence: plain(verdict.sentence), perClasse: plain(describeClasses(rows, labels)),
     cure: (assetClass: string) => describeClassCure(rows.find((row) => row.assetClass === assetClass)!, rule),
   };
@@ -100,7 +104,7 @@ describe('D1: a class empty today that the plan leaves out of band', () => {
     expect(end('equity').percentage).toBeCloseTo(16.67, 2);
     expect(end('equity').targetPercentage).toBeCloseTo(8.33, 2);
     expect(end('bonds')).toMatchObject({ percentage: 0, state: 'below' });
-    expect(page.effects.page?.inBand).toEqual({ inBand: 1, total: 3 });
+    expect(page.inBandAtEnd).toEqual({ inBand: 1, total: 3 });
   });
 
   it('the title does not promise the reentry, and the counts are on three classes', () => {
@@ -117,7 +121,7 @@ describe('D2: a class held without a target', () => {
   const page = read({ equity: 9000, bonds: 9000, cash: 2000, targets: { equity: 50, bonds: 50, cash: 0 }, buy: { equity: 1, bonds: 1 }, reserveEur: 2000, inflowEur: 200, saved: pp(5) });
 
   it('is named apart: out of the counts, and never sold', () => {
-    expect(page.effects.page?.inBand).toEqual({ inBand: 2, total: 2 });
+    expect(page.inBandAtEnd).toEqual({ inBand: 2, total: 2 });
     expect(summarizeBandRows(page.rows)).toMatchObject({ inBand: 2, total: 2 });
     expect(page.untargeted).toEqual(['Liquidità']);
     expect(page.verdict.headline).toBe('Tutte le classi sono in banda.');
@@ -223,6 +227,42 @@ describe('R2: a class held with a target of 0 today and a positive one at the en
     expect(page.cure('equity')).toMatch(/^oggi il target è 0%, quindi alla revisione non si vende · con il piano: 21,4%/);
     expect(plain(describeIdleReviewHead(page.review, '2027-03-31', page.rule, true))).toContain('nessuna classe con un target oggi è sopra la banda');
   });
+
+  it('N3: one that the plan brings back is still above today, and still has no target', () => {
+    // February 16.000 €: Azioni 18,75% against 18,75%.
+    const page = read({ equity: 3000, bonds: 0, cash: 6000, targets: { equity: 50, bonds: 50, cash: { fixed: 10000 } }, buy: { bonds: 30 }, reserveEur: 10000, inflowEur: 7000, saved: pp(5) });
+    const equity = page.rows.find((row) => row.assetClass === 'equity')!;
+    expect(equity).toMatchObject({ cure: 'reenter', state: 'above' });
+    expect(hasAboveWithoutTarget(page.rows)).toBe(true);
+  });
+});
+
+describe('N1: once a review is confirmed, its orders are the ones said', () => {
+  // Azioni 760 shares, half of ±2 at 100 € = 50 shares; the price then goes to 110 €: a new proposal would sell 65.
+  const base = { equity: 76000, bonds: 24000, cash: 0, targets: { equity: 70, bonds: 30, cash: 0 }, buy: { bonds: 40 }, reserveEur: 0, inflowEur: 4000, saved: pp(2) };
+  const confirmed = read(base).review.orders.map((order) => ({ ...order, status: 'todo' as const }));
+  const risen = { ...base, equity: 83600, equityPrice: 110 };
+
+  it('the amount is the open order’s, not the new proposal’s', () => {
+    expect(confirmed.map((order) => [order.quantity, order.amountEur])).toEqual([[50, 5000]]);
+    const page = read({ ...risen, openOrders: confirmed });
+    expect(page.review.orders[0].amountEur).toBe(7150);
+    expect(page.sentence).toContain('la revisione confermata vende 5.000 €, ancora da registrare');
+    expect(page.sentence).not.toContain('7.150');
+    expect(page.cure('equity')).toMatch(/^la revisione confermata vende 5\.000\s€, da registrare/);
+    expect(page.verdict.tone).toBe('warning');
+  });
+
+  it('on a trial that brings the class back the open order is still said', () => {
+    const page = read({ ...risen, trial: pp(10), openOrders: confirmed });
+    expect(page.sentence).toContain('La revisione confermata ha ancora da registrare 5.000 € di vendite per le azioni.');
+  });
+
+  it('registered or skipped, it sells nothing more', () => {
+    const page = read({ ...risen, openOrders: confirmed.map((order) => ({ ...order, status: 'skipped' as const })) });
+    expect(page.sentence).toContain('la revisione confermata non ha altre vendite da registrare');
+    expect(page.sentence).not.toMatch(/5\.000|7\.150/);
+  });
 });
 
 describe('R3: one denominator, the classes with a target today or at the end', () => {
@@ -232,10 +272,10 @@ describe('R3: one denominator, the classes with a target today or at the end', (
     const today = { cash: entry(75, 83.33), equity: entry(25, 8.33), bonds: entry(0, 8.33) };
     const end = { index: 2, month: '2027-02' as const, source: 'projected' as const, byClass: { cash: entry(90, 100), equity: entry(0, 0), bonds: entry(10, 0) } };
     const gaps = Object.entries(today).map(([assetClass, e]) => ({ assetClass, label: assetClass, currentPercentage: e.currentPct, targetPercentage: e.targetPct, differencePp: e.driftPp, differenceValue: 0, currentValue: e.currentPct * 120, action: 'OK' as const, dormant: false }));
-    const count = countInBand(end, classesWithTarget(today));
+    const count = countInBand(end, classesWithTarget(today, end.byClass));
     expect(count).toEqual({ inBand: 1, total: 3 });
-    expect(selectCountedGaps(gaps, end).counted).toHaveLength(count.total);
-    const strip = selectClassStripRows([end], today, 1, pp(5));
+    expect(selectCountedGaps(gaps, classesWithTarget(today, end.byClass)).counted).toHaveLength(count.total);
+    const strip = selectClassStripRows([end], today, 1, pp(5), classesWithTarget(today, end.byClass));
     expect(plain(describePlanDestination(strip, count))).toBe('A fine piano 1 classe su 3 è in banda: Obbligazioni finisce sopra, Liquidità resta sotto.');
   });
 });

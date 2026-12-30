@@ -346,10 +346,11 @@ Dossier `doc/ribilanciamento-2027/README.md` § 5.3–5.6, § 9.1, D-RB5–D-RB9
   and what the model's weights would do; Per classe adds «con il piano: X% a {mese}» (`planEnd`, cure `planShort`). Ordini opens
   on Revisione, «Versa» is «Soldi in più», and a review not due with nothing to sell is one compact panel
   (`describeIdleReviewHead`, `describePlanBuys`). Without an active plan nothing changes.
-  Two rules from its review (dossier § 18): the classes that count are those with a target today OR at the plan's end, one held
+  Two rules from its review (dossier § 18): the classes that count are those with a target today, at the plan's end OR at the model's (`classesWithTarget`), one held
   without a target is named apart (`selectCountedGaps`); a band being tried decides states and reentries, never what the review
   sells: `buildPageBandRows` reads that from the engine's orders and skips (`buildRebalanceReview`; cure `noSale` + `noSaleWhy`,
-  `ruleSale`), and must never work a sale out again from the drift. Tests:
+  `ruleSale`), and must never work a sale out again from the drift. While a confirmed review is open its frozen orders win over
+  the new proposal (cure `openSale`, the amount Ordini prints). Tests:
   `allocazionePlanVerdict.test.ts`, `allocazionePlanReview.test.ts`.
 - **Three states per class**, ONE predicate `classBandState(data, band)` → `in | below | above`, the edge in band (the
   same strict comparison as `deriveAction`). `excessToHalfBand` = `(x − (T + b/2)) / 100 × M` on a CONSTANT base, euro

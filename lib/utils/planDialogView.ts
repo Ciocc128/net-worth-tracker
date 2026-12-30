@@ -254,15 +254,16 @@ const lastPoint = (preview: DraftPreview): ClassTrajectoryPoint => preview.traje
 export function summarizePlanChange(now: DraftPreview | null, after: DraftPreview): PlanChange {
   const left = now ? lastPoint(now) : after.trajectory[0];
   const right = lastPoint(after);
-  const today = classesWithTarget(after.trajectory[0].byClass);
+  // One set for the two columns, today's included: a class that has a target in only one of them counts in both.
+  const counted = classesWithTarget(after.trajectory[0].byClass, left.byClass, right.byClass);
   const entries = new Map([...liveClassEntries(left), ...liveClassEntries(right)]);
   const read = (entry: { currentPct: number; outOfBand: boolean } | undefined) => (entry ? { pct: entry.currentPct, outOfBand: entry.outOfBand } : null);
   return {
     month: after.schedule.installments[0]?.month ?? null,
     installmentBeforeEur: now ? totalOf(now) : null,
     installmentAfterEur: totalOf(after),
-    inBandBefore: countInBand(left, today),
-    inBandAfter: countInBand(right, today),
+    inBandBefore: countInBand(left, counted),
+    inBandAfter: countInBand(right, counted),
     classes: [...entries]
       .map(([assetClass, entry]) => ({ assetClass, targetPct: entry.targetPct, before: read(left.byClass[assetClass]), after: read(right.byClass[assetClass]) }))
       .sort((a, b) => b.targetPct - a.targetPct || (b.after?.pct ?? 0) - (a.after?.pct ?? 0)),

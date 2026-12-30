@@ -12,6 +12,7 @@
 
 import type { AllocationData, Asset, AssetAllocationTarget, AssetClass } from '@/types/assets';
 import type { ExposureEntry, ExposureViewData, PortfolioExposureData } from '@/types/exposure';
+import type { SavedReviewOrder } from '@/types/rebalanceReview';
 import type { ReviewResult } from '@/lib/utils/rebalanceReview';
 import {
   ASSET_CLASS_CHART_INDEX,
@@ -35,7 +36,7 @@ import {
   type RebalanceMove,
   type RebalanceRule,
 } from '@/lib/utils/allocationUtils';
-import { countInBand, findLastingReentry, lastIndexBeforeNow, projectClassTrajectory, rebandPoint, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import { findLastingReentry, lastIndexBeforeNow, projectClassTrajectory, rebandPoint, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import {
   planInstrumentContribution,
   planInstrumentRebalance,
@@ -256,9 +257,10 @@ export function offTargetGaps(gaps: ClassGap[]): ClassGap[] {
  *  - `endsBelow`: above the band, but the active plan takes it under: change the plan, never sell (D-SP17);
  *  - `planShort`: below the band, and the active plan does not leave it inside: its purchases are the plan's, so the
  *    cure is the plan, not an order (D-SP7);
- *  - `noSale`: above the band beside an active plan, but the review sells nothing of it (`noSaleWhy`).
+ *  - `noSale`: above the band beside an active plan, but the review sells nothing of it (`noSaleWhy`);
+ *  - `openSale`: a confirmed review still has sales of it to register; `excessEur` is their amount, as Ordini prints it.
  */
-export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort' | 'noSale';
+export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort' | 'noSale' | 'openSale';
 
 export interface ClassBandRow {
   assetClass: string;
@@ -280,9 +282,9 @@ export interface ClassBandRow {
   /** Where the active plan leaves the class, against this row's band; null without an active plan. */
   planEnd: { percentage: number; targetPercentage: number; state: ClassBandState; month: MonthKey } | null;
   /** Only with `cure === 'noSale'`: the engine's reason, a target of 0 today, or the saved band (`rule`). */
-  noSaleWhy?: 'belowMinimum' | 'noCandidate' | 'coveredByOtherSale' | 'noTarget' | 'rule';
+  noSaleWhy?: 'belowMinimum' | 'noCandidate' | 'coveredByOtherSale' | 'noTarget' | 'rule' | 'openReview';
   /** The sale the review makes on the SAVED band while the band being tried says none (D-SP15); absent otherwise. */
-  ruleSale?: { cure: 'sellToHalfBand' | 'sellToTarget'; excessEur: number };
+  ruleSale?: { cure: 'sellToHalfBand' | 'sellToTarget' | 'openSale'; excessEur: number };
 }
 
 export interface ClassBandInput {
@@ -345,34 +347,49 @@ export function buildClassBandRows(input: ClassBandInput): ClassBandRow[] {
 }
 
 /**
- * The classes the page counts beside an active plan (D-SP37, D-SP38): those with a target today or at the end of the
- * plan, so that one still empty today and out of band at the end is not lost. A class held without a target is
+ * The classes the page counts beside an active plan (D-SP37, D-SP38): `classesWithTarget` of today and of the ends it
+ * compares, so that one still empty today and out of band at the end is not lost. A class held without a target is
  * `untargeted`: named apart, never against a band. Without a plan, the active classes as always.
  */
-export function selectCountedGaps(gaps: ClassGap[], end?: PlanEnd): { counted: ClassGap[]; untargeted: ClassGap[] } {
-  if (!end) return { counted: activeClassGaps(gaps), untargeted: [] };
-  const hasTarget = (gap: ClassGap) => gap.targetPercentage > 0 || (end.byClass[gap.assetClass as AssetClass]?.targetPct ?? 0) > 0;
+export function selectCountedGaps(gaps: ClassGap[], countedClasses?: readonly string[]): { counted: ClassGap[]; untargeted: ClassGap[] } {
+  if (!countedClasses) return { counted: activeClassGaps(gaps), untargeted: [] };
+  const hasTarget = (gap: ClassGap) => countedClasses.includes(gap.assetClass);
   return { counted: gaps.filter(hasTarget), untargeted: gaps.filter((gap) => !hasTarget(gap) && !gap.dormant) };
 }
 
 /**
  * The rows of Bilanciamento. The band being tried decides the states and what the plan brings back; beside a plan, what
  * the review sells is read from its ENGINE's orders and never worked out again here: the saved band (D-SP15), whole shares,
- * the minimum order and a target of 0 today can each cancel a sale that the class's drift alone would announce.
+ * the minimum order and a target of 0 today can each cancel a sale that the class's drift alone would announce. Once a
+ * review is CONFIRMED its frozen orders are the ones to make, whatever today's prices would propose.
  */
 export function buildPageBandRows(
   input: Omit<ClassBandInput, 'reentries' | 'endsBelow' | 'end'> & {
     effect?: PlanEffect;
     /** The review on the page's allocation and the saved rule (`buildRebalanceReview`); null while it cannot be computed. */
     review: Pick<ReviewResult, 'orders' | 'skipped'> | null;
+    /** The orders of the confirmed review still open; absent without one. */
+    openOrders?: Pick<SavedReviewOrder, 'side' | 'status' | 'amountEur' | 'reason'>[];
   },
 ): ClassBandRow[] {
-  const { effect, review, ...page } = input;
+  const { effect, review, openOrders, ...page } = input;
   const rows = buildClassBandRows({ ...page, ...effect });
-  if (!effect || !review) return rows;
+  if (!effect) return rows;
+  const announcesSale = (row: ClassBandRow) => row.cure === 'sellToHalfBand' || row.cure === 'sellToTarget' || row.cure === 'belowMinimum';
+  if (openOrders) {
+    return rows.map((row) => {
+      const toDoEur = openOrders
+        .filter((order) => order.side === 'sell' && order.status === 'todo' && order.reason.assetClass === row.assetClass)
+        .reduce((sum, order) => sum + order.amountEur, 0);
+      if (toDoEur <= 0) return announcesSale(row) ? { ...row, cure: 'noSale', noSaleWhy: 'openReview', excessEur: 0 } : row;
+      const sale = { cure: 'openSale', excessEur: toDoEur } as const;
+      return announcesSale(row) ? { ...row, ...sale } : { ...row, ruleSale: sale };
+    });
+  }
+  if (!review) return rows;
   return rows.map((row) => {
     const sales = review.orders.filter((order) => order.side === 'sell' && order.reason.assetClass === row.assetClass);
-    const announces = row.cure === 'sellToHalfBand' || row.cure === 'sellToTarget' || row.cure === 'belowMinimum';
+    const announces = announcesSale(row);
     if (sales.length > 0) {
       const soldPp = Math.max(...sales.map((order) => order.reason.fromPct)) - Math.min(...sales.map((order) => order.reason.toPct));
       const cure = sales[0].reason.kind === 'sellToTarget' ? 'sellToTarget' : 'sellToHalfBand';
@@ -388,6 +405,11 @@ export function buildPageBandRows(
   });
 }
 
+/** A class above its band whose target is 0 today: the engine never sells it, so the idle review must not say that none is above. */
+export function hasAboveWithoutTarget(rows: ClassBandRow[]): boolean {
+  return rows.some((row) => row.state === 'above' && row.targetPercentage <= 0);
+}
+
 function planEndOf(end: PlanEnd | undefined, assetClass: string, band: RebalanceBand): ClassBandRow['planEnd'] {
   const entry = end?.byClass[assetClass as AssetClass];
   if (!end || !entry) return null;
@@ -401,7 +423,7 @@ function planEndOf(end: PlanEnd | undefined, assetClass: string, band: Rebalance
 
 /** A cure that asks the reader to trade now or at the review: the verdict's warning tone. */
 export function isActingCure(cure: ClassCure): boolean {
-  return cure === 'buy' || cure === 'sellToTarget' || cure === 'sellToHalfBand';
+  return cure === 'buy' || cure === 'sellToTarget' || cure === 'sellToHalfBand' || cure === 'openSale';
 }
 
 /** «N su M in banda» and the classes out of it, by direction — the ring, the KPI, the strip. */
@@ -449,8 +471,6 @@ export interface PlanEffect {
   reentries: Partial<Record<string, MonthKey>>;
   endsBelow: string[];
   end: PlanEnd;
-  /** `P` and `N` of § 5.6 on this effect's band. */
-  inBand: { inBand: number; total: number };
 }
 
 type ClassesOnBand = { band: RebalanceBand; byAssetClass: Record<string, AllocationData> | undefined };
@@ -482,12 +502,10 @@ export function resolvePlanEffects(input: {
     const outOfBand = states.filter(({ state }) => state !== 'in').map(({ assetClass }) => assetClass);
     const trajectory = projected.map((point) => rebandPoint(point, band));
     const end = trajectory[trajectory.length - 1];
-    const today = Object.keys(byAssetClass).filter((assetClass) => byAssetClass[assetClass].targetPercentage > 0);
     return {
       reentries: findBandReentries({ trajectory, currentIndex, outOfBand }),
       endsBelow: findClassesEndingBelow(trajectory, states.filter(({ state }) => state === 'above').map(({ assetClass }) => assetClass)),
       end: { month, byClass: end.byClass },
-      inBand: countInBand(end, today),
     };
   };
   return { page: read(input.trial), review: read(input.saved) };

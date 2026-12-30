@@ -177,7 +177,22 @@ describe('«Cosa cambia»', () => {
   });
 
   it('a class with no target never counts, however much it weighs', () => {
-    expect(countInBand(point(0, { equity: [90, 90], crypto: [10, 0, true] }), [])).toEqual({ inBand: 1, total: 1 });
+    expect(countInBand(point(0, { equity: [90, 90], crypto: [10, 0, true] }), ['equity'])).toEqual({ inBand: 1, total: 1 });
+  });
+
+  it('N2: a new plan under a fixed cash target: the two columns count the same classes', () => {
+    // 9.000 € of cash under 10.000: no target for the others today. At the end 12.000 €: 83,33 · 8,33 · 8,33.
+    const start = point(0, { cash: [100, 111.11, true], equity: [0, 0], bonds: [0, 0] });
+    const change = summarizePlanChange(null, previewOf([2000], start, point(1, { cash: [83.33, 83.33], equity: [16.67, 8.33, true], bonds: [0, 8.33, true] })));
+    expect([change.inBandBefore, change.inBandAfter]).toEqual([{ inBand: 2, total: 3 }, { inBand: 1, total: 3 }]);
+  });
+
+  it('N2: a model that buys nothing: the classes the plan of now gives a target to stay in the count', () => {
+    // The plan spends 2.000 € (11.000 €: 90,91 · 4,55 · 4,55), the model cannot buy one share (9.000 € of cash alone).
+    const start = point(0, { cash: [100, 111.11, true], equity: [0, 0], bonds: [0, 0] });
+    const running = previewOf([2000], start, point(1, { cash: [81.82, 90.91, true], equity: [18.18, 4.55, true], bonds: [0, 4.55, true] }));
+    const change = summarizePlanChange(running, previewOf([0], start, point(1, { cash: [100, 111.11, true], equity: [0, 0], bonds: [0, 0] })));
+    expect([change.inBandBefore, change.inBandAfter]).toEqual([{ inBand: 0, total: 3 }, { inBand: 2, total: 3 }]);
   });
 
   it('the money, its parts and what is taken off first', () => {

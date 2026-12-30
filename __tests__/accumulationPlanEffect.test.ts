@@ -13,7 +13,7 @@ import { describeBandReentry } from '@/lib/utils/accumulationNarrative';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { findBandReentries, findClassesEndingBelow, resolvePlanEffects } from '@/lib/utils/allocazioneSummary';
 import { resolveLivePlan } from '@/lib/utils/accumulationLivePlan';
-import { projectClassTrajectory, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import { classesWithTarget, countInBand, projectClassTrajectory, type AllocationCompare, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 
 const MONTHS = ['2027-01', '2027-02', '2027-03', '2027-04', '2027-05'] as const;
 const entry = (pct: number, band = 5) => ({ currentPct: pct, targetPct: 70, driftPp: pct - 70, outOfBand: Math.abs(pct - 70) > band });
@@ -78,7 +78,7 @@ describe('the plan’s effect on a class out of band', () => {
     expect(page?.end.month).toBe('2027-02');
     expect(page?.end.byClass.equity?.currentPct).toBeCloseTo(73.0769, 3);
     expect(review?.end.byClass.equity?.currentPct).toBe(page?.end.byClass.equity?.currentPct);
-    expect([page?.inBand, review?.inBand]).toEqual([{ inBand: 2, total: 2 }, { inBand: 0, total: 2 }]);
+    expect([page!, review!].map(({ end }) => countInBand(end, classesWithTarget(end.byClass)))).toEqual([{ inBand: 2, total: 2 }, { inBand: 0, total: 2 }]);
   });
 
   it('review D8: once the months are over, no month gone by is a reentry', () => {

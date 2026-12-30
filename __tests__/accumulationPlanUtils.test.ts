@@ -18,6 +18,7 @@ import {
   monthIndexOf,
   weightsToSeedPositions,
   rebandPoint,
+  classesWithTarget,
   selectClassStripRows,
   type ClassTrajectoryPoint,
   type PlanDeps,
@@ -375,7 +376,7 @@ describe('selectClassStripRows', () => {
   const BAND = { type: 'fixed', pp: 4 } as const;
   /** Today is its own reading of the portfolio: bonds at 28, not the 28,3 of the month in course (§ 5.6). */
   const today: ClassTrajectoryPoint['byClass'] = { equity: cls(67, 70), bonds: cls(28, 23, true), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0.01, 0) };
-  const rowsOf = (points = trajectory, now = today) => selectClassStripRows(points, now, 1, BAND);
+  const rowsOf = (points = trajectory, now = today) => selectClassStripRows(points, now, 1, BAND, classesWithTarget(now, points[points.length - 1]?.byClass));
 
   it('drops a class with no share, no target and none at the end of the plan', () => {
     expect(rowsOf().map((row) => row.assetClass)).toEqual(['equity', 'bonds']);

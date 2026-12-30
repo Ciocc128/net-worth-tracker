@@ -106,7 +106,15 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
   );
   // «Oggi» is today's portfolio in every reader, never the estimate at the end of the current month (§ 5.6).
   const todayClasses = useMemo(() => (targets ? readTodayClasses(allAssets, targets, band, compareAllocations) : {}), [allAssets, targets, band]);
-  const classRows = useMemo(() => selectClassStripRows(trajectory, todayClasses, currentIndex, band), [trajectory, todayClasses, currentIndex, band]);
+  // One set for the tile, the model's box and the chain: today, the plan's end and the model's.
+  const countedClasses = useMemo(
+    () => classesWithTarget(todayClasses, trajectory[trajectory.length - 1]?.byClass, modelEnd?.byClass),
+    [todayClasses, trajectory, modelEnd],
+  );
+  const classRows = useMemo(
+    () => selectClassStripRows(trajectory, todayClasses, currentIndex, band, countedClasses),
+    [trajectory, todayClasses, currentIndex, band, countedClasses],
+  );
   const reentry = useMemo(
     () => (trajectory.length > 0 ? describeBandReentry(trajectory, currentIndex, todayClasses) : ''),
     [trajectory, currentIndex, todayClasses],
@@ -281,8 +289,8 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
                         plan={plan}
                         trajectory={trajectory}
                         rows={classRows}
-                        endInBand={countInBand(trajectory[trajectory.length - 1], classesWithTarget(todayClasses))}
-                        model={difference && difference.count > 0 ? { weightsDiffer: difference.weightsDiffer, inBand: modelEnd && countInBand(rebandPoint(modelEnd, band), classesWithTarget(todayClasses)), onRevise: isDemo ? null : () => setRevising('model'), canRevise } : null}
+                        endInBand={countInBand(trajectory[trajectory.length - 1], countedClasses)}
+                        model={difference && difference.count > 0 ? { weightsDiffer: difference.weightsDiffer, inBand: modelEnd && countInBand(rebandPoint(modelEnd, band), countedClasses), onRevise: isDemo ? null : () => setRevising('model'), canRevise } : null}
                         currentIndex={currentIndex}
                         band={band}
                         onUnfilled={handleUnfilled}

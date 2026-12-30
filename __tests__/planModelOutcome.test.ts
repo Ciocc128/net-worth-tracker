@@ -36,12 +36,12 @@ describe('projectModelEnd', () => {
   it('the plan ends all in Azioni, the model’s 50/50 brings both classes in band', () => {
     const now = buildCurrentPreview(plan, context)!.trajectory;
     expect(now[now.length - 1].byClass.equity?.currentPct).toBeCloseTo(100, 6);
-    expect(countInBand(now[now.length - 1], [])).toEqual({ inBand: 0, total: 2 });
+    expect(countInBand(now[now.length - 1], ['equity', 'bonds'])).toEqual({ inBand: 0, total: 2 });
     // 4.000 € held + 4.000 € to spend: 50% each = 4.000 € of O.
     const end = projectModelEnd(plan, model(50, 50), context)!;
     expect(end.byClass.equity?.currentPct).toBeCloseTo(50, 6);
     expect(end.byClass.bonds?.currentPct).toBeCloseTo(50, 6);
-    expect(countInBand(end, [])).toEqual({ inBand: 2, total: 2 });
+    expect(countInBand(end, ['equity', 'bonds'])).toEqual({ inBand: 2, total: 2 });
   });
 
   it('says nothing when the model has the plan’s weights', () => {

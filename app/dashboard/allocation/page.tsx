@@ -83,7 +83,7 @@ import { useTargetsDraft } from '@/lib/hooks/useTargetsDraft';
 import { resolveRiskFreeEstimate } from '@/lib/utils/riskFreeRate';
 import { composeTargets } from '@/lib/utils/targetsDraft';
 import { EMPTY_DRAFT, EURO, isUnreadable, previewValue, readableValue, seedDraft } from '@/lib/utils/numberInput';
-import { countInBand, rebandPoint } from '@/lib/utils/accumulationPlanUtils';
+import { classesWithTarget, countInBand, rebandPoint } from '@/lib/utils/accumulationPlanUtils';
 import { projectModelEnd } from '@/lib/utils/planModelOutcome';
 import { ACCUMULO_HREF, ALLOCATION_TAB_IDS, buildAllocationChain, STRATEGIA_TARGET_HREF, type AllocationTabId } from '@/lib/utils/allocationChain';
 import { assessModelCoherence, classTargetPercentages, modelClassMix, outsideModelByClass } from '@/lib/utils/modelPortfolio';
@@ -135,6 +135,7 @@ import {
   listPlanBuyAssetIds,
   activeClassGaps,
   buildPageBandRows,
+  hasAboveWithoutTarget,
   estimatePlanSaleTax,
   resolvePlanEffects,
   isActingCure,
@@ -564,15 +565,12 @@ export default function AllocationPage() {
     [pacActive, settledPlan, targets, pacMonthIndex, allAssets, band, bandedAllocation, rebalanceRule.band, allocation],
   );
   const { page: planEffect, review: savedPlanEffect } = planEffects;
-  // Beside a plan, also the classes it gives a target to; one held without a target is only named (D-SP37).
-  const { counted: countedGaps, untargeted: untargetedGaps } = useMemo(() => selectCountedGaps(gaps, planEffect?.end), [gaps, planEffect]);
-  const untargetedClasses = useMemo(() => untargetedGaps.map((gap) => gap.label), [untargetedGaps]);
-  // § 5.6: where the plan would end with the model's weights, for the two tabs that say it.
+  // § 5.6: where the plan would end with the model's weights. On the three tabs: the chain's count reads it too.
   const savedPlan = accumulo.plan;
   const { today: planToday, transactions: planTransactions, ignored: planIgnored } = accumulo;
   const modelEnd = useMemo(
     () =>
-      pacActive && savedPlan && model && targets && livePlan?.live && activeTab !== 'strategia'
+      pacActive && savedPlan && model && targets && livePlan?.live
         ? projectModelEnd(savedPlan, model, {
             allAssets,
             assetsById: new Map(allAssets.map((asset) => [asset.id, asset])),
@@ -585,12 +583,19 @@ export default function AllocationPage() {
             ignored: planIgnored,
           })
         : null,
-    [pacActive, savedPlan, model, targets, livePlan?.live, activeTab, allAssets, rebalanceRule.band, planToday, planTransactions, planIgnored],
+    [pacActive, savedPlan, model, targets, livePlan?.live, allAssets, rebalanceRule.band, planToday, planTransactions, planIgnored],
   );
-  const targetedToday = useMemo(() => gaps.filter((gap) => gap.targetPercentage > 0).map((gap) => gap.assetClass), [gaps]);
+  // Beside a plan the classes that count are one set for the whole page: those with a target today, at the plan's end or at
+  // the model's; one held without a target is only named (D-SP37).
+  const countedClasses = useMemo(
+    () => planEffect && [...new Set([...gaps.filter((gap) => gap.targetPercentage > 0).map((gap) => gap.assetClass), ...classesWithTarget(planEffect.end.byClass, modelEnd?.byClass)])],
+    [gaps, planEffect, modelEnd],
+  );
+  const { counted: countedGaps, untargeted: untargetedGaps } = useMemo(() => selectCountedGaps(gaps, countedClasses), [gaps, countedClasses]);
+  const untargetedClasses = useMemo(() => untargetedGaps.map((gap) => gap.label), [untargetedGaps]);
   const withModel = useMemo(
-    () => (planEffect && modelEnd ? { plan: planEffect.inBand, model: countInBand(rebandPoint(modelEnd, band), targetedToday) } : null),
-    [planEffect, modelEnd, band, targetedToday],
+    () => (planEffect && modelEnd && countedClasses ? { plan: countInBand(planEffect.end, countedClasses), model: countInBand(rebandPoint(modelEnd, band), countedClasses) } : null),
+    [planEffect, modelEnd, band, countedClasses],
   );
   // ─── The review's proposal (RC2's engine, on the page's own allocation and the SAVED rule) ─────
   const labelOfAsset = useMemo(() => {
@@ -624,8 +629,8 @@ export default function AllocationPage() {
 
   // The states of the classes against the band (D-RB5): the verdict, the ring, «Fuori banda», Per classe.
   const bandRows = useMemo(
-    () => buildPageBandRows({ gaps: countedGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, effect: planEffect, review: reviewResult }),
-    [countedGaps, band, rebalanceRule, bandedAllocation, planEffect, reviewResult],
+    () => buildPageBandRows({ gaps: countedGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, effect: planEffect, review: reviewResult, openOrders: openReview?.orders }),
+    [countedGaps, band, rebalanceRule, bandedAllocation, planEffect, reviewResult, openReview],
   );
   const bandSummary = useMemo(() => summarizeBandRows(bandRows), [bandRows]);
   const classStates = useMemo(
@@ -762,13 +767,14 @@ export default function AllocationPage() {
   // what the review does. Absent while the reviews are unread (the RB1 sentence stays).
   const verdictReview = useMemo(() => {
     if (!reviewCalendar) return null;
-    if (reviewCalendar.state !== 'due' || !reviewResult) return { status: reviewCalendar };
+    // Beside a plan, an open review's orders are the ones to make: no figure of a new proposal over them.
+    if (reviewCalendar.state !== 'due' || !reviewResult || (openReview && pacActive)) return { status: reviewCalendar };
     return {
       status: reviewCalendar,
       ordersBrief: describeReviewOrdersBrief(reviewResult, labelOfAsset),
       dueSentence: describeDueReviewSentence(reviewResult, { labelOf: labelOfAsset, accountName: reviewAccount?.name ?? null }),
     };
-  }, [reviewCalendar, reviewResult, labelOfAsset, reviewAccount]);
+  }, [reviewCalendar, reviewResult, openReview, pacActive, labelOfAsset, reviewAccount]);
   const verdict = useMemo(
     () =>
       buildAllocazioneVerdict({
@@ -833,7 +839,7 @@ export default function AllocationPage() {
       plan: openPlan,
       currentIndex: pacMonthIndex,
       failed: plansQuery.isError,
-      endInBand: savedPlanEffect?.inBand ?? null,
+      endInBand: savedPlanEffect && countedClasses ? countInBand(savedPlanEffect.end, countedClasses) : null,
     },
   });
 
@@ -929,7 +935,7 @@ export default function AllocationPage() {
     };
   } else if (reviewResult && pacActive && reviewCalendar?.state === 'notDue' && reviewResult.orders.length === 0) {
     // D-SP7: nothing to sell, the plan buys, the review is not due: when it is, and the carry-forward it will use.
-    reviewReading = describeIdleReviewHead(reviewResult, reviewCalendar.dueDate, rebalanceRule, bandRows.some((row) => row.noSaleWhy === 'noTarget'));
+    reviewReading = describeIdleReviewHead(reviewResult, reviewCalendar.dueDate, rebalanceRule, hasAboveWithoutTarget(bandRows));
     reviewPanel = {
       warnings: listReviewWarnings(reviewResult),
       losses: {
