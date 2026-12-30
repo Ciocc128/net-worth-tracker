@@ -2482,7 +2482,9 @@ può venire da una serie o essere scritta a mano: non importa.
 > data valuta** (dopo «Elimina», o scritta a mano il giorno dell'accredito). La lettura copre dal mese del periodo al mese
 > della data valuta (`payslipRowsWindow`). **Dopo la review di Codex** (PR #425, R1 e R2): la riga del cedolino sostituito è
 > ammessa ma non preferita (con un'altra accanto si chiede quale), resta candidata anche dopo essere stata scollegata, e la
-> lettura copre un mese prima e uno dopo il periodo, così la si vede quando il nuovo cedolino non ha la data valuta. Un altro giorno del mese dopo resta fuori: è lo stipendio successivo. Se c'è una
+> lettura copre un mese prima e uno dopo il periodo, così la si vede quando il nuovo cedolino non ha la data valuta. **Dopo la verifica di Codex**: le righe che i cedolini nominano (quella puntata, quella sostituita) si leggono anche per id
+> quando la finestra non le contiene, ovunque siano; una riga cancellata vale nessuna riga, una lettura fallita non propone
+> niente. La riga liberata da «Sostituisci» vale solo per lo stesso datore e periodo. Un altro giorno del mese dopo resta fuori: è lo stipendio successivo. Se c'è una
 > riga nel mese e una alla data valuta, si chiede quale.
 > Casi a mano: periodo 2026-11, valuta 10/12, netto 1.800 € → riga scritta il 10/12, riaprendo il dettaglio «coincide» (una
 > entrata, non due); dopo «Elimina» e nuovo caricamento «Aggiorna» quella riga; una stima di dicembre del 27/12 non si tocca.

@@ -39,6 +39,26 @@ export type IncomeMatch =
   /** Two or more rows: the person picks one (C-R2). */
   | { kind: 'choose'; rows: Expense[] };
 
+/**
+ * The rows the payslips name by id (the pointed one, the replaced one) that the window does not hold: they are read one by one,
+ * wherever they are by now. A window alone cannot promise them: the value date may be far, or the row moved by hand.
+ */
+export function missingRowIds(payslip: Pick<PayslipIncomeSource, 'linkedExpenseId' | 'replacedExpenseId'>, rows: readonly Expense[]): string[] {
+  const ids = [payslip.linkedExpenseId, payslip.replacedExpenseId].filter((id): id is string => !!id);
+  return [...new Set(ids)].filter((id) => !rows.some((row) => row.id === id));
+}
+
+/** The row a «Sostituisci» has unlinked, with the payslip it was: it means nothing for another employer or month. */
+export interface FreedIncomeRow {
+  expenseId: string;
+  employerId: string;
+  period: string;
+}
+
+export function freedRowFor(freed: FreedIncomeRow | undefined, employerId: string, period: string | undefined): string | undefined {
+  return freed && freed.employerId === employerId && freed.period === period ? freed.expenseId : undefined;
+}
+
 /** What a save does to Cashflow. Creating is a decision of its own, never the fallback of a row that is not known. */
 export type IncomeWrite = { kind: 'update'; row: Expense } | { kind: 'create' };
 

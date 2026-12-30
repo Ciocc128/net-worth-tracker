@@ -25,6 +25,9 @@ vi.mock('firebase/firestore', () => {
     collection: (_db: unknown, name: string) => ({ name }),
     doc: (a: { name?: string }, b?: string, c?: string) => (c !== undefined ? ref(`${b}/${c}`) : b !== undefined && a.name === undefined ? ref(`${b}/x`) : ref(`${a.name}/new-${++nextId}`)),
     getDoc: async (r: { path: string; id: string }) => {
+      // The rules refuse the read of a missing document; a lost connection is another thing.
+      if (r.path === 'expenses/gone') throw Object.assign(new Error('refused'), { code: 'permission-denied' });
+      if (r.path === 'expenses/offline') throw Object.assign(new Error('offline'), { code: 'unavailable' });
       const snap = store.get(r.path); // a snapshot: what the document held at the read
       return { id: r.id, exists: () => snap !== undefined, data: () => snap };
     },
@@ -63,7 +66,7 @@ vi.mock('@/lib/services/cashBalanceReconciliation', () => ({
   applyBalanceEffects: async (effects: { assetId: string; delta: number }[]) => { applied.push(effects); return effects.length > 0; },
 }));
 
-import { applyPayslipToIncome } from '@/lib/services/payslipIncome';
+import { applyPayslipToIncome, readIncomeRow } from '@/lib/services/payslipIncome';
 import { deletePayslip } from '@/lib/services/payslipService';
 import { StaleExpenseError } from '@/lib/services/expenseService';
 import type { Expense } from '@/types/expenses';
@@ -185,5 +188,13 @@ describe('applyPayslipToIncome (DB-K12)', () => {
     stored(row(old));
     await applyPayslipToIncome({ ownerId: 'owner', payslip: payslip({ linkedExpenseId: 'e-1' }), link, write: updateOf(row(old)), categoryName: 'Stipendio', now: NOW });
     expect(writes.some((w) => w.path.startsWith('payslips/'))).toBe(false);
+  });
+});
+
+describe('readIncomeRow', () => {
+  it('a row gone is none; any other failure is thrown, never read as «no row»', async () => {
+    await expect(readIncomeRow('gone')).resolves.toBeNull();
+    await expect(readIncomeRow('never-there')).resolves.toBeNull();
+    await expect(readIncomeRow('offline')).rejects.toThrow('offline');
   });
 });

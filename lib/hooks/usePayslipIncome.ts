@@ -8,12 +8,12 @@
  * write elsewhere refreshes them and this write refreshes every page of Cashflow.
  */
 import { useMemo } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useExpenseCategories, useExpensesInRange } from '@/lib/hooks/useExpenses';
 import { useAssets } from '@/lib/hooks/useAssets';
 import { queryKeys } from '@/lib/query/queryKeys';
-import { applyPayslipToIncome, type ApplyPayslipIncomeInput } from '@/lib/services/payslipIncome';
-import { incomeLinkOf, matchIncomeRow, payslipRowsWindow, type IncomeMatch, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { applyPayslipToIncome, readIncomeRow, type ApplyPayslipIncomeInput } from '@/lib/services/payslipIncome';
+import { incomeLinkOf, matchIncomeRow, missingRowIds, payslipRowsWindow, type IncomeMatch, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
 import type { PayslipCashflowIncome, PayslipSettings } from '@/types/payslip';
 
 export interface PayslipIncomePlan {
@@ -35,6 +35,12 @@ export function usePayslipIncomePlan(
   const link = source ? incomeLinkOf(settings, source.employerId) : undefined;
   const enabled = !!link && !!source && source.sequence <= 1;
   const rows = useExpensesInRange(ownerId, enabled && source ? payslipRowsWindow(source) : null, { enabled });
+  const missing = enabled && source && rows.data ? missingRowIds(source, rows.data) : [];
+  const known = useQuery({
+    queryKey: queryKeys.expenses.byIds(ownerId ?? '', missing),
+    queryFn: async () => (await Promise.all(missing.map(readIncomeRow))).filter((row) => row !== null),
+    enabled: !!ownerId && missing.length > 0,
+  });
   const categories = useExpenseCategories(ownerId, { enabled });
   const assets = useAssets(ownerId, { enabled });
   const freeKey = freePayslipIds.join('|');
@@ -42,16 +48,20 @@ export function usePayslipIncomePlan(
   return useMemo(() => {
     const category = categories.data?.find((c) => c.id === link?.categoryId);
     const sub = link?.subCategoryId ? category?.subCategories.find((s) => s.id === link.subCategoryId) : undefined;
-    const match: IncomeMatch = !source || !link ? { kind: 'none' } : matchIncomeRow(rows.data ?? [], link, source, freeKey ? freeKey.split('|') : []);
+    // A row that could not be read leaves nothing to propose: «Crea» beside it would be a second credit.
+    const match: IncomeMatch =
+      !source || !link || known.isError
+        ? { kind: 'none' }
+        : matchIncomeRow([...(rows.data ?? []), ...(known.data ?? [])], link, source, freeKey ? freeKey.split('|') : []);
     return {
       link,
       match,
-      loading: enabled && (rows.isFetching || categories.isLoading),
+      loading: enabled && (rows.isFetching || known.isFetching || categories.isLoading),
       categoryName: category?.name ?? 'Categoria collegata',
       subCategoryName: sub?.name,
       accountName: (id: string | undefined) => (id ? assets.data?.find((a) => a.id === id)?.name : undefined),
     };
-  }, [categories.data, categories.isLoading, link, source, rows.data, rows.isFetching, freeKey, enabled, assets.data]);
+  }, [categories.data, categories.isLoading, link, source, rows.data, rows.isFetching, known.data, known.isError, known.isFetching, freeKey, enabled, assets.data]);
 }
 
 /** Writes the income row; refreshes Cashflow, the accounts, the Panoramica and the payslips (the new pointer). */

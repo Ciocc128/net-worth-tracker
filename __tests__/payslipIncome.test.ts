@@ -9,6 +9,8 @@ import {
   describeIncomeAction,
   describeIncomeState,
   describeLinkedPayslip,
+  freedRowFor,
+  missingRowIds,
   incomeLinkOf,
   incomeTarget,
   incomeWriteOf,
@@ -145,6 +147,32 @@ describe('matchIncomeRow on a replaced payslip', () => {
   it('once unlinked by the delete, the replaced row is still seen: a failed save never turns into «Crea»', () => {
     const freed = income('a', '2026-12-10', { amount: 1800 });
     expect(planOf([freed], { ...replacing, valueDate: undefined, replacedExpenseId: 'a' })).toEqual({ kind: 'update', row: freed });
+  });
+});
+
+// Codex's check of PR #425: the two cases left.
+describe('a row the payslips know by id', () => {
+  const far = income('a', '2027-01-05', { amount: 1800, linkedPayslipId: 'p-vecchio' });
+  const source = payslip({ id: undefined, valueDate: undefined, replacedExpenseId: 'a', totals: { netPay: 1900 } });
+
+  it('is read by id when the window does not hold it: two months later, replaced without value date → updated', () => {
+    const { to } = payslipRowsWindow(source);
+    expect(far.date > to).toBe(true);
+    expect(missingRowIds(source, [])).toEqual(['a']);
+    expect(matchIncomeRow([far], link, source, ['p-vecchio'])).toEqual({ kind: 'update', row: far });
+    expect(incomeTarget(source, link, far).date).toBe(far.date);
+  });
+  it('asks only for what is missing, each id once', () => {
+    expect(missingRowIds(payslip({ linkedExpenseId: 'a', replacedExpenseId: 'a' }), [])).toEqual(['a']);
+    expect(missingRowIds(payslip({ linkedExpenseId: 'a', replacedExpenseId: 'b' }), [income('a', '2026-11-01')])).toEqual(['b']);
+    expect(missingRowIds(payslip(), [])).toEqual([]);
+  });
+  it('the freed row belongs to the employer and month of the replaced payslip only', () => {
+    const freed = { expenseId: 'a', employerId: 'fenicottero', period: '2026-11' };
+    expect(freedRowFor(freed, 'fenicottero', '2026-11')).toBe('a');
+    expect(freedRowFor(freed, 'fenicottero', '2027-01')).toBeUndefined();
+    expect(freedRowFor(freed, 'airone', '2026-11')).toBeUndefined();
+    expect(freedRowFor(undefined, 'fenicottero', '2026-11')).toBeUndefined();
   });
 });
 

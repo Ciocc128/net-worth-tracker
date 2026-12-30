@@ -8,16 +8,30 @@
  *
  * The payslip is written BEFORE this (C-R4): when this fails, the payslip stays saved and the dialog says so with «Riprova».
  */
-import { deleteField, doc, updateDoc } from 'firebase/firestore';
+import { deleteField, doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { applyBalanceEffects } from '@/lib/services/cashBalanceReconciliation';
-import { EXPENSES_COLLECTION, createExpenseSettledOnDate, updateExpense } from '@/lib/services/expenseService';
+import { EXPENSES_COLLECTION, createExpenseSettledOnDate, expenseFromSnapshot, updateExpense } from '@/lib/services/expenseService';
 import { updatePayslip } from '@/lib/services/payslipService';
 import { periodLabel } from '@/lib/payslips/payslipNarrative';
 import { editedRowSettlement } from '@/lib/utils/cashSettlement';
 import { incomeTarget, type IncomeWrite, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
-import type { ExpenseFormData } from '@/types/expenses';
+import type { Expense, ExpenseFormData } from '@/types/expenses';
 import type { PayslipCashflowIncome } from '@/types/payslip';
+
+/**
+ * One row by id, or null when it is gone: the rules refuse the read of a missing document. Any other failure is thrown — read
+ * as «no row», it would offer «Crea» beside a row that exists.
+ */
+export async function readIncomeRow(expenseId: string): Promise<Expense | null> {
+  try {
+    const snapshot = await getDoc(doc(db, EXPENSES_COLLECTION, expenseId));
+    return snapshot.exists() ? expenseFromSnapshot(snapshot) : null;
+  } catch (error) {
+    if ((error as { code?: string }).code === 'permission-denied') return null;
+    throw error;
+  }
+}
 
 export interface ApplyPayslipIncomeInput {
   /** The account's owner: the rows' `userId` (`payslip.accountId`). */
