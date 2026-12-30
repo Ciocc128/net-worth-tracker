@@ -151,7 +151,7 @@ test.describe('Composizione ideale › Con vendite mirate a 390px', () => {
     // The model portfolio is in Strategia since RU8, an open tile at every width (no composition there).
     await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
     await expect(page.locator('section[aria-label="Portafoglio modello"]')).toBeVisible({ timeout: 60_000 });
-    await page.locator('section[aria-label="Portafoglio modello"]').getByRole('button', { name: 'Ricalcola' }).click();
+    await page.locator('section[aria-label="Portafoglio modello"]').getByRole('button', { name: 'Calcola dai criteri' }).click();
     const dialog = page.getByRole('dialog', { name: 'Ricalcola il portafoglio modello' });
     await dialog.getByRole('radio', { name: 'Con vendite mirate' }).click();
     await dialog.getByLabel('Tasse massime (€)').fill('100000');

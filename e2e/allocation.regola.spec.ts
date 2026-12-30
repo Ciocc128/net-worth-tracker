@@ -11,6 +11,7 @@
  * salva, ricarica e ritrova ordine minimo e frase.
  */
 
+import { editRule } from './strategiaEdit';
 import { test, expect, type Page } from '@playwright/test';
 
 const SETTINGS_DOC =
@@ -49,6 +50,7 @@ const ruleBand = (page: Page) => page.getByRole('radiogroup', { name: 'Soglia de
 async function saveRule(page: Page, band: '±2%' | '±5%' | '5/25', method: 'Riporta al target' | 'Taglia il sovrappeso' | 'Solo versamenti') {
   await openAllocazione(page, 'strategia');
   await expect(page.getByText('Regola di ribilanciamento', { exact: true })).toBeVisible({ timeout: 60_000 });
+  await editRule(page);
   await ruleBand(page).getByRole('radio', { name: band, exact: true }).click();
   await page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { name: method, exact: true }).click();
   await page.getByRole('button', { name: 'Salva i target' }).click();
@@ -68,6 +70,7 @@ test('la regola salvata in Strategia è dove Bilanciamento parte; la pillola di 
   try {
     // La riga porta alla regola in Strategia.
     await page.getByRole('link', { name: 'cambiala in Strategia' }).click();
+    await editRule(page);
     await expect(ruleBand(page)).toBeVisible({ timeout: 60_000 });
     expect(page.url()).toContain('tab=strategia');
 
@@ -90,6 +93,8 @@ test('la regola salvata in Strategia è dove Bilanciamento parte; la pillola di 
 
     // Strategia mostra la regola salvata, con la sua lettura.
     await openAllocazione(page, 'strategia');
+    await expect(page.getByText('qualunque sia il suo target').first().or(page.getByText('si sposta di più di').first())).toBeVisible({ timeout: 60_000 });
+    await editRule(page);
     await expect(ruleBand(page).getByRole('radio', { checked: true })).toHaveText('±5%');
     await expect(page.getByText('qualunque sia il suo target').first()).toBeVisible();
   } finally {
@@ -100,6 +105,7 @@ test('la regola salvata in Strategia è dove Bilanciamento parte; la pillola di 
 
 test('«Taglia il sovrappeso» salva l\'ordine minimo e lo ritrova dopo il ricaricamento (RB1)', async ({ page }) => {
   await openAllocazione(page, 'strategia');
+  await editRule(page);
   await expect(ruleBand(page)).toBeVisible({ timeout: 60_000 });
   try {
     await page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { name: 'Taglia il sovrappeso', exact: true }).click();
@@ -113,6 +119,7 @@ test('«Taglia il sovrappeso» salva l\'ordine minimo e lo ritrova dopo il ricar
     await expect(page.getByText('Target salvati').first()).toBeVisible({ timeout: 30_000 });
 
     await page.reload({ waitUntil: 'load' });
+    await editRule(page);
     await expect(page.getByRole('radiogroup', { name: 'Come ribilanci' }).getByRole('radio', { checked: true })).toHaveText('Taglia il sovrappeso', { timeout: 60_000 });
     await expect(page.getByLabel('Ordine minimo')).toHaveValue('1.500');
     await expect(page.getByText(/ordini da almeno 1\.500/).first()).toBeVisible();

@@ -10,6 +10,7 @@
  * by Vitest (`reviewCalendar.test.ts`, `reviewNarrative.test.ts`), not here.
  */
 
+import { editRule } from './strategiaEdit';
 import { test, expect, type Page } from '@playwright/test';
 
 async function openRevisione(page: Page) {
@@ -81,6 +82,7 @@ test('la revisione si propone, si conferma, si registra e resta ferma', async ({
 
 test('«Ogni quanto rivedi» sta nella Regola e dice il calendario', async ({ page }) => {
   await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
+  await editRule(page);
   const every = page.getByRole('radiogroup', { name: 'Ogni quanto rivedi' });
   await expect(every).toBeVisible({ timeout: 60_000 });
   await expect(every.getByRole('radio', { name: 'Trimestrale' })).toHaveAttribute('aria-checked', 'true');

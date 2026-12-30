@@ -63,7 +63,7 @@ interface RegolaTileProps {
   disabled?: boolean;
   /** The date of the last confirmed review (`null` = none): the next review's date under the cadence pill. */
   lastReviewDate?: string | null;
-  /** «Chiudi»: back to the read tile. Absent while the rule is edited but not saved (the bar is the way out). */
+  /** «Chiudi»: back to the read tile. Absent while the draft is not saved (the bar is the way out). */
   onClose?: () => void;
 }
 

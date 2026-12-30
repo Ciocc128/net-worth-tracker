@@ -6,6 +6,7 @@
  * Real keys, never `fill`; every figure is read back from the emulator. Base seed account; what a case changes is put
  * back after it.
  */
+import { editTargets } from './strategiaEdit';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { removeAccumuloFixture, seedAccumuloFixture } from './accumuloFixture';
 
@@ -46,6 +47,7 @@ export function defineImportiAllocazioneCases(browser: 'it-IT' | 'en-US') {
       await page.goto('/dashboard/allocation?tab=strategia', { waitUntil: 'load' });
       const tile = page.locator('section[aria-label="Target per classe"]');
       await expect(tile).toBeVisible({ timeout: 90_000 });
+      await editTargets(page);
       await tile.getByRole('radio', { name: 'A mano' }).click();
       for (const label of ['Azioni', 'Obbligazioni', 'Criptovalute']) {
         await type(page, tile.getByRole('textbox', { name: `Target ${label}` }), '33,3333');
@@ -56,6 +58,7 @@ export function defineImportiAllocazioneCases(browser: 'it-IT' | 'en-US') {
       expect([targets.equity.targetPercentage, targets.bonds.targetPercentage, targets.crypto.targetPercentage]).toEqual([33.3333, 33.3333, 33.3333]);
       // Back on the page, the figure is the one written.
       await page.reload();
+      await editTargets(page);
       await expect(tile.getByRole('textbox', { name: 'Target Criptovalute' })).toHaveValue('33,3333', { timeout: 90_000 });
     });
 
@@ -77,7 +80,9 @@ export function defineImportiAllocazioneCases(browser: 'it-IT' | 'en-US') {
 
       test('empty and zero are refused, a figure with the comma is saved', async ({ page }) => {
         await page.goto('/dashboard/allocation?tab=accumulo', { waitUntil: 'load' });
-        await page.getByRole('button', { name: 'Segna eseguita' }).first().click({ timeout: 90_000 });
+        // Only a late line offers it, in its «⋯» menu (D-SP39).
+        await page.getByRole('button', { name: /^Altre azioni su / }).first().click({ timeout: 90_000 });
+        await page.getByRole('menuitem', { name: 'Segna eseguita' }).click();
         const quantity = page.getByRole('textbox', { name: 'Quantità' });
         const amount = page.getByRole('textbox', { name: 'Importo (€)' });
         const save = page.getByRole('button', { name: 'Salva', exact: true });

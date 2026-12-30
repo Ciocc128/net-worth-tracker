@@ -30,6 +30,7 @@
  * «estimatePlanSaleTax») e, il 2026-09-21, dall'evidenza sul mirror.
  */
 
+import { editRule, editTargets } from './strategiaEdit';
 import { test, expect, type Page } from '@playwright/test';
 
 async function openAllocazione(page: Page) {
@@ -245,6 +246,7 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
 
   test('cambiare un target accende il pallino e la barra; «Annulla» rilegge e non scrive', async ({ page }) => {
     await openStrategia(page);
+    await editTargets(page);
     const tile = page.locator('section[aria-label="Target per classe"]');
     await expect(page.getByRole('region', { name: 'Target non salvati' })).toHaveCount(0);
     const crypto = tile.getByRole('textbox', { name: 'Target Criptovalute' });
@@ -262,8 +264,24 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
     await page.getByRole('tab', { name: /Strategia/ }).click();
     await expect(page.locator('section[aria-label="Target per classe"]').getByRole('textbox', { name: 'Target Criptovalute' })).toHaveValue(String(Number(before) + 5));
     await page.getByRole('region', { name: 'Target non salvati' }).getByRole('button', { name: 'Annulla' }).click();
+    await editTargets(page);
     await expect(page.locator('section[aria-label="Target per classe"]').getByRole('textbox', { name: 'Target Criptovalute' })).toHaveValue(before);
     await expect(page.getByRole('region', { name: 'Target non salvati' })).toHaveCount(0);
+  });
+
+  test('D-SP5: Strategia si legge; «Modifica» mostra i campi e l’effetto, «Chiudi» li toglie', async ({ page }) => {
+    await openStrategia(page);
+    const tile = page.locator('section[aria-label="Target per classe"]');
+    await expect(tile.getByRole('columnheader')).toHaveText(['Classe', 'Target', 'Banda', 'Oggi', 'Modello']);
+    await expect(page.getByTestId('strategia-grid').getByRole('textbox')).toHaveCount(0);
+    await expect(page.locator('section[aria-label="Effetto dei target"]')).toHaveCount(0);
+    await editRule(page);
+    await expect(tile.getByRole('textbox', { name: 'Target Azioni' })).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Come ribilanci' })).toBeVisible();
+    await expect(page.locator('section[aria-label="Effetto dei target"]')).toBeVisible();
+    await tile.getByRole('button', { name: 'Chiudi', exact: true }).click();
+    await expect(page.getByTestId('strategia-grid').getByRole('textbox')).toHaveCount(0);
+    await expect(tile.getByRole('button', { name: 'Modifica i target' })).toBeFocused();
   });
 
   test('AR1: il bottone dei criteri è attivo anche senza criteri salvati', async ({ page }) => {
@@ -274,6 +292,7 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
 
   test('«Salva i target» con un totale sotto 100 non scrive e dice dove', async ({ page }) => {
     await openStrategia(page);
+    await editTargets(page);
     const tile = page.locator('section[aria-label="Target per classe"]');
     // La fonte «A mano»: Azioni e Obbligazioni scrivibili.
     await tile.getByRole('radio', { name: 'A mano' }).click();
@@ -288,6 +307,7 @@ test.describe('Strategia e la catena dei pesi (RU8)', () => {
   test('«Salva i target» con un gruppo che non somma 100 non scrive e porta il fuoco sul campo', async ({ page }) => {
     // Moved from e2e/settings.spec.ts with the targets (RU8): the same guard, now on Strategia's bar.
     await openStrategia(page);
+    await editTargets(page);
     const tile = page.locator('section[aria-label="Target per classe"]');
 
     // Switch Azioni's subcategories on (80 + 20, valid), break the sum inside the group, then CLOSE it.
@@ -361,7 +381,7 @@ test.describe('Composizione ideale › Con vendite mirate', () => {
   test('cap 0 sells nothing taxed; «Non vendere» takes a row out of sale', async ({ page }) => {
     await openStrategia(page);
     const tile = page.locator('section[aria-label="Portafoglio modello"]');
-    await tile.getByRole('button', { name: 'Ricalcola' }).click();
+    await tile.getByRole('button', { name: 'Calcola dai criteri' }).click();
     const dialog = page.getByRole('dialog', { name: 'Ricalcola il portafoglio modello' });
     await expect(dialog).toBeVisible();
 

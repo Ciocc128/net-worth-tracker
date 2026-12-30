@@ -63,9 +63,6 @@ import { describeRiskFreeOrigin, describeStrategiaTargets, describeTargetProblem
 import {
   composeTargets,
   findSliceTargetProblem,
-  isTargetsDirty,
-  MIN_SALE_FIELD_ID,
-  RULE_BAND_FIELD_ID,
   resolveFormulaSplit,
   resolveTargetSource,
   sumClassTargets,
@@ -249,30 +246,29 @@ export function StrategiaTab({
   }, [pendingFocus, dispatch]);
 
   // ─── Read or edit (D-SP5) ─────────────────────────────────────────────────────────────────
-  const [editingTargets, setEditingTargets] = useState(false);
-  const [editingRule, setEditingRule] = useState(false);
-  const ruleDirty = draft.loaded && !rebalanceRulesEqual(slice.rebalanceRule, draft.saved.rebalanceRule);
-  const targetsDirty =
-    draft.loaded &&
-    isTargetsDirty({ ...slice, rebalanceRule: draft.saved.rebalanceRule, bandTyped: draft.saved.bandTyped, minSaleTyped: draft.saved.minSaleTyped }, draft.saved);
-  const focusOnRule = pendingFocus === RULE_BAND_FIELD_ID || pendingFocus === MIN_SALE_FIELD_ID;
+  // ONE mode for the two tiles: they write the same draft and share the save bar, and «Effetto dei
+  // target» comes with them. Either button opens it and takes the focus to its own tile.
+  const [editRequested, setEditRequested] = useState(false);
   // Latched during render: an unsaved change (kept by the page across a visit to another view) opens
-  // its tile, as does the field «Salva i target» refused; typing the old value back does not close it.
-  // A rule text that cannot be saved yet (the draft is dirty, neither half differs) is the rule's.
-  if (!editingTargets && (targetsDirty || (pendingFocus !== null && !focusOnRule))) setEditingTargets(true);
-  if (!editingRule && (ruleDirty || (dirty && !targetsDirty) || focusOnRule)) setEditingRule(true);
-  const editing = editingTargets || editingRule;
+  // the fields, as does the one «Salva i target» refused; typing the old value back does not close them.
+  if (!editRequested && (dirty || pendingFocus !== null)) setEditRequested(true);
+  const editing = editRequested;
   const cellClass = editing ? EDIT_CELL_CLASS : READ_CELL_CLASS;
 
-  // The button that opened or closed a tile goes away with it: the focus follows the tile.
+  // The button that opened or closed the fields goes away with its tile: the focus follows the tile.
   const targetCellRef = useRef<HTMLDivElement>(null);
   const ruleCellRef = useRef<HTMLDivElement>(null);
   const editTargetsRef = useRef<HTMLButtonElement>(null);
   const editRuleRef = useRef<HTMLButtonElement>(null);
   const focusAfter = (ref: React.RefObject<HTMLElement | null>) => window.requestAnimationFrame(() => ref.current?.focus({ preventScroll: true }));
-  const closeEditors = () => {
-    setEditingTargets(false);
-    setEditingRule(false);
+  const openEditor = (cell: React.RefObject<HTMLDivElement | null>) => {
+    setEditRequested(true);
+    focusAfter(cell);
+  };
+  const closeEditors = () => setEditRequested(false);
+  const closeFrom = (button: React.RefObject<HTMLButtonElement | null>) => {
+    closeEditors();
+    focusAfter(button);
   };
 
   // ─── Block 1's numbers (the draft module) and words (settingsNarrative) ───────────────────
@@ -395,16 +391,13 @@ export function StrategiaTab({
       {/* One column below `desktop:`, in the DOM's order (AR6, D-RA5, D-AR7). */}
       <div data-testid="strategia-grid" data-mode={editing ? 'edit' : 'read'} className={cn('grid grid-cols-1 gap-3 desktop:grid-cols-12', editing && 'desktop:grid-rows-[auto_auto_1fr_auto]')}>
       <div id={STRATEGIA_ANCHORS.target} ref={targetCellRef} tabIndex={-1} data-tile="target" className={cn(TILE_CELL_CLASS, 'scroll-mt-4 outline-none', cellClass.target)}>
-        {!editingTargets ? (
+        {!editing ? (
           <TargetReadTile
             aside={targetsAside}
             reading={readingWhenRead}
             table={classTable}
             editRef={editTargetsRef}
-            onEdit={() => {
-              setEditingTargets(true);
-              focusAfter(targetCellRef);
-            }}
+            onEdit={() => openEditor(targetCellRef)}
           />
         ) : (
         <Tile
@@ -529,15 +522,12 @@ export function StrategiaTab({
                   Ripristina default
                 </Button>
               )}
-              {!targetsDirty && (
+              {!dirty && (
                 <Button
                   variant="outline"
                   size="sm"
                   className="h-11 desktop:h-8"
-                  onClick={() => {
-                    setEditingTargets(false);
-                    focusAfter(editTargetsRef);
-                  }}
+                  onClick={() => closeFrom(editTargetsRef)}
                 >
                   Chiudi
                 </Button>
@@ -566,16 +556,13 @@ export function StrategiaTab({
 
       {/* Regola — in the targets' draft: «Salva i target» writes it (AR4, D-AR8) — over Effetto dei target. */}
         <div id={STRATEGIA_ANCHORS.rule} ref={ruleCellRef} tabIndex={-1} data-tile="rule" className={cn(TILE_CELL_CLASS, 'scroll-mt-4 outline-none', cellClass.rule)}>
-          {!editingRule ? (
+          {!editing ? (
             <RuleReadTile
               aside={ruleAside}
               reading={describeRuleSummary(slice.rebalanceRule, ruleIsShownDefault)}
               rows={listRuleRows(slice.rebalanceRule)}
               editRef={editRuleRef}
-              onEdit={() => {
-                setEditingRule(true);
-                focusAfter(ruleCellRef);
-              }}
+              onEdit={() => openEditor(ruleCellRef)}
             />
           ) : (
             <RegolaTile
@@ -588,14 +575,7 @@ export function StrategiaTab({
               largestTarget={largestTarget}
               disabled={isDemo}
               lastReviewDate={lastReviewDate}
-              onClose={
-                dirty
-                  ? undefined
-                  : () => {
-                      setEditingRule(false);
-                      focusAfter(editRuleRef);
-                    }
-              }
+              onClose={dirty ? undefined : () => closeFrom(editRuleRef)}
             />
           )}
         </div>
