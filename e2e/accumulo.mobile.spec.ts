@@ -99,6 +99,8 @@ test.describe('Accumulo, composto per un telefono', () => {
     await expect(trigger(page, 'acc-classi')).toHaveAttribute('aria-expanded', 'true');
     await expect(trigger(page, 'acc-classi')).toBeFocused();
     await expect(page.getByRole('region', { name: 'Dove porta il piano' })).toContainText('A fine piano');
+    // Sotto i 440 px il target sta sotto il nome della classe: il testo esteso è solo per chi ascolta (§ 6).
+    await expect(page.locator('[data-class-row] [aria-hidden] span', { hasText: /^target \d/ }).filter({ visible: true }).first()).toBeVisible();
 
     await stripOf(page).getByRole('button').nth(2).click();
     await expect(page.getByRole('button', { name: /^Il perché · il rientro nella banda/ })).toHaveAttribute('aria-expanded', 'true');

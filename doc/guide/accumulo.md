@@ -200,6 +200,8 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
   sul telefono e stanno in linea da `desktop:`. Una riga in ritardo non ha etichetta: lo dice il titolo del suo gruppo, «Da
   vendere, in ritardo» poi «Da comprare, in ritardo» (`describeLateTitle`), sopra la rata perché la rata conta già quei soldi.
   Solo lì c'è il menu «⋯» con «Segna eseguita» e «Salta»; per la rata del mese le due azioni sono in «Calendario».
+  Ciò che è già in Movimenti sta prima di tutto sotto «Da confermare» (`sectionOfLine`), mai sotto un titolo che dice di vendere
+  o comprare, anche se il suo mese è passato.
 - **Bersagli**: ogni pulsante del tile è `h-11 desktop:h-8` (`TILE_ACTION_CLASS`, `ROW_ACTION_CLASS`);
   erano 28 e 32px anche sul telefono. **«Scollega» e «Segna da rifare» sono ghost** in grigio
   (`ROW_UNDO_CLASS`): annullano una riga chiusa e non chiedono niente, sette pulsanti bordati uno
@@ -212,8 +214,9 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
   dormiente (niente oggi, né target, né a fine piano) non ha riga. `countInBand` conta le classi con un target ed è l'unica
   fonte di «N su M» per tile, catena, finestra e Bilanciamento; `describePlanDestination` scrive la lettura.
 - **Il riquadro del modello**: `projectModelEnd` (`planModelOutcome.ts`) proietta il piano con i pesi del modello per la stessa
-  strada della finestra «Cambia il piano», così le due cifre coincidono; `null` se i pesi sono uguali o nessuna rata si può
-  riscrivere, e il riquadro non c'è. Il suo «Cambia il piano» apre la finestra sui pesi del modello.
+  strada della finestra «Cambia il piano», così le due cifre coincidono; `null` se piano e modello coincidono o la
+  finestra non potrebbe salvare. Il riquadro c'è quando piano e modello differiscono; con l'esito `null` resta senza la frase
+  sulle classi. Il suo «Cambia il piano» apre la finestra sui pesi del modello.
 - **La barra dei mesi**: un mese chiuso è `--progress-fill` (il foreground di default, ardesia media in
   Lime Frost), non `bg-foreground` — nessuna barra quasi nera (fork-scelte-ui.md § 2).
 

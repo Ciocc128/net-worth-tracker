@@ -373,7 +373,7 @@ peso 0, oggi conta per 100 €.
 
 **Rata di {mese}** (D-SP1): titolo e lettura con lo stesso importo; righe con il nome a sinistra e, accanto a «Registra»,
 «5 quote» sopra «erano 6 · 560 €», dove «erano» è la quantità salvata; se un prezzo non è di oggi c'è la sua data; niente «Da fare», ma restano «da confermare», «eseguita» e «collegamento perso»; una sola
-azione piena. Con acquisti già fatti la lettura distingue il totale della rata da ciò che resta da spendere. In fondo «Cambia il piano», «Calendario», «Interrompi il piano». Vendite e acquisti in ritardo sopra la rata, sotto «Da vendere, in ritardo» e «Da comprare, in ritardo»; solo lì un menu «⋯» offre «Segna eseguita» e «Salta» (D-SP39).
+azione piena. Con acquisti già fatti la lettura distingue il totale della rata da ciò che resta da spendere. In fondo «Cambia il piano», «Calendario», «Interrompi il piano». Vendite e acquisti in ritardo sopra la rata, sotto «Da vendere, in ritardo» e «Da comprare, in ritardo»; solo lì un menu «⋯» offre «Segna eseguita» e «Salta» (D-SP39). Un'operazione già in Movimenti sta sotto «Da confermare», anche di un mese passato.
 
 **Dove porta il piano** (D-SP4): una riga per classe con oggi, fine piano, target, banda e stato finale; poi il riquadro
 del modello; poi il grafico. L'ambra segna chi è fuori banda **a fine piano**.
@@ -440,10 +440,10 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP31 | La regola vale da subito anche per i piani attivi: le rate non ancora lavorate si ricalcolano alla prima lettura | Solo per i piani nuovi: due regole nello stesso motore e un campo in più da salvare | presa 29/12, § 5.8 |
 | D-SP32 | Vendendo una parte di uno strumento a peso 0 conta solo il ricavo, non ciò che resta | Contare ciò che resta: tornerebbe l'effetto che D-SP29 toglie | presa 29/12, § 5.8 |
 | D-SP33 | Una frase nella finestra dice che i pesi riguardano solo gli strumenti comprati e che gli altri contano nelle classi | Nessuna spiegazione: un piano a 60/40 può portare le classi a 80/20 senza che si capisca perché. Un'opzione per scegliere la regola: complica un lavoro nato per semplificare | presa 29/12, § 5.8 |
-| D-SP34 | Accumulo dice «Il portafoglio modello ha pesi diversi dal piano.» | «È cambiato dopo il piano», come nella bozza: le date salvate non lo provano | proposta 29/12 |
+| D-SP34 | Accumulo dice «Il portafoglio modello ha pesi diversi dal piano.»; se cambiano solo gruppi o strumento da comprare, dice che i pesi sono gli stessi | «È cambiato dopo il piano», come nella bozza: le date salvate non lo provano | proposta 29/12 |
 | D-SP35 | Una classe sotto la banda che il piano non riporta dentro ha la cura «con il piano: X% a {mese}»; il titolo di Bilanciamento dice «il piano non basta» e non annuncia vendite che non ci sono | Lasciare «la correggono i versamenti»: con un piano attivo non è vero | proposta 29/12 |
-| D-SP36 | Con un piano attivo, la revisione non ancora dovuta e senza vendite è una riga con la data, chi pensa agli acquisti e «Apri la rata»; resta lo zainetto fiscale | Il pannello intero con campi e «Conferma» vuoti | proposta 29/12 |
-| D-SP37 | «N su M» conta le classi con un target; una classe posseduta senza target si nomina a parte | Contarla: con target 0 sarebbe quasi sempre fuori banda | proposta 29/12 |
+| D-SP36 | Con un piano attivo, la revisione non ancora dovuta e senza vendite è una riga con la data, chi pensa agli acquisti e «Apri la rata»; restano lo zainetto fiscale e gli avvisi della revisione | Il pannello intero con campi e «Conferma» vuoti | proposta 29/12 |
+| D-SP37 | Con un piano attivo «N su M» conta le classi con un target, oggi o a fine piano; una classe posseduta senza target si nomina a parte, senza stato né vendita, in Accumulo e in Bilanciamento | Contarla: con target 0 sarebbe quasi sempre fuori banda | proposta 29/12 |
 | D-SP38 | Target, banda e stato di una riga sono quelli di fine piano; «oggi» è il portafoglio di adesso | Quelli di oggi: con un obiettivo di liquidità fisso in euro il target cambia durante il piano | proposta 29/12 |
 | D-SP39 | Quote e importo accanto a «Registra»; «Segna eseguita» e «Salta» in un menu «⋯», solo sulle righe in ritardo, che stanno in cima con il titolo che dice se vendere o comprare | Tre pulsanti in fila: la riga non si legge. Vendita in ritardo in fondo: la rata conta già quei soldi. Menu su tutte le righe: toglie spazio ai nomi sul telefono, e in «Calendario» c'è già | presa 30/12 |
 
@@ -478,7 +478,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
 **Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4: codice e test scritti,
-D-SP34–38 proposte e D-SP39 presa, review di Codex da fare; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
+D-SP34–38 proposte e D-SP39 presa, review di Codex fatta (§ 18), ricontrollo da fare; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
@@ -624,3 +624,23 @@ corretto dopo la verifica e **non riletto da Codex** (D-WF-27: decide il proprie
 | B5 l'arretrato di uno strumento bloccato, uscito da un gruppo a peso 0, finiva al membro rimasto: Obiettivi 1,29× invece di 1,25× | `projectPortfolioWeights` tiene solo gli acquisti di ciò che è nel perimetro finale |
 | Variante trovata da Claude: un gruppo che conserva l'ID senza lo strumento ne prendeva l'arretrato | `positionOfLine` guarda prima chi tiene lo strumento, poi l'ID |
 | Tutta la famiglia | 300 piani casuali con gruppi, ruoli, arretrati e vendite: finestra e Obiettivi leggono la stessa leva |
+
+## 18. Review del codice di SP4 (Codex, 30/12/2026)
+
+Su `233bac24`: «approvabile con correzioni», 3 bloccanti (D1, D2, B1), tutti riprodotti e accolti con gli altri rilievi. I conti
+a mano sono in `__tests__/allocazionePlanReview.test.ts`.
+
+| Rilievo | Correzione |
+| --- | --- |
+| D1 una classe vuota oggi e fuori banda a fine piano spariva da Bilanciamento: «il piano la riporta in banda» | `selectCountedGaps`: con un piano contano le classi con un target oggi o a fine piano, per titolo, anello, striscia e Per classe |
+| D2 una classe posseduta senza target annunciava una vendita di 1.500 € che la revisione non fa | esce da conteggi e cure, è nominata a parte («Liquidità non ha un target»), in Per classe è «senza target» |
+| B1 la banda di prova annunciava o taceva la vendita della revisione | `buildPageBandRows`: la prova decide stati e rientro, la banda salvata decide che cosa si dice della vendita |
+| D3 la revisione compatta perdeva «Il portafoglio modello non traduce i target» | stessi avvisi del pannello intero (`listReviewWarnings`) |
+| D4 target assente dalla riga stretta | sotto il nome della classe |
+| B2 esito del modello mostrato quando la finestra non può salvare | `projectModelEnd` passa dalla stessa validazione della finestra |
+| B3 «pesi diversi» quando cambia solo lo strumento acquistato | `weightsDiffer` in `comparePlanToModel`, frase propria |
+| B4 vendita già in Movimenti sotto «Da vendere, in ritardo» | gruppo «Da confermare» (`sectionOfLine`), anche per gli acquisti arretrati e per la barra dei mesi |
+| Test che passavano senza la regola, guida del riquadro | corretti |
+
+**Fuori da SP4**: senza un piano attivo Bilanciamento si comporta come prima, quindi una classe posseduta con target 0 può ancora
+annunciare una vendita, e la banda di prova decide ancora la frase sulla vendita. Lo stesso vale per la prima nelle email.
