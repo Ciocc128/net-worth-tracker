@@ -445,7 +445,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | D-SP36 | Con un piano attivo, la revisione non ancora dovuta e senza vendite è una riga con la data, chi pensa agli acquisti e «Apri la rata»; resta lo zainetto fiscale | Il pannello intero con campi e «Conferma» vuoti | proposta 29/12 |
 | D-SP37 | «N su M» conta le classi con un target; una classe posseduta senza target si nomina a parte | Contarla: con target 0 sarebbe quasi sempre fuori banda | proposta 29/12 |
 | D-SP38 | Target, banda e stato di una riga sono quelli di fine piano; «oggi» è il portafoglio di adesso | Quelli di oggi: con un obiettivo di liquidità fisso in euro il target cambia durante il piano | proposta 29/12 |
-| D-SP39 | Quote e importo accanto a «Registra»; «Segna eseguita» e «Salta» in un menu «⋯», solo sulle righe in ritardo, che stanno in cima con il titolo che dice se vendere o comprare | Tre pulsanti in fila: la riga non si legge. Vendita in ritardo in fondo: la rata conta già quei soldi. Menu su tutte le righe: toglie spazio ai nomi sul telefono, e in «Calendario» c'è già | menu solo sui ritardi: presa 30/12; posizione e titoli: proposta 30/12 |
+| D-SP39 | Quote e importo accanto a «Registra»; «Segna eseguita» e «Salta» in un menu «⋯», solo sulle righe in ritardo, che stanno in cima con il titolo che dice se vendere o comprare | Tre pulsanti in fila: la riga non si legge. Vendita in ritardo in fondo: la rata conta già quei soldi. Menu su tutte le righe: toglie spazio ai nomi sul telefono, e in «Calendario» c'è già | presa 30/12 |
 
 ## 9. Difetti di oggi da chiudere qui
 
@@ -478,7 +478,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
 **Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4: codice e test scritti,
-D-SP34–39 (§ 8), review di Codex da fare; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
+D-SP34–38 proposte e D-SP39 presa, review di Codex da fare; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
