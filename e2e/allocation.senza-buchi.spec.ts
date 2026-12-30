@@ -168,6 +168,7 @@ test.describe('Accumulo', () => {
   });
 
   test('attorno alla soglia, con un solo piano concluso, nessun numero di acquisti lascia un buco (D-TL5)', async ({ page }) => {
+    test.slow(); // Eight seeds and page loads: the 30 s of a single page ran out in the cloud with the layout sound.
     for (const purchases of [10, 11, 12, 13]) {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
