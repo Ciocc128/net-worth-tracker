@@ -9,6 +9,7 @@
 | `scripts/perfBudget.mts` · `lib/utils/perfBudget.ts` (la metà pura, tenuta da `__tests__/perfBudget.test.ts`) | `npm run perf:budget` | sì |
 | `scripts/perfBenchmark.mjs` · `scripts/perfServe.mjs` | `npm run perf:bench` · `npm run perf:serve` (la build di `npm run perf:build`, in `.next-perf`) | sì |
 | `scripts/perfRenderCensus.mjs` | `npm run perf:census` | sì |
+| `scripts/macRound.mts` · `lib/utils/macRound.ts` | `npm run mac:round` (§ Il giro Mac) | sì |
 | `budget.json` | Il tetto di JS iniziale (gzip, KB) per route e per i chunk condivisi | sì |
 | `routes.json` | Le route che il benchmark visita, uguali a `lib/constants/navigation.ts` (`__tests__/perfRoutes.test.ts`) | sì |
 | `last-run.json` | Tutte le run e le mediane dell'ultimo `perf:bench` | no |
@@ -18,6 +19,28 @@
 un Web Worker (un chunk a sé, `fireSimulation.worker`) e tengono in memoria le ultime tre corse per tipo. Sonda nel cloud, `next dev` a CPU 4×,
 seed di base: il long task più lungo all'apertura di Dopo il FIRE passa da 7361 ms (simulazione sul thread principale) a 1248 ms (il resto è il
 disegno della scheda in sviluppo); al ritorno sulla scheda 695 ms, nessuna corsa. Sulla build di produzione (Mac, 2026-11-24, CPU 4×): apertura di Dopo il FIRE 3045 → 628 ms a 1440 e 3025 → 313 ms a 390, Proiezione 1640 → 449 ms e 1652 → 0; al ritorno sotto i 100 ms (dossier § 9).
+
+## Il giro Mac — `npm run mac:round` (D-WF-35, 2026-12-30)
+
+`npm ci && npm run mac:round` (macOS o Linux, senza opzioni) esegue nell'ordine `perf:build`, `perf:budget`,
+`mobile:census -- --email=census@example.com` e `mobile:budget`, e avvia e chiude da sé emulatori e `perf:serve`.
+I log completi stanno in `.mac-round/` (gitignored, svuotata a ogni giro), il riepilogo in `.mac-round/summary.md`,
+senza percorsi locali. Esce 1 per un rosso o per una misura che doveva girare e non ha girato.
+
+| Esito | Quando |
+|---|---|
+| verde | il comando è uscito 0 |
+| rosso | è uscito con errore: il riepilogo riporta le violazioni (prime 15), o la coda del log |
+| avviso | `mobile:budget` verde con voci informative oltre il budget; una nota a parte se Node non è il 24 |
+| non eseguito | porta 4000, 8080, 9099 o 3200 già occupata (non parte nulla), build fallita, un servizio che non parte, censimento senza corsa; oppure dal 1 al 4 del mese e l'ultimo giorno, che non fa uscire 1 |
+
+- **Gli emulatori partono vuoti**, senza `--import`/`--export-on-exit` di `npm run emulators`: `.emulator-data` può
+  contenere il mirror di produzione, e il censimento semina da sé il suo fixture. Lo stato salvato non viene toccato.
+- **Chiude solo ciò che ha avviato** (un gruppo di processi per servizio, anche con Ctrl-C); non uccide mai «chi
+  ascolta sulla porta».
+- `mobile:budget` non legge mai la corsa di un giro precedente: se il censimento non ha scritto la sua, è «non eseguito».
+- La parte pura è `lib/utils/macRound.ts` (`__tests__/macRound.test.ts`), il resto `scripts/macRound.mts`.
+- Le cifre di `mobile:budget` valgono solo sul Mac: in un contenitore Linux i font cambiano la composizione.
 
 ## Il budget — «quanto JS spedisce ogni route?»
 

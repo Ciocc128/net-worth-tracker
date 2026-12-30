@@ -162,9 +162,18 @@ not merged; a lint warning is red. CI also runs the Firestore rules suite. E2E r
 | Copy of production data (`mirror:seed`/`mirror:remove`), `perf:build` + `perf:budget`, `mobile:census`/`mobile:budget` | the owner's Mac |
 | Visual and aesthetic judgement | the owner |
 
-**The Mac round** (D-WF-35). The measuring part (`perf:build`, `perf:budget`, `mobile:census`, `mobile:budget`) is meant to
-run from one script the owner launches, with an agent called only for a red or an unclear result. Until that script
-exists, an agent runs the round as before.
+**The Mac round** (D-WF-35). The owner launches the measuring part (`perf:build`, `perf:budget`, `mobile:census`,
+`mobile:budget`) with one command, on the branch under test and from a dedicated worktree:
+
+```bash
+npm ci && npm run mac:round          # Node 24, Java ≥ 21; stop any emulators and perf:serve first
+```
+
+It prints a summary (also `.mac-round/summary.md`) with one outcome per measure: **verde**, **rosso**, **avviso**, **non
+eseguito**. All green, or left out by the calendar: nothing to do. Otherwise the owner pastes the summary in the PR's
+thread, and an agent is called only for that red or unclear result. Raising a ceiling or widening an entry is still a
+change in the PR, with the owner's OK (doc/guide/velocita.md, doc/guide/prima-schermata.md). The mirror and the visual
+judgement are not part of the script.
 
 npm is the package manager (`package-lock.json`; there is no Makefile, no pnpm/yarn lockfile).
 **Phantom `tsc` errors** clustered in `e2e/` and `lib/utils/expenseImport.ts` after a branch switch

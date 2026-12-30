@@ -92,5 +92,8 @@ SESSION_NOTES.md
 # First-screen census: the JSON and screenshots of the last `npm run mobile:census` (figures of the account measured)
 /.mobile-census/
 
+# Logs and summary of the last `npm run mac:round` (local paths)
+/.mac-round/
+
 # Payslip fixtures that are NOT synthetic: the real, anonymised PDFs live only here (D-BP0, doc/buste-paga/README.md)
 /.private/

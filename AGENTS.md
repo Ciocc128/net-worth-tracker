@@ -80,6 +80,7 @@ firestore.rules      Security rules (published BY HAND)      firestore.indexes.j
 | E2E | `npm run test:e2e` with the emulators up; app on :3100 (SETUP.md → Step 7) |
 | Bundle budget | `npm run perf:build` then `npm run perf:budget -- --dist=.next-perf` (doc/guide/velocita.md) |
 | First screen (390) | `npm run mobile:census -- --email=census@example.com` then `npm run mobile:budget` (doc/guide/prima-schermata.md) |
+| Mac round measures, in one go | `npm run mac:round` (the two rows above, emulators and server included; doc/guide/velocita.md) |
 | Production build | `npm run build` |
 
 **CI** (`.github/workflows/ci.yml`) runs `tsc`, eslint, Vitest and the rules suite on every PR. **Where each other
