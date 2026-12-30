@@ -204,7 +204,7 @@ salvato è quello della rata **pianificata**, anche se poi salti o compri meno: 
 | Ancora sopra alla fine | valuta la vendita |
 | Sotto la banda alla fine | non vende, e dice che il piano la porta sotto: «Cambia il piano» (D-SP17) |
 
-- `N` = classi con target maggiore di zero, lo stesso insieme in tutti i confronti. `P` e `M` = classi in banda a fine
+- `N` = classi con target maggiore di zero oggi o a fine piano (R3, § 18), lo stesso insieme in tutti i confronti. `P` e `M` = classi in banda a fine
   piano con i pesi del piano e del modello. Riquadro solo se `comparePlanToModel(...).count > 0`:
 
 | Caso | Testo |
@@ -478,7 +478,7 @@ con peso maggiore di zero, un gruppo conta uno, in tutte le pagine.
 | SP7 | Gli strumenti a peso 0 fuori dal totale (D-SP29–33), § 5.8 | critico | SP3 |
 
 **Stato (2026-12-29)**: SP1 e SP2 su `main` (#418), SP3 (#422, conferma D-SP20–28), SP7 (#423, § 17). SP4: codice e test scritti,
-D-SP34–38 proposte e D-SP39 presa, review di Codex fatta (§ 18), ricontrollo da fare; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
+D-SP34–38 proposte e D-SP39 presa, review e ricontrollo di Codex fatti (§ 18), R1–R3 corretti e non riletti; il suo giro sul Mac comprende quello di SP7, non fatto prima dell'unione. Regole di
 area in [guide/accumulo.md](../guide/accumulo.md).
 
 ## 11. Punti aperti
@@ -642,5 +642,14 @@ a mano sono in `__tests__/allocazionePlanReview.test.ts`.
 | B4 vendita già in Movimenti sotto «Da vendere, in ritardo» | gruppo «Da confermare» (`sectionOfLine`), anche per gli acquisti arretrati e per la barra dei mesi |
 | Test che passavano senza la regola, guida del riquadro | corretti |
 
+**Ricontrollo** (30/12, su `f6134685`): chiusi tutti gli otto rilievi. Due bloccanti nuovi, R1 e R2, e un caso limite, R3, corretti
+dopo il ricontrollo e **non riletti da Codex** (D-WF-27: decide il proprietario).
+
+| Rilievo | Correzione |
+| --- | --- |
+| R1 il testo annunciava 1.000 € di vendita che la revisione scarta: due quote da 400 € stanno sotto il minimo | con un piano attivo Bilanciamento legge gli ordini del motore (`buildPageBandRows` riceve `buildRebalanceReview`) e non li ricalcola: importo, minimo, strumenti e banda salvata sono i suoi; se non vende, dice perché (`noSaleWhy`) |
+| R2 una classe con target 0 oggi e positivo a fine piano annunciava 2.775 € | conta a fine piano, ma «oggi il target è 0%, quindi alla revisione non si vende» |
+| R3 3 classi in Bilanciamento e 1 in Accumulo quando il target sparisce durante il piano | `countInBand` riceve le classi con un target oggi: stessa unione ovunque (proposta, in D-SP37) |
+
 **Fuori da SP4**: senza un piano attivo Bilanciamento si comporta come prima, quindi una classe posseduta con target 0 può ancora
-annunciare una vendita, e la banda di prova decide ancora la frase sulla vendita. Lo stesso vale per la prima nelle email.
+annunciare una vendita, la banda di prova decide ancora la frase sulla vendita e l'importo è quello teorico, non quello delle quote intere. La prima e l'ultima valgono anche per le email.

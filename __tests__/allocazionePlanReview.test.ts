@@ -1,5 +1,5 @@
 /**
- * Bilanciamento beside an active plan, on whole portfolios (doc/accumulo-semplice/README.md § 18, D1, D2, D3, B1): the
+ * Bilanciamento beside an active plan, on whole portfolios (doc/accumulo-semplice/README.md § 18, D1, D2, D3, B1, R1, R2, R3): the
  * rows, the title, «Per classe» and the review's engine must say the same thing. Shares at 100 €, two installments,
  * January 2027 current, February's inflow in the end capital.
  */
@@ -13,6 +13,8 @@ import type { RebalanceBand, RebalanceRule } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { buildPageBandRows, resolvePlanEffects, selectCountedGaps, summarizeBandRows, summarizeClassGaps } from '@/lib/utils/allocazioneSummary';
 import { buildAllocazioneVerdict, describeClassCure, describeClasses } from '@/lib/utils/allocazioneNarrative';
+import { describePlanDestination } from '@/lib/utils/accumulationNarrative';
+import { classesWithTarget, countInBand, selectClassStripRows } from '@/lib/utils/accumulationPlanUtils';
 import { buildRebalanceReview } from '@/lib/utils/rebalanceReview';
 import { describeIdleReviewHead, listReviewWarnings } from '@/lib/utils/reviewNarrative';
 import { narrativeToText, type Narrative } from '@/lib/utils/narrative';
@@ -31,13 +33,17 @@ interface Case {
   reserveEur: number;
   inflowEur: number;
   saved: RebalanceBand;
+  method?: RebalanceRule['method'];
+  /** Price of a share of Azioni; 100 € without it. */
+  equityPrice?: number;
   trial?: RebalanceBand;
   model?: [number, number];
 }
 
 function read(input: Case) {
+  const priceOf = (id: string) => (id === 'conto' ? 1 : id === 'E' ? (input.equityPrice ?? 100) : 100);
   const asset = (id: string, euro: number, assetClass: Asset['assetClass']) =>
-    ({ id, userId: 'u1', ticker: id, name: id, type: assetClass === 'cash' ? 'cash' : 'etf', assetClass, currency: 'EUR', quantity: assetClass === 'cash' ? euro : euro / 100, currentPrice: assetClass === 'cash' ? 1 : 100 }) as Asset;
+    ({ id, userId: 'u1', ticker: id, name: id, type: assetClass === 'cash' ? 'cash' : 'etf', assetClass, currency: 'EUR', quantity: euro / priceOf(id), currentPrice: priceOf(id) }) as Asset;
   const allAssets = [asset('E', input.equity, 'equity'), asset('O', input.bonds, 'bonds'), asset('conto', input.cash, 'cash')];
   const { cash } = input.targets;
   const targets = {
@@ -58,22 +64,22 @@ function read(input: Case) {
     ],
     residualEur: 0, createdAt: new Date('2027-01-01'), updatedAt: new Date('2027-01-01'),
   };
-  const rule: RebalanceRule = { band: input.saved, method: 'excessOnly' };
+  const rule: RebalanceRule = { band: input.saved, method: input.method ?? 'excessOnly' };
   const band = input.trial ?? input.saved;
   const allocation = compareAllocations(allAssets, targets);
   const effects = resolvePlanEffects({
     plan, currentIndex: 1, allAssets, targets, compare: compareAllocations,
     trial: { band, byAssetClass: allocation.byAssetClass }, saved: { band: rule.band, byAssetClass: allocation.byAssetClass },
   });
-  const { counted, untargeted } = selectCountedGaps(summarizeClassGaps(allocation.byAssetClass), effects.page?.end);
-  const rows = buildPageBandRows({ gaps: counted, band, rule, marketValue: allocation.marketValue, effects });
-  const labels = untargeted.map((gap) => gap.label);
-  const verdict = buildAllocazioneVerdict({ hasAssets: true, excludedValue: 0, bandRows: rows, untargetedClasses: labels, rule, leverage: null, nextMoney: null, orphans: [] });
   const model = input.model && ({ userId: 'u1', origin: 'manual', updatedAt: new Date(0), weights: [{ assetId: 'E', targetPercentage: input.model[0] }, { assetId: 'O', targetPercentage: input.model[1] }] } as ModelPortfolio);
   const review = buildRebalanceReview({
     date: '2027-01-15', cashInEur: 0, rule, allocation, assets: allAssets, model: model ?? null, losses: [], activePlan: effects.review ?? null,
     deps: { valueOf, priceOf: (asset: Asset) => asset.currentPrice },
   });
+  const { counted, untargeted } = selectCountedGaps(summarizeClassGaps(allocation.byAssetClass), effects.page?.end);
+  const rows = buildPageBandRows({ gaps: counted, band, rule, marketValue: allocation.marketValue, effect: effects.page, review });
+  const labels = untargeted.map((gap) => gap.label);
+  const verdict = buildAllocazioneVerdict({ hasAssets: true, excludedValue: 0, bandRows: rows, untargetedClasses: labels, rule, leverage: null, nextMoney: null, orphans: [] });
   return {
     rows, verdict, review, rule, effects, untargeted: labels,
     sentence: plain(verdict.sentence), perClasse: plain(describeClasses(rows, labels)),
@@ -162,6 +168,75 @@ describe('B1: the band being tried never decides what the review sells (D-SP15)'
     const page = read({ ...base, saved: pp(2) });
     expect(page.sentence).toContain('alla revisione si vende fino a metà banda, 5.000 € di esposizione');
     expect(page.sentence).not.toContain('Con la tua regola');
+  });
+});
+
+describe('R1: a sale the engine refuses is never announced', () => {
+  const targets = { equity: 70, bonds: 30, cash: 0 };
+
+  it('«Taglia il sovrappeso»: 1.000 € in theory, two shares of 400 € in fact, under the minimum', () => {
+    // 20.000 €, Azioni 76%: half of ±2 is 71%, 5 points = 1.000 € = 2 shares = 800 €. February: 15.200 / 20.800 = 73,08%.
+    const base = { equity: 15200, bonds: 4800, cash: 0, targets, buy: { bonds: 8 }, reserveEur: 0, inflowEur: 800, equityPrice: 400, saved: pp(2) };
+    const page = read({ ...base, trial: pp(5) });
+    expect(page.review.orders).toEqual([]);
+    expect(page.review.skipped).toEqual([{ assetClass: 'equity', why: 'belowMinimum' }]);
+    expect(page.sentence).not.toContain('vend');
+    expect(page.cure('equity')).toBe('rientra con il piano da febbraio 2027, 73,1% a fine piano');
+    expect(page.verdict.tone).toBe('neutral');
+    // On the saved band the class stays out, and the reason is the engine's.
+    const saved = read(base);
+    expect(saved.sentence).toContain("alla revisione non si vende, l'ordine resterebbe sotto il minimo di 1.000 €");
+    expect(saved.sentence).not.toContain('di esposizione');
+  });
+
+  it('«Riporta al target»: 600 € to the target, under the minimum', () => {
+    const base = { equity: 7600, bonds: 2400, cash: 0, targets, buy: { bonds: 4 }, reserveEur: 0, inflowEur: 400, saved: pp(2), method: 'trade' as const };
+    expect(read(base).review.orders).toEqual([]);
+    expect(read({ ...base, trial: pp(5) }).sentence).not.toContain('vend');
+    expect(read(base).sentence).toContain('alla revisione non si vende');
+    expect(read(base).rows.some((row) => row.cure === 'sellToTarget')).toBe(false);
+  });
+
+  it('the amount said is the one the whole shares make', () => {
+    // 100.000 €, 5 points = 5.000 € = 12 shares of 400 € = 4.800 €.
+    const page = read({ equity: 76000, bonds: 24000, cash: 0, targets, buy: { bonds: 40 }, reserveEur: 0, inflowEur: 4000, equityPrice: 400, saved: pp(2) });
+    expect(page.review.orders[0].amountEur).toBe(4800);
+    expect(page.sentence).toContain('alla revisione si vende fino a metà banda, 4.800 € di esposizione');
+  });
+
+  it('«Solo versamenti» never says a sale', () => {
+    const page = read({ equity: 76000, bonds: 24000, cash: 0, targets, buy: { bonds: 40 }, reserveEur: 0, inflowEur: 4000, saved: pp(5), trial: pp(2), method: 'contributionsOnly' });
+    expect(page.review.orders).toEqual([]);
+    expect(page.sentence).toContain('nessuna vendita');
+  });
+});
+
+describe('R2: a class held with a target of 0 today and a positive one at the end', () => {
+  it('counts at the end, and is not sold today', () => {
+    // 9.000 € under a fixed 10.000 € of cash: Azioni 33,3% against 0. February: 14.000 €, Azioni 21,43% against 14,29%.
+    const page = read({ equity: 3000, bonds: 0, cash: 6000, targets: { equity: 50, bonds: 50, cash: { fixed: 10000 } }, buy: { bonds: 10 }, reserveEur: 10000, inflowEur: 5000, saved: pp(5) });
+    expect(page.rows.find((row) => row.assetClass === 'equity')!.planEnd!.targetPercentage).toBeCloseTo(14.29, 2);
+    expect(summarizeBandRows(page.rows).total).toBe(3);
+    expect(page.review.orders).toEqual([]);
+    expect(page.sentence).toContain('oggi il target è 0%, quindi alla revisione non si vende');
+    expect(page.sentence).not.toContain('di esposizione');
+    expect(page.cure('equity')).toMatch(/^oggi il target è 0%, quindi alla revisione non si vende · con il piano: 21,4%/);
+    expect(plain(describeIdleReviewHead(page.review, '2027-03-31', page.rule, true))).toContain('nessuna classe con un target oggi è sopra la banda');
+  });
+});
+
+describe('R3: one denominator, the classes with a target today or at the end', () => {
+  it('a class that loses its target on the way stays in both counts', () => {
+    // Today 12.000 €, cash fixed at 10.000: 83,33 · 8,33 · 8,33. At the end 10.000 €: cash 90% against 100%, bonds 10% against 0.
+    const entry = (currentPct: number, targetPct: number) => ({ currentPct, targetPct, driftPp: currentPct - targetPct, outOfBand: Math.abs(currentPct - targetPct) > 5 });
+    const today = { cash: entry(75, 83.33), equity: entry(25, 8.33), bonds: entry(0, 8.33) };
+    const end = { index: 2, month: '2027-02' as const, source: 'projected' as const, byClass: { cash: entry(90, 100), equity: entry(0, 0), bonds: entry(10, 0) } };
+    const gaps = Object.entries(today).map(([assetClass, e]) => ({ assetClass, label: assetClass, currentPercentage: e.currentPct, targetPercentage: e.targetPct, differencePp: e.driftPp, differenceValue: 0, currentValue: e.currentPct * 120, action: 'OK' as const, dormant: false }));
+    const count = countInBand(end, classesWithTarget(today));
+    expect(count).toEqual({ inBand: 1, total: 3 });
+    expect(selectCountedGaps(gaps, end).counted).toHaveLength(count.total);
+    const strip = selectClassStripRows([end], today, 1, pp(5));
+    expect(plain(describePlanDestination(strip, count))).toBe('A fine piano 1 classe su 3 è in banda: Obbligazioni finisce sopra, Liquidità resta sotto.');
   });
 });
 

@@ -148,14 +148,15 @@ export function describeReviewHead(result: ReviewResult, ctx: ReviewWordsContext
 
 /**
  * D-SP7: the head of a review that is not due and has nothing to sell, beside an active plan (which does the buying):
- * «Prossima revisione 31 dicembre. Oggi non c'è niente da vendere: nessuna classe è sopra la banda.»
+ * «Prossima revisione 31 dicembre. Oggi non c'è niente da vendere: nessuna classe è sopra la banda.» `aboveWithoutTarget`:
+ * the page shows one above whose target is 0 today, which the engine never sells.
  */
-export function describeIdleReviewHead(result: ReviewResult, dueDate: string, rule: RebalanceRule): Narrative {
+export function describeIdleReviewHead(result: ReviewResult, dueDate: string, rule: RebalanceRule, aboveWithoutTarget = false): Narrative {
   const why = skippedSentence(result, rule);
   return [
     prose('Prossima revisione '),
     figure(dayAndMonth(dueDate)),
-    prose(`. Oggi non c'è niente da vendere${why.length > 0 ? '.' : ': nessuna classe è sopra la banda.'}`),
+    prose(`. Oggi non c'è niente da vendere${why.length > 0 ? '.' : `: nessuna classe${aboveWithoutTarget ? ' con un target oggi' : ''} è sopra la banda.`}`),
     ...why,
   ];
 }

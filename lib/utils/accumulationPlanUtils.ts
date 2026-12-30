@@ -917,6 +917,8 @@ export interface ClassStripRow {
   finalPct: number;
   /** The effective target and band at the end of the plan: what `endState` is read against. */
   targetPct: number;
+  /** It has a target today or at the end: it is in the count (`countInBand`); else it is only named. */
+  counted: boolean;
   bandPp: number;
   endState: ClassBandState;
   currentDriftPp: number;
@@ -957,10 +959,18 @@ export function rebandPoint(point: ClassTrajectoryPoint, band: RebalanceBand): C
   return { ...point, byClass };
 }
 
-/** `N` and `P` of § 5.6: the classes with a target above zero, and how many of them are in band at `point`. */
-export function countInBand(point: ClassTrajectoryPoint): { inBand: number; total: number } {
-  const withTarget = Object.values(point.byClass).filter((entry) => entry && entry.targetPct > 0);
-  return { inBand: withTarget.filter((entry) => !entry!.outOfBand).length, total: withTarget.length };
+/** The classes with a target in a point: what `countInBand` takes as today's. */
+export function classesWithTarget(byClass: ClassTrajectoryPoint['byClass']): string[] {
+  return Object.keys(byClass).filter((key) => (byClass[key as AssetClass]?.targetPct ?? 0) > 0);
+}
+
+/**
+ * `N` and `P` of § 5.6: the classes with a target today (`targetedToday`) or at `point`, and how many of them are in band
+ * there. The union, as in Bilanciamento (D-SP37): under a fixed cash target a class can gain or lose its own on the way.
+ */
+export function countInBand(point: ClassTrajectoryPoint, targetedToday: readonly string[]): { inBand: number; total: number } {
+  const counted = [...new Set([...targetedToday, ...classesWithTarget(point.byClass)])];
+  return { inBand: counted.filter((key) => !point.byClass[key as AssetClass]?.outOfBand).length, total: counted.length };
 }
 
 const EMPTY_CLASS = { currentPct: 0, targetPct: 0, driftPp: 0, outOfBand: false };
@@ -990,6 +1000,7 @@ export function selectClassStripRows(
       currentPct: now.currentPct,
       finalPct: final.currentPct,
       targetPct: final.targetPct,
+      counted: now.targetPct > 0 || final.targetPct > 0,
       bandPp: bandForTarget(band, final.targetPct),
       endState: classBandState({ difference: final.driftPp, targetPercentage: final.targetPct }, band),
       currentDriftPp: now.driftPp,

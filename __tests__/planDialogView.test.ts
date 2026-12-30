@@ -177,7 +177,7 @@ describe('«Cosa cambia»', () => {
   });
 
   it('a class with no target never counts, however much it weighs', () => {
-    expect(countInBand(point(0, { equity: [90, 90], crypto: [10, 0, true] }))).toEqual({ inBand: 1, total: 1 });
+    expect(countInBand(point(0, { equity: [90, 90], crypto: [10, 0, true] }), [])).toEqual({ inBand: 1, total: 1 });
   });
 
   it('the money, its parts and what is taken off first', () => {

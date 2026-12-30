@@ -587,9 +587,10 @@ export default function AllocationPage() {
         : null,
     [pacActive, savedPlan, model, targets, livePlan?.live, activeTab, allAssets, rebalanceRule.band, planToday, planTransactions, planIgnored],
   );
+  const targetedToday = useMemo(() => gaps.filter((gap) => gap.targetPercentage > 0).map((gap) => gap.assetClass), [gaps]);
   const withModel = useMemo(
-    () => (planEffect && modelEnd ? { plan: planEffect.inBand, model: countInBand(rebandPoint(modelEnd, band)) } : null),
-    [planEffect, modelEnd, band],
+    () => (planEffect && modelEnd ? { plan: planEffect.inBand, model: countInBand(rebandPoint(modelEnd, band), targetedToday) } : null),
+    [planEffect, modelEnd, band, targetedToday],
   );
   // ─── The review's proposal (RC2's engine, on the page's own allocation and the SAVED rule) ─────
   const labelOfAsset = useMemo(() => {
@@ -623,8 +624,8 @@ export default function AllocationPage() {
 
   // The states of the classes against the band (D-RB5): the verdict, the ring, «Fuori banda», Per classe.
   const bandRows = useMemo(
-    () => buildPageBandRows({ gaps: countedGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, effects: planEffects }),
-    [countedGaps, band, rebalanceRule, bandedAllocation, planEffects],
+    () => buildPageBandRows({ gaps: countedGaps, band, rule: rebalanceRule, marketValue: bandedAllocation?.marketValue ?? 0, effect: planEffect, review: reviewResult }),
+    [countedGaps, band, rebalanceRule, bandedAllocation, planEffect, reviewResult],
   );
   const bandSummary = useMemo(() => summarizeBandRows(bandRows), [bandRows]);
   const classStates = useMemo(
@@ -928,7 +929,7 @@ export default function AllocationPage() {
     };
   } else if (reviewResult && pacActive && reviewCalendar?.state === 'notDue' && reviewResult.orders.length === 0) {
     // D-SP7: nothing to sell, the plan buys, the review is not due: when it is, and the carry-forward it will use.
-    reviewReading = describeIdleReviewHead(reviewResult, reviewCalendar.dueDate, rebalanceRule);
+    reviewReading = describeIdleReviewHead(reviewResult, reviewCalendar.dueDate, rebalanceRule, bandRows.some((row) => row.noSaleWhy === 'noTarget'));
     reviewPanel = {
       warnings: listReviewWarnings(reviewResult),
       losses: {

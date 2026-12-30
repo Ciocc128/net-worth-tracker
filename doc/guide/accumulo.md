@@ -211,7 +211,7 @@ Firebase: ogni dipendenza dal portafoglio vivo è iniettata (`PlanDeps.valueOf`/
   con oggi, fine piano, target e stato finale, poi il riquadro del modello, poi il grafico «Scostamento dal target, mese per
   mese». «Oggi» è `readTodayClasses` sul portafoglio di adesso, mai la stima a fine mese; target, banda e stato sono quelli
   dell'ultimo punto della traiettoria. L'ambra segna la classe che FINISCE fuori banda, anche se oggi è dentro. Una classe
-  dormiente (niente oggi, né target, né a fine piano) non ha riga. `countInBand` conta le classi con un target ed è l'unica
+  dormiente (niente oggi, né target, né a fine piano) non ha riga. `countInBand` conta le classi con un target oggi o a fine piano ed è l'unica
   fonte di «N su M» per tile, catena, finestra e Bilanciamento; `describePlanDestination` scrive la lettura.
 - **Il riquadro del modello**: `projectModelEnd` (`planModelOutcome.ts`) proietta il piano con i pesi del modello per la stessa
   strada della finestra «Cambia il piano», così le due cifre coincidono; `null` se piano e modello coincidono o la

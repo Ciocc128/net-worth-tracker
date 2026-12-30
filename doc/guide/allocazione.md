@@ -348,7 +348,8 @@ Dossier `doc/ribilanciamento-2027/README.md` § 5.3–5.6, § 9.1, D-RB5–D-RB9
   (`describeIdleReviewHead`, `describePlanBuys`). Without an active plan nothing changes.
   Two rules from its review (dossier § 18): the classes that count are those with a target today OR at the plan's end, one held
   without a target is named apart (`selectCountedGaps`); a band being tried decides states and reentries, never what the review
-  sells, which is the saved band's (`buildPageBandRows`, cure `noSaleByRule`, `ruleSale`). Tests:
+  sells: `buildPageBandRows` reads that from the engine's orders and skips (`buildRebalanceReview`; cure `noSale` + `noSaleWhy`,
+  `ruleSale`), and must never work a sale out again from the drift. Tests:
   `allocazionePlanVerdict.test.ts`, `allocazionePlanReview.test.ts`.
 - **Three states per class**, ONE predicate `classBandState(data, band)` → `in | below | above`, the edge in band (the
   same strict comparison as `deriveAction`). `excessToHalfBand` = `(x − (T + b/2)) / 100 × M` on a CONSTANT base, euro

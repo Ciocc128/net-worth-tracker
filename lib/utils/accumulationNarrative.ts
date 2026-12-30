@@ -506,7 +506,7 @@ export function describeClassStripItem(row: Omit<ClassStripRow, 'reentryMonth'>)
  * on the classes with a target; one without a target that the reader still holds is said apart.
  */
 export function describePlanDestination(rows: ClassStripRow[], count: { inBand: number; total: number }): Narrative {
-  const targeted = rows.filter((row) => row.targetPct > 0);
+  const targeted = rows.filter((row) => row.counted);
   const labelsOf = (list: ClassStripRow[]) => listInItalian(list.map((row) => ASSET_CLASS_LABELS[row.assetClass] ?? row.assetClass));
   const clauses = (['above', 'below'] as const).flatMap((side) => {
     const ending = targeted.filter((row) => row.endState === side);
@@ -519,7 +519,7 @@ export function describePlanDestination(rows: ClassStripRow[], count: { inBand: 
     ];
   });
   const { count: said, verb } = classesInBand(count);
-  const untargeted = rows.filter((row) => row.targetPct <= 0 && row.endState !== 'in');
+  const untargeted = rows.filter((row) => !row.counted && row.endState !== 'in');
   return [
     { text: 'A fine piano ' },
     { text: said, mono: true },

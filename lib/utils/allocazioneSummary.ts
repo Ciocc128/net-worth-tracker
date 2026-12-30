@@ -12,6 +12,7 @@
 
 import type { AllocationData, Asset, AssetAllocationTarget, AssetClass } from '@/types/assets';
 import type { ExposureEntry, ExposureViewData, PortfolioExposureData } from '@/types/exposure';
+import type { ReviewResult } from '@/lib/utils/rebalanceReview';
 import {
   ASSET_CLASS_CHART_INDEX,
   ASSET_CLASS_LABELS,
@@ -255,9 +256,9 @@ export function offTargetGaps(gaps: ClassGap[]): ClassGap[] {
  *  - `endsBelow`: above the band, but the active plan takes it under: change the plan, never sell (D-SP17);
  *  - `planShort`: below the band, and the active plan does not leave it inside: its purchases are the plan's, so the
  *    cure is the plan, not an order (D-SP7);
- *  - `noSaleByRule`: above the band being TRIED beside an active plan, but the review, on the saved one, sells nothing.
+ *  - `noSale`: above the band beside an active plan, but the review sells nothing of it (`noSaleWhy`).
  */
-export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort' | 'noSaleByRule';
+export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort' | 'noSale';
 
 export interface ClassBandRow {
   assetClass: string;
@@ -278,6 +279,8 @@ export interface ClassBandRow {
   reentryMonth: MonthKey | null;
   /** Where the active plan leaves the class, against this row's band; null without an active plan. */
   planEnd: { percentage: number; targetPercentage: number; state: ClassBandState; month: MonthKey } | null;
+  /** Only with `cure === 'noSale'`: the engine's reason, a target of 0 today, or the saved band (`rule`). */
+  noSaleWhy?: 'belowMinimum' | 'noCandidate' | 'coveredByOtherSale' | 'noTarget' | 'rule';
   /** The sale the review makes on the SAVED band while the band being tried says none (D-SP15); absent otherwise. */
   ruleSale?: { cure: 'sellToHalfBand' | 'sellToTarget'; excessEur: number };
 }
@@ -353,25 +356,35 @@ export function selectCountedGaps(gaps: ClassGap[], end?: PlanEnd): { counted: C
 }
 
 /**
- * The rows of Bilanciamento. The band being tried decides the states and what the plan brings back; what the REVIEW sells
- * is decided by the saved band alone (D-SP15), as its engine does: a trial neither announces a sale nor hides one.
+ * The rows of Bilanciamento. The band being tried decides the states and what the plan brings back; beside a plan, what
+ * the review sells is read from its ENGINE's orders and never worked out again here: the saved band (D-SP15), whole shares,
+ * the minimum order and a target of 0 today can each cancel a sale that the class's drift alone would announce.
  */
 export function buildPageBandRows(
-  input: Omit<ClassBandInput, 'reentries' | 'endsBelow' | 'end'> & { effects: { page?: PlanEffect; review?: PlanEffect } },
+  input: Omit<ClassBandInput, 'reentries' | 'endsBelow' | 'end'> & {
+    effect?: PlanEffect;
+    /** The review on the page's allocation and the saved rule (`buildRebalanceReview`); null while it cannot be computed. */
+    review: Pick<ReviewResult, 'orders' | 'skipped'> | null;
+  },
 ): ClassBandRow[] {
-  const { effects, ...page } = input;
-  const rows = buildClassBandRows({ ...page, ...effects.page });
-  if (!effects.page || !effects.review) return rows;
-  const saved = new Map(buildClassBandRows({ ...page, band: input.rule.band, ...effects.review }).map((row) => [row.assetClass, row]));
+  const { effect, review, ...page } = input;
+  const rows = buildClassBandRows({ ...page, ...effect });
+  if (!effect || !review) return rows;
   return rows.map((row) => {
-    const rule = saved.get(row.assetClass);
-    if (!rule) return row;
-    const ruleSale = rule.cure === 'sellToHalfBand' || rule.cure === 'sellToTarget' ? { cure: rule.cure, excessEur: rule.excessEur } : null;
-    if (row.cure === 'sellToHalfBand' || row.cure === 'sellToTarget' || row.cure === 'belowMinimum') {
-      if (ruleSale) return { ...row, ...ruleSale };
-      return rule.cure === row.cure ? row : { ...row, cure: 'noSaleByRule', excessEur: 0 };
+    const sales = review.orders.filter((order) => order.side === 'sell' && order.reason.assetClass === row.assetClass);
+    const announces = row.cure === 'sellToHalfBand' || row.cure === 'sellToTarget' || row.cure === 'belowMinimum';
+    if (sales.length > 0) {
+      const soldPp = Math.max(...sales.map((order) => order.reason.fromPct)) - Math.min(...sales.map((order) => order.reason.toPct));
+      const cure = sales[0].reason.kind === 'sellToTarget' ? 'sellToTarget' : 'sellToHalfBand';
+      const sale = { cure, excessEur: (soldPp / 100) * page.marketValue } as const;
+      return announces ? { ...row, ...sale } : { ...row, ruleSale: sale };
     }
-    return ruleSale ? { ...row, ruleSale } : row;
+    if (!announces) return row;
+    const why = review.skipped.find((entry) => entry.assetClass === row.assetClass)?.why;
+    const onTrial = row.bandPp !== bandForTarget(page.rule.band, row.targetPercentage);
+    if (row.cure === 'belowMinimum' && why === 'belowMinimum' && !onTrial) return row;
+    const noSaleWhy = why === 'belowMinimum' || why === 'noCandidate' || why === 'coveredByOtherSale' ? why : row.targetPercentage <= 0 ? 'noTarget' : 'rule';
+    return { ...row, cure: 'noSale', noSaleWhy, excessEur: 0 };
   });
 }
 
@@ -469,11 +482,12 @@ export function resolvePlanEffects(input: {
     const outOfBand = states.filter(({ state }) => state !== 'in').map(({ assetClass }) => assetClass);
     const trajectory = projected.map((point) => rebandPoint(point, band));
     const end = trajectory[trajectory.length - 1];
+    const today = Object.keys(byAssetClass).filter((assetClass) => byAssetClass[assetClass].targetPercentage > 0);
     return {
       reentries: findBandReentries({ trajectory, currentIndex, outOfBand }),
       endsBelow: findClassesEndingBelow(trajectory, states.filter(({ state }) => state === 'above').map(({ assetClass }) => assetClass)),
       end: { month, byClass: end.byClass },
-      inBand: countInBand(end),
+      inBand: countInBand(end, today),
     };
   };
   return { page: read(input.trial), review: read(input.saved) };

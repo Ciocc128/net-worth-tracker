@@ -211,7 +211,7 @@ describe('describeAccumulationReadFailure', () => {
 
 /** A class today and at the end of the plan, on a ±5 band. */
 const stripRow = (assetClass: ClassStripRow['assetClass'], today: number, final: number, targetPct: number): ClassStripRow => ({
-  assetClass, currentPct: today, finalPct: final, targetPct, bandPp: 5, currentDriftPp: today - targetPct,
+  assetClass, currentPct: today, finalPct: final, targetPct, counted: targetPct > 0, bandPp: 5, currentDriftPp: today - targetPct,
   outOfBandNow: Math.abs(today - targetPct) > 5, endState: final > targetPct + 5 ? 'above' : final < targetPct - 5 ? 'below' : 'in',
 });
 
@@ -242,7 +242,7 @@ describe('describePlanDestination (D-SP4)', () => {
   it('counts only the classes with a target, and names one held without', () => {
     const rows = [stripRow('equity', 70, 70, 70), stripRow('crypto', 9, 8, 0)];
     const end = { index: 1, month: '2027-01' as const, source: 'projected' as const, byClass: Object.fromEntries(rows.map((row) => [row.assetClass, { currentPct: row.finalPct, targetPct: row.targetPct, driftPp: row.finalPct - row.targetPct, outOfBand: row.endState !== 'in' }])) };
-    const { inBand, total } = countInBand(end);
+    const { inBand, total } = countInBand(end, ['equity']);
     expect(read(rows, inBand, total)).toBe('A fine piano 1 classe su 1 è in banda. Criptovalute non ha un target.');
   });
 });

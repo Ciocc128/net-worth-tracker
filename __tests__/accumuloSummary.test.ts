@@ -211,7 +211,7 @@ describe('stepTrajectoryCursor (PT6)', () => {
 /** The class rows of an active plan: out of band today, inside at its end. */
 const rowsWith = (rows: Record<string, { currentPct: number; targetPct: number; outOfBand: boolean }>): ClassStripRow[] =>
   Object.entries(rows).map(([assetClass, row]) => ({
-    assetClass: assetClass as ClassStripRow['assetClass'], currentPct: row.currentPct, targetPct: row.targetPct, finalPct: row.targetPct, bandPp: 2,
+    assetClass: assetClass as ClassStripRow['assetClass'], currentPct: row.currentPct, targetPct: row.targetPct, counted: row.targetPct > 0, finalPct: row.targetPct, bandPp: 2,
     endState: 'in', currentDriftPp: row.currentPct - row.targetPct, outOfBandNow: row.outOfBand,
   }));
 

@@ -6,7 +6,7 @@ import type { Asset, AssetClass } from '@/types/assets';
 import type { MonthKey, PlanDisposal, PlanPosition } from '@/types/accumulationPlan';
 import { DELETED_INSTRUMENT_LABEL, monthLabelLong } from './accumulationNarrative';
 import type { LineMatch } from './accumulationPlanMatching';
-import { countInBand, isBought, liveClassEntries, monthIndexOf, planBaseEur, proceedsOfDisposal, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps } from './accumulationPlanUtils';
+import { classesWithTarget, countInBand, isBought, liveClassEntries, monthIndexOf, planBaseEur, proceedsOfDisposal, type ClassTrajectoryPoint, type DraftPreview, type PlanDeps } from './accumulationPlanUtils';
 import type { UsableLiquidity } from './accumulationPlanUtils';
 import { getAssetDisplayTicker } from './assetDisplay';
 import { cachedFormatCurrencyEUR, formatNumberIt } from './formatters';
@@ -241,7 +241,7 @@ export interface PlanChange {
   month: MonthKey | null;
   installmentBeforeEur: number | null;
   installmentAfterEur: number;
-  /** Classes with a target above zero in band (§ 5.6): the plan's end, or today for a new plan's left column. */
+  /** Classes with a target, today or at the end, in band (§ 5.6): the plan's end, or today for a new plan's left column. */
   inBandBefore: { inBand: number; total: number };
   inBandAfter: { inBand: number; total: number };
   classes: ClassChange[];
@@ -254,14 +254,15 @@ const lastPoint = (preview: DraftPreview): ClassTrajectoryPoint => preview.traje
 export function summarizePlanChange(now: DraftPreview | null, after: DraftPreview): PlanChange {
   const left = now ? lastPoint(now) : after.trajectory[0];
   const right = lastPoint(after);
+  const today = classesWithTarget(after.trajectory[0].byClass);
   const entries = new Map([...liveClassEntries(left), ...liveClassEntries(right)]);
   const read = (entry: { currentPct: number; outOfBand: boolean } | undefined) => (entry ? { pct: entry.currentPct, outOfBand: entry.outOfBand } : null);
   return {
     month: after.schedule.installments[0]?.month ?? null,
     installmentBeforeEur: now ? totalOf(now) : null,
     installmentAfterEur: totalOf(after),
-    inBandBefore: countInBand(left),
-    inBandAfter: countInBand(right),
+    inBandBefore: countInBand(left, today),
+    inBandAfter: countInBand(right, today),
     classes: [...entries]
       .map(([assetClass, entry]) => ({ assetClass, targetPct: entry.targetPct, before: read(left.byClass[assetClass]), after: read(right.byClass[assetClass]) }))
       .sort((a, b) => b.targetPct - a.targetPct || (b.after?.pct ?? 0) - (a.after?.pct ?? 0)),

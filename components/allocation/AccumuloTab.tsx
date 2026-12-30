@@ -24,7 +24,7 @@ import type { Asset, AssetAllocationTarget } from '@/types/assets';
 import type { RebalanceBand, RebalanceMethod } from '@/lib/utils/allocationUtils';
 import { compareAllocations } from '@/lib/services/assetAllocationService';
 import { calculateAssetValue } from '@/lib/services/assetService';
-import { countInBand, projectClassTrajectory, readTodayClasses, rebandPoint, selectClassStripRows, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
+import { classesWithTarget, countInBand, projectClassTrajectory, readTodayClasses, rebandPoint, selectClassStripRows, type ClassTrajectoryPoint } from '@/lib/utils/accumulationPlanUtils';
 import {
   ACCUMULO_SECTION_IDS,
   isPlanDone,
@@ -281,8 +281,8 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
                         plan={plan}
                         trajectory={trajectory}
                         rows={classRows}
-                        endInBand={countInBand(trajectory[trajectory.length - 1])}
-                        model={difference && difference.count > 0 ? { weightsDiffer: difference.weightsDiffer, inBand: modelEnd && countInBand(rebandPoint(modelEnd, band)), onRevise: isDemo ? null : () => setRevising('model'), canRevise } : null}
+                        endInBand={countInBand(trajectory[trajectory.length - 1], classesWithTarget(todayClasses))}
+                        model={difference && difference.count > 0 ? { weightsDiffer: difference.weightsDiffer, inBand: modelEnd && countInBand(rebandPoint(modelEnd, band), classesWithTarget(todayClasses)), onRevise: isDemo ? null : () => setRevising('model'), canRevise } : null}
                         currentIndex={currentIndex}
                         band={band}
                         onUnfilled={handleUnfilled}

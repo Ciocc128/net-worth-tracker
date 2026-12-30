@@ -331,8 +331,8 @@ function verdictCureClause(row: ClassBandRow, subject: ClassSubject, rule: Rebal
       return [prose(`il piano non ${pronoun} riporta in banda`)];
     case 'endsBelow':
       return [prose(`il piano di accumulo ${pronoun} porta sotto la banda, quindi conviene cambiare il piano, non vendere`)];
-    case 'noSaleByRule':
-      return [prose('con la tua regola alla revisione non si vende')];
+    case 'noSale':
+      return [prose(noSaleClause(row, rule))];
     case 'none':
       return [];
   }
@@ -350,6 +350,22 @@ function classStateSentence(row: ClassBandRow, rule: RebalanceRule): Narrative {
     ...verdictCureClause(row, subject, rule),
     prose('.'),
   ];
+}
+
+/** Why the review sells nothing of a class above the band, in the engine's own reasons. */
+function noSaleClause(row: ClassBandRow, rule: RebalanceRule): string {
+  switch (row.noSaleWhy) {
+    case 'belowMinimum':
+      return `alla revisione non si vende, l'ordine resterebbe sotto il minimo di ${cachedFormatCurrencyEUR(resolveMinSaleEur(rule), true)}`;
+    case 'noCandidate':
+      return 'alla revisione non si vende, non c\'è uno strumento da vendere';
+    case 'coveredByOtherSale':
+      return 'alla revisione bastano le altre vendite';
+    case 'noTarget':
+      return 'oggi il target è 0%, quindi alla revisione non si vende';
+    default:
+      return 'con la tua regola alla revisione non si vende';
+  }
 }
 
 /** « Con la tua regola, però, alla revisione le azioni si vendono fino a metà banda, 5.000 € di esposizione.»: the sale a trial band hides. */
@@ -397,7 +413,7 @@ function stateHeadline(group: ClassBandRow[], review?: AllocazioneReviewInput | 
     case 'reenter':
     case 'endsBelow':
     case 'planShort':
-    case 'noSaleByRule':
+    case 'noSale':
       // Only an active plan has these cures, and with one the headline is `planHeadline`'s.
       return `${names} ${where}.`;
     case 'none':
@@ -1122,8 +1138,8 @@ function describeOwnCure(row: ClassBandRow, rule: RebalanceRule): string {
       return `rientra con il piano da ${reentryWhen(row)}`;
     case 'endsBelow':
       return 'non si vende, si cambia il piano';
-    case 'noSaleByRule':
-      return 'con la tua regola alla revisione non si vende';
+    case 'noSale':
+      return noSaleClause(row, rule);
     case 'planShort':
     case 'none':
       return '';
