@@ -23,6 +23,8 @@ import { TypedNumberField } from '@/components/ui/typed-number-field';
 import { MIN_SALE, MIN_SALE_FIELD_ID, RULE_BAND_FIELD_ID } from '@/lib/utils/targetsDraft';
 import type { TypedFigure } from '@/lib/utils/numberInput';
 import { Tile } from '@/components/ui/tile';
+import { Button } from '@/components/ui/button';
+import { TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { BandToggle } from '@/components/allocation/BandToggle';
 import { describeRebalanceMethod, describeRebalanceRule } from '@/lib/utils/allocazioneNarrative';
@@ -30,6 +32,9 @@ import { DEFAULT_MIN_SALE_EUR, DEFAULT_REVIEW_EVERY, resolveReviewEvery, type Re
 import { describeReviewCadence } from '@/lib/utils/reviewNarrative';
 import { reviewStatus } from '@/lib/utils/reviewCalendar';
 import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+
+/** At 390 a pill of long labels wraps: scrolled, the last ones were out of sight. */
+const WRAP_PILL_CLASS = 'flex-wrap justify-start rounded-3xl';
 
 const EVERY_OPTIONS: SegmentedPillOption<ReviewEvery>[] = [
   { value: 'month', label: 'Mensile' },
@@ -58,6 +63,8 @@ interface RegolaTileProps {
   disabled?: boolean;
   /** The date of the last confirmed review (`null` = none): the next review's date under the cadence pill. */
   lastReviewDate?: string | null;
+  /** «Chiudi»: back to the read tile. Absent while the rule is edited but not saved (the bar is the way out). */
+  onClose?: () => void;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -69,7 +76,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, disabled = false, lastReviewDate = null, bandTyped, minSaleTyped, refused = false }: RegolaTileProps) {
+export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, disabled = false, lastReviewDate = null, bandTyped, minSaleTyped, refused = false, onClose }: RegolaTileProps) {
   const methodHelpId = useId();
   const everyHelpId = useId();
   const every = resolveReviewEvery(rule);
@@ -112,6 +119,7 @@ export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, di
               value={rule.method}
               onChange={onMethodChange}
               ariaLabel="Come ribilanci"
+              className={WRAP_PILL_CLASS}
               disabled={disabled}
             />
           </div>
@@ -156,6 +164,7 @@ export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, di
               value={every}
               onChange={(value) => onChange(withEvery(rule, value))}
               ariaLabel="Ogni quanto rivedi"
+              className={WRAP_PILL_CLASS}
               disabled={disabled}
             />
           </div>
@@ -164,6 +173,13 @@ export function RegolaTile({ rule, onChange, isDefault, largestTarget = null, di
           </div>
         </Row>
       </div>
+      {onClose && (
+        <div className="mt-auto flex border-t border-border pt-3.5">
+          <Button variant="outline" className={TILE_ACTION_CLASS} onClick={onClose}>
+            Chiudi
+          </Button>
+        </div>
+      )}
       <div className="sr-only" role="status" aria-live="polite">
         <NarrativeText segments={describeRebalanceRule(rule, isDefault)} />
       </div>

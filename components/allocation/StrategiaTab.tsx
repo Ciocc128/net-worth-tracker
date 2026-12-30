@@ -10,6 +10,10 @@
  *
  * One grid, two columns that end on the same line (TB1, doc/tile-senza-buchi/README.md; `CELL_CLASS` below).
  *
+ * READ first (D-SP5, doc/accumulo-semplice § 6): the targets are a table and the rule is words; «Modifica i
+ * target» and «Modifica la regola» open the fields, and «Effetto dei target» with them. An unsaved draft
+ * opens its tile by itself, so a change is never out of sight.
+ *
  * No verdict: a surface of settings (The Declaration-Tile Rule); the strip is its summary. Below
  * `desktop:` one column with no composition (every tile is a form); «Effetto dei target» is a closed row there (`useMobileSections`, AR6).
  *
@@ -39,6 +43,7 @@ import {
   DEFAULT_REBALANCE_RULE,
   normalizeRebalanceRule,
   resolveMinSaleEur,
+  resolveReviewEvery,
   partitionByAllocationRole,
   rebalanceRulesEqual,
   sumTradableByClass,
@@ -58,6 +63,9 @@ import { describeRiskFreeOrigin, describeStrategiaTargets, describeTargetProblem
 import {
   composeTargets,
   findSliceTargetProblem,
+  isTargetsDirty,
+  MIN_SALE_FIELD_ID,
+  RULE_BAND_FIELD_ID,
   resolveFormulaSplit,
   resolveTargetSource,
   sumClassTargets,
@@ -66,6 +74,17 @@ import {
   type TargetSource,
 } from '@/lib/utils/targetsDraft';
 import { STRATEGIA_ANCHORS } from '@/lib/utils/allocationChain';
+import {
+  buildStrategiaClassTable,
+  describeRuleSummary,
+  isModelCoherent,
+  listRuleRows,
+  STRATEGIA_MODEL_COHERENT_READING,
+} from '@/lib/utils/strategiaRead';
+import { assessSavedModelCoherence, modelClassMix } from '@/lib/utils/modelPortfolio';
+import { reviewStatus } from '@/lib/utils/reviewCalendar';
+import { getItalyDateIso } from '@/lib/utils/dateHelpers';
+import { RuleReadTile, TargetReadTile } from '@/components/allocation/strategia/StrategiaRead';
 import { isPlanDone } from '@/lib/utils/accumuloSummary';
 import type { TargetsDraftController } from '@/lib/hooks/useTargetsDraft';
 import type { LiveAccumulo } from '@/lib/hooks/useLiveAccumuloPlan';
@@ -89,13 +108,22 @@ import { ObiettiviDialog } from '@/components/allocation/ObiettiviDialog';
 /** Below `desktop:` «Effetto dei target» is the page's one closed row. A module constant (see `useMobileSections`). */
 const STRATEGIA_SECTIONS = [{ id: STRATEGIA_EFFECT_SECTION_ID, eyebrow: 'Effetto dei target' }] as const;
 
+/** Read (D-SP5): two rows of two, each pair ending on the same line. */
+const READ_CELL_CLASS = {
+  target: 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-1',
+  rule: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-1',
+  effect: '',
+  model: 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-2',
+  criteria: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-2',
+} as const;
+
 /**
- * Each tile's rows in the grid at `desktop:` (D-TL1, doc/tile-senza-buchi/README.md § 5): two columns that end on the
+ * Editing, each tile's rows at `desktop:` (D-TL1, doc/tile-senza-buchi/README.md § 5): two columns that end on the
  * same line. `rule` and `criteria` own the first and the last row, `target` ends with the second: each keeps its
  * height, and the slack falls on the third, the grid's one `1fr`, where the effect and the model are (all `auto`, the
  * browser would split it with the second and stretch the targets beside a model that needed the room).
  */
-const CELL_CLASS = {
+const EDIT_CELL_CLASS = {
   target: 'desktop:col-span-7 desktop:col-start-1 desktop:row-start-1 desktop:row-span-2',
   rule: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-1',
   effect: 'desktop:col-span-5 desktop:col-start-8 desktop:row-start-2 desktop:row-span-2',
@@ -220,6 +248,33 @@ export function StrategiaTab({
     return () => window.cancelAnimationFrame(frame);
   }, [pendingFocus, dispatch]);
 
+  // ─── Read or edit (D-SP5) ─────────────────────────────────────────────────────────────────
+  const [editingTargets, setEditingTargets] = useState(false);
+  const [editingRule, setEditingRule] = useState(false);
+  const ruleDirty = draft.loaded && !rebalanceRulesEqual(slice.rebalanceRule, draft.saved.rebalanceRule);
+  const targetsDirty =
+    draft.loaded &&
+    isTargetsDirty({ ...slice, rebalanceRule: draft.saved.rebalanceRule, bandTyped: draft.saved.bandTyped, minSaleTyped: draft.saved.minSaleTyped }, draft.saved);
+  const focusOnRule = pendingFocus === RULE_BAND_FIELD_ID || pendingFocus === MIN_SALE_FIELD_ID;
+  // Latched during render: an unsaved change (kept by the page across a visit to another view) opens
+  // its tile, as does the field «Salva i target» refused; typing the old value back does not close it.
+  // A rule text that cannot be saved yet (the draft is dirty, neither half differs) is the rule's.
+  if (!editingTargets && (targetsDirty || (pendingFocus !== null && !focusOnRule))) setEditingTargets(true);
+  if (!editingRule && (ruleDirty || (dirty && !targetsDirty) || focusOnRule)) setEditingRule(true);
+  const editing = editingTargets || editingRule;
+  const cellClass = editing ? EDIT_CELL_CLASS : READ_CELL_CLASS;
+
+  // The button that opened or closed a tile goes away with it: the focus follows the tile.
+  const targetCellRef = useRef<HTMLDivElement>(null);
+  const ruleCellRef = useRef<HTMLDivElement>(null);
+  const editTargetsRef = useRef<HTMLButtonElement>(null);
+  const editRuleRef = useRef<HTMLButtonElement>(null);
+  const focusAfter = (ref: React.RefObject<HTMLElement | null>) => window.requestAnimationFrame(() => ref.current?.focus({ preventScroll: true }));
+  const closeEditors = () => {
+    setEditingTargets(false);
+    setEditingRule(false);
+  };
+
   // ─── Block 1's numbers (the draft module) and words (settingsNarrative) ───────────────────
   const source = resolveTargetSource(slice, goalsEnabled);
   const fromGoals = source === 'goals';
@@ -282,6 +337,30 @@ export function StrategiaTab({
     problem: fromGoals ? null : problem,
   });
 
+  // The read tiles (D-SP5): the figures of Bilanciamento and the model's mix, against the draft, which
+  // is the saved document while they are drawn.
+  const coherence = useMemo(() => assessSavedModelCoherence(model, allAssets, targets, band, calculateAssetValue), [model, allAssets, targets, band]);
+  const classTable = useMemo(
+    () =>
+      buildStrategiaClassTable({
+        targets: draftTargets,
+        byAssetClass: compareAllocations(inAllocation, draftTargets).byAssetClass,
+        band: effectBand,
+        modelMix: model ? modelClassMix(model.weights, new Map(allAssets.map((asset) => [asset.id, asset]))) : null,
+      }),
+    [draftTargets, inAllocation, effectBand, model, allAssets],
+  );
+  const targetsAside = [
+    SOURCE_LABELS[source].toLowerCase(),
+    `totale ${pctLabel(total)}${hasLeverage ? `, leva ${formatNumber(leverage, 2)}×` : ''}`,
+    ...(cashUseFixedAmount && !fromGoals ? ['esclusa liquidità fissa'] : []),
+  ].join(' · ');
+  const readingWhenRead = source === 'manual' && !problem && isValidTotal && isModelCoherent(coherence) ? [{ text: STRATEGIA_MODEL_COHERENT_READING }] : reading;
+  const review = reviewStatus(getItalyDateIso(), resolveReviewEvery(slice.rebalanceRule), lastReviewDate);
+  const reviewDay = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${review.dueDate}T00:00:00Z`));
+  const ruleAside = `${review.state === 'due' ? 'revisione da fare' : 'prossima revisione'} ${reviewDay}`;
+  const ruleIsShownDefault = ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE);
+
   const sourceOptions = useMemo<SegmentedPillOption<TargetSource>[]>(
     () => [
       { value: 'manual', label: SOURCE_LABELS.manual },
@@ -303,7 +382,8 @@ export function StrategiaTab({
 
   const handleSave = async () => {
     const ok = await save();
-    if (!ok && problem) toast.error(narrativeToText(describeTargetProblem(problem)));
+    if (ok) closeEditors();
+    else if (problem) toast.error(narrativeToText(describeTargetProblem(problem)));
   };
 
   const showBar = !isDemo && (dirty || justSaved);
@@ -313,8 +393,20 @@ export function StrategiaTab({
     <div className="mt-4 flex flex-col gap-3">
       <RowAnswers value={effectRowAnswers}>
       {/* One column below `desktop:`, in the DOM's order (AR6, D-RA5, D-AR7). */}
-      <div data-testid="strategia-grid" className="grid grid-cols-1 gap-3 desktop:grid-cols-12 desktop:grid-rows-[auto_auto_1fr_auto]">
-      <div id={STRATEGIA_ANCHORS.target} data-tile="target" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.target)}>
+      <div data-testid="strategia-grid" data-mode={editing ? 'edit' : 'read'} className={cn('grid grid-cols-1 gap-3 desktop:grid-cols-12', editing && 'desktop:grid-rows-[auto_auto_1fr_auto]')}>
+      <div id={STRATEGIA_ANCHORS.target} ref={targetCellRef} tabIndex={-1} data-tile="target" className={cn(TILE_CELL_CLASS, 'scroll-mt-4 outline-none', cellClass.target)}>
+        {!editingTargets ? (
+          <TargetReadTile
+            aside={targetsAside}
+            reading={readingWhenRead}
+            table={classTable}
+            editRef={editTargetsRef}
+            onEdit={() => {
+              setEditingTargets(true);
+              focusAfter(targetCellRef);
+            }}
+          />
+        ) : (
         <Tile
           eyebrow="Target per classe"
           aside={
@@ -437,6 +529,19 @@ export function StrategiaTab({
                   Ripristina default
                 </Button>
               )}
+              {!targetsDirty && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-11 desktop:h-8"
+                  onClick={() => {
+                    setEditingTargets(false);
+                    focusAfter(editTargetsRef);
+                  }}
+                >
+                  Chiudi
+                </Button>
+              )}
             </div>
             <TileMethodNote
               subject="Target per classe"
@@ -456,28 +561,52 @@ export function StrategiaTab({
             </TileMethodNote>
           </div>
         </Tile>
+        )}
       </div>
 
       {/* Regola — in the targets' draft: «Salva i target» writes it (AR4, D-AR8) — over Effetto dei target. */}
-        <div id={STRATEGIA_ANCHORS.rule} data-tile="rule" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.rule)}>
-          <RegolaTile
-            rule={slice.rebalanceRule}
-            onChange={(rebalanceRule, typed) => dispatch({ type: 'set', patch: { rebalanceRule, ...typed } })}
-            bandTyped={slice.bandTyped}
-            minSaleTyped={slice.minSaleTyped}
-            refused={refused}
-            isDefault={ruleIsDefault && rebalanceRulesEqual(slice.rebalanceRule, DEFAULT_REBALANCE_RULE)}
-            largestTarget={largestTarget}
-            disabled={isDemo}
-            lastReviewDate={lastReviewDate}
-          />
+        <div id={STRATEGIA_ANCHORS.rule} ref={ruleCellRef} tabIndex={-1} data-tile="rule" className={cn(TILE_CELL_CLASS, 'scroll-mt-4 outline-none', cellClass.rule)}>
+          {!editingRule ? (
+            <RuleReadTile
+              aside={ruleAside}
+              reading={describeRuleSummary(slice.rebalanceRule, ruleIsShownDefault)}
+              rows={listRuleRows(slice.rebalanceRule)}
+              editRef={editRuleRef}
+              onEdit={() => {
+                setEditingRule(true);
+                focusAfter(ruleCellRef);
+              }}
+            />
+          ) : (
+            <RegolaTile
+              rule={slice.rebalanceRule}
+              onChange={(rebalanceRule, typed) => dispatch({ type: 'set', patch: { rebalanceRule, ...typed } })}
+              bandTyped={slice.bandTyped}
+              minSaleTyped={slice.minSaleTyped}
+              refused={refused}
+              isDefault={ruleIsShownDefault}
+              largestTarget={largestTarget}
+              disabled={isDemo}
+              lastReviewDate={lastReviewDate}
+              onClose={
+                dirty
+                  ? undefined
+                  : () => {
+                      setEditingRule(false);
+                      focusAfter(editRuleRef);
+                    }
+              }
+            />
+          )}
         </div>
-        <div data-tile="effect" className={cn(sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS, CELL_CLASS.effect)}>
-          <EffettoTile effect={effect} band={effectBand} collapse={sections.collapse(STRATEGIA_EFFECT_SECTION_ID)} />
-        </div>
+        {editing && (
+          <div data-tile="effect" className={cn(sections.collapse(STRATEGIA_EFFECT_SECTION_ID) ? TILE_ROW_CELL_CLASS : TILE_CELL_CLASS, cellClass.effect)}>
+            <EffettoTile effect={effect} band={effectBand} collapse={sections.collapse(STRATEGIA_EFFECT_SECTION_ID)} />
+          </div>
+        )}
 
       {/* Portafoglio modello, then Criteri del modello — moved from Accumulo as they were (D-ST3). */}
-        <div id={STRATEGIA_ANCHORS.model} data-tile="model" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', CELL_CLASS.model)}>
+        <div id={STRATEGIA_ANCHORS.model} data-tile="model" className={cn(TILE_CELL_CLASS, 'scroll-mt-4', cellClass.model)}>
           <PortafoglioModelloTile
             ownerId={ownerId}
             allAssets={allAssets}
@@ -491,7 +620,7 @@ export function StrategiaTab({
             onAssetsChanged={onAssetsChanged}
           />
         </div>
-        <div data-tile="criteria" className={cn(TILE_CELL_CLASS, CELL_CLASS.criteria)}>
+        <div data-tile="criteria" className={cn(TILE_CELL_CLASS, cellClass.criteria)}>
           <ObiettiviTile
             idealAllocation={idealAllocation}
             targetLeverageRatio={targetLeverageRatio}
@@ -526,7 +655,7 @@ export function StrategiaTab({
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <Button variant="outline" size="sm" className="h-11 desktop:h-8" onClick={() => void revert()} disabled={saving || !dirty}>
+              <Button variant="outline" size="sm" className="h-11 desktop:h-8" onClick={() => void revert().then(closeEditors)} disabled={saving || !dirty}>
                 Annulla
               </Button>
               <Button size="sm" className={cn('h-11 desktop:h-8', justSaved && SAVED_BUTTON_CLASS)} onClick={() => void handleSave()} disabled={saving}>

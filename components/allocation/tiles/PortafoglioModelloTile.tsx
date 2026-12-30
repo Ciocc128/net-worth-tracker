@@ -26,17 +26,13 @@ import { calculateAssetValue, getAssetById } from '@/lib/services/assetService';
 import { getAssetDisplayTicker } from '@/lib/utils/assetDisplay';
 import {
   addModelCandidate,
-  assessModelCoherence,
-  classTargetPercentages,
+  assessSavedModelCoherence,
   describeModelExclusions,
   describeModelVsToday,
-  groupMembers,
   MODEL_NO_TRADABLE_INSTRUMENTS,
-  modelClassMix,
   modelRole,
   planPositionsToModelWeights,
 } from '@/lib/utils/modelPortfolio';
-import { resolveAllocationRole } from '@/lib/utils/allocationUtils';
 import { NarrativeText } from '@/components/ui/narrative-text';
 import { describeWriteError } from '@/lib/utils/dialogNarrative';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
@@ -46,7 +42,6 @@ import {
   describeModelOrigin,
   describeModelStage,
   describeModelDebtNote,
-  describeModelSalesHint,
   describeModelTileAside,
   MODEL_ACTION_ADD_CANDIDATE,
   MODEL_ACTION_EDIT,
@@ -61,6 +56,7 @@ import {
   MODEL_COL_TODAY,
   MODEL_GROUP_NO_BUY,
   MODEL_OUTSIDE_LABEL,
+  MODEL_OUTSIDE_NOTE,
   MODEL_RECALCULATE_NEEDS_OBJECTIVES,
   MODEL_SHOW_LESS,
   describeModelOutsideNames,
@@ -87,6 +83,7 @@ import { AssetDialog } from '@/components/assets/AssetDialog';
 import { IdealCompositionDialog } from '@/components/allocation/IdealCompositionDialog';
 import { AccumulationPlanDialog } from '@/components/allocation/AccumulationPlanDialog';
 import { ModelEditDialog } from '@/components/allocation/ModelEditDialog';
+import { isModelCoherent } from '@/lib/utils/strategiaRead';
 import { heldTradables } from '@/lib/utils/accumulationPlanUtils';
 import { DEPS, TILE_ACTION_CLASS } from '@/components/allocation/tiles/accumuloShared';
 
@@ -154,7 +151,13 @@ export function PortafoglioModelloTile({
 
   const comparison = useMemo(() => (model ? describeModelVsToday(model.weights, allAssets, calculateAssetValue) : null), [model, allAssets]);
   const [showAll, setShowAll] = useState(false);
-  const modelRows = comparison?.rows ?? [];
+  // A weight of zero buys nothing (D-SP8): its instruments are named with what is outside the model (D-SP5).
+  const modelRows = useMemo(() => (comparison?.rows ?? []).filter((row) => row.modelPct > 0 || row.candidate), [comparison]);
+  const zeroWeightIds = useMemo(
+    () => (comparison?.rows ?? []).filter((row) => !(row.modelPct > 0 || row.candidate)).flatMap((row) => row.memberAssetIds).filter((id) => assetsById.has(id) && calculateAssetValue(assetsById.get(id)!) > 0),
+    [comparison, assetsById],
+  );
+  const outsideIds = useMemo(() => [...(comparison?.outside.assetIds ?? []), ...zeroWeightIds], [comparison, zeroWeightIds]);
   // Below `desktop:` there is one column and no room to share: every weight is drawn (D-TL, § 6.4).
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const longModel = isDesktop && modelRows.reduce((sum, row) => sum + row.memberAssetIds.length, 0) > MODEL_ROWS_WHOLE;
@@ -163,12 +166,11 @@ export function PortafoglioModelloTile({
   const closed = longModel && !showAll;
   const minRows = closed ? Math.min(MODEL_ROWS_CLOSED, modelRows.length) : modelRows.length;
   // Largest first.
-  const outsideRows = useMemo(() => {
-    if (!comparison) return [];
-    return comparison.outside.assetIds
-      .map((id) => ({ id, valueEur: calculateAssetValue(assetsById.get(id)!) }))
-      .sort((a, b) => b.valueEur - a.valueEur);
-  }, [comparison, assetsById]);
+  const outsideRows = useMemo(
+    () => outsideIds.map((id) => ({ id, valueEur: calculateAssetValue(assetsById.get(id)!) })).sort((a, b) => b.valueEur - a.valueEur),
+    [outsideIds, assetsById],
+  );
+  const outsideValueEur = outsideRows.reduce((sum, row) => sum + row.valueEur, 0);
   // The rows that fill the column's room (D-TL2): a closed model's own weights, then what is outside the model.
   const [fillBoxRef, fill] = useFillRows([
     modelRows.slice(minRows).map(() => MODEL_ROW_HEIGHT),
@@ -183,36 +185,28 @@ export function PortafoglioModelloTile({
   const toBuyEur = comparison ? comparison.rows.reduce((sum, row) => sum + Math.max(0, row.diffEur), 0) : 0;
 
   // RB2 (D-RB4): the model's mix per class with look-through against the saved targets and the saved band.
-  const coherence = useMemo(() => {
-    if (!model || !targets) return null;
-    const marketBase = allAssets.reduce((sum, asset) => {
-      const role = resolveAllocationRole(asset);
-      if (role !== 'tradable' && role !== 'frozen') return sum;
-      return sum + Math.max(0, calculateAssetValue(asset));
-    }, 0);
-    return assessModelCoherence(modelClassMix(model.weights, assetsById), classTargetPercentages(targets, marketBase), band);
-  }, [model, targets, allAssets, assetsById, band]);
+  const coherence = useMemo(() => assessSavedModelCoherence(model, allAssets, targets, band, calculateAssetValue), [model, targets, allAssets, band]);
   const isStage = !!model && modelRole(model) === 'stage';
 
   const objectivesOn = !!idealAllocation?.enabled;
   // Mini-bars share ONE scale across the rows, so a long bar is a big weight on every row.
-  const barScale = comparison ? Math.max(1, ...comparison.rows.flatMap((row) => [row.todayPct, row.modelPct])) * 1.12 : 1;
-  const overweightLabels = comparison ? comparison.rows.filter((row) => row.diffEur < -1).map((row) => labelOf(row.assetId)) : [];
+  const barScale = comparison ? Math.max(1, ...modelRows.flatMap((row) => [row.todayPct, row.modelPct])) * 1.12 : 1;
 
-  const instrumentCount = model ? model.weights.reduce((sum, weight) => sum + groupMembers(weight).length, 0) : 0;
+  // Instruments = rows of the model with a weight above zero, a group counts one (D-SP8).
+  const instrumentCount = modelRows.filter((row) => row.modelPct > 0).length;
 
   const reading: Narrative = readFailed
     ? [{ text: MODEL_TILE_READ_FAILURE_READING }]
     : !model || !comparison
       ? [{ text: MODEL_TILE_EMPTY_READING }]
       : [
-          { text: `${instrumentCount} strument${instrumentCount === 1 ? 'o' : 'i'}. ` },
+          { text: `${instrumentCount} strument${instrumentCount === 1 ? 'o' : 'i'} da comprare. ` },
           // D-RB3: a «Raggiungibile» model is a stage and says how to get the final weights.
           ...(isStage && model.optimizerSnapshot
             ? describeModelStage(model.origin, model.optimizerSnapshot)
             : ([{ text: `${describeModelOrigin(model.origin, model.updatedAt, model.optimizerSnapshot)} ` }] as Narrative)),
           ...(toBuyEur >= 1
-            ? ([{ text: 'Per portare il portafoglio sul modello servono ' }, { text: cachedFormatCurrencyEUR(toBuyEur, true), mono: true }, { text: ' di acquisti.' }] as Narrative)
+            ? ([{ text: 'Mancano ' }, { text: cachedFormatCurrencyEUR(toBuyEur, true), mono: true }, { text: ' di acquisti.' }] as Narrative)
             : ([{ text: 'Il portafoglio è già sul modello.' }] as Narrative)),
         ];
 
@@ -274,7 +268,8 @@ export function PortafoglioModelloTile({
         collapse={collapse}
         reading={reading}
       >
-        {coherence && coherence.rows.length > 0 && (
+        {/* D-SP5: the box speaks only when the model does not translate the targets; the coherent case is said by «Target per classe». */}
+        {coherence && coherence.rows.length > 0 && !isModelCoherent(coherence) && (
           <div className="mt-3 rounded-2xl border border-border bg-muted/30 px-4 py-3" data-testid="model-coherence" data-state={coherence.state}>
             <p className="text-[13px] font-medium text-foreground">{describeModelCoherenceTitle(coherence)}</p>
             <NarrativeText segments={describeModelCoherence(coherence)} className="mt-0.5 text-[13px] text-muted-foreground" figureClassName="font-normal text-foreground" />
@@ -356,11 +351,11 @@ export function PortafoglioModelloTile({
                 {showAll ? MODEL_SHOW_LESS : allWeightsShown ? MODEL_SHOW_MEMBERS : describeModelShowAll(modelRows.length)}
               </button>
             )}
-            {comparison.outside.assetIds.length > 0 && (
+            {outsideRows.length > 0 && (
               <p className="mt-2 text-[12px] text-muted-foreground">
                 <span className={TILE_SUB_EYEBROW_CLASS}>{MODEL_OUTSIDE_LABEL}</span>{' '}
                 {describeModelOutsideNames(outsideRows.map((row) => labelOf(row.id)), outsideShown)} ·{' '}
-                <span className="font-mono tabular-nums">{cachedFormatCurrencyEUR(comparison.outside.valueEur, true)}</span>
+                <span className="font-mono tabular-nums">{cachedFormatCurrencyEUR(outsideValueEur, true)}</span>
               </p>
             )}
             {/* One a row where the column has room; the line above names the rest. */}
@@ -380,7 +375,7 @@ export function PortafoglioModelloTile({
         )}
         {comparison && comparison.rows.length > 0 && (
           <>
-            <p className="mt-2 text-[11px] text-muted-foreground">{describeModelSalesHint(overweightLabels)}</p>
+            {outsideRows.length > 0 && <p className="mt-2 text-[11px] text-muted-foreground">{MODEL_OUTSIDE_NOTE}</p>}
             {debtNote && <p className="mt-1 text-[11px] text-muted-foreground">{debtNote}</p>}
           </>
         )}
