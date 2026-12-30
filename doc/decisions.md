@@ -79,7 +79,7 @@ Stato: **prese** = confermate dal proprietario nel dossier; **da confermare** = 
 | D-PD | 1–11 | [previdenza-desktop](previdenza-desktop/README.md) § 6 | 2026-12-26 | 1–11 prese |
 | D-IM | 1–37 | [impegni-da-pagare](impegni-da-pagare/README.md) §§ 8, 9.6 | 2026-12-28 | prese |
 | D-CSV | 1–3 | [import-doppioni](import-doppioni/README.md) § Decisioni | 2026-12-26 | prese |
-| D-WF | 1–24 | questo file, § 2.1 | 2026-12-21/22 | prese |
+| D-WF | 1–36 | questo file, § 2.1 | 2026-12-21/30 | prese |
 | D-EXP | 1–17 | § 2 (1–14), § 2.2 (15–17) | 2026-12-21 | prese |
 
 **Collisioni note.** `D-CS` è due serie (calendario delle spese e cron serale): si cita con il dossier. `D-T` di
@@ -124,7 +124,7 @@ dossier; `doc/specs/` è un indice e non sposta AFU e ATE.
 | D-WF-06 | Note facoltative. Per i risultati da conservare verificare cosa, perché, nota datata e destinazione. | Preservare le lezioni senza duplicare gli appunti. |
 | D-WF-07 | Anche Claude Code locale richiede un OK esplicito per ogni push, eventualmente nello stesso messaggio del commit. Resta la deroga cloud di WORKFLOW § 1. | Separare commit e pubblicazione. |
 | D-WF-08 | Un task per branch e PR verso main del fork. Integrazione solo per rilascio unico concordato. Sul Mac checkout principale in sola lettura e worktree dedicato riutilizzato alla ripresa. | Isolare i lavori senza imporre develop. |
-| D-WF-09 | I modelli sono preferenze operative salvo decisione esplicita del proprietario motivata nel dossier. L’assegnazione è su Todoist. | Separare requisiti e scelta dello strumento. |
+| D-WF-09 | I modelli sono preferenze operative salvo decisione esplicita del proprietario motivata nel dossier. L’assegnazione è su Todoist. | Separare requisiti e scelta dello strumento. **Per i modelli di Claude vale D-WF-32 (30/12).** |
 | D-WF-10 | L’incarico esplicito autorizza solo gli aggiornamenti ordinari della card indicati in WORKFLOW § 1, salvo limiti più restrittivi. Indicare lo stato Git nell’handoff di ogni task con branch. | Rendere prevedibili i passaggi tra agenti. |
 | D-WF-11 | Per tutti gli agenti prevalgono le decisioni registrate sulla memoria. Verificare lo stato nelle fonti operative. Coordinare STATUS controllando PR, handoff, worktree e base prima del push. | Evitare dati superati e aggiornamenti concorrenti. |
 | D-WF-12 | Ruoli e prerequisiti restano in WORKFLOW § 1. Sequenziare dipendenze e sovrapposizioni sostanziali. Il proprietario decide sulla review caso per caso prima di rendere pronta la PR. Risposte nella stessa PR previa autorizzazione. | Consentire lavoro indipendente e rendere verificabile la review. |
@@ -147,6 +147,11 @@ dossier; `doc/specs/` è un indice e non sposta AFU e ATE.
 | D-WF-29 | Codex come riserva (quota di Claude finita): solo task Piccoli o già specificati, mai la review del proprio codice. | Conservare i crediti Codex per i Critici. |
 | D-WF-30 | Rendimenti: Codex finisce la specifica REN11; poi specifiche e codice passano a Claude, con Codex come critico delle specifiche e revisore. | Scelta del proprietario, 23/12. |
 | D-WF-31 | Nel commento della PR ogni segnalazione porta classe (bloccante, corner case realistico, corner case improbabile, stile) e giro. Revisione il 17/01/2027 (D-EXP-17): se un Normale o Diffuso senza Codex produce un bug bloccante dopo il merge, Codex torna sul Diffuso. | Un solo giorno di dati non basta: nessun Normale/Diffuso è stato rivisto da entrambi i provider. |
+| D-WF-32 | Modelli di Claude (30/12): Sonnet di norma; Opus per i Critici e per i casi difficili (bug di causa ignota, architettura fra più aree, task non chiuso da Sonnet in due tentativi). Tabella in [workflow-classificazione](workflow-classificazione.md). Scartate: Opus solo per i Critici; Opus anche per tutte le specifiche. | A listino Opus costa il doppio di Sonnet a parità di token ed era circa il 70% del costo stimato. Rischio e difficoltà sono domande diverse. |
+| D-WF-33 | Contesto corto (30/12): i comandi stampano esito, riepilogo ed errori, il log completo va in un file; guide e convenzioni si leggono per sezione. Collaudo e documenti di rilascio escono da WORKFLOW in due guide lette solo quando servono. Regola in WORKFLOW § 1 punto 11 e AGENTS § 2. | Il contenuto nuovo è circa il 60% delle scritture in cache delle sessioni sul Mac e viene riletto a ogni richiesta. Quanto sia eliminabile non è stato misurato. |
+| D-WF-34 | Attese lunghe (30/12): correzioni in una sessione nuova solo se l'attesa supera un'ora, il contesto è ampio (circa 150.000 token), il lavoro è pubblicato e le correzioni sono circoscritte. Regola in WORKFLOW § 1 punto 12. Scartate: thread nuovo dopo ogni pausa; messaggi per tenere viva la cache. | Le riscritture dopo una pausa sono il 18% delle scritture ma il 7,6% del costo, e tre sessioni su 38 ne fanno quasi l'80%: serve una regola mirata. La soglia è un punto di partenza. |
+| D-WF-35 | Giro Mac (30/12): le misure le esegue uno script lanciato dal proprietario, un agente interviene solo sui rossi o sui risultati dubbi. Il giudizio visivo resta al proprietario. Lo script è un task separato: finché non esiste vale il giro di prima. Scartate: sessione diretta sul Mac; sempre un thread del progetto. | Eseguire comandi e confrontarli con i tetti non richiede un modello. |
+| D-WF-36 | Verifica il 17/01/2027, insieme a D-WF-31, con tre indicatori: costo per task e categoria, passaggi da Sonnet a Opus, bug bloccanti trovati da Codex o dopo il merge; in più il giudizio del proprietario sul proprio tempo. TypeScript LSP in prova solo dopo. Confronto fra Progetti e CLI sospeso; per ora niente nuovi MCP o architetture multiagente. | Cambiare una cosa alla volta permette di attribuire l'effetto. Il consumo totale dell'abbonamento non è un buon metro: la promozione finisce il 4 gennaio. |
 
 ### 2.2 Esperimento · workflow v1 · 21/12/2026
 

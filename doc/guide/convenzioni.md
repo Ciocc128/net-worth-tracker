@@ -28,8 +28,24 @@ Companion documents — do not duplicate their content into this file:
 
 ## 0. How this file is organised
 
-**This file is the core every session reads before touching code (AGENTS.md sends it here): every rule that holds repo-wide** — conventions, data/state patterns,
-UI patterns, testing, workflow. **A rule about one area's behaviour lives in `doc/guide/<tema>.md`**, one file per
+**This file holds every rule that is repo-wide** — conventions, data/state patterns, UI patterns, testing, workflow.
+**Read it by section, never whole** (D-WF-33, 2026-12-30). The essentials are in
+AGENTS.md § 5; before changing code, read here the sections your change touches:
+
+| Your change touches | Read |
+| --- | --- |
+| Any code | § Commands (running tests, stale artifacts) |
+| Text, figures or dates on screen | § Italian Localization, § Firebase Dates and Timezone |
+| Layout, tiles, colours, dialogs | § Tailwind Breakpoints, § shadcn Card and Dialog Surface, § Layout and Color Tokens, § Hierarchy, Density and Disclosure, § Accessibility |
+| Animations or transitions | § Motion |
+| Reading or writing data | § React Query and Derived State, § Firestore Writes, § Firestore Queries and the Rules, § Caching |
+| API routes, access | § Server Layer and API Authorization |
+| New imports, charts, a new route | § Dynamic Imports and Module Hygiene, § Performance tooling |
+| Forms | § Dialog Form Reset, § Two-Step Create Dialogs |
+| E2E specs, emulators | § Emulator Exercise Scripts, § Browser-Driven E2E |
+| One page or tab | its stub in section 3, then its guide |
+
+ **A rule about one area's behaviour lives in `doc/guide/<tema>.md`**, one file per
 page, tab, integration or subsystem, read only by whoever touches that area: the pages (`panoramica`, `patrimonio`,
 `cashflow*`, `rendimenti`, …), the cross-cutting subsystems since 2026-09-06 (`stati`, `dialog`, `temi`,
 `account-condiviso-demo`, Settings inside `impostazioni`), the test harness since 2026-09-20 (`e2e-emulatori`), the

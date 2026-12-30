@@ -1,6 +1,6 @@
 # Classificazione dei task e assegnazione dei ruoli
 
-> **Regole permanenti** (D-WF-13…D-WF-31, `doc/decisions.md` § 2.1). Unica fonte per categoria di un task, flusso e
+> **Regole permanenti** (D-WF-13…D-WF-36, `doc/decisions.md` § 2.1). Unica fonte per categoria di un task, flusso e
 > ruoli A/B. Le regole di sessione (commit, push, bozza, merge, Todoist) restano in [WORKFLOW § 1](../WORKFLOW.md) e
 > **non** cambiano. Prima di iniziare un task leggi questo file.
 
@@ -44,6 +44,21 @@ Domande in ordine. La dimensione del diff non è un criterio.
 
 **Critico e diffuso** si tratta come Critico. Un Diffuso che tocca formatter condivisi, segni, arrotondamenti o un
 salvataggio si tratta come Critico (D-WF-17: una cifra mostrata sbagliata conta).
+
+## Modello di Claude (D-WF-32)
+
+Rischio e difficoltà sono due domande diverse: la categoria misura il rischio, il modello segue entrambe.
+
+| Lavoro | Modello |
+| --- | --- |
+| Piccolo, Normale, Diffuso: specifica, codice, review, ritocchi UI. Giri Mac, documenti, Todoist | Sonnet |
+| Critico: specifica e codice | Opus |
+| Difficile, di qualunque categoria: bug di causa ignota o intermittente, scelta di architettura che attraversa più aree, task che Sonnet non ha chiuso in due tentativi | Opus |
+
+- Il coordinatore propone il modello insieme alla categoria, con il motivo se è Opus su un task non critico.
+- Il passaggio da Sonnet a Opus avviene in una sessione nuova con l'[handoff](handoff-template.md): cambiare modello a
+  metà sessione fa riscrivere tutto il contesto. Annotalo nella riga di bilancio della PR.
+- Il proprietario può scegliere un altro modello sul singolo task.
 
 ## Review: un giro e cosa blocca il merge (D-WF-27, D-WF-28)
 
@@ -117,7 +132,7 @@ Questo file è la sola documentazione delle label; creare o assegnare una label 
 ## Bilancio di fine mese
 
 Per ogni task, nella descrizione della PR (una riga): bug reali trovati in review · giri di correzione · tempo di
-coordinamento · bug emersi dopo il merge. Si distingue «review saltata» da «review con zero bug»; si annotano gli
+coordinamento · bug emersi dopo il merge · modello usato ed eventuale passaggio a Opus. Si distingue «review saltata» da «review con zero bug»; si annotano gli
 interventi manuali del proprietario e gli stop per quota. I bug dopo il merge li aggiunge il coordinatore, nella
 somma mensile, fino alla chiusura del mese successivo. Il coordinatore li somma una volta al mese nel diario
 ([experiment-log](experiment-log.md)) finché esiste; nessun campo è bloccante (D-EXP-09).
