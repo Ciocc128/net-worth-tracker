@@ -257,3 +257,39 @@ test('Buste paga: l’entrata cambiata nel frattempo si sceglie di nuovo, e «Ri
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
   expect(num((await read(request, 'assets/db3-conto')).quantity)).toBeCloseTo(before, 2);
 });
+
+/** Codex on PR #425: the row a payslip points at is found wherever it is now, and one deleted is just not there. */
+test('Buste paga: l’entrata collegata spostata lontano si ritrova, e una cancellata si ripropone', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await cleanUp(request);
+  const now = new Date('2026-12-18T12:00:00Z');
+  await put(request, 'expenseCategories/db3-cat', { userId: UID, name: 'Stipendio DB3', type: 'income', subCategories: [], createdAt: now, updatedAt: now });
+  await put(request, 'expenses/db3-stipendio-marzo', { userId: UID, type: 'income', categoryId: 'db3-cat', categoryName: 'Stipendio DB3', amount: 2100, currency: 'EUR', date: new Date('2026-03-01T11:00:00Z'), createdAt: now, updatedAt: now });
+  await put(request, `payslipSettings/${UID}`, {
+    userId: UID, codeMappings: {}, residenceByYear: {},
+    employers: [{ id: 'intesa-sanpaolo', name: 'Intesa Sanpaolo', cashflowIncome: { categoryId: 'db3-cat' } }],
+  });
+
+  await page.goto('/dashboard/buste-paga');
+  await expect(page.getByRole('heading', { name: /Nessun cedolino caricato/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('payslip-file-input').first().setInputFiles([PDF]);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('payslip-cashflow').getByRole('checkbox', { name: 'Aggiorna l’entrata di marzo in Cashflow' })).toBeChecked({ timeout: 30_000 });
+  await dialog.getByRole('button', { name: /^Salva/ }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 30_000 });
+  const payslipId = (await read(request, 'expenses/db3-stipendio-marzo')).linkedPayslipId!.stringValue!;
+
+  // Moved by hand to June, outside every window of the March payslip.
+  await put(request, 'expenses/db3-stipendio-marzo', { userId: UID, type: 'income', categoryId: 'db3-cat', categoryName: 'Stipendio DB3', amount: 2000, currency: 'EUR', date: new Date('2026-06-05T10:00:00Z'), linkedPayslipId: payslipId, createdAt: now, updatedAt: now });
+  const open = () => page.locator('[data-testid="esploso-wide"] tr[data-row="2026-03"]').getByRole('button', { name: /Apri il cedolino di marzo 2026/ }).click();
+  await page.reload();
+  await open();
+  await expect(dialog.getByTestId('payslip-income-state')).toContainText(/il 05\/06/, { timeout: 30_000 });
+  await expect(dialog.getByRole('button', { name: 'Aggiorna l’entrata' })).toBeVisible();
+
+  // Deleted from under the payslip: the pointer is left, the rules refuse the read, the app offers to create.
+  await request.delete(`${DOCS}/expenses/db3-stipendio-marzo`, { headers: AUTH });
+  await page.reload();
+  await open();
+  await expect(dialog.getByRole('button', { name: 'Crea l’entrata' })).toBeVisible({ timeout: 30_000 });
+});

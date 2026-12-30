@@ -2474,6 +2474,21 @@ scritta) con la data nel mese del periodo del cedolino (giorni italiani), esclus
 è quella. Nessuna → si propone di crearla (D-BP75). Due o più → la casella chiede quale, con data e importo di ciascuna. La riga
 può venire da una serie o essere scritta a mano: non importa.
 
+> **Correzione del 30/12/2026** (card «Non proporre una seconda entrata se la valuta del cedolino cade nel mese dopo», rilievo
+> S2 della PR #409). Categoria: **Critico** (un salvataggio che muove il saldo). Specifica: Claude · Codice: Claude · Review:
+> da decidere. La riga si scrive alla data valuta (C-R3), che può cadere in un altro mese: cercarla solo nel mese del periodo
+> faceva proporre «Crea», con un secondo accredito. Oltre alle righe del mese del periodo contano quindi: la riga a cui il
+> cedolino punta, quella che il cedolino (o quello sostituito) ha scritto, e una riga **non collegata datata esattamente alla
+> data valuta** (dopo «Elimina», o scritta a mano il giorno dell'accredito). La lettura copre dal mese del periodo al mese
+> della data valuta (`payslipRowsWindow`). **Dopo la review di Codex** (PR #425, R1 e R2): la riga del cedolino sostituito è
+> ammessa ma non preferita (con un'altra accanto si chiede quale), resta candidata anche dopo essere stata scollegata, e la
+> lettura copre un mese prima e uno dopo il periodo, così la si vede quando il nuovo cedolino non ha la data valuta. **Dopo la verifica di Codex**: le righe che i cedolini nominano (quella puntata, quella sostituita) si leggono anche per id
+> quando la finestra non le contiene, ovunque siano; una riga cancellata vale nessuna riga, una lettura fallita non propone
+> niente. La riga liberata da «Sostituisci» vale solo per lo stesso datore e periodo. Un altro giorno del mese dopo resta fuori: è lo stipendio successivo. Se c'è una
+> riga nel mese e una alla data valuta, si chiede quale.
+> Casi a mano: periodo 2026-11, valuta 10/12, netto 1.800 € → riga scritta il 10/12, riaprendo il dettaglio «coincide» (una
+> entrata, non due); dopo «Elimina» e nuovo caricamento «Aggiorna» quella riga; una stima di dicembre del 27/12 non si tocca.
+
 **C-R3 — Che cosa si scrive** (D-BP72, D-BP73). Importo = `totals.netPay`; data = `valueDate` (senza data valuta, la data della
 riga resta); conto = quello della riga, o `cashAssetId` del collegamento per una riga nuova. Il netto a 0 (incapienza) non scrive
 niente: al posto della casella la frase «Netto 0,00 €: l'entrata di {mese} resta com'è». Il rimborso Sell to Cover e le altre

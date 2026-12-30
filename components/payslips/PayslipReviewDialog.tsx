@@ -40,7 +40,7 @@ import { PdfPagePreview } from './PdfPagePreview';
 import { SettlementYearChoice, type SettlementChoice } from './SettlementYearChoice';
 import { proposeSettlementYear } from '@/lib/payslips/tax/settlement';
 import { useApplyPayslipIncome, usePayslipIncomePlan } from '@/lib/hooks/usePayslipIncome';
-import { incomeWriteOf, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { incomeWriteOf, type PayslipIncomeSource, freedRowFor, type FreedIncomeRow } from '@/lib/utils/payslipIncome';
 import { describeIncomeFailure, PayslipCashflowBox } from './PayslipCashflowBox';
 
 export type ReviewInput = PreparedUpload | { mode: 'blank'; fileName?: undefined; bytes?: undefined; hash?: undefined; reason?: undefined; period?: undefined };
@@ -90,6 +90,8 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const [incomeChosen, setIncomeChosen] = useState<string | null>(null);
   const [incomeError, setIncomeError] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  // The row the delete of a replaced payslip unlinked: after it, that payslip is gone from `saved` and cannot name it.
+  const [freedRow, setFreedRow] = useState<FreedIncomeRow>();
   const incomeMutation = useApplyPayslipIncome(uid);
 
   const saveMutation = useSavePayslip(uid);
@@ -113,10 +115,11 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
   const samePeriod = current ? saved.filter((p) => p.employerId === employer.id && p.period === current.period) : [];
   const dup = resolveDuplicate(samePeriod, choice);
   const replacedPayslip = samePeriod.find((p) => p.id === dup.replaceId);
+  const replacedExpenseId = replacedPayslip?.linkedExpenseId ?? freedRowFor(freedRow, employer.id, current?.period);
   const settlementProposal = current ? proposeSettlementYear({ period: current.period, fiscal: current.fiscal, employerId: employer.id }, saved) : null;
   const incomeSource = useMemo<PayslipIncomeSource | null>(
-    () => (current ? { id: savedId ?? undefined, employerId: employer.id, period: current.period, sequence: dup.sequence, valueDate: current.valueDate, totals: current.totals } : null),
-    [current, employer.id, dup.sequence, savedId],
+    () => (current ? { id: savedId ?? undefined, employerId: employer.id, period: current.period, sequence: dup.sequence, valueDate: current.valueDate, replacedExpenseId, totals: current.totals } : null),
+    [current, employer.id, dup.sequence, savedId, replacedExpenseId],
   );
   const income = usePayslipIncomePlan(accountId, settings, incomeSource, dup.replaceId ? [dup.replaceId] : []);
   const incomeWrite = incomeWriteOf(income.match, incomeChosen);
@@ -203,6 +206,7 @@ export function PayslipReviewDialog({ open, prepared, position, uid, accountId, 
       const settlementYear = settlementProposal !== null && settlementChoice === 'previous' ? settlementProposal : undefined;
       const toSave: PayslipDraft = { ...current, sequence: dup.sequence, settlementYear };
       const unlinkedExpenseId = replacedPayslip ? await deleteMutation.mutateAsync(replacedPayslip) : undefined;
+      if (unlinkedExpenseId) setFreedRow({ expenseId: unlinkedExpenseId, employerId: employer.id, period: current.period });
       const upload = bytes && prepared.hash && !tooBig ? { bytes, hash: prepared.hash } : undefined;
       const payslipId = await saveMutation.mutateAsync({
         draft: toSave,
