@@ -2,7 +2,7 @@
 
 /**
  * The payslip's salary in Cashflow (doc/buste-paga/README.md § 21.6, DB3): what the review and the detail need to show the
- * «Cashflow» box — the link, the rows of the payslip's month, the match — and the mutation that writes it.
+ * «Cashflow» box — the link, the rows around the payslip, the match — and the mutation that writes it.
  *
  * The rows are the ACCOUNT's (`ownerId` = `payslip.accountId`), read through the shared expenses window key, so every expense
  * write elsewhere refreshes them and this write refreshes every page of Cashflow.
@@ -13,13 +13,13 @@ import { useExpenseCategories, useExpensesInRange } from '@/lib/hooks/useExpense
 import { useAssets } from '@/lib/hooks/useAssets';
 import { queryKeys } from '@/lib/query/queryKeys';
 import { applyPayslipToIncome, type ApplyPayslipIncomeInput } from '@/lib/services/payslipIncome';
-import { incomeLinkOf, matchIncomeRow, payslipMonthWindow, type IncomeMatch, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
+import { incomeLinkOf, matchIncomeRow, payslipRowsWindow, type IncomeMatch, type PayslipIncomeSource } from '@/lib/utils/payslipIncome';
 import type { PayslipCashflowIncome, PayslipSettings } from '@/types/payslip';
 
 export interface PayslipIncomePlan {
   link: PayslipCashflowIncome | undefined;
   match: IncomeMatch;
-  /** The rows of the month are being read, again too: the box waits rather than proposing «Crea» on an old copy. */
+  /** The rows are being read, again too: the box waits rather than proposing «Crea» on an old copy. */
   loading: boolean;
   categoryName: string;
   subCategoryName?: string;
@@ -34,7 +34,7 @@ export function usePayslipIncomePlan(
 ): PayslipIncomePlan {
   const link = source ? incomeLinkOf(settings, source.employerId) : undefined;
   const enabled = !!link && !!source && source.sequence <= 1;
-  const rows = useExpensesInRange(ownerId, enabled && source ? payslipMonthWindow(source.period) : null, { enabled });
+  const rows = useExpensesInRange(ownerId, enabled && source ? payslipRowsWindow(source) : null, { enabled });
   const categories = useExpenseCategories(ownerId, { enabled });
   const assets = useAssets(ownerId, { enabled });
   const freeKey = freePayslipIds.join('|');

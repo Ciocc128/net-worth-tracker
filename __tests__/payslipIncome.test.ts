@@ -3,6 +3,7 @@
  * effects shared with the expense dialog (C-R5). Figures invented and round.
  */
 import { describe, expect, it } from 'vitest';
+import { analisiMonthWindow } from '@/lib/utils/expenseWindows';
 import { editBalanceEffects, editedRowSettlement, type RowEdit } from '@/lib/utils/cashSettlement';
 import {
   describeIncomeAction,
@@ -12,6 +13,7 @@ import {
   incomeTarget,
   incomeWriteOf,
   matchIncomeRow,
+  payslipRowsWindow,
   type PayslipIncomeSource,
 } from '@/lib/utils/payslipIncome';
 import type { Expense } from '@/types/expenses';
@@ -74,6 +76,44 @@ describe('matchIncomeRow (DB-K11, C-R2, C-R3)', () => {
     // 2026-11-30T22:30Z = 23:30 of 30 November in Rome (CET, UTC+1).
     const late = income('a', '2026-11-30', { date: new Date('2026-11-30T22:30:00Z') });
     expect(matchIncomeRow([late], link, payslip())).toEqual({ kind: 'update', row: late });
+  });
+});
+
+// PR #409, S2: the November salary paid on 10 December. The row is written on the value date, outside the payslip's month,
+// and «Crea» would credit the net a second time.
+describe('matchIncomeRow, value date in another month', () => {
+  const late = payslip({ valueDate: '2026-12-10' });
+  const written = income('a', '2026-12-10', { amount: 1800 });
+
+  it('finds the row the payslip points at, and the one it wrote', () => {
+    expect(matchIncomeRow([written], link, { ...late, linkedExpenseId: 'a' })).toEqual({ kind: 'update', row: written });
+    const own = { ...written, linkedPayslipId: 'p-nov' };
+    expect(matchIncomeRow([own], link, late)).toEqual({ kind: 'update', row: own });
+  });
+  it('finds the row of a replaced payslip, also when its value date differs', () => {
+    const old = { ...written, linkedPayslipId: 'p-vecchio' };
+    expect(matchIncomeRow([old], link, payslip({ id: undefined, valueDate: '2026-12-11' }), ['p-vecchio'])).toEqual({ kind: 'update', row: old });
+  });
+  it('after a delete has unlinked it, finds it by the value date', () => {
+    expect(matchIncomeRow([written], link, { ...late, id: undefined })).toEqual({ kind: 'update', row: written });
+  });
+  it('another day of the next month is the next salary: left alone', () => {
+    expect(matchIncomeRow([income('dic', '2026-12-27')], link, late)).toEqual({ kind: 'create' });
+  });
+  it('a row in the month and one on the value date → the person picks', () => {
+    const rows = [income('nov', '2026-11-01'), written];
+    expect(matchIncomeRow(rows, link, late)).toEqual({ kind: 'choose', rows });
+  });
+  it('a row another payslip wrote stays out, pointer or value date alike', () => {
+    const other = { ...written, linkedPayslipId: 'p-altro' };
+    expect(matchIncomeRow([other], link, { ...late, linkedExpenseId: 'a' })).toEqual({ kind: 'create' });
+  });
+  it('the rows read cover both months, and the year turn', () => {
+    const months = (first: [number, number], last: [number, number]) => ({ from: analisiMonthWindow(...first).from, to: analisiMonthWindow(...last).to });
+    expect(payslipRowsWindow(late)).toEqual(months([2026, 11], [2026, 12]));
+    expect(payslipRowsWindow({ period: '2026-12', valueDate: '2027-01-08' })).toEqual(months([2026, 12], [2027, 1]));
+    expect(payslipRowsWindow({ period: '2027-01', valueDate: '2026-12-31' })).toEqual(months([2026, 12], [2027, 1]));
+    expect(payslipRowsWindow({ period: '2026-11' })).toEqual(months([2026, 11], [2026, 11]));
   });
 });
 

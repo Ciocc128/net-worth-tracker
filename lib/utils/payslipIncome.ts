@@ -4,7 +4,7 @@
  * Which income row of the month a payslip updates (C-R2), what it writes there (C-R3) and the sentences the review and the
  * detail say about it. No Firebase, no React: the service (`lib/services/payslipIncome.ts`) writes, the dialogs show.
  *
- * Rows: the account's rows of the payslip's month (Italian days), as `analisiMonthWindow` reads them. Amounts are compared in
+ * Rows: the account's rows from the payslip's month to its value date's month (`payslipRowsWindow`). Amounts are compared in
  * cents, dates by their Italian day.
  */
 import { fromZonedTime } from 'date-fns-tz';
@@ -55,19 +55,27 @@ export function incomeLinkOf(settings: PayslipSettings | null | undefined, emplo
   return link?.categoryId ? link : undefined;
 }
 
-/** The window of the payslip's month, for the read of its rows. */
-export function payslipMonthWindow(period: string): ExpenseWindow {
-  const [y, m] = period.split('-').map(Number);
-  return analisiMonthWindow(y, m);
+/**
+ * The window of the read of a payslip's rows: its month, stretched to the value date's month when that is another one. The row
+ * is written ON the value date (C-R3), so a salary paid the month after would otherwise be out of sight and created twice.
+ */
+export function payslipRowsWindow(payslip: Pick<PayslipIncomeSource, 'period' | 'valueDate'>): ExpenseWindow {
+  const month = (iso: string) => {
+    const [y, m] = iso.split('-').map(Number);
+    return analisiMonthWindow(y, m);
+  };
+  const [first, last] = [payslip.period, payslip.valueDate?.slice(0, 7) ?? payslip.period].sort();
+  return { from: month(first).from, to: month(last).to };
 }
 
 /** 'YYYY-MM' of a row, by its Italian day. */
 const rowPeriod = (date: Date): string => getItalyDateIso(date).slice(0, 7);
 
 /**
- * C-R2: the income rows of the linked category (and sub-category, when written) in the payslip's month, without the ones
- * another payslip has written. `freePayslipIds` are payslips about to go (the one a «Sostituisci» replaces): their rows are
- * free. A row this payslip points at wins over the others.
+ * C-R2: the income rows of the linked category (and sub-category, when written), without the ones another payslip has written.
+ * `freePayslipIds` are payslips about to go (the one a «Sostituisci» replaces): their rows are free. A row counts when it is in
+ * the payslip's month, when this payslip (or a replaced one) wrote it, or when it is dated on the value date: the last two hold
+ * across months, the third after a delete has unlinked the row. A row this payslip points at or wrote wins over the others.
  */
 export function matchIncomeRow(
   rows: readonly Expense[],
@@ -77,13 +85,20 @@ export function matchIncomeRow(
 ): IncomeMatch {
   if (!link || payslip.sequence > 1) return { kind: 'none' };
   if (toCents(payslip.totals.netPay) <= 0) return { kind: 'skip' };
+  const wrote = (row: Expense) => !!row.linkedPayslipId && (row.linkedPayslipId === payslip.id || freePayslipIds.includes(row.linkedPayslipId));
   const candidates = rows
     .filter((row) => row.type === 'income' && row.categoryId === link.categoryId)
     .filter((row) => !link.subCategoryId || row.subCategoryId === link.subCategoryId)
-    .filter((row) => rowPeriod(row.date) === payslip.period)
-    .filter((row) => !row.linkedPayslipId || row.linkedPayslipId === payslip.id || freePayslipIds.includes(row.linkedPayslipId))
+    .filter((row) => !row.linkedPayslipId || wrote(row))
+    .filter(
+      (row) =>
+        rowPeriod(row.date) === payslip.period ||
+        row.id === payslip.linkedExpenseId ||
+        wrote(row) ||
+        getItalyDateIso(row.date) === payslip.valueDate,
+    )
     .sort((a, b) => a.date.getTime() - b.date.getTime());
-  const own = payslip.linkedExpenseId ? candidates.find((row) => row.id === payslip.linkedExpenseId) : undefined;
+  const own = candidates.find((row) => row.id === payslip.linkedExpenseId) ?? candidates.find(wrote);
   if (own) return { kind: 'update', row: own };
   if (candidates.length === 0) return { kind: 'create' };
   if (candidates.length === 1) return { kind: 'update', row: candidates[0] };
