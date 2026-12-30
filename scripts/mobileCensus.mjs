@@ -255,8 +255,16 @@ function parseArgs(argv) {
   );
 }
 
+/**
+ * The fixture counts the same things only from the 5th to the second-to-last day of the month
+ * (see the refusal in `census`). Exported so `mac:round` can say «non eseguito» before starting.
+ */
+export function isCensusDay({ day, lastDay }) {
+  return day > 4 && day < lastDay;
+}
+
 /** Today's day and the month's last day on the Italian calendar, whatever the machine's zone. */
-function italianDay(now = new Date()) {
+export function italianDay(now = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: 'numeric', day: 'numeric' })
       .formatToParts(now)
@@ -404,7 +412,7 @@ async function census(options) {
     // Owner, 2026-10-10: from the 1st to the 4th the fixture's rows of the 5th are still in the
     // calendar and the Budget makes no forecast; on the last day the calendar row comes due.
     const { day, lastDay } = italianDay();
-    if (day <= 4 || day === lastDay) {
+    if (!isCensusDay({ day, lastDay })) {
       console.error(`[mobile:census] oggi è il ${day} (ora italiana): il fixture conta le stesse cose solo dal 5 al ${lastDay - 1} del mese.`);
       process.exit(1);
     }

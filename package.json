@@ -68,7 +68,8 @@
     "perf:census": "node scripts/perfRenderCensus.mjs",
     "perf:budget": "tsx scripts/perfBudget.mts",
     "mobile:census": "node scripts/mobileCensus.mjs",
-    "mobile:budget": "tsx scripts/mobileBudget.mts"
+    "mobile:budget": "tsx scripts/mobileBudget.mts",
+    "mac:round": "tsx scripts/macRound.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
