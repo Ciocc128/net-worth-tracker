@@ -240,3 +240,12 @@ export function matchPlanExecutions(
 
   return { matches, lineStates };
 }
+
+/**
+ * Where a row of the installment stands: a trade found in Movimenti only waits for a yes, however late its month is, so
+ * it is never under a title that says to sell or to buy.
+ */
+export function sectionOfLine(state: LineUiState | undefined, late: boolean): 'confirm' | 'late' | 'due' {
+  if (state === 'toConfirm') return 'confirm';
+  return late ? 'late' : 'due';
+}

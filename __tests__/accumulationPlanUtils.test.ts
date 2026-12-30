@@ -369,7 +369,7 @@ describe('selectClassStripRows', () => {
     point(1, '2026-09', { equity: cls(67.9, 70), bonds: cls(28.3, 23, true), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0.01, 0) }),
     point(2, '2026-10', { equity: cls(68.5, 70), bonds: cls(27, 23, true), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0, 0) }),
     point(3, '2026-11', { equity: cls(68.5, 70), bonds: cls(26, 23, true), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0, 0) }),
-    point(4, '2026-12', { equity: cls(68.5, 70), bonds: cls(24.5, 23), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0, 0) }),
+    point(4, '2026-12', { equity: cls(68.5, 70), bonds: cls(24.5, 22), realestate: cls(0, 0), cash: cls(0, 0), crypto: cls(0, 0) }),
   ];
 
   const BAND = { type: 'fixed', pp: 4 } as const;
@@ -391,9 +391,9 @@ describe('selectClassStripRows', () => {
     expect(rowsOf(filled).map((row) => row.assetClass)).toContain('realestate');
   });
 
-  it('defect 6: «oggi» is today’s portfolio, never the estimate at the end of the current month', () => {
+  it('defect 6: «oggi» is today’s portfolio, never the estimate at the end of the current month; the target is the end’s (22, not today’s 23)', () => {
     const bonds = rowsOf().find((row) => row.assetClass === 'bonds')!;
-    expect(bonds).toMatchObject({ currentPct: 28, targetPct: 23, finalPct: 24.5, bandPp: 4, endState: 'in', outOfBandNow: true });
+    expect(bonds).toMatchObject({ currentPct: 28, targetPct: 22, finalPct: 24.5, bandPp: 4, endState: 'in', outOfBandNow: true });
     expect(bonds.currentDriftPp).toBeCloseTo(5);
   });
 
@@ -406,6 +406,11 @@ describe('selectClassStripRows', () => {
     const rows = rowsOf();
     expect(rows.find((row) => row.assetClass === 'bonds')?.reentryMonth).toBe('2026-12');
     expect(rows.find((row) => row.assetClass === 'equity')?.reentryMonth).toBeUndefined();
+  });
+
+  it('the current month counts as a month of reentry', () => {
+    const now = [trajectory[0], ...trajectory.slice(1).map((p) => ({ ...p, byClass: { ...p.byClass, bonds: cls(25, 23) } }))];
+    expect(rowsOf(now).find((row) => row.assetClass === 'bonds')?.reentryMonth).toBe('2026-09');
   });
 
   it('returns nothing without a trajectory', () => {

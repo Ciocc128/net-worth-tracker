@@ -35,11 +35,11 @@ import {
   ACCUMULO_CLASSES_TILE_EYEBROW,
   ACCUMULO_DRIFT_TITLE,
   PLAN_CHANGE_TO_MODEL_LABEL,
-  PLAN_MODEL_DIFFERS,
   describeClassStripItem,
   describeClassStripLegend,
   describeClassesTileAside,
   describeModelOutcome,
+  describePlanModelDifference,
   describePlanDestination,
 } from '@/lib/utils/accumulationNarrative';
 
@@ -57,8 +57,8 @@ interface ClassiDelPianoTileProps {
   rows: ClassStripRow[];
   /** `P` and `N` of § 5.6: `countInBand` at the end of the plan. */
   endInBand: { inBand: number; total: number };
-  /** The model portfolio has other weights: `M` with them (null when the plan could not take them) and the way to them. */
-  model: { inBand: { inBand: number; total: number } | null; onRevise: (() => void) | null; canRevise: boolean } | null;
+  /** The model portfolio says something else than the plan: in what (`weightsDiffer`), `M` with it (null when the plan could not take it) and the way to it. */
+  model: { weightsDiffer: boolean; inBand: { inBand: number; total: number } | null; onRevise: (() => void) | null; canRevise: boolean } | null;
   /** `monthIndexOf(plan, today)`; the chart's cursor starts on the open month. */
   currentIndex: number;
   band: RebalanceBand;
@@ -117,7 +117,10 @@ export function ClassiDelPianoTile({ plan, trajectory, rows, endInBand, model, c
             <li key={row.assetClass} data-class-row={row.assetClass} className="py-2.5">
               <span className="sr-only">{item.spoken}</span>
               <div aria-hidden="true" className="flex items-center gap-2.5">
-                <span className="min-w-0 flex-1 text-[13px] text-foreground">{item.label}</span>
+                <span className="min-w-0 flex-1 text-[13px] text-foreground">
+                  {item.label}
+                  <span className="block whitespace-nowrap font-mono text-[11px] tabular-nums text-muted-foreground @[440px]:hidden">{item.target}</span>
+                </span>
                 <span className="shrink-0 whitespace-nowrap font-mono text-[12px] tabular-nums text-muted-foreground">
                   {item.today} → <span className="text-[13px] font-semibold text-foreground">{item.final}</span>
                 </span>
@@ -152,8 +155,8 @@ export function ClassiDelPianoTile({ plan, trajectory, rows, endInBand, model, c
 
       {model && (
         <div data-testid="plan-model-box" className="mt-3 rounded-[14px] bg-muted px-4 py-3 text-[13px] leading-[1.5] text-foreground">
-          <p className="font-medium">{PLAN_MODEL_DIFFERS}</p>
-          {model.inBand && <p className="text-muted-foreground">{describeModelOutcome(endInBand, model.inBand)}</p>}
+          <p className="font-medium">{describePlanModelDifference(model.weightsDiffer)}</p>
+          {model.inBand && <p className="text-muted-foreground">{describeModelOutcome(endInBand, model.inBand, model.weightsDiffer ? undefined : 'Con il portafoglio modello')}</p>}
           {model.onRevise && (
             <Button variant="outline" className={cn(TILE_ACTION_CLASS, 'mt-2.5')} disabled={!model.canRevise} aria-label={PLAN_CHANGE_TO_MODEL_LABEL} onClick={model.onRevise}>
               {ACCUMULO_ACTION_REVISE}

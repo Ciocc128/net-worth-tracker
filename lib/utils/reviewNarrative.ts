@@ -233,6 +233,14 @@ export function describeReviewWarning(warning: ReviewWarning): string {
   }
 }
 
+/**
+ * The warnings over a review still to confirm, the idle one beside a plan included (D-SP36). «noModel» is the head's own
+ * sentence; the expiring rows are the carry-forward row's.
+ */
+export function listReviewWarnings(result: Pick<ReviewResult, 'warnings'>): string[] {
+  return result.warnings.filter((warning) => warning !== 'noModel' && warning !== 'expiringLosses').map(describeReviewWarning);
+}
+
 // ─── When the review is ─────────────────────────────────────────────────────────────────────
 
 /** «fine giugno» — when the next review falls, for «vendita alla revisione di fine giugno». */

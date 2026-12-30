@@ -228,7 +228,7 @@ export function AllocationRow({
 
       {/* A row with a verdict can still carry a note: the class below zero says that its debts
           outweigh its assets («−3.000 €: i prestiti superano i conti», 2026-10-17). */}
-      {!withoutVerdict && note && (
+      {!dormant && note && (
         <p className="mt-1 font-mono text-[11px] tabular-nums text-muted-foreground">{note}</p>
       )}
     </div>

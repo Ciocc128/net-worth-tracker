@@ -323,6 +323,8 @@ export interface PlanModelDifference {
   onlyInModelAssetIds: string[];
   /** Both hold it, but as a different group or with another buyer. */
   groupAssetIds: string[];
+  /** Some weight differs, an instrument in only one of the two included; false = only groups or buyers do. */
+  weightsDiffer: boolean;
   /** Instruments (rows) that differ in any of the four ways. */
   count: number;
 }
@@ -343,6 +345,7 @@ export function comparePlanToModel(positions: PlanPositionLike[], model: Pick<{ 
   const onlyModel: string[] = [];
   const groupIds: string[] = [];
   const counted = new Set<string>();
+  let groupWeightsDiffer = false;
 
   for (const position of planRows) {
     const modelRow = modelRowOf(position.buyAssetId) ?? position.memberAssetIds.map(modelRowOf).find((row) => !!row);
@@ -355,10 +358,12 @@ export function comparePlanToModel(positions: PlanPositionLike[], model: Pick<{ 
     const modelMembers = new Set(groupMembers(modelRow));
     const sameGroup =
       modelRow.assetId === position.buyAssetId && planMembers.size === modelMembers.size && [...planMembers].every((id) => modelMembers.has(id));
+    const sameWeight = Math.abs(position.targetPercentage - modelRow.targetPercentage) <= PLAN_MODEL_WEIGHT_GAP;
     if (!sameGroup) {
+      if (!sameWeight) groupWeightsDiffer = true;
       groupIds.push(position.buyAssetId);
       counted.add(position.buyAssetId);
-    } else if (Math.abs(position.targetPercentage - modelRow.targetPercentage) > PLAN_MODEL_WEIGHT_GAP) {
+    } else if (!sameWeight) {
       weightIds.push(position.buyAssetId);
       counted.add(position.buyAssetId);
     }
@@ -369,7 +374,7 @@ export function comparePlanToModel(positions: PlanPositionLike[], model: Pick<{ 
     counted.add(weight.assetId);
   }
 
-  return { weightAssetIds: weightIds, onlyInPlanAssetIds: onlyPlan, onlyInModelAssetIds: onlyModel, groupAssetIds: groupIds, count: counted.size };
+  return { weightAssetIds: weightIds, onlyInPlanAssetIds: onlyPlan, onlyInModelAssetIds: onlyModel, groupAssetIds: groupIds, weightsDiffer: groupWeightsDiffer || weightIds.length + onlyPlan.length + onlyModel.length > 0, count: counted.size };
 }
 
 // ─── RB2: the model as the final weights (doc/ribilanciamento-2027/README.md § 5.7, D-RB2–D-RB4) ─────

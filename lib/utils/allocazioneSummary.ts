@@ -254,9 +254,10 @@ export function offTargetGaps(gaps: ClassGap[]): ClassGap[] {
  *  - `reenter`: out of the band but the active accumulation plan brings it back inside, to the end (D-SP15);
  *  - `endsBelow`: above the band, but the active plan takes it under: change the plan, never sell (D-SP17);
  *  - `planShort`: below the band, and the active plan does not leave it inside: its purchases are the plan's, so the
- *    cure is the plan, not an order (D-SP7).
+ *    cure is the plan, not an order (D-SP7);
+ *  - `noSaleByRule`: above the band being TRIED beside an active plan, but the review, on the saved one, sells nothing.
  */
-export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort';
+export type ClassCure = 'none' | 'buy' | 'sellToTarget' | 'sellToHalfBand' | 'belowMinimum' | 'contributions' | 'dilute' | 'reenter' | 'endsBelow' | 'planShort' | 'noSaleByRule';
 
 export interface ClassBandRow {
   assetClass: string;
@@ -277,6 +278,8 @@ export interface ClassBandRow {
   reentryMonth: MonthKey | null;
   /** Where the active plan leaves the class, against this row's band; null without an active plan. */
   planEnd: { percentage: number; targetPercentage: number; state: ClassBandState; month: MonthKey } | null;
+  /** The sale the review makes on the SAVED band while the band being tried says none (D-SP15); absent otherwise. */
+  ruleSale?: { cure: 'sellToHalfBand' | 'sellToTarget'; excessEur: number };
 }
 
 export interface ClassBandInput {
@@ -336,6 +339,40 @@ export function buildClassBandRows(input: ClassBandInput): ClassBandRow[] {
       };
     })
     .sort((a, b) => b.beyondEdgePp - a.beyondEdgePp || assetClassSequenceIndex(a.assetClass) - assetClassSequenceIndex(b.assetClass));
+}
+
+/**
+ * The classes the page counts beside an active plan (D-SP37, D-SP38): those with a target today or at the end of the
+ * plan, so that one still empty today and out of band at the end is not lost. A class held without a target is
+ * `untargeted`: named apart, never against a band. Without a plan, the active classes as always.
+ */
+export function selectCountedGaps(gaps: ClassGap[], end?: PlanEnd): { counted: ClassGap[]; untargeted: ClassGap[] } {
+  if (!end) return { counted: activeClassGaps(gaps), untargeted: [] };
+  const hasTarget = (gap: ClassGap) => gap.targetPercentage > 0 || (end.byClass[gap.assetClass as AssetClass]?.targetPct ?? 0) > 0;
+  return { counted: gaps.filter(hasTarget), untargeted: gaps.filter((gap) => !hasTarget(gap) && !gap.dormant) };
+}
+
+/**
+ * The rows of Bilanciamento. The band being tried decides the states and what the plan brings back; what the REVIEW sells
+ * is decided by the saved band alone (D-SP15), as its engine does: a trial neither announces a sale nor hides one.
+ */
+export function buildPageBandRows(
+  input: Omit<ClassBandInput, 'reentries' | 'endsBelow' | 'end'> & { effects: { page?: PlanEffect; review?: PlanEffect } },
+): ClassBandRow[] {
+  const { effects, ...page } = input;
+  const rows = buildClassBandRows({ ...page, ...effects.page });
+  if (!effects.page || !effects.review) return rows;
+  const saved = new Map(buildClassBandRows({ ...page, band: input.rule.band, ...effects.review }).map((row) => [row.assetClass, row]));
+  return rows.map((row) => {
+    const rule = saved.get(row.assetClass);
+    if (!rule) return row;
+    const ruleSale = rule.cure === 'sellToHalfBand' || rule.cure === 'sellToTarget' ? { cure: rule.cure, excessEur: rule.excessEur } : null;
+    if (row.cure === 'sellToHalfBand' || row.cure === 'sellToTarget' || row.cure === 'belowMinimum') {
+      if (ruleSale) return { ...row, ...ruleSale };
+      return rule.cure === row.cure ? row : { ...row, cure: 'noSaleByRule', excessEur: 0 };
+    }
+    return ruleSale ? { ...row, ruleSale } : row;
+  });
 }
 
 function planEndOf(end: PlanEnd | undefined, assetClass: string, band: RebalanceBand): ClassBandRow['planEnd'] {

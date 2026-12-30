@@ -265,6 +265,8 @@ export const ACCUMULO_MANUAL_QUANTITY_LABEL = 'Quantità';
 export const ACCUMULO_MANUAL_AMOUNT_LABEL = 'Importo (€)';
 /** The sales not late: «Da vendere» while one is still to do, else only what became of them. */
 export const describeSalesTitle = (anyDue: boolean): string => (anyDue ? 'Da vendere' : 'Vendite');
+/** Trades already in Movimenti that wait for a yes, late or not: nothing is left to sell or buy. */
+export const ACCUMULO_TO_CONFIRM_SECTION_TITLE = 'Da confermare';
 /** The late rows' titles say what to do before that it is late; `alone` = the tile's own title is already «In ritardo». */
 export const describeLateTitle = (kind: 'buy' | 'sell', alone = false): string => `${kind === 'sell' ? 'Da vendere' : 'Da comprare'}${alone ? '' : ', in ritardo'}`;
 export const ACCUMULO_LATE_SECTION_TITLE = 'In ritardo';
@@ -527,8 +529,9 @@ export function describePlanDestination(rows: ClassStripRow[], count: { inBand: 
 }
 
 /** Not «è cambiato dopo»: a plan may have had weights of its own from the start, and no saved date tells the two apart. */
-export const PLAN_MODEL_DIFFERS = 'Il portafoglio modello ha pesi diversi dal piano.';
-export const PLAN_CHANGE_TO_MODEL_LABEL = 'Cambia il piano con i pesi del portafoglio modello';
+export const describePlanModelDifference = (weightsDiffer: boolean): string =>
+  weightsDiffer ? 'Il portafoglio modello ha pesi diversi dal piano.' : 'Il portafoglio modello ha gli stessi pesi del piano, ma altri gruppi o altri strumenti da comprare.';
+export const PLAN_CHANGE_TO_MODEL_LABEL = 'Cambia il piano secondo il portafoglio modello';
 
 /**
  * § 5.6: what the model's weights would do to the same classes, `plan` and `model` counted on the end of the plan.

@@ -10,7 +10,7 @@
  * amount ungrouped but a 5-digit one grouped (doc/guide/convenzioni.md → Italian Localization) — a literal
  * `'1.234,50 €'` silently never matches either quirk.
  */
-import type { ClassStripRow } from '@/lib/utils/accumulationPlanUtils';
+import { countInBand, type ClassStripRow } from '@/lib/utils/accumulationPlanUtils';
 import { describe, it, expect } from 'vitest';
 import { narrativeToText } from '@/lib/utils/narrative';
 import { cachedFormatCurrencyEUR, formatPercentageIt } from '@/lib/utils/formatters';
@@ -25,6 +25,7 @@ import {
   describeAccumulationReadFailure,
   describeClassStripItem,
   describeModelOutcome,
+  describePlanModelDifference,
   describePlanDestination,
   describeAccumulationOutcomeFooter,
   describeMonthsBarCaption,
@@ -239,7 +240,17 @@ describe('describePlanDestination (D-SP4)', () => {
   });
 
   it('counts only the classes with a target, and names one held without', () => {
-    expect(read([stripRow('equity', 70, 70, 70), stripRow('crypto', 9, 8, 0)], 1, 1)).toBe('A fine piano 1 classe su 1 è in banda. Criptovalute non ha un target.');
+    const rows = [stripRow('equity', 70, 70, 70), stripRow('crypto', 9, 8, 0)];
+    const end = { index: 1, month: '2027-01' as const, source: 'projected' as const, byClass: Object.fromEntries(rows.map((row) => [row.assetClass, { currentPct: row.finalPct, targetPct: row.targetPct, driftPp: row.finalPct - row.targetPct, outOfBand: row.endState !== 'in' }])) };
+    const { inBand, total } = countInBand(end);
+    expect(read(rows, inBand, total)).toBe('A fine piano 1 classe su 1 è in banda. Criptovalute non ha un target.');
+  });
+});
+
+describe('describePlanModelDifference (D-SP34)', () => {
+  it('says weights only when a weight differs', () => {
+    expect(describePlanModelDifference(true)).toBe('Il portafoglio modello ha pesi diversi dal piano.');
+    expect(describePlanModelDifference(false)).toBe('Il portafoglio modello ha gli stessi pesi del piano, ma altri gruppi o altri strumenti da comprare.');
   });
 });
 

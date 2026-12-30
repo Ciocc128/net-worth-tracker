@@ -128,7 +128,7 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
   // ─── The phone composition (2026-10-18) ──────────────────────────────────────
   const closedPlans = useMemo(() => selectClosedPlans(plansQuery.data), [plansQuery.data]);
   const hasClasses = !!plan && showTrajectory;
-  const modelDiffers = !!plan && !!model && comparePlanToModel(plan.positions, model).count > 0;
+  const difference = plan && model ? comparePlanToModel(plan.positions, model) : null;
   // Always the cells of the DOM, in its order; THE tile (Questo mese, or the empty state) is not among them.
   const sectionSpecs = useMemo(
     () => resolveAccumuloSections({ hasClasses, hasClosedPlans: closedPlans.length > 0 }),
@@ -282,7 +282,7 @@ export function AccumuloTab({ ownerId, accumulo, allAssets, targets, band, metho
                         trajectory={trajectory}
                         rows={classRows}
                         endInBand={countInBand(trajectory[trajectory.length - 1])}
-                        model={modelDiffers ? { inBand: modelEnd && countInBand(rebandPoint(modelEnd, band)), onRevise: isDemo ? null : () => setRevising('model'), canRevise } : null}
+                        model={difference && difference.count > 0 ? { weightsDiffer: difference.weightsDiffer, inBand: modelEnd && countInBand(rebandPoint(modelEnd, band)), onRevise: isDemo ? null : () => setRevising('model'), canRevise } : null}
                         currentIndex={currentIndex}
                         band={band}
                         onUnfilled={handleUnfilled}

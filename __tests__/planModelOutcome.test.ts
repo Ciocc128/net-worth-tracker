@@ -48,6 +48,17 @@ describe('projectModelEnd', () => {
     expect(projectModelEnd(plan, model(100, 0), context)).toBeNull();
   });
 
+  it('says nothing when the window could not save it: the model’s only instrument is sold whole', () => {
+    // The plan buys O and sells the 40 shares of E in February; the model is all in E: no weight is left to save.
+    const selling: AccumulationPlan = {
+      ...plan, positions: [position('E', 0), position('O', 100)],
+      disposals: [{ assetId: 'E', estimatedProceedsEur: 4000, monthIndex: 2, status: 'planned' }],
+    };
+    expect(projectModelEnd(selling, model(100, 0), context)).toBeNull();
+    // The same plan with a model that still buys something is projected.
+    expect(projectModelEnd(selling, model(50, 50), context)).not.toBeNull();
+  });
+
   it('says nothing when no installment can be rewritten', () => {
     expect(projectModelEnd(plan, model(50, 50), { ...context, today: new Date('2027-06-15T12:00:00Z') })).toBeNull();
   });

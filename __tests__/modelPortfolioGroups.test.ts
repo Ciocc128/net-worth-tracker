@@ -196,6 +196,7 @@ describe('AL15 — comparePlanToModel', () => {
     const r = comparePlanToModel(planPositions, model);
     expect(r.onlyInPlanAssetIds).toEqual(['MFEH']);
     expect(r.onlyInModelAssetIds).toEqual(['XDEM']);
+    expect(r.weightsDiffer).toBe(true);
     expect(r.count).toBe(2);
   });
 
@@ -204,6 +205,10 @@ describe('AL15 — comparePlanToModel', () => {
     const r = comparePlanToModel(planPositions, model);
     expect(r.groupAssetIds).toEqual(['MFEH']);
     expect(r.count).toBe(1);
+    // Same weights, another instrument bought: nothing may say that the weights differ.
+    expect(r.weightsDiffer).toBe(false);
+    const heavier = { weights: [{ assetId: 'VWCE', targetPercentage: 60 }, { assetId: 'DBMFE', memberAssetIds: ['DBMFE', 'MFEH'], targetPercentage: 40 }] };
+    expect(comparePlanToModel(planPositions, heavier).weightsDiffer).toBe(true);
   });
 
   it('a candidate at 0 in the model is not a difference', () => {

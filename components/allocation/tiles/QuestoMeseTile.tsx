@@ -29,7 +29,7 @@ import {
   resolvePositionStates,
   summarizeReserve,
 } from '@/lib/utils/accumulationPlanUtils';
-import { disposalLineKey, installmentLineKey, salesToConfirm } from '@/lib/utils/accumulationPlanMatching';
+import { disposalLineKey, installmentLineKey, salesToConfirm, sectionOfLine } from '@/lib/utils/accumulationPlanMatching';
 import { captureLineWrite, type PlanLineWrite } from '@/lib/utils/accumulationPlanWrites';
 import type { LivePlan } from '@/lib/utils/accumulationLivePlan';
 import { findOpenInstallment, isPlanDone, selectUpcomingInstallments, summarizeInstallment } from '@/lib/utils/accumuloSummary';
@@ -84,6 +84,7 @@ import {
   ACCUMULO_DRAFT_BOX_LIQUIDITY,
   ACCUMULO_DRAFT_BOX_POSITIONS,
   ACCUMULO_LATE_SECTION_TITLE,
+  ACCUMULO_TO_CONFIRM_SECTION_TITLE,
   ACCUMULO_LOST_LINK_SECTION_TITLE,
   ACCUMULO_MONTH_FOLLOWS_PRICES,
   ACCUMULO_MONTH_NOT_LIVE,
@@ -323,15 +324,16 @@ export function QuestoMeseTile({
     late: disposal.status === 'planned' && (disposal.monthIndex ?? 1) < currentIndex,
     month: addMonths(plan.startMonth, (disposal.monthIndex ?? 1) - 1),
   }));
+  const stateOf = (row: Row) => lineStates[row.key] ?? 'todo';
+  const sectionOf = (row: Row) => sectionOfLine(lineStates[row.key], row.late);
+  const pastPurchases = plan.installments
+    .filter((installment) => installment.index < currentIndex)
+    .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => lineRow(installment.index, line, true, installment.month)));
+  const confirmRows = [...saleRows, ...pastPurchases].filter((row) => sectionOf(row) === 'confirm');
   // The sales first: the installment already counts on their money (§ 5.3).
   const lateGroups = [
-    { kind: 'sell' as const, rows: saleRows.filter((row) => row.late) },
-    {
-      kind: 'buy' as const,
-      rows: plan.installments
-        .filter((installment) => installment.index < currentIndex)
-        .flatMap((installment) => installment.lines.filter((line) => line.status === 'planned').map((line) => lineRow(installment.index, line, true, installment.month))),
-    },
+    { kind: 'sell' as const, rows: saleRows.filter((row) => sectionOf(row) === 'late') },
+    { kind: 'buy' as const, rows: pastPurchases.filter((row) => sectionOf(row) === 'late') },
   ].filter((group) => group.rows.length > 0);
   const lateRows = lateGroups.flatMap((group) => group.rows);
   // A past purchase whose trade was deleted or changed in Movimenti: closed for the calendar, but its figures are no longer true.
@@ -340,9 +342,8 @@ export function QuestoMeseTile({
     .flatMap((installment) => installment.lines.map((line) => lineRow(installment.index, line, true, installment.month)))
     .filter((row) => lineStates[row.key] === 'lostLink');
   const monthRows = current ? currentLines.map((line) => lineRow(current.index, line, false)) : [];
-  const otherSales = saleRows.filter((row) => !row.late);
+  const otherSales = saleRows.filter((row) => sectionOf(row) === 'due');
 
-  const stateOf = (row: Row) => lineStates[row.key] ?? 'todo';
   const instrumentOf = (row: Row) => assetsById.get(row.line?.assetId ?? row.disposal!.assetId);
   // N5 (UM5a): one filled button, on the first row that can be registered, in the order the list prints them.
   const primaryKey = [...lateRows, ...monthRows, ...otherSales].find((row) => instrumentOf(row) && ['todo', 'late'].includes(stateOf(row)))?.key;
@@ -496,6 +497,12 @@ export function QuestoMeseTile({
 
         <div ref={fillBoxRef} className="mt-3 flex min-w-0 flex-1 flex-col">
         <div style={fill.contentStyle} className="flex min-w-0 flex-col">
+        {confirmRows.length > 0 && (
+          <div style={{ flex: `${confirmRows.length} 0 auto` }} className="mb-3 flex flex-col">
+            <p className={TILE_SUB_EYEBROW_CLASS}>{ACCUMULO_TO_CONFIRM_SECTION_TITLE}</p>
+            <ul className={cn(TILE_FILL_LIST_CLASS, 'flex-1 divide-y divide-border')}>{confirmRows.map(renderRow)}</ul>
+          </div>
+        )}
         {lateGroups.map((group) => (
           <div key={group.kind} style={{ flex: `${group.rows.length} 0 auto` }} className="mb-3 flex flex-col">
             <p className={TILE_SUB_EYEBROW_CLASS}>{describeLateTitle(group.kind, !current)}</p>
@@ -530,7 +537,7 @@ export function QuestoMeseTile({
             «no near-black bar anywhere», doc/guide/fork-scelte-ui.md § 2). */}
         <div className="mt-3 flex gap-[3px]" role="img" aria-label={monthsCaption}>
           {plan.installments.map((installment) => {
-            const hasLate = installment.index < currentIndex && installment.lines.some((line) => line.status === 'planned');
+            const hasLate = installment.index < currentIndex && installment.lines.some((line) => line.status === 'planned' && sectionOfLine(lineStates[installmentLineKey(installment.index, line.positionId)], true) === 'late');
             const closed = summarizeInstallment(installment).closed;
             const isCurrent = installment.index === currentIndex;
             return (

@@ -165,9 +165,12 @@ export function AllocationBreakdown({ allocation, targets, excludedByClass, clas
         const subs = subCategoriesByClass[assetClass];
         const hasSubs = !!subs && Object.keys(subs).length > 0;
         const isClassOpen = expandedClasses.has(assetClass);
-        const dormant = isDormantClass(data);
         const rovingIndex = rovingIndexByClass.get(assetClass);
         const classState = classStates?.[assetClass];
+        // The page judges a class still empty today when the active plan gives it a target, and leaves one held
+        // without a target out of the states (`selectCountedGaps`).
+        const dormant = isDormantClass(data) && !classState;
+        const untargetedClass = !!classStates && !classState && !dormant;
 
         return (
           <div key={assetClass}>
@@ -181,6 +184,7 @@ export function AllocationBreakdown({ allocation, targets, excludedByClass, clas
               expanded={isClassOpen}
               onToggle={hasSubs ? () => setExpandedClasses((s) => toggleKey(s, assetClass)) : undefined}
               dormant={dormant}
+              untargeted={untargetedClass}
               // A class below zero — its debts outweigh its assets (2026-10-17) — says why under
               // its figures; declared, never clamped.
               note={dormant ? dormantNote(excludedByClass?.[assetClass]) : data.currentValue < 0 ? describeNegativeClassNote(assetClass, data.currentValue) : undefined}
